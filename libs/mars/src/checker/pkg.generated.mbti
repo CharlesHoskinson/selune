@@ -17,6 +17,14 @@ pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[Strin
 
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
+pub fn is_impl_proof_lane(String) -> Bool
+
+pub fn is_known_proof_lane(String) -> Bool
+
+pub fn is_smt_capped_impl_lane(String) -> Bool
+
+pub fn proof_lane_tier(String) -> String
+
 pub fn release_blocker_count(CheckResult) -> Int32
 
 pub fn source_contains_symbol(String, String) -> Bool

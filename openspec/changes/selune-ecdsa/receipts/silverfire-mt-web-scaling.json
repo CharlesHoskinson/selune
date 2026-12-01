@@ -1,0 +1,705 @@
+{
+  "schema_version": 1,
+  "measured_at_utc": "2026-12-01T06:58:10.770Z",
+  "component": "libs/silverfire_mt_web",
+  "wire_protocol": {
+    "name": "SFMT-v1",
+    "header_bytes": 32,
+    "endianness": "little-endian",
+    "aligned_with": "libs/silverfire_mt/wire.mbt",
+    "shared_array_buffer_used": false
+  },
+  "hardware": {
+    "host": "muninn",
+    "platform": "linux",
+    "arch": "arm64",
+    "logical_cpus": 20,
+    "total_mem_gib": 120.3,
+    "uname": "Linux 7.3.0-3.1-omarchy aarch64 unknown"
+  },
+  "toolchains": {
+    "node": "v26.13.1",
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)"
+  },
+  "artifacts": {
+    "sfmt_kernel_wasm": {
+      "path": "libs/silverfire_mt_web/dist/sfmt_kernel.wasm",
+      "bytes": 96381,
+      "sha256": "be02ebb44dec13944c6d527451505bf18f82f284289aa5bd5fc0a1758d19935b"
+    },
+    "sfmt_kernel_mjs": {
+      "path": "libs/silverfire_mt_web/dist/sfmt_kernel.mjs",
+      "bytes": 467774,
+      "sha256": "ff3e8495e39a24ea94f6f35f4045693cfd1d62a682967166c168067b24f3498b"
+    },
+    "ecdsa_lab_mjs": {
+      "path": "site/ecdsa-lab/ecdsa_mbt.mjs",
+      "bytes": 288883,
+      "sha256": "f2d6b2a16d6568991e53bf5cbbec40caad30acdd37ba3bc18284018dc73a8322"
+    }
+  },
+  "methodology": {
+    "worker_pool_runtime": "node:worker_threads (transferred ArrayBuffer chunks, zero SharedArrayBuffer)",
+    "worker_counts": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "chunk_size": 16,
+    "batch_size": 1000,
+    "warmup_passes_per_pool": 1,
+    "timed_passes_per_pool": 3,
+    "statistic": "median_ms",
+    "parity_checks": "Every pass asserts exact itemCount=1000, firstErrorSlot=137, 995 Valid + 5 InvalidSignature verdicts, and byte-identical canonical_digest_hex & per-slot payloads vs W=1 wasm-gc serial reference."
+  },
+  "workloads": {
+    "secp256k1_der_1000": {
+      "curve": "secp256k1 (Bitcoin strict DER, low-S)",
+      "op_kind": "EcdsaSecp256k1Der",
+      "op_kind_wire": 4,
+      "ecdsa_profile_id": "Secp256k1BitcoinDer",
+      "wycheproof_corpus": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+      "batch_size": 1000,
+      "valid_count": 995,
+      "invalid_count": 5,
+      "invalid_slots": [
+        137,
+        419,
+        611,
+        823,
+        997
+      ],
+      "distinct_valid_vectors": 162,
+      "expected_first_error_slot": 137,
+      "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+      "all_backends_and_workers_byte_identical": true,
+      "tracks": {
+        "wasm_gc": {
+          "description": "wasm-gc (dist/sfmt_kernel.wasm)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 91.06,
+              "min_ms": 91.029,
+              "max_ms": 91.563,
+              "runs_ms": [
+                91.06,
+                91.029,
+                91.563
+              ],
+              "us_per_sig": 91.06,
+              "sigs_per_sec": 10981.8,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 56.835,
+              "min_ms": 55.802,
+              "max_ms": 63.954,
+              "runs_ms": [
+                63.954,
+                56.835,
+                55.802
+              ],
+              "us_per_sig": 56.84,
+              "sigs_per_sec": 17594.7,
+              "speedup_vs_w1": 1.602,
+              "parallel_efficiency_pct": 80.1,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 30.51,
+              "min_ms": 27.98,
+              "max_ms": 30.612,
+              "runs_ms": [
+                30.51,
+                27.98,
+                30.612
+              ],
+              "us_per_sig": 30.51,
+              "sigs_per_sec": 32776.2,
+              "speedup_vs_w1": 2.985,
+              "parallel_efficiency_pct": 74.6,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 18.092,
+              "min_ms": 17.807,
+              "max_ms": 19.567,
+              "runs_ms": [
+                19.567,
+                18.092,
+                17.807
+              ],
+              "us_per_sig": 18.09,
+              "sigs_per_sec": 55272.2,
+              "speedup_vs_w1": 5.033,
+              "parallel_efficiency_pct": 62.9,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 10.063,
+              "min_ms": 9.629,
+              "max_ms": 11.027,
+              "runs_ms": [
+                10.063,
+                11.027,
+                9.629
+              ],
+              "us_per_sig": 10.06,
+              "sigs_per_sec": 99372,
+              "speedup_vs_w1": 9.049,
+              "parallel_efficiency_pct": 56.6,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            }
+          ]
+        },
+        "js": {
+          "description": "js (dist/sfmt_kernel.mjs)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 2428.895,
+              "min_ms": 2424.464,
+              "max_ms": 2433.425,
+              "runs_ms": [
+                2424.464,
+                2433.425,
+                2428.895
+              ],
+              "us_per_sig": 2428.89,
+              "sigs_per_sec": 411.7,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 1224.405,
+              "min_ms": 1220.919,
+              "max_ms": 1254.879,
+              "runs_ms": [
+                1254.879,
+                1224.405,
+                1220.919
+              ],
+              "us_per_sig": 1224.41,
+              "sigs_per_sec": 816.7,
+              "speedup_vs_w1": 1.984,
+              "parallel_efficiency_pct": 99.2,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 734.273,
+              "min_ms": 733.615,
+              "max_ms": 746.535,
+              "runs_ms": [
+                733.615,
+                734.273,
+                746.535
+              ],
+              "us_per_sig": 734.27,
+              "sigs_per_sec": 1361.9,
+              "speedup_vs_w1": 3.308,
+              "parallel_efficiency_pct": 82.7,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 471.089,
+              "min_ms": 449.744,
+              "max_ms": 501.181,
+              "runs_ms": [
+                501.181,
+                449.744,
+                471.089
+              ],
+              "us_per_sig": 471.09,
+              "sigs_per_sec": 2122.7,
+              "speedup_vs_w1": 5.156,
+              "parallel_efficiency_pct": 64.4,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 372.316,
+              "min_ms": 369.767,
+              "max_ms": 386.395,
+              "runs_ms": [
+                372.316,
+                369.767,
+                386.395
+              ],
+              "us_per_sig": 372.32,
+              "sigs_per_sec": 2685.9,
+              "speedup_vs_w1": 6.524,
+              "parallel_efficiency_pct": 40.8,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            }
+          ]
+        },
+        "js_ecdsa_lab": {
+          "description": "js (site/ecdsa-lab/ecdsa_mbt.mjs via verifyModuleUrl)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 2418.252,
+              "min_ms": 2406.833,
+              "max_ms": 2449.285,
+              "runs_ms": [
+                2406.833,
+                2418.252,
+                2449.285
+              ],
+              "us_per_sig": 2418.25,
+              "sigs_per_sec": 413.5,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 1244.906,
+              "min_ms": 1220.437,
+              "max_ms": 1271.361,
+              "runs_ms": [
+                1271.361,
+                1244.906,
+                1220.437
+              ],
+              "us_per_sig": 1244.91,
+              "sigs_per_sec": 803.3,
+              "speedup_vs_w1": 1.943,
+              "parallel_efficiency_pct": 97.1,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 740.514,
+              "min_ms": 697.488,
+              "max_ms": 803.517,
+              "runs_ms": [
+                803.517,
+                740.514,
+                697.488
+              ],
+              "us_per_sig": 740.51,
+              "sigs_per_sec": 1350.4,
+              "speedup_vs_w1": 3.266,
+              "parallel_efficiency_pct": 81.6,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 484.167,
+              "min_ms": 452.797,
+              "max_ms": 491.027,
+              "runs_ms": [
+                491.027,
+                452.797,
+                484.167
+              ],
+              "us_per_sig": 484.17,
+              "sigs_per_sec": 2065.4,
+              "speedup_vs_w1": 4.995,
+              "parallel_efficiency_pct": 62.4,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 406.363,
+              "min_ms": 406.235,
+              "max_ms": 467.703,
+              "runs_ms": [
+                467.703,
+                406.235,
+                406.363
+              ],
+              "us_per_sig": 406.36,
+              "sigs_per_sec": 2460.9,
+              "speedup_vs_w1": 5.951,
+              "parallel_efficiency_pct": 37.2,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "9463bbdb93cfbd039f2c81573965c99a2ba7055aacd3701196e40ef283072b6b",
+              "parity_verified": true
+            }
+          ]
+        }
+      }
+    },
+    "p256_der_1000": {
+      "curve": "P-256 (NIST secp256r1 strict DER)",
+      "op_kind": "EcdsaP256Der",
+      "op_kind_wire": 5,
+      "ecdsa_profile_id": "P256Der",
+      "wycheproof_corpus": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+      "batch_size": 1000,
+      "valid_count": 995,
+      "invalid_count": 5,
+      "invalid_slots": [
+        137,
+        419,
+        611,
+        823,
+        997
+      ],
+      "distinct_valid_vectors": 174,
+      "expected_first_error_slot": 137,
+      "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+      "all_backends_and_workers_byte_identical": true,
+      "tracks": {
+        "wasm_gc": {
+          "description": "wasm-gc (dist/sfmt_kernel.wasm)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 161.705,
+              "min_ms": 160.131,
+              "max_ms": 175.218,
+              "runs_ms": [
+                175.218,
+                161.705,
+                160.131
+              ],
+              "us_per_sig": 161.71,
+              "sigs_per_sec": 6184.1,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 104.898,
+              "min_ms": 102.151,
+              "max_ms": 107.487,
+              "runs_ms": [
+                107.487,
+                102.151,
+                104.898
+              ],
+              "us_per_sig": 104.9,
+              "sigs_per_sec": 9533.1,
+              "speedup_vs_w1": 1.542,
+              "parallel_efficiency_pct": 77.1,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 53.324,
+              "min_ms": 50.772,
+              "max_ms": 54.508,
+              "runs_ms": [
+                50.772,
+                53.324,
+                54.508
+              ],
+              "us_per_sig": 53.32,
+              "sigs_per_sec": 18753.2,
+              "speedup_vs_w1": 3.032,
+              "parallel_efficiency_pct": 75.8,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 30.769,
+              "min_ms": 30.039,
+              "max_ms": 32.889,
+              "runs_ms": [
+                32.889,
+                30.039,
+                30.769
+              ],
+              "us_per_sig": 30.77,
+              "sigs_per_sec": 32500.7,
+              "speedup_vs_w1": 5.256,
+              "parallel_efficiency_pct": 65.7,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 20.82,
+              "min_ms": 20.649,
+              "max_ms": 20.927,
+              "runs_ms": [
+                20.82,
+                20.927,
+                20.649
+              ],
+              "us_per_sig": 20.82,
+              "sigs_per_sec": 48031.8,
+              "speedup_vs_w1": 7.767,
+              "parallel_efficiency_pct": 48.5,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            }
+          ]
+        },
+        "js": {
+          "description": "js (dist/sfmt_kernel.mjs)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 5022.526,
+              "min_ms": 4941.317,
+              "max_ms": 5170.753,
+              "runs_ms": [
+                5022.526,
+                4941.317,
+                5170.753
+              ],
+              "us_per_sig": 5022.53,
+              "sigs_per_sec": 199.1,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 2581.693,
+              "min_ms": 2542.214,
+              "max_ms": 2652.419,
+              "runs_ms": [
+                2581.693,
+                2542.214,
+                2652.419
+              ],
+              "us_per_sig": 2581.69,
+              "sigs_per_sec": 387.3,
+              "speedup_vs_w1": 1.945,
+              "parallel_efficiency_pct": 97.3,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 1488.314,
+              "min_ms": 1461.145,
+              "max_ms": 1531.555,
+              "runs_ms": [
+                1531.555,
+                1488.314,
+                1461.145
+              ],
+              "us_per_sig": 1488.31,
+              "sigs_per_sec": 671.9,
+              "speedup_vs_w1": 3.375,
+              "parallel_efficiency_pct": 84.4,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 881.617,
+              "min_ms": 877.405,
+              "max_ms": 964.461,
+              "runs_ms": [
+                964.461,
+                881.617,
+                877.405
+              ],
+              "us_per_sig": 881.62,
+              "sigs_per_sec": 1134.3,
+              "speedup_vs_w1": 5.697,
+              "parallel_efficiency_pct": 71.2,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 741.096,
+              "min_ms": 716.735,
+              "max_ms": 744.806,
+              "runs_ms": [
+                716.735,
+                741.096,
+                744.806
+              ],
+              "us_per_sig": 741.1,
+              "sigs_per_sec": 1349.4,
+              "speedup_vs_w1": 6.777,
+              "parallel_efficiency_pct": 42.4,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            }
+          ]
+        },
+        "js_ecdsa_lab": {
+          "description": "js (site/ecdsa-lab/ecdsa_mbt.mjs via verifyModuleUrl)",
+          "rows": [
+            {
+              "workers": 1,
+              "chunk_size": 16,
+              "median_ms": 4991.093,
+              "min_ms": 4955.693,
+              "max_ms": 5050.334,
+              "runs_ms": [
+                5050.334,
+                4955.693,
+                4991.093
+              ],
+              "us_per_sig": 4991.09,
+              "sigs_per_sec": 200.4,
+              "speedup_vs_w1": 1,
+              "parallel_efficiency_pct": 100,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 2,
+              "chunk_size": 16,
+              "median_ms": 2610.967,
+              "min_ms": 2549.18,
+              "max_ms": 2783.172,
+              "runs_ms": [
+                2783.172,
+                2610.967,
+                2549.18
+              ],
+              "us_per_sig": 2610.97,
+              "sigs_per_sec": 383,
+              "speedup_vs_w1": 1.912,
+              "parallel_efficiency_pct": 95.6,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 4,
+              "chunk_size": 16,
+              "median_ms": 1487.834,
+              "min_ms": 1481.58,
+              "max_ms": 1499.274,
+              "runs_ms": [
+                1499.274,
+                1487.834,
+                1481.58
+              ],
+              "us_per_sig": 1487.83,
+              "sigs_per_sec": 672.1,
+              "speedup_vs_w1": 3.355,
+              "parallel_efficiency_pct": 83.9,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 8,
+              "chunk_size": 16,
+              "median_ms": 941.388,
+              "min_ms": 902.234,
+              "max_ms": 944.986,
+              "runs_ms": [
+                944.986,
+                941.388,
+                902.234
+              ],
+              "us_per_sig": 941.39,
+              "sigs_per_sec": 1062.3,
+              "speedup_vs_w1": 5.302,
+              "parallel_efficiency_pct": 66.3,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            },
+            {
+              "workers": 16,
+              "chunk_size": 16,
+              "median_ms": 722.415,
+              "min_ms": 643.686,
+              "max_ms": 771.647,
+              "runs_ms": [
+                771.647,
+                722.415,
+                643.686
+              ],
+              "us_per_sig": 722.42,
+              "sigs_per_sec": 1384.2,
+              "speedup_vs_w1": 6.909,
+              "parallel_efficiency_pct": 43.2,
+              "first_error_slot": 137,
+              "canonical_digest_hex": "6dd736fe8e2679ad0b8e55b5707a197598d0f3b6511f9ffacb5cd93e9a342617",
+              "parity_verified": true
+            }
+          ]
+        }
+      }
+    }
+  }
+}

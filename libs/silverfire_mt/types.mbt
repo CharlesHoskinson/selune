@@ -1,0 +1,200 @@
+///|
+/// Frozen public types and protocol constants for `hoskinson/silverfire_mt@0.3.0`.
+/// Implements the 3-0 unanimous council specification (`SAFE-MULTICORE-SPEC.md`).
+
+///|
+pub const SFMT_MAGIC : UInt = 0x53464D54U
+
+///|
+pub const SFMT_VERSION : Int = 1
+
+///|
+/// Exact little-endian wire header size:
+/// `magic(4) + version(2) + msg_type(2) + epoch(8) + op_kind(4) + start_slot(4) + item_count(4) + payload_len(4) = 32` bytes.
+pub const SFMT_HEADER_BYTES : Int = 32
+
+///|
+pub const SFMT_READY_PAYLOAD_BYTES : Int = 72
+
+///|
+pub const MAX_FRAME_BYTES : Int = 4194304
+
+///|
+pub const MAX_WORKERS : Int = 32
+
+///|
+pub const DEFAULT_CHUNK_SIZE : Int = 16
+
+///|
+pub const MAX_CHUNK_SIZE : Int = 256
+
+///|
+pub const DEFAULT_DEADLINE_MS : Int = 30000
+
+///|
+pub const MSG_READY : Int = 1
+
+///|
+pub const MSG_CHUNK_REQ : Int = 2
+
+///|
+pub const MSG_CHUNK_RESP : Int = 3
+
+///|
+pub const MSG_SHUTDOWN : Int = 4
+
+///|
+pub const MSG_ERROR : Int = 5
+
+///|
+pub const VERDICT_OK : Int = 0
+
+///|
+pub const VERDICT_INVALID_SIG : Int = 1
+
+///|
+pub const VERDICT_MALFORMED_CRYPTO : Int = 2
+
+///|
+pub const VERDICT_NOT_LINKED_YET : Int = 250
+
+///|
+pub const VERDICT_INVALID_ITEM : Int = 251
+
+///|
+#derive(Eq, Debug)
+pub(all) enum MtOpKind {
+  Sha256
+  Ed25519Verify
+  EcdsaSecp256k1Cip49
+  EcdsaSecp256k1Der
+  EcdsaP256Der
+  ConwayUtxoPrecheck
+}
+
+///|
+pub fn MtOpKind::wire_tag(self : MtOpKind) -> UInt {
+  match self {
+    Sha256 => 1U
+    Ed25519Verify => 2U
+    EcdsaSecp256k1Cip49 => 3U
+    EcdsaSecp256k1Der => 4U
+    EcdsaP256Der => 5U
+    ConwayUtxoPrecheck => 6U
+  }
+}
+
+///|
+pub fn MtOpKind::from_wire_tag(tag : UInt) -> MtOpKind? {
+  match tag {
+    1U => Some(Sha256)
+    2U => Some(Ed25519Verify)
+    3U => Some(EcdsaSecp256k1Cip49)
+    4U => Some(EcdsaSecp256k1Der)
+    5U => Some(EcdsaP256Der)
+    6U => Some(ConwayUtxoPrecheck)
+    _ => None
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct MtBatchConfig {
+  workers : Int
+  chunk_size : Int
+  deadline_ms : Int
+  worker_bin : String
+}
+
+///|
+pub fn MtBatchConfig::default(
+  workers? : Int = 1,
+  chunk_size? : Int = DEFAULT_CHUNK_SIZE,
+  deadline_ms? : Int = DEFAULT_DEADLINE_MS,
+  worker_bin? : String = "",
+) -> MtBatchConfig {
+  { workers, chunk_size, deadline_ms, worker_bin }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct MtSlotVerdict {
+  slot : Int
+  code : Int
+  payload : Bytes
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum MtBatchError {
+  InvalidConfig(String)
+  SpawnFailed(String)
+  HandshakeMismatch(String)
+  WorkerLost(Int, Int, Int)
+  DeadlineExceeded(Int)
+  ProtocolError(String)
+  Cancelled
+}
+
+///|
+pub impl Show for MtBatchError with output(self, logger) {
+  match self {
+    InvalidConfig(msg) => logger.write_string("InvalidConfig(\{msg})")
+    SpawnFailed(msg) => logger.write_string("SpawnFailed(\{msg})")
+    HandshakeMismatch(msg) => logger.write_string("HandshakeMismatch(\{msg})")
+    WorkerLost(w, s, c) => logger.write_string("WorkerLost(\{w}, \{s}, \{c})")
+    DeadlineExceeded(ms) => logger.write_string("DeadlineExceeded(\{ms})")
+    ProtocolError(msg) => logger.write_string("ProtocolError(\{msg})")
+    Cancelled => logger.write_string("Cancelled")
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct MtBatchReceipt {
+  workers_used : Int
+  chunk_size : Int
+  epoch : UInt64
+  item_count : Int
+  first_error_slot : Int
+  canonical_digest : Bytes
+  verdicts : Array[MtSlotVerdict]
+}
+
+///|
+/// Validate `MtBatchConfig` strictly before opening a pool.
+pub fn validate_batch_config(
+  cfg : MtBatchConfig,
+  require_worker_bin : Bool,
+) -> Result[(Int, Int, Int), MtBatchError] {
+  if cfg.workers < 1 || cfg.workers > MAX_WORKERS {
+    return Err(InvalidConfig("workers must be in 1..=32"))
+  }
+  let eff_chunk = if cfg.chunk_size == 0 {
+    DEFAULT_CHUNK_SIZE
+  } else {
+    cfg.chunk_size
+  }
+  if eff_chunk < 1 || eff_chunk > MAX_CHUNK_SIZE {
+    return Err(InvalidConfig("chunk_size must be in 1..=256"))
+  }
+  let eff_deadline = if cfg.deadline_ms == 0 {
+    DEFAULT_DEADLINE_MS
+  } else {
+    cfg.deadline_ms
+  }
+  if eff_deadline < 0 {
+    return Err(InvalidConfig("deadline_ms must be >= 0"))
+  }
+  if require_worker_bin && cfg.workers > 1 {
+    if cfg.worker_bin.length() == 0 {
+      return Err(InvalidConfig("worker_bin must be a pinned absolute path"))
+    }
+    if !cfg.worker_bin.has_prefix("/") {
+      return Err(
+        InvalidConfig("worker_bin must be an absolute path starting with '/'"),
+      )
+    }
+  }
+  Ok((cfg.workers, eff_chunk, eff_deadline))
+}

@@ -1,0 +1,16 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "ct_timer_stub.c" ],
+)

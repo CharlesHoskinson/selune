@@ -954,6 +954,14 @@ fn extract_field_artifacts(key : String, args : Array[String]) -> Array[(String,
         out.push((strip_line_locator(strip_delims(toks[1])), strip_delims(toks[2])))
         return out
       }
+    "proof" =>
+      if toks.length() >= 6 &&
+        is_impl_proof_lane(toks[0]) &&
+        toks[2] == "artifact" &&
+        toks[4] == "sha256" {
+        out.push((strip_delims(toks[3]), strip_delims(toks[5])))
+        return out
+      }
     _ => ()
   }
   for i = 0; i + 2 < toks.length(); i = i + 1 {
@@ -1229,6 +1237,7 @@ pub fn check_document(
   let uses_by_id : Map[String, Array[String]] = Map([])
   let given_by_id : Map[String, Array[String]] = Map([])
   let stmt_status_by_id : Map[String, String] = Map([])
+  let non_upgradable_ids : Map[String, Bool] = Map([])
 
   for pair in all_modules {
     let pref = pair.0
@@ -1257,6 +1266,21 @@ pub fn check_document(
       }
       resolved_blocks.push(rb)
       block_by_id[qid] = rb
+      if blk.kind == "assumption" {
+        non_upgradable_ids[qid] = true
+      } else {
+        for f in blk.fields {
+          if f.key == "x-evidence.upgradable" &&
+            !f.raw_args.is_empty() &&
+            strip_delims(f.raw_args[0]) == "false" {
+            non_upgradable_ids[qid] = true
+          } else if f.key == "x-evidence.lane" &&
+            !f.raw_args.is_empty() &&
+            strip_delims(f.raw_args[0]) == "NonUpgradableEvidence" {
+            non_upgradable_ids[qid] = true
+          }
+        }
+      }
 
       let subs : Array[SubjectDecl] = []
       let uses_list : Array[String] = []
@@ -1486,6 +1510,8 @@ pub fn check_document(
     let mut decl_bounds : Array[(String, Int)] = []
     let mut has_bounds = false
     let mut has_q_file = false
+    let mut ev_file_blank = false
+    let ev_backs_ids : Array[(String, @syntax.Span)] = []
     let mut has_q_main = false
     let mut has_q_version = false
     let mut has_q_checks = false
@@ -1770,6 +1796,46 @@ pub fn check_document(
                 f.span,
                 qid,
                 "use `proof veil `<decl>` from quint <Q> invariant <inv>`",
+              ),
+            )
+          } else if !args.is_empty() && is_impl_proof_lane(args[0]) {
+            proof_kind = args[0]
+            if args.length() >= 6 &&
+              args[2] == "artifact" &&
+              args[4] == "sha256" &&
+              !is_blank(strip_delims(args[1])) &&
+              !is_blank(strip_delims(args[3])) &&
+              is_lower_hex(strip_delims(args[5]), 64) {
+              proof_target = strip_delims(args[1])
+            } else {
+              if args.length() >= 2 {
+                proof_target = strip_delims(args[1])
+              }
+              diags.push(
+                err_diag(
+                  "MARS-E058",
+                  "malformed implementation proof lane '" +
+                  args[0] +
+                  "' on '" +
+                  qid +
+                  "': require non-empty target, non-empty artifact path, and 64-hex sha256",
+                  f.span,
+                  qid,
+                  "use `proof " +
+                  args[0] +
+                  " `<target>` receipt \"<path>\" sha256 \"<64-hex>\"`",
+                ),
+              )
+            }
+          } else if !args.is_empty() {
+            proof_kind = args[0]
+            diags.push(
+              err_diag(
+                "MARS-E058",
+                "unknown proof lane '" + args[0] + "' on '" + qid + "'",
+                f.span,
+                qid,
+                "use `lean`, `veil`, `lean_bv_decide`, `llvm_ct_smt`, `cbmc`, `binsec_rel`, `cryptoline`, or `saw`",
               ),
             )
           }
@@ -2127,6 +2193,7 @@ pub fn check_document(
         "itf" => has_itf = true
         "backs" =>
           for bid in extract_id_list(f.raw_args) {
+            ev_backs_ids.push((bid, f.span))
             if !ref_exists_in_scope(pref, bid) {
               diags.push(
                 err_diag(
@@ -2178,7 +2245,12 @@ pub fn check_document(
           has_bounds = true
           decl_bounds = parse_bounds_map(f.raw_args)
         }
-        "file" => has_q_file = true
+        "file" => {
+          has_q_file = true
+          if args.is_empty() || is_blank(strip_delims(args[0])) {
+            ev_file_blank = true
+          }
+        }
         "main" => has_q_main = true
         "version" => has_q_version = true
         "checks" => has_q_checks = true
@@ -2380,14 +2452,15 @@ pub fn check_document(
       // Check THE presence vs status
       match the_clause {
         None =>
-          if !(decl_status == "open" && !is_blank(decl_intent)) {
+          if !((decl_status == "open" || decl_status == "blocked") &&
+            !is_blank(decl_intent)) {
             diags.push(
               err_diag(
                 "MARS-E002",
-                "requirement '" + qid + "' requires a `THE` clause (or `status open` with `intent`)",
+                "requirement '" + qid + "' requires a `THE` clause (or `status open`/`status blocked` with `intent`)",
                 blk.span,
                 qid,
-                "add `THE `<decl>` SHALL PROVE ...`",
+                "add `THE `<decl>` SHALL PROVE ...` or `intent \"...\"`",
               ),
             )
           }
@@ -3182,6 +3255,43 @@ pub fn check_document(
           ),
         )
       }
+      if is_impl_proof_lane(ev_kind) {
+        if (!has_receipt && !has_q_file) || ev_file_blank {
+          diags.push(
+            err_diag(
+              "MARS-E058",
+              "implementation-proof evidence '" +
+              qid +
+              "' of kind '" +
+              ev_kind +
+              "' requires a non-empty pinned `file` or `receipt` artifact",
+              blk.span,
+              qid,
+              "pin `file \"<path>\" sha256 \"<64-hex>\"` or `receipt \"<path>\" sha256 \"<64-hex>\" tree \"<oid>\"`",
+            ),
+          )
+        }
+        for pair in ev_backs_ids {
+          let target_qid = pref + pair.0
+          if non_upgradable_ids.contains(target_qid) {
+            diags.push(
+              err_diag(
+                "MARS-E060",
+                "non-upgradable target '" +
+                pair.0 +
+                "' cannot be backed by implementation-proof evidence '" +
+                qid +
+                "' (kind '" +
+                ev_kind +
+                "')",
+                pair.1,
+                qid,
+                "remove non-upgradable row '" + pair.0 + "' from `backs`",
+              ),
+            )
+          }
+        }
+      }
       if decl_scope == "" {
         decl_scope = "implementation"
       }
@@ -3210,6 +3320,53 @@ pub fn check_document(
       }
     }
 
+    // 6b. Shared implementation-proof lane scope & non-upgradable lattice enforcement
+    if is_impl_proof_lane(proof_kind) && decl_scope == "model" {
+      diags.push(
+        err_diag(
+          "MARS-E059",
+          "implementation proof lane '" +
+          proof_kind +
+          "' on '" +
+          qid +
+          "' cannot discharge `scope model` (implementation-proof lanes are level-3 implementation scope only)",
+          proof_span,
+          qid,
+          "set `scope implementation` on this row or use `proof veil`/`proof lean` for model scope",
+        ),
+      )
+    }
+    if proof_kind != "" && non_upgradable_ids.contains(qid) {
+      diags.push(
+        err_diag(
+          "MARS-E060",
+          "non-upgradable row '" +
+          qid +
+          "' cannot be discharged by proof lane '" +
+          proof_kind +
+          "'",
+          proof_span,
+          qid,
+          "remove `proof` from this NonUpgradableEvidence row (hardness/boundary assumptions remain non-upgradable)",
+        ),
+      )
+    }
+    if is_smt_capped_impl_lane(proof_kind) && decl_status == "proved" {
+      diags.push(
+        err_diag(
+          "MARS-E060",
+          "non-upgradable lattice violation on '" +
+          qid +
+          "': SMT/BMC lane '" +
+          proof_kind +
+          "' is capped at L2 and cannot discharge `status proved`",
+          proof_span,
+          qid,
+          "keep SMT/BMC lane rows at `status stubbed` (L2 evidence) or discharge with a machine-checked Lean proof",
+        ),
+      )
+    }
+
     // 7. Compute initial row closure label (M1: NEVER grant proof credit without audit!)
     let row_had_errors = count_errors(diags) > err_count_before
     let is_audited = audited_set.contains(qid) &&
@@ -3228,7 +3385,8 @@ pub fn check_document(
       } else if decl_status == "stubbed" {
         if is_audited && proof_kind == "veil" {
           "model-proved"
-        } else if is_audited && proof_kind == "lean" {
+        } else if is_audited &&
+          (proof_kind == "lean" || is_impl_proof_lane(proof_kind)) {
           if decl_scope == "model" {
             "model-proved"
           } else {

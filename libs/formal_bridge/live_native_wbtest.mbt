@@ -1,0 +1,290 @@
+///|
+/// Live native tests executing real host provers (`lean`, `clang`, `z3`, `cvc5`)
+/// directly against real on-disk fixture files + live fail-closed security regressions.
+
+///|
+fn live_test_paths() -> ToolPaths {
+  {
+    ..ToolPaths::default(),
+    work_dir: "/mnt/ai-scratch/formal-bridge-live-wbtest",
+  }
+}
+
+///|
+fn live_repo_root() -> String {
+  match detect_repo_root(".") {
+    Ok(r) => r
+    Err(_) => "../.."
+  }
+}
+
+///|
+test "live lean 4 kernel proofs achieve L3 with clean #print axioms audit on real disk files" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+  assert_true(is_tool_available(paths.lean_bin))
+
+  let cases : Array[(String, String, String, String)] = [
+    (
+      "SF-BV-CT-SELECT-U64",
+      "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+      "silverfire_ct_select_u64_sound",
+      "bv_functional_soundness",
+    ),
+    (
+      "SF-BV-ADC-U64",
+      "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
+      "silverfire_adc_u64_exact",
+      "bv_carry_exactness",
+    ),
+    (
+      "SF-BV-FE9-LIMB29-BOUND",
+      "libs/formal_bridge/fixtures/lean/silverfire_fe9_limb29.lean",
+      "silverfire_fe9_limb29_no_overflow",
+      "bv_limb_overflow_freedom",
+    ),
+    (
+      "GEN-BV-CT-SELECT-U256",
+      "libs/formal_bridge/fixtures/lean/generic_ct_select_u256.lean",
+      "ct_select_bv256_sound",
+      "bv_functional_soundness",
+    ),
+  ]
+  for item in cases {
+    let (id, rel_path, thm, kind) = item
+    let (rec, lvl, ax_summary) = run_lean_file_on_disk(id, rel_path, root, thm, kind, paths)
+    assert_eq(rec.status, Proved)
+    assert_eq(lvl, L3)
+    assert_true(starts_with_str(ax_summary, "kernel-only:"))
+    assert_true(!str_contains(ax_summary, "sorryAx"))
+    assert_true(!str_contains(ax_summary, "_native.bv_decide.ax_"))
+    let disk_sha = match sha256_file_host("\{root}/\{rel_path}") {
+      Ok(h) => h
+      Err(e) => fail("disk hash failed: \{e}")
+    }
+    assert_true(verify_impl_proof_receipt(rec, disk_sha) is Ok(_))
+  }
+
+  // Native bv_decide proof is proved cleanly AND automatically capped at L2 (not L3!)
+  let bv_ob = make_add_carry_bv_obligation(64, "GEN-BV-ADD64", "generated_add64.lean")
+  let bv_src = emit_lean_bv_file(bv_ob)
+  let r_bv = run_lean_bv_obligation(bv_ob, paths)
+  assert_eq(r_bv.status, Proved)
+  assert_true(verify_impl_proof_receipt(r_bv, sha256_utf8_hex(bv_src)) is Ok(_))
+
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "live lean 4 refutes real on-disk negative-control mutant files" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+
+  let (r1, lvl1, _) = run_lean_file_on_disk(
+    "SF-BV-NEG-1",
+    "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
+    root,
+    "silverfire_ct_select_broken_mask_neg",
+    "bv_negative_control",
+    paths,
+  )
+  assert_true(r1.status is Refuted(_))
+  assert_eq(lvl1, L2)
+  assert_true(r1.counterexample_summary.length() > 0)
+  assert_true(verify_impl_proof_receipt(r1, r1.target_sha256) is Err(_))
+
+  let (r2, lvl2, _) = run_lean_file_on_disk(
+    "SF-BV-NEG-2",
+    "libs/formal_bridge/fixtures/negative_controls/fe9_limb31_overflow.lean",
+    root,
+    "silverfire_fe9_limb31_overflow_neg",
+    "bv_negative_control",
+    paths,
+  )
+  assert_true(r2.status is Refuted(_))
+  assert_eq(lvl2, L2)
+  assert_true(str_contains(r2.counterexample_summary, "2147483647#31"))
+  assert_true(verify_impl_proof_receipt(r2, r2.target_sha256) is Err(_))
+
+  let missing_paths : ToolPaths = { ..paths, lean_bin: "/nonexistent/lean-missing" }
+  let (r_miss, _, _) = run_lean_file_on_disk(
+    "SF-BV-MISSING",
+    "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+    root,
+    "silverfire_ct_select_u64_sound",
+    "bv_functional_soundness",
+    missing_paths,
+  )
+  assert_true(r_miss.status is ToolUnavailable(_))
+  assert_true(verify_impl_proof_receipt(r_miss, r_miss.target_sha256) is Err(_))
+
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "live clang + Z3 and cvc5 verify real on-disk C kernel models and refute mutants" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+  let c_rel = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+  let c_sha = match sha256_file_host("\{root}/\{c_rel}") {
+    Ok(h) => h
+    Err(e) => fail("missing C fixture: \{e}")
+  }
+
+  for solver in ["z3", "cvc5"] {
+    let r_sel = run_c_file_ct_verification(
+      "TEST-SEL-\{solver}",
+      c_rel,
+      root,
+      "sf_ct_select_u64",
+      [0, 1, 2],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_eq(r_sel.status, Proved)
+    assert_true(verify_impl_proof_receipt(r_sel, c_sha) is Ok(_))
+
+    let r_eq = run_c_file_ct_verification(
+      "TEST-EQ-\{solver}",
+      c_rel,
+      root,
+      "sf_fe9_eq_mask",
+      [0, 1],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_eq(r_eq.status, Proved)
+    assert_true(verify_impl_proof_receipt(r_eq, c_sha) is Ok(_))
+
+    let r_pub = run_c_file_ct_verification(
+      "TEST-PUB-\{solver}",
+      c_rel,
+      root,
+      "sf_branch_on_flag",
+      [0],
+      "llvm_ir_relational_ct_kernel_model",
+      solver,
+      paths,
+    )
+    assert_eq(r_pub.status, Proved)
+    assert_true(verify_impl_proof_receipt(r_pub, c_sha) is Ok(_))
+
+    // Leaky negative-control mutant on disk => Refuted with sat model
+    let r_leak = run_c_file_ct_verification(
+      "TEST-LEAK-\{solver}",
+      "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+      root,
+      "sf_leaky_kernel",
+      [0],
+      "llvm_ir_relational_ct_negative_control",
+      solver,
+      paths,
+    )
+    assert_true(r_leak.status is Refuted(_))
+    assert_true(str_contains(r_leak.counterexample_summary, "sat counterexample"))
+
+    // Secret-branch mutant on disk => Refuted with sat model
+    let r_br = run_c_file_ct_verification(
+      "TEST-BR-\{solver}",
+      "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+      root,
+      "sf_secret_branch_mutant",
+      [0, 1],
+      "llvm_ir_relational_ct_negative_control",
+      solver,
+      paths,
+    )
+    assert_true(r_br.status is Refuted(_))
+    assert_true(str_contains(r_br.counterexample_summary, "sat counterexample"))
+  }
+
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "live LLVM-IR runner fails closed as Unsupported on opaque-call, alias, indirectbr, garbage-ir, and bad secrets" {
+  let paths = live_test_paths()
+  let attack_cases : Array[(String, String, String, Array[Int])] = [
+    (
+      "ATK-OPAQUE-CALL",
+      "define i64 @atk_call(i64 %0) {\n  %2 = call i64 @secret_helper(i64 %0)\n  ret i64 %2\n}",
+      "atk_call",
+      [0],
+    ),
+    (
+      "ATK-ALIAS",
+      "define i64 @atk_alias(ptr %0, ptr %1, i64 %2) {\n  store i64 %2, ptr %0, align 8\n  %4 = load i64, ptr %1, align 8\n  %5 = icmp eq i64 %4, 0\n  br i1 %5, label %t, label %f\nt:\n  ret i64 1\nf:\n  ret i64 0\n}",
+      "atk_alias",
+      [2],
+    ),
+    (
+      "ATK-INDIRECTBR",
+      "define i64 @atk_ind(i64 %0, ptr %1) {\n  indirectbr ptr %1, [label %a, label %b]\na:\n  ret i64 %0\nb:\n  ret i64 0\n}",
+      "atk_ind",
+      [0],
+    ),
+    (
+      "ATK-GARBAGE-IR",
+      "not valid llvm ir %%% garbage",
+      "missing_fn",
+      [0],
+    ),
+    (
+      "ATK-EMPTY-SECRETS",
+      "define i64 @clean_fn(i64 %0, i64 %1) {\n  %2 = xor i64 %0, %1\n  ret i64 %2\n}",
+      "clean_fn",
+      [],
+    ),
+    (
+      "ATK-OOB-SECRETS",
+      "define i64 @clean_fn(i64 %0, i64 %1) {\n  %2 = xor i64 %0, %1\n  ret i64 %2\n}",
+      "clean_fn",
+      [9],
+    ),
+  ]
+  for item in attack_cases {
+    let (id, ir_src, fn_name, secrets) = item
+    for solver in ["z3", "cvc5"] {
+      let rec = run_llvm_ct_verification(
+        "\{id}-\{solver}",
+        ir_src,
+        "attack_fixture.ll",
+        fn_name,
+        secrets,
+        solver,
+        paths,
+      )
+      assert_true(rec.status is Unsupported(_))
+      assert_true(verify_impl_proof_receipt(rec, rec.target_sha256) is Err(_))
+    }
+  }
+  cleanup_empty_work_dir(paths.work_dir)
+}
+
+///|
+test "live full dogfood bundle verifies real disk hashes and rejects tampering" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+
+  let bundle = run_silverfire_dogfood_bundle(paths, root)
+  let json = bundle.to_canonical_json()
+  let summary = match verify_receipt_bundle_on_disk(json, root) {
+    Ok(s) => s
+    Err(e) => fail("live dogfood bundle failed real-disk verification: \{e}")
+  }
+  assert_eq(summary.positive_total, 14)
+  assert_eq(summary.positive_proved, 14)
+  assert_eq(summary.lean_l3_proved, 4)
+  assert_eq(summary.llvm_ct_l2_proved, 10)
+  assert_eq(summary.negative_total, 6)
+  assert_eq(summary.negative_refuted, 6)
+  assert_eq(summary.external_total, 5)
+  assert_eq(summary.disk_hashes_verified, 25)
+
+  // Real disk verification rejects wrong repo root (missing files!)
+  assert_true(verify_receipt_bundle_on_disk(json, "/nonexistent-root-dir") is Err(_))
+
+  cleanup_empty_work_dir(paths.work_dir)
+}

@@ -1,0 +1,10 @@
+[package]
+name = "silverfire-sys"
+description = "Raw C11 FFI bindings matching ffi/c/include/silverfire.h 1:1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "silverfire"
+build = "build.rs"
+
+[dependencies]

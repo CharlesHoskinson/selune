@@ -1,0 +1,5 @@
+proof_enabled = true
+
+import {
+  "hoskinson/selune_cardano_conway/kernels" @ck,
+}

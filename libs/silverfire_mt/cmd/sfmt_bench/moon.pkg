@@ -1,0 +1,18 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/silverfire_mt" @mt,
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_codec" @crypto_codec,
+  "hoskinson/agentic_crypto_field" @crypto_field,
+  "hoskinson/agentic_crypto_ecdsa" @crypto_ecdsa,
+  "hoskinson/agentic_crypto_store" @crypto_store,
+  "hoskinson/selune_cardano_conway" @cardano_ledger,
+  "moonbitlang/core/env",
+}
+
+options(
+  "native-stub": [ "bench_audit_stub.c" ],
+)

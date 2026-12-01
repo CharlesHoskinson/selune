@@ -9828,10 +9828,16 @@ fn handle_help(topic : String) -> CliOutput {
       )
     "kg" =>
       cli_ok(
-        "Usage: dreamscape kg ingest --workspace ID --input FILE [--allow-empty-reset --owner-ack TOKEN] [--json]\n" +
-        "       dreamscape kg query --workspace ID --kind {neighborhood,path,class,entities} [OPTIONS]\n" +
+        "Usage: dreamscape [--state-dir DIR] kg ingest --workspace ID --input FILE [--hydrate] [--mount PATH] [--allow-empty-reset --owner-ack TOKEN] [--json]\n" +
+        "       dreamscape [--state-dir DIR] kg sync-cell --workspace ID --cell-id ID [--wave ID] [--status STATUS] [--artifact PATH]... [--receipt DIGEST]... [--timestamp MS] [--summary TEXT] [--hydrate] [--mount PATH] [--json]\n" +
+        "       dreamscape [--state-dir DIR] kg query --workspace ID --kind {neighborhood,path,class,entities} [OPTIONS]\n" +
         "  --node/--src ID  --dst/--target ID  --class NAME  --relation REL  --hops N  --limit N  --deadline-ms N  --json\n" +
-        "       dreamscape kg settled --workspace ID --tree-sha SHA --event-head ID [--json]",
+        "       dreamscape [--state-dir DIR] kg settled --workspace ID --tree-sha SHA --event-head ID [--json]",
+      )
+    "sync" =>
+      cli_ok(
+        "Usage: dreamscape [--state-dir DIR] sync --workspace ID --cell-id ID [--wave ID] [--status {passed,completed,failed,blocked,running,skipped}] [--artifact PATH]... [--receipt DIGEST]... [--timestamp MS] [--summary TEXT] [--hydrate] [--mount PATH] [--json]\n" +
+        "Atomically and idempotently record a cell/wave completion into the workspace Dreamscape KG (kg.sqlite) and optionally refresh the 0400 read-only tmpfs projection.",
       )
     "k15" =>
       cli_ok("Usage: dreamscape k15 migrate --workspace ID --input FILE [--json]")
@@ -9843,6 +9849,8 @@ fn handle_help(topic : String) -> CliOutput {
     _ =>
       cli_ok(
         "Dreamscape — Selune RAM Disk & Anti-Rot Context Engine\n\n" +
+        "Global Options (accepted before, between, or after subcommands):\n" +
+        "  --state-dir DIR | --state-dir=DIR   Override authoritative SSD state root\n\n" +
         "Commands:\n" +
         "  status        [--json] [--mount PATH]\n" +
         "  setup         [--size-gib N] [--mount PATH] [--dry-run] [--register-mount --owner-ack TOKEN] [--json]\n" +
@@ -9862,8 +9870,10 @@ fn handle_help(topic : String) -> CliOutput {
         "  context       fence --workspace ID --session SID --event {pre_compact,post_compact,disconnect,close} [--checkpoint-path FILE --checkpoint-digest SHA] [--json]\n" +
         "  context       handoff --workspace ID [--input FILE] [--ruling-cursor N] [--page-budget N] [--json]\n" +
         "  kg            ingest --workspace ID --input FILE [--hydrate] [--json]\n" +
+        "  kg            sync-cell --workspace ID --cell-id ID [--wave ID] [--status STATUS] [--artifact PATH]... [--receipt DIGEST]... [--timestamp MS] [--hydrate] [--json]\n" +
         "  kg            query --workspace ID --kind {neighborhood,path,class,entities} [--deadline-ms N] ...\n" +
         "  kg            settled --workspace ID --tree-sha SHA --event-head ID [--json]\n" +
+        "  sync          --workspace ID --cell-id ID [--wave ID] [--status STATUS] [--artifact PATH]... [--receipt DIGEST]... [--timestamp MS] [--hydrate] [--json]\n" +
         "  k15           migrate --workspace ID --input FILE [--json]\n" +
         "  ca            init [--state-dir DIR] [--instance-id HEX32] [--vault-locked] [--owner-principal ID] [--json]\n" +
         "  ca            status [--state-dir DIR] [--json]\n" +
@@ -12772,6 +12782,34 @@ fn dispatch_command(cmd : CliCommand) -> CliOutput {
         deadline_ms,
         json,
       )
+    KgSyncCell(
+      workspace~,
+      cell_id~,
+      wave~,
+      status~,
+      artifacts~,
+      receipts~,
+      timestamp_ms~,
+      summary~,
+      hydrate~,
+      mount~,
+      state_dir~,
+      json~
+    ) =>
+      handle_kg_sync_cell(
+        workspace,
+        cell_id,
+        wave,
+        status,
+        artifacts,
+        receipts,
+        timestamp_ms,
+        summary,
+        hydrate,
+        mount,
+        state_dir,
+        json,
+      )
     Bench(chunks~, queries~, mount~, json~) =>
       handle_bench(chunks, queries, mount, json)
     CaInit(
@@ -12867,9 +12905,24 @@ fn dispatch_command(cmd : CliCommand) -> CliOutput {
 
 ///|
 fn run_cli(args : Array[String]) -> CliOutput {
+  let (hoisted_state_dir, cleaned_args) = match extract_global_state_dir(args) {
+    Ok(pair) => pair
+    Err(e) => return cli_err(e, is_k15_command(args) || argv_has_json(args))
+  }
   match parse_cli_args(args) {
-    Ok(cmd) => dispatch_command(cmd)
-    Err(e) => cli_err(e, is_k15_command(args) || argv_has_json(args))
+    Ok(cmd) =>
+      match hoisted_state_dir {
+        Some(dir) => {
+          let prev = cli_state_root_override.val
+          cli_state_root_override.val = dir
+          defer {
+            cli_state_root_override.val = prev
+          }
+          dispatch_command(cmd)
+        }
+        None => dispatch_command(cmd)
+      }
+    Err(e) => cli_err(e, is_k15_command(cleaned_args) || argv_has_json(args))
   }
 }
 

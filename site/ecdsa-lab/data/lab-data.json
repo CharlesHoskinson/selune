@@ -1,0 +1,1574 @@
+{
+  "schema_version": 1,
+  "generated_from": {
+    "proposal": {
+      "path": "openspec/changes/selune-ecdsa/proposal.md",
+      "sha256": "561d282537ddd8cd55dd0324746ce6cbdb17529b80d428847ac0727d7c11e1c6"
+    },
+    "spec": {
+      "path": "openspec/changes/selune-ecdsa/specs/ecdsa/spec.md",
+      "sha256": "8c7dd39a8272e09f42414566eef582cee2d76be097292d6855840fe3532b1d9f"
+    },
+    "matrix": {
+      "path": "openspec/changes/selune-ecdsa/profile-matrix.md",
+      "sha256": "23f771202a7d5e07430b4efde7592b4befdf39008e16d3124994274f9962d5ee"
+    },
+    "qa": {
+      "path": "openspec/changes/selune-ecdsa/qa-3roles.md",
+      "sha256": "da16960fd6daad614c655653a16eb365b8bb5164d28328f3bfc263c210117e2f"
+    },
+    "params": {
+      "path": "openspec/changes/selune-ecdsa/curve-params.json",
+      "sha256": "9b77bf82e9e29e75c8b77932998c629264f87420bb03017dc2d42640d8897b5d"
+    },
+    "corpus": {
+      "path": "examples/oracles/ecdsa/frozen-corpus.json",
+      "sha256": "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
+    },
+    "ct": {
+      "path": "libs/crypto_core/ct_evidence.mbt",
+      "sha256": "6ba5867dbe87e17d0988ad7fbbefd178be24eeafc42b40b0c4f21cd349945dd8"
+    }
+  },
+  "engine": {
+    "global": "SELUNE_ECDSA_ENGINE",
+    "bundle_path": null,
+    "bundle_sha256": null,
+    "note": "Set bundle_path to './ecdsa_mbt.mjs' and bundle_sha256 when the compiled MoonBit JS build lands. The page imports the bundle only when bundle_path is set. Contract: export ecdsa_verify_profile (or verifyProfile) taking (profileId, pubHex, digestHex, sigHex) and returning {outcome, code, reason} or that object as a JSON string. Outcomes: Valid | InvalidSignature | MalformedInputError for Secp256k1Cip49, Accept | Reject otherwise."
+  },
+  "gates": [
+    {
+      "id": "G0",
+      "name": "Pin",
+      "text": "Pin the standards, curve constants, oracle versions, Wycheproof commit and the out-of-scope ledger by digest."
+    },
+    {
+      "id": "G1",
+      "name": "Model",
+      "text": "State the algebra and the custody protocol: Lean statements L1–L3, the Quint custody model and the toy curve."
+    },
+    {
+      "id": "G2",
+      "name": "Split",
+      "text": "Give every atomic claim one primary evidence lane and one falsifier in obligations.mars."
+    },
+    {
+      "id": "G3",
+      "name": "Build",
+      "text": "Write the MoonBit code against the locked resolutions, with proof contracts on the shipped symbols."
+    },
+    {
+      "id": "G4",
+      "name": "Evidence",
+      "text": "Run each lane: moon prove under both preludes, Quint with mutants, Lean, oracle replay on four targets, the CT receipt."
+    },
+    {
+      "id": "G5",
+      "name": "Release",
+      "text": "Release with the receipts bound to the clean tree and publish the interactive demos."
+    }
+  ],
+  "lanes": [
+    {
+      "id": "NonUpgradableEvidence",
+      "q": "Is the claim a hardness or idealization assumption that no test, model or proof can establish?",
+      "examples": "A1–A5"
+    },
+    {
+      "id": "ct-receipt",
+      "q": "Is the claim about timing, branch or memory-address leakage of a secret on a named native target?",
+      "examples": "ECDSA-007"
+    },
+    {
+      "id": "model-check",
+      "q": "Is the claim about the order of custody steps, retries, crashes or aliases across many states?",
+      "examples": "ECDSA-015 to ECDSA-018, ECDSA-022"
+    },
+    {
+      "id": "moon-prove",
+      "q": "Is the claim a bound on machine arithmetic or a range guard inside a shipped MoonBit symbol?",
+      "examples": "ECDSA-003, ECDSA-004, ECDSA-021"
+    },
+    {
+      "id": "lean4",
+      "q": "Is the claim an algebraic identity that must hold for every group element or every projective representative?",
+      "examples": "ECDSA-005, ECDSA-023"
+    },
+    {
+      "id": "oracle-replay",
+      "q": "Is the claim about exact bytes in and verdicts out, the same on every target and against independent oracles?",
+      "examples": "ECDSA-008, ECDSA-013, ECDSA-014"
+    }
+  ],
+  "lanes_source": "FM-Q2 resolution names the six lanes; FM-Q4 keeps byte parsing, timing and hardness out of Lean.",
+  "assumptions": [
+    {
+      "id": "A1",
+      "name": "ECDLP",
+      "text": "Discrete logarithm hardness in the prime-order groups of `secp256k1` and `P-256`.",
+      "evidence": "NonUpgradableEvidence"
+    },
+    {
+      "id": "A2",
+      "name": "SHA-256 CR/RO",
+      "text": "Collision resistance and pseudorandomness of SHA-256.",
+      "evidence": "NonUpgradableEvidence"
+    },
+    {
+      "id": "A3",
+      "name": "HMAC-SHA-256 PRF",
+      "text": "Pseudorandom function security of HMAC-SHA-256 for RFC 6979 nonce indistinguishability.",
+      "evidence": "NonUpgradableEvidence"
+    },
+    {
+      "id": "A4",
+      "name": "Hardware Microarchitecture",
+      "text": "Absence of unmodeled speculative/power/EM side channels outside the measured branch/address/operand/dudect timing model on the exact attested native CPU.",
+      "evidence": "NonUpgradableEvidence"
+    },
+    {
+      "id": "A5",
+      "name": "Single-Fault Detection Scope",
+      "text": "Post-sign `self_verify` detects computational faults that alter the signature equation, not persistent key exfiltration or dual coordinated faults.",
+      "evidence": "NonUpgradableEvidence"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "id": "OOS-01",
+      "text": "Public-key recovery (`ecrecover` / `v` recovery ID) — not required by SEC 1 v2.0, FIPS 186-5, or Cardano CIP-49."
+    },
+    {
+      "id": "OOS-02",
+      "text": "Threshold / MPC ECDSA (GG20/CGGMP/DKLs) — splitting `k*G` and `k^-1` across parties is a separate protocol; single-signer `sign_core` keeps both uses atomic."
+    },
+    {
+      "id": "OOS-03",
+      "text": "Constant-time signing claims on `wasm`, `wasm-gc`, or `js` — explicitly `unsupported` until target-specific CT evidence exists (`SCR-002`)."
+    },
+    {
+      "id": "OOS-04",
+      "text": "Non-SHA-256 hash functions (SHA-384, SHA-512, Keccak-256) in the initial release."
+    },
+    {
+      "id": "OOS-05",
+      "text": "Variable-time signing or arbitrary-nonce signing APIs — raw caller-supplied nonces are forbidden outside explicit labeled pedagogical/attack demos (`site/ecdsa-lab/` nonce-reuse demonstration)."
+    }
+  ],
+  "unsupported": [
+    {
+      "claim": "ECDSA signing on wasm",
+      "status": "unsupported",
+      "source": "ECDSA-019, OOS-03"
+    },
+    {
+      "claim": "ECDSA signing on wasm-gc",
+      "status": "unsupported",
+      "source": "ECDSA-019, OOS-03"
+    },
+    {
+      "claim": "ECDSA signing on js",
+      "status": "unsupported",
+      "source": "ECDSA-019, OOS-03"
+    },
+    {
+      "claim": "Zeroization of pure-MoonBit native heap buffers",
+      "status": "unsupported",
+      "source": "CRYPTO-Q2"
+    }
+  ],
+  "clauses": [
+    {
+      "id": "ECDSA-001",
+      "title": "Pinned Curve Domain Parameters",
+      "text": "The ECDSA domain registry SHALL pin exact constants $(p, n, \\lfloor n/2 \\rfloor, a, b, G_x, G_y, h=1)$ for `secp256k1`, `secp256r1`, and pedagogical toy curve `toy_f79_b7` matching `curve-params.json` by SHA-256 digest.",
+      "section": "Domain Parameters & Algebraic Type Separation",
+      "equation": "n·G = 𝒪,  G ≠ 𝒪,  h = 1",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Change one generator coordinate and one derived exponent in separate controls; the manifest digest check must fail.",
+      "falsifier_source": "ALG-Q1",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-002",
+      "title": "Distinct Field and Scalar Types",
+      "text": "The arithmetic layer SHALL expose distinct nominal types for base-field elements (`Fp`), scalar-field elements (`Fn`), and non-zero scalars (`NonZeroScalar`) so callers cannot interchange base-field and scalar-field arithmetic or divide by zero.",
+      "section": "Domain Parameters & Algebraic Type Separation",
+      "equation": "Fp ≠ Fn ≠ NonZeroScalar (nominal types)",
+      "lane": "moon-prove",
+      "lane_basis": "split-rule",
+      "falsifier": "Remove the zero check before NonZeroScalar construction; the in_nonzero_range contract must fail.",
+      "falsifier_source": "FM-Q1, ECDSA-004",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-003",
+      "title": "Exact Canonical Modular Arithmetic",
+      "text": "Every public `Fp` and `Fn` operation (`add`, `sub`, `neg`, `mul`, `sqr`, `inv`) SHALL maintain canonical reduction ($0 \\le x < p$ or $0 \\le x < n$) and match the unbounded-integer MoonBit reference evaluator across boundary, carry-stress, and oracle inputs.",
+      "section": "Domain Parameters & Algebraic Type Separation",
+      "equation": "0 ≤ x < m,  T = q·m + r,  m ∈ {p, n}",
+      "lane": "moon-prove",
+      "lane_basis": "split-rule",
+      "falsifier": "Drop the final correction of a reducer; the canonical range check must fail on 2⁵¹² − 1.",
+      "falsifier_source": "ALG-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-004",
+      "title": "Branchless Fermat Modular Inversion",
+      "text": "Scalar and field inversion on secret-capable paths SHALL compute $x^{m-2} \\bmod m$ via fixed-sequence addition chains (zero secret-dependent branches and zero `/` or `%` instructions), returning `0` on `0` in constant time and rejecting zero before `NonZeroScalar` construction.",
+      "section": "Domain Parameters & Algebraic Type Separation",
+      "equation": "x⁻¹ = x^(m−2) mod m,  inv(0) = 0",
+      "lane": "moon-prove",
+      "lane_basis": "split-rule",
+      "falsifier": "Swap the p − 2 and n − 2 chains, or remove the last chain step; the exponent replay must disagree with the pinned constant.",
+      "falsifier_source": "ALG-Q4",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-005",
+      "title": "Complete Projective Group Law",
+      "text": "Curve addition and doubling SHALL use complete Renes–Costello–Batina projective formulas (Algorithms 7–9 for $a = 0$ on `secp256k1` and `toy_f79_b7`; Algorithms 4–6 for $a = -3$ on `P-256`) with zero exceptional cases for $P = Q$, $P = -Q$, or $P, Q = \\mathcal{O}$.",
+      "section": "Elliptic Curve Group Law & Public-Key Validation",
+      "equation": "Y²Z = X³ + aXZ² + bZ³,  𝒪 = (0 : 1 : 0)",
+      "lane": "lean4",
+      "lane_basis": "split-rule",
+      "falsifier": "State the formulas with b3 = 7 in place of 21; L3 must no longer prove. The 4,489-pair toy replay catches the same mutant.",
+      "falsifier_source": "ALG-F1, ALG-Q2",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-006",
+      "title": "Validated Public Key Construction",
+      "text": "Every `AffinePoint` / `PublicKey` decoder (SEC 1 v2.0 §2.3.4 compressed 33-byte `0x02`/`0x03` and uncompressed 65-byte `0x04`) SHALL reject the point at infinity (`0x00`), coordinates $\\ge p$, points not satisfying $y^2 \\equiv x^3 + ax + b \\pmod p$ (including quadratic-twist points), wrong lengths, and trailing bytes. Because $h = 1$ for both curves, on-curve non-infinity validation guarantees membership in the prime-order subgroup $\\langle G \\rangle$.",
+      "section": "Elliptic Curve Group Law & Public-Key Validation",
+      "equation": "y² ≡ x³ + ax + b (mod p),  x < p",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Remove the y² = α recheck after the square root; twist and non-residue keys must then be accepted and the decode test must fail.",
+      "falsifier_source": "ALG-F4",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-007",
+      "title": "Constant-Time Fixed-Window Base-Point Multiplication",
+      "text": "Secret scalar multiplication $[k]G$ SHALL use fixed-window constant-time table lookup (`ct_lookup` scanning every entry unconditionally with `Choice` masks) and complete projective addition with zero secret-dependent branches or memory-index leaks.",
+      "section": "Elliptic Curve Group Law & Public-Key Validation",
+      "equation": "[k]G by fixed window, table [0·G … 15·G]",
+      "lane": "ct-receipt",
+      "lane_basis": "split-rule",
+      "falsifier": "A branch-based leaky positive control must reach |t| ≥ 4.500 on the same harness.",
+      "falsifier_source": "CRYPTO-Q2",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-008",
+      "title": "Strict BIP-66 ASN.1 DER Signature Codec",
+      "text": "When a profile selects DER encoding, the signature decoder SHALL enforce BIP-66 strict DER (exact `0x30` sequence tag, short-form exact length, exact `0x02` integer tags for $r$ and $s$, positive minimal big-endian encoding rejecting negative MSB or unnecessary `0x00` padding, zero trailing bytes, and $1 \\le r, s < n$).",
+      "section": "Codecs, Hash Framing & Malleability Policy",
+      "equation": "1 ≤ r, s < n,  minimal positive DER integers",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "A deliberately lenient decoder must fail the Wycheproof corpus.",
+      "falsifier_source": "CRYPTO-Q5",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-009",
+      "title": "Fixed 64-Byte P1363 / CIP-49 Signature Codec",
+      "text": "When a profile selects P1363/CIP-49 encoding, the signature decoder SHALL require exact 64-byte big-endian `r || s` with $1 \\le r, s < n$ and reject any other length or out-of-range component.",
+      "section": "Codecs, Hash Framing & Malleability Policy",
+      "equation": "|sig| = 64,  1 ≤ r, s < n",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "A deliberately lenient decoder must fail the Wycheproof corpus.",
+      "falsifier_source": "CRYPTO-Q5",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-010",
+      "title": "Explicit Malleability (Low-S) Policy",
+      "text": "Every ECDSA profile SHALL declare an explicit `MalleabilityPolicy` (`StrictLowS` enforcing $1 \\le s \\le \\lfloor n/2 \\rfloor$, or `AllowHighS` permitting $1 \\le s < n$). Signing under `StrictLowS` SHALL normalize $s > \\lfloor n/2 \\rfloor$ to $n - s$; verification under `StrictLowS` (including `Secp256k1Cip49` and `Secp256k1StrictDer`) SHALL reject $s > \\lfloor n/2 \\rfloor$ with a stable error code.",
+      "section": "Codecs, Hash Framing & Malleability Policy",
+      "equation": "StrictLowS: 1 ≤ s ≤ ⌊n/2⌋;  sign: s > ⌊n/2⌋ ⇒ s ← n − s",
+      "lane": "moon-prove",
+      "lane_basis": "split-rule",
+      "falsifier": "Drop the conditional negation from the low-S selection; the low_s_select_bound contract must fail.",
+      "falsifier_source": "FM-Q1",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-011",
+      "title": "RFC 6979 HMAC-SHA-256 Deterministic Nonce Derivation",
+      "text": "The nonce deriver `derive_k(curve, d, h1, retry_idx)` SHALL implement RFC 6979 §3.2 using `crypto_codec` HMAC-SHA-256 (`bits2int`, `int2octets`, `bits2octets`, deterministic DRBG update loop), producing bit-identical `k` to RFC 6979 Appendix A.2.5 and dual C oracles.",
+      "section": "Codecs, Hash Framing & Malleability Policy",
+      "equation": "k = RFC6979(d, h1),  1 ≤ k < n",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Reduce an out-of-range candidate instead of rejecting it; the toy run, where 62 of 128 candidates reject, must diverge.",
+      "falsifier_source": "ALG-F3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-012",
+      "title": "Typed Zero-Component Policy (`r = 0` or `s = 0`)",
+      "text": "When signing produces $r = 0$ or $s = 0$, the signer SHALL obey its profile's explicit `ZeroComponentPolicy`: `Rfc6979Retry` advances the DRBG state monotonically up to a bounded retry ceiling (`MAX_RFC6979_RETRIES`); `FipsFailClosed` aborts the attempt without releasing a signature or reusing the nonce.",
+      "section": "Codecs, Hash Framing & Malleability Policy",
+      "equation": "r = 0 ∨ s = 0 ⇒ retry (≤ MAX_RFC6979_RETRIES) or abort",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Toy vector d = 23, k = 10, z = 5 gives s = 0; an injected HMAC seam forces r = 0, which the toy curve cannot reach.",
+      "falsifier_source": "ALG-F3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-013",
+      "title": "Pure Deterministic Cross-Target Verification",
+      "text": "`verify_core` and profile verification functions SHALL be pure functions with zero I/O, zero mutable global state, and zero custody dependency, checking $r, s \\in [1, n-1]$, $R = [u_1]G + [u_2]Q \\ne \\mathcal{O}$, and $x_R \\bmod n = r$ (explicitly covering $x_R \\ge n$).",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "R = [u₁]G + [u₂]Q ≠ 𝒪,  x_R mod n = r",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Skip x_R mod n, or accept R = 𝒪; the pinned toy vectors (Q = G, z = 0) and (Q = −G, z = 8) must catch each.",
+      "falsifier_source": "ALG-F5, ALG-Q5",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-014",
+      "title": "Cross-Target Determinism Across 4 Targets",
+      "text": "For identical inputs across the frozen Wycheproof and dual/triple oracle corpus, verification SHALL produce bit-identical results and stable error codes on `native`, `wasm`, `wasm-gc`, and `js` (`SCR-008`).",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "verify_native(x) = verify_wasm(x) = verify_wasm-gc(x) = verify_js(x)",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Change one fixture byte, then one profile rule; each change alone must invalidate the old corpus receipt.",
+      "falsifier_source": "FM-Q5",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-015",
+      "title": "Custody-Confined Signing & Opaque Key Handles",
+      "text": "Production ECDSA signing SHALL execute only on `native` through `crypto_custody` opaque key handles; private key bytes SHALL NOT cross the node boundary or appear in errors, logs, or transcripts.",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "private key bytes never cross the node boundary",
+      "lane": "model-check",
+      "lane_basis": "split-rule",
+      "falsifier": "Mutant M7 splits alias identity; the alias-exclusion invariant must break.",
+      "falsifier_source": "FM-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-016",
+      "title": "Checked Protocol Vocabulary Signing Pipeline",
+      "text": "ECDSA signing SHALL be declared in `libs/protocol_vocab` as the checked sequential composition `authorize ; bind_transcript ; reserve ; derive_k ; sign_core ; self_verify ; record ; release` with one-use nonce policy keyed by `(key_id, key_epoch, digest, retry_idx)` and explicit crash-unresolved reservation retention.",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "authorize ; bind_transcript ; reserve ; derive_k ; sign_core ; self_verify ; record ; release",
+      "lane": "model-check",
+      "lane_basis": "split-rule",
+      "falsifier": "Mutant M1 omits the digest from the reservation key; mutant M3 releases before record.",
+      "falsifier_source": "FM-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-017",
+      "title": "Mandatory Post-Sign Self-Verification",
+      "text": "Before releasing any signature from `sign_core`, the signer SHALL run `verify_core` against the derived public key and message digest and fail closed (without releasing bytes) if self-verification fails.",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "release ⇒ verify_core(Q_stored, z_copy, r, s)",
+      "lane": "model-check",
+      "lane_basis": "split-rule",
+      "falsifier": "Mutant M6 bypasses self-verification; the self-verify-before-release invariant must break.",
+      "falsifier_source": "FM-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-018",
+      "title": "Explicit Domain Separation & Prehashed Capability Gate",
+      "text": "Default signing (`sign_transcript`) SHALL hash a domain-separated `crypto_codec::Transcript` via SHA-256. Prehashed signing (`sign_prehashed`) SHALL require a distinct typed capability and policy flag so callers cannot accidentally substitute a raw 32-byte digest for a transcript-bound message.",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "z = SHA-256(Transcript) unless PrehashedSignCap",
+      "lane": "model-check",
+      "lane_basis": "split-rule",
+      "falsifier": "Mutant M8 drops the prehash capability check.",
+      "falsifier_source": "FM-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-019",
+      "title": "Native-Only Signing Posture & Target Honesty",
+      "text": "The target capability manifest SHALL advertise verification as `Supported` on all 4 targets and signing as `Supported` on `native` only (marking `wasm`, `wasm-gc`, and `js` signing `unsupported` per `SCR-002`).",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "sign: native only;  verify: native, wasm, wasm-gc, js",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "A wasm, wasm-gc or js build that exposes a signing entry point must fail the four-target replay of the capability manifest.",
+      "falsifier_source": "proposal OOS-03",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-020",
+      "title": "Cardano CIP-49 Interoperability Profile",
+      "text": "The `Secp256k1Cip49` verification profile SHALL accept a 33-byte SEC 1 compressed `secp256k1` public key, a 32-byte prehashed message digest, and a 64-byte raw `r || s` signature, enforcing strict on-curve validation and low-$S$ normalization matching Cardano Plutus CIP-49 semantics.",
+      "section": "Verification, Signing Custody & Protocol Vocabulary",
+      "equation": "|Q| = 33,  |z| = 32,  |sig| = 64,  s ≤ ⌊n/2⌋",
+      "lane": "oracle-replay",
+      "lane_basis": "split-rule",
+      "falsifier": "Valid high-S P1363 vectors must flip to InvalidSignature(HighSRejected).",
+      "falsifier_source": "CRYPTO-Q5",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-021",
+      "title": "Shipped-Symbol `moon prove` (`default` + `--machine-int`)",
+      "text": "Bounded arithmetic, range predicates ($x < p$, $1 \\le x < n$), low-$S$ normalization, strict DER length checks, `ct_lookup` bounds, and retry-index fence guards SHALL carry `moon prove` contracts directly on shipped shift-and-mask symbols verified under BOTH `default` and `--machine-int` preludes with independently derived `ProofGatePolicy` receipts.",
+      "section": "Formal Proofs, Model Checking, Oracles & CT Evidence",
+      "equation": "contracts under default and --machine-int preludes",
+      "lane": "moon-prove",
+      "lane_basis": "spec",
+      "falsifier": "Change a shipped carry step, or disconnect a proved call while keeping the reference sibling; the gate must fail.",
+      "falsifier_source": "FM-Q1",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-022",
+      "title": "Quint Custody Model & 8 Negative Mutants",
+      "text": "`models/quint/ecdsa_custody.qnt` SHALL model single-digest nonce binding, crash-unresolved reservation retention, record-before-release, generation fencing, monotonic retry index, self-verify before release, alias exclusion, and prehashed capability gating, paired with 8 negative mutants (`M1`–`M8`) each violating its target invariant.",
+      "section": "Formal Proofs, Model Checking, Oracles & CT Evidence",
+      "equation": "8 invariants, mutants M1–M8",
+      "lane": "model-check",
+      "lane_basis": "spec",
+      "falsifier": "Each mutant M1–M8 must violate its named invariant.",
+      "falsifier_source": "FM-Q3",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-023",
+      "title": "Lean 4 Algebraic Soundness (Mathlib First)",
+      "text": "`proofs/lean/Ecdsa/` SHALL discharge group-level ECDSA signing correctness (`L1`), low-$S$ validity equivalence (`L2`), and complete Renes–Costello–Batina projective addition equivalence across $P=Q$, $P=-Q$, and $\\mathcal{O}$ (`L3`) using mathlib, with inhabited witnesses and premise-drop checks.",
+      "section": "Formal Proofs, Model Checking, Oracles & CT Evidence",
+      "equation": "L1: (z·s⁻¹)·G + (r·s⁻¹)·(d·G) = k·G",
+      "lane": "lean4",
+      "lane_basis": "spec",
+      "falsifier": "Drop the s ≠ 0 premise; the premise-drop check must refute L1.",
+      "falsifier_source": "FM-Q4",
+      "verdict": null,
+      "receipt": null
+    },
+    {
+      "id": "ECDSA-024",
+      "title": "Multi-Oracle Differential Testing, CT Receipt & Non-Upgradable Assumptions",
+      "text": "Native verification and signing SHALL be tested differentially against OpenSSL 3.6.5 (`nonce-type=1`), `libgcrypt 1.12.4` (`rfc6979`), Nettle/Hogweed 4.0 (P-256), and all 1,938 pinned Wycheproof v1 vectors, producing a digest-pinned frozen corpus + oracle divergence table; native signing SHALL carry a `crypto_core` `ConstantTimeEvidenceReceipt` with a detected leaky positive control; and hardness assumptions `A1`–`A5` SHALL remain `NonUpgradableEvidence` in `openspec/changes/selune-ecdsa/obligations.mars`.",
+      "section": "Formal Proofs, Model Checking, Oracles & CT Evidence",
+      "equation": "oracles + 1,938 Wycheproof vectors + CT receipt + A1–A5",
+      "lane": "oracle-replay",
+      "lane_basis": "spec",
+      "falsifier": "A lenient decoder fails the corpus; the leaky positive control is detected. The CT part and A1–A5 are separate rows with their own lanes.",
+      "falsifier_source": "CRYPTO-Q5, CRYPTO-Q2",
+      "verdict": null,
+      "receipt": null
+    }
+  ],
+  "profiles": [
+    {
+      "Profile": "`Secp256k1Cip49`",
+      "Curve": "`secp256k1`",
+      "Encoding": "P1363 64B `r||s` + 33B compressed pubkey",
+      "Low-S Policy": "`StrictLowS`",
+      "Hash Framing": "`Prehashed32` (opaque 32B digest; Cardano CIP-49)",
+      "`r=0`/`s=0` Policy": "N/A (verify-primary; sign requires `PrehashedSignCap`)",
+      "Verify High-S": "**Reject** -> `Cip49VerifyOutcome::InvalidSignature(HighSRejected)` (`false` in Plutus builtin)",
+      "Verify Malformed Input": "**Error** -> `Cip49VerifyOutcome::MalformedInputError(code)` (Plutus builtin eval error for wrong lengths / invalid pubkey)",
+      "Signing Target Support": "Verify: 4 targets (`native`/`wasm`/`wasm-gc`/`js`); Sign: `native` only (gated by `PrehashedSignCap`)"
+    },
+    {
+      "Profile": "`Secp256k1BitcoinDer`",
+      "Curve": "`secp256k1`",
+      "Encoding": "BIP-66 strict DER + SEC 1 pubkey",
+      "Low-S Policy": "`StrictLowS` (BIP-146 relay policy, explicitly NOT Bitcoin consensus!)",
+      "Hash Framing": "`Sha256Message` / `Transcript`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry` (ceiling `MAX_RFC6979_RETRIES = 16`)",
+      "Verify High-S": "**Reject** (`HighSRejected`)",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding` / `NonMinimalLength` / `TrailingBytes`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`Secp256k1Der`",
+      "Curve": "`secp256k1`",
+      "Encoding": "Strict DER (SEC 1 / Wycheproof)",
+      "Low-S Policy": "`AllowHighS`",
+      "Hash Framing": "`Sha256Message`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry`",
+      "Verify High-S": "**Accept** if equation holds",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding` / `NonMinimalLength` / `TrailingBytes`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`Secp256k1P1363`",
+      "Curve": "`secp256k1`",
+      "Encoding": "P1363 64B `r||s` (Wycheproof)",
+      "Low-S Policy": "`AllowHighS`",
+      "Hash Framing": "`Sha256Message`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry`",
+      "Verify High-S": "**Accept** if equation holds",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`P256Der`",
+      "Curve": "`secp256r1`",
+      "Encoding": "Strict DER (SEC 1 / Wycheproof / FIPS ACVP)",
+      "Low-S Policy": "`AllowHighS`",
+      "Hash Framing": "`Sha256Message`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry` (RFC teaching)",
+      "Verify High-S": "**Accept** if equation holds",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding` / `NonMinimalLength` / `TrailingBytes`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`P256P1363`",
+      "Curve": "`secp256r1`",
+      "Encoding": "P1363 64B `r||s` (Wycheproof)",
+      "Low-S Policy": "`AllowHighS`",
+      "Hash Framing": "`Sha256Message`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry`",
+      "Verify High-S": "**Accept** if equation holds",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`P256FipsCustody`",
+      "Curve": "`secp256r1`",
+      "Encoding": "Strict DER (FIPS 186-5)",
+      "Low-S Policy": "`AllowHighS` on verify (ACVP compliant); `StrictLowS` optional on sign",
+      "Hash Framing": "`Transcript` (SHA-256)",
+      "`r=0`/`s=0` Policy": "`FipsFailClosed` (FIPS 186-5 §6.4.1 — abort without release; deterministic digest permanently unsignable under that key/epoch)",
+      "Verify High-S": "**Accept** on verify",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    },
+    {
+      "Profile": "`Rfc6979RawTeaching`",
+      "Curve": "`secp256k1` or `secp256r1`",
+      "Encoding": "Raw `(r, s)`",
+      "Low-S Policy": "`AllowHighS` (preserves exact RFC 6979 A.2.5 outputs incl. high-S `\"sample\"`)",
+      "Hash Framing": "`Sha256Message`",
+      "`r=0`/`s=0` Policy": "`Rfc6979Retry`",
+      "Verify High-S": "**Accept** if equation holds",
+      "Verify Malformed Input": "**Reject** (`InvalidEncoding`)",
+      "Signing Target Support": "Verify: 4 targets; Sign: `native` only"
+    }
+  ],
+  "digest_note": "With SHA-256 and 256-bit orders, bits2int(h1) is the identity and bits2octets(h1) is one conditional subtraction, exact because 2^256 < 2n for both curves.",
+  "toy": {
+    "role": "pedagogical_exhaustive_test",
+    "equation": "y^2 = x^3 + 7 (mod 79)",
+    "p_dec": "79",
+    "n_dec": "67",
+    "a_dec": "0",
+    "b_dec": "7",
+    "b3_dec": "21",
+    "gx_dec": "1",
+    "gy_dec": "18",
+    "h": 1,
+    "half_n_dec": "33",
+    "qlen_bits": 7,
+    "rlen_bytes": 1,
+    "z_derivation": "leftmost 7 bits of SHA-256(msg), conditionally subtracted by 67 if >= 67",
+    "properties": {
+      "p_mod_4": 3,
+      "p_gt_n": true,
+      "reachable_xr_ge_n": true,
+      "r_eq_zero_reachable": false,
+      "s_eq_zero_reachable": true,
+      "ordered_group_point_pairs_incl_infinity": 4489,
+      "ordered_mixed_add_pairs_finite_q": 4422,
+      "ordered_nonzero_scalar_pairs": 4356
+    },
+    "adversarial_vectors": {
+      "xr_ge_n_k17": {
+        "k": 17,
+        "rx": 75,
+        "ry": 41,
+        "r_mod_n": 8
+      },
+      "xr_ge_n_k19_collides_gx": {
+        "k": 19,
+        "rx": 68,
+        "r_mod_n": 1
+      },
+      "verify_u1_zero_q_eq_g": {
+        "q": [
+          1,
+          18
+        ],
+        "z": 0,
+        "r": 8,
+        "s": 32,
+        "expected_valid": true
+      },
+      "verify_infinity_q_eq_neg_g": {
+        "q": [
+          1,
+          61
+        ],
+        "z": 8,
+        "r": 8,
+        "s": 32,
+        "expected_valid": false
+      },
+      "nonce_reuse_demo": {
+        "d": 23,
+        "q": [
+          35,
+          71
+        ],
+        "k": 10,
+        "r": 26,
+        "z1": 7,
+        "s1": 27,
+        "z2": 41,
+        "s2": 17
+      },
+      "low_s_recovery_trap": {
+        "d": 23,
+        "k": 10,
+        "z": 6,
+        "r": 26,
+        "s_raw": 47,
+        "s_low": 20
+      },
+      "reachable_s_zero": {
+        "d": 23,
+        "k": 10,
+        "z": 5,
+        "r": 26,
+        "s": 0
+      }
+    },
+    "extra_vectors": {
+      "G_plus_G": [
+        60,
+        10
+      ],
+      "k33": [
+        27,
+        63
+      ],
+      "k34": [
+        27,
+        16
+      ],
+      "k66": [
+        1,
+        61
+      ],
+      "naive_low_s_k_with_pair2": 33,
+      "k17_z1_sig": [
+        8,
+        3
+      ],
+      "k19_z1_sig": [
+        1,
+        33
+      ]
+    },
+    "extra_vectors_source": "ALG-F5"
+  },
+  "curves": {
+    "secp256k1": {
+      "standard": "SEC 2 v2.0 section 2.4.1",
+      "oid": "1.3.132.0.10",
+      "equation": "y^2 = x^3 + 7 (mod p)",
+      "p_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+      "n_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+      "half_n_hex": "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0",
+      "a_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "b_hex": "0000000000000000000000000000000000000000000000000000000000000007",
+      "b3_hex": "0000000000000000000000000000000000000000000000000000000000000015",
+      "two256_mod_p_hex": "00000000000000000000000000000000000000000000000000000001000003d1",
+      "two256_mod_n_hex": "000000000000000000000000000000014551231950b75fc4402da1732fc9bebf",
+      "gx_hex": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "gy_hex": "483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "h": 1,
+      "p_minus_2_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2d",
+      "n_minus_2_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f",
+      "sqrt_exp_hex": "3fffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffff0c"
+    },
+    "secp256r1": {
+      "standard": "SEC 2 v2.0 section 2.4.2 / FIPS 186-5 P-256",
+      "oid": "1.2.840.10045.3.1.7",
+      "equation": "y^2 = x^3 - 3x + b (mod p)",
+      "p_hex": "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+      "n_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+      "half_n_hex": "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8",
+      "a_hex": "ffffffff00000001000000000000000000000000fffffffffffffffffffffffc",
+      "b_hex": "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+      "b3_hex": "1052a18afeafbbb61bc3380063c994352f57141164fb12e2b36ab4ba777720e2",
+      "mont_p_r_mod_p_hex": "00000000fffffffeffffffffffffffffffffffff000000000000000000000001",
+      "mont_p_r2_mod_p_hex": "00000004fffffffdfffffffffffffffefffffffbffffffff0000000000000003",
+      "mont_p_m0inv_hex": "0000000000000001",
+      "mont_n_r_mod_n_hex": "00000000ffffffff00000000000000004319055258e8617b0c46353d039cdaaf",
+      "mont_n_r2_mod_n_hex": "66e12d94f3d956202845b2392b6bec594699799c49bd6fa683244c95be79eea2",
+      "mont_n_m0inv_hex": "ccd1c8aaee00bc4f",
+      "gx_hex": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      "gy_hex": "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      "h": 1,
+      "p_minus_2_hex": "ffffffff00000001000000000000000000000000fffffffffffffffffffffffd",
+      "n_minus_2_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f",
+      "sqrt_exp_hex": "3fffffffc0000000400000000000000000000000400000000000000000000000"
+    }
+  },
+  "oracles": {
+    "openssl": "OpenSSL 3.6.5 29 Sep 2026",
+    "libgcrypt": "1.12.4",
+    "nettle_major": 4,
+    "nettle_minor": 0
+  },
+  "corpus": {
+    "path": "examples/oracles/ecdsa/frozen-corpus.json",
+    "sha256": "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd",
+    "oracle_names": [
+      "OpenSSL 3.6.5",
+      "libgcrypt 1.12.4",
+      "Nettle/Hogweed 4.0"
+    ]
+  },
+  "vectors": {
+    "secp256k1": [
+      {
+        "id": "k1-priv1-sample",
+        "priv_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "msg_ascii": "sample",
+        "sha256_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "pub_compressed_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "pub_uncompressed_hex": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+        "r_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501",
+        "s_rfc6979_hex": "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+        "s_low_hex": "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+        "s_high_hex": "c58718c2700754aab1ec3ef09c6f27e4327f4b5251e62af2874ff72b5f8106ea",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-priv1-test",
+        "priv_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "msg_ascii": "test",
+        "sha256_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "pub_compressed_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "pub_uncompressed_hex": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+        "r_hex": "98df3aaed18d1299109e9732e3015f7e68e5d1fdead6924809b410d970a3b0ce",
+        "s_rfc6979_hex": "3ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+        "s_low_hex": "3ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+        "s_high_hex": "c10ea67839a6dc8645529c6da795c7d15719b7744c18d2a6a4eb00185e74fc7b",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "304502210098df3aaed18d1299109e9732e3015f7e68e5d1fdead6924809b410d970a3b0ce02203ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-priv1-empty",
+        "priv_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "msg_ascii": "",
+        "sha256_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pub_compressed_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "pub_uncompressed_hex": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+        "r_hex": "77c8d336572f6f466055b5f70f433851f8f535f6c4fc71133a6cfd71079d03b7",
+        "s_rfc6979_hex": "0ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+        "s_low_hex": "0ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+        "s_high_hex": "f1260a14755a4d995453ca2be93cdf80405b50f0bbd256c94257c6691f2fabca",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3044022077c8d336572f6f466055b5f70f433851f8f535f6c4fc71133a6cfd71079d03b702200ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-nminus1-sample",
+        "priv_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+        "msg_ascii": "sample",
+        "sha256_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "pub_compressed_hex": "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "pub_uncompressed_hex": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798b7c52588d95c3b9aa25b0403f1eef75702e84bb7597aabe663b82f6f04ef2777",
+        "r_hex": "cc7c4b3ead174e1dcc27848877adb23e41df74e365f5a8ac7106b930e061f0d2",
+        "s_rfc6979_hex": "27916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+        "s_low_hex": "27916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+        "s_high_hex": "d86e92147c0bde9868f54d1054d878cc823906feb3986c5fa681725d87cc4387",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3045022100cc7c4b3ead174e1dcc27848877adb23e41df74e365f5a8ac7106b930e061f0d2022027916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-rfc-seed-sample",
+        "priv_hex": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+        "msg_ascii": "sample",
+        "sha256_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "pub_compressed_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "pub_uncompressed_hex": "042c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae64564b95e4fdb6948c0386e189b006a29f686769b011704275e4459822dc3328085",
+        "r_hex": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8",
+        "s_rfc6979_hex": "530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+        "s_low_hex": "530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+        "s_high_hex": "acfed74947e3ab778b59cfa26c12f8e213ce8c71d6f03c67ba6575f1cd7695d8",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-rfc-seed-test",
+        "priv_hex": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+        "msg_ascii": "test",
+        "sha256_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "pub_compressed_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "pub_uncompressed_hex": "042c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae64564b95e4fdb6948c0386e189b006a29f686769b011704275e4459822dc3328085",
+        "r_hex": "f2adcea7139057be6409855ee96d008e0e5b5f532333ec17448e26a36f47bcb2",
+        "s_rfc6979_hex": "570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+        "s_low_hex": "570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+        "s_high_hex": "a8f362cbd8864bf0aec3f28a3406c1bf7cc72cc749b4aebfc3a3761b7ef4f3dd",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3045022100f2adcea7139057be6409855ee96d008e0e5b5f532333ec17448e26a36f47bcb20220570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-cip49-tx",
+        "priv_hex": "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+        "msg_ascii": "cardano-cip49-plutus-v3-utxo-spend-witness",
+        "sha256_hex": "eab5bb243eebe84ea6a4a2bdbd43d1a2768512d7f139368708e9873af83ada33",
+        "pub_compressed_hex": "03580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8",
+        "pub_uncompressed_hex": "04580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8493b1aee19ad07c23cfe552a955c4c0ff026711814f1c7d2388fd6df2845a789",
+        "r_hex": "6e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b60",
+        "s_rfc6979_hex": "fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+        "s_low_hex": "0380df3d45b3897845a75eadc07366155622cdc8bf9c6c35f563905129f211d0",
+        "s_high_hex": "fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "304502206e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b60022100fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-high-bit-priv",
+        "priv_hex": "8000000000000000000000000000000000000000000000000000000000000001",
+        "msg_ascii": "boundary-high-bit-scalar",
+        "sha256_hex": "b15d41969452164925811c8da7b0bdbed68b0db2cf6126e3a48ab9f649779e72",
+        "pub_compressed_hex": "02885f71c4561e1733119c66fce72d2209771e096a8305ff8fd36a405afbcbbe10",
+        "pub_uncompressed_hex": "04885f71c4561e1733119c66fce72d2209771e096a8305ff8fd36a405afbcbbe100887d9db657cf382a6fef4f8269fe0f754c3c33a0c5c87b8f4d006db0392d260",
+        "r_hex": "d1f7eedfaaebaba3cc644cc36882b090ec30c763bb01e05f692de04b6bd8d454",
+        "s_rfc6979_hex": "f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+        "s_low_hex": "09433482c493e6377d0c461a5422e2dae82b61415eef5dac6b9dcbc38c7c963e",
+        "s_high_hex": "f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "3046022100d1f7eedfaaebaba3cc644cc36882b090ec30c763bb01e05f692de04b6bd8d454022100f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-half-n-priv",
+        "priv_hex": "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0",
+        "msg_ascii": "half-order-scalar-boundary",
+        "sha256_hex": "0266adf2c4a877d80945ddf5073e2387bc14b30d883843b518a96e5253fd390e",
+        "pub_compressed_hex": "0300000000000000000000003b78ce563f89a0ed9414f5aa28ad0d96d6795f9c63",
+        "pub_uncompressed_hex": "0400000000000000000000003b78ce563f89a0ed9414f5aa28ad0d96d6795f9c633f3979bf72ae8202983dc989aec7f2ff2ed91bdd69ce02fc0700ca100e59ddf3",
+        "r_hex": "c235cc5e5425fc9b7592adfeb4326eb6aa40d5af6facbfec2a7c4e51c73e3179",
+        "s_rfc6979_hex": "b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+        "s_low_hex": "4b2774d80f9e6001d70f93f0e029a0d11f5fd67f6d2c3dd64cf6bcbadb6d3e05",
+        "s_high_hex": "b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "3046022100c235cc5e5425fc9b7592adfeb4326eb6aa40d5af6facbfec2a7c4e51c73e3179022100b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      },
+      {
+        "id": "k1-max-carry",
+        "priv_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f",
+        "msg_ascii": "n-minus-2-carry-stress-vector",
+        "sha256_hex": "44455533a412d2e253f5d7f137ed1e48816fb71c11233c7cd454a560bdb3d92d",
+        "pub_compressed_hex": "03c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+        "pub_uncompressed_hex": "04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5e51e970159c23cc65c3a7be6b99315110809cd9acd992f1edc9bce55af301705",
+        "r_hex": "2a82d2fe441ea9a50c4038083cf13add8a49f9a941126240cad53cc8278f7c6a",
+        "s_rfc6979_hex": "0e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+        "s_low_hex": "0e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+        "s_high_hex": "f1cd96855b8ecd8ed6bae417c31d9ae8733a67ce6698ef98905c2e1c27d5b7dd",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "304402202a82d2fe441ea9a50c4038083cf13add8a49f9a941126240cad53cc8278f7c6a02200e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": null
+      }
+    ],
+    "secp256r1": [
+      {
+        "id": "p256-rfc6979-a25-sample",
+        "priv_hex": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+        "msg_ascii": "sample",
+        "sha256_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "pub_compressed_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "pub_uncompressed_hex": "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+        "r_hex": "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
+        "s_rfc6979_hex": "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+        "s_low_hex": "0834e36ad29a83bf2bc9385e491d6099c8fdf9d1ed67aa7ea5f51f93782857a9",
+        "s_high_hex": "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      },
+      {
+        "id": "p256-rfc6979-a25-test",
+        "priv_hex": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+        "msg_ascii": "test",
+        "sha256_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "pub_compressed_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "pub_uncompressed_hex": "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+        "r_hex": "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367",
+        "s_rfc6979_hex": "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+        "s_low_hex": "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+        "s_high_hex": "fe60beeb8bd5d4ec42da6d94b639b6ea5dc07c4cd3965338e6f1887217f424ce",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      },
+      {
+        "id": "p256-priv1-empty",
+        "priv_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "msg_ascii": "",
+        "sha256_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pub_compressed_hex": "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "pub_uncompressed_hex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+        "r_hex": "0e69cb117664cedd6734e80151eabd388de266533e163fbe8ea463065c0fd71a",
+        "s_rfc6979_hex": "c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+        "s_low_hex": "3d7b1980f450d3081f87695a3a0ddd34ebc8c4e40f56122b1c1def1593e1ad15",
+        "s_high_hex": "c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "304502200e69cb117664cedd6734e80151eabd388de266533e163fbe8ea463065c0fd71a022100c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      },
+      {
+        "id": "p256-nminus1-sample",
+        "priv_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+        "msg_ascii": "sample",
+        "sha256_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "pub_compressed_hex": "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "pub_uncompressed_hex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a",
+        "r_hex": "a2e09df104aafc802a50c6684f6db83355a0a2588585a778b311e7e6c7c600ce",
+        "s_rfc6979_hex": "b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+        "s_low_hex": "487c55a869992245fa2f5a4631e74d8a41bf17b70262ece10f04fbf0dd21b09f",
+        "s_high_hex": "b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "3046022100a2e09df104aafc802a50c6684f6db83355a0a2588585a778b311e7e6c7c600ce022100b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      },
+      {
+        "id": "p256-fips-custody",
+        "priv_hex": "1f2e3d4c5b6a798897a6b5c4d3e2f1000112233445566778899aabbccddeeff0",
+        "msg_ascii": "selune-fips-186-5-custody-transcript",
+        "sha256_hex": "35aef43d7873eb4606212a9e894d71d0cba088580bba1279364fdd37816cad1d",
+        "pub_compressed_hex": "03f87cfddcb8d7434d2f23210c28675a4a278e3318b43bafe30a57de683c0a28e2",
+        "pub_uncompressed_hex": "04f87cfddcb8d7434d2f23210c28675a4a278e3318b43bafe30a57de683c0a28e22159a5abf96848abe655a7b8e5ac6c244eb7be2a6555967d4490b72613f66ed7",
+        "r_hex": "e34821921376202ea12ebe79ca9f65d376c3b19eecedb7dfd1a7202be0df2cd6",
+        "s_rfc6979_hex": "131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+        "s_low_hex": "131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+        "s_high_hex": "ece35ca2df8d7e63c8d87b9a312bf0ae9bed1391c09ebda2ed3d26c31aa3e413",
+        "rfc6979_was_high_s": false,
+        "der_rfc6979_hex": "3045022100e34821921376202ea12ebe79ca9f65d376c3b19eecedb7dfd1a7202be0df2cd60220131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      },
+      {
+        "id": "p256-half-n",
+        "priv_hex": "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8",
+        "msg_ascii": "p256-half-order-boundary",
+        "sha256_hex": "8d3c85757436869faa5101ce93c79506339b2eb5a6242208cd7cf6c19b3a1f3e",
+        "pub_compressed_hex": "022afa386b3f2bdcdb83f4d83f8fa3874d7b74dcb454bd644fdd6bf3d1f2da8db6",
+        "pub_uncompressed_hex": "042afa386b3f2bdcdb83f4d83f8fa3874d7b74dcb454bd644fdd6bf3d1f2da8db672184be1caa8563462b536f10852d665ae8a64fdf1eb8d4c946ad589796f729c",
+        "r_hex": "1d845f8b0dd47f63aa6b2e7d8b646284a9cc00dd790d6eac0efec35a5f352845",
+        "s_rfc6979_hex": "afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+        "s_low_hex": "505ebeb6883b6ccd903e47e0beabcea5f802a8acb3b526f172c247d35d8a29ab",
+        "s_high_hex": "afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+        "rfc6979_was_high_s": true,
+        "der_rfc6979_hex": "304502201d845f8b0dd47f63aa6b2e7d8b646284a9cc00dd790d6eac0efec35a5f352845022100afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+        "openssl_gcrypt_exact_match": true,
+        "nettle_verify": true
+      }
+    ]
+  },
+  "divergence": {
+    "secp256k1": {
+      "vectors_checked": 10,
+      "openssl_accepts_high_s": 10,
+      "nettle_accepts_high_s": -1,
+      "selune_strict_low_s_rejects_high_s": true
+    },
+    "secp256r1": {
+      "vectors_checked": 6,
+      "openssl_accepts_high_s": 6,
+      "nettle_accepts_high_s": 6,
+      "selune_strict_low_s_rejects_high_s": true
+    },
+    "note": "A value of -1 means the oracle was not run on that curve."
+  },
+  "wycheproof": {
+    "commit": "c0cfeee0654850a5f407628a00381e6e685227cd",
+    "files": [
+      {
+        "name": "ecdsa_secp256k1_sha256_bitcoin_test.json",
+        "tests": 464,
+        "sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4"
+      },
+      {
+        "name": "ecdsa_secp256k1_sha256_p1363_test.json",
+        "tests": 252,
+        "sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2"
+      },
+      {
+        "name": "ecdsa_secp256k1_sha256_test.json",
+        "tests": 476,
+        "sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81"
+      },
+      {
+        "name": "ecdsa_secp256r1_sha256_p1363_test.json",
+        "tests": 262,
+        "sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986"
+      },
+      {
+        "name": "ecdsa_secp256r1_sha256_test.json",
+        "tests": 484,
+        "sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332"
+      }
+    ],
+    "total_tests": 1938,
+    "adjudication": [
+      {
+        "file": "ecdsa_secp256k1_sha256_test.json",
+        "profile": "Secp256k1Der",
+        "rule": "result == \"valid\""
+      },
+      {
+        "file": "ecdsa_secp256k1_sha256_bitcoin_test.json",
+        "profile": "Secp256k1BitcoinDer",
+        "rule": "result == \"valid\""
+      },
+      {
+        "file": "ecdsa_secp256k1_sha256_p1363_test.json",
+        "profile": "Secp256k1P1363",
+        "rule": "result == \"valid\""
+      },
+      {
+        "file": "ecdsa_secp256k1_sha256_p1363_test.json",
+        "profile": "Secp256k1Cip49",
+        "rule": "result == \"valid\" && s <= floor(n/2)"
+      },
+      {
+        "file": "ecdsa_secp256r1_sha256_test.json",
+        "profile": "P256Der",
+        "rule": "result == \"valid\""
+      },
+      {
+        "file": "ecdsa_secp256r1_sha256_p1363_test.json",
+        "profile": "P256P1363",
+        "rule": "result == \"valid\""
+      }
+    ],
+    "large_x_vectors": [
+      {
+        "file": "ecdsa_secp256k1_sha256_p1363_test.json",
+        "curve": "secp256k1",
+        "tcId": 115,
+        "comment": "k*G has a large x-coordinate",
+        "result": "valid",
+        "flags": [
+          "ArithmeticError"
+        ],
+        "pub_uncompressed_hex": "0407310f90a9eae149a08402f54194a0f7b4ac427bf8d9bd6c7681071dc47dc36226a6d37ac46d61fd600c0bf1bff87689ed117dda6b0e59318ae010a197a26ca0",
+        "msg_hex": "313233343030",
+        "sig_hex": "000000000000000000000000000000014551231950b75fc4402da1722fc9baebfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413e",
+        "encoding": "P1363"
+      },
+      {
+        "file": "ecdsa_secp256k1_sha256_test.json",
+        "curve": "secp256k1",
+        "tcId": 350,
+        "comment": "k*G has a large x-coordinate",
+        "result": "valid",
+        "flags": [
+          "ArithmeticError"
+        ],
+        "pub_uncompressed_hex": "0407310f90a9eae149a08402f54194a0f7b4ac427bf8d9bd6c7681071dc47dc36226a6d37ac46d61fd600c0bf1bff87689ed117dda6b0e59318ae010a197a26ca0",
+        "msg_hex": "313233343030",
+        "sig_hex": "30360211014551231950b75fc4402da1722fc9baeb022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413e",
+        "encoding": "DER"
+      },
+      {
+        "file": "ecdsa_secp256r1_sha256_test.json",
+        "curve": "secp256r1",
+        "tcId": 350,
+        "comment": "k*G has a large x-coordinate",
+        "result": "valid",
+        "flags": [
+          "ArithmeticError"
+        ],
+        "pub_uncompressed_hex": "040ad99500288d466940031d72a9f5445a4d43784640855bf0a69874d2de5fe103c5011e6ef2c42dcd50d5d3d29f99ae6eba2c80c9244f4c5422f0979ff0c3ba5e",
+        "msg_hex": "313233343030",
+        "sig_hex": "303502104319055358e8617b0c46353d039cdaab022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254e",
+        "encoding": "DER"
+      }
+    ],
+    "replay_receipt": null
+  },
+  "custody": {
+    "pipeline": [
+      "authorize",
+      "bind_transcript",
+      "reserve",
+      "derive_k",
+      "sign_core",
+      "self_verify",
+      "record",
+      "release"
+    ],
+    "reservation_key": [
+      "curve_id",
+      "profile_id",
+      "physical_key_id",
+      "key_epoch",
+      "digest_mod_n",
+      "retry_idx"
+    ],
+    "reservation_key_source": "FM-Q3, CRYPTO-Q3",
+    "mutants": [
+      {
+        "id": "M1",
+        "breaks": "digest binding",
+        "invariant": "single-digest nonce binding"
+      },
+      {
+        "id": "M2",
+        "breaks": "unresolved reservation cleared",
+        "invariant": "crash-unresolved reservation retention"
+      },
+      {
+        "id": "M3",
+        "breaks": "early release",
+        "invariant": "record-before-release"
+      },
+      {
+        "id": "M4",
+        "breaks": "epoch fence missing",
+        "invariant": "generation fencing"
+      },
+      {
+        "id": "M5",
+        "breaks": "retry index reused",
+        "invariant": "monotonic retry index"
+      },
+      {
+        "id": "M6",
+        "breaks": "self-verification bypassed",
+        "invariant": "self-verify before release"
+      },
+      {
+        "id": "M7",
+        "breaks": "alias identity split",
+        "invariant": "alias exclusion"
+      },
+      {
+        "id": "M8",
+        "breaks": "prehash capability missing",
+        "invariant": "prehashed capability gating"
+      }
+    ],
+    "mutants_source": "ECDSA-022 invariant order; M1–M8 mapping from the formal-methods interrogation (FM-Q3 artifact).",
+    "extra_invariants": [
+      "invKeyBoundToSingleCurve",
+      "invSingleDigestPerNonce"
+    ],
+    "model_path": "models/quint/ecdsa_custody.qnt",
+    "model_receipt": null
+  },
+  "qa": {
+    "preamble": "Preserved verbatim from blinded pre-implementation Gate G0–G2 specialist interrogation conducted on `2026-11-30` BEFORE drafting production MoonBit ECDSA code:\n- **Formal Methods Engineer & Algebraist Seat:** Independent Formal Methods & Algebra Review\n- **Cryptographer & Algebraist Seat:** Independent Cryptography & Algebra Review\n- **Resolution & Implementation Lead:** Selûne Engineering Lead (decisions locked below prior to Gate G1–G3 coding)",
+    "items": [
+      {
+        "ids": "FM-Q1",
+        "title": "Which shipped symbols carry the arithmetic proof?",
+        "role": "Formal Methods",
+        "seat": "Formal Methods Seat",
+        "question": "Which exact shipped symbols bridge `adc_u64`, `sbb_u64` and `mac_u64` to the `U256` multiplication and reduction callers? What contract makes each proof tractable under `--machine-int`?",
+        "why": "An unbounded theorem can miss machine wraparound. A sibling with the right arithmetic does not constrain a production caller that invokes a different function.",
+        "resolution": "`proofs/crypto` adds `--machine-int` contracts directly on shipped shift-and-mask limb kernels (zero `/` or `%` on secret paths, zero unlinked sibling-only proofs): 32-bit half-word carry/borrow/MAC recombination (`adc_u32_in_u64`, `sbb_u32_in_u64`, `mac_u32_in_u64`), secp256k1 33-bit fold carry bound, canonical range predicates (`lt_u256_limb_guard`, `in_nonzero_range`), `low_s_select_bound`, strict DER cursor length guard, `ct_lookup` index bound, and `retry_idx` ceiling fence. Every contract is independently derived and verified under BOTH `default` and `--machine-int` preludes via `mars1 derive-proof-policy` + `prove-receipt`."
+      },
+      {
+        "ids": "FM-Q2",
+        "title": "Which evidence owns each claim?",
+        "role": "Formal Methods",
+        "seat": "Formal Methods Seat",
+        "question": "Can each ECDSA clause identify one assurance method that can close each atomic claim, with its hypotheses and a control that fails for the intended reason?",
+        "why": "The same requirement can receive several green receipts without evidence for its actual postcondition. A timing pass, bounded custody witness or arithmetic lemma can also be misreported as an unforgeability proof.",
+        "resolution": "`openspec/changes/selune-ecdsa/obligations.mars` enforces strictly ONE primary evidence lane per atomic row (`NonUpgradableEvidence`, `ct-receipt`, `model-check` Quint + mutant, `moon-prove` dual prelude, `lean4` mathlib, or `oracle-replay` 4-target corpus), splitting canonical arithmetic, native timing leakage, native zeroization (honestly marked `unsupported` until C-scoped wipe exists), and durable custody into separate rows."
+      },
+      {
+        "ids": "FM-Q3",
+        "title": "What gets a durable nonce reservation across retries and crashes?",
+        "role": "Formal Methods",
+        "seat": "Formal Methods Seat",
+        "question": "What constitutes one signing attempt across aliases, retries and restart? Can Quint distinguish durable reservation identity from the fact that RFC 6979 deterministically repeats an input's nonce sequence?",
+        "why": "A retry can dispatch unresolved work again if the model treats a new handle or restart as a new key. A model that treats all digest bytes as distinct scalar inputs can also claim numeric nonce uniqueness beyond what the derivation supplies.",
+        "resolution": "Reservation key is `(curve_id, profile_id, physical_key_id, key_epoch, digest_mod_n, retry_idx)`. Two handle aliases map to one `physical_key_id`. `retry_idx` counts accepted RFC 6979 candidates that produced `r = 0` or `s = 0` (distinct from internal out-of-range DRBG rejection loops). A crash between `sign_core` and `record` leaves the reservation `Unresolved` (NEVER auto-cleared on restart; requires explicit reconciliation or fresh epoch). `models/quint/ecdsa_custody.qnt` models 1 physical key, 2 handle aliases, 2 curves, 2 digests, 2 epochs, 2 retry slots, ordinary + prehashed admission, and all 3 crash boundaries, paired with 8+ failing mutants (`M1`–`M8` + cross-curve & digest-TOCTOU)."
+      },
+      {
+        "ids": "FM-Q4",
+        "title": "Where do the Lean theorems end?",
+        "role": "Formal Methods",
+        "seat": "Formal Methods Seat",
+        "question": "What exact hypotheses and conclusions do L1–L3 carry, and which implementation or cryptographic claims require their own evidence?",
+        "why": "L1 can become vacuous if its hypotheses imply verification. L2 can confuse validity of the signature equation with admission under a strict low-S profile. L3 can prove a formula family over a domain that the shipped coordinates never inhabit.",
+        "resolution": "In `spec/Selune/Ecdsa/`:\n  - **L1:** Group-level signing correctness over any prime-order field/group (`Fact (Nat.Prime n)`): given `d, k, r, s ≠ 0` with `s = k⁻¹(z + r·d)` and `R = k·G`, then `(z·s⁻¹)·G + (r·s⁻¹)·(d·G) = k·G` (with inhabited concrete witness on `n = 67` and premise-drop control when `s = 0`).\n  - **L2:** Algebraic malleability equivalence of the verification equation under `s ↦ -s (mod n)` (`(r, s)` satisfies the group equation iff `(r, -s)` does), kept strictly separate from the `StrictLowS` admission predicate `1 ≤ s ≤ n/2` (proved mutually exclusive for odd `n`!).\n  - **L3:** Complete homogeneous projective addition equivalence (`Y²Z = X³ + aXZ² + bZ³`, identity `(0:1:0)`) for Renes–Costello–Batina Alg 7 (`a = 0` full add), Alg 9 (`a = 0` doubling), Alg 4 (`a = -3` full add), and Alg 6 (`a = -3` doubling) on ALL valid projective representatives (including `P = Q`, `P = -Q`, `𝒪`), plus explicit finite-`Q` (`Z₂ = 1`) domain statement for mixed addition Alg 8 / Alg 5. Byte parsing, timing, and hardness stay out of Lean."
+      },
+      {
+        "ids": "FM-Q5",
+        "title": "What invalidates the portable verification corpus?",
+        "role": "Formal Methods",
+        "seat": "Formal Methods Seat",
+        "question": "Which input bytes, profile rules and oracle versions define the frozen corpus, and which changes force its regeneration and the four-target rerun?",
+        "why": "Four targets can agree on stale expectations. A lenient provider can also overwrite a deliberate Selûne encoding rejection or blur a parse error into a failed verification.",
+        "resolution": "`examples/oracles/ecdsa/frozen-corpus.json` pins OpenSSL 3.6.5, `libgcrypt 1.12.4`, and Nettle/Hogweed 4.0 versions alongside all 16 deterministic vectors and high-S divergence counts; `openspec/changes/selune-ecdsa/curve-params.json` pins SHA-256 digests of all 5 Wycheproof v1 files (`1,938` tests). All 4 targets (`native`, `wasm`, `wasm-gc`, `js`) replay the exact frozen corpus + Wycheproof adjudication rule and compare canonical result digests byte-for-byte."
+      },
+      {
+        "ids": "CRYPTO-Q1",
+        "title": "Is the profile × operation × policy matrix total, and does every cell cite a sentence?",
+        "role": "Cryptographer",
+        "seat": "Cryptographer Seat",
+        "question": "For each profile (`Secp256k1Cip49`, `Secp256k1StrictDer`, `P256StrictDer`, `P256FipsStrict`, RFC 6979 raw teaching), what exactly happens on sign and on verify for: high-S, `r=0`/`s=0`, digest ≥ n, and malformed encodings? In particular: (a) does a profile named `Fips` ever reject a FIPS-valid high-S signature; (b) what is the FIPS 186-5 §6.4.1 basis for `FipsFailClosed`; (c) does CIP-49 separate malformed inputs (builtin error) from invalid/high-S signatures (`False`)?",
+        "why": "Consensus split in Cardano Plutus or FIPS ACVP sigVer failure; BIP-146 low-S is relay policy, not Bitcoin consensus.",
+        "resolution": "Published total `openspec/changes/selune-ecdsa/profile-matrix.md` separating `Secp256k1Cip49` (typed `Cip49VerifyOutcome`: `Valid` vs `InvalidSignature(reason)` -> Plutus `False`, vs `MalformedInputError(code)` -> Plutus builtin error), `Secp256k1BitcoinDer` (explicitly labeled BIP-146 relay low-S), `Secp256k1Der` (allow high-S), `Secp256k1P1363` (allow high-S), `P256Der`/`P256P1363` (allow high-S), `P256FipsCustody` (verify accepts high-S for ACVP; `FipsFailClosed` on `r=0`/`s=0` explicitly documents permanent unsignability of that deterministic digest under that key), and `Rfc6979RawTeaching`."
+      },
+      {
+        "ids": "CRYPTO-Q2",
+        "title": "Which values are secret, and can MoonBit native wipe them at all?",
+        "role": "Cryptographer",
+        "seat": "Cryptographer Seat",
+        "question": "`U256` is `pub(all)` with `Debug`, `to_hex_be` and non-CT `Eq`; `Bytes` and `Sha256Hasher` are heap values with no wipe API. Where do `d`, `k`, `k⁻¹`, HMAC `K`/`V` live, what wipes them, and which symbols enter the CT receipt?",
+        "why": "Nonce bit leakage feeds hidden-number-problem key recovery; `Choice::to_bool` silently declassifies; claiming zeroization without a verified wipe violates honest evidence.",
+        "resolution": "1. Introduce opaque `SecretScalarSecp256k1` and `SecretScalarP256` (`priv` limbs, NO `Debug`, NO `Eq`, NO `to_hex_be`!).\n  2. Dogfooding discovery recorded honestly: MoonBit native `Bytes`/GC values have no compiler-guaranteed stack/heap wipe primitive yet; therefore **memory zeroization of pure-MoonBit native buffers is explicitly labeled `unsupported` in `obligations.mars`** (and flagged as a concrete `v0.3.0` core follow-up for scoped C `explicit_bzero` buffers in `crypto_ffi`!), NEVER falsely marked `passed`!\n  3. Native CT receipt (`crypto_core::ConstantTimeEvidenceReceipt`) covers shipped `ct_lookup_u256`, Fermat inversion, `normalize_s`, `k < n` compare, and `U512` reductions on `muninn` (`aarch64`, noting DIT/compiler limitations honestly in `tool_limitations`) paired with a deliberately leaky branch-based positive control that MUST trigger `|t| > 4.5`!"
+      },
+      {
+        "ids": "CRYPTO-Q3",
+        "title": "What does the nonce reservation key actually protect, and is it missing the curve?",
+        "role": "Cryptographer",
+        "seat": "Cryptographer Seat",
+        "question": "With RFC 6979, `k` is a function of `(d, z mod n)`. What does `(key_id, key_epoch, digest, retry_idx)` exclude, does it bind curve and profile, and what prevents cross-curve key reuse or prehashed confusion?",
+        "why": "Reusing one scalar `d` across `secp256k1` and `P-256` feeds identical HMAC inputs whenever `h1 < min(n₁, n₂)`, leaking `k` across two moduli (`n₁`, `n₂`) and enabling lattice key recovery! Prehashed verify with attacker-chosen `z` is trivially forgeable without the key.",
+        "resolution": "Every key handle is bound to ONE curve (`CryptoSuite::Secp256k1` or `CryptoSuite::P256`); reservation key binds `(curve_id, profile_id, physical_key_id, key_epoch, digest_mod_n, retry_idx)`. Quint adds invariants `invKeyBoundToSingleCurve` and `invSingleDigestPerNonce` with cross-curve and digest-TOCTOU mutants. The interactive demo lab (`site/ecdsa-lab/`) includes a live prehashed-forgery warning for CIP-49 script authors!"
+      },
+      {
+        "ids": "CRYPTO-Q4",
+        "title": "What does `self_verify` verify against, and which faults pass through it?",
+        "role": "Cryptographer",
+        "seat": "Cryptographer Seat",
+        "question": "Is `Q` the stored authenticated public key bound at key creation, or recomputed from `d`? Is the digest an independent copy? Which faults pass through `self_verify`?",
+        "why": "Recomputing `Q` from a faulted `d'` lets a faulty signature verify and leak bit `i` of `d`. Wrong-but-valid nonce faults, verdict oracles, and double faults are NOT stopped by `self_verify`.",
+        "resolution": "`self_verify` ALWAYS verifies against the **stored authenticated `PublicKey` `Q` bound at key import/creation** and an **independent copy of `digest`** (never recomputing `Q` from `d`!). Our fault-injection test suite exercises all 4 requested mutants (flip limb of `[k]G` -> withheld; flip bit of `d` with stored `Q` -> withheld; flip bit of `d` with buggy recomputed `Q` -> released, demonstrating the bug; forced constant `k` -> released, demonstrating the honest scope of Assumption A5, which explicitly names wrong-but-valid nonces, verdict oracles, and dual faults!)."
+      },
+      {
+        "ids": "CRYPTO-Q5",
+        "title": "How are lenient oracles and Wycheproof results adjudicated per profile?",
+        "role": "Cryptographer",
+        "seat": "Cryptographer Seat",
+        "question": "At commit `c0cfeee0` all 5 Wycheproof files have 0 `acceptable` tests (`valid`/`invalid` only). What deterministic rule maps each Wycheproof file and lenient C oracle to each Selûne profile?",
+        "why": "Treating lenient oracle acceptance as truth imports high-S and BER malleability bugs.",
+        "resolution": "Pure-MoonBit deterministic adjudication rule in `libs/crypto_ecdsa` tests all 5 Wycheproof files (`1,938` tests, pinned counts verified against `curve-params.json`), flips high-S valid P1363 vectors to `InvalidSignature(HighSRejected)` under `Secp256k1Cip49`, and includes a positive control where a deliberately lenient decoder fails the corpus."
+      },
+      {
+        "ids": "ALG-Q1 & ALG-F5",
+        "title": "Domain Parameter Certification & Exact Toy Curve Adversarial Vectors",
+        "role": "Algebraist",
+        "seat": "Joint Algebraist Panel",
+        "question": null,
+        "why": null,
+        "resolution": "Pin all derived constants (`b3 = 21` for `secp256k1`/`toy_f79_b7`, `3b mod p` for `P-256`, `2^256 mod p`, `2^256 mod n`, Montgomery `R^2 mod p`, `R^2 mod n`, `n0_inv`, `qlen = 7`, `rlen = 1` for toy curve) in `curve-params.json`. Label `4489` explicitly as `67 × 67` ordered group-point pairs including `𝒪` (and `67 × 66 = 4422` for finite-operand mixed add). Pin `toy-vectors.json` including BOTH independent reviewers' exact computed vectors on `E(F_79): y² = x³ + 7`, `n = 67`, `G = (1, 18)`:\n  - `[17]G = (75, 41)` (`x_R = 75 ≥ 67`, `r = 8`), `[19]G = (68, y)` (`r = 1 = G_x`),\n  - `Q = G, (z, r, s) = (0, 8, 32)` -> verifies with `u_1 = 0, x_R = 75`,\n  - `Q = -G, (z, r, s) = (8, 8, 32)` -> rejected (`R = 𝒪`),\n  - `Q = [23]G = (35, 71)`: nonce reuse `k = 10, r = 26, (z₁=7, s₁=27), (z₂=41, s₂=17)` -> exact recovery `k = 10, d = 23` + low-S trap `z = 6, s = 47 → 20` requiring `±s`,\n  - Reachable `s = 0` (`d = 23, k = 10, z = 5` -> `r = 26, s = 0`); `r = 0` documented unreachable on `E(F_79)` (covered via deterministic HMAC seam test!)."
+      },
+      {
+        "ids": "ALG-Q2 & ALG-F1",
+        "title": "Complete Homogeneous Projective Formulas & Digit-0 Strategy",
+        "role": "Algebraist",
+        "seat": "Joint Algebraist Panel",
+        "question": null,
+        "why": null,
+        "resolution": "Ship homogeneous projective coordinates `Y²Z = X³ + aXZ² + bZ³` with identity `(0 : 1 : 0)` and affine recovery `(X · Z⁻¹, Y · Z⁻¹)` strictly gated by `Z ≠ 0` (rejecting `(0, 0, 0)` and never allowing `inv0(0) = 0` to masquerade as `(0, 0)`!). Fixed-window CT scalar multiplication uses a projective precomputed table `[0·G, 1·G, ..., 15·G]` (with `0·G = (0:1:0)`) and **full complete RCB addition** (Alg 7 for `a=0`, Alg 4 for `a=-3`) so window digit `0` executes identical constant-work arithmetic. Mixed addition (Alg 8 / Alg 5) accepts ONLY a validated finite `AffinePoint` (`Q ≠ 𝒪`). Verify converts `R` to canonical affine (`Z ≠ 0` checked first), then reduces `x_R mod n` via explicit named conversion `Fp → Fn` (`x_R < n ? x_R : x_R - n`) and compares with `r`."
+      },
+      {
+        "ids": "ALG-Q3 & ALG-F2",
+        "title": "Total `U512` Reduction Bounds & P-256 Montgomery Isolation",
+        "role": "Algebraist",
+        "seat": "Joint Algebraist Panel",
+        "question": null,
+        "why": null,
+        "resolution": "Every reducer (`reduce_u512_mod_p_secp256k1`, `reduce_u512_mod_n_secp256k1`, `reduce_u512_mod_p_p256`, `reduce_u512_mod_n_p256`) is **total on all `U512` up to `2^512 - 1`**:\n  - `secp256k1 Fp`: 3-fold reduction (`c = 0x1000003D1`, 33-bit; fold 2 carry `<= 1`; fold 3 `< 2^256`) + 1 CT conditional subtraction of `p`.\n  - `secp256k1 Fn`: 3-fold reduction (`n_c = 0x14551231950B75FC4402DA1732FC9BEBF`, 129-bit) + 2 CT conditional subtractions of `n`.\n  - `P-256 Fp` & `Fn`: CIOS Montgomery representation encapsulated inside private `FpP256`/`FnP256` types (`-p⁻¹ mod 2⁶⁴ = 1` for `FpP256`), converting to/from canonical normal form ONLY at explicit constructors and serialization boundaries, plus total `reduce_u512` via Montgomery multiplication by `R³ mod m` / `R² mod m`! Tested on `0`, `m - 1`, `m`, `m + 1`, `(m - 1)²`, `m² - 1`, and `2⁵¹² - 1`, with fold-drop negative controls!"
+      },
+      {
+        "ids": "ALG-Q4",
+        "title": "Exact Fixed-Chain Fermat Inversion Bound to Pinned Exponents",
+        "role": "Algebraist",
+        "seat": "Joint Algebraist Panel",
+        "question": null,
+        "why": null,
+        "resolution": "Every fixed-sequence addition chain for `p - 2` and `n - 2` (`secp256k1` and `P-256`) is driven by an explicit schedule that is also replayed through an unbounded exponent interpreter in tests to verify exact equality with the pinned `p_minus_2_hex` / `n_minus_2_hex` constants. Zero inversion returns `0` in constant time, and `NonZeroScalar::from_fn` / `ProjectivePoint::to_affine` reject zero strictly before any inverse is consumed."
+      },
+      {
+        "ids": "ALG-Q5, ALG-F3 & ALG-F4",
+        "title": "Key Decompression, `bits2int`, and Corner Verification Cases",
+        "role": "Algebraist",
+        "seat": "Joint Algebraist Panel",
+        "question": null,
+        "why": null,
+        "resolution": "- SEC 1 decoding rejects `x ≥ p` (never reduces), recomputes `y² == α` after `α^((p+1)/4)` (killing twist points & non-residues), rejects `0x00` infinity and hybrid `0x06`/`0x07` prefixes, and checks parity via CT conditional negation.\n  - Exhaustive toy decompression tests all `(prefix ∈ {0x02, 0x03}, x ∈ 0..78)`: exactly 33 `x` values valid (66 points), remaining 46 rejected (incl. non-residues `x = 0, 2, 3, 4, 5`).\n  - `bits2int` / `bits2octets` tested on `0`, `n - 1`, `n`, `n + 1`, `2²⁵⁶ - 1`; RFC 6979 candidate-rejection loop exercised exhaustively on the toy curve (where 62/128 7-bit candidates reject) plus injected HMAC seam for `r = 0`!"
+      }
+    ]
+  },
+  "ct_receipt": {
+    "source": "libs/crypto_core/ct_evidence.mbt",
+    "receipt": [
+      {
+        "field": "schema_version",
+        "type": "Int"
+      },
+      {
+        "field": "tuple",
+        "type": "ConstantTimeTuple"
+      },
+      {
+        "field": "leakage_model",
+        "type": "LeakageModel"
+      },
+      {
+        "field": "evidence_tier",
+        "type": "ConstantTimeEvidenceTier"
+      },
+      {
+        "field": "branch_trace",
+        "type": "BranchAddressTraceCheck"
+      },
+      {
+        "field": "operand_check",
+        "type": "OperandInstructionCheck"
+      },
+      {
+        "field": "timing",
+        "type": "EmpiricalTimingCheck"
+      },
+      {
+        "field": "tool_limitations",
+        "type": "Array[String]"
+      }
+    ],
+    "tuple": [
+      {
+        "field": "primitive_id",
+        "type": "String"
+      },
+      {
+        "field": "suite",
+        "type": "@ct.CryptoSuite"
+      },
+      {
+        "field": "target",
+        "type": "@ct.TargetArch"
+      },
+      {
+        "field": "source_digest",
+        "type": "String"
+      },
+      {
+        "field": "build_flags",
+        "type": "Array[String]"
+      },
+      {
+        "field": "toolchain_version",
+        "type": "String"
+      },
+      {
+        "field": "binary_digest",
+        "type": "String"
+      }
+    ],
+    "branch_trace": [
+      {
+        "field": "status",
+        "type": "EvidenceCheckStatus"
+      },
+      {
+        "field": "tool_name",
+        "type": "String"
+      },
+      {
+        "field": "leak_count",
+        "type": "Int"
+      },
+      {
+        "field": "notes",
+        "type": "String"
+      }
+    ],
+    "operand_check": [
+      {
+        "field": "status",
+        "type": "EvidenceCheckStatus"
+      },
+      {
+        "field": "checked_instructions",
+        "type": "Array[String]"
+      },
+      {
+        "field": "flagged_instructions",
+        "type": "Array[String]"
+      }
+    ],
+    "timing": [
+      {
+        "field": "status",
+        "type": "EvidenceCheckStatus"
+      },
+      {
+        "field": "hardware_profile",
+        "type": "String"
+      },
+      {
+        "field": "cpu_features",
+        "type": "Array[String]"
+      },
+      {
+        "field": "fixed_vs_random_samples",
+        "type": "Int64"
+      },
+      {
+        "field": "max_abs_t_statistic_milli",
+        "type": "Int64"
+      },
+      {
+        "field": "threshold_t_statistic_milli",
+        "type": "Int64"
+      },
+      {
+        "field": "positive_control_detected",
+        "type": "Bool"
+      },
+      {
+        "field": "positive_control_t_milli",
+        "type": "Int64"
+      },
+      {
+        "field": "clean_baseline_passed",
+        "type": "Bool"
+      },
+      {
+        "field": "clean_baseline_t_milli",
+        "type": "Int64"
+      }
+    ],
+    "tiers": [
+      "NotClaimed",
+      "StaticSourceOnly",
+      "TargetVerified"
+    ],
+    "check_status": [
+      "NotRun",
+      "Passed",
+      "Failed",
+      "Unsupported"
+    ],
+    "rejection_reasons": [
+      "UnsupportedSchemaVersion",
+      "InvalidGatePolicy",
+      "EmptyTupleField(String)",
+      "TupleMismatch(String)",
+      "InsufficientEvidenceTier",
+      "BranchOrAddressLeakDetected",
+      "OperandSensitiveInstructionFlagged",
+      "PermissiveReceiptThreshold",
+      "EmpiricalTimingFailed",
+      "MissingPositiveControl",
+      "MissingCleanBaseline",
+      "MissingHardwareOrLimitations"
+    ],
+    "gate_policy": {
+      "max_allowed_abs_t_milli": 4500,
+      "min_samples": 10000
+    },
+    "covered_symbols": [
+      "ct_lookup_u256",
+      "Fermat inversion",
+      "normalize_s",
+      "k < n compare",
+      "U512 reductions"
+    ],
+    "covered_symbols_source": "CRYPTO-Q2",
+    "host": "muninn (aarch64)",
+    "live_receipt": null
+  },
+  "lean": [
+    {
+      "id": "L1",
+      "text": "Group-level signing correctness: (z·s⁻¹)·G + (r·s⁻¹)·(d·G) = k·G, with a concrete witness at n = 67 and a premise-drop control at s = 0."
+    },
+    {
+      "id": "L2",
+      "text": "The group equation holds for (r, s) iff it holds for (r, −s mod n); kept separate from the StrictLowS admission predicate 1 ≤ s ≤ n/2."
+    },
+    {
+      "id": "L3",
+      "text": "Complete homogeneous projective addition equivalence for RCB Algorithms 7, 9, 4 and 6 on all valid representatives, with Z₂ = 1 domain for mixed Algorithms 8 and 5."
+    }
+  ],
+  "live_receipts": {
+    "moon_prove": null,
+    "quint": null,
+    "lean": null,
+    "four_target_replay": null,
+    "ct_receipt": null
+  },
+  "authored_not_pinned": [
+    "Lanes for ECDSA-001..020: proposed by the lab under the FM-Q2 one-lane rule; no obligations.mars exists yet. ECDSA-021..024 name their lane in the spec.",
+    "Clause equations: written by the lab from each clause sentence.",
+    "Falsifiers: taken from the interrogation items cited in falsifier_source, rephrased so the assigned lane runs them.",
+    "The six routing questions in lanes[].q: written by the lab from the FM-Q2 lane list and the FM-Q4 scope line.",
+    "Gate texts in gates[].text: written by the lab from the gate names in proposal.md and the resolutions.",
+    "M1 replay in view 4: a JavaScript replay of invSingleDigestPerNonce on the toy curve, not output of models/quint/ecdsa_custody.qnt (absent).",
+    "Clause verdicts are null: no receipts exist for ECDSA rows yet.",
+    "Spec clauses carry no verbatim text from the external standards (SEC 1, RFC 6979, BIP-66, FIPS 186-5, CIP-49); only the clause sentences are pinned.",
+    "Algebraist rows show resolutions only: qa-3roles.md pins no question text for ALG items (verbatim questions exist in the prep records)."
+  ],
+  "source_conflicts": [
+    "Profile names: proposal/qa use Secp256k1StrictDer, P256StrictDer, P256FipsStrict; profile-matrix.md uses Secp256k1BitcoinDer, Secp256k1Der, P256Der, P256FipsCustody. The lab uses the matrix names.",
+    "Reservation key: ECDSA-016 says (key_id, key_epoch, digest, retry_idx); FM-Q3/CRYPTO-Q3 resolution says (curve_id, profile_id, physical_key_id, key_epoch, digest_mod_n, retry_idx). The lab shows the resolution tuple.",
+    "Self-verify key: ECDSA-017 says 'the derived public key'; CRYPTO-Q4 resolution says the stored authenticated Q. The lab shows the resolution.",
+    "Lean path: ECDSA-023 says proofs/lean/Ecdsa/; FM-Q4 resolution says spec/Selune/Ecdsa/.",
+    "CIP-49 verify: ECDSA-020 says 'low-S normalization'; profile-matrix.md says high-S is rejected. The lab shows reject.",
+    "Low-S trap: qa-3roles.md lists z = 6, s = 47 -> 20; the naive k = 33 comes from pairing it with (z2 = 41, s2 = 17); pairing with (z1 = 7, s1 = 27) gives 48."
+  ]
+}

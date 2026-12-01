@@ -1,0 +1,785 @@
+# Selune Warden — Persistent Process Audit Log
+
+Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow covering hygiene, formal-verification integrity, ABI/wire alignment, host safety, stream liveness, and workflow leverage.
+
+- **Scanner Refinements (effective Tick 1+):**
+  - Classify non-ignored tracked/untracked `*.py` files separately from `.gitignore`d directories (`tools/vendor/`, `games/selunecraft/audit/`).
+  - Use word-boundary matching for model-name hygiene, excluding historical mathematician names (e.g., `Chevalley` in `skills/halmos/corpus/biography-interviews-and-quotations.md`) and distinguishing verbatim third-party research papers under `docs/audit-governance/papers/` from active deliverables.
+
+---
+
+## 2026-12-01T06:50:00Z — Tick 0 (Baseline Audit Sweep; migrated from `docs/process-watcher/WATCH-LOG.md`)
+
+- **Repo HEAD:** `d7f5d8f` (`master`), `120` dirty/untracked status entries, `1` worktree.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `12G/32G` (`38%`); `/tmp` `1.1G` (`2%`, over 1 GiB host cap); `/dev/shm` `135M`; `huginn` SSH master active (`/` 50%, `/tmp` 33%, no Selune temp bloat).
+- **Active Streams:** `mbt-cells` (`0m`), `selune-crypto-audit` (`2m`), `selune-mc-prep` (`3m`), `selune-ecdsa-prep` (`5m`), `selune-halmos-prep` (`6m`), `selune-audit-research` (`23m`, active in `libs/silverfire_cat` `1m` ago). Brief lint: `19/19` recent briefs cite `tokenoptimizer` and have `0` bare `$VAR` `rm` calls.
+
+### Findings
+
+1. **[HIGH] Stale MARS `code_pin` SHA-256 hashes (33/109 stale across 2 ledgers)**
+   - **Evidence:** `openspec/changes/selune-ecdsa/obligations.mars:311-889` has `29/50` stale pins (`0` missing files, `0` missing symbols) across `libs/crypto_field/{secp256k1,p256,params}.mbt`, `libs/crypto_curve/{secp256k1,p256}.mbt`, `libs/crypto_ecdsa/verify.mbt`, `libs/crypto_codec/hmac.mbt`, `libs/crypto_ffi/secret_arena.mbt`, and `libs/silverfire_cat/vocab_bridge.mbt`; `openspec/changes/selune-cardano-ledger/obligations.mars:940,958,959,997` has `4/52` stale pins on `libs/cardano_ledger/bbody_exec.mbt` (`expected=237fb5923763`, `actual=6b67f1240928`). (`selune-v030/obligations.mars` `5/5` and `verification/multicore/obligations.mars` `2/2` are clean.)
+   - **Fix:** Re-sync all 33 `code_pin` SHA-256 digests and re-run `mars1 check --fresh` after active ECDSA/Cardano/Silverfire cells settle.
+
+2. **[HIGH] Disallowed AI model/seat names leaked into active v0.3.0 deliverables (co-author trailers: 0 hits)**
+   - **Evidence:** Uncommitted/new files contain model-name attribution tokens: `libs/silverfire_cat/{audit_r1_wbtest.mbt,audit_r2_wbtest.mbt,functor_assurance.mbt,reflow_svg.mbt,custom_smc.mbt,commutative.mbt,errors_evidence.mbt,string_diagram.mbt,vocab_bridge.mbt}` (`59` hits total), `libs/cardano_ledger/conway_multicore_wbtest.mbt:2,9` (`2` hits), `site/ecdsa-lab/data/lab-data.json:1215-1302+` (`17` hits), `site/ecdsa-lab/ecdsa-lab.js:1414` (`1` hit), `skills/halmos/{lint_mbt/linter.mbt:1139,lint_mbt/linter_wbtest.mbt:39,references/halmos-style-bible.md:56}` (`3` hits), `docs/audit-governance/audit-ontology.json` (`6` hits), `openspec/changes/selune-ecdsa/qa-3roles.md` (`6` hits). Tracked legacy leaks also remain in `site/play/{main.js,audio.js}`, `site/selunecraft-launcher.html:2401`, `libs/crypto_execution/execution_test.mbt:2688`, `docs/SELUNE-IMPROVEMENTS-LOG.md`, `docs/README-GAPS*.md`, and `docs/moonbit-upstream-prs/formal-models/12-*-formal-confirmation/`.
+   - **Fix:** Scrub all model/seat names into neutral engineering role/finding IDs (`R1-01`, `R2-A1`, `Formal Methods Seat`, `Cryptographer Seat`) across uncommitted v0.3.0 files before commit, and plan a tracked-file hygiene pass.
+
+3. **[HIGH] Zero-Python repository policy violated (`4` tracked non-ignored `.py` files; `11` `.gitignore`d `.py` files)**
+   - **Evidence:** `4` git-tracked non-ignored files in `games/selunecraft/tests/live_harness/{analyze_pcm,preflight_host,self_test_analyzer,verdict}.py` (`0` untracked non-ignored `.py` files); `11` `.gitignore`d files (`1` in `games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py`, `9` in `tools/vendor/tree-sitter-moonbit/`, `1` in `tools/vendor/moonbit-agent-guide/moonbit-c-binding/scripts/run-asan.py`). `skills/halmos/references/twin-agent-rubric.md:220` also still references a `.py` linter command alongside `skills/halmos/lint_mbt`.
+   - **Fix:** Port or remove the `4` tracked `games/selunecraft/tests/live_harness/*.py` scripts and remove the `.py` fallback from `skills/halmos/references/twin-agent-rubric.md:220` (keep `.gitignore`d vendor/audit trees separated in reporting).
+
+4. **[HIGH] Formal-verification mirror drift (`proofs/crypto/` vs `libs/crypto_field/`) and missing MARS `drop` controls**
+   - **Evidence:** `libs/crypto_field/{mont,p256,params,secp256k1}.mbt` were rewritten (`23:02-23:03`) to use Montgomery multiplication/reduction (`mont_mul_u256`, `mont_reduce_u512_total`, `FpP256.mont`, `FnP256.mont`), while `proofs/crypto/ecdsa_kernels.mbt` (`21:11`) contains `0` Montgomery kernels and has not been updated after Cell 06/07 edits. `libs/cardano_ledger/{bbody_exec,conway_multicore,codec,ratify_enact_epoch,utxo,ledger}.mbt` were also modified (`21:47-23:27`) after `proofs/cardano/conway_kernels.mbt` (`21:46`). Additionally, `openspec/changes/selune-v030/obligations.mars` (`141` open) and `openspec/changes/selune-v030/verification/multicore/obligations.mars` (`18` open) have `drop=0` negative controls.
+   - **Fix:** Add `moonc-prove` / Lean 4 Montgomery reduction & carry-bound mirror kernels in `proofs/crypto/` for `libs/crypto_field/mont.mbt`, verify Conway kernel parity after `bbody_exec.mbt` edits, and add `drop` negative controls to both `selune-v030` MARS ledgers.
+
+5. **[MEDIUM] Host `/tmp` exceeds 1 GiB RAM/GPU-memory limit (`1.1G`)**
+   - **Evidence:** `df -h /tmp` shows `1.1G` used (host rule caps `/tmp` and `/dev/shm` at `<= 1 GB`); largest consumers are `/tmp/wrap9dbg` (`487M`) and `/tmp/drwatt-incremental-{4np586h5,2j96zei3}` (`224M`).
+   - **Fix:** Reap stale debug/incremental directories from `/tmp` (using literal paths) so `/tmp` stays comfortably below `1 GiB`.
+
+6. **[MEDIUM] Wire-header alignment clean; `silverfire_mt_web` op coverage, `ffi/` + `bindings/`, and `.mbti` freshness pending**
+   - **Evidence:** `libs/silverfire_mt/types.mbt` and `libs/silverfire_mt_web/{types.mbt,host/sfmt_codec.mjs}` match 100% on 32-byte LE header layout, `SFMT_MAGIC=0x53464D54`, `SFMT_VERSION=1`, `SFMT_READY_PAYLOAD_BYTES=72`, `MAX_FRAME_BYTES=4MiB`, `MAX_WORKERS=32`, `MSG_*` (`1..5`), and `MtOpKind` (`1..6`). However, `libs/silverfire_mt_web/kernel.mbt:8-11` still uses `sfmt-v1/sha256-pure-mbt/tables-warmed` (Cell 07 ECDSA wiring in flight), `ffi/` and `bindings/` do not exist yet (Cells 04 & 10 briefed `3m` ago), and `libs/silverfire_cat/pkg.generated.mbti` (`23:07`) predates `11` edited `.mbt` files (`23:31-23:47`).
+   - **Fix:** Run `moon info` on `libs/silverfire_cat` before closing Cell 14, and cross-check ABI constants against `libs/silverfire_mt/types.mbt` as soon as `ffi/c/include/silverfire.h` and `bindings/{cpp,rust,haskell,ts}` land.
+
+7. **[MEDIUM] Early quietness watchpoints (`>15m` since brief, no report file yet)**
+   - **Evidence:** `selune-crypto-audit/BRIEF-cell05-formal-other-half.md` (`16m` old, verify `docs/formal-methods/` output on next tick); `selune-audit-research/silverfire-cat-audit/BRIEF-cell14-round2-close.md` (`23m` old, actively writing `libs/silverfire_cat/audit_r2_wbtest.mbt` `1m` ago — not stalled).
+   - **Fix:** Monitor `docs/formal-methods/` and `silverfire-cat-audit/` on Tick 1 (`+5m`) and escalate if Cell 05 remains silent past `25m`.
+
+8. **[IMPROVEMENT] Workflow leverage & `llm-wiki/SIM.md` candidates**
+   - **SIM-1 (Pre-commit Hygiene Gate):** Add a fast non-Python repo gate (`scripts/selune-hygiene-gate.sh` or native MoonBit subcommand) failing on non-ignored `*.py`, disallowed model-name strings in `libs/ ffi/ bindings/ site/ skills/ docs/`, stale `.mars` `code_pin`s, and stale `pkg.generated.mbti`.
+   - **SIM-2 (Proof-Mirror Coupling on Optimization Cells):** Require optimization cells that edit `.mars`-pinned files (e.g., Montgomery rewrite in `libs/crypto_field/`) to declare mirror-impact status and trigger a `proofs/` + `code_pin` sync task automatically.
+   - **SIM-3 (End-of-Wave Scratch & Cell Reaping):** `/mnt/ai-scratch/mbt-cells` retains `46` dirs (`1.7G`, many `r0..r4`/`rcpt-*` from 3–9h ago) and `/mnt/ai-scratch/tmp` holds `6.2G`; reap merged/closed wave scratch at wave end to preserve unified GPU memory headroom.
+   - **SIM-4 (Single-Source Silverfire ABI Table):** Generate or parity-test `ffi/c/include/silverfire.h` and `bindings/{cpp,rust,haskell,ts}` constants from one canonical ABI manifest so 6 surfaces cannot drift.
+
+---
+
+## 2026-12-01T06:54:00Z — Tick 1 (Delta Audit; migrated to `docs/warden/WARDEN-LOG.md`)
+
+- **Delta vs Tick 0:** `DIRTY=135` (`+15`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0` delta), `STALE_PINS=33/109` (`0` delta: `selune-ecdsa` `29/50`, `selune-cardano-ledger` `4/52`), `CO_AUTHORED_LEAKS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`39%`, `+1%`); `/tmp` `1.1G` (still over `1 GiB` cap); `huginn` unchanged (`/` 50%, `/tmp` 33%, no new Selune scratch).
+- **Liveness:** All streams active (`mbt-cells` `0m`, `selune-v030-review` `1m`, `selune-crypto-audit` `7m`, `selune-mc-prep` `8m`, `selune-ecdsa-prep` `10m`, `selune-halmos-prep` `11m`). Cell 05 watchpoint **resolved**: `docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md` (`43 KB`) landed at `23:43`. `10/10` briefs in `selune-v030-review` pass `tokenoptimizer` and `bare_rm=0`.
+
+### New & Updated Findings
+
+1. **[HIGH] NEW model-name leak in freshly landed `skills/crypto-assurance/SKILL.md:89` (outside Cell 03 scrub scope)**
+   - **Evidence:** `skills/crypto-assurance/SKILL.md:89` (written `23:50`) names three disallowed model/seat identifiers in the 3-family auditor checklist; `BRIEF-cell03-hygiene-scrub.md` only targets `skills/halmos/` and does not cover `skills/crypto-assurance/`. Newly landed `ffi/`, `bindings/ts/`, `libs/formal_bridge/`, `docs/formal-methods/`, and `libs/silverfire_mt_web/` are all clean (`0` hits).
+   - **Fix:** Replace the three model names at `skills/crypto-assurance/SKILL.md:89` with neutral disjoint-family phrasing (`three strictly disjoint model-vendor families`) before commit.
+
+2. **[MEDIUM] Newly landed `ffi/c/include/silverfire.h`, `bindings/ts/`, and `libs/silverfire_mt_web` ECDSA ops verified ABI-aligned; C++/Rust/Haskell still pending**
+   - **Evidence:** `ffi/c/include/silverfire.h` (`SF_ABI_VERSION=0x00010000`, `SF_OK=0`..`SF_ERR_CANCELLED=-10`, `SF_VERIFY_*=0..2`, `SF_PROFILE_*=1..3`, `SF_CAP_*=1<<0..4`, `SF_MAX_WORKERS=32`, `SF_MAX_FRAME_BYTES=4194304`) matches `bindings/ts/{index.mjs,index.d.ts}` and `libs/silverfire_mt{,_web}` (`VERDICT_OK=0`, `VERDICT_INVALID_SIG=1`, `VERDICT_MALFORMED_CRYPTO=2`, `VERDICT_INVALID_ITEM=251`, `250`) 1:1. `libs/silverfire_mt_web/kernel.mbt` now wires `EcdsaSecp256k1Cip49`, `EcdsaSecp256k1Der`, and `EcdsaP256Der` (`pkg.generated.mbti` freshly regenerated).
+   - **Fix:** Re-run ABI parity check as `ffi/c/*.c` and `bindings/{cpp,rust,haskell}` land on subsequent ticks.
+
+3. **[MEDIUM] Stale `pkg.generated.mbti` across 3 packages**
+   - **Evidence:** `libs/silverfire_cat/pkg.generated.mbti` (`8` newer non-test `.mbt` files), `libs/evidence/pkg.generated.mbti` (`1`), and `libs/toolchain/pkg.generated.mbti` (`1`) trail recent `.mbt` edits.
+   - **Fix:** Run `moon info` on `libs/silverfire_cat`, `libs/evidence`, and `libs/toolchain` before committing.
+
+4. **[IMPROVEMENT] False-positive filter refinement applied**
+   - **Evidence:** `skills/halmos/corpus/biography-interviews-and-quotations.md:306` contains a legitimate historical mathematician surname (`Chevalley`) and `docs/audit-governance/papers/` holds verbatim external papers; both are now separated/excluded from active deliverable leak counts.
+   - **Fix:** Encode word-boundary + historical-name + external-paper exclusions into `SIM-1` pre-commit hygiene gates.
+
+---
+
+## 2026-12-01T06:57:00Z — Tick 2 (Delta Audit)
+
+- **Delta vs Tick 1:** `DIRTY=136` (`+1`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=33/109` (`0`: `selune-ecdsa` `29/50`, `selune-cardano-ledger` `4/52`), `CO_AUTHORED_LEAKS=0`, `STALE_MBTI_PKGS=2` (`-1`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`39%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `163M`; `huginn` `/` `50%`, `/tmp` `33%`.
+- **Liveness:** Active writes across `ffi/c/`, `bindings/{rust,haskell}/`, `libs/{formal_bridge,warden,silverfire_cat,silverfire_mt_web}/`, `skills/`, `openspec/changes/selune-ecdsa/receipts/` (`ecdsa-benchmarks-huginn.json`, `silverfire-mt-muninn-scaling.json`). `mbt-cells` `0m`, `selune-ecdsa-prep` `1m`, `selune-v030-review` `3m`, `selune-crypto-audit` `11m`, `selune-mc-prep` `12m`, `selune-halmos-prep` `15m`. Cell 14 brief age `31m` is NOT stalled (`libs/silverfire_cat/{silverfire_cat_test.mbt,pkg.generated.mbti}` updated `2m` ago).
+
+### Closures & Updated Findings
+
+1. **[CLOSED] Tick 1 model-name & hygiene fixes verified**
+   - **Evidence:** `skills/crypto-assurance/SKILL.md` (`0` leaks), `docs/audit-governance/audit-ontology.json` (`0` leaks), `openspec/changes/selune-ecdsa/qa-3roles.md` (`0` leaks), `skills/halmos/references/twin-agent-rubric.md` (`0` `.py` refs), and `libs/silverfire_cat/pkg.generated.mbti` (regenerated `23:55`) all cleared.
+   - **Remaining Carry-Over [HIGH]:** `libs/silverfire_cat` (`59`), `site/ecdsa-lab` (`18`), `skills/halmos` (`3`), `libs/cardano_ledger` (`2`); `33/109` stale MARS `code_pin`s; `4` tracked `.py` files; `proofs/crypto/` Montgomery mirror gap (Cell 05 in flight).
+
+2. **[MEDIUM] C client & Rust FFI bindings verified 1:1 ABI-aligned; Haskell & C++ in flight**
+   - **Evidence:** `ffi/c/src/silverfire_client.c` (`SFMT_MAGIC_U32=0x53464D54U`, `SFMT_HEADER_BYTES=32U`, `SFMT_READY_PAYLOAD_LEN=72U`, `SFMT_MSG_*=1..5`, `SFMT_OP_*=1..5`, `SFMT_VERDICT_*=0,1,2,251`) and `bindings/rust/silverfire-sys/src/lib.rs` (`SF_ABI_VERSION=0x00010000`, `SF_OK=0..-10`, `SF_VERIFY_*=0..2`, `SF_PROFILE_*=1..3`, `SF_CAP_*=1<<0..4`, `#[repr(C)]` + compile-time `assert!`s + `sf_abi_layout_local()`) match `ffi/c/include/silverfire.h`, `bindings/ts/`, and `libs/silverfire_mt{,_web}` with zero drift. `bindings/haskell/src/Silverfire/Cardano/Cip49.hs` just landed; `bindings/cpp/` not yet present.
+   - **Fix:** Audit `bindings/haskell/` and `bindings/cpp/` constants and FFI structs on Tick 3.
+
+3. **[MEDIUM] Huginn temp benchmark directory watchpoint & remaining stale `.mbti`s**
+   - **Evidence:** On `huginn`, `/tmp/tmp.Uu8rnsNumn/bench-*.log` appeared within the last `30m` alongside landed `openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json`; `libs/evidence/pkg.generated.mbti` (`1`) and `libs/toolchain/pkg.generated.mbti` (`1`) remain stale.
+   - **Fix:** Verify on Tick 3 whether `/tmp/tmp.Uu8rnsNumn` on `huginn` is an active bench or leftover needing cleanup, and run `moon info` on `libs/evidence` and `libs/toolchain`.
+
+---
+
+## 2026-12-01T07:02:00Z — Tick 3 (Delta Audit)
+
+- **Delta vs Tick 2:** `DIRTY=139` (`+3`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=33/109` (`0`: `selune-ecdsa` `29/50`, `selune-cardano-ledger` `4/52`), real co-author trailers `0` (`4` regex/test literals inside `libs/warden/{checks.mbt,wbtest.mbt}` only), `STALE_MBTI_PKGS=5` (`+3` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`, `-1%`); `/tmp` `1.1G` (still over `1 GiB` cap); `/dev/shm` `148M`; `huginn` clean (`/` `50%`, `/tmp` `33%`, `/tmp/tmp.Uu8rnsNumn` confirmed unrelated `2026-11-20` 816K dir; zero Selune temp bloat).
+- **Liveness:** All active streams moving (`mbt-cells` `0m`, `selune-mc-prep` `0m`, `selune-audit-research` `2m`, `selune-v030-review` `3m`, `selune-ecdsa-prep` `6m`). `selune-crypto-audit` (`16m`) and `selune-halmos-prep` (`20m`) have completed deliverables with no open stalled brief.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] `libs/silverfire_cat` model-name scrub & full 6-surface Silverfire ABI parity achieved**
+   - **Evidence:** `libs/silverfire_cat/` dropped from `59` to `0` model-name hits across all `9` files (`23:59-00:00`). Newly landed `bindings/cpp/silverfire.hpp` (binds enums directly to `SF_*` macros + `check_abi_layout()`) and `bindings/haskell/src/Silverfire/Cardano/Cip49.hs` (`sfAbiVersion`, `sfOk..sfErrCancelled`, `sfVerify*`, `sfProfile*`, `sfCap*`, `c_sf_abi_layout_check`) match `ffi/c/include/silverfire.h`, `ffi/c/src/silverfire_client.c`, `bindings/rust/silverfire-sys/src/lib.rs`, `bindings/ts/{index.mjs,index.d.ts}`, and `libs/silverfire_mt{,_web}` 1:1 with zero constant drift.
+   - **Remaining Carry-Over [HIGH]:** `site/ecdsa-lab` (`18`), `skills/halmos` (`3`), `libs/cardano_ledger` (`2`); `33/109` stale MARS `code_pin`s; `4` tracked `.py` files (`games/selunecraft/tests/live_harness/*.py`).
+
+2. **[MEDIUM] Montgomery proof mirror in progress; 5 stale `pkg.generated.mbti` files (3 mid-edit)**
+   - **Evidence:** `proofs/crypto/mont_fe9_kernels.mbt` landed (`00:01`) to close the Tick 0 Montgomery mirror gap; `proofs/crypto/pkg.generated.mbti` (`1`), `libs/formal_bridge/pkg.generated.mbti` (`3`), and `libs/warden/pkg.generated.mbti` (`3`) trail active edits, alongside carry-over `libs/evidence/pkg.generated.mbti` (`1`) and `libs/toolchain/pkg.generated.mbti` (`1`). Expanded `spec/` scan also notes `1` legacy tracked comment at `spec/cell_lifecycle.qnt:1006`.
+   - **Fix:** Regenerate `pkg.generated.mbti` via `moon info` on `proofs/crypto`, `libs/formal_bridge`, `libs/warden`, `libs/evidence`, and `libs/toolchain` as active cells close, and re-verify `code_pin` sync once `mont_fe9_kernels.mbt` settles.
+
+3. **[IMPROVEMENT] Self-exemption rule for native `libs/warden/` detector patterns**
+   - **Evidence:** `libs/warden/checks.mbt:481,525,628` and `libs/warden/wbtest.mbt:81` contain literal detector strings that trip naive repo-wide co-author trailer scans.
+   - **Fix:** Ensure `libs/warden/` self-scans exclude its own literal rule/test fixtures (or construct test tokens by concatenation) so `selune-warden` never false-positives on its own test suite.
+
+---
+
+## 2026-12-01T07:07:00Z — Tick 4 (Delta Audit)
+
+- **Delta vs Tick 3:** `DIRTY=143` (`+4`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=33/109` (`0`: `selune-ecdsa` `29/50`, `selune-cardano-ledger` `4/52`), real co-author trailers `0`, `STALE_MBTI_PKGS=3` (`-2`: `libs/warden` and `libs/formal_bridge` regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`, `-1%`); `/tmp` `1.1G` (still over `1 GiB` cap); `/dev/shm` `139M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** All active streams moving (`mbt-cells` `1m` running Why3/moonc-prove, `selune-audit-research` `1m`, `selune-v030-review` `1m`, `selune-crypto-audit` `3m`, `selune-mc-prep` `5m`, `selune-ecdsa-prep` `11m`; `selune-halmos-prep` `25m` completed). All `3` newly added briefs (`BRIEF-cell13-formal-cli-receipt.md`, `BRIEF-cell06-p0-cag-hardening.md`, `BRIEF-round3-final-verify.md`) pass `tokenoptimizer` and `bare_rm=0`.
+
+### Closures & Updated Findings
+
+1. **[CLOSED / IN PROGRESS] Montgomery & `fe9` formal mirrors + Lean 4 `bv_decide` proofs landed (0 `sorry`, 0 custom axioms)**
+   - **Evidence:** `proofs/crypto/mont_fe9_kernels.mbt`, `proofs/crypto/mont_fe9_kernels_wbtest.mbt` (`00:04`), and `spec/silverfire_field_bv_proofs.lean` (`00:06`; `0` `sorry`, `0` `admit`, `0` custom `axiom`) landed cleanly with `0` model-name leaks. `skills/warden/*`, `libs/warden/*`, `libs/formal_bridge/cmd/selune_formal/*`, and `openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` also landed with `0` model-name leaks and fresh `pkg.generated.mbti`.
+   - **Remaining Carry-Over [HIGH]:** `33/109` stale MARS `code_pin`s (will need re-sync AFTER active Cell 06 CAG hardening edits land), `site/ecdsa-lab` (`18`), `skills/halmos` (`3`), `libs/cardano_ledger` (`2`), `4` tracked `.py` files, and `8` pre-audit `CAG` HardBlocks (`F-01..F-08` from `cell06-preaudit-cag-report.md`, already dispatched to `BRIEF-cell06-p0-cag-hardening.md`).
+
+2. **[MEDIUM] `3` stale `pkg.generated.mbti` files remain (`proofs/crypto`, `libs/evidence`, `libs/toolchain`)**
+   - **Evidence:** `proofs/crypto/pkg.generated.mbti` trails `mont_fe9_kernels.mbt` (`00:04`, active cell in flight); `libs/evidence/pkg.generated.mbti` and `libs/toolchain/pkg.generated.mbti` remain carry-over stale.
+   - **Fix:** Run `moon info` on `proofs/crypto` when Cell 05 finishes, and on `libs/evidence` + `libs/toolchain` before commit.
+
+3. **[IMPROVEMENT] `SIM-5` — Static Warden rule banning `pub` raw-`FixedArray` / `.unsafe_get` crypto APIs**
+   - **Evidence:** `cell06-preaudit-cag-report.md` (`F-01` / `CAG-02`) caught `35` `pub fn fe9_*` functions in `libs/crypto_field/fe9.mbt` exposing raw `FixedArray[UInt64]` with unchecked `.unsafe_get`/`.unsafe_set` only during pre-audit rather than immediately on edit.
+   - **Fix:** Add a static `libs/warden` rule flagging any `pub fn` in `libs/crypto_*` accepting raw `FixedArray` or invoking `.unsafe_get`/`.unsafe_set` without an opaque validated wrapper type.
+
+---
+
+## 2026-12-01T07:12:00Z — Tick 5 (Delta Audit — ESCALATION)
+
+- **Delta vs Tick 4:** `DIRTY=144` (`+1`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=51/109` (`+18`: `selune-cardano-ledger` `4→22/52`, `selune-ecdsa` `29/50`), real co-author trailers `0`, `STALE_MBTI_PKGS=5` (`+2` mid-edit; `proofs/crypto` regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (still over `1 GiB` cap); `/dev/shm` `139M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** All active streams moving (`selune-ecdsa-prep` `0m`, `selune-audit-research` `3m`, `selune-v030-review` `6m`, `mbt-cells` `6m`, `selune-crypto-audit` `8m`, `selune-mc-prep` `10m`; `selune-halmos-prep` `30m` completed). Zero stalled active cells.
+
+### New & Escalated Findings
+
+1. **[CRITICAL] `sf-cat-audit-01` Round 3 of 3 returned `Disposition: BLOCK` (`R2-02` unclosed receipt-binding defect)**
+   - **Evidence:** Round-3 verification report under `/mnt/ai-scratch/selune-audit-research/silverfire-cat-audit/` (`00:09`) closes `11/12` merged Round-2 roots but flags `R2-02` (Class 1 unclosed prior finding, Critical): `libs/silverfire_cat/errors_evidence.mbt:813-820,956-975,1079-1113,1244-1293` and `libs/silverfire_cat/commutative.mbt:888-910` validate trusted receipts without binding the equality statement/paths or trusted revision, so a verified receipt still certifies a modified false equality claim.
+   - **Fix:** Bind receipt verification to canonical equality statement/path digest and trusted revision in `libs/silverfire_cat/{errors_evidence,commutative}.mbt`, add a negative changed-claim regression test, and re-verify before release.
+
+2. **[HIGH] Stale MARS `code_pin` count escalated from `33/109` to `51/109` (`+18` in `selune-cardano-ledger`)**
+   - **Evidence:** `openspec/changes/selune-cardano-ledger/obligations.mars` rose from `4/52` to `22/52` stale pins after `proofs/cardano/conway_kernels.mbt` (`00:09`) was refactored into a zero-drift delegation wrapper over canonical `libs/cardano_ledger/kernels/conway_kernels.mbt` alongside `libs/cardano_ledger/{value,utxo}.mbt` (`00:11`). `openspec/changes/selune-ecdsa/obligations.mars` remains at `29/50` stale while Cell 06 CAG hardening edits `libs/crypto_field/{fe9,mont}.mbt`.
+   - **Fix:** Re-sync all `51` `code_pin` SHA-256 digests across `selune-cardano-ledger` and `selune-ecdsa` (plus add pins for newly introduced `libs/cardano_ledger/kernels/conway_kernels.mbt` and `libs/crypto_field/{mont,fe9}.mbt`) and re-run `mars1 check --fresh` once Cell 06 finishes.
+
+3. **[CLOSED / PROGRESS] Cell 06 `Fe9` opaque-wrapper hardening & Cardano zero-drift kernel delegation landed**
+   - **Evidence:** `libs/crypto_field/fe9.mbt:60,67,213-715` (`00:12`) now encapsulates limbs behind opaque `Fe9` and `Fe9Table` structs with checked `fe9_*_from_raw_limbs(...) -> Fe9?` entrypoints (closing CAG `F-01` raw-`FixedArray` public exposure). `proofs/cardano/conway_kernels.mbt` now delegates 1:1 to `libs/cardano_ledger/kernels/conway_kernels.mbt`. `spec/silverfire_field_bv_proofs.lean` (`00:08`) remains at `0` `sorry`/`admit`/custom axioms. `proofs/crypto/pkg.generated.mbti` regenerated (`00:08`).
+   - **Fix:** Run `moon info` on `libs/cardano_ledger`, `libs/crypto_field`, `libs/crypto_custody`, `libs/evidence`, and `libs/toolchain` after edits settle.
+
+---
+
+## 2026-12-01T07:17:00Z — Tick 6 (Delta Audit — Permanent CAG Gate Armed + 2-0 Unanimous R3 Block)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`); active crypto pre-audit packet `BRIEF-cell06-preaudit-cag.md` references it directly, and native `libs/warden/checks.mbt:1081-1145` now encodes `WD-CAG-001..WD-CAG-003`.
+- **Delta vs Tick 5:** `DIRTY=144` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=60/109` (`+9`: `selune-cardano-ledger` `22→31/52`, `selune-ecdsa` `29/50`), real co-author trailers `0`, `STALE_MBTI_PKGS=6` (`+1`: `libs/crypto_curve` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `139M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-ecdsa-prep` `0m`, `mbt-cells` `1m` compiling `cell12-direct-proofs`, `selune-audit-research` `2m`, `selune-v030-review` `11m`, `selune-crypto-audit` `13m`, `selune-mc-prep` `15m`; `selune-halmos-prep` `35m` completed). Zero stalled active cells.
+
+### New, Escalated & Closed Findings
+
+1. **[CRITICAL — ESCALATED TO 2-0 UNANIMOUS] `sf-cat-audit-01` Round 3 of 3 is now a 2-0 unanimous `BLOCK` on `R2-02`**
+   - **Evidence:** The second independent Round-3 report under `/mnt/ai-scratch/selune-audit-research/silverfire-cat-audit/` (`00:15`, lines `3-20`) independently confirmed `Disposition: BLOCK` solely on `R2-02` (`R3-B1`: receipt not bound to diagram equality claim; `11/12` other roots unanimously `CLOSED`, `0` regressions). Under `bounded-audit`, Round 3 is the hard cap (`X = 3`: no prose Round 4).
+   - **Fix:** Apply one bounded deterministic patch binding receipt validation to canonical equality claim/path digest + trusted revision in `libs/silverfire_cat/{errors_evidence,commutative}.mbt` and verify via machine gate (or blinded arbitration) before release.
+
+2. **[HIGH — ESCALATED] Stale MARS `code_pin`s climbed `51/109 → 60/109` (`selune-cardano-ledger` `31/52`, `selune-ecdsa` `29/50`)**
+   - **Evidence:** `libs/cardano_ledger/{utxo,ratify_enact_epoch,bbody_exec}.mbt` (`00:12`) updated during Cell 12 direct-proof wiring, invalidating `9` more pins in `openspec/changes/selune-cardano-ledger/obligations.mars` (`31/52` stale; `0` missing files/symbols). `libs/crypto_curve/fast_secp256k1.mbt` (`00:16`) also edited by active Cell 06 CAG hardening.
+   - **Fix:** Re-sync all `60` `code_pin` digests and regenerate `6` stale `pkg.generated.mbti` files (`cardano_ledger`, `crypto_curve`, `crypto_custody`, `crypto_field`, `evidence`, `toolchain`) once Cell 06 and Cell 12 finish.
+
+3. **[CLOSED] `libs/cardano_ledger` model-name leaks cleared (`2 → 0`)**
+   - **Evidence:** `libs/cardano_ledger/conway_multicore_wbtest.mbt` (`00:12`) now has `0` model-name hits; remaining uncommitted active leaks are `site/ecdsa-lab` (`18`) and `skills/halmos` (`3`).
+   - **Fix:** Scrub remaining `site/ecdsa-lab` (`18`) and `skills/halmos` (`3`) hits before release commit.
+
+---
+
+## 2026-12-01T07:22:00Z — Tick 7 (Delta Audit)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet missing the checklist.
+- **Delta vs Tick 6:** `DIRTY=144` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=62/109` (`+2`: `selune-ecdsa` `29→31/50` mid-Cell-06 CAG hardening, `selune-cardano-ledger` `31/52`), real co-author trailers `0`, `STALE_MBTI_PKGS=6` (`libs/evidence` and `libs/toolchain` closed; `libs/crypto_ecdsa` and `libs/silverfire_cat` added mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `139M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-ecdsa-prep` `0m`, `mbt-cells` `0m`, `selune-audit-research` `4m`, `selune-v030-review` `16m` with active Cell 06 edits in `libs/crypto_{field,curve,ecdsa}` `1-4m` ago; `selune-crypto-audit` `18m`, `selune-mc-prep` `20m`, `selune-halmos-prep` `40m` completed). All new briefs pass `tokenoptimizer` and `bare_rm=0`.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] `skills/halmos` model-name leaks cleared (`3 → 0`) & `libs/{evidence,toolchain}` `.mbti` regenerated**
+   - **Evidence:** `skills/halmos/{references/halmos-style-bible.md,lint_mbt/linter.mbt,lint_mbt/linter_wbtest.mbt}` (`00:21`) now have `0` model-name hits; `site/ecdsa-lab` (`18`) is the sole remaining uncommitted active deliverable with model-name leaks. `libs/evidence/pkg.generated.mbti` and `libs/toolchain/*/pkg.generated.mbti` regenerated at `00:21`.
+   - **Fix:** Scrub remaining `site/ecdsa-lab` (`18`) leaks before commit.
+
+2. **[IN PROGRESS] Deterministic `R2-02`/`R3-B1` closure and Cell 06 CAG P0 hardening actively writing**
+   - **Evidence:** `BRIEF-cell14-r3-b1-deterministic-close.md` dispatched and `libs/silverfire_cat/errors_evidence.mbt` updated (`00:21`); Cell 06 updated `libs/crypto_field/{secp256k1,p256}.mbt`, `libs/crypto_curve/{fast_secp256k1,fast_p256,crypto_curve_wbtest}.mbt`, and `libs/crypto_ecdsa/rfc6979.mbt` (`00:18-00:21`).
+   - **Fix:** Re-verify `R2-02` closure, re-sync all `62` stale MARS `code_pin`s, and run `moon info` on the `6` mid-edit packages (`cardano_ledger`, `crypto_curve`, `crypto_custody`, `crypto_ecdsa`, `crypto_field`, `silverfire_cat`) once active cells close.
+
+3. **[MEDIUM] Upcoming `docs/CARDANO-LEDGER-V040-REQUIREMENTS.md` CAG traceability watchpoint**
+   - **Evidence:** New v0.4.0 requirements brief under `/mnt/ai-scratch/selune-cardano-prep/` (`-clean` variant) omits `docs/crypto-assurance/crypto-hard-gate-checklist.json` from its read list.
+   - **Fix:** Confirm `docs/CARDANO-LEDGER-V040-REQUIREMENTS.md` binds its cryptographic & protocol assurance requirements to `docs/crypto-assurance/crypto-hard-gate-checklist.json` (`CAG-01..CAG-36`) once it lands.
+
+---
+
+## 2026-12-01T07:27:00Z — Tick 8 (Delta Audit)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 7:** `DIRTY=144` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=66/109` (`+4`: `selune-ecdsa` `31→35/50` from active `sign.mbt` hardening, `selune-cardano-ledger` `31/52`), real co-author trailers `0`, `STALE_MBTI_PKGS=4` (`-2`: `cardano_ledger`, `proofs/cardano`, `crypto_custody` regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `145M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`mbt-cells` `0m` running `cell06-p0-hardening`, `selune-ecdsa-prep` `4m`, `selune-audit-research` `9m` with active `libs/silverfire_cat` edits `1m` ago, `selune-cardano-prep` `10m` with landed v0.4.0 spec `1m` ago). Zero stalled active cells.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] `openspec/changes/selune-v030/obligations.mars` negative controls added (`drop=0 → 3`, `witness=6`) & 4 `.mbti` files regenerated**
+   - **Evidence:** `openspec/changes/selune-v030/obligations.mars` (`00:23`) now has `witness=6`, `drop=3`, and pins live `lean_bv_decide` (`4/4` positive + `2/2` refuted negative controls) and `llvm_ct_smt` (`8/8` Z3/CVC5 relational CT + `4/4` refuted negative controls) receipts (`5/5` `code_pin`s clean). `libs/cardano_ledger/{,kernels/}pkg.generated.mbti`, `proofs/cardano/pkg.generated.mbti`, and `libs/crypto_custody/pkg.generated.mbti` all regenerated (`00:26-00:27`).
+   - **Remaining Carry-Over [HIGH]:** `66/109` stale MARS `code_pin`s (`selune-ecdsa` `35/50`, `selune-cardano-ledger` `31/52`), `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files, and `verification/multicore/obligations.mars` (`drop=0`).
+
+2. **[IN PROGRESS] `R2-02`/`R3-B1` fix across `libs/silverfire_cat/` and Cell 06 CAG hardening nearing completion**
+   - **Evidence:** `libs/silverfire_cat/{errors_evidence,commutative,functor_assurance,layout_svg_json,presets,audit_r1_wbtest,silverfire_cat_wbtest}.mbt` (`00:22-00:26`, `0` model-name leaks) and `libs/crypto_ecdsa/{sign,crypto_ecdsa_wbtest}.mbt` + `libs/crypto_curve/crypto_curve_wbtest.mbt` (`00:25-00:27`) actively updating. `4` mid-edit packages need `moon info` upon completion (`crypto_curve`, `crypto_ecdsa`, `crypto_field`, `silverfire_cat`).
+   - **Fix:** Regenerate the `4` `.mbti` files and re-sync all `66` stale MARS `code_pin`s immediately after Cells 06 and 14 close.
+
+3. **[MEDIUM] `docs/CARDANO-LEDGER-V040-REQUIREMENTS.md` landed clean (`0` leaks, `203` lines) with `CL-REQ-046` CAG gate**
+   - **Evidence:** `docs/CARDANO-LEDGER-V040-REQUIREMENTS.md:94` (`00:26`) mandates `CAG-01..CAG-36` release-gate evidence (`CL-REQ-046`) but omits the literal file path `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+   - **Fix:** Append the literal path `docs/crypto-assurance/crypto-hard-gate-checklist.json` to `CL-REQ-046` so automated checklist-reference scanners resolve it deterministically.
+
+---
+
+## 2026-12-01T07:32:00Z — Tick 9 (Delta Audit)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 8:** `DIRTY=144` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=66/109` (`0`: `selune-ecdsa` `35/50`, `selune-cardano-ledger` `31/52`), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`-3`: all crypto packages regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `139M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-ecdsa-prep` `0m`, `mbt-cells` `1m` running `silverfire-cat-r3`, `libs/silverfire_cat` + `site/silverfire-cat` updated `1-2m` ago). Zero stalled active cells.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] All crypto-stack `pkg.generated.mbti` files regenerated (`STALE_MBTI_PKGS: 4 → 1`)**
+   - **Evidence:** `libs/crypto_{field,curve,ecdsa,custody,core,codec,types}/pkg.generated.mbti` and `libs/protocol_vocab/pkg.generated.mbti` all regenerated (`00:28`) as Cell 06 CAG hardening stabilized. Only `libs/silverfire_cat/pkg.generated.mbti` (`5` newer non-test `.mbt` files) remains stale while Cell 14 finishes `R2-02`/`R3-B1` (rebuilt `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` at `00:30` and updated `libs/silverfire_cat/silverfire_cat_test.mbt` at `00:31`, `0` model-name leaks).
+   - **Fix:** Run `moon info` on `libs/silverfire_cat` at Cell 14 close, then run the batch MARS `code_pin` re-sync (`66/109` stale across `selune-ecdsa` and `selune-cardano-ledger`) and final `site/ecdsa-lab` (`18`) model-name scrub before release/3-family audit freeze.
+
+---
+
+## 2026-12-01T07:37:00Z — Tick 10 (Delta Audit — MARS Pins 118/118 Clean)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 9:** `DIRTY=144` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (**`-66`**, all 4 MARS ledgers clean!), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `140M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`mbt-cells` `0m` staging `huginn-mt-stage` with `bare_rm=0`, `libs/silverfire_cat/{presets,reflow_svg}.mbt` edited `0-2m` ago, `selune-ecdsa-prep` `4m`). Zero stalled active cells.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] All `118/118` MARS `code_pin` SHA-256 digests synchronized (`66/109 stale → 0/118 stale`)**
+   - **Evidence:** `openspec/changes/selune-cardano-ledger/obligations.mars` (`57/57` valid, `+5` new pins), `openspec/changes/selune-ecdsa/obligations.mars` (`54/54` valid, `+4` new pins), `openspec/changes/selune-v030/obligations.mars` (`5/5` valid), and `openspec/changes/selune-v030/verification/multicore/obligations.mars` (`2/2` valid) all report `stale=0`, `miss_file=0`, `miss_sym=0` (`00:33`).
+   - **Remaining Carry-Over [HIGH]:** `site/ecdsa-lab` (`18` model-name leaks — sole remaining uncommitted active deliverable leak) and `4` tracked `.py` files (`games/selunecraft/tests/live_harness/*.py`).
+
+2. **[MEDIUM] `site/silverfire-cat/` compiled bundles trail latest `libs/silverfire_cat/{presets,reflow_svg}.mbt` edits**
+   - **Evidence:** `libs/silverfire_cat/presets.mbt` (`00:35`) and `libs/silverfire_cat/reflow_svg.mbt` (`00:37`, `0` model-name leaks) are newer than `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (`00:30`) and `libs/silverfire_cat/pkg.generated.mbti` (`00:00`).
+   - **Fix:** Rebuild `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` and run `moon info` on `libs/silverfire_cat` before closing the `R2-02`/`R3-B1` verification gate.
+
+---
+
+## 2026-12-01T07:42:00Z — Tick 11 (Delta Audit)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 10:** `DIRTY=158` (`+14`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `242M` (`+102M`, well under `1 GiB` cap); `huginn` spotless (`/` `50%`, `/tmp` `33%`, zero leftover temp files after scaling run).
+- **Liveness:** Active writes (`selune-ecdsa-prep` `0m`, `libs/silverfire_cat/{reflow_svg,layout_svg_json}.mbt` `0-2m` ago, `skills/halmos/SKILL.md` `1m` ago, `selune-mc-prep` `4m`, `mbt-cells` `5m`). Zero stalled active cells.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] Saturated 16-worker `dudect` CT receipt & `huginn` x86_64 scaling receipt landed cleanly**
+   - **Evidence:** `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json` (`00:37`), `/mnt/ai-scratch/selune-mc-prep/dudect-16w-saturated-REPORT.md`, and `openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json` (`00:41`, with zero temp artifacts left on `huginn`) all landed cleanly. `site/silverfire-cat/gallery.html` + `9` PNG exports under `site/silverfire-cat/exports/` (`00:38`) and updated `skills/halmos/SKILL.md` (`00:41`) have `0` model-name leaks.
+   - **Remaining Carry-Over [HIGH]:** `site/ecdsa-lab` (`18` model-name leaks) and `4` tracked `.py` files (`games/selunecraft/tests/live_harness/*.py`).
+
+2. **[MEDIUM] `libs/silverfire_cat` rebuild & `pkg.generated.mbti` still pending after `00:40-00:42` edits**
+   - **Evidence:** `libs/silverfire_cat/{reflow_svg,layout_svg_json}.mbt` (`00:40-00:42`) post-date `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (`00:30`), `site/silverfire-cat/exports/*.png` (`00:38`), and `libs/silverfire_cat/pkg.generated.mbti` (`00:00`).
+   - **Fix:** Rebuild `site/silverfire-cat/` JS/atlas/PNG exports and run `moon info` on `libs/silverfire_cat` once SVG layout edits conclude.
+
+---
+
+## 2026-12-01T07:47:00Z — Tick 12 (Delta Audit — `sf-crypto-mc-audit-01` R1 Launched)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). Newly launched `/mnt/ai-scratch/selune-crypto-audit/AUDIT-PACKET.md` (`00:46`) and primary seat brief `BRIEF-crypto-mc-audit-r1.md` explicitly reference `docs/crypto-assurance/crypto-hard-gate-checklist.json` (`TO_OK`, `bare_rm=0`).
+- **Delta vs Tick 11:** `DIRTY=158` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `198M` (`-44M`); `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-crypto-audit` `0m` with Round-1 seat stdout live, `libs/silverfire_cat/reflow_svg.mbt` `0m`, `selune-ecdsa-prep` `0m`, `selune-mc-prep` `4m` with `huginn-mt-scaling.md` landed). Zero stalled active cells.
+
+### Updated Findings & Notes
+
+1. **[MEDIUM] Seat-variant Round-1 crypto audit brief references `CAG-01..CAG-36` via `AUDIT-PACKET.md` rather than literal JSON path**
+   - **Evidence:** The secondary seat brief under `/mnt/ai-scratch/selune-crypto-audit/` (`00:46:10`, `TO_OK`, `bare_rm=0`) mandates reading `AUDIT-PACKET.md` (which cites `docs/crypto-assurance/crypto-hard-gate-checklist.json`) and explicitly cites `CAG-01..CAG-36`, but omits the literal `crypto-hard-gate-checklist.json` filename itself.
+   - **Fix:** Include the literal path `docs/crypto-assurance/crypto-hard-gate-checklist.json` directly in every seat brief template (in addition to `AUDIT-PACKET.md`) so per-file checklist-reference checks pass unconditionally.
+
+2. **[MEDIUM] Carry-over `libs/silverfire_cat` SVG/layout polish still in flight**
+   - **Evidence:** `libs/silverfire_cat/{layout_svg_json,reflow_svg}.mbt` and `site/silverfire-cat/silverfire-cat.css` updated (`00:42-00:47`, `0` model-name leaks); `libs/silverfire_cat/pkg.generated.mbti` (`6` newer non-test `.mbt` files) and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (`00:30`) remain due for rebuild when polish completes.
+   - **Remaining Carry-Over [HIGH]:** `site/ecdsa-lab` (`18` model-name leaks) and `4` tracked `.py` files (`games/selunecraft/tests/live_harness/*.py`).
+
+---
+
+## 2026-12-01T07:53:00Z — Tick 13 (Delta Audit — NEW HIGH Receipt-Freshness Drift)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`).
+- **Delta vs Tick 12:** `DIRTY=158` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `206M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-crypto-audit` `1m` with Round-1 domain verification live, `selune-ecdsa-prep` `0m`, `mbt-cells` `1m`, `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` freshly rebuilt at `00:50`). Zero stalled active cells.
+
+### New & Updated Findings
+
+1. **[HIGH] Stale pre-hardening verification receipts in `openspec/changes/selune-ecdsa/receipts/` & `AUDIT-PACKET.md` path/claim mismatch**
+   - **Evidence:** Direct disk inspection confirms three archived receipts predate Cell 05/06 edits (`00:04-00:25`):
+     - `openspec/changes/selune-ecdsa/receipts/proofs-crypto.{default,machine-int}.{proof-receipt,policy}.json` (`21:48`) predate `proofs/crypto/mont_fe9_kernels.mbt` (`00:04`), leaving no archived receipt for the `30/30` goals claimed at `AUDIT-PACKET.md:37`.
+     - `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` (`23:25`) and `ecdsa-benchmarks-huginn.json` (`23:53`) predate Cell 06 CAG hardening (`00:08-00:25`, including `libs/crypto_custody/sha256_internal.mbt:29` `& 63` fix vs `AUDIT-PACKET.md:43` `0 div/idiv` summary).
+     - `AUDIT-PACKET.md:22` names non-existent `libs/crypto_ecdsa/der.mbt` (actual DER module is `libs/crypto_codec/ecdsa_sig.mbt`).
+   - **Fix:** Do NOT mutate the working tree while Round-1 read-only seats run; queue post-R1 regeneration of `proofs-crypto.*`, `ecdsa-native-ct-receipt.json`, and `ecdsa-benchmarks-huginn.json` plus correcting `AUDIT-PACKET.md:22` (`libs/crypto_codec/ecdsa_sig.mbt`) for the Round-1 closure / Round-2 packet.
+
+2. **[CLOSED / PROGRESS] `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` rebuilt (`00:50`)**
+   - **Evidence:** Both compiled site bundles now match `libs/silverfire_cat/reflow_svg.mbt` (`00:50`, `0` model-name leaks); only `libs/silverfire_cat/pkg.generated.mbti` (`00:00`) remains stale (`STALE_MBTI_PKGS=1`).
+   - **Fix:** Run `moon info` on `libs/silverfire_cat` when the SVG polish pass concludes.
+
+3. **[IMPROVEMENT] `SIM-6` — Automated receipt-freshness check in `libs/warden`**
+   - **Evidence:** All `118/118` MARS `code_pin`s were synchronized, yet `3` archived JSON receipts under `openspec/changes/selune-ecdsa/receipts/` remained stale (`21:48-23:53`) relative to `00:04-00:25` source edits without raising an automatic warning.
+   - **Fix:** Add a `libs/warden` receipt-freshness check comparing mtimes/source-digests of `openspec/**/receipts/*.json` against pinned `libs/` and `proofs/` sources before launching any external audit packet.
+
+---
+
+## 2026-12-01T07:57:00Z — Tick 14 (Delta Audit)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`); all `4/4` Round-1 domain sub-briefs (`d1..d4`) under `/mnt/ai-scratch/selune-crypto-audit/` explicitly reference `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+- **Delta vs Tick 13:** `DIRTY=159` (`+1`: `docs/ALGEBRAIC-CRYPTO-SKELETON.md`, `57` lines, `0` leaks), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`40%`, `+3%` from active Round-1 scratch test copies); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `156M` (`-50M`); `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active streams moving (`selune-crypto-audit` `0m` running domain-2 checks, `libs/silverfire_cat/reflow_svg.mbt` `0m`, `selune-ecdsa-prep` `0m`, `mbt-cells` `6m`). Zero stalled active cells.
+
+### Updated Findings & Carry-Over
+
+1. **[MEDIUM] `libs/silverfire_cat` SVG/UI polish active (`00:53-00:57`, `0` leaks); bundle & `.mbti` rebuild pending**
+   - **Evidence:** `libs/silverfire_cat/{layout_svg_json,presets,reflow_svg,silverfire_cat_test,silverfire_cat_wbtest,audit_r2_wbtest}.mbt` and `site/silverfire-cat/{index.html,silverfire-cat.css,silverfire-cat.js}` updated (`00:53-00:57`, `0` model-name leaks), post-dating `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (`00:50`) and `libs/silverfire_cat/pkg.generated.mbti` (`00:00`).
+   - **Fix:** Rebuild `site/silverfire-cat/` compiled bundles/exports and run `moon info` on `libs/silverfire_cat` once polish completes.
+   - **Carry-Over [HIGH] (tracked, awaiting post-R1 closure):** `3` pre-hardening receipts in `openspec/changes/selune-ecdsa/receipts/` (`proofs-crypto.*`, `ecdsa-native-ct-receipt.json`, `ecdsa-benchmarks-huginn.json`), `AUDIT-PACKET.md:22` `der.mbt` path note, `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files.
+
+---
+
+## 2026-12-01T08:03:00Z — Tick 15 (Delta Audit — `sf-crypto-mc-audit-01` R1 2-Seat BLOCK + Scope Freeze Warning)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`).
+- **Delta vs Tick 14:** `DIRTY=159` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (**`-1`**, 100% fresh repo-wide!).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`40%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` with Seat A & Seat B Round-1 reports landed `01:00-01:01` and Seat C actively finishing domain-3/4, `selune-ecdsa-prep` `0m`, `mbt-cells` `0m`). Zero stalled active cells.
+
+### New, Escalated & Closed Findings
+
+1. **[CRITICAL] `sf-crypto-mc-audit-01` Round 1: 2 of 3 independent seats landed `Disposition: BLOCK` (`1` Critical + `11` High, 2-0 convergence on `formal_bridge` tautological verification)**
+   - **Evidence:** Round-1 Seat A (`01:00`, `1` Critical + `9` High) and Seat B (`01:01`, `0` Critical + `2` High) reports under `/mnt/ai-scratch/selune-crypto-audit/` both returned `BLOCK`:
+     - **Critical (`CAG-34/36`, 2-0 convergence with `CR-01`):** `libs/formal_bridge/{bundle.mbt:699,719, receipt.mbt:178, runner_native.mbt:275,1024}` passes a receipt's own digest as its expected digest (tautological verification) without independent release-manifest pins.
+     - **High cluster (`CAG-02/04/13/14/15/17/19/23-26/28/32/34/36`):** `Fe9Table` `Int` wrap (`libs/crypto_field/fe9.mbt:73,85,106,127,156`), in-memory-only signer journal & post-use retry reservation (`libs/crypto_ecdsa/sign.mbt`), publicly self-mintable `PrehashedSignCap` (`CR-02`), managed secret copies outside guarded arena (`sign.mbt`, `rfc6979.mbt`, `mbcrypto.c`), `ffi/c/src/silverfire_client.c` open/close child-pool race, `libs/silverfire_mt_web/host/mt_pool.mjs` `close()` worker-exit race, `libs/silverfire_mt/cmd/sfmt_bench/main.mbt:446,455` hardcoded `nm`/host receipt constants, `libs/formal_bridge/llvm_ct.mbt` vacuous `assert false` & `L3` over-claim, `spec/silverfire_field_bv_proofs.lean` `7/25` `_native.bv_decide.ax_*` transitive axioms unchecked by bridge, and `libs/mars/` impl-lane comment-only emission + `spec/ProofAudit.lean` unstaged import.
+   - **Fix:** Wait for Seat C to finish Round 1, then deduplicate all 3 seats' roots into one bounded Round-1 remediation plan (including regenerating the `3` stale receipts from Tick 13) before Round 2.
+
+2. **[HIGH] Audit-scope freeze hazard: new `libs/crypto_ecdsa` write brief dispatched while Round-1 Seat C is still running**
+   - **Evidence:** `/mnt/ai-scratch/selune-crypto-audit/BRIEF-cell06-algebraic-skeleton-vectors.md` (`TO_OK`, `bare_rm=0`) targets creating `libs/crypto_ecdsa/algebraic_skeleton_test.mbt` inside the audited `libs/crypto_ecdsa/` tree while Round-1 Seat C (`selune-crypto-audit/`, domain-3 probe active `0m` ago) has not yet written its final report/scope digest.
+   - **Fix:** Hold writes inside `libs/crypto_*`, `libs/silverfire_mt*`, `libs/formal_bridge`, `ffi/`, and `bindings/` until Seat C finishes Round 1 (or note the non-production test addition in the scope-digest ledger) to keep Round-1 before/after digests identical.
+
+3. **[CLOSED] All `pkg.generated.mbti` files fresh repo-wide (`STALE_MBTI_PKGS: 1 → 0`) & `site/silverfire-cat/` bundles rebuilt**
+   - **Evidence:** `libs/silverfire_cat/pkg.generated.mbti` (`01:01`) and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (`00:59`) are now synced with latest `libs/silverfire_cat/reflow_svg.mbt` (`00:58`, `0` leaks).
+   - **Remaining Carry-Over [HIGH]:** `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files (`games/selunecraft/tests/live_harness/*.py`), `3` pre-hardening receipts in `openspec/changes/selune-ecdsa/receipts/`.
+
+---
+
+## 2026-12-01T08:07:00Z — Tick 16 (Delta Audit — Scope Freeze Held; Seat C Wrapping R1)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist (new `silverfire-cat-audit` classical diagram audit brief passes `tokenoptimizer` and `bare_rm=0`).
+- **Delta vs Tick 15:** `DIRTY=159` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (100% fresh).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`, `-2%` after closed `mbt-cells` reaping); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` with Seat C domain findings `d2`/`d3`/`d4` landed at `01:01-01:07` and final merge approaching, `selune-audit-research` `1m`, `selune-ecdsa-prep` `4m`). Zero stalled active cells.
+
+### Updated Findings & Notes
+
+1. **[CLOSED] Tick 15 audit-scope freeze respected during Seat C Round-1 run**
+   - **Evidence:** Zero file writes occurred inside audited `libs/crypto_*`, `libs/silverfire_mt*`, `libs/formal_bridge`, `ffi/`, or `bindings/` between Tick 15 and Tick 16 while Seat C completed domains `d2` (`18 KB`, `01:04`), `d3` (`22 KB`, `01:07`), and `d4` (`32 KB`, `01:01`). Only non-crypto `site/silverfire-cat/{adt-preview.html,exports/ecdsa-adt-universal-*.png}` landed (`01:03`, `0` model-name leaks).
+   - **Carry-Over [HIGH] (awaiting Seat C Round-1 merge):** `sf-crypto-mc-audit-01` R1 blockers (`2` seats `BLOCK`, Seat C merging), `3` pre-hardening receipts in `openspec/changes/selune-ecdsa/receipts/`, `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files.
+
+---
+
+## 2026-12-01T08:12:00Z — Tick 17 (Delta Audit — Steady Frozen Snapshot; Seat C Active)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 16:** `DIRTY=159` (`0`; `0` repo writes in last `5m`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (100% fresh).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`39%`, `+1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `162M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** All active audit lanes live with zero stalls: Seat C domain sub-lanes active (`d1` `2m`, `d2` `5m` / `20 KB` report, `d3` `0m` running ASan / `22 KB` report, `d4` `5m` / `38 KB` report), classical-diagram audit active (`0m` rendering visual diffs), `selune-ecdsa-prep` `0m`.
+
+### Status Summary
+
+- **No new or escalated `CRITICAL`/`HIGH` defects.** Repository working tree remained strictly frozen across the 5-minute window while Seat C completes Round-1 `sf-crypto-mc-audit-01` synthesis.
+- **Carry-Over [HIGH] (unchanged, queued for post-R1 remediation):** `sf-crypto-mc-audit-01` Round-1 blockers (`2` seats `BLOCK`, Seat C finalizing), `3` pre-hardening receipts in `openspec/changes/selune-ecdsa/receipts/`, `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files.
+
+---
+
+## 2026-12-01T08:17:00Z — Tick 18 (Delta Audit — `R2-02`/`R3-B1` Verified CLOSED; Freeze Held)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 17:** `DIRTY=159` (`0`; `0` repo writes in last `5m`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (100% fresh).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`, `-1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `1m` with Seat C `d3` updated to `26 KB`, `d1` quiet `7m` — watching next tick; `selune-audit-research` `1m` with classical-diagram audit report landed; `selune-ecdsa-prep` `0m`). Zero stalled streams (`>15m`).
+
+### Closures & Updated Findings
+
+1. **[CLOSED] `sf-cat-audit-01` Critical blocker `R2-02`/`R3-B1` and `D-2` independently verified `ACCEPT (CLOSED)`**
+   - **Evidence:** Verification report under `/mnt/ai-scratch/selune-audit-research/silverfire-cat-audit/` (`01:16`, line `3`) confirms `R2-02`/`R3-B1` and `D-2` closed cleanly on the shipped artifacts.
+   - **Remaining Carry-Over [HIGH]:** `sf-crypto-mc-audit-01` Round-1 blockers (`2` seats `BLOCK`, Seat C finalizing), `3` pre-hardening receipts in `openspec/changes/selune-ecdsa/receipts/`, `site/ecdsa-lab` (`18` model-name leaks), `4` tracked `.py` files.
+
+2. **[MEDIUM] Flagship `ecdsa-adt-universal` diagram math/citation precision defects block PNG regeneration**
+   - **Evidence:** Classical-diagram audit (`01:16`, lines `16-23`) flags `libs/silverfire_cat/presets.mbt:1637` citing non-existent `libs/ecdsa/*` paths (actual: `libs/crypto_ecdsa/*`), `site/silverfire-cat/silverfire-cat.js:244` displaying wrong companion MathML, and `presets.mbt:1670,1676,1773` + `reflow_svg.mbt:2616` β/η legend and equalizer affine-locus/premise precision gaps.
+   - **Fix:** Correct the `ecdsa-adt-universal` citations, MathML, equalizer premise, and β/η legend in `libs/silverfire_cat/` and `site/silverfire-cat/silverfire-cat.js` before regenerating release PNG exports.
+
+---
+
+## 2026-12-01T08:23:00Z — Tick 19 (Delta Audit — Seat C Draft Escalates `formal_bridge` to 3-0 + New Conway Multicore Consensus Split)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist (2 new `silverfire-cat-audit` classical-diagram briefs pass `tokenoptimizer` and `bare_rm=0`).
+- **Delta vs Tick 18:** `DIRTY=159` (`0`; audited crypto/mc/ffi/cardano tree strictly frozen — only `skills/halmos/{SKILL.md,references/*.md}` updated at `01:21-01:22`, `0` model-name leaks), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118`, real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` with Seat C draft grown `2 KB → 21.9 KB` at `01:19` and domain `d1` actively building `0m` ago; `selune-audit-research` `3m`; `selune-ecdsa-prep` `0m`). Zero stalled streams.
+
+### New & Escalated Findings
+
+1. **[CRITICAL — 3-0 UNANIMOUS] `libs/formal_bridge` receipt forgery & tautological verification now 3-0 unanimous across all 3 Round-1 seats**
+   - **Evidence:** Seat C's Round-1 synthesis (`01:19`, `21.9 KB`, `d2`/`d3`/`d4` lead-verified; `d1` finalizing) independently confirmed `0/18` rows in `openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` hash-match their named production files, `6/9` `target_path`s do not exist, forged-path and zeroed-hash bundles pass `VERIFIED positive=12/12`, SMT lanes are over-stamped `L3`, and `llm-wiki/SIM.md:47` rests on this receipt.
+   - **Fix:** Bind `libs/formal_bridge` to real compiled production C/IR artifacts, verify actual `target_path` bytes on disk, cap SMT lanes at `L2`, require mutant negative controls of pinned sources, and add a `correction:` line to `llm-wiki/SIM.md:47`.
+
+2. **[HIGH — NEW] Multicore Conway consensus split (`CAG-29`): multicore rejects valid blocks that serial ledger accepts**
+   - **Evidence:** Seat C's Round-1 synthesis (`01:19`, `CR-01`, lead-verified live reproducer on `W=1` and `W=4`) found `libs/cardano_ledger/conway_multicore.mbt:247-283,751-783,1157-1168` evaluates every PlutusV3 CIP-49 `ref_script` on spend and reference inputs in Phase 1, whereas serial `libs/cardano_ledger/utxo.mbt:1077-1135` evaluates only needed scripts; an unneeded failing `ref_script` on a reference input causes multicore to abort a valid block.
+   - **Fix:** Restrict Phase 1 hook collection in `libs/cardano_ledger/conway_multicore.mbt` to the exact serial needed-script set and promote the reproducer to a multi-worker (`W=1,4`) parity test.
+
+3. **[MEDIUM] External `.py` fleet-wrapper mention in updated `skills/halmos/SKILL.md:3,114`**
+   - **Evidence:** `skills/halmos/SKILL.md:3,114` (`01:21`) notes the external fleet wrapper (`~/workflowskills/skills/halmos/scripts/halmos_lint.py` outside MoonBit repos); `skills/halmos/references/twin-agent-rubric.md` remains `0` `.py` refs and repo has `0` new `.py` files.
+   - **Fix:** Optional polish: omit external `.py` paths from in-repo `skills/halmos/SKILL.md` if strict zero-`.py`-mention hygiene is desired.
+
+---
+
+## 2026-12-01T08:27:00Z — Tick 20 (Delta Audit — Seat C `d1` Completed: Zero Arithmetic/Verify Bugs; Freeze Held)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 19:** `DIRTY=159` (`0`; audited crypto/mc/ffi/cardano tree strictly frozen — only `skills/crypto-assurance/{SKILL.md,references/hard-gates-summary.md}` updated at `01:23`, `0` model-name leaks), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118`, real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`, `-1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` — Seat C completed its 4th and final domain report `d1-findings.md`, `22.8 KB`, `01:26`, now merging into final Round-1 report; `selune-ecdsa-prep` `0m`; `selune-audit-research` `8m`). Zero stalled streams.
+
+### Updated Findings & Notes
+
+1. **[CONVERGENCE] Seat C Domain 1 (`crypto core`) complete: zero Critical / zero arithmetic or ECDSA verification defects**
+   - **Evidence:** Seat C `d1-findings.md` (`01:26`, line `6,12,15`) reports `0` Critical and `0` field/curve/verify/RFC 6979/DER/SHA-256 arithmetic defects across independent reference checks, `1` High (`D1-F1`, `CAG-15` — 2-0 convergence with Seat B `CR-02` on public `PrehashedSignCap::issue` in `libs/crypto_ecdsa/sign.mbt:65-77,1239-1245`), and `6` Medium (including `D1-F4`, `CAG-23`: inherited `atexit` handler dereferencing `MADV_DONTFORK` pages in forked children at `libs/crypto_ffi/csrc/mbcrypto.c:920-1024`).
+   - **Fix:** Once Seat C writes its final merged Round-1 disposition (removing its two draft placeholders), merge all 3 seats' roots into the Round-1 remediation wave and include `getpid()`/`pthread_atfork` guard in `mbcrypto.c`.
+
+---
+
+## 2026-12-01T08:32:00Z — Tick 21 (Delta Audit — 3/3 R1 Seats Finalized; R1 Remediation Wave Launched)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 20:** `DIRTY=159` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`+1`: `libs/silverfire_cat/presets.mbt` edited `01:30`, `0` leaks).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `1m` with Seat C final report + `4` Round-1 fix briefs launched, `selune-ecdsa-prep` `0m`, `libs/silverfire_cat/presets.mbt` `2m`). Zero stalled streams.
+
+### Milestone & Watchpoints
+
+1. **[MILESTONE] `sf-crypto-mc-audit-01` Round 1 complete (`3/3` seats final); R1 remediation wave active**
+   - **Evidence:** Seat C finalized (`01:30:30`, `35.9 KB`, `0` placeholders): `BLOCK` (`0` Critical / `8` High / `19` Medium / `25` Low), confirming `3-0` unanimous zero arithmetic/ECDSA verification defects across all 3 independent families while pinning blockers in custody API (`2`), multicore Conway (`1`), C ABI (`1`), and formal-evidence/receipts (`4`). Four remediation briefs (`BRIEF-r1-fix-cell{01,04,06,08}-*.md`) launched (`4/4` pass `tokenoptimizer` and `bare_rm=0`).
+   - **Fix:** Track ABI parity (`ffi/c/`, `bindings/{cpp,rust,haskell,ts}`), MARS `code_pin` re-sync, receipt regeneration (`proofs-crypto.*`, `ecdsa-native-ct-receipt.json`, `ecdsa-benchmarks-huginn.json`, `formal-bridge-impl-receipt.json`), and `llm-wiki/SIM.md:47` correction across the R1 remediation ticks before Round 2 freeze.
+
+---
+
+## 2026-12-01T08:37:00Z — Tick 22 (Delta Audit — Full 9-Cell R1 Remediation Fan-Out)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 21:** `DIRTY=159` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=0/118` (`0` stale across all 4 MARS ledgers), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat`, `3` newer non-test `.mbt` files).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `1m` with all `9` disjoint R1 remediation briefs launched, `libs/silverfire_cat/{presets,layout_svg_json,reflow_svg}.mbt` updated `1-5m` ago with `0` leaks, `selune-ecdsa-prep` `0m`). Zero stalled active cells.
+
+### Watchpoints
+
+1. **[IN PROGRESS] Full `9/9` Round-1 remediation wave dispatched (`9/9` `tokenoptimizer` + `bare_rm=0`)**
+   - **Evidence:** `BRIEF-r1-fix-cell{01-mt-native,04-ffi,05-lean-quint-receipts,06-crypto,07-mt-web,08-mbcrypto,12-conway,13-formal-bridge,15-mars}.md` all passed brief hygiene (`9/9` `TO_OK`, `bare_rm=0`).
+   - **Fix:** Monitor incoming edits across ticks `23+` for ABI parity (`ffi/c/` vs `bindings/{cpp,rust,haskell,ts}`), model-name leaks, `code_pin` re-sync, receipt regeneration, and `pkg.generated.mbti` freshness (including `libs/silverfire_cat` + `site/silverfire-cat/` rebuild after `01:32-01:36` classical-diagram polish).
+
+---
+
+## 2026-12-01T08:42:00Z — Tick 23 (Delta Audit — Active R1 Remediation Edits Verified Clean)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 22:** `DIRTY=159` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=3/118` (`+3` expected mid-remediation: `selune-ecdsa` `2/54`, `multicore` `1/2`), real co-author trailers `0`, `STALE_MBTI_PKGS=3` (`+2` mid-edit: `crypto_field`, `silverfire_mt_web`, `silverfire_cat`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `1m` building `r1-cell01`, `selune-ecdsa-prep` `0m`, live repo writes across `spec/`, `libs/crypto_{field,ffi,execution}/`, `libs/silverfire_{mt,mt_web,cat}/`, `site/silverfire-cat/` `0-3m` ago). Zero stalled active cells.
+
+### Verification Notes
+
+1. **[PROGRESS] Zero new leaks & zero wire/ABI drift across active R1-fix wave edits**
+   - **Evidence:** `spec/silverfire_field_bv_proofs.lean` (`01:42`) updated to pure Lean 4.35.0 kernel proof (`0` `sorry`, `0` custom axioms, `0` native `bv_decide` axioms); `libs/silverfire_mt_web/types.mbt` (`01:39`) retains 1:1 SFMT v1 wire constants (`0x53464D54`, v1, 32B header, 72B READY, 4MiB max, 32 workers, 256 chunk); `libs/crypto_field/{fe9,mont}.mbt`, `libs/crypto_ffi/{csrc/mbcrypto.{c,h},mbcrypto_stub.c}`, `libs/silverfire_mt/csrc/sfmt_pool.c`, `libs/crypto_execution/mt_dispatch*.mbt`, and `libs/silverfire_cat/{presets,reflow_svg}.mbt` + `site/silverfire-cat/silverfire-cat.js` all have `0` new model-name leaks (`libs/mars: 2` are pre-existing tracked test comments at `libs/mars/cmd/proof_receipt_cli_wbtest.mbt:328,363`).
+   - **Fix:** Re-sync MARS `code_pin`s (`3/118` currently moved mid-wave) and run `moon info` on `crypto_field`, `silverfire_mt_web`, and `silverfire_cat` at wave close.
+
+---
+
+## 2026-12-01T08:47:00Z — Tick 24 (Delta Audit — `30/30` Proof Receipts Regenerated; R1 Wave Surging)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 23:** `DIRTY=163` (`+4`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=18/118` (`+15` expected mid-R1-wave: `selune-cardano-ledger` `10/57`, `selune-ecdsa` `6/54`, `multicore` `2/2`), real co-author trailers `0`, `STALE_MBTI_PKGS=7` (`crypto_field` and `crypto_ffi` regenerated; `7` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`, `+1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `0m` compiling `r1-cell12`, `selune-ecdsa-prep` `5m`, live writes across all active R1-fix cells `0-4m` ago). Zero stalled active cells.
+
+### Closures & Verification Notes
+
+1. **[CLOSED] Stale `proofs-crypto` receipts replaced with fresh `30/30` receipts (incl. `mont_fe9`); Cardano & Lean receipts regenerated**
+   - **Evidence:** `openspec/changes/selune-ecdsa/receipts/proofs-crypto.{default,machine-int}.{proof-receipt,policy}.json` (`01:45`, verified `goals=30` including `mont_fe9`), `openspec/changes/selune-cardano-ledger/receipts/{proofs-cardano,cardano-kernels}.{default,machine-int}.{proof-receipt,policy}.json` (`01:46`), and `spec/receipts/lean-build-receipt.json` (`01:44`) freshly landed.
+   - **Remaining Tick-13 Stale Receipts:** `ecdsa-native-ct-receipt.json` (`23:25`), `ecdsa-benchmarks-huginn.json` (`23:53`), and `formal-bridge-impl-receipt.json` (Cell 13 actively updating `libs/formal_bridge/{receipt.mbt,lean_bv.mbt,fb_proc_stub.c,fixtures/silverfire_ct_kernels.c}`).
+
+2. **[PROGRESS] Zero ABI drift & zero new leaks across active C/MoonBit/JS/Lean R1 fixes**
+   - **Evidence:** Updated `ffi/c/src/silverfire_client.c` (`01:46`) retains exact SFMT v1 wire constants (`0x53464D54`, v1, 32B header, 72B READY); `libs/crypto_field/pkg.generated.mbti` (`01:44`) and `libs/crypto_ffi/pkg.generated.mbti` (`01:46`) regenerated; `0` new model-name leaks across all `01:43-01:46` edits.
+   - **Fix:** Re-sync all `18` moved MARS `code_pin`s and regenerate remaining `7` mid-edit `.mbti` files (`cardano_ledger{,/kernels}`, `crypto_ecdsa`, `formal_bridge`, `silverfire_cat`, `silverfire_mt_web`, `proofs/cardano`) before Round 2 freeze.
+
+---
+
+## 2026-12-01T08:52:00Z — Tick 25 (Delta Audit — Full PNG Exports, `silverfire_mt_web` Dist, & R1 Fixes Landing Clean)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 24:** `DIRTY=165` (`+2`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=22/118` (`+4` expected mid-R1-wave from `sign.mbt`: `selune-cardano-ledger` `10/57`, `selune-ecdsa` `10/54`, `multicore` `2/2`), real co-author trailers `0`, `STALE_MBTI_PKGS=8` (`silverfire_cat` and `silverfire_mt_web` regenerated; `mars/{cmd,src}` and `silverfire_mt` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `0m`, `selune-audit-research` `0m` rendering v5 PNGs, `selune-ecdsa-prep` `4m`, live writes across all 9 R1-fix cells `0-3m` ago). Zero stalled streams.
+
+### Closures & Verification Notes
+
+1. **[CLOSED] Classical diagram PNG exports & `silverfire_mt_web` Wasm/JS dist bundles rebuilt; `silverfire_cat` + `silverfire_mt_web` `.mbti` fresh**
+   - **Evidence:** `site/silverfire-cat/exports/{*-midnight.png,*-vellum.png,manifest.json}` (`01:51-01:52`), `libs/silverfire_cat/pkg.generated.mbti` (`01:49`), and `libs/silverfire_mt_web/{pkg.generated.mbti,dist/sfmt_kernel.{wasm,mjs}}` (`01:51-01:52`) all regenerated with `0` model-name leaks.
+   - **ABI & Hygiene:** Updated `bindings/cpp/silverfire.hpp` (`01:51`) preserves 1:1 `SF_*` ABI bindings (`SF_OK..-10`, `SF_VERIFY_*`, `SF_PROFILE_*`, `SF_ABI_VERSION`); `libs/silverfire_mt/cmd/sfmt_bench/bench_audit_stub.c`, `libs/formal_bridge/bundle.mbt`, `libs/mars/*`, and `libs/crypto_ecdsa/sign.mbt` all landed with `0` new model-name leaks.
+   - **Fix:** Complete remaining `8` `.mbti` regenerations (`cardano_ledger{,/kernels}`, `proofs/cardano`, `crypto_ecdsa`, `formal_bridge`, `mars/{cmd,src}`, `silverfire_mt`), re-sync all `22` moved MARS `code_pin`s, and regenerate remaining stale receipts (`ecdsa-native-ct-receipt.json`, `ecdsa-benchmarks-huginn.json`, `formal-bridge-impl-receipt.json`) before Round 2 freeze.
+
+---
+
+## 2026-12-01T08:57:00Z — Tick 26 (Delta Audit — Cell 04 FFI Closed; Algebraic Vectors Landed; `SF_MAX_BATCH_ITEMS` Parity Check)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist (classical-diagram Round-2 re-audit brief passes `tokenoptimizer` and `bare_rm=0`).
+- **Delta vs Tick 25:** `DIRTY=165` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_PINS=22/118` (`0` delta: `selune-cardano-ledger` `10/57`, `selune-ecdsa` `10/54`, `multicore` `2/2`), real co-author trailers `0`, `STALE_MBTI_PKGS=6` (`-2`: `libs/mars/*` regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`39%`, `+1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` with `cell04-r1-ffi-REPORT.md` landed, `mbt-cells` `0m` running `r1-cell06`, `selune-audit-research` `0m` running classical-diagram Round-2 browser audit, `selune-ecdsa-prep` `4m`). Zero stalled streams.
+
+### Closures & Updated Findings
+
+1. **[CLOSED] Cell 04 FFI remediation landed (`cell04-r1-ffi-REPORT.md`), `algebraic_skeleton_test.mbt` landed cleanly, & `libs/mars/*` `.mbti` regenerated**
+   - **Evidence:** `libs/crypto_ecdsa/algebraic_skeleton_test.mbt` (`01:56`, `0` model-name leaks) landed cleanly after Round 1 closed; `libs/mars/*/pkg.generated.mbti` (`01:55`) and `libs/silverfire_mt_web/pkg.generated.mbti` (`01:57`) regenerated; `ffi/c/include/silverfire.h:87` (`SF_MAX_BATCH_ITEMS=65536U`), `ffi/c/src/silverfire_client.c:1665,1681`, `bindings/rust/silverfire-sys/src/lib.rs:60`, `bindings/rust/silverfire/src/lib.rs:480,597`, and `bindings/haskell/src/Silverfire/Cardano/Cip49.hs:172` (`sfMaxBatchItems=65536`) all match 1:1 (C++ inherits via `silverfire.h`).
+
+2. **[MEDIUM] `bindings/ts/` does not yet export new `SF_MAX_BATCH_ITEMS = 65536` ABI constant**
+   - **Evidence:** `rg 'SF_MAX_BATCH_ITEMS' bindings/ts/` returns `0` hits while C, C++, Rust, and Haskell all expose `65536`.
+   - **Fix:** Export `SF_MAX_BATCH_ITEMS = 65536` in `bindings/ts/{index.mjs,index.d.ts}` (and enforce the ceiling in batch verification) to keep all 5 language bindings 100% constant-aligned.
+
+---
+
+## 2026-12-01T09:03:00Z — Tick 27 (Delta Audit — `formal-bridge` Receipt Verified Live; NEW HIGH `8/12` Stale MARS Evidence File Pins)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 26:** `DIRTY=166` (`+1`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0` delta), **`STALE_EVIDENCE_PINS=8/12` (NEW check)**, real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`-5`: `cardano_ledger{,/kernels}`, `proofs/cardano`, `crypto_ecdsa`, `formal_bridge`, `silverfire_mt` regenerated).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `13G/32G` (`40%`, `+1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `157M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `0m` compiling `r1-cell06`, `selune-audit-research` `2m`, `selune-crypto-audit` `4m`, `selune-ecdsa-prep` `4m`). Zero stalled streams.
+
+### New, Closed & Updated Findings
+
+1. **[HIGH — NEW] `8/12` MARS `evidence file ... sha256` digests stale across `3` ledgers (must re-sync alongside `22/118` `code_pin`s before Round-2 freeze)**
+   - **Evidence:** Expanded MARS verification found `8/12` stale `file "..." sha256 "..."` evidence pins:
+     - `openspec/changes/selune-ecdsa/obligations.mars:953,1101,1110` (`3/3` stale: `ecdsa_custody.qnt`, `silverfire_field_bv_proofs.lean`, `formal-bridge-impl-receipt.json`);
+     - `openspec/changes/selune-v030/obligations.mars:2050,2059` (`2/5` stale: `formal-bridge-impl-receipt.json`);
+     - `openspec/changes/selune-v030/verification/multicore/obligations.mars:307,419,428` (`3/3` stale: `silverfire_multicore.qnt`, `formal-bridge-impl-receipt.json`).
+   - **Fix:** Re-sync all `8` `evidence file sha256` digests AND all `22` `code_pin` digests across all 4 `.mars` ledgers (plus regenerate `libs/mars/cmd/pkg.generated.mbti`) and run `mars1 check --fresh` before launching Round 2.
+
+2. **[CLOSED] Regenerated `formal-bridge-impl-receipt.json` verified 100% live-file SHA-256 matching & `STALE_MBTI_PKGS` dropped `6 → 1`**
+   - **Evidence:** `openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` (`01:59`) now matches `100%` of its referenced `libs/formal_bridge/fixtures/` paths and live SHA-256 digests on disk (`0` missing files, `0` mismatches). `STALE_MBTI_PKGS` dropped to `1` (`libs/mars/cmd/pkg.generated.mbti` only).
+
+3. **[MEDIUM] Classical-diagram Round-2 sign-off returned `BLOCK` on UI reading-rail bug & 2 mathematical labels**
+   - **Evidence:** Round-2 sign-off report under `/mnt/ai-scratch/selune-audit-research/silverfire-cat-audit/` (`02:00`) passes build/responsive/base PNG checks and flagship affine locus/citations, but blocks mathematical sign-off on `site/silverfire-cat/silverfire-cat.js:526` (reading rail drops all `38` outline entries due to nested-vs-root JSON path mismatch), `presets.mbt:521,536` (`Low-S` L2 domain/context), and `presets.mbt:881,908` (`Assurance` A2 wording).
+   - **Fix:** Patch `site/silverfire-cat/silverfire-cat.js:526` and `libs/silverfire_cat/presets.mbt:521,536,881,908` and re-export before sign-off.
+
+---
+
+## 2026-12-01T09:07:00Z — Tick 28 (Delta Audit — Post-R1 `dudect` Launched; Cell 15 MARS Sync & Diagram Fixes Active)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist (`BRIEF-r1-post-cell08-dudect.md` passes `tokenoptimizer` and `bare_rm=0`).
+- **Delta vs Tick 27:** `DIRTY=166` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0` delta), `STALE_EVIDENCE_PINS=8/13` (`+1` new fresh `ev` pin in `selune-ecdsa`), real co-author trailers `0`, `STALE_MBTI_PKGS=2` (`+1`: `libs/silverfire_cat` mid-edit alongside `libs/mars/cmd`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`, `-3%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` launching `BRIEF-r1-post-cell08-dudect.md`, `mbt-cells` `0m` compiling `r1-cell15`, `libs/silverfire_cat/*` + `site/silverfire-cat/{silverfire-cat.js,gallery.html}` `0-4m` ago, `selune-ecdsa-prep` `4m`). Zero stalled streams.
+
+### Progress & Watchpoints
+
+1. **[IN PROGRESS] Post-R1 `dudect` regeneration, Cell 15 MARS sync, and classical-diagram Round-2 closure edits moving cleanly**
+   - **Evidence:** `openspec/changes/{selune-cardano-ledger,selune-ecdsa,selune-v030}/obligations.mars` (`02:02-02:04`) and `libs/mars/cmd/backends.mbt` (`02:06`) actively updating (`0` model-name leaks); `site/silverfire-cat/{silverfire-cat.js,gallery.html}` and `libs/silverfire_cat/{commutative,errors_evidence,presets,reflow_svg,audit_r2_wbtest}.mbt` (`02:03-02:07`, `0` leaks) addressing Round-2 diagram sign-off blockers.
+   - **Fix:** Confirm all `22` `code_pin`s + `8` `evidence file sha256` pins reach `0` stale, rebuild `site/silverfire-cat/` compiled bundles/exports + `pkg.generated.mbti` (`libs/silverfire_cat`, `libs/mars/cmd`), and verify post-R1 `dudect` / `huginn` receipts land before Round-2 freeze.
+
+---
+
+## 2026-12-01T09:12:00Z — Tick 29 (Delta Audit — `huginn` Post-R1 Bench Launched; Diagram Bundle Rebuilt; `STALE_MBTI` Down to 1)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist (all `3` new post-R1/diagram-R3 briefs pass `tokenoptimizer` and `bare_rm=0`).
+- **Delta vs Tick 28:** `DIRTY=167` (`+1`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0` delta), `STALE_EVIDENCE_PINS=8/13` (`0` delta), real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`-1`: `libs/silverfire_cat` regenerated; only `libs/mars/cmd` mid-edit).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`, `+1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-ecdsa-prep` `0m`, `selune-audit-research` `0m` launching classical-diagram R3 verification, `mbt-cells` `0m` testing `r1-cell15`, `selune-crypto-audit` `4m` launching `BRIEF-r1-post-cell09-huginn-disasm-mt.md`). Zero stalled streams.
+
+### Progress & Watchpoints
+
+1. **[CLOSED / IN PROGRESS] `site/silverfire-cat/` bundles & PNGs rebuilt (`02:10`), `libs/silverfire_cat` `.mbti` fresh, & post-R1 `huginn` disasm/MT bench dispatched**
+   - **Evidence:** `libs/silverfire_cat/pkg.generated.mbti` (`02:09`) and full `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json,adt-preview.html,exports/*}` (`02:10`) regenerated cleanly (`0` leaks); `BRIEF-r1-post-cell09-huginn-disasm-mt.md` (`TO_OK`, `bare_rm=0`) launched alongside `BRIEF-r1-post-cell08-dudect.md` to replace the remaining pre-hardening CT & x86_64 receipts; `libs/mars/lean/MarsAudit.lean` updated (`02:10`).
+   - **Fix:** Verify `huginn` cleanup after Cell 09 finishes, regenerate `libs/mars/cmd/pkg.generated.mbti`, and confirm all `22` `code_pin`s + `8` `evidence file sha256` pins reach `0` stale prior to Round-2 freeze.
+
+---
+
+## 2026-12-01T09:18:00Z — Tick 30 (Delta Audit — All Tick-13 Stale Receipts Closed; NEW HIGH `errors_evidence.mbt:1077` Pin Drift)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 29:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), real co-author trailers `0`, **`STALE_MBTI_PKGS=0` (`-1`, 100% fresh repo-wide!)**.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`38%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` spotless (`/` `50%`, `/tmp` `33%`, zero temp artifacts after bench run).
+- **Liveness:** Active (`mbt-cells` `0m` running `r2-cell08-ct`, `selune-audit-research` `0m`, `selune-ecdsa-prep` `4m`, `selune-crypto-audit` `9m`). Zero stalled streams.
+
+### New, Closed & Updated Findings
+
+1. **[HIGH — NEW] `libs/silverfire_cat/errors_evidence.mbt:1077` `TrustedArtifactRegistry` NativeCT receipt SHA-256 now stale + classical-diagram R3 `BLOCK`**
+   - **Evidence:** Direct hash check confirms `5/6` registry pins in `libs/silverfire_cat/errors_evidence.mbt` match disk, while line `1077` (`openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json`) is stale after the `02:17` receipt regeneration (`actual=206974bad70ddc16...`). Classical-diagram Round-3 sign-off (`02:17`, line `3`) passed Flagship (`38/38` reading rail) and Low-S (`L1/L2`) but returned `BLOCK` on this stale NativeCT pin plus the Ratify reading-rail overstatement.
+   - **Fix:** Once `r2-cell08-ct` finishes, update the `ecdsa-native-ct-receipt.json` SHA-256 at `libs/silverfire_cat/errors_evidence.mbt:1077` (plus trim the Ratify reading-rail claim), rebuild `site/silverfire-cat/`, and sync all `22/118` MARS `code_pin`s + `8/13` MARS `evidence file sha256` pins before Round-2 freeze.
+
+2. **[CLOSED] All Tick-13 stale pre-hardening receipts regenerated & `STALE_MBTI_PKGS` reached `0` repo-wide**
+   - **Evidence:** `openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json` (`02:17`) now proves `PASS_ZERO_DIV_IDIV_ALL_CRYPTO_SYMBOLS` (`0` `div`/`idiv` across `181/181` inspected x86_64 crypto symbols, `0` in `sign_prehashed`); `ecdsa-native-ct-receipt.json` (`02:17`) and `silverfire-mt-huginn-scaling.json` (`02:17`, zero temp files left on `huginn`) both regenerated; `libs/mars/*/pkg.generated.mbti` (`02:12`) regenerated (`STALE_MBTI_PKGS=0`).
+
+---
+
+## 2026-12-01T09:22:00Z — Tick 31 (Delta Audit — Post-R1 Idle CT Landed; Saturated `dudect` Running)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 30:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=1` (`0`), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (100% fresh).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`, `-1%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `0m` running `r2-cell08-mcw/sat_stats.json`, `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` updated `02:21`, `selune-ecdsa-prep` `0m`). Zero stalled streams.
+
+### Status Summary
+
+- **No new or escalated `CRITICAL`/`HIGH` issues.** Post-R1 idle `ecdsa-native-ct-receipt.json` updated (`02:21`) while saturated 16-worker `dudect` (`r2-cell08-mcw`) finishes.
+- **Pre-Round-2 Freeze Queue (carry-over):** Once `r2-cell08-mcw` lands `ecdsa-native-ct-saturated-receipt.json`, run one final pin sync covering `22/118` MARS `code_pin`s, `8/13` MARS `evidence file sha256` pins, and `libs/silverfire_cat/errors_evidence.mbt:1077` (+ Ratify reading-rail trim + `site/silverfire-cat/` rebuild + `site/ecdsa-lab` `18`-hit scrub).
+
+---
+
+## 2026-12-01T09:27:00Z — Tick 32 (Delta Audit — Both Post-R1 CT Receipts Updated; `r2-cell08-ct` Wrapping)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`). No new crypto/protocol audit packet omitting the checklist.
+- **Delta vs Tick 31:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=1` (`0`), real co-author trailers `0`, `STALE_MBTI_PKGS=0` (100% fresh).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `1m` running `r2-cell08-ct/dit_diag_3.json`, `selune-ecdsa-prep` `3m`, both `ecdsa-native-ct-receipt.json` and `ecdsa-native-ct-saturated-receipt.json` refreshed at `02:23`). Zero stalled streams.
+
+### Status Summary
+
+- **No new or escalated `CRITICAL`/`HIGH` issues.** Post-R1 idle and saturated CT receipts both updated (`02:23`) while `r2-cell08-ct` finishes DIT diagnostics (`1m` ago).
+- **Pre-Round-2 Freeze Queue (carry-over):** Once `r2-cell08-ct` closes, re-sync `22/118` MARS `code_pin`s, `8/13` MARS `evidence file sha256` pins, `libs/silverfire_cat/errors_evidence.mbt:1077` (+ Ratify reading-rail trim + `site/silverfire-cat/` rebuild), and `site/ecdsa-lab` (`18` leaks).
+
+---
+
+## 2026-12-01T09:33:00Z — Tick 33 (Delta Audit — HIGH Pre-R2 Intercept: CAG Checklist Ref Omitted + Pre-Commit Pin Gate)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **FILE PASS / BRIEF REF FAIL (`HIGH`)** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq`, and contains exact `36/36` gates (`CAG-01..CAG-36`), **but both newly drafted Round-2 crypto/protocol audit briefs omit `docs/crypto-assurance/crypto-hard-gate-checklist.json`**.
+- **Delta vs Tick 32:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=1` (`0`), real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-crypto-audit` `0m` drafting Round-2 briefs, `mbt-cells` `0m` running `r2-cell08-mcw/sat_stats.json`, `ecdsa-native-ct-{,saturated-}receipt.json` updated `02:31`, `selune-ecdsa-prep` `0m`). Zero stalled streams.
+
+### New & Escalated Findings
+
+1. **[HIGH — PERMANENT INVARIANT] Both Round-2 crypto/protocol audit briefs omit `docs/crypto-assurance/crypto-hard-gate-checklist.json`**
+   - **Evidence:** Newly created `/mnt/ai-scratch/selune-crypto-audit/BRIEF-crypto-mc-audit-r2.md` (`02:31:37`, `TO_OK`, `bare_rm=0`) and its sibling Round-2 seat brief (`02:31:38`, `TO_OK`, `bare_rm=0`) cite `CAG-01..CAG-36` and `AUDIT-PACKET-R2.md` (not yet written) but neither references `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+   - **Fix:** Add explicit `docs/crypto-assurance/crypto-hard-gate-checklist.json` references to both Round-2 seat briefs and `/mnt/ai-scratch/selune-crypto-audit/AUDIT-PACKET-R2.md` before dispatching Round 2.
+
+2. **[HIGH — PRE-COMMIT GATE] Do NOT cut the immutable Round-2 git commit yet: `4` active pre-freeze blockers remain on disk**
+   - **Evidence:** (a) `mbt-cells/r2-cell08-mcw/sat_stats.json` is still actively writing (`0m` ago; CT receipts updated `02:31`); (b) `22/118` MARS `code_pin`s (`selune-cardano-ledger` `10/57`, `selune-ecdsa` `10/54`, `verification/multicore` `2/2`) and `8/13` MARS `evidence file sha256` pins (`selune-ecdsa` `3/4`, `selune-v030` `2/5`, `verification/multicore` `3/3`) are still stale (Round-2 briefs require `0` stale); (c) `libs/silverfire_cat/errors_evidence.mbt:1077` NativeCT pin is stale (`SILVERFIRE_CAT_REGISTRY_STALE=1`); (d) `site/ecdsa-lab` retains `18` uncommitted model-name leaks (`site/ecdsa-lab/{data/lab-data.json,ecdsa-lab.js:1414}`).
+   - **Fix:** Wait for `r2-cell08-mcw` to finish, sync all `22` `code_pin`s + `8` `evidence file sha256` pins + `errors_evidence.mbt:1077`, scrub `site/ecdsa-lab` (`18` hits), and verify `mars1 check --fresh` before cutting the immutable Round-2 commit and `AUDIT-PACKET-R2.md`.
+
+---
+
+## 2026-12-01T09:37:00Z — Tick 34 (Delta Audit — Zero Uncommitted Model-Name Leaks; CAG & Registry Pins Closed)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and BOTH Round-2 crypto audit briefs now pass `TO_OK`, `bare_rm=0`, `CAG_OK` (`AUDIT-PACKET-R2.md` pending final commit).
+- **Delta vs Tick 33:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), **`SILVERFIRE_CAT_REGISTRY_STALE=0` (`-1`, `6/6` live match)**, **`ACTIVE_LEAKS_ECDSA_LAB=0` (`-18` — zero uncommitted model-name leaks repo-wide!)**, real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/silverfire_cat` mid-Cell-14).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`mbt-cells` `0m` running `r3-cell14`, `site/silverfire-cat/silverfire_cat_mbt.mjs` rebuilt `02:37`, `selune-crypto-audit` `3m`, `selune-ecdsa-prep` `5m`). Zero stalled streams.
+
+### Major Closures & Final Pre-Commit Checklist
+
+1. **[CLOSED] Tick 33 CAG brief-ref gap, `site/ecdsa-lab` (`18 → 0`), `errors_evidence.mbt:1077` (`1 → 0`), and final CT/scaling receipts**
+   - **Evidence:** Both Round-2 crypto audit briefs now reference `docs/crypto-assurance/crypto-hard-gate-checklist.json` (`CAG_OK`); `site/ecdsa-lab/{data/lab-data.json,ecdsa-lab.js}` (`02:35`) reached `0` model-name hits (bringing **all uncommitted v0.3.0 deliverables repo-wide to `0` model-name leaks**); `libs/silverfire_cat/errors_evidence.mbt` (`02:36`) matches `6/6` live artifact SHA-256s; `ecdsa-native-ct-{,saturated-}receipt.json` (`02:33`) and `silverfire-mt-muninn-scaling.json` (`02:36`) finalized.
+   - **Final Pre-R2-Commit Items Remaining:** Run `moon info` on `libs/silverfire_cat` (`STALE_MBTI_PKGS=1`), sync all `22/118` MARS `code_pin`s + `8/13` MARS `evidence file sha256` pins to `0` stale, and confirm `AUDIT-PACKET-R2.md` references `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+
+---
+
+## 2026-12-01T09:42:00Z — Tick 35 (Delta Audit — Classical Diagrams `ACCEPT`; `STALE_MBTI=0`; Awaiting Final MARS Pin Sync)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK`.
+- **Delta vs Tick 34:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6` live match), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, **`STALE_MBTI_PKGS=0` (`-1`, 100% fresh repo-wide!)**.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-audit-research` `1m` final sign-off `ACCEPT`, `selune-ecdsa-prep` `4m`, `mbt-cells` `5m`, `selune-crypto-audit` `8m`). Zero stalled streams.
+
+### Closure & Sole Remaining Pre-Commit Gate
+
+1. **[CLOSED] Classical diagrams final sign-off `ACCEPT` & `libs/silverfire_cat` `.mbti` + exports 100% synced**
+   - **Evidence:** Final sign-off under `/mnt/ai-scratch/selune-audit-research/silverfire-cat-audit/` (`02:41`) returned **`ACCEPT`** across all `3` scoped closures (`6/6` live artifact SHA-256 matches, matching shipped ESM & atlas digests, `0` repo edits); `libs/silverfire_cat/pkg.generated.mbti` (`02:38`) regenerated (`STALE_MBTI_PKGS=0`).
+   - **Sole Remaining Pre-R2-Commit Gate:** Re-sync `22/118` MARS `code_pin`s + `8/13` MARS `evidence file sha256` pins across `openspec/changes/{selune-cardano-ledger,selune-ecdsa,selune-v030,selune-v030/verification/multicore}/obligations.mars` to `0` stale before cutting the immutable Round-2 commit and `AUDIT-PACKET-R2.md`.
+
+---
+
+## 2026-12-01T09:47:00Z — Tick 36 (Delta Audit — Steady Pre-Commit Snapshot; Awaiting Final MARS Pin Sync)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK`.
+- **Delta vs Tick 35:** `DIRTY=167` (`0`; `0` repo writes in last `5m`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-ecdsa-prep` `0m`, `selune-audit-research` `6m`, `mbt-cells` `10m`, `selune-crypto-audit` `13m`). Zero stalled streams.
+
+### Status Summary
+
+- **No new or escalated `CRITICAL`/`HIGH` issues.** All pre-commit hygiene gates (`0` uncommitted model leaks, `0` stale `.mbti`, `6/6` `errors_evidence.mbt` pins, `CAG-01..CAG-36` valid + referenced in R2 briefs) remain green.
+- **Sole Remaining Pre-R2-Commit Gate:** Re-sync `22/118` MARS `code_pin`s + `8/13` MARS `evidence file sha256` pins before cutting the immutable Round-2 commit and `AUDIT-PACKET-R2.md`.
+
+---
+
+## 2026-12-01T09:52:00Z — Tick 37 (Delta Audit — `muninn` `sfmt_bench` Actively Running `W=8`; Zero Stalls)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK`.
+- **Delta vs Tick 36:** `DIRTY=167` (`0`; `0` repo writes in last `5m`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=22/118` (`0`), `STALE_EVIDENCE_PINS=8/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Confirmed active via `ps` (`0` stalls): `sfmt_bench.exe --runs 10` (`pid=3876517`, elapsed `15:44`) is actively executing `W=8` (`8` `selune_mcw.exe` workers at `99-100%` CPU, `W=16` next) to produce the final post-R1 `silverfire-mt-muninn-scaling.json` receipt.
+
+### Status Summary
+
+- **No new or escalated `CRITICAL`/`HIGH` issues.** All hygiene gates (`0` uncommitted model leaks, `0` stale `.mbti`, `6/6` `errors_evidence.mbt` pins, `CAG-01..CAG-36` valid + referenced in R2 briefs) remain green while `sfmt_bench --runs 10` finishes on `muninn` prior to final MARS pin sync (`22/118` + `8/13`) and the immutable Round-2 commit.
+
+---
+
+## 2026-12-01T09:57:00Z — Tick 38 (Delta Audit — `muninn` Scaling Done; 2/4 MARS Ledgers Now 0-Stale)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK`.
+- **Delta vs Tick 37:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), **`STALE_CODE_PINS=12/118` (`-10`)**, **`STALE_EVIDENCE_PINS=6/13` (`-2`)**, `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, `STALE_MBTI_PKGS=0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`sfmt_bench --runs 10` finished cleanly and wrote `openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json` at `02:55`, `0` stray workers; MARS sync active at `02:55`; `libs/silverfire_mt/cmd/selune_mcw/moon.pkg` updated `02:57`).
+
+### Closures & Final Remaining Sync
+
+1. **[CLOSED] `muninn` scaling receipt finalized & `selune-cardano-ledger` + `selune-v030` MARS ledgers reached `0` stale**
+   - **Evidence:** `openspec/changes/selune-cardano-ledger/obligations.mars` (`57/57` code, `1/1` ev) and `openspec/changes/selune-v030/obligations.mars` (`5/5` code, `5/5` ev) now report `stale=0`, `mf=0`, `sym=0` (`02:55`).
+   - **Final Pre-R2-Commit Items:** Sync remaining `12` `code_pin`s + `6` `evidence file sha256` pins across `openspec/changes/selune-ecdsa/obligations.mars` (`10` code, `3` ev) and `openspec/changes/selune-v030/verification/multicore/obligations.mars` (`2` code, `3` ev), then cut immutable R2 `HEAD` and `AUDIT-PACKET-R2.md` (with `docs/crypto-assurance/crypto-hard-gate-checklist.json` reference).
+
+---
+
+## 2026-12-01T10:02:00Z — Tick 39 (Delta Audit — ALL 118/118 `code_pin`s & 13/13 Evidence Pins 100% CLEAN!)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK`.
+- **Delta vs Tick 38:** `DIRTY=167` (`0`), `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), **`STALE_CODE_PINS=0/118` (`-12`)**, **`STALE_EVIDENCE_PINS=0/13` (`-6`)**, `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/mars/cmd/backends.mbt` edited `03:01`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `meta_pct=65%`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (unchanged, over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`selune-ecdsa-prep` `0m`, `libs/mars/cmd/backends.mbt` `1m`, `mbt-cells` `4m`). Zero stalled streams.
+
+### Major Closure
+
+1. **[CLOSED] All `4/4` MARS ledgers 100% synchronized (`118/118` `code_pin`s + `13/13` `evidence file sha256` pins + `6/6` `errors_evidence.mbt` pins = `0` stale)**
+   - **Evidence:** `openspec/changes/selune-cardano-ledger/obligations.mars` (`57` code, `1` ev), `openspec/changes/selune-ecdsa/obligations.mars` (`54` code, `4` ev), `openspec/changes/selune-v030/obligations.mars` (`5` code, `5` ev), and `openspec/changes/selune-v030/verification/multicore/obligations.mars` (`2` code, `3` ev) all verify `stale=0`, `mf=0`, `sym=0`.
+   - **Final Pre-Commit Polish:** Run `moon info` on `libs/mars/cmd` after `03:01` `backends.mbt` edit, then cut the immutable Round-2 commit and `AUDIT-PACKET-R2.md` (with literal `docs/crypto-assurance/crypto-hard-gate-checklist.json` reference).
+
+---
+
+## 2026-12-01T10:07:12Z — Tick 40 (Delta Audit — Quiet; Post-Scaling Re-Sync Clean, Awaiting Immutable R2 Commit & Packet)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK` (`AUDIT-PACKET-R2.md` still pending cut).
+- **Delta vs Tick 39:** `DIRTY=167` (`0`, `HEAD=d7f5d8f`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11` (`0`), `STALE_CODE_PINS=0/118` (`0`), `STALE_EVIDENCE_PINS=0/13` (`0`), `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `UNCOMMITTED_MODEL_LEAKS=0`, real co-author trailers `0`, `STALE_MBTI_PKGS=1` (`libs/mars/cmd/pkg.generated.mbti` behind `03:01` `backends.mbt`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active (`openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json` refreshed `03:04` and immediately re-pinned in `openspec/changes/selune-ecdsa/obligations.mars` at `03:05`; `selune-ecdsa-prep` `4m`; closed R2 build dirs under `mbt-cells` reaped cleanly).
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Carry-over pre-commit polish remains: run `moon info` on `libs/mars/cmd`, cut immutable R2 `HEAD` (verifying `Charles Hoskinson <charles.hoskinson@gmail.com>` identity and zero co-author trailers), and publish `AUDIT-PACKET-R2.md` citing `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+
+---
+
+## 2026-12-01T10:12:21Z — Tick 41 (Delta Audit — Active `mars1` Lean 4.35 Audit Run; All 118 `code_pin`s & 50 Import/Evidence Pins Clean)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and both Round-2 crypto audit briefs pass `TO_OK`, `bare_rm=0`, `CAG_OK` (`AUDIT-PACKET-R2.md` still pending cut).
+- **Delta vs Tick 40:** `DIRTY=167` (`0`, `HEAD=d7f5d8f`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=11+` (`0` new non-ignored), `STALE_CODE_PINS=0/118` (`0`), **`STALE_IMPORT_AND_EVIDENCE_PINS=0/50`** (expanded check now covers both `lean-import ... from` and `file ... sha256` across all 4 ledgers: `11` cardano, `16` ecdsa, `14` v030, `9` multicore), `SILVERFIRE_CAT_REGISTRY_STALE=0` (`6/6`), `DIFF_ADDED_MODEL_LEAKS=0`, real co-author trailers `0`.
+- **Interface Freshness (`STALE_MBTI_PKGS`):** `2` active-wave stale interfaces (`libs/mars/src/checker/pkg.generated.mbti` behind `03:11` `+163/-5` edit to `libs/mars/src/checker/checker.mbt`; `libs/mars/cmd/pkg.generated.mbti` behind `03:01` `backends.mbt`), plus `2` pre-existing `2026-11-29` `libs/mcp/cmd/{server,test_stateless}/pkg.generated.mbti`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `12G/32G` (`37%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `50%`, `/tmp` `33%`).
+- **Liveness:** Active — live `lean -DwarningAsError=true --run libs/mars/lean/MarsAudit.lean` verification (`pid 3926277`, `110%` CPU) executing against `CardanoConwayProofs` + `ProofAudit` following `03:07`/`03:09` ledger refreshes and `03:11` `libs/mars/src/checker/checker.mbt` hardening; `selune-ecdsa-prep` deliverables log updated `0m` ago.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Pre-commit polish item: run `moon info` on `libs/mars` (`src/checker` + `cmd`) once `mars1` verification finishes, prior to cutting the immutable Round-2 commit and `AUDIT-PACKET-R2.md`.

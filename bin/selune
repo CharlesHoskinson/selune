@@ -144,6 +144,7 @@ Getting Started & Environment:
 Testing & Formal Verification:
   test [lib] [-- <moon args>]   Run `moon test --deny-warn` on one lib or all libs/
   prove [pkg|all]               Run `moon prove` on queue/ledgerflow/selunecraft/all or a pkg
+  formal <probe|dogfood|verify> Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) bridge CLI (libs/formal_bridge)
   spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
   verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
   sim <dst|dst-one|conformance> Run deterministic simulation or Quint ITF trace replay (libs/sim)
@@ -164,6 +165,7 @@ Platform & Agent Tools (100% Pure MoonBit):
   mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
+  warden <subcmd> [args...]     Persistent Warden process watcher (init|tick|gate|status|brief; alias: watch)
 
 Documentation & Interactive Demos:
   docs [port]                   Serve documentation website locally (default: 127.0.0.1:8780)
@@ -179,7 +181,9 @@ Examples:
   ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
   ./bin/selune mars self-test
   ./bin/selune prove all
+  ./bin/selune formal probe --json
   ./bin/selune wiki lint
+  ./bin/selune warden tick --json
   ./bin/selune e2e
   ./bin/selune play 8765
 EOF
@@ -1035,6 +1039,39 @@ EOF
   esac
 }
 
+cmd_warden() {
+  local mod_dir="$REPO_ROOT/libs/warden"
+  local bin="$mod_dir/_build/native/release/build/cmd/selune_warden/selune_warden.exe"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/selune_warden" "${SELUNE_REBUILD_WARDEN:-0}"
+  if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
+    exec "$bin" --help
+  fi
+  local sub="$1"
+  shift
+  local has_root=0
+  local arg=""
+  for arg in "$@"; do
+    if [ "$arg" = "--root" ]; then
+      has_root=1
+      break
+    fi
+  done
+  if [ "$has_root" -eq 0 ]; then
+    exec "$bin" "$sub" --root "$REPO_ROOT" "$@"
+  fi
+  exec "$bin" "$sub" "$@"
+}
+
+cmd_formal() {
+  local mod_dir="$REPO_ROOT/libs/formal_bridge"
+  local bin="$mod_dir/_build/native/release/build/cmd/selune_formal/selune_formal.exe"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "" "${SELUNE_REBUILD_FORMAL:-0}"
+  if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
+    exec "$bin" --help
+  fi
+  exec "$bin" "$@"
+}
+
 # ---------------------------------------------------------------------------
 # Main Dispatch
 # ---------------------------------------------------------------------------
@@ -1067,6 +1104,8 @@ case "$SUBCMD" in
   dreamscape|ramdisk|context) cmd_dreamscape "$@" ;;
   mars)                cmd_mars "$@" ;;
   wiki)                cmd_wiki "$@" ;;
+  warden|watch)        cmd_warden "$@" ;;
+  formal)              cmd_formal "$@" ;;
   prove)               cmd_prove "$@" ;;
   docs)                cmd_docs "$@" ;;
   play)                cmd_play "$@" ;;

@@ -1,0 +1,324 @@
+/*
+ * Standalone C11 ASan + UBSan test harness for csrc/sfmt_pool.c.
+ * Exercises ALL 6 original traps plus R1 audit regressions (MED-02, CR-08,
+ * D2-07, D2-08, D2-09, D2-12) without raw unexec'd cloning or pthreads.
+ */
+#define _GNU_SOURCE
+
+#include "sfmt_pool.c"
+
+#include <assert.h>
+#include <stdlib.h>
+
+static int write_all_nb(int fd, const uint8_t *buf, int len) {
+  int off = 0;
+  int32_t fds[1] = {fd}, want[1] = {2}, rev[1] = {0};
+  while (off < len) {
+    int32_t n = sfmt_nb_write(fd, buf, off, len - off);
+    if (n > 0) {
+      off += n;
+    } else if (n == 0) {
+      if (sfmt_poll_fds(fds, want, rev, 1, sfmt_monotonic_ms() + 5000) <= 0) {
+        return -1;
+      }
+    } else {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+static int read_all_nb(int fd, uint8_t *buf, int len, int64_t deadline_ms) {
+  int off = 0;
+  int32_t fds[1] = {fd}, want[1] = {1}, rev[1] = {0};
+  while (off < len) {
+    int32_t n = sfmt_nb_read(fd, buf, off, len - off);
+    if (n > 0) {
+      off += n;
+    } else if (n == 0) {
+      int32_t rc = deadline_ms > 0
+                       ? sfmt_poll_fds(fds, want, rev, 1, deadline_ms)
+                       : sfmt_worker_wait_fd(fd, 1);
+      if (rc == 0) return -3; /* timeout */
+      if (rc < 0) return -1;
+    } else {
+      return n; /* -2 EOF or -1 err */
+    }
+  }
+  return 0;
+}
+
+/* Mock worker entry invoked when argv[1] == "--sfmt-fd". */
+static int run_mock_worker(int fd, int wid, int ppid) {
+  int32_t my_pid = sfmt_worker_bootstrap(ppid);
+  struct rlimit rl;
+  if (getrlimit(RLIMIT_CORE, &rl) != 0 || rl.rlim_cur != 0) _exit(11);
+  if (sfmt_count_open_fds() != 4) _exit(12);
+
+  /* wid == 93: check SIGTERM is NOT blocked (D2-12(b) SETSIGMASK verification). */
+  if (wid == 93) {
+    sigset_t cur;
+    sigemptyset(&cur);
+    if (sigprocmask(SIG_SETMASK, NULL, &cur) != 0) _exit(21);
+    uint8_t blocked = sigismember(&cur, SIGTERM) ? 1 : 0;
+    (void)write_all_nb(fd, &blocked, 1);
+    _exit(0);
+  }
+  /* wid == 90: ignore SIGTERM and hang forever (Trap 3 quiescence test). */
+  if (wid == 90) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = SIG_IGN;
+    sigemptyset(&sa.sa_mask);
+    (void)sigaction(SIGTERM, &sa, NULL);
+    uint8_t ready[4] = {0xAA, 0xBB, 0xCC, 0xDD};
+    (void)write_all_nb(fd, ready, 4);
+    for (;;) {
+      struct timespec sl = {1, 0};
+      (void)nanosleep(&sl, NULL);
+    }
+  }
+  /* wid == 91: fire SIGUSR1 storm at parent every 1ms (Trap 4 EINTR test). */
+  if (wid == 91) {
+    for (int i = 0; i < 60; i++) {
+      (void)kill((pid_t)ppid, SIGUSR1);
+      struct timespec sl = {0, 1000000};
+      (void)nanosleep(&sl, NULL);
+    }
+    _exit(0);
+  }
+  /* wid == 92: send truncated half-frame then exit (Trap 4 truncation test). */
+  if (wid == 92) {
+    uint8_t partial[7] = {0x54, 0x4D, 0x46, 0x53, 0x01, 0x00, 0x03};
+    (void)write_all_nb(fd, partial, 7);
+    _exit(0);
+  }
+
+  uint8_t hdr[8];
+  memcpy(hdr, &wid, 4);
+  memcpy(hdr + 4, &my_pid, 4);
+  if (write_all_nb(fd, hdr, 8) != 0) _exit(13);
+
+  uint8_t buf[64];
+  for (;;) {
+    int rc = read_all_nb(fd, buf, 16, 0);
+    if (rc == -2) _exit(0);
+    if (rc != 0) _exit(14);
+    if (buf[0] == 0xFF) _exit(0);
+    for (int i = 0; i < 16; i++) buf[i] ^= 0x5A;
+    if (write_all_nb(fd, buf, 16) != 0) _exit(15);
+  }
+}
+
+int main(int argc, char **argv) {
+  if (argc >= 7 && strcmp(argv[1], "--sfmt-fd") == 0) {
+    return run_mock_worker(atoi(argv[2]), atoi(argv[4]), atoi(argv[6]));
+  }
+
+  char self_path[SFMT_MAX_PATH];
+  ssize_t slen = readlink("/proc/self/exe", self_path, sizeof(self_path) - 1);
+  assert(slen > 0 && slen < SFMT_MAX_PATH);
+  self_path[slen] = '\0';
+  const uint8_t *bin_u8 = (const uint8_t *)self_path;
+  int32_t bin_len = (int32_t)slen;
+
+  int32_t fd_base = sfmt_count_open_fds();
+  assert(fd_base > 0);
+
+  /* R1 Regression Checks: MED-02, CR-08, D2-07, D2-08, D2-12 */
+  {
+    /* MED-02: Host SIGPIPE disposition MUST stay SIG_DFL across spawn + broken-pipe write! */
+    struct sigaction sp_before, sp_after;
+    memset(&sp_before, 0, sizeof(sp_before));
+    sp_before.sa_handler = SIG_DFL;
+    sigemptyset(&sp_before.sa_mask);
+    assert(sigaction(SIGPIPE, &sp_before, NULL) == 0);
+
+    int sv[2] = {-1, -1};
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) == 0);
+    close(sv[1]); /* Force EPIPE on send(MSG_NOSIGNAL). */
+    uint8_t byte = 0x42;
+    assert(sfmt_nb_write(sv[0], &byte, 0, 1) == -1);
+    close(sv[0]);
+    assert(sigaction(SIGPIPE, NULL, &sp_after) == 0);
+    assert(sp_after.sa_handler == SIG_DFL);
+
+    /* CR-08: sfmt_poll_fds MUST reject abs_deadline_ms <= 0 with -EINVAL. */
+    int32_t dummy_fd = 0, want = 1, rev = 0;
+    assert(sfmt_poll_fds(&dummy_fd, &want, &rev, 1, 0) == -EINVAL);
+    assert(sfmt_poll_fds(&dummy_fd, &want, &rev, 1, -5) == -EINVAL);
+
+    /* D2-08: sfmt_kill_and_reap_group MUST reject count > 64 and count <= 0 with -EINVAL. */
+    int32_t big_pids[65];
+    for (int i = 0; i < 65; i++) big_pids[i] = 999999;
+    assert(sfmt_kill_and_reap_group(big_pids, 65, 0, 10) == -EINVAL);
+    assert(sfmt_kill_and_reap_group(big_pids, 0, 0, 10) == -EINVAL);
+
+    /* D2-07: Unknown PID returns -ECHILD (never falsely counted as reaped=1). */
+    int32_t ghost_pid = 999998;
+    assert(sfmt_kill_and_reap_group(&ghost_pid, 1, 0, 10) == -ECHILD);
+
+    /* D2-07: Host with SIGCHLD=SIG_IGN is refused fail-closed (-EPERM). */
+    struct sigaction chld_ign, chld_old;
+    memset(&chld_ign, 0, sizeof(chld_ign));
+    chld_ign.sa_handler = SIG_IGN;
+    sigemptyset(&chld_ign.sa_mask);
+    assert(sigaction(SIGCHLD, &chld_ign, &chld_old) == 0);
+    int32_t f_ign = -1, p_ign = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 0, 0, &f_ign, &p_ign) == -EPERM);
+    assert(sigaction(SIGCHLD, &chld_old, NULL) == 0);
+
+    /* D2-12(a): Directory path (/tmp) returns exact -EACCES (never stale errno). */
+    const uint8_t *tmp_p = (const uint8_t *)"/tmp";
+    errno = ECHILD; /* Seed stale errno deliberately! */
+    assert(sfmt_spawn_worker(tmp_p, 4, 0, 0, &f_ign, &p_ign) == -EACCES);
+
+    /* D2-12(b): Blocked SIGTERM in parent MUST be unblocked in spawned worker. */
+    sigset_t blk, old_blk;
+    sigemptyset(&blk);
+    sigaddset(&blk, SIGTERM);
+    assert(sigprocmask(SIG_BLOCK, &blk, &old_blk) == 0);
+    int32_t wf = -1, wp = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 93, 0, &wf, &wp) == 0);
+    assert(sigprocmask(SIG_SETMASK, &old_blk, NULL) == 0);
+    uint8_t was_blocked = 1;
+    assert(read_all_nb(wf, &was_blocked, 1, sfmt_monotonic_ms() + 5000) == 0);
+    assert(was_blocked == 0);
+    assert(sfmt_close_fd(wf) == 0);
+    assert(sfmt_kill_and_reap_group(&wp, 1, wp, 50) == 1);
+
+    /* Confirm host SIGPIPE STILL SIG_DFL after spawning. */
+    assert(sigaction(SIGPIPE, NULL, &sp_after) == 0);
+    assert(sp_after.sa_handler == SIG_DFL);
+
+    /* Read chunk of self exe works cleanly (SOL-06). */
+    uint8_t elf_magic[4] = {0, 0, 0, 0};
+    assert(sfmt_read_file_chunk(bin_u8, bin_len, 0, elf_magic, 4) == 4);
+    assert(elf_magic[0] == 0x7F && elf_magic[1] == 'E' && elf_magic[2] == 'L' && elf_magic[3] == 'F');
+
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_R1_REGRESSIONS_PASS (MED-02, CR-08, D2-07, D2-08, D2-12, SOL-06)\n");
+  }
+
+  /* Trap 1 & 2 & 6: 50 spawn/echo/reap lifecycles + verify inherited leaky FD is closed! */
+  int leak_pipe[2] = {-1, -1};
+  assert(pipe(leak_pipe) == 0); /* Intentionally WITHOUT O_CLOEXEC! */
+  for (int r = 0; r < 50; r++) {
+    int32_t fds[2] = {-1, -1}, pids[2] = {-1, -1}, pgid = 0;
+    for (int w = 0; w < 2; w++) {
+      assert(sfmt_spawn_worker(bin_u8, bin_len, w, pgid, &fds[w], &pids[w]) == 0);
+      if (w == 0) pgid = pids[0];
+    }
+    for (int w = 0; w < 2; w++) {
+      uint8_t hdr[8];
+      assert(read_all_nb(fds[w], hdr, 8, sfmt_monotonic_ms() + 5000) == 0);
+      int32_t got_wid = 0, got_pid = 0;
+      memcpy(&got_wid, hdr, 4);
+      memcpy(&got_pid, hdr + 4, 4);
+      assert(got_wid == w && got_pid == pids[w]);
+      uint8_t msg[16], rep[16];
+      memset(msg, (int)(r + w + 1), 16);
+      assert(write_all_nb(fds[w], msg, 16) == 0);
+      assert(read_all_nb(fds[w], rep, 16, sfmt_monotonic_ms() + 5000) == 0);
+      for (int k = 0; k < 16; k++) assert(rep[k] == (uint8_t)(msg[k] ^ 0x5A));
+      uint8_t bye[16];
+      memset(bye, 0xFF, 16);
+      (void)write_all_nb(fds[w], bye, 16);
+      assert(sfmt_close_fd(fds[w]) == 0);
+    }
+    assert(sfmt_kill_and_reap_group(pids, 2, pgid, 50) == 2);
+    assert(sfmt_pid_is_alive(pids[0]) == 0 && sfmt_pid_is_alive(pids[1]) == 0);
+  }
+  close(leak_pipe[0]);
+  close(leak_pipe[1]);
+  assert(sfmt_count_open_fds() == fd_base);
+  printf("C_TRAP_1_2_6_PASS (50 cycles, FD_CLOEXEC+closefrom verified, fd_count=%d)\n", fd_base);
+
+  /* Trap 3: SIGTERM-ignoring hung workers killed via SIGKILL + confirmed waitpid quiescence. */
+  {
+    int32_t fds[4], pids[4], pgid = 0;
+    for (int w = 0; w < 4; w++) {
+      assert(sfmt_spawn_worker(bin_u8, bin_len, 90, pgid, &fds[w], &pids[w]) == 0);
+      if (w == 0) pgid = pids[0];
+      uint8_t ready[4];
+      assert(read_all_nb(fds[w], ready, 4, sfmt_monotonic_ms() + 5000) == 0);
+    }
+    int32_t want[4] = {1, 1, 1, 1}, rev[4] = {0, 0, 0, 0};
+    int64_t t0 = sfmt_monotonic_ms();
+    int32_t prc = sfmt_poll_fds(fds, want, rev, 4, t0 + 35);
+    assert(prc == 0);
+    for (int w = 0; w < 4; w++) assert(sfmt_close_fd(fds[w]) == 0);
+    assert(sfmt_kill_and_reap_group(pids, 4, pgid, 20) == 4);
+    for (int w = 0; w < 4; w++) assert(sfmt_pid_is_alive(pids[w]) == 0);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_TRAP_3_PASS (4 SIGTERM-ignoring workers killed+reaped, quiescence verified)\n");
+  }
+
+  /* Trap 4: Concurrent SIGUSR1 EINTR storm + truncated frame EOF detection. */
+  {
+    assert(sfmt_install_eintr_trap() == 0);
+    int32_t storm_fd = -1, storm_pid = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 91, 0, &storm_fd, &storm_pid) == 0);
+
+    int32_t echo_fd = -1, echo_pid = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 0, 0, &echo_fd, &echo_pid) == 0);
+    uint8_t hdr[8];
+    assert(read_all_nb(echo_fd, hdr, 8, sfmt_monotonic_ms() + 5000) == 0);
+
+    for (int k = 0; k < 40; k++) {
+      uint8_t msg[16], rep[16];
+      memset(msg, (int)(k + 1), 16);
+      assert(write_all_nb(echo_fd, msg, 16) == 0);
+      assert(read_all_nb(echo_fd, rep, 16, sfmt_monotonic_ms() + 5000) == 0);
+      for (int j = 0; j < 16; j++) assert(rep[j] == (uint8_t)(msg[j] ^ 0x5A));
+      struct timespec sl = {0, 1000000};
+      (void)nanosleep(&sl, NULL);
+    }
+    int32_t p_fds[1] = {echo_fd}, p_want[1] = {1}, p_rev[1] = {0};
+    int64_t t_p0 = sfmt_monotonic_ms();
+    assert(sfmt_poll_fds(p_fds, p_want, p_rev, 1, t_p0 + 30) == 0);
+    int64_t t_pdt = sfmt_monotonic_ms() - t_p0;
+    assert(t_pdt >= 25 && t_pdt < 500);
+    int32_t hits = sfmt_eintr_trap_hits();
+    assert(hits > 0);
+
+    assert(sfmt_close_fd(echo_fd) == 0);
+    assert(sfmt_close_fd(storm_fd) == 0);
+    int32_t p_both[2] = {echo_pid, storm_pid};
+    assert(sfmt_kill_and_reap_group(p_both, 2, 0, 20) == 2);
+
+    int32_t tf_fd = -1, tf_pid = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 92, 0, &tf_fd, &tf_pid) == 0);
+    uint8_t hbuf[32];
+    int trc = read_all_nb(tf_fd, hbuf, 32, sfmt_monotonic_ms() + 5000);
+    assert(trc == -2);
+    assert(sfmt_close_fd(tf_fd) == 0);
+    assert(sfmt_kill_and_reap_group(&tf_pid, 1, tf_pid, 20) == 1);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_TRAP_4_PASS (SIGUSR1 EINTR hits=%d, poll_dt=%lldms, mid-header EOF detected)\n",
+           hits, (long long)t_pdt);
+  }
+
+  /* Trap 5: SIGKILL live worker mid-stream -> EOF/error and clean reap. */
+  {
+    int32_t fds[2], pids[2], pgid = 0;
+    for (int w = 0; w < 2; w++) {
+      assert(sfmt_spawn_worker(bin_u8, bin_len, w, pgid, &fds[w], &pids[w]) == 0);
+      if (w == 0) pgid = pids[0];
+      uint8_t hdr[8];
+      assert(read_all_nb(fds[w], hdr, 8, sfmt_monotonic_ms() + 5000) == 0);
+    }
+    assert(sfmt_terminate_pid(pids[1], SIGKILL) == 0);
+    uint8_t buf[16];
+    int rc = read_all_nb(fds[1], buf, 16, sfmt_monotonic_ms() + 5000);
+    assert(rc == -2 || rc == -1);
+    assert(sfmt_close_fd(fds[0]) == 0 && sfmt_close_fd(fds[1]) == 0);
+    assert(sfmt_kill_and_reap_group(pids, 2, pgid, 20) == 2);
+    assert(sfmt_pid_is_alive(pids[0]) == 0 && sfmt_pid_is_alive(pids[1]) == 0);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_TRAP_5_PASS (SIGKILL mid-stream detected rc=%d, clean reap)\n", rc);
+  }
+
+  printf("ALL_C_ASAN_UBSAN_TRAPS_PASS\n");
+  return 0;
+}

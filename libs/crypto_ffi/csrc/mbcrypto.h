@@ -24,10 +24,13 @@ extern "C" {
 
 #define MBCRYPTO_ABI_VERSION     1U
 #define MBCRYPTO_HMAC_SHA256_LEN 32U
-#define MBCRYPTO_MAX_SLOTS       1024U
-#define MBCRYPTO_MAX_SCOPES      256U
-#define MBCRYPTO_MAX_KEY_LEN     (16U * 1024U * 1024U)   /* 16 MiB */
-#define MBCRYPTO_MAX_MSG_LEN     (256U * 1024U * 1024U)  /* 256 MiB */
+#define MBCRYPTO_MAX_SLOTS              1024U
+#define MBCRYPTO_MAX_SCOPES             256U
+#define MBCRYPTO_SECRET_ARENA_MAX_SLOTS 256U
+#define MBCRYPTO_SECRET_ARENA_MIN_LEN   1U
+#define MBCRYPTO_SECRET_ARENA_MAX_LEN   256U
+#define MBCRYPTO_MAX_KEY_LEN            (16U * 1024U * 1024U)   /* 16 MiB */
+#define MBCRYPTO_MAX_MSG_LEN            (256U * 1024U * 1024U)  /* 256 MiB */
 
 /* PROPOSED ABI v1, for keyed operations only (Architecture Sec 16) */
 typedef uint64_t mbcrypto_handle_t; /* slot + generation */
@@ -72,7 +75,29 @@ enum {
     MBCRYPTO_DETAIL_REENTRY_DENIED       = 15U,
     MBCRYPTO_DETAIL_VIEW_EXPIRED         = 16U,
     MBCRYPTO_DETAIL_VIEW_THREAD_MISMATCH = 17U,
-    MBCRYPTO_DETAIL_SCOPE_CAPACITY       = 18U
+    MBCRYPTO_DETAIL_SCOPE_CAPACITY       = 18U,
+    MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH  = 19U,
+    MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED   = 20U,
+    MBCRYPTO_DETAIL_ARENA_INIT_FAILED    = 21U,
+    MBCRYPTO_DETAIL_FORKED_CHILD         = 22U,
+    MBCRYPTO_DETAIL_MLOCK_REQUIRED       = 23U,
+    MBCRYPTO_DETAIL_POLICY_REQUIRED      = 24U
+};
+
+/* Secret & key arena hardening policy flags */
+enum {
+    MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED = (1U << 0),
+    MBCRYPTO_ARENA_FLAG_GUARD_PAGES  = (1U << 1),
+    MBCRYPTO_ARENA_FLAG_DONTFORK     = (1U << 2),
+    MBCRYPTO_ARENA_FLAG_DONTDUMP     = (1U << 3),
+    MBCRYPTO_ARENA_FLAG_MLOCK_ACTIVE = (1U << 4)
+};
+
+/* Allocation policy flags for mbcrypto_secret_alloc_with_flags() (SOL-03) */
+enum {
+    MBCRYPTO_ALLOC_BEST_EFFORT    = 0U,
+    MBCRYPTO_ALLOC_REQUIRE_MLOCK  = (1U << 0),
+    MBCRYPTO_ALLOC_STRICT_GUARDED = (1U << 0) | (1U << 1)
 };
 
 /* Core ABI v1 functions (exact signatures from Architecture Sec 16) */
@@ -115,6 +140,27 @@ mbcrypto_status_t mbcrypto_ct_equal_slice(
 uint32_t mbcrypto_abi_version(void);
 int mbcrypto_ct_equal32(const uint8_t a[32], const uint8_t b[32]);
 uint32_t mbcrypto_active_slots_count(void);
+uint32_t mbcrypto_key_arena_policy_flags(void);
+
+/* Scoped native secret arena (generation-tagged, explicit_bzero + guarded mmap + mlock):
+ * Holds bounded ephemeral secret scalars / nonces (1..256 bytes) off the MoonBit GC heap
+ * with deterministic compiler-barriered zeroization and volatile all-zero readback. */
+mbcrypto_status_t mbcrypto_secret_alloc(
+    size_t len, mbcrypto_handle_t *out, int *out_mlocked);
+mbcrypto_status_t mbcrypto_secret_alloc_with_flags(
+    size_t len, uint32_t alloc_flags, mbcrypto_handle_t *out, int *out_mlocked);
+mbcrypto_status_t mbcrypto_secret_load(
+    mbcrypto_handle_t h, const uint8_t *src, size_t len);
+mbcrypto_status_t mbcrypto_secret_read(
+    mbcrypto_handle_t h, uint8_t *dst, size_t len);
+mbcrypto_status_t mbcrypto_secret_query(
+    mbcrypto_handle_t h, uint32_t *out_len, int *out_mlocked);
+mbcrypto_status_t mbcrypto_secret_wipe_free(mbcrypto_handle_t h);
+mbcrypto_status_t mbcrypto_secret_wipe_all(void);
+uint32_t mbcrypto_secret_arena_active_count(void);
+uint64_t mbcrypto_secret_arena_wipe_count(void);
+int mbcrypto_secret_arena_slot_is_wiped(mbcrypto_handle_t h);
+uint32_t mbcrypto_secret_arena_policy_flags(void);
 
 /* Flat-return C shims for MoonBit native FFI (which prefers scalar returns) */
 uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
@@ -141,6 +187,18 @@ uint64_t mbcrypto_mbt_ct_equal_slice(
     const uint8_t *other,
     int32_t other_len,
     int32_t *out_eq);
+uint64_t mbcrypto_mbt_secret_alloc(
+    int32_t len, int32_t *out_mlocked, uint64_t *out_status);
+uint64_t mbcrypto_mbt_secret_alloc_with_flags(
+    int32_t len, uint32_t alloc_flags, int32_t *out_mlocked, uint64_t *out_status);
+uint64_t mbcrypto_mbt_secret_load(
+    mbcrypto_handle_t h, const uint8_t *src, int32_t len);
+uint64_t mbcrypto_mbt_secret_read(
+    mbcrypto_handle_t h, uint8_t *dst, int32_t len);
+uint64_t mbcrypto_mbt_secret_wipe_free(mbcrypto_handle_t h);
+uint64_t mbcrypto_mbt_secret_wipe_all(void);
+int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);
+uint32_t mbcrypto_mbt_key_arena_policy_flags(void);
 
 #ifdef MBCRYPTO_TEST_HOOKS
 typedef void (*mbcrypto_hook_fn)(void *ctx);
@@ -149,6 +207,18 @@ int mbcrypto_test_slot_is_zeroed(mbcrypto_handle_t h);
 int mbcrypto_test_slot_is_exhausted(mbcrypto_handle_t h);
 mbcrypto_handle_t mbcrypto_test_set_slot_generation(mbcrypto_handle_t h, uint32_t gen);
 mbcrypto_status_t mbcrypto_test_trigger_panic_containment(void);
+int mbcrypto_secret_verify_wiped_for_test(mbcrypto_handle_t h);
+mbcrypto_handle_t mbcrypto_test_set_secret_slot_generation(mbcrypto_handle_t h, uint32_t gen);
+int mbcrypto_test_secret_slot_is_exhausted(mbcrypto_handle_t h);
+const volatile uint8_t *mbcrypto_test_secret_slot_addr(mbcrypto_handle_t h);
+const volatile uint8_t *mbcrypto_test_secret_guard_before_addr(void);
+const volatile uint8_t *mbcrypto_test_secret_guard_after_addr(void);
+void mbcrypto_test_secret_arena_teardown(void);
+void mbcrypto_test_set_force_mlock_fail(int force_fail);
+const volatile uint8_t *mbcrypto_test_key_slot_addr(mbcrypto_handle_t h);
+const volatile uint8_t *mbcrypto_test_key_guard_before_addr(void);
+const volatile uint8_t *mbcrypto_test_key_guard_after_addr(void);
+void mbcrypto_test_key_arena_teardown(void);
 #endif
 
 #ifdef __cplusplus

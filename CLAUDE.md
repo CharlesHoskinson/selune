@@ -10,6 +10,15 @@ Canonical repository instructions live in `AGENTS.md`. Read `AGENTS.md` first; t
 - `./bin/selune mars check <obligations.mars> --fresh` — pure-MoonBit MARS 1.0 compiler & obligation verifier (`./bin/selune mars self-test`)
 - `./bin/selune agentic <args...>` — staged semantic CLI (also exposed over MCP via `libs/mcp/bin/agentic-mcp.mjs`)
 - `./bin/selune wiki lint` / `./bin/selune wiki query "<term>"` — maintain and query `llm-wiki/`
+- `./bin/selune warden init` / `./bin/selune warden tick --json` / `./bin/selune warden gate` — built-in persistent Warden process watcher (`libs/warden/`)
+
+## Session-Start Protocol: Launch Persistent Warden
+
+At the start of every multi-cell or long engineering session, initialize and launch one persistent, read-only **Warden** process watcher before dispatching parallel cells:
+
+1. Run `./bin/selune warden init` to prepare append-only `docs/warden/WARDEN-LOG.md` and print the canonical watcher brief.
+2. Run a 5-minute recurring Warden loop executing `./bin/selune warden tick --json` (zero edits to product code; append findings to `docs/warden/WARDEN-LOG.md`).
+3. Escalate any `CRITICAL` or `HIGH` finding immediately, verify `./bin/selune warden gate` before freeze, and promote recurring improvements into `llm-wiki/SIM.md`. See [`skills/warden/SKILL.md`](skills/warden/SKILL.md).
 
 ## Staged Semantic Workflow
 

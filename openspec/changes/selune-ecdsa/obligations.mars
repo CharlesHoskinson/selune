@@ -1,0 +1,1204 @@
+mars 1.0
+module SeluneEcdsa version 0.3.0
+source drwatt "requirements.json"
+lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "4e37c355310ba3710692b49b15cfe35dcf718dc5e38c6d8326d8436e3dd64fe3"
+
+constants EcdsaLeanNumerals:
+  math 0, 1, 2, 3, 7, 67, 79
+end
+
+-- Selune ECDSA (secp256k1 + P-256 + toy_f79_b7) formal obligation ledger (MARS 1.0).
+-- Enforces FM-Q2: strictly ONE primary evidence lane per atomic requirement row:
+--   NonUpgradableEvidence | lean4 | moon-prove | quint | oracle-replay | ct-receipt
+-- Check:    ./libs/mars/_build/native/release/build/cmd/cmd.exe check --fresh openspec/changes/selune-ecdsa/obligations.mars
+-- Coverage: ./libs/mars/_build/native/release/build/cmd/cmd.exe coverage --fresh openspec/changes/selune-ecdsa/obligations.mars --json
+-- Status:   ./libs/mars/_build/native/release/build/cmd/cmd.exe status --fresh openspec/changes/selune-ecdsa/obligations.mars --json
+
+-- ============================================================================
+-- Module-Wide Proof Policies
+-- ============================================================================
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+-- ============================================================================
+-- Trust Catalog: Non-Upgradable Hardness & Model-Boundary Assumptions (A1-A5)
+-- ============================================================================
+
+trust NonUpgradableAssumptions:
+  admits A1_ECDLP, A2_SHA256_CR, A2b_SHA256_RO, A3_HMAC_SHA256_PRF, A4_HardwareMicroarch, A5_SingleFaultSelfVerify
+  note "Foundational cryptographic hardness and physical model-boundary assumptions (A1-A5). None of these rows can ever be upgraded by tests, Quint runs, moon prove, or Lean algebra."
+end
+
+trust LeanCoreStdlib:
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+  note "Lean 4.35.0 standard-library compiler runtime tags referenced by kernel-checked omega/decide proofs (zero sorryAx, zero custom axioms)."
+end
+
+-- ============================================================================
+-- NonUpgradableEvidence Assumption Rows (A1-A5) & Instantiations
+-- ============================================================================
+
+assumption A1_ECDLP "Discrete Logarithm Hardness on secp256k1 and P-256":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A1"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  cites "SEC 2: Recommended Elliptic Curve Domain Parameters" version "v2.0 (§2.4.1, §2.4.2)" theorem "ECDLP-Hardness" proposition `True`
+  instantiation InstA1Ecdlp
+  note "Discrete logarithm intractability in the prime-order groups secp256k1 and secp256r1 (P-256). Permanently NonUpgradableEvidence."
+end
+
+assumption A2_SHA256_CR "SHA-256 Collision Resistance":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A2-CR"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  cites "NIST FIPS 180-4 Secure Hash Standard (SHS)" version "August 2015" theorem "SHA256-Collision-Resistance" proposition `True`
+  instantiation InstA2Sha256Cr
+  note "Collision resistance of SHA-256 over transcript-framed inputs. Permanently NonUpgradableEvidence."
+end
+
+assumption A2b_SHA256_RO "SHA-256 Random-Oracle / Pseudorandomness Idealization":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A2-RO"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  cites "D. R. L. Brown, Generic Groups, Collision Resistance, and ECDSA (Designs, Codes and Cryptography)" version "2005" theorem "ECDSA-RO-Reduction" proposition `True`
+  instantiation InstA2bSha256Ro
+  note "Random-oracle idealization of SHA-256 bridging transcript hashing to ECDSA unforgeability. Permanently NonUpgradableEvidence."
+end
+
+assumption A3_HMAC_SHA256_PRF "HMAC-SHA-256 Pseudorandom Function Security":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A3"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  cites "RFC 6979 §3.2 & M. Bellare, New Proofs for NMAC and HMAC (CRYPTO 2006)" version "RFC 6979 / 2013" theorem "HMAC-SHA256-PRF" proposition `True`
+  instantiation InstA3HmacSha256Prf
+  note "PRF security of HMAC-SHA-256 for RFC 6979 deterministic nonce indistinguishability. Permanently NonUpgradableEvidence."
+end
+
+assumption A4_HardwareMicroarch "Attested Native CPU Microarchitectural Side-Channel Boundary":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A4"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  cites "Selune Trusted Base — Native aarch64 Constant-Time Threat Model" version "v0.3.0" theorem "Microarch-Boundary" proposition `True`
+  instantiation InstA4HardwareMicroarch
+  note "Assumes absence of unmodeled speculative, power, or EM side channels outside the measured branch, address, operand, and dudect timing model on the attested native CPU. Permanently NonUpgradableEvidence."
+end
+
+assumption A5_SingleFaultSelfVerify "Single-Fault Detection Scope of Post-Sign self_verify":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-ecdsa.assumption "A5"
+  trace "qa-3roles.md#crypto-q4--what-does-self_verify-verify-against-and-which-faults-pass-through-it"
+  cites "Selune ECDSA Custody Threat Model (CRYPTO-Q4)" version "v0.3.0" theorem "Single-Fault-Boundary" proposition `True`
+  instantiation InstA5SingleFaultSelfVerify
+  note "Post-sign self_verify detects computational faults that violate the signature equation against stored Q and independent digest copy, not wrong-but-valid nonce faults, verdict oracles, persistent key exfiltration, or coordinated dual faults. Permanently NonUpgradableEvidence."
+end
+
+requirement InstA1Ecdlp:
+  trust NonUpgradableAssumptions
+  GIVEN A1_ECDLP
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  intent "Instantiate Assumption A1 (ECDLP hardness) on the pinned prime-order secp256k1 and secp256r1 subgroups as a non-upgradable security boundary."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+requirement InstA2Sha256Cr:
+  trust NonUpgradableAssumptions
+  GIVEN A2_SHA256_CR
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  intent "Instantiate Assumption A2 (SHA-256 collision resistance) on Selune crypto_codec SHA-256 transcript digests as a non-upgradable security boundary."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+requirement InstA2bSha256Ro:
+  trust NonUpgradableAssumptions
+  GIVEN A2b_SHA256_RO
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  intent "Instantiate Assumption A2b (SHA-256 random-oracle idealization) separating transcript-hashed signing from prehashed existential forgery as a non-upgradable boundary."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+requirement InstA3HmacSha256Prf:
+  trust NonUpgradableAssumptions
+  GIVEN A3_HMAC_SHA256_PRF
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  intent "Instantiate Assumption A3 (HMAC-SHA-256 PRF security) for RFC 6979 deterministic nonce derivation as a non-upgradable security boundary."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+requirement InstA4HardwareMicroarch:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "proposal.md#non-upgradable-hardness--idealization-assumptions-a1a5"
+  intent "Instantiate Assumption A4 (native CPU microarchitectural side-channel boundary) scoping native constant-time receipts as a non-upgradable boundary."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+requirement InstA5SingleFaultSelfVerify:
+  trust NonUpgradableAssumptions
+  GIVEN A5_SingleFaultSelfVerify
+  status open
+  scope model
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "ECDSA-024"
+  trace "qa-3roles.md#crypto-q4--what-does-self_verify-verify-against-and-which-faults-pass-through-it"
+  intent "Instantiate Assumption A5 (single-fault detection scope of post-sign self_verify) excluding wrong-but-valid nonce faults, verdict oracles, and dual faults."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+-- ============================================================================
+-- Lane 1: Lean 4.35.0 Algebraic Soundness Rows (`lean4` — L1, L2, L3)
+-- ============================================================================
+
+statement StmtEcdsaMalleabilityEquiv "ECDSA verification equation invariance under s -> -s mod n":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/ecdsa_algebra_proofs.lean#ecdsa_malleability_equiv"
+  lean `∀ {F G X : Type} [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [EcdsaAlgebra.ScalarModule F G] (xCoord : G → X), (∀ P : G, xCoord (-P) = xCoord P) → ∀ (redX : X → F) (basePt Q : G) (z r s : F), s ≠ 0 → (EcdsaAlgebra.ecdsaVerifyEq xCoord redX basePt Q z r s ↔ EcdsaAlgebra.ecdsaVerifyEq xCoord redX basePt Q z r (-s))`
+  proof lean `EcdsaAlgebra.ecdsa_malleability_equiv`
+  note "Checked in spec/ecdsa_algebra_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtEcdsaProofAudit "Odd-order finite curve point non-zero Y-coordinate on E(F_79): y^2 = x^3 + 7":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/ecdsa_algebra_proofs.lean#f79_curve_y_ne_zero"
+  lean `∀ (P : EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)), EcdsaAlgebra.onCurve 0 7 P → P.Z ≠ 0 → P.Y ≠ 0`
+  proof lean `EcdsaAlgebra.f79_curve_y_ne_zero`
+  note "Checked in spec/ecdsa_algebra_proofs.lean and audited in spec/ProofAudit.lean against allowedAxioms = [propext, Classical.choice, Quot.sound] with 0 sorryAx."
+end
+
+requirement Ecdsa005CompleteProjectiveAlg:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject b : `EcdsaAlgebra.ZMod 79`
+  subject P : `EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)`
+  subject Q : `EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)`
+  x-evidence.lane "lean4"
+  x-evidence.control "f79_a0_witness drops Q.Z=1 at Q=inf producing an off-curve point; no-2-torsion y!=0 checked on ZMod 79"
+  x-release.requirement "ECDSA-005"
+  trace "../../../spec/ecdsa_algebra_proofs.lean#rcb_a0_complete_add"
+  THE `EcdsaAlgebra.rcbAlg7Add` SHALL PROVE `EcdsaAlgebra.onCurve 0 b P → EcdsaAlgebra.onCurve 0 b Q → EcdsaAlgebra.onCurve 0 b (EcdsaAlgebra.rcbAlg7Add b P Q)`
+  conclusion `EcdsaAlgebra.onCurve 0 b P → EcdsaAlgebra.onCurve 0 b Q → EcdsaAlgebra.onCurve 0 b (EcdsaAlgebra.rcbAlg7Add b P Q)`
+  covers "6a26495e-86fc-4cf1-abad-d1773f1cff89" digest "sha256-ears-utf8-v1:432bbeee06c7f2ac4b21ab1df66c2ce8393a4e4729503ebf66a22535be45651b"
+end
+
+requirement Ecdsa010MalleabilityAndLowSAlgebra:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject n : `Nat`
+  subject s : `Nat`
+  GIVEN StmtEcdsaMalleabilityEquiv
+  x-evidence.lane "lean4"
+  x-evidence.control "FM-Q4 separation: ecdsa_malleability_equiv holds for (r,s) <-> (r,-s) while strict_low_s_exclusive admits exactly one of s or n-s for odd n>=3 (witnessed on n=67, s=47 -> 20)"
+  x-release.requirement "ECDSA-010"
+  trace "../../../spec/ecdsa_algebra_proofs.lean#strict_low_s_exclusive"
+  THE `EcdsaAlgebra.StrictLowS` SHALL PROVE `3 ≤ n → n % 2 = 1 → 1 ≤ s → s < n → (EcdsaAlgebra.StrictLowS n s ∧ ¬ EcdsaAlgebra.StrictLowS n (n - s)) ∨ (¬ EcdsaAlgebra.StrictLowS n s ∧ EcdsaAlgebra.StrictLowS n (n - s))`
+  conclusion `3 ≤ n → n % 2 = 1 → 1 ≤ s → s < n → (EcdsaAlgebra.StrictLowS n s ∧ ¬ EcdsaAlgebra.StrictLowS n (n - s)) ∨ (¬ EcdsaAlgebra.StrictLowS n s ∧ EcdsaAlgebra.StrictLowS n (n - s))`
+  covers "eac2740d-5202-40f7-bdec-319d5b5fe241" digest "sha256-ears-utf8-v1:94a390edf47a4c65b9280b9f1846e5a3dce94d7cadbea44bd6017e23910a8ba5"
+end
+
+requirement Ecdsa013SignVerifyAlgebra:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject basePt : `EcdsaAlgebra.ZMod 67`
+  subject Q : `EcdsaAlgebra.ZMod 67`
+  subject R : `EcdsaAlgebra.ZMod 67`
+  subject d : `EcdsaAlgebra.ZMod 67`
+  subject k : `EcdsaAlgebra.ZMod 67`
+  subject z : `EcdsaAlgebra.ZMod 67`
+  subject r : `EcdsaAlgebra.ZMod 67`
+  subject s : `EcdsaAlgebra.ZMod 67`
+  WHERE s_ne_zero : `s ≠ 0`
+  x-evidence.lane "lean4"
+  x-evidence.control "ecdsa_sign_verify_drop_s_ne_zero (ZMod 67: d=23,k=10,z=5,r=26,s=0) refutes equation when s!=0 is dropped; drop_r_key_independence refutes key binding when r=0"
+  x-release.requirement "ECDSA-013"
+  trace "../../../spec/ecdsa_algebra_proofs.lean#ecdsa_sign_verify_correct"
+  THE `EcdsaAlgebra.verifyPoint` SHALL PROVE `d ≠ 0 → k ≠ 0 → r ≠ 0 → Q = d • basePt → R = k • basePt → s = k⁻¹ * (z + r * d) → (z * s⁻¹) • basePt + (r * s⁻¹) • Q = R`
+  conclusion `d ≠ 0 → k ≠ 0 → r ≠ 0 → Q = d • basePt → R = k • basePt → s = k⁻¹ * (z + r * d) → (z * s⁻¹) • basePt + (r * s⁻¹) • Q = R`
+  covers "2fd12fe3-310c-4766-a40c-f2c901bd6ba8" digest "sha256-ears-utf8-v1:649515b5bea498aad3313469f9caa1b12c9d0e4158cd9d22f86d8b5eec77b129"
+end
+
+requirement Ecdsa023Lean4AlgebraSoundness:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject b : `EcdsaAlgebra.ZMod 79`
+  subject P : `EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)`
+  subject Q : `EcdsaAlgebra.ProjPt (EcdsaAlgebra.ZMod 79)`
+  GIVEN StmtEcdsaProofAudit
+  x-evidence.lane "lean4"
+  x-evidence.control "spec/ProofAudit.lean checks all 19 EcdsaAlgebra declarations for zero sorryAx and standard axioms [propext, Classical.choice, Quot.sound]"
+  x-release.requirement "ECDSA-023"
+  trace "../../../spec/ProofAudit.lean"
+  THE `EcdsaAlgebra.rcbAlg4Add` SHALL PROVE `EcdsaAlgebra.onCurve (-3) b P → EcdsaAlgebra.onCurve (-3) b Q → EcdsaAlgebra.onCurve (-3) b (EcdsaAlgebra.rcbAlg4Add b P Q)`
+  conclusion `EcdsaAlgebra.onCurve (-3) b P → EcdsaAlgebra.onCurve (-3) b Q → EcdsaAlgebra.onCurve (-3) b (EcdsaAlgebra.rcbAlg4Add b P Q)`
+  covers "e92606ca-bea9-40fa-ae7d-879f82c27849" digest "sha256-ears-utf8-v1:4c241c863ea73d5c764ac8fad2d75df217491c9e859f749fb7ec57ce124de8e9"
+end
+
+-- ============================================================================
+-- Lane 2: Dual-Prelude `moon prove` Contracts (`moon-prove`)
+-- ============================================================================
+
+requirement Ecdsa002TypeSeparation:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "NonZeroScalarSecp256k1"
+  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "b5bf23560c144b1922bd946d16ff48b4a4f590e601323f5360237b9d7e94a539" symbol "NonZeroScalarP256"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "in_nonzero_range rejects 0 and >= n under both default and --machine-int preludes"
+  x-release.requirement "ECDSA-002"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-002-distinct-field-and-scalar-types"
+  intent "Distinct nominal types Fp, Fn, NonZeroScalar, and opaque SecretScalar enforce non-zero scalar bounds and prevent base/scalar confusion, paired with dual-prelude moon prove arithmetic mirror contracts in proofs/crypto."
+  covers "c04130c4-e503-441b-a3d7-b1eaa6662bc2" digest "sha256-ears-utf8-v1:afda3161a1157d2a32b095e9ae78b55a6d483f9df47d87d63cdf3ca82db3fe43"
+end
+
+requirement Ecdsa003LimbCarryContracts:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_shift_adc_u32_in_u64"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "reduce_u512_mod_p_secp256k1"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "FM-Q1 dual-prelude ProofGatePolicy rejects cross-prelude swap, dropped split-leaf goals, and machine-int wraparound on ecdsa_shift_adc_u32_in_u64/sbb/mac and 33-bit fold carry mirror kernels"
+  x-release.requirement "ECDSA-003"
+  trace "qa-3roles.md#fm-q1--which-shipped-symbols-carry-the-arithmetic-proof"
+  intent "Pure limb carry, borrow, MAC recombination, 33-bit secp256k1 fold carry bound, and canonical limb range mirror kernels in proofs/crypto satisfy moon prove contracts under both default and --machine-int preludes and bridge to libs/crypto_field via 4-target differential tests."
+  covers "a1d3a667-8011-4547-bb7a-f755736f79c2" digest "sha256-ears-utf8-v1:5621e32dc59863d2618b90115dfe381cca0c26f1f99e292f204b51edd009d4b2"
+end
+
+requirement Ecdsa007CtLookupBounds:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_ct_lookup_window_bound"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "965d6dfc8f4c7f33d45fad4c466b27a4242b4c6f1ac1b68a6b0589b982d2252b" symbol "scalar_mul_base_ct_secp256k1"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Out-of-range fixed-window index violates ct_lookup index contract under --machine-int"
+  x-release.requirement "ECDSA-007"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-007-constant-time-fixed-window-base-point-multiplication"
+  intent "Fixed-window table lookup ecdsa_ct_lookup_window_bound index and loop bounds satisfy dual-prelude moon prove contracts in proofs/crypto mirroring libs/crypto_curve."
+  covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
+end
+
+requirement Ecdsa008DerCursorGuard:
+  status open
+  scope implementation
+  priority MUST
+  owner "codec library"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_der_length_cursor_guard"
+  code_pin "../../../libs/crypto_codec/ecdsa_sig.mbt" sha256 "305a273b7079e10394f8b0890a69ff1436de6ad7946def0d6b15b8a1bc1cd832" symbol "decode_ecdsa_der_strict"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Truncated or overflowing DER length cursor violates ecdsa_der_length_cursor_guard under --machine-int"
+  x-release.requirement "ECDSA-008"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-008-strict-bip-66-asn1-der-signature-codec"
+  intent "Strict BIP-66 ASN.1 DER cursor length and slice bounds satisfy dual-prelude moon prove contracts in proofs/crypto mirroring libs/crypto_codec."
+  covers "cc43d504-fcc5-4ca5-b3e9-9d4b55d0e86a" digest "sha256-ears-utf8-v1:e54e30e338f3e42ad396d3ecdd5544707063033e9bbae7f25ed26e391f9d867b"
+end
+
+requirement Ecdsa010LowSBoundContract:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_low_s_select_bound"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "normalize_low_s_secp256k1"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Unnormalized high-S output fails ecdsa_low_s_select_bound contract under --machine-int"
+  x-release.requirement "ECDSA-010"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-010-explicit-malleability-low-s-policy"
+  intent "Pure ecdsa_low_s_select_bound enforces 1 <= s_out <= floor(n/2) without wraparound under both default and --machine-int preludes mirroring libs/crypto_field."
+  covers "eac2740d-5202-40f7-bdec-319d5b5fe241" digest "sha256-ears-utf8-v1:94a390edf47a4c65b9280b9f1846e5a3dce94d7cadbea44bd6017e23910a8ba5"
+end
+
+requirement Ecdsa012RetryFenceContract:
+  status open
+  scope implementation
+  priority MUST
+  owner "custody library"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_retry_idx_fence_guard"
+  code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "8c59ff3c96232f553cc69322c2b0c5c38faf7dee31192834fa9286d4a2028384" symbol "derive_k_secp256k1"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Retry index at or above MAX_RFC6979_RETRIES is rejected by ecdsa_retry_idx_fence_guard under --machine-int"
+  x-release.requirement "ECDSA-012"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-012-typed-zero-component-policy-r--0-or-s--0"
+  intent "RFC 6979 retry_idx monotonic ceiling fence satisfies dual-prelude moon prove bounds in proofs/crypto mirroring libs/crypto_ecdsa."
+  covers "fa1b4468-f14b-4536-8266-89f18b1f6fd8" digest "sha256-ears-utf8-v1:c7a8b71f144dad0accbd88c356eff66348fc88fbee087bf500e5b2e0b7f054a7"
+end
+
+requirement Ecdsa021DualPreludeProofReceipts:
+  status open
+  scope implementation
+  priority MUST
+  owner "formal methods"
+  role gap
+  code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2" symbol "ecdsa_secp256k1_fold_carry_bound"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Independent mars1 derive-proof-policy + verify-proof-receipt rejects missing/extra split-leaf VCs and default-as-machine-int prelude swap"
+  x-release.requirement "ECDSA-021"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-021-dual-prelude-moon-prove-arithmetic-kernels-default--machine-int"
+  intent "All ECDSA pure arithmetic mirror kernels in proofs/crypto (limb, range, low-S, DER length, ct_lookup, and retry_idx, bridged by 4-target differential tests pending moonbitlang/moonbit-docs#1384) carry independently derived ProofGatePolicy receipts checked under both default and --machine-int preludes."
+  covers "e87bd170-5203-4e4f-aa5c-1b5de568a966" digest "sha256-ears-utf8-v1:8f349663a8def7f4121866504fc2f0d5560d321bad0668f03f153d20d6943a9d"
+end
+
+-- ============================================================================
+-- Lane 3: Quint Custody Model & 10 Negative Mutants (`quint`)
+-- ============================================================================
+
+requirement Ecdsa012ZeroComponentModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M5 (m5_reuse_retry_idx.qnt) violates invMonotonicRetryIdx"
+  x-release.requirement "ECDSA-012"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invMonotonicRetryIdx"
+  intent "The Quint custody model enforces strictly monotonic retry_idx progression across r=0/s=0 retries without reusing any prior retry slot."
+  covers "fa1b4468-f14b-4536-8266-89f18b1f6fd8" digest "sha256-ears-utf8-v1:c7a8b71f144dad0accbd88c356eff66348fc88fbee087bf500e5b2e0b7f054a7"
+end
+
+requirement Ecdsa015GenerationFenceModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M4 (m4_skip_generation_fence.qnt) violates invGenerationFence"
+  x-release.requirement "ECDSA-015"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invGenerationFence"
+  intent "The Quint custody model fences stale key-epoch authorizations so rotated key handles cannot sign or release under superseded epochs."
+  covers "4fd3852c-1b74-4606-9998-27be4088e06e" digest "sha256-ears-utf8-v1:4410fa3681895291c005cbb0561c38e13c4b6b237726fda98ce823d233e2f1f1"
+end
+
+requirement Ecdsa015AliasExclusionModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M7 (m7_alias_as_distinct_key.qnt) violates invAliasExclusion"
+  x-release.requirement "ECDSA-015"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invAliasExclusion"
+  intent "The Quint custody model resolves opaque handle aliases to one physical_key_id so concurrent or sequential aliases cannot bypass nonce reservation."
+  covers "4fd3852c-1b74-4606-9998-27be4088e06e" digest "sha256-ears-utf8-v1:4410fa3681895291c005cbb0561c38e13c4b6b237726fda98ce823d233e2f1f1"
+end
+
+requirement Ecdsa015SingleCurveKeyModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M9 (m9_cross_curve_key_reuse.qnt) violates invKeyBoundToSingleCurve"
+  x-release.requirement "ECDSA-015"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invKeyBoundToSingleCurve"
+  intent "The Quint custody model binds every physical key exclusively to one curve (secp256k1 or P-256), preventing cross-curve nonce leakage (CRYPTO-Q3)."
+  covers "4fd3852c-1b74-4606-9998-27be4088e06e" digest "sha256-ears-utf8-v1:4410fa3681895291c005cbb0561c38e13c4b6b237726fda98ce823d233e2f1f1"
+end
+
+requirement Ecdsa016SingleDigestNonceModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M1 (m1_omit_digest_binding.qnt) violates invSingleDigestPerNonce"
+  x-release.requirement "ECDSA-016"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invSingleDigestPerNonce"
+  intent "The Quint custody model enforces one-use nonce reservation keyed by (curve_id, profile_id, physical_key_id, key_epoch, digest_mod_n, retry_idx)."
+  covers "f145c3d2-5bc8-405d-a897-ebf392def03b" digest "sha256-ears-utf8-v1:affee5aca0e587fdba472b56d4af985c4221577c55a6bc0fbe75fa66245f6ab5"
+end
+
+requirement Ecdsa016CrashUnresolvedModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M2 (m2_clear_unresolved_on_restart.qnt) violates invCrashUnresolvedRetained"
+  x-release.requirement "ECDSA-016"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invCrashUnresolvedRetained"
+  intent "The Quint custody model retains crash-unresolved reservations across restart without auto-clearing them."
+  covers "f145c3d2-5bc8-405d-a897-ebf392def03b" digest "sha256-ears-utf8-v1:affee5aca0e587fdba472b56d4af985c4221577c55a6bc0fbe75fa66245f6ab5"
+end
+
+requirement Ecdsa016RecordBeforeReleaseModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M3 (m3_release_before_record.qnt) violates invRecordBeforeRelease"
+  x-release.requirement "ECDSA-016"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invRecordBeforeRelease"
+  intent "The Quint custody model requires durable journal record completion strictly before releasing signature bytes."
+  covers "f145c3d2-5bc8-405d-a897-ebf392def03b" digest "sha256-ears-utf8-v1:affee5aca0e587fdba472b56d4af985c4221577c55a6bc0fbe75fa66245f6ab5"
+end
+
+requirement Ecdsa016DigestImmutableModel:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M10 (m10_digest_toctou.qnt) violates invDigestImmutableAcrossSignAndVerify"
+  x-release.requirement "ECDSA-016"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invDigestImmutableAcrossSignAndVerify"
+  intent "The Quint custody model forbids digest TOCTOU mutation between derive_k, sign_core, and self_verify."
+  covers "f145c3d2-5bc8-405d-a897-ebf392def03b" digest "sha256-ears-utf8-v1:affee5aca0e587fdba472b56d4af985c4221577c55a6bc0fbe75fa66245f6ab5"
+end
+
+requirement Ecdsa017SelfVerifyModel:
+  trust NonUpgradableAssumptions
+  GIVEN A5_SingleFaultSelfVerify
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M6 (m6_bypass_self_verify_or_recompute_q.qnt) violates invSelfVerifyStoredQBeforeRelease"
+  x-release.requirement "ECDSA-017"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invSelfVerifyStoredQBeforeRelease"
+  intent "The Quint custody model requires post-sign self_verify against the stored authenticated public key Q before signature release, failing closed on mismatch."
+  covers "8658884e-04c1-4cda-9e49-74954552a74b" digest "sha256-ears-utf8-v1:870ca0a6e7192f34c6242cde80e4e55d19675cbef35a75a7be0e1dc25bbf0d77"
+end
+
+requirement Ecdsa018PrehashedCapModel:
+  trust NonUpgradableAssumptions
+  GIVEN A2_SHA256_CR, A2b_SHA256_RO
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant M8 (m8_prehashed_without_cap.qnt) violates invPrehashedCapabilityGated"
+  x-release.requirement "ECDSA-018"
+  trace "../../../models/quint/ecdsa_custody_core.qnt#invPrehashedCapabilityGated"
+  intent "The Quint custody model requires an explicit PrehashedSignCap capability and policy flag for sign_prehashed, preventing accidental substitution of raw 32-byte digests for domain-separated transcripts."
+  covers "bb34e254-23e8-42c6-86ec-e37a6a42845c" digest "sha256-ears-utf8-v1:c35c0b152c5949b8367f52ced73114ff408fbf1e7effe7d25d151892b44aac34"
+end
+
+requirement Ecdsa022QuintCustodyAll:
+  status open
+  scope model
+  priority MUST
+  owner "custody model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "All 10 negative mutants M1-M10 violate their respective invariants in models/quint/ecdsa_custody_mutants/"
+  x-release.requirement "ECDSA-022"
+  trace "../../../models/quint/ecdsa_custody.qnt"
+  intent "The Quint ECDSA custody model satisfies the full 10-invariant conjunction invAll across all crash boundaries, witnesses clean release / crash recovery / monotonic retry, and detects all 10 negative mutants M1-M10."
+  covers "04f9e632-37cc-464a-ac19-6a14890c8019" digest "sha256-ears-utf8-v1:c266ea60db2091aa6d0a86646ec61f3ec6167f6bc608475104567367f0b93173"
+end
+
+-- ============================================================================
+-- Lane 4: Deterministic 4-Target Oracle Replay (`oracle-replay`)
+-- ============================================================================
+
+requirement Ecdsa001PinnedDomainParams:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_field/params.mbt" sha256 "e245dff65fde15f7aa51905860a6c54826ded6c7ce55bd10bdd23e8fc46f3a11" symbol "secp256k1_p"
+  code_pin "../../../libs/crypto_field/params.mbt" sha256 "e245dff65fde15f7aa51905860a6c54826ded6c7ce55bd10bdd23e8fc46f3a11" symbol "p256_p"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Tampering any domain constant breaks SHA-256 pin against curve-params.json and algebraic curve checks"
+  x-release.requirement "ECDSA-001"
+  trace "curve-params.json"
+  intent "The ECDSA domain registry pins exact constants (p, n, floor(n/2), a, b, Gx, Gy, h=1) and derived Montgomery/fold parameters for secp256k1, secp256r1, and toy_f79_b7 matching curve-params.json by SHA-256."
+  covers "74621804-6b0b-4b75-a87f-5176ceec562a" digest "sha256-ears-utf8-v1:6a2793a8b9e87d615b0674c3fa9c4e9e790f308543888ca63728fa4102d05f8b"
+end
+
+requirement Ecdsa003UnboundedReferenceReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "reduce_u512_mod_n_secp256k1"
+  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "b5bf23560c144b1922bd946d16ff48b4a4f590e601323f5360237b9d7e94a539" symbol "reduce_u512_mod_p_p256"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Fold-drop negative control fails U512 boundary stress inputs (0, m-1, m, m+1, (m-1)^2, m^2-1, 2^512-1)"
+  x-release.requirement "ECDSA-003"
+  trace "qa-3roles.md#alg-q3--alg-f2--total-u512-reduction-bounds--p-256-montgomery-isolation"
+  intent "Every public Fp and Fn operation and total U512 reducer maintains canonical reduction and matches the unbounded BigInt MoonBit reference evaluator across boundary, carry-stress, and oracle inputs."
+  covers "a1d3a667-8011-4547-bb7a-f755736f79c2" digest "sha256-ears-utf8-v1:5621e32dc59863d2618b90115dfe381cca0c26f1f99e292f204b51edd009d4b2"
+end
+
+requirement Ecdsa004FermatChainOracle:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../libs/crypto_field/params.mbt" sha256 "e245dff65fde15f7aa51905860a6c54826ded6c7ce55bd10bdd23e8fc46f3a11" symbol "secp256k1_p_inv_chain"
+  code_pin "../../../libs/crypto_field/params.mbt" sha256 "e245dff65fde15f7aa51905860a6c54826ded6c7ce55bd10bdd23e8fc46f3a11" symbol "p256_p_inv_chain"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Unbounded exponent schedule interpreter verifies exact equality to pinned p-2 and n-2 constants; zero returns 0 and is rejected before NonZeroScalar"
+  x-release.requirement "ECDSA-004"
+  trace "qa-3roles.md#alg-q4--exact-fixed-chain-fermat-inversion-bound-to-pinned-exponents"
+  intent "Fixed-sequence Fermat addition chains compute x^(m-2) mod m matching pinned p-2 and n-2 exponents for secp256k1 and P-256, returning 0 on 0 and rejecting zero prior to NonZeroScalar construction."
+  covers "c32f69c5-cdc6-4dbe-8171-f08a74886692" digest "sha256-ears-utf8-v1:1fe0c8cd3660e7d158406f1d18f598e72d6485cbf11824e76eded7d9e9899606"
+end
+
+requirement Ecdsa005ProjectiveExhaustiveReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "965d6dfc8f4c7f33d45fad4c466b27a4242b4c6f1ac1b68a6b0589b982d2252b" symbol "add_mixed"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "3b67969243c2442e11e957066102d187fae6e93a7231752641068344f253d7d9" symbol "add_mixed"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Exhaustive 4,489 ordered pairs on E(F_79) (incl. P=Q, P=-Q, inf) and 4,422 finite-Q mixed pairs match exact affine arithmetic; Z=0 gated before to_affine"
+  x-release.requirement "ECDSA-005"
+  trace "curve-params.json"
+  intent "Shipped RCB Algorithms 7-9 (secp256k1, toy_f79_b7) and Algorithms 4-6 (P-256) match exact affine group law across exhaustive toy-curve pairs and secp256k1/P-256 oracle test vectors."
+  covers "6a26495e-86fc-4cf1-abad-d1773f1cff89" digest "sha256-ears-utf8-v1:432bbeee06c7f2ac4b21ab1df66c2ce8393a4e4729503ebf66a22535be45651b"
+end
+
+requirement Ecdsa006Sec1PubkeyValidation:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "965d6dfc8f4c7f33d45fad4c466b27a4242b4c6f1ac1b68a6b0589b982d2252b" symbol "from_sec1_bytes"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "3b67969243c2442e11e957066102d187fae6e93a7231752641068344f253d7d9" symbol "from_sec1_bytes"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Exhaustive toy decompression (33 valid x / 46 rejected incl. non-residues) plus Wycheproof invalid/twist/hybrid-prefix (0x06/0x07) rejection vectors"
+  x-release.requirement "ECDSA-006"
+  trace "qa-3roles.md#alg-q5-alg-f3--alg-f4--key-decompression-bits2int-and-corner-verification-cases"
+  intent "SEC 1 v2.0 compressed (33B) and uncompressed (65B) public-key decoders reject infinity (0x00), x >= p, off-curve and quadratic-twist points, hybrid prefixes, wrong lengths, and trailing bytes."
+  covers "ac19d4bb-2c85-4afd-9124-061430d2b0a2" digest "sha256-ears-utf8-v1:6d97f1589c93e87ec3e06b13d438849abd9f0204bc65bfd661c4cff90b79adea"
+end
+
+requirement Ecdsa008Bip66StrictDerReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "codec library"
+  role gap
+  code_pin "../../../libs/crypto_codec/ecdsa_sig.mbt" sha256 "305a273b7079e10394f8b0890a69ff1436de6ad7946def0d6b15b8a1bc1cd832" symbol "decode_ecdsa_der_strict"
+  code_pin "../../../libs/crypto_codec/ecdsa_sig.mbt" sha256 "305a273b7079e10394f8b0890a69ff1436de6ad7946def0d6b15b8a1bc1cd832" symbol "encode_ecdsa_der"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Deliberately lenient BER/DER decoder positive control fails Wycheproof DER and Bitcoin DER invalid-encoding vectors"
+  x-release.requirement "ECDSA-008"
+  trace "profile-matrix.md#3-wycheproof-v1-adjudication-rule-crypto-q5"
+  intent "Strict BIP-66 ASN.1 DER signature decoding matches the pinned Wycheproof secp256k1 DER (476), Bitcoin DER (464), and P-256 DER (484) corpora with zero lenient BER acceptance."
+  covers "cc43d504-fcc5-4ca5-b3e9-9d4b55d0e86a" digest "sha256-ears-utf8-v1:e54e30e338f3e42ad396d3ecdd5544707063033e9bbae7f25ed26e391f9d867b"
+end
+
+requirement Ecdsa009P1363CodecReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "codec library"
+  role gap
+  code_pin "../../../libs/crypto_codec/ecdsa_sig.mbt" sha256 "305a273b7079e10394f8b0890a69ff1436de6ad7946def0d6b15b8a1bc1cd832" symbol "decode_ecdsa_p1363_exact"
+  code_pin "../../../libs/crypto_codec/ecdsa_sig.mbt" sha256 "305a273b7079e10394f8b0890a69ff1436de6ad7946def0d6b15b8a1bc1cd832" symbol "encode_ecdsa_p1363"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Out-of-range r/s (0 or >= n) and non-64-byte inputs fail Wycheproof P1363 secp256k1 (252) and P-256 (262) corpora"
+  x-release.requirement "ECDSA-009"
+  trace "profile-matrix.md#3-wycheproof-v1-adjudication-rule-crypto-q5"
+  intent "Fixed 64-byte IEEE P1363 / CIP-49 signature decoding enforces exact 64-byte length and 1 <= r, s < n across all Wycheproof P1363 vectors."
+  covers "1bd59c6b-0df9-4dbb-a07b-d1681617105d" digest "sha256-ears-utf8-v1:e5690a794e1c6e8bfa14140bc3658ac957b95c832643a630913aa4bfcfd40ba7"
+end
+
+requirement Ecdsa010ProfileLowSAdjudication:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "is_low_s_secp256k1"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_profile"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "High-S valid signatures accepted under AllowHighS profiles (and OpenSSL/Nettle oracles) are deterministically rejected with HighSRejected under Secp256k1Cip49 and Secp256k1BitcoinDer"
+  x-release.requirement "ECDSA-010"
+  trace "profile-matrix.md#1-profile-matrix"
+  intent "Every ECDSA profile enforces its declared MalleabilityPolicy (StrictLowS vs AllowHighS) on both sign normalization and verify adjudication matching profile-matrix.md."
+  covers "eac2740d-5202-40f7-bdec-319d5b5fe241" digest "sha256-ears-utf8-v1:94a390edf47a4c65b9280b9f1846e5a3dce94d7cadbea44bd6017e23910a8ba5"
+end
+
+requirement Ecdsa011Rfc6979KatReplay:
+  trust NonUpgradableAssumptions
+  GIVEN A3_HMAC_SHA256_PRF
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "8c59ff3c96232f553cc69322c2b0c5c38faf7dee31192834fa9286d4a2028384" symbol "derive_k_secp256k1"
+  code_pin "../../../libs/crypto_codec/hmac.mbt" sha256 "eaeea7ef62538f047ddfef49987b237d256524ab5b17bfd047de3c637ce9d25e" symbol "HmacSha256"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Bit-identical k against RFC 6979 Appendix A.2.5, OpenSSL nonce-type=1, libgcrypt rfc6979, and toy 62/128 candidate rejection loop"
+  x-release.requirement "ECDSA-011"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-011-rfc-6979-hmac-sha-256-deterministic-nonce-derivation"
+  intent "RFC 6979 HMAC-SHA-256 deterministic nonce derivation (bits2int, int2octets, bits2octets, DRBG update loop) produces bit-identical k to RFC 6979 Appendix A.2.5 and dual C oracles."
+  covers "f5361e37-acc9-4548-b219-0d948d575a25" digest "sha256-ears-utf8-v1:eab5d6bba9edb23450351ab14adb22109d3ba4139c316f65184439a5a663365f"
+end
+
+requirement Ecdsa012ZeroComponentSeamReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "205c3b129c3525dacb4aa975d714e088ac1ff3e64425691ceed9d8b751cb6b2d" symbol "sign_transcript"
+  code_pin "../../../libs/protocol_vocab/ecdsa_pipeline.mbt" sha256 "89bb2edadd0ac764241bf74ef726ad71c0077f52aaa64138614fefefe3a81093" symbol "ecdsa_signing_protocol_term"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Toy reachable s=0 (d=23,k=10,z=5) and deterministic HMAC seam for r=0 verify both Rfc6979Retry monotonic advancement and FipsFailClosed abort"
+  x-release.requirement "ECDSA-012"
+  trace "qa-3roles.md#alg-q1--alg-f5--domain-parameter-certification--exact-toy-curve-adversarial-vectors"
+  intent "Typed ZeroComponentPolicy executes Rfc6979Retry up to MAX_RFC6979_RETRIES or FipsFailClosed abort on r=0 or s=0 without releasing a signature or reusing the nonce."
+  covers "fa1b4468-f14b-4536-8266-89f18b1f6fd8" digest "sha256-ears-utf8-v1:c7a8b71f144dad0accbd88c356eff66348fc88fbee087bf500e5b2e0b7f054a7"
+end
+
+requirement Ecdsa013PureVerifyReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_core_secp256k1"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_core_p256"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Adversarial toy vectors (x_R=75>=67, u1=0 with Q=G, R=inf with Q=-G) and 1,938 Wycheproof vectors exercise pure zero-I/O verify_core"
+  x-release.requirement "ECDSA-013"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-013-pure-deterministic-cross-target-verification"
+  intent "Pure zero-I/O verify_core and profile verifiers check r, s in [1, n-1], R = [u1]G + [u2]Q != inf, and x_R mod n = r including x_R >= n."
+  covers "2fd12fe3-310c-4766-a40c-f2c901bd6ba8" digest "sha256-ears-utf8-v1:649515b5bea498aad3313469f9caa1b12c9d0e4158cd9d22f86d8b5eec77b129"
+end
+
+requirement Ecdsa014FourTargetDeterminism:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_profile_hex_json"
+  code_pin "../../../libs/silverfire_cat/vocab_bridge.mbt" sha256 "abf422753f08b2a5bcfcb59666da0f2bd23ee0248bdcc69758ac0a06625e246e" symbol "string_diagram_from_checked"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Canonical SHA-256 verdict digests across native, wasm, wasm-gc, and js must match byte-for-byte over the frozen 16-vector + 1,938-vector corpus"
+  x-release.requirement "ECDSA-014"
+  trace "qa-3roles.md#fm-q5--what-invalidates-the-portable-verification-corpus"
+  intent "Verification produces bit-identical outcomes and stable error codes across native, wasm, wasm-gc, and js targets for the frozen Wycheproof and tri-oracle corpus (SCR-008)."
+  covers "8243b990-4565-45f5-842f-f3957f007f6c" digest "sha256-ears-utf8-v1:0cd50eb7b1b81a9d2e87fbeefb4b5cfd171cef534080763412f1ed5bdd4a8d79"
+end
+
+requirement Ecdsa017FaultInjectionReplay:
+  trust NonUpgradableAssumptions
+  GIVEN A5_SingleFaultSelfVerify
+  status open
+  scope implementation
+  priority MUST
+  owner "custody library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "205c3b129c3525dacb4aa975d714e088ac1ff3e64425691ceed9d8b751cb6b2d" symbol "sign_prehashed"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "205c3b129c3525dacb4aa975d714e088ac1ff3e64425691ceed9d8b751cb6b2d" symbol "stored_public_key"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Four CRYPTO-Q4 fault mutants: faulted [k]G withheld; faulted d vs stored Q withheld; buggy recomputed-Q control releases; constant-k control demonstrates A5 boundary"
+  x-release.requirement "ECDSA-017"
+  trace "qa-3roles.md#crypto-q4--what-does-self_verify-verify-against-and-which-faults-pass-through-it"
+  intent "Post-sign self_verify checks against the stored authenticated PublicKey Q and an independent digest copy, withholding bytes on mismatch and documenting the A5 boundary."
+  covers "8658884e-04c1-4cda-9e49-74954552a74b" digest "sha256-ears-utf8-v1:870ca0a6e7192f34c6242cde80e4e55d19675cbef35a75a7be0e1dc25bbf0d77"
+end
+
+requirement Ecdsa020Cip49ProfileReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_secp256k1_cip49"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Typed Cip49VerifyOutcome separates Valid, InvalidSignature(HighSRejected/EquationFailed) -> Plutus False, and MalformedInputError -> Plutus builtin error"
+  x-release.requirement "ECDSA-020"
+  trace "profile-matrix.md#1-profile-matrix"
+  intent "Secp256k1Cip49 verifies 33-byte compressed pubkeys, 32-byte Prehashed32 digests, and 64-byte raw r||s signatures with strict on-curve checks and StrictLowS matching Cardano Plutus CIP-49."
+  covers "eef74a57-5b09-435b-9ad6-2d9f8d5beceb" digest "sha256-ears-utf8-v1:f67865b1fab765a6416953343079c00079edf2f5a4116fd7b7b9b6a637a2f565"
+end
+
+requirement Ecdsa024MultiOracleCorpusReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "ecdsa library"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "6b6cf254bf500559d74d80948928be66b7346df5bd915dcdfb73ab4558ec2e51" symbol "verify_profile"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "Frozen corpus SHA-256 fa95f0a8... pins OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle/Hogweed 4.0 (16 vectors + high-S divergence counts) plus 1,938 pinned Wycheproof v1 vectors across 4 targets"
+  x-release.requirement "ECDSA-024"
+  trace "../../../examples/oracles/ecdsa/frozen-corpus.json"
+  intent "Native verification and signing match OpenSSL 3.6.5 (nonce-type=1), libgcrypt 1.12.4 (rfc6979), Nettle/Hogweed 4.0 (P-256), and all 1,938 Wycheproof v1 vectors with explicit oracle divergence recording."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+-- ============================================================================
+-- Lane 5: Constant-Time Receipts & Honest `unsupported` Rows (`ct-receipt`)
+-- ============================================================================
+
+requirement Ecdsa004FermatInversionCt:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a7a23399b2537cdd9a063713d00a41209e6339393a2f6947f49042493" symbol "inv_ct"
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "d4033e4c40875044599e4ce3d71732ba0b24e1e1bd62211c7ba80bea1dea42a5" symbol "build_ct_receipt"
+  x-evidence.lane "ct-receipt"
+  x-evidence.control "Native ConstantTimeEvidenceReceipt on muninn aarch64 paired with deliberately leaky branch positive control triggering |t| > 4.5"
+  x-release.requirement "ECDSA-004"
+  trace "qa-3roles.md#crypto-q2--which-values-are-secret-and-can-moonbit-native-wipe-them-at-all"
+  intent "Secret-path Fermat modular inversion uses zero secret-dependent branches and zero / or % instructions, backed by a native crypto_core ConstantTimeEvidenceReceipt."
+  covers "c32f69c5-cdc6-4dbe-8171-f08a74886692" digest "sha256-ears-utf8-v1:1fe0c8cd3660e7d158406f1d18f598e72d6485cbf11824e76eded7d9e9899606"
+end
+
+requirement Ecdsa007FixedWindowScalarMulCt:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "965d6dfc8f4c7f33d45fad4c466b27a4242b4c6f1ac1b68a6b0589b982d2252b" symbol "scalar_mul_base_ct_secp256k1"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "3b67969243c2442e11e957066102d187fae6e93a7231752641068344f253d7d9" symbol "scalar_mul_base_ct_p256"
+  x-evidence.lane "ct-receipt"
+  x-evidence.control "Native ConstantTimeEvidenceReceipt covering ct_lookup_u256 and fixed-window [k]G table scan paired with leaky index-branch control triggering |t| > 4.5"
+  x-release.requirement "ECDSA-007"
+  trace "qa-3roles.md#crypto-q2--which-values-are-secret-and-can-moonbit-native-wipe-them-at-all"
+  intent "Fixed-window secret base-point scalar multiplication scans every table entry unconditionally with Choice masks and complete RCB addition under a native ConstantTimeEvidenceReceipt."
+  covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
+end
+
+requirement Ecdsa015PureMoonBitMemoryZeroization:
+  status blocked "Pure-MoonBit GC heap/stack Bytes values still lack a compiler-guaranteed zeroization primitive (honestly unsupported, never passed); native zeroization custody now lives at the C FFI scoped explicit_bzero secret arena boundary in libs/crypto_ffi/secret_arena.mbt (3,281/3,281 C + ASan/UBSan + 15/15 MoonBit native)."
+  scope implementation
+  priority SHOULD
+  owner "crypto_ffi maintainers"
+  due 2026-12-31
+  x-evidence.lane "ct-receipt"
+  x-evidence.verdict "unsupported"
+  x-ecdsa.crypto_q2 "honest-unsupported-zeroization"
+  x-release.requirement "ECDSA-015"
+  trace "qa-3roles.md#crypto-q2--which-values-are-secret-and-can-moonbit-native-wipe-them-at-all"
+  intent "Pure-MoonBit GC heap zeroization is explicitly unsupported; secret zeroization is provided exclusively by the native C FFI guarded mmap secret arena (Ecdsa015NativeFfiSecretArenaZeroization)."
+  note "Pure-MoonBit GC heap zeroization remains honestly blocked/unsupported. The shipped native zeroization custody boundary is libs/crypto_ffi/secret_arena.mbt (ScopedSecretBuffer with explicit_bzero, volatile readback check, and best-effort mlock), tracked separately in Ecdsa015NativeFfiSecretArenaZeroization."
+  covers "4fd3852c-1b74-4606-9998-27be4088e06e" digest "sha256-ears-utf8-v1:4410fa3681895291c005cbb0561c38e13c4b6b237726fda98ce823d233e2f1f1"
+end
+
+requirement Ecdsa015NativeFfiSecretArenaZeroization:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope implementation
+  priority MUST
+  owner "crypto_ffi maintainers"
+  role gap
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "473c645afe2b3121ea2392ba7083c750a2b47358fcbc3cbcb365e446447d99ca" symbol "wipe_free"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "473c645afe2b3121ea2392ba7083c750a2b47358fcbc3cbcb365e446447d99ca" symbol "secret_arena_wipe_all"
+  x-evidence.lane "ct-receipt"
+  x-evidence.control "Native C FFI ScopedSecretBuffer arena (libs/crypto_ffi/secret_arena.mbt) verified under 3,281/3,281 C + ASan/UBSan + 15/15 MoonBit native tests with explicit_bzero and volatile readback checks"
+  x-release.requirement "ECDSA-015"
+  trace "../../../libs/crypto_ffi/secret_arena.mbt"
+  intent "Native custody secret zeroization executes through the C FFI scoped explicit_bzero + mlock secret arena (libs/crypto_ffi/secret_arena.mbt), keeping pure-MoonBit GC heap zeroization explicitly separate and unsupported."
+  covers "4fd3852c-1b74-4606-9998-27be4088e06e" digest "sha256-ears-utf8-v1:4410fa3681895291c005cbb0561c38e13c4b6b237726fda98ce823d233e2f1f1"
+end
+
+requirement Ecdsa019NativeSigningCtPosture:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "205c3b129c3525dacb4aa975d714e088ac1ff3e64425691ceed9d8b751cb6b2d" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "d4033e4c40875044599e4ce3d71732ba0b24e1e1bd62211c7ba80bea1dea42a5" symbol "check_target_ct_supported"
+  x-evidence.lane "ct-receipt"
+  x-evidence.control "Target capability manifest gates native signing on TargetVerified ConstantTimeEvidenceReceipt with leaky positive control"
+  x-release.requirement "ECDSA-019"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-019-native-only-signing-posture--target-honesty"
+  intent "The target capability manifest advertises ECDSA signing as Supported on native only when backed by a native ConstantTimeEvidenceReceipt."
+  covers "84597be2-2d27-4d7d-8b97-1199fd2f89de" digest "sha256-ears-utf8-v1:cd214ec254ae4ae4fab28a6a2954a8ca7f2c64d57b979ff157e9dd875eff3193"
+end
+
+requirement Ecdsa019NonNativeSigningUnsupported:
+  status blocked "ECDSA signing on wasm, wasm-gc, and js targets is intentionally unsupported until target-specific constant-time evidence exists (SCR-002 / OOS-03)."
+  scope implementation
+  priority SHOULD
+  owner "cryptographic assurance"
+  due 2026-12-31
+  x-evidence.lane "ct-receipt"
+  x-evidence.verdict "unsupported"
+  x-ecdsa.targets "wasm,wasm-gc,js"
+  x-release.requirement "ECDSA-019"
+  trace "proposal.md#explicit-out-of-scope-ledger-g0"
+  intent "Non-native targets (wasm, wasm-gc, js) explicitly refuse unattested ECDSA signing and remain unsupported."
+  covers "84597be2-2d27-4d7d-8b97-1199fd2f89de" digest "sha256-ears-utf8-v1:cd214ec254ae4ae4fab28a6a2954a8ca7f2c64d57b979ff157e9dd875eff3193"
+end
+
+requirement Ecdsa024NativeCtReceipt:
+  trust NonUpgradableAssumptions
+  GIVEN A4_HardwareMicroarch
+  status open
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "d4033e4c40875044599e4ce3d71732ba0b24e1e1bd62211c7ba80bea1dea42a5" symbol "build_ct_receipt"
+  x-evidence.lane "ct-receipt"
+  x-evidence.control "crypto_core ConstantTimeEvidenceReceipt on muninn aarch64 covers ct_lookup_u256, Fermat inv, normalize_s, k<n compare, and U512 reductions + leaky branch control with |t| > 4.5"
+  x-release.requirement "ECDSA-024"
+  trace "specs/ecdsa/spec.md#requirement-ecdsa-024-multi-oracle-differential-testing-ct-receipt--non-upgradable-assumptions"
+  intent "Native ECDSA signing carries a crypto_core ConstantTimeEvidenceReceipt with documented hardware/compiler limitations and a detected leaky positive control."
+  covers "4ecb4088-868a-404d-8984-f969d9f20013" digest "sha256-ears-utf8-v1:8a246dc3a02c54866fd2e43a8bf9d37e0347e291659048acdad0f68196369324"
+end
+
+-- ============================================================================
+-- Pinned Quint Custody Model & 10 Negative Mutants (M1-M10)
+-- ============================================================================
+
+quint EcdsaCustody:
+  file "../../../models/quint/ecdsa_custody.qnt" sha256 "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df"
+  main ecdsa_custody
+  version "0.35.0"
+  checks invSingleDigestPerNonce, invCrashUnresolvedRetained, invRecordBeforeRelease, invGenerationFence, invMonotonicRetryIdx, invSelfVerifyStoredQBeforeRelease, invAliasExclusion, invPrehashedCapabilityGated, invKeyBoundToSingleCurve, invDigestImmutableAcrossSignAndVerify, invAll
+  witness witnessCleanRelease
+  mode simulation
+  bounds {max-steps=24, max-samples=2000, seed=67}
+  models invSingleDigestPerNonce Ecdsa016SingleDigestNonceModel
+  models invCrashUnresolvedRetained Ecdsa016CrashUnresolvedModel
+  models invRecordBeforeRelease Ecdsa016RecordBeforeReleaseModel
+  models invGenerationFence Ecdsa015GenerationFenceModel
+  models invMonotonicRetryIdx Ecdsa012ZeroComponentModel
+  models invSelfVerifyStoredQBeforeRelease Ecdsa017SelfVerifyModel
+  models invAliasExclusion Ecdsa015AliasExclusionModel
+  models invPrehashedCapabilityGated Ecdsa018PrehashedCapModel
+  models invKeyBoundToSingleCurve Ecdsa015SingleCurveKeyModel
+  models invDigestImmutableAcrossSignAndVerify Ecdsa016DigestImmutableModel
+  models invAll Ecdsa022QuintCustodyAll
+  conjunction invAll = invSingleDigestPerNonce, invCrashUnresolvedRetained, invRecordBeforeRelease, invGenerationFence, invMonotonicRetryIdx, invSelfVerifyStoredQBeforeRelease, invAliasExclusion, invPrehashedCapabilityGated, invKeyBoundToSingleCurve, invDigestImmutableAcrossSignAndVerify
+  mutant "M1: Omit digest binding from nonce reservation" file "../../../models/quint/ecdsa_custody_mutants/m1_omit_digest_binding.qnt" sha256 "b7359f720401f896487cc0a6d94ab88ea50e3f018df2abe1277fd5fcb22e8253" expect violates invSingleDigestPerNonce, invAll
+  mutant "M2: Clear unresolved reservation on restart" file "../../../models/quint/ecdsa_custody_mutants/m2_clear_unresolved_on_restart.qnt" sha256 "360923d7888f6ebddc1de964122da3d0f15e05ec158c7bc210a25996234c3011" expect violates invCrashUnresolvedRetained, invAll
+  mutant "M3: Release signature before durable journal record" file "../../../models/quint/ecdsa_custody_mutants/m3_release_before_record.qnt" sha256 "52717282221e14d63f80fb4a3f43b5727ba3a32fd020811adfba09c71175b51f" expect violates invRecordBeforeRelease, invAll
+  mutant "M4: Skip key-epoch generation fence" file "../../../models/quint/ecdsa_custody_mutants/m4_skip_generation_fence.qnt" sha256 "c94097b516ddd540e9860ae79fe0ab69957c17cc4b4443ff21b294da97b3a507" expect violates invGenerationFence, invAll
+  mutant "M5: Reuse retry_idx on same attempt" file "../../../models/quint/ecdsa_custody_mutants/m5_reuse_retry_idx.qnt" sha256 "7e03425fb3a11bc2ce3f93f693c81ff9119911c7e28fa812e28f6ad66a4b1469" expect violates invMonotonicRetryIdx, invAll
+  mutant "M6: Bypass self_verify or recompute Q from faulted d" file "../../../models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt" sha256 "da3bd05495b57a03cad2342fb07e95520c355d512617ccefe80512d0bdaa0115" expect violates invSelfVerifyStoredQBeforeRelease, invAll
+  mutant "M7: Treat handle alias as distinct physical key" file "../../../models/quint/ecdsa_custody_mutants/m7_alias_as_distinct_key.qnt" sha256 "63a0f358bdc540cbf48b15f9d63b24c501b54eba67e356ec800ca81c7cc7458b" expect violates invAliasExclusion, invAll
+  mutant "M8: Admit prehashed digest without PrehashedSignCap" file "../../../models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt" sha256 "76acba08ff6b127a30ef1f6c2382195fae9a637ede14b75740c1b15105638cb7" expect violates invPrehashedCapabilityGated, invAll
+  mutant "M9: Cross-curve key reuse on same scalar d" file "../../../models/quint/ecdsa_custody_mutants/m9_cross_curve_key_reuse.qnt" sha256 "483d5864b8d8ed0b74f827bd348887711a225d73d1437458f8fe5b04934fee1e" expect violates invKeyBoundToSingleCurve, invAll
+  mutant "M10: Digest TOCTOU mutation between derive_k and sign_core/self_verify" file "../../../models/quint/ecdsa_custody_mutants/m10_digest_toctou.qnt" sha256 "4968070dde39f75ca6b52c9c33c9a0b51181c4aa2ce5b67d0259bbb0b15e2e46" expect violates invDigestImmutableAcrossSignAndVerify, invAll
+end
+
+-- ============================================================================
+-- Lane-Partitioned Evidence Blocks (Strictly One Lane Per Backed Row — FM-Q2)
+-- ============================================================================
+
+evidence EvLean4AlgebraKernel:
+  kind x-ecdsa.lean4
+  label derived
+  tool lean4
+  trace "../../../spec/ecdsa_algebra_proofs.lean"
+  x-input.sha256 "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7"
+  backs Ecdsa005CompleteProjectiveAlg, Ecdsa010MalleabilityAndLowSAlgebra, Ecdsa013SignVerifyAlgebra, Ecdsa023Lean4AlgebraSoundness
+  note "Lean 4.35.0 lake build of spec/ecdsa_algebra_proofs.lean and spec/ProofAudit.lean checked 19 EcdsaAlgebra declarations (114/114 total in ProofAudit) with standard axioms [propext, Classical.choice, Quot.sound] and 0 sorry."
+end
+
+evidence EvQuintCustodySimulation:
+  kind model-check
+  label derived
+  tool quint
+  trace "../../../models/quint/ecdsa_custody.qnt"
+  x-input.sha256 "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df"
+  checks invSingleDigestPerNonce, invCrashUnresolvedRetained, invRecordBeforeRelease, invGenerationFence, invMonotonicRetryIdx, invSelfVerifyStoredQBeforeRelease, invAliasExclusion, invPrehashedCapabilityGated, invKeyBoundToSingleCurve, invDigestImmutableAcrossSignAndVerify, invAll
+  mode simulation
+  bounds {max-steps=24, max-samples=2000, seed=67}
+  backs Ecdsa012ZeroComponentModel, Ecdsa015GenerationFenceModel, Ecdsa015AliasExclusionModel, Ecdsa015SingleCurveKeyModel, Ecdsa016SingleDigestNonceModel, Ecdsa016CrashUnresolvedModel, Ecdsa016RecordBeforeReleaseModel, Ecdsa016DigestImmutableModel, Ecdsa017SelfVerifyModel, Ecdsa018PrehashedCapModel, Ecdsa022QuintCustodyAll
+  note "Quint 0.35.0 bounded custody model lane covering 10 invariants, 3 reachability witnesses, and 10/10 negative mutants M1-M10 killed. Does not replace implementation or hardness rows."
+end
+
+evidence EvMoonProveDualPrelude:
+  kind x-ecdsa.moon-prove
+  label derived
+  tool moon-prove
+  trace "receipts/proofs-crypto.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt "receipts/proofs-crypto.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt-sha256 "e2270d45a7015151cf818dfb769caf48c64b7521633198adb9e5d9748bff775c"
+  x-receipt.machine-int-policy "receipts/proofs-crypto.machine-int.policy.json"
+  x-receipt.machine-int-policy-sha256 "920f80cbb420e29f91bf196679db03dd9009660c36d7f351194c7ca677c0dace"
+  x-receipt.default-policy "receipts/proofs-crypto.default.policy.json"
+  x-receipt.default-policy-sha256 "a7df3dd32af598baa9fa176ed69e0087640f9824141e5b05a37b535a89e37d74"
+  x-receipt.default-receipt "receipts/proofs-crypto.default.proof-receipt.json"
+  x-receipt.default-receipt-sha256 "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553"
+  backs Ecdsa002TypeSeparation, Ecdsa003LimbCarryContracts, Ecdsa007CtLookupBounds, Ecdsa008DerCursorGuard, Ecdsa010LowSBoundContract, Ecdsa012RetryFenceContract, Ecdsa021DualPreludeProofReceipts
+  note "Dual-prelude (default and machine-int) moon prove receipts for proofs/crypto verified via mars1 verify-proof-receipt with ok=true, 30/30 goals on both preludes (including mont_fe9_kernels.mbt), live contracted-symbol completeness verified, 0 rejections, and strict cross-prelude swap rejection."
+end
+
+evidence EvOracleReplayFourTarget:
+  kind conformance
+  label derived
+  tool moon-test
+  trace "../../../examples/oracles/ecdsa/frozen-corpus.json"
+  x-input.sha256 "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
+  x-curve-params.sha256 "9b77bf82e9e29e75c8b77932998c629264f87420bb03017dc2d42640d8897b5d"
+  x-determinism.four-target-sha256 "e65dc387bde5ae84c16c907f7d0a6c1c6117c43924f28b4e4d2f1ec6da28bc15"
+  x-packages.shipped "libs/crypto_codec,libs/crypto_field,libs/crypto_curve,libs/crypto_ecdsa"
+  backs Ecdsa001PinnedDomainParams, Ecdsa003UnboundedReferenceReplay, Ecdsa004FermatChainOracle, Ecdsa005ProjectiveExhaustiveReplay, Ecdsa006Sec1PubkeyValidation, Ecdsa008Bip66StrictDerReplay, Ecdsa009P1363CodecReplay, Ecdsa010ProfileLowSAdjudication, Ecdsa011Rfc6979KatReplay, Ecdsa012ZeroComponentSeamReplay, Ecdsa013PureVerifyReplay, Ecdsa014FourTargetDeterminism, Ecdsa017FaultInjectionReplay, Ecdsa020Cip49ProfileReplay, Ecdsa024MultiOracleCorpusReplay
+  note "Shipped libs/crypto_codec, libs/crypto_field, libs/crypto_curve, and libs/crypto_ecdsa passed 1,938/1,938 Wycheproof v1 vectors, 16 tri-oracle vectors (OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle/Hogweed 4.0), and exhaustive E(F_79) checks with identical 4-target (native, wasm, wasm-gc, js) digest e65dc387bde5ae84c16c907f7d0a6c1c6117c43924f28b4e4d2f1ec6da28bc15."
+end
+
+evidence EvNativeCtReceipt:
+  kind x-ecdsa.ct-receipt
+  label derived
+  tool crypto-core-ct
+  trace "receipts/ecdsa-native-ct-receipt.json"
+  x-receipt.sha256 "43417ea71e7863689754302abe88c56e0a86b9e6661ce10d5307615ab6f0633e"
+  x-receipt.verdict "Admitted"
+  x-receipt.tier "TargetVerified"
+  backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt
+  note "Native aarch64 ConstantTimeEvidenceReceipt Admitted (TargetVerified), plus native C FFI explicit_bzero secret arena in libs/crypto_ffi/secret_arena.mbt (C -O2 + ASan/UBSan + MoonBit native). Pure-MoonBit GC heap zeroization (Ecdsa015PureMoonBitMemoryZeroization) and wasm/wasm-gc/js signing (Ecdsa019NonNativeSigningUnsupported) remain explicitly unsupported."
+end
+
+-- ============================================================================
+-- P0-Hardened Fast Field/Curve Pins & Implementation-Proof Lanes (bv_decide + llvm_ct_smt)
+-- ============================================================================
+
+requirement Ecdsa003SilverfireFieldBvProof:
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  code_pin "../../../libs/crypto_field/fe9.mbt" sha256 "ac5d95ddb2a949847a617ba3923d0b1106f52d731b4644fe98fc1f8015ba4f8f" symbol "fe9_secp_mul"
+  code_pin "../../../libs/crypto_curve/fast_secp256k1.mbt" sha256 "a6a9bf3019f68298ec5b47cd223fb8b128cfc640434d9d1d50efdba18c8b7426" symbol "verify_x_matches_r_secp256k1"
+  code_pin "../../../libs/crypto_curve/fast_p256.mbt" sha256 "704816fae12aacfd8f300d1e5513516078c43cea83e7df06d6fdcf47f28324cb" symbol "verify_x_matches_r_p256"
+  x-evidence.lane "lean_bv_decide"
+  x-release.requirement "ECDSA-003"
+  trace "receipts/formal-bridge-impl-receipt.json#SF-BV-FE9-LIMB29-BOUND"
+  subject a : `BitVec 64`
+  subject b : `BitVec 64`
+  WHERE limb29_bounds : `a < (1#64 <<< 29) ∧ b < (1#64 <<< 29)`
+  THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `9#66 * (0#2 ++ ((0#35 ++ a.truncate 29) * (0#35 ++ b.truncate 29))) < (1#66 <<< 64)`
+  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  witness `SF-BV-FE9-LIMB29-BOUND`
+  drop limb29_bounds `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
+  covers "a1d3a667-8011-4547-bb7a-f755736f79c2" digest "sha256-ears-utf8-v1:5621e32dc59863d2618b90115dfe381cca0c26f1f99e292f204b51edd009d4b2"
+end
+
+requirement Ecdsa007LlvmCtRelationalSmt:
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  code_pin "../../../libs/crypto_field/fe9.mbt" sha256 "ac5d95ddb2a949847a617ba3923d0b1106f52d731b4644fe98fc1f8015ba4f8f" symbol "fe9_eq_mask"
+  x-evidence.lane "llvm_ct_smt"
+  x-release.requirement "ECDSA-007"
+  trace "receipts/formal-bridge-impl-receipt.json#SF-CT-FE9-EQ-MASK-Z3"
+  subject s1 : `BitVec 64`
+  subject s2 : `BitVec 64`
+  WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
+  THE `sf_fe9_eq_mask` SHALL PROVE `obs_trace s1 = obs_trace s2`
+  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  witness `SF-CT-FE9-EQ-MASK-CVC5`
+  drop no_secret_branch `SF-CT-NEG-LEAKY-Z3`
+  covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
+end
+
+evidence EvEcdsaLeanBuildAudit:
+  kind x-lean.audit
+  label derived
+  tool lean
+  file "../../../spec/receipts/lean-build-receipt.json" sha256 "0b4fde9f82093762ca0f784a06d9e16ef5f3ff450b887bf9b2ce0322e5e0fec2"
+  backs Ecdsa023Lean4AlgebraSoundness
+  note "Pinned Lean 4.35.0 spec/ build and ProofAudit kernel axiom receipt (allowedAxioms = [propext, Classical.choice, Quot.sound], sorry_count = 0)."
+end
+
+evidence EvSilverfireFieldBvProofs:
+  kind lean_bv_decide
+  label derived
+  tool lean_bv_decide
+  file "../../../spec/silverfire_field_bv_proofs.lean" sha256 "1e920e5bddce8f43a417045b07bf801f325990bdc9d36f58caf2b47d42fbb26d"
+  backs Ecdsa003SilverfireFieldBvProof
+  note "Lean 4.35.0 kernel-only field and bitvector arithmetic proof suite in spec/silverfire_field_bv_proofs.lean covering Nat/omega 18-limb fe9 multiplication overflow bounds (secp256k1_fe9_mul_no_u64_overflow + tightness witness), P-256 Solinas folding, Montgomery REDC soundness, and kernel-only BitVec 64 ct_select_u64/adc/sbb exactness (0 sorryAx, 0 native bv_decide axioms)."
+end
+
+evidence EvFormalBridgeLlvmCtSmt:
+  kind llvm_ct_smt
+  label derived
+  tool llvm_ct_smt
+  file "receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  backs Ecdsa007LlvmCtRelationalSmt
+  note "Formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): 10/10 Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_adc_u64_val, sf_fe9_eq_mask, sf_fe9_limb29_mul_fold, sf_branch_on_flag) plus 6/6 refuted negative controls; does not prove compiled MoonBit native binaries or Fe9Table::ct_lookup_comb_pair."
+end

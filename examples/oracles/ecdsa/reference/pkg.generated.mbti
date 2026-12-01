@@ -1,0 +1,177 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ecdsa_reference_oracle"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn add_affine(RefCurve, RefPoint, RefPoint) -> RefPoint
+
+pub fn bigint_to_bytes_be(@bigint.BigInt, Int32) -> Bytes
+
+pub fn bigint_to_hex(@bigint.BigInt, Int32) -> String
+
+pub fn bits2int(Bytes, Int32) -> @bigint.BigInt
+
+pub fn bits2octets(Bytes, @bigint.BigInt, Int32, Int32) -> Bytes
+
+pub fn bytes_to_bigint_be(Bytes) -> @bigint.BigInt
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn concat_bytes(Array[Bytes]) -> Bytes
+
+pub fn decode_sec1_point(RefCurve, Bytes) -> RefPoint?
+
+pub fn decompress_point(RefCurve, Byte, @bigint.BigInt) -> RefPoint?
+
+pub fn derive_k_ref(RefCurve, @bigint.BigInt, Bytes, Int32) -> @bigint.BigInt
+
+pub fn derive_k_ref_with_stats(RefCurve, @bigint.BigInt, Bytes, Int32) -> (@bigint.BigInt, Int32)
+
+pub fn double_affine(RefCurve, RefPoint) -> RefPoint
+
+pub fn encode_compressed(RefCurve, RefPoint) -> Bytes?
+
+pub fn encode_uncompressed(RefCurve, RefPoint) -> Bytes?
+
+pub fn forge_prehashed_ecdsa(RefCurve, RefPoint, @bigint.BigInt, @bigint.BigInt, normalize_low_s? : Bool) -> (@bigint.BigInt, @bigint.BigInt, @bigint.BigInt)?
+
+pub fn hash_to_z(RefCurve, Bytes) -> @bigint.BigInt
+
+pub fn hex_to_bigint(String) -> @bigint.BigInt
+
+pub fn hex_to_bytes(String) -> Bytes?
+
+pub fn hmac_sha256(Bytes, Bytes) -> Bytes
+
+pub fn int2octets(@bigint.BigInt, Int32) -> Bytes
+
+pub fn is_on_curve(RefCurve, RefPoint) -> Bool
+
+pub fn mod_inv(@bigint.BigInt, @bigint.BigInt) -> @bigint.BigInt?
+
+pub fn mod_pos(@bigint.BigInt, @bigint.BigInt) -> @bigint.BigInt
+
+pub fn mod_pow(@bigint.BigInt, @bigint.BigInt, @bigint.BigInt) -> @bigint.BigInt
+
+pub fn neg_affine(RefCurve, RefPoint) -> RefPoint
+
+pub fn rcb_add(RefCurve, RefProjPoint, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_add_a0(RefCurve, RefProjPoint, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_add_a_minus_3(RefCurve, RefProjPoint, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_add_mixed(RefCurve, RefProjPoint, @bigint.BigInt, @bigint.BigInt) -> RefProjPoint
+
+pub fn rcb_add_mixed_a0(RefCurve, RefProjPoint, @bigint.BigInt, @bigint.BigInt) -> RefProjPoint
+
+pub fn rcb_add_mixed_a_minus_3(RefCurve, RefProjPoint, @bigint.BigInt, @bigint.BigInt) -> RefProjPoint
+
+pub fn rcb_double(RefCurve, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_double_a0(RefCurve, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_double_a_minus_3(RefCurve, RefProjPoint) -> RefProjPoint
+
+pub fn rcb_scalar_mul(RefCurve, @bigint.BigInt, RefProjPoint) -> RefProjPoint
+
+pub fn recover_priv_from_nonce_reuse(@bigint.BigInt, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt) -> Array[(@bigint.BigInt, @bigint.BigInt)]
+
+pub fn recover_verified_priv_from_nonce_reuse(RefCurve, RefPoint, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt) -> (@bigint.BigInt, @bigint.BigInt)?
+
+pub fn scalar_mul_affine(RefCurve, @bigint.BigInt, RefPoint) -> RefPoint
+
+pub fn secp256k1() -> RefCurve
+
+pub fn secp256r1() -> RefCurve
+
+pub fn sha256(Bytes) -> Bytes
+
+pub fn sha256_utf8(String) -> Bytes
+
+pub fn sign_ref(RefCurve, @bigint.BigInt, Bytes, Bool) -> Result[RefSignature, SignError]
+
+pub fn sign_with_k_ref(RefCurve, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, Bool) -> Result[RefSignature, SignError]
+
+pub fn toy_f79_b7() -> RefCurve
+
+pub fn verify_hash_ref(RefCurve, RefPoint, Bytes, @bigint.BigInt, @bigint.BigInt, SignaturePolicy) -> Bool
+
+pub fn verify_z_ref(RefCurve, RefPoint, @bigint.BigInt, @bigint.BigInt, @bigint.BigInt, SignaturePolicy) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct RefCurve {
+  name : String
+  p : @bigint.BigInt
+  n : @bigint.BigInt
+  a : @bigint.BigInt
+  b : @bigint.BigInt
+  b3 : @bigint.BigInt
+  gx : @bigint.BigInt
+  gy : @bigint.BigInt
+  half_n : @bigint.BigInt
+  qlen_bits : Int32
+  rlen_bytes : Int32
+}
+pub fn RefCurve::generator(Self) -> RefPoint
+pub fn RefCurve::is_a_minus_3(Self) -> Bool
+pub fn RefCurve::is_a_zero(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefPoint {
+  Infinity
+  Affine(@bigint.BigInt, @bigint.BigInt)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RefProjPoint {
+  x : @bigint.BigInt
+  y : @bigint.BigInt
+  z : @bigint.BigInt
+}
+pub fn RefProjPoint::from_affine(RefPoint) -> Self
+pub fn RefProjPoint::infinity() -> Self
+pub fn RefProjPoint::is_valid_on_curve(Self, RefCurve) -> Bool
+pub fn RefProjPoint::scale(Self, RefCurve, @bigint.BigInt) -> Self
+pub fn RefProjPoint::to_affine(Self, RefCurve) -> RefPoint?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RefSignature {
+  r : @bigint.BigInt
+  s : @bigint.BigInt
+  s_rfc6979 : @bigint.BigInt
+  s_low : @bigint.BigInt
+  s_high : @bigint.BigInt
+  was_high_s : Bool
+  k : @bigint.BigInt
+  rx : @bigint.BigInt
+  ry : @bigint.BigInt
+  retry_idx : Int32
+  drbg_rejected_candidates : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignError {
+  InvalidPrivateKey
+  InvalidNonce
+  ZeroR
+  ZeroS
+  RetryBudgetExceeded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignaturePolicy {
+  AllowHighS
+  StrictLowS
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,152 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "selune/site_verify"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn collect_probe_assets(SiteManifest, Array[String], Bool) -> Array[String]
+
+pub fn compare_str_lex(String, String) -> Int32
+
+pub let default_lab_exclude_dirs : Array[String]
+
+pub let default_lab_min_contrast : Double
+
+pub let default_max_aspect_delta : Double
+
+pub let default_min_svg_font_px : Double
+
+pub let default_min_svg_scale : Double
+
+pub fn default_site_manifest() -> SiteManifest
+
+pub let doc_pages : Array[String]
+
+pub fn encode_string_array_json(Array[String]) -> String
+
+pub fn evaluate_asset_probes(String) -> (Int32, Array[String])
+
+pub fn evaluate_site_audit(String, String, Int32) -> GateSummary
+
+pub fn evaluate_site_audit_for_manifest(String, String, Int32, SiteManifest, Array[String]) -> GateSummary
+
+pub fn evaluate_svg_visual_gate(SvgVisualTelemetry, SvgVisualPolicy) -> SvgVisualGateResult
+
+pub fn format_svg_telemetry_line(SvgVisualTelemetry) -> String
+
+pub fn is_allowed_local_url(String, String) -> Bool
+
+pub let js_modules : Array[String]
+
+pub fn load_site_manifest_or_default(String?) -> SiteManifest raise ManifestError
+
+pub let manifest_filename : String
+
+pub fn parse_css_rgb(String) -> (Int32, Int32, Int32)
+
+pub fn parse_site_manifest(String) -> SiteManifest raise ManifestError
+
+pub fn parse_string_array_json(String) -> Array[String] raise ManifestError
+
+pub fn parse_svg_visual_telemetry(String, Map[String, @json.Json]) -> SvgVisualTelemetry
+
+pub fn relative_luminance((Int32, Int32, Int32)) -> Double
+
+pub let required_assets : Array[String]
+
+pub fn resolve_lab_pages(SiteManifest, Array[String]) -> Array[String]
+
+pub fn status_is_error(Int32) -> Bool
+
+pub fn status_is_ok_asset(Int32, Int32) -> Bool
+
+pub fn viewport_overflows(Int32, Int32) -> Bool
+
+pub fn wcag_contrast_ratio(String, String) -> Double
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ManifestError {
+  ManifestError(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct GateSummary {
+  passed : Bool
+  pages_checked : Int32
+  assets_checked : Int32
+  console_errors : Int32
+  page_errors : Int32
+  http_errors : Int32
+  external_requests : Int32
+  failed_requests : Int32
+  overflow_count : Int32
+  svg_visual_failures : Int32
+  svg_reports : Array[SvgVisualTelemetry]
+  failures : Array[String]
+  warnings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LabDiscoveryConfig {
+  auto_discover : Bool
+  exclude_dirs : Array[String]
+  entries : Array[String]
+  min_contrast : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SiteManifest {
+  schema_version : Int32
+  doc_pages : Array[String]
+  js_modules : Array[String]
+  required_assets : Array[String]
+  labs : LabDiscoveryConfig
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SvgVisualGateResult {
+  passed : Bool
+  telemetry : SvgVisualTelemetry
+  failures : Array[String]
+  warnings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SvgVisualPolicy {
+  min_reflow_scale : Double
+  max_aspect_delta : Double
+  min_effective_font_px : Double
+  enforce_scale_without_reflow_attr : Bool
+}
+pub fn SvgVisualPolicy::strict() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SvgVisualTelemetry {
+  page : String
+  svg_count : Int32
+  reflow_svg_count : Int32
+  text_count : Int32
+  bad_viewbox_count : Int32
+  non_uniform_aspect_count : Int32
+  shrunk_reflow_svg_count : Int32
+  min_svg_scale : Double
+  min_effective_font_px : Double
+  tiny_text_count : Int32
+  svg_text_overlaps : Int32
+  svg_clipped_texts : Int32
+  duplicate_dom_ids : Int32
+  broken_svg_refs : Int32
+  csp_violations : Int32
+  missing_role_or_title : Int32
+  details : Array[String]
+}
+pub fn SvgVisualTelemetry::empty(String) -> Self
+
+// Type aliases
+
+// Traits

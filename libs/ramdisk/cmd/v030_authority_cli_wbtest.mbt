@@ -1299,3 +1299,417 @@ test "v030_cli_rb02_kg_ingest_vs_migrate_cutover_serialized_no_post_marker_write
     }
   }
 }
+
+///|
+test "ux_global_state_dir_placement_before_between_after_identical" {
+  let sd = "/tmp/selune-ux-state-dir"
+
+  // 1. `ca init`: BEFORE, BEFORE(=), BETWEEN, AFTER, AFTER(=)
+  let ca_before = parse_cli_args(["--state-dir", sd, "ca", "init", "--json"])
+  let ca_before_eq = parse_cli_args(["--state-dir=" + sd, "ca", "init", "--json"])
+  let ca_between = parse_cli_args(["ca", "--state-dir", sd, "init", "--json"])
+  let ca_between_eq = parse_cli_args(["ca", "--state-dir=" + sd, "init", "--json"])
+  let ca_after = parse_cli_args(["ca", "init", "--state-dir", sd, "--json"])
+  let ca_after_eq = parse_cli_args(["ca", "init", "--json", "--state-dir=" + sd])
+  assert_eq(ca_before, ca_after)
+  assert_eq(ca_before_eq, ca_after)
+  assert_eq(ca_between, ca_after)
+  assert_eq(ca_between_eq, ca_after)
+  assert_eq(ca_after_eq, ca_after)
+
+  // 2. `tenant bootstrap` nested subcommand
+  let tb_before = parse_cli_args([
+    "--state-dir", sd, "tenant", "bootstrap", "--tenant", "t1", "--workspace",
+    "ws1", "--ssd-only",
+  ])
+  let tb_between = parse_cli_args([
+    "tenant", "--state-dir", sd, "bootstrap", "--tenant", "t1", "--workspace",
+    "ws1", "--ssd-only",
+  ])
+  let tb_after = parse_cli_args([
+    "tenant", "bootstrap", "--tenant", "t1", "--workspace", "ws1", "--ssd-only",
+    "--state-dir", sd,
+  ])
+  assert_eq(tb_before, tb_after)
+  assert_eq(tb_between, tb_after)
+
+  // 3. `kg sync-cell` and top-level `sync` produce IDENTICAL AST in all positions!
+  let sync_before = parse_cli_args([
+    "--state-dir", sd, "sync", "--workspace", "ws-ecdsa", "--cell-id", "cell-04",
+    "--wave", "w1", "--status", "passed", "--artifact", "libs/cli/cli.mbt",
+    "--receipt", "sha256:abcd", "--timestamp", "1700000000000", "--json",
+  ])
+  let sync_after = parse_cli_args([
+    "sync", "--workspace", "ws-ecdsa", "--cell-id", "cell-04", "--wave", "w1",
+    "--status", "passed", "--artifact", "libs/cli/cli.mbt", "--receipt",
+    "sha256:abcd", "--timestamp", "1700000000000", "--state-dir=" + sd, "--json",
+  ])
+  let kg_sync_between = parse_cli_args([
+    "kg", "--state-dir", sd, "sync-cell", "--workspace", "ws-ecdsa", "--cell-id",
+    "cell-04", "--wave", "w1", "--status", "passed", "--artifact",
+    "libs/cli/cli.mbt", "--receipt", "sha256:abcd", "--timestamp",
+    "1700000000000", "--json",
+  ])
+  assert_eq(sync_before, sync_after)
+  assert_eq(kg_sync_between, sync_after)
+
+  // 4. `migrate cutover` and `daemon serve` between subcommand tokens
+  let mig_between = parse_cli_args(["migrate", "--state-dir", sd, "cutover"])
+  let mig_after = parse_cli_args(["migrate", "cutover", "--state-dir", sd])
+  assert_eq(mig_between, mig_after)
+
+  let dmn_between = parse_cli_args([
+    "daemon", "--state-dir=" + sd, "serve", "--socket", "/tmp/d.sock",
+  ])
+  let dmn_after = parse_cli_args([
+    "daemon", "serve", "--socket", "/tmp/d.sock", "--state-dir", sd,
+  ])
+  assert_eq(dmn_between, dmn_after)
+
+  // 5. Idempotent duplicate identical `--state-dir` succeeds; conflicting fails closed!
+  let dup_same = parse_cli_args([
+    "--state-dir", sd, "ca", "init", "--state-dir=" + sd, "--json",
+  ])
+  assert_eq(dup_same, ca_after)
+  assert_true(
+    parse_cli_args(["--state-dir", sd, "ca", "init", "--state-dir", "/tmp/other"])
+    is Err(InvalidInput(_)),
+  )
+
+  // 6. Relative path, traversal, and missing value rejected fail-closed!
+  assert_true(
+    parse_cli_args(["--state-dir", "rel/path", "ca", "init"])
+    is Err(InvalidInput(_)),
+  )
+  assert_true(
+    parse_cli_args(["--state-dir", "/tmp/../etc", "ca", "init"])
+    is Err(InvalidInput(_)),
+  )
+  assert_true(
+    parse_cli_args(["ca", "init", "--state-dir"]) is Err(InvalidInput(_)),
+  )
+
+  // 7. Literal `--state-dir` inside free-text flag value is NOT hoisted!
+  let pin_res = parse_cli_args([
+    "context", "pin", "--workspace", "ws1", "--record-id", "rec1", "--title",
+    "--state-dir", "--body", "safe body", "--owner-ack", "tok1",
+  ])
+  assert_true(pin_res is Ok(ContextPin(title="--state-dir", ..)))
+}
+
+///|
+test "ux_global_state_dir_end_to_end_run_cli_v030_and_v02" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-ux-e2e-" + tag
+  let sd = root + "/state"
+  let prev_state = cli_state_root_override.val
+  cli_state_root_override.val = ""
+  defer {
+    cli_state_root_override.val = prev_state
+    v030_rm_tmp_tree(root)
+  }
+
+  // `ca init` with `--state-dir` BEFORE subcommand
+  let init_out = run_cli(["--state-dir", sd, "ca", "init", "--json"])
+  assert_eq(init_out.exit_code, 0, msg=init_out.stderr)
+  let init_fp = v030_extract_json_str(init_out.stdout, "anchor_fingerprint")
+  assert_true(init_fp.length() == 64)
+
+  // `ca status` with `--state-dir=...` BETWEEN subcommand tokens
+  let st_out = run_cli(["ca", "--state-dir=" + sd, "status", "--json"])
+  assert_eq(st_out.exit_code, 0, msg=st_out.stderr)
+  assert_eq(v030_extract_json_str(st_out.stdout, "anchor_fingerprint"), init_fp)
+
+  // `sync` with `--state-dir` BEFORE subcommand writes into `sd/workspaces/...`
+  let sync_out = run_cli([
+    "--state-dir", sd, "sync", "--workspace", "ws-ux", "--cell-id", "cell-04",
+    "--wave", "wave-1", "--status", "passed", "--timestamp", "1700000001000",
+    "--json",
+  ])
+  assert_eq(sync_out.exit_code, 0, msg=sync_out.stderr)
+  assert_eq(v030_extract_json_num(sync_out.stdout, "generation"), Some(1L))
+  let expected_ssd = @ramdisk.path_join(
+    @ramdisk.path_join(@ramdisk.path_join(sd, "workspaces"), "ws-ux"),
+    "kg.sqlite",
+  )
+  assert_true(@ramdisk.is_file(expected_ssd))
+
+  // `kg query` with `--state-dir` BETWEEN `kg` and `query` reads from `sd`!
+  let q_out = run_cli([
+    "kg", "--state-dir", sd, "query", "--workspace", "ws-ux", "--kind",
+    "neighborhood", "--node", "cell:wave-1:cell-04", "--json",
+  ])
+  assert_eq(q_out.exit_code, 0, msg=q_out.stderr)
+  assert_true(q_out.stdout.contains("wave:wave-1"))
+}
+
+///|
+test "ux_kg_sync_cell_idempotent_deterministic_and_queryable" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-ux-sync-idem-" + tag
+  let sd = root + "/state"
+  let ws = "ws-sync-idem"
+  let prev_state = cli_state_root_override.val
+  cli_state_root_override.val = ""
+  defer {
+    cli_state_root_override.val = prev_state
+    v030_rm_tmp_tree(root)
+  }
+
+  // First sync (explicit timestamp, unsorted & duplicate artifacts/receipts)
+  let r1 = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "ecdsa-w1", "--status", "running", "--artifact", "b/file.mbt",
+    "--artifact", "a/file.mbt", "--artifact", "b/file.mbt", "--receipt",
+    "sha256:2222", "--receipt", "sha256:1111", "--timestamp", "1700000005000",
+    "--summary", "running verification", "--json",
+  ])
+  assert_eq(r1.exit_code, 0, msg=r1.stderr)
+  assert_eq(v030_extract_json_bool(r1.stdout, "idempotent_replay"), Some(false))
+  assert_eq(v030_extract_json_num(r1.stdout, "generation"), Some(1L))
+  let dig1 = v030_extract_json_str(r1.stdout, "graph_digest")
+  let sdig1 = v030_extract_json_str(r1.stdout, "sync_digest")
+  assert_true(dig1.length() == 64)
+
+  // Repeat via `kg sync-cell` with different flag ordering -> IDEMPOTENT REPLAY!
+  let r2 = run_cli([
+    "kg", "sync-cell", "--workspace", ws, "--cell-id", "cell-04", "--wave",
+    "ecdsa-w1", "--status", "running", "--artifact", "a/file.mbt", "--artifact",
+    "b/file.mbt", "--receipt", "sha256:1111", "--receipt", "sha256:2222",
+    "--timestamp", "1700000005000", "--summary", "running verification",
+    "--state-dir", sd, "--json",
+  ])
+  assert_eq(r2.exit_code, 0, msg=r2.stderr)
+  assert_eq(v030_extract_json_bool(r2.stdout, "idempotent_replay"), Some(true))
+  assert_eq(v030_extract_json_num(r2.stdout, "generation"), Some(1L))
+  assert_eq(v030_extract_json_str(r2.stdout, "graph_digest"), dig1)
+  assert_eq(v030_extract_json_str(r2.stdout, "sync_digest"), sdig1)
+
+  // Status update (`running` -> `passed`) WITHOUT `--timestamp`: advances gen 1 -> 2,
+  // and second identical call WITHOUT `--timestamp` is STILL an idempotent replay!
+  let r3 = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "ecdsa-w1", "--status", "passed", "--artifact", "a/file.mbt",
+    "--receipt", "sha256:3333", "--summary", "all green", "--json",
+  ])
+  assert_eq(r3.exit_code, 0, msg=r3.stderr)
+  assert_eq(v030_extract_json_bool(r3.stdout, "idempotent_replay"), Some(false))
+  assert_eq(v030_extract_json_num(r3.stdout, "generation"), Some(2L))
+  let dig2 = v030_extract_json_str(r3.stdout, "graph_digest")
+  assert_true(dig2 != dig1)
+
+  let r4 = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "ecdsa-w1", "--status", "passed", "--artifact", "a/file.mbt",
+    "--receipt", "sha256:3333", "--summary", "all green", "--json",
+  ])
+  assert_eq(r4.exit_code, 0, msg=r4.stderr)
+  assert_eq(v030_extract_json_bool(r4.stdout, "idempotent_replay"), Some(true))
+  assert_eq(v030_extract_json_num(r4.stdout, "generation"), Some(2L))
+  assert_eq(v030_extract_json_str(r4.stdout, "graph_digest"), dig2)
+
+  // Verify SQLite integrity, schema, digest parity, and clean single `status=passed` prop!
+  let ssd_path = @ramdisk.path_join(
+    @ramdisk.path_join(@ramdisk.path_join(sd, "workspaces"), ws),
+    "kg.sqlite",
+  )
+  let db = @ramdisk.sql_open(ssd_path, read_only=true).unwrap()
+  defer db.close()
+  assert_eq(cli_query_pragma_text(db, "PRAGMA integrity_check;").unwrap(), "ok")
+  @ramdisk.kg_verify_schema(db).unwrap()
+  assert_eq(@ramdisk.compute_graph_digest(db, ws).unwrap(), dig2)
+  let st = db
+    .prepare(
+      "SELECT prop_value FROM ont_entity_props WHERE workspace_id = ?1 AND entity_id = ?2 AND prop_name = 'status';",
+    )
+    .unwrap()
+  let _ = st.bind_text(1, ws)
+  let _ = st.bind_text(2, "cell:ecdsa-w1:cell-04")
+  let statuses : Array[String] = []
+  while st.step() == @ramdisk.SQLITE_ROW {
+    statuses.push(st.col_text(0))
+  }
+  st.finalize()
+  assert_eq(statuses, ["passed"])
+
+  // Query by ontology class `CellRun`
+  let qc = run_cli([
+    "--state-dir", sd, "kg", "query", "--workspace", ws, "--kind", "class",
+    "--class", "CellRun", "--json",
+  ])
+  assert_eq(qc.exit_code, 0, msg=qc.stderr)
+  assert_true(qc.stdout.contains("cell:ecdsa-w1:cell-04"))
+}
+
+///|
+test "ux_kg_sync_cell_preserves_existing_domain_graph" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-ux-preserve-" + tag
+  let sd = root + "/state"
+  let kg_in = root + "/domain.json"
+  let ws = "ws-domain-plus-cell"
+  let prev_state = cli_state_root_override.val
+  cli_state_root_override.val = ""
+  defer {
+    cli_state_root_override.val = prev_state
+    v030_rm_tmp_tree(root)
+  }
+
+  @ramdisk.mkdir_p(root, mode=0o700).unwrap()
+  let domain_doc =
+    #|{
+    #|  "ontology_version": 1,
+    #|  "classes": [{"class_id": "Module", "rank_cert": 1}],
+    #|  "relations": [{"rel_name": "imports", "domain_class": "Module", "range_class": "Module"}],
+    #|  "nodes": [
+    #|    {"node_id": "mod:ecdsa", "label": "ECDSA Core", "classes": ["Module"]},
+    #|    {"node_id": "mod:secp256k1", "label": "secp256k1 Curve", "classes": ["Module"]}
+    #|  ],
+    #|  "edges": [{"src_id": "mod:ecdsa", "rel": "imports", "dst_id": "mod:secp256k1"}]
+    #|}
+  @service.fs_atomic_write(kg_in, @utf8.encode(domain_doc[:]), 0o600).unwrap()
+
+  let ing = run_cli([
+    "--state-dir", sd, "kg", "ingest", "--workspace", ws, "--input", kg_in,
+    "--json",
+  ])
+  assert_eq(ing.exit_code, 0, msg=ing.stderr)
+  assert_eq(v030_extract_json_num(ing.stdout, "generation"), Some(1L))
+
+  let syn = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "wave-ecdsa", "--status", "passed", "--artifact",
+    "libs/ramdisk/cmd/kg_sync_cell.mbt", "--json",
+  ])
+  assert_eq(syn.exit_code, 0, msg=syn.stderr)
+  assert_eq(v030_extract_json_num(syn.stdout, "generation"), Some(2L))
+
+  // Pre-existing domain graph AND newly synced cell subgraph MUST both exist!
+  let q_dom = run_cli([
+    "--state-dir", sd, "kg", "query", "--workspace", ws, "--kind",
+    "neighborhood", "--node", "mod:ecdsa", "--json",
+  ])
+  assert_eq(q_dom.exit_code, 0, msg=q_dom.stderr)
+  assert_true(q_dom.stdout.contains("mod:secp256k1"))
+
+  let q_cell = run_cli([
+    "--state-dir", sd, "kg", "query", "--workspace", ws, "--kind",
+    "neighborhood", "--node", "cell:wave-ecdsa:cell-04", "--json",
+  ])
+  assert_eq(q_cell.exit_code, 0, msg=q_cell.stderr)
+  assert_true(q_cell.stdout.contains("wave:wave-ecdsa"))
+}
+
+///|
+test "ux_kg_sync_cell_hydrate_atomic_0400_and_rollback" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-ux-sync-hyd-" + tag
+  let sd = root + "/state"
+  let scratch = root + "/scratch"
+  let ws = "ws-sync-hyd"
+  let prev_state = cli_state_root_override.val
+  let prev_mount = cli_scratch_mount_override.val
+  let prev_mstat = cli_mount_stat_override.val
+  let prev_hyd_fail = cli_kg_hydrate_fail_override.val
+  cli_state_root_override.val = ""
+  cli_scratch_mount_override.val = scratch
+  cli_mount_stat_override.val = None
+  cli_kg_hydrate_fail_override.val = false
+  defer {
+    cli_state_root_override.val = prev_state
+    cli_scratch_mount_override.val = prev_mount
+    cli_mount_stat_override.val = prev_mstat
+    cli_kg_hydrate_fail_override.val = prev_hyd_fail
+    v030_rm_tmp_tree(root)
+  }
+
+  @ramdisk.mkdir_p(sd, mode=0o700).unwrap()
+  @ramdisk.mkdir_p(scratch, mode=0o755).unwrap()
+
+  // Register live tmpfs mount under `sd` using global `--state-dir`!
+  let live_st = @ramdisk.stat_mount(scratch).unwrap()
+  assert_true(live_st.is_tmpfs)
+  cli_state_root_override.val = sd
+  let reg_ack = sign_cli_owner_ack_json(
+    SetupMount,
+    scratch,
+    live_st.total_bytes,
+    NoSwap,
+    "nonce-ux-hyd-" + tag,
+    cli_now_boottime_ms() + 600_000L,
+  ).unwrap()
+  cli_state_root_override.val = ""
+  cli_mount_stat_override.val = Some(live_st)
+  let reg_res = run_cli([
+    "--state-dir", sd, "setup", "--register-mount", "--mount", scratch,
+    "--owner-ack", reg_ack, "--json",
+  ])
+  cli_mount_stat_override.val = None
+  assert_eq(reg_res.exit_code, 0, msg=reg_res.stderr)
+
+  // 1. Atomic sync + tmpfs hydrate
+  let s1 = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "w-hyd", "--status", "passed", "--artifact",
+    "libs/ramdisk/cmd/cli_parse.mbt", "--receipt", "sha256:beef", "--timestamp",
+    "1700000010000", "--hydrate", "--mount", scratch, "--json",
+  ])
+  assert_eq(s1.exit_code, 0, msg=s1.stderr)
+  assert_eq(v030_extract_json_bool(s1.stdout, "kg_hydrated"), Some(true))
+  assert_eq(v030_extract_json_bool(s1.stdout, "idempotent_replay"), Some(false))
+  assert_eq(v030_extract_json_num(s1.stdout, "generation"), Some(1L))
+  let dig1 = v030_extract_json_str(s1.stdout, "graph_digest")
+
+  let ram_kg_path = @ramdisk.path_join(
+    @ramdisk.path_join(@ramdisk.path_join(scratch, "context"), ws),
+    "kg.sqlite",
+  )
+  let ram_dir = @ramdisk.open_mount_dirfd(scratch, require_tmpfs=true).unwrap()
+  let ram_st = ram_dir.stat("context/" + ws + "/kg.sqlite").unwrap()
+  ram_dir.close()
+  assert_eq(ram_st.mode & 0o777, 0o400)
+
+  let rdb = @ramdisk.sql_open(ram_kg_path, read_only=true).unwrap()
+  assert_eq(cli_query_pragma_text(rdb, "PRAGMA integrity_check;").unwrap(), "ok")
+  let rmeta = @ramdisk.kg_read_meta(rdb, ws).unwrap().unwrap()
+  rdb.close()
+  assert_eq(rmeta.generation, 1L)
+  assert_eq(rmeta.graph_digest, dig1)
+
+  // 2. Injected hydration failure leaves SSD generation at 1 (two-phase atomicity!)
+  cli_kg_hydrate_fail_override.val = true
+  let s_fail = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "w-hyd", "--status", "completed", "--timestamp", "1700000020000",
+    "--hydrate", "--mount", scratch, "--json",
+  ])
+  cli_kg_hydrate_fail_override.val = false
+  assert_true(s_fail.exit_code != 0)
+
+  let ssd_kg_path = @ramdisk.path_join(
+    @ramdisk.path_join(@ramdisk.path_join(sd, "workspaces"), ws),
+    "kg.sqlite",
+  )
+  let sdb_chk = @ramdisk.sql_open(ssd_kg_path, read_only=true).unwrap()
+  let smeta_chk = @ramdisk.kg_read_meta(sdb_chk, ws).unwrap().unwrap()
+  sdb_chk.close()
+  assert_eq(smeta_chk.generation, 1L)
+  assert_eq(smeta_chk.graph_digest, dig1)
+
+  // 3. Idempotent replay with `--hydrate` preserves `0400` and does NOT bump generation!
+  let s_idem = run_cli([
+    "--state-dir", sd, "sync", "--workspace", ws, "--cell-id", "cell-04",
+    "--wave", "w-hyd", "--status", "passed", "--artifact",
+    "libs/ramdisk/cmd/cli_parse.mbt", "--receipt", "sha256:beef", "--timestamp",
+    "1700000010000", "--hydrate", "--mount", scratch, "--json",
+  ])
+  assert_eq(s_idem.exit_code, 0, msg=s_idem.stderr)
+  assert_eq(v030_extract_json_bool(s_idem.stdout, "idempotent_replay"), Some(true))
+  assert_eq(v030_extract_json_bool(s_idem.stdout, "kg_hydrated"), Some(true))
+  assert_eq(v030_extract_json_num(s_idem.stdout, "generation"), Some(1L))
+  assert_eq(v030_extract_json_str(s_idem.stdout, "graph_digest"), dig1)
+  let ram_dir2 = @ramdisk.open_mount_dirfd(scratch, require_tmpfs=true).unwrap()
+  let ram_st2 = ram_dir2.stat("context/" + ws + "/kg.sqlite").unwrap()
+  ram_dir2.close()
+  assert_eq(ram_st2.mode & 0o777, 0o400)
+}

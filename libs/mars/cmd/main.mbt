@@ -979,6 +979,15 @@ fn collect_module_artifacts(
           record_file_digest_prefixed(base_dir, prefix, cp, seen_paths, file_digests)
           record_code_pin_file(base_dir, prefix, cp, seen_code_pins, code_pin_files)
         }
+      } else if f.key == "proof" {
+        if f.raw_args.length() >= 6 &&
+          @checker.is_impl_proof_lane(f.raw_args[0]) &&
+          f.raw_args[2] == "artifact" &&
+          f.raw_args[4] == "sha256" {
+          record_file_digest_prefixed(
+            base_dir, prefix, f.raw_args[3], seen_paths, file_digests,
+          )
+        }
       } else if f.key == "BY" {
         // BY CHECKER <t> SOUND <t> ON "<path>" SHA256 "<hex>"
         if f.raw_args.length() >= 8 && f.raw_args[0] == "CHECKER" {
@@ -2164,7 +2173,7 @@ fn print_usage() -> Unit {
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]")
   println("  mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]")
-  println("  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]")
+  println("  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]")
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
@@ -2173,6 +2182,14 @@ fn print_usage() -> Unit {
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println("  mars1 self-test [--root <repo>] [--fixtures <json>] [--with-checklist]")
   println("  mars1 verify-checklist [checklist.toml] [--report <path>] [--drwatt <exe>]")
+  println("  mars1 --version")
+}
+
+///|
+fn print_version() -> Unit {
+  println(
+    "mars1 1.0.0 (native MoonBit 1.0 RC1 MARS 1.0 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)",
+  )
 }
 
 ///|
@@ -2205,6 +2222,7 @@ fn main {
     }
     "self-test" => cmd_self_test(args)
     "verify-checklist" => cmd_verify_checklist(args)
+    "--version" | "-V" | "version" => print_version()
     "--help" | "-h" | "help" => print_usage()
     other => {
       println("error: unknown subcommand '" + other + "'")

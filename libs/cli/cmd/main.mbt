@@ -56,6 +56,18 @@ struct ParsedCli {
   max_mutants : Int
   reason : String?
   read_only : Bool
+  workspace : String?
+  cell_id : String?
+  wave : String?
+  sync_status : String?
+  artifacts : Array[String]
+  receipts : Array[String]
+  timestamp_ms : Int64?
+  summary : String?
+  state_dir : String?
+  hydrate : Bool
+  mount : String?
+  dreamscape_workspace : String?
 }
 
 ///|
@@ -111,6 +123,18 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut max_mutants = 4
   let mut reason : String? = None
   let mut read_only = false
+  let mut workspace : String? = None
+  let mut cell_id : String? = None
+  let mut wave : String? = None
+  let mut sync_status : String? = None
+  let artifacts : Array[String] = []
+  let receipts : Array[String] = []
+  let mut timestamp_ms : Int64? = None
+  let mut summary : String? = None
+  let mut state_dir : String? = None
+  let mut hydrate = false
+  let mut mount : String? = None
+  let mut dreamscape_workspace : String? = None
 
   let n = raw_args.length()
   let mut i = 0
@@ -118,7 +142,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     let a = raw_args[i]
     if a == "--help" || a == "-h" {
       return Err(
-        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
+        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
       )
     } else if a == "--repo" && i + 1 < n {
       repo = raw_args[i + 1]
@@ -297,10 +321,52 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     } else if a == "--read-only" {
       read_only = true
       i = i + 1
+    } else if a == "--workspace" && i + 1 < n {
+      workspace = Some(raw_args[i + 1])
+      i = i + 2
+    } else if (a == "--cell-id" || a == "--cell") && i + 1 < n {
+      cell_id = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--wave" && i + 1 < n {
+      wave = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--status" && i + 1 < n {
+      sync_status = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--artifact" && i + 1 < n {
+      artifacts.push(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--receipt" && i + 1 < n {
+      receipts.push(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--timestamp" && i + 1 < n {
+      match parse_int64_opt(raw_args[i + 1]) {
+        Some(v) => timestamp_ms = Some(v)
+        None => return Err("invalid --timestamp: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--summary" && i + 1 < n {
+      summary = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--state-dir" && i + 1 < n {
+      state_dir = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a.has_prefix("--state-dir=") {
+      state_dir = Some(substr(a, 12, a.length()))
+      i = i + 1
+    } else if a == "--hydrate" {
+      hydrate = true
+      i = i + 1
+    } else if a == "--mount" && i + 1 < n {
+      mount = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--dreamscape-workspace" && i + 1 < n {
+      dreamscape_workspace = Some(raw_args[i + 1])
+      i = i + 2
     } else if !a.has_prefix("-") {
       if cmd.is_empty() {
         cmd = a
-      } else if cmd == "context" && sub_cmd.is_empty() {
+      } else if (cmd == "context" || cmd == "dreamscape") && sub_cmd.is_empty() {
         sub_cmd = a
       } else {
         return Err("unexpected positional argument: \{a}")
@@ -315,6 +381,9 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   }
   if cmd == "context" && sub_cmd.is_empty() {
     return Err("context requires subcommand: build or expand")
+  }
+  if cmd == "dreamscape" && sub_cmd.is_empty() {
+    return Err("dreamscape requires subcommand: sync")
   }
   Ok({
     cmd,
@@ -368,6 +437,18 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     max_mutants,
     reason,
     read_only,
+    workspace,
+    cell_id,
+    wave,
+    sync_status,
+    artifacts,
+    receipts,
+    timestamp_ms,
+    summary,
+    state_dir,
+    hydrate,
+    mount,
+    dreamscape_workspace,
   })
 }
 
@@ -377,14 +458,14 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     if a == "--help" || a == "-h" {
       return (
         0,
-        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
+        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
       )
     }
   }
   if raw_args.length() == 1 && raw_args[0] == "help" {
     return (
       0,
-      "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
+      "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
     )
   }
   let parsed = match parse_cli_argv(raw_args) {
@@ -401,8 +482,10 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     }
   }
   let repo = realpath_or(parsed.repo)
-  let cmd_label = if parsed.cmd == "context" {
-    "context.\{parsed.sub_cmd}"
+  let cmd_label = if parsed.cmd == "context" || parsed.cmd == "dreamscape" {
+    "\{parsed.cmd}.\{parsed.sub_cmd}"
+  } else if parsed.cmd == "dreamscape-sync" {
+    "dreamscape.sync"
   } else {
     parsed.cmd
   }
@@ -427,7 +510,9 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       parsed.cmd == "commit" ||
       parsed.cmd == "cancel" ||
       parsed.cmd == "publish" ||
-      parsed.cmd == "revert") {
+      parsed.cmd == "revert" ||
+      parsed.cmd == "dreamscape" ||
+      parsed.cmd == "dreamscape-sync") {
     Err("read_only_mode_mutation_forbidden")
   } else if parsed.cmd == "lock" {
     get_toolchain_info(repo)
@@ -554,14 +639,52 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
   } else if parsed.cmd == "commit" {
     match parsed.candidate {
       Some(cid) =>
-        cmd_commit(
-          repo,
-          cid,
-          parsed.evidence,
-          strict_proof_gate=parsed.strict_proof_gate,
-          cell_hub=parsed.cell_hub,
-        )
+        match
+          cmd_commit(
+            repo,
+            cid,
+            parsed.evidence,
+            strict_proof_gate=parsed.strict_proof_gate,
+            cell_hub=parsed.cell_hub,
+          ) {
+          Ok(commit_json) =>
+            Ok(
+              maybe_sync_dreamscape_after_commit(
+                cid,
+                commit_json,
+                parsed.dreamscape_workspace,
+                parsed.wave,
+                parsed.state_dir,
+                parsed.hydrate,
+                parsed.mount,
+              ),
+            )
+          Err(e) => Err(e)
+        }
       None => Err("missing required option --candidate")
+    }
+  } else if parsed.cmd == "dreamscape" || parsed.cmd == "dreamscape-sync" {
+    if parsed.cmd == "dreamscape" && parsed.sub_cmd != "sync" {
+      Err("unknown dreamscape subcommand: \{parsed.sub_cmd}")
+    } else {
+      match (parsed.workspace, parsed.cell_id) {
+        (Some(ws), Some(cid)) =>
+          cmd_dreamscape_sync(
+            ws,
+            cid,
+            wave=parsed.wave.unwrap_or("default"),
+            status=parsed.sync_status.unwrap_or("passed"),
+            artifacts=parsed.artifacts,
+            receipts=parsed.receipts,
+            timestamp_ms=parsed.timestamp_ms,
+            summary=parsed.summary,
+            state_dir=parsed.state_dir,
+            hydrate=parsed.hydrate,
+            mount=parsed.mount,
+          )
+        (None, _) => Err("missing required option --workspace")
+        (_, None) => Err("missing required option --cell-id")
+      }
     }
   } else if parsed.cmd == "revert" {
     match parsed.revision {

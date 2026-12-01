@@ -159,6 +159,60 @@ pub(all) struct CheckResult {
 }
 
 ///|
+/// First-class implementation-level formal proof lanes supported by MARS 1.0:
+/// - `lean_bv_decide` (Lean 4 `bv_decide` bitvector proof)
+/// - `llvm_ct_smt` (LLVM-IR relational constant-time + SMT check)
+/// - `cbmc` (C bounded model checking proof)
+/// - `binsec_rel` (binary-level relational constant-time proof)
+/// - `cryptoline` (algebraic + bitvector limb-arithmetic equivalence proof)
+/// - `saw` (Galois SAW LLVM/binary equivalence proof)
+pub fn is_impl_proof_lane(lane : String) -> Bool {
+  lane == "lean_bv_decide" ||
+  lane == "llvm_ct_smt" ||
+  lane == "cbmc" ||
+  lane == "binsec_rel" ||
+  lane == "cryptoline" ||
+  lane == "saw"
+}
+
+///|
+/// Returns true iff `lane` is an SMT / bounded-model-checking / symbolic
+/// implementation-proof lane capped at evidence level `L2` under the
+/// non-upgradable lattice (cannot claim `L3` or discharge `status proved`).
+pub fn is_smt_capped_impl_lane(lane : String) -> Bool {
+  lane == "llvm_ct_smt" ||
+  lane == "cbmc" ||
+  lane == "binsec_rel" ||
+  lane == "cryptoline" ||
+  lane == "saw"
+}
+
+///|
+/// Returns true iff `lane` is any recognized MARS 1.0 proof lane (`lean`, `veil`,
+/// or one of the 6 implementation-level formal proof lanes).
+pub fn is_known_proof_lane(lane : String) -> Bool {
+  lane == "lean" || lane == "veil" || is_impl_proof_lane(lane)
+}
+
+///|
+/// Non-upgradable evidence lattice tier for a proof lane:
+/// - `lean` => `"kernel-algebra"`
+/// - `veil` => `"model-bounded"`
+/// - `lean_bv_decide | llvm_ct_smt | cbmc | binsec_rel | cryptoline | saw` => `"impl-formal"`
+/// - anything else => `"unknown"`
+pub fn proof_lane_tier(lane : String) -> String {
+  if lane == "lean" {
+    "kernel-algebra"
+  } else if lane == "veil" {
+    "model-bounded"
+  } else if is_impl_proof_lane(lane) {
+    "impl-formal"
+  } else {
+    "unknown"
+  }
+}
+
+///|
 /// Empty default CheckContext (structural check without external `--fresh` hashes).
 pub fn CheckContext::empty() -> CheckContext {
   {

@@ -30,6 +30,8 @@ pub fn array_contains_str(Array[String], String) -> Bool
 
 pub fn ascii_lower(String) -> String
 
+pub fn build_dreamscape_sync_argv(Array[String], String, String, wave? : String, status? : String, artifacts? : Array[String], receipts? : Array[String], timestamp_ms? : Int64?, summary? : String?, state_dir? : String?, hydrate? : Bool, mount? : String?) -> Array[String]
+
 pub fn build_scip_index(@json.Json, String, String, String) -> @json.Json
 
 pub fn canonical_json(@json.Json) -> String
@@ -49,6 +51,8 @@ pub fn cmd_context_build(String, String, String?, String?, Int32, Int32, Int32, 
 pub fn cmd_context_expand(String, String, Array[String]) -> Result[@json.Json, String]
 
 pub fn cmd_cypher_query(String, String?, Bool) -> Result[@json.Json, String]
+
+pub fn cmd_dreamscape_sync(String, String, wave? : String, status? : String, artifacts? : Array[String], receipts? : Array[String], timestamp_ms? : Int64?, summary? : String?, state_dir? : String?, hydrate? : Bool, mount? : String?, timeout_ms? : Int64) -> Result[@json.Json, String]
 
 pub fn cmd_evidence(String, String) -> @json.Json
 
@@ -292,6 +296,8 @@ pub fn materialize_git_tree(String, String, base_ref? : String?, changed_paths? 
 
 pub let max_captured_output_bytes : Int32
 
+pub fn maybe_sync_dreamscape_after_commit(String, @json.Json, String?, String?, String?, Bool, String?) -> @json.Json
+
 pub fn mkdir_p(String) -> Bool
 
 pub fn mkdtemp(String, String) -> Result[String, String]
@@ -381,6 +387,10 @@ pub fn resolve_cell_hub(String, String?) -> String?
 pub fn resolve_cells_ctl_cmd() -> Result[Array[String], String]
 
 pub fn resolve_def_id(@json.Json, String) -> String
+
+pub fn resolve_dreamscape_cmd() -> Result[Array[String], String]
+
+pub fn resolve_dreamscape_workspace(String?) -> String?
 
 pub fn resolve_evidence_hmac_key(String?) -> Bytes
 

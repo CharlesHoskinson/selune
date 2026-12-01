@@ -42,5 +42,53 @@
     ],
     "unit": "count",
     "description": "Dynamic evolve-set drift count derived from toolchain.lock pins and live libs/*/moon.mod package count across README.md, docs/, site/, and llm-wiki/ (excluding historical logs and held-out suites)"
+  },
+  "secp256k1_verify_median_us": {
+    "collector": null,
+    "reason": "Measured by native benchmark harness recorded in openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json and audited at release milestones",
+    "unit": "us",
+    "description": "Median native pure-MoonBit secp256k1_verify latency in microseconds after 9x29 flat zero-allocation field optimization"
+  },
+  "formal_bridge_gap_closed": {
+    "collector": null,
+    "reason": "Tracked at milestone audits as moonc prove #1384 and planned libs/formal_bridge/ equivalence verification land",
+    "unit": "flag",
+    "description": "1 iff optimized production cryptographic kernels are mechanically linked to proved reference specifications via formal_bridge, else 0"
+  },
+  "multicore_isolation_gate_failures": {
+    "collector": null,
+    "reason": "Measured across selune-mcw nm zero-secret gate, crypto_ffi MADV_DONTFORK fork SIGSEGV canary, silverfire_multicore.qnt 6/6 mutants, and 24-row multicore MARS obligations",
+    "unit": "count",
+    "description": "Count of failing isolation or secret-leak checks across native posix_spawn+exec workers, MADV_DONTFORK secret arena, Web zero-SAB framing, Quint invariants, and multicore MARS rows"
+  },
+  "halmos_twin_lint_failures": {
+    "collector": null,
+    "reason": "Measured by pure-MoonBit skills/halmos/lint_mbt/ deterministic checks plus fresh-context Twin-Agent Halmos rubric and skills/humanizer/ pass",
+    "unit": "count",
+    "description": "Count of unresolved Halmos lint or hard-fail rubric violations after bounded 2-cycle Twin-Agent drafting/editing and humanizer pass"
+  },
+  "pre_audit_cag_p0_defects_escaped": {
+    "collector": null,
+    "reason": "Measured at internal CAG-01 to CAG-36 pre-audit gate against docs/crypto-assurance/crypto-hard-gate-checklist.json before external 3-family audit",
+    "unit": "count",
+    "description": "Count of unaddressed P0 cryptographic defects escaping internal CAG-01 to CAG-36 pre-audit gating into external audit"
+  },
+  "warden_cag_guard_failures": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden tick --json (WD-CAG-001 to WD-CAG-003 permanent 36-gate checklist guard and hygiene checks)",
+    "unit": "count",
+    "description": "Count of failing WD-CAG-001 to WD-CAG-003 permanent 36-gate cryptographic checklist guard checks in Selune Warden ticks"
+  },
+  "proof_mirror_drift_count": {
+    "collector": null,
+    "reason": "Measured by direct proof_enabled = true kernel compilation (libs/cardano_ledger/kernels/ 14/14 moon prove) and Warden WD-DRIFT-001",
+    "unit": "count",
+    "description": "Count of model-versus-implementation mirror drift defects in packages migrated to direct proof_enabled = true kernel subpackages"
+  },
+  "rendered_svg_visual_defects": {
+    "collector": null,
+    "reason": "Measured by visual inspection of rendered 2x Chromium SVGs paired with site/verify_mbt/ G1 to G6 structural geometry gates",
+    "unit": "count",
+    "description": "Count of overlapping wire, spider, cross-band counterfactual slash, or truncated continuation-chip visual defects remaining in shipped 2x Chromium SVGs"
   }
 }

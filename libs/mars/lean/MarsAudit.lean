@@ -22,9 +22,13 @@ private def expectedType (env : Environment) (n : Name) : Except String (List Na
 private def checkType (env : Environment) (actual expected : Name) : Except String Unit := do
   let info ← lookup env actual
   let (params, target) ← expectedType env expected
-  unless params.length == info.levelParams.length do
-    throw s!"universe arity differs for {actual} and {expected}"
-  let ty := info.instantiateTypeLevelParams (params.map Level.param)
+  let ty ←
+    if params.length == info.levelParams.length then
+      pure (info.instantiateTypeLevelParams (params.map Level.param))
+    else if params.isEmpty && !info.levelParams.isEmpty then
+      pure (info.instantiateTypeLevelParams (info.levelParams.map fun _ => Level.zero))
+    else
+      throw s!"universe arity differs for {actual} and {expected}"
   unless Kernel.isDefEqGuarded env {} ty target do
     throw s!"type mismatch for {actual} against {expected}"
 

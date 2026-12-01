@@ -72,8 +72,8 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
     }
   }
   assert_eq(def_rec.prelude, @receipts.DefaultUnbounded)
-  assert_eq(def_rec.goals.length(), 15)
-  assert_eq(def_rec.summary.valid, 15)
+  assert_true(def_rec.goals.length() >= 15)
+  assert_eq(def_rec.summary.valid, def_rec.goals.length())
   assert_eq(def_rec.summary.failed, 0)
   assert_true(def_rec.whyml_digest.length() == 64)
   assert_true(def_rec.prelude_digest.length() == 64)
@@ -82,7 +82,7 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
   for g in def_rec.goals {
     assert_eq(g.verdict, @receipts.Proved)
     assert_true(g.contract_digest.length() == 64)
-    assert_true(g.source_span.contains("crypto_kernels.mbt:"))
+    assert_true(g.source_span.contains(".mbt:"))
     assert_true(g.assumptions.is_empty())
   }
 
@@ -112,8 +112,8 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
     }
   }
   assert_eq(mi_rec.prelude, @receipts.MachineInt)
-  assert_eq(mi_rec.goals.length(), 15)
-  assert_eq(mi_rec.summary.valid, 15)
+  assert_eq(mi_rec.goals.length(), def_rec.goals.length())
+  assert_eq(mi_rec.summary.valid, mi_rec.goals.length())
   assert_eq(mi_rec.summary.failed, 0)
   assert_true(mi_rec.prelude_digest != def_rec.prelude_digest)
   assert_eq(mi_rec.whyml_digest, def_rec.whyml_digest)
@@ -124,7 +124,7 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
   ])
   if vmi_rc != 0 ||
     !vmi_out.contains("\"ok\":true") ||
-    !vmi_out.contains("\"proved_goal_count\":15") {
+    !vmi_out.contains("\"proved_goal_count\":" + mi_rec.goals.length().to_string()) {
     cleanup()
     fail("expected machine-int receipt verification pass, got rc=" + vmi_rc.to_string() + " out=" + vmi_out)
   }
@@ -742,6 +742,233 @@ test "rb30_session_parser_obsolete_proof_truncated_xml_and_nonempty_target_dir_r
   if r2 != 1 || !out2.contains("TargetDirNotEmpty") {
     cleanup()
     fail("expected reused non-empty target-dir refused with rc=1 TargetDirNotEmpty, got rc=" + r2.to_string() + " out=" + out2)
+  }
+
+  cleanup()
+}
+
+///|
+test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_package" {
+  let tmp = match host_mkdtemp("mars-cr06-pkg30-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+
+  // 1. Build a synthetic package containing 30 contracted functions (25 base + 5 mont_fe9)
+  let pkg_dir = tmp + "/pkg30"
+  ignore(host_mkdir_p(pkg_dir))
+  ignore(
+    write_text_checked(
+      pkg_dir + "/moon.mod",
+      "name = \"probe/pkg30_completeness\"\nversion = \"0.1.0\"\n",
+    ),
+  )
+  ignore(write_text_checked(pkg_dir + "/moon.pkg", "proof_enabled = true\n"))
+  let base_sb = StringBuilder()
+  for k = 1; k <= 25; k = k + 1 {
+    let idx = if k < 10 { "0" + k.to_string() } else { k.to_string() }
+    base_sb.write_string(
+      "pub fn kernel_" +
+      idx +
+      "(x : Int64) -> Int64 where {\n  proof_require: x >= 0L,\n  proof_ensure: res => res >= 0L,\n} {\n  x\n}\n\n",
+    )
+  }
+  ignore(write_text_checked(pkg_dir + "/base_kernels.mbt", base_sb.to_string()))
+
+  let mont_syms : Array[String] = [
+    "fe9_secp256k1_schoolbook_max_bound",
+    "fe9_secp256k1_fold261_step_bound",
+    "fe9_p256_solinas_col_bound",
+    "mont_cios_mac32_no_overflow",
+    "low_s_canonical_involution_bound",
+  ]
+  let mont_sb = StringBuilder()
+  for sym in mont_syms {
+    mont_sb.write_string(
+      "pub fn " +
+      sym +
+      "(x : Int64) -> Int64 where {\n  proof_require: x >= 0L,\n  proof_ensure: res => res >= 0L,\n} {\n  x\n}\n\n",
+    )
+  }
+  ignore(
+    write_text_checked(pkg_dir + "/mont_fe9_kernels.mbt", mont_sb.to_string()),
+  )
+
+  let (pkg_name, extracted_syms, live_cand_sha) = match
+    pr_load_pkg_contract_surface(pkg_dir) {
+    Ok(x) => x
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(pkg_name, "probe/pkg30_completeness")
+  assert_eq(extracted_syms.length(), 30)
+
+  let (_, cfg_sha) = pr_concat_file_bytes_sha256([
+    pkg_dir + "/moon.mod",
+    pkg_dir + "/moon.pkg",
+  ])
+  let whyml_sha = pr_sha256_utf8_hex("whyml-pkg30")
+  let prelude_sha = pr_sha256_utf8_hex("prelude-mi")
+  let unb_sha = pr_sha256_utf8_hex("prelude-def")
+
+  // 2. Construct a self-consistent 25-goal receipt AND matching 25-goal policy (omitting all 5 mont_fe9 functions)
+  let goals25 : Array[@receipts.GoalVerdictRecord] = []
+  let req25 : Array[String] = []
+  let gids25 : Array[String] = []
+  let cdigs25 : Array[@receipts.ExpectedContractDigest] = []
+  for k = 1; k <= 25; k = k + 1 {
+    let idx = if k < 10 { "0" + k.to_string() } else { k.to_string() }
+    let sym = "kernel_" + idx
+    let gid = sym + "'vc"
+    let cdig = pr_sha256_utf8_hex("contract-" + sym)
+    req25.push(sym)
+    gids25.push(gid)
+    cdigs25.push({ symbol: sym, contract_digest: cdig })
+    goals25.push({
+      symbol: sym,
+      goal_id: gid,
+      source_span: "base_kernels.mbt:1-5",
+      contract_digest: cdig,
+      verdict: @receipts.Proved,
+      assumptions: [],
+    })
+  }
+  let rec25 : @receipts.ProofReceipt = {
+    package_name: pkg_name,
+    package_config_digest: cfg_sha,
+    target: @receipts.Native,
+    prelude: @receipts.MachineInt,
+    prelude_digest: prelude_sha,
+    toolchain_version: "moon 1.0",
+    core_library_version: "core 1.0",
+    why3_driver_version: "why3 1.8",
+    solver_version: "z3 5.3",
+    whyml_digest: whyml_sha,
+    candidate_digest: live_cand_sha,
+    summary: { valid: 25, failed: 0 },
+    dependencies: [],
+    imported_contracts: [],
+    goals: goals25,
+  }
+  let pol25 : @receipts.ProofGatePolicy = {
+    required_prelude: @receipts.MachineInt,
+    expected_prelude_digest: prelude_sha,
+    known_unbounded_prelude_digest: unb_sha,
+    expected_package_config_digest: cfg_sha,
+    expected_candidate_digest: live_cand_sha,
+    expected_whyml_digest: whyml_sha,
+    expected_target: @receipts.Native,
+    expected_toolchain_version: "moon 1.0",
+    expected_core_library_version: "core 1.0",
+    expected_why3_driver_version: "why3 1.8",
+    expected_solver_version: "z3 5.3",
+    required_symbols: req25,
+    expected_goal_ids: gids25,
+    expected_contract_digests: cdigs25,
+    required_dependencies: [],
+    required_imported_contracts: [],
+    allow_assumptions: false,
+    require_transitive_closure: false,
+  }
+  let rec25_path = tmp + "/rec25.json"
+  let pol25_path = tmp + "/pol25.json"
+  ignore(
+    write_text_checked(
+      rec25_path,
+      pr_receipt_to_json({ receipt: rec25, prove_exit_code: 0, raw_log: "" }),
+    ),
+  )
+  ignore(write_text_checked(pol25_path, pr_policy_to_json(pkg_name, pol25)))
+
+  // Without --package (and non-workspace synthetic package), policy-only check saw 25==25,
+  // but WITH `--package pkg30`, `verify-proof-receipt` MUST FAIL CLOSED on all 5 missing contracted symbols!
+  let (fail_rc, fail_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", rec25_path, "--policy",
+    pol25_path, "--package", pkg_dir,
+  ])
+  if fail_rc != 1 ||
+    !fail_out.contains("\"ok\":false") ||
+    !fail_out.contains("\"MissingContractedSymbol\"") {
+    cleanup()
+    fail("expected 25-goal receipt to fail closed against 30-goal package, got rc=" + fail_rc.to_string() + " out=" + fail_out)
+  }
+  for sym in mont_syms {
+    if !fail_out.contains(sym) {
+      cleanup()
+      fail("expected missing contracted symbol '" + sym + "' reported in rejection output: " + fail_out)
+    }
+  }
+
+  // 3. Complete 30-goal receipt + policy MUST PASS against `--package pkg30`
+  let goals30 = goals25.copy()
+  let req30 = req25.copy()
+  let gids30 = gids25.copy()
+  let cdigs30 = cdigs25.copy()
+  for sym in mont_syms {
+    let gid = sym + "'vc"
+    let cdig = pr_sha256_utf8_hex("contract-" + sym)
+    req30.push(sym)
+    gids30.push(gid)
+    cdigs30.push({ symbol: sym, contract_digest: cdig })
+    goals30.push({
+      symbol: sym,
+      goal_id: gid,
+      source_span: "mont_fe9_kernels.mbt:1-5",
+      contract_digest: cdig,
+      verdict: @receipts.Proved,
+      assumptions: [],
+    })
+  }
+  let rec30 : @receipts.ProofReceipt = {
+    ..rec25,
+    summary: { valid: 30, failed: 0 },
+    goals: goals30,
+  }
+  let pol30 : @receipts.ProofGatePolicy = {
+    ..pol25,
+    required_symbols: req30,
+    expected_goal_ids: gids30,
+    expected_contract_digests: cdigs30,
+  }
+  let rec30_path = tmp + "/rec30.json"
+  let pol30_path = tmp + "/pol30.json"
+  ignore(
+    write_text_checked(
+      rec30_path,
+      pr_receipt_to_json({ receipt: rec30, prove_exit_code: 0, raw_log: "" }),
+    ),
+  )
+  ignore(write_text_checked(pol30_path, pr_policy_to_json(pkg_name, pol30)))
+  let (ok_rc, ok_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", rec30_path, "--policy",
+    pol30_path, "--package", pkg_dir,
+  ])
+  if ok_rc != 0 || !ok_out.contains("\"ok\":true") || !ok_out.contains("\"proved_goal_count\":30") {
+    cleanup()
+    fail("expected 30-goal receipt to pass against 30-goal package, got rc=" + ok_rc.to_string() + " out=" + ok_out)
+  }
+
+  // 4. Confirm live `proofs/crypto` extractor discovers all 30 contracted functions including mont_fe9_kernels.mbt
+  match locate_repo_subdir("proofs/crypto") {
+    Some(crypto_pkg) =>
+      match pr_load_pkg_contract_surface(crypto_pkg) {
+        Ok((_, crypto_syms, _)) => {
+          assert_true(crypto_syms.length() >= 30)
+          for sym in mont_syms {
+            assert_true(crypto_syms.contains(sym))
+          }
+        }
+        Err(e) => {
+          cleanup()
+          fail(e)
+        }
+      }
+    None => ()
   }
 
   cleanup()

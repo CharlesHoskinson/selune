@@ -26,7 +26,7 @@ fn rotr32(x : UInt, n : Int) -> UInt {
 fn sha256_fixed(data : FixedArray[Byte]) -> FixedArray[Byte] {
   let len = data.length()
   let bit_len : UInt64 = len.to_uint64() * 8UL
-  let rem = (len + 9) % 64
+  let rem = (len + 9) & 63
   let pad_zeros = if rem == 0 { 0 } else { 64 - rem }
   let total = len + 1 + pad_zeros + 8
   let padded : FixedArray[Byte] = FixedArray::make(total, b'\x00')
@@ -107,6 +107,14 @@ fn sha256_fixed(data : FixedArray[Byte]) -> FixedArray[Byte] {
     out[i * 4 + 2] = ((v >> 8) & 0xFFU).to_byte()
     out[i * 4 + 3] = (v & 0xFFU).to_byte()
   }
+  // Explicitly wipe mutable scratch arrays (`SOL-03`, `CAG-24/25`)
+  zeroize_fixed(padded)
+  for i = 0; i < 64; i = i + 1 {
+    w[i] = 0U
+  }
+  for i = 0; i < 8; i = i + 1 {
+    hs[i] = 0U
+  }
   out
 }
 
@@ -121,7 +129,10 @@ fn bytes_to_fixed(src : Bytes) -> FixedArray[Byte] {
 
 ///|
 fn sha256_bytes(src : Bytes) -> FixedArray[Byte] {
-  sha256_fixed(bytes_to_fixed(src))
+  let tmp = bytes_to_fixed(src)
+  let res = sha256_fixed(tmp)
+  zeroize_fixed(tmp)
+  res
 }
 
 ///|
@@ -200,7 +211,9 @@ fn concat_chunks(chunks : Array[Bytes]) -> Bytes {
       pos = pos + 1
     }
   }
-  Bytes::from_array(out)
+  let res = Bytes::from_array(out)
+  zeroize_fixed(out)
+  res
 }
 
 ///|
@@ -212,7 +225,9 @@ fn encode_u32_be(v : Int) -> Bytes {
     ((u >> 8) & 0xFFU).to_byte(),
     (u & 0xFFU).to_byte(),
   ]
-  Bytes::from_array(out)
+  let res = Bytes::from_array(out)
+  zeroize_fixed(out)
+  res
 }
 
 ///|
@@ -223,7 +238,9 @@ fn encode_i64_be(v : Int64) -> Bytes {
     let shift = (7 - i) * 8
     out[i] = ((u >> shift) & 0xFFUL).to_byte()
   }
-  Bytes::from_array(out)
+  let res = Bytes::from_array(out)
+  zeroize_fixed(out)
+  res
 }
 
 ///|
@@ -290,7 +307,7 @@ pub fn canonicalize_nonce_hex(raw : String) -> String raise CustodyError {
         )
     }
   }
-  if count < 24 || count > 64 || count % 2 != 0 {
+  if count < 24 || count > 64 || (count & 1) != 0 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",

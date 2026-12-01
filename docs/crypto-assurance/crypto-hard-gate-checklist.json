@@ -1,0 +1,1194 @@
+{
+  "schema_version": "1.0.0",
+  "checklist_id": "silverfire-crypto-hard-gate-checklist",
+  "title": "Silverfire Primary-Source Cryptographic Algorithm Hard-Gate Assurance Checklist",
+  "captured_at": "2026-12-01",
+  "sources_manifest": "docs/crypto-assurance/sources/MANIFEST.sha256",
+  "evidence_lattice": {
+    "non_upgradable": true,
+    "assumptions": [
+      {
+        "id": "A1",
+        "name": "ECDLP Hardness",
+        "description": "Elliptic Curve Discrete Logarithm Problem hardness on secp256k1 and NIST P-256."
+      },
+      {
+        "id": "A2",
+        "name": "SHA-256 Collision Resistance & Random Oracle",
+        "description": "SHA-256 collision resistance (A2) and random-oracle / preimage modeling (A2b) for digest binding."
+      },
+      {
+        "id": "A3",
+        "name": "HMAC-SHA256 PRF",
+        "description": "HMAC-SHA256 pseudorandomness underpinning RFC 6979 deterministic nonce derivation."
+      },
+      {
+        "id": "A4",
+        "name": "Hardware Microarchitectural Timing Boundary",
+        "description": "CPU execution adheres to ISA data-independent timing guarantees (ARM64 PSTATE.DIT / x86_64 DOITM) where advertised and enabled; residual transient/speculative/physical side channels outside ISA scope remain explicit trust boundaries."
+      },
+      {
+        "id": "A5",
+        "name": "Single-Fault Post-Sign Self-Verify Boundary",
+        "description": "Stored-Q post-sign self-verify detects single-bit faults in [k]G, d, r, or s, but cannot alone detect a valid signature produced under a forced constant or repeated nonce k."
+      }
+    ],
+    "tiers": [
+      "proof",
+      "model_check",
+      "disassembly",
+      "measurement",
+      "test",
+      "inspection"
+    ]
+  },
+  "domains": [
+    {
+      "number": 1,
+      "id": "D1",
+      "name": "Algebraic & Curve Soundness",
+      "gate_ids": ["CAG-01", "CAG-02", "CAG-03", "CAG-04", "CAG-05", "CAG-06"]
+    },
+    {
+      "number": 2,
+      "id": "D2",
+      "name": "Encoding, Parsing & Malleability",
+      "gate_ids": ["CAG-07", "CAG-08", "CAG-09", "CAG-10", "CAG-11"]
+    },
+    {
+      "number": 3,
+      "id": "D3",
+      "name": "Nonce, Signing & Fault Resistance",
+      "gate_ids": ["CAG-12", "CAG-13", "CAG-14", "CAG-15", "CAG-16"]
+    },
+    {
+      "number": 4,
+      "id": "D4",
+      "name": "Constant-Time & Microarchitectural Side Channels",
+      "gate_ids": ["CAG-17", "CAG-18", "CAG-19", "CAG-20", "CAG-21"]
+    },
+    {
+      "number": 5,
+      "id": "D5",
+      "name": "Secret Custody & Memory Hygiene",
+      "gate_ids": ["CAG-22", "CAG-23", "CAG-24", "CAG-25"]
+    },
+    {
+      "number": 6,
+      "id": "D6",
+      "name": "Safe Multicore & Isolation",
+      "gate_ids": ["CAG-26", "CAG-27", "CAG-28", "CAG-29"]
+    },
+    {
+      "number": 7,
+      "id": "D7",
+      "name": "Cross-Target Determinism & Differential Interop",
+      "gate_ids": ["CAG-30", "CAG-31", "CAG-32"]
+    },
+    {
+      "number": 8,
+      "id": "D8",
+      "name": "Formal & Mechanical Assurance Traceability",
+      "gate_ids": ["CAG-33", "CAG-34", "CAG-35", "CAG-36"]
+    }
+  ],
+  "gates": [
+    {
+      "id": "CAG-01",
+      "title": "Pinned Curve Domain Parameters & Rigidity",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "All secp256k1 and NIST P-256 domain constants (p, a, b, G_x, G_y, n, h=1, GLV lambda/beta) MUST be pinned verbatim against NIST SP 800-186 / SEC 2, satisfy 4a^3 + 27b^2 != 0 (mod p), G on curve, [n]G = O, and disallow runtime caller-supplied arbitrary curve parameters.",
+      "primary_sources": [
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf",
+        "https://safecurves.cr.yp.to/rigid.html",
+        "https://www.secg.org/sec1-v2.pdf"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md",
+        "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["proof", "inspection"],
+      "silverfire_evidence_paths": [
+        "openspec/changes/selune-ecdsa/curve-params.json",
+        "libs/crypto_field/params.mbt",
+        "libs/crypto_field/secp256k1.mbt",
+        "libs/crypto_field/p256.mbt",
+        "libs/crypto_curve/secp256k1.mbt",
+        "libs/crypto_curve/p256.mbt",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Cross-check every hex constant in libs/crypto_field/params.mbt, libs/crypto_field/secp256k1.mbt, libs/crypto_field/p256.mbt, libs/crypto_curve/fast_secp256k1.mbt (lambda, beta, g1, g2, a1, b1, a2, b2), and openspec/changes/selune-ecdsa/curve-params.json byte-for-byte against NIST SP 800-186 and SEC 2; test whether a single flipped bit in any precomputed comb/wNAF table entry escapes startup validation.",
+        "Attempt to invoke verification or signing with custom curve parameters or mismatched curve enum tags (e.g., secp256k1 key passed into P-256 profile); confirm no backdoor or dynamic parameter injection path exists."
+      ]
+    },
+    {
+      "id": "CAG-02",
+      "title": "Limb Overflow & Carry-Chain No-Overflow Bounds",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "Every multi-limb field and scalar representation (fe9 9x29-bit limbs, U256 4x64/8x32 limbs, Montgomery and Solinas/secp256k1 2^256-2^32-977 folding) MUST prove explicit worst-case limb magnitude bounds so intermediate sums, products, and carry chains never silently wrap UInt64/Int64 accumulators.",
+      "primary_sources": [
+        "https://github.com/mit-plv/fiat-crypto/blob/master/README.md",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/field_5x52.h",
+        "https://github.com/hacl-star/hacl-star/blob/main/doc/Overview.rst"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "proof",
+      "secondary_verification_methods": ["test", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_core/limbs.mbt",
+        "libs/crypto_core/u256.mbt",
+        "libs/crypto_field/fe9.mbt",
+        "libs/crypto_field/mont.mbt",
+        "libs/crypto_field/crypto_field_wbtest.mbt",
+        "proofs/crypto/ecdsa_kernels.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Feed maximal unnormalized limb patterns (all limbs at upper bound 2^29-1 or max lazy magnitude) through chained fe9_secp_add, fe9_secp_sub, fe9_secp_neg, fe9_secp_mul_small, fe9_secp_mul, fe9_secp_sqr, and fe9_p256_* operations; hunt for any missing carry-propagation or underflow-bias addend that wraps UInt64.",
+        "Audit fe9_p256_mul and fe9_secp_mul reduction folds against BigInt unbounded reference arithmetic on boundary values p-1, p-2, 2^256-1, 2^128-1, and limbs with 0x1fffffff repeated across all 9 limbs."
+      ]
+    },
+    {
+      "id": "CAG-03",
+      "title": "Canonical Field Reduction & Total U512 Reduction",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "Field and scalar elements MUST reduce canonically into [0, p-1] and [0, n-1] prior to equality tests, zero checks, comparisons, and byte serialization (eliminating redundant representations of 0 such as p or 2p), and wide 512-bit reductions MUST be total across all [0, 2^512-1] inputs.",
+      "primary_sources": [
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/field_5x52.h",
+        "https://github.com/mit-plv/fiat-crypto/blob/master/README.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["proof", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_field/fe9.mbt",
+        "libs/crypto_field/secp256k1.mbt",
+        "libs/crypto_field/p256.mbt",
+        "libs/crypto_field/mont.mbt",
+        "libs/crypto_field/crypto_field_wbtest.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Construct unreduced representations congruent to 0 (e.g., exact p, 2p, or top-limb carry producing p) and pass them into fe9_is_zero, fe9_eq, fe9_secp_to_fp, fe9_p256_to_fp, and fe9_secp_inv_ct; verify none treat p as non-zero or fail canonicalization.",
+        "Test U512-to-scalar and U512-to-field reduction on extreme inputs 2^512-1, n*2^256, (n-1)^2, and p^2-1 against unbounded reference arithmetic; check for off-by-one conditional subtraction (missing final -p or -n)."
+      ]
+    },
+    {
+      "id": "CAG-04",
+      "title": "Projective Completeness & Exceptional-Case Immunity",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "Elliptic-curve point addition, mixed addition, and doubling MUST handle all exceptional cases (P + O, O + Q, P + P, P + (-P) = O, O + O = O, and [0]P = O) without division by zero, incorrect infinity flags, or silent Z=0 corruption, proven algebraically and exhaustively verified on small prime curves.",
+      "primary_sources": [
+        "https://safecurves.cr.yp.to/complete.html",
+        "https://safecurves.cr.yp.to/ladder.html",
+        "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+        "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md"
+      ],
+      "verification_method": "proof",
+      "secondary_verification_methods": ["test"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_curve/secp256k1.mbt",
+        "libs/crypto_curve/p256.mbt",
+        "libs/crypto_curve/fast_secp256k1.mbt",
+        "libs/crypto_curve/fast_p256.mbt",
+        "libs/crypto_curve/crypto_curve_wbtest.mbt",
+        "libs/crypto_field/toy79.mbt",
+        "spec/ecdsa_algebra_proofs.lean"
+      ],
+      "audit_attack_prompts": [
+        "Force Jacobian mixed-add and general-add paths inside fast_secp256k1.mbt and fast_p256.mbt to hit P == Q (H == 0, R == 0 -> must double, NOT return O!), P == -Q (H == 0, R != 0 -> must return O!), P == O, and Q == O during online wNAF table building and Strauss/GLV multi-scalar accumulation.",
+        "Craft an ECDSA verification input where u1*G + u2*Q hits intermediate cancellation P + (-P) = O or P + P at a mid-loop step (e.g., Q = G, Q = -G, Q = [2]G, Q = [2^k]G, or Q = lambda*G on secp256k1) and verify exact agreement with the slow complete projective reference."
+      ]
+    },
+    {
+      "id": "CAG-05",
+      "title": "Twist, Subgroup & Public-Key On-Curve Validation",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "Every externally supplied public key Q MUST pass full SEC 1 v2.0 Section 3.2.2.1 validation before entering curve arithmetic: Q != O, strict coordinate range 0 <= x_Q, y_Q < p, curve equation y_Q^2 == x_Q^3 + a*x_Q + b (mod p), and order/cofactor check (h=1 implies [n]Q = O once on-curve, whereas cofactor > 1 curves MUST reject small-subgroup/torsion points).",
+      "primary_sources": [
+        "https://www.secg.org/sec1-v2.pdf",
+        "https://safecurves.cr.yp.to/twist.html",
+        "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdh.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md",
+        "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_curve/secp256k1.mbt",
+        "libs/crypto_curve/p256.mbt",
+        "libs/crypto_ecdsa/verify.mbt",
+        "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+        "libs/crypto_execution/ed25519.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Supply invalid-curve points (y^2 = x^3 + ax + b' for b' != b), quadratic-twist points (x where x^3+ax+b is a non-residue), points with x >= p or y >= p that reduce onto the curve mod p, and (0, 0) / O to every verify and key-import entry point; verify immediate rejection.",
+        "Check libs/crypto_execution/ed25519.mbt for small-order torsion points (order 1, 2, 4, 8), non-canonical y >= 2^255-19 encodings, and cofactor-verification semantics."
+      ]
+    },
+    {
+      "id": "CAG-06",
+      "title": "GLV Babai Lattice Bounds, r+n < p Verification Check & L1 Non-Homomorphism",
+      "domain_number": 1,
+      "domain": "Algebraic & Curve Soundness",
+      "severity": "HardBlock",
+      "requirement": "(1) secp256k1 GLV decomposition MUST satisfy k === k1 + k2*lambda (mod n) with exact |k1|, |k2| < 2^128 across all boundary scalars and signs; (2) inversion-free Jacobian ECDSA verification MUST check BOTH r == X/Z^2 (mod p) AND (r + n < p && r + n == X/Z^2 (mod p)); (3) F_p and F_n types MUST remain strictly disjoint to forbid L1 field-crossing non-homomorphic casts.",
+      "primary_sources": [
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/scalar_impl.h",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/ecdsa_impl.h",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "proof",
+      "secondary_verification_methods": ["test", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_curve/fast_secp256k1.mbt",
+        "libs/crypto_curve/fast_p256.mbt",
+        "libs/crypto_field/secp256k1.mbt",
+        "libs/crypto_field/p256.mbt",
+        "libs/crypto_ecdsa/verify.mbt",
+        "spec/ecdsa_algebra_proofs.lean",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Attack secp256k1 GLV split on adversarial scalars: 0, 1, n-1, (n-1)/2, (n+1)/2, lambda, lambda^2, n - lambda, rounding-boundary values near g1/g2 half-way points, and k where k1=0 or k2=0 or k1=-2^128; check whether wNAF bit-length exceeds 129 bits or flips sign wrongly.",
+        "Construct valid ECDSA signatures where x_R lies in [n, p-1] (so r = x_R - n < p - n, requiring the r + n < p branch in verify_x_matches_r_p256 and fast_secp256k1), AND forge an invalid signature where r + n >= p wraps mod p to match X/Z^2; confirm the valid one PASSES and the wrapped forgery FAILS."
+      ]
+    },
+    {
+      "id": "CAG-07",
+      "title": "Strict ASN.1 DER / BIP-66 Signature Decoding",
+      "domain_number": 2,
+      "domain": "Encoding, Parsing & Malleability",
+      "severity": "HardBlock",
+      "requirement": "DER ECDSA signature decoding MUST enforce strict BIP-66 / X.690 DER rules: exact SEQUENCE tag 0x30, exact minimal length encoding (no indefinite 0x80, no long-form length for < 128 bytes), INTEGER tag 0x02, no superfluous leading 0x00 bytes, no negative integers (MSB set without leading 0x00), no zero-length integers, and strict scalar range 1 <= r, s < n.",
+      "primary_sources": [
+        "https://github.com/bitcoin/bips/blob/master/bip-0066.mediawiki",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/formats.md",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/ecdsa_impl.h"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["proof", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_codec/ecdsa_sig.mbt",
+        "libs/crypto_codec/ecdsa_sig_wbtest.mbt",
+        "libs/crypto_ecdsa/verify.mbt",
+        "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+        "proofs/crypto/ecdsa_kernels.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Mutate valid DER signatures with BER indefinite length (0x30 0x80 ... 0x00 0x00), 2-byte length 0x81 0x44, extra leading 0x00 before an integer with MSB=0, missing 0x00 before an integer with MSB=1 (negative integer), 0x00 0x00 integer, and r=n or s=n; verify EVERY mutation is rejected with structured decode error.",
+        "Fuzz DER cursor arithmetic in libs/crypto_codec/ecdsa_sig.mbt with 0-byte, 1-byte, 7-byte, and truncated length-prefix slices (e.g., 0x30 0x7f followed by 2 bytes) to hunt for out-of-bounds panics or integer wraparound."
+      ]
+    },
+    {
+      "id": "CAG-08",
+      "title": "Profile-Exact Low-S Non-Malleability (BIP-146 / CIP-49 / P1363)",
+      "domain_number": 2,
+      "domain": "Encoding, Parsing & Malleability",
+      "severity": "HardBlock",
+      "requirement": "Low-S non-malleability (1 <= s <= floor(n/2)) MUST be enforced unconditionally on signing outputs and on strict-low-S verification profiles (secp256k1 Bitcoin-DER per BIP-146 and Cardano CIP-49 per Plutus Core), while standard DER / P1363 / FIPS profiles follow their exact documented acceptance rules in profile-matrix.md with zero implicit cross-profile leniency.",
+      "primary_sources": [
+        "https://github.com/bitcoin/bips/blob/master/bip-0146.mediawiki",
+        "https://github.com/cardano-foundation/CIPs/blob/master/CIP-0049/README.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["proof"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/verify.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "libs/crypto_codec/ecdsa_sig.mbt",
+        "openspec/changes/selune-ecdsa/profile-matrix.md",
+        "proofs/crypto/ecdsa_kernels.mbt",
+        "spec/ecdsa_algebra_proofs.lean"
+      ],
+      "audit_attack_prompts": [
+        "Take a valid signature (r, s) and submit its negated twin (r, n - s) to verify_secp256k1_bitcoin_der and verify_secp256k1_cip49; verify BOTH strictly reject (r, n - s), AND test the exact boundary s = floor(n/2) (accept) vs s = floor(n/2) + 1 (reject) on both secp256k1 and P-256.",
+        "Check whether high-S rejection happens BEFORE or AFTER curve arithmetic and verify no profile enum dispatch accidentally routes CIP-49 or Bitcoin-DER to permissive standard-DER verification."
+      ]
+    },
+    {
+      "id": "CAG-09",
+      "title": "SEC 1 Public-Key Point Encoding Strictness",
+      "domain_number": 2,
+      "domain": "Encoding, Parsing & Malleability",
+      "severity": "HardBlock",
+      "requirement": "SEC 1 v2.0 Section 2.3.4 public-key decoding MUST accept only valid 33-byte compressed (0x02/0x03) and 65-byte uncompressed (0x04) non-infinity encodings (per profile constraints; e.g., CIP-49 compressed-only 33-byte keys), strictly rejecting 0x00 infinity, 0x06/0x07 hybrid encodings, non-canonical coordinates >= p, and compressed x values whose x^3+ax+b has no square root mod p.",
+      "primary_sources": [
+        "https://www.secg.org/sec1-v2.pdf",
+        "https://github.com/cardano-foundation/CIPs/blob/master/CIP-0049/README.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdh.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md",
+        "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_curve/secp256k1.mbt",
+        "libs/crypto_curve/p256.mbt",
+        "libs/crypto_ecdsa/verify.mbt",
+        "libs/crypto_codec/codec.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Submit SEC 1 hybrid encodings (0x06 and 0x07 with both matching and inverted y-parity), 1-byte 0x00 infinity, 65-byte uncompressed key to CIP-49 (which mandates 33-byte compressed keys), 33-byte compressed key with x = p (mod p = 0), and 33-byte compressed key whose RHS is a quadratic non-residue mod p; assert 100% rejection.",
+        "Test compressed decoding for a point with y == 0 (if any on a test curve) or smallest/largest valid y with both 0x02 and 0x03 prefixes to confirm parity bit selection uses canonical y mod 2 after full reduction mod p."
+      ]
+    },
+    {
+      "id": "CAG-10",
+      "title": "Trailing Bytes, Zero-Length/Oversized Inputs & Hash Truncation",
+      "domain_number": 2,
+      "domain": "Encoding, Parsing & Malleability",
+      "severity": "HardBlock",
+      "requirement": "Every parser and verifier MUST reject trailing bytes after DER/P1363/SEC1 objects, zero-length or oversized buffers, invalid strict UTF-8 where specified, and truncated/overlong hash inputs according to FIPS 186-5 Section 6.4.1 leftmost-bit truncation (`bits2int`) without dropping valid digests in [n, 2^256-1].",
+      "primary_sources": [
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/formats.md",
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://datatracker.ietf.org/doc/html/rfc6979"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_codec/ecdsa_sig.mbt",
+        "libs/crypto_codec/codec.mbt",
+        "libs/crypto_codec/utf8_strict.mbt",
+        "libs/crypto_codec/varint.mbt",
+        "libs/crypto_ecdsa/verify.mbt",
+        "openspec/changes/selune-ecdsa/profile-matrix.md"
+      ],
+      "audit_attack_prompts": [
+        "Append 1 trailing byte (0x00, 0x01, 0x30) to a valid DER signature, a 64-byte P1363 signature (making 65 bytes), a 33-byte compressed pubkey (34 bytes), and a 65-byte uncompressed pubkey (66 bytes); assert every verifier rejects.",
+        "Test ECDSA signing and verification with a crafted 32-byte digest strictly in [n, 2^256 - 1] (e.g., 0xffffffff...ffff) on both secp256k1 and P-256; verify it reduces cleanly mod n rather than rejecting valid hashes or miscomputing z."
+      ]
+    },
+    {
+      "id": "CAG-11",
+      "title": "Project Wycheproof v1 Full Corpus Adjudication",
+      "domain_number": 2,
+      "domain": "Encoding, Parsing & Malleability",
+      "severity": "HardBlock",
+      "requirement": "All applicable C2SP/Google Project Wycheproof ECDSA v1 test suites (secp256k1 and P-256, ASN.1 DER and IEEE P1363) MUST execute automatically in CI with 0 unexpected failures, explicit documented adjudication of every `acceptable` vector per CRYPTO-Q5, and zero unlogged vector skips.",
+      "primary_sources": [
+        "https://github.com/C2SP/wycheproof/blob/main/README.md",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md",
+        "https://appsec.guide/docs/crypto/wycheproof/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/wycheproof_native/lib.mbt",
+        "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+        "openspec/changes/selune-ecdsa/profile-matrix.md",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Inspect libs/crypto_ecdsa/wycheproof_native/lib.mbt to verify that `acceptable` vectors are NOT blanket-passed regardless of verdict, that `InvalidSignature` / `BER` / `Legacy` / `ArithmeticError` flags map strictly to profile-matrix.md CRYPTO-Q5 rules, and that the total executed tcId count matches the upstream Wycheproof JSON file.",
+        "Inject a 1-line mutant that silently accepts one Wycheproof `invalid` DER vector (e.g., modified r=0 or BER padding) and confirm wycheproof_native_wbtest fails immediately."
+      ]
+    },
+    {
+      "id": "CAG-12",
+      "title": "RFC 6979 Deterministic Nonce Derivation & Zero-r/Zero-s Retry",
+      "domain_number": 3,
+      "domain": "Nonce, Signing & Fault Resistance",
+      "severity": "HardBlock",
+      "requirement": "Deterministic ECDSA nonce derivation MUST implement RFC 6979 Section 3.2 (HMAC-SHA256 DRBG) bit-for-bit, pass RFC 6979 Appendix A KATs, reject k == 0 or k >= n, and advance the DRBG state (K = HMAC(K, V || 0x00); V = HMAC(K, V)) cleanly when k is out of range OR resulting r == 0 OR s == 0.",
+      "primary_sources": [
+        "https://datatracker.ietf.org/doc/html/rfc6979",
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["proof"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/rfc6979.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+        "libs/crypto_codec/hmac.mbt",
+        "proofs/crypto/ecdsa_kernels.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Check RFC 6979 Section 3.2 step (h)(3) in libs/crypto_ecdsa/rfc6979.mbt: verify that when r == 0 or s == 0 forces a retry, the code updates K = HMAC(K, V || 0x00) and V = HMAC(K, V) rather than reusing V or aborting with an unhandled panic, AND verify retry_idx advances strictly monotonically.",
+        "Test RFC 6979 bits2octets(h1) when h1 >= n (must subtract n before feeding into step d/f HMAC) and verify exact match against OpenSSL/libgcrypt/RFC 6979 Appendix A test vectors."
+      ]
+    },
+    {
+      "id": "CAG-13",
+      "title": "One-Use Custody Nonce Discipline & Crash-Unresolved Fence",
+      "domain_number": 3,
+      "domain": "Nonce, Signing & Fault Resistance",
+      "severity": "HardBlock",
+      "requirement": "Custody signing MUST record a durable 6-tuple nonce reservation before any signature release, bind every physical key to exactly one curve (CRYPTO-Q3), resolve aliases to the canonical physical key, bind digest immutably without TOCTOU, enforce monotonic key-generation fences, and retain crash-before-record reservations as Unresolved across restarts (never clearing or reusing them).",
+      "primary_sources": [
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://datatracker.ietf.org/doc/html/rfc6979",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+      ],
+      "verification_method": "model_check",
+      "secondary_verification_methods": ["test", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_custody/journal.mbt",
+        "libs/crypto_custody/provider.mbt",
+        "libs/crypto_custody/file_sink_native.mbt",
+        "libs/crypto_custody/custody_fs_stub.c",
+        "libs/crypto_ecdsa/sign.mbt",
+        "models/quint/ecdsa_custody_core.qnt",
+        "models/quint/ecdsa_custody_mutants/"
+      ],
+      "audit_attack_prompts": [
+        "Attempt every attack modeled in ecdsa_custody_mutants/m1..m10 directly against libs/crypto_ecdsa/sign.mbt and libs/crypto_custody/journal.mbt: simulate crash before journal flush and restart, register an alias pointing to the same physical key and attempt double-use, attempt cross-curve signing with the same key material, and mutate digest bytes between reservation and sign.",
+        "Inspect libs/crypto_custody/custody_fs_stub.c and file_sink_native.mbt to verify fsync/fdatasync durability ordering on BOTH the journal file and parent directory before releasing any signed bytes."
+      ]
+    },
+    {
+      "id": "CAG-14",
+      "title": "Mandatory Stored-Q Post-Sign Self-Verify & Fault-Injection Resistance (CRYPTO-Q4)",
+      "domain_number": 3,
+      "domain": "Nonce, Signing & Fault Resistance",
+      "severity": "HardBlock",
+      "requirement": "Every produced signature MUST pass mandatory post-sign verification against the authenticated public key Q stored at key import (NEVER recomputed from live private key d!) over an independent digest copy before release, withholding any signature corrupted by single-bit faults in [k]G, d, r, or s while explicitly documenting the A5 constant-k scope boundary.",
+      "primary_sources": [
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://datatracker.ietf.org/doc/html/rfc6979",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["model_check", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/sign.mbt",
+        "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+        "models/quint/ecdsa_custody_core.qnt",
+        "models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Inspect libs/crypto_ecdsa/sign.mbt to verify there is NO public API bypass around stored-Q self_verify, that the fault-injection mode cannot be enabled accidentally in production APIs, and that stored_public_key Q is never overwritten or re-derived from d during signing.",
+        "Run all 4 CRYPTO-Q4 fault controls (faulted [k]G -> withheld; faulted d vs stored Q -> withheld; negative control recomputing Q'=[d']G -> leaks, proving stored Q is load-bearing; constant-k=1 -> releases valid sig, confirming A5 boundary is honestly documented)."
+      ]
+    },
+    {
+      "id": "CAG-15",
+      "title": "Prehashed Signing Capability Gating & Digest-Range Discipline",
+      "domain_number": 3,
+      "domain": "Nonce, Signing & Fault Resistance",
+      "severity": "Required",
+      "requirement": "Signing caller-supplied prehashed 32-byte digests MUST be gated by an explicit, unforgeable PrehashedSignCap capability token (default sign APIs MUST hash the message internally with SHA-256) to prevent chosen-digest / cross-protocol forgery, while reducing valid digests >= n cleanly mod n.",
+      "primary_sources": [
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["model_check", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/sign.mbt",
+        "models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt",
+        "openspec/changes/selune-ecdsa/profile-matrix.md",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Inspect PrehashedSignCap in libs/crypto_ecdsa/sign.mbt and pkg.generated.mbti to verify external packages cannot forge or deserialize a PrehashedSignCap without going through the audited issuance gate, and check whether a 31-byte or 33-byte prehashed slice is rejected.",
+        "Attempt to pass a digest == 0 or digest == n (reduces to z = 0) into prehashed signing and verify exact FIPS 186-5 / RFC 6979 behavior without panicking or leaking k."
+      ]
+    },
+    {
+      "id": "CAG-16",
+      "title": "Biased-Nonce, Lattice (HNP) & Minerva Immunity",
+      "domain_number": 3,
+      "domain": "Nonce, Signing & Fault Resistance",
+      "severity": "HardBlock",
+      "requirement": "Nonce generation MUST be statistically unbiased across [1, n-1] (rejection sampling / RFC 6979, never raw 256-bit mod n without rejection), and secret scalar multiplication [k]G MUST execute fixed-iteration, constant-length loops with zero bit-length early-exit so Minerva / TPM-Fail / Bleichenbacher lattice key-recovery attacks gain zero leading-zero-bit timing signal.",
+      "primary_sources": [
+        "https://minerva.crocs.fi.muni.cz/",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md",
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://datatracker.ietf.org/doc/html/rfc6979"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/05-dudect-and-minerva-timing.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+      ],
+      "verification_method": "measurement",
+      "secondary_verification_methods": ["inspection", "test"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ecdsa/rfc6979.mbt",
+        "libs/crypto_curve/fast_secp256k1.mbt",
+        "libs/crypto_curve/fast_p256.mbt",
+        "libs/silverfire_ct/native_runner/runner.mbt",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+      ],
+      "audit_attack_prompts": [
+        "Run a Minerva-style fixed-vs-random timing test comparing nonces with >= 16 leading zero bits (e.g., k < 2^240) against full 256-bit random nonces (k >= 2^255) on both secp256k1 and P-256 signing paths; assert Welch |t| < 4.5 with zero loop-count or window-skip divergence.",
+        "Inspect libs/crypto_curve/fast_secp256k1.mbt and fast_p256.mbt to confirm NO secret scalar multiplication uses variable-length wNAF or leading-zero bit-skipping (wNAF is strictly confined to public-key verification!)."
+      ]
+    },
+    {
+      "id": "CAG-17",
+      "title": "Secret-Branch-Free & Secret-Memory-Index-Free Execution",
+      "domain_number": 4,
+      "domain": "Constant-Time & Microarchitectural Side Channels",
+      "severity": "HardBlock",
+      "requirement": "All secret-dependent routines (signing, CT scalar mul [k]G, RFC 6979 scalar handling, low-S normalization on signing, Fermat inversion, CT equality/select) MUST execute zero secret-dependent conditional branches and zero secret-dependent memory-index lookups, using linear full-table scans with constant-time bitmask selection.",
+      "primary_sources": [
+        "https://www.bearssl.org/constanttime.html",
+        "https://safecurves.cr.yp.to/ladder.html",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/ecmult_gen_impl.h",
+        "https://github.com/hacl-star/hacl-star/blob/main/doc/Overview.rst"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "inspection",
+      "secondary_verification_methods": ["disassembly", "proof", "measurement"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_core/ct.mbt",
+        "libs/crypto_core/ct_evidence.mbt",
+        "libs/crypto_field/fe9.mbt",
+        "libs/crypto_curve/fast_secp256k1.mbt",
+        "libs/crypto_curve/fast_p256.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "proofs/crypto/ecdsa_kernels.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Inspect every line of p256_scalar_mul_base_comb_ct, secp256k1 CT scalar mul, fe9_secp_inv_ct, fe9_p256_inv_ct, and signing low-S selection for hidden branches (`if`, `match`, `&&`, `||`, early `return`, bounds-check panics) or array indexing `arr[secret_digit]` instead of full-table linear masked scan.",
+        "Check whether MoonBit array bounds checks or `unsafe_get` indices in comb tables ever depend on a secret nibble/digit; verify that zero-digit handling uses constant-time point/mask blending rather than `if digit != 0`."
+      ]
+    },
+    {
+      "id": "CAG-18",
+      "title": "Zero Variable-Time Division/Modulo Instructions in Shipped Disassembly",
+      "domain_number": 4,
+      "domain": "Constant-Time & Microarchitectural Side Channels",
+      "severity": "HardBlock",
+      "requirement": "Disassembly (`objdump -d`) of all shipped secret-handling native binaries and object files MUST contain ZERO variable-time integer division/remainder instructions (`udiv`/`sdiv` on ARM64; `div`/`idiv` on x86_64) in signing, scalar-mul, field-arithmetic, RFC 6979, and CT primitive symbols; modular inversion MUST use fixed Fermat addition chains or proven CT SafeGCD.",
+      "primary_sources": [
+        "https://www.bearssl.org/constanttime.html",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/doc/safegcd_implementation.md",
+        "https://appsec.guide/docs/crypto/constant_time_tool/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "disassembly",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_core/ct_evidence.mbt",
+        "libs/crypto_field/fe9.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+      ],
+      "audit_attack_prompts": [
+        "Compile the release native signing/CT binary and run `objdump -d` scoped to every symbol reachable from `EcdsaCustodySigner` signing, `derive_k_*`, `fe9_*_inv_ct`, and `*_comb_ct`; grep for `udiv`, `sdiv`, `div`, `idiv`, and verify count == 0.",
+        "Verify that `fe9_secp_inv_public` / `fe9_p256_inv_public` (or any Euclidean/variable-time helper) is NEVER called on any secret nonce k, private key d, or intermediate signing state."
+      ]
+    },
+    {
+      "id": "CAG-19",
+      "title": "Compiler-Barrier & Optimization Leakage Resistance",
+      "domain_number": 4,
+      "domain": "Constant-Time & Microarchitectural Side Channels",
+      "severity": "HardBlock",
+      "requirement": "Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`b.eq`/`je`/`jne`) on secret masks.",
+      "primary_sources": [
+        "https://www.bearssl.org/constanttime.html",
+        "https://appsec.guide/docs/crypto/constant_time_tool/",
+        "https://appsec.guide/docs/crypto/constant_time_tool/timecop/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md"
+      ],
+      "verification_method": "disassembly",
+      "secondary_verification_methods": ["measurement", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_core/ct.mbt",
+        "libs/crypto_field/fe9.mbt",
+        "libs/silverfire_ct/native_runner/ct_timer.c",
+        "libs/crypto_ffi/csrc/mbcrypto.c"
+      ],
+      "audit_attack_prompts": [
+        "Inspect the MoonBit-emitted C (`_build/native/release/.../*.c`) and compiled machine code (`objdump -d`) for `ct_eq_u64`, `ct_lt_u256`, `fe9_ct_select`, and `comb_ct` lookup loops on both Clang/ARM64 and GCC/x86_64; search specifically for LLVM/GCC turning `mask & (a ^ b)` or `0 - bit` back into `cmp + b.ne` / `test + jz` branches.",
+        "Run Valgrind/Timecop taint analysis (secret bytes marked UNDEFINED via `VALGRIND_MAKE_MEM_UNDEFINED`) on a native C harness calling signing/CT primitives to catch any compiler-introduced secret-dependent jump or address calculation."
+      ]
+    },
+    {
+      "id": "CAG-20",
+      "title": "Statistical Timing Verification (dudect |t| < 4.5) Idle & Under 16-Worker Saturation",
+      "domain_number": 4,
+      "domain": "Constant-Time & Microarchitectural Side Channels",
+      "severity": "HardBlock",
+      "requirement": "Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10.",
+      "primary_sources": [
+        "https://github.com/oreparaz/dudect/blob/master/README.md",
+        "https://github.com/oreparaz/dudect/blob/master/src/dudect.h",
+        "https://eprint.iacr.org/2016/1123",
+        "https://appsec.guide/docs/crypto/constant_time_tool/dudect/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/05-dudect-and-minerva-timing.md"
+      ],
+      "verification_method": "measurement",
+      "secondary_verification_methods": ["test"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_ct/stats.mbt",
+        "libs/silverfire_ct/receipt.mbt",
+        "libs/silverfire_ct/ct_stats_test.mbt",
+        "libs/silverfire_ct/native_runner/ct_timer.c",
+        "libs/silverfire_ct/native_runner/runner.mbt",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+      ],
+      "audit_attack_prompts": [
+        "Audit `libs/silverfire_ct/native_runner/runner.mbt` and `stats.mbt` for statistical gaming: verify sample count N is sufficiently large (not artificially tiny), cropping does not discard genuine bimodal leaks (check BOTH uncropped and p95/multi-percentile cropped Welch |t|), classes are freshly interleaved per trial, and the leaky positive control breaks |t| > 10 under the exact same timer and saturation load.",
+        "Re-run the dudect suite while saturating 16 background worker processes (`selune_mcw` / verify pool) to check whether cache contention or frequency scaling reveals a secret-dependent cache-line footprint in `k_p256_tables` / `comb_x`."
+      ]
+    },
+    {
+      "id": "CAG-21",
+      "title": "Explicit Hardware Timing Caveats (PSTATE.DIT / x86 DOITM) & Target Capability Honesty",
+      "domain_number": 4,
+      "domain": "Constant-Time & Microarchitectural Side Channels",
+      "severity": "HardBlock",
+      "requirement": "CT measurement receipts MUST honestly probe and record hardware ISA timing posture (ARM64 `AT_HWCAP` `HWCAP_DIT` + live `PSTATE.DIT` bit via `mrs S3_3_C4_C2_5`; x86_64 `DOITM` / `IA32_UARCH_MISC_CTL` caveat), NEVER claim hardware CT where DIT/DOITM is absent or unenabled, and explicitly mark non-native (`wasm`/`wasm-gc`/`js`) signing as `Unsupported` for CT assurance (`A4` boundary).",
+      "primary_sources": [
+        "https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html",
+        "https://docs.kernel.org/arch/arm64/elf_hwcaps.html",
+        "https://www.bearssl.org/constanttime.html"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "measurement",
+      "secondary_verification_methods": ["inspection", "test"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_ct/native_runner/ct_timer.c",
+        "libs/silverfire_ct/receipt.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Inspect `libs/silverfire_ct/native_runner/ct_timer.c` and `ecdsa-native-ct-receipt.json`: verify `PSTATE.DIT` is read live (not hardcoded to 1), verify whether `msr dit, #1` is enabled or honestly reported as `dit_enabled=false`, and verify x86_64 DOITM privilege requirements (ring-0 MSR `IA32_UARCH_MISC_CTL`) are explicitly disclosed rather than fabricated.",
+        "Call `target_ecdsa_capability` on `wasm`, `wasm-gc`, and `js` targets and confirm signing refuses or marks CT posture explicitly `Unsupported` with zero silent downgrade."
+      ]
+    },
+    {
+      "id": "CAG-22",
+      "title": "Opaque Secret Types (Zero Debug/Show/Eq/Serialization Leakage)",
+      "domain_number": 5,
+      "domain": "Secret Custody & Memory Hygiene",
+      "severity": "HardBlock",
+      "requirement": "Private keys, nonces, HMAC keys, seeds, and `ScopedSecretBuffer` handles MUST be opaque types that do NOT implement `Show`, `Debug`, `ToJson`, `Hash`, or non-CT `Eq`, and error values MUST NEVER interpolate secret material or intermediate scalar bytes into messages, logs, or JSON telemetry.",
+      "primary_sources": [
+        "https://appsec.guide/docs/languages/rust/memory-zeroization/",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "inspection",
+      "secondary_verification_methods": ["test"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_custody/types.mbt",
+        "libs/crypto_custody/isolation.mbt",
+        "libs/crypto_ffi/secret_arena.mbt",
+        "libs/crypto_ffi/scoped_view.mbt",
+        "libs/crypto_ecdsa/sign.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Audit every `pkg.generated.mbti` across `libs/crypto_custody`, `libs/crypto_ffi`, and `libs/crypto_ecdsa` for any exported `Show`, `Debug`, `Eq`, `Hash`, `to_json`, or `raw_bytes` accessor on private key or secret buffer types.",
+        "Trigger every error path in `EcdsaCustodySigner` (bad curve, invalid digest, revoked key, journal write failure, self_verify fault) and assert no secret scalar hex, nonce hex, or raw key bytes appear in any error message or journal file."
+      ]
+    },
+    {
+      "id": "CAG-23",
+      "title": "Native ScopedSecretBuffer Guarded Arena (mmap + PROT_NONE + mlock + MADV_DONTFORK/DONTDUMP)",
+      "domain_number": 5,
+      "domain": "Secret Custody & Memory Hygiene",
+      "severity": "HardBlock",
+      "requirement": "Native secret storage MUST allocate page-aligned anonymous `mmap` buffers bracketed by `PROT_NONE` guard pages, enforce `MADV_DONTFORK` and `MADV_DONTDUMP`, attempt `mlock` with honest status reporting (never fabricating `is_mlocked == true` on `ENOMEM`/`EPERM`), and guarantee deterministic RAII wipe-and-free (`with_scoped_secret`) even when callbacks raise errors.",
+      "primary_sources": [
+        "https://man7.org/linux/man-pages/man2/madvise.2.html",
+        "https://man7.org/linux/man-pages/man2/mlock.2.html",
+        "https://appsec.guide/docs/languages/rust/memory-zeroization/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ffi/csrc/mbcrypto.c",
+        "libs/crypto_ffi/csrc/mbcrypto.h",
+        "libs/crypto_ffi/csrc/test_mbcrypto.c",
+        "libs/crypto_ffi/mbcrypto_stub.c",
+        "libs/crypto_ffi/secret_arena.mbt",
+        "libs/crypto_ffi/secret_arena_test.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Audit `libs/crypto_ffi/csrc/mbcrypto.c` around `mmap`/`mprotect`/`madvise`/`mlock`: verify guard pages immediately precede AND follow the writable data pages, verify `MADV_DONTFORK` and `MADV_DONTDUMP` failure is NOT silently ignored, test use-after-free / double-free handle rejection, and test `with_scoped_secret` when the closure raises an exception.",
+        "Run a subprocess test probing `/proc/self/smaps` on the arena address to confirm `VmFlags` actually contains `dd` (`MADV_DONTDUMP`), `wi` (`MADV_DONTFORK`), and `lo` (`mlock` when permitted), and confirm reading 1 byte before/after the guard page raises SIGSEGV."
+      ]
+    },
+    {
+      "id": "CAG-24",
+      "title": "Compiler-Safe Zeroization (explicit_bzero + Volatile Readback Verification)",
+      "domain_number": 5,
+      "domain": "Secret Custody & Memory Hygiene",
+      "severity": "HardBlock",
+      "requirement": "Every secret wipe in native C and FFI arenas MUST use `explicit_bzero` (plus volatile byte-store fallback and compiler memory barrier `__asm__ __volatile__(\"\" : : \"r\"(ptr) : \"memory\")`) followed by an independent volatile all-zero readback check (`is_backing_wiped`), and disassembly MUST prove the wipe call is never eliminated by dead-store optimization.",
+      "primary_sources": [
+        "https://man7.org/linux/man-pages/man3/bzero.3.html",
+        "https://appsec.guide/docs/languages/rust/memory-zeroization/",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/src/ecmult_gen_impl.h"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "disassembly",
+      "secondary_verification_methods": ["test", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ffi/csrc/mbcrypto.c",
+        "libs/crypto_ffi/secret_arena.mbt",
+        "libs/crypto_ffi/secret_arena_test.mbt",
+        "libs/crypto_ffi/scoped_view.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Disassemble `mbcrypto.o` compiled at `-O3` (`objdump -d`) and verify `explicit_bzero` / volatile wipe loop and `mbcrypto_volatile_is_all_zero` are NOT elided by dead-store elimination on either GCC or Clang.",
+        "Check every stack buffer inside `libs/crypto_ffi/csrc/mbcrypto.c` and `libs/crypto_ecdsa/sign.mbt` (e.g., temporary HMAC state, RFC 6979 `V`/`K`, scalar limbs `k`, `k_inv`, `d`) to ensure no unzeroized secret copy remains live on the C stack or scratch workspace after signing returns."
+      ]
+    },
+    {
+      "id": "CAG-25",
+      "title": "Honest Managed-GC Heap & Non-Native Memory Hygiene Disclosure",
+      "domain_number": 5,
+      "domain": "Secret Custody & Memory Hygiene",
+      "severity": "Required",
+      "requirement": "Where MoonBit managed/RC heap or `wasm-gc`/`js` runtimes cannot prevent GC relocation, paging, or core-dump retention, documentation, capability APIs, and MARS obligations MUST honestly disclose managed-heap limits, perform best-effort explicit zeroing of mutable byte/limb scratch arrays before drop, and prohibit claiming native-arena isolation guarantees on managed heaps.",
+      "primary_sources": [
+        "https://appsec.guide/docs/languages/rust/memory-zeroization/",
+        "https://www.bearssl.org/constanttime.html"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md"
+      ],
+      "verification_method": "inspection",
+      "secondary_verification_methods": ["test"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_custody/isolation.mbt",
+        "libs/crypto_ecdsa/sign.mbt",
+        "libs/crypto_ffi/secret_arena.mbt",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Inspect `libs/crypto_ecdsa/sign.mbt` and `libs/crypto_ffi/secret_arena.mbt`: check whether `ScopedSecretBuffer::read_bytes` creates an immutable MoonBit `Bytes` copy on the managed heap that outlives `wipe_free`, and verify whether that transient heap boundary is either eliminated or honestly disclosed in `Ecdsa015PureMoonBitMemoryZeroization`.",
+        "Search all docs and receipts for over-claims asserting physical RAM zeroization on `js` or `wasm-gc` targets."
+      ]
+    },
+    {
+      "id": "CAG-26",
+      "title": "Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit)",
+      "domain_number": 6,
+      "domain": "Safe Multicore & Isolation",
+      "severity": "HardBlock",
+      "requirement": "Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`.",
+      "primary_sources": [
+        "https://man7.org/linux/man-pages/man2/madvise.2.html",
+        "https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "disassembly",
+      "secondary_verification_methods": ["inspection", "test"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
+        "libs/silverfire_mt/cmd/selune_mcw/moon.pkg",
+        "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "libs/silverfire_mt/mt_native.mbt"
+      ],
+      "audit_attack_prompts": [
+        "Run `nm` and `strings` against the compiled `selune_mcw` binary and grep for `sign`, `rfc6979`, `custody`, `secret_arena`, `mbcrypto_mbt_secret`, `derive_k`, and `EcdsaCustodySigner`; assert ZERO matches.",
+        "Inspect `libs/silverfire_mt/csrc/sfmt_pool.c` `posix_spawn_file_actions` and `envp`: verify parent environment variables (secrets/tokens) are stripped or sanitized and open custody journal fds cannot leak across `SFMT_WORKER_FD`."
+      ]
+    },
+    {
+      "id": "CAG-27",
+      "title": "Zero Raw fork() Without exec & Zero C Pthreads on Non-Atomic RC Heap",
+      "domain_number": 6,
+      "domain": "Safe Multicore & Isolation",
+      "severity": "HardBlock",
+      "requirement": "The native multicore pool and FFI C layer MUST contain ZERO raw `fork()`/`vfork()` calls without `exec` (preventing parent secret/journal/lock inheritance) and ZERO C `pthread_create` threads executing concurrently against MoonBit's non-atomic reference-counted heap.",
+      "primary_sources": [
+        "https://man7.org/linux/man-pages/man2/madvise.2.html",
+        "https://appsec.guide/docs/languages/rust/memory-zeroization/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "inspection",
+      "secondary_verification_methods": ["disassembly"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "libs/crypto_ffi/csrc/mbcrypto.c",
+        "libs/crypto_custody/custody_fs_stub.c",
+        "libs/silverfire_ct/native_runner/ct_timer.c"
+      ],
+      "audit_attack_prompts": [
+        "Scan every `.c` and `.mbt` file under `libs/silverfire_mt/`, `libs/crypto_ffi/`, `libs/crypto_custody/`, and `libs/crypto_execution/` AND check `nm -u` of shipped binaries for `fork`, `vfork`, `clone`, and `pthread_create`; reject any unapproved occurrence.",
+        "Verify whether `posix_spawn` on glibc/musl could fall back to `clone`/`vfork` while secret pages are mapped without `MADV_DONTFORK`, confirming `CAG-23` + `CAG-26` defense-in-depth holds together."
+      ]
+    },
+    {
+      "id": "CAG-28",
+      "title": "Confirmed waitpid Quiescence & Fail-Closed WorkerLost Handling",
+      "domain_number": 6,
+      "domain": "Safe Multicore & Isolation",
+      "severity": "HardBlock",
+      "requirement": "On normal shutdown, cancellation, timeout, worker crash (SIGKILL/SIGSEGV), unexpected EOF, or malformed wire frame, the multicore coordinator MUST terminate all workers, reap every PID via confirmed `waitpid` (zero zombies/orphans), and fail closed with typed `WorkerLost`/`Timeout`/`Cancelled` errors — never returning partial unverified pass verdicts.",
+      "primary_sources": [
+        "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+      ],
+      "verification_method": "model_check",
+      "secondary_verification_methods": ["test", "inspection"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "libs/silverfire_mt/csrc/test_sfmt_pool.c",
+        "libs/silverfire_mt/mt_native.mbt",
+        "libs/silverfire_mt/mt_native_wbtest.mbt",
+        "libs/silverfire_mt/wire.mbt",
+        "models/quint/silverfire_multicore.qnt"
+      ],
+      "audit_attack_prompts": [
+        "Send `SIGKILL` to one worker mid-batch while 7 sibling workers return `Valid` verdicts, and inject a truncated/corrupted `SfmtFrame` with bogus length header; confirm the coordinator fails closed (`WorkerLost`), reaps all 8 PIDs via `waitpid`, and leaves zero zombie processes in `/proc`.",
+        "Inject a slow/hung worker exceeding batch deadline, trigger `MtPool::cancel()`, and check `sfmt_pool.c` for PID-reuse race hazards (killing process group before waitpid, never signaling an already-reaped PID)."
+      ]
+    },
+    {
+      "id": "CAG-29",
+      "title": "Schedule-Invariant W-Invariant Canonical Slot-Order Merge (W=1..16 & Multi-Runtime)",
+      "domain_number": 6,
+      "domain": "Safe Multicore & Isolation",
+      "severity": "HardBlock",
+      "requirement": "Batch cryptographic verification across worker counts `W in {1, 2, 4, 8, 16}` and across native `MtPool`, Node `worker_threads`, Browser Web Workers, and sequential portable execution MUST merge outputs strictly in canonical input slot order `[0..N-1]`, producing bit-identical verdict arrays and batch digest transcripts regardless of worker scheduling order.",
+      "primary_sources": [
+        "https://github.com/C2SP/wycheproof/blob/main/README.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["model_check"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_mt/mt_native.mbt",
+        "libs/silverfire_mt/mt_portable.mbt",
+        "libs/silverfire_mt/silverfire_mt_wbtest.mbt",
+        "libs/silverfire_mt_web/merge.mbt",
+        "libs/silverfire_mt_web/host/mt_pool.mjs",
+        "libs/crypto_execution/mt_dispatch.mbt",
+        "libs/crypto_execution/mt_dispatch_wbtest.mbt",
+        "models/quint/silverfire_multicore.qnt"
+      ],
+      "audit_attack_prompts": [
+        "Submit a mixed batch of 256 valid, invalid, high-S, malformed-DER, and cross-curve ECDSA/Ed25519 items across `W = 1, 2, 4, 8, 16` native workers AND `mt_worker_node.mjs`, injecting artificial jitter so later slots finish first; verify bit-identical slot verdicts, error codes, and transcript SHA-256 across all runs.",
+        "Test duplicate slot-ID frames and out-of-range slot indices (`slot_id >= batch_len` or negative) returned by a compromised worker stub; assert the merge layer rejects immediately with fail-closed framing error."
+      ]
+    },
+    {
+      "id": "CAG-30",
+      "title": "Four-Target Bit-Identical Determinism (native == wasm-gc == wasm == js)",
+      "domain_number": 7,
+      "domain": "Cross-Target Determinism & Differential Interop",
+      "severity": "HardBlock",
+      "requirement": "All pure cryptographic algorithms (SHA-256, HMAC-SHA256, RFC 6979 KATs, field/curve arithmetic, DER/P1363/SEC1 codecs, ECDSA & Ed25519 verification, canonical batch transcripts) MUST execute cleanly and produce bit-identical outputs across all four MoonBit targets (`native`, `wasm-gc`, `wasm`, `js`) with zero integer-width, signed-shift, or JS Number/BigInt precision divergence.",
+      "primary_sources": [
+        "https://datatracker.ietf.org/doc/html/rfc6979",
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+        "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_core/crypto_core_test.mbt",
+        "libs/crypto_field/crypto_field_test.mbt",
+        "libs/crypto_curve/crypto_curve_test.mbt",
+        "libs/crypto_codec/crypto_codec_test.mbt",
+        "libs/crypto_ecdsa/crypto_ecdsa_test.mbt",
+        "libs/crypto_ecdsa/web_export/export.mbt",
+        "libs/silverfire_mt_web/mt_web_wbtest.mbt",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Run the deterministic corpus (including MSB-set UInt64 limbs, 64-bit right shifts `>>`, `0xffffffffffffffffUL`, RFC 6979 edge KATs, and Wycheproof edge cases) on all 4 MoonBit targets (`native`, `wasm-gc`, `wasm`, `js`) and diff exact JSON/SHA-256 transcript digests byte-for-byte.",
+        "Hunt for any `Int` vs `UInt` signed right-shift (`>>`), JS 32-bit bitwise truncation, or Wasm endianness assumption in `libs/crypto_core/limbs.mbt`, `libs/crypto_field/fe9.mbt`, and `libs/crypto_codec/sha256.mbt`."
+      ]
+    },
+    {
+      "id": "CAG-31",
+      "title": "Multi-Oracle Cross-Sign & N x M Cross-Verify Differential Interop",
+      "domain_number": 7,
+      "domain": "Cross-Target Determinism & Differential Interop",
+      "severity": "HardBlock",
+      "requirement": "Silverfire MUST pass bidirectional cross-sign and N x M cross-verify differential suites against at least three independent production cryptographic implementations (OpenSSL/`libcrypto`, `libgcrypt`, Nettle, and `node:crypto`) across secp256k1, P-256, Ed25519, SHA-256, and HMAC-SHA256, with every intentional strictness divergence (e.g., BIP-146 low-S or BIP-66 DER) explicitly documented and justified.",
+      "primary_sources": [
+        "https://github.com/C2SP/wycheproof/blob/main/README.md",
+        "https://appsec.guide/docs/crypto/wycheproof/",
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+      ],
+      "verification_method": "test",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "libs/crypto_ffi/differential_test.mbt",
+        "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+        "libs/crypto_execution/replay.mbt",
+        "openspec/changes/selune-ecdsa/profile-matrix.md",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Generate 1,000 random keys/messages across secp256k1 and P-256 (including extreme digests `>= n`, low-S/high-S twins, compressed/uncompressed keys), sign with Silverfire and verify with OpenSSL, `libgcrypt`, Nettle, and `node:crypto`, AND sign with each oracle and verify with Silverfire; investigate ANY unexplained mismatch as a HardBlock.",
+        "Check `profile-matrix.md` Section 4 (Oracle Divergence Policy) to verify that whenever Silverfire is stricter than an oracle (e.g., rejecting BER or high-S), the reverse (Silverfire accepting what an oracle rejects as invalid) NEVER occurs."
+      ]
+    },
+    {
+      "id": "CAG-32",
+      "title": "Dual-Architecture Hardware Verification (ARM64 + x86_64)",
+      "domain_number": 7,
+      "domain": "Cross-Target Determinism & Differential Interop",
+      "severity": "Required",
+      "requirement": "All native cryptographic test suites, Wycheproof vectors, FFI secret-arena tests, multicore pool tests, zero-division disassembly audits, and `dudect` CT timing receipts MUST be executed and archived independently on BOTH ARM64 (`aarch64` / `muninn`) AND Intel x86_64 (`huginn`) hosts to detect architecture-specific ABI, alignment, compiler-codegen, or microarchitectural regressions.",
+      "primary_sources": [
+        "https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html",
+        "https://docs.kernel.org/arch/arm64/elf_hwcaps.html",
+        "https://www.bearssl.org/constanttime.html"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+        "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+      ],
+      "verification_method": "measurement",
+      "secondary_verification_methods": ["test", "disassembly"],
+      "silverfire_evidence_paths": [
+        "libs/silverfire_ct/native_runner/ct_timer.c",
+        "libs/crypto_ffi/csrc/mbcrypto.c",
+        "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
+      ],
+      "audit_attack_prompts": [
+        "Compare `objdump -d` of the native CT/signing binaries and `ecdsa-native-ct-receipt.json` across ARM64 (`cntvct_el0`, `HWCAP_DIT`) and x86_64 (`lfence; rdtsc; lfence`, `DOITM` disclosure); confirm neither backend emits `udiv`/`sdiv`/`div`/`idiv` or secret branches and both pass `|t| < 4.5` with positive control `|t| > 10`.",
+        "Check `mbcrypto.c` and `sfmt_pool.c` for page-size assumptions (e.g., 4 KiB on x86_64 vs 4 KiB/16 KiB/64 KiB on ARM64 — must query `sysconf(_SC_PAGESIZE)` dynamically, never hardcode 4096)."
+      ]
+    },
+    {
+      "id": "CAG-33",
+      "title": "moon prove Dual-Prelude Machine-Checked Contracts",
+      "domain_number": 8,
+      "domain": "Formal & Mechanical Assurance Traceability",
+      "severity": "HardBlock",
+      "requirement": "Every low-level arithmetic, carry-bound, low-S selection, DER cursor-guard, CT table-lookup bound, and retry-fence contract in `proofs/crypto/` MUST pass `moon prove` cleanly under dual-prelude verification, producing fresh receipt JSON pinned to the exact source tree with zero unproved obligations or bypassed preconditions.",
+      "primary_sources": [
+        "https://github.com/hacl-star/hacl-star/blob/main/README.md",
+        "https://github.com/mit-plv/fiat-crypto/blob/master/README.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "proof",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "proofs/crypto/crypto_kernels.mbt",
+        "proofs/crypto/ecdsa_kernels.mbt",
+        "proofs/crypto/crypto_kernels_wbtest.mbt",
+        "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json",
+        "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+        "specs/crypto/proof_receipts.json"
+      ],
+      "audit_attack_prompts": [
+        "Compare every proved kernel function in `proofs/crypto/ecdsa_kernels.mbt` line-by-line against the actual production implementation in `libs/crypto_field/`, `libs/crypto_codec/`, `libs/crypto_curve/`, and `libs/crypto_ecdsa/` to detect model-code drift (e.g., proving a simplified stub while production code diverges).",
+        "Check `proofs-crypto.default.proof-receipt.json` hashes against current source files and inspect every `where { ... }` precondition for vacuous contradictions (e.g., unsatisfiable `requires` clauses)."
+      ]
+    },
+    {
+      "id": "CAG-34",
+      "title": "Lean 4 Zero-sorry Algebraic Soundness & Witness/Drop Non-Vacuity",
+      "domain_number": 8,
+      "domain": "Formal & Mechanical Assurance Traceability",
+      "severity": "HardBlock",
+      "requirement": "`spec/ecdsa_algebra_proofs.lean` and `spec/ProofAudit.lean` MUST compile with `lake build` producing ZERO `sorry`, ZERO custom/unsound axioms (only standard Lean core axioms via `#print axioms`), and explicit witness + hypothesis-drop counterexample theorems demonstrating every algebraic theorem is non-vacuous.",
+      "primary_sources": [
+        "https://github.com/mit-plv/fiat-crypto/blob/master/README.md",
+        "https://safecurves.cr.yp.to/complete.html"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "proof",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "spec/ecdsa_algebra_proofs.lean",
+        "spec/ProofAudit.lean",
+        "spec/verify_lean.sh",
+        "spec/receipts/lean-build-receipt.json"
+      ],
+      "audit_attack_prompts": [
+        "Run `spec/verify_lean.sh` and inspect `#print axioms` output in `spec/ProofAudit.lean` for EVERY exported theorem in `spec/ecdsa_algebra_proofs.lean`; reject any occurrence of `sorryAx`, custom `axiom`, `native_decide` on unverified code, or `Lean.ofReduceBool`.",
+        "Check every theorem hypothesis in `ecdsa_sign_verify_correct`, `ecdsa_malleability_equiv`, `strict_low_s_exclusive`, and projective completeness proofs against their witness and hypothesis-drop counterparts (`ecdsa_sign_verify_witness_n67`, `ecdsa_sign_verify_drop_s_ne_zero`, `ecdsa_sign_verify_drop_r_key_independence`) to verify zero vacuity."
+      ]
+    },
+    {
+      "id": "CAG-35",
+      "title": "Quint Model Checking & 100% Killed Single-Fault Mutants",
+      "domain_number": 8,
+      "domain": "Formal & Mechanical Assurance Traceability",
+      "severity": "HardBlock",
+      "requirement": "Both Quint protocol models (`models/quint/ecdsa_custody.qnt` and `models/quint/silverfire_multicore.qnt`) MUST pass all safety invariants with zero violations on the clean model AND kill 100% of single-fault mutants (`m1..m10` for custody; `MTM1..MTM6` for multicore) under Quint simulation / Apalache model checking.",
+      "primary_sources": [
+        "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf",
+        "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+        "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+      ],
+      "verification_method": "model_check",
+      "secondary_verification_methods": ["inspection"],
+      "silverfire_evidence_paths": [
+        "models/quint/ecdsa_custody.qnt",
+        "models/quint/ecdsa_custody_core.qnt",
+        "models/quint/ecdsa_custody_mutants/",
+        "models/quint/silverfire_multicore.qnt",
+        "openspec/changes/selune-ecdsa/obligations.mars"
+      ],
+      "audit_attack_prompts": [
+        "Check every mutant in `models/quint/ecdsa_custody_mutants/m1..m10` and `MTM1..MTM6` in `silverfire_multicore.qnt` to confirm each mutant fails on a REAL safety invariant (not a syntax error or trivial guard deadlock) and that each modeled transition faithfully corresponds to actual MoonBit code in `libs/crypto_custody/`, `libs/crypto_ecdsa/sign.mbt`, and `libs/silverfire_mt/`.",
+        "Design an 11th custody mutant (e.g., concurrent key-rotation epoch wrap or partial journal truncation) and a 7th multicore mutant (e.g., duplicate slot response before worker crash) and verify whether existing invariants catch them."
+      ]
+    },
+    {
+      "id": "CAG-36",
+      "title": "MARS 1.0 code_pin Integrity & Non-Upgradable Evidence Lattice (A1-A5)",
+      "domain_number": 8,
+      "domain": "Formal & Mechanical Assurance Traceability",
+      "severity": "HardBlock",
+      "requirement": "`openspec/changes/selune-ecdsa/obligations.mars` MUST pass `mars1` with 0 errors and 0 warnings, bind every implementation obligation via fresh SHA-256 `code_pin`s to the exact shipped files, and enforce a strictly non-upgradable evidence lattice (`A1`–`A5` assumptions never downgraded to proved theorems; empirical tests/measurements never misrepresented as formal proofs).",
+      "primary_sources": [
+        "https://github.com/hacl-star/hacl-star/blob/main/doc/Overview.rst",
+        "https://appsec.guide/docs/crypto/constant_time_tool/"
+      ],
+      "local_source_refs": [
+        "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+        "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+      ],
+      "verification_method": "inspection",
+      "secondary_verification_methods": ["proof", "test"],
+      "silverfire_evidence_paths": [
+        "openspec/changes/selune-ecdsa/obligations.mars",
+        "openspec/changes/selune-ecdsa/qa-3roles.md",
+        "openspec/changes/selune-ecdsa/profile-matrix.md",
+        "specs/crypto/v030-contracts.json",
+        "specs/crypto/proof_receipts.json",
+        "spec/SELUNE.mars"
+      ],
+      "audit_attack_prompts": [
+        "Run `mars1` on `openspec/changes/selune-ecdsa/obligations.mars` and verify 0 `MARS-E0xx` errors and 0 `MARS-W0xx` warnings; modify 1 byte of a pinned crypto file temporarily (or verify SHA-256 independently) to prove `code_pin` catches stale bindings.",
+        "Audit every row in `obligations.mars` and `qa-3roles.md` for evidence-lattice inflation: reject any claim that upgrades `test` -> `proof`, `measurement` -> `proof`, or hides `A1`–`A5` trust boundaries (especially `A4` hardware DIT/DOITM and `A5` constant-k self-verify limit)."
+      ]
+    }
+  ]
+}

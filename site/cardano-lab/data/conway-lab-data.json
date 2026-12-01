@@ -1,0 +1,308 @@
+{
+  "schema": "selune.cardano-lab.v1",
+  "module": "hoskinson/selune_cardano_conway@0.3.0",
+  "upstream": {
+    "repo": "IntersectMBO/cardano-ledger",
+    "commit": "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0",
+    "manifest": "examples/oracles/cardano-ledger/MANIFEST.sha256",
+    "manifest_sha256": "f26a3c31c41a52b132c303fa2fcac2f720ed6e67223c4f1a999610a38a7c7bd3",
+    "files": 23,
+    "rule_modules": 14,
+    "imp_modules": 7
+  },
+  "facts": [
+    { "value": "24", "label": "Conway clauses `CLG-001`..`CLG-024`" },
+    { "value": "25/25 × 4", "label": "Conway package tests on native, wasm, wasm-gc, js" },
+    { "value": "14/14 × 2", "label": "`moon prove` goals, default and machine-int" },
+    { "value": "89/89", "label": "Lean 4.35.0 audit, 18 Conway theorems, 0 sorry" },
+    { "value": "8/8", "label": "Quint mutants `CM1`..`CM8` caught" }
+  ],
+  "composition": {
+    "source": "examples/oracles/cardano-ledger/conway/rules/Ledger.hs:383-457",
+    "valid_path": [
+      { "id": "pre", "name": "Pre-checks", "text": "Treasury value and reference-script size checks. After bootstrap, withdrawals must come from reward accounts that delegate to a DRep." },
+      { "id": "drain", "name": "Withdraw", "text": "Dormant and voting DRep expiries update, then withdrawals drain the reward accounts." },
+      { "id": "certs", "name": "CERTS", "text": "Certificates fold left to right over the drained certificate state." },
+      { "id": "gov", "name": "GOV", "text": "Votes and proposals see the certificate state that `CERTS` produced." },
+      { "id": "utxow", "name": "UTXOW → UTXO → UTXOS", "text": "Receives the certificate state from before `CERTS`, so deposit refunds read the deposit stored at registration." }
+    ],
+    "invalid_path": "When `isValid` is false, `CERTS` and `GOV` do not run. `UTXOW` settles the collateral against the unchanged state, and every staged certificate, vote, proposal, withdrawal and donation is dropped."
+  },
+  "modes": [
+    { "name": "Serial", "text": "Reference order. Every other mode must match its state root." },
+    { "name": "ParallelPrecheck(2)", "text": "Two workers check read and write sets before commit." },
+    { "name": "SpeculativeInOrder(2)", "text": "Speculative execution, commit in block order." },
+    { "name": "SpeculativeReverse(2)", "text": "Speculative execution scheduled in reverse order." },
+    { "name": "SpeculativeWithFaults(2)", "text": "Speculative execution with injected faults and serial fallback. Its receipt root must also match." }
+  ],
+  "scope": [
+    { "verdict": "unsupported", "name": "Byron addresses and pre-Conway replay", "ref": "OOS-03", "row": "Clg002ByronAddressesUnsupported", "text": "Ledger state starts at a Conway genesis or snapshot. Byron addresses, redeem UTxOs and boundary blocks are intentionally unsupported." },
+    { "verdict": "unsupported", "name": "Full UPLC evaluation", "ref": "OOS-02", "row": "Clg007FullUplcEvaluationUnsupported", "text": "Phase-2 runs through a metered script hook in `libs/crypto_vm`. The CEK machine and cost model are outside the build." },
+    { "verdict": "unsupported", "name": "Schnorr and other Plutus builtins", "ref": "CLG-007", "row": "Clg007SchnorrPlutusBuiltinUnsupported", "text": "The script hook exposes one cryptographic builtin: CIP-49 ECDSA over `secp256k1`." },
+    { "verdict": "unsupported", "name": "Consensus and networking", "ref": "OOS-01", "row": null, "text": "Praos chain selection, VRF leader election and node-to-node protocols. Blocks enter at `BBODY`." },
+    { "verdict": "unsupported", "name": "Wallets and mempool", "ref": "OOS-04", "row": null, "text": "Coin selection, balancing, mempool policy and key custody." }
+  ],
+  "utxo_scenarios": [
+    {
+      "id": "cip49_valid",
+      "name": "Valid signature",
+      "program": "verify(pk₃₃, digest₃₂, sig_low)",
+      "expect": "The builtin returns true. The script passes and the transaction commits.",
+      "builtin": "true"
+    },
+    {
+      "id": "cip49_high_s_inverted",
+      "name": "High-S, script expects false",
+      "program": "not(verify(pk₃₃, digest₃₂, sig_high))",
+      "expect": "A high-S signature is well formed, so the builtin returns false. The script negates it and passes. A script can branch on false.",
+      "builtin": "false"
+    },
+    {
+      "id": "cip49_malformed_abort",
+      "name": "65-byte key, script expects false",
+      "program": "not(verify(pk₆₅, digest₃₂, sig_low))",
+      "expect": "An uncompressed 65-byte key is malformed input. The builtin raises an evaluation error, the script aborts even under `not`, and the ledger rejects the transaction with `ValidationTagMismatch`.",
+      "builtin": "error"
+    },
+    {
+      "id": "phase2_invalid_collateral",
+      "name": "Declared Phase2Invalid",
+      "program": "isValid = false, script fails",
+      "expect": "Only collateral settles. The return output, which restores a native token, lands at `TxIx = outputs.length()`. The donation stays at zero.",
+      "builtin": "n/a"
+    }
+  ],
+  "conservation_presets": [
+    { "name": "Balanced, valid", "values": [20, 2, 3, 21, 1, 2, 1, true, 5, 3, 150] },
+    { "name": "Balanced, Phase2Invalid", "values": [20, 2, 3, 21, 1, 2, 1, false, 5, 3, 150] },
+    { "name": "Fee too large for collateral", "values": [20, 0, 0, 10, 10, 0, 0, true, 12, 2, 150] },
+    { "name": "Unbalanced", "values": [20, 0, 0, 19, 1, 0, 1, true, 5, 3, 150] }
+  ],
+  "conservation_fields": [
+    { "key": "inputs_ada", "label": "Inputs", "side": "consumed" },
+    { "key": "refunds_ada", "label": "Refunds (stored)", "side": "consumed" },
+    { "key": "withdrawals_ada", "label": "Withdrawals", "side": "consumed" },
+    { "key": "outputs_ada", "label": "Outputs", "side": "produced" },
+    { "key": "fee_ada", "label": "Fee", "side": "produced" },
+    { "key": "deposits_ada", "label": "Deposits", "side": "produced" },
+    { "key": "donation_ada", "label": "Donation", "side": "produced" },
+    { "key": "phase2_valid", "label": "Phase-2 valid", "side": "flag" },
+    { "key": "col_in_ada", "label": "Collateral in", "side": "collateral" },
+    { "key": "col_ret_ada", "label": "Collateral return", "side": "collateral" },
+    { "key": "col_pct", "label": "Collateral %", "side": "collateral" }
+  ],
+  "tally_fields": [
+    { "key": "cc_yes", "label": "CC yes", "group": "cc" },
+    { "key": "cc_no", "label": "CC no", "group": "cc" },
+    { "key": "cc_resigned", "label": "CC resigned", "group": "cc" },
+    { "key": "cc_min_size", "label": "CC minimum size", "group": "cc" },
+    { "key": "drep_yes_ada", "label": "DRep yes stake", "group": "drep" },
+    { "key": "drep_no_ada", "label": "DRep no stake", "group": "drep" },
+    { "key": "drep_abstain_ada", "label": "DRep abstain stake", "group": "drep" },
+    { "key": "drep_expired_ada", "label": "Expired DRep stake", "group": "drep" },
+    { "key": "spo_yes_ada", "label": "SPO yes stake", "group": "spo" },
+    { "key": "spo_no_ada", "label": "SPO no stake", "group": "spo" },
+    { "key": "bootstrap", "label": "Bootstrap phase", "group": "flag" },
+    { "key": "delaying_already_set", "label": "Delaying action already enacted", "group": "flag" }
+  ],
+  "tally_presets": [
+    { "name": "Ratifies", "values": [2, 1, 1, 2, 70, 30, 50, 100, 60, 40, false, false] },
+    { "name": "No active DRep stake", "values": [2, 1, 1, 2, 0, 0, 50, 100, 60, 40, false, false] },
+    { "name": "Same, in bootstrap", "values": [2, 1, 1, 2, 0, 0, 50, 100, 60, 40, true, false] },
+    { "name": "Committee below minimum", "values": [1, 0, 2, 2, 70, 30, 0, 0, 60, 40, false, false] },
+    { "name": "Delayed this epoch", "values": [2, 1, 1, 2, 70, 30, 50, 100, 60, 40, false, true] }
+  ],
+  "tally_thresholds": { "cc": "2/3", "drep": "67/100", "spo": "51/100" },
+  "priority": [
+    { "kind": "NoConfidence", "delaying": true, "purpose": "Committee" },
+    { "kind": "UpdateCommittee", "delaying": true, "purpose": "Committee" },
+    { "kind": "NewConstitution", "delaying": true, "purpose": "Constitution" },
+    { "kind": "HardForkInitiation", "delaying": true, "purpose": "HardFork" },
+    { "kind": "ParameterChange", "delaying": false, "purpose": "PParamUpdate" },
+    { "kind": "TreasuryWithdrawals", "delaying": false, "purpose": null },
+    { "kind": "InfoAction", "delaying": false, "purpose": null }
+  ],
+  "gov_evidence": [
+    { "rule": "Equal-priority proposals keep `OMap` insertion order. Sorting by `GovActionId` breaks it.", "quint": "invInsertionOrderTies", "mutant": "CM7", "lean": null },
+    { "rule": "A positive threshold over a zero denominator rejects. An unguarded cross-multiplication accepts.", "quint": "invZeroDenomRejected", "mutant": "CM5", "lean": "ratify_zero_denom_rejected" },
+    { "rule": "At most one delaying action enacts per epoch, and it halts every later enactment in the fold.", "quint": "invSingleDelayingAction", "mutant": "CM6", "lean": "delaying_action_isolation" },
+    { "rule": "Pruned siblings and descendants each return their deposit exactly once.", "quint": "invDepositMatchesObligations", "mutant": "CM2", "lean": "forest_prune_single_refund" },
+    { "rule": "Refunds read the deposit stored at registration, never the current parameter.", "quint": "invGlobalAdaConserved", "mutant": "CM1", "lean": "conway_epoch_refund_conserved" }
+  ],
+  "gov_scenarios": [
+    { "id": "delaying_constitution", "name": "Canonical four-epoch trace" },
+    { "id": "spo_default_no_confidence", "name": "SPO default vote, NoConfidence" }
+  ],
+  "diagrams": [
+    {
+      "id": "conway-ledger-sts",
+      "name": "Ledger STS pipeline",
+      "counterfactuals": [
+        { "id": "unlicensed-gov-cycle", "name": "Unlicensed GOV cycle" },
+        { "id": "phase2-collateral-only", "name": "Phase-2 collateral only" }
+      ]
+    },
+    {
+      "id": "conway-ratify-functor",
+      "name": "RATIFY → ENACT functor",
+      "counterfactuals": [
+        { "id": "unsupported-uplc-byron", "name": "Claim UPLC and Byron" }
+      ]
+    }
+  ],
+  "roles": {
+    "FM": "Formal Methods Engineer",
+    "SEC": "Cryptographer",
+    "ALG": "Algebraist"
+  },
+  "qa": [
+    {
+      "title": "Transition order",
+      "ids": ["CLG-FM-Q1", "CLG-ALG-F1", "CLG-FM-Q2", "CLG-SEC-Q2"],
+      "points": [
+        "A valid transaction runs `CERTS` and then `GOV`, so `GOV` sees the certificate state after certificates apply. `UTXOW → UTXO → UTXOS` receives the certificate state from before `CERTS`, which it needs for refunds.",
+        "On `Phase2Valid`, UTxO, certificate, governance, withdrawal, fee and donation effects commit together.",
+        "On `Phase2Invalid`, only collateral settles: `U' = (U \\ C) ∪ O_c`, net Ada collateral goes to `utxosFees`, and the return output lands at `TxIx = outputs.length()`.",
+        "A Phase-1 failure or a `ValidationTagMismatch` leaves the parent state root unchanged."
+      ]
+    },
+    {
+      "title": "CIP-49 error against false",
+      "ids": ["CLG-FM-Q4", "CLG-SEC-Q1", "CLG-ALG-F4"],
+      "points": [
+        "Wrong lengths (key ≠ 33, digest ≠ 32, signature ≠ 64) or an invalid, off-curve or hybrid key raise `MalformedInputError`. The Plutus builtin fails and the script aborts.",
+        "Well-formed input with high-S, `r = 0`, `s = 0`, `r ≥ n`, `s ≥ n` or a failed equation returns `InvalidSignature`. The builtin returns false, and a script can branch on it.",
+        "Full UPLC evaluation, Byron addresses and Schnorr builtins are `unsupported`."
+      ]
+    },
+    {
+      "title": "Value conservation",
+      "ids": ["CLG-ALG-Q1", "CLG-SEC-Q4", "CLG-ALG-F1"],
+      "points": [
+        "Coin and token quantities are non-negative `UInt64`, summed in widened 128-bit arithmetic, so two inputs of `2^63 − 1` cannot wrap.",
+        "consumed = inputs + stored refunds + withdrawals + mint⁺ = outputs + fee + deposits + donation + mint⁻ = produced.",
+        "Collateral may hold native tokens only when the return output restores every one of them. The check `collateralBalance × 100 ≥ fee × collateralPercentage` runs in widened unsigned arithmetic."
+      ]
+    },
+    {
+      "title": "Ratification",
+      "ids": ["CLG-FM-Q3", "CLG-ALG-Q2", "CLG-ALG-Q3", "CLG-SEC-Q3", "CLG-ALG-F2"],
+      "points": [
+        "Priority: NoConfidence, UpdateCommittee, NewConstitution, HardForkInitiation, ParameterChange, TreasuryWithdrawals, InfoAction. Ties keep `OMap` insertion order. Vote maps serialize in sorted key order.",
+        "Zero-denominator guard (`Ratify.hs:132,177,235`): an absent threshold accepts, a zero threshold accepts, a positive threshold over a zero denominator rejects, and otherwise `yes × den ≥ denom × num` in widened arithmetic.",
+        "Lineage is per purpose. An enactment updates `EnactState` for later actions in the same fold, a delaying action stops the fold, conflicting siblings and descendants are pruned, and each removed proposal returns its deposit once."
+      ]
+    },
+    {
+      "title": "Oracle provenance",
+      "ids": ["CLG-ALG-F4"],
+      "points": [
+        "The 23 copied upstream files fix the rules by digest.",
+        "Every corpus scenario carries a tag: `hand_ported_from_haskell_imp`, traced to an `Imp/*.hs` file and line, or `unsupported_oos_uplc`. Hand-ported scenarios are never presented as output from a GHC run."
+      ]
+    },
+    {
+      "title": "Parallel conflict sets",
+      "ids": ["CLG-ALG-F3", "CLG-ALG-Q4"],
+      "points": [
+        "Read and write sets cover spend inputs, collateral inputs, reference inputs, collateral returns, reward accounts, DRep, committee and proposal keys, the dormant-epoch counter and the block caps.",
+        "An intra-block double spend or an invalid transaction rejects the block exactly as serial `BBODY` does, so `root_equals_serial` holds."
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "name": "moon prove",
+      "verdict": "proved",
+      "count": "14/14 × 2",
+      "detail": "Default and machine-int preludes. `mars1 verify-proof-receipt` returns `ok:true` for each, and rejects a receipt checked against the other prelude's policy.",
+      "receipts": [
+        { "path": "receipts/proofs-cardano.default.proof-receipt.json", "sha256": "719f53187a67d284299765ec2ec2350fa874a0b67e961bc97f8f076e98149ce9" },
+        { "path": "receipts/proofs-cardano.machine-int.proof-receipt.json", "sha256": "b72d87b193a3639f393a812216088ff7ee17dc1fc02e97be19755f1543cc864d" }
+      ]
+    },
+    {
+      "name": "Quint 0.35.0",
+      "verdict": "passed",
+      "count": "8/8 mutants, 3/3 witnesses",
+      "detail": "Bounded simulation, 24 steps, 2,000 samples, seed 67. `invAll` holds on the clean model, every witness is reachable, and each mutant violates its target invariant.",
+      "receipts": [
+        { "path": "models/quint/cardano_conway.qnt", "sha256": "073ad47d9511f31ee139c6356d8b9d17647b75e8d30885aef31f79bdf3b38961" }
+      ]
+    },
+    {
+      "name": "Lean 4.35.0",
+      "verdict": "proved",
+      "count": "18 theorems, 89/89 audit",
+      "detail": "`lake build ProofAudit` prints `PROOF_AUDIT_OK: 89/89`, with axioms limited to `propext`, `Classical.choice` and `Quot.sound`, and 0 sorry.",
+      "receipts": [
+        { "path": "spec/cardano_conway_proofs.lean", "sha256": "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf" }
+      ]
+    },
+    {
+      "name": "MARS 1.0",
+      "verdict": "passed",
+      "count": "61 rows, 24/24 sources",
+      "detail": "`mars1 check` reports 0 diagnostics and 0 stale sources. Coverage binds every clause `CLG-001`..`CLG-024` to at least one row. The three `unsupported` scope rows carry the status `blocked`.",
+      "receipts": [
+        { "path": "openspec/changes/selune-cardano-ledger/obligations.mars", "sha256": null }
+      ]
+    },
+    {
+      "name": "Imp oracle replay",
+      "verdict": "passed",
+      "count": "23/23 files, 25/25 × 4 tests",
+      "detail": "Every file in `MANIFEST.sha256` matches its digest. Scenarios are tagged `hand_ported_from_haskell_imp`. The Conway package passes 25 of 25 tests on each of the four targets.",
+      "receipts": [
+        { "path": "examples/oracles/cardano-ledger/MANIFEST.sha256", "sha256": "f26a3c31c41a52b132c303fa2fcac2f720ed6e67223c4f1a999610a38a7c7bd3" }
+      ]
+    }
+  ],
+  "prove_goals": [
+    ["conway_checked_add_i64", "11-26"],
+    ["conway_value_conserved", "33-93"],
+    ["donation_accrual_gated", "99-128"],
+    ["conway_min_fee_checked", "134-181"],
+    ["conway_min_fee_monotone", "185-213"],
+    ["conway_mul_u64_u32_wide", "220-242"],
+    ["conway_wide_ge", "246-261"],
+    ["conway_collateral_sufficient", "268-292"],
+    ["conway_collateral_sufficient_bounded", "298-325"],
+    ["collateral_conserves_ada", "333-364"],
+    ["conway_meets_threshold", "372-403"],
+    ["conway_meets_threshold_zero_guard", "411-443"],
+    ["conway_meets_threshold_monotone", "450-488"],
+    ["conway_epoch_reconcile", "496-559"]
+  ],
+  "lean_theorems": [
+    ["conway_global_ada_conserved_valid", "theorem"],
+    ["conway_valid_drop_donation_breaks_conservation", "control"],
+    ["conway_global_ada_conserved_collateral", "theorem"],
+    ["conway_multiasset_conserved", "theorem"],
+    ["conway_epoch_refund_conserved", "theorem"],
+    ["ratify_threshold_exact_rat", "theorem"],
+    ["ratify_zero_denom_rejected", "theorem"],
+    ["ratify_unguarded_zero_denom_bug", "control"],
+    ["ratify_zero_thresh_accepted", "theorem"],
+    ["ratify_threshold_monotone_yes", "theorem"],
+    ["ratify_two_thirds_u64_overflow_witness", "theorem"],
+    ["delaying_action_isolation", "theorem"],
+    ["foldl_ratifyStep_delayed_halts_enactment", "theorem"],
+    ["delaying_action_drop_guard_bug", "control"],
+    ["forest_prune_single_refund", "theorem"],
+    ["utxo_frame_preserves_pure_refs_valid", "theorem"],
+    ["utxo_frame_preserves_pure_refs_collateral", "theorem"],
+    ["utxo_frame_drop_disjoint_bug", "control"]
+  ],
+  "quint_mutants": [
+    ["CM1", "Refund the key deposit from the current parameter", "invGlobalAdaConserved"],
+    ["CM2", "Skip the refund for pruned siblings", "invDepositMatchesObligations"],
+    ["CM3", "Leak a staged governance update on Phase2Invalid", "invPhase2InvalidNoGovLeak"],
+    ["CM4", "Skip the ValidationTagMismatch check", "invValidationTagChecked"],
+    ["CM5", "Cross-multiply without the zero-denominator guard", "invZeroDenomRejected"],
+    ["CM6", "Drop the delaying-action lock", "invSingleDelayingAction"],
+    ["CM7", "Sort equal-priority ties by GovActionId", "invInsertionOrderTies"],
+    ["CM8", "Delete reference inputs with spend inputs", "invPureRefInputPreserved"]
+  ],
+  "quint_witnesses": ["witnessValidTxCommit", "witnessCollateralSettlement", "witnessEpochRatifyAndPrune"]
+}

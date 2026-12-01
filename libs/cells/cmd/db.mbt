@@ -60,6 +60,7 @@ fn DbCellRow::to_cell_record(self : DbCellRow) -> @cells.CellRecord {
     sealed_ms: self.sealed_ms,
     reclaimed_ms: self.reclaimed_ms,
     disk_bytes: self.disk_bytes,
+    scratch_accounting: None,
     collector_owner: self.collector_owner,
     collector_fence: self.collector_fence,
     collector_lease_expires_ms: self.collector_lease_expires_ms,

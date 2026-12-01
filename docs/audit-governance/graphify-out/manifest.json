@@ -1,0 +1,110 @@
+{
+  "papers/do178c-nasa-ivv-risk-tiers.md": {
+    "mtime": 1796101201.2228217,
+    "seen": 1796101446.9088948,
+    "ast_hash": "8153e01e395a7101f2b1ce65a9074d79",
+    "semantic_hash": "8153e01e395a7101f2b1ce65a9074d79"
+  },
+  "papers/fagan-inspection.md": {
+    "mtime": 1796101178.4671643,
+    "seen": 1796101446.9088995,
+    "ast_hash": "b0e25ada8ab348ef3dfc24e68add21bc",
+    "semantic_hash": "b0e25ada8ab348ef3dfc24e68add21bc"
+  },
+  "papers/arxiv-2607.27783-reasoning-consensus-weighted-dag.md": {
+    "mtime": 1796101178.4670107,
+    "seen": 1796101446.9089015,
+    "ast_hash": "1058d5128b004ec32ab91be078dee58f",
+    "semantic_hash": "1058d5128b004ec32ab91be078dee58f"
+  },
+  "papers/arxiv-2608.23029-meta-moderator-mad.md": {
+    "mtime": 1796101178.4659464,
+    "seen": 1796101446.9089026,
+    "ast_hash": "dd145ffffefcc37d1d72f9f5b3a6048e",
+    "semantic_hash": "dd145ffffefcc37d1d72f9f5b3a6048e"
+  },
+  "papers/arxiv-2608.30373-beyond-consensus-downward-bias.md": {
+    "mtime": 1796101178.4655218,
+    "seen": 1796101446.9089038,
+    "ast_hash": "97555fbb37729f25b892a728f6934f80",
+    "semantic_hash": "97555fbb37729f25b892a728f6934f80"
+  },
+  "papers/arxiv-2610.16814-stablejudge-adversarial-defense.md": {
+    "mtime": 1796101178.4666653,
+    "seen": 1796101446.9089053,
+    "ast_hash": "88f76f448fb74bddaa8c5569b1d8e5b9",
+    "semantic_hash": "88f76f448fb74bddaa8c5569b1d8e5b9"
+  },
+  "papers/arxiv-2610.33509-secprbench-agentic-code-review.md": {
+    "mtime": 1796101178.4663913,
+    "seen": 1796101446.9089065,
+    "ast_hash": "7f2710b5a0801b0e6b4c661719fc68cf",
+    "semantic_hash": "7f2710b5a0801b0e6b4c661719fc68cf"
+  },
+  "papers/arxiv-2610.36151-evidential-dependence-mad.md": {
+    "mtime": 1796101178.4648874,
+    "seen": 1796101446.9089072,
+    "ast_hash": "b99948b0c1478062ea775dd7d8b6b730",
+    "semantic_hash": "b99948b0c1478062ea775dd7d8b6b730"
+  },
+  "papers/arxiv-2611.39096-stance-entropy-judge-evaluation.md": {
+    "mtime": 1796101178.4645047,
+    "seen": 1796101446.9089084,
+    "ast_hash": "83f390082ed7dc5442c2793bc0523ad7",
+    "semantic_hash": "83f390082ed7dc5442c2793bc0523ad7"
+  },
+  "docs/crypto-assurance/crypto-hard-gate-checklist.json": {
+    "mtime": 1796107253.8722162,
+    "seen": 1796107733.942878,
+    "ast_hash": "9100ac5ef19239e1e11979262365ecdd",
+    "semantic_hash": "9100ac5ef19239e1e11979262365ecdd"
+  },
+  "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md": {
+    "mtime": 1796107318.4480028,
+    "seen": 1796107733.942878,
+    "ast_hash": "09bf1d6e68f45bb5dc8f663448eac40f",
+    "semantic_hash": "09bf1d6e68f45bb5dc8f663448eac40f"
+  },
+  "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json": {
+    "mtime": 1796106279.9083812,
+    "seen": 1796107733.942878,
+    "ast_hash": "a0d41064c44c85c2cf1278686d450ef4",
+    "semantic_hash": "a0d41064c44c85c2cf1278686d450ef4"
+  },
+  "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json": {
+    "mtime": 1796106355.1251912,
+    "seen": 1796107733.942878,
+    "ast_hash": "51bcef9e06d44e65cb379ab8f2dcb7d3",
+    "semantic_hash": "51bcef9e06d44e65cb379ab8f2dcb7d3"
+  },
+  "openspec/changes/selune-v030/verification/multicore/obligations.mars": {
+    "mtime": 1796106771.7949317,
+    "seen": 1796107733.942878,
+    "ast_hash": "85b639aa0f6338693cd3bfbe79bb3276",
+    "semantic_hash": "85b639aa0f6338693cd3bfbe79bb3276"
+  },
+  "models/quint/silverfire_multicore.qnt": {
+    "mtime": 1796106617.8345056,
+    "seen": 1796107733.942878,
+    "ast_hash": "531d69092f4c0dcef28790d81a0485cc",
+    "semantic_hash": "531d69092f4c0dcef28790d81a0485cc"
+  },
+  "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md": {
+    "mtime": 1796107427.0936494,
+    "seen": 1796107733.942878,
+    "ast_hash": "81920aff1daa45f798d19945d92021d6",
+    "semantic_hash": "81920aff1daa45f798d19945d92021d6"
+  },
+  "skills/halmos/SKILL.md": {
+    "mtime": 1796105883.819307,
+    "seen": 1796107733.942878,
+    "ast_hash": "67257487a0592472dc7714bc09a0e74d",
+    "semantic_hash": "67257487a0592472dc7714bc09a0e74d"
+  },
+  "skills/humanizer/SKILL.md": {
+    "mtime": 1796105818.183443,
+    "seen": 1796107733.942878,
+    "ast_hash": "e2109c65f78b9d518dd51d811b9686bf",
+    "semantic_hash": "e2109c65f78b9d518dd51d811b9686bf"
+  }
+}

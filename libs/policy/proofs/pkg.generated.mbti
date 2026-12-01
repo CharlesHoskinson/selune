@@ -4,6 +4,24 @@ package "hoskinson/agentic_policy/proofs"
 // Values
 pub fn assertion_count_monotonic_ok(Int32, Int32) -> Bool
 
+pub fn audit_hard_block_dominates(Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn audit_lyapunov_measure(Int32, Bool, Bool, Bool) -> Int32
+
+pub fn audit_measure_decreases_arbitrate(Int32, Bool, Bool, Bool) -> Bool
+
+pub fn audit_measure_decreases_recheck(Int32, Bool, Bool) -> Bool
+
+pub fn audit_measure_decreases_round(Int32, Bool, Bool, Bool) -> Bool
+
+pub fn audit_measure_decreases_round_with_tier_latch(Int32, Int32, Int32, Int32, Bool) -> Bool
+
+pub fn audit_rounds_bounded_by_cap(Int32, Int32) -> Int32
+
+pub fn audit_terminal_absorbing(Bool, Int32, Bool, Bool) -> Int32
+
+pub fn audit_tier_cap_monotone(Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+
 pub fn mutation_gate_passes(Int32, Int32, Int32) -> Bool
 
 pub fn policy_gate_allows(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool

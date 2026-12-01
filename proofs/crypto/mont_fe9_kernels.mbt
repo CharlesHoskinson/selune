@@ -1,0 +1,1279 @@
+///|
+/// Pure-MoonBit formal mirror kernels and `moon prove` carry/overflow SMT bounds
+/// closing the implementation-gap drift for Silverfire's optimized field &
+/// Montgomery engines (`libs/crypto_field/{fe9,mont,params,secp256k1,p256}.mbt`).
+///
+/// Covers:
+/// 1. Contracted `moon prove` SMT kernels (division-free, modulo-free, bitwise-free;
+///    discharged under BOTH default and `prelude_proof_machine_int` preludes):
+///    - `fe9_secp256k1_schoolbook_max_bound` (`9 * (2^30 - 1)^2 < 2^64`)
+///    - `fe9_secp256k1_fold261_step_bound` (`2^261 == 256*2^29 + 31264` Stage-2 bound)
+///    - `fe9_p256_solinas_col_bound` (signed FIPS 186-4 column-sum `Int64` envelope)
+///    - `mont_cios_mac32_no_overflow` (`(2^32 - 1) + (2^32 - 1)^2 + (2^32 - 1) == 2^64 - 1`)
+///    - `low_s_canonical_involution_bound` (`1 <= s_low <= n/2`, involution & malleability flip)
+/// 2. Pure-MoonBit multi-limb mirror kernels (zero `/`, zero `%`, branchless CT,
+///    bit-identical across `native`, `js`, `wasm`, and `wasm-gc`):
+///    - `fe9_secp256k1_fold_limbs` & `fe9_secp256k1_mul_spec` & `fe9_secp256k1_carry_bound_check`
+///    - `fe9_p256_solinas_reduce`, `fe9_p256_solinas_reduce_u512`, & `fe9_p256_mul_spec`
+///    - `mont_mul_u256_spec` & `mont_reduce_u512_spec` (for `p_256`, `n_256`, and `n_k1`)
+///    - `low_s_canonical_spec` & `low_s_negate_spec`
+
+// ============================================================================
+// Part 1: Contracted `moon prove` SMT Kernels (Zero Bitwise / Div / Mod)
+// ============================================================================
+
+///|
+/// Proves worst-case `9×29`-bit schoolbook accumulator bound even for 30-bit
+/// unreduced input limbs (`a_max, b_max <= 2^30 - 1 = 1073741823`):
+/// `9 * a_max * b_max <= 9 * (2^30 - 1)^2 = 10376293522134269961 < 2^64 - 1`.
+pub fn fe9_secp256k1_schoolbook_max_bound(
+  a_max : UInt64,
+  b_max : UInt64,
+) -> UInt64 where {
+  proof_require: 0UL <= a_max &&
+    a_max <= 1073741823UL &&
+    0UL <= b_max &&
+    b_max <= 1073741823UL,
+  proof_ensure: res => 0UL <= res &&
+    res == 9UL * (a_max * b_max) &&
+    res <= 10376293522134269961UL &&
+    res < 18446744073709551615UL,
+} {
+  let prod = a_max * b_max
+  9UL * prod
+}
+
+///|
+/// Proves Stage-2 `secp256k1` `2^261 === 256 * 2^29 + 31264 (mod p_k1)` folding
+/// accumulator step `s + h * 31264 + h_prev * 256 + carry_in` never overflows
+/// `UInt64` and stays strictly below `2^45` (`35184372088832`) for any 29-bit
+/// limbs `s, h, h_prev < 2^29` and incoming carry `carry_in < 2^16`.
+pub fn fe9_secp256k1_fold261_step_bound(
+  s : UInt64,
+  h : UInt64,
+  h_prev : UInt64,
+  carry_in : UInt64,
+) -> UInt64 where {
+  proof_require: 0UL <= s &&
+    s < 536870912UL &&
+    0UL <= h &&
+    h < 536870912UL &&
+    0UL <= h_prev &&
+    h_prev < 536870912UL &&
+    0UL <= carry_in &&
+    carry_in < 65536UL,
+  proof_ensure: res => 0UL <= res &&
+    res == s + h * 31264UL + h_prev * 256UL + carry_in &&
+    res <= 16922708051166UL &&
+    res < 35184372088832UL,
+} {
+  s + h * 31264UL + h_prev * 256UL + carry_in
+}
+
+///|
+/// Proves signed FIPS 186-4 P-256 Solinas Stage-3 column accumulator envelope:
+/// every column adds at most 7 non-negative 32-bit words (`<= 7 * (2^32 - 1)`),
+/// subtracts at most 6 non-negative 32-bit words (`>= -6 * (2^32 - 1)`), and
+/// accepts an incoming signed carry in `[-6, +7]`. The resulting `(lo, hi)`
+/// envelope stays well inside `[-2^36, +2^36] << Int64` bounds.
+pub fn fe9_p256_solinas_col_bound(
+  pos_count : Int64,
+  neg_count : Int64,
+  carry_in : Int64,
+) -> (Int64, Int64) where {
+  proof_require: 0L <= pos_count &&
+    pos_count <= 7L &&
+    0L <= neg_count &&
+    neg_count <= 6L &&
+    -6L <= carry_in &&
+    carry_in <= 7L,
+  proof_ensure: res => match res {
+    (min_val, max_val) =>
+      min_val == -neg_count * 4294967295L + carry_in &&
+      max_val == pos_count * 4294967295L + carry_in &&
+      -25769803776L <= min_val &&
+      max_val <= 30064771072L &&
+      min_val <= max_val
+  },
+} {
+  let min_val = -neg_count * 4294967295L + carry_in
+  let max_val = pos_count * 4294967295L + carry_in
+  (min_val, max_val)
+}
+
+///|
+/// Proves exact zero-overflow tight bound for the `8×32`-bit CIOS Montgomery
+/// inner multiply-accumulate step (`libs/crypto_field/mont.mbt:108-139`):
+/// `t + a * b + carry <= (2^32 - 1) + (2^32 - 1)^2 + (2^32 - 1) = 2^64 - 1`.
+pub fn mont_cios_mac32_no_overflow(
+  t : UInt64,
+  a : UInt64,
+  b : UInt64,
+  carry : UInt64,
+) -> UInt64 where {
+  proof_require: 0UL <= t &&
+    t <= 4294967295UL &&
+    0UL <= a &&
+    a <= 4294967295UL &&
+    0UL <= b &&
+    b <= 4294967295UL &&
+    0UL <= carry &&
+    carry <= 4294967295UL,
+  proof_ensure: res => 0UL <= res &&
+    res == t + a * b + carry &&
+    res <= 18446744073709551615UL,
+} {
+  t + a * b + carry
+}
+
+///|
+/// Proves low-S canonical range (`1 <= s_low <= half_n`), idempotence, and
+/// malleability-flip equivalence (`norm(s) == norm(n - s)`) for any odd subgroup
+/// order `n = 2 * half_n + 1` and scalar `1 <= s < n`.
+pub fn low_s_canonical_involution_bound(
+  s : Int64,
+  half_n : Int64,
+  n : Int64,
+) -> (Int64, Int64) where {
+  proof_require: half_n >= 1L &&
+    half_n <= 4611686018427387902L &&
+    n == 2L * half_n + 1L &&
+    1L <= s &&
+    s < n,
+  proof_ensure: res => match res {
+    (norm_s, norm_neg_s) =>
+      1L <= norm_s &&
+      norm_s <= half_n &&
+      1L <= norm_neg_s &&
+      norm_neg_s <= half_n &&
+      norm_s == norm_neg_s
+  },
+} {
+  let norm_s = if s > half_n { n - s } else { s }
+  let neg_s = n - s
+  let norm_neg_s = if neg_s > half_n { n - neg_s } else { neg_s }
+  (norm_s, norm_neg_s)
+}
+
+// ============================================================================
+// Part 2: Pure-MoonBit Value Types & Exact Pinned Curve Parameters
+// ============================================================================
+
+///|
+const SPEC_FE9_M29 : UInt64 = 0x1FFF_FFFFUL
+
+///|
+const SPEC_FE9_M24 : UInt64 = 0x00FF_FFFFUL
+
+///|
+const SPEC_FE9_M32 : UInt64 = 0xFFFF_FFFFUL
+
+///|
+const SPEC_FE9_M32_I64 : Int64 = 0xFFFF_FFFFL
+
+///|
+const SPEC_FE9_M30 : UInt64 = 0x3FFF_FFFFUL
+
+///|
+/// Transparent 256-bit little-endian limb mirror (`l0` = bits 0..63, `l3` = bits 192..255).
+#derive(Eq, Debug)
+pub(all) struct SpecU256 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+}
+
+///|
+/// Transparent 512-bit mirror (`lo + hi * 2^256`).
+#derive(Eq, Debug)
+pub(all) struct SpecU512 {
+  lo : SpecU256
+  hi : SpecU256
+}
+
+///|
+/// Transparent `9×29`-bit base-field limb mirror (`l0..l7 < 2^29`, `l8 < 2^24` when canonical).
+#derive(Eq, Debug)
+pub(all) struct SpecFe9 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+  l4 : UInt64
+  l5 : UInt64
+  l6 : UInt64
+  l7 : UInt64
+  l8 : UInt64
+}
+
+///|
+pub fn spec_u256_zero() -> SpecU256 {
+  { l0: 0UL, l1: 0UL, l2: 0UL, l3: 0UL }
+}
+
+///|
+pub fn spec_u256_one() -> SpecU256 {
+  { l0: 1UL, l1: 0UL, l2: 0UL, l3: 0UL }
+}
+
+///|
+/// Pinned secp256k1 prime `p = 2^256 - 2^32 - 977` (`libs/crypto_field/params.mbt`).
+pub fn spec_secp256k1_p() -> SpecU256 {
+  {
+    l0: 0xFFFF_FFFE_FFFF_FC2FUL,
+    l1: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l2: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l3: 0xFFFF_FFFF_FFFF_FFFFUL,
+  }
+}
+
+///|
+/// Pinned secp256k1 reduction constant `2^256 mod p = 2^32 + 977`.
+pub const SPEC_SECP256K1_P_C : UInt64 = 0x1_0000_03D1UL
+
+///|
+/// Pinned secp256k1 subgroup order `n` (`libs/crypto_field/params.mbt`).
+pub fn spec_secp256k1_n() -> SpecU256 {
+  {
+    l0: 0xBFD2_5E8C_D036_4141UL,
+    l1: 0xBAAE_DCE6_AF48_A03BUL,
+    l2: 0xFFFF_FFFF_FFFF_FFFEUL,
+    l3: 0xFFFF_FFFF_FFFF_FFFFUL,
+  }
+}
+
+///|
+/// Pinned secp256k1 low-S threshold `floor(n / 2)` (`libs/crypto_field/params.mbt`).
+pub fn spec_secp256k1_half_n() -> SpecU256 {
+  {
+    l0: 0xDFE9_2F46_681B_20A0UL,
+    l1: 0x5D57_6E73_57A4_501DUL,
+    l2: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l3: 0x7FFF_FFFF_FFFF_FFFFUL,
+  }
+}
+
+///|
+/// Pinned secp256k1 scalar reduction constant `2^256 mod n`.
+pub fn spec_secp256k1_n_c() -> SpecU256 {
+  {
+    l0: 0x402D_A173_2FC9_BEBFUL,
+    l1: 0x4551_2319_50B7_5FC4UL,
+    l2: 0x0000_0000_0000_0001UL,
+    l3: 0x0000_0000_0000_0000UL,
+  }
+}
+
+///|
+/// Pinned secp256k1 scalar Montgomery `R^2 mod n` (`R = 2^256`).
+pub fn spec_secp256k1_n_mont_r2() -> SpecU256 {
+  {
+    l0: 0x896C_F214_67D7_D140UL,
+    l1: 0x7414_96C2_0E7C_F878UL,
+    l2: 0xE697_F5E4_5BCD_07C6UL,
+    l3: 0x9D67_1CD5_81C6_9BC5UL,
+  }
+}
+
+///|
+/// Pinned secp256k1 scalar Montgomery `-n^{-1} mod 2^64`.
+pub const SPEC_SECP256K1_N_M0INV : UInt64 = 0x4B0D_FF66_5588_B13FUL
+
+///|
+/// Pinned secp256k1 scalar Montgomery `-n^{-1} mod 2^32` (matches `compute_secp_n_m0inv32`).
+pub const SPEC_SECP256K1_N_M0INV32 : UInt64 = 0x5588_B13FUL
+
+///|
+/// Pinned P-256 (`secp256r1`) prime `p` (`libs/crypto_field/params.mbt`).
+pub fn spec_p256_p() -> SpecU256 {
+  {
+    l0: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l1: 0x0000_0000_FFFF_FFFFUL,
+    l2: 0x0000_0000_0000_0000UL,
+    l3: 0xFFFF_FFFF_0000_0001UL,
+  }
+}
+
+///|
+/// Pinned P-256 Montgomery `R mod p` (`R = 2^256`).
+pub fn spec_p256_p_mont_r() -> SpecU256 {
+  {
+    l0: 0x0000_0000_0000_0001UL,
+    l1: 0xFFFF_FFFF_0000_0000UL,
+    l2: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l3: 0x0000_0000_FFFF_FFFEUL,
+  }
+}
+
+///|
+/// Pinned P-256 Montgomery `R^2 mod p`.
+pub fn spec_p256_p_mont_r2() -> SpecU256 {
+  {
+    l0: 0x0000_0000_0000_0003UL,
+    l1: 0xFFFF_FFFB_FFFF_FFFFUL,
+    l2: 0xFFFF_FFFF_FFFF_FFFEUL,
+    l3: 0x0000_0004_FFFF_FFFDUL,
+  }
+}
+
+///|
+/// Pinned P-256 Montgomery `-p^{-1} mod 2^64 = 1`.
+pub const SPEC_P256_P_M0INV : UInt64 = 0x0000_0000_0000_0001UL
+
+///|
+/// Pinned P-256 (`secp256r1`) subgroup order `n` (`libs/crypto_field/params.mbt`).
+pub fn spec_p256_n() -> SpecU256 {
+  {
+    l0: 0xF3B9_CAC2_FC63_2551UL,
+    l1: 0xBCE6_FAAD_A717_9E84UL,
+    l2: 0xFFFF_FFFF_FFFF_FFFFUL,
+    l3: 0xFFFF_FFFF_0000_0000UL,
+  }
+}
+
+///|
+/// Pinned P-256 low-S threshold `floor(n / 2)` (`libs/crypto_field/params.mbt`).
+pub fn spec_p256_half_n() -> SpecU256 {
+  {
+    l0: 0x79DC_E561_7E31_92A8UL,
+    l1: 0xDE73_7D56_D38B_CF42UL,
+    l2: 0x7FFF_FFFF_FFFF_FFFFUL,
+    l3: 0x7FFF_FFFF_8000_0000UL,
+  }
+}
+
+///|
+/// Pinned P-256 scalar Montgomery `R mod n`.
+pub fn spec_p256_n_mont_r() -> SpecU256 {
+  {
+    l0: 0x0C46_353D_039C_DAAFUL,
+    l1: 0x4319_0552_58E8_617BUL,
+    l2: 0x0000_0000_0000_0000UL,
+    l3: 0x0000_0000_FFFF_FFFFUL,
+  }
+}
+
+///|
+/// Pinned P-256 scalar Montgomery `R^2 mod n`.
+pub fn spec_p256_n_mont_r2() -> SpecU256 {
+  {
+    l0: 0x8324_4C95_BE79_EEA2UL,
+    l1: 0x4699_799C_49BD_6FA6UL,
+    l2: 0x2845_B239_2B6B_EC59UL,
+    l3: 0x66E1_2D94_F3D9_5620UL,
+  }
+}
+
+///|
+/// Pinned P-256 scalar Montgomery `-n^{-1} mod 2^64`.
+pub const SPEC_P256_N_M0INV : UInt64 = 0xCCD1_C8AA_EE00_BC4FUL
+
+// ============================================================================
+// Part 3: Branchless 64-bit / 256-bit / 9×29-bit Primitives
+// ============================================================================
+
+///|
+/// Branchless 64-bit unsigned borrow bit of `a - b`: `1UL` iff `a < b`, else `0UL`.
+/// Mirrors `libs/crypto_field/mont.mbt::sbb_borrow_bit`.
+fn spec_sbb_borrow_bit(a : UInt64, b : UInt64, diff : UInt64) -> UInt64 {
+  ((a.lnot() & b) | ((a.lnot() | b) & diff)) >> 63
+}
+
+///|
+/// Branchless 64-bit unsigned carry bit of `a + b`: `1UL` iff `a + b >= 2^64`, else `0UL`.
+fn spec_adc_carry_bit(a : UInt64, b : UInt64, sum : UInt64) -> UInt64 {
+  ((a & b) | ((a | b) & sum.lnot())) >> 63
+}
+
+///|
+/// Branchless single conditional subtraction: returns `x - m` if `x >= m`, else `x`.
+/// Mirrors `libs/crypto_field/mont.mbt::ct_sub_if_ge_pure`.
+fn spec_ct_sub_if_ge(x : SpecU256, m : SpecU256) -> SpecU256 {
+  let d0 = x.l0 - m.l0
+  let b0 = spec_sbb_borrow_bit(x.l0, m.l0, d0)
+  let d1_a = x.l1 - m.l1
+  let b1_a = spec_sbb_borrow_bit(x.l1, m.l1, d1_a)
+  let d1 = d1_a - b0
+  let b1 = b1_a | spec_sbb_borrow_bit(d1_a, b0, d1)
+  let d2_a = x.l2 - m.l2
+  let b2_a = spec_sbb_borrow_bit(x.l2, m.l2, d2_a)
+  let d2 = d2_a - b1
+  let b2 = b2_a | spec_sbb_borrow_bit(d2_a, b1, d2)
+  let d3_a = x.l3 - m.l3
+  let b3_a = spec_sbb_borrow_bit(x.l3, m.l3, d3_a)
+  let d3 = d3_a - b2
+  let borrow = b3_a | spec_sbb_borrow_bit(d3_a, b2, d3)
+  let mask = 0UL - (1UL ^ borrow)
+  {
+    l0: x.l0 ^ (mask & (x.l0 ^ d0)),
+    l1: x.l1 ^ (mask & (x.l1 ^ d1)),
+    l2: x.l2 ^ (mask & (x.l2 ^ d2)),
+    l3: x.l3 ^ (mask & (x.l3 ^ d3)),
+  }
+}
+
+///|
+/// Branchless modular addition `(a + b) mod m` for canonical `0 <= a, b < m`.
+fn spec_add_mod_u256(a : SpecU256, b : SpecU256, m : SpecU256) -> SpecU256 {
+  let s0 = a.l0 + b.l0
+  let c0 = spec_adc_carry_bit(a.l0, b.l0, s0)
+  let s1_a = a.l1 + b.l1
+  let c1_a = spec_adc_carry_bit(a.l1, b.l1, s1_a)
+  let s1 = s1_a + c0
+  let c1 = c1_a | spec_adc_carry_bit(s1_a, c0, s1)
+  let s2_a = a.l2 + b.l2
+  let c2_a = spec_adc_carry_bit(a.l2, b.l2, s2_a)
+  let s2 = s2_a + c1
+  let c2 = c2_a | spec_adc_carry_bit(s2_a, c1, s2)
+  let s3_a = a.l3 + b.l3
+  let c3_a = spec_adc_carry_bit(a.l3, b.l3, s3_a)
+  let s3 = s3_a + c2
+  let carry = c3_a | spec_adc_carry_bit(s3_a, c2, s3)
+
+  let d0 = s0 - m.l0
+  let b0 = spec_sbb_borrow_bit(s0, m.l0, d0)
+  let d1_a = s1 - m.l1
+  let b1_a = spec_sbb_borrow_bit(s1, m.l1, d1_a)
+  let d1 = d1_a - b0
+  let b1 = b1_a | spec_sbb_borrow_bit(d1_a, b0, d1)
+  let d2_a = s2 - m.l2
+  let b2_a = spec_sbb_borrow_bit(s2, m.l2, d2_a)
+  let d2 = d2_a - b1
+  let b2 = b2_a | spec_sbb_borrow_bit(d2_a, b1, d2)
+  let d3_a = s3 - m.l3
+  let b3_a = spec_sbb_borrow_bit(s3, m.l3, d3_a)
+  let d3 = d3_a - b2
+  let borrow = b3_a | spec_sbb_borrow_bit(d3_a, b2, d3)
+
+  let do_sub = carry | (1UL ^ borrow)
+  let mask = 0UL - do_sub
+  {
+    l0: s0 ^ (mask & (s0 ^ d0)),
+    l1: s1 ^ (mask & (s1 ^ d1)),
+    l2: s2 ^ (mask & (s2 ^ d2)),
+    l3: s3 ^ (mask & (s3 ^ d3)),
+  }
+}
+
+///|
+/// Unpack canonical 256-bit `SpecU256` into `9×29`-bit `SpecFe9`.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_from_u256`.
+pub fn spec_fe9_from_u256(x : SpecU256) -> SpecFe9 {
+  let l0 = x.l0
+  let l1 = x.l1
+  let l2 = x.l2
+  let l3 = x.l3
+  {
+    l0: l0 & SPEC_FE9_M29,
+    l1: (l0 >> 29) & SPEC_FE9_M29,
+    l2: ((l0 >> 58) | (l1 << 6)) & SPEC_FE9_M29,
+    l3: (l1 >> 23) & SPEC_FE9_M29,
+    l4: ((l1 >> 52) | (l2 << 12)) & SPEC_FE9_M29,
+    l5: (l2 >> 17) & SPEC_FE9_M29,
+    l6: ((l2 >> 46) | (l3 << 18)) & SPEC_FE9_M29,
+    l7: (l3 >> 11) & SPEC_FE9_M29,
+    l8: l3 >> 40,
+  }
+}
+
+///|
+/// Pack canonical `9×29`-bit `SpecFe9` (`l0..l7 < 2^29`, `l8 < 2^24`) into `SpecU256`.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_to_u256`.
+pub fn spec_fe9_to_u256(a : SpecFe9) -> SpecU256 {
+  let l0 = a.l0 | (a.l1 << 29) | (a.l2 << 58)
+  let l1 = (a.l2 >> 6) | (a.l3 << 23) | (a.l4 << 52)
+  let l2 = (a.l4 >> 12) | (a.l5 << 17) | (a.l6 << 46)
+  let l3 = (a.l6 >> 18) | (a.l7 << 11) | (a.l8 << 40)
+  { l0, l1, l2, l3 }
+}
+
+///|
+/// Exact 8×32-bit schoolbook wide multiplication `a * b -> SpecU512` (zero `/` or `%`).
+pub fn spec_u256_mul_wide(a : SpecU256, b : SpecU256) -> SpecU512 {
+  let aw : FixedArray[UInt64] = [
+    a.l0 & SPEC_FE9_M32,
+    a.l0 >> 32,
+    a.l1 & SPEC_FE9_M32,
+    a.l1 >> 32,
+    a.l2 & SPEC_FE9_M32,
+    a.l2 >> 32,
+    a.l3 & SPEC_FE9_M32,
+    a.l3 >> 32,
+  ]
+  let bw : FixedArray[UInt64] = [
+    b.l0 & SPEC_FE9_M32,
+    b.l0 >> 32,
+    b.l1 & SPEC_FE9_M32,
+    b.l1 >> 32,
+    b.l2 & SPEC_FE9_M32,
+    b.l2 >> 32,
+    b.l3 & SPEC_FE9_M32,
+    b.l3 >> 32,
+  ]
+  let out : FixedArray[UInt64] = FixedArray::make(16, 0UL)
+  for i = 0; i < 8; i = i + 1 {
+    let mut carry = 0UL
+    let ai = aw[i]
+    for j = 0; j < 8; j = j + 1 {
+      let sum = out[i + j] + ai * bw[j] + carry
+      out[i + j] = sum & SPEC_FE9_M32
+      carry = sum >> 32
+    }
+    out[i + 8] = carry
+  }
+  {
+    lo: {
+      l0: out[0] | (out[1] << 32),
+      l1: out[2] | (out[3] << 32),
+      l2: out[4] | (out[5] << 32),
+      l3: out[6] | (out[7] << 32),
+    },
+    hi: {
+      l0: out[8] | (out[9] << 32),
+      l1: out[10] | (out[11] << 32),
+      l2: out[12] | (out[13] << 32),
+      l3: out[14] | (out[15] << 32),
+    },
+  }
+}
+
+///|
+/// Raw 17-limb schoolbook convolution of two `SpecFe9` values (`81` `UInt64` muls).
+/// Mirrors `libs/crypto_field/fe9.mbt::{fe9_secp_mul, fe9_p256_mul}`.
+pub fn fe9_schoolbook_d17(a : SpecFe9, b : SpecFe9) -> FixedArray[UInt64] {
+  [
+    a.l0 * b.l0,
+    a.l0 * b.l1 + a.l1 * b.l0,
+    a.l0 * b.l2 + a.l1 * b.l1 + a.l2 * b.l0,
+    a.l0 * b.l3 + a.l1 * b.l2 + a.l2 * b.l1 + a.l3 * b.l0,
+    a.l0 * b.l4 + a.l1 * b.l3 + a.l2 * b.l2 + a.l3 * b.l1 + a.l4 * b.l0,
+    a.l0 * b.l5 +
+    a.l1 * b.l4 +
+    a.l2 * b.l3 +
+    a.l3 * b.l2 +
+    a.l4 * b.l1 +
+    a.l5 * b.l0,
+    a.l0 * b.l6 +
+    a.l1 * b.l5 +
+    a.l2 * b.l4 +
+    a.l3 * b.l3 +
+    a.l4 * b.l2 +
+    a.l5 * b.l1 +
+    a.l6 * b.l0,
+    a.l0 * b.l7 +
+    a.l1 * b.l6 +
+    a.l2 * b.l5 +
+    a.l3 * b.l4 +
+    a.l4 * b.l3 +
+    a.l5 * b.l2 +
+    a.l6 * b.l1 +
+    a.l7 * b.l0,
+    a.l0 * b.l8 +
+    a.l1 * b.l7 +
+    a.l2 * b.l6 +
+    a.l3 * b.l5 +
+    a.l4 * b.l4 +
+    a.l5 * b.l3 +
+    a.l6 * b.l2 +
+    a.l7 * b.l1 +
+    a.l8 * b.l0,
+    a.l1 * b.l8 +
+    a.l2 * b.l7 +
+    a.l3 * b.l6 +
+    a.l4 * b.l5 +
+    a.l5 * b.l4 +
+    a.l6 * b.l3 +
+    a.l7 * b.l2 +
+    a.l8 * b.l1,
+    a.l2 * b.l8 +
+    a.l3 * b.l7 +
+    a.l4 * b.l6 +
+    a.l5 * b.l5 +
+    a.l6 * b.l4 +
+    a.l7 * b.l3 +
+    a.l8 * b.l2,
+    a.l3 * b.l8 +
+    a.l4 * b.l7 +
+    a.l5 * b.l6 +
+    a.l6 * b.l5 +
+    a.l7 * b.l4 +
+    a.l8 * b.l3,
+    a.l4 * b.l8 + a.l5 * b.l7 + a.l6 * b.l6 + a.l7 * b.l5 + a.l8 * b.l4,
+    a.l5 * b.l8 + a.l6 * b.l7 + a.l7 * b.l6 + a.l8 * b.l5,
+    a.l6 * b.l8 + a.l7 * b.l7 + a.l8 * b.l6,
+    a.l7 * b.l8 + a.l8 * b.l7,
+    a.l8 * b.l8,
+  ]
+}
+
+// ============================================================================
+// Part 4: secp256k1 9×29-bit Mirror Kernels
+// ============================================================================
+
+///|
+/// Checks that every input limb of `a` and `b` fits within the 30-bit safe
+/// envelope (`<= 2^30 - 1`) and returns `(ok, peak_d_sum)` proving the maximum
+/// schoolbook accumulator fits strictly below `2^64 - 1`.
+pub fn fe9_secp256k1_carry_bound_check(
+  a : SpecFe9,
+  b : SpecFe9,
+) -> (Bool, UInt64) {
+  let limbs_ok = a.l0 <= SPEC_FE9_M30 &&
+    a.l1 <= SPEC_FE9_M30 &&
+    a.l2 <= SPEC_FE9_M30 &&
+    a.l3 <= SPEC_FE9_M30 &&
+    a.l4 <= SPEC_FE9_M30 &&
+    a.l5 <= SPEC_FE9_M30 &&
+    a.l6 <= SPEC_FE9_M30 &&
+    a.l7 <= SPEC_FE9_M30 &&
+    a.l8 <= SPEC_FE9_M30 &&
+    b.l0 <= SPEC_FE9_M30 &&
+    b.l1 <= SPEC_FE9_M30 &&
+    b.l2 <= SPEC_FE9_M30 &&
+    b.l3 <= SPEC_FE9_M30 &&
+    b.l4 <= SPEC_FE9_M30 &&
+    b.l5 <= SPEC_FE9_M30 &&
+    b.l6 <= SPEC_FE9_M30 &&
+    b.l7 <= SPEC_FE9_M30 &&
+    b.l8 <= SPEC_FE9_M30
+  if !limbs_ok {
+    return (false, 0UL)
+  }
+  let d = fe9_schoolbook_d17(a, b)
+  let mut peak = 0UL
+  for i = 0; i < 17; i = i + 1 {
+    if d[i] > peak {
+      peak = d[i]
+    }
+  }
+  (peak <= 10376293522134269961UL, peak)
+}
+
+///|
+/// Branchless canonicalize `0 <= r < 2 * p_k1` into `[0, p_k1 - 1]`.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_secp_store_canon`.
+fn spec_fe9_secp_canon(
+  r0 : UInt64,
+  r1 : UInt64,
+  r2 : UInt64,
+  r3 : UInt64,
+  r4 : UInt64,
+  r5 : UInt64,
+  r6 : UInt64,
+  r7 : UInt64,
+  r8 : UInt64,
+) -> SpecFe9 {
+  let u0 = r0 + 977UL
+  let s0 = u0 & SPEC_FE9_M29
+  let u1 = r1 + 8UL + (u0 >> 29)
+  let s1 = u1 & SPEC_FE9_M29
+  let u2 = r2 + (u1 >> 29)
+  let s2 = u2 & SPEC_FE9_M29
+  let u3 = r3 + (u2 >> 29)
+  let s3 = u3 & SPEC_FE9_M29
+  let u4 = r4 + (u3 >> 29)
+  let s4 = u4 & SPEC_FE9_M29
+  let u5 = r5 + (u4 >> 29)
+  let s5 = u5 & SPEC_FE9_M29
+  let u6 = r6 + (u5 >> 29)
+  let s6 = u6 & SPEC_FE9_M29
+  let u7 = r7 + (u6 >> 29)
+  let s7 = u7 & SPEC_FE9_M29
+  let u8 = r8 + (u7 >> 29)
+  let ge = u8 >> 24
+  let s8 = u8 & SPEC_FE9_M24
+  let mask = 0UL - ge
+  {
+    l0: r0 ^ (mask & (r0 ^ s0)),
+    l1: r1 ^ (mask & (r1 ^ s1)),
+    l2: r2 ^ (mask & (r2 ^ s2)),
+    l3: r3 ^ (mask & (r3 ^ s3)),
+    l4: r4 ^ (mask & (r4 ^ s4)),
+    l5: r5 ^ (mask & (r5 ^ s5)),
+    l6: r6 ^ (mask & (r6 ^ s6)),
+    l7: r7 ^ (mask & (r7 ^ s7)),
+    l8: r8 ^ (mask & (r8 ^ s8)),
+  }
+}
+
+///|
+/// Exact `secp256k1` `9×29`-bit folding mirror using `2^261 === 256 * 2^29 + 31264 (mod p_k1)`
+/// and `2^256 === 8 * 2^29 + 977 (mod p_k1)`.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_secp_reduce_d17` bit-for-bit.
+pub fn fe9_secp256k1_fold_limbs(d : FixedArray[UInt64]) -> SpecFe9 {
+  // Stage 1: carry-propagate raw schoolbook sums into 29-bit limbs s0..s8, h0..h8
+  let s0 = d[0] & SPEC_FE9_M29
+  let x1 = d[1] + (d[0] >> 29)
+  let s1 = x1 & SPEC_FE9_M29
+  let x2 = d[2] + (x1 >> 29)
+  let s2 = x2 & SPEC_FE9_M29
+  let x3 = d[3] + (x2 >> 29)
+  let s3 = x3 & SPEC_FE9_M29
+  let x4 = d[4] + (x3 >> 29)
+  let s4 = x4 & SPEC_FE9_M29
+  let x5 = d[5] + (x4 >> 29)
+  let s5 = x5 & SPEC_FE9_M29
+  let x6 = d[6] + (x5 >> 29)
+  let s6 = x6 & SPEC_FE9_M29
+  let x7 = d[7] + (x6 >> 29)
+  let s7 = x7 & SPEC_FE9_M29
+  let x8 = d[8] + (x7 >> 29)
+  let s8 = x8 & SPEC_FE9_M29
+  let x9 = d[9] + (x8 >> 29)
+  let h0 = x9 & SPEC_FE9_M29
+  let x10 = d[10] + (x9 >> 29)
+  let h1 = x10 & SPEC_FE9_M29
+  let x11 = d[11] + (x10 >> 29)
+  let h2 = x11 & SPEC_FE9_M29
+  let x12 = d[12] + (x11 >> 29)
+  let h3 = x12 & SPEC_FE9_M29
+  let x13 = d[13] + (x12 >> 29)
+  let h4 = x13 & SPEC_FE9_M29
+  let x14 = d[14] + (x13 >> 29)
+  let h5 = x14 & SPEC_FE9_M29
+  let x15 = d[15] + (x14 >> 29)
+  let h6 = x15 & SPEC_FE9_M29
+  let x16 = d[16] + (x15 >> 29)
+  let h7 = x16 & SPEC_FE9_M29
+  let h8 = x16 >> 29
+
+  // Stage 2: fold h0..h8 via `2^261 == 256 * 2^29 + 31264 (mod p_k1)`
+  let t0 = s0 + h0 * 31264UL
+  let t1 = s1 + h1 * 31264UL + (h0 << 8) + (t0 >> 29)
+  let t2 = s2 + h2 * 31264UL + (h1 << 8) + (t1 >> 29)
+  let t3 = s3 + h3 * 31264UL + (h2 << 8) + (t2 >> 29)
+  let t4 = s4 + h4 * 31264UL + (h3 << 8) + (t3 >> 29)
+  let t5 = s5 + h5 * 31264UL + (h4 << 8) + (t4 >> 29)
+  let t6 = s6 + h6 * 31264UL + (h5 << 8) + (t5 >> 29)
+  let t7 = s7 + h7 * 31264UL + (h6 << 8) + (t6 >> 29)
+  let t8 = s8 + h8 * 31264UL + (h7 << 8) + (t7 >> 29)
+  let top = (h8 << 8) + (t8 >> 29)
+
+  // Stage 3: fold `top * 2^261 = top * 31264 + (top << 8) * 2^29`
+  let v0 = (t0 & SPEC_FE9_M29) + top * 31264UL
+  let v1 = (t1 & SPEC_FE9_M29) + (top << 8) + (v0 >> 29)
+  let v2 = (t2 & SPEC_FE9_M29) + (v1 >> 29)
+  let v3 = (t3 & SPEC_FE9_M29) + (v2 >> 29)
+  let v4 = (t4 & SPEC_FE9_M29) + (v3 >> 29)
+  let v5 = (t5 & SPEC_FE9_M29) + (v4 >> 29)
+  let v6 = (t6 & SPEC_FE9_M29) + (v5 >> 29)
+  let v7 = (t7 & SPEC_FE9_M29) + (v6 >> 29)
+  let v8 = (t8 & SPEC_FE9_M29) + (v7 >> 29)
+
+  // Stage 4: fold overflow above 2^256 (`ov = v8 >> 24`) via `2^256 == 8 * 2^29 + 977`
+  let ov = v8 >> 24
+  let w0 = (v0 & SPEC_FE9_M29) + ov * 977UL
+  let w1 = (v1 & SPEC_FE9_M29) + (ov << 3) + (w0 >> 29)
+  let w2 = (v2 & SPEC_FE9_M29) + (w1 >> 29)
+  let w3 = (v3 & SPEC_FE9_M29) + (w2 >> 29)
+  let w4 = (v4 & SPEC_FE9_M29) + (w3 >> 29)
+  let w5 = (v5 & SPEC_FE9_M29) + (w4 >> 29)
+  let w6 = (v6 & SPEC_FE9_M29) + (w5 >> 29)
+  let w7 = (v7 & SPEC_FE9_M29) + (w6 >> 29)
+  let w8 = (v8 & SPEC_FE9_M24) + (w7 >> 29)
+
+  spec_fe9_secp_canon(
+    w0 & SPEC_FE9_M29,
+    w1 & SPEC_FE9_M29,
+    w2 & SPEC_FE9_M29,
+    w3 & SPEC_FE9_M29,
+    w4 & SPEC_FE9_M29,
+    w5 & SPEC_FE9_M29,
+    w6 & SPEC_FE9_M29,
+    w7 & SPEC_FE9_M29,
+    w8,
+  )
+}
+
+///|
+/// Exact `secp256k1` `9×29`-bit multiplication mirror (`fe9_secp_mul`).
+pub fn fe9_secp256k1_mul_spec(a : SpecFe9, b : SpecFe9) -> SpecFe9 {
+  fe9_secp256k1_fold_limbs(fe9_schoolbook_d17(a, b))
+}
+
+// ============================================================================
+// Part 5: P-256 Zero-Mul FIPS 186-4 Solinas Reduction Mirrors
+// ============================================================================
+
+///|
+/// Shared Stage 3..6 zero-mul FIPS 186-4 §D.2.3 Solinas reduction on 16 unsigned
+/// 32-bit words `c0..c15` (`0 <= c_i < 2^32`), returning canonical `9×29`-bit `SpecFe9`.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_p256_reduce_d17` Stages 3..6 bit-for-bit.
+fn fe9_p256_solinas_words16(
+  c0 : Int64,
+  c1 : Int64,
+  c2 : Int64,
+  c3 : Int64,
+  c4 : Int64,
+  c5 : Int64,
+  c6 : Int64,
+  c7 : Int64,
+  c8 : Int64,
+  c9 : Int64,
+  c10 : Int64,
+  c11 : Int64,
+  c12 : Int64,
+  c13 : Int64,
+  c14 : Int64,
+  c15 : Int64,
+) -> SpecFe9 {
+  // Stage 3: Zero-mul FIPS 186-4 §D.2.3 Solinas column sums
+  let acc0 = c0 + c8 + c9 - c11 - c12 - c13 - c14
+  let acc1 = c1 + c9 + c10 - c12 - c13 - c14 - c15 + (acc0 >> 32)
+  let acc2 = c2 + c10 + c11 - c13 - c14 - c15 + (acc1 >> 32)
+  let acc3 = c3 +
+    (c11 << 1) +
+    (c12 << 1) +
+    c13 -
+    c15 -
+    c8 -
+    c9 +
+    (acc2 >> 32)
+  let acc4 = c4 + (c12 << 1) + (c13 << 1) + c14 - c9 - c10 + (acc3 >> 32)
+  let acc5 = c5 + (c13 << 1) + (c14 << 1) + c15 - c10 - c11 + (acc4 >> 32)
+  let acc6 = c6 +
+    c13 +
+    c14 +
+    (c14 << 1) +
+    (c15 << 1) -
+    c8 -
+    c9 +
+    (acc5 >> 32)
+  let acc7 = c7 +
+    c8 +
+    c15 +
+    (c15 << 1) -
+    c10 -
+    c11 -
+    c12 -
+    c13 +
+    (acc6 >> 32)
+
+  // Stage 4: fold signed carry k via `k * 2^256 == k * (2^224 - 2^192 - 2^96 + 1)`
+  let k = acc7 >> 32
+  let b0 = (acc0 & SPEC_FE9_M32_I64) + k
+  let b1 = (acc1 & SPEC_FE9_M32_I64) + (b0 >> 32)
+  let b2 = (acc2 & SPEC_FE9_M32_I64) + (b1 >> 32)
+  let b3 = (acc3 & SPEC_FE9_M32_I64) - k + (b2 >> 32)
+  let b4 = (acc4 & SPEC_FE9_M32_I64) + (b3 >> 32)
+  let b5 = (acc5 & SPEC_FE9_M32_I64) + (b4 >> 32)
+  let b6 = (acc6 & SPEC_FE9_M32_I64) - k + (b5 >> 32)
+  let b7 = (acc7 & SPEC_FE9_M32_I64) + k + (b6 >> 32)
+  let k2 = b7 >> 32
+
+  // Stage 5A: if k2 < 0 (k2 == -1), add p_256 branchlessly -> [0, 2p - 1]
+  let neg_m = k2 >> 63
+  let add_f = neg_m & SPEC_FE9_M32_I64
+  let add_1 = neg_m & 1L
+  let n0 = (b0 & SPEC_FE9_M32_I64) + add_f
+  let n1 = (b1 & SPEC_FE9_M32_I64) + add_f + (n0 >> 32)
+  let n2 = (b2 & SPEC_FE9_M32_I64) + add_f + (n1 >> 32)
+  let n3 = (b3 & SPEC_FE9_M32_I64) + (n2 >> 32)
+  let n4 = (b4 & SPEC_FE9_M32_I64) + (n3 >> 32)
+  let n5 = (b5 & SPEC_FE9_M32_I64) + (n4 >> 32)
+  let n6 = (b6 & SPEC_FE9_M32_I64) + add_1 + (n5 >> 32)
+  let n7 = (b7 & SPEC_FE9_M32_I64) + add_f + (n6 >> 32)
+  let top_carry = (k2 + (n7 >> 32)) & 1L
+
+  let v0 = n0 & SPEC_FE9_M32_I64
+  let v1 = n1 & SPEC_FE9_M32_I64
+  let v2 = n2 & SPEC_FE9_M32_I64
+  let v3 = n3 & SPEC_FE9_M32_I64
+  let v4 = n4 & SPEC_FE9_M32_I64
+  let v5 = n5 & SPEC_FE9_M32_I64
+  let v6 = n6 & SPEC_FE9_M32_I64
+  let v7 = n7 & SPEC_FE9_M32_I64
+
+  // Stage 5B: branchless conditional subtraction of p_256
+  let s0 = v0 - SPEC_FE9_M32_I64
+  let s1 = v1 - SPEC_FE9_M32_I64 + (s0 >> 32)
+  let s2 = v2 - SPEC_FE9_M32_I64 + (s1 >> 32)
+  let s3 = v3 + (s2 >> 32)
+  let s4 = v4 + (s3 >> 32)
+  let s5 = v5 + (s4 >> 32)
+  let s6 = v6 - 1L + (s5 >> 32)
+  let s7 = v7 - SPEC_FE9_M32_I64 + (s6 >> 32)
+  let s_top = top_carry + (s7 >> 32)
+  let keep_v = (s_top >> 63).reinterpret_as_uint64()
+
+  let u0 = (s0 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v0.reinterpret_as_uint64() ^ (s0 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u1 = (s1 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v1.reinterpret_as_uint64() ^ (s1 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u2 = (s2 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v2.reinterpret_as_uint64() ^ (s2 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u3 = (s3 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v3.reinterpret_as_uint64() ^ (s3 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u4 = (s4 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v4.reinterpret_as_uint64() ^ (s4 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u5 = (s5 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v5.reinterpret_as_uint64() ^ (s5 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u6 = (s6 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v6.reinterpret_as_uint64() ^ (s6 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+  let u7 = (s7 & SPEC_FE9_M32_I64).reinterpret_as_uint64() ^
+    (
+      keep_v &
+      (v7.reinterpret_as_uint64() ^ (s7 & SPEC_FE9_M32_I64).reinterpret_as_uint64())
+    )
+
+  // Stage 6: repack canonical 8×32-bit u0..u7 into 9×29-bit SpecFe9
+  {
+    l0: u0 & SPEC_FE9_M29,
+    l1: ((u0 >> 29) | (u1 << 3)) & SPEC_FE9_M29,
+    l2: ((u1 >> 26) | (u2 << 6)) & SPEC_FE9_M29,
+    l3: ((u2 >> 23) | (u3 << 9)) & SPEC_FE9_M29,
+    l4: ((u3 >> 20) | (u4 << 12)) & SPEC_FE9_M29,
+    l5: ((u4 >> 17) | (u5 << 15)) & SPEC_FE9_M29,
+    l6: ((u5 >> 14) | (u6 << 18)) & SPEC_FE9_M29,
+    l7: ((u6 >> 11) | (u7 << 21)) & SPEC_FE9_M29,
+    l8: u7 >> 8,
+  }
+}
+
+///|
+/// Exact `P-256` zero-mul FIPS 186-4 Solinas reduction on 17 `9×29`-bit schoolbook sums.
+/// Mirrors `libs/crypto_field/fe9.mbt::fe9_p256_reduce_d17` bit-for-bit.
+pub fn fe9_p256_solinas_reduce(d : FixedArray[UInt64]) -> SpecFe9 {
+  // Stage 1: carry raw schoolbook sums into 18 29-bit limbs t0..t17 (512 bits total)
+  let t0 = d[0] & SPEC_FE9_M29
+  let x1 = d[1] + (d[0] >> 29)
+  let t1 = x1 & SPEC_FE9_M29
+  let x2 = d[2] + (x1 >> 29)
+  let t2 = x2 & SPEC_FE9_M29
+  let x3 = d[3] + (x2 >> 29)
+  let t3 = x3 & SPEC_FE9_M29
+  let x4 = d[4] + (x3 >> 29)
+  let t4 = x4 & SPEC_FE9_M29
+  let x5 = d[5] + (x4 >> 29)
+  let t5 = x5 & SPEC_FE9_M29
+  let x6 = d[6] + (x5 >> 29)
+  let t6 = x6 & SPEC_FE9_M29
+  let x7 = d[7] + (x6 >> 29)
+  let t7 = x7 & SPEC_FE9_M29
+  let x8 = d[8] + (x7 >> 29)
+  let t8 = x8 & SPEC_FE9_M29
+  let x9 = d[9] + (x8 >> 29)
+  let t9 = x9 & SPEC_FE9_M29
+  let x10 = d[10] + (x9 >> 29)
+  let t10 = x10 & SPEC_FE9_M29
+  let x11 = d[11] + (x10 >> 29)
+  let t11 = x11 & SPEC_FE9_M29
+  let x12 = d[12] + (x11 >> 29)
+  let t12 = x12 & SPEC_FE9_M29
+  let x13 = d[13] + (x12 >> 29)
+  let t13 = x13 & SPEC_FE9_M29
+  let x14 = d[14] + (x13 >> 29)
+  let t14 = x14 & SPEC_FE9_M29
+  let x15 = d[15] + (x14 >> 29)
+  let t15 = x15 & SPEC_FE9_M29
+  let x16 = d[16] + (x15 >> 29)
+  let t16 = x16 & SPEC_FE9_M29
+  let t17 = x16 >> 29
+
+  // Stage 2: exact 18×29 -> 16×32 unpack into signed Int64 words c0..c15
+  let c0 = ((t0 | (t1 << 29)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c1 = (((t1 >> 3) | (t2 << 26)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c2 = (((t2 >> 6) | (t3 << 23)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c3 = (((t3 >> 9) | (t4 << 20)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c4 = (((t4 >> 12) | (t5 << 17)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c5 = (((t5 >> 15) | (t6 << 14)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c6 = (((t6 >> 18) | (t7 << 11)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c7 = (((t7 >> 21) | (t8 << 8)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c8 = (((t8 >> 24) | (t9 << 5)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c9 = (((t9 >> 27) | (t10 << 2) | (t11 << 31)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c10 = (((t11 >> 1) | (t12 << 28)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c11 = (((t12 >> 4) | (t13 << 25)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c12 = (((t13 >> 7) | (t14 << 22)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c13 = (((t14 >> 10) | (t15 << 19)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c14 = (((t15 >> 13) | (t16 << 16)) & SPEC_FE9_M32).reinterpret_as_int64()
+  let c15 = (((t16 >> 16) | (t17 << 13)) & SPEC_FE9_M32).reinterpret_as_int64()
+
+  fe9_p256_solinas_words16(
+    c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
+  )
+}
+
+///|
+/// Exact `P-256` zero-mul FIPS 186-4 Solinas reduction on ANY 512-bit integer `SpecU512`.
+pub fn fe9_p256_solinas_reduce_u512(x : SpecU512) -> SpecFe9 {
+  fe9_p256_solinas_words16(
+    (x.lo.l0 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.lo.l0 >> 32).reinterpret_as_int64(),
+    (x.lo.l1 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.lo.l1 >> 32).reinterpret_as_int64(),
+    (x.lo.l2 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.lo.l2 >> 32).reinterpret_as_int64(),
+    (x.lo.l3 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.lo.l3 >> 32).reinterpret_as_int64(),
+    (x.hi.l0 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.hi.l0 >> 32).reinterpret_as_int64(),
+    (x.hi.l1 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.hi.l1 >> 32).reinterpret_as_int64(),
+    (x.hi.l2 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.hi.l2 >> 32).reinterpret_as_int64(),
+    (x.hi.l3 & SPEC_FE9_M32).reinterpret_as_int64(),
+    (x.hi.l3 >> 32).reinterpret_as_int64(),
+  )
+}
+
+///|
+/// Exact `P-256` `9×29`-bit multiplication mirror (`fe9_p256_mul`).
+pub fn fe9_p256_mul_spec(a : SpecFe9, b : SpecFe9) -> SpecFe9 {
+  fe9_p256_solinas_reduce(fe9_schoolbook_d17(a, b))
+}
+
+// ============================================================================
+// Part 6: 8×32 CIOS Montgomery Mirrors (`p_256`, `n_256`, `n_k1`)
+// ============================================================================
+
+///|
+/// Exact zero-allocation branchless `8×32`-bit CIOS Montgomery multiplication:
+/// computes `(a * b * R^{-1}) mod m` where `R = 2^256`, odd `m < 2^256`,
+/// `m0inv = -m^{-1} mod 2^64` (uses low 32 bits `-m^{-1} mod 2^32`), and `0 <= a, b < m`.
+/// Mirrors `libs/crypto_field/mont.mbt::mont_mul_u256` bit-for-bit.
+pub fn mont_mul_u256_spec(
+  a : SpecU256,
+  b : SpecU256,
+  m : SpecU256,
+  m0inv : UInt64,
+) -> SpecU256 {
+  let mask32 = SPEC_FE9_M32
+  let m0inv32 = m0inv & mask32
+
+  let b0 = b.l0 & mask32
+  let b1 = b.l0 >> 32
+  let b2 = b.l1 & mask32
+  let b3 = b.l1 >> 32
+  let b4 = b.l2 & mask32
+  let b5 = b.l2 >> 32
+  let b6 = b.l3 & mask32
+  let b7 = b.l3 >> 32
+
+  let m0 = m.l0 & mask32
+  let m1 = m.l0 >> 32
+  let m2 = m.l1 & mask32
+  let m3 = m.l1 >> 32
+  let m4 = m.l2 & mask32
+  let m5 = m.l2 >> 32
+  let m6 = m.l3 & mask32
+  let m7 = m.l3 >> 32
+
+  let mut t0 = 0UL
+  let mut t1 = 0UL
+  let mut t2 = 0UL
+  let mut t3 = 0UL
+  let mut t4 = 0UL
+  let mut t5 = 0UL
+  let mut t6 = 0UL
+  let mut t7 = 0UL
+  let mut t8 = 0UL
+
+  for pass = 0; pass < 8; pass = pass + 1 {
+    let ai = match pass {
+      0 => a.l0 & mask32
+      1 => a.l0 >> 32
+      2 => a.l1 & mask32
+      3 => a.l1 >> 32
+      4 => a.l2 & mask32
+      5 => a.l2 >> 32
+      6 => a.l3 & mask32
+      _ => a.l3 >> 32
+    }
+
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+
+  let l0 = t0 | (t1 << 32)
+  let l1 = t2 | (t3 << 32)
+  let l2 = t4 | (t5 << 32)
+  let l3 = t6 | (t7 << 32)
+
+  let d0 = l0 - m.l0
+  let br0 = spec_sbb_borrow_bit(l0, m.l0, d0)
+  let d1_a = l1 - m.l1
+  let br1_a = spec_sbb_borrow_bit(l1, m.l1, d1_a)
+  let d1 = d1_a - br0
+  let br1 = br1_a | spec_sbb_borrow_bit(d1_a, br0, d1)
+  let d2_a = l2 - m.l2
+  let br2_a = spec_sbb_borrow_bit(l2, m.l2, d2_a)
+  let d2 = d2_a - br1
+  let br2 = br2_a | spec_sbb_borrow_bit(d2_a, br1, d2)
+  let d3_a = l3 - m.l3
+  let br3_a = spec_sbb_borrow_bit(l3, m.l3, d3_a)
+  let d3 = d3_a - br2
+  let borrow = br3_a | spec_sbb_borrow_bit(d3_a, br2, d3)
+
+  let do_sub = t8 | (1UL ^ borrow)
+  let mask = 0UL - do_sub
+  {
+    l0: l0 ^ (mask & (l0 ^ d0)),
+    l1: l1 ^ (mask & (l1 ^ d1)),
+    l2: l2 ^ (mask & (l2 ^ d2)),
+    l3: l3 ^ (mask & (l3 ^ d3)),
+  }
+}
+
+///|
+/// Enter Montgomery form: `(x * R) mod m` for canonical `0 <= x < m`.
+pub fn mont_from_normal_spec(
+  x : SpecU256,
+  r2 : SpecU256,
+  m : SpecU256,
+  m0inv : UInt64,
+) -> SpecU256 {
+  mont_mul_u256_spec(x, r2, m, m0inv)
+}
+
+///|
+/// Exit Montgomery form: `(x_mont * R^{-1}) mod m` in `[0, m - 1]`.
+pub fn mont_to_normal_spec(
+  x_mont : SpecU256,
+  m : SpecU256,
+  m0inv : UInt64,
+) -> SpecU256 {
+  mont_mul_u256_spec(x_mont, spec_u256_one(), m, m0inv)
+}
+
+///|
+/// Total branchless `U512` reduction into Montgomery form `((x mod m) * R) mod m`.
+/// Valid for ALL `x : SpecU512` up to `2^512 - 1` whenever `2^255 < m < 2^256`
+/// (`p_256`, `n_256`, `n_k1`). Mirrors `libs/crypto_field/mont.mbt::mont_reduce_u512_total`.
+pub fn mont_reduce_u512_spec(
+  x : SpecU512,
+  r2 : SpecU256,
+  m : SpecU256,
+  m0inv : UInt64,
+) -> SpecU256 {
+  let lo_c = spec_ct_sub_if_ge(x.lo, m)
+  let hi_c = spec_ct_sub_if_ge(x.hi, m)
+  let hi_times_r = mont_mul_u256_spec(hi_c, r2, m, m0inv)
+  let sum_norm = spec_add_mod_u256(lo_c, hi_times_r, m)
+  mont_from_normal_spec(sum_norm, r2, m, m0inv)
+}
+
+// ============================================================================
+// Part 7: Branchless Low-S Canonicalization Mirrors (`n_k1`, `n_256`)
+// ============================================================================
+
+///|
+/// Branchless 256-bit strict `<` bit: `1UL` iff `a < b`, else `0UL`.
+fn spec_ct_lt_u256_bit(a : SpecU256, b : SpecU256) -> UInt64 {
+  let d0 = a.l0 - b.l0
+  let b0 = spec_sbb_borrow_bit(a.l0, b.l0, d0)
+  let d1_a = a.l1 - b.l1
+  let b1_a = spec_sbb_borrow_bit(a.l1, b.l1, d1_a)
+  let d1 = d1_a - b0
+  let b1 = b1_a | spec_sbb_borrow_bit(d1_a, b0, d1)
+  let d2_a = a.l2 - b.l2
+  let b2_a = spec_sbb_borrow_bit(a.l2, b.l2, d2_a)
+  let d2 = d2_a - b1
+  let b2 = b2_a | spec_sbb_borrow_bit(d2_a, b1, d2)
+  let d3_a = a.l3 - b.l3
+  let b3_a = spec_sbb_borrow_bit(a.l3, b.l3, d3_a)
+  let d3 = d3_a - b2
+  b3_a | spec_sbb_borrow_bit(d3_a, b2, d3)
+}
+
+///|
+/// Branchless scalar negation `n - s` for `1 <= s < n` (returns `0` if `s == 0`).
+pub fn low_s_negate_spec(s : SpecU256, n : SpecU256) -> SpecU256 {
+  let d0 = n.l0 - s.l0
+  let b0 = spec_sbb_borrow_bit(n.l0, s.l0, d0)
+  let d1_a = n.l1 - s.l1
+  let b1_a = spec_sbb_borrow_bit(n.l1, s.l1, d1_a)
+  let d1 = d1_a - b0
+  let b1 = b1_a | spec_sbb_borrow_bit(d1_a, b0, d1)
+  let d2_a = n.l2 - s.l2
+  let b2_a = spec_sbb_borrow_bit(n.l2, s.l2, d2_a)
+  let d2 = d2_a - b1
+  let b2 = b2_a | spec_sbb_borrow_bit(d2_a, b1, d2)
+  let d3_a = n.l3 - s.l3
+  let d3 = d3_a - b2
+  let acc = s.l0 | s.l1 | s.l2 | s.l3
+  let nz_bit = (acc | (0UL - acc)) >> 63
+  let nz_mask = 0UL - nz_bit
+  { l0: d0 & nz_mask, l1: d1 & nz_mask, l2: d2 & nz_mask, l3: d3 & nz_mask }
+}
+
+///|
+/// Branchless low-S canonicalization mirror (`1 <= s <= floor(n / 2)`):
+/// returns `(s_low, was_high)` where `s_low = if s > half_n { n - s } else { s }`.
+/// Mirrors `libs/crypto_field/{secp256k1,p256}.mbt::normalize_low_s_*`.
+pub fn low_s_canonical_spec(
+  s : SpecU256,
+  n : SpecU256,
+  half_n : SpecU256,
+) -> (SpecU256, Bool) {
+  let is_high_bit = spec_ct_lt_u256_bit(half_n, s)
+  let neg = low_s_negate_spec(s, n)
+  let mask = 0UL - is_high_bit
+  let s_low : SpecU256 = {
+    l0: s.l0 ^ (mask & (s.l0 ^ neg.l0)),
+    l1: s.l1 ^ (mask & (s.l1 ^ neg.l1)),
+    l2: s.l2 ^ (mask & (s.l2 ^ neg.l2)),
+    l3: s.l3 ^ (mask & (s.l3 ^ neg.l3)),
+  }
+  (s_low, is_high_bit != 0UL)
+}

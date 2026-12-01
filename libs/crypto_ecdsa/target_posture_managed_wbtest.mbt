@@ -1,0 +1,69 @@
+///|
+/// Compile-time target posture must-fail tests for managed targets (`wasm`, `wasm-gc`, `js`) (`D1-F3`, `CAG-21/25`).
+test "D1-F3: managed targets unconditionally refuse signing even if caller passes TargetArch::Native" {
+  assert_false(compile_time_signing_allowed())
+  assert_false(current_target_capability().sign_supported)
+  assert_true(current_target_capability().verify_supported)
+
+  let seed = journal_seed_32()
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
+  ).unwrap()
+  let d_p256 = @field.SecretScalarP256::from_be_bytes(
+    must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
+  ).unwrap()
+
+  // Even when a caller lies and passes TargetArch::Native on wasm/wasm-gc/js, signing MUST fail closed!
+  let (signer, auth) = EcdsaCustodySigner::new_with_prehash_authority(
+    @crypto_types.TargetArch::Native,
+    seed,
+    "managed-test-authority",
+  ).unwrap()
+  let h_k1 = signer.import_secp256k1_key_with_policy(
+    "k1-managed",
+    "phys-k1-managed",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let h_p2 = signer.import_p256_key_with_policy(
+    "p2-managed",
+    "phys-p2-managed",
+    1L,
+    d_p256,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let cap_k1 = signer.authorize_prehashed_cap(auth, h_k1, "managed-prehash-check").unwrap()
+  let cap_p2 = signer.authorize_prehashed_cap(auth, h_p2, "managed-prehash-check").unwrap()
+
+  let tr = make_test_transcript("selune.ecdsa.managed-must-fail")
+  let dig = must_digest("eab5bb243eebe84ea6a4a2bdbd43d1a2768512d7f139368708e9873af83ada33")
+
+  assert_eq(
+    signer.sign_transcript(h_k1, "Secp256k1Cip49", tr),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    signer.sign_transcript(h_p2, "P256FipsCustody", tr),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    signer.sign_prehashed(h_k1, "Secp256k1Cip49", dig, cap_k1),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    signer.sign_prehashed(h_p2, "P256FipsCustody", dig, cap_p2),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  // Durable native file journal constructors also fail closed on managed targets
+  assert_true(
+    EcdsaCustodySigner::new_durable("/tmp/selune-managed-unused", seed)
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_journal("/tmp/selune-managed-unused", seed)
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  // Zero journal reservations were burned by rejected signing attempts
+  assert_eq(signer.journal_entry_count(), 0)
+}

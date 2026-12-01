@@ -1,0 +1,616 @@
+///|
+/// Native-only trap-hardened integration, fault-injection, FD-conservation,
+/// multi-core parity (`W in {1,2,4,8,16} x chunk in {1,8,16,32}`), and real
+/// wall-clock Sha256 scaling test suite against `selune_mcw.exe`.
+
+///|
+extern "c" fn wb_sfmt_install_eintr_trap() -> Int = "sfmt_install_eintr_trap"
+
+///|
+extern "c" fn wb_sfmt_eintr_trap_hits() -> Int = "sfmt_eintr_trap_hits"
+
+///|
+extern "c" fn wb_sfmt_getpid() -> Int = "sfmt_getpid"
+
+///|
+extern "c" fn wb_sfmt_count_open_fds() -> Int = "sfmt_count_open_fds"
+
+///|
+extern "c" fn wb_sfmt_pid_is_alive(pid : Int) -> Int = "sfmt_pid_is_alive"
+
+///|
+extern "c" fn wb_sfmt_terminate_pid(pid : Int, sig : Int) -> Int = "sfmt_terminate_pid"
+
+///|
+#borrow(out)
+extern "c" fn wb_sfmt_getenv_worker_bin(out : FixedArray[Byte], cap : Int) -> Int = "sfmt_getenv_worker_bin"
+
+///|
+fn resolve_worker_bin() -> String {
+  let buf : FixedArray[Byte] = FixedArray::make(1024, b'\x00')
+  let n = wb_sfmt_getenv_worker_bin(buf, 1024)
+  if n > 0 {
+    let raw = fixed_slice_to_bytes(buf, n)
+    let s = @crypto_codec.utf8_decode_strict(raw) catch { _ => "" }
+    if s.length() > 0 {
+      return s
+    }
+  }
+  "/home/hoskinson/moonbit-agentic-platform/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+}
+
+///|
+fn make_deterministic_items(count : Int, base_len : Int) -> Array[Bytes] {
+  let items : Array[Bytes] = Array(capacity=count)
+  for i = 0; i < count; i = i + 1 {
+    let len = base_len + (i % 17)
+    let arr : FixedArray[Byte] = FixedArray::make(len, b'\x00')
+    for j = 0; j < len; j = j + 1 {
+      arr[j] = ((i * 31 + j * 17 + 7) & 0xFF).to_byte()
+    }
+    items.push(Bytes::from_array(arr))
+  }
+  items
+}
+
+///|
+fn make_uniform_items(count : Int, item_len : Int) -> Array[Bytes] {
+  let items : Array[Bytes] = Array(capacity=count)
+  for i = 0; i < count; i = i + 1 {
+    let arr : FixedArray[Byte] = FixedArray::make(item_len, b'\x00')
+    for j = 0; j < item_len; j = j + 1 {
+      arr[j] = ((i * 131 + j * 13 + 3) & 0xFF).to_byte()
+    }
+    items.push(Bytes::from_array(arr))
+  }
+  items
+}
+
+///|
+test "Trap 1 & Trap 6: 50 open/run/close lifecycles under allocator churn with exact /proc/self/fd parity" {
+  let worker_bin = resolve_worker_bin()
+  let items = make_deterministic_items(32, 256)
+  let expected = match run_batch_serial(Sha256, items) {
+    Ok(r) => r
+    Err(_) => fail("serial reference failed")
+  }
+  let fd_before = wb_sfmt_count_open_fds()
+  assert_true(fd_before > 0)
+
+  for round = 0; round < 50; round = round + 1 {
+    // Induce MoonBit heap churn before spawning to verify zero RC/heap hazards.
+    let churn : Array[Bytes] = Array(capacity=16)
+    for k = 0; k < 16; k = k + 1 {
+      churn.push(Bytes::make(1024, ((round + k) & 0xFF).to_byte()))
+    }
+    ignore(churn.length())
+
+    let pool = match
+      MtPool::open({
+        workers: 4,
+        chunk_size: 8,
+        deadline_ms: 15000,
+        worker_bin,
+      }) {
+      Ok(p) => p
+      Err(e) => fail("round \{round} open failed: \{e}")
+    }
+    let pids = pool.worker_pids()
+    assert_eq(pids.length(), 4)
+    let r = match pool.run_batch(Sha256, items) {
+      Ok(rec) => rec
+      Err(e) => fail("round \{round} run_batch failed: \{e}")
+    }
+    assert_eq(r.canonical_digest, expected.canonical_digest)
+    assert_eq(r.first_error_slot, -1)
+    assert_eq(r.verdicts.length(), 32)
+    pool.close()
+    assert_false(pool.is_open())
+    for i = 0; i < pids.length(); i = i + 1 {
+      assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+    }
+  }
+
+  let fd_after = wb_sfmt_count_open_fds()
+  assert_eq(fd_after, fd_before)
+}
+
+///|
+test "Trap 2: handshake build_digest and table_digest mismatch refused fail-closed with zero leaks" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let bad_digest = Bytes::make(32, b'\xAA')
+  let cfg : MtBatchConfig = {
+    workers: 2,
+    chunk_size: 8,
+    deadline_ms: 10000,
+    worker_bin,
+  }
+  let real_build_digest = match sfmt_file_sha256(worker_bin) {
+    Ok(d) => d
+    Err(e) => fail("sfmt_file_sha256 failed: \{e}")
+  }
+  match
+    open_pool_with_expected_digests(cfg, bad_digest, sfmt_table_digest()) {
+    Err(HandshakeMismatch(_)) => ()
+    Ok(p) => {
+      p.close()
+      fail("expected HandshakeMismatch on build_digest")
+    }
+    Err(e) => fail("unexpected error on build_digest mismatch: \{e}")
+  }
+  match
+    open_pool_with_expected_digests(cfg, real_build_digest, bad_digest) {
+    Err(HandshakeMismatch(_)) => ()
+    Ok(p) => {
+      p.close()
+      fail("expected HandshakeMismatch on table_digest")
+    }
+    Err(e) => fail("unexpected error on table_digest mismatch: \{e}")
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Trap 3: deadline exceeded and cancel kill worker group with confirmed waitpid quiescence" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+
+  // Part A: tight 1ms deadline on heavy Sha256 batch -> DeadlineExceeded + zero live worker PIDs.
+  let heavy = make_uniform_items(1024, 16384) // 16 MiB total
+  let pool = match
+    MtPool::open({
+      workers: 4,
+      chunk_size: 16,
+      deadline_ms: 15000,
+      worker_bin,
+    }) {
+    Ok(p) => p
+    Err(e) => fail("open failed: \{e}")
+  }
+  let pids = pool.worker_pids()
+  assert_eq(pids.length(), 4)
+  match pool.run_batch(Sha256, heavy, deadline_ms=1) {
+    Err(DeadlineExceeded(_)) => ()
+    Ok(_) => fail("expected DeadlineExceeded for 1ms deadline on 8 MiB batch")
+    Err(e) => fail("expected DeadlineExceeded, got \{e}")
+  }
+  assert_false(pool.is_open())
+  for i = 0; i < pids.length(); i = i + 1 {
+    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+  }
+
+  // Part B: cancel() kills process group and guarantees quiescence before returning Cancelled.
+  let pool2 = match
+    MtPool::open({
+      workers: 2,
+      chunk_size: 8,
+      deadline_ms: 15000,
+      worker_bin,
+    }) {
+    Ok(p) => p
+    Err(e) => fail("open pool2 failed: \{e}")
+  }
+  let pids2 = pool2.worker_pids()
+  pool2.cancel()
+  assert_false(pool2.is_open())
+  for i = 0; i < pids2.length(); i = i + 1 {
+    assert_eq(wb_sfmt_pid_is_alive(pids2[i]), 0)
+  }
+  match pool2.run_batch(Sha256, [b"a"]) {
+    Err(Cancelled) => ()
+    _ => fail("expected Cancelled after pool.cancel()")
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Trap 4 (native): SIGUSR1 EINTR delivery during active pool operations completes cleanly" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  assert_eq(wb_sfmt_install_eintr_trap(), 0)
+  let self_pid = wb_sfmt_getpid()
+
+  let pool = match
+    MtPool::open({
+      workers: 4,
+      chunk_size: 8,
+      deadline_ms: 15000,
+      worker_bin,
+    }) {
+    Ok(p) => p
+    Err(e) => fail("open failed: \{e}")
+  }
+  let items = make_deterministic_items(64, 512)
+  let expected = match run_batch_serial(Sha256, items) {
+    Ok(r) => r
+    Err(_) => fail("serial failed")
+  }
+  for k = 0; k < 5; k = k + 1 {
+    let _ = wb_sfmt_terminate_pid(self_pid, 10) // SIGUSR1
+    let r = match pool.run_batch(Sha256, items) {
+      Ok(rec) => rec
+      Err(e) => fail("batch \{k} failed under SIGUSR1: \{e}")
+    }
+    assert_eq(r.canonical_digest, expected.canonical_digest)
+  }
+  assert_true(wb_sfmt_eintr_trap_hits() >= 5)
+  pool.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Trap 5: SIGKILL live worker yields deterministic WorkerLost and clean pool teardown" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let pool = match
+    MtPool::open({
+      workers: 4,
+      chunk_size: 8,
+      deadline_ms: 15000,
+      worker_bin,
+    }) {
+    Ok(p) => p
+    Err(e) => fail("open failed: \{e}")
+  }
+  let items = make_deterministic_items(64, 256)
+  // First batch succeeds on live pool.
+  match pool.run_batch(Sha256, items) {
+    Ok(_) => ()
+    Err(e) => fail("warm batch failed: \{e}")
+  }
+  let pids = pool.worker_pids()
+  assert_eq(pids.length(), 4)
+  // Kill worker 1 with SIGKILL (9).
+  assert_eq(wb_sfmt_terminate_pid(pids[1], 9), 0)
+  // Next batch MUST fail with typed WorkerLost (never fake crypto rejection, never hang).
+  match pool.run_batch(Sha256, items) {
+    Err(WorkerLost(_, _, _)) => ()
+    Ok(_) => fail("expected WorkerLost after SIGKILL")
+    Err(e) => fail("expected WorkerLost, got \{e}")
+  }
+  assert_false(pool.is_open())
+  for i = 0; i < pids.length(); i = i + 1 {
+    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Multicore parity: W in {1,2,4,8,16} x chunk in {1,8,16,32} bit-identical to serial" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let sha_items = make_deterministic_items(97, 300)
+  let sha_ref = match run_batch_serial(Sha256, sha_items) {
+    Ok(r) => r
+    Err(_) => fail("serial sha ref failed")
+  }
+  let stub_items = make_deterministic_items(35, 64)
+  let stub_ref = match run_batch_serial(EcdsaSecp256k1Cip49, stub_items) {
+    Ok(r) => r
+    Err(_) => fail("serial stub ref failed")
+  }
+
+  let ws : Array[Int] = [1, 2, 4, 8, 16]
+  let chunks : Array[Int] = [1, 8, 16, 32]
+  for wi = 0; wi < ws.length(); wi = wi + 1 {
+    let w = ws[wi]
+    for ci = 0; ci < chunks.length(); ci = ci + 1 {
+      let cs = chunks[ci]
+      let pool = match
+        MtPool::open({
+          workers: w,
+          chunk_size: cs,
+          deadline_ms: 30000,
+          worker_bin,
+        }) {
+        Ok(p) => p
+        Err(e) => fail("open W=\{w} chunk=\{cs} failed: \{e}")
+      }
+      let r_sha = match pool.run_batch(Sha256, sha_items) {
+        Ok(r) => r
+        Err(e) => fail("run sha W=\{w} chunk=\{cs} failed: \{e}")
+      }
+      assert_eq(r_sha.workers_used, w)
+      assert_eq(r_sha.chunk_size, cs)
+      assert_eq(r_sha.first_error_slot, sha_ref.first_error_slot)
+      assert_eq(r_sha.canonical_digest, sha_ref.canonical_digest)
+      assert_eq(r_sha.verdicts, sha_ref.verdicts)
+
+      let r_stub = match pool.run_batch(EcdsaSecp256k1Cip49, stub_items) {
+        Ok(r) => r
+        Err(e) => fail("run stub W=\{w} chunk=\{cs} failed: \{e}")
+      }
+      assert_eq(r_stub.first_error_slot, stub_ref.first_error_slot)
+      assert_eq(r_stub.canonical_digest, stub_ref.canonical_digest)
+      assert_eq(r_stub.verdicts, stub_ref.verdicts)
+      pool.close()
+    }
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Multicore wall-clock Sha256 scaling proof: 2000 x 4 KiB blocks across W=1,2,4,8,16" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let items = make_uniform_items(2000, 4096)
+
+  let t0_ser = monotonic_ms()
+  let ref_rec = match run_batch_serial(Sha256, items) {
+    Ok(r) => r
+    Err(_) => fail("serial scaling ref failed")
+  }
+  let ser_ms = monotonic_ms() - t0_ser
+
+  let ws : Array[Int] = [1, 2, 4, 8, 16]
+  let mut w1_ms = 0L
+  let mut w8_ms = 0L
+  let mut w16_ms = 0L
+
+  for wi = 0; wi < ws.length(); wi = wi + 1 {
+    let w = ws[wi]
+    let pool = match
+      MtPool::open({
+        workers: w,
+        chunk_size: 16,
+        deadline_ms: 60000,
+        worker_bin,
+      }) {
+      Ok(p) => p
+      Err(e) => fail("scaling open W=\{w} failed: \{e}")
+    }
+    // Warm up one tiny batch so pool is warm.
+    let _ = match pool.run_batch(Sha256, [b"warmup"]) {
+      Ok(_) => ()
+      Err(e) => fail("warmup W=\{w} failed: \{e}")
+    }
+    let t0 = monotonic_ms()
+    let rec = match pool.run_batch(Sha256, items) {
+      Ok(r) => r
+      Err(e) => fail("scaling run W=\{w} failed: \{e}")
+    }
+    let dt = monotonic_ms() - t0
+    assert_eq(rec.canonical_digest, ref_rec.canonical_digest)
+    assert_eq(rec.first_error_slot, -1)
+    assert_eq(rec.item_count, 2000)
+    if w == 1 {
+      w1_ms = dt
+    } else if w == 8 {
+      w8_ms = dt
+    } else if w == 16 {
+      w16_ms = dt
+    }
+    let eff_dt = if dt <= 0L { 1L } else { dt }
+    let eff_ser = if ser_ms <= 0L { 1L } else { ser_ms }
+    let speedup_x100 = eff_ser * 100L / eff_dt
+    println(
+      "SFMT_SHA256_SCALE items=2000 size=4096B W=\{w} ms=\{dt} serial_ms=\{ser_ms} speedup_x100=\{speedup_x100}",
+    )
+    pool.close()
+  }
+
+  // Real parallel speedup sanity bar (W=8 and W=16 must clearly beat W=1).
+  let base_ms = if w1_ms > ser_ms { w1_ms } else { ser_ms }
+  if base_ms >= 20L {
+    assert_true(w8_ms < base_ms)
+    assert_true(w16_ms < base_ms)
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "All 6 live opcodes + 4-epoch Conway SMT final_root parity across W=1,2,4,8,16 via selune_mcw" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+
+  let k1_pub = hex_lit("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+  let k1_dig = hex_lit("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf")
+  let k1_sig64 = hex_lit("58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57")
+  let k1_der = hex_lit("3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57")
+  let p256_pub = hex_lit("0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6")
+  let p256_dig = hex_lit("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
+  let p256_der = hex_lit("3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083")
+  let ed_seed = @crypto_exec.derive_ed25519_seed("sfmt-native-ed25519-parity")
+  let ed_pk = @crypto_exec.ed25519_public_key_from_seed(ed_seed).unwrap()
+  let ed_msg = b"native-worker-ed25519"
+  let ed_sig = @crypto_exec.ed25519_sign(ed_seed, ed_msg).unwrap()
+
+  let ed_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(ed_pk, ed_msg, ed_sig))
+  let cip49_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(k1_pub, k1_dig, k1_sig64))
+  let k1der_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(k1_pub, k1_dig, k1_der))
+  let p256_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(p256_pub, p256_dig, p256_der))
+  let conway_items = @cardano_ledger.make_conway_precheck_benchmark_items(32, 25, 11UL)
+
+  let ed_ref = run_batch_serial(Ed25519Verify, ed_items).unwrap()
+  let cip49_ref = run_batch_serial(EcdsaSecp256k1Cip49, cip49_items).unwrap()
+  let k1der_ref = run_batch_serial(EcdsaSecp256k1Der, k1der_items).unwrap()
+  let p256_ref = run_batch_serial(EcdsaP256Der, p256_items).unwrap()
+  let cw_ref = run_batch_serial(ConwayUtxoPrecheck, conway_items).unwrap()
+
+  assert_eq(ed_ref.first_error_slot, -1)
+  assert_eq(cip49_ref.first_error_slot, -1)
+  assert_eq(k1der_ref.first_error_slot, -1)
+  assert_eq(p256_ref.first_error_slot, -1)
+  assert_eq(cw_ref.first_error_slot, -1)
+
+  let (serial_trace, serial_digests) = @cardano_ledger.run_canonical_multi_epoch_trace_multicore(
+    1,
+    4,
+    @cardano_ledger.in_process_chunk_runner(1, 4),
+  ).unwrap()
+
+  let ws : Array[Int] = [1, 2, 4, 8, 16]
+  for wi = 0; wi < ws.length(); wi = wi + 1 {
+    let w = ws[wi]
+    let pool = MtPool::open({
+      workers: w,
+      chunk_size: 8,
+      deadline_ms: 30000,
+      worker_bin,
+    }).unwrap()
+    assert_eq(pool.run_batch(Ed25519Verify, ed_items).unwrap().canonical_digest, ed_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaSecp256k1Cip49, cip49_items).unwrap().canonical_digest, cip49_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaSecp256k1Der, k1der_items).unwrap().canonical_digest, k1der_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaP256Der, p256_items).unwrap().canonical_digest, p256_ref.canonical_digest)
+    assert_eq(pool.run_batch(ConwayUtxoPrecheck, conway_items).unwrap().canonical_digest, cw_ref.canonical_digest)
+
+    // Full 4-epoch Cardano Conway trace routed through real selune_mcw workers!
+    let runner = @cardano_ledger.ConwayChunkRunner::new(fn(_cs, items) {
+      match pool.run_batch(ConwayUtxoPrecheck, items) {
+        Ok(rec) => Ok(rec.verdicts.map(fn(v) { v.payload }))
+        Err(e) => Err("\{e}")
+      }
+    })
+    let (mc_trace, mc_digests) = @cardano_ledger.run_canonical_multi_epoch_trace_multicore(
+      w,
+      4,
+      runner,
+    ).unwrap()
+    assert_eq(mc_trace.final_root, serial_trace.final_root)
+    assert_eq(mc_digests, serial_digests)
+    pool.close()
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fail-closed with zero leaks" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
+    _ => fail("worker_bin UTF-8 failed")
+  }
+  let build_dig = sfmt_file_sha256(worker_bin).unwrap()
+  let table_dig = verify_public_tables_and_digest().unwrap()
+
+  let fds : FixedArray[Int] = [-1, -1]
+  let pids : FixedArray[Int] = [-1, -1]
+  let out_fd : FixedArray[Int] = [0]
+  let out_pid : FixedArray[Int] = [0]
+  assert_eq(ffi_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid), 0)
+  fds[0] = out_fd[0]
+  pids[0] = out_pid[0]
+  let pgid = pids[0]
+  assert_eq(ffi_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid), 0)
+  fds[1] = out_fd[0]
+  pids[1] = out_pid[0]
+
+  // Wait for worker 0 to queue READY on fds[0], then kill worker 0 and wait
+  // until POLLHUP is pending alongside the queued READY frame.
+  let f0 : FixedArray[Int] = [fds[0]]
+  let w0 : FixedArray[Int] = [1]
+  let r0 : FixedArray[Int] = [0]
+  let dl1 = ffi_sfmt_monotonic_ms() + 5000L
+  assert_true(ffi_sfmt_poll_fds(f0, w0, r0, 1, dl1) > 0)
+  assert_eq(wb_sfmt_terminate_pid(pids[0], 9), 0) // SIGKILL worker 0 after READY
+  let dl2 = ffi_sfmt_monotonic_ms() + 5000L
+  let mut saw_hup = false
+  while !saw_hup && ffi_sfmt_monotonic_ms() < dl2 {
+    let prc = ffi_sfmt_poll_fds(f0, w0, r0, 1, dl2)
+    if prc > 0 && (r0[0] & 4) != 0 {
+      saw_hup = true
+    }
+  }
+  assert_true(saw_hup)
+
+  // Handshake MUST detect dead worker 0 and return WorkerLost(0, 0, 0), never Ok.
+  match run_ready_handshake_on_fds(fds, pids, 2, pgid, 8, 5000, build_dig, table_dig) {
+    Err(WorkerLost(0, 0, 0)) => ()
+    Ok(p) => {
+      p.close()
+      fail("ready-then-dead worker must never yield Ok(pool)")
+    }
+    Err(e) => fail("expected WorkerLost(0, 0, 0), got \{e}")
+  }
+  assert_eq(wb_sfmt_pid_is_alive(pids[0]), 0)
+  assert_eq(wb_sfmt_pid_is_alive(pids[1]), 0)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "R1 (D2-10): epoch-0 worker MSG_ERROR is forwarded as ProtocolError rather than dropped" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let pool = MtPool::open({
+    workers: 2,
+    chunk_size: 8,
+    deadline_ms: 10000,
+    worker_bin,
+  }).unwrap()
+  let pids = pool.worker_pids()
+  assert_eq(pids.length(), 2)
+
+  // Inject a malformed 32-byte header directly to worker 0 so selune_mcw emits
+  // MSG_ERROR with epoch=0UL ("malformed_request_frame").
+  let bad_hdr = Bytes::make(SFMT_HEADER_BYTES, b'\xEE')
+  let mut off = 0
+  while off < bad_hdr.length() {
+    let n = ffi_sfmt_nb_write(pool.fds[0], bad_hdr, off, bad_hdr.length() - off)
+    assert_true(n >= 0)
+    off = off + n
+  }
+  // Wait briefly until worker 0 has written its epoch-0 MSG_ERROR back.
+  let f0 : FixedArray[Int] = [pool.fds[0]]
+  let w0 : FixedArray[Int] = [1]
+  let r0 : FixedArray[Int] = [0]
+  assert_true(ffi_sfmt_poll_fds(f0, w0, r0, 1, ffi_sfmt_monotonic_ms() + 5000L) > 0)
+
+  match pool.run_batch(Sha256, [b"a", b"b", b"c", b"d"]) {
+    Err(ProtocolError(msg)) =>
+      assert_true(msg.contains("ERROR frame") && msg.contains("epoch=0"))
+    Ok(_) => fail("expected ProtocolError on worker epoch-0 MSG_ERROR")
+    Err(e) => fail("expected ProtocolError, got \{e}")
+  }
+  assert_false(pool.is_open())
+  for i = 0; i < pids.length(); i = i + 1 {
+    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+  }
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "R1 (CR-08 + D2-08 + D2-13 + SOL-06): strict poll deadline, reap guards, KAT self-check, live exe SHA-256" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+
+  // CR-08: sfmt_poll_fds MUST reject abs_deadline_ms <= 0 with -EINVAL (-22).
+  let fds : FixedArray[Int] = [0]
+  let mask : FixedArray[Int] = [1]
+  let rev : FixedArray[Int] = [0]
+  assert_true(ffi_sfmt_poll_fds(fds, mask, rev, 1, 0L) < 0)
+  assert_true(ffi_sfmt_poll_fds(fds, mask, rev, 1, -1L) < 0)
+
+  // D2-08: sfmt_kill_and_reap_group MUST reject count <= 0 or count > 64.
+  let bad_pids : FixedArray[Int] = FixedArray::make(65, 1)
+  assert_true(ffi_sfmt_kill_and_reap_group(bad_pids, 0, 0, 10) < 0)
+  assert_true(ffi_sfmt_kill_and_reap_group(bad_pids, 65, 0, 10) < 0)
+
+  // D2-13: positive + negative public-table KATs succeed deterministically.
+  let tdig = verify_public_tables_and_digest().unwrap()
+  assert_eq(tdig.length(), 32)
+  assert_eq(tdig, sfmt_table_digest())
+
+  // SOL-06: live executable SHA-256 hashes real bytes and rejects missing/relative paths.
+  let bdig = sfmt_file_sha256(worker_bin).unwrap()
+  assert_eq(bdig.length(), 32)
+  match sfmt_file_sha256("relative/path") {
+    Err(InvalidConfig(_)) => ()
+    _ => fail("relative path must be rejected")
+  }
+  match sfmt_file_sha256("/nonexistent/selune_mcw_missing") {
+    Err(SpawnFailed(_)) => ()
+    _ => fail("missing executable must fail closed")
+  }
+
+  // Real 2-worker pool close reports exact reaped PID count (last_reap_rc == 2).
+  let pool = MtPool::open({
+    workers: 2,
+    chunk_size: 8,
+    deadline_ms: 10000,
+    worker_bin,
+  }).unwrap()
+  pool.close()
+  assert_eq(pool.last_reap_rc(), 2)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}

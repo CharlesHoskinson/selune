@@ -226,6 +226,20 @@ enum CliCommand {
     deadline_ms~ : Int,
     json~ : Bool
   )
+  KgSyncCell(
+    workspace~ : String,
+    cell_id~ : String,
+    wave~ : String,
+    status~ : String,
+    artifacts~ : Array[String],
+    receipts~ : Array[String],
+    timestamp_ms~ : Int64?,
+    summary~ : String,
+    hydrate~ : Bool,
+    mount~ : String,
+    state_dir~ : String,
+    json~ : Bool
+  )
   Bench(chunks~ : Int, queries~ : Int, mount~ : String, json~ : Bool)
   CaInit(
     state_dir~ : String,
@@ -2325,15 +2339,241 @@ fn parse_context_args(
 }
 
 ///|
+fn parse_kg_sync_cell_status(
+  raw : String,
+) -> Result[String, @ramdisk.DreamscapeError] {
+  match raw {
+    "passed" | "completed" | "failed" | "blocked" | "running" | "skipped" =>
+      Ok(raw)
+    _ =>
+      Err(
+        InvalidInput(
+          "invalid --status '" +
+          raw +
+          "': expected one of passed, completed, failed, blocked, running, skipped",
+        ),
+      )
+  }
+}
+
+///|
+fn parse_kg_sync_cell_args(
+  args : Array[String],
+  start : Int,
+  default_state_dir? : String = "",
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  let mut workspace = ""
+  let mut cell_id = ""
+  let mut wave = "default"
+  let mut status = "passed"
+  let artifacts : Array[String] = []
+  let receipts : Array[String] = []
+  let mut timestamp_ms : Int64? = None
+  let mut summary = ""
+  let mut hydrate = false
+  let mut mount = ""
+  let mut state_dir = default_state_dir
+  let mut json = false
+  let mut i = start
+  while i < args.length() {
+    let (flag, inline_val) = split_flag_eq(args[i])
+    if str_starts_with(flag, "--") &&
+      @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+      return Err(
+        AuthorizationDenied("secret-bearing sync option rejected"),
+      )
+    }
+    match flag {
+      "--workspace" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_workspace_id(v) {
+              Err(e) => return Err(e)
+              Ok(ws) => {
+                workspace = ws
+                i = next_i
+              }
+            }
+        }
+      "--cell-id" | "--cell" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(cid) => {
+                cell_id = cid
+                i = next_i
+              }
+            }
+        }
+      "--wave" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(w) => {
+                wave = w
+                i = next_i
+              }
+            }
+        }
+      "--status" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match parse_kg_sync_cell_status(v) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                status = s
+                i = next_i
+              }
+            }
+        }
+      "--artifact" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=false) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                match @ramdisk.check_no_secrets("artifact", p) {
+                  Err(e) => return Err(e)
+                  Ok(_) => ()
+                }
+                artifacts.push(p)
+                i = next_i
+              }
+            }
+        }
+      "--receipt" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_token_str(v, flag) {
+              Err(e) => return Err(e)
+              Ok(r) => {
+                match @ramdisk.check_no_secrets("receipt", r) {
+                  Err(e) => return Err(e)
+                  Ok(_) => ()
+                }
+                receipts.push(r)
+                i = next_i
+              }
+            }
+        }
+      "--timestamp" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match parse_non_negative_int64(v, flag) {
+              Err(e) => return Err(e)
+              Ok(ts) => {
+                timestamp_ms = Some(ts)
+                i = next_i
+              }
+            }
+        }
+      "--summary" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_token_str(v, flag) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                match @ramdisk.check_no_secrets("summary", s) {
+                  Err(e) => return Err(e)
+                  Ok(_) => ()
+                }
+                summary = s
+                i = next_i
+              }
+            }
+        }
+      "--hydrate" => {
+        match reject_unexpected_inline(inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        hydrate = true
+        i = i + 1
+      }
+      "--mount" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                mount = p
+                i = next_i
+              }
+            }
+        }
+      "--state-dir" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                state_dir = p
+                i = next_i
+              }
+            }
+        }
+      "--json" => {
+        match reject_unexpected_inline(inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        json = true
+        i = i + 1
+      }
+      "--help" | "-h" => return Ok(Help(topic="sync"))
+      _ => return Err(InvalidInput("unknown option for sync: " + args[i]))
+    }
+  }
+  if workspace.length() == 0 {
+    return Err(InvalidInput("sync requires --workspace ID"))
+  }
+  if cell_id.length() == 0 {
+    return Err(InvalidInput("sync requires --cell-id ID"))
+  }
+  Ok(
+    KgSyncCell(
+      workspace~,
+      cell_id~,
+      wave~,
+      status~,
+      artifacts~,
+      receipts~,
+      timestamp_ms~,
+      summary~,
+      hydrate~,
+      mount~,
+      state_dir~,
+      json~,
+    ),
+  )
+}
+
+///|
 fn parse_kg_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
-    return Err(InvalidInput("kg requires a subcommand: query, ingest, or settled"))
+    return Err(
+      InvalidInput("kg requires a subcommand: query, ingest, sync-cell, or settled"),
+    )
   }
   match args[start] {
     "--help" | "-h" | "help" => Ok(Help(topic="kg"))
+    "sync-cell" => parse_kg_sync_cell_args(args, start + 1, default_state_dir~)
     "ingest" => {
       let mut workspace = ""
       let mut input = ""
@@ -2636,7 +2876,9 @@ fn parse_kg_args(
     other =>
       Err(
         InvalidInput(
-          "unknown kg subcommand '" + other + "': expected query, ingest, or settled",
+          "unknown kg subcommand '" +
+          other +
+          "': expected query, ingest, sync-cell, or settled",
         ),
       )
   }
@@ -2749,6 +2991,7 @@ fn validate_v030_id(
 fn parse_ca_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
     return Err(InvalidInput("ca requires a subcommand: init or status"))
@@ -2756,7 +2999,7 @@ fn parse_ca_args(
   match args[start] {
     "--help" | "-h" | "help" => Ok(Help(topic="ca"))
     "init" => {
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut instance_id = ""
       let mut vault_locked = false
       let mut owner_principal = ""
@@ -2856,7 +3099,7 @@ fn parse_ca_args(
       )
     }
     "status" => {
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut json = false
       let mut i = start + 1
       while i < args.length() {
@@ -2900,6 +3143,7 @@ fn parse_ca_args(
 fn parse_tenant_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
     return Err(InvalidInput("tenant requires a subcommand: bootstrap"))
@@ -2907,7 +3151,7 @@ fn parse_tenant_args(
   match args[start] {
     "--help" | "-h" | "help" => Ok(Help(topic="tenant"))
     "bootstrap" => {
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut tenant = ""
       let mut workspace = ""
       let mut mount = ""
@@ -3036,8 +3280,9 @@ fn parse_tenant_args(
 fn parse_enroll_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
-  let mut state_dir = ""
+  let mut state_dir = default_state_dir
   let mut tenant = ""
   let mut workspace = ""
   let mut session = ""
@@ -3158,6 +3403,7 @@ fn parse_enroll_args(
 fn parse_seat_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
     return Err(InvalidInput("seat requires a subcommand: issue-batch"))
@@ -3165,7 +3411,7 @@ fn parse_seat_args(
   match args[start] {
     "--help" | "-h" | "help" => Ok(Help(topic="seat"))
     "issue-batch" => {
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut tenant = ""
       let mut workspace = ""
       let mut seats = 6
@@ -3276,8 +3522,9 @@ fn parse_seat_args(
 fn parse_renew_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
-  let mut state_dir = ""
+  let mut state_dir = default_state_dir
   let mut tenant = ""
   let mut workspace = ""
   let mut session = ""
@@ -3382,8 +3629,9 @@ fn parse_renew_args(
 fn parse_transfer_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
-  let mut state_dir = ""
+  let mut state_dir = default_state_dir
   let mut tenant = ""
   let mut workspace = ""
   let mut from_session = ""
@@ -3514,6 +3762,7 @@ fn parse_transfer_args(
 fn parse_migrate_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
     return Err(InvalidInput("migrate requires a subcommand: cutover"))
@@ -3521,7 +3770,7 @@ fn parse_migrate_args(
   match args[start] {
     "--help" | "-h" | "help" => Ok(Help(topic="migrate"))
     "cutover" => {
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut owner_principal = ""
       let mut instance_id = ""
       let workspaces : Array[String] = []
@@ -3624,6 +3873,7 @@ fn parse_migrate_args(
 fn parse_daemon_args(
   args : Array[String],
   start : Int,
+  default_state_dir? : String = "",
 ) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if start >= args.length() {
     return Err(InvalidInput("daemon requires a subcommand: serve"))
@@ -3632,7 +3882,7 @@ fn parse_daemon_args(
     "--help" | "-h" | "help" => Ok(Help(topic="daemon"))
     "serve" => {
       let mut socket = ""
-      let mut state_dir = ""
+      let mut state_dir = default_state_dir
       let mut max_requests = -1
       let mut accept_timeout_ms = 5000
       let mut io_timeout_ms = 5000
@@ -3748,40 +3998,170 @@ fn parse_daemon_args(
 }
 
 ///|
+fn is_value_taking_non_state_dir_flag(flag : String) -> Bool {
+  match flag {
+    "--title"
+    | "--body"
+    | "--message"
+    | "-m"
+    | "--query"
+    | "--summary"
+    | "--owner-ack"
+    | "--lease"
+    | "--input"
+    | "--origin"
+    | "--dest"
+    | "--repo"
+    | "--worktree"
+    | "--path"
+    | "--out"
+    | "--target"
+    | "--mount"
+    | "--socket"
+    | "--vault-cmd"
+    | "--checkpoint-path"
+    | "--checkpoint-digest"
+    | "--artifact"
+    | "--receipt"
+    | "--record-id"
+    | "--session"
+    | "--client-profile"
+    | "--workspace"
+    | "--tenant"
+    | "--cell-id"
+    | "--cell"
+    | "--wave"
+    | "--status"
+    | "--timestamp"
+    | "--instance-id"
+    | "--owner-principal"
+    | "--from"
+    | "--to"
+    | "--role"
+    | "--delete-manifest"
+    | "--branch"
+    | "--name"
+    | "--base"
+    | "--node"
+    | "--src"
+    | "--dst"
+    | "--class"
+    | "--relation"
+    | "--kind"
+    | "--event"
+    | "--tree-sha"
+    | "--event-head" => true
+    _ => false
+  }
+}
+
+///|
+/// Hoists global `--state-dir DIR` and `--state-dir=DIR` from any position
+/// (before subcommands, between nested subcommand tokens, or after subcommand
+/// arguments). Validates absolute path hygiene and rejects conflicting duplicates.
+fn extract_global_state_dir(
+  args : Array[String],
+) -> Result[(String?, Array[String]), @ramdisk.DreamscapeError] {
+  let cleaned : Array[String] = []
+  let mut state_dir : String? = None
+  let mut i = 0
+  let mut after_double_dash = false
+  while i < args.length() {
+    let tok = args[i]
+    if after_double_dash {
+      cleaned.push(tok)
+      i = i + 1
+      continue
+    }
+    if tok == "--" {
+      after_double_dash = true
+      cleaned.push(tok)
+      i = i + 1
+      continue
+    }
+    let (flag, inline_val) = split_flag_eq(tok)
+    if flag == "--state-dir" {
+      let (v, next_i) = match next_flag_value(args, i, inline_val, flag) {
+        Err(e) => return Err(e)
+        Ok(pair) => pair
+      }
+      let p = match validate_cli_path(v, flag, require_abs=true) {
+        Err(e) => return Err(e)
+        Ok(valid) => valid
+      }
+      match state_dir {
+        Some(existing) if existing != p =>
+          return Err(
+            InvalidInput(
+              "conflicting duplicate --state-dir flags: '" +
+              existing +
+              "' vs '" +
+              p +
+              "'",
+            ),
+          )
+        _ => state_dir = Some(p)
+      }
+      i = next_i
+    } else {
+      cleaned.push(tok)
+      if inline_val is None &&
+        is_value_taking_non_state_dir_flag(flag) &&
+        i + 1 < args.length() {
+        cleaned.push(args[i + 1])
+        i = i + 2
+      } else {
+        i = i + 1
+      }
+    }
+  }
+  Ok((state_dir, cleaned))
+}
+
+///|
 /// Parses Dreamscape CLI arguments (excluding `argv[0]`).
 fn parse_cli_args(args : Array[String]) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if args.length() == 0 {
     return Ok(Help(topic=""))
   }
-  if is_k15_command(args) {
-    return parse_k15_args(args)
+  let (hoisted_state_dir, cleaned) = match extract_global_state_dir(args) {
+    Err(e) => return Err(e)
+    Ok(pair) => pair
   }
-  match args[0] {
-    "k15" if args.length() == 1 || args[1] == "--help" => Ok(Help(topic="k15"))
-    "status" => parse_status_args(args, 1)
-    "setup" => parse_setup_args(args, 1)
-    "resize" => parse_resize_args(args, 1)
-    "stage" => parse_stage_args(args, 1)
-    "diff" => parse_diff_args(args, 1)
-    "flush" => parse_flush_args(args, 1)
-    "worktree" => parse_worktree_args(args, 1)
-    "checkpoint" => parse_checkpoint_args(args, 1)
-    "purge" => parse_purge_args(args, 1)
-    "teardown" => parse_teardown_args(args, 1)
-    "render-units" => parse_render_units_args(args, 1)
-    "link" => parse_link_args(args, 1)
-    "context" => parse_context_args(args, 1)
-    "kg" => parse_kg_args(args, 1)
-    "bench" => parse_bench_args(args, 1)
-    "ca" => parse_ca_args(args, 1)
-    "tenant" => parse_tenant_args(args, 1)
-    "enroll" => parse_enroll_args(args, 1)
-    "seat" => parse_seat_args(args, 1)
-    "renew" => parse_renew_args(args, 1)
-    "transfer" => parse_transfer_args(args, 1)
-    "migrate" => parse_migrate_args(args, 1)
-    "daemon" => parse_daemon_args(args, 1)
-    "help" | "--help" | "-h" => parse_help_args(args, 1)
+  let default_state_dir = hoisted_state_dir.unwrap_or("")
+  if cleaned.length() == 0 {
+    return Ok(Help(topic=""))
+  }
+  if is_k15_command(cleaned) {
+    return parse_k15_args(cleaned)
+  }
+  match cleaned[0] {
+    "k15" if cleaned.length() == 1 || cleaned[1] == "--help" => Ok(Help(topic="k15"))
+    "status" => parse_status_args(cleaned, 1)
+    "setup" => parse_setup_args(cleaned, 1)
+    "resize" => parse_resize_args(cleaned, 1)
+    "stage" => parse_stage_args(cleaned, 1)
+    "diff" => parse_diff_args(cleaned, 1)
+    "flush" => parse_flush_args(cleaned, 1)
+    "worktree" => parse_worktree_args(cleaned, 1)
+    "checkpoint" => parse_checkpoint_args(cleaned, 1)
+    "purge" => parse_purge_args(cleaned, 1)
+    "teardown" => parse_teardown_args(cleaned, 1)
+    "render-units" => parse_render_units_args(cleaned, 1)
+    "link" => parse_link_args(cleaned, 1)
+    "context" => parse_context_args(cleaned, 1)
+    "kg" => parse_kg_args(cleaned, 1, default_state_dir~)
+    "sync" => parse_kg_sync_cell_args(cleaned, 1, default_state_dir~)
+    "bench" => parse_bench_args(cleaned, 1)
+    "ca" => parse_ca_args(cleaned, 1, default_state_dir~)
+    "tenant" => parse_tenant_args(cleaned, 1, default_state_dir~)
+    "enroll" => parse_enroll_args(cleaned, 1, default_state_dir~)
+    "seat" => parse_seat_args(cleaned, 1, default_state_dir~)
+    "renew" => parse_renew_args(cleaned, 1, default_state_dir~)
+    "transfer" => parse_transfer_args(cleaned, 1, default_state_dir~)
+    "migrate" => parse_migrate_args(cleaned, 1, default_state_dir~)
+    "daemon" => parse_daemon_args(cleaned, 1, default_state_dir~)
+    "help" | "--help" | "-h" => parse_help_args(cleaned, 1)
     cmd =>
       Err(
         InvalidInput(

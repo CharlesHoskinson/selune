@@ -1,0 +1,150 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_warden"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
+
+pub fn check_ai_attribution_lines(String, String, PolicyConfig) -> Array[Finding]
+
+pub fn check_crypto_checklist(Bool, Bool, String) -> Array[Finding]
+
+pub fn check_host_safety(HostSnapshot, PolicyConfig) -> Array[Finding]
+
+pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
+
+pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
+
+pub fn decode_ascii_codes(Array[Int32]) -> String
+
+pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
+
+pub fn gate_exit_code(TickReport, Bool) -> Int32
+
+pub fn parse_mars_file(String, String) -> MarsFileSummary
+
+pub fn parse_watch_log_status(Bool, String) -> LogStatus
+
+pub fn render_gate_table(TickReport, Bool) -> String
+
+pub fn render_init_header(String) -> String
+
+pub fn render_json_report(TickReport) -> String
+
+pub fn render_log_status(String, LogStatus) -> String
+
+pub fn render_markdown_tick(TickReport) -> String
+
+pub fn render_session_brief(String, String, Int32) -> String
+
+pub fn resolve_relative_path(String, String) -> String
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn sha256_utf8_hex(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  id : String
+  category : String
+  severity : Severity
+  title : String
+  evidence : String
+  remediation : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostSnapshot {
+  stop_flag_present : Bool
+  scratch_used_pct : Int32
+  tmp_used_mib : Int32
+  shm_used_mib : Int32
+  worktree_count : Int32
+  git_head : String
+  dirty_count : Int32
+}
+pub fn HostSnapshot::clean() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LogStatus {
+  log_exists : Bool
+  total_ticks : Int32
+  latest_header : String
+  latest_critical : Int32
+  latest_high : Int32
+  latest_medium : Int32
+  latest_improvement : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarsCodePin {
+  mars_path : String
+  line_no : Int32
+  raw_target : String
+  resolved_target : String
+  expected_sha256 : String
+  symbol : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarsFileSummary {
+  mars_path : String
+  pins : Array[MarsCodePin]
+  requirement_count : Int32
+  drop_count : Int32
+  witness_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtimePair {
+  source_path : String
+  source_mtime : Int64
+  derived_path : String
+  derived_mtime : Int64
+  label : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyConfig {
+  max_scratch_pct : Int32
+  max_tmp_mib : Int32
+  max_shm_mib : Int32
+  max_worktrees : Int32
+  ignored_py_prefixes : Array[String]
+  excluded_attr_prefixes : Array[String]
+}
+pub fn PolicyConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Critical
+  High
+  Medium
+  Improvement
+}
+pub fn Severity::is_blocking(Self, Bool) -> Bool
+pub fn Severity::rank(Self) -> Int32
+pub fn Severity::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TickReport {
+  timestamp_utc : String
+  tick_number : Int32
+  repo_root : String
+  host : HostSnapshot
+  findings : Array[Finding]
+  critical_count : Int32
+  high_count : Int32
+  medium_count : Int32
+  improvement_count : Int32
+}
+
+// Type aliases
+
+// Traits

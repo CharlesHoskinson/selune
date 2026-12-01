@@ -803,3 +803,493 @@ test "cp1_resubmit_cas_args_idempotency_and_fail_closed_transitions" {
   let reclaimed = reg.mark_reclaimed(Collector, sealed_rec.cell, sealed_rec.version, sealed_rec.collector_fence, "done").unwrap()
   assert_true(reg.submit_cell(Supervisor, reclaimed.cell, reclaimed.version, "oid-v3") is Err(InvalidTransition(..)))
 }
+
+///|
+test "systemd_scope_rejects_inline_specifiers_and_heredocs" {
+  // Reject raw inline ${var} traps on direct systemd-run command strings & argv
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -p MemoryMax=16G -- bash -lc 'rm -rf \"${TMP:?}\"'",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -- bash -lc 'echo ${CELL_ID}'",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_argv([
+      "systemd-run", "--user", "--scope", "--", "bash", "-lc", "echo ${VAR}",
+    ]) is Err(UnsafeSystemdArg(..)),
+  )
+
+  // Reject systemd % specifier traps (%u, %h, %t, %%, date +%s)
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -- bash -lc 'echo %u'",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -- bash -lc 'date +%s'",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_argv([
+      "systemd-run", "--user", "--scope", "--", "bash", "/tmp/%h/run.sh",
+    ]) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_argv([
+      "systemd-run", "--user", "--scope", "-p", "Description=%n", "--", "bash", "/mnt/ai-scratch/run.sh",
+    ]) is Err(UnsafeSystemdArg(..)),
+  )
+
+  // Reject heredoc stdin to bash -s (hangs under systemd-run --scope) and multiline strings
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -- bash -s <<'EOF'",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -- bash\necho hi",
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(validate_direct_systemd_run_command("   ") is Err(UnsafeSystemdArg(..)))
+  assert_true(validate_direct_systemd_run_argv([]) is Err(UnsafeSystemdArg(..)))
+
+  // Accept clean materialized .sh invocation including valid CPUQuota=<N>%
+  assert_true(
+    validate_direct_systemd_run_command(
+      "systemd-run --user --scope -p MemoryMax=16G -p MemorySwapMax=2G -p CPUQuota=400% -- bash /mnt/ai-scratch/cell-10/run.sh",
+    ) is Ok(_),
+  )
+  assert_true(
+    validate_direct_systemd_run_argv([
+      "systemd-run",
+      "--user",
+      "--scope",
+      "-p",
+      "MemoryMax=16G",
+      "-p",
+      "MemorySwapMax=2G",
+      "-p",
+      "CPUQuota=400%",
+      "--",
+      "bash",
+      "/mnt/ai-scratch/cell-10/run.sh",
+    ]) is Ok(_),
+  )
+}
+
+///|
+test "systemd_scope_materializes_clean_sh_script_and_argv" {
+  // Limit validation boundaries
+  assert_true(SystemdScopeLimits::default().validate() is Ok(_))
+  assert_true(SystemdScopeLimits::git_job().validate() is Ok(_))
+  assert_true(
+    ({ memory_max_mb: 32, memory_swap_max_mb: 0, tasks_max: None, cpu_quota_pct: None } : SystemdScopeLimits).validate()
+      is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    ({ memory_max_mb: 200_000, memory_swap_max_mb: 0, tasks_max: None, cpu_quota_pct: None } : SystemdScopeLimits).validate()
+      is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    ({ memory_max_mb: 1024, memory_swap_max_mb: -1, tasks_max: None, cpu_quota_pct: None } : SystemdScopeLimits).validate()
+      is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    ({ memory_max_mb: 1024, memory_swap_max_mb: 32_768, tasks_max: None, cpu_quota_pct: None } : SystemdScopeLimits).validate()
+      is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    ({ memory_max_mb: 1024, memory_swap_max_mb: 512, tasks_max: Some(8), cpu_quota_pct: None } : SystemdScopeLimits).validate()
+      is Err(UsageError(_)),
+  )
+  assert_true(
+    ({ memory_max_mb: 1024, memory_swap_max_mb: 512, tasks_max: None, cpu_quota_pct: Some(0) } : SystemdScopeLimits).validate()
+      is Err(UnsafeSystemdArg(..)),
+  )
+
+  // Clean materialization with 16G/2G/512/400%, agent-env.sh, literal cleanup trap, and safe ${VAR:?} inside body
+  let limits : SystemdScopeLimits = {
+    memory_max_mb: 16_384,
+    memory_swap_max_mb: 2_048,
+    tasks_max: Some(512),
+    cpu_quota_pct: Some(400),
+  }
+  let spec = SystemdScopeScriptSpec::new(
+    "/mnt/ai-scratch/cell-10/run-tests.sh",
+    [
+      "TARGET_DIR=/mnt/ai-scratch/mbt-cells/cell-10",
+      "moon test --target-dir \"${TARGET_DIR:?}\" --deny-warn",
+      "rm -rf \"${TARGET_DIR:?}\"",
+    ],
+    limits~,
+    unit_name=Some("selune-cell-10.scope"),
+    working_dir=Some("/home/hoskinson/moonbit-agentic-platform/libs/cells"),
+    source_agent_env=true,
+    env_vars=[("GIT_NO_LAZY_FETCH", "1"), ("LABEL", "cell's-run")],
+    cleanup_literal_paths=["/mnt/ai-scratch/mbt-cells/cell-10"],
+  )
+  let mat = materialize_systemd_scope_script(spec).unwrap()
+
+  assert_eq(mat.script_path, "/mnt/ai-scratch/cell-10/run-tests.sh")
+  assert_eq(mat.argv, [
+    "systemd-run",
+    "--user",
+    "--scope",
+    "--unit=selune-cell-10.scope",
+    "-p",
+    "MemoryMax=16G",
+    "-p",
+    "MemorySwapMax=2G",
+    "-p",
+    "TasksMax=512",
+    "-p",
+    "CPUQuota=400%",
+    "--",
+    "bash",
+    "/mnt/ai-scratch/cell-10/run-tests.sh",
+  ])
+  assert_eq(
+    mat.command_line,
+    "systemd-run --user --scope --unit=selune-cell-10.scope -p MemoryMax=16G -p MemorySwapMax=2G -p TasksMax=512 -p CPUQuota=400% -- bash /mnt/ai-scratch/cell-10/run-tests.sh",
+  )
+  assert_true(validate_direct_systemd_run_argv(mat.argv) is Ok(_))
+  assert_true(validate_direct_systemd_run_command(mat.command_line) is Ok(_))
+
+  // Inspect script body guarantees
+  assert_true(has_prefix(mat.script_body, "#!/usr/bin/env bash\nset -euo pipefail\n"))
+  assert_true(contains_substring(mat.script_body, "agent-env.sh"))
+  assert_true(contains_substring(mat.script_body, "_selune_cleanup() {"))
+  assert_true(
+    contains_substring(mat.script_body, "rm -rf -- '/mnt/ai-scratch/mbt-cells/cell-10'"),
+  )
+  assert_true(contains_substring(mat.script_body, "trap _selune_cleanup EXIT"))
+  assert_true(contains_substring(mat.script_body, "export GIT_NO_LAZY_FETCH='1'"))
+  assert_true(contains_substring(mat.script_body, "export LABEL='cell'\\''s-run'"))
+  assert_true(
+    contains_substring(
+      mat.script_body,
+      "cd '/home/hoskinson/moonbit-agentic-platform/libs/cells'",
+    ),
+  )
+  assert_true(
+    contains_substring(
+      mat.script_body,
+      "moon test --target-dir \"${TARGET_DIR:?}\" --deny-warn",
+    ),
+  )
+
+  // Explicit agent_env_path without cleanup trap works cleanly
+  let spec_explicit = SystemdScopeScriptSpec::new(
+    "/mnt/ai-scratch/cell-10/min.sh",
+    ["moon check --deny-warn"],
+    source_agent_env=true,
+    agent_env_path=Some("/home/hoskinson/.config/ai-scratch/agent-env.sh"),
+  )
+  let mat_explicit = materialize_systemd_scope_script(spec_explicit).unwrap()
+  assert_true(
+    contains_substring(
+      mat_explicit.script_body,
+      ". '/home/hoskinson/.config/ai-scratch/agent-env.sh'",
+    ),
+  )
+  assert_false(contains_substring(mat_explicit.script_body, "_selune_cleanup"))
+
+  // Negative controls on materialization
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new("relative.sh", ["echo ok"]),
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new("/mnt/ai-scratch/no-ext", ["echo ok"]),
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new("/mnt/ai-scratch/%u/run.sh", ["echo ok"]),
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new("/mnt/ai-scratch/run.sh", ["rm -rf $TMP"]),
+    ) is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new(
+        "/mnt/ai-scratch/run.sh",
+        ["echo ok"],
+        cleanup_literal_paths=["/mnt/ai-scratch"],
+      ),
+    ) is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new(
+        "/mnt/ai-scratch/run.sh",
+        ["echo ok"],
+        cleanup_literal_paths=["/"],
+      ),
+    ) is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(
+    materialize_systemd_scope_script(
+      SystemdScopeScriptSpec::new("/mnt/ai-scratch/run.sh", ["   ", "# comment"]),
+    ) is Err(UnsafeSystemdArg(..)),
+  )
+}
+
+///|
+test "validate_rm_command_enforces_literal_paths_and_guarded_vars" {
+  // Valid literal absolute paths
+  assert_true(validate_rm_command("rm -rf /mnt/ai-scratch/mbt-cells/cell-10") is Ok(_))
+  assert_true(validate_rm_command("rm -rf -- '/mnt/ai-scratch/mbt-cells/cell-10'") is Ok(_))
+  assert_true(validate_rm_command("rm -f \"/tmp/selune-unit-test.log\"") is Ok(_))
+  assert_true(
+    validate_rm_command(
+      "rm -rf /home/hoskinson/moonbit-agentic-platform/libs/cells/_build",
+    ) is Ok(_),
+  )
+
+  // Valid guarded "${VAR:?}" expansions
+  assert_true(validate_rm_command("rm -rf \"${TMP:?}\"") is Ok(_))
+  assert_true(validate_rm_command("rm -rf \"${SCRATCH_DIR:?}/sub/dir\"") is Ok(_))
+  assert_true(validate_rm_command("rm -rf -- \"${CELL_TMP:?unset cell tmp}\"") is Ok(_))
+
+  // Valid compound / wrapped / non-rm commands
+  assert_true(
+    validate_rm_command(
+      "du -sh /mnt/ai-scratch/mbt-cells/cell-10 && rm -rf /mnt/ai-scratch/mbt-cells/cell-10",
+    ) is Ok(_),
+  )
+  assert_true(
+    validate_rm_command("sudo -A rm -rf -- /mnt/ai-scratch/mbt-cells/cell-10") is Ok(_),
+  )
+  assert_true(validate_rm_command("moon test --deny-warn") is Ok(_))
+
+  // Rejected bare $VAR and unguarded ${VAR}
+  assert_true(validate_rm_command("rm -rf $TMP") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf \"$TMP\"") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf \"${TMP}\"") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf \"${TMP:-/}\"") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf ${TMP:?}") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf '${TMP:?}'") is Err(UnsafeRmCommand(..)))
+
+  // Rejected root, system directories, mount roots, and $HOME
+  assert_true(validate_rm_command("rm -rf /") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf ///") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /*") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /tmp") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /home") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /home/hoskinson") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /home/hoskinson/") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf /mnt/ai-scratch") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf $HOME") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf \"$HOME\"") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf \"${HOME:?}\"") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("rm -rf ~/scratch") is Err(UnsafeRmCommand(..)))
+
+  // Rejected relative paths, traversals, globs, --no-preserve-root, empty targets, compound/subshell leaks
+  assert_true(validate_rm_command("rm -rf relative/dir") is Err(UnsafeRmCommand(..)))
+  assert_true(
+    validate_rm_command("rm -rf /mnt/ai-scratch/cell-10/../other") is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(
+    validate_rm_command("rm -rf /mnt/ai-scratch/mbt-cells/cell-*") is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(
+    validate_rm_command("rm -rf --no-preserve-root /mnt/ai-scratch/cell-10") is Err(UnsafeRmCommand(..)),
+  )
+  assert_true(validate_rm_command("rm -rf") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("echo ok && rm -rf $LEAK") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("echo $(rm -rf $LEAK)") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("/bin/rm -rf $LEAK") is Err(UnsafeRmCommand(..)))
+  assert_true(validate_rm_command("") is Err(UnsafeRmCommand(..)))
+}
+
+///|
+test "scratch_accounting_invariants_json_and_cell_completion_integration" {
+  // Empty accounting is valid
+  let empty = ScratchAccounting::empty()
+  assert_true(empty.validate() is Ok(_))
+  assert_eq(empty.net_retained_bytes(), 0L)
+  assert_eq(empty.deleted_paths(), [])
+  assert_eq(empty.cleanup_commands().unwrap(), [])
+
+  // Partial retention: 1 scratch dir freed + 1 deliverable report retained
+  let acct = ScratchAccounting::new(
+    [
+      "/mnt/ai-scratch/mbt-cells/cell-10",
+      "/mnt/ai-scratch/selune-ecdsa-prep/cell-10-REPORT.md",
+    ],
+    104_857_600L,
+    104_845_312L,
+    ["/mnt/ai-scratch/selune-ecdsa-prep/cell-10-REPORT.md"],
+  ).unwrap()
+  assert_eq(acct.net_retained_bytes(), 12_288L)
+  assert_eq(acct.deleted_paths(), ["/mnt/ai-scratch/mbt-cells/cell-10"])
+  assert_eq(
+    acct.cleanup_commands().unwrap(),
+    ["rm -rf -- '/mnt/ai-scratch/mbt-cells/cell-10'"],
+  )
+  let acct_json = acct.to_json()
+  assert_true(contains_substring(acct_json, "\"bytes_created\":104857600"))
+  assert_true(contains_substring(acct_json, "\"bytes_freed\":104845312"))
+  assert_true(contains_substring(acct_json, "\"net_retained_bytes\":12288"))
+  assert_true(
+    contains_substring(
+      acct_json,
+      "\"retained_deliverables\":[\"/mnt/ai-scratch/selune-ecdsa-prep/cell-10-REPORT.md\"]",
+    ),
+  )
+
+  // All-deleted accounting is valid when bytes_freed == bytes_created
+  let all_freed = ScratchAccounting::new(
+    ["/mnt/ai-scratch/mbt-cells/tmp-only"],
+    4096L,
+    4096L,
+    [],
+  ).unwrap()
+  assert_eq(all_freed.net_retained_bytes(), 0L)
+  assert_eq(
+    all_freed.cleanup_commands().unwrap(),
+    ["rm -rf -- '/mnt/ai-scratch/mbt-cells/tmp-only'"],
+  )
+
+  // Invariant violation negative controls
+  assert_true(
+    ScratchAccounting::new(["/mnt/ai-scratch/c/a"], -1L, 0L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  assert_true(
+    ScratchAccounting::new(["/mnt/ai-scratch/c/a"], 100L, -1L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  assert_true(
+    ScratchAccounting::new(["/mnt/ai-scratch/c/a"], 100L, 101L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  assert_true(
+    ScratchAccounting::new([], 100L, 100L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  // Unfreed bytes with zero retained deliverables -> rejected
+  assert_true(
+    ScratchAccounting::new(["/mnt/ai-scratch/c/a"], 1000L, 400L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  // Claimed bytes freed when ALL created paths were retained -> rejected
+  assert_true(
+    ScratchAccounting::new(
+      ["/mnt/ai-scratch/c/report.md"],
+      1000L,
+      200L,
+      ["/mnt/ai-scratch/c/report.md"],
+    ) is Err(InvalidScratchAccounting(..)),
+  )
+  // Retained deliverable not listed in created_paths -> rejected
+  assert_true(
+    ScratchAccounting::new(
+      ["/mnt/ai-scratch/c/a"],
+      1000L,
+      800L,
+      ["/mnt/ai-scratch/c/other.md"],
+    ) is Err(InvalidScratchAccounting(..)),
+  )
+  // Duplicate created_paths or protected root paths -> rejected
+  assert_true(
+    ScratchAccounting::new(
+      ["/mnt/ai-scratch/c/a", "/mnt/ai-scratch/c/a"],
+      1000L,
+      1000L,
+      [],
+    ) is Err(InvalidScratchAccounting(..)),
+  )
+  assert_true(
+    ScratchAccounting::new(["/home/hoskinson"], 1000L, 1000L, []) is Err(InvalidScratchAccounting(..)),
+  )
+  assert_true(
+    ScratchAccounting::new(["relative/scratch"], 1000L, 1000L, []) is Err(InvalidScratchAccounting(..)),
+  )
+
+  // Full integration with CellRegistry + CellCompletionRecord + aggregate_scratch_accounting
+  let reg = make_test_registry()
+  let r1 = reg.create_cell(Supervisor, "t-scratch", "muninn", "base0", 2048L, false).unwrap()
+  let r2 = reg.start_running(Supervisor, r1.cell, r1.version).unwrap()
+
+  // Running cell cannot build a completion record yet
+  assert_true(
+    build_cell_completion_record(r2, acct, reg.clock_ms()) is Err(InvalidTransition(..)),
+  )
+
+  // Submitting invalid ScratchAccounting fails closed without advancing version
+  let bad_acct : ScratchAccounting = {
+    created_paths: ["/mnt/ai-scratch/c/a"],
+    bytes_created: 100L,
+    bytes_freed: 200L,
+    retained_deliverables: [],
+  }
+  assert_true(
+    reg.submit_cell(Supervisor, r2.cell, r2.version, "oid-1", scratch=Some(bad_acct))
+      is Err(InvalidScratchAccounting(..)),
+  )
+  assert_eq(reg.get(r2.cell).unwrap().version, r2.version)
+
+  // Submitting valid ScratchAccounting stores it on CellRecord and serializes in to_json()
+  let _ = reg.advance_clock(5_000L)
+  let r3 = reg.submit_cell(Supervisor, r2.cell, r2.version, "oid-1", scratch=Some(acct)).unwrap()
+  assert_eq(r3.scratch_accounting, Some(acct))
+  assert_true(contains_substring(r3.to_json(), "\"scratch_accounting\":{\"created_paths\":"))
+
+  // Build verified CellCompletionRecord
+  let comp = build_cell_completion_record(r3, acct, reg.clock_ms()).unwrap()
+  assert_eq(comp.cell, r3.cell)
+  assert_eq(comp.state, Submitted)
+  assert_eq(comp.scratch, acct)
+  assert_eq(comp.cleanup_commands, ["rm -rf -- '/mnt/ai-scratch/mbt-cells/cell-10'"])
+  let comp_json = comp.to_json()
+  assert_true(contains_substring(comp_json, "\"cleanup_commands\":[\"rm -rf -- '/mnt/ai-scratch/mbt-cells/cell-10'\"]"))
+  assert_true(contains_substring(comp_json, "\"net_retained_bytes\":12288"))
+
+  // Reject completion timestamp earlier than created_ms
+  assert_true(
+    build_cell_completion_record(r3, acct, r3.created_ms - 1L) is Err(InvalidScratchAccounting(..)),
+  )
+
+  // Reclaim preserves/updates scratch accounting and aggregate_scratch_accounting sums cleanly
+  let claimed = reg.claim_for_reclaim(Collector, r3.cell, r3.version, "col-1", "done").unwrap()
+  let sealed_rec = reg.seal_cell(
+    Collector,
+    claimed.cell,
+    claimed.version,
+    claimed.collector_fence,
+    ConfirmedEmpty,
+    None,
+    "seal",
+  ).unwrap()
+  let reclaimed = reg.mark_reclaimed(
+    Collector,
+    sealed_rec.cell,
+    sealed_rec.version,
+    sealed_rec.collector_fence,
+    "reclaimed",
+  ).unwrap()
+  assert_eq(reclaimed.scratch_accounting, Some(acct))
+
+  let r_other1 = reg.create_cell(Supervisor, "t-other", "muninn", "base0", 1024L, false).unwrap()
+  let r_other2 = reg.start_running(Supervisor, r_other1.cell, r_other1.version).unwrap()
+  let _ = reg.submit_cell(
+    Supervisor,
+    r_other2.cell,
+    r_other2.version,
+    "oid-2",
+    scratch=Some(all_freed),
+  ).unwrap()
+
+  let (tot_created, tot_freed, tot_retained) = aggregate_scratch_accounting(reg.all_records())
+  assert_eq(tot_created, 104_857_600L + 4096L)
+  assert_eq(tot_freed, 104_845_312L + 4096L)
+  assert_eq(tot_retained, 12_288L)
+}

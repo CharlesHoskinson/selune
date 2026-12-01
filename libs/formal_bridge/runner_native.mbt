@@ -1,0 +1,1784 @@
+///|
+/// Native POSIX subprocess & real-disk-hash runner for `hoskinson/formal_bridge`.
+/// Executes real Lean 4 (`#print axioms` audited), `clang -O2 -fno-vectorize
+/// -fno-slp-vectorize -S -emit-llvm`, Z3, cvc5, and pluggable external backends
+/// via `fork()` + `execvp()` (zero shell).
+///
+/// Strictly fail-closed (`SOL-07`, `SOL-08`, `SOL-09`):
+///   - Computes real byte-exact file SHA-256 directly from disk (`sha256_file_host`).
+///   - Returns `Unsupported` on any LLVM-IR construct outside the closed subset.
+///   - Audits Lean `#print axioms`, reserving `L3` strictly for kernel-only proofs.
+///   - Caps all SMT/LLVM-IR and external backends strictly at `L2`.
+
+///|
+#borrow(path_buf)
+extern "C" fn c_fb_file_is_exec(path_buf : Bytes, path_len : Int) -> Int = "fb_file_is_exec"
+
+///|
+#borrow(path_buf)
+extern "C" fn c_fb_file_exists(path_buf : Bytes, path_len : Int) -> Int = "fb_file_exists"
+
+///|
+#borrow(path_buf)
+extern "C" fn c_fb_mkdir_p(path_buf : Bytes, path_len : Int) -> Int = "fb_mkdir_p"
+
+///|
+#borrow(path_buf, data_buf)
+extern "C" fn c_fb_write_file(
+  path_buf : Bytes,
+  path_len : Int,
+  data_buf : Bytes,
+  data_len : Int,
+) -> Int = "fb_write_file"
+
+///|
+#borrow(path_buf, out_buf)
+extern "C" fn c_fb_read_file(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "fb_read_file"
+
+///|
+#borrow(path_buf)
+extern "C" fn c_fb_unlink(path_buf : Bytes, path_len : Int) -> Int = "fb_unlink"
+
+///|
+#borrow(path_buf)
+extern "C" fn c_fb_rmdir(path_buf : Bytes, path_len : Int) -> Int = "fb_rmdir"
+
+///|
+extern "C" fn c_fb_getpid() -> Int = "fb_getpid"
+
+///|
+extern "C" fn c_fb_exit(code : Int) -> Unit = "fb_exit"
+
+///|
+#borrow(buf)
+extern "C" fn c_fb_write_stderr(buf : Bytes, len : Int) -> Int = "fb_write_stderr"
+
+///|
+#borrow(out_buf)
+extern "C" fn c_fb_utc_iso8601(out_buf : FixedArray[Byte], out_cap : Int) -> Int = "fb_utc_iso8601"
+
+///|
+#borrow(argv_blob, stdout_buf, stderr_buf, out_meta)
+extern "C" fn c_fb_exec_argv(
+  argv_blob : Bytes,
+  argv_len : Int,
+  argc : Int,
+  timeout_ms : Int64,
+  stdout_buf : FixedArray[Byte],
+  stdout_cap : Int,
+  stderr_buf : FixedArray[Byte],
+  stderr_cap : Int,
+  out_meta : FixedArray[Int64],
+) -> Int = "fb_exec_argv"
+
+///|
+priv struct SubprocOutput {
+  exit_code : Int
+  stdout : String
+  stderr : String
+  timed_out : Bool
+  exec_errno : Int
+}
+
+///|
+let temp_seq : Ref[Int] = { val: 0 }
+
+///|
+fn next_temp_id() -> Int {
+  let id = temp_seq.val + 1
+  temp_seq.val = id
+  id
+}
+
+///|
+fn encode_nul_argv(items : Array[String]) -> Bytes {
+  let buf : Array[Byte] = []
+  for item in items {
+    let enc = @utf8.encode(item)
+    for b in enc {
+      buf.push(b)
+    }
+    buf.push(b'\x00')
+  }
+  Bytes::from_array(buf)
+}
+
+///|
+fn slice_to_bytes(buf : FixedArray[Byte], len : Int) -> Bytes {
+  if len <= 0 {
+    return Bytes::from_array([])
+  }
+  let arr : Array[Byte] = Array::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    arr[i] = buf[i]
+  }
+  Bytes::from_array(arr)
+}
+
+///|
+fn decode_lossy(buf : FixedArray[Byte], len : Int) -> String {
+  if len <= 0 {
+    return ""
+  }
+  let bytes = slice_to_bytes(buf, len)
+  @utf8.decode_lossy(bytes[:])
+}
+
+///|
+fn sanitize_filename_tag(tag : String) -> String {
+  let sb = StringBuilder(capacity=tag.length())
+  for i = 0; i < tag.length(); i = i + 1 {
+    let cu = tag.code_unit_at(i).to_int()
+    let ok = (cu >= 48 && cu <= 57) ||
+      (cu >= 65 && cu <= 90) ||
+      (cu >= 97 && cu <= 122) ||
+      cu == 95 ||
+      cu == 45
+    if ok {
+      sb.write_char(Int::unsafe_to_char(cu))
+    } else {
+      sb.write_char('_')
+    }
+  }
+  let s = sb.to_string()
+  if s.length() > 0 { s } else { "job" }
+}
+
+///|
+fn current_utc_timestamp() -> String {
+  let buf = FixedArray::make(32, b'\x00')
+  let n = c_fb_utc_iso8601(buf, 32)
+  if n > 0 {
+    decode_lossy(buf, n)
+  } else {
+    "1970-01-01T00:00:00Z"
+  }
+}
+
+///|
+fn exec_subproc(argv : Array[String], timeout_ms : Int64) -> Result[SubprocOutput, String] {
+  if argv.length() == 0 {
+    return Err("empty argv")
+  }
+  let blob = encode_nul_argv(argv)
+  let cap = 262144
+  let out_buf = FixedArray::make(cap, b'\x00')
+  let err_buf = FixedArray::make(cap, b'\x00')
+  let meta = FixedArray::make(5, 0L)
+  let rc = c_fb_exec_argv(
+    blob,
+    blob.length(),
+    argv.length(),
+    timeout_ms,
+    out_buf,
+    cap,
+    err_buf,
+    cap,
+    meta,
+  )
+  if rc != 0 {
+    return Err("fb_exec_argv failed with rc=\{rc}")
+  }
+  Ok({
+    exit_code: meta[0].to_int(),
+    stdout: decode_lossy(out_buf, meta[1].to_int()),
+    stderr: decode_lossy(err_buf, meta[2].to_int()),
+    timed_out: meta[3] != 0L,
+    exec_errno: meta[4].to_int(),
+  })
+}
+
+///|
+fn write_text_file(path : String, content : String) -> Result[Unit, String] {
+  let pb = @utf8.encode(path)
+  let db = @utf8.encode(content)
+  if c_fb_write_file(pb, pb.length(), db, db.length()) == 0 {
+    Ok(())
+  } else {
+    Err("failed to write file: \{path}")
+  }
+}
+
+///|
+fn read_bytes_file(path : String) -> Result[Bytes, String] {
+  let pb = @utf8.encode(path)
+  let cap = 1048576
+  let buf = FixedArray::make(cap, b'\x00')
+  let n = c_fb_read_file(pb, pb.length(), buf, cap)
+  if n >= 0 {
+    Ok(slice_to_bytes(buf, n))
+  } else {
+    Err("failed to read file: \{path}")
+  }
+}
+
+///|
+fn read_text_file(path : String) -> Result[String, String] {
+  match read_bytes_file(path) {
+    Ok(bytes) => Ok(@utf8.decode_lossy(bytes[:]))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn remove_file_best_effort(path : String) -> Unit {
+  let pb = @utf8.encode(path)
+  let _ = c_fb_unlink(pb, pb.length())
+}
+
+///|
+pub fn cleanup_empty_work_dir(dir_path : String) -> Unit {
+  let pb = @utf8.encode(dir_path)
+  let _ = c_fb_rmdir(pb, pb.length())
+}
+
+///|
+fn ensure_work_dir(dir_path : String) -> Result[Unit, String] {
+  let pb = @utf8.encode(dir_path)
+  if c_fb_mkdir_p(pb, pb.length()) == 0 {
+    Ok(())
+  } else {
+    Err("failed to create work_dir: \{dir_path}")
+  }
+}
+
+///|
+pub fn is_tool_available(binary : String) -> Bool {
+  if binary.length() == 0 {
+    return false
+  }
+  let pb = @utf8.encode(binary)
+  c_fb_file_is_exec(pb, pb.length()) != 0
+}
+
+///|
+pub fn file_exists_host(path : String) -> Bool {
+  if path.length() == 0 {
+    return false
+  }
+  let pb = @utf8.encode(path)
+  c_fb_file_exists(pb, pb.length()) != 0
+}
+
+///|
+/// Read raw bytes of `path` from disk and return its exact FIPS 180-4 SHA-256
+/// (byte-for-byte identical to `sha256sum`). Fails closed if file is absent or unreadable.
+pub fn sha256_file_host(path : String) -> Result[String, String] {
+  if !file_exists_host(path) {
+    return Err("file does not exist on disk: \{path}")
+  }
+  match read_bytes_file(path) {
+    Ok(bytes) => Ok(sha256_bytes_hex(bytes))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn join_repo_path(repo_root : String, rel_path : String) -> String {
+  if repo_root.length() == 0 || repo_root == "." {
+    rel_path
+  } else if repo_root.code_unit_at(repo_root.length() - 1).to_int() == 47 {
+    repo_root + rel_path
+  } else {
+    repo_root + "/" + rel_path
+  }
+}
+
+///|
+fn parent_dir_of(path : String) -> String {
+  let mut last_slash = -1
+  for i = 0; i < path.length(); i = i + 1 {
+    if path.code_unit_at(i).to_int() == 47 {
+      last_slash = i
+    }
+  }
+  if last_slash <= 0 {
+    ""
+  } else {
+    substr_range(path, 0, last_slash)
+  }
+}
+
+///|
+/// Auto-detect repository root containing `libs/formal_bridge/moon.mod` from cwd
+/// or ancestors of `hint_path`. Fails closed if not found.
+pub fn detect_repo_root(hint_path : String) -> Result[String, String] {
+  if file_exists_host("libs/formal_bridge/moon.mod") {
+    return Ok(".")
+  }
+  if file_exists_host("moon.mod") && file_exists_host("fixtures/silverfire_ct_kernels.c") {
+    return Ok("../..")
+  }
+  let mut cur = parent_dir_of(hint_path)
+  for _step = 0; _step < 10; _step = _step + 1 {
+    if cur.length() == 0 {
+      break
+    }
+    if file_exists_host("\{cur}/libs/formal_bridge/moon.mod") {
+      return Ok(cur)
+    }
+    let next = parent_dir_of(cur)
+    if next == cur {
+      break
+    }
+    cur = next
+  }
+  Err("cannot locate repository root containing libs/formal_bridge/moon.mod (pass --repo-root)")
+}
+
+///|
+/// Real on-disk receipt bundle verifier (`SOL-07` / `CR-01` / `CR-02`).
+/// Reads EVERY `target_path` directly from `<repo_root>/<target_path>` on disk
+/// and verifies its independent SHA-256 against `rec.target_sha256` (fail-closed).
+pub fn verify_receipt_bundle_on_disk(
+  json_text : String,
+  repo_root : String,
+) -> Result[BundleVerifySummary, String] {
+  verify_receipt_bundle_with_hashes(json_text, rel_path => {
+    sha256_file_host(join_repo_path(repo_root, rel_path))
+  })
+}
+
+///|
+pub fn probe_tool_version(
+  binary : String,
+  args : Array[String],
+  timeout_ms : Int64,
+) -> Result[String, String] {
+  if !is_tool_available(binary) {
+    return Err("tool not found or not executable: \{binary}")
+  }
+  let argv : Array[String] = [binary]
+  for a in args {
+    argv.push(a)
+  }
+  match exec_subproc(argv, timeout_ms) {
+    Err(e) => Err(e)
+    Ok(res) => {
+      if res.exec_errno != 0 {
+        return Err("exec failed for \{binary} (errno=\{res.exec_errno})")
+      }
+      let line = first_non_empty_line(
+        if res.stdout.length() > 0 { res.stdout } else { res.stderr },
+      )
+      if line.length() > 0 {
+        Ok(line)
+      } else {
+        Err("tool \{binary} returned empty version output")
+      }
+    }
+  }
+}
+
+///|
+/// Execute a Lean 4 obligation (with mandatory `#print axioms` audit) from generated
+/// source via `paths.lean_bin`.
+pub fn run_lean_bv_obligation(
+  ob : BvObligation,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let lean_src = emit_lean_bv_file(ob)
+  let target_sha256 = sha256_utf8_hex(lean_src)
+  let ts = current_utc_timestamp()
+  if !is_tool_available(paths.lean_bin) {
+    return tool_unavailable_receipt(
+      ob.obligation_id,
+      LeanBvDecide,
+      ob.target_path,
+      target_sha256,
+      ob.property_kind,
+      "Lean 4 binary not available at \{paths.lean_bin}",
+      ts,
+    )
+  }
+  let solver_version = match probe_tool_version(paths.lean_bin, ["--version"], 5000L) {
+    Ok(v) => v
+    Err(e) =>
+      return tool_unavailable_receipt(
+        ob.obligation_id,
+        LeanBvDecide,
+        ob.target_path,
+        target_sha256,
+        ob.property_kind,
+        e,
+        ts,
+      )
+  }
+  match ensure_work_dir(paths.work_dir) {
+    Err(e) =>
+      return {
+        obligation_id: ob.obligation_id,
+        backend: LeanBvDecide,
+        status: ToolUnavailable(e),
+        target_path: ob.target_path,
+        target_sha256,
+        solver_version,
+        property_kind: ob.property_kind,
+        counterexample_summary: "",
+        timestamp_utc: ts,
+      }
+    Ok(_) => ()
+  }
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let tag = sanitize_filename_tag(ob.theorem_name)
+  let lean_path = "\{paths.work_dir}/fb_\{pid}_\{seq}_\{tag}.lean"
+  match write_text_file(lean_path, lean_src) {
+    Err(e) =>
+      return {
+        obligation_id: ob.obligation_id,
+        backend: LeanBvDecide,
+        status: ToolUnavailable(e),
+        target_path: ob.target_path,
+        target_sha256,
+        solver_version,
+        property_kind: ob.property_kind,
+        counterexample_summary: "",
+        timestamp_utc: ts,
+      }
+    Ok(_) => ()
+  }
+  let exec_res = exec_subproc([paths.lean_bin, lean_path], paths.timeout_ms)
+  remove_file_best_effort(lean_path)
+  match exec_res {
+    Err(e) =>
+      {
+        obligation_id: ob.obligation_id,
+        backend: LeanBvDecide,
+        status: ToolUnavailable(e),
+        target_path: ob.target_path,
+        target_sha256,
+        solver_version,
+        property_kind: ob.property_kind,
+        counterexample_summary: "",
+        timestamp_utc: ts,
+      }
+    Ok(out) => {
+      if out.exec_errno != 0 {
+        return tool_unavailable_receipt(
+          ob.obligation_id,
+          LeanBvDecide,
+          ob.target_path,
+          target_sha256,
+          ob.property_kind,
+          "failed to exec lean (errno=\{out.exec_errno})",
+          ts,
+        )
+      }
+      let (status, ce, _, _) = parse_lean_output_with_axioms(
+        out.exit_code,
+        out.timed_out,
+        out.stdout,
+        out.stderr,
+        ob.theorem_name,
+      )
+      {
+        obligation_id: ob.obligation_id,
+        backend: LeanBvDecide,
+        status,
+        target_path: ob.target_path,
+        target_sha256,
+        solver_version,
+        property_kind: ob.property_kind,
+        counterexample_summary: ce,
+        timestamp_utc: ts,
+      }
+    }
+  }
+}
+
+///|
+/// Execute Lean 4 directly on a REAL on-disk `.lean` file (`<repo_root>/<target_path>`),
+/// bind `target_sha256` to the exact disk bytes, and audit `#print axioms <theorem_name>`.
+/// Returns `(receipt, achieved_evidence_level, axioms_audit_summary)`:
+///   - `L3` ONLY IF `status == Proved` AND axioms ⊆ `{propext, Classical.choice, Quot.sound}`;
+///   - `L2` if `_native.bv_decide.ax_*` was used or if refuted/unavailable.
+pub fn run_lean_file_on_disk(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  theorem_name : String,
+  property_kind : String,
+  paths : ToolPaths,
+) -> (ImplProofReceipt, EvidenceLevel, String) {
+  let abs_path = join_repo_path(repo_root, target_path)
+  let ts = current_utc_timestamp()
+  let disk_sha = match sha256_file_host(abs_path) {
+    Ok(h) => h
+    Err(e) =>
+      return (
+        {
+          obligation_id,
+          backend: LeanBvDecide,
+          status: Unsupported("target lean file unreadable: \{e}"),
+          target_path,
+          target_sha256: "",
+          solver_version: "",
+          property_kind,
+          counterexample_summary: e,
+          timestamp_utc: ts,
+        },
+        L2,
+        "missing-target-file",
+      )
+  }
+  if !is_tool_available(paths.lean_bin) {
+    return (
+      tool_unavailable_receipt(
+        obligation_id,
+        LeanBvDecide,
+        target_path,
+        disk_sha,
+        property_kind,
+        "Lean 4 binary not available at \{paths.lean_bin}",
+        ts,
+      ),
+      L2,
+      "tool-unavailable",
+    )
+  }
+  let solver_version = match probe_tool_version(paths.lean_bin, ["--version"], 5000L) {
+    Ok(v) => v
+    Err(e) =>
+      return (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "tool-unavailable",
+      )
+  }
+  match exec_subproc([paths.lean_bin, abs_path], paths.timeout_ms) {
+    Err(e) =>
+      (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "exec-error",
+      )
+    Ok(out) => {
+      if out.exec_errno != 0 {
+        return (
+          tool_unavailable_receipt(
+            obligation_id,
+            LeanBvDecide,
+            target_path,
+            disk_sha,
+            property_kind,
+            "failed to exec lean (errno=\{out.exec_errno})",
+            ts,
+          ),
+          L2,
+          "exec-error",
+        )
+      }
+      let (status, ce, level, audit) = parse_lean_output_with_axioms(
+        out.exit_code,
+        out.timed_out,
+        out.stdout,
+        out.stderr,
+        theorem_name,
+      )
+      (
+        {
+          obligation_id,
+          backend: LeanBvDecide,
+          status,
+          target_path,
+          target_sha256: disk_sha,
+          solver_version,
+          property_kind,
+          counterexample_summary: ce,
+          timestamp_utc: ts,
+        },
+        level,
+        audit.summary,
+      )
+    }
+  }
+}
+
+///|
+/// Compile an on-disk C file via `clang -O2 -fno-vectorize -fno-slp-vectorize -S -emit-llvm`.
+pub fn compile_c_file_to_llvm_ir(
+  c_file_path : String,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  if !is_tool_available(paths.clang_bin) {
+    return Err("clang binary not available at \{paths.clang_bin}")
+  }
+  if !file_exists_host(c_file_path) {
+    return Err("C source file does not exist on disk: \{c_file_path}")
+  }
+  let clang_ver = match probe_tool_version(paths.clang_bin, ["--version"], 5000L) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match ensure_work_dir(paths.work_dir) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let clean_tag = sanitize_filename_tag(tag)
+  let ll_path = "\{paths.work_dir}/fb_\{pid}_\{seq}_\{clean_tag}.ll"
+  let res = exec_subproc(
+    [
+      paths.clang_bin,
+      "-O2",
+      "-fno-vectorize",
+      "-fno-slp-vectorize",
+      "-S",
+      "-emit-llvm",
+      c_file_path,
+      "-o",
+      ll_path,
+    ],
+    paths.timeout_ms,
+  )
+  match res {
+    Err(e) => {
+      remove_file_best_effort(ll_path)
+      Err(e)
+    }
+    Ok(out) => {
+      if out.timed_out {
+        remove_file_best_effort(ll_path)
+        return Err("clang -O2 -S -emit-llvm timed out")
+      }
+      if out.exit_code != 0 || out.exec_errno != 0 {
+        remove_file_best_effort(ll_path)
+        let diag = first_non_empty_line(
+          if out.stderr.length() > 0 { out.stderr } else { out.stdout },
+        )
+        return Err("clang failed (exit=\{out.exit_code}): \{diag}")
+      }
+      let ir_res = read_text_file(ll_path)
+      remove_file_best_effort(ll_path)
+      match ir_res {
+        Ok(ir_text) => Ok((ir_text, clang_ver))
+        Err(e) => Err(e)
+      }
+    }
+  }
+}
+
+///|
+/// Compile an in-memory C source string via `clang -O2 -fno-vectorize -fno-slp-vectorize -S -emit-llvm`.
+pub fn compile_c_to_llvm_ir(
+  c_source : String,
+  tag : String,
+  paths : ToolPaths,
+) -> Result[(String, String), String] {
+  match ensure_work_dir(paths.work_dir) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let clean_tag = sanitize_filename_tag(tag)
+  let c_path = "\{paths.work_dir}/fb_\{pid}_\{seq}_\{clean_tag}.c"
+  match write_text_file(c_path, c_source) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let res = compile_c_file_to_llvm_ir(c_path, tag, paths)
+  remove_file_best_effort(c_path)
+  res
+}
+
+///|
+fn resolve_smt_binary(solver_name : String, paths : ToolPaths) -> String {
+  if solver_name == "cvc5" {
+    paths.cvc5_bin
+  } else if solver_name == "z3" {
+    paths.z3_bin
+  } else {
+    solver_name
+  }
+}
+
+///|
+fn summarize_ct_violations(violations : Array[CtViolation]) -> String {
+  let sb = StringBuilder(capacity=256)
+  for i = 0; i < violations.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string("; ")
+    }
+    let v = violations[i]
+    sb.write_string("[")
+    sb.write_string(v.kind.canonical_name())
+    sb.write_string("@")
+    sb.write_string(v.block_label)
+    sb.write_string("] ")
+    sb.write_string(v.detail)
+  }
+  sb.to_string()
+}
+
+///|
+fn summarize_unsupported_reasons(reasons : Array[String]) -> String {
+  let sb = StringBuilder(capacity=256)
+  for i = 0; i < reasons.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string("; ")
+    }
+    sb.write_string(reasons[i])
+  }
+  sb.to_string()
+}
+
+///|
+/// Verify constant-time security of `@fn_name` inside `ir_text` using our strictly
+/// fail-closed closed-subset LLVM-IR analyzer + live `z3`/`cvc5` `QF_BV` solver.
+///
+/// Priority order (sound, strictly fail-closed):
+///   1. Definite static CT violations (or SMT `sat`) => `Refuted` (with witness),
+///   2. Any construct outside closed subset (`unsupported_reasons` non-empty,
+///      missing/garbage/empty IR, empty/out-of-range secrets, opaque calls,
+///      indirectbr, secret store/aliasing, cyclic phi) => `Unsupported` (NEVER `Proved`),
+///   3. `Proved` ONLY IF closed-subset clean AND live SMT solver exits 0 with `unsat`.
+pub fn run_llvm_ct_verification(
+  obligation_id : String,
+  ir_text : String,
+  target_path : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let target_sha256 = sha256_utf8_hex(ir_text)
+  let ts = current_utc_timestamp()
+  let property_kind = "llvm_ir_relational_ct_kernel_model"
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      target_sha256,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  let solver_version = match probe_tool_version(solver_bin, ["--version"], 5000L) {
+    Ok(v) => v
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        target_sha256,
+        property_kind,
+        e,
+        ts,
+      )
+  }
+  let analysis = analyze_llvm_ir_ct(ir_text, fn_name, secret_param_indices)
+  if !analysis.found {
+    return {
+      obligation_id,
+      backend: LlvmCtSmt,
+      status: Unsupported(analysis.parse_error),
+      target_path,
+      target_sha256,
+      solver_version,
+      property_kind,
+      counterexample_summary: analysis.parse_error,
+      timestamp_utc: ts,
+    }
+  }
+  let has_static_leaks = analysis.violations.length() > 0
+  let has_unsupported = analysis.unsupported_reasons.length() > 0
+
+  // Fail closed immediately as Unsupported whenever no concrete leak is present and IR is outside closed subset
+  if !has_static_leaks && has_unsupported {
+    let unsup_summary = summarize_unsupported_reasons(analysis.unsupported_reasons)
+    return {
+      obligation_id,
+      backend: LlvmCtSmt,
+      status: Unsupported(unsup_summary),
+      target_path,
+      target_sha256,
+      solver_version,
+      property_kind,
+      counterexample_summary: unsup_summary,
+      timestamp_utc: ts,
+    }
+  }
+  if analysis.smt2_query.length() == 0 {
+    let static_summary = summarize_ct_violations(analysis.violations)
+    return {
+      obligation_id,
+      backend: LlvmCtSmt,
+      status: Refuted("static LLVM-IR CT leaks: \{static_summary}"),
+      target_path,
+      target_sha256,
+      solver_version,
+      property_kind,
+      counterexample_summary: static_summary,
+      timestamp_utc: ts,
+    }
+  }
+
+  match ensure_work_dir(paths.work_dir) {
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        target_sha256,
+        property_kind,
+        e,
+        ts,
+      )
+    Ok(_) => ()
+  }
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let tag = sanitize_filename_tag(fn_name)
+  let smt_path = "\{paths.work_dir}/fb_\{pid}_\{seq}_\{tag}.smt2"
+  match write_text_file(smt_path, analysis.smt2_query) {
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        target_sha256,
+        property_kind,
+        e,
+        ts,
+      )
+    Ok(_) => ()
+  }
+  let smt_res = exec_subproc([solver_bin, smt_path], paths.timeout_ms)
+  remove_file_best_effort(smt_path)
+  let (smt_status, smt_ce) = match smt_res {
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        target_sha256,
+        property_kind,
+        e,
+        ts,
+      )
+    Ok(out) => {
+      if out.exec_errno != 0 {
+        return tool_unavailable_receipt(
+          obligation_id,
+          LlvmCtSmt,
+          target_path,
+          target_sha256,
+          property_kind,
+          "failed to exec \{solver_bin} (errno=\{out.exec_errno})",
+          ts,
+        )
+      }
+      parse_smt_solver_output(out.exit_code, out.timed_out, out.stdout, out.stderr)
+    }
+  }
+
+  let mut rich_smt_ce = smt_ce
+  match smt_status {
+    Refuted(_) => {
+      let model_path = "\{paths.work_dir}/fb_\{pid}_\{seq}_\{tag}_model.smt2"
+      let model_query = emit_ct_qf_bv_smt2_with_model(analysis.smt2_query)
+      match write_text_file(model_path, model_query) {
+        Ok(_) => {
+          match exec_subproc([solver_bin, model_path], paths.timeout_ms) {
+            Ok(mout) => {
+              let (_, mce) = parse_smt_solver_output(
+                mout.exit_code,
+                mout.timed_out,
+                mout.stdout,
+                mout.stderr,
+              )
+              if mce.length() > 0 {
+                rich_smt_ce = mce
+              }
+            }
+            Err(_) => ()
+          }
+          remove_file_best_effort(model_path)
+        }
+        Err(_) => ()
+      }
+    }
+    _ => ()
+  }
+
+  let static_summary = if has_static_leaks {
+    summarize_ct_violations(analysis.violations)
+  } else {
+    ""
+  }
+  match smt_status {
+    Proved =>
+      if analysis.is_clean() {
+        {
+          obligation_id,
+          backend: LlvmCtSmt,
+          status: Proved,
+          target_path,
+          target_sha256,
+          solver_version,
+          property_kind,
+          counterexample_summary: "",
+          timestamp_utc: ts,
+        }
+      } else if has_static_leaks {
+        {
+          obligation_id,
+          backend: LlvmCtSmt,
+          status: Refuted("static LLVM-IR CT leaks: \{static_summary}"),
+          target_path,
+          target_sha256,
+          solver_version,
+          property_kind,
+          counterexample_summary: static_summary,
+          timestamp_utc: ts,
+        }
+      } else {
+        let unsup = summarize_unsupported_reasons(analysis.unsupported_reasons)
+        {
+          obligation_id,
+          backend: LlvmCtSmt,
+          status: Unsupported(unsup),
+          target_path,
+          target_sha256,
+          solver_version,
+          property_kind,
+          counterexample_summary: unsup,
+          timestamp_utc: ts,
+        }
+      }
+    Refuted(reason) => {
+      let combined_ce = if has_static_leaks {
+        "static=[\{static_summary}] | smt=[\{rich_smt_ce}]"
+      } else {
+        rich_smt_ce
+      }
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Refuted(
+          if has_static_leaks {
+            "CT violations detected: \{static_summary}"
+          } else {
+            reason
+          },
+        ),
+        target_path,
+        target_sha256,
+        solver_version,
+        property_kind,
+        counterexample_summary: combined_ce,
+        timestamp_utc: ts,
+      }
+    }
+    Unsupported(reason) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported(reason),
+        target_path,
+        target_sha256,
+        solver_version,
+        property_kind,
+        counterexample_summary: reason,
+        timestamp_utc: ts,
+      }
+    BudgetExceeded(reason) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: BudgetExceeded(reason),
+        target_path,
+        target_sha256,
+        solver_version,
+        property_kind,
+        counterexample_summary: static_summary,
+        timestamp_utc: ts,
+      }
+    ToolUnavailable(reason) =>
+      tool_unavailable_receipt(
+        obligation_id,
+        LlvmCtSmt,
+        target_path,
+        target_sha256,
+        property_kind,
+        reason,
+        ts,
+      )
+  }
+}
+
+///|
+/// End-to-end verification of a REAL on-disk C file (`<repo_root>/<target_path>`)
+/// through `clang -O2 -fno-vectorize -fno-slp-vectorize -S -emit-llvm` + fail-closed
+/// LLVM-IR CT analyzer + live `Z3`/`cvc5`. Binds `target_sha256` to the exact disk file.
+pub fn run_c_file_ct_verification(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  property_kind : String,
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let abs_path = join_repo_path(repo_root, target_path)
+  let ts = current_utc_timestamp()
+  let disk_sha = match sha256_file_host(abs_path) {
+    Ok(h) => h
+    Err(e) =>
+      return {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Unsupported("target C file unreadable: \{e}"),
+        target_path,
+        target_sha256: "",
+        solver_version: "",
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+  }
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(paths.clang_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      disk_sha,
+      property_kind,
+      "clang binary not available at \{paths.clang_bin}",
+      ts,
+    )
+  }
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      disk_sha,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  match compile_c_file_to_llvm_ir(abs_path, fn_name, paths) {
+    Err(e) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Refuted("C to LLVM-IR compilation failed: \{e}"),
+        target_path,
+        target_sha256: disk_sha,
+        solver_version: paths.clang_bin,
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+    Ok((ir_text, clang_ver)) => {
+      let ir_receipt = run_llvm_ct_verification(
+        obligation_id,
+        ir_text,
+        target_path,
+        fn_name,
+        secret_param_indices,
+        solver_name,
+        paths,
+      )
+      let combined_ver = if ir_receipt.solver_version.length() > 0 {
+        "\{clang_ver} + \{ir_receipt.solver_version}"
+      } else {
+        ""
+      }
+      {
+        obligation_id: ir_receipt.obligation_id,
+        backend: ir_receipt.backend,
+        status: ir_receipt.status,
+        target_path,
+        target_sha256: disk_sha,
+        solver_version: combined_ver,
+        property_kind,
+        counterexample_summary: ir_receipt.counterexample_summary,
+        timestamp_utc: ir_receipt.timestamp_utc,
+      }
+    }
+  }
+}
+
+///|
+/// End-to-end in-memory C -> `clang -O2` -> LLVM-IR CT + `z3`/`cvc5` helper
+/// (for self-contained unit tests; production dogfood receipts use `run_c_file_ct_verification`).
+pub fn run_c_ct_verification(
+  obligation_id : String,
+  c_source : String,
+  target_path : String,
+  fn_name : String,
+  secret_param_indices : Array[Int],
+  solver_name : String,
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let c_sha256 = sha256_utf8_hex(c_source)
+  let ts = current_utc_timestamp()
+  let property_kind = "llvm_ir_relational_ct_kernel_model"
+  let solver_bin = resolve_smt_binary(solver_name, paths)
+  if !is_tool_available(paths.clang_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      c_sha256,
+      property_kind,
+      "clang binary not available at \{paths.clang_bin}",
+      ts,
+    )
+  }
+  if !is_tool_available(solver_bin) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      LlvmCtSmt,
+      target_path,
+      c_sha256,
+      property_kind,
+      "SMT solver `\{solver_name}` not available at \{solver_bin}",
+      ts,
+    )
+  }
+  match compile_c_to_llvm_ir(c_source, fn_name, paths) {
+    Err(e) =>
+      {
+        obligation_id,
+        backend: LlvmCtSmt,
+        status: Refuted("C to LLVM-IR compilation failed: \{e}"),
+        target_path,
+        target_sha256: c_sha256,
+        solver_version: paths.clang_bin,
+        property_kind,
+        counterexample_summary: e,
+        timestamp_utc: ts,
+      }
+    Ok((ir_text, clang_ver)) => {
+      let ir_receipt = run_llvm_ct_verification(
+        obligation_id,
+        ir_text,
+        target_path,
+        fn_name,
+        secret_param_indices,
+        solver_name,
+        paths,
+      )
+      let combined_ver = if ir_receipt.solver_version.length() > 0 {
+        "\{clang_ver} + \{ir_receipt.solver_version}"
+      } else {
+        ""
+      }
+      {
+        obligation_id: ir_receipt.obligation_id,
+        backend: ir_receipt.backend,
+        status: ir_receipt.status,
+        target_path,
+        target_sha256: c_sha256,
+        solver_version: combined_ver,
+        property_kind,
+        counterexample_summary: ir_receipt.counterexample_summary,
+        timestamp_utc: ir_receipt.timestamp_utc,
+      }
+    }
+  }
+}
+
+///|
+/// Probe and execute any pluggable external backend (`Cbmc`, `BinsecRel`,
+/// `CryptoLine`, `Saw`, `Bitwuzla`) against an on-disk target hash.
+pub fn run_external_backend(
+  obligation_id : String,
+  backend : ImplProofBackend,
+  target_path : String,
+  target_content : String,
+  entry_fn : String,
+  extra_args : Array[String],
+  paths : ToolPaths,
+) -> ImplProofReceipt {
+  let spec = external_tool_spec(backend)
+  let target_sha256 = sha256_utf8_hex(target_content)
+  let ts = current_utc_timestamp()
+  if !is_tool_available(spec.default_binary) {
+    return tool_unavailable_receipt(
+      obligation_id,
+      backend,
+      target_path,
+      target_sha256,
+      spec.property_kind,
+      "external tool `\{spec.default_binary}` for \{backend.canonical_name()} is not installed on this host",
+      ts,
+    )
+  }
+  let solver_version = match probe_tool_version(
+    spec.default_binary,
+    spec.version_args,
+    5000L,
+  ) {
+    Ok(v) => v
+    Err(e) =>
+      return tool_unavailable_receipt(
+        obligation_id,
+        backend,
+        target_path,
+        target_sha256,
+        spec.property_kind,
+        e,
+        ts,
+      )
+  }
+  let argv = build_external_command(backend, target_path, entry_fn, extra_args)
+  match exec_subproc(argv, paths.timeout_ms) {
+    Err(e) =>
+      tool_unavailable_receipt(
+        obligation_id,
+        backend,
+        target_path,
+        target_sha256,
+        spec.property_kind,
+        e,
+        ts,
+      )
+    Ok(out) => {
+      if out.exec_errno != 0 {
+        return tool_unavailable_receipt(
+          obligation_id,
+          backend,
+          target_path,
+          target_sha256,
+          spec.property_kind,
+          "failed to exec `\{spec.default_binary}` (errno=\{out.exec_errno})",
+          ts,
+        )
+      }
+      let (status, ce) = parse_external_backend_output(
+        backend,
+        out.exit_code,
+        out.timed_out,
+        out.stdout,
+        out.stderr,
+      )
+      {
+        obligation_id,
+        backend,
+        status,
+        target_path,
+        target_sha256,
+        solver_version,
+        property_kind: spec.property_kind,
+        counterexample_summary: ce,
+        timestamp_utc: ts,
+      }
+    }
+  }
+}
+
+///|
+pub fn current_utc_timestamp_iso8601() -> String {
+  current_utc_timestamp()
+}
+
+///|
+pub fn write_text_file_host(path : String, content : String) -> Result[Unit, String] {
+  let dir = parent_dir_of(path)
+  if dir.length() > 0 {
+    match ensure_work_dir(dir) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  write_text_file(path, content)
+}
+
+///|
+pub fn read_text_file_host(path : String) -> Result[String, String] {
+  read_text_file(path)
+}
+
+///|
+pub fn write_stderr_line(msg : String) -> Unit {
+  let bytes = @utf8.encode(msg + "\n")
+  let _ = c_fb_write_stderr(bytes, bytes.length())
+}
+
+///|
+pub fn exit_process(code : Int) -> Unit {
+  c_fb_exit(code)
+}
+
+///|
+fn probe_one_tool(
+  tool : String,
+  backend : ImplProofBackend,
+  preferred_bin : String,
+  fallback_bin : String,
+  version_args : Array[String],
+) -> ToolProbeRecord {
+  let resolved = if is_tool_available(preferred_bin) {
+    preferred_bin
+  } else if fallback_bin.length() > 0 && is_tool_available(fallback_bin) {
+    fallback_bin
+  } else {
+    preferred_bin
+  }
+  if !is_tool_available(resolved) {
+    return { tool, backend, binary: resolved, available: false, version: "" }
+  }
+  match probe_tool_version(resolved, version_args, 5000L) {
+    Ok(ver) => { tool, backend, binary: resolved, available: true, version: ver }
+    Err(_) => { tool, backend, binary: resolved, available: false, version: "" }
+  }
+}
+
+///|
+pub fn probe_all_host_tools(paths : ToolPaths) -> Array[ToolProbeRecord] {
+  [
+    probe_one_tool("lean", LeanBvDecide, paths.lean_bin, "lean", ["--version"]),
+    probe_one_tool("clang", LlvmCtSmt, paths.clang_bin, "clang", ["--version"]),
+    probe_one_tool("z3", LlvmCtSmt, paths.z3_bin, "z3", ["--version"]),
+    probe_one_tool("cvc5", LlvmCtSmt, paths.cvc5_bin, "cvc5", ["--version"]),
+    probe_one_tool("cbmc", Cbmc, "cbmc", "", ["--version"]),
+    probe_one_tool("binsec", BinsecRel, "binsec", "", ["-version"]),
+    probe_one_tool("cryptoline", CryptoLine, "cv", "", ["-version"]),
+    probe_one_tool("saw", Saw, "saw", "", ["--version"]),
+    probe_one_tool("bitwuzla", Bitwuzla, "bitwuzla", "", ["--version"]),
+  ]
+}
+
+///|
+/// Execute the full live Silverfire dogfood suite strictly against REAL on-disk
+/// files under `libs/formal_bridge/fixtures/`:
+///   - 4 kernel-checked Lean 4 `L3` proofs (`#print axioms` audited, zero native axioms)
+///   - 10 LLVM-IR relational CT `L2` (`ir_only: true`) proofs (`Z3` + `cvc5`)
+///   - 6 real on-disk negative-control mutants (`L2`, all `Refuted` with counterexamples)
+///   - 5 fail-closed external backend probes (`L2`, non-upgradable)
+pub fn run_silverfire_dogfood_bundle(
+  paths : ToolPaths,
+  repo_root : String,
+) -> ImplReceiptBundle {
+  let effective_paths : ToolPaths = {
+    lean_bin: if is_tool_available(paths.lean_bin) { paths.lean_bin } else { "lean" },
+    clang_bin: if is_tool_available(paths.clang_bin) { paths.clang_bin } else { "clang" },
+    z3_bin: if is_tool_available(paths.z3_bin) { paths.z3_bin } else { "z3" },
+    cvc5_bin: if is_tool_available(paths.cvc5_bin) { paths.cvc5_bin } else { "cvc5" },
+    work_dir: paths.work_dir,
+    timeout_ms: paths.timeout_ms,
+  }
+  let probes = probe_all_host_tools(effective_paths)
+  let c_fixture = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+  let leaky_fixture = "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c"
+  let branch_fixture = "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c"
+
+  let (r_ct, lvl_ct, ax_ct) = run_lean_file_on_disk(
+    "SF-BV-CT-SELECT-U64",
+    "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+    repo_root,
+    "silverfire_ct_select_u64_sound",
+    "bv_functional_soundness",
+    effective_paths,
+  )
+  let (r_adc, lvl_adc, ax_adc) = run_lean_file_on_disk(
+    "SF-BV-ADC-U64",
+    "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
+    repo_root,
+    "silverfire_adc_u64_exact",
+    "bv_carry_exactness",
+    effective_paths,
+  )
+  let (r_fe9, lvl_fe9, ax_fe9) = run_lean_file_on_disk(
+    "SF-BV-FE9-LIMB29-BOUND",
+    "libs/formal_bridge/fixtures/lean/silverfire_fe9_limb29.lean",
+    repo_root,
+    "silverfire_fe9_limb29_no_overflow",
+    "bv_limb_overflow_freedom",
+    effective_paths,
+  )
+  let (r_256, lvl_256, ax_256) = run_lean_file_on_disk(
+    "GEN-BV-CT-SELECT-U256",
+    "libs/formal_bridge/fixtures/lean/generic_ct_select_u256.lean",
+    repo_root,
+    "ct_select_bv256_sound",
+    "bv_functional_soundness",
+    effective_paths,
+  )
+
+  let positive_proofs : Array[BundleReceiptEntry] = [
+    {
+      evidence_level: lvl_ct,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_ct,
+      receipt: r_ct,
+    },
+    {
+      evidence_level: lvl_adc,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_adc,
+      receipt: r_adc,
+    },
+    {
+      evidence_level: lvl_fe9,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_fe9,
+      receipt: r_fe9,
+    },
+    {
+      evidence_level: lvl_256,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_256,
+      receipt: r_256,
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-SELECT-U64-Z3",
+        c_fixture,
+        repo_root,
+        "sf_ct_select_u64",
+        [0, 1, 2],
+        "llvm_ir_relational_ct_kernel_model",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-SELECT-U64-CVC5",
+        c_fixture,
+        repo_root,
+        "sf_ct_select_u64",
+        [0, 1, 2],
+        "llvm_ir_relational_ct_kernel_model",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-ADC-U64-Z3",
+        c_fixture,
+        repo_root,
+        "sf_adc_u64_val",
+        [0, 1, 2],
+        "llvm_ir_relational_ct_kernel_model",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-ADC-U64-CVC5",
+        c_fixture,
+        repo_root,
+        "sf_adc_u64_val",
+        [0, 1, 2],
+        "llvm_ir_relational_ct_kernel_model",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-FE9-EQ-MASK-Z3",
+        c_fixture,
+        repo_root,
+        "sf_fe9_eq_mask",
+        [0, 1],
+        "llvm_ir_relational_ct_kernel_model",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-FE9-EQ-MASK-CVC5",
+        c_fixture,
+        repo_root,
+        "sf_fe9_eq_mask",
+        [0, 1],
+        "llvm_ir_relational_ct_kernel_model",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-FE9-LIMB29-FOLD-Z3",
+        c_fixture,
+        repo_root,
+        "sf_fe9_limb29_mul_fold",
+        [0, 1, 2, 3],
+        "llvm_ir_relational_ct_kernel_model",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-FE9-LIMB29-FOLD-CVC5",
+        c_fixture,
+        repo_root,
+        "sf_fe9_limb29_mul_fold",
+        [0, 1, 2, 3],
+        "llvm_ir_relational_ct_kernel_model",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-PUB-BRANCH-Z3",
+        c_fixture,
+        repo_root,
+        "sf_branch_on_flag",
+        [0],
+        "llvm_ir_relational_ct_kernel_model",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-PUB-BRANCH-CVC5",
+        c_fixture,
+        repo_root,
+        "sf_branch_on_flag",
+        [0],
+        "llvm_ir_relational_ct_kernel_model",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+  ]
+
+  let (r_neg_ct, _, ax_neg_ct) = run_lean_file_on_disk(
+    "SF-BV-NEG-CT-SELECT-BROKEN-MASK",
+    "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
+    repo_root,
+    "silverfire_ct_select_broken_mask_neg",
+    "bv_negative_control",
+    effective_paths,
+  )
+  let (r_neg_fe9, _, ax_neg_fe9) = run_lean_file_on_disk(
+    "SF-BV-NEG-FE9-LIMB31-OVERFLOW",
+    "libs/formal_bridge/fixtures/negative_controls/fe9_limb31_overflow.lean",
+    repo_root,
+    "silverfire_fe9_limb31_overflow_neg",
+    "bv_negative_control",
+    effective_paths,
+  )
+
+  let negative_controls : Array[BundleReceiptEntry] = [
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_neg_ct,
+      receipt: r_neg_ct,
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: false,
+      axioms_audit: ax_neg_fe9,
+      receipt: r_neg_fe9,
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-NEG-LEAKY-Z3",
+        leaky_fixture,
+        repo_root,
+        "sf_leaky_kernel",
+        [0],
+        "llvm_ir_relational_ct_negative_control",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-NEG-LEAKY-CVC5",
+        leaky_fixture,
+        repo_root,
+        "sf_leaky_kernel",
+        [0],
+        "llvm_ir_relational_ct_negative_control",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-NEG-SEC-BRANCH-Z3",
+        branch_fixture,
+        repo_root,
+        "sf_secret_branch_mutant",
+        [0, 1],
+        "llvm_ir_relational_ct_negative_control",
+        "z3",
+        effective_paths,
+      ),
+    },
+    {
+      evidence_level: L2,
+      expected_outcome: "refuted",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: run_c_file_ct_verification(
+        "SF-CT-NEG-SEC-BRANCH-CVC5",
+        branch_fixture,
+        repo_root,
+        "sf_secret_branch_mutant",
+        [0, 1],
+        "llvm_ir_relational_ct_negative_control",
+        "cvc5",
+        effective_paths,
+      ),
+    },
+  ]
+
+  let c_fixture_text = match read_text_file(join_repo_path(repo_root, c_fixture)) {
+    Ok(s) => s
+    Err(_) => ""
+  }
+  let ext_backends : Array[ImplProofBackend] = [
+    Cbmc,
+    BinsecRel,
+    CryptoLine,
+    Saw,
+    Bitwuzla,
+  ]
+  let external_backend_probes : Array[BundleReceiptEntry] = []
+  for backend in ext_backends {
+    let rec = run_external_backend(
+      "SF-EXT-PROBE-\{backend.canonical_name()}",
+      backend,
+      c_fixture,
+      c_fixture_text,
+      "sf_ct_select_u64",
+      [],
+      effective_paths,
+    )
+    external_backend_probes.push({
+      evidence_level: L2,
+      expected_outcome: "tool_unavailable_or_verified",
+      upgradable_to_l3: false,
+      ir_only: true,
+      axioms_audit: "",
+      receipt: rec,
+    })
+  }
+
+  cleanup_empty_work_dir(effective_paths.work_dir)
+  {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: current_utc_timestamp(),
+    tool_probes: probes,
+    positive_proofs,
+    negative_controls,
+    external_backend_probes,
+  }
+}

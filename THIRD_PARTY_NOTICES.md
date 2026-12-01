@@ -15,6 +15,8 @@ This file inventories third-party artifacts redistributed in this repository, bu
 | `schemas/vendor/ogs-1.1.0.schema.json` | Neo4j Ontology Graph Specification (`neo4j/ontology-graph-spec`) | `1.1.0` | Apache-2.0 | `https://github.com/neo4j/ontology-graph-spec` |
 | `mars-site/vendor/three.module.min.js` & `site/mars-3d/vendor/three.module.min.js` | Three.js (`mrdoob/three.js`, Copyright 2010–2024 Three.js Authors) | `r170` | MIT | `https://github.com/mrdoob/three.js` |
 | `mars-site/vendor/fonts/{cinzel,inter,jetbrains-mono}-*.woff2` (and `site/mars-3d/vendor/fonts/`) | Cinzel, Inter, and JetBrains Mono webfonts (license texts bundled alongside fonts) | Self-hosted subsets | SIL OFL-1.1 | `https://fonts.google.com` · `https://rsms.me/inter/` · `https://www.jetbrains.com/lp/mono/` |
+| `examples/oracles/ecdsa/wycheproof/ecdsa_secp256*.json` (with `LICENSE`) | Project Wycheproof (`C2SP/wycheproof`) ECDSA `secp256k1` and `secp256r1` v1 test vectors | `c0cfeee0654850a5f407628a00381e6e685227cd` | Apache-2.0 | `https://github.com/C2SP/wycheproof` |
+| `examples/oracles/cardano-ledger/conway/` (with `LICENSE`, `NOTICE`, `MANIFEST.sha256`) | Cardano Ledger (`IntersectMBO/cardano-ledger`) Conway STS reference rules and Imp test specifications | `1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0` | Apache-2.0 | `https://github.com/IntersectMBO/cardano-ledger` |
 
 All other third-party source trees and scraped documentation corpora (including Effect v3/v4 and Quint/Veil upstream documentation and source files) have been omitted from this distribution; only first-party technical synthesis notes with upstream links are included under `docs/`.
 

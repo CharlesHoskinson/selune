@@ -1,0 +1,111 @@
+{
+  "schema_version": 2,
+  "description": "Pinned domain parameters and derived constants for Selune ECDSA (Phase A secp256k1, Phase B P-256, and pedagogical toy curve E(F_79))",
+  "curves": {
+    "toy_f79_b7": {
+      "role": "pedagogical_exhaustive_test",
+      "equation": "y^2 = x^3 + 7 (mod 79)",
+      "p_dec": "79",
+      "n_dec": "67",
+      "a_dec": "0",
+      "b_dec": "7",
+      "b3_dec": "21",
+      "gx_dec": "1",
+      "gy_dec": "18",
+      "h": 1,
+      "half_n_dec": "33",
+      "qlen_bits": 7,
+      "rlen_bytes": 1,
+      "z_derivation": "leftmost 7 bits of SHA-256(msg), conditionally subtracted by 67 if >= 67",
+      "properties": {
+        "p_mod_4": 3,
+        "p_gt_n": true,
+        "reachable_xr_ge_n": true,
+        "r_eq_zero_reachable": false,
+        "s_eq_zero_reachable": true,
+        "ordered_group_point_pairs_incl_infinity": 4489,
+        "ordered_mixed_add_pairs_finite_q": 4422,
+        "ordered_nonzero_scalar_pairs": 4356
+      },
+      "adversarial_vectors": {
+        "xr_ge_n_k17": {"k": 17, "rx": 75, "ry": 41, "r_mod_n": 8},
+        "xr_ge_n_k19_collides_gx": {"k": 19, "rx": 68, "r_mod_n": 1},
+        "verify_u1_zero_q_eq_g": {"q": [1, 18], "z": 0, "r": 8, "s": 32, "expected_valid": true},
+        "verify_infinity_q_eq_neg_g": {"q": [1, 61], "z": 8, "r": 8, "s": 32, "expected_valid": false},
+        "nonce_reuse_demo": {"d": 23, "q": [35, 71], "k": 10, "r": 26, "z1": 7, "s1": 27, "z2": 41, "s2": 17},
+        "low_s_recovery_trap": {"d": 23, "k": 10, "z": 6, "r": 26, "s_raw": 47, "s_low": 20},
+        "reachable_s_zero": {"d": 23, "k": 10, "z": 5, "r": 26, "s": 0}
+      }
+    },
+    "secp256k1": {
+      "standard": "SEC 2 v2.0 section 2.4.1",
+      "oid": "1.3.132.0.10",
+      "equation": "y^2 = x^3 + 7 (mod p)",
+      "p_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+      "n_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+      "half_n_hex": "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0",
+      "a_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "b_hex": "0000000000000000000000000000000000000000000000000000000000000007",
+      "b3_hex": "0000000000000000000000000000000000000000000000000000000000000015",
+      "two256_mod_p_hex": "00000000000000000000000000000000000000000000000000000001000003d1",
+      "two256_mod_n_hex": "000000000000000000000000000000014551231950b75fc4402da1732fc9bebf",
+      "gx_hex": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "gy_hex": "483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "h": 1,
+      "p_minus_2_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2d",
+      "n_minus_2_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f",
+      "sqrt_exp_hex": "3fffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffff0c"
+    },
+    "secp256r1": {
+      "standard": "SEC 2 v2.0 section 2.4.2 / FIPS 186-5 P-256",
+      "oid": "1.2.840.10045.3.1.7",
+      "equation": "y^2 = x^3 - 3x + b (mod p)",
+      "p_hex": "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+      "n_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+      "half_n_hex": "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8",
+      "a_hex": "ffffffff00000001000000000000000000000000fffffffffffffffffffffffc",
+      "b_hex": "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+      "b3_hex": "1052a18afeafbbb61bc3380063c994352f57141164fb12e2b36ab4ba777720e2",
+      "mont_p_r_mod_p_hex": "00000000fffffffeffffffffffffffffffffffff000000000000000000000001",
+      "mont_p_r2_mod_p_hex": "00000004fffffffdfffffffffffffffefffffffbffffffff0000000000000003",
+      "mont_p_m0inv_hex": "0000000000000001",
+      "mont_n_r_mod_n_hex": "00000000ffffffff00000000000000004319055258e8617b0c46353d039cdaaf",
+      "mont_n_r2_mod_n_hex": "66e12d94f3d956202845b2392b6bec594699799c49bd6fa683244c95be79eea2",
+      "mont_n_m0inv_hex": "ccd1c8aaee00bc4f",
+      "gx_hex": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      "gy_hex": "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      "h": 1,
+      "p_minus_2_hex": "ffffffff00000001000000000000000000000000fffffffffffffffffffffffd",
+      "n_minus_2_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f",
+      "sqrt_exp_hex": "3fffffffc0000000400000000000000000000000400000000000000000000000"
+    }
+  },
+  "frozen_oracle_corpus": {
+    "path": "examples/oracles/ecdsa/frozen-corpus.json",
+    "sha256": "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd",
+    "oracles": ["OpenSSL 3.6.5", "libgcrypt 1.12.4", "Nettle/Hogweed 4.0"]
+  },
+  "wycheproof_commit": "c0cfeee0654850a5f407628a00381e6e685227cd",
+  "wycheproof_files": {
+    "ecdsa_secp256k1_sha256_bitcoin_test.json": {
+      "tests": 464,
+      "sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4"
+    },
+    "ecdsa_secp256k1_sha256_p1363_test.json": {
+      "tests": 252,
+      "sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2"
+    },
+    "ecdsa_secp256k1_sha256_test.json": {
+      "tests": 476,
+      "sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81"
+    },
+    "ecdsa_secp256r1_sha256_p1363_test.json": {
+      "tests": 262,
+      "sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986"
+    },
+    "ecdsa_secp256r1_sha256_test.json": {
+      "tests": 484,
+      "sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332"
+    }
+  }
+}

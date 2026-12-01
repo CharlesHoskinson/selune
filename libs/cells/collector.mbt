@@ -738,3 +738,63 @@ pub fn collect_metrics(
     queue_validation_failures,
   }
 }
+
+///|
+/// Build a verified lane-end `CellCompletionRecord` combining a finalized cell record
+/// (`Submitted`, `Sealed`, or `Reclaimed`), validated `ScratchAccounting`, and statically
+/// checked literal-path `rm` cleanup commands for every non-deliverable scratch path.
+pub fn build_cell_completion_record(
+  rec : CellRecord,
+  scratch : ScratchAccounting,
+  completed_ms : Int64,
+) -> Result[CellCompletionRecord, CellError] {
+  match rec.state {
+    Submitted | Sealed | Reclaimed => ()
+    _ =>
+      return Err(
+        InvalidTransition(cell=rec.cell, from=rec.state, to=Submitted),
+      )
+  }
+  if completed_ms < rec.created_ms {
+    return Err(
+      InvalidScratchAccounting(
+        reason="completed_ms precedes cell created_ms",
+      ),
+    )
+  }
+  let cleanup_commands = match scratch.cleanup_commands() {
+    Err(e) => return Err(e)
+    Ok(cmds) => cmds
+  }
+  Ok({
+    cell: rec.cell,
+    task: rec.task,
+    state: rec.state,
+    candidate: rec.candidate,
+    completed_ms,
+    scratch,
+    cleanup_commands,
+  })
+}
+
+///|
+/// Aggregate `(total_bytes_created, total_bytes_freed, total_net_retained)` across
+/// all cell records carrying `ScratchAccounting`.
+pub fn aggregate_scratch_accounting(
+  records : Array[CellRecord],
+) -> (Int64, Int64, Int64) {
+  let mut created = 0L
+  let mut freed = 0L
+  let mut i = 0
+  while i < records.length() {
+    match records[i].scratch_accounting {
+      Some(acct) => {
+        created = created + acct.bytes_created
+        freed = freed + acct.bytes_freed
+      }
+      None => ()
+    }
+    i = i + 1
+  }
+  (created, freed, created - freed)
+}

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Selûne Cardano Lab — the Conway ledger in compiled MoonBit</title>
+  <meta name="description" content="An interactive laboratory for the Cardano Conway ledger built on Selûne and Silverfire: transition order, UTxO conservation and collateral, CIP-49 signatures, CIP-1694 ratification, category diagrams and the five evidence lanes, run from compiled MoonBit in the browser.">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="cardano-lab.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("selune-theme");
+        if (saved === "vellum" || saved === "midnight") document.documentElement.setAttribute("data-theme", saved);
+      } catch (_) {}
+    })();
+  </script>
+  <script type="module" src="cardano-lab.js"></script>
+</head>
+<body data-page="cardano-lab">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="../index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="../index.html">Overview</a>
+        <a href="../tools.html">Tools &amp; API</a>
+        <a href="../architecture.html">Architecture</a>
+        <a href="../verification.html">Verification</a>
+        <a href="../mars.html">MARS 1.0</a>
+        <a href="../selunecraft.html">Examples</a>
+        <a href="../ecdsa-lab/index.html">ECDSA Lab</a>
+        <a href="index.html" aria-current="page">Cardano Lab</a>
+      </nav>
+      <div class="header-controls">
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell lab-shell">
+    <main id="main-content" class="doc-main">
+      <section class="lab-hero" aria-labelledby="lab-title">
+        <h1 id="lab-title">The Cardano Conway ledger, compiled from MoonBit and run in your browser</h1>
+        <p class="hero-lead">
+          Selûne rebuilds the Conway-era ledger rules from the pinned Haskell sources and checks them in five lanes of evidence. The ledger uses Silverfire, the Selûne cryptography library, for CIP-49 signatures, state commitments and its category diagrams. The scenarios, tallies, traces and diagrams below run on the same compiled code that passes the four-target test suite. The evidence counts come from the pinned receipts.
+        </p>
+        <dl class="lab-hero-facts" id="hero-facts" aria-label="Pinned results"></dl>
+        <div class="engine-strip" id="engine-strip" aria-live="polite"></div>
+      </section>
+
+      <div class="lab-tabs" role="tablist" aria-label="Lab views" id="lab-tabs">
+        <button role="tab" type="button" id="tab-overview" aria-controls="view-overview" data-view="overview"><span class="icon" data-icon="layers"></span><span class="tab-name">Architecture</span></button>
+        <button role="tab" type="button" id="tab-utxo" aria-controls="view-utxo" data-view="utxo"><span class="icon" data-icon="play"></span><span class="tab-name">UTxO &amp; collateral</span></button>
+        <button role="tab" type="button" id="tab-gov" aria-controls="view-gov" data-view="gov"><span class="icon" data-icon="star"></span><span class="tab-name">Governance</span></button>
+        <button role="tab" type="button" id="tab-diagrams" aria-controls="view-diagrams" data-view="diagrams"><span class="icon" data-icon="astrolabe"></span><span class="tab-name">Diagrams</span></button>
+        <button role="tab" type="button" id="tab-qa" aria-controls="view-qa" data-view="qa"><span class="icon" data-icon="search"></span><span class="tab-name">Specialist Q&amp;A</span></button>
+        <button role="tab" type="button" id="tab-ledger" aria-controls="view-ledger" data-view="ledger"><span class="icon" data-icon="shield"></span><span class="tab-name">Evidence</span></button>
+      </div>
+
+      <div id="lab-load-error" class="callout lab-error" role="alert" hidden></div>
+
+      <section class="lab-view" role="tabpanel" id="view-overview" aria-labelledby="tab-overview" tabindex="0">
+        <h2>One transaction, two paths</h2>
+        <p class="lead">The Conway <code>LEDGER</code> rule decides the order of every sub-rule. The pinned source, <code>Ledger.hs</code> lines 383 to 457, sends a valid transaction through certificates and governance first. It then hands <code>UTXOW</code> the certificate state from before certificates ran.</p>
+        <ol class="flow" id="flow-valid" aria-label="Phase2Valid path"></ol>
+        <p class="flow-alt" id="flow-invalid"></p>
+
+        <h2 class="sub-h2">The four-epoch trace</h2>
+        <p class="lead">The canonical trace runs four epoch boundaries: a constitution that delays its successor, a treasury withdrawal and an info action that expires. The roots below come from the compiled ledger on this page. The same roots are pinned in the test suite on native, wasm, wasm-gc and js.</p>
+        <div class="panel trace-panel">
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" type="button" id="run-trace"><span class="icon" data-icon="play"></span><span>Run the trace</span></button>
+          </div>
+          <ol class="epoch-roots" id="epoch-roots" aria-live="polite"></ol>
+          <dl class="kv" id="trace-kv"></dl>
+        </div>
+
+        <h2 class="sub-h2">Parallel schedules match serial order</h2>
+        <p class="lead">The block executor runs the same transactions under five schedules from <code>crypto_execution</code>. Each must reach the serial state root, and the faulted schedule must also reach the serial receipt root.</p>
+        <ul class="mode-list" id="mode-list"></ul>
+
+        <h2 class="sub-h2">Outside the build</h2>
+        <p class="lead">These boundaries carry the <code>unsupported</code> verdict. No test, model or proof on this page reaches past them.</p>
+        <div class="scope-grid" id="scope-grid"></div>
+      </section>
+
+      <section class="lab-view" role="tabpanel" id="view-utxo" aria-labelledby="tab-utxo" tabindex="0" hidden>
+        <h2>Scripts, signatures and collateral</h2>
+        <p class="lead">Each scenario builds a ledger state, uses the CIP-49 test vector and applies the transaction through <code>UTXOW</code>. The script hook calls <code>verify_secp256k1_cip49</code> in Silverfire. A malformed input is an error. A well-formed bad signature is false.</p>
+        <div class="scenario-row" id="utxo-scenarios" role="group" aria-label="UTxO scenarios"></div>
+        <div class="panel result-panel" id="utxo-result" aria-live="polite"></div>
+
+        <h2 class="sub-h2">Conservation and collateral</h2>
+        <p class="lead">Consumed value must equal produced value. Net collateral must cover the fee at the collateral percentage. When the transaction is <code>Phase2Invalid</code>, the ledger keeps the net collateral as the fee and credits no donation. Values are whole lovelace from 0 to 2,147,483,647.</p>
+        <div class="chip-row" id="cons-presets" role="group" aria-label="Conservation presets"></div>
+        <form class="field-form" id="cons-form" novalidate></form>
+        <div class="panel result-panel" id="cons-result" aria-live="polite"></div>
+      </section>
+
+      <section class="lab-view" role="tabpanel" id="view-gov" aria-labelledby="tab-gov" tabindex="0" hidden>
+        <h2>The ratification tally</h2>
+        <p class="lead">An action ratifies when the constitutional committee, the DReps and the stake pools each meet their threshold. A delaying action enacted earlier in the epoch blocks it. Resigned members, abstentions and expired DReps leave the denominator. A positive threshold over an empty denominator rejects.</p>
+        <div class="chip-row" id="tally-presets" role="group" aria-label="Tally presets"></div>
+        <form class="field-form tally-form" id="tally-form" novalidate></form>
+        <div class="panel result-panel" id="tally-result" aria-live="polite"></div>
+
+        <h2 class="sub-h2">Epoch scenarios</h2>
+        <div class="scenario-row" id="gov-scenarios" role="group" aria-label="Governance scenarios"></div>
+        <div class="panel result-panel" id="gov-result" aria-live="polite"></div>
+
+        <h2 class="sub-h2">Priority, ties and lineage</h2>
+        <p class="lead"><code>RATIFY</code> visits proposals in this priority order. Proposals of equal priority keep the order in which they arrived. The ledger demo does not expose this fold, so each rule below lists the evidence that checks it.</p>
+        <div class="gov-order">
+          <ol class="priority-list" id="priority-list"></ol>
+          <div class="table-wrap">
+            <table class="lab-table" id="gov-evidence">
+              <caption class="sr-only">Evidence for ratification rules</caption>
+              <thead><tr><th scope="col">Rule</th><th scope="col">Quint invariant</th><th scope="col">Mutant</th><th scope="col">Lean</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="lab-view" role="tabpanel" id="view-diagrams" aria-labelledby="tab-diagrams" tabindex="0" hidden>
+        <h2>The ledger as string diagrams</h2>
+        <p class="lead"><code>silverfire_cat</code> checks each diagram as a typed term and draws it in the current theme. A counterfactual applies a forbidden rewrite. The checker rejects it and names the rule that it breaks.</p>
+        <div class="diagram-controls">
+          <div class="chip-row" id="diagram-pick" role="group" aria-label="Diagram"></div>
+          <div class="chip-row" id="cf-pick" role="group" aria-label="Counterfactual"></div>
+        </div>
+        <div class="panel diagram-meta" id="diagram-meta" aria-live="polite"></div>
+        <figure class="diagram-frame" id="diagram-frame">
+          <div class="diagram-scroll" id="diagram-host" tabindex="0" role="region" aria-label="Diagram canvas"></div>
+          <figcaption class="diagram-hint">The diagram is wider than the frame. Scroll the frame sideways.</figcaption>
+        </figure>
+      </section>
+
+      <section class="lab-view" role="tabpanel" id="view-qa" aria-labelledby="tab-qa" tabindex="0" hidden>
+        <h2>Six decisions fixed before the code</h2>
+        <p class="lead">Three specialists questioned the specification before any ledger code existed. Each decision below lists the question ids that raised it. Select a role to see the decisions that role raised.</p>
+        <div class="chip-row" id="role-pick" role="group" aria-label="Filter by role"></div>
+        <div class="qa-list" id="qa-list"></div>
+      </section>
+
+      <section class="lab-view" role="tabpanel" id="view-ledger" aria-labelledby="tab-ledger" tabindex="0" hidden>
+        <h2>Five lanes of evidence</h2>
+        <p class="lead">Each clause closes in one lane. A bounded model or a test replay records <code>passed</code>. Only a discharged proof records <code>proved</code>.</p>
+        <div class="table-wrap">
+          <table class="lab-table" id="lane-table">
+            <caption class="sr-only">Evidence lanes</caption>
+            <thead><tr><th scope="col">Lane</th><th scope="col">Verdict</th><th scope="col">Result</th><th scope="col">What it checks</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="grid-2 evidence-lists">
+          <div>
+            <h3><code>moon prove</code> goals</h3>
+            <p class="muted small">In <code>proofs/cardano/conway_kernels.mbt</code>.</p>
+            <ul class="goal-list" id="goal-list"></ul>
+          </div>
+          <div>
+            <h3>Lean declarations</h3>
+            <p class="muted small">A control states that a broken variant fails.</p>
+            <ul class="goal-list" id="lean-list"></ul>
+          </div>
+        </div>
+        <h3 class="sub">Quint mutants</h3>
+        <div class="table-wrap">
+          <table class="lab-table" id="mutant-table">
+            <caption class="sr-only">Quint mutants</caption>
+            <thead><tr><th scope="col">Id</th><th scope="col">Change</th><th scope="col">Invariant it breaks</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="../verification.html">Verification</a>
+        <a href="../mars.html">MARS 1.0</a>
+        <a href="https://github.com/CharlesHoskinson/selune/blob/master/docs/CARDANO-CONWAY-WORKFLOW.md">Cardano Conway workflow</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

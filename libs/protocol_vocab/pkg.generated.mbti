@@ -11,6 +11,14 @@ pub fn admit_or_reevaluate(StateView, PreparedOperation, String, @agentic_crypto
 
 pub fn admit_prepared(StateView, PreparedOperation, String, @agentic_crypto_types.Digest32, provider_journal? : ProviderJournal?) -> AdmissionVerdict
 
+pub fn build_conway_effect_provider(String, ConwayNetwork, Int64, String) -> EffectProvider raise VocabError
+
+pub fn build_conway_ledger_profile(ConwayNetwork, profile_id? : String, profile_revision? : String, registry_revision? : String, allow_phase2_invalid? : Bool) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError
+
+pub fn build_ecdsa_effect_provider(String, EcdsaNonceReservationKey, nonce_alias? : String, secondary_alias? : String?, sign_alias? : String, stored_q_alias? : String, journal_alias? : String, release_alias? : String) -> EffectProvider raise VocabError
+
+pub fn build_ecdsa_signing_profile(EcdsaCurve, profile_id? : String, profile_revision? : String, registry_revision? : String, allow_prehashed? : Bool) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError
+
 pub fn build_seal_profile(context_in? : String, context_out? : String) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError
 
 pub fn canonical_claim_statement_digest(ReplacementClaim, Array[String], String) -> String
@@ -37,7 +45,39 @@ pub fn compute_init_witness_digest(String, @agentic_crypto_types.Digest32, RootK
 
 pub fn compute_revision_binding(BoundedSession, ProjectionContext) -> RevisionBinding raise ProjectionError
 
+pub fn conway_clause_bindings() -> Array[ConwayClauseBinding]
+
+pub fn conway_epoch_protocol_term(stake_alias? : String, drep_alias? : String, enact_alias? : String, proposals_alias? : String, rewards_alias? : String, treasury_alias? : String) -> ProtocolTerm
+
+pub fn conway_ledger_ports(ConwayNetwork, profile_id? : String) -> ConwayLedgerPorts
+
+pub fn conway_ledger_projection_context(network? : ConwayNetwork, profile_id? : String, profile_revision? : String, registry_revision? : String, mode? : ConwayPhase2Mode) -> (ProtocolProfile, PrimitiveRegistry, CheckedProtocol, ProjectionContext) raise
+
+pub fn conway_ledger_session(network? : ConwayNetwork, profile_id? : String, profile_revision? : String, registry_revision? : String, mode? : ConwayPhase2Mode) -> BoundedSession
+
+pub fn conway_ledger_trace_model(ConwayNetwork, String, @agentic_crypto_types.Digest32, Array[@agentic_crypto_types.Digest32]) -> TraceModel
+
+pub fn conway_phase2_invalid_protocol_term(script_hook_alias? : String, collateral_alias? : String, fee_pot_alias? : String) -> ProtocolTerm
+
+pub fn conway_trace_genesis_state(ConwayNetwork, Int64, Int64, Int64) -> StateView
+
+pub fn conway_valid_tx_protocol_term(deposits_alias? : String, cert_state_alias? : String, gov_state_alias? : String, ref_scripts_alias? : String, script_hook_alias? : String, utxo_state_alias? : String, fee_pot_alias? : String) -> ProtocolTerm
+
 pub fn derive_checkpoint_witness(TraceModel, ProtocolTrace, String) -> InitWitness?
+
+pub fn ecdsa_prehashed_signing_protocol_term(nonce_alias? : String, sign_alias? : String, stored_q_alias? : String, journal_alias? : String, release_alias? : String) -> ProtocolTerm
+
+pub fn ecdsa_signing_ports(EcdsaCurve, profile_id? : String) -> EcdsaSigningPorts
+
+pub fn ecdsa_signing_projection_context(curve? : EcdsaCurve, profile_id? : String, profile_revision? : String, registry_revision? : String, prehashed? : Bool) -> (ProtocolProfile, PrimitiveRegistry, CheckedProtocol, ProjectionContext) raise
+
+pub fn ecdsa_signing_protocol_term(nonce_alias? : String, sign_alias? : String, stored_q_alias? : String, journal_alias? : String, release_alias? : String) -> ProtocolTerm
+
+pub fn ecdsa_signing_session(curve? : EcdsaCurve, profile_id? : String, profile_revision? : String, registry_revision? : String, prehashed? : Bool) -> BoundedSession
+
+pub fn ecdsa_signing_trace_model(EcdsaCurve, String, @agentic_crypto_types.Digest32, Array[@agentic_crypto_types.Digest32]) -> TraceModel
+
+pub fn ecdsa_trace_genesis_state(EcdsaCurve, String, String, Int64, String, prehashed_cap_granted? : Bool) -> StateView
 
 pub fn elaborate(String, ProtocolTerm, ProtocolProfile, PrimitiveRegistry) -> CheckedProtocol raise VocabError
 
@@ -48,6 +88,8 @@ pub fn emit_quint_artifact(BoundedSession, ProjectionContext, String) -> QuintAr
 pub fn eval_checked_term(ProtocolInterpretation, ProtocolTerm, ProtocolProfile, PrimitiveRegistry, Array[SemValue], StateView, branch_selector? : (String, StateView) -> Bool) -> StepOutcome
 
 pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn lookup_conway_clause_binding(String) -> ConwayClauseBinding?
 
 pub fn marginals_equal(HistoryDistribution, HistoryDistribution) -> Bool
 
@@ -283,6 +325,56 @@ pub(all) struct ConversionDecl {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConwayClauseBinding {
+  clause_id : String
+  stage : String
+  primitive_or_rule : String
+  summary : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayLedgerPorts {
+  network : ConwayNetwork
+  profile_id : String
+  context : String
+  tx_envelope : Port
+  decoded_tx : Port
+  pre_certs_refund_snapshot : Port
+  cert_state_token : Port
+  post_certs_state : Port
+  gov_state_token : Port
+  post_gov_state : Port
+  witness_verified : Port
+  pure_ref_inputs : Port
+  collateral_cap : Port
+  collateral_verified : Port
+  settled_tx_receipt : Port
+  epoch_proposals : Port
+  delaying_lock_slot : Port
+  ratified_batch : Port
+  enacted_state : Port
+  epoch_receipt : Port
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayNetwork {
+  Mainnet
+  Preprod
+  Preview
+}
+pub fn ConwayNetwork::crypto_suite(Self) -> @agentic_crypto_types.CryptoSuite
+pub fn ConwayNetwork::default_profile_id(Self) -> String
+pub fn ConwayNetwork::domain_tag(Self) -> String
+pub fn ConwayNetwork::network_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayPhase2Mode {
+  Phase2Valid
+  Phase2Invalid
+}
+pub fn ConwayPhase2Mode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CorrespondenceVerdict {
   Matched
   FailureMismatch(FailureOutcome, FailureOutcome)
@@ -346,6 +438,62 @@ pub(all) struct EarsClause {
   guard_quint_expr : String
   requirement_text : String
   clause_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EcdsaCurve {
+  Secp256k1
+  P256
+}
+pub fn EcdsaCurve::crypto_suite(Self) -> @agentic_crypto_types.CryptoSuite
+pub fn EcdsaCurve::curve_id(Self) -> String
+pub fn EcdsaCurve::default_profile_id(Self) -> String
+pub fn EcdsaCurve::domain_tag(Self) -> String
+pub fn EcdsaCurve::key_use_authority_id(Self) -> String
+pub fn EcdsaCurve::key_use_wire(Self) -> WireKind
+pub fn EcdsaCurve::prehashed_cap_authority_id(Self) -> String
+pub fn EcdsaCurve::prehashed_cap_wire(Self) -> WireKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EcdsaNonceReservationKey {
+  curve : EcdsaCurve
+  profile_id : String
+  physical_key_id : String
+  key_epoch : Int64
+  digest_mod_n_hex : String
+  retry_idx : Int32
+}
+pub fn EcdsaNonceReservationKey::canonical_string(Self) -> String
+pub fn EcdsaNonceReservationKey::next_retry(Self) -> Self
+pub fn EcdsaNonceReservationKey::to_nonce_identity(Self) -> @agentic_crypto_types.NonceIdentity
+pub fn EcdsaNonceReservationKey::to_physical_resource(Self) -> PhysicalResource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EcdsaSigningMode {
+  TranscriptBound
+  PrehashedCapabilityGated
+}
+pub fn EcdsaSigningMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EcdsaSigningPorts {
+  curve : EcdsaCurve
+  profile_id : String
+  context : String
+  key_use : Port
+  prehashed_cap : Port
+  raw_transcript : Port
+  authorized_transcript : Port
+  raw_prehashed_digest : Port
+  authorized_prehashed_digest : Port
+  digest_mod_n : Port
+  nonce_reservation : Port
+  ephemeral_k : Port
+  candidate_sig : Port
+  verified_sig : Port
+  pending_record : Port
+  record_receipt : Port
+  released_sig : Port
 }
 
 #derive(Eq, @debug.Debug)

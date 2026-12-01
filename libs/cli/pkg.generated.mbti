@@ -45,6 +45,7 @@ pub(all) enum AgenticCommand {
   Lock
   ExportOgs(out_path~ : String?)
   ExportScip(out_path~ : String?)
+  DreamscapeSync(workspace~ : String, cell_id~ : String, wave~ : String, status~ : String, artifacts~ : Array[String], receipts~ : Array[String], timestamp_ms~ : Int64?, summary~ : String?, state_dir~ : String?, hydrate~ : Bool)
   Metrics
 }
 pub fn AgenticCommand::command_name(Self) -> String

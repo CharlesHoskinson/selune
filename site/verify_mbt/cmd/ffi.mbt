@@ -40,6 +40,45 @@ extern "js" fn file_exists_rel(root_dir : String, rel_path : String) -> Bool =
   #| }
 
 ///|
+extern "js" fn has_cli_flag_ffi(flag : String) -> Bool =
+  #| (flag) => process.argv.slice(2).includes(flag)
+
+///|
+extern "js" fn resolve_fixtures_dir(site_dir : String) -> String =
+  #| (siteDir) => {
+  #|   const path = require('node:path');
+  #|   return path.join(siteDir, 'verify_mbt', 'fixtures');
+  #| }
+
+///|
+extern "js" fn read_file_rel_ffi(
+  root_dir : String,
+  rel_path : String,
+) -> String =
+  #| (rootDir, relPath) => {
+  #|   const fs = require('node:fs');
+  #|   const path = require('node:path');
+  #|   return fs.readFileSync(path.join(rootDir, relPath), 'utf8');
+  #| }
+
+///|
+extern "js" fn discover_lab_subdirs_ffi(root_dir : String) -> String =
+  #| (rootDir) => {
+  #|   const fs = require('node:fs');
+  #|   const path = require('node:path');
+  #|   const found = [];
+  #|   if (!fs.existsSync(rootDir)) return '[]';
+  #|   for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+  #|     if (!entry.isDirectory()) continue;
+  #|     if (fs.existsSync(path.join(rootDir, entry.name, 'index.html'))) {
+  #|       found.push(entry.name);
+  #|     }
+  #|   }
+  #|   found.sort();
+  #|   return JSON.stringify(found);
+  #| }
+
+///|
 extern "js" fn check_js_syntax_ffi(
   root_dir : String,
   rel_paths_json : String,
@@ -67,7 +106,7 @@ extern "js" fn check_js_syntax_ffi(
 ///|
 extern "js" fn start_http_server_ffi(
   root_dir : String,
-  on_ready : (HttpServerHandle, Int, String) -> Unit,
+  on_ready : (HttpServerHandle, Int32, String) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit =
   #| (rootDir, onReady, onError) => {
@@ -81,6 +120,9 @@ extern "js" fn start_http_server_ffi(
   #|     '.mjs': 'application/javascript; charset=utf-8',
   #|     '.json': 'application/json; charset=utf-8',
   #|     '.png': 'image/png',
+  #|     '.jpg': 'image/jpeg',
+  #|     '.jpeg': 'image/jpeg',
+  #|     '.webp': 'image/webp',
   #|     '.svg': 'image/svg+xml',
   #|     '.wasm': 'application/wasm',
   #|     '.woff2': 'font/woff2',
@@ -154,10 +196,11 @@ extern "js" fn probe_assets_ffi(
 extern "js" fn run_playwright_site_audit_ffi(
   base_url : String,
   doc_pages_json : String,
+  lab_pages_json : String,
   has_mars_3d : Bool,
   on_done : (String) -> Unit,
 ) -> Unit =
-  #| (baseUrl, docPagesJson, hasMars3d, onDone) => {
+  #| (baseUrl, docPagesJson, labPagesJson, hasMars3d, onDone) => {
   #|   const fs = require('node:fs');
   #|   const path = require('node:path');
   #|   const os = require('node:os');
@@ -215,6 +258,7 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|
   #|   (async () => {
   #|     const docPages = JSON.parse(docPagesJson);
+  #|     const labPages = JSON.parse(labPagesJson);
   #|     const out = {
   #|       fatal_error: '',
   #|       pages: [],
@@ -240,9 +284,10 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|         browser = await pw.chromium.launch(launchOpts);
   #|       }
   #|
-  #|       const makePageRec = (rel, isDoc) => ({
+  #|       const makePageRec = (rel, isDoc, isLab = false) => ({
   #|         page: rel,
   #|         is_doc_page: isDoc,
+  #|         is_lab_page: isLab,
   #|         console_errors: [],
   #|         page_errors: [],
   #|         request_failures: [],
@@ -251,10 +296,257 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|         viewports: [],
   #|         broken_imgs: [],
   #|         broken_links: [],
+  #|         lab_contrast: [],
+  #|         svg_visual: null,
   #|         header_backdrop: 'none',
   #|         bad_icons: 0,
   #|         mobile_header_var_ok: true,
   #|       });
+  #|
+  #|       const attachCspListener = async (ctx) => {
+  #|         await ctx.addInitScript(() => {
+  #|           window.__seluneCspViolations = [];
+  #|           document.addEventListener('securitypolicyviolation', (e) => {
+  #|             window.__seluneCspViolations.push(`${e.violatedDirective || 'csp'}:${e.blockedURI || 'inline'}`);
+  #|           });
+  #|         });
+  #|       };
+  #|
+  #|       const measureSvgVisualSnapshot = async (page, themeLabel, vpLabel) => {
+  #|         return await page.evaluate(({ theme, vp }) => {
+  #|           const details = [];
+  #|           const pushDetail = (msg) => { if (details.length < 16) details.push(msg); };
+  #|
+  #|           // Document-wide duplicate DOM IDs (G5)
+  #|           const docIdCounts = new Map();
+  #|           for (const el of document.querySelectorAll('[id]')) {
+  #|             const id = el.getAttribute('id');
+  #|             if (!id) continue;
+  #|             docIdCounts.set(id, (docIdCounts.get(id) || 0) + 1);
+  #|           }
+  #|           let duplicateDomIds = 0;
+  #|           for (const [id, cnt] of docIdCounts.entries()) {
+  #|             if (cnt > 1) {
+  #|               duplicateDomIds++;
+  #|               pushDetail(`${theme}/${vp} dup-id:#${id}(x${cnt})`);
+  #|             }
+  #|           }
+  #|
+  #|           const cspList = Array.isArray(window.__seluneCspViolations) ? window.__seluneCspViolations : [];
+  #|           for (const v of cspList) pushDetail(`${theme}/${vp} csp:${v}`);
+  #|
+  #|           const svgs = Array.from(document.querySelectorAll('.svg-viewport svg'));
+  #|           let svgCount = 0;
+  #|           let reflowSvgCount = 0;
+  #|           let textCount = 0;
+  #|           let badViewboxCount = 0;
+  #|           let nonUniformAspectCount = 0;
+  #|           let shrunkReflowSvgCount = 0;
+  #|           let minSvgScale = Infinity;
+  #|           let minEffectiveFontPx = Infinity;
+  #|           let tinyTextCount = 0;
+  #|           let svgTextOverlaps = 0;
+  #|           let svgClippedTexts = 0;
+  #|           let brokenSvgRefs = 0;
+  #|           let missingRoleOrTitle = 0;
+  #|
+  #|           const urlAttrs = ['marker-start', 'marker-mid', 'marker-end', 'fill', 'stroke', 'clip-path', 'mask', 'filter', 'style'];
+  #|           const urlRe = /url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g;
+  #|
+  #|           for (let idx = 0; idx < svgs.length; idx++) {
+  #|             const svg = svgs[idx];
+  #|             const csSvg = getComputedStyle(svg);
+  #|             if (csSvg.display === 'none' || csSvg.visibility === 'hidden') continue;
+  #|             svgCount++;
+  #|             const svgId = svg.getAttribute('data-cat-id') || svg.getAttribute('id') || `svg#${idx}`;
+  #|             const isReflow = svg.getAttribute('data-sf-reflow') === '1';
+  #|             if (isReflow) reflowSvgCount++;
+  #|
+  #|             // G1: viewBox & getScreenCTM()
+  #|             const vbRaw = svg.getAttribute('viewBox') || '';
+  #|             const vbNums = vbRaw.trim().split(/[\s,]+/).map(Number);
+  #|             const vbOk = vbNums.length === 4 && vbNums.every(Number.isFinite) && vbNums[2] > 0 && vbNums[3] > 0;
+  #|             const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+  #|             const ctmOk = Boolean(ctm && Number.isFinite(ctm.a) && Number.isFinite(ctm.d) && ctm.a > 0 && ctm.d > 0);
+  #|             if (!vbOk || !ctmOk) {
+  #|               badViewboxCount++;
+  #|               pushDetail(`${theme}/${vp} ${svgId} invalid viewBox="${vbRaw}" or CTM`);
+  #|             } else {
+  #|               const scale = Math.min(ctm.a, ctm.d);
+  #|               if (scale < minSvgScale) minSvgScale = scale;
+  #|               if (Math.abs(ctm.a - ctm.d) >= 0.01) {
+  #|                 nonUniformAspectCount++;
+  #|                 pushDetail(`${theme}/${vp} ${svgId} aspect a=${ctm.a.toFixed(3)} d=${ctm.d.toFixed(3)}`);
+  #|               }
+  #|               if (isReflow && (ctm.a < 0.99 || ctm.d < 0.99)) {
+  #|                 shrunkReflowSvgCount++;
+  #|                 pushDetail(`${theme}/${vp} ${svgId} reflow scale=${scale.toFixed(3)} < 0.99`);
+  #|               }
+  #|             }
+  #|
+  #|             // G5: role="img" + non-empty <title>, plus SVG-internal reference integrity
+  #|             const titleEl = svg.querySelector('title');
+  #|             const hasTitle = Boolean(titleEl && (titleEl.textContent || '').trim().length > 0);
+  #|             if (svg.getAttribute('role') !== 'img' || !hasTitle) {
+  #|               missingRoleOrTitle++;
+  #|               pushDetail(`${theme}/${vp} ${svgId} missing role=img or <title>`);
+  #|             }
+  #|             const svgIdSet = new Set();
+  #|             const svgNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
+  #|             for (const n of svgNodes) {
+  #|               const nid = n.getAttribute('id');
+  #|               if (nid) svgIdSet.add(nid);
+  #|             }
+  #|             const checkRef = (refId, kind) => {
+  #|               if (!refId) return;
+  #|               if (!svgIdSet.has(refId)) {
+  #|                 brokenSvgRefs++;
+  #|                 pushDetail(`${theme}/${vp} ${svgId} broken ${kind}="#${refId}"`);
+  #|               }
+  #|             };
+  #|             for (const n of svgNodes) {
+  #|               for (const attr of urlAttrs) {
+  #|                 const val = n.getAttribute(attr);
+  #|                 if (!val || !val.includes('#')) continue;
+  #|                 urlRe.lastIndex = 0;
+  #|                 let m;
+  #|                 while ((m = urlRe.exec(val)) !== null) {
+  #|                   checkRef(m[1], attr);
+  #|                 }
+  #|               }
+  #|               for (const hAttr of ['href', 'xlink:href']) {
+  #|                 const hVal = n.getAttribute(hAttr);
+  #|                 if (hVal && hVal.startsWith('#')) {
+  #|                   checkRef(hVal.slice(1), hAttr);
+  #|                 }
+  #|               }
+  #|               for (const aAttr of ['aria-labelledby', 'aria-describedby']) {
+  #|                 const aVal = n.getAttribute(aAttr);
+  #|                 if (!aVal) continue;
+  #|                 for (const tok of aVal.trim().split(/\s+/)) {
+  #|                   if (tok) checkRef(tok, aAttr);
+  #|                 }
+  #|               }
+  #|             }
+  #|
+  #|             // G2, G3, G4: visible <text> font size, clipping, and pairwise overlap
+  #|             const svgRect = svg.getBoundingClientRect();
+  #|             const sfBoxMap = new Map();
+  #|             for (const boxEl of svg.querySelectorAll('[data-sf-id]')) {
+  #|               const sid = boxEl.getAttribute('data-sf-id');
+  #|               if (sid) sfBoxMap.set(sid, boxEl.getBoundingClientRect());
+  #|             }
+  #|             const textBoxes = [];
+  #|             for (const t of svg.querySelectorAll('text')) {
+  #|               const tcs = getComputedStyle(t);
+  #|               if (tcs.display === 'none' || tcs.visibility === 'hidden' || parseFloat(tcs.opacity) === 0) continue;
+  #|               const label = (t.textContent || '').trim();
+  #|               if (!label) continue;
+  #|               const tr = t.getBoundingClientRect();
+  #|               if (tr.width <= 0 || tr.height <= 0) continue;
+  #|               textCount++;
+  #|
+  #|               const compPx = parseFloat(tcs.fontSize) || 0;
+  #|               const tCtm = typeof t.getScreenCTM === 'function' ? t.getScreenCTM() : ctm;
+  #|               const tScale = tCtm ? Math.hypot(tCtm.a, tCtm.b) : 1;
+  #|               const effPx = compPx * tScale;
+  #|               if (effPx < minEffectiveFontPx) minEffectiveFontPx = effPx;
+  #|               if (effPx < 11.5) {
+  #|                 tinyTextCount++;
+  #|                 pushDetail(`${theme}/${vp} ${svgId} tiny-text '${label.slice(0, 20)}' ${effPx.toFixed(2)}px`);
+  #|               }
+  #|
+  #|               const clippedOuter =
+  #|                 tr.left < svgRect.left - 2.0 ||
+  #|                 tr.right > svgRect.right + 2.0 ||
+  #|                 tr.top < svgRect.top - 2.0 ||
+  #|                 tr.bottom > svgRect.bottom + 2.0;
+  #|               let clippedInner = false;
+  #|               const inId = t.getAttribute('data-sf-in');
+  #|               if (inId && sfBoxMap.has(inId)) {
+  #|                 const br = sfBoxMap.get(inId);
+  #|                 clippedInner =
+  #|                   tr.left < br.left - 2.0 ||
+  #|                   tr.right > br.right + 2.0 ||
+  #|                   tr.top < br.top - 2.0 ||
+  #|                   tr.bottom > br.bottom + 2.0;
+  #|               }
+  #|               if (clippedOuter || clippedInner) {
+  #|                 svgClippedTexts++;
+  #|                 pushDetail(`${theme}/${vp} ${svgId} clipped '${label.slice(0, 20)}'`);
+  #|               }
+  #|               textBoxes.push({ el: t, rect: tr, label: label.slice(0, 18) });
+  #|             }
+  #|
+  #|             for (let i = 0; i < textBoxes.length; i++) {
+  #|               for (let j = i + 1; j < textBoxes.length; j++) {
+  #|                 const a = textBoxes[i];
+  #|                 const b = textBoxes[j];
+  #|                 if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+  #|                 const ox = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+  #|                 const oy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+  #|                 if (ox > 1.0 && oy > 1.0) {
+  #|                   svgTextOverlaps++;
+  #|                   pushDetail(`${theme}/${vp} ${svgId} overlap '${a.label}'&'${b.label}' (${ox.toFixed(1)}x${oy.toFixed(1)}px)`);
+  #|                 }
+  #|               }
+  #|             }
+  #|           }
+  #|
+  #|           return {
+  #|             svg_count: svgCount,
+  #|             reflow_svg_count: reflowSvgCount,
+  #|             text_count: textCount,
+  #|             bad_viewbox_count: badViewboxCount,
+  #|             non_uniform_aspect_count: nonUniformAspectCount,
+  #|             shrunk_reflow_svg_count: shrunkReflowSvgCount,
+  #|             min_svg_scale: Number.isFinite(minSvgScale) ? minSvgScale : 1.0,
+  #|             min_effective_font_px: Number.isFinite(minEffectiveFontPx) ? minEffectiveFontPx : 0.0,
+  #|             tiny_text_count: tinyTextCount,
+  #|             svg_text_overlaps: svgTextOverlaps,
+  #|             svg_clipped_texts: svgClippedTexts,
+  #|             duplicate_dom_ids: duplicateDomIds,
+  #|             broken_svg_refs: brokenSvgRefs,
+  #|             csp_violations: cspList.length,
+  #|             missing_role_or_title: missingRoleOrTitle,
+  #|             details,
+  #|           };
+  #|         }, { theme: themeLabel, vp: vpLabel });
+  #|       };
+  #|
+  #|       const mergeSvgVisual = (acc, snap) => {
+  #|         if (!acc) return snap;
+  #|         const details = acc.details.slice();
+  #|         for (const d of snap.details) {
+  #|           if (details.length < 16 && !details.includes(d)) details.push(d);
+  #|         }
+  #|         const minScale =
+  #|           acc.svg_count === 0 ? snap.min_svg_scale :
+  #|           snap.svg_count === 0 ? acc.min_svg_scale :
+  #|           Math.min(acc.min_svg_scale, snap.min_svg_scale);
+  #|         const minFont =
+  #|           acc.text_count === 0 ? snap.min_effective_font_px :
+  #|           snap.text_count === 0 ? acc.min_effective_font_px :
+  #|           Math.min(acc.min_effective_font_px, snap.min_effective_font_px);
+  #|         return {
+  #|           svg_count: Math.max(acc.svg_count, snap.svg_count),
+  #|           reflow_svg_count: Math.max(acc.reflow_svg_count, snap.reflow_svg_count),
+  #|           text_count: Math.max(acc.text_count, snap.text_count),
+  #|           bad_viewbox_count: Math.max(acc.bad_viewbox_count, snap.bad_viewbox_count),
+  #|           non_uniform_aspect_count: Math.max(acc.non_uniform_aspect_count, snap.non_uniform_aspect_count),
+  #|           shrunk_reflow_svg_count: Math.max(acc.shrunk_reflow_svg_count, snap.shrunk_reflow_svg_count),
+  #|           min_svg_scale: minScale,
+  #|           min_effective_font_px: minFont,
+  #|           tiny_text_count: Math.max(acc.tiny_text_count, snap.tiny_text_count),
+  #|           svg_text_overlaps: Math.max(acc.svg_text_overlaps, snap.svg_text_overlaps),
+  #|           svg_clipped_texts: Math.max(acc.svg_clipped_texts, snap.svg_clipped_texts),
+  #|           duplicate_dom_ids: Math.max(acc.duplicate_dom_ids, snap.duplicate_dom_ids),
+  #|           broken_svg_refs: Math.max(acc.broken_svg_refs, snap.broken_svg_refs),
+  #|           csp_violations: Math.max(acc.csp_violations, snap.csp_violations),
+  #|           missing_role_or_title: Math.max(acc.missing_role_or_title, snap.missing_role_or_title),
+  #|           details,
+  #|         };
+  #|       };
   #|
   #|       const attach = (ctx, page, rec) => {
   #|         ctx.on('request', (r) => rec.request_urls.push(r.url()));
@@ -281,7 +573,8 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|       // 1. Audit all 6 doc pages across 1280x800, 768x1024, 375x812 + interactions
   #|       for (const rel of docPages) {
   #|         const rec = makePageRec(rel, true);
-  #|         const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  #|         const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  #|         await attachCspListener(ctx);
   #|         const page = await ctx.newPage();
   #|         attach(ctx, page, rec);
   #|
@@ -556,6 +849,7 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|           if (st >= 400) rec.broken_links.push(`${st} ${href}`);
   #|         }
   #|
+  #|         rec.svg_visual = await measureSvgVisualSnapshot(page, 'default', 'desktop-1280');
   #|         out.pages.push(rec);
   #|         await ctx.close();
   #|       }
@@ -660,6 +954,149 @@ extern "js" fn run_playwright_site_audit_ffi(
   #|         out.pages.push(rec);
   #|         await ctx.close();
   #|       }
+  #|
+  #|       // 6. Audit manifest-declared & auto-discovered interactive lab pages
+  #|       const sampleLabContrast = async (page, themeLabel) => {
+  #|         return await page.evaluate((theme) => {
+  #|           const isOpaque = (c) => {
+  #|             if (!c || c === 'transparent') return false;
+  #|             const m = c.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+  #|             if (!m) return false;
+  #|             if (m[4] !== undefined && parseFloat(m[4]) === 0) return false;
+  #|             return true;
+  #|           };
+  #|           const resolveBg = (el) => {
+  #|             let cur = el;
+  #|             while (cur) {
+  #|               const bg = getComputedStyle(cur).backgroundColor;
+  #|               if (isOpaque(bg)) return bg;
+  #|               cur = cur.parentElement;
+  #|             }
+  #|             const docBg = getComputedStyle(document.documentElement).backgroundColor;
+  #|             return isOpaque(docBg) ? docBg : 'rgb(255, 255, 255)';
+  #|           };
+  #|           const isVisible = (el) => {
+  #|             if (!el) return false;
+  #|             const st = getComputedStyle(el);
+  #|             if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+  #|             const r = el.getBoundingClientRect();
+  #|             return r.width > 0 && r.height > 0;
+  #|           };
+  #|           const pairs = [];
+  #|           if (document.body) {
+  #|             pairs.push({
+  #|               sample: `${theme}:body`,
+  #|               fg: getComputedStyle(document.body).color,
+  #|               bg: resolveBg(document.body),
+  #|             });
+  #|           }
+  #|           const h1 = Array.from(document.querySelectorAll('h1')).find(isVisible);
+  #|           if (h1) {
+  #|             pairs.push({
+  #|               sample: `${theme}:h1`,
+  #|               fg: getComputedStyle(h1).color,
+  #|               bg: resolveBg(h1),
+  #|             });
+  #|           }
+  #|           const p = Array.from(document.querySelectorAll('main p, section p, article p, p')).find(
+  #|             (el) => isVisible(el) && (el.textContent || '').trim().length > 0
+  #|           );
+  #|           if (p) {
+  #|             pairs.push({
+  #|               sample: `${theme}:p`,
+  #|               fg: getComputedStyle(p).color,
+  #|               bg: resolveBg(p),
+  #|             });
+  #|           }
+  #|           return pairs;
+  #|         }, themeLabel);
+  #|       };
+  #|
+  #|       for (const rel of labPages) {
+  #|         const rec = makePageRec(rel, false, true);
+  #|         const ctx = await browser.newContext({
+  #|           viewport: { width: 1280, height: 800 },
+  #|           deviceScaleFactor: 1,
+  #|           reducedMotion: 'reduce',
+  #|         });
+  #|         await attachCspListener(ctx);
+  #|         const page = await ctx.newPage();
+  #|         attach(ctx, page, rec);
+  #|         await page.goto(`${baseUrl}/${rel}`, { waitUntil: 'networkidle' });
+  #|         await page.waitForTimeout(300);
+  #|
+  #|         const imgs = await page.evaluate(() =>
+  #|           Array.from(document.images).map((img) => ({
+  #|             src: img.getAttribute('src') || '',
+  #|             complete: img.complete,
+  #|             naturalWidth: img.naturalWidth,
+  #|           }))
+  #|         );
+  #|         for (const i of imgs) {
+  #|           if (!i.complete || i.naturalWidth === 0) rec.broken_imgs.push(i.src);
+  #|         }
+  #|
+  #|         const links = await page.evaluate(() =>
+  #|           Array.from(document.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '')
+  #|         );
+  #|         const checkedHrefs = new Set();
+  #|         for (const href of links) {
+  #|           if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('javascript:')) continue;
+  #|           let resolved;
+  #|           try {
+  #|             resolved = new URL(href, page.url());
+  #|           } catch (_) {
+  #|             continue;
+  #|           }
+  #|           if (resolved.origin !== baseUrl) continue;
+  #|           const clean = resolved.origin + resolved.pathname;
+  #|           if (checkedHrefs.has(clean)) continue;
+  #|           checkedHrefs.add(clean);
+  #|           const st = await page.evaluate(async (u) => (await fetch(u)).status, clean);
+  #|           if (st >= 400) rec.broken_links.push(`${st} ${href}`);
+  #|         }
+  #|
+  #|         const initTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'default');
+  #|         const themesToSweep = (initTheme === 'midnight' || initTheme === 'vellum')
+  #|           ? [initTheme, initTheme === 'midnight' ? 'vellum' : 'midnight']
+  #|           : [initTheme];
+  #|         const vps = [
+  #|           { name: 'desktop-1280', width: 1280, height: 800 },
+  #|           { name: 'tablet-768', width: 768, height: 1024 },
+  #|           { name: 'mobile-375', width: 375, height: 812 },
+  #|         ];
+  #|
+  #|         let svgAgg = null;
+  #|         for (let ti = 0; ti < themesToSweep.length; ti++) {
+  #|           const th = themesToSweep[ti];
+  #|           if (ti > 0) {
+  #|             await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), th);
+  #|             await page.evaluate(() => Promise.race([
+  #|               Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+  #|               new Promise((r) => setTimeout(r, 600)),
+  #|             ]));
+  #|             await page.waitForTimeout(60);
+  #|           }
+  #|           await page.setViewportSize({ width: 1280, height: 800 });
+  #|           await page.waitForTimeout(100);
+  #|           for (const pair of await sampleLabContrast(page, th)) {
+  #|             rec.lab_contrast.push(pair);
+  #|           }
+  #|           for (const vp of vps) {
+  #|             const vpRes = await measureViewport(page, vp.name, vp.width, vp.height);
+  #|             if (ti === 0) rec.viewports.push(vpRes);
+  #|             const snap = await measureSvgVisualSnapshot(page, th, vp.name);
+  #|             svgAgg = mergeSvgVisual(svgAgg, snap);
+  #|           }
+  #|         }
+  #|         if (themesToSweep.length > 1) {
+  #|           await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), initTheme);
+  #|         }
+  #|         rec.svg_visual = svgAgg;
+  #|
+  #|         out.pages.push(rec);
+  #|         await ctx.close();
+  #|       }
   #|     } catch (err) {
   #|       out.fatal_error = err && err.stack ? err.stack : String(err);
   #|     } finally {
@@ -670,5 +1107,183 @@ extern "js" fn run_playwright_site_audit_ffi(
   #| }
 
 ///|
-extern "js" fn exit_process(code : Int) -> Unit =
+extern "js" fn run_playwright_svg_fixtures_ffi(
+  base_url : String,
+  fixtures_json : String,
+  on_done : (String) -> Unit,
+) -> Unit =
+  #| (baseUrl, fixturesJson, onDone) => {
+  #|   const fs = require('node:fs');
+  #|   const path = require('node:path');
+  #|   const os = require('node:os');
+  #|   const cp = require('node:child_process');
+  #|   const loadPlaywright = () => {
+  #|     const candidates = [];
+  #|     if (process.env.PLAYWRIGHT_MODULE_PATH) candidates.push(process.env.PLAYWRIGHT_MODULE_PATH);
+  #|     candidates.push('playwright', 'playwright-core');
+  #|     const home = os.homedir();
+  #|     candidates.push(
+  #|       path.join(home, '.local', 'share', 'mise', 'installs', 'playwright', 'latest', 'node_modules', 'playwright'),
+  #|       path.join(home, '.local', 'share', 'mise', 'installs', 'playwright', 'latest', 'node_modules', 'playwright-core'),
+  #|     );
+  #|     try {
+  #|       const npmRoot = cp.execSync('npm root -g', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  #|       if (npmRoot) candidates.push(path.join(npmRoot, 'playwright'), path.join(npmRoot, 'playwright-core'));
+  #|     } catch (_) {}
+  #|     for (const c of candidates) {
+  #|       try { const mod = require(c); if (mod && mod.chromium) return mod; } catch (_) {}
+  #|     }
+  #|     throw new Error('Playwright Node package not found');
+  #|   };
+  #|   const resolveChromiumExe = (pw) => {
+  #|     try { const exe = pw.chromium.executablePath(); if (exe && fs.existsSync(exe)) return exe; } catch (_) {}
+  #|     const home = os.homedir();
+  #|     const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, path.join(home, '.cache', 'ms-playwright'), path.join(home, '.cache', 'scrapling-browsers')].filter(Boolean);
+  #|     for (const root of roots) {
+  #|       if (!fs.existsSync(root)) continue;
+  #|       for (const e of fs.readdirSync(root).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
+  #|         for (const sub of ['chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
+  #|           const full = path.join(root, e, sub);
+  #|           if (fs.existsSync(full)) return full;
+  #|         }
+  #|       }
+  #|     }
+  #|     return undefined;
+  #|   };
+  #|   (async () => {
+  #|     const fixtures = JSON.parse(fixturesJson);
+  #|     const results = [];
+  #|     let browser = null;
+  #|     try {
+  #|       const pw = loadPlaywright();
+  #|       try { browser = await pw.chromium.launch({ headless: true }); } catch (_) {
+  #|         const executablePath = resolveChromiumExe(pw);
+  #|         browser = await pw.chromium.launch(executablePath ? { headless: true, executablePath } : { headless: true });
+  #|       }
+  #|       for (const name of fixtures) {
+  #|         const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  #|         await ctx.addInitScript(() => {
+  #|           window.__seluneCspViolations = [];
+  #|           document.addEventListener('securitypolicyviolation', (e) => {
+  #|             window.__seluneCspViolations.push(`${e.violatedDirective || 'csp'}:${e.blockedURI || 'inline'}`);
+  #|           });
+  #|         });
+  #|         const page = await ctx.newPage();
+  #|         await page.goto(`${baseUrl}/${name}`, { waitUntil: 'networkidle' });
+  #|         await page.waitForTimeout(80);
+  #|         const snap = await page.evaluate(() => {
+  #|           const details = [];
+  #|           const pushDetail = (msg) => { if (details.length < 16) details.push(msg); };
+  #|           const docIdCounts = new Map();
+  #|           for (const el of document.querySelectorAll('[id]')) {
+  #|             const id = el.getAttribute('id');
+  #|             if (!id) continue;
+  #|             docIdCounts.set(id, (docIdCounts.get(id) || 0) + 1);
+  #|           }
+  #|           let duplicateDomIds = 0;
+  #|           for (const [id, cnt] of docIdCounts.entries()) {
+  #|             if (cnt > 1) { duplicateDomIds++; pushDetail(`dup-id:#${id}(x${cnt})`); }
+  #|           }
+  #|           const cspList = Array.isArray(window.__seluneCspViolations) ? window.__seluneCspViolations : [];
+  #|           const svgs = Array.from(document.querySelectorAll('.svg-viewport svg'));
+  #|           let svgCount = 0, reflowSvgCount = 0, textCount = 0, badViewboxCount = 0, nonUniformAspectCount = 0;
+  #|           let shrunkReflowSvgCount = 0, tinyTextCount = 0, svgTextOverlaps = 0, svgClippedTexts = 0, brokenSvgRefs = 0, missingRoleOrTitle = 0;
+  #|           let minSvgScale = Infinity, minEffectiveFontPx = Infinity;
+  #|           const urlAttrs = ['marker-start', 'marker-mid', 'marker-end', 'fill', 'stroke', 'clip-path', 'mask', 'filter', 'style'];
+  #|           const urlRe = /url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g;
+  #|           for (let idx = 0; idx < svgs.length; idx++) {
+  #|             const svg = svgs[idx];
+  #|             svgCount++;
+  #|             const isReflow = svg.getAttribute('data-sf-reflow') === '1';
+  #|             if (isReflow) reflowSvgCount++;
+  #|             const vbRaw = svg.getAttribute('viewBox') || '';
+  #|             const vbNums = vbRaw.trim().split(/[\s,]+/).map(Number);
+  #|             const vbOk = vbNums.length === 4 && vbNums.every(Number.isFinite) && vbNums[2] > 0 && vbNums[3] > 0;
+  #|             const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+  #|             const ctmOk = Boolean(ctm && Number.isFinite(ctm.a) && Number.isFinite(ctm.d) && ctm.a > 0 && ctm.d > 0);
+  #|             if (!vbOk || !ctmOk) { badViewboxCount++; pushDetail(`bad-viewbox`); }
+  #|             else {
+  #|               const scale = Math.min(ctm.a, ctm.d);
+  #|               if (scale < minSvgScale) minSvgScale = scale;
+  #|               if (Math.abs(ctm.a - ctm.d) >= 0.01) { nonUniformAspectCount++; pushDetail(`aspect`); }
+  #|               if (isReflow && (ctm.a < 0.99 || ctm.d < 0.99)) { shrunkReflowSvgCount++; pushDetail(`reflow-scale=${scale.toFixed(3)}`); }
+  #|             }
+  #|             const titleEl = svg.querySelector('title');
+  #|             if (svg.getAttribute('role') !== 'img' || !(titleEl && (titleEl.textContent || '').trim().length > 0)) missingRoleOrTitle++;
+  #|             const svgIdSet = new Set();
+  #|             const svgNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
+  #|             for (const n of svgNodes) { const nid = n.getAttribute('id'); if (nid) svgIdSet.add(nid); }
+  #|             const checkRef = (refId, kind) => { if (refId && !svgIdSet.has(refId)) { brokenSvgRefs++; pushDetail(`broken ${kind}=#${refId}`); } };
+  #|             for (const n of svgNodes) {
+  #|               for (const attr of urlAttrs) {
+  #|                 const val = n.getAttribute(attr);
+  #|                 if (!val || !val.includes('#')) continue;
+  #|                 urlRe.lastIndex = 0; let m;
+  #|                 while ((m = urlRe.exec(val)) !== null) checkRef(m[1], attr);
+  #|               }
+  #|               for (const hAttr of ['href', 'xlink:href']) { const hv = n.getAttribute(hAttr); if (hv && hv.startsWith('#')) checkRef(hv.slice(1), hAttr); }
+  #|               for (const aAttr of ['aria-labelledby', 'aria-describedby']) { const av = n.getAttribute(aAttr); if (av) for (const tok of av.trim().split(/\s+/)) checkRef(tok, aAttr); }
+  #|             }
+  #|             const svgRect = svg.getBoundingClientRect();
+  #|             const sfBoxMap = new Map();
+  #|             for (const boxEl of svg.querySelectorAll('[data-sf-id]')) { const sid = boxEl.getAttribute('data-sf-id'); if (sid) sfBoxMap.set(sid, boxEl.getBoundingClientRect()); }
+  #|             const textBoxes = [];
+  #|             for (const t of svg.querySelectorAll('text')) {
+  #|               const tcs = getComputedStyle(t);
+  #|               const label = (t.textContent || '').trim();
+  #|               if (!label) continue;
+  #|               const tr = t.getBoundingClientRect();
+  #|               if (tr.width <= 0 || tr.height <= 0) continue;
+  #|               textCount++;
+  #|               const compPx = parseFloat(tcs.fontSize) || 0;
+  #|               const tCtm = typeof t.getScreenCTM === 'function' ? t.getScreenCTM() : ctm;
+  #|               const effPx = compPx * (tCtm ? Math.hypot(tCtm.a, tCtm.b) : 1);
+  #|               if (effPx < minEffectiveFontPx) minEffectiveFontPx = effPx;
+  #|               if (effPx < 11.5) { tinyTextCount++; pushDetail(`tiny=${effPx.toFixed(2)}px`); }
+  #|               const clippedOuter = tr.left < svgRect.left - 2.0 || tr.right > svgRect.right + 2.0 || tr.top < svgRect.top - 2.0 || tr.bottom > svgRect.bottom + 2.0;
+  #|               let clippedInner = false;
+  #|               const inId = t.getAttribute('data-sf-in');
+  #|               if (inId && sfBoxMap.has(inId)) {
+  #|                 const br = sfBoxMap.get(inId);
+  #|                 clippedInner = tr.left < br.left - 2.0 || tr.right > br.right + 2.0 || tr.top < br.top - 2.0 || tr.bottom > br.bottom + 2.0;
+  #|               }
+  #|               if (clippedOuter || clippedInner) { svgClippedTexts++; pushDetail(`clipped '${label}'`); }
+  #|               textBoxes.push({ el: t, rect: tr, label });
+  #|             }
+  #|             for (let i = 0; i < textBoxes.length; i++) {
+  #|               for (let j = i + 1; j < textBoxes.length; j++) {
+  #|                 const a = textBoxes[i], b = textBoxes[j];
+  #|                 if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+  #|                 const ox = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+  #|                 const oy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+  #|                 if (ox > 1.0 && oy > 1.0) { svgTextOverlaps++; pushDetail(`overlap`); }
+  #|               }
+  #|             }
+  #|           }
+  #|           return {
+  #|             svg_count: svgCount, reflow_svg_count: reflowSvgCount, text_count: textCount,
+  #|             bad_viewbox_count: badViewboxCount, non_uniform_aspect_count: nonUniformAspectCount,
+  #|             shrunk_reflow_svg_count: shrunkReflowSvgCount,
+  #|             min_svg_scale: Number.isFinite(minSvgScale) ? minSvgScale : 1.0,
+  #|             min_effective_font_px: Number.isFinite(minEffectiveFontPx) ? minEffectiveFontPx : 0.0,
+  #|             tiny_text_count: tinyTextCount, svg_text_overlaps: svgTextOverlaps,
+  #|             svg_clipped_texts: svgClippedTexts, duplicate_dom_ids: duplicateDomIds,
+  #|             broken_svg_refs: brokenSvgRefs, csp_violations: cspList.length,
+  #|             missing_role_or_title: missingRoleOrTitle, details,
+  #|           };
+  #|         });
+  #|         results.push({ page: name, svg_visual: snap });
+  #|         await ctx.close();
+  #|       }
+  #|     } catch (err) {
+  #|       results.push({ fatal_error: err && err.stack ? err.stack : String(err) });
+  #|     } finally {
+  #|       if (browser) { try { await browser.close(); } catch (_) {} }
+  #|     }
+  #|     onDone(JSON.stringify(results));
+  #|   })();
+  #| }
+
+///|
+extern "js" fn exit_process(code : Int32) -> Unit =
   #| (code) => { process.exit(code); }

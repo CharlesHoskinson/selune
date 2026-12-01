@@ -6,19 +6,33 @@ import {
 }
 
 // Values
+pub const DEFAULT_SCOPE_MEMORY_MB : Int32 = 12_288
+
+pub const DEFAULT_SCOPE_SWAP_MB : Int32 = 2_048
+
 pub const DEFAULT_TASKS_MAX : Int32 = 256
 
 pub const DEFAULT_TIMEOUT_MS : Int32 = 120_000
+
+pub const MAX_SCOPE_MEMORY_MB : Int32 = 131_072
+
+pub const MAX_SCOPE_SWAP_MB : Int32 = 16_384
 
 pub const MAX_TASKS_MAX : Int32 = 2048
 
 pub const MAX_TIMEOUT_MS : Int32 = 1_800_000
 
+pub const MIN_SCOPE_MEMORY_MB : Int32 = 64
+
 pub const MIN_TASKS_MAX : Int32 = 64
 
 pub const MIN_TIMEOUT_MS : Int32 = 1_000
 
+pub fn aggregate_scratch_accounting(Array[CellRecord]) -> (Int64, Int64, Int64)
+
 pub fn build_cas_land_args(String, String, String) -> Array[String]
+
+pub fn build_cell_completion_record(CellRecord, ScratchAccounting, Int64) -> Result[CellCompletionRecord, CellError]
 
 pub fn build_cow_seed_args(String, String) -> Array[String]
 
@@ -56,6 +70,10 @@ pub fn json_opt_str(String?) -> String
 
 pub fn json_str(String) -> String
 
+pub fn json_str_array(Array[String]) -> String
+
+pub fn materialize_systemd_scope_script(SystemdScopeScriptSpec) -> Result[MaterializedScopeScript, CellError]
+
 pub fn needs_collector_takeover(CellRecord, String, Int64) -> Bool
 
 pub fn parse_tasks_max(String) -> Result[Int32, CellError]
@@ -71,6 +89,14 @@ pub fn reconcile(CellRegistry, CellRole, HostInventory, Bool) -> Result[Array[Re
 pub fn reference_transaction_hook_script() -> String
 
 pub fn validate_cell_path(String, String, String, Bool) -> Result[Unit, CellError]
+
+pub fn validate_direct_systemd_run_arg(String) -> Result[Unit, CellError]
+
+pub fn validate_direct_systemd_run_argv(Array[String]) -> Result[Unit, CellError]
+
+pub fn validate_direct_systemd_run_command(String) -> Result[Unit, CellError]
+
+pub fn validate_rm_command(String) -> Result[Unit, CellError]
 
 pub fn validate_tasks_max(Int32) -> Result[Int32, CellError]
 
@@ -100,6 +126,18 @@ pub(all) struct BatchConvergenceResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CellCompletionRecord {
+  cell : String
+  task : String
+  state : CellState
+  candidate : String?
+  completed_ms : Int64
+  scratch : ScratchAccounting
+  cleanup_commands : Array[String]
+}
+pub fn CellCompletionRecord::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CellError {
   CellNotFound(String)
   CellAlreadyExists(String)
@@ -121,6 +159,9 @@ pub(all) enum CellError {
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
   LiveCellsActive(String)
+  UnsafeSystemdArg(reason~ : String)
+  UnsafeRmCommand(reason~ : String)
+  InvalidScratchAccounting(reason~ : String)
   UsageError(String)
 }
 
@@ -147,6 +188,7 @@ pub(all) struct CellRecord {
   sealed_ms : Int64?
   reclaimed_ms : Int64?
   disk_bytes : Int64
+  scratch_accounting : ScratchAccounting?
   collector_owner : String?
   collector_fence : Int64
   collector_lease_expires_ms : Int64
@@ -179,14 +221,14 @@ pub fn CellRegistry::is_healthy(Self) -> Bool
 pub fn CellRegistry::is_lease_live(Self, CellRecord) -> Bool
 pub fn CellRegistry::mark_abandoned(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::mark_cgroup_observed(Self, CellRole, String, Int64) -> Result[CellRecord, CellError]
-pub fn CellRegistry::mark_reclaimed(Self, CellRole, String, Int64, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::mark_reclaimed(Self, CellRole, String, Int64, Int64, String, scratch? : ScratchAccounting?) -> Result[CellRecord, CellError]
 pub fn CellRegistry::new(HubConfig, Int64, String) -> Self
 pub fn CellRegistry::renew_lease(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::seal_cell(Self, CellRole, String, Int64, Int64, CgroupObservation, String?, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::set_debug_hold(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::set_healthy(Self, Bool) -> Unit
 pub fn CellRegistry::start_running(Self, CellRole, String, Int64, cgroup_observed? : Bool) -> Result[CellRecord, CellError]
-pub fn CellRegistry::submit_cell(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::submit_cell(Self, CellRole, String, Int64, String, scratch? : ScratchAccounting?) -> Result[CellRecord, CellError]
 pub fn CellRegistry::total_disk_bytes(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
@@ -294,6 +336,14 @@ pub(all) struct LiveRoots {
 }
 pub fn LiveRoots::is_cell_protected(Self, String) -> Bool
 pub fn LiveRoots::is_ref_protected(Self, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterializedScopeScript {
+  script_path : String
+  script_body : String
+  argv : Array[String]
+  command_line : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MergeTreeOutcome {
@@ -452,6 +502,21 @@ pub(all) struct SandboxPolicy {
 pub fn SandboxPolicy::default() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ScratchAccounting {
+  created_paths : Array[String]
+  bytes_created : Int64
+  bytes_freed : Int64
+  retained_deliverables : Array[String]
+}
+pub fn ScratchAccounting::cleanup_commands(Self) -> Result[Array[String], CellError]
+pub fn ScratchAccounting::deleted_paths(Self) -> Array[String]
+pub fn ScratchAccounting::empty() -> Self
+pub fn ScratchAccounting::net_retained_bytes(Self) -> Int64
+pub fn ScratchAccounting::new(Array[String], Int64, Int64, Array[String]) -> Result[Self, CellError]
+pub fn ScratchAccounting::to_json(Self) -> String
+pub fn ScratchAccounting::validate(Self) -> Result[Unit, CellError]
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SupervisorHandle {
   cell_id : String
   pid : Int32
@@ -467,6 +532,31 @@ pub fn SupervisorMap::active_count(Self) -> Int32
 pub fn SupervisorMap::attach(Self, SupervisorHandle) -> Result[Unit, CellError]
 pub fn SupervisorMap::detach(Self, String) -> SupervisorHandle?
 pub fn SupervisorMap::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SystemdScopeLimits {
+  memory_max_mb : Int32
+  memory_swap_max_mb : Int32
+  tasks_max : Int32?
+  cpu_quota_pct : Int32?
+}
+pub fn SystemdScopeLimits::default() -> Self
+pub fn SystemdScopeLimits::git_job() -> Self
+pub fn SystemdScopeLimits::validate(Self) -> Result[Self, CellError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SystemdScopeScriptSpec {
+  script_path : String
+  unit_name : String?
+  limits : SystemdScopeLimits
+  working_dir : String?
+  source_agent_env : Bool
+  agent_env_path : String?
+  env_vars : Array[(String, String)]
+  body_lines : Array[String]
+  cleanup_literal_paths : Array[String]
+}
+pub fn SystemdScopeScriptSpec::new(String, Array[String], limits? : SystemdScopeLimits, unit_name? : String?, working_dir? : String?, source_agent_env? : Bool, agent_env_path? : String?, env_vars? : Array[(String, String)], cleanup_literal_paths? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ValidationOutcome {

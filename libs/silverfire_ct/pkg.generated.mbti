@@ -1,0 +1,156 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/silverfire_ct"
+
+import {
+  "hoskinson/agentic_crypto_core",
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_MAX_ABS_T_MILLI : Int64 = 4500
+
+pub const DEFAULT_MIN_LEAKY_CONTROL_T_MILLI : Int64 = 10000
+
+pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy) -> CtSuiteReport
+
+pub fn build_interleaved_schedule(Int32, UInt64) -> FixedArray[Byte]
+
+pub fn check_target_ct_supported(@agentic_crypto_types.TargetArch) -> @agentic_crypto_core.EvidenceCheckStatus
+
+pub fn compute_welch_t(FixedArray[Byte], FixedArray[UInt64], crop_percentile? : Int32) -> WelchTResult
+
+pub fn crop_p95(FixedArray[UInt64]) -> UInt64
+
+pub fn crop_percentile_cutoff(FixedArray[UInt64], Int32) -> UInt64
+
+pub fn evaluate_measurement_passed(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64) -> Bool
+
+pub fn format_milli_i64(Int64) -> String
+
+pub fn is_target_ct_supported(@agentic_crypto_types.TargetArch) -> Bool
+
+pub fn suite_report_to_json(CtSuiteReport) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CtAuditMetadata {
+  tuple : @agentic_crypto_core.ConstantTimeTuple
+  leakage_model : @agentic_crypto_core.LeakageModel
+  branch_tool_name : String
+  branch_leak_count : Int32
+  branch_notes : String
+  checked_instructions : Array[String]
+  flagged_instructions : Array[String]
+  tool_limitations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtBatchConfig {
+  samples_per_class : Int32
+  warmup_iters : Int32
+  crop_percentile : Int32
+  inner_reps : Int32
+  seed : UInt64
+  max_abs_t_milli : Int64
+  min_leaky_control_t_milli : Int64
+  pin_to_current_cpu : Bool
+}
+pub fn CtBatchConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtHardwareMetadata {
+  hostname : String
+  arch : String
+  kernel_release : String
+  timer_source : String
+  timer_freq_hz : UInt64
+  hwcap_dit : Bool
+  pstate_dit : Int32
+  pinned_cpu : Int32
+  cpu_features : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtMeasurementReport {
+  spec : CtWorkloadSpec
+  wall_ns : UInt64
+  stats : WelchTResult
+  passed : Bool
+  sink_acc : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtSuiteReport {
+  config : CtBatchConfig
+  hardware : CtHardwareMetadata
+  clean_baseline : CtMeasurementReport
+  leaky_control : CtMeasurementReport
+  workloads : Array[CtMeasurementReport]
+  max_workload_name : String
+  max_workload_abs_t_milli : Int64
+  min_workload_cropped_samples : Int64
+  receipt : @agentic_crypto_core.ConstantTimeEvidenceReceipt
+  policy : @agentic_crypto_core.ConstantTimeGatePolicy
+  verdict : @agentic_crypto_core.ConstantTimeGateVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtWorkloadRole {
+  CleanBaseline
+  LeakyPositiveControl
+  CandidatePrimitive
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtWorkloadSpec {
+  name : String
+  description : String
+  role : CtWorkloadRole
+  inner_reps : Int32
+}
+
+pub struct SplitMix64 {
+  // private fields
+}
+pub fn SplitMix64::new(UInt64) -> Self
+pub fn SplitMix64::next_bounded(Self, Int32) -> Int32
+pub fn SplitMix64::next_u64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WelchTResult {
+  raw_samples : Int64
+  cropped_samples : Int64
+  crop_percentile : Int32
+  p95_cutoff : UInt64
+  n0 : Int64
+  n1 : Int64
+  mean0 : Double
+  mean1 : Double
+  var0 : Double
+  var1 : Double
+  stddev0 : Double
+  stddev1 : Double
+  t_stat : Double
+  t_milli : Int64
+  abs_t_milli : Int64
+  abs_t_milli_ceil : Int64
+  abs_t_milli_floor : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub struct WelfordStats {
+  // private fields
+}
+pub fn WelfordStats::count(Self) -> Int64
+pub fn WelfordStats::mean(Self) -> Double
+pub fn WelfordStats::new() -> Self
+pub fn WelfordStats::push(Self, Double) -> Unit
+pub fn WelfordStats::stddev(Self) -> Double
+pub fn WelfordStats::variance(Self) -> Double
+
+// Type aliases
+
+// Traits

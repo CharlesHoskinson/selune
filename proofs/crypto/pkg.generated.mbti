@@ -1,0 +1,171 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_crypto_proofs"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SPEC_P256_N_M0INV : UInt64 = 0xCCD1_C8AA_EE00_BC4F
+
+pub const SPEC_P256_P_M0INV : UInt64 = 0x0000_0000_0000_0001
+
+pub const SPEC_SECP256K1_N_M0INV : UInt64 = 0x4B0D_FF66_5588_B13F
+
+pub const SPEC_SECP256K1_N_M0INV32 : UInt64 = 0x5588_B13F
+
+pub const SPEC_SECP256K1_P_C : UInt64 = 0x1_0000_03D1
+
+pub fn admit_canonical_frame_budget(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn admit_gas_step(Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn admit_ordered_cursor_commit(Int64, Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn admit_weighted_credit(Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn advance_ticket_fence(Int64) -> (Bool, Int64)
+
+pub fn charge_gas_exact(Int64, Int64) -> (Bool, Int64)
+
+pub fn check_ticket_fence(Int64, Int64, Int64, Int64) -> Bool
+
+pub fn ecdsa_ct_lookup_window_bound(UInt64, UInt64) -> (Bool, UInt64)
+
+pub fn ecdsa_der_length_cursor_guard(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn ecdsa_low_s_select_bound(Int64, Int64, Int64) -> (Int64, Bool)
+
+pub fn ecdsa_mul977_u32_split(UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_radix32_bit_step(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_retry_idx_fence_guard(Int64, Int64) -> (Bool, Int64)
+
+pub fn ecdsa_secp256k1_fold_carry_bound(UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_shift_adc_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_shift_mac_u32_in_u64(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_shift_sbb_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_p256_mul_spec(SpecFe9, SpecFe9) -> SpecFe9
+
+pub fn fe9_p256_solinas_col_bound(Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn fe9_p256_solinas_reduce(FixedArray[UInt64]) -> SpecFe9
+
+pub fn fe9_p256_solinas_reduce_u512(SpecU512) -> SpecFe9
+
+pub fn fe9_schoolbook_d17(SpecFe9, SpecFe9) -> FixedArray[UInt64]
+
+pub fn fe9_secp256k1_carry_bound_check(SpecFe9, SpecFe9) -> (Bool, UInt64)
+
+pub fn fe9_secp256k1_fold261_step_bound(UInt64, UInt64, UInt64, UInt64) -> UInt64
+
+pub fn fe9_secp256k1_fold_limbs(FixedArray[UInt64]) -> SpecFe9
+
+pub fn fe9_secp256k1_mul_spec(SpecFe9, SpecFe9) -> SpecFe9
+
+pub fn fe9_secp256k1_schoolbook_max_bound(UInt64, UInt64) -> UInt64
+
+pub fn low_s_canonical_involution_bound(Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn low_s_canonical_spec(SpecU256, SpecU256, SpecU256) -> (SpecU256, Bool)
+
+pub fn low_s_negate_spec(SpecU256, SpecU256) -> SpecU256
+
+pub fn mont_cios_mac32_no_overflow(UInt64, UInt64, UInt64, UInt64) -> UInt64
+
+pub fn mont_from_normal_spec(SpecU256, SpecU256, SpecU256, UInt64) -> SpecU256
+
+pub fn mont_mul_u256_spec(SpecU256, SpecU256, SpecU256, UInt64) -> SpecU256
+
+pub fn mont_reduce_u512_spec(SpecU512, SpecU256, SpecU256, UInt64) -> SpecU256
+
+pub fn mont_to_normal_spec(SpecU256, SpecU256, UInt64) -> SpecU256
+
+pub fn reduce_limb26_carry_bound(Int64, Int64) -> (Int64, Int64)
+
+pub fn release_weighted_credit(Int64, Int64) -> (Bool, Int64)
+
+pub fn spec_fe9_from_u256(SpecU256) -> SpecFe9
+
+pub fn spec_fe9_to_u256(SpecFe9) -> SpecU256
+
+pub fn spec_p256_half_n() -> SpecU256
+
+pub fn spec_p256_n() -> SpecU256
+
+pub fn spec_p256_n_mont_r() -> SpecU256
+
+pub fn spec_p256_n_mont_r2() -> SpecU256
+
+pub fn spec_p256_p() -> SpecU256
+
+pub fn spec_p256_p_mont_r() -> SpecU256
+
+pub fn spec_p256_p_mont_r2() -> SpecU256
+
+pub fn spec_secp256k1_half_n() -> SpecU256
+
+pub fn spec_secp256k1_n() -> SpecU256
+
+pub fn spec_secp256k1_n_c() -> SpecU256
+
+pub fn spec_secp256k1_n_mont_r2() -> SpecU256
+
+pub fn spec_secp256k1_p() -> SpecU256
+
+pub fn spec_u256_mul_wide(SpecU256, SpecU256) -> SpecU512
+
+pub fn spec_u256_one() -> SpecU256
+
+pub fn spec_u256_zero() -> SpecU256
+
+pub fn stale_ticket_rejected_after_advance(Int64, Int64, Int64) -> Bool
+
+pub fn ticket_fence_chain_strict(Int64, Int64, Int64) -> Bool
+
+pub fn widening_adc_limb26(Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn widening_adc_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn widening_mac_limb26(Int64, Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn widening_sbb_limb26(Int64, Int64, Int64) -> (Int64, Int64)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecFe9 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+  l4 : UInt64
+  l5 : UInt64
+  l6 : UInt64
+  l7 : UInt64
+  l8 : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecU256 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecU512 {
+  lo : SpecU256
+  hi : SpecU256
+}
+
+// Type aliases
+
+// Traits

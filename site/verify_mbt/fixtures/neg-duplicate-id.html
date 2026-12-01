@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <title>Negative Control 4: Duplicate DOM ID</title>
+</head>
+<body>
+  <div class="svg-viewport">
+    <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 200 80" width="200" height="80" data-sf-reflow="1">
+      <title id="dup-node-id">First Diagram</title>
+      <text x="20" y="45" font-size="14" fill="#f8fafc">First</text>
+    </svg>
+    <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 200 80" width="200" height="80" data-sf-reflow="1">
+      <title id="dup-node-id">Second Diagram</title>
+      <text x="20" y="45" font-size="14" fill="#f8fafc">Second</text>
+    </svg>
+  </div>
+</body>
+</html>

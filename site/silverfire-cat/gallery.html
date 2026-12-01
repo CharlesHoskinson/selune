@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Silverfire Algebraic &amp; Category Theory Diagrams — 2x Retina PNG Gallery</title>
+  <style>
+    :root {
+      --bg: #F4F1EA;
+      --surface: #FAF8F2;
+      --card: #FFFFFF;
+      --frame-bg: #FAF8F5;
+      --border: #D6D0C4;
+      --text: #0F172A;
+      --muted: #475569;
+      --accent: #08665E;
+      --accent-2: #035E91;
+      --badge-bg: #EFECE4;
+      --header-bg: rgba(244, 241, 234, 0.94);
+    }
+    body.midnight {
+      --bg: #070B14;
+      --surface: #0F172A;
+      --card: #111A2E;
+      --frame-bg: #0B1120;
+      --border: #263654;
+      --text: #F1F5F9;
+      --muted: #94A3B8;
+      --accent: #38E8C6;
+      --accent-2: #38BDF8;
+      --badge-bg: #16233B;
+      --header-bg: rgba(7, 11, 20, 0.94);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "STIX Two Text", Georgia, "Times New Roman", serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--header-bg);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.01em;
+    }
+    .title-block p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-style: italic;
+    }
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary {
+      background: #111827;
+      border-color: #111827;
+      color: #FAF8F2;
+    }
+    .btn-primary:hover { border-color: var(--accent); color: #FAF8F2; }
+    body.midnight .btn-primary {
+      background: #164E63;
+      border-color: #38E8C6;
+      color: #E2FFF9;
+    }
+    main {
+      max-width: 1260px;
+      margin: 28px auto 64px;
+      padding: 0 24px;
+      display: grid;
+      gap: 28px;
+    }
+    .section-heading {
+      margin: 14px 0 -8px;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.07);
+    }
+    body.midnight .card {
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .card-head {
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .card-meta { max-width: 78ch; }
+    .badge {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      color: var(--accent-2);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .card-meta h2 {
+      margin: 0 0 6px;
+      font-size: 1.2rem;
+    }
+    .card-meta p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+    .img-frame {
+      padding: 18px;
+      background: var(--frame-bg);
+      text-align: center;
+    }
+    .img-frame a {
+      display: inline-block;
+      max-width: 100%;
+    }
+    .img-frame img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: block;
+      margin: 0 auto;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.86em;
+    }
+    footer {
+      max-width: 1260px;
+      margin: 0 auto 48px;
+      padding: 0 24px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--accent-2); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-block">
+      <h1>Silverfire Category Theory &amp; Algebraic Diagrams (All 9 Presets)</h1>
+      <p>Classical <em>tikz-cd</em> &amp; Freyd string diagrams compiled from pure MoonBit (<code>libs/silverfire_cat</code>) &mdash; 2&times; Retina PNG exports in Vellum (LaTeX Paper) and Midnight (Chalkboard).</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" id="theme-toggle" type="button">Switch to Midnight</button>
+      <a class="btn" href="./adt-preview.html">ADT Universal Spotlight</a>
+      <a class="btn" href="./index.html">Open Interactive Studio &rarr;</a>
+      <a class="btn" href="../ecdsa-lab/index.html">ECDSA Lab</a>
+      <a class="btn" href="../cardano-lab/index.html">Cardano Conway Lab</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="section-heading">Flagship &mdash; MoonBit Algebraic Data Types as Classical Universal Diagrams</div>
+
+    <article class="card" data-preset="ecdsa-adt-universal">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Universal Constructions (Product, Coproduct, Equalizer) &middot; ecdsa-adt-universal</span>
+          <h2>1. MoonBit Algebraic Data Types as Universal Diagrams (Silverfire ECDSA)</h2>
+          <p>Maps MoonBit ADTs directly to Mac Lane universal diagrams: Product (&beta;/&eta;, schematic <code>Signature { r, s }</code> / repo <code>RawSignedSecp256k1</code>), Coproduct (&beta;/&eta;, schematic <code>Sig + Err</code> / repo <code>EcdsaVerifyOutcome &cong; 1 + String</code>), and Curve Equalizer <code>E_aff(&#x1D53D;&#x209A;)</code> (<code>AffinePointSecp256k1</code>/<code>P256</code>) with explicit equalizer premise <code>y&sup2; &#8728; m = (x&sup3; + ax + b) &#8728; m &rArr; &exist;! u, e &#8728; u = m</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-adt-universal-vellum.png" download="silverfire-ecdsa-adt-universal-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-adt-universal-midnight.png" download="silverfire-ecdsa-adt-universal-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-adt-universal-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-adt-universal-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-adt-universal" src="./exports/ecdsa-adt-universal-vellum.png" alt="MoonBit Algebraic Data Types as Universal Diagrams (Product, Coproduct, Equalizer)" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="ecdsa-adt-universal-counterfactual">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Counterfactual Overlay &middot; bypass-curve-equalizer &middot; ContradictoryWitness</span>
+          <h2>1b. Rejected Counterfactual &mdash; Off-Curve secp256k1 (0, 1) Factoring Through E_aff(&#x1D53D;&#x209A;)</h2>
+          <p>Candidate <code>m = (0, 1)</code> fails the secp256k1 curve equation (<code>1&sup2; = 1 &ne; 7 = 0&sup3; + 7 mod p</code>); assuming a bogus factorization <code>e &#8728; u = m</code> derives a path-congruence contradiction rejected statically with <code>CatError::ContradictoryWitness</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-adt-universal-counterfactual-vellum.png" download="silverfire-ecdsa-adt-universal-counterfactual-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-adt-universal-counterfactual-midnight.png" download="silverfire-ecdsa-adt-universal-counterfactual-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-adt-universal-counterfactual-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-adt-universal-counterfactual-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-adt-universal-counterfactual" src="./exports/ecdsa-adt-universal-counterfactual-vellum.png" alt="ECDSA ADT Universal Diagram with secp256k1 (0,1) ContradictoryWitness Counterfactual" />
+        </a>
+      </div>
+    </article>
+
+    <div class="section-heading">Domain 1 &mdash; Silverfire ECDSA (secp256k1 &amp; P-256)</div>
+
+    <article class="card" data-preset="ecdsa-smc-custody">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Substructural Freyd SMC &middot; ecdsa-smc-custody</span>
+          <h2>2. ECDSA 8-Stage Custody Signing SMC (secp256k1)</h2>
+          <p>Lifted directly from <code>libs/protocol_vocab/ecdsa_pipeline.mbt</code>: tracks an elliptic-curve signing request through eight ordered stages, locking private keys and RFC 6979 ephemeral nonces onto single-use linear wires while ordered effect rails isolate custody side effects.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-smc-custody-vellum.png" download="silverfire-ecdsa-smc-custody-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-smc-custody-midnight.png" download="silverfire-ecdsa-smc-custody-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-smc-custody-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-smc-custody-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-smc-custody" src="./exports/ecdsa-smc-custody-vellum.png" alt="ECDSA 8-Stage Custody Signing SMC (secp256k1)" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="ecdsa-smc-custody-counterfactual">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Counterfactual Overlay &middot; illegal-copy-k &middot; IllegalCopy</span>
+          <h2>2b. Rejected Counterfactual &mdash; Illegal &Delta; Copy on Linear Nonce k</h2>
+          <p>Applying a Cartesian copy spider &Delta; to linear secret <code>EphemeralK</code> is statically rejected with <code>CatError::IllegalCopy</code> (Quint mutant M1: <code>invSingleDigestPerNonce</code>) without mutating the accepted semantic digest.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-smc-custody-counterfactual-vellum.png" download="silverfire-ecdsa-smc-custody-counterfactual-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-smc-custody-counterfactual-midnight.png" download="silverfire-ecdsa-smc-custody-counterfactual-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-smc-custody-counterfactual-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-smc-custody-counterfactual-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-smc-custody-counterfactual" src="./exports/ecdsa-smc-custody-counterfactual-vellum.png" alt="ECDSA Custody SMC with IllegalCopy Counterfactual" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="ecdsa-projective-rcb">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Commutative &amp; Non-Commuting Squares &middot; ecdsa-projective-rcb</span>
+          <h2>3. Projective RCB Refinement (L3) &amp; Two-Field Set-Map Crossing</h2>
+          <p>Contrasts complete homogeneous Renes&ndash;Costello&ndash;Batina addition commuting via the projective-class quotient <code>&pi; : C* &#x21A0; E(&#x1D53D;&#x209A;) = E_aff(&#x1D53D;&#x209A;) &cup; {O}</code> (prime field <code>char &ne; 2, 3</code>, <code>NoTwoTorsion</code>) against an evidenced Amethyst non-commuting witness proving <code>can_p mod n</code> from <code>&#x1D53D;&#x2087;&#x2089;</code> to <code>&#x1D53D;&#x2086;&#x2087;</code> is a Set-map, not additive.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-projective-rcb-vellum.png" download="silverfire-ecdsa-projective-rcb-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-projective-rcb-midnight.png" download="silverfire-ecdsa-projective-rcb-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-projective-rcb-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-projective-rcb-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-projective-rcb" src="./exports/ecdsa-projective-rcb-vellum.png" alt="Projective RCB Refinement and Two-Field Set-Map Crossing" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="ecdsa-verify-lows">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Commutative Square &amp; Low-S Quotient Section &middot; ecdsa-verify-lows</span>
+          <h2>4. ECDSA Verification Square (L1) &amp; C<sub>2</sub> Low-S Section (L2)</h2>
+          <p>Under <code>s &ne; 0</code> and <code>Q = [d]G</code>, signing <code>sk = z + rd</code> commutes with <code>[z/s]G + [r/s]Q = [k]G</code> (<code>ecdsa_sign_verify_correct</code>), paired with the canonical <code>StrictLowS</code> section <code>j</code> at fixed <code>(Q, z, r)</code> and odd order <code>n &ge; 3</code>, <code>1 &le; s &lt; n</code> (<code>ecdsa_malleability_equiv</code>, <code>strict_low_s_exclusive</code>, <code>normalizeLowS_satisfies_strict_low_s</code>).</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-verify-lows-vellum.png" download="silverfire-ecdsa-verify-lows-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-verify-lows-midnight.png" download="silverfire-ecdsa-verify-lows-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-verify-lows-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-verify-lows-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-verify-lows" src="./exports/ecdsa-verify-lows-vellum.png" alt="ECDSA Verification Square and C2 Low-S Section" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="ecdsa-assurance-lanes">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Monotone Poset Assurance Functor &middot; ecdsa-assurance-lanes</span>
+          <h2>5. 5-Lane Assurance Poset &amp; Barred Evidence Wall</h2>
+          <p>Separates verified claims across five independent lanes (default-prelude pinned <code>moon prove</code>, Quint, Lean 4, Multi-Oracle/Wycheproof, Native CT) from MARS non-upgradable assumptions (<code>A1</code> ECDLP, <code>A2</code> SHA-256 CR, <code>A2b</code> SHA-256 RO, <code>A3</code> HMAC-SHA-256 PRF, <code>A4/A5</code> HW &amp; fault); the Evidence Wall bars upward upgrading from <code>NonUpgradable</code>/<code>Unsupported</code> to <code>Proved</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/ecdsa-assurance-lanes-vellum.png" download="silverfire-ecdsa-assurance-lanes-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/ecdsa-assurance-lanes-midnight.png" download="silverfire-ecdsa-assurance-lanes-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/ecdsa-assurance-lanes-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/ecdsa-assurance-lanes-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="ecdsa-assurance-lanes" src="./exports/ecdsa-assurance-lanes-vellum.png" alt="ECDSA 5-Lane Assurance Poset and Barred Boundaries" />
+        </a>
+      </div>
+    </article>
+
+    <div class="section-heading">Domain 2 &mdash; Schnorr / &Sigma;-Protocols &amp; Fiat-Shamir</div>
+
+    <article class="card" data-preset="schnorr-sigma-fork">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Markov / Substructural SMC &middot; schnorr-sigma-fork</span>
+          <h2>6. Schnorr &Sigma;-Protocol + Fiat-Shamir SMC &amp; Forking Subobject</h2>
+          <p>Public commitment <code>R</code> and challenge <code>c</code> copy via Cartesian spiders <code>&Delta;<sub>R</sub></code> and <code>&Delta;<sub>c</sub></code> with aligned non-crossing leads into <code>H_FS(R, m)</code> and <code>respond(r + cx)</code>, while secret witness <code>x</code> and nonce <code>r</code> stay linear; on the distinct-challenge subobject <code>ForkSub(c<sub>1</sub> &ne; c<sub>2</sub>) &#8618; T &times;<sub>R</sub> T</code> (excluding diagonal <code>c<sub>1</sub> = c<sub>2</sub></code>), <code>(c<sub>1</sub> &minus; c<sub>2</sub>)<sup>&minus;1</sup> &isin; &#x1D53D;<sub>q</sub><sup>&times;</sup></code> extracts <code>x = (z<sub>1</sub> &minus; z<sub>2</sub>)/(c<sub>1</sub> &minus; c<sub>2</sub>)</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/schnorr-sigma-fork-vellum.png" download="silverfire-schnorr-sigma-fork-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/schnorr-sigma-fork-midnight.png" download="silverfire-schnorr-sigma-fork-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/schnorr-sigma-fork-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/schnorr-sigma-fork-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="schnorr-sigma-fork" src="./exports/schnorr-sigma-fork-vellum.png" alt="Schnorr Sigma-Protocol and Fiat-Shamir SMC" />
+        </a>
+      </div>
+    </article>
+
+    <div class="section-heading">Domain 3 &mdash; BLS12-381 Bilinear Pairings</div>
+
+    <article class="card" data-preset="bls-bilinear-pairing">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Bilinear Tensor in Mod(&Zopf;) &middot; bls-bilinear-pairing</span>
+          <h2>7. BLS12-381 Bilinear Pairing Square &amp; PoP Key-Admission Check</h2>
+          <p>Models the pairing as the induced &Zopf;-linear homomorphism <code>&#x1EBD; : &#x1D53E;<sub>1</sub> &otimes;<sub>&Zopf;</sub> &#x1D53E;<sub>2</sub> &rarr; &#x1D53E;<sub>T</sub></code> in <code>Mod(&Zopf;)</code> (keeping element evaluations <code>e(&sigma;, g<sub>2</sub>) = e(H(m), pk)</code> in captions) alongside a separate Proof-of-Possession key-admission predicate <code>PoP(pk)</code>, with both faces honestly marked <code>(?)</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/bls-bilinear-pairing-vellum.png" download="silverfire-bls-bilinear-pairing-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/bls-bilinear-pairing-midnight.png" download="silverfire-bls-bilinear-pairing-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/bls-bilinear-pairing-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/bls-bilinear-pairing-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="bls-bilinear-pairing" src="./exports/bls-bilinear-pairing-vellum.png" alt="BLS12-381 Bilinear Pairing Square and PoP Key-Admission Check" />
+        </a>
+      </div>
+    </article>
+
+    <div class="section-heading">Domain 4 &mdash; Cardano Conway Ledger STS &amp; CIP-1694 Governance</div>
+
+    <article class="card" data-preset="conway-ledger-sts">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Freyd Effect-Rail SMC &middot; conway-ledger-sts</span>
+          <h2>8. Cardano Conway Ledger STS Monoidal Pipeline (Phase2Valid)</h2>
+          <p>Matches actual runtime <code>Phase2Valid</code> order in <code>libs/cardano_ledger/ledger.mbt:117-174</code> &amp; <code>utxo.mbt:1235</code>: <code>CERTS (DRep/Pool) &rarr; GOV (CIP-1694) &rarr; UTXOW (pre-CERTS env; calls UTXO &amp; settles fees) &rarr; Deposit Reconcile (Phase2Valid only)</code> across ordered linear rails (<code>cert_rail</code>, <code>gov_rail</code>, <code>utxo_rail</code>), while <code>Phase2Invalid</code> skips <code>CERTS</code>, <code>GOV</code>, and deposit reconcile to settle net collateral inside <code>UTXOW/UTXO</code> (<code>utxo.mbt:443</code>).</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/conway-ledger-sts-vellum.png" download="silverfire-conway-ledger-sts-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/conway-ledger-sts-midnight.png" download="silverfire-conway-ledger-sts-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/conway-ledger-sts-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/conway-ledger-sts-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="conway-ledger-sts" src="./exports/conway-ledger-sts-vellum.png" alt="Cardano Conway Ledger STS Monoidal Pipeline" />
+        </a>
+      </div>
+    </article>
+
+    <article class="card" data-preset="conway-ratify-functor">
+      <div class="card-head">
+        <div class="card-meta">
+          <span class="badge">Functor &amp; Deposit Conservation Square &middot; conway-ratify-functor</span>
+          <h2>9. Cardano Conway CIP-1694 RATIFY &rarr; ENACT &amp; Deposit Conservation</h2>
+          <p>Double-bordered state-transition categories map <code>CIP-1694-RATIFY</code> into <code>CIP-1694-ENACT</code> across both ratification and expiry generators with non-crossing nested accounting arcs; Lean 4 proves Ada conservation (<code>conway_epoch_refund_conserved</code>, L189) and deposit/refund partitioning (<code>forest_prune_single_refund</code>, L553) under explicit balance premises, while full categorical naturality squares stay honestly open <code>[?]</code>.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./exports/conway-ratify-functor-vellum.png" download="silverfire-conway-ratify-functor-vellum.png">2&times; PNG (Vellum)</a>
+          <a class="btn" href="./exports/conway-ratify-functor-midnight.png" download="silverfire-conway-ratify-functor-midnight.png">2&times; PNG (Midnight)</a>
+          <a class="btn js-open-link" href="./exports/conway-ratify-functor-vellum.png" target="_blank" rel="noopener">Open Full Size</a>
+        </div>
+      </div>
+      <div class="img-frame">
+        <a class="js-open-link" href="./exports/conway-ratify-functor-vellum.png" target="_blank" rel="noopener">
+          <img class="js-themed-img" data-base="conway-ratify-functor" src="./exports/conway-ratify-functor-vellum.png" alt="Cardano Conway CIP-1694 RATIFY to ENACT and Deposit Conservation Square" />
+        </a>
+      </div>
+    </article>
+  </main>
+
+  <footer>
+    Compiled directly from pure MoonBit (<code>libs/silverfire_cat</code>). Zero external scripts or CDNs. <a href="./index.html">Return to Interactive Category Studio</a>.
+  </footer>
+
+  <script>
+    const btn = document.getElementById("theme-toggle");
+    function applyTheme(dark) {
+      document.body.classList.toggle("midnight", dark);
+      const suffix = dark ? "midnight" : "vellum";
+      btn.textContent = dark ? "Switch to Vellum Paper" : "Switch to Midnight";
+      for (const img of document.querySelectorAll("img.js-themed-img")) {
+        const base = img.getAttribute("data-base");
+        const href = `./exports/${base}-${suffix}.png`;
+        img.setAttribute("src", href);
+        const card = img.closest("article.card");
+        if (card) {
+          for (const a of card.querySelectorAll("a.js-open-link")) {
+            a.setAttribute("href", href);
+          }
+        }
+      }
+    }
+    btn.addEventListener("click", () => {
+      applyTheme(!document.body.classList.contains("midnight"));
+    });
+  </script>
+</body>
+</html>

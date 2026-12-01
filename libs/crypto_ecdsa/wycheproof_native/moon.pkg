@@ -1,0 +1,12 @@
+supported_targets = "native"
+
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_crypto_field" @field,
+  "moonbitlang/core/json" @json,
+  "moonbitlang/x/fs" @fs,
+} for "wbtest"

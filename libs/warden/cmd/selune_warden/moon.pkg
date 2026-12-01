@@ -1,0 +1,13 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/selune_warden" @warden,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+options(
+  "native-stub": [ "warden_stub.c" ],
+)

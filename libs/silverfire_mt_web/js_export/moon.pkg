@@ -1,0 +1,16 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/silverfire_mt_web" @mt,
+  "hoskinson/agentic_crypto_codec" @codec,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

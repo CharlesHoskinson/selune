@@ -1,0 +1,27 @@
+{
+  "name": "@silverfire/crypto",
+  "version": "0.3.0",
+  "description": "Typed zero-dependency TypeScript/ESM public verification & safe multicore Web/Node SDK for Silverfire v0.3.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "ecdsa_worker_verifier.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node ./test/conformance.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

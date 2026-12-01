@@ -1,0 +1,9 @@
+=== milestone_observations 2026-11-30T23:35 | head=d7f5d8f | scope=v030_pre_3family_audit ===
+secp256k1_verify_median_us=94.17
+# Source: openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json (native median 94.1719625 us, wasm-gc 89.32 us vs OpenSSL 157.48 us) and openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json (N=20,000 dudect Admitted, max |t|=3.525 < 4.5, 0 udiv/sdiv, leaky positive control |t|=2223.464)
+
+multicore_isolation_gate_failures=0
+# Source: openspec/changes/selune-v030/verification/multicore/obligations.mars (24 rows, 0 diagnostics, 0 stale sources via ./bin/selune mars check), models/quint/silverfire_multicore.qnt (6/6 invariants, 6/6 mutants killed), libs/crypto_ffi/csrc/test_mbcrypto.c (MADV_DONTFORK fork SIGSEGV canary and PROT_NONE guard page SIGSEGV tests), and libs/silverfire_mt/ (posix_spawn+exec selune-mcw with nm zero-secret gate)
+
+halmos_twin_lint_failures=0
+# Source: skills/halmos/SKILL.md (51,640-word corpus pinned by MANIFEST.sha256), skills/halmos/lint_mbt/ (pure-MoonBit deterministic linter), mandatory fresh-context Twin-Agent workflow (<= 2 cycles, 15-point Red-Pencil Rubric), and zero-Python skills/humanizer/SKILL.md

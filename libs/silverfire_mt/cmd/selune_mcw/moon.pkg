@@ -1,0 +1,16 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/silverfire_mt" @mt,
+  "moonbitlang/core/env",
+}
+
+options(
+  "link": {
+    "native": {
+      "cc-link-flags": "-Wl,--gc-sections",
+    },
+  },
+)

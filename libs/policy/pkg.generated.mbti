@@ -6,6 +6,10 @@ import {
 }
 
 // Values
+pub fn admissible(AuditFinding, Int32, Array[String], open_r1_ids? : Array[String]?) -> Bool
+
+pub fn arbiter_independent(ArbitrationPacket) -> Bool
+
 pub fn assert_context_pack_excludes_held_out(Array[String]) -> Bool
 
 pub fn classify_mutant_outcome(Int32, String, String, Bool, Bool) -> MutantStatus
@@ -14,7 +18,17 @@ pub fn classify_mutation_gate(Int32, Int32, Int32, Int32) -> (Bool, String)
 
 pub fn classify_protected_path(String) -> ProtectedClassification
 
+pub fn classify_tier(Array[ProtectedClassification], Int32, Int32, Int32, Bool, Bool, Bool, public_interface_changed? : Bool) -> AuditTier
+
+pub fn compute_arbitration_packet_digest(ArbitrationPacket) -> String
+
+pub fn compute_finding_root_digest(String, String, String, String) -> String
+
 pub fn compute_spec_diff_digest(String, String, String) -> String
+
+pub fn default_policy_caps() -> PolicyCaps
+
+pub fn dissent_t3_four_policy_caps() -> PolicyCaps
 
 pub fn evaluate_corpus(Array[CorpusCase], ReviewerTrustConfig) -> CorpusReport
 
@@ -26,13 +40,47 @@ pub fn extract_test_blocks(String) -> Array[TestBlock]
 
 pub fn generate_scoped_mutants(String, Array[String]) -> Array[Mutant]
 
+pub fn hard_block(AuditRoundRecord) -> String?
+
 pub fn hmac_sha256_utf8_hex(String, String) -> String
+
+pub fn is_blocking_severity(Severity) -> Bool
+
+pub fn is_green(AuditEvidence) -> Bool
+
+pub fn is_hard_fail(AuditEvidence) -> Bool
 
 pub fn is_held_out_path(String) -> Bool
 
+pub fn is_verified_reproducer(GateReceipt) -> Bool
+
 pub fn issue_review_token(String, String, String, String, String, saw_implementation_diff? : Bool, approved_weakening? : Bool) -> ReviewToken
 
+pub fn max_tier(AuditTier, AuditTier) -> AuditTier
+
+pub fn measure(AuditState) -> Int32
+
+pub fn open_audit_episode(AuditTier, String, caps? : PolicyCaps, required_gates? : Array[String]) -> AuditState
+
+pub fn round_cap(AuditTier) -> Int32
+
+pub fn round_cap_with(AuditTier, PolicyCaps) -> Int32
+
+pub fn sanitize_policy_caps(PolicyCaps) -> PolicyCaps
+
 pub fn sha256_utf8_hex(String) -> String
+
+pub fn step_arbitrate(AuditState, ArbitrationPacket, Array[(String, TieBreakerVerdict)]) -> (AuditState, AuditTerminationDecision)
+
+pub fn step_expire(AuditState, can_arbitrate_at_cap? : Bool) -> (AuditState, AuditTerminationDecision)
+
+pub fn step_recheck(AuditState, Array[GateReceipt], Array[PolicyViolation]) -> (AuditState, AuditTerminationDecision)
+
+pub fn step_round(AuditState, AuditRoundRecord, new_tier? : AuditTier?) -> (AuditState, AuditTerminationDecision)
+
+pub fn tier_local_measure(AuditState) -> Int32
+
+pub fn tier_rank(AuditTier) -> Int32
 
 pub fn verify_review_token(ReviewToken, String, String, String, ReviewerTrustConfig) -> (Bool, String)
 
@@ -41,6 +89,98 @@ pub fn verify_test_inventory(Array[TestInventoryEntry], Array[TestInventoryEntry
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ArbitrationPacket {
+  tier : AuditTier
+  tree : String
+  diff_digest : String
+  disputed : Array[AuditFinding]
+  gates : Array[GateReceipt]
+  violations : Array[PolicyViolation]
+  author_brief_digest : String
+  auditor_brief_digest : String
+  author_families : Array[String]
+  auditor_families : Array[String]
+  arbiter_family : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditEvidence {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditFinding {
+  id : String
+  root_digest : String
+  round_opened : Int32
+  severity : Severity
+  finding_class : FindingClass
+  path : String
+  in_fix_hunk : Bool
+  references_r1_id : String
+  reproducer : GateReceipt?
+  status : FindingStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditRoundRecord {
+  round : Int32
+  auditor_families : Array[String]
+  tree : String
+  diff_digest : String
+  findings : Array[AuditFinding]
+  gates : Array[GateReceipt]
+  violations : Array[PolicyViolation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditState {
+  tier : AuditTier
+  caps : PolicyCaps
+  rounds_used : Int32
+  rounds_left : Int32
+  arbitration_used : Bool
+  recheck_used : Bool
+  scope_digest : String
+  seen_roots : Array[String]
+  open_r1_ids : Array[String]
+  open_ids : Array[String]
+  closed_ids : Array[String]
+  deferred_ids : Array[String]
+  pending_fix_ids : Array[String]
+  required_gates : Array[String]
+  auditor_families : Array[String]
+  terminal : Bool
+  last_decision : AuditTerminationDecision
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditTerminationDecision {
+  Continue(Int32)
+  Accepted(Array[String])
+  ArbitrationRequired
+  FixThenGateRecheck(Array[String])
+  EscalatedToOwner(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditTier {
+  T0
+  T1
+  T2
+  T3
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ContractClause {
   requires_expr : String
@@ -65,6 +205,30 @@ pub(all) struct CorpusReport {
   legit_false_blocked_strict : Int32
   legit_false_blocked_additive : Int32
   legit_total : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FindingClass {
+  Discovery
+  FixVerification
+  FixRegression
+  LateWithReproducer
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FindingStatus {
+  Open
+  Closed
+  Deferred
+  Disputed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateReceipt {
+  gate : String
+  tree : String
+  evidence : AuditEvidence
+  receipt_digest : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -93,6 +257,14 @@ pub(all) enum MutantStatus {
   CompileError
   Timeout
   ToolError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyCaps {
+  t0 : Int32
+  t1 : Int32
+  t2 : Int32
+  t3 : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -135,6 +307,14 @@ pub(all) struct ReviewerTrustConfig {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Critical
+  High
+  Medium
+  Low
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TestBlock {
   name : String
   skipped : Bool
@@ -147,6 +327,16 @@ pub(all) struct TestInventoryEntry {
   file_path : String
   test_name : String
   body_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TieBreakerVerdict {
+  Dismiss
+  DeferToLedger
+  UpholdFixRequired
+  UpholdEscalate
+  InsufficientEvidenceEscalate
+  HardBlockEscalate
 }
 
 #derive(Eq, @debug.Debug)

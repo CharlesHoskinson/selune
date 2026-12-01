@@ -317,6 +317,7 @@ pub fn CellRegistry::create_cell(
     sealed_ms: None,
     reclaimed_ms: None,
     disk_bytes: estimated_disk_bytes,
+    scratch_accounting: None,
     collector_owner: None,
     collector_fence: 0L,
     collector_lease_expires_ms: 0L,
@@ -475,6 +476,7 @@ pub fn CellRegistry::submit_cell(
   cell_id : String,
   expected_version : Int64,
   candidate_commit : String,
+  scratch? : ScratchAccounting? = None,
 ) -> Result[CellRecord, CellError] {
   if role != Supervisor {
     return Err(UnauthorizedRole(role~, action="submit_cell"))
@@ -492,7 +494,21 @@ pub fn CellRegistry::submit_cell(
   if self.now_ms >= rec.lease_expires_ms {
     return Err(LeaseExpired(cell=cell_id, expired_at=rec.lease_expires_ms, now_ms=self.now_ms))
   }
-  if rec.state == Submitted && rec.candidate == Some(candidate_commit) {
+  match scratch {
+    Some(acct) =>
+      match acct.cleanup_commands() {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    None => ()
+  }
+  let next_scratch = match scratch {
+    Some(acct) => Some(acct)
+    None => rec.scratch_accounting
+  }
+  if rec.state == Submitted &&
+    rec.candidate == Some(candidate_commit) &&
+    next_scratch == rec.scratch_accounting {
     return Ok(rec)
   }
   let cand_ref = "refs/candidates/" + cell_id
@@ -502,6 +518,7 @@ pub fn CellRegistry::submit_cell(
     state: Submitted,
     candidate: Some(candidate_commit),
     candidate_ref: Some(cand_ref),
+    scratch_accounting: next_scratch,
     updated_ms: self.now_ms,
     version: rec.version + 1L,
   }
@@ -761,6 +778,7 @@ pub fn CellRegistry::mark_reclaimed(
   expected_version : Int64,
   expected_fence : Int64,
   reason : String,
+  scratch? : ScratchAccounting? = None,
 ) -> Result[CellRecord, CellError] {
   if role != Collector {
     return Err(UnauthorizedRole(role~, action="mark_reclaimed"))
@@ -778,6 +796,18 @@ pub fn CellRegistry::mark_reclaimed(
   if rec.state != Sealed {
     return Err(InvalidTransition(cell=cell_id, from=rec.state, to=Reclaimed))
   }
+  match scratch {
+    Some(acct) =>
+      match acct.cleanup_commands() {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    None => ()
+  }
+  let next_scratch = match scratch {
+    Some(acct) => Some(acct)
+    None => rec.scratch_accounting
+  }
   let latency = @proofs.reclaim_duration_ms(
     self.now_ms,
     rec.reclaim_started_ms.unwrap_or(0L),
@@ -788,6 +818,7 @@ pub fn CellRegistry::mark_reclaimed(
     ..rec,
     state: Reclaimed,
     disk_bytes: 0L,
+    scratch_accounting: next_scratch,
     reclaimed_ms: Some(self.now_ms),
     updated_ms: self.now_ms,
     version: rec.version + 1L,

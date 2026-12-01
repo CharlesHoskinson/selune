@@ -1,0 +1,234 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/silverfire_mt_web"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_CHUNK_SIZE : Int32 = 16
+
+pub const DEFAULT_DEADLINE_MS : Int32 = 30_000
+
+pub const KERNEL_BUILD_TAG : String = "hoskinson/silverfire_mt_web@0.3.0/sfmt-v1"
+
+pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed"
+
+pub const MAX_BATCH_ITEMS : Int32 = 1_048_576
+
+pub const MAX_BUNDLE_FRAMES : Int32 = 1_048_576
+
+pub const MAX_CHUNK_SIZE : Int32 = 256
+
+pub const MAX_FRAME_BYTES : Int32 = 4194304
+
+pub const MAX_WORKERS : Int32 = 32
+
+pub const MIN_CHUNK_SIZE : Int32 = 1
+
+pub const MIN_WORKERS : Int32 = 1
+
+pub const SFMR_RECEIPT_MAGIC : UInt32 = 0x53464D52
+
+pub const SFMT_HEADER_BYTES : Int32 = 32
+
+pub const SFMT_MAGIC : UInt32 = 0x53464D54
+
+pub const SFMT_READY_PAYLOAD_BYTES : Int32 = 72
+
+pub const SFMT_VERSION : UInt16 = 1
+
+pub const VERDICT_INVALID_ITEM : Int32 = 251
+
+pub const VERDICT_INVALID_SIG : Int32 = 1
+
+pub const VERDICT_MALFORMED_CRYPTO : Int32 = 2
+
+pub const VERDICT_OK : Int32 = 0
+
+pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
+
+pub fn compute_first_error_slot(Array[MtSlotVerdict]) -> Int32
+
+pub fn decode_batch_receipt_bytes(Bytes) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn decode_chunk_request_frame(Bytes) -> Result[ChunkRequest, MtBatchError]
+
+pub fn decode_chunk_response_frame(Bytes) -> Result[ChunkResponse, MtBatchError]
+
+pub fn decode_error_frame(Bytes) -> Result[WorkerErrorFrame, MtBatchError]
+
+pub fn decode_header(Bytes) -> Result[SfmtHeader, MtBatchError]
+
+pub fn decode_ready_frame(Bytes) -> Result[ReadyHandshake, MtBatchError]
+
+pub fn decode_shutdown_frame(Bytes) -> Result[UInt64, MtBatchError]
+
+pub fn decode_verify_triple_item(Bytes) -> Result[(Bytes, Bytes, Bytes), MtBatchError]
+
+pub fn encode_batch_receipt_bytes(MtBatchReceipt) -> Result[Bytes, MtBatchError]
+
+pub fn encode_chunk_request_frame(ChunkRequest) -> Result[Bytes, MtBatchError]
+
+pub fn encode_chunk_response_frame(ChunkResponse) -> Result[Bytes, MtBatchError]
+
+pub fn encode_error_frame(WorkerErrorFrame) -> Result[Bytes, MtBatchError]
+
+pub fn encode_header(SfmtHeader) -> Result[Bytes, MtBatchError]
+
+pub fn encode_ready_frame(ReadyHandshake) -> Result[Bytes, MtBatchError]
+
+pub fn encode_shutdown_frame(UInt64) -> Bytes
+
+pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
+
+pub fn execute_chunk_frame_binary(Bytes) -> Bytes
+
+pub fn execute_chunk_frame_with(Bytes, (MtOpKind, Bytes) -> (Int32, Bytes)) -> Result[Bytes, MtBatchError]
+
+pub fn execute_chunk_with(ChunkRequest, (MtOpKind, Bytes) -> (Int32, Bytes)) -> ChunkResponse
+
+pub fn execute_item_builtin(MtOpKind, Bytes) -> (Int32, Bytes)
+
+pub fn is_builtin_op_supported(MtOpKind) -> Bool
+
+pub fn kernel_build_digest() -> Bytes
+
+pub fn kernel_table_digest() -> Bytes
+
+pub fn merge_chunk_response_frames(UInt64, MtOpKind, Int32, Int32, Int32, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn merge_response_bundle_binary(Bytes) -> Bytes
+
+pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn run_batch_serial_with(MtOpKind, Array[Bytes], (MtOpKind, Bytes) -> (Int32, Bytes), epoch? : UInt64) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn verify_ready_handshake(ReadyHandshake, Bytes, Bytes) -> Result[Unit, MtBatchError]
+
+pub fn worker_warmup_ready_frame(UInt64, UInt32, UInt32) -> Result[Bytes, MtBatchError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkRequest {
+  epoch : UInt64
+  op : MtOpKind
+  start_slot : Int32
+  items : Array[Bytes]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkResponse {
+  epoch : UInt64
+  op : MtOpKind
+  start_slot : Int32
+  verdicts : Array[MtSlotVerdict]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtBatchConfig {
+  workers : Int32
+  chunk_size : Int32
+  deadline_ms : Int32
+  worker_bin : String
+}
+pub fn MtBatchConfig::default(workers? : Int32, chunk_size? : Int32, deadline_ms? : Int32, worker_bin? : String) -> Self
+pub fn MtBatchConfig::validate(Self) -> Result[Self, MtBatchError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtBatchError {
+  InvalidConfig(String)
+  SpawnFailed(String)
+  HandshakeMismatch(String)
+  WorkerLost(Int32, Int32, Int32)
+  DeadlineExceeded(Int32)
+  ProtocolError(String)
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtBatchReceipt {
+  workers_used : Int32
+  chunk_size : Int32
+  epoch : UInt64
+  item_count : Int32
+  first_error_slot : Int32
+  canonical_digest : Bytes
+  verdicts : Array[MtSlotVerdict]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtMsgType {
+  Ready
+  ChunkReq
+  ChunkResp
+  Shutdown
+  Error
+}
+pub fn MtMsgType::from_wire_u16(UInt16) -> Self?
+pub fn MtMsgType::to_wire_u16(Self) -> UInt16
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtOpKind {
+  Sha256
+  Ed25519Verify
+  EcdsaSecp256k1Cip49
+  EcdsaSecp256k1Der
+  EcdsaP256Der
+  ConwayUtxoPrecheck
+}
+pub fn MtOpKind::from_wire_u32(UInt32) -> Self?
+pub fn MtOpKind::to_wire_u32(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtSlotVerdict {
+  slot : Int32
+  code : Int32
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadyHandshake {
+  epoch : UInt64
+  worker_id : UInt32
+  pid : UInt32
+  build_digest : Bytes
+  table_digest : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfmtHeader {
+  magic : UInt32
+  version : UInt16
+  msg_type : MtMsgType
+  epoch : UInt64
+  op_kind_raw : UInt32
+  start_slot : UInt32
+  item_count : UInt32
+  payload_len : UInt32
+}
+
+pub struct SlotAccumulator {
+  // private fields
+}
+pub fn SlotAccumulator::admit_chunk_response(Self, ChunkResponse) -> Result[Bool, MtBatchError]
+pub fn SlotAccumulator::filled(Self) -> Int32
+pub fn SlotAccumulator::finalize(Self) -> Result[MtBatchReceipt, MtBatchError]
+pub fn SlotAccumulator::new(UInt64, MtOpKind, Int32, Int32, Int32) -> Result[Self, MtBatchError]
+pub fn SlotAccumulator::remaining(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerErrorFrame {
+  epoch : UInt64
+  worker_id : Int32
+  start_slot : Int32
+  item_count : Int32
+  error_code : Int32
+  message : String
+}
+
+// Type aliases
+
+// Traits

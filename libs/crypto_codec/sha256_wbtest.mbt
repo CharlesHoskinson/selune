@@ -48,6 +48,9 @@ test "sha256: block-boundary padding lengths (0..128) match sha256sum" {
   let vectors : Array[(Int32, String)] = [
     (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     (1, "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"),
+    (31, "61c60b487d1a921e0bcc9bf853dda0fb159b30bf57b2e2d2c753b00be15b5a09"),
+    (32, "3ba3f5f43b92602683c19aee62a20342b084dd5971ddd33808d81a328879a547"),
+    (33, "852785c805c77e71a22340a54e9d95933ed49121e7d2bf3c2d358854bc1359ea"),
     (55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
     (56, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"),
     (57, "f13b2d724659eb3bf47f2dd6af1accc87b81f09f59f2b75e5c0bed6589dfe8c6"),
@@ -68,6 +71,21 @@ test "sha256: block-boundary padding lengths (0..128) match sha256sum" {
     assert_eq(d.to_bytes().length(), 32)
     assert_eq(d.to_hex(), expected)
     assert_eq(bytes_to_hex(sha256_bytes(msg)), expected)
+    // Verify streaming Sha256Hasher parity against one-shot fast paths
+    let sh = Sha256Hasher::new()
+    sh.update(msg)
+    assert_eq(sh.finalize(), d)
+    assert_eq(sh.finalize_bytes(), sha256_bytes(msg))
+  }
+  // Sweep every message length 0..130 comparing one-shot vs byte-by-byte streaming
+  for n = 0; n <= 130; n = n + 1 {
+    let msg = Bytes::makei(n, i => ((i * 31 + 7) & 0xff).to_byte())
+    let sh = Sha256Hasher::new()
+    for i = 0; i < n; i = i + 1 {
+      sh.update_byte(msg[i])
+    }
+    assert_eq(sha256_bytes(msg), sh.finalize_bytes())
+    assert_eq(sha256_digest(msg), sh.finalize())
   }
 }
 
@@ -166,4 +184,45 @@ test "utf8_strict: round-trip across 1/2/3/4-byte scalars and strict rejection o
     e => e.code()
   }
   assert_eq(bad_hex_code, @ct.ProtocolErrorCode::InvalidEncoding)
+}
+
+///|
+test "D1-F10: Sha256Hasher::update_slice allows valid empty slices" {
+  let msg = b"abc"
+  let h = Sha256Hasher::new()
+  h.update_slice(b"", 0, 0)
+  h.update_slice(msg, 0, 0)
+  h.update_slice(msg, 0, 3)
+  h.update_slice(msg, 3, 0)
+  assert_eq(h.finalize(), sha256_digest(msg))
+}
+
+///|
+test "panic D1-F10: Sha256Hasher::update_slice aborts on negative start" {
+  let h = Sha256Hasher::new()
+  h.update_slice(b"abc", -1, 1)
+}
+
+///|
+test "panic D1-F10: Sha256Hasher::update_slice aborts on negative len" {
+  let h = Sha256Hasher::new()
+  h.update_slice(b"abc", 0, -1)
+}
+
+///|
+test "panic D1-F10: Sha256Hasher::update_slice aborts on start past end" {
+  let h = Sha256Hasher::new()
+  h.update_slice(b"abc", 4, 0)
+}
+
+///|
+test "panic D1-F10: Sha256Hasher::update_slice aborts on len past end" {
+  let h = Sha256Hasher::new()
+  h.update_slice(b"abc", 1, 3)
+}
+
+///|
+test "panic D1-F10: Sha256Hasher::update_slice aborts on start+len overflow" {
+  let h = Sha256Hasher::new()
+  h.update_slice(b"abc", 2_147_483_647, 1)
 }

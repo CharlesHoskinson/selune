@@ -604,6 +604,144 @@ fn Parser::parse_directive(self : Parser) -> Directive? {
 }
 
 ///|
+fn is_impl_proof_lane_word(w : String) -> Bool {
+  w == "lean_bv_decide" ||
+  w == "llvm_ct_smt" ||
+  w == "cbmc" ||
+  w == "binsec_rel" ||
+  w == "cryptoline" ||
+  w == "saw"
+}
+
+///|
+fn is_blank_str(s : String) -> Bool {
+  for ch in s {
+    if ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn Parser::parse_impl_proof_field(
+  self : Parser,
+  lane : String,
+  sp : Span,
+) -> FieldEntry? {
+  match self.peek().kind {
+    Term(_) => {
+      let term = match self.expect_term(lane + " proof target") {
+        Some(t) => t
+        None => return None
+      }
+      let inner = if term.length() >= 2 &&
+        term.has_prefix("`") &&
+        term.has_suffix("`") {
+        term[1:term.length() - 1].to_owned()
+      } else {
+        term
+      }
+      if is_blank_str(inner) {
+        self.error(
+          "E_PARSE_PROOF",
+          "implementation proof lane '\{lane}' requires a non-empty target term",
+          sp,
+          "Use `proof \{lane} `<target>` receipt \"<path>\" sha256 \"<64-hex>\"`.",
+        )
+        return None
+      }
+      if !self.match_word("receipt") && !self.match_word("from") {
+        let bad = self.peek()
+        self.error(
+          "E_PARSE_PROOF",
+          "expected 'receipt' or 'from' after 'proof \{lane}' target, found '\{bad.lexeme}'",
+          bad.span,
+          "Pin an artifact receipt: `proof \{lane} `<target>` receipt \"<path>\" sha256 \"<64-hex>\"`.",
+        )
+        return None
+      }
+      let art = match self.parse_artifact() {
+        Some(a) => a
+        None => return None
+      }
+      if is_blank_str(art.path) {
+        self.error(
+          "E_PARSE_PROOF",
+          "implementation proof lane '\{lane}' artifact path cannot be empty",
+          art.span,
+          "Provide a non-empty relative path before `sha256`.",
+        )
+        return None
+      }
+      Some({
+        key: "proof",
+        raw_args: [lane, term, "artifact", art.path, "sha256", art.sha256],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
+    }
+    StringLit(_) | HexString(_) | EarsString(_) => {
+      let art = match self.parse_artifact() {
+        Some(a) => a
+        None => return None
+      }
+      if is_blank_str(art.path) {
+        self.error(
+          "E_PARSE_PROOF",
+          "implementation proof lane '\{lane}' artifact path cannot be empty",
+          art.span,
+          "Provide a non-empty relative path before `sha256`.",
+        )
+        return None
+      }
+      let target = if self.match_word("symbol") {
+        match self.expect_string(lane + " symbol") {
+          Some(sym) =>
+            if is_blank_str(sym) {
+              self.error(
+                "E_PARSE_PROOF",
+                "implementation proof lane '\{lane}' symbol cannot be empty",
+                sp,
+                "Provide a non-empty symbol name after `symbol`.",
+              )
+              return None
+            } else {
+              sym
+            }
+          None => return None
+        }
+      } else if self.match_word("target") {
+        match self.expect_term(lane + " target") {
+          Some(t) => t
+          None => return None
+        }
+      } else {
+        art.path
+      }
+      Some({
+        key: "proof",
+        raw_args: [lane, target, "artifact", art.path, "sha256", art.sha256],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
+    }
+    _ => {
+      let bad = self.peek()
+      self.error(
+        "E_PARSE_PROOF",
+        "expected backtick target or pinned artifact path after 'proof \{lane}', found '\{bad.lexeme}'",
+        bad.span,
+        "Use `proof \{lane} `<target>` receipt \"<path>\" sha256 \"<64-hex>\"` or `proof \{lane} \"<path>\" sha256 \"<64-hex>\" [symbol \"<sym>\"]`.",
+      )
+      None
+    }
+  }
+}
+
+///|
 fn is_block_keyword(w : String) -> Bool {
   w == "requirement" ||
   w == "statement" ||
@@ -1377,14 +1515,22 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
           span: sp,
         })
       } else {
-        let bad = self.peek()
-        self.error(
-          "E_PARSE_PROOF",
-          "expected 'lean' or 'veil' after 'proof', found '\{bad.lexeme}'",
-          bad.span,
-          "Use `proof lean <term>` or `proof veil <term> from quint <id> invariant <id>`.",
-        )
-        None
+        match self.peek().kind {
+          Word(lane) if is_impl_proof_lane_word(lane) => {
+            ignore(self.advance())
+            self.parse_impl_proof_field(lane, sp)
+          }
+          _ => {
+            let bad = self.peek()
+            self.error(
+              "E_PARSE_PROOF",
+              "expected 'lean', 'veil', or implementation proof lane after 'proof', found '\{bad.lexeme}'",
+              bad.span,
+              "Use `proof lean <term>`, `proof veil <term> from quint <id> invariant <id>`, or `proof <lean_bv_decide|llvm_ct_smt|cbmc|binsec_rel|cryptoline|saw> <target|path> ... sha256 \"<64-hex>\"`.",
+            )
+            None
+          }
+        }
       }
     }
     Word("trust") => {
@@ -1523,12 +1669,28 @@ fn Parser::parse_statement_field(self : Parser) -> FieldEntry? {
     }
     Word("proof") => {
       ignore(self.advance())
-      if !self.expect_word("lean") {
-        return None
-      }
-      match self.expect_term("lean proof") {
-        Some(t) => Some({ key: "proof", raw_args: ["lean", t], raw_tokens: [], token_kinds: [], span: sp })
-        None => None
+      if self.match_word("lean") {
+        match self.expect_term("lean proof") {
+          Some(t) => Some({ key: "proof", raw_args: ["lean", t], raw_tokens: [], token_kinds: [], span: sp })
+          None => None
+        }
+      } else {
+        match self.peek().kind {
+          Word(lane) if is_impl_proof_lane_word(lane) => {
+            ignore(self.advance())
+            self.parse_impl_proof_field(lane, sp)
+          }
+          _ => {
+            let bad = self.peek()
+            self.error(
+              "E_PARSE_PROOF",
+              "expected 'lean' or implementation proof lane after 'proof', found '\{bad.lexeme}'",
+              bad.span,
+              "Use `proof lean <term>` or `proof <lean_bv_decide|llvm_ct_smt|cbmc|binsec_rel|cryptoline|saw> <target|path> ... sha256 \"<64-hex>\"`.",
+            )
+            None
+          }
+        }
       }
     }
     Word("trust") => {
@@ -1878,7 +2040,8 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
           k == "key-check" ||
           k == "lab-run" ||
           k == "counterexample" ||
-          k == "conformance" => {
+          k == "conformance" ||
+          is_impl_proof_lane_word(k) => {
           ignore(self.advance())
           Some({ key: "kind", raw_args: [k], raw_tokens: [], token_kinds: [], span: sp })
         }
@@ -1892,7 +2055,7 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
             "E_PARSE_EVIDENCE_KIND",
             "invalid evidence kind '\{bad.lexeme}'",
             bad.span,
-            "Use model-check, simulation, test, key-check, lab-run, counterexample, conformance, or x-*.*.",
+            "Use model-check, simulation, test, key-check, lab-run, counterexample, conformance, lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw, or x-*.*.",
           )
           None
         }
@@ -1932,6 +2095,24 @@ fn Parser::parse_evidence_field(self : Parser) -> FieldEntry? {
     Word("backs") => {
       ignore(self.advance())
       Some({ key: "backs", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
+    }
+    Word("file") => {
+      ignore(self.advance())
+      match self.parse_artifact() {
+        Some(art) =>
+          if is_blank_str(art.path) {
+            self.error(
+              "E_PARSE_ARTIFACT_PATH",
+              "evidence artifact path cannot be empty",
+              art.span,
+              "Provide a non-empty relative path before `sha256`.",
+            )
+            None
+          } else {
+            Some({ key: "file", raw_args: [art.path, art.sha256], raw_tokens: [], token_kinds: [], span: sp })
+          }
+        None => None
+      }
     }
     Word("receipt") => {
       ignore(self.advance())

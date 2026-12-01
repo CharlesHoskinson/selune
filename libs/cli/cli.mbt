@@ -22,6 +22,18 @@ pub(all) enum AgenticCommand {
   Lock
   ExportOgs(out_path~ : String?)
   ExportScip(out_path~ : String?)
+  DreamscapeSync(
+    workspace~ : String,
+    cell_id~ : String,
+    wave~ : String,
+    status~ : String,
+    artifacts~ : Array[String],
+    receipts~ : Array[String],
+    timestamp_ms~ : Int64?,
+    summary~ : String?,
+    state_dir~ : String?,
+    hydrate~ : Bool
+  )
   Metrics
 }
 
@@ -106,6 +118,7 @@ pub fn AgenticCommand::command_name(self : AgenticCommand) -> String {
     Lock => "lock"
     ExportOgs(..) => "export-ogs"
     ExportScip(..) => "export-scip"
+    DreamscapeSync(..) => "dreamscape.sync"
     Metrics => "metrics"
   }
 }
@@ -130,6 +143,7 @@ pub fn AgenticCommand::mcp_tool_name(self : AgenticCommand) -> String {
     Lock => "agentic_lock"
     ExportOgs(..) => "agentic_export_ogs"
     ExportScip(..) => "agentic_export_scip"
+    DreamscapeSync(..) => "agentic_dreamscape_sync"
     Metrics => "agentic_metrics"
   }
 }
@@ -174,15 +188,81 @@ fn split_csv(s : String) -> Array[String] {
 }
 
 ///|
+fn parse_int64_strict(s : String) -> Int64 raise CliParseError {
+  if s.length() == 0 {
+    raise InvalidInt(s)
+  }
+  let mut acc = 0L
+  for i = 0; i < s.length(); i = i + 1 {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      raise InvalidInt(s)
+    }
+    acc = acc * 10L + (c - 48).to_int64()
+  }
+  acc
+}
+
+///|
+fn split_flag_prefix(arg : String, flag : String) -> String? {
+  let prefix = flag + "="
+  if arg.has_prefix(prefix) {
+    let buf = StringBuilder()
+    for i = prefix.length(); i < arg.length(); i = i + 1 {
+      buf.write_char(arg[i].to_int().unsafe_to_char())
+    }
+    Some(buf.to_string())
+  } else {
+    None
+  }
+}
+
+///|
 fn get_opt(args : Array[String], flag : String) -> String? {
   let mut i = 0
   while i < args.length() {
+    match split_flag_prefix(args[i], flag) {
+      Some(v) => return Some(v)
+      None => ()
+    }
     if args[i] == flag && i + 1 < args.length() {
       return Some(args[i + 1])
     }
     i = i + 1
   }
   None
+}
+
+///|
+fn get_all_opts(args : Array[String], flag : String) -> Array[String] {
+  let out : Array[String] = []
+  let mut i = 0
+  while i < args.length() {
+    match split_flag_prefix(args[i], flag) {
+      Some(v) => {
+        out.push(v)
+        i = i + 1
+      }
+      None =>
+        if args[i] == flag && i + 1 < args.length() {
+          out.push(args[i + 1])
+          i = i + 2
+        } else {
+          i = i + 1
+        }
+    }
+  }
+  out
+}
+
+///|
+fn has_flag(args : Array[String], flag : String) -> Bool {
+  for a in args {
+    if a == flag {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -207,8 +287,16 @@ pub fn parse_args(args : Array[String]) -> CliInvocation raise CliParseError {
   let mut cmd_idx = 0
   while cmd_idx < args.length() {
     let tok = args[cmd_idx]
-    if tok == "--repo" || tok == "--traceparent" || tok == "--module" {
+    if tok == "--repo" ||
+      tok == "--traceparent" ||
+      tok == "--module" ||
+      tok == "--state-dir" {
       cmd_idx = cmd_idx + 2
+    } else if tok.has_prefix("--repo=") ||
+      tok.has_prefix("--traceparent=") ||
+      tok.has_prefix("--module=") ||
+      tok.has_prefix("--state-dir=") {
+      cmd_idx = cmd_idx + 1
     } else {
       break
     }
@@ -219,10 +307,21 @@ pub fn parse_args(args : Array[String]) -> CliInvocation raise CliParseError {
   let cmd = args[cmd_idx]
 
   let parsed : AgenticCommand = if cmd == "context" {
-    if cmd_idx + 1 >= args.length() {
+    let mut sub_idx = cmd_idx + 1
+    while sub_idx < args.length() {
+      let tok = args[sub_idx]
+      if tok == "--state-dir" {
+        sub_idx = sub_idx + 2
+      } else if tok.has_prefix("--state-dir=") {
+        sub_idx = sub_idx + 1
+      } else {
+        break
+      }
+    }
+    if sub_idx >= args.length() {
       raise UnknownCommand("context")
     }
-    let sub = args[cmd_idx + 1]
+    let sub = args[sub_idx]
     if sub == "build" {
       let task = require_opt(args, "--task")
       let revision = match get_opt(args, "--revision") {
@@ -304,6 +403,62 @@ pub fn parse_args(args : Array[String]) -> CliInvocation raise CliParseError {
     ExportOgs(out_path=get_opt(args, "--out"))
   } else if cmd == "export-scip" {
     ExportScip(out_path=get_opt(args, "--out"))
+  } else if cmd == "dreamscape" || cmd == "dreamscape-sync" {
+    if cmd == "dreamscape" {
+      let mut sub_idx = cmd_idx + 1
+      while sub_idx < args.length() {
+        let tok = args[sub_idx]
+        if tok == "--state-dir" {
+          sub_idx = sub_idx + 2
+        } else if tok.has_prefix("--state-dir=") {
+          sub_idx = sub_idx + 1
+        } else {
+          break
+        }
+      }
+      if sub_idx >= args.length() || args[sub_idx] != "sync" {
+        let bad = if sub_idx < args.length() {
+          "dreamscape " + args[sub_idx]
+        } else {
+          "dreamscape"
+        }
+        raise UnknownCommand(bad)
+      }
+    }
+    let workspace = require_opt(args, "--workspace")
+    let cell_id = match get_opt(args, "--cell-id") {
+      Some(c) => c
+      None => require_opt(args, "--cell")
+    }
+    let wave = match get_opt(args, "--wave") {
+      Some(w) => w
+      None => "default"
+    }
+    let status = match get_opt(args, "--status") {
+      Some(s) => s
+      None => "passed"
+    }
+    let artifacts = get_all_opts(args, "--artifact")
+    let receipts = get_all_opts(args, "--receipt")
+    let timestamp_ms = match get_opt(args, "--timestamp") {
+      Some(v) => Some(parse_int64_strict(v))
+      None => None
+    }
+    let summary = get_opt(args, "--summary")
+    let state_dir = get_opt(args, "--state-dir")
+    let hydrate = has_flag(args, "--hydrate")
+    DreamscapeSync(
+      workspace~,
+      cell_id~,
+      wave~,
+      status~,
+      artifacts~,
+      receipts~,
+      timestamp_ms~,
+      summary~,
+      state_dir~,
+      hydrate~,
+    )
   } else if cmd == "metrics" {
     Metrics
   } else {

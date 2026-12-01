@@ -1,0 +1,17 @@
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/env",
+  "hoskinson/ecdsa_bench" @bench,
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_protocol_vocab" @vocab,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+}
+
+options(
+  "native-stub": [ "bench_clock.c" ],
+)

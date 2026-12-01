@@ -1,0 +1,7 @@
+members = [
+  ".",
+  "../../../../libs/crypto_types",
+  "../../../../libs/crypto_core",
+  "../../../../libs/crypto_field",
+  "../../../../libs/crypto_curve",
+]

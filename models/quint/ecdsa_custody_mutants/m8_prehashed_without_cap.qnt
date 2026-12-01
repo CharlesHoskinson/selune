@@ -1,0 +1,23 @@
+// Mutant M8: Admit prehashed digest without PrehashedSignCap -> violates `invPrehashedCapabilityGated`.
+module m8_prehashed_without_cap {
+  import ecdsa_custody_core(
+    MUT_OMIT_DIGEST_BINDING = false,
+    MUT_CLEAR_UNRESOLVED_ON_RESTART = false,
+    MUT_RELEASE_BEFORE_RECORD = false,
+    MUT_SKIP_GENERATION_FENCE = false,
+    MUT_REUSE_RETRY_IDX = false,
+    MUT_BYPASS_SELF_VERIFY_OR_RECOMPUTE_Q = false,
+    MUT_ALIAS_AS_DISTINCT_KEY = false,
+    MUT_PREHASHED_WITHOUT_CAP = true,
+    MUT_CROSS_CURVE_KEY_REUSE = false,
+    MUT_DIGEST_TOCTOU = false,
+    MUT_DROP_PENDING_ON_RESTART = false,
+  ).* from "../ecdsa_custody_core"
+
+  run m8BreaksInvPrehashedCapabilityGatedTest = {
+    init
+      .then(authorize("h1", "secp256k1", "cip49", 1))
+      .then(bindInput("prehashed", false, "z1"))
+      .expect(not(invPrehashedCapabilityGated))
+  }
+}

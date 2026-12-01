@@ -1,0 +1,296 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/formal_bridge"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
+
+pub fn analyze_llvm_ir_ct(String, String, Array[Int32]) -> LlvmCtAnalysis
+
+pub fn build_external_command(ImplProofBackend, String, String, Array[String]) -> Array[String]
+
+pub fn cleanup_empty_work_dir(String) -> Unit
+
+pub fn compile_c_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
+
+pub fn compile_c_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
+
+pub fn current_utc_timestamp_iso8601() -> String
+
+pub fn detect_repo_root(String) -> Result[String, String]
+
+pub fn emit_ct_qf_bv_smt2_with_model(String) -> String
+
+pub fn emit_lean_bv_file(BvObligation) -> String
+
+pub fn emit_lean_bv_suite(Array[BvObligation]) -> String
+
+pub fn exit_process(Int32) -> Unit
+
+pub fn external_tool_spec(ImplProofBackend) -> ExternalToolSpec
+
+pub fn file_exists_host(String) -> Bool
+
+pub fn is_tool_available(String) -> Bool
+
+pub fn make_add_carry_bv_obligation(Int32, String, String) -> BvObligation
+
+pub fn make_ct_select_bv_obligation(Int32, String, String) -> BvObligation
+
+pub fn parse_external_backend_output(ImplProofBackend, Int32, Bool, String, String) -> (ImplProofStatus, String)
+
+pub fn parse_lean_axioms(String, String) -> LeanAxiomAudit
+
+pub fn parse_lean_bv_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
+
+pub fn parse_lean_output_with_axioms(Int32, Bool, String, String, String) -> (ImplProofStatus, String, EvidenceLevel, LeanAxiomAudit)
+
+pub fn parse_smt_solver_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
+
+pub fn probe_all_host_tools(ToolPaths) -> Array[ToolProbeRecord]
+
+pub fn probe_tool_version(String, Array[String], Int64) -> Result[String, String]
+
+pub fn read_text_file_host(String) -> Result[String, String]
+
+pub fn run_c_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
+
+pub fn run_c_file_ct_verification(String, String, String, String, Array[Int32], String, String, ToolPaths) -> ImplProofReceipt
+
+pub fn run_external_backend(String, ImplProofBackend, String, String, String, Array[String], ToolPaths) -> ImplProofReceipt
+
+pub fn run_lean_bv_obligation(BvObligation, ToolPaths) -> ImplProofReceipt
+
+pub fn run_lean_file_on_disk(String, String, String, String, String, ToolPaths) -> (ImplProofReceipt, EvidenceLevel, String)
+
+pub fn run_llvm_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
+
+pub fn run_silverfire_dogfood_bundle(ToolPaths, String) -> ImplReceiptBundle
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_file_host(String) -> Result[String, String]
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn silverfire_adc_u64_obligation() -> BvObligation
+
+pub fn silverfire_ct_clean_c_source() -> String
+
+pub fn silverfire_ct_leaky_negative_control_c_source() -> String
+
+pub fn silverfire_ct_select_broken_negative_control() -> BvObligation
+
+pub fn silverfire_ct_select_u64_obligation() -> BvObligation
+
+pub fn silverfire_fe9_limb_bound_obligation() -> BvObligation
+
+pub fn silverfire_fe9_limb_overflow_negative_control() -> BvObligation
+
+pub fn tool_probes_to_json(Array[ToolProbeRecord], String) -> String
+
+pub fn tool_unavailable_receipt(String, ImplProofBackend, String, String, String, String, String) -> ImplProofReceipt
+
+pub fn verify_impl_proof_receipt(ImplProofReceipt, String) -> Result[Unit, String]
+
+pub fn verify_receipt_bundle_on_disk(String, String) -> Result[BundleVerifySummary, String]
+
+pub fn verify_receipt_bundle_with_hashes(String, (String) -> Result[String, String]) -> Result[BundleVerifySummary, String]
+
+pub fn write_stderr_line(String) -> Unit
+
+pub fn write_text_file_host(String, String) -> Result[Unit, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BundleReceiptEntry {
+  evidence_level : EvidenceLevel
+  expected_outcome : String
+  upgradable_to_l3 : Bool
+  ir_only : Bool
+  axioms_audit : String
+  receipt : ImplProofReceipt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BundleVerifySummary {
+  positive_total : Int32
+  positive_proved : Int32
+  lean_l3_proved : Int32
+  llvm_ct_l2_proved : Int32
+  negative_total : Int32
+  negative_refuted : Int32
+  external_total : Int32
+  external_unavailable : Int32
+  external_proved : Int32
+  disk_hashes_verified : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BvLetBinding {
+  name : String
+  width : Int32
+  expr : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BvObligation {
+  obligation_id : String
+  theorem_name : String
+  property_kind : String
+  target_path : String
+  params : Array[BvParam]
+  hypotheses : Array[(String, String)]
+  bindings : Array[BvLetBinding]
+  goal : String
+  preamble : String
+  proof_script : String
+  uses_bv_decide : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BvParam {
+  name : String
+  width : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtLeakKind {
+  SecretDependentBranch
+  SecretDependentMemoryAddress
+  VariableTimeDivision
+}
+pub fn CtLeakKind::canonical_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtViolation {
+  kind : CtLeakKind
+  block_label : String
+  instruction : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceLevel {
+  L2
+  L3
+}
+pub fn EvidenceLevel::canonical_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalToolSpec {
+  backend : ImplProofBackend
+  default_binary : String
+  version_args : Array[String]
+  property_kind : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImplProofBackend {
+  LeanBvDecide
+  LlvmCtSmt
+  Cbmc
+  BinsecRel
+  CryptoLine
+  Saw
+  Bitwuzla
+}
+pub fn ImplProofBackend::canonical_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImplProofReceipt {
+  obligation_id : String
+  backend : ImplProofBackend
+  status : ImplProofStatus
+  target_path : String
+  target_sha256 : String
+  solver_version : String
+  property_kind : String
+  counterexample_summary : String
+  timestamp_utc : String
+}
+pub fn ImplProofReceipt::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImplProofStatus {
+  Proved
+  Refuted(String)
+  Unsupported(String)
+  ToolUnavailable(String)
+  BudgetExceeded(String)
+}
+pub fn ImplProofStatus::canonical_tag(Self) -> String
+pub fn ImplProofStatus::detail(Self) -> String
+pub fn ImplProofStatus::is_proved(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImplReceiptBundle {
+  schema_version : String
+  generated_utc : String
+  tool_probes : Array[ToolProbeRecord]
+  positive_proofs : Array[BundleReceiptEntry]
+  negative_controls : Array[BundleReceiptEntry]
+  external_backend_probes : Array[BundleReceiptEntry]
+}
+pub fn ImplReceiptBundle::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LeanAxiomAudit {
+  theorem_name : String
+  found : Bool
+  axioms : Array[String]
+  has_sorry : Bool
+  has_native_bv_axiom : Bool
+  has_untrusted_custom_axiom : Bool
+  summary : String
+}
+pub fn LeanAxiomAudit::is_kernel_only_l3(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LlvmCtAnalysis {
+  fn_name : String
+  found : Bool
+  closed_brace : Bool
+  parse_error : String
+  param_names : Array[String]
+  secret_value_regs : Array[String]
+  secret_pointee_regs : Array[String]
+  instruction_count : Int32
+  branch_count : Int32
+  gep_count : Int32
+  div_count : Int32
+  violations : Array[CtViolation]
+  unsupported_reasons : Array[String]
+  smt2_query : String
+}
+pub fn LlvmCtAnalysis::is_clean(Self) -> Bool
+pub fn LlvmCtAnalysis::is_supported(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolPaths {
+  lean_bin : String
+  clang_bin : String
+  z3_bin : String
+  cvc5_bin : String
+  work_dir : String
+  timeout_ms : Int64
+}
+pub fn ToolPaths::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolProbeRecord {
+  tool : String
+  backend : ImplProofBackend
+  binary : String
+  available : Bool
+  version : String
+}
+
+// Type aliases
+
+// Traits

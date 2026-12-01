@@ -57,13 +57,16 @@ pub(all) enum CustodyCapability {
 pub struct CustodyJournal {
   // private fields
 }
+pub fn CustodyJournal::clone_snapshot(Self) -> Self
 pub fn CustodyJournal::entries(Self) -> Array[JournalRecord]
 pub fn CustodyJournal::entry_count(Self) -> Int32
 pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
 pub fn CustodyJournal::export_framed_text(Self) -> String
+pub fn CustodyJournal::flush_to_sink(Self, &DurableJournalSink, key_id? : String, request_id? : String) -> Unit raise CustodyError
 pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
 pub fn CustodyJournal::import_framed_bytes(Bytes, Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
 pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
+pub fn CustodyJournal::key_metas(Self) -> Array[PersistedKeyMeta]
 pub fn CustodyJournal::lineage_id(Self) -> String
 pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
 pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
@@ -75,6 +78,9 @@ pub fn CustodyJournal::promote_pending_to_unresolved(Self) -> Int32
 pub fn CustodyJournal::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority) -> JournalRecord raise CustodyError
 pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.NonceIdentity?, String, Int64, String) -> Unit raise CustodyError
 pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
+pub fn CustodyJournal::reserved_nonces(Self) -> Array[ReservedNonceRecord]
+pub fn CustodyJournal::restore_from_sink(&DurableJournalSink, Bytes) -> Self raise CustodyError
+pub fn CustodyJournal::restore_snapshot(Self, Self) -> Unit
 pub fn CustodyJournal::seq(Self) -> Int64
 pub fn CustodyJournal::sequence_u64(Self) -> UInt64
 pub fn CustodyJournal::unresolved_count(Self) -> Int32

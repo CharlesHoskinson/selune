@@ -2316,6 +2316,7 @@ fn pr_rejection_code_str(c : @receipts.ProofRejectionCode) -> String {
     @receipts.TargetMismatch => "TargetMismatch"
     @receipts.ToolchainOrSolverMismatch => "ToolchainOrSolverMismatch"
     @receipts.MissingRequiredSymbol => "MissingRequiredSymbol"
+    @receipts.MissingContractedSymbol => "MissingContractedSymbol"
     @receipts.MissingExpectedGoalId => "MissingExpectedGoalId"
     @receipts.UnexpectedGoalInReceipt => "UnexpectedGoalInReceipt"
     @receipts.ContractDigestMismatch => "ContractDigestMismatch"
@@ -2968,11 +2969,341 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
 }
 
 ///|
+/// Strip any `//` line comment from a MoonBit source line (respecting double-quoted strings).
+fn pr_strip_line_comment(line : String) -> String {
+  let sb = StringBuilder()
+  let chars = line.to_array()
+  let n = chars.length()
+  let mut in_str = false
+  let mut escaped = false
+  let mut i = 0
+  while i < n {
+    let ch = chars[i]
+    if in_str {
+      sb.write_char(ch)
+      if escaped {
+        escaped = false
+      } else if ch == '\\' {
+        escaped = true
+      } else if ch == '"' {
+        in_str = false
+      }
+      i = i + 1
+    } else {
+      if ch == '"' {
+        in_str = true
+        sb.write_char(ch)
+        i = i + 1
+      } else if ch == '/' && i + 1 < n && chars[i + 1] == '/' {
+        break
+      } else {
+        sb.write_char(ch)
+        i = i + 1
+      }
+    }
+  }
+  sb.to_string()
+}
+
+///|
+/// Extract function symbol name from a trimmed MoonBit declaration line starting with
+/// `pub fn ` or `fn ` (stops at `(`, `[`, or whitespace).
+fn pr_parse_fn_decl_name(trimmed : String) -> String {
+  let rest = if trimmed.has_prefix("pub fn ") {
+    trim_str(trimmed[7:].to_owned())
+  } else if trimmed.has_prefix("fn ") {
+    trim_str(trimmed[3:].to_owned())
+  } else {
+    return ""
+  }
+  let sb = StringBuilder()
+  for ch in rest {
+    let cp = ch.to_int()
+    if pr_is_mbt_ident_char(cp) || cp == 58 {
+      sb.write_char(ch)
+    } else {
+      break
+    }
+  }
+  sb.to_string()
+}
+
+///|
+/// Scan all non-test `.mbt` source pairs `(label, text)` in a MoonBit package and return
+/// the sorted deduplicated list of function symbols carrying a `where { ... }` block with
+/// `proof_require` or `proof_ensure` contracts (`CR-06` / `D4-10`).
+fn pr_extract_contracted_symbols(
+  mbt_sources : Array[(String, String)],
+) -> Array[String] {
+  let found : Array[String] = []
+  for pair in mbt_sources {
+    let lines = split_lines_lf(pair.1)
+    let n = lines.length()
+    for i = 0; i < n; i = i + 1 {
+      let code_line = trim_str(pr_strip_line_comment(lines[i]))
+      let sym = pr_parse_fn_decl_name(code_line)
+      if sym == "" {
+        continue
+      }
+      // Scan forward from the `fn` header through any `where { ... }` clause
+      // until the `where` block closes or the function body `{` begins.
+      let mut seen_where = false
+      let mut where_opened = false
+      let mut where_brace_depth = 0
+      let mut has_contract = false
+      let mut paren_depth = 0
+      for j = i; j < n; j = j + 1 {
+        let cur = pr_strip_line_comment(lines[j])
+        if seen_where &&
+          (cur.contains("proof_require") || cur.contains("proof_ensure")) {
+          has_contract = true
+        }
+        let mut stop = false
+        let chars = cur.to_array()
+        let m = chars.length()
+        for k = 0; k < m; k = k + 1 {
+          let ch = chars[k]
+          if !seen_where {
+            if ch == '(' {
+              paren_depth = paren_depth + 1
+            } else if ch == ')' && paren_depth > 0 {
+              paren_depth = paren_depth - 1
+            } else if ch == '{' && paren_depth == 0 {
+              // Check if `where` precedes `{` on this line
+              let prefix = cur[0:k].to_owned()
+              if prefix.contains("where") {
+                seen_where = true
+                where_opened = true
+                where_brace_depth = 1
+              } else {
+                // Reached function body with no `where` clause
+                stop = true
+                break
+              }
+            }
+          } else if !where_opened {
+            if ch == '{' {
+              where_opened = true
+              where_brace_depth = 1
+            }
+          } else {
+            if ch == '{' {
+              where_brace_depth = where_brace_depth + 1
+            } else if ch == '}' {
+              where_brace_depth = where_brace_depth - 1
+              if where_brace_depth == 0 {
+                stop = true
+                break
+              }
+            }
+          }
+        }
+        if !seen_where && !stop && paren_depth == 0 && cur.contains("where") {
+          seen_where = true
+        }
+        if seen_where &&
+          (cur.contains("proof_require") || cur.contains("proof_ensure")) {
+          has_contract = true
+        }
+        if stop {
+          break
+        }
+      }
+      if has_contract {
+        found.push(sym)
+      }
+    }
+  }
+  pr_dedup_sorted_strings(found)
+}
+
+///|
+/// Load a target MoonBit package's `(package_name, contracted_symbols, live_candidate_digest)`
+/// directly from disk without invoking `moon prove` (`CR-06` / `D4-10`).
+fn pr_load_pkg_contract_surface(
+  pkg_path : String,
+) -> Result[(String, Array[String], String), String] {
+  let abs_pkg = host_realpath(pkg_path)
+  let is_dir = @fs.is_dir(abs_pkg) catch { _ => false }
+  let pkg_dir = if is_dir {
+    abs_pkg
+  } else {
+    let is_f = @fs.is_file(abs_pkg) catch { _ => false }
+    if is_f {
+      path_dirname(abs_pkg)
+    } else {
+      return Err("error: proof package path does not exist: " + pkg_path)
+    }
+  }
+  let mod_root = match find_enclosing_moon_mod(pkg_dir) {
+    Some(r) => r
+    None =>
+      return Err(
+        "error: could not find enclosing moon.mod above: " + pkg_dir,
+      )
+  }
+  let moon_mod_path = resolve_rel_path(mod_root, "moon.mod")
+  let moon_pkg_path = resolve_rel_path(pkg_dir, "moon.pkg")
+  let moon_mod_txt = @fs.read_file_to_string(moon_mod_path) catch {
+    _ => return Err("error: cannot read " + moon_mod_path)
+  }
+  let moon_pkg_txt = @fs.read_file_to_string(moon_pkg_path) catch {
+    _ => return Err("error: cannot read " + moon_pkg_path)
+  }
+  ignore(moon_pkg_txt)
+  let mod_name = pr_parse_quoted_assignment(moon_mod_txt, "name")
+  if mod_name == "" {
+    return Err("error: moon.mod missing name field: " + moon_mod_path)
+  }
+  let rel_pkg = if pkg_dir == mod_root {
+    ""
+  } else if pkg_dir.has_prefix(mod_root + "/") {
+    pkg_dir[mod_root.length() + 1:].to_owned()
+  } else {
+    relative_path_simple(pkg_dir, mod_root)
+  }
+  let package_name = if rel_pkg == "" {
+    mod_name
+  } else {
+    mod_name + "/" + rel_pkg
+  }
+  let raw_entries = @fs.read_dir(pkg_dir) catch {
+    _ => return Err("error: cannot list package directory: " + pkg_dir)
+  }
+  let mbt_names_unsorted : Array[String] = []
+  for name in raw_entries {
+    if name.has_suffix(".mbt") &&
+      !name.has_suffix("_wbtest.mbt") &&
+      !name.has_suffix("_test.mbt") {
+      mbt_names_unsorted.push(name)
+    }
+  }
+  let mbt_names = pr_sort_strings(mbt_names_unsorted)
+  let cand_paths : Array[String] = [moon_mod_path, moon_pkg_path]
+  let mbt_sources : Array[(String, String)] = []
+  for name in mbt_names {
+    let full = resolve_rel_path(pkg_dir, name)
+    cand_paths.push(full)
+    let txt = @fs.read_file_to_string(full) catch { _ => "" }
+    let label = if rel_pkg == "" { name } else { rel_pkg + "/" + name }
+    mbt_sources.push((label, txt))
+  }
+  let (cand_ok, candidate_digest) = pr_concat_file_bytes_sha256(cand_paths)
+  if !cand_ok {
+    return Err("error: failed to compute candidate digest for: " + pkg_dir)
+  }
+  let contracted = pr_extract_contracted_symbols(mbt_sources)
+  Ok((package_name, contracted, candidate_digest))
+}
+
+///|
+/// Try matching `target_pkg_name` against a candidate MoonBit module root (checking both
+/// the root package and `<root>/<subpath>` when `target_pkg_name` has a sub-package suffix).
+fn pr_match_pkg_in_mod_root(
+  mod_dir : String,
+  target_pkg_name : String,
+) -> String? {
+  let mod_path = resolve_rel_path(mod_dir, "moon.mod")
+  if !(@fs.is_file(mod_path) catch { _ => false }) {
+    return None
+  }
+  let mod_txt = @fs.read_file_to_string(mod_path) catch { _ => return None }
+  let mod_name = pr_parse_quoted_assignment(mod_txt, "name")
+  if mod_name == "" {
+    return None
+  }
+  if mod_name == target_pkg_name {
+    let pkg_file = resolve_rel_path(mod_dir, "moon.pkg")
+    if (@fs.is_file(pkg_file) catch { _ => false }) {
+      return Some(host_realpath(mod_dir))
+    }
+  } else if target_pkg_name.has_prefix(mod_name + "/") {
+    let sub = target_pkg_name[mod_name.length() + 1:].to_owned()
+    let sub_dir = resolve_rel_path(mod_dir, sub)
+    let pkg_file = resolve_rel_path(sub_dir, "moon.pkg")
+    if (@fs.is_file(pkg_file) catch { _ => false }) {
+      return Some(host_realpath(sub_dir))
+    }
+  }
+  None
+}
+
+///|
+/// Auto-discover the live local MoonBit package directory matching `target_pkg_name`
+/// by walking up from `receipt_path` (and CWD) to find an enclosing workspace (`moon.work`
+/// or `proofs/` + `libs/`). Returns `None` for external or synthetic temp-dir packages.
+fn pr_auto_discover_package_dir(
+  receipt_path : String,
+  target_pkg_name : String,
+) -> String? {
+  if target_pkg_name == "" {
+    return None
+  }
+  let start_dirs : Array[String] = [path_dirname(host_realpath(receipt_path))]
+  let cwd_real = host_realpath(".")
+  if cwd_real != "" && cwd_real != start_dirs[0] {
+    start_dirs.push(cwd_real)
+  }
+  for start in start_dirs {
+    let mut cur = start
+    for _ in 0..<8 {
+      let has_work = @fs.is_file(resolve_rel_path(cur, "moon.work")) catch {
+        _ => false
+      }
+      let has_proofs = @fs.is_dir(resolve_rel_path(cur, "proofs")) catch {
+        _ => false
+      }
+      let has_libs = @fs.is_dir(resolve_rel_path(cur, "libs")) catch {
+        _ => false
+      }
+      if has_work || (has_proofs && has_libs) {
+        if has_work {
+          let members = pr_parse_moon_work_members(cur)
+          for m in members {
+            let mdir = resolve_rel_path(cur, m)
+            match pr_match_pkg_in_mod_root(mdir, target_pkg_name) {
+              Some(p) => return Some(p)
+              None => ()
+            }
+          }
+        }
+        let scan_roots : Array[String] = [
+          resolve_rel_path(cur, "proofs"),
+          resolve_rel_path(cur, "libs"),
+        ]
+        for sr in scan_roots {
+          if (@fs.is_dir(sr) catch { _ => false }) {
+            let entries = @fs.read_dir(sr) catch { _ => [] }
+            for ent in entries {
+              let cdir = resolve_rel_path(sr, ent)
+              if (@fs.is_dir(cdir) catch { _ => false }) {
+                match pr_match_pkg_in_mod_root(cdir, target_pkg_name) {
+                  Some(p) => return Some(p)
+                  None => ()
+                }
+              }
+            }
+          }
+        }
+        break
+      }
+      let parent = path_dirname(cur)
+      if parent == cur || parent == "" {
+        break
+      }
+      cur = parent
+    }
+  }
+  None
+}
+
+///|
 /// Subcommand:
-/// `mars1 verify-proof-receipt --receipt <receipt.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]`
+/// `mars1 verify-proof-receipt --receipt <receipt.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]`
 fn exec_verify_proof_receipt(args : Array[String]) -> (Int, String) {
   let mut receipt_path = ""
   let mut policy_path = ""
+  let mut package_path = ""
   let dep_receipt_paths : Array[String] = []
   let dep_policy_paths : Array[String] = []
   let mut i = 2
@@ -2989,6 +3320,12 @@ fn exec_verify_proof_receipt(args : Array[String]) -> (Int, String) {
         return (2, "error: --policy requires a file path")
       }
       policy_path = args[i + 1]
+      i = i + 2
+    } else if a == "--package" {
+      if i + 1 >= args.length() {
+        return (2, "error: --package requires a directory path")
+      }
+      package_path = args[i + 1]
       i = i + 2
     } else if a == "--dep-receipt" {
       if i + 1 >= args.length() {
@@ -3012,14 +3349,14 @@ fn exec_verify_proof_receipt(args : Array[String]) -> (Int, String) {
     } else {
       return (
         2,
-        "Usage: mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
+        "Usage: mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
       )
     }
   }
   if receipt_path == "" || policy_path == "" {
     return (
       2,
-      "Usage: mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
+      "Usage: mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
     )
   }
   let rec_txt = @fs.read_file_to_string(receipt_path) catch {
@@ -3056,9 +3393,33 @@ fn exec_verify_proof_receipt(args : Array[String]) -> (Int, String) {
       Err(e) => return (2, e)
     }
   }
-  let vres = @receipts.validate_proof_receipt_with_deps(
+  let mut vres = @receipts.validate_proof_receipt_with_deps(
     receipt, policy, dep_receipts, dep_policies,
   )
+  // CR-06 / D4-10: Fail-closed contracted-symbol completeness check against the live
+  // MoonBit package (explicit `--package <pkg_dir>` or workspace auto-discovery).
+  if package_path != "" {
+    let (_, contracted_syms, live_cand_digest) = match
+      pr_load_pkg_contract_surface(package_path) {
+      Ok(s) => s
+      Err(e) => return (2, e)
+    }
+    vres = @receipts.validate_proof_receipt_contract_completeness(
+      receipt, vres, contracted_syms, live_cand_digest,
+    )
+  } else {
+    match pr_auto_discover_package_dir(receipt_path, receipt.package_name) {
+      Some(auto_pkg) =>
+        match pr_load_pkg_contract_surface(auto_pkg) {
+          Ok((_, contracted_syms, live_cand_digest)) =>
+            vres = @receipts.validate_proof_receipt_contract_completeness(
+              receipt, vres, contracted_syms, live_cand_digest,
+            )
+          Err(_) => ()
+        }
+      None => ()
+    }
+  }
   let out_json = pr_validation_result_to_json(vres)
   (if vres.ok { 0 } else { 1 }, out_json)
 }

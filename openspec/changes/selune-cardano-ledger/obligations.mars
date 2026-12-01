@@ -1,0 +1,1229 @@
+mars 1.0
+module SeluneCardanoConway version 0.3.0
+source drwatt "requirements.json"
+lean-import CardanoConwayProofs from "../../../spec/cardano_conway_proofs.lean" sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "4e37c355310ba3710692b49b15cfe35dcf718dc5e38c6d8326d8436e3dd64fe3"
+
+constants ConwayLeanNumerals:
+  math 0, 1, 2, 3, 7, 42, 61, 63
+end
+
+-- Selune Stage 3 Cardano Conway Ledger formal obligation ledger (MARS 1.0).
+-- Enforces strict single primary evidence lane per atomic requirement row:
+--   NonUpgradableEvidence | lean4 | moon-prove | quint | oracle-replay | sim-parity
+-- Source oracle provenance: IntersectMBO/cardano-ledger commit 1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0
+--   (examples/oracles/cardano-ledger/MANIFEST.sha256 sha256 f26a3c31c41a52b132c303fa2fcac2f720ed6e67223c4f1a999610a38a7c7bd3)
+-- Check:    ./libs/mars/_build/native/release/build/cmd/cmd.exe check --fresh openspec/changes/selune-cardano-ledger/obligations.mars
+-- Coverage: ./libs/mars/_build/native/release/build/cmd/cmd.exe coverage --fresh openspec/changes/selune-cardano-ledger/obligations.mars --json
+-- Status:   ./libs/mars/_build/native/release/build/cmd/cmd.exe status --fresh openspec/changes/selune-cardano-ledger/obligations.mars --json
+
+-- ============================================================================
+-- Module-Wide Proof Policies
+-- ============================================================================
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+-- ============================================================================
+-- Trust Catalog: Non-Upgradable Assumptions (Script-Hook & Crypto Hardness)
+-- ============================================================================
+
+trust NonUpgradableAssumptions:
+  admits A1_ScriptHookFidelity, A2_CryptoHardnessConway
+  note "Foundational boundary assumptions for Stage 3 Conway: metered Plutus script-hook evaluator fidelity (OOS-02) and cryptographic hardness of Blake2b-256, Ed25519, and secp256k1 ECDLP. Neither assumption can be upgraded by tests, Quint, moon prove, or Lean."
+end
+
+trust LeanCoreStdlib:
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+  note "Lean 4.35.0 standard-library compiler runtime tags referenced by kernel-checked omega/decide proofs (zero sorryAx, zero custom axioms)."
+end
+
+-- ============================================================================
+-- NonUpgradableEvidence Assumption Rows & Instantiations
+-- ============================================================================
+
+assumption A1_ScriptHookFidelity "Metered Plutus Script-Hook Evaluator Fidelity (OOS-02)":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-conway.assumption "A1-ScriptHook"
+  trace "proposal.md#spec-precedence--non-upgradable-assumptions"
+  cites "Selune Cardano Conway Gate G0 Scope & OOS-02 Boundary" version "v0.3.0" theorem "ScriptHook-Oracle-Fidelity" proposition `True`
+  instantiation InstA1ScriptHookFidelity
+  note "Assumes the metered libs/crypto_vm script-hook boundary faithfully represents pass/fail verdicts and ExUnits consumption of abstract Plutus validators while full UPLC CEK evaluation remains OOS-02 unsupported. Permanently NonUpgradableEvidence."
+end
+
+assumption A2_CryptoHardnessConway "Cryptographic Hardness of Blake2b-256, Ed25519, and secp256k1 ECDLP":
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-conway.assumption "A2-CryptoHardness"
+  trace "proposal.md#spec-precedence--non-upgradable-assumptions"
+  cites "Cardano Shelley/Conway Cryptographic Primitives & Stage 2 ECDSA Assumptions" version "v0.3.0" theorem "Conway-Primitive-Hardness" proposition `True`
+  instantiation InstA2CryptoHardnessConway
+  note "Collision resistance of Blake2b-256 (tx IDs, script integrity hashes, block body hashes) and EUF-CMA/ECDLP hardness of Ed25519 and secp256k1. Permanently NonUpgradableEvidence."
+end
+
+requirement InstA1ScriptHookFidelity:
+  trust NonUpgradableAssumptions
+  GIVEN A1_ScriptHookFidelity
+  status open
+  scope model
+  priority MUST
+  owner "ledger assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "CLG-007"
+  trace "proposal.md#explicit-out-of-scope-ledger-g0"
+  intent "Instantiate Assumption A1 (metered Plutus script-hook evaluator fidelity) at the UTXOS libs/crypto_vm boundary as a permanent non-upgradable model boundary."
+  covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
+end
+
+requirement InstA2CryptoHardnessConway:
+  trust NonUpgradableAssumptions
+  GIVEN A2_CryptoHardnessConway
+  status open
+  scope model
+  priority MUST
+  owner "ledger assurance"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "CLG-001"
+  trace "proposal.md#spec-precedence--non-upgradable-assumptions"
+  intent "Instantiate Assumption A2 (Blake2b-256, Ed25519, and secp256k1 ECDLP hardness) for Conway transaction/body digests and witness signatures as a permanent non-upgradable boundary."
+  covers "82689c2f-98de-430b-b957-8c68eacfcd70" digest "sha256-ears-utf8-v1:0741b6ad690c9314e7edc27f7c29d7d662c6126dc816e2fa8e74aab3ad0f0011"
+end
+
+-- ============================================================================
+-- Honest Unsupported / Explicit Out-Of-Scope Rows (OOS-02, OOS-03, CLG-SEC-Q1)
+-- ============================================================================
+
+requirement Clg002ByronAddressesUnsupported:
+  status blocked "Byron bootstrap addresses, redeem UTxOs, epoch boundary blocks, and pre-Conway historical eras are intentionally unsupported (OOS-03 / CLG-SEC-Q1)."
+  scope implementation
+  priority SHOULD
+  owner "cardano ledger maintainers"
+  due 2026-12-31
+  x-evidence.lane "oracle-replay"
+  x-evidence.verdict "unsupported"
+  x-provenance.tag "unsupported_oos_byron"
+  x-release.requirement "CLG-002"
+  trace "proposal.md#explicit-out-of-scope-ledger-g0"
+  intent "Byron bootstrap addresses, redeem UTxOs, and pre-Conway historical eras are explicitly refused in Stage 3 Conway scope."
+  covers "d200fa3d-88da-4eda-af2a-65086afb0f71" digest "sha256-ears-utf8-v1:aff8bd75bda7f60316b9a813f3fcc7cce8a479019c3859e7725001ddeecf48c4"
+end
+
+requirement Clg007FullUplcEvaluationUnsupported:
+  status blocked "Full Untyped Plutus Core (UPLC) CEK evaluator and cost-model interpreter are intentionally unsupported in Stage 3; replaced by metered script-hook boundary plus real CIP-49 ECDSA builtin (OOS-02 / CLG-ALG-F4)."
+  scope implementation
+  priority SHOULD
+  owner "cardano ledger maintainers"
+  due 2026-12-31
+  x-evidence.lane "oracle-replay"
+  x-evidence.verdict "unsupported"
+  x-provenance.tag "unsupported_oos_uplc"
+  x-release.requirement "CLG-007"
+  trace "qa-3roles.md#key-architectural-decisions-locked-before-gate-g3-coding"
+  intent "Full Untyped Plutus Core CEK evaluation is explicitly out of scope and refused in Stage 3 Conway."
+  covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
+end
+
+requirement Clg007SchnorrPlutusBuiltinUnsupported:
+  status blocked "Plutus verifySchnorrSecp256k1Signature and non-CIP-49 Plutus crypto builtins are intentionally unsupported in Stage 3 (CLG-SEC-Q1)."
+  scope implementation
+  priority SHOULD
+  owner "cardano ledger maintainers"
+  due 2026-12-31
+  x-evidence.lane "oracle-replay"
+  x-evidence.verdict "unsupported"
+  x-provenance.tag "unsupported_oos_schnorr"
+  x-release.requirement "CLG-007"
+  trace "qa-3roles.md#key-architectural-decisions-locked-before-gate-g3-coding"
+  intent "Plutus verifySchnorrSecp256k1Signature and non-CIP-49 Plutus crypto builtins are explicitly refused in Stage 3 Conway."
+  covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
+end
+
+-- ============================================================================
+-- Lane 1: Lean 4.35.0 Unbounded Conservation & Ratification Rows (`lean4`)
+-- ============================================================================
+
+statement StmtConwayUtxoFrameValid "Pure reference inputs survive valid UTxO transitions unchanged":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#utxo_frame_preserves_pure_refs_valid"
+  lean `∀ {TxIn TxOut : Type} (U O : TxIn → Option TxOut) (S R : TxIn → Prop) [DecidablePred S] (r : TxIn) (out : TxOut), R r → ¬ S r → U r = some out → (∀ k, U k ≠ none → O k = none) → CardanoConway.utxoStep U S O r = U r ∧ CardanoConway.utxoStep U S O r = some out`
+  proof lean `CardanoConway.utxo_frame_preserves_pure_refs_valid`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayUtxoFrameCollateral "Pure reference inputs survive collateral UTxO transitions unchanged":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#utxo_frame_preserves_pure_refs_collateral"
+  lean `∀ {TxIn TxOut : Type} (U O_c : TxIn → Option TxOut) (C R : TxIn → Prop) [DecidablePred C] (r : TxIn) (out : TxOut), R r → ¬ C r → U r = some out → (∀ k, U k ≠ none → O_c k = none) → CardanoConway.utxoStep U C O_c r = U r ∧ CardanoConway.utxoStep U C O_c r = some out`
+  proof lean `CardanoConway.utxo_frame_preserves_pure_refs_collateral`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayGlobalAdaValid "Global Ada and deposit obligation conservation across Phase2Valid transitions":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_valid"
+  lean `∀ (s : CardanoConway.ConwayAdaState) (tx : CardanoConway.ValidTxFlows) (totalObligations : Nat), tx.utxoIn ≤ s.utxo → tx.withdrawals ≤ s.rewards → tx.refunds ≤ s.deposits + tx.newDeposits → tx.utxoIn + tx.refunds + tx.withdrawals = tx.utxoOut + tx.fee + tx.newDeposits + tx.donation → (CardanoConway.stepValidAda s tx).totalAda = s.totalAda ∧ (s.deposits = totalObligations → (CardanoConway.stepValidAda s tx).deposits = totalObligations + tx.newDeposits - tx.refunds)`
+  proof lean `CardanoConway.conway_global_ada_conserved_valid`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayMultiAsset "Exact multi-asset conservation under mint and burn":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_multiasset_conserved"
+  lean `∀ (supply in_q out_q mint_pos mint_neg : Nat), in_q ≤ supply → in_q + mint_pos = out_q + mint_neg → ((supply - in_q + out_q : Nat) : Int) - (supply : Int) = (mint_pos : Int) - (mint_neg : Int) ∧ (supply - in_q + out_q) + mint_neg = supply + mint_pos ∧ (mint_pos = 0 ∧ mint_neg = 0 → supply - in_q + out_q = supply)`
+  proof lean `CardanoConway.conway_multiasset_conserved`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayCollateralAda "Global Ada and non-Ada conservation across Phase2Invalid collateral transitions":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_collateral"
+  lean `∀ {AssetId : Type} (s : CardanoConway.ConwayAdaState) (collateralIn collateralReturn netCollateralFee : Nat) (tokenSupply colTokensIn colTokensRet : AssetId → Nat), collateralIn ≤ s.utxo → collateralIn = collateralReturn + netCollateralFee → (∀ tok, colTokensIn tok ≤ tokenSupply tok) → (∀ tok, colTokensIn tok = colTokensRet tok) → (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).totalAda = s.totalAda ∧ (∀ tok, tokenSupply tok - colTokensIn tok + colTokensRet tok = tokenSupply tok) ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).rewards = s.rewards ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).deposits = s.deposits ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).donations = s.donations ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).treasury = s.treasury ∧ (CardanoConway.stepCollateralAda s collateralIn collateralReturn netCollateralFee).reserves = s.reserves`
+  proof lean `CardanoConway.conway_global_ada_conserved_collateral`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayEpochRefund "Global Ada conservation, donation zeroing, and obligation reconciliation across EPOCH refunds":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_epoch_refund_conserved"
+  lean `∀ (s : CardanoConway.ConwayAdaState) (enactedWdrl claimedRefunds unclaimedRefunds totalObligations : Nat), enactedWdrl ≤ s.treasury → claimedRefunds + unclaimedRefunds ≤ s.deposits → (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).totalAda = s.totalAda ∧ (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).donations = 0 ∧ (s.deposits = totalObligations → (CardanoConway.stepEpochAda s enactedWdrl claimedRefunds unclaimedRefunds).deposits = totalObligations - (claimedRefunds + unclaimedRefunds))`
+  proof lean `CardanoConway.conway_epoch_refund_conserved`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayForestPrune "Exact single-refund multiplicity partition across proposal pruning":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#forest_prune_single_refund"
+  lean `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool) (ps : List CardanoConway.Proposal), let res := CardanoConway.ratifyFold canEnact shouldPrune ps; CardanoConway.sumDeposits ps = CardanoConway.sumDeposits res.surviving + CardanoConway.sumDeposits (res.enacted ++ res.prunedOrExpired) ∧ (∀ q : CardanoConway.Proposal, CardanoConway.countProp q res.enacted + CardanoConway.countProp q res.prunedOrExpired + CardanoConway.countProp q res.surviving = CardanoConway.countProp q ps)`
+  proof lean `CardanoConway.forest_prune_single_refund`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean (0 sorry, standard axioms only)."
+end
+
+statement StmtConwayProofAudit "Zero-denominator ratification threshold rejection (CIP-1694)":
+  status proved
+  trust LeanCoreStdlib
+  x-evidence.lane "lean4"
+  trace "../../../spec/cardano_conway_proofs.lean#ratify_zero_denom_rejected"
+  lean `∀ (yes denom tNum tDen : Nat), tNum > 0 → denom = 0 → CardanoConway.ratifyThresholdPass yes denom tNum tDen = false`
+  proof lean `CardanoConway.ratify_zero_denom_rejected`
+  note "Checked in spec/cardano_conway_proofs.lean and audited in spec/ProofAudit.lean against allowedAxioms = [propext, Classical.choice, Quot.sound] with 0 sorryAx."
+end
+
+requirement Clg002UtxoFramePureRefsLean:
+  GIVEN StmtConwayUtxoFrameValid, StmtConwayUtxoFrameCollateral
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject r : `Nat`
+  subject out : `Nat`
+  x-evidence.lane "lean4"
+  x-evidence.control "utxo_frame_drop_disjoint_bug refutes preservation when r belongs to R intersect S (violating BabbageNonDisjointRefInputs)"
+  x-release.requirement "CLG-002"
+  trace "../../../spec/cardano_conway_proofs.lean#utxo_frame_preserves_pure_refs_valid"
+  THE `CardanoConway.utxoStep` SHALL PROVE `∀ (U O : Nat → Option Nat) (S R : Nat → Prop) [DecidablePred S], R r → ¬ S r → U r = some out → O r = none → CardanoConway.utxoStep U S O r = some out`
+  conclusion `∀ (U O : Nat → Option Nat) (S R : Nat → Prop) [DecidablePred S], R r → ¬ S r → U r = some out → O r = none → CardanoConway.utxoStep U S O r = some out`
+  covers "d200fa3d-88da-4eda-af2a-65086afb0f71" digest "sha256-ears-utf8-v1:aff8bd75bda7f60316b9a813f3fcc7cce8a479019c3859e7725001ddeecf48c4"
+end
+
+requirement Clg003GlobalAdaMultiAssetLean:
+  GIVEN StmtConwayGlobalAdaValid, StmtConwayMultiAsset
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject s : `CardanoConway.ConwayAdaState`
+  subject tx : `CardanoConway.ValidTxFlows`
+  x-evidence.lane "lean4"
+  x-evidence.control "conway_valid_drop_donation_breaks_conservation refutes global Ada invariance when donation > 0 is omitted from value conservation"
+  x-release.requirement "CLG-003"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_valid"
+  THE `CardanoConway.stepValidAda` SHALL PROVE `tx.utxoIn ≤ s.utxo → tx.withdrawals ≤ s.rewards → tx.refunds ≤ s.deposits + tx.newDeposits → tx.utxoIn + tx.refunds + tx.withdrawals = tx.utxoOut + tx.fee + tx.newDeposits + tx.donation → (CardanoConway.stepValidAda s tx).totalAda = s.totalAda`
+  conclusion `tx.utxoIn ≤ s.utxo → tx.withdrawals ≤ s.rewards → tx.refunds ≤ s.deposits + tx.newDeposits → tx.utxoIn + tx.refunds + tx.withdrawals = tx.utxoOut + tx.fee + tx.newDeposits + tx.donation → (CardanoConway.stepValidAda s tx).totalAda = s.totalAda`
+  covers "aeccc102-4622-4257-bbe7-496d7a7afa1e" digest "sha256-ears-utf8-v1:d84984a7f6203d3acfbbf0be0c4770aecb300daeb434318708c4d6c61d73959b"
+end
+
+requirement Clg005CollateralConservationLean:
+  GIVEN StmtConwayCollateralAda
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject s : `CardanoConway.ConwayAdaState`
+  subject colIn : `Nat`
+  subject colRet : `Nat`
+  subject netFee : `Nat`
+  x-evidence.lane "lean4"
+  x-evidence.control "Net-zero token collateral invariant preserves non-Ada token supplies and leaves rewards, deposits, donations, treasury, and reserves unchanged"
+  x-release.requirement "CLG-005"
+  trace "../../../spec/cardano_conway_proofs.lean#conway_global_ada_conserved_collateral"
+  THE `CardanoConway.stepCollateralAda` SHALL PROVE `colIn ≤ s.utxo → colIn = colRet + netFee → (CardanoConway.stepCollateralAda s colIn colRet netFee).totalAda = s.totalAda`
+  conclusion `colIn ≤ s.utxo → colIn = colRet + netFee → (CardanoConway.stepCollateralAda s colIn colRet netFee).totalAda = s.totalAda`
+  covers "24f5ad7a-4ede-4650-8135-80a9b74e4817" digest "sha256-ears-utf8-v1:9dccd6ebd805639dd48bfc8c93c479a146e9606498e4d9d6adc7c0b4544c8e05"
+end
+
+requirement Clg015RatifyThresholdRatLean:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject yes : `Nat`
+  subject denom : `Nat`
+  subject tNum : `Nat`
+  subject tDen : `Nat`
+  WHERE pos_denom : `0 < denom`
+  x-evidence.lane "lean4"
+  x-evidence.control "ratify_unguarded_zero_denom_bug refutes unguarded cross-multiplication at denom=0; ratify_two_thirds_u64_overflow_witness demonstrates Int64 overflow at t=2^61-1"
+  x-release.requirement "CLG-015"
+  trace "../../../spec/cardano_conway_proofs.lean#ratify_threshold_exact_rat"
+  THE `CardanoConway.ratifyThresholdPass` SHALL PROVE `0 < tDen → (CardanoConway.ratifyThresholdPass yes denom tNum tDen = true ↔ yes * tDen ≥ denom * tNum)`
+  conclusion `0 < tDen → (CardanoConway.ratifyThresholdPass yes denom tNum tDen = true ↔ yes * tDen ≥ denom * tNum)`
+  covers "711813f2-8b9f-4900-be9f-ad67a99c0f36" digest "sha256-ears-utf8-v1:87d5646ca31e665baa5a3ba42adac30ece64d39a02e47eae1ceba206f70b2e06"
+end
+
+requirement Clg016DelayingIsolationLean:
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject ps : `List CardanoConway.Proposal`
+  x-evidence.lane "lean4"
+  x-evidence.control "delaying_action_drop_guard_bug demonstrates two delaying actions enacting in one epoch if !st.delayed is omitted"
+  x-release.requirement "CLG-016"
+  trace "../../../spec/cardano_conway_proofs.lean#delaying_action_isolation"
+  THE `CardanoConway.ratifyFold` SHALL PROVE `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool), CardanoConway.countDelaying (CardanoConway.ratifyFold canEnact shouldPrune ps).enacted ≤ 1`
+  conclusion `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool), CardanoConway.countDelaying (CardanoConway.ratifyFold canEnact shouldPrune ps).enacted ≤ 1`
+  covers "b5ce8bec-3c1d-4b80-bed4-4086e58c9c32" digest "sha256-ears-utf8-v1:1473268d33c47ca7a93838e0ec047e3e121562342787b1a006720ff5acf6900f"
+end
+
+requirement Clg018EpochRefundPartitionLean:
+  GIVEN StmtConwayEpochRefund, StmtConwayForestPrune
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject ps : `List CardanoConway.Proposal`
+  x-evidence.lane "lean4"
+  x-evidence.control "Exact multiplicity partition countProp ensures every removed proposal deposit is refunded exactly once without duplication or leakage"
+  x-release.requirement "CLG-018"
+  trace "../../../spec/cardano_conway_proofs.lean#forest_prune_single_refund"
+  THE `CardanoConway.sumDeposits` SHALL PROVE `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool), CardanoConway.sumDeposits ps = CardanoConway.sumDeposits (CardanoConway.ratifyFold canEnact shouldPrune ps).surviving + CardanoConway.sumDeposits ((CardanoConway.ratifyFold canEnact shouldPrune ps).enacted ++ (CardanoConway.ratifyFold canEnact shouldPrune ps).prunedOrExpired)`
+  conclusion `∀ (canEnact shouldPrune : CardanoConway.RatifyFoldState → CardanoConway.Proposal → Bool), CardanoConway.sumDeposits ps = CardanoConway.sumDeposits (CardanoConway.ratifyFold canEnact shouldPrune ps).surviving + CardanoConway.sumDeposits ((CardanoConway.ratifyFold canEnact shouldPrune ps).enacted ++ (CardanoConway.ratifyFold canEnact shouldPrune ps).prunedOrExpired)`
+  covers "4b5f07f1-23c5-4b3a-a676-3d027d4d516a" digest "sha256-ears-utf8-v1:e01d3d3082fc3d6cb1b9e96942dd663bef9081d8963bc84d4985c5127eaecf31"
+end
+
+requirement Clg024Lean4UnboundedTheorems:
+  GIVEN StmtConwayProofAudit, StmtConwayGlobalAdaValid, StmtConwayForestPrune
+  status signature
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "formal methods"
+  subject yes : `Nat`
+  subject tNum : `Nat`
+  subject tDen : `Nat`
+  x-evidence.lane "lean4"
+  x-evidence.control "spec/ProofAudit.lean audits all 18 CardanoConway declarations (114/114 total) for zero sorryAx and standard axioms [propext, Classical.choice, Quot.sound]"
+  x-release.requirement "CLG-024"
+  trace "../../../spec/ProofAudit.lean"
+  THE `CardanoConway.ratify_zero_denom_rejected` SHALL PROVE `0 < tNum → 0 < tDen → CardanoConway.ratifyThresholdPass yes 0 tNum tDen = false`
+  conclusion `0 < tNum → 0 < tDen → CardanoConway.ratifyThresholdPass yes 0 tNum tDen = false`
+  covers "c749b19e-d86a-461c-9d01-66e05d705cab" digest "sha256-ears-utf8-v1:6e110841aa9f774eededaf69dcc9f68a508a994a581af6bc3788c45ec6cfddd8"
+end
+
+requirement Clg007Cip49CtSelectBvProof:
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  x-evidence.lane "lean_bv_decide"
+  x-release.requirement "CLG-007"
+  trace "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json#SF-BV-CT-SELECT-U64"
+  subject c : `BitVec 64`
+  subject if_true : `BitVec 64`
+  subject if_false : `BitVec 64`
+  WHERE hc : `c = 0#64 ∨ c = 1#64`
+  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  witness `SF-BV-CT-SELECT-U64`
+  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
+  covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
+end
+
+-- ============================================================================
+-- Lane 2: Dual-Prelude `moon prove` Arithmetic Kernels (`moon-prove`)
+-- ============================================================================
+
+requirement Clg003CheckedAdaKernelProof:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_value_conserved"
+  code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_value_conserved"
+  code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "checked_add_coin"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Dual-prelude (default + --machine-int) ProofGatePolicy rejects Int64 wraparound on checked Coin conservation mirror kernels"
+  x-release.requirement "CLG-003"
+  trace "specs/cardano-conway/spec.md#requirement-clg-003-checked-ada-value-preservation-and-treasury-donation-accounting"
+  intent "Pure MoonBit checked Coin addition and Ada value-preservation mirror kernels in proofs/cardano discharge moon prove VCs under default and --machine-int preludes and bridge to libs/cardano_ledger/value.mbt via 4-target differential tests."
+  covers "aeccc102-4622-4257-bbe7-496d7a7afa1e" digest "sha256-ears-utf8-v1:d84984a7f6203d3acfbbf0be0c4770aecb300daeb434318708c4d6c61d73959b"
+end
+
+requirement Clg004MinFeeRefScriptKernelProof:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_min_fee_checked"
+  code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_min_fee_checked"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_min_fee"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Checked min-fee, ExUnits cap, and tiered reference-script fee mirror kernels reject overflow and negative parameters under --machine-int"
+  x-release.requirement "CLG-004"
+  trace "specs/cardano-conway/spec.md#requirement-clg-004-deterministic-min-fee-exunits-cap-and-reference-script-size-tiering"
+  intent "Pure Conway min-fee, ExUnits budget, and tiered reference-script fee mirror kernels in proofs/cardano discharge moon prove bounds without overflow and bridge to libs/cardano_ledger/utxo.mbt."
+  covers "0ff231f8-f287-4fc3-930c-1430201aa414" digest "sha256-ears-utf8-v1:8787c989b3f1689d6855b0bee7e67311f29e46583ff2f9b8bbdea55d16816d83"
+end
+
+requirement Clg005CollateralBoundKernelProof:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_collateral_sufficient"
+  code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_collateral_sufficient"
+  code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "collateral_meets_percentage"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Widened unsigned check collateralBalance * 100 >= fee * collateralPercentage rejects silent 64-bit wraparound"
+  x-release.requirement "CLG-005"
+  trace "specs/cardano-conway/spec.md#requirement-clg-005-utxos-phase-2-validity-tag-and-deterministic-collateral-settlement"
+  intent "Pure collateral percentage sufficiency and net-collateral subtraction mirror kernels in proofs/cardano discharge moon prove bounds without wraparound and bridge to libs/cardano_ledger/value.mbt."
+  covers "24f5ad7a-4ede-4650-8135-80a9b74e4817" digest "sha256-ears-utf8-v1:9dccd6ebd805639dd48bfc8c93c479a146e9606498e4d9d6adc7c0b4544c8e05"
+end
+
+requirement Clg015RationalThresholdKernelProof:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_meets_threshold"
+  code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_meets_threshold"
+  code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "meets_rational_threshold"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Pure conway_meets_threshold kernel discharges dual-prelude moon prove VCs across full 64-bit stake sums without division by zero or overflow, differentially bridged to meets_rational_threshold"
+  x-release.requirement "CLG-015"
+  trace "specs/cardano-conway/spec.md#requirement-clg-015-ratify-multi-body-rational-ratification-thresholds"
+  intent "Pure overflow-free widened rational threshold comparator conway_meets_threshold in proofs/cardano discharges moon prove contracts with explicit zero-denominator guard and bridges to libs/cardano_ledger/value.mbt."
+  covers "711813f2-8b9f-4900-be9f-ad67a99c0f36" digest "sha256-ears-utf8-v1:87d5646ca31e665baa5a3ba42adac30ece64d39a02e47eae1ceba206f70b2e06"
+end
+
+requirement Clg024MoonProveReceipts:
+  status open
+  scope implementation
+  priority MUST
+  owner "formal methods"
+  role gap
+  code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_epoch_reconcile"
+  code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_epoch_reconcile"
+  x-evidence.lane "moon-prove"
+  x-evidence.control "Independent mars1 derive-proof-policy + verify-proof-receipt enforces exact 1-to-1 split-leaf equality across default and --machine-int preludes"
+  x-release.requirement "CLG-024"
+  trace "specs/cardano-conway/spec.md#requirement-clg-024-machine-checked-proofs-moon-prove-kernels-and-lean-4-theorems"
+  intent "All Conway pure arithmetic mirror kernels in proofs/cardano (bridged to libs/cardano_ledger by 4-target differential tests pending moonbitlang/moonbit-docs#1384) carry independently derived ProofGatePolicy receipts checked under default and --machine-int preludes."
+  covers "c749b19e-d86a-461c-9d01-66e05d705cab" digest "sha256-ears-utf8-v1:6e110841aa9f774eededaf69dcc9f68a508a994a581af6bc3788c45ec6cfddd8"
+end
+
+-- ============================================================================
+-- Lane 3: Bounded Quint Conway Governance & Epoch Model (`quint`)
+-- ============================================================================
+
+requirement Clg002PureRefInputModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant CM8 (cm8_delete_ref_inputs.qnt) violates invPureRefInputPreserved"
+  x-release.requirement "CLG-002"
+  trace "../../../models/quint/cardano_conway_core.qnt#invPureRefInputPreserved"
+  intent "The bounded Quint Conway model preserves pure reference inputs R outside spend/collateral sets unchanged in UTxO."
+  covers "d200fa3d-88da-4eda-af2a-65086afb0f71" digest "sha256-ears-utf8-v1:aff8bd75bda7f60316b9a813f3fcc7cce8a479019c3859e7725001ddeecf48c4"
+end
+
+requirement Clg003GlobalAdaModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant CM1 (cm1_refund_current_param.qnt) violates invGlobalAdaConserved"
+  x-release.requirement "CLG-003"
+  trace "../../../models/quint/cardano_conway_core.qnt#invGlobalAdaConserved"
+  intent "The bounded Quint Conway model refunds stored registration deposits rather than current protocol parameters, preserving global Ada across UTXO/CERTS/EPOCH."
+  covers "aeccc102-4622-4257-bbe7-496d7a7afa1e" digest "sha256-ears-utf8-v1:d84984a7f6203d3acfbbf0be0c4770aecb300daeb434318708c4d6c61d73959b"
+end
+
+requirement Clg005ValidationTagModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant CM4 (cm4_skip_tag_mismatch.qnt) violates invValidationTagChecked"
+  x-release.requirement "CLG-005"
+  trace "../../../models/quint/cardano_conway_core.qnt#invValidationTagChecked"
+  intent "The bounded Quint Conway model rejects ValidationTagMismatch whenever isPhase2Valid disagrees with the script verification hook verdict."
+  covers "24f5ad7a-4ede-4650-8135-80a9b74e4817" digest "sha256-ears-utf8-v1:9dccd6ebd805639dd48bfc8c93c479a146e9606498e4d9d6adc7c0b4544c8e05"
+end
+
+requirement Clg015ZeroDenomModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant CM5 (cm5_zero_denom_cross_mul.qnt) violates invZeroDenomRejected"
+  x-release.requirement "CLG-015"
+  trace "../../../models/quint/cardano_conway_core.qnt#invZeroDenomRejected"
+  intent "The bounded Quint Conway model rejects ratification on zero active stake denominator whenever threshold numerator is positive."
+  covers "711813f2-8b9f-4900-be9f-ad67a99c0f36" digest "sha256-ears-utf8-v1:87d5646ca31e665baa5a3ba42adac30ece64d39a02e47eae1ceba206f70b2e06"
+end
+
+requirement Clg016InsertionOrderTiesModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Mutant CM7 (cm7_sort_ties_by_id.qnt) violates invInsertionOrderTies"
+  x-release.requirement "CLG-016"
+  trace "../../../models/quint/cardano_conway_core.qnt#invInsertionOrderTies"
+  intent "The bounded Quint Conway model preserves OMap insertion order on equal-priority ratification ties rather than sorting by GovActionId."
+  covers "b5ce8bec-3c1d-4b80-bed4-4086e58c9c32" digest "sha256-ears-utf8-v1:1473268d33c47ca7a93838e0ec047e3e121562342787b1a006720ff5acf6900f"
+end
+
+requirement Clg011CcResignationModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Adversarial mutant permitting resigned CC cold credential re-authorization violates Quint CC irreversibility invariant"
+  x-release.requirement "CLG-011"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model enforces irreversible Constitutional Committee resignation and rejects hot-key authorization by resigned or unknown cold credentials."
+  covers "d0b37590-2428-4336-bb99-d0f9c3ea957f" digest "sha256-ears-utf8-v1:06e6c6abd0bd1c948dc15ea514271da96604d7b1e78351ac8a469f6aa037ad4f"
+end
+
+requirement Clg012DRepDormancyModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Adversarial mutant counting expired DReps or dropping dormant-epoch expiry bumps violates Quint DRep activity invariant"
+  x-release.requirement "CLG-012"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model tracks vsNumDormantEpochs, bumps active DRep expiries upon proposal arrival, and extends voting DRep expiries."
+  covers "895572e2-624c-4c1f-8b2f-809eef518f08" digest "sha256-ears-utf8-v1:198f470f66b96804dfb4bd7b6af9f309f2e30d23b3ec2df74f823f1026c67d18"
+end
+
+requirement Clg016DelayingAndLineageModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Adversarial mutant omitting !rsDelayed in ratifyTransition is falsified by Quint delaying-action invariant"
+  x-release.requirement "CLG-016"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model enforces rsDelayed isolation, per-purpose PrevGovActionId lineage, treasury solvency, and action expiration."
+  covers "b5ce8bec-3c1d-4b80-bed4-4086e58c9c32" digest "sha256-ears-utf8-v1:1473268d33c47ca7a93838e0ec047e3e121562342787b1a006720ff5acf6900f"
+end
+
+requirement Clg018ObligationConservationModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Adversarial mutant leaking unclaimed proposal deposits or skipping utxosDeposited reconciliation violates Quint conservation invariant"
+  x-release.requirement "CLG-018"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model preserves global Ada and utxosDeposited == totalObligation across EPOCH deposit returns, unclaimed treasury transfers, and donation resets."
+  covers "4b5f07f1-23c5-4b3a-a676-3d027d4d516a" digest "sha256-ears-utf8-v1:e01d3d3082fc3d6cb1b9e96942dd663bef9081d8963bc84d4985c5127eaecf31"
+end
+
+requirement Clg019Phase2StagingModel:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "Adversarial mutant applying CERTS/GOV or donations on Phase2Invalid violates Quint phase-2 rollback invariant"
+  x-release.requirement "CLG-019"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model enforces Phase2Valid vs Phase2Invalid staging so Phase2Invalid settles only collateral and discards certs, governance, withdrawals, and donations."
+  covers "ef40ddce-36ad-4865-91f0-31aef4e7fd3c" digest "sha256-ears-utf8-v1:00ff0873cf0eba157d89017b6f67d505346de989c65d15ebc95b03b26f66e598"
+end
+
+requirement Clg023QuintConwaySuite:
+  status open
+  scope model
+  priority MUST
+  owner "governance model"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.control "All adversarial Conway Quint mutants (skip rsDelayed, count expired DReps, leak unclaimed deposits, resigned CC re-auth, Phase2Invalid state leak) violate their target invariants"
+  x-release.requirement "CLG-023"
+  trace "../../../models/quint/cardano_conway_core.qnt"
+  intent "The bounded Quint Conway model covers GOV, RATIFY, ENACT, EPOCH, DRep expiry/dormancy, delaying actions, and totalObligation accounting, kills all adversarial mutants, and binds CLG-001..CLG-024 in protocol_vocab and obligations.mars."
+  covers "903c6673-a19b-435a-84ac-6887eba7930d" digest "sha256-ears-utf8-v1:fe794f42619c07d7acbdcf2159989d874cffaf109242579fae88bc14d8774df9"
+end
+
+-- ============================================================================
+-- Lane 4: Four-Target Hand-Ported Haskell Imp Oracle Replay (`oracle-replay`)
+-- ============================================================================
+
+requirement Clg001CanonicalCborDigestReplay:
+  trust NonUpgradableAssumptions
+  GIVEN A2_CryptoHardnessConway
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano codec"
+  role gap
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "decode_cbor_exact"
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "compute_tx_id"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Non-minimal CBOR integer lengths and trailing bytes are rejected deterministically prior to UTXO entry"
+  x-release.requirement "CLG-001"
+  trace "../../../examples/oracles/cardano-ledger/conway/rules/Utxo.hs"
+  intent "Conway canonical CBOR encoding/decoding via libs/crypto_codec and domain-separated tx/script-integrity/body digests via libs/crypto_core match pinned rules across all 4 targets."
+  covers "82689c2f-98de-430b-b957-8c68eacfcd70" digest "sha256-ears-utf8-v1:0741b6ad690c9314e7edc27f7c29d7d662c6126dc816e2fa8e74aab3ad0f0011"
+end
+
+requirement Clg002UtxoPredicatesReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano utxo"
+  role gap
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported UtxoSpec.hs scenarios exercise InputSetEmptyUTxO, BadInputsUTxO, OutsideValidityIntervalUTxO, MaxTxSizeUTxO, WrongNetwork, BabbageOutputTooSmallUTxO, and BabbageNonDisjointRefInputs"
+  x-release.requirement "CLG-002"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/UtxoSpec.hs"
+  intent "UTXO rejects empty/missing inputs, invalid slot intervals, oversized txs/outputs, network mismatches, under-funded outputs, and overlapping spend/reference inputs matching pinned UtxoSpec.hs scenarios."
+  covers "d200fa3d-88da-4eda-af2a-65086afb0f71" digest "sha256-ears-utf8-v1:aff8bd75bda7f60316b9a813f3fcc7cce8a479019c3859e7725001ddeecf48c4"
+end
+
+requirement Clg003AdaConservationReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano utxo"
+  role gap
+  code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "checked_add_coin"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported UtxoSpec.hs scenarios verify ValueNotConservedUTxO, Int64 wraparound rejection, stored-deposit refunds, and donation accrual strictly on Phase2Valid"
+  x-release.requirement "CLG-003"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/UtxoSpec.hs"
+  intent "UTXO enforces exact Ada/multi-asset preservation with stored-deposit refunds and credits utxosDonation strictly on Phase2Valid transitions."
+  covers "aeccc102-4622-4257-bbe7-496d7a7afa1e" digest "sha256-ears-utf8-v1:d84984a7f6203d3acfbbf0be0c4770aecb300daeb434318708c4d6c61d73959b"
+end
+
+requirement Clg004MinFeeRefScriptReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano utxo"
+  role gap
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_min_fee"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_ref_script_fee"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported UtxoSpec.hs scenarios verify FeeTooSmallUTxO, ExUnitsTooBigUTxO, and ConwayTxRefScriptsSizeTooBig"
+  x-release.requirement "CLG-004"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/UtxoSpec.hs"
+  intent "Deterministic Conway min-fee, ExUnits cap, and tiered reference-script size fee checks match pinned Utxo.hs/Ledger.hs scenarios across all 4 targets."
+  covers "0ff231f8-f287-4fc3-930c-1430201aa414" digest "sha256-ears-utf8-v1:8787c989b3f1689d6855b0bee7e67311f29e46583ff2f9b8bbdea55d16816d83"
+end
+
+requirement Clg005UtxosCollateralReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano utxo"
+  role gap
+  code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "collateral_meets_percentage"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported UtxoSpec.hs scenarios verify ValidationTagMismatch, CollectErrors, ScriptsNotPaidUTxO, CollateralContainsNonADA, net-zero token collateral return, and Phase2Invalid isolation"
+  x-release.requirement "CLG-005"
+  trace "../../../examples/oracles/cardano-ledger/conway/rules/Utxos.hs"
+  intent "UTXOS enforces phase-2 validity tag agreement and deterministic Phase2Invalid collateral settlement (inserting return output at outputs.length() and leaving spend/certs/gov/donation unmodified)."
+  covers "24f5ad7a-4ede-4650-8135-80a9b74e4817" digest "sha256-ears-utf8-v1:9dccd6ebd805639dd48bfc8c93c479a146e9606498e4d9d6adc7c0b4544c8e05"
+end
+
+requirement Clg006UtxowWitnessReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano utxo"
+  role gap
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxow"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported UtxowSpec.hs scenarios verify VKey/script witness checks, metadata hashes, required/supplemental datums, exact redeemers, and PPViewHashesDontMatch"
+  x-release.requirement "CLG-006"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/UtxowSpec.hs"
+  intent "UTXOW validates all witness, metadata, datum, redeemer, and script-integrity-hash predicates before delegating to UTXO."
+  covers "15ddffa6-87e3-4a14-b46c-d3f94e60a5c0" digest "sha256-ears-utf8-v1:a7fdf40c5bfe1c78dccb17ce28dfd6c07beb2d9d6f808d4f3f336302877a47a5"
+end
+
+requirement Clg007Cip49ScriptHookReplay:
+  trust NonUpgradableAssumptions
+  GIVEN A1_ScriptHookFidelity, A2_CryptoHardnessConway
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano vm"
+  role gap
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "eval_script_hook"
+  code_pin "../../../libs/cardano_ledger/types.mbt" sha256 "114a3e7bc754fc50a782a968945cdf8eb5466b85ba66d4f37eb54fa7b91e7ed6" symbol "real_cip49_verifier"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "CIP-49 error-vs-false split: wrong lengths/invalid pubkey -> MalformedInputError (builtin abort), while high-S/r=0/s=0/bad-eq -> InvalidSignature (Plutus False)"
+  x-release.requirement "CLG-007"
+  trace "qa-3roles.md#key-architectural-decisions-locked-before-gate-g3-coding"
+  intent "Metered libs/crypto_vm script-hook boundary enforces ExUnits metering and delegates verifyEcdsaSecp256k1Signature exclusively to libs/crypto_ecdsa Secp256k1Cip49 with deterministic error-vs-false split."
+  covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
+end
+
+requirement Clg008CertsFoldReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano certs"
+  role gap
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "apply_certs"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported CertsSpec.hs scenarios confirm [RegStakeKey, DelegateStake] succeeds while reversed order fails atomically"
+  x-release.requirement "CLG-008"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/CertsSpec.hs"
+  intent "CERTS folds certificates strictly left-to-right through CERT (DELEG/POOL/GOVCERT) with atomic rollback on failure."
+  covers "63fef033-0784-478f-bb66-0a43c822f74c" digest "sha256-ears-utf8-v1:327bdab4686215010517036302c7a79856ce20e7b7ae9e3cab007dc5fb9c3304"
+end
+
+requirement Clg009DelegPoolReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano certs"
+  role gap
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "apply_cert"
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "compute_tx_deposits_and_refunds"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported CertsSpec.hs scenarios verify deposit/refund matching, duplicate reg, unregistered credential, non-zero reward balance dereg rejection, and pool/DRep target checks"
+  x-release.requirement "CLG-009"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/CertsSpec.hs"
+  intent "DELEG and POOL enforce stake key lifecycle, stored-deposit refunds, reward-zero deregistration guard, and target pool/DRep existence."
+  covers "0dc8b3aa-a6eb-41bb-81ee-a7550e679635" digest "sha256-ears-utf8-v1:960d17e7be10e7066a9b7a7333fc0a808eece9707ea3e9aa0c4e08728cb31c1c"
+end
+
+requirement Clg010GovCertDRepReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano certs"
+  role gap
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "upsert_drep"
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "remove_drep"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported CertsSpec.hs scenarios verify ConwayDRepIncorrectDeposit, ConwayDRepAlreadyRegistered, ConwayDRepNotRegistered, and ConwayDRepIncorrectRefund against stored deposit"
+  x-release.requirement "CLG-010"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/CertsSpec.hs"
+  intent "GOVCERT enforces DRep registration deposit, versioned expiry computation, update/unreg registration checks, exact stored-deposit refund, and delegation cleanup."
+  covers "ae578be7-f71b-400d-9472-7c6325b758dc" digest "sha256-ears-utf8-v1:9aeedf06d172d7801402b8651546b417995ee2b30d6e9327f00c8dfe749d3729"
+end
+
+requirement Clg011GovCertCommitteeReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano certs"
+  role gap
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "lookup_committee_member_state"
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "is_known_committee_cold_cred"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported GovSpec.hs scenarios verify ConwayCommitteeIsUnknown and irreversible ConwayCommitteeHasPreviouslyResigned rejection"
+  x-release.requirement "CLG-011"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/GovSpec.hs"
+  intent "GOVCERT validates Constitutional Committee membership against enacted committee or active UpdateCommittee proposals and rejects re-authorization after resignation."
+  covers "d0b37590-2428-4336-bb99-d0f9c3ea957f" digest "sha256-ears-utf8-v1:06e6c6abd0bd1c948dc15ea514271da96604d7b1e78351ac8a469f6aa037ad4f"
+end
+
+requirement Clg012DRepExpiryReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "update_dormant_drep_expiries"
+  code_pin "../../../libs/cardano_ledger/certs.mbt" sha256 "bf5ad2e434a5f4caa35b28f5b06b88ce5465aa7db1de593af23d38a80b49584f" symbol "update_voting_drep_expiries"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported GovSpec.hs scenarios verify dormant-epoch expiry bump + reset to 0 on proposal arrival and currentEpoch + ppDRepActivity extension on vote"
+  x-release.requirement "CLG-012"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/GovSpec.hs"
+  intent "Active DRep expiries advance by vsNumDormantEpochs on new proposal submission and extend to currentEpoch + ppDRepActivity upon voting."
+  covers "895572e2-624c-4c1f-8b2f-809eef518f08" digest "sha256-ears-utf8-v1:198f470f66b96804dfb4bd7b6af9f309f2e30d23b3ec2df74f823f1026c67d18"
+end
+
+requirement Clg013GovProposalReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/gov.mbt" sha256 "eecfbba5da775aa794aeed01e2f052d856addbf2ad16494bffb539ca2c488de3" symbol "apply_gov"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported GovSpec.hs scenarios verify ProposalDepositIncorrect, network ID checks, ZeroTreasuryWithdrawals, missing return accounts, ConflictingCommitteeUpdate, InvalidPrevGovActionId, ProposalCantFollow, and bootstrap restrictions"
+  x-release.requirement "CLG-013"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/GovSpec.hs"
+  intent "GOV validates proposal deposits, network IDs, reward accounts, well-formedness, committee updates, per-purpose PrevGovActionId lineage, hard-fork monotonicity, and bootstrap rules."
+  covers "42486661-bfb9-4d30-b6cd-c683154b5e16" digest "sha256-ears-utf8-v1:20216f0d929a9cc4d6b9ae127f7d5019d72bb283638e81117a72af77669a68e2"
+end
+
+requirement Clg014GovGuardrailsVotersReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/gov.mbt" sha256 "eecfbba5da775aa794aeed01e2f052d856addbf2ad16494bffb539ca2c488de3" symbol "apply_gov"
+  code_pin "../../../libs/cardano_ledger/gov.mbt" sha256 "eecfbba5da775aa794aeed01e2f052d856addbf2ad16494bffb539ca2c488de3" symbol "lookup_proposal"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported GovSpec.hs scenarios verify InvalidGuardrailsScriptHash, GovActionsDoNotExist, VotingOnExpiredGovAction, VotersDoNotExist, UnelectedCommitteeVoters, and DisallowedVoters"
+  x-release.requirement "CLG-014"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/GovSpec.hs"
+  intent "GOV checks constitution guardrails script hash on guarded proposals and validates voter registration, election, role eligibility, and non-expiration."
+  covers "8e69ede0-eeaa-44ca-b1b9-83ce92ab135c" digest "sha256-ears-utf8-v1:973dd6581bf865e85fd5793ae3a9158ab27df6d1d8287473b116cba7a3f0f9c6"
+end
+
+requirement Clg015RatifyBodiesReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "committee_accepted"
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "drep_accepted"
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "spo_accepted"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported RatifySpec.hs scenarios verify CC min-size/resigned discounting, SPO bootstrap/post-bootstrap defaults, DRep active-stake + deposit inclusion, and expired/abstain exclusion"
+  x-release.requirement "CLG-015"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/RatifySpec.hs"
+  intent "RATIFY evaluates CC, SPO, and DRep acceptance ratios with exact rational arithmetic and upstream default-vote and expiry rules across bootstrap and post-bootstrap phases."
+  covers "711813f2-8b9f-4900-be9f-ad67a99c0f36" digest "sha256-ears-utf8-v1:87d5646ca31e665baa5a3ba42adac30ece64d39a02e47eae1ceba206f70b2e06"
+end
+
+requirement Clg016RatifyOrderExpiryReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "apply_ratify"
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "sort_proposals_for_ratify"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported RatifySpec.hs scenarios preserve OMap insertion order on equal-priority ties, enforce rsDelayed halts, check treasury solvency, and expire delayed-past-deadline actions"
+  x-release.requirement "CLG-016"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/RatifySpec.hs"
+  intent "RATIFY traverses proposals in exact priority + OMap insertion order, enforces delaying-action halts and treasury solvency, and records expired actions."
+  covers "b5ce8bec-3c1d-4b80-bed4-4086e58c9c32" digest "sha256-ears-utf8-v1:1473268d33c47ca7a93838e0ec047e3e121562342787b1a006720ff5acf6900f"
+end
+
+requirement Clg017EnactSevenActionsReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano gov"
+  role gap
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "apply_enact"
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "proposals_apply_enactment"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported EnactSpec.hs scenarios exercise all seven GovAction enactments and competing sibling lineage invalidation"
+  x-release.requirement "CLG-017"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/EnactSpec.hs"
+  intent "ENACT transitions EnactState totally across all seven CIP-1694 governance action variants and updates per-purpose PrevGovActionId lineage immediately."
+  covers "72dafaa6-7f64-46b7-9f4f-ffe4bc99afaf" digest "sha256-ears-utf8-v1:93c51ac1b7c73c85218e623d776dc99b3b06d84fd74be8565c4b95c3984ab23c"
+end
+
+requirement Clg018EpochOrderReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano epoch"
+  role gap
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "apply_epoch"
+  code_pin "../../../libs/cardano_ledger/ratify_enact_epoch.mbt" sha256 "f209531e5dcbb09f3b15ed6be4acc961601622ae4313653cd20885640542a5a7" symbol "return_proposal_deposits"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported RatifySpec.hs / EnactSpec.hs epoch-tick scenarios confirm SNAP -> POOLREAP -> DRep pulse -> withdrawals -> enactment/pruning -> deposit return -> treasury donation transfer -> obligation reconciliation"
+  x-release.requirement "CLG-018"
+  trace "../../../examples/oracles/cardano-ledger/conway/rules/Epoch.hs"
+  intent "EPOCH executes all boundary sub-transitions in exact upstream order, routing unclaimed deposits and utxosDonation to treasury and reconciling utxosDeposited == totalObligation."
+  covers "4b5f07f1-23c5-4b3a-a676-3d027d4d516a" digest "sha256-ears-utf8-v1:e01d3d3082fc3d6cb1b9e96942dd663bef9081d8963bc84d4985c5127eaecf31"
+end
+
+requirement Clg019LedgerCompositionReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano ledger"
+  role gap
+  code_pin "../../../libs/cardano_ledger/ledger.mbt" sha256 "7e55450486dce2bdd0a173ac7458f300eb5f7d55915d6772b8561e8fdd86ad91" symbol "apply_ledger"
+  code_pin "../../../libs/protocol_vocab/conway_pipeline.mbt" sha256 "b31051ac89834b72e1ad0ed328f408fc2b901807dafc5b53c5e22bfe03965a6a" symbol "conway_valid_tx_protocol_term"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported LedgerSpec.hs scenarios confirm CERTS->GOV ordering, pre-CERTS certState passed to UTXOW/UTXO, withdrawal DRep-delegation check, and Phase2Invalid skip"
+  x-release.requirement "CLG-019"
+  trace "../../../examples/oracles/cardano-ledger/conway/imp/LedgerSpec.hs"
+  intent "LEDGER enforces treasury value, ref-script size, and withdrawal invariants, gates CERTS/GOV/drainAccounts on Phase2Valid, and threads pre-CERTS certState into UTXOW."
+  covers "ef40ddce-36ad-4865-91f0-31aef4e7fd3c" digest "sha256-ears-utf8-v1:00ff0873cf0eba157d89017b6f67d505346de989c65d15ebc95b03b26f66e598"
+end
+
+requirement Clg020BbodyIntegrityReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano ledger"
+  role gap
+  code_pin "../../../libs/cardano_ledger/bbody_exec.mbt" sha256 "5de415c6606f4c0726dc756b1cf2fba28fe6b80ba651b26caffffe06e1824efa" symbol "apply_bbody"
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "compute_bbody_hash"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Hand-ported Bbody.hs checks reject WrongBlockBodySizeBBODY, InvalidBodyHashBBODY, TooManyExUnits, BodyRefScriptsSizeTooBig, and HeaderProtVerTooHigh atomically"
+  x-release.requirement "CLG-020"
+  trace "../../../examples/oracles/cardano-ledger/conway/rules/Bbody.hs"
+  intent "BBODY enforces block body byte size, era-independent body hash, cumulative block ExUnits and ref-script caps, and header protocol version guard before committing LEDGERS."
+  covers "8cc148bb-3d50-4ade-9a07-fe567f318151" digest "sha256-ears-utf8-v1:80bc7799d8c782c4394b270c9125a9a1bf8de4740b7a3e8086981060817a7b63"
+end
+
+requirement Clg022FourTargetDeterminismReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "cardano ledger"
+  role gap
+  code_pin "../../../libs/cardano_ledger/bbody_exec.mbt" sha256 "5de415c6606f4c0726dc756b1cf2fba28fe6b80ba651b26caffffe06e1824efa" symbol "run_canonical_multi_epoch_trace"
+  code_pin "../../../libs/cardano_ledger/bbody_exec.mbt" sha256 "5de415c6606f4c0726dc756b1cf2fba28fe6b80ba651b26caffffe06e1824efa" symbol "epoch_state_root"
+  x-evidence.lane "oracle-replay"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-evidence.control "Canonical SHA-256 ledger state roots and predicate failure codes match bit-for-bit across native, wasm, wasm-gc, and js targets (SCR-008)"
+  x-release.requirement "CLG-022"
+  trace "../../../examples/oracles/cardano-ledger/MANIFEST.sha256"
+  intent "The complete hand-ported Conway Imp conformance corpus executes identically across native, wasm, wasm-gc, and js targets with bit-identical state roots and error codes."
+  covers "a48849e8-7e89-4b74-b0e3-171c8264278a" digest "sha256-ears-utf8-v1:5cca137ed3127374b5155956170d7444ca9f553dd196895bd20f0faff6fa8a27"
+end
+
+requirement Clg023ProtocolVocabConwayBindings:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary maintainers"
+  role gap
+  code_pin "../../../libs/protocol_vocab/conway_pipeline.mbt" sha256 "b31051ac89834b72e1ad0ed328f408fc2b901807dafc5b53c5e22bfe03965a6a" symbol "conway_clause_bindings"
+  code_pin "../../../libs/protocol_vocab/conway_pipeline.mbt" sha256 "b31051ac89834b72e1ad0ed328f408fc2b901807dafc5b53c5e22bfe03965a6a" symbol "build_conway_ledger_profile"
+  code_pin "../../../libs/protocol_vocab/conway_pipeline.mbt" sha256 "b31051ac89834b72e1ad0ed328f408fc2b901807dafc5b53c5e22bfe03965a6a" symbol "conway_epoch_protocol_term"
+  x-evidence.lane "oracle-replay"
+  x-evidence.control "libs/protocol_vocab/conway_pipeline.mbt binds all 24 clauses CLG-001..CLG-024 plus checked Phase2Valid, Phase2Invalid, and RATIFY->ENACT->EPOCH pipelines passing 30/30 tests across 4 targets"
+  x-release.requirement "CLG-023"
+  trace "../../../libs/protocol_vocab/conway_pipeline.mbt"
+  intent "libs/protocol_vocab/conway_pipeline.mbt binds CLG-001..CLG-024 to checked Conway STS pipelines, revision-bound EARS/Quint projections, and ALG-008 trace conformance across all 4 targets."
+  covers "903c6673-a19b-435a-84ac-6887eba7930d" digest "sha256-ears-utf8-v1:fe794f42619c07d7acbdcf2159989d874cffaf109242579fae88bc14d8774df9"
+end
+
+-- ============================================================================
+-- Lane 5: Parallel Execution Parity & Fault-Injection Simulation (`sim-parity`)
+-- ============================================================================
+
+requirement Clg021ParallelExecutionParity:
+  status open
+  scope implementation
+  priority MUST
+  owner "execution engine"
+  role gap
+  code_pin "../../../libs/cardano_ledger/bbody_exec.mbt" sha256 "5de415c6606f4c0726dc756b1cf2fba28fe6b80ba651b26caffffe06e1824efa" symbol "verify_conway_block_execution_parity"
+  x-evidence.lane "sim-parity"
+  x-evidence.control "Contending UTxO/collateral/reference/reward/governance keys under SpeculativeParallel and ParallelPrecheck fence conflicts and match Serial BBODY state root bit-for-bit (root_equals_serial == true)"
+  x-release.requirement "CLG-021"
+  trace "../../../libs/cardano_ledger/bbody_exec.mbt"
+  intent "Conway blocks executed under Serial, ParallelPrecheck, and SpeculativeParallel UtxoProfile modes produce identical UTxOState, CertState, GovState, predicate failures, and libs/crypto_store SMT roots across libs/sim schedules."
+  covers "3be22c94-1b47-4556-8325-0c7cbb3a8a57" digest "sha256-ears-utf8-v1:82ec3f91f97421bf76720ef97b81c8bf34db7382554f2b27282bb71ebcedb08c"
+end
+
+-- ============================================================================
+-- Pinned Quint Conway Governance & STS Model + 8 Negative Mutants (CM1-CM8)
+-- ============================================================================
+
+quint CardanoConway:
+  file "../../../models/quint/cardano_conway.qnt" sha256 "073ad47d9511f31ee139c6356d8b9d17647b75e8d30885aef31f79bdf3b38961"
+  main cardano_conway
+  version "0.35.0"
+  checks invGlobalAdaConserved, invDepositMatchesObligations, invPhase2InvalidNoGovLeak, invValidationTagChecked, invZeroDenomRejected, invSingleDelayingAction, invInsertionOrderTies, invPureRefInputPreserved, invAll
+  witness witnessEpochRatifyAndPrune
+  mode simulation
+  bounds {max-steps=24, max-samples=2000, seed=67}
+  models invGlobalAdaConserved Clg003GlobalAdaModel
+  models invDepositMatchesObligations Clg018ObligationConservationModel
+  models invPhase2InvalidNoGovLeak Clg019Phase2StagingModel
+  models invValidationTagChecked Clg005ValidationTagModel
+  models invZeroDenomRejected Clg015ZeroDenomModel
+  models invSingleDelayingAction Clg016DelayingAndLineageModel
+  models invInsertionOrderTies Clg016InsertionOrderTiesModel
+  models invPureRefInputPreserved Clg002PureRefInputModel
+  models invAll Clg023QuintConwaySuite
+  conjunction invAll = invGlobalAdaConserved, invDepositMatchesObligations, invPhase2InvalidNoGovLeak, invValidationTagChecked, invZeroDenomRejected, invSingleDelayingAction, invInsertionOrderTies, invPureRefInputPreserved
+  mutant "CM1: Refund key deposit from current ppKeyDeposit instead of storedDeposit" file "../../../models/quint/cardano_conway_mutants/cm1_refund_current_param.qnt" sha256 "6a4b3ad413fb6d1db5e9fd856eabd67f2cd081b08a0074ee051166a47d3a11e5" expect violates invGlobalAdaConserved, invAll
+  mutant "CM2: Omit proposal deposit refund on pruned competing siblings" file "../../../models/quint/cardano_conway_mutants/cm2_omit_pruned_deposit.qnt" sha256 "fa5963b30bcd3087ca8d5e69cc8b0e5882bd4e86e7c7592e4dbd306731541142" expect violates invDepositMatchesObligations, invAll
+  mutant "CM3: Leak staged governance update during Phase2Invalid collateral settlement" file "../../../models/quint/cardano_conway_mutants/cm3_phase2_invalid_gov_leak.qnt" sha256 "e6ae8987668677df22c8daa8bc8643e1b227945a1f01dc738e109528579893ab" expect violates invPhase2InvalidNoGovLeak, invAll
+  mutant "CM4: Skip ValidationTagMismatch check when script hook disagrees" file "../../../models/quint/cardano_conway_mutants/cm4_skip_tag_mismatch.qnt" sha256 "7b651c6ee6945e0b1b19a79a493834bd8da9d47ef6e030bbd49cabcf8ba44d1c" expect violates invValidationTagChecked, invAll
+  mutant "CM5: Cross-multiply ratification threshold without denom > 0 guard" file "../../../models/quint/cardano_conway_mutants/cm5_zero_denom_cross_mul.qnt" sha256 "5000947e4549e76b89aecf906bb0b5caa3bc81247c30f7dc02090761014628a5" expect violates invZeroDenomRejected, invAll
+  mutant "CM6: Omit delaying-action lock allowing two delaying enactments per epoch" file "../../../models/quint/cardano_conway_mutants/cm6_omit_delaying_lock.qnt" sha256 "4fc08b0370e18c51f315015f97cef65edbe61015e9a2d3c422c8c770147b10e0" expect violates invSingleDelayingAction, invAll
+  mutant "CM7: Sort equal-priority ties by ascending GovActionId instead of insertion order" file "../../../models/quint/cardano_conway_mutants/cm7_sort_ties_by_id.qnt" sha256 "520483099a6f483fe58149cd0805a23eb8a8faf990a7ad6dc5c2224658ed21f1" expect violates invInsertionOrderTies, invAll
+  mutant "CM8: Delete pure reference inputs from UTxO alongside spend inputs" file "../../../models/quint/cardano_conway_mutants/cm8_delete_ref_inputs.qnt" sha256 "63a3de790e1f1321952522adffdb5da0475970bde559499f95e1abc0de3c5457" expect violates invPureRefInputPreserved, invAll
+end
+
+-- ============================================================================
+-- Lane-Partitioned Evidence Blocks (Strictly One Lane Per Backed Row)
+-- ============================================================================
+
+evidence EvLean4ConwayKernel:
+  kind x-conway.lean4
+  label derived
+  tool lean4
+  trace "../../../spec/cardano_conway_proofs.lean"
+  x-input.sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
+  backs Clg002UtxoFramePureRefsLean, Clg003GlobalAdaMultiAssetLean, Clg005CollateralConservationLean, Clg015RatifyThresholdRatLean, Clg016DelayingIsolationLean, Clg018EpochRefundPartitionLean, Clg024Lean4UnboundedTheorems
+  note "Lean 4.35.0 lake build of spec/cardano_conway_proofs.lean and spec/ProofAudit.lean checked 18 CardanoConway declarations (89/89 total in ProofAudit) with standard axioms [propext, Classical.choice, Quot.sound] and 0 sorry."
+end
+
+evidence EvMoonProveConwayKernels:
+  kind x-conway.moon-prove
+  label derived
+  tool moon-prove
+  trace "receipts/proofs-cardano.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt "receipts/proofs-cardano.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt-sha256 "f1efe48a816d23ac008f5c8e5e2c9712952c16a5a7f86632678d63e7466d567e"
+  x-receipt.machine-int-policy "receipts/proofs-cardano.machine-int.policy.json"
+  x-receipt.machine-int-policy-sha256 "affb2eaa32cb522a2edea41feb227aec697cc8693bfac16647000d584a6f272d"
+  x-receipt.default-policy "receipts/proofs-cardano.default.policy.json"
+  x-receipt.default-policy-sha256 "908f9788d11bb65559de489bb4f116970982734816c29bcca171e266d4f19414"
+  x-receipt.default-receipt "receipts/proofs-cardano.default.proof-receipt.json"
+  x-receipt.default-receipt-sha256 "3f031ac8c4af1f10d754e5056f9a81fd5a38595774160e2c828eec9b2ccb0668"
+  x-receipt.kernels-machine-int-receipt "receipts/cardano-kernels.machine-int.proof-receipt.json"
+  x-receipt.kernels-machine-int-receipt-sha256 "0e37b27f3adae15b5ead4a4ae11c82a2855647ecd34aac2844163476205e7c98"
+  x-receipt.kernels-machine-int-policy "receipts/cardano-kernels.machine-int.policy.json"
+  x-receipt.kernels-machine-int-policy-sha256 "b5ebe3f3119ac9fb32ffc5948bfcee96980ac3c3cf8f8d7a50bb18c6b7a53fba"
+  x-receipt.kernels-default-policy "receipts/cardano-kernels.default.policy.json"
+  x-receipt.kernels-default-policy-sha256 "3ff16b56b0f518bb8fa9d7dc541fa6aba5dd1a13dc3613b66ba88c8e64839d61"
+  x-receipt.kernels-default-receipt "receipts/cardano-kernels.default.proof-receipt.json"
+  x-receipt.kernels-default-receipt-sha256 "57ea84289ac5697a843151f1b0dd4d4f180458dc5ca0a092a5e01905cae3962c"
+  backs Clg003CheckedAdaKernelProof, Clg004MinFeeRefScriptKernelProof, Clg005CollateralBoundKernelProof, Clg015RationalThresholdKernelProof, Clg024MoonProveReceipts
+  note "Dual-prelude (default and machine-int) moon prove receipts for both libs/cardano_ledger/kernels (cardano-kernels.*) and proofs/cardano (proofs-cardano.*) verified via mars1 verify-proof-receipt with ok=true, 14/14 goals on both preludes (transitive imported contract closure verified), 0 rejections, strict cross-prelude swap rejection, and 5/5 moon test pass on all 4 targets."
+end
+
+evidence EvQuintConwayModel:
+  kind model-check
+  label derived
+  tool quint
+  trace "../../../models/quint/cardano_conway.qnt"
+  x-input.sha256 "073ad47d9511f31ee139c6356d8b9d17647b75e8d30885aef31f79bdf3b38961"
+  checks invGlobalAdaConserved, invDepositMatchesObligations, invPhase2InvalidNoGovLeak, invValidationTagChecked, invZeroDenomRejected, invSingleDelayingAction, invInsertionOrderTies, invPureRefInputPreserved, invAll
+  mode simulation
+  bounds {max-steps=24, max-samples=2000, seed=67}
+  backs Clg002PureRefInputModel, Clg003GlobalAdaModel, Clg005ValidationTagModel, Clg011CcResignationModel, Clg012DRepDormancyModel, Clg015ZeroDenomModel, Clg016DelayingAndLineageModel, Clg016InsertionOrderTiesModel, Clg018ObligationConservationModel, Clg019Phase2StagingModel, Clg023QuintConwaySuite
+  note "Bounded Quint 0.35.0 Conway governance, epoch, and Phase-2 staging model lane covering 8 invariants, 3 reachability witnesses, and 8/8 adversarial negative mutants CM1-CM8 killed. Bounded exploration never upgrades implementation or Lean rows."
+end
+
+evidence EvConwayHandPortedImpReplay:
+  kind conformance
+  label derived
+  tool moon-test
+  trace "../../../examples/oracles/cardano-ledger/MANIFEST.sha256"
+  x-input.sha256 "f26a3c31c41a52b132c303fa2fcac2f720ed6e67223c4f1a999610a38a7c7bd3"
+  x-provenance.tag "hand_ported_from_haskell_imp"
+  x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+  x-packages.shipped "libs/cardano_ledger,libs/protocol_vocab"
+  backs Clg001CanonicalCborDigestReplay, Clg002UtxoPredicatesReplay, Clg003AdaConservationReplay, Clg004MinFeeRefScriptReplay, Clg005UtxosCollateralReplay, Clg006UtxowWitnessReplay, Clg007Cip49ScriptHookReplay, Clg008CertsFoldReplay, Clg009DelegPoolReplay, Clg010GovCertDRepReplay, Clg011GovCertCommitteeReplay, Clg012DRepExpiryReplay, Clg013GovProposalReplay, Clg014GovGuardrailsVotersReplay, Clg015RatifyBodiesReplay, Clg016RatifyOrderExpiryReplay, Clg017EnactSevenActionsReplay, Clg018EpochOrderReplay, Clg019LedgerCompositionReplay, Clg020BbodyIntegrityReplay, Clg022FourTargetDeterminismReplay, Clg023ProtocolVocabConwayBindings
+  note "Shipped libs/cardano_ledger (12 files, 10,371 LOC) and libs/protocol_vocab/conway_pipeline.mbt (CLG-001..CLG-024 bindings, 30/30 tests across native, wasm, wasm-gc, js) carry explicit hand_ported_from_haskell_imp provenance against the 23 pinned IntersectMBO/cardano-ledger Conway files at commit 1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0 (not claimed as GHC-executed output)."
+end
+
+evidence EvConwayParallelSimParity:
+  kind simulation
+  label derived
+  tool selune-sim
+  trace "../../../libs/cardano_ledger/bbody_exec.mbt"
+  mode simulation
+  bounds {max-steps=100, max-samples=1000, seed=1694}
+  backs Clg021ParallelExecutionParity
+  note "Implemented verify_conway_block_execution_parity in libs/cardano_ledger/bbody_exec.mbt checking root_equals_serial == true across Serial, ParallelPrecheck, and SpeculativeParallel modes over contending UTxO, collateral, reference, reward, and governance keys."
+end

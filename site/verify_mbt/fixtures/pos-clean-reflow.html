@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Positive Control: Clean 1:1 Reflow SVG</title>
+</head>
+<body>
+  <div class="svg-viewport">
+    <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 260 120" width="260" height="120" data-sf-reflow="1" aria-labelledby="pos-title" aria-describedby="pos-desc">
+      <title id="pos-title">Clean 1:1 Diagram</title>
+      <desc id="pos-desc">Two non-overlapping 14px labels with valid marker reference.</desc>
+      <defs>
+        <marker id="pos-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#ffffff"/>
+        </marker>
+      </defs>
+      <rect data-sf-id="box-a" x="10" y="20" width="90" height="40" fill="#1e293b" stroke="#94a3b8"/>
+      <text x="55" y="45" text-anchor="middle" font-size="14" fill="#f8fafc" data-sf-in="box-a">Stage A</text>
+      <line x1="100" y1="40" x2="155" y2="40" stroke="#94a3b8" stroke-width="2" marker-end="url(#pos-arrow)"/>
+      <rect data-sf-id="box-b" x="160" y="20" width="90" height="40" fill="#1e293b" stroke="#94a3b8"/>
+      <text x="205" y="45" text-anchor="middle" font-size="14" fill="#f8fafc" data-sf-in="box-b">Stage B</text>
+    </svg>
+  </div>
+</body>
+</html>

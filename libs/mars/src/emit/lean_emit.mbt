@@ -452,6 +452,11 @@ fn extract_proof_binding(block : @syntax.Block) -> (String, String, String, Stri
           }
         }
         Some(("veil", decl, q_id, inv_name))
+      } else if args.length() >= 6 &&
+        @checker.is_impl_proof_lane(args[0]) &&
+        args[2] == "artifact" &&
+        args[4] == "sha256" {
+        Some((args[0], strip_backticks(args[1]), strip_delims(args[3]), strip_delims(args[5])))
       } else if args.length() >= 1 {
         Some(("lean", strip_backticks(args[0]), "", ""))
       } else {
@@ -714,6 +719,23 @@ pub fn emit_lean_bundle(
           q_id +
           " invariant " +
           inv_name,
+        )
+        emitted[qid] = true
+        return
+      }
+      Some((lane, decl, art_path, art_sha)) if @checker.is_impl_proof_lane(lane) => {
+        lines.push(
+          "-- MARS-IMPL-PROOF " +
+          qid +
+          " lane=" +
+          lane +
+          " target=" +
+          decl +
+          " artifact=" +
+          art_path +
+          " sha256=" +
+          art_sha +
+          " (verified by mars1 audit implementation-proof verifier)",
         )
         emitted[qid] = true
         return

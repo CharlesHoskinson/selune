@@ -166,6 +166,7 @@ pub(all) enum ProofRejectionCode {
   TargetMismatch
   ToolchainOrSolverMismatch
   MissingRequiredSymbol
+  MissingContractedSymbol
   MissingExpectedGoalId
   UnexpectedGoalInReceipt
   ContractDigestMismatch
@@ -1494,6 +1495,78 @@ pub fn validate_proof_receipt_with_deps(
     )
   }
 
+  {
+    ok: rejections.is_empty(),
+    receipt_digest: base.receipt_digest,
+    proved_goal_count: base.proved_goal_count,
+    retained_outcomes: base.retained_outcomes,
+    rejections,
+  }
+}
+
+///|
+/// Fail-closed package contracted-symbol completeness check (`CR-06` / `D4-10`).
+/// Prevents a stale receipt + stale policy pair (e.g., 25 goals against a 30-goal
+/// package) from passing verification when contracted symbols (`proof_require` /
+/// `proof_ensure`) exist in the live target package but are omitted from `receipt.goals`.
+pub fn validate_proof_receipt_contract_completeness(
+  receipt : ProofReceipt,
+  base : ProofValidationResult,
+  package_contracted_symbols : Array[String],
+  live_candidate_digest : String,
+) -> ProofValidationResult {
+  let rejections : Array[ProofRejection] = []
+  let mut has_stale_cand = false
+  for r in base.rejections {
+    if r.code == StaleCandidateDigest {
+      has_stale_cand = true
+    }
+    rejections.push(r)
+  }
+  let sym_total : Map[String, Int] = Map([])
+  let sym_proved_clean : Map[String, Int] = Map([])
+  for g in receipt.goals {
+    if is_nonempty_str(g.symbol) {
+      let prev_t = sym_total.get(g.symbol).unwrap_or(0)
+      sym_total[g.symbol] = prev_t + 1
+      if g.verdict == Proved && g.assumptions.is_empty() {
+        let prev_p = sym_proved_clean.get(g.symbol).unwrap_or(0)
+        sym_proved_clean[g.symbol] = prev_p + 1
+      }
+    }
+  }
+  let pkg = if is_nonempty_str(receipt.package_name) {
+    receipt.package_name
+  } else {
+    "<unnamed-package>"
+  }
+  for sym in package_contracted_symbols {
+    if !is_nonempty_str(sym) {
+      continue
+    }
+    let total_for_sym = sym_total.get(sym).unwrap_or(0)
+    let clean_for_sym = sym_proved_clean.get(sym).unwrap_or(0)
+    if total_for_sym == 0 || clean_for_sym < total_for_sym {
+      push_proof_rej(
+        rejections,
+        MissingContractedSymbol,
+        pkg + "::" + sym,
+        None,
+        "contracted symbol in target package is missing from proof receipt goals or not cleanly proved",
+      )
+    }
+  }
+  if is_nonempty_str(live_candidate_digest) &&
+    receipt.candidate_digest != live_candidate_digest &&
+    !has_stale_cand {
+    push_proof_rej(
+      rejections,
+      StaleCandidateDigest,
+      pkg,
+      None,
+      "receipt candidate_digest does not match live target package sources on disk",
+    )
+  }
   {
     ok: rejections.is_empty(),
     receipt_digest: base.receipt_digest,

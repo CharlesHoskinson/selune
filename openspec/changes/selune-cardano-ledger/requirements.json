@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "CLG-001",
+      "uid": "82689c2f-98de-430b-b957-8c68eacfcd70",
+      "statement": "WHEN encoding or decoding a Conway transaction, witness set, certificate, governance procedure, or block body, THE ledger codec SHALL enforce canonical CBOR serialization via `libs/crypto_codec` and compute transaction IDs, script-integrity hashes, and era-independent block-body hashes via `libs/crypto_core` without trailing bytes or non-minimal integer lengths.",
+      "statement_digest": "sha256-ears-utf8-v1:0741b6ad690c9314e7edc27f7c29d7d662c6126dc816e2fa8e74aab3ad0f0011",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-001-canonical-cbor-framing-and-domain-separated-digests"
+    },
+    {
+      "id": "CLG-002",
+      "uid": "d200fa3d-88da-4eda-af2a-65086afb0f71",
+      "statement": "WHEN `UTXO` validates a Conway transaction against `UtxoEnv` and `UTxOState`, THE ledger SHALL reject empty input sets (`InputSetEmptyUTxO`), missing UTxO inputs (`BadInputsUTxO`), slots outside the transaction validity interval (`OutsideValidityIntervalUTxO`, `OutsideForecast`), oversized transactions or outputs (`MaxTxSizeUTxO`, `OutputTooBigUTxO`, `OutputBootAddrAttrsTooBig`), network mismatches (`WrongNetwork`, `WrongNetworkWithdrawal`, `WrongNetworkInTxBody`), under-funded outputs (`BabbageOutputTooSmallUTxO`), and inputs appearing in both spend inputs and reference inputs (`BabbageNonDisjointRefInputs`).",
+      "statement_digest": "sha256-ears-utf8-v1:aff8bd75bda7f60316b9a813f3fcc7cce8a479019c3859e7725001ddeecf48c4",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-002-utxo-input-validity-interval-network-min-utxo-and-disjoint-reference-inputs"
+    },
+    {
+      "id": "CLG-003",
+      "uid": "aeccc102-4622-4257-bbe7-496d7a7afa1e",
+      "statement": "WHEN `UTXO` evaluates a `Phase2Valid` Conway transaction, THE ledger SHALL verify using checked non-wrapping integer arithmetic that consumed value equals produced value (`sum(in) + refund + withdraw == sum(out) + fee + deposit + donation`, where `donation == 0` yields `sum(in) + refund + withdraw == sum(out) + fee + deposit`), rejecting any mismatch with `ValueNotConservedUTxO` and rejecting negative output values, negative fees, or negative donations; upon valid transition `UTXO` SHALL accumulate `treasuryDonation` into `utxosDonation` only when `isPhase2Valid == Phase2Valid`.",
+      "statement_digest": "sha256-ears-utf8-v1:d84984a7f6203d3acfbbf0be0c4770aecb300daeb434318708c4d6c61d73959b",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-003-checked-ada-value-preservation-and-treasury-donation-accounting"
+    },
+    {
+      "id": "CLG-004",
+      "uid": "0ff231f8-f287-4fc3-930c-1430201aa414",
+      "statement": "WHEN validating transaction fees and resource budgets, THE ledger SHALL compute deterministic Conway minimum fees (base linear fee + script ExUnits fee + tiered reference-script byte fee) using checked arithmetic, rejecting insufficient fees with `FeeTooSmallUTxO`, transaction ExUnits exceeding `ppMaxTxExUnits` with `ExUnitsTooBigUTxO`, and cumulative reference-script bytes exceeding `ppMaxRefScriptSizePerTx` with `ConwayTxRefScriptsSizeTooBig`.",
+      "statement_digest": "sha256-ears-utf8-v1:8787c989b3f1689d6855b0bee7e67311f29e46583ff2f9b8bbdea55d16816d83",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-004-deterministic-min-fee-exunits-cap-and-reference-script-size-tiering"
+    },
+    {
+      "id": "CLG-005",
+      "uid": "24f5ad7a-4ede-4650-8135-80a9b74e4817",
+      "statement": "WHEN `UTXOS` evaluates phase-2 scripts on a transaction carrying `isPhase2Valid`, THE ledger SHALL reject tag disagreements with `ValidationTagMismatch` and script-collection errors with `CollectErrors`; IF `isPhase2Valid == Phase2Invalid` and script evaluation fails as declared, THE ledger SHALL consume only the validated ADA-only collateral inputs (crediting optional collateral return output and adding net collateral to `utxosFees`), SHALL enforce collateral count/balance/total-collateral bounds (`NoCollateralInputs`, `TooManyCollateralInputs`, `InsufficientCollateral`, `CollateralContainsNonADA`, `IncorrectTotalCollateralField`), and SHALL leave normal spend UTxOs, certificates, governance state, and `utxosDonation` unmodified.",
+      "statement_digest": "sha256-ears-utf8-v1:9dccd6ebd805639dd48bfc8c93c479a146e9606498e4d9d6adc7c0b4544c8e05",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-005-utxos-phase-2-validity-tag-and-deterministic-collateral-settlement"
+    },
+    {
+      "id": "CLG-006",
+      "uid": "15ddffa6-87e3-4a14-b46c-d3f94e60a5c0",
+      "statement": "WHEN `UTXOW` validates transaction witnesses prior to delegating to `UTXO`, THE ledger SHALL verify all required VKey and native/Plutus script witnesses (`InvalidWitnessesUTXOW`, `MissingVKeyWitnessesUTXOW`, `MissingScriptWitnessesUTXOW`, `ScriptWitnessNotValidatingUTXOW`, `ExtraneousScriptWitnessesUTXOW`, `MalformedScriptWitnesses`, `MalformedReferenceScripts`), auxiliary metadata hash consistency (`MissingTxBodyMetadataHash`, `MissingTxMetadata`, `ConflictingMetadataHash`, `InvalidMetadata`), required and supplemental datums (`MissingRequiredDatums`, `NotAllowedSupplementalDatums`, `UnspendableUTxONoDatumHash`), exact redeemers (`MissingRedeemers`, `ExtraRedeemers`), and script integrity / protocol-parameter view hashes (`PPViewHashesDontMatch`, `ScriptIntegrityHashMismatch`).",
+      "statement_digest": "sha256-ears-utf8-v1:a7fdf40c5bfe1c78dccb17ce28dfd6c07beb2d9d6f808d4f3f336302877a47a5",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-006-utxow-witness-metadata-script-integrity-hash-datum-and-redeemer-checks"
+    },
+    {
+      "id": "CLG-007",
+      "uid": "49afce67-ff6f-47a3-a4fd-c807788986d4",
+      "statement": "WHEN `UTXOS` invokes a Plutus phase-2 validator through the metered `libs/crypto_vm` script-hook boundary, THE runtime SHALL enforce deterministic step/memory ExUnits metering and SHALL execute `verifyEcdsaSecp256k1Signature` exclusively via `libs/crypto_ecdsa` under the `Secp256k1Cip49` profile (33-byte compressed `secp256k1` public key, 32-byte `Prehashed32` digest, 64-byte raw `r || s`, strict low-$S$ $1 \\le s \\le \\lfloor n/2 \\rfloor$), rejecting malformed inputs or high-$S$ signatures deterministically across all targets.",
+      "statement_digest": "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-007-metered-plutus-script-hook-boundary-and-cip-49-ecdsa-verification"
+    },
+    {
+      "id": "CLG-008",
+      "uid": "63fef033-0784-478f-bb66-0a43c822f74c",
+      "statement": "WHEN `CERTS` processes a transaction's certificate sequence, THE ledger SHALL fold certificates strictly left-to-right through `CERT`, dispatching each certificate to `DELEG` (`DelegFailure`), `POOL` (`PoolFailure`), or `GOVCERT` (`GovCertFailure`) so earlier certificates in the same transaction are visible to later certificates and rollback atomically on any predicate failure.",
+      "statement_digest": "sha256-ears-utf8-v1:327bdab4686215010517036302c7a79856ce20e7b7ae9e3cab007dc5fb9c3304",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-008-certs-and-cert-ordered-left-to-right-certificate-fold"
+    },
+    {
+      "id": "CLG-009",
+      "uid": "0dc8b3aa-a6eb-41bb-81ee-a7550e679635",
+      "statement": "WHEN `DELEG` or `POOL` processes stake and stake-pool certificates, THE ledger SHALL enforce exact key-deposit and refund matching (`IncorrectDepositDELEG`, `DepositIncorrectDELEG`, `RefundIncorrectDELEG`), reject duplicate registration (`DelegAccountAlreadyRegistered`), reject unregistered credentials (`StakeKeyNotRegisteredDELEG`), reject deregistration with non-zero reward balance (`StakeKeyHasNonZeroAccountBalanceDELEG`), and validate target pool/DRep existence (`DelegateeStakePoolNotRegisteredDELEG`, `DelegateeDRepNotRegisteredDELEG`, `POOL` failures).",
+      "statement_digest": "sha256-ears-utf8-v1:960d17e7be10e7066a9b7a7333fc0a808eece9707ea3e9aa0c4e08728cb31c1c",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-009-deleg-and-pool-stake-lifecycle-and-pooldrep-delegation"
+    },
+    {
+      "id": "CLG-010",
+      "uid": "ae578be7-f71b-400d-9472-7c6325b758dc",
+      "statement": "WHEN `GOVCERT` processes DRep certificates, THE ledger SHALL require exact `ppDRepDeposit` on `ConwayRegDRep` (`ConwayDRepIncorrectDeposit`, rejecting duplicates with `ConwayDRepAlreadyRegistered`), compute initial `drepExpiry` via `computeDRepExpiryVersioned`, require registered status on `ConwayUpdateDRep` and `ConwayUnRegDRep` (`ConwayDRepNotRegistered`), require exact refund matching the originally paid `drepDeposit` on `ConwayUnRegDRep` (`ConwayDRepIncorrectRefund`), and remove the deregistered DRep's entry and delegations on deregistration.",
+      "statement_digest": "sha256-ears-utf8-v1:9aeedf06d172d7801402b8651546b417995ee2b30d6e9327f00c8dfe749d3729",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-010-govcert-drep-registration-update-and-deregistration-lifecycle"
+    },
+    {
+      "id": "CLG-011",
+      "uid": "d0b37590-2428-4336-bb99-d0f9c3ea957f",
+      "statement": "WHEN `GOVCERT` processes a Constitutional Committee `ConwayAuthCommitteeHotKey` or `ConwayResignCommitteeColdKey` certificate, THE ledger SHALL verify the cold credential belongs to either the current enacted committee or an active `UpdateCommittee` proposal (`ConwayCommitteeIsUnknown`), SHALL reject any certificate for a cold credential that has already resigned (`ConwayCommitteeHasPreviouslyResigned`), and SHALL record hot-key authorization or irreversible resignation in committee state.",
+      "statement_digest": "sha256-ears-utf8-v1:06e6c6abd0bd1c948dc15ea514271da96604d7b1e78351ac8a469f6aa037ad4f",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-011-govcert-constitutional-committee-authorization-and-irreversible-resignation"
+    },
+    {
+      "id": "CLG-012",
+      "uid": "895572e2-624c-4c1f-8b2f-809eef518f08",
+      "statement": "WHEN a `Phase2Valid` transaction submits new governance proposals while dormant epochs have accumulated, THE ledger SHALL bump every active DRep's `drepExpiry` by `vsNumDormantEpochs` and reset `vsNumDormantEpochs` to `0`; WHEN a registered DRep casts a vote in `LEDGER`, THE ledger SHALL extend that DRep's `drepExpiry` to `currentEpoch + ppDRepActivity`.",
+      "statement_digest": "sha256-ears-utf8-v1:198f470f66b96804dfb4bd7b6af9f309f2e30d23b3ec2df74f823f1026c67d18",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-012-drep-activity-expiry-extension-and-dormant-epoch-compensation"
+    },
+    {
+      "id": "CLG-013",
+      "uid": "42486661-bfb9-4d30-b6cd-c683154b5e16",
+      "statement": "WHEN `GOV` processes proposal procedures, THE ledger SHALL enforce exact `ppGovActionDeposit` (`ProposalDepositIncorrect`), network ID consistency (`ProposalProcedureNetworkIdMismatch`, `TreasuryWithdrawalsNetworkIdMismatch`), non-zero treasury withdrawals (`ZeroTreasuryWithdrawals`), registered return and withdrawal reward accounts (`ProposalReturnAccountDoesNotExist`, `TreasuryWithdrawalReturnAccountsDoNotExist`), well-formed proposals (`MalformedProposal`), non-conflicting and future-expiring committee updates (`ConflictingCommitteeUpdate`, `ExpirationEpochTooSmall`), valid parent `PrevGovActionId` lineage and monotonic hard-fork protocol versions (`InvalidPrevGovActionId`, `ProposalCantFollow`), and Conway bootstrap-phase restrictions (`DisallowedProposalDuringBootstrap`).",
+      "statement_digest": "sha256-ears-utf8-v1:20216f0d929a9cc4d6b9ae127f7d5019d72bb283638e81117a72af77669a68e2",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-013-gov-proposal-validation-deposits-lineage-and-bootstrap-restrictions"
+    },
+    {
+      "id": "CLG-014",
+      "uid": "8e69ede0-eeaa-44ca-b1b9-83ce92ab135c",
+      "statement": "WHEN `GOV` processes guarded proposals (`ParameterChange`, `TreasuryWithdrawals`) or voting procedures, THE ledger SHALL require the proposal's guardrails script hash to match `geGuardrailsScriptHash` of the enacted constitution (`InvalidGuardrailsScriptHash`) and SHALL verify every vote targets an existing unexpired governance action (`GovActionsDoNotExist`, `VotingOnExpiredGovAction`) from a registered, elected, role-permitted voter allowed in the current bootstrap/post-bootstrap phase (`VotersDoNotExist`, `UnelectedCommitteeVoters`, `DisallowedVoters`, `DisallowedVotesDuringBootstrap`).",
+      "statement_digest": "sha256-ears-utf8-v1:973dd6581bf865e85fd5793ae3a9158ab27df6d1d8287473b116cba7a3f0f9c6",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-014-gov-constitution-guardrails-binding-and-voter-eligibility"
+    },
+    {
+      "id": "CLG-015",
+      "uid": "711813f2-8b9f-4900-be9f-ad67a99c0f36",
+      "statement": "WHEN `RATIFY` tests `acceptedByEveryone` for a governance action using exact rational arithmetic, THE ledger SHALL evaluate all three governing bodies according to action type and protocol phase: (a) Constitutional Committee acceptance discounting expired and resigned members from quorum and enforcing `ppCommitteeMinSize` (with `0` threshold handling matching `RatifySpec.hs`), (b) SPO acceptance `yes / (total - abstain)` applying bootstrap default abstention (except `HardForkInitiation` defaulting `No`) and post-bootstrap default votes via pool reward-account DRep delegation (`AlwaysNoConfidence` voting `Yes` on `NoConfidence`; `AlwaysAbstain` abstaining; otherwise `No`), and (c) DRep acceptance `yes / (yes + no)` including proposal deposits in active stake while excluding `Abstain`, `DRepAlwaysAbstain`, unregistered, and expired (`reCurrentEpoch > drepExpiry`) DReps (`DRepAlwaysNoConfidence` voting `Yes` on `NoConfidence`, `No` otherwise).",
+      "statement_digest": "sha256-ears-utf8-v1:87d5646ca31e665baa5a3ba42adac30ece64d39a02e47eae1ceba206f70b2e06",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-015-ratify-multi-body-rational-ratification-thresholds"
+    },
+    {
+      "id": "CLG-016",
+      "uid": "b5ce8bec-3c1d-4b80-bed4-4086e58c9c32",
+      "statement": "WHEN `RATIFY` traverses candidate governance actions in priority order, THE ledger SHALL check `prevActionAsExpected`, `validCommitteeTerm`, `not rsDelayed`, and `withdrawalCanWithdraw` (`sum(withdrawals) <= ensTreasury`); IF a ratified action is a delaying action (`NoConfidence`, `HardForkInitiation`, `UpdateCommittee`, `NewConstitution`), `RATIFY` SHALL set `rsDelayed = True` halting further ratifications in that epoch, and SHALL record any unratified action with `gasExpiresAfter < reCurrentEpoch` in `rsExpired` (including actions delayed past expiration).",
+      "statement_digest": "sha256-ears-utf8-v1:1473268d33c47ca7a93838e0ec047e3e121562342787b1a006720ff5acf6900f",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-016-ratify-delaying-actions-ordering-treasury-solvency-and-expiration"
+    },
+    {
+      "id": "CLG-017",
+      "uid": "72dafaa6-7f64-46b7-9f4f-ffe4bc99afaf",
+      "statement": "WHEN `ENACT` applies a ratified `GovAction`, THE ledger SHALL transition `EnactState` totally (`PredicateFailure (ENACT) = Void`) across all seven action variants — `ParameterChange` (updating `ensCurPParams` and `ensPrevPParamUpdate`), `HardForkInitiation` (updating `ppProtocolVersion` and `ensPrevHardFork`), `TreasuryWithdrawals` (crediting withdrawal map and deducting exact sum from `ensTreasury`), `NoConfidence` (clearing `ensCommittee` to `SNothing` and updating `ensPrevCommittee`), `UpdateCommittee` (removing members, inserting/updating new members and threshold, updating `ensPrevCommittee`), `NewConstitution` (updating `ensConstitution` and `ensPrevConstitution`), and `InfoAction` (no state mutation).",
+      "statement_digest": "sha256-ears-utf8-v1:93c51ac1b7c73c85218e623d776dc99b3b06d84fd74be8565c4b95c3984ab23c",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-017-enact-deterministic-enactment-of-all-seven-cip-1694-actions"
+    },
+    {
+      "id": "CLG-018",
+      "uid": "4b5f07f1-23c5-4b3a-a676-3d027d4d516a",
+      "statement": "WHEN an epoch boundary tick executes `EPOCH`, THE ledger SHALL run sub-transitions in exact upstream order: `SNAP` -> `POOLREAP` -> `extractDRepPulsingState` -> `applyEnactedWithdrawals` -> `proposalsApplyEnactment` (removing enacted, competing sibling subtrees, and expired actions) -> `returnProposalDeposits` (refunding registered return accounts and routing unclaimed deposits to treasury) -> `updateNumDormantEpochs` and `updateCommitteeState` -> transferring `utxosDonation + unclaimed` into `casTreasury` -> recomputing `utxosDeposited = totalObligation certState govState` -> zeroing `utxosDonation` -> `HARDFORK`.",
+      "statement_digest": "sha256-ears-utf8-v1:e01d3d3082fc3d6cb1b9e96942dd663bef9081d8963bc84d4985c5127eaecf31",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-018-epoch-boundary-transition-order-and-obligation-reconciliation"
+    },
+    {
+      "id": "CLG-019",
+      "uid": "ef40ddce-36ad-4865-91f0-31aef4e7fd3c",
+      "statement": "WHEN `LEDGER` processes a transaction, THE ledger SHALL validate `validateTreasuryValue` (`ConwayTreasuryValueMismatch`), `validateRefScriptSize` (`ConwayTxRefScriptsSizeTooBig`), reward withdrawals (`ConwayWithdrawalsMissingAccounts`, `ConwayIncompleteWithdrawals`, and post-bootstrap `ConwayWdrlNotDelegatedToDRep`), SHALL execute `updateDormantDRepExpiries`, `updateVotingDRepExpiries`, `drainAccounts`, `CERTS`, and `GOV` strictly when `isPhase2Valid == Phase2Valid` (skipping them on `Phase2Invalid`), and SHALL invoke `UTXOW` passing the pre-`CERTS` `certState` in `UtxoEnv` so deregistration deposit refunds are visible to `UTXO` value conservation.",
+      "statement_digest": "sha256-ears-utf8-v1:00ff0873cf0eba157d89017b6f67d505346de989c65d15ebc95b03b26f66e598",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-019-ledger-phase-2-gated-composition-and-withdrawal-invariants"
+    },
+    {
+      "id": "CLG-020",
+      "uid": "8cc148bb-3d50-4ade-9a07-fe567f318151",
+      "statement": "WHEN `BBODY` validates a block body before committing `LEDGERS` transitions, THE ledger SHALL enforce exact block body byte size (`WrongBlockBodySizeBBODY`), exact era-independent block body hash (`InvalidBodyHashBBODY`), cumulative block ExUnits `<= ppMaxBBExUnits` (`TooManyExUnits`), cumulative block reference-script bytes `<= ppMaxRefScriptSizePerBlock` (`BodyRefScriptsSizeTooBig`), and block header protocol version compatibility (`HeaderProtVerTooHigh`), propagating any transaction failure via `LedgersFailure`.",
+      "statement_digest": "sha256-ears-utf8-v1:80bc7799d8c782c4394b270c9125a9a1bf8de4740b7a3e8086981060817a7b63",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-020-bbody-block-body-integrity-resource-caps-and-protocol-version-guard"
+    },
+    {
+      "id": "CLG-021",
+      "uid": "3be22c94-1b47-4556-8325-0c7cbb3a8a57",
+      "statement": "WHEN a Conway block is executed through `libs/crypto_execution` (`UtxoProfile`) in `Serial`, `ParallelPrecheck`, or `SpeculativeParallel` mode and committed to `libs/crypto_store`, THE execution engine SHALL guarantee bit-for-bit identical final `UTxOState`, `CertState`, `GovState`, `PredicateFailure` outcomes, and authenticated sparse Merkle tree state root to serial `BBODY`/`LEDGER` order across deterministic `libs/sim` fault-injection schedules.",
+      "statement_digest": "sha256-ears-utf8-v1:82ec3f91f97421bf76720ef97b81c8bf34db7382554f2b27282bb71ebcedb08c",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-021-parallel-execution-parity-and-authenticated-ledger-state-commitments"
+    },
+    {
+      "id": "CLG-022",
+      "uid": "a48849e8-7e89-4b74-b0e3-171c8264278a",
+      "statement": "WHEN the Conway conformance and differential test suite executes on `native`, `wasm`, `wasm-gc`, and `js`, THE ledger SHALL produce bit-for-bit identical serialized outputs, predicate failures, events, and state roots across all four targets (`SCR-008`) and match every pinned upstream Conway Imp specification vector ported from `examples/oracles/cardano-ledger/conway/imp/`.",
+      "statement_digest": "sha256-ears-utf8-v1:5cca137ed3127374b5155956170d7444ca9f553dd196895bd20f0faff6fa8a27",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-022-four-target-determinism-scr-008-and-imp-oracle-differential-parity"
+    },
+    {
+      "id": "CLG-023",
+      "uid": "903c6673-a19b-435a-84ac-6887eba7930d",
+      "statement": "BEFORE Gate G3 implementation merges, THE specification suite SHALL provide a bounded Quint state-machine model covering `GOV`, `RATIFY`, `ENACT`, `EPOCH`, DRep expiry/dormancy, delaying actions, and `totalObligation` accounting, SHALL verify that adversarial negative mutants (e.g., skipping `rsDelayed`, counting expired DReps, leaking unclaimed deposits, permitting resigned CC re-auth) are killed by Quint invariants, and SHALL bind every clause `CLG-001`..`CLG-024` in `libs/protocol_vocab` and `obligations.mars` (`libs/mars`).",
+      "statement_digest": "sha256-ears-utf8-v1:fe794f42619c07d7acbdcf2159989d874cffaf109242579fae88bc14d8774df9",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-023-bounded-quint-governanceepoch-model-adversarial-mutants-and-mars-bindings"
+    },
+    {
+      "id": "CLG-024",
+      "uid": "c749b19e-d86a-461c-9d01-66e05d705cab",
+      "statement": "BEFORE Gate G4 evidence closure, THE verification suite SHALL discharge (a) `moon prove` proofs (default and `--machine-int` modes where applicable) directly on shipped MoonBit checked arithmetic kernels for Ada value preservation (`CLG-003`), deterministic min-fee & collateral bounds (`CLG-004`, `CLG-005`), and overflow-free rational ratification threshold comparison (`CLG-015`), and (b) unbounded Lean 4 machine-checked theorems establishing total Ada conservation across `UTXO`/`EPOCH` transitions and CIP-1694 ratification soundness (quorum monotonicity, delaying-action isolation, and deposit-obligation conservation) with zero `sorry` or unpinned axioms.",
+      "statement_digest": "sha256-ears-utf8-v1:6e110841aa9f774eededaf69dcc9f68a508a994a581af6bc3788c45ec6cfddd8",
+      "specification": "specs/cardano-conway/spec.md#requirement-clg-024-machine-checked-proofs-moon-prove-kernels-and-lean-4-theorems"
+    }
+  ]
+}

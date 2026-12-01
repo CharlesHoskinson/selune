@@ -1,0 +1,455 @@
+{
+  "schema": "silverfire-conformance/1.0",
+  "abi_version": "0x00010000",
+  "profiles": {
+    "1": "secp256k1_cip49",
+    "2": "secp256k1_bitcoin_der",
+    "3": "p256_der"
+  },
+  "outcomes": {
+    "0": "valid",
+    "1": "invalid_signature",
+    "2": "malformed_input"
+  },
+  "sha256": [
+    {
+      "id": "sha256-empty",
+      "message_ascii": "",
+      "message_hex": "",
+      "digest_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "id": "sha256-abc",
+      "message_ascii": "abc",
+      "message_hex": "616263",
+      "digest_hex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "id": "sha256-matt-corallo",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "message_hex": "4d61747420436f72616c6c6f206c696b657320706f6e6965732061206c6974746c6520746f6f206d7563682e2e2e2e2e203a29",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7"
+    },
+    {
+      "id": "sha256-sample",
+      "message_ascii": "sample",
+      "message_hex": "73616d706c65",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf"
+    },
+    {
+      "id": "sha256-test",
+      "message_ascii": "test",
+      "message_hex": "74657374",
+      "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ],
+  "ecdsa": [
+    {
+      "id": "matt-corallo-k1-cip49-valid",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "matt-corallo-k1-cip49-high-s",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bcc26689b57873574b638efc84dc79fdb0bc4b554e3fafef72c25a0fc337bc76c1",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "matt-corallo-k1-cip49-tamper-1bit",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca81",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "matt-corallo-k1-der-valid",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "matt-corallo-k1-der-trailing-byte",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca8000",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "matt-corallo-p256-der-valid",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0222cd516aecaf09e8ee115bc964146194f14485a9cb6d1809c5984e0d1052e67b",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "304402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "matt-corallo-p256-der-tamper-1bit",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0222cd516aecaf09e8ee115bc964146194f14485a9cb6d1809c5984e0d1052e67b",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e6",
+      "signature_hex": "304402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "k1-priv1-sample-cip49-valid",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "k1-cip49-tx-valid",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "cardano-cip49-plutus-v3-utxo-spend-witness",
+      "pubkey_hex": "03580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8",
+      "digest_hex": "eab5bb243eebe84ea6a4a2bdbd43d1a2768512d7f139368708e9873af83ada33",
+      "signature_hex": "6e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b600380df3d45b3897845a75eadc07366155622cdc8bf9c6c35f563905129f211d0",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "k1-cip49-tx-high-s",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "cardano-cip49-plutus-v3-utxo-spend-witness",
+      "pubkey_hex": "03580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8",
+      "digest_hex": "eab5bb243eebe84ea6a4a2bdbd43d1a2768512d7f139368708e9873af83ada33",
+      "signature_hex": "6e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b60fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "cip49-bad-pubkey-len-32",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-uncompressed-pubkey-65",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-off-curve-pubkey",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-bad-digest-len-31",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-bad-sig-len-63",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-sig-trailing-byte-65",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "sample",
+      "pubkey_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      "signature_hex": "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a5700",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "p256-rfc6979-a25-test-valid",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "test",
+      "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+      "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "signature_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "p256-fips-custody-valid",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "selune-fips-186-5-custody-transcript",
+      "pubkey_hex": "03f87cfddcb8d7434d2f23210c28675a4a278e3318b43bafe30a57de683c0a28e2",
+      "digest_hex": "35aef43d7873eb4606212a9e894d71d0cba088580bba1279364fdd37816cad1d",
+      "signature_hex": "3045022100e34821921376202ea12ebe79ca9f65d376c3b19eecedb7dfd1a7202be0df2cd60220131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+      "expected_outcome": 0,
+      "expected_outcome_name": "valid"
+    },
+    {
+      "id": "p256-der-trailing-byte",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "test",
+      "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+      "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "signature_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f008300",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-hybrid-sec1-06",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0679be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "btcder-hybrid-sec1-06",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0679be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "btcder-hybrid-sec1-07",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0779be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "p256-hybrid-sec1-06",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "066b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "304402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-point-at-infinity-00",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "00",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-point-at-infinity-33-zeros",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "000000000000000000000000000000000000000000000000000000000000000000",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "p256-point-at-infinity-00",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "00",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "304402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-pubkey-x-eq-p",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "btcder-pubkey-x-gt-p",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc30",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "p256-pubkey-x-eq-p",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "02ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "304402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "matt-corallo-k1-der-high-s",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3045022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc022100c26689b57873574b638efc84dc79fdb0bc4b554e3fafef72c25a0fc337bc76c1",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "btcder-ber-non-minimal-len",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "308144022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "p256-ber-non-minimal-len",
+      "profile": 3,
+      "profile_name": "p256_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "0222cd516aecaf09e8ee115bc964146194f14485a9cb6d1809c5984e0d1052e67b",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "30814402202e7bd93c94dc397a8f3a72540b65b9dd4d192ccdfbf4ee2cc26135390bc7284d022050d902a64dfbd1905b9c651f22c85aa9cce46ca8e756bc25eb04d5410df16f44",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "cip49-r-zero",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "00000000000000000000000000000000000000000000000000000000000000003d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "cip49-s-zero",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc0000000000000000000000000000000000000000000000000000000000000000",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "cip49-r-eq-n",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd03641413d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "cip49-s-eq-n",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bcfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
+    },
+    {
+      "id": "cip49-bad-pubkey-len-34",
+      "profile": 1,
+      "profile_name": "secp256k1_cip49",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db4100",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
+      "expected_outcome": 2,
+      "expected_outcome_name": "malformed_input"
+    }
+  ]
+}

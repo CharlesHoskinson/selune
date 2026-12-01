@@ -6,9 +6,13 @@ import cell_lifecycle_gc_hardened_proofs
 import selunecraft_survival_proofs
 import selunecraft_sanctuary_proofs
 import sqlite_graph_adapter_proofs
+import ecdsa_algebra_proofs
+import silverfire_field_bv_proofs
+import cardano_conway_proofs
 
 /-!
-  Independent Lean 4.35.0 kernel axiom audit over all 52 Selûne formal safety theorems:
+  Independent Lean 4.35.0 kernel axiom audit over all 114 Selûne formal safety,
+  algebra, and bitvector-kernel theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
     - 11 parametric worktree-cell lifecycle theorems (`cell_lifecycle_proofs`)
@@ -16,6 +20,9 @@ import sqlite_graph_adapter_proofs
     - 7 SelûneCraft v2 survival & crafting theorems (`selunecraft_survival_proofs`)
     - 6 SelûneCraft v2 sanctuary & 10-track OST theorems (`selunecraft_sanctuary_proofs`)
     - 8 SQLite primary storage + OGS/Graphify adapter theorems (`sqlite_graph_adapter_proofs`)
+    - 19 ECDSA algebraic soundness theorems (`ecdsa_algebra_proofs`: L1, L2, L3 + concrete witnesses)
+    - 25 Silverfire field, Solinas, Montgomery, low-S & 64-bit CT bitvector theorems (`silverfire_field_bv_proofs`)
+    - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
 
   Enforces at elaboration time during `lake build` that every theorem exists,
   uses ZERO `sorryAx`, and depends ONLY on Lean's three standard logical axioms
@@ -87,7 +94,72 @@ def auditedTheorems : List Name := [
   `sqlite_graph_adapter.inv_no_unqualified_proves_holds,
   `sqlite_graph_adapter.inv_provenance_isolation_holds,
   `sqlite_graph_adapter.inv_stale_kg_fail_open_holds,
-  `sqlite_graph_adapter.inv_all_holds
+  `sqlite_graph_adapter.inv_all_holds,
+  -- ECDSA algebraic soundness (`spec/ecdsa_algebra_proofs.lean`, 19 theorems: L1, L2, L3 + witnesses)
+  `EcdsaAlgebra.ecdsa_sign_verify_correct,
+  `EcdsaAlgebra.ecdsa_sign_verify_witness_n67,
+  `EcdsaAlgebra.ecdsa_sign_verify_drop_s_ne_zero,
+  `EcdsaAlgebra.ecdsa_sign_verify_drop_r_key_independence,
+  `EcdsaAlgebra.ecdsa_malleability_equiv,
+  `EcdsaAlgebra.strict_low_s_exclusive,
+  `EcdsaAlgebra.strict_low_s_iff_not_neg,
+  `EcdsaAlgebra.normalizeLowS_satisfies_strict_low_s,
+  `EcdsaAlgebra.strict_low_s_witness_n67,
+  `EcdsaAlgebra.rcb_a0_complete_add,
+  `EcdsaAlgebra.rcb_a0_double,
+  `EcdsaAlgebra.rcb_am3_complete_add,
+  `EcdsaAlgebra.rcb_am3_double,
+  `EcdsaAlgebra.rcb_mixed_add_finite_q,
+  `EcdsaAlgebra.f79_neg7_noncube,
+  `EcdsaAlgebra.f79_curve_y_ne_zero,
+  `EcdsaAlgebra.f79_a0_witness,
+  `EcdsaAlgebra.f79_am3_b3_no_two_torsion,
+  `EcdsaAlgebra.f79_am3_witness,
+  -- Silverfire field, Solinas, Montgomery, low-S & 64-bit CT bitvector kernels (`spec/silverfire_field_bv_proofs.lean`, 25 theorems)
+  `SilverfireFieldBV.pinned_primes_limb_representations_match,
+  `SilverfireFieldBV.secp256k1_2_261_mod_p,
+  `SilverfireFieldBV.secp256k1_fold261_congruence,
+  `SilverfireFieldBV.secp256k1_fe9_mul_no_u64_overflow,
+  `SilverfireFieldBV.secp256k1_fe9_mul_bound_tight,
+  `SilverfireFieldBV.secp256k1_fe9_fold261_stage2_no_u64_overflow,
+  `SilverfireFieldBV.p256_solinas_word_identity,
+  `SilverfireFieldBV.p256_solinas_16word_matrix_sound,
+  `SilverfireFieldBV.p256_solinas_stage4_carry_fold,
+  `SilverfireFieldBV.mont_p256_constants_valid,
+  `SilverfireFieldBV.mont_n256_constants_valid,
+  `SilverfireFieldBV.mont_nk1_constants_valid,
+  `SilverfireFieldBV.mont_redc_sound,
+  `SilverfireFieldBV.mont_cios_mac32_tight_bound,
+  `SilverfireFieldBV.mont_reduce_u512_single_sub_exact,
+  `SilverfireFieldBV.low_s_range_and_negation,
+  `SilverfireFieldBV.pinned_curve_orders_half_exact,
+  `SilverfireFieldBV.ct_select_u64_and_or,
+  `SilverfireFieldBV.ct_select_u64_xor,
+  `SilverfireFieldBV.ct_select_u64_forms_equiv,
+  `SilverfireFieldBV.u64_add_carry_bv,
+  `SilverfireFieldBV.u64_add_carry_iff_ge_pow64,
+  `SilverfireFieldBV.sbb_borrow_bit_u64_exact,
+  `SilverfireFieldBV.adc_carry_bit_u64_exact,
+  `SilverfireFieldBV.fe9_is_zero_mask_u64_exact,
+  -- Cardano Conway ledger (`spec/cardano_conway_proofs.lean`, 18 theorems: C1, C2, C3, C4 + controls)
+  `CardanoConway.conway_global_ada_conserved_valid,
+  `CardanoConway.conway_valid_drop_donation_breaks_conservation,
+  `CardanoConway.conway_global_ada_conserved_collateral,
+  `CardanoConway.conway_multiasset_conserved,
+  `CardanoConway.conway_epoch_refund_conserved,
+  `CardanoConway.ratify_threshold_exact_rat,
+  `CardanoConway.ratify_zero_denom_rejected,
+  `CardanoConway.ratify_unguarded_zero_denom_bug,
+  `CardanoConway.ratify_zero_thresh_accepted,
+  `CardanoConway.ratify_threshold_monotone_yes,
+  `CardanoConway.ratify_two_thirds_u64_overflow_witness,
+  `CardanoConway.delaying_action_isolation,
+  `CardanoConway.foldl_ratifyStep_delayed_halts_enactment,
+  `CardanoConway.delaying_action_drop_guard_bug,
+  `CardanoConway.forest_prune_single_refund,
+  `CardanoConway.utxo_frame_preserves_pure_refs_valid,
+  `CardanoConway.utxo_frame_preserves_pure_refs_collateral,
+  `CardanoConway.utxo_frame_drop_disjoint_bug
 ]
 
 #eval show MetaM Unit from do
@@ -113,3 +185,44 @@ end SeluneProofAudit
 #print axioms survival_crafting.inv_all_holds
 #print axioms sanctuary_and_ost.inv_sanctuary_ost_all_holds
 #print axioms sqlite_graph_adapter.inv_all_holds
+#print axioms EcdsaAlgebra.ecdsa_sign_verify_correct
+#print axioms EcdsaAlgebra.ecdsa_sign_verify_witness_n67
+#print axioms EcdsaAlgebra.ecdsa_sign_verify_drop_s_ne_zero
+#print axioms EcdsaAlgebra.ecdsa_malleability_equiv
+#print axioms EcdsaAlgebra.strict_low_s_exclusive
+#print axioms EcdsaAlgebra.rcb_a0_complete_add
+#print axioms EcdsaAlgebra.rcb_a0_double
+#print axioms EcdsaAlgebra.rcb_am3_complete_add
+#print axioms EcdsaAlgebra.rcb_am3_double
+#print axioms EcdsaAlgebra.rcb_mixed_add_finite_q
+#print axioms EcdsaAlgebra.f79_curve_y_ne_zero
+#print axioms EcdsaAlgebra.f79_a0_witness
+#print axioms EcdsaAlgebra.f79_am3_witness
+#print axioms SilverfireFieldBV.secp256k1_2_261_mod_p
+#print axioms SilverfireFieldBV.secp256k1_fe9_mul_no_u64_overflow
+#print axioms SilverfireFieldBV.p256_solinas_word_identity
+#print axioms SilverfireFieldBV.p256_solinas_16word_matrix_sound
+#print axioms SilverfireFieldBV.mont_p256_constants_valid
+#print axioms SilverfireFieldBV.mont_n256_constants_valid
+#print axioms SilverfireFieldBV.mont_nk1_constants_valid
+#print axioms SilverfireFieldBV.mont_redc_sound
+#print axioms SilverfireFieldBV.low_s_range_and_negation
+#print axioms SilverfireFieldBV.ct_select_u64_and_or
+#print axioms SilverfireFieldBV.ct_select_u64_xor
+#print axioms SilverfireFieldBV.ct_select_u64_forms_equiv
+#print axioms SilverfireFieldBV.u64_add_carry_bv
+#print axioms SilverfireFieldBV.sbb_borrow_bit_u64_exact
+#print axioms SilverfireFieldBV.adc_carry_bit_u64_exact
+#print axioms SilverfireFieldBV.fe9_is_zero_mask_u64_exact
+#print axioms CardanoConway.conway_global_ada_conserved_valid
+#print axioms CardanoConway.conway_global_ada_conserved_collateral
+#print axioms CardanoConway.conway_multiasset_conserved
+#print axioms CardanoConway.conway_epoch_refund_conserved
+#print axioms CardanoConway.ratify_threshold_exact_rat
+#print axioms CardanoConway.ratify_zero_denom_rejected
+#print axioms CardanoConway.ratify_zero_thresh_accepted
+#print axioms CardanoConway.ratify_two_thirds_u64_overflow_witness
+#print axioms CardanoConway.delaying_action_isolation
+#print axioms CardanoConway.forest_prune_single_refund
+#print axioms CardanoConway.utxo_frame_preserves_pure_refs_valid
+#print axioms CardanoConway.utxo_frame_preserves_pure_refs_collateral

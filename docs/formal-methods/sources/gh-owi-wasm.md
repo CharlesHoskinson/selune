@@ -1,0 +1,134 @@
+# Primary Source: GitHub `OCamlPro/owi`
+
+- **URL:** https://github.com/OCamlPro/owi
+- **Retrieved via:** `gh api`
+
+```json
+{"default_branch":"main","description":"Owi: Seamless program analysis for C, C++, Go, Haskell, LLVM, Rust, Wasm and Zig.","full_name":"OCamlPro/owi","html_url":"https://github.com/OCamlPro/owi","language":"OCaml","license":"AGPL-3.0","pushed_at":"2026-11-30T15:03:01Z","stargazers_count":338}
+```
+
+## Latest Releases
+```json
+[{"name":"Nightly build","published_at":"2026-10-01T20:30:52Z","tag_name":"nightly"}]
+```
+
+<div align="center">
+  <a href="https://ocamlpro.github.io/owi">
+    <img src="doc/src/logo.png" width=300 alt="Owi logo"/>
+  </a>
+  <br />
+  <strong>Owi: Seamless program analysis for C, C++, Go, Haskell, LLVM, Rust, Wasm and Zig</strong>
+</div>
+
+<div align="center">
+<br />
+
+[![build-badge]][build status] [![coverage-badge]][code coverage]
+
+</div>
+
+<hr />
+
+Owi provides seamless program analysis for C, C++, Go, Haskell, LLVM, Rust, Wasm and Zig.
+
+Owi operates at the Wasm level.
+It provides built-in support for compiling programs written in higher-level languages to Wasm and analyzing the resulting code.
+This also makes it possible to analyze cross-language programs.
+For example, you can use Owi on a Rust program calling into a C library.
+
+#### Bug-finding
+
+Owi's main capability is automatic bug-finding, powered by its multicore symbolic execution engine.
+Owi also includes a basic fuzzer.
+We are currently working on improving the fuzzer, and in particular, on combining fuzzing with symbolic execution to discover some bugs earlier and explore programs more efficiently.
+
+The same bug-finding infrastructure can be used for other purposes, including automated test-case generation for advanced code-coverage criteria, and solver-aided programming.
+
+#### Program verification
+
+A more recent direction is the exploration of automatic program verification with Owi.
+This work is still experimental but actively developed.
+In particular, we have a prototype abstract interpreter that can generate invariants statically and prove some properties of Wasm programs.
+
+The abstract interpreter is also being used as the basis for a Wasm-to-Wasm optimizer, currently under development.
+We are also exploring how to reuse generated invariants in the symbolic execution engine to eliminate many SMT checks.
+
+#### Wasm Swiss Army Knife
+
+Because Owi works at the Wasm level, it also serves as a Wasm Swiss Army knife.
+It includes a formatter, interpreter, validator, and tools for converting between `.wasm` and `.wat` formats.
+
+Owi also includes a Wasm fuzzer that generates well-typed Wasm programs.
+This is distinct from the program fuzzer described above: the Wasm fuzzer generates Wasm programs, while the program fuzzer is intended to find bugs in programs compiled to Wasm.
+
+#### OCaml library
+
+Since Owi is written in OCaml, it can also be used as an OCaml library.
+This makes its analysis and Wasm-related capabilities available for integration into other tools and workflows.
+In particular, it can be used to embed Wasm modules into OCaml applications, and define OCaml host function that can be imported into Wasm with static type safety guarantees.
+
+We are currently working on a Wasm-to-OCaml compiler.
+Our goal is to build unikernels from any program that can be compiled to Wasm.
+This compiler could also be used to efficiently embed Wasm programs into OCaml applications.
+
+#### Want to join us?
+
+We are looking for interns, have a look at the [internship labeled issues].
+If you're interested in contributing to Owi, please, [get in touch on Zulip](https://owi.zulipchat.com).
+
+[internship labeled issues]: https://github.com/OCamlPro/owi/labels/internship
+
+### Key resources
+
+- [Install Owi](./INSTALL.md)
+- [Quickstart](https://ocamlpro.github.io/owi/symex/quickstart.html)
+- [User Manual](https://ocamlpro.github.io/owi)
+- [Zulip community](https://owi.zulipchat.com)
+- [List of supported Wasm proposals](https://webassembly.org/features)
+- [Changelog](./CHANGES.md)
+- [Hacking on Owi](./HACKING.md)
+
+### Explanations
+
+<details>
+
+  <summary>List of talks</summary>
+
+- [september 2023]: [ICFP OCaml track] @ The Westin Seattle - Seattle
+- [october 2023]: Wasm Research Day organized by the [WebAssembly Research Center] @ Google - Munich
+- april 2024: [OUPS (OCaml UserS in Paris)] @ Sorbonne Université - Paris
+- [november 2024]: [LVP working group] day of the [GdR GPL] @ Université Paris-Cité - Paris
+- december 2024: Léo Andrès' PhD defense @ Université Paris-Saclay - Gif-sur-Yvette
+- january 2025: [JFLA 2025] @ Domaine de Roiffé - Roiffé
+- [february 2025]: [Wasm Research Day 2025] (remote) @ Fastly - San Francisco
+- february 2025: [PPS Seminar] @ Université Paris-Cité - Paris
+- may 2025: [15th MirageOS hack retreat] @ Priscilla Queen of the Medina - Marrakech
+- june 2025: [\<Programming\> 2025] @ Faculty of Mathematics and Physics, Charles University - Prague
+- june 2025: [Dagstuhl Seminar 25241 - Utilising and Scaling the WebAssembly Semantics] @ Leibniz-Zentrum für Informatik - Dagstuhl
+- october 2025: [Wasm Research Day October 2025] @ Google - Munich
+- february 2026: [JFLA 2026] @ Hôtellerie du Couvent - Vosges du Nord
+- april 2026: [ETAPS 2026 Industry Day] @ Lingotto Congress Center - Turin
+- october 2026: [Bière Sécu Rennes #13](https://bieresecu.bzh) @ [Uzine](https://uzine.bar) - Rennes
+
+</details>
+
+<details>
+
+  <summary>List of publications</summary>
+
+- [Owi: Performant Parallel Symbolic Execution Made Easy, an Application to WebAssembly], 2024
+- [Exécution symbolique pour tous ou Compilation d'OCaml vers WebAssembly], 2024
+- [Cross-Language Symbolic Runtime Annotation Checking], 2025
+- [Exécution symbolique pour la génération de tests ciblant des labels], 2026
+- [Smt.ml: A Multi-Backend Frontend for SMT Solvers in OCaml], 2026
+- [Modular Relational Abstract Interpretation of WebAssembly], 2026
+
+[Cross-Language Symbolic Runtime Annotation Checking]: https://inria.hal.science/hal-04798756/file/cross_language_symbolic_runtime_annotation_checking.pdf
+[Exécution symbolique pour la génération de tests ciblant des labels]: https://hal.science/hal-05427949
+[Exécution symbolique pour tous ou Compilation d'OCaml vers WebAssembly]: https://theses.hal.science/tel-04995610
+[Owi: Performant Parallel Symbolic Execution Made Easy, an Application to WebAssembly]: https://hal.science/hal-04627413
+[Smt.ml: A Multi-Backend Frontend for SMT Solvers in OCaml]: https://inria.hal.science/hal-04761767
+[Modular Relational Abstract Interpretation of WebAssembly]: https://conf.researchr.org/details/aplas-atva-2026/aplas-2026/3/Modular-Relational-Abstract-Interpretation-of-WebAssembly
+
+[september 2023]: https://youtu.be/IM76cMP3Eqo
+[october 2023]: https://youtu.be/os_pknmiqmU

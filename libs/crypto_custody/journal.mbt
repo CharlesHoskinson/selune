@@ -476,6 +476,132 @@ pub fn CustodyJournal::lookup_key_meta(
 }
 
 ///|
+/// Return a defensive copy of all persisted key metadata records (`SOL-02`).
+pub fn CustodyJournal::key_metas(
+  self : CustodyJournal,
+) -> Array[PersistedKeyMeta] {
+  let out : Array[PersistedKeyMeta] = []
+  for meta in self.key_meta {
+    out.push(meta)
+  }
+  out
+}
+
+///|
+/// Return a defensive copy of all durably reserved nonce records (`SOL-02`).
+pub fn CustodyJournal::reserved_nonces(
+  self : CustodyJournal,
+) -> Array[ReservedNonceRecord] {
+  let out : Array[ReservedNonceRecord] = []
+  for nr in self.reserved_nonces {
+    out.push(nr)
+  }
+  out
+}
+
+///|
+/// Capture an in-memory rollback checkpoint before attempting a durable sink flush.
+pub fn CustodyJournal::clone_snapshot(self : CustodyJournal) -> CustodyJournal {
+  self.clone_state()
+}
+
+///|
+/// Roll back in-memory journal state to a previously captured checkpoint on sink failure.
+pub fn CustodyJournal::restore_snapshot(
+  self : CustodyJournal,
+  saved : CustodyJournal,
+) -> Unit {
+  self.restore_state(saved)
+}
+
+///|
+/// Persist the current journal state to `sink` fail-closed and verify read-back anchor continuity.
+pub fn CustodyJournal::flush_to_sink(
+  self : CustodyJournal,
+  sink : &DurableJournalSink,
+  key_id? : String = "",
+  request_id? : String = "",
+) -> Unit raise CustodyError {
+  let bytes = @utf8.encode(self.build_next_snapshot_text())
+  let seq = self.sequence_u64()
+  let digest = sha256_digest32(bytes)
+  match sink.persist_snapshot(bytes, seq) {
+    Ok(_) => ()
+    Err(err) => raise err
+  }
+  let expected_anchor : DurableAnchor = {
+    lineage_id: self.lineage_id(),
+    high_water_seq: seq,
+    last_snapshot_digest: digest,
+  }
+  match sink.read_anchor() {
+    Ok(Some(actual)) if actual == expected_anchor => ()
+    Ok(_) =>
+      raise CustodyRejected(
+        code=@crypto_types.UnresolvedProviderOutcome,
+        key_id~,
+        request_id~,
+        reason="sink_readback_anchor_mismatch",
+      )
+    Err(err) => raise err
+  }
+  self.commit_persisted_snapshot(bytes, digest)
+}
+
+///|
+/// Recover and authenticate a durable journal from `sink`, promoting any crash-interrupted
+/// `Pending` entries to `Unresolved` and flushing the promoted state back to `sink` fail-closed.
+pub fn CustodyJournal::restore_from_sink(
+  sink : &DurableJournalSink,
+  auth_seed : Bytes,
+) -> CustodyJournal raise CustodyError {
+  let anchor = match sink.read_anchor() {
+    Ok(a) => a
+    Err(err) => raise err
+  }
+  let raw = match sink.latest_snapshot() {
+    Some(b) => b
+    None =>
+      match anchor {
+        Some(_) =>
+          raise CustodyError::rollback_rejected(
+            "missing_snapshot_for_existing_anchor",
+          )
+        None =>
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="no_journal_snapshot_in_sink",
+          )
+      }
+  }
+  let auth_key = derive_standalone_journal_auth_key(auth_seed)
+  let res : Result[CustodyJournal, CustodyError] = try {
+    Ok(
+      CustodyJournal::import_framed_bytes_authenticated(
+        raw,
+        auth_key,
+        expected_anchor=anchor,
+        min_high_water_seq=sink.high_water_sequence(),
+      ),
+    )
+  } catch {
+    err => Err(err)
+  }
+  zeroize_fixed(auth_key)
+  let journal = match res {
+    Ok(j) => j
+    Err(err) => raise err
+  }
+  let promoted = journal.promote_pending_to_unresolved()
+  if promoted > 0 {
+    journal.flush_to_sink(sink)
+  }
+  journal
+}
+
+///|
 pub fn CustodyJournal::upsert_key_meta(
   self : CustodyJournal,
   key_id : String,

@@ -11,9 +11,19 @@ pub const I64_MAX : Int64 = 9223372036854775807
 
 pub const I64_MIN : Int64 = -9223372036854775808
 
+pub const MT_DEFAULT_CHUNK_SIZE : Int32 = 16
+
+pub const MT_MAX_CHUNK_SIZE : Int32 = 256
+
+pub const MT_MAX_ITEM_BYTES : Int32 = 4194304
+
+pub const MT_MAX_WORKERS : Int32 = 32
+
 pub fn account_key(String) -> String
 
 pub fn bps_ratio(Int64, Int64) -> Int32
+
+pub fn build_precheck_chunk_leases(Array[RawTx], Int32, Int32, UInt64) -> Result[Array[PrecheckChunkLease], MulticoreInfraError]
 
 pub fn build_schedule_events(ExecutionMode, Array[CheckedTx]) -> Array[ScheduleEvent]
 
@@ -22,6 +32,8 @@ pub fn bytes_to_hex(Bytes) -> String
 pub fn canonical_encode_tx_payload(TxPayload) -> Bytes
 
 pub fn canonical_encode_tx_signing_bytes(RawTx, PrecheckContext) -> Bytes
+
+pub fn canonical_slot_digest(Array[CheckedTx]) -> @agentic_crypto_types.Digest32
 
 pub fn checked_add_i64(Int64, Int64) -> Int64?
 
@@ -35,6 +47,10 @@ pub fn compare_observables(ExecutionObservables, ExecutionObservables) -> Confor
 
 pub fn compute_block_id(@agentic_crypto_types.Digest32, String, Int64, Array[CheckedTx]) -> @agentic_crypto_types.Digest32
 
+pub fn compute_canonical_slot_digest_from_outcomes(Array[PrecheckSlotOutcome]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_canonical_slot_digest_from_verdicts(Array[WireSlotVerdict]) -> @agentic_crypto_types.Digest32
+
 pub fn compute_corpus_digest(Array[WorkloadCase]) -> @agentic_crypto_types.Digest32
 
 pub fn compute_expected_lane_digest(Array[CheckedTx], Int32, Int32) -> (Array[Int32], @agentic_crypto_types.Digest32)
@@ -46,6 +62,14 @@ pub fn compute_receipt_root(Array[TxReceipt]) -> @agentic_crypto_types.Digest32
 pub fn ct_bytes_eq(Bytes, Bytes) -> Bool
 
 pub fn decode_account_record(Bytes) -> AccountRecord?
+
+pub fn decode_chunk_request_payload(Bytes, Int32) -> Result[Array[Bytes], MulticoreInfraError]
+
+pub fn decode_chunk_response_payload(Bytes, Int32, Int32) -> Result[Array[WireSlotVerdict], MulticoreInfraError]
+
+pub fn decode_precheck_error_verdict(WireSlotVerdict) -> Result[PrecheckError, MulticoreInfraError]
+
+pub fn decode_raw_tx_item(Bytes) -> Result[(RawTx, PrecheckContext), MulticoreInfraError]
 
 pub fn decode_utxo_value(Bytes) -> (String, String, Int64)?
 
@@ -60,6 +84,14 @@ pub fn ed25519_validate_public_key(Bytes) -> Result[Unit, String]
 pub fn ed25519_verify_strict(Bytes, Bytes, Bytes) -> Result[Unit, String]
 
 pub fn encode_account_record(AccountRecord) -> Bytes
+
+pub fn encode_chunk_request_payload(Array[Bytes]) -> Bytes
+
+pub fn encode_chunk_response_payload(Array[WireSlotVerdict]) -> Bytes
+
+pub fn encode_precheck_error_verdict(Int32, PrecheckError) -> WireSlotVerdict
+
+pub fn encode_raw_tx_item(RawTx, PrecheckContext) -> Bytes
 
 pub fn encode_utxo_value(String, String, Int64) -> Bytes
 
@@ -76,6 +108,8 @@ pub fn make_utxo_raw_tx(String, Int32, PrecheckContext, @agentic_crypto_types.Cr
 pub fn public_precheck(RawTx, PrecheckContext) -> Result[CheckedTx, PrecheckError]
 
 pub fn public_precheck_batch(Array[RawTx], PrecheckContext) -> Result[Array[CheckedTx], (Int32, PrecheckError)]
+
+pub fn public_precheck_multicore(Array[RawTx], PrecheckContext, Int32, Int32, PrecheckChunkExecutor, epoch? : UInt64) -> Result[MulticorePrecheckOutput, MulticoreInfraError]
 
 pub fn public_precheck_parallel_lanes(Array[RawTx], PrecheckContext, Int32) -> Result[ParallelPrecheckOutput, (Int32, PrecheckError)]
 
@@ -108,6 +142,8 @@ pub fn utxo_auth_key(String) -> String
 pub fn utxo_key(String) -> String
 
 pub fn verify_checked_txs_parallel_lanes(Array[CheckedTx], PrecheckContext, Int32) -> Result[Array[PrecheckLaneReport], @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn worker_verify_raw_tx_item(Int32, Bytes) -> Result[WireSlotVerdict, MulticoreInfraError]
 
 // Errors
 
@@ -383,6 +419,38 @@ pub(all) struct MeasuredBenchmarkSample {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum MulticoreInfraError {
+  InvalidConfig(String)
+  WorkerLost(worker_id~ : Int32, start_slot~ : Int32, item_count~ : Int32)
+  DeadlineExceeded(elapsed_ms~ : Int32)
+  ProtocolError(String)
+  Cancelled
+  StaleEpoch(expected~ : UInt64, actual~ : UInt64)
+  DuplicateSlotReply(Int32)
+  OutOfRangeSlot(slot~ : Int32, batch_len~ : Int32)
+  MissingSlotVerdict(Int32)
+  ChunkRangeMismatch(expected_start~ : Int32, expected_count~ : Int32, actual_start~ : Int32, actual_count~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MulticorePrecheckOutput {
+  parallel : ParallelPrecheckOutput
+  slot_outcomes : Array[PrecheckSlotOutcome]
+  verdicts : Array[WireSlotVerdict]
+  first_error_slot : Int32
+  first_error : (Int32, PrecheckError)?
+  canonical_batch_digest : Bytes
+  canonical_slot_digest : @agentic_crypto_types.Digest32
+  workers_used : Int32
+  chunk_size : Int32
+  epoch : UInt64
+  chunks_dispatched : Int32
+}
+pub fn MulticorePrecheckOutput::into_checked_result(Self) -> Result[Array[CheckedTx], (Int32, PrecheckError)]
+pub fn MulticorePrecheckOutput::into_parallel_result(Self) -> Result[ParallelPrecheckOutput, (Int32, PrecheckError)]
+pub fn MulticorePrecheckOutput::is_all_valid(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationalEvent {
   seq : Int64
   slot : Int32
@@ -408,6 +476,34 @@ pub(all) struct ParallelPrecheckOutput {
   checked : Array[CheckedTx]
   lanes : Array[PrecheckLaneReport]
   total_ed25519_verifications : Int32
+}
+
+pub(all) struct PrecheckChunkExecutor {
+  execute_chunk : (Int32, Array[RawTx]) -> Result[Array[CheckedTx], (Int32, PrecheckError)]
+  dispatch_chunks : ((UInt64, Int32, Array[PrecheckChunkLease]) -> Result[Array[PrecheckChunkReply], MulticoreInfraError])?
+}
+pub fn PrecheckChunkExecutor::from_chunk_fn((Int32, Array[RawTx]) -> Result[Array[CheckedTx], (Int32, PrecheckError)]) -> Self
+pub fn PrecheckChunkExecutor::from_dispatch_fn(PrecheckContext, (UInt64, Int32, Array[PrecheckChunkLease]) -> Result[Array[PrecheckChunkReply], MulticoreInfraError]) -> Self
+pub fn PrecheckChunkExecutor::from_wire_batch_fn(PrecheckContext, (UInt64, Int32, Int32, Array[Bytes]) -> Result[Array[WireSlotVerdict], MulticoreInfraError]) -> Self
+pub fn PrecheckChunkExecutor::serial_local(PrecheckContext) -> Self
+pub fn PrecheckChunkExecutor::shuffled_local(PrecheckContext, UInt64) -> Self
+pub fn PrecheckChunkExecutor::wire_roundtrip_local(PrecheckContext) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrecheckChunkLease {
+  epoch : UInt64
+  worker_id : Int32
+  start_slot : Int32
+  items : Array[RawTx]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrecheckChunkReply {
+  epoch : UInt64
+  worker_id : Int32
+  start_slot : Int32
+  item_count : Int32
+  slot_outcomes : Array[(Int32, PrecheckSlotOutcome)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -450,6 +546,12 @@ pub(all) struct PrecheckLaneReport {
   slots_checked : Array[Int32]
   ed25519_verifications : Int32
   lane_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrecheckSlotOutcome {
+  Accepted(CheckedTx)
+  Rejected(PrecheckError)
 }
 
 #derive(Eq, @debug.Debug)
@@ -762,6 +864,13 @@ pub(all) struct UtxoTx {
   read_range_prefix : String?
   read_rolling_root : Bool
   require_state_suite_check : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireSlotVerdict {
+  slot : Int32
+  code : Int32
+  payload : Bytes
 }
 
 #derive(Eq, @debug.Debug)

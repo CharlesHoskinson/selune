@@ -47,6 +47,10 @@ pub fn compare_utf8_lex(String, String) -> Int32 raise CodecError
 
 pub fn decode_canonical(Bytes, ceiling? : @agentic_crypto_types.ResourceCeiling) -> CanonicalValue raise CodecError
 
+pub fn decode_ecdsa_der_strict(Bytes) -> RawEcdsaSignature raise CodecError
+
+pub fn decode_ecdsa_p1363_exact(Bytes) -> RawEcdsaSignature raise CodecError
+
 pub fn decode_i32_be_at(Bytes, Int32) -> (Int32, Int32) raise CodecError
 
 pub fn decode_i64_be_at(Bytes, Int32) -> (Int64, Int32) raise CodecError
@@ -69,6 +73,10 @@ pub fn decode_uvarint_exact(Bytes) -> UInt64 raise CodecError
 
 pub fn encode_canonical(CanonicalValue, ceiling? : @agentic_crypto_types.ResourceCeiling) -> Bytes raise CodecError
 
+pub fn encode_ecdsa_der(RawEcdsaSignature) -> Bytes raise CodecError
+
+pub fn encode_ecdsa_p1363(RawEcdsaSignature) -> Bytes raise CodecError
+
 pub fn encode_i32_be(Int32) -> Bytes
 
 pub fn encode_i64_be(Int64) -> Bytes
@@ -88,6 +96,12 @@ pub fn encode_uvarint(UInt64) -> Bytes
 pub fn encode_uvarint_to(Array[Byte], UInt64) -> Unit
 
 pub fn hex_to_bytes(String) -> Bytes raise CodecError
+
+pub fn hmac_sha256_bytes(Bytes, Bytes) -> Bytes
+
+pub fn hmac_sha256_digest(Bytes, Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn hmac_sha256_hex(Bytes, Bytes) -> String
 
 pub fn sha256_bytes(Bytes) -> Bytes
 
@@ -199,6 +213,24 @@ pub fn CanonicalWriter::write_u64_le(Self, UInt64) -> Unit raise CodecError
 pub fn CanonicalWriter::write_u8(Self, Byte) -> Unit raise CodecError
 pub fn CanonicalWriter::write_uvarint(Self, UInt64) -> Unit raise CodecError
 pub fn CanonicalWriter::write_value(Self, CanonicalValue) -> Unit raise CodecError
+
+pub struct HmacSha256 {
+  // private fields
+}
+pub fn HmacSha256::clone(Self) -> Self
+pub fn HmacSha256::finalize(Self) -> @agentic_crypto_types.Digest32
+pub fn HmacSha256::finalize_bytes(Self) -> Bytes
+pub fn HmacSha256::finalize_hex(Self) -> String
+pub fn HmacSha256::new(Bytes) -> Self
+pub fn HmacSha256::update(Self, Bytes) -> Unit
+pub fn HmacSha256::update_byte(Self, Byte) -> Unit
+pub fn HmacSha256::update_slice(Self, Bytes, Int32, Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RawEcdsaSignature {
+  r : Bytes
+  s : Bytes
+}
 
 pub struct Sha256Hasher {
   // private fields

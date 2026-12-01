@@ -1,0 +1,289 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mars/src"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn check_receipt_reuse_allowed(ProofReceipt, String, String, String, String) -> Bool
+
+pub fn check_release_invalidation(ReleaseProvenance, ReleaseProvenance) -> Array[ReleaseRejectionCode]
+
+pub fn validate_proof_receipt(ProofReceipt, ProofGatePolicy) -> ProofValidationResult
+
+pub fn validate_proof_receipt_contract_completeness(ProofReceipt, ProofValidationResult, Array[String], String) -> ProofValidationResult
+
+pub fn validate_proof_receipt_with_deps(ProofReceipt, ProofGatePolicy, Array[ProofReceipt], Array[(String, ProofGatePolicy)]) -> ProofValidationResult
+
+pub fn validate_release_provenance(ReleaseProvenance, ReleaseBaselineExpectation, Array[ProofValidationResult]) -> ReleaseValidationResult
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DigestEntry {
+  name : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedContractDigest {
+  symbol : String
+  contract_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedImportedContract {
+  package_name : String
+  symbol : String
+  contract_digest : String
+  expected_goal_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GoalVerdictRecord {
+  symbol : String
+  goal_id : String
+  source_span : String
+  contract_digest : String
+  verdict : ProofGoalVerdict
+  assumptions : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImportedContractRef {
+  package_name : String
+  symbol : String
+  contract_digest : String
+  receipt_digest : String
+  expected_goal_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParserResourceBudget {
+  max_frame_bytes : Int32
+  max_nesting_depth : Int32
+  max_items : Int32
+  threat_model_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofGatePolicy {
+  required_prelude : ProofPrelude
+  expected_prelude_digest : String
+  known_unbounded_prelude_digest : String
+  expected_package_config_digest : String
+  expected_candidate_digest : String
+  expected_whyml_digest : String
+  expected_target : TargetArch
+  expected_toolchain_version : String
+  expected_core_library_version : String
+  expected_why3_driver_version : String
+  expected_solver_version : String
+  required_symbols : Array[String]
+  expected_goal_ids : Array[String]
+  expected_contract_digests : Array[ExpectedContractDigest]
+  required_dependencies : Array[String]
+  required_imported_contracts : Array[ExpectedImportedContract]
+  allow_assumptions : Bool
+  require_transitive_closure : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofGoalVerdict {
+  Proved
+  Timeout
+  Unknown
+  Unsupported
+  Disproved
+  ToolError
+}
+pub fn ProofGoalVerdict::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofPrelude {
+  DefaultUnbounded
+  MachineInt
+  Missing
+  Custom(String)
+}
+pub fn ProofPrelude::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofReceipt {
+  package_name : String
+  package_config_digest : String
+  target : TargetArch
+  prelude : ProofPrelude
+  prelude_digest : String
+  toolchain_version : String
+  core_library_version : String
+  why3_driver_version : String
+  solver_version : String
+  whyml_digest : String
+  candidate_digest : String
+  summary : ProofSummary
+  dependencies : Array[String]
+  imported_contracts : Array[ImportedContractRef]
+  goals : Array[GoalVerdictRecord]
+}
+pub fn ProofReceipt::canonical_digest(Self) -> String
+pub fn ProofReceipt::is_strictly_proved(Self, ProofGatePolicy) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofRejection {
+  code : ProofRejectionCode
+  subject : String
+  retained_verdict : ProofGoalVerdict?
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofRejectionCode {
+  EmptyGoalInventory
+  GoalSummaryCountMismatch
+  NonProvedVerdict
+  UnapprovedAssumption
+  PreludePolicyMismatch
+  PreludeDigestMismatch
+  MissingOrStaleWhy3Digest
+  StaleCandidateDigest
+  PackageConfigMismatch
+  TargetMismatch
+  ToolchainOrSolverMismatch
+  MissingRequiredSymbol
+  MissingContractedSymbol
+  MissingExpectedGoalId
+  UnexpectedGoalInReceipt
+  ContractDigestMismatch
+  MissingRequiredDependency
+  ImportedContractMismatch
+  MissingSourceSpanOrGoalId
+  DuplicateGoalId
+  MissingDependencyReceipt
+  MissingDependencyPolicy
+  DependencyReceiptDigestMismatch
+  DependencyContractNotDischarged
+  TransitiveDependencyCycleOrUnproved
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofSummary {
+  valid : Int32
+  failed : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofValidationResult {
+  ok : Bool
+  receipt_digest : String
+  proved_goal_count : Int32
+  retained_outcomes : Array[(String, ProofGoalVerdict)]
+  rejections : Array[ProofRejection]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseBaselineExpectation {
+  expected_candidate_digest : String
+  expected_sources_digest : String
+  expected_toolchain_digest : String
+  expected_dependencies : Array[DigestEntry]
+  expected_build_flags : Array[String]
+  expected_test_corpus_digests : Array[DigestEntry]
+  expected_proof_receipt_digests : Array[DigestEntry]
+  expected_audit_digest : String
+  required_targets : Array[TargetArch]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseProvenance {
+  release_version : String
+  candidate_digest : String
+  sources_digest : String
+  toolchain_digest : String
+  dependencies : Array[DigestEntry]
+  build_flags : Array[String]
+  test_corpus_digests : Array[DigestEntry]
+  selected_targets : Array[TargetArch]
+  target_artifacts : Array[TargetArtifactRecord]
+  attestations : Array[SignedAttestation]
+  proof_receipt_digests : Array[DigestEntry]
+  secret_ops : SecretOpEvidence
+  budget : ParserResourceBudget
+}
+pub fn ReleaseProvenance::canonical_digest(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseRejection {
+  code : ReleaseRejectionCode
+  subject : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseRejectionCode {
+  MissingRequiredDigest
+  BuildInputChanged
+  TestCorpusChanged
+  ProofReceiptChangedOrMissing
+  MissingTargetArtifact
+  ReproducibilityMismatch
+  TargetChecksFailed
+  AttestationMissingOrDigestMismatch
+  AttestationSignatureInvalid
+  SecretOpsEvidenceIncomplete
+  AuditRecordChanged
+  MissingThreatModelOrParserBudget
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseValidationResult {
+  ok : Bool
+  provenance_digest : String
+  verified_targets : Array[TargetArch]
+  rejections : Array[ReleaseRejection]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretOpEvidence {
+  claims_production_secret_ops : Bool
+  kat_vectors_digest : String
+  kat_passed : Bool
+  differential_tests_digest : String
+  differential_passed : Bool
+  timing_evidence_digest : String
+  timing_evidence_passed : Bool
+  independent_audit_digest : String
+  independent_audit_passed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SignedAttestation {
+  signer_id : String
+  target : TargetArch
+  attested_artifact_digest : String
+  signature_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetArch {
+  Native
+  Wasm
+  WasmGc
+  Js
+}
+pub fn TargetArch::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TargetArtifactRecord {
+  target : TargetArch
+  artifact_name : String
+  build1_unsigned_digest : String
+  build2_unsigned_digest : String
+  checks_passed : Bool
+}
+
+// Type aliases
+
+// Traits

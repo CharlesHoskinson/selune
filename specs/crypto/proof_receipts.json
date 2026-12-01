@@ -96,6 +96,7 @@
   "live_receipts": [
     {
       "receipt_id": "proofs-crypto-default-unbounded",
+      "receipt_digest": "86e2244f5a752772ab03b19a6e8b9e353a91d016ea8501aeb4cb598eb2ee8602",
       "package_name": "hoskinson/selune_crypto_proofs",
       "package_version": "0.3.0",
       "package_path": "proofs/crypto",
@@ -104,16 +105,18 @@
       "prelude": "default-unbounded",
       "prelude_digest": "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620",
       "package_config_digest": "aa38d19223b7abd8d6d3b0f82ec6cedda99a432fd103f0aa573e0427b1be8c12",
-      "candidate_digest": "7158f7d5ab7d1bfe007093051af34d85eb409f5e35097cda243993c65603a8cd",
+      "candidate_digest": "047872be929ce1723f8a0af4e3cc21165a55666f1d9fad8fe93867f1747fe196",
       "whyml_artifact": "pkg_9_hoskinson_22_selune_ucrypto_uproofs.mlw",
-      "whyml_digest": "96f474fef9787d7dc08b4488c6110741f885ec27056512dff4a3bd9e806f551b",
+      "whyml_digest": "ad8c3abce4b2de404d7825860c56d3b7319bc363c7f2ccbedcbc9d195107947a",
       "source_files": {
         "proofs/crypto/moon.mod": "31aa639bd43d1fd8ccb0208642eff4a92f39046b45391d9501fed765849f474a",
         "proofs/crypto/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
-        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd"
+        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd",
+        "proofs/crypto/ecdsa_kernels.mbt": "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2",
+        "proofs/crypto/mont_fe9_kernels.mbt": "c342bbf371b5e0f7df653a874cee260d7613c693899e3a07c02acb12a414ce3d"
       },
       "summary": {
-        "valid": 15,
+        "valid": 30,
         "invalid": 0,
         "timeout": 0,
         "oom": 0,
@@ -126,8 +129,8 @@
       "dependencies": [],
       "imported_contracts": [],
       "goals": [
-        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-40", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
-        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-72", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-41", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-73", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "widening_mac_limb26", "goal_id": "widening_mac_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:79-106", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "reduce_limb26_carry_bound", "goal_id": "reduce_limb26_carry_bound'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:112-132", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "widening_adc_u32_in_u64", "goal_id": "widening_adc_u32_in_u64'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:137-158", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
@@ -140,11 +143,27 @@
         {"symbol": "check_ticket_fence", "goal_id": "check_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:341-362", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
         {"symbol": "stale_ticket_rejected_after_advance", "goal_id": "stale_ticket_rejected_after_advance'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:368-381", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
         {"symbol": "ticket_fence_chain_strict", "goal_id": "ticket_fence_chain_strict'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:386-395", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
-        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []}
+        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_radix32_bit_step", "goal_id": "ecdsa_radix32_bit_step'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:18-45", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_adc_u32_in_u64", "goal_id": "ecdsa_shift_adc_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:50-76", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_sbb_u32_in_u64", "goal_id": "ecdsa_shift_sbb_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:81-107", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_mac_u32_in_u64", "goal_id": "ecdsa_shift_mac_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:113-173", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_mul977_u32_split", "goal_id": "ecdsa_mul977_u32_split'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:179-201", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_secp256k1_fold_carry_bound", "goal_id": "ecdsa_secp256k1_fold_carry_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:208-226", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_low_s_select_bound", "goal_id": "ecdsa_low_s_select_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:232-256", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_der_length_cursor_guard", "goal_id": "ecdsa_der_length_cursor_guard'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:262-295", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_ct_lookup_window_bound", "goal_id": "ecdsa_ct_lookup_window_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:301-322", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_retry_idx_fence_guard", "goal_id": "ecdsa_retry_idx_fence_guard'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:328-355", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_secp256k1_schoolbook_max_bound", "goal_id": "fe9_secp256k1_schoolbook_max_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:29-44", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_secp256k1_fold261_step_bound", "goal_id": "fe9_secp256k1_fold261_step_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:51-71", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_p256_solinas_col_bound", "goal_id": "fe9_p256_solinas_col_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:79-102", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "mont_cios_mac32_no_overflow", "goal_id": "mont_cios_mac32_no_overflow'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:108-127", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "low_s_canonical_involution_bound", "goal_id": "low_s_canonical_involution_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:133-156", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []}
       ]
     },
     {
       "receipt_id": "proofs-crypto-machine-int",
+      "receipt_digest": "9c17658466a99ce5e85baa3e6763f1c00510b38e928897e9bff7f583adf330e0",
       "package_name": "hoskinson/selune_crypto_proofs",
       "package_version": "0.3.0",
       "package_path": "proofs/crypto",
@@ -153,16 +172,18 @@
       "prelude": "machine-int",
       "prelude_digest": "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea",
       "package_config_digest": "aa38d19223b7abd8d6d3b0f82ec6cedda99a432fd103f0aa573e0427b1be8c12",
-      "candidate_digest": "7158f7d5ab7d1bfe007093051af34d85eb409f5e35097cda243993c65603a8cd",
+      "candidate_digest": "047872be929ce1723f8a0af4e3cc21165a55666f1d9fad8fe93867f1747fe196",
       "whyml_artifact": "pkg_9_hoskinson_22_selune_ucrypto_uproofs.mlw",
-      "whyml_digest": "96f474fef9787d7dc08b4488c6110741f885ec27056512dff4a3bd9e806f551b",
+      "whyml_digest": "ad8c3abce4b2de404d7825860c56d3b7319bc363c7f2ccbedcbc9d195107947a",
       "source_files": {
         "proofs/crypto/moon.mod": "31aa639bd43d1fd8ccb0208642eff4a92f39046b45391d9501fed765849f474a",
         "proofs/crypto/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
-        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd"
+        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd",
+        "proofs/crypto/ecdsa_kernels.mbt": "51e0420a0c5e20d2d3ab1ccc9e2e9a15ab7939bbd5cb97766b7c59927332e1e2",
+        "proofs/crypto/mont_fe9_kernels.mbt": "c342bbf371b5e0f7df653a874cee260d7613c693899e3a07c02acb12a414ce3d"
       },
       "summary": {
-        "valid": 15,
+        "valid": 30,
         "invalid": 0,
         "timeout": 0,
         "oom": 0,
@@ -175,8 +196,8 @@
       "dependencies": [],
       "imported_contracts": [],
       "goals": [
-        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-40", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
-        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-72", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-41", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-73", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "widening_mac_limb26", "goal_id": "widening_mac_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:79-106", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "reduce_limb26_carry_bound", "goal_id": "reduce_limb26_carry_bound'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:112-132", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
         {"symbol": "widening_adc_u32_in_u64", "goal_id": "widening_adc_u32_in_u64'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:137-158", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
@@ -189,7 +210,22 @@
         {"symbol": "check_ticket_fence", "goal_id": "check_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:341-362", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
         {"symbol": "stale_ticket_rejected_after_advance", "goal_id": "stale_ticket_rejected_after_advance'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:368-381", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
         {"symbol": "ticket_fence_chain_strict", "goal_id": "ticket_fence_chain_strict'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:386-395", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
-        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []}
+        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_radix32_bit_step", "goal_id": "ecdsa_radix32_bit_step'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:18-45", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_adc_u32_in_u64", "goal_id": "ecdsa_shift_adc_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:50-76", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_sbb_u32_in_u64", "goal_id": "ecdsa_shift_sbb_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:81-107", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_shift_mac_u32_in_u64", "goal_id": "ecdsa_shift_mac_u32_in_u64'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:113-173", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_mul977_u32_split", "goal_id": "ecdsa_mul977_u32_split'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:179-201", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_secp256k1_fold_carry_bound", "goal_id": "ecdsa_secp256k1_fold_carry_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:208-226", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_low_s_select_bound", "goal_id": "ecdsa_low_s_select_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:232-256", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_der_length_cursor_guard", "goal_id": "ecdsa_der_length_cursor_guard'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:262-295", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_ct_lookup_window_bound", "goal_id": "ecdsa_ct_lookup_window_bound'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:301-322", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "ecdsa_retry_idx_fence_guard", "goal_id": "ecdsa_retry_idx_fence_guard'vc", "source_span": "proofs/crypto/ecdsa_kernels.mbt:328-355", "family": "ecdsa_radix32_and_guards", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_secp256k1_schoolbook_max_bound", "goal_id": "fe9_secp256k1_schoolbook_max_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:29-44", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_secp256k1_fold261_step_bound", "goal_id": "fe9_secp256k1_fold261_step_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:51-71", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "fe9_p256_solinas_col_bound", "goal_id": "fe9_p256_solinas_col_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:79-102", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "mont_cios_mac32_no_overflow", "goal_id": "mont_cios_mac32_no_overflow'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:108-127", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "low_s_canonical_involution_bound", "goal_id": "low_s_canonical_involution_bound'vc", "source_span": "proofs/crypto/mont_fe9_kernels.mbt:133-156", "family": "mont_fe9_carry_bounds", "verdict": "proved", "assumptions": []}
       ]
     }
   ],

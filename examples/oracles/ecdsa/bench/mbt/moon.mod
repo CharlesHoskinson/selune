@@ -1,0 +1,13 @@
+name = "hoskinson/ecdsa_bench"
+version = "0.3.0"
+license = "Apache-2.0"
+description = "Reproducible 4-target Silverfire ECDSA/SHA-256/HMAC benchmark harness (native, wasm-gc, wasm, js)"
+
+import {
+  "moonbitlang/x@0.5.9",
+  "hoskinson/agentic_crypto_types@0.3.0",
+  "hoskinson/agentic_crypto_codec@0.3.0",
+  "hoskinson/agentic_crypto_field@0.3.0",
+  "hoskinson/agentic_protocol_vocab@0.3.0",
+  "hoskinson/agentic_crypto_ecdsa@0.3.0",
+}

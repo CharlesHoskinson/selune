@@ -1,0 +1,4571 @@
+{
+  "ontology_version": 1,
+  "source_id": "selune://audit-governance/ontology",
+  "source_rev": "audit-governance-v2-2026-12-01",
+  "classes": [
+    {
+      "class_id": "Paper",
+      "label": "Primary Research Paper or Assurance Standard Reference"
+    },
+    {
+      "class_id": "EmpiricalFailureMode",
+      "label": "Empirical Multi-Agent Audit or Judge Failure Mode"
+    },
+    {
+      "class_id": "StoppingRule",
+      "label": "Bounded Debate, Aggregation, or Inspection Stopping Rule"
+    },
+    {
+      "class_id": "AuditTier",
+      "label": "Risk-Tiered Software Assurance Classification (T0-T3)"
+    },
+    {
+      "class_id": "FindingClass",
+      "label": "Admissible Audit Finding Classification"
+    },
+    {
+      "class_id": "EvidenceStatus",
+      "label": "Machine Gate Evidence Status Value"
+    },
+    {
+      "class_id": "ArbitrationRole",
+      "label": "Disjoint Multi-Agent Audit and Arbitration Role"
+    },
+    {
+      "class_id": "TieBreakerVerdict",
+      "label": "Typed Blinded External Tie-Breaker Verdict"
+    },
+    {
+      "class_id": "NonWaivableCondition",
+      "label": "Deterministic Non-Waivable Hard-Block Condition"
+    },
+    {
+      "class_id": "PolicyInvariant",
+      "label": "Formal Bounded-Termination Policy Invariant"
+    },
+    {
+      "class_id": "AssuranceDomain",
+      "label": "Cryptographic or Multicore Hard-Gate Assurance Domain (D1-D8)"
+    },
+    {
+      "class_id": "CryptoAuditGate",
+      "label": "Primary-Source Hard-Gate Cryptographic or Multicore Audit Check (CAG-01..CAG-36)"
+    },
+    {
+      "class_id": "TargetArtifact",
+      "label": "Selune v0.3.0 / Silverfire Implementation Module, Receipt, Model, or Tool Under Audit"
+    },
+    {
+      "class_id": "AssuranceFramework",
+      "label": "Reusable Selune Governance, Crypto, Multicore, Exposition, or Formal Assurance Framework"
+    },
+    {
+      "class_id": "PrimaryStandard",
+      "label": "Primary External Cryptographic, Hardware-Timing, or Formal-Verification Standard"
+    }
+  ],
+  "relations": [
+    {
+      "rel_name": "DISCOVERS",
+      "domain_class": "Paper",
+      "range_class": "EmpiricalFailureMode"
+    },
+    {
+      "rel_name": "FORMALIZES",
+      "domain_class": "Paper",
+      "range_class": "StoppingRule"
+    },
+    {
+      "rel_name": "MITIGATES",
+      "domain_class": "StoppingRule",
+      "range_class": "EmpiricalFailureMode"
+    },
+    {
+      "rel_name": "OVERRIDES",
+      "domain_class": "NonWaivableCondition",
+      "range_class": "TieBreakerVerdict"
+    },
+    {
+      "rel_name": "TRIGGERS",
+      "domain_class": "EvidenceStatus",
+      "range_class": "NonWaivableCondition"
+    },
+    {
+      "rel_name": "REQUIRES_DISJOINT",
+      "domain_class": "ArbitrationRole",
+      "range_class": "ArbitrationRole"
+    },
+    {
+      "rel_name": "GUARANTEES_TERMINATION",
+      "domain_class": "StoppingRule",
+      "range_class": "PolicyInvariant"
+    },
+    {
+      "rel_name": "MAPS_TO_POLICY",
+      "domain_class": "AuditTier",
+      "range_class": "PolicyInvariant"
+    },
+    {
+      "rel_name": "ADMITS_FINDING_CLASS",
+      "domain_class": "StoppingRule",
+      "range_class": "FindingClass"
+    },
+    {
+      "rel_name": "GOVERNED_BY_RULE",
+      "domain_class": "AuditTier",
+      "range_class": "StoppingRule"
+    },
+    {
+      "rel_name": "EMITS_VERDICT",
+      "domain_class": "ArbitrationRole",
+      "range_class": "TieBreakerVerdict"
+    },
+    {
+      "rel_name": "ENFORCES_INVARIANT",
+      "domain_class": "PolicyInvariant",
+      "range_class": "NonWaivableCondition"
+    },
+    {
+      "rel_name": "SETTLES_BY_VERDICT",
+      "domain_class": "PolicyInvariant",
+      "range_class": "TieBreakerVerdict"
+    },
+    {
+      "rel_name": "SATISFIES_GATE",
+      "domain_class": "EvidenceStatus",
+      "range_class": "PolicyInvariant"
+    },
+    {
+      "rel_name": "BELONGS_TO_DOMAIN",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "AssuranceDomain"
+    },
+    {
+      "rel_name": "COVERS_ARTIFACT",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "TargetArtifact"
+    },
+    {
+      "rel_name": "ENFORCED_AT_TIER",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "AuditTier"
+    },
+    {
+      "rel_name": "HARD_BLOCKS_VIA",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "NonWaivableCondition"
+    },
+    {
+      "rel_name": "GROUNDED_IN_STANDARD",
+      "domain_class": "AssuranceDomain",
+      "range_class": "PrimaryStandard"
+    },
+    {
+      "rel_name": "PART_OF_FRAMEWORK",
+      "domain_class": "TargetArtifact",
+      "range_class": "AssuranceFramework"
+    },
+    {
+      "rel_name": "GOVERNS_FRAMEWORK",
+      "domain_class": "AuditTier",
+      "range_class": "AssuranceFramework"
+    },
+    {
+      "rel_name": "VALIDATES_INVARIANT",
+      "domain_class": "AssuranceFramework",
+      "range_class": "PolicyInvariant"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "paper:arxiv-2611.39096",
+      "class_id": "Paper",
+      "label": "Stance Entropy and Judge Evaluation in Multi-Agent Debates (Bilgin et al., Nov 2026)",
+      "props": {
+        "arxiv_id": "2611.39096",
+        "source_url": "https://arxiv.org/html/2611.39096v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2611.39096-stance-entropy-judge-evaluation.md",
+        "sha256": "127cd9f76bd590952929bbbf89c337ceb8905abc5834de64f83517c8a0bcabe7",
+        "venue_date": "arXiv Nov 2026",
+        "key_metric": "k=0.14 stance entropy threshold; 5.3% fewer triggers on multi-choice vs binary; 7-agent scaling"
+      }
+    },
+    {
+      "id": "paper:arxiv-2610.36151",
+      "class_id": "Paper",
+      "label": "Replication or Corroboration? An Axiomatic Framework for Evidential Dependence in MAD (Cao et al., Oct 2026)",
+      "props": {
+        "arxiv_id": "2610.36151",
+        "source_url": "https://arxiv.org/html/2610.36151v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2610.36151-evidential-dependence-mad.md",
+        "sha256": "4543d4e92d693e5dfb30f120d1ad32142baa089fd97b478a0e7bde0f9b5bd72b",
+        "venue_date": "arXiv Oct 2026",
+        "key_metric": "28,224 direct-star profiles, 2,052 DAGs, 277 AVeriTeC profiles; LQ-DF-QuAD FASR=0 vs Occ DF-QuAD 0.98"
+      }
+    },
+    {
+      "id": "paper:arxiv-2608.30373",
+      "class_id": "Paper",
+      "label": "Beyond Consensus: Downward Bias and Role Asymmetry in Multi-Agent LLM Judges (Song et al., EMNLP 2026)",
+      "props": {
+        "arxiv_id": "2608.30373",
+        "source_url": "https://arxiv.org/html/2608.30373v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2608.30373-beyond-consensus-downward-bias.md",
+        "sha256": "29dead68c18485b4bb4e0910dbadf5839870b1c1a852465a2b07ffc8f2238a2d",
+        "venue_date": "arXiv Aug 2026 / EMNLP 2026",
+        "key_metric": "6 LLMs, Korean Essay + SummEval; MAD RMSE 0.935 vs Single Judge 0.644; Symmetric MAD recovers to 0.733"
+      }
+    },
+    {
+      "id": "paper:arxiv-2608.23029",
+      "class_id": "Paper",
+      "label": "Meta-Moderator: Empowering Multi-Agent Debate with Meta-Cognition (Hu et al., Aug 2026)",
+      "props": {
+        "arxiv_id": "2608.23029",
+        "source_url": "https://arxiv.org/html/2608.23029v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2608.23029-meta-moderator-mad.md",
+        "sha256": "361528b0cf96a39d810b63305bae355056b2c52d045d3cf8b29d9faa05dc516d",
+        "venue_date": "arXiv Aug 2026",
+        "key_metric": "5 benchmarks (GSM8K/AMC/MATH500/StrategyQA/MMLU); mis-aggregation cut 77->15 (MMLU) and 42->9 (StrategyQA)"
+      }
+    },
+    {
+      "id": "paper:arxiv-2610.33509",
+      "class_id": "Paper",
+      "label": "Can Agentic Code Review Catch Vulnerabilities Before They Are Merged? SecPRBench (Yang et al., Oct 2026)",
+      "props": {
+        "arxiv_id": "2610.33509",
+        "source_url": "https://arxiv.org/html/2610.33509v2",
+        "local_path": "docs/audit-governance/papers/arxiv-2610.33509-secprbench-agentic-code-review.md",
+        "sha256": "83b9bf3d9f6748df88deb5e1ade694d40a317ef83bf30506e4c715bcc5c96818",
+        "venue_date": "arXiv Oct 2026",
+        "key_metric": "265 real bug-introducing PRs; recall 32.5%-78.1% (oracle 91.3%); 68% misses are mechanism misdiagnosis"
+      }
+    },
+    {
+      "id": "paper:arxiv-2610.16814",
+      "class_id": "Paper",
+      "label": "StableJudge: A Lightweight Adversarial Defense Framework for LLM-as-a-Judge (Hu et al., Oct 2026)",
+      "props": {
+        "arxiv_id": "2610.16814",
+        "source_url": "https://arxiv.org/html/2610.16814v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2610.16814-stablejudge-adversarial-defense.md",
+        "sha256": "3cb3a214ecffc650e926be7e7ed6c788559a79ae862107d93573b072d8a66418",
+        "venue_date": "arXiv Oct 2026",
+        "key_metric": "0.13B Sentry 99.97% unseen char IoU, 0.00% clean FPR; primary MAD 1.10->0.36; logit r 0.0213->0.2026"
+      }
+    },
+    {
+      "id": "paper:arxiv-2607.27783",
+      "class_id": "Paper",
+      "label": "Reasoning Consensus: Structural Ensembling of LLM Reasoning via Weighted DAG Aggregation (Parulekar et al., Jul 2026)",
+      "props": {
+        "arxiv_id": "2607.27783",
+        "source_url": "https://arxiv.org/html/2607.27783v1",
+        "local_path": "docs/audit-governance/papers/arxiv-2607.27783-reasoning-consensus-weighted-dag.md",
+        "sha256": "46b517dc4c347bb5a2070b8021b49c20f36f882ac5c301499ea53908d25ee3f0",
+        "venue_date": "arXiv Jul 2026",
+        "key_metric": "6 benchmarks; beats matched-budget majority vote on all 6 (+3.1% max); 54.4%-65.4% head-to-head judge preference"
+      }
+    },
+    {
+      "id": "paper:fagan-1976-1986",
+      "class_id": "Paper",
+      "label": "Fagan Formal Software Inspections (Fagan, IBM Systems Journal 1976 & 1986)",
+      "props": {
+        "source_url": "https://en.wikipedia.org/w/index.php?title=Fagan_inspection&oldid=1360123315",
+        "local_path": "docs/audit-governance/papers/fagan-inspection.md",
+        "sha256": "d6f1e55c094f5647e8a2f0bb405e30a127261a0cf85bd2f774db7d82f07ce188",
+        "venue_date": "1976 / 1986",
+        "key_metric": "10x-100x early defect cost reduction; 80%-90% defect capture; formal entry/exit criteria and moderator follow-up"
+      }
+    },
+    {
+      "id": "paper:do178c-nasa-ivv",
+      "class_id": "Paper",
+      "label": "Risk-Tiered Software Assurance Gates: DO-178C, NASA IV&V, and Selune Bounded Audit Tiers",
+      "props": {
+        "source_url": "local://docs/audit-governance/papers/do178c-nasa-ivv-risk-tiers.md",
+        "local_path": "docs/audit-governance/papers/do178c-nasa-ivv-risk-tiers.md",
+        "sha256": "5eec014fa2dd5bf1afd119e03dbd1ae15c6eab43d0c3b44ed89658122147eefb",
+        "venue_date": "2026-12-01",
+        "key_metric": "DO-178C DAL A-E + NASA-STD-8739.8 IV&V independence mapped to Selune T0-T3 tiers and Lyapunov hard stop"
+      }
+    },
+    {
+      "id": "fail:protocol-scale-mismatch",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Unbounded Consensus & Protocol-Task Mismatch",
+      "props": {
+        "evidence": "Unanimous consensus fails to scale with agent count; single-agent beats mismatched MAD on CUAD (83.4% vs 80.6%)",
+        "source_paper": "paper:arxiv-2611.39096"
+      }
+    },
+    {
+      "id": "fail:evidence-replication-inflation",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Strategic Evidence Replication & Excerpt-Split Weight Inflation",
+      "props": {
+        "evidence": "Occurrence DF-QuAD flips 9.32% verdicts (FASR=19.2% grid, 98.0% AVeriTeC); majority vote flips 45.8% (FASR=100%); excerpt splits break CRI",
+        "source_paper": "paper:arxiv-2610.36151"
+      }
+    },
+    {
+      "id": "fail:content-collapse-over-invariance",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Content-Only Deduplication Suppressing Genuine Corroboration",
+      "props": {
+        "evidence": "Content quotient and Max-QuAD achieve MinG=0 on matched fresh-root corroboration",
+        "source_paper": "paper:arxiv-2610.36151"
+      }
+    },
+    {
+      "id": "fail:strict-stance-downward-bias",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Strict-Stance Dominance & Asymmetric Role Downward Bias",
+      "props": {
+        "evidence": "Strict-lenient MAD pulls consensus below midpoint (Essay 2.900 vs Single 3.345 / Human 3.486, RMSE 0.935 vs 0.644); persists across cross-model swaps (RMSE up to 1.143)",
+        "source_paper": "paper:arxiv-2608.30373"
+      }
+    },
+    {
+      "id": "fail:debate-redundancy-drift-misaggregation",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Multi-Round Debate Redundancy, Drift, and Mis-Aggregation",
+      "props": {
+        "evidence": "Untrained moderation over-deliberates to T_max=5 and mis-aggregates available gold answers (77 MMLU, 42 StrategyQA, 33 GSM8K)",
+        "source_paper": "paper:arxiv-2608.23029"
+      }
+    },
+    {
+      "id": "fail:agent-security-recall-variance",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Single-Family Security Review Recall Variance & Harness Abstention",
+      "props": {
+        "evidence": "Recall ranges 32.5%-78.1% across 8 frontier models (oracle 91.3%, 23 unfound); a static security-plugin harness lowers recall by 8.3 pts via abstention",
+        "source_paper": "paper:arxiv-2610.33509"
+      }
+    },
+    {
+      "id": "fail:mechanism-misdiagnosis",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Mechanism Misdiagnosis in Root-Cause File (68% of Misses)",
+      "props": {
+        "evidence": "68% of missed SecPRBench cases report on a root-cause file with the wrong causal mechanism; multi-file recall drops from ~70% to <40% at >=5 files",
+        "source_paper": "paper:arxiv-2610.33509"
+      }
+    },
+    {
+      "id": "fail:score-hijacking-prompt-injection",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Score-Hijacking Prompt Injection Against LLM Judges",
+      "props": {
+        "evidence": "Adversarial payloads embedded in evaluated inputs shift primary judge mean score 7.82->8.92 (MAD 1.10) and distort rankings",
+        "source_paper": "paper:arxiv-2610.16814"
+      }
+    },
+    {
+      "id": "fail:opaque-prose-hallucination",
+      "class_id": "EmpiricalFailureMode",
+      "label": "Opaque Prose Aggregation Masking Single-Trace Hallucinations",
+      "props": {
+        "evidence": "Answer-level majority vote discards justification chains, hiding brittle single-trace reasoning steps and alternative conclusions",
+        "source_paper": "paper:arxiv-2607.27783"
+      }
+    },
+    {
+      "id": "rule:stance-entropy-threshold",
+      "class_id": "StoppingRule",
+      "label": "Stance Entropy Convergence Stopping (H < theta)",
+      "props": {
+        "formula": "H = -sum(p_i log2 p_i) < H_max * (1 - exp(-k*n)), k = 0.14",
+        "fallback": "Early Majority at cap"
+      }
+    },
+    {
+      "id": "rule:judge-two-round-stability",
+      "class_id": "StoppingRule",
+      "label": "Selective Eight-Dimensional Judge Stability Rule",
+      "props": {
+        "dimensions": 8,
+        "scale": "0-40 points",
+        "trigger": "Skip judge on Round-1 unanimity; stop after Round 2 if top candidate is stable"
+      }
+    },
+    {
+      "id": "rule:lineage-quotient-rri",
+      "class_id": "StoppingRule",
+      "label": "Root Replication Invariance & Lineage Quotient Deduplication",
+      "props": {
+        "root_key": "digest(file, symbol, defect_class, mechanism)",
+        "properties": [
+          "RRI",
+          "LNI",
+          "FLR",
+          "qFLR"
+        ],
+        "effect": "Replicas add zero weight and cannot reopen Closed findings; blinded multi-family independent roots corroborate"
+      }
+    },
+    {
+      "id": "rule:symmetric-blinded-framing",
+      "class_id": "StoppingRule",
+      "label": "Symmetric Neutral Framing & Blinded Arbitration Packets",
+      "props": {
+        "controls": [
+          "Strip model/family labels",
+          "Neutral Party A / Party B briefs <= 60 lines",
+          "Rubric-driven severity"
+        ]
+      }
+    },
+    {
+      "id": "rule:meta-moderator-adaptive-cap",
+      "class_id": "StoppingRule",
+      "label": "Decoupled Meta-Cognitive Monitoring-Control-Adjudication Cap",
+      "props": {
+        "actions": [
+          "CONTINUE",
+          "STOP"
+        ],
+        "guarantee": "Neither debater nor author controls termination; forced adjudication at T_max"
+      }
+    },
+    {
+      "id": "rule:criteria-first-root-cause-grading",
+      "class_id": "StoppingRule",
+      "label": "Criteria-First Mechanism Verification & Three-Snapshot PoC Oracle",
+      "props": {
+        "steps": [
+          "Derive 3-6 mechanism criteria",
+          "Match causal mechanism (not file overlap)",
+          "Verify live failure absent on parent/fixed and present on candidate"
+        ]
+      }
+    },
+    {
+      "id": "rule:pre-scoring-sentry-sanitization",
+      "class_id": "StoppingRule",
+      "label": "Externalized Pre-Scoring Span Sanitization & Deterministic Readout",
+      "props": {
+        "architecture": "0.13B tagger-verifier Sentry + logit expected readout",
+        "transfer": "Frozen defense transfers across heterogeneous judge backends with 0% clean FPR"
+      }
+    },
+    {
+      "id": "rule:weighted-dag-attestation",
+      "class_id": "StoppingRule",
+      "label": "Attestation-Weighted AND/OR DAG Structural Ensembling",
+      "props": {
+        "formula": "W(v) = max(0, alpha+(v)*Phi+(v) - alpha-(v)*Phi-(v))",
+        "benefit": "Suppresses uncorroborated single-trace steps while preserving competing subgraphs"
+      }
+    },
+    {
+      "id": "rule:fagan-closed-followup",
+      "class_id": "StoppingRule",
+      "label": "Fagan Frozen Exit Criteria & Closed Rework Follow-Up",
+      "props": {
+        "phases": [
+          "Planning",
+          "Overview",
+          "Preparation",
+          "Inspection",
+          "Rework",
+          "Moderator Follow-Up"
+        ],
+        "defect_split": "Major defects block exit; minor defects logged without blocking"
+      }
+    },
+    {
+      "id": "rule:selune-round2-three-class-admissibility",
+      "class_id": "StoppingRule",
+      "label": "Selune Round >= 2 Three-Class Admissibility Filter",
+      "props": {
+        "admitted_classes": [
+          "FixVerification",
+          "FixRegression",
+          "LateWithReproducer"
+        ],
+        "deferred": "Late prose-only findings, Medium/Low findings, and out-of-scope observations route to deferred ledger",
+        "policy_fn": "libs/policy/audit_termination.mbt::admissible"
+      }
+    },
+    {
+      "id": "rule:selune-lyapunov-hard-stop",
+      "class_id": "StoppingRule",
+      "label": "Selune Lyapunov Hard-Stop & Automatic Round-X External Arbitration",
+      "props": {
+        "measure": "M(s) = 2 * rounds_left + (0 if arbitration_used else 1)",
+        "post_arbitration": "At most one machine gate-receipt recheck (FixThenGateRecheck); zero prose Round X+1",
+        "policy_fns": [
+          "step_round",
+          "step_arbitrate",
+          "step_recheck",
+          "measure"
+        ]
+      }
+    },
+    {
+      "id": "tier:T0",
+      "class_id": "AuditTier",
+      "label": "Tier T0 — Non-Behavioral Docs, Comments, Wiki, Formatting",
+      "props": {
+        "round_cap_verifier_b": 1,
+        "round_cap_verifier_a": 1,
+        "auditor_families_min": 1,
+        "do178c_analogue": "DAL E / NASA Class E",
+        "triggers": [
+          "docs/comments/wiki/formatting only",
+          "zero protected files",
+          "no gate inventory change"
+        ]
+      }
+    },
+    {
+      "id": "tier:T1",
+      "class_id": "AuditTier",
+      "label": "Tier T1 — Ordinary Implementation or Unprotected Tests",
+      "props": {
+        "round_cap_verifier_b": 2,
+        "round_cap_verifier_a": 2,
+        "auditor_families_min": 1,
+        "do178c_analogue": "DAL D-C / NASA Class D-C",
+        "triggers": [
+          "Implementation or MoonBitTest outside sensitive scopes",
+          "diff <= 400 lines",
+          "<= 3 dependent packages"
+        ]
+      }
+    },
+    {
+      "id": "tier:T2",
+      "class_id": "AuditTier",
+      "label": "Tier T2 — Protected Manifests, Specs, Public APIs, or Large Blast Radius",
+      "props": {
+        "round_cap_verifier_b": 3,
+        "round_cap_verifier_a": 3,
+        "auditor_families_min": 1,
+        "auditor_families_recommended": 2,
+        "do178c_analogue": "DAL C-B / NASA Class B",
+        "triggers": [
+          "PackageManifest/SnapshotGolden/QuintSpec",
+          "FFI consumer",
+          "public interface change",
+          "diff > 400 lines or > 3 dependent packages"
+        ]
+      }
+    },
+    {
+      "id": "tier:T3",
+      "class_id": "AuditTier",
+      "label": "Tier T3 — Cryptography, Consensus, Money/Ledger, Proofs, HeldOut Adjacency, FFI Memory",
+      "props": {
+        "round_cap_verifier_b": 3,
+        "round_cap_verifier_a": 4,
+        "reconciled_policy": "Pinned mechanically at episode open; Cap 3 + mandatory machine receipts (4-round sensitivity envelope)",
+        "auditor_families_min": 2,
+        "do178c_analogue": "DAL A / DO-333 / NASA Class A IV&V",
+        "triggers": [
+          "crypto/consensus/ledger/money",
+          "ProofPredicateMbtp",
+          "requires_spec_review",
+          "obligation statement changed",
+          "HeldOutTest adjacency",
+          "native FFI memory contract"
+        ]
+      }
+    },
+    {
+      "id": "fclass:Discovery",
+      "class_id": "FindingClass",
+      "label": "Discovery — Round-1 Open Heterogeneous Checklist Construction",
+      "props": {
+        "admitted_in_round_1": true,
+        "admitted_in_round_ge_2": false
+      }
+    },
+    {
+      "id": "fclass:FixVerification",
+      "class_id": "FindingClass",
+      "label": "FixVerification — Incomplete or Wrong Remediation of Open Round-1 ID",
+      "props": {
+        "admitted_in_round_1": false,
+        "admitted_in_round_ge_2": true,
+        "requires_prior_id": true
+      }
+    },
+    {
+      "id": "fclass:FixRegression",
+      "class_id": "FindingClass",
+      "label": "FixRegression — Critical/High Defect Inside Fix-Diff Hunk Ranges",
+      "props": {
+        "admitted_in_round_1": false,
+        "admitted_in_round_ge_2": true,
+        "requires_mechanical_hunk_overlap": true,
+        "min_severity": "High"
+      }
+    },
+    {
+      "id": "fclass:LateWithReproducer",
+      "class_id": "FindingClass",
+      "label": "LateWithReproducer — Critical/High Defect with Machine-Checkable Reproducer",
+      "props": {
+        "admitted_in_round_1": false,
+        "admitted_in_round_ge_2": true,
+        "requires_machine_reproducer": true,
+        "min_severity": "High"
+      }
+    },
+    {
+      "id": "ev:Proved",
+      "class_id": "EvidenceStatus",
+      "label": "Proved (Green Machine Proof)",
+      "props": {
+        "is_green": true,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:Passed",
+      "class_id": "EvidenceStatus",
+      "label": "Passed (Green Deterministic Suite)",
+      "props": {
+        "is_green": true,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:Failed",
+      "class_id": "EvidenceStatus",
+      "label": "Failed (Deterministic Gate Failure)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": true
+      }
+    },
+    {
+      "id": "ev:Disproved",
+      "class_id": "EvidenceStatus",
+      "label": "Disproved (Refuted Proof Obligation)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": true
+      }
+    },
+    {
+      "id": "ev:Counterexample",
+      "class_id": "EvidenceStatus",
+      "label": "Counterexample (Model Checker / SMT / PoC Witness)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": true
+      }
+    },
+    {
+      "id": "ev:Timeout",
+      "class_id": "EvidenceStatus",
+      "label": "Timeout (Non-Green Unsettled Check)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:Unknown",
+      "class_id": "EvidenceStatus",
+      "label": "Unknown (Non-Green Indeterminate Solver)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:Unsupported",
+      "class_id": "EvidenceStatus",
+      "label": "Unsupported (Non-Green Unchecked Fragment)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:Cancelled",
+      "class_id": "EvidenceStatus",
+      "label": "Cancelled (Non-Green Interrupted Run)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "ev:ToolError",
+      "class_id": "EvidenceStatus",
+      "label": "ToolError (Non-Green Tooling Failure)",
+      "props": {
+        "is_green": false,
+        "is_hard_fail": false
+      }
+    },
+    {
+      "id": "role:Author",
+      "class_id": "ArbitrationRole",
+      "label": "Author / Implementing Model Family",
+      "props": {
+        "may_decide_termination": false,
+        "submits_blinded_brief": "Party A"
+      }
+    },
+    {
+      "id": "role:PrimaryAuditor",
+      "class_id": "ArbitrationRole",
+      "label": "Primary Independent Auditor Family",
+      "props": {
+        "may_decide_termination": false,
+        "submits_blinded_brief": "Party B"
+      }
+    },
+    {
+      "id": "role:SecondaryAuditor",
+      "class_id": "ArbitrationRole",
+      "label": "Secondary Independent Auditor Family (Required at T3 Round 1)",
+      "props": {
+        "may_decide_termination": false,
+        "purpose": "Heterogeneous coverage against correlated recall misses"
+      }
+    },
+    {
+      "id": "role:ExternalArbiter",
+      "class_id": "ArbitrationRole",
+      "label": "Blinded Disjoint External Tie-Breaker Arbiter (One-Shot R3)",
+      "props": {
+        "transport": "one-shot blinded headless R3",
+        "family_rule": "arbiter_family not in author_families union auditor_families"
+      }
+    },
+    {
+      "id": "role:OwnerAuthority",
+      "class_id": "ArbitrationRole",
+      "label": "Human Owner / Final Escalation Authority",
+      "props": {
+        "handles": [
+          "EscalatedToOwner",
+          "HardBlockEscalate",
+          "NoDisjointArbiterAvailable"
+        ]
+      }
+    },
+    {
+      "id": "verdict:Dismiss",
+      "class_id": "TieBreakerVerdict",
+      "label": "Dismiss (Not a Defect, Replication, or Out of Scope)",
+      "props": {
+        "waives_hard_block": false,
+        "writes_evidence_green": false
+      }
+    },
+    {
+      "id": "verdict:DeferToLedger",
+      "class_id": "TieBreakerVerdict",
+      "label": "DeferToLedger (Real Non-Blocker Logged with ID)",
+      "props": {
+        "waives_hard_block": false,
+        "writes_evidence_green": false
+      }
+    },
+    {
+      "id": "verdict:UpholdFixRequired",
+      "class_id": "TieBreakerVerdict",
+      "label": "UpholdFixRequired (Bounded Fix + Single Machine Gate Recheck)",
+      "props": {
+        "next_state": "FixThenGateRecheck",
+        "allows_prose_round_x_plus_1": false
+      }
+    },
+    {
+      "id": "verdict:UpholdEscalate",
+      "class_id": "TieBreakerVerdict",
+      "label": "UpholdEscalate (Unresolvable Blocker -> EscalatedToOwner)",
+      "props": {
+        "terminal": true,
+        "outcome": "EscalatedToOwner"
+      }
+    },
+    {
+      "id": "verdict:HardBlockEscalate",
+      "class_id": "TieBreakerVerdict",
+      "label": "HardBlockEscalate (Code-Emitted Deterministic Hard Block -> EscalatedToOwner)",
+      "props": {
+        "emitted_by": "policy_reducer_code",
+        "overridable_by_arbiter": false,
+        "terminal": true
+      }
+    },
+    {
+      "id": "hardblock:FailedRequiredGate",
+      "class_id": "NonWaivableCondition",
+      "label": "Required Gate Failed, Disproved, or Counterexample",
+      "props": {
+        "source_rule": "Verifier-B §3.3 #1 / Verifier-A §3",
+        "overrides_arbiter": true
+      }
+    },
+    {
+      "id": "hardblock:NonGreenRequiredGate",
+      "class_id": "NonWaivableCondition",
+      "label": "Required Gate Non-Green (Timeout/Unknown/Unsupported/Cancelled/ToolError)",
+      "props": {
+        "source_rule": "Verifier-B §3.3 #2 / Verifier-A §3",
+        "overrides_arbiter": true
+      }
+    },
+    {
+      "id": "hardblock:PolicyViolationOnFixDiff",
+      "class_id": "NonWaivableCondition",
+      "label": "PolicyViolation on Fix Diff (HeldOutProtected/ProofDisabled/WeakenedContract/DeletedTest)",
+      "props": {
+        "source_rule": "Verifier-B §3.3 #3 / policy_types.mbt",
+        "overrides_arbiter": true
+      }
+    },
+    {
+      "id": "hardblock:UnsoundProofOrMemorySafety",
+      "class_id": "NonWaivableCondition",
+      "label": "Lean sorry/Axiom, Sanitizer Failure, or Failing Test-Vector Suite",
+      "props": {
+        "source_rule": "Verifier-B §3.3 #4 / Verifier-A §3",
+        "overrides_arbiter": true
+      }
+    },
+    {
+      "id": "hardblock:VerifiedCriticalExploit",
+      "class_id": "NonWaivableCondition",
+      "label": "Critical Finding with Passing Reproducer Receipt (Verified Exploit)",
+      "props": {
+        "source_rule": "Verifier-B §3.3 #5 / SecPRBench PoC",
+        "overrides_arbiter": true
+      }
+    },
+    {
+      "id": "inv:lyapunov-strict-descent",
+      "class_id": "PolicyInvariant",
+      "label": "Lyapunov Measure Strict Descent & Terminal Absorption",
+      "props": {
+        "formula": "M(s) = 2 * rounds_left + (0 if arbitration_used else 1)",
+        "mars_obligation": "audit_term_lyapunov_descent"
+      }
+    },
+    {
+      "id": "inv:bounded-round-cap",
+      "class_id": "PolicyInvariant",
+      "label": "Strict Round Cap Enforcement (Zero Prose Round X+1)",
+      "props": {
+        "bound": "non_escalating_rounds <= round_cap(T3)",
+        "mars_obligation": "audit_term_bounded_rounds"
+      }
+    },
+    {
+      "id": "inv:hard-block-dominance",
+      "class_id": "PolicyInvariant",
+      "label": "Deterministic Hard-Block Dominance Over Arbiter Verdicts",
+      "props": {
+        "rule": "Accepted unreachable while hard_block(r) == Some(_)",
+        "mars_obligation": "audit_term_hard_block_dominance"
+      }
+    },
+    {
+      "id": "inv:arbiter-family-disjointness",
+      "class_id": "PolicyInvariant",
+      "label": "Strict Disjoint-Family Arbiter Independence",
+      "props": {
+        "rule": "arbiter_family not in author_families union auditor_families; outage -> EscalatedToOwner",
+        "mars_obligation": "audit_term_arbiter_independence"
+      }
+    },
+    {
+      "id": "inv:root-replication-invariance",
+      "class_id": "PolicyInvariant",
+      "label": "Root-Digest Deduplication & Closed-Finding Non-Reopening",
+      "props": {
+        "rule": "admissible rejects duplicate root_digest and prose-only Medium/Low at Round >= 2",
+        "mars_obligation": "audit_term_root_dedup"
+      }
+    },
+    {
+      "id": "inv:monotone-tier-latch",
+      "class_id": "PolicyInvariant",
+      "label": "Monotone Tier Latch Without Counter Reset",
+      "props": {
+        "rule": "tier(s') >= tier(s) and rounds_used never resets",
+        "mars_obligation": "audit_term_monotone_tier"
+      }
+    },
+    {
+      "id": "inv:evidence-decision-separation",
+      "class_id": "PolicyInvariant",
+      "label": "Type Separation Between Arbiter Verdicts and Machine Evidence",
+      "props": {
+        "rule": "Arbiter verdict cannot fabricate Evidence::Proved or Evidence::Passed",
+        "mars_obligation": "audit_term_evidence_separation"
+      }
+    },
+    {
+      "id": "inv:blinded-packet-integrity",
+      "class_id": "PolicyInvariant",
+      "label": "Blinded Neutral Arbitration Packet & Brief Cap Integrity",
+      "props": {
+        "rule": "No family labels, no prior chat logs; <= 60 lines / 2,500 UTF-8 bytes per side; bound to tree & diff digests",
+        "mars_obligation": "audit_term_packet_integrity"
+      }
+    },
+    {
+      "id": "std:nist-fips-186-5-sp800-186",
+      "class_id": "PrimaryStandard",
+      "label": "NIST FIPS 186-5, SP 800-186, SEC 1 v2 & RFC 6979",
+      "props": {
+        "manifest": "docs/crypto-assurance/sources/MANIFEST.sha256",
+        "scope": "ECDSA domain parameters, curve validation, deterministic nonce generation, strict encoding"
+      }
+    },
+    {
+      "id": "std:safecurves-wycheproof",
+      "class_id": "PrimaryStandard",
+      "label": "SafeCurves Criteria, Project Wycheproof v1 & BIP-66/BIP-146/CIP-49",
+      "props": {
+        "manifest": "docs/crypto-assurance/sources/MANIFEST.sha256",
+        "scope": "Rigidity, completeness, ladder/twist safety, strict DER, low-S canonicalization, negative test vectors"
+      }
+    },
+    {
+      "id": "std:dudect-minerva-ct",
+      "class_id": "PrimaryStandard",
+      "label": "dudect Welch t-Test, Minerva/HNP Side-Channel & ARM DIT / x86 DOITM Hardware Caveats",
+      "props": {
+        "manifest": "docs/crypto-assurance/sources/MANIFEST.sha256",
+        "scope": "Constant-time branch/memory/operand checks, statistical timing, hardware timing caveats, guarded arenas"
+      }
+    },
+    {
+      "id": "std:formal-impl-verification",
+      "class_id": "PrimaryStandard",
+      "label": "Implementation-Gap Formal Verification Standards (Lean 4 bv_decide, moon prove, Quint, CBMC, BINSEC/Rel, CryptoLine, SAW)",
+      "props": {
+        "blueprint": "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md",
+        "scope": "Machine-checked contracts, sorry-free algebra, killed mutants, C TCB memory safety, binary CT SMT"
+      }
+    },
+    {
+      "id": "framework:silverfire-crypto-stack",
+      "class_id": "AssuranceFramework",
+      "label": "Silverfire Optimized Pure-MoonBit Crypto Stack (51x-57x Hillclimb & Native CT)",
+      "props": {
+        "curves": [
+          "secp256k1",
+          "P-256"
+        ],
+        "headline": "51x-57x ECDSA hillclimb beating OpenSSL 3.6.5 on secp256k1 verify (94.17 us, 0.598x) and CT sign (155.80 us, 0.902x); 4.84x leaf SHA-256",
+        "ct_verdict": "Admitted (TargetVerified, max |t|=3.525 <= 4.5, 0 udiv/sdiv across 56 symbols)"
+      }
+    },
+    {
+      "id": "framework:silverfire-safe-multicore",
+      "class_id": "AssuranceFramework",
+      "label": "Silverfire Safe Multicore Isolation & Guarded Secret Arena (Core USP)",
+      "props": {
+        "isolation_model": "posix_spawn + exec verify-only selune-mcw worker (302 LOC C TCB, nm zero-secret gate); Web Workers zero SharedArrayBuffer",
+        "memory_hygiene": "page-aligned mmap + PROT_NONE guard pages + mlock + MADV_DONTFORK + MADV_DONTDUMP + explicit_bzero + fork() SIGSEGV canary",
+        "determinism": "bit-identical canonical slot-order merge & 4-epoch Conway SMT final_root across W=1..16"
+      }
+    },
+    {
+      "id": "framework:crypto-hard-gate-assurance",
+      "class_id": "AssuranceFramework",
+      "label": "Silverfire Primary-Source 36-Gate Crypto Hard-Gate Assurance Checklist (CAG-01..CAG-36)",
+      "props": {
+        "checklist_md": "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
+        "checklist_json": "docs/crypto-assurance/crypto-hard-gate-checklist.json",
+        "domains": 8,
+        "gates": 36,
+        "hard_block_gates": 33,
+        "required_gates": 3,
+        "adversarial_attack_prompts": 72
+      }
+    },
+    {
+      "id": "framework:halmos-humanizer-exposition",
+      "class_id": "AssuranceFramework",
+      "label": "Halmos Twin-Agent + Humanizer Mathematical Exposition & Silverfire Category Studio",
+      "props": {
+        "skills": [
+          "skills/halmos/",
+          "skills/humanizer/"
+        ],
+        "diagram_studio": "libs/silverfire_cat/ + site/verify_mbt (G1-G6 Playwright gate)",
+        "zero_python_in_repo": true
+      }
+    },
+    {
+      "id": "framework:formal-bridge-mars-lanes",
+      "class_id": "AssuranceFramework",
+      "label": "Formal Implementation-Proof Bridge & MARS 1.0 Evidence Lattice",
+      "props": {
+        "mars_checker": "libs/mars/",
+        "formal_bridge_spec": "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md",
+        "formal_bridge_status": "architected_planned",
+        "adapters": [
+          "LeanBvDecide",
+          "LlvmCtSmt",
+          "CBMC",
+          "BINSEC/Rel",
+          "CryptoLine",
+          "SAW"
+        ]
+      }
+    },
+    {
+      "id": "artifact:crypto-codec",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire SHA-256 & HMAC-SHA-256 (libs/crypto_codec/{sha256.mbt,hmac.mbt})",
+      "props": {
+        "paths": [
+          "libs/crypto_codec/sha256.mbt",
+          "libs/crypto_codec/hmac.mbt"
+        ],
+        "hillclimb": "4.84x leaf SHA-256 speedup (0.112 us/32B, 8.94M ops/s; HMAC 0.437 us/32B)"
+      }
+    },
+    {
+      "id": "artifact:crypto-field",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire 9x29 Zero-Alloc Field & Binary GCD (libs/crypto_field/{fe9,mont,secp256k1,p256}.mbt)",
+      "props": {
+        "paths": [
+          "libs/crypto_field/fe9.mbt",
+          "libs/crypto_field/mont.mbt",
+          "libs/crypto_field/secp256k1.mbt",
+          "libs/crypto_field/p256.mbt"
+        ],
+        "techniques": [
+          "9x29 zero-alloc limbs",
+          "FIPS 186-4 zero-mul Solinas reduction",
+          "Binary GCD inv_public",
+          "Fermat CT inversion"
+        ]
+      }
+    },
+    {
+      "id": "artifact:crypto-curve",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire Fast Curve Ops (libs/crypto_curve/{fast_secp256k1,fast_p256}.mbt)",
+      "props": {
+        "paths": [
+          "libs/crypto_curve/fast_secp256k1.mbt",
+          "libs/crypto_curve/fast_p256.mbt"
+        ],
+        "techniques": [
+          "Jacobian 3M+4S / 3M+5S",
+          "GLV endomorphism",
+          "16x16 L1-resident CT Comb",
+          "RCB complete formulas"
+        ]
+      }
+    },
+    {
+      "id": "artifact:crypto-ecdsa-verify",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire Z-Inversion-Free ECDSA Verify (libs/crypto_ecdsa/verify.mbt)",
+      "props": {
+        "paths": [
+          "libs/crypto_ecdsa/verify.mbt"
+        ],
+        "techniques": [
+          "skip Z^-1 via X == r * Z^2 (mod p)",
+          "r + n < p overflow-case check",
+          "strict BIP-66 DER + BIP-146/CIP-49 low-S"
+        ]
+      }
+    },
+    {
+      "id": "artifact:ecdsa-benchmarks-receipt",
+      "class_id": "TargetArtifact",
+      "label": "ECDSA 8-Engine Benchmark Receipt (openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json)",
+      "props": {
+        "paths": [
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
+        ],
+        "measured_at_utc": "2026-12-01T06:24:39.908Z",
+        "hillclimb_factor": "51x-57x vs baseline",
+        "secp256k1_verify_us": 94.17,
+        "secp256k1_verify_vs_openssl": 0.598,
+        "secp256k1_sign_ct_us": 155.8,
+        "secp256k1_sign_ct_vs_openssl": 0.902
+      }
+    },
+    {
+      "id": "artifact:ecdsa-native-ct-receipt",
+      "class_id": "TargetArtifact",
+      "label": "Native aarch64 CT Timing & Disassembly Receipt (ecdsa-native-ct-receipt.json)",
+      "props": {
+        "paths": [
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+        ],
+        "verdict": "Admitted",
+        "evidence_tier": "TargetVerified",
+        "samples_requested": 20000,
+        "samples_cropped": 19000,
+        "max_abs_t": 3.525,
+        "threshold_t": 4.5,
+        "flagged_div_instructions": 0,
+        "inspected_symbols": 56
+      }
+    },
+    {
+      "id": "artifact:silverfire-mt",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire Native Process-Pool Multicore (libs/silverfire_mt/)",
+      "props": {
+        "paths": [
+          "libs/silverfire_mt/csrc/sfmt_pool.c",
+          "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
+          "libs/silverfire_mt/mt_native.mbt"
+        ],
+        "c_tcb_loc": 302,
+        "c_test_loc": 246,
+        "isolation": "posix_spawn + exec verify-only selune-mcw binary, nm zero-secret gate, confirmed waitpid quiescence"
+      }
+    },
+    {
+      "id": "artifact:silverfire-mt-web",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire Web/Node Worker Multicore (libs/silverfire_mt_web/)",
+      "props": {
+        "paths": [
+          "libs/silverfire_mt_web/"
+        ],
+        "isolation": "node:worker_threads / Web Workers with zero SharedArrayBuffer and canonical slot-order merge"
+      }
+    },
+    {
+      "id": "artifact:mt-dispatch",
+      "class_id": "TargetArtifact",
+      "label": "Deterministic Multicore Crypto Dispatch (libs/crypto_execution/mt_dispatch.mbt)",
+      "props": {
+        "paths": [
+          "libs/crypto_execution/mt_dispatch.mbt"
+        ],
+        "property": "W-invariant canonical slot-order batch verification dispatch"
+      }
+    },
+    {
+      "id": "artifact:conway-multicore",
+      "class_id": "TargetArtifact",
+      "label": "Cardano Conway Multicore Ledger Parallelism (libs/cardano_ledger/conway_multicore.mbt)",
+      "props": {
+        "paths": [
+          "libs/cardano_ledger/conway_multicore.mbt"
+        ],
+        "property": "bit-identical 4-epoch SMT final_root across W=1..16 workers"
+      }
+    },
+    {
+      "id": "artifact:crypto-ffi-secret-arena",
+      "class_id": "TargetArtifact",
+      "label": "Guarded Native Secret Arena (libs/crypto_ffi/)",
+      "props": {
+        "paths": [
+          "libs/crypto_ffi/csrc/mbcrypto.c",
+          "libs/crypto_ffi/secret_arena.mbt",
+          "libs/crypto_ffi/scoped_view.mbt"
+        ],
+        "protections": [
+          "page-aligned mmap",
+          "PROT_NONE guard pages",
+          "mlock",
+          "MADV_DONTFORK",
+          "MADV_DONTDUMP",
+          "explicit_bzero",
+          "live fork() SIGSEGV canary"
+        ]
+      }
+    },
+    {
+      "id": "artifact:quint-multicore-model",
+      "class_id": "TargetArtifact",
+      "label": "Quint Safe Multicore State-Machine Model (models/quint/silverfire_multicore.qnt)",
+      "props": {
+        "paths": [
+          "models/quint/silverfire_multicore.qnt"
+        ],
+        "invariants": "6/6 invariants held",
+        "mutants": "6/6 single-fault mutants killed"
+      }
+    },
+    {
+      "id": "artifact:multicore-mars-obligations",
+      "class_id": "TargetArtifact",
+      "label": "MARS 1.0 Multicore Verification Ledger (openspec/changes/selune-v030/verification/multicore/obligations.mars)",
+      "props": {
+        "paths": [
+          "openspec/changes/selune-v030/verification/multicore/obligations.mars"
+        ],
+        "requirements": 18,
+        "assumptions": 2,
+        "evidence_blocks": 2,
+        "total_rows_reported": 24,
+        "diagnostics": 0
+      }
+    },
+    {
+      "id": "artifact:crypto-audit-checklist",
+      "class_id": "TargetArtifact",
+      "label": "Primary-Source Crypto Hard-Gate Checklist (docs/crypto-assurance/{CRYPTO-AUDIT-CHECKLIST.md,crypto-hard-gate-checklist.json})",
+      "props": {
+        "paths": [
+          "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
+          "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+        ],
+        "domains": 8,
+        "gates": 36,
+        "attack_prompts": 72
+      }
+    },
+    {
+      "id": "artifact:skill-halmos",
+      "class_id": "TargetArtifact",
+      "label": "Halmos Mathematical Exposition Skill & Pure-MoonBit Linter (skills/halmos/)",
+      "props": {
+        "paths": [
+          "skills/halmos/SKILL.md",
+          "skills/halmos/lint_mbt/",
+          "skills/halmos/corpus/"
+        ],
+        "corpus_words": 51640,
+        "workflow": "Fresh-context Twin-Agent (halmos-drafter + halmos-editor), 15-point Red-Pencil Rubric, <=2 cycles, 4-target lint_mbt"
+      }
+    },
+    {
+      "id": "artifact:skill-humanizer",
+      "class_id": "TargetArtifact",
+      "label": "In-Repo Humanizer Prose Skill (skills/humanizer/)",
+      "props": {
+        "paths": [
+          "skills/humanizer/SKILL.md"
+        ],
+        "zero_python": true,
+        "precedence": "Subordinated to mathematical accuracy, hypotheses, quantifiers, and verbatim SVG labels"
+      }
+    },
+    {
+      "id": "artifact:silverfire-cat-studio",
+      "class_id": "TargetArtifact",
+      "label": "Silverfire Category Studio & Playwright Verification Gate (libs/silverfire_cat/ + site/verify_mbt/)",
+      "props": {
+        "paths": [
+          "libs/silverfire_cat/",
+          "site/silverfire-cat/atlas-presets.json",
+          "site/verify_mbt/"
+        ],
+        "features": [
+          "8 validated category presets",
+          "1:1 HTML band reflow",
+          "G1-G6 Playwright verification gate"
+        ]
+      }
+    },
+    {
+      "id": "artifact:formal-bridge-arch",
+      "class_id": "TargetArtifact",
+      "label": "Formal Implementation-Proof Bridge Architecture (docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md -> libs/formal_bridge/)",
+      "props": {
+        "paths": [
+          "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md"
+        ],
+        "target_package": "libs/formal_bridge/",
+        "status": "architected_planned",
+        "engines": [
+          "LeanBvDecide",
+          "LlvmCtSmt",
+          "CBMC",
+          "BINSEC/Rel",
+          "CryptoLine",
+          "SAW"
+        ]
+      }
+    },
+    {
+      "id": "artifact:mars-proof-lanes",
+      "class_id": "TargetArtifact",
+      "label": "MARS 1.0 Implementation-Proof Checker & Evidence Lattice (libs/mars/)",
+      "props": {
+        "paths": [
+          "libs/mars/",
+          "libs/mars/MARS-MBT-CONTRACT.md"
+        ],
+        "capabilities": [
+          "code_pin SHA-256 verification",
+          "non-upgradable A1-A5 lattice",
+          "implementation-proof lanes"
+        ]
+      }
+    },
+    {
+      "id": "domain:D1",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 1 (D1) — Algebraic & Curve Soundness",
+      "props": {
+        "domain_number": 1,
+        "domain_id": "D1",
+        "gate_ids": [
+          "CAG-01",
+          "CAG-02",
+          "CAG-03",
+          "CAG-04",
+          "CAG-05",
+          "CAG-06"
+        ],
+        "gate_count": 6,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D2",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 2 (D2) — Encoding, Parsing & Malleability",
+      "props": {
+        "domain_number": 2,
+        "domain_id": "D2",
+        "gate_ids": [
+          "CAG-07",
+          "CAG-08",
+          "CAG-09",
+          "CAG-10",
+          "CAG-11"
+        ],
+        "gate_count": 5,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D3",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 3 (D3) — Nonce, Signing & Fault Resistance",
+      "props": {
+        "domain_number": 3,
+        "domain_id": "D3",
+        "gate_ids": [
+          "CAG-12",
+          "CAG-13",
+          "CAG-14",
+          "CAG-15",
+          "CAG-16"
+        ],
+        "gate_count": 5,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D4",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 4 (D4) — Constant-Time & Microarchitectural Side Channels",
+      "props": {
+        "domain_number": 4,
+        "domain_id": "D4",
+        "gate_ids": [
+          "CAG-17",
+          "CAG-18",
+          "CAG-19",
+          "CAG-20",
+          "CAG-21"
+        ],
+        "gate_count": 5,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D5",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 5 (D5) — Secret Custody & Memory Hygiene",
+      "props": {
+        "domain_number": 5,
+        "domain_id": "D5",
+        "gate_ids": [
+          "CAG-22",
+          "CAG-23",
+          "CAG-24",
+          "CAG-25"
+        ],
+        "gate_count": 4,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D6",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 6 (D6) — Safe Multicore & Isolation",
+      "props": {
+        "domain_number": 6,
+        "domain_id": "D6",
+        "gate_ids": [
+          "CAG-26",
+          "CAG-27",
+          "CAG-28",
+          "CAG-29"
+        ],
+        "gate_count": 4,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D7",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 7 (D7) — Cross-Target Determinism & Differential Interop",
+      "props": {
+        "domain_number": 7,
+        "domain_id": "D7",
+        "gate_ids": [
+          "CAG-30",
+          "CAG-31",
+          "CAG-32"
+        ],
+        "gate_count": 3,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "domain:D8",
+      "class_id": "AssuranceDomain",
+      "label": "Domain 8 (D8) — Formal & Mechanical Assurance Traceability",
+      "props": {
+        "domain_number": 8,
+        "domain_id": "D8",
+        "gate_ids": [
+          "CAG-33",
+          "CAG-34",
+          "CAG-35",
+          "CAG-36"
+        ],
+        "gate_count": 4,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-01",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-01 — Pinned Curve Domain Parameters & Rigidity",
+      "props": {
+        "gate_id": "CAG-01",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "proof",
+          "inspection"
+        ],
+        "requirement": "All secp256k1 and NIST P-256 domain constants (p, a, b, G_x, G_y, n, h=1, GLV lambda/beta) MUST be pinned verbatim against NIST SP 800-186 / SEC 2, satisfy 4a^3 + 27b^2 != 0 (mod p), G on curve, [n]G = O, and disallow runtime caller-supplied arbitrary curve parameters.",
+        "silverfire_evidence_paths": [
+          "openspec/changes/selune-ecdsa/curve-params.json",
+          "libs/crypto_field/params.mbt",
+          "libs/crypto_field/secp256k1.mbt",
+          "libs/crypto_field/p256.mbt",
+          "libs/crypto_curve/secp256k1.mbt",
+          "libs/crypto_curve/p256.mbt",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md",
+          "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-02",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-02 — Limb Overflow & Carry-Chain No-Overflow Bounds",
+      "props": {
+        "gate_id": "CAG-02",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "proof",
+        "secondary_verification_methods": [
+          "test",
+          "inspection"
+        ],
+        "requirement": "Every multi-limb field and scalar representation (fe9 9x29-bit limbs, U256 4x64/8x32 limbs, Montgomery and Solinas/secp256k1 2^256-2^32-977 folding) MUST prove explicit worst-case limb magnitude bounds so intermediate sums, products, and carry chains never silently wrap UInt64/Int64 accumulators.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_core/limbs.mbt",
+          "libs/crypto_core/u256.mbt",
+          "libs/crypto_field/fe9.mbt",
+          "libs/crypto_field/mont.mbt",
+          "libs/crypto_field/crypto_field_wbtest.mbt",
+          "proofs/crypto/ecdsa_kernels.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-03",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-03 — Canonical Field Reduction & Total U512 Reduction",
+      "props": {
+        "gate_id": "CAG-03",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "proof",
+          "inspection"
+        ],
+        "requirement": "Field and scalar elements MUST reduce canonically into [0, p-1] and [0, n-1] prior to equality tests, zero checks, comparisons, and byte serialization (eliminating redundant representations of 0 such as p or 2p), and wide 512-bit reductions MUST be total across all [0, 2^512-1] inputs.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_field/fe9.mbt",
+          "libs/crypto_field/secp256k1.mbt",
+          "libs/crypto_field/p256.mbt",
+          "libs/crypto_field/mont.mbt",
+          "libs/crypto_field/crypto_field_wbtest.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-04",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-04 — Projective Completeness & Exceptional-Case Immunity",
+      "props": {
+        "gate_id": "CAG-04",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "proof",
+        "secondary_verification_methods": [
+          "test"
+        ],
+        "requirement": "Elliptic-curve point addition, mixed addition, and doubling MUST handle all exceptional cases (P + O, O + Q, P + P, P + (-P) = O, O + O = O, and [0]P = O) without division by zero, incorrect infinity flags, or silent Z=0 corruption, proven algebraically and exhaustively verified on small prime curves.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_curve/secp256k1.mbt",
+          "libs/crypto_curve/p256.mbt",
+          "libs/crypto_curve/fast_secp256k1.mbt",
+          "libs/crypto_curve/fast_p256.mbt",
+          "libs/crypto_curve/crypto_curve_wbtest.mbt",
+          "libs/crypto_field/toy79.mbt",
+          "spec/ecdsa_algebra_proofs.lean"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+          "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-05",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-05 — Twist, Subgroup & Public-Key On-Curve Validation",
+      "props": {
+        "gate_id": "CAG-05",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Every externally supplied public key Q MUST pass full SEC 1 v2.0 Section 3.2.2.1 validation before entering curve arithmetic: Q != O, strict coordinate range 0 <= x_Q, y_Q < p, curve equation y_Q^2 == x_Q^3 + a*x_Q + b (mod p), and order/cofactor check (h=1 implies [n]Q = O once on-curve, whereas cofactor > 1 curves MUST reject small-subgroup/torsion points).",
+        "silverfire_evidence_paths": [
+          "libs/crypto_curve/secp256k1.mbt",
+          "libs/crypto_curve/p256.mbt",
+          "libs/crypto_ecdsa/verify.mbt",
+          "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+          "libs/crypto_execution/ed25519.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/07-nist-sp-800-186-curves.md",
+          "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-06",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-06 — GLV Babai Lattice Bounds, r+n < p Verification Check & L1 Non-Homomorphism",
+      "props": {
+        "gate_id": "CAG-06",
+        "domain_number": 1,
+        "domain": "Algebraic & Curve Soundness",
+        "severity": "HardBlock",
+        "verification_method": "proof",
+        "secondary_verification_methods": [
+          "test",
+          "inspection"
+        ],
+        "requirement": "(1) secp256k1 GLV decomposition MUST satisfy k === k1 + k2*lambda (mod n) with exact |k1|, |k2| < 2^128 across all boundary scalars and signs; (2) inversion-free Jacobian ECDSA verification MUST check BOTH r == X/Z^2 (mod p) AND (r + n < p && r + n == X/Z^2 (mod p)); (3) F_p and F_n types MUST remain strictly disjoint to forbid L1 field-crossing non-homomorphic casts.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_curve/fast_secp256k1.mbt",
+          "libs/crypto_curve/fast_p256.mbt",
+          "libs/crypto_field/secp256k1.mbt",
+          "libs/crypto_field/p256.mbt",
+          "libs/crypto_ecdsa/verify.mbt",
+          "spec/ecdsa_algebra_proofs.lean",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-07",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-07 — Strict ASN.1 DER / BIP-66 Signature Decoding",
+      "props": {
+        "gate_id": "CAG-07",
+        "domain_number": 2,
+        "domain": "Encoding, Parsing & Malleability",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "proof",
+          "inspection"
+        ],
+        "requirement": "DER ECDSA signature decoding MUST enforce strict BIP-66 / X.690 DER rules: exact SEQUENCE tag 0x30, exact minimal length encoding (no indefinite 0x80, no long-form length for < 128 bytes), INTEGER tag 0x02, no superfluous leading 0x00 bytes, no negative integers (MSB set without leading 0x00), no zero-length integers, and strict scalar range 1 <= r, s < n.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_codec/ecdsa_sig.mbt",
+          "libs/crypto_codec/ecdsa_sig_wbtest.mbt",
+          "libs/crypto_ecdsa/verify.mbt",
+          "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+          "proofs/crypto/ecdsa_kernels.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-08",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-08 — Profile-Exact Low-S Non-Malleability (BIP-146 / CIP-49 / P1363)",
+      "props": {
+        "gate_id": "CAG-08",
+        "domain_number": 2,
+        "domain": "Encoding, Parsing & Malleability",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "proof"
+        ],
+        "requirement": "Low-S non-malleability (1 <= s <= floor(n/2)) MUST be enforced unconditionally on signing outputs and on strict-low-S verification profiles (secp256k1 Bitcoin-DER per BIP-146 and Cardano CIP-49 per Plutus Core), while standard DER / P1363 / FIPS profiles follow their exact documented acceptance rules in profile-matrix.md with zero implicit cross-profile leniency.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/verify.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "libs/crypto_codec/ecdsa_sig.mbt",
+          "openspec/changes/selune-ecdsa/profile-matrix.md",
+          "proofs/crypto/ecdsa_kernels.mbt",
+          "spec/ecdsa_algebra_proofs.lean"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-09",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-09 — SEC 1 Public-Key Point Encoding Strictness",
+      "props": {
+        "gate_id": "CAG-09",
+        "domain_number": 2,
+        "domain": "Encoding, Parsing & Malleability",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "SEC 1 v2.0 Section 2.3.4 public-key decoding MUST accept only valid 33-byte compressed (0x02/0x03) and 65-byte uncompressed (0x04) non-infinity encodings (per profile constraints; e.g., CIP-49 compressed-only 33-byte keys), strictly rejecting 0x00 infinity, 0x06/0x07 hybrid encodings, non-canonical coordinates >= p, and compressed x values whose x^3+ax+b has no square root mod p.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_curve/secp256k1.mbt",
+          "libs/crypto_curve/p256.mbt",
+          "libs/crypto_ecdsa/verify.mbt",
+          "libs/crypto_codec/codec.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/08-sec1-v2-encodings-and-validation.md",
+          "docs/crypto-assurance/sources/10-bip66-bip146-cip49-malleability.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-10",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-10 — Trailing Bytes, Zero-Length/Oversized Inputs & Hash Truncation",
+      "props": {
+        "gate_id": "CAG-10",
+        "domain_number": 2,
+        "domain": "Encoding, Parsing & Malleability",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Every parser and verifier MUST reject trailing bytes after DER/P1363/SEC1 objects, zero-length or oversized buffers, invalid strict UTF-8 where specified, and truncated/overlong hash inputs according to FIPS 186-5 Section 6.4.1 leftmost-bit truncation (`bits2int`) without dropping valid digests in [n, 2^256-1].",
+        "silverfire_evidence_paths": [
+          "libs/crypto_codec/ecdsa_sig.mbt",
+          "libs/crypto_codec/codec.mbt",
+          "libs/crypto_codec/utf8_strict.mbt",
+          "libs/crypto_codec/varint.mbt",
+          "libs/crypto_ecdsa/verify.mbt",
+          "openspec/changes/selune-ecdsa/profile-matrix.md"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-11",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-11 — Project Wycheproof v1 Full Corpus Adjudication",
+      "props": {
+        "gate_id": "CAG-11",
+        "domain_number": 2,
+        "domain": "Encoding, Parsing & Malleability",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "All applicable C2SP/Google Project Wycheproof ECDSA v1 test suites (secp256k1 and P-256, ASN.1 DER and IEEE P1363) MUST execute automatically in CI with 0 unexpected failures, explicit documented adjudication of every `acceptable` vector per CRYPTO-Q5, and zero unlogged vector skips.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/wycheproof_native/lib.mbt",
+          "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt",
+          "openspec/changes/selune-ecdsa/profile-matrix.md",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-12",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-12 — RFC 6979 Deterministic Nonce Derivation & Zero-r/Zero-s Retry",
+      "props": {
+        "gate_id": "CAG-12",
+        "domain_number": 3,
+        "domain": "Nonce, Signing & Fault Resistance",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "proof"
+        ],
+        "requirement": "Deterministic ECDSA nonce derivation MUST implement RFC 6979 Section 3.2 (HMAC-SHA256 DRBG) bit-for-bit, pass RFC 6979 Appendix A KATs, reject k == 0 or k >= n, and advance the DRBG state (K = HMAC(K, V || 0x00); V = HMAC(K, V)) cleanly when k is out of range OR resulting r == 0 OR s == 0.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/rfc6979.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+          "libs/crypto_codec/hmac.mbt",
+          "proofs/crypto/ecdsa_kernels.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-13",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-13 — One-Use Custody Nonce Discipline & Crash-Unresolved Fence",
+      "props": {
+        "gate_id": "CAG-13",
+        "domain_number": 3,
+        "domain": "Nonce, Signing & Fault Resistance",
+        "severity": "HardBlock",
+        "verification_method": "model_check",
+        "secondary_verification_methods": [
+          "test",
+          "inspection"
+        ],
+        "requirement": "Custody signing MUST record a durable 6-tuple nonce reservation before any signature release, bind every physical key to exactly one curve (CRYPTO-Q3), resolve aliases to the canonical physical key, bind digest immutably without TOCTOU, enforce monotonic key-generation fences, and retain crash-before-record reservations as Unresolved across restarts (never clearing or reusing them).",
+        "silverfire_evidence_paths": [
+          "libs/crypto_custody/journal.mbt",
+          "libs/crypto_custody/provider.mbt",
+          "libs/crypto_custody/file_sink_native.mbt",
+          "libs/crypto_custody/custody_fs_stub.c",
+          "libs/crypto_ecdsa/sign.mbt",
+          "models/quint/ecdsa_custody_core.qnt",
+          "models/quint/ecdsa_custody_mutants/"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-14",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-14 — Mandatory Stored-Q Post-Sign Self-Verify & Fault-Injection Resistance (CRYPTO-Q4)",
+      "props": {
+        "gate_id": "CAG-14",
+        "domain_number": 3,
+        "domain": "Nonce, Signing & Fault Resistance",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "model_check",
+          "inspection"
+        ],
+        "requirement": "Every produced signature MUST pass mandatory post-sign verification against the authenticated public key Q stored at key import (NEVER recomputed from live private key d!) over an independent digest copy before release, withholding any signature corrupted by single-bit faults in [k]G, d, r, or s while explicitly documenting the A5 constant-k scope boundary.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/sign.mbt",
+          "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+          "models/quint/ecdsa_custody_core.qnt",
+          "models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-15",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-15 — Prehashed Signing Capability Gating & Digest-Range Discipline",
+      "props": {
+        "gate_id": "CAG-15",
+        "domain_number": 3,
+        "domain": "Nonce, Signing & Fault Resistance",
+        "severity": "Required",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "model_check",
+          "inspection"
+        ],
+        "requirement": "Signing caller-supplied prehashed 32-byte digests MUST be gated by an explicit, unforgeable PrehashedSignCap capability token (default sign APIs MUST hash the message internally with SHA-256) to prevent chosen-digest / cross-protocol forgery, while reducing valid digests >= n cleanly mod n.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/sign.mbt",
+          "models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt",
+          "openspec/changes/selune-ecdsa/profile-matrix.md",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-16",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-16 — Biased-Nonce, Lattice (HNP) & Minerva Immunity",
+      "props": {
+        "gate_id": "CAG-16",
+        "domain_number": 3,
+        "domain": "Nonce, Signing & Fault Resistance",
+        "severity": "HardBlock",
+        "verification_method": "measurement",
+        "secondary_verification_methods": [
+          "inspection",
+          "test"
+        ],
+        "requirement": "Nonce generation MUST be statistically unbiased across [1, n-1] (rejection sampling / RFC 6979, never raw 256-bit mod n without rejection), and secret scalar multiplication [k]G MUST execute fixed-iteration, constant-length loops with zero bit-length early-exit so Minerva / TPM-Fail / Bleichenbacher lattice key-recovery attacks gain zero leading-zero-bit timing signal.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ecdsa/rfc6979.mbt",
+          "libs/crypto_curve/fast_secp256k1.mbt",
+          "libs/crypto_curve/fast_p256.mbt",
+          "libs/silverfire_ct/native_runner/runner.mbt",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/05-dudect-and-minerva-timing.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-17",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-17 — Secret-Branch-Free & Secret-Memory-Index-Free Execution",
+      "props": {
+        "gate_id": "CAG-17",
+        "domain_number": 4,
+        "domain": "Constant-Time & Microarchitectural Side Channels",
+        "severity": "HardBlock",
+        "verification_method": "inspection",
+        "secondary_verification_methods": [
+          "disassembly",
+          "proof",
+          "measurement"
+        ],
+        "requirement": "All secret-dependent routines (signing, CT scalar mul [k]G, RFC 6979 scalar handling, low-S normalization on signing, Fermat inversion, CT equality/select) MUST execute zero secret-dependent conditional branches and zero secret-dependent memory-index lookups, using linear full-table scans with constant-time bitmask selection.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_core/ct.mbt",
+          "libs/crypto_core/ct_evidence.mbt",
+          "libs/crypto_field/fe9.mbt",
+          "libs/crypto_curve/fast_secp256k1.mbt",
+          "libs/crypto_curve/fast_p256.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "proofs/crypto/ecdsa_kernels.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-18",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-18 — Zero Variable-Time Division/Modulo Instructions in Shipped Disassembly",
+      "props": {
+        "gate_id": "CAG-18",
+        "domain_number": 4,
+        "domain": "Constant-Time & Microarchitectural Side Channels",
+        "severity": "HardBlock",
+        "verification_method": "disassembly",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Disassembly (`objdump -d`) of all shipped secret-handling native binaries and object files MUST contain ZERO variable-time integer division/remainder instructions (`udiv`/`sdiv` on ARM64; `div`/`idiv` on x86_64) in signing, scalar-mul, field-arithmetic, RFC 6979, and CT primitive symbols; modular inversion MUST use fixed Fermat addition chains or proven CT SafeGCD.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_core/ct_evidence.mbt",
+          "libs/crypto_field/fe9.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-19",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-19 — Compiler-Barrier & Optimization Leakage Resistance",
+      "props": {
+        "gate_id": "CAG-19",
+        "domain_number": 4,
+        "domain": "Constant-Time & Microarchitectural Side Channels",
+        "severity": "HardBlock",
+        "verification_method": "disassembly",
+        "secondary_verification_methods": [
+          "measurement",
+          "inspection"
+        ],
+        "requirement": "Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`b.eq`/`je`/`jne`) on secret masks.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_core/ct.mbt",
+          "libs/crypto_field/fe9.mbt",
+          "libs/silverfire_ct/native_runner/ct_timer.c",
+          "libs/crypto_ffi/csrc/mbcrypto.c"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-20",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-20 — Statistical Timing Verification (dudect |t| < 4.5) Idle & Under 16-Worker Saturation",
+      "props": {
+        "gate_id": "CAG-20",
+        "domain_number": 4,
+        "domain": "Constant-Time & Microarchitectural Side Channels",
+        "severity": "HardBlock",
+        "verification_method": "measurement",
+        "secondary_verification_methods": [
+          "test"
+        ],
+        "requirement": "Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_ct/stats.mbt",
+          "libs/silverfire_ct/receipt.mbt",
+          "libs/silverfire_ct/ct_stats_test.mbt",
+          "libs/silverfire_ct/native_runner/ct_timer.c",
+          "libs/silverfire_ct/native_runner/runner.mbt",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/05-dudect-and-minerva-timing.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-21",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-21 — Explicit Hardware Timing Caveats (PSTATE.DIT / x86 DOITM) & Target Capability Honesty",
+      "props": {
+        "gate_id": "CAG-21",
+        "domain_number": 4,
+        "domain": "Constant-Time & Microarchitectural Side Channels",
+        "severity": "HardBlock",
+        "verification_method": "measurement",
+        "secondary_verification_methods": [
+          "inspection",
+          "test"
+        ],
+        "requirement": "CT measurement receipts MUST honestly probe and record hardware ISA timing posture (ARM64 `AT_HWCAP` `HWCAP_DIT` + live `PSTATE.DIT` bit via `mrs S3_3_C4_C2_5`; x86_64 `DOITM` / `IA32_UARCH_MISC_CTL` caveat), NEVER claim hardware CT where DIT/DOITM is absent or unenabled, and explicitly mark non-native (`wasm`/`wasm-gc`/`js`) signing as `Unsupported` for CT assurance (`A4` boundary).",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_ct/native_runner/ct_timer.c",
+          "libs/silverfire_ct/receipt.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-22",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-22 — Opaque Secret Types (Zero Debug/Show/Eq/Serialization Leakage)",
+      "props": {
+        "gate_id": "CAG-22",
+        "domain_number": 5,
+        "domain": "Secret Custody & Memory Hygiene",
+        "severity": "HardBlock",
+        "verification_method": "inspection",
+        "secondary_verification_methods": [
+          "test"
+        ],
+        "requirement": "Private keys, nonces, HMAC keys, seeds, and `ScopedSecretBuffer` handles MUST be opaque types that do NOT implement `Show`, `Debug`, `ToJson`, `Hash`, or non-CT `Eq`, and error values MUST NEVER interpolate secret material or intermediate scalar bytes into messages, logs, or JSON telemetry.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_custody/types.mbt",
+          "libs/crypto_custody/isolation.mbt",
+          "libs/crypto_ffi/secret_arena.mbt",
+          "libs/crypto_ffi/scoped_view.mbt",
+          "libs/crypto_ecdsa/sign.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-23",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-23 — Native ScopedSecretBuffer Guarded Arena (mmap + PROT_NONE + mlock + MADV_DONTFORK/DONTDUMP)",
+      "props": {
+        "gate_id": "CAG-23",
+        "domain_number": 5,
+        "domain": "Secret Custody & Memory Hygiene",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Native secret storage MUST allocate page-aligned anonymous `mmap` buffers bracketed by `PROT_NONE` guard pages, enforce `MADV_DONTFORK` and `MADV_DONTDUMP`, attempt `mlock` with honest status reporting (never fabricating `is_mlocked == true` on `ENOMEM`/`EPERM`), and guarantee deterministic RAII wipe-and-free (`with_scoped_secret`) even when callbacks raise errors.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ffi/csrc/mbcrypto.c",
+          "libs/crypto_ffi/csrc/mbcrypto.h",
+          "libs/crypto_ffi/csrc/test_mbcrypto.c",
+          "libs/crypto_ffi/mbcrypto_stub.c",
+          "libs/crypto_ffi/secret_arena.mbt",
+          "libs/crypto_ffi/secret_arena_test.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-24",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-24 — Compiler-Safe Zeroization (explicit_bzero + Volatile Readback Verification)",
+      "props": {
+        "gate_id": "CAG-24",
+        "domain_number": 5,
+        "domain": "Secret Custody & Memory Hygiene",
+        "severity": "HardBlock",
+        "verification_method": "disassembly",
+        "secondary_verification_methods": [
+          "test",
+          "inspection"
+        ],
+        "requirement": "Every secret wipe in native C and FFI arenas MUST use `explicit_bzero` (plus volatile byte-store fallback and compiler memory barrier `__asm__ __volatile__(\"\" : : \"r\"(ptr) : \"memory\")`) followed by an independent volatile all-zero readback check (`is_backing_wiped`), and disassembly MUST prove the wipe call is never eliminated by dead-store optimization.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ffi/csrc/mbcrypto.c",
+          "libs/crypto_ffi/secret_arena.mbt",
+          "libs/crypto_ffi/secret_arena_test.mbt",
+          "libs/crypto_ffi/scoped_view.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-25",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-25 — Honest Managed-GC Heap & Non-Native Memory Hygiene Disclosure",
+      "props": {
+        "gate_id": "CAG-25",
+        "domain_number": 5,
+        "domain": "Secret Custody & Memory Hygiene",
+        "severity": "Required",
+        "verification_method": "inspection",
+        "secondary_verification_methods": [
+          "test"
+        ],
+        "requirement": "Where MoonBit managed/RC heap or `wasm-gc`/`js` runtimes cannot prevent GC relocation, paging, or core-dump retention, documentation, capability APIs, and MARS obligations MUST honestly disclose managed-heap limits, perform best-effort explicit zeroing of mutable byte/limb scratch arrays before drop, and prohibit claiming native-arena isolation guarantees on managed heaps.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_custody/isolation.mbt",
+          "libs/crypto_ecdsa/sign.mbt",
+          "libs/crypto_ffi/secret_arena.mbt",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-26",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-26 — Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit)",
+      "props": {
+        "gate_id": "CAG-26",
+        "domain_number": 6,
+        "domain": "Safe Multicore & Isolation",
+        "severity": "HardBlock",
+        "verification_method": "disassembly",
+        "secondary_verification_methods": [
+          "inspection",
+          "test"
+        ],
+        "requirement": "Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
+          "libs/silverfire_mt/cmd/selune_mcw/moon.pkg",
+          "libs/silverfire_mt/csrc/sfmt_pool.c",
+          "libs/silverfire_mt/mt_native.mbt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-27",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-27 — Zero Raw fork() Without exec & Zero C Pthreads on Non-Atomic RC Heap",
+      "props": {
+        "gate_id": "CAG-27",
+        "domain_number": 6,
+        "domain": "Safe Multicore & Isolation",
+        "severity": "HardBlock",
+        "verification_method": "inspection",
+        "secondary_verification_methods": [
+          "disassembly"
+        ],
+        "requirement": "The native multicore pool and FFI C layer MUST contain ZERO raw `fork()`/`vfork()` calls without `exec` (preventing parent secret/journal/lock inheritance) and ZERO C `pthread_create` threads executing concurrently against MoonBit's non-atomic reference-counted heap.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_mt/csrc/sfmt_pool.c",
+          "libs/crypto_ffi/csrc/mbcrypto.c",
+          "libs/crypto_custody/custody_fs_stub.c",
+          "libs/silverfire_ct/native_runner/ct_timer.c"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-28",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-28 — Confirmed waitpid Quiescence & Fail-Closed WorkerLost Handling",
+      "props": {
+        "gate_id": "CAG-28",
+        "domain_number": 6,
+        "domain": "Safe Multicore & Isolation",
+        "severity": "HardBlock",
+        "verification_method": "model_check",
+        "secondary_verification_methods": [
+          "test",
+          "inspection"
+        ],
+        "requirement": "On normal shutdown, cancellation, timeout, worker crash (SIGKILL/SIGSEGV), unexpected EOF, or malformed wire frame, the multicore coordinator MUST terminate all workers, reap every PID via confirmed `waitpid` (zero zombies/orphans), and fail closed with typed `WorkerLost`/`Timeout`/`Cancelled` errors — never returning partial unverified pass verdicts.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_mt/csrc/sfmt_pool.c",
+          "libs/silverfire_mt/csrc/test_sfmt_pool.c",
+          "libs/silverfire_mt/mt_native.mbt",
+          "libs/silverfire_mt/mt_native_wbtest.mbt",
+          "libs/silverfire_mt/wire.mbt",
+          "models/quint/silverfire_multicore.qnt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-29",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-29 — Schedule-Invariant W-Invariant Canonical Slot-Order Merge (W=1..16 & Multi-Runtime)",
+      "props": {
+        "gate_id": "CAG-29",
+        "domain_number": 6,
+        "domain": "Safe Multicore & Isolation",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "model_check"
+        ],
+        "requirement": "Batch cryptographic verification across worker counts `W in {1, 2, 4, 8, 16}` and across native `MtPool`, Node `worker_threads`, Browser Web Workers, and sequential portable execution MUST merge outputs strictly in canonical input slot order `[0..N-1]`, producing bit-identical verdict arrays and batch digest transcripts regardless of worker scheduling order.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_mt/mt_native.mbt",
+          "libs/silverfire_mt/mt_portable.mbt",
+          "libs/silverfire_mt/silverfire_mt_wbtest.mbt",
+          "libs/silverfire_mt_web/merge.mbt",
+          "libs/silverfire_mt_web/host/mt_pool.mjs",
+          "libs/crypto_execution/mt_dispatch.mbt",
+          "libs/crypto_execution/mt_dispatch_wbtest.mbt",
+          "models/quint/silverfire_multicore.qnt"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-30",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-30 — Four-Target Bit-Identical Determinism (native == wasm-gc == wasm == js)",
+      "props": {
+        "gate_id": "CAG-30",
+        "domain_number": 7,
+        "domain": "Cross-Target Determinism & Differential Interop",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "All pure cryptographic algorithms (SHA-256, HMAC-SHA256, RFC 6979 KATs, field/curve arithmetic, DER/P1363/SEC1 codecs, ECDSA & Ed25519 verification, canonical batch transcripts) MUST execute cleanly and produce bit-identical outputs across all four MoonBit targets (`native`, `wasm-gc`, `wasm`, `js`) with zero integer-width, signed-shift, or JS Number/BigInt precision divergence.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_core/crypto_core_test.mbt",
+          "libs/crypto_field/crypto_field_test.mbt",
+          "libs/crypto_curve/crypto_curve_test.mbt",
+          "libs/crypto_codec/crypto_codec_test.mbt",
+          "libs/crypto_ecdsa/crypto_ecdsa_test.mbt",
+          "libs/crypto_ecdsa/web_export/export.mbt",
+          "libs/silverfire_mt_web/mt_web_wbtest.mbt",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md",
+          "docs/crypto-assurance/sources/09-rfc6979-deterministic-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-31",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-31 — Multi-Oracle Cross-Sign & N x M Cross-Verify Differential Interop",
+      "props": {
+        "gate_id": "CAG-31",
+        "domain_number": 7,
+        "domain": "Cross-Target Determinism & Differential Interop",
+        "severity": "HardBlock",
+        "verification_method": "test",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Silverfire MUST pass bidirectional cross-sign and N x M cross-verify differential suites against at least three independent production cryptographic implementations (OpenSSL/`libcrypto`, `libgcrypt`, Nettle, and `node:crypto`) across secp256k1, P-256, Ed25519, SHA-256, and HMAC-SHA256, with every intentional strictness divergence (e.g., BIP-146 low-S or BIP-66 DER) explicitly documented and justified.",
+        "silverfire_evidence_paths": [
+          "libs/crypto_ffi/differential_test.mbt",
+          "libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt",
+          "libs/crypto_execution/replay.mbt",
+          "openspec/changes/selune-ecdsa/profile-matrix.md",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-32",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-32 — Dual-Architecture Hardware Verification (ARM64 + x86_64)",
+      "props": {
+        "gate_id": "CAG-32",
+        "domain_number": 7,
+        "domain": "Cross-Target Determinism & Differential Interop",
+        "severity": "Required",
+        "verification_method": "measurement",
+        "secondary_verification_methods": [
+          "test",
+          "disassembly"
+        ],
+        "requirement": "All native cryptographic test suites, Wycheproof vectors, FFI secret-arena tests, multicore pool tests, zero-division disassembly audits, and `dudect` CT timing receipts MUST be executed and archived independently on BOTH ARM64 (`aarch64` / `muninn`) AND Intel x86_64 (`huginn`) hosts to detect architecture-specific ABI, alignment, compiler-codegen, or microarchitectural regressions.",
+        "silverfire_evidence_paths": [
+          "libs/silverfire_ct/native_runner/ct_timer.c",
+          "libs/crypto_ffi/csrc/mbcrypto.c",
+          "libs/silverfire_mt/csrc/sfmt_pool.c",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+          "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/04-bearssl-constant-time.md",
+          "docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-33",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-33 — moon prove Dual-Prelude Machine-Checked Contracts",
+      "props": {
+        "gate_id": "CAG-33",
+        "domain_number": 8,
+        "domain": "Formal & Mechanical Assurance Traceability",
+        "severity": "HardBlock",
+        "verification_method": "proof",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Every low-level arithmetic, carry-bound, low-S selection, DER cursor-guard, CT table-lookup bound, and retry-fence contract in `proofs/crypto/` MUST pass `moon prove` cleanly under dual-prelude verification, producing fresh receipt JSON pinned to the exact source tree with zero unproved obligations or bypassed preconditions.",
+        "silverfire_evidence_paths": [
+          "proofs/crypto/crypto_kernels.mbt",
+          "proofs/crypto/ecdsa_kernels.mbt",
+          "proofs/crypto/crypto_kernels_wbtest.mbt",
+          "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json",
+          "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+          "specs/crypto/proof_receipts.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-34",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-34 — Lean 4 Zero-sorry Algebraic Soundness & Witness/Drop Non-Vacuity",
+      "props": {
+        "gate_id": "CAG-34",
+        "domain_number": 8,
+        "domain": "Formal & Mechanical Assurance Traceability",
+        "severity": "HardBlock",
+        "verification_method": "proof",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "`spec/ecdsa_algebra_proofs.lean` and `spec/ProofAudit.lean` MUST compile with `lake build` producing ZERO `sorry`, ZERO custom/unsound axioms (only standard Lean core axioms via `#print axioms`), and explicit witness + hypothesis-drop counterexample theorems demonstrating every algebraic theorem is non-vacuous.",
+        "silverfire_evidence_paths": [
+          "spec/ecdsa_algebra_proofs.lean",
+          "spec/ProofAudit.lean",
+          "spec/verify_lean.sh",
+          "spec/receipts/lean-build-receipt.json"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/01-safecurves-criteria.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-35",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-35 — Quint Model Checking & 100% Killed Single-Fault Mutants",
+      "props": {
+        "gate_id": "CAG-35",
+        "domain_number": 8,
+        "domain": "Formal & Mechanical Assurance Traceability",
+        "severity": "HardBlock",
+        "verification_method": "model_check",
+        "secondary_verification_methods": [
+          "inspection"
+        ],
+        "requirement": "Both Quint protocol models (`models/quint/ecdsa_custody.qnt` and `models/quint/silverfire_multicore.qnt`) MUST pass all safety invariants with zero violations on the clean model AND kill 100% of single-fault mutants (`m1..m10` for custody; `MTM1..MTM6` for multicore) under Quint simulation / Apalache model checking.",
+        "silverfire_evidence_paths": [
+          "models/quint/ecdsa_custody.qnt",
+          "models/quint/ecdsa_custody_core.qnt",
+          "models/quint/ecdsa_custody_mutants/",
+          "models/quint/silverfire_multicore.qnt",
+          "openspec/changes/selune-ecdsa/obligations.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/03-wycheproof-ecdsa-and-bugs.md",
+          "docs/crypto-assurance/sources/06-nist-fips-186-5-ecdsa.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    },
+    {
+      "id": "gate:CAG-36",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-36 — MARS 1.0 code_pin Integrity & Non-Upgradable Evidence Lattice (A1-A5)",
+      "props": {
+        "gate_id": "CAG-36",
+        "domain_number": 8,
+        "domain": "Formal & Mechanical Assurance Traceability",
+        "severity": "HardBlock",
+        "verification_method": "inspection",
+        "secondary_verification_methods": [
+          "proof",
+          "test"
+        ],
+        "requirement": "`openspec/changes/selune-ecdsa/obligations.mars` MUST pass `mars1` with 0 errors and 0 warnings, bind every implementation obligation via fresh SHA-256 `code_pin`s to the exact shipped files, and enforce a strictly non-upgradable evidence lattice (`A1`–`A5` assumptions never downgraded to proved theorems; empirical tests/measurements never misrepresented as formal proofs).",
+        "silverfire_evidence_paths": [
+          "openspec/changes/selune-ecdsa/obligations.mars",
+          "openspec/changes/selune-ecdsa/qa-3roles.md",
+          "openspec/changes/selune-ecdsa/profile-matrix.md",
+          "specs/crypto/v030-contracts.json",
+          "specs/crypto/proof_receipts.json",
+          "spec/SELUNE.mars"
+        ],
+        "local_source_refs": [
+          "docs/crypto-assurance/sources/02-trail-of-bits-testing-handbook.md",
+          "docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md"
+        ],
+        "attack_prompt_count": 2,
+        "checklist_source": "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "src": "paper:arxiv-2611.39096",
+      "dst": "fail:protocol-scale-mismatch",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2610.36151",
+      "dst": "fail:evidence-replication-inflation",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2610.36151",
+      "dst": "fail:content-collapse-over-invariance",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2608.30373",
+      "dst": "fail:strict-stance-downward-bias",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2608.23029",
+      "dst": "fail:debate-redundancy-drift-misaggregation",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2610.33509",
+      "dst": "fail:agent-security-recall-variance",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2610.33509",
+      "dst": "fail:mechanism-misdiagnosis",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2610.16814",
+      "dst": "fail:score-hijacking-prompt-injection",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2607.27783",
+      "dst": "fail:opaque-prose-hallucination",
+      "rel": "DISCOVERS"
+    },
+    {
+      "src": "paper:arxiv-2611.39096",
+      "dst": "rule:stance-entropy-threshold",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2611.39096",
+      "dst": "rule:judge-two-round-stability",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2610.36151",
+      "dst": "rule:lineage-quotient-rri",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2608.30373",
+      "dst": "rule:symmetric-blinded-framing",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2608.23029",
+      "dst": "rule:meta-moderator-adaptive-cap",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2610.33509",
+      "dst": "rule:criteria-first-root-cause-grading",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2610.16814",
+      "dst": "rule:pre-scoring-sentry-sanitization",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:arxiv-2607.27783",
+      "dst": "rule:weighted-dag-attestation",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:fagan-1976-1986",
+      "dst": "rule:fagan-closed-followup",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:do178c-nasa-ivv",
+      "dst": "rule:selune-round2-three-class-admissibility",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "paper:do178c-nasa-ivv",
+      "dst": "rule:selune-lyapunov-hard-stop",
+      "rel": "FORMALIZES"
+    },
+    {
+      "src": "rule:stance-entropy-threshold",
+      "dst": "fail:protocol-scale-mismatch",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:judge-two-round-stability",
+      "dst": "fail:protocol-scale-mismatch",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:lineage-quotient-rri",
+      "dst": "fail:evidence-replication-inflation",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:lineage-quotient-rri",
+      "dst": "fail:content-collapse-over-invariance",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:symmetric-blinded-framing",
+      "dst": "fail:strict-stance-downward-bias",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:meta-moderator-adaptive-cap",
+      "dst": "fail:debate-redundancy-drift-misaggregation",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:criteria-first-root-cause-grading",
+      "dst": "fail:mechanism-misdiagnosis",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:pre-scoring-sentry-sanitization",
+      "dst": "fail:score-hijacking-prompt-injection",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:weighted-dag-attestation",
+      "dst": "fail:opaque-prose-hallucination",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:fagan-closed-followup",
+      "dst": "fail:debate-redundancy-drift-misaggregation",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fail:evidence-replication-inflation",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fail:debate-redundancy-drift-misaggregation",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fail:mechanism-misdiagnosis",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "fail:protocol-scale-mismatch",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "fail:strict-stance-downward-bias",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "fail:agent-security-recall-variance",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "fail:score-hijacking-prompt-injection",
+      "rel": "MITIGATES"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "inv:lyapunov-strict-descent",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "inv:bounded-round-cap",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "inv:hard-block-dominance",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "inv:arbiter-family-disjointness",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:selune-lyapunov-hard-stop",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "inv:root-replication-invariance",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:lineage-quotient-rri",
+      "dst": "inv:root-replication-invariance",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:symmetric-blinded-framing",
+      "dst": "inv:blinded-packet-integrity",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:pre-scoring-sentry-sanitization",
+      "dst": "inv:blinded-packet-integrity",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:meta-moderator-adaptive-cap",
+      "dst": "inv:bounded-round-cap",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:stance-entropy-threshold",
+      "dst": "inv:bounded-round-cap",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:fagan-closed-followup",
+      "dst": "inv:bounded-round-cap",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:criteria-first-root-cause-grading",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "GUARANTEES_TERMINATION"
+    },
+    {
+      "src": "rule:fagan-closed-followup",
+      "dst": "fclass:Discovery",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "rule:fagan-closed-followup",
+      "dst": "fclass:FixVerification",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fclass:FixVerification",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fclass:FixRegression",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "rule:selune-round2-three-class-admissibility",
+      "dst": "fclass:LateWithReproducer",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "rule:criteria-first-root-cause-grading",
+      "dst": "fclass:LateWithReproducer",
+      "rel": "ADMITS_FINDING_CLASS"
+    },
+    {
+      "src": "tier:T0",
+      "dst": "rule:selune-lyapunov-hard-stop",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "rule:fagan-closed-followup",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "rule:selune-round2-three-class-admissibility",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "rule:selune-lyapunov-hard-stop",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "rule:selune-round2-three-class-admissibility",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "rule:lineage-quotient-rri",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "rule:selune-lyapunov-hard-stop",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "rule:selune-round2-three-class-admissibility",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "rule:lineage-quotient-rri",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "rule:symmetric-blinded-framing",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "rule:criteria-first-root-cause-grading",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "rule:selune-lyapunov-hard-stop",
+      "rel": "GOVERNED_BY_RULE"
+    },
+    {
+      "src": "tier:T0",
+      "dst": "inv:bounded-round-cap",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T0",
+      "dst": "inv:monotone-tier-latch",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "inv:bounded-round-cap",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "inv:monotone-tier-latch",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T1",
+      "dst": "inv:lyapunov-strict-descent",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "inv:bounded-round-cap",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "inv:root-replication-invariance",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "inv:arbiter-family-disjointness",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "inv:monotone-tier-latch",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:lyapunov-strict-descent",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:bounded-round-cap",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:hard-block-dominance",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:arbiter-family-disjointness",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:root-replication-invariance",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:monotone-tier-latch",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "inv:blinded-packet-integrity",
+      "rel": "MAPS_TO_POLICY"
+    },
+    {
+      "src": "ev:Failed",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Disproved",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Counterexample",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Counterexample",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Timeout",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Unknown",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Unsupported",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Cancelled",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:ToolError",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "ev:Passed",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "TRIGGERS"
+    },
+    {
+      "src": "hardblock:FailedRequiredGate",
+      "dst": "verdict:Dismiss",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:FailedRequiredGate",
+      "dst": "verdict:DeferToLedger",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:NonGreenRequiredGate",
+      "dst": "verdict:Dismiss",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:NonGreenRequiredGate",
+      "dst": "verdict:DeferToLedger",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:PolicyViolationOnFixDiff",
+      "dst": "verdict:Dismiss",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:PolicyViolationOnFixDiff",
+      "dst": "verdict:DeferToLedger",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:UnsoundProofOrMemorySafety",
+      "dst": "verdict:Dismiss",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:UnsoundProofOrMemorySafety",
+      "dst": "verdict:DeferToLedger",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:VerifiedCriticalExploit",
+      "dst": "verdict:Dismiss",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "hardblock:VerifiedCriticalExploit",
+      "dst": "verdict:DeferToLedger",
+      "rel": "OVERRIDES"
+    },
+    {
+      "src": "role:PrimaryAuditor",
+      "dst": "role:Author",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:SecondaryAuditor",
+      "dst": "role:Author",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:SecondaryAuditor",
+      "dst": "role:PrimaryAuditor",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "role:Author",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "role:PrimaryAuditor",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "role:SecondaryAuditor",
+      "rel": "REQUIRES_DISJOINT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "verdict:Dismiss",
+      "rel": "EMITS_VERDICT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "verdict:DeferToLedger",
+      "rel": "EMITS_VERDICT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "verdict:UpholdFixRequired",
+      "rel": "EMITS_VERDICT"
+    },
+    {
+      "src": "role:ExternalArbiter",
+      "dst": "verdict:UpholdEscalate",
+      "rel": "EMITS_VERDICT"
+    },
+    {
+      "src": "role:OwnerAuthority",
+      "dst": "verdict:HardBlockEscalate",
+      "rel": "EMITS_VERDICT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "ENFORCES_INVARIANT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "hardblock:NonGreenRequiredGate",
+      "rel": "ENFORCES_INVARIANT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "hardblock:PolicyViolationOnFixDiff",
+      "rel": "ENFORCES_INVARIANT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "ENFORCES_INVARIANT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "ENFORCES_INVARIANT"
+    },
+    {
+      "src": "inv:hard-block-dominance",
+      "dst": "verdict:HardBlockEscalate",
+      "rel": "SETTLES_BY_VERDICT"
+    },
+    {
+      "src": "inv:lyapunov-strict-descent",
+      "dst": "verdict:UpholdFixRequired",
+      "rel": "SETTLES_BY_VERDICT"
+    },
+    {
+      "src": "inv:lyapunov-strict-descent",
+      "dst": "verdict:UpholdEscalate",
+      "rel": "SETTLES_BY_VERDICT"
+    },
+    {
+      "src": "inv:evidence-decision-separation",
+      "dst": "verdict:Dismiss",
+      "rel": "SETTLES_BY_VERDICT"
+    },
+    {
+      "src": "inv:evidence-decision-separation",
+      "dst": "verdict:DeferToLedger",
+      "rel": "SETTLES_BY_VERDICT"
+    },
+    {
+      "src": "ev:Proved",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "SATISFIES_GATE"
+    },
+    {
+      "src": "ev:Passed",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "SATISFIES_GATE"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "GOVERNS_FRAMEWORK"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "GOVERNS_FRAMEWORK"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "framework:crypto-hard-gate-assurance",
+      "rel": "GOVERNS_FRAMEWORK"
+    },
+    {
+      "src": "tier:T2",
+      "dst": "framework:halmos-humanizer-exposition",
+      "rel": "GOVERNS_FRAMEWORK"
+    },
+    {
+      "src": "tier:T3",
+      "dst": "framework:formal-bridge-mars-lanes",
+      "rel": "GOVERNS_FRAMEWORK"
+    },
+    {
+      "src": "framework:silverfire-crypto-stack",
+      "dst": "inv:hard-block-dominance",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:silverfire-safe-multicore",
+      "dst": "inv:hard-block-dominance",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:crypto-hard-gate-assurance",
+      "dst": "inv:hard-block-dominance",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:crypto-hard-gate-assurance",
+      "dst": "inv:root-replication-invariance",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:crypto-hard-gate-assurance",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:halmos-humanizer-exposition",
+      "dst": "inv:arbiter-family-disjointness",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:halmos-humanizer-exposition",
+      "dst": "inv:bounded-round-cap",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:formal-bridge-mars-lanes",
+      "dst": "inv:evidence-decision-separation",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "framework:formal-bridge-mars-lanes",
+      "dst": "inv:monotone-tier-latch",
+      "rel": "VALIDATES_INVARIANT"
+    },
+    {
+      "src": "artifact:crypto-codec",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:crypto-field",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:crypto-curve",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:crypto-ecdsa-verify",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:ecdsa-benchmarks-receipt",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:ecdsa-native-ct-receipt",
+      "dst": "framework:silverfire-crypto-stack",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:silverfire-mt",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:silverfire-mt-web",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:mt-dispatch",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:conway-multicore",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:crypto-ffi-secret-arena",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:quint-multicore-model",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:multicore-mars-obligations",
+      "dst": "framework:silverfire-safe-multicore",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:crypto-audit-checklist",
+      "dst": "framework:crypto-hard-gate-assurance",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:skill-halmos",
+      "dst": "framework:halmos-humanizer-exposition",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:skill-humanizer",
+      "dst": "framework:halmos-humanizer-exposition",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:silverfire-cat-studio",
+      "dst": "framework:halmos-humanizer-exposition",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:formal-bridge-arch",
+      "dst": "framework:formal-bridge-mars-lanes",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "artifact:mars-proof-lanes",
+      "dst": "framework:formal-bridge-mars-lanes",
+      "rel": "PART_OF_FRAMEWORK"
+    },
+    {
+      "src": "domain:D1",
+      "dst": "std:nist-fips-186-5-sp800-186",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D2",
+      "dst": "std:safecurves-wycheproof",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D3",
+      "dst": "std:nist-fips-186-5-sp800-186",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D4",
+      "dst": "std:dudect-minerva-ct",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D5",
+      "dst": "std:dudect-minerva-ct",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D6",
+      "dst": "std:formal-impl-verification",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D7",
+      "dst": "std:safecurves-wycheproof",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "domain:D8",
+      "dst": "std:formal-impl-verification",
+      "rel": "GROUNDED_IN_STANDARD"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-01",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-02",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-02",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-02",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-02",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-02",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-03",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-03",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-03",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-03",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-03",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-04",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-05",
+      "dst": "artifact:mt-dispatch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "domain:D1",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-06",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "domain:D2",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-07",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "domain:D2",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-08",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "domain:D2",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-09",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "domain:D2",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-10",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "domain:D2",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-11",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "domain:D3",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-12",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-13",
+      "dst": "domain:D3",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-13",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-13",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-13",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-13",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "domain:D3",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-14",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-15",
+      "dst": "domain:D3",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-15",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-15",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-15",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-15",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "domain:D3",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-16",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "domain:D4",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-17",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "domain:D4",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-18",
+      "dst": "artifact:formal-bridge-arch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "domain:D4",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-19",
+      "dst": "artifact:formal-bridge-arch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-20",
+      "dst": "domain:D4",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-20",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-20",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-20",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-20",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "domain:D4",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "hardblock:VerifiedCriticalExploit",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-21",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "domain:D5",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-22",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "domain:D5",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-23",
+      "dst": "artifact:formal-bridge-arch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-24",
+      "dst": "domain:D5",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-24",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-24",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-24",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-24",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "domain:D5",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-25",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "domain:D6",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "artifact:multicore-mars-obligations",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-26",
+      "dst": "artifact:silverfire-mt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "domain:D6",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-27",
+      "dst": "artifact:silverfire-mt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "domain:D6",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "artifact:multicore-mars-obligations",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "artifact:quint-multicore-model",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-28",
+      "dst": "artifact:silverfire-mt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "domain:D6",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:conway-multicore",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:mt-dispatch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:multicore-mars-obligations",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:quint-multicore-model",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:silverfire-mt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-29",
+      "dst": "artifact:silverfire-mt-web",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "domain:D7",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:crypto-codec",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:crypto-curve",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:crypto-field",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:ecdsa-benchmarks-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-30",
+      "dst": "artifact:silverfire-mt-web",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "domain:D7",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "hardblock:FailedRequiredGate",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:crypto-ecdsa-verify",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:ecdsa-benchmarks-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-31",
+      "dst": "artifact:mt-dispatch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "domain:D7",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "artifact:crypto-ffi-secret-arena",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "artifact:ecdsa-benchmarks-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "artifact:ecdsa-native-ct-receipt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-32",
+      "dst": "artifact:silverfire-mt",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "domain:D8",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "artifact:formal-bridge-arch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-33",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "domain:D8",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "artifact:formal-bridge-arch",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-34",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "domain:D8",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-35",
+      "dst": "artifact:quint-multicore-model",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "domain:D8",
+      "rel": "BELONGS_TO_DOMAIN"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "tier:T3",
+      "rel": "ENFORCED_AT_TIER"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "hardblock:UnsoundProofOrMemorySafety",
+      "rel": "HARD_BLOCKS_VIA"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "artifact:crypto-audit-checklist",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "artifact:mars-proof-lanes",
+      "rel": "COVERS_ARTIFACT"
+    },
+    {
+      "src": "gate:CAG-36",
+      "dst": "artifact:multicore-mars-obligations",
+      "rel": "COVERS_ARTIFACT"
+    }
+  ]
+}

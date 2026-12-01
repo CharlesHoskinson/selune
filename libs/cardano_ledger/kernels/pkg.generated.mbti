@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_cardano_conway/kernels"
+
+// Values
+pub fn collateral_conserves_ada(Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn conway_checked_add_i64(Int64, Int64) -> (Bool, Int64)
+
+pub fn conway_collateral_sufficient(UInt64, UInt64, UInt64, UInt64) -> Bool
+
+pub fn conway_collateral_sufficient_bounded(UInt64, UInt64, UInt64, UInt64) -> Bool
+
+pub fn conway_epoch_reconcile(Int64, Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn conway_meets_threshold(UInt64, UInt64, UInt64, UInt64) -> Bool
+
+pub fn conway_meets_threshold_monotone(UInt64, UInt64, UInt64, UInt64, UInt64) -> (Bool, Bool)
+
+pub fn conway_meets_threshold_zero_guard(UInt64, UInt64, UInt64, UInt64) -> Bool
+
+pub fn conway_min_fee_checked(Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn conway_min_fee_monotone(Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> (Int64, Int64)
+
+pub fn conway_mul_u64_u32_wide(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn conway_value_conserved(Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> Bool
+
+pub fn conway_wide_ge(UInt64, UInt64, UInt64, UInt64) -> Bool
+
+pub fn donation_accrual_gated(Bool, Int64, Int64) -> (Bool, Int64)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

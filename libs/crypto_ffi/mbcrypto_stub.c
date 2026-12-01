@@ -88,3 +88,66 @@ uint64_t moonbit_mbcrypto_ct_equal_slice(
     return mbcrypto_mbt_ct_equal_slice(
         scope_id, backing, total, offset, len, other, other_len, out_eq);
 }
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_alloc(
+    int32_t len, int32_t *out_mlocked, uint64_t *out_status)
+{
+    return mbcrypto_mbt_secret_alloc(len, out_mlocked, out_status);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_alloc_with_flags(
+    int32_t len, uint32_t alloc_flags, int32_t *out_mlocked, uint64_t *out_status)
+{
+    return mbcrypto_mbt_secret_alloc_with_flags(len, alloc_flags, out_mlocked, out_status);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_load(
+    uint64_t handle, const uint8_t *src, int32_t len)
+{
+    return mbcrypto_mbt_secret_load(handle, src, len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_read(
+    uint64_t handle, uint8_t *dst, int32_t len)
+{
+    return mbcrypto_mbt_secret_read(handle, dst, len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_wipe_free(uint64_t handle) {
+    return mbcrypto_mbt_secret_wipe_free(handle);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_wipe_all(void) {
+    return mbcrypto_mbt_secret_wipe_all();
+}
+
+MOONBIT_FFI_EXPORT
+uint32_t moonbit_mbcrypto_secret_arena_active_count(void) {
+    return mbcrypto_secret_arena_active_count();
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_arena_wipe_count(void) {
+    return mbcrypto_secret_arena_wipe_count();
+}
+
+MOONBIT_FFI_EXPORT
+int32_t moonbit_mbcrypto_secret_slot_is_wiped(uint64_t handle) {
+    return mbcrypto_mbt_secret_slot_is_wiped(handle);
+}
+
+MOONBIT_FFI_EXPORT
+uint32_t moonbit_mbcrypto_secret_arena_policy_flags(void) {
+    return mbcrypto_secret_arena_policy_flags();
+}
+
+MOONBIT_FFI_EXPORT
+uint32_t moonbit_mbcrypto_key_arena_policy_flags(void) {
+    return mbcrypto_mbt_key_arena_policy_flags();
+}

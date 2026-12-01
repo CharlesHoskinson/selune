@@ -1,0 +1,10 @@
+members = [
+  ".",
+  "../crypto_types",
+  "../crypto_core",
+  "../crypto_codec",
+  "../crypto_field",
+  "../crypto_curve",
+  "../crypto_custody",
+  "../protocol_vocab",
+]

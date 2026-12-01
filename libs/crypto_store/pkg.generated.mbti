@@ -1,0 +1,205 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_store"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SMT_LOGICAL_DEPTH : Int32 = 256
+
+pub const SMT_PROOF_VERSION : Int32 = 1
+
+pub fn bytes_eq_ct(Bytes, Bytes) -> Bool
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn compare_bytes_lex(Bytes, Bytes) -> Int32
+
+pub fn decode_smt_proof(Bytes, max_bytes? : Int32) -> Result[SmtProof, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn encode_smt_proof(SmtProof) -> Bytes
+
+pub fn hex_to_bytes(String) -> Bytes?
+
+pub fn hex_to_digest32(String) -> @agentic_crypto_types.Digest32?
+
+pub fn mutations_commitment(Array[StateMutation]) -> @agentic_crypto_types.Digest32
+
+pub fn native_sqlite_wal_available() -> Bool
+
+pub fn sha256_bytes(Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn sha256_fixed(FixedArray[Byte], Int32) -> @agentic_crypto_types.Digest32
+
+pub fn sha256_utf8(String) -> @agentic_crypto_types.Digest32
+
+pub fn smt_empty_hash_at_height(Int32) -> @agentic_crypto_types.Digest32
+
+pub fn smt_empty_leaf_hash() -> @agentic_crypto_types.Digest32
+
+pub fn smt_empty_root() -> @agentic_crypto_types.Digest32
+
+pub fn smt_hash_internal(Int32, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> @agentic_crypto_types.Digest32
+
+pub fn smt_hash_leaf(@agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> @agentic_crypto_types.Digest32
+
+pub fn smt_hash_value(Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn smt_key_path(Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn smt_path_bit(@agentic_crypto_types.Digest32, Int32) -> Bool
+
+pub fn utf8_encode(String) -> Bytes
+
+pub fn verify_smt_proof(@agentic_crypto_types.Digest32, SmtProof) -> Result[Bytes?, @agentic_crypto_types.ProtocolErrorCode]
+
+// Errors
+
+// Types and methods
+pub struct AuthenticatedStore {
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  // private fields
+}
+pub fn AuthenticatedStore::active_snapshot_count(Self) -> Int32
+pub fn AuthenticatedStore::cancel_staged(Self, Int32) -> Result[Unit, PublishFailure]
+pub fn AuthenticatedStore::close_snapshot(Self, Int32) -> Bool
+pub fn AuthenticatedStore::commit_staged(Self, Int32, crash_point? : CrashPoint) -> Result[PublishOutcome, PublishFailure]
+pub fn AuthenticatedStore::current_root(Self) -> @agentic_crypto_types.Digest32
+pub fn AuthenticatedStore::get_block_by_height(Self, Int64) -> PublishedBlockRecord?
+pub fn AuthenticatedStore::get_block_by_id(Self, @agentic_crypto_types.Digest32) -> PublishedBlockRecord?
+pub fn AuthenticatedStore::head(Self) -> PublishedBlockRecord
+pub fn AuthenticatedStore::new(ceiling? : @agentic_crypto_types.ResourceCeiling) -> Self
+pub fn AuthenticatedStore::open_snapshot(Self) -> Result[StoreSnapshot, @agentic_crypto_types.ProtocolErrorCode]
+pub fn AuthenticatedStore::open_version_snapshot(Self, Int64) -> Result[StoreSnapshot, @agentic_crypto_types.ProtocolErrorCode]
+pub fn AuthenticatedStore::pending_commit_count(Self) -> Int32
+pub fn AuthenticatedStore::publish_block(Self, BlockPublicationRequest, crash_point? : CrashPoint) -> Result[PublishOutcome, PublishFailure]
+pub fn AuthenticatedStore::read_verified(Self, Bytes) -> Result[(Bytes?, SmtProof), @agentic_crypto_types.ProtocolErrorCode]
+pub fn AuthenticatedStore::recover_after_crash(Self) -> Result[RecoveryReport, @agentic_crypto_types.ProtocolErrorCode]
+pub fn AuthenticatedStore::set_write_lock_busy(Self, Bool) -> Unit
+pub fn AuthenticatedStore::stage_block(Self, BlockPublicationRequest) -> Result[Int32, PublishFailure]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BlockPublicationRequest {
+  block_id : @agentic_crypto_types.Digest32
+  parent_root : @agentic_crypto_types.Digest32
+  parent_height : Int64
+  mutations : Array[StateMutation]
+  expected_state_root : @agentic_crypto_types.Digest32?
+  receipt_commitment : @agentic_crypto_types.Digest32
+  cursor : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CrashPoint {
+  None
+  BeforeJournalWrite
+  AfterJournalWriteBeforeSync
+  TornJournalWrite
+  SyncError
+  AfterSyncBeforePublish
+  AfterPublishBeforeAck
+  AfterAck
+  SqliteBusyActiveTx
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublishFailure {
+  Rejected(@agentic_crypto_types.ProtocolErrorCode, String)
+  BusyActiveTransaction(String)
+  LostSuccessAck(PublishedBlockRecord, String)
+  SyncFailed(String)
+  CrashedBeforePublish(CrashPoint, String)
+  Cancelled(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublishOutcome {
+  Committed(PublishedBlockRecord)
+  IdempotentAlreadyCommitted(PublishedBlockRecord)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublishedBlockRecord {
+  height : Int64
+  block_id : @agentic_crypto_types.Digest32
+  parent_root : @agentic_crypto_types.Digest32
+  state_root : @agentic_crypto_types.Digest32
+  receipt_commitment : @agentic_crypto_types.Digest32
+  cursor : Int64
+  mutations_digest : @agentic_crypto_types.Digest32
+  tx_sequence : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryOutcome {
+  CleanNoJournal
+  RecoveredOldState
+  RecoveredNewState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoveryReport {
+  outcome : RecoveryOutcome
+  head : PublishedBlockRecord
+  journal_discarded : Bool
+  root_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SmtNonInclusionWitness {
+  EmptyBranch
+  DifferentLeaf(@agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SmtProof {
+  version : Int32
+  key : Bytes
+  key_path : @agentic_crypto_types.Digest32
+  kind : SmtProofKind
+  non_empty_bitmap : Bytes
+  non_empty_siblings : Array[@agentic_crypto_types.Digest32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SmtProofKind {
+  Inclusion(Bytes)
+  NonInclusion(SmtNonInclusionWitness)
+}
+
+pub struct SparseMerkleTree {
+  // private fields
+}
+pub fn SparseMerkleTree::clone(Self) -> Self
+pub fn SparseMerkleTree::delete(Self, Bytes) -> (Bool, @agentic_crypto_types.Digest32)
+pub fn SparseMerkleTree::empty() -> Self
+pub fn SparseMerkleTree::entries_sorted(Self) -> Array[(Bytes, Bytes)]
+pub fn SparseMerkleTree::from_entries(Array[(Bytes, Bytes)]) -> Self
+pub fn SparseMerkleTree::get(Self, Bytes) -> Bytes?
+pub fn SparseMerkleTree::get_verified(Self, Bytes, @agentic_crypto_types.Digest32) -> Result[(Bytes?, SmtProof), @agentic_crypto_types.ProtocolErrorCode]
+pub fn SparseMerkleTree::len(Self) -> Int32
+pub fn SparseMerkleTree::prove(Self, Bytes) -> SmtProof
+pub fn SparseMerkleTree::put(Self, Bytes, Bytes) -> @agentic_crypto_types.Digest32
+pub fn SparseMerkleTree::root(Self) -> @agentic_crypto_types.Digest32
+pub fn SparseMerkleTree::verify_integrity(Self, @agentic_crypto_types.Digest32) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StateMutation {
+  Put(Bytes, Bytes)
+  Delete(Bytes)
+}
+
+pub struct StoreSnapshot {
+  snapshot_id : Int32
+  record : PublishedBlockRecord
+  // private fields
+}
+pub fn StoreSnapshot::len(Self) -> Int32
+pub fn StoreSnapshot::read_verified(Self, Bytes) -> Result[(Bytes?, SmtProof), @agentic_crypto_types.ProtocolErrorCode]
+pub fn StoreSnapshot::verify_root(Self) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+
+// Type aliases
+
+// Traits

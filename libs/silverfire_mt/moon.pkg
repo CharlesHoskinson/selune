@@ -1,0 +1,27 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_codec" @crypto_codec,
+  "hoskinson/agentic_crypto_ecdsa" @crypto_ecdsa,
+  "hoskinson/agentic_crypto_execution" @crypto_exec,
+  "hoskinson/selune_cardano_conway" @cardano_ledger,
+}
+
+import {
+  "hoskinson/agentic_crypto_codec" @crypto_codec,
+  "hoskinson/agentic_crypto_execution" @crypto_exec,
+  "hoskinson/selune_cardano_conway" @cardano_ledger,
+} for "wbtest"
+
+options(
+  "native-stub": [ "csrc/sfmt_pool.c" ],
+  targets: {
+    "types.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "wire.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "ops.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "mt_native.mbt": [ "native" ],
+    "mt_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "silverfire_mt_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "mt_native_wbtest.mbt": [ "native" ],
+  },
+)

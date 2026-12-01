@@ -65,6 +65,8 @@ type K15InputSchema
 #derive(Eq, @debug.Debug)
 type KgQueryKind
 
+type KgSyncLiveSnapshot
+
 #derive(@json.FromJson, @json.ToJson)
 type MountRegistryEntry
 

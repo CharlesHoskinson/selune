@@ -129,3 +129,83 @@ test "ticket_fence_monotonicity_and_ordered_cursor_commit" {
   assert_eq(admit_ordered_cursor_commit(i64_max, i64_max, 1L, 1L), (false, i64_max))
   assert_eq(admit_ordered_cursor_commit(-1L, -1L, 1L, 1L), (false, -1L))
 }
+
+///|
+test "ecdsa_shift_adc_sbb_mac_matches_bitwise_shift_and_mask" {
+  let vals : Array[UInt64] = [
+    0UL, 1UL, 2UL, 977UL, 0xFFFFUL, 0x10000UL, 0x7FFF_FFFFUL, 0x8000_0000UL,
+    0xAAAA_AAAAUL, 0x5555_5555UL, max_u32_in_u64 - 1UL, max_u32_in_u64,
+  ]
+  for a in vals {
+    for b in vals {
+      for c = 0UL; c <= 1UL; c = c + 1UL {
+        // Cross-check adc against literal bitwise shift-and-mask
+        let sum = a + b + c
+        let exp_adc = (sum & 0xFFFF_FFFFUL, sum >> 32)
+        assert_eq(ecdsa_shift_adc_u32_in_u64(a, b, c), exp_adc)
+
+        // Cross-check sbb against literal bitwise shift-and-mask
+        let diff = 0x1_0000_0000UL + a - b - c
+        let exp_sbb = (diff & 0xFFFF_FFFFUL, 1UL - (diff >> 32))
+        assert_eq(ecdsa_shift_sbb_u32_in_u64(a, b, c), exp_sbb)
+      }
+      // Cross-check mac against literal bitwise shift-and-mask (incl. max 2^64 - 1)
+      for acc in [0UL, 1UL, 0xAAAA_AAAAUL, max_u32_in_u64] {
+        for cin in [0UL, 1UL, 0x5555_5555UL, max_u32_in_u64] {
+          let total = a * b + acc + cin
+          let exp_mac = (total & 0xFFFF_FFFFUL, total >> 32)
+          assert_eq(ecdsa_shift_mac_u32_in_u64(acc, a, b, cin), exp_mac)
+        }
+      }
+    }
+  }
+}
+
+///|
+test "ecdsa_secp256k1_fold_carry_bound_and_guards" {
+  // Exact secp256k1 Fold-2 carry bound checks up to c = 2^32 + 977 = 4294968273
+  assert_eq(ecdsa_secp256k1_fold_carry_bound(0UL), (0UL, 0UL))
+  assert_eq(ecdsa_secp256k1_fold_carry_bound(1UL), (4294968273UL, 0UL))
+  assert_eq(
+    ecdsa_secp256k1_fold_carry_bound(4294967295UL),
+    (4191888079919UL, 1UL),
+  )
+  assert_eq(
+    ecdsa_secp256k1_fold_carry_bound(4294967296UL),
+    (4196183048192UL, 1UL),
+  )
+  assert_eq(
+    ecdsa_secp256k1_fold_carry_bound(4294968273UL),
+    (8392367050913UL, 1UL),
+  )
+  assert_eq(ecdsa_mul977_u32_split(0UL), (0UL, 0UL))
+  assert_eq(ecdsa_mul977_u32_split(4294967295UL), (4294966319UL, 976UL))
+
+  // Low-S select bound (toy n = 67, half_n = 33)
+  assert_eq(ecdsa_low_s_select_bound(1L, 33L, 67L), (1L, false))
+  assert_eq(ecdsa_low_s_select_bound(33L, 33L, 67L), (33L, false))
+  assert_eq(ecdsa_low_s_select_bound(34L, 33L, 67L), (33L, true))
+  assert_eq(ecdsa_low_s_select_bound(47L, 33L, 67L), (20L, true))
+  assert_eq(ecdsa_low_s_select_bound(66L, 33L, 67L), (1L, true))
+
+  // BIP-66 DER short-form cursor guard
+  assert_eq(ecdsa_der_length_cursor_guard(70, 2, 32), (true, 34))
+  assert_eq(ecdsa_der_length_cursor_guard(70, 38, 32), (true, 70))
+  assert_eq(ecdsa_der_length_cursor_guard(70, 39, 32), (false, 39))
+  assert_eq(ecdsa_der_length_cursor_guard(70, 2, 0), (false, 2))
+  assert_eq(ecdsa_der_length_cursor_guard(200, 2, 128), (false, 2))
+  assert_eq(ecdsa_der_length_cursor_guard(-1, 0, 1), (false, 0))
+
+  // 4-bit CT window lookup bound
+  for b = 0UL; b < 256UL; b = b + 1UL {
+    assert_eq(ecdsa_ct_lookup_window_bound(b, 16UL), (true, b & 15UL))
+  }
+  assert_eq(ecdsa_ct_lookup_window_bound(255UL, 15UL), (false, 15UL))
+
+  // RFC 6979 retry-index ceiling fence
+  assert_eq(ecdsa_retry_idx_fence_guard(0L, 64L), (true, 1L))
+  assert_eq(ecdsa_retry_idx_fence_guard(63L, 64L), (true, 64L))
+  assert_eq(ecdsa_retry_idx_fence_guard(64L, 64L), (false, 64L))
+  assert_eq(ecdsa_retry_idx_fence_guard(-1L, 64L), (false, -1L))
+  assert_eq(ecdsa_retry_idx_fence_guard(0L, i64_max), (false, 0L))
+}

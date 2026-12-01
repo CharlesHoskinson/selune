@@ -1,0 +1,168 @@
+{
+  "generated": "2026-12-01T09:38:42.782Z",
+  "count": 22,
+  "items": [
+    {
+      "id": "ecdsa-adt-universal",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 1383,
+      "bytes": 400079
+    },
+    {
+      "id": "ecdsa-adt-universal",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 1383,
+      "bytes": 403029
+    },
+    {
+      "id": "ecdsa-smc-custody",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 1227,
+      "bytes": 282999
+    },
+    {
+      "id": "ecdsa-smc-custody",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 1227,
+      "bytes": 283324
+    },
+    {
+      "id": "ecdsa-projective-rcb",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 804,
+      "bytes": 185357
+    },
+    {
+      "id": "ecdsa-projective-rcb",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 804,
+      "bytes": 186246
+    },
+    {
+      "id": "ecdsa-verify-lows",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 764,
+      "bytes": 227517
+    },
+    {
+      "id": "ecdsa-verify-lows",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 764,
+      "bytes": 228646
+    },
+    {
+      "id": "ecdsa-assurance-lanes",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 760,
+      "bytes": 299569
+    },
+    {
+      "id": "ecdsa-assurance-lanes",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 760,
+      "bytes": 301115
+    },
+    {
+      "id": "schnorr-sigma-fork",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 929,
+      "bytes": 234328
+    },
+    {
+      "id": "schnorr-sigma-fork",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 929,
+      "bytes": 236204
+    },
+    {
+      "id": "bls-bilinear-pairing",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 851,
+      "bytes": 190679
+    },
+    {
+      "id": "bls-bilinear-pairing",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 851,
+      "bytes": 191395
+    },
+    {
+      "id": "conway-ledger-sts",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 816,
+      "bytes": 212137
+    },
+    {
+      "id": "conway-ledger-sts",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 816,
+      "bytes": 214166
+    },
+    {
+      "id": "conway-ratify-functor",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 621,
+      "bytes": 239517
+    },
+    {
+      "id": "conway-ratify-functor",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 621,
+      "bytes": 240501
+    },
+    {
+      "id": "ecdsa-adt-universal-counterfactual",
+      "overlay_id": "bypass-curve-equalizer",
+      "error_code": "ContradictoryWitness",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 1493,
+      "bytes": 440457
+    },
+    {
+      "id": "ecdsa-adt-universal-counterfactual",
+      "overlay_id": "bypass-curve-equalizer",
+      "error_code": "ContradictoryWitness",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 1493,
+      "bytes": 444202
+    },
+    {
+      "id": "ecdsa-smc-custody-counterfactual",
+      "overlay_id": "illegal-copy-k",
+      "error_code": "IllegalCopy",
+      "theme": "vellum",
+      "width": 1200,
+      "height": 1365,
+      "bytes": 327570
+    },
+    {
+      "id": "ecdsa-smc-custody-counterfactual",
+      "overlay_id": "illegal-copy-k",
+      "error_code": "IllegalCopy",
+      "theme": "midnight",
+      "width": 1200,
+      "height": 1365,
+      "bytes": 328357
+    }
+  ]
+}

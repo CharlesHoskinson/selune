@@ -17,6 +17,9 @@ This file follows the Linux Foundation Agentic AI Foundation `AGENTS.md` standar
 ./bin/selune mars self-test                 # Run native MoonBit MARS regression suite
 ./bin/selune wiki query "<topic>"           # Index-first query over optional llm-wiki/ + SIM.md
 ./bin/selune wiki lint                      # Deterministic wiki & SIM structural lint
+./bin/selune warden init                    # Initialize append-only WARDEN-LOG.md & print watcher brief
+./bin/selune warden tick --json             # Run pure-MoonBit Warden audit tick (hygiene/MARS/host)
+./bin/selune warden gate                    # Fail-closed gate on CRITICAL/HIGH Warden findings
 ./bin/selune agentic <subcommand>           # Semantic CLI (find, impact, context, propose, commit)
 ./bin/selune mcp --transport stdio          # Stateless MCP 2026-07-28 server (20 sorted tools)
 scripts/selune-init.sh --target <dir> --lang <moonbit|rust|typescript|python|go> --agent all
@@ -47,7 +50,16 @@ scripts/selune-init.sh --target <dir> --lang <moonbit|rust|typescript|python|go>
 - Use `Map([])` for empty maps, direct `Json` constructor matching (`String`, `Number`, `Object`, `Array`, `True`, `False`, `Null`), and UTF-8 encoding (`@utf8.encode`) before SHA-256 hashing.
 - Run offline hermetic checks with `moon test --frozen --deny-warn`.
 
-## 5. Key Files & Extensibility
+## 5. Session-Start Protocol: Launch Persistent Warden
+
+At the start of every multi-cell or long engineering session, launch one persistent, read-only **Warden** observer before dispatching parallel implementation workers:
+
+1. Run `./bin/selune warden init` to ensure `docs/warden/WARDEN-LOG.md` exists (append-safe; never overwrites prior entries) and obtain the canonical session-start brief.
+2. Start a persistent read-only Warden observer on a 5-minute schedule running `./bin/selune warden tick --json` (or `--append` to log deltas to `docs/warden/WARDEN-LOG.md`).
+3. Escalate any `CRITICAL` or `HIGH` finding (zero-Python leaks, attribution leaks, stale MARS `code_pin`s, `drop=0` vacuity, proof-mirror drift, host `STOP` or `/mnt/ai-scratch >= 80%`) to the coordinator immediately.
+4. Run `./bin/selune warden gate` before session freeze and promote recurring workflow fixes into `llm-wiki/SIM.md`. Full workflow: [`skills/warden/SKILL.md`](skills/warden/SKILL.md).
+
+## 6. Key Files & Extensibility
 
 - **Universal Agent Config:** `.mcp.json`, `.lsp.json`, `.claude-plugin/`, `plugins/antigravity/plugin.json`, `.agents/skills/selune/SKILL.md`
 - **Language & Library Adapters:** `plugins/language-adapters/`, `plugins/library-adapters/`, `schemas/selune-language-adapter.v1.schema.json`, `schemas/selune-library-adapter.v1.schema.json`, `libs/adapter/`

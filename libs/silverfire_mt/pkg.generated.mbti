@@ -1,0 +1,182 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/silverfire_mt"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_CHUNK_SIZE : Int32 = 16
+
+pub const DEFAULT_DEADLINE_MS : Int32 = 30000
+
+pub const MAX_CHUNK_SIZE : Int32 = 256
+
+pub const MAX_FRAME_BYTES : Int32 = 4194304
+
+pub const MAX_WORKERS : Int32 = 32
+
+pub const MSG_CHUNK_REQ : Int32 = 2
+
+pub const MSG_CHUNK_RESP : Int32 = 3
+
+pub const MSG_ERROR : Int32 = 5
+
+pub const MSG_READY : Int32 = 1
+
+pub const MSG_SHUTDOWN : Int32 = 4
+
+pub const SFMT_HEADER_BYTES : Int32 = 32
+
+pub const SFMT_MAGIC : UInt32 = 0x53464D54
+
+pub const SFMT_READY_PAYLOAD_BYTES : Int32 = 72
+
+pub const SFMT_VERSION : Int32 = 1
+
+pub const VERDICT_INVALID_ITEM : Int32 = 251
+
+pub const VERDICT_INVALID_SIG : Int32 = 1
+
+pub const VERDICT_MALFORMED_CRYPTO : Int32 = 2
+
+pub const VERDICT_NOT_LINKED_YET : Int32 = 250
+
+pub const VERDICT_OK : Int32 = 0
+
+pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
+
+pub fn decode_chunk_req_payload(Bytes, Int32) -> Result[Array[Bytes], MtBatchError]
+
+pub fn decode_chunk_resp_payload(Bytes, Int32, Int32) -> Result[Array[MtSlotVerdict], MtBatchError]
+
+pub fn decode_frame(Bytes) -> Result[SfmtFrame, MtBatchError]
+
+pub fn decode_header(Bytes) -> Result[SfmtHeader, MtBatchError]
+
+pub fn decode_ready_payload(Bytes) -> Result[SfmtReadyPayload, MtBatchError]
+
+pub fn decode_verify_triple_item(Bytes) -> Result[(Bytes, Bytes, Bytes), MtBatchError]
+
+pub fn encode_chunk_req_frame(UInt64, UInt32, Array[Bytes], Int32, Int32) -> Result[Bytes, MtBatchError]
+
+pub fn encode_chunk_req_payload(Array[Bytes], Int32, Int32) -> Result[Bytes, MtBatchError]
+
+pub fn encode_chunk_resp_frame(UInt64, UInt32, Int32, Array[MtSlotVerdict]) -> Result[Bytes, MtBatchError]
+
+pub fn encode_chunk_resp_payload(Array[MtSlotVerdict]) -> Result[Bytes, MtBatchError]
+
+pub fn encode_frame(Int32, UInt64, UInt32, Int32, Int32, Bytes) -> Result[Bytes, MtBatchError]
+
+pub fn encode_ready_payload(Int32, Int32, Bytes, Bytes) -> Result[Bytes, MtBatchError]
+
+pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
+
+pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
+
+pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict]) -> MtBatchReceipt
+
+pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn run_batch_serial_with_meta(MtOpKind, Array[Bytes], Int32, UInt64) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn sfmt_table_digest() -> Bytes
+
+pub fn validate_batch_config(MtBatchConfig, Bool) -> Result[(Int32, Int32, Int32), MtBatchError]
+
+pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError]
+
+pub fn warm_public_tables_and_digest() -> Bytes
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct MtBatchConfig {
+  workers : Int32
+  chunk_size : Int32
+  deadline_ms : Int32
+  worker_bin : String
+}
+pub fn MtBatchConfig::default(workers? : Int32, chunk_size? : Int32, deadline_ms? : Int32, worker_bin? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtBatchError {
+  InvalidConfig(String)
+  SpawnFailed(String)
+  HandshakeMismatch(String)
+  WorkerLost(Int32, Int32, Int32)
+  DeadlineExceeded(Int32)
+  ProtocolError(String)
+  Cancelled
+}
+pub impl Show for MtBatchError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtBatchReceipt {
+  workers_used : Int32
+  chunk_size : Int32
+  epoch : UInt64
+  item_count : Int32
+  first_error_slot : Int32
+  canonical_digest : Bytes
+  verdicts : Array[MtSlotVerdict]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtOpKind {
+  Sha256
+  Ed25519Verify
+  EcdsaSecp256k1Cip49
+  EcdsaSecp256k1Der
+  EcdsaP256Der
+  ConwayUtxoPrecheck
+}
+pub fn MtOpKind::from_wire_tag(UInt32) -> Self?
+pub fn MtOpKind::wire_tag(Self) -> UInt32
+
+pub struct MtPool {
+  // private fields
+}
+pub fn MtPool::cancel(Self) -> Unit
+pub fn MtPool::close(Self) -> Unit
+pub fn MtPool::is_open(Self) -> Bool
+pub fn MtPool::open(MtBatchConfig) -> Result[Self, MtBatchError]
+pub fn MtPool::run_batch(Self, MtOpKind, Array[Bytes], deadline_ms? : Int32) -> Result[MtBatchReceipt, MtBatchError]
+pub fn MtPool::worker_pids(Self) -> Array[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MtSlotVerdict {
+  slot : Int32
+  code : Int32
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfmtFrame {
+  header : SfmtHeader
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfmtHeader {
+  version : Int32
+  msg_type : Int32
+  epoch : UInt64
+  op_kind : UInt32
+  start_slot : Int32
+  item_count : Int32
+  payload_len : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfmtReadyPayload {
+  worker_id : Int32
+  pid : Int32
+  build_digest : Bytes
+  table_digest : Bytes
+}
+
+// Type aliases
+
+// Traits

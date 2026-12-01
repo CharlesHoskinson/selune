@@ -1,0 +1,17 @@
+---
+id: pre-audit-cag-gate-p0-catch
+root_cause: Shipping cryptographic implementations directly to external audit without an internal 36-gate CAG-01 to CAG-36 hard-gate pass risks leaking P0 encapsulation, edge-case loop, and fail-open custody defects
+opened: 2026-12-01
+aliases: 
+---
+# pre-audit-cag-gate-p0-catch
+
+Internal CAG-01 to CAG-36 pass caught fe9 unsafe raw array boundary (fixed via opaque Fe9 with 0 perf regression), inv_mod_odd_u256_public(0) infinite loop, and sign.mbt epoch/journal fail-open before 3-family audit
+
+## A1 | date=2026-12-01 | audit=v030-preaudit-cag | lane=crypto-assurance | model=selune-maintainer | state=deployed | recorded=2026-12-01T07:42 | deployed_at=2026-12-01T07:42 | written_at=2026-12-01T07:42 | commit=d7f5d8f
+- edit: Published 36-gate docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md and crypto-hard-gate-checklist.json (CAG-01 to CAG-36), skills/crypto-assurance/, ontology index in docs/audit-governance/audit-ontology.json, and permanent Warden WD-CAG-001 to WD-CAG-003 guards; fixed all 3 pre-audit P0 defects
+- why: Enforcing all 36 cryptographic hard gates internally ahead of external 3-family review catches critical arithmetic, encapsulation, and custody bugs with zero performance regression
+- predict: pre_audit_cag_p0_defects_escaped == 0
+- observed: 2026-12-01T07:42 | met | pre_audit_cag_p0_defects_escaped=0 | All 36 CAG-01 to CAG-36 gates verified in JSON and ontology; 3 genuine P0 defects (opaque Fe9 with 0 perf regression, inv_mod_odd_u256_public(0) loop, sign.mbt epoch/journal fail-open) closed before external audit | written_at=2026-12-01T07:42 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-warden-cag-milestones.txt
+- window: 24h
+- evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@9100ac5ef19239e1e11979262365ecdd70d130f091bd618d38553679b91eeb6f

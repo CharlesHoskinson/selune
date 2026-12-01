@@ -1,0 +1,594 @@
+///|
+/// Portable 4-target (`native`, `wasm`, `wasm-gc`, `js`) unit & security
+/// regression tests for `hoskinson/formal_bridge`.
+
+///|
+test "sha256 matches FIPS 180-4 vectors" {
+  assert_eq(
+    sha256_utf8_hex(""),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  assert_eq(
+    sha256_utf8_hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+}
+
+///|
+test "receipt canonical json and fail-closed verification" {
+  let digest = sha256_utf8_hex("target-source-v2")
+  let ok_receipt : ImplProofReceipt = {
+    obligation_id: "OB-1",
+    backend: LeanBvDecide,
+    status: Proved,
+    target_path: "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+    target_sha256: digest,
+    solver_version: "Lean (version 4.35.0)",
+    property_kind: "bv_functional_soundness",
+    counterexample_summary: "",
+    timestamp_utc: "2026-12-01T00:00:00Z",
+  }
+  assert_true(verify_impl_proof_receipt(ok_receipt, digest) is Ok(_))
+  let json1 = ok_receipt.to_canonical_json()
+  let json2 = ok_receipt.to_canonical_json()
+  assert_eq(json1, json2)
+  assert_true(str_contains(json1, "\"backend\":\"lean_bv_decide\""))
+  assert_true(str_contains(json1, "\"status\":\"proved\""))
+
+  // Reject SHA-256 mismatch, all-zero hash, malformed/uppercase hash, empty version
+  assert_true(
+    verify_impl_proof_receipt(ok_receipt, sha256_utf8_hex("other")) is Err(_),
+  )
+  let zero_hash = "0000000000000000000000000000000000000000000000000000000000000000"
+  let zero_receipt : ImplProofReceipt = { ..ok_receipt, target_sha256: zero_hash }
+  assert_true(verify_impl_proof_receipt(zero_receipt, zero_hash) is Err(_))
+  assert_true(verify_impl_proof_receipt(ok_receipt, "deadbeef") is Err(_))
+  let empty_ver : ImplProofReceipt = { ..ok_receipt, solver_version: "   " }
+  assert_true(verify_impl_proof_receipt(empty_ver, digest) is Err(_))
+
+  // Reject Refuted, Unsupported, ToolUnavailable, BudgetExceeded (fail-closed)
+  assert_true(
+    verify_impl_proof_receipt(
+      { ..ok_receipt, status: Refuted("ce") },
+      digest,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_impl_proof_receipt(
+      { ..ok_receipt, status: Unsupported("opaque call") },
+      digest,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_impl_proof_receipt(
+      tool_unavailable_receipt(
+        "OB-2",
+        Cbmc,
+        "kernel.c",
+        digest,
+        "c_bounded_model_check",
+        "cbmc missing",
+        "2026-12-01T00:00:00Z",
+      ),
+      digest,
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_impl_proof_receipt(
+      { ..ok_receipt, status: BudgetExceeded("timeout") },
+      digest,
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "lean emitter emits #print axioms and axiom auditor enforces L3 vs L2" {
+  let ob32 = make_ct_select_bv_obligation(32, "GEN-32", "fixtures/ct32.lean")
+  let src32 = emit_lean_bv_file(ob32)
+  assert_true(str_contains(src32, "BitVec 32"))
+  assert_true(str_contains(src32, "#print axioms ct_select_bv32_sound"))
+  assert_true(!str_contains(src32, "import Std.Tactic.BVDecide"))
+
+  let ob256 = make_add_carry_bv_obligation(256, "GEN-256", "fixtures/adc256.lean")
+  let src256 = emit_lean_bv_file(ob256)
+  assert_true(str_contains(src256, "import Std.Tactic.BVDecide"))
+  assert_true(str_contains(src256, "#print axioms add_carry_bv256_exact"))
+
+  // Kernel-only axioms => Proved at L3
+  let (st_l3, _, lvl_l3, ax_l3) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "'demo_thm' depends on axioms: [propext, Classical.choice, Quot.sound]\n",
+    "",
+    "demo_thm",
+  )
+  assert_eq(st_l3, Proved)
+  assert_eq(lvl_l3, L3)
+  assert_true(ax_l3.is_kernel_only_l3())
+
+  // Zero axioms => Proved at L3
+  let (st_zero, _, lvl_zero, ax_zero) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "'demo_thm' does not depend on any axioms\n",
+    "",
+    "demo_thm",
+  )
+  assert_eq(st_zero, Proved)
+  assert_eq(lvl_zero, L3)
+  assert_true(ax_zero.is_kernel_only_l3())
+
+  // Native bv_decide axiom => capped at L2 (NEVER L3!)
+  let (st_bv, _, lvl_bv, ax_bv) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "'demo_thm' depends on axioms: [propext, Classical.choice, Quot.sound, demo_thm._native.bv_decide.ax_1_5]\n",
+    "",
+    "demo_thm",
+  )
+  assert_eq(st_bv, Proved)
+  assert_eq(lvl_bv, L2)
+  assert_true(ax_bv.has_native_bv_axiom)
+  assert_true(!ax_bv.is_kernel_only_l3())
+
+  // sorryAx => Refuted
+  let (st_sorry, _, _, _) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "'demo_thm' depends on axioms: [propext, sorryAx, Quot.sound]\n",
+    "",
+    "demo_thm",
+  )
+  assert_true(st_sorry is Refuted(_))
+
+  // Untrusted custom axiom => Refuted
+  let (st_custom, _, _, _) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "'demo_thm' depends on axioms: [propext, my_fake_axiom]\n",
+    "",
+    "demo_thm",
+  )
+  assert_true(st_custom is Refuted(_))
+
+  // Missing #print axioms output => fail-closed Refuted
+  let (st_missing_ax, _, _, _) = parse_lean_output_with_axioms(
+    0,
+    false,
+    "",
+    "",
+    "demo_thm",
+  )
+  assert_true(st_missing_ax is Refuted(_))
+}
+
+///|
+test "llvm ir ct analyzer accepts closed-subset read-only fe9_eq_mask" {
+  let clean_ir =
+    #|define dso_local i64 @sf_fe9_eq_mask(ptr nofree noundef readonly captures(none) %0, ptr nofree noundef readonly captures(none) %1) {
+    #|  %3 = load i64, ptr %0, align 8, !tbaa !16
+    #|  %4 = load i64, ptr %1, align 8, !tbaa !16
+    #|  %5 = getelementptr inbounds nuw i8, ptr %0, i64 8
+    #|  %6 = load i64, ptr %5, align 8, !tbaa !16
+    #|  %7 = getelementptr inbounds nuw i8, ptr %1, i64 8
+    #|  %8 = load i64, ptr %7, align 8, !tbaa !16
+    #|  %9 = icmp ne i64 %3, %4
+    #|  %10 = icmp ne i64 %6, %8
+    #|  %11 = or i1 %9, %10
+    #|  %12 = xor i1 %11, true
+    #|  %13 = sext i1 %12 to i64
+    #|  ret i64 %13
+    #|}
+  let res = analyze_llvm_ir_ct(clean_ir, "sf_fe9_eq_mask", [0, 1])
+  assert_true(res.is_clean())
+  assert_eq(res.violations.length(), 0)
+  assert_eq(res.unsupported_reasons.length(), 0)
+  // Soundness check: loads MUST NOT emit `(= r_3_a r_3_b)` in SMT!
+  assert_true(!str_contains(res.smt2_query, "(= r_3_a r_3_b)"))
+  assert_true(!str_contains(res.smt2_query, "(= r_4_a r_4_b)"))
+  assert_true(str_contains(res.smt2_query, "(set-logic QF_BV)"))
+  assert_true(str_contains(res.smt2_query, "(check-sat)"))
+}
+
+///|
+test "llvm ir ct analyzer detects all 3 CT leak classes" {
+  let ir_br =
+    #|define i64 @leak_branch(i64 %secret, i64 %pub) {
+    #|entry:
+    #|  %t = and i64 %secret, 1
+    #|  %cond = icmp eq i64 %t, 0
+    #|  br i1 %cond, label %then, label %else
+    #|then:
+    #|  ret i64 %pub
+    #|else:
+    #|  ret i64 0
+    #|}
+  let r_br = analyze_llvm_ir_ct(ir_br, "leak_branch", [0])
+  assert_true(!r_br.is_clean())
+  assert_eq(r_br.violations.length(), 1)
+  assert_eq(r_br.violations[0].kind, SecretDependentBranch)
+
+  let ir_gep =
+    #|define i64 @leak_gep(i64 %secret, ptr %table) {
+    #|entry:
+    #|  %idx = and i64 %secret, 15
+    #|  %slot = getelementptr inbounds [8 x i8], ptr %table, i64 %idx
+    #|  %val = load i64, ptr %slot, align 8
+    #|  ret i64 %val
+    #|}
+  let r_gep = analyze_llvm_ir_ct(ir_gep, "leak_gep", [0])
+  assert_true(!r_gep.is_clean())
+  assert_eq(r_gep.violations.length(), 1)
+  assert_eq(r_gep.violations[0].kind, SecretDependentMemoryAddress)
+
+  let ir_div =
+    #|define i64 @leak_div_pub(i64 %secret, i64 %pub_a, i64 %pub_b) {
+    #|entry:
+    #|  %d = or i64 %pub_b, 1
+    #|  %q = udiv i64 %pub_a, %d
+    #|  %out = xor i64 %q, %secret
+    #|  ret i64 %out
+    #|}
+  let r_div = analyze_llvm_ir_ct(ir_div, "leak_div_pub", [0])
+  assert_true(!r_div.is_clean())
+  assert_eq(r_div.violations.length(), 1)
+  assert_eq(r_div.violations[0].kind, VariableTimeDivision)
+}
+
+///|
+test "llvm ir ct analyzer fails closed on opaque-call, alias, indirectbr, garbage-ir, and bad secrets" {
+  // Attack 1 (C-opaque-call): secret passed to unmodeled external function call
+  let ir_opaque_call =
+    #|define i64 @atk_opaque_call(i64 %secret) {
+    #|entry:
+    #|  %r = call i64 @external_leaky_helper(i64 %secret)
+    #|  ret i64 %r
+    #|}
+  let r_call = analyze_llvm_ir_ct(ir_opaque_call, "atk_opaque_call", [0])
+  assert_true(!r_call.is_supported())
+  assert_true(!r_call.is_clean())
+  assert_eq(r_call.smt2_query, "")
+
+  // Attack 2 (D-alias): store secret via ptr %a, load via potentially-aliasing ptr %b, branch!
+  let ir_alias =
+    #|define i64 @atk_alias(ptr %a, ptr %b, i64 %secret) {
+    #|entry:
+    #|  store i64 %secret, ptr %a, align 8
+    #|  %v = load i64, ptr %b, align 8
+    #|  %c = icmp eq i64 %v, 0
+    #|  br i1 %c, label %t, label %f
+    #|t:
+    #|  ret i64 1
+    #|f:
+    #|  ret i64 0
+    #|}
+  let r_alias = analyze_llvm_ir_ct(ir_alias, "atk_alias", [2])
+  assert_true(!r_alias.is_supported())
+  assert_true(!r_alias.is_clean())
+  assert_true(r_alias.unsupported_reasons.length() >= 2)
+  assert_eq(r_alias.smt2_query, "")
+
+  // Attack 3 (D-indirectbr): indirect branch jump table
+  let ir_indirectbr =
+    #|define i64 @atk_indirectbr(i64 %secret, ptr %target) {
+    #|entry:
+    #|  indirectbr ptr %target, [label %a, label %b]
+    #|a:
+    #|  ret i64 %secret
+    #|b:
+    #|  ret i64 0
+    #|}
+  let r_ind = analyze_llvm_ir_ct(ir_indirectbr, "atk_indirectbr", [0])
+  assert_true(!r_ind.is_supported())
+  assert_true(!r_ind.is_clean())
+  assert_eq(r_ind.smt2_query, "")
+
+  // Attack 4 (D-garbage-ir): garbage text, unknown opcode, empty body, unterminated body, vector op, cyclic phi
+  let r_garb1 = analyze_llvm_ir_ct("!!! total garbage text !!!", "foo", [0])
+  assert_true(!r_garb1.is_supported())
+  assert_eq(r_garb1.smt2_query, "")
+
+  let r_garb2 = analyze_llvm_ir_ct(
+    "define i64 @g(i64 %0) {\n  %1 = nonsense_opcode i64 %0, 1\n  ret i64 %1\n}",
+    "g",
+    [0],
+  )
+  assert_true(!r_garb2.is_supported())
+  assert_eq(r_garb2.smt2_query, "")
+
+  let r_empty = analyze_llvm_ir_ct("define i64 @empty(i64 %0) {\n}", "empty", [0])
+  assert_true(!r_empty.is_supported())
+  assert_eq(r_empty.smt2_query, "")
+
+  let r_unclosed = analyze_llvm_ir_ct("define i64 @unclosed(i64 %0) {\n  ret i64 %0\n", "unclosed", [0])
+  assert_true(!r_unclosed.is_supported())
+  assert_eq(r_unclosed.smt2_query, "")
+
+  let r_vec = analyze_llvm_ir_ct(
+    "define i64 @vec_fn(ptr %0) {\n  %1 = load <16 x i8>, ptr %0\n  ret i64 0\n}",
+    "vec_fn",
+    [0],
+  )
+  assert_true(!r_vec.is_supported())
+  assert_eq(r_vec.smt2_query, "")
+
+  let r_cyc = analyze_llvm_ir_ct(
+    "define i64 @loop_phi(i64 %0) {\nentry:\n  br label %loop\nloop:\n  %i = phi i64 [ 0, %entry ], [ %next, %loop ]\n  %next = add i64 %i, 1\n  %done = icmp eq i64 %next, 32\n  br i1 %done, label %exit, label %loop\nexit:\n  ret i64 %0\n}",
+    "loop_phi",
+    [0],
+  )
+  assert_true(!r_cyc.is_supported())
+  assert_eq(r_cyc.smt2_query, "")
+
+  // Empty and out-of-range secret_param_indices must fail closed
+  let clean_min = "define i64 @clean(i64 %0, i64 %1) {\n  %2 = xor i64 %0, %1\n  ret i64 %2\n}"
+  assert_true(!analyze_llvm_ir_ct(clean_min, "clean", []).is_supported())
+  assert_true(!analyze_llvm_ir_ct(clean_min, "clean", [-1]).is_supported())
+  assert_true(!analyze_llvm_ir_ct(clean_min, "clean", [2]).is_supported())
+  assert_true(analyze_llvm_ir_ct(clean_min, "clean", [0]).is_clean())
+}
+
+///|
+test "external backend command builders and fail-closed parsers" {
+  let cbmc_cmd = build_external_command(Cbmc, "fe9.c", "fe9_mul", ["--unwind", "10"])
+  assert_eq(cbmc_cmd[0], "cbmc")
+  assert_true(cbmc_cmd.contains("--unsigned-overflow-check"))
+  let (cbmc_ok, _) = parse_external_backend_output(Cbmc, 0, false, "VERIFICATION SUCCESSFUL\n", "")
+  assert_eq(cbmc_ok, Proved)
+  let (cbmc_inc, _) = parse_external_backend_output(Cbmc, 0, false, "done\n", "")
+  assert_true(cbmc_inc is Refuted(_))
+
+  let (bin_ok, _) = parse_external_backend_output(BinsecRel, 0, false, "Program status is : secure\n", "")
+  assert_eq(bin_ok, Proved)
+  let (bin_bad, _) = parse_external_backend_output(BinsecRel, 0, false, "Program status is : insecure\n", "")
+  assert_true(bin_bad is Refuted(_))
+
+  let (cl_ok, _) = parse_external_backend_output(CryptoLine, 0, false, "Verification result: true\n", "")
+  assert_eq(cl_ok, Proved)
+  let (saw_ok, _) = parse_external_backend_output(Saw, 0, false, "Proof succeeded!\n", "")
+  assert_eq(saw_ok, Proved)
+  let (bz_ok, _) = parse_external_backend_output(Bitwuzla, 0, false, "unsat\n", "")
+  assert_eq(bz_ok, Proved)
+}
+
+///|
+test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
+  let p_lean = "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean"
+  let p_c = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+  let p_neg_lean = "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean"
+  let p_neg_c = "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c"
+
+  let h_lean = sha256_utf8_hex("real-lean-bytes")
+  let h_c = sha256_utf8_hex("real-c-bytes")
+  let h_neg_lean = sha256_utf8_hex("real-neg-lean-bytes")
+  let h_neg_c = sha256_utf8_hex("real-neg-c-bytes")
+
+  let disk_map : Map[String, String] = Map([
+    (p_lean, h_lean),
+    (p_c, h_c),
+    (p_neg_lean, h_neg_lean),
+    (p_neg_c, h_neg_c),
+  ])
+  let resolver = fn(path : String) -> Result[String, String] {
+    match disk_map.get(path) {
+      Some(h) => Ok(h)
+      None => Err("file not found: \{path}")
+    }
+  }
+
+  let valid_bundle : ImplReceiptBundle = {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: "2026-12-01T00:00:00Z",
+    tool_probes: [
+      { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
+      { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },
+      { tool: "cbmc", backend: Cbmc, binary: "cbmc", available: false, version: "" },
+    ],
+    positive_proofs: [
+      {
+        evidence_level: L3,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: false,
+        axioms_audit: "kernel-only: [propext, Classical.choice, Quot.sound]",
+        receipt: {
+          obligation_id: "POS-LEAN",
+          backend: LeanBvDecide,
+          status: Proved,
+          target_path: p_lean,
+          target_sha256: h_lean,
+          solver_version: "Lean 4.35.0",
+          property_kind: "bv_functional_soundness",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "POS-LLVM",
+          backend: LlvmCtSmt,
+          status: Proved,
+          target_path: p_c,
+          target_sha256: h_c,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_kernel_model",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+    ],
+    negative_controls: [
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: false,
+        axioms_audit: "missing",
+        receipt: {
+          obligation_id: "NEG-LEAN",
+          backend: LeanBvDecide,
+          status: Refuted("counterexample"),
+          target_path: p_neg_lean,
+          target_sha256: h_neg_lean,
+          solver_version: "Lean 4.35.0",
+          property_kind: "bv_negative_control",
+          counterexample_summary: "c = 1#64",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: true,
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "NEG-LLVM",
+          backend: LlvmCtSmt,
+          status: Refuted("secret_dependent_branch"),
+          target_path: p_neg_c,
+          target_sha256: h_neg_c,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_negative_control",
+          counterexample_summary: "sat counterexample",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+    ],
+    external_backend_probes: [
+      {
+        evidence_level: L2,
+        expected_outcome: "tool_unavailable_or_verified",
+        upgradable_to_l3: false,
+        ir_only: true,
+        axioms_audit: "",
+        receipt: tool_unavailable_receipt(
+          "EXT-CBMC",
+          Cbmc,
+          p_c,
+          h_c,
+          "c_bounded_model_check",
+          "cbmc absent",
+          "2026-12-01T00:00:00Z",
+        ),
+      },
+    ],
+  }
+
+  let valid_json = valid_bundle.to_canonical_json()
+  let summary = match verify_receipt_bundle_with_hashes(valid_json, resolver) {
+    Ok(s) => s
+    Err(e) => fail("expected valid bundle to verify, got: \{e}")
+  }
+  assert_eq(summary.lean_l3_proved, 1)
+  assert_eq(summary.llvm_ct_l2_proved, 1)
+  assert_eq(summary.disk_hashes_verified, 5)
+
+  // 1. 1-byte target mutation on disk => REJECTED!
+  let mutated_resolver = fn(path : String) -> Result[String, String] {
+    if path == p_c {
+      Ok(sha256_utf8_hex("real-c-bytes-mutated-1-byte"))
+    } else {
+      resolver(path)
+    }
+  }
+  assert_true(verify_receipt_bundle_with_hashes(valid_json, mutated_resolver) is Err(_))
+
+  // 2. Missing / forged disk path => REJECTED!
+  let missing_resolver = fn(_path : String) -> Result[String, String] {
+    Err("file not found")
+  }
+  assert_true(verify_receipt_bundle_with_hashes(valid_json, missing_resolver) is Err(_))
+
+  // 3. SMT/LLVM-IR proof dishonestly upgraded to L3 => REJECTED!
+  let smt_l3_bundle : ImplReceiptBundle = {
+    ..valid_bundle,
+    positive_proofs: [
+      valid_bundle.positive_proofs[0],
+      { ..valid_bundle.positive_proofs[1], evidence_level: L3 },
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_with_hashes(smt_l3_bundle.to_canonical_json(), resolver)
+    is Err(_),
+  )
+
+  // 4. Lean proof with native bv_decide axiom dishonestly stamped L3 => REJECTED!
+  let native_ax_l3 : ImplReceiptBundle = {
+    ..valid_bundle,
+    positive_proofs: [
+      {
+        ..valid_bundle.positive_proofs[0],
+        axioms_audit: "native-bv-L2: [propext, thm._native.bv_decide.ax_1_5]",
+      },
+      valid_bundle.positive_proofs[1],
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_with_hashes(native_ax_l3.to_canonical_json(), resolver)
+    is Err(_),
+  )
+
+  // 5. Path traversal `../` => REJECTED!
+  let trav_bundle : ImplReceiptBundle = {
+    ..valid_bundle,
+    positive_proofs: [
+      {
+        ..valid_bundle.positive_proofs[0],
+        receipt: {
+          ..valid_bundle.positive_proofs[0].receipt,
+          target_path: "../outside.lean",
+        },
+      },
+      valid_bundle.positive_proofs[1],
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_with_hashes(trav_bundle.to_canonical_json(), resolver)
+    is Err(_),
+  )
+
+  // 6. Zeroed hash => REJECTED!
+  let z64 = "0000000000000000000000000000000000000000000000000000000000000000"
+  let zero_bundle : ImplReceiptBundle = {
+    ..valid_bundle,
+    positive_proofs: [
+      {
+        ..valid_bundle.positive_proofs[0],
+        receipt: { ..valid_bundle.positive_proofs[0].receipt, target_sha256: z64 },
+      },
+      valid_bundle.positive_proofs[1],
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_with_hashes(zero_bundle.to_canonical_json(), resolver)
+    is Err(_),
+  )
+
+  // 7. Duplicate obligation_id cross-obligation replay => REJECTED!
+  let dup_bundle : ImplReceiptBundle = {
+    ..valid_bundle,
+    external_backend_probes: [
+      {
+        ..valid_bundle.external_backend_probes[0],
+        receipt: {
+          ..valid_bundle.external_backend_probes[0].receipt,
+          obligation_id: "POS-LEAN",
+        },
+      },
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_with_hashes(dup_bundle.to_canonical_json(), resolver)
+    is Err(_),
+  )
+}

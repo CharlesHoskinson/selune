@@ -1592,3 +1592,79 @@ test "gap43_51_52_s16_context_pack_staleness_hmac_universal_fencing_and_sim_wiri
 
   ignore(rmtree(tmp))
 }
+
+///|
+test "dreamscape sync argv builder, flexible --state-dir ordering, and read-only guard" {
+  let sd = "/tmp/selune-cli-ds-state"
+  let p_before = parse_cli_argv([
+    "--state-dir", sd, "dreamscape", "sync", "--workspace", "ws-ecdsa",
+    "--cell-id", "cell-04", "--wave", "wave-1", "--status", "passed",
+    "--artifact", "libs/cli/cli.mbt", "--receipt", "sha256:abcd",
+    "--timestamp", "1700000001234", "--summary", "verified", "--hydrate",
+  ]).unwrap()
+  let p_between = parse_cli_argv([
+    "dreamscape", "--state-dir=" + sd, "sync", "--workspace", "ws-ecdsa",
+    "--cell-id", "cell-04", "--wave", "wave-1", "--status", "passed",
+    "--artifact", "libs/cli/cli.mbt", "--receipt", "sha256:abcd",
+    "--timestamp", "1700000001234", "--summary", "verified", "--hydrate",
+  ]).unwrap()
+  let p_after = parse_cli_argv([
+    "dreamscape", "sync", "--workspace", "ws-ecdsa", "--cell-id", "cell-04",
+    "--wave", "wave-1", "--status", "passed", "--artifact", "libs/cli/cli.mbt",
+    "--receipt", "sha256:abcd", "--timestamp", "1700000001234", "--summary",
+    "verified", "--state-dir", sd, "--hydrate",
+  ]).unwrap()
+  assert_eq(p_before.cmd, "dreamscape")
+  assert_eq(p_before.sub_cmd, "sync")
+  assert_eq(p_before.state_dir, Some(sd))
+  assert_eq(p_between.state_dir, Some(sd))
+  assert_eq(p_after.state_dir, Some(sd))
+  assert_eq(p_before.workspace, Some("ws-ecdsa"))
+  assert_eq(p_before.cell_id, Some("cell-04"))
+  assert_eq(p_before.wave, Some("wave-1"))
+  assert_eq(p_before.sync_status, Some("passed"))
+  assert_eq(p_before.artifacts, ["libs/cli/cli.mbt"])
+  assert_eq(p_before.receipts, ["sha256:abcd"])
+  assert_eq(p_before.timestamp_ms, Some(1700000001234L))
+  assert_eq(p_before.summary, Some("verified"))
+  assert_true(p_before.hydrate)
+
+  let argv = build_dreamscape_sync_argv(
+    ["/usr/local/bin/dreamscape"],
+    "ws-ecdsa",
+    "cell-04",
+    wave="wave-1",
+    status="passed",
+    artifacts=["libs/cli/cli.mbt"],
+    receipts=["sha256:abcd"],
+    timestamp_ms=Some(1700000001234L),
+    summary=Some("verified"),
+    state_dir=Some(sd),
+    hydrate=true,
+    mount=Some("/mnt/ai-scratch"),
+  )
+  assert_eq(argv, [
+    "/usr/local/bin/dreamscape", "--state-dir", sd, "sync", "--workspace",
+    "ws-ecdsa", "--cell-id", "cell-04", "--wave", "wave-1", "--status",
+    "passed", "--artifact", "libs/cli/cli.mbt", "--receipt", "sha256:abcd",
+    "--timestamp", "1700000001234", "--summary", "verified", "--hydrate",
+    "--mount", "/mnt/ai-scratch", "--json",
+  ])
+
+  // `--read-only` must block `dreamscape sync` mutation fail-closed!
+  let (ro_code, ro_out) = dispatch_cli([
+    "--read-only", "dreamscape", "sync", "--workspace", "ws-ecdsa",
+    "--cell-id", "cell-04",
+  ])
+  assert_eq(ro_code, 1)
+  assert_true(ro_out.contains("read_only_mode_mutation_forbidden"))
+
+  // Post-commit hook is a pure no-op when no Dreamscape workspace is configured.
+  let orig = jobj([("commit_sha", jstr("deadbeef")), ("ok", jbool(true))])
+  if get_env_opt("DREAMSCAPE_SYNC_WORKSPACE") is None {
+    let unchanged = maybe_sync_dreamscape_after_commit(
+      "cand:sha256:0001", orig, None, None, None, false, None,
+    )
+    assert_eq(pretty_json(unchanged), pretty_json(orig))
+  }
+}

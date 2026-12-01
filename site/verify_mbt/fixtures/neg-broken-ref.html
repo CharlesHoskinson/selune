@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <title>Negative Control 5: Broken SVG Reference</title>
+</head>
+<body>
+  <div class="svg-viewport">
+    <svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 240 80" width="240" height="80" data-sf-reflow="1" aria-labelledby="missing-title-id">
+      <title>Broken Reference Diagram</title>
+      <line x1="20" y1="40" x2="180" y2="40" stroke="#ffffff" stroke-width="2" marker-end="url(#missing-marker)"/>
+      <text x="20" y="25" font-size="14" fill="#f8fafc">Dangling Ref</text>
+    </svg>
+  </div>
+</body>
+</html>

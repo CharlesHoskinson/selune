@@ -1,0 +1,23 @@
+pkgtype(kind: "library")
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_core" @ccore,
+  "hoskinson/agentic_crypto_codec" @ccodec,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+  "hoskinson/agentic_crypto_execution" @cexec,
+  "hoskinson/agentic_crypto_store" @cstore,
+  "hoskinson/agentic_crypto_vm" @cvm,
+  "hoskinson/selune_cardano_conway/kernels" @ck,
+}
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_core" @ccore,
+  "hoskinson/agentic_crypto_codec" @ccodec,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+  "hoskinson/agentic_crypto_execution" @cexec,
+  "hoskinson/agentic_crypto_store" @cstore,
+  "hoskinson/agentic_crypto_vm" @cvm,
+} for "test"

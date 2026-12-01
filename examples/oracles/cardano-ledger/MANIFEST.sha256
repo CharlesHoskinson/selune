@@ -1,0 +1,54 @@
+# Upstream Oracle Manifest: IntersectMBO/cardano-ledger (Conway Era)
+# Upstream repository: https://github.com/IntersectMBO/cardano-ledger
+# Pinned commit SHA: 1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0
+# License: Apache-2.0 (verbatim conway/LICENSE and conway/NOTICE preserved)
+# Verification: (cd examples/oracles/cardano-ledger && grep -v '^#' MANIFEST.sha256 | sha256sum -c -)
+#
+# Upstream URLs:
+#   conway/LICENSE -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/LICENSE
+#   conway/NOTICE -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/NOTICE
+#   conway/rules/Bbody.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Bbody.hs
+#   conway/rules/Cert.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Cert.hs
+#   conway/rules/Certs.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Certs.hs
+#   conway/rules/Deleg.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Deleg.hs
+#   conway/rules/Enact.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Enact.hs
+#   conway/rules/Epoch.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Epoch.hs
+#   conway/rules/Gov.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Gov.hs
+#   conway/rules/GovCert.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/GovCert.hs
+#   conway/rules/Ledger.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Ledger.hs
+#   conway/rules/Pool.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Pool.hs
+#   conway/rules/Ratify.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Ratify.hs
+#   conway/rules/Utxo.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Utxo.hs
+#   conway/rules/Utxos.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Utxos.hs
+#   conway/rules/Utxow.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Utxow.hs
+#   conway/imp/CertsSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/CertsSpec.hs
+#   conway/imp/EnactSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/EnactSpec.hs
+#   conway/imp/GovSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/GovSpec.hs
+#   conway/imp/LedgerSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/LedgerSpec.hs
+#   conway/imp/RatifySpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/RatifySpec.hs
+#   conway/imp/UtxoSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/UtxoSpec.hs
+#   conway/imp/UtxowSpec.hs -> https://raw.githubusercontent.com/IntersectMBO/cardano-ledger/1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0/eras/conway/impl/testlib/Test/Cardano/Ledger/Conway/Imp/UtxowSpec.hs
+#
+0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594  conway/LICENSE
+58721f8b6ca67f0fcbe1cd739b384fec3126a35f7d79951aedaa2bc3863a3162  conway/NOTICE
+c071a2476422cea1834b8e0fa37b4441982f32219007a56a04581af7bfeb683b  conway/rules/Bbody.hs
+de8d9f7c6bedd27e1bd3b9f3655fc8e50988657aa0275e05f87214910f614d4c  conway/rules/Cert.hs
+d52be44293f43b62525450042eeacb3b3e4b146736aff77b56d5e9e6e743b82f  conway/rules/Certs.hs
+7480625a944bd29764fe13ad35c38e154966040707b23bd3b4cfb245e13a0f76  conway/rules/Deleg.hs
+b3b5fd8d8d82372af7e1d0ebaa3c3b000f96ce77d87364342fc117b702123d05  conway/rules/Enact.hs
+619d9553cc57d6d62e46343e90ee2ceb0c85a3f86d7fa16a937f10057a33ca1e  conway/rules/Epoch.hs
+1856ca58c758a9cebaf8383f1c4aaf73f77f9ffdd628d3334f4a936ea808cb5e  conway/rules/Gov.hs
+54ba091ec5d620798f7c54535d2d9cbdc4200732750e46344a2c8795349e6a42  conway/rules/GovCert.hs
+042d0a1dba0367183c2c433d4a54715b5c26b8e0ac5b55b79780bb8365a00969  conway/rules/Ledger.hs
+5593734bfaff468a10f5e434ba2b7229a65bcabc29aac5f85bbe0b8ea1935e72  conway/rules/Pool.hs
+715376c04ae980e884d219f86f1ada893c98b84dedcea58f1a93085cefbd045a  conway/rules/Ratify.hs
+118321db92afa6a55f3b8d7debba1771764faa67c2dbe4d80f607b1ff7f6a42a  conway/rules/Utxo.hs
+af32f7740cef782e64722b2895015b7594b156eb00d03e88e74dd35e87b11c3f  conway/rules/Utxos.hs
+4eeea66c6e80cd9e4ee4c4c97ae122550bd04cb7631c6dc7f954d449a8dfca99  conway/rules/Utxow.hs
+170dd3d84d3558fe779b7be59ea2bfaf2c8c55f7cab79402050dc2982a3ef72a  conway/imp/CertsSpec.hs
+f85987517bc739ddf8a372408697306d9543cfd22648bd14fccf7f223ba4af66  conway/imp/EnactSpec.hs
+fb67dc3db63813f96edcff6166e3facc0f1f6367590a6300085534e7c922f1f6  conway/imp/GovSpec.hs
+64a668bb7812d0060044092ee21f5871cad0b5749bd72954d70fd397b9fd6ad0  conway/imp/LedgerSpec.hs
+8e28d4b4becc4ed48e10f7c1281d172c2d7f5f26dd83977f5215ebe86cab1ac3  conway/imp/RatifySpec.hs
+3452152cd54a707cf64ed24c3174b649bc5375f740418f0ae53e0496199b4f88  conway/imp/UtxoSpec.hs
+383c09e615d8f10853f3d8c58772f9a6c68311b5099ccbd4bc1a54e32bb0e9c9  conway/imp/UtxowSpec.hs

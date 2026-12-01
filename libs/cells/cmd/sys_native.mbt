@@ -283,6 +283,9 @@ fn cell_err_to_string(e : @cells.CellError) -> String {
     @cells.TreeMismatch(expected~, actual~) => "TreeMismatch(" + expected + " != " + actual + ")"
     @cells.UnmanagedWorktreeProtected(path~) => "UnmanagedWorktreeProtected(" + path + ")"
     @cells.LiveCellsActive(s) => "LiveCellsActive(" + s + ")"
+    @cells.UnsafeSystemdArg(reason~) => "UnsafeSystemdArg(" + reason + ")"
+    @cells.UnsafeRmCommand(reason~) => "UnsafeRmCommand(" + reason + ")"
+    @cells.InvalidScratchAccounting(reason~) => "InvalidScratchAccounting(" + reason + ")"
     @cells.UsageError(s) => "UsageError(" + s + ")"
   }
 }

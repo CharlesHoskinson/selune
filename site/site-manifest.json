@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "doc_pages": [
+    "index.html",
+    "tools.html",
+    "architecture.html",
+    "verification.html",
+    "mars.html",
+    "selunecraft.html"
+  ],
+  "js_modules": [
+    "js/site.js",
+    "data/catalog.js",
+    "play/atlas.js",
+    "play/audio.js",
+    "play/webgl.js",
+    "play/main.js",
+    "play/selunecraft_mbt.mjs",
+    "ecdsa-lab/ecdsa-lab.js",
+    "ecdsa-lab/ecdsa_mbt.mjs"
+  ],
+  "required_assets": [
+    "index.html",
+    "tools.html",
+    "architecture.html",
+    "verification.html",
+    "mars.html",
+    "selunecraft.html",
+    "selunecraft-launcher.html",
+    "css/site.css",
+    "js/site.js",
+    "data/catalog.js",
+    "assets/01-selune-hero-emblem.png",
+    "assets/02-selune-constellation-architecture.png",
+    "assets/03-selune-lunar-cell-lifecycle.png",
+    "assets/04-selune-design-system-sheet.png",
+    "assets/five-pillars-01-five-pillars-intersection.png",
+    "assets/five-pillars-02-change-lifecycle-architecture.png",
+    "assets/five-pillars-03-assurance-and-identity-prism.png",
+    "assets/five-pillars-04-trust-boundary-matrix.png",
+    "assets/selunecraft-logo.png",
+    "assets/selunecraft-icon.png",
+    "play/index.html",
+    "play/selunecraft_mbt.mjs"
+  ],
+  "labs": {
+    "auto_discover": true,
+    "exclude_dirs": [
+      "verify_mbt",
+      "play",
+      "mars-3d"
+    ],
+    "entries": [
+      "ecdsa-lab/index.html"
+    ],
+    "min_contrast": 4.5
+  }
+}

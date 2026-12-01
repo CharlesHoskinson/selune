@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Selûne ECDSA Lab — secp256k1 and P-256 from specification to evidence</title>
+  <meta name="description" content="An interactive laboratory for ECDSA on secp256k1 and P-256: the six-gate workflow, a toy curve with complete projective formulas, RFC 6979 signing step by step, nonce-reuse and prehashed-forgery attacks, malleability profiles, the assurance split, the oracle matrix and the specialist interrogation.">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="ecdsa-lab.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("selune-theme");
+        if (saved === "vellum" || saved === "midnight") document.documentElement.setAttribute("data-theme", saved);
+      } catch (_) {}
+    })();
+  </script>
+  <script type="module" src="ecdsa-lab.js"></script>
+</head>
+<body data-page="ecdsa-lab">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="../index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="../index.html">Overview</a>
+        <a href="../tools.html">Tools &amp; API</a>
+        <a href="../architecture.html">Architecture</a>
+        <a href="../verification.html">Verification</a>
+        <a href="../mars.html">MARS 1.0</a>
+        <a href="../selunecraft.html">Examples</a>
+        <a href="index.html" aria-current="page">ECDSA Lab</a>
+      </nav>
+      <div class="header-controls">
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell lab-shell">
+    <main id="main-content" class="doc-main">
+      <section class="lab-hero" aria-labelledby="lab-title">
+        <p class="lab-kicker">Cryptographic modeling lab</p>
+        <h1 id="lab-title">ECDSA on secp256k1 and P-256, from the standard to the evidence</h1>
+        <p class="hero-lead">
+          Selûne models a signature scheme before it writes one line of production code. It pins the standards and constants, states the algebra and the custody protocol, gives every claim one kind of evidence, and only then builds. This lab runs each stage in your browser on the pinned vectors.
+        </p>
+        <div class="lab-hero-facts" id="hero-facts" aria-label="Pinned inputs"></div>
+      </section>
+
+      <nav class="lab-tabs" role="tablist" aria-label="Lab views" id="lab-tabs">
+        <button role="tab" type="button" id="tab-workflow" aria-controls="view-workflow" data-view="workflow"><span class="tab-num">1</span><span class="tab-name">Workflow &amp; clauses</span></button>
+        <button role="tab" type="button" id="tab-toy" aria-controls="view-toy" data-view="toy"><span class="tab-num">2</span><span class="tab-name">Toy curve</span></button>
+        <button role="tab" type="button" id="tab-stepper" aria-controls="view-stepper" data-view="stepper"><span class="tab-num">3</span><span class="tab-name">Sign &amp; verify</span></button>
+        <button role="tab" type="button" id="tab-attacks" aria-controls="view-attacks" data-view="attacks"><span class="tab-num">4</span><span class="tab-name">Attacks</span></button>
+        <button role="tab" type="button" id="tab-malleability" aria-controls="view-malleability" data-view="malleability"><span class="tab-num">5</span><span class="tab-name">Malleability</span></button>
+        <button role="tab" type="button" id="tab-split" aria-controls="view-split" data-view="split"><span class="tab-num">6</span><span class="tab-name">Assurance split</span></button>
+        <button role="tab" type="button" id="tab-oracles" aria-controls="view-oracles" data-view="oracles"><span class="tab-num">7</span><span class="tab-name">Oracles &amp; targets</span></button>
+        <button role="tab" type="button" id="tab-ct" aria-controls="view-ct" data-view="ct"><span class="tab-num">8</span><span class="tab-name">CT &amp; interrogation</span></button>
+      </nav>
+
+      <div id="lab-load-error" class="callout lab-error" role="alert" hidden></div>
+
+      <!-- 1. Workflow and clause tracer -->
+      <section class="lab-view" role="tabpanel" id="view-workflow" aria-labelledby="tab-workflow" tabindex="0">
+        <h2>Six gates, twenty-four clauses</h2>
+        <p class="lead">Every clause of the ECDSA specification passes through the same six gates. Select a gate to see what it fixes. Select a clause to see its sentence, its equation, the one lane of evidence that closes it and the control that must fail.</p>
+        <div class="gate-flow" id="gate-flow" role="group" aria-label="Six-gate workflow"></div>
+        <div class="gate-detail panel" id="gate-detail" aria-live="polite"></div>
+        <div class="tracer">
+          <div class="tracer-list">
+            <div class="chip-row" id="lane-filter" role="group" aria-label="Filter clauses by evidence lane"></div>
+            <div id="clause-list"></div>
+          </div>
+          <article class="tracer-detail panel" id="clause-detail" aria-live="polite"></article>
+        </div>
+      </section>
+
+      <!-- 2. Toy curve -->
+      <section class="lab-view" role="tabpanel" id="view-toy" aria-labelledby="tab-toy" tabindex="0" hidden>
+        <h2>A curve small enough to see: E(F<sub>79</sub>): y² = x³ + 7</h2>
+        <p class="lead">The toy curve has the same shape as secp256k1 (a = 0, b = 7) and a prime group of order n = 67 generated by G = (1, 18). It has 66 affine points plus the point at infinity 𝒪, so the full addition table has 67 × 67 = 4,489 ordered pairs. Pick two points. The lab adds them with the textbook chord-and-tangent rule and with the complete Renes–Costello–Batina formulas, step by step, and checks that both agree.</p>
+        <div class="chip-row" id="toy-presets" role="group" aria-label="Presets"></div>
+        <div class="toy-layout">
+          <figure class="toy-plot panel">
+            <div id="toy-svg-wrap"></div>
+            <figcaption class="toy-caption">Each dot is a point [k]G. Click once for P, again for Q. Points with x ≥ 67 are ringed: their x-coordinate wraps when reduced mod n.</figcaption>
+          </figure>
+          <div class="toy-side">
+            <div class="panel toy-pick">
+              <label>P <select id="toy-p"></select></label>
+              <label>Q <select id="toy-q"></select></label>
+              <button type="button" class="btn btn-secondary btn-sm" id="toy-swap">Swap</button>
+            </div>
+            <div class="panel" id="toy-result" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="grid-2 trace-grid">
+          <div class="panel"><h3>Affine chord and tangent</h3><div id="toy-affine-trace"></div></div>
+          <div class="panel"><h3 id="toy-rcb-title">Complete projective (RCB)</h3><div id="toy-rcb-trace"></div></div>
+        </div>
+      </section>
+
+      <!-- 3. Sign and verify stepper -->
+      <section class="lab-view" role="tabpanel" id="view-stepper" aria-labelledby="tab-stepper" tabindex="0" hidden>
+        <h2>Signing and verifying a real vector, one step at a time</h2>
+        <p class="lead">Pick a vector from the frozen oracle corpus. The lab hashes the message, derives the RFC 6979 nonce with HMAC-SHA-256, computes R = [k]G, r and s, normalizes s to low-S, and verifies the result. Each value that the corpus pins is checked against it. The private keys here are public test keys, so the lab shows k.</p>
+        <div class="stepper-controls panel">
+          <label>Vector <select id="vec-select"></select></label>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="step-prev">Previous</button>
+            <button type="button" class="btn btn-primary btn-sm" id="step-next">Next step</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="step-all">Show all</button>
+          </div>
+        </div>
+        <ol class="step-list" id="step-list" aria-live="polite"></ol>
+      </section>
+
+      <!-- 4. Attacks -->
+      <section class="lab-view" role="tabpanel" id="view-attacks" aria-labelledby="tab-attacks" tabindex="0" hidden>
+        <h2>Three ways to lose a key or a signature</h2>
+        <p class="lead">A repeated nonce gives away the private key in two lines of algebra. The custody model exists to stop that repeat. A verifier that accepts a raw 32-byte digest from an attacker can be fooled without any key at all.</p>
+        <div class="attack-grid">
+          <article class="panel" id="reuse-panel">
+            <h3>Nonce reuse on the toy curve</h3>
+            <p>The key is d = 23, so Q = [23]G = (35, 71). Both signatures use k = 10, so both have r = 26.</p>
+            <div class="reuse-inputs" id="reuse-inputs"></div>
+            <label class="toggle"><input type="checkbox" id="reuse-trap"> Low-S trap: the second signature was normalized (z = 6, s = 47 → 20)</label>
+            <label class="toggle"><input type="checkbox" id="reuse-pm" disabled> Try both ±s</label>
+            <div id="reuse-out" aria-live="polite"></div>
+          </article>
+          <article class="panel" id="custody-panel">
+            <h3>Custody replay and mutant M1</h3>
+            <p>The signer reserves each nonce under a key that binds the digest. Mutant M1 drops the digest from that key, so a second request finds the first reservation and signs with the same k.</p>
+            <label class="toggle"><input type="checkbox" id="m1-toggle"> Apply mutant M1 (digest binding omitted)</label>
+            <div id="custody-out" aria-live="polite"></div>
+          </article>
+          <article class="panel attack-wide" id="forge-panel">
+            <h3>Prehashed forgery: a warning for CIP-49 script authors</h3>
+            <p>Under <code>Prehashed32</code> the verifier never sees the message, only a 32-byte number. Anyone can pick a and b, set R = [a]G + [b]Q, r = x<sub>R</sub> mod n, s = r·b⁻¹ and z = a·s, and the triple (z, r, s) verifies under Q. No private key is involved.</p>
+            <div class="forge-controls">
+              <label>Curve <select id="forge-curve"><option value="secp256k1">secp256k1 (Secp256k1Cip49)</option><option value="toy">toy E(F79)</option></select></label>
+              <label>a <input id="forge-a" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+              <label>b <input id="forge-b" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+              <button type="button" class="btn btn-secondary btn-sm" id="forge-random">Random a, b</button>
+              <button type="button" class="btn btn-primary btn-sm" id="forge-go">Forge</button>
+            </div>
+            <div id="forge-out" aria-live="polite"></div>
+            <div class="callout callout-warn"><span class="icon" data-icon="shield"></span><p>A Plutus script must pass <code>sha2_256(tx_payload)</code> to <code>verifyEcdsaSecp256k1Signature</code>. It must never pass a 32-byte value that the other party chose.</p></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 5. Malleability -->
+      <section class="lab-view" role="tabpanel" id="view-malleability" aria-labelledby="tab-malleability" tabindex="0" hidden>
+        <h2>One signature, four profiles, six mutations</h2>
+        <p class="lead">A profile fixes the curve, the encoding, the hash framing and the low-S policy. Apply a mutation and see how each profile answers. Under <code>Secp256k1Cip49</code> a malformed input is an error and a bad signature is <code>false</code>, matching the Plutus builtin.</p>
+        <div class="engine-card panel" id="engine-card" aria-live="polite"></div>
+        <div class="chip-row" id="mutations" role="group" aria-label="Mutations"></div>
+        <label class="toggle"><input type="checkbox" id="naive-compare"> Mutant: compare x<sub>R</sub> with r without reducing mod n</label>
+        <div class="table-wrap"><table class="lab-table" id="mall-table"></table></div>
+        <div class="panel mall-bytes" id="mall-bytes"></div>
+      </section>
+
+      <!-- 6. Assurance split -->
+      <section class="lab-view" role="tabpanel" id="view-split" aria-labelledby="tab-split" tabindex="0" hidden>
+        <h2>The assurance split</h2>
+        <p class="lead">Five assumptions sit under every result on this page. No test, model or proof can raise them, and the MARS ledger records them as <code>NonUpgradableEvidence</code>.</p>
+        <div class="assume-grid" id="assume-grid"></div>
+        <h3 class="sub">Out of scope and unsupported</h3>
+        <div class="unsupported-grid" id="unsupported-grid"></div>
+        <h3 class="sub">Route a claim to its lane</h3>
+        <p>Each atomic claim gets exactly one primary lane. Answer the questions in order. The first “yes” decides the lane.</p>
+        <div class="split-tool">
+          <label>Claim <select id="split-clause"></select></label>
+          <ol class="split-questions" id="split-questions"></ol>
+          <div id="split-result" class="panel" aria-live="polite"></div>
+        </div>
+        <h3 class="sub">Proposed ledger</h3>
+        <div class="ev-legend" id="ev-legend" aria-label="Evidence vocabulary"></div>
+        <div class="table-wrap"><table class="lab-table" id="ledger-table"></table></div>
+      </section>
+
+      <!-- 7. Oracles and targets -->
+      <section class="lab-view" role="tabpanel" id="view-oracles" aria-labelledby="tab-oracles" tabindex="0" hidden>
+        <h2>Three oracles, Wycheproof and four targets</h2>
+        <p class="lead">External C libraries are reference oracles. Where an oracle is more lenient than a Selûne profile, the divergence is recorded and the strict profile stands.</p>
+        <div class="grid-3" id="oracle-cards"></div>
+        <h3 class="sub">High-S divergence</h3>
+        <div class="table-wrap"><table class="lab-table" id="divergence-table"></table></div>
+        <h3 class="sub">Wycheproof v1 adjudication</h3>
+        <div class="table-wrap"><table class="lab-table" id="wy-table"></table></div>
+        <h3 class="sub">Target matrix</h3>
+        <div class="table-wrap"><table class="lab-table" id="target-table"></table></div>
+        <h3 class="sub">Corpus vectors</h3>
+        <div class="table-wrap"><table class="lab-table" id="corpus-table"></table></div>
+      </section>
+
+      <!-- 8. CT posture and interrogation -->
+      <section class="lab-view" role="tabpanel" id="view-ct" aria-labelledby="tab-ct" tabindex="0" hidden>
+        <h2>Constant-time posture</h2>
+        <p class="lead">A constant-time claim holds for one binary on one CPU. The receipt binds the source digest, build flags, toolchain, target and binary digest, and a deliberately leaky control must be detected on the same harness, or the gate refuses the receipt.</p>
+        <div class="grid-2" id="ct-grid"></div>
+        <h2 class="sub-h2">The questions asked before the code</h2>
+        <p class="lead" id="qa-preamble"></p>
+        <div class="qa-controls">
+          <div class="chip-row" id="qa-roles" role="group" aria-label="Filter by role"></div>
+          <label class="qa-search"><span class="icon" data-icon="search"></span><input id="qa-search" type="search" placeholder="Filter questions" aria-label="Filter questions" autocomplete="off"></label>
+        </div>
+        <div id="qa-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="../verification.html">Verification</a>
+        <a href="../mars.html">MARS 1.0</a>
+        <a href="https://github.com/CharlesHoskinson/selune/blob/master/docs/ECDSA-MODELING-WORKFLOW.md">ECDSA modeling workflow</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

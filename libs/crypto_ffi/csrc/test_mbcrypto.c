@@ -13,15 +13,27 @@
  */
 
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 
 #include "mbcrypto.h"
 
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
+
+#if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
+#define MAP_ANONYMOUS MAP_ANON
+#endif
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -728,6 +740,613 @@ static void test_scoped_byte_views(void) {
     CHECK(mbcrypto_active_slots_count() == 0U, "zero active slots after scoped view tests");
 }
 
+typedef struct {
+    int tid;
+    int ok;
+} secret_worker_arg_t;
+
+static void *secret_arena_worker(void *arg) {
+    secret_worker_arg_t *w = (secret_worker_arg_t *)arg;
+    uint8_t secret[32];
+    uint8_t out[32];
+    w->ok = 1;
+    for (int iter = 0; iter < 64; ++iter) {
+        for (size_t i = 0U; i < sizeof(secret); ++i) {
+            secret[i] = (uint8_t)((w->tid * 37 + iter * 13 + (int)i) & 0xFF);
+        }
+        mbcrypto_handle_t h = 0ULL;
+        int mlocked = 0;
+        mbcrypto_status_t st = mbcrypto_secret_alloc(sizeof(secret), &h, &mlocked);
+        if (st.code != MBCRYPTO_OK || h == 0ULL || (mlocked != 0 && mlocked != 1)) {
+            w->ok = 0;
+            return NULL;
+        }
+        st = mbcrypto_secret_load(h, secret, sizeof(secret));
+        if (st.code != MBCRYPTO_OK) {
+            (void)mbcrypto_secret_wipe_free(h);
+            w->ok = 0;
+            return NULL;
+        }
+        memset(out, 0, sizeof(out));
+        st = mbcrypto_secret_read(h, out, sizeof(out));
+        if (st.code != MBCRYPTO_OK || memcmp(secret, out, sizeof(secret)) != 0) {
+            (void)mbcrypto_secret_wipe_free(h);
+            w->ok = 0;
+            return NULL;
+        }
+        st = mbcrypto_secret_wipe_free(h);
+        if (st.code != MBCRYPTO_OK) {
+            w->ok = 0;
+            return NULL;
+        }
+        /* Stale read immediately after wipe_free must fail closed */
+        st = mbcrypto_secret_read(h, out, sizeof(out));
+        if (st.code != MBCRYPTO_ERR_STALE_HANDLE) {
+            w->ok = 0;
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+static void test_secret_arena(void) {
+    mbcrypto_status_t st = mbcrypto_secret_wipe_all();
+    CHECK(st.code == MBCRYPTO_OK, "secret_wipe_all baseline clean");
+    CHECK(mbcrypto_secret_arena_active_count() == 0U, "secret arena starts with 0 active slots");
+    uint64_t wipes_before = mbcrypto_secret_arena_wipe_count();
+
+    /* Bounds and NULL checks on alloc */
+    mbcrypto_handle_t bad_h = 0ULL;
+    int mlocked = -1;
+    st = mbcrypto_secret_alloc(32U, NULL, &mlocked);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG, "secret_alloc rejects NULL out handle");
+    st = mbcrypto_secret_alloc(0U, &bad_h, &mlocked);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && bad_h == 0ULL, "secret_alloc rejects len=0");
+    st = mbcrypto_secret_alloc(MBCRYPTO_SECRET_ARENA_MAX_LEN + 1U, &bad_h, &mlocked);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && bad_h == 0ULL, "secret_alloc rejects len>256");
+
+    /* Allocate 32-byte scalar buffer and 64-byte nonce/key buffer */
+    mbcrypto_handle_t h32 = 0ULL;
+    mbcrypto_handle_t h64 = 0ULL;
+    int ml32 = -1;
+    int ml64 = -1;
+    st = mbcrypto_secret_alloc(32U, &h32, &ml32);
+    CHECK(st.code == MBCRYPTO_OK && h32 != 0ULL, "secret_alloc 32-byte succeeds");
+    CHECK(ml32 == 0 || ml32 == 1, "secret_alloc records valid boolean mlocked status");
+    st = mbcrypto_secret_alloc(64U, &h64, &ml64);
+    CHECK(st.code == MBCRYPTO_OK && h64 != 0ULL && h64 != h32, "secret_alloc 64-byte distinct handle");
+    CHECK(mbcrypto_secret_arena_active_count() == 2U, "secret arena reports 2 active slots");
+
+    uint32_t qlen = 0U;
+    int qml = -1;
+    st = mbcrypto_secret_query(h32, &qlen, &qml);
+    CHECK(st.code == MBCRYPTO_OK && qlen == 32U && qml == ml32, "secret_query reports exact metadata");
+
+    /* Load secret bytes and verify exact readback */
+    uint8_t scalar32[32];
+    uint8_t read32[32];
+    uint8_t overflow33[33];
+    for (size_t i = 0U; i < 32U; ++i) {
+        scalar32[i] = (uint8_t)(0xA5U ^ (uint8_t)(i * 7U + 1U));
+        overflow33[i] = scalar32[i];
+    }
+    overflow33[32] = 0xFFU;
+
+    st = mbcrypto_secret_load(h32, scalar32, 32U);
+    CHECK(st.code == MBCRYPTO_OK, "secret_load 32-byte succeeds");
+    CHECK(mbcrypto_secret_verify_wiped_for_test(h32) == 0, "live secret slot not reported wiped");
+
+    memset(read32, 0, sizeof(read32));
+    st = mbcrypto_secret_read(h32, read32, 32U);
+    CHECK(st.code == MBCRYPTO_OK && memcmp(scalar32, read32, 32U) == 0,
+          "secret_read returns exact loaded bytes");
+
+    /* Bounds overflow, mismatch, NULL, and invalid handle checks */
+    st = mbcrypto_secret_load(h32, NULL, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG, "secret_load rejects NULL src");
+    st = mbcrypto_secret_read(h32, NULL, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG, "secret_read rejects NULL dst");
+    st = mbcrypto_secret_load(h32, overflow33, 33U);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS, "secret_load rejects overflow len > slot len");
+    st = mbcrypto_secret_read(h32, overflow33, 33U);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS, "secret_read rejects overflow len > slot len");
+    st = mbcrypto_secret_load(h32, scalar32, 16U);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH,
+          "secret_load rejects truncated len < slot len");
+    st = mbcrypto_secret_read(h32, read32, 16U);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH,
+          "secret_read rejects truncated len < slot len");
+    st = mbcrypto_secret_read(0ULL, read32, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE, "secret_read rejects zero handle");
+    st = mbcrypto_secret_read(((uint64_t)1U << 32) | 999U, read32, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE, "secret_read rejects out-of-range slot handle");
+
+    /* Wipe + free h32: verify volatile zero readback, wipe counter, stale & double-free rejection */
+    st = mbcrypto_secret_wipe_free(h32);
+    CHECK(st.code == MBCRYPTO_OK, "secret_wipe_free succeeds");
+    CHECK(mbcrypto_secret_arena_wipe_count() == wipes_before + 1ULL, "wipe_count incremented");
+    CHECK(mbcrypto_secret_arena_active_count() == 1U, "active_count decremented to 1");
+    CHECK(mbcrypto_secret_verify_wiped_for_test(h32) == 1,
+          "raw backing slot verified all-zero via volatile readback after wipe_free");
+
+    st = mbcrypto_secret_read(h32, read32, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE, "stale handle rejected on read");
+    st = mbcrypto_secret_load(h32, scalar32, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE, "stale handle rejected on load");
+    st = mbcrypto_secret_query(h32, &qlen, &qml);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE, "stale handle rejected on query");
+    st = mbcrypto_secret_wipe_free(h32);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE, "double-free rejected on secret_wipe_free");
+
+    /* Load h64 and allocate 3 more slots, then invoke wipe_all */
+    uint8_t secret64[64];
+    for (size_t i = 0U; i < 64U; ++i) {
+        secret64[i] = (uint8_t)(0x5CU + (uint8_t)i);
+    }
+    st = mbcrypto_secret_load(h64, secret64, 64U);
+    CHECK(st.code == MBCRYPTO_OK, "secret_load 64-byte succeeds");
+
+    mbcrypto_handle_t batch[3] = { 0ULL, 0ULL, 0ULL };
+    for (int i = 0; i < 3; ++i) {
+        st = mbcrypto_secret_alloc(32U, &batch[i], NULL);
+        CHECK(st.code == MBCRYPTO_OK, "batch secret_alloc succeeds");
+        st = mbcrypto_secret_load(batch[i], scalar32, 32U);
+        CHECK(st.code == MBCRYPTO_OK, "batch secret_load succeeds");
+    }
+    CHECK(mbcrypto_secret_arena_active_count() == 4U, "4 live slots before wipe_all");
+    uint64_t wipes_pre_all = mbcrypto_secret_arena_wipe_count();
+
+    st = mbcrypto_secret_wipe_all();
+    CHECK(st.code == MBCRYPTO_OK, "secret_wipe_all succeeds");
+    CHECK(mbcrypto_secret_arena_active_count() == 0U, "0 active slots after wipe_all");
+    CHECK(mbcrypto_secret_arena_wipe_count() == wipes_pre_all + 4ULL,
+          "wipe_all increments wipe_count for every live slot");
+    CHECK(mbcrypto_secret_verify_wiped_for_test(h64) == 1,
+          "h64 raw backing slot verified all-zero after wipe_all");
+    for (int i = 0; i < 3; ++i) {
+        CHECK(mbcrypto_secret_verify_wiped_for_test(batch[i]) == 1,
+              "batch slot verified all-zero after wipe_all");
+        st = mbcrypto_secret_read(batch[i], read32, 32U);
+        CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE, "batch handle stale after wipe_all");
+    }
+
+    /* Generation exhaustion retires slot permanently (no wrap to gen 0/1) */
+    mbcrypto_handle_t h_max = 0ULL;
+    st = mbcrypto_secret_alloc(32U, &h_max, NULL);
+    CHECK(st.code == MBCRYPTO_OK, "alloc for generation exhaustion test");
+    mbcrypto_handle_t h_max_bumped = mbcrypto_test_set_secret_slot_generation(h_max, UINT32_MAX);
+    CHECK(h_max_bumped != 0ULL, "bump secret slot generation to UINT32_MAX");
+    st = mbcrypto_secret_load(h_max_bumped, scalar32, 32U);
+    CHECK(st.code == MBCRYPTO_OK, "load succeeds at UINT32_MAX generation");
+    st = mbcrypto_secret_wipe_free(h_max_bumped);
+    CHECK(st.code == MBCRYPTO_OK, "wipe_free succeeds at UINT32_MAX generation");
+    CHECK(mbcrypto_test_secret_slot_is_exhausted(h_max_bumped) == 1,
+          "secret slot permanently retired on UINT32_MAX exhaustion");
+    CHECK(mbcrypto_secret_verify_wiped_for_test(h_max_bumped) == 1,
+          "exhausted secret slot backing memory verified all-zero");
+    st = mbcrypto_secret_read(h_max_bumped, read32, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+          "exhausted secret slot rejects reuse");
+
+    /* Concurrent multi-threaded alloc/load/read/wipe_free stress */
+    pthread_t threads[4];
+    secret_worker_arg_t wargs[4];
+    for (int i = 0; i < 4; ++i) {
+        wargs[i].tid = i + 1;
+        wargs[i].ok  = 0;
+        CHECK(pthread_create(&threads[i], NULL, secret_arena_worker, &wargs[i]) == 0,
+              "spawn secret arena worker thread");
+    }
+    for (int i = 0; i < 4; ++i) {
+        pthread_join(threads[i], NULL);
+        CHECK(wargs[i].ok == 1, "secret arena worker thread passed all iterations");
+    }
+    CHECK(mbcrypto_secret_arena_active_count() == 0U,
+          "0 active secret slots after concurrent stress");
+}
+
+static int expect_child_sigsegv_on_read(const volatile uint8_t *addr) {
+    if (addr == NULL) {
+        return 0;
+    }
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid < 0) {
+        return 0;
+    }
+    if (pid == 0) {
+        struct rlimit rl;
+        rl.rlim_cur = 0;
+        rl.rlim_max = 0;
+        (void)setrlimit(RLIMIT_CORE, &rl);
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = SIG_DFL;
+        (void)sigaction(SIGSEGV, &sa, NULL);
+        volatile uint8_t probe = *addr;
+        (void)probe;
+        _exit(42);
+    }
+    int wstatus = 0;
+    pid_t waited = -1;
+    do {
+        waited = waitpid(pid, &wstatus, 0);
+    } while (waited < 0 && errno == EINTR);
+    return (waited == pid && WIFSIGNALED(wstatus) && WTERMSIG(wstatus) == SIGSEGV) ? 1 : 0;
+}
+
+static void test_secret_arena_fork_isolation_and_guards(void) {
+    uint32_t flags = mbcrypto_secret_arena_policy_flags();
+    CHECK((flags & MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED) != 0U,
+          "secret arena reports PAGE_ALIGNED");
+    CHECK((flags & MBCRYPTO_ARENA_FLAG_GUARD_PAGES) != 0U,
+          "secret arena reports GUARD_PAGES");
+#ifdef __linux__
+    CHECK((flags & MBCRYPTO_ARENA_FLAG_DONTFORK) != 0U,
+          "secret arena reports MADV_DONTFORK active on Linux");
+    CHECK((flags & MBCRYPTO_ARENA_FLAG_DONTDUMP) != 0U,
+          "secret arena reports MADV_DONTDUMP active on Linux");
+#endif
+
+    /* Synthetic canary fork() child-isolation test (MADV_DONTFORK proof) */
+    uint8_t canary[32];
+    uint8_t readback[32];
+    for (size_t i = 0U; i < sizeof(canary); ++i) {
+        canary[i] = (uint8_t)(0xD0U ^ (uint8_t)(i * 11U + 3U));
+    }
+    mbcrypto_handle_t h = 0ULL;
+    mbcrypto_status_t st = mbcrypto_secret_alloc(sizeof(canary), &h, NULL);
+    CHECK(st.code == MBCRYPTO_OK && h != 0ULL, "alloc canary secret slot");
+    st = mbcrypto_secret_load(h, canary, sizeof(canary));
+    CHECK(st.code == MBCRYPTO_OK, "load synthetic canary into secret slot");
+
+    const volatile uint8_t *canary_addr = mbcrypto_test_secret_slot_addr(h);
+    CHECK(canary_addr != NULL, "test hook returns live canary address");
+    CHECK(expect_child_sigsegv_on_read(canary_addr) == 1,
+          "forked child dies with SIGSEGV reading MADV_DONTFORK secret canary");
+
+    /* Parent still reads exact canary and wipes cleanly */
+    memset(readback, 0, sizeof(readback));
+    st = mbcrypto_secret_read(h, readback, sizeof(readback));
+    CHECK(st.code == MBCRYPTO_OK && memcmp(canary, readback, sizeof(canary)) == 0,
+          "parent still reads exact synthetic canary after child SIGSEGV");
+    st = mbcrypto_secret_wipe_free(h);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_secret_verify_wiped_for_test(h) == 1,
+          "parent wipes canary cleanly and verifies all-zero");
+
+    /* Guard pages (PROT_NONE before and after data region) fault on read */
+    const volatile uint8_t *guard_before = mbcrypto_test_secret_guard_before_addr();
+    const volatile uint8_t *guard_after  = mbcrypto_test_secret_guard_after_addr();
+    CHECK(guard_before != NULL && guard_after != NULL,
+          "test hooks return before/after guard page addresses");
+    CHECK(expect_child_sigsegv_on_read(guard_before) == 1,
+          "PROT_NONE guard page before secret arena faults with SIGSEGV");
+    CHECK(expect_child_sigsegv_on_read(guard_after) == 1,
+          "PROT_NONE guard page after secret arena faults with SIGSEGV");
+
+    /* Clean munmap teardown + seamless re-initialization */
+    mbcrypto_test_secret_arena_teardown();
+    uint32_t flags_after = mbcrypto_secret_arena_policy_flags();
+    CHECK((flags_after & (MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED | MBCRYPTO_ARENA_FLAG_GUARD_PAGES)) ==
+          (MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED | MBCRYPTO_ARENA_FLAG_GUARD_PAGES),
+          "secret arena cleanly re-initializes after munmap teardown");
+    mbcrypto_handle_t h2 = 0ULL;
+    st = mbcrypto_secret_alloc(sizeof(canary), &h2, NULL);
+    CHECK(st.code == MBCRYPTO_OK && h2 != 0ULL, "alloc succeeds after teardown/re-init");
+    st = mbcrypto_secret_load(h2, canary, sizeof(canary));
+    CHECK(st.code == MBCRYPTO_OK, "load succeeds after teardown/re-init");
+    st = mbcrypto_secret_wipe_free(h2);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_secret_verify_wiped_for_test(h2) == 1,
+          "wipe_free succeeds after teardown/re-init");
+    mbcrypto_test_secret_arena_teardown();
+}
+
+#ifdef __linux__
+static int smaps_vma_has_dd_and_dc(uintptr_t addr) {
+    FILE *fp = fopen("/proc/self/smaps", "r");
+    if (fp == NULL) {
+        return 0;
+    }
+    char line[512];
+    int in_vma = 0;
+    int has_dd = 0;
+    int has_dc = 0;
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        unsigned long long lo = 0ULL;
+        unsigned long long hi = 0ULL;
+        if (sscanf(line, "%llx-%llx ", &lo, &hi) == 2) {
+            if (in_vma) {
+                break;
+            }
+            if ((unsigned long long)addr >= lo && (unsigned long long)addr < hi) {
+                in_vma = 1;
+            }
+        } else if (in_vma && strncmp(line, "VmFlags:", 8U) == 0) {
+            if (strstr(line, " dd ") != NULL || strstr(line, " dd\n") != NULL) {
+                has_dd = 1;
+            }
+            if (strstr(line, " dc ") != NULL || strstr(line, " dc\n") != NULL) {
+                has_dc = 1;
+            }
+            break;
+        }
+    }
+    fclose(fp);
+    return (in_vma && has_dd && has_dc) ? 1 : 0;
+}
+#endif
+
+static void test_r1_fork_safety_map_fixed_and_guarded_hmac(void) {
+    long ps = sysconf(_SC_PAGESIZE);
+    size_t page_size = (ps > 0 && (((size_t)ps & ((size_t)ps - 1U)) == 0U))
+        ? (size_t)ps : 4096U;
+
+    /* Prepare live secret slot AND live guarded HMAC key slot in parent */
+    uint8_t secret32[32];
+    uint8_t key32[32];
+    uint8_t readback[32];
+    uint8_t mac_expected[32];
+    uint8_t mac_check[32];
+    const uint8_t msg[4] = { 'f', 'o', 'r', 'k' };
+    for (size_t i = 0U; i < 32U; ++i) {
+        secret32[i] = (uint8_t)(0x51U + (uint8_t)i);
+        key32[i]    = (uint8_t)(0xA3U ^ (uint8_t)(i * 3U));
+    }
+
+    mbcrypto_handle_t h_sec = 0ULL;
+    mbcrypto_handle_t h_key = 0ULL;
+    mbcrypto_status_t st = mbcrypto_secret_alloc(sizeof(secret32), &h_sec, NULL);
+    CHECK(st.code == MBCRYPTO_OK && h_sec != 0ULL, "R1: alloc parent secret slot");
+    st = mbcrypto_secret_load(h_sec, secret32, sizeof(secret32));
+    CHECK(st.code == MBCRYPTO_OK, "R1: load parent secret slot");
+
+    st = mbcrypto_hmac_sha256_key_new(key32, sizeof(key32), &h_key);
+    CHECK(st.code == MBCRYPTO_OK && h_key != 0ULL, "R1: alloc parent guarded HMAC key slot");
+    st = mbcrypto_hmac_sha256(h_key, msg, sizeof(msg), mac_expected);
+    CHECK(st.code == MBCRYPTO_OK, "R1: parent HMAC before fork succeeds");
+
+    /* Test 4 (D1-F5): HMAC key slot lives in guarded mmap with VmFlags dd + dc (zero .bss) */
+    uint32_t kflags = mbcrypto_key_arena_policy_flags();
+    CHECK((kflags & MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED) != 0U &&
+          (kflags & MBCRYPTO_ARENA_FLAG_GUARD_PAGES) != 0U,
+          "D1-F5: HMAC key arena reports PAGE_ALIGNED and GUARD_PAGES");
+#ifdef __linux__
+    CHECK((kflags & MBCRYPTO_ARENA_FLAG_DONTFORK) != 0U &&
+          (kflags & MBCRYPTO_ARENA_FLAG_DONTDUMP) != 0U,
+          "D1-F5: HMAC key arena reports MADV_DONTFORK and MADV_DONTDUMP on Linux");
+#endif
+    const volatile uint8_t *key_addr = mbcrypto_test_key_slot_addr(h_key);
+    const volatile uint8_t *key_g_before = mbcrypto_test_key_guard_before_addr();
+    const volatile uint8_t *key_g_after  = mbcrypto_test_key_guard_after_addr();
+    CHECK(key_addr != NULL && key_g_before != NULL && key_g_after != NULL,
+          "D1-F5: HMAC key slot and before/after guard addresses available");
+    CHECK((uintptr_t)key_addr > (uintptr_t)key_g_before &&
+          (uintptr_t)key_addr < (uintptr_t)key_g_after,
+          "D1-F5: HMAC key slot strictly bracketed by PROT_NONE guard pages");
+#ifdef __linux__
+    CHECK(smaps_vma_has_dd_and_dc((uintptr_t)key_addr) == 1,
+          "D1-F5: HMAC key slot VMA carries Linux VmFlags dd (DONTDUMP) and dc (DONTFORK)");
+#endif
+    CHECK(expect_child_sigsegv_on_read(key_addr) == 1,
+          "D1-F5: forked child dies with SIGSEGV reading MADV_DONTFORK HMAC key slot");
+    CHECK(expect_child_sigsegv_on_read(key_g_before) == 1,
+          "D1-F5: PROT_NONE guard page before HMAC key arena faults with SIGSEGV");
+    CHECK(expect_child_sigsegv_on_read(key_g_after) == 1,
+          "D1-F5: PROT_NONE guard page after HMAC key arena faults with SIGSEGV");
+
+    /* Test 1 (D1-F4 / CR-09): Forked child calling exit(0) exits 0 with ZERO SIGSEGV in atexit */
+    fflush(NULL);
+    pid_t pid1 = fork();
+    if (pid1 == 0) {
+        exit(0);
+    }
+    CHECK(pid1 > 0, "Test 1: fork for clean exit(0) succeeded");
+    if (pid1 > 0) {
+        int ws = 0;
+        pid_t w = -1;
+        do { w = waitpid(pid1, &ws, 0); } while (w < 0 && errno == EINTR);
+        CHECK(w == pid1 && WIFEXITED(ws) && WEXITSTATUS(ws) == 0,
+              "Test 1 (D1-F4/CR-09): forked child calling exit(0) exits status 0 without atexit SIGSEGV");
+    }
+
+    /* Test 2 (D1-F4 / CR-09): Forked child API calls return MBCRYPTO_ERR_INTERNAL cleanly */
+    fflush(NULL);
+    pid_t pid2 = fork();
+    if (pid2 == 0) {
+        uint8_t tmp[32];
+        memset(tmp, 0xCC, sizeof(tmp));
+        mbcrypto_handle_t ch = 0ULL;
+        int cml = -1;
+        uint32_t clen = 0U;
+        int ok = 1;
+
+        mbcrypto_status_t r1 = mbcrypto_secret_read(h_sec, tmp, sizeof(tmp));
+        if (r1.code != MBCRYPTO_ERR_INTERNAL || r1.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r2 = mbcrypto_secret_load(h_sec, tmp, sizeof(tmp));
+        if (r2.code != MBCRYPTO_ERR_INTERNAL || r2.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r3 = mbcrypto_secret_alloc(32U, &ch, &cml);
+        if (r3.code != MBCRYPTO_ERR_INTERNAL || r3.detail != MBCRYPTO_DETAIL_FORKED_CHILD || ch != 0ULL) ok = 0;
+        mbcrypto_status_t r4 = mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &ch, &cml);
+        if (r4.code != MBCRYPTO_ERR_INTERNAL || r4.detail != MBCRYPTO_DETAIL_FORKED_CHILD || ch != 0ULL) ok = 0;
+        mbcrypto_status_t r5 = mbcrypto_secret_query(h_sec, &clen, &cml);
+        if (r5.code != MBCRYPTO_ERR_INTERNAL || r5.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r6 = mbcrypto_secret_wipe_free(h_sec);
+        if (r6.code != MBCRYPTO_ERR_INTERNAL || r6.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r7 = mbcrypto_secret_wipe_all();
+        if (r7.code != MBCRYPTO_ERR_INTERNAL || r7.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r8 = mbcrypto_key_free(h_key);
+        if (r8.code != MBCRYPTO_ERR_INTERNAL || r8.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r9 = mbcrypto_hmac_sha256(h_key, msg, sizeof(msg), tmp);
+        if (r9.code != MBCRYPTO_ERR_INTERNAL || r9.detail != MBCRYPTO_DETAIL_FORKED_CHILD) ok = 0;
+        mbcrypto_status_t r10 = mbcrypto_hmac_sha256_key_new(key32, sizeof(key32), &ch);
+        if (r10.code != MBCRYPTO_ERR_INTERNAL || r10.detail != MBCRYPTO_DETAIL_FORKED_CHILD || ch != 0ULL) ok = 0;
+        if (mbcrypto_secret_arena_policy_flags() != 0U) ok = 0;
+        if (mbcrypto_key_arena_policy_flags() != 0U) ok = 0;
+
+        exit(ok ? 0 : 17);
+    }
+    CHECK(pid2 > 0, "Test 2: fork for child API error checks succeeded");
+    if (pid2 > 0) {
+        int ws = 0;
+        pid_t w = -1;
+        do { w = waitpid(pid2, &ws, 0); } while (w < 0 && errno == EINTR);
+        CHECK(w == pid2 && WIFEXITED(ws) && WEXITSTATUS(ws) == 0,
+              "Test 2 (D1-F4/CR-09): child secret & key calls return MBCRYPTO_ERR_INTERNAL cleanly and exit(0)");
+    }
+
+    /*
+     * Test 3 (D1-F4 / CR-09): Forked child MAP_FIXED-remaps its own 0xab page at
+     * the former secret & key arena addresses; child calls & atexit NEVER touch 0xab!
+     */
+    const volatile uint8_t *sec_addr = mbcrypto_test_secret_slot_addr(h_sec);
+    uintptr_t sec_page_addr = (uintptr_t)sec_addr & ~(page_size - 1U);
+    uintptr_t key_page_addr = (uintptr_t)key_addr & ~(page_size - 1U);
+    FILE *sec_tf = tmpfile();
+    FILE *key_tf = tmpfile();
+    CHECK(sec_tf != NULL && key_tf != NULL, "Test 3: create unlinked shared backing files");
+    if (sec_tf != NULL && key_tf != NULL) {
+        int sec_fd = fileno(sec_tf);
+        int key_fd = fileno(key_tf);
+        uint8_t *fill = (uint8_t *)malloc(page_size);
+        CHECK(fill != NULL, "Test 3: alloc 0xab fill buffer");
+        if (fill != NULL) {
+            memset(fill, 0xAB, page_size);
+            CHECK(ftruncate(sec_fd, (off_t)page_size) == 0 &&
+                  ftruncate(key_fd, (off_t)page_size) == 0,
+                  "Test 3: size backing files to page_size");
+            CHECK(pwrite(sec_fd, fill, page_size, 0) == (ssize_t)page_size &&
+                  pwrite(key_fd, fill, page_size, 0) == (ssize_t)page_size,
+                  "Test 3: initialize backing pages to 0xab");
+
+            fflush(NULL);
+            pid_t pid3 = fork();
+            if (pid3 == 0) {
+                void *m_sec = mmap((void *)sec_page_addr, page_size,
+                    PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, sec_fd, 0);
+                void *m_key = mmap((void *)key_page_addr, page_size,
+                    PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, key_fd, 0);
+                if (m_sec != (void *)sec_page_addr || m_key != (void *)key_page_addr) {
+                    _exit(21);
+                }
+                uint8_t tmp[32];
+                mbcrypto_handle_t ch = 0ULL;
+                int ok = 1;
+                if (mbcrypto_secret_read(h_sec, tmp, sizeof(tmp)).code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                if (mbcrypto_secret_alloc(32U, &ch, NULL).code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                if (mbcrypto_secret_wipe_free(h_sec).code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                if (mbcrypto_secret_wipe_all().code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                if (mbcrypto_key_free(h_key).code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                if (mbcrypto_hmac_sha256(h_key, msg, sizeof(msg), tmp).code != MBCRYPTO_ERR_INTERNAL) ok = 0;
+                mbcrypto_test_secret_arena_teardown();
+                mbcrypto_test_key_arena_teardown();
+                free(fill);
+                fclose(sec_tf);
+                fclose(key_tf);
+                /* Keep MAP_SHARED pages mapped through exit(0) so real atexit runs with 0xab mapped! */
+                exit(ok ? 0 : 22);
+            }
+            CHECK(pid3 > 0, "Test 3: fork for MAP_FIXED no-touch check succeeded");
+            if (pid3 > 0) {
+                int ws = 0;
+                pid_t w = -1;
+                do { w = waitpid(pid3, &ws, 0); } while (w < 0 && errno == EINTR);
+                CHECK(w == pid3 && WIFEXITED(ws) && WEXITSTATUS(ws) == 0,
+                      "Test 3 (D1-F4): child MAP_FIXED calls and atexit exited 0 cleanly");
+                uint8_t *verify = (uint8_t *)malloc(page_size);
+                CHECK(verify != NULL, "Test 3: alloc verify buffer");
+                if (verify != NULL) {
+                    CHECK(pread(sec_fd, verify, page_size, 0) == (ssize_t)page_size &&
+                          memcmp(verify, fill, page_size) == 0,
+                          "Test 3 (D1-F4): child remapped 0xab secret page 100% untouched through exit(0)");
+                    CHECK(pread(key_fd, verify, page_size, 0) == (ssize_t)page_size &&
+                          memcmp(verify, fill, page_size) == 0,
+                          "Test 3 (D1-F4): child remapped 0xab HMAC key page 100% untouched through exit(0)");
+                    free(verify);
+                }
+            }
+            free(fill);
+        }
+        fclose(sec_tf);
+        fclose(key_tf);
+    }
+
+    /* Parent still intact after all 3 fork tests; free & verify wipe on both arenas */
+    memset(readback, 0, sizeof(readback));
+    st = mbcrypto_secret_read(h_sec, readback, sizeof(readback));
+    CHECK(st.code == MBCRYPTO_OK && memcmp(secret32, readback, sizeof(secret32)) == 0,
+          "R1: parent secret slot intact after fork tests");
+    st = mbcrypto_hmac_sha256(h_key, msg, sizeof(msg), mac_check);
+    CHECK(st.code == MBCRYPTO_OK && memcmp(mac_expected, mac_check, 32U) == 0,
+          "R1: parent guarded HMAC slot intact after fork tests");
+
+    st = mbcrypto_secret_wipe_free(h_sec);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_secret_verify_wiped_for_test(h_sec) == 1,
+          "R1: parent secret slot wipes cleanly");
+    st = mbcrypto_key_free(h_key);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_test_slot_is_zeroed(h_key) == 1,
+          "D1-F5: parent guarded HMAC key slot wipes cleanly on free");
+
+    /* Teardown + seamless re-init of guarded HMAC key arena */
+    mbcrypto_test_key_arena_teardown();
+    mbcrypto_handle_t h_key2 = 0ULL;
+    st = mbcrypto_hmac_sha256_key_new(key32, sizeof(key32), &h_key2);
+    CHECK(st.code == MBCRYPTO_OK && h_key2 != 0ULL,
+          "D1-F5: guarded HMAC key arena re-initializes cleanly after teardown");
+    st = mbcrypto_hmac_sha256(h_key2, msg, sizeof(msg), mac_check);
+    CHECK(st.code == MBCRYPTO_OK && memcmp(mac_expected, mac_check, 32U) == 0,
+          "D1-F5: re-initialized guarded HMAC key produces identical digest");
+    st = mbcrypto_key_free(h_key2);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_test_slot_is_zeroed(h_key2) == 1,
+          "D1-F5: re-initialized guarded HMAC key wipes cleanly");
+
+    /* Test 5 (SOL-03): Strict guarded profile & MBCRYPTO_ALLOC_REQUIRE_MLOCK fail-closed */
+    mbcrypto_handle_t h_strict = 0ULL;
+    int ml_strict = 0;
+    st = mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_strict, &ml_strict);
+    CHECK(st.code == MBCRYPTO_OK && h_strict != 0ULL && ml_strict == 1,
+          "SOL-03: MBCRYPTO_ALLOC_STRICT_GUARDED succeeds when mlock + guards + dontfork + dontdump active");
+    st = mbcrypto_secret_wipe_free(h_strict);
+    CHECK(st.code == MBCRYPTO_OK, "SOL-03: wipe_free strict guarded handle");
+
+    /* Unknown flag bits fail closed */
+    mbcrypto_handle_t h_badflag = 0ULL;
+    st = mbcrypto_secret_alloc_with_flags(32U, 0x8000U, &h_badflag, NULL);
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_POLICY_REQUIRED && h_badflag == 0ULL,
+          "SOL-03: unknown alloc policy flag bits rejected fail-closed");
+
+    /* Simulate mlock denial: STRICT / REQUIRE_MLOCK MUST fail closed with zero live handle */
+    mbcrypto_test_secret_arena_teardown();
+    mbcrypto_test_set_force_mlock_fail(1);
+    mbcrypto_handle_t h_denied = 0ULL;
+    int ml_denied = -1;
+    st = mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_REQUIRE_MLOCK, &h_denied, &ml_denied);
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+          h_denied == 0ULL && ml_denied == 0 && mbcrypto_secret_arena_active_count() == 0U,
+          "SOL-03: MBCRYPTO_ALLOC_REQUIRE_MLOCK fails closed when mlock denied");
+    st = mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_denied, &ml_denied);
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+          h_denied == 0ULL && mbcrypto_secret_arena_active_count() == 0U,
+          "SOL-03: MBCRYPTO_ALLOC_STRICT_GUARDED fails closed when mlock denied");
+
+    /* Best-effort alloc still works when mlock denied, reporting mlocked=0 honestly */
+    mbcrypto_handle_t h_be = 0ULL;
+    int ml_be = -1;
+    st = mbcrypto_secret_alloc(32U, &h_be, &ml_be);
+    CHECK(st.code == MBCRYPTO_OK && h_be != 0ULL && ml_be == 0,
+          "SOL-03: best-effort alloc records mlocked=0 honestly when mlock denied");
+    st = mbcrypto_secret_wipe_free(h_be);
+    CHECK(st.code == MBCRYPTO_OK, "SOL-03: wipe_free best-effort handle");
+
+    /* Restore mlock and confirm strict allocation succeeds again */
+    mbcrypto_test_set_force_mlock_fail(0);
+    mbcrypto_test_secret_arena_teardown();
+    st = mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_strict, &ml_strict);
+    CHECK(st.code == MBCRYPTO_OK && h_strict != 0ULL && ml_strict == 1,
+          "SOL-03: strict guarded alloc recovers after mlock restored");
+    st = mbcrypto_secret_wipe_free(h_strict);
+    CHECK(st.code == MBCRYPTO_OK, "SOL-03: wipe_free recovered strict handle");
+}
+
 int main(void) {
     test_rfc4231();
     test_wycheproof_edges();
@@ -738,6 +1357,9 @@ int main(void) {
     test_cancellation_race();
     test_generation_exhaustion_retires_slot();
     test_scoped_byte_views();
+    test_secret_arena();
+    test_secret_arena_fork_isolation_and_guards();
+    test_r1_fork_safety_map_fixed_and_guarded_hmac();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

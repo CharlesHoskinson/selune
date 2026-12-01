@@ -1,0 +1,1113 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_cardano_conway"
+
+import {
+  "hoskinson/agentic_crypto_store",
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CONWAY_MAX_CHUNK_SIZE : Int32 = 256
+
+pub const CONWAY_MAX_FRAME_BYTES : Int32 = 4194304
+
+pub const CONWAY_MAX_WORKERS : Int32 = 32
+
+pub const CONWAY_PRECHECK_OP_KIND : Int32 = 6
+
+pub const PINNED_UPSTREAM_COMMIT : String = "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
+
+pub const PRECHECK_STATUS_AUX_HASH_MISMATCH : Int32 = 4
+
+pub const PRECHECK_STATUS_CIP49_ABORT_MALFORMED : Int32 = 2
+
+pub const PRECHECK_STATUS_CIP49_FALSE : Int32 = 3
+
+pub const PRECHECK_STATUS_EMPTY_INPUTS : Int32 = 6
+
+pub const PRECHECK_STATUS_INVALID_ED25519 : Int32 = 1
+
+pub const PRECHECK_STATUS_MALFORMED_ITEM : Int32 = 255
+
+pub const PRECHECK_STATUS_MAX_TX_SIZE : Int32 = 8
+
+pub const PRECHECK_STATUS_NEGATIVE_FEE_OR_DONATION : Int32 = 9
+
+pub const PRECHECK_STATUS_NON_DISJOINT_REF : Int32 = 7
+
+pub const PRECHECK_STATUS_OK : Int32 = 0
+
+pub const PRECHECK_STATUS_SIH_MISMATCH : Int32 = 5
+
+pub fn apply_bbody(ChainAccountState, LedgerState, ConwayBlock, EcdsaCip49Verifier) -> Result[BbodyStepOutput, ConwayBbodyPredFailure]
+
+pub fn apply_bbody_multicore(ChainAccountState, LedgerState, ConwayBlock, EcdsaCip49Verifier, Int32, Int32, ConwayChunkRunner) -> Result[MulticoreBbodyOutput, ConwayMulticoreError]
+
+pub fn apply_cert(CertsEnv, CertState, TxCert) -> Result[CertState, ConwayCertPredFailure]
+
+pub fn apply_certs(CertsEnv, CertState, Array[TxCert]) -> Result[CertState, ConwayCertsPredFailure]
+
+pub fn apply_enact(EnactState, GovActionId, GovAction) -> EnactState
+
+pub fn apply_epoch(EpochState, Int64) -> (EpochState, Array[ConwayEvent])
+
+pub fn apply_gov(GovEnv, ProposalsState, Array[VotingProcedure], Array[ProposalProcedure]) -> Result[ProposalsState, ConwayGovPredFailure]
+
+pub fn apply_ledger(LedgerEnv, LedgerState, ConwayTx, EcdsaCip49Verifier) -> Result[LedgerStepOutput, ConwayLedgerPredFailure]
+
+pub fn apply_pparams_update(PParams, PParamsUpdate) -> PParams
+
+pub fn apply_ratify(RatifyEnv, EnactState, Array[GovActionState]) -> RatifyState
+
+pub fn apply_utxo(UtxoEnv, UTxOState, ConwayTx, Array[ScriptRef], EcdsaCip49Verifier) -> Result[(UTxOState, Array[ConwayEvent]), ConwayUtxoPredFailure]
+
+pub fn apply_utxow(UtxoEnv, UTxOState, ConwayTx, EcdsaCip49Verifier) -> Result[(UTxOState, Array[ConwayEvent]), ConwayUtxowPredFailure]
+
+pub fn build_demo_plutus_wasm_hook(Int32) -> Bytes
+
+pub fn build_ratify_env(Int64, LedgerState) -> RatifyEnv
+
+pub fn calc_min_fee(PParams, ConwayTx, Int32) -> Int64?
+
+pub fn calc_ref_script_fee(PParams, Int32) -> Int64?
+
+pub fn checked_add_coin(Int64, Int64) -> Int64?
+
+pub fn checked_sub_coin(Int64, Int64) -> Int64?
+
+pub fn clone_cert_state(CertState) -> CertState
+
+pub fn clone_dstate(DState) -> DState
+
+pub fn clone_gov_action_state(GovActionState) -> GovActionState
+
+pub fn clone_proposals_state(ProposalsState) -> ProposalsState
+
+pub fn clone_pstate(PState) -> PState
+
+pub fn clone_vstate(VState) -> VState
+
+pub fn collateral_meets_percentage(UInt64, UInt64, UInt64) -> Bool
+
+pub fn collect_ref_scripts_size(Array[UTxOEntry], ConwayTx) -> Int32
+
+pub fn committee_accepted(RatifyEnv, RatifyState, GovActionState) -> Bool
+
+pub fn compare_bytes_lex(Bytes, Bytes) -> Int32
+
+pub fn compare_str_lex(String, String) -> Int32
+
+pub fn compute_aux_data_hash(Bytes) -> String
+
+pub fn compute_bbody_hash(Array[ConwayTx]) -> String
+
+pub fn compute_bbody_size(Array[ConwayTx]) -> Int32
+
+pub fn compute_script_integrity_hash(TxWitnessSet, lang_view_tag? : String) -> String?
+
+pub fn compute_tx_deposits_and_refunds(PParams, CertState, TxBody) -> (U128, U128)?
+
+pub fn compute_tx_id(TxBody) -> String
+
+pub fn decode_cbor_exact(Bytes) -> Result[CborValue, CborError]
+
+pub fn default_cip49_verifier() -> EcdsaCip49Verifier
+
+pub fn demo_conway_info_json() -> String
+
+pub fn demo_eval_gov_tally_json(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Bool) -> String
+
+pub fn demo_eval_utxo_conservation_json(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32) -> String
+
+pub fn demo_multi_epoch_trace_json() -> String
+
+pub fn demo_step_gov_scenario_json(String) -> String
+
+pub fn demo_utxo_scenario_checked(String) -> Result[String, String]
+
+pub fn demo_utxo_scenario_json(String) -> String
+
+pub fn domain_sha256_digest(String, Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn drain_accounts(Array[(AccountAddr, Int64)], DState) -> DState
+
+pub fn drep_accepted(RatifyEnv, RatifyState, GovActionState) -> Bool
+
+pub fn encode_cbor(CborValue) -> Bytes
+
+pub fn encode_conway_precheck_item(Int32, ConwayTx, Map[String, TxOut], Int32) -> Bytes
+
+pub fn encode_conway_precheck_items(ConwayBlock, UTxOState, PParams) -> Array[Bytes]
+
+pub fn encode_tx_body_cbor(TxBody) -> Bytes
+
+pub fn encode_tx_cbor(ConwayTx) -> Bytes
+
+pub fn epoch_state_root(EpochState) -> @agentic_crypto_types.Digest32
+
+pub fn epoch_state_smt(EpochState) -> @agentic_crypto_store.SparseMerkleTree
+
+pub fn eval_conway_precheck_item(Bytes) -> Bytes
+
+pub fn eval_script_hook(ScriptHookProgram, TxWitnessSet, Int64, EcdsaCip49Verifier) -> Result[Bool, String]
+
+pub fn fault_injecting_chunk_runner(Int32, Int32, ConwayWorkerFaultKind) -> ConwayChunkRunner
+
+pub fn gov_action_priority(GovAction) -> Int32
+
+pub fn in_process_chunk_runner(Int32, Int32) -> ConwayChunkRunner
+
+pub fn is_bootstrap_phase(ProtVer) -> Bool
+
+pub fn is_delaying_action(GovAction) -> Bool
+
+pub fn is_known_committee_cold_cred(Committee?, Array[GovActionState], Credential) -> Bool
+
+pub fn ledger_state_root(Int64, ChainAccountState, LedgerState) -> @agentic_crypto_types.Digest32
+
+pub fn lookup_account(DState, Credential) -> AccountState?
+
+pub fn lookup_committee_member_state(CommitteeState, Credential) -> CommitteeMemberState?
+
+pub fn lookup_drep(VState, Credential) -> DRepState?
+
+pub fn lookup_pool(PState, String) -> PoolState?
+
+pub fn lookup_proposal(ProposalsState, GovActionId) -> GovActionState?
+
+pub fn lookup_utxo(Array[UTxOEntry], TxIn) -> TxOut?
+
+pub fn make_conway_block(Int64, Int64, ProtVer, Array[ConwayTx]) -> ConwayBlock
+
+pub fn make_conway_block_fixture(Int32, Int32, UInt64, inject_double_spend? : Bool, sign_ed25519? : Bool, cip49_every? : Int32) -> ConwayBlockFixture
+
+pub fn make_conway_precheck_benchmark_items(Int32, Int32, UInt64) -> Array[Bytes]
+
+pub fn meets_rational_threshold(UInt64, UInt64, Rational?) -> Bool
+
+pub fn merge_conway_precheck_verdicts(Int32, Int32, Array[Bytes], Array[Bytes]) -> Result[ConwayPrecheckReceipt, String]
+
+pub fn min_utxo_coin(PParams, TxOut) -> Int64?
+
+pub fn mul_div_ceil_u64(UInt64, UInt64, UInt64) -> UInt64?
+
+pub fn out_of_order_chunk_runner(Int32, Int32, UInt64) -> ConwayChunkRunner
+
+pub fn proposals_apply_enactment(ProposalsState, RatifyState) -> (ProposalsState, Array[GovActionState])
+
+pub fn proposals_with_committee_purpose(ProposalsState) -> Array[GovActionState]
+
+pub fn real_cip49_verifier() -> EcdsaCip49Verifier
+
+pub fn remove_account(DState, Credential) -> DState
+
+pub fn remove_drep(VState, Credential) -> VState
+
+pub fn return_proposal_deposits(Array[GovActionState], DState) -> (DState, Int64)
+
+pub fn run_canonical_multi_epoch_trace() -> MultiEpochTraceReport
+
+pub fn run_canonical_multi_epoch_trace_multicore(Int32, Int32, ConwayChunkRunner) -> Result[(MultiEpochTraceReport, Array[@agentic_crypto_types.Digest32]), ConwayMulticoreError]
+
+pub fn run_conway_precheck_chunks_in_process(Int32, Int32, Array[Bytes]) -> Result[Array[Bytes], String]
+
+pub fn sample_cip49_vector() -> (Bytes, Bytes, Bytes, Bytes, Bytes)
+
+pub fn sort_proposals_for_ratify(Array[GovActionState]) -> Array[GovActionState]
+
+pub fn spo_accepted(RatifyEnv, RatifyState, GovActionState) -> Bool
+
+pub fn sum_tx_ex_units(ConwayTx) -> ExUnits?
+
+pub fn total_obligation(CertState, GovState) -> Int64?
+
+pub fn tx_id_via_crypto_codec(TxBody) -> @agentic_crypto_types.Digest32?
+
+pub fn tx_out_serialized_size(TxOut) -> Int32
+
+pub fn tx_serialized_size(ConwayTx) -> Int32
+
+pub fn update_dormant_drep_expiries(ConwayTx, CertState) -> CertState
+
+pub fn update_voting_drep_expiries(ConwayTx, Int64, Int64, CertState) -> CertState
+
+pub fn upsert_account(DState, Credential, AccountState) -> DState
+
+pub fn upsert_drep(VState, Credential, DRepState) -> VState
+
+pub fn upsert_pool(PState, PoolState) -> PState
+
+pub fn validate_cip49_inputs(Bytes, Bytes, Bytes) -> Result[Bool, String]
+
+pub fn verify_conway_block_execution_parity(ChainAccountState, LedgerState, ConwayBlock, EcdsaCip49Verifier) -> Result[ExecutionParityReport, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AccountAddr {
+  network : Network
+  cred : Credential
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AccountState {
+  balance : Int64
+  deposit : Int64
+  pool_deleg : String?
+  drep_deleg : DRep?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Addr {
+  network : Network
+  payment_cred : Credential
+  stake_cred : Credential?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssetKey {
+  policy_id : String
+  asset_name : String
+}
+pub fn AssetKey::cmp(Self, Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BbodyStepOutput {
+  ledger_state : LedgerState
+  limits : BlockBodyLimits
+  events : Array[ConwayEvent]
+  state_root : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BlockBodyLimits {
+  txs_size : Int32
+  ex_units : ExUnits
+  ref_scripts_size : Int32
+}
+pub fn BlockBodyLimits::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CborError {
+  UnexpectedEof(Int32)
+  NonMinimalInteger(Int32)
+  IndefiniteLengthForbidden(Int32)
+  UnsupportedMajorOrSimple(Int32, Int32)
+  TrailingBytes(Int32)
+  DepthLimitExceeded(Int32)
+  InvalidUtf8(Int32)
+  UnsortedOrDuplicateMapKey(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CborValue {
+  CUInt(UInt64)
+  CNInt(UInt64)
+  CBytes(Bytes)
+  CText(String)
+  CArray(Array[CborValue])
+  CMap(Array[(CborValue, CborValue)])
+  CBool(Bool)
+  CNull
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CertState {
+  vstate : VState
+  pstate : PState
+  dstate : DState
+}
+pub fn CertState::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CertsEnv {
+  pp : PParams
+  cur_epoch : Int64
+  cur_committee : Committee?
+  committee_proposals : Array[GovActionState]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChainAccountState {
+  treasury : Int64
+  reserves : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Committee {
+  members : Array[(Credential, Int64)]
+  threshold : Rational
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommitteeMemberState {
+  CommitteeHotCredential(Credential)
+  CommitteeMemberResigned(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitteeState {
+  creds : Array[(Credential, CommitteeMemberState)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Constitution {
+  anchor : String
+  guardrails_script_hash : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayBbodyPredFailure {
+  WrongBlockBodySizeBBODY(declared~ : Int32, actual~ : Int32)
+  InvalidBodyHashBBODY(declared~ : String, actual~ : String)
+  LedgersFailure(tx_index~ : Int32, failure~ : ConwayLedgerPredFailure)
+  TooManyExUnits(actual~ : ExUnits, max~ : ExUnits)
+  BodyRefScriptsSizeTooBig(actual~ : Int32, max~ : Int32)
+  HeaderProtVerTooHigh(header_major~ : Int32, ledger_major~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayBlock {
+  slot : Int64
+  epoch : Int64
+  header_prot_ver : ProtVer
+  declared_body_size : Int32
+  declared_body_hash : String
+  txs : Array[ConwayTx]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayBlockFixture {
+  cas : ChainAccountState
+  ledger_state : LedgerState
+  block : ConwayBlock
+  expected_valid : Bool
+  first_conflict_slot : Int32
+  tx_count : Int32
+  conflict_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayCertPredFailure {
+  DelegFailure(ConwayDelegPredFailure)
+  PoolFailure(ConwayPoolPredFailure)
+  GovCertFailure(ConwayGovCertPredFailure)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayCertsPredFailure {
+  CertFailure(ConwayCertPredFailure)
+}
+
+pub struct ConwayChunkRunner {
+  run_chunks : (Int32, Array[Bytes]) -> Result[Array[Bytes], String]
+}
+pub fn ConwayChunkRunner::new((Int32, Array[Bytes]) -> Result[Array[Bytes], String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayDelegPredFailure {
+  IncorrectDepositDELEG(Int64)
+  DelegAccountAlreadyRegistered(Credential)
+  StakeKeyNotRegisteredDELEG(Credential)
+  StakeKeyHasNonZeroAccountBalanceDELEG(Int64)
+  DelegateeDRepNotRegisteredDELEG(Credential)
+  DelegateeStakePoolNotRegisteredDELEG(String)
+  DepositIncorrectDELEG(supplied~ : Int64, expected~ : Int64)
+  RefundIncorrectDELEG(supplied~ : Int64, expected~ : Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayEvent {
+  SuccessfulPlutusScriptsEvent(Array[String])
+  FailedPlutusScriptsEvent(Array[String])
+  EpochRatifiedEvent(Array[GovActionId])
+  EpochExpiredEvent(Array[GovActionId])
+  PoolReapRefundEvent(String, Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayGovCertPredFailure {
+  ConwayDRepAlreadyRegistered(Credential)
+  ConwayDRepNotRegistered(Credential)
+  ConwayDRepIncorrectDeposit(supplied~ : Int64, expected~ : Int64)
+  ConwayDRepIncorrectRefund(supplied~ : Int64, expected~ : Int64)
+  ConwayCommitteeHasPreviouslyResigned(Credential)
+  ConwayCommitteeIsUnknown(Credential)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayGovPredFailure {
+  GovActionsDoNotExist(Array[GovActionId])
+  MalformedProposal(String)
+  ProposalProcedureNetworkIdMismatch(AccountAddr, Network)
+  TreasuryWithdrawalsNetworkIdMismatch(Array[AccountAddr], Network)
+  ProposalDepositIncorrect(supplied~ : Int64, expected~ : Int64)
+  DisallowedVoters(Array[(Voter, GovActionId)])
+  ConflictingCommitteeUpdate(Array[Credential])
+  ExpirationEpochTooSmall(Array[(Credential, Int64)])
+  InvalidPrevGovActionId(GovActionId?)
+  VotingOnExpiredGovAction(Array[(Voter, GovActionId)])
+  ProposalCantFollow(prev_ver~ : ProtVer, next_ver~ : ProtVer)
+  InvalidGuardrailsScriptHash(supplied~ : String?, expected~ : String?)
+  DisallowedProposalDuringBootstrap(String)
+  DisallowedVotesDuringBootstrap(Array[(Voter, GovActionId)])
+  VotersDoNotExist(Array[Voter])
+  ZeroTreasuryWithdrawals
+  ProposalReturnAccountDoesNotExist(AccountAddr)
+  TreasuryWithdrawalReturnAccountsDoNotExist(Array[AccountAddr])
+  UnelectedCommitteeVoters(Array[Credential])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayLedgerPredFailure {
+  ConwayUtxowFailure(ConwayUtxowPredFailure)
+  ConwayCertsFailure(ConwayCertsPredFailure)
+  ConwayGovFailure(ConwayGovPredFailure)
+  ConwayWdrlNotDelegatedToDRep(Array[Credential])
+  ConwayTreasuryValueMismatch(declared~ : Int64, actual~ : Int64)
+  ConwayTxRefScriptsSizeTooBig(actual~ : Int32, max~ : Int32)
+  ConwayWithdrawalsMissingAccounts(Array[AccountAddr])
+  ConwayIncompleteWithdrawals(Array[(AccountAddr, Int64, Int64)])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayMulticoreError {
+  InvalidMulticoreConfig(String)
+  WorkerPrecheckFailed(String)
+  BbodyFailed(ConwayBbodyPredFailure)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayPoolPredFailure {
+  StakePoolNotRegisteredOnKeyPOOL(String)
+  StakePoolRetirementWrongEpochPOOL(retire~ : Int64, current~ : Int64, max~ : Int64)
+  IncorrectPoolDepositPOOL(supplied~ : Int64, expected~ : Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayPrecheckReceipt {
+  workers_used : Int32
+  chunk_size : Int32
+  item_count : Int32
+  first_error_slot : Int32
+  precheck_digest : @agentic_crypto_types.Digest32
+  verdicts : Array[ConwayPrecheckSlotVerdict]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayPrecheckSlotVerdict {
+  slot : Int32
+  status : Int32
+  detail : String
+  item_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConwayTx {
+  body : TxBody
+  witnesses : TxWitnessSet
+  is_phase2_valid : Bool
+  aux_data : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayUtxoPredFailure {
+  UtxosFailure(ConwayUtxosPredFailure)
+  InputSetEmptyUTxO
+  BadInputsUTxO(Array[TxIn])
+  OutsideValidityIntervalUTxO(slot~ : Int64, start~ : Int64?, end~ : Int64?)
+  MaxTxSizeUTxO(actual~ : Int32, max~ : Int32)
+  FeeTooSmallUTxO(min_fee~ : Int64, supplied~ : Int64)
+  ValueNotConservedUTxO(detail~ : String)
+  WrongNetwork(expected~ : Network, actual~ : Network)
+  WrongNetworkWithdrawal(expected~ : Network, actual~ : Network)
+  WrongNetworkInTxBody(expected~ : Network, actual~ : Network)
+  BabbageOutputTooSmallUTxO(output_ix~ : Int32, min_coin~ : Int64, actual_coin~ : Int64)
+  OutputTooBigUTxO(output_ix~ : Int32, actual_size~ : Int32, max_size~ : Int32)
+  InsufficientCollateral(net_collateral~ : Int64, required_min~ : Int64)
+  ScriptsNotPaidUTxO(Array[TxIn])
+  ExUnitsTooBigUTxO(actual~ : ExUnits, max~ : ExUnits)
+  CollateralContainsNonADA(String)
+  TooManyCollateralInputs(actual~ : Int32, max~ : Int32)
+  NoCollateralInputs
+  IncorrectTotalCollateralField(declared~ : Int64, actual~ : Int64)
+  BabbageNonDisjointRefInputs(Array[TxIn])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayUtxosPredFailure {
+  ValidationTagMismatch(is_valid~ : Bool, reason~ : String)
+  CollectErrors(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayUtxowPredFailure {
+  UtxoFailure(ConwayUtxoPredFailure)
+  InvalidWitnessesUTXOW(Array[String])
+  MissingVKeyWitnessesUTXOW(Array[String])
+  MissingScriptWitnessesUTXOW(Array[String])
+  ScriptWitnessNotValidatingUTXOW(Array[String])
+  MissingTxBodyMetadataHash(String)
+  MissingTxMetadata(String)
+  ConflictingMetadataHash(expected~ : String, actual~ : String)
+  InvalidMetadata
+  ExtraneousScriptWitnessesUTXOW(Array[String])
+  MissingRedeemers(Array[String])
+  ExtraRedeemers(Array[String])
+  MissingRequiredDatums(Array[String])
+  NotAllowedSupplementalDatums(Array[String])
+  UnspendableUTxONoDatumHash(Array[TxIn])
+  PPViewHashesDontMatch(expected~ : String?, actual~ : String?)
+  ScriptIntegrityHashMismatch(expected~ : String?, actual~ : String?)
+  MalformedScriptWitnesses(Array[String])
+  MalformedReferenceScripts(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConwayWorkerFaultKind {
+  WorkerLost(Int32)
+  TruncatedBatchReply
+  CorruptedItemDigest(Int32)
+  SwappedSlots(Int32, Int32)
+  MalformedVerdictFrame(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Credential {
+  KeyHash(String)
+  ScriptHash(String)
+}
+pub fn Credential::is_script(Self) -> Bool
+pub fn Credential::key_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DRep {
+  DRepCredential(Credential)
+  DRepAlwaysAbstain
+  DRepAlwaysNoConfidence
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DRepState {
+  expiry : Int64
+  anchor : String
+  deposit : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DRepVotingThresholds {
+  motion_no_confidence : Rational
+  committee_normal : Rational
+  committee_no_confidence : Rational
+  update_to_constitution : Rational
+  hard_fork_initiation : Rational
+  pp_network_group : Rational
+  pp_economic_group : Rational
+  pp_technical_group : Rational
+  pp_gov_group : Rational
+  treasury_withdrawal : Rational
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DState {
+  accounts : Array[(Credential, AccountState)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DatumOption {
+  NoDatum
+  DatumHash(String)
+  InlineDatum(Bytes)
+}
+
+pub struct EcdsaCip49Verifier {
+  verify_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String]
+}
+pub fn EcdsaCip49Verifier::new((Bytes, Bytes, Bytes) -> Result[Bool, String]) -> Self
+pub fn EcdsaCip49Verifier::verify(Self, Bytes, Bytes, Bytes) -> Result[Bool, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnactState {
+  committee : Committee?
+  constitution : Constitution
+  cur_pparams : PParams
+  prev_pparams : PParams
+  treasury : Int64
+  withdrawals : Array[(Credential, Int64)]
+  prev_gov_action_ids : PrevGovActionIds
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EpochState {
+  epoch : Int64
+  chain_account_state : ChainAccountState
+  ledger_state : LedgerState
+  snapshots : Array[SnapShot]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExUnits {
+  mem : Int64
+  steps : Int64
+}
+pub fn ExUnits::checked_add(Self, Self) -> Self?
+pub fn ExUnits::le(Self, Self) -> Bool
+pub fn ExUnits::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExecutionParityReport {
+  serial_root : @agentic_crypto_types.Digest32
+  parallel_precheck_root : @agentic_crypto_types.Digest32
+  spec_in_order_root : @agentic_crypto_types.Digest32
+  spec_reverse_root : @agentic_crypto_types.Digest32
+  spec_with_faults_root : @agentic_crypto_types.Digest32
+  conway_smt_root : @agentic_crypto_types.Digest32
+  root_equals_serial : Bool
+  all_budget_invariants_ok : Bool
+  total_ed25519_verifications : Int32
+  fallback_count_under_faults : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GovAction {
+  ParameterChange(prev~ : GovActionId?, update~ : PParamsUpdate, guardrails~ : String?)
+  HardForkInitiation(prev~ : GovActionId?, prot_ver~ : ProtVer)
+  TreasuryWithdrawals(withdrawals~ : Array[(AccountAddr, Int64)], guardrails~ : String?)
+  NoConfidence(prev~ : GovActionId?)
+  UpdateCommittee(prev~ : GovActionId?, removed~ : Array[Credential], added~ : Array[(Credential, Int64)], threshold~ : Rational)
+  NewConstitution(prev~ : GovActionId?, constitution~ : Constitution)
+  InfoAction
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GovActionId {
+  tx_id : String
+  action_index : Int32
+}
+pub fn GovActionId::key_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GovActionState {
+  id : GovActionId
+  committee_votes : Array[(Credential, Vote)]
+  drep_votes : Array[(Credential, Vote)]
+  spo_votes : Array[(String, Vote)]
+  proposal : ProposalProcedure
+  proposed_in : Int64
+  expires_after : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GovEnv {
+  tx_id : String
+  cur_epoch : Int64
+  pp : PParams
+  guardrails_script_hash : String?
+  cert_state : CertState
+  cur_committee : Committee?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GovState {
+  proposals : ProposalsState
+  committee : Committee?
+  constitution : Constitution
+  cur_pparams : PParams
+  prev_pparams : PParams
+  enact_state : EnactState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerEnv {
+  slot : Int64
+  epoch : Int64
+  treasury : Int64
+  pp : PParams
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerState {
+  utxo_state : UTxOState
+  cert_state : CertState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerStepOutput {
+  ledger_state : LedgerState
+  tx_limits : BlockBodyLimits
+  events : Array[ConwayEvent]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MultiAsset {
+  entries : Array[(AssetKey, Int64)]
+}
+pub fn MultiAsset::empty() -> Self
+pub fn MultiAsset::from_entries(Array[(AssetKey, Int64)]) -> Self?
+pub fn MultiAsset::is_all_positive(Self) -> Bool
+pub fn MultiAsset::is_empty(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MultiEpochTraceReport {
+  epoch_roots : Array[String]
+  final_root : String
+  final_treasury : Int64
+  final_deposited : Int64
+  enacted_count : Int32
+  expired_count : Int32
+  parity_root_equals_serial : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MulticoreBbodyOutput {
+  bbody : BbodyStepOutput
+  precheck : ConwayPrecheckReceipt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Network {
+  Mainnet
+  Testnet
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PParams {
+  network : Network
+  min_fee_a : Int64
+  min_fee_b : Int64
+  min_fee_ref_script_cost_per_byte : Int64
+  min_fee_ref_script_tier_size : Int32
+  min_fee_ref_script_mult_num : UInt64
+  min_fee_ref_script_mult_den : UInt64
+  max_tx_size : Int32
+  max_val_size : Int32
+  max_tx_ex_units : ExUnits
+  max_block_ex_units : ExUnits
+  max_ref_script_size_per_tx : Int32
+  max_ref_script_size_per_block : Int32
+  coins_per_utxo_byte : Int64
+  collateral_percentage : UInt64
+  max_collateral_inputs : Int32
+  price_mem_num : UInt64
+  price_mem_den : UInt64
+  price_step_num : UInt64
+  price_step_den : UInt64
+  key_deposit : Int64
+  pool_deposit : Int64
+  pool_max_retire_horizon : Int64
+  drep_deposit : Int64
+  drep_activity : Int64
+  gov_action_deposit : Int64
+  gov_action_lifetime : Int64
+  committee_min_size : Int32
+  committee_max_term_length : Int64
+  protocol_version : ProtVer
+  drep_thresholds : DRepVotingThresholds
+  pool_thresholds : PoolVotingThresholds
+}
+pub fn PParams::default_conway(protocol_version? : ProtVer) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PParamsUpdate {
+  min_fee_a : Int64?
+  min_fee_b : Int64?
+  key_deposit : Int64?
+  drep_deposit : Int64?
+  gov_action_deposit : Int64?
+  committee_min_size : Int32?
+  max_tx_size : Int32?
+  security_relevant : Bool
+}
+pub fn PParamsUpdate::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PState {
+  pools : Array[PoolState]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoolState {
+  pool_id : String
+  reward_account : AccountAddr
+  deposit : Int64
+  retire_epoch : Int64?
+  stake_override : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoolVotingThresholds {
+  motion_no_confidence : Rational
+  committee_normal : Rational
+  committee_no_confidence : Rational
+  hard_fork_initiation : Rational
+  pp_security_group : Rational
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrevGovActionIds {
+  pparam_update : GovActionId?
+  hard_fork : GovActionId?
+  committee : GovActionId?
+  constitution : GovActionId?
+}
+pub fn PrevGovActionIds::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProposalProcedure {
+  deposit : Int64
+  return_addr : AccountAddr
+  gov_action : GovAction
+  anchor : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProposalsState {
+  roots : PrevGovActionIds
+  proposals : Array[GovActionState]
+}
+pub fn ProposalsState::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtVer {
+  major : Int32
+  minor : Int32
+}
+pub fn ProtVer::cmp(Self, Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RatifyEnv {
+  cur_epoch : Int64
+  pool_distr : Array[(String, Int64)]
+  drep_distr : Array[(DRep, Int64)]
+  dreps : Array[(Credential, DRepState)]
+  committee_state : CommitteeState
+  accounts : DState
+  pools : PState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RatifyState {
+  enact_state : EnactState
+  enacted : Array[GovActionState]
+  expired : Array[GovActionId]
+  delayed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rational {
+  num : UInt64
+  den : UInt64
+}
+pub fn Rational::of(UInt64, UInt64) -> Self?
+pub fn Rational::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Redeemer {
+  purpose : String
+  script_hash : String
+  ex_units : ExUnits
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScriptHookProgram {
+  AlwaysSucceed
+  AlwaysFail
+  RequireKeyHash(String)
+  Cip49VerifyEcdsa(pubkey~ : Bytes, digest~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  WasmMeteredScript(wasm_bytes~ : Bytes, entrypoint~ : String, expected_ret~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScriptKind {
+  NativeScript
+  PlutusV3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScriptRef {
+  script_hash : String
+  kind : ScriptKind
+  size_bytes : Int32
+  program : ScriptHookProgram
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SnapShot {
+  epoch : Int64
+  pool_stakes : Array[(String, Int64)]
+  drep_stakes : Array[(DRep, Int64)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxBody {
+  inputs : Array[TxIn]
+  collateral_inputs : Array[TxIn]
+  reference_inputs : Array[TxIn]
+  outputs : Array[TxOut]
+  collateral_return : TxOut?
+  total_collateral : Int64?
+  certs : Array[TxCert]
+  withdrawals : Array[(AccountAddr, Int64)]
+  fee : Int64
+  validity_start : Int64?
+  validity_end : Int64?
+  mint : MultiAsset
+  script_integrity_hash : String?
+  aux_data_hash : String?
+  req_signer_hashes : Array[String]
+  network_id : Network?
+  voting_procedures : Array[VotingProcedure]
+  proposal_procedures : Array[ProposalProcedure]
+  current_treasury_value : Int64?
+  treasury_donation : Int64
+}
+pub fn TxBody::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TxCert {
+  RegStake(cred~ : Credential, deposit~ : Int64)
+  UnRegStake(cred~ : Credential, refund~ : Int64)
+  DelegateStake(cred~ : Credential, pool_id~ : String)
+  DelegateVote(cred~ : Credential, drep~ : DRep)
+  RegPool(pool_id~ : String, reward_account~ : AccountAddr, deposit~ : Int64)
+  RetirePool(pool_id~ : String, retire_epoch~ : Int64)
+  RegDRep(cred~ : Credential, deposit~ : Int64, anchor~ : String)
+  UnRegDRep(cred~ : Credential, refund~ : Int64)
+  UpdateDRep(cred~ : Credential, anchor~ : String)
+  AuthCommitteeHotKey(cold_cred~ : Credential, hot_cred~ : Credential)
+  ResignCommitteeColdKey(cold_cred~ : Credential, anchor~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxIn {
+  tx_id : String
+  tx_ix : Int32
+}
+pub fn TxIn::cmp(Self, Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxOut {
+  addr : Addr
+  value : Value
+  datum : DatumOption
+  ref_script : ScriptRef?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxWitnessSet {
+  vkey_witnesses : Array[VKeyWitness]
+  scripts : Array[ScriptRef]
+  datums : Array[(String, Bytes)]
+  redeemers : Array[Redeemer]
+}
+pub fn TxWitnessSet::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct U128 {
+  hi : UInt64
+  lo : UInt64
+}
+pub fn U128::checked_add(Self, Self) -> Self?
+pub fn U128::checked_sub(Self, Self) -> Self?
+pub fn U128::cmp(Self, Self) -> Int32
+pub fn U128::from_nonneg_i64(Int64) -> Self?
+pub fn U128::from_u64(UInt64) -> Self
+pub fn U128::ge(Self, Self) -> Bool
+pub fn U128::gt(Self, Self) -> Bool
+pub fn U128::is_zero(Self) -> Bool
+pub fn U128::le(Self, Self) -> Bool
+pub fn U128::mul_u64(UInt64, UInt64) -> Self
+pub fn U128::one() -> Self
+pub fn U128::to_nonneg_i64(Self) -> Int64?
+pub fn U128::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UTxOEntry {
+  tx_in : TxIn
+  tx_out : TxOut
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UTxOState {
+  utxos : Array[UTxOEntry]
+  deposited : Int64
+  fees : Int64
+  gov_state : GovState
+  donation : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UtxoEnv {
+  slot : Int64
+  pp : PParams
+  pre_cert_state : CertState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VKeyWitness {
+  key_hash : String
+  ed25519_pubkey : Bytes?
+  ed25519_sig : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VState {
+  dreps : Array[(Credential, DRepState)]
+  committee_state : CommitteeState
+  num_dormant_epochs : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Value {
+  coin : Int64
+  assets : MultiAsset
+}
+pub fn Value::ada(Int64) -> Self
+pub fn Value::is_ada_only(Self) -> Bool
+pub fn Value::with_assets(Int64, MultiAsset) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Vote {
+  VoteNo
+  VoteYes
+  Abstain
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Voter {
+  CommitteeVoter(Credential)
+  DRepVoter(Credential)
+  StakePoolVoter(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VotingProcedure {
+  voter : Voter
+  action_id : GovActionId
+  vote : Vote
+}
+
+pub(all) struct WideMultiAsset {
+  entries : Array[(AssetKey, WideSigned)]
+}
+pub fn WideMultiAsset::add_asset(Self, AssetKey, WideSigned) -> Bool
+pub fn WideMultiAsset::add_multi_asset(Self, MultiAsset, Bool) -> Bool
+pub fn WideMultiAsset::empty() -> Self
+pub fn WideMultiAsset::is_all_zero(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WideSigned {
+  neg : Bool
+  mag : U128
+}
+pub fn WideSigned::checked_add(Self, Self) -> Self?
+pub fn WideSigned::from_i64(Int64) -> Self
+pub fn WideSigned::is_zero(Self) -> Bool
+pub fn WideSigned::negate(Self) -> Self
+pub fn WideSigned::zero() -> Self
+
+// Type aliases
+
+// Traits

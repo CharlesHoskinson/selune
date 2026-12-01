@@ -1,0 +1,28 @@
+cabal-version:      3.0
+name:               silverfire-cardano
+version:            0.3.0
+synopsis:           Cardano Plutus V3 CIP-49 ccall safe FFI bindings to Silverfire v1.0 (libsilverfire)
+description:
+  Thread-safe GHC (+RTS -N) Foreign Function Interface to the Silverfire v1.0 C11
+  verification client (ffi/c/include/silverfire.h). Preserves the Cardano CIP-49
+  3-way outcome (Cip49Valid | Cip49InvalidSignature | Cip49MalformedInput), pins
+  caller ByteString spans for the full duration of every ccall safe call, and
+  enforces deterministic Context and MtPool teardown via Control.Exception.bracket.
+license:            Apache-2.0
+author:             Charles Hoskinson
+maintainer:         charles.hoskinson@gmail.com
+category:           Cryptography, Cardano
+build-type:         Simple
+
+library
+  exposed-modules:
+    Silverfire.Cardano.Cip49
+  hs-source-dirs:   src
+  default-language: Haskell2010
+  ghc-options:      -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns
+  build-depends:
+    , base       >= 4.16 && < 5
+    , bytestring >= 0.11 && < 0.13
+  include-dirs:     ../../ffi/c/include
+  includes:         silverfire.h
+  extra-libraries:  silverfire

@@ -16,6 +16,9 @@ defaultTargets = [
   "selunecraft_survival_proofs",
   "selunecraft_sanctuary_proofs",
   "sqlite_graph_adapter_proofs",
+  "ecdsa_algebra_proofs",
+  "silverfire_field_bv_proofs",
+  "cardano_conway_proofs",
   "ProofAudit"
 ]
 
@@ -45,6 +48,15 @@ name = "selunecraft_sanctuary_proofs"
 
 [[lean_lib]]
 name = "sqlite_graph_adapter_proofs"
+
+[[lean_lib]]
+name = "ecdsa_algebra_proofs"
+
+[[lean_lib]]
+name = "silverfire_field_bv_proofs"
+
+[[lean_lib]]
+name = "cardano_conway_proofs"
 
 [[lean_lib]]
 name = "ProofAudit"

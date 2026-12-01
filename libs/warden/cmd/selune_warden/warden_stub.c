@@ -1,0 +1,331 @@
+/*
+ * Thin POSIX C11 helper stub for hoskinson/selune_warden native CLI.
+ * Zero shell invocation (no system/popen); uses POSIX stat/statvfs/readdir/posix_spawn.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+
+#include <moonbit.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <spawn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+extern char **environ;
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+static void copy_cstr(const uint8_t *src, int32_t len, char *dst, size_t cap) {
+  if (len < 0) len = 0;
+  size_t n = (size_t)len;
+  if (n >= cap) n = cap - 1;
+  if (n > 0) memcpy(dst, src, n);
+  dst[n] = '\0';
+}
+
+static int mkdir_parents(const char *file_path) {
+  char tmp[PATH_MAX];
+  size_t n = strlen(file_path);
+  if (n >= sizeof(tmp)) return -1;
+  memcpy(tmp, file_path, n + 1);
+  char *slash = strrchr(tmp, '/');
+  if (!slash || slash == tmp) return 0;
+  *slash = '\0';
+  for (char *p = tmp + 1; *p; p++) {
+    if (*p == '/') {
+      *p = '\0';
+      if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
+      *p = '/';
+    }
+  }
+  if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_file_exists(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct stat st;
+  return stat(path, &st) == 0 ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int64_t warden_file_mtime(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct stat st;
+  if (stat(path, &st) != 0) return 0;
+  return (int64_t)st.st_mtime;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_read_file(
+    const uint8_t *path_buf, int32_t path_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (out_cap <= 0) return -1;
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) return -1;
+  int32_t total = 0;
+  while (total < out_cap) {
+    ssize_t r = read(fd, out_buf + total, (size_t)(out_cap - total));
+    if (r < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      return -1;
+    }
+    if (r == 0) break;
+    total += (int32_t)r;
+  }
+  close(fd);
+  return total;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_append_file(
+    const uint8_t *path_buf, int32_t path_len,
+    const uint8_t *data_buf, int32_t data_len) {
+  if (data_len < 0) return -1;
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  if (mkdir_parents(path) != 0) return -1;
+  int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (fd < 0) return -1;
+  int32_t off = 0;
+  while (off < data_len) {
+    ssize_t w = write(fd, data_buf + off, (size_t)(data_len - off));
+    if (w < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      return -1;
+    }
+    off += (int32_t)w;
+  }
+  close(fd);
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_utc_timestamp(uint8_t *out_buf, int32_t out_cap) {
+  if (out_cap < 21) return -1;
+  time_t now = time(NULL);
+  struct tm utc_tm;
+  if (!gmtime_r(&now, &utc_tm)) return -1;
+  int n = snprintf((char *)out_buf, (size_t)out_cap,
+                   "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                   utc_tm.tm_year + 1900, utc_tm.tm_mon + 1, utc_tm.tm_mday,
+                   utc_tm.tm_hour, utc_tm.tm_min, utc_tm.tm_sec);
+  return (n > 0 && n < out_cap) ? n : -1;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_fs_used_pct(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct statvfs vfs;
+  if (statvfs(path, &vfs) != 0 || vfs.f_blocks == 0) return -1;
+  unsigned long long total = (unsigned long long)vfs.f_blocks;
+  unsigned long long avail = (unsigned long long)vfs.f_bfree;
+  if (avail >= total) return 0;
+  unsigned long long used = total - avail;
+  return (int32_t)((used * 100ULL) / total);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_fs_used_mib(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct statvfs vfs;
+  if (statvfs(path, &vfs) != 0 || vfs.f_blocks == 0) return -1;
+  unsigned long long total = (unsigned long long)vfs.f_blocks;
+  unsigned long long avail = (unsigned long long)vfs.f_bfree;
+  unsigned long long used_blocks = (avail < total) ? (total - avail) : 0ULL;
+  unsigned long long frsize = vfs.f_frsize ? (unsigned long long)vfs.f_frsize
+                                           : (unsigned long long)vfs.f_bsize;
+  unsigned long long used_bytes = used_blocks * frsize;
+  return (int32_t)(used_bytes / (1024ULL * 1024ULL));
+}
+
+static int skip_walk_dir(const char *name) {
+  return strcmp(name, ".") == 0 ||
+         strcmp(name, "..") == 0 ||
+         strcmp(name, ".git") == 0 ||
+         strcmp(name, "_build") == 0 ||
+         strcmp(name, ".mooncakes") == 0 ||
+         strcmp(name, ".lake") == 0 ||
+         strcmp(name, "node_modules") == 0 ||
+         strcmp(name, "target") == 0;
+}
+
+typedef struct {
+  uint8_t *buf;
+  int32_t cap;
+  int32_t len;
+} walk_buf_t;
+
+static void walk_append_line(walk_buf_t *wb, const char *rel) {
+  size_t n = strlen(rel);
+  if (wb->len + (int32_t)n + 1 >= wb->cap) return;
+  memcpy(wb->buf + wb->len, rel, n);
+  wb->len += (int32_t)n;
+  wb->buf[wb->len++] = '\n';
+}
+
+static void walk_rec(const char *root, const char *rel, walk_buf_t *wb, int depth) {
+  if (depth > 16 || wb->len >= wb->cap - 256) return;
+  char full[PATH_MAX];
+  if (rel[0] == '\0') {
+    snprintf(full, sizeof(full), "%s", root);
+  } else {
+    snprintf(full, sizeof(full), "%s/%s", root, rel);
+  }
+  DIR *d = opendir(full);
+  if (!d) return;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != NULL) {
+    if (skip_walk_dir(ent->d_name)) continue;
+    char child_rel[PATH_MAX];
+    char child_full[PATH_MAX];
+    if (rel[0] == '\0') {
+      snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
+    } else {
+      snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, ent->d_name);
+    }
+    snprintf(child_full, sizeof(child_full), "%s/%s", root, child_rel);
+    struct stat st;
+    if (lstat(child_full, &st) != 0) continue;
+    if (S_ISDIR(st.st_mode)) {
+      walk_rec(root, child_rel, wb, depth + 1);
+    } else if (S_ISREG(st.st_mode)) {
+      walk_append_line(wb, child_rel);
+    }
+  }
+  closedir(d);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_walk_files(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (out_cap <= 0) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  walk_buf_t wb = { out_buf, out_cap, 0 };
+  walk_rec(root, "", &wb, 0);
+  return wb.len;
+}
+
+static int run_git_capture(const char *root, char *const argv[], char *out, size_t cap) {
+  int pipefd[2];
+  if (pipe(pipefd) != 0) return -1;
+  posix_spawn_file_actions_t fa;
+  if (posix_spawn_file_actions_init(&fa) != 0) {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    return -1;
+  }
+  posix_spawn_file_actions_addclose(&fa, pipefd[0]);
+  posix_spawn_file_actions_adddup2(&fa, pipefd[1], STDOUT_FILENO);
+  posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addclose(&fa, pipefd[1]);
+
+  (void)setenv("GIT_NO_LAZY_FETCH", "1", 1);
+  pid_t pid = 0;
+  int rc = posix_spawnp(&pid, "git", &fa, NULL, argv, environ);
+  posix_spawn_file_actions_destroy(&fa);
+  close(pipefd[1]);
+  if (rc != 0) {
+    close(pipefd[0]);
+    return -1;
+  }
+  size_t total = 0;
+  while (total + 1 < cap) {
+    ssize_t r = read(pipefd[0], out + total, cap - 1 - total);
+    if (r < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (r == 0) break;
+    total += (size_t)r;
+  }
+  out[total] = '\0';
+  close(pipefd[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+  (void)root;
+  return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? (int)total : -1;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_head(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char tmp[128];
+  char *argv[] = { "git", "-C", root, "rev-parse", "--short", "HEAD", NULL };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  if (n <= 0) return 0;
+  while (n > 0 && (tmp[n - 1] == '\n' || tmp[n - 1] == '\r' || tmp[n - 1] == ' ')) {
+    n--;
+  }
+  if (n > out_cap) n = out_cap;
+  memcpy(out_buf, tmp, (size_t)n);
+  return n;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_worktree_count(const uint8_t *root_buf, int32_t root_len) {
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char tmp[8192];
+  char *argv[] = { "git", "-C", root, "worktree", "list", "--porcelain", NULL };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  if (n <= 0) return 1;
+  int count = 0;
+  const char *p = tmp;
+  while ((p = strstr(p, "worktree ")) != NULL) {
+    if (p == tmp || *(p - 1) == '\n') count++;
+    p += 9;
+  }
+  return count > 0 ? count : 1;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_dirty_count(const uint8_t *root_buf, int32_t root_len) {
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char *tmp = (char *)malloc(262144);
+  if (!tmp) return 0;
+  char *argv[] = { "git", "-C", root, "status", "--porcelain", NULL };
+  int n = run_git_capture(root, argv, tmp, 262144);
+  int lines = 0;
+  if (n > 0) {
+    for (int i = 0; i < n; i++) {
+      if (tmp[i] == '\n') lines++;
+    }
+  }
+  free(tmp);
+  return lines;
+}
+
+MOONBIT_FFI_EXPORT
+void warden_exit(int32_t code) {
+  exit(code);
+}

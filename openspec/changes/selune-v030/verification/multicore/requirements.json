@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000001",
+      "id": "MT-001",
+      "title": "posix_spawn + exec worker process isolation",
+      "statement": "THE multicore worker engine SHALL spawn persistent verification-only worker processes via posix_spawn and exec with O_CLOEXEC socketpairs and PR_SET_PDEATHSIG, and SHALL NOT use raw fork without exec or C pthreads calling MoonBit runtime code.",
+      "statement_digest": "sha256-ears-utf8-v1:0a3b32311e42390a533ee1c8dcdcb9e427d42130e1c6e4cb12522505212780aa"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000002",
+      "id": "MT-002",
+      "title": "MADV_DONTFORK guarded page-aligned secret arena",
+      "statement": "THE native crypto secret arena SHALL back ScopedSecretBuffer slots with dedicated page-aligned anonymous private mmap memory flanked by PROT_NONE guard pages with mandatory Linux MADV_DONTFORK and MADV_DONTDUMP, best-effort mlock, and verified explicit_bzero teardown.",
+      "statement_digest": "sha256-ears-utf8-v1:732f1c29adb44c32c6f00b2a0223baf61052696828d1c535ff71d85a3466f10b"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000003",
+      "id": "MT-003",
+      "title": "Confirmed quiescence on cancel, timeout, or abort",
+      "statement": "WHEN a batch times out, is cancelled, or loses a worker, THE multicore coordinator SHALL revoke the batch epoch, terminate live workers, and waitpid-reap every worker before returning a terminal error.",
+      "statement_digest": "sha256-ears-utf8-v1:8dbcf042a451d5e26f03fd7eb9963ea0197202ecd9eb8e68338372c130831635"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000004",
+      "id": "MT-004",
+      "title": "Monotonic stale-epoch rejection and poison-initialized slot table",
+      "statement": "THE multicore coordinator SHALL initialize every batch slot to Poison, accept at most one reply per assigned slot for the active epoch, and discard any reply carrying a stale epoch without mutating slot state.",
+      "statement_digest": "sha256-ears-utf8-v1:652dcee603953a608ab257a2e7ff49e7a61f79c4b66ef6116b5507dfc644e469"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000005",
+      "id": "MT-005",
+      "title": "Whole-batch fail-closed on worker death or protocol error",
+      "statement": "IF any verification worker dies, closes its socket unexpectedly, or sends a malformed wire frame, THEN THE multicore coordinator SHALL abort the entire batch with WorkerLost or ProtocolError and SHALL NOT commit partial results or synthesize fake cryptographic rejections.",
+      "statement_digest": "sha256-ears-utf8-v1:a32a13fe1d9d75144614c0636a01938ef9dff87fbde870115aabe4c4f7c649c3"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000006",
+      "id": "MT-006",
+      "title": "Canonical W-invariant merge matching serial reference",
+      "statement": "FOR EVERY worker count W, chunk size, completion order, and supported target, THE multicore batch merge SHALL produce byte-for-byte identical verdicts, first_error_slot, and canonical_digest matching run_batch_serial.",
+      "statement_digest": "sha256-ears-utf8-v1:60eea5e022535922afeed3bc402eb4221f7f405db925863c5386b0479c3243db"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000007",
+      "id": "MT-007",
+      "title": "Verification-only worker binary and signing custody isolation",
+      "statement": "THE verification worker process SHALL accept public verification inputs only and SHALL remain strictly disjoint from signing custody state and secret-arena symbols.",
+      "statement_digest": "sha256-ears-utf8-v1:468eb8ad2304baae65abc61fc7875b2035d283d9bbbdda08962ca1942b419f1b"
+    },
+    {
+      "uid": "1f4a8c10-7b21-4d3e-9a11-000000000008",
+      "id": "MT-008",
+      "title": "Dual-host native scaling floors and CT saturation gate",
+      "statement": "THE multicore engine SHALL meet dual-host native speedup floors against direct serial execution while preserving dudect constant-time |t| < 4.5 across all shipped CT operations under 16-worker saturation.",
+      "statement_digest": "sha256-ears-utf8-v1:6b36701b078bd4f9d7971b250c9999f53755c29146eea5762f31417b7276fb80"
+    }
+  ]
+}

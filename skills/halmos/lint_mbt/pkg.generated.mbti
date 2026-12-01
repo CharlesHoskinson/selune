@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/halmos_lint"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn check_diagram_alignment(String, Array[String]) -> Array[HalmosLintIssue]
+
+pub fn lint_prose(String, is_html? : Bool, expected_labels? : Array[String]) -> HalmosLintReport
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct HalmosLintIssue {
+  rule_id : String
+  severity : HalmosSeverity
+  line : Int32
+  excerpt : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HalmosLintReport {
+  issues : Array[HalmosLintIssue]
+  error_count : Int32
+  warning_count : Int32
+  sentence_count : Int32
+  word_count : Int32
+  passed : Bool
+}
+pub fn HalmosLintReport::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HalmosSeverity {
+  Fail
+  Warn
+}
+pub fn HalmosSeverity::as_str(Self) -> String
+
+// Type aliases
+
+// Traits

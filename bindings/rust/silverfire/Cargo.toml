@@ -1,0 +1,9 @@
+[package]
+name = "silverfire"
+description = "Safe RAII Rust wrapper for the Silverfire v1.0 C11 verification & multicore ABI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+silverfire-sys = { path = "../silverfire-sys" }

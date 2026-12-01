@@ -1,0 +1,818 @@
+///|
+priv struct FrozenVec {
+  id : String
+  priv_hex : String
+  msg_ascii : String
+  sha256_hex : String
+  pub_comp_hex : String
+  pub_uncomp_hex : String
+  r_hex : String
+  s_rfc6979_hex : String
+  s_low_hex : String
+  s_high_hex : String
+  was_high_s : Bool
+  der_rfc6979_hex : String
+}
+
+///|
+fn frozen_secp256k1_vectors() -> Array[FrozenVec] {
+  [
+    {
+      id: "k1-priv1-sample",
+      priv_hex: "0000000000000000000000000000000000000000000000000000000000000001",
+      msg_ascii: "sample",
+      sha256_hex: "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      pub_comp_hex: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      pub_uncomp_hex: "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      r_hex: "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501",
+      s_rfc6979_hex: "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      s_low_hex: "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+      s_high_hex: "c58718c2700754aab1ec3ef09c6f27e4327f4b5251e62af2874ff72b5f8106ea",
+      was_high_s: false,
+      der_rfc6979_hex: "3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+    },
+    {
+      id: "k1-priv1-test",
+      priv_hex: "0000000000000000000000000000000000000000000000000000000000000001",
+      msg_ascii: "test",
+      sha256_hex: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      pub_comp_hex: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      pub_uncomp_hex: "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      r_hex: "98df3aaed18d1299109e9732e3015f7e68e5d1fdead6924809b410d970a3b0ce",
+      s_rfc6979_hex: "3ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+      s_low_hex: "3ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+      s_high_hex: "c10ea67839a6dc8645529c6da795c7d15719b7744c18d2a6a4eb00185e74fc7b",
+      was_high_s: false,
+      der_rfc6979_hex: "304502210098df3aaed18d1299109e9732e3015f7e68e5d1fdead6924809b410d970a3b0ce02203ef15987c6592379baad6392586a382d63952572632fcd951ae75e7471c144c6",
+    },
+    {
+      id: "k1-priv1-empty",
+      priv_hex: "0000000000000000000000000000000000000000000000000000000000000001",
+      msg_ascii: "",
+      sha256_hex: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      pub_comp_hex: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      pub_uncomp_hex: "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      r_hex: "77c8d336572f6f466055b5f70f433851f8f535f6c4fc71133a6cfd71079d03b7",
+      s_rfc6979_hex: "0ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+      s_low_hex: "0ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+      s_high_hex: "f1260a14755a4d995453ca2be93cdf80405b50f0bbd256c94257c6691f2fabca",
+      was_high_s: false,
+      der_rfc6979_hex: "3044022077c8d336572f6f466055b5f70f433851f8f535f6c4fc71133a6cfd71079d03b702200ed9f5eb8aa5b266abac35d416c3207e7a538bf5f37649727d7a9823b1069577",
+    },
+    {
+      id: "k1-nminus1-sample",
+      priv_hex: "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+      msg_ascii: "sample",
+      sha256_hex: "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      pub_comp_hex: "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      pub_uncomp_hex: "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798b7c52588d95c3b9aa25b0403f1eef75702e84bb7597aabe663b82f6f04ef2777",
+      r_hex: "cc7c4b3ead174e1dcc27848877adb23e41df74e365f5a8ac7106b930e061f0d2",
+      s_rfc6979_hex: "27916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+      s_low_hex: "27916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+      s_high_hex: "d86e92147c0bde9868f54d1054d878cc823906feb3986c5fa681725d87cc4387",
+      was_high_s: false,
+      der_rfc6979_hex: "3045022100cc7c4b3ead174e1dcc27848877adb23e41df74e365f5a8ac7106b930e061f0d2022027916deb83f42167970ab2efab2787323875d5e7fbb033dc1950ec2f4869fdba",
+    },
+    {
+      id: "k1-rfc-seed-sample",
+      priv_hex: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+      msg_ascii: "sample",
+      sha256_hex: "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      pub_comp_hex: "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+      pub_uncomp_hex: "042c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae64564b95e4fdb6948c0386e189b006a29f686769b011704275e4459822dc3328085",
+      r_hex: "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8",
+      s_rfc6979_hex: "530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+      s_low_hex: "530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+      s_high_hex: "acfed74947e3ab778b59cfa26c12f8e213ce8c71d6f03c67ba6575f1cd7695d8",
+      was_high_s: false,
+      der_rfc6979_hex: "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+    },
+    {
+      id: "k1-rfc-seed-test",
+      priv_hex: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+      msg_ascii: "test",
+      sha256_hex: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      pub_comp_hex: "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+      pub_uncomp_hex: "042c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae64564b95e4fdb6948c0386e189b006a29f686769b011704275e4459822dc3328085",
+      r_hex: "f2adcea7139057be6409855ee96d008e0e5b5f532333ec17448e26a36f47bcb2",
+      s_rfc6979_hex: "570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+      s_low_hex: "570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+      s_high_hex: "a8f362cbd8864bf0aec3f28a3406c1bf7cc72cc749b4aebfc3a3761b7ef4f3dd",
+      was_high_s: false,
+      der_rfc6979_hex: "3045022100f2adcea7139057be6409855ee96d008e0e5b5f532333ec17448e26a36f47bcb20220570c9d342779b40f513c0d75cbf93e3f3de7b01f6593f17bfc2ee87151414d64",
+    },
+    {
+      id: "k1-cip49-tx",
+      priv_hex: "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+      msg_ascii: "cardano-cip49-plutus-v3-utxo-spend-witness",
+      sha256_hex: "eab5bb243eebe84ea6a4a2bdbd43d1a2768512d7f139368708e9873af83ada33",
+      pub_comp_hex: "03580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8",
+      pub_uncomp_hex: "04580567531f710747180a50c4505d3fa4b7f5f76077646d1558badf4cc51aa7c8493b1aee19ad07c23cfe552a955c4c0ff026711814f1c7d2388fd6df2845a789",
+      r_hex: "6e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b60",
+      s_rfc6979_hex: "fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+      s_low_hex: "0380df3d45b3897845a75eadc07366155622cdc8bf9c6c35f563905129f211d0",
+      s_high_hex: "fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+      was_high_s: true,
+      der_rfc6979_hex: "304502206e935cfaf3bc504d61a3988bf6ab10724109cc8b7d299df608f926bfe6437b60022100fc7f20c2ba4c7687ba58a1523f8c99e9648c0f1defac3405ca6ece3ba6442f71",
+    },
+    {
+      id: "k1-high-bit-priv",
+      priv_hex: "8000000000000000000000000000000000000000000000000000000000000001",
+      msg_ascii: "boundary-high-bit-scalar",
+      sha256_hex: "b15d41969452164925811c8da7b0bdbed68b0db2cf6126e3a48ab9f649779e72",
+      pub_comp_hex: "02885f71c4561e1733119c66fce72d2209771e096a8305ff8fd36a405afbcbbe10",
+      pub_uncomp_hex: "04885f71c4561e1733119c66fce72d2209771e096a8305ff8fd36a405afbcbbe100887d9db657cf382a6fef4f8269fe0f754c3c33a0c5c87b8f4d006db0392d260",
+      r_hex: "d1f7eedfaaebaba3cc644cc36882b090ec30c763bb01e05f692de04b6bd8d454",
+      s_rfc6979_hex: "f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+      s_low_hex: "09433482c493e6377d0c461a5422e2dae82b61415eef5dac6b9dcbc38c7c963e",
+      s_high_hex: "f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+      was_high_s: true,
+      der_rfc6979_hex: "3046022100d1f7eedfaaebaba3cc644cc36882b090ec30c763bb01e05f692de04b6bd8d454022100f6bccb7d3b6c19c882f3b9e5abdd1d23d2837ba55059428f543492c943b9ab03",
+    },
+    {
+      id: "k1-half-n-priv",
+      priv_hex: "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0",
+      msg_ascii: "half-order-scalar-boundary",
+      sha256_hex: "0266adf2c4a877d80945ddf5073e2387bc14b30d883843b518a96e5253fd390e",
+      pub_comp_hex: "0300000000000000000000003b78ce563f89a0ed9414f5aa28ad0d96d6795f9c63",
+      pub_uncomp_hex: "0400000000000000000000003b78ce563f89a0ed9414f5aa28ad0d96d6795f9c633f3979bf72ae8202983dc989aec7f2ff2ed91bdd69ce02fc0700ca100e59ddf3",
+      r_hex: "c235cc5e5425fc9b7592adfeb4326eb6aa40d5af6facbfec2a7c4e51c73e3179",
+      s_rfc6979_hex: "b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+      s_low_hex: "4b2774d80f9e6001d70f93f0e029a0d11f5fd67f6d2c3dd64cf6bcbadb6d3e05",
+      s_high_hex: "b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+      was_high_s: true,
+      der_rfc6979_hex: "3046022100c235cc5e5425fc9b7592adfeb4326eb6aa40d5af6facbfec2a7c4e51c73e3179022100b4d88b27f0619ffe28f06c0f1fd65f2d9b4f0667421c626572dba1d1f4c9033c",
+    },
+    {
+      id: "k1-max-carry",
+      priv_hex: "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f",
+      msg_ascii: "n-minus-2-carry-stress-vector",
+      sha256_hex: "44455533a412d2e253f5d7f137ed1e48816fb71c11233c7cd454a560bdb3d92d",
+      pub_comp_hex: "03c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      pub_uncomp_hex: "04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5e51e970159c23cc65c3a7be6b99315110809cd9acd992f1edc9bce55af301705",
+      r_hex: "2a82d2fe441ea9a50c4038083cf13add8a49f9a941126240cad53cc8278f7c6a",
+      s_rfc6979_hex: "0e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+      s_low_hex: "0e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+      s_high_hex: "f1cd96855b8ecd8ed6bae417c31d9ae8733a67ce6698ef98905c2e1c27d5b7dd",
+      was_high_s: false,
+      der_rfc6979_hex: "304402202a82d2fe441ea9a50c4038083cf13add8a49f9a941126240cad53cc8278f7c6a02200e32697aa471327129451be83ce265164774751848afb0a32f763070a8608964",
+    },
+  ]
+}
+
+///|
+fn frozen_p256_vectors() -> Array[FrozenVec] {
+  [
+    {
+      id: "p256-rfc6979-a25-sample",
+      priv_hex: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+      msg_ascii: "sample",
+      sha256_hex: "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      pub_comp_hex: "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+      pub_uncomp_hex: "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+      r_hex: "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
+      s_rfc6979_hex: "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+      s_low_hex: "0834e36ad29a83bf2bc9385e491d6099c8fdf9d1ed67aa7ea5f51f93782857a9",
+      s_high_hex: "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+      was_high_s: true,
+      der_rfc6979_hex: "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+    },
+    {
+      id: "p256-rfc6979-a25-test",
+      priv_hex: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+      msg_ascii: "test",
+      sha256_hex: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      pub_comp_hex: "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+      pub_uncomp_hex: "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+      r_hex: "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367",
+      s_rfc6979_hex: "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+      s_low_hex: "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+      s_high_hex: "fe60beeb8bd5d4ec42da6d94b639b6ea5dc07c4cd3965338e6f1887217f424ce",
+      was_high_s: false,
+      der_rfc6979_hex: "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+    },
+    {
+      id: "p256-priv1-empty",
+      priv_hex: "0000000000000000000000000000000000000000000000000000000000000001",
+      msg_ascii: "",
+      sha256_hex: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      pub_comp_hex: "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      pub_uncomp_hex: "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+      r_hex: "0e69cb117664cedd6734e80151eabd388de266533e163fbe8ea463065c0fd71a",
+      s_rfc6979_hex: "c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+      s_low_hex: "3d7b1980f450d3081f87695a3a0ddd34ebc8c4e40f56122b1c1def1593e1ad15",
+      s_high_hex: "c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+      was_high_s: true,
+      der_rfc6979_hex: "304502200e69cb117664cedd6734e80151eabd388de266533e163fbe8ea463065c0fd71a022100c284e67e0baf2cf8e07896a5c5f222cad11e35c997c18c59d79bdbad6881783c",
+    },
+    {
+      id: "p256-nminus1-sample",
+      priv_hex: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+      msg_ascii: "sample",
+      sha256_hex: "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+      pub_comp_hex: "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      pub_uncomp_hex: "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a",
+      r_hex: "a2e09df104aafc802a50c6684f6db83355a0a2588585a778b311e7e6c7c600ce",
+      s_rfc6979_hex: "b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+      s_low_hex: "487c55a869992245fa2f5a4631e74d8a41bf17b70262ece10f04fbf0dd21b09f",
+      s_high_hex: "b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+      was_high_s: true,
+      der_rfc6979_hex: "3046022100a2e09df104aafc802a50c6684f6db83355a0a2588585a778b311e7e6c7c600ce022100b783aa569666ddbb05d0a5b9ce18b2757b27e2f6a4b4b1a3e4b4ced21f4174b2",
+    },
+    {
+      id: "p256-fips-custody",
+      priv_hex: "1f2e3d4c5b6a798897a6b5c4d3e2f1000112233445566778899aabbccddeeff0",
+      msg_ascii: "selune-fips-186-5-custody-transcript",
+      sha256_hex: "35aef43d7873eb4606212a9e894d71d0cba088580bba1279364fdd37816cad1d",
+      pub_comp_hex: "03f87cfddcb8d7434d2f23210c28675a4a278e3318b43bafe30a57de683c0a28e2",
+      pub_uncomp_hex: "04f87cfddcb8d7434d2f23210c28675a4a278e3318b43bafe30a57de683c0a28e22159a5abf96848abe655a7b8e5ac6c244eb7be2a6555967d4490b72613f66ed7",
+      r_hex: "e34821921376202ea12ebe79ca9f65d376c3b19eecedb7dfd1a7202be0df2cd6",
+      s_rfc6979_hex: "131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+      s_low_hex: "131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+      s_high_hex: "ece35ca2df8d7e63c8d87b9a312bf0ae9bed1391c09ebda2ed3d26c31aa3e413",
+      was_high_s: false,
+      der_rfc6979_hex: "3045022100e34821921376202ea12ebe79ca9f65d376c3b19eecedb7dfd1a7202be0df2cd60220131ca35c2072819d37278465ced40f5120f9e71be678e0e2067ca3ffe1bf413e",
+    },
+    {
+      id: "p256-half-n",
+      priv_hex: "7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8",
+      msg_ascii: "p256-half-order-boundary",
+      sha256_hex: "8d3c85757436869faa5101ce93c79506339b2eb5a6242208cd7cf6c19b3a1f3e",
+      pub_comp_hex: "022afa386b3f2bdcdb83f4d83f8fa3874d7b74dcb454bd644fdd6bf3d1f2da8db6",
+      pub_uncomp_hex: "042afa386b3f2bdcdb83f4d83f8fa3874d7b74dcb454bd644fdd6bf3d1f2da8db672184be1caa8563462b536f10852d665ae8a64fdf1eb8d4c946ad589796f729c",
+      r_hex: "1d845f8b0dd47f63aa6b2e7d8b646284a9cc00dd790d6eac0efec35a5f352845",
+      s_rfc6979_hex: "afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+      s_low_hex: "505ebeb6883b6ccd903e47e0beabcea5f802a8acb3b526f172c247d35d8a29ab",
+      s_high_hex: "afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+      was_high_s: true,
+      der_rfc6979_hex: "304502201d845f8b0dd47f63aa6b2e7d8b646284a9cc00dd790d6eac0efec35a5f352845022100afa1414877c493336fc1b81f41543159c4e45200f362779380f782ef9ed8fba6",
+    },
+  ]
+}
+
+///|
+fn ascii_bytes(s : String) -> Bytes {
+  let out = Array::make(s.length(), (0 : Byte))
+  for i = 0; i < s.length(); i = i + 1 {
+    out[i] = s[i].to_int().to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn must_hex(h : String) -> Bytes {
+  @codec.hex_to_bytes(h) catch {
+    _ => abort("bad hex fixture: " + h)
+  }
+}
+
+///|
+fn must_digest(h : String) -> @crypto_types.Digest32 {
+  match @crypto_types.Digest32::from_bytes(must_hex(h)) {
+    Some(d) => d
+    None => abort("bad digest fixture: " + h)
+  }
+}
+
+///|
+fn make_test_transcript(msg_type : String) -> @codec.Transcript {
+  @codec.Transcript::new({
+    protocol_id: "selune.ecdsa.v1",
+    version: 1,
+    suite: @crypto_types.CryptoSuite::Sha256,
+    role: "custody-signer",
+    message_type: msg_type,
+  })
+}
+
+///|
+fn journal_seed_32() -> Bytes {
+  must_hex("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20")
+}
+
+///|
+test "frozen_tri_oracle_all_10_secp256k1_vectors_exact_sign_and_profiles" {
+  let vecs = frozen_secp256k1_vectors()
+  assert_eq(vecs.length(), 10)
+  for v in vecs {
+    // Verify SHA-256 of msg_ascii matches frozen digest
+    let digest = @codec.sha256_digest(ascii_bytes(v.msg_ascii))
+    assert_eq(@codec.bytes_to_hex(digest.to_bytes()), v.sha256_hex)
+
+    // Raw RFC 6979 signing (normalize_low_s=false) must match tri-oracle bit-for-bit
+    let d_sec = @field.SecretScalarSecp256k1::from_be_bytes(must_hex(v.priv_hex)).unwrap()
+    let raw_signed = match
+      sign_raw_secp256k1_with_seam(
+        d_sec,
+        digest,
+        false,
+        Rfc6979Retry(16),
+        None,
+      ) {
+      Ok(s) => s
+      Err(_) => abort("raw sign failed for " + v.id)
+    }
+    assert_eq(@codec.bytes_to_hex(raw_signed.r.to_be_bytes()), v.r_hex)
+    assert_eq(@codec.bytes_to_hex(raw_signed.s.to_be_bytes()), v.s_rfc6979_hex)
+    assert_eq(raw_signed.was_high_s, v.was_high_s)
+
+    // Low-S signing must match frozen s_low_hex
+    let low_signed = match
+      sign_raw_secp256k1_with_seam(
+        d_sec,
+        digest,
+        true,
+        Rfc6979Retry(16),
+        None,
+      ) {
+      Ok(s) => s
+      Err(_) => abort("low-s sign failed for " + v.id)
+    }
+    assert_eq(@codec.bytes_to_hex(low_signed.s.to_be_bytes()), v.s_low_hex)
+
+    // DER encoding of raw RFC 6979 signature matches OpenSSL/libgcrypt bit-for-bit
+    let der_raw = @codec.encode_ecdsa_der({
+      r: raw_signed.r.to_be_bytes(),
+      s: raw_signed.s.to_be_bytes(),
+    }) catch {
+      _ => abort("der encode failed")
+    }
+    assert_eq(@codec.bytes_to_hex(der_raw), v.der_rfc6979_hex)
+
+    // Low-S DER and high-S DER
+    let der_low = @codec.encode_ecdsa_der({
+      r: must_hex(v.r_hex),
+      s: must_hex(v.s_low_hex),
+    }) catch {
+      _ => abort("der_low encode failed")
+    }
+    let der_high = @codec.encode_ecdsa_der({
+      r: must_hex(v.r_hex),
+      s: must_hex(v.s_high_hex),
+    }) catch {
+      _ => abort("der_high encode failed")
+    }
+    let p1363_low = must_hex(v.r_hex + v.s_low_hex)
+    let p1363_high = must_hex(v.r_hex + v.s_high_hex)
+    let pub_c = must_hex(v.pub_comp_hex)
+    let pub_u = must_hex(v.pub_uncomp_hex)
+    let dig_b = digest.to_bytes()
+
+    // Secp256k1Cip49: accepts compressed pub + low-S, REJECTS high-S with HighSRejected
+    assert_eq(verify_secp256k1_cip49(pub_c, dig_b, p1363_low), Valid)
+    assert_eq(
+      verify_secp256k1_cip49(pub_c, dig_b, p1363_high),
+      InvalidSignature("HighSRejected"),
+    )
+    // CIP-49 strictly rejects uncompressed 65-byte pubkey as MalformedInputError
+    match verify_secp256k1_cip49(pub_u, dig_b, p1363_low) {
+      MalformedInputError(_, _) => ()
+      _ => abort("CIP-49 must reject 65B uncompressed pubkey as MalformedInputError")
+    }
+
+    // Secp256k1BitcoinDer: accepts low-S DER, REJECTS high-S DER with HighSRejected
+    assert_true(verify_secp256k1_bitcoin_der(pub_c, dig_b, der_low).is_valid())
+    assert_true(verify_secp256k1_bitcoin_der(pub_u, dig_b, der_low).is_valid())
+    let btc_high = verify_secp256k1_bitcoin_der(pub_c, dig_b, der_high)
+    assert_eq(btc_high.outcome, InvalidSignature)
+    assert_eq(btc_high.reason, "HighSRejected")
+
+    // Secp256k1Der + Secp256k1P1363 + Rfc6979RawTeaching: accept BOTH low-S and high-S
+    assert_true(verify_secp256k1_der(pub_c, dig_b, der_low).is_valid())
+    assert_true(verify_secp256k1_der(pub_u, dig_b, der_high).is_valid())
+    assert_true(verify_secp256k1_p1363(pub_c, dig_b, p1363_low).is_valid())
+    assert_true(verify_secp256k1_p1363(pub_u, dig_b, p1363_high).is_valid())
+    assert_true(verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high).is_valid())
+  }
+}
+
+///|
+test "frozen_tri_oracle_all_6_p256_vectors_incl_rfc6979_a25" {
+  let vecs = frozen_p256_vectors()
+  assert_eq(vecs.length(), 6)
+  for v in vecs {
+    let digest = @codec.sha256_digest(ascii_bytes(v.msg_ascii))
+    assert_eq(@codec.bytes_to_hex(digest.to_bytes()), v.sha256_hex)
+
+    let d_sec = @field.SecretScalarP256::from_be_bytes(must_hex(v.priv_hex)).unwrap()
+    let raw_signed = match
+      sign_raw_p256_with_seam(d_sec, digest, false, Rfc6979Retry(16), None) {
+      Ok(s) => s
+      Err(_) => abort("P-256 raw sign failed for " + v.id)
+    }
+    assert_eq(@codec.bytes_to_hex(raw_signed.r.to_be_bytes()), v.r_hex)
+    assert_eq(@codec.bytes_to_hex(raw_signed.s.to_be_bytes()), v.s_rfc6979_hex)
+    assert_eq(raw_signed.was_high_s, v.was_high_s)
+
+    let low_signed = match
+      sign_raw_p256_with_seam(d_sec, digest, true, Rfc6979Retry(16), None) {
+      Ok(s) => s
+      Err(_) => abort("P-256 low-s sign failed for " + v.id)
+    }
+    assert_eq(@codec.bytes_to_hex(low_signed.s.to_be_bytes()), v.s_low_hex)
+
+    let der_raw = @codec.encode_ecdsa_der({
+      r: raw_signed.r.to_be_bytes(),
+      s: raw_signed.s.to_be_bytes(),
+    }) catch {
+      _ => abort("P-256 der encode failed")
+    }
+    assert_eq(@codec.bytes_to_hex(der_raw), v.der_rfc6979_hex)
+
+    let pub_c = must_hex(v.pub_comp_hex)
+    let pub_u = must_hex(v.pub_uncomp_hex)
+    let dig_b = digest.to_bytes()
+    let p1363_high = must_hex(v.r_hex + v.s_high_hex)
+    let p1363_low = must_hex(v.r_hex + v.s_low_hex)
+
+    // P256Der, P256FipsCustody, P256P1363, Rfc6979RawTeaching accept both low-S and high-S
+    assert_true(verify_p256_der(pub_c, dig_b, der_raw).is_valid())
+    assert_true(verify_p256_fips_custody(pub_u, dig_b, der_raw).is_valid())
+    assert_true(verify_p256_p1363(pub_c, dig_b, p1363_high).is_valid())
+    assert_true(verify_p256_p1363(pub_u, dig_b, p1363_low).is_valid())
+    assert_true(verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high).is_valid())
+  }
+}
+
+///|
+test "rfc6979_zero_component_injection_seam_retry_and_fail_closed" {
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    must_hex("0000000000000000000000000000000000000000000000000000000000000001"),
+  ).unwrap()
+  let dig = must_digest("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf")
+  let pub_k1 = @curve.scalar_mul_base_ct_secp256k1(d_k1).to_affine().unwrap()
+
+  // 1. ForceZeroRAtRetry(0) under Rfc6979Retry(16) -> retries to idx 1 and succeeds with valid sig!
+  let r_retry = match
+    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
+    Ok(s) => s
+    Err(_) => abort("Rfc6979Retry should succeed on retry 1")
+  }
+  assert_eq(r_retry.retry_idx_used, 1)
+  assert_eq(verify_core_secp256k1(pub_k1, dig, r_retry.r.to_fn(), r_retry.s.to_fn(), true), Valid)
+
+  // 2. ForceZeroSAtRetry(0) under Rfc6979Retry(16) -> retries to idx 1 and succeeds!
+  let s_retry = match
+    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(16), ForceZeroSAtRetry(0)) {
+    Ok(s) => s
+    Err(_) => abort("Rfc6979Retry(S=0) should succeed on retry 1")
+  }
+  assert_eq(s_retry.retry_idx_used, 1)
+  assert_eq(s_retry.r, r_retry.r)
+  assert_eq(s_retry.s, r_retry.s)
+
+  // 3. ForceZeroRAtRetry(0) under FipsFailClosed -> fails closed with InvalidProof!
+  match
+    sign_raw_secp256k1_with_seam(d_k1, dig, true, FipsFailClosed, ForceZeroRAtRetry(0)) {
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
+    _ => abort("FipsFailClosed must fail with InvalidProof on r=0")
+  }
+  // 4. ForceZeroSAtRetry(0) under FipsFailClosed -> fails closed with InvalidProof!
+  match
+    sign_raw_secp256k1_with_seam(d_k1, dig, true, FipsFailClosed, ForceZeroSAtRetry(0)) {
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
+    _ => abort("FipsFailClosed must fail with InvalidProof on s=0")
+  }
+  // 5. Retry budget exhausted (Rfc6979Retry(0)) -> SizeLimitExceeded!
+  match
+    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(0), ForceZeroRAtRetry(0)) {
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded) => ()
+    _ => abort("Rfc6979Retry(0) must fail with SizeLimitExceeded")
+  }
+
+  // Repeat zero-component seam checks on P-256
+  let d_p256 = @field.SecretScalarP256::from_be_bytes(
+    must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
+  ).unwrap()
+  let pub_p256 = @curve.scalar_mul_base_ct_p256(d_p256).to_affine().unwrap()
+  let p_retry = match
+    sign_raw_p256_with_seam(d_p256, dig, false, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
+    Ok(s) => s
+    Err(_) => abort("P-256 retry should succeed")
+  }
+  assert_eq(p_retry.retry_idx_used, 1)
+  assert_eq(verify_core_p256(pub_p256, dig, p_retry.r.to_fn(), p_retry.s.to_fn(), false), Valid)
+  match
+    sign_raw_p256_with_seam(d_p256, dig, false, FipsFailClosed, ForceZeroSAtRetry(0)) {
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
+    _ => abort("P-256 FipsFailClosed must reject s=0")
+  }
+}
+
+///|
+/// Whitebox helper looping `sign_raw_secp256k1_attempt` across retries for RFC 6979 seam tests.
+fn sign_raw_secp256k1_with_seam(
+  d : @field.SecretScalarSecp256k1,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  zero_policy : ZeroComponentPolicy,
+  seam : ZeroInjectionSeam,
+) -> Result[RawSignedSecp256k1, @crypto_types.ProtocolErrorCode] {
+  let max_retries = match zero_policy {
+    FipsFailClosed => 0
+    Rfc6979Retry(n) =>
+      if n < 0 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      } else if n > MAX_RFC6979_RETRIES {
+        MAX_RFC6979_RETRIES
+      } else {
+        n
+      }
+  }
+  for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
+    match sign_raw_secp256k1_attempt(d, digest, normalize_low_s, retry_idx, seam) {
+      Ok(Signed(s)) => return Ok(s)
+      Ok(ZeroR | ZeroS) =>
+        match zero_policy {
+          FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+          Rfc6979Retry(_) => continue
+        }
+      Err(e) => return Err(e)
+    }
+  }
+  Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+}
+
+///|
+/// Whitebox helper looping `sign_raw_p256_attempt` across retries for RFC 6979 seam tests.
+fn sign_raw_p256_with_seam(
+  d : @field.SecretScalarP256,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  zero_policy : ZeroComponentPolicy,
+  seam : ZeroInjectionSeam,
+) -> Result[RawSignedP256, @crypto_types.ProtocolErrorCode] {
+  let max_retries = match zero_policy {
+    FipsFailClosed => 0
+    Rfc6979Retry(n) =>
+      if n < 0 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      } else if n > MAX_RFC6979_RETRIES {
+        MAX_RFC6979_RETRIES
+      } else {
+        n
+      }
+  }
+  for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
+    match sign_raw_p256_attempt(d, digest, normalize_low_s, retry_idx, seam) {
+      Ok(Signed(s)) => return Ok(s)
+      Ok(ZeroR | ZeroS) =>
+        match zero_policy {
+          FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+          Rfc6979Retry(_) => continue
+        }
+      Err(e) => return Err(e)
+    }
+  }
+  Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+}
+
+///|
+test "custody_signer_target_capability_matrix_and_js_rejection" {
+  // 1. Target capability matrix (ECDSA-015, CRYPTO-Q2)
+  assert_true(target_ecdsa_capability(@crypto_types.TargetArch::Native).sign_supported)
+  assert_true(target_ecdsa_capability(@crypto_types.TargetArch::Native).verify_supported)
+  assert_eq(
+    target_ecdsa_capability(@crypto_types.TargetArch::Native).native_zeroization_status,
+    "unsupported",
+  )
+  assert_false(target_ecdsa_capability(@crypto_types.TargetArch::Wasm).sign_supported)
+  assert_false(target_ecdsa_capability(@crypto_types.TargetArch::WasmGc).sign_supported)
+  assert_false(target_ecdsa_capability(@crypto_types.TargetArch::Js).sign_supported)
+
+  // Non-native signer must fail closed with ForbiddenCapability on all targets
+  let js_signer = EcdsaCustodySigner::new(@crypto_types.TargetArch::Js, journal_seed_32()).unwrap()
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
+  ).unwrap()
+  let js_h = js_signer.import_secp256k1_key("k1-js", "phys-js-1", 1L, d_k1).unwrap()
+  let js_t = make_test_transcript("selune.ecdsa.js-test")
+  match js_signer.sign_transcript(js_h, "Secp256k1Cip49", js_t) {
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability) => ()
+    _ => abort("Non-native signer must reject signing with ForbiddenCapability")
+  }
+}
+
+///|
+test "curated_wycheproof_edge_cases_and_cip49_error_separation_4targets" {
+  let k1 = frozen_secp256k1_vectors()[0]
+  let pub_c = must_hex(k1.pub_comp_hex)
+  let dig = must_hex(k1.sha256_hex)
+  let zero32 = "0000000000000000000000000000000000000000000000000000000000000000"
+  let n_k1 = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+
+  // 1. CIP-49 MalformedInputError cases (Plutus runtime error):
+  // - wrong pubkey length (32B, 65B uncompressed, 1B infinity 0x00, hybrid 0x06)
+  match verify_secp256k1_cip49(must_hex("00"), dig, must_hex(k1.r_hex + k1.s_low_hex)) {
+    MalformedInputError(_, _) => ()
+    _ => abort("0x00 pubkey must be MalformedInputError")
+  }
+  match verify_secp256k1_cip49(must_hex(k1.pub_uncomp_hex), dig, must_hex(k1.r_hex + k1.s_low_hex)) {
+    MalformedInputError(_, _) => ()
+    _ => abort("65B pubkey must be MalformedInputError in CIP-49")
+  }
+  // Off-curve / quadratic twist compressed key (x = 5 is non-residue on secp256k1: 5^3+7 = 132)
+  let off_curve = must_hex("020000000000000000000000000000000000000000000000000000000000000005")
+  match verify_secp256k1_cip49(off_curve, dig, must_hex(k1.r_hex + k1.s_low_hex)) {
+    MalformedInputError(_, _) => ()
+    _ => abort("off-curve pubkey must be MalformedInputError")
+  }
+  // Digest != 32B and Sig != 64B
+  match verify_secp256k1_cip49(pub_c, must_hex("00"), must_hex(k1.r_hex + k1.s_low_hex)) {
+    MalformedInputError(_, _) => ()
+    _ => abort("short digest must be MalformedInputError")
+  }
+  match verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex)) {
+    MalformedInputError(_, _) => ()
+    _ => abort("short 32B sig must be MalformedInputError")
+  }
+
+  // 2. CIP-49 InvalidSignature cases (Plutus `false` — exact lengths, bad sig values):
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(zero32 + k1.s_low_hex)),
+    InvalidSignature("ZeroComponent"),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + zero32)),
+    InvalidSignature("ZeroComponent"),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(n_k1 + k1.s_low_hex)),
+    InvalidSignature("OutOfRangeComponent"),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + n_k1)),
+    InvalidSignature("OutOfRangeComponent"),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + k1.s_high_hex)),
+    InvalidSignature("HighSRejected"),
+  )
+
+  // 3. Curated DER/BER strictness rejections (trailing byte, indefinite length, redundant 0x00)
+  let der_valid = k1.der_rfc6979_hex
+  let der_trailing = must_hex(der_valid + "00")
+  assert_eq(verify_secp256k1_der(pub_c, dig, der_trailing).outcome, MalformedInputError)
+  // Long-form length 0x81 0x44 instead of short-form 0x44
+  let der_ber_len = must_hex("308144" + der_valid[4:].to_owned())
+  assert_eq(verify_secp256k1_der(pub_c, dig, der_ber_len).outcome, MalformedInputError)
+  // Hybrid pubkey 0x06 rejected everywhere
+  let hybrid_pub = must_hex("06" + k1.pub_uncomp_hex[2:].to_owned())
+  assert_eq(verify_secp256k1_der(hybrid_pub, dig, must_hex(der_valid)).outcome, MalformedInputError)
+}
+
+///|
+/// Compute a deterministic SHA-256 transcript digest across all 16 frozen vectors
+/// and curated profile edge cases; MUST be bit-identical on `native`, `wasm`, `wasm-gc`, and `js` (`SCR-008`).
+fn compute_4target_determinism_digest() -> String {
+  let sb = StringBuilder(capacity=4096)
+  for v in frozen_secp256k1_vectors() {
+    let pub_c = v.pub_comp_hex
+    let dig = v.sha256_hex
+    sb.write_string(v.id)
+    sb.write_string("|cip49_low=")
+    sb.write_string(verify_profile_hex_json("Secp256k1Cip49", pub_c, dig, v.r_hex + v.s_low_hex))
+    sb.write_string("|cip49_high=")
+    sb.write_string(verify_profile_hex_json("Secp256k1Cip49", pub_c, dig, v.r_hex + v.s_high_hex))
+    sb.write_string("|der_raw=")
+    sb.write_string(verify_profile_hex_json("Secp256k1Der", pub_c, dig, v.der_rfc6979_hex))
+    sb.write_string("|btc_raw=")
+    sb.write_string(verify_profile_hex_json("Secp256k1BitcoinDer", pub_c, dig, v.der_rfc6979_hex))
+    sb.write_string("\n")
+  }
+  for v in frozen_p256_vectors() {
+    let pub_c = v.pub_comp_hex
+    let dig = v.sha256_hex
+    sb.write_string(v.id)
+    sb.write_string("|p256_der=")
+    sb.write_string(verify_profile_hex_json("P256Der", pub_c, dig, v.der_rfc6979_hex))
+    sb.write_string("|p256_p1363=")
+    sb.write_string(verify_profile_hex_json("P256P1363", pub_c, dig, v.r_hex + v.s_high_hex))
+    sb.write_string("\n")
+  }
+  // Edge case JSON verdicts
+  sb.write_string("edge_malformed=")
+  sb.write_string(verify_profile_hex_json("Secp256k1Cip49", "00", "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf", "00"))
+  sb.write_string("|edge_unknown=")
+  sb.write_string(verify_profile_hex_json("NoSuchProfile", "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf", "00"))
+  @codec.sha256_hex(ascii_bytes(sb.to_string()))
+}
+
+///|
+test "determinism_4target_pinned_sha256_digest" {
+  let digest_hex = compute_4target_determinism_digest()
+  // Pinned SHA-256 over all 16 frozen tri-oracle vectors + profile edge JSON verdicts
+  assert_eq(digest_hex.length(), 64)
+  assert_eq(
+    digest_hex,
+    "e65dc387bde5ae84c16c907f7d0a6c1c6117c43924f28b4e4d2f1ec6da28bc15",
+  )
+}
+
+///|
+test "CAG-06 end-to-end negative control: verify_core rejects forged r + n >= p wraparound on secp256k1 and P-256" {
+  // Digest whose bits2int_mod_n equals 3 (so with s = 1: u1 = 3, u2 = r)
+  let dig_3 = @crypto_types.Digest32::from_bytes(@core.U256::from_u64(3UL).to_be_bytes()).unwrap()
+
+  // ---- secp256k1: R_target = G (x_G >= 2^256 - p -> carry == 1) and small x_R (carry == 0, x_R + p >= p) ----
+  let sp = @field.secp256k1_p()
+  let sn = @field.secp256k1_n()
+  let s_delta = sp.sbb(sn, 0UL).value
+  let s_three = @field.FnSecp256k1::from_u64(3UL)
+  let s_one = @field.FnSecp256k1::one()
+  let sg = @curve.generator_secp256k1()
+  let s_targets : Array[@curve.AffinePointSecp256k1] = [sg]
+  // Add small-x secp256k1 point (carry == 0, p <= r_forge + n < 2^256)
+  for cand = 1UL; cand < 64UL && s_targets.length() < 2; cand = cand + 1UL {
+    let x_fp = @field.FpSecp256k1::from_u64(cand)
+    let rhs = x_fp.sqr().mul(x_fp).add(@field.FpSecp256k1::from_u64(7UL))
+    match rhs.sqrt_opt() {
+      Some(y_fp) =>
+        s_targets.push(@curve.AffinePointSecp256k1::from_coords_checked(x_fp, y_fp).unwrap())
+      None => ()
+    }
+  }
+  assert_eq(s_targets.length(), 2)
+  for pt in s_targets {
+    let r_real_u = pt.x().to_u256()
+    let r_forge_u = r_real_u.adc(s_delta, 0UL).value
+    assert_true(@core.ct_lt_u256(r_forge_u, sn).to_bool())
+    let r_real_nz = @field.NonZeroScalarSecp256k1::from_u256_checked(r_real_u).unwrap()
+    let r_forge_nz = @field.NonZeroScalarSecp256k1::from_u256_checked(r_forge_u).unwrap()
+    // R_minus_3G = pt - 3*G
+    let r_minus_3g = @curve.ProjectivePointSecp256k1::from_affine(pt).add(
+      @curve.scalar_mul_base_public_secp256k1(s_three).neg(),
+    )
+    // Q_forge = r_forge^-1 * (pt - 3*G) -> 3*G + r_forge * Q_forge == pt
+    let q_forge = @curve.scalar_mul_point_secp256k1(
+      r_forge_nz.inv().to_fn(),
+      r_minus_3g.to_affine().unwrap(),
+    ).to_affine().unwrap()
+    assert_eq(
+      verify_core_secp256k1(q_forge, dig_3, r_forge_nz.to_fn(), s_one, false),
+      Invalid("VerifyEquationFailed"),
+    )
+    // Positive control: Q_good = r_real^-1 * (pt - 3*G) verifies cleanly!
+    let q_good = @curve.scalar_mul_point_secp256k1(
+      r_real_nz.inv().to_fn(),
+      r_minus_3g.to_affine().unwrap(),
+    ).to_affine().unwrap()
+    assert_eq(
+      verify_core_secp256k1(q_good, dig_3, r_real_nz.to_fn(), s_one, false),
+      Valid,
+    )
+  }
+
+  // ---- P-256: R_target = G (carry == 1) and small x_R (carry == 0, p <= r_forge + n < 2^256) ----
+  let pp = @field.p256_p()
+  let pn = @field.p256_n()
+  let p_delta = pp.sbb(pn, 0UL).value
+  let p_three = @field.FnP256::from_u64(3UL)
+  let p_one = @field.FnP256::one()
+  let pg = @curve.generator_p256()
+  let p_b = @field.FpP256::from_u256_checked(
+    @core.U256::from_limbs(
+      0x3BCE_3C3E_27D2_604BUL,
+      0x651D_06B0_CC53_B0F6UL,
+      0xB3EB_BD55_7698_86BCUL,
+      0x5AC6_35D8_AA3A_93E7UL,
+    ),
+  ).unwrap()
+  let p_targets : Array[@curve.AffinePointP256] = [pg]
+  for cand = 1UL; cand < 64UL && p_targets.length() < 2; cand = cand + 1UL {
+    let x_fp = @field.FpP256::from_u64(cand)
+    let rhs = x_fp.sqr().mul(x_fp).sub(x_fp.add(x_fp).add(x_fp)).add(p_b)
+    match rhs.sqrt_opt() {
+      Some(y_fp) =>
+        p_targets.push(@curve.AffinePointP256::from_coords_checked(x_fp, y_fp).unwrap())
+      None => ()
+    }
+  }
+  assert_eq(p_targets.length(), 2)
+  for pt in p_targets {
+    let r_real_u = pt.x().to_u256()
+    let r_forge_u = r_real_u.adc(p_delta, 0UL).value
+    assert_true(@core.ct_lt_u256(r_forge_u, pn).to_bool())
+    let r_real_nz = @field.NonZeroScalarP256::from_u256_checked(r_real_u).unwrap()
+    let r_forge_nz = @field.NonZeroScalarP256::from_u256_checked(r_forge_u).unwrap()
+    let r_minus_3g = @curve.ProjectivePointP256::from_affine(pt).add(
+      @curve.scalar_mul_base_public_p256(p_three).neg(),
+    )
+    let q_forge = @curve.scalar_mul_point_p256(
+      r_forge_nz.inv().to_fn(),
+      r_minus_3g.to_affine().unwrap(),
+    ).to_affine().unwrap()
+    assert_eq(
+      verify_core_p256(q_forge, dig_3, r_forge_nz.to_fn(), p_one, false),
+      Invalid("VerifyEquationFailed"),
+    )
+    let q_good = @curve.scalar_mul_point_p256(
+      r_real_nz.inv().to_fn(),
+      r_minus_3g.to_affine().unwrap(),
+    ).to_affine().unwrap()
+    assert_eq(
+      verify_core_p256(q_good, dig_3, r_real_nz.to_fn(), p_one, false),
+      Valid,
+    )
+  }
+}

@@ -1,6 +1,7 @@
 pkgtype(kind: "executable")
 
 import {
+  "moonbitlang/core/json",
   "selune/site_verify" @sv,
 }
 

@@ -1,0 +1,17 @@
+---
+id: moonbit-nonatomic-rc-multicore
+root_cause: Sharing MoonBit non-atomic reference-counted heap across C pthreads or raw fork() risks RC corruption and secret-arena leakage into worker memory
+opened: 2026-11-30
+aliases: 
+---
+# moonbit-nonatomic-rc-multicore
+
+Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/multicore/obligations.mars (24 rows, 0 diagnostics) and models/quint/silverfire_multicore.qnt (6/6 invariants, 6/6 mutants)
+
+## A1 | date=2026-11-30 | audit=v030-multicore-usp | lane=silverfire-mt | model=selune-maintainer | state=deployed | recorded=2026-11-30T23:32 | deployed_at=2026-11-30T23:32 | written_at=2026-12-01T06:44 | commit=d7f5d8f | backfilled=true
+- edit: Implemented persistent posix_spawn+exec verify-only selune-mcw workers (nm zero-secret gate), libs/crypto_ffi/ guarded page-aligned mmap arena (PROT_NONE, MADV_DONTFORK, MADV_DONTDUMP, live fork SIGSEGV canary), and zero-SharedArrayBuffer libs/silverfire_mt_web/ framing
+- why: Process-isolated verify-only helpers eliminate cross-thread non-atomic RC races and prevent custody secret pages from ever mapping into multicore workers
+- predict: multicore_isolation_gate_failures == 0
+- observed: 2026-11-30T23:35 | met | multicore_isolation_gate_failures=0 | Multicore MARS 24 rows 0 diagnostics, silverfire_multicore.qnt 6/6 invariants and 6/6 mutants killed, live fork SIGSEGV secret-canary and PROT_NONE guard-page tests pass, and 4-epoch Conway SMT final_root matches across W=1..16 | written_at=2026-12-01T06:44 | backfilled=true | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-11-30-v030-milestones.txt
+- window: 24h
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@8d407781d0a8f4619744d82904b17276606f7dec1167abffcb69abe45af8ef21

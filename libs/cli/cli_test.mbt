@@ -98,3 +98,37 @@ test "context build supports --budget alias and leading --repo flag" {
     ),
   )
 }
+
+///|
+test "dreamscape sync parses identically with --state-dir before, between, or after subcommand" {
+  let sd = "/tmp/selune-cli-state"
+  let before = @agentic_cli.parse_args([
+    "--state-dir", sd, "dreamscape", "sync", "--workspace", "ws-ecdsa",
+    "--cell-id", "cell-04", "--wave", "w1", "--status", "passed", "--artifact",
+    "libs/cli/cli.mbt", "--receipt", "sha256:cafe", "--timestamp",
+    "1700000000000", "--summary", "done", "--hydrate",
+  ])
+  let between = @agentic_cli.parse_args([
+    "dreamscape", "--state-dir=" + sd, "sync", "--workspace", "ws-ecdsa",
+    "--cell-id", "cell-04", "--wave", "w1", "--status", "passed", "--artifact",
+    "libs/cli/cli.mbt", "--receipt", "sha256:cafe", "--timestamp",
+    "1700000000000", "--summary", "done", "--hydrate",
+  ])
+  let after = @agentic_cli.parse_args([
+    "dreamscape", "sync", "--workspace", "ws-ecdsa", "--cell-id", "cell-04",
+    "--wave", "w1", "--status", "passed", "--artifact", "libs/cli/cli.mbt",
+    "--receipt", "sha256:cafe", "--timestamp", "1700000000000", "--summary",
+    "done", "--state-dir", sd, "--hydrate",
+  ])
+  let alias_cmd = @agentic_cli.parse_args([
+    "--state-dir=" + sd, "dreamscape-sync", "--workspace", "ws-ecdsa",
+    "--cell", "cell-04", "--wave", "w1", "--status", "passed", "--artifact",
+    "libs/cli/cli.mbt", "--receipt", "sha256:cafe", "--timestamp",
+    "1700000000000", "--summary", "done", "--hydrate",
+  ])
+  assert_eq(before, after)
+  assert_eq(between, after)
+  assert_eq(alias_cmd, after)
+  assert_eq(after.command.command_name(), "dreamscape.sync")
+  assert_eq(after.command.mcp_tool_name(), "agentic_dreamscape_sync")
+}

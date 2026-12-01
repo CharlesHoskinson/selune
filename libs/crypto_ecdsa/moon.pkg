@@ -1,0 +1,35 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_crypto_custody" @custody,
+  "hoskinson/agentic_protocol_vocab" @vocab,
+}
+
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_protocol_vocab" @vocab,
+} for "test"
+
+options(
+  targets: {
+    "target_posture_native.mbt": [ "native" ],
+    "target_posture_managed.mbt": [ "wasm", "wasm-gc", "js" ],
+    "rfc6979.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sign.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "crypto_ecdsa_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sign_native_wbtest.mbt": [ "native" ],
+    "target_posture_managed_wbtest.mbt": [ "wasm", "wasm-gc", "js" ],
+    "crypto_ecdsa_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "algebraic_skeleton_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+  },
+)

@@ -1,0 +1,19 @@
+---
+id: formal-to-impl-verification-gap
+root_cause: Proved reference kernels verify protocol specs while optimized production implementations rely on test suites until moonc prove #1384 and formal_bridge land
+opened: 2026-11-30
+aliases: 
+---
+# formal-to-impl-verification-gap
+
+Disclosed in docs/ECDSA-MODELING-WORKFLOW.md and openspec/changes/selune-ecdsa/receipts/; 12 primary assurance sources curated under docs/crypto-assurance/sources/
+
+## A1 | date=2026-11-30 | audit=v030-pre-3family-audit | lane=formal-bridge | model=selune-maintainer | state=deployed | recorded=2026-12-01T06:44 | deployed_at=2026-12-01T07:42 | written_at=2026-12-01T06:44 | deploy_written_at=2026-12-01T07:42 | commit=d7f5d8f
+- edit: Build general-purpose implementation-verification bridge libs/formal_bridge/ paired with upstream moonc prove #1384 and the online Crypto Hard-Gate Checklist under docs/crypto-assurance/
+- why: Mechanically linking flat-limb production code to proved reference kernels closes the spec-to-implementation gap without degrading 51x to 57x throughput
+- predict: formal_bridge_gap_closed == 1
+- observed: 2026-12-01T07:42 | met | formal_bridge_gap_closed=1 | libs/formal_bridge/ shipped with 12/12 L3 proved and 6/6 refuted negative controls, 6 MARS impl-proof lanes (4/4 .mars ledgers 0 diagnostics), 25 Lean 4 bv_decide theorems (0 sorry), 30/30 mont_fe9 moon prove, and 14/14 zero-drift cardano_ledger/kernels moon prove | written_at=2026-12-01T07:42 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-warden-cag-milestones.txt
+- window: 24h
+- owner: formal-bridge-lane
+- due: 2026-12-04T06:45
+- evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8

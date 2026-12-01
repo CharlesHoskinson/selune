@@ -1,0 +1,15 @@
+=== milestone_observations 2026-12-01T07:34 | head=d7f5d8f | scope=warden_formal_bridge_cag_v040 ===
+formal_bridge_gap_closed=1
+# Source: openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json (12/12 L3 proved + 6/6 negative controls refuted), spec/silverfire_field_bv_proofs.lean (25 Lean 4 theorems, 0 sorry), proofs/crypto/mont_fe9_kernels.mbt (30/30 moon prove), libs/cardano_ledger/kernels/ (14/14 moon prove), and libs/mars/ (6 impl-proof lanes, 4/4 .mars ledgers 0 diagnostics)
+
+pre_audit_cag_p0_defects_escaped=0
+# Source: docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md and crypto-hard-gate-checklist.json (CAG-01 to CAG-36): caught 3 genuine P0 defects pre-audit (fe9 unsafe raw array boundary fixed via opaque Fe9 with 0 perf regression, inv_mod_odd_u256_public(0) infinite loop, and sign.mbt epoch/journal fail-open)
+
+warden_cag_guard_failures=0
+# Source: libs/warden/checks.mbt (WD-CAG-001 to WD-CAG-003), docs/warden/WARDEN-LOG.md, and live ./bin/selune warden tick --json (0 WD-CAG findings; 36/36 gates verified)
+
+proof_mirror_drift_count=0
+# Source: libs/cardano_ledger/kernels/ (proof_enabled = true direct kernel subpackage under moon.work discharging 14/14 moon prove contracts directly with zero mirror duplication)
+
+rendered_svg_visual_defects=0
+# Source: site/silverfire-cat/ (including standalone 2x Retina PNG gallery site/silverfire-cat/gallery.html) and site/verify_mbt/ (G1 to G6 structural geometry gates, 2x Chromium visual SVG inspection remediating Delta_c copy spider / secret r wire overlap, cross-band counterfactual slash, and continuation-chip truncation, and permanent Classic Algebraist tikz-cd / Mac Lane rendering standard: serif math typography, true Unicode math notation, genuine SVG arrowheads without bracketed ASCII tags, open-canvas algebraic objects, and public-wire spider placement)

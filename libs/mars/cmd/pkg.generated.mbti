@@ -6,6 +6,23 @@ package "hoskinson/agentic_mars/cmd"
 // Errors
 
 // Types and methods
+type DerivedPolicyOutput
+
+type EmitPlanEntry
+
+type ExtractedWhymlDecl
+
+type LiveProofReceiptOutput
+
+type MoonPkgImport
+
+type ResolvedProofPackage
+
+type Why3GoalFrame
+
+type Why3LeafGoal
+
+type Why3SessionParsed
 
 // Type aliases
 

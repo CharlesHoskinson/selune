@@ -89,6 +89,223 @@ pub fn CgroupObservation::is_confirmed_dead(self : CgroupObservation) -> Bool {
 }
 
 ///|
+/// Typed lane-end scratch accounting record proving every scratch path created
+/// by a cell was either deleted (with measured bytes freed) or explicitly listed
+/// as a retained deliverable.
+#derive(Eq, Debug)
+pub(all) struct ScratchAccounting {
+  created_paths : Array[String]
+  bytes_created : Int64
+  bytes_freed : Int64
+  retained_deliverables : Array[String]
+}
+
+///|
+pub fn ScratchAccounting::empty() -> ScratchAccounting {
+  {
+    created_paths: [],
+    bytes_created: 0L,
+    bytes_freed: 0L,
+    retained_deliverables: [],
+  }
+}
+
+///|
+fn arr_contains_str(items : Array[String], target : String) -> Bool {
+  let mut i = 0
+  while i < items.length() {
+    if items[i] == target {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+pub fn ScratchAccounting::validate(
+  self : ScratchAccounting,
+) -> Result[Unit, CellError] {
+  if self.bytes_created < 0L {
+    return Err(
+      InvalidScratchAccounting(reason="bytes_created must be non-negative"),
+    )
+  }
+  if self.bytes_freed < 0L {
+    return Err(
+      InvalidScratchAccounting(reason="bytes_freed must be non-negative"),
+    )
+  }
+  if self.bytes_freed > self.bytes_created {
+    return Err(
+      InvalidScratchAccounting(
+        reason="bytes_freed exceeds bytes_created (" +
+          self.bytes_freed.to_string() +
+          " > " +
+          self.bytes_created.to_string() +
+          ")",
+      ),
+    )
+  }
+  if self.bytes_created > 0L && self.created_paths.length() == 0 {
+    return Err(
+      InvalidScratchAccounting(
+        reason="bytes_created > 0 requires non-empty created_paths",
+      ),
+    )
+  }
+  // Validate created_paths are unique literal absolute non-root paths.
+  let seen_created : Map[String, Bool] = Map([])
+  let mut i = 0
+  while i < self.created_paths.length() {
+    let p = self.created_paths[i]
+    match validate_literal_abs_path_common(p, true) {
+      Err(UnsafeRmCommand(reason~)) =>
+        return Err(
+          InvalidScratchAccounting(reason="invalid created_paths entry: " + reason),
+        )
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    if seen_created.contains(p) {
+      return Err(
+        InvalidScratchAccounting(reason="duplicate path in created_paths: " + p),
+      )
+    }
+    seen_created.set(p, true)
+    i = i + 1
+  }
+  // Validate retained_deliverables are unique and form a subset of created_paths.
+  let seen_retained : Map[String, Bool] = Map([])
+  let mut j = 0
+  while j < self.retained_deliverables.length() {
+    let d = self.retained_deliverables[j]
+    match validate_literal_abs_path_common(d, true) {
+      Err(UnsafeRmCommand(reason~)) =>
+        return Err(
+          InvalidScratchAccounting(
+            reason="invalid retained_deliverables entry: " + reason,
+          ),
+        )
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    if seen_retained.contains(d) {
+      return Err(
+        InvalidScratchAccounting(
+          reason="duplicate path in retained_deliverables: " + d,
+        ),
+      )
+    }
+    if !seen_created.contains(d) {
+      return Err(
+        InvalidScratchAccounting(
+          reason="retained_deliverables path not present in created_paths: " + d,
+        ),
+      )
+    }
+    seen_retained.set(d, true)
+    j = j + 1
+  }
+  let net_retained = self.bytes_created - self.bytes_freed
+  if net_retained > 0L && self.retained_deliverables.length() == 0 {
+    return Err(
+      InvalidScratchAccounting(
+        reason="unfreed scratch bytes (" +
+          net_retained.to_string() +
+          ") require retained_deliverables accounting",
+      ),
+    )
+  }
+  if self.retained_deliverables.length() == self.created_paths.length() &&
+    self.bytes_freed > 0L {
+    return Err(
+      InvalidScratchAccounting(
+        reason="bytes_freed > 0 when all created_paths are retained deliverables",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+pub fn ScratchAccounting::new(
+  created_paths : Array[String],
+  bytes_created : Int64,
+  bytes_freed : Int64,
+  retained_deliverables : Array[String],
+) -> Result[ScratchAccounting, CellError] {
+  let acct : ScratchAccounting = {
+    created_paths,
+    bytes_created,
+    bytes_freed,
+    retained_deliverables,
+  }
+  match acct.validate() {
+    Err(e) => Err(e)
+    Ok(_) => Ok(acct)
+  }
+}
+
+///|
+pub fn ScratchAccounting::net_retained_bytes(self : ScratchAccounting) -> Int64 {
+  self.bytes_created - self.bytes_freed
+}
+
+///|
+pub fn ScratchAccounting::deleted_paths(
+  self : ScratchAccounting,
+) -> Array[String] {
+  let out : Array[String] = []
+  let mut i = 0
+  while i < self.created_paths.length() {
+    let p = self.created_paths[i]
+    if !arr_contains_str(self.retained_deliverables, p) {
+      out.push(p)
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+pub fn ScratchAccounting::cleanup_commands(
+  self : ScratchAccounting,
+) -> Result[Array[String], CellError] {
+  match self.validate() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let to_delete = self.deleted_paths()
+  let cmds : Array[String] = []
+  let mut i = 0
+  while i < to_delete.length() {
+    let cmd = "rm -rf -- " + posix_single_quote(to_delete[i])
+    match validate_rm_command(cmd) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    cmds.push(cmd)
+    i = i + 1
+  }
+  Ok(cmds)
+}
+
+///|
+/// Typed lane-end completion record binding a finalized cell to its verified
+/// `ScratchAccounting` and statically validated literal-path cleanup commands.
+#derive(Eq, Debug)
+pub(all) struct CellCompletionRecord {
+  cell : String
+  task : String
+  state : CellState
+  candidate : String?
+  completed_ms : Int64
+  scratch : ScratchAccounting
+  cleanup_commands : Array[String]
+}
+
+///|
 /// Registry record for a single cell (Sec 6).
 /// State mutations are compare-and-swap on `version`, judged on the registry host clock.
 /// `collector_owner` + `collector_fence` atomically fence collectors and renewals before destructive work.
@@ -115,6 +332,7 @@ pub(all) struct CellRecord {
   sealed_ms : Int64?
   reclaimed_ms : Int64?
   disk_bytes : Int64
+  scratch_accounting : ScratchAccounting?
   collector_owner : String?
   collector_fence : Int64
   collector_lease_expires_ms : Int64
@@ -486,6 +704,9 @@ pub(all) enum CellError {
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
   LiveCellsActive(String)
+  UnsafeSystemdArg(reason~ : String)
+  UnsafeRmCommand(reason~ : String)
+  InvalidScratchAccounting(reason~ : String)
   UsageError(String)
 }
 
@@ -587,6 +808,60 @@ pub fn json_opt_i64(opt : Int64?) -> String {
 }
 
 ///|
+pub fn json_str_array(items : Array[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('[')
+  let mut i = 0
+  while i < items.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(json_str(items[i]))
+    i = i + 1
+  }
+  buf.write_char(']')
+  buf.to_string()
+}
+
+///|
+pub fn ScratchAccounting::to_json(self : ScratchAccounting) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"created_paths\":")
+  buf.write_string(json_str_array(self.created_paths))
+  buf.write_string(",\"bytes_created\":")
+  buf.write_string(self.bytes_created.to_string())
+  buf.write_string(",\"bytes_freed\":")
+  buf.write_string(self.bytes_freed.to_string())
+  buf.write_string(",\"net_retained_bytes\":")
+  buf.write_string(self.net_retained_bytes().to_string())
+  buf.write_string(",\"retained_deliverables\":")
+  buf.write_string(json_str_array(self.retained_deliverables))
+  buf.write_string("}")
+  buf.to_string()
+}
+
+///|
+pub fn CellCompletionRecord::to_json(self : CellCompletionRecord) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"cell\":")
+  buf.write_string(json_str(self.cell))
+  buf.write_string(",\"task\":")
+  buf.write_string(json_str(self.task))
+  buf.write_string(",\"state\":")
+  buf.write_string(json_str(self.state.as_wire_string()))
+  buf.write_string(",\"candidate\":")
+  buf.write_string(json_opt_str(self.candidate))
+  buf.write_string(",\"completed_ms\":")
+  buf.write_string(self.completed_ms.to_string())
+  buf.write_string(",\"scratch\":")
+  buf.write_string(self.scratch.to_json())
+  buf.write_string(",\"cleanup_commands\":")
+  buf.write_string(json_str_array(self.cleanup_commands))
+  buf.write_string("}")
+  buf.to_string()
+}
+
+///|
 pub fn CellRecord::to_json(self : CellRecord) -> String {
   let buf = StringBuilder()
   buf.write_string("{\"cell\":")
@@ -619,6 +894,11 @@ pub fn CellRecord::to_json(self : CellRecord) -> String {
   buf.write_string(self.disk_bytes.to_string())
   buf.write_string(",\"hold_expires_ms\":")
   buf.write_string(json_opt_i64(self.hold_expires_ms))
+  buf.write_string(",\"scratch_accounting\":")
+  match self.scratch_accounting {
+    Some(acct) => buf.write_string(acct.to_json())
+    None => buf.write_string("null")
+  }
   buf.write_string("}")
   buf.to_string()
 }

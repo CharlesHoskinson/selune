@@ -1,0 +1,344 @@
+/*
+ * Minimal C11 POSIX syscall layer for hoskinson/silverfire_mt (<= 350 LOC TCB).
+ * Spawns isolated workers via posix_spawn + exec over nonblocking SOCK_CLOEXEC
+ * AF_UNIX socketpairs. Single-threaded, no raw unexec'd cloning, MSG_NOSIGNAL
+ * socket writes (preserves host SIGPIPE), strict deadlines, strict waitpid reap.
+ */
+#define _GNU_SOURCE
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
+
+#define SFMT_MAX_PATH 1024
+#define SFMT_MAX_POLL_FDS 64
+#define SFMT_WORKER_FD 3
+#if defined(__GNUC__) || defined(__clang__)
+#define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
+#else
+#define SFMT_PARENT_SEC
+#endif
+
+static volatile sig_atomic_t g_sfmt_eintr_hits = 0;
+SFMT_PARENT_SEC static void sfmt_eintr_handler(int sig) { (void)sig; g_sfmt_eintr_hits++; }
+
+SFMT_PARENT_SEC int64_t sfmt_monotonic_ms(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+  int64_t ms = (int64_t)ts.tv_sec * 1000 + (int64_t)(ts.tv_nsec / 1000000);
+  return ms > 0 ? ms : 1;
+}
+
+SFMT_PARENT_SEC int64_t sfmt_monotonic_us(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+  int64_t us = (int64_t)ts.tv_sec * 1000000 + (int64_t)(ts.tv_nsec / 1000);
+  return us > 0 ? us : 1;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_install_eintr_trap(void) {
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = sfmt_eintr_handler;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags = 0; /* Omit SA_RESTART so poll/recv/send exercise EINTR. */
+  g_sfmt_eintr_hits = 0;
+  return sigaction(SIGUSR1, &sa, NULL) == 0 ? 0 : -1;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_eintr_trap_hits(void) { return (int32_t)g_sfmt_eintr_hits; }
+SFMT_PARENT_SEC int32_t sfmt_getpid(void) { return (int32_t)getpid(); }
+SFMT_PARENT_SEC int32_t sfmt_close_fd(int32_t fd) { return (fd >= 0 && close(fd) != 0) ? -1 : 0; }
+SFMT_PARENT_SEC int32_t sfmt_pid_is_alive(int32_t pid) {
+  return (pid > 0 && (kill((pid_t)pid, 0) == 0 || errno == EPERM)) ? 1 : 0;
+}
+SFMT_PARENT_SEC int32_t sfmt_terminate_pid(int32_t pid, int32_t sig) {
+  if (pid <= 0 || sig <= 0) return -EINVAL;
+  return kill((pid_t)pid, sig) == 0 ? 0 : -(errno ? errno : EIO);
+}
+
+int32_t sfmt_worker_bootstrap(int32_t expected_ppid) {
+  struct rlimit rl = {0, 0};
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = SIG_IGN;
+  sigemptyset(&sa.sa_mask);
+  (void)sigaction(SIGPIPE, &sa, NULL);
+  (void)setrlimit(RLIMIT_CORE, &rl);
+#ifdef __linux__
+  if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0) _exit(1);
+#endif
+  if (expected_ppid > 0 && (int32_t)getppid() != expected_ppid) _exit(1);
+  return (int32_t)getpid();
+}
+
+static int sfmt_copy_abs_path(const uint8_t *buf, int32_t len, char out[SFMT_MAX_PATH]) {
+  if (!buf || len <= 1 || len >= SFMT_MAX_PATH || buf[0] != '/') return -1;
+  for (int32_t i = 0; i < len; i++) {
+    if (buf[i] == 0) return -1;
+    out[i] = (char)buf[i];
+  }
+  out[len] = '\0';
+  return 0;
+}
+
+int32_t sfmt_read_file_chunk(
+    const uint8_t *path_bytes, int32_t path_len, int64_t offset,
+    uint8_t *out_buf, int32_t cap) {
+  char path[SFMT_MAX_PATH];
+  if (!out_buf || cap <= 0 || offset < 0 || sfmt_copy_abs_path(path_bytes, path_len, path) != 0) {
+    return -EINVAL;
+  }
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return -(errno ? errno : ENOENT);
+  ssize_t n;
+  do { n = pread(fd, out_buf, (size_t)cap, (off_t)offset); } while (n < 0 && errno == EINTR);
+  int saved = errno;
+  close(fd);
+  return n < 0 ? -(saved ? saved : EIO) : (int32_t)n;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
+    const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid) {
+  char path[SFMT_MAX_PATH], wid_buf[32], ppid_buf[32], fd_buf[16];
+  char *envp[2], *argv[8];
+  struct stat st;
+  struct sigaction chld_act;
+  int sv[2] = {-1, -1}, fa_init = 0, attr_init = 0, rc = -1;
+  posix_spawn_file_actions_t fa;
+  posix_spawnattr_t attr;
+  sigset_t empty_mask, def_sigs;
+  pid_t child = -1;
+
+  if (!out_fd || !out_pid || worker_id < 0) return -EINVAL;
+  *out_fd = -1; *out_pid = -1;
+  /* Refuse spawn if host ignores SIGCHLD / SA_NOCLDWAIT (PID reuse hazard). */
+  if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
+      (chld_act.sa_handler == SIG_IGN || (chld_act.sa_flags & SA_NOCLDWAIT))) {
+    return -EPERM;
+  }
+  if (sfmt_copy_abs_path(bin_path, bin_len, path) != 0) return -EINVAL;
+  if (stat(path, &st) != 0) return -(errno ? errno : ENOENT);
+  if (!S_ISREG(st.st_mode)) return -EACCES;
+  if (access(path, X_OK) != 0) return -(errno ? errno : EACCES);
+  if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) != 0) {
+    return -(errno ? errno : EIO);
+  }
+  if (sv[1] <= SFMT_WORKER_FD) {
+    int moved = fcntl(sv[1], F_DUPFD_CLOEXEC, SFMT_WORKER_FD + 1);
+    if (moved < 0) { rc = -(errno ? errno : EMFILE); goto fail; }
+    close(sv[1]); sv[1] = moved;
+  }
+  if (posix_spawn_file_actions_init(&fa) != 0) { rc = -ENOMEM; goto fail; }
+  fa_init = 1;
+  if (posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0) != 0 ||
+      posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0) != 0 ||
+      posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0) != 0 ||
+      posix_spawn_file_actions_adddup2(&fa, sv[1], SFMT_WORKER_FD) != 0 ||
+      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_WORKER_FD + 1) != 0) {
+    rc = -EINVAL; goto fail;
+  }
+  if (posix_spawnattr_init(&attr) != 0) { rc = -ENOMEM; goto fail; }
+  attr_init = 1;
+  sigemptyset(&empty_mask); sigemptyset(&def_sigs);
+  sigaddset(&def_sigs, SIGTERM); sigaddset(&def_sigs, SIGINT);
+  sigaddset(&def_sigs, SIGPIPE); sigaddset(&def_sigs, SIGCHLD);
+  if (posix_spawnattr_setflags(
+          &attr, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF) != 0 ||
+      posix_spawnattr_setpgroup(&attr, pgid_hint > 0 ? (pid_t)pgid_hint : 0) != 0 ||
+      posix_spawnattr_setsigmask(&attr, &empty_mask) != 0 ||
+      posix_spawnattr_setsigdefault(&attr, &def_sigs) != 0) {
+    rc = -EINVAL; goto fail;
+  }
+  snprintf(fd_buf, sizeof(fd_buf), "%d", SFMT_WORKER_FD);
+  snprintf(wid_buf, sizeof(wid_buf), "%d", worker_id);
+  snprintf(ppid_buf, sizeof(ppid_buf), "%d", (int)getpid());
+  argv[0] = path; argv[1] = "--sfmt-fd"; argv[2] = fd_buf;
+  argv[3] = "--worker-id"; argv[4] = wid_buf;
+  argv[5] = "--ppid"; argv[6] = ppid_buf; argv[7] = NULL;
+  envp[0] = "LC_ALL=C"; envp[1] = NULL;
+
+  rc = posix_spawn(&child, path, &fa, &attr, argv, envp);
+  if (rc != 0) { rc = -rc; goto fail; }
+  posix_spawnattr_destroy(&attr);
+  posix_spawn_file_actions_destroy(&fa);
+  close(sv[1]);
+  *out_fd = sv[0]; *out_pid = (int32_t)child;
+  return 0;
+
+fail:
+  if (attr_init) posix_spawnattr_destroy(&attr);
+  if (fa_init) posix_spawn_file_actions_destroy(&fa);
+  if (sv[0] >= 0) close(sv[0]);
+  if (sv[1] >= 0) close(sv[1]);
+  return rc;
+}
+
+static int32_t sfmt_map_revents(short rev) {
+  return ((rev & POLLIN) ? 1 : 0) | ((rev & POLLOUT) ? 2 : 0) |
+         ((rev & (POLLERR | POLLHUP | POLLNVAL)) ? 4 : 0);
+}
+
+SFMT_PARENT_SEC int32_t sfmt_poll_fds(
+    const int32_t *fds, const int32_t *want_mask, int32_t *revents_out,
+    int32_t count, int64_t abs_deadline_ms) {
+  struct pollfd pfds[SFMT_MAX_POLL_FDS];
+  if (!fds || !want_mask || !revents_out || count <= 0 || count > SFMT_MAX_POLL_FDS ||
+      abs_deadline_ms <= 0) {
+    return -EINVAL;
+  }
+  for (int32_t i = 0; i < count; i++) {
+    pfds[i].fd = fds[i];
+    pfds[i].events = (short)(((want_mask[i] & 1) ? POLLIN : 0) | ((want_mask[i] & 2) ? POLLOUT : 0));
+    pfds[i].revents = 0; revents_out[i] = 0;
+  }
+  for (;;) {
+    int64_t now = sfmt_monotonic_ms();
+    if (now <= 0) return -EIO;
+    int64_t rem = abs_deadline_ms - now;
+    if (rem <= 0) return 0;
+    int rc = poll(pfds, (nfds_t)count, rem > INT_MAX ? INT_MAX : (int)rem);
+    if (rc < 0) {
+      if (errno == EINTR) continue;
+      return -(errno ? errno : EIO);
+    }
+    for (int32_t i = 0; i < count; i++) revents_out[i] = sfmt_map_revents(pfds[i].revents);
+    return (int32_t)rc;
+  }
+}
+
+int32_t sfmt_worker_wait_fd(int32_t fd, int32_t want_mask) {
+  struct pollfd pfd;
+  if (fd < 0 || (want_mask & 3) == 0) return -EINVAL;
+  pfd.fd = fd;
+  pfd.events = (short)(((want_mask & 1) ? POLLIN : 0) | ((want_mask & 2) ? POLLOUT : 0));
+  for (;;) {
+    pfd.revents = 0;
+    int rc = poll(&pfd, 1, -1);
+    if (rc < 0) { if (errno == EINTR) continue; return -(errno ? errno : EIO); }
+    return sfmt_map_revents(pfd.revents);
+  }
+}
+
+int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t off, int32_t len) {
+  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+  for (;;) {
+    ssize_t n = send(fd, buf + off, (size_t)len, MSG_NOSIGNAL);
+    if (n > 0) return (int32_t)n;
+    if (n < 0 && errno == EINTR) continue;
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    return -1;
+  }
+}
+
+int32_t sfmt_nb_read(int32_t fd, uint8_t *buf, int32_t off, int32_t len) {
+  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+  for (;;) {
+    ssize_t n = recv(fd, buf + off, (size_t)len, 0);
+    if (n > 0) return (int32_t)n;
+    if (n == 0) return -2; /* Clean EOF */
+    if (errno == EINTR) continue;
+    if (errno == EAGAIN || errno == EWOULDBLOCK) return 0;
+    return -1;
+  }
+}
+
+SFMT_PARENT_SEC static void sfmt_deliver_grp(
+    const int32_t *pids, const int *done, int32_t count, int32_t pgid, int sig) {
+  if (pgid > 0) (void)kill(-(pid_t)pgid, sig);
+  for (int32_t i = 0; i < count; i++) if (!done[i]) (void)kill((pid_t)pids[i], sig);
+}
+
+SFMT_PARENT_SEC static void sfmt_reap_nonblock_pass(
+    const int32_t *pids, int *done, int32_t count,
+    int32_t *remaining, int32_t *reaped, int *echild_seen, int *err_seen) {
+  for (int32_t i = 0; i < count; i++) {
+    if (done[i]) continue;
+    int status = 0;
+    pid_t w = waitpid((pid_t)pids[i], &status, WNOHANG);
+    if (w == (pid_t)pids[i]) { done[i] = 1; (*remaining)--; (*reaped)++; }
+    else if (w < 0) {
+      if (errno == ECHILD) { *echild_seen = 1; done[i] = 1; (*remaining)--; }
+      else if (errno != EINTR) { *err_seen = -(errno ? errno : EIO); done[i] = 1; (*remaining)--; }
+    }
+  }
+}
+
+SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
+    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms) {
+  int done[SFMT_MAX_POLL_FDS], echild_seen = 0, err_seen = 0;
+  int32_t remaining = 0, reaped = 0;
+  if (!pids || count <= 0 || count > SFMT_MAX_POLL_FDS) return -EINVAL;
+  for (int32_t i = 0; i < count; i++) {
+    done[i] = (pids[i] <= 0);
+    if (!done[i]) remaining++;
+  }
+  if (remaining == 0) return 0;
+  sfmt_reap_nonblock_pass(pids, done, count, &remaining, &reaped, &echild_seen, &err_seen);
+  if (remaining > 0) {
+    sfmt_deliver_grp(pids, done, count, pgid, SIGTERM);
+    int64_t grace_end = sfmt_monotonic_ms() + (grace_ms > 0 ? grace_ms : 0);
+    while (remaining > 0) {
+      sfmt_reap_nonblock_pass(pids, done, count, &remaining, &reaped, &echild_seen, &err_seen);
+      if (remaining == 0 || sfmt_monotonic_ms() >= grace_end) break;
+      struct timespec sl = {0, 1000000};
+      (void)nanosleep(&sl, NULL);
+    }
+  }
+  if (remaining > 0) {
+    sfmt_deliver_grp(pids, done, count, pgid, SIGKILL);
+    for (int32_t i = 0; i < count; i++) {
+      if (done[i]) continue;
+      for (;;) {
+        int status = 0;
+        pid_t w = waitpid((pid_t)pids[i], &status, 0);
+        if (w == (pid_t)pids[i]) { done[i] = 1; reaped++; break; }
+        if (w < 0 && errno == EINTR) continue;
+        if (w < 0 && errno == ECHILD) { echild_seen = 1; done[i] = 1; break; }
+        err_seen = -(errno ? errno : EIO); done[i] = 1; break;
+      }
+    }
+  }
+  if (err_seen < 0) return err_seen;
+  return echild_seen ? -ECHILD : reaped;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_count_open_fds(void) {
+  DIR *d = opendir("/proc/self/fd");
+  if (!d) return -1;
+  int dir_fd = dirfd(d), count = 0;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != NULL) {
+    if (ent->d_name[0] != '.' && atoi(ent->d_name) != dir_fd) count++;
+  }
+  closedir(d);
+  return count;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_getenv_worker_bin(uint8_t *out, int32_t cap) {
+  const char *v = getenv("SELUNE_MCW_BIN");
+  if (!v || !out || cap <= 0) return 0;
+  size_t len = strlen(v);
+  if (len == 0 || len > (size_t)cap) return 0;
+  memcpy(out, v, len);
+  return (int32_t)len;
+}

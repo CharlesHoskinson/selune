@@ -1,0 +1,20 @@
+pkgtype(kind: "library")
+
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "fb_proc_stub.c" ],
+  targets: {
+    "receipt.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "bundle.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "lean_bv.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "llvm_ct.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "adapters.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "formal_bridge_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "runner_native.mbt": [ "native" ],
+    "live_native_wbtest.mbt": [ "native" ],
+    "runner_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

@@ -1,0 +1,15 @@
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

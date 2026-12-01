@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Silverfire Category Theory &amp; Algebraic Atlas — Selûne</title>
+  <link rel="stylesheet" href="./silverfire-cat.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">⊗</div>
+      <div>
+        <h1>Silverfire Category Theory Studio</h1>
+        <p class="brand-sub">General-purpose cryptographic algebra &amp; substructural string-diagram engine (<code class="mono">libs/silverfire_cat</code>)</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <nav class="nav-links" aria-label="Selûne Labs">
+        <a href="../index.html">Selûne Home</a>
+        <a href="../ecdsa-lab/index.html">ECDSA Lab</a>
+        <a href="../cardano-lab/index.html">Cardano Conway Lab</a>
+      </nav>
+      <span id="engine-badge" class="pill-badge">Loading MoonBit Engine…</span>
+      <button id="theme-toggle" type="button" class="btn">Switch to Vellum</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro-strip" aria-label="Library Verification Metrics">
+      <div class="stat-card">
+        <div class="stat-label">Cross-Domain Atlas</div>
+        <div id="preset-count" class="stat-value">9 Verified Presets across 4 Domains</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">4-Target Determinism</div>
+        <div class="stat-value mono">native = wasm = wasm-gc = js</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Typed Rejections Enforced</div>
+        <div class="stat-value">26 Categorical &amp; Substructural Faults</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Rendering Engine</div>
+        <div class="stat-value">1:1 Semantic Reflow Pure-MoonBit SVG (Zero CDN)</div>
+      </div>
+    </section>
+
+    <div class="filter-bar">
+      <div id="domain-tabs" class="domain-tabs" role="group" aria-label="Filter diagrams by domain"></div>
+    </div>
+
+    <section id="diagrams-stack" class="diagrams-stack" aria-label="Interactive Category-Theoretic Diagrams">
+      <noscript>
+        <p>JavaScript is required to render the live compiled MoonBit diagrams interactively. Static canonical IR is available in <code>atlas-presets.json</code>.</p>
+      </noscript>
+    </section>
+
+    <section class="sandbox-panel" aria-label="Live Custom SMC Substructural Validator">
+      <h2>Live Custom SMC Typechecker (Compiled MoonBit Kernel)</h2>
+      <p class="card-meta">Edit the JSON specification below or toggle between a valid linear signing pipeline and an illegal nonce-copy counterexample to execute <code class="mono">validate_custom_smc_ex</code> live in MoonBit.</p>
+      <label for="smc-input" class="sr-only">Custom SMC JSON Specification</label>
+      <textarea id="smc-input" spellcheck="false"></textarea>
+      <div class="toolbar sandbox-actions">
+        <button id="smc-validate-btn" type="button" class="btn btn-active">Validate in MoonBit</button>
+        <button id="smc-fault-btn" type="button" class="btn">Swap Valid / IllegalCopy Example</button>
+      </div>
+      <div id="smc-svg-preview" class="svg-viewport sandbox-preview" hidden></div>
+      <pre id="smc-output" class="sandbox-result mono"></pre>
+    </section>
+  </main>
+
+  <div id="live-announcer" class="sr-only" aria-live="polite"></div>
+  <script type="module" src="./silverfire-cat.js"></script>
+</body>
+</html>
