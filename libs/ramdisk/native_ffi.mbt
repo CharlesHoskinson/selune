@@ -55,6 +55,21 @@ extern "c" fn ffi_ds_sql_file_dev_id(db : Int64) -> Int64 = "ds_sql_file_dev_id"
 extern "c" fn ffi_ds_sql_file_mnt_id(db : Int64) -> Int64 = "ds_sql_file_mnt_id"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_ds_sql_open_nofollow_bound(
+  path_buf : Bytes,
+  path_len : Int,
+  busy_timeout_ms : Int,
+) -> Int64 = "ds_sql_open_nofollow_bound"
+
+///|
+#borrow(out2)
+extern "c" fn ffi_ds_sql_bound_file_dev_ino(
+  db : Int64,
+  out2 : FixedArray[Int64],
+) -> Int = "ds_sql_bound_file_dev_ino"
+
+///|
 #borrow(out_buf)
 extern "c" fn ffi_ds_sql_db_filename(
   db : Int64,
@@ -706,6 +721,53 @@ pub fn SqlDb::file_mnt_id(self : SqlDb) -> Result[Int64, DreamscapeError] {
     )
   } else {
     Ok(mnt)
+  }
+}
+
+///|
+/// Confined, symlink-refusing read-write SQLite open with live handle-to-inode
+/// binding (`N-1`): walks every path component with `O_NOFOLLOW`, opens SQLite
+/// with `SQLITE_OPEN_NOFOLLOW`, proves the live SQLite handle writes directly
+/// to the `O_NOFOLLOW` descriptor via a 62-bit OS-random header checkpoint
+/// verified by `pread`, and pins `(st_dev, st_ino)` onto the returned `SqlDb`.
+pub fn sql_open_nofollow_bound(
+  path : String,
+  busy_timeout_ms? : Int = 15000,
+) -> Result[SqlDb, DreamscapeError] {
+  if busy_timeout_ms <= 0 {
+    return Err(InvalidInput("busy_timeout_ms must be positive"))
+  }
+  let pb = str_to_utf8(path)
+  let h = ffi_ds_sql_open_nofollow_bound(pb, pb.length(), busy_timeout_ms)
+  if h < 0L {
+    Err(
+      StorageError(
+        "failed symlink-refusing bound sqlite open at " + path,
+      ),
+    )
+  } else {
+    Ok({ handle: h, path, read_only: false })
+  }
+}
+
+///|
+/// Returns the exact `(st_dev, st_ino)` bound to this `SqlDb` handle's live
+/// OS file descriptor at open time (`sql_open_nofollow_bound`). Fails closed
+/// for handles that were not opened with live descriptor binding.
+pub fn SqlDb::bound_file_dev_ino(
+  self : SqlDb,
+) -> Result[(Int64, Int64), DreamscapeError] {
+  let out : FixedArray[Int64] = FixedArray::make(2, 0L)
+  let rc = ffi_ds_sql_bound_file_dev_ino(self.handle, out)
+  if rc != 0 || out[0] <= 0L || out[1] <= 0L {
+    Err(
+      StorageError(
+        "sqlite handle does not carry a verified bound file (dev, ino): " +
+        self.path,
+      ),
+    )
+  } else {
+    Ok((out[0], out[1]))
   }
 }
 

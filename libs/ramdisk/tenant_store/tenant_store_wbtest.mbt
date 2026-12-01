@@ -4821,3 +4821,92 @@ test "N-1 Round-3 blocker #6 regression: post-open mv + symlink retarget of priv
     }
   }
 }
+
+///|
+test "n1_sql_open_nofollow_bound_binds_live_sqlite_handle_and_rejects_symlinks" {
+  let (tmp_base, _state_dir, scratch_mnt) = ts_mk_test_root("n1_bound_handle")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+  let real_dir = @ramdisk.path_join(tmp_base, "real")
+  ignore(@ramdisk.mkdir_p(real_dir, mode=0o700))
+  let db_path = @ramdisk.path_join(real_dir, "lease_broker.sqlite")
+
+  // 1. Live bound open binds exact (st_dev, st_ino) directly onto SqlDb handle.
+  let bound_db = match @ramdisk.sql_open_nofollow_bound(db_path) {
+    Ok(d) => d
+    Err(e) => abort("sql_open_nofollow_bound failed: " + e.message())
+  }
+  let (bdev, bino) = match bound_db.bound_file_dev_ino() {
+    Ok(pair) => pair
+    Err(e) => {
+      bound_db.close()
+      abort("bound_file_dev_ino failed: " + e.message())
+    }
+  }
+  let (sdev, sino) = match stat_regular_dev_ino_nofollow(db_path) {
+    Ok(pair) => pair
+    Err(e) => {
+      bound_db.close()
+      abort(e.message)
+    }
+  }
+  assert_eq(bdev, sdev)
+  assert_eq(bino, sino)
+  bound_db.close()
+
+  // 2. Plain unbound sql_open MUST fail closed on bound_file_dev_ino().
+  let plain_db = match @ramdisk.sql_open(db_path, read_only=false) {
+    Ok(d) => d
+    Err(e) => abort("sql_open failed: " + e.message())
+  }
+  match plain_db.bound_file_dev_ino() {
+    Err(_) => ()
+    Ok(_) => {
+      plain_db.close()
+      abort("unbound sql_open handle must not report bound_file_dev_ino")
+    }
+  }
+  plain_db.close()
+
+  // 3. Leaf symlink MUST be rejected by sql_open_nofollow_bound.
+  let leaf_sym = @ramdisk.path_join(real_dir, "sym_broker.sqlite")
+  assert_true(
+    @ramdisk.run_argv_absolute(["/bin/ln", "-s", db_path, leaf_sym]) is Ok(_),
+  )
+  match @ramdisk.sql_open_nofollow_bound(leaf_sym) {
+    Err(_) => ()
+    Ok(d) => {
+      d.close()
+      abort("sql_open_nofollow_bound must reject leaf symlink")
+    }
+  }
+
+  // 4. Parent-directory symlink MUST be rejected by sql_open_nofollow_bound.
+  let parent_sym = @ramdisk.path_join(tmp_base, "sym_parent")
+  assert_true(
+    @ramdisk.run_argv_absolute(["/bin/ln", "-s", real_dir, parent_sym]) is Ok(_),
+  )
+  let via_parent_sym = @ramdisk.path_join(parent_sym, "lease_broker.sqlite")
+  match @ramdisk.sql_open_nofollow_bound(via_parent_sym) {
+    Err(_) => ()
+    Ok(d) => {
+      d.close()
+      abort("sql_open_nofollow_bound must reject symlinked parent directory")
+    }
+  }
+
+  // 5. TenantLeaseBroker::open uses bound handle directly and matches inode.
+  let broker = match
+    TenantLeaseBroker::open(
+      db_path,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-bound-check",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  assert_eq(broker.opened_dev_id(), sdev)
+  assert_eq(broker.opened_ino(), sino)
+  broker.close()
+}

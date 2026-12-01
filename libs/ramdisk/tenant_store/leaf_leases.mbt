@@ -316,9 +316,24 @@ pub fn TenantLeaseBroker::open(
       )
     }
   }
-  let db = match @ramdisk.sql_open(db_path, read_only=false) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+  let db = match @ramdisk.sql_open_nofollow_bound(db_path) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "SYMLINK_ESCAPE_DENIED",
+          "confined symlink-refusing broker open failed: " +
+          ts_from_ramdisk_err(e).message,
+        ),
+      )
     Ok(d) => d
+  }
+  let (opened_dev_id, opened_ino) = match db.bound_file_dev_ino() {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(pair) => pair
   }
   match configure_durable_wal_db(db) {
     Err(e) => {
@@ -435,32 +450,16 @@ pub fn TenantLeaseBroker::open(
       ),
     )
   }
-  let (opened_dev_id, opened_ino) = match
-    stat_regular_dev_ino_nofollow(db_path) {
-    Err(e) => {
-      db.close()
-      return Err(e)
-    }
-    Ok(pair) => pair
-  }
-  let (canon_dev_id, canon_ino) = match
-    stat_regular_dev_ino_nofollow(canon_db_path) {
-    Err(e) => {
-      db.close()
-      return Err(e)
-    }
-    Ok(pair) => pair
-  }
-  if opened_dev_id <= 0L ||
-    opened_ino <= 0L ||
-    opened_dev_id != canon_dev_id ||
-    opened_ino != canon_ino {
+  // `(opened_dev_id, opened_ino)` was already bound directly to SQLite's live
+  // OS file descriptor during `sql_open_nofollow_bound` (`N-1`), so no second
+  // pathname probe is trusted as the handle's open-time identity.
+  if opened_dev_id <= 0L || opened_ino <= 0L {
     db.close()
     return Err(
       ts_err(
         @contracts.AuthorizationDenied,
         "SYMLINK_ESCAPE_DENIED",
-        "lease broker file identity changed during open",
+        "lease broker handle lacks a bound file identity",
       ),
     )
   }

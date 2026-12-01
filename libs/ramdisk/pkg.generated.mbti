@@ -693,6 +693,8 @@ pub fn sql_libversion_num() -> Int32
 
 pub fn sql_open(String, read_only? : Bool) -> Result[SqlDb, DreamscapeError]
 
+pub fn sql_open_nofollow_bound(String, busy_timeout_ms? : Int32) -> Result[SqlDb, DreamscapeError]
+
 pub fn sql_open_readonly_at_dirfd(PinnedMountDir, String, expected_dev_id? : Int64, expected_mnt_id? : Int64, require_tmpfs? : Bool, busy_timeout_ms? : Int32) -> Result[SqlDb, DreamscapeError]
 
 pub fn sql_open_with_timeout(String, Int32, read_only? : Bool) -> Result[SqlDb, DreamscapeError]
@@ -4490,6 +4492,7 @@ pub struct SqlDb {
   read_only : Bool
 }
 pub fn SqlDb::backup_to_file(Self, String) -> Result[Unit, DreamscapeError]
+pub fn SqlDb::bound_file_dev_ino(Self) -> Result[(Int64, Int64), DreamscapeError]
 pub fn SqlDb::changes(Self) -> Int32
 pub fn SqlDb::clear_deadline(Self) -> Unit
 pub fn SqlDb::close(Self) -> Unit

@@ -46,6 +46,7 @@ static sqlite3 *ds_dbs[DS_MAX_DBS];
 static char ds_db_err[DS_MAX_DBS][1024];
 static int64_t ds_db_deadline_ms[DS_MAX_DBS];
 static int ds_db_is_pinned_deserialized[DS_MAX_DBS];
+static int ds_db_is_bound_file[DS_MAX_DBS];
 static uint64_t ds_db_pinned_dev[DS_MAX_DBS];
 static uint64_t ds_db_pinned_ino[DS_MAX_DBS];
 static uint64_t ds_db_pinned_mnt_id[DS_MAX_DBS];
@@ -169,8 +170,191 @@ static int64_t ds_sql_open_impl(
     ds_db_err[slot][0] = '\0';
     ds_db_deadline_ms[slot] = 0;
     ds_db_is_pinned_deserialized[slot] = 0;
+    ds_db_is_bound_file[slot] = 0;
     ds_db_pinned_dev[slot] = 0;
     ds_db_pinned_ino[slot] = 0;
+    ds_db_pinned_mnt_id[slot] = 0;
+    return ds_handle(ds_db_gen[slot], slot);
+}
+
+static int ds_read_exact_random(void *buf, size_t n) {
+    uint8_t *p = (uint8_t *)buf;
+    size_t off = 0;
+    while (off < n) {
+        ssize_t r = getrandom(p + off, n - off, 0);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (r == 0) return -1;
+        off += (size_t)r;
+    }
+    return 0;
+}
+
+static int ds_pread_exact(int fd, uint8_t *buf, size_t n, off_t offset) {
+    size_t off = 0;
+    while (off < n) {
+        ssize_t r = pread(fd, buf + off, n - off, offset + (off_t)off);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (r == 0) return -1;
+        off += (size_t)r;
+    }
+    return 0;
+}
+
+/*
+ * Confined, symlink-refusing SQLite read-write open with live handle-to-inode
+ * binding (`N-1`):
+ * 1. Walks every directory component from `/` using `openat(..., O_NOFOLLOW | O_CLOEXEC)`
+ *    (refusing `.`, `..`, empty segments, and symlinks anywhere in the path).
+ * 2. Opens the leaf via `openat(parent_fd, leaf, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600)`,
+ *    verifies `S_ISREG(st_mode)`, takes `flock(probe_fd, LOCK_EX)`, and reads `(st_dev, st_ino)`.
+ * 3. Opens SQLite via `sqlite3_open_v2(..., SQLITE_OPEN_NOFOLLOW, NULL)`.
+ * 4. Writes a fresh 62-bit OS-random `(user_version, application_id)` pair through SQLite,
+ *    checkpoints Page 1 to the main DB file via `sqlite3_wal_checkpoint_v2(..., FULL)`, and
+ *    verifies those exact 62 random bits at offset 60..71 via `pread(probe_fd, ...)` — proving
+ *    SQLite's live OS file descriptor IS literally `probe_fd`'s inode `(st_dev, st_ino)`.
+ * 5. Pins `(st_dev, st_ino)` directly on the `SqlDb` slot (`ds_db_is_bound_file = 1`).
+ */
+MOONBIT_FFI_EXPORT
+int64_t ds_sql_open_nofollow_bound(
+    const uint8_t *path_buf,
+    int32_t path_len,
+    int32_t busy_timeout_ms
+) {
+    DS_SQL_LOCK;
+    char path[PATH_MAX];
+    if (ds_copy_cstr(path_buf, path_len, path, sizeof(path)) != 0) return -1;
+    if (path[0] != '/' || path[1] == '\0') return -1;
+    if (strncmp(path, "file:", 5) == 0 || strcmp(path, ":memory:") == 0) return -1;
+
+    int slot = -1;
+    for (int i = 0; i < DS_MAX_DBS; i++) {
+        if (ds_dbs[i] == NULL && ds_db_gen[i] <= DS_GENERATION_MAX) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) return -1;
+
+    /* Walk every component from `/` with O_NOFOLLOW to refuse symlinks anywhere in `path`. */
+    char walk_buf[PATH_MAX];
+    memcpy(walk_buf, path, strlen(path) + 1);
+    char *slash = strrchr(walk_buf, '/');
+    if (!slash || slash[1] == '\0') return -1;
+    const char *leaf = slash + 1;
+    if (strcmp(leaf, ".") == 0 || strcmp(leaf, "..") == 0) return -1;
+    *slash = '\0';
+
+    int dir_fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dir_fd < 0) return -1;
+    char *p = walk_buf + 1;
+    while (*p != '\0') {
+        while (*p == '/') p++;
+        if (*p == '\0') break;
+        char *seg = p;
+        while (*p != '\0' && *p != '/') p++;
+        char saved = *p;
+        *p = '\0';
+        if (strcmp(seg, ".") == 0 || strcmp(seg, "..") == 0) {
+            close(dir_fd);
+            return -1;
+        }
+        int next_fd = openat(dir_fd, seg, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        close(dir_fd);
+        if (next_fd < 0) return -1;
+        dir_fd = next_fd;
+        if (saved == '/') p++;
+    }
+
+    int probe_fd = openat(dir_fd, leaf, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    close(dir_fd);
+    if (probe_fd < 0) return -1;
+
+    while (flock(probe_fd, LOCK_EX) != 0) {
+        if (errno != EINTR) {
+            close(probe_fd);
+            return -1;
+        }
+    }
+    struct stat st;
+    if (fstat(probe_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_dev == 0 || st.st_ino == 0) {
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+
+    sqlite3 *db = NULL;
+    int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | SQLITE_OPEN_NOFOLLOW;
+    int rc = sqlite3_open_v2(path, &db, flags, NULL);
+    if (rc != SQLITE_OK || !db) {
+        if (db) sqlite3_close(db);
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+    int timeout_ms = busy_timeout_ms > 0 ? (int)busy_timeout_ms : DS_DEFAULT_BUSY_TIMEOUT_MS;
+    sqlite3_busy_timeout(db, timeout_ms);
+
+    uint32_t rnd[2] = {0, 0};
+    if (ds_read_exact_random(rnd, sizeof(rnd)) != 0) {
+        sqlite3_close(db);
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+    uint32_t tok_uv = (rnd[0] & 0x7FFFFFFFU) | 1U;
+    uint32_t tok_app = (rnd[1] & 0x7FFFFFFFU) | 1U;
+    char pragma_sql[256];
+    snprintf(
+        pragma_sql,
+        sizeof(pragma_sql),
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA user_version=%u; PRAGMA application_id=%u;",
+        tok_uv,
+        tok_app
+    );
+    rc = sqlite3_exec(db, pragma_sql, NULL, NULL, NULL);
+    if (rc != SQLITE_OK) {
+        sqlite3_close(db);
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+    int n_log = 0, n_ckpt = 0;
+    rc = sqlite3_wal_checkpoint_v2(db, "main", SQLITE_CHECKPOINT_FULL, &n_log, &n_ckpt);
+    if (rc != SQLITE_OK || n_ckpt < n_log) {
+        sqlite3_close(db);
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+    uint8_t hdr[12];
+    if (ds_pread_exact(probe_fd, hdr, sizeof(hdr), 60) != 0) {
+        sqlite3_close(db);
+        flock(probe_fd, LOCK_UN);
+        close(probe_fd);
+        return -1;
+    }
+    uint32_t obs_uv = ((uint32_t)hdr[0] << 24) | ((uint32_t)hdr[1] << 16) | ((uint32_t)hdr[2] << 8) | (uint32_t)hdr[3];
+    uint32_t obs_app = ((uint32_t)hdr[8] << 24) | ((uint32_t)hdr[9] << 16) | ((uint32_t)hdr[10] << 8) | (uint32_t)hdr[11];
+    flock(probe_fd, LOCK_UN);
+    close(probe_fd);
+    if (obs_uv != tok_uv || obs_app != tok_app) {
+        sqlite3_close(db);
+        return -1;
+    }
+
+    ds_dbs[slot] = db;
+    ds_db_err[slot][0] = '\0';
+    ds_db_deadline_ms[slot] = 0;
+    ds_db_is_pinned_deserialized[slot] = 0;
+    ds_db_is_bound_file[slot] = 1;
+    ds_db_pinned_dev[slot] = (uint64_t)st.st_dev;
+    ds_db_pinned_ino[slot] = (uint64_t)st.st_ino;
     ds_db_pinned_mnt_id[slot] = 0;
     return ds_handle(ds_db_gen[slot], slot);
 }
@@ -383,6 +567,7 @@ int64_t ds_sql_open_readonly_at_dirfd(
     ds_db_err[slot][0] = '\0';
     ds_db_deadline_ms[slot] = 0;
     ds_db_is_pinned_deserialized[slot] = 1;
+    ds_db_is_bound_file[slot] = 0;
     ds_db_pinned_dev[slot] = (uint64_t)fst.st_dev;
     ds_db_pinned_ino[slot] = (uint64_t)fst.st_ino;
     ds_db_pinned_mnt_id[slot] = file_mnt;
@@ -419,6 +604,7 @@ int32_t ds_sql_close(int64_t db_id_handle) {
     ds_dbs[db_id] = NULL;
     ds_db_err[db_id][0] = '\0';
     ds_db_is_pinned_deserialized[db_id] = 0;
+    ds_db_is_bound_file[db_id] = 0;
     ds_db_pinned_dev[db_id] = 0;
     ds_db_pinned_ino[db_id] = 0;
     ds_db_pinned_mnt_id[db_id] = 0;
@@ -487,6 +673,22 @@ int64_t ds_sql_file_mnt_id(int64_t db_id_handle) {
     const char *fname = sqlite3_db_filename(ds_dbs[db_id], "main");
     if (fname != NULL && fname[0] != '\0') return -1;
     return (int64_t)ds_db_pinned_mnt_id[db_id];
+}
+
+MOONBIT_FFI_EXPORT
+int32_t ds_sql_bound_file_dev_ino(int64_t db_id_handle, int64_t *out2) {
+    DS_SQL_LOCK;
+    if (!out2) return -1;
+    out2[0] = 0;
+    out2[1] = 0;
+    int db_id = ds_lookup_slot(db_id_handle, ds_db_gen, DS_MAX_DBS);
+    if (db_id < 0 || db_id >= DS_MAX_DBS || !ds_dbs[db_id]) return -1;
+    if (!ds_db_is_bound_file[db_id] || ds_db_pinned_dev[db_id] == 0 || ds_db_pinned_ino[db_id] == 0) {
+        return -1;
+    }
+    out2[0] = (int64_t)ds_db_pinned_dev[db_id];
+    out2[1] = (int64_t)ds_db_pinned_ino[db_id];
+    return 0;
 }
 
 MOONBIT_FFI_EXPORT
