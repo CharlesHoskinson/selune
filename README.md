@@ -1,19 +1,11 @@
 <p align="center">
-  <a href="https://charleshoskinson.github.io/selune/silverfire/"><img src="design/art/silverfire/silverfire-logo-hero.png" alt="Silverfire, the constant-time, safe-multicore cryptographic building library of Selûne" width="300"></a>
+  <img src="design/art/selune/01-selune-hero-emblem.png" alt="Selûne" width="360">
 </p>
 
-<h1 align="center">Selûne v0.3.0 — “Silverfire”</h1>
+<h1 align="center">Selûne</h1>
 
 <p align="center">
   Selûne lets several coding agents change one MoonBit repository at the same time. Each agent works in its own sandboxed Git worktree cell, and <code>agentic commit</code> lands a change only after <code>moon check</code>, <code>moon test</code> and the integrity gate that protects the tests have each recorded a passing verdict for the exact tree that lands.
-</p>
-
-<p align="center">
-  Version 0.3.0 ships 44 MoonBit libraries under <code>libs/</code>. Among them is <a href="#silverfire">Silverfire</a>, a constant-time cryptographic building library with safe multicore verification, a sealed native custody vault and bindings for five languages, and the <a href="#the-cardano-conway-ledger">Cardano Conway ledger</a> that consumes it.
-</p>
-
-<p align="center">
-  <img src="design/art/selune/01-selune-hero-emblem.png" alt="Selûne" width="300">
 </p>
 
 <p align="center">
@@ -24,8 +16,11 @@
 </p>
 
 <p align="center">
+  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.3.0">v0.3.0</a>, with <a href="#silverfire">Silverfire</a>
+</p>
+
+<p align="center">
   <a href="https://charleshoskinson.github.io/selune/"><strong>Documentation</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/silverfire/"><strong>Silverfire</strong></a> ·
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="#fork--agent-adapters"><strong>Fork &amp; Adapters</strong></a> ·
   <a href="#why-build-on-moonbit"><strong>Why MoonBit</strong></a> ·
@@ -34,12 +29,12 @@
   <a href="#10-dreamscape-context-engine-libsramdisk"><strong>Dreamscape</strong></a> ·
   <a href="#11-jenevelle-web-runtime-libsjenevelle"><strong>Jenevelle</strong></a> ·
   <a href="#12-warden-process-auditor-libswarden"><strong>Warden</strong></a> ·
-  <a href="#the-cardano-conway-ledger"><strong>Cardano Conway</strong></a> ·
   <a href="#self-improvement-memory"><strong>SIM</strong></a> ·
+  <a href="#silverfire"><strong>Silverfire</strong></a> ·
+  <a href="#the-cardano-conway-ledger"><strong>Cardano Conway</strong></a> ·
+  <a href="#selûnecraft-v2"><strong>SelûneCraft</strong></a> ·
   <a href="#verification-status"><strong>Verification</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/mars-3d/"><strong>MARS Proof Orrery (3D)</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html"><strong>SelûneCraft demo</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/play/"><strong>Play the demo</strong></a> ·
+  <a href="#repository-map"><strong>Repository map</strong></a> ·
   <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
@@ -333,157 +328,6 @@ The MoonBit documentation now calls `moon.pkg.json` a legacy format and uses `mo
 
 The Mooncakes registry hosts nearly 36,000 packages, against about 390,000 crates on [crates.io](https://crates.io/). A package can declare the targets it supports. The community binding `moonbit-community/sqlite3` builds for native only, and Selûne links SQLite through its own C stub.
 
-## Silverfire
-
-<p align="center">
-  <a href="https://charleshoskinson.github.io/selune/silverfire/"><img src="design/art/silverfire/silverfire-icon.png" alt="Silverfire emblem: a faceted silver flame under a four-pointed star inside an octagonal frame" width="160"></a>
-</p>
-
-Product page: [Silverfire](https://charleshoskinson.github.io/selune/silverfire/) · Labs: [ECDSA Lab](https://charleshoskinson.github.io/selune/ecdsa-lab/) · [Category Studio](https://charleshoskinson.github.io/selune/silverfire-cat/) · [Diagram gallery](https://charleshoskinson.github.io/selune/silverfire-cat/gallery.html) · [Cardano Lab](https://charleshoskinson.github.io/selune/cardano-lab/)
-
-Silverfire is the cryptographic building library inside Selûne. It runs from the prime fields (`crypto_field`) and curves (`crypto_curve`) through signatures (`crypto_ecdsa`), native secret custody (`crypto_custody`, `crypto_ffi`) and deterministic parallel execution (`crypto_execution`, `silverfire_mt`, `silverfire_mt_web`) to the category-theory engine that checks and draws its own architecture (`silverfire_cat`). The code is portable MoonBit with no assembly, no SIMD and no hardware SHA-2 instructions. One audited source compiles to native code with C11, C++20, Rust and Haskell bindings, and to a WebAssembly engine that runs in the browser without `SharedArrayBuffer`. ECDSA on `secp256k1` and `P-256` is the first signature scheme, and the [Cardano Conway ledger](#the-cardano-conway-ledger) is the first consumer.
-
-### Why algebra makes the right skeleton for cryptographic software
-
-Cryptographic libraries rarely fail because a programmer mistyped one curve formula. They fail at the seams. A nonce gets reused across two messages, or a base-field coordinate gets reduced modulo the scalar order in the wrong place. A malleable high-$S$ signature slips past a consensus rule, an unvalidated point enters projective arithmetic, or a signing routine releases output before its custody journal commits. Testing catches individual instances of these failures. Algebra eliminates whole classes of them before any arithmetic runs.
-
-An algebraic structure is a carrier set with operations and the equations those operations obey: a prime field $\mathbb{F}_p$, an elliptic-curve group $E(\mathbb{F}_p)$, a quotient by a two-element group $X / C_2$, a substructural monoidal category of single-use resources. MoonBit has algebraic data types, `struct` products, `enum` coproducts and opaque wrapper types, so those structures stop being comments in a specification and become the load-bearing skeleton of the code. Every optimization plugs into that fixed frame, from $9 \times 29$-bit limb arithmetic and Solinas folding to Montgomery reduction, GLV endomorphism splits and 16-worker dispatch. Speed changes the representation inside a module. The algebraic interfaces and the commuting laws between modules stay the same.
-
-Silverfire's skeleton has five bones. Each has a live diagram in the [Category Studio](https://charleshoskinson.github.io/selune/silverfire-cat/), and [libs/crypto_ecdsa/algebraic_skeleton_test.mbt](libs/crypto_ecdsa/algebraic_skeleton_test.mbt) checks all five against the production `secp256k1` and `P-256` code on `native`, `wasm`, `wasm-gc` and `js`.
-
-The first bone separates the two prime fields. ECDSA works over the base field $\mathbb{F}_p$, where point coordinates live, and the scalar field $\mathbb{F}_n$, where private keys, nonces and the signature components $(r, s)$ live. Because $p \neq n$, lifting a residue modulo $p$ and reducing it modulo $n$ is a map of sets and never a group homomorphism. On the small curve $E(\mathbb{F}_{79})$ of order $67$, adding $78 + 1$ in $\mathbb{F}_{79}$ gives $0$, which maps to $0$; mapping first gives $11 + 1 = 12$. Silverfire gives each field its own opaque type (`FpSecp256k1`, `FnSecp256k1`, `FpP256`, `FnP256`), so the one non-additive crossing $\operatorname{can}_p \bmod n$ appears at a single auditable boundary and the compiler rejects every accidental mix of coordinates and scalars. The `ecdsa-projective-rcb` diagram draws the failed square.
-
-The second bone makes curve points an equalizer. Valid affine points are the subset of $\mathbb{F}_p \times \mathbb{F}_p$ on which the maps $(x, y) \mapsto y^2$ and $(x, y) \mapsto x^3 + ax + b$ agree:
-
-$$E(\mathbb{F}_p) \hookrightarrow \mathbb{F}_p \times \mathbb{F}_p \rightrightarrows \mathbb{F}_p.$$
-
-The opaque `AffinePoint` constructor checks the curve equation and subgroup membership once, at the boundary, so every consumer receives a point of the curve and not an arbitrary pair of integers. Fast signing cannot afford an inversion at every addition, so execution moves into projective coordinates with the complete Renes–Costello–Batina formulas. One commuting square states the contract between the fast engine and the textbook group:
-
-$$\pi \circ \mathrm{RCB\_add} = (+) \circ (\pi \times \pi),$$
-
-where $\pi$ is projectivization onto $E(\mathbb{F}_p)$. Lean 4 proves the square and `bv_decide` discharges the limb bounds, so faster field kernels slot in without reopening the group proof.
-
-The third bone turns verification into products and coproducts. A product $A \times B$ carries projections $\pi_1, \pi_2$ and a unique mediating map $\langle f, g \rangle$. A coproduct $A + B$ carries injections $\iota_1, \iota_2$ and forces every consumer to supply a handler for every case. In MoonBit a `struct` is a product and an `enum` is a coproduct. A signature is a product of two nonzero scalars, and verification returns a coproduct that separates acceptance from each exact rejection cause: malformed DER, a high-$S$ value under a low-$S$ profile, an invalid public key, a failed equation. Pattern matching enforces exhaustive handling on all four targets and in all five language bindings. The `ecdsa-adt-universal` diagram draws the product, the coproduct and the equalizer with their universal properties.
-
-The fourth bone treats malleability as a split quotient. If $(r, s)$ satisfies the verification equation, so does $(r, n - s)$, and the two-element group $C_2$ acts freely on valid signatures by swapping $s$ and $n - s$. Malleability bugs appear when one subsystem treats the raw pair as unique and another accepts its twin. Silverfire forms the quotient $Q = X / C_2$ with projection $q : X \twoheadrightarrow Q$ and chooses the section $j : Q \hookrightarrow X$ that picks $\min(s, n - s)$. The laws $q \circ j = \mathrm{id}_Q$ and $j \circ q = \mathrm{normalize\_low\_s}$ make low-$S$ canonicalization an invariant shared by Wycheproof, BIP-62 and Cardano CIP-49, drawn in `ecdsa-verify-lows`.
-
-The fifth bone puts custody and side effects in a substructural monoidal category. Reusing one nonce $k$ across digests $z_1$ and $z_2$ gives away the private key at once:
-
-$$d \equiv (s_2 z_1 - s_1 z_2) \cdot \bigl(r (s_1 - s_2)\bigr)^{-1} \pmod n.$$
-
-Private keys and nonces travel on linear wires that have no copy map $\Delta$, and public transcripts stay freely copyable. Ordered effect rails serialize nonce reservation, native signing, self-verification against the stored public key, the custody journal write and release. A diagram that copies $k$ or drops a curve tag fails the categorical validator before anything runs, as the `ecdsa-smc-custody` counterfactuals show.
-
-Algebra stops at a sharp line. Commuting squares, equalizers, quotient sections and linear wires guarantee structural and mathematical soundness. They do not prove the hardness assumptions (ECDLP, SHA-256 collision resistance, HMAC-SHA256 as a PRF), silence timing channels in the processor or guard process memory across `fork()`. Silverfire pairs the skeleton with a layered verification stack, the evidence wall drawn in `ecdsa-assurance-lanes`. Lean 4 and `moon prove` discharge exact bitvector and modular identities. LLVM-IR relational proofs checked by Z3 and cvc5, and disassembly on two architectures, rule out secret-dependent branches and division instructions. The `dudect` harness measures real timing idle and under 16-worker load, guard pages and `MADV_DONTFORK` protect native secrets, and verify-only workers carry no secret state. Algebra gives the cryptography its bones; proofs about the implementation and physical isolation give it its armor. The full essay is [docs/ALGEBRAIC-CRYPTO-SKELETON.md](docs/ALGEBRAIC-CRYPTO-SKELETON.md).
-
-### Speed
-
-Silverfire verifies a `secp256k1` signature in 76.95 µs on an Intel Core Ultra 9 290HX Plus, 2.06× faster than OpenSSL 3.6.5 at 158.56 µs. The same verify compiled to `wasm-gc` takes 76.56 µs, 2.07× faster than the C library. Across 24 worker processes the native engine verifies 120,772 signatures per second, and the browser engine reaches 119,359 per second with no shared memory. The Cardano Conway ledger checks a 4,000-transaction block at 8,883 transactions per second on 24 cores, 21.60× its serial rate. Each figure is the mean of 25 timed batches of at least 5 ms after warm-up, and all eight engines agree on the cross-engine checksum `1305428567`.
-
-| Workload | Silverfire native (x86_64) | Silverfire `wasm-gc` (x86_64) | Silverfire native (ARMv9) | OpenSSL 3.6.5 (x86_64 / ARMv9) | libgcrypt 1.12.4 (x86_64 / ARMv9) | Result |
-|---|---:|---:|---:|---:|---:|---|
-| `secp256k1` verify | **76.95 µs** | **76.56 µs** | **94.17 µs** | 158.56 / 157.48 µs | 372.63 / 461.34 µs | 2.06× faster than OpenSSL |
-| `secp256k1` constant-time sign* | **137.08 µs** | rejected at compile time | **155.80 µs** | 164.76 / 172.72 µs | 224.47 / 283.69 µs | 1.20× faster than OpenSSL with self-verify and journal |
-| `P-256` verify | 122.81 µs | 125.79 µs | 160.67 µs | 37.96† / 38.18† µs | 322.64 / 387.69 µs | 2.63× faster than libgcrypt |
-| `P-256` constant-time sign* | 195.61 µs | rejected at compile time | 241.07 µs | 14.89† / 14.80† µs | 195.65 / 243.36 µs | level with libgcrypt with the full journal |
-| Wycheproof `secp256k1` Bitcoin, 464 vectors | **15.99 ms, 464/464** | **16.23 ms, 464/464** | **19.25 ms, 464/464** | 28.15 ms, 462/464 | — | 1.76× faster and rejects two high-S and BER cases |
-| Wycheproof `P-256`, 484 vectors | **26.91 ms, 484/484** | **27.80 ms, 484/484** | **34.72 ms, 484/484** | 7.62† ms, 484/484 | — | 484/484 on all four targets |
-
-\* Constant-time signing is the full custody path `EcdsaCustodySigner::sign_prehashed`: RFC 6979 signing, a mandatory self-verify against the stored public key, and a six-field durable journal entry. Verification decompresses the 33-byte SEC 1 key and validates DER on every call, while the C harnesses reuse parsed key handles.
-
-† OpenSSL runs `P-256` on hand-written `ecp_nistz256` assembly and hashes with SHA-NI or `sha256-armv8`. Silverfire has none of these, and it still beats libgcrypt on `P-256` verify by 2.63×.
-
-Throughput scales with worker processes on both architectures, and all seven canonical digests, from the signature batches to the Conway four-epoch root, are bit-identical between ARM64 and x86_64 at every worker count.
-
-| Workload and host | 1 worker | 4 workers | 16 workers | 24 workers | Speedup |
-|---|---:|---:|---:|---:|---:|
-| `secp256k1` CIP-49, native, x86_64 | 12,004/s | 42,112/s | 99,078/s | **120,772/s** | 10.06× |
-| `secp256k1` CIP-49, native, ARMv9 | 10,276/s | 31,719/s | **83,710/s** | — | 8.14× |
-| `secp256k1` DER, `wasm-gc`, x86_64 | 11,120/s | 44,304/s | 105,555/s | **119,359/s** | 10.73× |
-| `P-256` DER, native, x86_64 | 7,795/s | 28,035/s | 72,679/s | **95,675/s** | 12.27× |
-| Conway 4,000 tx, x86_64 | 411 tx/s | 1,692 tx/s | 6,215 tx/s | **8,883 tx/s** | 21.60× |
-| Conway 4,000 tx, ARMv9 | 341 tx/s | 1,374 tx/s | **3,658 tx/s** | — | 10.71× |
-
-<details>
-<summary>Full dual-host telemetry and JSON receipts</summary>
-
-| Operation | Host | native | wasm-gc | wasm | js | OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | node:crypto |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `secp256k1` verify | ARMv9 | 94.17 µs | 89.32 µs | 104.46 µs | 2,648.73 µs | 157.48 µs | 461.34 µs | — | 156.04 µs |
-| `secp256k1` verify | x86_64 | 76.95 µs | 76.56 µs | 87.96 µs | 2,946.51 µs | 158.56 µs | 372.63 µs | — | 160.93 µs |
-| `secp256k1` CT sign | ARMv9 | 155.80 µs | — | — | — | 172.72 µs | 283.69 µs | — | 191.79 µs |
-| `secp256k1` CT sign | x86_64 | 137.08 µs | — | — | — | 164.76 µs | 224.47 µs | — | 166.29 µs |
-| `P-256` verify | ARMv9 | 160.67 µs | 157.45 µs | 170.10 µs | 5,277.23 µs | 38.18 µs | 387.69 µs | 120.52 µs | 39.92 µs |
-| `P-256` verify | x86_64 | 122.81 µs | 125.79 µs | 134.55 µs | 7,569.67 µs | 37.96 µs | 322.64 µs | 90.83 µs | 39.21 µs |
-| `P-256` CT sign | ARMv9 | 241.07 µs | — | — | — | 14.80 µs | 243.36 µs | 31.29 µs | 14.72 µs |
-| `P-256` CT sign | x86_64 | 195.61 µs | — | — | — | 14.89 µs | 195.65 µs | 26.14 µs | 15.09 µs |
-| SHA-256, 32 B | ARMv9 | 0.11 µs | 0.14 µs | 0.15 µs | 0.93 µs | 0.05 µs | 0.04 µs | 0.04 µs | 0.62 µs |
-| SHA-256, 32 B | x86_64 | 0.10 µs | 0.13 µs | 0.13 µs | 1.27 µs | 0.04 µs | 0.04 µs | 0.03 µs | 0.60 µs |
-| SHA-256, 1 KiB | ARMv9 | 1.83 µs | 2.39 µs | 2.36 µs | 2.84 µs | 0.45 µs | 0.43 µs | 0.42 µs | 1.01 µs |
-| SHA-256, 1 KiB | x86_64 | 1.81 µs | 2.12 µs | 2.15 µs | 2.63 µs | 0.24 µs | 0.23 µs | 0.22 µs | 0.79 µs |
-| HMAC-SHA256, 32 B | ARMv9 | 0.44 µs | 0.55 µs | 0.59 µs | 0.62 µs | 0.31 µs | 0.08 µs | 0.13 µs | 1.31 µs |
-| HMAC-SHA256, 32 B | x86_64 | 0.46 µs | 0.48 µs | 0.51 µs | 0.57 µs | 0.23 µs | 0.08 µs | 0.11 µs | 1.15 µs |
-
-The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine. The x86_64 host is a 24-core Intel Core Ultra 9 290HX Plus. The receipts are in [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/): `ecdsa-benchmarks.json`, `ecdsa-benchmarks-huginn.json`, `silverfire-mt-muninn-scaling.json`, `silverfire-mt-huginn-scaling.json`, `silverfire-mt-web-scaling.json`, `ecdsa-native-ct-receipt.json`, `ecdsa-native-ct-saturated-receipt.json` and `formal-bridge-impl-receipt.json`.
-
-</details>
-
-### Constant time and custody
-
-The `dudect` harness runs a Welch two-sample $t$-test on each shipped constant-time operation and admits the binary only when every $|t|$ stays below 4.5 while a deliberately leaky control is caught. Idle, the largest value is 3.253 and the leaky control scores 2,182.67. With 16 worker processes verifying 239,616 live signatures at 60,524 per second on the same cores, the largest value is 1.851 and the leaky control scores 1,809.97. Both receipts carry the same binary and the same 34-file source digest, and both verdicts are `Admitted`. Disassembly with `objdump` finds no `udiv` or `sdiv` in any of the 279 crypto and vault symbols of the ARM64 runner, and no `div` or `idiv` in any of the 181 crypto symbols of the x86_64 runner.
-
-Private keys and nonces live in a guarded C11 arena: `mmap` with `PROT_NONE` guard pages on both sides, `MADV_DONTFORK`, `MADV_DONTDUMP`, `mlock`, and zeroization with `explicit_bzero` and a volatile read-back that survives `-O3`. The vault type `GuardedSecretVault` has private fields and one public constructor, `open_native_strict()`, and the stored key record holds only an opaque vault handle and the public key. RFC 6979 nonce derivation runs inside the vault. The journal sink `DurableJournalSink` is a sealed trait, so an in-memory journal returns `ForbiddenCapability` and no signature leaves without a durable record. The ARMv9 host runs with `PSTATE.DIT=0`, and no compiler guarantees zeroization of a managed heap, so signing exists only on native: `wasm`, `wasm-gc` and `js` reject it when the program compiles.
-
-### Safe multicore
-
-MoonBit's reference-counted heap is not atomic, so Silverfire never shares it between threads. Native verification starts verify-only workers with `posix_spawn` and `exec` and talks to them over `AF_UNIX` sockets with the 32-byte `SFMT-v1` frame. The symbol table that `nm` prints shows no signing, nonce or secret symbol in the worker binary, and the library pins the worker's SHA-256 before it spawns a pool. In the browser and in Node.js, `wasm-gc` workers receive transferred buffers and need no COOP or COEP headers. Every batch merges in canonical slot order, so the receipt digest and the first error slot are the same for any worker count and any schedule.
-
-### Five language bindings
-
-The shared library `libsilverfire.so.1` exports 18 symbols under the version node `SILVERFIRE_1.0` and links only the C library and the loader, so a caller's process carries no MoonBit runtime. No binding runs on a struct-layout mismatch. Its C11 tests run 7,312 assertions under the standard build and under ASan, UBSan and LSan, and 7,349 under TSan. The header-only C++20 binding wraps the context and the pool in move-only RAII types. Rust gets a `#![no_std]` crate. A safe `silverfire` crate sits on top of the raw `silverfire-sys` bindings. The TypeScript package `@silverfire/crypto` wraps the `wasm-gc` engine with no dependencies and no custody-signing capability. The Haskell package `silverfire-cardano` gives `ccall safe` bindings under `+RTS -N` with the Plutus V3 CIP-49 three-way outcome.
-```c
-sf_abi_layout_info_t layout = sf_abi_layout_local();
-assert(sf_abi_layout_check(&layout) == SF_OK);
-sf_context_t *ctx = NULL;
-sf_context_open(&cfg, &ctx);
-sf_verify_outcome_t outcome = SF_VERIFY_INVALID_SIGNATURE;
-sf_ecdsa_verify_cip49(ctx, pk33, 33, msg32, 32, sig64, 64, &outcome);
-sf_context_close(ctx);
-```
-
-The C header is [ffi/c/include/silverfire.h](ffi/c/include/silverfire.h), and the bindings are in [bindings/](bindings/).
-
-### Assurance
-
-Every Silverfire claim carries one kind of evidence, and the evidence lattice never upgrades it. Lean 4.35.0 checks 114 theorems with no `sorry` and only the standard axioms `propext`, `Classical.choice` and `Quot.sound`, and the field bitvector proofs use no native `bv_decide` trust axiom. The `moon prove` checker discharges 30 crypto kernel goals and 14 Conway kernel goals under both the default and the machine-integer prelude. The Quint models of custody and multicore dispatch kill all 17 single-fault mutants.
-
-[libs/formal_bridge](libs/formal_bridge/) ties the proofs to the files they are about. Its checked-in release manifest pins the SHA-256 of all 25 proof targets and the exact theorem type of the 4 Lean kernel proofs. The command `./bin/selune formal verify` refuses to run without `--manifest`, and `--replay` re-executes the Lean proofs. The LLVM-IR proofs, checked by both Z3 and cvc5, stay at evidence level L2 because they reason about IR, and the Lean kernel proofs are L3. A theorem body replaced by `trivial` makes verification fail.
-
-Four MARS 1.0 ledgers hold 332 obligation rows for the platform, ECDSA, the Cardano ledger and multicore dispatch. The checker run `mars1 check --fresh` finds no diagnostic and no stale source in any of them, and `mars1 audit --fresh` verifies every implementation-proof row with live witness and drop controls.
-
-The 36 gates of the cryptographic hard-gate checklist, `CAG-01` to `CAG-36` in [docs/crypto-assurance/](docs/crypto-assurance/), cover curve soundness, encoding and malleability, nonces and faults, constant time, custody, multicore isolation, cross-target determinism and formal traceability. Each release passes the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), which caps review rounds and ends with one deterministic machine recheck of every gate receipt. No review can waive a failing machine gate. The v0.3.0 candidate closed in `Accepted(deferred_ids)`, and the deferred items are a medium-severity worker-reaping edge case and the disclosed hardware and managed-heap boundaries above.
-
-## The Cardano Conway ledger
-
-Selûne rebuilds the Conway-era Cardano ledger in MoonBit from the pinned upstream rules. The library `libs/cardano_ledger` implements the transition rules from `UTXO` to `BBODY` and CIP-1694 governance from `GOV` to `EPOCH`.
-
-The ledger builds on Silverfire. Its `crypto_ecdsa` package provides the CIP-49 builtin, and `crypto_codec` and `crypto_core` provide encodings and widened arithmetic. The `crypto_execution` package runs the parallel schedules, `crypto_store` commits each state root, and `crypto_vm` meters the script hook. [Cardano Conway workflow](docs/CARDANO-CONWAY-WORKFLOW.md) walks through every gate.
-
-The pin gate copies the Conway rule and `Imp` test modules from `IntersectMBO/cardano-ledger` at commit `1aafd91c`, with their `LICENSE` and `NOTICE`. The digest list `examples/oracles/cardano-ledger/MANIFEST.sha256` fixes each file by digest, so a change upstream shows up as a failed check here. Consensus, full UPLC evaluation, Byron replay and wallets stay outside the build.
-
-The ledger follows the composition order in `Ledger.hs`. A valid transaction runs `CERTS` and then `GOV`. The `UTXOW` rule receives the certificate state from before `CERTS`, so a refund returns the deposit stored at registration rather than the current parameter. A `Phase2Invalid` transaction settles collateral only and places the return output at `TxIx = outputs.length()`.
-
-The CIP-49 hook keeps the Plutus split between error and false. A malformed key aborts the script. A high-S signature returns false, and the script can branch on it.
-
-Each claim has one lane of evidence. The `moon prove` checker discharges the checked arithmetic kernels for value conservation, fees, collateral and rational thresholds. It runs under both the default and the machine-integer preludes, and `mars1 verify-proof-receipt` accepts both receipts.
-
-A bounded Quint model of governance and Phase-2 staging holds its invariants, reaches its witness states, and catches every mutant that breaks one rule. Lean 4 proves Ada conservation, exact ratification thresholds, delaying-action isolation and reference-input preservation. The audit file `ProofAudit.lean` checks at build time that each theorem uses the standard axioms only. The MARS ledger binds every clause to its rows with no diagnostics. The hand-ported `Imp` scenarios replay on `native`, `wasm`, `wasm-gc` and `js`.
-
-Five execution schedules, from `Serial` to `SpeculativeWithFaults`, reach the same state root. The canonical four-epoch trace ends at the same root on all four targets. On a 4,000-transaction block the ledger runs at 8,883 transactions per second on 24 x86_64 workers and 3,658 on 16 ARMv9 workers, and both machines reach the same final root and the same four-epoch root.
-
-The [Cardano lab](https://charleshoskinson.github.io/selune/cardano-lab/) runs the compiled ledger in the browser. It applies the UTxO, collateral and CIP-49 scenarios and checks conservation and the three-body ratification tally. It also replays the four-epoch trace and draws the ledger as string diagrams that `silverfire_cat` checks.
-
-[docs/CARDANO-LEDGER-V040-REQUIREMENTS.md](docs/CARDANO-LEDGER-V040-REQUIREMENTS.md) sets the course for a fully conformant ledger in 60 EARS requirements, `CL-REQ-001` to `CL-REQ-060`, across six milestones `M1` to `M6`. They cover Babbage, Conway and Dijkstra encodings and transitions, full Plutus V1, V2 and V3 evaluation with the UPLC CEK machine and replay against a live Cardano node. Silverfire adds the cryptography they need: BIP-340 Schnorr for CIP-49, BLS12-381 pairings for CIP-381 with multi-scalar multiplication for CIP-133, BLAKE2b and Keccak-256, the Praos ECVRF and the Sum6 and Sum7 key-evolving signatures. Each primitive is held to the 36 hard gates, the formal bridge and the five bindings. The full ledger is a roadmap item, coming soon.
-
 ## Intellectual lineage
 
 Several agents editing one repository at once break the tools people use in specific ways. An agent reads a function, and by the time it writes, another agent has changed what that function calls. A validation run fails, its cleanup also fails, and the second error hides the first. A test passes against code that no longer exists at head. Each of these problems has been met before, in programming languages, databases, effect libraries, code indexers and model checkers, and the sections below say where.
@@ -570,11 +414,6 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 
 ```text
 +-----------------------------------------------------------------------------------+
-| 6. SILVERFIRE CRYPTOGRAPHY PLANE                                                  |
-|    crypto_field · crypto_curve · crypto_ecdsa · crypto_custody · crypto_ffi       |
-|    silverfire_ct · silverfire_mt · silverfire_mt_web · silverfire_cat             |
-|    ffi/c · bindings/{cpp,rust,ts,haskell} · libs/formal_bridge · libs/warden      |
-+-----------------------------------------------------------------------------------+
 | 5. INTERFACE, ADAPTERS & KNOWLEDGE PLANE                                          |
 |    libs/cli (agentic CLI, entry point; its landing commands are in plane 3)       |
 |    advisory, off commit path: libs/mcp (native MCP server) · libs/adapter         |
@@ -583,6 +422,7 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 +-----------------------------------------------------------------------------------+
 | 4. FORMAL ASSURANCE PLANE                                                         |
 |    libs/mars (MoonBit MARS 1.0) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
+|    libs/formal_bridge (pinned release manifest, Lean proof replay)                |
 +-----------------------------------------------------------------------------------+
 | 3. SWARM EXECUTION, CONCURRENCY & LANDING PLANE                                   |
 |    libs/runtime (Outcome/bracket/host_proc) · libs/cells (Worktrees + GC)         |
@@ -592,10 +432,18 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 |    libs/cli/cmd evidence records · integrity gate · context packs (redacted)      |
 |    libs/telemetry (traceparent) · bwrap sandbox runner                            |
 |    libs/ramdisk (Dreamscape: tmpfs scratch, tiered recall, knowledge graph)       |
+|    libs/warden (Warden: read-only process auditor and release gate)               |
 +-----------------------------------------------------------------------------------+
 | 1. IDENTITY, COMPILER FACT STORE & ONTOLOGY GRAPH PLANE                           |
 |    libs/identity · libs/syntax · libs/toolchain · libs/facts · libs/export        |
 |    (.mbti facts, SQLite fact store + graph adapter, OGS 1.1.0, SCIP)              |
++-----------------------------------------------------------------------------------+
+
++-----------------------------------------------------------------------------------+
+| BUILT ON SELÛNE                                                                   |
+|    Silverfire: libs/crypto_* · libs/silverfire_* · ffi/c/ · bindings/             |
+|      -> Cardano Conway: libs/cardano_ledger                                       |
+|    SelûneCraft: games/selunecraft                                                 |
 +-----------------------------------------------------------------------------------+
 ```
 
@@ -1045,9 +893,195 @@ Two commands write to the record:
 
 `recheck` measures the attempt with its collector and adds the windowed result to the entry. `index` regenerates `llm-wiki/SIM.md`, the table and full record that `llm-wiki/CLAUDE.md` tells every agent to read before it changes a workflow rule, a proof bound or a design token.
 
+## Silverfire
+
+<p align="center">
+  <a href="https://charleshoskinson.github.io/selune/silverfire/"><img src="design/art/silverfire/silverfire-logo-hero.png" alt="Silverfire, the constant-time, safe-multicore cryptographic building library of Selûne" width="300"></a>
+</p>
+
+Product page: [Silverfire](https://charleshoskinson.github.io/selune/silverfire/) · Labs: [ECDSA Lab](https://charleshoskinson.github.io/selune/ecdsa-lab/) · [Category Studio](https://charleshoskinson.github.io/selune/silverfire-cat/) · [Diagram gallery](https://charleshoskinson.github.io/selune/silverfire-cat/gallery.html) · [Cardano Lab](https://charleshoskinson.github.io/selune/cardano-lab/)
+
+Silverfire is the cryptographic building library inside Selûne. It runs from the prime fields (`crypto_field`) and curves (`crypto_curve`) through signatures (`crypto_ecdsa`), native secret custody (`crypto_custody`, `crypto_ffi`) and deterministic parallel execution (`crypto_execution`, `silverfire_mt`, `silverfire_mt_web`) to the category-theory engine that checks and draws its own architecture (`silverfire_cat`). The code is portable MoonBit with no assembly, no SIMD and no hardware SHA-2 instructions. One audited source compiles to native code with C11, C++20, Rust and Haskell bindings, and to a WebAssembly engine that runs in the browser without `SharedArrayBuffer`. ECDSA on `secp256k1` and `P-256` is the first signature scheme, and the [Cardano Conway ledger](#the-cardano-conway-ledger) is the first consumer.
+
+### Why algebra makes the right skeleton for cryptographic software
+
+Cryptographic libraries rarely fail because a programmer mistyped one curve formula. They fail at the seams. A nonce gets reused across two messages, or a base-field coordinate gets reduced modulo the scalar order in the wrong place. A malleable high-$S$ signature slips past a consensus rule, an unvalidated point enters projective arithmetic, or a signing routine releases output before its custody journal commits. Testing catches individual instances of these failures. Algebra eliminates whole classes of them before any arithmetic runs.
+
+An algebraic structure is a carrier set with operations and the equations those operations obey: a prime field $\mathbb{F}_p$, an elliptic-curve group $E(\mathbb{F}_p)$, a quotient by a two-element group $X / C_2$, a substructural monoidal category of single-use resources. MoonBit has algebraic data types, `struct` products, `enum` coproducts and opaque wrapper types, so those structures stop being comments in a specification and become the load-bearing skeleton of the code. Every optimization plugs into that fixed frame, from $9 \times 29$-bit limb arithmetic and Solinas folding to Montgomery reduction, GLV endomorphism splits and 16-worker dispatch. Speed changes the representation inside a module. The algebraic interfaces and the commuting laws between modules stay the same.
+
+Silverfire's skeleton has five bones. Each has a live diagram in the [Category Studio](https://charleshoskinson.github.io/selune/silverfire-cat/), and [libs/crypto_ecdsa/algebraic_skeleton_test.mbt](libs/crypto_ecdsa/algebraic_skeleton_test.mbt) checks all five against the production `secp256k1` and `P-256` code on `native`, `wasm`, `wasm-gc` and `js`.
+
+The first bone separates the two prime fields. ECDSA works over the base field $\mathbb{F}_p$, where point coordinates live, and the scalar field $\mathbb{F}_n$, where private keys, nonces and the signature components $(r, s)$ live. Because $p \neq n$, lifting a residue modulo $p$ and reducing it modulo $n$ is a map of sets and never a group homomorphism. On the small curve $E(\mathbb{F}_{79})$ of order $67$, adding $78 + 1$ in $\mathbb{F}_{79}$ gives $0$, which maps to $0$; mapping first gives $11 + 1 = 12$. Silverfire gives each field its own opaque type (`FpSecp256k1`, `FnSecp256k1`, `FpP256`, `FnP256`), so the one non-additive crossing $\operatorname{can}_p \bmod n$ appears at a single auditable boundary and the compiler rejects every accidental mix of coordinates and scalars. The `ecdsa-projective-rcb` diagram draws the failed square.
+
+The second bone makes curve points an equalizer. Valid affine points are the subset of $\mathbb{F}_p \times \mathbb{F}_p$ on which the maps $(x, y) \mapsto y^2$ and $(x, y) \mapsto x^3 + ax + b$ agree:
+
+$$E(\mathbb{F}_p) \hookrightarrow \mathbb{F}_p \times \mathbb{F}_p \rightrightarrows \mathbb{F}_p.$$
+
+The opaque `AffinePoint` constructor checks the curve equation and subgroup membership once, at the boundary, so every consumer receives a point of the curve and not an arbitrary pair of integers. Fast signing cannot afford an inversion at every addition, so execution moves into projective coordinates with the complete Renes–Costello–Batina formulas. One commuting square states the contract between the fast engine and the textbook group:
+
+$$\pi \circ \mathrm{RCB\_add} = (+) \circ (\pi \times \pi),$$
+
+where $\pi$ is projectivization onto $E(\mathbb{F}_p)$. Lean 4 proves the square and `bv_decide` discharges the limb bounds, so faster field kernels slot in without reopening the group proof.
+
+The third bone turns verification into products and coproducts. A product $A \times B$ carries projections $\pi_1, \pi_2$ and a unique mediating map $\langle f, g \rangle$. A coproduct $A + B$ carries injections $\iota_1, \iota_2$ and forces every consumer to supply a handler for every case. In MoonBit a `struct` is a product and an `enum` is a coproduct. A signature is a product of two nonzero scalars, and verification returns a coproduct that separates acceptance from each exact rejection cause: malformed DER, a high-$S$ value under a low-$S$ profile, an invalid public key, a failed equation. Pattern matching enforces exhaustive handling on all four targets and in all five language bindings. The `ecdsa-adt-universal` diagram draws the product, the coproduct and the equalizer with their universal properties.
+
+The fourth bone treats malleability as a split quotient. If $(r, s)$ satisfies the verification equation, so does $(r, n - s)$, and the two-element group $C_2$ acts freely on valid signatures by swapping $s$ and $n - s$. Malleability bugs appear when one subsystem treats the raw pair as unique and another accepts its twin. Silverfire forms the quotient $Q = X / C_2$ with projection $q : X \twoheadrightarrow Q$ and chooses the section $j : Q \hookrightarrow X$ that picks $\min(s, n - s)$. The laws $q \circ j = \mathrm{id}_Q$ and $j \circ q = \mathrm{normalize\_low\_s}$ make low-$S$ canonicalization an invariant shared by Wycheproof, BIP-62 and Cardano CIP-49, drawn in `ecdsa-verify-lows`.
+
+The fifth bone puts custody and side effects in a substructural monoidal category. Reusing one nonce $k$ across digests $z_1$ and $z_2$ gives away the private key at once:
+
+$$d \equiv (s_2 z_1 - s_1 z_2) \cdot \bigl(r (s_1 - s_2)\bigr)^{-1} \pmod n.$$
+
+Private keys and nonces travel on linear wires that have no copy map $\Delta$, and public transcripts stay freely copyable. Ordered effect rails serialize nonce reservation, native signing, self-verification against the stored public key, the custody journal write and release. A diagram that copies $k$ or drops a curve tag fails the categorical validator before anything runs, as the `ecdsa-smc-custody` counterfactuals show.
+
+Algebra stops at a sharp line. Commuting squares, equalizers, quotient sections and linear wires guarantee structural and mathematical soundness. They do not prove the hardness assumptions (ECDLP, SHA-256 collision resistance, HMAC-SHA256 as a PRF), silence timing channels in the processor or guard process memory across `fork()`. Silverfire pairs the skeleton with a layered verification stack, the evidence wall drawn in `ecdsa-assurance-lanes`. Lean 4 and `moon prove` discharge exact bitvector and modular identities. LLVM-IR relational proofs checked by Z3 and cvc5, and disassembly on two architectures, rule out secret-dependent branches and division instructions. The `dudect` harness measures real timing idle and under 16-worker load, guard pages and `MADV_DONTFORK` protect native secrets, and verify-only workers carry no secret state. Algebra gives the cryptography its bones; proofs about the implementation and physical isolation give it its armor. The full essay is [docs/ALGEBRAIC-CRYPTO-SKELETON.md](docs/ALGEBRAIC-CRYPTO-SKELETON.md).
+
+### Speed
+
+Silverfire verifies a `secp256k1` signature in 76.95 µs on an Intel Core Ultra 9 290HX Plus, 2.06× faster than OpenSSL 3.6.5 at 158.56 µs. The same verify compiled to `wasm-gc` takes 76.56 µs, 2.07× faster than the C library. Across 24 worker processes the native engine verifies 120,772 signatures per second, and the browser engine reaches 119,359 per second with no shared memory. The Cardano Conway ledger checks a 4,000-transaction block at 8,883 transactions per second on 24 cores, 21.60× its serial rate. Each figure is the mean of 25 timed batches of at least 5 ms after warm-up, and all eight engines agree on the cross-engine checksum `1305428567`.
+
+| Workload | Silverfire native (x86_64) | Silverfire `wasm-gc` (x86_64) | Silverfire native (ARMv9) | OpenSSL 3.6.5 (x86_64 / ARMv9) | libgcrypt 1.12.4 (x86_64 / ARMv9) | Result |
+|---|---:|---:|---:|---:|---:|---|
+| `secp256k1` verify | **76.95 µs** | **76.56 µs** | **94.17 µs** | 158.56 / 157.48 µs | 372.63 / 461.34 µs | 2.06× faster than OpenSSL |
+| `secp256k1` constant-time sign* | **137.08 µs** | rejected at compile time | **155.80 µs** | 164.76 / 172.72 µs | 224.47 / 283.69 µs | 1.20× faster than OpenSSL with self-verify and journal |
+| `P-256` verify | 122.81 µs | 125.79 µs | 160.67 µs | 37.96† / 38.18† µs | 322.64 / 387.69 µs | 2.63× faster than libgcrypt |
+| `P-256` constant-time sign* | 195.61 µs | rejected at compile time | 241.07 µs | 14.89† / 14.80† µs | 195.65 / 243.36 µs | level with libgcrypt with the full journal |
+| Wycheproof `secp256k1` Bitcoin, 464 vectors | **15.99 ms, 464/464** | **16.23 ms, 464/464** | **19.25 ms, 464/464** | 28.15 ms, 462/464 | — | 1.76× faster and rejects two high-S and BER cases |
+| Wycheproof `P-256`, 484 vectors | **26.91 ms, 484/484** | **27.80 ms, 484/484** | **34.72 ms, 484/484** | 7.62† ms, 484/484 | — | 484/484 on all four targets |
+
+\* Constant-time signing is the full custody path `EcdsaCustodySigner::sign_prehashed`: RFC 6979 signing, a mandatory self-verify against the stored public key, and a six-field durable journal entry. Verification decompresses the 33-byte SEC 1 key and validates DER on every call, while the C harnesses reuse parsed key handles.
+
+† OpenSSL runs `P-256` on hand-written `ecp_nistz256` assembly and hashes with SHA-NI or `sha256-armv8`. Silverfire has none of these, and it still beats libgcrypt on `P-256` verify by 2.63×.
+
+Throughput scales with worker processes on both architectures, and all seven canonical digests, from the signature batches to the Conway four-epoch root, are bit-identical between ARM64 and x86_64 at every worker count.
+
+| Workload and host | 1 worker | 4 workers | 16 workers | 24 workers | Speedup |
+|---|---:|---:|---:|---:|---:|
+| `secp256k1` CIP-49, native, x86_64 | 12,004/s | 42,112/s | 99,078/s | **120,772/s** | 10.06× |
+| `secp256k1` CIP-49, native, ARMv9 | 10,276/s | 31,719/s | **83,710/s** | — | 8.14× |
+| `secp256k1` DER, `wasm-gc`, x86_64 | 11,120/s | 44,304/s | 105,555/s | **119,359/s** | 10.73× |
+| `P-256` DER, native, x86_64 | 7,795/s | 28,035/s | 72,679/s | **95,675/s** | 12.27× |
+| Conway 4,000 tx, x86_64 | 411 tx/s | 1,692 tx/s | 6,215 tx/s | **8,883 tx/s** | 21.60× |
+| Conway 4,000 tx, ARMv9 | 341 tx/s | 1,374 tx/s | **3,658 tx/s** | — | 10.71× |
+
+<details>
+<summary>Full dual-host telemetry and JSON receipts</summary>
+
+| Operation | Host | native | wasm-gc | wasm | js | OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | node:crypto |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `secp256k1` verify | ARMv9 | 94.17 µs | 89.32 µs | 104.46 µs | 2,648.73 µs | 157.48 µs | 461.34 µs | — | 156.04 µs |
+| `secp256k1` verify | x86_64 | 76.95 µs | 76.56 µs | 87.96 µs | 2,946.51 µs | 158.56 µs | 372.63 µs | — | 160.93 µs |
+| `secp256k1` CT sign | ARMv9 | 155.80 µs | — | — | — | 172.72 µs | 283.69 µs | — | 191.79 µs |
+| `secp256k1` CT sign | x86_64 | 137.08 µs | — | — | — | 164.76 µs | 224.47 µs | — | 166.29 µs |
+| `P-256` verify | ARMv9 | 160.67 µs | 157.45 µs | 170.10 µs | 5,277.23 µs | 38.18 µs | 387.69 µs | 120.52 µs | 39.92 µs |
+| `P-256` verify | x86_64 | 122.81 µs | 125.79 µs | 134.55 µs | 7,569.67 µs | 37.96 µs | 322.64 µs | 90.83 µs | 39.21 µs |
+| `P-256` CT sign | ARMv9 | 241.07 µs | — | — | — | 14.80 µs | 243.36 µs | 31.29 µs | 14.72 µs |
+| `P-256` CT sign | x86_64 | 195.61 µs | — | — | — | 14.89 µs | 195.65 µs | 26.14 µs | 15.09 µs |
+| SHA-256, 32 B | ARMv9 | 0.11 µs | 0.14 µs | 0.15 µs | 0.93 µs | 0.05 µs | 0.04 µs | 0.04 µs | 0.62 µs |
+| SHA-256, 32 B | x86_64 | 0.10 µs | 0.13 µs | 0.13 µs | 1.27 µs | 0.04 µs | 0.04 µs | 0.03 µs | 0.60 µs |
+| SHA-256, 1 KiB | ARMv9 | 1.83 µs | 2.39 µs | 2.36 µs | 2.84 µs | 0.45 µs | 0.43 µs | 0.42 µs | 1.01 µs |
+| SHA-256, 1 KiB | x86_64 | 1.81 µs | 2.12 µs | 2.15 µs | 2.63 µs | 0.24 µs | 0.23 µs | 0.22 µs | 0.79 µs |
+| HMAC-SHA256, 32 B | ARMv9 | 0.44 µs | 0.55 µs | 0.59 µs | 0.62 µs | 0.31 µs | 0.08 µs | 0.13 µs | 1.31 µs |
+| HMAC-SHA256, 32 B | x86_64 | 0.46 µs | 0.48 µs | 0.51 µs | 0.57 µs | 0.23 µs | 0.08 µs | 0.11 µs | 1.15 µs |
+
+The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine. The x86_64 host is a 24-core Intel Core Ultra 9 290HX Plus. The receipts are in [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/): `ecdsa-benchmarks.json`, `ecdsa-benchmarks-huginn.json`, `silverfire-mt-muninn-scaling.json`, `silverfire-mt-huginn-scaling.json`, `silverfire-mt-web-scaling.json`, `ecdsa-native-ct-receipt.json`, `ecdsa-native-ct-saturated-receipt.json` and `formal-bridge-impl-receipt.json`.
+
+</details>
+
+### Constant time and custody
+
+The `dudect` harness runs a Welch two-sample $t$-test on each shipped constant-time operation and admits the binary only when every $|t|$ stays below 4.5 while a deliberately leaky control is caught. Idle, the largest value is 3.253 and the leaky control scores 2,182.67. With 16 worker processes verifying 239,616 live signatures at 60,524 per second on the same cores, the largest value is 1.851 and the leaky control scores 1,809.97. Both receipts carry the same binary and the same 34-file source digest, and both verdicts are `Admitted`. Disassembly with `objdump` finds no `udiv` or `sdiv` in any of the 279 crypto and vault symbols of the ARM64 runner, and no `div` or `idiv` in any of the 181 crypto symbols of the x86_64 runner.
+
+Private keys and nonces live in a guarded C11 arena: `mmap` with `PROT_NONE` guard pages on both sides, `MADV_DONTFORK`, `MADV_DONTDUMP`, `mlock`, and zeroization with `explicit_bzero` and a volatile read-back that survives `-O3`. The vault type `GuardedSecretVault` has private fields and one public constructor, `open_native_strict()`, and the stored key record holds only an opaque vault handle and the public key. RFC 6979 nonce derivation runs inside the vault. The journal sink `DurableJournalSink` is a sealed trait, so an in-memory journal returns `ForbiddenCapability` and no signature leaves without a durable record. The ARMv9 host runs with `PSTATE.DIT=0`, and no compiler guarantees zeroization of a managed heap, so signing exists only on native: `wasm`, `wasm-gc` and `js` reject it when the program compiles.
+
+### Safe multicore
+
+MoonBit's reference-counted heap is not atomic, so Silverfire never shares it between threads. Native verification starts verify-only workers with `posix_spawn` and `exec` and talks to them over `AF_UNIX` sockets with the 32-byte `SFMT-v1` frame. The symbol table that `nm` prints shows no signing, nonce or secret symbol in the worker binary, and the library pins the worker's SHA-256 before it spawns a pool. In the browser and in Node.js, `wasm-gc` workers receive transferred buffers and need no COOP or COEP headers. Every batch merges in canonical slot order, so the receipt digest and the first error slot are the same for any worker count and any schedule.
+
+### Five language bindings
+
+The shared library `libsilverfire.so.1` exports 18 symbols under the version node `SILVERFIRE_1.0` and links only the C library and the loader, so a caller's process carries no MoonBit runtime. No binding runs on a struct-layout mismatch. Its C11 tests run 7,312 assertions under the standard build and under ASan, UBSan and LSan, and 7,349 under TSan. The header-only C++20 binding wraps the context and the pool in move-only RAII types. Rust gets a `#![no_std]` crate. A safe `silverfire` crate sits on top of the raw `silverfire-sys` bindings. The TypeScript package `@silverfire/crypto` wraps the `wasm-gc` engine with no dependencies and no custody-signing capability. The Haskell package `silverfire-cardano` gives `ccall safe` bindings under `+RTS -N` with the Plutus V3 CIP-49 three-way outcome.
+```c
+sf_abi_layout_info_t layout = sf_abi_layout_local();
+assert(sf_abi_layout_check(&layout) == SF_OK);
+sf_context_t *ctx = NULL;
+sf_context_open(&cfg, &ctx);
+sf_verify_outcome_t outcome = SF_VERIFY_INVALID_SIGNATURE;
+sf_ecdsa_verify_cip49(ctx, pk33, 33, msg32, 32, sig64, 64, &outcome);
+sf_context_close(ctx);
+```
+
+The C header is [ffi/c/include/silverfire.h](ffi/c/include/silverfire.h), and the bindings are in [bindings/](bindings/).
+
+### Assurance
+
+Every Silverfire claim carries one kind of evidence, and the evidence lattice never upgrades it. Lean 4.35.0 checks 114 theorems with no `sorry` and only the standard axioms `propext`, `Classical.choice` and `Quot.sound`, and the field bitvector proofs use no native `bv_decide` trust axiom. The `moon prove` checker discharges 30 crypto kernel goals and 14 Conway kernel goals under both the default and the machine-integer prelude. The Quint models of custody and multicore dispatch kill all 17 single-fault mutants.
+
+[libs/formal_bridge](libs/formal_bridge/) ties the proofs to the files they are about. Its checked-in release manifest pins the SHA-256 of all 25 proof targets and the exact theorem type of the 4 Lean kernel proofs. The command `./bin/selune formal verify` refuses to run without `--manifest`, and `--replay` re-executes the Lean proofs. The LLVM-IR proofs, checked by both Z3 and cvc5, stay at evidence level L2 because they reason about IR, and the Lean kernel proofs are L3. A theorem body replaced by `trivial` makes verification fail.
+
+Four MARS 1.0 ledgers hold 332 obligation rows for the platform, ECDSA, the Cardano ledger and multicore dispatch. The checker run `mars1 check --fresh` finds no diagnostic and no stale source in any of them, and `mars1 audit --fresh` verifies every implementation-proof row with live witness and drop controls.
+
+The 36 gates of the cryptographic hard-gate checklist, `CAG-01` to `CAG-36` in [docs/crypto-assurance/](docs/crypto-assurance/), cover curve soundness, encoding and malleability, nonces and faults, constant time, custody, multicore isolation, cross-target determinism and formal traceability. Each release passes the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), which caps review rounds and ends with one deterministic machine recheck of every gate receipt. No review can waive a failing machine gate. The v0.3.0 candidate closed in `Accepted(deferred_ids)`, and the deferred items are a medium-severity worker-reaping edge case and the disclosed hardware and managed-heap boundaries above.
+
+## The Cardano Conway ledger
+
+Selûne rebuilds the Conway-era Cardano ledger in MoonBit from the pinned upstream rules. The library `libs/cardano_ledger` implements the transition rules from `UTXO` to `BBODY` and CIP-1694 governance from `GOV` to `EPOCH`.
+
+The ledger builds on Silverfire. Its `crypto_ecdsa` package provides the CIP-49 builtin, and `crypto_codec` and `crypto_core` provide encodings and widened arithmetic. The `crypto_execution` package runs the parallel schedules, `crypto_store` commits each state root, and `crypto_vm` meters the script hook. [Cardano Conway workflow](docs/CARDANO-CONWAY-WORKFLOW.md) walks through every gate.
+
+The pin gate copies the Conway rule and `Imp` test modules from `IntersectMBO/cardano-ledger` at commit `1aafd91c`, with their `LICENSE` and `NOTICE`. The digest list `examples/oracles/cardano-ledger/MANIFEST.sha256` fixes each file by digest, so a change upstream shows up as a failed check here. Consensus, full UPLC evaluation, Byron replay and wallets stay outside the build.
+
+The ledger follows the composition order in `Ledger.hs`. A valid transaction runs `CERTS` and then `GOV`. The `UTXOW` rule receives the certificate state from before `CERTS`, so a refund returns the deposit stored at registration rather than the current parameter. A `Phase2Invalid` transaction settles collateral only and places the return output at `TxIx = outputs.length()`.
+
+The CIP-49 hook keeps the Plutus split between error and false. A malformed key aborts the script. A high-S signature returns false, and the script can branch on it.
+
+Each claim has one lane of evidence. The `moon prove` checker discharges the checked arithmetic kernels for value conservation, fees, collateral and rational thresholds. It runs under both the default and the machine-integer preludes, and `mars1 verify-proof-receipt` accepts both receipts.
+
+A bounded Quint model of governance and Phase-2 staging holds its invariants, reaches its witness states, and catches every mutant that breaks one rule. Lean 4 proves Ada conservation, exact ratification thresholds, delaying-action isolation and reference-input preservation. The audit file `ProofAudit.lean` checks at build time that each theorem uses the standard axioms only. The MARS ledger binds every clause to its rows with no diagnostics. The hand-ported `Imp` scenarios replay on `native`, `wasm`, `wasm-gc` and `js`.
+
+Five execution schedules, from `Serial` to `SpeculativeWithFaults`, reach the same state root. The canonical four-epoch trace ends at the same root on all four targets. On a 4,000-transaction block the ledger runs at 8,883 transactions per second on 24 x86_64 workers and 3,658 on 16 ARMv9 workers, and both machines reach the same final root and the same four-epoch root.
+
+The [Cardano lab](https://charleshoskinson.github.io/selune/cardano-lab/) runs the compiled ledger in the browser. It applies the UTxO, collateral and CIP-49 scenarios and checks conservation and the three-body ratification tally. It also replays the four-epoch trace and draws the ledger as string diagrams that `silverfire_cat` checks.
+
+[docs/CARDANO-LEDGER-V040-REQUIREMENTS.md](docs/CARDANO-LEDGER-V040-REQUIREMENTS.md) sets the course for a fully conformant ledger in 60 EARS requirements, `CL-REQ-001` to `CL-REQ-060`, across six milestones `M1` to `M6`. They cover Babbage, Conway and Dijkstra encodings and transitions, full Plutus V1, V2 and V3 evaluation with the UPLC CEK machine and replay against a live Cardano node. Silverfire adds the cryptography they need: BIP-340 Schnorr for CIP-49, BLS12-381 pairings for CIP-381 with multi-scalar multiplication for CIP-133, BLAKE2b and Keccak-256, the Praos ECVRF and the Sum6 and Sum7 key-evolving signatures. Each primitive is held to the 36 hard gates, the formal bridge and the five bindings. The full ledger is a roadmap item, coming soon.
+
+## SelûneCraft v2
+
+<p align="center">
+  <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html">
+    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft v2 key art: the Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
+  </a>
+</p>
+
+Play: [Launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) · [Play in the browser](https://charleshoskinson.github.io/selune/play/)
+
+SelûneCraft v2 ([games/selunecraft/](games/selunecraft/)) is a Survival and Creative voxel game written in MoonBit. It lives in this repository because it puts the platform under load. One MoonBit engine runs the whole game, from world generation to the save format. That engine compiles to JavaScript and Wasm-GC for the browser and to a native binary for its test suite.
+
+`moon prove` proves the integer rules that keep vitals and inventory stacks in range, in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/). The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
+
+Survival gives the player a first route and a reason to go further. A compass leads from the Moonstone Shrine to a prospector's camp, where a supply chest holds the parts of a first Moonsteel pickaxe. The recipe journal at each fixture shows what the fixture can make. When the tracked objective loses a prerequisite, the journal shows a step that the player can still take. Each new world also places a highland observatory and a canyon lightwell, both reachable on foot, and a claimed reward stays claimed after a reload. A lit and enclosed room becomes a named outpost, and the shrine bearing points home. Starroot beds grow one stage at each moonrise, and the restored shrine workshop repairs tools within their tier limit. The game records each drop that does not fit in the item pool, so a full pool loses no loot.
+
+Every world saves into IndexedDB through Jenevelle's transactional storage port. Atomic single-transaction commits handle worlds over 8 MiB (399 binary chunks, 9.8 MiB) with versioned SHA-256 backup export and import. A save takes a browser Web Lock, notifies peer tabs over `BroadcastChannel`, and checks the slot revision, so two tabs that open the same seed get two worlds and a stale save is rejected. The game plays without pointer lock, with keyboard controls for aiming, attacking, mining, fixtures and inventory transfers. A placement preview shows the target face and whether the placement is valid. A door needs a solid floor, and a Moonwood half block collides at half height. A Shadow-Stalker shows the direction of its strike before impact, and captions show the game's sounds as text while audio is muted. The 16×16 inventory icons are drawn procedurally, and pull request #6 from `colll78` redrew 27 of them so that each Survival item is legible at slot size.
+
+The browser bridge in `games/selunecraft/src/browser/` gets its DOM, IndexedDB storage, HTML escaping and accessible dialogs, menus, tabs, toasts and focus traps from `libs/jenevelle`. Both the launcher and the game run under a strict CSP with no `unsafe-*` and no `wasm-unsafe-eval` directives and zero CSP violations in live Chromium. All 465 tests pass on each of `native`, `js` and `wasm-gc`, and `moon prove` proves all 40 kernel goals under both the default and `machine-int` preludes with zero kernel guard violations.
+
+Median times of the JavaScript release build, measured in Node.js and in a live Chromium session at 120 frames:
+
+| Operation | Median |
+|---|---:|
+| Save the whole world (`mc_save`) | 2.74 ms |
+| Load the whole world (`mc_load`) | 38.3 ms |
+| Mesh 49 chunks with binary transfer (`mc_pop_chunk_mesh_bin_49`) | 54.4 ms |
+| Pack 200 entities (`mc_pack_entities_x200`) | 0.25 ms |
+| Live Chromium HUD sync and serialize (120 calls) | 2.4 ms |
+| Live Chromium 49-chunk binary mesh | 54.5 ms |
+
+The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and the rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) is the live GPU playtest.
+
 ## Verification status
 
-The fresh runs below used commit `975e0a4` on one `linux-aarch64` host, the platform that `toolchain.lock` pins. The Lean proofs and the million-schedule simulation were not rerun, and their sections cite the checked-in reports. At `975e0a4` the only GitHub workflow, `.github/workflows/pages.yml`, deploys the website, so no CI job reruns these checks.
+Release v0.3.0 carries its evidence next to the code it covers. The [Silverfire](#silverfire) and [Cardano Conway ledger](#the-cardano-conway-ledger) sections give the Lean, `moon prove` and Quint results, the constant-time measurements and the benchmarks on both hosts, with receipts under [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/) and [openspec/changes/selune-cardano-ledger/receipts/](openspec/changes/selune-cardano-ledger/receipts/). `./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay` replays the Lean kernel proofs against the pinned release manifest, and the four MARS 1.0 ledgers under `openspec/changes/` pass `mars1 check --fresh` with no stale source.
+
+The platform baseline runs below used commit `975e0a4` on one `linux-aarch64` host, the platform that `toolchain.lock` pins. The Lean proofs and the million-schedule simulation were not rerun, and their sections cite the checked-in reports. At `975e0a4` the only GitHub workflow, `.github/workflows/pages.yml`, deploys the website, so no CI job reruns these checks.
 
 Every command needs the MoonBit toolchain that `toolchain.lock` pins. Each section names any other tool it needs.
 
@@ -1239,37 +1273,6 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 ./bin/selune verify-mars-site
 ```
 
-## SelûneCraft v2
-
-<p align="center">
-  <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html">
-    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft v2 key art: the Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
-  </a>
-</p>
-
-SelûneCraft v2 ([games/selunecraft/](games/selunecraft/)) is a Survival and Creative voxel game written in MoonBit. It lives in this repository because it puts the platform under load. One MoonBit engine runs the whole game, from world generation to the save format. That engine compiles to JavaScript and Wasm-GC for the browser and to a native binary for its test suite.
-
-`moon prove` proves the integer rules that keep vitals and inventory stacks in range, in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/). The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
-
-Survival gives the player a first route and a reason to go further. A compass leads from the Moonstone Shrine to a prospector's camp, where a supply chest holds the parts of a first Moonsteel pickaxe. The recipe journal at each fixture shows what the fixture can make. When the tracked objective loses a prerequisite, the journal shows a step that the player can still take. Each new world also places a highland observatory and a canyon lightwell, both reachable on foot, and a claimed reward stays claimed after a reload. A lit and enclosed room becomes a named outpost, and the shrine bearing points home. Starroot beds grow one stage at each moonrise, and the restored shrine workshop repairs tools within their tier limit. The game records each drop that does not fit in the item pool, so a full pool loses no loot.
-
-Every world saves into IndexedDB through Jenevelle's transactional storage port. Atomic single-transaction commits handle worlds over 8 MiB (399 binary chunks, 9.8 MiB) with versioned SHA-256 backup export and import. A save takes a browser Web Lock, notifies peer tabs over `BroadcastChannel`, and checks the slot revision, so two tabs that open the same seed get two worlds and a stale save is rejected. The game plays without pointer lock, with keyboard controls for aiming, attacking, mining, fixtures and inventory transfers. A placement preview shows the target face and whether the placement is valid. A door needs a solid floor, and a Moonwood half block collides at half height. A Shadow-Stalker shows the direction of its strike before impact, and captions show the game's sounds as text while audio is muted. The 16×16 inventory icons are drawn procedurally, and pull request #6 from `colll78` redrew 27 of them so that each Survival item is legible at slot size.
-
-The browser bridge in `games/selunecraft/src/browser/` gets its DOM, IndexedDB storage, HTML escaping and accessible dialogs, menus, tabs, toasts and focus traps from `libs/jenevelle`. Both the launcher and the game run under a strict CSP with no `unsafe-*` and no `wasm-unsafe-eval` directives and zero CSP violations in live Chromium. All 465 tests pass on each of `native`, `js` and `wasm-gc`, and `moon prove` proves all 40 kernel goals under both the default and `machine-int` preludes with zero kernel guard violations.
-
-Median times of the JavaScript release build, measured in Node.js and in a live Chromium session at 120 frames:
-
-| Operation | Median |
-|---|---:|
-| Save the whole world (`mc_save`) | 2.74 ms |
-| Load the whole world (`mc_load`) | 38.3 ms |
-| Mesh 49 chunks with binary transfer (`mc_pop_chunk_mesh_bin_49`) | 54.4 ms |
-| Pack 200 entities (`mc_pack_entities_x200`) | 0.25 ms |
-| Live Chromium HUD sync and serialize (120 calls) | 2.4 ms |
-| Live Chromium 49-chunk binary mesh | 54.5 ms |
-
-The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and the rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) is the live GPU playtest.
-
 ## Reusable skills
 
 The [skills/](skills/) folder ships four skills that any agent CLI can load, and each one brings its own deterministic check.
@@ -1301,11 +1304,22 @@ The `warden` skill starts the Warden watcher at the beginning of a session and r
                      +-----------------------------------+
                                        ^
                                        | models and obligations
+                     +-----------------------------------+     +--------------------+
+                     | SPECS AND PROOFS                  |     | OPERATIONS         |
+                     | spec/       Quint models, Lean    |     | libs/warden        |
+                     | libs/mars   MARS 1.0 compiler     |     |   process auditor  |
+                     | spec/SELUNE.mars                  |     |   release gate     |
+                     | libs/formal_bridge  proof replay  |     +--------------------+
+                     | docs/crypto-assurance  36 gates   |
                      +-----------------------------------+
-                     | SPECS AND PROOFS                  |
-                     | spec/       Quint models, Lean    |
-                     | libs/mars   MARS 1.0 compiler     |
-                     | spec/SELUNE.mars                  |
+                                       ^
+                                       | obligations, proofs and receipts
+                     +-----------------------------------+
+                     | BUILT ON SELÛNE                   |
+                     | libs/crypto_*      Silverfire     |
+                     | libs/silverfire_*  multicore, cat |
+                     | ffi/c/  bindings/  five languages |
+                     | libs/cardano_ledger  Conway       |
                      +-----------------------------------+
 ```
 
@@ -1328,4 +1342,3 @@ The reasoning behind all of this is written down. [docs/TRUSTED-BASE.md](docs/TR
 Start with `./bin/selune hello`. Then pick a library under [libs/](libs/) or an open obligation in [mars-next/examples/](mars-next/examples/). Before you open a pull request, run `./bin/selune test <lib>`, `./bin/selune mars self-test`, `./bin/selune prove all` and `./bin/selune wiki lint`. [CONTRIBUTING.md](CONTRIBUTING.md) sets the pull-request standards. [SECURITY.md](SECURITY.md) tells you how to report a vulnerability and where the security boundaries are.
 
 Selûne is licensed under the [Apache License, Version 2.0](LICENSE). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) holds the notices for the vendored libraries, fonts and schemas.
-
