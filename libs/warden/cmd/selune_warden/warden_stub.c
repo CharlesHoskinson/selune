@@ -73,25 +73,66 @@ int64_t warden_file_mtime(const uint8_t *path_buf, int32_t path_len) {
   return (int64_t)st.st_mtime;
 }
 
+static int32_t g_last_read_status = 0;
+static int32_t g_last_walk_flags = 0;
+
+MOONBIT_FFI_EXPORT
+int64_t warden_file_size(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  struct stat st;
+  if (stat(path, &st) != 0) return -1;
+  return (int64_t)st.st_size;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_last_read_status(void) {
+  return g_last_read_status;
+}
+
 MOONBIT_FFI_EXPORT
 int32_t warden_read_file(
     const uint8_t *path_buf, int32_t path_len,
     uint8_t *out_buf, int32_t out_cap) {
-  if (out_cap <= 0) return -1;
+  g_last_read_status = 0;
+  if (out_cap < 0) {
+    g_last_read_status = -1;
+    return -1;
+  }
   char path[PATH_MAX];
   copy_cstr(path_buf, path_len, path, sizeof(path));
   int fd = open(path, O_RDONLY);
-  if (fd < 0) return -1;
+  if (fd < 0) {
+    g_last_read_status = -1;
+    return -1;
+  }
   int32_t total = 0;
   while (total < out_cap) {
     ssize_t r = read(fd, out_buf + total, (size_t)(out_cap - total));
     if (r < 0) {
       if (errno == EINTR) continue;
       close(fd);
+      g_last_read_status = -1;
       return -1;
     }
     if (r == 0) break;
     total += (int32_t)r;
+  }
+  if (total == out_cap) {
+    uint8_t extra = 0;
+    for (;;) {
+      ssize_t r = read(fd, &extra, 1);
+      if (r < 0) {
+        if (errno == EINTR) continue;
+        close(fd);
+        g_last_read_status = -1;
+        return -1;
+      }
+      if (r > 0) {
+        g_last_read_status = 1;
+      }
+      break;
+    }
   }
   close(fd);
   return total;
@@ -177,39 +218,70 @@ typedef struct {
   uint8_t *buf;
   int32_t cap;
   int32_t len;
+  int32_t flags;
 } walk_buf_t;
 
 static void walk_append_line(walk_buf_t *wb, const char *rel) {
   size_t n = strlen(rel);
-  if (wb->len + (int32_t)n + 1 >= wb->cap) return;
+  if (wb->len + (int32_t)n + 1 >= wb->cap) {
+    wb->flags |= 1;
+    return;
+  }
   memcpy(wb->buf + wb->len, rel, n);
   wb->len += (int32_t)n;
   wb->buf[wb->len++] = '\n';
 }
 
 static void walk_rec(const char *root, const char *rel, walk_buf_t *wb, int depth) {
-  if (depth > 16 || wb->len >= wb->cap - 256) return;
+  if (depth > 24) {
+    wb->flags |= 2;
+    return;
+  }
+  if (wb->len >= wb->cap - 256) {
+    wb->flags |= 1;
+    return;
+  }
   char full[PATH_MAX];
+  int fn = 0;
   if (rel[0] == '\0') {
-    snprintf(full, sizeof(full), "%s", root);
+    fn = snprintf(full, sizeof(full), "%s", root);
   } else {
-    snprintf(full, sizeof(full), "%s/%s", root, rel);
+    fn = snprintf(full, sizeof(full), "%s/%s", root, rel);
+  }
+  if (fn < 0 || (size_t)fn >= sizeof(full)) {
+    wb->flags |= 1;
+    return;
   }
   DIR *d = opendir(full);
-  if (!d) return;
+  if (!d) {
+    wb->flags |= 4;
+    return;
+  }
   struct dirent *ent;
   while ((ent = readdir(d)) != NULL) {
     if (skip_walk_dir(ent->d_name)) continue;
     char child_rel[PATH_MAX];
     char child_full[PATH_MAX];
+    int rn = 0;
     if (rel[0] == '\0') {
-      snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
+      rn = snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
     } else {
-      snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, ent->d_name);
+      rn = snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, ent->d_name);
     }
-    snprintf(child_full, sizeof(child_full), "%s/%s", root, child_rel);
+    if (rn < 0 || (size_t)rn >= sizeof(child_rel)) {
+      wb->flags |= 1;
+      continue;
+    }
+    int cn = snprintf(child_full, sizeof(child_full), "%s/%s", root, child_rel);
+    if (cn < 0 || (size_t)cn >= sizeof(child_full)) {
+      wb->flags |= 1;
+      continue;
+    }
     struct stat st;
-    if (lstat(child_full, &st) != 0) continue;
+    if (lstat(child_full, &st) != 0) {
+      wb->flags |= 4;
+      continue;
+    }
     if (S_ISDIR(st.st_mode)) {
       walk_rec(root, child_rel, wb, depth + 1);
     } else if (S_ISREG(st.st_mode)) {
@@ -220,14 +292,24 @@ static void walk_rec(const char *root, const char *rel, walk_buf_t *wb, int dept
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_last_walk_status(void) {
+  return g_last_walk_flags;
+}
+
+MOONBIT_FFI_EXPORT
 int32_t warden_walk_files(
     const uint8_t *root_buf, int32_t root_len,
     uint8_t *out_buf, int32_t out_cap) {
-  if (out_cap <= 0) return -1;
+  g_last_walk_flags = 0;
+  if (out_cap <= 0) {
+    g_last_walk_flags = 1;
+    return -1;
+  }
   char root[PATH_MAX];
   copy_cstr(root_buf, root_len, root, sizeof(root));
-  walk_buf_t wb = { out_buf, out_cap, 0 };
+  walk_buf_t wb = { out_buf, out_cap, 0, 0 };
   walk_rec(root, "", &wb, 0);
+  g_last_walk_flags = wb.flags;
   return wb.len;
 }
 

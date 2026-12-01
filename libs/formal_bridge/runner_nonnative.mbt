@@ -53,6 +53,14 @@ pub fn verify_receipt_bundle_on_disk_with_manifest(
 }
 
 ///|
+pub fn refresh_manifest_production_pins_on_disk(
+  _manifest_path : String,
+  _repo_root : String,
+) -> Result[Array[ManifestProductionSource], String] {
+  Err("native production pin refresh unavailable on non-native target")
+}
+
+///|
 pub fn verify_and_replay_bundle(
   _json_text : String,
   _manifest : ReleaseManifest,

@@ -38,9 +38,30 @@ export async function typecheckSmoke(): Promise<MtBatchReceipt> {
     _noCustody &&
     _abiMatch;
   const item = encodeEcdsaBatchItem(SfProfile.SECP256K1_CIP49, new Uint8Array(33), digest, new Uint8Array(64));
-  const pool = await openMtPool({ workers: 2, chunkSize: 8, backend: "wasm-gc", mode: "ecdsa" });
+  const pool = await openMtPool({
+    workers: 2,
+    chunkSize: 8,
+    backend: "wasm-gc",
+    mode: "ecdsa",
+  });
   try {
-    return await pool.runEcdsaBatch(MtOpKind.EcdsaSecp256k1Cip49, [item]);
+    const _buildDig: Uint8Array = pool.buildDigest;
+    const _artDig: Uint8Array = pool.artifactDigest;
+    const _tblDig: Uint8Array = pool.tableDigest;
+    const _verDig: Uint8Array | null = pool.verifierDigest;
+    const _haveDigests: boolean =
+      _buildDig.byteLength === 32 &&
+      _artDig.byteLength === 32 &&
+      _tblDig.byteLength === 32 &&
+      _verDig !== null;
+    const ac = new AbortController();
+    const cancelDone: Promise<void> = pool.cancelActiveBatch();
+    await cancelDone;
+    void _haveDigests;
+    return await pool.runEcdsaBatch(MtOpKind.EcdsaSecp256k1Cip49, [item], {
+      deadlineMs: 5000,
+      signal: ac.signal,
+    });
   } finally {
     await pool.close();
   }

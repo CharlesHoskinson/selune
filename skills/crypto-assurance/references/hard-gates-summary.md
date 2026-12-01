@@ -80,7 +80,7 @@ Pair the 36 `CAG-01`..`CAG-36` gates with three structural release gates before 
 
 1. **Five-Bone Algebraic Skeleton Gate (`docs/ALGEBRAIC-CRYPTO-SKELETON.md`):** Execute concrete test vectors covering disjoint prime fields (`𝔽ₚ ≠ 𝔽ₙ`), the affine curve equalizer `E_aff(𝔽ₚ)`, and the projective commuting square (`π ∘ RCB_add = (+) ∘ (π × π)`). Exercise fail-closed `struct`/`enum` products and coproducts, the split low-$S$ quotient section (`q ∘ j = id_Q`, `j ∘ q = norm_s`), and substructural linear nonce rails forbidding `Δ` on `k`.
 2. **Classical `tikz-cd` / Mac Lane Pre-PNG Gate (`skills/halmos/SKILL.md`):** Pass an algebraist review of every universal property's hypotheses, `(β)`/`(η)`/`(Eq)`/`(Univ)` law tags, exact repo types versus schematic shorthand, object versus element separation, and single-source SVG/MathML/reading-guide parity. Visually inspect Vellum and Midnight 2× screenshots at `960px` and `420px` widths (`0` cropped or ellipsized labels) before exporting PNGs.
-3. **Permanent Warden Guard (`libs/warden/`, `WD-CAG-001`..`WD-CAG-003`):** Verify `./bin/selune warden tick --json` reports zero missing or truncated gates across `CAG-01`..`CAG-36`, alongside `libs/formal_bridge/` proof receipts.
+3. **Permanent Warden Guards (`libs/warden/`, `WD-CAG-001`..`WD-CAG-004`, `WD-RCPT-001`, `WD-ABI-001`):** Verify `./bin/selune warden gate` and `./bin/selune hygiene` report zero missing or truncated gates across `CAG-01`..`CAG-36`, zero raw-`FixedArray` / unchecked `.unsafe_get`/`.unsafe_set` public crypto APIs, zero broken receipt JSONs, and 100% 6-surface Silverfire ABI parity, alongside `libs/formal_bridge/` proof receipts.
 
 ---
 

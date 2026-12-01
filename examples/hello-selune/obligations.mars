@@ -1,8 +1,9 @@
 mars 1.0
 module HelloSelune version 1.0.0
+lean-import EscrowFacts from "../../mars-next/examples/token_escrow/EscrowFacts.lean" sha256 "b73e8044333a7f3095b20d2eb52835f874982dc810dfe0479ad4b63e098ef44e"
 
 constants Bounds:
-  math 0
+  math 0, 1
 end
 
 trust NatArithmetic:
@@ -10,6 +11,88 @@ trust NatArithmetic:
   flag extern `Nat.add`
   flag extern `Nat.pred`
   flag extern `Nat.sub`
+end
+
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of EscrowFacts.lean. The kernel uses standard logical axioms only."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Int.tdiv`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
 end
 
 requirement DepositBounds:
@@ -56,4 +139,20 @@ requirement EscrowTransferConservation:
   THE `checked_escrow_transfer` SHALL PROVE `(from_bal - amount) + (to_bal + amount) = from_bal + to_bal`
   conclusion `(from_bal - amount) + (to_bal + amount) = from_bal + to_bal`
   note "Checked at implementation level by moon prove in counter.mbt::checked_escrow_transfer."
+end
+
+requirement WithdrawPositiveDecrementNonVacuity:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  code_pin "counter.mbt" sha256 "c6961d4d929c153f06fa876ef9849e69c799806c9d5329f8b992b4c77d1a7ae1" symbol "checked_withdraw"
+  subject amount : `Nat`
+  WHERE funded : `0 < amount`
+  THE `withdraw` SHALL PROVE `amount - 1 < amount`
+  proof lean `Escrow.withdraw`
+  witness `Escrow.fundedWitness`
+  drop funded `Escrow.fundedDrop`
+  fidelity exact
+  note "Machine-checked Lean 4.35.0 premise-removal non-vacuity control for positive escrow withdrawal (counter.mbt::checked_withdraw): dropping 0 < amount admits amount = 0 where saturating Nat subtraction breaks strict decrement. Does not discharge the three open signature obligations above."
 end

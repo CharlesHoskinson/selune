@@ -192,7 +192,15 @@ test "rlimit-as-nproc fallback mode enforces limits when systemd scope disabled"
       // strictly enforces RLIMIT_NPROC=512 by rejecting clone() with EAGAIN (fail-closed!).
       let ok_or_eagain = r.exit_code == Some(0) ||
         (r.exit_code == Some(1) && r.stderr.contains("Resource temporarily unavailable"))
-      assert_true(ok_or_eagain)
+      if !ok_or_eagain {
+        let code_str = match r.exit_code {
+          Some(c) => c.to_string()
+          None => "None"
+        }
+        fail(
+          "rlimit-as-nproc fallback unexpected outcome: exit_code=\{code_str}, stderr=\{r.stderr}",
+        )
+      }
     }
     Err(e) => fail("rlimit fallback failed: " + e)
   }

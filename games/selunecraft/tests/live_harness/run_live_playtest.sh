@@ -214,22 +214,28 @@ PHYSICAL_JSON="${SCRATCH_DIR}/results/physical.json"
 echo "[playtest-live] run_id=${RUN_ID} profile=${PROFILE} audio_mode=${EFFECTIVE_AUDIO_MODE} memory_capped=${MEMORY_CAPPED}" >&2
 echo "[playtest-live] scratch=${SCRATCH_DIR} site_root=${SITE_ROOT}" >&2
 
-# 4. Step 1: Read-only host preflight
+# 4. Step 0: Build pure-MoonBit live harness CLI (Zero Python)
+MBT_DIR="${HARNESS_DIR}/mbt"
+MBT_JS="${MBT_DIR}/_build/js/debug/build/selunecraft_live_harness.js"
+(cd "${MBT_DIR}" && run_capped moon build --target js --quiet)
+run_mbt_harness() {
+  node "${MBT_JS}" "$@"
+}
+
+# 4. Step 1: Read-only host preflight (pure MoonBit)
 set +e
-python3 "${HARNESS_DIR}/preflight_host.py" \
+run_mbt_harness preflight \
   --site-root "${SITE_ROOT}" \
   --out "${PREFLIGHT_JSON}" >/dev/null
 PREFLIGHT_RC=$?
 set -e
 if [ "${PREFLIGHT_RC}" -ne 0 ]; then
-  echo "[playtest-live] WARNING: preflight_host.py exited ${PREFLIGHT_RC} (see preflight JSON in receipt)" >&2
+  echo "[playtest-live] WARNING: preflight exited ${PREFLIGHT_RC} (see preflight JSON in receipt)" >&2
 fi
 
 PLAYTEST_BOT="${HARNESS_DIR}/playtest_bot.mjs"
 FAULT_SUITE="${HARNESS_DIR}/fault_suite.mjs"
 PW_CAPTURE="${HARNESS_DIR}/pw_sink_capture.sh"
-ANALYZE_PCM="${HARNESS_DIR}/analyze_pcm.py"
-VERDICT_PY="${HARNESS_DIR}/verdict.py"
 
 run_pcm_endurance_pass() {
   local mode="$1"
@@ -252,14 +258,9 @@ run_pcm_endurance_pass() {
   mkdir -p "${prof_dir}"
 
   if [ ! -f "${PLAYTEST_BOT}" ]; then
-    python3 - "${out_endurance_json}" "${out_pcm_json}" "${PLAYTEST_BOT}" <<'PY'
-import json, sys
-from pathlib import Path
-e_out, p_out, bot = sys.argv[1:4]
-msg = f"Layer 2 driver missing: {bot} (expected from Cell 12)"
-Path(e_out).write_text(json.dumps({"passed": False, "error": msg}, indent=2) + "\n", encoding="utf-8")
-Path(p_out).write_text(json.dumps({"passed": False, "failing_gates": ["missing_playtest_bot"], "error": msg}, indent=2) + "\n", encoding="utf-8")
-PY
+    local msg="Layer 2 driver missing: ${PLAYTEST_BOT}"
+    run_mbt_harness write-err "${out_endurance_json}" "" "${msg}"
+    run_mbt_harness write-err "${out_pcm_json}" "missing_playtest_bot" "${msg}"
     return 0
   fi
 
@@ -293,11 +294,11 @@ PY
         --audio-mode "${mode}"
   local bot_rc=$?
   set -e
-  echo "[playtest-live] Layer 1+2 (${tag}) completed (exit=${bot_rc}); running analyze_pcm.py" >&2
+  echo "[playtest-live] Layer 1+2 (${tag}) completed (exit=${bot_rc}); running pure-MoonBit PCM analyzer" >&2
 
   # Resolve effective sink name from capture metadata if live-speaker-monitor
   if [ -z "${sink_name}" ] && [ -f "${meta_json}" ]; then
-    sink_name="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sink_name",""))' "${meta_json}" 2>/dev/null || true)"
+    sink_name="$(run_mbt_harness read-field "${meta_json}" "sink_name" 2>/dev/null || true)"
   fi
 
   local analyze_args=(
@@ -318,17 +319,10 @@ PY
 
   if [ -f "${wav_path}" ] && [ -s "${wav_path}" ]; then
     set +e
-    python3 "${ANALYZE_PCM}" "${analyze_args[@]}"
+    run_mbt_harness analyze-pcm "${analyze_args[@]}"
     set -e
   else
-    python3 - "${out_pcm_json}" "${wav_path}" <<'PY'
-import json, sys
-from pathlib import Path
-Path(sys.argv[1]).write_text(
-    json.dumps({"passed": False, "failing_gates": ["missing_capture_wav"], "error": f"missing or empty WAV: {sys.argv[2]}"}, indent=2) + "\n",
-    encoding="utf-8",
-)
-PY
+    run_mbt_harness write-err "${out_pcm_json}" "missing_capture_wav" "missing or empty WAV: ${wav_path}"
   fi
 
   # Remove temporary WAV & browser profile immediately after analysis to keep scratch lean
@@ -364,14 +358,7 @@ if [ "${PHYSICAL_CHECK}" -eq 1 ]; then
         --physical-check
     set -e
   else
-    python3 - "${PHYSICAL_JSON}" "${PLAYTEST_BOT}" <<'PY'
-import json, sys
-from pathlib import Path
-Path(sys.argv[1]).write_text(
-    json.dumps({"passed": False, "error": f"Layer 2 driver missing for --physical-check: {sys.argv[2]}"}, indent=2) + "\n",
-    encoding="utf-8",
-)
-PY
+    run_mbt_harness write-err "${PHYSICAL_JSON}" "" "Layer 2 driver missing for --physical-check: ${PLAYTEST_BOT}"
   fi
   [ -d "${PHYS_PROF}" ] && rm -rf "${PHYS_PROF:?}"
 fi
@@ -395,18 +382,11 @@ if [ -f "${FAULT_SUITE}" ]; then
     run_capped node "${FAULT_SUITE}" "${fault_args[@]}"
   set -e
 else
-  python3 - "${FAULTS_JSON}" "${FAULT_SUITE}" <<'PY'
-import json, sys
-from pathlib import Path
-Path(sys.argv[1]).write_text(
-    json.dumps({"passed": False, "error": f"Layer 3 driver missing: {sys.argv[2]} (expected from Cell 12)", "scenarios": {}}, indent=2) + "\n",
-    encoding="utf-8",
-)
-PY
+  run_mbt_harness write-err "${FAULTS_JSON}" "" "Layer 3 driver missing: ${FAULT_SUITE}"
 fi
 [ -d "${FAULTS_PROF}" ] && rm -rf "${FAULTS_PROF:?}"
 
-# 8. Aggregate 5-class verdict & write final receipt
+# 8. Aggregate 5-class verdict & write final receipt (pure MoonBit)
 VERDICT_ARGS=(
   --profile "${PROFILE}"
   --audio-mode "${EFFECTIVE_AUDIO_MODE}"
@@ -434,7 +414,7 @@ if [ -n "${RECEIPT_OUT}" ]; then
 fi
 
 set +e
-python3 "${VERDICT_PY}" "${VERDICT_ARGS[@]}"
+run_mbt_harness verdict "${VERDICT_ARGS[@]}"
 VERDICT_RC=$?
 set -e
 

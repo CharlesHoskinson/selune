@@ -8,15 +8,23 @@ import {
 }
 
 // Values
+pub const DEFAULT_ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
+
 pub const DEFAULT_MAX_ABS_T_MILLI : Int64 = 4500
 
 pub const DEFAULT_MIN_LEAKY_CONTROL_T_MILLI : Int64 = 10000
 
-pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy) -> CtSuiteReport
+pub const DEFAULT_MIN_SAMPLES_PER_CLASS : Int64 = 100
+
+pub const MIN_WELCH_SAMPLES_PER_CLASS : Int64 = 2
+
+pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, @agentic_crypto_core.ConstantTimeTuple, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy) -> CtSuiteReport
 
 pub fn build_interleaved_schedule(Int32, UInt64) -> FixedArray[Byte]
 
 pub fn check_target_ct_supported(@agentic_crypto_types.TargetArch) -> @agentic_crypto_core.EvidenceCheckStatus
+
+pub fn classify_welch_outcome(Bool, WelchTResult, Int64, Int64, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> CtTimingOutcome
 
 pub fn compute_welch_t(FixedArray[Byte], FixedArray[UInt64], crop_percentile? : Int32) -> WelchTResult
 
@@ -24,26 +32,41 @@ pub fn crop_p95(FixedArray[UInt64]) -> UInt64
 
 pub fn crop_percentile_cutoff(FixedArray[UInt64], Int32) -> UInt64
 
-pub fn evaluate_measurement_passed(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64) -> Bool
+pub fn default_ct_symbol_substrings() -> Array[String]
+
+pub fn default_no_zero_bit_branch_substrings() -> Array[String]
+
+pub fn default_non_ct_excluded_substrings() -> Array[String]
+
+pub fn default_strict_branchless_substrings() -> Array[String]
+
+pub fn evaluate_measurement_outcome(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> CtTimingOutcome
+
+pub fn evaluate_measurement_passed(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> Bool
 
 pub fn format_milli_i64(Int64) -> String
 
 pub fn is_target_ct_supported(@agentic_crypto_types.TargetArch) -> Bool
 
+pub fn parse_objdump_disassembly(String, String, String, symbol_substrings? : Array[String], excluded_substrings? : Array[String], strict_branchless_substrings? : Array[String], no_zero_bit_branch_substrings? : Array[String], tool_name? : String) -> ObjdumpScanResult
+
 pub fn suite_report_to_json(CtSuiteReport) -> String
+
+pub fn validate_power_of_two_pool_size(Int32, Int32) -> Result[Int32, String]
+
+pub fn validate_shared_pool_size(Int32, Int32) -> Result[Int32, String]
+
+pub fn verify_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
 
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) struct CtAuditMetadata {
+  suite_name : String
   tuple : @agentic_crypto_core.ConstantTimeTuple
   leakage_model : @agentic_crypto_core.LeakageModel
-  branch_tool_name : String
-  branch_leak_count : Int32
-  branch_notes : String
-  checked_instructions : Array[String]
-  flagged_instructions : Array[String]
+  objdump_scan : ObjdumpScanResult
   tool_limitations : Array[String]
 }
 
@@ -67,6 +90,9 @@ pub(all) struct CtHardwareMetadata {
   kernel_release : String
   timer_source : String
   timer_freq_hz : UInt64
+  nominal_timer_freq_hz : UInt64
+  timer_tick_step_ticks : UInt64
+  timer_step_ns_milli : Int64
   hwcap_dit : Bool
   pstate_dit : Int32
   pinned_cpu : Int32
@@ -78,14 +104,18 @@ pub(all) struct CtMeasurementReport {
   spec : CtWorkloadSpec
   wall_ns : UInt64
   stats : WelchTResult
+  outcome : CtTimingOutcome
   passed : Bool
   sink_acc : UInt64
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CtSuiteReport {
+  suite_name : String
   config : CtBatchConfig
   hardware : CtHardwareMetadata
+  objdump_scan : ObjdumpScanResult
+  expected_tuple : @agentic_crypto_core.ConstantTimeTuple
   clean_baseline : CtMeasurementReport
   leaky_control : CtMeasurementReport
   workloads : Array[CtMeasurementReport]
@@ -95,6 +125,20 @@ pub(all) struct CtSuiteReport {
   receipt : @agentic_crypto_core.ConstantTimeEvidenceReceipt
   policy : @agentic_crypto_core.ConstantTimeGatePolicy
   verdict : @agentic_crypto_core.ConstantTimeGateVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtTimingOutcome {
+  Pass
+  Fail
+  Unknown(CtUnknownReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtUnknownReason {
+  ZeroVariance
+  TimerResolutionInsufficient
+  InsufficientSamples
 }
 
 #derive(Eq, @debug.Debug)
@@ -111,6 +155,25 @@ pub(all) struct CtWorkloadSpec {
   role : CtWorkloadRole
   inner_reps : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObjdumpScanResult {
+  scan_executed : Bool
+  tool_name : String
+  target_binary_path : String
+  target_binary_sha256 : String
+  scanned_symbol_count : Int32
+  scanned_instruction_count : Int32
+  branchless_kernel_count : Int32
+  mul_instruction_count : Int32
+  inspected_symbols : Array[String]
+  checked_instructions : Array[String]
+  flagged_instructions : Array[String]
+  branch_leak_count : Int32
+  flagged_findings : Array[String]
+  notes : String
+}
+pub fn ObjdumpScanResult::not_run(String) -> Self
 
 pub struct SplitMix64 {
   // private fields
@@ -138,6 +201,9 @@ pub(all) struct WelchTResult {
   abs_t_milli : Int64
   abs_t_milli_ceil : Int64
   abs_t_milli_floor : Int64
+  zero_variance : Bool
+  distinct_tick_values : Int32
+  min_nonzero_tick_delta : UInt64
 }
 
 #derive(Eq, @debug.Debug)

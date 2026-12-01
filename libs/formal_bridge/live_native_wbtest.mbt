@@ -4,10 +4,21 @@
 
 ///|
 fn live_test_paths() -> ToolPaths {
-  {
+  resolve_effective_paths({
     ..ToolPaths::default(),
-    work_dir: "/mnt/ai-scratch/formal-bridge-live-wbtest",
-  }
+    work_dir: choose_scratch_work_dir("formal-bridge-live-wbtest"),
+  })
+}
+
+///|
+fn live_require_lean() -> Bool {
+  fb_host_getenv("SELUNE_REQUIRE_LEAN") == "1" ||
+  fb_host_getenv("SELUNE_REQUIRE_ALL_PROVERS") == "1"
+}
+
+///|
+fn live_require_all_provers() -> Bool {
+  fb_host_getenv("SELUNE_REQUIRE_ALL_PROVERS") == "1"
 }
 
 ///|
@@ -22,6 +33,13 @@ fn live_repo_root() -> String {
 test "live lean 4 kernel proofs achieve L3 with clean #print axioms audit on real disk files" {
   let paths = live_test_paths()
   let root = live_repo_root()
+  if !is_tool_available(paths.lean_bin) {
+    if live_require_lean() {
+      fail("SELUNE_REQUIRE_LEAN=1 set, but lean binary not available at \{paths.lean_bin}")
+    }
+    println("[SKIP] live lean 4 kernel proofs: lean binary not installed (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    return
+  }
   assert_true(is_tool_available(paths.lean_bin))
 
   let cases : Array[(String, String, String, String)] = [
@@ -80,6 +98,26 @@ test "live lean 4 refutes real on-disk negative-control mutant files" {
   let paths = live_test_paths()
   let root = live_repo_root()
 
+  let missing_paths : ToolPaths = { ..paths, lean_bin: "/nonexistent/lean-missing" }
+  let (r_miss, _, _) = run_lean_file_on_disk(
+    "SF-BV-MISSING",
+    "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+    root,
+    "silverfire_ct_select_u64_sound",
+    "bv_functional_soundness",
+    missing_paths,
+  )
+  assert_true(r_miss.status is ToolUnavailable(_))
+  assert_true(verify_impl_proof_receipt(r_miss, r_miss.target_sha256) is Err(_))
+
+  if !is_tool_available(paths.lean_bin) {
+    if live_require_lean() {
+      fail("SELUNE_REQUIRE_LEAN=1 set, but lean binary not available at \{paths.lean_bin}")
+    }
+    println("[SKIP] live lean 4 negative-control refutations: lean binary not installed (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    return
+  }
+
   let (r1, lvl1, _) = run_lean_file_on_disk(
     "SF-BV-NEG-1",
     "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
@@ -106,18 +144,6 @@ test "live lean 4 refutes real on-disk negative-control mutant files" {
   assert_true(str_contains(r2.counterexample_summary, "2147483647#31"))
   assert_true(verify_impl_proof_receipt(r2, r2.target_sha256) is Err(_))
 
-  let missing_paths : ToolPaths = { ..paths, lean_bin: "/nonexistent/lean-missing" }
-  let (r_miss, _, _) = run_lean_file_on_disk(
-    "SF-BV-MISSING",
-    "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
-    root,
-    "silverfire_ct_select_u64_sound",
-    "bv_functional_soundness",
-    missing_paths,
-  )
-  assert_true(r_miss.status is ToolUnavailable(_))
-  assert_true(verify_impl_proof_receipt(r_miss, r_miss.target_sha256) is Err(_))
-
   cleanup_empty_work_dir(paths.work_dir)
 }
 
@@ -125,13 +151,35 @@ test "live lean 4 refutes real on-disk negative-control mutant files" {
 test "live clang + Z3 and cvc5 verify real on-disk C kernel models and refute mutants" {
   let paths = live_test_paths()
   let root = live_repo_root()
+  if !is_tool_available(paths.clang_bin) {
+    if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but clang binary not available at \{paths.clang_bin}")
+    }
+    println("[SKIP] live clang + SMT C kernel verification: clang binary not installed")
+    return
+  }
+  let solvers : Array[String] = []
+  for s in ["z3", "cvc5"] {
+    let sbin = resolve_smt_binary(s, paths)
+    if is_tool_available(sbin) {
+      solvers.push(s)
+    } else if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but SMT solver `\{s}` not available at \{sbin}")
+    } else {
+      println("[SKIP] live clang + SMT: solver `\{s}` not installed on host")
+    }
+  }
+  if solvers.is_empty() {
+    println("[SKIP] live clang + SMT: no SMT solver (z3/cvc5) installed on host")
+    return
+  }
   let c_rel = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
   let c_sha = match sha256_file_host("\{root}/\{c_rel}") {
     Ok(h) => h
     Err(e) => fail("missing C fixture: \{e}")
   }
 
-  for solver in ["z3", "cvc5"] {
+  for solver in solvers {
     let r_sel = run_c_file_ct_verification(
       "TEST-SEL-\{solver}",
       c_rel,
@@ -244,9 +292,24 @@ test "live LLVM-IR runner fails closed as Unsupported on opaque-call, alias, ind
       [9],
     ),
   ]
+  let solvers : Array[String] = []
+  for s in ["z3", "cvc5"] {
+    let sbin = resolve_smt_binary(s, paths)
+    if is_tool_available(sbin) {
+      solvers.push(s)
+    } else if live_require_all_provers() {
+      fail("SELUNE_REQUIRE_ALL_PROVERS=1 set, but SMT solver `\{s}` not available at \{sbin}")
+    } else {
+      println("[SKIP] live LLVM-IR attack suite: solver `\{s}` not installed on host")
+    }
+  }
+  if solvers.is_empty() {
+    println("[SKIP] live LLVM-IR attack suite: no SMT solver (z3/cvc5) installed on host")
+    return
+  }
   for item in attack_cases {
     let (id, ir_src, fn_name, secrets) = item
-    for solver in ["z3", "cvc5"] {
+    for solver in solvers {
       let rec = run_llvm_ct_verification(
         "\{id}-\{solver}",
         ir_src,
@@ -267,6 +330,19 @@ test "live LLVM-IR runner fails closed as Unsupported on opaque-call, alias, ind
 test "live full dogfood bundle verifies real disk hashes and rejects tampering" {
   let paths = live_test_paths()
   let root = live_repo_root()
+  let missing_tools : Array[String] = []
+  if !is_tool_available(paths.lean_bin) { missing_tools.push("lean") }
+  if !is_tool_available(paths.clang_bin) { missing_tools.push("clang") }
+  if !is_tool_available(paths.z3_bin) { missing_tools.push("z3") }
+  if !is_tool_available(paths.cvc5_bin) { missing_tools.push("cvc5") }
+  if !missing_tools.is_empty() {
+    let missing_list = missing_tools.join(", ")
+    if live_require_lean() || live_require_all_provers() {
+      fail("required provers missing for full dogfood bundle: \{missing_list}")
+    }
+    println("[SKIP] live full dogfood bundle: host missing provers [\{missing_list}] (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    return
+  }
 
   let bundle = run_silverfire_dogfood_bundle(paths, root)
   let json = bundle.to_canonical_json()
@@ -298,6 +374,19 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
     Ok(m) => m
     Err(e) => fail("failed to load checked-in release manifest: \{e}")
   }
+  let missing_tools : Array[String] = []
+  if !is_tool_available(paths.lean_bin) { missing_tools.push("lean") }
+  if !is_tool_available(paths.clang_bin) { missing_tools.push("clang") }
+  if !is_tool_available(paths.z3_bin) { missing_tools.push("z3") }
+  if !is_tool_available(paths.cvc5_bin) { missing_tools.push("cvc5") }
+  if !missing_tools.is_empty() {
+    let missing_list = missing_tools.join(", ")
+    if live_require_lean() || live_require_all_provers() {
+      fail("required provers missing for manifest replay verification: \{missing_list}")
+    }
+    println("[SKIP] live manifest pinning + --replay: host missing provers [\{missing_list}] (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    return
+  }
 
   let bundle = run_silverfire_dogfood_bundle(paths, root)
   let json = bundle.to_canonical_json()
@@ -311,16 +400,18 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   assert_eq(replay_sum.negative_refuted, 6)
   assert_eq(replay_sum.disk_hashes_verified, 25)
   assert_eq(replay_sum.manifest_obligations_verified, 25)
+  assert_eq(replay_sum.production_sources_verified, 5)
   assert_eq(replay_sum.replayed_obligations, 20)
 
   // Attack: Forged `axioms_audit: kernel-only` + `status: proved` on a broken Lean file
   // (using a custom axiom) and forged `status: proved` on a leaky C file — EVEN WITH
   // matching real disk SHA-256 and matching manifest! Live replay MUST REJECT BOTH!
-  let atk_root = "/mnt/ai-scratch/fb-replay-attack"
+  let atk_root = choose_scratch_work_dir("fb-replay-attack")
   let atk_lean_rel = "forged_custom_axiom.lean"
   let atk_c_rel = "forged_leaky.c"
   let atk_neg_lean_rel = "neg_ok.lean"
   let atk_neg_c_rel = "neg_ok.c"
+  let atk_prod_rel = "mock_prod_fe9.mbt"
 
   let bad_lean =
     #|axiom forged_evil : False
@@ -329,11 +420,13 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
     #|
   let bad_c = silverfire_ct_leaky_negative_control_c_source()
   let neg_lean = emit_lean_bv_file(silverfire_ct_select_broken_negative_control())
+  let mock_prod_v1 = "pub fn fe9_secp_mul_prod() -> Int { 1 }\n"
 
   assert_true(write_text_file_host("\{atk_root}/\{atk_lean_rel}", bad_lean) is Ok(_))
   assert_true(write_text_file_host("\{atk_root}/\{atk_c_rel}", bad_c) is Ok(_))
   assert_true(write_text_file_host("\{atk_root}/\{atk_neg_lean_rel}", neg_lean) is Ok(_))
   assert_true(write_text_file_host("\{atk_root}/\{atk_neg_c_rel}", bad_c) is Ok(_))
+  assert_true(write_text_file_host("\{atk_root}/\{atk_prod_rel}", mock_prod_v1) is Ok(_))
 
   let h_bad_lean = match sha256_file_host("\{atk_root}/\{atk_lean_rel}") {
     Ok(h) => h
@@ -344,6 +437,10 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
     Err(e) => fail(e)
   }
   let h_nl = match sha256_file_host("\{atk_root}/\{atk_neg_lean_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let h_prod_v1 = match sha256_file_host("\{atk_root}/\{atk_prod_rel}") {
     Ok(h) => h
     Err(e) => fail(e)
   }
@@ -405,6 +502,15 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
       },
     ],
     external_probes: [],
+    production_sources: [
+      {
+        source_id: "MOCK-PROD-FE9",
+        target_path: atk_prod_rel,
+        expected_sha256: h_prod_v1,
+        covered_by_obligations: ["FORGED-LEAN", "FORGED-LLVM"],
+        description: "Scratch production source file for on-disk mutation negative test",
+      },
+    ],
   }
   let forged_bundle : ImplReceiptBundle = {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
@@ -510,6 +616,40 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
     is Err(_),
   )
 
+  // Finding #14 on-disk negative test: mutate the pinned production file on disk
+  // without touching any fixture target or receipt — manifest verification MUST FAIL CLOSED!
+  let atk_manifest_rel = "mock_release_manifest.json"
+  assert_true(
+    write_text_file_host(
+      "\{atk_root}/\{atk_manifest_rel}",
+      forged_manifest.to_pretty_json("scratch production pin test"),
+    )
+    is Ok(_),
+  )
+  let mock_prod_v2 = "pub fn fe9_secp_mul_prod() -> Int { 2 }\n"
+  assert_true(write_text_file_host("\{atk_root}/\{atk_prod_rel}", mock_prod_v2) is Ok(_))
+  match verify_receipt_bundle_on_disk_with_manifest(forged_json, forged_manifest, atk_root) {
+    Ok(_) => fail("on-disk production source mutation MUST fail manifest verification")
+    Err(e) => assert_true(e.contains("production_sources violation"))
+  }
+  // Refresh production pins on disk restores manifest verification cleanly
+  let refreshed_prod = match refresh_manifest_production_pins_on_disk(
+    "\{atk_root}/\{atk_manifest_rel}",
+    atk_root,
+  ) {
+    Ok(ps) => ps
+    Err(e) => fail("refresh_manifest_production_pins_on_disk failed: \{e}")
+  }
+  assert_eq(refreshed_prod.length(), 1)
+  let reloaded_manifest = match load_release_manifest_from_disk("\{atk_root}/\{atk_manifest_rel}") {
+    Ok(m) => m
+    Err(e) => fail("load refreshed manifest failed: \{e}")
+  }
+  assert_true(
+    verify_receipt_bundle_on_disk_with_manifest(forged_json, reloaded_manifest, atk_root)
+    is Ok(_),
+  )
+
   // F-03 Reproducer test: vacuous `theorem silverfire_ct_select_u64_sound : True := trivial`
   // MUST FAIL CLOSED on Lean kernel exact-type replay EVEN IF expected_target_sha256 is updated!
   let triv_lean_rel = "trivial_vacuous.lean"
@@ -534,6 +674,8 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   remove_file_best_effort("\{atk_root}/\{atk_c_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_neg_lean_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_neg_c_rel}")
+  remove_file_best_effort("\{atk_root}/\{atk_prod_rel}")
+  remove_file_best_effort("\{atk_root}/\{atk_manifest_rel}")
   cleanup_empty_work_dir(atk_root)
   cleanup_empty_work_dir(paths.work_dir)
 }

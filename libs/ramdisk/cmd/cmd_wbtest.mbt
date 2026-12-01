@@ -43,8 +43,30 @@ fn test_ssd_dir(name : String) -> String {
 }
 
 ///|
+fn test_tmpfs_root(name : String) -> String {
+  let bases : Array[String] = ["/tmp", "/mnt/ai-scratch", "/dev/shm"]
+  for base in bases {
+    if @ramdisk.is_dir(base) {
+      match @ramdisk.stat_mount(base) {
+        Ok(st) if st.is_tmpfs => {
+          let cand = @ramdisk.path_join(base, name)
+          match @ramdisk.mkdir_p(cand, mode=0o700) {
+            Ok(_) => return cand
+            Err(_) => ()
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  "/tmp/" + name
+}
+
+///|
 fn test_rm_tree(path : String) -> Unit {
-  if str_starts_with(path, "/tmp/ds_cmd_") ||
+  if str_starts_with(path, "/tmp/ds_") ||
+    str_starts_with(path, "/dev/shm/ds_") ||
+    str_starts_with(path, "/mnt/ai-scratch/ds_") ||
     str_starts_with(path, "/var/tmp/ds_") ||
     str_contains(path, "/_build/ds_test_ssd/") {
     ignore(@ramdisk.run_argv(["rm", "-rf", path]))
@@ -667,7 +689,7 @@ test "live_render_units_and_link_reversible" {
   }
 
   let out1 = run_cli([
-    "render-units", "--out", dir1, "--mount", "/mnt/ai-scratch", "--size-gib", "16", "--json",
+    "render-units", "--out", dir1, "--mount", "/mnt/ai-scratch", "--size-gib", "1", "--json",
   ])
   assert_eq(out1.exit_code, 0)
   assert_eq(out1.stderr, "")
@@ -677,7 +699,7 @@ test "live_render_units_and_link_reversible" {
   assert_true(str_contains(out1.stdout, "dreamscape-checkpoint.timer"))
 
   let out2 = run_cli([
-    "render-units", "--out", dir2, "--mount", "/mnt/ai-scratch", "--size-gib", "16",
+    "render-units", "--out", dir2, "--mount", "/mnt/ai-scratch", "--size-gib", "1",
   ])
   assert_eq(out2.exit_code, 0)
   assert_true(str_contains(out2.stdout, "Rendered Dreamscape units"))
@@ -953,7 +975,7 @@ fn wb_issue_test_lease(workspace : String, session : String) -> String raise {
 test "live_owner_gates_setup_resize_teardown_purge" {
   let tag = test_unique_tag()
   let root = "/tmp/ds_cmd_gates_" + tag
-  let scratch = @ramdisk.path_join(root, "scratch")
+  let scratch = test_tmpfs_root("ds_cmd_gates_scratch_" + tag)
   let state_root = @ramdisk.path_join(root, "state")
   let prev_state = cli_state_root_override.val
   let prev_mstat = cli_mount_stat_override.val
@@ -965,10 +987,11 @@ test "live_owner_gates_setup_resize_teardown_purge" {
     cli_mount_stat_override.val = prev_mstat
     cli_active_pids_override.val = prev_pids
     test_rm_tree(root)
+    test_rm_tree(scratch)
   }
 
   // setup --dry-run uses live plan_tmpfs_setup + build_privilege_preview_plan (plan-only)
-  let s_dry = run_cli(["setup", "--size-gib", "16", "--dry-run", "--json"])
+  let s_dry = run_cli(["setup", "--size-gib", "1", "--dry-run", "--json"])
   assert_eq(s_dry.exit_code, 0)
   assert_true(str_contains(s_dry.stdout, "\"mode\":\"plan_only\""))
   assert_true(str_contains(s_dry.stdout, "\"dry_run\":true"))
@@ -977,7 +1000,7 @@ test "live_owner_gates_setup_resize_teardown_purge" {
   assert_true(str_contains(s_dry.stdout, "\"preview\":{"))
 
   // live setup enforces OwnerActionRequired (exit 3) via PrivilegeDispatcher
-  let s_live = run_cli(["setup", "--size-gib", "16", "--json"])
+  let s_live = run_cli(["setup", "--size-gib", "1", "--json"])
   assert_eq(s_live.exit_code, 3)
   assert_true(str_contains(s_live.stderr, "\"code\":\"OWNER_ACTION_REQUIRED\""))
 
@@ -990,15 +1013,15 @@ test "live_owner_gates_setup_resize_teardown_purge" {
   assert_eq(r_over.exit_code, 4)
 
   // resize is plan-only and enforces OwnerActionRequired (exit 3) for agent role
-  let r_noack = run_cli(["resize", "--size-gib", "16", "--mount", "/nonexistent/ds", "--json"])
+  let r_noack = run_cli(["resize", "--size-gib", "1", "--mount", "/nonexistent/ds", "--json"])
   assert_eq(r_noack.exit_code, 3)
   assert_true(str_contains(r_noack.stderr, "\"code\":\"OWNER_ACTION_REQUIRED\""))
 
-  // Simulated registered tmpfs mount where used=12 GiB: shrink to 8 GiB denied (exit 4)
+  // Simulated registered tmpfs mount where used=1536 MiB: shrink to 1 GiB denied (exit 4)
   cli_mount_stat_override.val = Some({
-    total_bytes: 16L * @ramdisk.GIB,
-    free_bytes: 4L * @ramdisk.GIB,
-    used_bytes: 12L * @ramdisk.GIB,
+    total_bytes: 2L * @ramdisk.GIB,
+    free_bytes: 512L * @ramdisk.MIB,
+    used_bytes: 1536L * @ramdisk.MIB,
     total_inodes: 1_000_000L,
     free_inodes: 900_000L,
     used_inodes: 100_000L,
@@ -1007,7 +1030,7 @@ test "live_owner_gates_setup_resize_teardown_purge" {
     is_tmpfs: true,
   })
   ignore(register_mount_identity("/mnt/ai-scratch", 42L).unwrap())
-  let r_shrink = run_cli(["resize", "--size-gib", "8", "--mount", "/mnt/ai-scratch", "--json"])
+  let r_shrink = run_cli(["resize", "--size-gib", "1", "--mount", "/mnt/ai-scratch", "--json"])
   assert_eq(r_shrink.exit_code, 4)
   assert_true(str_contains(r_shrink.stderr, "\"code\":\"CAPACITY_EXCEEDED\""))
   cli_mount_stat_override.val = None
@@ -2248,7 +2271,7 @@ test "parse_context_hydrate_and_kg_ingest" {
 ///|
 test "dogfood_h5_context_hydrate_and_recall_live_tmpfs" {
   let tag = test_unique_tag()
-  let root = "/tmp/ds_cmd_hydrate_" + tag
+  let root = test_tmpfs_root("ds_cmd_hydrate_" + tag)
   let state_root = test_ssd_dir("ds_cmd_hydrate_state_" + tag)
   let scratch_root = @ramdisk.path_join(root, "scratch")
   let ws = "ws-hydrate-h5"
@@ -2422,7 +2445,7 @@ test "dogfood_h5_context_hydrate_and_recall_live_tmpfs" {
 ///|
 test "dogfood_h5_kg_ingest_hydrate_and_query_roundtrip" {
   let tag = test_unique_tag()
-  let root = "/tmp/ds_cmd_kgingest_" + tag
+  let root = test_tmpfs_root("ds_cmd_kgingest_" + tag)
   let state_root = test_ssd_dir("ds_cmd_kgingest_state_" + tag)
   let scratch_root = @ramdisk.path_join(root, "scratch")
   let ws = "ws-kgingest-h5"
@@ -2731,7 +2754,7 @@ test "r2d_01_context_pin_validates_framing_and_budget_before_commit" {
 ///|
 test "r2d_02_hydrate_0700_0400_permissions_and_zero_tier0_bodies_on_tmpfs" {
   let tag = test_unique_tag()
-  let root = "/tmp/ds_r2d_hyd_" + tag
+  let root = test_tmpfs_root("ds_r2d_hyd_" + tag)
   let state_root = test_ssd_dir("ds_r2d_hyd_state_" + tag)
   let scratch_root = @ramdisk.path_join(root, "scratch")
   let ws = "ws-r2d-priv"
@@ -3363,7 +3386,7 @@ test "r2d_09_kg_query_drops_legacy_kg_path_and_recomputes_live_graph_digest" {
   let tag = test_unique_tag()
   let root = "/tmp/ds_r2d_kg_" + tag
   let state_root = @ramdisk.path_join(root, "state")
-  let scratch_root = @ramdisk.path_join(root, "scratch")
+  let scratch_root = test_tmpfs_root("ds_r2d_kg_scratch_" + tag)
   let ws = "ws-r2d-kg"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val
@@ -3376,6 +3399,7 @@ test "r2d_09_kg_query_drops_legacy_kg_path_and_recomputes_live_graph_digest" {
     cli_scratch_mount_override.val = prev_mount
     cli_mount_stat_override.val = prev_mstat
     test_rm_tree(root)
+    test_rm_tree(scratch_root)
   }
 
   @ramdisk.mkdir_p(scratch_root, mode=0o700).unwrap()
@@ -3547,7 +3571,7 @@ test "r2d_11_setup_register_mount_verifies_noswap_from_mountinfo" {
   let tag = test_unique_tag()
   let root = "/tmp/ds_r2d_noswap_" + tag
   let state_root = @ramdisk.path_join(root, "state")
-  let scratch_root = @ramdisk.path_join(root, "scratch")
+  let scratch_root = test_tmpfs_root("ds_r2d_noswap_scratch_" + tag)
   let prev_state = cli_state_root_override.val
   let prev_mstat = cli_mount_stat_override.val
   let prev_minfo = cli_mountinfo_override.val
@@ -3557,6 +3581,7 @@ test "r2d_11_setup_register_mount_verifies_noswap_from_mountinfo" {
     cli_mount_stat_override.val = prev_mstat
     cli_mountinfo_override.val = prev_minfo
     test_rm_tree(root)
+    test_rm_tree(scratch_root)
   }
 
   @ramdisk.mkdir_p(scratch_root, mode=0o700).unwrap()
@@ -3796,7 +3821,7 @@ test "r3c_01_persisted_delivery_id_concurrent_first_recall_and_mid_recall_pin" {
 /// pointing to `/tmp/...`), leaving zero stripped staging files and zero tmpfs projections!
 test "r3c_02_context_hydrate_rejects_tmpfs_staging_dir" {
   let tag = test_unique_tag()
-  let tmpfs_root = "/tmp/ds_r3c_tmpfs_state_" + tag
+  let tmpfs_root = test_tmpfs_root("ds_r3c_tmpfs_state_" + tag)
   let tmpfs_state = @ramdisk.path_join(tmpfs_root, "state")
   let scratch_root = @ramdisk.path_join(tmpfs_root, "scratch")
   let ws = "ws-r3c-tmpfs-stage"
@@ -4134,7 +4159,7 @@ test "r3c_05_kg_query_single_tx_snapshot_deadline_and_missing_meta_rejection" {
 
   let tag = test_unique_tag()
   let state_root = test_ssd_dir("ds_r3c_kg_state_" + tag)
-  let scratch_root = "/tmp/ds_r3c_kg_scratch_" + tag
+  let scratch_root = test_tmpfs_root("ds_r3c_kg_scratch_" + tag)
   let ws = "ws-r3c-kg"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val
@@ -4464,7 +4489,7 @@ test "r3d_01_confined_hydrate_rejects_symlink_ws_dir_and_binds_sql_file_dev_id" 
   let tag = test_unique_tag()
   let state_root = test_ssd_dir("ds_r3d_state_" + tag)
   let victim_dir = test_ssd_dir("ds_r3d_victim_" + tag)
-  let scratch_root = "/tmp/ds_r3d_scratch_" + tag
+  let scratch_root = test_tmpfs_root("ds_r3d_scratch_" + tag)
   let ws = "ws-r3d-confined"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val
@@ -4830,7 +4855,7 @@ test "r4_01_high_epoch_502_inflight_recall_cannot_overwrite_newer_fence" {
 test "r4_02_legacy_kg_v1_digest_upgrades_on_hydrate_and_admits_ram" {
   let tag = test_unique_tag()
   let state_root = test_ssd_dir("ds_r4_kgv1_" + tag)
-  let scratch_root = "/tmp/ds_r4_kgv1_mnt_" + tag
+  let scratch_root = test_tmpfs_root("ds_r4_kgv1_mnt_" + tag)
   let ws = "ws-r4-kgv1"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val

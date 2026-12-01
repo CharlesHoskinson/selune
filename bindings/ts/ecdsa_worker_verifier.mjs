@@ -1,8 +1,8 @@
-// Pluggable ESM worker verifier bridging `libs/silverfire_mt_web` worker threads
-// directly to compiled Silverfire ECDSA (`site/ecdsa-lab/ecdsa_mbt.mjs`).
+// Pluggable ESM worker verifier bridging the bundled `mt_web` worker threads
+// directly to compiled Silverfire ECDSA (`./runtime/ecdsa_mbt.mjs`).
 // Zero SharedArrayBuffer, zero signing/custody exports.
 
-import { ecdsa_verify_profile } from "../../site/ecdsa-lab/ecdsa_mbt.mjs";
+import { ecdsa_verify_profile } from "./runtime/ecdsa_mbt.mjs";
 
 const UTF8_ENCODER = new TextEncoder();
 

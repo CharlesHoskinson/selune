@@ -476,3 +476,34 @@ int32_t fb_exec_argv(
   free(argv);
   return 0;
 }
+
+int32_t fb_getenv(
+    const uint8_t *name_buf,
+    int32_t name_len,
+    uint8_t *out_buf,
+    int32_t out_cap) {
+  if (!name_buf || name_len <= 0 || !out_buf || out_cap <= 0) {
+    return 0;
+  }
+  char *name = fb_copy_cstr(name_buf, name_len);
+  if (!name) return 0;
+  const char *val = getenv(name);
+  free(name);
+  if (!val || val[0] == '\0') return 0;
+  size_t len = strlen(val);
+  if (len > (size_t)out_cap) len = (size_t)out_cap;
+  memcpy(out_buf, val, len);
+  return (int32_t)len;
+}
+
+int32_t fb_dir_is_writable(const uint8_t *path_buf, int32_t path_len) {
+  char *path = fb_copy_cstr(path_buf, path_len);
+  if (!path || path[0] == '\0') {
+    free(path);
+    return 0;
+  }
+  struct stat st;
+  int ok = (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && access(path, W_OK | X_OK) == 0) ? 1 : 0;
+  free(path);
+  return ok;
+}

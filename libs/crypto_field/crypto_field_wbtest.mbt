@@ -530,10 +530,27 @@ test "ECDSA-003 & ECDSA-004: secp256k1 Fp/Fn arithmetic, inv_ct, sqrt_opt, cross
     Ok(_) => fail("expected >= n secret scalar rejection")
   }
   let sec1 = SecretScalarSecp256k1::from_be_bytes(s_half.to_be_bytes()).unwrap()
+  let sec1_nz = SecretScalarSecp256k1::from_nonzero(s_half)
   let sec2 = SecretScalarSecp256k1::from_nonzero(s_one)
-  assert_true(sec1.ct_eq(sec1).to_bool())
+  assert_true(sec1.ct_eq(sec1_nz).to_bool())
   assert_false(sec1.ct_eq(sec2).to_bool())
-  assert_eq(sec1.to_nonzero_for_signing(), s_half)
+  assert_eq(sec1.key_material_fingerprint(), sec1_nz.key_material_fingerprint())
+  let k_sec1 = sec1.derive_rfc6979_k(@crypto_types.Digest32::zero()).unwrap()
+  let s_sec1 = SecretScalarSecp256k1::ct_sign_s(
+    k_sec1,
+    s_one,
+    sec1,
+    FnSecp256k1::zero(),
+  ).unwrap()
+  assert_eq(
+    s_sec1,
+    SecretScalarSecp256k1::ct_sign_s(
+      k_sec1,
+      s_one,
+      sec1_nz,
+      FnSecp256k1::zero(),
+    ).unwrap(),
+  )
   let picked = SecretScalarSecp256k1::ct_select(@core.Choice::true_(), sec2, sec1)
   assert_true(picked.ct_eq(sec2).to_bool())
 }
@@ -701,10 +718,22 @@ test "ECDSA-003 & ECDSA-004: P-256 CIOS Montgomery Fp/Fn arithmetic, inv_ct, sqr
     Ok(_) => fail("expected >= n P-256 secret scalar rejection")
   }
   let sec1 = SecretScalarP256::from_be_bytes(s_half.to_be_bytes()).unwrap()
+  let sec1_nz = SecretScalarP256::from_nonzero(s_half)
   let sec2 = SecretScalarP256::from_nonzero(s_one)
-  assert_true(sec1.ct_eq(sec1).to_bool())
+  assert_true(sec1.ct_eq(sec1_nz).to_bool())
   assert_false(sec1.ct_eq(sec2).to_bool())
-  assert_eq(sec1.to_nonzero_for_signing(), s_half)
+  assert_eq(sec1.key_material_fingerprint(), sec1_nz.key_material_fingerprint())
+  let k_sec1 = sec1.derive_rfc6979_k(@crypto_types.Digest32::zero()).unwrap()
+  let s_sec1 = SecretScalarP256::ct_sign_s(
+    k_sec1,
+    s_one,
+    sec1,
+    FnP256::zero(),
+  ).unwrap()
+  assert_eq(
+    s_sec1,
+    SecretScalarP256::ct_sign_s(k_sec1, s_one, sec1_nz, FnP256::zero()).unwrap(),
+  )
 }
 
 ///|
@@ -874,9 +903,9 @@ test "RUNG1: fe9_secp and fe9_p256 exact bit-equivalence vs U512/CIOS references
   for _i = 0; _i < 120; _i = _i + 1 {
     k1_edges.push(hc_rand_u256_below(rng, sp))
   }
-  let fa = fe9_zero()
-  let fb = fe9_zero()
-  let fo = fe9_zero()
+  let fa = fe9_secp_zero()
+  let fb = fe9_secp_zero()
+  let fo = fe9_secp_zero()
   let mut kb_idx = 3
   for i = 0; i < k1_edges.length(); i = i + 1 {
     let ua = k1_edges[i]
@@ -887,36 +916,39 @@ test "RUNG1: fe9_secp and fe9_p256 exact bit-equivalence vs U512/CIOS references
     }
     fe9_secp_from_u256(fa, ua)
     fe9_secp_from_u256(fb, ub)
-    assert_eq(fe9_to_u256(fa), ua)
+    assert_eq(fe9_secp_to_u256(fa), ua)
 
     // mul vs reduce_u512_mod_p_secp256k1
     let ref_mul = reduce_u512_mod_p_secp256k1(ua.mul_wide(ub)).to_u256()
     fe9_secp_mul(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), ref_mul)
+    assert_eq(fe9_secp_to_u256(fo), ref_mul)
     // Aliasing safety (out == a)
-    let fa_alias = fe9_zero()
-    fe9_copy(fa_alias, fa)
+    let fa_alias = fe9_secp_zero()
+    fe9_secp_copy(fa_alias, fa)
     fe9_secp_mul(fa_alias, fa_alias, fb)
-    assert_eq(fe9_to_u256(fa_alias), ref_mul)
+    assert_eq(fe9_secp_to_u256(fa_alias), ref_mul)
 
     // sqr vs mul(a, a)
     let ref_sqr = reduce_u512_mod_p_secp256k1(ua.square_wide()).to_u256()
     fe9_secp_sqr(fo, fa)
-    assert_eq(fe9_to_u256(fo), ref_sqr)
+    assert_eq(fe9_secp_to_u256(fo), ref_sqr)
 
     // add, sub, neg, dbl, mul_small(21)
     let pa = FpSecp256k1::from_u256_checked(ua).unwrap()
     let pb = FpSecp256k1::from_u256_checked(ub).unwrap()
     fe9_secp_add(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), pa.add(pb).to_u256())
+    assert_eq(fe9_secp_to_u256(fo), pa.add(pb).to_u256())
     fe9_secp_sub(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), pa.sub(pb).to_u256())
+    assert_eq(fe9_secp_to_u256(fo), pa.sub(pb).to_u256())
     fe9_secp_neg(fo, fa)
-    assert_eq(fe9_to_u256(fo), pa.neg().to_u256())
+    assert_eq(fe9_secp_to_u256(fo), pa.neg().to_u256())
     fe9_secp_dbl(fo, fa)
-    assert_eq(fe9_to_u256(fo), pa.add(pa).to_u256())
+    assert_eq(fe9_secp_to_u256(fo), pa.add(pa).to_u256())
     fe9_secp_mul_small(fo, fa, 21UL)
-    assert_eq(fe9_to_u256(fo), pa.mul(FpSecp256k1::from_u64(21UL)).to_u256())
+    assert_eq(
+      fe9_secp_to_u256(fo),
+      pa.mul(FpSecp256k1::from_u64(21UL)).to_u256(),
+    )
   }
 
   // Edge cases for P-256 Solinas reduction (including 2^96, 2^192, 2^224, p-1, (p-1)^2)
@@ -942,6 +974,9 @@ test "RUNG1: fe9_secp and fe9_p256 exact bit-equivalence vs U512/CIOS references
   for _i = 0; _i < 150; _i = _i + 1 {
     p256_edges.push(hc_rand_u256_below(rng, pp))
   }
+  let pfa = fe9_p256_zero()
+  let pfb = fe9_p256_zero()
+  let pfo = fe9_p256_zero()
   let mut pb_idx = 5
   for i = 0; i < p256_edges.length(); i = i + 1 {
     let ua = p256_edges[i]
@@ -952,35 +987,35 @@ test "RUNG1: fe9_secp and fe9_p256 exact bit-equivalence vs U512/CIOS references
     }
     let pa = FpP256::from_u256_checked(ua).unwrap()
     let pb = FpP256::from_u256_checked(ub).unwrap()
-    fe9_p256_from_u256(fa, ua)
-    fe9_p256_from_u256(fb, ub)
-    assert_eq(fe9_to_u256(fa), ua)
+    fe9_p256_from_u256(pfa, ua)
+    fe9_p256_from_u256(pfb, ub)
+    assert_eq(fe9_p256_to_u256(pfa), ua)
 
     // mul vs CIOS FpP256::mul
     let ref_mul = pa.mul(pb).to_u256()
-    fe9_p256_mul(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), ref_mul)
-    let fa_alias = fe9_zero()
-    fe9_copy(fa_alias, fa)
-    fe9_p256_mul(fa_alias, fa_alias, fb)
-    assert_eq(fe9_to_u256(fa_alias), ref_mul)
+    fe9_p256_mul(pfo, pfa, pfb)
+    assert_eq(fe9_p256_to_u256(pfo), ref_mul)
+    let fa_alias = fe9_p256_zero()
+    fe9_p256_copy(fa_alias, pfa)
+    fe9_p256_mul(fa_alias, fa_alias, pfb)
+    assert_eq(fe9_p256_to_u256(fa_alias), ref_mul)
 
     // sqr vs CIOS FpP256::sqr
     let ref_sqr = pa.sqr().to_u256()
-    fe9_p256_sqr(fo, fa)
-    assert_eq(fe9_to_u256(fo), ref_sqr)
+    fe9_p256_sqr(pfo, pfa)
+    assert_eq(fe9_p256_to_u256(pfo), ref_sqr)
 
     // add, sub, neg, dbl, mul3
-    fe9_p256_add(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), pa.add(pb).to_u256())
-    fe9_p256_sub(fo, fa, fb)
-    assert_eq(fe9_to_u256(fo), pa.sub(pb).to_u256())
-    fe9_p256_neg(fo, fa)
-    assert_eq(fe9_to_u256(fo), pa.neg().to_u256())
-    fe9_p256_dbl(fo, fa)
-    assert_eq(fe9_to_u256(fo), pa.add(pa).to_u256())
-    fe9_p256_mul3(fo, fa)
-    assert_eq(fe9_to_u256(fo), pa.add(pa).add(pa).to_u256())
+    fe9_p256_add(pfo, pfa, pfb)
+    assert_eq(fe9_p256_to_u256(pfo), pa.add(pb).to_u256())
+    fe9_p256_sub(pfo, pfa, pfb)
+    assert_eq(fe9_p256_to_u256(pfo), pa.sub(pb).to_u256())
+    fe9_p256_neg(pfo, pfa)
+    assert_eq(fe9_p256_to_u256(pfo), pa.neg().to_u256())
+    fe9_p256_dbl(pfo, pfa)
+    assert_eq(fe9_p256_to_u256(pfo), pa.add(pa).to_u256())
+    fe9_p256_mul3(pfo, pfa)
+    assert_eq(fe9_p256_to_u256(pfo), pa.add(pa).add(pa).to_u256())
   }
 }
 
@@ -1042,20 +1077,23 @@ test "RUNG1: inv_public (Binary Extended GCD) bit-identical to inv_ct on both cu
   }
 
   // Also verify fe9_secp_inv_public == fe9_secp_inv_ct and fe9_p256_inv_public == fe9_p256_inv_ct
-  let fa = fe9_zero()
-  let ip = fe9_zero()
-  let ic = fe9_zero()
+  let fa_k1 = fe9_secp_zero()
+  let ip_k1 = fe9_secp_zero()
+  let ic_k1 = fe9_secp_zero()
+  let fa_p2 = fe9_p256_zero()
+  let ip_p2 = fe9_p256_zero()
+  let ic_p2 = fe9_p256_zero()
   for i = 0; i < 20; i = i + 1 {
     let vk = k1_cands[i]
-    fe9_secp_from_u256(fa, vk)
-    fe9_secp_inv_public(ip, fa)
-    fe9_secp_inv_ct(ic, fa)
-    assert_eq(fe9_to_u256(ip), fe9_to_u256(ic))
+    fe9_secp_from_u256(fa_k1, vk)
+    fe9_secp_inv_public(ip_k1, fa_k1)
+    fe9_secp_inv_ct(ic_k1, fa_k1)
+    assert_eq(fe9_secp_to_u256(ip_k1), fe9_secp_to_u256(ic_k1))
     let vp = p256_cands[i]
-    fe9_p256_from_u256(fa, vp)
-    fe9_p256_inv_public(ip, fa)
-    fe9_p256_inv_ct(ic, fa)
-    assert_eq(fe9_to_u256(ip), fe9_to_u256(ic))
+    fe9_p256_from_u256(fa_p2, vp)
+    fe9_p256_inv_public(ip_p2, fa_p2)
+    fe9_p256_inv_ct(ic_p2, fa_p2)
+    assert_eq(fe9_p256_to_u256(ip_p2), fe9_p256_to_u256(ic_p2))
   }
 }
 
@@ -1066,24 +1104,38 @@ test "P0-1 & P0-2 (CAG-02/03): fe9 safe pub boundary, canonical reduction, mul_s
   let sn = secp256k1_n()
   let pn = p256_n()
 
-  // 1. Short arrays (< 9) and >29-bit limbs cleanly return None (zero native OOB UB!)
+  // 1. Short (< 9), overlong (> 9), and >29-bit limbs cleanly return None (zero native OOB UB!)
   assert_true(fe9_secp_from_raw_limbs([]) is None)
   assert_true(fe9_secp_from_raw_limbs([1UL, 2UL, 3UL]) is None)
   assert_true(fe9_secp_from_raw_limbs(FixedArray::make(8, 0UL)) is None)
   assert_true(fe9_p256_from_raw_limbs(FixedArray::make(8, 0UL)) is None)
+  assert_true(fe9_secp_from_raw_limbs(FixedArray::make(10, 0UL)) is None)
+  assert_true(fe9_p256_from_raw_limbs(FixedArray::make(10, 0UL)) is None)
   let bad_limb = FixedArray::make(9, 0UL)
   bad_limb[8] = 0x2000_0000UL // 2^29 (out of range!)
   assert_true(fe9_secp_from_raw_limbs(bad_limb) is None)
   assert_true(fe9_p256_from_raw_limbs(bad_limb) is None)
 
-  // 2. Fe9Table out-of-range bounds cleanly return false (zero native OOB UB!)
-  let tbl = Fe9Table::new(4)
-  let tmp = fe9_zero()
-  assert_false(tbl.load_into(-1, tmp))
-  assert_false(tbl.load_into(4, tmp))
-  assert_false(tbl.store_from(-1, tmp))
-  assert_false(tbl.store_from(4, tmp))
-  assert_false(Fe9Table::ct_lookup_comb_pair(tbl, tbl, 0, 1UL, tmp, tmp))
+  // 2. Fe9TableSecp256k1 & Fe9TableP256 out-of-range bounds cleanly return false (zero native OOB UB!)
+  let tbl_k1 = Fe9TableSecp256k1::new(4)
+  let tmp_k1 = fe9_secp_zero()
+  assert_false(tbl_k1.load_into(-1, tmp_k1))
+  assert_false(tbl_k1.load_into(4, tmp_k1))
+  assert_false(tbl_k1.store_from(-1, tmp_k1))
+  assert_false(tbl_k1.store_from(4, tmp_k1))
+  assert_false(
+    Fe9TableSecp256k1::ct_lookup_comb_pair(tbl_k1, tbl_k1, 0, 1UL, tmp_k1, tmp_k1),
+  )
+
+  let tbl_p2 = Fe9TableP256::new(4)
+  let tmp_p2 = fe9_p256_zero()
+  assert_false(tbl_p2.load_into(-1, tmp_p2))
+  assert_false(tbl_p2.load_into(4, tmp_p2))
+  assert_false(tbl_p2.store_from(-1, tmp_p2))
+  assert_false(tbl_p2.store_from(4, tmp_p2))
+  assert_false(
+    Fe9TableP256::ct_lookup_comb_pair(tbl_p2, tbl_p2, 0, 1UL, tmp_p2, tmp_p2),
+  )
 
   // 3. Unreduced raw limbs equal to exact p and max 2^261-1 reduce canonically < p
   let p_secp_raw : FixedArray[UInt64] = [
@@ -1091,7 +1143,7 @@ test "P0-1 & P0-2 (CAG-02/03): fe9 safe pub boundary, canonical reduction, mul_s
     0x1FFF_FFFFUL, 0x1FFF_FFFFUL, 0x1FFF_FFFFUL, 0x00FF_FFFFUL,
   ]
   let reduced_p_k1 = fe9_secp_from_raw_limbs(p_secp_raw).unwrap()
-  assert_true(fe9_is_zero(reduced_p_k1))
+  assert_true(fe9_secp_is_zero(reduced_p_k1))
   assert_eq(fe9_secp_to_fp(reduced_p_k1), FpSecp256k1::zero())
 
   let p_p256_raw : FixedArray[UInt64] = [
@@ -1099,29 +1151,37 @@ test "P0-1 & P0-2 (CAG-02/03): fe9 safe pub boundary, canonical reduction, mul_s
     0x0000_0000UL, 0x0004_0000UL, 0x1FE0_0000UL, 0x00FF_FFFFUL,
   ]
   let reduced_p_p2 = fe9_p256_from_raw_limbs(p_p256_raw).unwrap()
-  assert_true(fe9_is_zero(reduced_p_p2))
+  assert_true(fe9_p256_is_zero(reduced_p_p2))
   assert_eq(fe9_p256_to_fp(reduced_p_p2), FpP256::zero())
 
-  // Maximal all-29-bit limbs (2^261 - 1) reduce cleanly < p and match BigInt
+  // Maximal all-29-bit limbs (2^261 - 1) reduce cleanly < p (l0..l7 < 2^29, l8 < 2^24) and match BigInt
   let all29 = FixedArray::make(9, 0x1FFF_FFFFUL)
   let r_k1_max = fe9_secp_from_raw_limbs(all29).unwrap()
-  assert_true(@core.ct_lt_u256(fe9_to_u256(r_k1_max), sp).to_bool())
+  assert_true(@core.ct_lt_u256(fe9_secp_to_u256(r_k1_max), sp).to_bool())
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(r_k1_max.limbs[i] <= FE9_M29)
+  }
+  assert_true(r_k1_max.limbs[8] <= FE9_M24)
   let bi_max261 = (@bigint.BigInt::from_int(1) << 261) - @bigint.BigInt::from_int(1)
-  assert_eq(u256_to_bi(fe9_to_u256(r_k1_max)), bi_max261 % u256_to_bi(sp))
+  assert_eq(u256_to_bi(fe9_secp_to_u256(r_k1_max)), bi_max261 % u256_to_bi(sp))
 
   let r_p2_max = fe9_p256_from_raw_limbs(all29).unwrap()
-  assert_true(@core.ct_lt_u256(fe9_to_u256(r_p2_max), pp).to_bool())
-  assert_eq(u256_to_bi(fe9_to_u256(r_p2_max)), bi_max261 % u256_to_bi(pp))
+  assert_true(@core.ct_lt_u256(fe9_p256_to_u256(r_p2_max), pp).to_bool())
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(r_p2_max.limbs[i] <= FE9_M29)
+  }
+  assert_true(r_p2_max.limbs[8] <= FE9_M24)
+  assert_eq(u256_to_bi(fe9_p256_to_u256(r_p2_max)), bi_max261 % u256_to_bi(pp))
 
   // fe9_secp_from_u256 & fe9_p256_from_u256 canonicalize U256 >= p
-  fe9_secp_from_u256(tmp, sp)
-  assert_true(fe9_is_zero(tmp))
-  fe9_p256_from_u256(tmp, pp)
-  assert_true(fe9_is_zero(tmp))
+  fe9_secp_from_u256(tmp_k1, sp)
+  assert_true(fe9_secp_is_zero(tmp_k1))
+  fe9_p256_from_u256(tmp_p2, pp)
+  assert_true(fe9_p256_is_zero(tmp_p2))
 
   // 4. fe9_secp_mul_small handles ALL UInt64 k (0, 64, 65, 2^35, UInt64::MAX) with zero overflow
   let pm1_u = sp.sbb(@core.U256::one(), 0UL).value
-  let pm1_fe = fe9_zero()
+  let pm1_fe = fe9_secp_zero()
   fe9_secp_from_u256(pm1_fe, pm1_u)
   let pm1_fp = FpSecp256k1::from_u256_checked(pm1_u).unwrap()
   let ks : Array[UInt64] = [
@@ -1129,16 +1189,28 @@ test "P0-1 & P0-2 (CAG-02/03): fe9 safe pub boundary, canonical reduction, mul_s
     0xFFFF_FFFF_FFFF_FFFFUL,
   ]
   for k in ks {
-    fe9_secp_mul_small(tmp, pm1_fe, k)
-    assert_eq(fe9_to_u256(tmp), pm1_fp.mul(FpSecp256k1::from_u64(k)).to_u256())
+    fe9_secp_mul_small(tmp_k1, pm1_fe, k)
+    assert_eq(
+      fe9_secp_to_u256(tmp_k1),
+      pm1_fp.mul(FpSecp256k1::from_u64(k)).to_u256(),
+    )
   }
   // Fixed branchless helpers mul3, mul8, mul21 match
-  fe9_secp_mul3(tmp, pm1_fe)
-  assert_eq(fe9_to_u256(tmp), pm1_fp.mul(FpSecp256k1::from_u64(3UL)).to_u256())
-  fe9_secp_mul8(tmp, pm1_fe)
-  assert_eq(fe9_to_u256(tmp), pm1_fp.mul(FpSecp256k1::from_u64(8UL)).to_u256())
-  fe9_secp_mul21(tmp, pm1_fe)
-  assert_eq(fe9_to_u256(tmp), pm1_fp.mul(FpSecp256k1::from_u64(21UL)).to_u256())
+  fe9_secp_mul3(tmp_k1, pm1_fe)
+  assert_eq(
+    fe9_secp_to_u256(tmp_k1),
+    pm1_fp.mul(FpSecp256k1::from_u64(3UL)).to_u256(),
+  )
+  fe9_secp_mul8(tmp_k1, pm1_fe)
+  assert_eq(
+    fe9_secp_to_u256(tmp_k1),
+    pm1_fp.mul(FpSecp256k1::from_u64(8UL)).to_u256(),
+  )
+  fe9_secp_mul21(tmp_k1, pm1_fe)
+  assert_eq(
+    fe9_secp_to_u256(tmp_k1),
+    pm1_fp.mul(FpSecp256k1::from_u64(21UL)).to_u256(),
+  )
 
   // 5. P0-2: inv_mod_odd_u256_public & fe9_*_inv_public terminate cleanly on 0, m, even m, non-coprime!
   assert_eq(inv_mod_odd_u256_public(@core.U256::zero(), sp), @core.U256::zero())
@@ -1162,59 +1234,79 @@ test "P0-1 & P0-2 (CAG-02/03): fe9 safe pub boundary, canonical reduction, mul_s
   assert_eq(inv_mod_odd_u256_public(@core.U256::one(), sp), @core.U256::one())
   assert_eq(inv_mod_odd_u256_public(pm1_u, sp), pm1_u)
   // fe9_*_inv_public on zero terminates immediately returning canonical zero
-  let inv_out = fe9_zero()
-  fe9_secp_inv_public(inv_out, fe9_zero())
-  assert_true(fe9_is_zero(inv_out))
-  fe9_p256_inv_public(inv_out, fe9_zero())
-  assert_true(fe9_is_zero(inv_out))
-  // fe9_wipe clears all limbs
-  fe9_wipe(pm1_fe)
-  assert_true(fe9_is_zero(pm1_fe))
+  let inv_out_k1 = fe9_secp_zero()
+  fe9_secp_inv_public(inv_out_k1, fe9_secp_zero())
+  assert_true(fe9_secp_is_zero(inv_out_k1))
+  let inv_out_p2 = fe9_p256_zero()
+  fe9_p256_inv_public(inv_out_p2, fe9_p256_zero())
+  assert_true(fe9_p256_is_zero(inv_out_p2))
+  // fe9_*_wipe clears all limbs
+  fe9_secp_wipe(pm1_fe)
+  assert_true(fe9_secp_is_zero(pm1_fe))
+  fe9_p256_set_u64(tmp_p2, 42UL)
+  fe9_p256_wipe(tmp_p2)
+  assert_true(fe9_p256_is_zero(tmp_p2))
 }
 
 ///|
 test "SOL-01 & LOW-01: Fe9Table allocation bounds/overflow guards and exact small-modulus inv_mod_odd_u256_public" {
-  // 1. Fe9Table::new_checked rejects negative, >max, and Int*9 overflow boundaries
-  assert_true(Fe9Table::new_checked(-1) is None)
-  assert_true(Fe9Table::new_checked(-2_147_483_648) is None)
-  assert_true(Fe9Table::new_checked(FE9_TABLE_MAX_COUNT + 1) is None)
-  assert_true(Fe9Table::new_checked(238_609_295) is None)
-  assert_true(Fe9Table::new_checked(2_147_483_647) is None)
+  // 1. Fe9TableSecp256k1 & Fe9TableP256::new_checked reject negative, >max, and Int*9 overflow boundaries
+  assert_true(Fe9TableSecp256k1::new_checked(-1) is None)
+  assert_true(Fe9TableSecp256k1::new_checked(-2_147_483_648) is None)
+  assert_true(Fe9TableSecp256k1::new_checked(FE9_TABLE_MAX_COUNT + 1) is None)
+  assert_true(Fe9TableSecp256k1::new_checked(238_609_295) is None)
+  assert_true(Fe9TableSecp256k1::new_checked(2_147_483_647) is None)
+  assert_true(Fe9TableP256::new_checked(-1) is None)
+  assert_true(Fe9TableP256::new_checked(FE9_TABLE_MAX_COUNT + 1) is None)
+  assert_true(Fe9TableP256::new_checked(238_609_295) is None)
 
   // 2. Zero and boundary valid sizes work cleanly without OOB UB
-  let t_zero = Fe9Table::new_checked(0).unwrap()
+  let t_zero = Fe9TableSecp256k1::new_checked(0).unwrap()
   assert_eq(t_zero.len(), 0)
-  let tmp = fe9_zero()
+  let tmp = fe9_secp_zero()
   assert_false(t_zero.load_into(0, tmp))
   assert_false(t_zero.store_from(0, tmp))
   assert_true(t_zero.copy_range_from(0, t_zero, 0, 0))
   assert_false(t_zero.copy_range_from(0, t_zero, 0, 1))
 
-  let t_max = Fe9Table::new_checked(FE9_TABLE_MAX_COUNT).unwrap()
+  let t_max = Fe9TableSecp256k1::new_checked(FE9_TABLE_MAX_COUNT).unwrap()
   assert_eq(t_max.len(), FE9_TABLE_MAX_COUNT)
-  let marker = fe9_zero()
-  fe9_set_u64(marker, 0x123456UL)
+  let marker = fe9_secp_zero()
+  fe9_secp_set_u64(marker, 0x123456UL)
   assert_true(t_max.store_from(FE9_TABLE_MAX_COUNT - 1, marker))
   assert_true(t_max.load_into(FE9_TABLE_MAX_COUNT - 1, tmp))
-  assert_eq(fe9_to_u256(tmp), @core.U256::from_u64(0x123456UL))
+  assert_eq(fe9_secp_to_u256(tmp), @core.U256::from_u64(0x123456UL))
   assert_false(t_max.load_into(FE9_TABLE_MAX_COUNT, tmp))
   assert_false(t_max.store_from(FE9_TABLE_MAX_COUNT, tmp))
   t_max.wipe()
 
+  let t_p2 = Fe9TableP256::new_checked(15).unwrap()
+  let tmp_p2 = fe9_p256_zero()
+  fe9_p256_set_u64(tmp_p2, 0xCAFEUL)
+  assert_true(t_p2.store_from(14, tmp_p2))
+  let out_p2 = fe9_p256_zero()
+  assert_true(t_p2.load_into(14, out_p2))
+  assert_eq(fe9_p256_to_u256(out_p2), @core.U256::from_u64(0xCAFEUL))
+  assert_true(
+    Fe9TableP256::ct_lookup_comb_pair(t_p2, t_p2, 0, 15UL, out_p2, tmp_p2),
+  )
+  assert_eq(fe9_p256_to_u256(out_p2), @core.U256::from_u64(0xCAFEUL))
+  t_p2.wipe()
+
   // 3. Overflow-attack indices on copy_range_from & ct_lookup_comb_pair fail closed (no Int wraparound!)
-  let t15 = Fe9Table::new(15)
+  let t15 = Fe9TableSecp256k1::new(15)
   assert_false(t15.copy_range_from(2_147_483_640, t15, 0, 16))
   assert_false(t15.copy_range_from(0, t15, 2_147_483_640, 16))
   assert_false(t15.copy_range_from(10, t15, 0, 2_147_483_647))
   assert_false(t15.copy_range_from(-1, t15, 0, 1))
   assert_false(t15.copy_range_from(0, t15, -1, 1))
   assert_false(t15.copy_range_from(0, t15, 0, -1))
-  assert_false(Fe9Table::ct_lookup_comb_pair(t15, t15, -1, 1UL, tmp, tmp))
-  assert_false(Fe9Table::ct_lookup_comb_pair(t15, t15, 1, 1UL, tmp, tmp))
-  assert_false(Fe9Table::ct_lookup_comb_pair(t15, t15, FE9_TABLE_MAX_COUNT, 1UL, tmp, tmp))
-  assert_false(Fe9Table::ct_lookup_comb_pair(t15, t15, 2_147_483_647, 1UL, tmp, tmp))
-  assert_false(Fe9Table::ct_lookup_comb_pair(t15, t15, 143_165_577, 1UL, tmp, tmp))
-  assert_true(Fe9Table::ct_lookup_comb_pair(t15, t15, 0, 1UL, tmp, tmp))
+  assert_false(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, -1, 1UL, tmp, tmp))
+  assert_false(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, 1, 1UL, tmp, tmp))
+  assert_false(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, FE9_TABLE_MAX_COUNT, 1UL, tmp, tmp))
+  assert_false(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, 2_147_483_647, 1UL, tmp, tmp))
+  assert_false(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, 143_165_577, 1UL, tmp, tmp))
+  assert_true(Fe9TableSecp256k1::ct_lookup_comb_pair(t15, t15, 0, 1UL, tmp, tmp))
 
   // 4. LOW-01: inv_mod_odd_u256_public handles huge 256-bit `a` on small odd moduli cleanly via exact binary remainder
   let max256 = @core.U256::from_limbs(
@@ -1261,11 +1353,591 @@ test "SOL-01 & LOW-01: Fe9Table allocation bounds/overflow guards and exact smal
 }
 
 ///|
-test "panic SOL-01: Fe9Table::new rejects negative count" {
-  let _ = Fe9Table::new(-1)
+test "panic SOL-01: Fe9TableSecp256k1::new rejects negative count" {
+  let _ = Fe9TableSecp256k1::new(-1)
 }
 
 ///|
-test "panic SOL-01: Fe9Table::new rejects oversized Int*9 overflow count" {
-  let _ = Fe9Table::new(238_609_295)
+test "panic SOL-01: Fe9TableSecp256k1::new rejects oversized Int*9 overflow count" {
+  let _ = Fe9TableSecp256k1::new(238_609_295)
+}
+
+///|
+test "panic SOL-01: Fe9TableP256::new rejects negative count" {
+  let _ = Fe9TableP256::new(-1)
+}
+
+///|
+test "Bone 4a: LowSScalarSecp256k1 & LowSScalarP256 quotient laws q(j(x))=x, j(q(s))=min(s,n-s), boundary rejection" {
+  let sn = secp256k1_n()
+  let sh = secp256k1_half_n()
+  let sh_plus1 = sh.wrapping_add(@core.U256::one())
+  let sn_minus1 = sn.sbb(@core.U256::one(), 0UL).value
+
+  // secp256k1 exact boundaries: 1, floor(n/2), floor(n/2)+1, n-1
+  let k1_one = NonZeroScalarSecp256k1::from_u256_checked(@core.U256::one()).unwrap()
+  let k1_half = NonZeroScalarSecp256k1::from_u256_checked(sh).unwrap()
+  let k1_half1 = NonZeroScalarSecp256k1::from_u256_checked(sh_plus1).unwrap()
+  let k1_nm1 = NonZeroScalarSecp256k1::from_u256_checked(sn_minus1).unwrap()
+
+  // Checked admission accepts 1 and floor(n/2), rejects 0, floor(n/2)+1, n-1, n
+  let low_k1_one = LowSScalarSecp256k1::from_nonzero_checked(k1_one).unwrap()
+  let low_k1_half = LowSScalarSecp256k1::from_nonzero_checked(k1_half).unwrap()
+  assert_true(low_k1_one.is_low_s())
+  assert_true(low_k1_half.is_low_s())
+  assert_eq(low_k1_one.as_nonzero(), k1_one)
+  assert_eq(low_k1_half.as_nonzero(), k1_half)
+  assert_true(LowSScalarSecp256k1::from_nonzero_checked(k1_half1) is None)
+  assert_true(LowSScalarSecp256k1::from_nonzero_checked(k1_nm1) is None)
+  assert_true(LowSScalarSecp256k1::from_u256_checked(@core.U256::zero()) is Err(_))
+  assert_true(LowSScalarSecp256k1::from_u256_checked(sh_plus1) is Err(_))
+  assert_true(LowSScalarSecp256k1::from_u256_checked(sn_minus1) is Err(_))
+  assert_true(LowSScalarSecp256k1::from_u256_checked(sn) is Err(_))
+  assert_eq(
+    LowSScalarSecp256k1::from_be_bytes(low_k1_half.to_be_bytes()),
+    Ok(low_k1_half),
+  )
+  assert_true(LowSScalarSecp256k1::from_be_bytes(k1_half1.to_be_bytes()) is Err(_))
+
+  // Split quotient laws: q(j(x)) = (x, false), q(s) = q(n-s), j(q(s)) = min(s, n-s)
+  let (q_one, f_one) = normalize_low_s_typed_secp256k1(low_k1_one.as_nonzero())
+  assert_eq(q_one, low_k1_one)
+  assert_false(f_one)
+  let (q_half, f_half) = normalize_low_s_typed_secp256k1(low_k1_half.as_nonzero())
+  assert_eq(q_half, low_k1_half)
+  assert_false(f_half)
+  let (q_half1, f_half1) = normalize_low_s_typed_secp256k1(k1_half1)
+  assert_eq(q_half1, low_k1_half)
+  assert_true(f_half1)
+  assert_eq(q_half1.as_nonzero(), k1_half1.neg())
+  let (q_nm1, f_nm1) = normalize_low_s_typed_secp256k1(k1_nm1)
+  assert_eq(q_nm1, low_k1_one)
+  assert_true(f_nm1)
+  assert_eq(q_nm1.as_nonzero(), k1_one)
+
+  // ct_select on LowSScalarSecp256k1
+  assert_eq(
+    LowSScalarSecp256k1::ct_select(@core.Choice::from_bit(1UL), low_k1_one, low_k1_half),
+    low_k1_one,
+  )
+  assert_eq(
+    LowSScalarSecp256k1::ct_select(@core.Choice::from_bit(0UL), low_k1_one, low_k1_half),
+    low_k1_half,
+  )
+
+  // P-256 exact boundaries: 1, floor(n/2), floor(n/2)+1, n-1
+  let pn = p256_n()
+  let ph = p256_half_n()
+  let ph_plus1 = ph.wrapping_add(@core.U256::one())
+  let pn_minus1 = pn.sbb(@core.U256::one(), 0UL).value
+  let p2_one = NonZeroScalarP256::from_u256_checked(@core.U256::one()).unwrap()
+  let p2_half = NonZeroScalarP256::from_u256_checked(ph).unwrap()
+  let p2_half1 = NonZeroScalarP256::from_u256_checked(ph_plus1).unwrap()
+  let p2_nm1 = NonZeroScalarP256::from_u256_checked(pn_minus1).unwrap()
+
+  let low_p2_one = LowSScalarP256::from_nonzero_checked(p2_one).unwrap()
+  let low_p2_half = LowSScalarP256::from_nonzero_checked(p2_half).unwrap()
+  assert_true(low_p2_one.is_low_s())
+  assert_true(low_p2_half.is_low_s())
+  assert_true(LowSScalarP256::from_nonzero_checked(p2_half1) is None)
+  assert_true(LowSScalarP256::from_nonzero_checked(p2_nm1) is None)
+  assert_true(LowSScalarP256::from_u256_checked(@core.U256::zero()) is Err(_))
+  assert_true(LowSScalarP256::from_u256_checked(ph_plus1) is Err(_))
+  assert_true(LowSScalarP256::from_u256_checked(pn) is Err(_))
+  assert_eq(
+    LowSScalarP256::from_be_bytes(low_p2_half.to_be_bytes()),
+    Ok(low_p2_half),
+  )
+  assert_true(LowSScalarP256::from_be_bytes(p2_half1.to_be_bytes()) is Err(_))
+
+  let (pq_half, pf_half) = normalize_low_s_typed_p256(low_p2_half.as_nonzero())
+  assert_eq(pq_half, low_p2_half)
+  assert_false(pf_half)
+  let (pq_half1, pf_half1) = normalize_low_s_typed_p256(p2_half1)
+  assert_eq(pq_half1, low_p2_half)
+  assert_true(pf_half1)
+  let (pq_nm1, pf_nm1) = normalize_low_s_typed_p256(p2_nm1)
+  assert_eq(pq_nm1, low_p2_one)
+  assert_true(pf_nm1)
+
+  // Randomized quotient/section laws over 80 samples per curve
+  let rng : Ref[UInt64] = { val: 0x4A00_B04E_2026_1201UL }
+  for _i = 0; _i < 80; _i = _i + 1 {
+    let uk = hc_rand_u256_below(rng, sn)
+    if !@core.ct_is_zero_u256(uk).to_bool() {
+      let s = NonZeroScalarSecp256k1::from_u256_checked(uk).unwrap()
+      let (q, was_hi) = normalize_low_s_typed_secp256k1(s)
+      assert_true(q.is_low_s())
+      assert_eq(was_hi, !is_low_s_secp256k1(s))
+      // q ∘ j = id
+      let (qj, qj_hi) = normalize_low_s_typed_secp256k1(q.as_nonzero())
+      assert_eq(qj, q)
+      assert_false(qj_hi)
+      // C_2 invariance: q(s) = q(-s)
+      let (q_neg, neg_hi) = normalize_low_s_typed_secp256k1(s.neg())
+      assert_eq(q_neg, q)
+      assert_eq(neg_hi, !was_hi)
+      // Delegation parity with legacy normalize_low_s_secp256k1
+      let (leg_s, leg_hi) = normalize_low_s_secp256k1(s)
+      assert_eq(leg_s, q.as_nonzero())
+      assert_eq(leg_hi, was_hi)
+    }
+
+    let up = hc_rand_u256_below(rng, pn)
+    if !@core.ct_is_zero_u256(up).to_bool() {
+      let s = NonZeroScalarP256::from_u256_checked(up).unwrap()
+      let (q, was_hi) = normalize_low_s_typed_p256(s)
+      assert_true(q.is_low_s())
+      assert_eq(was_hi, !is_low_s_p256(s))
+      let (qj, qj_hi) = normalize_low_s_typed_p256(q.as_nonzero())
+      assert_eq(qj, q)
+      assert_false(qj_hi)
+      let (q_neg, neg_hi) = normalize_low_s_typed_p256(s.neg())
+      assert_eq(q_neg, q)
+      assert_eq(neg_hi, !was_hi)
+      let (leg_s, leg_hi) = normalize_low_s_p256(s)
+      assert_eq(leg_s, q.as_nonzero())
+      assert_eq(leg_hi, was_hi)
+    }
+  }
+}
+
+///|
+test "Bone 5a: SecretScalar* & SecretResidue* CT arithmetic, zero-residue handling, and ct_sign_s parity" {
+  let sn = secp256k1_n()
+  let pn = p256_n()
+  let rng : Ref[UInt64] = { val: 0x5A00_B05E_2026_1201UL }
+  let one_k1_sec = SecretScalarSecp256k1::from_be_bytes(
+    @core.U256::one().to_be_bytes(),
+  ).unwrap()
+  let one_p2_sec = SecretScalarP256::from_be_bytes(
+    @core.U256::one().to_be_bytes(),
+  ).unwrap()
+
+  // secp256k1: ct_inv, ct_mul_mod_n, ct_mul_secret, ct_add_mod_n (zero & non-zero), ct_sign_s
+  for _i = 0; _i < 40; _i = _i + 1 {
+    let uk = hc_rand_u256_below(rng, sn)
+    let ud = hc_rand_u256_below(rng, sn)
+    let ur = hc_rand_u256_below(rng, sn)
+    let uz = hc_rand_u256_below(rng, sn)
+    if @core.ct_is_zero_u256(uk).to_bool() ||
+      @core.ct_is_zero_u256(ud).to_bool() ||
+      @core.ct_is_zero_u256(ur).to_bool() {
+      continue
+    }
+    let k_nz = NonZeroScalarSecp256k1::from_u256_checked(uk).unwrap()
+    let d_nz = NonZeroScalarSecp256k1::from_u256_checked(ud).unwrap()
+    let r_nz = NonZeroScalarSecp256k1::from_u256_checked(ur).unwrap()
+    let z_fn = FnSecp256k1::from_u256_checked(uz).unwrap()
+    let k_sec = SecretScalarSecp256k1::from_nonzero(k_nz)
+    let d_sec = SecretScalarSecp256k1::from_nonzero(d_nz)
+
+    // ct_inv & ct_mul_secret: k * k^{-1} == 1
+    let k_inv_sec = k_sec.ct_inv()
+    assert_true(k_sec.ct_mul_secret(k_inv_sec).ct_eq(one_k1_sec).to_bool())
+    assert_true(
+      k_inv_sec
+      .ct_eq(SecretScalarSecp256k1::from_nonzero(k_nz.inv()))
+      .to_bool(),
+    )
+
+    // ct_mul_mod_n: d * r mod n
+    let rd_sec = d_sec.ct_mul_mod_n(r_nz)
+    assert_true(
+      rd_sec
+      .ct_eq(SecretScalarSecp256k1::from_nonzero(d_nz.mul(r_nz)))
+      .to_bool(),
+    )
+
+    // ct_add_mod_n zero case: rd + (-rd) == 0 => SecretResidue reports zero & None promotion
+    let neg_rd_fn = d_nz.mul(r_nz).to_fn().neg()
+    let zero_res = rd_sec.ct_add_mod_n(neg_rd_fn)
+    assert_true(zero_res.is_zero_choice().to_bool())
+    assert_true(zero_res.ct_to_secret_scalar() is None)
+    assert_true(SecretScalarSecp256k1::ct_sign_s(k_sec, r_nz, d_sec, neg_rd_fn) is None)
+
+    // ct_add_mod_n non-zero case + ct_sign_s exact parity with reference formula
+    let expected_s = k_nz
+      .inv()
+      .to_fn()
+      .mul(z_fn.add(r_nz.to_fn().mul(d_nz.to_fn())))
+      .to_nonzero()
+    let got_s = SecretScalarSecp256k1::ct_sign_s(k_sec, r_nz, d_sec, z_fn)
+    assert_eq(got_s, expected_s)
+  }
+
+  // P-256: ct_inv, ct_mul_mod_n, ct_mul_secret, ct_add_mod_n (zero & non-zero), ct_sign_s
+  for _i = 0; _i < 40; _i = _i + 1 {
+    let uk = hc_rand_u256_below(rng, pn)
+    let ud = hc_rand_u256_below(rng, pn)
+    let ur = hc_rand_u256_below(rng, pn)
+    let uz = hc_rand_u256_below(rng, pn)
+    if @core.ct_is_zero_u256(uk).to_bool() ||
+      @core.ct_is_zero_u256(ud).to_bool() ||
+      @core.ct_is_zero_u256(ur).to_bool() {
+      continue
+    }
+    let k_nz = NonZeroScalarP256::from_u256_checked(uk).unwrap()
+    let d_nz = NonZeroScalarP256::from_u256_checked(ud).unwrap()
+    let r_nz = NonZeroScalarP256::from_u256_checked(ur).unwrap()
+    let z_fn = FnP256::from_u256_checked(uz).unwrap()
+    let k_sec = SecretScalarP256::from_nonzero(k_nz)
+    let d_sec = SecretScalarP256::from_nonzero(d_nz)
+
+    let k_inv_sec = k_sec.ct_inv()
+    assert_true(k_sec.ct_mul_secret(k_inv_sec).ct_eq(one_p2_sec).to_bool())
+    assert_true(
+      k_inv_sec.ct_eq(SecretScalarP256::from_nonzero(k_nz.inv())).to_bool(),
+    )
+
+    let rd_sec = d_sec.ct_mul_mod_n(r_nz)
+    assert_true(
+      rd_sec
+      .ct_eq(SecretScalarP256::from_nonzero(d_nz.mul(r_nz)))
+      .to_bool(),
+    )
+
+    let neg_rd_fn = d_nz.mul(r_nz).to_fn().neg()
+    let zero_res = rd_sec.ct_add_mod_n(neg_rd_fn)
+    assert_true(zero_res.is_zero_choice().to_bool())
+    assert_true(zero_res.ct_to_secret_scalar() is None)
+    assert_true(SecretScalarP256::ct_sign_s(k_sec, r_nz, d_sec, neg_rd_fn) is None)
+
+    let expected_s = k_nz
+      .inv()
+      .to_fn()
+      .mul(z_fn.add(r_nz.to_fn().mul(d_nz.to_fn())))
+      .to_nonzero()
+    let got_s = SecretScalarP256::ct_sign_s(k_sec, r_nz, d_sec, z_fn)
+    assert_eq(got_s, expected_s)
+  }
+
+  // SecretScalar*::ct_comb_lookup bounds & mask parity
+  let cx_k1 = Fe9TableSecp256k1::new(240)
+  let cy_k1 = Fe9TableSecp256k1::new(240)
+  let ox_k1 = fe9_secp_zero()
+  let oy_k1 = fe9_secp_zero()
+  let v_k1 = fe9_secp_zero()
+  fe9_secp_set_u64(v_k1, 0x1111UL)
+  assert_true(cx_k1.store_from(0, v_k1))
+  fe9_secp_set_u64(v_k1, 0x2222UL)
+  assert_true(cy_k1.store_from(0, v_k1))
+  // Scalar = 1 => phase 0, group 0 has nibble 1 (mask = all-ones); phase 1, group 0 has nibble 0 (mask = 0)
+  assert_eq(
+    one_k1_sec.ct_comb_lookup(cx_k1, cy_k1, 0, 0, ox_k1, oy_k1),
+    0xFFFF_FFFF_FFFF_FFFFUL,
+  )
+  assert_eq(fe9_secp_to_u256(ox_k1), @core.U256::from_u64(0x1111UL))
+  assert_eq(fe9_secp_to_u256(oy_k1), @core.U256::from_u64(0x2222UL))
+  assert_eq(one_k1_sec.ct_comb_lookup(cx_k1, cy_k1, 1, 0, ox_k1, oy_k1), 0UL)
+  assert_eq(one_k1_sec.ct_comb_lookup(cx_k1, cy_k1, -1, 0, ox_k1, oy_k1), 0UL)
+  assert_eq(one_k1_sec.ct_comb_lookup(cx_k1, cy_k1, 4, 0, ox_k1, oy_k1), 0UL)
+  assert_eq(one_k1_sec.ct_comb_lookup(cx_k1, cy_k1, 0, 16, ox_k1, oy_k1), 0UL)
+
+  let cx_p2 = Fe9TableP256::new(240)
+  let cy_p2 = Fe9TableP256::new(240)
+  let ox_p2 = fe9_p256_zero()
+  let oy_p2 = fe9_p256_zero()
+  let v_p2 = fe9_p256_zero()
+  fe9_p256_set_u64(v_p2, 0x3333UL)
+  assert_true(cx_p2.store_from(0, v_p2))
+  fe9_p256_set_u64(v_p2, 0x4444UL)
+  assert_true(cy_p2.store_from(0, v_p2))
+  assert_eq(
+    one_p2_sec.ct_comb_lookup(cx_p2, cy_p2, 0, 0, ox_p2, oy_p2),
+    0xFFFF_FFFF_FFFF_FFFFUL,
+  )
+  assert_eq(fe9_p256_to_u256(ox_p2), @core.U256::from_u64(0x3333UL))
+  assert_eq(fe9_p256_to_u256(oy_p2), @core.U256::from_u64(0x4444UL))
+  assert_eq(one_p2_sec.ct_comb_lookup(cx_p2, cy_p2, 1, 0, ox_p2, oy_p2), 0UL)
+}
+
+///|
+fn wb_bytes_to_hex(src : Bytes) -> String {
+  let lut = "0123456789abcdef"
+  let sb = StringBuilder(capacity=src.length() * 2)
+  for i = 0; i < src.length(); i = i + 1 {
+    let b = src[i].to_int()
+    sb.write_char(lut.get_char((b >> 4) & 0xF).unwrap())
+    sb.write_char(lut.get_char(b & 0xF).unwrap())
+  }
+  sb.to_string()
+}
+
+///|
+fn wb_digest_from_hex(hex : String) -> @crypto_types.Digest32 {
+  @crypto_types.Digest32::from_bytes(
+    @core.U256::from_hex_be(hex).unwrap().to_be_bytes(),
+  ).unwrap()
+}
+
+///|
+test "Gate 5A: SecretScalar* derive_rfc6979_k KATs (RFC 6979 A.2.5 P-256 & secp256k1) and key_material_fingerprint" {
+  // 0. Private FIPS 180-4 SHA-256 KATs (empty, "abc", 56-byte 2-block, and in-place aliasing)
+  let sha_out = FixedArray::make(32, b'\x00')
+  let empty_buf = FixedArray::make(0, b'\x00')
+  secret_sha256_fixed(empty_buf, 0, sha_out)
+  assert_eq(
+    wb_bytes_to_hex(Bytes::from_array(sha_out)),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  let abc_b = b"abc"
+  let abc_buf = FixedArray::make(3, b'\x00')
+  for i = 0; i < 3; i = i + 1 {
+    abc_buf[i] = abc_b[i]
+  }
+  secret_sha256_fixed(abc_buf, 3, sha_out)
+  assert_eq(
+    wb_bytes_to_hex(Bytes::from_array(sha_out)),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  let two_blk_b = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+  let two_blk_buf = FixedArray::make(56, b'\x00')
+  for i = 0; i < 56; i = i + 1 {
+    two_blk_buf[i] = two_blk_b[i]
+  }
+  secret_sha256_fixed(two_blk_buf, 56, sha_out)
+  assert_eq(
+    wb_bytes_to_hex(Bytes::from_array(sha_out)),
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+  )
+  // Aliasing: out == msg on 32-byte input
+  let alias_buf = FixedArray::make(32, b'\x00')
+  alias_buf[31] = b'\x01'
+  secret_sha256_fixed(alias_buf, 32, alias_buf)
+  assert_eq(
+    wb_bytes_to_hex(Bytes::from_array(alias_buf)),
+    "ec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5",
+  )
+
+  // 1. P-256 RFC 6979 §A.2.5 KATs ("sample", "test", retries 0..2, and digest >= n bits2octets)
+  let x_rfc_bytes = @core.U256::from_hex_be(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  ).unwrap().to_be_bytes()
+  let x_one_bytes = @core.U256::one().to_be_bytes()
+  let x_two_bytes = @core.U256::from_u64(2UL).to_be_bytes()
+  let dig_sample = wb_digest_from_hex(
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  )
+  let dig_test = wb_digest_from_hex(
+    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  )
+  let dig_ff = wb_digest_from_hex(
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  )
+
+  let d_p2_rfc = SecretScalarP256::from_be_bytes(x_rfc_bytes).unwrap()
+  let p256_kats : Array[(@crypto_types.Digest32, Int, String)] = [
+    // RFC 6979 A.2.5 "sample"
+    (dig_sample, 0, "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60"),
+    (dig_sample, 1, "8e83dc490bc5fc4d5992bd63cd87f254adffcb930f8a8011702a88870f638fdb"),
+    (dig_sample, 2, "7b8dc9ad8ce159abca1b9915fc1470e91d5ad2443b3032557e78f47e180ab702"),
+    // RFC 6979 A.2.5 "test"
+    (dig_test, 0, "d16b6ae827f17175e040871a1c7ec3500192c4c92677336ec2537acaee0008e0"),
+    (dig_test, 1, "ed6fc87dcb558274e84d7d3799f12f8f279c07fa5301a7cd33f0ad9866cd8ca0"),
+    (dig_test, 2, "10a9228c3b8f4976949c8375c3a49fb658c3283afe7280e492708e56c5e653df"),
+    // Digest >= order (bits2octets reduction mod p256_n)
+    (dig_ff, 0, "a2d7ccca091233c3888120593a491e2281e641361334223e6e5c3c7a217b7c8d"),
+  ]
+  for kat in p256_kats {
+    let (dig, retry, want_hex) = kat
+    let got_k = d_p2_rfc.derive_rfc6979_k(dig, retry_idx=retry).unwrap()
+    assert_eq(got_k.inner.to_hex_be(), want_hex)
+  }
+  // Default retry_idx=0 matches explicit retry_idx=0
+  assert_true(
+    d_p2_rfc
+    .derive_rfc6979_k(dig_sample)
+    .unwrap()
+    .ct_eq(d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=0).unwrap())
+    .to_bool(),
+  )
+  // Retry bounds on P-256
+  assert_eq(
+    d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    true,
+  )
+  assert_eq(
+    d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=17) is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    true,
+  )
+  assert_true(d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=16) is Ok(_))
+
+  // 2. secp256k1 RFC 6979 KATs (priv=1 "sample" retries 0..2, digest >= n retries 0..2)
+  let d_k1_one = SecretScalarSecp256k1::from_be_bytes(x_one_bytes).unwrap()
+  let secp_kats : Array[(@crypto_types.Digest32, Int, String)] = [
+    (dig_sample, 0, "0f23d7a2ba580b716ff2a03d43e26b3148eea2eb3a1fc6e7abf7cef3877b35be"),
+    (dig_sample, 1, "58156259476fb9ff5093bd38a8277da74e2e8ef3234b3558707bdc3feb46d99d"),
+    (dig_sample, 2, "690a246dcb65c9233435209a56481d30ada2119b3dd11d0ddfcd2134c54926f0"),
+    (dig_ff, 0, "71139aac71b52f7d5961915af1b30f94baf35e39b0043c33d41a57d476a8905c"),
+    (dig_ff, 1, "19cc9347ed732f3767db0ada1223abd6e4aa4a164499f28b9f373eb957054dc9"),
+    (dig_ff, 2, "5ef6c90e521ded31fae9a687d3fbbf9039816c6e77ed053290477c28547750c6"),
+  ]
+  for kat in secp_kats {
+    let (dig, retry, want_hex) = kat
+    let got_k = d_k1_one.derive_rfc6979_k(dig, retry_idx=retry).unwrap()
+    assert_eq(got_k.inner.to_hex_be(), want_hex)
+  }
+  assert_true(
+    d_k1_one
+    .derive_rfc6979_k(dig_sample)
+    .unwrap()
+    .ct_eq(d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=0).unwrap())
+    .to_bool(),
+  )
+  // Retry bounds on secp256k1
+  assert_eq(
+    d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    true,
+  )
+  assert_eq(
+    d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=17) is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    true,
+  )
+  assert_true(d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=16) is Ok(_))
+
+  // 3. key_material_fingerprint: exact SHA-256 KATs, determinism, domain separation, distinctness, cross-curve parity
+  let d_k1_rfc = SecretScalarSecp256k1::from_be_bytes(x_rfc_bytes).unwrap()
+  let d_k1_two = SecretScalarSecp256k1::from_be_bytes(x_two_bytes).unwrap()
+  let d_p2_one = SecretScalarP256::from_be_bytes(x_one_bytes).unwrap()
+  let d_p2_two = SecretScalarP256::from_be_bytes(x_two_bytes).unwrap()
+
+  let fp_k1_one = d_k1_one.key_material_fingerprint()
+  let fp_p2_one = d_p2_one.key_material_fingerprint()
+  let fp_k1_rfc = d_k1_rfc.key_material_fingerprint()
+  let fp_p2_rfc = d_p2_rfc.key_material_fingerprint()
+  let fp_k1_two = d_k1_two.key_material_fingerprint()
+  let fp_p2_two = d_p2_two.key_material_fingerprint()
+
+  assert_eq(fp_k1_one.length(), 32)
+  assert_eq(fp_p2_one.length(), 32)
+  // Exact match against independent SHA-256("silverfire.key_material_fp.v1" || 32-byte secret)
+  assert_eq(
+    wb_bytes_to_hex(fp_k1_one),
+    "4b3ea392d2fc609af8edf5bb7ed8e30f8777a885fc6ac6586a4c0dc41b550499",
+  )
+  assert_eq(
+    wb_bytes_to_hex(fp_k1_rfc),
+    "cb17f84fc6e347458bb5ea1801f8d6f3d09e3b0abde6567d0890593132d00238",
+  )
+  // Domain separation: differs from raw SHA-256(32-byte secret)
+  assert_not_eq(
+    wb_bytes_to_hex(fp_k1_one),
+    "ec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5",
+  )
+  // Determinism & cross-curve consistency for identical secret scalar bytes
+  assert_eq(fp_k1_one, d_k1_one.key_material_fingerprint())
+  assert_eq(fp_k1_one, fp_p2_one)
+  assert_eq(fp_k1_rfc, fp_p2_rfc)
+  assert_eq(fp_k1_two, fp_p2_two)
+  // Distinctness across different secrets
+  assert_not_eq(fp_k1_one, fp_k1_two)
+  assert_not_eq(fp_k1_one, fp_k1_rfc)
+  assert_not_eq(fp_p2_one, fp_p2_rfc)
+}
+
+///|
+test "Audit 01 F4 & Audit 02 INFO-1: Fe9Table overlapping forward/backward memmove copies and 64-bit secp256k1 m0inv" {
+  // 1. Audit 02 INFO-1: verify k_secp256k1_n_m0inv is exact full 64-bit -n^{-1} mod 2^64
+  let b64 = @bigint.BigInt::from_int(1) << 64
+  assert_eq(
+    (u256_to_bi(secp256k1_n()) * @bigint.BigInt::from_uint64(k_secp256k1_n_m0inv)) % b64,
+    b64 - @bigint.BigInt::from_int(1),
+  )
+  assert_eq(k_secp256k1_n_m0inv & 0xFFFF_FFFFUL, 0x5588_B13FUL)
+
+  // 2. Audit 01 F4: Fe9TableSecp256k1 overlapping backward (dst > src), forward (dst < src), same-offset, distinct-table
+  let vals_k1 : Array[@core.U256] = []
+  for i = 0; i < 8; i = i + 1 {
+    let u = @core.U256::from_limbs(
+      0x1000_0000_0000_0001UL + i.to_uint64() * 0x0101_0101UL,
+      0x2000_0000_0000_0000UL + i.to_uint64() * 0x1111UL,
+      0x3000_0000_0000_0000UL + i.to_uint64() * 0x2222UL,
+      0x0000_0000_0000_0000UL + i.to_uint64(),
+    )
+    vals_k1.push(u)
+  }
+
+  // Overlapping right shift (dst_start = 2 > src_start = 0, count = 5) on same secp256k1 table
+  let tk = Fe9TableSecp256k1::new(8)
+  let fe_k = fe9_secp_zero()
+  for i = 0; i < 8; i = i + 1 {
+    fe9_secp_from_u256(fe_k, vals_k1[i])
+    assert_true(tk.store_from(i, fe_k))
+  }
+  assert_true(tk.copy_range_from(2, tk, 0, 5))
+  // Expected slots: [0, 1, 0, 1, 2, 3, 4, 7]
+  let want_right = [0, 1, 0, 1, 2, 3, 4, 7]
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tk.load_into(i, fe_k))
+    assert_eq(fe9_secp_to_u256(fe_k), vals_k1[want_right[i]])
+  }
+
+  // Single-slot right overlap (dst_start = 1 > src_start = 0, count = 6) after reset
+  for i = 0; i < 8; i = i + 1 {
+    fe9_secp_from_u256(fe_k, vals_k1[i])
+    assert_true(tk.store_from(i, fe_k))
+  }
+  assert_true(tk.copy_range_from(1, tk, 0, 6))
+  let want_right1 = [0, 0, 1, 2, 3, 4, 5, 7]
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tk.load_into(i, fe_k))
+    assert_eq(fe9_secp_to_u256(fe_k), vals_k1[want_right1[i]])
+  }
+
+  // Overlapping left shift (dst_start = 0 < src_start = 2, count = 5) after reset
+  for i = 0; i < 8; i = i + 1 {
+    fe9_secp_from_u256(fe_k, vals_k1[i])
+    assert_true(tk.store_from(i, fe_k))
+  }
+  assert_true(tk.copy_range_from(0, tk, 2, 5))
+  let want_left = [2, 3, 4, 5, 6, 5, 6, 7]
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tk.load_into(i, fe_k))
+    assert_eq(fe9_secp_to_u256(fe_k), vals_k1[want_left[i]])
+  }
+
+  // Same-offset self-copy no-op
+  assert_true(tk.copy_range_from(2, tk, 2, 4))
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tk.load_into(i, fe_k))
+    assert_eq(fe9_secp_to_u256(fe_k), vals_k1[want_left[i]])
+  }
+
+  // Distinct-table copy with dst_start > src_start
+  let tk_dst = Fe9TableSecp256k1::new(8)
+  assert_true(tk_dst.copy_range_from(3, tk, 0, 4))
+  for i = 0; i < 4; i = i + 1 {
+    assert_true(tk_dst.load_into(3 + i, fe_k))
+    assert_eq(fe9_secp_to_u256(fe_k), vals_k1[want_left[i]])
+  }
+
+  // 3. Audit 01 F4: Fe9TableP256 overlapping backward (dst > src), forward (dst < src), same-offset
+  let tp = Fe9TableP256::new(8)
+  let fe_p = fe9_p256_zero()
+  for i = 0; i < 8; i = i + 1 {
+    fe9_p256_from_u256(fe_p, vals_k1[i])
+    assert_true(tp.store_from(i, fe_p))
+  }
+  assert_true(tp.copy_range_from(2, tp, 0, 5))
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tp.load_into(i, fe_p))
+    assert_eq(fe9_p256_to_u256(fe_p), vals_k1[want_right[i]])
+  }
+
+  for i = 0; i < 8; i = i + 1 {
+    fe9_p256_from_u256(fe_p, vals_k1[i])
+    assert_true(tp.store_from(i, fe_p))
+  }
+  assert_true(tp.copy_range_from(0, tp, 2, 5))
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tp.load_into(i, fe_p))
+    assert_eq(fe9_p256_to_u256(fe_p), vals_k1[want_left[i]])
+  }
+
+  assert_true(tp.copy_range_from(1, tp, 1, 5))
+  for i = 0; i < 8; i = i + 1 {
+    assert_true(tp.load_into(i, fe_p))
+    assert_eq(fe9_p256_to_u256(fe_p), vals_k1[want_left[i]])
+  }
 }

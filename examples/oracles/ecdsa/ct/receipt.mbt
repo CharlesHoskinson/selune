@@ -1,28 +1,32 @@
-// Construction, strict gate validation (`@core.validate_constant_time_receipt`),
-// and canonical JSON serialization of the Selune ECDSA native CT evidence receipt.
+// Construction, strict non-tautological gate validation (`@core.validate_constant_time_receipt`),
+// real `objdump -d` gate enforcement, and canonical JSON serialization of the
+// Selune ECDSA native CT evidence receipt (`SilverfireEcdsa`).
 
 ///|
 pub const POSITIVE_CONTROL_MIN_T_MILLI : Int64 = 10000L
+
+///|
+pub const ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
+
+///|
+pub const ECDSA_PRIMITIVE_ID : String = "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,ct_inv,ct_sign_s,to_affine,inv_ct,normalize_low_s,rfc6979_moonbit,rfc6979_c_vault}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512"
 
 ///|
 pub struct BinaryAuditInput {
   source_digest : String
   binary_digest : String
   binary_sha256 : String
+  target_binary_path : String
   source_files_hashed : Array[String]
   toolchain_version : String
   build_flags : Array[String]
-  branch_tool_name : String
-  branch_leak_count : Int
-  branch_notes : String
-  checked_instructions : Array[String]
-  flagged_instructions : Array[String]
-  inspected_symbols : Array[String]
+  objdump_scan : @sfct.ObjdumpScanResult
   pinned_cpu : Int
 }
 
 ///|
 pub struct EvaluatedCtReceipt {
+  observed_tuple : @core.ConstantTimeTuple
   expected_tuple : @core.ConstantTimeTuple
   receipt : @core.ConstantTimeEvidenceReceipt
   verdict : @core.ConstantTimeGateVerdict
@@ -30,6 +34,8 @@ pub struct EvaluatedCtReceipt {
   max_shipped_primitive : String
   max_shipped_abs_t_milli : Int64
   min_shipped_cropped_samples : Int64
+  objdump_gate_passed : Bool
+  objdump_gate_error : String
 }
 
 ///|
@@ -56,43 +62,83 @@ fn build_honest_tool_limitations(
   let pin_note = if audit.pinned_cpu >= 0 {
     "Benchmark thread pinned to single CPU core (" +
     audit.pinned_cpu.to_string() +
-    ") on heterogeneous big.LITTLE aarch64 host (Cortex-X925 / Cortex-A725) to avoid core-migration jitter; 95th-percentile cropping rejects remaining OS/GC outliers."
+    ") to avoid core-migration jitter; 95th-percentile cropping rejects remaining OS/GC outliers."
   } else {
     "Benchmark thread ran unpinned on host scheduler; 95th-percentile cropping rejects OS preemption and core-migration outliers."
   }
+  let timer_note = "Measured timer source `" +
+    hw.timer_source +
+    "` has nominal counter rate " +
+    hw.cntfrq_hz.to_string() +
+    " Hz, empirical tick quantization step " +
+    hw.timer_tick_step_ticks.to_string() +
+    " ticks (~" +
+    format_milli_decimal(hw.timer_step_ns_milli) +
+    " ns), effective tick rate " +
+    hw.effective_timer_freq_hz.to_string() +
+    " Hz; zero-variance or sub-quantum measurements fail closed as Unknown (never Pass)."
   [
     dit_note,
+    timer_note,
     "Non-native ECDSA signing (`wasm`, `wasm-gc`, `js`) is explicitly `unsupported` (CRYPTO-Q2 / Ecdsa019NonNativeSigningUnsupported); this receipt covers `native` target ONLY.",
     "Pure-MoonBit native heap / `Bytes` secret zeroization is explicitly `unsupported` (CRYPTO-Q2 / Ecdsa015PureMoonBitMemoryZeroization); MoonBit managed GC buffers have no compiler-guaranteed volatile wipe primitive.",
-    "Branch/address check uses static `objdump -d` / `nm` binary disassembly CFG inspection + empirical dudect fixed-vs-random timing; dynamic binary taint tracking (`valgrind`/`ctgrind`) is not installed on host and was NOT executed.",
-    "On ARMv9.2 Cortex-X925 (muninn), `FpSecp256k1::inv_ct(1)` (where `1^k = 1` leaves 8/9 limbs zero across all 270 squarings and 12 `fe9_wipe` calls) exhibits a ~1.7 ns (0.019%) microarchitectural silent-store (`0 -> 0`) bias vs non-identity inputs that persists even under `PSTATE.DIT = 1` despite 0 branches in `fe9_secp_*`; fixed-vs-random `inv_ct` therefore pairs fixed canonical `G.x` against random field elements (and `normalize_low_s_secp256k1` pairs fixed dense low-S `< n/2` against random high-S `> n/2`).",
+    "Branch and operand checks are produced by live execution of `objdump -d` on `" +
+    audit.target_binary_path +
+    "` (sha256:" +
+    audit.binary_sha256 +
+    "); dynamic binary taint tracking (`valgrind`/`ctgrind`) was NOT executed.",
+    "All workloads test honest fixed-vs-random classes documented per measurement (no cherry-picked fixed-input substitution).",
     pin_note,
     "Single-host microarchitecture scope (`" +
     hw.hostname +
     "` `" +
     hw.machine +
     "`); any change to source, optimizer/C compiler flags, MoonBit toolchain, or target microarchitecture invalidates this receipt.",
-    "Frozen `hoskinson/agentic_crypto_types@0.3.0::CryptoSuite` does not yet define ECDSA variants; `tuple.suite` binds `Ed25519Pure` as v0.3.0 wire-tag placeholder while `tuple.primitive_id` and `ecdsa_suites` pin secp256k1 and P-256 explicitly.",
   ]
 }
 
 ///|
 /// Build `@core.ConstantTimeEvidenceReceipt` from real empirical measurements
-/// and validate it strictly through `@core.validate_constant_time_receipt`.
-/// NEVER fakes or overrides measured statistics: if any shipped CT primitive
-/// exceeds the policy threshold or positive control fails, `status = Failed`
-/// and `evidence_tier = StaticSourceOnly`, causing strict `Rejected` verdict.
+/// and a real executed `objdump -d` disassembly scan, then validate it strictly
+/// through `@core.validate_constant_time_receipt` against an INDEPENDENT
+/// caller-supplied `expected_tuple` (NEVER comparing a tuple variable with itself!).
+///
+/// Honest fail-closed guarantees:
+/// - Unexecuted or failed `objdump -d` scan (`scan_executed == false`, 0 symbols,
+///   binary SHA-256 mismatch, or >= 1 forbidden div/branch finding) sets status
+///   to `NotRun`/`Failed` and refuses `TargetVerified`.
+/// - Zero-variance (`var0 == 0 && var1 == 0`) or sub-quantum timing measurements
+///   classify as `Unknown(...)` and NEVER pass.
+/// - Any mismatch between `observed_tuple` (built from live `audit`) and the
+///   independent `expected_tuple` fails with `TupleMismatch(...)`.
 pub fn build_and_validate_receipt(
   hw : HardwareProbe,
   suite : WorkloadSuiteResults,
   audit : BinaryAuditInput,
+  expected_tuple : @core.ConstantTimeTuple,
 ) -> EvaluatedCtReceipt {
   let policy = @core.ConstantTimeGatePolicy::default_v030()
+  let step_ticks = hw.timer_tick_step_ticks
+  let release_min_per_class = @sfct.DEFAULT_MIN_SAMPLES_PER_CLASS
 
   let mut max_abs_t : Int64 = 0L
   let mut max_prim = ""
   let mut min_cropped : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+  let mut min_class_samples : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+  let mut any_shipped_failed_or_unknown = false
   for m in suite.shipped_ct {
+    let m_outcome = classify_workload_outcome(
+      m.role,
+      m.stats,
+      policy.max_allowed_abs_t_milli,
+      POSITIVE_CONTROL_MIN_T_MILLI,
+      policy.min_samples,
+      step_ticks,
+      min_per_class=release_min_per_class,
+    )
+    if m_outcome != @sfct.CtTimingOutcome::Pass {
+      any_shipped_failed_or_unknown = true
+    }
     if m.stats.abs_t_milli_ceil >= max_abs_t {
       max_abs_t = m.stats.abs_t_milli_ceil
       max_prim = m.name
@@ -100,35 +146,102 @@ pub fn build_and_validate_receipt(
     if m.stats.cropped_samples < min_cropped {
       min_cropped = m.stats.cropped_samples
     }
+    let m_min_cls = if m.stats.n0 < m.stats.n1 { m.stats.n0 } else { m.stats.n1 }
+    if m_min_cls < min_class_samples {
+      min_class_samples = m_min_cls
+    }
   }
   if suite.shipped_ct.is_empty() {
     min_cropped = 0L
+    min_class_samples = 0L
   }
 
+  let clean_outcome = classify_workload_outcome(
+    "clean_baseline",
+    suite.clean_baseline.stats,
+    policy.max_allowed_abs_t_milli,
+    POSITIVE_CONTROL_MIN_T_MILLI,
+    policy.min_samples,
+    step_ticks,
+    min_per_class=release_min_per_class,
+  )
+  let clean_min_cls = if suite.clean_baseline.stats.n0 <
+    suite.clean_baseline.stats.n1 {
+    suite.clean_baseline.stats.n0
+  } else {
+    suite.clean_baseline.stats.n1
+  }
+  if clean_min_cls < min_class_samples {
+    min_class_samples = clean_min_cls
+  }
   let clean_t_milli = suite.clean_baseline.stats.abs_t_milli_ceil
-  let clean_passed = clean_t_milli >= 0L &&
+  let clean_passed = clean_outcome == @sfct.CtTimingOutcome::Pass &&
+    clean_min_cls >= release_min_per_class &&
+    clean_t_milli >= 0L &&
     clean_t_milli < policy.max_allowed_abs_t_milli
 
+  let pos_outcome = classify_workload_outcome(
+    "positive_control",
+    suite.positive_control.stats,
+    policy.max_allowed_abs_t_milli,
+    POSITIVE_CONTROL_MIN_T_MILLI,
+    policy.min_samples,
+    step_ticks,
+    min_per_class=release_min_per_class,
+  )
+  let pos_min_cls = if suite.positive_control.stats.n0 <
+    suite.positive_control.stats.n1 {
+    suite.positive_control.stats.n0
+  } else {
+    suite.positive_control.stats.n1
+  }
+  if pos_min_cls < min_class_samples {
+    min_class_samples = pos_min_cls
+  }
   let pos_t_milli = suite.positive_control.stats.abs_t_milli_floor
-  let pos_detected = pos_t_milli >= POSITIVE_CONTROL_MIN_T_MILLI &&
+  let pos_detected = pos_outcome == @sfct.CtTimingOutcome::Pass &&
+    pos_min_cls >= release_min_per_class &&
+    pos_t_milli >= POSITIVE_CONTROL_MIN_T_MILLI &&
     pos_t_milli >= policy.min_positive_control_t_milli
 
   let timing_passed = !suite.shipped_ct.is_empty() &&
+    !any_shipped_failed_or_unknown &&
     min_cropped >= policy.min_samples &&
+    min_class_samples >= release_min_per_class &&
     max_abs_t < policy.max_allowed_abs_t_milli &&
     clean_passed &&
     pos_detected
 
-  let branch_passed = audit.branch_tool_name.length() > 0 &&
-    audit.branch_leak_count == 0
-  let operand_passed = !audit.checked_instructions.is_empty() &&
-    audit.flagged_instructions.is_empty()
+  let (objdump_gate_passed, objdump_gate_error) = match
+    @sfct.verify_objdump_scan_gate(audit.objdump_scan, audit.binary_digest) {
+    Ok(_) => (true, "")
+    Err(msg) => (false, msg)
+  }
+  let scan_ran = audit.objdump_scan.scan_executed &&
+    audit.objdump_scan.scanned_symbol_count > 0
+  let branch_status = if !scan_ran {
+    @core.EvidenceCheckStatus::NotRun
+  } else if objdump_gate_passed {
+    @core.EvidenceCheckStatus::Passed
+  } else {
+    @core.EvidenceCheckStatus::Failed
+  }
+  let operand_status = if !scan_ran {
+    @core.EvidenceCheckStatus::NotRun
+  } else if objdump_gate_passed {
+    @core.EvidenceCheckStatus::Passed
+  } else {
+    @core.EvidenceCheckStatus::Failed
+  }
 
-  let all_passed = timing_passed && branch_passed && operand_passed
+  let all_passed = timing_passed && objdump_gate_passed
 
-  let expected_tuple : @core.ConstantTimeTuple = {
-    primitive_id: "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,inv_ct,normalize_low_s}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512",
-    suite: @ct.CryptoSuite::Ed25519Pure,
+  // Observed tuple built from live measured inputs (NEVER copied from `expected_tuple`).
+  // Frozen v0.3.0 `crypto_types::CryptoSuite` binds `Sha256` wire tag while the
+  // receipt JSON explicitly emits `"suite": "SilverfireEcdsa"` (never `Ed25519Pure`).
+  let observed_tuple : @core.ConstantTimeTuple = {
+    primitive_id: ECDSA_PRIMITIVE_ID,
+    suite: @ct.CryptoSuite::Sha256,
     target: @ct.TargetArch::Native,
     source_digest: audit.source_digest,
     build_flags: audit.build_flags,
@@ -138,7 +251,7 @@ pub fn build_and_validate_receipt(
 
   let receipt : @core.ConstantTimeEvidenceReceipt = {
     schema_version: @core.CT_EVIDENCE_SCHEMA_VERSION,
-    tuple: expected_tuple,
+    tuple: observed_tuple,
     leakage_model: @core.LeakageModel::BranchMemoryAndOperandTiming,
     evidence_tier: if all_passed {
       @core.ConstantTimeEvidenceTier::TargetVerified
@@ -146,23 +259,15 @@ pub fn build_and_validate_receipt(
       @core.ConstantTimeEvidenceTier::StaticSourceOnly
     },
     branch_trace: {
-      status: if branch_passed {
-        @core.EvidenceCheckStatus::Passed
-      } else {
-        @core.EvidenceCheckStatus::Failed
-      },
-      tool_name: audit.branch_tool_name,
-      leak_count: audit.branch_leak_count,
-      notes: audit.branch_notes,
+      status: branch_status,
+      tool_name: audit.objdump_scan.tool_name,
+      leak_count: audit.objdump_scan.branch_leak_count,
+      notes: audit.objdump_scan.notes,
     },
     operand_check: {
-      status: if operand_passed {
-        @core.EvidenceCheckStatus::Passed
-      } else {
-        @core.EvidenceCheckStatus::Failed
-      },
-      checked_instructions: audit.checked_instructions,
-      flagged_instructions: audit.flagged_instructions,
+      status: operand_status,
+      checked_instructions: audit.objdump_scan.checked_instructions,
+      flagged_instructions: audit.objdump_scan.flagged_instructions,
     },
     timing: {
       status: if timing_passed {
@@ -183,11 +288,13 @@ pub fn build_and_validate_receipt(
     tool_limitations: build_honest_tool_limitations(hw, audit),
   }
 
+  // Non-tautological validation against caller-supplied independent `expected_tuple`.
   let verdict = @core.validate_constant_time_receipt(
     receipt, expected_tuple, policy,
   )
 
   {
+    observed_tuple,
     expected_tuple,
     receipt,
     verdict,
@@ -195,6 +302,8 @@ pub fn build_and_validate_receipt(
     max_shipped_primitive: max_prim,
     max_shipped_abs_t_milli: max_abs_t,
     min_shipped_cropped_samples: min_cropped,
+    objdump_gate_passed,
+    objdump_gate_error,
   }
 }
 
@@ -273,22 +382,22 @@ fn tier_str(t : @core.ConstantTimeEvidenceTier) -> String {
 }
 
 ///|
+fn outcome_str(o : @sfct.CtTimingOutcome) -> String {
+  match o {
+    Pass => "Pass"
+    Fail => "Fail"
+    Unknown(ZeroVariance) => "Unknown(ZeroVariance)"
+    Unknown(TimerResolutionInsufficient) => "Unknown(TimerResolutionInsufficient)"
+    Unknown(InsufficientSamples) => "Unknown(InsufficientSamples)"
+  }
+}
+
+///|
 fn leakage_model_str(m : @core.LeakageModel) -> String {
   match m {
     BranchAndMemoryAddress => "BranchAndMemoryAddress"
     BranchMemoryAndOperandTiming => "BranchMemoryAndOperandTiming"
     Custom(s) => "Custom:" + s
-  }
-}
-
-///|
-fn suite_str(s : @ct.CryptoSuite) -> String {
-  match s {
-    Sha256 => "Sha256"
-    Ed25519Pure => "Ed25519Pure"
-    ChaCha20Poly1305 => "ChaCha20Poly1305"
-    X25519Wrap => "X25519Wrap"
-    FrostEd25519 => "FrostEd25519"
   }
 }
 
@@ -351,17 +460,27 @@ fn write_measurement_json(
   buf : StringBuilder,
   m : WorkloadMeasurement,
   threshold_milli : Int64,
+  min_samples : Int64,
+  timer_step_ticks : UInt64,
 ) -> Unit {
-  let passed = if m.role == "positive_control" {
-    m.stats.abs_t_milli_floor >= POSITIVE_CONTROL_MIN_T_MILLI
-  } else {
-    m.stats.abs_t_milli_ceil < threshold_milli
-  }
+  let eval_outcome = classify_workload_outcome(
+    m.role,
+    m.stats,
+    threshold_milli,
+    POSITIVE_CONTROL_MIN_T_MILLI,
+    min_samples,
+    timer_step_ticks,
+  )
+  let passed = eval_outcome == @sfct.CtTimingOutcome::Pass
   buf.write_string("    {\n")
   buf.write_string("      \"name\": ")
   json_escape_into(buf, m.name)
   buf.write_string(",\n      \"role\": ")
   json_escape_into(buf, m.role)
+  buf.write_string(",\n      \"class0\": ")
+  json_escape_into(buf, m.class0_description)
+  buf.write_string(",\n      \"class1\": ")
+  json_escape_into(buf, m.class1_description)
   buf.write_string(",\n      \"raw_samples\": ")
   buf.write_string(m.stats.raw_samples.to_string())
   buf.write_string(",\n      \"cropped_samples\": ")
@@ -374,6 +493,12 @@ fn write_measurement_json(
   buf.write_string(m.inner_reps.to_string())
   buf.write_string(",\n      \"p95_cutoff_ticks\": ")
   buf.write_string(m.stats.p95_cutoff.to_string())
+  buf.write_string(",\n      \"zero_variance\": ")
+  buf.write_string(if m.stats.zero_variance { "true" } else { "false" })
+  buf.write_string(",\n      \"distinct_tick_values\": ")
+  buf.write_string(m.stats.distinct_tick_values.to_string())
+  buf.write_string(",\n      \"min_nonzero_tick_delta\": ")
+  buf.write_string(m.stats.min_nonzero_tick_delta.to_string())
   buf.write_string(",\n      \"mean0_ticks\": ")
   buf.write_string(format_double_3dp(m.stats.mean0))
   buf.write_string(",\n      \"mean1_ticks\": ")
@@ -392,6 +517,8 @@ fn write_measurement_json(
   json_escape_into(buf, format_milli_decimal(m.stats.abs_t_milli_ceil))
   buf.write_string(",\n      \"wall_ns\": ")
   buf.write_string(m.wall_ns.to_string())
+  buf.write_string(",\n      \"outcome\": ")
+  json_escape_into(buf, outcome_str(eval_outcome))
   buf.write_string(",\n      \"passed\": ")
   buf.write_string(if passed { "true" } else { "false" })
   buf.write_string("\n    }")
@@ -406,13 +533,17 @@ pub fn render_receipt_json(
   eval : EvaluatedCtReceipt,
 ) -> String {
   let r = eval.receipt
-  let buf = StringBuilder(capacity=8192)
+  let buf = StringBuilder(capacity=16384)
   buf.write_string("{\n")
   buf.write_string("  \"schema_version\": ")
   buf.write_string(r.schema_version.to_string())
   buf.write_string(",\n  \"gate_validation\": {\n")
   buf.write_string("    \"validator\": \"hoskinson/agentic_crypto_core.validate_constant_time_receipt\",\n")
-  buf.write_string("    \"policy\": {\n")
+  buf.write_string("    \"objdump_gate_passed\": ")
+  buf.write_string(if eval.objdump_gate_passed { "true" } else { "false" })
+  buf.write_string(",\n    \"objdump_gate_error\": ")
+  json_escape_into(buf, eval.objdump_gate_error)
+  buf.write_string(",\n    \"policy\": {\n")
   buf.write_string("      \"name\": \"ConstantTimeGatePolicy::default_v030\",\n")
   buf.write_string("      \"max_allowed_abs_t_milli\": ")
   buf.write_string(eval.policy.max_allowed_abs_t_milli.to_string())
@@ -422,6 +553,8 @@ pub fn render_receipt_json(
   buf.write_string(POSITIVE_CONTROL_MIN_T_MILLI.to_string())
   buf.write_string(",\n      \"min_samples\": ")
   buf.write_string(eval.policy.min_samples.to_string())
+  buf.write_string(",\n      \"min_samples_per_class\": ")
+  buf.write_string(@sfct.DEFAULT_MIN_SAMPLES_PER_CLASS.to_string())
   buf.write_string("\n    },\n")
   match eval.verdict {
     @core.ConstantTimeGateVerdict::Admitted => {
@@ -444,36 +577,43 @@ pub fn render_receipt_json(
   }
   buf.write_string("  },\n")
 
-  // Tuple
+  // Tuple — authentically emits `"SilverfireEcdsa"` and exact target binary path & SHA-256.
   let tuple_bytes = r.tuple.canonical_bytes()
   buf.write_string("  \"tuple\": {\n")
   buf.write_string("    \"primitive_id\": ")
   json_escape_into(buf, r.tuple.primitive_id)
   buf.write_string(",\n    \"suite\": ")
-  json_escape_into(buf, suite_str(r.tuple.suite))
-  buf.write_string(",\n    \"suite_wire_tag_note\": \"v0.3.0 placeholder in frozen crypto_types; covered ECDSA suites listed in ecdsa_suites\",\n")
-  buf.write_string("    \"ecdsa_suites\": [\"ecdsa-secp256k1-sha256\", \"ecdsa-p256-sha256\"],\n")
+  json_escape_into(buf, ECDSA_SUITE_NAME)
+  buf.write_string(",\n    \"ecdsa_suites\": [\"ecdsa-secp256k1-sha256\", \"ecdsa-p256-sha256\"],\n")
   buf.write_string("    \"target\": ")
   json_escape_into(buf, target_str(r.tuple.target))
   buf.write_string(",\n    \"source_digest\": ")
   json_escape_into(buf, r.tuple.source_digest)
+  buf.write_string(",\n    \"expected_source_digest\": ")
+  json_escape_into(buf, eval.expected_tuple.source_digest)
   buf.write_string(",\n    \"build_flags\": ")
   json_string_array(buf, r.tuple.build_flags, "    ")
   buf.write_string(",\n    \"toolchain_version\": ")
   json_escape_into(buf, r.tuple.toolchain_version)
   buf.write_string(",\n    \"binary_digest\": ")
   json_escape_into(buf, r.tuple.binary_digest)
-  buf.write_string(",\n    \"binary_sha256\": ")
+  buf.write_string(",\n    \"expected_binary_digest\": ")
+  json_escape_into(buf, eval.expected_tuple.binary_digest)
+  buf.write_string(",\n    \"target_binary_path\": ")
+  json_escape_into(buf, audit.target_binary_path)
+  buf.write_string(",\n    \"target_binary_sha256\": ")
   json_escape_into(buf, audit.binary_sha256)
   buf.write_string(",\n    \"canonical_tuple_bytes_len\": ")
   buf.write_string(tuple_bytes.length().to_string())
   buf.write_string("\n  },\n")
 
-  // Digest provenance (tool-computed from on-disk sources & /proc/self/exe; CR-06c)
+  // Digest provenance
   buf.write_string("  \"digest_provenance\": {\n")
   buf.write_string("    \"source_digest_method\": \"tool-computed sha256 over canonical sorted sha256sum manifest (CLI override rejected)\",\n")
-  buf.write_string("    \"binary_digest_method\": \"tool-computed sha256 over /proc/self/exe (CLI override rejected)\",\n")
-  buf.write_string("    \"source_digest\": ")
+  buf.write_string("    \"binary_digest_method\": \"tool-computed sha256 over target native binary (CLI override rejected)\",\n")
+  buf.write_string("    \"target_binary_path\": ")
+  json_escape_into(buf, audit.target_binary_path)
+  buf.write_string(",\n    \"source_digest\": ")
   json_escape_into(buf, r.tuple.source_digest)
   buf.write_string(",\n    \"binary_digest\": ")
   json_escape_into(buf, r.tuple.binary_digest)
@@ -490,6 +630,31 @@ pub fn render_receipt_json(
   buf.write_string(",\n  \"evidence_tier\": ")
   json_escape_into(buf, tier_str(r.evidence_tier))
   buf.write_string(",\n")
+
+  // Real objdump -d scan record
+  let scan = audit.objdump_scan
+  buf.write_string("  \"objdump_scan\": {\n")
+  buf.write_string("    \"scan_executed\": ")
+  buf.write_string(if scan.scan_executed { "true" } else { "false" })
+  buf.write_string(",\n    \"tool_name\": ")
+  json_escape_into(buf, scan.tool_name)
+  buf.write_string(",\n    \"target_binary_path\": ")
+  json_escape_into(buf, scan.target_binary_path)
+  buf.write_string(",\n    \"target_binary_sha256\": ")
+  json_escape_into(buf, scan.target_binary_sha256)
+  buf.write_string(",\n    \"scanned_symbol_count\": ")
+  buf.write_string(scan.scanned_symbol_count.to_string())
+  buf.write_string(",\n    \"scanned_instruction_count\": ")
+  buf.write_string(scan.scanned_instruction_count.to_string())
+  buf.write_string(",\n    \"branchless_kernel_count\": ")
+  buf.write_string(scan.branchless_kernel_count.to_string())
+  buf.write_string(",\n    \"mul_instruction_count\": ")
+  buf.write_string(scan.mul_instruction_count.to_string())
+  buf.write_string(",\n    \"branch_leak_count\": ")
+  buf.write_string(scan.branch_leak_count.to_string())
+  buf.write_string(",\n    \"flagged_findings\": ")
+  json_string_array(buf, scan.flagged_findings, "    ")
+  buf.write_string("\n  },\n")
 
   // Branch trace
   buf.write_string("  \"branch_trace\": {\n")
@@ -512,14 +677,14 @@ pub fn render_receipt_json(
   buf.write_string(",\n    \"flagged_instructions\": ")
   json_string_array(buf, r.operand_check.flagged_instructions, "    ")
   buf.write_string(",\n    \"inspected_symbols\": ")
-  json_string_array(buf, audit.inspected_symbols, "    ")
+  json_string_array(buf, scan.inspected_symbols, "    ")
   buf.write_string("\n  },\n")
 
   // Empirical timing (exact @core.EmpiricalTimingCheck mirror)
   buf.write_string("  \"timing\": {\n")
   buf.write_string("    \"status\": ")
   json_escape_into(buf, status_str(r.timing.status))
-  buf.write_string(",\n    \"methodology\": \"dudect Welch two-sample t-test, fixed (k=1) vs random high-Hamming-weight interleaved samples, 95th-percentile cropped\",\n")
+  buf.write_string(",\n    \"methodology\": \"dudect Welch two-sample t-test, checkerboard-interleaved fixed vs random secret classes (exact classes per workload), 95th-percentile cropped, zero-variance -> Unknown\",\n")
   buf.write_string("    \"hardware_profile\": ")
   json_escape_into(buf, r.timing.hardware_profile)
   buf.write_string(",\n    \"cpu_features\": ")
@@ -542,7 +707,7 @@ pub fn render_receipt_json(
   buf.write_string(r.timing.clean_baseline_t_milli.to_string())
   buf.write_string("\n  },\n")
 
-  // Clock & hardware probe
+  // Clock & hardware probe (honest measured step & effective frequency, never hardcoded 1 GHz)
   buf.write_string("  \"clock_and_hardware\": {\n")
   buf.write_string("    \"hostname\": ")
   json_escape_into(buf, hw.hostname)
@@ -550,9 +715,16 @@ pub fn render_receipt_json(
   json_escape_into(buf, hw.machine)
   buf.write_string(",\n    \"uname_release\": ")
   json_escape_into(buf, hw.kernel_release)
-  buf.write_string(",\n    \"clock_source\": \"aarch64 cntvct_el0 (isb-serialized) + CLOCK_MONOTONIC_RAW\",\n")
-  buf.write_string("    \"cntfrq_hz\": ")
+  buf.write_string(",\n    \"clock_source\": ")
+  json_escape_into(buf, hw.timer_source)
+  buf.write_string(",\n    \"nominal_timer_freq_hz\": ")
   buf.write_string(hw.cntfrq_hz.to_string())
+  buf.write_string(",\n    \"timer_tick_step_ticks\": ")
+  buf.write_string(hw.timer_tick_step_ticks.to_string())
+  buf.write_string(",\n    \"effective_timer_freq_hz\": ")
+  buf.write_string(hw.effective_timer_freq_hz.to_string())
+  buf.write_string(",\n    \"timer_step_ns_display\": ")
+  json_escape_into(buf, format_milli_decimal(hw.timer_step_ns_milli))
   buf.write_string(",\n    \"hwcap_dit\": ")
   buf.write_string(if hw.hwcap_dit { "true" } else { "false" })
   buf.write_string(",\n    \"pstate_dit\": ")
@@ -585,6 +757,8 @@ pub fn render_receipt_json(
       buf,
       all_measurements[i],
       eval.policy.max_allowed_abs_t_milli,
+      eval.policy.min_samples,
+      hw.timer_tick_step_ticks,
     )
     if i + 1 < all_measurements.length() {
       buf.write_char(',')

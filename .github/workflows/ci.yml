@@ -23,12 +23,17 @@ jobs:
   core-tests-and-mars:
     name: Toolchain, Unit/Integration Tests & MARS Release Audit
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Configure git identity for test suites
+        run: |
+          git config --global user.name "Selune CI"
+          git config --global user.email "selune-ci@example.invalid"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -38,7 +43,36 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bubblewrap clang sqlite3 z3
+          sudo apt-get install -y bubblewrap clang sqlite3 unzip
+
+      - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
+        run: |
+          set -euo pipefail
+          Z3_ZIP="$(mktemp -t z3.XXXXXX.zip)"
+          CVC5_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
+          curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-x64-glibc-2.39.zip" -o "${Z3_ZIP}"
+          sudo unzip -qo -j "${Z3_ZIP}" "z3-5.3.3-x64-glibc-2.39/bin/z3" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/z3
+          curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" -o "${CVC5_ZIP}"
+          sudo unzip -qo -j "${CVC5_ZIP}" "cvc5-Linux-x86_64-static/bin/cvc5" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/cvc5
+          rm -f "${Z3_ZIP:?}" "${CVC5_ZIP:?}"
+          z3 --version
+          cvc5 --version | head -n 1
+
+      - name: Install pinned Quint CLI (0.35.0)
+        run: |
+          npm install -g @informalsystems/quint@0.35.0
+          quint --version
+
+      - name: Install elan and pinned Lean 4 toolchain
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "${HOME}/.elan/bin" >> "${GITHUB_PATH}"
+          LEAN_TC="$(cat spec/lean-toolchain)"
+          "${HOME}/.elan/bin/elan" toolchain install "${LEAN_TC}"
+          "${HOME}/.elan/bin/elan" default "${LEAN_TC}"
 
       - name: Install MoonBit toolchain
         run: |
@@ -46,8 +80,32 @@ jobs:
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
           "${HOME}/.moon/bin/moon" update
 
-      - name: MoonBit toolchain check
-        run: ./bin/selune doctor
+      - name: Toolchain and sandbox capability preflight
+        run: |
+          set -euo pipefail
+          ./bin/selune doctor
+          z3 --version
+          cvc5 --version | head -n 1
+          quint --version
+          lean --version
+          bwrap --unshare-all --unshare-net --die-with-parent --new-session \
+            --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin \
+            --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 \
+            --proc /proc --dev /dev --tmpfs /tmp -- /usr/bin/true
+
+      - name: Build selune_mcw native worker binary
+        run: |
+          set -euo pipefail
+          (cd libs/silverfire_mt && moon build --target native --release --deny-warn cmd/selune_mcw)
+          MCW_BIN="${GITHUB_WORKSPACE}/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+          if [ ! -x "${MCW_BIN}" ]; then
+            MCW_BIN="${GITHUB_WORKSPACE}/libs/silverfire_mt/_build/native/release/build/cmd/selune_mcw/selune_mcw.exe"
+          fi
+          test -x "${MCW_BIN}"
+          echo "SELUNE_MCW_BIN=${MCW_BIN}" >> "${GITHUB_ENV}"
+
+      - name: CLI exit-code propagation regression suite
+        run: ./scripts/test-selune-exit-propagation.sh
 
       - name: Unit and integration tests
         run: ./bin/selune test
@@ -66,6 +124,9 @@ jobs:
           ./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars
           ./bin/selune mars audit mars-next/examples/selune_commit_queue/obligations.mars
 
+      - name: Warden formal and hygiene release gate
+        run: ./bin/selune warden gate
+
   proofs-and-lean:
     name: MoonBit SMT Proofs & Lean 4 Spec Build
     runs-on: ubuntu-latest
@@ -73,11 +134,33 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git identity for formal suites
+        run: |
+          git config --global user.name "Selune CI"
+          git config --global user.email "selune-ci@example.invalid"
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bubblewrap clang sqlite3 z3
+          sudo apt-get install -y bubblewrap clang sqlite3 unzip
+
+      - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
+        run: |
+          set -euo pipefail
+          Z3_ZIP="$(mktemp -t z3.XXXXXX.zip)"
+          CVC5_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
+          curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-x64-glibc-2.39.zip" -o "${Z3_ZIP}"
+          sudo unzip -qo -j "${Z3_ZIP}" "z3-5.3.3-x64-glibc-2.39/bin/z3" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/z3
+          curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" -o "${CVC5_ZIP}"
+          sudo unzip -qo -j "${CVC5_ZIP}" "cvc5-Linux-x86_64-static/bin/cvc5" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/cvc5
+          rm -f "${Z3_ZIP:?}" "${CVC5_ZIP:?}"
+          z3 --version
+          cvc5 --version | head -n 1
 
       - name: Install MoonBit toolchain
         run: |
@@ -87,18 +170,46 @@ jobs:
 
       - name: Install elan and pinned Lean 4 toolchain
         run: |
+          set -euo pipefail
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "${HOME}/.elan/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.elan/bin/elan" toolchain install "$(cat spec/lean-toolchain)"
+          LEAN_TC="$(cat spec/lean-toolchain)"
+          "${HOME}/.elan/bin/elan" toolchain install "${LEAN_TC}"
+          "${HOME}/.elan/bin/elan" default "${LEAN_TC}"
+
+      - name: Formal toolchain preflight
+        run: |
+          set -euo pipefail
+          moon version --all
+          z3 --version
+          cvc5 --version | head -n 1
+          lean --version
+          clang --version | head -n 1
 
       - name: MoonBit formal proofs (moon prove)
-        run: ./bin/selune prove all
+        run: ./bin/selune prove --jobs 2 --timeout 30 all
 
       - name: MoonBit machine-integer formal proofs (prelude_proof_machine_int)
-        run: ./bin/selune prove --machine-int selunecraft
+        run: ./bin/selune prove --machine-int --jobs 2 --timeout 30 selunecraft
 
       - name: Lean 4 formal specification build
         run: ./bin/selune spec-build
+
+      - name: Mandatory Lean 4 and LLVM-IR formal bridge tests
+        env:
+          SELUNE_REQUIRE_LEAN: "1"
+        run: (cd libs/formal_bridge && moon test --target native --deny-warn)
+
+      - name: Formal bridge release manifest and replay verification
+        run: ./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json
+
+      - name: Verify v0.3.0 change MARS ledgers (--fresh)
+        run: |
+          set -euo pipefail
+          ./bin/selune mars check openspec/changes/selune-v030/obligations.mars --fresh
+          ./bin/selune mars check openspec/changes/selune-ecdsa/obligations.mars --fresh
+          ./bin/selune mars check openspec/changes/selune-cardano-ledger/obligations.mars --fresh
+          ./bin/selune mars check openspec/changes/selune-v030/verification/multicore/obligations.mars --fresh
 
   sim-mcp-wiki-site:
     name: MCP, DST Simulation, Wiki/SIM Lint & Site Verification
@@ -109,6 +220,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Configure git identity for integration suites
+        run: |
+          git config --global user.name "Selune CI"
+          git config --global user.email "selune-ci@example.invalid"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -125,6 +241,14 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
           "${HOME}/.moon/bin/moon" update
+
+      - name: Sandbox capability preflight
+        run: |
+          set -euo pipefail
+          bwrap --unshare-all --unshare-net --die-with-parent --new-session \
+            --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin \
+            --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 \
+            --proc /proc --dev /dev --tmpfs /tmp -- /usr/bin/true
 
       - name: Install official scip CLI and validate schemas + SCIP Proto3
         run: |

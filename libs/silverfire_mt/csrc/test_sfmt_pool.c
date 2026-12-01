@@ -8,7 +8,22 @@
 #include "sfmt_pool.c"
 
 #include <assert.h>
+#include <pthread.h>
 #include <stdlib.h>
+
+typedef struct {
+  const uint8_t *bin_u8;
+  int32_t bin_len;
+  int32_t fd;
+  int32_t pid;
+  int32_t rc;
+} sfmt_thread_spawn_args_t;
+
+static void *sfmt_spawn_from_ephemeral_thread(void *arg) {
+  sfmt_thread_spawn_args_t *a = (sfmt_thread_spawn_args_t *)arg;
+  a->rc = sfmt_spawn_worker(a->bin_u8, a->bin_len, 0, 0, &a->fd, &a->pid);
+  return NULL;
+}
 
 static int write_all_nb(int fd, const uint8_t *buf, int len) {
   int off = 0;
@@ -317,6 +332,101 @@ int main(int argc, char **argv) {
     assert(sfmt_pid_is_alive(pids[0]) == 0 && sfmt_pid_is_alive(pids[1]) == 0);
     assert(sfmt_count_open_fds() == fd_base);
     printf("C_TRAP_5_PASS (SIGKILL mid-stream detected rc=%d, clean reap)\n", rc);
+  }
+
+  /* Finding #20: FD-pinned exec eliminates hash/spawn path TOCTOU!
+   * Copy self to a temp executable, open its FD, UNLINK the path, then spawn from FD. */
+  {
+    char tmp_path[128];
+    snprintf(tmp_path, sizeof(tmp_path), "/tmp/sfmt_f20_toctou_%d", (int)getpid());
+    int src = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    assert(src >= 0);
+    int dst = open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0700);
+    assert(dst >= 0);
+    uint8_t cbuf[16384];
+    ssize_t cr;
+    while ((cr = read(src, cbuf, sizeof(cbuf))) > 0) {
+      ssize_t off = 0;
+      while (off < cr) {
+        ssize_t cw = write(dst, cbuf + off, (size_t)(cr - off));
+        assert(cw > 0);
+        off += cw;
+      }
+    }
+    assert(cr == 0);
+    close(src);
+    close(dst);
+
+    const uint8_t *tmp_u8 = (const uint8_t *)tmp_path;
+    int32_t tmp_len = (int32_t)strlen(tmp_path);
+    int32_t efd = sfmt_open_exec_fd(tmp_u8, tmp_len);
+    assert(efd >= 0);
+    uint8_t magic[4] = {0, 0, 0, 0};
+    assert(sfmt_read_fd_chunk(efd, 0, magic, 4) == 4);
+    assert(magic[0] == 0x7F && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F');
+    /* Unlink path BEFORE spawning: FD-pinned exec MUST still run the pinned inode! */
+    assert(unlink(tmp_path) == 0);
+    int32_t f20_fd = -1, f20_pid = -1;
+    assert(sfmt_spawn_worker_fd(efd, tmp_u8, tmp_len, 0, 0, &f20_fd, &f20_pid) == 0);
+    assert(sfmt_close_fd(efd) == 0);
+    uint8_t hdr[8];
+    assert(read_all_nb(f20_fd, hdr, 8, sfmt_monotonic_ms() + 5000) == 0);
+    int32_t got_wid = 0, got_pid = 0;
+    memcpy(&got_wid, hdr, 4);
+    memcpy(&got_pid, hdr + 4, 4);
+    assert(got_wid == 0 && got_pid == f20_pid);
+    assert(sfmt_close_fd(f20_fd) == 0);
+    assert(sfmt_kill_and_reap_group(&f20_pid, 1, f20_pid, 50) == 1);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_FINDING_20_FD_EXEC_PASS (unlinked-path TOCTOU eliminated, fd_count=%d)\n", fd_base);
+  }
+
+  /* Thread-exit worker survival + socket EOF shutdown:
+   * Spawning a worker from a short-lived thread that exits while the parent
+   * process lives MUST NOT kill the worker (no Linux PR_SET_PDEATHSIG thread
+   * coupling). Closing the parent socket MUST trigger clean EOF exit. */
+  {
+    sfmt_thread_spawn_args_t args = {bin_u8, bin_len, -1, -1, -1};
+    pthread_t tid;
+    assert(pthread_create(&tid, NULL, sfmt_spawn_from_ephemeral_thread, &args) == 0);
+    assert(pthread_join(tid, NULL) == 0);
+    assert(args.rc == 0 && args.fd >= 0 && args.pid > 0);
+
+    /* Wait briefly after the spawning thread has exited; worker must remain alive. */
+    struct timespec settle = {0, 25000000};
+    (void)nanosleep(&settle, NULL);
+    assert(sfmt_pid_is_alive(args.pid) == 1);
+
+    uint8_t hdr[8];
+    assert(read_all_nb(args.fd, hdr, 8, sfmt_monotonic_ms() + 5000) == 0);
+    int32_t got_wid = 0, got_pid = 0;
+    memcpy(&got_wid, hdr, 4);
+    memcpy(&got_pid, hdr + 4, 4);
+    assert(got_wid == 0 && got_pid == args.pid);
+
+    uint8_t msg[16], rep[16];
+    memset(msg, 0x3C, 16);
+    assert(write_all_nb(args.fd, msg, 16) == 0);
+    assert(read_all_nb(args.fd, rep, 16, sfmt_monotonic_ms() + 5000) == 0);
+    for (int k = 0; k < 16; k++) assert(rep[k] == (uint8_t)(msg[k] ^ 0x5A));
+
+    /* Close parent socket without bye frame or signal -> worker exits on EOF. */
+    assert(sfmt_close_fd(args.fd) == 0);
+    int status = 0;
+    pid_t reaped = 0;
+    int64_t wait_end = sfmt_monotonic_ms() + 2000;
+    while (sfmt_monotonic_ms() < wait_end) {
+      reaped = waitpid((pid_t)args.pid, &status, WNOHANG);
+      if (reaped == (pid_t)args.pid) break;
+      assert(reaped == 0 || (reaped < 0 && errno == EINTR));
+      struct timespec sl = {0, 2000000};
+      (void)nanosleep(&sl, NULL);
+    }
+    assert(reaped == (pid_t)args.pid);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(sfmt_pid_is_alive(args.pid) == 0);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_THREAD_EXIT_LIFETIME_PASS (worker survived spawning thread exit, exited cleanly on socket EOF)\n");
   }
 
   printf("ALL_C_ASAN_UBSAN_TRAPS_PASS\n");

@@ -384,7 +384,7 @@ pub fn render_session_brief(
   sb.write_string(log_path)
   sb.write_string(" --json` (or `--append` to append a structured tick block to `" + log_path + "`).\n")
   sb.write_string(
-    "2. Inspect all six Warden check families: zero-Python hygiene, word-boundary attribution leaks, MARS `code_pin` staleness and `drop=0` vacuity, formal proof-mirror and `.mbti` staleness, host safety (`STOP` flag, `/mnt/ai-scratch`, `/tmp`, `/dev/shm`, worktrees), and active stream liveness.\n",
+    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS `code_pin` staleness and `drop=0` vacuity, formal proof-mirror and `.mbti` staleness, cryptographic checklist & `WD-CAG-004` public API safety, `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, `/mnt/ai-scratch`, `/tmp`, `/dev/shm`, worktrees), and active stream liveness.\n",
   )
   sb.write_string(
     "3. **Immediate escalation:** Message the coordinator immediately whenever any `CRITICAL` or `HIGH` finding appears; log `MEDIUM` and `IMPROVEMENT` items cleanly in `" +

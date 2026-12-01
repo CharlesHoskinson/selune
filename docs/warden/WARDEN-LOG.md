@@ -1326,3 +1326,1014 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 - **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
 - **Liveness:** Active — `site/silverfire/silverfire.css` updated `06:21`, live browser/node verification active (`pid 68404`, `5.7%` CPU), `selune-ecdsa-prep` deliverables log `0m`. Zero stalled streams.
 - **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+## 2026-12-01T15:50:02Z — Tick 81 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`0`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1121 MiB`, `/dev/shm`=`182 MiB`
+- **Counts:** critical=`0`, high=`9`, medium=`3`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 5 non-ignored .py file(s): games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py, games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 55 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** spec/SELUNE.mars: requirements=49, witnesses=4, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+4. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/ramdisk/obligations.mars: requirements=83, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+5. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations.mars: requirements=37, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+6. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations_v2.mars: requirements=35, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+7. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** games/selunecraft/obligations.mars: requirements=102, witnesses=6, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+8. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** examples/hello-selune/obligations.mars: requirements=3, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+9. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796114542) newer than proofs/crypto/ecdsa_kernels.mbt (mtime=1796098286)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1121 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/server/handlers.mbt (mtime=1795944824) newer than libs/mcp/cmd/server/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/test_stateless/main.mbt (mtime=1795945724) newer than libs/mcp/cmd/test_stateless/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T15:55:02Z — Tick 82 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1121 MiB`, `/dev/shm`=`182 MiB`
+- **Counts:** critical=`0`, high=`9`, medium=`3`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 5 non-ignored .py file(s): games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py, games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 55 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** spec/SELUNE.mars: requirements=49, witnesses=4, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+4. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/ramdisk/obligations.mars: requirements=83, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+5. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations.mars: requirements=37, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+6. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations_v2.mars: requirements=35, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+7. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** games/selunecraft/obligations.mars: requirements=102, witnesses=6, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+8. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** examples/hello-selune/obligations.mars: requirements=3, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+9. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796114542) newer than proofs/crypto/ecdsa_kernels.mbt (mtime=1796098286)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1121 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/server/handlers.mbt (mtime=1795944824) newer than libs/mcp/cmd/server/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/test_stateless/main.mbt (mtime=1795945724) newer than libs/mcp/cmd/test_stateless/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:02:15Z — Tick 83 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`43`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1121 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`9`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 5 non-ignored .py file(s): games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py, games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 55 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** spec/SELUNE.mars: requirements=49, witnesses=4, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+4. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/ramdisk/obligations.mars: requirements=83, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+5. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations.mars: requirements=37, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+6. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations_v2.mars: requirements=35, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+7. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** games/selunecraft/obligations.mars: requirements=102, witnesses=6, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+8. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** examples/hello-selune/obligations.mars: requirements=3, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+9. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796114542) newer than proofs/crypto/ecdsa_kernels.mbt (mtime=1796098286)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1121 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/types.mbt (mtime=1796140891) newer than libs/warden/pkg.generated.mbti (mtime=1796109403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/server/handlers.mbt (mtime=1795944824) newer than libs/mcp/cmd/server/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/test_stateless/main.mbt (mtime=1795945724) newer than libs/mcp/cmd/test_stateless/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:07:24Z — Tick 84 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`74`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`9`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 5 non-ignored .py file(s): games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py, games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** games/selunecraft/obligations.mars: 21/72 stale; first=games/selunecraft/src/formal_kernels/nav_prove.mbt (line 1019, expected=bea2c5c83c30, actual=e3e1b069e687)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** spec/SELUNE.mars: requirements=49, witnesses=4, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+5. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/ramdisk/obligations.mars: requirements=83, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+6. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations.mars: requirements=37, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+7. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** libs/jenevelle/obligations_v2.mars: requirements=35, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+8. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** games/selunecraft/obligations.mars: requirements=102, witnesses=6, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+9. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** examples/hello-selune/obligations.mars: requirements=3, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/report.mbt (mtime=1796141145) newer than libs/warden/pkg.generated.mbti (mtime=1796109403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/server/handlers.mbt (mtime=1795944824) newer than libs/mcp/cmd/server/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/test_stateless/main.mbt (mtime=1795945724) newer than libs/mcp/cmd/test_stateless/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:12:29Z — Tick 85 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`108`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`182 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`8`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 5 non-ignored .py file(s): games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py, games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** games/selunecraft/obligations.mars: 21/72 stale; first=games/selunecraft/src/formal_kernels/nav_prove.mbt (line 1019, expected=bea2c5c83c30, actual=e55c8eb53143)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** games/selunecraft/obligations.mars: requirements=102, witnesses=6, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cells/commands.mbt (mtime=1796141372) newer than libs/cells/pkg.generated.mbti (mtime=1796101317)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796141409) newer than libs/warden/pkg.generated.mbti (mtime=1796109403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/validate/sandbox.mbt (mtime=1796141390) newer than libs/validate/pkg.generated.mbti (mtime=1795919704)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/ramdisk/hybrid_rag.mbt (mtime=1796141463) newer than libs/ramdisk/pkg.generated.mbti (mtime=1796096016)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/adapter/cmd/runner.mbt (mtime=1796141388) newer than libs/adapter/cmd/pkg.generated.mbti (mtime=1795937626)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/server/handlers.mbt (mtime=1795944824) newer than libs/mcp/cmd/server/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/mcp/cmd/test_stateless/main.mbt (mtime=1796141514) newer than libs/mcp/cmd/test_stateless/pkg.generated.mbti (mtime=1795939142)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:17:35Z — Tick 86 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`121`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`182 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-PY-001: Zero-Python repository policy violated**
+   - **Evidence:** 4 non-ignored .py file(s): games/selunecraft/tests/live_harness/analyze_pcm.py, games/selunecraft/tests/live_harness/preflight_host.py, games/selunecraft/tests/live_harness/self_test_analyzer.py, games/selunecraft/tests/live_harness/verdict.py
+   - **Fix:** Port or remove non-ignored .py files into pure MoonBit or move vendored trees outside tracked repository paths.
+2. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/ramdisk/anti_rot_broker_wbtest.mbt:68 (9 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** games/selunecraft/obligations.mars: 21/73 stale; first=games/selunecraft/src/formal_kernels/nav_prove.mbt (line 1119, expected=bea2c5c83c30, actual=e55c8eb53143)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cells/commands.mbt (mtime=1796141372) newer than libs/cells/pkg.generated.mbti (mtime=1796101317)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/ramdisk/hybrid_rag.mbt (mtime=1796141463) newer than libs/ramdisk/pkg.generated.mbti (mtime=1796096016)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/formal_bridge/runner_native.mbt (mtime=1796141812) newer than libs/formal_bridge/pkg.generated.mbti (mtime=1796127556)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:22:52Z — Tick 87 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`132`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`182 MiB`
+- **Counts:** critical=`0`, high=`2`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/ramdisk/anti_rot_broker_wbtest.mbt:68 (9 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** games/selunecraft/obligations.mars: 21/73 stale; first=games/selunecraft/src/formal_kernels/nav_prove.mbt (line 1119, expected=bea2c5c83c30, actual=e55c8eb53143)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T16:27:21Z — Tick 88 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`135`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`1`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/ramdisk/anti_rot_broker_wbtest.mbt:68 (9 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T16:32:41Z — Tick 89 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`145`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 54 file(s); first=libs/ramdisk/anti_rot_broker_wbtest.mbt:68 (9 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 22/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=48679a9e48d3)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142575) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796142692) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/p256.mbt (mtime=1796142700) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/reflow_svg.mbt (mtime=1796142664) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796128994)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:37:35Z — Tick 90 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`147`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 90 file(s); first=libs/mars/src/proof_receipts.mbt:798 (1 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 22/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142964) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796143049) newer than libs/warden/pkg.generated.mbti (mtime=1796141737)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796142920) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/p256.mbt (mtime=1796143035) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/reflow_svg.mbt (mtime=1796142664) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796128994)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:37:35Z — Tick 91 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`147`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`2`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 55 file(s); first=libs/validate/cmd/test_escape.mbt:291 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 22/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796143049) newer than libs/warden/pkg.generated.mbti (mtime=1796141737)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796142920) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/p256.mbt (mtime=1796143035) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/reflow_svg.mbt (mtime=1796142664) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796128994)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:42:24Z — Tick 92 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`158`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 20 file(s): README.md:877 (1 hit(s)), CONTRIBUTING.md:41 (1 hit(s)), games/selunecraft/web/main.js:2137 (1 hit(s)), games/selunecraft/src/web/save.mbt:1764 (1 hit(s)), games/selunecraft/src/web/bridge.mbt:6195 (1 hit(s)), openspec/changes/selune-v030/GOALS.json:13 (5 hit(s)), games/selunecraft/src/web/bridge_wbtest.mbt:942 (1 hit(s)), games/selunecraft/src/web/browser_host.mbt:2578 (1 hit(s)), openspec/changes/selune-v030/audit-sol-r2.md:31 (1 hit(s)), openspec/changes/selune-v030/PLAN-15-CELLS.md:10 (3 hit(s)), openspec/changes/selune-v030/audit-fable-r3.md:5 (2 hit(s)), docs/audit-governance/graphify-out/graph.json:231 (2 hit(s)), openspec/changes/selune-v030/audit-fable-r1.md:258 (1 hit(s)), openspec/changes/selune-v030/obligations.mars:1951 (1 hit(s)), games/selunecraft/src/web/world_store_idb_wbtest.mbt:1834 (2 hit(s)), openspec/changes/selune-v030/selune-v030-kg-ontology.json:134 (16 hit(s)), openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:5 (2 hit(s)), openspec/changes/selune-v030/references/FIELD-OBSERVATIONS-20261129.md:7 (5 hit(s)), openspec/changes/selune-v030/specs/dreamscape-certificate-authority/spec.md:137 (1 hit(s)), openspec/changes/selune-ramdisk-context/specs/k15-orchestration-and-context/spec.md:205 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 31/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142964) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796143060) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_p256.mbt (mtime=1796143341) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/presets.mbt (mtime=1796143190) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796128994)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:47:31Z — Tick 93 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`171`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 12 file(s): README.md:877 (1 hit(s)), openspec/changes/selune-v030/GOALS.json:13 (5 hit(s)), openspec/changes/selune-v030/audit-sol-r2.md:31 (1 hit(s)), openspec/changes/selune-v030/PLAN-15-CELLS.md:10 (3 hit(s)), openspec/changes/selune-v030/audit-fable-r3.md:5 (2 hit(s)), openspec/changes/selune-v030/audit-fable-r1.md:258 (1 hit(s)), openspec/changes/selune-v030/obligations.mars:1951 (1 hit(s)), openspec/changes/selune-v030/selune-v030-kg-ontology.json:134 (16 hit(s)), openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:5 (2 hit(s)), openspec/changes/selune-v030/references/FIELD-OBSERVATIONS-20261129.md:7 (5 hit(s)), openspec/changes/selune-v030/specs/dreamscape-certificate-authority/spec.md:137 (1 hit(s)), openspec/changes/selune-ramdisk-context/specs/k15-orchestration-and-context/spec.md:205 (2 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** games/selunecraft/obligations.mars: 9/73 stale; first=games/selunecraft/src/web/bridge.mbt (line 1120, expected=5a1149607192, actual=321bfdfbdd25)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 31/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142964) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/presets.mbt (mtime=1796143190) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796128994)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T16:52:29Z — Tick 94 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`185`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 1 file(s): README.md:877 (1 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 31/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142964) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T16:58:25Z — Tick 95 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`185`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 1 file(s): README.md:877 (1 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 31/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796142964) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T17:03:26Z — Tick 96 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`186`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 1 file(s): README.md:877 (1 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 31/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=c1f341c05597)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796143820)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T17:08:25Z — Tick 97 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`205`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 34/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+3. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796144633) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/receipt.mbt (mtime=1796144740) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796102258)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/journal.mbt (mtime=1796144875) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796143820)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt_web/kernel.mbt (mtime=1796144700) newer than libs/silverfire_mt_web/pkg.generated.mbti (mtime=1796115588)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T17:13:29Z — Tick 98 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`224`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`5`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 34/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 1/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=92e4901f7302)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796144633) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796145169) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796143820)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_ledger/types.mbt (mtime=1796145020) newer than libs/cardano_ledger/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796145206) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt_web/kernel.mbt (mtime=1796144700) newer than libs/silverfire_mt_web/pkg.generated.mbti (mtime=1796115588)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T17:18:28Z — Tick 99 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`238`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`5`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 34/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 1/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=3cbb2af367ce)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796144633) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796145438) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796143820)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_ledger/types.mbt (mtime=1796145020) newer than libs/cardano_ledger/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796145232) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796142146)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt_web/kernel.mbt (mtime=1796144700) newer than libs/silverfire_mt_web/pkg.generated.mbti (mtime=1796115588)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T17:23:35Z — Tick 100 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`250`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 36/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=be5ae8b532f8)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796144633) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796145779) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796145027)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T17:28:33Z — Tick 101 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`254`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 36/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=be5ae8b532f8)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796144604) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796144633) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796141163)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T17:36:22Z — Tick 102 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`263`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 42/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=be5ae8b532f8)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T17:48:14Z — Tick 103 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`269`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 42/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=778bee7e9dff)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=be5ae8b532f8)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T17:56:28Z — Tick 104 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`273`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=9aff4db60826)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=e3867a53fa04)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/receipt.mbt (mtime=1796147695) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796145847)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T18:02:37Z — Tick 105 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`284`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=9aff4db60826)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/journal.mbt (mtime=1796148085) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796147681)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/vault_native.mbt (mtime=1796148151) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796147681)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt_web/kernel.mbt (mtime=1796147820) newer than libs/silverfire_mt_web/pkg.generated.mbti (mtime=1796145680)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T18:07:39Z — Tick 106 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`286`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=9aff4db60826)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:12:43Z — Tick 107 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`288`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-ATTR-002: Disallowed model/brand attribution tokens detected across repository files**
+   - **Evidence:** 1 file(s): libs/crypto_ecdsa/sign_native_wbtest.mbt:2616 (1 hit(s))
+   - **Fix:** Scrub model/brand seat tokens into neutral engineering role IDs before commit.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=9aff4db60826)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:22:43Z — Tick 108 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`288`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796149270) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796148801)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T18:29:45Z — Tick 109 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`293`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror older than implementation source**
+   - **Evidence:** libs/crypto_field/fe9.mbt (mtime=1796147571) newer than proofs/crypto/mont_fe9_kernels.mbt (mtime=1796146910)
+   - **Fix:** Update proof kernels in proofs/ to match modified implementation or import proved kernels directly.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:34:51Z — Tick 110 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`296`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:39:43Z — Tick 111 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`298`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`185 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:44:58Z — Tick 112 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`298`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:53:38Z — Tick 113 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`305`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 46/54 stale; first=libs/crypto_field/secp256k1.mbt (line 393, expected=1d52a07a7a23, actual=58a498c8ca52)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 1/57 stale; first=libs/cardano_ledger/types.mbt (line 825, expected=114a3e7bc754, actual=0acbd9360869)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale MARS code_pin SHA-256 digest**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/2 stale; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=d2625b7bdef1, actual=4b61d58818fc)
+   - **Fix:** Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T18:58:31Z — Tick 114 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`310`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T19:03:34Z — Tick 115 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`313`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T19:08:29Z — Tick 116 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`313`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T19:14:12Z — Tick 117 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`220af05`, dirty=`313`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`186 MiB`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.

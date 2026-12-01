@@ -276,11 +276,11 @@ pub(all) struct ToolPaths {
 ///|
 pub fn ToolPaths::default() -> ToolPaths {
   {
-    lean_bin: "/home/hoskinson/.elan/bin/lean",
-    clang_bin: "/usr/bin/clang",
-    z3_bin: "/home/hoskinson/.local/bin/z3",
-    cvc5_bin: "/home/hoskinson/.local/bin/cvc5",
-    work_dir: "/mnt/ai-scratch/formal-bridge-work",
+    lean_bin: "lean",
+    clang_bin: "clang",
+    z3_bin: "z3",
+    cvc5_bin: "cvc5",
+    work_dir: "/tmp/formal-bridge-work",
     timeout_ms: 30000L,
   }
 }

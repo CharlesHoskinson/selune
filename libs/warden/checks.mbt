@@ -363,8 +363,41 @@ fn trim_ascii(s : String) -> String {
 }
 
 ///|
+fn normalize_rel_path(path : String) -> String {
+  if path.has_prefix("./") {
+    slice_bytes_from(path, 2)
+  } else {
+    path
+  }
+}
+
+///|
+fn to_fixed_bytes(s : String) -> FixedArray[Byte] {
+  let raw = @utf8.encode(s)
+  let out = FixedArray::make(raw.length(), b'\x00')
+  for i = 0; i < raw.length(); i = i + 1 {
+    out[i] = raw[i]
+  }
+  out
+}
+
+///|
+fn code_has_word(code : String, word : String) -> Bool {
+  find_word_boundary(to_fixed_bytes(code), to_fixed_bytes(word), 0) >= 0
+}
+
+///|
 fn path_contains_ignored_segment(path : String) -> Bool {
-  let b = ascii_lower_bytes(path)
+  let norm = normalize_rel_path(path)
+  if norm.has_prefix(".lake/") ||
+    norm.has_prefix("_build/") ||
+    norm.has_prefix(".mooncakes/") ||
+    norm.has_prefix(".git/") ||
+    norm.has_prefix("node_modules/") ||
+    norm.has_prefix("target/") {
+    return true
+  }
+  let b = ascii_lower_bytes(norm)
   let segs : Array[String] = [
     "/.lake/", "/_build/", "/.mooncakes/", "/.git/", "/node_modules/", "/target/",
   ]
@@ -374,6 +407,83 @@ fn path_contains_ignored_segment(path : String) -> Bool {
     }
   }
   false
+}
+
+///| Return true when path ends with a configured binary asset extension (case-insensitive).
+pub fn is_binary_asset_path(path : String, cfg : PolicyConfig) -> Bool {
+  let low = @utf8.decode_lossy(Bytes::from_array(ascii_lower_bytes(path)[:]))
+  for ext in cfg.binary_asset_extensions {
+    let ext_low = @utf8.decode_lossy(
+      Bytes::from_array(ascii_lower_bytes(ext)[:]),
+    )
+    if ext_low != "" && low.has_suffix(ext_low) {
+      return true
+    }
+  }
+  false
+}
+
+///| Match a normalized relative path against an exact path, directory prefix (`dir/`),
+/// or single-segment wildcard glob (`dir/prefix_*.ext`).
+fn matches_attr_pattern(norm : String, pattern : String) -> Bool {
+  if pattern == "" {
+    return false
+  }
+  if pattern.has_suffix("/") {
+    return norm.has_prefix(pattern)
+  }
+  let pb = @utf8.encode(pattern)
+  let mut star = -1
+  for i = 0; i < pb.length(); i = i + 1 {
+    if pb[i] == b'*' {
+      star = i
+      break
+    }
+  }
+  if star < 0 {
+    return norm == pattern
+  }
+  let pre = slice_ascii(pattern, 0, star)
+  let suf = slice_ascii(pattern, star + 1, pb.length())
+  let nb = @utf8.encode(norm)
+  let pre_len = star
+  let suf_len = pb.length() - star - 1
+  if nb.length() < pre_len + suf_len {
+    return false
+  }
+  if !norm.has_prefix(pre) || !norm.has_suffix(suf) {
+    return false
+  }
+  // Wildcard `*` matches within a single path component (no `/`).
+  for i = pre_len; i < nb.length() - suf_len; i = i + 1 {
+    if nb[i] == b'/' {
+      return false
+    }
+  }
+  true
+}
+
+///| Return true when path belongs to legitimate CLI adapter or harness infrastructure
+/// that is exempt from standalone `WD-ATTR-002` checks (while still checked for `WD-ATTR-001`).
+pub fn is_cli_adapter_infra_path(path : String, cfg : PolicyConfig) -> Bool {
+  let norm = normalize_rel_path(path)
+  for pat in cfg.cli_adapter_attr_prefixes {
+    if matches_attr_pattern(norm, pat) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_warden_self_path(norm : String) -> Bool {
+  norm == "libs/warden" || norm.has_prefix("libs/warden/")
+}
+
+///| Return true when path is a strict zero-tolerance deliverable where even
+/// bare vendor/CLI names are forbidden under `WD-ATTR-002`.
+pub fn is_strict_deliverable_path(path : String, cfg : PolicyConfig) -> Bool {
+  starts_with_any_prefix(normalize_rel_path(path), cfg.strict_deliverable_prefixes)
 }
 
 ///| 1. Zero-Python repository hygiene detector.
@@ -439,45 +549,142 @@ fn is_exempt_personal_surname(word : String) -> Bool {
 }
 
 ///|
-fn is_seat_or_model_context(word : String) -> Bool {
+fn is_round_token(word : String) -> Bool {
+  let b = @utf8.encode(word)
+  b.length() == 2 &&
+  (b[0] == b'r' || b[0] == b'n') &&
+  b[1] >= b'1' &&
+  b[1] <= b'9'
+}
+
+///|
+fn next_word_after_attr_sep(hay : FixedArray[Byte], after_pos : Int) -> String {
+  let hlen = hay.length()
+  let mut i = after_pos
+  while i < hlen &&
+        (
+          hay[i] == b' ' ||
+          hay[i] == b'\t' ||
+          hay[i] == b'-' ||
+          hay[i] == b'_' ||
+          hay[i] == b'.' ||
+          hay[i] == b':'
+        ) {
+    i = i + 1
+  }
+  let start = i
+  while i < hlen && (is_ascii_alpha(hay[i]) || is_ascii_digit(hay[i])) {
+    i = i + 1
+  }
+  if i <= start {
+    return ""
+  }
+  let out = FixedArray::make(i - start, b'\x00')
+  for k = start; k < i; k = k + 1 {
+    out[k - start] = hay[k]
+  }
+  @utf8.decode_lossy(Bytes::from_array(out[:]))
+}
+
+///|
+fn has_immediate_sep_then_digit(
+  hay : FixedArray[Byte],
+  tok : FixedArray[Byte],
+) -> Bool {
+  let hlen = hay.length()
+  let tlen = tok.length()
+  let mut search = 0
+  while true {
+    let p = find_word_boundary(hay, tok, search)
+    if p < 0 {
+      return false
+    }
+    let after = p + tlen
+    if after + 1 < hlen &&
+      (hay[after] == b'-' || hay[after] == b'_' || hay[after] == b' ') &&
+      is_ascii_digit(hay[after + 1]) {
+      return true
+    }
+    search = after
+  }
+  false
+}
+
+///|
+fn is_fable_seat_context(word : String) -> Bool {
+  is_round_token(word) ||
+  word == "n" ||
   word == "5" ||
-  word == "5_1" ||
-  word == "5_2" ||
-  word == "r1" ||
-  word == "r2" ||
-  word == "r3" ||
-  word == "r4" ||
   word == "seat" ||
   word == "audit" ||
   word == "auditor" ||
-  word == "spark" ||
-  word == "wonder" ||
+  word == "blinded" ||
+  word == "blocker" ||
+  word == "blockers" ||
+  word == "review" ||
+  word == "finding" ||
+  word == "findings"
+}
+
+///|
+fn is_muse_model_or_seat_context(word : String) -> Bool {
+  let tok_wonder = decode_ascii_codes([119, 111, 110, 100, 101, 114])
+  let tok_spark = decode_ascii_codes([115, 112, 97, 114, 107])
+  word == tok_wonder ||
+  word == tok_spark ||
+  is_round_token(word) ||
+  word == "seat" ||
+  word == "audit" ||
+  word == "auditor" ||
+  word == "blinded"
+}
+
+///|
+fn is_seat_or_model_context(word : String) -> Bool {
+  is_fable_seat_context(word) ||
+  is_muse_model_or_seat_context(word) ||
+  word == "5_1" ||
+  word == "5_2" ||
   word == "exec" ||
   word == "cli" ||
   word == "lane" ||
   word == "code" ||
-  word == "sonnet" ||
-  word == "opus" ||
-  word == "haiku"
+  word == decode_ascii_codes([115, 111, 110, 110, 101, 116]) ||
+  word == decode_ascii_codes([111, 112, 117, 115]) ||
+  word == decode_ascii_codes([104, 97, 105, 107, 117])
 }
 
 ///| 2. Word-boundary AI attribution & model-name leak detector.
 /// Detector signatures are assembled from ASCII byte codes so this package
 /// carries zero literal brand/model strings.
+///
+/// Classification tiers:
+/// - `WD-ATTR-001` (CRITICAL): automated AI co-author trailers — enforced everywhere outside `libs/warden/`.
+/// - `WD-ATTR-002` (HIGH, Tier 1): hard model-version, audit-seat, and authorship attribution leaks —
+///   enforced across ALL non-archival, non-adapter-infra files (including root docs, site, openspec, games).
+/// - `WD-ATTR-002` (HIGH, Tier 2): bare standalone vendor/brand/CLI tokens — strictly enforced on
+///   zero-tolerance deliverables (`libs/crypto_*`, `libs/silverfire_*`, `libs/cardano_ledger/`,
+///   `libs/formal_bridge/`, `spec/`, `proofs/`, `ffi/`, `bindings/`, `site/{silverfire,ecdsa-lab,cardano-lab,play}/`),
+///   while allowing functional external-CLI mentions in general docs and top-level site pages.
 pub fn check_ai_attribution_lines(
   path : String,
   content : String,
   cfg : PolicyConfig,
 ) -> Array[Finding] {
-  let norm = if path.has_prefix("./") {
-    slice_bytes_from(path, 2)
-  } else {
-    path
-  }
-  if starts_with_any_prefix(norm, cfg.excluded_attr_prefixes) ||
-    path_contains_ignored_segment(norm) {
+  let norm = normalize_rel_path(path)
+  if is_binary_asset_path(norm, cfg) || path_contains_ignored_segment(norm) {
     return []
   }
+  // Self-exemption for `libs/warden/` detector literals & test fixtures (Tick 3).
+  if is_warden_self_path(norm) {
+    return []
+  }
+  // `WD-ATTR-001` (co-author trailers) stays enforced everywhere outside `libs/warden/`.
+  // `WD-ATTR-002` exempts archival sources and bare external-CLI adapter infrastructure.
+  let skip_attr_002 = starts_with_any_prefix(norm, cfg.excluded_attr_prefixes) ||
+    is_cli_adapter_infra_path(norm, cfg)
+  let strict_deliverable = is_strict_deliverable_path(norm, cfg)
+
   // Trailer prefix decoded from ASCII bytes
   let coauth_pat = ascii_lower_bytes(
     decode_ascii_codes([
@@ -489,16 +696,25 @@ pub fn check_ai_attribution_lines(
   )
   let bot_pat = ascii_lower_bytes(decode_ascii_codes([98, 111, 116, 64]))
 
-  // Unconditional word-boundary brand/model tokens
+  // Brand/model tokens decoded from ASCII bytes
+  let tok_gemini = ascii_lower_bytes(
+    decode_ascii_codes([103, 101, 109, 105, 110, 105]),
+  )
+  let tok_openai = ascii_lower_bytes(
+    decode_ascii_codes([111, 112, 101, 110, 97, 105]),
+  )
+  let tok_anthropic = ascii_lower_bytes(
+    decode_ascii_codes([97, 110, 116, 104, 114, 111, 112, 105, 99]),
+  )
+  let tok_chatgpt = ascii_lower_bytes(
+    decode_ascii_codes([99, 104, 97, 116, 103, 112, 116]),
+  )
+  let tok_grok = ascii_lower_bytes(decode_ascii_codes([103, 114, 111, 107]))
+  let tok_codex = ascii_lower_bytes(
+    decode_ascii_codes([99, 111, 100, 101, 120]),
+  )
   let direct_tokens : Array[FixedArray[Byte]] = [
-    ascii_lower_bytes(decode_ascii_codes([103, 101, 109, 105, 110, 105])),
-    ascii_lower_bytes(decode_ascii_codes([111, 112, 101, 110, 97, 105])),
-    ascii_lower_bytes(
-      decode_ascii_codes([97, 110, 116, 104, 114, 111, 112, 105, 99]),
-    ),
-    ascii_lower_bytes(decode_ascii_codes([99, 104, 97, 116, 103, 112, 116])),
-    ascii_lower_bytes(decode_ascii_codes([103, 114, 111, 107])),
-    ascii_lower_bytes(decode_ascii_codes([99, 111, 100, 101, 120])),
+    tok_gemini, tok_openai, tok_anthropic, tok_chatgpt, tok_grok, tok_codex,
   ]
   // Prefix token: "gpt-" followed by digit
   let gpt_prefix = ascii_lower_bytes(decode_ascii_codes([103, 112, 116, 45]))
@@ -506,9 +722,143 @@ pub fn check_ai_attribution_lines(
   let name_guarded = ascii_lower_bytes(
     decode_ascii_codes([99, 108, 97, 117, 100, 101]),
   )
-  // Context-guarded English words (must appear in model/seat context or capitalized standalone)
+  // Model-family & seat tokens decoded from ASCII bytes
   let ctx_tok_a = ascii_lower_bytes(decode_ascii_codes([102, 97, 98, 108, 101]))
   let ctx_tok_b = ascii_lower_bytes(decode_ascii_codes([109, 117, 115, 101]))
+  let str_opus = decode_ascii_codes([111, 112, 117, 115])
+  let str_sonnet = decode_ascii_codes([115, 111, 110, 110, 101, 116])
+  let str_haiku = decode_ascii_codes([104, 97, 105, 107, 117])
+  let str_fable = decode_ascii_codes([102, 97, 98, 108, 101])
+  let str_sol = decode_ascii_codes([115, 111, 108])
+  let str_astra = decode_ascii_codes([97, 115, 116, 114, 97])
+  let str_luna = decode_ascii_codes([108, 117, 110, 97])
+  let str_neon = decode_ascii_codes([110, 101, 111, 110])
+  let str_muse = decode_ascii_codes([109, 117, 115, 101])
+  let tok_opus = ascii_lower_bytes(str_opus)
+  let tok_sol = ascii_lower_bytes(str_sol)
+  let tok_astra = ascii_lower_bytes(str_astra)
+  let tok_luna = ascii_lower_bytes(str_luna)
+  let tok_neon = ascii_lower_bytes(str_neon)
+
+  // Unconditional hard compound seat/audit markers (Tier 1)
+  let hard_compounds : Array[FixedArray[Byte]] = [
+    ascii_lower_bytes("audit-" + str_fable),
+    ascii_lower_bytes("audit:" + str_fable),
+    ascii_lower_bytes("+" + str_fable),
+    ascii_lower_bytes("audit-" + str_sol),
+    ascii_lower_bytes("audit:" + str_sol),
+    ascii_lower_bytes(str_sol + "+" + str_fable),
+    ascii_lower_bytes("audit-" + str_muse),
+    ascii_lower_bytes("audit:" + str_muse),
+    ascii_lower_bytes("pfm-" + str_muse),
+    ascii_lower_bytes(str_opus + "-authored"),
+    ascii_lower_bytes("from " + str_sol + " and "),
+    ascii_lower_bytes("by " + str_sol + " and "),
+  ]
+
+  // Authorship / generation / audit credit phrases (Tier 1 when immediately followed
+  // in the same clause by a vendor/model token, excluding `.md` instruction filenames).
+  let credit_phrases : Array[FixedArray[Byte]] = [
+    ascii_lower_bytes("generated by"),
+    ascii_lower_bytes("authored by"),
+    ascii_lower_bytes("written by"),
+    ascii_lower_bytes("reviewed by"),
+    ascii_lower_bytes("audited by"),
+    ascii_lower_bytes("created by"),
+    ascii_lower_bytes("built by"),
+    ascii_lower_bytes("produced by"),
+    ascii_lower_bytes("illustrated by"),
+    ascii_lower_bytes("designed by"),
+  ]
+  let written_for_pat = ascii_lower_bytes("written for")
+  let audit_word = ascii_lower_bytes("audit")
+  let seat_word = ascii_lower_bytes("seat")
+  let credit_vendor_tokens : Array[FixedArray[Byte]] = [
+    tok_gemini, tok_openai, tok_anthropic, tok_chatgpt, tok_grok, tok_codex,
+    ctx_tok_a, ctx_tok_b, tok_opus, tok_sol, tok_astra, tok_luna, tok_neon,
+    ascii_lower_bytes(str_sonnet),
+    ascii_lower_bytes(str_haiku),
+  ]
+
+  fn find_bytes_from(
+    hay : FixedArray[Byte],
+    needle : FixedArray[Byte],
+    start : Int,
+  ) -> Int {
+    let hlen = hay.length()
+    let nlen = needle.length()
+    if nlen == 0 || start + nlen > hlen {
+      return -1
+    }
+    for i = start; i <= hlen - nlen; i = i + 1 {
+      if bytes_match_at(hay, i, needle) {
+        return i
+      }
+    }
+    -1
+  }
+
+  fn clause_after_has_vendor(
+    low : FixedArray[Byte],
+    after_pos : Int,
+  ) -> Bool {
+    let hlen = low.length()
+    let mut end_pos = after_pos + 48
+    if end_pos > hlen {
+      end_pos = hlen
+    }
+    // Truncate clause at sentence boundaries (`. `, `;`, `|`, `\n`)
+    for k = after_pos; k < end_pos; k = k + 1 {
+      let b = low[k]
+      if b == b';' || b == b'|' {
+        end_pos = k
+        break
+      }
+      if b == b'.' && (k + 1 >= hlen || low[k + 1] == b' ' || low[k + 1] == b'\t') {
+        end_pos = k
+        break
+      }
+    }
+    if end_pos <= after_pos {
+      return false
+    }
+    let slice = FixedArray::make(end_pos - after_pos, b'\x00')
+    for k = after_pos; k < end_pos; k = k + 1 {
+      slice[k - after_pos] = low[k]
+    }
+    for vtok in credit_vendor_tokens {
+      let p = find_word_boundary(slice, vtok, 0)
+      if p >= 0 {
+        // Ignore `.md` instruction filenames right after token
+        let after_t = p + vtok.length()
+        let is_md_file = after_t + 3 <= slice.length() &&
+          slice[after_t] == b'.' &&
+          slice[after_t + 1] == b'm' &&
+          slice[after_t + 2] == b'd'
+        if !is_md_file {
+          return true
+        }
+      }
+    }
+    let mut search = 0
+    while true {
+      let p = find_word_boundary(slice, name_guarded, search)
+      if p < 0 {
+        break
+      }
+      let after_t = p + name_guarded.length()
+      let is_md_file = after_t + 3 <= slice.length() &&
+        slice[after_t] == b'.' &&
+        slice[after_t + 1] == b'm' &&
+        slice[after_t + 2] == b'd'
+      let nxt = next_word_lower(slice, after_t)
+      if !is_md_file && !is_exempt_personal_surname(nxt) {
+        return true
+      }
+      search = after_t
+    }
+    false
+  }
 
   let lines = split_lines(content)
   let mut coauth_hits = 0
@@ -522,7 +872,7 @@ pub fn check_ai_attribution_lines(
     let raw = @utf8.encode(line)
     let line_no = idx + 1
 
-    // Check automated co-author trailer
+    // Check automated co-author trailer (enforced everywhere except libs/warden/)
     if bytes_contains(low, coauth_pat) {
       let mut is_ai_trailer = bytes_contains(low, noreply_pat) ||
         bytes_contains(low, bot_pat)
@@ -545,15 +895,15 @@ pub fn check_ai_attribution_lines(
       }
     }
 
-    // Check standalone attribution leaks
-    let mut line_flagged = false
-    for tok in direct_tokens {
-      if find_word_boundary(low, tok, 0) >= 0 {
-        line_flagged = true
-      }
+    if skip_attr_002 {
+      continue
     }
-    if !line_flagged && bytes_contains(low, gpt_prefix) {
-      // Check word boundary before gpt- and digit right after
+
+    // Tier 1: Hard model-version / audit-seat / authorship attribution checks (ZERO exemptions).
+    let mut line_flagged = false
+
+    // 1a. Versioned model prefix followed by digit
+    if bytes_contains(low, gpt_prefix) {
       for pos = 0; pos <= low.length() - 5; pos = pos + 1 {
         if bytes_match_at(low, pos, gpt_prefix) {
           let left_ok = pos == 0 || !is_word_byte(low[pos - 1])
@@ -564,6 +914,18 @@ pub fn check_ai_attribution_lines(
         }
       }
     }
+
+    // 1b. Hard compound audit-seat / model markers
+    if !line_flagged {
+      for comp in hard_compounds {
+        if bytes_contains(low, comp) {
+          line_flagged = true
+          break
+        }
+      }
+    }
+
+    // 1c. Vendor token + model family or version digit
     if !line_flagged {
       let mut search = 0
       while true {
@@ -571,14 +933,48 @@ pub fn check_ai_attribution_lines(
         if p < 0 {
           break
         }
-        let nxt = next_word_lower(low, p + name_guarded.length())
-        if !is_exempt_personal_surname(nxt) {
+        let nxt = next_word_after_attr_sep(low, p + name_guarded.length())
+        if nxt == str_opus ||
+          nxt == str_fable ||
+          nxt == str_sonnet ||
+          nxt == str_haiku {
           line_flagged = true
           break
         }
         search = p + name_guarded.length()
       }
+      if !line_flagged && has_immediate_sep_then_digit(low, name_guarded) {
+        line_flagged = true
+      }
     }
+
+    // 1d. Versioned vendor tokens followed by separator + digit
+    if !line_flagged &&
+      (
+        has_immediate_sep_then_digit(low, tok_grok) ||
+        has_immediate_sep_then_digit(low, tok_gemini)
+      ) {
+      line_flagged = true
+    }
+
+    // 1e. CLI token paired with internal model codename
+    if !line_flagged {
+      let mut search = 0
+      while true {
+        let p = find_word_boundary(low, tok_codex, search)
+        if p < 0 {
+          break
+        }
+        let nxt = next_word_after_attr_sep(low, p + tok_codex.length())
+        if nxt == str_sol || nxt == str_astra || nxt == str_luna {
+          line_flagged = true
+          break
+        }
+        search = p + tok_codex.length()
+      }
+    }
+
+    // 1f. Context token A in seat/version/audit/round context
     if !line_flagged {
       let mut search = 0
       while true {
@@ -586,14 +982,16 @@ pub fn check_ai_attribution_lines(
         if p < 0 {
           break
         }
-        let nxt = next_word_lower(low, p + ctx_tok_a.length())
-        if is_seat_or_model_context(nxt) {
+        let nxt = next_word_after_attr_sep(low, p + ctx_tok_a.length())
+        if is_fable_seat_context(nxt) {
           line_flagged = true
           break
         }
         search = p + ctx_tok_a.length()
       }
     }
+
+    // 1g. Context token B in model-variant/seat/audit context
     if !line_flagged {
       let mut search = 0
       while true {
@@ -601,16 +999,127 @@ pub fn check_ai_attribution_lines(
         if p < 0 {
           break
         }
-        let nxt = next_word_lower(low, p + ctx_tok_b.length())
-        // Flag if context matches OR uppercase standalone capitalized token
-        let is_cap = p < raw.length() && raw[p] == b'M'
-        if is_seat_or_model_context(nxt) || is_cap {
+        let nxt = next_word_after_attr_sep(low, p + ctx_tok_b.length())
+        if is_muse_model_or_seat_context(nxt) {
           line_flagged = true
           break
         }
         search = p + ctx_tok_b.length()
       }
     }
+
+    // 1h. Model-tier token paired with version digit or seat/audit context
+    if !line_flagged {
+      let mut search = 0
+      while true {
+        let p = find_word_boundary(low, tok_opus, search)
+        if p < 0 {
+          break
+        }
+        let nxt = next_word_after_attr_sep(low, p + tok_opus.length())
+        if nxt == "4" || nxt == "5" || nxt == "audit" || nxt == "seat" {
+          line_flagged = true
+          break
+        }
+        search = p + tok_opus.length()
+      }
+    }
+
+    // 1i. Authorship / generation / audit credit phrase + vendor/model token in same local clause
+    if !line_flagged {
+      for cp in credit_phrases {
+        let mut search = 0
+        while true {
+          let p = find_bytes_from(low, cp, search)
+          if p < 0 {
+            break
+          }
+          if clause_after_has_vendor(low, p + cp.length()) {
+            line_flagged = true
+            break
+          }
+          search = p + cp.length()
+        }
+        if line_flagged {
+          break
+        }
+      }
+      if !line_flagged &&
+        (
+          find_word_boundary(low, audit_word, 0) >= 0 ||
+          find_word_boundary(low, seat_word, 0) >= 0
+        ) {
+        let mut search = 0
+        while true {
+          let p = find_bytes_from(low, written_for_pat, search)
+          if p < 0 {
+            break
+          }
+          if clause_after_has_vendor(low, p + written_for_pat.length()) {
+            line_flagged = true
+            break
+          }
+          search = p + written_for_pat.length()
+        }
+      }
+    }
+
+    // Tier 2: Strict zero-tolerance standalone vendor/CLI brand tokens on strict deliverables only.
+    if !line_flagged && strict_deliverable {
+      for tok in direct_tokens {
+        if find_word_boundary(low, tok, 0) >= 0 {
+          line_flagged = true
+          break
+        }
+      }
+      if !line_flagged {
+        let mut search = 0
+        while true {
+          let p = find_word_boundary(low, name_guarded, search)
+          if p < 0 {
+            break
+          }
+          let nxt = next_word_lower(low, p + name_guarded.length())
+          if !is_exempt_personal_surname(nxt) {
+            line_flagged = true
+            break
+          }
+          search = p + name_guarded.length()
+        }
+      }
+      if !line_flagged {
+        let mut search = 0
+        while true {
+          let p = find_word_boundary(low, ctx_tok_a, search)
+          if p < 0 {
+            break
+          }
+          let nxt = next_word_lower(low, p + ctx_tok_a.length())
+          if is_seat_or_model_context(nxt) {
+            line_flagged = true
+            break
+          }
+          search = p + ctx_tok_a.length()
+        }
+      }
+      if !line_flagged {
+        let mut search = 0
+        while true {
+          let p = find_word_boundary(low, ctx_tok_b, search)
+          if p < 0 {
+            break
+          }
+          let nxt = next_word_lower(low, p + ctx_tok_b.length())
+          let is_cap = p < raw.length() && raw[p] == b'M'
+          if is_seat_or_model_context(nxt) || is_cap {
+            line_flagged = true
+            break
+          }
+          search = p + ctx_tok_b.length()
+        }
+      }
+    }
+
     if line_flagged {
       leak_hits = leak_hits + 1
       if leak_first_line == 0 {
@@ -1038,47 +1547,254 @@ fn two_digit_cag(n : Int) -> String {
 }
 
 ///|
-fn json_has_gate_id(raw : FixedArray[Byte], gate_id : String) -> Bool {
-  let id_key = ascii_lower_bytes("\"id\"")
-  let val_pat = ascii_lower_bytes("\"" + gate_id + "\"")
+fn bytes_array_to_string(arr : Array[Byte]) -> String {
+  let exact = FixedArray::make(arr.length(), b'\x00')
+  for i = 0; i < arr.length(); i = i + 1 {
+    exact[i] = arr[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn skip_json_ws(raw : FixedArray[Byte], start : Int) -> Int {
+  let mut i = start
+  while i < raw.length() &&
+        (
+          raw[i] == b' ' ||
+          raw[i] == b'\t' ||
+          raw[i] == b'\r' ||
+          raw[i] == b'\n'
+        ) {
+    i = i + 1
+  }
+  i
+}
+
+///|
+fn parse_json_string_at(
+  raw : FixedArray[Byte],
+  quote_pos : Int,
+) -> (String, Int)? {
   let len = raw.length()
-  let mut pos = 0
-  while pos <= len - id_key.length() {
-    if bytes_match_at(raw, pos, id_key) {
-      let mut k = pos + id_key.length()
-      while k < len &&
-            (
-              raw[k] == b' ' ||
-              raw[k] == b'\t' ||
-              raw[k] == b'\r' ||
-              raw[k] == b'\n'
-            ) {
-        k = k + 1
+  if quote_pos >= len || raw[quote_pos] != b'"' {
+    return None
+  }
+  let out : Array[Byte] = []
+  let mut i = quote_pos + 1
+  while i < len {
+    let b = raw[i]
+    if b == b'\\' {
+      if i + 1 >= len {
+        return None
       }
-      if k < len && raw[k] == b':' {
-        k = k + 1
-        while k < len &&
-              (
-                raw[k] == b' ' ||
-                raw[k] == b'\t' ||
-                raw[k] == b'\r' ||
-                raw[k] == b'\n'
-              ) {
-          k = k + 1
-        }
-        if bytes_match_at(raw, k, val_pat) {
-          return true
-        }
+      let next_b = raw[i + 1]
+      match next_b {
+        b'"' => out.push(b'"')
+        b'\\' => out.push(b'\\')
+        b'/' => out.push(b'/')
+        b'n' => out.push(b'\n')
+        b'r' => out.push(b'\r')
+        b't' => out.push(b'\t')
+        _ => out.push(next_b)
       }
-      pos = pos + id_key.length()
+      i = i + 2
+    } else if b == b'"' {
+      return Some((bytes_array_to_string(out), i + 1))
+    } else if b.to_int() < 32 {
+      return None
     } else {
-      pos = pos + 1
+      out.push(b)
+      i = i + 1
     }
   }
-  false
+  None
+}
+
+///|
+fn skip_json_value(raw : FixedArray[Byte], start : Int) -> Int {
+  let len = raw.length()
+  let mut i = skip_json_ws(raw, start)
+  if i >= len {
+    return -1
+  }
+  let b = raw[i]
+  if b == b'"' {
+    match parse_json_string_at(raw, i) {
+      None => -1
+      Some((_, next_i)) => next_i
+    }
+  } else if b == b'{' || b == b'[' {
+    let stack : Array[Byte] = [b]
+    i = i + 1
+    let mut in_str = false
+    let mut esc = false
+    while i < len && stack.length() > 0 {
+      let c = raw[i]
+      if in_str {
+        if esc {
+          esc = false
+        } else if c == b'\\' {
+          esc = true
+        } else if c == b'"' {
+          in_str = false
+        } else if c.to_int() < 32 {
+          return -1
+        }
+      } else if c == b'"' {
+        in_str = true
+      } else if c == b'{' || c == b'[' {
+        stack.push(c)
+      } else if c == b'}' {
+        if stack.length() == 0 || stack[stack.length() - 1] != b'{' {
+          return -1
+        }
+        let _ = stack.pop()
+      } else if c == b']' {
+        if stack.length() == 0 || stack[stack.length() - 1] != b'[' {
+          return -1
+        }
+        let _ = stack.pop()
+      }
+      i = i + 1
+    }
+    if in_str || stack.length() != 0 {
+      -1
+    } else {
+      i
+    }
+  } else {
+    let val_start = i
+    while i < len &&
+          raw[i] != b',' &&
+          raw[i] != b'}' &&
+          raw[i] != b']' &&
+          raw[i] != b' ' &&
+          raw[i] != b'\t' &&
+          raw[i] != b'\r' &&
+          raw[i] != b'\n' {
+      i = i + 1
+    }
+    if i == val_start { -1 } else { i }
+  }
+}
+
+///| Parse top-level `"gates": [ { "id": "..." }, ... ]` from a validated JSON object.
+/// Returns `(true, ids)` on clean structural parse, or `(false, [])` if missing/malformed.
+fn extract_gates_array_ids(json_content : String) -> (Bool, Array[String]) {
+  let raw = to_fixed_bytes(json_content)
+  let len = raw.length()
+  let mut i = skip_json_ws(raw, 0)
+  if i >= len || raw[i] != b'{' {
+    return (false, [])
+  }
+  i = i + 1
+  while i < len {
+    i = skip_json_ws(raw, i)
+    if i >= len || raw[i] == b'}' {
+      break
+    }
+    match parse_json_string_at(raw, i) {
+      None => return (false, [])
+      Some((key, after_key)) => {
+        i = skip_json_ws(raw, after_key)
+        if i >= len || raw[i] != b':' {
+          return (false, [])
+        }
+        i = skip_json_ws(raw, i + 1)
+        if key == "gates" {
+          if i >= len || raw[i] != b'[' {
+            return (false, [])
+          }
+          i = i + 1
+          let ids : Array[String] = []
+          while i < len {
+            i = skip_json_ws(raw, i)
+            if i >= len {
+              return (false, [])
+            }
+            if raw[i] == b']' {
+              return (true, ids)
+            }
+            if raw[i] != b'{' {
+              return (false, [])
+            }
+            i = i + 1
+            let mut saw_id = false
+            while i < len {
+              i = skip_json_ws(raw, i)
+              if i >= len {
+                return (false, [])
+              }
+              if raw[i] == b'}' {
+                i = i + 1
+                break
+              }
+              match parse_json_string_at(raw, i) {
+                None => return (false, [])
+                Some((mkey, after_mkey)) => {
+                  i = skip_json_ws(raw, after_mkey)
+                  if i >= len || raw[i] != b':' {
+                    return (false, [])
+                  }
+                  i = skip_json_ws(raw, i + 1)
+                  if mkey == "id" {
+                    match parse_json_string_at(raw, i) {
+                      None => return (false, [])
+                      Some((id_val, after_id)) => {
+                        ids.push(id_val)
+                        saw_id = true
+                        i = after_id
+                      }
+                    }
+                  } else {
+                    let next_v = skip_json_value(raw, i)
+                    if next_v < 0 {
+                      return (false, [])
+                    }
+                    i = next_v
+                  }
+                  i = skip_json_ws(raw, i)
+                  if i < len && raw[i] == b',' {
+                    i = i + 1
+                  } else if i < len && raw[i] != b'}' {
+                    return (false, [])
+                  }
+                }
+              }
+            }
+            if !saw_id {
+              ids.push("")
+            }
+            i = skip_json_ws(raw, i)
+            if i < len && raw[i] == b',' {
+              i = i + 1
+            } else if i < len && raw[i] != b']' {
+              return (false, [])
+            }
+          }
+          return (false, [])
+        } else {
+          let next_v = skip_json_value(raw, i)
+          if next_v < 0 {
+            return (false, [])
+          }
+          i = next_v
+          i = skip_json_ws(raw, i)
+          if i < len && raw[i] == b',' {
+            i = i + 1
+          } else if i < len && raw[i] != b'}' {
+            return (false, [])
+          }
+        }
+      }
+    }
+  }
+  (false, [])
 }
 
 ///| 6. Permanent 36-gate cryptographic assurance checklist integrity check (CAG-01..CAG-36).
+/// Validates JSON object structure, top-level `"gates"` array schema, and exact unique
+/// `CAG-01..CAG-36` ID set (rejecting malformed JSON, duplicates, unknown IDs, and omissions).
 pub fn check_crypto_checklist(
   json_exists : Bool,
   md_exists : Bool,
@@ -1108,41 +1824,1178 @@ pub fn check_crypto_checklist(
   if !json_exists {
     return findings
   }
-  let low = ascii_lower_bytes(json_content)
+  if !is_valid_json_object(json_content) {
+    findings.push({
+      id: "WD-CAG-003",
+      category: "crypto-checklist",
+      severity: Severity::High,
+      title: "Cryptographic hard-gate checklist JSON is malformed",
+      evidence: "docs/crypto-assurance/crypto-hard-gate-checklist.json failed structural JSON object validation.",
+      remediation: "Fix JSON syntax in docs/crypto-assurance/crypto-hard-gate-checklist.json so it parses cleanly with all 36 unique CAG-01..CAG-36 gates.",
+    })
+    return findings
+  }
+  let (gates_ok, extracted_ids) = extract_gates_array_ids(json_content)
+  if !gates_ok {
+    findings.push({
+      id: "WD-CAG-003",
+      category: "crypto-checklist",
+      severity: Severity::High,
+      title: "Cryptographic hard-gate checklist lacks valid top-level gates array",
+      evidence: "docs/crypto-assurance/crypto-hard-gate-checklist.json has missing or malformed top-level \"gates\" array.",
+      remediation: "Ensure docs/crypto-assurance/crypto-hard-gate-checklist.json defines a top-level \"gates\" array containing exact unique CAG-01..CAG-36 objects.",
+    })
+    return findings
+  }
+
+  let canonical : Map[String, Bool] = Map([])
+  for n = 1; n <= 36; n = n + 1 {
+    canonical[two_digit_cag(n)] = true
+  }
+  let counts : Map[String, Int] = Map([])
+  let duplicates : Array[String] = []
+  let unexpected : Array[String] = []
+  for gid in extracted_ids {
+    match counts.get(gid) {
+      None => counts[gid] = 1
+      Some(c) => {
+        counts[gid] = c + 1
+        if c == 1 {
+          duplicates.push(gid)
+        }
+      }
+    }
+    match canonical.get(gid) {
+      None => unexpected.push(gid)
+      Some(_) => ()
+    }
+  }
   let missing : Array[String] = []
   let mut present = 0
   for n = 1; n <= 36; n = n + 1 {
     let gid = two_digit_cag(n)
-    if json_has_gate_id(low, gid) {
-      present = present + 1
-    } else {
-      missing.push(gid)
+    match counts.get(gid) {
+      Some(_) => present = present + 1
+      None => missing.push(gid)
     }
   }
-  if present < 36 {
+  if present < 36 ||
+    duplicates.length() > 0 ||
+    unexpected.length() > 0 ||
+    extracted_ids.length() != 36 {
     let sb = StringBuilder()
     sb.write_string("docs/crypto-assurance/crypto-hard-gate-checklist.json contains ")
     sb.write_string(present.to_string())
-    sb.write_string("/36 gates; missing: ")
-    let lim = if missing.length() > 8 { 8 } else { missing.length() }
-    for i = 0; i < lim; i = i + 1 {
-      if i > 0 {
-        sb.write_string(", ")
+    sb.write_string("/36 unique canonical gates (total=")
+    sb.write_string(extracted_ids.length().to_string())
+    sb.write_string(")")
+    if missing.length() > 0 {
+      sb.write_string("; missing: ")
+      let lim = if missing.length() > 8 { 8 } else { missing.length() }
+      for i = 0; i < lim; i = i + 1 {
+        if i > 0 {
+          sb.write_string(", ")
+        }
+        sb.write_string(missing[i])
       }
-      sb.write_string(missing[i])
+      if missing.length() > lim {
+        sb.write_string(" (+")
+        sb.write_string((missing.length() - lim).to_string())
+        sb.write_string(" more)")
+      }
     }
-    if missing.length() > lim {
-      sb.write_string(" (+")
-      sb.write_string((missing.length() - lim).to_string())
-      sb.write_string(" more)")
+    if duplicates.length() > 0 {
+      sb.write_string("; duplicate: ")
+      let lim = if duplicates.length() > 8 { 8 } else { duplicates.length() }
+      for i = 0; i < lim; i = i + 1 {
+        if i > 0 {
+          sb.write_string(", ")
+        }
+        sb.write_string(duplicates[i])
+      }
+    }
+    if unexpected.length() > 0 {
+      sb.write_string("; unexpected: ")
+      let lim = if unexpected.length() > 8 { 8 } else { unexpected.length() }
+      for i = 0; i < lim; i = i + 1 {
+        if i > 0 {
+          sb.write_string(", ")
+        }
+        let u = if unexpected[i] == "" { "<missing-id>" } else { unexpected[i] }
+        sb.write_string(u)
+      }
     }
     findings.push({
       id: "WD-CAG-003",
       category: "crypto-checklist",
       severity: Severity::High,
-      title: "Cryptographic hard-gate checklist incomplete (< 36 CAG gates)",
+      title: "Cryptographic hard-gate checklist invalid (requires exact 36 unique CAG-01..CAG-36 gates)",
       evidence: sb.to_string(),
-      remediation: "Restore all 36 CAG-01..CAG-36 gates in docs/crypto-assurance/crypto-hard-gate-checklist.json and verify 1:1 parity with CRYPTO-AUDIT-CHECKLIST.md.",
+      remediation: "Restore exact 36 unique CAG-01..CAG-36 gates in docs/crypto-assurance/crypto-hard-gate-checklist.json and verify 1:1 parity with CRYPTO-AUDIT-CHECKLIST.md.",
+    })
+  }
+  findings
+}
+
+///| Strip MoonBit comments and string/char literal bodies from a single line
+/// so brace tracking and API-safety token scans ignore comments and literals.
+fn strip_mbt_literals_and_comments(line : String) -> String {
+  let trimmed = trim_ascii(line)
+  if trimmed.has_prefix("#|") || trimmed.has_prefix("$|") {
+    return ""
+  }
+  let raw = @utf8.encode(line)
+  let len = raw.length()
+  let out : Array[Byte] = []
+  let mut i = 0
+  let mut in_str = false
+  let mut in_chr = false
+  let mut escaped = false
+  while i < len {
+    let b = raw[i]
+    if in_str {
+      if escaped {
+        escaped = false
+      } else if b == b'\\' {
+        escaped = true
+      } else if b == b'"' {
+        in_str = false
+      }
+      out.push(b' ')
+      i = i + 1
+    } else if in_chr {
+      if escaped {
+        escaped = false
+      } else if b == b'\\' {
+        escaped = true
+      } else if b == b'\'' {
+        in_chr = false
+      }
+      out.push(b' ')
+      i = i + 1
+    } else {
+      if b == b'/' && i + 1 < len && raw[i + 1] == b'/' {
+        break
+      }
+      if b == b'"' {
+        in_str = true
+        out.push(b' ')
+        i = i + 1
+      } else if b == b'\'' {
+        in_chr = true
+        out.push(b' ')
+        i = i + 1
+      } else {
+        out.push(b)
+        i = i + 1
+      }
+    }
+  }
+  let exact = FixedArray::make(out.length(), b'\x00')
+  for k = 0; k < out.length(); k = k + 1 {
+    exact[k] = out[k]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn compact_ascii_ws(s : String) -> String {
+  let raw = @utf8.encode(s)
+  let out : Array[Byte] = []
+  for i = 0; i < raw.length(); i = i + 1 {
+    let b = raw[i]
+    if b != b' ' && b != b'\t' && b != b'\r' && b != b'\n' {
+      out.push(b)
+    }
+  }
+  let exact = FixedArray::make(out.length(), b'\x00')
+  for i = 0; i < out.length(); i = i + 1 {
+    exact[i] = out[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn params_have_numeric_limb_fixed_array(param_text : String) -> Bool {
+  let c = compact_ascii_ws(param_text)
+  c.contains("FixedArray[UInt64]") ||
+  c.contains("FixedArray[Int64]") ||
+  c.contains("FixedArray[UInt]") ||
+  c.contains("FixedArray[UInt32]") ||
+  c.contains("FixedArray[Int]") ||
+  c.contains("FixedArray[Int32]")
+}
+
+///| 7. SIM-5 (`WD-CAG-004`, HIGH): Static check on `libs/crypto_*/*.mbt` (non-test)
+/// flagging transparent `pub type ... = FixedArray[...]` aliases and `pub fn`
+/// entrypoints exposing unchecked raw `FixedArray` parameters or raw `.unsafe_get`/`.unsafe_set`.
+pub fn check_crypto_unsafe_api(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  let norm = normalize_rel_path(path)
+  if !norm.has_prefix("libs/crypto_") ||
+    !norm.has_suffix(".mbt") ||
+    norm.has_suffix("_test.mbt") ||
+    norm.has_suffix("_wbtest.mbt") ||
+    path_contains_ignored_segment(norm) {
+    return []
+  }
+  let lines = split_lines(content)
+  let violations : Array[String] = []
+
+  let mut brace_depth = 0
+  let mut in_pub_fn = false
+  let mut in_sig = false
+  let mut in_params = false
+  let mut params_done = false
+  let mut bracket_depth = 0
+  let mut paren_depth = 0
+  let mut fn_start_line = 0
+  let mut fn_name_bytes : Array[Byte] = []
+  let mut param_bytes : Array[Byte] = []
+  let mut body_has_unsafe = false
+  let mut body_has_len_check = false
+
+  fn evaluate_pub_fn(
+    start_line : Int,
+    fn_name_raw : String,
+    param_text : String,
+    has_unsafe : Bool,
+    has_len : Bool,
+    out : Array[String],
+  ) -> Unit {
+    let fn_name = trim_ascii(fn_name_raw)
+    let param_has_fa = code_has_word(param_text, "FixedArray")
+    let param_has_limb_fa = params_have_numeric_limb_fixed_array(param_text)
+    let param_has_raw_buf = param_has_fa ||
+      code_has_word(param_text, "Bytes") ||
+      code_has_word(param_text, "Array") ||
+      code_has_word(param_text, "ArrayView")
+    let label = if fn_name == "" { "<anonymous>" } else { fn_name }
+    if fn_name.contains("unsafe_get") || fn_name.contains("unsafe_set") {
+      out.push(
+        "line " +
+        start_line.to_string() +
+        " (`" +
+        label +
+        "`): exposes raw unsafe_get/unsafe_set pub fn entrypoint",
+      )
+    } else if param_has_fa && has_unsafe {
+      out.push(
+        "line " +
+        start_line.to_string() +
+        " (`" +
+        label +
+        "`): pub fn accepts raw FixedArray parameter and invokes .unsafe_get/.unsafe_set",
+      )
+    } else if param_has_limb_fa && !has_len {
+      out.push(
+        "line " +
+        start_line.to_string() +
+        " (`" +
+        label +
+        "`): pub fn accepts raw FixedArray limb parameter without length validation or opaque wrapper",
+      )
+    } else if param_has_raw_buf && has_unsafe && !has_len {
+      out.push(
+        "line " +
+        start_line.to_string() +
+        " (`" +
+        label +
+        "`): pub fn invokes .unsafe_get/.unsafe_set on raw buffer parameter without bounds check",
+      )
+    }
+  }
+
+  for idx = 0; idx < lines.length(); idx = idx + 1 {
+    let line_no = idx + 1
+    let code = strip_mbt_literals_and_comments(lines[idx])
+    let trimmed = trim_ascii(code)
+    if trimmed == "" {
+      continue
+    }
+
+    if !in_pub_fn && brace_depth == 0 {
+      if (
+          trimmed.has_prefix("pub type ") ||
+          trimmed.has_prefix("pub(all) type ") ||
+          trimmed.has_prefix("pub typealias ") ||
+          trimmed.has_prefix("pub(all) typealias ")
+        ) &&
+        code_has_word(trimmed, "FixedArray") {
+        violations.push(
+          "line " +
+          line_no.to_string() +
+          ": transparent public FixedArray type alias without opaque wrapper",
+        )
+      }
+      if trimmed.has_prefix("pub fn ") || trimmed.has_prefix("pub fn[") {
+        in_pub_fn = true
+        in_sig = true
+        in_params = false
+        params_done = false
+        bracket_depth = 0
+        paren_depth = 0
+        fn_start_line = line_no
+        fn_name_bytes = []
+        param_bytes = []
+        body_has_unsafe = false
+        body_has_len_check = false
+        // Start parsing right after "pub fn"
+        let after_kw = slice_bytes_from(trimmed, 6)
+        let ab = @utf8.encode(after_kw)
+        let mut body_start = -1
+        for k = 0; k < ab.length(); k = k + 1 {
+          let ch = ab[k]
+          if !in_params && !params_done {
+            if ch == b'[' {
+              bracket_depth = bracket_depth + 1
+            } else if ch == b']' && bracket_depth > 0 {
+              bracket_depth = bracket_depth - 1
+            } else if ch == b'(' && bracket_depth == 0 {
+              in_params = true
+              paren_depth = 1
+            } else if bracket_depth == 0 {
+              fn_name_bytes.push(ch)
+            }
+          } else if in_params {
+            if ch == b'(' {
+              paren_depth = paren_depth + 1
+              param_bytes.push(b'(')
+            } else if ch == b')' {
+              paren_depth = paren_depth - 1
+              if paren_depth == 0 {
+                in_params = false
+                params_done = true
+              } else {
+                param_bytes.push(b')')
+              }
+            } else {
+              param_bytes.push(ch)
+            }
+          } else if ch == b'{' {
+            in_sig = false
+            brace_depth = 1
+            body_start = k + 1
+            break
+          }
+        }
+        if !in_sig && body_start >= 0 {
+          let rest = slice_bytes_from(after_kw, body_start)
+          if code_has_word(rest, "unsafe_get") ||
+            code_has_word(rest, "unsafe_set") {
+            body_has_unsafe = true
+          }
+          if rest.contains(".length()") {
+            body_has_len_check = true
+          }
+          let rb = @utf8.encode(rest)
+          for k = 0; k < rb.length(); k = k + 1 {
+            if rb[k] == b'{' {
+              brace_depth = brace_depth + 1
+            } else if rb[k] == b'}' {
+              brace_depth = brace_depth - 1
+              if brace_depth <= 0 {
+                brace_depth = 0
+                evaluate_pub_fn(
+                  fn_start_line,
+                  bytes_array_to_string(fn_name_bytes),
+                  bytes_array_to_string(param_bytes),
+                  body_has_unsafe,
+                  body_has_len_check,
+                  violations,
+                )
+                in_pub_fn = false
+                break
+              }
+            }
+          }
+        }
+        continue
+      }
+    }
+
+    if in_pub_fn && in_sig {
+      let cb = @utf8.encode(code)
+      let mut body_start = -1
+      for k = 0; k < cb.length(); k = k + 1 {
+        let ch = cb[k]
+        if !in_params && !params_done {
+          if ch == b'[' {
+            bracket_depth = bracket_depth + 1
+          } else if ch == b']' && bracket_depth > 0 {
+            bracket_depth = bracket_depth - 1
+          } else if ch == b'(' && bracket_depth == 0 {
+            in_params = true
+            paren_depth = 1
+          } else if bracket_depth == 0 {
+            fn_name_bytes.push(ch)
+          }
+        } else if in_params {
+          if ch == b'(' {
+            paren_depth = paren_depth + 1
+            param_bytes.push(b'(')
+          } else if ch == b')' {
+            paren_depth = paren_depth - 1
+            if paren_depth == 0 {
+              in_params = false
+              params_done = true
+            } else {
+              param_bytes.push(b')')
+            }
+          } else {
+            param_bytes.push(ch)
+          }
+        } else if ch == b'{' {
+          in_sig = false
+          brace_depth = 1
+          body_start = k + 1
+          break
+        }
+      }
+      if !in_sig && body_start >= 0 {
+        let rest = slice_bytes_from(code, body_start)
+        if code_has_word(rest, "unsafe_get") ||
+          code_has_word(rest, "unsafe_set") {
+          body_has_unsafe = true
+        }
+        if rest.contains(".length()") {
+          body_has_len_check = true
+        }
+        let rb = @utf8.encode(rest)
+        for k = 0; k < rb.length(); k = k + 1 {
+          if rb[k] == b'{' {
+            brace_depth = brace_depth + 1
+          } else if rb[k] == b'}' {
+            brace_depth = brace_depth - 1
+            if brace_depth <= 0 {
+              brace_depth = 0
+              evaluate_pub_fn(
+                fn_start_line,
+                bytes_array_to_string(fn_name_bytes),
+                bytes_array_to_string(param_bytes),
+                body_has_unsafe,
+                body_has_len_check,
+                violations,
+              )
+              in_pub_fn = false
+              break
+            }
+          }
+        }
+      }
+    } else if in_pub_fn {
+      if code_has_word(code, "unsafe_get") ||
+        code_has_word(code, "unsafe_set") {
+        body_has_unsafe = true
+      }
+      if code.contains(".length()") {
+        body_has_len_check = true
+      }
+      let cb = @utf8.encode(code)
+      for k = 0; k < cb.length(); k = k + 1 {
+        if cb[k] == b'{' {
+          brace_depth = brace_depth + 1
+        } else if cb[k] == b'}' {
+          brace_depth = brace_depth - 1
+          if brace_depth <= 0 {
+            brace_depth = 0
+            evaluate_pub_fn(
+              fn_start_line,
+              bytes_array_to_string(fn_name_bytes),
+              bytes_array_to_string(param_bytes),
+              body_has_unsafe,
+              body_has_len_check,
+              violations,
+            )
+            in_pub_fn = false
+            break
+          }
+        }
+      }
+    } else {
+      let cb = @utf8.encode(code)
+      for k = 0; k < cb.length(); k = k + 1 {
+        if cb[k] == b'{' {
+          brace_depth = brace_depth + 1
+        } else if cb[k] == b'}' && brace_depth > 0 {
+          brace_depth = brace_depth - 1
+        }
+      }
+    }
+  }
+
+  if in_pub_fn && !in_sig {
+    evaluate_pub_fn(
+      fn_start_line,
+      bytes_array_to_string(fn_name_bytes),
+      bytes_array_to_string(param_bytes),
+      body_has_unsafe,
+      body_has_len_check,
+      violations,
+    )
+  }
+
+  if violations.length() == 0 {
+    return []
+  }
+  let sb = StringBuilder()
+  sb.write_string(norm)
+  sb.write_string(": ")
+  sb.write_string(violations.length().to_string())
+  sb.write_string(" violation(s); first=")
+  sb.write_string(violations[0])
+  [
+    {
+      id: "WD-CAG-004",
+      category: "crypto-api-safety",
+      severity: Severity::High,
+      title: "Unchecked raw FixedArray or .unsafe_get/.unsafe_set exposed in public crypto API",
+      evidence: sb.to_string(),
+      remediation: "Wrap fixed-size limb arrays in an opaque struct with priv fields (like Fe9/Fe9Table) and enforce bounds validation at every public entrypoint.",
+    },
+  ]
+}
+
+///| Match `openspec/changes/*/receipts/*.json` strictly (single change segment, single filename).
+pub fn is_openspec_receipt_path(path : String) -> Bool {
+  let norm = normalize_rel_path(path)
+  let prefix = "openspec/changes/"
+  if !norm.has_prefix(prefix) || !norm.has_suffix(".json") {
+    return false
+  }
+  let rest = slice_bytes_from(norm, 17)
+  let rb = @utf8.encode(rest)
+  let mut first_slash = -1
+  for i = 0; i < rb.length(); i = i + 1 {
+    if rb[i] == b'/' {
+      first_slash = i
+      break
+    }
+  }
+  if first_slash <= 0 {
+    return false
+  }
+  let after_change = slice_bytes_from(rest, first_slash + 1)
+  if !after_change.has_prefix("receipts/") {
+    return false
+  }
+  let filename = slice_bytes_from(after_change, 9)
+  let fb = @utf8.encode(filename)
+  if fb.length() <= 5 {
+    return false
+  }
+  for i = 0; i < fb.length(); i = i + 1 {
+    if fb[i] == b'/' {
+      return false
+    }
+  }
+  true
+}
+
+///| Structural JSON object validator: non-empty, starts with `{`, ends with `}`,
+/// balanced `{}`/`[]` nesting, properly terminated strings, and zero trailing tokens.
+pub fn is_valid_json_object(content : String) -> Bool {
+  let trimmed = trim_ascii(content)
+  let raw = @utf8.encode(trimmed)
+  let len = raw.length()
+  if len < 2 || raw[0] != b'{' || raw[len - 1] != b'}' {
+    return false
+  }
+  let stack : Array[Byte] = []
+  let mut in_string = false
+  let mut escaped = false
+  let mut root_closed = false
+  for i = 0; i < len; i = i + 1 {
+    let b = raw[i]
+    if root_closed {
+      if b != b' ' && b != b'\t' && b != b'\r' && b != b'\n' {
+        return false
+      }
+      continue
+    }
+    if in_string {
+      if escaped {
+        escaped = false
+      } else if b == b'\\' {
+        escaped = true
+      } else if b == b'"' {
+        in_string = false
+      } else if b.to_int() < 32 {
+        return false
+      }
+    } else if b == b'"' {
+      in_string = true
+    } else if b == b'{' || b == b'[' {
+      stack.push(b)
+    } else if b == b'}' {
+      if stack.length() == 0 || stack[stack.length() - 1] != b'{' {
+        return false
+      }
+      let _ = stack.pop()
+      if stack.length() == 0 {
+        root_closed = true
+      }
+    } else if b == b']' {
+      if stack.length() == 0 || stack[stack.length() - 1] != b'[' {
+        return false
+      }
+      let _ = stack.pop()
+    }
+  }
+  !in_string && !escaped && stack.length() == 0 && root_closed
+}
+
+///| 8. SIM-6 (`WD-RCPT-001`, HIGH): Verify all `openspec/changes/*/receipts/*.json`
+/// files exist, are non-empty, and parse structurally as balanced JSON objects.
+pub fn check_receipt_integrity(entries : Array[ReceiptEntry]) -> Array[Finding] {
+  if entries.length() == 0 {
+    return [
+      {
+        id: "WD-RCPT-001",
+        category: "receipt-integrity",
+        severity: Severity::High,
+        title: "OpenSpec verification receipts missing or structurally invalid",
+        evidence: "openspec/changes/*/receipts/*.json: no receipt files found",
+        remediation: "Restore or regenerate JSON verification receipts under openspec/changes/*/receipts/.",
+      },
+    ]
+  }
+  let findings : Array[Finding] = []
+  for entry in entries {
+    let norm = normalize_rel_path(entry.path)
+    if !entry.exists {
+      findings.push({
+        id: "WD-RCPT-001",
+        category: "receipt-integrity",
+        severity: Severity::High,
+        title: "OpenSpec verification receipt missing",
+        evidence: norm + ": file does not exist",
+        remediation: "Restore or regenerate the missing JSON receipt file under openspec/changes/*/receipts/.",
+      })
+    } else if trim_ascii(entry.content) == "" {
+      findings.push({
+        id: "WD-RCPT-001",
+        category: "receipt-integrity",
+        severity: Severity::High,
+        title: "OpenSpec verification receipt is empty",
+        evidence: norm + ": file is empty",
+        remediation: "Regenerate the empty JSON receipt file with valid structured evidence.",
+      })
+    } else if !is_valid_json_object(entry.content) {
+      findings.push({
+        id: "WD-RCPT-001",
+        category: "receipt-integrity",
+        severity: Severity::High,
+        title: "OpenSpec verification receipt is not a valid JSON object",
+        evidence: norm + ": malformed or unbalanced JSON object",
+        remediation: "Fix or regenerate the corrupted JSON receipt so it parses cleanly as a balanced JSON object.",
+      })
+    }
+  }
+  findings
+}
+
+///|
+pub const EXPECTED_SF_ABI_VERSION : UInt = 0x00010000U
+
+///|
+pub const EXPECTED_SFMT_MAGIC : UInt = 0x53464D54U
+
+///|
+fn hex_nibble_upper(n : UInt) -> Char {
+  match n & 0xFU {
+    0U => '0'
+    1U => '1'
+    2U => '2'
+    3U => '3'
+    4U => '4'
+    5U => '5'
+    6U => '6'
+    7U => '7'
+    8U => '8'
+    9U => '9'
+    10U => 'A'
+    11U => 'B'
+    12U => 'C'
+    13U => 'D'
+    14U => 'E'
+    _ => 'F'
+  }
+}
+
+///|
+fn format_hex_u32(v : UInt) -> String {
+  let sb = StringBuilder()
+  sb.write_string("0x")
+  for s = 7; s >= 0; s = s - 1 {
+    sb.write_char(hex_nibble_upper(v >> (s * 4)))
+  }
+  sb.to_string()
+}
+
+///| Strip C/Rust/JS/MoonBit (`//`, `/* ... */`) and Haskell (`--`) comments across lines.
+fn strip_abi_comments(content : String) -> Array[String] {
+  let lines = split_lines(content)
+  let cleaned : Array[String] = []
+  let mut in_block = false
+  for line in lines {
+    let raw = @utf8.encode(line)
+    let len = raw.length()
+    let out : Array[Byte] = []
+    let mut i = 0
+    let mut in_str = false
+    let mut escaped = false
+    while i < len {
+      let b = raw[i]
+      if in_block {
+        if b == b'*' && i + 1 < len && raw[i + 1] == b'/' {
+          in_block = false
+          i = i + 2
+        } else {
+          i = i + 1
+        }
+      } else if in_str {
+        out.push(b)
+        if escaped {
+          escaped = false
+        } else if b == b'\\' {
+          escaped = true
+        } else if b == b'"' {
+          in_str = false
+        }
+        i = i + 1
+      } else if b == b'"' {
+        in_str = true
+        out.push(b)
+        i = i + 1
+      } else if b == b'/' && i + 1 < len && raw[i + 1] == b'*' {
+        in_block = true
+        i = i + 2
+      } else if b == b'/' && i + 1 < len && raw[i + 1] == b'/' {
+        break
+      } else if b == b'-' &&
+        i + 1 < len &&
+        raw[i + 1] == b'-' &&
+        (i == 0 || raw[i - 1] == b' ' || raw[i - 1] == b'\t') {
+        break
+      } else {
+        out.push(b)
+        i = i + 1
+      }
+    }
+    let exact = FixedArray::make(out.length(), b'\x00')
+    for k = 0; k < out.length(); k = k + 1 {
+      exact[k] = out[k]
+    }
+    cleaned.push(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  }
+  cleaned
+}
+
+///| Parse an unsigned 32-bit hex (`0x...`) or decimal literal from `s` starting at `start`.
+fn parse_uint_literal(s : String, start : Int) -> UInt? {
+  let raw = @utf8.encode(s)
+  let len = raw.length()
+  let mut i = start
+  while i < len &&
+        (raw[i] == b' ' || raw[i] == b'\t' || raw[i] == b'(') {
+    i = i + 1
+  }
+  if i >= len {
+    return None
+  }
+  if raw[i] == b'0' &&
+    i + 1 < len &&
+    (raw[i + 1] == b'x' || raw[i + 1] == b'X') {
+    i = i + 2
+    let mut acc = 0U
+    let mut digits = 0
+    while i < len {
+      let b = raw[i]
+      if b == b'_' {
+        i = i + 1
+        continue
+      }
+      let d = if b >= b'0' && b <= b'9' {
+        (b.to_int() - 48).reinterpret_as_uint()
+      } else if b >= b'a' && b <= b'f' {
+        (b.to_int() - 87).reinterpret_as_uint()
+      } else if b >= b'A' && b <= b'F' {
+        (b.to_int() - 55).reinterpret_as_uint()
+      } else {
+        break
+      }
+      acc = (acc << 4) | d
+      digits = digits + 1
+      i = i + 1
+    }
+    if digits > 0 {
+      return Some(acc)
+    }
+    return None
+  }
+  if is_ascii_digit(raw[i]) {
+    let mut acc = 0U
+    let mut digits = 0
+    while i < len {
+      let b = raw[i]
+      if b == b'_' {
+        i = i + 1
+        continue
+      }
+      if !is_ascii_digit(b) {
+        break
+      }
+      acc = acc * 10U + (b.to_int() - 48).reinterpret_as_uint()
+      digits = digits + 1
+      i = i + 1
+    }
+    if digits > 0 {
+      return Some(acc)
+    }
+  }
+  None
+}
+
+///|
+fn find_single_assign_eq(s : String) -> Int {
+  let raw = @utf8.encode(s)
+  let len = raw.length()
+  for i = 0; i < len; i = i + 1 {
+    if raw[i] == b'=' {
+      let prev_bad = i > 0 &&
+        (
+          raw[i - 1] == b'=' ||
+          raw[i - 1] == b'!' ||
+          raw[i - 1] == b'<' ||
+          raw[i - 1] == b'>' ||
+          raw[i - 1] == b'/'
+        )
+      let next_bad = i + 1 < len && (raw[i + 1] == b'=' || raw[i + 1] == b'>')
+      if !prev_bad && !next_bad {
+        return i
+      }
+    }
+  }
+  -1
+}
+
+///|
+fn lhs_defines_name(lhs : String, names : Array[String]) -> Bool {
+  let fb = to_fixed_bytes(lhs)
+  for name in names {
+    let nb = to_fixed_bytes(name)
+    let mut search = 0
+    while true {
+      let p = find_word_boundary(fb, nb, search)
+      if p < 0 {
+        break
+      }
+      // Reject field assignments like `info.SF_ABI_VERSION = ...`
+      if p == 0 || fb[p - 1] != b'.' {
+        return true
+      }
+      search = p + nb.length()
+    }
+  }
+  false
+}
+
+///| Extract the RHS expression string of a macro (`#define NAME RHS`) or assignment (`... NAME ... = RHS`).
+fn extract_def_rhs(line : String, names : Array[String]) -> String? {
+  let t = trim_ascii(line)
+  if t == "" {
+    return None
+  }
+  if t.has_prefix("#define ") || t.has_prefix("#define\t") {
+    let tb = @utf8.encode(t)
+    let mut i = 7
+    while i < tb.length() && (tb[i] == b' ' || tb[i] == b'\t') {
+      i = i + 1
+    }
+    let name_start = i
+    while i < tb.length() && is_word_byte(tb[i]) {
+      i = i + 1
+    }
+    let ident = slice_ascii(t, name_start, i)
+    for name in names {
+      if ident == name {
+        return Some(trim_ascii(slice_bytes_from(t, i)))
+      }
+    }
+    return None
+  }
+  let eq_pos = find_single_assign_eq(t)
+  if eq_pos > 0 {
+    let lhs = slice_ascii(t, 0, eq_pos)
+    if lhs_defines_name(lhs, names) {
+      return Some(trim_ascii(slice_bytes_from(t, eq_pos + 1)))
+    }
+  }
+  None
+}
+
+///|
+fn extract_named_uint_def(
+  clean_lines : Array[String],
+  names : Array[String],
+) -> UInt? {
+  for line in clean_lines {
+    match extract_def_rhs(line, names) {
+      None => ()
+      Some(rhs) =>
+        match parse_uint_literal(rhs, 0) {
+          Some(v) => return Some(v)
+          None => ()
+        }
+    }
+  }
+  None
+}
+
+///|
+fn line_defines_shift_abi_version(clean_lines : Array[String]) -> Bool {
+  let ver_names : Array[String] = ["SF_ABI_VERSION", "sfAbiVersion"]
+  for line in clean_lines {
+    match extract_def_rhs(line, ver_names) {
+      None => ()
+      Some(rhs) => {
+        let has_major = code_has_word(rhs, "SF_ABI_MAJOR") ||
+          code_has_word(rhs, "sfAbiMajor")
+        let has_minor = code_has_word(rhs, "SF_ABI_MINOR") ||
+          code_has_word(rhs, "sfAbiMinor")
+        let has_shift = rhs.contains("<<") || code_has_word(rhs, "shiftL")
+        let has_16 = code_has_word(rhs, "16")
+        if has_major && has_minor && has_shift && has_16 {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///| 9. SIM-4 (`WD-ABI-001`, HIGH): Cross-check `SF_ABI_VERSION` (`0x00010000`)
+/// and `SFMT_MAGIC` (`0x53464D54`) parity across C, MoonBit, Rust, TS, and Haskell surfaces.
+pub fn check_abi_parity(surfaces : Array[AbiSurface]) -> Array[Finding] {
+  let findings : Array[Finding] = []
+  for surf in surfaces {
+    let norm = normalize_rel_path(surf.path)
+    if !surf.exists {
+      findings.push({
+        id: "WD-ABI-001",
+        category: "abi-parity",
+        severity: Severity::High,
+        title: "Silverfire ABI/SFMT surface file missing",
+        evidence: norm + ": file does not exist (kind=" + surf.kind + ")",
+        remediation: "Restore the missing Silverfire ABI/binding surface and verify SF_ABI_VERSION=0x00010000 and SFMT_MAGIC=0x53464D54 parity.",
+      })
+      continue
+    }
+    let clean_lines = strip_abi_comments(surf.content)
+    if surf.kind == "abi_version" {
+      let major_opt = extract_named_uint_def(clean_lines, [
+        "SF_ABI_MAJOR", "sfAbiMajor",
+      ])
+      let minor_opt = extract_named_uint_def(clean_lines, [
+        "SF_ABI_MINOR", "sfAbiMinor",
+      ])
+      let ver_direct_opt = extract_named_uint_def(clean_lines, [
+        "SF_ABI_VERSION", "sfAbiVersion",
+      ])
+      let has_shift = line_defines_shift_abi_version(clean_lines)
+      match ver_direct_opt {
+        Some(v) =>
+          if v != EXPECTED_SF_ABI_VERSION {
+            findings.push({
+              id: "WD-ABI-001",
+              category: "abi-parity",
+              severity: Severity::High,
+              title: "SF_ABI_VERSION parity mismatch across Silverfire surfaces",
+              evidence: norm +
+              ": expected=" +
+              format_hex_u32(EXPECTED_SF_ABI_VERSION) +
+              ", actual=" +
+              format_hex_u32(v),
+              remediation: "Align SF_ABI_VERSION to 0x00010000 across C, Rust, TS, and Haskell surfaces.",
+            })
+          } else {
+            match (major_opt, minor_opt) {
+              (Some(maj), Some(min)) => {
+                let composed = (maj << 16) | (min & 0xFFFFU)
+                if composed != EXPECTED_SF_ABI_VERSION {
+                  findings.push({
+                    id: "WD-ABI-001",
+                    category: "abi-parity",
+                    severity: Severity::High,
+                    title: "SF_ABI_MAJOR/SF_ABI_MINOR drifted from SF_ABI_VERSION",
+                    evidence: norm +
+                    ": (major<<16)|minor=" +
+                    format_hex_u32(composed) +
+                    ", expected=" +
+                    format_hex_u32(EXPECTED_SF_ABI_VERSION),
+                    remediation: "Align SF_ABI_MAJOR=1, SF_ABI_MINOR=0, and SF_ABI_VERSION=0x00010000.",
+                  })
+                }
+              }
+              _ => ()
+            }
+          }
+        None =>
+          if has_shift {
+            match (major_opt, minor_opt) {
+              (Some(maj), Some(min)) => {
+                let composed = (maj << 16) | (min & 0xFFFFU)
+                if composed != EXPECTED_SF_ABI_VERSION {
+                  findings.push({
+                    id: "WD-ABI-001",
+                    category: "abi-parity",
+                    severity: Severity::High,
+                    title: "SF_ABI_VERSION parity mismatch across Silverfire surfaces",
+                    evidence: norm +
+                    ": expected=" +
+                    format_hex_u32(EXPECTED_SF_ABI_VERSION) +
+                    ", actual=" +
+                    format_hex_u32(composed),
+                    remediation: "Align SF_ABI_MAJOR=1, SF_ABI_MINOR=0, and SF_ABI_VERSION=0x00010000 across C, Rust, TS, and Haskell surfaces.",
+                  })
+                }
+              }
+              _ =>
+                findings.push({
+                  id: "WD-ABI-001",
+                  category: "abi-parity",
+                  severity: Severity::High,
+                  title: "SF_ABI_MAJOR/SF_ABI_MINOR missing for SF_ABI_VERSION definition",
+                  evidence: norm +
+                  ": SF_ABI_VERSION references major/minor constants that could not be parsed",
+                  remediation: "Define SF_ABI_MAJOR=1 and SF_ABI_MINOR=0 cleanly alongside SF_ABI_VERSION.",
+                })
+            }
+          } else {
+            findings.push({
+              id: "WD-ABI-001",
+              category: "abi-parity",
+              severity: Severity::High,
+              title: "SF_ABI_VERSION definition missing or unparseable",
+              evidence: norm +
+              ": could not locate SF_ABI_VERSION/sfAbiVersion (expected " +
+              format_hex_u32(EXPECTED_SF_ABI_VERSION) +
+              ")",
+              remediation: "Restore SF_ABI_VERSION=0x00010000 in " + norm + ".",
+            })
+          }
+      }
+    } else if surf.kind == "sfmt_magic" {
+      let magic_opt = extract_named_uint_def(clean_lines, [
+        "SFMT_MAGIC", "SFMT_MAGIC_U32",
+      ])
+      match magic_opt {
+        None =>
+          findings.push({
+            id: "WD-ABI-001",
+            category: "abi-parity",
+            severity: Severity::High,
+            title: "SFMT_MAGIC definition missing or unparseable",
+            evidence: norm +
+            ": could not locate SFMT_MAGIC (expected " +
+            format_hex_u32(EXPECTED_SFMT_MAGIC) +
+            ")",
+            remediation: "Restore SFMT_MAGIC=0x53464D54 in " + norm + ".",
+          })
+        Some(v) =>
+          if v != EXPECTED_SFMT_MAGIC {
+            findings.push({
+              id: "WD-ABI-001",
+              category: "abi-parity",
+              severity: Severity::High,
+              title: "SFMT_MAGIC parity mismatch across Silverfire wire surfaces",
+              evidence: norm +
+              ": expected=" +
+              format_hex_u32(EXPECTED_SFMT_MAGIC) +
+              ", actual=" +
+              format_hex_u32(v),
+              remediation: "Align SFMT_MAGIC to 0x53464D54 across MoonBit, C client, and web codec surfaces.",
+            })
+          }
+      }
+    }
+  }
+  findings
+}
+
+///| 10. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`).
+/// Ensures buffer/depth caps, truncated reads, or probe failures surface explicitly
+/// as blocking findings rather than silently degrading into a clean pass.
+pub fn check_collection_integrity(status : CollectionStatus) -> Array[Finding] {
+  let findings : Array[Finding] = []
+  if status.walk_truncated || status.walk_depth_capped || status.walk_io_error {
+    let reasons : Array[String] = []
+    if status.walk_truncated {
+      reasons.push("buffer-truncated")
+    }
+    if status.walk_depth_capped {
+      reasons.push("depth-cap-hit")
+    }
+    if status.walk_io_error {
+      reasons.push("opendir-or-lstat-error")
+    }
+    let sb = StringBuilder()
+    for i = 0; i < reasons.length(); i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(reasons[i])
+    }
+    findings.push({
+      id: "WD-COLLECT-001",
+      category: "collector-integrity",
+      severity: Severity::High,
+      title: "Repository walk incomplete (buffer/depth cap or I/O error)",
+      evidence: "walk status flags: " + sb.to_string(),
+      remediation: "Inspect directory permissions/depth or increase walk buffer capacity before trusting Warden gate coverage.",
+    })
+  }
+  if status.truncated_reads.length() > 0 || status.failed_reads.length() > 0 {
+    let sb = StringBuilder()
+    sb.write_string("truncated=")
+    sb.write_string(status.truncated_reads.length().to_string())
+    sb.write_string(", failed=")
+    sb.write_string(status.failed_reads.length().to_string())
+    if status.truncated_reads.length() > 0 {
+      sb.write_string("; first_truncated=")
+      sb.write_string(status.truncated_reads[0])
+    }
+    if status.failed_reads.length() > 0 {
+      sb.write_string("; first_failed=")
+      sb.write_string(status.failed_reads[0])
+    }
+    findings.push({
+      id: "WD-COLLECT-002",
+      category: "collector-integrity",
+      severity: Severity::High,
+      title: "File read truncation or I/O failure during Warden scan",
+      evidence: sb.to_string(),
+      remediation: "Increase read ceiling or resolve file I/O errors so every required repository file is inspected completely.",
+    })
+  }
+  if status.host_probe_errors.length() > 0 {
+    let sb = StringBuilder()
+    for i = 0; i < status.host_probe_errors.length(); i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(status.host_probe_errors[i])
+    }
+    findings.push({
+      id: "WD-COLLECT-003",
+      category: "collector-integrity",
+      severity: Severity::Medium,
+      title: "Host safety filesystem probe failed",
+      evidence: "probe error(s): " + sb.to_string(),
+      remediation: "Verify host mount accessibility for /tmp, /dev/shm, and /mnt/ai-scratch.",
     })
   }
   findings

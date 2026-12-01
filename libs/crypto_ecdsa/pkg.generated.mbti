@@ -26,15 +26,15 @@ pub const VAULT_REQUIRED_POLICY_FLAGS : UInt32 = 0x1E
 
 pub fn current_target_capability() -> EcdsaTargetCapability
 
-pub fn derive_k_p256(@agentic_crypto_field.SecretScalarP256, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[@agentic_crypto_field.SecretScalarP256, @agentic_crypto_types.ProtocolErrorCode]
+pub fn derive_nonce_lease_p256(@agentic_crypto_field.SecretScalarP256, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[NonceLeaseP256, @agentic_crypto_types.ProtocolErrorCode]
 
-pub fn derive_k_secp256k1(@agentic_crypto_field.SecretScalarSecp256k1, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[@agentic_crypto_field.SecretScalarSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+pub fn derive_nonce_lease_secp256k1(@agentic_crypto_field.SecretScalarSecp256k1, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[NonceLeaseSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
 
 pub fn target_ecdsa_capability(@agentic_crypto_types.TargetArch) -> EcdsaTargetCapability
 
-pub fn verify_core_p256(@agentic_crypto_curve.AffinePointP256, @agentic_crypto_types.Digest32, @agentic_crypto_field.FnP256, @agentic_crypto_field.FnP256, Bool) -> EcdsaVerifyOutcome
+pub fn verify_core_p256(@agentic_crypto_curve.AffinePointP256, @agentic_crypto_types.Digest32, @agentic_crypto_field.FnP256, @agentic_crypto_field.FnP256, LowSPolicy) -> EcdsaVerifyOutcome
 
-pub fn verify_core_secp256k1(@agentic_crypto_curve.AffinePointSecp256k1, @agentic_crypto_types.Digest32, @agentic_crypto_field.FnSecp256k1, @agentic_crypto_field.FnSecp256k1, Bool) -> EcdsaVerifyOutcome
+pub fn verify_core_secp256k1(@agentic_crypto_curve.AffinePointSecp256k1, @agentic_crypto_types.Digest32, @agentic_crypto_field.FnSecp256k1, @agentic_crypto_field.FnSecp256k1, LowSPolicy) -> EcdsaVerifyOutcome
 
 pub fn verify_p256_der(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
@@ -46,9 +46,13 @@ pub fn verify_profile(String, Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
 pub fn verify_profile_hex_json(String, String, String, String) -> String
 
+pub fn verify_profile_typed(EcdsaProfile, Bytes, Bytes, Bytes) -> ProfileVerifyTyped
+
 pub fn verify_secp256k1_bitcoin_der(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
 pub fn verify_secp256k1_cip49(Bytes, Bytes, Bytes) -> Cip49VerifyOutcome
+
+pub fn verify_secp256k1_cip49_typed(Bytes, Bytes, Bytes) -> Cip49TypedOutcome
 
 pub fn verify_secp256k1_der(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
@@ -57,6 +61,17 @@ pub fn verify_secp256k1_p1363(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub enum Cip49TypedOutcome {
+  Valid
+  InvalidSignature(EcdsaRejectReason)
+  MalformedInputError(MalformedInputDetail)
+}
+pub fn Cip49TypedOutcome::is_valid(Self) -> Bool
+pub fn Cip49TypedOutcome::to_profile_result(Self) -> ProfileVerifyResult
+pub fn Cip49TypedOutcome::to_profile_typed(Self) -> ProfileVerifyTyped
+pub fn Cip49TypedOutcome::to_wire_outcome(Self) -> Cip49VerifyOutcome
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Cip49VerifyOutcome {
   Valid
@@ -69,13 +84,17 @@ pub struct EcdsaCustodySigner {
 }
 pub fn EcdsaCustodySigner::authorize_prehashed_cap(Self, PrehashAuthority, EcdsaKeyHandle, String) -> Result[PrehashedSignCap, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::close(Self) -> Unit
-pub fn EcdsaCustodySigner::import_p256_key(Self, String, String, Int64, @agentic_crypto_field.SecretScalarP256) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
-pub fn EcdsaCustodySigner::import_p256_key_with_policy(Self, String, String, Int64, @agentic_crypto_field.SecretScalarP256, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::compact_journal(Self) -> Result[@agentic_crypto_custody.CompactionSummary, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::fenced_reason(Self) -> String?
+pub fn EcdsaCustodySigner::import_p256_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_p256_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_p256_vault_handle(Self, String, String, Int64, UInt64, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
-pub fn EcdsaCustodySigner::import_secp256k1_key(Self, String, String, Int64, @agentic_crypto_field.SecretScalarSecp256k1) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
-pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(Self, String, String, Int64, @agentic_crypto_field.SecretScalarSecp256k1, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_secp256k1_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(Self, String, String, Int64, UInt64, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::is_fenced(Self) -> Bool
 pub fn EcdsaCustodySigner::journal_entry_count(Self) -> Int32
+pub fn EcdsaCustodySigner::lookup_reservation_record(Self, String) -> @agentic_crypto_custody.JournalRecord?
 pub fn EcdsaCustodySigner::new(@agentic_crypto_types.TargetArch, Bytes, vault? : GuardedSecretVault?) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::new_durable(String, Bytes, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::new_durable_with_prehash_authority(String, Bytes, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
@@ -86,14 +105,16 @@ pub fn EcdsaCustodySigner::recover_from_journal_with_prehash_authority(String, B
 pub fn EcdsaCustodySigner::recover_from_sink(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::register_alias(Self, String, EcdsaKeyHandle) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
-pub fn EcdsaCustodySigner::reload_recovered_p256_key(Self, String, String, Int64, @agentic_crypto_field.SecretScalarP256, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::reload_recovered_p256_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(Self, String, String, Int64, UInt64, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
-pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(Self, String, String, Int64, @agentic_crypto_field.SecretScalarSecp256k1, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(Self, String, String, Int64, UInt64, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reservation_state(Self, String) -> EcdsaReservationState?
 pub fn EcdsaCustodySigner::revoke_key(Self, EcdsaKeyHandle) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_prehashed(Self, EcdsaKeyHandle, String, @agentic_crypto_types.Digest32, PrehashedSignCap, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::sign_prehashed_typed(Self, EcdsaKeyHandle, EcdsaProfile, @agentic_crypto_types.Digest32, PrehashedSignCap, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_transcript(Self, EcdsaKeyHandle, String, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::sign_transcript_typed(Self, EcdsaKeyHandle, EcdsaProfile, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::stored_public_key(Self, EcdsaKeyHandle) -> Result[EcdsaStoredPublicKey, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::with_journal_sink(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
@@ -114,6 +135,51 @@ pub fn EcdsaKeyImportPolicy::standard() -> Self
 pub fn EcdsaKeyImportPolicy::with_prehashed() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EcdsaMalformedCause {
+  MalformedPubkey33
+  MalformedPubkey
+  MalformedDigest32
+  MalformedSig64
+  MalformedDerSignature
+  HighSDerSignature
+  MalformedPubkeyHex
+  MalformedDigestHex
+  MalformedSigHex
+  UnknownProfile
+}
+pub fn EcdsaMalformedCause::reason_code(Self) -> String
+pub impl Show for EcdsaMalformedCause
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EcdsaProfile {
+  Cip49Secp256k1
+  BitcoinDerSecp256k1
+  DerSecp256k1
+  P1363Secp256k1
+  DerP256
+  P1363P256
+  FipsCustodyP256
+  Rfc6979RawTeachingSecp256k1
+  Rfc6979RawTeachingP256
+}
+pub fn EcdsaProfile::curve(Self) -> @agentic_protocol_vocab.EcdsaCurve
+pub fn EcdsaProfile::is_custody_signing_profile(Self) -> Bool
+pub fn EcdsaProfile::low_s_policy(Self) -> LowSPolicy
+pub fn EcdsaProfile::parse(String) -> Result[Self, EcdsaMalformedCause]
+pub fn EcdsaProfile::profile_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EcdsaRejectReason {
+  ZeroComponent
+  OutOfRangeComponent
+  HighSRejected
+  InfinityResult
+  VerifyEquationFailed
+}
+pub fn EcdsaRejectReason::reason_code(Self) -> String
+pub impl Show for EcdsaRejectReason
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EcdsaReservationState {
   Pending
   Resolved(@agentic_crypto_types.Digest32)
@@ -121,7 +187,7 @@ pub(all) enum EcdsaReservationState {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct EcdsaSignedOutput {
+pub struct EcdsaSignedOutput {
   curve : @agentic_protocol_vocab.EcdsaCurve
   profile_id : String
   r_bytes : Bytes
@@ -131,7 +197,19 @@ pub(all) struct EcdsaSignedOutput {
   retry_idx : Int32
   was_high_s : Bool
   reservation_key : String
+  // private fields
 }
+pub fn EcdsaSignedOutput::curve(Self) -> @agentic_protocol_vocab.EcdsaCurve
+pub fn EcdsaSignedOutput::der_bytes(Self) -> Bytes
+pub fn EcdsaSignedOutput::is_low_s_enforced(Self) -> Bool
+pub fn EcdsaSignedOutput::low_s_policy(Self) -> LowSPolicy
+pub fn EcdsaSignedOutput::p1363_bytes(Self) -> Bytes
+pub fn EcdsaSignedOutput::profile_id(Self) -> String
+pub fn EcdsaSignedOutput::r_bytes(Self) -> Bytes
+pub fn EcdsaSignedOutput::reservation_key(Self) -> String
+pub fn EcdsaSignedOutput::retry_idx(Self) -> Int32
+pub fn EcdsaSignedOutput::s_bytes(Self) -> Bytes
+pub fn EcdsaSignedOutput::was_high_s(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EcdsaStoredPublicKey {
@@ -148,16 +226,55 @@ pub(all) struct EcdsaTargetCapability {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum EcdsaVerifyOutcome {
+pub enum EcdsaVerifyOutcome {
   Valid
-  Invalid(String)
+  Invalid(EcdsaRejectReason)
 }
+pub fn EcdsaVerifyOutcome::is_valid(Self) -> Bool
+pub fn EcdsaVerifyOutcome::reject_reason(Self) -> EcdsaRejectReason?
 
 pub struct GuardedSecretVault {
   // private fields
 }
+pub fn GuardedSecretVault::has_c11_scalar_signer(Self) -> Bool
 pub fn GuardedSecretVault::has_strict_policy(Self) -> Bool
 pub fn GuardedSecretVault::open_native_strict() -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LowSPolicy {
+  StrictLowS
+  AllowHighS
+}
+pub fn LowSPolicy::requires_low_s(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct MalformedInputDetail {
+  // private fields
+}
+pub fn MalformedInputDetail::cause(Self) -> EcdsaMalformedCause
+pub fn MalformedInputDetail::code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn MalformedInputDetail::reason_code(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NonceLeaseError {
+  NonceAlreadyConsumed
+  ZeroSignatureComponent
+  DerivationFailed(@agentic_crypto_types.ProtocolErrorCode)
+}
+
+pub struct NonceLeaseP256 {
+  // private fields
+}
+pub fn NonceLeaseP256::consume_for_r(Self) -> Result[@agentic_crypto_field.FnP256, NonceLeaseError]
+pub fn NonceLeaseP256::consume_sign_raw(Self, @agentic_crypto_field.SecretScalarP256, @agentic_crypto_types.Digest32, LowSPolicy) -> Result[RawSignedP256, NonceLeaseError]
+pub fn NonceLeaseP256::is_consumed(Self) -> Bool
+
+pub struct NonceLeaseSecp256k1 {
+  // private fields
+}
+pub fn NonceLeaseSecp256k1::consume_for_r(Self) -> Result[@agentic_crypto_field.FnSecp256k1, NonceLeaseError]
+pub fn NonceLeaseSecp256k1::consume_sign_raw(Self, @agentic_crypto_field.SecretScalarSecp256k1, @agentic_crypto_types.Digest32, LowSPolicy) -> Result[RawSignedSecp256k1, NonceLeaseError]
+pub fn NonceLeaseSecp256k1::is_consumed(Self) -> Bool
 
 #derive(@debug.Debug)
 pub struct PrehashAuthority {
@@ -178,29 +295,59 @@ pub(all) enum ProfileVerifyOutcome {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ProfileVerifyResult {
+pub struct ProfileVerifyResult {
   outcome : ProfileVerifyOutcome
   code : @agentic_crypto_types.ProtocolErrorCode
   reason : String
+  // private fields
 }
+pub fn ProfileVerifyResult::as_typed(Self) -> ProfileVerifyTyped
+pub fn ProfileVerifyResult::code(Self) -> @agentic_crypto_types.ProtocolErrorCode
 pub fn ProfileVerifyResult::is_valid(Self) -> Bool
+pub fn ProfileVerifyResult::malformed_detail(Self) -> MalformedInputDetail?
+pub fn ProfileVerifyResult::outcome(Self) -> ProfileVerifyOutcome
+pub fn ProfileVerifyResult::reason_code(Self) -> String
+pub fn ProfileVerifyResult::reject_reason(Self) -> EcdsaRejectReason?
 pub fn ProfileVerifyResult::to_json_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) struct RawSignedP256 {
-  r : @agentic_crypto_field.NonZeroScalarP256
-  s : @agentic_crypto_field.NonZeroScalarP256
-  retry_idx_used : Int32
-  was_high_s : Bool
+pub enum ProfileVerifyTyped {
+  Valid
+  InvalidSignature(EcdsaRejectReason)
+  MalformedInputError(MalformedInputDetail)
 }
+pub fn ProfileVerifyTyped::is_valid(Self) -> Bool
+pub fn ProfileVerifyTyped::malformed_detail(Self) -> MalformedInputDetail?
+pub fn ProfileVerifyTyped::protocol_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn ProfileVerifyTyped::reason_code(Self) -> String
+pub fn ProfileVerifyTyped::reject_reason(Self) -> EcdsaRejectReason?
+pub fn ProfileVerifyTyped::status_outcome(Self) -> ProfileVerifyOutcome
+pub fn ProfileVerifyTyped::to_json_string(Self) -> String
+pub fn ProfileVerifyTyped::to_result(Self) -> ProfileVerifyResult
 
 #derive(Eq, @debug.Debug)
-pub(all) struct RawSignedSecp256k1 {
-  r : @agentic_crypto_field.NonZeroScalarSecp256k1
-  s : @agentic_crypto_field.NonZeroScalarSecp256k1
-  retry_idx_used : Int32
-  was_high_s : Bool
+pub struct RawSignedP256 {
+  // private fields
 }
+pub fn RawSignedP256::is_low_s_enforced(Self) -> Bool
+pub fn RawSignedP256::low_s(Self) -> @agentic_crypto_field.LowSScalarP256?
+pub fn RawSignedP256::low_s_policy(Self) -> LowSPolicy
+pub fn RawSignedP256::r(Self) -> @agentic_crypto_field.NonZeroScalarP256
+pub fn RawSignedP256::retry_idx_used(Self) -> Int32
+pub fn RawSignedP256::s(Self) -> @agentic_crypto_field.NonZeroScalarP256
+pub fn RawSignedP256::was_high_s(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct RawSignedSecp256k1 {
+  // private fields
+}
+pub fn RawSignedSecp256k1::is_low_s_enforced(Self) -> Bool
+pub fn RawSignedSecp256k1::low_s(Self) -> @agentic_crypto_field.LowSScalarSecp256k1?
+pub fn RawSignedSecp256k1::low_s_policy(Self) -> LowSPolicy
+pub fn RawSignedSecp256k1::r(Self) -> @agentic_crypto_field.NonZeroScalarSecp256k1
+pub fn RawSignedSecp256k1::retry_idx_used(Self) -> Int32
+pub fn RawSignedSecp256k1::s(Self) -> @agentic_crypto_field.NonZeroScalarSecp256k1
+pub fn RawSignedSecp256k1::was_high_s(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ZeroComponentPolicy {

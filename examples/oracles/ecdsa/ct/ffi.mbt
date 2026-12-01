@@ -1,14 +1,22 @@
-// Native C FFI bindings for monotonic timing, aarch64 cntvct_el0 / DIT probing,
-// hardware identification, compiler barriers, and atomic receipt file writes.
+// Native C FFI bindings for monotonic timing, aarch64 cntvct_el0 / x86_64 rdtsc /
+// DIT probing, empirical timer resolution measurement, hardware identification,
+// compiler barriers, real `objdump -d` disassembly execution, toolchain.lock
+// parsing, and atomic receipt file writes.
 
 ///|
 extern "c" fn ffi_now_ns() -> UInt64 = "ct_stub_now_ns"
+
+///|
+extern "c" fn ffi_timer_source_id() -> Int = "ct_stub_timer_source_id"
 
 ///|
 extern "c" fn ffi_read_cntvct() -> UInt64 = "ct_stub_read_cntvct"
 
 ///|
 extern "c" fn ffi_read_cntfrq() -> UInt64 = "ct_stub_read_cntfrq"
+
+///|
+extern "c" fn ffi_measure_tick_step() -> UInt64 = "ct_stub_measure_tick_step"
 
 ///|
 extern "c" fn ffi_has_hwcap_dit() -> Int = "ct_stub_has_hwcap_dit"
@@ -31,6 +39,18 @@ extern "c" fn ffi_uname_nodename(out_buf : FixedArray[Byte], cap : Int) -> Int =
 ///|
 #borrow(out_buf)
 extern "c" fn ffi_cpuinfo_features(out_buf : FixedArray[Byte], cap : Int) -> Int = "ct_stub_cpuinfo_features"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_resolve_self_exe(out_buf : FixedArray[Byte], cap : Int) -> Int = "ct_stub_resolve_self_exe"
+
+///|
+#borrow(path)
+extern "c" fn ffi_read_file_bytes(path : Bytes, path_len : Int) -> Bytes = "ct_stub_read_file_bytes"
+
+///|
+#borrow(path)
+extern "c" fn ffi_run_objdump_disasm(path : Bytes, path_len : Int) -> Bytes = "ct_stub_run_objdump_disasm"
 
 ///|
 extern "c" fn ffi_black_box_u64(v : UInt64) -> UInt64 = "ct_stub_black_box_u64"
@@ -82,6 +102,43 @@ extern "c" fn ffi_sha256_self_exe(
 ) -> Int = "ct_stub_sha256_self_exe"
 
 ///|
+#borrow(secret_bytes)
+extern "c" fn ffi_c_vault_alloc_secret(
+  secret_bytes : Bytes,
+  len : Int,
+) -> UInt64 = "ct_stub_c_vault_alloc_secret"
+
+///|
+#borrow(digest32, order_be32)
+extern "c" fn ffi_c_vault_derive_rfc6979_and_free(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+) -> UInt64 = "ct_stub_c_vault_derive_rfc6979_and_free"
+
+///|
+extern "c" fn ffi_c_vault_free_secret(secret_handle : UInt64) -> Int = "ct_stub_c_vault_free_secret"
+
+///|
+pub fn c_vault_alloc_secret(secret_bytes : Bytes) -> UInt64 {
+  ffi_c_vault_alloc_secret(secret_bytes, secret_bytes.length())
+}
+
+///|
+pub fn c_vault_derive_rfc6979_and_free(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+) -> UInt64 {
+  ffi_c_vault_derive_rfc6979_and_free(secret_handle, digest32, order_be32)
+}
+
+///|
+pub fn c_vault_free_secret(secret_handle : UInt64) -> Bool {
+  ffi_c_vault_free_secret(secret_handle) == 0
+}
+
+///|
 fn read_cstr_helper(fill : (FixedArray[Byte], Int) -> Int, cap : Int) -> String {
   let buf = FixedArray::make(cap, b'\x00')
   let n = fill(buf, cap)
@@ -100,7 +157,11 @@ pub struct HardwareProbe {
   machine : String
   kernel_release : String
   hostname : String
+  timer_source : String
   cntfrq_hz : UInt64
+  timer_tick_step_ticks : UInt64
+  effective_timer_freq_hz : UInt64
+  timer_step_ns_milli : Int64
   hwcap_dit : Bool
   pstate_dit : Int
   cpu_features_raw : String
@@ -135,7 +196,23 @@ pub fn probe_hardware() -> HardwareProbe {
   let machine = read_cstr_helper(ffi_uname_machine, 128)
   let kernel_release = read_cstr_helper(ffi_uname_release, 256)
   let hostname = read_cstr_helper(ffi_uname_nodename, 128)
+  let timer_source = match ffi_timer_source_id() {
+    1 => "aarch64:cntvct_el0"
+    2 => "x86_64:rdtsc"
+    _ => "posix:clock_monotonic_raw"
+  }
   let cntfrq_hz = ffi_read_cntfrq()
+  let timer_tick_step_ticks = ffi_measure_tick_step()
+  let effective_timer_freq_hz = if cntfrq_hz > 0UL && timer_tick_step_ticks > 0UL {
+    cntfrq_hz / timer_tick_step_ticks
+  } else {
+    cntfrq_hz
+  }
+  let timer_step_ns_milli : Int64 = if effective_timer_freq_hz > 0UL {
+    (1_000_000_000_000UL / effective_timer_freq_hz).reinterpret_as_int64()
+  } else {
+    0L
+  }
   let hwcap_dit = ffi_has_hwcap_dit() == 1
   let pstate_dit = ffi_read_pstate_dit()
   let cpu_features_raw = read_cstr_helper(ffi_cpuinfo_features, 1024)
@@ -144,6 +221,9 @@ pub fn probe_hardware() -> HardwareProbe {
   if machine.length() > 0 {
     features.push("arch:" + machine)
   }
+  features.push("timer:" + timer_source)
+  features.push("timer_step_ticks:" + timer_tick_step_ticks.to_string())
+  features.push("timer_eff_hz:" + effective_timer_freq_hz.to_string())
   features.push(if hwcap_dit { "hwcap_dit:1" } else { "hwcap_dit:0" })
   let dit_state = if pstate_dit == 1 {
     "pstate_dit:1"
@@ -164,7 +244,10 @@ pub fn probe_hardware() -> HardwareProbe {
       tok == "atomics" ||
       tok == "sb" ||
       tok == "bti" ||
-      tok == "sve2" {
+      tok == "sve2" ||
+      tok == "avx2" ||
+      tok == "bmi2" ||
+      tok == "adx" {
       features.push(tok)
     }
   }
@@ -172,7 +255,11 @@ pub fn probe_hardware() -> HardwareProbe {
     machine,
     kernel_release,
     hostname,
+    timer_source,
     cntfrq_hz,
+    timer_tick_step_ticks,
+    effective_timer_freq_hz,
+    timer_step_ns_milli,
     hwcap_dit,
     pstate_dit,
     cpu_features_raw,
@@ -221,6 +308,26 @@ pub fn file_exists_regular(path : String) -> Bool {
 }
 
 ///|
+pub fn read_text_file(path : String) -> String? {
+  let path_bytes = @utf8.encode(path)
+  let raw = ffi_read_file_bytes(path_bytes, path_bytes.length())
+  if raw.length() == 0 {
+    return None
+  }
+  Some(@utf8.decode_lossy(raw))
+}
+
+///|
+pub fn resolve_self_exe_path(argv0 : String) -> String {
+  let resolved = read_cstr_helper(ffi_resolve_self_exe, 1024)
+  if resolved.length() > 0 {
+    resolved
+  } else {
+    argv0
+  }
+}
+
+///|
 fn hex64_buf_to_string(buf : FixedArray[Byte], n : Int) -> String? {
   if n != 64 {
     return None
@@ -261,6 +368,64 @@ pub fn compute_self_binary_digest(
     Some(hex) => Ok(("sha256:" + hex, hex))
     None => Err("failed to SHA-256 hash self executable (/proc/self/exe)")
   }
+}
+
+///|
+/// Resolve the exact target native binary path (either caller-supplied
+/// `--target-binary` or resolved `/proc/self/exe`) and compute its live SHA-256.
+/// Returns `(exact_binary_path, "sha256:<hex>", raw_hex64)`.
+pub fn resolve_and_hash_target_binary(
+  explicit_target_binary : String,
+  argv0 : String,
+) -> Result[(String, String, String), String] {
+  if explicit_target_binary.length() > 0 {
+    match sha256_file_hex(explicit_target_binary) {
+      Some(hex) => Ok((explicit_target_binary, "sha256:" + hex, hex))
+      None =>
+        Err(
+          "failed to SHA-256 hash --target-binary: " + explicit_target_binary,
+        )
+    }
+  } else {
+    let self_path = resolve_self_exe_path(argv0)
+    match compute_self_binary_digest(argv0) {
+      Ok((digest, hex)) => Ok((self_path, digest, hex))
+      Err(msg) => Err(msg)
+    }
+  }
+}
+
+///|
+/// Actually execute `objdump -d` on `binary_path`, verify its live SHA-256,
+/// and parse all compiled CT symbols through `@sfct.parse_objdump_disassembly`.
+/// Never fabricates a clean result on failure: returns `ObjdumpScanResult::not_run`.
+pub fn execute_real_objdump_scan(
+  binary_path : String,
+) -> @sfct.ObjdumpScanResult {
+  if binary_path.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run("empty target binary path")
+  }
+  let live_sha256 = match sha256_file_hex(binary_path) {
+    Some(h) => h
+    None =>
+      return @sfct.ObjdumpScanResult::not_run(
+        "could not hash target binary prior to objdump: " + binary_path,
+      )
+  }
+  let path_bytes = @utf8.encode(binary_path)
+  let disasm_bytes = ffi_run_objdump_disasm(path_bytes, path_bytes.length())
+  if disasm_bytes.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run(
+      "objdump -d execution failed or returned empty output for: " + binary_path,
+    )
+  }
+  let disasm = @utf8.decode_lossy(disasm_bytes)
+  @sfct.parse_objdump_disassembly(
+    disasm,
+    binary_path,
+    live_sha256,
+    tool_name="objdump -d",
+  )
 }
 
 ///|
@@ -339,6 +504,84 @@ pub fn resolve_repo_root(explicit_root : String) -> Result[String, String] {
   Err(
     "could not locate canonical crypto sources in `.` or `../../../..`; pass --repo-root <dir>",
   )
+}
+
+///|
+fn extract_quoted_toml_value(line : String, key_prefix : String) -> String? {
+  if !line.has_prefix(key_prefix) {
+    return None
+  }
+  let mut in_quote = false
+  let sb = StringBuilder(capacity=48)
+  for c in line {
+    if c == '"' {
+      if in_quote {
+        return Some(sb.to_string())
+      } else {
+        in_quote = true
+      }
+    } else if in_quote {
+      sb.write_char(c)
+    }
+  }
+  None
+}
+
+///|
+/// Read the authentic pinned toolchain version directly from `<repo_root>/toolchain.lock`
+/// (including `moonc`, `clang`, and the exact SHA-256 digest of `toolchain.lock`).
+/// Never falls back to placeholder `"moonbit-native-dev"`.
+pub fn read_pinned_toolchain_version(
+  repo_root : String,
+) -> Result[String, String] {
+  let lock_path = join_repo_path(repo_root, "toolchain.lock")
+  let lock_text = match read_text_file(lock_path) {
+    Some(s) => s
+    None => return Err("missing or unreadable toolchain.lock at " + lock_path)
+  }
+  let lock_hex = match sha256_file_hex(lock_path) {
+    Some(h) => h
+    None => return Err("failed to hash toolchain.lock at " + lock_path)
+  }
+  let mut moonc_ver = ""
+  let mut clang_ver = ""
+  let sb = StringBuilder(capacity=128)
+  for c in lock_text {
+    if c == '\n' {
+      let line = sb.to_string()
+      sb.reset()
+      match extract_quoted_toml_value(line, "moonc = ") {
+        Some(v) => moonc_ver = v
+        None => ()
+      }
+      match extract_quoted_toml_value(line, "clang = ") {
+        Some(v) => clang_ver = v
+        None => ()
+      }
+    } else if c != '\r' {
+      sb.write_char(c)
+    }
+  }
+  let tail = sb.to_string()
+  if tail.length() > 0 {
+    match extract_quoted_toml_value(tail, "moonc = ") {
+      Some(v) => moonc_ver = v
+      None => ()
+    }
+    match extract_quoted_toml_value(tail, "clang = ") {
+      Some(v) => clang_ver = v
+      None => ()
+    }
+  }
+  if moonc_ver.length() == 0 {
+    return Err("toolchain.lock missing `moonc = \"...\"` entry")
+  }
+  let ver = if clang_ver.length() > 0 {
+    "moonc=" + moonc_ver + ";clang=" + clang_ver + ";tc:sha256:" + lock_hex
+  } else {
+    "moonc=" + moonc_ver + ";tc:sha256:" + lock_hex
+  }
+  Ok(ver)
 }
 
 ///|

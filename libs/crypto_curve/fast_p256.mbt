@@ -11,54 +11,54 @@
 
 ///|
 priv struct P256Ws {
-  t0 : @field.Fe9
-  t1 : @field.Fe9
-  t2 : @field.Fe9
-  t3 : @field.Fe9
-  t4 : @field.Fe9
-  t5 : @field.Fe9
-  t6 : @field.Fe9
-  t7 : @field.Fe9
-  t8 : @field.Fe9
-  t9 : @field.Fe9
-  t10 : @field.Fe9
+  t0 : @field.Fe9P256
+  t1 : @field.Fe9P256
+  t2 : @field.Fe9P256
+  t3 : @field.Fe9P256
+  t4 : @field.Fe9P256
+  t5 : @field.Fe9P256
+  t6 : @field.Fe9P256
+  t7 : @field.Fe9P256
+  t8 : @field.Fe9P256
+  t9 : @field.Fe9P256
+  t10 : @field.Fe9P256
 }
 
 ///|
 fn P256Ws::new() -> P256Ws {
   {
-    t0: @field.fe9_zero(),
-    t1: @field.fe9_zero(),
-    t2: @field.fe9_zero(),
-    t3: @field.fe9_zero(),
-    t4: @field.fe9_zero(),
-    t5: @field.fe9_zero(),
-    t6: @field.fe9_zero(),
-    t7: @field.fe9_zero(),
-    t8: @field.fe9_zero(),
-    t9: @field.fe9_zero(),
-    t10: @field.fe9_zero(),
+    t0: @field.fe9_p256_zero(),
+    t1: @field.fe9_p256_zero(),
+    t2: @field.fe9_p256_zero(),
+    t3: @field.fe9_p256_zero(),
+    t4: @field.fe9_p256_zero(),
+    t5: @field.fe9_p256_zero(),
+    t6: @field.fe9_p256_zero(),
+    t7: @field.fe9_p256_zero(),
+    t8: @field.fe9_p256_zero(),
+    t9: @field.fe9_p256_zero(),
+    t10: @field.fe9_p256_zero(),
   }
 }
 
 ///|
 fn P256Ws::wipe(self : P256Ws) -> Unit {
-  @field.fe9_wipe(self.t0)
-  @field.fe9_wipe(self.t1)
-  @field.fe9_wipe(self.t2)
-  @field.fe9_wipe(self.t3)
-  @field.fe9_wipe(self.t4)
-  @field.fe9_wipe(self.t5)
-  @field.fe9_wipe(self.t6)
-  @field.fe9_wipe(self.t7)
-  @field.fe9_wipe(self.t8)
-  @field.fe9_wipe(self.t9)
-  @field.fe9_wipe(self.t10)
+  @field.fe9_p256_wipe(self.t0)
+  @field.fe9_p256_wipe(self.t1)
+  @field.fe9_p256_wipe(self.t2)
+  @field.fe9_p256_wipe(self.t3)
+  @field.fe9_p256_wipe(self.t4)
+  @field.fe9_p256_wipe(self.t5)
+  @field.fe9_p256_wipe(self.t6)
+  @field.fe9_p256_wipe(self.t7)
+  @field.fe9_p256_wipe(self.t8)
+  @field.fe9_p256_wipe(self.t9)
+  @field.fe9_p256_wipe(self.t10)
 }
 
 ///|
-fn make_p256_b3_fe9() -> @field.Fe9 {
-  let out = @field.fe9_zero()
+fn make_p256_b3_fe9() -> @field.Fe9P256 {
+  let out = @field.fe9_p256_zero()
   @field.fe9_p256_from_u256(
     out,
     @core.U256::from_limbs(
@@ -72,20 +72,20 @@ fn make_p256_b3_fe9() -> @field.Fe9 {
 }
 
 ///|
-let k_p256_b3_fe9 : @field.Fe9 = make_p256_b3_fe9()
+let k_p256_b3_fe9 : @field.Fe9P256 = make_p256_b3_fe9()
 
 ///|
 /// Jacobian doubling for `P-256` (`a = -3`, `dbl-2001-b`: `3M + 5S`), in-place `(rx, ry, rz)`.
 fn p256_jac_dbl(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9P256,
+  ry : @field.Fe9P256,
+  rz : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) || @field.fe9_is_zero(ry) {
-    @field.fe9_set_u64(rx, 0UL)
-    @field.fe9_set_u64(ry, 1UL)
-    @field.fe9_set_u64(rz, 0UL)
+  if @field.fe9_p256_is_zero(rz) || @field.fe9_p256_is_zero(ry) {
+    @field.fe9_p256_set_u64(rx, 0UL)
+    @field.fe9_p256_set_u64(ry, 1UL)
+    @field.fe9_p256_set_u64(rz, 0UL)
     return
   }
   let delta = ws.t0
@@ -129,17 +129,17 @@ fn p256_jac_dbl(
 ///|
 /// Mixed Jacobian + Affine addition (`madd-2007-bl`: `7M + 4S`) for `P-256` with exact edge cases.
 fn p256_jac_add_mixed(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
-  qx : @field.Fe9,
-  qy : @field.Fe9,
+  rx : @field.Fe9P256,
+  ry : @field.Fe9P256,
+  rz : @field.Fe9P256,
+  qx : @field.Fe9P256,
+  qy : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) {
-    @field.fe9_copy(rx, qx)
-    @field.fe9_copy(ry, qy)
-    @field.fe9_set_u64(rz, 1UL)
+  if @field.fe9_p256_is_zero(rz) {
+    @field.fe9_p256_copy(rx, qx)
+    @field.fe9_p256_copy(ry, qy)
+    @field.fe9_p256_set_u64(rz, 1UL)
     return
   }
   let z1z1 = ws.t0
@@ -158,13 +158,13 @@ fn p256_jac_add_mixed(
   @field.fe9_p256_sub(h, u2, rx)
   @field.fe9_p256_sub(r_half, s2, ry)
 
-  if @field.fe9_is_zero(h) {
-    if @field.fe9_is_zero(r_half) {
+  if @field.fe9_p256_is_zero(h) {
+    if @field.fe9_p256_is_zero(r_half) {
       p256_jac_dbl(rx, ry, rz, ws)
     } else {
-      @field.fe9_set_u64(rx, 0UL)
-      @field.fe9_set_u64(ry, 1UL)
-      @field.fe9_set_u64(rz, 0UL)
+      @field.fe9_p256_set_u64(rx, 0UL)
+      @field.fe9_p256_set_u64(ry, 1UL)
+      @field.fe9_p256_set_u64(rz, 0UL)
     }
     return
   }
@@ -199,21 +199,21 @@ fn p256_jac_add_mixed(
 ///|
 /// General Jacobian + Jacobian addition (`add-2007-bl`: `11M + 5S`) for `P-256`.
 fn p256_jac_add(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
-  x2 : @field.Fe9,
-  y2 : @field.Fe9,
-  z2 : @field.Fe9,
+  rx : @field.Fe9P256,
+  ry : @field.Fe9P256,
+  rz : @field.Fe9P256,
+  x2 : @field.Fe9P256,
+  y2 : @field.Fe9P256,
+  z2 : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) {
-    @field.fe9_copy(rx, x2)
-    @field.fe9_copy(ry, y2)
-    @field.fe9_copy(rz, z2)
+  if @field.fe9_p256_is_zero(rz) {
+    @field.fe9_p256_copy(rx, x2)
+    @field.fe9_p256_copy(ry, y2)
+    @field.fe9_p256_copy(rz, z2)
     return
   }
-  if @field.fe9_is_zero(z2) {
+  if @field.fe9_p256_is_zero(z2) {
     return
   }
   let z1z1 = ws.t0
@@ -236,13 +236,13 @@ fn p256_jac_add(
   @field.fe9_p256_sub(h, u2, u1)
   @field.fe9_p256_sub(r, s2, s1)
 
-  if @field.fe9_is_zero(h) {
-    if @field.fe9_is_zero(r) {
+  if @field.fe9_p256_is_zero(h) {
+    if @field.fe9_p256_is_zero(r) {
       p256_jac_dbl(rx, ry, rz, ws)
     } else {
-      @field.fe9_set_u64(rx, 0UL)
-      @field.fe9_set_u64(ry, 1UL)
-      @field.fe9_set_u64(rz, 0UL)
+      @field.fe9_p256_set_u64(rx, 0UL)
+      @field.fe9_p256_set_u64(ry, 1UL)
+      @field.fe9_p256_set_u64(rz, 0UL)
     }
     return
   }
@@ -276,17 +276,17 @@ fn p256_jac_add(
 /// Montgomery's trick batch Jacobian -> Affine conversion for `P-256`.
 fn p256_batch_jac_to_affine(
   count : Int,
-  jx : @field.Fe9Table,
-  jy : @field.Fe9Table,
-  jz : @field.Fe9Table,
-  ax : @field.Fe9Table,
-  ay : @field.Fe9Table,
+  jx : @field.Fe9TableP256,
+  jy : @field.Fe9TableP256,
+  jz : @field.Fe9TableP256,
+  ax : @field.Fe9TableP256,
+  ay : @field.Fe9TableP256,
   ws : P256Ws,
 ) -> Unit {
   if count <= 0 {
     return
   }
-  let prods = @field.Fe9Table::new(count)
+  let prods = @field.Fe9TableP256::new(count)
   let cur = ws.t0
   let zi = ws.t1
   let inv = ws.t2
@@ -339,18 +339,18 @@ fn p256_batch_jac_to_affine(
 ///|
 priv struct P256PrecompTables {
   /// w=8 odd multiples of G: [G, 3G, ..., 127G] (64 affine points, 9 KiB)
-  g_x : @field.Fe9Table
-  g_y : @field.Fe9Table
+  g_x : @field.Fe9TableP256
+  g_y : @field.Fe9TableP256
   /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points = 34.5 KiB total)
-  comb_x : @field.Fe9Table
-  comb_y : @field.Fe9Table
+  comb_x : @field.Fe9TableP256
+  comb_y : @field.Fe9TableP256
 }
 
 ///|
 fn build_p256_precomp_tables() -> P256PrecompTables {
   let ws = P256Ws::new()
-  let gx = @field.fe9_zero()
-  let gy = @field.fe9_zero()
+  let gx = @field.fe9_p256_zero()
+  let gy = @field.fe9_p256_zero()
   @field.fe9_p256_from_u256(
     gx,
     @core.U256::from_limbs(
@@ -371,25 +371,25 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
   )
 
   // 1. Build 64 odd multiples of G: [G, 3G, ..., 127G] (w=8)
-  let g_jx = @field.Fe9Table::new(64)
-  let g_jy = @field.Fe9Table::new(64)
-  let g_jz = @field.Fe9Table::new(64)
-  let dx = @field.fe9_zero()
-  let dy = @field.fe9_zero()
-  let dz = @field.fe9_zero()
-  @field.fe9_copy(dx, gx)
-  @field.fe9_copy(dy, gy)
-  @field.fe9_set_u64(dz, 1UL)
+  let g_jx = @field.Fe9TableP256::new(64)
+  let g_jy = @field.Fe9TableP256::new(64)
+  let g_jz = @field.Fe9TableP256::new(64)
+  let dx = @field.fe9_p256_zero()
+  let dy = @field.fe9_p256_zero()
+  let dz = @field.fe9_p256_zero()
+  @field.fe9_p256_copy(dx, gx)
+  @field.fe9_p256_copy(dy, gy)
+  @field.fe9_p256_set_u64(dz, 1UL)
   let _ = g_jx.store_from(0, dx)
   let _ = g_jy.store_from(0, dy)
   let _ = g_jz.store_from(0, dz)
 
-  let two_x = @field.fe9_zero()
-  let two_y = @field.fe9_zero()
-  let two_z = @field.fe9_zero()
-  @field.fe9_copy(two_x, gx)
-  @field.fe9_copy(two_y, gy)
-  @field.fe9_set_u64(two_z, 1UL)
+  let two_x = @field.fe9_p256_zero()
+  let two_y = @field.fe9_p256_zero()
+  let two_z = @field.fe9_p256_zero()
+  @field.fe9_p256_copy(two_x, gx)
+  @field.fe9_p256_copy(two_y, gy)
+  @field.fe9_p256_set_u64(two_z, 1UL)
   p256_jac_dbl(two_x, two_y, two_z, ws)
 
   for i = 1; i < 64; i = i + 1 {
@@ -398,20 +398,20 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
     let _ = g_jy.store_from(i, dy)
     let _ = g_jz.store_from(i, dz)
   }
-  let g_x = @field.Fe9Table::new(64)
-  let g_y = @field.Fe9Table::new(64)
+  let g_x = @field.Fe9TableP256::new(64)
+  let g_y = @field.Fe9TableP256::new(64)
   p256_batch_jac_to_affine(64, g_jx, g_jy, g_jz, g_x, g_y, ws)
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
-  let comb_jx = @field.Fe9Table::new(240)
-  let comb_jy = @field.Fe9Table::new(240)
-  let comb_jz = @field.Fe9Table::new(240)
-  let base_x = @field.fe9_zero()
-  let base_y = @field.fe9_zero()
-  let base_z = @field.fe9_zero()
-  @field.fe9_copy(base_x, gx)
-  @field.fe9_copy(base_y, gy)
-  @field.fe9_set_u64(base_z, 1UL)
+  let comb_jx = @field.Fe9TableP256::new(240)
+  let comb_jy = @field.Fe9TableP256::new(240)
+  let comb_jz = @field.Fe9TableP256::new(240)
+  let base_x = @field.fe9_p256_zero()
+  let base_y = @field.fe9_p256_zero()
+  let base_z = @field.fe9_p256_zero()
+  @field.fe9_p256_copy(base_x, gx)
+  @field.fe9_p256_copy(base_y, gy)
+  @field.fe9_p256_set_u64(base_z, 1UL)
 
   for g = 0; g < 16; g = g + 1 {
     if g > 0 {
@@ -419,9 +419,9 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
         p256_jac_dbl(base_x, base_y, base_z, ws)
       }
     }
-    @field.fe9_copy(dx, base_x)
-    @field.fe9_copy(dy, base_y)
-    @field.fe9_copy(dz, base_z)
+    @field.fe9_p256_copy(dx, base_x)
+    @field.fe9_p256_copy(dy, base_y)
+    @field.fe9_p256_copy(dz, base_z)
     let g_base = g * 15
     let _ = comb_jx.store_from(g_base, dx)
     let _ = comb_jy.store_from(g_base, dy)
@@ -434,8 +434,8 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
       let _ = comb_jz.store_from(idx, dz)
     }
   }
-  let comb_x = @field.Fe9Table::new(240)
-  let comb_y = @field.Fe9Table::new(240)
+  let comb_x = @field.Fe9TableP256::new(240)
+  let comb_y = @field.Fe9TableP256::new(240)
   p256_batch_jac_to_affine(240, comb_jx, comb_jy, comb_jz, comb_x, comb_y, ws)
 
   { g_x, g_y, comb_x, comb_y }
@@ -455,9 +455,9 @@ fn p256_verify_linear_comb_jac(
   u1 : @field.FnP256,
   u2 : @field.FnP256,
   q : AffinePointP256,
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9P256,
+  ry : @field.Fe9P256,
+  rz : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
   let w1 = FixedArray::make(258, 0)
@@ -466,41 +466,41 @@ fn p256_verify_linear_comb_jac(
   let l2 = wnaf_encode_u256(u2.to_u256(), 5, w2)
   let max_len = if l1 > l2 { l1 } else { l2 }
 
-  @field.fe9_set_u64(rx, 0UL)
-  @field.fe9_set_u64(ry, 1UL)
-  @field.fe9_set_u64(rz, 0UL)
+  @field.fe9_p256_set_u64(rx, 0UL)
+  @field.fe9_p256_set_u64(ry, 1UL)
+  @field.fe9_p256_set_u64(rz, 0UL)
   if max_len == 0 {
     return
   }
 
   // Online w=5 affine odd-multiples table for Q ([Q, 3Q, ..., 15Q], 8 points) via 1 batch inversion
-  let q_x = @field.Fe9Table::new(8)
-  let q_y = @field.Fe9Table::new(8)
+  let q_x = @field.Fe9TableP256::new(8)
+  let q_y = @field.Fe9TableP256::new(8)
   if l2 > 0 {
-    let q0x = @field.fe9_zero()
-    let q0y = @field.fe9_zero()
+    let q0x = @field.fe9_p256_zero()
+    let q0y = @field.fe9_p256_zero()
     @field.fe9_p256_from_fp(q0x, q.x)
     @field.fe9_p256_from_fp(q0y, q.y)
     let _ = q_x.store_from(0, q0x)
     let _ = q_y.store_from(0, q0y)
 
-    let two_x = @field.fe9_zero()
-    let two_y = @field.fe9_zero()
-    let two_z = @field.fe9_zero()
-    @field.fe9_copy(two_x, q0x)
-    @field.fe9_copy(two_y, q0y)
-    @field.fe9_set_u64(two_z, 1UL)
+    let two_x = @field.fe9_p256_zero()
+    let two_y = @field.fe9_p256_zero()
+    let two_z = @field.fe9_p256_zero()
+    @field.fe9_p256_copy(two_x, q0x)
+    @field.fe9_p256_copy(two_y, q0y)
+    @field.fe9_p256_set_u64(two_z, 1UL)
     p256_jac_dbl(two_x, two_y, two_z, ws)
 
-    let jx = @field.Fe9Table::new(7)
-    let jy = @field.Fe9Table::new(7)
-    let jz = @field.Fe9Table::new(7)
-    let cx = @field.fe9_zero()
-    let cy = @field.fe9_zero()
-    let cz = @field.fe9_zero()
-    @field.fe9_copy(cx, two_x)
-    @field.fe9_copy(cy, two_y)
-    @field.fe9_copy(cz, two_z)
+    let jx = @field.Fe9TableP256::new(7)
+    let jy = @field.Fe9TableP256::new(7)
+    let jz = @field.Fe9TableP256::new(7)
+    let cx = @field.fe9_p256_zero()
+    let cy = @field.fe9_p256_zero()
+    let cz = @field.fe9_p256_zero()
+    @field.fe9_p256_copy(cx, two_x)
+    @field.fe9_p256_copy(cy, two_y)
+    @field.fe9_p256_copy(cz, two_z)
     p256_jac_add_mixed(cx, cy, cz, q0x, q0y, ws)
     let _ = jx.store_from(0, cx)
     let _ = jy.store_from(0, cy)
@@ -511,19 +511,19 @@ fn p256_verify_linear_comb_jac(
       let _ = jy.store_from(idx, cy)
       let _ = jz.store_from(idx, cz)
     }
-    let ax7 = @field.Fe9Table::new(7)
-    let ay7 = @field.Fe9Table::new(7)
+    let ax7 = @field.Fe9TableP256::new(7)
+    let ay7 = @field.Fe9TableP256::new(7)
     p256_batch_jac_to_affine(7, jx, jy, jz, ax7, ay7, ws)
     let _ = q_x.copy_range_from(1, ax7, 0, 7)
     let _ = q_y.copy_range_from(1, ay7, 0, 7)
   }
 
   let tbl = k_p256_tables
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
+  let px = @field.fe9_p256_zero()
+  let py = @field.fe9_p256_zero()
 
   for bit = max_len - 1; bit >= 0; bit = bit - 1 {
-    if !@field.fe9_is_zero(rz) {
+    if !@field.fe9_p256_is_zero(rz) {
       p256_jac_dbl(rx, ry, rz, ws)
     }
     let d1 = w1.unsafe_get(bit)
@@ -552,12 +552,12 @@ fn p256_verify_linear_comb_jac(
 ///|
 /// Convert flat Jacobian `(rx, ry, rz)` to homogeneous `ProjectivePointP256` without inversion.
 fn p256_jac_to_projective(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9P256,
+  ry : @field.Fe9P256,
+  rz : @field.Fe9P256,
   ws : P256Ws,
 ) -> ProjectivePointP256 {
-  if @field.fe9_is_zero(rz) {
+  if @field.fe9_p256_is_zero(rz) {
     return ProjectivePointP256::identity()
   }
   let z2 = ws.t0
@@ -584,11 +584,11 @@ pub fn verify_x_matches_r_p256(
   r : @field.NonZeroScalarP256,
 ) -> VerifyXOutcome {
   let ws = P256Ws::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_p256_zero()
+  let ry = @field.fe9_p256_zero()
+  let rz = @field.fe9_p256_zero()
   p256_verify_linear_comb_jac(u1, u2, q, rx, ry, rz, ws)
-  if @field.fe9_is_zero(rz) {
+  if @field.fe9_p256_is_zero(rz) {
     return InfinityResult
   }
   let z2 = ws.t0
@@ -598,7 +598,7 @@ pub fn verify_x_matches_r_p256(
   let r_u = r.to_u256()
   @field.fe9_p256_from_u256(rf, r_u)
   @field.fe9_p256_mul(lhs, rf, z2)
-  if @field.fe9_eq(rx, lhs) {
+  if @field.fe9_p256_eq(rx, lhs) {
     return Matches
   }
   let r_plus_n = r_u.adc(@field.p256_n(), 0UL)
@@ -606,7 +606,7 @@ pub fn verify_x_matches_r_p256(
     @core.ct_lt_u256(r_plus_n.value, @field.p256_p()).to_bool() {
     @field.fe9_p256_from_u256(rf, r_plus_n.value)
     @field.fe9_p256_mul(lhs, rf, z2)
-    if @field.fe9_eq(rx, lhs) {
+    if @field.fe9_p256_eq(rx, lhs) {
       return Matches
     }
   }
@@ -621,9 +621,9 @@ pub fn verify_x_matches_r_p256(
 /// Complete homogeneous projective doubling for `P-256` (`a = -3`, RCB Alg 6)
 /// in-place on flat `Fe9` `(x, y, z)` — ZERO branches, ZERO allocations.
 fn p256_rcb_dbl_ct(
-  x : @field.Fe9,
-  y : @field.Fe9,
-  z : @field.Fe9,
+  x : @field.Fe9P256,
+  y : @field.Fe9P256,
+  z : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
   let b3 = k_p256_b3_fe9
@@ -687,14 +687,14 @@ fn p256_rcb_dbl_ct(
 /// Complete mixed homogeneous projective + affine addition for `P-256` (`a = -3`, RCB Alg 5)
 /// writing into `(ox, oy, oz)` — ZERO branches, ZERO allocations.
 fn p256_rcb_add_mixed_ct(
-  ox : @field.Fe9,
-  oy : @field.Fe9,
-  oz : @field.Fe9,
-  x1 : @field.Fe9,
-  y1 : @field.Fe9,
-  z1 : @field.Fe9,
-  x2 : @field.Fe9,
-  y2 : @field.Fe9,
+  ox : @field.Fe9P256,
+  oy : @field.Fe9P256,
+  oz : @field.Fe9P256,
+  x1 : @field.Fe9P256,
+  y1 : @field.Fe9P256,
+  z1 : @field.Fe9P256,
+  x2 : @field.Fe9P256,
+  y2 : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
   let b3 = k_p256_b3_fe9
@@ -759,30 +759,28 @@ fn p256_rcb_add_mixed_ct(
 
 ///|
 /// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `P-256`:
+/// Consumes `SecretScalarP256` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// `12` complete RCB doublings + `64` unconditional 15-entry CT linear scans +
-/// `64` complete RCB mixed additions + branchless `ct_select(nib != 0)`.
+/// `64` complete RCB mixed additions + branchless `fe9_p256_ct_select(nib != 0)`.
 /// ZERO secret branches, ZERO secret array indexing, ZERO `udiv`/`sdiv`, ZERO allocations in loop.
-fn p256_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointP256 {
+fn p256_scalar_mul_base_comb_ct(
+  k : @field.SecretScalarP256,
+) -> ProjectivePointP256 {
   let tbl = k_p256_tables
   let comb_x = tbl.comb_x
   let comb_y = tbl.comb_y
   let ws = P256Ws::new()
 
-  let ax = @field.fe9_zero()
-  let ay = @field.fe9_zero()
-  let az = @field.fe9_zero()
-  @field.fe9_set_u64(ay, 1UL) // Identity (0 : 1 : 0)
+  let ax = @field.fe9_p256_zero()
+  let ay = @field.fe9_p256_zero()
+  let az = @field.fe9_p256_zero()
+  @field.fe9_p256_set_u64(ay, 1UL) // Identity (0 : 1 : 0)
 
-  let nx = @field.fe9_zero()
-  let ny = @field.fe9_zero()
-  let nz = @field.fe9_zero()
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
-
-  let l0 = k_u.l0
-  let l1 = k_u.l1
-  let l2 = k_u.l2
-  let l3 = k_u.l3
+  let nx = @field.fe9_p256_zero()
+  let ny = @field.fe9_p256_zero()
+  let nz = @field.fe9_p256_zero()
+  let px = @field.fe9_p256_zero()
+  let py = @field.fe9_p256_zero()
 
   for phase = 3; phase >= 0; phase = phase - 1 {
     if phase < 3 {
@@ -791,32 +789,13 @@ fn p256_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointP256 {
       p256_rcb_dbl_ct(ax, ay, az, ws)
       p256_rcb_dbl_ct(ax, ay, az, ws)
     }
-    let p_shift = phase << 2
     for g = 0; g < 16; g = g + 1 {
-      let limb = match g >> 2 {
-        0 => l0
-        1 => l1
-        2 => l2
-        _ => l3
-      }
-      let shift = ((g & 3) << 4) + p_shift
-      let nib = (limb >> shift) & 0xFUL
-
-      let _ = @field.Fe9Table::ct_lookup_comb_pair(
-        comb_x,
-        comb_y,
-        g,
-        nib,
-        px,
-        py,
-      )
+      let use_added = k.ct_comb_lookup(comb_x, comb_y, phase, g, px, py)
 
       p256_rcb_add_mixed_ct(nx, ny, nz, ax, ay, az, px, py, ws)
-      let nib_nz_bit = (nib | (0UL - nib)) >> 63
-      let use_added = 0UL - nib_nz_bit
-      @field.fe9_ct_select(ax, use_added, nx, ax)
-      @field.fe9_ct_select(ay, use_added, ny, ay)
-      @field.fe9_ct_select(az, use_added, nz, az)
+      @field.fe9_p256_ct_select(ax, use_added, nx, ax)
+      @field.fe9_p256_ct_select(ay, use_added, ny, ay)
+      @field.fe9_p256_ct_select(az, use_added, nz, az)
     }
   }
 
@@ -825,14 +804,14 @@ fn p256_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointP256 {
     y: @field.fe9_p256_to_fp(ay),
     z: @field.fe9_p256_to_fp(az),
   }
-  @field.fe9_wipe(ax)
-  @field.fe9_wipe(ay)
-  @field.fe9_wipe(az)
-  @field.fe9_wipe(nx)
-  @field.fe9_wipe(ny)
-  @field.fe9_wipe(nz)
-  @field.fe9_wipe(px)
-  @field.fe9_wipe(py)
+  @field.fe9_p256_wipe(ax)
+  @field.fe9_p256_wipe(ay)
+  @field.fe9_p256_wipe(az)
+  @field.fe9_p256_wipe(nx)
+  @field.fe9_p256_wipe(ny)
+  @field.fe9_p256_wipe(nz)
+  @field.fe9_p256_wipe(px)
+  @field.fe9_p256_wipe(py)
   ws.wipe()
   res
 }
@@ -844,12 +823,12 @@ fn p256_scalar_mul_base_public_fast(k : @field.FnP256) -> ProjectivePointP256 {
   let comb_x = tbl.comb_x
   let comb_y = tbl.comb_y
   let ws = P256Ws::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
-  @field.fe9_set_u64(ry, 1UL)
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
+  let rx = @field.fe9_p256_zero()
+  let ry = @field.fe9_p256_zero()
+  let rz = @field.fe9_p256_zero()
+  @field.fe9_p256_set_u64(ry, 1UL)
+  let px = @field.fe9_p256_zero()
+  let py = @field.fe9_p256_zero()
 
   let k_u = k.to_u256()
   let l0 = k_u.l0
@@ -858,7 +837,7 @@ fn p256_scalar_mul_base_public_fast(k : @field.FnP256) -> ProjectivePointP256 {
   let l3 = k_u.l3
 
   for phase = 3; phase >= 0; phase = phase - 1 {
-    if phase < 3 && !@field.fe9_is_zero(rz) {
+    if phase < 3 && !@field.fe9_p256_is_zero(rz) {
       p256_jac_dbl(rx, ry, rz, ws)
       p256_jac_dbl(rx, ry, rz, ws)
       p256_jac_dbl(rx, ry, rz, ws)

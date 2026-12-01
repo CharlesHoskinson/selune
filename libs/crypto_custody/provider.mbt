@@ -195,7 +195,7 @@ pub fn KeyProvider::new_software(
   provider_id : String,
   signer_instance_id : String,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -240,7 +240,7 @@ pub fn KeyProvider::new_simulated_token(
   signer_instance_id : String,
   profile : SimulatedTokenProfile,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -290,7 +290,7 @@ pub fn KeyProvider::import_journal_snapshot(
   backend : ProviderBackendKind,
   snapshot_bytes : Bytes,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -329,16 +329,14 @@ pub fn KeyProvider::import_journal_snapshot(
       reason="sink_anchor_missing_with_nonzero_high_water",
     )
   }
-  let journal_res : Result[CustodyJournal, CustodyError] = try {
-    Ok(
-      CustodyJournal::import_framed_bytes_authenticated(
-        snapshot_bytes,
-        auth_key,
-        expected_anchor=sink_anchor,
-        min_high_water_seq=sink_hw,
-      ),
-    )
-  } catch {
+  let journal_res : Result[CustodyJournal, CustodyError] = Ok(
+    CustodyJournal::import_framed_bytes_authenticated(
+      snapshot_bytes,
+      auth_key,
+      expected_anchor=sink_anchor,
+      min_high_water_seq=sink_hw,
+    ),
+  ) catch {
     err => Err(err)
   }
   zeroize_fixed(auth_key)
@@ -438,7 +436,7 @@ pub fn KeyProvider::journal_sequence_u64(self : KeyProvider) -> UInt64 {
 }
 
 ///|
-pub fn KeyProvider::unresolved_count(self : KeyProvider) -> Int {
+pub fn KeyProvider::unresolved_count(self : KeyProvider) -> Int32 {
   self.journal.unresolved_count()
 }
 
@@ -696,6 +694,7 @@ fn KeyProvider::ensure_online(
 fn KeyProvider::validate_custody_policy_for_install(
   self : KeyProvider,
   custody_policy : KeyCustodyPolicy,
+  physical_key_hex~ : String? = None,
 ) -> Unit raise CustodyError {
   let pol = custody_policy.policy
   if pol.key_id.length() == 0 || contains_wire_delimiter(pol.key_id) {
@@ -750,7 +749,28 @@ fn KeyProvider::validate_custody_policy_for_install(
         )
       }
   }
-  // Enforce persisted revocation and epoch monotonicity across restart.
+  // Enforce persisted revocation (bound to BOTH key_id AND key-material
+  // cryptographic fingerprint) and epoch monotonicity across restart.
+  match physical_key_hex {
+    Some(phys_hex) =>
+      if self.journal.is_physical_key_revoked(phys_hex) {
+        self.record_audit(
+          "revoked_key_material_rejected",
+          pol.key_id,
+          pol.key_epoch,
+          "",
+          @crypto_types.RevokedKey,
+          "key_material_revoked_in_durable_journal",
+        )
+        raise CustodyRejected(
+          code=@crypto_types.RevokedKey,
+          key_id=pol.key_id,
+          request_id="",
+          reason="key_material_revoked_in_durable_journal",
+        )
+      }
+    None => ()
+  }
   match self.journal.lookup_key_meta(pol.key_id) {
     Some(meta) => {
       if meta.revoked {
@@ -782,6 +802,23 @@ fn KeyProvider::install_slot(
   action_label : String,
 ) -> KeyHandle raise CustodyError {
   let physical_key_hex = physical_key_fingerprint(secret).to_hex()
+  if self.journal.is_physical_key_revoked(physical_key_hex) {
+    zeroize_fixed(secret)
+    self.record_audit(
+      "revoked_key_material_rejected",
+      custody_policy.policy.key_id,
+      custody_policy.policy.key_epoch,
+      "",
+      @crypto_types.RevokedKey,
+      "key_material_revoked_in_durable_journal",
+    )
+    raise CustodyRejected(
+      code=@crypto_types.RevokedKey,
+      key_id=custody_policy.policy.key_id,
+      request_id="",
+      reason="key_material_revoked_in_durable_journal",
+    )
+  }
   let saved_journal = self.journal.clone_state()
   self.journal.upsert_key_meta(
     custody_policy.policy.key_id,
@@ -880,10 +917,39 @@ pub fn KeyProvider::import_key_material(
     )
   }
   self.ensure_online(envelope.custody_policy.policy.key_id, "")
-  self.validate_custody_policy_for_install(envelope.custody_policy)
+  let mut nonzero = 0
+  for i = 0; i < envelope.raw_material.length(); i = i + 1 {
+    nonzero = nonzero | envelope.raw_material[i].to_int()
+  }
+  if nonzero == 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id=envelope.custody_policy.policy.key_id,
+      request_id="",
+      reason="all_zero_key_material_rejected",
+    )
+  }
+  let candidate_phys = physical_key_fingerprint(envelope.raw_material).to_hex()
+  let validate_res : Result[Unit, CustodyError] = try {
+    self.validate_custody_policy_for_install(
+      envelope.custody_policy,
+      physical_key_hex=Some(candidate_phys),
+    )
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match validate_res {
+    Err(err) => {
+      zeroize_fixed(envelope.raw_material)
+      raise err
+    }
+    Ok(_) => ()
+  }
   for s in self.slots {
     if s.live &&
       s.custody_policy.policy.key_id == envelope.custody_policy.policy.key_id {
+      zeroize_fixed(envelope.raw_material)
       raise CustodyRejected(
         code=@crypto_types.ConflictDetected,
         key_id=envelope.custody_policy.policy.key_id,
@@ -909,7 +975,7 @@ fn KeyProvider::resolve_slot_index(
   self : KeyProvider,
   handle : KeyHandle,
   request_id : String,
-) -> Int raise CustodyError {
+) -> Int32 raise CustodyError {
   if handle.provider_id != self.provider_id {
     self.record_audit(
       "handle_provider_mismatch",
@@ -967,6 +1033,22 @@ fn KeyProvider::resolve_slot_index(
       key_id=handle.key_id,
       request_id~,
       reason="handle_is_stale_or_closed",
+    )
+  }
+  if self.journal.is_physical_key_revoked(slot.physical_key_hex) {
+    self.record_audit(
+      "revoked_key_material_rejected",
+      handle.key_id,
+      handle.key_epoch,
+      request_id,
+      @crypto_types.RevokedKey,
+      "key_material_revoked_in_journal",
+    )
+    raise CustodyRejected(
+      code=@crypto_types.RevokedKey,
+      key_id=handle.key_id,
+      request_id~,
+      reason="key_material_revoked_in_journal",
     )
   }
   match self.journal.lookup_key_meta(handle.key_id) {
@@ -1031,7 +1113,7 @@ pub fn KeyProvider::rotate_key(
   let new_epoch = old_slot.custody_policy.policy.key_epoch + 1L
   let new_policy : KeyCustodyPolicy = {
     ..old_slot.custody_policy,
-    policy: { ..old_slot.custody_policy.policy, key_epoch: new_epoch },
+    policy: { ..old_slot.custody_policy.policy, key_epoch: new_epoch, },
     key_version: old_slot.custody_policy.key_version + 1,
   }
   let derived_input = concat_chunks([
@@ -1055,18 +1137,26 @@ pub fn KeyProvider::rotate_key(
 }
 
 ///|
-/// Permanently revokes a key, persists revocation fail-closed to the durable sink,
-/// and zeroizes its secret bytes (`SCR-022`, `RB-17`).
+/// Permanently revokes a key and its underlying key-material fingerprint, persists
+/// revocation fail-closed to the durable sink, and zeroizes all matching slot secret
+/// bytes (`SCR-022`, `RB-17`).
 pub fn KeyProvider::revoke_key(
   self : KeyProvider,
   handle : KeyHandle,
 ) -> Unit raise CustodyError {
   let idx = self.resolve_slot_index(handle, "")
   let slot = self.slots[idx]
+  let revoked_phys = slot.physical_key_hex
   let saved_journal = self.journal.clone_state()
+  for prior in self.slots {
+    if prior.custody_policy.policy.key_id == handle.key_id &&
+      prior.physical_key_hex != revoked_phys {
+      self.journal.record_revoked_physical_key_internal(prior.physical_key_hex)
+    }
+  }
   self.journal.upsert_key_meta(
     slot.custody_policy.policy.key_id,
-    slot.physical_key_hex,
+    revoked_phys,
     slot.custody_policy.policy.key_epoch,
     true,
   )
@@ -1083,13 +1173,18 @@ pub fn KeyProvider::revoke_key(
     }
     Ok(_) => ()
   }
-  zeroize_fixed(slot.secret)
-  slot.live = false
-  slot.custody_policy = {
-    ..slot.custody_policy,
-    policy: { ..slot.custody_policy.policy, revoked: true },
+  for s in self.slots {
+    if s.physical_key_hex == revoked_phys ||
+      s.custody_policy.policy.key_id == handle.key_id {
+      zeroize_fixed(s.secret)
+      s.live = false
+      s.custody_policy = {
+        ..s.custody_policy,
+        policy: { ..s.custody_policy.policy, revoked: true, },
+      }
+      s.generation = s.generation + 1L
+    }
   }
-  slot.generation = slot.generation + 1L
   self.record_audit(
     "revoke_key",
     handle.key_id,
@@ -1299,10 +1394,10 @@ pub fn KeyProvider::execute_operation(
   op : @crypto_types.KeyOperation,
   payload : Bytes,
   capability : CustodyCapability,
-  nonce? : @crypto_types.NonceIdentity? = None,
-  holder_epoch? : Int64 = 1L,
-  share_registry? : ExclusiveShareRegistry? = None,
-  scheduler? : IsolatedCapacityScheduler? = None,
+  nonce~ : @crypto_types.NonceIdentity? = None,
+  holder_epoch~ : Int64 = 1L,
+  share_registry~ : ExclusiveShareRegistry? = None,
+  scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> OperationResult raise CustodyError {
   // 1. Check durable journal FIRST so automatic redispatch of any Unresolved
   //    request is rejected deterministically even across restart or key rotation.
@@ -1425,7 +1520,7 @@ pub fn KeyProvider::execute_operation(
         )
       }
       let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
-      Some({ ..n, nonce_hex: canon_hex })
+      Some({ ..n, nonce_hex: canon_hex, })
     }
     None => None
   }
@@ -1456,7 +1551,10 @@ pub fn KeyProvider::execute_operation(
   // 4. Enforce SCR-035 one-use operation serialization under unresolved outcomes,
   //    canonical physical nonce uniqueness, and exclusive threshold share authority.
   if is_one_use_operation(op) {
-    if self.journal.has_unresolved_for_key_epoch(handle.key_id, handle.key_epoch) {
+    if self.journal.has_unresolved_for_key_epoch(
+        handle.key_id,
+        handle.key_epoch,
+      ) {
       self.record_audit(
         "one_use_blocked_by_unresolved",
         handle.key_id,
@@ -1651,7 +1749,7 @@ pub fn KeyProvider::verify_operation_output(
   let canon_nonce : @crypto_types.NonceIdentity? = match nonce {
     Some(n) => {
       let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
-      Some({ ..n, nonce_hex: canon_hex })
+      Some({ ..n, nonce_hex: canon_hex, })
     }
     None => None
   }
@@ -1675,7 +1773,7 @@ pub fn KeyProvider::reconcile_unresolved(
   request_id : String,
   decision : ReconciliationDecision,
   authority : ReconciliationAuthority,
-  scheduler? : IsolatedCapacityScheduler? = None,
+  scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> JournalRecord raise CustodyError {
   let saved = self.journal.clone_state()
   let updated = self.journal.reconcile_unresolved(

@@ -241,11 +241,14 @@ pub fn build_bwrap_job_argv(
     "usr/bin",
     "/bin",
     "--symlink",
-    "usr/bin",
+    "usr/sbin",
     "/sbin",
     "--symlink",
     "usr/lib",
     "/lib",
+    "--ro-bind-try",
+    "/lib64",
+    "/lib64",
     "--dir",
     "/etc",
     "--ro-bind",
@@ -509,7 +512,13 @@ pub fn verify_bwrap_argv_hermetic(
     if a == "--" {
       break
     }
-    if (a == "--bind" || a == "--ro-bind") && i + 1 < argv.length() {
+    if (
+        a == "--bind" ||
+        a == "--ro-bind" ||
+        a == "--bind-try" ||
+        a == "--ro-bind-try"
+      ) &&
+      i + 1 < argv.length() {
       if is_forbidden_credential_path(argv[i + 1]) {
         return Err(UnsafeMountPath(argv[i + 1]))
       }

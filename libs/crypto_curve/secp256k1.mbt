@@ -441,14 +441,15 @@ pub fn ProjectivePointSecp256k1::double(
 // ============================================================================
 
 ///|
-/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`).
+/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`, Bone 5a).
+/// Consumes `SecretScalarSecp256k1` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// Uses 12 complete RCB Alg 9 doublings + 64 unconditional 15-entry CT linear scans +
-/// 64 complete RCB Alg 8 mixed additions + branchless `fe9_ct_select`: zero secret branches,
+/// 64 complete RCB Alg 8 mixed additions + branchless `fe9_secp_ct_select`: zero secret branches,
 /// zero secret array indexing, zero `udiv`/`sdiv`, zero allocations inside the loop.
 pub fn scalar_mul_base_ct_secp256k1(
   k : @field.SecretScalarSecp256k1,
 ) -> ProjectivePointSecp256k1 {
-  secp_scalar_mul_base_comb_ct(k.to_nonzero_for_signing().to_u256())
+  secp_scalar_mul_base_comb_ct(k)
 }
 
 ///|
@@ -492,9 +493,9 @@ pub fn verify_linear_comb_secp256k1(
   q : AffinePointSecp256k1,
 ) -> ProjectivePointSecp256k1 {
   let ws = SecpWs::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_secp_zero()
+  let ry = @field.fe9_secp_zero()
+  let rz = @field.fe9_secp_zero()
   secp_verify_linear_comb_jac(u1, u2, q, rx, ry, rz, ws)
   secp_jac_to_projective(rx, ry, rz, ws)
 }

@@ -12,6 +12,10 @@ pub const DEFAULT_MAX_ABS_T_MILLI : Int64 = 4500L
 pub const DEFAULT_MIN_LEAKY_CONTROL_T_MILLI : Int64 = 10000L
 
 ///|
+/// Default ECDSA suite identifier emitted in Silverfire ECDSA CT receipts.
+pub const DEFAULT_ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
+
+///|
 /// Configuration for a Silverfire dudect constant-time measurement batch.
 #derive(Eq, Debug)
 pub(all) struct CtBatchConfig {
@@ -68,12 +72,15 @@ pub(all) struct CtMeasurementReport {
   spec : CtWorkloadSpec
   wall_ns : UInt64
   stats : WelchTResult
+  outcome : CtTimingOutcome
   passed : Bool
   sink_acc : UInt64
 }
 
 ///|
-/// Observed host hardware & cycle-timer metadata recorded in the CT receipt.
+/// Observed host hardware & cycle-timer resolution metadata recorded in the CT receipt.
+/// `timer_freq_hz` reports the measured effective tick rate (e.g. ~62.5 MHz on
+/// aarch64 Cortex-X925 when `cntvct_el0` steps by 16 ticks at 1 GHz `cntfrq_el0`).
 #derive(Eq, Debug)
 pub(all) struct CtHardwareMetadata {
   hostname : String
@@ -81,6 +88,9 @@ pub(all) struct CtHardwareMetadata {
   kernel_release : String
   timer_source : String
   timer_freq_hz : UInt64
+  nominal_timer_freq_hz : UInt64
+  timer_tick_step_ticks : UInt64
+  timer_step_ns_milli : Int64
   hwcap_dit : Bool
   pstate_dit : Int
   pinned_cpu : Int
@@ -89,15 +99,14 @@ pub(all) struct CtHardwareMetadata {
 
 ///|
 /// Non-timing binary/source audit inputs bound into `@core.ConstantTimeEvidenceReceipt`.
+/// `objdump_scan` MUST represent a real executed `objdump -d` scan bound to the
+/// target binary's live SHA-256 — unexecuted scans never promote to `TargetVerified`.
 #derive(Eq, Debug)
 pub(all) struct CtAuditMetadata {
+  suite_name : String
   tuple : @core.ConstantTimeTuple
   leakage_model : @core.LeakageModel
-  branch_tool_name : String
-  branch_leak_count : Int
-  branch_notes : String
-  checked_instructions : Array[String]
-  flagged_instructions : Array[String]
+  objdump_scan : ObjdumpScanResult
   tool_limitations : Array[String]
 }
 
@@ -106,8 +115,11 @@ pub(all) struct CtAuditMetadata {
 /// candidate workloads, `@core.ConstantTimeEvidenceReceipt`, and strict gate verdict.
 #derive(Eq, Debug)
 pub(all) struct CtSuiteReport {
+  suite_name : String
   config : CtBatchConfig
   hardware : CtHardwareMetadata
+  objdump_scan : ObjdumpScanResult
+  expected_tuple : @core.ConstantTimeTuple
   clean_baseline : CtMeasurementReport
   leaky_control : CtMeasurementReport
   workloads : Array[CtMeasurementReport]
@@ -140,25 +152,55 @@ pub fn is_target_ct_supported(target : @crypto_types.TargetArch) -> Bool {
 }
 
 ///|
-/// Evaluate whether a single measurement meets its role threshold under `cfg`.
+/// Evaluate a single timing measurement into `Pass`, `Fail`, or `Unknown(reason)`.
+/// Enforces post-crop per-class sample floor (`>= max(min_per_class, 2)`, default
+/// `DEFAULT_MIN_SAMPLES_PER_CLASS = 100` for release admission), zero-variance
+/// rejection, and timer-resolution checks. Degenerate cropped classes and
+/// zero-variance/unresolved measurements ALWAYS return `Unknown(_)`, NEVER `Pass`.
+pub fn evaluate_measurement_outcome(
+  role : CtWorkloadRole,
+  stats : WelchTResult,
+  cfg : CtBatchConfig,
+  min_samples : Int64,
+  timer_step_ticks? : UInt64 = 0UL,
+  min_per_class? : Int64 = DEFAULT_MIN_SAMPLES_PER_CLASS,
+) -> CtTimingOutcome {
+  let is_leaky = match role {
+    LeakyPositiveControl => true
+    CleanBaseline | CandidatePrimitive => false
+  }
+  classify_welch_outcome(
+    is_leaky,
+    stats,
+    cfg.max_abs_t_milli,
+    cfg.min_leaky_control_t_milli,
+    min_samples,
+    timer_step_ticks~,
+    min_per_class~,
+  )
+}
+
+///|
+/// Evaluate whether a single measurement strictly passes its role threshold under `cfg`.
+/// Returns `false` for both `Fail` and `Unknown(_)` (including degenerate cropped
+/// classes and zero-variance runs).
 pub fn evaluate_measurement_passed(
   role : CtWorkloadRole,
   stats : WelchTResult,
   cfg : CtBatchConfig,
   min_samples : Int64,
+  timer_step_ticks? : UInt64 = 0UL,
+  min_per_class? : Int64 = DEFAULT_MIN_SAMPLES_PER_CLASS,
 ) -> Bool {
-  if stats.cropped_samples < min_samples {
-    return false
-  }
-  match role {
-    CleanBaseline | CandidatePrimitive =>
-      cfg.max_abs_t_milli > 0L &&
-      stats.abs_t_milli_ceil >= 0L &&
-      stats.abs_t_milli_ceil < cfg.max_abs_t_milli
-    LeakyPositiveControl =>
-      cfg.min_leaky_control_t_milli > 0L &&
-      stats.abs_t_milli_floor >= cfg.min_leaky_control_t_milli
-  }
+  evaluate_measurement_outcome(
+    role,
+    stats,
+    cfg,
+    min_samples,
+    timer_step_ticks~,
+    min_per_class~,
+  ) ==
+  CtTimingOutcome::Pass
 }
 
 ///|
@@ -174,31 +216,65 @@ fn build_hardware_profile_string(hw : CtHardwareMetadata) -> String {
 }
 
 ///|
+fn is_outcome_unknown(o : CtTimingOutcome) -> Bool {
+  match o {
+    Unknown(_) => true
+    _ => false
+  }
+}
+
+///|
 /// Construct a `@core.ConstantTimeEvidenceReceipt` from real empirical reports
-/// and validate it strictly through `@core.validate_constant_time_receipt`.
+/// and validate it strictly through `@core.validate_constant_time_receipt`
+/// against an INDEPENDENT caller-supplied `expected_tuple` (never comparing a
+/// tuple variable with itself!).
 ///
 /// Honest fail-closed guarantees:
 /// - Non-native targets (`Wasm`, `WasmGc`, `Js`) record `timing.status = Unsupported`
 ///   and `evidence_tier = StaticSourceOnly`, failing closed as `Rejected`.
-/// - Missing/failing clean baseline, undetected leaky positive control, insufficient
-///   samples, or any workload exceeding policy fails closed (`StaticSourceOnly` -> `Rejected`).
-/// - Permissive `cfg.max_abs_t_milli` is passed transparently into `threshold_t_statistic_milli`
-///   and rejected by `@core.validate_constant_time_receipt` (`PermissiveReceiptThreshold`).
+/// - Any workload with `zero_variance` or `Unknown(TimerResolutionInsufficient)`
+///   fails closed (`StaticSourceOnly` -> `Rejected`); zero variance NEVER passes.
+/// - Unexecuted or mismatched `objdump` scan (`scan_executed == false`, 0 symbols,
+///   binary SHA-256 mismatch, or >= 1 forbidden branch/div finding) refuses to
+///   promote to `TargetVerified` (`branch_trace.status = NotRun`/`Failed`).
+/// - Any field difference between `audit.tuple` (observed) and `expected_tuple`
+///   is caught by `@core.validate_constant_time_receipt` (`TupleMismatch`).
 pub fn build_ct_receipt(
   cfg : CtBatchConfig,
   hardware : CtHardwareMetadata,
   audit : CtAuditMetadata,
+  expected_tuple : @core.ConstantTimeTuple,
   clean_baseline : CtMeasurementReport,
   leaky_control : CtMeasurementReport,
   workloads : Array[CtMeasurementReport],
   policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
 ) -> CtSuiteReport {
   let target_supported = is_target_ct_supported(audit.tuple.target)
+  let step_ticks = hardware.timer_tick_step_ticks
+  let release_min_per_class = DEFAULT_MIN_SAMPLES_PER_CLASS
 
   let mut max_abs_t : Int64 = 0L
   let mut max_name = ""
   let mut min_cropped : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+  let mut min_class_samples : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+  let mut any_workload_failed_or_unknown = false
+  let checked_workloads : Array[CtMeasurementReport] = Array(
+    capacity=workloads.length(),
+  )
   for w in workloads {
+    let w_outcome = evaluate_measurement_outcome(
+      CandidatePrimitive,
+      w.stats,
+      cfg,
+      policy.min_samples,
+      timer_step_ticks=step_ticks,
+      min_per_class=release_min_per_class,
+    )
+    let w_passed = w_outcome == CtTimingOutcome::Pass
+    if !w_passed {
+      any_workload_failed_or_unknown = true
+    }
+    checked_workloads.push({ ..w, outcome: w_outcome, passed: w_passed })
     if w.stats.abs_t_milli_ceil >= max_abs_t {
       max_abs_t = w.stats.abs_t_milli_ceil
       max_name = w.spec.name
@@ -206,27 +282,78 @@ pub fn build_ct_receipt(
     if w.stats.cropped_samples < min_cropped {
       min_cropped = w.stats.cropped_samples
     }
+    let w_min_cls = if w.stats.n0 < w.stats.n1 { w.stats.n0 } else { w.stats.n1 }
+    if w_min_cls < min_class_samples {
+      min_class_samples = w_min_cls
+    }
   }
   if workloads.is_empty() {
     min_cropped = 0L
+    min_class_samples = 0L
   }
 
+  let clean_outcome = evaluate_measurement_outcome(
+    CleanBaseline,
+    clean_baseline.stats,
+    cfg,
+    policy.min_samples,
+    timer_step_ticks=step_ticks,
+    min_per_class=release_min_per_class,
+  )
+  let clean_min_cls = if clean_baseline.stats.n0 < clean_baseline.stats.n1 {
+    clean_baseline.stats.n0
+  } else {
+    clean_baseline.stats.n1
+  }
+  if clean_min_cls < min_class_samples {
+    min_class_samples = clean_min_cls
+  }
   let clean_t = clean_baseline.stats.abs_t_milli_ceil
   let clean_passed = target_supported &&
-    clean_baseline.stats.cropped_samples >= policy.min_samples &&
+    clean_outcome == CtTimingOutcome::Pass &&
+    clean_min_cls >= release_min_per_class &&
     clean_t >= 0L &&
     clean_t < cfg.max_abs_t_milli &&
     clean_t < policy.max_allowed_abs_t_milli
+  let checked_clean : CtMeasurementReport = {
+    ..clean_baseline,
+    outcome: clean_outcome,
+    passed: clean_passed,
+  }
 
+  let leaky_outcome = evaluate_measurement_outcome(
+    LeakyPositiveControl,
+    leaky_control.stats,
+    cfg,
+    policy.min_samples,
+    timer_step_ticks=step_ticks,
+    min_per_class=release_min_per_class,
+  )
+  let leaky_min_cls = if leaky_control.stats.n0 < leaky_control.stats.n1 {
+    leaky_control.stats.n0
+  } else {
+    leaky_control.stats.n1
+  }
+  if leaky_min_cls < min_class_samples {
+    min_class_samples = leaky_min_cls
+  }
   let leaky_t = leaky_control.stats.abs_t_milli_floor
   let leaky_detected = target_supported &&
-    leaky_control.stats.cropped_samples >= policy.min_samples &&
+    leaky_outcome == CtTimingOutcome::Pass &&
+    leaky_min_cls >= release_min_per_class &&
     leaky_t >= cfg.min_leaky_control_t_milli &&
     leaky_t >= policy.min_positive_control_t_milli
+  let checked_leaky : CtMeasurementReport = {
+    ..leaky_control,
+    outcome: leaky_outcome,
+    passed: leaky_detected,
+  }
 
   let timing_passed = target_supported &&
     !workloads.is_empty() &&
+    !any_workload_failed_or_unknown &&
     min_cropped >= policy.min_samples &&
+    min_class_samples >= release_min_per_class &&
     cfg.max_abs_t_milli > 0L &&
     cfg.max_abs_t_milli <= policy.max_allowed_abs_t_milli &&
     max_abs_t >= 0L &&
@@ -235,20 +362,36 @@ pub fn build_ct_receipt(
     clean_passed &&
     leaky_detected
 
-  let branch_passed = audit.branch_tool_name.length() > 0 &&
-    audit.branch_leak_count == 0
-  let operand_passed = !audit.checked_instructions.is_empty() &&
-    audit.flagged_instructions.is_empty()
+  let objdump_gate_ok = match
+    verify_objdump_scan_gate(audit.objdump_scan, audit.tuple.binary_digest) {
+    Ok(_) => true
+    Err(_) => false
+  }
+  let scan_ran = audit.objdump_scan.scan_executed &&
+    audit.objdump_scan.scanned_symbol_count > 0
+  let branch_status = if !scan_ran {
+    @core.EvidenceCheckStatus::NotRun
+  } else if objdump_gate_ok {
+    @core.EvidenceCheckStatus::Passed
+  } else {
+    @core.EvidenceCheckStatus::Failed
+  }
+  let operand_status = if !scan_ran {
+    @core.EvidenceCheckStatus::NotRun
+  } else if objdump_gate_ok {
+    @core.EvidenceCheckStatus::Passed
+  } else {
+    @core.EvidenceCheckStatus::Failed
+  }
 
-  let all_passed = target_supported &&
-    timing_passed &&
-    branch_passed &&
-    operand_passed
+  let all_passed = target_supported && timing_passed && objdump_gate_ok
 
   let timing_status = if !target_supported {
     @core.EvidenceCheckStatus::Unsupported
   } else if timing_passed {
     @core.EvidenceCheckStatus::Passed
+  } else if is_outcome_unknown(clean_outcome) || is_outcome_unknown(leaky_outcome) {
+    @core.EvidenceCheckStatus::Failed
   } else {
     @core.EvidenceCheckStatus::Failed
   }
@@ -263,23 +406,15 @@ pub fn build_ct_receipt(
       @core.ConstantTimeEvidenceTier::StaticSourceOnly
     },
     branch_trace: {
-      status: if branch_passed {
-        @core.EvidenceCheckStatus::Passed
-      } else {
-        @core.EvidenceCheckStatus::Failed
-      },
-      tool_name: audit.branch_tool_name,
-      leak_count: audit.branch_leak_count,
-      notes: audit.branch_notes,
+      status: branch_status,
+      tool_name: audit.objdump_scan.tool_name,
+      leak_count: audit.objdump_scan.branch_leak_count,
+      notes: audit.objdump_scan.notes,
     },
     operand_check: {
-      status: if operand_passed {
-        @core.EvidenceCheckStatus::Passed
-      } else {
-        @core.EvidenceCheckStatus::Failed
-      },
-      checked_instructions: audit.checked_instructions,
-      flagged_instructions: audit.flagged_instructions,
+      status: operand_status,
+      checked_instructions: audit.objdump_scan.checked_instructions,
+      flagged_instructions: audit.objdump_scan.flagged_instructions,
     },
     timing: {
       status: timing_status,
@@ -296,18 +431,29 @@ pub fn build_ct_receipt(
     tool_limitations: audit.tool_limitations,
   }
 
+  // Non-tautological validation: compares observed `receipt.tuple` against
+  // caller-supplied independent `expected_tuple`.
   let verdict = @core.validate_constant_time_receipt(
     receipt,
-    audit.tuple,
+    expected_tuple,
     policy,
   )
 
+  let suite_name = if audit.suite_name.length() > 0 {
+    audit.suite_name
+  } else {
+    DEFAULT_ECDSA_SUITE_NAME
+  }
+
   {
+    suite_name,
     config: cfg,
     hardware,
-    clean_baseline,
-    leaky_control,
-    workloads,
+    objdump_scan: audit.objdump_scan,
+    expected_tuple,
+    clean_baseline: checked_clean,
+    leaky_control: checked_leaky,
+    workloads: checked_workloads,
     max_workload_name: max_name,
     max_workload_abs_t_milli: max_abs_t,
     min_workload_cropped_samples: min_cropped,
@@ -363,6 +509,17 @@ fn role_label(r : CtWorkloadRole) -> String {
     CleanBaseline => "clean_baseline"
     LeakyPositiveControl => "leaky_positive_control"
     CandidatePrimitive => "candidate_primitive"
+  }
+}
+
+///|
+fn outcome_label(o : CtTimingOutcome) -> String {
+  match o {
+    Pass => "Pass"
+    Fail => "Fail"
+    Unknown(ZeroVariance) => "Unknown(ZeroVariance)"
+    Unknown(TimerResolutionInsufficient) => "Unknown(TimerResolutionInsufficient)"
+    Unknown(InsufficientSamples) => "Unknown(InsufficientSamples)"
   }
 }
 
@@ -432,7 +589,7 @@ pub fn format_milli_i64(v : Int64) -> String {
 
 ///|
 fn measurement_to_json(m : CtMeasurementReport) -> String {
-  let sb = StringBuilder(capacity=320)
+  let sb = StringBuilder(capacity=384)
   sb.write_string("{\"name\":")
   sb.write_string(json_str_quoted(m.spec.name))
   sb.write_string(",\"role\":")
@@ -453,6 +610,12 @@ fn measurement_to_json(m : CtMeasurementReport) -> String {
   sb.write_string(m.stats.n1.to_string())
   sb.write_string(",\"p95_cutoff_ticks\":")
   sb.write_string(m.stats.p95_cutoff.to_string())
+  sb.write_string(",\"zero_variance\":")
+  sb.write_string(if m.stats.zero_variance { "true" } else { "false" })
+  sb.write_string(",\"distinct_tick_values\":")
+  sb.write_string(m.stats.distinct_tick_values.to_string())
+  sb.write_string(",\"min_nonzero_tick_delta\":")
+  sb.write_string(m.stats.min_nonzero_tick_delta.to_string())
   sb.write_string(",\"t_milli\":")
   sb.write_string(m.stats.t_milli.to_string())
   sb.write_string(",\"abs_t_milli\":")
@@ -461,6 +624,8 @@ fn measurement_to_json(m : CtMeasurementReport) -> String {
   sb.write_string(m.stats.abs_t_milli_floor.to_string())
   sb.write_string(",\"abs_t_formatted\":")
   sb.write_string(json_str_quoted(format_milli_i64(m.stats.abs_t_milli)))
+  sb.write_string(",\"outcome\":")
+  sb.write_string(json_str_quoted(outcome_label(m.outcome)))
   sb.write_string(",\"passed\":")
   sb.write_string(if m.passed { "true" } else { "false" })
   sb.write_char('}')
@@ -495,6 +660,8 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(json_str_quoted(tier_label(report.receipt.evidence_tier)))
   sb.write_string(",\"tuple\":{\"primitive_id\":")
   sb.write_string(json_str_quoted(report.receipt.tuple.primitive_id))
+  sb.write_string(",\"suite\":")
+  sb.write_string(json_str_quoted(report.suite_name))
   sb.write_string(",\"target\":")
   sb.write_string(json_str_quoted(target_label(report.receipt.tuple.target)))
   sb.write_string(",\"source_digest\":")
@@ -505,6 +672,35 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(json_str_quoted(report.receipt.tuple.toolchain_version))
   sb.write_string(",\"binary_digest\":")
   sb.write_string(json_str_quoted(report.receipt.tuple.binary_digest))
+  sb.write_string(",\"target_binary_path\":")
+  sb.write_string(json_str_quoted(report.objdump_scan.target_binary_path))
+  sb.write_string(",\"target_binary_sha256\":")
+  sb.write_string(json_str_quoted(report.objdump_scan.target_binary_sha256))
+  sb.write_string("}")
+  sb.write_string(",\"objdump_scan\":{\"scan_executed\":")
+  sb.write_string(if report.objdump_scan.scan_executed { "true" } else { "false" })
+  sb.write_string(",\"tool_name\":")
+  sb.write_string(json_str_quoted(report.objdump_scan.tool_name))
+  sb.write_string(",\"target_binary_path\":")
+  sb.write_string(json_str_quoted(report.objdump_scan.target_binary_path))
+  sb.write_string(",\"target_binary_sha256\":")
+  sb.write_string(json_str_quoted(report.objdump_scan.target_binary_sha256))
+  sb.write_string(",\"scanned_symbol_count\":")
+  sb.write_string(report.objdump_scan.scanned_symbol_count.to_string())
+  sb.write_string(",\"scanned_instruction_count\":")
+  sb.write_string(report.objdump_scan.scanned_instruction_count.to_string())
+  sb.write_string(",\"branchless_kernel_count\":")
+  sb.write_string(report.objdump_scan.branchless_kernel_count.to_string())
+  sb.write_string(",\"mul_instruction_count\":")
+  sb.write_string(report.objdump_scan.mul_instruction_count.to_string())
+  sb.write_string(",\"branch_leak_count\":")
+  sb.write_string(report.objdump_scan.branch_leak_count.to_string())
+  sb.write_string(",\"flagged_instructions\":")
+  sb.write_string(json_str_array(report.objdump_scan.flagged_instructions))
+  sb.write_string(",\"flagged_findings\":")
+  sb.write_string(json_str_array(report.objdump_scan.flagged_findings))
+  sb.write_string(",\"inspected_symbols\":")
+  sb.write_string(json_str_array(report.objdump_scan.inspected_symbols))
   sb.write_string("}")
   sb.write_string(",\"hardware\":{\"hostname\":")
   sb.write_string(json_str_quoted(report.hardware.hostname))
@@ -516,6 +712,12 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(json_str_quoted(report.hardware.timer_source))
   sb.write_string(",\"timer_freq_hz\":")
   sb.write_string(report.hardware.timer_freq_hz.to_string())
+  sb.write_string(",\"nominal_timer_freq_hz\":")
+  sb.write_string(report.hardware.nominal_timer_freq_hz.to_string())
+  sb.write_string(",\"timer_tick_step_ticks\":")
+  sb.write_string(report.hardware.timer_tick_step_ticks.to_string())
+  sb.write_string(",\"timer_step_ns_milli\":")
+  sb.write_string(report.hardware.timer_step_ns_milli.to_string())
   sb.write_string(",\"hwcap_dit\":")
   sb.write_string(if report.hardware.hwcap_dit { "true" } else { "false" })
   sb.write_string(",\"pstate_dit\":")
@@ -525,12 +727,38 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(",\"cpu_features\":")
   sb.write_string(json_str_array(report.hardware.cpu_features))
   sb.write_string("}")
+  let mut min_class_samples = if report.clean_baseline.stats.n0 <
+    report.clean_baseline.stats.n1 {
+    report.clean_baseline.stats.n0
+  } else {
+    report.clean_baseline.stats.n1
+  }
+  let leaky_min_cls = if report.leaky_control.stats.n0 <
+    report.leaky_control.stats.n1 {
+    report.leaky_control.stats.n0
+  } else {
+    report.leaky_control.stats.n1
+  }
+  if leaky_min_cls < min_class_samples {
+    min_class_samples = leaky_min_cls
+  }
+  for w in report.workloads {
+    let w_min_cls = if w.stats.n0 < w.stats.n1 { w.stats.n0 } else { w.stats.n1 }
+    if w_min_cls < min_class_samples {
+      min_class_samples = w_min_cls
+    }
+  }
+  if report.workloads.is_empty() {
+    min_class_samples = 0L
+  }
   sb.write_string(",\"policy\":{\"max_allowed_abs_t_milli\":")
   sb.write_string(report.policy.max_allowed_abs_t_milli.to_string())
   sb.write_string(",\"min_positive_control_t_milli\":")
   sb.write_string(report.policy.min_positive_control_t_milli.to_string())
   sb.write_string(",\"min_samples\":")
   sb.write_string(report.policy.min_samples.to_string())
+  sb.write_string(",\"min_samples_per_class\":")
+  sb.write_string(DEFAULT_MIN_SAMPLES_PER_CLASS.to_string())
   sb.write_string("}")
   sb.write_string(",\"timing_summary\":{\"status\":")
   sb.write_string(json_str_quoted(status_label(report.receipt.timing.status)))
@@ -540,6 +768,8 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(report.max_workload_abs_t_milli.to_string())
   sb.write_string(",\"min_cropped_samples\":")
   sb.write_string(report.min_workload_cropped_samples.to_string())
+  sb.write_string(",\"min_cropped_class_samples\":")
+  sb.write_string(min_class_samples.to_string())
   sb.write_string(",\"clean_baseline_passed\":")
   sb.write_string(if report.receipt.timing.clean_baseline_passed { "true" } else { "false" })
   sb.write_string(",\"positive_control_detected\":")

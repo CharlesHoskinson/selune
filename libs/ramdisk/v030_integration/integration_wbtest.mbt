@@ -253,13 +253,16 @@ fn integ_mk_custody_sink_dir(tag : String) -> String {
   let nonce = @ramdisk.getpid().to_string() +
     "_" +
     @ramdisk.clock_monotonic_ns().to_string()
-  let dir = if @ramdisk.path_exists("/mnt/ai-scratch") {
-    "/mnt/ai-scratch/ramdisk-wbtest-" + tag + "_" + nonce
-  } else {
-    "/tmp/selune-v030-integ/ramdisk-wbtest-" + tag + "_" + nonce
+  let primary = "/mnt/ai-scratch/ramdisk-wbtest-" + tag + "_" + nonce
+  if @ramdisk.is_dir("/mnt/ai-scratch") {
+    match @ramdisk.mkdir_p(primary, mode=0o700) {
+      Ok(_) => return primary
+      Err(_) => ()
+    }
   }
-  ignore(@ramdisk.mkdir_p(dir, mode=0o700))
-  dir
+  let fallback = "/tmp/selune-v030-integ/ramdisk-wbtest-" + tag + "_" + nonce
+  ignore(@ramdisk.mkdir_p(fallback, mode=0o700))
+  fallback
 }
 
 ///|

@@ -4,6 +4,7 @@
 ///   selune_formal probe [--json]
 ///   selune_formal dogfood [--out PATH] [--repo-root DIR]
 ///   selune_formal verify [--manifest PATH] [--replay] [--repo-root DIR] <receipt.json>
+///   selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]
 
 ///|
 fn print_usage() -> Unit {
@@ -11,6 +12,7 @@ fn print_usage() -> Unit {
   @fb.write_stderr_line("  selune_formal probe [--json]")
   @fb.write_stderr_line("  selune_formal dogfood [--out PATH] [--repo-root DIR]")
   @fb.write_stderr_line("  selune_formal verify --manifest PATH [--replay] [--repo-root DIR] <receipt.json>")
+  @fb.write_stderr_line("  selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]")
 }
 
 ///|
@@ -87,7 +89,7 @@ fn cmd_dogfood(args : Array[String]) -> Int {
   }
   let paths : @fb.ToolPaths = {
     ..@fb.ToolPaths::default(),
-    work_dir: "/mnt/ai-scratch/selune-formal-dogfood",
+    work_dir: @fb.ToolPaths::default().work_dir + "-dogfood",
   }
   let bundle = @fb.run_silverfire_dogfood_bundle(paths, resolved_root)
   let json = bundle.to_canonical_json()
@@ -117,7 +119,7 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       if out_path.length() > 0 {
         let digest = @fb.sha256_utf8_hex(json)
         println(
-          "OK wrote \{out_path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified}",
+          "OK wrote \{out_path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified}",
         )
       }
       0
@@ -200,7 +202,7 @@ fn cmd_verify(args : Array[String]) -> Int {
   let verify_res = if do_replay {
     let replay_paths : @fb.ToolPaths = {
       ..@fb.ToolPaths::default(),
-      work_dir: "/mnt/ai-scratch/selune-formal-replay",
+      work_dir: @fb.ToolPaths::default().work_dir + "-replay",
     }
     @fb.verify_and_replay_bundle(content, manifest, resolved_root, replay_paths)
   } else {
@@ -211,12 +213,68 @@ fn cmd_verify(args : Array[String]) -> Int {
     Ok(summary) => {
       let digest = @fb.sha256_utf8_hex(content)
       println(
-        "VERIFIED \{path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} replayed=\{summary.replayed_obligations}",
+        "VERIFIED \{path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified} replayed=\{summary.replayed_obligations}",
       )
       0
     }
     Err(e) => {
       @fb.write_stderr_line("REJECTED \{path}: \{e}")
+      1
+    }
+  }
+}
+
+///|
+fn cmd_refresh_production_pins(args : Array[String]) -> Int {
+  let mut manifest_path = ""
+  let mut repo_root = ""
+  let mut i = 2
+  while i < args.length() {
+    if args[i] == "--manifest" {
+      if i + 1 >= args.length() {
+        @fb.write_stderr_line("missing PATH after --manifest")
+        return 2
+      }
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if args[i] == "--repo-root" {
+      if i + 1 >= args.length() {
+        @fb.write_stderr_line("missing DIR after --repo-root")
+        return 2
+      }
+      repo_root = args[i + 1]
+      i = i + 2
+    } else {
+      @fb.write_stderr_line("unknown option for refresh-production-pins: \{args[i]}")
+      return 2
+    }
+  }
+  let resolved_root = if repo_root.length() > 0 {
+    repo_root
+  } else {
+    match @fb.detect_repo_root(manifest_path) {
+      Ok(r) => r
+      Err(e) => {
+        @fb.write_stderr_line("FAIL: \{e}")
+        return 1
+      }
+    }
+  }
+  let target_manifest = if manifest_path.length() > 0 {
+    manifest_path
+  } else {
+    default_manifest_full_path(resolved_root)
+  }
+  match @fb.refresh_manifest_production_pins_on_disk(target_manifest, resolved_root) {
+    Ok(updated) => {
+      println("REFRESHED \{target_manifest} production_sources=\{updated.length()}")
+      for ps in updated {
+        println("  \{ps.source_id} \{ps.target_path} sha256=\{ps.expected_sha256}")
+      }
+      0
+    }
+    Err(e) => {
+      @fb.write_stderr_line("FAIL refresh-production-pins: \{e}")
       1
     }
   }
@@ -237,6 +295,8 @@ fn main {
     cmd_dogfood(args)
   } else if sub == "verify" {
     cmd_verify(args)
+  } else if sub == "refresh-production-pins" || sub == "--refresh-production-pins" {
+    cmd_refresh_production_pins(args)
   } else if sub == "--help" || sub == "-h" || sub == "help" {
     print_usage()
     0

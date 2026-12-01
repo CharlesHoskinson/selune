@@ -230,13 +230,12 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
         _ => b""
       },
     )
-    let scalar = @crypto_field.SecretScalarSecp256k1::from_be_bytes(seed).unwrap()
     let kid = "bench-k1-\{k}"
     let h = signer.import_secp256k1_key_with_policy(
       kid,
       "phys-k1-\{k}",
       1L,
-      scalar,
+      seed,
       @crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     ).unwrap()
     let pk = match signer.stored_public_key(h).unwrap() {
@@ -282,13 +281,12 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
         _ => b""
       },
     )
-    let scalar = @crypto_field.SecretScalarP256::from_be_bytes(seed).unwrap()
     let kid = "bench-p256-\{k}"
     let h = signer.import_p256_key_with_policy(
       kid,
       "phys-p256-\{k}",
       1L,
-      scalar,
+      seed,
       @crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     ).unwrap()
     let pk = match signer.stored_public_key(h).unwrap() {

@@ -1,16 +1,29 @@
 ///|
 /// ECDSA formal verification kernels for Selune (`SCR-010`, `FM-Q1`).
 ///
+/// Category: CRYPTOGRAPHIC_ECDSA_KERNELS (11 `moon prove` goals + CT bitwise mirrors;
+/// standalone formal mirror package `hoskinson/selune_crypto_proofs` — NOT imported by
+/// `libs/crypto_*`; non-cryptographic gas/ticket-fence/reference kernels live in
+/// `crypto_kernels.mbt`).
+///
 /// Covers exact radix-2^32 carry/borrow/MAC recombination (ZERO `/` and ZERO `%`),
 /// secp256k1 Fold-2 carry bound, low-S selection bound, BIP-66 DER cursor guard,
-/// constant-time 4-bit window lookup bound, and RFC 6979 retry-index ceiling fence.
+/// branchless constant-time 4-bit window lookup + mask selection (ZERO secret branches),
+/// and RFC 6979 inclusive retry-index ceiling fence (`0 <= retry_idx <= max_retries`,
+/// matching `libs/crypto_ecdsa/sign.mbt`).
 ///
 /// Note on MoonBit 1.0 RC1 `moonc-prove` dogfooding:
 /// `moonc-prove` currently rejects `&` / `>>` trait calls inside contracted bodies
-/// (`Error [4207]`). These kernels therefore discharge exact radix-2^32 carry/borrow/MAC
-/// and Fold-2 bounds using pure division-free, modulo-free modular bit-step reductions
-/// (zero `/` and zero `%`) proved under BOTH `default` and `--machine-int` preludes,
-/// and `crypto_kernels_wbtest.mbt` cross-checks bit-identity against `& 0xFFFF_FFFFUL` / `>> 32`.
+/// (`Error [4207]`). The contracted kernels therefore discharge exact bounds and
+/// branchless arithmetic mask selection (`mask_bit * if_true + (1 - mask_bit) * if_false`)
+/// under BOTH `default` and `--machine-int` preludes with ZERO secret-dependent `if`
+/// branches, and the companion pure bitwise CT mirrors (`ecdsa_ct_nibble_extract_mask`,
+/// `ecdsa_ct_comb_window_mask_lookup`) are cross-checked exhaustively in
+/// `crypto_kernels_wbtest.mbt`.
+
+// ============================================================================
+// Category: CRYPTOGRAPHIC_ECDSA_KERNELS — Radix-2^32 Arithmetic & Signing Guards
+// ============================================================================
 
 ///|
 /// Modular single-bit radix-2^32 reduction step for `1 <= bit_w <= 2^30` (zero `/` and zero `%`).
@@ -295,25 +308,37 @@ pub fn ecdsa_der_length_cursor_guard(
 }
 
 ///|
-/// Constant-time 4-bit fixed-window lookup bound (`ECDSA-007`, `FM-Q1`, zero `/` or `%`).
-/// Reduces any byte `0 <= raw_byte < 256` to its low 4-bit window index `idx in [0, 15]`
-/// via 4 subtraction steps (128, 64, 32, 16) and guarantees `idx < table_len` whenever `table_len >= 16`.
+/// Branchless constant-time 4-bit fixed-window index reconstruction & table bound
+/// (`ECDSA-007`, `FM-Q1`, ZERO secret branches, ZERO `/` or `%`).
+/// Reconstructs the 4-bit window index `idx = b0 + 2*b1 + 4*b2 + 8*b3 in [0, 15]`
+/// from the 4 branchlessly-extracted secret bits `b0..b3 in {0, 1}` (mirroring
+/// `(limb >> shift) & 0xFUL` in `libs/crypto_field/{secp256k1,p256}.mbt`) and validates
+/// against the public `table_len >= 16`.
 pub fn ecdsa_ct_lookup_window_bound(
-  raw_byte : UInt64,
+  b0 : UInt64,
+  b1 : UInt64,
+  b2 : UInt64,
+  b3 : UInt64,
   table_len : UInt64,
 ) -> (Bool, UInt64) where {
-  proof_require: 0UL <= raw_byte && raw_byte < 256UL && 0UL <= table_len,
+  proof_require: 0UL <= b0 &&
+    b0 <= 1UL &&
+    0UL <= b1 &&
+    b1 <= 1UL &&
+    0UL <= b2 &&
+    b2 <= 1UL &&
+    0UL <= b3 &&
+    b3 <= 1UL &&
+    0UL <= table_len,
   proof_ensure: res => match res {
     (valid, idx) =>
       0UL <= idx &&
       idx < 16UL &&
+      idx == b0 + b1 * 2UL + b2 * 4UL + b3 * 8UL &&
       (if table_len >= 16UL { valid && idx < table_len } else { !valid })
   },
 } {
-  let r1 = if raw_byte >= 128UL { raw_byte - 128UL } else { raw_byte }
-  let r2 = if r1 >= 64UL { r1 - 64UL } else { r1 }
-  let r3 = if r2 >= 32UL { r2 - 32UL } else { r2 }
-  let idx = if r3 >= 16UL { r3 - 16UL } else { r3 }
+  let idx = b0 + b1 * 2UL + b2 * 4UL + b3 * 8UL
   if table_len >= 16UL {
     (true, idx)
   } else {
@@ -322,9 +347,64 @@ pub fn ecdsa_ct_lookup_window_bound(
 }
 
 ///|
+/// Branchless constant-time mask selection step (`ECDSA-007`, ZERO secret branches).
+/// Models the per-entry linear-scan selection `cur ^ (eq_mask & (entry ^ cur))`
+/// from `libs/crypto_field/fe9.mbt::fe9_table_ct_lookup_comb_pair_raw` in pure
+/// overflow-free arithmetic form: `mask_bit * if_true + (1 - mask_bit) * if_false`
+/// for `mask_bit in {0, 1}`. Proved under BOTH default and `--machine-int` preludes.
+pub fn ecdsa_ct_mask_select_u64(
+  mask_bit : UInt64,
+  if_true : UInt64,
+  if_false : UInt64,
+) -> UInt64 where {
+  proof_require: (mask_bit == 0UL || mask_bit == 1UL) &&
+    0UL <= if_true &&
+    0UL <= if_false,
+  proof_ensure: res => if mask_bit == 1UL {
+    res == if_true
+  } else {
+    res == if_false
+  },
+} {
+  mask_bit * if_true + (1UL - mask_bit) * if_false
+}
+
+///|
+/// Pure branchless bitwise 4-bit nibble extraction mirror matching production
+/// `SecretScalar*::ct_comb_lookup` (`(limb >> shift) & 0xFUL`).
+pub fn ecdsa_ct_nibble_extract_mask(limb : UInt64, shift : Int) -> UInt64 {
+  (limb >> shift) & 0xFUL
+}
+
+///|
+/// Pure branchless constant-time 16-entry masked table lookup mirror matching
+/// `libs/crypto_field/fe9.mbt::fe9_table_ct_lookup_comb_pair_raw`.
+/// Scans all 16 entries unconditionally using full-width equality masks (`0UL` or
+/// `0xFFFF_FFFF_FFFF_FFFFUL`) with ZERO secret-dependent branches or secret indexing.
+pub fn ecdsa_ct_comb_window_mask_lookup(
+  nib : UInt64,
+  table : FixedArray[UInt64],
+) -> UInt64 {
+  if table.length() < 16 {
+    return 0UL
+  }
+  let target = nib & 0xFUL
+  let mut acc = table[0]
+  for d = 1; d < 16; d = d + 1 {
+    let diff = target ^ d.to_uint64()
+    let nz_bit = (diff | (0UL - diff)) >> 63
+    let eq_mask = 0UL - (1UL ^ nz_bit)
+    acc = acc ^ (eq_mask & (table[d] ^ acc))
+  }
+  acc
+}
+
+///|
 /// Bounded monotonic RFC 6979 retry-index ceiling fence (`ECDSA-012`, `FM-Q3`).
-/// Total over all `Int64`: refuses negative indices, `Int64.max_value` saturation,
-/// and retries at or beyond `max_retries`; otherwise advances strictly by `+1`.
+/// Matches production `libs/crypto_ecdsa/sign.mbt` loop `for retry_idx = 0; retry_idx <= max_retries`:
+/// admits inclusive `0 <= retry_idx <= max_retries` (`max_retries + 1` total attempts),
+/// refuses negative indices, `Int64.max_value` saturation (preventing `max_retries + 1`
+/// or `retry_idx + 1` overflow), and indices strictly beyond `max_retries`.
 pub fn ecdsa_retry_idx_fence_guard(
   retry_idx : Int64,
   max_retries : Int64,
@@ -334,20 +414,20 @@ pub fn ecdsa_retry_idx_fence_guard(
       if retry_idx < 0L ||
         max_retries < 0L ||
         max_retries == 9223372036854775807L ||
-        retry_idx >= max_retries {
+        retry_idx > max_retries {
         !admitted && next_retry == retry_idx
       } else {
         admitted &&
         next_retry == retry_idx + 1L &&
         next_retry > retry_idx &&
-        next_retry <= max_retries
+        next_retry <= max_retries + 1L
       }
   },
 } {
   if retry_idx < 0L ||
     max_retries < 0L ||
     max_retries == 9223372036854775807L ||
-    retry_idx >= max_retries {
+    retry_idx > max_retries {
     (false, retry_idx)
   } else {
     (true, retry_idx + 1L)

@@ -20,8 +20,19 @@
 
 static pid_t g_fault_pid = -1;
 static int g_fault_all = 0;
+static pid_t g_echild_pid = -1;
+static int g_waitpid_wnohang_calls = 0;
+static int g_kill_calls_on_watched = 0;
+static pid_t g_watched_pid = -1;
 
 static pid_t sf_test_waitpid(pid_t pid, int *status, int options) {
+  if ((options & WNOHANG) != 0 && (g_watched_pid <= 0 || pid == g_watched_pid)) {
+    g_waitpid_wnohang_calls++;
+  }
+  if (g_echild_pid > 0 && pid == g_echild_pid) {
+    errno = ECHILD;
+    return -1;
+  }
   if (g_fault_all || (g_fault_pid > 0 && pid == g_fault_pid)) {
     errno = EINVAL;
     return -1;
@@ -29,8 +40,17 @@ static pid_t sf_test_waitpid(pid_t pid, int *status, int options) {
   return waitpid(pid, status, options);
 }
 
+static int sf_test_kill(pid_t pid, int sig) {
+  if (g_watched_pid > 0 && (pid == g_watched_pid || pid == -g_watched_pid)) {
+    g_kill_calls_on_watched++;
+  }
+  return kill(pid, sig);
+}
+
 #define waitpid sf_test_waitpid
+#define kill sf_test_kill
 #include "../src/silverfire_client.c"
+#undef kill
 #undef waitpid
 
 static int g_reap_checks = 0;
@@ -64,12 +84,17 @@ static sf_context_config_t make_cfg(const char *bin) {
 static void reap_residual_pids(sf_mt_pool_t *slot) {
   g_fault_all = 0;
   g_fault_pid = -1;
+  g_echild_pid = -1;
   for (uint32_t i = 0U; i < slot->workers_count; i++) {
     if (slot->workers[i].pid > 0) {
       int wst = 0;
       (void)kill(slot->workers[i].pid, SIGKILL);
       while (waitpid(slot->workers[i].pid, &wst, 0) < 0 && errno == EINTR) {}
       slot->workers[i].pid = -1;
+    }
+    if (slot->workers[i].pidfd >= 0) {
+      close(slot->workers[i].pidfd);
+      slot->workers[i].pidfd = -1;
     }
   }
   slot->workers_alive = 0;
@@ -214,6 +239,65 @@ int main(void) {
     CHECK(sf_context_close(ctx) == SF_OK);
   }
 
-  printf("PASS test_reap_fault: 3 MED-02 fault-propagation suites, %d assertions OK\n", g_reap_checks);
+  /* 4. PID-reuse guard: waitpid(WNOHANG) MUST run before any signal, and if a
+   *    worker was already reaped (ECHILD) or already exited, ZERO kill() calls
+   *    are issued and both pid & pidfd are cleared. */
+  {
+    sf_context_t *ctx = NULL;
+    CHECK(sf_context_open(&cfg, &ctx) == SF_OK);
+
+    sf_mt_pool_limits_t lim;
+    memset(&lim, 0, sizeof(lim));
+    lim.struct_size = (uint32_t)sizeof(lim);
+    lim.abi_version = SF_ABI_VERSION;
+    lim.workers = 1U;
+    lim.chunk_size = 2U;
+
+    sf_mt_pool_t *pool = NULL;
+    CHECK(sf_mt_pool_open(ctx, &lim, &pool) == SF_OK);
+
+    uint32_t pidx = 0U;
+    uint64_t pgen = 0ULL;
+    CHECK(sf_decode_handle_token(pool, SF_HANDLE_KIND_POOL, &pidx, &pgen));
+    sf_mt_pool_t *pslot = &g_pool_slots[pidx];
+    pid_t stolen_pid = pslot->workers[0].pid;
+    CHECK(stolen_pid > 0);
+
+    /* Simulate a host reaper killing and reaping the worker independently before teardown. */
+    CHECK(kill(stolen_pid, SIGKILL) == 0);
+    int wst = 0;
+    while (waitpid(stolen_pid, &wst, 0) < 0 && errno == EINTR) {}
+
+    /* Now fault teardown runs: waitpid(WNOHANG) observes ECHILD and MUST NOT call kill()! */
+    g_watched_pid = stolen_pid;
+    g_waitpid_wnohang_calls = 0;
+    g_kill_calls_on_watched = 0;
+
+    sf_mt_verify_item_t item;
+    memset(&item, 0, sizeof(item));
+    item.profile = SF_PROFILE_SECP256K1_CIP49;
+    uint8_t dummy[4] = { 1U, 2U, 3U, 4U };
+    item.pubkey.data = dummy; item.pubkey.len = 4U;
+    item.input.data = dummy; item.input.len = 4U;
+    item.signature.data = dummy; item.signature.len = 4U;
+
+    sf_verify_outcome_t out_o = SF_VERIFY_VALID;
+    sf_mt_batch_receipt_t rcpt;
+    memset(&rcpt, 0, sizeof(rcpt));
+    rcpt.struct_size = (uint32_t)sizeof(rcpt);
+    rcpt.abi_version = SF_ABI_VERSION;
+
+    CHECK(sf_mt_verify_batch(pool, 99ULL, &item, 1U, &out_o, 1U, &rcpt) == SF_ERR_WORKER_FAULT);
+    CHECK(g_waitpid_wnohang_calls >= 1);
+    CHECK(g_kill_calls_on_watched == 0);
+    CHECK(pslot->workers[0].pid == -1);
+    CHECK(pslot->workers[0].pidfd == -1);
+    g_watched_pid = -1;
+
+    CHECK(sf_mt_pool_close(pool) == SF_OK);
+    CHECK(sf_context_close(ctx) == SF_OK);
+  }
+
+  printf("PASS test_reap_fault: 4 reap/PID-reuse fault-propagation suites, %d assertions OK\n", g_reap_checks);
   return 0;
 }

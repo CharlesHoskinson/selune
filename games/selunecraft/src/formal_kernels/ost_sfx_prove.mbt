@@ -439,6 +439,172 @@ pub fn ost_single_flight(
 }
 
 ///|
+/// Internal proved helpers for each of the 8 piecewise-linear segments of
+/// `equal_power_mix_envelope`, keeping each SMT verification condition small
+/// and deterministic under `prelude_proof_machine_int`.
+fn equal_power_seg_0(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414 &&
+      (if u == 0 { out_g == 1000 && in_g == 0 } else { true })
+  },
+} {
+  let out_g = 1000 - 19 * u / 125
+  let in_g = 195 * u / 125
+  proof_assert 981 <= out_g && out_g <= 1000 && 0 <= in_g && in_g <= 195
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_1(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414
+  },
+} {
+  let out_g = 981 - 57 * u / 125
+  let in_g = 195 + 188 * u / 125
+  proof_assert 924 <= out_g && out_g <= 981 && 195 <= in_g && in_g <= 383
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_2(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414
+  },
+} {
+  let out_g = 924 - 93 * u / 125
+  let in_g = 383 + 173 * u / 125
+  proof_assert 831 <= out_g && out_g <= 924 && 383 <= in_g && in_g <= 556
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_3(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414 &&
+      (if u == 125 { out_g == 707 && in_g == 707 } else { true })
+  },
+} {
+  let out_g = 831 - 124 * u / 125
+  let in_g = 556 + 151 * u / 125
+  proof_assert 707 <= out_g && out_g <= 831 && 556 <= in_g && in_g <= 707
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_4(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414
+  },
+} {
+  let out_g = 707 - 151 * u / 125
+  let in_g = 707 + 124 * u / 125
+  proof_assert 556 <= out_g && out_g <= 707 && 707 <= in_g && in_g <= 831
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_5(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414
+  },
+} {
+  let out_g = 556 - 173 * u / 125
+  let in_g = 831 + 93 * u / 125
+  proof_assert 383 <= out_g && out_g <= 556 && 831 <= in_g && in_g <= 924
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_6(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414
+  },
+} {
+  let out_g = 383 - 188 * u / 125
+  let in_g = 924 + 57 * u / 125
+  proof_assert 195 <= out_g && out_g <= 383 && 924 <= in_g && in_g <= 981
+  (out_g, in_g)
+}
+
+///|
+fn equal_power_seg_7(u : Int) -> (Int, Int) where {
+  proof_require: 0 <= u && u <= 125,
+  proof_ensure: res => match res {
+    (out_g, in_g) =>
+      0 <= out_g &&
+      out_g <= 1000 &&
+      0 <= in_g &&
+      in_g <= 1000 &&
+      950000 <= out_g * out_g + in_g * in_g &&
+      out_g * out_g + in_g * in_g <= 1050000 &&
+      out_g + in_g <= 1414 &&
+      (if u == 125 { out_g == 0 && in_g == 1000 } else { true })
+  },
+} {
+  let out_g = 195 - 195 * u / 125
+  let in_g = 981 + 19 * u / 125
+  proof_assert 0 <= out_g && out_g <= 195 && 981 <= in_g && in_g <= 1000
+  (out_g, in_g)
+}
+
+///|
 /// Computes quantized equal-power crossfade gains `(out_gain_milli, in_gain_milli)`
 /// for `progress_milli` clamped to `[0, 1000]` using an exact-knot 8-segment
 /// piecewise-linear cosine/sine table (`[1000, 981, 924, 831, 707, 556, 383, 195, 0]`).
@@ -472,28 +638,21 @@ pub fn equal_power_mix_envelope(progress_milli : Int) -> (Int, Int) where {
     progress_milli
   }
   if t <= 125 {
-    (1000 - 19 * t / 125, 195 * t / 125)
+    equal_power_seg_0(t)
   } else if t <= 250 {
-    let u = t - 125
-    (981 - 57 * u / 125, 195 + 188 * u / 125)
+    equal_power_seg_1(t - 125)
   } else if t <= 375 {
-    let u = t - 250
-    (924 - 93 * u / 125, 383 + 173 * u / 125)
+    equal_power_seg_2(t - 250)
   } else if t <= 500 {
-    let u = t - 375
-    (831 - 124 * u / 125, 556 + 151 * u / 125)
+    equal_power_seg_3(t - 375)
   } else if t <= 625 {
-    let u = t - 500
-    (707 - 151 * u / 125, 707 + 124 * u / 125)
+    equal_power_seg_4(t - 500)
   } else if t <= 750 {
-    let u = t - 625
-    (556 - 173 * u / 125, 831 + 93 * u / 125)
+    equal_power_seg_5(t - 625)
   } else if t <= 875 {
-    let u = t - 750
-    (383 - 188 * u / 125, 924 + 57 * u / 125)
+    equal_power_seg_6(t - 750)
   } else {
-    let u = t - 875
-    (195 - 195 * u / 125, 981 + 19 * u / 125)
+    equal_power_seg_7(t - 875)
   }
 }
 

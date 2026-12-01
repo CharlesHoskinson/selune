@@ -687,6 +687,65 @@ test "CLG-007 CIP-49 error-vs-false split via real crypto_ecdsa and metered cryp
     Ok(_) => abort("expected MalformedInputError abort even with invert=true")
   }
 
+  // 3b. Finding #1: r >= n or s >= n MUST ABORT as Plutus Phase-2 evaluation error EVEN when invert=true,
+  //     while r == 0 or s == 0 returns catchable Plutus `False` (invert=true => Ok(true))!
+  let n_k1 = @ccodec.hex_to_bytes("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141") catch {
+    _ => abort("bad n_k1 hex")
+  }
+  let n_k1_plus5 = @ccodec.hex_to_bytes("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364146") catch {
+    _ => abort("bad n_k1_plus5 hex")
+  }
+  let zero32 = Bytes::make(32, b'\x00')
+  let r_valid_32 = Bytes::from_array(Array::makei(32, fn(i) { sig_low[i] }))
+  let s_valid_32 = Bytes::from_array(Array::makei(32, fn(i) { sig_low[32 + i] }))
+  let concat64 = fn(a : Bytes, b : Bytes) -> Bytes {
+    Bytes::from_array(
+      Array::makei(64, fn(i) { if i < 32 { a[i] } else { b[i - 32] } }),
+    )
+  }
+  for oor_sig in [
+    concat64(n_k1, s_valid_32),
+    concat64(r_valid_32, n_k1),
+    concat64(n_k1_plus5, s_valid_32),
+    concat64(r_valid_32, n_k1_plus5),
+  ] {
+    match
+      eval_script_hook(
+        Cip49VerifyEcdsa(pubkey=pub_c, digest=dig_b, sig=oor_sig, invert=true),
+        empty_wits,
+        100_000L,
+        verifier,
+      ) {
+      Err(msg) => assert_true(msg.contains("MalformedInputError"))
+      Ok(_) => abort("expected r>=n / s>=n to abort with MalformedInputError even with invert=true")
+    }
+    match validate_cip49_inputs(pub_c, dig_b, oor_sig) {
+      Err(msg) => assert_true(msg.contains("MalformedInputError"))
+      Ok(_) => abort("validate_cip49_inputs must reject r>=n / s>=n with MalformedInputError")
+    }
+  }
+  for zero_sig in [concat64(zero32, s_valid_32), concat64(r_valid_32, zero32)] {
+    assert_eq(
+      eval_script_hook(
+        Cip49VerifyEcdsa(pubkey=pub_c, digest=dig_b, sig=zero_sig, invert=false),
+        empty_wits,
+        100_000L,
+        verifier,
+      ),
+      Ok(false),
+    )
+    assert_eq(
+      eval_script_hook(
+        Cip49VerifyEcdsa(pubkey=pub_c, digest=dig_b, sig=zero_sig, invert=true),
+        empty_wits,
+        100_000L,
+        verifier,
+      ),
+      Ok(true),
+    )
+    assert_eq(validate_cip49_inputs(pub_c, dig_b, zero_sig), Ok(false))
+  }
+
   // 4. Metered `libs/crypto_vm` Wasm script hook: passes within gas budget, traps on gas=1L!
   let wasm_ok = build_demo_plutus_wasm_hook(42)
   assert_eq(

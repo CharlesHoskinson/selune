@@ -1,8 +1,10 @@
 /*
- * Portable C11 high-resolution cycle timer, hardware-feature (uname / aarch64
- * HWCAP_DIT / PSTATE.DIT / x86_64 rdtsc / POSIX CLOCK_MONOTONIC_RAW) probe,
- * CPU affinity pinning, compiler black-box barrier, and atomic receipt writer
- * for hoskinson/silverfire_ct/native_runner (`native` target only).
+ * Portable C11 high-resolution cycle timer, honest tick-step / frequency
+ * calibration, hardware-feature (uname / aarch64 HWCAP_DIT / PSTATE.DIT /
+ * x86_64 rdtsc / POSIX CLOCK_MONOTONIC_RAW) probe, CPU affinity pinning,
+ * compiler black-box barrier, FIPS 180-4 file SHA-256, safe `objdump -d`
+ * execution (fork+execvp, no shell), and atomic receipt writer for
+ * hoskinson/silverfire_ct/native_runner (`native` target only).
  */
 #define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -15,7 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,6 +35,7 @@
 #endif
 
 #define SF_CT_MAX_PATH 1024
+#define SF_CT_MAX_OBJDUMP_BYTES (64U * 1024U * 1024U)
 
 /* Monotonic raw nanosecond clock (immune to NTP slew adjustments). */
 MOONBIT_FFI_EXPORT
@@ -99,7 +104,22 @@ uint64_t sf_ct_read_cycle_counter(void) {
 #endif
 }
 
-/* Counter frequency in Hz (`cntfrq_el0` on aarch64, 0 on unknown rdtsc, 1e9 on monotonic ns). */
+static uint64_t sf_gcd_u64(uint64_t a, uint64_t b) {
+  while (b != 0ULL) {
+    uint64_t t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+/*
+ * Nominal counter frequency in Hz:
+ * - aarch64: hardware `cntfrq_el0` register (architectural counter frequency).
+ * - x86_64:  empirically calibrated against `CLOCK_MONOTONIC_RAW` over ~10 ms
+ *            (never hardcoded to 1 GHz and never left as 0).
+ * - POSIX:   derived from `clock_getres`, never blindly hardcoded.
+ */
 MOONBIT_FFI_EXPORT
 uint64_t sf_ct_read_timer_freq(void) {
 #if defined(__aarch64__)
@@ -107,10 +127,75 @@ uint64_t sf_ct_read_timer_freq(void) {
   __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
   return freq;
 #elif defined(__x86_64__) || defined(_M_X64)
+  uint64_t ns0 = sf_ct_now_ns();
+  uint64_t c0 = sf_ct_read_cycle_counter();
+  struct timespec req;
+  req.tv_sec = 0;
+  req.tv_nsec = 10000000L; /* 10 ms calibration window */
+  nanosleep(&req, NULL);
+  uint64_t c1 = sf_ct_read_cycle_counter();
+  uint64_t ns1 = sf_ct_now_ns();
+  if (ns1 > ns0 && c1 > c0) {
+    uint64_t dc = c1 - c0;
+    uint64_t dns = ns1 - ns0;
+    return (uint64_t)(((__uint128_t)dc * 1000000000ULL) / dns);
+  }
   return 0ULL;
 #else
-  return 1000000000ULL;
+  struct timespec res;
+#if defined(CLOCK_MONOTONIC_RAW)
+  if (clock_getres(CLOCK_MONOTONIC_RAW, &res) != 0) {
+    if (clock_getres(CLOCK_MONOTONIC, &res) != 0) {
+      return 0ULL;
+    }
+  }
+#else
+  if (clock_getres(CLOCK_MONOTONIC, &res) != 0) {
+    return 0ULL;
+  }
 #endif
+  uint64_t step_ns = (uint64_t)res.tv_sec * 1000000000ULL + (uint64_t)res.tv_nsec;
+  if (step_ns == 0ULL) {
+    return 0ULL;
+  }
+  return 1000000000ULL / step_ns;
+#endif
+}
+
+/*
+ * Empirically measure the true hardware timer quantization quantum (in raw
+ * counter ticks) by sampling up to 4096 nonzero consecutive counter transitions
+ * and taking their GCD (e.g. returns 16 on ARMv9.2 Cortex-X925 where cntfrq_el0
+ * is 1 GHz but cntvct_el0 steps every 16 ticks = 16 ns / 62.5 MHz).
+ */
+MOONBIT_FFI_EXPORT
+uint64_t sf_ct_measure_timer_tick_step(void) {
+  uint64_t gcd_step = 0ULL;
+  uint64_t min_step = 0ULL;
+  uint64_t deadline = sf_ct_now_ns() + 20000000ULL; /* 20 ms upper bound */
+  uint64_t prev = sf_ct_read_cycle_counter();
+  int transitions = 0;
+  while (transitions < 4096) {
+    uint64_t cur = sf_ct_read_cycle_counter();
+    if (cur > prev) {
+      uint64_t d = cur - prev;
+      if (min_step == 0ULL || d < min_step) {
+        min_step = d;
+      }
+      gcd_step = (gcd_step == 0ULL) ? d : sf_gcd_u64(gcd_step, d);
+      prev = cur;
+      transitions++;
+      if (gcd_step == 1ULL && transitions >= 256) {
+        break;
+      }
+    } else if (cur < prev) {
+      prev = cur;
+    }
+    if ((transitions & 63) == 0 && sf_ct_now_ns() > deadline) {
+      break;
+    }
+  }
+  return (gcd_step > 0ULL) ? gcd_step : min_step;
 }
 
 /* Returns 1 if hardware advertises ARMv8.4 DIT in AT_HWCAP, 0 otherwise. */
@@ -269,6 +354,290 @@ static int sf_copy_cpath(const uint8_t *buf, int32_t len, char out[SF_CT_MAX_PAT
   }
   out[len] = '\0';
   return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_resolve_self_exe(uint8_t *out_buf, int32_t cap) {
+  if (!out_buf || cap <= 0) {
+    return -1;
+  }
+#if defined(__linux__)
+  char resolved[SF_CT_MAX_PATH];
+  ssize_t n = readlink("/proc/self/exe", resolved, sizeof(resolved) - 1);
+  if (n <= 0 || (size_t)n >= sizeof(resolved)) {
+    return -1;
+  }
+  resolved[n] = '\0';
+  return sf_copy_cstr(resolved, out_buf, cap);
+#else
+  return -1;
+#endif
+}
+
+/* =========================================================================
+ * FIPS 180-4 SHA-256 streaming helper for live binary digest verification
+ * ========================================================================= */
+
+typedef struct {
+  uint32_t h[8];
+  uint64_t total_bytes;
+  uint8_t buf[64];
+  size_t buf_len;
+} sf_sha256_ctx_t;
+
+static const uint32_t SF_SHA256_K[64] = {
+  0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U,
+  0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
+  0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
+  0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U, 0xc19bf174U,
+  0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU,
+  0x2de92c6fU, 0x4a7484aaU, 0x5cb0a9dcU, 0x76f988daU,
+  0x983e5152U, 0xa831c66dU, 0xb00327c8U, 0xbf597fc7U,
+  0xc6e00bf3U, 0xd5a79147U, 0x06ca6351U, 0x14292967U,
+  0x27b70a85U, 0x2e1b2138U, 0x4d2c6dfcU, 0x53380d13U,
+  0x650a7354U, 0x766a0abbU, 0x81c2c92eU, 0x92722c85U,
+  0xa2bfe8a1U, 0xa81a664bU, 0xc24b8b70U, 0xc76c51a3U,
+  0xd192e819U, 0xd6990624U, 0xf40e3585U, 0x106aa070U,
+  0x19a4c116U, 0x1e376c08U, 0x2748774cU, 0x34b0bcb5U,
+  0x391c0cb3U, 0x4ed8aa4aU, 0x5b9cca4fU, 0x682e6ff3U,
+  0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U,
+  0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U
+};
+
+static inline uint32_t sf_rotr32(uint32_t x, uint32_t n) {
+  return (x >> n) | (x << (32U - n));
+}
+
+static void sf_sha256_compress(sf_sha256_ctx_t *ctx, const uint8_t block[64]) {
+  uint32_t w[64];
+  for (int i = 0; i < 16; i++) {
+    int j = i * 4;
+    w[i] = ((uint32_t)block[j] << 24) |
+           ((uint32_t)block[j + 1] << 16) |
+           ((uint32_t)block[j + 2] << 8) |
+           (uint32_t)block[j + 3];
+  }
+  for (int i = 16; i < 64; i++) {
+    uint32_t s0 = sf_rotr32(w[i - 15], 7U) ^ sf_rotr32(w[i - 15], 18U) ^ (w[i - 15] >> 3);
+    uint32_t s1 = sf_rotr32(w[i - 2], 17U) ^ sf_rotr32(w[i - 2], 19U) ^ (w[i - 2] >> 10);
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+  }
+  uint32_t a = ctx->h[0], b = ctx->h[1], c = ctx->h[2], d = ctx->h[3];
+  uint32_t e = ctx->h[4], f = ctx->h[5], g = ctx->h[6], h = ctx->h[7];
+  for (int i = 0; i < 64; i++) {
+    uint32_t S1 = sf_rotr32(e, 6U) ^ sf_rotr32(e, 11U) ^ sf_rotr32(e, 25U);
+    uint32_t ch = (e & f) ^ ((~e) & g);
+    uint32_t temp1 = h + S1 + ch + SF_SHA256_K[i] + w[i];
+    uint32_t S0 = sf_rotr32(a, 2U) ^ sf_rotr32(a, 13U) ^ sf_rotr32(a, 22U);
+    uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+    uint32_t temp2 = S0 + maj;
+    h = g; g = f; f = e; e = d + temp1;
+    d = c; c = b; b = a; a = temp1 + temp2;
+  }
+  ctx->h[0] += a; ctx->h[1] += b; ctx->h[2] += c; ctx->h[3] += d;
+  ctx->h[4] += e; ctx->h[5] += f; ctx->h[6] += g; ctx->h[7] += h;
+}
+
+static void sf_sha256_init(sf_sha256_ctx_t *ctx) {
+  ctx->h[0] = 0x6a09e667U; ctx->h[1] = 0xbb67ae85U;
+  ctx->h[2] = 0x3c6ef372U; ctx->h[3] = 0xa54ff53aU;
+  ctx->h[4] = 0x510e527fU; ctx->h[5] = 0x9b05688cU;
+  ctx->h[6] = 0x1f83d9abU; ctx->h[7] = 0x5be0cd19U;
+  ctx->total_bytes = 0ULL;
+  ctx->buf_len = 0U;
+}
+
+static void sf_sha256_update(sf_sha256_ctx_t *ctx, const uint8_t *data, size_t len) {
+  ctx->total_bytes += (uint64_t)len;
+  size_t off = 0U;
+  if (ctx->buf_len > 0U) {
+    size_t need = 64U - ctx->buf_len;
+    size_t take = len < need ? len : need;
+    memcpy(ctx->buf + ctx->buf_len, data, take);
+    ctx->buf_len += take;
+    off += take;
+    if (ctx->buf_len == 64U) {
+      sf_sha256_compress(ctx, ctx->buf);
+      ctx->buf_len = 0U;
+    }
+  }
+  while (off + 64U <= len) {
+    sf_sha256_compress(ctx, data + off);
+    off += 64U;
+  }
+  if (off < len) {
+    size_t rem = len - off;
+    memcpy(ctx->buf, data + off, rem);
+    ctx->buf_len = rem;
+  }
+}
+
+static void sf_sha256_final_hex(sf_sha256_ctx_t *ctx, uint8_t out_hex[64]) {
+  static const char HEX[] = "0123456789abcdef";
+  uint64_t total_bits = ctx->total_bytes * 8ULL;
+  ctx->buf[ctx->buf_len++] = 0x80U;
+  if (ctx->buf_len > 56U) {
+    memset(ctx->buf + ctx->buf_len, 0, 64U - ctx->buf_len);
+    sf_sha256_compress(ctx, ctx->buf);
+    ctx->buf_len = 0U;
+  }
+  memset(ctx->buf + ctx->buf_len, 0, 56U - ctx->buf_len);
+  for (int i = 0; i < 8; i++) {
+    ctx->buf[56 + i] = (uint8_t)((total_bits >> (56 - i * 8)) & 0xffULL);
+  }
+  sf_sha256_compress(ctx, ctx->buf);
+  for (int i = 0; i < 8; i++) {
+    uint32_t v = ctx->h[i];
+    out_hex[i * 8 + 0] = (uint8_t)HEX[(v >> 28) & 0xfU];
+    out_hex[i * 8 + 1] = (uint8_t)HEX[(v >> 24) & 0xfU];
+    out_hex[i * 8 + 2] = (uint8_t)HEX[(v >> 20) & 0xfU];
+    out_hex[i * 8 + 3] = (uint8_t)HEX[(v >> 16) & 0xfU];
+    out_hex[i * 8 + 4] = (uint8_t)HEX[(v >> 12) & 0xfU];
+    out_hex[i * 8 + 5] = (uint8_t)HEX[(v >> 8) & 0xfU];
+    out_hex[i * 8 + 6] = (uint8_t)HEX[(v >> 4) & 0xfU];
+    out_hex[i * 8 + 7] = (uint8_t)HEX[v & 0xfU];
+  }
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_sha256_file(
+  const uint8_t *path_buf,
+  int32_t path_len,
+  uint8_t *out_hex,
+  int32_t out_cap
+) {
+  char path[SF_CT_MAX_PATH];
+  if (sf_copy_cpath(path_buf, path_len, path) != 0 || !out_hex || out_cap < 64) {
+    return -1;
+  }
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return -1;
+  }
+  struct stat st;
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+    close(fd);
+    return -1;
+  }
+  sf_sha256_ctx_t ctx;
+  sf_sha256_init(&ctx);
+  uint8_t io_buf[16384];
+  for (;;) {
+    ssize_t r = read(fd, io_buf, sizeof(io_buf));
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      close(fd);
+      return -1;
+    }
+    if (r == 0) {
+      break;
+    }
+    sf_sha256_update(&ctx, io_buf, (size_t)r);
+  }
+  if (close(fd) != 0) {
+    return -1;
+  }
+  sf_sha256_final_hex(&ctx, out_hex);
+  return 64;
+}
+
+/*
+ * Safely execute `objdump -d <binary_path>` via fork()+execvp() (no shell)
+ * and return the captured disassembly bytes as an owned MoonBit `Bytes`.
+ * Returns empty `Bytes` if the target file is invalid or `objdump` fails.
+ */
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t sf_ct_run_objdump_disasm(
+  const uint8_t *path_buf,
+  int32_t path_len
+) {
+  char path[SF_CT_MAX_PATH];
+  if (sf_copy_cpath(path_buf, path_len, path) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  struct stat st;
+  if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+    return moonbit_make_bytes(0, 0);
+  }
+  int pipefd[2];
+  if (pipe(pipefd) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    return moonbit_make_bytes(0, 0);
+  }
+  if (pid == 0) {
+    close(pipefd[0]);
+    if (dup2(pipefd[1], STDOUT_FILENO) < 0) {
+      _exit(126);
+    }
+    close(pipefd[1]);
+    int devnull = open("/dev/null", O_WRONLY);
+    if (devnull >= 0) {
+      dup2(devnull, STDERR_FILENO);
+      close(devnull);
+    }
+    char *const argv[] = { (char *)"objdump", (char *)"-d", path, NULL };
+    execvp("objdump", argv);
+    _exit(127);
+  }
+  close(pipefd[1]);
+  size_t cap = 262144U;
+  size_t total = 0U;
+  uint8_t *buf = (uint8_t *)malloc(cap);
+  int read_err = (buf == NULL);
+  while (!read_err) {
+    if (total == cap) {
+      if (cap >= SF_CT_MAX_OBJDUMP_BYTES) {
+        read_err = 1;
+        break;
+      }
+      size_t next_cap = cap * 2U;
+      if (next_cap > SF_CT_MAX_OBJDUMP_BYTES) {
+        next_cap = SF_CT_MAX_OBJDUMP_BYTES;
+      }
+      uint8_t *grown = (uint8_t *)realloc(buf, next_cap);
+      if (!grown) {
+        read_err = 1;
+        break;
+      }
+      buf = grown;
+      cap = next_cap;
+    }
+    ssize_t r = read(pipefd[0], buf + total, cap - total);
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      read_err = 1;
+      break;
+    }
+    if (r == 0) {
+      break;
+    }
+    total += (size_t)r;
+  }
+  close(pipefd[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR) {
+      read_err = 1;
+      break;
+    }
+  }
+  if (read_err || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || total == 0U) {
+    free(buf);
+    return moonbit_make_bytes(0, 0);
+  }
+  moonbit_bytes_t out = moonbit_make_bytes_raw((int32_t)total);
+  memcpy(out, buf, total);
+  free(buf);
+  return out;
 }
 
 MOONBIT_FFI_EXPORT

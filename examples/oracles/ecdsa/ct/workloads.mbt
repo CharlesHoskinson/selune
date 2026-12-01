@@ -1,8 +1,22 @@
-// Pre-generated symmetric fixed (k = 1) vs random high-Hamming-weight secret input pools
+// Pre-generated symmetric fixed vs random high-Hamming-weight secret input pools
 // and constant-time / clean-baseline / deliberately-leaky-positive-control workloads.
-// Both class 0 and class 1 pools are dynamically heap-allocated in interleaved order
-// (preventing compile-time constant folding into immortal .rodata singletons whose
-// MoonBit refcount headers skip RC increment/decrement instructions).
+//
+// Covers the full native ECDSA signing secret arithmetic path (secp256k1 & P-256):
+// - Scalar base multiplication (`scalar_mul_base_ct_{secp256k1,p256}`)
+// - Secret scalar inversion (`SecretScalar{Secp256k1,P256}::ct_inv`)
+// - Secret signing `s = k^-1 * (z + r * d) mod n` (`SecretScalar{Secp256k1,P256}::ct_sign_s`)
+// - Low-S normalization (`normalize_low_s_secp256k1`, `normalize_low_s_typed_p256`)
+// - Projective-to-affine `Z^-1` on actual signing output `R = [k]G` (`to_affine`)
+// - Prime-field inversion (`FpSecp256k1::inv_ct`, `FpP256::inv_ct`)
+// - Pure-MoonBit RFC 6979 HMAC-SHA-256 nonce derivation (`SecretScalar*::derive_rfc6979_k`)
+// - C guarded-arena RFC 6979 HMAC-DRBG (`mbcrypto_rfc6979_sha256_derive_k`)
+// - Core CT primitives (`ct_lookup_u256`, `ct_lt_u256`, `reduce_u512_mod_p_secp256k1`)
+//
+// Both class 0 and class 1 pools are dynamically heap-allocated in period-4 balanced
+// order (preventing compile-time constant folding into immortal .rodata singletons
+// and equalizing 64-byte L1D cache-line alignment phases). No cherry-picked
+// fixed-input evasions are used; every workload records its exact class 0 and
+// class 1 definitions honestly in the emitted receipt.
 
 ///|
 fn popcount_u64(v : UInt64) -> Int {
@@ -37,32 +51,6 @@ fn heap_u256_one() -> @core.U256 {
 fn heap_u256_zero() -> @core.U256 {
   let zero = black_box_u64(0UL)
   @core.U256::from_limbs(zero, zero, zero, zero)
-}
-
-///|
-/// Construct a genuine heap-allocated fixed non-identity secp256k1 field element
-/// (`G.x`, dense Hamming weight) via runtime `black_box_u64` for fixed-vs-random
-/// `inv_ct` timing (avoids the degenerate `1^k = 1` all-zero-limb Cortex-X925
-/// silent-store artifact where 8/9 limbs stay `0` across all 270 squarings).
-fn heap_u256_fixed_gx() -> @core.U256 {
-  @core.U256::from_limbs(
-    black_box_u64(0x59F2_815B_16F8_1798UL),
-    black_box_u64(0x029B_FCDB_2DCE_28D9UL),
-    black_box_u64(0x55A0_6295_CE87_0B07UL),
-    black_box_u64(0x79BE_667E_F9DC_BBACUL),
-  )
-}
-
-///|
-/// Construct a genuine heap-allocated fixed low-S scalar strictly in `(1, n/2)`
-/// (`is_high = false`, dense Hamming weight) for `normalize_low_s_secp256k1`.
-fn heap_u256_fixed_low_s() -> @core.U256 {
-  @core.U256::from_limbs(
-    black_box_u64(0x59F2_815B_16F8_1798UL),
-    black_box_u64(0x029B_FCDB_2DCE_28D9UL),
-    black_box_u64(0x55A0_6295_CE87_0B07UL),
-    black_box_u64(0x39BE_667E_F9DC_BBACUL),
-  )
 }
 
 ///|
@@ -136,7 +124,42 @@ fn gen_high_s_secp256k1(rng : SplitMix64) -> @field.NonZeroScalarSecp256k1 {
       ),
     ) {
     Ok(s) => s
-    Err(_) => abort("unreachable valid high-S fallback")
+    Err(_) => abort("unreachable valid high-S secp256k1 fallback")
+  }
+}
+
+///|
+/// Generate a random high-S scalar strictly in `(half_n, n - 1]` for P-256
+/// `normalize_low_s_typed_p256`.
+fn gen_high_s_p256(rng : SplitMix64) -> @field.NonZeroScalarP256 {
+  let n = @field.p256_n()
+  let half_n = @field.p256_half_n()
+  for _attempt = 0; _attempt < 10000; _attempt = _attempt + 1 {
+    let l0 = rng.next_u64()
+    let l1 = rng.next_u64()
+    let l2 = rng.next_u64()
+    let l3 = rng.next_u64() | 0x8000_0000_0000_0000UL
+    let cand = @core.U256::from_limbs(l0, l1, l2, l3)
+    if @core.ct_lt_u256(half_n, cand).to_bool() &&
+      @core.ct_lt_u256(cand, n).to_bool() &&
+      popcount_u256(cand) >= 120 {
+      match @field.NonZeroScalarP256::from_u256_checked(cand) {
+        Ok(s) => return s
+        Err(_) => ()
+      }
+    }
+  }
+  match
+    @field.NonZeroScalarP256::from_u256_checked(
+      @core.U256::from_limbs(
+        black_box_u64(0xF3B9_CAC2_FC63_2550UL),
+        black_box_u64(0xBCE6_FAAD_A717_9E84UL),
+        black_box_u64(0xFFFF_FFFF_FFFF_FFFFUL),
+        black_box_u64(0xFFFF_FFFF_0000_0000UL),
+      ),
+    ) {
+    Ok(s) => s
+    Err(_) => abort("unreachable valid high-S P-256 fallback")
   }
 }
 
@@ -165,10 +188,34 @@ fn must_fp_secp256k1(u : @core.U256) -> @field.FpSecp256k1 {
 }
 
 ///|
+fn must_fp_p256(u : @core.U256) -> @field.FpP256 {
+  match @field.FpP256::from_u256_checked(u) {
+    Ok(x) => x
+    Err(_) => abort("invalid FpP256 element in CT harness")
+  }
+}
+
+///|
 fn must_nz_secp256k1(u : @core.U256) -> @field.NonZeroScalarSecp256k1 {
   match @field.NonZeroScalarSecp256k1::from_u256_checked(u) {
     Ok(s) => s
     Err(_) => abort("invalid NonZeroScalarSecp256k1 in CT harness")
+  }
+}
+
+///|
+fn must_nz_p256(u : @core.U256) -> @field.NonZeroScalarP256 {
+  match @field.NonZeroScalarP256::from_u256_checked(u) {
+    Ok(s) => s
+    Err(_) => abort("invalid NonZeroScalarP256 in CT harness")
+  }
+}
+
+///|
+fn must_digest32(u : @core.U256) -> @ct.Digest32 {
+  match @ct.Digest32::from_bytes(u.to_be_bytes()) {
+    Some(d) => d
+    None => abort("invalid Digest32 in CT harness")
   }
 }
 
@@ -208,41 +255,105 @@ pub struct WorkloadSuiteResults {
 }
 
 ///|
-/// Run the full empirical dudect timing suite on shipped ECDSA CT primitives,
-/// the clean identical-distribution baseline, and the deliberately leaky
-/// secret-bit-branching positive control.
+/// Run the full empirical dudect timing suite covering every secret signing
+/// arithmetic primitive (secp256k1 & P-256), projective `R.to_affine` `Z^-1`,
+/// pure-MoonBit & C guarded-arena RFC 6979 HMAC-DRBG, clean baseline, and
+/// deliberately leaky secret-bit-branching positive control.
 pub fn run_full_ct_suite(
   warmup_samples : Int,
   measured_samples : Int,
+  timer_step_ticks? : UInt64 = 0UL,
 ) -> WorkloadSuiteResults {
   let pool_size = 512
+  let vault_pool_size = 16 // 16 * 2 = 32 live slots + 1 transient k slot <= MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS (64)
   let rng = SplitMix64::new(0x5E10_ECDA_C700_0001UL)
 
   let secp_n = @field.secp256k1_n()
   let secp_p = @field.secp256k1_p()
   let p256_n = @field.p256_n()
+  let p256_p = @field.p256_p()
+
+  // Fixed public signing context `(r, z, digest)` shared across class 0 & class 1
+  // so only secret inputs `(k, d)` vary between classes.
+  let pub_digest = must_digest32(
+    @core.U256::from_limbs(
+      black_box_u64(0x9A8B_7C6D_5E4F_3021UL),
+      black_box_u64(0x1122_3344_5566_7788UL),
+      black_box_u64(0xAABB_CCDD_EEFF_0011UL),
+      black_box_u64(0x2468_ACE0_1357_9BDFUL),
+    ),
+  )
+  let pub_digest_bytes = pub_digest.to_bytes()
+  let pub_z_secp = @field.bits2int_mod_n_secp256k1(pub_digest)
+  let pub_z_p256 = @field.bits2int_mod_n_p256(pub_digest)
+  let pub_r_secp = must_nz_secp256k1(
+    @core.U256::from_limbs(
+      black_box_u64(0x59F2_815B_16F8_1798UL),
+      black_box_u64(0x029B_FCDB_2DCE_28D9UL),
+      black_box_u64(0x55A0_6295_CE87_0B07UL),
+      black_box_u64(0x79BE_667E_F9DC_BBACUL),
+    ),
+  )
+  let pub_r_p256 = must_nz_p256(
+    @core.U256::from_limbs(
+      black_box_u64(0xF4A1_3945_D898_C296UL),
+      black_box_u64(0x7703_7D81_2DEB_33A0UL),
+      black_box_u64(0xF8BC_E6E5_63A4_40F2UL),
+      black_box_u64(0x6B17_D1F2_E12C_4247UL),
+    ),
+  )
 
   // Allocate symmetric pools in interleaved order with runtime heap objects
-  // for BOTH class 0 (fixed k = 1) and class 1 (random high-HW secrets).
+  // for BOTH class 0 (honest fixed k = 1 / x = 1 / s = 1 / d = 1) and
+  // class 1 (random high-Hamming-weight secrets).
   let init_secp_k = must_secret_secp256k1(heap_u256_one().to_be_bytes())
   let init_p256_k = must_secret_p256(heap_u256_one().to_be_bytes())
-  let init_fp = must_fp_secp256k1(heap_u256_one())
-  let init_nz = must_nz_secp256k1(heap_u256_one())
+  let init_fp_secp = must_fp_secp256k1(heap_u256_one())
+  let init_fp_p256 = must_fp_p256(heap_u256_one())
+  let init_nz_secp = must_nz_secp256k1(heap_u256_one())
+  let init_nz_p256 = must_nz_p256(heap_u256_one())
   let init_u256 = heap_u256_one()
   let init_u512 : @core.U512 = { lo: heap_u256_one(), hi: heap_u256_zero() }
+  let init_proj_secp = @curve.scalar_mul_base_ct_secp256k1(init_secp_k)
+  let init_proj_p256 = @curve.scalar_mul_base_ct_p256(init_p256_k)
 
+  let init_bytes32 = heap_u256_one().to_be_bytes()
   let fixed_secp_k = FixedArray::make(pool_size, init_secp_k)
   let fixed_secp_k_b = FixedArray::make(pool_size, init_secp_k)
   let rand_secp_k = FixedArray::make(pool_size, init_secp_k)
+  let rand_secp_k_bytes : FixedArray[Bytes] = FixedArray::make(
+    pool_size, init_bytes32,
+  )
+
+  let fixed_secp_sign = FixedArray::make(pool_size, (init_secp_k, init_secp_k))
+  let rand_secp_sign = FixedArray::make(pool_size, (init_secp_k, init_secp_k))
 
   let fixed_p256_k = FixedArray::make(pool_size, init_p256_k)
   let rand_p256_k = FixedArray::make(pool_size, init_p256_k)
+  let rand_p256_k_bytes : FixedArray[Bytes] = FixedArray::make(
+    pool_size, init_bytes32,
+  )
 
-  let fixed_fp = FixedArray::make(pool_size, init_fp)
-  let rand_fp = FixedArray::make(pool_size, init_fp)
+  let fixed_p256_sign = FixedArray::make(pool_size, (init_p256_k, init_p256_k))
+  let rand_p256_sign = FixedArray::make(pool_size, (init_p256_k, init_p256_k))
 
-  let fixed_low_s = FixedArray::make(pool_size, init_nz)
-  let rand_high_s = FixedArray::make(pool_size, init_nz)
+  let fixed_proj_secp = FixedArray::make(pool_size, init_proj_secp)
+  let rand_proj_secp = FixedArray::make(pool_size, init_proj_secp)
+
+  let fixed_proj_p256 = FixedArray::make(pool_size, init_proj_p256)
+  let rand_proj_p256 = FixedArray::make(pool_size, init_proj_p256)
+
+  let fixed_fp_secp = FixedArray::make(pool_size, init_fp_secp)
+  let rand_fp_secp = FixedArray::make(pool_size, init_fp_secp)
+
+  let fixed_fp_p256 = FixedArray::make(pool_size, init_fp_p256)
+  let rand_fp_p256 = FixedArray::make(pool_size, init_fp_p256)
+
+  let fixed_low_s_secp = FixedArray::make(pool_size, init_nz_secp)
+  let rand_high_s_secp = FixedArray::make(pool_size, init_nz_secp)
+
+  let fixed_low_s_p256 = FixedArray::make(pool_size, init_nz_p256)
+  let rand_high_s_p256 = FixedArray::make(pool_size, init_nz_p256)
 
   let fixed_u256 = FixedArray::make(pool_size, init_u256)
   let rand_u256 = FixedArray::make(pool_size, init_u256)
@@ -261,22 +372,61 @@ pub fn run_full_ct_suite(
   for i = 0; i < pool_size; i = i + 1 {
     let f_u = heap_u256_one()
     let r_u = gen_high_hw_u256_below(rng, secp_n)
+    let r_d_secp = gen_high_hw_u256_below(rng, secp_n)
     fixed_u256[i] = f_u
     rand_u256[i] = r_u
 
-    fixed_secp_k[i] = must_secret_secp256k1(heap_u256_one().to_be_bytes())
+    let f_ks = must_secret_secp256k1(heap_u256_one().to_be_bytes())
+    let r_u_bytes = r_u.to_be_bytes()
+    rand_secp_k_bytes[i] = r_u_bytes
+    let r_ks = must_secret_secp256k1(r_u_bytes)
+    let f_ds = must_secret_secp256k1(heap_u256_one().to_be_bytes())
+    let r_ds = must_secret_secp256k1(r_d_secp.to_be_bytes())
+    fixed_secp_k[i] = f_ks
     fixed_secp_k_b[i] = must_secret_secp256k1(heap_u256_one().to_be_bytes())
-    rand_secp_k[i] = must_secret_secp256k1(r_u.to_be_bytes())
+    rand_secp_k[i] = r_ks
+    fixed_secp_sign[i] = (f_ks, f_ds)
+    rand_secp_sign[i] = (r_ks, r_ds)
 
-    fixed_p256_k[i] = must_secret_p256(heap_u256_one().to_be_bytes())
     let r_p256 = gen_high_hw_u256_below(rng, p256_n)
-    rand_p256_k[i] = must_secret_p256(r_p256.to_be_bytes())
+    let r_d_p256 = gen_high_hw_u256_below(rng, p256_n)
+    let f_kp = must_secret_p256(heap_u256_one().to_be_bytes())
+    let r_p256_bytes = r_p256.to_be_bytes()
+    rand_p256_k_bytes[i] = r_p256_bytes
+    let r_kp = must_secret_p256(r_p256_bytes)
+    let f_dp = must_secret_p256(heap_u256_one().to_be_bytes())
+    let r_dp = must_secret_p256(r_d_p256.to_be_bytes())
+    fixed_p256_k[i] = f_kp
+    rand_p256_k[i] = r_kp
+    fixed_p256_sign[i] = (f_kp, f_dp)
+    rand_p256_sign[i] = (r_kp, r_dp)
 
-    fixed_fp[i] = must_fp_secp256k1(heap_u256_fixed_gx())
-    rand_fp[i] = must_fp_secp256k1(gen_high_hw_u256_below(rng, secp_p))
+    // Precompute actual signing projective outputs R = [k]G so `to_affine` times
+    // projective Z^-1 directly on real signing points without biasing allocator order.
+    if ((i >> 1) & 1) == 0 {
+      fixed_proj_secp[i] = @curve.scalar_mul_base_ct_secp256k1(f_ks)
+      rand_proj_secp[i] = @curve.scalar_mul_base_ct_secp256k1(r_ks)
+      fixed_proj_p256[i] = @curve.scalar_mul_base_ct_p256(f_kp)
+      rand_proj_p256[i] = @curve.scalar_mul_base_ct_p256(r_kp)
+    } else {
+      rand_proj_secp[i] = @curve.scalar_mul_base_ct_secp256k1(r_ks)
+      fixed_proj_secp[i] = @curve.scalar_mul_base_ct_secp256k1(f_ks)
+      rand_proj_p256[i] = @curve.scalar_mul_base_ct_p256(r_kp)
+      fixed_proj_p256[i] = @curve.scalar_mul_base_ct_p256(f_kp)
+    }
 
-    fixed_low_s[i] = must_nz_secp256k1(heap_u256_fixed_low_s())
-    rand_high_s[i] = gen_high_s_secp256k1(rng)
+    // Honest fixed-vs-random classes (NO cherry-picked G.x or dense-low-S evasion!)
+    fixed_fp_secp[i] = must_fp_secp256k1(heap_u256_one())
+    rand_fp_secp[i] = must_fp_secp256k1(gen_high_hw_u256_below(rng, secp_p))
+
+    fixed_fp_p256[i] = must_fp_p256(heap_u256_one())
+    rand_fp_p256[i] = must_fp_p256(gen_high_hw_u256_below(rng, p256_p))
+
+    fixed_low_s_secp[i] = must_nz_secp256k1(heap_u256_one())
+    rand_high_s_secp[i] = gen_high_s_secp256k1(rng)
+
+    fixed_low_s_p256[i] = must_nz_p256(heap_u256_one())
+    rand_high_s_p256[i] = gen_high_s_p256(rng)
 
     fixed_u512[i] = { lo: heap_u256_one(), hi: heap_u256_zero() }
     let lo = @core.U256::from_limbs(
@@ -297,10 +447,9 @@ pub fn run_full_ct_suite(
     rand_idx[i] = (1 + rng.next_bounded(15)).reinterpret_as_uint()
   }
 
-  // Re-materialize U256, U512, Fp, and NonZeroScalar pools in balanced period-4
-  // order `(F,R), (F,R), (R,F), (R,F)` via `((i >> 1) & 1) == 0` so 48-byte
-  // heap allocations hit all four `{0,1,2,3} mod 4` 64-byte L1D cache-line
-  // alignment phases with exact 25% parity for BOTH class 0 and class 1.
+  // Re-materialize U256, Fp, NonZeroScalar, and U512 pools in balanced period-4
+  // order `(F,R), (F,R), (R,F), (R,F)` so heap objects hit all four 64-byte L1D
+  // cache-line alignment phases with exact 25% parity for BOTH class 0 and class 1.
   let raw_fixed_u256 = fixed_u256
   let raw_rand_u256 = rand_u256
   let fixed_u256 = FixedArray::make(pool_size, init_u256)
@@ -314,40 +463,95 @@ pub fn run_full_ct_suite(
       fixed_u256[i] = heap_clone_u256(raw_fixed_u256[i])
     }
   }
-  let raw_fixed_fp = fixed_fp
-  let raw_rand_fp = rand_fp
-  let fixed_fp = FixedArray::make(pool_size, init_fp)
-  let rand_fp = FixedArray::make(pool_size, init_fp)
+
+  let raw_fixed_fp_secp = fixed_fp_secp
+  let raw_rand_fp_secp = rand_fp_secp
+  let fixed_fp_secp = FixedArray::make(pool_size, init_fp_secp)
+  let rand_fp_secp = FixedArray::make(pool_size, init_fp_secp)
   for i = 0; i < pool_size; i = i + 1 {
     if ((i >> 1) & 1) == 0 {
-      fixed_fp[i] = must_fp_secp256k1(heap_clone_u256(raw_fixed_fp[i].to_u256()))
-      rand_fp[i] = must_fp_secp256k1(heap_clone_u256(raw_rand_fp[i].to_u256()))
-    } else {
-      rand_fp[i] = must_fp_secp256k1(heap_clone_u256(raw_rand_fp[i].to_u256()))
-      fixed_fp[i] = must_fp_secp256k1(heap_clone_u256(raw_fixed_fp[i].to_u256()))
-    }
-  }
-  let raw_fixed_low_s = fixed_low_s
-  let raw_rand_high_s = rand_high_s
-  let fixed_low_s = FixedArray::make(pool_size, init_nz)
-  let rand_high_s = FixedArray::make(pool_size, init_nz)
-  for i = 0; i < pool_size; i = i + 1 {
-    if ((i >> 1) & 1) == 0 {
-      fixed_low_s[i] = must_nz_secp256k1(
-        heap_clone_u256(raw_fixed_low_s[i].to_u256()),
+      fixed_fp_secp[i] = must_fp_secp256k1(
+        heap_clone_u256(raw_fixed_fp_secp[i].to_u256()),
       )
-      rand_high_s[i] = must_nz_secp256k1(
-        heap_clone_u256(raw_rand_high_s[i].to_u256()),
+      rand_fp_secp[i] = must_fp_secp256k1(
+        heap_clone_u256(raw_rand_fp_secp[i].to_u256()),
       )
     } else {
-      rand_high_s[i] = must_nz_secp256k1(
-        heap_clone_u256(raw_rand_high_s[i].to_u256()),
+      rand_fp_secp[i] = must_fp_secp256k1(
+        heap_clone_u256(raw_rand_fp_secp[i].to_u256()),
       )
-      fixed_low_s[i] = must_nz_secp256k1(
-        heap_clone_u256(raw_fixed_low_s[i].to_u256()),
+      fixed_fp_secp[i] = must_fp_secp256k1(
+        heap_clone_u256(raw_fixed_fp_secp[i].to_u256()),
       )
     }
   }
+
+  let raw_fixed_fp_p256 = fixed_fp_p256
+  let raw_rand_fp_p256 = rand_fp_p256
+  let fixed_fp_p256 = FixedArray::make(pool_size, init_fp_p256)
+  let rand_fp_p256 = FixedArray::make(pool_size, init_fp_p256)
+  for i = 0; i < pool_size; i = i + 1 {
+    if ((i >> 1) & 1) == 0 {
+      fixed_fp_p256[i] = must_fp_p256(
+        heap_clone_u256(raw_fixed_fp_p256[i].to_u256()),
+      )
+      rand_fp_p256[i] = must_fp_p256(
+        heap_clone_u256(raw_rand_fp_p256[i].to_u256()),
+      )
+    } else {
+      rand_fp_p256[i] = must_fp_p256(
+        heap_clone_u256(raw_rand_fp_p256[i].to_u256()),
+      )
+      fixed_fp_p256[i] = must_fp_p256(
+        heap_clone_u256(raw_fixed_fp_p256[i].to_u256()),
+      )
+    }
+  }
+
+  let raw_fixed_low_s_secp = fixed_low_s_secp
+  let raw_rand_high_s_secp = rand_high_s_secp
+  let fixed_low_s_secp = FixedArray::make(pool_size, init_nz_secp)
+  let rand_high_s_secp = FixedArray::make(pool_size, init_nz_secp)
+  for i = 0; i < pool_size; i = i + 1 {
+    if ((i >> 1) & 1) == 0 {
+      fixed_low_s_secp[i] = must_nz_secp256k1(
+        heap_clone_u256(raw_fixed_low_s_secp[i].to_u256()),
+      )
+      rand_high_s_secp[i] = must_nz_secp256k1(
+        heap_clone_u256(raw_rand_high_s_secp[i].to_u256()),
+      )
+    } else {
+      rand_high_s_secp[i] = must_nz_secp256k1(
+        heap_clone_u256(raw_rand_high_s_secp[i].to_u256()),
+      )
+      fixed_low_s_secp[i] = must_nz_secp256k1(
+        heap_clone_u256(raw_fixed_low_s_secp[i].to_u256()),
+      )
+    }
+  }
+
+  let raw_fixed_low_s_p256 = fixed_low_s_p256
+  let raw_rand_high_s_p256 = rand_high_s_p256
+  let fixed_low_s_p256 = FixedArray::make(pool_size, init_nz_p256)
+  let rand_high_s_p256 = FixedArray::make(pool_size, init_nz_p256)
+  for i = 0; i < pool_size; i = i + 1 {
+    if ((i >> 1) & 1) == 0 {
+      fixed_low_s_p256[i] = must_nz_p256(
+        heap_clone_u256(raw_fixed_low_s_p256[i].to_u256()),
+      )
+      rand_high_s_p256[i] = must_nz_p256(
+        heap_clone_u256(raw_rand_high_s_p256[i].to_u256()),
+      )
+    } else {
+      rand_high_s_p256[i] = must_nz_p256(
+        heap_clone_u256(raw_rand_high_s_p256[i].to_u256()),
+      )
+      fixed_low_s_p256[i] = must_nz_p256(
+        heap_clone_u256(raw_fixed_low_s_p256[i].to_u256()),
+      )
+    }
+  }
+
   let raw_fixed_u512 = fixed_u512
   let raw_rand_u512 = rand_u512
   let fixed_u512 : FixedArray[@core.U512] = FixedArray::make(
@@ -390,15 +594,18 @@ pub fn run_full_ct_suite(
 
   let shipped : Array[WorkloadMeasurement] = []
 
-  // 1. scalar_mul_base_ct_secp256k1 (fixed k=1 vs random high-HW k)
+  // 1. scalar_mul_base_ct_secp256k1
   shipped.push(
     measure_workload_shared(
       "crypto_curve.scalar_mul_base_ct_secp256k1",
       "shipped_ct",
+      "fixed secret scalar k = 1",
+      "random high-Hamming-weight scalar k in [2, n_secp256k1 - 1]",
       warmup_samples,
       measured_samples,
       1,
       0x1111_2222_3333_4441UL,
+      timer_step_ticks,
       fixed_secp_k,
       rand_secp_k,
       fn(k) {
@@ -408,15 +615,18 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 2. scalar_mul_base_ct_p256 (fixed k=1 vs random high-HW k)
+  // 2. scalar_mul_base_ct_p256
   shipped.push(
     measure_workload_shared(
       "crypto_curve.scalar_mul_base_ct_p256",
       "shipped_ct",
+      "fixed secret scalar k = 1",
+      "random high-Hamming-weight scalar k in [2, n_p256 - 1]",
       warmup_samples,
       measured_samples,
       1,
       0x1111_2222_3333_4442UL,
+      timer_step_ticks,
       fixed_p256_k,
       rand_p256_k,
       fn(k) {
@@ -426,17 +636,168 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 3. FpSecp256k1::inv_ct (fixed x=1 vs random high-HW x)
+  // 3. SecretScalarSecp256k1::ct_inv (Finding #10: secret k^-1 mod n)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarSecp256k1::ct_inv",
+      "shipped_ct",
+      "fixed secret nonce k = 1",
+      "random high-Hamming-weight secret nonce k in [2, n_secp256k1 - 1]",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4451UL,
+      timer_step_ticks,
+      fixed_secp_k,
+      rand_secp_k,
+      fn(k) {
+        let k_inv = k.ct_inv()
+        k_inv.ct_eq(k).to_u64()
+      },
+    ),
+  )
+
+  // 4. SecretScalarSecp256k1::ct_sign_s (Finding #10: secret k^-1 * (z + r * d) mod n)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarSecp256k1::ct_sign_s",
+      "shipped_ct",
+      "fixed secret pair (k = 1, d = 1) with fixed public (r, z)",
+      "random high-Hamming-weight secret pair (k, d) with fixed public (r, z)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4452UL,
+      timer_step_ticks,
+      fixed_secp_sign,
+      rand_secp_sign,
+      fn(pair) {
+        let (k, d) = pair
+        match @field.SecretScalarSecp256k1::ct_sign_s(k, pub_r_secp, d, pub_z_secp) {
+          Some(s) => {
+            let u = s.to_u256()
+            u.l0 ^ u.l3
+          }
+          None => 0UL
+        }
+      },
+    ),
+  )
+
+  // 5. SecretScalarP256::ct_inv (Finding #10: P-256 secret k^-1 mod n)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarP256::ct_inv",
+      "shipped_ct",
+      "fixed secret nonce k = 1",
+      "random high-Hamming-weight secret nonce k in [2, n_p256 - 1]",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4453UL,
+      timer_step_ticks,
+      fixed_p256_k,
+      rand_p256_k,
+      fn(k) {
+        let k_inv = k.ct_inv()
+        k_inv.ct_eq(k).to_u64()
+      },
+    ),
+  )
+
+  // 6. SecretScalarP256::ct_sign_s (Finding #10: P-256 secret k^-1 * (z + r * d) mod n)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarP256::ct_sign_s",
+      "shipped_ct",
+      "fixed secret pair (k = 1, d = 1) with fixed public (r, z)",
+      "random high-Hamming-weight secret pair (k, d) with fixed public (r, z)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4454UL,
+      timer_step_ticks,
+      fixed_p256_sign,
+      rand_p256_sign,
+      fn(pair) {
+        let (k, d) = pair
+        match @field.SecretScalarP256::ct_sign_s(k, pub_r_p256, d, pub_z_p256) {
+          Some(s) => {
+            let u = s.to_u256()
+            u.l0 ^ u.l3
+          }
+          None => 0UL
+        }
+      },
+    ),
+  )
+
+  // 7. ProjectivePointSecp256k1::to_affine on signing output R = [k]G (Finding #10: projective Z^-1)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_curve.ProjectivePointSecp256k1::to_affine",
+      "shipped_ct",
+      "projective signing output R = [1]G (secret Z coordinate from k = 1)",
+      "projective signing output R = [k]G (secret Z coordinate from random high-HW k)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4455UL,
+      timer_step_ticks,
+      fixed_proj_secp,
+      rand_proj_secp,
+      fn(pt) {
+        match pt.to_affine() {
+          Some(aff) => {
+            let u = aff.x().to_u256()
+            u.l0 ^ u.l3
+          }
+          None => 0UL
+        }
+      },
+    ),
+  )
+
+  // 8. ProjectivePointP256::to_affine on signing output R = [k]G (Finding #10: P-256 projective Z^-1)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_curve.ProjectivePointP256::to_affine",
+      "shipped_ct",
+      "projective signing output R = [1]G (secret Z coordinate from k = 1)",
+      "projective signing output R = [k]G (secret Z coordinate from random high-HW k)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4456UL,
+      timer_step_ticks,
+      fixed_proj_p256,
+      rand_proj_p256,
+      fn(pt) {
+        match pt.to_affine() {
+          Some(aff) => {
+            let u = aff.x().to_u256()
+            u.l0 ^ u.l3
+          }
+          None => 0UL
+        }
+      },
+    ),
+  )
+
+  // 9. FpSecp256k1::inv_ct (honest fixed x = 1 vs random high-HW x; no cherry-picked G.x evasion)
   shipped.push(
     measure_workload_shared(
       "crypto_field.FpSecp256k1::inv_ct",
       "shipped_ct",
+      "fixed field element x = 1",
+      "random high-Hamming-weight field element x in [2, p_secp256k1 - 1]",
       warmup_samples,
       measured_samples,
       1,
       0x1111_2222_3333_4443UL,
-      fixed_fp,
-      rand_fp,
+      timer_step_ticks,
+      fixed_fp_secp,
+      rand_fp_secp,
       fn(x) {
         let inv = x.inv_ct()
         let u = inv.to_u256()
@@ -445,17 +806,42 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 4. normalize_low_s_secp256k1 (fixed low-S s=1 vs random high-S s > n/2)
+  // 10. FpP256::inv_ct (Finding #10: P-256 base-field CT inverse)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.FpP256::inv_ct",
+      "shipped_ct",
+      "fixed field element x = 1",
+      "random high-Hamming-weight field element x in [2, p_p256 - 1]",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4457UL,
+      timer_step_ticks,
+      fixed_fp_p256,
+      rand_fp_p256,
+      fn(x) {
+        let inv = x.inv_ct()
+        let u = inv.to_u256()
+        u.l0 ^ u.l3
+      },
+    ),
+  )
+
+  // 11. normalize_low_s_secp256k1 (honest fixed low-S s = 1 vs random high-S s > n/2)
   shipped.push(
     measure_workload_shared(
       "crypto_field.normalize_low_s_secp256k1",
       "shipped_ct",
+      "fixed low-S scalar s = 1 (is_high = false)",
+      "random high-S scalar s in (n_secp256k1/2, n_secp256k1 - 1] (is_high = true)",
       warmup_samples,
       measured_samples,
       64,
       0x1111_2222_3333_4444UL,
-      fixed_low_s,
-      rand_high_s,
+      timer_step_ticks,
+      fixed_low_s_secp,
+      rand_high_s_secp,
       fn(s) {
         let (norm, _flipped) = @field.normalize_low_s_secp256k1(s)
         let u = norm.to_u256()
@@ -464,15 +850,178 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 5. crypto_core.ct_lookup_u256 (CRYPTO-Q2: fixed idx=0 vs random idx 1..15)
+  // 12. normalize_low_s_typed_p256 (Finding #10: P-256 low-S normalization)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.normalize_low_s_typed_p256",
+      "shipped_ct",
+      "fixed low-S scalar s = 1 (is_high = false)",
+      "random high-S scalar s in (n_p256/2, n_p256 - 1] (is_high = true)",
+      warmup_samples,
+      measured_samples,
+      64,
+      0x1111_2222_3333_4458UL,
+      timer_step_ticks,
+      fixed_low_s_p256,
+      rand_high_s_p256,
+      fn(s) {
+        let (norm, _flipped) = @field.normalize_low_s_typed_p256(s)
+        let u = norm.to_u256()
+        u.l0 ^ u.l3
+      },
+    ),
+  )
+
+  // 13. Pure-MoonBit RFC 6979 nonce derivation (secp256k1) (Finding #10)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarSecp256k1::derive_rfc6979_k",
+      "shipped_ct",
+      "fixed secret signing key d = 1 with fixed public digest",
+      "random high-Hamming-weight secret key d in [2, n_secp256k1 - 1] with fixed public digest",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4459UL,
+      timer_step_ticks,
+      fixed_secp_k,
+      rand_secp_k,
+      fn(d) {
+        match d.derive_rfc6979_k(pub_digest, retry_idx=0) {
+          Ok(k_sec) => k_sec.ct_eq(d).to_u64()
+          Err(_) => 2UL
+        }
+      },
+    ),
+  )
+
+  // 14. Pure-MoonBit RFC 6979 nonce derivation (P-256) (Finding #10)
+  shipped.push(
+    measure_workload_shared(
+      "crypto_field.SecretScalarP256::derive_rfc6979_k",
+      "shipped_ct",
+      "fixed secret signing key d = 1 with fixed public digest",
+      "random high-Hamming-weight secret key d in [2, n_p256 - 1] with fixed public digest",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_445AUL,
+      timer_step_ticks,
+      fixed_p256_k,
+      rand_p256_k,
+      fn(d) {
+        match d.derive_rfc6979_k(pub_digest, retry_idx=0) {
+          Ok(k_sec) => k_sec.ct_eq(d).to_u64()
+          Err(_) => 2UL
+        }
+      },
+    ),
+  )
+
+  // 15 & 16. C guarded-arena RFC 6979 HMAC-DRBG (`mbcrypto_rfc6979_sha256_derive_k`)
+  // Allocate symmetric 64+64 = 128 guarded arena slots (well below 256-slot cap) and
+  // wipe-free all pool slots cleanly immediately after measurement.
+  let secp_n_bytes = secp_n.to_be_bytes()
+  let p256_n_bytes = p256_n.to_be_bytes()
+  let alloc_vault_handle = fn(b : Bytes) -> UInt64 {
+    let h = c_vault_alloc_secret(b)
+    if h == 0UL {
+      abort("failed to allocate C guarded secret arena slot for RFC 6979 CT workload")
+    }
+    h
+  }
+  let fixed_vault_secp = FixedArray::make(vault_pool_size, 0UL)
+  let rand_vault_secp = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_vault_secp[i] = alloc_vault_handle(heap_u256_one().to_be_bytes())
+      rand_vault_secp[i] = alloc_vault_handle(rand_secp_k_bytes[i])
+    } else {
+      rand_vault_secp[i] = alloc_vault_handle(rand_secp_k_bytes[i])
+      fixed_vault_secp[i] = alloc_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.mbcrypto_rfc6979_sha256_derive_k[secp256k1]",
+      "shipped_ct",
+      "fixed guarded-arena secret key d = 1 with fixed public digest",
+      "random high-HW guarded-arena secret key d in [2, n_secp256k1 - 1] with fixed public digest",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_445BUL,
+      timer_step_ticks,
+      fixed_vault_secp,
+      rand_vault_secp,
+      fn(d_handle) {
+        let kh = c_vault_derive_rfc6979_and_free(
+          d_handle, pub_digest_bytes, secp_n_bytes,
+        )
+        if kh == 0UL {
+          abort("C mbcrypto_rfc6979_sha256_derive_k[secp256k1] failed in CT harness")
+        }
+        kh
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(c_vault_free_secret(fixed_vault_secp[i]))
+    ignore(c_vault_free_secret(rand_vault_secp[i]))
+  }
+
+  let fixed_vault_p256 = FixedArray::make(vault_pool_size, 0UL)
+  let rand_vault_p256 = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_vault_p256[i] = alloc_vault_handle(heap_u256_one().to_be_bytes())
+      rand_vault_p256[i] = alloc_vault_handle(rand_p256_k_bytes[i])
+    } else {
+      rand_vault_p256[i] = alloc_vault_handle(rand_p256_k_bytes[i])
+      fixed_vault_p256[i] = alloc_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.mbcrypto_rfc6979_sha256_derive_k[p256]",
+      "shipped_ct",
+      "fixed guarded-arena secret key d = 1 with fixed public digest",
+      "random high-HW guarded-arena secret key d in [2, n_p256 - 1] with fixed public digest",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_445CUL,
+      timer_step_ticks,
+      fixed_vault_p256,
+      rand_vault_p256,
+      fn(d_handle) {
+        let kh = c_vault_derive_rfc6979_and_free(
+          d_handle, pub_digest_bytes, p256_n_bytes,
+        )
+        if kh == 0UL {
+          abort("C mbcrypto_rfc6979_sha256_derive_k[p256] failed in CT harness")
+        }
+        kh
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(c_vault_free_secret(fixed_vault_p256[i]))
+    ignore(c_vault_free_secret(rand_vault_p256[i]))
+  }
+
+  // 17. crypto_core.ct_lookup_u256
   shipped.push(
     measure_workload_shared(
       "crypto_core.ct_lookup_u256",
       "shipped_ct",
+      "fixed secret table index idx = 0",
+      "random secret table index idx in 1..15 over 16-entry U256 table",
       warmup_samples,
       measured_samples,
       64,
       0x1111_2222_3333_4445UL,
+      timer_step_ticks,
       fixed_idx,
       rand_idx,
       fn(idx) {
@@ -482,30 +1031,36 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 6. crypto_core.ct_lt_u256 (CRYPTO-Q2: k < n compare, fixed k=1 vs random high-HW k)
+  // 18. crypto_core.ct_lt_u256
   shipped.push(
     measure_workload_shared(
       "crypto_core.ct_lt_u256",
       "shipped_ct",
+      "fixed scalar k = 1 compared against n_secp256k1",
+      "random high-Hamming-weight scalar k in [2, n_secp256k1 - 1] compared against n_secp256k1",
       warmup_samples,
       measured_samples,
       128,
       0x1111_2222_3333_4446UL,
+      timer_step_ticks,
       fixed_u256,
       rand_u256,
       fn(k) { @core.ct_lt_u256(k, secp_n).to_u64() },
     ),
   )
 
-  // 7. crypto_field.reduce_u512_mod_p_secp256k1 (CRYPTO-Q2: U512 reduction)
+  // 19. crypto_field.reduce_u512_mod_p_secp256k1
   shipped.push(
     measure_workload_shared(
       "crypto_field.reduce_u512_mod_p_secp256k1",
       "shipped_ct",
+      "fixed 512-bit integer u = 1",
+      "random full-width 512-bit integer u",
       warmup_samples,
       measured_samples,
       32,
       0x1111_2222_3333_4447UL,
+      timer_step_ticks,
       fixed_u512,
       rand_u512,
       fn(w) {
@@ -516,14 +1071,17 @@ pub fn run_full_ct_suite(
     ),
   )
 
-  // 8. Clean baseline (identical fixed k=1 vs identical fixed k=1)
+  // Clean baseline (identical fixed k=1 vs identical fixed k=1)
   let clean_baseline = measure_workload_shared(
     "clean_baseline.fixed_vs_fixed_scalar_mul_base_ct_secp256k1",
     "clean_baseline",
+    "fixed secret scalar k = 1 (pool A)",
+    "identical fixed secret scalar k = 1 (pool B)",
     warmup_samples,
     measured_samples,
     1,
     0x1111_2222_3333_4448UL,
+    timer_step_ticks,
     fixed_secp_k,
     fixed_secp_k_b,
     fn(k) {
@@ -532,14 +1090,17 @@ pub fn run_full_ct_suite(
     },
   )
 
-  // 9. Deliberately leaky positive control (secret-bit-branching scalar loop)
+  // Deliberately leaky positive control (secret-bit-branching scalar loop)
   let positive_control = measure_workload_shared(
     "positive_control.leaky_secret_bit_branch_scalar_loop",
     "positive_control",
+    "fixed scalar k = 1 (1 set bit -> 1 extra branch)",
+    "random high-Hamming-weight scalar k (>= 120 set bits -> >= 120 extra branches)",
     warmup_samples,
     measured_samples,
     1,
     0x1111_2222_3333_4449UL,
+    timer_step_ticks,
     fixed_u256,
     rand_u256,
     fn(k) { leaky_secret_bit_branch_control(k) },

@@ -1,7 +1,8 @@
 ///|
 /// Dedicated verify-only native worker executable (`selune-mcw`).
 /// Strictly isolated: ZERO signing/secret/custody imports or symbols (`nm` gated).
-/// Bootstraps via `PR_SET_PDEATHSIG=SIGKILL` + `getppid` race check + `RLIMIT_CORE=0`,
+/// Bootstraps via `getppid` orphan check + `RLIMIT_CORE=0` + `SIGPIPE=IGN`
+/// (relying on `SOCK_CLOEXEC` socketpair EOF for parent-process exit lifetime),
 /// warms public tables once, emits `READY`, and serves `MSG_CHUNK_REQ` frames over FD 3.
 
 ///|

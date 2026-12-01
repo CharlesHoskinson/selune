@@ -299,41 +299,45 @@ test "frozen_tri_oracle_all_10_secp256k1_vectors_exact_sign_and_profiles" {
     let digest = @codec.sha256_digest(ascii_bytes(v.msg_ascii))
     assert_eq(@codec.bytes_to_hex(digest.to_bytes()), v.sha256_hex)
 
-    // Raw RFC 6979 signing (normalize_low_s=false) must match tri-oracle bit-for-bit
+    // Raw RFC 6979 signing (AllowHighS) must match tri-oracle bit-for-bit
     let d_sec = @field.SecretScalarSecp256k1::from_be_bytes(must_hex(v.priv_hex)).unwrap()
     let raw_signed = match
       sign_raw_secp256k1_with_seam(
         d_sec,
         digest,
-        false,
+        AllowHighS,
         Rfc6979Retry(16),
         None,
       ) {
       Ok(s) => s
       Err(_) => abort("raw sign failed for " + v.id)
     }
-    assert_eq(@codec.bytes_to_hex(raw_signed.r.to_be_bytes()), v.r_hex)
-    assert_eq(@codec.bytes_to_hex(raw_signed.s.to_be_bytes()), v.s_rfc6979_hex)
-    assert_eq(raw_signed.was_high_s, v.was_high_s)
+    assert_eq(@codec.bytes_to_hex(raw_signed.r().to_be_bytes()), v.r_hex)
+    assert_eq(@codec.bytes_to_hex(raw_signed.s().to_be_bytes()), v.s_rfc6979_hex)
+    assert_eq(raw_signed.was_high_s(), v.was_high_s)
+    assert_false(raw_signed.is_low_s_enforced())
 
-    // Low-S signing must match frozen s_low_hex
+    // Low-S signing (StrictLowS) must match frozen s_low_hex and carry typed LowSScalarSecp256k1
     let low_signed = match
       sign_raw_secp256k1_with_seam(
         d_sec,
         digest,
-        true,
+        StrictLowS,
         Rfc6979Retry(16),
         None,
       ) {
       Ok(s) => s
       Err(_) => abort("low-s sign failed for " + v.id)
     }
-    assert_eq(@codec.bytes_to_hex(low_signed.s.to_be_bytes()), v.s_low_hex)
+    assert_eq(@codec.bytes_to_hex(low_signed.s().to_be_bytes()), v.s_low_hex)
+    assert_eq(low_signed.was_high_s(), v.was_high_s)
+    assert_true(low_signed.is_low_s_enforced())
+    assert_true(low_signed.low_s().unwrap().is_low_s())
 
     // DER encoding of raw RFC 6979 signature matches OpenSSL/libgcrypt bit-for-bit
     let der_raw = @codec.encode_ecdsa_der({
-      r: raw_signed.r.to_be_bytes(),
-      s: raw_signed.s.to_be_bytes(),
+      r: raw_signed.r().to_be_bytes(),
+      s: raw_signed.s().to_be_bytes(),
     }) catch {
       _ => abort("der encode failed")
     }
@@ -358,31 +362,44 @@ test "frozen_tri_oracle_all_10_secp256k1_vectors_exact_sign_and_profiles" {
     let pub_u = must_hex(v.pub_uncomp_hex)
     let dig_b = digest.to_bytes()
 
-    // Secp256k1Cip49: accepts compressed pub + low-S, REJECTS high-S with HighSRejected
-    assert_eq(verify_secp256k1_cip49(pub_c, dig_b, p1363_low), Valid)
+    // Secp256k1Cip49: accepts compressed pub + low-S, REJECTS high-S with typed HighSRejected
+    assert_eq(verify_secp256k1_cip49_typed(pub_c, dig_b, p1363_low), Valid)
+    assert_eq(
+      verify_secp256k1_cip49_typed(pub_c, dig_b, p1363_high),
+      InvalidSignature(HighSRejected),
+    )
     assert_eq(
       verify_secp256k1_cip49(pub_c, dig_b, p1363_high),
       InvalidSignature("HighSRejected"),
     )
     // CIP-49 strictly rejects uncompressed 65-byte pubkey as MalformedInputError
-    match verify_secp256k1_cip49(pub_u, dig_b, p1363_low) {
-      MalformedInputError(_, _) => ()
+    match verify_secp256k1_cip49_typed(pub_u, dig_b, p1363_low) {
+      MalformedInputError(d) => assert_eq(d.cause(), MalformedPubkey33)
       _ => abort("CIP-49 must reject 65B uncompressed pubkey as MalformedInputError")
     }
 
-    // Secp256k1BitcoinDer: accepts low-S DER, REJECTS high-S DER with HighSRejected
+    // Secp256k1BitcoinDer: accepts low-S DER, REJECTS high-S DER as BIP-146 MalformedInputError (SCRIPT_ERR_SIG_HIGH_S)
     assert_true(verify_secp256k1_bitcoin_der(pub_c, dig_b, der_low).is_valid())
     assert_true(verify_secp256k1_bitcoin_der(pub_u, dig_b, der_low).is_valid())
     let btc_high = verify_secp256k1_bitcoin_der(pub_c, dig_b, der_high)
-    assert_eq(btc_high.outcome, InvalidSignature)
-    assert_eq(btc_high.reason, "HighSRejected")
+    assert_eq(btc_high.outcome, MalformedInputError)
+    assert_eq(btc_high.code, @crypto_types.ProtocolErrorCode::InvalidEncoding)
+    assert_eq(btc_high.malformed_detail().unwrap().cause(), HighSDerSignature)
+    assert_eq(btc_high.reason, "HighSDerSignature")
 
-    // Secp256k1Der + Secp256k1P1363 + Rfc6979RawTeaching: accept BOTH low-S and high-S
+    // Secp256k1Der + Secp256k1P1363 + Rfc6979RawTeachingSecp256k1: accept BOTH low-S and high-S
     assert_true(verify_secp256k1_der(pub_c, dig_b, der_low).is_valid())
     assert_true(verify_secp256k1_der(pub_u, dig_b, der_high).is_valid())
     assert_true(verify_secp256k1_p1363(pub_c, dig_b, p1363_low).is_valid())
     assert_true(verify_secp256k1_p1363(pub_u, dig_b, p1363_high).is_valid())
-    assert_true(verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high).is_valid())
+    assert_true(
+      verify_profile("Rfc6979RawTeachingSecp256k1", pub_c, dig_b, p1363_high).is_valid(),
+    )
+    // Legacy bare "Rfc6979RawTeaching" MUST fail closed with UnknownProfile
+    let bare_k1 = verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high)
+    assert_eq(bare_k1.outcome, MalformedInputError)
+    assert_eq(bare_k1.code, @crypto_types.ProtocolErrorCode::InvalidEncoding)
+    assert_eq(bare_k1.malformed_detail().unwrap().cause(), UnknownProfile)
   }
 }
 
@@ -396,24 +413,28 @@ test "frozen_tri_oracle_all_6_p256_vectors_incl_rfc6979_a25" {
 
     let d_sec = @field.SecretScalarP256::from_be_bytes(must_hex(v.priv_hex)).unwrap()
     let raw_signed = match
-      sign_raw_p256_with_seam(d_sec, digest, false, Rfc6979Retry(16), None) {
+      sign_raw_p256_with_seam(d_sec, digest, AllowHighS, Rfc6979Retry(16), None) {
       Ok(s) => s
       Err(_) => abort("P-256 raw sign failed for " + v.id)
     }
-    assert_eq(@codec.bytes_to_hex(raw_signed.r.to_be_bytes()), v.r_hex)
-    assert_eq(@codec.bytes_to_hex(raw_signed.s.to_be_bytes()), v.s_rfc6979_hex)
-    assert_eq(raw_signed.was_high_s, v.was_high_s)
+    assert_eq(@codec.bytes_to_hex(raw_signed.r().to_be_bytes()), v.r_hex)
+    assert_eq(@codec.bytes_to_hex(raw_signed.s().to_be_bytes()), v.s_rfc6979_hex)
+    assert_eq(raw_signed.was_high_s(), v.was_high_s)
+    assert_false(raw_signed.is_low_s_enforced())
 
     let low_signed = match
-      sign_raw_p256_with_seam(d_sec, digest, true, Rfc6979Retry(16), None) {
+      sign_raw_p256_with_seam(d_sec, digest, StrictLowS, Rfc6979Retry(16), None) {
       Ok(s) => s
       Err(_) => abort("P-256 low-s sign failed for " + v.id)
     }
-    assert_eq(@codec.bytes_to_hex(low_signed.s.to_be_bytes()), v.s_low_hex)
+    assert_eq(@codec.bytes_to_hex(low_signed.s().to_be_bytes()), v.s_low_hex)
+    assert_eq(low_signed.was_high_s(), v.was_high_s)
+    assert_true(low_signed.is_low_s_enforced())
+    assert_true(low_signed.low_s().unwrap().is_low_s())
 
     let der_raw = @codec.encode_ecdsa_der({
-      r: raw_signed.r.to_be_bytes(),
-      s: raw_signed.s.to_be_bytes(),
+      r: raw_signed.r().to_be_bytes(),
+      s: raw_signed.s().to_be_bytes(),
     }) catch {
       _ => abort("P-256 der encode failed")
     }
@@ -425,12 +446,19 @@ test "frozen_tri_oracle_all_6_p256_vectors_incl_rfc6979_a25" {
     let p1363_high = must_hex(v.r_hex + v.s_high_hex)
     let p1363_low = must_hex(v.r_hex + v.s_low_hex)
 
-    // P256Der, P256FipsCustody, P256P1363, Rfc6979RawTeaching accept both low-S and high-S
+    // P256Der, P256FipsCustody, P256P1363, Rfc6979RawTeachingP256 accept both low-S and high-S
     assert_true(verify_p256_der(pub_c, dig_b, der_raw).is_valid())
     assert_true(verify_p256_fips_custody(pub_u, dig_b, der_raw).is_valid())
     assert_true(verify_p256_p1363(pub_c, dig_b, p1363_high).is_valid())
     assert_true(verify_p256_p1363(pub_u, dig_b, p1363_low).is_valid())
-    assert_true(verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high).is_valid())
+    assert_true(
+      verify_profile("Rfc6979RawTeachingP256", pub_c, dig_b, p1363_high).is_valid(),
+    )
+    // Legacy bare "Rfc6979RawTeaching" MUST fail closed with UnknownProfile
+    let bare_p2 = verify_profile("Rfc6979RawTeaching", pub_c, dig_b, p1363_high)
+    assert_eq(bare_p2.outcome, MalformedInputError)
+    assert_eq(bare_p2.code, @crypto_types.ProtocolErrorCode::InvalidEncoding)
+    assert_eq(bare_p2.malformed_detail().unwrap().cause(), UnknownProfile)
   }
 }
 
@@ -444,38 +472,47 @@ test "rfc6979_zero_component_injection_seam_retry_and_fail_closed" {
 
   // 1. ForceZeroRAtRetry(0) under Rfc6979Retry(16) -> retries to idx 1 and succeeds with valid sig!
   let r_retry = match
-    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
+    sign_raw_secp256k1_with_seam(d_k1, dig, StrictLowS, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
     Ok(s) => s
     Err(_) => abort("Rfc6979Retry should succeed on retry 1")
   }
-  assert_eq(r_retry.retry_idx_used, 1)
-  assert_eq(verify_core_secp256k1(pub_k1, dig, r_retry.r.to_fn(), r_retry.s.to_fn(), true), Valid)
+  assert_eq(r_retry.retry_idx_used(), 1)
+  assert_eq(
+    verify_core_secp256k1(
+      pub_k1,
+      dig,
+      r_retry.r().to_fn(),
+      r_retry.s().to_fn(),
+      StrictLowS,
+    ),
+    Valid,
+  )
 
   // 2. ForceZeroSAtRetry(0) under Rfc6979Retry(16) -> retries to idx 1 and succeeds!
   let s_retry = match
-    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(16), ForceZeroSAtRetry(0)) {
+    sign_raw_secp256k1_with_seam(d_k1, dig, StrictLowS, Rfc6979Retry(16), ForceZeroSAtRetry(0)) {
     Ok(s) => s
     Err(_) => abort("Rfc6979Retry(S=0) should succeed on retry 1")
   }
-  assert_eq(s_retry.retry_idx_used, 1)
-  assert_eq(s_retry.r, r_retry.r)
-  assert_eq(s_retry.s, r_retry.s)
+  assert_eq(s_retry.retry_idx_used(), 1)
+  assert_eq(s_retry.r(), r_retry.r())
+  assert_eq(s_retry.s(), r_retry.s())
 
   // 3. ForceZeroRAtRetry(0) under FipsFailClosed -> fails closed with InvalidProof!
   match
-    sign_raw_secp256k1_with_seam(d_k1, dig, true, FipsFailClosed, ForceZeroRAtRetry(0)) {
+    sign_raw_secp256k1_with_seam(d_k1, dig, StrictLowS, FipsFailClosed, ForceZeroRAtRetry(0)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("FipsFailClosed must fail with InvalidProof on r=0")
   }
   // 4. ForceZeroSAtRetry(0) under FipsFailClosed -> fails closed with InvalidProof!
   match
-    sign_raw_secp256k1_with_seam(d_k1, dig, true, FipsFailClosed, ForceZeroSAtRetry(0)) {
+    sign_raw_secp256k1_with_seam(d_k1, dig, StrictLowS, FipsFailClosed, ForceZeroSAtRetry(0)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("FipsFailClosed must fail with InvalidProof on s=0")
   }
   // 5. Retry budget exhausted (Rfc6979Retry(0)) -> SizeLimitExceeded!
   match
-    sign_raw_secp256k1_with_seam(d_k1, dig, true, Rfc6979Retry(0), ForceZeroRAtRetry(0)) {
+    sign_raw_secp256k1_with_seam(d_k1, dig, StrictLowS, Rfc6979Retry(0), ForceZeroRAtRetry(0)) {
     Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded) => ()
     _ => abort("Rfc6979Retry(0) must fail with SizeLimitExceeded")
   }
@@ -486,17 +523,36 @@ test "rfc6979_zero_component_injection_seam_retry_and_fail_closed" {
   ).unwrap()
   let pub_p256 = @curve.scalar_mul_base_ct_p256(d_p256).to_affine().unwrap()
   let p_retry = match
-    sign_raw_p256_with_seam(d_p256, dig, false, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
+    sign_raw_p256_with_seam(d_p256, dig, AllowHighS, Rfc6979Retry(16), ForceZeroRAtRetry(0)) {
     Ok(s) => s
     Err(_) => abort("P-256 retry should succeed")
   }
-  assert_eq(p_retry.retry_idx_used, 1)
-  assert_eq(verify_core_p256(pub_p256, dig, p_retry.r.to_fn(), p_retry.s.to_fn(), false), Valid)
+  assert_eq(p_retry.retry_idx_used(), 1)
+  assert_eq(
+    verify_core_p256(
+      pub_p256,
+      dig,
+      p_retry.r().to_fn(),
+      p_retry.s().to_fn(),
+      AllowHighS,
+    ),
+    Valid,
+  )
   match
-    sign_raw_p256_with_seam(d_p256, dig, false, FipsFailClosed, ForceZeroSAtRetry(0)) {
+    sign_raw_p256_with_seam(d_p256, dig, AllowHighS, FipsFailClosed, ForceZeroSAtRetry(0)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("P-256 FipsFailClosed must reject s=0")
   }
+}
+
+///|
+/// Whitebox-only zero-component injection seam (`Finding #15` — lives strictly in `*_wbtest.mbt`,
+/// NEVER compiled into production `sign.mbt` or `rfc6979.mbt`).
+#warnings("-unused_constructor")
+priv enum ZeroInjectionSeam {
+  None
+  ForceZeroRAtRetry(Int)
+  ForceZeroSAtRetry(Int)
 }
 
 ///|
@@ -504,15 +560,18 @@ test "rfc6979_zero_component_injection_seam_retry_and_fail_closed" {
 fn sign_raw_secp256k1_attempt(
   d : @field.SecretScalarSecp256k1,
   digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
+  low_s_policy : LowSPolicy,
   retry_idx : Int,
   seam : ZeroInjectionSeam,
 ) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
-  let d_fn = d.to_nonzero_for_signing().to_fn()
   let z = @field.bits2int_mod_n_secp256k1(digest)
-  let k_sec = match derive_k_secp256k1(d, digest, retry_idx~) {
-    Ok(k) => k
+  let k_lease = match derive_nonce_lease_secp256k1(d, digest, retry_idx~) {
+    Ok(l) => l
     Err(e) => return Err(e)
+  }
+  let k_sec = match k_lease.consume_once() {
+    Ok(k) => k
+    Err(_) => return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
   }
   let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
   let r_fn = match big_r.to_affine() {
@@ -532,24 +591,24 @@ fn sign_raw_secp256k1_attempt(
     Some(v) => v
     None => return Ok(ZeroR)
   }
-  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
-  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
-  let s_effective = match seam {
+  let s_opt : @field.NonZeroScalarSecp256k1? = match seam {
     ForceZeroSAtRetry(t) =>
       if t == retry_idx {
-        @field.FnSecp256k1::zero()
+        Option::None
       } else {
-        s_fn
+        @field.SecretScalarSecp256k1::ct_sign_s(k_sec, r_nz, d, z)
       }
-    _ => s_fn
+    _ => @field.SecretScalarSecp256k1::ct_sign_s(k_sec, r_nz, d, z)
   }
-  let s_nz = match s_effective.to_nonzero() {
+  let s_nz = match s_opt {
     Some(v) => v
     None => return Ok(ZeroS)
   }
-  let (s_low, was_high) = @field.normalize_low_s_secp256k1(s_nz)
-  let s_final = if normalize_low_s { s_low } else { s_nz }
-  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }, None))
+  Ok(
+    Signed(
+      RawSignedSecp256k1::from_raw_components(r_nz, s_nz, low_s_policy, retry_idx),
+    ),
+  )
 }
 
 ///|
@@ -557,15 +616,18 @@ fn sign_raw_secp256k1_attempt(
 fn sign_raw_p256_attempt(
   d : @field.SecretScalarP256,
   digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
+  low_s_policy : LowSPolicy,
   retry_idx : Int,
   seam : ZeroInjectionSeam,
 ) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
-  let d_fn = d.to_nonzero_for_signing().to_fn()
   let z = @field.bits2int_mod_n_p256(digest)
-  let k_sec = match derive_k_p256(d, digest, retry_idx~) {
-    Ok(k) => k
+  let k_lease = match derive_nonce_lease_p256(d, digest, retry_idx~) {
+    Ok(l) => l
     Err(e) => return Err(e)
+  }
+  let k_sec = match k_lease.consume_once() {
+    Ok(k) => k
+    Err(_) => return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
   }
   let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
   let r_fn = match big_r.to_affine() {
@@ -585,24 +647,24 @@ fn sign_raw_p256_attempt(
     Some(v) => v
     None => return Ok(ZeroR)
   }
-  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
-  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
-  let s_effective = match seam {
+  let s_opt : @field.NonZeroScalarP256? = match seam {
     ForceZeroSAtRetry(t) =>
       if t == retry_idx {
-        @field.FnP256::zero()
+        Option::None
       } else {
-        s_fn
+        @field.SecretScalarP256::ct_sign_s(k_sec, r_nz, d, z)
       }
-    _ => s_fn
+    _ => @field.SecretScalarP256::ct_sign_s(k_sec, r_nz, d, z)
   }
-  let s_nz = match s_effective.to_nonzero() {
+  let s_nz = match s_opt {
     Some(v) => v
     None => return Ok(ZeroS)
   }
-  let (s_low, was_high) = @field.normalize_low_s_p256(s_nz)
-  let s_final = if normalize_low_s { s_low } else { s_nz }
-  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }, None))
+  Ok(
+    Signed(
+      RawSignedP256::from_raw_components(r_nz, s_nz, low_s_policy, retry_idx),
+    ),
+  )
 }
 
 ///|
@@ -610,7 +672,7 @@ fn sign_raw_p256_attempt(
 fn sign_raw_secp256k1_with_seam(
   d : @field.SecretScalarSecp256k1,
   digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
+  low_s_policy : LowSPolicy,
   zero_policy : ZeroComponentPolicy,
   seam : ZeroInjectionSeam,
 ) -> Result[RawSignedSecp256k1, @crypto_types.ProtocolErrorCode] {
@@ -626,8 +688,8 @@ fn sign_raw_secp256k1_with_seam(
       }
   }
   for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
-    match sign_raw_secp256k1_attempt(d, digest, normalize_low_s, retry_idx, seam) {
-      Ok(Signed(s, _)) => return Ok(s)
+    match sign_raw_secp256k1_attempt(d, digest, low_s_policy, retry_idx, seam) {
+      Ok(Signed(s)) => return Ok(s)
       Ok(ZeroR | ZeroS) =>
         match zero_policy {
           FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
@@ -644,7 +706,7 @@ fn sign_raw_secp256k1_with_seam(
 fn sign_raw_p256_with_seam(
   d : @field.SecretScalarP256,
   digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
+  low_s_policy : LowSPolicy,
   zero_policy : ZeroComponentPolicy,
   seam : ZeroInjectionSeam,
 ) -> Result[RawSignedP256, @crypto_types.ProtocolErrorCode] {
@@ -660,8 +722,8 @@ fn sign_raw_p256_with_seam(
       }
   }
   for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
-    match sign_raw_p256_attempt(d, digest, normalize_low_s, retry_idx, seam) {
-      Ok(Signed(s, _)) => return Ok(s)
+    match sign_raw_p256_attempt(d, digest, low_s_policy, retry_idx, seam) {
+      Ok(Signed(s)) => return Ok(s)
       Ok(ZeroR | ZeroS) =>
         match zero_policy {
           FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
@@ -702,6 +764,110 @@ fn MockGuardedVault::new(flags? : UInt = VAULT_REQUIRED_POLICY_FLAGS) -> MockGua
     derive_k_count: 0,
     fail_next_read: false,
   }
+}
+
+///|
+fn mock_concat_bytes(parts : Array[Bytes]) -> Bytes {
+  let mut total = 0
+  for p in parts {
+    total = total + p.length()
+  }
+  let out = FixedArray::make(total, b'\x00')
+  let mut off = 0
+  for p in parts {
+    for i = 0; i < p.length(); i = i + 1 {
+      out[off + i] = p[i]
+    }
+    off = off + p.length()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+/// Test-only RFC 6979 §3.2 HMAC-SHA-256 nonce derivation for `MockGuardedVault`
+/// operating directly on raw vault slot octets (mirroring the C11 vault DRBG)
+/// and cross-checked via constant-time `SecretScalar*::ct_eq` against `derive_rfc6979_k`.
+fn mock_vault_rfc6979_derive_k_be32(
+  x_octets : Bytes,
+  dig : @crypto_types.Digest32,
+  order : @core.U256,
+  retry_idx : Int,
+) -> Result[Bytes, @crypto_types.ProtocolErrorCode] {
+  if retry_idx < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if retry_idx > MAX_RFC6979_RETRIES {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let is_k1 = order == @field.secp256k1_n()
+  let is_p2 = order == @field.p256_n()
+  if !is_k1 && !is_p2 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if is_k1 {
+    match @field.SecretScalarSecp256k1::from_be_bytes(x_octets) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  } else {
+    match @field.SecretScalarP256::from_be_bytes(x_octets) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  let z = @core.U256::from_digest32_be(dig)
+  let h_mod = if @core.ct_lt_u256(z, order).to_bool() {
+    z
+  } else {
+    z.wrapping_sub(order)
+  }
+  let h_octets = h_mod.to_be_bytes()
+  let mut v = Bytes::make(32, b'\x01')
+  let mut k = Bytes::make(32, b'\x00')
+  k = @codec.hmac_sha256_bytes(
+    k,
+    mock_concat_bytes([v, b"\x00", x_octets, h_octets]),
+  )
+  v = @codec.hmac_sha256_bytes(k, v)
+  k = @codec.hmac_sha256_bytes(
+    k,
+    mock_concat_bytes([v, b"\x01", x_octets, h_octets]),
+  )
+  v = @codec.hmac_sha256_bytes(k, v)
+  let mut accepted = 0
+  for _step = 0; _step < 64; _step = _step + 1 {
+    v = @codec.hmac_sha256_bytes(k, v)
+    let cand = match @core.U256::from_be_bytes(v) {
+      Ok(c) => c
+      Err(e) => return Err(e)
+    }
+    if !@core.ct_is_zero_u256(cand).to_bool() &&
+      @core.ct_lt_u256(cand, order).to_bool() {
+      if accepted == retry_idx {
+        // Cross-check agreement with sealed `SecretScalar*::derive_rfc6979_k` via `ct_eq`
+        if is_k1 {
+          let d_sec = @field.SecretScalarSecp256k1::from_be_bytes(x_octets).unwrap()
+          let expected = d_sec.derive_rfc6979_k(dig, retry_idx~).unwrap()
+          let got = @field.SecretScalarSecp256k1::from_be_bytes(v).unwrap()
+          if !got.ct_eq(expected).to_bool() {
+            return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+          }
+        } else {
+          let d_sec = @field.SecretScalarP256::from_be_bytes(x_octets).unwrap()
+          let expected = d_sec.derive_rfc6979_k(dig, retry_idx~).unwrap()
+          let got = @field.SecretScalarP256::from_be_bytes(v).unwrap()
+          if !got.ct_eq(expected).to_bool() {
+            return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+          }
+        }
+        return Ok(v)
+      }
+      accepted = accepted + 1
+    }
+    k = @codec.hmac_sha256_bytes(k, mock_concat_bytes([v, b"\x00"]))
+    v = @codec.hmac_sha256_bytes(k, v)
+  }
+  Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
 }
 
 ///|
@@ -770,22 +936,18 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
         Ok(o) => o
         Err(e) => return Err(e)
       }
-      let dig_u = match @core.U256::from_be_bytes(digest32) {
-        Ok(u) => u
-        Err(e) => return Err(e)
+      let dig = match @crypto_types.Digest32::from_bytes(digest32) {
+        Some(d) => d
+        None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
       }
-      // RFC 6979 §2.3.4 bits2octets: single CT compare+subtract mod order (since order > 2^255)
-      let sub = dig_u.sbb(order, 0UL)
-      let ge = @core.ct_ge_u256(dig_u, order)
-      let h_u = @core.ct_select_u256(ge, sub.value, dig_u)
-      let h_octets = h_u.to_be_bytes()
-      match
-        derive_k_bytes_rfc6979(
-          x_octets,
-          h_octets,
-          order,
-          retry_idx.reinterpret_as_int(),
-        ) {
+      let ridx = retry_idx.reinterpret_as_int()
+      let k_bytes_res = mock_vault_rfc6979_derive_k_be32(
+        x_octets,
+        dig,
+        order,
+        ridx,
+      )
+      match k_bytes_res {
         Ok(k_bytes) => {
           let kh = self.next_handle
           self.next_handle = self.next_handle + 1UL
@@ -796,6 +958,7 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
         Err(e) => Err(e)
       }
     },
+    sign_scalar_ct: None,
   }
 }
 
@@ -840,10 +1003,30 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
     journal_seed_32(),
     vault=Some(mv.as_vault()),
   ).unwrap()
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
-  ).unwrap()
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
   let js_h = js_signer.import_secp256k1_key("k1-js", "phys-js-1", 1L, d_k1).unwrap()
+  // Invalid secret bytes (zero / >= n / wrong length) MUST fail closed with zero vault allocation
+  assert_eq(
+    js_signer.import_secp256k1_key(
+      "k1-zero",
+      "phys-zero",
+      1L,
+      @core.U256::zero().to_be_bytes(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    js_signer.import_p256_key(
+      "p2-ge-n",
+      "phys-p2-ge-n",
+      1L,
+      @field.p256_n().to_be_bytes(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(mv.alloc_count, 1)
   let js_t = make_test_transcript("selune.ecdsa.js-test")
   match js_signer.sign_transcript(js_h, "Secp256k1Cip49", js_t) {
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability) => ()
@@ -927,7 +1110,39 @@ test "curated_wycheproof_edge_cases_and_cip49_error_separation_4targets" {
     _ => abort("short 32B sig must be MalformedInputError")
   }
 
-  // 2. CIP-49 InvalidSignature cases (Plutus `false` — exact lengths, bad sig values):
+  // 2. CIP-49 r >= n or s >= n MUST return MalformedInputError (Plutus Phase-2 evaluation error,
+  //    per libsecp256k1 `secp256k1_ecdsa_signature_parse_compact` and Cardano `builtins3.tex`),
+  //    whereas r == 0, s == 0, and high-S (s < n) return InvalidSignature (Plutus `false`):
+  let n_k1_plus5 = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364146"
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(n_k1 + k1.s_low_hex)),
+    MalformedInputError(
+      @crypto_types.ProtocolErrorCode::InvalidEncoding,
+      "MalformedSig64",
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + n_k1)),
+    MalformedInputError(
+      @crypto_types.ProtocolErrorCode::InvalidEncoding,
+      "MalformedSig64",
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(n_k1_plus5 + k1.s_low_hex)),
+    MalformedInputError(
+      @crypto_types.ProtocolErrorCode::InvalidEncoding,
+      "MalformedSig64",
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + n_k1_plus5)),
+    MalformedInputError(
+      @crypto_types.ProtocolErrorCode::InvalidEncoding,
+      "MalformedSig64",
+    ),
+  )
+  // r == 0 / s == 0 parse cleanly in libsecp256k1 parse_compact and fail verification -> Plutus `False`:
   assert_eq(
     verify_secp256k1_cip49(pub_c, dig, must_hex(zero32 + k1.s_low_hex)),
     InvalidSignature("ZeroComponent"),
@@ -937,17 +1152,39 @@ test "curated_wycheproof_edge_cases_and_cip49_error_separation_4targets" {
     InvalidSignature("ZeroComponent"),
   )
   assert_eq(
-    verify_secp256k1_cip49(pub_c, dig, must_hex(n_k1 + k1.s_low_hex)),
-    InvalidSignature("OutOfRangeComponent"),
-  )
-  assert_eq(
-    verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + n_k1)),
-    InvalidSignature("OutOfRangeComponent"),
-  )
-  assert_eq(
     verify_secp256k1_cip49(pub_c, dig, must_hex(k1.r_hex + k1.s_high_hex)),
     InvalidSignature("HighSRejected"),
   )
+
+  // 2b. Finding #26: Bitcoin Core BIP-66 zero-integer (`02 01 00`) vs BIP-146 high-S classification
+  //     - `02 01 00` for r (with low-S s) or s (with valid r): BIP-66 accepts structurally ->
+  //       CHECKSIG `false` (`InvalidSignature(ZeroComponent)`) on Secp256k1BitcoinDer, while
+  //       strict non-zero DER (`Secp256k1Der`) rejects `02 01 00` as MalformedInputError.
+  let der_zero_r_low_s = must_hex("3006020100020101")
+  let der_low_r_zero_s = must_hex("3006020101020100")
+  let btc_zr = verify_secp256k1_bitcoin_der(pub_c, dig, der_zero_r_low_s)
+  assert_eq(btc_zr.outcome, InvalidSignature)
+  assert_eq(btc_zr.reject_reason(), Some(ZeroComponent))
+  let btc_zs = verify_secp256k1_bitcoin_der(pub_c, dig, der_low_r_zero_s)
+  assert_eq(btc_zs.outcome, InvalidSignature)
+  assert_eq(btc_zs.reject_reason(), Some(ZeroComponent))
+  assert_eq(verify_secp256k1_der(pub_c, dig, der_zero_r_low_s).outcome, MalformedInputError)
+  //     - BIP-146 high-S with r = 0 (`02 01 00`) STILL triggers SCRIPT_ERR_SIG_HIGH_S (`MalformedInputError`)
+  //       because IsLowDERSignature runs before secp256k1_ecdsa_verify in Bitcoin Core:
+  let s_high_b = must_hex(k1.s_high_hex)
+  let s_need_pad = (s_high_b[0].to_int() & 0x80) != 0
+  let s_der_len = 32 + (if s_need_pad { 1 } else { 0 })
+  let seq_len_zrhs = 3 + 2 + s_der_len
+  let zrhs_arr : Array[Byte] = [b'\x30', seq_len_zrhs.to_byte(), b'\x02', b'\x01', b'\x00', b'\x02', s_der_len.to_byte()]
+  if s_need_pad {
+    zrhs_arr.push(b'\x00')
+  }
+  for i = 0; i < 32; i = i + 1 {
+    zrhs_arr.push(s_high_b[i])
+  }
+  let btc_zrhs = verify_secp256k1_bitcoin_der(pub_c, dig, Bytes::from_array(zrhs_arr))
+  assert_eq(btc_zrhs.outcome, MalformedInputError)
+  assert_eq(btc_zrhs.malformed_detail().unwrap().cause(), HighSDerSignature)
 
   // 3. Curated DER/BER strictness rejections (trailing byte, indefinite length, redundant 0x00)
   let der_valid = k1.der_rfc6979_hex
@@ -1005,7 +1242,7 @@ test "determinism_4target_pinned_sha256_digest" {
   assert_eq(digest_hex.length(), 64)
   assert_eq(
     digest_hex,
-    "e65dc387bde5ae84c16c907f7d0a6c1c6117c43924f28b4e4d2f1ec6da28bc15",
+    "f9a83845d015bca380bbbde81205ad436d44e0ec5dca6e2d5e8d4786941bfa11",
   )
 }
 
@@ -1049,8 +1286,14 @@ test "CAG-06 end-to-end negative control: verify_core rejects forged r + n >= p 
       r_minus_3g.to_affine().unwrap(),
     ).to_affine().unwrap()
     assert_eq(
-      verify_core_secp256k1(q_forge, dig_3, r_forge_nz.to_fn(), s_one, false),
-      Invalid("VerifyEquationFailed"),
+      verify_core_secp256k1(
+        q_forge,
+        dig_3,
+        r_forge_nz.to_fn(),
+        s_one,
+        AllowHighS,
+      ),
+      Invalid(VerifyEquationFailed),
     )
     // Positive control: Q_good = r_real^-1 * (pt - 3*G) verifies cleanly!
     let q_good = @curve.scalar_mul_point_secp256k1(
@@ -1058,7 +1301,13 @@ test "CAG-06 end-to-end negative control: verify_core rejects forged r + n >= p 
       r_minus_3g.to_affine().unwrap(),
     ).to_affine().unwrap()
     assert_eq(
-      verify_core_secp256k1(q_good, dig_3, r_real_nz.to_fn(), s_one, false),
+      verify_core_secp256k1(
+        q_good,
+        dig_3,
+        r_real_nz.to_fn(),
+        s_one,
+        AllowHighS,
+      ),
       Valid,
     )
   }
@@ -1103,16 +1352,88 @@ test "CAG-06 end-to-end negative control: verify_core rejects forged r + n >= p 
       r_minus_3g.to_affine().unwrap(),
     ).to_affine().unwrap()
     assert_eq(
-      verify_core_p256(q_forge, dig_3, r_forge_nz.to_fn(), p_one, false),
-      Invalid("VerifyEquationFailed"),
+      verify_core_p256(q_forge, dig_3, r_forge_nz.to_fn(), p_one, AllowHighS),
+      Invalid(VerifyEquationFailed),
     )
     let q_good = @curve.scalar_mul_point_p256(
       r_real_nz.inv().to_fn(),
       r_minus_3g.to_affine().unwrap(),
     ).to_affine().unwrap()
     assert_eq(
-      verify_core_p256(q_good, dig_3, r_real_nz.to_fn(), p_one, false),
+      verify_core_p256(q_good, dig_3, r_real_nz.to_fn(), p_one, AllowHighS),
       Valid,
     )
   }
+}
+
+///|
+test "gate_3b_error_precedence_and_malformed_detail_non_ok_invariant" {
+  let k1 = frozen_secp256k1_vectors()[0]
+  let pub_c = must_hex(k1.pub_comp_hex)
+  let dig = must_hex(k1.sha256_hex)
+  let short_b = must_hex("00")
+  let overlong_34 = must_hex(k1.pub_comp_hex + "00")
+  let overlong_33 = must_hex(k1.sha256_hex + "00")
+  let overlong_65 = must_hex(k1.r_hex + k1.s_low_hex + "00")
+
+  // Precedence: bad pubkey beats bad digest + bad sig
+  let r1 = verify_secp256k1_cip49_typed(short_b, short_b, short_b)
+  match r1 {
+    MalformedInputError(d) => {
+      assert_eq(d.code(), @crypto_types.ProtocolErrorCode::InvalidEncoding)
+      assert_eq(d.cause(), MalformedPubkey33)
+    }
+    _ => abort("expected pubkey precedence")
+  }
+  // Overlong pubkey reports TrailingBytes (1002)
+  match verify_secp256k1_cip49_typed(overlong_34, short_b, short_b) {
+    MalformedInputError(d) => {
+      assert_eq(d.code(), @crypto_types.ProtocolErrorCode::TrailingBytes)
+      assert_eq(d.cause(), MalformedPubkey33)
+    }
+    _ => abort("expected TrailingBytes for overlong pubkey")
+  }
+  // Valid pubkey + bad digest + bad sig -> digest beats sig
+  match verify_secp256k1_cip49_typed(pub_c, overlong_33, short_b) {
+    MalformedInputError(d) => {
+      assert_eq(d.code(), @crypto_types.ProtocolErrorCode::TrailingBytes)
+      assert_eq(d.cause(), MalformedDigest32)
+    }
+    _ => abort("expected digest precedence over sig")
+  }
+  // Valid pubkey + valid digest + overlong sig -> TrailingBytes + MalformedSig64
+  match verify_secp256k1_cip49_typed(pub_c, dig, overlong_65) {
+    MalformedInputError(d) => {
+      assert_eq(d.code(), @crypto_types.ProtocolErrorCode::TrailingBytes)
+      assert_eq(d.cause(), MalformedSig64)
+    }
+    _ => abort("expected TrailingBytes for overlong sig")
+  }
+  // Unknown profile beats malformed pubkey/digest/sig on verify_profile
+  let u = verify_profile("Rfc6979RawTeaching", short_b, short_b, short_b)
+  assert_eq(u.outcome(), MalformedInputError)
+  assert_eq(u.code(), @crypto_types.ProtocolErrorCode::InvalidEncoding)
+  assert_eq(u.malformed_detail().unwrap().cause(), UnknownProfile)
+  // Hex JSON adapter precedence: pubkey hex -> digest hex -> sig hex
+  assert_true(
+    verify_profile_hex_json("NoSuchProfile", "zz", "zz", "zz").contains(
+      "\"reason\":\"MalformedPubkeyHex\"",
+    ),
+  )
+  assert_true(
+    verify_profile_hex_json("NoSuchProfile", "00", "zz", "zz").contains(
+      "\"reason\":\"MalformedDigestHex\"",
+    ),
+  )
+  assert_true(
+    verify_profile_hex_json("NoSuchProfile", "00", "00", "zz").contains(
+      "\"reason\":\"MalformedSigHex\"",
+    ),
+  )
+  // MalformedInputDetail::new refuses Ok code even if passed internally
+  let d_sanitized = MalformedInputDetail::new(
+    @crypto_types.ProtocolErrorCode::Ok,
+    MalformedPubkey,
+  )
+  assert_eq(d_sanitized.code(), @crypto_types.ProtocolErrorCode::InvalidEncoding)
 }

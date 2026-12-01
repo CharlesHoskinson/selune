@@ -242,9 +242,11 @@ fn is_zero_u256(a : (UInt64, UInt64, UInt64, UInt64)) -> Bool {
 
 ///|
 /// Strict CIP-49 format & range validator:
-/// - Rejects wrong lengths (`pubkey != 33`, `digest != 32`, `sig != 64`) or bad SEC 1 compressed prefix
-///   (anything other than `0x02` or `0x03`) or `x >= p_secp256k1` with `Err("MalformedInputError: ...")`.
-/// - Returns `Ok(false)` when `r == 0`, `r >= n`, `s == 0`, or `s > floor(n/2)` (strict low-S).
+/// - Rejects wrong lengths (`pubkey != 33`, `digest != 32`, `sig != 64`), bad SEC 1 compressed prefix
+///   (anything other than `0x02` or `0x03`), `x >= p_secp256k1`, or `r >= n` / `s >= n`
+///   (per `libsecp256k1` `secp256k1_ecdsa_signature_parse_compact` and Cardano `builtins3.tex`)
+///   with `Err("MalformedInputError: ...")`.
+/// - Returns `Ok(false)` when `r == 0`, `s == 0`, or `floor(n/2) < s < n` (strict low-S).
 /// - Returns `Ok(true)` when format & low-S bounds are valid (caller-supplied cryptographic check runs next).
 pub fn validate_cip49_inputs(
   pubkey : Bytes,
@@ -290,7 +292,13 @@ pub fn validate_cip49_inputs(
     0x5D57_6E73_57A4_501DUL,
     0xDFE9_2F46_681B_20A0UL,
   )
-  if is_zero_u256(r) || cmp_u256_be(r, n_secp) >= 0 {
+  if cmp_u256_be(r, n_secp) >= 0 {
+    return Err("MalformedInputError: CIP-49 signature r >= n")
+  }
+  if cmp_u256_be(s, n_secp) >= 0 {
+    return Err("MalformedInputError: CIP-49 signature s >= n")
+  }
+  if is_zero_u256(r) {
     return Ok(false)
   }
   if is_zero_u256(s) || cmp_u256_be(s, half_n) > 0 {

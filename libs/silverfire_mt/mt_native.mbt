@@ -14,25 +14,32 @@ extern "c" fn ffi_sfmt_monotonic_us() -> Int64 = "sfmt_monotonic_us"
 extern "c" fn ffi_sfmt_worker_bootstrap(expected_ppid : Int) -> Int = "sfmt_worker_bootstrap"
 
 ///|
-#borrow(path_bytes, out_buf)
-extern "c" fn ffi_sfmt_read_file_chunk(
+#borrow(path_bytes)
+extern "c" fn ffi_sfmt_open_exec_fd(
   path_bytes : Bytes,
   path_len : Int,
+) -> Int = "sfmt_open_exec_fd"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_sfmt_read_fd_chunk(
+  fd : Int,
   offset : Int64,
   out_buf : FixedArray[Byte],
   cap : Int,
-) -> Int = "sfmt_read_file_chunk"
+) -> Int = "sfmt_read_fd_chunk"
 
 ///|
 #borrow(bin_path, out_fd, out_pid)
-extern "c" fn ffi_sfmt_spawn_worker(
+extern "c" fn ffi_sfmt_spawn_worker_fd(
+  exec_fd : Int,
   bin_path : Bytes,
   bin_len : Int,
   worker_id : Int,
   pgid_hint : Int,
   out_fd : FixedArray[Int],
   out_pid : FixedArray[Int],
-) -> Int = "sfmt_spawn_worker"
+) -> Int = "sfmt_spawn_worker_fd"
 
 ///|
 #borrow(fds, want_mask, revents_out)
@@ -90,37 +97,26 @@ pub fn monotonic_us() -> Int64 {
 }
 
 ///|
-/// Worker process bootstrap (`PR_SET_PDEATHSIG=SIGKILL`, `getppid` race check,
-/// `RLIMIT_CORE=0`, `SIGPIPE=IGN`). Returns worker PID.
+/// Worker process bootstrap (`getppid` parent-process orphan check,
+/// `RLIMIT_CORE=0`, `SIGPIPE=IGN`; lifetime bound to socketpair EOF so exiting
+/// a spawning thread in a multithreaded host does not kill live workers).
+/// Returns worker PID.
 pub fn worker_bootstrap(expected_ppid : Int) -> Int {
   ffi_sfmt_worker_bootstrap(expected_ppid)
 }
 
 ///|
-/// Compute the live SHA-256 digest of an absolute file path (e.g. `selune_mcw`
-/// or `/proc/self/exe`) by streaming its exact bytes from the filesystem.
-/// Fails closed if the path is invalid, unreadable, or empty.
-pub fn sfmt_file_sha256(path : String) -> Result[Bytes, MtBatchError] {
-  let path_bytes = @crypto_codec.utf8_encode_strict(path) catch {
-    _ => return Err(InvalidConfig("executable path is not valid UTF-8"))
-  }
-  if path_bytes.length() <= 1 || path_bytes[0] != b'/' {
-    return Err(InvalidConfig("executable path must be absolute"))
-  }
+/// Stream-compute the live SHA-256 digest of an already-opened executable FD.
+/// Eliminates intra-hash path TOCTOU and pairs with `sfmt_spawn_worker_fd`.
+fn sfmt_fd_sha256(fd : Int, label : String) -> Result[Bytes, MtBatchError] {
   let hasher = @crypto_codec.Sha256Hasher::new()
   let buf : FixedArray[Byte] = FixedArray::make(65536, b'\x00')
   let mut offset : Int64 = 0L
   while true {
-    let n = ffi_sfmt_read_file_chunk(
-      path_bytes,
-      path_bytes.length(),
-      offset,
-      buf,
-      65536,
-    )
+    let n = ffi_sfmt_read_fd_chunk(fd, offset, buf, 65536)
     if n < 0 {
       return Err(
-        SpawnFailed("failed to hash executable \{path} (rc=\{n})"),
+        SpawnFailed("failed to hash executable \{label} (rc=\{n})"),
       )
     }
     if n == 0 {
@@ -130,9 +126,31 @@ pub fn sfmt_file_sha256(path : String) -> Result[Bytes, MtBatchError] {
     offset = offset + n.to_int64()
   }
   if offset <= 0L {
-    return Err(SpawnFailed("executable \{path} is empty"))
+    return Err(SpawnFailed("executable \{label} is empty"))
   }
   Ok(hasher.finalize_bytes())
+}
+
+///|
+/// Compute the live SHA-256 digest of an absolute executable path (e.g. `selune_mcw`
+/// or `/proc/self/exe`) by opening its FD once (`O_RDONLY | O_CLOEXEC`) and
+/// streaming its exact bytes. Fails closed if invalid, non-executable, unreadable, or empty.
+pub fn sfmt_file_sha256(path : String) -> Result[Bytes, MtBatchError] {
+  let path_bytes = @crypto_codec.utf8_encode_strict(path) catch {
+    _ => return Err(InvalidConfig("executable path is not valid UTF-8"))
+  }
+  if path_bytes.length() <= 1 || path_bytes[0] != b'/' {
+    return Err(InvalidConfig("executable path must be absolute"))
+  }
+  let fd = ffi_sfmt_open_exec_fd(path_bytes, path_bytes.length())
+  if fd < 0 {
+    return Err(
+      SpawnFailed("failed to open executable \{path} for hashing (rc=\{fd})"),
+    )
+  }
+  let res = sfmt_fd_sha256(fd, path)
+  let _ = ffi_sfmt_close_fd(fd)
+  res
 }
 
 ///|
@@ -484,11 +502,27 @@ fn run_ready_handshake_on_fds(
 }
 
 ///|
-/// Package-internal pool constructor accepting explicit expected handshake digests
-/// so Trap 2 (handshake digest mismatch) can be verified against the real `selune-mcw`.
+/// Open an isolated-heap worker pool from an already-validated config and
+/// expected `(build_digest, table_digest)` pins.
+///
+/// Finding #20 hardening: opens `cfg.worker_bin` ONCE (`O_RDONLY | O_CLOEXEC`),
+/// hashes that opened FD directly in the parent, verifies the parent-computed
+/// SHA-256 against `expected_build_digest` (when `require_pin` is true) BEFORE
+/// spawning any child, and spawns all `W` workers directly from the pinned FD
+/// (`/proc/self/fd/<stage_fd>` on Linux) — eliminating both hash/exec path TOCTOU
+/// and worker self-attestation spoofing!
 fn open_pool_with_expected_digests(
   cfg : MtBatchConfig,
   expected_build_digest : Bytes,
+  expected_table_digest : Bytes,
+) -> Result[MtPool, MtBatchError] {
+  open_pool_internal(cfg, Some(expected_build_digest), expected_table_digest)
+}
+
+///|
+fn open_pool_internal(
+  cfg : MtBatchConfig,
+  pinned_build_digest : Bytes?,
   expected_table_digest : Bytes,
 ) -> Result[MtPool, MtBatchError] {
   let (workers, eff_chunk, eff_deadline) = match
@@ -514,6 +548,36 @@ fn open_pool_with_expected_digests(
   let bin_bytes = @crypto_codec.utf8_encode_strict(cfg.worker_bin) catch {
     _ => return Err(InvalidConfig("worker_bin is not valid UTF-8"))
   }
+  let exec_fd = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
+  if exec_fd < 0 {
+    return Err(
+      SpawnFailed(
+        "failed to open worker binary \{cfg.worker_bin} (rc=\{exec_fd})",
+      ),
+    )
+  }
+  let parent_build_digest = match sfmt_fd_sha256(exec_fd, cfg.worker_bin) {
+    Ok(d) => d
+    Err(e) => {
+      let _ = ffi_sfmt_close_fd(exec_fd)
+      return Err(e)
+    }
+  }
+  let expected_build_digest = match pinned_build_digest {
+    Some(pin) => {
+      if pin.length() != 32 || parent_build_digest != pin {
+        let _ = ffi_sfmt_close_fd(exec_fd)
+        return Err(
+          HandshakeMismatch(
+            "parent SHA-256 of worker binary does not match pinned build_digest",
+          ),
+        )
+      }
+      pin
+    }
+    None => parent_build_digest
+  }
+
   let fds : FixedArray[Int] = FixedArray::make(workers, -1)
   let pids : FixedArray[Int] = FixedArray::make(workers, -1)
   let out_fd : FixedArray[Int] = [0]
@@ -521,7 +585,8 @@ fn open_pool_with_expected_digests(
   let mut pgid = 0
 
   for w = 0; w < workers; w = w + 1 {
-    let rc = ffi_sfmt_spawn_worker(
+    let rc = ffi_sfmt_spawn_worker_fd(
+      exec_fd,
       bin_bytes,
       bin_bytes.length(),
       w,
@@ -530,6 +595,7 @@ fn open_pool_with_expected_digests(
       out_pid,
     )
     if rc != 0 {
+      let _ = ffi_sfmt_close_fd(exec_fd)
       let _ = close_and_reap_raw(fds, pids, w, pgid, 20)
       return Err(
         SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
@@ -541,6 +607,7 @@ fn open_pool_with_expected_digests(
       pgid = out_pid[0]
     }
   }
+  let _ = ffi_sfmt_close_fd(exec_fd)
 
   run_ready_handshake_on_fds(
     fds,
@@ -555,12 +622,32 @@ fn open_pool_with_expected_digests(
 }
 
 ///|
+/// Open a persistent isolated-heap `posix_spawn` worker pool pinned to an explicit
+/// 32-byte operator `expected_build_digest`. The parent opens `cfg.worker_bin` once,
+/// hashes the opened FD directly, verifies it matches `expected_build_digest` BEFORE
+/// spawning any child, and spawns all `W` workers directly from that verified FD.
+pub fn MtPool::open_pinned(
+  cfg : MtBatchConfig,
+  expected_build_digest : Bytes,
+) -> Result[MtPool, MtBatchError] {
+  if expected_build_digest.length() != 32 {
+    return Err(InvalidConfig("expected_build_digest must be 32 bytes"))
+  }
+  let table_digest = match verify_public_tables_and_digest() {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
+  open_pool_with_expected_digests(cfg, expected_build_digest, table_digest)
+}
+
+///|
 /// Open a persistent isolated-heap `posix_spawn` worker pool.
 /// When `cfg.workers == 1`, zero worker processes are spawned (direct serial).
-/// When `cfg.workers > 1`, pins `READY.build_digest` to the live SHA-256 of
-/// `cfg.worker_bin` and `READY.table_digest` to the KAT-verified table digest.
+/// When `cfg.workers > 1`, opens `cfg.worker_bin` once, hashes the FD directly,
+/// spawns all `W` workers from that exact FD (zero path TOCTOU), and verifies
+/// `READY.(build_digest, table_digest)` against the parent-computed digests.
 pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
-  let (workers, _, _) = match validate_batch_config(cfg, true) {
+  let (_, _, _) = match validate_batch_config(cfg, true) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -568,14 +655,7 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
     Ok(d) => d
     Err(e) => return Err(e)
   }
-  if workers == 1 {
-    return open_pool_with_expected_digests(cfg, b"", table_digest)
-  }
-  let build_digest = match sfmt_file_sha256(cfg.worker_bin) {
-    Ok(d) => d
-    Err(e) => return Err(e)
-  }
-  open_pool_with_expected_digests(cfg, build_digest, table_digest)
+  open_pool_internal(cfg, None, table_digest)
 }
 
 ///|
@@ -689,18 +769,55 @@ pub fn MtPool::run_batch(
   let batch_epoch = self.epoch
   let n = items.length()
 
-  // W=1 runs directly in-process with zero IPC tax.
-  if self.workers == 1 || n == 0 {
-    return run_batch_serial_with_meta(op, items, self.chunk_size, batch_epoch)
-  }
-
-  let wcount = self.workers
   let start_ms = ffi_sfmt_monotonic_ms()
   if start_ms <= 0L {
     teardown_and_reap(self, 20)
     return Err(ProtocolError("CLOCK_MONOTONIC failed during batch start"))
   }
   let abs_deadline_ms = start_ms + eff_deadline.to_int64()
+
+  // W=1 runs directly in-process with zero IPC tax while enforcing the exact
+  // same CLOCK_MONOTONIC deadline and cancellation controls as parallel pools.
+  if self.workers == 1 || n == 0 {
+    let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
+    for i = 0; i < n; i = i + 1 {
+      if self.cancelled {
+        teardown_and_reap(self, 20)
+        return Err(Cancelled)
+      }
+      let now = ffi_sfmt_monotonic_ms()
+      if now <= 0L {
+        teardown_and_reap(self, 20)
+        return Err(ProtocolError("CLOCK_MONOTONIC failed during serial batch loop"))
+      }
+      if now >= abs_deadline_ms {
+        teardown_and_reap(self, 20)
+        return Err(DeadlineExceeded((now - start_ms).to_int()))
+      }
+      let (code, payload) = eval_op_item(op, items[i])
+      verdicts.push({ slot: i, code, payload })
+    }
+    if n > 0 {
+      if self.cancelled {
+        teardown_and_reap(self, 20)
+        return Err(Cancelled)
+      }
+      let now_end = ffi_sfmt_monotonic_ms()
+      if now_end <= 0L {
+        teardown_and_reap(self, 20)
+        return Err(ProtocolError("CLOCK_MONOTONIC failed during serial batch finalize"))
+      }
+      if now_end >= abs_deadline_ms {
+        teardown_and_reap(self, 20)
+        return Err(DeadlineExceeded((now_end - start_ms).to_int()))
+      }
+    }
+    return Ok(
+      finalize_batch_receipt(op, 1, self.chunk_size, batch_epoch, verdicts),
+    )
+  }
+
+  let wcount = self.workers
   let op_tag = op.wire_tag()
 
   // Poison-initialized slot table: code = -1 must be overwritten exactly once.

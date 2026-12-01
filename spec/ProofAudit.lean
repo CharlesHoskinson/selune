@@ -11,7 +11,7 @@ import silverfire_field_bv_proofs
 import cardano_conway_proofs
 
 /-!
-  Independent Lean 4.35.0 kernel axiom audit over all 114 Selûne formal safety,
+  Independent Lean 4.35.0 kernel axiom audit over all 128 Selûne formal safety,
   algebra, and bitvector-kernel theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
@@ -20,7 +20,7 @@ import cardano_conway_proofs
     - 7 SelûneCraft v2 survival & crafting theorems (`selunecraft_survival_proofs`)
     - 6 SelûneCraft v2 sanctuary & 10-track OST theorems (`selunecraft_sanctuary_proofs`)
     - 8 SQLite primary storage + OGS/Graphify adapter theorems (`sqlite_graph_adapter_proofs`)
-    - 19 ECDSA algebraic soundness theorems (`ecdsa_algebra_proofs`: L1, L2, L3 + concrete witnesses)
+    - 33 ECDSA algebraic soundness theorems (`ecdsa_algebra_proofs`: L1, L2, L3, unconditional RCB completeness, real `secp256k1` & `P-256` primality/no-2-torsion/RCB instantiations, + toy witnesses)
     - 25 Silverfire field, Solinas, Montgomery, low-S & 64-bit CT bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
 
@@ -95,7 +95,7 @@ def auditedTheorems : List Name := [
   `sqlite_graph_adapter.inv_provenance_isolation_holds,
   `sqlite_graph_adapter.inv_stale_kg_fail_open_holds,
   `sqlite_graph_adapter.inv_all_holds,
-  -- ECDSA algebraic soundness (`spec/ecdsa_algebra_proofs.lean`, 19 theorems: L1, L2, L3 + witnesses)
+  -- ECDSA algebraic soundness (`spec/ecdsa_algebra_proofs.lean`, 33 theorems: L1, L2, L3, real secp256k1/P-256 + witnesses)
   `EcdsaAlgebra.ecdsa_sign_verify_correct,
   `EcdsaAlgebra.ecdsa_sign_verify_witness_n67,
   `EcdsaAlgebra.ecdsa_sign_verify_drop_s_ne_zero,
@@ -105,6 +105,10 @@ def auditedTheorems : List Name := [
   `EcdsaAlgebra.strict_low_s_iff_not_neg,
   `EcdsaAlgebra.normalizeLowS_satisfies_strict_low_s,
   `EcdsaAlgebra.strict_low_s_witness_n67,
+  `EcdsaAlgebra.origin_not_onCurveProj,
+  `EcdsaAlgebra.rcbGenAdd_onCurveProj,
+  `EcdsaAlgebra.rcbGenAdd_z_ne_zero_chord,
+  `EcdsaAlgebra.rcbGenAdd_z_ne_zero_tangent,
   `EcdsaAlgebra.rcb_a0_complete_add,
   `EcdsaAlgebra.rcb_a0_double,
   `EcdsaAlgebra.rcb_am3_complete_add,
@@ -115,6 +119,16 @@ def auditedTheorems : List Name := [
   `EcdsaAlgebra.f79_a0_witness,
   `EcdsaAlgebra.f79_am3_b3_no_two_torsion,
   `EcdsaAlgebra.f79_am3_witness,
+  `EcdsaAlgebra.secp256k1_p_prime,
+  `EcdsaAlgebra.p256_p_prime,
+  `EcdsaAlgebra.secp256k1_no_two_torsion,
+  `EcdsaAlgebra.p256_no_two_torsion,
+  `EcdsaAlgebra.secp256k1_rcb_complete_add,
+  `EcdsaAlgebra.secp256k1_rcb_double,
+  `EcdsaAlgebra.secp256k1_generator_witness,
+  `EcdsaAlgebra.p256_rcb_complete_add,
+  `EcdsaAlgebra.p256_rcb_double,
+  `EcdsaAlgebra.p256_generator_witness,
   -- Silverfire field, Solinas, Montgomery, low-S & 64-bit CT bitvector kernels (`spec/silverfire_field_bv_proofs.lean`, 25 theorems)
   `SilverfireFieldBV.pinned_primes_limb_representations_match,
   `SilverfireFieldBV.secp256k1_2_261_mod_p,
@@ -190,6 +204,10 @@ end SeluneProofAudit
 #print axioms EcdsaAlgebra.ecdsa_sign_verify_drop_s_ne_zero
 #print axioms EcdsaAlgebra.ecdsa_malleability_equiv
 #print axioms EcdsaAlgebra.strict_low_s_exclusive
+#print axioms EcdsaAlgebra.origin_not_onCurveProj
+#print axioms EcdsaAlgebra.rcbGenAdd_onCurveProj
+#print axioms EcdsaAlgebra.rcbGenAdd_z_ne_zero_chord
+#print axioms EcdsaAlgebra.rcbGenAdd_z_ne_zero_tangent
 #print axioms EcdsaAlgebra.rcb_a0_complete_add
 #print axioms EcdsaAlgebra.rcb_a0_double
 #print axioms EcdsaAlgebra.rcb_am3_complete_add
@@ -198,6 +216,16 @@ end SeluneProofAudit
 #print axioms EcdsaAlgebra.f79_curve_y_ne_zero
 #print axioms EcdsaAlgebra.f79_a0_witness
 #print axioms EcdsaAlgebra.f79_am3_witness
+#print axioms EcdsaAlgebra.secp256k1_p_prime
+#print axioms EcdsaAlgebra.p256_p_prime
+#print axioms EcdsaAlgebra.secp256k1_no_two_torsion
+#print axioms EcdsaAlgebra.p256_no_two_torsion
+#print axioms EcdsaAlgebra.secp256k1_rcb_complete_add
+#print axioms EcdsaAlgebra.secp256k1_rcb_double
+#print axioms EcdsaAlgebra.secp256k1_generator_witness
+#print axioms EcdsaAlgebra.p256_rcb_complete_add
+#print axioms EcdsaAlgebra.p256_rcb_double
+#print axioms EcdsaAlgebra.p256_generator_witness
 #print axioms SilverfireFieldBV.secp256k1_2_261_mod_p
 #print axioms SilverfireFieldBV.secp256k1_fe9_mul_no_u64_overflow
 #print axioms SilverfireFieldBV.p256_solinas_word_identity

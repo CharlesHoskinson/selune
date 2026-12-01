@@ -916,3 +916,70 @@ test "MC-08 >1024 witnesses and >1024 CIP-49 hooks accepted without artificial P
   assert_eq(bad_cip_v.status, PRECHECK_STATUS_MALFORMED_ITEM)
   assert_eq(bad_cip_v.detail, "invalid_cip49_count")
 }
+
+///|
+/// Finding #1 regression in Conway multicore precheck:
+/// An inverted CIP-49 script (`invert = true`, succeeds on Plutus `False`) with `r >= n` or `s >= n`
+/// MUST abort with `PRECHECK_STATUS_CIP49_ABORT_MALFORMED`, whereas `r == 0` or `s == 0` with
+/// `invert = true` succeeds as catchable Plutus `False` (`PRECHECK_STATUS_OK`).
+test "Finding #1 CIP-49 conway_multicore: r>=n and s>=n with invert=true abort as MalformedInputError while r==0/s==0 invert cleanly" {
+  let (pub_c, _pub_u, dig_b, sig_low, _sig_high) = sample_cip49_vector()
+  let n_k1 = @ccodec.hex_to_bytes("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141") catch {
+    _ => abort("bad n_k1 hex")
+  }
+  let zero32 = Bytes::make(32, b'\x00')
+  let r_valid = Bytes::from_array(Array::makei(32, fn(i) { sig_low[i] }))
+  let s_valid = Bytes::from_array(Array::makei(32, fn(i) { sig_low[32 + i] }))
+  let mk_sig = fn(a : Bytes, b : Bytes) -> Bytes {
+    Bytes::from_array(
+      Array::makei(64, fn(i) { if i < 32 { a[i] } else { b[i - 32] } }),
+    )
+  }
+  let build_single_cip_frame = fn(sig64 : Bytes, inv : Bool) -> Bytes {
+    let buf : Array[Byte] = [b'\x43', b'\x57', b'\x50', b'\x43', b'\x01']
+    mc_put_u32_le(buf, 0)
+    mc_put_len_bytes(buf, @utf8.encode("tx_f1_cip49"))
+    mc_put_u32_le(buf, 1024)
+    mc_put_u32_le(buf, 16384)
+    buf.push(b'\x01') // is_phase2_valid = true
+    mc_put_u32_le(buf, 1)
+    buf.push(b'\x00')
+    mc_put_i64_le(buf, 1_000_000L)
+    mc_put_i64_le(buf, 0L)
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    mc_put_u32_le(buf, 0) // ed_count = 0
+    mc_put_u32_le(buf, 1) // cip_count = 1
+    mc_put_len_bytes(buf, @utf8.encode("p"))
+    mc_put_len_bytes(buf, pub_c)
+    mc_put_len_bytes(buf, dig_b)
+    mc_put_len_bytes(buf, sig64)
+    buf.push(if inv { b'\x01' } else { b'\x00' })
+    Bytes::from_array(buf)
+  }
+
+  for oor_sig in [mk_sig(n_k1, s_valid), mk_sig(r_valid, n_k1)] {
+    let v = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(oor_sig, true)),
+    ).unwrap()
+    assert_eq(v.status, PRECHECK_STATUS_CIP49_ABORT_MALFORMED)
+    assert_true(v.detail.contains("MalformedInputError"))
+  }
+
+  for zero_sig in [mk_sig(zero32, s_valid), mk_sig(r_valid, zero32)] {
+    let v_inv = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(zero_sig, true)),
+    ).unwrap()
+    assert_eq(v_inv.status, PRECHECK_STATUS_OK)
+    let v_plain = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(zero_sig, false)),
+    ).unwrap()
+    assert_eq(v_plain.status, PRECHECK_STATUS_CIP49_FALSE)
+    assert_true(v_plain.detail.contains("ZeroComponent"))
+  }
+}

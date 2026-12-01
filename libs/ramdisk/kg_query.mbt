@@ -4040,24 +4040,27 @@ pub fn seed_hot_kg_fixture(
     }
     let comm_idx = src_idx % num_comms
     let step_kind = attempts % 4
+    let comm_sz = if node_count / num_comms > 0 {
+      node_count / num_comms
+    } else {
+      1
+    }
     let (rel, dst_idx) = if step_kind == 0 {
-      let next_local = ((src_idx / num_comms) + 1) % (node_count / num_comms)
-      ("calls", next_local * num_comms + comm_idx)
+      let next_local = ((src_idx / num_comms) + 1) % comm_sz
+      ("calls", (next_local * num_comms + comm_idx) % node_count)
     } else if step_kind == 1 {
       let local_i = src_idx / num_comms
-      let comm_sz = node_count / num_comms
       if local_i + 1 < comm_sz {
-        ("partOf", (local_i + 1) * num_comms + comm_idx)
+        ("partOf", ((local_i + 1) * num_comms + comm_idx) % node_count)
       } else {
         let r = (kg_lcg_next(rng) % node_count.to_int64()).to_int()
         ("uses", if r == src_idx { (r + 1) % node_count } else { r })
       }
     } else if step_kind == 2 {
-      let comm_sz = node_count / num_comms
       let offset = 2 + (kg_lcg_next(rng) % 7L).to_int()
       let next_local = ((src_idx / num_comms) + offset) % comm_sz
       let rname = rels[(kg_lcg_next(rng) % rels.length().to_int64()).to_int()]
-      (rname, next_local * num_comms + comm_idx)
+      (rname, (next_local * num_comms + comm_idx) % node_count)
     } else {
       let r = (kg_lcg_next(rng) % node_count.to_int64()).to_int()
       let target = if r == src_idx { (r + 1) % node_count } else { r }

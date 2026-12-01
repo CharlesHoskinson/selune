@@ -219,6 +219,26 @@ pub fn nav_zero_sample_step(
 }
 
 ///|
+/// Internal proved yaw-wrapping helper isolating `% 6283` modular arithmetic
+/// from caller branching and sensitivity multiplication (`SC2-NAV-001`).
+fn wrap_yaw_mrad(raw_yaw : Int) -> Int where {
+  proof_require: -2000000 <= raw_yaw && raw_yaw <= 2000000,
+  proof_ensure: res => -3141 <= res &&
+    res <= 3141 &&
+    (raw_yaw - res) % 6283 == 0 &&
+    (if -3141 <= raw_yaw && raw_yaw <= 3141 { res == raw_yaw } else { true }),
+} {
+  let rem = raw_yaw % 6283
+  if rem > 3141 {
+    rem - 6283
+  } else if rem < -3141 {
+    rem + 6283
+  } else {
+    rem
+  }
+}
+
+///|
 /// Applies one current-epoch look delta to `(yaw_mrad, pitch_mrad)` and publishes
 /// bounded angles (`SC2-NAV-001`, `SC2-NAV-009`).
 ///
@@ -310,15 +330,7 @@ pub fn nav_frame_heading(
 } {
   let cpitch = clamp_pitch_mrad(pitch_mrad)
   if sample_epoch != current_epoch {
-    let rem = yaw_mrad % 6283
-    let wrapped = if rem > 3141 {
-      rem - 6283
-    } else if rem < -3141 {
-      rem + 6283
-    } else {
-      rem
-    }
-    (wrapped, cpitch, false)
+    (wrap_yaw_mrad(yaw_mrad), cpitch, false)
   } else {
     let cdx = clamp_delta(dx)
     let csens = if sens_mrad_per_px < 0 {
@@ -328,15 +340,9 @@ pub fn nav_frame_heading(
     } else {
       sens_mrad_per_px
     }
+    proof_assert -4500 <= cdx * csens && cdx * csens <= 4500
     let raw_yaw = yaw_mrad - cdx * csens
-    let rem = raw_yaw % 6283
-    let wrapped = if rem > 3141 {
-      rem - 6283
-    } else if rem < -3141 {
-      rem + 6283
-    } else {
-      rem
-    }
+    let wrapped = wrap_yaw_mrad(raw_yaw)
     let next_pitch = apply_pitch_step_mrad(cpitch, dy, csens, invert_y)
     (wrapped, next_pitch, true)
   }
@@ -387,14 +393,7 @@ pub fn nav_reset_epoch(
   },
 } {
   let next_epoch = if current_epoch < 0 { 1 } else { current_epoch + 1 }
-  let rem = yaw_mrad % 6283
-  let kept_yaw = if rem > 3141 {
-    rem - 6283
-  } else if rem < -3141 {
-    rem + 6283
-  } else {
-    rem
-  }
+  let kept_yaw = wrap_yaw_mrad(yaw_mrad)
   (next_epoch, kept_yaw, clamp_pitch_mrad(pitch_mrad), true, true)
 }
 

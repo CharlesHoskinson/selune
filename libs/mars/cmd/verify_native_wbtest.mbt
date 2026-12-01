@@ -8,7 +8,19 @@
 ///    renamed-project invariance with zero Python glue.
 
 ///|
+fn mars_wb_require_tool(env_var : String) -> Bool {
+  host_getenv(env_var) == "1" || host_getenv("SELUNE_REQUIRE_ALL_PROVERS") == "1"
+}
+
+///|
 test "native live self-test: golden hashes, Draft 2020-12 schemas, and M1-M11 regressions" {
+  if host_which("quint").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_QUINT") {
+      fail("SELUNE_REQUIRE_QUINT=1 set, but quint executable not found on host")
+    }
+    println("[SKIP] native live self-test: quint binary not installed (set SELUNE_REQUIRE_QUINT=1 to fail closed)")
+    return
+  }
   match run_self_test(None, None, false, None, false) {
     Ok(_) => ()
     Err(e) => fail("self-test failed: " + e)
@@ -17,6 +29,13 @@ test "native live self-test: golden hashes, Draft 2020-12 schemas, and M1-M11 re
 
 ///|
 test "native live verify-checklist: all 10 project-agnostic acceptance steps" {
+  if host_which("quint").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_QUINT") {
+      fail("SELUNE_REQUIRE_QUINT=1 set, but quint executable not found on host")
+    }
+    println("[SKIP] native live verify-checklist: quint binary not installed (set SELUNE_REQUIRE_QUINT=1 to fail closed)")
+    return
+  }
   let repo_root = match find_mars_repo_root(None) {
     Ok(r) => r
     Err(e) => fail("repo root lookup failed: " + e)
@@ -176,6 +195,15 @@ test "audit and check --exercise typecheck declared Quint mutants and reject bro
       " out=" +
       chk_out,
     )
+  }
+  if host_which("quint").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_QUINT") {
+      cleanup()
+      fail("SELUNE_REQUIRE_QUINT=1 set, but quint executable not found on host")
+    }
+    println("[SKIP] mutant quint typecheck audit: quint binary not installed (set SELUNE_REQUIRE_QUINT=1 to fail closed)")
+    cleanup()
+    return
   }
   let (bad_rc, bad_out) = exec_mars_inproc([
     "mars1", "audit", m_file, "--format", "json",
@@ -754,6 +782,15 @@ test "impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports" {
   }
 
   // 4. Transitive sibling `.lean` import staging: TopMod imports SiblingMod (unpinned sibling in same dir)
+  if host_which("lean").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_LEAN") {
+      cleanup()
+      fail("SELUNE_REQUIRE_LEAN=1 set, but lean executable not found on host")
+    }
+    println("[SKIP] transitive sibling Lean import audit: lean binary not installed (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    cleanup()
+    return
+  }
   let lean_dir = tmp + "/lean_ws"
   ignore(host_mkdir_p(lean_dir))
   ignore(
@@ -1059,6 +1096,20 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
   let (lo_rc, lo_out) = exec_mars_inproc([
     "mars1", "audit", p_lean_ok, "--fresh", "--format", "json",
   ])
+  if host_which("lean").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_LEAN") {
+      cleanup()
+      fail("SELUNE_REQUIRE_LEAN=1 set, but lean executable not found on host")
+    }
+    // Fail-closed check: even without Lean installed, `audit` MUST reject (never pass!).
+    if lo_rc == 0 {
+      cleanup()
+      fail("expected audit without lean binary to fail closed, got rc=0")
+    }
+    println("[SKIP] live Lean semantic audit assertions: lean binary not installed (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    cleanup()
+    return
+  }
   if lo_rc != 0 ||
     !lo_out.contains("\"R_LeanMaskOk\"") ||
     !lo_out.contains("\"S_LeanMaskOk\"") ||
@@ -1163,6 +1214,13 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
 
 ///|
 test "impl_proof_lane_f04_receipt_lean_exact_type_trivial_true_and_premise_drop" {
+  if host_which("lean").length() == 0 {
+    if mars_wb_require_tool("SELUNE_REQUIRE_LEAN") {
+      fail("SELUNE_REQUIRE_LEAN=1 set, but lean executable not found on host")
+    }
+    println("[SKIP] impl_proof_lane_f04 Lean exact-type audit: lean binary not installed (set SELUNE_REQUIRE_LEAN=1 to fail closed)")
+    return
+  }
   let tmp = match host_mkdtemp("mars-impl-f04-") {
     Some(d) => d
     None => fail("failed to create temp dir")

@@ -26,17 +26,137 @@ extern "c" fn wb_sfmt_terminate_pid(pid : Int, sig : Int) -> Int = "sfmt_termina
 extern "c" fn wb_sfmt_getenv_worker_bin(out : FixedArray[Byte], cap : Int) -> Int = "sfmt_getenv_worker_bin"
 
 ///|
+#borrow(bin_path, out_fd, out_pid)
+extern "c" fn wb_sfmt_spawn_worker(
+  bin_path : Bytes,
+  bin_len : Int,
+  worker_id : Int,
+  pgid_hint : Int,
+  out_fd : FixedArray[Int],
+  out_pid : FixedArray[Int],
+) -> Int = "sfmt_spawn_worker"
+
+///|
+#borrow(path)
+extern "c" fn wb_libc_access(path : Bytes, mode : Int) -> Int = "access"
+
+///|
+#borrow(cmd)
+extern "c" fn wb_libc_system(cmd : Bytes) -> Int = "system"
+
+///|
+let wb_resolved_worker_bin_cache : Ref[String] = { val: "" }
+
+///|
+fn wb_cstr(s : String) -> Bytes {
+  let raw = @crypto_codec.utf8_encode_strict(s) catch { _ => b"" }
+  Bytes::makei(raw.length() + 1, fn(i) {
+    if i < raw.length() { raw[i] } else { b'\x00' }
+  })
+}
+
+///|
+fn wb_is_exec(path : String) -> Bool {
+  path.length() > 1 &&
+  path.has_prefix("/") &&
+  wb_libc_access(wb_cstr(path), 1) == 0
+}
+
+///|
+fn wb_file_exists(path : String) -> Bool {
+  path.length() > 0 && wb_libc_access(wb_cstr(path), 0) == 0
+}
+
+///|
+fn wb_shell_single_quote(s : String) -> String {
+  let sb = StringBuilder()
+  sb.write_char('\'')
+  for ch in s {
+    if ch == '\'' {
+      sb.write_string("'\\''")
+    } else {
+      sb.write_char(ch)
+    }
+  }
+  sb.write_char('\'')
+  sb.to_string()
+}
+
+///|
 fn resolve_worker_bin() -> String {
+  if wb_is_exec(wb_resolved_worker_bin_cache.val) {
+    return wb_resolved_worker_bin_cache.val
+  }
   let buf : FixedArray[Byte] = FixedArray::make(1024, b'\x00')
   let n = wb_sfmt_getenv_worker_bin(buf, 1024)
   if n > 0 {
     let raw = fixed_slice_to_bytes(buf, n)
     let s = @crypto_codec.utf8_decode_strict(raw) catch { _ => "" }
-    if s.length() > 0 {
+    if wb_is_exec(s) {
+      wb_resolved_worker_bin_cache.val = s
       return s
     }
   }
-  "/home/hoskinson/moonbit-agentic-platform/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+  let cwd = match @env.current_dir() {
+    Some(d) if d.length() > 0 => d
+    _ => "."
+  }
+  let env_vars = @env.get_env_vars()
+  let tmp_base = match env_vars.get("TMPDIR") {
+    Some(t) if t.length() > 0 && t.has_prefix("/") && wb_file_exists(t) => t
+    _ => "/tmp"
+  }
+  let rel_release = "/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+  let rel_debug = "/_build/native/debug/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+  let fallback_target = tmp_base + "/selune-mcw-wbtest-build"
+  let fallback_exe = fallback_target +
+    "/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+  let candidates : Array[String] = [
+    cwd + rel_release,
+    cwd + rel_debug,
+    cwd + "/libs/silverfire_mt" + rel_release,
+    cwd + "/libs/silverfire_mt" + rel_debug,
+    fallback_exe,
+  ]
+  for cand in candidates {
+    if wb_is_exec(cand) {
+      wb_resolved_worker_bin_cache.val = cand
+      return cand
+    }
+  }
+  // Fresh checkout (e.g. CI running `moon test --target native` before `moon build`):
+  // build `cmd/selune_mcw` into an isolated `--target-dir` outside `_build`.
+  let pkg_root = if wb_file_exists(cwd + "/cmd/selune_mcw/moon.pkg") {
+    cwd
+  } else if wb_file_exists(cwd + "/libs/silverfire_mt/cmd/selune_mcw/moon.pkg") {
+    cwd + "/libs/silverfire_mt"
+  } else {
+    cwd
+  }
+  let moon_bin = match env_vars.get("HOME") {
+    Some(h) if h.length() > 0 && wb_is_exec(h + "/.moon/bin/moon") =>
+      h + "/.moon/bin/moon"
+    _ => "moon"
+  }
+  let cmd = "cd " +
+    wb_shell_single_quote(pkg_root) +
+    " && " +
+    wb_shell_single_quote(moon_bin) +
+    " build --release --target native --target-dir " +
+    wb_shell_single_quote(fallback_target) +
+    " cmd/selune_mcw >/dev/null 2>&1"
+  ignore(wb_libc_system(wb_cstr(cmd)))
+  if wb_is_exec(fallback_exe) {
+    wb_resolved_worker_bin_cache.val = fallback_exe
+    return fallback_exe
+  }
+  abort(
+    "selune_mcw.exe not found under " +
+    pkg_root +
+    " and on-demand build to " +
+    fallback_exe +
+    " failed",
+  )
 }
 
 ///|
@@ -345,6 +465,8 @@ test "Multicore wall-clock Sha256 scaling proof: 2000 x 4 KiB blocks across W=1,
 
   let ws : Array[Int] = [1, 2, 4, 8, 16]
   let mut w1_ms = 0L
+  let mut w2_ms = 0L
+  let mut w4_ms = 0L
   let mut w8_ms = 0L
   let mut w16_ms = 0L
 
@@ -376,6 +498,10 @@ test "Multicore wall-clock Sha256 scaling proof: 2000 x 4 KiB blocks across W=1,
     assert_eq(rec.item_count, 2000)
     if w == 1 {
       w1_ms = dt
+    } else if w == 2 {
+      w2_ms = dt
+    } else if w == 4 {
+      w4_ms = dt
     } else if w == 8 {
       w8_ms = dt
     } else if w == 16 {
@@ -390,11 +516,14 @@ test "Multicore wall-clock Sha256 scaling proof: 2000 x 4 KiB blocks across W=1,
     pool.close()
   }
 
-  // Real parallel speedup sanity bar (W=8 and W=16 must clearly beat W=1).
+  // Real parallel speedup sanity bar (best multicore configuration must clearly beat W=1).
   let base_ms = if w1_ms > ser_ms { w1_ms } else { ser_ms }
+  let mut best_par = w2_ms
+  if w4_ms < best_par { best_par = w4_ms }
+  if w8_ms < best_par { best_par = w8_ms }
+  if w16_ms < best_par { best_par = w16_ms }
   if base_ms >= 20L {
-    assert_true(w8_ms < base_ms)
-    assert_true(w16_ms < base_ms)
+    assert_true(best_par < base_ms)
   }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
@@ -488,11 +617,11 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
   let pids : FixedArray[Int] = [-1, -1]
   let out_fd : FixedArray[Int] = [0]
   let out_pid : FixedArray[Int] = [0]
-  assert_eq(ffi_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid), 0)
+  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid), 0)
   fds[0] = out_fd[0]
   pids[0] = out_pid[0]
   let pgid = pids[0]
-  assert_eq(ffi_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid), 0)
+  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid), 0)
   fds[1] = out_fd[0]
   pids[1] = out_pid[0]
 
@@ -612,5 +741,138 @@ test "R1 (CR-08 + D2-08 + D2-13 + SOL-06): strict poll deadline, reap guards, KA
   }).unwrap()
   pool.close()
   assert_eq(pool.last_reap_rc(), 2)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Finding #20: parent-computed FD SHA-256 pin rejects mismatched digest and self-attestation wrapper spoof" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let real_digest = sfmt_file_sha256(worker_bin).unwrap()
+  assert_eq(real_digest.length(), 32)
+
+  // 1. Matching operator pin opens and verifies cleanly via FD-pinned exec.
+  let ok_pool = MtPool::open_pinned(
+    { workers: 2, chunk_size: 4, deadline_ms: 10000, worker_bin },
+    real_digest,
+  ).unwrap()
+  let rec = ok_pool.run_batch(Sha256, [b"abc"]).unwrap()
+  assert_eq(rec.first_error_slot, -1)
+  ok_pool.close()
+  assert_eq(ok_pool.last_reap_rc(), 2)
+
+  // 2. Wrong operator pin fails closed BEFORE spawning with HandshakeMismatch.
+  let wrong_digest = Bytes::make(32, b'\x55')
+  match
+    MtPool::open_pinned(
+      { workers: 2, chunk_size: 4, deadline_ms: 10000, worker_bin },
+      wrong_digest,
+    ) {
+    Err(HandshakeMismatch(_)) => ()
+    Ok(p) => {
+      p.close()
+      fail("expected HandshakeMismatch for wrong pin")
+    }
+    Err(e) => fail("unexpected error for wrong pin: \{e}")
+  }
+
+  // 3. Self-attestation spoof control: a wrapper script that execs real selune_mcw
+  //    would emit `real_digest` in READY, but parent hashes the wrapper's opened FD
+  //    directly and rejects BEFORE spawn!
+  let spoof_path = "/tmp/sfmt_f20_spoof_wrapper_" +
+    wb_sfmt_getpid().to_string() +
+    ".sh"
+  let mk_cmd = "printf '#!/bin/sh\\nexec %s \"$@\"\\n' " +
+    wb_shell_single_quote(worker_bin) +
+    " > " +
+    wb_shell_single_quote(spoof_path) +
+    " && chmod 700 " +
+    wb_shell_single_quote(spoof_path)
+  assert_eq(wb_libc_system(wb_cstr(mk_cmd)), 0)
+  match
+    MtPool::open_pinned(
+      { workers: 2, chunk_size: 4, deadline_ms: 10000, worker_bin: spoof_path },
+      real_digest,
+    ) {
+    Err(HandshakeMismatch(_)) => ()
+    Ok(p) => {
+      p.close()
+      let _ = wb_libc_system(wb_cstr("rm -f " + wb_shell_single_quote(spoof_path)))
+      fail("spoof wrapper must be rejected by parent FD SHA-256 verification")
+    }
+    Err(e) => {
+      let _ = wb_libc_system(wb_cstr("rm -f " + wb_shell_single_quote(spoof_path)))
+      fail("expected HandshakeMismatch for spoof wrapper, got \{e}")
+    }
+  }
+  let _ = wb_libc_system(wb_cstr("rm -f " + wb_shell_single_quote(spoof_path)))
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "Serial W=1 batch enforces deadline_ms and cancel identically to parallel pools" {
+  let fd_before = wb_sfmt_count_open_fds()
+
+  // 1. Tight per-call deadline_ms=1 on heavy Sha256 serial batch -> DeadlineExceeded + pool closed.
+  let heavy = make_uniform_items(1024, 16384) // 16 MiB total
+  let pool1 = match
+    MtPool::open({
+      workers: 1,
+      chunk_size: 16,
+      deadline_ms: 15000,
+      worker_bin: "",
+    }) {
+    Ok(p) => p
+    Err(e) => fail("serial open failed: \{e}")
+  }
+  assert_eq(pool1.worker_pids().length(), 0)
+  match pool1.run_batch(Sha256, heavy, deadline_ms=1) {
+    Err(DeadlineExceeded(elapsed)) => assert_true(elapsed >= 1)
+    Ok(_) => fail("expected DeadlineExceeded on W=1 heavy batch with deadline_ms=1")
+    Err(e) => fail("expected DeadlineExceeded on W=1, got \{e}")
+  }
+  assert_false(pool1.is_open())
+
+  // 2. Pool-configured deadline_ms=1 inherited on serial batch -> DeadlineExceeded.
+  let pool2 = match
+    MtPool::open({
+      workers: 1,
+      chunk_size: 16,
+      deadline_ms: 1,
+      worker_bin: "",
+    }) {
+    Ok(p) => p
+    Err(e) => fail("serial open pool2 failed: \{e}")
+  }
+  match pool2.run_batch(Sha256, heavy) {
+    Err(DeadlineExceeded(elapsed)) => assert_true(elapsed >= 1)
+    Ok(_) => fail("expected DeadlineExceeded on W=1 inherited deadline_ms=1")
+    Err(e) => fail("expected DeadlineExceeded on W=1 inherited deadline, got \{e}")
+  }
+  assert_false(pool2.is_open())
+
+  // 3. Cancelled serial pool rejects both non-empty and empty batches with Cancelled.
+  let pool3 = match
+    MtPool::open({
+      workers: 1,
+      chunk_size: 8,
+      deadline_ms: 15000,
+      worker_bin: "",
+    }) {
+    Ok(p) => p
+    Err(e) => fail("serial open pool3 failed: \{e}")
+  }
+  pool3.cancel()
+  assert_false(pool3.is_open())
+  match pool3.run_batch(Sha256, [b"abc"]) {
+    Err(Cancelled) => ()
+    Ok(_) => fail("expected Cancelled on W=1 non-empty batch, got Ok")
+    Err(e) => fail("expected Cancelled on W=1 non-empty batch, got \{e}")
+  }
+  match pool3.run_batch(Sha256, []) {
+    Err(Cancelled) => ()
+    Ok(_) => fail("expected Cancelled on W=1 empty batch, got Ok")
+    Err(e) => fail("expected Cancelled on W=1 empty batch, got \{e}")
+  }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }

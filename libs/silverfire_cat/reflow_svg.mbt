@@ -766,18 +766,18 @@ fn adt_object_subtitle(diagram_id : String, obj_id : String, fallback : String) 
   match (diagram_id, obj_id) {
     ("ecdsa-adt-universal", "z_prod") => "SignInputs"
     ("ecdsa-adt-universal", "fn_r") => "r : Fn"
-    ("ecdsa-adt-universal", "sig_prod") => "Signature { r, s } (schematic; repo: RawSigned)"
+    ("ecdsa-adt-universal", "sig_prod") => "RawSignedSecp256k1 / P256 (LowSScalar*)"
     ("ecdsa-adt-universal", "fn_s") => "s : Fn"
     ("ecdsa-adt-universal", "sig_in") => "Valid (repo: Valid ≅ 1)"
-    ("ecdsa-adt-universal", "ver_sum") => "schematic; repo: 1 + String"
-    ("ecdsa-adt-universal", "err_in") => "Invalid(String)"
+    ("ecdsa-adt-universal", "ver_sum") => "EcdsaVerifyOutcome (1 + EcdsaRejectReason)"
+    ("ecdsa-adt-universal", "err_in") => "Invalid(EcdsaRejectReason)"
     ("ecdsa-adt-universal", "t_match") => "match outcome"
     ("ecdsa-adt-universal", "z_cand") => "Candidate (x, y) if y²∘m = (x³+ax+b)∘m"
-    ("ecdsa-adt-universal", "e_eq") => "AffinePointSecp256k1 / P256"
+    ("ecdsa-adt-universal", "e_eq") => "AffinePoint (Fe9Secp256k1 / Fe9P256)"
     ("ecdsa-adt-universal", "fp_pair") => "(Fp, Fp)"
     ("ecdsa-adt-universal", "fp_cod") => "y² vs x³+ax+b"
     ("ecdsa-projective-rcb", "cx_prod") => "(ProjectivePointSecp256k1)²"
-    ("ecdsa-projective-rcb", "cx") => "ProjectivePointSecp256k1"
+    ("ecdsa-projective-rcb", "cx") => "ProjectivePointSecp256k1 (Fe9Secp256k1 / Fe9P256)"
     ("ecdsa-projective-rcb", "e_prod") => "E(𝔽ₚ) × E(𝔽ₚ)"
     ("ecdsa-projective-rcb", "e_grp") => "E(𝔽ₚ) = E_aff(𝔽ₚ) ∪ {𝒪}"
     ("ecdsa-projective-rcb", "fp_prod") => "Fp79 × Fp79"
@@ -787,8 +787,8 @@ fn adt_object_subtitle(diagram_id : String, obj_id : String, fallback : String) 
     ("ecdsa-verify-lows", "sig_dom") => "s ≠ 0, Q = [d]G"
     ("ecdsa-verify-lows", "fn2") => "(Fn, Fn)"
     ("ecdsa-verify-lows", "fn") => "Fn"
-    ("ecdsa-verify-lows", "x_valid") => "fixed (Q,z,r), odd n≥3, 1≤s<n (schematic RawSig)"
-    ("ecdsa-verify-lows", "x_quot") => "StrictLowS rep, odd n≥3 (schematic LowSSig)"
+    ("ecdsa-verify-lows", "x_valid") => "fixed (Q,z,r), odd n≥3, 1≤s<n (RawSigned*)"
+    ("ecdsa-verify-lows", "x_quot") => "StrictLowS rep, odd n≥3 (LowSScalarSecp256k1 / P256)"
     ("bls-bilinear-pairing", "hm_g2") => "eval: H(m) ⊗ g₂"
     ("bls-bilinear-pairing", "sig_g2") => "eval: σ ⊗ g₂ = [sk]H(m) ⊗ g₂"
     ("bls-bilinear-pairing", "hm_pk") => "eval: H(m) ⊗ pk"
@@ -815,11 +815,11 @@ fn comm_panel_header_suffix(
 ) -> String {
   match (diagram_id, panel_idx) {
     ("ecdsa-adt-universal", 0) =>
-      "  —  Product: struct Signature { r, s } (schematic; repo: RawSigned)"
+      "  —  Product: RawSignedSecp256k1 / P256 (LowSScalar*)"
     ("ecdsa-adt-universal", 1) =>
-      "  —  Coproduct: Sig + Err (repo: EcdsaVerifyOutcome ≅ 1 + String)"
+      "  —  Coproduct: EcdsaVerifyOutcome ≅ 1 + EcdsaRejectReason"
     ("ecdsa-adt-universal", 2) =>
-      "  —  Equalizer: E_aff(𝔽ₚ) (AffinePointSecp256k1 / P256)"
+      "  —  Equalizer: E_aff(𝔽ₚ) (AffinePoint / Fe9Secp256k1, Fe9P256)"
     ("ecdsa-projective-rcb", 0) =>
       "  —  Projective RCB Refinement (L3: char ≠ 2,3; NoTwoTorsion)"
     ("ecdsa-projective-rcb", 1) =>

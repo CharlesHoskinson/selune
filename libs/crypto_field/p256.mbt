@@ -31,10 +31,31 @@ pub struct NonZeroScalarP256 {
 }
 
 ///|
-/// Opaque secret `P-256` scalar (`1 <= inner < n`, `CRYPTO-Q2`).
+/// Canonical low-S `P-256` scalar (`1 <= inner <= floor(n / 2)`, `ECDSA-010`, Bone 4a).
+/// Represents the split quotient `Q = F_n^* / C_2` via the canonical section `j : Q -> F_n^*`.
+/// Private backing guarantees only `from_nonzero_checked`, `from_u256_checked`, `from_be_bytes`,
+/// or `normalize_low_s_typed_p256` can construct a value, enforcing `q ∘ j = id` in the types.
+#derive(Debug)
+pub struct LowSScalarP256 {
+  priv inner : NonZeroScalarP256
+}
+
+///|
+/// Opaque secret `P-256` scalar (`1 <= inner < n`, `CRYPTO-Q2`, Bone 5a).
 /// Stored in canonical normal form internally; deliberately omits `Debug`, `Show`,
-/// `Eq`, `to_hex_be`, `to_be_bytes`, and `to_u256`.
+/// `Eq`, `to_hex_be`, `to_be_bytes`, `to_u256`, and `inv_public`; exposes
+/// constant-time secret operations only.
 pub struct SecretScalarP256 {
+  priv inner : @core.U256
+}
+
+///|
+/// Opaque secret `P-256` scalar residue (`0 <= inner < n`, may be zero, Bone 5a).
+/// Stored in canonical normal form internally; output of `ct_add_mod_n` on secret
+/// operands supporting masked zero check (`is_zero_choice`) and constant-time secret
+/// multiplication without exposing `Debug`, `Show`, `Eq`, `to_u256`, `to_be_bytes`,
+/// `to_hex_be`, or `inv_public`.
+pub struct SecretResidueP256 {
   priv inner : @core.U256
 }
 
@@ -110,12 +131,15 @@ pub fn FpP256::from_be_bytes(
 }
 
 ///|
-/// Convert internal Montgomery representation to canonical normal-form `U256` in `[0, p - 1]`.
+/// Explicit domain erasure: convert internal Montgomery representation to canonical
+/// normal-form `U256` in `[0, p - 1]`. For ECDSA `x_R mod n` reduction, prefer
+/// the named crossing `fp_to_fn_p256`.
 pub fn FpP256::to_u256(self : FpP256) -> @core.U256 {
   mont_to_normal(self.mont, p256_p(), P256_P_M0INV)
 }
 
 ///|
+/// Explicit domain erasure: serialize canonical `FpP256` as 32 big-endian bytes.
 pub fn FpP256::to_be_bytes(self : FpP256) -> Bytes {
   self.to_u256().to_be_bytes()
 }
@@ -185,13 +209,13 @@ pub fn FpP256::sqr(self : FpP256) -> FpP256 {
 /// Constant-time Fermat modular inverse `x^(p - 2) mod p` (`ECDSA-004`, `ALG-Q4`).
 /// Returns `0` when `self == 0` in constant time.
 pub fn FpP256::inv_ct(self : FpP256) -> FpP256 {
-  let a = fe9_zero()
-  let out = fe9_zero()
+  let a = fe9_p256_zero()
+  let out = fe9_p256_zero()
   fe9_p256_from_fp(a, self)
   fe9_p256_inv_ct(out, a)
   let res = fe9_p256_to_fp(out)
-  fe9_wipe(a)
-  fe9_wipe(out)
+  fe9_p256_wipe(a)
+  fe9_p256_wipe(out)
   res
 }
 
@@ -199,8 +223,8 @@ pub fn FpP256::inv_ct(self : FpP256) -> FpP256 {
 /// Square root `alpha^((p + 1) / 4) mod p`, verified via `y^2 == alpha`.
 /// Returns `None` for quadratic non-residues.
 pub fn FpP256::sqrt_opt(self : FpP256) -> FpP256? {
-  let a = fe9_zero()
-  let out = fe9_zero()
+  let a = fe9_p256_zero()
+  let out = fe9_p256_zero()
   fe9_p256_from_fp(a, self)
   if fe9_p256_sqrt_opt(out, a) {
     Some(fe9_p256_to_fp(out))
@@ -345,14 +369,18 @@ fn eval_chain_fn_p256(x : FnP256, chain : AdditionChain) -> FnP256 {
       Mul(dst, lhs, rhs) => slots[dst] = slots[lhs].mul(slots[rhs])
     }
   }
-  slots[chain.out_slot]
+  let res = slots[chain.out_slot]
+  for i = 0; i < slots.length(); i = i + 1 {
+    slots[i] = FnP256::zero()
+  }
+  res
 }
 
 ///|
 /// Constant-time Fermat modular inverse `x^(n - 2) mod n` (`ECDSA-004`, `ALG-Q4`).
 /// Returns `0` when `self == 0` in constant time.
 pub fn FnP256::inv_ct(self : FnP256) -> FnP256 {
-  eval_chain_fn_p256(self, p256_n_inv_chain())
+  eval_chain_fn_p256(self, k_p256_n_inv_chain)
 }
 
 ///|
@@ -499,20 +527,189 @@ pub fn SecretScalarP256::from_nonzero(
 }
 
 ///|
-/// Explicit boundary conversion into `NonZeroScalarP256` for signing core only.
-pub fn SecretScalarP256::to_nonzero_for_signing(
-  self : SecretScalarP256,
-) -> NonZeroScalarP256 {
+fn SecretScalarP256::to_mont_internal(self : SecretScalarP256) -> FnP256 {
   {
-    inner: {
-      mont: mont_from_normal(
-        self.inner,
-        p256_n_mont_r2(),
-        p256_n(),
-        P256_N_M0INV,
-      ),
-    },
+    mont: mont_from_normal(
+      self.inner,
+      k_p256_n_mont_r2,
+      k_p256_n,
+      P256_N_M0INV,
+    ),
   }
+}
+
+///|
+/// Constant-time modular inverse `self^{-1} mod n` directly on `SecretScalarP256` (Bone 5a).
+/// Uses the pinned constant-time Fermat addition chain ONLY — NEVER `inv_public`.
+pub fn SecretScalarP256::ct_inv(self : SecretScalarP256) -> SecretScalarP256 {
+  let inv_fn = eval_chain_fn_p256(self.to_mont_internal(), k_p256_n_inv_chain)
+  { inner: mont_to_normal(inv_fn.mont, k_p256_n, P256_N_M0INV) }
+}
+
+///|
+/// Constant-time scalar multiplication `self * other mod n` keeping the result
+/// strictly inside `SecretScalarP256` (Bone 5a). Uses single-pass CIOS multiplication
+/// of normal `self.inner` with Montgomery `other.inner.mont` (`a * (b*R) * R^{-1} = a*b mod n`).
+pub fn SecretScalarP256::ct_mul_mod_n(
+  self : SecretScalarP256,
+  other : NonZeroScalarP256,
+) -> SecretScalarP256 {
+  { inner: mont_mul_u256(self.inner, other.inner.mont, k_p256_n, P256_N_M0INV) }
+}
+
+///|
+/// Constant-time secret-by-secret modular multiplication `self * other mod n`
+/// staying inside `SecretScalarP256` (Bone 5a).
+pub fn SecretScalarP256::ct_mul_secret(
+  self : SecretScalarP256,
+  other : SecretScalarP256,
+) -> SecretScalarP256 {
+  let t = mont_mul_u256(self.inner, other.inner, k_p256_n, P256_N_M0INV)
+  { inner: mont_mul_u256(t, k_p256_n_mont_r2, k_p256_n, P256_N_M0INV) }
+}
+
+///|
+/// Constant-time modular addition `self + other mod n` returning an opaque
+/// `SecretResidueP256` (Bone 5a). Because modular addition can yield `0`,
+/// the result is represented as a secret residue with a masked zero check rather
+/// than an unchecked nonzero scalar.
+pub fn SecretScalarP256::ct_add_mod_n(
+  self : SecretScalarP256,
+  other : FnP256,
+) -> SecretResidueP256 {
+  let other_norm = mont_to_normal(other.mont, k_p256_n, P256_N_M0INV)
+  { inner: self.inner.add_mod(other_norm, k_p256_n) }
+}
+
+///|
+/// Constant-time masked zero check on `SecretResidueP256` returning `@core.Choice`.
+pub fn SecretResidueP256::is_zero_choice(
+  self : SecretResidueP256,
+) -> @core.Choice {
+  @core.ct_is_zero_u256(self.inner)
+}
+
+///|
+/// Constant-time equality over secret residues returning `@core.Choice` only.
+pub fn SecretResidueP256::ct_eq(
+  self : SecretResidueP256,
+  other : SecretResidueP256,
+) -> @core.Choice {
+  @core.ct_eq_u256(self.inner, other.inner)
+}
+
+///|
+/// Constant-time selection over secret residues.
+pub fn SecretResidueP256::ct_select(
+  choice : @core.Choice,
+  if_true : SecretResidueP256,
+  if_false : SecretResidueP256,
+) -> SecretResidueP256 {
+  { inner: @core.ct_select_u256(choice, if_true.inner, if_false.inner) }
+}
+
+///|
+/// Constant-time modular addition `self + other mod n` on secret residues.
+pub fn SecretResidueP256::ct_add_mod_n(
+  self : SecretResidueP256,
+  other : FnP256,
+) -> SecretResidueP256 {
+  let other_norm = mont_to_normal(other.mont, k_p256_n, P256_N_M0INV)
+  { inner: self.inner.add_mod(other_norm, k_p256_n) }
+}
+
+///|
+/// Constant-time multiplication of a secret residue by a secret scalar modulo `n`.
+pub fn SecretResidueP256::ct_mul_secret(
+  self : SecretResidueP256,
+  other : SecretScalarP256,
+) -> SecretResidueP256 {
+  let t = mont_mul_u256(self.inner, other.inner, k_p256_n, P256_N_M0INV)
+  { inner: mont_mul_u256(t, k_p256_n_mont_r2, k_p256_n, P256_N_M0INV) }
+}
+
+///|
+/// Checked promotion from a non-zero `SecretResidueP256` to `SecretScalarP256`.
+/// Returns `None` iff the masked zero check reports zero.
+pub fn SecretResidueP256::ct_to_secret_scalar(
+  self : SecretResidueP256,
+) -> SecretScalarP256? {
+  if self.is_zero_choice().to_bool() {
+    None
+  } else {
+    Some({ inner: self.inner })
+  }
+}
+
+///|
+/// Constant-time ECDSA signing core `s = k^{-1} * (z + r * d) mod n` for `P-256` (Bone 5a).
+/// Composes `ct_inv`, `ct_mul_mod_n`, `ct_add_mod_n`, `ct_mul_secret`, and masked
+/// `is_zero_choice` so `k`, `d`, `k^{-1}`, `r * d`, and `z + r * d` remain inside
+/// opaque secret types until the final public signature scalar `s`.
+/// Returns `None` iff `s == 0 mod n` (standard RFC 6979 retry condition).
+pub fn SecretScalarP256::ct_sign_s(
+  k_secret : SecretScalarP256,
+  r_scalar : NonZeroScalarP256,
+  d_secret : SecretScalarP256,
+  z_scalar : FnP256,
+) -> NonZeroScalarP256? {
+  let k_inv = k_secret.ct_inv()
+  let rd = d_secret.ct_mul_mod_n(r_scalar)
+  let z_plus_rd = rd.ct_add_mod_n(z_scalar)
+  let s_res = z_plus_rd.ct_mul_secret(k_inv)
+  if s_res.is_zero_choice().to_bool() {
+    None
+  } else {
+    Some({
+      inner: {
+        mont: mont_from_normal(
+          s_res.inner,
+          k_p256_n_mont_r2,
+          k_p256_n,
+          P256_N_M0INV,
+        ),
+      },
+    })
+  }
+}
+
+///|
+/// Constant-time 16×16 Comb lookup consuming `SecretScalarP256` directly (Bone 5a).
+/// Extracts the secret 4-bit nibble for public `(phase, group_idx)`, scans all 15
+/// entries of same-curve `(comb_x, comb_y)` into `(out_x, out_y)` branchlessly, and
+/// returns the selection mask (`0xFFFF_FFFF_FFFF_FFFFUL` if `nib != 0`, else `0UL`).
+pub fn SecretScalarP256::ct_comb_lookup(
+  self : SecretScalarP256,
+  comb_x : Fe9TableP256,
+  comb_y : Fe9TableP256,
+  phase : Int,
+  group_idx : Int,
+  out_x : Fe9P256,
+  out_y : Fe9P256,
+) -> UInt64 {
+  if phase < 0 || phase >= 4 || group_idx < 0 || group_idx >= 16 {
+    return 0UL
+  }
+  let limb = match group_idx >> 2 {
+    0 => self.inner.l0
+    1 => self.inner.l1
+    2 => self.inner.l2
+    _ => self.inner.l3
+  }
+  let shift = ((group_idx & 3) << 4) + (phase << 2)
+  let nib = (limb >> shift) & 0xFUL
+  if !Fe9TableP256::ct_lookup_comb_pair(
+      comb_x,
+      comb_y,
+      group_idx,
+      nib,
+      out_x,
+      out_y,
+    ) {
+    return 0UL
+  }
+  let nib_nz_bit = (nib | (0UL - nib)) >> 63
+  0UL - nib_nz_bit
 }
 
 ///|
@@ -532,6 +729,128 @@ pub fn SecretScalarP256::ct_select(
   if_false : SecretScalarP256,
 ) -> SecretScalarP256 {
   { inner: @core.ct_select_u256(choice, if_true.inner, if_false.inner) }
+}
+
+///|
+/// Pure-MoonBit RFC 6979 §3.2 deterministic nonce derivation directly on
+/// `SecretScalarP256` (Gate 5A). Secret scalar octets remain inside private
+/// wiped staging buffers and never escape `SecretScalarP256`.
+pub fn SecretScalarP256::derive_rfc6979_k(
+  self : SecretScalarP256,
+  digest : @crypto_types.Digest32,
+  retry_idx? : Int = 0,
+) -> Result[SecretScalarP256, @crypto_types.ProtocolErrorCode] {
+  match secret_derive_rfc6979_u256(self.inner, digest, k_p256_n, retry_idx) {
+    Ok(k_u256) => Ok({ inner: k_u256 })
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Domain-separated one-way cryptographic commitment
+/// `SHA-256("silverfire.key_material_fp.v1" || 32-byte secret)` for revocation and
+/// cross-curve key-reuse tracking without exposing the secret scalar.
+pub fn SecretScalarP256::key_material_fingerprint(
+  self : SecretScalarP256,
+) -> Bytes {
+  secret_key_material_fingerprint(self.inner)
+}
+
+// ============================================================================
+// LowSScalarP256 — Split Quotient Q = F_n^* / C_2 (`ECDSA-010`, Bone 4a)
+// ============================================================================
+
+///|
+/// Checked constructor enforcing `1 <= s <= floor(n / 2)`.
+/// Returns `None` for any high-S scalar (`s > floor(n / 2)`).
+pub fn LowSScalarP256::from_nonzero_checked(
+  s : NonZeroScalarP256,
+) -> LowSScalarP256? {
+  if is_low_s_choice_p256(s).to_bool() {
+    Some({ inner: s })
+  } else {
+    None
+  }
+}
+
+///|
+/// Checked constructor from `U256`, rejecting `0`, `> floor(n / 2)`, or `>= n`.
+pub fn LowSScalarP256::from_u256_checked(
+  v : @core.U256,
+) -> Result[LowSScalarP256, @crypto_types.ProtocolErrorCode] {
+  match NonZeroScalarP256::from_u256_checked(v) {
+    Ok(nz) =>
+      match LowSScalarP256::from_nonzero_checked(nz) {
+        Some(low) => Ok(low)
+        None => Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Decode 32-byte big-endian canonical low-S scalar (`1 <= s <= floor(n / 2)`).
+pub fn LowSScalarP256::from_be_bytes(
+  src : Bytes,
+) -> Result[LowSScalarP256, @crypto_types.ProtocolErrorCode] {
+  match @core.U256::from_be_bytes(src) {
+    Ok(v) => LowSScalarP256::from_u256_checked(v)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Canonical section embedding `j : LowSScalarP256 -> NonZeroScalarP256`.
+pub fn LowSScalarP256::as_nonzero(self : LowSScalarP256) -> NonZeroScalarP256 {
+  self.inner
+}
+
+///|
+pub fn LowSScalarP256::to_fn(self : LowSScalarP256) -> FnP256 {
+  self.inner.to_fn()
+}
+
+///|
+pub fn LowSScalarP256::to_u256(self : LowSScalarP256) -> @core.U256 {
+  self.inner.to_u256()
+}
+
+///|
+pub fn LowSScalarP256::to_be_bytes(self : LowSScalarP256) -> Bytes {
+  self.inner.to_be_bytes()
+}
+
+///|
+pub fn LowSScalarP256::to_hex_be(self : LowSScalarP256) -> String {
+  self.inner.to_hex_be()
+}
+
+///|
+/// Witness predicate `1 <= self <= floor(n / 2)` (always `true` by construction invariant).
+pub fn LowSScalarP256::is_low_s(self : LowSScalarP256) -> Bool {
+  is_low_s_p256(self.inner)
+}
+
+///|
+pub fn LowSScalarP256::ct_eq(
+  self : LowSScalarP256,
+  other : LowSScalarP256,
+) -> @core.Choice {
+  self.inner.ct_eq(other.inner)
+}
+
+///|
+pub impl Eq for LowSScalarP256 with equal(self, other) {
+  self.ct_eq(other).to_bool()
+}
+
+///|
+pub fn LowSScalarP256::ct_select(
+  choice : @core.Choice,
+  if_true : LowSScalarP256,
+  if_false : LowSScalarP256,
+) -> LowSScalarP256 {
+  { inner: NonZeroScalarP256::ct_select(choice, if_true.inner, if_false.inner) }
 }
 
 // ============================================================================
@@ -569,13 +888,25 @@ pub fn is_low_s_p256(s : NonZeroScalarP256) -> Bool {
 }
 
 ///|
-/// Branchless low-S normalization for `P-256` (`ECDSA-010`).
+/// Branchless typed quotient map `q : NonZeroScalarP256 -> (LowSScalarP256, Bool)`
+/// for `P-256` (`ECDSA-010`, Bone 4a). Satisfies `q(j(x)) = (x, false)` for every
+/// `x : LowSScalarP256`, and `j(q(s).0) == normalize_low_s_p256(s).0`.
+pub fn normalize_low_s_typed_p256(
+  s : NonZeroScalarP256,
+) -> (LowSScalarP256, Bool) {
+  let is_high = @core.ct_lt_u256(p256_half_n(), s.to_u256())
+  let negated = s.neg()
+  let norm = NonZeroScalarP256::ct_select(is_high, negated, s)
+  ({ inner: norm }, is_high.to_bool())
+}
+
+///|
+/// Branchless low-S normalization for `P-256` (`ECDSA-010`), delegating through
+/// the typed quotient `normalize_low_s_typed_p256` (`j ∘ q`).
 /// Returns `(s_low, was_high)` where `1 <= s_low <= floor(n / 2)`.
 pub fn normalize_low_s_p256(
   s : NonZeroScalarP256,
 ) -> (NonZeroScalarP256, Bool) {
-  let is_high = @core.ct_lt_u256(p256_half_n(), s.to_u256())
-  let negated = s.neg()
-  let norm = NonZeroScalarP256::ct_select(is_high, negated, s)
-  (norm, is_high.to_bool())
+  let (low, was_high) = normalize_low_s_typed_p256(s)
+  (low.as_nonzero(), was_high)
 }

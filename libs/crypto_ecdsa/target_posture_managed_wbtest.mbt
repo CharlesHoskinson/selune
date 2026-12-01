@@ -13,12 +13,12 @@ test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject Memo
   )
 
   let seed = journal_seed_32()
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
-  ).unwrap()
-  let d_p256 = @field.SecretScalarP256::from_be_bytes(
-    must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
-  ).unwrap()
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p256 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
 
   // F-01: even with an internal whitebox MockGuardedVault, MemoryJournalSink MUST fail closed
   // with Err(ForbiddenCapability) on ALL 4 public sink-accepting constructors!

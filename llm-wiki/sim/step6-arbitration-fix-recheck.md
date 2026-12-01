@@ -15,3 +15,4 @@ Post-arbitration Step-6 FixThenGateRecheck receipts pinned in llm-wiki/sim/obser
 - observed: 2026-12-01T12:44 | met | step6_arbitration_gate_failures=0 | Step-6 FixThenGateRecheck verified with post-arbitration CT receipts (a3858b086e339bbb idle max |t|=3.253, f7ee3fe70bb7962a saturated max |t|=1.851), formal-bridge-impl-receipt.json (af960ff4b2a9acb6, 14/14 positive + 6/6 negative refuted), release-manifest.json (8d6579cf8cbf1031), and multicore obligations.mars (ef3c8e9b5beade8c, 29 rows 0 diagnostics) | written_at=2026-12-01T12:44 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-step6-arbitration-closures.txt
 - window: 24h
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@8d6579cf8cbf10311d759de81a2fee0d665d90e268891baf6de4fa4f19cf82c1
+- evidence: path:libs/formal_bridge/fixtures/release-manifest.json@d95e519fe463af93877843f77e8d5a627c6df218bc04fa8da5cd5213c918168c

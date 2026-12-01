@@ -172,8 +172,13 @@ fn run_wycheproof_profile(
 /// - compresses each group's 65-byte pubkey to 33-byte SEC1 compressed format
 /// - verifies every valid low-S vector returns `Valid`
 /// - verifies every valid high-S vector flips to `InvalidSignature("HighSRejected")`
-/// - verifies every invalid vector is rejected (`InvalidSignature` or `MalformedInputError`)
-fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, String) {
+/// - verifies every invalid 64-byte vector with `r >= n` or `s >= n` (all 44 Wycheproof
+///   `parse_compact` overflow cases: 36 nonzero-component + 8 mixed zero/overflow)
+///   returns `MalformedInputError(InvalidEncoding, MalformedSig64)` (Plutus evaluation error!)
+/// - verifies every invalid vector with `len != 64` returns `MalformedInputError(_, MalformedSig64)`
+/// - verifies every invalid 64-byte vector with `r < n` and `s < n` (including `r == 0` / `s == 0`)
+///   returns `InvalidSignature(_)` (Plutus `False`)
+fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, Int, String) {
   let raw = read_wycheproof_file(filename)
   let root = json_obj(
     @json.parse(raw) catch {
@@ -191,6 +196,7 @@ fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, String) {
   let mut total = 0
   let mut low_s_valid = 0
   let mut high_s_flipped = 0
+  let mut oor_malformed = 0
   let mut mismatches = 0
   let mut first_mismatch = ""
 
@@ -232,7 +238,19 @@ fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, String) {
       }
       let expected = json_str(tc, "result", filename)
       total = total + 1
-      let out = @ecdsa.verify_secp256k1_cip49(comp_bytes, digest_bytes, sig_bytes)
+      let out = @ecdsa.verify_secp256k1_cip49_typed(
+        comp_bytes,
+        digest_bytes,
+        sig_bytes,
+      )
+      let out_wire = @ecdsa.verify_secp256k1_cip49(
+        comp_bytes,
+        digest_bytes,
+        sig_bytes,
+      )
+      if out.to_wire_outcome() != out_wire {
+        abort("cip49 typed vs wire outcome mismatch at tcId=" + tc_id.to_string())
+      }
       if expected == "valid" {
         let raw_sig = @codec.decode_ecdsa_p1363_exact(sig_bytes) catch {
           _ => abort("Valid P1363 test was not 64 bytes")
@@ -245,35 +263,40 @@ fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, String) {
           Some(v) => v
           None => abort("Valid P1363 s == 0")
         }
-        let (_, is_high_s) = @field.normalize_low_s_secp256k1(s_nz)
+        let (_, is_high_s) = @field.normalize_low_s_typed_secp256k1(s_nz)
         if is_high_s {
           match out {
-            InvalidSignature(reason) =>
-              if reason == "HighSRejected" {
-                high_s_flipped = high_s_flipped + 1
-              } else {
-                mismatches = mismatches + 1
-                if first_mismatch == "" {
-                  first_mismatch = "cip49 high-s tcId=" + tc_id.to_string() + " reason=" + reason
-                }
+            InvalidSignature(HighSRejected) =>
+              high_s_flipped = high_s_flipped + 1
+            InvalidSignature(other_reason) => {
+              mismatches = mismatches + 1
+              if first_mismatch == "" {
+                first_mismatch = "cip49 high-s tcId=" +
+                  tc_id.to_string() +
+                  " reason=" +
+                  other_reason.reason_code()
               }
+            }
             Valid => {
               mismatches = mismatches + 1
               if first_mismatch == "" {
                 first_mismatch = "cip49 high-s accepted tcId=" + tc_id.to_string()
               }
             }
-            MalformedInputError(_, reason) => {
+            MalformedInputError(detail) => {
               mismatches = mismatches + 1
               if first_mismatch == "" {
-                first_mismatch = "cip49 high-s malformed tcId=" + tc_id.to_string() + " " + reason
+                first_mismatch = "cip49 high-s malformed tcId=" +
+                  tc_id.to_string() +
+                  " " +
+                  detail.reason_code()
               }
             }
           }
         } else {
           match out {
             Valid => low_s_valid = low_s_valid + 1
-            _ => {
+            InvalidSignature(_) | MalformedInputError(_) => {
               mismatches = mismatches + 1
               if first_mismatch == "" {
                 first_mismatch = "cip49 low-s rejected tcId=" + tc_id.to_string()
@@ -281,20 +304,75 @@ fn run_wycheproof_cip49(filename : String) -> (Int, Int, Int, Int, String) {
             }
           }
         }
-      } else {
+      } else if sig_bytes.length() != 64 {
         match out {
-          Valid => {
+          MalformedInputError(detail) =>
+            if detail.cause() != @ecdsa.EcdsaMalformedCause::MalformedSig64 {
+              mismatches = mismatches + 1
+              if first_mismatch == "" {
+                first_mismatch = "cip49 badlen wrong cause tcId=" +
+                  tc_id.to_string() +
+                  " " +
+                  detail.reason_code()
+              }
+            }
+          Valid | InvalidSignature(_) => {
             mismatches = mismatches + 1
             if first_mismatch == "" {
-              first_mismatch = "cip49 invalid accepted tcId=" + tc_id.to_string()
+              first_mismatch = "cip49 badlen expected MalformedInputError tcId=" +
+                tc_id.to_string()
             }
           }
-          InvalidSignature(_) | MalformedInputError(_, _) => ()
+        }
+      } else {
+        let r_arr = FixedArray::make(32, b'\x00')
+        let s_arr = FixedArray::make(32, b'\x00')
+        for bi = 0; bi < 32; bi = bi + 1 {
+          r_arr[bi] = sig_bytes[bi]
+          s_arr[bi] = sig_bytes[32 + bi]
+        }
+        let r_oor = @field.FnSecp256k1::from_be_bytes(Bytes::from_array(r_arr))
+          is Err(_)
+        let s_oor = @field.FnSecp256k1::from_be_bytes(Bytes::from_array(s_arr))
+          is Err(_)
+        if r_oor || s_oor {
+          match out {
+            MalformedInputError(detail) =>
+              if detail.cause() == @ecdsa.EcdsaMalformedCause::MalformedSig64 {
+                oor_malformed = oor_malformed + 1
+              } else {
+                mismatches = mismatches + 1
+                if first_mismatch == "" {
+                  first_mismatch = "cip49 oor wrong cause tcId=" +
+                    tc_id.to_string() +
+                    " " +
+                    detail.reason_code()
+                }
+              }
+            Valid | InvalidSignature(_) => {
+              mismatches = mismatches + 1
+              if first_mismatch == "" {
+                first_mismatch = "cip49 r/s>=n expected MalformedInputError tcId=" +
+                  tc_id.to_string()
+              }
+            }
+          }
+        } else {
+          match out {
+            InvalidSignature(_) => ()
+            Valid | MalformedInputError(_) => {
+              mismatches = mismatches + 1
+              if first_mismatch == "" {
+                first_mismatch = "cip49 in-range invalid expected InvalidSignature tcId=" +
+                  tc_id.to_string()
+              }
+            }
+          }
         }
       }
     }
   }
-  (total, low_s_valid, high_s_flipped, mismatches, first_mismatch)
+  (total, low_s_valid, high_s_flipped, oor_malformed, mismatches, first_mismatch)
 }
 
 ///|
@@ -356,11 +434,18 @@ test "wycheproof_v1_all_1938_vectors_exact_pass" {
   assert_eq(r_k1_p1363.first_mismatch, "")
   assert_eq(r_k1_p1363.mismatches, 0)
 
-  let (cip49_total, cip49_low_s, cip49_high_s_flips, cip49_mismatches, cip49_err) =
-    run_wycheproof_cip49("ecdsa_secp256k1_sha256_p1363_test.json")
+  let (
+    cip49_total,
+    cip49_low_s,
+    cip49_high_s_flips,
+    cip49_oor_malformed,
+    cip49_mismatches,
+    cip49_err,
+  ) = run_wycheproof_cip49("ecdsa_secp256k1_sha256_p1363_test.json")
   assert_eq(cip49_total, 252)
   assert_eq(cip49_err, "")
   assert_eq(cip49_mismatches, 0)
+  assert_eq(cip49_oor_malformed, 44)
   assert_true(cip49_low_s > 0)
   assert_true(cip49_high_s_flips > 0)
   assert_eq(cip49_low_s + cip49_high_s_flips, r_k1_p1363.valid_count)

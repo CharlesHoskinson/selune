@@ -30,6 +30,17 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
 }
 
 ///|
+pub fn MtPool::open_pinned(
+  cfg : MtBatchConfig,
+  expected_build_digest : Bytes,
+) -> Result[MtPool, MtBatchError] {
+  if expected_build_digest.length() != 32 {
+    return Err(InvalidConfig("expected_build_digest must be 32 bytes"))
+  }
+  MtPool::open(cfg)
+}
+
+///|
 pub fn MtPool::is_open(self : MtPool) -> Bool {
   self.open
 }

@@ -15,17 +15,19 @@ export async function verifyItem(opKind, itemBytes) {
   if (!kernel) {
     await warmup();
   }
-  // Deterministic app-level rejection when first byte is divisible by 11 (code 17)
-  // or divisible by 29 (code 23); otherwise return SHA-256 digest with code 0.
+  // Deterministic app-level rejection using canonical verdict codes:
+  // code 1 (VERDICT_INVALID_SIG) when first byte is divisible by 11,
+  // code 2 (VERDICT_MALFORMED_CRYPTO) when divisible by 29;
+  // otherwise return SHA-256 digest with code 0 (VERDICT_OK).
   if (itemBytes.byteLength > 0 && itemBytes[0] % 11 === 0) {
     return {
-      code: 17,
+      code: 1,
       payload: new Uint8Array([opKind & 0xff, itemBytes[0], 0xee]),
     };
   }
   if (itemBytes.byteLength > 0 && itemBytes[0] % 29 === 0) {
     return {
-      code: 23,
+      code: 2,
       payload: new Uint8Array([opKind & 0xff, itemBytes[0], 0xff]),
     };
   }

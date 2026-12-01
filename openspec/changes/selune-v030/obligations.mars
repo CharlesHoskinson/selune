@@ -1948,7 +1948,7 @@ evidence V030MultiTargetTests:
   label measured
   receipt "verification/receipts/v030-multitarget-tests.receipt.txt" sha256 "979521c5b713d42eaea7ed588eab97d3f91c947de74fb4cdd57ab293dda451bd" tree "2f334ea49123019189ab03bc775d9e3dde69e8e1"
   backs SecretHandles, TargetTimingEvidence, ExactLimbArithmetic, ConsensusCapabilityClosure, DeterministicTransition, MeteredStateTransition, DeterministicReplay, FaultSafetyAndBackpressure, ScopedForeignByteAccess, CanonicalCodec, AuthenticatedCommittedState, KeyProviderPolicy, ReleaseProvenance, ProofGoalReceipts, OrderedOutcomeSelection, TypedExecutionStages, PinnedPublicPrechecks, CompleteSnapshotDependencies, OrderedValidationFallback, OrderedGasAccounting, BoundedPhysicalReservations, CompletionIdentityFence, AtomicIdempotentBlockPublication, ScheduleIndependentObservables, SpeculationAdmissionGate, IsolatedSecretProviderWork, IndependentProviderJobs, DistributedSessionIsolation, OrderedLedgerProfiles, Dmt001, Dmt002, Dmt003, Dmt004, Dmt005, Dmt006, Dmt007, Dmt008, Dmt009, Dmt010, Dmt011, Dmt012, Dmt013, Dmt014, Dmt015, Dmt016, Dmt017, Dmt018, Dmt019, Dmt020, Dmt021, Dmt022, Dmt023, Dmt024, Dmt025, Dmt026, Dmt027, Dmt028, Dmt029, Dmt030, Dmt031, Alg001, Alg002, Alg003, Alg004, Alg005, Alg006, Alg007, Alg008, Alg009, Alg010, SealAdmit, SealReserve, SignBind, SignRecover
-  note "Clean-tree commit d05d599255746f86089f83ef4d1e51a2116bcb47 (GIT_DIRTY=false, Wave R4 closing all R3 blockers from Sol and Fable 5.2): libs/ramdisk 435/435 (incl. O_NOFOLLOW broker inode check, multi-process witness refresh, unified cutover and kg-ingest state lock, and partial-state trust_store tamper detection), all 11 portable crypto/vocab/proof modules across native/wasm/wasm-gc/js (incl. RFC 9591 section 4.1 OS-randomized FROST nonces, exclusive flock + WAL decode in crypto_sessions, non-constant custody MAC seeds + atomic single-file journal.v3, embedded GoalVerdictRecord.contract_digest, and map-key/Option digest injectivity), libs/crypto_ffi 11/11 + CC=clang + 3218/3218 C -O2 and ASan/UBSan, libs/sim 106/106, libs/mars/src 11/11 x 4 + 45/45 native, plus 14/14 live multi-process ./bin/selune dreamscape CLI checks. Tests provide measured implementation evidence only and do not discharge open Lean or release obligations."
+  note "Clean-tree commit d05d599255746f86089f83ef4d1e51a2116bcb47 (GIT_DIRTY=false, Wave R4 closing all R3 blockers from Independent Audit Seats A and B): libs/ramdisk 435/435 (incl. O_NOFOLLOW broker inode check, multi-process witness refresh, unified cutover and kg-ingest state lock, and partial-state trust_store tamper detection), all 11 portable crypto/vocab/proof modules across native/wasm/wasm-gc/js (incl. RFC 9591 section 4.1 OS-randomized FROST nonces, exclusive flock + WAL decode in crypto_sessions, non-constant custody MAC seeds + atomic single-file journal.v3, embedded GoalVerdictRecord.contract_digest, and map-key/Option digest injectivity), libs/crypto_ffi 11/11 + CC=clang + 3218/3218 C -O2 and ASan/UBSan, libs/sim 106/106, libs/mars/src 11/11 x 4 + 45/45 native, plus 14/14 live multi-process ./bin/selune dreamscape CLI checks. Tests provide measured implementation evidence only and do not discharge open Lean or release obligations."
 end
 
 evidence V030MoonProveDualPrelude:
@@ -1965,15 +1965,15 @@ evidence V030ProofsCryptoDualPrelude25Goals:
   tool moon-prove
   trace "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
   x-receipt.default-policy "../selune-ecdsa/receipts/proofs-crypto.default.policy.json"
-  x-receipt.default-policy-sha256 "a7df3dd32af598baa9fa176ed69e0087640f9824141e5b05a37b535a89e37d74"
+  x-receipt.default-policy-sha256 "255cc642130c31581d6667e11b631b88cfb86086d94b8e1089e8c901e337bd90"
   x-receipt.default-receipt "../selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"
-  x-receipt.default-receipt-sha256 "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553"
+  x-receipt.default-receipt-sha256 "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
   x-receipt.machine-int-policy "../selune-ecdsa/receipts/proofs-crypto.machine-int.policy.json"
-  x-receipt.machine-int-policy-sha256 "920f80cbb420e29f91bf196679db03dd9009660c36d7f351194c7ca677c0dace"
+  x-receipt.machine-int-policy-sha256 "70f544b3b91b9015e49b3a25fc80832a82e8bc847d4b19cd59dc0057b90a074c"
   x-receipt.machine-int-receipt "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt-sha256 "e2270d45a7015151cf818dfb769caf48c64b7521633198adb9e5d9748bff775c"
+  x-receipt.machine-int-receipt-sha256 "2a3b4a937ef06685547c60414572b76c7f22b2a6646fece5d132ef721bbebcb6"
   backs ProofGoalReceipts, ExactLimbArithmetic
-  note "Live 30-goal dual-prelude (default and --machine-int) moon prove receipts for hoskinson/selune_crypto_proofs (proofs/crypto including ecdsa_kernels.mbt and mont_fe9_kernels.mbt): 30/30 goals on both preludes with independent mars1 verify-proof-receipt ok=true, 0 rejections, live contracted-symbol completeness verified, and cross-prelude swap rejection. Evidence receipts do not discharge open Lean or release obligations."
+  note "Live 31-goal dual-prelude (default and --machine-int) moon prove receipts for hoskinson/selune_crypto_proofs (proofs/crypto including ecdsa_kernels.mbt and mont_fe9_kernels.mbt): 31/31 goals on both preludes with independent mars1 verify-proof-receipt ok=true, 0 rejections, live contracted-symbol completeness verified, and cross-prelude swap rejection. Evidence receipts do not discharge open Lean or release obligations."
 end
 
 evidence V030QuintExercise:

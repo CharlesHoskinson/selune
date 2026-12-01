@@ -131,20 +131,19 @@
         "mars_open_model": 62,
         "mars_open_implementation": 79,
         "cells_count": 15,
-        "auditor": "GPT-6.2-Sol high (w1:p1F)",
+        "auditor": "Independent Audit Seat A (Formal Methods)",
         "impl_commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f",
         "impl_tree": "30891a0e5226e0c35aea14fe30765e36ac2a4ced",
-        "auditors": "GPT-6.2-Sol high (w1:p1F) + Claude Fable 5.2 (claude-fable-5-2 high)"
+        "auditors": "Independent Audit Seat A (Formal Methods) + Independent Audit Seat B (Systems Auditor)"
       }
     },
     {
-      "id": "audit:sol",
+      "id": "audit:seat-a",
       "class_id": "AuditGate",
-      "label": "Codex Sol Independent Auditor (GPT-6.2-Sol high, pane w1:p1F)",
+      "label": "Independent Audit Seat A (Formal Methods)",
       "props": {
-        "model": "GPT-6.2-Sol",
+        "role": "formal-methods-auditor",
         "effort": "high",
-        "pane": "w1:p1F",
         "scope": "Wave 1, Wave 2, and final v0.3.0 release candidate"
       }
     },
@@ -3198,10 +3197,10 @@
     {
       "id": "goal:G3",
       "class_id": "Goal",
-      "label": "G3: Codex Sol Independent Wave Audits (GPT-6.2-Sol high)",
+      "label": "G3: Independent Wave Audits (Audit Seat A)",
       "props": {
         "status": "in_progress",
-        "owner": "audit:sol"
+        "owner": "audit:seat-a"
       }
     },
     {
@@ -3243,18 +3242,18 @@
     {
       "id": "goal:G5",
       "class_id": "Goal",
-      "label": "G5: Final Sol Audit, Wiki/SIM Sync & v0.3.0 Release Cut",
+      "label": "G5: Final Release Audit, Wiki/SIM Sync & v0.3.0 Release Cut",
       "props": {
         "status": "pending",
         "owner": "cell-00"
       }
     },
     {
-      "id": "audit:fable-5-2",
+      "id": "audit:seat-b",
       "class_id": "AuditGate",
-      "label": "Claude Fable 5.2 Blinded Review Gate (claude-fable-5-2 high)",
+      "label": "Independent Audit Seat B (Systems Auditor Blinded Gate)",
       "props": {
-        "model": "claude-fable-5-2",
+        "role": "systems-auditor",
         "effort": "high",
         "mode": "blinded-r3",
         "status": "queued"
@@ -6027,7 +6026,7 @@
     },
     {
       "src": "goal:G1",
-      "dst": "audit:sol",
+      "dst": "audit:seat-a",
       "rel": "audited_by"
     },
     {
@@ -6182,7 +6181,7 @@
     },
     {
       "src": "goal:G2",
-      "dst": "audit:sol",
+      "dst": "audit:seat-a",
       "rel": "audited_by"
     },
     {
@@ -6302,7 +6301,7 @@
     },
     {
       "src": "goal:G3",
-      "dst": "audit:sol",
+      "dst": "audit:seat-a",
       "rel": "audited_by"
     },
     {
@@ -6347,17 +6346,17 @@
     },
     {
       "src": "goal:G5",
-      "dst": "audit:sol",
+      "dst": "audit:seat-a",
       "rel": "audited_by"
     },
     {
       "src": "goal:G3",
-      "dst": "audit:fable-5-2",
+      "dst": "audit:seat-b",
       "rel": "audited_by"
     },
     {
       "src": "goal:G5",
-      "dst": "audit:fable-5-2",
+      "dst": "audit:seat-b",
       "rel": "audited_by"
     },
     {

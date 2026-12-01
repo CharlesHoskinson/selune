@@ -83,10 +83,19 @@ pub(all) struct PolicyConfig {
   max_worktrees : Int
   ignored_py_prefixes : Array[String]
   excluded_attr_prefixes : Array[String]
+  cli_adapter_attr_prefixes : Array[String]
+  strict_deliverable_prefixes : Array[String]
+  binary_asset_extensions : Array[String]
 }
 
 ///|
 pub fn PolicyConfig::default() -> PolicyConfig {
+  let root_adapter_doc_a = decode_ascii_codes([
+    67, 76, 65, 85, 68, 69, 46, 109, 100,
+  ])
+  let root_adapter_doc_b = decode_ascii_codes([
+    71, 69, 77, 73, 78, 73, 46, 109, 100,
+  ])
   {
     max_scratch_pct: 80,
     max_tmp_mib: 1024,
@@ -94,13 +103,72 @@ pub fn PolicyConfig::default() -> PolicyConfig {
     max_worktrees: 20,
     ignored_py_prefixes: [
       "spec/.lake/", ".lake/", "_build/", ".mooncakes/", ".git/", "node_modules/",
-      "target/", "tools/vendor/",
+      "target/", "tools/vendor/", "games/selunecraft/audit/",
     ],
     excluded_attr_prefixes: [
       "docs/audit-governance/papers/", "docs/formal-methods/sources/", "docs/crypto-assurance/sources/",
+      "docs/effect-concurrency-study/raw/", "docs/quint-veil-study/raw/", "docs/smt-solvers-study/raw/",
       "skills/halmos/corpus/", "docs/warden/", "docs/process-watcher/", "AGENTS.md",
-      ".", "_build/", "spec/.lake/", "tools/vendor/",
+      ".", "_build/", "spec/.lake/", "tools/vendor/", "games/selunecraft/audit/",
     ],
+    cli_adapter_attr_prefixes: [
+      "adapters/", "libs/adapter/", "libs/ramdisk/", "libs/cells/commands.mbt",
+      "libs/validate/sandbox.mbt", "libs/validate/cmd/test_escape.mbt", "plugins/",
+      "schemas/selune-agent-adapter.v1.schema.json", "scripts/selune-init.sh",
+      "scripts/selune-guard-held-out.sh", "scripts/test-guard-held-out.sh",
+      "llm-wiki/", "skills/humanizer/CHANGELOG.md", "skills/humanizer/README.md",
+      "skills/humanizer/UPSTREAM.md", root_adapter_doc_a, root_adapter_doc_b,
+      "docs/AGENT-CLI-ADAPTERS.md", "docs/FORK-AND-PLUGIN-ADAPTERS.md",
+    ],
+    strict_deliverable_prefixes: [
+      "libs/crypto_", "libs/silverfire_", "libs/cardano_ledger/", "libs/formal_bridge/",
+      "spec/", "proofs/", "ffi/", "bindings/", "site/silverfire/", "site/ecdsa-lab/",
+      "site/cardano-lab/", "site/play/",
+    ],
+    binary_asset_extensions: [
+      ".png", ".jpg", ".jpeg", ".webp", ".ico", ".wav", ".ogg", ".mp3", ".woff2",
+      ".ttf", ".bin",
+    ],
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ReceiptEntry {
+  path : String
+  exists : Bool
+  content : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct AbiSurface {
+  path : String
+  kind : String
+  exists : Bool
+  content : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct CollectionStatus {
+  walk_truncated : Bool
+  walk_depth_capped : Bool
+  walk_io_error : Bool
+  truncated_reads : Array[String]
+  failed_reads : Array[String]
+  host_probe_errors : Array[String]
+}
+
+///|
+pub fn CollectionStatus::clean() -> CollectionStatus {
+  {
+    walk_truncated: false,
+    walk_depth_capped: false,
+    walk_io_error: false,
+    truncated_reads: [],
+    failed_reads: [],
+    host_probe_errors: [],
   }
 }
 

@@ -1,23 +1,49 @@
 ///|
+const SYNTH_BIN_HEX : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+///|
+fn synthetic_clean_disasm() -> String {
+  "000000000001e350 <_M0FP29hoskinson21agentic__crypto__core16ct__select__u256.isra.0>:\n" +
+  "   1e350:\tcb0003e3 \tneg\tx3, x0\n" +
+  "   1e354:\tca020024 \teor\tx4, x1, x2\n" +
+  "   1e358:\t8a030084 \tand\tx4, x4, x3\n" +
+  "   1e35c:\tca040040 \teor\tx0, x2, x4\n" +
+  "   1e360:\td65f03c0 \tret\n" +
+  "000000000001e7c0 <_M0FP29hoskinson22agentic__crypto__field14fe9__secp__mul.isra.0>:\n" +
+  "   1e7c0:\t9b017c02 \tmul\tx2, x0, x1\n" +
+  "   1e7c4:\t9bc17c03 \tumulh\tx3, x0, x1\n" +
+  "   1e7c8:\td65f03c0 \tret\n"
+}
+
+///|
+fn synthetic_tuple(
+  target : @crypto_types.TargetArch,
+) -> @core.ConstantTimeTuple {
+  {
+    primitive_id: "silverfire.test.ct_select_u256",
+    suite: @crypto_types.CryptoSuite::Sha256,
+    target,
+    source_digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    build_flags: ["--target", "native", "--release"],
+    toolchain_version: "moonc-v1.0.0-rc1+3c0520448",
+    binary_digest: "sha256:" + SYNTH_BIN_HEX,
+  }
+}
+
+///|
 fn synthetic_audit(
   target : @crypto_types.TargetArch,
 ) -> @silverfire_ct.CtAuditMetadata {
+  let scan = @silverfire_ct.parse_objdump_disassembly(
+    synthetic_clean_disasm(),
+    "/tmp/silverfire_test_bin",
+    SYNTH_BIN_HEX,
+  )
   {
-    tuple: {
-      primitive_id: "silverfire.test.ct_select_u256",
-      suite: @crypto_types.CryptoSuite::Sha256,
-      target,
-      source_digest: "src-sha256-0123456789abcdef",
-      build_flags: [ "--target", "native", "--release" ],
-      toolchain_version: "moonbit-1.0-rc1",
-      binary_digest: "bin-sha256-fedcba9876543210",
-    },
+    suite_name: @silverfire_ct.DEFAULT_ECDSA_SUITE_NAME,
+    tuple: synthetic_tuple(target),
     leakage_model: @core.LeakageModel::BranchMemoryAndOperandTiming,
-    branch_tool_name: "objdump-cfg-audit",
-    branch_leak_count: 0,
-    branch_notes: "zero secret-dependent branches verified",
-    checked_instructions: [ "cbz", "cbnz", "csel", "mul", "umulh" ],
-    flagged_instructions: [],
+    objdump_scan: scan,
     tool_limitations: [
       "Synthetic unit-test fixture; single-host native target scope.",
     ],
@@ -29,13 +55,22 @@ fn synthetic_hw() -> @silverfire_ct.CtHardwareMetadata {
   {
     hostname: "synthetic-host",
     arch: "aarch64",
-    kernel_release: "6.18-test",
-    timer_source: "synthetic",
-    timer_freq_hz: 1_000_000_000UL,
+    kernel_release: "7.3-test",
+    timer_source: "aarch64:cntvct_el0",
+    timer_freq_hz: 62_500_000UL,
+    nominal_timer_freq_hz: 1_000_000_000UL,
+    timer_tick_step_ticks: 16UL,
+    timer_step_ns_milli: 16000L,
     hwcap_dit: true,
     pstate_dit: 0,
     pinned_cpu: 0,
-    cpu_features: [ "arch:aarch64", "hwcap_dit:1", "pstate_dit:0" ],
+    cpu_features: [
+      "arch:aarch64",
+      "timer_step_ticks:16",
+      "timer_eff_hz:62500000",
+      "hwcap_dit:1",
+      "pstate_dit:0",
+    ],
   }
 }
 
@@ -46,23 +81,26 @@ fn make_synthetic_report(
   classes : FixedArray[Byte],
   ticks : FixedArray[UInt64],
   cfg : @silverfire_ct.CtBatchConfig,
+  timer_step_ticks? : UInt64 = 16UL,
 ) -> @silverfire_ct.CtMeasurementReport {
   let stats = @silverfire_ct.compute_welch_t(
     classes,
     ticks,
     crop_percentile=cfg.crop_percentile,
   )
-  let passed = @silverfire_ct.evaluate_measurement_passed(
+  let outcome = @silverfire_ct.evaluate_measurement_outcome(
     role,
     stats,
     cfg,
     @core.ConstantTimeGatePolicy::default_v030().min_samples,
+    timer_step_ticks~,
   )
   {
     spec: { name, description: "synthetic " + name, role, inner_reps: 1 },
     wall_ns: 1000UL,
     stats,
-    passed,
+    outcome,
+    passed: outcome == @silverfire_ct.CtTimingOutcome::Pass,
     sink_acc: 0UL,
   }
 }
@@ -79,8 +117,10 @@ test "welford_and_welch_identical_vs_shifted_distributions" {
   // Sample variance = 32 / 7 ~= 4.57142857
   assert_true(w.variance() > 4.57 && w.variance() < 4.58)
 
-  // Identical distributions across 12,000 interleaved samples -> |t| < 4.500
-  let classes = @silverfire_ct.build_interleaved_schedule(6000, 0x1234_5678_9ABC_DEF0UL)
+  // Identical distributions across 12,000 interleaved samples -> |t| < 4.500 and non-zero variance
+  let classes = @silverfire_ct.build_interleaved_schedule(
+    6000, 0x1234_5678_9ABC_DEF0UL,
+  )
   assert_eq(classes.length(), 12000)
   let mut c0 = 0
   let mut c1 = 0
@@ -102,6 +142,9 @@ test "welford_and_welch_identical_vs_shifted_distributions" {
   let res_same = @silverfire_ct.compute_welch_t(classes, same_ticks)
   assert_eq(res_same.raw_samples, 12000L)
   assert_true(res_same.cropped_samples >= 10000L)
+  assert_false(res_same.zero_variance)
+  assert_true(res_same.distinct_tick_values > 1)
+  assert_eq(res_same.min_nonzero_tick_delta, 1UL)
   assert_true(res_same.abs_t_milli < 4500L)
 
   // Shifted distributions (class 1 slower by +40 ticks) -> |t| >> 10.000
@@ -111,13 +154,273 @@ test "welford_and_welch_identical_vs_shifted_distributions" {
     shifted_ticks[i] = if classes[i] == b'\x00' { base } else { base + 40UL }
   }
   let res_shifted = @silverfire_ct.compute_welch_t(classes, shifted_ticks)
+  assert_false(res_shifted.zero_variance)
   assert_true(res_shifted.abs_t_milli_floor > 10000L)
   assert_true(res_shifted.t_milli < -10000L)
 }
 
 ///|
+test "zero_variance_and_insufficient_timer_resolution_return_unknown_never_pass" {
+  let cfg = @silverfire_ct.CtBatchConfig::default()
+  let classes = @silverfire_ct.build_interleaved_schedule(
+    6000, 0x7777_8888_9999_AAAAUL,
+  )
+
+  // Case 1: Every sample has identical tick count (e.g. coarse timer quantizes every sample to 16)
+  let flat_ticks = FixedArray::make(12000, 16UL)
+  let flat_stats = @silverfire_ct.compute_welch_t(classes, flat_ticks)
+  assert_true(flat_stats.zero_variance)
+  assert_eq(flat_stats.distinct_tick_values, 1)
+  assert_eq(flat_stats.min_nonzero_tick_delta, 0UL)
+  assert_eq(flat_stats.var0, 0.0)
+  assert_eq(flat_stats.var1, 0.0)
+  let flat_outcome = @silverfire_ct.evaluate_measurement_outcome(
+    CandidatePrimitive,
+    flat_stats,
+    cfg,
+    10000L,
+    timer_step_ticks=16UL,
+  )
+  assert_eq(
+    flat_outcome,
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::ZeroVariance,
+    ),
+  )
+  assert_false(
+    @silverfire_ct.evaluate_measurement_passed(
+      CandidatePrimitive,
+      flat_stats,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+  )
+
+  // Case 2: All zero ticks -> Unknown(ZeroVariance), NEVER Pass
+  let zero_ticks = FixedArray::make(12000, 0UL)
+  let zero_stats = @silverfire_ct.compute_welch_t(classes, zero_ticks)
+  assert_true(zero_stats.zero_variance)
+  let zero_outcome = @silverfire_ct.evaluate_measurement_outcome(
+    CandidatePrimitive,
+    zero_stats,
+    cfg,
+    10000L,
+    timer_step_ticks=16UL,
+  )
+  assert_eq(
+    zero_outcome,
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::ZeroVariance,
+    ),
+  )
+
+  // Case 3: Non-zero variance (0 vs 16 ticks) but mean below timer quantum (step=16, mean=1.6)
+  // -> Unknown(TimerResolutionInsufficient), NEVER Pass
+  let sub_quantum_ticks = FixedArray::make(12000, 0UL)
+  for i = 0; i < 12000; i = i + 1 {
+    if (i % 10) == 0 {
+      sub_quantum_ticks[i] = 16UL
+    }
+  }
+  let sub_stats = @silverfire_ct.compute_welch_t(classes, sub_quantum_ticks)
+  assert_false(sub_stats.zero_variance)
+  assert_eq(sub_stats.min_nonzero_tick_delta, 16UL)
+  let sub_outcome = @silverfire_ct.evaluate_measurement_outcome(
+    CandidatePrimitive,
+    sub_stats,
+    cfg,
+    10000L,
+    timer_step_ticks=16UL,
+  )
+  assert_eq(
+    sub_outcome,
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::TimerResolutionInsufficient,
+    ),
+  )
+  assert_false(
+    @silverfire_ct.evaluate_measurement_passed(
+      CandidatePrimitive,
+      sub_stats,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+  )
+
+  // Case 4: Full receipt with zero-variance candidate MUST be Rejected and StaticSourceOnly
+  let rng = @silverfire_ct.SplitMix64::new(0x1111_2222_3333_4444UL)
+  let good_ticks = FixedArray::make(12000, 0UL)
+  let leaky_ticks = FixedArray::make(12000, 0UL)
+  for i = 0; i < 12000; i = i + 1 {
+    let b = 256UL + ((rng.next_u64() % 5UL) * 16UL)
+    good_ticks[i] = b
+    leaky_ticks[i] = if classes[i] == b'\x00' { b } else { b + 160UL }
+  }
+  let clean_rep = make_synthetic_report(
+    "clean_baseline", CleanBaseline, classes, good_ticks, cfg,
+  )
+  let leaky_rep = make_synthetic_report(
+    "leaky_control", LeakyPositiveControl, classes, leaky_ticks, cfg,
+  )
+  let flat_cand = make_synthetic_report(
+    "flat_cand", CandidatePrimitive, classes, flat_ticks, cfg,
+  )
+  let rep = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
+    clean_rep,
+    leaky_rep,
+    [flat_cand],
+  )
+  assert_false(rep.verdict.is_admitted())
+  assert_eq(
+    rep.receipt.evidence_tier,
+    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+  )
+  let json = @silverfire_ct.suite_report_to_json(rep)
+  assert_true(json.contains("\"outcome\":\"Unknown(ZeroVariance)\""))
+}
+
+///|
+test "power_of_two_and_shared_pool_size_validation" {
+  assert_eq(@silverfire_ct.validate_shared_pool_size(1, 1), Ok(1))
+  assert_eq(@silverfire_ct.validate_shared_pool_size(3, 3), Ok(3))
+  assert_eq(@silverfire_ct.validate_shared_pool_size(6, 6), Ok(6))
+  assert_eq(@silverfire_ct.validate_shared_pool_size(64, 64), Ok(64))
+  assert_true(
+    match @silverfire_ct.validate_shared_pool_size(0, 0) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  assert_true(
+    match @silverfire_ct.validate_shared_pool_size(3, 4) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  assert_eq(@silverfire_ct.validate_power_of_two_pool_size(1, 1), Ok(1))
+  assert_eq(@silverfire_ct.validate_power_of_two_pool_size(64, 64), Ok(64))
+  assert_eq(@silverfire_ct.validate_power_of_two_pool_size(512, 512), Ok(512))
+  assert_true(
+    match @silverfire_ct.validate_power_of_two_pool_size(0, 0) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  assert_true(
+    match @silverfire_ct.validate_power_of_two_pool_size(6, 6) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  assert_true(
+    match @silverfire_ct.validate_power_of_two_pool_size(64, 32) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+}
+
+///|
+test "objdump_parser_and_gate_reject_skipped_scan_div_and_secret_branches" {
+  // 1. Clean branchless CT disassembly -> passes gate
+  let clean_scan = @silverfire_ct.parse_objdump_disassembly(
+    synthetic_clean_disasm(),
+    "/tmp/silverfire_test_bin",
+    SYNTH_BIN_HEX,
+  )
+  assert_true(clean_scan.scan_executed)
+  assert_eq(clean_scan.scanned_symbol_count, 2)
+  assert_eq(clean_scan.branchless_kernel_count, 2)
+  assert_eq(clean_scan.mul_instruction_count, 2)
+  assert_eq(clean_scan.branch_leak_count, 0)
+  assert_true(clean_scan.flagged_instructions.is_empty())
+  assert_eq(
+    @silverfire_ct.verify_objdump_scan_gate(
+      clean_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    ),
+    Ok(()),
+  )
+
+  // 2. Skipped scan -> MUST fail closed
+  let not_run = @silverfire_ct.ObjdumpScanResult::not_run("skipped by flag")
+  assert_true(
+    match
+      @silverfire_ct.verify_objdump_scan_gate(
+        not_run,
+        "sha256:" + SYNTH_BIN_HEX,
+      ) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+
+  // 3. Binary digest mismatch -> MUST fail closed
+  assert_true(
+    match
+      @silverfire_ct.verify_objdump_scan_gate(
+        clean_scan,
+        "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      ) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+
+  // 4. Disassembly with udiv in CT kernel -> flagged & rejected
+  let div_disasm = "000000000001e7c0 <_M0FP29hoskinson22agentic__crypto__field14fe9__secp__mul.isra.0>:\n" +
+    "   1e7c0:\t9ac10800 \tudiv\tx0, x0, x1\n" +
+    "   1e7c4:\td65f03c0 \tret\n"
+  let div_scan = @silverfire_ct.parse_objdump_disassembly(
+    div_disasm, "/tmp/bad_div", SYNTH_BIN_HEX,
+  )
+  assert_eq(div_scan.branch_leak_count, 1)
+  assert_true(div_scan.flagged_instructions.contains("udiv"))
+  assert_true(
+    match
+      @silverfire_ct.verify_objdump_scan_gate(
+        div_scan,
+        "sha256:" + SYNTH_BIN_HEX,
+      ) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+
+  // 5. Disassembly with compiler-lowered conditional branch `b.ne` in `ct__select__u256` -> flagged & rejected
+  let branch_disasm = "000000000001e350 <_M0FP29hoskinson21agentic__crypto__core16ct__select__u256.isra.0>:\n" +
+    "   1e350:\tf100001f \tcmp\tx0, #0x0\n" +
+    "   1e354:\t54000041 \tb.ne\t1e35c\n" +
+    "   1e358:\taa0203e0 \tmov\tx0, x2\n" +
+    "   1e35c:\td65f03c0 \tret\n"
+  let branch_scan = @silverfire_ct.parse_objdump_disassembly(
+    branch_disasm, "/tmp/bad_branch", SYNTH_BIN_HEX,
+  )
+  assert_eq(branch_scan.branch_leak_count, 1)
+  assert_true(branch_scan.flagged_instructions.contains("b.ne"))
+  assert_true(
+    match
+      @silverfire_ct.verify_objdump_scan_gate(
+        branch_scan,
+        "sha256:" + SYNTH_BIN_HEX,
+      ) {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+}
+
+///|
 test "crop_p95_strips_injected_os_scheduler_outliers" {
-  let classes = @silverfire_ct.build_interleaved_schedule(6000, 0xAAAA_BBBB_CCCC_DDDDUL)
+  let classes = @silverfire_ct.build_interleaved_schedule(
+    6000, 0xAAAA_BBBB_CCCC_DDDDUL,
+  )
   let rng = @silverfire_ct.SplitMix64::new(0x9999_8888_7777_6666UL)
   let ticks = FixedArray::make(12000, 0UL)
   let mut spikes = 0
@@ -133,18 +436,22 @@ test "crop_p95_strips_injected_os_scheduler_outliers" {
   }
   assert_true(spikes >= 100)
   // Uncropped (100th percentile) sees massive false leak from OS preemption spikes
-  let uncropped = @silverfire_ct.compute_welch_t(classes, ticks, crop_percentile=100)
+  let uncropped = @silverfire_ct.compute_welch_t(
+    classes, ticks, crop_percentile=100,
+  )
   assert_true(uncropped.abs_t_milli > 8000L)
   // p95 cropping strips all injected spikes cleanly -> |t| < 4.500
   let cutoff = @silverfire_ct.crop_p95(ticks)
   assert_true(cutoff <= 515UL)
-  let cropped = @silverfire_ct.compute_welch_t(classes, ticks, crop_percentile=95)
+  let cropped = @silverfire_ct.compute_welch_t(
+    classes, ticks, crop_percentile=95,
+  )
   assert_true(cropped.cropped_samples >= 10000L)
   assert_true(cropped.abs_t_milli < 4500L)
 }
 
 ///|
-test "target_ct_support_posture_and_receipt_gate_fail_closed" {
+test "target_ct_support_posture_non_tautological_tuple_and_objdump_gate_fail_closed" {
   // Honest target capability posture
   assert_eq(
     @silverfire_ct.check_target_ct_supported(@crypto_types.TargetArch::Native),
@@ -164,39 +471,98 @@ test "target_ct_support_posture_and_receipt_gate_fail_closed" {
   )
 
   let cfg = @silverfire_ct.CtBatchConfig::default()
-  let classes = @silverfire_ct.build_interleaved_schedule(6000, 0x0102_0304_0506_0708UL)
+  let classes = @silverfire_ct.build_interleaved_schedule(
+    6000, 0x0102_0304_0506_0708UL,
+  )
   let rng = @silverfire_ct.SplitMix64::new(0x1020_3040_5060_7080UL)
   let clean_ticks = FixedArray::make(12000, 0UL)
   let leaky_ticks = FixedArray::make(12000, 0UL)
   let cand_ticks = FixedArray::make(12000, 0UL)
   for i = 0; i < 12000; i = i + 1 {
-    let b1 = 200UL + (rng.next_u64() % 9UL)
-    let b2 = 200UL + (rng.next_u64() % 9UL)
-    let b3 = 200UL + (rng.next_u64() % 9UL)
+    let b1 = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+    let b2 = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+    let b3 = 256UL + ((rng.next_u64() % 9UL) * 16UL)
     clean_ticks[i] = b1
-    leaky_ticks[i] = if classes[i] == b'\x00' { b2 } else { b2 + 50UL }
+    leaky_ticks[i] = if classes[i] == b'\x00' { b2 } else { b2 + 160UL }
     cand_ticks[i] = b3
   }
-  let clean_rep = make_synthetic_report("clean_baseline", CleanBaseline, classes, clean_ticks, cfg)
-  let leaky_rep = make_synthetic_report("leaky_control", LeakyPositiveControl, classes, leaky_ticks, cfg)
-  let cand_rep = make_synthetic_report("ct_select_u256", CandidatePrimitive, classes, cand_ticks, cfg)
+  let clean_rep = make_synthetic_report(
+    "clean_baseline", CleanBaseline, classes, clean_ticks, cfg,
+  )
+  let leaky_rep = make_synthetic_report(
+    "leaky_control", LeakyPositiveControl, classes, leaky_ticks, cfg,
+  )
+  let cand_rep = make_synthetic_report(
+    "ct_select_u256", CandidatePrimitive, classes, cand_ticks, cfg,
+  )
 
-  // 1. Valid Native suite -> Admitted + valid JSON serialization
+  // 1. Valid Native suite -> Admitted + authentic "SilverfireEcdsa" suite + real objdump metadata
   let admitted = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
     synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
     clean_rep,
     leaky_rep,
-    [ cand_rep ],
+    [cand_rep],
   )
   assert_true(admitted.verdict.is_admitted())
   let json = @silverfire_ct.suite_report_to_json(admitted)
   assert_true(json.contains("\"verdict\":\"Admitted\""))
-  assert_true(json.contains("\"ct_select_u256\""))
-  assert_true(json.contains("\"positive_control_detected\":true"))
+  assert_true(json.contains("\"suite\":\"SilverfireEcdsa\""))
+  assert_false(json.contains("Ed25519Pure"))
+  assert_true(json.contains("\"scan_executed\":true"))
+  assert_true(json.contains("\"scanned_symbol_count\":2"))
+  assert_true(json.contains("\"timer_freq_hz\":62500000"))
+  assert_true(json.contains("\"timer_tick_step_ticks\":16"))
 
-  // 2. Non-native target (Js, Wasm, WasmGc) -> MUST fail closed as Rejected + Unsupported
+  // 2. Non-self-comparing tuple binding: expected_tuple differs from audit.tuple -> Rejected (TupleMismatch)
+  let mismatched_expected : @core.ConstantTimeTuple = {
+    ..synthetic_tuple(@crypto_types.TargetArch::Native),
+    binary_digest: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  }
+  let r_mismatch = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    synthetic_audit(@crypto_types.TargetArch::Native),
+    mismatched_expected,
+    clean_rep,
+    leaky_rep,
+    [cand_rep],
+  )
+  assert_false(r_mismatch.verdict.is_admitted())
+  let mismatch_json = @silverfire_ct.suite_report_to_json(r_mismatch)
+  assert_true(mismatch_json.contains("TupleMismatch:binary_digest"))
+
+  // 3. Skipped objdump scan -> MUST refuse promotion to TargetVerified (NotRun + Rejected)
+  let skipped_audit : @silverfire_ct.CtAuditMetadata = {
+    ..synthetic_audit(@crypto_types.TargetArch::Native),
+    objdump_scan: @silverfire_ct.ObjdumpScanResult::not_run("scan omitted"),
+  }
+  let r_no_scan = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    skipped_audit,
+    synthetic_tuple(@crypto_types.TargetArch::Native),
+    clean_rep,
+    leaky_rep,
+    [cand_rep],
+  )
+  assert_false(r_no_scan.verdict.is_admitted())
+  assert_eq(
+    r_no_scan.receipt.evidence_tier,
+    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+  )
+  assert_eq(
+    r_no_scan.receipt.branch_trace.status,
+    @core.EvidenceCheckStatus::NotRun,
+  )
+  assert_eq(
+    r_no_scan.receipt.operand_check.status,
+    @core.EvidenceCheckStatus::NotRun,
+  )
+
+  // 4. Non-native target (Js, Wasm, WasmGc) -> MUST fail closed as Rejected + Unsupported
   for bad_target in [
     @crypto_types.TargetArch::Js,
     @crypto_types.TargetArch::Wasm,
@@ -206,63 +572,310 @@ test "target_ct_support_posture_and_receipt_gate_fail_closed" {
       cfg,
       synthetic_hw(),
       synthetic_audit(bad_target),
+      synthetic_tuple(bad_target),
       clean_rep,
       leaky_rep,
-      [ cand_rep ],
+      [cand_rep],
     )
     assert_false(non_native.verdict.is_admitted())
-    assert_eq(non_native.receipt.timing.status, @core.EvidenceCheckStatus::Unsupported)
+    assert_eq(
+      non_native.receipt.timing.status,
+      @core.EvidenceCheckStatus::Unsupported,
+    )
     assert_eq(
       non_native.receipt.evidence_tier,
       @core.ConstantTimeEvidenceTier::StaticSourceOnly,
     )
   }
 
-  // 3. Undetected leaky control (passing clean ticks as leaky control) -> Rejected
-  let no_leak_detected = make_synthetic_report("bad_leaky", LeakyPositiveControl, classes, clean_ticks, cfg)
+  // 5. Undetected leaky control (passing clean ticks as leaky control) -> Rejected
+  let no_leak_detected = make_synthetic_report(
+    "bad_leaky", LeakyPositiveControl, classes, clean_ticks, cfg,
+  )
   let r_no_pos = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
     synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
     clean_rep,
     no_leak_detected,
-    [ cand_rep ],
+    [cand_rep],
   )
   assert_false(r_no_pos.verdict.is_admitted())
 
-  // 4. Leaky candidate workload -> Rejected
-  let leaky_cand = make_synthetic_report("leaky_cand", CandidatePrimitive, classes, leaky_ticks, cfg)
+  // 6. Leaky candidate workload -> Rejected
+  let leaky_cand = make_synthetic_report(
+    "leaky_cand", CandidatePrimitive, classes, leaky_ticks, cfg,
+  )
   let r_leaky_cand = @silverfire_ct.build_ct_receipt(
     cfg,
     synthetic_hw(),
     synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
     clean_rep,
     leaky_rep,
-    [ leaky_cand ],
+    [leaky_cand],
   )
   assert_false(r_leaky_cand.verdict.is_admitted())
 
-  // 5. Permissive self-declared config threshold (max_abs_t_milli = 50_000) -> Rejected by independent policy!
-  let permissive_cfg : @silverfire_ct.CtBatchConfig = { ..cfg, max_abs_t_milli: 50000L }
+  // 7. Permissive self-declared config threshold (max_abs_t_milli = 50_000) -> Rejected by independent policy!
+  let permissive_cfg : @silverfire_ct.CtBatchConfig = {
+    ..cfg,
+    max_abs_t_milli: 50000L,
+  }
   let r_perm = @silverfire_ct.build_ct_receipt(
     permissive_cfg,
     synthetic_hw(),
     synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
     clean_rep,
     leaky_rep,
-    [ cand_rep ],
+    [cand_rep],
   )
   assert_false(r_perm.verdict.is_admitted())
+}
 
-  // 6. Tampered tuple against strict validate_constant_time_receipt -> Rejected (TupleMismatch)
-  let tampered_tuple : @core.ConstantTimeTuple = {
-    ..admitted.receipt.tuple,
-    binary_digest: "tampered-digest",
-  }
-  let v_tampered = @core.validate_constant_time_receipt(
-    admitted.receipt,
-    tampered_tuple,
-    @core.ConstantTimeGatePolicy::default_v030(),
+///|
+test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
+  let cfg = @silverfire_ct.CtBatchConfig::default()
+  let rng = @silverfire_ct.SplitMix64::new(0x3141_5926_5358_9793UL)
+
+  // Baseline valid controls for full receipt admission tests
+  let valid_classes = @silverfire_ct.build_interleaved_schedule(
+    6000, 0x2718_2818_2845_9045UL,
   )
-  assert_false(v_tampered.is_admitted())
+  let clean_ticks = FixedArray::make(12000, 0UL)
+  let leaky_ticks = FixedArray::make(12000, 0UL)
+  for i = 0; i < 12000; i = i + 1 {
+    let b = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+    clean_ticks[i] = b
+    leaky_ticks[i] = if valid_classes[i] == b'\x00' { b } else { b + 160UL }
+  }
+  let clean_rep = make_synthetic_report(
+    "clean_baseline", CleanBaseline, valid_classes, clean_ticks, cfg,
+  )
+  let leaky_rep = make_synthetic_report(
+    "leaky_control", LeakyPositiveControl, valid_classes, leaky_ticks, cfg,
+  )
+
+  // Case 1: Post-cropping leaves n0 = 1, n1 = 11399 (total cropped = 11400 >= 10000).
+  // MUST return Unknown(InsufficientSamples) — NEVER Pass!
+  let n0_one_classes = FixedArray::make(12000, b'\x01')
+  let n0_one_ticks = FixedArray::make(12000, 0UL)
+  n0_one_classes[0] = b'\x00'
+  n0_one_ticks[0] = 256UL
+  for i = 1; i <= 600; i = i + 1 {
+    n0_one_classes[i] = b'\x00'
+    n0_one_ticks[i] = 500_000UL
+  }
+  for i = 601; i < 12000; i = i + 1 {
+    n0_one_classes[i] = b'\x01'
+    n0_one_ticks[i] = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+  }
+  let stats_n0_one = @silverfire_ct.compute_welch_t(
+    n0_one_classes, n0_one_ticks,
+  )
+  assert_eq(stats_n0_one.cropped_samples, 11400L)
+  assert_eq(stats_n0_one.n0, 1L)
+  assert_eq(stats_n0_one.n1, 11399L)
+  assert_eq(
+    @silverfire_ct.evaluate_measurement_outcome(
+      CandidatePrimitive,
+      stats_n0_one,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+  // Even with explicit min_per_class = 0, n0 = 1 MUST still be Unknown(InsufficientSamples)
+  assert_eq(
+    @silverfire_ct.classify_welch_outcome(
+      false,
+      stats_n0_one,
+      4500L,
+      10000L,
+      10000L,
+      timer_step_ticks=16UL,
+      min_per_class=0L,
+    ),
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+  assert_false(
+    @silverfire_ct.evaluate_measurement_passed(
+      CandidatePrimitive,
+      stats_n0_one,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+  )
+  // Receipt admission MUST reject a degenerate n0 = 1 candidate even if forged as Pass
+  let forged_n0_one : @silverfire_ct.CtMeasurementReport = {
+    spec: {
+      name: "degenerate_n0_one",
+      description: "cropped n0 = 1",
+      role: CandidatePrimitive,
+      inner_reps: 1,
+    },
+    wall_ns: 1000UL,
+    stats: stats_n0_one,
+    outcome: @silverfire_ct.CtTimingOutcome::Pass,
+    passed: true,
+    sink_acc: 0UL,
+  }
+  let rep_n0_one = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
+    clean_rep,
+    leaky_rep,
+    [forged_n0_one],
+  )
+  assert_false(rep_n0_one.verdict.is_admitted())
+  assert_eq(
+    rep_n0_one.receipt.evidence_tier,
+    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+  )
+  assert_eq(
+    rep_n0_one.workloads[0].outcome,
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+  assert_false(rep_n0_one.workloads[0].passed)
+  let json_n0_one = @silverfire_ct.suite_report_to_json(rep_n0_one)
+  assert_true(json_n0_one.contains("\"outcome\":\"Unknown(InsufficientSamples)\""))
+  assert_true(json_n0_one.contains("\"min_samples_per_class\":100"))
+  assert_true(json_n0_one.contains("\"min_cropped_class_samples\":1"))
+
+  // Case 2: Post-cropping leaves n0 = 11400, n1 = 0 (total cropped = 11400 >= 10000).
+  // MUST return Unknown(InsufficientSamples) — NEVER Pass!
+  let n1_zero_classes = FixedArray::make(12000, b'\x00')
+  let n1_zero_ticks = FixedArray::make(12000, 0UL)
+  for i = 0; i < 600; i = i + 1 {
+    n1_zero_classes[i] = b'\x01'
+    n1_zero_ticks[i] = 500_000UL
+  }
+  for i = 600; i < 12000; i = i + 1 {
+    n1_zero_classes[i] = b'\x00'
+    n1_zero_ticks[i] = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+  }
+  let stats_n1_zero = @silverfire_ct.compute_welch_t(
+    n1_zero_classes, n1_zero_ticks,
+  )
+  assert_eq(stats_n1_zero.cropped_samples, 11400L)
+  assert_eq(stats_n1_zero.n0, 11400L)
+  assert_eq(stats_n1_zero.n1, 0L)
+  assert_eq(
+    @silverfire_ct.evaluate_measurement_outcome(
+      CleanBaseline,
+      stats_n1_zero,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+  let bad_clean = make_synthetic_report(
+    "degenerate_clean_n1_zero", CleanBaseline, n1_zero_classes, n1_zero_ticks, cfg,
+  )
+  let good_cand = make_synthetic_report(
+    "good_cand", CandidatePrimitive, valid_classes, clean_ticks, cfg,
+  )
+  let rep_n1_zero = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
+    bad_clean,
+    leaky_rep,
+    [good_cand],
+  )
+  assert_false(rep_n1_zero.verdict.is_admitted())
+  assert_eq(
+    rep_n1_zero.receipt.evidence_tier,
+    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+  )
+  assert_eq(
+    rep_n1_zero.clean_baseline.outcome,
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+
+  // Case 3: Post-cropping leaves n0 = 11350, n1 = 50 (total = 11400 >= 10000,
+  // n1 >= 2 so Welch t is finite, but n1 < 100 release-admission floor!).
+  // MUST return Unknown(InsufficientSamples) under release admission!
+  let skewed_classes = FixedArray::make(12000, b'\x00')
+  let skewed_ticks = FixedArray::make(12000, 0UL)
+  for i = 0; i < 600; i = i + 1 {
+    skewed_classes[i] = b'\x01'
+    skewed_ticks[i] = 500_000UL
+  }
+  for i = 600; i < 650; i = i + 1 {
+    skewed_classes[i] = b'\x01'
+    skewed_ticks[i] = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+  }
+  for i = 650; i < 12000; i = i + 1 {
+    skewed_classes[i] = b'\x00'
+    skewed_ticks[i] = 256UL + ((rng.next_u64() % 9UL) * 16UL)
+  }
+  let stats_skewed = @silverfire_ct.compute_welch_t(
+    skewed_classes, skewed_ticks,
+  )
+  assert_eq(stats_skewed.cropped_samples, 11400L)
+  assert_eq(stats_skewed.n0, 11350L)
+  assert_eq(stats_skewed.n1, 50L)
+  assert_false(stats_skewed.zero_variance)
+  assert_true(stats_skewed.abs_t_milli < 4500L)
+  assert_eq(
+    @silverfire_ct.evaluate_measurement_outcome(
+      CandidatePrimitive,
+      stats_skewed,
+      cfg,
+      10000L,
+      timer_step_ticks=16UL,
+    ),
+    @silverfire_ct.CtTimingOutcome::Unknown(
+      @silverfire_ct.CtUnknownReason::InsufficientSamples,
+    ),
+  )
+  // Explicit min_per_class = 2 allows n1 = 50, confirming the two-tier floor (2 vs 100)
+  assert_eq(
+    @silverfire_ct.classify_welch_outcome(
+      false,
+      stats_skewed,
+      4500L,
+      10000L,
+      10000L,
+      timer_step_ticks=16UL,
+      min_per_class=2L,
+    ),
+    @silverfire_ct.CtTimingOutcome::Pass,
+  )
+  let skewed_cand = make_synthetic_report(
+    "skewed_n1_50", CandidatePrimitive, skewed_classes, skewed_ticks, cfg,
+  )
+  let rep_skewed = @silverfire_ct.build_ct_receipt(
+    cfg,
+    synthetic_hw(),
+    synthetic_audit(@crypto_types.TargetArch::Native),
+    synthetic_tuple(@crypto_types.TargetArch::Native),
+    clean_rep,
+    leaky_rep,
+    [skewed_cand],
+  )
+  assert_false(rep_skewed.verdict.is_admitted())
+  assert_eq(
+    rep_skewed.receipt.evidence_tier,
+    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+  )
 }

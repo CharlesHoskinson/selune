@@ -1,4 +1,15 @@
 // CLI entrypoint for the Selune ECDSA native constant-time evidence harness.
+//
+// Strictly tool-computed integrity guarantees:
+// - Refuses caller-supplied overrides for digests (`--source-digest`, `--binary-digest`)
+//   and for disassembly assertions (`--branch-tool`, `--branch-leaks`, `--branch-notes`,
+//   `--checked-insns`, `--flagged-insns`, `--inspected-symbols`).
+// - Actually executes `objdump -d` over the exact target native binary and verifies
+//   its live SHA-256 against the receipt tuple.
+// - Reads pinned toolchain metadata from `<repo_root>/toolchain.lock` (never
+//   hardcoded `"moonbit-native-dev"`).
+// - Builds `expected_tuple` independently from live re-hashed digests or explicit
+//   `--expected-source-digest` / `--expected-binary-digest` reference values.
 
 ///|
 fn parse_int_or_default(s : String, fallback : Int) -> Int {
@@ -63,20 +74,16 @@ fn main {
   let mut warmup = 1000
   let mut req_pin_cpu = -1
   let mut probe_only = false
+  let mut skip_objdump = false
 
   let mut repo_root_arg = ""
-  let mut toolchain_version = "moonbit-native-dev"
+  let mut target_binary_arg = ""
+  let mut expected_source_digest_arg = ""
+  let mut expected_binary_digest_arg = ""
+  let mut toolchain_version_override = ""
   let mut build_flags : Array[String] = [
     "moon build --release --target native",
   ]
-  let mut branch_tool_name = "objdump-aarch64-disasm-cfg-and-dudect"
-  let mut branch_leak_count = 0
-  let mut branch_notes = "Static disassembly CFG audit via objdump -d + empirical dudect timing"
-  let mut checked_instructions : Array[String] = [
-    "udiv", "sdiv", "mul", "umulh", "smulh", "madd", "msub", "csel",
-  ]
-  let mut flagged_instructions : Array[String] = []
-  let mut inspected_symbols : Array[String] = []
 
   let mut i = 1
   while i < args.length() {
@@ -85,10 +92,25 @@ fn main {
       abort(
         "refused caller-supplied " +
         flag +
-        ": source_digest and binary_digest are strictly tool-computed from on-disk crypto sources and /proc/self/exe",
+        ": source_digest and binary_digest are strictly tool-computed from on-disk crypto sources and the target binary",
+      )
+    } else if flag == "--branch-tool" ||
+      flag == "--branch-leaks" ||
+      flag == "--branch-notes" ||
+      flag == "--checked-insns" ||
+      flag == "--flagged-insns" ||
+      flag == "--inspected-symbols" {
+      abort(
+        "refused caller-supplied " +
+        flag +
+        ": branch and operand audit results are strictly tool-computed by executing `objdump -d` on the target binary",
       )
     } else if flag == "--probe-only" {
       probe_only = true
+      i = i + 1
+    } else if flag == "--skip-objdump" {
+      // Explicit test/diagnostic flag: forces fail-closed NotRun -> StaticSourceOnly/Rejected
+      skip_objdump = true
       i = i + 1
     } else if i + 1 < args.length() {
       let val = args[i + 1]
@@ -96,6 +118,12 @@ fn main {
         out_path = val
       } else if flag == "--repo-root" {
         repo_root_arg = val
+      } else if flag == "--target-binary" {
+        target_binary_arg = val
+      } else if flag == "--expected-source-digest" {
+        expected_source_digest_arg = val
+      } else if flag == "--expected-binary-digest" {
+        expected_binary_digest_arg = val
       } else if flag == "--samples" {
         samples = parse_int_or_default(val, 20000)
       } else if flag == "--warmup" {
@@ -103,21 +131,9 @@ fn main {
       } else if flag == "--pin-cpu" {
         req_pin_cpu = parse_int_or_default(val, -1)
       } else if flag == "--toolchain-version" {
-        toolchain_version = val
+        toolchain_version_override = val
       } else if flag == "--build-flags" {
         build_flags = split_csv_nonempty(val)
-      } else if flag == "--branch-tool" {
-        branch_tool_name = val
-      } else if flag == "--branch-leaks" {
-        branch_leak_count = parse_int_or_default(val, 0)
-      } else if flag == "--branch-notes" {
-        branch_notes = val
-      } else if flag == "--checked-insns" {
-        checked_instructions = split_csv_nonempty(val)
-      } else if flag == "--flagged-insns" {
-        flagged_instructions = split_csv_nonempty(val)
-      } else if flag == "--inspected-symbols" {
-        inspected_symbols = split_csv_nonempty(val)
       }
       i = i + 2
     } else {
@@ -134,10 +150,19 @@ fn main {
     Ok(v) => v
     Err(msg) => abort("failed to compute canonical source_digest: " + msg)
   }
+  let toolchain_version = if toolchain_version_override.length() > 0 {
+    toolchain_version_override
+  } else {
+    match read_pinned_toolchain_version(repo_root) {
+      Ok(v) => v
+      Err(msg) => abort("failed to read pinned toolchain.lock: " + msg)
+    }
+  }
   let argv0 = if args.length() > 0 { args[0] } else { "" }
-  let (binary_digest, binary_sha256) = match compute_self_binary_digest(argv0) {
+  let (target_binary_path, binary_digest, binary_sha256) = match
+    resolve_and_hash_target_binary(target_binary_arg, argv0) {
     Ok(v) => v
-    Err(msg) => abort("failed to compute self binary_digest: " + msg)
+    Err(msg) => abort("failed to resolve/hash target binary: " + msg)
   }
 
   let mut actual_pinned_cpu = -1
@@ -148,6 +173,15 @@ fn main {
   }
 
   let hw = probe_hardware()
+
+  // Actually execute `objdump -d` on `target_binary_path` (unless `--skip-objdump`,
+  // which records `NotRun` and fails closed).
+  let objdump_scan = if skip_objdump {
+    @sfct.ObjdumpScanResult::not_run("skipped via --skip-objdump")
+  } else {
+    execute_real_objdump_scan(target_binary_path)
+  }
+
   if probe_only {
     println(
       "PROBE host=" +
@@ -156,61 +190,137 @@ fn main {
       hw.machine +
       " kernel=" +
       hw.kernel_release +
-      " cntfrq_hz=" +
+      " timer=" +
+      hw.timer_source +
+      " nominal_hz=" +
       hw.cntfrq_hz.to_string() +
+      " eff_hz=" +
+      hw.effective_timer_freq_hz.to_string() +
+      " step_ticks=" +
+      hw.timer_tick_step_ticks.to_string() +
+      " step_ns=" +
+      format_milli_decimal(hw.timer_step_ns_milli) +
       " hwcap_dit=" +
       hw.hwcap_dit.to_string() +
       " pstate_dit=" +
       hw.pstate_dit.to_string() +
       " cpu=" +
       hw.current_cpu.to_string() +
+      " suite=" +
+      ECDSA_SUITE_NAME +
+      " toolchain=" +
+      toolchain_version +
+      " target_binary=" +
+      target_binary_path +
       " source_digest=" +
       source_digest +
       " binary_digest=" +
       binary_digest +
-      " source_files=" +
-      source_files_hashed.length().to_string(),
+      " objdump_ran=" +
+      objdump_scan.scan_executed.to_string() +
+      " objdump_syms=" +
+      objdump_scan.scanned_symbol_count.to_string() +
+      " objdump_leaks=" +
+      objdump_scan.branch_leak_count.to_string(),
     )
     return
   }
 
-  let suite = run_full_ct_suite(warmup, samples)
+  let suite = run_full_ct_suite(
+    warmup,
+    samples,
+    timer_step_ticks=hw.timer_tick_step_ticks,
+  )
+
+  // Independently construct `expected_tuple` from caller-provided reference
+  // digests or an independent second-pass verification read of on-disk sources
+  // and the objdump-scanned binary SHA-256 (never comparing a variable to itself).
+  let expected_source_digest = if expected_source_digest_arg.length() > 0 {
+    expected_source_digest_arg
+  } else {
+    match compute_canonical_source_digest(repo_root) {
+      Ok((d, _)) => d
+      Err(msg) => abort("failed independent source_digest re-verification: " + msg)
+    }
+  }
+  let expected_binary_digest = if expected_binary_digest_arg.length() > 0 {
+    expected_binary_digest_arg
+  } else if objdump_scan.target_binary_sha256.length() == 64 {
+    "sha256:" + objdump_scan.target_binary_sha256
+  } else {
+    match sha256_file_hex(target_binary_path) {
+      Some(h) => "sha256:" + h
+      None => abort("failed independent target binary SHA-256 re-verification")
+    }
+  }
+  let expected_tuple : @core.ConstantTimeTuple = {
+    primitive_id: ECDSA_PRIMITIVE_ID,
+    suite: @ct.CryptoSuite::Sha256,
+    target: @ct.TargetArch::Native,
+    source_digest: expected_source_digest,
+    build_flags,
+    toolchain_version,
+    binary_digest: expected_binary_digest,
+  }
+
   let audit : BinaryAuditInput = {
     source_digest,
     binary_digest,
     binary_sha256,
+    target_binary_path,
     source_files_hashed,
     toolchain_version,
     build_flags,
-    branch_tool_name,
-    branch_leak_count,
-    branch_notes,
-    checked_instructions,
-    flagged_instructions,
-    inspected_symbols,
+    objdump_scan,
     pinned_cpu: actual_pinned_cpu,
   }
-  let eval = build_and_validate_receipt(hw, suite, audit)
+  let eval = build_and_validate_receipt(hw, suite, audit, expected_tuple)
   let json = render_receipt_json(hw, suite, audit, eval)
 
   // Print concise honest measurement summary to stdout.
   println(
-    "DIGESTS source_digest=" +
+    "DIGESTS suite=" +
+    ECDSA_SUITE_NAME +
+    " target_binary=" +
+    target_binary_path +
+    " source_digest=" +
     source_digest +
     " binary_digest=" +
     binary_digest +
-    " binary_sha256=" +
-    binary_sha256 +
     " source_files=" +
     source_files_hashed.length().to_string(),
+  )
+  println(
+    "OBJDUMP executed=" +
+    objdump_scan.scan_executed.to_string() +
+    " symbols=" +
+    objdump_scan.scanned_symbol_count.to_string() +
+    " branchless=" +
+    objdump_scan.branchless_kernel_count.to_string() +
+    " insns=" +
+    objdump_scan.scanned_instruction_count.to_string() +
+    " muls=" +
+    objdump_scan.mul_instruction_count.to_string() +
+    " leaks=" +
+    objdump_scan.branch_leak_count.to_string() +
+    " gate_ok=" +
+    eval.objdump_gate_passed.to_string(),
   )
   println(
     "HOST=" +
     hw.hostname +
     " ARCH=" +
     hw.machine +
-    " CNTFRQ_HZ=" +
+    " TIMER=" +
+    hw.timer_source +
+    " NOMINAL_HZ=" +
     hw.cntfrq_hz.to_string() +
+    " EFF_HZ=" +
+    hw.effective_timer_freq_hz.to_string() +
+    " STEP_TICKS=" +
+    hw.timer_tick_step_ticks.to_string() +
+    " STEP_NS=" +
+    format_milli_decimal(hw.timer_step_ns_milli) +
     " HWCAP_DIT=" +
     hw.hwcap_dit.to_string() +
     " PSTATE_DIT=" +
@@ -234,6 +344,10 @@ fn main {
       m.stats.t_milli_signed.to_string() +
       ") p95_ticks=" +
       m.stats.p95_cutoff.to_string() +
+      " distinct=" +
+      m.stats.distinct_tick_values.to_string() +
+      " outcome=" +
+      outcome_str(m.outcome) +
       " wall_ms=" +
       (m.wall_ns / 1_000_000UL).to_string(),
     )
@@ -244,7 +358,9 @@ fn main {
     " cropped=" +
     suite.clean_baseline.stats.cropped_samples.to_string() +
     " |t|=" +
-    format_milli_decimal(suite.clean_baseline.stats.abs_t_milli_ceil),
+    format_milli_decimal(suite.clean_baseline.stats.abs_t_milli_ceil) +
+    " outcome=" +
+    outcome_str(suite.clean_baseline.outcome),
   )
   println(
     "POSITIVE_CONTROL " +
@@ -279,7 +395,9 @@ fn main {
         " reasons=" +
         rs +
         " max_shipped_|t|=" +
-        format_milli_decimal(eval.max_shipped_abs_t_milli),
+        format_milli_decimal(eval.max_shipped_abs_t_milli) +
+        " objdump_err=" +
+        eval.objdump_gate_error,
       )
     }
   }

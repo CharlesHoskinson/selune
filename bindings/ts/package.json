@@ -16,9 +16,18 @@
     "index.mjs",
     "index.d.ts",
     "ecdsa_worker_verifier.mjs",
+    "runtime/ecdsa_mbt.mjs",
+    "runtime/mt_web/host/mt_pool.mjs",
+    "runtime/mt_web/host/sfmt_codec.mjs",
+    "runtime/mt_web/host/mt_worker_node.mjs",
+    "runtime/mt_web/host/mt_worker_browser.mjs",
+    "runtime/mt_web/dist/sfmt_kernel.wasm",
+    "runtime/mt_web/dist/sfmt_kernel.mjs",
     "README.md"
   ],
   "scripts": {
+    "sync-runtime": "node ./scripts/sync_runtime.mjs",
+    "check-runtime": "node ./scripts/sync_runtime.mjs --check",
     "test": "node ./test/conformance.mjs"
   },
   "engines": {

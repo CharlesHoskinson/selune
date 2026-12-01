@@ -27,4 +27,23 @@ done
 ./adapters/codex/install.sh --target /path/to/your-repo --mcp-launcher .selune/mcp-stdio.sh --check
 ```
 
+## Warden & Pre-Commit Hygiene Gates
+
+`PreToolUse` hooks remain lightweight (`scripts/selune-guard-held-out.sh`, `< 15s`) so every tool call stays fast and external forks without `./bin/selune` never fail. Inside a Selûne checkout, run the native Warden and unified hygiene gates before cutting any commit, PR, or release freeze:
+
+```bash
+# Session start: initialize docs/warden/WARDEN-LOG.md and print canonical Warden brief
+./bin/selune warden init --session "<wave-name>"
+
+# Refresh only stale pkg.generated.mbti interfaces flagged by WD-MBTI-001
+./bin/selune mbti-refresh --dry-run
+./bin/selune mbti-refresh
+
+# Enforce Warden gate (0 CRITICAL/HIGH; add --strict to block MEDIUM too)
+./bin/selune warden gate
+
+# Unified SIM-1 pre-commit/pre-freeze gate (Warden + MARS fresh pins + Wiki/SIM + optional --full Halmos lint)
+./bin/selune hygiene
+```
+
 See [`docs/AGENT-CLI-ADAPTERS.md`](../docs/AGENT-CLI-ADAPTERS.md) for architecture, trust boundaries, hook payload contracts, and local testing procedures.

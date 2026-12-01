@@ -113,12 +113,26 @@ pub(all) struct ManifestExternalProbe {
 }
 
 ///|
+/// Production source file pin in `release-manifest.json` (`Finding #14`).
+/// Pins a real non-fixture production source file's live on-disk SHA-256 so any
+/// mutation of shipped crypto/FFI code fails manifest verification fail-closed.
+#derive(Eq, Debug)
+pub(all) struct ManifestProductionSource {
+  source_id : String
+  target_path : String
+  expected_sha256 : String
+  covered_by_obligations : Array[String]
+  description : String
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct ReleaseManifest {
   schema_version : String
   positive_obligations : Array[ManifestPositiveObligation]
   negative_controls : Array[ManifestNegativeControl]
   external_probes : Array[ManifestExternalProbe]
+  production_sources : Array[ManifestProductionSource]
 }
 
 ///|
@@ -135,6 +149,7 @@ pub(all) struct BundleVerifySummary {
   external_proved : Int
   disk_hashes_verified : Int
   manifest_obligations_verified : Int
+  production_sources_verified : Int
   replayed_obligations : Int
 }
 
@@ -1144,6 +1159,7 @@ pub fn verify_receipt_bundle_with_hashes(
     external_proved: ext_proved,
     disk_hashes_verified,
     manifest_obligations_verified: 0,
+    production_sources_verified: 0,
     replayed_obligations: 0,
   })
 }
@@ -1171,6 +1187,31 @@ fn parse_int_array(obj : Map[String, JsonVal], key : String) -> Result[Array[Int
     }
   }
   Ok(out)
+}
+
+///|
+fn parse_string_array(
+  obj : Map[String, JsonVal],
+  key : String,
+) -> Result[Array[String], String] {
+  let arr = match obj_get_arr(obj, key) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let out : Array[String] = []
+  for i = 0; i < arr.length(); i = i + 1 {
+    match arr[i] {
+      JStr(s) => out.push(s)
+      _ => return Err("field `\{key}`[\{i}] must be a string")
+    }
+  }
+  Ok(out)
+}
+
+///|
+fn is_fixture_path(path : String) -> Bool {
+  path.has_prefix("libs/formal_bridge/fixtures/") ||
+  path.contains("/fixtures/")
 }
 
 ///|
@@ -1455,7 +1496,98 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     })
   }
 
-  Ok({ schema_version: schema, positive_obligations, negative_controls, external_probes })
+  let prod_raw = match obj_get_arr(root, "production_sources") {
+    Ok(a) => a
+    Err(e) => return Err("manifest missing required `production_sources`: \{e}")
+  }
+  if prod_raw.length() == 0 {
+    return Err("manifest `production_sources` must not be empty")
+  }
+  let seen_prod_ids : Map[String, Bool] = Map([])
+  let seen_prod_paths : Map[String, Bool] = Map([])
+  let production_sources : Array[ManifestProductionSource] = []
+  for i = 0; i < prod_raw.length(); i = i + 1 {
+    let m = match prod_raw[i] {
+      JObj(obj) => obj
+      _ => return Err("manifest production_sources[\{i}] must be an object")
+    }
+    let source_id = match obj_get_str(m, "source_id") {
+      Ok(s) => s
+      Err(e) => return Err("manifest production_sources[\{i}]: \{e}")
+    }
+    if is_blank_string(source_id) || map_has_true(seen_prod_ids, source_id) {
+      return Err("manifest duplicate or blank production source_id `\{source_id}`")
+    }
+    seen_prod_ids.set(source_id, true)
+    let target_path = match obj_get_str(m, "target_path") {
+      Ok(s) => s
+      Err(e) => return Err("manifest production_sources[\{i}]: \{e}")
+    }
+    if !is_safe_repo_relative_path(target_path) {
+      return Err(
+        "manifest production_sources[\{i}] unsafe target_path `\{target_path}`",
+      )
+    }
+    if is_fixture_path(target_path) {
+      return Err(
+        "manifest production_sources[\{i}] forbids fixture path `\{target_path}`; must pin a real production source file",
+      )
+    }
+    if map_has_true(seen_prod_paths, target_path) {
+      return Err(
+        "manifest duplicate production_sources target_path `\{target_path}`",
+      )
+    }
+    seen_prod_paths.set(target_path, true)
+    let expected_sha256 = match obj_get_str(m, "expected_sha256") {
+      Ok(s) => s
+      Err(e) => return Err("manifest production_sources[\{i}]: \{e}")
+    }
+    if !is_valid_sha256_hex(expected_sha256) ||
+      is_all_zero_hex(expected_sha256) {
+      return Err(
+        "manifest production_sources[\{i}] invalid or all-zero expected_sha256 `\{expected_sha256}`",
+      )
+    }
+    let covered_by_obligations = match parse_string_array(m, "covered_by_obligations") {
+      Ok(a) => a
+      Err(e) => return Err("manifest production_sources[\{i}]: \{e}")
+    }
+    if covered_by_obligations.length() == 0 {
+      return Err(
+        "manifest production_sources[\{i}] `covered_by_obligations` must not be empty",
+      )
+    }
+    for j = 0; j < covered_by_obligations.length(); j = j + 1 {
+      let ob_id = covered_by_obligations[j]
+      if is_blank_string(ob_id) || !map_has_true(seen_ids, ob_id) {
+        return Err(
+          "manifest production_sources[\{i}] references unknown obligation_id `\{ob_id}`",
+        )
+      }
+    }
+    let description = match m.get("description") {
+      Some(JStr(s)) => s
+      Some(_) =>
+        return Err("manifest production_sources[\{i}] non-string description")
+      None => ""
+    }
+    production_sources.push({
+      source_id,
+      target_path,
+      expected_sha256,
+      covered_by_obligations,
+      description,
+    })
+  }
+
+  Ok({
+    schema_version: schema,
+    positive_obligations,
+    negative_controls,
+    external_probes,
+    production_sources,
+  })
 }
 
 ///|
@@ -1772,8 +1904,234 @@ pub fn verify_receipt_bundle_against_manifest(
     }
   }
 
+  // Real production-source SHA-256 pinning check (Finding #14):
+  // Every pinned production file must exist on disk, must not be a fixture copy,
+  // and its live SHA-256 must match `expected_sha256` byte-for-byte.
+  if manifest.production_sources.length() == 0 {
+    return Err(
+      "manifest violation: `production_sources` must pin at least one real production file",
+    )
+  }
+  for i = 0; i < manifest.production_sources.length(); i = i + 1 {
+    let ps = manifest.production_sources[i]
+    if !is_safe_repo_relative_path(ps.target_path) ||
+      is_fixture_path(ps.target_path) {
+      return Err(
+        "manifest production_sources violation (`\{ps.source_id}`): invalid or fixture target_path `\{ps.target_path}`",
+      )
+    }
+    if !is_valid_sha256_hex(ps.expected_sha256) ||
+      is_all_zero_hex(ps.expected_sha256) {
+      return Err(
+        "manifest production_sources violation (`\{ps.source_id}`): invalid or all-zero expected_sha256",
+      )
+    }
+    let prod_disk_sha = match resolve_disk_sha256(ps.target_path) {
+      Ok(h) => h
+      Err(e) =>
+        return Err(
+          "manifest production_sources violation (`\{ps.source_id}` / `\{ps.target_path}`): disk read failed: \{e}",
+        )
+    }
+    if prod_disk_sha != ps.expected_sha256 {
+      return Err(
+        "manifest production_sources violation (`\{ps.source_id}` / `\{ps.target_path}`): disk sha256 `\{prod_disk_sha}` != manifest expected_sha256 `\{ps.expected_sha256}`",
+      )
+    }
+  }
+
   let verified_count = manifest.positive_obligations.length() +
     manifest.negative_controls.length() +
     manifest.external_probes.length()
-  Ok({ ..base, manifest_obligations_verified: verified_count })
+  Ok({
+    ..base,
+    manifest_obligations_verified: verified_count,
+    production_sources_verified: manifest.production_sources.length(),
+  })
+}
+
+///|
+fn write_int_array_json(sb : StringBuilder, xs : Array[Int]) -> Unit {
+  sb.write_char('[')
+  for i = 0; i < xs.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(xs[i].to_string())
+  }
+  sb.write_char(']')
+}
+
+///|
+fn write_string_array_json(sb : StringBuilder, xs : Array[String]) -> Unit {
+  sb.write_char('[')
+  for i = 0; i < xs.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    json_escape_into(sb, xs[i])
+  }
+  sb.write_char(']')
+}
+
+///|
+/// Serialize a `ReleaseManifest` deterministically as pretty-printed JSON.
+pub fn ReleaseManifest::to_pretty_json(
+  self : ReleaseManifest,
+  description : String,
+) -> String {
+  let sb = StringBuilder()
+  sb.write_string("{\n")
+  sb.write_string("  \"schema_version\": ")
+  json_escape_into(sb, self.schema_version)
+  sb.write_string(",\n")
+  if description.length() > 0 {
+    sb.write_string("  \"description\": ")
+    json_escape_into(sb, description)
+    sb.write_string(",\n")
+  }
+  sb.write_string("  \"positive_obligations\": [\n")
+  for i = 0; i < self.positive_obligations.length(); i = i + 1 {
+    let ob = self.positive_obligations[i]
+    sb.write_string("    {\n")
+    sb.write_string("      \"obligation_id\": ")
+    json_escape_into(sb, ob.obligation_id)
+    sb.write_string(",\n      \"target_path\": ")
+    json_escape_into(sb, ob.target_path)
+    sb.write_string(",\n      \"expected_target_sha256\": ")
+    json_escape_into(sb, ob.expected_target_sha256)
+    sb.write_string(",\n      \"target_symbol\": ")
+    json_escape_into(sb, ob.target_symbol)
+    sb.write_string(",\n      \"expected_theorem_type\": ")
+    json_escape_into(sb, ob.expected_theorem_type)
+    sb.write_string(",\n      \"lane\": ")
+    json_escape_into(sb, ob.lane.canonical_name())
+    sb.write_string(",\n      \"solver\": ")
+    json_escape_into(sb, ob.solver)
+    sb.write_string(",\n      \"secret_param_indices\": ")
+    write_int_array_json(sb, ob.secret_param_indices)
+    sb.write_string(",\n      \"required_property\": ")
+    json_escape_into(sb, ob.required_property)
+    sb.write_string(",\n      \"max_evidence_level\": ")
+    json_escape_into(sb, ob.max_evidence_level.canonical_name())
+    sb.write_string(",\n      \"require_zero_custom_axioms\": ")
+    sb.write_string(if ob.require_zero_custom_axioms { "true" } else { "false" })
+    sb.write_string(",\n      \"require_ir_only\": ")
+    sb.write_string(if ob.require_ir_only { "true" } else { "false" })
+    sb.write_string("\n    }")
+    if i + 1 < self.positive_obligations.length() {
+      sb.write_char(',')
+    }
+    sb.write_char('\n')
+  }
+  sb.write_string("  ],\n  \"negative_controls\": [\n")
+  for i = 0; i < self.negative_controls.length(); i = i + 1 {
+    let nc = self.negative_controls[i]
+    sb.write_string("    {\n")
+    sb.write_string("      \"obligation_id\": ")
+    json_escape_into(sb, nc.obligation_id)
+    sb.write_string(",\n      \"target_path\": ")
+    json_escape_into(sb, nc.target_path)
+    sb.write_string(",\n      \"expected_target_sha256\": ")
+    json_escape_into(sb, nc.expected_target_sha256)
+    sb.write_string(",\n      \"target_symbol\": ")
+    json_escape_into(sb, nc.target_symbol)
+    sb.write_string(",\n      \"lane\": ")
+    json_escape_into(sb, nc.lane.canonical_name())
+    sb.write_string(",\n      \"solver\": ")
+    json_escape_into(sb, nc.solver)
+    sb.write_string(",\n      \"secret_param_indices\": ")
+    write_int_array_json(sb, nc.secret_param_indices)
+    sb.write_string(",\n      \"required_property\": ")
+    json_escape_into(sb, nc.required_property)
+    sb.write_string(",\n      \"expected_status\": ")
+    json_escape_into(sb, nc.expected_status)
+    sb.write_string("\n    }")
+    if i + 1 < self.negative_controls.length() {
+      sb.write_char(',')
+    }
+    sb.write_char('\n')
+  }
+  sb.write_string("  ],\n  \"external_probes\": [\n")
+  for i = 0; i < self.external_probes.length(); i = i + 1 {
+    let ep = self.external_probes[i]
+    sb.write_string("    {\n")
+    sb.write_string("      \"obligation_id\": ")
+    json_escape_into(sb, ep.obligation_id)
+    sb.write_string(",\n      \"target_path\": ")
+    json_escape_into(sb, ep.target_path)
+    sb.write_string(",\n      \"expected_target_sha256\": ")
+    json_escape_into(sb, ep.expected_target_sha256)
+    sb.write_string(",\n      \"lane\": ")
+    json_escape_into(sb, ep.lane.canonical_name())
+    sb.write_string(",\n      \"max_evidence_level\": ")
+    json_escape_into(sb, ep.max_evidence_level.canonical_name())
+    sb.write_string("\n    }")
+    if i + 1 < self.external_probes.length() {
+      sb.write_char(',')
+    }
+    sb.write_char('\n')
+  }
+  sb.write_string("  ],\n  \"production_sources\": [\n")
+  for i = 0; i < self.production_sources.length(); i = i + 1 {
+    let ps = self.production_sources[i]
+    sb.write_string("    {\n")
+    sb.write_string("      \"source_id\": ")
+    json_escape_into(sb, ps.source_id)
+    sb.write_string(",\n      \"target_path\": ")
+    json_escape_into(sb, ps.target_path)
+    sb.write_string(",\n      \"expected_sha256\": ")
+    json_escape_into(sb, ps.expected_sha256)
+    sb.write_string(",\n      \"covered_by_obligations\": ")
+    write_string_array_json(sb, ps.covered_by_obligations)
+    sb.write_string(",\n      \"description\": ")
+    json_escape_into(sb, ps.description)
+    sb.write_string("\n    }")
+    if i + 1 < self.production_sources.length() {
+      sb.write_char(',')
+    }
+    sb.write_char('\n')
+  }
+  sb.write_string("  ]\n}\n")
+  sb.to_string()
+}
+
+///|
+/// Recompute ONLY `production_sources[*].expected_sha256` from live hashes while
+/// preserving every fixture obligation, negative control, and external probe pin verbatim.
+pub fn refresh_manifest_production_pins_json(
+  manifest_json : String,
+  resolve_disk_sha256 : (String) -> Result[String, String],
+) -> Result[(String, Array[ManifestProductionSource]), String] {
+  let manifest = match parse_release_manifest_json(manifest_json) {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let desc = match parse_json_strict(manifest_json) {
+    Ok(JObj(root)) =>
+      match root.get("description") {
+        Some(JStr(s)) => s
+        _ => ""
+      }
+    _ => ""
+  }
+  let updated : Array[ManifestProductionSource] = []
+  for i = 0; i < manifest.production_sources.length(); i = i + 1 {
+    let ps = manifest.production_sources[i]
+    let live_sha = match resolve_disk_sha256(ps.target_path) {
+      Ok(h) => h
+      Err(e) =>
+        return Err(
+          "refresh production pins failed for `\{ps.source_id}` (`\{ps.target_path}`): \{e}",
+        )
+    }
+    if !is_valid_sha256_hex(live_sha) || is_all_zero_hex(live_sha) {
+      return Err(
+        "refresh production pins got invalid sha256 `\{live_sha}` for `\{ps.target_path}`",
+      )
+    }
+    updated.push({ ..ps, expected_sha256: live_sha })
+  }
+  let new_manifest : ReleaseManifest = { ..manifest, production_sources: updated }
+  Ok((new_manifest.to_pretty_json(desc), updated))
 }

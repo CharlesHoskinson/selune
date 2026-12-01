@@ -1,6 +1,6 @@
 {
   "schema_version": "selune.formal_bridge.release_manifest.v1",
-  "description": "Independent release manifest pinning all 25 formal-bridge artifacts with exact expected_target_sha256 digests, exact Lean L3 expected_theorem_type propositions, properties, evidence caps, and live replay parameters outside the receipt.",
+  "description": "Independent release manifest pinning all 25 formal-bridge fixture artifacts (expected_target_sha256, Lean L3 expected_theorem_type, properties, evidence caps, live replay parameters) AND 5 real production cryptographic source files (production_sources[*].expected_sha256) outside the receipt.",
   "positive_obligations": [
     {
       "obligation_id": "SF-BV-CT-SELECT-U64",
@@ -302,6 +302,43 @@
       "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "bitwuzla",
       "max_evidence_level": "L2"
+    }
+  ],
+  "production_sources": [
+    {
+      "source_id": "PROD-CRYPTO-FE9",
+      "target_path": "libs/crypto_field/fe9.mbt",
+      "expected_sha256": "b8940c31833cc83bf6e19460d429c7425722c2fa08cfb792788d44a3e26b2b75",
+      "covered_by_obligations": ["SF-BV-FE9-LIMB29-BOUND", "SF-CT-FE9-EQ-MASK-Z3", "SF-CT-FE9-EQ-MASK-CVC5"],
+      "description": "Production Silverfire 9x29-bit nominal Fe9Secp256k1/Fe9P256 field arithmetic and CT lookup/mask primitives"
+    },
+    {
+      "source_id": "PROD-CRYPTO-MONT",
+      "target_path": "libs/crypto_field/mont.mbt",
+      "expected_sha256": "b9561fc0f8d885aa200a9c16981dbaa7c46a3d5fb6e5601e8b53604f699c56af",
+      "covered_by_obligations": ["SF-BV-ADC-U64", "SF-CT-ADC-U64-Z3", "SF-CT-ADC-U64-CVC5"],
+      "description": "Production 8x32-bit CIOS Montgomery multiplication and branchless borrow/reduction primitives"
+    },
+    {
+      "source_id": "PROD-CRYPTO-VERIFY",
+      "target_path": "libs/crypto_ecdsa/verify.mbt",
+      "expected_sha256": "792df6b554dc14177cb03059dcb0cd63a1078b7e49fd4cb115d3f8a766f9a12f",
+      "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "GEN-BV-CT-SELECT-U256"],
+      "description": "Production ECDSA verification pipeline (secp256k1 & P-256)"
+    },
+    {
+      "source_id": "PROD-CRYPTO-SIGN",
+      "target_path": "libs/crypto_ecdsa/sign.mbt",
+      "expected_sha256": "8c91e135e604d30924d19e6e5151868fc0822c5252f8307f3690eae10da9180d",
+      "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
+      "description": "Production ECDSA signing pipeline with custody journal and RFC 6979 retry loop"
+    },
+    {
+      "source_id": "PROD-CRYPTO-FFI-C",
+      "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "expected_sha256": "4b61d58818fc745afdbe80a71081292729a75adf35845ccb39c2c7484b3ee908",
+      "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
+      "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }
   ]
 }

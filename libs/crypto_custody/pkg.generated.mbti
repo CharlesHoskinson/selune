@@ -7,9 +7,15 @@ import {
 }
 
 // Values
+pub const JOURNAL_AUTO_COMPACT_THRESHOLD_BYTES : Int32 = 4194304
+
+pub const JOURNAL_MAX_CHAIN_HISTORY : Int32 = 32
+
 pub fn admit_colocation(ColocationProfile) -> Unit raise CustodyError
 
 pub fn canonicalize_nonce_hex(String) -> String raise CustodyError
+
+pub fn compute_key_material_fingerprint(Bytes) -> @agentic_crypto_types.Digest32
 
 pub fn compute_operation_intent_digest(@agentic_crypto_types.KeyOperation, String, Int64, @agentic_crypto_types.NonceIdentity?, Bytes) -> @agentic_crypto_types.Digest32 raise CustodyError
 
@@ -47,6 +53,20 @@ pub(all) struct ColocationProfile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CompactionSummary {
+  compaction_count : Int32
+  checkpoint_seq : UInt64
+  pruned_entries : Int32
+  pruned_nonces : Int32
+  pruned_chain_records : Int32
+  retained_entries : Int32
+  retained_nonces : Int32
+  retained_keys : Int32
+  retained_revocations : Int32
+  checkpoint_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CustodyCapability {
   SoftwareKeyUse
   Fido2Authorization(Fido2UserAuth)
@@ -57,7 +77,10 @@ pub(all) enum CustodyCapability {
 pub struct CustodyJournal {
   // private fields
 }
+pub fn CustodyJournal::checkpoint_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CustodyJournal::clone_snapshot(Self) -> Self
+pub fn CustodyJournal::compact(Self, max_settled_nonces? : Int32) -> CompactionSummary
+pub fn CustodyJournal::compaction_count(Self) -> Int32
 pub fn CustodyJournal::entries(Self) -> Array[JournalRecord]
 pub fn CustodyJournal::entry_count(Self) -> Int32
 pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
@@ -66,9 +89,14 @@ pub fn CustodyJournal::flush_to_sink(Self, &DurableJournalSink, key_id? : String
 pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
 pub fn CustodyJournal::import_framed_bytes(Bytes, Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
 pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
+pub fn CustodyJournal::is_physical_key_revoked(Self, String) -> Bool
+pub fn CustodyJournal::key_bindings(Self) -> Array[PersistedKeyBinding]
 pub fn CustodyJournal::key_metas(Self) -> Array[PersistedKeyMeta]
 pub fn CustodyJournal::lineage_id(Self) -> String
+pub fn CustodyJournal::lookup_key_binding(Self, String) -> PersistedKeyBinding?
+pub fn CustodyJournal::lookup_key_binding_by_physical_key(Self, String) -> Array[PersistedKeyBinding]
 pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
+pub fn CustodyJournal::lookup_key_meta_by_physical_key(Self, String) -> Array[PersistedKeyMeta]
 pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
 pub fn CustodyJournal::mark_rejected(Self, String, @agentic_crypto_types.ProtocolErrorCode, Bool) -> JournalRecord raise CustodyError
 pub fn CustodyJournal::mark_resolved(Self, String, @agentic_crypto_types.Digest32) -> JournalRecord raise CustodyError
@@ -81,10 +109,17 @@ pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
 pub fn CustodyJournal::reserved_nonces(Self) -> Array[ReservedNonceRecord]
 pub fn CustodyJournal::restore_from_sink(&DurableJournalSink, Bytes) -> Self raise CustodyError
 pub fn CustodyJournal::restore_snapshot(Self, Self) -> Unit
+pub fn CustodyJournal::revocation_count(Self) -> Int32
+pub fn CustodyJournal::revoke_physical_key(Self, String) -> Unit raise CustodyError
+pub fn CustodyJournal::revoked_physical_keys(Self) -> Array[String]
 pub fn CustodyJournal::seq(Self) -> Int64
 pub fn CustodyJournal::sequence_u64(Self) -> UInt64
+pub fn CustodyJournal::serialized_size_bytes(Self) -> Int32
+pub fn CustodyJournal::set_compaction_threshold(Self, Int32) -> Unit raise CustodyError
 pub fn CustodyJournal::unresolved_count(Self) -> Int32
 pub fn CustodyJournal::upsert_key_meta(Self, String, String, Int64, Bool) -> Unit
+pub fn CustodyJournal::upsert_key_meta_with_binding(Self, String, String, Int64, Bool, curve? : String?, public_key_hex? : String?, allow_prehashed? : Bool?) -> Unit raise CustodyError
+pub fn CustodyJournal::verify_key_reload_binding(Self, String, String, String, String, Bool) -> PersistedKeyBinding raise CustodyError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DurableAnchor {
@@ -110,6 +145,14 @@ pub fn ExclusiveShareRegistry::new() -> Self
 pub fn ExclusiveShareRegistry::verify_exclusive_share(Self, String, Int64, String, Int64, String, String) -> Unit raise CustodyError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExternalRollbackAnchor {
+  lineage_id : String
+  seq_no : UInt64
+  chain_head_sha256 : @agentic_crypto_types.Digest32
+  revocation_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Fido2UserAuth {
   rp_id : String
   credential_id : String
@@ -122,14 +165,19 @@ pub(all) struct Fido2UserAuth {
 pub struct FileJournalSink {
   // private fields
 }
+pub fn FileJournalSink::anchor_file_path(Self) -> String
 pub fn FileJournalSink::close(Self) -> Unit
 pub fn FileJournalSink::dir_path(Self) -> String
+pub fn FileJournalSink::fenced_reason(Self) -> String?
 pub fn FileJournalSink::high_water_sequence(Self) -> UInt64
+pub fn FileJournalSink::is_fenced(Self) -> Bool
 pub fn FileJournalSink::is_native_supported() -> Bool
 pub fn FileJournalSink::is_persistent_storage(Self) -> Bool
 pub fn FileJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn FileJournalSink::open(String) -> Self raise CustodyError
+pub fn FileJournalSink::open_with_anchor_path(String, String) -> Self raise CustodyError
 pub fn FileJournalSink::read_anchor(Self) -> Result[DurableAnchor?, CustodyError]
+pub fn FileJournalSink::read_external_anchor(Self) -> Result[ExternalRollbackAnchor?, CustodyError]
 pub impl DurableJournalSink for FileJournalSink
 
 #derive(Eq, @debug.Debug)
@@ -166,6 +214,7 @@ pub(all) struct JournalRecord {
   holder_epoch : Int64
   provider_id : String
   dispatched : Bool
+  reconciliation : ReconciliationAttribution?
 }
 
 #derive(Eq, @debug.Debug)
@@ -255,6 +304,17 @@ pub(all) struct OperationResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PersistedKeyBinding {
+  key_id : String
+  physical_key_hex : String
+  current_epoch : Int64
+  revoked : Bool
+  curve : String?
+  public_key_hex : String?
+  allow_prehashed : Bool?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PersistedKeyMeta {
   key_id : String
   physical_key_hex : String
@@ -308,6 +368,13 @@ pub(all) struct PublicJobState {
   job_id : String
   retries_used : Int32
   active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconciliationAttribution {
+  operator_id : String
+  fresh_recall_epoch : Int64
+  reason : String
 }
 
 #derive(Eq, @debug.Debug)

@@ -7,7 +7,7 @@
     },
     "spec": {
       "path": "openspec/changes/selune-ecdsa/specs/ecdsa/spec.md",
-      "sha256": "8c7dd39a8272e09f42414566eef582cee2d76be097292d6855840fe3532b1d9f"
+      "sha256": "54d36557c5bfacbd450677b7f9244a073574e1ad92b01c7e335f1a5179f7e007"
     },
     "matrix": {
       "path": "openspec/changes/selune-ecdsa/profile-matrix.md",
@@ -15,7 +15,7 @@
     },
     "qa": {
       "path": "openspec/changes/selune-ecdsa/qa-3roles.md",
-      "sha256": "da16960fd6daad614c655653a16eb365b8bb5164d28328f3bfc263c210117e2f"
+      "sha256": "48a6577be0d0ae20c1c9c329d5e4f1c75e508f5eb7acdb57548ea23c0beb6447"
     },
     "params": {
       "path": "openspec/changes/selune-ecdsa/curve-params.json",

@@ -100,7 +100,11 @@ test "Gap V2-2 / O3: canonical 10-verdict mapping and live run-checks runner (pa
       assert_eq(rep.checks[0].status, "passed")
       assert_eq(rep.checks[1].status, "passed")
       if host_which("bwrap") is Some(_) {
-        assert_true(rep.sandbox_policy.has_prefix("bwrap-unshare-all"))
+        if !rep.sandbox_policy.has_prefix("bwrap-unshare-all") {
+          fail(
+            "expected bwrap-unshare-all sandbox policy, got '\{rep.sandbox_policy}' (check0.stderr=\{rep.checks[0].stderr})",
+          )
+        }
       }
       assert_true(rep.checks[0].stdout.contains("check_ok"))
       assert_true(rep.checks[1].stdout.contains("test_ok"))

@@ -696,8 +696,8 @@ test "R2-F4 (Audit R2-B1 & R2-B2): zero unescaped markup across all 4 diagram fa
 
 ///|
 test "R3-B1-a..d (Critical R2-02 deterministic closure): canonical statement_digest + trusted_revision_digest binding and non-empty target_id enforcement" {
-  let sha_ecdsa_lean = digest32_from_hex("85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7").unwrap()
-  let sha_moonprove_rec = digest32_from_hex("eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553").unwrap()
+  let sha_ecdsa_lean = digest32_from_hex("eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d").unwrap()
+  let sha_moonprove_rec = digest32_from_hex("0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382").unwrap()
 
   // Positive control: ALL 8 shipped presets validate Ok under TrustedArtifactRegistry::repo_default()!
   let presets = match all_atlas_presets() {
@@ -913,7 +913,7 @@ test "R3-B1-a..d (Critical R2-02 deterministic closure): canonical statement_dig
       "",
       rcb_raw.binding.revision_digest,
       ev_l3_real.statement_digest,
-      "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7",
+      "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d",
       "spec/ecdsa_algebra_proofs.lean",
       "empty target",
     ) {

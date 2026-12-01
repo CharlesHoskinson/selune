@@ -196,16 +196,33 @@ test "ecdsa_secp256k1_fold_carry_bound_and_guards" {
   assert_eq(ecdsa_der_length_cursor_guard(200, 2, 128), (false, 2))
   assert_eq(ecdsa_der_length_cursor_guard(-1, 0, 1), (false, 0))
 
-  // 4-bit CT window lookup bound
-  for b = 0UL; b < 256UL; b = b + 1UL {
-    assert_eq(ecdsa_ct_lookup_window_bound(b, 16UL), (true, b & 15UL))
+  // Branchless 4-bit CT window lookup bound + mask select + 16-entry CT scan
+  let tbl : FixedArray[UInt64] = FixedArray::make(16, 0UL)
+  for d = 0; d < 16; d = d + 1 {
+    tbl[d] = 0xCAFE_0000_0000_0000UL | (d.to_uint64() * 0x1111UL + 7UL)
   }
-  assert_eq(ecdsa_ct_lookup_window_bound(255UL, 15UL), (false, 15UL))
+  for b = 0UL; b < 256UL; b = b + 1UL {
+    let b0 = b & 1UL
+    let b1 = (b >> 1) & 1UL
+    let b2 = (b >> 2) & 1UL
+    let b3 = (b >> 3) & 1UL
+    let nib = ecdsa_ct_nibble_extract_mask(b, 0)
+    assert_eq(ecdsa_ct_lookup_window_bound(b0, b1, b2, b3, 16UL), (true, nib))
+    assert_eq(ecdsa_ct_comb_window_mask_lookup(b, tbl), tbl[nib.to_int()])
+  }
+  assert_eq(ecdsa_ct_lookup_window_bound(1UL, 1UL, 1UL, 1UL, 15UL), (false, 15UL))
+  assert_eq(ecdsa_ct_mask_select_u64(1UL, 0xFFFF_FFFF_FFFF_FFFFUL, 42UL), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(ecdsa_ct_mask_select_u64(0UL, 0xFFFF_FFFF_FFFF_FFFFUL, 42UL), 42UL)
+  assert_eq(ecdsa_ct_mask_select_u64(1UL, 0UL, 0xFFFF_FFFF_FFFF_FFFFUL), 0UL)
+  assert_eq(ecdsa_ct_mask_select_u64(0UL, 0UL, 0xFFFF_FFFF_FFFF_FFFFUL), 0xFFFF_FFFF_FFFF_FFFFUL)
 
-  // RFC 6979 retry-index ceiling fence
+  // RFC 6979 inclusive retry-index ceiling fence (`0 <= retry_idx <= max_retries`)
+  assert_eq(ecdsa_retry_idx_fence_guard(0L, 0L), (true, 1L))
+  assert_eq(ecdsa_retry_idx_fence_guard(1L, 0L), (false, 1L))
   assert_eq(ecdsa_retry_idx_fence_guard(0L, 64L), (true, 1L))
   assert_eq(ecdsa_retry_idx_fence_guard(63L, 64L), (true, 64L))
-  assert_eq(ecdsa_retry_idx_fence_guard(64L, 64L), (false, 64L))
+  assert_eq(ecdsa_retry_idx_fence_guard(64L, 64L), (true, 65L))
+  assert_eq(ecdsa_retry_idx_fence_guard(65L, 64L), (false, 65L))
   assert_eq(ecdsa_retry_idx_fence_guard(-1L, 64L), (false, -1L))
   assert_eq(ecdsa_retry_idx_fence_guard(0L, i64_max), (false, 0L))
 }

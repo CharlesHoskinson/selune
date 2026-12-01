@@ -423,14 +423,15 @@ pub fn ProjectivePointP256::double(
 // ============================================================================
 
 ///|
-/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`).
+/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`, Bone 5a).
+/// Consumes `SecretScalarP256` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// Uses 12 complete RCB Alg 6 doublings + 64 unconditional 15-entry CT linear scans +
-/// 64 complete RCB Alg 5 mixed additions + branchless `fe9_ct_select`: zero secret branches,
+/// 64 complete RCB Alg 5 mixed additions + branchless `fe9_p256_ct_select`: zero secret branches,
 /// zero secret array indexing, zero `udiv`/`sdiv`, zero allocations inside the loop.
 pub fn scalar_mul_base_ct_p256(
   k : @field.SecretScalarP256,
 ) -> ProjectivePointP256 {
-  p256_scalar_mul_base_comb_ct(k.to_nonzero_for_signing().to_u256())
+  p256_scalar_mul_base_comb_ct(k)
 }
 
 ///|
@@ -473,9 +474,9 @@ pub fn verify_linear_comb_p256(
   q : AffinePointP256,
 ) -> ProjectivePointP256 {
   let ws = P256Ws::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_p256_zero()
+  let ry = @field.fe9_p256_zero()
+  let rz = @field.fe9_p256_zero()
   p256_verify_linear_comb_jac(u1, u2, q, rx, ry, rz, ws)
   p256_jac_to_projective(rx, ry, rz, ws)
 }

@@ -1831,7 +1831,7 @@ test "SCJ-002/007/008: engine_world_hash preserves Confirm2 SLNEXTRA wire hash o
 }
 
 ///|
-test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapshots and backups load, migrate hash, and reject tampered hashes" {
+test "R2-01 / N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapshots and backups load, migrate hash, and reject tampered hashes" {
   // 1. Seed 42: exact v0.2.0 (2aa69a7) single-pass world_hash MUST equal 15857381855850969916
   //    while current per-chunk-folded hash equals 17823272070858958795.
   let _ = mc_init(42)
@@ -1950,8 +1950,8 @@ test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapsho
 }
 
 ///|
-test "SOL-R1-04: WorldGenStepper matches World::generate bit-for-bit across all 49 chunks" {
-  // Hardcoded golden hashes pinned to pre-stepper Round 4 (`0a8b714`) world generation (`Fable R5-3`).
+test "R1-04: WorldGenStepper matches World::generate bit-for-bit across all 49 chunks" {
+  // Hardcoded golden hashes pinned to pre-stepper Round 4 (`0a8b714`) world generation (`R5-3`).
   let golden : Array[(UInt64, UInt64, UInt64, UInt64, UInt64)] = [
     (
       42UL,
@@ -1994,7 +1994,7 @@ test "SOL-R1-04: WorldGenStepper matches World::generate bit-for-bit across all 
 }
 
 ///|
-test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirty saves, and mid-yield voxel edit + durable commit + exact reload" {
+test "R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirty saves, and mid-yield voxel edit + durable commit + exact reload" {
   let port = @idb.MockIndexedDbPort::new()
   let store = open_mock_store_unwrap(port)
   let prev_store = idb_store.val
@@ -2160,7 +2160,7 @@ test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirt
   }
   assert_eq(rev4, 4)
   assert_true(last_autosave_edited_during_prep.val)
-  // SOL-R7-02: rev 4 ITSELF MUST be hash-consistent and reloadable BEFORE any follow-up save!
+  // R7-02: rev 4 ITSELF MUST be hash-consistent and reloadable BEFORE any follow-up save!
   let loaded4 = match load_world_sync(store, wid) {
     Ok(l) => l
     Err(_) => abort("expected reload of intermediate rev 4 before follow-up save")
@@ -2171,7 +2171,7 @@ test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirt
       let h4 = engine_world_hash(st4).to_string()
       assert_true(matches_engine_world_hash(st4, loaded4.snapshot.meta.world_hash, h4))
     }
-    None => abort("SOL-R7-02: intermediate rev 4 snapshot failed decode")
+    None => abort("R7-02: intermediate rev 4 snapshot failed decode")
   }
   // Chunk 0 MUST remain marked uncommitted so the mid-yield edit is NOT lost!
   assert_true(has_uncommitted_dirty_chunks(st))
@@ -2224,7 +2224,7 @@ test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirt
 }
 
 ///|
-test "SOL-R7-02: mid-chunk-slice prefix voxel edit produces hash-consistent reloadable rev 1 without follow-up save" {
+test "R7-02: mid-chunk-slice prefix voxel edit produces hash-consistent reloadable rev 1 without follow-up save" {
   let port = @idb.MockIndexedDbPort::new()
   let store = open_mock_store_unwrap(port)
   let prev_store = idb_store.val
@@ -2293,7 +2293,7 @@ test "SOL-R7-02: mid-chunk-slice prefix voxel edit produces hash-consistent relo
   raf_queue.clear()
   let committed_rev1 = match rev1_outcome.val {
     Some(Ok(out)) => out.committed_rev
-    _ => abort("SOL-R7-02: expected first revision commit to succeed")
+    _ => abort("R7-02: expected first revision commit to succeed")
   }
   assert_eq(committed_rev1, 1)
 
@@ -2301,12 +2301,12 @@ test "SOL-R7-02: mid-chunk-slice prefix voxel edit produces hash-consistent relo
   let _ = mc_init(7070)
   let loaded1 = match load_world_sync(store, wid) {
     Ok(l) => l
-    Err(_) => abort("SOL-R7-02: expected rev 1 load from mock store to succeed")
+    Err(_) => abort("R7-02: expected rev 1 load from mock store to succeed")
   }
   assert_eq(loaded1.snapshot.meta.rev, 1)
   match apply_world_snapshot_to_engine(loaded1.snapshot) {
     Ok(h) => assert_eq(h.to_string(), loaded1.snapshot.meta.world_hash)
-    Err(e) => fail("SOL-R7-02: rev 1 failed hash validation on reload: " + e)
+    Err(e) => fail("R7-02: rev 1 failed hash validation on reload: " + e)
   }
   let reloaded = get_or_init_state()
   assert_eq(reloaded.world.get_block(4, 20, 4), @world.BLOCK_MARBLE)

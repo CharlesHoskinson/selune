@@ -6,15 +6,27 @@ import {
 }
 
 // Values
+pub const EXPECTED_SFMT_MAGIC : UInt32 = 0x53464D54
+
+pub const EXPECTED_SF_ABI_VERSION : UInt32 = 0x00010000
+
 pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
+
+pub fn check_abi_parity(Array[AbiSurface]) -> Array[Finding]
 
 pub fn check_ai_attribution_lines(String, String, PolicyConfig) -> Array[Finding]
 
+pub fn check_collection_integrity(CollectionStatus) -> Array[Finding]
+
 pub fn check_crypto_checklist(Bool, Bool, String) -> Array[Finding]
+
+pub fn check_crypto_unsafe_api(String, String) -> Array[Finding]
 
 pub fn check_host_safety(HostSnapshot, PolicyConfig) -> Array[Finding]
 
 pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
+
+pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
 
@@ -23,6 +35,16 @@ pub fn decode_ascii_codes(Array[Int32]) -> String
 pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
 
 pub fn gate_exit_code(TickReport, Bool) -> Int32
+
+pub fn is_binary_asset_path(String, PolicyConfig) -> Bool
+
+pub fn is_cli_adapter_infra_path(String, PolicyConfig) -> Bool
+
+pub fn is_openspec_receipt_path(String) -> Bool
+
+pub fn is_strict_deliverable_path(String, PolicyConfig) -> Bool
+
+pub fn is_valid_json_object(String) -> Bool
 
 pub fn parse_mars_file(String, String) -> MarsFileSummary
 
@@ -49,6 +71,25 @@ pub fn sha256_utf8_hex(String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiSurface {
+  path : String
+  kind : String
+  exists : Bool
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CollectionStatus {
+  walk_truncated : Bool
+  walk_depth_capped : Bool
+  walk_io_error : Bool
+  truncated_reads : Array[String]
+  failed_reads : Array[String]
+  host_probe_errors : Array[String]
+}
+pub fn CollectionStatus::clean() -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Finding {
   id : String
@@ -118,8 +159,18 @@ pub(all) struct PolicyConfig {
   max_worktrees : Int32
   ignored_py_prefixes : Array[String]
   excluded_attr_prefixes : Array[String]
+  cli_adapter_attr_prefixes : Array[String]
+  strict_deliverable_prefixes : Array[String]
+  binary_asset_extensions : Array[String]
 }
 pub fn PolicyConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptEntry {
+  path : String
+  exists : Bool
+  content : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Severity {

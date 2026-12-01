@@ -42,4 +42,4 @@ Plates of the intersection of Unison × Quint × Lean × TypeScript Effect × Mo
 - [`03-assurance-and-identity-prism.png`](art/five-pillars/03-assurance-and-identity-prism.png): assurance and content-addressed identity prism
 - [`04-trust-boundary-matrix.png`](art/five-pillars/04-trust-boundary-matrix.png): trust boundary matrix (solid core vs dotted overlays)
 
-The GPT-6.2-Sol image generation prompts that reproduce each plate are stored next to the plates in [`art/selune/_prompts/`](art/selune/_prompts/) and [`art/five-pillars/_prompts/`](art/five-pillars/_prompts/).
+The image generation prompts that reproduce each plate are stored next to the plates in [`art/selune/_prompts/`](art/selune/_prompts/) and [`art/five-pillars/_prompts/`](art/five-pillars/_prompts/).

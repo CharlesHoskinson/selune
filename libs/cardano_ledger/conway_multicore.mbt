@@ -780,26 +780,39 @@ pub fn eval_conway_precheck_item(item : Bytes) -> Bytes {
   }
   for i = 0; i < cip_checks.length(); i = i + 1 {
     let (_sh, pk, dg, sg, inv) = cip_checks[i]
-    match @ecdsa.verify_secp256k1_cip49(pk, dg, sg) {
-      @ecdsa.Cip49VerifyOutcome::MalformedInputError(_, detail) =>
+    match @ecdsa.verify_secp256k1_cip49_typed(pk, dg, sg) {
+      @ecdsa.Cip49TypedOutcome::MalformedInputError(detail) =>
         if is_phase2_valid {
           return encode_verdict_frame(
             PRECHECK_STATUS_CIP49_ABORT_MALFORMED,
-            "MalformedInputError:" + detail,
+            "MalformedInputError:" + detail.reason_code(),
             item_digest,
           )
         }
-      @ecdsa.Cip49VerifyOutcome::InvalidSignature(reason) => {
-        let script_ok = inv
-        if !script_ok && is_phase2_valid {
-          return encode_verdict_frame(
-            PRECHECK_STATUS_CIP49_FALSE,
-            "InvalidSignature:" + reason,
-            item_digest,
-          )
+      @ecdsa.Cip49TypedOutcome::InvalidSignature(reason) =>
+        match reason {
+          // Defense-in-depth: per libsecp256k1 parse_compact & Plutus builtins3.tex,
+          // r >= n or s >= n is ALWAYS a Phase-2 evaluation error (never catchable False).
+          @ecdsa.EcdsaRejectReason::OutOfRangeComponent =>
+            if is_phase2_valid {
+              return encode_verdict_frame(
+                PRECHECK_STATUS_CIP49_ABORT_MALFORMED,
+                "MalformedInputError:MalformedSig64",
+                item_digest,
+              )
+            }
+          _ => {
+            let script_ok = inv
+            if !script_ok && is_phase2_valid {
+              return encode_verdict_frame(
+                PRECHECK_STATUS_CIP49_FALSE,
+                "InvalidSignature:" + reason.reason_code(),
+                item_digest,
+              )
+            }
+          }
         }
-      }
-      @ecdsa.Cip49VerifyOutcome::Valid => {
+      @ecdsa.Cip49TypedOutcome::Valid => {
         let script_ok = !inv
         if !script_ok && is_phase2_valid {
           return encode_verdict_frame(

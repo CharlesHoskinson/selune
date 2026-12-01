@@ -73,4 +73,14 @@ In the interactive Grok TUI:
 /workflow runs
 ```
 
-Grok discovers project workflows from `.grok/workflows/*.rhai` using `meta.name`, so keep the filename `selune_verify.rhai` aligned with `meta.name = "selune_verify"`.
+Grok discovers project workflows from `.grok/workflows/*.rhai` using `meta.name`, so keep the filename `selune_verify.rhai` aligned with `meta.name = "selune_verify"`. In a Selûne checkout, `selune_verify.rhai` runs `./bin/selune doctor --json`, `./bin/selune test`, `./bin/selune mars self-test`, `./bin/selune warden gate`, `./bin/selune hygiene`, and `./bin/selune wiki lint` in read-only mode.
+
+## Warden & pre-commit hygiene gates
+
+Keep `.grok/hooks/selune-guard.json` `PreToolUse` focused on `./scripts/selune-guard-held-out.sh` (`< 15s`). Before committing from `selune-builder` or signing off from `selune-auditor`, run:
+
+```bash
+./bin/selune mbti-refresh --dry-run   # Refresh stale pkg.generated.mbti packages only
+./bin/selune warden gate              # Fail-closed Warden gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                  # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
+```

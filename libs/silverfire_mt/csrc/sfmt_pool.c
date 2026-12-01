@@ -24,13 +24,11 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef __linux__
-#include <sys/prctl.h>
-#endif
 
 #define SFMT_MAX_PATH 1024
 #define SFMT_MAX_POLL_FDS 64
 #define SFMT_WORKER_FD 3
+#define SFMT_EXEC_STAGE_FD 4
 #if defined(__GNUC__) || defined(__clang__)
 #define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
 #else
@@ -66,7 +64,7 @@ SFMT_PARENT_SEC int32_t sfmt_install_eintr_trap(void) {
 
 SFMT_PARENT_SEC int32_t sfmt_eintr_trap_hits(void) { return (int32_t)g_sfmt_eintr_hits; }
 SFMT_PARENT_SEC int32_t sfmt_getpid(void) { return (int32_t)getpid(); }
-SFMT_PARENT_SEC int32_t sfmt_close_fd(int32_t fd) { return (fd >= 0 && close(fd) != 0) ? -1 : 0; }
+int32_t sfmt_close_fd(int32_t fd) { return (fd >= 0 && close(fd) != 0) ? -1 : 0; }
 SFMT_PARENT_SEC int32_t sfmt_pid_is_alive(int32_t pid) {
   return (pid > 0 && (kill((pid_t)pid, 0) == 0 || errno == EPERM)) ? 1 : 0;
 }
@@ -83,9 +81,12 @@ int32_t sfmt_worker_bootstrap(int32_t expected_ppid) {
   sigemptyset(&sa.sa_mask);
   (void)sigaction(SIGPIPE, &sa, NULL);
   (void)setrlimit(RLIMIT_CORE, &rl);
-#ifdef __linux__
-  if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0) _exit(1);
-#endif
+  /* Do NOT install PR_SET_PDEATHSIG: on Linux it fires when the spawning
+   * *thread* exits rather than when the parent process exits, killing live
+   * workers owned by a multithreaded host after an opening thread terminates.
+   * Worker lifetime relies on SOCK_CLOEXEC AF_UNIX socketpair EOF when the
+   * parent process exits (or closes the pool) plus the startup getppid()
+   * orphan check below (which tracks the parent process TGID, not TID). */
   if (expected_ppid > 0 && (int32_t)getppid() != expected_ppid) _exit(1);
   return (int32_t)getpid();
 }
@@ -100,6 +101,34 @@ static int sfmt_copy_abs_path(const uint8_t *buf, int32_t len, char out[SFMT_MAX
   return 0;
 }
 
+int32_t sfmt_open_exec_fd(const uint8_t *bin_path, int32_t bin_len) {
+  char path[SFMT_MAX_PATH];
+  struct stat st;
+  if (sfmt_copy_abs_path(bin_path, bin_len, path) != 0) return -EINVAL;
+  int fd;
+  do { fd = open(path, O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+  if (fd < 0) return -(errno ? errno : ENOENT);
+  if (fstat(fd, &st) != 0) {
+    int saved = errno;
+    close(fd);
+    return -(saved ? saved : EIO);
+  }
+  if (!S_ISREG(st.st_mode) || st.st_size <= 0 ||
+      (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
+    close(fd);
+    return -EACCES;
+  }
+  return (int32_t)fd;
+}
+
+int32_t sfmt_read_fd_chunk(
+    int32_t fd, int64_t offset, uint8_t *out_buf, int32_t cap) {
+  if (fd < 0 || !out_buf || cap <= 0 || offset < 0) return -EINVAL;
+  ssize_t n;
+  do { n = pread(fd, out_buf, (size_t)cap, (off_t)offset); } while (n < 0 && errno == EINTR);
+  return n < 0 ? -(errno ? errno : EIO) : (int32_t)n;
+}
+
 int32_t sfmt_read_file_chunk(
     const uint8_t *path_bytes, int32_t path_len, int64_t offset,
     uint8_t *out_buf, int32_t cap) {
@@ -107,29 +136,28 @@ int32_t sfmt_read_file_chunk(
   if (!out_buf || cap <= 0 || offset < 0 || sfmt_copy_abs_path(path_bytes, path_len, path) != 0) {
     return -EINVAL;
   }
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  int fd;
+  do { fd = open(path, O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
   if (fd < 0) return -(errno ? errno : ENOENT);
-  ssize_t n;
-  do { n = pread(fd, out_buf, (size_t)cap, (off_t)offset); } while (n < 0 && errno == EINTR);
-  int saved = errno;
+  int32_t n = sfmt_read_fd_chunk((int32_t)fd, offset, out_buf, cap);
   close(fd);
-  return n < 0 ? -(saved ? saved : EIO) : (int32_t)n;
+  return n;
 }
 
-SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
-    const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
+    int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid) {
   char path[SFMT_MAX_PATH], wid_buf[32], ppid_buf[32], fd_buf[16];
   char *envp[2], *argv[8];
   struct stat st;
   struct sigaction chld_act;
-  int sv[2] = {-1, -1}, fa_init = 0, attr_init = 0, rc = -1;
+  int sv[2] = {-1, -1}, dup_exec = -1, fa_init = 0, attr_init = 0, rc = -1;
   posix_spawn_file_actions_t fa;
   posix_spawnattr_t attr;
   sigset_t empty_mask, def_sigs;
   pid_t child = -1;
 
-  if (!out_fd || !out_pid || worker_id < 0) return -EINVAL;
+  if (exec_fd < 0 || !out_fd || !out_pid || worker_id < 0) return -EINVAL;
   *out_fd = -1; *out_pid = -1;
   /* Refuse spawn if host ignores SIGCHLD / SA_NOCLDWAIT (PID reuse hazard). */
   if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
@@ -137,24 +165,52 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
     return -EPERM;
   }
   if (sfmt_copy_abs_path(bin_path, bin_len, path) != 0) return -EINVAL;
-  if (stat(path, &st) != 0) return -(errno ? errno : ENOENT);
-  if (!S_ISREG(st.st_mode)) return -EACCES;
-  if (access(path, X_OK) != 0) return -(errno ? errno : EACCES);
+  if (fstat(exec_fd, &st) != 0) return -(errno ? errno : EBADF);
+  if (!S_ISREG(st.st_mode) || st.st_size <= 0 ||
+      (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
+    return -EACCES;
+  }
   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) != 0) {
     return -(errno ? errno : EIO);
   }
-  if (sv[1] <= SFMT_WORKER_FD) {
-    int moved = fcntl(sv[1], F_DUPFD_CLOEXEC, SFMT_WORKER_FD + 1);
+#ifdef __linux__
+  const int min_stage_fd = SFMT_EXEC_STAGE_FD + 1;
+#else
+  const int min_stage_fd = SFMT_WORKER_FD + 1;
+#endif
+  if (sv[1] < min_stage_fd) {
+    int moved = fcntl(sv[1], F_DUPFD_CLOEXEC, min_stage_fd);
     if (moved < 0) { rc = -(errno ? errno : EMFILE); goto fail; }
     close(sv[1]); sv[1] = moved;
   }
+#ifdef __linux__
+  int use_exec_fd = exec_fd;
+  if (use_exec_fd < min_stage_fd) {
+    dup_exec = fcntl(exec_fd, F_DUPFD_CLOEXEC, min_stage_fd);
+    if (dup_exec < 0) { rc = -(errno ? errno : EMFILE); goto fail; }
+    use_exec_fd = dup_exec;
+  }
+  char proc_src[64], proc_stage[64];
+  snprintf(proc_src, sizeof(proc_src), "/proc/self/fd/%d", use_exec_fd);
+  snprintf(proc_stage, sizeof(proc_stage), "/proc/self/fd/%d", SFMT_EXEC_STAGE_FD);
+#endif
   if (posix_spawn_file_actions_init(&fa) != 0) { rc = -ENOMEM; goto fail; }
   fa_init = 1;
   if (posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0) != 0 ||
       posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0) != 0 ||
       posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0) != 0 ||
       posix_spawn_file_actions_adddup2(&fa, sv[1], SFMT_WORKER_FD) != 0 ||
-      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_WORKER_FD + 1) != 0) {
+#ifdef __linux__
+      /* Stage the pinned executable inode onto FD 4 with O_CLOEXEC, then closefrom(5).
+       * Because FDs 0..3 are open, addopen(4, ...) opens directly at FD 4 (preserving
+       * O_CLOEXEC), and execve("/proc/self/fd/4") executes the exact hashed inode
+       * with zero path TOCTOU and zero leaked FDs! */
+      posix_spawn_file_actions_addopen(&fa, SFMT_EXEC_STAGE_FD, proc_src, O_RDONLY | O_CLOEXEC, 0) != 0 ||
+      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_EXEC_STAGE_FD + 1) != 0
+#else
+      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_WORKER_FD + 1) != 0
+#endif
+  ) {
     rc = -EINVAL; goto fail;
   }
   if (posix_spawnattr_init(&attr) != 0) { rc = -ENOMEM; goto fail; }
@@ -177,10 +233,15 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
   argv[5] = "--ppid"; argv[6] = ppid_buf; argv[7] = NULL;
   envp[0] = "LC_ALL=C"; envp[1] = NULL;
 
+#ifdef __linux__
+  rc = posix_spawn(&child, proc_stage, &fa, &attr, argv, envp);
+#else
   rc = posix_spawn(&child, path, &fa, &attr, argv, envp);
+#endif
   if (rc != 0) { rc = -rc; goto fail; }
   posix_spawnattr_destroy(&attr);
   posix_spawn_file_actions_destroy(&fa);
+  if (dup_exec >= 0) close(dup_exec);
   close(sv[1]);
   *out_fd = sv[0]; *out_pid = (int32_t)child;
   return 0;
@@ -188,8 +249,27 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
 fail:
   if (attr_init) posix_spawnattr_destroy(&attr);
   if (fa_init) posix_spawn_file_actions_destroy(&fa);
+  if (dup_exec >= 0) close(dup_exec);
   if (sv[0] >= 0) close(sv[0]);
   if (sv[1] >= 0) close(sv[1]);
+  return rc;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
+    const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid) {
+  if (!out_fd || !out_pid || worker_id < 0) return -EINVAL;
+  *out_fd = -1; *out_pid = -1;
+  struct sigaction chld_act;
+  if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
+      (chld_act.sa_handler == SIG_IGN || (chld_act.sa_flags & SA_NOCLDWAIT))) {
+    return -EPERM;
+  }
+  int32_t exec_fd = sfmt_open_exec_fd(bin_path, bin_len);
+  if (exec_fd < 0) return exec_fd;
+  int32_t rc = sfmt_spawn_worker_fd(
+      exec_fd, bin_path, bin_len, worker_id, pgid_hint, out_fd, out_pid);
+  close(exec_fd);
   return rc;
 }
 

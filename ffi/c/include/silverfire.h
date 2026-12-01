@@ -54,6 +54,7 @@ typedef int32_t sf_status_t;
 #define SF_ERR_SPAWN_FAILED         ((sf_status_t)-8)
 #define SF_ERR_HANDSHAKE_MISMATCH   ((sf_status_t)-9)
 #define SF_ERR_CANCELLED            ((sf_status_t)-10)
+#define SF_ERR_FORKED               ((sf_status_t)-11)
 
 /* Fixed-width per-item cryptographic verification outcomes (int32_t). */
 typedef int32_t sf_verify_outcome_t;
@@ -83,9 +84,10 @@ typedef uint32_t sf_profile_t;
 #define SF_MAX_WORKERS          32U
 #define SF_DEFAULT_CHUNK_SIZE   16U
 #define SF_MAX_CHUNK_SIZE       256U
-#define SF_MAX_FRAME_BYTES      4194304U
-#define SF_MAX_BATCH_ITEMS      65536U
-#define SF_DEFAULT_DEADLINE_MS  30000U
+#define SF_MAX_FRAME_BYTES            4194304U
+#define SF_MAX_BATCH_ITEMS            65536U
+#define SF_MAX_AGGREGATE_BATCH_BYTES  (64U * 1024U * 1024U)
+#define SF_DEFAULT_DEADLINE_MS        30000U
 
 /* ========================================================================= */
 /* Opaque Handle Types                                                       */
@@ -225,6 +227,14 @@ static inline sf_abi_layout_info_t sf_abi_layout_local(void) {
 /*   security trust anchor is the operator-pinned worker_bin_path.           */
 /* - Handles are generation-tagged opaque tokens; stale handles after close  */
 /*   and slot reuse always return SF_ERR_CLOSED and never alias new owners.  */
+/* - Fork/exec contract: all worker sockets, pipes, exec FDs, and process    */
+/*   handles carry O_CLOEXEC/SOCK_CLOEXEC. Context and pool handles are      */
+/*   bound to the creating process PID; using or closing an inherited handle */
+/*   in a forked child fails closed with SF_ERR_FORKED without acquiring     */
+/*   parent locks or touching parent worker sockets or PIDs.                 */
+/* - Thread-exit contract: workers are spawned by a context-owned supervisor */
+/*   thread whose lifetime spans the context, so the thread that opens a     */
+/*   context or pool may exit while other threads continue using it safely.  */
 /* ========================================================================= */
 
 /* 1. Return packed major/minor ABI version (SF_ABI_VERSION). */

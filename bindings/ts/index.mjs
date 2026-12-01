@@ -1,16 +1,16 @@
 // @silverfire/crypto — Zero-Dependency Typed Public Verification & Safe Multicore ESM SDK
-// Wraps compiled Silverfire ECDSA (`site/ecdsa-lab/ecdsa_mbt.mjs`) and the
-// WasmGC/JS safe multicore pool (`libs/silverfire_mt_web/host/mt_pool.mjs`).
+// Self-contained package bundling compiled Silverfire ECDSA (`./runtime/ecdsa_mbt.mjs`)
+// and the WasmGC/JS safe multicore pool (`./runtime/mt_web/host/mt_pool.mjs`).
 // Public verification ONLY: `SF_CAP_CUSTODY_SIGN` is statically omitted on Web/JS.
 
-import { ecdsa_verify_profile } from "../../site/ecdsa-lab/ecdsa_mbt.mjs";
+import { ecdsa_verify_profile } from "./runtime/ecdsa_mbt.mjs";
 import {
   MtBatchError,
   MtOpKind,
   MtWebPool,
   bytesToHex,
   loadMoonBitKernel,
-} from "../../libs/silverfire_mt_web/host/mt_pool.mjs";
+} from "./runtime/mt_web/host/mt_pool.mjs";
 
 export const SF_ABI_MAJOR = 1;
 export const SF_ABI_MINOR = 0;
@@ -228,7 +228,7 @@ export function verifyEcdsaBitcoinDer(publicKey, digest32, derSignature) {
 export function verifyEcdsaSecp256k1Der(publicKey, digest32, derSignature) {
   return parseProfileResult(
     ecdsa_verify_profile(
-      "Secp256k1Der",
+      "Secp256k1BitcoinDer",
       normalizeHexArg(publicKey),
       normalizeHexArg(digest32),
       normalizeHexArg(derSignature),
@@ -318,6 +318,10 @@ export async function openMtPool(config = {}) {
       runtime: config.runtime,
       wasmUrl: config.wasmUrl,
       jsModuleUrl: config.jsModuleUrl,
+      expectedBuildDigest: config.expectedBuildDigest,
+      expectedTableDigest: config.expectedTableDigest,
+      expectedArtifactDigest: config.expectedArtifactDigest,
+      expectedVerifierDigest: config.expectedVerifierDigest,
       verifyModuleUrl,
       verifyExportName: config.verifyExportName ?? "verifyItem",
     });
@@ -337,6 +341,18 @@ export async function openMtPool(config = {}) {
       },
       get closed() {
         return inner.closed;
+      },
+      get buildDigest() {
+        return inner.buildDigest;
+      },
+      get artifactDigest() {
+        return inner.artifactDigest;
+      },
+      get tableDigest() {
+        return inner.tableDigest;
+      },
+      get verifierDigest() {
+        return inner.verifierDigest;
       },
       async runBatch(opKind, items, options = {}) {
         try {
@@ -359,8 +375,12 @@ export async function openMtPool(config = {}) {
           throw mapMtError(err);
         }
       },
-      cancelActiveBatch() {
-        inner.cancelActiveBatch();
+      async cancelActiveBatch() {
+        try {
+          await inner.cancelActiveBatch();
+        } catch (err) {
+          throw mapMtError(err);
+        }
       },
       async close() {
         await inner.close();

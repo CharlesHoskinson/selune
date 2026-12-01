@@ -27,7 +27,7 @@ import Std
   3. `p256_solinas_word_identity` + `p256_solinas_16word_matrix_sound`:
      exact FIPS 186-4 `2^256 ≡ 2^224 - 2^192 - 2^96 + 1 (mod p_256)`, all 7 higher
      word-power foldings `2^288 .. 2^480 (mod p_256)`, and the full 16-word linear
-     column-sum matrix congruence matching `libs/crypto_field/fe9.mbt:1299-1328`.
+     column-sum matrix congruence matching `libs/crypto_field/fe9.mbt:1660-1689`.
   4. `mont_p256_constants_valid`, `mont_redc_sound`, `mont_cios_mac32_tight_bound`:
      exact `P-256` field Montgomery constants (`R mod p`, `R^2 mod p`, `-p^{-1} mod 2^64`)
      and general Montgomery REDC soundness (`mont_redc(t) * R ≡ t (mod p)`,
@@ -202,7 +202,7 @@ theorem secp256k1_fe9_fold261_stage2_no_u64_overflow
 
 /-- Exact FIPS 186-4 §D.2.3 `P-256` Solinas base identity (`2^256`) and all 7 higher
     32-bit word powers (`2^288 .. 2^480`) matching the column coefficients of `c8 .. c15`
-    in `libs/crypto_field/fe9.mbt:1299-1328`. -/
+    in `libs/crypto_field/fe9.mbt:1660-1689`. -/
 theorem p256_solinas_word_identity :
     let p : Int := p_256
     let W : Int := 2 ^ 32
@@ -224,7 +224,7 @@ theorem p256_solinas_word_identity :
     ((2 : Int) ^ 480) % p = (3 * W ^ 7 + 2 * W ^ 6 + W ^ 5 - W ^ 3 - W ^ 2 - W) % p := by
   decide
 
-/-- Full 16-word linear-combination soundness of `libs/crypto_field/fe9.mbt:1299-1328`:
+/-- Full 16-word linear-combination soundness of `libs/crypto_field/fe9.mbt:1660-1689`:
     for ANY 16 integers `c0 .. c15`, the 8 FIPS 186-4 zero-mul column sums `col0 .. col7`
     are identically congruent modulo `p_256` to `∑_{i=0}^{15} c_i * 2^(32*i)`. -/
 theorem p256_solinas_16word_matrix_sound
@@ -271,7 +271,7 @@ theorem p256_solinas_16word_matrix_sound
     grind
   rw [hdiff, Int.add_mul_emod_self_right]
 
-/-- Stage-4 signed carry fold congruence (`libs/crypto_field/fe9.mbt:1330-1339`):
+/-- Stage-4 signed carry fold congruence (`libs/crypto_field/fe9.mbt:1692-1700`):
     `k * 2^256 ≡ k * (2^224 - 2^192 - 2^96 + 1) (mod p_256)`. -/
 theorem p256_solinas_stage4_carry_fold (v k : Int) :
     let p : Int := p_256
@@ -396,7 +396,8 @@ theorem mont_redc_sound (p R n0_inv t : Nat)
     · exact hcong
   exact ⟨hdiv_mod, hcong, hu_lt, hc_lt, hc_cong⟩
 
-/-- Exact `8×32`-bit CIOS inner multiply-accumulate tight zero-overflow bound (`mont.mbt:54-56`):
+/-- Exact `8×32`-bit CIOS inner multiply-accumulate tight zero-overflow bound
+    (`mont.mbt:56-63`, loops at `mont.mbt:115-146`):
     `t + a * b + carry ≤ (2^32 - 1) + (2^32 - 1)^2 + (2^32 - 1) = 2^64 - 1`. -/
 theorem mont_cios_mac32_tight_bound (t a b carry : Nat)
     (ht : t < W32) (ha : a < W32) (hb : b < W32) (hc : carry < W32) :
@@ -406,7 +407,7 @@ theorem mont_cios_mac32_tight_bound (t a b carry : Nat)
   omega
 
 /-- Single branchless conditional subtraction computes exact `x % m < m` for any
-    `x < 2^256` whenever `2^255 < m < 2^256` (`p_256`, `n_256`, `n_k1`, `mont.mbt:213-214`). -/
+    `x < 2^256` whenever `2^255 < m < 2^256` (`p_256`, `n_256`, `n_k1`, `mont.mbt:220-221`). -/
 theorem mont_reduce_u512_single_sub_exact (x m : Nat)
     (hx : x < R) (hm_lo : 2 ^ 255 < m) (hm_hi : m < R) :
     (if x ≥ m then x - m else x) = x % m ∧ (if x ≥ m then x - m else x) < m := by
@@ -643,7 +644,8 @@ theorem adc_carry_bit_u64_exact (a b : BitVec 64) :
     rw [hfalse]
     simp only [h, Bool.false_eq_true, ↓reduceIte]
 
-/-- Exact bitvector verification of `libs/crypto_field/fe9.mbt:387-400` (`fe9_is_zero_mask`):
+/-- Exact bitvector verification of `libs/crypto_field/fe9.mbt:181-193` (`fe9_limbs_is_zero_mask`,
+    wrapped by `fe9_secp_is_zero_mask` at `:679` and `fe9_p256_is_zero_mask` at `:787`):
     `0 - (1 ^ ((d | (0 - d)) >> 63))` equals `0xFFFFFFFFFFFFFFFF` iff `d = 0`, else `0`. -/
 theorem fe9_is_zero_mask_u64_exact (d : BitVec 64) :
     (0#64 - (1#64 ^^^ ((d ||| (0#64 - d)) >>> 63))) =

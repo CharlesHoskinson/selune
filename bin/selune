@@ -90,25 +90,78 @@ toolchain_lock_digest() {
   fi
 }
 
-# Build a MoonBit native release executable when absent or stale.
+# List module directory plus any workspace member directories declared in moon.work.
+mbt_workspace_watch_dirs() {
+  local mod_dir="$1"
+  printf '%s\n' "$mod_dir"
+  local work_file="$mod_dir/moon.work"
+  [ -f "$work_file" ] || return 0
+  local member
+  while IFS= read -r member; do
+    [ -n "$member" ] || continue
+    [ "$member" = "." ] && continue
+    if [ -d "$mod_dir/$member" ]; then
+      (cd -P "$mod_dir/$member" && pwd)
+    fi
+  done < <(
+    awk '
+      /members[[:space:]]*=/ { in_m = 1 }
+      in_m {
+        line = $0
+        while (match(line, /"[^"]+"/)) {
+          val = substr(line, RSTART + 1, RLENGTH - 2)
+          print val
+          line = substr(line, RSTART + RLENGTH)
+        }
+        if ($0 ~ /\]/) { in_m = 0 }
+      }
+    ' "$work_file"
+  ) | LC_ALL=C sort -u
+}
+
+# Build a MoonBit native release executable when absent, stale, or toolchain/deps changed.
 ensure_mbt_native_bin() {
   local mod_dir="$1"
   local bin_path="$2"
   local pkg_arg="${3:-cmd}"
   local rebuild_env="${4:-0}"
-  local need_build=0
-  if [ ! -x "$bin_path" ] || [ "$rebuild_env" = "1" ]; then
-    need_build=1
-  elif [ -n "$(find "$mod_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) -newer "$bin_path" 2>/dev/null)" ]; then
-    need_build=1
+  local frozen_flag=()
+  local frozen_mode="unfrozen"
+  if [ -d "$mod_dir/.mooncakes" ] && [ -f "$mod_dir/moon.lock" ]; then
+    frozen_flag=(--frozen)
+    frozen_mode="frozen"
   fi
+
+  local moon_ver="unknown"
+  if command -v moon >/dev/null 2>&1; then
+    moon_ver="$(moon version 2>/dev/null | head -n 1 || echo unknown)"
+  fi
+  local stamp_file="${bin_path}.selune-stamp"
+  local expected_stamp
+  expected_stamp="$(toolchain_lock_digest)|${moon_ver}|${frozen_mode}|${pkg_arg}"
+
+  local need_build=0
+  if [ ! -x "$bin_path" ] || [ "$rebuild_env" = "1" ] || [ "${SELUNE_REBUILD_ALL:-0}" = "1" ]; then
+    need_build=1
+  elif [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file" 2>/dev/null || true)" != "$expected_stamp" ]; then
+    need_build=1
+  else
+    local watch_dir
+    while IFS= read -r watch_dir; do
+      [ -d "$watch_dir" ] || continue
+      if [ -n "$(find "$watch_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) -newer "$bin_path" 2>/dev/null)" ]; then
+        need_build=1
+        break
+      fi
+    done < <(mbt_workspace_watch_dirs "$mod_dir")
+  fi
+
   if [ "$need_build" -eq 1 ]; then
     require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
     info "Building native MoonBit binary ($(basename "$mod_dir")) ..." >&2
-    local frozen_flag=()
-    [ -d "$mod_dir/.mooncakes" ] && [ -f "$mod_dir/moon.lock" ] && frozen_flag=(--frozen)
+    local build_rc=0
     (
-      cd "$mod_dir"
+      cd "$mod_dir" || exit 1
       local pkg_args=()
       if [ -n "$pkg_arg" ]; then
         IFS=' ' read -r -a pkg_args <<< "$pkg_arg" || true
@@ -118,7 +171,10 @@ ensure_mbt_native_bin() {
       else
         run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn
       fi
-    ) >&2
+    ) >&2 || build_rc=$?
+    [ "$build_rc" -eq 0 ] || die "Native MoonBit build failed in $mod_dir (rc=${build_rc})"
+    [ -x "$bin_path" ] || die "Native MoonBit binary not found at $bin_path"
+    printf '%s\n' "$expected_stamp" >"$stamp_file"
   fi
   [ -x "$bin_path" ] || die "Native MoonBit binary not found at $bin_path"
 }
@@ -141,9 +197,17 @@ Getting Started & Environment:
   init [args...]                Bootstrap fork/repo agent & adapter config (scripts/selune-init.sh)
   hello                         Run the 60-second starter (examples/hello-selune)
 
-Testing & Formal Verification:
-  test [lib] [-- <moon args>]   Run `moon test --deny-warn` on one lib or all libs/
-  prove [pkg|all]               Run `moon prove` on queue/ledgerflow/selunecraft/all or a pkg
+Testing, Hygiene & Formal Verification:
+  test [--all-targets] [--fail-fast] [lib] [-- <moon args>]
+                                Run `moon test --deny-warn` on one lib or all libs/
+  hygiene [--docs|--full|--strict]
+                                Unified SIM-1 pre-commit/pre-freeze gate (warden, MARS, wiki, docs)
+  mbti-refresh [--dry-run|--check] [path...]
+                                Run `moon info` only on packages with stale pkg.generated.mbti
+  halmos-lint [--json|--strict] <paths...>
+                                Pure-MoonBit Halmos prose & diagram-label linter (skills/halmos/lint_mbt)
+  prove [--machine-int] [--jobs N] [--timeout SEC] [pkg|all]
+                                Run `moon prove` on crypto/cardano/queue/ledgerflow/selunecraft/all or a pkg
   formal <probe|dogfood|verify> Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) bridge CLI (libs/formal_bridge)
   spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
   verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
@@ -177,10 +241,13 @@ Examples:
   ./bin/selune adapter list plugins
   ./bin/selune hello
   ./bin/selune test cli
+  ./bin/selune hygiene --full
+  ./bin/selune mbti-refresh --dry-run
+  ./bin/selune halmos-lint docs/ALGEBRAIC-CRYPTO-SKELETON.md
   ./bin/selune dreamscape status --mount /mnt/ai-scratch --json
   ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
   ./bin/selune mars self-test
-  ./bin/selune prove all
+  ./bin/selune prove --machine-int --jobs 4 --timeout 15 selunecraft
   ./bin/selune formal probe --json
   ./bin/selune wiki lint
   ./bin/selune warden tick --json
@@ -211,6 +278,24 @@ cmd_init() {
   exec bash "$init_sh" "$@"
 }
 
+cmd_hygiene() {
+  local hygiene_sh="$REPO_ROOT/scripts/selune-hygiene.sh"
+  [ -f "$hygiene_sh" ] || die "scripts/selune-hygiene.sh not found at $hygiene_sh."
+  exec bash "$hygiene_sh" "$@"
+}
+
+cmd_mbti_refresh() {
+  local refresh_sh="$REPO_ROOT/scripts/selune-mbti-refresh.sh"
+  [ -f "$refresh_sh" ] || die "scripts/selune-mbti-refresh.sh not found at $refresh_sh."
+  exec bash "$refresh_sh" "$@"
+}
+
+cmd_halmos_lint() {
+  local lint_sh="$REPO_ROOT/scripts/selune-halmos-lint.sh"
+  [ -f "$lint_sh" ] || die "scripts/selune-halmos-lint.sh not found at $lint_sh."
+  exec bash "$lint_sh" "$@"
+}
+
 cmd_adapter() {
   local mod_dir="$REPO_ROOT/libs/adapter"
   local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
@@ -225,7 +310,7 @@ cmd_hello() {
 
   info "Running 60-second starter in examples/hello-selune ..."
   (
-    cd "$hello_dir"
+    cd "$hello_dir" || exit 1
     local frozen_flag=()
     [ -d ".mooncakes" ] && [ -f "moon.lock" ] && frozen_flag=(--frozen)
     run_scoped moon check "${frozen_flag[@]}" --deny-warn
@@ -248,8 +333,10 @@ cmd_hello() {
 test_single_lib() {
   local lib_dir="$1"
   shift
-  local lib_name
-  lib_name="$(basename "$lib_dir")"
+  local lib_rel="$lib_dir"
+  if [[ "$lib_dir" == "$REPO_ROOT/"* ]]; then
+    lib_rel="${lib_dir#"$REPO_ROOT"/}"
+  fi
   [ -f "$lib_dir/moon.mod" ] || die "Not a MoonBit module (missing moon.mod): $lib_dir"
 
   local all_targets=0
@@ -271,46 +358,81 @@ test_single_lib() {
   done
 
   local target_args=()
+  local primary_label="native"
   if [ "$has_target" -eq 0 ]; then
     target_args=(--target native)
+  else
+    primary_label="custom"
   fi
 
   local frozen_flag=()
   [ -d "$lib_dir/.mooncakes" ] && [ -f "$lib_dir/moon.lock" ] && frozen_flag=(--frozen)
 
-  info "Testing libs/$lib_name ..."
+  local rc=0
+  local target_rc=0
+  local failed_targets=()
+
+  info "Testing ${lib_rel} (${primary_label}) ..."
   (
-    cd "$lib_dir"
+    cd "$lib_dir" || exit 1
     run_scoped moon test "${frozen_flag[@]}" --deny-warn "${target_args[@]}" "${extra_args[@]}"
-    if [ "$all_targets" -eq 1 ] && [ "$has_target" -eq 0 ] && [ -f "moon.pkg" ]; then
-      if ! grep -Eq 'supported_targets\s*=\s*"native"|native-stub' moon.pkg; then
-        info "Testing portable packages in libs/$lib_name on wasm-gc and js ..."
-        run_scoped moon test "${frozen_flag[@]}" --deny-warn --target wasm-gc "${extra_args[@]}"
-        run_scoped moon test "${frozen_flag[@]}" --deny-warn --target js "${extra_args[@]}"
-      fi
+  ) || target_rc=$?
+  if [ "$target_rc" -ne 0 ]; then
+    [ "$rc" -eq 0 ] && rc="$target_rc"
+    failed_targets+=("${primary_label}(rc=${target_rc})")
+  fi
+
+  if [ "$all_targets" -eq 1 ] && [ "$has_target" -eq 0 ] && [ -f "$lib_dir/moon.pkg" ]; then
+    if ! grep -Eq 'supported_targets\s*=\s*"native"|native-stub' "$lib_dir/moon.pkg"; then
+      info "Testing portable packages in ${lib_rel} on wasm-gc and js ..."
+      local pt
+      for pt in wasm-gc js; do
+        target_rc=0
+        (
+          cd "$lib_dir" || exit 1
+          run_scoped moon test "${frozen_flag[@]}" --deny-warn --target "$pt" "${extra_args[@]}"
+        ) || target_rc=$?
+        if [ "$target_rc" -ne 0 ]; then
+          [ "$rc" -eq 0 ] && rc="$target_rc"
+          failed_targets+=("${pt}(rc=${target_rc})")
+        fi
+      done
     fi
-  )
+  fi
+
+  if [ "$rc" -ne 0 ]; then
+    echo "[selune] [FAIL] ${lib_rel} (failed targets: ${failed_targets[*]})" >&2
+    return "$rc"
+  fi
+  info "[PASS] ${lib_rel}"
+  return 0
 }
 
 cmd_test() {
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
 
   local target_lib=""
+  local fail_fast=0
   local extra_args=()
 
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune test [--all-targets] [lib] [-- <moon test args...>]
+Usage: selune test [--all-targets] [--fail-fast] [lib] [-- <moon test args...>]
 
 Runs `moon test --deny-warn` on a single library under libs/ (e.g. `cli`
 or `libs/cli`) or across all MoonBit modules in libs/. Pass `--all-targets`
 to also run `--target wasm-gc` and `--target js` on portable root library
-packages. Automatically wraps runs in a memory-capped systemd user scope
-on Linux when available.
+packages. Pass `--fail-fast` to stop on the first failing library in
+aggregate mode. Automatically wraps runs in a memory-capped systemd user
+scope on Linux when available and propagates every nonzero test exit status.
 EOF
         return 0
+        ;;
+      --fail-fast)
+        fail_fast=1
+        shift
         ;;
       --)
         shift
@@ -344,8 +466,9 @@ EOF
     else
       die "Unknown library '$target_lib'. Available under libs/: $(ls -1 "$REPO_ROOT/libs" | tr '\n' ' ')"
     fi
-    test_single_lib "$resolved" "${extra_args[@]}"
-    return 0
+    local single_rc=0
+    test_single_lib "$resolved" "${extra_args[@]}" || single_rc=$?
+    return "$single_rc"
   fi
 
   local passed=0
@@ -354,18 +477,29 @@ EOF
   local d
   for d in "$REPO_ROOT"/libs/*; do
     [ -f "$d/moon.mod" ] || continue
-    if test_single_lib "$d" "${extra_args[@]}"; then
+    local lib_rc=0
+    test_single_lib "$d" "${extra_args[@]}" || lib_rc=$?
+    if [ "$lib_rc" -eq 0 ]; then
       passed=$((passed + 1))
     else
       failed=$((failed + 1))
-      failed_libs+=("$(basename "$d")")
+      failed_libs+=("libs/$(basename "$d")(rc=${lib_rc})")
+      if [ "$fail_fast" -eq 1 ]; then
+        break
+      fi
     fi
   done
 
+  local total=$((passed + failed))
   echo ""
-  info "Library test summary: ${passed} passed, ${failed} failed."
+  info "Library test summary: ${passed} passed, ${failed} failed (total ${total})."
   if [ "$failed" -gt 0 ]; then
-    die "Failed libraries: ${failed_libs[*]}"
+    echo "[selune] Failed libraries:" >&2
+    local fl
+    for fl in "${failed_libs[@]}"; do
+      echo "  - ${fl}" >&2
+    done
+    die "Failed libraries (${failed}/${total}): ${failed_libs[*]}"
   fi
 }
 
@@ -677,15 +811,99 @@ cmd_mars() {
   exec "$bin" "$@"
 }
 
+build_custom_why3_config() {
+  local out_path="$1"
+  local timeout_sec="$2"
+  local jobs_max="$3"
+  local memlimit_mb="$4"
+
+  local moon_home="${MOON_HOME:-$HOME/.moon}"
+  local datadir="${moon_home}/share/why3"
+  local libdir="${moon_home}/lib/why3"
+  local z3_path="" z3_ver="" cvc5_path="" cvc5_ver=""
+
+  if command -v z3 >/dev/null 2>&1; then
+    z3_path="$(command -v z3)"
+    z3_ver="$(z3 --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+  fi
+  if command -v cvc5 >/dev/null 2>&1; then
+    cvc5_path="$(command -v cvc5)"
+    cvc5_ver="$(cvc5 --version 2>/dev/null | head -n 1 | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+  fi
+
+  if [ -z "$z3_ver" ] && [ -z "$cvc5_ver" ]; then
+    return 1
+  fi
+
+  local timelimit_fmt
+  timelimit_fmt="$(awk -v t="$timeout_sec" 'BEGIN { printf "%.6f", t + 0 }')"
+  local heavy_mem="$((memlimit_mb * 4))"
+  [ "$heavy_mem" -lt 4000 ] && heavy_mem=4000
+
+  {
+    printf '[main]\n'
+    printf 'magic = 14\n'
+    printf 'datadir = "%s"\n' "$datadir"
+    printf 'libdir = "%s"\n' "$libdir"
+    printf 'memlimit = %s\n' "$memlimit_mb"
+    printf 'running_provers_max = %s\n' "$jobs_max"
+    printf 'timelimit = %s\n\n' "$timelimit_fmt"
+
+    if [ -n "$cvc5_ver" ]; then
+      printf '[partial_prover]\n'
+      printf 'name = "CVC5"\n'
+      printf 'path = "%s"\n' "$cvc5_path"
+      printf 'version = "%s"\n\n' "$cvc5_ver"
+    fi
+
+    if [ -n "$z3_ver" ]; then
+      printf '[partial_prover]\n'
+      printf 'name = "Z3"\n'
+      printf 'path = "%s"\n' "$z3_path"
+      printf 'version = "%s"\n\n' "$z3_ver"
+    fi
+
+    printf '[strategy]\n'
+    printf 'code = "start:\n'
+    if [ -n "$z3_ver" ] && [ -n "$cvc5_ver" ]; then
+      printf 'c Z3,%s .2 %s\n' "$z3_ver" "$memlimit_mb"
+      printf 'c CVC5,%s .2 %s\n' "$cvc5_ver" "$memlimit_mb"
+      printf 'c Z3,%s 1 %s | CVC5,%s 1 %s\n' "$z3_ver" "$memlimit_mb" "$cvc5_ver" "$memlimit_mb"
+      printf 't compute_specified start\n'
+      printf 't split_vc start\n'
+      printf 'c Z3,%s %s %s | CVC5,%s %s %s\n' "$z3_ver" "$timeout_sec" "$heavy_mem" "$cvc5_ver" "$timeout_sec" "$heavy_mem"
+    elif [ -n "$z3_ver" ]; then
+      printf 'c Z3,%s .2 %s\n' "$z3_ver" "$memlimit_mb"
+      printf 'c Z3,%s 1 %s\n' "$z3_ver" "$memlimit_mb"
+      printf 't compute_specified start\n'
+      printf 't split_vc start\n'
+      printf 'c Z3,%s %s %s\n' "$z3_ver" "$timeout_sec" "$heavy_mem"
+    else
+      printf 'c CVC5,%s .2 %s\n' "$cvc5_ver" "$memlimit_mb"
+      printf 'c CVC5,%s 1 %s\n' "$cvc5_ver" "$memlimit_mb"
+      printf 't compute_specified start\n'
+      printf 't split_vc start\n'
+      printf 'c CVC5,%s %s %s\n' "$cvc5_ver" "$timeout_sec" "$heavy_mem"
+    fi
+    printf '"\n'
+    printf 'desc = "Automatic@ run@ of@ provers@ and@ most@ useful@ transformations"\n'
+    printf 'name = "MoonBit_Auto"\n'
+    printf 'shortcut = "4"\n'
+  } >"$out_path"
+}
+
 prove_target_path() {
   local raw_target="$1"
+  shift
+  local prove_opts=("$@")
   local abs_target=""
   if [ -e "$REPO_ROOT/$raw_target" ]; then
     abs_target="$(cd "$(dirname "$REPO_ROOT/$raw_target")" && pwd)/$(basename "$REPO_ROOT/$raw_target")"
   elif [ -e "$raw_target" ]; then
     abs_target="$(cd "$(dirname "$raw_target")" && pwd)/$(basename "$raw_target")"
   else
-    die "Proof target not found: $raw_target"
+    echo "[selune] ERROR: Proof target not found: $raw_target" >&2
+    return 1
   fi
 
   local search_dir="$abs_target"
@@ -695,7 +913,10 @@ prove_target_path() {
   while [ "$mod_root" != "/" ] && [ ! -f "$mod_root/moon.mod" ]; do
     mod_root="$(dirname "$mod_root")"
   done
-  [ -f "$mod_root/moon.mod" ] || die "Could not find moon.mod above proof target: $raw_target"
+  if [ ! -f "$mod_root/moon.mod" ]; then
+    echo "[selune] ERROR: Could not find moon.mod above proof target: $raw_target" >&2
+    return 1
+  fi
 
   local rel_pkg=""
   if [ "$abs_target" != "$mod_root" ]; then
@@ -706,14 +927,22 @@ prove_target_path() {
   [ -d "$mod_root/.mooncakes" ] && [ -f "$mod_root/moon.lock" ] && frozen_flag=(--frozen)
 
   info "Proving ${raw_target} (module: ${mod_root#"$REPO_ROOT"/}) ..."
+  local rc=0
   (
-    cd "$mod_root"
+    cd "$mod_root" || exit 1
     if [ -n "$rel_pkg" ]; then
-      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "$rel_pkg"
+      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "${prove_opts[@]}" "$rel_pkg"
     else
-      run_scoped moon prove "${frozen_flag[@]}" --deny-warn
+      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "${prove_opts[@]}"
     fi
-  )
+  ) || rc=$?
+
+  if [ "$rc" -ne 0 ]; then
+    echo "[selune] [FAIL] Proof target ${raw_target} failed (rc=${rc})" >&2
+    return "$rc"
+  fi
+  info "[PASS] Proof target ${raw_target}"
+  return 0
 }
 
 cmd_prove() {
@@ -721,21 +950,31 @@ cmd_prove() {
   local emit_receipt=""
   local policy_out=""
   local derive_policy=""
+  local prove_jobs="${SELUNE_PROVE_JOBS:-}"
+  local prove_timeout="${SELUNE_PROVE_TIMEOUT:-}"
+  local prove_memlimit="${SELUNE_PROVE_MEMLIMIT:-}"
+  local why3_config="${SELUNE_WHY3_CONFIG:-}"
+  local fail_fast=0
   local targets=()
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune prove [--machine-int] [--emit-receipt <OUT.json>] [--policy-out <POLICY.json>] [--derive-policy <POLICY.json>] [pkg|all]
+Usage: selune prove [OPTIONS] [pkg|all]...
 
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
   - `all`:         every proof package across proofs/, libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:    `crypto`, `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
+  - Shorthands:    `crypto`, `cardano`, `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
   - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
 
 Options:
   --machine-int            Set MOON_PROVE_PRELUDE_OVERRIDE to ${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int
+  -j, --jobs <N>           Max parallel proof jobs & Why3 running_provers_max (env: SELUNE_PROVE_JOBS)
+  --timeout <SEC>          Per-goal solver timeout in seconds via generated Why3 config (env: SELUNE_PROVE_TIMEOUT)
+  --memlimit <MB>          Why3 base prover memlimit in MiB (default: 1000; env: SELUNE_PROVE_MEMLIMIT)
+  --why3-config <PATH>     Explicit Why3 configuration file passed to `moon prove --why3-config` (env: SELUNE_WHY3_CONFIG)
+  --fail-fast              Stop on first failing proof target in multi-target runs
   --emit-receipt <PATH>    Emit a digest-bound per-goal JSON ProofReceipt via native MoonBit `mars1 prove-receipt`
   --policy-out <PATH>      Also independently derive and emit a verifier ProofGatePolicy alongside `--emit-receipt`
   --derive-policy <PATH>   Independently derive a verifier ProofGatePolicy without SMT proving (`mars1 derive-proof-policy`)
@@ -744,6 +983,46 @@ EOF
         ;;
       --machine-int)
         machine_int=1
+        shift
+        ;;
+      -j|--jobs)
+        [ $# -ge 2 ] || die "--jobs requires a positive integer"
+        prove_jobs="$2"
+        shift 2
+        ;;
+      --jobs=*)
+        prove_jobs="${1#--jobs=}"
+        shift
+        ;;
+      --timeout)
+        [ $# -ge 2 ] || die "--timeout requires a positive number of seconds"
+        prove_timeout="$2"
+        shift 2
+        ;;
+      --timeout=*)
+        prove_timeout="${1#--timeout=}"
+        shift
+        ;;
+      --memlimit)
+        [ $# -ge 2 ] || die "--memlimit requires a positive integer (MiB)"
+        prove_memlimit="$2"
+        shift 2
+        ;;
+      --memlimit=*)
+        prove_memlimit="${1#--memlimit=}"
+        shift
+        ;;
+      --why3-config)
+        [ $# -ge 2 ] || die "--why3-config requires a file path"
+        why3_config="$2"
+        shift 2
+        ;;
+      --why3-config=*)
+        why3_config="${1#--why3-config=}"
+        shift
+        ;;
+      --fail-fast)
+        fail_fast=1
         shift
         ;;
       --emit-receipt)
@@ -773,12 +1052,30 @@ EOF
         derive_policy="${1#--derive-policy=}"
         shift
         ;;
+      -*)
+        die "Unknown option '$1' for 'selune prove'. Run './bin/selune prove --help'."
+        ;;
       *)
         targets+=("$1")
         shift
         ;;
     esac
   done
+
+  if [ -n "$prove_jobs" ] && [[ ! "$prove_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    die "--jobs / SELUNE_PROVE_JOBS must be a positive integer (got '$prove_jobs')"
+  fi
+  if [ -n "$prove_timeout" ]; then
+    if [[ ! "$prove_timeout" =~ ^[0-9]+([.][0-9]+)?$ ]] || awk -v t="$prove_timeout" 'BEGIN { exit !(t + 0 <= 0) }'; then
+      die "--timeout / SELUNE_PROVE_TIMEOUT must be a positive number (got '$prove_timeout')"
+    fi
+  fi
+  if [ -n "$prove_memlimit" ] && [[ ! "$prove_memlimit" =~ ^[1-9][0-9]*$ ]]; then
+    die "--memlimit / SELUNE_PROVE_MEMLIMIT must be a positive integer MiB (got '$prove_memlimit')"
+  fi
+  if [ -n "$why3_config" ] && [ ! -f "$why3_config" ]; then
+    die "--why3-config file not found: $why3_config"
+  fi
 
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
   if [ -z "$derive_policy" ] || [ -n "$emit_receipt" ]; then
@@ -791,13 +1088,16 @@ EOF
     [ "${#targets[@]}" -eq 1 ] || die "--emit-receipt / --derive-policy requires exactly one proof package target"
     local raw_target="${targets[0]}"
     case "$raw_target" in
-      crypto)             raw_target="proofs/crypto" ;;
-      queue)              raw_target="libs/queue/proofs" ;;
-      cells)              raw_target="libs/cells/proofs" ;;
-      jenevelle)          raw_target="libs/jenevelle/proofs" ;;
-      dreamscape|ramdisk) raw_target="libs/ramdisk/proofs" ;;
-      ledgerflow)         raw_target="beta-app/ledgerflow/packages/ledger/kernel" ;;
-      hello)              raw_target="examples/hello-selune" ;;
+      crypto)               raw_target="proofs/crypto" ;;
+      cardano)              raw_target="proofs/cardano" ;;
+      queue)                raw_target="libs/queue/proofs" ;;
+      cells)                raw_target="libs/cells/proofs" ;;
+      jenevelle)            raw_target="libs/jenevelle/proofs" ;;
+      dreamscape|ramdisk)   raw_target="libs/ramdisk/proofs" ;;
+      ledgerflow)           raw_target="beta-app/ledgerflow/packages/ledger/kernel" ;;
+      selunecraft-survival) raw_target="games/selunecraft/src/survival/kernel" ;;
+      selunecraft-formal)   raw_target="games/selunecraft/src/formal_kernels" ;;
+      hello)                raw_target="examples/hello-selune" ;;
     esac
     local abs_target=""
     if [ -e "$REPO_ROOT/$raw_target" ]; then
@@ -819,8 +1119,8 @@ EOF
     ensure_mbt_native_bin "$mod_dir" "$mars_bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
     if [ -n "$derive_policy" ]; then
       info "Deriving independent ProofGatePolicy for ${raw_target} -> ${derive_policy} (prelude: ${prelude_name}) ..."
-      run_scoped "$mars_bin" derive-proof-policy --package "$abs_target" --prelude "$prelude_name" --output "$derive_policy"
-      local der_rc=$?
+      local der_rc=0
+      run_scoped "$mars_bin" derive-proof-policy --package "$abs_target" --prelude "$prelude_name" --output "$derive_policy" || der_rc=$?
       [ -n "$emit_receipt" ] || return "$der_rc"
       [ "$der_rc" -eq 0 ] || return "$der_rc"
     fi
@@ -829,8 +1129,9 @@ EOF
       receipt_args+=(--policy-out "$policy_out")
     fi
     info "Proving ${raw_target} and emitting ProofReceipt -> ${emit_receipt} (prelude: ${prelude_name}) ..."
-    run_scoped "$mars_bin" "${receipt_args[@]}"
-    return $?
+    local rec_rc=0
+    run_scoped "$mars_bin" "${receipt_args[@]}" || rec_rc=$?
+    return "$rec_rc"
   fi
 
   if [ "$machine_int" -eq 1 ]; then
@@ -840,51 +1141,111 @@ EOF
     info "Using machine-int proof prelude: $MOON_PROVE_PRELUDE_OVERRIDE"
   fi
 
-  if [ "${#targets[@]}" -eq 0 ]; then
-    prove_target_path "libs/queue/proofs"
-    prove_target_path "beta-app/ledgerflow/packages/ledger/kernel"
-    prove_target_path "games/selunecraft/src/survival/kernel"
-    info "All default moon prove targets passed!"
-    return 0
+  local prove_opts=()
+  local tmp_why3_conf=""
+  if [ -n "$prove_jobs" ]; then
+    prove_opts+=(-j "$prove_jobs")
+  fi
+  if [ -n "$why3_config" ]; then
+    prove_opts+=(--why3-config "$why3_config")
+    info "Using explicit Why3 config: $why3_config"
+  elif [ -n "$prove_timeout" ] || [ -n "$prove_jobs" ] || [ -n "$prove_memlimit" ]; then
+    local eff_timeout="${prove_timeout:-5}"
+    local eff_jobs="${prove_jobs:-16}"
+    local eff_mem="${prove_memlimit:-1000}"
+    tmp_why3_conf="$(mktemp "${TMPDIR:-/tmp}/selune-why3-XXXXXX.conf")"
+    trap 'rm -f "${tmp_why3_conf:?}"' RETURN
+    if build_custom_why3_config "$tmp_why3_conf" "$eff_timeout" "$eff_jobs" "$eff_mem"; then
+      prove_opts+=(--why3-config "$tmp_why3_conf")
+      info "Configured Why3 provers: timeout=${eff_timeout}s, running_provers_max=${eff_jobs}, memlimit=${eff_mem}MiB"
+    else
+      echo "[selune] WARN: could not detect solver versions for custom Why3 config; falling back to default moon prove config." >&2
+    fi
   fi
 
-  for arg in "${targets[@]}"; do
-    case "$arg" in
-      all)
-        for p in \
-          "proofs/crypto" \
-          "libs/queue/proofs" \
-          "libs/cells/proofs" \
-          "libs/jenevelle/proofs" \
-          "libs/ramdisk/proofs" \
-          "libs/toolchain/proofs" \
-          "libs/facts/proofs" \
-          "libs/policy/proofs" \
-          "libs/context/proofs" \
-          "libs/cli/proofs" \
-          "llm-wiki/tools/mbt/proofs" \
-          "benchmark/mbt/proofs" \
-          "site/verify_mbt/proofs" \
-          "beta-app/ledgerflow/packages/ledger/kernel" \
-          "games/selunecraft/src/survival/kernel" \
-          "games/selunecraft/src/formal_kernels"; do
-          [ -d "$REPO_ROOT/$p" ] && prove_target_path "$p"
-        done
-        ;;
-      crypto)      prove_target_path "proofs/crypto" ;;
-      queue)       prove_target_path "libs/queue/proofs" ;;
-      cells)       prove_target_path "libs/cells/proofs" ;;
-      jenevelle)   prove_target_path "libs/jenevelle/proofs" ;;
-      dreamscape|ramdisk) prove_target_path "libs/ramdisk/proofs" ;;
-      ledgerflow)  prove_target_path "beta-app/ledgerflow/packages/ledger/kernel" ;;
-      selunecraft)
-        prove_target_path "games/selunecraft/src/survival/kernel"
-        prove_target_path "games/selunecraft/src/formal_kernels"
-        ;;
-      hello)       prove_target_path "examples/hello-selune" ;;
-      *)           prove_target_path "$arg" ;;
-    esac
+  # Expand shorthands and defaults into an explicit target list.
+  local expanded_targets=()
+  if [ "${#targets[@]}" -eq 0 ]; then
+    expanded_targets=(
+      "libs/queue/proofs"
+      "beta-app/ledgerflow/packages/ledger/kernel"
+      "games/selunecraft/src/survival/kernel"
+    )
+  else
+    local arg p
+    for arg in "${targets[@]}"; do
+      case "$arg" in
+        all)
+          for p in \
+            "proofs/crypto" \
+            "proofs/cardano" \
+            "libs/queue/proofs" \
+            "libs/cells/proofs" \
+            "libs/jenevelle/proofs" \
+            "libs/ramdisk/proofs" \
+            "libs/toolchain/proofs" \
+            "libs/facts/proofs" \
+            "libs/policy/proofs" \
+            "libs/context/proofs" \
+            "libs/cli/proofs" \
+            "llm-wiki/tools/mbt/proofs" \
+            "benchmark/mbt/proofs" \
+            "site/verify_mbt/proofs" \
+            "beta-app/ledgerflow/packages/ledger/kernel" \
+            "games/selunecraft/src/survival/kernel" \
+            "games/selunecraft/src/formal_kernels"; do
+            [ -d "$REPO_ROOT/$p" ] && expanded_targets+=("$p")
+          done
+          ;;
+        crypto)               expanded_targets+=("proofs/crypto") ;;
+        cardano)              expanded_targets+=("proofs/cardano") ;;
+        queue)                expanded_targets+=("libs/queue/proofs") ;;
+        cells)                expanded_targets+=("libs/cells/proofs") ;;
+        jenevelle)            expanded_targets+=("libs/jenevelle/proofs") ;;
+        dreamscape|ramdisk)   expanded_targets+=("libs/ramdisk/proofs") ;;
+        ledgerflow)           expanded_targets+=("beta-app/ledgerflow/packages/ledger/kernel") ;;
+        selunecraft)
+          expanded_targets+=("games/selunecraft/src/survival/kernel")
+          expanded_targets+=("games/selunecraft/src/formal_kernels")
+          ;;
+        selunecraft-survival) expanded_targets+=("games/selunecraft/src/survival/kernel") ;;
+        selunecraft-formal)   expanded_targets+=("games/selunecraft/src/formal_kernels") ;;
+        hello)                expanded_targets+=("examples/hello-selune") ;;
+        *)                    expanded_targets+=("$arg") ;;
+      esac
+    done
+  fi
+
+  local passed=0
+  local failed=0
+  local first_fail_rc=0
+  local failed_targets=()
+  local t
+  for t in "${expanded_targets[@]}"; do
+    local t_rc=0
+    prove_target_path "$t" "${prove_opts[@]}" || t_rc=$?
+    if [ "$t_rc" -eq 0 ]; then
+      passed=$((passed + 1))
+    else
+      failed=$((failed + 1))
+      [ "$first_fail_rc" -eq 0 ] && first_fail_rc="$t_rc"
+      failed_targets+=("${t}(rc=${t_rc})")
+      if [ "$fail_fast" -eq 1 ]; then
+        break
+      fi
+    fi
   done
+
+  local total=$((passed + failed))
+  if [ "$total" -gt 1 ]; then
+    echo ""
+    info "Proof summary: ${passed} passed, ${failed} failed (total ${total})."
+  fi
+  if [ "$failed" -gt 0 ]; then
+    echo "[selune] Failed proof targets: ${failed_targets[*]}" >&2
+    return "$first_fail_rc"
+  fi
+  return 0
 }
 
 cmd_docs() {
@@ -1090,6 +1451,9 @@ case "$SUBCMD" in
   doctor)              cmd_doctor "$@" ;;
   setup-vendor)        cmd_setup_vendor "$@" ;;
   init)                cmd_init "$@" ;;
+  hygiene)             cmd_hygiene "$@" ;;
+  mbti-refresh)        cmd_mbti_refresh "$@" ;;
+  halmos-lint)         cmd_halmos_lint "$@" ;;
   adapter)             cmd_adapter "$@" ;;
   hello)               cmd_hello "$@" ;;
   test)                cmd_test "$@" ;;

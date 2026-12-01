@@ -9,6 +9,16 @@ extern "c" fn ffi_file_exists(path_buf : Bytes, path_len : Int) -> Int = "warden
 extern "c" fn ffi_file_mtime(path_buf : Bytes, path_len : Int) -> Int64 = "warden_file_mtime"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_file_size(path_buf : Bytes, path_len : Int) -> Int64 = "warden_file_size"
+
+///|
+extern "c" fn ffi_last_read_status() -> Int = "warden_last_read_status"
+
+///|
+extern "c" fn ffi_last_walk_status() -> Int = "warden_last_walk_status"
+
+///|
 #borrow(path_buf, out_buf)
 extern "c" fn ffi_read_file(
   path_buf : Bytes,
@@ -83,25 +93,81 @@ fn file_mtime(path : String) -> Int64 {
 }
 
 ///|
-fn read_file_bytes(path : String, max_bytes : Int) -> Bytes? {
-  let pb = @utf8.encode(path)
-  let buf = FixedArray::make(max_bytes, b'\x00')
-  let n = ffi_read_file(pb, pb.length(), buf, max_bytes)
-  if n < 0 {
-    return None
+fn file_size(path : String) -> Int64 {
+  let b = @utf8.encode(path)
+  ffi_file_size(b, b.length())
+}
+
+///|
+enum ReadOutcome {
+  ReadOk(Bytes)
+  ReadTruncated(Bytes)
+  ReadError
+}
+
+///| Read a file using an exact stat-sized buffer capped at `max_bytes`,
+/// distinguishing complete reads from truncation or I/O errors.
+fn read_file_outcome(path : String, max_bytes : Int) -> ReadOutcome {
+  let sz = file_size(path)
+  if sz < 0L {
+    return ReadError
   }
+  let max64 = max_bytes.to_int64()
+  let alloc_len = if sz == 0L {
+    1
+  } else if sz > max64 {
+    max_bytes
+  } else {
+    sz.to_int()
+  }
+  let pb = @utf8.encode(path)
+  let buf = FixedArray::make(alloc_len, b'\x00')
+  let n = ffi_read_file(pb, pb.length(), buf, alloc_len)
+  if n < 0 {
+    return ReadError
+  }
+  let status = ffi_last_read_status()
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  Some(Bytes::from_array(exact[:]))
+  let data = Bytes::from_array(exact[:])
+  if status == 1 || sz > max64 {
+    ReadTruncated(data)
+  } else if status < 0 {
+    ReadError
+  } else {
+    ReadOk(data)
+  }
+}
+
+///|
+fn read_file_text_checked(
+  path : String,
+  rel_label : String,
+  max_bytes : Int,
+  truncated_reads : Array[String],
+  failed_reads : Array[String],
+) -> String? {
+  match read_file_outcome(path, max_bytes) {
+    ReadOk(b) => Some(@utf8.decode_lossy(b))
+    ReadTruncated(b) => {
+      truncated_reads.push(rel_label)
+      Some(@utf8.decode_lossy(b))
+    }
+    ReadError => {
+      failed_reads.push(rel_label)
+      None
+    }
+  }
 }
 
 ///|
 fn read_file_text(path : String, max_bytes : Int) -> String? {
-  match read_file_bytes(path, max_bytes) {
-    None => None
-    Some(b) => Some(@utf8.decode_lossy(b))
+  match read_file_outcome(path, max_bytes) {
+    ReadOk(b) => Some(@utf8.decode_lossy(b))
+    ReadTruncated(b) => Some(@utf8.decode_lossy(b))
+    ReadError => None
   }
 }
 
@@ -169,38 +235,61 @@ fn split_nl(s : String) -> Array[String] {
 }
 
 ///|
-fn walk_repo_files(root : String) -> Array[String] {
-  let cap = 1024 * 1024
+fn walk_repo_files(root : String) -> (Array[String], Int) {
+  let cap = 4 * 1024 * 1024
   let buf = FixedArray::make(cap, b'\x00')
   let rb = @utf8.encode(root)
   let n = ffi_walk_files(rb, rb.length(), buf, cap)
-  if n <= 0 {
-    return []
+  let flags = ffi_last_walk_status()
+  if n < 0 {
+    return ([], flags | 4)
+  }
+  if n == 0 {
+    return ([], flags)
   }
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  (split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:]))), flags)
 }
 
 ///|
-fn probe_host(root : String) -> @warden.HostSnapshot {
+fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
+  let probe_errors : Array[String] = []
   let stop_flag = file_exists("/run/user/1000/disk-governor/STOP")
+  let scratch_exists = file_exists("/mnt/ai-scratch")
   let scratch_b = @utf8.encode("/mnt/ai-scratch")
-  let scratch_pct = {
+  let scratch_pct = if scratch_exists {
     let v = ffi_fs_used_pct(scratch_b, scratch_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/mnt/ai-scratch statvfs failed")
+      0
+    } else {
+      v
+    }
+  } else {
+    0
   }
   let tmp_b = @utf8.encode("/tmp")
   let tmp_mib = {
     let v = ffi_fs_used_mib(tmp_b, tmp_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/tmp statvfs failed")
+      0
+    } else {
+      v
+    }
   }
   let shm_b = @utf8.encode("/dev/shm")
   let shm_mib = {
     let v = ffi_fs_used_mib(shm_b, shm_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/dev/shm statvfs failed")
+      0
+    } else {
+      v
+    }
   }
   let rb = @utf8.encode(root)
   let head_buf = FixedArray::make(64, b'\x00')
@@ -216,35 +305,71 @@ fn probe_host(root : String) -> @warden.HostSnapshot {
   }
   let wt = ffi_git_worktree_count(rb, rb.length())
   let dirty = ffi_git_dirty_count(rb, rb.length())
-  {
-    stop_flag_present: stop_flag,
-    scratch_used_pct: scratch_pct,
-    tmp_used_mib: tmp_mib,
-    shm_used_mib: shm_mib,
-    worktree_count: wt,
-    git_head,
-    dirty_count: dirty,
-  }
+  (
+    {
+      stop_flag_present: stop_flag,
+      scratch_used_pct: scratch_pct,
+      tmp_used_mib: tmp_mib,
+      shm_used_mib: shm_mib,
+      worktree_count: wt,
+      git_head,
+      dirty_count: dirty,
+    },
+    probe_errors,
+  )
 }
 
 ///|
-fn is_scannable_text_path(p : String) -> Bool {
-  (
-    p.has_prefix("libs/") ||
+fn is_scannable_text_path(p : String, cfg : @warden.PolicyConfig) -> Bool {
+  if @warden.is_binary_asset_path(p, cfg) {
+    return false
+  }
+  if p.has_prefix("tools/vendor/") {
+    return false
+  }
+  let in_scope_root = p.has_prefix("libs/") ||
     p.has_prefix("skills/") ||
     p.has_prefix("docs/") ||
+    p.has_prefix("design/") ||
     p.has_prefix("ffi/") ||
     p.has_prefix("bindings/") ||
-    p.has_prefix("openspec/")
-  ) &&
-  (
-    p.has_suffix(".mbt") ||
-    p.has_suffix(".md") ||
-    p.has_suffix(".c") ||
-    p.has_suffix(".h") ||
-    p.has_suffix(".json") ||
-    p.has_suffix(".mars")
-  )
+    p.has_prefix("openspec/") ||
+    p.has_prefix("spec/") ||
+    p.has_prefix("proofs/") ||
+    p.has_prefix("site/") ||
+    p.has_prefix("games/") ||
+    p.has_prefix("adapters/") ||
+    p.has_prefix("plugins/") ||
+    p.has_prefix("schemas/") ||
+    p.has_prefix("scripts/") ||
+    p.has_prefix("llm-wiki/") ||
+    !p.contains("/")
+  if !in_scope_root {
+    return false
+  }
+  p.has_suffix(".mbt") ||
+  p.has_suffix(".md") ||
+  p.has_suffix(".c") ||
+  p.has_suffix(".h") ||
+  p.has_suffix(".cpp") ||
+  p.has_suffix(".hpp") ||
+  p.has_suffix(".rs") ||
+  p.has_suffix(".hs") ||
+  p.has_suffix(".js") ||
+  p.has_suffix(".mjs") ||
+  p.has_suffix(".ts") ||
+  p.has_suffix(".html") ||
+  p.has_suffix(".css") ||
+  p.has_suffix(".json") ||
+  p.has_suffix(".mars") ||
+  p.has_suffix(".lean") ||
+  p.has_suffix(".qnt") ||
+  p.has_suffix(".sh") ||
+  p.has_suffix(".toml") ||
+  p.has_suffix(".yaml") ||
+  p.has_suffix(".yml") ||
+  p.has_suffix(".txt") ||
+  p.has_suffix(".rhai")
 }
 
 ///|
@@ -269,9 +394,12 @@ fn dirname_of(p : String) -> String {
 ///|
 fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
-  let files = walk_repo_files(root)
-  let host = probe_host(root)
+  let (files, walk_flags) = walk_repo_files(root)
+  let (host, host_probe_errors) = probe_host(root)
   let findings : Array[@warden.Finding] = []
+  let truncated_reads : Array[String] = []
+  let failed_reads : Array[String] = []
+  let max_read_bytes = 16 * 1024 * 1024
 
   // 1. Host safety
   for f in @warden.check_host_safety(host, cfg) {
@@ -284,12 +412,12 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   }
 
   // 3. Attribution leak scan + MARS code_pin / vacuity + .mbti staleness
+  //    + SIM-5 crypto API safety + SIM-6 receipt collection
   let hash_cache : Map[String, String] = Map([])
   let pkg_latest_mbt : Map[String, (String, Int64)] = Map([])
   let pkg_mbti_mtime : Map[String, (String, Int64)] = Map([])
-  let mut attr_critical_files = 0
-  let mut attr_high_files = 0
-  let mut attr_sample = ""
+  let receipt_entries : Array[@warden.ReceiptEntry] = []
+  let attr_high_evidences : Array[String] = []
 
   for rel in files {
     if rel.has_prefix("libs/") &&
@@ -305,14 +433,62 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
             pkg_latest_mbt[dir] = (rel, mt)
           }
       }
+      if rel.has_prefix("libs/crypto_") {
+        match
+          read_file_text_checked(
+            join_path(root, rel),
+            rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          None => ()
+          Some(src) =>
+            for f in @warden.check_crypto_unsafe_api(rel, src) {
+              findings.push(f)
+            }
+        }
+      }
     } else if rel.has_prefix("libs/") && rel.has_suffix("/pkg.generated.mbti") {
       let dir = dirname_of(rel)
       let mt = file_mtime(join_path(root, rel))
       pkg_mbti_mtime[dir] = (rel, mt)
     }
 
+    if @warden.is_openspec_receipt_path(rel) {
+      let full_rcpt = join_path(root, rel)
+      let rcpt_exists = file_exists(full_rcpt)
+      let rcpt_txt = if rcpt_exists {
+        match
+          read_file_text_checked(
+            full_rcpt,
+            rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      receipt_entries.push({
+        path: rel,
+        exists: rcpt_exists,
+        content: rcpt_txt,
+      })
+    }
+
     if rel.has_suffix(".mars") && !rel.has_prefix("mars-next/") {
-      match read_file_text(join_path(root, rel), 512 * 1024) {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
         None => ()
         Some(content) => {
           let sum = @warden.parse_mars_file(rel, content)
@@ -323,12 +499,20 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
               Some(h) => actual[target_rel] = h
               None => {
                 let full_target = join_path(root, target_rel)
-                match read_file_bytes(full_target, 4 * 1024 * 1024) {
-                  None => ()
-                  Some(raw_bytes) => {
-                    let h = @warden.sha256_hex(raw_bytes)
-                    hash_cache[target_rel] = h
-                    actual[target_rel] = h
+                if file_exists(full_target) {
+                  match read_file_outcome(full_target, max_read_bytes) {
+                    ReadOk(raw_bytes) => {
+                      let h = @warden.sha256_hex(raw_bytes)
+                      hash_cache[target_rel] = h
+                      actual[target_rel] = h
+                    }
+                    ReadTruncated(raw_bytes) => {
+                      truncated_reads.push(target_rel)
+                      let h = @warden.sha256_hex(raw_bytes)
+                      hash_cache[target_rel] = h
+                      actual[target_rel] = h
+                    }
+                    ReadError => failed_reads.push(target_rel)
                   }
                 }
               }
@@ -341,20 +525,23 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
       }
     }
 
-    if is_scannable_text_path(rel) {
-      match read_file_text(join_path(root, rel), 256 * 1024) {
+    if is_scannable_text_path(rel, cfg) {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
         None => ()
         Some(txt) => {
           let af = @warden.check_ai_attribution_lines(rel, txt, cfg)
           for f in af {
             if f.severity == @warden.Severity::Critical {
-              attr_critical_files = attr_critical_files + 1
               findings.push(f)
             } else {
-              attr_high_files = attr_high_files + 1
-              if attr_sample == "" {
-                attr_sample = f.evidence
-              }
+              attr_high_evidences.push(f.evidence)
             }
           }
         }
@@ -362,15 +549,42 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     }
   }
 
-  if attr_high_files > 0 {
+  if attr_high_evidences.length() > 0 {
+    // Sort deterministically so evidence listing is order-independent
+    let sorted_ev : Array[String] = []
+    for e in attr_high_evidences {
+      sorted_ev.push(e)
+    }
+    for i = 1; i < sorted_ev.length(); i = i + 1 {
+      let key = sorted_ev[i]
+      let mut j = i - 1
+      while j >= 0 && sorted_ev[j] > key {
+        sorted_ev[j + 1] = sorted_ev[j]
+        j = j - 1
+      }
+      sorted_ev[j + 1] = key
+    }
+    let sb = StringBuilder()
+    sb.write_string(sorted_ev.length().to_string())
+    sb.write_string(" file(s): ")
+    let lim = if sorted_ev.length() > 24 { 24 } else { sorted_ev.length() }
+    for i = 0; i < lim; i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(sorted_ev[i])
+    }
+    if sorted_ev.length() > lim {
+      sb.write_string(" (+")
+      sb.write_string((sorted_ev.length() - lim).to_string())
+      sb.write_string(" more)")
+    }
     findings.push({
       id: "WD-ATTR-002",
       category: "ai-attribution",
       severity: @warden.Severity::High,
       title: "Disallowed model/brand attribution tokens detected across repository files",
-      evidence: attr_high_files.to_string() +
-      " file(s); first=" +
-      attr_sample,
+      evidence: sb.to_string(),
       remediation: "Scrub model/brand seat tokens into neutral engineering role IDs before commit.",
     })
   }
@@ -394,16 +608,18 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     }
   })
 
-  // Known proof-mirror freshness check (crypto_field -> proofs/crypto; cardano_ledger -> proofs/cardano)
+  // Known proof-mirror freshness check (crypto_field -> mont_fe9_kernels; cardano_ledger -> conway_kernels).
+  // Missing expected mirrors are forwarded with derived_mtime=0 so WD-STALE-001 fires explicitly.
   let mirror_checks : Array[(String, String)] = [
-    ("libs/crypto_field/mont.mbt", "proofs/crypto/ecdsa_kernels.mbt"),
+    ("libs/crypto_field/mont.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
+    ("libs/crypto_field/fe9.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
     ("libs/cardano_ledger/bbody_exec.mbt", "proofs/cardano/conway_kernels.mbt"),
   ]
   for mc in mirror_checks {
     let (src_rel, mir_rel) = mc
     let src_mt = file_mtime(join_path(root, src_rel))
     let mir_mt = file_mtime(join_path(root, mir_rel))
-    if src_mt > 0L && mir_mt > 0L && src_mt > mir_mt + 2L {
+    if src_mt > 0L && (mir_mt <= 0L || src_mt > mir_mt + 2L) {
       pairs.push({
         source_path: src_rel,
         source_mtime: src_mt,
@@ -418,10 +634,8 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   }
 
   // 5. Permanent 36-gate cryptographic hard-gate checklist presence & completeness (CAG-01..CAG-36)
-  let cag_json_path = join_path(
-    root,
-    "docs/crypto-assurance/crypto-hard-gate-checklist.json",
-  )
+  let cag_json_rel = "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+  let cag_json_path = join_path(root, cag_json_rel)
   let cag_md_path = join_path(
     root,
     "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
@@ -429,7 +643,14 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   let cag_json_exists = file_exists(cag_json_path)
   let cag_md_exists = file_exists(cag_md_path)
   let cag_json_content = if cag_json_exists {
-    match read_file_text(cag_json_path, 512 * 1024) {
+    match
+      read_file_text_checked(
+        cag_json_path,
+        cag_json_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
       Some(s) => s
       None => ""
     }
@@ -444,9 +665,69 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     findings.push(f)
   }
 
+  // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check
+  for f in @warden.check_receipt_integrity(receipt_entries) {
+    findings.push(f)
+  }
+
+  // 7. SIM-4 (`WD-ABI-001`): Silverfire SF_ABI_VERSION & SFMT_MAGIC cross-surface parity
+  let abi_specs : Array[(String, String)] = [
+    ("ffi/c/include/silverfire.h", "abi_version"),
+    ("libs/silverfire_mt/types.mbt", "sfmt_magic"),
+    ("ffi/c/src/silverfire_client.c", "sfmt_magic"),
+    ("libs/silverfire_mt_web/types.mbt", "sfmt_magic"),
+    ("libs/silverfire_mt_web/host/sfmt_codec.mjs", "sfmt_magic"),
+    ("bindings/rust/silverfire-sys/src/lib.rs", "abi_version"),
+    ("bindings/ts/index.mjs", "abi_version"),
+    ("bindings/haskell/src/Silverfire/Cardano/Cip49.hs", "abi_version"),
+  ]
+  let abi_surfaces : Array[@warden.AbiSurface] = []
+  for spec in abi_specs {
+    let (surf_rel, surf_kind) = spec
+    let surf_full = join_path(root, surf_rel)
+    let surf_exists = file_exists(surf_full)
+    let surf_content = if surf_exists {
+      match
+        read_file_text_checked(
+          surf_full,
+          surf_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    abi_surfaces.push({
+      path: surf_rel,
+      kind: surf_kind,
+      exists: surf_exists,
+      content: surf_content,
+    })
+  }
+  for f in @warden.check_abi_parity(abi_surfaces) {
+    findings.push(f)
+  }
+
+  // 8. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
+  let col_status : @warden.CollectionStatus = {
+    walk_truncated: (walk_flags & 1) != 0,
+    walk_depth_capped: (walk_flags & 2) != 0,
+    walk_io_error: (walk_flags & 4) != 0,
+    truncated_reads,
+    failed_reads,
+    host_probe_errors,
+  }
+  for f in @warden.check_collection_integrity(col_status) {
+    findings.push(f)
+  }
+
   // Compute next tick number from existing log
   let full_log = join_path(root, log_path)
-  let tick_num = match read_file_text(full_log, 1024 * 1024) {
+  let tick_num = match read_file_text(full_log, max_read_bytes) {
     None => 1
     Some(txt) => @warden.parse_watch_log_status(true, txt).total_ticks + 1
   }
@@ -571,9 +852,18 @@ fn main {
       let rep = run_live_tick(root, log_path)
       if do_append {
         if !file_exists(full_log) {
-          let _ = append_file_text(full_log, @warden.render_init_header(session_name))
+          if !append_file_text(
+              full_log,
+              @warden.render_init_header(session_name),
+            ) {
+            println("[warden] ERROR: failed to initialize log at " + full_log)
+            ffi_exit(1)
+          }
         }
-        let _ = append_file_text(full_log, @warden.render_markdown_tick(rep))
+        if !append_file_text(full_log, @warden.render_markdown_tick(rep)) {
+          println("[warden] ERROR: failed to append tick report to " + full_log)
+          ffi_exit(1)
+        }
       }
       if as_json {
         println(@warden.render_json_report(rep))

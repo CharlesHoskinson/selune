@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contributor_mode_enabled": false,
+  "permissions": {
+    "default_profile": "selune-ask"
+  },
+  "mcp_servers": {
+    "selune": {
+      "transport": "stdio",
+      "command": "node",
+      "args": [
+        "libs/mcp/bin/agentic-mcp.mjs",
+        "--transport",
+        "stdio",
+        "--principal-role",
+        "publisher"
+      ],
+      "env": {
+        "MCP_PROTOCOL_VERSION": "2026-07-28",
+        "AGENTIC_TELEMETRY_MODE": "jsonl"
+      },
+      "mode": "optional"
+    }
+  }
+}

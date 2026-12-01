@@ -134,7 +134,7 @@ When a coordinator launches a seat, its Tenant-tier Coordinator CA SHALL issue o
 
 - **WHEN** an approved coordinator starts the six-seat fixture
 - **THEN** each seat receives its own short-lived scoped credential and lease. The Master signer stays outside the batch.
-- Acceptance controls. Launch PFM-MUSE M1–M6 under a pathLen=0 issuer with the PFM Name Constraints. Verify six distinct keys, certificates, leases and delivery digests. Capture each exit status and packet digest before the seat starts. Require zero Master sign calls during the batch. Deny seat checkpoint, fence, ingest, handoff, transfer and issuance.
+- Acceptance controls. Launch PFM Coordinator-B seats M1–M6 under a pathLen=0 issuer with the PFM Name Constraints. Verify six distinct keys, certificates, leases and delivery digests. Capture each exit status and packet digest before the seat starts. Require zero Master sign calls during the batch. Deny seat checkpoint, fence, ingest, handoff, transfer and issuance.
 
 ### Requirement: DMT-030 Native vault-backed CLI
 

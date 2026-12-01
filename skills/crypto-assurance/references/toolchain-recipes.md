@@ -274,8 +274,8 @@ set -euo pipefail
 export PATH="$HOME/.moon/bin:$PATH"
 # 1. Four-target pure crypto tests (native, wasm-gc, wasm, js)
 for tgt in native wasm-gc wasm js; do
-  (cd libs/crypto_ecdsa && moon test --target "$tgt" --deny-warn --target-dir "/mnt/ai-scratch/mbt-ecdsa-${tgt}")
-  rm -rf "/mnt/ai-scratch/mbt-ecdsa-${tgt}"
+  (cd libs/crypto_ecdsa && moon test --target "${tgt:?}" --deny-warn --target-dir "/mnt/ai-scratch/mbt-ecdsa-${tgt:?}")
+  rm -rf "/mnt/ai-scratch/mbt-ecdsa-${tgt:?}"
 done
 # 2. Native Wycheproof v1 suite
 (cd libs/crypto_ecdsa && moon test --target native --deny-warn --target-dir /mnt/ai-scratch/mbt-wyche wycheproof_native)
@@ -303,4 +303,7 @@ cd /home/hoskinson/moonbit-agentic-platform
 (cd docs/crypto-assurance/sources && sha256sum -c MANIFEST.sha256)
 jq -e '(.gates | length) == 36 and (.domains | length) == 8' docs/crypto-assurance/crypto-hard-gate-checklist.json
 test "$(find docs/crypto-assurance skills/crypto-assurance -name '*.py' | wc -l)" -eq 0
+./bin/selune mbti-refresh --dry-run
+./bin/selune warden gate
+./bin/selune hygiene
 ```

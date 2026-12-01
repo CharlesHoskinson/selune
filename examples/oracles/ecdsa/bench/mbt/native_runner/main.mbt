@@ -223,7 +223,7 @@ fn make_k1_prehash_signer(
   seed_tag : Int,
   key_id : String,
   phys_id : String,
-  secret : @field.SecretScalarSecp256k1,
+  secret_bytes : Bytes,
   reason : String,
 ) -> (
   String,
@@ -237,7 +237,7 @@ fn make_k1_prehash_signer(
       key_id,
       phys_id,
       1L,
-      secret,
+      secret_bytes,
       @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     )
     .unwrap()
@@ -250,7 +250,7 @@ fn make_p256_prehash_signer(
   seed_tag : Int,
   key_id : String,
   phys_id : String,
-  secret : @field.SecretScalarP256,
+  secret_bytes : Bytes,
   reason : String,
 ) -> (
   String,
@@ -264,7 +264,7 @@ fn make_p256_prehash_signer(
       key_id,
       phys_id,
       1L,
-      secret,
+      secret_bytes,
       @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     )
     .unwrap()
@@ -274,7 +274,7 @@ fn make_p256_prehash_signer(
 
 ///|
 fn bench_sign_k1() -> String {
-  let secret = @field.SecretScalarSecp256k1::from_be_bytes(@bench.k1_priv_bytes).unwrap()
+  let secret = @bench.k1_priv_bytes
   let digests = make_sign_digests(@bench.k1_digest, 600)
 
   let (check_dir, check_signer, check_handle, check_cap) = make_k1_prehash_signer(
@@ -379,7 +379,7 @@ fn bench_sign_k1() -> String {
 
 ///|
 fn bench_sign_p256() -> String {
-  let secret = @field.SecretScalarP256::from_be_bytes(@bench.p256_priv_bytes).unwrap()
+  let secret = @bench.p256_priv_bytes
   let digests = make_sign_digests(@bench.p256_digest, 600)
 
   let (check_dir, check_signer, check_handle, check_cap) = make_p256_prehash_signer(
@@ -485,8 +485,8 @@ fn bench_sign_p256() -> String {
 ///|
 fn sign_matt_corallo_json() -> String {
   let dig = @crypto_types.Digest32::from_bytes(@bench.matt_corallo_digest).unwrap()
-  let k1_sec = @field.SecretScalarSecp256k1::from_be_bytes(@bench.k1_priv_bytes).unwrap()
-  let p256_sec = @field.SecretScalarP256::from_be_bytes(@bench.p256_priv_bytes).unwrap()
+  let k1_sec = @bench.k1_priv_bytes
+  let p256_sec = @bench.p256_priv_bytes
 
   let (dir_k1, s_k1, h_k1, cap_k1) = make_k1_prehash_signer(
     21,

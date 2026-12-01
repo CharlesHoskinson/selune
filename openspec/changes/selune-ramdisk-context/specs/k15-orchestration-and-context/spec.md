@@ -202,7 +202,7 @@ When a session starts, resumes, resets or changes accounts, Selûne SHALL compar
 
 #### Scenario: Footer drift and fallback
 
-- **GIVEN** a pinned Codex Sol high session whose footer indicates Luna, a lower effort or an unknown model
+- **GIVEN** a pinned high-effort worker session whose footer indicates a downgraded fallback, a lower effort or an unknown model
 - **WHEN** a resumed, reset or account-switched session requests work
 - **THEN** the broker blocks dispatch and withholds acceptance of mismatched output until an authorized profile is observed
 
@@ -214,7 +214,7 @@ When a session starts, resumes, resets or changes accounts, Selûne SHALL compar
 
 #### Scenario: Audited reassignment
 
-- **GIVEN** repeated Astra nonprogress and a registered policy authorizing Opus to take over with Fable audit
+- **GIVEN** repeated worker nonprogress and a registered policy authorizing a fallback seat to take over with independent audit
 - **WHEN** the authorized lead reassigns the work
 - **THEN** it creates a distinct dispatch with the approved profile, retains dissent and requires independent audit of the replacement result
 

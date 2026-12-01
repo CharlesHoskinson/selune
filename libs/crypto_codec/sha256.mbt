@@ -1005,8 +1005,19 @@ fn compress_block(
 }
 
 ///|
-/// Caller must ensure `offset >= 0 && offset + 64 <= src.length()`.
+/// Overflow-free signed 32-bit full-block guard: returns `true` iff
+/// `0 <= pos <= end` and at least 64 bytes remain in `[pos, end)`.
+/// Using `end - pos >= 64` avoids signed 32-bit wrap-around near `Int::max_value`.
+fn has_full_sha256_block(pos : Int32, end : Int32) -> Bool {
+  pos >= 0 && pos <= end && end - pos >= 64
+}
+
+///|
+/// Caller must ensure `offset >= 0 && offset <= src.length() && src.length() - offset >= 64`.
 fn compress_bytes_block(st : Sha256Regs, src : Bytes, offset : Int32) -> Unit {
+  if !has_full_sha256_block(offset, src.length()) {
+    abort("compress_bytes_block: block bounds out of range")
+  }
   compress_block(
     st,
     src.unsafe_read_uint32_be(offset),
@@ -1189,7 +1200,7 @@ fn sha256_update_and_pad_bytes(
   }
 
   let mut pos = 0
-  while pos + 64 <= len {
+  while has_full_sha256_block(pos, len) {
     compress_bytes_block(st, data, pos)
     pos = pos + 64
   }
@@ -1335,7 +1346,7 @@ pub fn Sha256Hasher::update_slice(
     }
   }
 
-  while pos + 64 <= end {
+  while has_full_sha256_block(pos, end) {
     compress_bytes_block(self.st, data, pos)
     pos = pos + 64
   }

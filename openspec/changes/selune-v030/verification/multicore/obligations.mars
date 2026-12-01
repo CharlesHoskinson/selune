@@ -195,7 +195,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "d2625b7bdef1770a04b2af445324c86fbb41dc32a79a0eb844a47b85cc951d90" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4b61d58818fc745afdbe80a71081292729a75adf35845ccb39c2c7484b3ee908" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"
@@ -211,7 +211,7 @@ requirement Mt002SecretArenaPolicyProbeMbtImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/secret_arena.mbt" sha256 "035fcc678ba64bd05a165a9a88d30be34a3856e29063835b274af2f660b61abc" symbol "secret_arena_policy"
+  code_pin "../../../../../libs/crypto_ffi/secret_arena.mbt" sha256 "1d0eed94e1fdb79e8dac4b29f2fe77d52e9ed7d0fa3e243fb91e0964fd6806e8" symbol "secret_arena_policy"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/secret_arena.mbt#secret_arena_policy"

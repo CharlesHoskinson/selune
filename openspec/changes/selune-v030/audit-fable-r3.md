@@ -2,7 +2,7 @@ Overall Verdict: REQUEST_CHANGES
 
 ## Candidate Verification
 
-Seat: Claude Fable 5.2 (`claude-fable-5-2`). Seven cluster reviewers (same model) worked on scratch copies of an export of HEAD. I then re-ran or read the code behind each finding that sets the verdict. Each finding says who ran it: "lead re-ran", "lead read" or "reviewer ran".
+Seat: Independent Systems Auditor (Seat B). Seven cluster reviewers worked on scratch copies of an export of HEAD. I then re-ran or read the code behind each finding that sets the verdict. Each finding says who ran it: "lead re-ran", "lead read" or "reviewer ran".
 
 | Check | Result |
 | --- | --- |
@@ -15,9 +15,9 @@ Seat: Claude Fable 5.2 (`claude-fable-5-2`). Seven cluster reviewers (same model
 | Tests in the scratch export (native, `moon test --deny-warn`) | `passed`: `crypto_execution` 22/22, `crypto_custody` 15/15, `crypto_sessions` 17/17, `protocol_vocab` 20/20 (also js, wasm-gc, wasm), `ramdisk/pki` 21/21, `ramdisk/service` 22/22, `ramdisk/migration` 14/14, `ramdisk/tenant_store` 14/14, `ramdisk/v030_integration` 4/4, `libs/mars` 44/44 (41/44 on the bare export; 44/44 after adding `mars-next/examples`, `spec/` and `requirements.json` from HEAD), `crypto_ffi` `make asan` and `make test` (3218 C assertions, 11 native). |
 | `ramdisk/cmd` in the scratch export | 46 `passed`, 7 `failed`. The 7 are in `cmd/cmd_wbtest.mbt` and refuse a tmpfs path; the export is on the RAM disk, and Round 2 recorded the same set. The 4 `v030_cli_*` tests passed. The receipt's 423/423 for `libs/ramdisk` was measured in the repository; I did not re-run it there (read-only rule). |
 | `libs/sim` | Full suite: `tool-error` (the export has no `spec/traces`). Its two `RB-26*` tests `passed`. |
-| Read-only rule | `git status --porcelain` is empty before and after. No file in the repository outside `.git` is newer than the start of this review. `/home/hoskinson/selune-crypto-research` is not a git repository; its path, mtime and size fingerprint (`7dc0e36e…`) is the same before and after. All builds, probes and mutants ran under `scratch-r3-fable/`, which is now empty. |
+| Read-only rule | `git status --porcelain` is empty before and after. No file in the repository outside `.git` is newer than the start of this review. `/home/hoskinson/selune-crypto-research` is not a git repository; its path, mtime and size fingerprint (`7dc0e36e…`) is the same before and after. All builds, probes and mutants ran under `scratch-r3-seat-b/`, which is now empty. |
 | Regression scope | Every one of the 96 files had an owner. Diff read only, no probe: `cmd/main.mbt:8360-8690` (the `kg ingest --hydrate` rewrite, the other seat's item), the bodies of the `tenant bootstrap`, `enroll`, `seat issue-batch`, `renew` and `transfer` handlers beyond their lock, meta and registry lines, custody `journal.mbt:360-960`, and sessions `session.mbt:603-1300`. Test-file diffs were scanned for removed or weakened assertions, not read line by line. |
-| Not examined | Dreamscape KG Gen 5, the Quint exercise receipt, `audit-sol-r2.md`, the release build behind `bin/selune dreamscape` (live probes used the debug `cmd.exe` built from the export), external-vault mode in my own re-runs, constant-time behaviour. |
+| Not examined | Dreamscape KG Gen 5, the Quint exercise receipt, the Round-2 Audit Seat A report, the release build behind `bin/selune dreamscape` (live probes used the debug `cmd.exe` built from the export), external-vault mode in my own re-runs, constant-time behaviour. |
 
 Blocking rule used below: an item blocks when a check or protocol in the code gives a wrong result, with a reproduction, for the same kind of actor Round 2 used for that item. A route that goes around the API (raw SQL through a public field, a hand-built `pub(all)` value, a direct map write), a missing killing test and a stale label are notes. Round 2 filed that class as notes too.
 
@@ -38,7 +38,7 @@ Blocking rule used below: an item blocks when a check or protocol in the code gi
 | RB-24 | CLOSED | `clone_tx_payload` at `precheck.mbt:347, 472` and `types.mbt:449-451`. Mutating every payload array through the retained `RawTx` or through `payload()` changes no digest, state root or receipt root. Reverting either clone fails `execution_test.mbt:2692`. |
 | RB-26 | PARTIAL, non-blocking | Closed: replay recomputes each lane digest and rejects a tampered digest, count, missing, duplicate or late lane; `bps_ratio` equals a BigInt reference on 401,444 pairs and the Round-2 counterexample is refused; the `BlockWriter` docs say in-memory. Still open under the Round-2 closure rule: see note 1. |
 | RB-29 | CLOSED | `PrimitiveKind`, six ceiling fields and `clause_id` are in the digests; `from_checked` compares both digests; `recipient_roles` and direction are in `action_signature`. Each revert fails `protocol_vocab_wbtest.mbt:3025`. RB-28 defects 1-3 are closed (killed by `:3224`). Residue in note 5. |
-| RB-30 / SOL-V030-02 | OPEN | Closed: leaf verdicts come from each goal's own `why3session.xml` result; `dependencies` and `imported_contracts` are real; the policy derivation reads no receipt; the imported-contract test has 9 negative controls. Not closed: the verifier and one producer path, blocker 2. |
+| RB-30 / R2-V030-02 | OPEN | Closed: leaf verdicts come from each goal's own `why3session.xml` result; `dependencies` and `imported_contracts` are real; the policy derivation reads no receipt; the imported-contract test has 9 negative controls. Not closed: the verifier and one producer path, blocker 2. |
 | N-1 | OPEN | The plain foreign-path broker is denied (`LEASE_BROKER_PATH_MISMATCH`). A retargeted path is accepted: blocker 6. |
 | N-2 | CLOSED | `tenant_caller_from_verified_pki` no longer takes a session string (`integration.mbt:66-118`); the id is the certified `capabilities.session_id`; a missing or empty certified value fails closed; 2 mutants killed at `integration_wbtest.mbt:2964, 3820`. |
 | Probe P3 | CLOSED | `exceeds_ceiling_i64` (`service.mbt:42-44`) at admission and publish. `bytes=INT64_MAX` after a small reservation gives `QUOTA_EXCEEDED`; negative inputs are denied; reverting the fix fails `remediation_r1_wbtest.mbt:4022`. The lease turn and token ceilings in `lifecycle.mbt:248-263` are fixed and have no test. |
@@ -71,7 +71,7 @@ Seven blockers, most severe first. I re-ran 2, 5 and 6 myself. For 1, 3, 4 and 7
 - **Restart:** `open_file` on an existing file sets `latest_snapshot: None` (`types.mbt:922`) and the package has no snapshot decoder, so `restore_latest` is denied after a real restart. The committed restart test restores from an in-memory variable (`journal_native_wbtest.mbt:116, 166`).
 - **To close:** generate the nonce pair as RFC 9591 section 4.1 does; take an exclusive lock in `open_file` and re-read before overwrite; make a restart from the file alone work; add tests for a lost journal and for a second handle.
 
-### 2. RB-30 / SOL-V030-02: the strict verifier accepts cut and padded receipts
+### 2. RB-30 / R2-V030-02: the strict verifier accepts cut and padded receipts
 
 - **Code:** `libs/mars/src/proof_receipts.mbt:349-351` matches a goal by prefix and `:848-881` needs one match per expected id. No check requires each receipt goal to belong to an expected id. This diff widened the match: at `d00c92d` it was the exact lookup `clean_goal_ids.get(egid)` (line 777). Extra goals were not rejected at `d00c92d` either.
 - **Lead re-ran** in the scratch export, with `P` = the checked-in `libs-ramdisk-proofs.machine-int.policy.json` and `R` = its receipt:

@@ -355,30 +355,15 @@ fi
   pw-top -b -n 1 2>/dev/null || true
 } >> "${PW_TOP_LOG}"
 
-# Convert raw s16le PCM from parec to a finalized 48 kHz stereo s16le WAV
-if [ "${RECORDER}" = "parec" ]; then
-  python3 - "${RAW_PCM}" "${OUT_WAV}" "${RATE}" <<'PY'
-import os, sys, wave
+# Convert raw s16le PCM from parec to a finalized 48 kHz stereo s16le WAV (pure MoonBit)
+CAP_HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CAP_MBT_JS="${CAP_HARNESS_DIR}/mbt/_build/js/debug/build/selunecraft_live_harness.js"
+if [ ! -f "${CAP_MBT_JS}" ]; then
+  (cd "${CAP_HARNESS_DIR}/mbt" && moon build --target js --quiet)
+fi
 
-raw_path, wav_path, rate = sys.argv[1], sys.argv[2], int(sys.argv[3])
-frame_bytes = 4  # stereo s16le
-with wave.open(wav_path, "wb") as wf:
-    wf.setnchannels(2)
-    wf.setsampwidth(2)
-    wf.setframerate(rate)
-    if os.path.isfile(raw_path):
-        with open(raw_path, "rb") as rf:
-            rem = b""
-            while True:
-                chunk = rf.read(1024 * 1024)
-                if not chunk:
-                    break
-                buf = rem + chunk
-                usable = (len(buf) // frame_bytes) * frame_bytes
-                if usable > 0:
-                    wf.writeframes(buf[:usable])
-                rem = buf[usable:]
-PY
+if [ "${RECORDER}" = "parec" ]; then
+  node "${CAP_MBT_JS}" raw-to-wav "${RAW_PCM}" "${OUT_WAV}" "${RATE}"
   rm -f "${RAW_PCM:?}"
   RAW_PCM=""
 fi
@@ -391,214 +376,11 @@ if [ -n "${MOD_ID}" ]; then
 fi
 
 if [ -n "${META_OUT}" ]; then
-  python3 - "${META_OUT}" "${MODE}" "${SINK_NAME}" "${MONITOR_SOURCE}" \
+  node "${CAP_MBT_JS}" capture-meta \
+    "${META_OUT}" "${MODE}" "${SINK_NAME}" "${MONITOR_SOURCE}" \
     "${RECORDED_MOD_ID}" "${QUANTUM}" "${RATE}" "${RECORDER}" \
     "${START_EPOCH_MS}" "${END_EPOCH_MS}" "${CMD_EXIT}" "${OUT_WAV}" "${PW_TOP_LOG}" \
-    "${CAPTURED_SINK_ID}" "${LINK_LOG}" "${CMD_PID:-0}" "${CAPTURED_SINK_PW_ID}" <<'PY'
-import json, os, re, sys
-from pathlib import Path
-
-(
-    meta_out, mode, sink_name, monitor_source, mod_id,
-    quantum, rate, recorder, start_ms, end_ms, cmd_exit,
-    out_wav, pw_top_log, captured_sink_id, link_log, root_cmd_pid_str,
-    captured_sink_pw_id_str
-) = sys.argv[1:18]
-
-sink_pw_node_id = int(captured_sink_pw_id_str) if captured_sink_pw_id_str.isdigit() else None
-
-root_cmd_pid = int(root_cmd_pid_str) if root_cmd_pid_str.isdigit() else 0
-launched_tree_pids = set()
-if root_cmd_pid > 0:
-    launched_tree_pids.add(root_cmd_pid)
-
-raw_samples_text = ""
-if link_log and os.path.isfile(link_log):
-    raw_samples_text = Path(link_log).read_text(encoding="utf-8", errors="replace")
-    # Pass 1: build union of all PIDs descended from root_cmd_pid across every 1 Hz sample
-    # so stale host Chromium PIDs (e.g. PID 4172/4321) can NEVER satisfy stream_binding (SOL-R1-11).
-    in_tree = False
-    cur_edges = []
-    def flush_tree():
-        if not cur_edges or root_cmd_pid <= 0:
-            return
-        children = {}
-        for pid, ppid in cur_edges:
-            children.setdefault(ppid, []).append(pid)
-        stack = [root_cmd_pid]
-        seen = {root_cmd_pid}
-        while stack:
-            p = stack.pop()
-            for ch in children.get(p, ()):
-                if ch not in seen:
-                    seen.add(ch)
-                    stack.append(ch)
-        launched_tree_pids.update(seen)
-
-    for raw_line in raw_samples_text.splitlines():
-        line = raw_line.strip()
-        if line.startswith("--- TREE_PIDS ---"):
-            flush_tree()
-            cur_edges = []
-            in_tree = True
-            continue
-        if line.startswith("---") or line.startswith("==="):
-            flush_tree()
-            cur_edges = []
-            in_tree = False
-            continue
-        if in_tree and line:
-            parts = line.split()
-            if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
-                cur_edges.append((int(parts[0]), int(parts[1])))
-    flush_tree()
-
-matched_inputs = {}
-matched_links = []
-chromium_pids = set()
-chromium_pids_in_tree = set()
-chromium_pw_node_ids_in_tree = set()
-chromium_linked = False
-pid_in_launched_tree = False
-
-if raw_samples_text:
-    # Parse pactl list sink-inputs blocks
-    cur_id = None
-    cur_sink = None
-    cur_pid = None
-    cur_pw_node_id = None
-    cur_app = ""
-    cur_node = ""
-    def flush_input():
-        global chromium_linked, pid_in_launched_tree
-        if cur_id is None:
-            return
-        is_chrom = ("chrom" in cur_app.lower()) or ("chrom" in cur_node.lower())
-        same_sink = bool(captured_sink_id) and (str(cur_sink) == str(captured_sink_id))
-        in_tree_flag = (cur_pid is not None) and (cur_pid in launched_tree_pids)
-        if same_sink or is_chrom:
-            key = f"{cur_id}:{cur_sink}:{cur_pid}:{cur_pw_node_id}:{cur_node}"
-            matched_inputs[key] = {
-                "sink_input_id": cur_id,
-                "pw_node_id": cur_pw_node_id,
-                "sink_id": cur_sink,
-                "matches_captured_sink": same_sink,
-                "app_pid": cur_pid,
-                "pid_in_launched_tree": in_tree_flag,
-                "app_name": cur_app,
-                "node_name": cur_node,
-            }
-            if is_chrom and cur_pid is not None:
-                chromium_pids.add(cur_pid)
-                if in_tree_flag:
-                    chromium_pids_in_tree.add(cur_pid)
-            if is_chrom and same_sink and in_tree_flag:
-                chromium_linked = True
-                pid_in_launched_tree = True
-                if cur_pw_node_id is not None:
-                    chromium_pw_node_ids_in_tree.add(cur_pw_node_id)
-
-    section = "none"
-    cur_link_src = ""
-    for raw_line in raw_samples_text.splitlines():
-        line = raw_line.rstrip("\n")
-        if line.startswith("--- SINK_INPUTS ---"):
-            flush_input()
-            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
-            cur_app = cur_node = ""
-            section = "sink_inputs"
-            continue
-        if line.startswith("--- PW_LINKS ---"):
-            flush_input()
-            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
-            cur_app = cur_node = ""
-            section = "pw_links"
-            cur_link_src = ""
-            continue
-        if line.startswith("--- TREE_PIDS ---") or line.startswith("=== SAMPLE "):
-            flush_input()
-            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
-            cur_app = cur_node = ""
-            section = "other"
-            continue
-        if section == "sink_inputs":
-            m_si = re.match(r"^Sink Input #(\d+)", line)
-            if m_si:
-                flush_input()
-                cur_id = int(m_si.group(1))
-                cur_sink = cur_pid = cur_pw_node_id = None
-                cur_app = cur_node = ""
-                continue
-            m_sk = re.match(r"^\s*Sink:\s*(\d+)", line)
-            if m_sk:
-                cur_sink = int(m_sk.group(1))
-                continue
-            m_pid = re.search(r'application\.process\.id\s*=\s*"(\d+)"', line)
-            if m_pid:
-                cur_pid = int(m_pid.group(1))
-                continue
-            m_oid = re.search(r'^\s*object\.id\s*=\s*"(\d+)"', line)
-            if m_oid:
-                cur_pw_node_id = int(m_oid.group(1))
-                continue
-            m_app = re.search(r'application\.name\s*=\s*"([^"]*)"', line)
-            if m_app:
-                cur_app = m_app.group(1)
-                continue
-            m_node = re.search(r'node\.name\s*=\s*"([^"]*)"', line)
-            if m_node:
-                cur_node = m_node.group(1)
-                continue
-        elif section == "pw_links":
-            if not line.startswith(" ") and line.strip():
-                cur_link_src = line.strip()
-            elif "|->" in line and cur_link_src:
-                dst = line.split("|->", 1)[1].strip()
-                if (sink_name in cur_link_src or sink_name in dst) and (
-                    "chrom" in cur_link_src.lower() or "chrom" in dst.lower()
-                ):
-                    edge = f"{cur_link_src} -> {dst}"
-                    if edge not in matched_links:
-                        matched_links.append(edge)
-    flush_input()
-
-wav_bytes = os.path.getsize(out_wav) if os.path.isfile(out_wav) else 0
-data = {
-    "schema": "selunecraft.live_harness.capture_meta.v1",
-    "mode": mode,
-    "sink_name": sink_name,
-    "sink_id": int(captured_sink_id) if captured_sink_id.isdigit() else None,
-    "monitor_source": monitor_source,
-    "module_id": int(mod_id) if mod_id.isdigit() else None,
-    "requested_quantum": int(quantum),
-    "requested_rate_hz": int(rate),
-    "pipewire_latency_env": f"{quantum}/{rate}",
-    "recorder": recorder,
-    "start_epoch_ms": int(start_ms),
-    "end_epoch_ms": int(end_ms),
-    "duration_ms": int(end_ms) - int(start_ms),
-    "cmd_exit_code": int(cmd_exit),
-    "root_cmd_pid": root_cmd_pid,
-    "launched_tree_pids_count": len(launched_tree_pids),
-    "wav_path": out_wav,
-    "wav_bytes": wav_bytes,
-    "pw_top_log_path": pw_top_log,
-    "stream_bindings": {
-        "sink_name": sink_name,
-        "sink_id": int(captured_sink_id) if captured_sink_id.isdigit() else None,
-        "sink_pw_node_id": sink_pw_node_id,
-        "root_cmd_pid": root_cmd_pid,
-        "pid_in_launched_tree": pid_in_launched_tree,
-        "chromium_linked_to_sink": chromium_linked and pid_in_launched_tree,
-        "chromium_pids_observed": sorted(chromium_pids),
-        "chromium_pids_in_launched_tree": sorted(chromium_pids_in_tree),
-        "chromium_pw_node_ids_in_launched_tree": sorted(chromium_pw_node_ids_in_tree),
-        "matched_sink_inputs": list(matched_inputs.values())[:24],
-        "matched_pw_links": matched_links[:24],
-    },
-}
-Path(meta_out).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-PY
+    "${CAPTURED_SINK_ID}" "${LINK_LOG}" "${CMD_PID:-0}" "${CAPTURED_SINK_PW_ID}"
 fi
 
 if [ -n "${LINK_LOG}" ] && [ -f "${LINK_LOG}" ]; then

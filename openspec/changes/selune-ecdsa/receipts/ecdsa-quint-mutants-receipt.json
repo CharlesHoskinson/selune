@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "receipt_kind": "ecdsa-quint-mutants",
+  "status": "PASS",
+  "timestamp_utc": "2026-12-01T18:37:06Z",
+  "git_head": "220af0534884034812849edc00f3c24fcdf5e6b7",
+  "git_tree": "5c62fb88eb41f79cd3ea636c058f1622e22644c1",
+  "quint_version": "0.35.0",
+  "summary": {
+    "total_mutants": 17,
+    "mutants_killed": 17,
+    "custody_mutants_total": 11,
+    "custody_mutants_killed": 11,
+    "custody_mutant_tests_passed": 14,
+    "multicore_mutants_total": 6,
+    "multicore_mutants_killed": 6,
+    "clean_baselines_passed": 4
+  },
+  "qnt_files": [
+    {
+      "path": "models/quint/ecdsa_custody_core.qnt",
+      "sha256": "a22440a57073d3385197031deb0425c8e6cc1a02e672145db3a9fe40e5d6077c"
+    },
+    {
+      "path": "models/quint/ecdsa_custody.qnt",
+      "sha256": "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m1_omit_digest_binding.qnt",
+      "sha256": "b7359f720401f896487cc0a6d94ab88ea50e3f018df2abe1277fd5fcb22e8253"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m2_clear_unresolved_on_restart.qnt",
+      "sha256": "360923d7888f6ebddc1de964122da3d0f15e05ec158c7bc210a25996234c3011"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m3_release_before_record.qnt",
+      "sha256": "52717282221e14d63f80fb4a3f43b5727ba3a32fd020811adfba09c71175b51f"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m4_skip_generation_fence.qnt",
+      "sha256": "c94097b516ddd540e9860ae79fe0ab69957c17cc4b4443ff21b294da97b3a507"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m5_reuse_retry_idx.qnt",
+      "sha256": "7e03425fb3a11bc2ce3f93f693c81ff9119911c7e28fa812e28f6ad66a4b1469"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt",
+      "sha256": "da3bd05495b57a03cad2342fb07e95520c355d512617ccefe80512d0bdaa0115"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m7_alias_as_distinct_key.qnt",
+      "sha256": "63a0f358bdc540cbf48b15f9d63b24c501b54eba67e356ec800ca81c7cc7458b"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt",
+      "sha256": "76acba08ff6b127a30ef1f6c2382195fae9a637ede14b75740c1b15105638cb7"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m9_cross_curve_key_reuse.qnt",
+      "sha256": "483d5864b8d8ed0b74f827bd348887711a225d73d1437458f8fe5b04934fee1e"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m10_digest_toctou.qnt",
+      "sha256": "4968070dde39f75ca6b52c9c33c9a0b51181c4aa2ce5b67d0259bbb0b15e2e46"
+    },
+    {
+      "path": "models/quint/ecdsa_custody_mutants/m11_drop_pending_on_restart.qnt",
+      "sha256": "3a7ddea503a6e28f571e4aa1e1215bd9af58e098401489e31bd831c1d8388cd0"
+    },
+    {
+      "path": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4"
+    }
+  ],
+  "clean_baselines": [
+    {
+      "id": "ecdsa_custody_tests",
+      "file": "models/quint/ecdsa_custody.qnt",
+      "module": "ecdsa_custody",
+      "mode": "quint_test",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody.qnt",
+      "exit_code": 0,
+      "tests_passed": 6,
+      "tests_failed": 0,
+      "outcome": "PASS",
+      "evidence": "6 passing (248ms)"
+    },
+    {
+      "id": "ecdsa_custody_sim",
+      "file": "models/quint/ecdsa_custody.qnt",
+      "module": "ecdsa_custody",
+      "mode": "quint_run",
+      "invariant": "invAll",
+      "seed": 67,
+      "max_steps": 24,
+      "max_samples": 2000,
+      "command": "quint run --main=ecdsa_custody --invariant=invAll --max-steps=24 --max-samples=2000 --seed=67 models/quint/ecdsa_custody.qnt",
+      "exit_code": 0,
+      "violation_found": false,
+      "outcome": "PASS",
+      "evidence": "[ok] No violation found (1251ms at 1599 traces/second)."
+    },
+    {
+      "id": "silverfire_multicore_tests",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "module": "silverfire_multicore",
+      "mode": "quint_test",
+      "seed": 42,
+      "command": "quint test --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 0,
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "outcome": "PASS",
+      "evidence": "4 passing (181ms)"
+    },
+    {
+      "id": "silverfire_multicore_sim",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "module": "silverfire_multicore",
+      "mode": "quint_run",
+      "invariant": "invAll",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=silverfire_multicore --invariant=invAll --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 0,
+      "violation_found": false,
+      "outcome": "PASS",
+      "evidence": "[ok] No violation found (7366ms at 1358 traces/second)."
+    }
+  ],
+  "mutants": [
+    {
+      "id": "M1",
+      "suite": "ecdsa_custody",
+      "module": "m1_omit_digest_binding",
+      "file": "models/quint/ecdsa_custody_mutants/m1_omit_digest_binding.qnt",
+      "sha256": "b7359f720401f896487cc0a6d94ab88ea50e3f018df2abe1277fd5fcb22e8253",
+      "mode": "quint_test",
+      "target_invariant": "invSingleDigestPerNonce",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m1_omit_digest_binding.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m1BreaksInvSingleDigestPerNonceTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (32ms)"
+    },
+    {
+      "id": "M2",
+      "suite": "ecdsa_custody",
+      "module": "m2_clear_unresolved_on_restart",
+      "file": "models/quint/ecdsa_custody_mutants/m2_clear_unresolved_on_restart.qnt",
+      "sha256": "360923d7888f6ebddc1de964122da3d0f15e05ec158c7bc210a25996234c3011",
+      "mode": "quint_test",
+      "target_invariant": "invCrashUnresolvedRetained",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m2_clear_unresolved_on_restart.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m2BreaksInvCrashUnresolvedRetainedTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (31ms)"
+    },
+    {
+      "id": "M3",
+      "suite": "ecdsa_custody",
+      "module": "m3_release_before_record",
+      "file": "models/quint/ecdsa_custody_mutants/m3_release_before_record.qnt",
+      "sha256": "52717282221e14d63f80fb4a3f43b5727ba3a32fd020811adfba09c71175b51f",
+      "mode": "quint_test",
+      "target_invariant": "invRecordBeforeRelease",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m3_release_before_record.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m3BreaksInvRecordBeforeReleaseTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (34ms)"
+    },
+    {
+      "id": "M4",
+      "suite": "ecdsa_custody",
+      "module": "m4_skip_generation_fence",
+      "file": "models/quint/ecdsa_custody_mutants/m4_skip_generation_fence.qnt",
+      "sha256": "c94097b516ddd540e9860ae79fe0ab69957c17cc4b4443ff21b294da97b3a507",
+      "mode": "quint_test",
+      "target_invariant": "invGenerationFence",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m4_skip_generation_fence.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m4BreaksInvGenerationFenceTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (40ms)"
+    },
+    {
+      "id": "M5",
+      "suite": "ecdsa_custody",
+      "module": "m5_reuse_retry_idx",
+      "file": "models/quint/ecdsa_custody_mutants/m5_reuse_retry_idx.qnt",
+      "sha256": "7e03425fb3a11bc2ce3f93f693c81ff9119911c7e28fa812e28f6ad66a4b1469",
+      "mode": "quint_test",
+      "target_invariant": "invMonotonicRetryIdx",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m5_reuse_retry_idx.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m5BreaksInvMonotonicRetryIdxTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (31ms)"
+    },
+    {
+      "id": "M6",
+      "suite": "ecdsa_custody",
+      "module": "m6_bypass_self_verify_or_recompute_q",
+      "file": "models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt",
+      "sha256": "da3bd05495b57a03cad2342fb07e95520c355d512617ccefe80512d0bdaa0115",
+      "mode": "quint_test",
+      "target_invariant": "invSelfVerifyStoredQBeforeRelease",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m6_bypass_self_verify_or_recompute_q.qnt",
+      "exit_code": 0,
+      "tests_passed": 2,
+      "tests_failed": 0,
+      "test_names": [
+        "m6RecomputeQFromFaultedDBreaksInvTest",
+        "m6BypassSelfVerifyBreaksInvTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "2 passing (75ms)"
+    },
+    {
+      "id": "M7",
+      "suite": "ecdsa_custody",
+      "module": "m7_alias_as_distinct_key",
+      "file": "models/quint/ecdsa_custody_mutants/m7_alias_as_distinct_key.qnt",
+      "sha256": "63a0f358bdc540cbf48b15f9d63b24c501b54eba67e356ec800ca81c7cc7458b",
+      "mode": "quint_test",
+      "target_invariant": "invAliasExclusion",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m7_alias_as_distinct_key.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m7BreaksInvAliasExclusionTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (39ms)"
+    },
+    {
+      "id": "M8",
+      "suite": "ecdsa_custody",
+      "module": "m8_prehashed_without_cap",
+      "file": "models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt",
+      "sha256": "76acba08ff6b127a30ef1f6c2382195fae9a637ede14b75740c1b15105638cb7",
+      "mode": "quint_test",
+      "target_invariant": "invPrehashedCapabilityGated",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m8_prehashed_without_cap.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m8BreaksInvPrehashedCapabilityGatedTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (38ms)"
+    },
+    {
+      "id": "M9",
+      "suite": "ecdsa_custody",
+      "module": "m9_cross_curve_key_reuse",
+      "file": "models/quint/ecdsa_custody_mutants/m9_cross_curve_key_reuse.qnt",
+      "sha256": "483d5864b8d8ed0b74f827bd348887711a225d73d1437458f8fe5b04934fee1e",
+      "mode": "quint_test",
+      "target_invariant": "invKeyBoundToSingleCurve",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m9_cross_curve_key_reuse.qnt",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "test_names": [
+        "m9BreaksInvKeyBoundToSingleCurveTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "1 passing (33ms)"
+    },
+    {
+      "id": "M10",
+      "suite": "ecdsa_custody",
+      "module": "m10_digest_toctou",
+      "file": "models/quint/ecdsa_custody_mutants/m10_digest_toctou.qnt",
+      "sha256": "4968070dde39f75ca6b52c9c33c9a0b51181c4aa2ce5b67d0259bbb0b15e2e46",
+      "mode": "quint_test",
+      "target_invariant": "invDigestImmutableAcrossSignAndVerify",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m10_digest_toctou.qnt",
+      "exit_code": 0,
+      "tests_passed": 2,
+      "tests_failed": 0,
+      "test_names": [
+        "m10ToctouBeforeSignBreaksInvTest",
+        "m10ToctouBeforeVerifyBreaksInvTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "2 passing (62ms)"
+    },
+    {
+      "id": "M11",
+      "suite": "ecdsa_custody",
+      "module": "m11_drop_pending_on_restart",
+      "file": "models/quint/ecdsa_custody_mutants/m11_drop_pending_on_restart.qnt",
+      "sha256": "3a7ddea503a6e28f571e4aa1e1215bd9af58e098401489e31bd831c1d8388cd0",
+      "mode": "quint_test",
+      "target_invariant": "invCrashUnresolvedRetained",
+      "seed": 67,
+      "command": "quint test --seed=67 models/quint/ecdsa_custody_mutants/m11_drop_pending_on_restart.qnt",
+      "exit_code": 0,
+      "tests_passed": 2,
+      "tests_failed": 0,
+      "test_names": [
+        "m11CrashBeforeDispatchDropsPendingTest",
+        "m11CrashAfterDispatchDropsPendingTest"
+      ],
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "2 passing (62ms)"
+    },
+    {
+      "id": "MTM1",
+      "suite": "silverfire_multicore",
+      "module": "MTM1",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvNoSlotLostOrDuplicated",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM1 --invariant=InvNoSlotLostOrDuplicated --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 5,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (55ms at 18 traces/second).; error: Invariant violated"
+    },
+    {
+      "id": "MTM2",
+      "suite": "silverfire_multicore",
+      "module": "MTM2",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvStaleEpochRejected",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM2 --invariant=InvStaleEpochRejected --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 19,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (54ms at 19 traces/second).; error: Invariant violated"
+    },
+    {
+      "id": "MTM3",
+      "suite": "silverfire_multicore",
+      "module": "MTM3",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvConfirmedQuiescenceOnExit",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM3 --invariant=InvConfirmedQuiescenceOnExit --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 5,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (47ms at 21 traces/second).; error: Invariant violated"
+    },
+    {
+      "id": "MTM4",
+      "suite": "silverfire_multicore",
+      "module": "MTM4",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvWorkerFaultFailClosed",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM4 --invariant=InvWorkerFaultFailClosed --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 12,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (48ms at 21 traces/second).; error: Invariant violated"
+    },
+    {
+      "id": "MTM5",
+      "suite": "silverfire_multicore",
+      "module": "MTM5",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvCanonicalMergeMatchesSerial",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM5 --invariant=InvCanonicalMergeMatchesSerial --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 17,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (771ms at 1292 traces/second).; error: Invariant violated"
+    },
+    {
+      "id": "MTM6",
+      "suite": "silverfire_multicore",
+      "module": "MTM6",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "64c92232822c29362d059be1ecf9d3bcb881770ddcdf8484e6f64c15096824b4",
+      "mode": "quint_run",
+      "target_invariant": "InvSecretIsolation",
+      "seed": 42,
+      "max_steps": 30,
+      "max_samples": 10000,
+      "command": "quint run --main=MTM6 --invariant=InvSecretIsolation --max-steps=30 --max-samples=10000 --seed=42 models/quint/silverfire_multicore.qnt",
+      "exit_code": 1,
+      "violation_found": true,
+      "counterexample_steps": 14,
+      "killed": true,
+      "outcome": "KILLED",
+      "evidence": "[violation] Found an issue (54ms at 19 traces/second).; error: Invariant violated"
+    }
+  ]
+}

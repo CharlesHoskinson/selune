@@ -226,3 +226,132 @@ test "panic D1-F10: Sha256Hasher::update_slice aborts on start+len overflow" {
   let h = Sha256Hasher::new()
   h.update_slice(b"abc", 2_147_483_647, 1)
 }
+
+///|
+test "sha256 block guard: has_full_sha256_block prevents signed 32-bit wrap near Int::max_value" {
+  let max_i32 = 2_147_483_647
+  let min_i32 = -2_147_483_648
+
+  // Witness where naive `pos + 64 <= end` wraps to Int32::min_value and wrongly admits 63 bytes
+  let pos_rem63 = max_i32 - 63
+  assert_eq(pos_rem63 + 64, min_i32)
+  assert_false(has_full_sha256_block(pos_rem63, max_i32))
+  assert_false(has_full_sha256_block(max_i32 - 1, max_i32))
+  assert_false(has_full_sha256_block(max_i32, max_i32))
+
+  // Exact 64-byte final block ending at Int::max_value succeeds without overflow
+  let pos_rem64 = max_i32 - 64
+  assert_true(has_full_sha256_block(pos_rem64, max_i32))
+  assert_eq(pos_rem64 + 64, max_i32)
+  assert_false(has_full_sha256_block(pos_rem64 + 64, max_i32))
+
+  // Multi-block loop stepping near Int::max_value terminates with exact remainder
+  let mut p = max_i32 - 128
+  let mut blocks = 0
+  while has_full_sha256_block(p, max_i32) {
+    blocks = blocks + 1
+    p = p + 64
+  }
+  assert_eq(blocks, 2)
+  assert_eq(p, max_i32)
+
+  let mut p127 = max_i32 - 127
+  let mut blocks127 = 0
+  while has_full_sha256_block(p127, max_i32) {
+    blocks127 = blocks127 + 1
+    p127 = p127 + 64
+  }
+  assert_eq(blocks127, 1)
+  assert_eq(max_i32 - p127, 63)
+
+  // Negative and inverted bounds are rejected without triggering signed overflow in `end - pos`
+  assert_false(has_full_sha256_block(-1, max_i32))
+  assert_false(has_full_sha256_block(min_i32, max_i32))
+  assert_false(has_full_sha256_block(-64, 0))
+  assert_false(has_full_sha256_block(65, 64))
+  assert_false(has_full_sha256_block(max_i32, 0))
+  assert_false(has_full_sha256_block(0, -1))
+
+  // Edge lengths 0, 63, 64, 65, 127, 128
+  let edge_lens : Array[Int] = [0, 63, 64, 65, 127, 128]
+  let want_blocks : Array[Int] = [0, 0, 1, 1, 1, 2]
+  let want_rems : Array[Int] = [0, 63, 0, 1, 63, 0]
+  for i = 0; i < edge_lens.length(); i = i + 1 {
+    let n = edge_lens[i]
+    let mut pos = 0
+    let mut cnt = 0
+    while has_full_sha256_block(pos, n) {
+      cnt = cnt + 1
+      pos = pos + 64
+    }
+    assert_eq(cnt, want_blocks[i])
+    assert_eq(n - pos, want_rems[i])
+  }
+}
+
+///|
+test "sha256 block guard: SHA-256 and HMAC-SHA-256 parity across block-boundary edge lengths" {
+  let edge_lens : Array[Int] = [
+    0, 1, 31, 32, 55, 56, 63, 64, 65, 119, 120, 127, 128, 129,
+  ]
+  let chunk_sizes : Array[Int] = [1, 7, 63, 64, 65]
+  let key = b"sha256-hmac-boundary-key"
+  for n in edge_lens {
+    let raw = FixedArray::make(n, b'\x00')
+    for i = 0; i < n; i = i + 1 {
+      raw[i] = ((i * 37 + 13) & 0xFF).to_byte()
+    }
+    let msg = Bytes::from_array(raw)
+    let want_bytes = sha256_bytes(msg)
+    let want_dig = sha256_digest(msg)
+    assert_eq(want_dig.to_bytes(), want_bytes)
+
+    // Whole streaming update
+    let h_whole = Sha256Hasher::new()
+    h_whole.update(msg)
+    assert_eq(h_whole.finalize(), want_dig)
+
+    // Streaming update_slice across varied chunk sizes
+    for step in chunk_sizes {
+      let h_chunk = Sha256Hasher::new()
+      let mut off = 0
+      while off < n {
+        let take = if n - off < step { n - off } else { step }
+        h_chunk.update_slice(msg, off, take)
+        off = off + take
+      }
+      assert_eq(h_chunk.finalize(), want_dig)
+    }
+
+    // Sub-slice inside padded outer buffer (non-zero start and trailing bytes)
+    let padded = FixedArray::make(n + 11, b'\xAA')
+    for i = 0; i < n; i = i + 1 {
+      padded[5 + i] = raw[i]
+    }
+    let h_sub = Sha256Hasher::new()
+    h_sub.update_slice(Bytes::from_array(padded), 5, n)
+    assert_eq(h_sub.finalize(), want_dig)
+
+    // One-shot vs streaming HMAC-SHA-256 parity
+    let mac_oneshot = hmac_sha256_bytes(key, msg)
+    let h_mac = HmacSha256::new(key)
+    if n > 0 {
+      h_mac.update(msg)
+    }
+    assert_eq(h_mac.finalize_bytes(), mac_oneshot)
+  }
+}
+
+///|
+test "panic sha256 block guard: compress_bytes_block aborts when fewer than 64 bytes remain" {
+  let st = Sha256Regs::new()
+  let buf = Bytes::make(64, b'\x00')
+  compress_bytes_block(st, buf, 1)
+}
+
+///|
+test "panic sha256 block guard: compress_bytes_block aborts on negative offset" {
+  let st = Sha256Regs::new()
+  let buf = Bytes::make(64, b'\x00')
+  compress_bytes_block(st, buf, -1)
+}

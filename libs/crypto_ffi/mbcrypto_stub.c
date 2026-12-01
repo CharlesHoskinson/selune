@@ -93,35 +93,38 @@ MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_alloc(
     int32_t len, int32_t *out_mlocked, uint64_t *out_status)
 {
-    return mbcrypto_mbt_secret_alloc(len, out_mlocked, out_status);
+    return mbcrypto_mbt_secret_alloc_domain(
+        MBCRYPTO_DOMAIN_GENERAL, len, MBCRYPTO_ALLOC_BEST_EFFORT, out_mlocked, out_status);
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_alloc_with_flags(
     int32_t len, uint32_t alloc_flags, int32_t *out_mlocked, uint64_t *out_status)
 {
-    return mbcrypto_mbt_secret_alloc_with_flags(len, alloc_flags, out_mlocked, out_status);
+    return mbcrypto_mbt_secret_alloc_domain(
+        MBCRYPTO_DOMAIN_GENERAL, len, alloc_flags, out_mlocked, out_status);
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_load(
     uint64_t handle, const uint8_t *src, int32_t len)
 {
-    return mbcrypto_mbt_secret_load(handle, src, len);
+    return mbcrypto_mbt_secret_load_domain(MBCRYPTO_DOMAIN_GENERAL, handle, src, len);
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_read(
     uint64_t handle, uint8_t *dst, int32_t len)
 {
-    return mbcrypto_mbt_secret_read(handle, dst, len);
+    return mbcrypto_mbt_secret_read_domain(MBCRYPTO_DOMAIN_GENERAL, handle, dst, len);
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_read_u64_le4(
     uint64_t handle, uint64_t *out4, int32_t out4_len)
 {
-    return mbcrypto_mbt_secret_read_u64_le4(handle, out4, out4_len);
+    return mbcrypto_mbt_secret_read_u64_le4_domain(
+        MBCRYPTO_DOMAIN_GENERAL, handle, out4, out4_len);
 }
 
 MOONBIT_FFI_EXPORT
@@ -140,7 +143,8 @@ uint64_t moonbit_mbcrypto_rfc6979_sha256_derive_k(
     uint32_t alloc_flags,
     uint64_t *out_status)
 {
-    return mbcrypto_mbt_rfc6979_sha256_derive_k(
+    return mbcrypto_mbt_rfc6979_sha256_derive_k_domain(
+        MBCRYPTO_DOMAIN_GENERAL,
         secret_handle,
         digest32,
         digest_len,
@@ -152,23 +156,86 @@ uint64_t moonbit_mbcrypto_rfc6979_sha256_derive_k(
 }
 
 MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_ecdsa_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_handle,
+    uint64_t k_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_ecdsa_sign_scalar_ct_domain(
+        MBCRYPTO_DOMAIN_GENERAL,
+        curve_id,
+        d_handle,
+        k_handle,
+        r_be32,
+        r_len,
+        digest32,
+        digest_len,
+        normalize_low_s,
+        out_s_be32,
+        out_s_len,
+        out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_ecdsa_sign_s_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t d_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_ecdsa_sign_s_rfc6979_ct_domain(
+        MBCRYPTO_DOMAIN_GENERAL,
+        curve_id,
+        d_handle,
+        r_be32,
+        r_len,
+        digest32,
+        digest_len,
+        retry_idx,
+        normalize_low_s,
+        out_s_be32,
+        out_s_len,
+        out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_arena_read_count(void) {
     return mbcrypto_secret_arena_read_count();
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_wipe_free(uint64_t handle) {
-    return mbcrypto_mbt_secret_wipe_free(handle);
+    return mbcrypto_mbt_secret_wipe_free_domain(MBCRYPTO_DOMAIN_GENERAL, handle);
 }
 
 MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_wipe_all(void) {
-    return mbcrypto_mbt_secret_wipe_all();
+    return mbcrypto_mbt_secret_wipe_all_domain(MBCRYPTO_DOMAIN_GENERAL);
 }
 
 MOONBIT_FFI_EXPORT
 uint32_t moonbit_mbcrypto_secret_arena_active_count(void) {
     return mbcrypto_secret_arena_active_count();
+}
+
+MOONBIT_FFI_EXPORT
+uint32_t moonbit_mbcrypto_secret_arena_domain_active_count(uint32_t domain) {
+    return mbcrypto_secret_arena_domain_active_count(domain);
 }
 
 MOONBIT_FFI_EXPORT
@@ -178,12 +245,17 @@ uint64_t moonbit_mbcrypto_secret_arena_wipe_count(void) {
 
 MOONBIT_FFI_EXPORT
 int32_t moonbit_mbcrypto_secret_slot_is_wiped(uint64_t handle) {
-    return mbcrypto_mbt_secret_slot_is_wiped(handle);
+    return mbcrypto_mbt_secret_slot_is_wiped_domain(MBCRYPTO_DOMAIN_GENERAL, handle);
 }
 
 MOONBIT_FFI_EXPORT
 uint32_t moonbit_mbcrypto_secret_arena_policy_flags(void) {
     return mbcrypto_secret_arena_policy_flags();
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_global_gen_epoch(void) {
+    return mbcrypto_global_gen_epoch();
 }
 
 MOONBIT_FFI_EXPORT

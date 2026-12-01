@@ -717,7 +717,7 @@ Resolution: pin evidence to a git commit and path instead of a mutable file hash
 
 ## 12. Attempt filed under an audit that had already closed (medium)
 
-Gap: wcag-contrast-drift A1 is recorded at 16:15 under audit round1-astra-audit, which AUDITS.tsv closes at 16:05. The lint checks only other audits that close after an attempt.
+Gap: wcag-contrast-drift A1 is recorded at 16:15 under the Round-1 audit entry in AUDITS.tsv (row 2), which AUDITS.tsv closes at 16:05. The lint checks only other audits that close after an attempt.
 Evidence: llm-wiki/sim/wcag-contrast-drift.md:11; llm-wiki/sim/AUDITS.tsv:2; sim_commands.mbt:420-436 (check at :424).
 Resolution: fail an attempt whose `recorded` is later than its own audit's close time.
 

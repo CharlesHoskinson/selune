@@ -52,7 +52,17 @@ MUSE_NO_AUTO_UPDATE=1 muse exec --json \
   --approval-mode never --contributor-mode off \
   --sandbox-network restricted --no-session-log \
   --disable-write \
-  --prompt "Run ./bin/selune mars self-test and report exact 10-value evidence statuses." < /dev/null
+  --prompt "Run ./bin/selune mars self-test, ./bin/selune warden gate, and ./bin/selune hygiene, and report exact 10-value evidence statuses." < /dev/null
+```
+
+## Warden & pre-commit hygiene gates
+
+Keep `.muse/hooks.json` `PreToolUse` strictly on `./scripts/selune-guard-held-out.sh`, because Muse executes project hooks outside the sandbox with a stripped `PATH` (without `$HOME/.moon/bin`). Before committing or cutting a freeze inside a Selûne checkout, run Selûne's native gates in the workspace shell:
+
+```bash
+./bin/selune mbti-refresh --dry-run   # Preview stale pkg.generated.mbti packages
+./bin/selune warden gate              # Fail-closed Warden gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                  # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
 ```
 
 ## Inspecting skills and validating plugins

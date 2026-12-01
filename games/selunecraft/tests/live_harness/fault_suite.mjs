@@ -384,7 +384,7 @@ async function runF1(browser, urls, opts = {}) {
   const diagB = await pageB.collectDiagnostics();
   await pageB.close();
 
-  // F1c: Production route MUST NEVER expose fault hooks — test BOTH default launch AND ?selune_harness=1! (SOL-R1-07 / Fable R-6)
+  // F1c: Production route MUST NEVER expose fault hooks — test BOTH default launch AND ?selune_harness=1! (AUD-R1-07 / AUD-R-6)
   const pageC = await browser.openPage({ installHarnessHooks: false });
   await pageC.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(pageC);
@@ -415,7 +415,7 @@ async function runF1(browser, urls, opts = {}) {
   const diagC = await pageC.collectDiagnostics();
   await pageC.close();
 
-  // F1d: Clean browser with Chromium's DEFAULT autoplay policy (SOL-R1-07)
+  // F1d: Clean browser with Chromium's DEFAULT autoplay policy (AUD-R1-07)
   let f1dRes = { passed: false, preHonest: false, postStarted: false, preContextState: null, postContextState: null };
   let diagD = { consoleErrors: [], consoleWarnings: [], logErrors: [], pageErrors: [], httpErrors: [], failedRequests: [], cspViolations: [] };
   const defaultBrowser = await launchChromium({
@@ -1031,7 +1031,7 @@ async function runF6(browser, urls) {
   const zeroFullDecodes = afterABA.audio?.ostFullTrackDecodes === 0;
   const zeroRoutedNodes = afterABA.audio?.ostRoutedNodes === 0;
 
-  // F6c: Strict attempt-ID ownership & stale same-track completion rejection (`SOL-R1-06`)
+  // F6c: Strict attempt-ID ownership & stale same-track completion rejection (`AUD-R1-06`)
   const f6cDirect = await page.evalJs(`(async () => {
     const mbt = await import("/play/selunecraft_mbt.mjs");
     const rZero = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", ${JSON.stringify(trackA)}, 0, false, performance.now()));
@@ -1221,7 +1221,7 @@ async function runF7(browser, urls) {
     ((duringZombie.input?.zombieDetections ?? 0) > zombiesBefore ||
       /suspect|unlocked|recover/i.test(String(duringZombie.input?.lockState || "")));
 
-  // One-action recovery click -> MUST NOT mine, AND look must work immediately afterward (SOL-R1-10)!
+  // One-action recovery click -> MUST NOT mine, AND look must work immediately afterward (AUD-R1-10)!
   await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 60 });
   await sleep(250);
   const afterRecovery = await readPageState(page);
@@ -1239,7 +1239,7 @@ async function runF7(browser, urls) {
   const recoveryLookDeltaRad = Math.abs((afterRecLook.input?.unwrappedYaw ?? yawBeforeRecLook) - yawBeforeRecLook);
   const recoveryLookWorks = recoveryLookDeltaRad > 0.05;
 
-  // F7f: Void-return requestPointerLock abandoned-request guard + late acquire after timeout & after focus loss (SOL-R1-03)
+  // F7f: Void-return requestPointerLock abandoned-request guard + late acquire after timeout & after focus loss (AUD-R1-03)
   // Clear any lock from F7e FIRST, then dismiss Pause overlay triggered by exitPointerLock before clicking #btn-lock-mouse.
   await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear"); if (document.pointerLockElement) document.exitPointerLock();`);
   await sleep(160);
@@ -1408,7 +1408,7 @@ async function runF8(browser, urls) {
   const diagA = await pageA.collectDiagnostics();
   await pageA.close();
 
-  // F8c: Embedded launcher iframe exit with dirty edit, bogus-ACK rejection, single validated ACK & IDB persistence (SOL-R1-05)
+  // F8c: Embedded launcher iframe exit with dirty edit, bogus-ACK rejection, single validated ACK & IDB persistence (AUD-R1-05)
   const pageB = await browser.openPage();
   await pageB.navigate(urls.launcherUrl);
   await pageB.waitForCondition("Boolean(document.getElementById('btn-launch-embed') && !document.getElementById('btn-launch-embed').disabled)", { timeoutMs: 15000 });
@@ -1437,7 +1437,7 @@ async function runF8(browser, urls) {
   await sleep(250);
   // Perform a real world edit inside the embedded iframe (select pickaxe, pitch down, break >= 1 real voxel!)
   // Capture exact pre-break voxel_delta map + worldId BEFORE breaking via child __SELUNECRAFT__.buildSavePayload()
-  // (zero eval, strict CSP!) so we assert exact voxel index persistence after reload (`SOL-R1-05`).
+  // (zero eval, strict CSP!) so we assert exact voxel index persistence after reload (`AUD-R1-05`).
   const preBreak = await pageB.evalJs(`(() => {
     const cw = document.getElementById("game-iframe")?.contentWindow;
     const sc = cw?.__SELUNECRAFT__;
@@ -1512,7 +1512,7 @@ async function runF8(browser, urls) {
   const dirtyEditVerified = postBreak.broken > preBreak.broken && (postBreakDetails.newlyBrokenAirIndices?.length ?? 0) >= 1;
   const preExitWorldId = postBreakDetails.worldId || postBreak.worldId || preBreak.worldId || "";
 
-  // Negative controls against an ACTIVE pending exit request on the launcher (SOL-R1-05):
+  // Negative controls against an ACTIVE pending exit request on the launcher (AUD-R1-05):
   // Intercept parent -> child `selunecraft:request-exit` delivery temporarily via childWin.postMessage
   // so the launcher stays in `stageExitState = "requested"` while we test:
   //   (1) stale requestId ACK while request is pending,
@@ -1657,7 +1657,7 @@ async function runF8(browser, urls) {
   );
 
   // Reopen the EXACT saved world slot captured BEFORE exit via production host.loadWorldAsync and strictly
-  // assert loadRes.ok === true, reloaded rev === primaryAck.saveRev, AND exact newly-broken Air voxel index (`SOL-R1-05`).
+  // assert loadRes.ok === true, reloaded rev === primaryAck.saveRev, AND exact newly-broken Air voxel index (`AUD-R1-05`).
   let reloadedWorld = {
     ok: false,
     worldId: "",

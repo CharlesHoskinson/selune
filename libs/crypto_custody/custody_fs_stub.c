@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,12 +19,49 @@
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define CUSTODY_FS_MAX_PATH 1024
 #define CUSTODY_FS_MAX_FILE (16 * 1024 * 1024)
+#define CUSTODY_FS_MAX_LOCKS 256
+#define CUSTODY_TEST_PREFIX "/tmp/selune-v030-custody-"
+
+typedef struct {
+  int in_use;
+  int32_t fd;
+  pid_t owner_pid;
+  dev_t lock_dev;
+  ino_t lock_ino;
+  dev_t dir_dev;
+  ino_t dir_ino;
+} custody_lock_entry_t;
 
 static uint64_t g_custody_tmp_seq = 0;
+static uint64_t g_custody_mkdir_parent_fsync_count = 0;
+static atomic_flag g_custody_locks_spin = ATOMIC_FLAG_INIT;
+static custody_lock_entry_t g_custody_locks[CUSTODY_FS_MAX_LOCKS];
+
+/* Strictly `/tmp/selune-v030-custody-`-scoped fault-injection counters for native whitebox tests. */
+static int32_t g_custody_test_fail_post_rename_fsync = 0;
+static int32_t g_custody_test_fail_pre_rename_write = 0;
+static int32_t g_custody_test_fail_mkdir_parent_fsync = 0;
+
+static void locks_spin_lock(void) {
+  while (atomic_flag_test_and_set_explicit(&g_custody_locks_spin, memory_order_acquire)) {
+  }
+}
+
+static void locks_spin_unlock(void) {
+  atomic_flag_clear_explicit(&g_custody_locks_spin, memory_order_release);
+}
+
+static int is_scoped_test_path(const char *path) {
+  size_t plen = strlen(CUSTODY_TEST_PREFIX);
+  return path != NULL &&
+         strncmp(path, CUSTODY_TEST_PREFIX, plen) == 0 &&
+         strstr(path, "..") == NULL;
+}
 
 static int copy_cpath(const uint8_t *buf, int32_t len, char out[CUSTODY_FS_MAX_PATH]) {
   if (!buf || len <= 0 || len >= CUSTODY_FS_MAX_PATH) {
@@ -39,9 +77,17 @@ static int copy_cpath(const uint8_t *buf, int32_t len, char out[CUSTODY_FS_MAX_P
   return 0;
 }
 
-static int fsync_parent_dir(const char *target_path) {
-  char dir_path[CUSTODY_FS_MAX_PATH];
-  const char *slash = strrchr(target_path, '/');
+static int extract_parent_dir(const char *target_path, char dir_path[CUSTODY_FS_MAX_PATH]) {
+  size_t len = strlen(target_path);
+  while (len > 1 && target_path[len - 1] == '/') {
+    len--;
+  }
+  const char *slash = NULL;
+  for (size_t i = 0; i < len; i++) {
+    if (target_path[i] == '/') {
+      slash = target_path + i;
+    }
+  }
   if (!slash) {
     strcpy(dir_path, ".");
   } else if (slash == target_path) {
@@ -54,13 +100,55 @@ static int fsync_parent_dir(const char *target_path) {
     memcpy(dir_path, target_path, dlen);
     dir_path[dlen] = '\0';
   }
+  return 0;
+}
+
+static int fsync_dir_path(const char *dir_path) {
   int dfd = open(dir_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (dfd < 0) {
     return -1;
   }
   int rc = fsync(dfd);
+  int saved_errno = errno;
   close(dfd);
-  return rc == 0 ? 0 : -1;
+  if (rc != 0) {
+    errno = saved_errno;
+    return -1;
+  }
+  return 0;
+}
+
+static int fsync_parent_dir(const char *target_path) {
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (extract_parent_dir(target_path, dir_path) != 0) {
+    return -1;
+  }
+  return fsync_dir_path(dir_path);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t custody_fs_mkdir_parent_fsync_count(void) {
+  return g_custody_mkdir_parent_fsync_count;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_getpid(void) {
+  return (int32_t)getpid();
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_post_rename_fsync(int32_t count) {
+  g_custody_test_fail_post_rename_fsync = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_pre_rename_write(int32_t count) {
+  g_custody_test_fail_pre_rename_write = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_mkdir_parent_fsync(int32_t count) {
+  g_custody_test_fail_mkdir_parent_fsync = count > 0 ? count : 0;
 }
 
 MOONBIT_FFI_EXPORT
@@ -98,6 +186,30 @@ int32_t custody_fs_getrandom(uint8_t *out_buf, int32_t len) {
   return off;
 }
 
+static int mkdir_and_fsync_parent(const char *path, mode_t mode, int *out_created) {
+  if (out_created) {
+    *out_created = 0;
+  }
+  if (mkdir(path, mode) == 0) {
+    if (out_created) {
+      *out_created = 1;
+    }
+    if (g_custody_test_fail_mkdir_parent_fsync > 0 && is_scoped_test_path(path)) {
+      g_custody_test_fail_mkdir_parent_fsync--;
+      return -1;
+    }
+    if (fsync_parent_dir(path) != 0) {
+      return -1;
+    }
+    g_custody_mkdir_parent_fsync_count++;
+    return 0;
+  }
+  if (errno == EEXIST) {
+    return 0;
+  }
+  return -1;
+}
+
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_mkdir_p(const uint8_t *path_buf, int32_t path_len, int32_t mode) {
   char path[CUSTODY_FS_MAX_PATH];
@@ -105,25 +217,45 @@ int32_t custody_fs_mkdir_p(const uint8_t *path_buf, int32_t path_len, int32_t mo
     return -1;
   }
   size_t n = strlen(path);
+  while (n > 1 && path[n - 1] == '/') {
+    path[--n] = '\0';
+  }
   for (size_t i = 1; i < n; i++) {
     if (path[i] == '/') {
+      if (path[i - 1] == '/') {
+        continue;
+      }
       path[i] = '\0';
-      if (mkdir(path, (mode_t)mode) != 0 && errno != EEXIST) {
+      if (mkdir_and_fsync_parent(path, (mode_t)mode, NULL) != 0) {
         return -1;
       }
       path[i] = '/';
     }
   }
-  if (mkdir(path, (mode_t)mode) != 0 && errno != EEXIST) {
+  int leaf_created = 0;
+  if (mkdir_and_fsync_parent(path, (mode_t)mode, &leaf_created) != 0) {
     return -1;
   }
   struct stat st;
   if (lstat(path, &st) != 0 || !S_ISDIR(st.st_mode)) {
     return -1;
   }
+  if (leaf_created) {
+    if (fsync_dir_path(path) != 0) {
+      return -1;
+    }
+  }
   return 0;
 }
 
+/*
+ * Atomically writes `data` to `target` via temp-file -> write -> fsync(fd) -> close
+ * -> rename -> fsync_parent_dir.
+ * Returns:
+ *   0  on full durable commit
+ *  -1  on definite pre-rename failure (target file untouched)
+ *  -2  on ambiguous post-rename directory fsync failure (rename succeeded on disk!)
+ */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_atomic_write(
     const uint8_t *path_buf,
@@ -138,6 +270,10 @@ int32_t custody_fs_atomic_write(
   }
   char target[CUSTODY_FS_MAX_PATH];
   if (copy_cpath(path_buf, path_len, target) != 0) {
+    return -1;
+  }
+  if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(target)) {
+    g_custody_test_fail_pre_rename_write--;
     return -1;
   }
   struct stat st;
@@ -186,8 +322,12 @@ int32_t custody_fs_atomic_write(
     unlink(tmp_path);
     return -1;
   }
+  if (g_custody_test_fail_post_rename_fsync > 0 && is_scoped_test_path(target)) {
+    g_custody_test_fail_post_rename_fsync--;
+    return -2;
+  }
   if (fsync_parent_dir(target) != 0) {
-    return -1;
+    return -2;
   }
   return 0;
 }
@@ -274,6 +414,14 @@ int32_t custody_fs_acquire_flock(const uint8_t *path_buf, int32_t path_len) {
   if (copy_cpath(path_buf, path_len, path) != 0) {
     return -1;
   }
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (extract_parent_dir(path, dir_path) != 0) {
+    return -1;
+  }
+  struct stat dir_st;
+  if (lstat(dir_path, &dir_st) != 0 || !S_ISDIR(dir_st.st_mode)) {
+    return -1;
+  }
   int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
   if (fd < 0) {
     return -1;
@@ -286,13 +434,75 @@ int32_t custody_fs_acquire_flock(const uint8_t *path_buf, int32_t path_len) {
     }
     return -1;
   }
+  struct stat lock_st;
+  struct stat path_st;
+  if (fstat(fd, &lock_st) != 0 ||
+      !S_ISREG(lock_st.st_mode) ||
+      lstat(path, &path_st) != 0 ||
+      !S_ISREG(path_st.st_mode) ||
+      lock_st.st_dev != path_st.st_dev ||
+      lock_st.st_ino != path_st.st_ino) {
+    flock(fd, LOCK_UN);
+    close(fd);
+    return -1;
+  }
+  pid_t owner_pid = getpid();
+  int slot = -1;
+  locks_spin_lock();
+  for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
+    if (g_custody_locks[i].in_use && g_custody_locks[i].fd == fd) {
+      slot = i;
+      break;
+    }
+    if (!g_custody_locks[i].in_use && slot < 0) {
+      slot = i;
+    }
+  }
+  if (slot >= 0) {
+    g_custody_locks[slot].in_use = 1;
+    g_custody_locks[slot].fd = fd;
+    g_custody_locks[slot].owner_pid = owner_pid;
+    g_custody_locks[slot].lock_dev = lock_st.st_dev;
+    g_custody_locks[slot].lock_ino = lock_st.st_ino;
+    g_custody_locks[slot].dir_dev = dir_st.st_dev;
+    g_custody_locks[slot].dir_ino = dir_st.st_ino;
+  }
+  locks_spin_unlock();
+  if (slot < 0) {
+    flock(fd, LOCK_UN);
+    close(fd);
+    return -1;
+  }
   return fd;
 }
 
+/*
+ * Fork-safe lock release: records `owner_pid = getpid()` on acquisition; if called
+ * from a forked child (`getpid() != owner_pid`), ONLY calls `close(fd)` and NEVER
+ * calls `flock(fd, LOCK_UN)` so a child cannot release the parent's shared
+ * open-file-description lock.
+ */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_release_flock(int32_t fd) {
   if (fd < 0) {
     return -1;
+  }
+  int found = 0;
+  pid_t owner_pid = 0;
+  locks_spin_lock();
+  for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
+    if (g_custody_locks[i].in_use && g_custody_locks[i].fd == fd) {
+      found = 1;
+      owner_pid = g_custody_locks[i].owner_pid;
+      g_custody_locks[i].in_use = 0;
+      break;
+    }
+  }
+  locks_spin_unlock();
+  pid_t cur_pid = getpid();
+  if (!found || cur_pid != owner_pid) {
+    int rc_close = close(fd);
+    return (found && rc_close == 0) ? 0 : -1;
   }
   int rc1 = flock(fd, LOCK_UN);
   int rc2 = close(fd);
@@ -300,26 +510,162 @@ int32_t custody_fs_release_flock(int32_t fd) {
 }
 
 /*
- * Remove stale crash-interrupted temp files matching `journal.v3.tmp.*`
- * inside `dir_path` (called ONLY after exclusive flock is held on custody.lock).
- * Refuses symlinks; fsyncs directory if any stale temp was removed.
+ * Verifies that `fd` is owned by the current process (`getpid() == owner_pid`) and
+ * that both the lock file descriptor and journal directory still match the exact
+ * `(st_dev, st_ino)` bound at lock acquisition time.
+ * Returns:
+ *   0  on valid owner + matching lock & dir inodes
+ *  -1  invalid/untracked fd or invalid paths
+ *  -2  called from a forked child process (`getpid() != owner_pid`)
+ *  -3  lock file or journal directory inode/device changed or unlinked
  */
 MOONBIT_FFI_EXPORT
-int32_t custody_fs_clean_stale_temps(const uint8_t *path_buf, int32_t path_len) {
-  char dir[CUSTODY_FS_MAX_PATH];
-  if (copy_cpath(path_buf, path_len, dir) != 0) {
+int32_t custody_fs_check_lock_owner(
+    int32_t fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len) {
+  if (fd < 0) {
     return -1;
   }
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0) {
+    return -1;
+  }
+  custody_lock_entry_t entry;
+  int found = 0;
+  locks_spin_lock();
+  for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
+    if (g_custody_locks[i].in_use && g_custody_locks[i].fd == fd) {
+      entry = g_custody_locks[i];
+      found = 1;
+      break;
+    }
+  }
+  locks_spin_unlock();
+  if (!found) {
+    return -1;
+  }
+  if (getpid() != entry.owner_pid) {
+    return -2;
+  }
+  struct stat fd_st;
+  struct stat lp_st;
+  struct stat dp_st;
+  if (fstat(fd, &fd_st) != 0 ||
+      !S_ISREG(fd_st.st_mode) ||
+      fd_st.st_dev != entry.lock_dev ||
+      fd_st.st_ino != entry.lock_ino) {
+    return -3;
+  }
+  if (lstat(lock_path, &lp_st) != 0 ||
+      !S_ISREG(lp_st.st_mode) ||
+      lp_st.st_dev != entry.lock_dev ||
+      lp_st.st_ino != entry.lock_ino) {
+    return -3;
+  }
+  if (lstat(dir_path, &dp_st) != 0 ||
+      !S_ISDIR(dp_st.st_mode) ||
+      dp_st.st_dev != entry.dir_dev ||
+      dp_st.st_ino != entry.dir_ino) {
+    return -3;
+  }
+  return 0;
+}
+
+/*
+ * Strictly `/tmp/selune-v030-custody-`-scoped fork test harness proving:
+ * 1. A forked child calling `custody_fs_check_lock_owner` is rejected with `-2`.
+ * 2. A forked child calling `custody_fs_release_flock(parent_lock_fd)` ONLY closes
+ *    its inherited fd and NEVER calls `flock(LOCK_UN)`.
+ * 3. A subsequent non-blocking exclusive `flock` on the lock file from the child
+ *    still fails with `EWOULDBLOCK`/`EAGAIN` because the parent still holds the lock.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_test_fork_child_release_keeps_parent_lock(
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    int32_t parent_lock_fd) {
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0) {
+    return -1;
+  }
+  if (!is_scoped_test_path(lock_path) || !is_scoped_test_path(dir_path)) {
+    return -1;
+  }
+  fflush(NULL);
+  pid_t child = fork();
+  if (child < 0) {
+    return -1;
+  }
+  if (child == 0) {
+    int32_t chk = custody_fs_check_lock_owner(
+        parent_lock_fd, lock_path_buf, lock_path_len, dir_path_buf, dir_path_len);
+    if (chk != -2) {
+      _exit(10);
+    }
+    int32_t rel = custody_fs_release_flock(parent_lock_fd);
+    if (rel != 0) {
+      _exit(11);
+    }
+    int fd2 = open(lock_path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+    if (fd2 < 0) {
+      _exit(12);
+    }
+    if (flock(fd2, LOCK_EX | LOCK_NB) == 0) {
+      flock(fd2, LOCK_UN);
+      close(fd2);
+      _exit(13);
+    }
+    int err = errno;
+    close(fd2);
+    if (err != EWOULDBLOCK && err != EAGAIN) {
+      _exit(14);
+    }
+    _exit(0);
+  }
+  int status = 0;
+  pid_t wr = waitpid(child, &status, 0);
+  if (wr != child) {
+    return -1;
+  }
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+    return 0;
+  }
+  return WIFEXITED(status) ? -WEXITSTATUS(status) : -1;
+}
+
+/*
+ * Internal helper: remove stale crash-interrupted temp files matching `<prefix>*`
+ * inside `dir`. Refuses symlinks; fsyncs directory if any stale temp was removed.
+ */
+static int32_t clean_stale_temps_matching(
+    const char *dir,
+    const char *const *prefixes,
+    size_t prefix_count) {
   DIR *d = opendir(dir);
   if (!d) {
     return -1;
   }
-  const char *tmp_prefix = "journal.v3.tmp.";
-  size_t plen = strlen(tmp_prefix);
   int removed = 0;
   struct dirent *ent;
   while ((ent = readdir(d)) != NULL) {
-    if (strncmp(ent->d_name, tmp_prefix, plen) != 0) {
+    int matched = 0;
+    for (size_t i = 0; i < prefix_count; i++) {
+      size_t plen = strlen(prefixes[i]);
+      if (strncmp(ent->d_name, prefixes[i], plen) == 0) {
+        matched = 1;
+        break;
+      }
+    }
+    if (!matched) {
       continue;
     }
     char child[CUSTODY_FS_MAX_PATH];
@@ -359,6 +705,82 @@ int32_t custody_fs_clean_stale_temps(const uint8_t *path_buf, int32_t path_len) 
     }
   }
   return removed;
+}
+
+/*
+ * Remove stale crash-interrupted temp files matching `journal.v3.tmp.*` or
+ * `journal.v3.anchor.tmp.*` inside `dir_path` (called ONLY after exclusive flock
+ * is held on custody.lock). Refuses symlinks; fsyncs directory if any removed.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_clean_stale_temps(const uint8_t *path_buf, int32_t path_len) {
+  char dir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, dir) != 0) {
+    return -1;
+  }
+  const char *prefixes[2] = {"journal.v3.tmp.", "journal.v3.anchor.tmp."};
+  return clean_stale_temps_matching(dir, prefixes, 2);
+}
+
+/*
+ * Remove stale crash-interrupted temp files matching `<basename(target)>.tmp.*`
+ * inside `<dirname(target)>`. Used for external anti-rollback anchor files placed
+ * outside the journal directory.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_clean_stale_temps_for_target(
+    const uint8_t *path_buf,
+    int32_t path_len) {
+  char target[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, target) != 0) {
+    return -1;
+  }
+  char dir[CUSTODY_FS_MAX_PATH];
+  const char *base = NULL;
+  const char *slash = strrchr(target, '/');
+  if (!slash) {
+    strcpy(dir, ".");
+    base = target;
+  } else if (slash == target) {
+    strcpy(dir, "/");
+    base = slash + 1;
+  } else {
+    size_t dlen = (size_t)(slash - target);
+    if (dlen >= CUSTODY_FS_MAX_PATH) {
+      return -1;
+    }
+    memcpy(dir, target, dlen);
+    dir[dlen] = '\0';
+    base = slash + 1;
+  }
+  if (!base || base[0] == '\0') {
+    return -1;
+  }
+  char prefix[CUSTODY_FS_MAX_PATH];
+  int pn = snprintf(prefix, sizeof(prefix), "%s.tmp.", base);
+  if (pn <= 0 || (size_t)pn >= sizeof(prefix)) {
+    return -1;
+  }
+  const char *prefixes[1] = {prefix};
+  return clean_stale_temps_matching(dir, prefixes, 1);
+}
+
+/* Strictly scoped test file removal restricted to `/tmp/selune-v030-custody-` with zero `..`. */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_remove_test_file(const uint8_t *path_buf, int32_t path_len) {
+  char path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0) {
+    return -1;
+  }
+  const char *prefix = "/tmp/selune-v030-custody-";
+  size_t plen = strlen(prefix);
+  if (strncmp(path, prefix, plen) != 0 || strstr(path, "..") != NULL) {
+    return -1;
+  }
+  if (unlink(path) != 0 && errno != ENOENT) {
+    return -1;
+  }
+  return fsync_parent_dir(path);
 }
 
 /* Strictly scoped test cleanup restricted to `/tmp/selune-v030-custody-` with zero `..`. */

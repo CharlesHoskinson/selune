@@ -45,3 +45,16 @@ To install the full Selûne Claude Code plugin (skills, MCP wiring, and workflow
 ## Security and trust model
 
 Claude Code requires explicit workspace trust before it runs project `.claude/settings.json` hooks or launches project `.mcp.json` / `.lsp.json` servers. Under `--permission-mode bypassPermissions`, the `permissions.deny` rules and `PreToolUse` exit-2 hard blocks in `.claude/settings.json` stay active.
+
+## Warden & pre-commit hygiene gates
+
+Keep `PreToolUse` in `.claude/settings.json` focused on the fast `< 15s` held-out and MARS guard (`./scripts/selune-guard-held-out.sh`), and run Selûne's native Warden and unified hygiene gates before committing or freezing a wave:
+
+```bash
+./bin/selune warden init --session "<wave-name>"   # Session-start Warden setup
+./bin/selune mbti-refresh --dry-run                # Preview stale pkg.generated.mbti packages
+./bin/selune warden gate                           # Fail-closed gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                               # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
+```
+
+For dedicated single-lane release worktrees (outside multi-cell parallel waves where sibling cells may leave dirty files mid-turn), you can also attach an opt-in `Stop` hook in `.claude/settings.json` using `[ -x ./bin/selune ] && ./bin/selune warden gate` without altering the `PreToolUse` schema.

@@ -2,14 +2,18 @@
 /// Built-in pure-MoonBit verification worker kernel (`Sha256` via `libs/crypto_codec`,
 /// plus verify-only `EcdsaSecp256k1Cip49`, `EcdsaSecp256k1Der`, and `EcdsaP256Der` via
 /// `libs/crypto_ecdsa`) + pluggable item verifier hooks (`execute_chunk_with`,
-/// `run_batch_serial_with`) + deterministic READY handshake digest generators.
-/// Strictly verify-only: zero signing or custody symbols are ever referenced.
+/// `run_batch_serial_with`) + deterministic fail-closed READY handshake digest generators.
+///
+/// SECURITY BOUNDARY: Web/Node `mt_web` workers are STRICTLY VERIFY-ONLY — zero
+/// signing keys, custody arenas, or secret handles are ever linked or exposed.
+/// Host pools bind READY handshakes against both the loaded Wasm/JS artifact digest
+/// and optional operator-configured `expectedBuildDigest` / `expectedTableDigest`.
 
 ///|
 pub const KERNEL_BUILD_TAG : String = "hoskinson/silverfire_mt_web@0.3.0/sfmt-v1"
 
 ///|
-pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed"
+pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed-v2"
 
 ///|
 pub const VERDICT_OK : Int = 0
@@ -19,6 +23,9 @@ pub const VERDICT_INVALID_SIG : Int = 1
 
 ///|
 pub const VERDICT_MALFORMED_CRYPTO : Int = 2
+
+///|
+pub const VERDICT_NOT_LINKED_YET : Int = 250
 
 ///|
 pub const VERDICT_INVALID_ITEM : Int = 251
@@ -34,20 +41,46 @@ fn hex_lit(h : String) -> Bytes {
 }
 
 ///|
-/// 32-byte SHA-256 build digest embedded in worker READY handshakes and verified by the pool.
+fn flip_first_byte(src : Bytes) -> Bytes {
+  if src.length() == 0 {
+    return src
+  }
+  let out = FixedArray::make(src.length(), b'\x00')
+  for i = 0; i < src.length(); i = i + 1 {
+    out[i] = src[i]
+  }
+  out[0] = (out[0].to_int() ^ 0x01).to_byte()
+  Bytes::from_array(out)
+}
+
+///|
+/// 32-byte SHA-256 kernel release compatibility tag digest. Host and worker pools
+/// combine this compatibility tag with the live SHA-256 of the loaded Wasm/JS
+/// kernel bytes and any configured verifier module closure (e.g.
+/// `ecdsa_worker_verifier.mjs` and its imported runtime) to form the READY
+/// `build_digest` and `artifact_digest` enforced fail-closed against operator pins.
 pub fn kernel_build_digest() -> Bytes {
   @codec.sha256_bytes(b"hoskinson/silverfire_mt_web@0.3.0/sfmt-v1")
 }
 
 ///|
-/// Warm public SHA-256 + `secp256k1` + `P-256` verification tables ONCE per worker instance
-/// using pinned known-answer verifications and return the deterministic 32-byte `table_digest`.
-pub fn kernel_table_digest() -> Bytes {
+/// Warm public SHA-256 + `secp256k1` + `P-256` verification tables ONCE per worker
+/// instance, asserting BOTH positive and negative pinned known-answer tests
+/// (failing closed with `HandshakeMismatch` on any KAT failure).
+pub fn verify_kernel_tables_and_digest() -> Result[Bytes, MtBatchError] {
   match cached_table_digest.val {
-    Some(d) => return d
+    Some(d) => return Ok(d)
     None => ()
   }
-  let _ = @codec.sha256_bytes(b"sfmt-warmup")
+  // FIPS 180-4 SHA-256("abc") positive KAT.
+  let sha_abc_expected = hex_lit(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  if @codec.sha256_bytes(b"abc") != sha_abc_expected {
+    return Err(
+      HandshakeMismatch("kernel table self-check failed: sha256 positive KAT"),
+    )
+  }
   let k1_pub = hex_lit(
     "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
   )
@@ -69,39 +102,100 @@ pub fn kernel_table_digest() -> Bytes {
   let p256_der = hex_lit(
     "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
   )
-  let v_k1_cip49 : Byte = match
-    @ecdsa.verify_secp256k1_cip49(k1_pub, k1_dig, k1_sig64) {
-    Valid => b'\x01'
-    _ => b'\x00'
+  // Positive KATs: every verifier MUST accept its valid vector.
+  match @ecdsa.verify_secp256k1_cip49(k1_pub, k1_dig, k1_sig64) {
+    Valid => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: secp256k1_cip49 positive KAT",
+        ),
+      )
   }
-  let v_k1_der : Byte = match
-    @ecdsa.verify_secp256k1_bitcoin_der(k1_pub, k1_dig, k1_der).outcome {
-    Valid => b'\x01'
-    _ => b'\x00'
+  match @ecdsa.verify_secp256k1_bitcoin_der(k1_pub, k1_dig, k1_der).outcome {
+    Valid => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: secp256k1_bitcoin_der positive KAT",
+        ),
+      )
   }
-  let v_p256_der : Byte = match
-    @ecdsa.verify_p256_der(p256_pub, p256_dig, p256_der).outcome {
-    Valid => b'\x01'
-    _ => b'\x00'
+  match @ecdsa.verify_p256_der(p256_pub, p256_dig, p256_der).outcome {
+    Valid => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: p256_der positive KAT",
+        ),
+      )
+  }
+  // Negative KATs: every verifier MUST reject a 1-bit-flipped digest.
+  let k1_bad_dig = flip_first_byte(k1_dig)
+  let p256_bad_dig = flip_first_byte(p256_dig)
+  match @ecdsa.verify_secp256k1_cip49(k1_pub, k1_bad_dig, k1_sig64) {
+    InvalidSignature(_) => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: secp256k1_cip49 negative KAT",
+        ),
+      )
+  }
+  match
+    @ecdsa.verify_secp256k1_bitcoin_der(k1_pub, k1_bad_dig, k1_der).outcome {
+    InvalidSignature => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: secp256k1_bitcoin_der negative KAT",
+        ),
+      )
+  }
+  match @ecdsa.verify_p256_der(p256_pub, p256_bad_dig, p256_der).outcome {
+    InvalidSignature => ()
+    _ =>
+      return Err(
+        HandshakeMismatch(
+          "kernel table self-check failed: p256_der negative KAT",
+        ),
+      )
   }
   let h = @codec.Sha256Hasher::new()
-  h.update(b"sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed:")
-  h.update_byte(v_k1_cip49)
-  h.update_byte(v_k1_der)
-  h.update_byte(v_p256_der)
+  h.update(b"sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed-v2:")
+  h.update(k1_pub)
+  h.update(p256_pub)
+  h.update(b"\x01\x01\x01\x00\x00\x00")
   let dig = h.finalize_bytes()
   cached_table_digest.val = Some(dig)
-  dig
+  Ok(dig)
+}
+
+///|
+/// Warm public SHA-256 + `secp256k1` + `P-256` verification tables ONCE per worker instance
+/// using pinned positive + negative known-answer verifications and return the deterministic
+/// 32-byte `table_digest` (aborts fail-closed on any KAT failure).
+pub fn kernel_table_digest() -> Bytes {
+  match verify_kernel_tables_and_digest() {
+    Ok(dig) => dig
+    Err(HandshakeMismatch(msg)) =>
+      abort("silverfire_mt_web table KAT failure: " + msg)
+    Err(_) => abort("silverfire_mt_web table KAT failure")
+  }
 }
 
 ///|
 /// Warm public verification tables once per worker instance and build the READY frame.
+/// Fails closed with `HandshakeMismatch` if any positive or negative KAT fails.
 pub fn worker_warmup_ready_frame(
   epoch : UInt64,
   worker_id : UInt,
   pid : UInt,
 ) -> Result[Bytes, MtBatchError] {
-  let table_digest = kernel_table_digest()
+  let table_digest = match verify_kernel_tables_and_digest() {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
   encode_ready_frame({
     epoch,
     worker_id,

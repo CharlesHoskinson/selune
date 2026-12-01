@@ -1,7 +1,8 @@
-// Node.js `node:worker_threads` persistent isolated worker entrypoint.
+// Node.js `node:worker_threads` persistent isolated VERIFY-ONLY worker entrypoint.
 // Each thread instantiates its own independent MoonBit `wasm-gc` or `js` kernel once,
-// warms up public tables, posts a binary SFMT READY frame, and processes transferred
-// ArrayBuffer CHUNK_REQ frames with ZERO SharedArrayBuffer and ZERO custody secrets.
+// verifies positive+negative KAT public tables, posts a binary SFMT READY frame bound
+// to the loaded kernel artifact digest, and processes transferred ArrayBuffer CHUNK_REQ
+// frames with ZERO SharedArrayBuffer and ZERO signing keys or custody secrets.
 
 import { parentPort, workerData } from "node:worker_threads";
 import {
@@ -10,6 +11,7 @@ import {
   decodeChunkRequestFrame,
   encodeChunkResponseFrame,
   loadMoonBitKernel,
+  normalizeCustomVerdict,
 } from "./sfmt_codec.mjs";
 
 if (!parentPort) {
@@ -36,7 +38,13 @@ function toOwnedBuffer(u8) {
   return u8.slice().buffer;
 }
 
-const kernel = await loadMoonBitKernel({ backend, wasmUrl, wasmBytes, jsModuleUrl });
+const kernel = await loadMoonBitKernel({
+  backend,
+  wasmUrl,
+  wasmBytes,
+  jsModuleUrl,
+  verifyModuleUrl,
+});
 
 let customVerifyFn = null;
 if (verifyModuleUrl) {
@@ -129,11 +137,7 @@ parentPort.on("message", async (msg) => {
     const verdicts = new Array(req.items.length);
     for (let i = 0; i < req.items.length; i++) {
       const res = await customVerifyFn(req.opKind, req.items[i]);
-      verdicts[i] = {
-        slot: req.startSlot + i,
-        code: res.code | 0,
-        payload: asUint8Array(res.payload ?? new Uint8Array(0)),
-      };
+      verdicts[i] = normalizeCustomVerdict(req.startSlot + i, res);
     }
     respBytes = encodeChunkResponseFrame(req.epoch, req.opKind, req.startSlot, verdicts);
   } else {

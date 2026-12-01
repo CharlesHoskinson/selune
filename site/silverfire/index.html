@@ -72,7 +72,7 @@
         </article>
         <article class="sf-usp-card">
           <h2>A sealed native custody vault</h2>
-          <p>Private keys and nonces live in a guarded C11 arena: <code>PROT_NONE</code> guard pages on both sides, <code>MADV_DONTFORK</code>, <code>MADV_DONTDUMP</code> and <code>mlock</code>. The vault type <code>GuardedSecretVault</code> has private fields and one public constructor, <code>open_native_strict()</code>. Signing on <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> is rejected when the program compiles.</p>
+          <p>Private keys and nonces live in a guarded C11 arena: <code>PROT_NONE</code> guard pages on both sides, <code>MADV_DONTFORK</code>, <code>MADV_DONTDUMP</code> and <code>mlock</code>. The vault type <code>GuardedSecretVault</code> has private fields and one public constructor, <code>open_native_strict()</code>. Signing on <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> is unsupported and fails closed with <code>ForbiddenCapability</code>.</p>
         </article>
       </section>
 
@@ -97,8 +97,8 @@
           </div>
           <div class="sf-stat">
             <p class="sf-stat-value">dudect Admitted</p>
-            <p class="sf-stat-label">idle and under 16-worker saturation</p>
-            <p class="sf-stat-detail">Largest |t| is 3.253 idle and 1.851 while 16 workers verify 239,616 live signatures at 60,524 per second. The leaky control scores 2,182.67 and 1,809.97.</p>
+            <p class="sf-stat-label">19/19 signing, field &amp; RFC 6979 workloads</p>
+            <p class="sf-stat-detail">Largest |t| is 2.599 idle and 3.785 while 16 workers verify 984,064 live signatures at 66,088 per second. The leaky control scores 2,062.13 and 1,947.15.</p>
           </div>
         </div>
       </section>
@@ -143,8 +143,8 @@
           <article class="sf-bone" id="bone-2">
             <p class="sf-bone-num">Bone 2</p>
             <h3>Curve points as an equalizer, projective arithmetic as a commuting square</h3>
-            <p>Valid affine points form an equalizer: <var>E</var>(𝔽<sub>p</sub>) is the subset of 𝔽<sub>p</sub> × 𝔽<sub>p</sub> on which the two maps (<var>x</var>, <var>y</var>) ↦ <var>y</var>² and (<var>x</var>, <var>y</var>) ↦ <var>x</var>³ + <var>ax</var> + <var>b</var> agree. The opaque <code>AffinePoint</code> constructor checks the curve equation and subgroup membership once, at the boundary, so every consumer downstream receives a point of the curve and not an arbitrary pair of integers.</p>
-            <p>Fast signing cannot afford an inversion at every addition, so execution moves to projective coordinates. The contract between the fast engine and the textbook group is one commuting square: projecting after an RCB addition equals adding after projecting, π ∘ RCB_add = (+) ∘ (π × π). Lean 4 proves the square and <code>bv_decide</code> discharges the limb bounds, so faster field kernels slot in without reopening the group proof.</p>
+            <p>Valid finite affine points form an equalizer: <var>E</var><sub>aff</sub>(𝔽<sub>p</sub>) is the subset of 𝔽<sub>p</sub> × 𝔽<sub>p</sub> on which the two maps (<var>x</var>, <var>y</var>) ↦ <var>y</var>² and (<var>x</var>, <var>y</var>) ↦ <var>x</var>³ + <var>ax</var> + <var>b</var> agree, and adding the point at infinity gives the group <var>E</var>(𝔽<sub>p</sub>). The opaque <code>AffinePointSecp256k1</code> and <code>AffinePointP256</code> constructors check the curve equation once at the boundary, and both curves have cofactor one under their pinned parameters, so every finite point on the curve lies in the prime-order group.</p>
+            <p>Fast signing cannot afford an inversion at every addition, so execution moves to projective coordinates. The contract between the fast engine and the textbook group is one commuting square: projecting after an RCB addition equals adding after projecting, π ∘ RCB_add = (+) ∘ (π × π). Over any field of characteristic not 2 with no two-torsion, Lean 4.35.0 proves unconditional RCB completeness for <var>a</var> = 0 and <var>a</var> = −3 with (0, 0, 0) excluded and instantiates the real <code>secp256k1</code> and <code>P-256</code> primes and curves in <code>spec/ecdsa_algebra_proofs.lean</code>. Separately, the kernel-checked natural-number lemma <code>secp256k1_fe9_mul_no_u64_overflow</code> bounds one nine-term schoolbook accumulator below 2<sup>64</sup> for limbs below 2<sup>30</sup>.</p>
             <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-projective-rcb">Show the RCB square</button>
           </article>
 
@@ -152,7 +152,7 @@
             <p class="sf-bone-num">Bone 3</p>
             <h3>Products and coproducts for fail-closed verification</h3>
             <p>A product <var>A</var> × <var>B</var> carries two projections and a unique mediating map. A coproduct <var>A</var> + <var>B</var> carries two injections and forces every consumer to handle every case. In MoonBit a <code>struct</code> is a product and an <code>enum</code> is a coproduct.</p>
-            <p>A signature is a product of two nonzero scalars. Verification returns a coproduct that separates acceptance from each exact rejection cause: malformed DER, a high-<var>S</var> value under a low-<var>S</var> profile, an invalid public key, a failed equation. No bare boolean hides a parser error behind a mathematical one. Pattern matching enforces exhaustive handling on all four targets and in all five language bindings.</p>
+            <p>A signature is a product of two nonzero scalars. Core verification returns a typed coproduct (<code>EcdsaVerifyOutcome</code> with the five reasons of <code>EcdsaRejectReason</code>) separating acceptance from exact rejection causes, and <code>ProfileVerifyResult</code> keeps its outcome private so no caller can forge a valid result with an error code. A MoonBit <code>match</code> enforces exhaustive handling on all four targets, while the five foreign bindings receive stable result codes.</p>
             <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-adt-universal">Show the universal diagrams</button>
           </article>
 
@@ -185,7 +185,7 @@
       <!-- Tier 1 -->
       <section id="benchmarks" aria-labelledby="bench-title">
         <h2 id="bench-title">Pure MoonBit against the C libraries</h2>
-        <p>Each figure is the mean of 25 timed batches of at least 5 ms after warm-up. All eight engines agree on the cross-engine checksum <code>1305428567</code>. The x86_64 host is an Intel Core Ultra 9 290HX Plus with 24 cores. The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine.</p>
+        <p>Each per-operation latency figure is the median of 25 timed batches of at least 5 ms after warm-up. All eight engines agree on the cross-engine checksum <code>1305428567</code>. The x86_64 host is an Intel Core Ultra 9 290HX Plus with 24 cores. The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine.</p>
         <div class="table-wrap">
           <table class="sf-table">
             <caption>Single-core latency and Wycheproof results</caption>
@@ -194,9 +194,9 @@
             </thead>
             <tbody>
               <tr><th scope="row"><code>secp256k1</code> verify</th><td class="win">76.95 µs</td><td class="win">76.56 µs</td><td class="win">94.17 µs</td><td>158.56 µs (x64) / 157.48 µs (ARM)</td><td>372.63 µs / 461.34 µs</td><td>2.06× faster than OpenSSL; 2.07× in <code>wasm-gc</code></td></tr>
-              <tr><th scope="row"><code>secp256k1</code> constant-time sign*</th><td class="win">137.08 µs</td><td>rejected at compile time</td><td class="win">155.80 µs</td><td>164.76 µs / 172.72 µs</td><td>224.47 µs / 283.69 µs</td><td>1.20× faster than OpenSSL with self-verify and custody journal</td></tr>
+              <tr><th scope="row"><code>secp256k1</code> constant-time sign*</th><td class="win">137.08 µs</td><td>unsupported (fails closed with <code>ForbiddenCapability</code>)</td><td class="win">155.80 µs</td><td>164.76 µs / 172.72 µs</td><td>224.47 µs / 283.69 µs</td><td>1.20× faster than OpenSSL with self-verify and custody journal</td></tr>
               <tr><th scope="row"><code>P-256</code> verify</th><td>122.81 µs</td><td>125.79 µs</td><td>160.67 µs</td><td>37.96 µs† / 38.18 µs†</td><td>322.64 µs / 387.69 µs</td><td>2.63× faster than libgcrypt</td></tr>
-              <tr><th scope="row"><code>P-256</code> constant-time sign*</th><td>195.61 µs</td><td>rejected at compile time</td><td>241.07 µs</td><td>14.89 µs† / 14.80 µs†</td><td>195.65 µs / 243.36 µs</td><td>Level with libgcrypt with the full custody journal</td></tr>
+              <tr><th scope="row"><code>P-256</code> constant-time sign*</th><td>195.61 µs</td><td>unsupported (fails closed with <code>ForbiddenCapability</code>)</td><td>241.07 µs</td><td>14.89 µs† / 14.80 µs†</td><td>195.65 µs / 243.36 µs</td><td>Level with libgcrypt with the full custody journal</td></tr>
               <tr><th scope="row">Wycheproof <code>secp256k1</code> Bitcoin (464 vectors)</th><td class="win">15.99 ms, 464/464</td><td class="win">16.23 ms, 464/464</td><td class="win">19.25 ms, 464/464</td><td>28.15 ms, 462/464</td><td>—</td><td>1.76× faster and rejects two high-S and BER cases that OpenSSL accepts</td></tr>
               <tr><th scope="row">Wycheproof <code>P-256</code> (484 vectors)</th><td class="win">26.91 ms, 484/484</td><td class="win">27.80 ms, 484/484</td><td class="win">34.72 ms, 484/484</td><td>7.62 ms†, 484/484</td><td>—</td><td>484/484 on all four targets</td></tr>
             </tbody>
@@ -266,8 +266,8 @@
         </div>
 
         <div class="sf-badges" aria-label="Security under load">
-          <p class="sf-badge"><span class="sf-badge-k">dudect under load</span> |t| ≤ 1.851 while 16 workers verify 239,616 signatures at 60,524 per second, with no parity failure and no orphaned worker</p>
-          <p class="sf-badge"><span class="sf-badge-k">No division</span> 0 <code>udiv</code>/<code>sdiv</code> in 279 of 279 ARM64 crypto and vault symbols, 0 <code>div</code>/<code>idiv</code> in 181 of 181 x86_64 crypto symbols</p>
+          <p class="sf-badge"><span class="sf-badge-k">dudect under load</span> 19/19 workloads pass with |t| ≤ 3.785 while 16 workers verify 984,064 signatures at 66,088 per second, with no parity failure and no orphaned worker</p>
+          <p class="sf-badge"><span class="sf-badge-k">No division</span> 0 <code>udiv</code>/<code>sdiv</code> in 65 scanned ARM64 harness symbols (0 leaks; 279 runner division-audit symbols), 0 <code>div</code>/<code>idiv</code> in 181 x86_64 crypto symbols</p>
           <p class="sf-badge"><span class="sf-badge-k">Isolation</span> <code>posix_spawn</code> and <code>exec</code>, <code>MADV_DONTFORK</code>, no secret symbol in the worker binary</p>
         </div>
 
@@ -275,7 +275,7 @@
           <summary>Full dual-host telemetry: eight engines, eight operations, JSON receipts</summary>
           <div class="table-wrap">
             <table class="sf-table sf-table-dense">
-              <caption>Mean latency per operation</caption>
+              <caption>Median latency per operation</caption>
               <thead>
                 <tr><th scope="col">Operation</th><th scope="col">Host</th><th scope="col">native</th><th scope="col">wasm-gc</th><th scope="col">wasm</th><th scope="col">js</th><th scope="col">OpenSSL</th><th scope="col">libgcrypt</th><th scope="col">Nettle 4.0</th><th scope="col">node:crypto</th></tr>
               </thead>
@@ -297,15 +297,15 @@
               </tbody>
             </table>
           </div>
-          <p>Signing on <code>wasm-gc</code>, <code>wasm</code> and <code>js</code> is rejected at compile time, so those cells are empty. Cross-engine checksum: <code>1305428567</code>.</p>
+          <p>Signing on <code>wasm-gc</code>, <code>wasm</code> and <code>js</code> is unsupported (fails closed with <code>ForbiddenCapability</code> via <code>target_ecdsa_capability</code>), so those cells are empty. Cross-engine checksum: <code>1305428567</code>.</p>
           <ul class="sf-receipts">
             <li>Single core on x86_64: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"><code>ecdsa-benchmarks-huginn.json</code></a> (<code>ba757ff0…</code>)</li>
             <li>Single core on ARMv9: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"><code>ecdsa-benchmarks.json</code></a> (<code>a0d41064…</code>)</li>
             <li>Scaling on x86_64: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"><code>silverfire-mt-huginn-scaling.json</code></a> (<code>5be6389e…</code>)</li>
             <li>Scaling on ARMv9: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json"><code>silverfire-mt-muninn-scaling.json</code></a> (<code>402d316a…</code>)</li>
             <li>Scaling in <code>wasm-gc</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json"><code>silverfire-mt-web-scaling.json</code></a> (<code>0f27be6a…</code>)</li>
-            <li>Idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"><code>ecdsa-native-ct-receipt.json</code></a> (<code>a3858b08…</code>)</li>
-            <li>Saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"><code>ecdsa-native-ct-saturated-receipt.json</code></a> (<code>f7ee3fe7…</code>)</li>
+            <li>Idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"><code>ecdsa-native-ct-receipt.json</code></a> (<code>b1c1f6eb…</code>)</li>
+            <li>Saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"><code>ecdsa-native-ct-saturated-receipt.json</code></a> (<code>ed3a9a38…</code>)</li>
             <li>Implementation proofs: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json"><code>formal-bridge-impl-receipt.json</code></a> (<code>af960ff4…</code>)</li>
           </ul>
         </details>
@@ -314,25 +314,37 @@
       <!-- Constant time detail -->
       <section id="constant-time" aria-labelledby="ct-title">
         <h2 id="ct-title">Constant time, measured on hardware</h2>
-        <p>The <code>dudect</code> harness runs a Welch two-sample <var>t</var>-test on each shipped constant-time operation and admits the binary only when every |<var>t</var>| stays below 4.5 while a deliberately leaky control is detected. Both runs below use the same hardened binary and the same 34-file source digest, and the harness inspects 69 symbols.</p>
+        <p>The <code>dudect</code> harness runs a Welch two-sample <var>t</var>-test on all 19 signing, field and RFC 6979 primitives below and admits the binary only when every |<var>t</var>| stays below 4.5 while a deliberately leaky control is detected. Both runs below use the same hardened binary and the same 34-file source digest, and live <code>objdump</code> disassembly inspects 65 symbols with 0 leaks.</p>
         <div class="table-wrap">
           <table class="sf-table">
-            <caption>Timing statistic |t| per primitive from <code>dudect</code>, ARMv9</caption>
+            <caption>Timing statistic |t| across 19/19 signing, field and RFC 6979 primitives from <code>dudect</code>, ARMv9</caption>
             <thead><tr><th scope="col">Primitive</th><th scope="col">Idle</th><th scope="col">16 workers saturated</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>scalar_mul_base_ct_secp256k1</code></th><td>1.451</td><td>0.142</td></tr>
-              <tr><th scope="row"><code>scalar_mul_base_ct_p256</code></th><td>0.051</td><td>0.063</td></tr>
-              <tr><th scope="row"><code>FpSecp256k1::inv_ct</code></th><td>0.031</td><td>0.264</td></tr>
-              <tr><th scope="row"><code>normalize_low_s_secp256k1</code></th><td>3.253</td><td>1.851</td></tr>
-              <tr><th scope="row"><code>ct_lookup_u256</code></th><td>0.735</td><td>0.341</td></tr>
-              <tr><th scope="row"><code>ct_lt_u256</code></th><td>0.955</td><td>0.680</td></tr>
-              <tr><th scope="row"><code>reduce_u512_mod_p_secp256k1</code></th><td>0.351</td><td>0.994</td></tr>
-              <tr><th scope="row">Clean baseline (fixed against fixed)</th><td>1.506</td><td>0.099</td></tr>
-              <tr><th scope="row">Leaky control (secret-bit branch)</th><td>2,182.67, detected</td><td>1,809.97, detected</td></tr>
+              <tr><th scope="row"><code>scalar_mul_base_ct_secp256k1</code></th><td>0.858</td><td>1.621</td></tr>
+              <tr><th scope="row"><code>scalar_mul_base_ct_p256</code></th><td>0.384</td><td>1.233</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_inv</code></th><td>1.041</td><td>0.145</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_sign_s</code></th><td>2.465</td><td>1.688</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::ct_inv</code></th><td>1.333</td><td>0.026</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::ct_sign_s</code></th><td>0.660</td><td>0.956</td></tr>
+              <tr><th scope="row"><code>ProjectivePointSecp256k1::to_affine</code></th><td>2.388</td><td>0.417</td></tr>
+              <tr><th scope="row"><code>ProjectivePointP256::to_affine</code></th><td>0.239</td><td>0.152</td></tr>
+              <tr><th scope="row"><code>FpSecp256k1::inv_ct</code></th><td>1.664</td><td>0.486</td></tr>
+              <tr><th scope="row"><code>FpP256::inv_ct</code></th><td>0.076</td><td>3.785</td></tr>
+              <tr><th scope="row"><code>normalize_low_s_secp256k1</code></th><td>1.338</td><td>3.459</td></tr>
+              <tr><th scope="row"><code>normalize_low_s_typed_p256</code></th><td>2.599</td><td>1.763</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::derive_rfc6979_k</code></th><td>0.193</td><td>0.319</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::derive_rfc6979_k</code></th><td>1.703</td><td>0.216</td></tr>
+              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[secp256k1]</code></th><td>1.776</td><td>0.797</td></tr>
+              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[p256]</code></th><td>1.490</td><td>0.957</td></tr>
+              <tr><th scope="row"><code>ct_lookup_u256</code></th><td>0.119</td><td>0.702</td></tr>
+              <tr><th scope="row"><code>ct_lt_u256</code></th><td>0.307</td><td>1.592</td></tr>
+              <tr><th scope="row"><code>reduce_u512_mod_p_secp256k1</code></th><td>0.426</td><td>0.295</td></tr>
+              <tr><th scope="row">Clean baseline (fixed against fixed)</th><td>0.174</td><td>1.294</td></tr>
+              <tr><th scope="row">Leaky control (secret-bit branch)</th><td>2,062.13, detected</td><td>1,947.15, detected</td></tr>
             </tbody>
           </table>
         </div>
-        <p>The ARMv9 host runs with <code>PSTATE.DIT=0</code>, and the 292 integer multiplies in the core field kernels run under that setting. On <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> no compiler guarantees zeroization of the managed heap, which is why signing exists only on native. During a native scalar multiplication, limbs of <var>d</var> and <var>k</var> pass through short-lived MoonBit arrays that are wiped on every exit; at rest, no private scalar lives on the managed heap.</p>
+        <p>The ARMv9 host runs with <code>PSTATE.DIT=0</code>, and the 289 integer multiplies in the core field kernels run under that setting. On <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> no compiler guarantees zeroization of the managed heap, which is why production signing is supported only on native. During a native scalar multiplication, limbs of <var>d</var> and <var>k</var> pass through short-lived MoonBit arrays that are wiped on every exit; at rest, no private scalar lives on the managed heap.</p>
       </section>
 
       <!-- FFI -->
@@ -354,7 +366,7 @@ assert(sf_abi_layout_check(&amp;layout) == SF_OK);
 sf_context_t *ctx = NULL;
 sf_context_open(&amp;cfg, &amp;ctx);
 sf_verify_outcome_t outcome = SF_VERIFY_INVALID_SIGNATURE;
-sf_ecdsa_verify_cip49(ctx, pk33, 33, msg32, 32, sig64, 64, &amp;outcome);
+sf_ecdsa_verify_cip49(ctx, pk33, msg32, sig64, &amp;outcome);
 sf_context_close(ctx);</code></pre>
           </div>
           <div class="sf-tabpanel" role="tabpanel" id="panel-cpp" aria-labelledby="tab-cpp" tabindex="0" hidden>
@@ -393,10 +405,10 @@ withContext (defaultContextConfig workerBin) $ \ctx -&gt; do
         <h2 id="assurance-title">The assurance ladder</h2>
         <p>Every claim carries exactly one kind of evidence, and the lattice never upgrades it. A test result stays a test result; a model check stays a model check; only a kernel-checked proof is called proved. The rungs below run from the mathematics down to the machine code.</p>
         <ol class="sf-ladder">
-          <li><span class="sf-rung">Lean 4.35.0.</span> The proof audit checks 114 theorems in <code>ProofAudit.lean</code> with no <code>sorry</code> and only the standard axioms <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>. The field bitvector proofs use no native <code>bv_decide</code> trust axiom.</li>
-          <li><span class="sf-rung">Solver proofs.</span> The <code>moon prove</code> checker discharges 30 crypto kernel goals and 14 Conway kernel goals under both the default and the machine-integer prelude.</li>
-          <li><span class="sf-rung">Model checking.</span> The Quint custody and multicore models hold their invariants and kill all 17 single-fault mutants, none of which relies on a ghost flag.</li>
-          <li><span class="sf-rung">Formal bridge.</span> The checked-in <code>release-manifest.json</code> (<code>8d6579cf…</code>) pins the SHA-256 of all 25 proof targets and the exact theorem type of the 4 Lean kernel proofs. The command <code>formal verify</code> refuses to run without <code>--manifest</code>, and <code>--replay</code> re-executes the Lean proofs: 25 manifest entries verified, 20 replayed, 14 of 14 positive proofs and 6 of 6 negative controls refuted. The LLVM-IR proofs, checked by Z3 and cvc5, stay at level L2 because they reason about IR and not the binary; the Lean kernel proofs are L3.</li>
+          <li><span class="sf-rung">Lean 4.35.0.</span> The proof audit checks 128 declarations selected by <code>ProofAudit.lean</code> (58 Silverfire declarations: 33 in <code>EcdsaAlgebra</code> covering unconditional RCB completeness with (0, 0, 0) excluded and real <code>secp256k1</code> and <code>P-256</code> prime and curve instantiations in <code>spec/ecdsa_algebra_proofs.lean</code>, plus 25 in <code>SilverfireFieldBV</code>) with no <code>sorry</code> and only the standard axioms <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>. The positive field proofs use no native <code>bv_decide</code> trust axiom; <code>bv_decide</code> refutes the two negative controls.</li>
+          <li><span class="sf-rung">Solver proofs.</span> The <code>moon prove</code> checker discharges 31 standalone crypto mirror/kernel goals in <code>proofs/crypto</code> and 14 Conway kernel goals under both the default and the machine-integer prelude.</li>
+          <li><span class="sf-rung">Model checking.</span> Bounded Quint checks reject the 11 declared custody mutants and 6 declared multicore mutants, none of which relies on a ghost flag.</li>
+          <li><span class="sf-rung">Formal bridge.</span> The checked-in <code>release-manifest.json</code> pins the SHA-256 of all 25 fixture proof targets, the exact theorem type of the 4 Lean kernel proofs and the <code>production_sources</code> SHA-256 digests of <code>fe9.mbt</code>, <code>mont.mbt</code>, <code>verify.mbt</code>, <code>sign.mbt</code> and <code>mbcrypto.c</code>. The command <code>./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json</code> refuses to run without <code>--manifest</code> and re-executes the Lean proofs: 25 manifest entries verified, 20 replayed, 14 of 14 positive proofs and 6 of 6 negative controls refuted. The LLVM-IR proofs, checked by Z3 and cvc5, stay at level L2 because they reason about IR and not the binary; the Lean kernel proofs are L3.</li>
           <li><span class="sf-rung">MARS 1.0.</span> Four ledgers hold 332 obligation rows. The checker run <code>mars1 check --fresh</code> reports no diagnostic and no stale source, and <code>mars1 audit --fresh</code> verifies all 15 implementation-proof rows with live witness and drop controls. A trivial theorem body planted in a receipt makes the audit fail.</li>
           <li><span class="sf-rung">Custody.</span> The vault type <code>GuardedSecretVault</code> is sealed behind <code>open_native_strict()</code>, backed by the C11 guarded allocator with guard pages, <code>DONTFORK</code>, <code>DONTDUMP</code> and <code>mlock</code>. The journal sink <code>DurableJournalSink</code> is a sealed trait, and passing an in-memory journal returns <code>ForbiddenCapability</code> before any signature is released.</li>
           <li><span class="sf-rung">Release audit.</span> The <code>bounded-audit</code> protocol caps review rounds and ends with one deterministic machine recheck of every gate receipt, and no review can waive a failing machine gate. Commit <code>9054821</code> closed in <code>Accepted(deferred_ids)</code>.</li>

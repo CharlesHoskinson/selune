@@ -15,9 +15,11 @@ fn gate_cow_lab() -> String {
 
 ///|
 fn clean_gate_dir(path : String) -> Unit {
+  let sp = choose_scratch_parent()
   if path.length() > 12 && (
       str_starts_with(path, "/mnt/ai-scratch/") ||
       str_starts_with(path, "/tmp/") ||
+      (sp.length() > 1 && str_starts_with(path, sp + "/")) ||
       str_starts_with(path, path_join(home_dir(), ".cache/worktree-cells"))
     ) {
     if path_exists(path) {

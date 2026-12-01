@@ -86,6 +86,10 @@ export interface MtPoolConfig {
   readonly mode?: "sha256" | "ecdsa";
   readonly wasmUrl?: string;
   readonly jsModuleUrl?: string;
+  readonly expectedBuildDigest?: Uint8Array | string;
+  readonly expectedTableDigest?: Uint8Array | string;
+  readonly expectedArtifactDigest?: Uint8Array | string;
+  readonly expectedVerifierDigest?: Uint8Array | string;
   readonly verifyModuleUrl?: string;
   readonly verifyExportName?: string;
 }
@@ -109,6 +113,10 @@ export interface SilverfireMtPool {
   readonly backend: "wasm-gc" | "js";
   readonly runtime: "node" | "browser";
   readonly closed: boolean;
+  readonly buildDigest: Uint8Array;
+  readonly artifactDigest: Uint8Array;
+  readonly tableDigest: Uint8Array;
+  readonly verifierDigest: Uint8Array | null;
   runBatch(
     opKind: MtOpKindCode,
     items: ReadonlyArray<Uint8Array | ArrayBuffer>,
@@ -126,7 +134,7 @@ export interface SilverfireMtPool {
     encodedItems: ReadonlyArray<Uint8Array>,
     options?: MtBatchRunOptions,
   ): Promise<MtBatchReceipt>;
-  cancelActiveBatch(): void;
+  cancelActiveBatch(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -149,6 +157,11 @@ export declare function verifyEcdsaBitcoinDer(
   derSignature: Uint8Array | string,
 ): VerifyResult;
 
+/**
+ * Verify a secp256k1 DER signature under strict low-S canonical DER rules
+ * (`Secp256k1BitcoinDer`), matching `verifyEcdsaBitcoinDer`,
+ * `SfProfile.SECP256K1_BITCOIN_DER`, and batch op 4 (`MtOpKind.EcdsaSecp256k1Der`).
+ */
 export declare function verifyEcdsaSecp256k1Der(
   publicKey: Uint8Array | string,
   digest32: Uint8Array | string,

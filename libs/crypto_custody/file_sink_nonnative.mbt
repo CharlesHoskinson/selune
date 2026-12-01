@@ -48,13 +48,61 @@ pub fn FileJournalSink::open(
 }
 
 ///|
+pub fn FileJournalSink::open_with_anchor_path(
+  dir_path : String,
+  anchor_file_path : String,
+) -> FileJournalSink raise CustodyError {
+  let _ = dir_path
+  let _ = anchor_file_path
+  raise CustodyRejected(
+    code=@crypto_types.ForbiddenCapability,
+    key_id="",
+    request_id="",
+    reason="native_filesystem_unavailable",
+  )
+}
+
+///|
 pub fn FileJournalSink::dir_path(self : FileJournalSink) -> String {
   self.dir_path
 }
 
 ///|
+pub fn FileJournalSink::anchor_file_path(self : FileJournalSink) -> String {
+  self.dir_path + "/journal.v3.anchor"
+}
+
+///|
+pub fn FileJournalSink::is_fenced(self : FileJournalSink) -> Bool {
+  let _ = self.dir_path
+  false
+}
+
+///|
+pub fn FileJournalSink::fenced_reason(self : FileJournalSink) -> String? {
+  let _ = self.dir_path
+  None
+}
+
+///|
 pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
   let _ = self.dir_path
+}
+
+///|
+#warnings("-result_error_return")
+pub fn FileJournalSink::read_external_anchor(
+  self : FileJournalSink,
+) -> Result[ExternalRollbackAnchor?, CustodyError] {
+  let _ = self.dir_path
+  Err(
+    CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="native_filesystem_unavailable",
+    ),
+  )
 }
 
 ///|
@@ -87,7 +135,7 @@ pub fn FileJournalSink::latest_snapshot(self : FileJournalSink) -> Bytes? {
 
 ///|
 #warnings("-result_error_return")
-pub impl DurableJournalSink for FileJournalSink with persist_snapshot(
+pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
   self,
   _snapshot_bytes,
   _sequence,
@@ -104,30 +152,32 @@ pub impl DurableJournalSink for FileJournalSink with persist_snapshot(
 }
 
 ///|
-pub impl DurableJournalSink for FileJournalSink with high_water_sequence(self) {
+pub impl DurableJournalSink for FileJournalSink with fn high_water_sequence(
+  self,
+) {
   FileJournalSink::high_water_sequence(self)
 }
 
 ///|
-pub impl DurableJournalSink for FileJournalSink with latest_snapshot(self) {
+pub impl DurableJournalSink for FileJournalSink with fn latest_snapshot(self) {
   FileJournalSink::latest_snapshot(self)
 }
 
 ///|
-pub fn FileJournalSink::is_persistent_storage(
-  self : FileJournalSink,
-) -> Bool {
+pub fn FileJournalSink::is_persistent_storage(self : FileJournalSink) -> Bool {
   let _ = self.dir_path
   false
 }
 
 ///|
 #warnings("-result_error_return")
-pub impl DurableJournalSink for FileJournalSink with read_anchor(self) {
+pub impl DurableJournalSink for FileJournalSink with fn read_anchor(self) {
   FileJournalSink::read_anchor(self)
 }
 
 ///|
-pub impl DurableJournalSink for FileJournalSink with is_persistent_storage(self) {
+pub impl DurableJournalSink for FileJournalSink with fn is_persistent_storage(
+  self,
+) {
   FileJournalSink::is_persistent_storage(self)
 }

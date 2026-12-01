@@ -12,3 +12,21 @@ import {
   "hoskinson/agentic_crypto_core" @core,
   "hoskinson/agentic_protocol_vocab" @pv,
 } for "test"
+
+import {
+  "moonbitlang/x/fs" @fs,
+} for "wbtest"
+
+#cfg(target="native")
+import {
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_custody" @custody,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+} for "wbtest"
+
+options(
+  targets: {
+    "custody_live_execution_native_wbtest.mbt": [ "native" ],
+  },
+)

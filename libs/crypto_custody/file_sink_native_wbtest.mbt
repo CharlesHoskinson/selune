@@ -8,12 +8,31 @@
 
 ///|
 #borrow(path)
-extern "c" fn ffi_custody_cleanup_test_dir(path : Bytes, path_len : Int) -> Int = "custody_fs_cleanup_test_dir"
+extern "c" fn ffi_custody_cleanup_test_dir(
+  path : Bytes,
+  path_len : Int32,
+) -> Int32 = "custody_fs_cleanup_test_dir"
+
+///|
+#borrow(path)
+extern "c" fn ffi_custody_remove_test_file(
+  path : Bytes,
+  path_len : Int32,
+) -> Int32 = "custody_fs_remove_test_file"
 
 ///|
 fn cleanup_test_custody_dir(dir_path : String) -> Unit {
   let p = @utf8.encode(dir_path)
   let _ = ffi_custody_cleanup_test_dir(p, p.length())
+}
+
+///|
+fn remove_test_custody_file(file_path : String) -> Unit {
+  let p = @utf8.encode(file_path)
+  let rc = ffi_custody_remove_test_file(p, p.length())
+  if rc != 0 {
+    abort("failed to remove test file: " + file_path)
+  }
 }
 
 ///|
@@ -331,7 +350,10 @@ test "native RB-17 Probe CF: unseeded new_software uses OS getrandom(32) key and
     @utf8.encode("selune:custody:provider-journal-hmac-pepper:v3"),
   ).to_bytes()
   let forged_key = derive_journal_auth_key_from_seed(
-    "prov-cf", "s", SoftwareSimulated, old_public_pepper,
+    "prov-cf",
+    "s",
+    SoftwareSimulated,
+    old_public_pepper,
   )
   // Step 1: attacker cannot even authenticate s0 with the old public pepper!
   let mut s0_auth_failed = false
@@ -360,7 +382,11 @@ test "native RB-17 Probe CF: unseeded new_software uses OS getrandom(32) key and
   let mut unseeded_import_denied = false
   try {
     let _ = KeyProvider::import_journal_snapshot(
-      "prov-cf", "s", SoftwareSimulated, forged_bytes, sink,
+      "prov-cf",
+      "s",
+      SoftwareSimulated,
+      forged_bytes,
+      sink,
     )
   } catch {
     CustodyRejected(code~, reason~, ..) =>
@@ -390,5 +416,467 @@ test "native RB-17 Probe CF: unseeded new_software uses OS getrandom(32) key and
   assert_true(guessed_import_denied)
 
   sink.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+test "native Finding #4: external anti-rollback .anchor rejects older journal copy after revocation, deleted journal, truncated journal, and missing anchor" {
+  let dir = "/tmp/selune-v030-custody-ext-anchor-rollback"
+  cleanup_test_custody_dir(dir)
+
+  let auth_seed = wb_seed(b'\xC1')
+  let raw_key = @utf8.encode("EXT_ANCHOR_REVOCATION_KEY_32BYTE")
+  let pol = wb_policy("ext-k1", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+    @crypto_types.Verify,
+  ])
+  let auth = ProviderImportAuthority::issue("ext-prov", "ops-ext")
+
+  // 1) Create durable provider, import key, snapshot raw journal.v3 BEFORE revocation
+  let sink1 = FileJournalSink::open(dir)
+  assert_eq(sink1.anchor_file_path(), dir + "/journal.v3.anchor")
+  assert_eq(sink1.read_external_anchor(), Ok(None))
+
+  let prov1 = KeyProvider::new_software(
+    "ext-prov",
+    "ext-node-1",
+    sink1,
+    auth_seed=Some(auth_seed),
+  )
+  let h1 = prov1.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(pol, raw_key),
+  )
+  let anchor_before_revoke = match sink1.read_external_anchor() {
+    Ok(Some(a)) => a
+    _ => abort("expected external anchor before revocation")
+  }
+  assert_eq(anchor_before_revoke.revocation_count, 0)
+  let pre_revoke_journal_file = native_read_all_opt(dir + "/journal.v3").unwrap()
+  let pre_revoke_anchor_file = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+
+  // 2) Revoke key -> both journal.v3 and journal.v3.anchor advance seq_no & revocation_count=1
+  prov1.revoke_key(h1)
+  let anchor_after_revoke = match sink1.read_external_anchor() {
+    Ok(Some(a)) => a
+    _ => abort("expected external anchor after revocation")
+  }
+  assert_true(anchor_after_revoke.seq_no > anchor_before_revoke.seq_no)
+  assert_eq(anchor_after_revoke.revocation_count, 1)
+  let post_revoke_journal_file = native_read_all_opt(dir + "/journal.v3").unwrap()
+  let post_revoke_anchor_file = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+  sink1.close()
+
+  // (a) ATTACK: copy older authentic pre-revocation journal.v3 over current journal.v3
+  //     while journal.v3.anchor remains at post-revocation state!
+  native_atomic_write(dir + "/journal.v3", pre_revoke_journal_file)
+  let mut open_rollback_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      open_rollback_rejected = code == @crypto_types.StaleTicket &&
+        reason == "journal_rollback_detected_against_external_anchor"
+    _ => ()
+  }
+  assert_true(open_rollback_rejected)
+
+  // Also prove that an ALREADY-OPEN sink detects external overwrite on read_anchor/restore_from_sink!
+  native_atomic_write(dir + "/journal.v3", post_revoke_journal_file)
+  let sink_live = FileJournalSink::open(dir)
+  native_atomic_write(dir + "/journal.v3", pre_revoke_journal_file)
+  let mut live_read_rollback = false
+  match sink_live.read_anchor() {
+    Err(CustodyRejected(code~, ..)) =>
+      live_read_rollback = code == @crypto_types.StaleTicket
+    _ => ()
+  }
+  assert_true(live_read_rollback)
+  assert_true(sink_live.latest_snapshot() is None)
+  let mut restore_rollback = false
+  try {
+    let _ = CustodyJournal::restore_from_sink(sink_live, auth_seed)
+  } catch {
+    err => restore_rollback = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(restore_rollback)
+  sink_live.close()
+
+  // (b) ATTACK: delete journal.v3 completely while journal.v3.anchor remains!
+  //     MUST fail closed with rollback error (NEVER silently start a fresh empty journal!).
+  remove_test_custody_file(dir + "/journal.v3")
+  assert_true(native_read_all_opt(dir + "/journal.v3") is None)
+  assert_true(native_read_all_opt(dir + "/journal.v3.anchor") is Some(_))
+  let mut deleted_journal_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      deleted_journal_rejected = code == @crypto_types.StaleTicket &&
+        reason == "journal_deleted_with_existing_anchor"
+    _ => ()
+  }
+  assert_true(deleted_journal_rejected)
+
+  // (c) ATTACK: truncate journal.v3 to 0 bytes AND mid-payload while .anchor remains!
+  native_atomic_write(dir + "/journal.v3", b"")
+  let mut empty_trunc_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      empty_trunc_rejected = code == @crypto_types.StaleTicket &&
+        reason == "journal_truncated_with_existing_anchor"
+    _ => ()
+  }
+  assert_true(empty_trunc_rejected)
+
+  let half_len = post_revoke_journal_file.length() / 2
+  let trunc_arr : FixedArray[Byte] = FixedArray::make(half_len, b'\x00')
+  for i = 0; i < half_len; i = i + 1 {
+    trunc_arr[i] = post_revoke_journal_file[i]
+  }
+  native_atomic_write(dir + "/journal.v3", Bytes::from_array(trunc_arr))
+  let mut partial_trunc_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      partial_trunc_rejected = code == @crypto_types.StaleTicket &&
+        reason == "journal_truncated_with_existing_anchor"
+    _ => ()
+  }
+  assert_true(partial_trunc_rejected)
+
+  // (d) ATTACK: delete journal.v3.anchor while journal.v3 remains -> MUST fail closed!
+  native_atomic_write(dir + "/journal.v3", post_revoke_journal_file)
+  remove_test_custody_file(dir + "/journal.v3.anchor")
+  let mut missing_anchor_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      missing_anchor_rejected = code == @crypto_types.StaleTicket &&
+        reason == "external_anchor_missing_for_existing_journal"
+    _ => ()
+  }
+  assert_true(missing_anchor_rejected)
+
+  // (e) ATTACK: corrupt external .anchor checksum -> MUST fail closed with InvalidProof!
+  let bad_anchor = @utf8.decode(post_revoke_anchor_file).replace(
+    old="|1|",
+    new="|0|",
+  )
+  native_atomic_write(dir + "/journal.v3.anchor", @utf8.encode(bad_anchor))
+  let mut bad_anchor_checksum_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      bad_anchor_checksum_rejected = code == @crypto_types.InvalidProof &&
+        reason == "external_anchor_checksum_mismatch"
+    _ => ()
+  }
+  assert_true(bad_anchor_checksum_rejected)
+
+  // (f) CRASH RECOVERY: simulate crash right after atomic journal.v3 rename and BEFORE
+  //     updating journal.v3.anchor (journal.v3 is valid forward descendant of .anchor).
+  //     open() allows reading, restore_from_sink verifies HMAC + chain link, and syncs .anchor!
+  native_atomic_write(dir + "/journal.v3", post_revoke_journal_file)
+  native_atomic_write(dir + "/journal.v3.anchor", pre_revoke_anchor_file)
+  // Drop stale anchor temp file too and confirm open() cleans it up
+  let stale_anchor_tmp = dir + "/journal.v3.anchor.tmp.88888.1"
+  native_atomic_write(stale_anchor_tmp, b"partial-anchor-tmp")
+  let sink_crash = FileJournalSink::open(dir)
+  assert_true(native_read_all_opt(stale_anchor_tmp) is None)
+  // Before HMAC-authenticated import, external anchor has NOT been advanced blindly!
+  assert_eq(sink_crash.read_external_anchor(), Ok(Some(anchor_before_revoke)))
+  let recovered_prov = KeyProvider::import_journal_snapshot(
+    "ext-prov",
+    "ext-node-1",
+    SoftwareSimulated,
+    sink_crash.latest_snapshot().unwrap(),
+    sink_crash,
+    auth_seed=Some(auth_seed),
+  )
+  // After authenticated recovery, .anchor IS advanced to post_revoke!
+  assert_eq(sink_crash.read_external_anchor(), Ok(Some(anchor_after_revoke)))
+  // And re-importing the revoked key material under a brand-new key_id STILL fails closed!
+  let mut fresh_id_denied = false
+  try {
+    let _ = recovered_prov.import_key_material(
+      auth,
+      KeyImportEnvelope::seal_for_import(
+        wb_policy("ext-k-fresh-after-recovery", @crypto_types.Ed25519Pure, [
+          @crypto_types.Sign,
+        ]),
+        raw_key,
+      ),
+    )
+  } catch {
+    err => fresh_id_denied = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(fresh_id_denied)
+  sink_crash.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+test "native Finding #4 & #5: separate-directory external anchor + chain-head divergence detection + persistent curve/pubkey/prehash round-trip" {
+  let jdir = "/tmp/selune-v030-custody-sep-jdir"
+  let adir = "/tmp/selune-v030-custody-sep-adir"
+  cleanup_test_custody_dir(jdir)
+  cleanup_test_custody_dir(adir)
+  let anchor_path = adir + "/custody-external.anchor"
+
+  let seed = wb_seed(b'\xC2')
+  let sink1 = FileJournalSink::open_with_anchor_path(jdir, anchor_path)
+  assert_eq(sink1.anchor_file_path(), anchor_path)
+
+  let j1 = CustodyJournal::new_with_seed(seed)
+  let phys_k1 = compute_key_material_fingerprint(
+    @utf8.encode("SEPARATE_ANCHOR_ECDSA_SECRET_32B"),
+  ).to_hex()
+  let pub_k1 = "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+  j1.upsert_key_meta_with_binding(
+    "ecdsa-sep-1",
+    phys_k1,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pub_k1),
+    allow_prehashed=Some(false),
+  )
+  j1.flush_to_sink(sink1)
+  let saved_j1_bytes = native_read_all_opt(jdir + "/journal.v3").unwrap()
+  let saved_anchor1 = sink1.read_external_anchor().unwrap().unwrap()
+  sink1.close()
+
+  // Construct a divergent authentic journal at the EXACT SAME seq_no=1 (different chain head!)
+  let j_div = CustodyJournal::new_with_seed(seed)
+  j_div.upsert_key_meta_with_binding(
+    "ecdsa-sep-1",
+    phys_k1,
+    1L,
+    false,
+    curve=Some("p256"),
+    public_key_hex=Some(pub_k1),
+    allow_prehashed=Some(true),
+  )
+  let div_snap = j_div.export_framed_bytes()
+  let div_anchor = extract_anchor_from_snapshot_bytes(div_snap).unwrap()
+  let div_container = format_journal_file_v3(div_anchor, div_snap)
+  // Overwrite journal.v3 with divergent snapshot while separate-dir .anchor remains intact
+  native_atomic_write(jdir + "/journal.v3", div_container)
+  let mut div_rejected = false
+  try {
+    let _ = FileJournalSink::open_with_anchor_path(jdir, anchor_path)
+  } catch {
+    err => div_rejected = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(div_rejected)
+
+  // Restore authentic journal.v3 -> open + restore_from_sink succeeds & verifies all 3 bindings!
+  native_atomic_write(jdir + "/journal.v3", saved_j1_bytes)
+  let sink2 = FileJournalSink::open_with_anchor_path(jdir, anchor_path)
+  assert_eq(sink2.read_external_anchor(), Ok(Some(saved_anchor1)))
+  let j2 = CustodyJournal::restore_from_sink(sink2, seed)
+  let verified = j2.verify_key_reload_binding(
+    "ecdsa-sep-1", phys_k1, "secp256k1", pub_k1, false,
+  )
+  assert_eq(verified.curve, Some("secp256k1"))
+  assert_eq(verified.public_key_hex, Some(pub_k1))
+  assert_eq(verified.allow_prehashed, Some(false))
+
+  // Cross-curve reload fails closed after native disk restart
+  let mut curve_fail = false
+  try {
+    let _ = j2.verify_key_reload_binding(
+      "ecdsa-sep-1", phys_k1, "p256", pub_k1, false,
+    )
+  } catch {
+    err => curve_fail = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(curve_fail)
+
+  sink2.close()
+  cleanup_test_custody_dir(jdir)
+  cleanup_test_custody_dir(adir)
+}
+
+///|
+extern "c" fn ffi_custody_mkdir_parent_fsync_count() -> UInt64 = "custody_fs_mkdir_parent_fsync_count"
+
+///|
+extern "c" fn ffi_custody_test_set_fail_mkdir_parent_fsync(count : Int32) -> Unit = "custody_fs_test_set_fail_mkdir_parent_fsync"
+
+///|
+extern "c" fn ffi_custody_test_set_fail_post_rename_fsync(count : Int32) -> Unit = "custody_fs_test_set_fail_post_rename_fsync"
+
+///|
+#borrow(lock_path, dir_path)
+extern "c" fn ffi_custody_test_fork_child_release_keeps_parent_lock(
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  parent_lock_fd : Int32,
+) -> Int32 = "custody_fs_test_fork_child_release_keeps_parent_lock"
+
+///|
+/// 07-04: New journal directory creation fsyncs EVERY newly created parent directory
+/// and propagates any parent-dir fsync failure fail-closed before accepting the directory.
+test "07-04 native POSIX: mkdir_p fsyncs parent directory for every newly created component" {
+  let root = "/tmp/selune-v030-custody-0704-root"
+  let nested = root + "/nested-journal"
+  cleanup_test_custody_dir(nested)
+  cleanup_test_custody_dir(root)
+
+  let before = ffi_custody_mkdir_parent_fsync_count()
+  let sink1 = FileJournalSink::open(nested)
+  let after_create = ffi_custody_mkdir_parent_fsync_count()
+  // Both `root` and `nested` were newly created -> at least 2 parent-dir fsyncs!
+  assert_eq(after_create - before, 2UL)
+  sink1.close()
+
+  // Reopening an existing directory creates 0 new directories -> 0 additional mkdir parent fsyncs.
+  let sink2 = FileJournalSink::open(nested)
+  assert_eq(ffi_custody_mkdir_parent_fsync_count(), after_create)
+  sink2.close()
+
+  // Propagate parent-dir fsync error fail-closed when creating a new journal directory.
+  let fail_dir = "/tmp/selune-v030-custody-0704-fsync-fail"
+  cleanup_test_custody_dir(fail_dir)
+  ffi_custody_test_set_fail_mkdir_parent_fsync(1)
+  let mut mkdir_sync_err = false
+  try {
+    let _ = FileJournalSink::open(fail_dir)
+  } catch {
+    err => mkdir_sync_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_mkdir_parent_fsync(0)
+  assert_true(mkdir_sync_err)
+
+  cleanup_test_custody_dir(fail_dir)
+  cleanup_test_custody_dir(nested)
+  cleanup_test_custody_dir(root)
+}
+
+///|
+/// 07-08: Closing an inherited lock descriptor in a forked child MUST ONLY call `close(fd)`
+/// and NEVER call `flock(fd, LOCK_UN)`, preserving the parent's exclusive open-file-description
+/// lock, while rejecting any child use via `owner_pid` check.
+test "07-08 native POSIX: forked child lock release preserves parent exclusive flock" {
+  let dir = "/tmp/selune-v030-custody-0708-fork"
+  cleanup_test_custody_dir(dir)
+
+  let seed = wb_seed(b'\x78')
+  let sink = FileJournalSink::open(dir)
+  let j = CustodyJournal::new_with_seed(seed)
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("FORK_SAFE_LOCK_KEY_MATERIAL_32BB"),
+  ).to_hex()
+  j.upsert_key_meta("fork-k1", phys, 1L, false)
+  j.flush_to_sink(sink)
+
+  let lock_bytes = @utf8.encode(dir + "/custody.lock")
+  let dir_bytes = @utf8.encode(dir)
+  let fork_rc = ffi_custody_test_fork_child_release_keeps_parent_lock(
+    lock_bytes,
+    lock_bytes.length(),
+    dir_bytes,
+    dir_bytes.length(),
+    sink.lock_fd,
+  )
+  assert_eq(fork_rc, 0)
+
+  // Parent STILL exclusively holds the lock: a fresh opener MUST fail with ConflictDetected.
+  let mut second_open_blocked = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    err => second_open_blocked = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(second_open_blocked)
+
+  // Parent can still flush cleanly and release on close.
+  j.revoke_physical_key(phys)
+  j.flush_to_sink(sink)
+  sink.close()
+
+  // After parent closes, a new opener succeeds and observes the durable revocation.
+  let sink2 = FileJournalSink::open(dir)
+  let j2 = CustodyJournal::restore_from_sink(sink2, seed)
+  assert_true(j2.is_physical_key_revoked(phys))
+  sink2.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// 07-05: Ambiguous post-rename dir-fsync failure fences `FileJournalSink` so no subsequent
+/// write from stale memory can overwrite an on-disk revocation; same-sequence writes with
+/// different bytes are also rejected; fresh recovery observes the disk revocation and heals `.anchor`.
+test "07-05 native POSIX: ambiguous post-rename sync failure fences FileJournalSink and preserves disk revocation" {
+  let dir = "/tmp/selune-v030-custody-0705-sink"
+  cleanup_test_custody_dir(dir)
+
+  let seed = wb_seed(b'\x75')
+  let sink = FileJournalSink::open(dir)
+  let j = CustodyJournal::new_with_seed(seed)
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("AMBIGUOUS_COMMIT_KEY_MATERIAL_32"),
+  ).to_hex()
+  j.upsert_key_meta("k-ambig", phys, 1L, false)
+  j.flush_to_sink(sink)
+  let saved_pre_revoke = j.clone_snapshot()
+  assert_false(sink.is_fenced())
+
+  // Same-sequence write with identical bytes is idempotent; same-sequence with DIFFERENT bytes is rejected.
+  let exact_bytes = j.export_framed_bytes()
+  assert_true(
+    DurableJournalSink::persist_snapshot(sink, exact_bytes, j.sequence_u64())
+      is Ok(_),
+  )
+  let j_alt = CustodyJournal::new_with_seed(seed)
+  j_alt.upsert_key_meta("k-alt", phys, 1L, false)
+  let alt_bytes = j_alt.export_framed_bytes()
+  assert_true(
+    DurableJournalSink::persist_snapshot(sink, alt_bytes, j.sequence_u64())
+      is Err(_),
+  )
+
+  // Revoke key and trigger post-rename directory fsync failure on `journal.v3` (`rc == -2`).
+  j.revoke_physical_key(phys)
+  ffi_custody_test_set_fail_post_rename_fsync(1)
+  let mut ambig_err = false
+  try {
+    j.flush_to_sink(sink)
+  } catch {
+    err => ambig_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_post_rename_fsync(0)
+  assert_true(ambig_err)
+  assert_true(sink.is_fenced())
+
+  // Subsequent write from stale pre-revocation memory MUST fail closed while fenced!
+  saved_pre_revoke.upsert_key_meta("k-stale-overwrite", phys, 2L, false)
+  let mut overwrite_blocked = false
+  try {
+    saved_pre_revoke.flush_to_sink(sink)
+  } catch {
+    err =>
+      overwrite_blocked = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(overwrite_blocked)
+  sink.close()
+
+  // Fresh recovery establishes the latest on-disk state (with revocation intact) and heals `.anchor`.
+  let sink_rec = FileJournalSink::open(dir)
+  assert_false(sink_rec.is_fenced())
+  let j_rec = CustodyJournal::restore_from_sink(sink_rec, seed)
+  assert_true(j_rec.is_physical_key_revoked(phys))
+  assert_eq(j_rec.revocation_count(), 1)
+  sink_rec.close()
   cleanup_test_custody_dir(dir)
 }

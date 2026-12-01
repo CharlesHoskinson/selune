@@ -107,6 +107,64 @@ uint64_t moonbit_ecdsa_vault_rfc6979_derive_k(
 }
 
 MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_handle,
+    uint64_t k_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_ecdsa_sign_scalar_ct_domain(
+        MBCRYPTO_DOMAIN_ECDSA_VAULT,
+        curve_id,
+        d_handle,
+        k_handle,
+        r_be32,
+        r_len,
+        digest32,
+        digest_len,
+        normalize_low_s,
+        out_s_be32,
+        out_s_len,
+        out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_sign_s_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t d_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_ecdsa_sign_s_rfc6979_ct_domain(
+        MBCRYPTO_DOMAIN_ECDSA_VAULT,
+        curve_id,
+        d_handle,
+        r_be32,
+        r_len,
+        digest32,
+        digest_len,
+        retry_idx,
+        normalize_low_s,
+        out_s_be32,
+        out_s_len,
+        out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
 uint32_t moonbit_ecdsa_vault_active_count(void) {
     return mbcrypto_secret_arena_active_count();
 }

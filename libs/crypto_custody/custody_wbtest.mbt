@@ -40,13 +40,13 @@ fn wb_policy(
 priv struct WbControlledSink {
   mut anchor : DurableAnchor?
   mut latest : Bytes?
-  mut calls : Int
-  mut fail_on_call : Int
+  mut calls : Int32
+  mut fail_on_call : Int32
 }
 
 ///|
 #warnings("-result_error_return")
-impl DurableJournalSink for WbControlledSink with persist_snapshot(
+impl DurableJournalSink for WbControlledSink with fn persist_snapshot(
   self,
   snapshot_bytes,
   sequence,
@@ -94,7 +94,7 @@ impl DurableJournalSink for WbControlledSink with persist_snapshot(
 }
 
 ///|
-impl DurableJournalSink for WbControlledSink with high_water_sequence(self) {
+impl DurableJournalSink for WbControlledSink with fn high_water_sequence(self) {
   match self.anchor {
     Some(a) => a.high_water_seq
     None => 0UL
@@ -102,20 +102,20 @@ impl DurableJournalSink for WbControlledSink with high_water_sequence(self) {
 }
 
 ///|
-impl DurableJournalSink for WbControlledSink with latest_snapshot(self) {
+impl DurableJournalSink for WbControlledSink with fn latest_snapshot(self) {
   self.latest
 }
 
 ///|
 #warnings("-result_error_return")
-impl DurableJournalSink for WbControlledSink with read_anchor(self) {
+impl DurableJournalSink for WbControlledSink with fn read_anchor(self) {
   Ok(self.anchor)
 }
 
 ///|
 fn frame_forged_v3_body(
   body_with_header : String,
-  total_entries : Int,
+  total_entries : Int32,
   seq : UInt64,
   seed : Bytes,
 ) -> Bytes raise CustodyError {
@@ -193,7 +193,7 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
 
   let pol2 : KeyCustodyPolicy = {
     ..pol,
-    policy: { ..pol.policy, key_id: "wb-close-key" },
+    policy: { ..pol.policy, key_id: "wb-close-key", },
   }
   let h3 = prov.create_key(pol2, wb_seed(b'\x22'))
   prov.close_handle(h3)
@@ -229,7 +229,7 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
     msg,
   )
 
-  let prov_no_sink : KeyProvider = { ..prov, sink: None }
+  let prov_no_sink : KeyProvider = { ..prov, sink: None, }
   let mut emitted = false
   let mut refused_missing_sink = false
   try {
@@ -755,13 +755,13 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
 priv struct WbFailingTestSink {
   mut high_water : UInt64
   mut latest : Bytes?
-  mut calls : Int
-  mut fail_on_call : Int
+  mut calls : Int32
+  mut fail_on_call : Int32
 }
 
 ///|
 #warnings("-result_error_return")
-impl DurableJournalSink for WbFailingTestSink with persist_snapshot(
+impl DurableJournalSink for WbFailingTestSink with fn persist_snapshot(
   self,
   snapshot_bytes,
   sequence,
@@ -781,23 +781,23 @@ impl DurableJournalSink for WbFailingTestSink with persist_snapshot(
 }
 
 ///|
-impl DurableJournalSink for WbFailingTestSink with high_water_sequence(self) {
+impl DurableJournalSink for WbFailingTestSink with fn high_water_sequence(self) {
   self.high_water
 }
 
 ///|
-impl DurableJournalSink for WbFailingTestSink with latest_snapshot(self) {
+impl DurableJournalSink for WbFailingTestSink with fn latest_snapshot(self) {
   self.latest
 }
 
 ///|
 priv struct WbNoOpSink {
-  mut calls : Int
+  mut calls : Int32
 }
 
 ///|
 #warnings("-result_error_return")
-impl DurableJournalSink for WbNoOpSink with persist_snapshot(
+impl DurableJournalSink for WbNoOpSink with fn persist_snapshot(
   self,
   _snapshot_bytes,
   _sequence,
@@ -807,13 +807,13 @@ impl DurableJournalSink for WbNoOpSink with persist_snapshot(
 }
 
 ///|
-impl DurableJournalSink for WbNoOpSink with high_water_sequence(self) {
+impl DurableJournalSink for WbNoOpSink with fn high_water_sequence(self) {
   let _ = self.calls
   0UL
 }
 
 ///|
-impl DurableJournalSink for WbNoOpSink with latest_snapshot(self) {
+impl DurableJournalSink for WbNoOpSink with fn latest_snapshot(self) {
   let _ = self.calls
   None
 }
@@ -826,7 +826,7 @@ priv struct WbPermissiveSink {
 
 ///|
 #warnings("-result_error_return")
-impl DurableJournalSink for WbPermissiveSink with persist_snapshot(
+impl DurableJournalSink for WbPermissiveSink with fn persist_snapshot(
   self,
   snapshot_bytes,
   sequence,
@@ -837,12 +837,12 @@ impl DurableJournalSink for WbPermissiveSink with persist_snapshot(
 }
 
 ///|
-impl DurableJournalSink for WbPermissiveSink with high_water_sequence(self) {
+impl DurableJournalSink for WbPermissiveSink with fn high_water_sequence(self) {
   self.high_water
 }
 
 ///|
-impl DurableJournalSink for WbPermissiveSink with latest_snapshot(self) {
+impl DurableJournalSink for WbPermissiveSink with fn latest_snapshot(self) {
   self.latest
 }
 
@@ -979,7 +979,7 @@ test "whitebox RB-17: fail-closed DurableJournalSink prevents execution on pre-d
   assert_eq(sched_post.metrics().secret_available, 2)
 
   // PROBE B: no-op sink returning Ok(()) without storing anchor is rejected by read-back verification
-  let noop : WbNoOpSink = { calls: 0 }
+  let noop : WbNoOpSink = { calls: 0, }
   let prov_noop = KeyProvider::new_software(
     "prov-noop",
     "s-noop",
@@ -1001,7 +1001,7 @@ test "whitebox RB-17: fail-closed DurableJournalSink prevents execution on pre-d
   assert_eq(noop.calls, 1)
 
   // PROBE D: provider-side check refuses new_software on already-initialized WbPermissiveSink
-  let perm : WbPermissiveSink = { high_water: 0UL, latest: None }
+  let perm : WbPermissiveSink = { high_water: 0UL, latest: None, }
   let p_perm = KeyProvider::new_software(
     "prov-d",
     "s-d",
@@ -1026,4 +1026,410 @@ test "whitebox RB-17: fail-closed DurableJournalSink prevents execution on pre-d
         @crypto_types.ConflictDetected
   }
   assert_true(provider_reinit_rejected)
+}
+
+///|
+test "whitebox Finding #3 & #5: legacy 10-field revoked snapshot blocks reimport, alias slots zeroized on revoke, and duplicate REVKEY rejected" {
+  let j_seed = wb_seed(b'\xD1')
+  let raw_mat = @utf8.encode("WB_REVOKED_MATERIAL_32BYTES_0001")
+  let phys = compute_key_material_fingerprint(raw_mat).to_hex()
+
+  // 1) Legacy 10-field snapshot containing KEY|k-old|<phys>|1|1 (no REVKEY section)
+  //    MUST still seed revoked_physical_keys and reject re-import under a brand-new key_id!
+  let lineage = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let zero64 = "0000000000000000000000000000000000000000000000000000000000000000"
+  let legacy_revoked_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|1|" +
+    zero64 +
+    "|1|0|0|0|1\nKEY|k-old|" +
+    phys +
+    "|1|1\n"
+  let legacy_snap = frame_forged_v3_body(legacy_revoked_body, 1, 1UL, j_seed)
+  let restored_j = CustodyJournal::import_framed_bytes(legacy_snap, j_seed)
+  assert_true(restored_j.is_physical_key_revoked(phys))
+  assert_eq(restored_j.revocation_count(), 1)
+  assert_eq(restored_j.revoked_physical_keys(), [phys])
+
+  // 2) Duplicate REVKEY record inside an 11-field snapshot MUST be rejected with ConflictDetected
+  let dup_revkey_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|2|" +
+    zero64 +
+    "|0|0|0|0|2|2\nREVKEY|" +
+    phys +
+    "\nREVKEY|" +
+    phys +
+    "\n"
+  let mut dup_revkey_rejected = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(
+      frame_forged_v3_body(dup_revkey_body, 2, 2UL, j_seed),
+      j_seed,
+    )
+  } catch {
+    err =>
+      dup_revkey_rejected = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(dup_revkey_rejected)
+
+  // 3) Revoking one handle MUST zeroize ALL in-memory alias slots holding the same material
+  //    AND reject re-import under a fresh key_id while zeroizing the rejected envelope!
+  let sink = MemoryJournalSink::new()
+  let prov = KeyProvider::new_software(
+    "wb-rev-prov",
+    "wb-rev-signer",
+    sink,
+    auth_seed=Some(j_seed),
+  )
+  let auth = ProviderImportAuthority::issue("wb-rev-prov", "wb-ops")
+  let h1 = prov.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(
+      wb_policy("wb-k1", @crypto_types.Ed25519Pure, [@crypto_types.Sign]),
+      raw_mat,
+    ),
+  )
+  let _h2 = prov.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(
+      wb_policy("wb-k2", @crypto_types.Ed25519Pure, [@crypto_types.Sign]),
+      raw_mat,
+    ),
+  )
+  assert_eq(prov.slots.length(), 2)
+  prov.revoke_key(h1)
+  for s in prov.slots {
+    assert_false(s.live)
+    assert_true(s.custody_policy.policy.revoked)
+    let mut acc = 0
+    for b in s.secret {
+      acc = acc | b.to_int()
+    }
+    assert_eq(acc, 0)
+  }
+  let bad_env = KeyImportEnvelope::seal_for_import(
+    wb_policy("wb-k3-fresh", @crypto_types.Ed25519Pure, [@crypto_types.Sign]),
+    raw_mat,
+  )
+  let mut fresh_id_rejected = false
+  try {
+    let _ = prov.import_key_material(auth, bad_env)
+  } catch {
+    err => fresh_id_rejected = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(fresh_id_rejected)
+  let mut env_acc = 0
+  for b in bad_env.raw_material {
+    env_acc = env_acc | b.to_int()
+  }
+  assert_eq(env_acc, 0)
+  assert_eq(prov.slots.length(), 2)
+
+  // 4) Legacy unbound KEY fails closed on verify_key_reload_binding (BoundaryMismatch)
+  let unbound_j = CustodyJournal::new_with_seed(j_seed)
+  let other_phys = compute_key_material_fingerprint(
+    @utf8.encode("UNBOUND_LEGACY_KEY_MATERIAL_32BB"),
+  ).to_hex()
+  unbound_j.upsert_key_meta("legacy-k", other_phys, 1L, false)
+  let mut unbound_denied = false
+  try {
+    let _ = unbound_j.verify_key_reload_binding(
+      "legacy-k", other_phys, "secp256k1", "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      false,
+    )
+  } catch {
+    err => unbound_denied = err.error_code() == @crypto_types.BoundaryMismatch
+  }
+  assert_true(unbound_denied)
+}
+
+///|
+/// 07-07: Deterministic journal compaction and auto-compaction preserve ALL `REVKEY`
+/// revocations, ALL `PersistedKeyBinding` metadata, `high_water_seq`, lineage/chain-tip
+/// continuity, ALL `Pending` & `Unresolved` fences, and active-epoch nonce protection.
+test "07-07: deterministic journal compaction and auto-compaction preserve revocations, key bindings, and unresolved fences" {
+  let seed = wb_seed(b'\x77')
+  let sink = MemoryJournalSink::new()
+  let j = CustodyJournal::new_with_seed(seed)
+
+  let phys_rev = compute_key_material_fingerprint(
+    @utf8.encode("COMPACT_REVOKED_KEY_MATERIAL_32B"),
+  ).to_hex()
+  let phys_live = compute_key_material_fingerprint(
+    @utf8.encode("COMPACT_LIVE_KEY_MATERIAL_32BYTE"),
+  ).to_hex()
+  let pk_rev = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+  let pk_live = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+
+  j.upsert_key_meta_with_binding(
+    "k-rev",
+    phys_rev,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pk_rev),
+    allow_prehashed=Some(false),
+  )
+  j.upsert_key_meta_with_binding(
+    "k-live",
+    phys_live,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pk_live),
+    allow_prehashed=Some(true),
+  )
+  j.flush_to_sink(sink)
+
+  // Add 36 settled requests (forcing chain_history > 32 as well) across both keys.
+  for i = 0; i < 36; i = i + 1 {
+    let req_id = "compact-req-" + i.to_string()
+    let use_rev = i < 6
+    let kid = if use_rev { "k-rev" } else { "k-live" }
+    let phex = if use_rev { phys_rev } else { phys_live }
+    let nhex = sha256_digest32(@utf8.encode("compact-nonce-" + i.to_string())).to_hex()
+    let idig = sha256_digest32(@utf8.encode("compact-intent-" + i.to_string()))
+    let nident : @crypto_types.NonceIdentity = {
+      key_id: kid,
+      key_epoch: 1L,
+      nonce_hex: nhex,
+    }
+    j.record_pending(
+      { request_id: req_id, intent_digest: idig, key_id: kid, key_epoch: 1L },
+      @crypto_types.Sign,
+      Some(nident),
+      phex,
+      1L,
+      "prov-compact",
+    )
+    let _ = j.mark_resolved(req_id, idig)
+    j.flush_to_sink(sink)
+  }
+
+  // Revoke `k-rev` (`REVKEY`), and add 1 Unresolved + 1 Pending fence on `k-live`.
+  j.revoke_physical_key(phys_rev)
+  let unres_nonce_hex = sha256_digest32(@utf8.encode("compact-unres-nonce")).to_hex()
+  let unres_dig = sha256_digest32(@utf8.encode("compact-unres-intent"))
+  j.record_pending(
+    {
+      request_id: "compact-unres-req",
+      intent_digest: unres_dig,
+      key_id: "k-live",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k-live", key_epoch: 1L, nonce_hex: unres_nonce_hex }),
+    phys_live,
+    1L,
+    "prov-compact",
+  )
+  let _ = j.mark_unresolved("compact-unres-req", "crash-before-receipt")
+  let pend_nonce_hex = sha256_digest32(@utf8.encode("compact-pend-nonce")).to_hex()
+  let pend_dig = sha256_digest32(@utf8.encode("compact-pend-intent"))
+  j.record_pending(
+    {
+      request_id: "compact-pend-req",
+      intent_digest: pend_dig,
+      key_id: "k-live",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k-live", key_epoch: 1L, nonce_hex: pend_nonce_hex }),
+    phys_live,
+    1L,
+    "prov-compact",
+  )
+  j.flush_to_sink(sink)
+
+  let size_before = j.serialized_size_bytes()
+  let seq_before = j.sequence_u64()
+  assert_eq(j.entry_count(), 38)
+
+  let summary = j.compact()
+  j.flush_to_sink(sink)
+  let size_after = j.serialized_size_bytes()
+
+  assert_eq(summary.compaction_count, 1)
+  assert_eq(summary.pruned_entries, 36)
+  assert_eq(summary.pruned_nonces, 6) // 6 revoked-key nonces pruned, 32 active-epoch nonces preserved
+  assert_true(summary.pruned_chain_records > 0)
+  assert_eq(summary.retained_entries, 2) // Pending + Unresolved fences preserved!
+  assert_eq(summary.retained_keys, 2)
+  assert_eq(summary.retained_revocations, 1)
+  assert_true(j.sequence_u64() > seq_before)
+  assert_true(size_after < size_before)
+
+  // Round-trip through `restore_from_sink`: Pending promotes to Unresolved,
+  // revocations, key bindings, checkpoint metadata, and active-epoch nonces survive!
+  let j_rec = CustodyJournal::restore_from_sink(sink, seed)
+  assert_eq(j_rec.compaction_count(), 1)
+  assert_eq(j_rec.checkpoint_digest(), summary.checkpoint_digest)
+  assert_true(j_rec.is_physical_key_revoked(phys_rev))
+  assert_eq(j_rec.revocation_count(), 1)
+  let bind_live = j_rec.verify_key_reload_binding(
+    "k-live", phys_live, "secp256k1", pk_live, true,
+  )
+  assert_eq(bind_live.allow_prehashed, Some(true))
+  assert_eq(j_rec.unresolved_count(), 2)
+  assert_true(j_rec.lookup_request("compact-unres-req") is Some(_))
+  assert_true(j_rec.lookup_request("compact-pend-req") is Some(_))
+  // Active-epoch duplicate nonce is STILL blocked after compaction!
+  let dup_nonce_hex = sha256_digest32(@utf8.encode("compact-nonce-10")).to_hex()
+  assert_true(
+    j_rec.is_nonce_reserved(
+      phys_live,
+      { key_id: "k-live", key_epoch: 1L, nonce_hex: dup_nonce_hex },
+    ),
+  )
+
+  // Tampering with CHECKPOINT line MUST fail HMAC verification!
+  let raw_text = j_rec.export_framed_text()
+  assert_true(raw_text.contains("CHECKPOINT|"))
+  let tampered_text = raw_text.replace(old="CHECKPOINT|1|", new="CHECKPOINT|2|")
+  let mut tamper_denied = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(@utf8.encode(tampered_text), seed)
+  } catch {
+    err => tamper_denied = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(tamper_denied)
+
+  // Auto-compaction test: configure a low byte threshold (2048 B) and verify `flush_to_sink`
+  // compacts automatically while keeping revocations & unresolved fences intact!
+  let sink_auto = MemoryJournalSink::new()
+  let j_auto = CustodyJournal::new_with_seed(seed)
+  j_auto.set_compaction_threshold(2048)
+  j_auto.upsert_key_meta_with_binding(
+    "k-auto",
+    phys_live,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pk_live),
+    allow_prehashed=Some(false),
+  )
+  j_auto.revoke_physical_key(phys_rev)
+  j_auto.flush_to_sink(sink_auto)
+  for i = 0; i < 20; i = i + 1 {
+    let rid = "auto-req-" + i.to_string()
+    let idig = sha256_digest32(@utf8.encode("auto-int-" + i.to_string()))
+    let nhex = sha256_digest32(@utf8.encode("auto-nonce-" + i.to_string())).to_hex()
+    j_auto.record_pending(
+      { request_id: rid, intent_digest: idig, key_id: "k-auto", key_epoch: 1L },
+      @crypto_types.Sign,
+      Some({ key_id: "k-auto", key_epoch: 1L, nonce_hex: nhex }),
+      phys_live,
+      1L,
+      "prov-auto",
+    )
+    let _ = j_auto.mark_resolved(rid, idig)
+    j_auto.flush_to_sink(sink_auto)
+  }
+  assert_true(j_auto.compaction_count() >= 1)
+  assert_true(j_auto.is_physical_key_revoked(phys_rev))
+  let j_auto_rec = CustodyJournal::restore_from_sink(sink_auto, seed)
+  assert_true(j_auto_rec.compaction_count() >= 1)
+  assert_true(j_auto_rec.is_physical_key_revoked(phys_rev))
+}
+
+///|
+/// 07-09: Reconciliation durably records `ReconciliationAttribution` (`operator_id`,
+/// `fresh_recall_epoch`, `reason`) inside the authenticated `JournalRecord` and round-trips
+/// through snapshot persistence while rejecting whitespace/delimiter spoofing and tampering.
+test "07-09: reconciliation attribution persists in durable journal record and round-trips under HMAC" {
+  let seed = wb_seed(b'\x79')
+  let sink = MemoryJournalSink::new()
+  let j = CustodyJournal::new_with_seed(seed)
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("RECONCILE_ATTRIBUTION_KEY_MAT_32"),
+  ).to_hex()
+  let idig = sha256_digest32(@utf8.encode("reconcile-attr-intent"))
+  let out_dig = sha256_digest32(@utf8.encode("reconcile-attr-output"))
+  let nhex = sha256_digest32(@utf8.encode("reconcile-attr-nonce")).to_hex()
+  j.record_pending(
+    {
+      request_id: "req-attr-1",
+      intent_digest: idig,
+      key_id: "k-attr",
+      key_epoch: 2L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k-attr", key_epoch: 2L, nonce_hex: nhex }),
+    phys,
+    2L,
+    "prov-attr",
+  )
+  let _ = j.mark_unresolved("req-attr-1", "sink-timeout")
+  j.flush_to_sink(sink)
+
+  // Reject whitespace-only operator_id, whitespace-only reason, and wire delimiters.
+  let mut ws_op_rejected = false
+  try {
+    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
+      operator_id: "   ",
+      fresh_recall_epoch: 2L,
+      reason: "valid-reason",
+    })
+  } catch {
+    err => ws_op_rejected = err.error_code() == @crypto_types.ForbiddenCapability
+  }
+  assert_true(ws_op_rejected)
+
+  let mut ws_reason_rejected = false
+  try {
+    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
+      operator_id: "ops-alice",
+      fresh_recall_epoch: 2L,
+      reason: "  \t ",
+    })
+  } catch {
+    err => ws_reason_rejected = err.error_code() == @crypto_types.InvalidEncoding
+  }
+  assert_true(ws_reason_rejected)
+
+  let mut delim_rejected = false
+  try {
+    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
+      operator_id: "ops|forged",
+      fresh_recall_epoch: 2L,
+      reason: "valid-reason",
+    })
+  } catch {
+    err => delim_rejected = err.error_code() == @crypto_types.InvalidEncoding
+  }
+  assert_true(delim_rejected)
+
+  // Valid reconciliation persists operator_id, fresh_recall_epoch, and reason.
+  let expected_attr : ReconciliationAttribution = {
+    operator_id: "sec-ops-alice",
+    fresh_recall_epoch: 5L,
+    reason: "verified-external-receipt-42",
+  }
+  let updated = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
+    operator_id: expected_attr.operator_id,
+    fresh_recall_epoch: expected_attr.fresh_recall_epoch,
+    reason: expected_attr.reason,
+  })
+  assert_eq(updated.reconciliation, Some(expected_attr))
+  j.flush_to_sink(sink)
+
+  // Round-trip through `restore_from_sink` and verify attribution survives intact!
+  let j_rec = CustodyJournal::restore_from_sink(sink, seed)
+  let rec_entry = j_rec.lookup_request("req-attr-1").unwrap()
+  assert_eq(rec_entry.outcome, @crypto_types.Resolved(out_dig))
+  assert_eq(rec_entry.reconciliation, Some(expected_attr))
+
+  // Tampering with operator_id in the persisted snapshot fails HMAC verification!
+  let framed_text = j_rec.export_framed_text()
+  assert_true(framed_text.contains("sec-ops-alice"))
+  assert_true(framed_text.contains("verified-external-receipt-42"))
+  let forged = framed_text.replace(old="sec-ops-alice", new="sec-ops-mallory")
+  let mut forged_denied = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(@utf8.encode(forged), seed)
+  } catch {
+    err => forged_denied = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(forged_denied)
 }

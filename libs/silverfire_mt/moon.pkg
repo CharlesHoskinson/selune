@@ -11,6 +11,7 @@ import {
   "hoskinson/agentic_crypto_codec" @crypto_codec,
   "hoskinson/agentic_crypto_execution" @crypto_exec,
   "hoskinson/selune_cardano_conway" @cardano_ledger,
+  "moonbitlang/core/env",
 } for "wbtest"
 
 options(

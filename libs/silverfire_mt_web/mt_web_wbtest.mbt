@@ -705,3 +705,16 @@ test "D2-04 & D2-05 overflow-free merge and bounded caps return ProtocolError wi
     is Err(ProtocolError(_)),
   )
 }
+
+///|
+test "Finding #20: verify_kernel_tables_and_digest asserts positive+negative KATs deterministically" {
+  let d1 = verify_kernel_tables_and_digest().unwrap()
+  let d2 = kernel_table_digest()
+  assert_eq(d1.length(), 32)
+  assert_eq(d1, d2)
+  let mut non_zero = 0
+  for i = 0; i < 32; i = i + 1 {
+    non_zero = non_zero | d1[i].to_int()
+  }
+  assert_true(non_zero != 0)
+}

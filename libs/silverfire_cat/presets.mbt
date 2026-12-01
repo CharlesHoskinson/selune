@@ -97,7 +97,7 @@ pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
       visibility_policy=vis_pol,
       diagram_id="ecdsa-smc-custody",
       title="ECDSA 8-Stage Custody Signing SMC (secp256k1)",
-      subtitle="Lifted from protocol_vocab::ecdsa_pipeline — Linear KeyUse & EphemeralK, ordered custody state rails",
+      subtitle="Lifted from protocol_vocab::ecdsa_pipeline — GuardedSecretVault, FileJournalSink / DurableJournalSink, PrehashedSignCap, Linear KeyUse & EphemeralK",
       domain="ECDSA Cryptography",
     ) {
     Err(e) => return Err(e)
@@ -127,7 +127,20 @@ pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
     ports_p256.key_use,
     policy=BridgeVisibilityPolicy::ecdsa_signing(@pv.EcdsaCurve::P256),
   )
-  let erased_key_ty = Tagged("KeyUse:secp256k1", [("domain", "ecdsa.p256"), ("curve", "p256")])
+  let erased_key_ty : TypeExpr = match key_secp.ty {
+    Tagged(base, tags) => {
+      let mut_tags : Array[(String, String)] = []
+      for kv in tags {
+        if kv.0 == "curve" {
+          mut_tags.push(("curve", "p256"))
+        } else {
+          mut_tags.push(kv)
+        }
+      }
+      Tagged(base, mut_tags)
+    }
+    other => other
+  }
   let bad_tag_diag : StringDiagram = {
     binding: DiagramBinding::standalone("bad-tag", "Bad Tag", "Erased curve", "ECDSA"),
     doctrine: DiagramDoctrine::substructural_smc(),
@@ -193,7 +206,7 @@ pub fn preset_ecdsa_smc_custody() -> Result[AtlasPreset, CatError] {
     id: "ecdsa-smc-custody",
     domain: "ECDSA Cryptography",
     title: "ECDSA 8-Stage Custody Signing SMC (secp256k1)",
-    subtitle: "Checked Freyd/SMC pipeline lifted from protocol_vocab with linear custody rails",
+    subtitle: "Checked Freyd/SMC pipeline lifted from protocol_vocab: GuardedSecretVault, FileJournalSink / DurableJournalSink, PrehashedSignCap, linear custody rails",
     diagram: String(valid),
     overlays,
   })
@@ -236,7 +249,7 @@ pub fn preset_ecdsa_projective_rcb() -> Result[AtlasPreset, CatError] {
       binding.diagram_id,
       binding,
       stmt_l3,
-      "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7",
+      "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d",
       "spec/ecdsa_algebra_proofs.lean",
       "Complete Renes-Costello-Batina Alg 7/9/4/6 addition equals affine law on P=Q, P=-Q, O (prime field char != 2,3; NoTwoTorsion)",
     ) {
@@ -434,7 +447,7 @@ pub fn preset_ecdsa_projective_rcb() -> Result[AtlasPreset, CatError] {
     id: "ecdsa-projective-rcb",
     domain: "ECDSA Algebraic Geometry",
     title: "Projective RCB Refinement (L3) & Two-Field Set-Map",
-    subtitle: "Commuting projective addition square paired with Amethyst non-commuting F_p -> F_n witness",
+    subtitle: "Commuting projective addition square over curve-typed Fe9Secp256k1 / Fe9P256 paired with Amethyst non-commuting F_p -> F_n witness",
     diagram: Commutative(valid),
     overlays: [
       {
@@ -461,7 +474,7 @@ pub fn preset_ecdsa_verify_lows() -> Result[AtlasPreset, CatError] {
     "Under s != 0 and Q = [d]G, signing sk = z + rd commutes with [z/s]G + [r/s]Q = [k]G; at fixed (Q, z, r) and odd order n >= 3 (1 <= s < n), StrictLowS splits the C_2 malleability quotient",
     "ECDSA Verification & Malleability",
   )
-  let sha_ecdsa_lean = "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7"
+  let sha_ecdsa_lean = "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d"
   let ty_sig_dom = Atom("SignDom").canonicalize().canonical_string()
   let ty_fn2 = TypeExpr::Product([FieldPrime("n"), FieldPrime("n")]).canonicalize().canonical_string()
   let ty_fn = FieldPrime("n").canonicalize().canonical_string()
@@ -652,7 +665,7 @@ pub fn preset_ecdsa_verify_lows() -> Result[AtlasPreset, CatError] {
         kind: QuotientSection("StrictLowS canonical section of C_2 malleability quotient"),
         apex_object_id: "x_quot",
         involved_arrow_ids: ["q_quot", "j_lows", "norm_s"],
-        label: "Unique StrictLowS rep min(s, n-s) at fixed (Q, z, r) for odd order n >= 3, 1 <= s < n",
+        label: "Unique StrictLowS rep min(s, n-s) via LowSScalarSecp256k1 / LowSScalarP256 at fixed (Q, z, r) for odd order n >= 3, 1 <= s < n",
         evidence: ev_l2,
       },
     ],
@@ -684,7 +697,7 @@ pub fn preset_ecdsa_verify_lows() -> Result[AtlasPreset, CatError] {
     id: "ecdsa-verify-lows",
     domain: "ECDSA Verification & Malleability",
     title: "ECDSA Verification Square (L1) & C_2 Low-S Section (L2)",
-    subtitle: "Commuting verification equation paired with StrictLowS quotient section",
+    subtitle: "Commuting verification equation (EcdsaVerifyOutcome / EcdsaRejectReason) paired with LowSScalarSecp256k1 / LowSScalarP256 quotient section",
     diagram: Commutative(valid),
     overlays: [
       {
@@ -726,7 +739,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "all-4-targets",
       binding,
       stmt_mp,
-      "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553",
+      "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382",
       "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
       "Pinned default-prelude proof receipt (dual-prelude suite also checks --machine-int)",
     ) {
@@ -770,7 +783,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "mathlib-spec",
       binding,
       stmt_ln,
-      "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7",
+      "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d",
       "spec/ecdsa_algebra_proofs.lean",
       "Mathlib L1, L2, L3 theorems with witnesses",
     ) {
@@ -814,7 +827,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "native-aarch64",
       binding,
       stmt_ct,
-      "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562",
+      "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46",
       "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
       "Native aarch64 Dudect receipt + leaky positive control",
     ) {
@@ -1610,9 +1623,9 @@ pub fn preset_conway_ratify_functor() -> Result[AtlasPreset, CatError] {
 ///|
 /// Preset 0 (Flagship `V6`): `ecdsa-adt-universal` — MoonBit Algebraic Data Types mapped
 /// directly to classic Mac Lane / Riehl universal diagrams (`tikz-cd`):
-/// - Panel 1: Categorical Product (`struct Signature { r : Fn, s : Fn }`)
-/// - Panel 2: Categorical Coproduct (`enum VerifyResult { Valid(Sig) | Invalid(Err) }`)
-/// - Panel 3: Categorical Equalizer (`struct AffinePoint` on `E(F_p) ↪ F_p × F_p ⇉ F_p`)
+/// - Panel 1: Categorical Product (`RawSignedSecp256k1` / `RawSignedP256`, `LowSScalar*`)
+/// - Panel 2: Categorical Coproduct (`enum EcdsaVerifyOutcome { Valid | Invalid(EcdsaRejectReason) }`)
+/// - Panel 3: Categorical Equalizer (`AffinePointSecp256k1` / `AffinePointP256` over `Fe9Secp256k1` / `Fe9P256`)
 pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
   let binding = DiagramBinding::standalone(
     "ecdsa-adt-universal",
@@ -1624,38 +1637,38 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
     SpecClause,
     "ADT-PROD-SIG",
     "libs/crypto_ecdsa/rfc6979.mbt",
-    "Schematic struct Signature { r : Fn, s : Fn } illustrates F_n x F_n product (beta: pi_i o <f,g> = f_i, eta: <pi_1,pi_2> = id); repo uses RawSignedSecp256k1 / RawSignedP256",
+    "Schematic struct Signature { r : Fn, s : Fn } illustrates F_n x F_n product (beta: pi_i o <f,g> = f_i, eta: <pi_1,pi_2> = id); repo uses RawSignedSecp256k1 / RawSignedP256 and LowSScalarSecp256k1 / LowSScalarP256",
   )
   let ev_coprod = make_evidence(
     SpecClause,
     "ADT-SUM-VERIFY",
     "libs/crypto_ecdsa/verify.mbt",
-    "Repo enum EcdsaVerifyOutcome { Valid; Invalid(String) } is 1 + String (illustrated alongside schematic binary coproduct Sig + Err; beta: [h1,h2] o iota_i = h_i, eta: [iota_1,iota_2] = id)",
+    "Repo enum EcdsaVerifyOutcome { Valid; Invalid(EcdsaRejectReason) } is 1 + EcdsaRejectReason (illustrated alongside schematic binary coproduct Sig + Err; beta: [h1,h2] o iota_i = h_i, eta: [iota_1,iota_2] = id)",
   )
   let ev_eq = make_evidence(
     SpecClause,
     "ADT-EQ-CURVE",
     "libs/crypto_curve/secp256k1.mbt, libs/crypto_curve/p256.mbt",
-    "AffinePointSecp256k1 / AffinePointP256 form the finite affine locus E_aff(F_p), equalizing y^2 and x^3 + ax + b (full group E(F_p) = E_aff(F_p) U {O}); premise y^2 o m = (x^3 + ax + b) o m => exists! u with e o u = m",
+    "AffinePointSecp256k1 / AffinePointP256 over curve-typed Fe9Secp256k1 / Fe9P256 base fields form the finite affine locus E_aff(F_p), equalizing y^2 and x^3 + ax + b (full group E(F_p) = E_aff(F_p) U {O}); premise y^2 o m = (x^3 + ax + b) o m => exists! u with e o u = m",
   )
 
   let raw : CommutativeDiagram = {
     binding,
     category: Set,
     objects: [
-      // Panel 1 (cols 0..2): Product — schematic Signature { r : Fn, s : Fn } (repo: RawSignedSecp256k1/P256)
+      // Panel 1 (cols 0..2): Product — schematic Signature { r : Fn, s : Fn } (repo: RawSignedSecp256k1/P256, LowSScalar*)
       { id: "z_prod", label: "Z", ty: Atom("SignInputs"), grid_col: 1, grid_row: 0 },
       { id: "fn_r", label: "F_n", ty: FieldPrime("n"), grid_col: 0, grid_row: 1 },
       { id: "sig_prod", label: "F_n x F_n", ty: TypeExpr::Product([FieldPrime("n"), FieldPrime("n")]), grid_col: 1, grid_row: 1 },
       { id: "fn_s", label: "F_n", ty: FieldPrime("n"), grid_col: 2, grid_row: 1 },
-      // Panel 2 (cols 3..5): Coproduct — schematic Sig + Err (repo: EcdsaVerifyOutcome = 1 + String)
+      // Panel 2 (cols 3..5): Coproduct — schematic Sig + Err (repo: EcdsaVerifyOutcome = 1 + EcdsaRejectReason)
       { id: "sig_in", label: "Sig", ty: Atom("ValidBranch"), grid_col: 3, grid_row: 0 },
-      { id: "ver_sum", label: "Sig + Err", ty: Atom("EcdsaVerifyOutcome (1 + String; schematic Sig + Err)"), grid_col: 4, grid_row: 0 },
-      { id: "err_in", label: "Err", ty: Atom("Invalid(String)"), grid_col: 5, grid_row: 0 },
+      { id: "ver_sum", label: "Sig + Err", ty: Atom("EcdsaVerifyOutcome (1 + EcdsaRejectReason; schematic Sig + Err)"), grid_col: 4, grid_row: 0 },
+      { id: "err_in", label: "Err", ty: Atom("Invalid(EcdsaRejectReason)"), grid_col: 5, grid_row: 0 },
       { id: "t_match", label: "T", ty: Atom("match outcome"), grid_col: 4, grid_row: 1 },
-      // Panel 3 (cols 6..8): Equalizer — AffinePointSecp256k1 / P256 on finite affine locus E_aff(F_p)
+      // Panel 3 (cols 6..8): Equalizer — AffinePointSecp256k1 / P256 over Fe9Secp256k1 / Fe9P256 on finite affine locus E_aff(F_p)
       { id: "z_cand", label: "Z", ty: Atom("Candidate (x, y) with y^2 o m = (x^3 + ax + b) o m"), grid_col: 7, grid_row: 0 },
-      { id: "e_eq", label: "E_aff(F_p)", ty: Atom("AffinePointSecp256k1 / AffinePointP256"), grid_col: 6, grid_row: 1 },
+      { id: "e_eq", label: "E_aff(F_p)", ty: Atom("AffinePointSecp256k1 / AffinePointP256 (Fe9Secp256k1 / Fe9P256)"), grid_col: 6, grid_row: 1 },
       { id: "fp_pair", label: "F_p x F_p", ty: TypeExpr::Product([FieldPrime("p"), FieldPrime("p")]), grid_col: 7, grid_row: 1 },
       { id: "fp_cod", label: "F_p", ty: FieldPrime("p"), grid_col: 8, grid_row: 1 },
     ],
@@ -1706,7 +1719,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
         label: "[h1, h2] o iota_2 = h2",
         left_path: ["iota_2", "u_match"],
         right_path: ["h_2"],
-        status: Unknown("Beta law (Coproduct Invalid branch; repo EcdsaVerifyOutcome::Invalid(String))"),
+        status: Unknown("Beta law (Coproduct Invalid branch; repo EcdsaVerifyOutcome::Invalid(EcdsaRejectReason))"),
       },
       {
         id: "face_eq_fork",
@@ -1729,7 +1742,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
         kind: Product,
         apex_object_id: "sig_prod",
         involved_arrow_ids: ["pi_1", "pi_2", "u_pair", "f_r", "g_s"],
-        label: "struct Signature { r, s } (schematic; repo: RawSignedSecp256k1 / P256) | eta: <pi_1, pi_2> = id",
+        label: "struct Signature { r, s } (repo: RawSignedSecp256k1 / P256, LowSScalarSecp256k1 / P256) | eta: <pi_1, pi_2> = id",
         evidence: ev_prod,
       },
       {
@@ -1737,7 +1750,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
         kind: Coproduct,
         apex_object_id: "ver_sum",
         involved_arrow_ids: ["iota_1", "iota_2", "u_match", "h_1", "h_2"],
-        label: "Sig + Err (schematic; repo: EcdsaVerifyOutcome = 1 + String) | eta: [iota_1, iota_2] = id",
+        label: "Sig + Err (schematic; repo: EcdsaVerifyOutcome = 1 + EcdsaRejectReason) | eta: [iota_1, iota_2] = id",
         evidence: ev_coprod,
       },
       {
@@ -1745,7 +1758,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
         kind: Equalizer,
         apex_object_id: "e_eq",
         involved_arrow_ids: ["e_inc", "lhs_y2", "rhs_x3", "m_cand", "u_eq"],
-        label: "E_aff(F_p) (AffinePointSecp256k1 / P256; E(F_p) = E_aff(F_p) U {O}) | y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m",
+        label: "E_aff(F_p) (AffinePointSecp256k1 / P256 over Fe9Secp256k1 / Fe9P256; E(F_p) = E_aff(F_p) U {O}) | y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m",
         evidence: ev_eq,
       },
     ],
@@ -1826,7 +1839,7 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
     id: "ecdsa-adt-universal",
     domain: "ECDSA Algebraic Data Types",
     title: "MoonBit Algebraic Data Types as Universal Diagrams (Silverfire ECDSA)",
-    subtitle: "Product (Signature / RawSigned), Coproduct (EcdsaVerifyOutcome = 1 + String; Sig + Err), and Equalizer E_aff(F_p) (AffinePointSecp256k1/P256)",
+    subtitle: "Product (RawSigned / LowSScalar*), Coproduct (EcdsaVerifyOutcome = 1 + EcdsaRejectReason), and Equalizer E_aff(F_p) (AffinePoint over Fe9Secp256k1 / Fe9P256)",
     diagram: Commutative(valid),
     overlays: [
       {

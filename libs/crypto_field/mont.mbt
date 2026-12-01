@@ -49,11 +49,18 @@ fn ct_sub_if_ge_pure(x : @core.U256, m : @core.U256) -> @core.U256 {
 ///|
 /// Zero-allocation, branchless 8×32-bit CIOS Montgomery multiplication:
 /// computes `a * b * R^{-1} mod m` where `R = 2^256`, `m` is odd with `m < 2^256`,
-/// `m0inv = -m^{-1} mod 2^64`, and `0 <= a, b < m`. Output strictly in `[0, m - 1]`.
+/// `m0inv` is the 64-bit value `-m^{-1} mod 2^64` matching `UInt64` (the 8×32 CIOS
+/// reduction step reads its low 32 bits `m0inv & 0xFFFF_FFFFUL == -m^{-1} mod 2^32`),
+/// and `0 <= a, b < m`. Output strictly in `[0, m - 1]`.
 ///
-/// Bound proof: at every step `t_j <= 2^32 - 1`, `ai <= 2^32 - 1`, `b_j <= 2^32 - 1`,
-/// `carry <= 2^32 - 1`, so `t_j + ai * b_j + carry <= (2^32 - 1)(2^32 + 1) = 2^64 - 1`:
-/// exact zero `UInt64` overflow, zero closures, zero intermediate allocations.
+/// Bound proof: at every step, `t0..t7 <= 2^32 - 1`, `ai <= 2^32 - 1`, `b_j <= 2^32 - 1`,
+/// `m_j <= 2^32 - 1`, `q <= 2^32 - 1`, and `carry <= 2^32 - 1`, so each multiply-accumulate
+/// `t_j + ai * b_j + carry` (and `u_j + q * m_j + carry`) is bounded by
+/// `(2^32 - 1) + (2^32 - 1)^2 + (2^32 - 1) = (2^32 - 1)(2^32 + 1) = 2^64 - 1`: exact zero
+/// `UInt64` overflow. The unmasked overflow word `t8` is never multiplied (`0 <= t8 <= 1`
+/// at loop entry and exit because the partial accumulator stays strictly below `2 * m < 2^257`;
+/// within a pass `p8 = t8 + (p7 >> 32) <= 2^32`), and triggers the final branchless subtraction
+/// of `m` when `t8 == 1`. Zero closures, zero intermediate allocations.
 fn mont_mul_u256(
   a : @core.U256,
   b : @core.U256,

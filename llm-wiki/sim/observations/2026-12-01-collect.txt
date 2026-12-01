@@ -1,0 +1,5 @@
+=== collect 2026-12-01T15:58 | commit=220af05 | scope=working_tree | since=none | until=none | window_commits=0 ===
+moon_manifest_syntax_errors=0
+stale_metric_drift_count=7
+veil_mc_unbounded_oom=0
+wcag_contrast_failures=0

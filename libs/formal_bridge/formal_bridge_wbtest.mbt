@@ -616,12 +616,18 @@ test "independent release manifest blocks cross-obligation swap, forged property
   let h_c = sha256_utf8_hex("c-src")
   let h_nl = sha256_utf8_hex("neg-lean")
   let h_nc = sha256_utf8_hex("neg-c")
+  let p_prod_fe9 = "libs/crypto_field/fe9.mbt"
+  let p_prod_sign = "libs/crypto_ecdsa/sign.mbt"
+  let h_prod_fe9 = sha256_utf8_hex("pub fn fe9_secp_mul() -> Unit { () }")
+  let h_prod_sign = sha256_utf8_hex("pub fn sign_prehashed() -> Unit { () }")
   let disk_map : Map[String, String] = Map([
     (p_lean1, h_lean1),
     (p_lean2, h_lean2),
     (p_c, h_c),
     (p_neg_lean, h_nl),
     (p_neg_c, h_nc),
+    (p_prod_fe9, h_prod_fe9),
+    (p_prod_sign, h_prod_sign),
   ])
   let resolver = fn(path : String) -> Result[String, String] {
     match disk_map.get(path) {
@@ -708,6 +714,22 @@ test "independent release manifest blocks cross-obligation swap, forged property
     "      \"expected_target_sha256\": \"\{h_c}\",\n" +
     "      \"lane\": \"cbmc\",\n" +
     "      \"max_evidence_level\": \"L2\"\n" +
+    "    }\n" +
+    "  ],\n" +
+    "  \"production_sources\": [\n" +
+    "    {\n" +
+    "      \"source_id\": \"PROD-FE9\",\n" +
+    "      \"target_path\": \"\{p_prod_fe9}\",\n" +
+    "      \"expected_sha256\": \"\{h_prod_fe9}\",\n" +
+    "      \"covered_by_obligations\": [\"OB-LEAN-1\", \"OB-LLVM-1\"],\n" +
+    "      \"description\": \"Production Fe9 field arithmetic\"\n" +
+    "    },\n" +
+    "    {\n" +
+    "      \"source_id\": \"PROD-SIGN\",\n" +
+    "      \"target_path\": \"\{p_prod_sign}\",\n" +
+    "      \"expected_sha256\": \"\{h_prod_sign}\",\n" +
+    "      \"covered_by_obligations\": [\"OB-LEAN-2\", \"OB-LLVM-1\"],\n" +
+    "      \"description\": \"Production ECDSA signing\"\n" +
     "    }\n" +
     "  ]\n" +
     "}"
@@ -859,6 +881,65 @@ test "independent release manifest blocks cross-obligation swap, forged property
     Err(e) => fail("expected manifest verify ok, got: \{e}")
   }
   assert_eq(ok_sum.manifest_obligations_verified, 6)
+  assert_eq(ok_sum.production_sources_verified, 2)
+
+  // Attack G (Finding #14): Mutate a real production source file while ALL fixture
+  // obligations and receipts stay 100% untouched — manifest verification MUST FAIL CLOSED!
+  let h_prod_fe9_mutated = sha256_utf8_hex("pub fn fe9_secp_mul() -> Unit { /* mutated! */ }")
+  let mutated_prod_resolver = fn(path : String) -> Result[String, String] {
+    if path == p_prod_fe9 { Ok(h_prod_fe9_mutated) } else { resolver(path) }
+  }
+  match verify_receipt_bundle_against_manifest(
+    bundle.to_canonical_json(),
+    manifest,
+    mutated_prod_resolver,
+  ) {
+    Ok(_) => fail("mutated production source file MUST fail manifest verification")
+    Err(e) => assert_true(e.contains("production_sources violation"))
+  }
+
+  // Refresh production pins updates ONLY production_sources[*].expected_sha256
+  let (refreshed_json, refreshed_pins) = match refresh_manifest_production_pins_json(
+    manifest_json,
+    mutated_prod_resolver,
+  ) {
+    Ok(pair) => pair
+    Err(e) => fail("refresh_manifest_production_pins_json failed: \{e}")
+  }
+  assert_eq(refreshed_pins.length(), 2)
+  assert_eq(refreshed_pins[0].expected_sha256, h_prod_fe9_mutated)
+  assert_eq(refreshed_pins[1].expected_sha256, h_prod_sign)
+  let refreshed_manifest = match parse_release_manifest_json(refreshed_json) {
+    Ok(m) => m
+    Err(e) => fail("refreshed manifest failed to parse: \{e}")
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(
+      bundle.to_canonical_json(),
+      refreshed_manifest,
+      mutated_prod_resolver,
+    )
+    is Ok(_),
+  )
+
+  // Attack H (Finding #14): Missing, empty, or fixture-path production_sources MUST be rejected!
+  let bad_manifest_no_prod =
+    "{\n" +
+    "  \"schema_version\": \"selune.formal_bridge.release_manifest.v1\",\n" +
+    "  \"positive_obligations\": [{\"obligation_id\":\"X\",\"target_path\":\"a.lean\",\"expected_target_sha256\":\"\{h_lean1}\",\"target_symbol\":\"thm\",\"expected_theorem_type\":\"True\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_functional_soundness\",\"max_evidence_level\":\"L3\",\"require_zero_custom_axioms\":true,\"require_ir_only\":false}],\n" +
+    "  \"negative_controls\": [{\"obligation_id\":\"N\",\"target_path\":\"b.lean\",\"expected_target_sha256\":\"\{h_nl}\",\"target_symbol\":\"neg\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_negative_control\",\"expected_status\":\"refuted\"}],\n" +
+    "  \"external_probes\": []\n" +
+    "}"
+  assert_true(parse_release_manifest_json(bad_manifest_no_prod) is Err(_))
+  let bad_manifest_fixture_in_prod =
+    "{\n" +
+    "  \"schema_version\": \"selune.formal_bridge.release_manifest.v1\",\n" +
+    "  \"positive_obligations\": [{\"obligation_id\":\"X\",\"target_path\":\"a.lean\",\"expected_target_sha256\":\"\{h_lean1}\",\"target_symbol\":\"thm\",\"expected_theorem_type\":\"True\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_functional_soundness\",\"max_evidence_level\":\"L3\",\"require_zero_custom_axioms\":true,\"require_ir_only\":false}],\n" +
+    "  \"negative_controls\": [{\"obligation_id\":\"N\",\"target_path\":\"b.lean\",\"expected_target_sha256\":\"\{h_nl}\",\"target_symbol\":\"neg\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_negative_control\",\"expected_status\":\"refuted\"}],\n" +
+    "  \"external_probes\": [],\n" +
+    "  \"production_sources\": [{\"source_id\":\"BAD-FIX\",\"target_path\":\"libs/formal_bridge/fixtures/silverfire_ct_kernels.c\",\"expected_sha256\":\"\{h_c}\",\"covered_by_obligations\":[\"X\"],\"description\":\"disallowed fixture\"}]\n" +
+    "}"
+  assert_true(parse_release_manifest_json(bad_manifest_fixture_in_prod) is Err(_))
 
   // Attack A: Cross-obligation substitution (swap OB-LEAN-1 and OB-LEAN-2 receipts!)
   let swapped : ImplReceiptBundle = {

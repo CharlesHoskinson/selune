@@ -64,6 +64,10 @@ pub fn probe_tool_version(String, Array[String], Int64) -> Result[String, String
 
 pub fn read_text_file_host(String) -> Result[String, String]
 
+pub fn refresh_manifest_production_pins_json(String, (String) -> Result[String, String]) -> Result[(String, Array[ManifestProductionSource]), String]
+
+pub fn refresh_manifest_production_pins_on_disk(String, String) -> Result[Array[ManifestProductionSource], String]
+
 pub fn run_c_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
 
 pub fn run_c_file_ct_verification(String, String, String, String, Array[Int32], String, String, ToolPaths) -> ImplProofReceipt
@@ -148,6 +152,7 @@ pub(all) struct BundleVerifySummary {
   external_proved : Int32
   disk_hashes_verified : Int32
   manifest_obligations_verified : Int32
+  production_sources_verified : Int32
   replayed_obligations : Int32
 }
 
@@ -330,12 +335,23 @@ pub(all) struct ManifestPositiveObligation {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ManifestProductionSource {
+  source_id : String
+  target_path : String
+  expected_sha256 : String
+  covered_by_obligations : Array[String]
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReleaseManifest {
   schema_version : String
   positive_obligations : Array[ManifestPositiveObligation]
   negative_controls : Array[ManifestNegativeControl]
   external_probes : Array[ManifestExternalProbe]
+  production_sources : Array[ManifestProductionSource]
 }
+pub fn ReleaseManifest::to_pretty_json(Self, String) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ToolPaths {

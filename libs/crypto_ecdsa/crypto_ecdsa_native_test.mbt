@@ -36,12 +36,8 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
   let seed = @codec.hex_to_bytes(
     "3132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
   )
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(5UL).to_be_bytes(),
-  ).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(
-    @core.U256::from_u64(11UL).to_be_bytes(),
-  ).unwrap()
+  let d_k1 = @core.U256::from_u64(5UL).to_be_bytes()
+  let d_p2 = @core.U256::from_u64(11UL).to_be_bytes()
 
   // F-02: open real sealed native strict vault
   let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
@@ -196,15 +192,11 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   let seed_b = @codec.hex_to_bytes(
     "a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
   )
-  let d1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(5UL).to_be_bytes(),
-  ).unwrap()
-  let d2 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(7UL).to_be_bytes(),
-  ).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(
-    @core.U256::from_u64(11UL).to_be_bytes(),
-  ).unwrap()
+  let d_std = @core.U256::from_u64(5UL).to_be_bytes()
+  let d1 = @core.U256::from_u64(7UL).to_be_bytes()
+  let d2 = @core.U256::from_u64(13UL).to_be_bytes()
+  let d_rot = @core.U256::from_u64(17UL).to_be_bytes()
+  let d_p2 = @core.U256::from_u64(11UL).to_be_bytes()
 
   let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
   let dir_a = "/tmp/selune-v030-custody-ecdsa-bb-cr07-a"
@@ -240,7 +232,7 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   ).unwrap()
 
   // 1. Standard import_secp256k1_key / import_p256_key (allow_prehashed=false) MUST fail closed
-  let h_std_k1 = signer_a.import_secp256k1_key("std-k1", "phys-std-k1", 1L, d1).unwrap()
+  let h_std_k1 = signer_a.import_secp256k1_key("std-k1", "phys-std-k1", 1L, d_std).unwrap()
   let h_std_p2 = signer_a.import_p256_key("std-p2", "phys-std-p2", 1L, d_p2).unwrap()
   assert_true(
     signer_a.authorize_prehashed_cap(auth_a, h_std_k1, "should-fail-std-k1")
@@ -249,6 +241,17 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   assert_true(
     signer_a.authorize_prehashed_cap(auth_a, h_std_p2, "should-fail-std-p2")
       is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  // Finding #2: re-importing the same standard key material under a new label with with_prehashed() MUST fail closed
+  assert_eq(
+    signer_a.import_secp256k1_key_with_policy(
+      "std-k1-bypass",
+      "phys-std-k1-bypass",
+      1L,
+      d_std,
+      @agentic_crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
   )
 
   // 2. Explicit opt-in key + matching PrehashAuthority succeeds; cross-signer PrehashAuthority fails
@@ -302,7 +305,7 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   assert_eq(sig_out.retry_idx, 0)
 
   // 3. Rotate key to epoch 2 (standard policy): old epoch-1 handle freed & rejected
-  let h_opt_k1_e2 = signer_a.import_secp256k1_key("opt-k1", "phys-opt-k1", 2L, d2).unwrap()
+  let h_opt_k1_e2 = signer_a.import_secp256k1_key("opt-k1", "phys-opt-k1", 2L, d_rot).unwrap()
   assert_eq(
     signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),

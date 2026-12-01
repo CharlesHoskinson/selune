@@ -1061,3 +1061,117 @@ test "CAG-06 negative control: forged r + n >= p wraparound (both carry=0 and ca
   }
   assert_true(found_p2_c0)
 }
+
+///|
+test "Bones 1, 4a & 5a: SecretScalar* direct CT comb + ct_sign_s + LowSScalar* quotient end-to-end verify" {
+  // Boundary scalars: 1, floor(n/2), floor(n/2)+1, n-1 on both curves
+  let sn = @field.secp256k1_n()
+  let sh = @field.secp256k1_half_n()
+  let k1_bounds : Array[@core.U256] = [
+    @core.U256::one(),
+    sh,
+    sh.wrapping_add(@core.U256::one()),
+    sn.sbb(@core.U256::one(), 0UL).value,
+  ]
+  for u in k1_bounds {
+    let f = @field.FnSecp256k1::from_u256_checked(u).unwrap()
+    let sk = @field.SecretScalarSecp256k1::from_be_bytes(u.to_be_bytes()).unwrap()
+    assert_eq(
+      scalar_mul_base_ct_secp256k1(sk).to_affine(),
+      scalar_mul_base_public_secp256k1(f).to_affine(),
+    )
+  }
+
+  let pn = @field.p256_n()
+  let ph = @field.p256_half_n()
+  let p2_bounds : Array[@core.U256] = [
+    @core.U256::one(),
+    ph,
+    ph.wrapping_add(@core.U256::one()),
+    pn.sbb(@core.U256::one(), 0UL).value,
+  ]
+  for u in p2_bounds {
+    let f = @field.FnP256::from_u256_checked(u).unwrap()
+    let sk = @field.SecretScalarP256::from_be_bytes(u.to_be_bytes()).unwrap()
+    assert_eq(
+      scalar_mul_base_ct_p256(sk).to_affine(),
+      scalar_mul_base_public_p256(f).to_affine(),
+    )
+  }
+
+  // Full secp256k1 sign+verify with ZERO raw scalar escape:
+  // SecretScalar -> scalar_mul_base_ct -> fp_to_fn -> ct_sign_s -> normalize_low_s_typed -> verify_x_matches_r
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    @core.U256::from_limbs(
+      0x1122_3344_5566_7788UL,
+      0x99AA_BBCC_DDEE_FF01UL,
+      0x0123_4567_89AB_CDEFUL,
+      0x00FE_DCBA_9876_5432UL,
+    ).to_be_bytes(),
+  ).unwrap()
+  let q_k1 = scalar_mul_base_ct_secp256k1(d_k1).to_affine().unwrap()
+  let mut saw_high_k1 = false
+  let mut saw_low_k1 = false
+  for nonce_i = 1UL; nonce_i <= 16UL; nonce_i = nonce_i + 1UL {
+    let k_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+      @core.U256::from_u64(0x1000UL + nonce_i).to_be_bytes(),
+    ).unwrap()
+    let z_k1 = @field.FnSecp256k1::from_u64(0xDEAD_BEEFUL + nonce_i)
+    let r_pt = scalar_mul_base_ct_secp256k1(k_k1).to_affine().unwrap()
+    let r_nz = @field.fp_to_fn_secp256k1(r_pt.x()).to_nonzero().unwrap()
+    let s_raw = @field.SecretScalarSecp256k1::ct_sign_s(k_k1, r_nz, d_k1, z_k1).unwrap()
+    let (s_low, was_high) = @field.normalize_low_s_typed_secp256k1(s_raw)
+    if was_high {
+      saw_high_k1 = true
+    } else {
+      saw_low_k1 = true
+    }
+    assert_true(s_low.is_low_s())
+    let (qj, qj_hi) = @field.normalize_low_s_typed_secp256k1(s_low.as_nonzero())
+    assert_eq(qj, s_low)
+    assert_false(qj_hi)
+    // Verify with normalized low-S representative
+    let w = s_low.as_nonzero().inv_public().to_fn()
+    let u1 = z_k1.mul(w)
+    let u2 = r_nz.to_fn().mul(w)
+    assert_eq(verify_x_matches_r_secp256k1(u1, u2, q_k1, r_nz), Matches)
+  }
+  assert_true(saw_high_k1 && saw_low_k1)
+
+  // Full P-256 sign+verify with ZERO raw scalar escape
+  let d_p2 = @field.SecretScalarP256::from_be_bytes(
+    @core.U256::from_limbs(
+      0xCAFE_BABE_1234_5678UL,
+      0x8765_4321_FEDC_BA98UL,
+      0x0F1E_2D3C_4B5A_6978UL,
+      0x0011_2233_4455_6677UL,
+    ).to_be_bytes(),
+  ).unwrap()
+  let q_p2 = scalar_mul_base_ct_p256(d_p2).to_affine().unwrap()
+  let mut saw_high_p2 = false
+  let mut saw_low_p2 = false
+  for nonce_i = 1UL; nonce_i <= 16UL; nonce_i = nonce_i + 1UL {
+    let k_p2 = @field.SecretScalarP256::from_be_bytes(
+      @core.U256::from_u64(0x2000UL + nonce_i).to_be_bytes(),
+    ).unwrap()
+    let z_p2 = @field.FnP256::from_u64(0xBADC_0FFEUL + nonce_i)
+    let r_pt = scalar_mul_base_ct_p256(k_p2).to_affine().unwrap()
+    let r_nz = @field.fp_to_fn_p256(r_pt.x()).to_nonzero().unwrap()
+    let s_raw = @field.SecretScalarP256::ct_sign_s(k_p2, r_nz, d_p2, z_p2).unwrap()
+    let (s_low, was_high) = @field.normalize_low_s_typed_p256(s_raw)
+    if was_high {
+      saw_high_p2 = true
+    } else {
+      saw_low_p2 = true
+    }
+    assert_true(s_low.is_low_s())
+    let (qj, qj_hi) = @field.normalize_low_s_typed_p256(s_low.as_nonzero())
+    assert_eq(qj, s_low)
+    assert_false(qj_hi)
+    let w = s_low.as_nonzero().inv_public().to_fn()
+    let u1 = z_p2.mul(w)
+    let u2 = r_nz.to_fn().mul(w)
+    assert_eq(verify_x_matches_r_p256(u1, u2, q_p2, r_nz), Matches)
+  }
+  assert_true(saw_high_p2 && saw_low_p2)
+}

@@ -1,0 +1,17 @@
+{
+  "description": "Selûne held-out test and MARS obligation guard hooks for xAI Grok CLI.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash|write_file|edit_file|shell|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/selune-guard-held-out.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

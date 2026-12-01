@@ -21,54 +21,54 @@ pub(all) enum VerifyXOutcome {
 ///|
 /// Preallocated opaque `Fe9` scratch workspace for zero-allocation Jacobian & RCB ops.
 priv struct SecpWs {
-  t0 : @field.Fe9
-  t1 : @field.Fe9
-  t2 : @field.Fe9
-  t3 : @field.Fe9
-  t4 : @field.Fe9
-  t5 : @field.Fe9
-  t6 : @field.Fe9
-  t7 : @field.Fe9
+  t0 : @field.Fe9Secp256k1
+  t1 : @field.Fe9Secp256k1
+  t2 : @field.Fe9Secp256k1
+  t3 : @field.Fe9Secp256k1
+  t4 : @field.Fe9Secp256k1
+  t5 : @field.Fe9Secp256k1
+  t6 : @field.Fe9Secp256k1
+  t7 : @field.Fe9Secp256k1
 }
 
 ///|
 fn SecpWs::new() -> SecpWs {
   {
-    t0: @field.fe9_zero(),
-    t1: @field.fe9_zero(),
-    t2: @field.fe9_zero(),
-    t3: @field.fe9_zero(),
-    t4: @field.fe9_zero(),
-    t5: @field.fe9_zero(),
-    t6: @field.fe9_zero(),
-    t7: @field.fe9_zero(),
+    t0: @field.fe9_secp_zero(),
+    t1: @field.fe9_secp_zero(),
+    t2: @field.fe9_secp_zero(),
+    t3: @field.fe9_secp_zero(),
+    t4: @field.fe9_secp_zero(),
+    t5: @field.fe9_secp_zero(),
+    t6: @field.fe9_secp_zero(),
+    t7: @field.fe9_secp_zero(),
   }
 }
 
 ///|
 fn SecpWs::wipe(self : SecpWs) -> Unit {
-  @field.fe9_wipe(self.t0)
-  @field.fe9_wipe(self.t1)
-  @field.fe9_wipe(self.t2)
-  @field.fe9_wipe(self.t3)
-  @field.fe9_wipe(self.t4)
-  @field.fe9_wipe(self.t5)
-  @field.fe9_wipe(self.t6)
-  @field.fe9_wipe(self.t7)
+  @field.fe9_secp_wipe(self.t0)
+  @field.fe9_secp_wipe(self.t1)
+  @field.fe9_secp_wipe(self.t2)
+  @field.fe9_secp_wipe(self.t3)
+  @field.fe9_secp_wipe(self.t4)
+  @field.fe9_secp_wipe(self.t5)
+  @field.fe9_secp_wipe(self.t6)
+  @field.fe9_secp_wipe(self.t7)
 }
 
 ///|
 /// Jacobian doubling for `secp256k1` (`a = 0`, `dbl-2009-l`: `2M + 5S`), in-place `(rx, ry, rz)`.
 fn secp_jac_dbl(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) || @field.fe9_is_zero(ry) {
-    @field.fe9_set_u64(rx, 0UL)
-    @field.fe9_set_u64(ry, 1UL)
-    @field.fe9_set_u64(rz, 0UL)
+  if @field.fe9_secp_is_zero(rz) || @field.fe9_secp_is_zero(ry) {
+    @field.fe9_secp_set_u64(rx, 0UL)
+    @field.fe9_secp_set_u64(ry, 1UL)
+    @field.fe9_secp_set_u64(rz, 0UL)
     return
   }
   let a = ws.t0
@@ -108,17 +108,17 @@ fn secp_jac_dbl(
 ///|
 /// Mixed Jacobian + Affine addition (`madd-2007-bl`: `7M + 4S`) with exact edge-case handling.
 fn secp_jac_add_mixed(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
-  qx : @field.Fe9,
-  qy : @field.Fe9,
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
+  qx : @field.Fe9Secp256k1,
+  qy : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) {
-    @field.fe9_copy(rx, qx)
-    @field.fe9_copy(ry, qy)
-    @field.fe9_set_u64(rz, 1UL)
+  if @field.fe9_secp_is_zero(rz) {
+    @field.fe9_secp_copy(rx, qx)
+    @field.fe9_secp_copy(ry, qy)
+    @field.fe9_secp_set_u64(rz, 1UL)
     return
   }
   let z1z1 = ws.t0
@@ -137,13 +137,13 @@ fn secp_jac_add_mixed(
   @field.fe9_secp_sub(h, u2, rx)
   @field.fe9_secp_sub(r_half, s2, ry)
 
-  if @field.fe9_is_zero(h) {
-    if @field.fe9_is_zero(r_half) {
+  if @field.fe9_secp_is_zero(h) {
+    if @field.fe9_secp_is_zero(r_half) {
       secp_jac_dbl(rx, ry, rz, ws)
     } else {
-      @field.fe9_set_u64(rx, 0UL)
-      @field.fe9_set_u64(ry, 1UL)
-      @field.fe9_set_u64(rz, 0UL)
+      @field.fe9_secp_set_u64(rx, 0UL)
+      @field.fe9_secp_set_u64(ry, 1UL)
+      @field.fe9_secp_set_u64(rz, 0UL)
     }
     return
   }
@@ -178,21 +178,21 @@ fn secp_jac_add_mixed(
 ///|
 /// General Jacobian + Jacobian addition (`add-2007-bl`: `11M + 5S`), storing into `(rx, ry, rz)`.
 fn secp_jac_add(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
-  x2 : @field.Fe9,
-  y2 : @field.Fe9,
-  z2 : @field.Fe9,
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
+  x2 : @field.Fe9Secp256k1,
+  y2 : @field.Fe9Secp256k1,
+  z2 : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
-  if @field.fe9_is_zero(rz) {
-    @field.fe9_copy(rx, x2)
-    @field.fe9_copy(ry, y2)
-    @field.fe9_copy(rz, z2)
+  if @field.fe9_secp_is_zero(rz) {
+    @field.fe9_secp_copy(rx, x2)
+    @field.fe9_secp_copy(ry, y2)
+    @field.fe9_secp_copy(rz, z2)
     return
   }
-  if @field.fe9_is_zero(z2) {
+  if @field.fe9_secp_is_zero(z2) {
     return
   }
   let z1z1 = ws.t0
@@ -215,13 +215,13 @@ fn secp_jac_add(
   @field.fe9_secp_sub(h, u2, u1)
   @field.fe9_secp_sub(r, s2, s1)
 
-  if @field.fe9_is_zero(h) {
-    if @field.fe9_is_zero(r) {
+  if @field.fe9_secp_is_zero(h) {
+    if @field.fe9_secp_is_zero(r) {
       secp_jac_dbl(rx, ry, rz, ws)
     } else {
-      @field.fe9_set_u64(rx, 0UL)
-      @field.fe9_set_u64(ry, 1UL)
-      @field.fe9_set_u64(rz, 0UL)
+      @field.fe9_secp_set_u64(rx, 0UL)
+      @field.fe9_secp_set_u64(ry, 1UL)
+      @field.fe9_secp_set_u64(rz, 0UL)
     }
     return
   }
@@ -259,17 +259,17 @@ fn secp_jac_add(
 /// `jx, jy, jz` (`count * 9` each) into affine coordinates in `ax, ay`.
 fn secp_batch_jac_to_affine(
   count : Int,
-  jx : @field.Fe9Table,
-  jy : @field.Fe9Table,
-  jz : @field.Fe9Table,
-  ax : @field.Fe9Table,
-  ay : @field.Fe9Table,
+  jx : @field.Fe9TableSecp256k1,
+  jy : @field.Fe9TableSecp256k1,
+  jz : @field.Fe9TableSecp256k1,
+  ax : @field.Fe9TableSecp256k1,
+  ay : @field.Fe9TableSecp256k1,
   ws : SecpWs,
 ) -> Unit {
   if count <= 0 {
     return
   }
-  let prods = @field.Fe9Table::new(count)
+  let prods = @field.Fe9TableSecp256k1::new(count)
   let cur = ws.t0
   let zi = ws.t1
   let inv = ws.t2
@@ -320,8 +320,8 @@ fn secp_batch_jac_to_affine(
 // ============================================================================
 
 ///|
-fn make_secp_beta_fe9() -> @field.Fe9 {
-  let out = @field.fe9_zero()
+fn make_secp_beta_fe9() -> @field.Fe9Secp256k1 {
+  let out = @field.fe9_secp_zero()
   @field.fe9_secp_from_u256(
     out,
     @core.U256::from_limbs(
@@ -335,7 +335,7 @@ fn make_secp_beta_fe9() -> @field.Fe9 {
 }
 
 ///|
-let k_secp_beta_fe9 : @field.Fe9 = make_secp_beta_fe9()
+let k_secp_beta_fe9 : @field.Fe9Secp256k1 = make_secp_beta_fe9()
 
 ///|
 let k_secp_glv_lam : @field.FnSecp256k1 = @field.FnSecp256k1::from_u256_checked(
@@ -548,20 +548,20 @@ fn wnaf_encode_u256(
 ///|
 priv struct SecpPrecompTables {
   /// w=8 odd multiples of G: [G, 3G, ..., 127G] (64 affine points, 9 KiB)
-  g_x : @field.Fe9Table
-  g_y : @field.Fe9Table
+  g_x : @field.Fe9TableSecp256k1
+  g_y : @field.Fe9TableSecp256k1
   /// w=8 odd multiples of phi(G) = (beta*Gx, Gy) (shares g_y!)
-  phig_x : @field.Fe9Table
+  phig_x : @field.Fe9TableSecp256k1
   /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points, 34.5 KiB total)
-  comb_x : @field.Fe9Table
-  comb_y : @field.Fe9Table
+  comb_x : @field.Fe9TableSecp256k1
+  comb_y : @field.Fe9TableSecp256k1
 }
 
 ///|
 fn build_secp_precomp_tables() -> SecpPrecompTables {
   let ws = SecpWs::new()
-  let gx = @field.fe9_zero()
-  let gy = @field.fe9_zero()
+  let gx = @field.fe9_secp_zero()
+  let gy = @field.fe9_secp_zero()
   @field.fe9_secp_from_u256(
     gx,
     @core.U256::from_limbs(
@@ -582,26 +582,26 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
   )
 
   // 1. Build 64 odd multiples of G: [G, 3G, ..., 127G] (w=8)
-  let g_jx = @field.Fe9Table::new(64)
-  let g_jy = @field.Fe9Table::new(64)
-  let g_jz = @field.Fe9Table::new(64)
-  let dx = @field.fe9_zero()
-  let dy = @field.fe9_zero()
-  let dz = @field.fe9_zero()
-  @field.fe9_copy(dx, gx)
-  @field.fe9_copy(dy, gy)
-  @field.fe9_set_u64(dz, 1UL)
+  let g_jx = @field.Fe9TableSecp256k1::new(64)
+  let g_jy = @field.Fe9TableSecp256k1::new(64)
+  let g_jz = @field.Fe9TableSecp256k1::new(64)
+  let dx = @field.fe9_secp_zero()
+  let dy = @field.fe9_secp_zero()
+  let dz = @field.fe9_secp_zero()
+  @field.fe9_secp_copy(dx, gx)
+  @field.fe9_secp_copy(dy, gy)
+  @field.fe9_secp_set_u64(dz, 1UL)
   let _ = g_jx.store_from(0, dx)
   let _ = g_jy.store_from(0, dy)
   let _ = g_jz.store_from(0, dz)
 
   // Compute 2G in (two_x, two_y, two_z)
-  let two_x = @field.fe9_zero()
-  let two_y = @field.fe9_zero()
-  let two_z = @field.fe9_zero()
-  @field.fe9_copy(two_x, gx)
-  @field.fe9_copy(two_y, gy)
-  @field.fe9_set_u64(two_z, 1UL)
+  let two_x = @field.fe9_secp_zero()
+  let two_y = @field.fe9_secp_zero()
+  let two_z = @field.fe9_secp_zero()
+  @field.fe9_secp_copy(two_x, gx)
+  @field.fe9_secp_copy(two_y, gy)
+  @field.fe9_secp_set_u64(two_z, 1UL)
   secp_jac_dbl(two_x, two_y, two_z, ws)
 
   for i = 1; i < 64; i = i + 1 {
@@ -610,13 +610,13 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
     let _ = g_jy.store_from(i, dy)
     let _ = g_jz.store_from(i, dz)
   }
-  let g_x = @field.Fe9Table::new(64)
-  let g_y = @field.Fe9Table::new(64)
+  let g_x = @field.Fe9TableSecp256k1::new(64)
+  let g_y = @field.Fe9TableSecp256k1::new(64)
   secp_batch_jac_to_affine(64, g_jx, g_jy, g_jz, g_x, g_y, ws)
 
   // phi(G) odd multiples = (beta * x_i, y_i) (shares g_y!)
-  let phig_x = @field.Fe9Table::new(64)
-  let tmp = @field.fe9_zero()
+  let phig_x = @field.Fe9TableSecp256k1::new(64)
+  let tmp = @field.fe9_secp_zero()
   for i = 0; i < 64; i = i + 1 {
     let _ = g_x.load_into(i, tmp)
     @field.fe9_secp_mul(tmp, tmp, k_secp_beta_fe9)
@@ -624,15 +624,15 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
   }
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
-  let comb_jx = @field.Fe9Table::new(240)
-  let comb_jy = @field.Fe9Table::new(240)
-  let comb_jz = @field.Fe9Table::new(240)
-  let base_x = @field.fe9_zero()
-  let base_y = @field.fe9_zero()
-  let base_z = @field.fe9_zero()
-  @field.fe9_copy(base_x, gx)
-  @field.fe9_copy(base_y, gy)
-  @field.fe9_set_u64(base_z, 1UL)
+  let comb_jx = @field.Fe9TableSecp256k1::new(240)
+  let comb_jy = @field.Fe9TableSecp256k1::new(240)
+  let comb_jz = @field.Fe9TableSecp256k1::new(240)
+  let base_x = @field.fe9_secp_zero()
+  let base_y = @field.fe9_secp_zero()
+  let base_z = @field.fe9_secp_zero()
+  @field.fe9_secp_copy(base_x, gx)
+  @field.fe9_secp_copy(base_y, gy)
+  @field.fe9_secp_set_u64(base_z, 1UL)
 
   for g = 0; g < 16; g = g + 1 {
     if g > 0 {
@@ -640,9 +640,9 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
         secp_jac_dbl(base_x, base_y, base_z, ws)
       }
     }
-    @field.fe9_copy(dx, base_x)
-    @field.fe9_copy(dy, base_y)
-    @field.fe9_copy(dz, base_z)
+    @field.fe9_secp_copy(dx, base_x)
+    @field.fe9_secp_copy(dy, base_y)
+    @field.fe9_secp_copy(dz, base_z)
     let g_base = g * 15
     let _ = comb_jx.store_from(g_base, dx)
     let _ = comb_jy.store_from(g_base, dy)
@@ -655,8 +655,8 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
       let _ = comb_jz.store_from(idx, dz)
     }
   }
-  let comb_x = @field.Fe9Table::new(240)
-  let comb_y = @field.Fe9Table::new(240)
+  let comb_x = @field.Fe9TableSecp256k1::new(240)
+  let comb_y = @field.Fe9TableSecp256k1::new(240)
   secp_batch_jac_to_affine(240, comb_jx, comb_jy, comb_jz, comb_x, comb_y, ws)
 
   { g_x, g_y, phig_x, comb_x, comb_y }
@@ -676,9 +676,9 @@ fn secp_verify_linear_comb_jac(
   u1 : @field.FnSecp256k1,
   u2 : @field.FnSecp256k1,
   q : AffinePointSecp256k1,
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
   let (neg1, abs1, neg2, abs2) = glv_split_secp256k1(u1)
@@ -705,44 +705,44 @@ fn secp_verify_linear_comb_jac(
     max_len = l4
   }
 
-  @field.fe9_set_u64(rx, 0UL)
-  @field.fe9_set_u64(ry, 1UL)
-  @field.fe9_set_u64(rz, 0UL)
+  @field.fe9_secp_set_u64(rx, 0UL)
+  @field.fe9_secp_set_u64(ry, 1UL)
+  @field.fe9_secp_set_u64(rz, 0UL)
   if max_len == 0 {
     return
   }
 
   // Online w=5 affine odd-multiples table for Q ([Q, 3Q, ..., 15Q], 8 points) via 1 batch inversion
-  let q_x = @field.Fe9Table::new(8)
-  let q_y = @field.Fe9Table::new(8)
+  let q_x = @field.Fe9TableSecp256k1::new(8)
+  let q_y = @field.Fe9TableSecp256k1::new(8)
   let has_q = l3 > 0 || l4 > 0
   if has_q {
-    let q0x = @field.fe9_zero()
-    let q0y = @field.fe9_zero()
+    let q0x = @field.fe9_secp_zero()
+    let q0y = @field.fe9_secp_zero()
     @field.fe9_secp_from_fp(q0x, q.x)
     @field.fe9_secp_from_fp(q0y, q.y)
     let _ = q_x.store_from(0, q0x)
     let _ = q_y.store_from(0, q0y)
 
     // 2Q in Jacobian
-    let two_x = @field.fe9_zero()
-    let two_y = @field.fe9_zero()
-    let two_z = @field.fe9_zero()
-    @field.fe9_copy(two_x, q0x)
-    @field.fe9_copy(two_y, q0y)
-    @field.fe9_set_u64(two_z, 1UL)
+    let two_x = @field.fe9_secp_zero()
+    let two_y = @field.fe9_secp_zero()
+    let two_z = @field.fe9_secp_zero()
+    @field.fe9_secp_copy(two_x, q0x)
+    @field.fe9_secp_copy(two_y, q0y)
+    @field.fe9_secp_set_u64(two_z, 1UL)
     secp_jac_dbl(two_x, two_y, two_z, ws)
 
     // 3Q, 5Q, ..., 15Q (7 points to batch invert)
-    let jx = @field.Fe9Table::new(7)
-    let jy = @field.Fe9Table::new(7)
-    let jz = @field.Fe9Table::new(7)
-    let cx = @field.fe9_zero()
-    let cy = @field.fe9_zero()
-    let cz = @field.fe9_zero()
-    @field.fe9_copy(cx, two_x)
-    @field.fe9_copy(cy, two_y)
-    @field.fe9_copy(cz, two_z)
+    let jx = @field.Fe9TableSecp256k1::new(7)
+    let jy = @field.Fe9TableSecp256k1::new(7)
+    let jz = @field.Fe9TableSecp256k1::new(7)
+    let cx = @field.fe9_secp_zero()
+    let cy = @field.fe9_secp_zero()
+    let cz = @field.fe9_secp_zero()
+    @field.fe9_secp_copy(cx, two_x)
+    @field.fe9_secp_copy(cy, two_y)
+    @field.fe9_secp_copy(cz, two_z)
     secp_jac_add_mixed(cx, cy, cz, q0x, q0y, ws)
     let _ = jx.store_from(0, cx)
     let _ = jy.store_from(0, cy)
@@ -753,19 +753,19 @@ fn secp_verify_linear_comb_jac(
       let _ = jy.store_from(idx, cy)
       let _ = jz.store_from(idx, cz)
     }
-    let ax7 = @field.Fe9Table::new(7)
-    let ay7 = @field.Fe9Table::new(7)
+    let ax7 = @field.Fe9TableSecp256k1::new(7)
+    let ay7 = @field.Fe9TableSecp256k1::new(7)
     secp_batch_jac_to_affine(7, jx, jy, jz, ax7, ay7, ws)
     let _ = q_x.copy_range_from(1, ax7, 0, 7)
     let _ = q_y.copy_range_from(1, ay7, 0, 7)
   }
 
   let tbl = k_secp_tables
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
 
   for bit = max_len - 1; bit >= 0; bit = bit - 1 {
-    if !@field.fe9_is_zero(rz) {
+    if !@field.fe9_secp_is_zero(rz) {
       secp_jac_dbl(rx, ry, rz, ws)
     }
     let d1 = w1.unsafe_get(bit)
@@ -820,12 +820,12 @@ fn secp_verify_linear_comb_jac(
 /// Convert flat Jacobian `(rx, ry, rz)` to homogeneous `ProjectivePointSecp256k1`
 /// with zero inversion: `(X*Z : Y : Z^3)` if `Z != 0`, else `(0 : 1 : 0)`.
 fn secp_jac_to_projective(
-  rx : @field.Fe9,
-  ry : @field.Fe9,
-  rz : @field.Fe9,
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> ProjectivePointSecp256k1 {
-  if @field.fe9_is_zero(rz) {
+  if @field.fe9_secp_is_zero(rz) {
     return ProjectivePointSecp256k1::identity()
   }
   let z2 = ws.t0
@@ -853,11 +853,11 @@ pub fn verify_x_matches_r_secp256k1(
   r : @field.NonZeroScalarSecp256k1,
 ) -> VerifyXOutcome {
   let ws = SecpWs::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_secp_zero()
+  let ry = @field.fe9_secp_zero()
+  let rz = @field.fe9_secp_zero()
   secp_verify_linear_comb_jac(u1, u2, q, rx, ry, rz, ws)
-  if @field.fe9_is_zero(rz) {
+  if @field.fe9_secp_is_zero(rz) {
     return InfinityResult
   }
   let z2 = ws.t0
@@ -867,7 +867,7 @@ pub fn verify_x_matches_r_secp256k1(
   let r_u = r.to_u256()
   @field.fe9_secp_from_u256(rf, r_u)
   @field.fe9_secp_mul(lhs, rf, z2)
-  if @field.fe9_eq(rx, lhs) {
+  if @field.fe9_secp_eq(rx, lhs) {
     return Matches
   }
   let r_plus_n = r_u.adc(@field.secp256k1_n(), 0UL)
@@ -875,7 +875,7 @@ pub fn verify_x_matches_r_secp256k1(
     @core.ct_lt_u256(r_plus_n.value, @field.secp256k1_p()).to_bool() {
     @field.fe9_secp_from_u256(rf, r_plus_n.value)
     @field.fe9_secp_mul(lhs, rf, z2)
-    if @field.fe9_eq(rx, lhs) {
+    if @field.fe9_secp_eq(rx, lhs) {
       return Matches
     }
   }
@@ -890,9 +890,9 @@ pub fn verify_x_matches_r_secp256k1(
 /// Complete homogeneous projective doubling for `secp256k1` (`a = 0, b3 = 21`, RCB Alg 9)
 /// in-place on opaque `Fe9` `(x, y, z)` — ZERO branches, ZERO allocations.
 fn secp_rcb_dbl_ct(
-  x : @field.Fe9,
-  y : @field.Fe9,
-  z : @field.Fe9,
+  x : @field.Fe9Secp256k1,
+  y : @field.Fe9Secp256k1,
+  z : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
   let t0 = ws.t0
@@ -917,22 +917,22 @@ fn secp_rcb_dbl_ct(
   @field.fe9_secp_mul(t1, x, y)
   @field.fe9_secp_mul(x3, t0, t1)
   @field.fe9_secp_dbl(x, x3)
-  @field.fe9_copy(y, y3)
-  @field.fe9_copy(z, z3)
+  @field.fe9_secp_copy(y, y3)
+  @field.fe9_secp_copy(z, z3)
 }
 
 ///|
 /// Complete mixed homogeneous projective + affine addition (`a = 0, b3 = 21`, RCB Alg 8)
 /// writing into `(ox, oy, oz)` — ZERO branches, ZERO allocations.
 fn secp_rcb_add_mixed_ct(
-  ox : @field.Fe9,
-  oy : @field.Fe9,
-  oz : @field.Fe9,
-  x1 : @field.Fe9,
-  y1 : @field.Fe9,
-  z1 : @field.Fe9,
-  x2 : @field.Fe9,
-  y2 : @field.Fe9,
+  ox : @field.Fe9Secp256k1,
+  oy : @field.Fe9Secp256k1,
+  oz : @field.Fe9Secp256k1,
+  x1 : @field.Fe9Secp256k1,
+  y1 : @field.Fe9Secp256k1,
+  z1 : @field.Fe9Secp256k1,
+  x2 : @field.Fe9Secp256k1,
+  y2 : @field.Fe9Secp256k1,
   ws : SecpWs,
 ) -> Unit {
   let t0 = ws.t0
@@ -973,31 +973,29 @@ fn secp_rcb_add_mixed_ct(
 
 ///|
 /// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `secp256k1`:
+/// Consumes `SecretScalarSecp256k1` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// `12` complete RCB doublings + `64` unconditional 15-entry CT linear scans +
-/// `64` complete RCB mixed additions + branchless `ct_select(nib != 0)`.
+/// `64` complete RCB mixed additions + branchless `fe9_secp_ct_select(nib != 0)`.
 /// ZERO secret branches, ZERO secret array indexing, ZERO `udiv`/`sdiv`, ZERO allocations in loop.
-/// Explicitly wipes all transient secret-derived `Fe9` scratch buffers before returning (`CAG-24/25`).
-fn secp_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointSecp256k1 {
+/// Explicitly wipes all transient secret-derived `Fe9Secp256k1` scratch buffers before returning (`CAG-24/25`).
+fn secp_scalar_mul_base_comb_ct(
+  k : @field.SecretScalarSecp256k1,
+) -> ProjectivePointSecp256k1 {
   let tbl = k_secp_tables
   let comb_x = tbl.comb_x
   let comb_y = tbl.comb_y
   let ws = SecpWs::new()
 
-  let ax = @field.fe9_zero()
-  let ay = @field.fe9_zero()
-  let az = @field.fe9_zero()
-  @field.fe9_set_u64(ay, 1UL) // Identity (0 : 1 : 0)
+  let ax = @field.fe9_secp_zero()
+  let ay = @field.fe9_secp_zero()
+  let az = @field.fe9_secp_zero()
+  @field.fe9_secp_set_u64(ay, 1UL) // Identity (0 : 1 : 0)
 
-  let nx = @field.fe9_zero()
-  let ny = @field.fe9_zero()
-  let nz = @field.fe9_zero()
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
-
-  let l0 = k_u.l0
-  let l1 = k_u.l1
-  let l2 = k_u.l2
-  let l3 = k_u.l3
+  let nx = @field.fe9_secp_zero()
+  let ny = @field.fe9_secp_zero()
+  let nz = @field.fe9_secp_zero()
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
 
   for phase = 3; phase >= 0; phase = phase - 1 {
     if phase < 3 {
@@ -1006,26 +1004,14 @@ fn secp_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointSecp256k1 {
       secp_rcb_dbl_ct(ax, ay, az, ws)
       secp_rcb_dbl_ct(ax, ay, az, ws)
     }
-    let p_shift = phase << 2
     for g = 0; g < 16; g = g + 1 {
-      let limb = match g >> 2 {
-        0 => l0
-        1 => l1
-        2 => l2
-        _ => l3
-      }
-      let shift = ((g & 3) << 4) + p_shift
-      let nib = (limb >> shift) & 0xFUL
-
-      let _ = @field.Fe9Table::ct_lookup_comb_pair(comb_x, comb_y, g, nib, px, py)
+      let use_added = k.ct_comb_lookup(comb_x, comb_y, phase, g, px, py)
 
       // Unconditional complete RCB mixed add + branchless select if nib != 0
       secp_rcb_add_mixed_ct(nx, ny, nz, ax, ay, az, px, py, ws)
-      let nib_nz_bit = (nib | (0UL - nib)) >> 63
-      let use_added = 0UL - nib_nz_bit
-      @field.fe9_ct_select(ax, use_added, nx, ax)
-      @field.fe9_ct_select(ay, use_added, ny, ay)
-      @field.fe9_ct_select(az, use_added, nz, az)
+      @field.fe9_secp_ct_select(ax, use_added, nx, ax)
+      @field.fe9_secp_ct_select(ay, use_added, ny, ay)
+      @field.fe9_secp_ct_select(az, use_added, nz, az)
     }
   }
 
@@ -1034,14 +1020,14 @@ fn secp_scalar_mul_base_comb_ct(k_u : @core.U256) -> ProjectivePointSecp256k1 {
     y: @field.fe9_secp_to_fp(ay),
     z: @field.fe9_secp_to_fp(az),
   }
-  @field.fe9_wipe(ax)
-  @field.fe9_wipe(ay)
-  @field.fe9_wipe(az)
-  @field.fe9_wipe(nx)
-  @field.fe9_wipe(ny)
-  @field.fe9_wipe(nz)
-  @field.fe9_wipe(px)
-  @field.fe9_wipe(py)
+  @field.fe9_secp_wipe(ax)
+  @field.fe9_secp_wipe(ay)
+  @field.fe9_secp_wipe(az)
+  @field.fe9_secp_wipe(nx)
+  @field.fe9_secp_wipe(ny)
+  @field.fe9_secp_wipe(nz)
+  @field.fe9_secp_wipe(px)
+  @field.fe9_secp_wipe(py)
   ws.wipe()
   out
 }
@@ -1055,12 +1041,12 @@ fn secp_scalar_mul_base_public_fast(
   let comb_x = tbl.comb_x
   let comb_y = tbl.comb_y
   let ws = SecpWs::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
-  @field.fe9_set_u64(ry, 1UL)
-  let px = @field.fe9_zero()
-  let py = @field.fe9_zero()
+  let rx = @field.fe9_secp_zero()
+  let ry = @field.fe9_secp_zero()
+  let rz = @field.fe9_secp_zero()
+  @field.fe9_secp_set_u64(ry, 1UL)
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
 
   let k_u = k.to_u256()
   let l0 = k_u.l0
@@ -1069,7 +1055,7 @@ fn secp_scalar_mul_base_public_fast(
   let l3 = k_u.l3
 
   for phase = 3; phase >= 0; phase = phase - 1 {
-    if phase < 3 && !@field.fe9_is_zero(rz) {
+    if phase < 3 && !@field.fe9_secp_is_zero(rz) {
       secp_jac_dbl(rx, ry, rz, ws)
       secp_jac_dbl(rx, ry, rz, ws)
       secp_jac_dbl(rx, ry, rz, ws)

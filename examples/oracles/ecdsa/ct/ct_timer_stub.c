@@ -1,12 +1,15 @@
 /*
- * Native timing, hardware-feature (uname / aarch64 DIT / cntvct_el0), CPU pinning,
- * compiler optimization barrier, and atomic file-write C stub for
+ * Native timing, honest tick-step / frequency calibration, hardware-feature
+ * (uname / aarch64 DIT / cntvct_el0 / x86_64 rdtsc), CPU pinning, compiler
+ * optimization barrier, FIPS 180-4 SHA-256, safe `objdump -d` execution
+ * (fork+execvp, no shell), file reading, and atomic file-write C stub for
  * hoskinson/ecdsa_ct_harness (`native` target only).
  */
 #define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include <moonbit.h>
+#include "../../../../libs/crypto_ffi/csrc/mbcrypto.c"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -14,7 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -30,6 +35,8 @@
 #endif
 
 #define CT_STUB_MAX_PATH 1024
+#define CT_STUB_MAX_OBJDUMP_BYTES (64U * 1024U * 1024U)
+#define CT_STUB_MAX_READ_FILE_BYTES (1024U * 1024U)
 
 /* Monotonic raw nanosecond clock (immune to NTP slew adjustments). */
 MOONBIT_FFI_EXPORT
@@ -46,9 +53,27 @@ uint64_t ct_stub_now_ns(void) {
 }
 
 /*
- * Serialized high-resolution cycle/counter read.
- * On aarch64 uses `isb; mrs %0, cntvct_el0; isb` to prevent out-of-order
- * instruction hoisting across the timing boundary.
+ * Timer source identifier:
+ *   1 -> aarch64:cntvct_el0
+ *   2 -> x86_64:rdtsc
+ *   3 -> posix:clock_monotonic_raw
+ */
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_timer_source_id(void) {
+#if defined(__aarch64__)
+  return 1;
+#elif defined(__x86_64__) || defined(_M_X64)
+  return 2;
+#else
+  return 3;
+#endif
+}
+
+/*
+ * Serialized high-resolution cycle/counter read:
+ * - aarch64: `isb; mrs %0, cntvct_el0; isb`
+ * - x86_64:  `lfence; rdtsc; lfence`
+ * - fallback: `clock_gettime(CLOCK_MONOTONIC_RAW)`
  */
 MOONBIT_FFI_EXPORT
 uint64_t ct_stub_read_cntvct(void) {
@@ -63,21 +88,114 @@ uint64_t ct_stub_read_cntvct(void) {
     : "memory"
   );
   return val;
+#elif defined(__x86_64__) || defined(_M_X64)
+  uint32_t lo = 0;
+  uint32_t hi = 0;
+  __asm__ volatile(
+    "lfence\n\t"
+    "rdtsc\n\t"
+    "lfence"
+    : "=a"(lo), "=d"(hi)
+    :
+    : "memory"
+  );
+  return ((uint64_t)hi << 32) | (uint64_t)lo;
 #else
   return ct_stub_now_ns();
 #endif
 }
 
-/* Counter frequency in Hz (`cntfrq_el0` on aarch64, 1e9 on monotonic ns fallback). */
+static uint64_t ct_gcd_u64(uint64_t a, uint64_t b) {
+  while (b != 0ULL) {
+    uint64_t t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+/*
+ * Nominal counter frequency in Hz:
+ * - aarch64: hardware `cntfrq_el0`
+ * - x86_64:  calibrated against `CLOCK_MONOTONIC_RAW` over ~10 ms
+ * - POSIX:   derived from `clock_getres` (never hardcoded to 1 GHz)
+ */
 MOONBIT_FFI_EXPORT
 uint64_t ct_stub_read_cntfrq(void) {
 #if defined(__aarch64__)
   uint64_t freq = 0;
   __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
   return freq;
+#elif defined(__x86_64__) || defined(_M_X64)
+  uint64_t ns0 = ct_stub_now_ns();
+  uint64_t c0 = ct_stub_read_cntvct();
+  struct timespec req;
+  req.tv_sec = 0;
+  req.tv_nsec = 10000000L;
+  nanosleep(&req, NULL);
+  uint64_t c1 = ct_stub_read_cntvct();
+  uint64_t ns1 = ct_stub_now_ns();
+  if (ns1 > ns0 && c1 > c0) {
+    uint64_t dc = c1 - c0;
+    uint64_t dns = ns1 - ns0;
+    return (uint64_t)(((__uint128_t)dc * 1000000000ULL) / dns);
+  }
+  return 0ULL;
 #else
-  return 1000000000ULL;
+  struct timespec res;
+#if defined(CLOCK_MONOTONIC_RAW)
+  if (clock_getres(CLOCK_MONOTONIC_RAW, &res) != 0) {
+    if (clock_getres(CLOCK_MONOTONIC, &res) != 0) {
+      return 0ULL;
+    }
+  }
+#else
+  if (clock_getres(CLOCK_MONOTONIC, &res) != 0) {
+    return 0ULL;
+  }
 #endif
+  uint64_t step_ns = (uint64_t)res.tv_sec * 1000000000ULL + (uint64_t)res.tv_nsec;
+  if (step_ns == 0ULL) {
+    return 0ULL;
+  }
+  return 1000000000ULL / step_ns;
+#endif
+}
+
+/*
+ * Empirically measure the hardware timer tick quantization step (in raw ticks)
+ * by taking the GCD over up to 4096 nonzero consecutive counter transitions.
+ * On ARMv9.2 Cortex-X925 (`cntfrq_el0 = 1 GHz`), this measures 16 ticks
+ * (~16 ns / 62.5 MHz effective resolution).
+ */
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_measure_tick_step(void) {
+  uint64_t gcd_step = 0ULL;
+  uint64_t min_step = 0ULL;
+  uint64_t deadline = ct_stub_now_ns() + 20000000ULL;
+  uint64_t prev = ct_stub_read_cntvct();
+  int transitions = 0;
+  while (transitions < 4096) {
+    uint64_t cur = ct_stub_read_cntvct();
+    if (cur > prev) {
+      uint64_t d = cur - prev;
+      if (min_step == 0ULL || d < min_step) {
+        min_step = d;
+      }
+      gcd_step = (gcd_step == 0ULL) ? d : ct_gcd_u64(gcd_step, d);
+      prev = cur;
+      transitions++;
+      if (gcd_step == 1ULL && transitions >= 256) {
+        break;
+      }
+    } else if (cur < prev) {
+      prev = cur;
+    }
+    if ((transitions & 63) == 0 && ct_stub_now_ns() > deadline) {
+      break;
+    }
+  }
+  return (gcd_step > 0ULL) ? gcd_step : min_step;
 }
 
 /* Returns 1 if hardware advertises ARMv8.4 DIT in AT_HWCAP, 0 otherwise. */
@@ -94,10 +212,6 @@ int32_t ct_stub_has_hwcap_dit(void) {
 /*
  * Honestly reads live PSTATE.DIT bit (bit 24 of system register S3_3_C4_C2_5)
  * WITHOUT modifying it.
- * Returns:
- *   1  -> HWCAP_DIT present AND PSTATE.DIT currently enabled (1)
- *   0  -> HWCAP_DIT present AND PSTATE.DIT currently disabled (0)
- *  -1  -> DIT unsupported on this CPU / OS
  */
 MOONBIT_FFI_EXPORT
 int32_t ct_stub_read_pstate_dit(void) {
@@ -238,6 +352,164 @@ static int copy_cpath(const uint8_t *buf, int32_t len, char out[CT_STUB_MAX_PATH
   return 0;
 }
 
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_resolve_self_exe(uint8_t *out_buf, int32_t cap) {
+  if (!out_buf || cap <= 0) {
+    return -1;
+  }
+#if defined(__linux__)
+  char resolved[CT_STUB_MAX_PATH];
+  ssize_t n = readlink("/proc/self/exe", resolved, sizeof(resolved) - 1);
+  if (n <= 0 || (size_t)n >= sizeof(resolved)) {
+    return -1;
+  }
+  resolved[n] = '\0';
+  return copy_cstr_to_buf(resolved, out_buf, cap);
+#else
+  return -1;
+#endif
+}
+
+/* Reads a small regular file (<= 1 MiB) into an owned MoonBit `Bytes`. */
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t ct_stub_read_file_bytes(
+  const uint8_t *path_buf,
+  int32_t path_len
+) {
+  char path[CT_STUB_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  struct stat st;
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 ||
+      (uint64_t)st.st_size > CT_STUB_MAX_READ_FILE_BYTES) {
+    close(fd);
+    return moonbit_make_bytes(0, 0);
+  }
+  size_t sz = (size_t)st.st_size;
+  moonbit_bytes_t out = moonbit_make_bytes_raw((int32_t)sz);
+  size_t off = 0U;
+  while (off < sz) {
+    ssize_t r = read(fd, out + off, sz - off);
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      close(fd);
+      return moonbit_make_bytes(0, 0);
+    }
+    if (r == 0) {
+      break;
+    }
+    off += (size_t)r;
+  }
+  close(fd);
+  if (off != sz) {
+    return moonbit_make_bytes(0, 0);
+  }
+  return out;
+}
+
+/*
+ * Safely execute `objdump -d <binary_path>` via fork()+execvp() (no shell)
+ * and return the captured disassembly bytes as an owned MoonBit `Bytes`.
+ */
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t ct_stub_run_objdump_disasm(
+  const uint8_t *path_buf,
+  int32_t path_len
+) {
+  char path[CT_STUB_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  struct stat st;
+  if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+    return moonbit_make_bytes(0, 0);
+  }
+  int pipefd[2];
+  if (pipe(pipefd) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    return moonbit_make_bytes(0, 0);
+  }
+  if (pid == 0) {
+    close(pipefd[0]);
+    if (dup2(pipefd[1], STDOUT_FILENO) < 0) {
+      _exit(126);
+    }
+    close(pipefd[1]);
+    int devnull = open("/dev/null", O_WRONLY);
+    if (devnull >= 0) {
+      dup2(devnull, STDERR_FILENO);
+      close(devnull);
+    }
+    char *const argv[] = { (char *)"objdump", (char *)"-d", path, NULL };
+    execvp("objdump", argv);
+    _exit(127);
+  }
+  close(pipefd[1]);
+  size_t cap = 262144U;
+  size_t total = 0U;
+  uint8_t *buf = (uint8_t *)malloc(cap);
+  int read_err = (buf == NULL);
+  while (!read_err) {
+    if (total == cap) {
+      if (cap >= CT_STUB_MAX_OBJDUMP_BYTES) {
+        read_err = 1;
+        break;
+      }
+      size_t next_cap = cap * 2U;
+      if (next_cap > CT_STUB_MAX_OBJDUMP_BYTES) {
+        next_cap = CT_STUB_MAX_OBJDUMP_BYTES;
+      }
+      uint8_t *grown = (uint8_t *)realloc(buf, next_cap);
+      if (!grown) {
+        read_err = 1;
+        break;
+      }
+      buf = grown;
+      cap = next_cap;
+    }
+    ssize_t r = read(pipefd[0], buf + total, cap - total);
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      read_err = 1;
+      break;
+    }
+    if (r == 0) {
+      break;
+    }
+    total += (size_t)r;
+  }
+  close(pipefd[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR) {
+      read_err = 1;
+      break;
+    }
+  }
+  if (read_err || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || total == 0U) {
+    free(buf);
+    return moonbit_make_bytes(0, 0);
+  }
+  moonbit_bytes_t out = moonbit_make_bytes_raw((int32_t)total);
+  memcpy(out, buf, total);
+  free(buf);
+  return out;
+}
+
 /* Writes a receipt file cleanly with fsync + atomic rename in its parent dir. */
 MOONBIT_FFI_EXPORT
 int32_t ct_stub_write_file_atomic(
@@ -293,7 +565,7 @@ int32_t ct_stub_write_file_atomic(
 
 /* =========================================================================
  * FIPS 180-4 SHA-256 streaming implementation for tool-computed source and
- * /proc/self/exe binary digests (CR-06c).
+ * target binary digests (CR-06c).
  * ========================================================================= */
 
 typedef struct {
@@ -547,4 +819,67 @@ int32_t ct_stub_sha256_self_exe(
   }
   return ct_sha256_open_path_hex(path, out_hex, out_cap);
 #endif
+}
+
+/* =========================================================================
+ * Direct native bridge to production C guarded-arena RFC 6979 HMAC-DRBG
+ * (`libs/crypto_ffi/csrc/mbcrypto.c`) for dudect timing + objdump coverage.
+ * ========================================================================= */
+
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_c_vault_alloc_secret(const uint8_t *secret_bytes, int32_t len) {
+  if (!secret_bytes || len != 32) {
+    return 0ULL;
+  }
+  mbcrypto_handle_t h = 0ULL;
+  int mlocked = 0;
+  mbcrypto_status_t st = mbcrypto_secret_alloc_with_flags(
+    32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h, &mlocked);
+  if (st.code != MBCRYPTO_OK) {
+    st = mbcrypto_secret_alloc_with_flags(
+      32U, MBCRYPTO_ALLOC_BEST_EFFORT, &h, &mlocked);
+    if (st.code != MBCRYPTO_OK) {
+      return 0ULL;
+    }
+  }
+  st = mbcrypto_secret_load(h, secret_bytes, 32U);
+  if (st.code != MBCRYPTO_OK) {
+    mbcrypto_secret_wipe_free(h);
+    return 0ULL;
+  }
+  return h;
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_c_vault_derive_rfc6979_and_free(
+  uint64_t secret_handle,
+  const uint8_t *digest32,
+  const uint8_t *order_be32
+) {
+  if (secret_handle == 0ULL || !digest32 || !order_be32) {
+    return 0ULL;
+  }
+  mbcrypto_handle_t k_handle = 0ULL;
+  mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k(
+    secret_handle,
+    digest32,
+    order_be32,
+    0U,
+    MBCRYPTO_ALLOC_BEST_EFFORT,
+    &k_handle
+  );
+  if (st.code != MBCRYPTO_OK || k_handle == 0ULL) {
+    return 0ULL;
+  }
+  (void)mbcrypto_secret_wipe_free(k_handle);
+  return k_handle;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_c_vault_free_secret(uint64_t secret_handle) {
+  if (secret_handle == 0ULL) {
+    return -1;
+  }
+  mbcrypto_status_t st = mbcrypto_secret_wipe_free(secret_handle);
+  return st.code == MBCRYPTO_OK ? 0 : -1;
 }

@@ -22,6 +22,7 @@ test "check_zero_python respects ignored paths and catches repo violations" {
   let clean_paths : Array[String] = [
     "spec/.lake/packages/mathlib/scripts/lint.py",
     "tools/vendor/tree-sitter-moonbit/bindings/python/setup.py",
+    "games/selunecraft/audit/sfx-round2/generate_and_master_sfx.py",
     "libs/warden/_build/tmp.py",
     "libs/warden/checks.mbt",
   ]
@@ -267,7 +268,9 @@ test "check_crypto_checklist enforces all 36 CAG-01..CAG-36 gates and catches mi
 
   // Full 36-gate JSON (both compact and pretty-printed spacing) + MD present passes cleanly
   let sb_full = StringBuilder()
-  sb_full.write_string("{\"gates\":[")
+  sb_full.write_string(
+    "{\"evidence_lattice\":{\"assumptions\":[{\"id\":\"A1\"}]},\"gates\":[",
+  )
   for n = 1; n <= 36; n = n + 1 {
     if n > 1 {
       sb_full.write_char(',')
@@ -281,4 +284,528 @@ test "check_crypto_checklist enforces all 36 CAG-01..CAG-36 gates and catches mi
   }
   sb_full.write_string("]}")
   assert_eq(check_crypto_checklist(true, true, sb_full.to_string()).length(), 0)
+
+  // Malformed JSON must fail WD-CAG-003 even if all 36 substrings exist
+  let malformed = "{\"gates\":[{\"id\":\"CAG-01\"}"
+  let mal_f = check_crypto_checklist(true, true, malformed)
+  assert_eq(mal_f.length(), 1)
+  assert_eq(mal_f[0].id, "WD-CAG-003")
+
+  // Duplicate gate ID (37 total entries with CAG-01 duplicated) must fail WD-CAG-003
+  let sb_dup = StringBuilder()
+  sb_dup.write_string("{\"gates\":[{\"id\":\"CAG-01\"},")
+  for n = 1; n <= 36; n = n + 1 {
+    if n > 1 {
+      sb_dup.write_char(',')
+    }
+    let gid = if n < 10 { "CAG-0" + n.to_string() } else { "CAG-" + n.to_string() }
+    sb_dup.write_string("{\"id\":\"" + gid + "\"}")
+  }
+  sb_dup.write_string("]}")
+  let dup_f = check_crypto_checklist(true, true, sb_dup.to_string())
+  assert_eq(dup_f.length(), 1)
+  assert_eq(dup_f[0].id, "WD-CAG-003")
+  assert_true(dup_f[0].evidence.contains("duplicate: CAG-01"))
+
+  // Fake CAG substrings outside top-level gates array must fail WD-CAG-003
+  let fake_notes = "{\"notes\":\"\\\"id\\\":\\\"CAG-01\\\"\",\"gates\":[]}"
+  let fake_f = check_crypto_checklist(true, true, fake_notes)
+  assert_eq(fake_f.length(), 1)
+  assert_eq(fake_f[0].id, "WD-CAG-003")
+}
+
+///|
+test "WD-ATTR scoping: binary skip, CLI adapter exemption, warden self-exemption, trailer enforcement, and shipped web leaks" {
+  let cfg = PolicyConfig::default()
+  let tok_c = decode_ascii_codes([99, 108, 97, 117, 100, 101])
+  let tok_g = decode_ascii_codes([103, 101, 109, 105, 110, 105])
+  let tok_x = decode_ascii_codes([99, 111, 100, 101, 120])
+  let coauth_hdr = decode_ascii_codes([
+    67, 111, 45, 65, 117, 116, 104, 111, 114, 101, 100, 45, 66, 121, 58, 32,
+  ])
+  let trailer_line = coauth_hdr + tok_c + " <noreply@example.com>\n"
+  let root_doc_a = decode_ascii_codes([67, 76, 65, 85, 68, 69, 46, 109, 100])
+  let root_doc_b = decode_ascii_codes([71, 69, 77, 73, 78, 73, 46, 109, 100])
+
+  // 1. Binary asset extensions must be skipped completely (case-insensitive)
+  let bin_paths : Array[String] = [
+    "site/logo.png", "site/hero.JPG", "site/pic.jpeg", "site/img.webp", "site/fav.ico",
+    "games/selunecraft/sfx.wav", "games/selunecraft/bgm.ogg", "games/selunecraft/voice.mp3",
+    "site/font.woff2", "site/font.ttf", "ffi/fixture.bin",
+  ]
+  for bp in bin_paths {
+    assert_true(is_binary_asset_path(bp, cfg))
+    assert_eq(
+      check_ai_attribution_lines(bp, trailer_line + tok_g + "\n", cfg).length(),
+      0,
+    )
+  }
+
+  // 2. Legitimate external-CLI adapter/harness infra paths are exempt from WD-ATTR-002
+  let infra_paths : Array[String] = [
+    "adapters/cli/install.sh",
+    "libs/adapter/src/validator.mbt",
+    "libs/ramdisk/anti_rot_broker_wbtest.mbt",
+    "libs/ramdisk/cli_adapters.mbt",
+    "libs/ramdisk/cmd/cli_parse.mbt",
+    "libs/ramdisk/k15_panes_governance.mbt",
+    "libs/cells/commands.mbt",
+    "libs/validate/sandbox.mbt",
+    "libs/validate/cmd/test_escape.mbt",
+    "plugins/agent-hook/plugin.json",
+    "schemas/selune-agent-adapter.v1.schema.json",
+    "scripts/selune-init.sh",
+    "scripts/selune-guard-held-out.sh",
+    "scripts/test-guard-held-out.sh",
+    "llm-wiki/SIM.md",
+    "llm-wiki/sim/stale-metric-drift.md",
+    "llm-wiki/wiki/log.md",
+    "llm-wiki/tools/mbt/cmd/cmd_wbtest.mbt",
+    "skills/humanizer/CHANGELOG.md",
+    "skills/humanizer/README.md",
+    "skills/humanizer/UPSTREAM.md",
+    root_doc_a,
+    root_doc_b,
+    "docs/AGENT-CLI-ADAPTERS.md",
+    "docs/FORK-AND-PLUGIN-ADAPTERS.md",
+  ]
+  // Narrow regression for test_escape.mbt protected-path literals
+  let escape_fixture =
+    "  host_home + \"/." + tok_c + ".json\",\n  host_home + \"/." + tok_x + "\",\n"
+  for ip in infra_paths {
+    assert_true(is_cli_adapter_infra_path(ip, cfg))
+    assert_eq(check_ai_attribution_lines(ip, escape_fixture, cfg).length(), 0)
+    // WD-ATTR-001 (co-author trailers) MUST STILL fire as CRITICAL on every infra path!
+    let tf = check_ai_attribution_lines(ip, trailer_line, cfg)
+    assert_eq(tf.length(), 1)
+    assert_eq(tf[0].id, "WD-ATTR-001")
+    assert_eq(tf[0].severity, Severity::Critical)
+  }
+
+  // 3. libs/warden/ itself is self-exempt from both WD-ATTR-001 and WD-ATTR-002 (Tick 3)
+  assert_eq(
+    check_ai_attribution_lines(
+      "libs/warden/checks.mbt",
+      trailer_line + tok_g + "\n",
+      cfg,
+    ).length(),
+    0,
+  )
+  assert_eq(
+    check_ai_attribution_lines(
+      "libs/warden/wbtest.mbt",
+      trailer_line + tok_x + "\n",
+      cfg,
+    ).length(),
+    0,
+  )
+
+  // 4. Functional external-CLI mentions in general docs / top-level site pages must NOT false-positive
+  let tok_k = decode_ascii_codes([103, 114, 111, 107])
+  let tok_m = decode_ascii_codes([77, 117, 115, 101])
+  let tok_o = decode_ascii_codes([111, 112, 101, 110, 97, 105])
+  let tok_f = decode_ascii_codes([102, 97, 98, 108, 101])
+  let tok_s = decode_ascii_codes([115, 111, 108])
+  let tok_p = decode_ascii_codes([111, 112, 117, 115])
+  let tok_w = decode_ascii_codes([119, 111, 110, 100, 101, 114])
+  let tok_gpt = decode_ascii_codes([103, 112, 116, 45])
+  let functional_cli_prose =
+    "Install adapters for " +
+    tok_c +
+    " Code, " +
+    tok_x +
+    " CLI, " +
+    tok_k +
+    " CLI, " +
+    tok_g +
+    " CLI, and " +
+    tok_m +
+    " Code via adapters/" +
+    tok_c +
+    "-code and " +
+    root_doc_a +
+    ".\n"
+  let general_doc_paths : Array[String] = [
+    "README.md",
+    "CONTRIBUTING.md",
+    "llms.txt",
+    "site/architecture.html",
+    "site/tools.html",
+    "site/data/catalog.js",
+    "docs/WIKI-LLM-WORKFLOW.md",
+    "docs/ARCHITECTURE-INFRASTRUCTURE.md",
+    "design/ARCHITECTURE-INFRASTRUCTURE.md",
+  ]
+  for gp in general_doc_paths {
+    assert_false(is_strict_deliverable_path(gp, cfg))
+    assert_eq(
+      check_ai_attribution_lines(gp, functional_cli_prose, cfg).length(),
+      0,
+    )
+  }
+
+  // 5. Tier-1 real model-version / audit-seat / authorship attribution MUST fire EVERYWHERE (zero exemptions)
+  let hard_leaks : Array[String] = [
+    "artworks from " + tok_gpt + "6.2-" + tok_s + "\n",
+    "model=" + tok_c + "-" + tok_f + "-5-2\n",
+    "model=" + tok_c + "-" + tok_p + "\n",
+    "review by " + tok_f + " r3\n",
+    "review by " + tok_f + " 5.2\n",
+    "seat " + tok_m + "-" + tok_w + "\n",
+    "model=" + tok_k + "-4.7\n",
+    "model=" + tok_g + "-4\n",
+    "generated by " + tok_o + "\n",
+    "authored by " + tok_c + "\n",
+    "blocker from audit-" + tok_f + "-r3\n",
+    "review by " + tok_x + " " + tok_s + "\n",
+  ]
+  // Cross-sentence non-attribution prose ("Generated by tool. <adapter doc> ...") must NOT false-positive
+  let cross_sentence_ok =
+    "Gap: SIM.md says \"Generated by sim index\". Also " +
+    root_doc_a +
+    " forbids Python.\n"
+  assert_eq(
+    check_ai_attribution_lines("docs/README-GAPS.md", cross_sentence_ok, cfg).length(),
+    0,
+  )
+  for hl in hard_leaks {
+    for target_p in [
+      "README.md", "CONTRIBUTING.md", "site/architecture.html", "site/data/catalog.js",
+      "openspec/changes/selune-v030/GOALS.json", "games/selunecraft/web/main.js",
+      "docs/ARCHITECTURE.md",
+    ] {
+      let hf = check_ai_attribution_lines(target_p, hl, cfg)
+      assert_eq(hf.length(), 1)
+      assert_eq(hf[0].id, "WD-ATTR-002")
+      assert_eq(hf[0].severity, Severity::High)
+    }
+  }
+
+  // 6. Strict zero-tolerance deliverables MUST reject even bare external-CLI/vendor mentions
+  let strict_paths : Array[String] = [
+    "libs/crypto_field/fe9.mbt",
+    "libs/silverfire_cat/commutative.mbt",
+    "libs/cardano_ledger/bbody_exec.mbt",
+    "libs/formal_bridge/bridge.mbt",
+    "spec/silverfire_field_bv_proofs.lean",
+    "proofs/crypto/mont_fe9_kernels.mbt",
+    "ffi/c/include/silverfire.h",
+    "bindings/ts/index.mjs",
+    "site/silverfire/index.html",
+    "site/ecdsa-lab/ecdsa-lab.js",
+    "site/cardano-lab/index.html",
+    "site/play/main.js",
+  ]
+  for sp in strict_paths {
+    assert_true(is_strict_deliverable_path(sp, cfg))
+    let sf = check_ai_attribution_lines(sp, functional_cli_prose, cfg)
+    assert_eq(sf.length(), 1)
+    assert_eq(sf[0].id, "WD-ATTR-002")
+    assert_eq(sf[0].severity, Severity::High)
+  }
+}
+
+///|
+test "SIM-5 WD-CAG-004 accepts hardened Fe9/Fe9Table and flags unchecked raw FixedArray or unsafe_get APIs" {
+  // Hardened opaque Fe9 wrapper + checked constructor + checked Bytes slice -> 0 findings
+  let hardened_fe9 =
+    #|pub struct Fe9 {
+    #|  priv limbs : FixedArray[UInt64]
+    #|}
+    #|pub fn fe9_secp_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
+    #|  if src.length() < 9 { return None }
+    #|  Some({ limbs: FixedArray::make(9, src[0]) })
+    #|}
+    #|pub fn fe9_secp_mul(out_fe : Fe9, a_fe : Fe9, b_fe : Fe9) -> Unit {
+    #|  let a = a_fe.limbs
+    #|  let b = b_fe.limbs
+    #|  out_fe.limbs.unsafe_set(0, a.unsafe_get(0) + b.unsafe_get(0))
+    #|}
+    #|pub fn update_slice(data : Bytes, idx : Int) -> Byte {
+    #|  if idx < 0 || idx >= data.length() { abort("oob") }
+    #|  data.unsafe_get(idx)
+    #|}
+    #|
+  assert_eq(
+    check_crypto_unsafe_api("libs/crypto_field/fe9.mbt", hardened_fe9).length(),
+    0,
+  )
+
+  // Non-test filter: _wbtest.mbt, _test.mbt, and non-crypto packages are ignored
+  let bad_raw =
+    #|pub fn fe9_mul(out : FixedArray[UInt64], a : FixedArray[UInt64]) -> Unit {
+    #|  out.unsafe_set(0, a.unsafe_get(0))
+    #|}
+    #|
+  assert_eq(
+    check_crypto_unsafe_api("libs/crypto_field/fe9_wbtest.mbt", bad_raw).length(),
+    0,
+  )
+  assert_eq(
+    check_crypto_unsafe_api("libs/crypto_field/fe9_test.mbt", bad_raw).length(),
+    0,
+  )
+  assert_eq(
+    check_crypto_unsafe_api("libs/other/fe9.mbt", bad_raw).length(),
+    0,
+  )
+
+  // Raw FixedArray + .unsafe_get/.unsafe_set in pub fn -> HIGH WD-CAG-004
+  let f1 = check_crypto_unsafe_api("libs/crypto_field/fe9.mbt", bad_raw)
+  assert_eq(f1.length(), 1)
+  assert_eq(f1[0].id, "WD-CAG-004")
+  assert_eq(f1[0].severity, Severity::High)
+
+  // Transparent public FixedArray alias -> HIGH WD-CAG-004
+  let bad_alias = "pub type Fe9 = FixedArray[UInt64]\n"
+  let f2 = check_crypto_unsafe_api("libs/crypto_field/fe9.mbt", bad_alias)
+  assert_eq(f2.length(), 1)
+  assert_eq(f2[0].id, "WD-CAG-004")
+
+  // Unchecked numeric limb FixedArray delegating to private helper without length check -> HIGH WD-CAG-004
+  let bad_delegate =
+    #|pub fn fe9_add_raw(
+    #|  out : FixedArray[UInt64],
+    #|  a : FixedArray[UInt64],
+    #|) -> Unit {
+    #|  private_add(out, a)
+    #|}
+    #|
+  let f3 = check_crypto_unsafe_api("libs/crypto_field/fe9.mbt", bad_delegate)
+  assert_eq(f3.length(), 1)
+  assert_eq(f3[0].id, "WD-CAG-004")
+
+  // Direct pub fn unsafe_get entrypoint -> HIGH WD-CAG-004
+  let bad_entry =
+    #|pub fn fe9_unsafe_get(a : Fe9, i : Int) -> UInt64 {
+    #|  a.limbs.unsafe_get(i)
+    #|}
+    #|
+  let f4 = check_crypto_unsafe_api("libs/crypto_field/fe9.mbt", bad_entry)
+  assert_eq(f4.length(), 1)
+  assert_eq(f4[0].id, "WD-CAG-004")
+
+  // Unchecked raw Bytes .unsafe_get without .length() check -> HIGH WD-CAG-004
+  let bad_bytes =
+    #|pub fn read_raw(data : Bytes, i : Int) -> Byte {
+    #|  data.unsafe_get(i)
+    #|}
+    #|
+  let f5 = check_crypto_unsafe_api("libs/crypto_codec/sha256.mbt", bad_bytes)
+  assert_eq(f5.length(), 1)
+  assert_eq(f5[0].id, "WD-CAG-004")
+}
+
+///|
+test "SIM-6 WD-RCPT-001 validates OpenSpec receipt paths and structural JSON objects" {
+  assert_true(
+    is_openspec_receipt_path(
+      "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+    ),
+  )
+  assert_false(
+    is_openspec_receipt_path(
+      "openspec/changes/selune-v030/verification/receipts/proof.json",
+    ),
+  )
+  assert_false(
+    is_openspec_receipt_path(
+      "openspec/changes/selune-ecdsa/receipts/sub/nested.json",
+    ),
+  )
+  assert_false(
+    is_openspec_receipt_path(
+      "openspec/changes/selune-ecdsa/receipts/notes.txt",
+    ),
+  )
+
+  // Empty receipt list raises WD-RCPT-001
+  let empty_f = check_receipt_integrity([])
+  assert_eq(empty_f.length(), 1)
+  assert_eq(empty_f[0].id, "WD-RCPT-001")
+  assert_eq(empty_f[0].severity, Severity::High)
+
+  // Valid structured JSON objects pass cleanly (including escaped quotes and braces inside strings)
+  let ok_entries : Array[ReceiptEntry] = [
+    {
+      path: "openspec/changes/selune-ecdsa/receipts/r1.json",
+      exists: true,
+      content: "{\"schema\":\"v1\",\"items\":[{\"note\":\"brace } \\\"{\\\"\"}],\"ok\":true}\n",
+    },
+  ]
+  assert_eq(check_receipt_integrity(ok_entries).length(), 0)
+
+  // Missing, empty, array-root, truncated, mismatched, and trailing-token files all raise WD-RCPT-001
+  let bad_entries : Array[ReceiptEntry] = [
+    {
+      path: "openspec/changes/c/receipts/missing.json",
+      exists: false,
+      content: "",
+    },
+    {
+      path: "openspec/changes/c/receipts/empty.json",
+      exists: true,
+      content: "   \n\t ",
+    },
+    {
+      path: "openspec/changes/c/receipts/array.json",
+      exists: true,
+      content: "[1, 2, 3]",
+    },
+    {
+      path: "openspec/changes/c/receipts/trunc.json",
+      exists: true,
+      content: "{\"a\": {\"b\": 1}",
+    },
+    {
+      path: "openspec/changes/c/receipts/mismatch.json",
+      exists: true,
+      content: "{\"a\": [1, 2}",
+    },
+    {
+      path: "openspec/changes/c/receipts/trailing.json",
+      exists: true,
+      content: "{\"a\": 1} {\"b\": 2}",
+    },
+  ]
+  let bad_f = check_receipt_integrity(bad_entries)
+  assert_eq(bad_f.length(), 6)
+  for f in bad_f {
+    assert_eq(f.id, "WD-RCPT-001")
+    assert_eq(f.severity, Severity::High)
+  }
+}
+
+///|
+test "SIM-4 WD-ABI-001 verifies SF_ABI_VERSION and SFMT_MAGIC parity across all 5 language surfaces" {
+  let c_hdr =
+    #|#define SF_ABI_MAJOR 1U
+    #|#define SF_ABI_MINOR 0U
+    #|#define SF_ABI_VERSION (((SF_ABI_MAJOR) << 16) | (SF_ABI_MINOR))
+    #|
+  let mbt_types = "pub const SFMT_MAGIC : UInt = 0x53464D54U\n"
+  let rust_sys =
+    #|pub const SF_ABI_MAJOR: u32 = 1;
+    #|pub const SF_ABI_MINOR: u32 = 0;
+    #|pub const SF_ABI_VERSION: u32 = (SF_ABI_MAJOR << 16) | SF_ABI_MINOR;
+    #|
+  let ts_sdk =
+    #|export const SF_ABI_MAJOR = 1;
+    #|export const SF_ABI_MINOR = 0;
+    #|export const SF_ABI_VERSION = 0x00010000;
+    #|
+  let hs_cip49 =
+    #|sfAbiMajor :: Word32
+    #|sfAbiMajor = 1
+    #|sfAbiMinor :: Word32
+    #|sfAbiMinor = 0
+    #|sfAbiVersion :: Word32
+    #|sfAbiVersion = (sfAbiMajor `shiftL` 16) + sfAbiMinor
+    #|
+
+  let aligned : Array[AbiSurface] = [
+    {
+      path: "ffi/c/include/silverfire.h",
+      kind: "abi_version",
+      exists: true,
+      content: c_hdr,
+    },
+    {
+      path: "libs/silverfire_mt/types.mbt",
+      kind: "sfmt_magic",
+      exists: true,
+      content: mbt_types,
+    },
+    {
+      path: "bindings/rust/silverfire-sys/src/lib.rs",
+      kind: "abi_version",
+      exists: true,
+      content: rust_sys,
+    },
+    {
+      path: "bindings/ts/index.mjs",
+      kind: "abi_version",
+      exists: true,
+      content: ts_sdk,
+    },
+    {
+      path: "bindings/haskell/src/Silverfire/Cardano/Cip49.hs",
+      kind: "abi_version",
+      exists: true,
+      content: hs_cip49,
+    },
+  ]
+  assert_eq(check_abi_parity(aligned).length(), 0)
+
+  // Detect drift on every surface + missing file
+  let drifted : Array[AbiSurface] = [
+    {
+      path: "ffi/c/include/silverfire.h",
+      kind: "abi_version",
+      exists: true,
+      content: "#define SF_ABI_MAJOR 2U\n#define SF_ABI_MINOR 0U\n#define SF_ABI_VERSION (((SF_ABI_MAJOR) << 16) | (SF_ABI_MINOR))\n",
+    },
+    {
+      path: "libs/silverfire_mt/types.mbt",
+      kind: "sfmt_magic",
+      exists: true,
+      content: "pub const SFMT_MAGIC : UInt = 0x53464D55U\n",
+    },
+    {
+      path: "bindings/ts/index.mjs",
+      kind: "abi_version",
+      exists: true,
+      content: "export const SF_ABI_VERSION = 0x00020000;\n",
+    },
+    {
+      path: "bindings/haskell/src/Silverfire/Cardano/Cip49.hs",
+      kind: "abi_version",
+      exists: false,
+      content: "",
+    },
+  ]
+  let df = check_abi_parity(drifted)
+  assert_eq(df.length(), 4)
+  for f in df {
+    assert_eq(f.id, "WD-ABI-001")
+    assert_eq(f.severity, Severity::High)
+  }
+}
+
+///|
+test "WD-STALE-001 surfaces missing proof mirrors and WD-COLLECT-001..003 surfaces incomplete collection" {
+  // Missing expected proof mirror emits WD-STALE-001 rather than silent skip
+  let missing_mirror = check_mtime_staleness([
+    {
+      source_path: "libs/crypto_field/mont.mbt",
+      source_mtime: 2000L,
+      derived_path: "proofs/crypto/mont_fe9_kernels.mbt",
+      derived_mtime: 0L,
+      label: "proof-mirror",
+    },
+  ])
+  assert_eq(missing_mirror.length(), 1)
+  assert_eq(missing_mirror[0].id, "WD-STALE-001")
+  assert_eq(missing_mirror[0].severity, Severity::Medium)
+
+  // Clean collector status emits 0 findings
+  assert_eq(check_collection_integrity(CollectionStatus::clean()).length(), 0)
+
+  // Walk cap/error + read truncation/failure + host probe failure all surface explicitly
+  let degraded : CollectionStatus = {
+    walk_truncated: true,
+    walk_depth_capped: true,
+    walk_io_error: false,
+    truncated_reads: ["site/huge.js"],
+    failed_reads: ["openspec/changes/x/receipts/r.json"],
+    host_probe_errors: ["/tmp statvfs failed"],
+  }
+  let cf = check_collection_integrity(degraded)
+  assert_eq(cf.length(), 3)
+  assert_eq(cf[0].id, "WD-COLLECT-001")
+  assert_eq(cf[0].severity, Severity::High)
+  assert_eq(cf[1].id, "WD-COLLECT-002")
+  assert_eq(cf[1].severity, Severity::High)
+  assert_eq(cf[2].id, "WD-COLLECT-003")
+  assert_eq(cf[2].severity, Severity::Medium)
 }

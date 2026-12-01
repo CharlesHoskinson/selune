@@ -94,20 +94,20 @@ Before declaring any cryptographic implementation ready for release, execute a s
 
 ## 5. Stage 4 — Algebraic Skeleton, Classical Diagram & Release-Gate Checklist
 
-Every cryptographic release binds its algebraic skeleton (`docs/ALGEBRAIC-CRYPTO-SKELETON.md`), classical diagram verification (`skills/halmos/SKILL.md`), `libs/formal_bridge/` proof receipts, and `Warden` checklist guards (`WD-CAG-001`..`WD-CAG-003`) together before tagging or exporting public artifacts:
+Every cryptographic release binds its algebraic skeleton (`docs/ALGEBRAIC-CRYPTO-SKELETON.md`), classical diagram verification (`skills/halmos/SKILL.md`), `libs/formal_bridge/` proof receipts, and `Warden` checklist, encapsulation, receipt, and ABI guards (`WD-CAG-001`..`WD-CAG-004`, `WD-RCPT-001`, `WD-ABI-001`) together before tagging or exporting public artifacts:
 
 ### Algebraic Skeleton & Classical Diagram Release Check
 
 1. **Executable 5-Bone Algebraic Vector Gate:** Run automated test vectors exercising all five bones from `docs/ALGEBRAIC-CRYPTO-SKELETON.md`. Cover disjoint prime fields (`𝔽ₚ ≠ 𝔽ₙ`, non-additive crossing `(78, 1)` on `E(𝔽₇₉)`), the affine equalizer `E_aff(𝔽ₚ)` plus projective commuting square (`π ∘ RCB_add = (+) ∘ (π × π)`), fail-closed `struct`/`enum` products and coproducts (`EcdsaVerifyOutcome = 1 + String`), the split low-$S$ quotient section (`q ∘ j = id_Q`, `j ∘ q = norm_s`), and substructural linear nonce rails banning `Δ` on `k`.
 2. **Classical `tikz-cd` / Mac Lane Diagram & Pre-PNG Gate:** Require an algebraist review of every universal diagram's hypotheses (`s ≠ 0`, `Q = [d]G`, `y² ∘ m = (x³ + ax + b) ∘ m`, invertible `c₁ ≠ c₂` on forking pullbacks) and exact `(β)`/`(η)`/`(Eq)`/`(Univ)` tags. Verify exact repo types versus schematic shorthand, object versus element separation, and single-source SVG/MathML/reading-guide parity. Inspect Vellum (classic LaTeX paper) and Midnight 2× screenshots at desktop (`960px`) and narrow (`420px`) widths confirming zero cropped or `...`-ellipsized labels BEFORE exporting standalone PNG galleries.
-3. **Permanent Warden 36-Gate Guard:** Run `./bin/selune warden tick --json` and confirm zero `WD-CAG-001`, `WD-CAG-002`, or `WD-CAG-003` findings so all 36 `CAG-01`..`CAG-36` gates remain present and intact on every session tick.
+3. **Permanent Warden Cryptographic Guards:** Run `./bin/selune warden tick --json` and confirm zero `WD-CAG-001`..`WD-CAG-003` checklist findings (36/36 `CAG-01`..`CAG-36` intact), zero `WD-CAG-004` public raw-`FixedArray` / unchecked `.unsafe_get`/`.unsafe_set` crypto API leaks, zero `WD-RCPT-001` broken receipts, and zero `WD-ABI-001` 6-surface Silverfire ABI parity drifts.
 
 ### Release-Gate Exit Checks
 
 Confirm all six exit checks before marking a cryptographic milestone complete:
 
 - **Zero-Python Repo Hygiene:** Verify zero `.py` files exist inside production MoonBit libraries, `skills/crypto-assurance/`, or `docs/crypto-assurance/`.
-- **Live Hash & Receipt Integrity:** Re-run `sha256sum -c` on source manifests, `jq` validation on checklist and receipt JSON files, `./bin/selune warden gate`, and `mars1 check --fresh` + `mars1 audit` against the clean git tree.
+- **Live Hash & Receipt Integrity:** Re-run `sha256sum -c` on source manifests, `jq` validation on checklist and receipt JSON files, `./bin/selune mbti-refresh --dry-run`, `./bin/selune hygiene` (`./bin/selune warden gate` + MARS + wiki/SIM), and `mars1 check --fresh` + `mars1 audit` against the clean git tree.
 - **Dual-Host Parity:** Confirm native tests, zero-division disassembly checks, and `dudect` CT receipts pass independently on both `aarch64` and `x86_64` with `host_arch` recorded honestly.
 - **Honest Hardware & GC Caveats:** State live `PSTATE.DIT` and x86 `DOITM` availability truthfully, mark non-native (`wasm`, `wasm-gc`, `js`) signing as `Unsupported` for CT claims, and disclose managed-GC heap limitations explicitly.
 - **Zero Mirror Drift:** Confirm every proved kernel is either directly imported by production code or verified at the emitted C/LLVM/ELF level via Layer B `libs/formal_bridge/` receipts.

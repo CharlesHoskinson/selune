@@ -4,4 +4,5 @@ members = [
   "../../../../libs/crypto_core",
   "../../../../libs/crypto_field",
   "../../../../libs/crypto_curve",
+  "../../../../libs/silverfire_ct",
 ]

@@ -12,7 +12,7 @@ pub const DEFAULT_DEADLINE_MS : Int32 = 30_000
 
 pub const KERNEL_BUILD_TAG : String = "hoskinson/silverfire_mt_web@0.3.0/sfmt-v1"
 
-pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed"
+pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed-v2"
 
 pub const MAX_BATCH_ITEMS : Int32 = 1_048_576
 
@@ -43,6 +43,8 @@ pub const VERDICT_INVALID_ITEM : Int32 = 251
 pub const VERDICT_INVALID_SIG : Int32 = 1
 
 pub const VERDICT_MALFORMED_CRYPTO : Int32 = 2
+
+pub const VERDICT_NOT_LINKED_YET : Int32 = 250
 
 pub const VERDICT_OK : Int32 = 0
 
@@ -103,6 +105,8 @@ pub fn merge_response_bundle_binary(Bytes) -> Bytes
 pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
 
 pub fn run_batch_serial_with(MtOpKind, Array[Bytes], (MtOpKind, Bytes) -> (Int32, Bytes), epoch? : UInt64) -> Result[MtBatchReceipt, MtBatchError]
+
+pub fn verify_kernel_tables_and_digest() -> Result[Bytes, MtBatchError]
 
 pub fn verify_ready_handshake(ReadyHandshake, Bytes, Bytes) -> Result[Unit, MtBatchError]
 

@@ -73,3 +73,14 @@ Antigravity loads hierarchical rules walking up from cwd to the repository root 
 4. Built-in customizations
 
 Antigravity deduplicates resolved paths, so a rule is never injected twice in a single turn.
+
+## Warden & pre-commit hygiene gates
+
+Keep plugin-root `.agents/plugins/selune/hooks.json` focused on `selune-held-out-guard` (`PreToolUse` on `write_file|edit_file|run_command` with `cwd = PLUGIN_ROOT` and camelCase `{"decision":"allow"|"deny"}` output). Before committing or closing a wave inside a Selûne checkout, run Selûne's native hygiene gates from the repository root (also wired into `.agents/plugins/selune/rules/AGENTS.md` and `.agents/plugins/selune/skills/selune/SKILL.md`):
+
+```bash
+./bin/selune warden init --session "<wave-name>"   # Session-start Warden setup
+./bin/selune mbti-refresh --dry-run                # Preview stale pkg.generated.mbti packages
+./bin/selune warden gate                           # Fail-closed Warden gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                               # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
+```

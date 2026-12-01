@@ -1,12 +1,27 @@
 ///|
-/// Pure `moon prove` formal arithmetic and guard kernels for Selune v0.3.0 (`SCR-010`, `SCR-023`).
-/// Covers three verification families with zero `proof_axiomatized` assumptions:
-///   1. Widening limb bounds (radix-2^26 add-with-carry, sub-with-borrow, widening MAC,
-///      carry normalization, and radix-2^32 UInt64 add-with-carry).
-///   2. Canonical gas, resource ceiling, and weighted worker credit bounds.
-///   3. Ticket-fence monotonicity, stale-ticket fencing, transitivity, and ordered cursor commit.
-/// Proof discharge is established only by running `./bin/selune prove proofs/crypto`
-/// and `./bin/selune prove --machine-int proofs/crypto`.
+/// Pure `moon prove` formal arithmetic and platform guard kernels (`SCR-010`, `SCR-023`).
+///
+/// PACKAGE TAXONOMY (standalone verification package `hoskinson/selune_crypto_proofs`;
+/// NOT imported by `libs/crypto_*`):
+///   - Section A [REFERENCE_LIMB_KERNELS — NOT Silverfire 9x29 Fe9]: 5 goals
+///       4 radix-2^26 widening limb reference kernels (`widening_adc_limb26`,
+///       `widening_sbb_limb26`, `widening_mac_limb26`, `reduce_limb26_carry_bound` —
+///       Silverfire production uses 9x29-bit nominal `Fe9Secp256k1`/`Fe9P256`, modeled in
+///       `mont_fe9_kernels.mbt`) + 1 generic radix-2^32 `UInt64` add-with-carry helper.
+///   - Section B [PLATFORM_GAS_AND_CREDIT_GUARDS — NON-CRYPTOGRAPHIC]: 5 goals
+///       Deterministic gas, resource ceiling, and weighted worker credit guards.
+///   - Section C [PLATFORM_TICKET_FENCE_AND_CURSOR_GUARDS — NON-CRYPTOGRAPHIC]: 5 goals
+///       Ticket-fence monotonicity, stale-ticket fencing, and ordered cursor commit guards.
+///
+/// Cryptographic Silverfire field/Montgomery/ECDSA kernels live separately in
+/// `mont_fe9_kernels.mbt` (5 goals) and `ecdsa_kernels.mbt` (11 goals).
+/// Zero `proof_axiomatized` assumptions. Proof discharge is established by running
+/// `./bin/selune prove crypto` and `./bin/selune prove --machine-int crypto`.
+
+// ============================================================================
+// Section A: Reference Widening Limb Kernels (5 goals)
+// Category: REFERENCE_LIMB_KERNELS (radix-2^26 reference; NOT Silverfire 9x29 Fe9)
+// ============================================================================
 
 ///|
 /// Radix-2^26 widening add-with-carry (`SCR-002`, `SCR-004`).
@@ -157,8 +172,13 @@ pub fn widening_adc_u32_in_u64(
   }
 }
 
+// ============================================================================
+// Section B: Platform Gas, Budget & Weighted Credit Guards (5 goals)
+// Category: PLATFORM_GAS_AND_CREDIT_GUARDS (NON-CRYPTOGRAPHIC runtime guards)
+// ============================================================================
+
 ///|
-/// Exact deterministic gas charge kernel (`SCR-009`).
+/// Exact deterministic gas charge kernel (`SCR-009`, non-cryptographic platform guard).
 /// Total over all `Int64` inputs: rejects negative inputs or `cost > remaining` without mutating
 /// remaining gas; when admitted, exact conservation `next + cost == remaining` holds.
 pub fn charge_gas_exact(remaining : Int64, cost : Int64) -> (Bool, Int64) where {
@@ -310,8 +330,13 @@ pub fn admit_canonical_frame_budget(
   depth <= max_depth
 }
 
+// ============================================================================
+// Section C: Platform Ticket-Fence & Ordered Cursor Guards (5 goals)
+// Category: PLATFORM_TICKET_FENCE_AND_CURSOR_GUARDS (NON-CRYPTOGRAPHIC runtime guards)
+// ============================================================================
+
 ///|
-/// Monotonic ticket-fence advancement (`SCR-025`, `SCR-027`, `SCR-028`).
+/// Monotonic ticket-fence advancement (`SCR-025`, `SCR-027`, `SCR-028`, non-cryptographic).
 /// Total over all `Int64` values: refuses negative fences and `Int64.max_value` saturation
 /// (never wraps), and otherwise strictly advances `next == current_fence + 1 > current_fence`.
 pub fn advance_ticket_fence(current_fence : Int64) -> (Bool, Int64) where {

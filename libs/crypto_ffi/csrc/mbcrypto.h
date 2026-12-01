@@ -5,14 +5,20 @@
  * MoonBit Agentic Platform — Optional Keyed Crypto C ABI v1 (Architecture Sec 16)
  *
  * Security boundary properties:
- * - Opaque 64-bit handles: low 32 bits = 1-based slot id, high 32 bits = generation (!= 0).
- *   Handle 0 is always invalid; stale / retired handles are deterministically rejected.
- * - Secrets remain inside the foreign library slot table; callers only ever hold handles.
+ * - Opaque 64-bit CSPRNG capability handles: generated from OS CSPRNG (getrandom /
+ *   /dev/urandom, fail-closed if entropy unavailable) paired with a monotonically
+ *   advancing process-wide generation epoch that never resets across teardown/re-init.
+ *   Handle 0 is always invalid; forged, cross-domain, and stale/retired handles are
+ *   deterministically rejected.
+ * - Domain-isolated guarded arenas: ECDSA custody vault slots live in a dedicated
+ *   guarded mmap region (MBCRYPTO_DOMAIN_ECDSA_VAULT), strictly isolated from general
+ *   crypto_ffi secret slots (MBCRYPTO_DOMAIN_GENERAL) and HMAC key slots, packed within
+ *   a 64 KiB RLIMIT_MEMLOCK budget (16 KiB HMAC + 16 KiB general + 20 KiB vault/scratch).
+ * - Secrets remain inside the foreign library guarded arenas; callers only hold handles.
  * - Zero unwinding/panics across the ABI boundary; every entry point returns mbcrypto_status_t.
- * - Best-effort explicit volatile zeroization on key release and stack scratch teardown.
- *   (Note: per Sec 16, registers/compiler spills/OS paging remain outside zeroization guarantees.)
- * - In-flight cancellation protection: mbcrypto_key_free transitions the slot to RETIRING
- *   (rejecting all new calls) and waits for active in-flight operations to drain before zeroizing.
+ * - Deterministic explicit_bzero + volatile readback verification on key/secret/scratch release.
+ * - In-flight drain protection: both mbcrypto_key_free and process atexit cleanup wait for
+ *   active in-flight operations to drain and reject new calls once shutdown begins.
  */
 
 #include <stddef.h>
@@ -26,20 +32,27 @@ extern "C" {
 #define MBCRYPTO_LINKAGE
 #endif
 
-#define MBCRYPTO_ABI_VERSION     1U
-#define MBCRYPTO_HMAC_SHA256_LEN 32U
-#define MBCRYPTO_MAX_SLOTS              1024U
-#define MBCRYPTO_MAX_SCOPES             256U
-#define MBCRYPTO_SECRET_ARENA_MAX_SLOTS 256U
-#define MBCRYPTO_SECRET_ARENA_MIN_LEN   1U
-#define MBCRYPTO_SECRET_ARENA_MAX_LEN   256U
-#define MBCRYPTO_RFC6979_MAX_RETRIES    16U
-#define MBCRYPTO_RFC6979_MAX_DRBG_STEPS 128U
-#define MBCRYPTO_MAX_KEY_LEN            (16U * 1024U * 1024U)   /* 16 MiB */
-#define MBCRYPTO_MAX_MSG_LEN            (256U * 1024U * 1024U)  /* 256 MiB */
+#define MBCRYPTO_ABI_VERSION                1U
+#define MBCRYPTO_HMAC_SHA256_LEN            32U
+/* Packed within a 64 KiB RLIMIT_MEMLOCK budget across all three guarded regions:
+ *   HMAC keys:   256 * 64B  = 16 KiB
+ *   General sec:  64 * 256B = 16 KiB
+ *   ECDSA vault:  64 * 256B + 16 * 256B signing scratch = 20 KiB
+ *   Total mlocked = 52 KiB <= 64 KiB (order-independent under ulimit -l 64). */
+#define MBCRYPTO_MAX_SLOTS                  256U
+#define MBCRYPTO_MAX_SCOPES                 256U
+#define MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS    64U
+#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS  16U
+#define MBCRYPTO_SECRET_ARENA_MAX_SLOTS     128U
+#define MBCRYPTO_SECRET_ARENA_MIN_LEN       1U
+#define MBCRYPTO_SECRET_ARENA_MAX_LEN       256U
+#define MBCRYPTO_RFC6979_MAX_RETRIES        16U
+#define MBCRYPTO_RFC6979_MAX_DRBG_STEPS     128U
+#define MBCRYPTO_MAX_KEY_LEN                (16U * 1024U * 1024U)   /* 16 MiB */
+#define MBCRYPTO_MAX_MSG_LEN                (256U * 1024U * 1024U)  /* 256 MiB */
 
 /* PROPOSED ABI v1, for keyed operations only (Architecture Sec 16) */
-typedef uint64_t mbcrypto_handle_t; /* slot + generation */
+typedef uint64_t mbcrypto_handle_t; /* opaque 64-bit CSPRNG capability token */
 
 typedef struct {
     uint32_t code;
@@ -90,7 +103,24 @@ enum {
     MBCRYPTO_DETAIL_POLICY_REQUIRED      = 24U,
     MBCRYPTO_DETAIL_RETRY_LIMIT          = 25U,
     MBCRYPTO_DETAIL_INVALID_ORDER        = 26U,
-    MBCRYPTO_DETAIL_INVALID_SECRET       = 27U
+    MBCRYPTO_DETAIL_INVALID_SECRET       = 27U,
+    MBCRYPTO_DETAIL_DOMAIN_MISMATCH      = 28U,
+    MBCRYPTO_DETAIL_ENTROPY_FAILED       = 29U,
+    MBCRYPTO_DETAIL_SHUTTING_DOWN        = 30U,
+    MBCRYPTO_DETAIL_INVALID_CURVE        = 31U,
+    MBCRYPTO_DETAIL_ZERO_SCALAR          = 32U
+};
+
+/* Isolated secret-arena namespace domains */
+enum {
+    MBCRYPTO_DOMAIN_GENERAL     = 1U,
+    MBCRYPTO_DOMAIN_ECDSA_VAULT = 2U
+};
+
+/* Curve identifiers for constant-time guarded C11 ECDSA scalar signing */
+enum {
+    MBCRYPTO_CURVE_SECP256K1 = 1U,
+    MBCRYPTO_CURVE_P256      = 2U
 };
 
 /* Secret & key arena hardening policy flags */
@@ -187,10 +217,89 @@ MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_query(
 MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_free(mbcrypto_handle_t h);
 MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_all(void);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_secret_arena_active_count(void);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_secret_arena_domain_active_count(uint32_t domain);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_secret_arena_wipe_count(void);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_secret_arena_read_count(void);
 MBCRYPTO_LINKAGE int mbcrypto_secret_arena_slot_is_wiped(mbcrypto_handle_t h);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_secret_arena_policy_flags(void);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_global_gen_epoch(void);
+
+/* Domain-isolated secret arena APIs:
+ * Enforce strict namespace separation between MBCRYPTO_DOMAIN_GENERAL and
+ * MBCRYPTO_DOMAIN_ECDSA_VAULT (backed by distinct guarded mmap regions). */
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_alloc_domain(
+    uint32_t domain, size_t len, uint32_t alloc_flags,
+    mbcrypto_handle_t *out, int *out_mlocked);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_load_domain(
+    uint32_t domain, mbcrypto_handle_t h, const uint8_t *src, size_t len);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_read_domain(
+    uint32_t domain, mbcrypto_handle_t h, uint8_t *dst, size_t len);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_read_u64_le4_domain(
+    uint32_t domain, mbcrypto_handle_t h, uint64_t out4[4]);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_query_domain(
+    uint32_t domain, mbcrypto_handle_t h, uint32_t *out_len, int *out_mlocked);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_free_domain(
+    uint32_t domain, mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_all_domain(uint32_t domain);
+MBCRYPTO_LINKAGE int mbcrypto_secret_arena_slot_is_wiped_domain(
+    uint32_t domain, mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
+    uint32_t domain,
+    mbcrypto_handle_t secret_handle,
+    const uint8_t digest32[32],
+    const uint8_t order_be32[32],
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    mbcrypto_handle_t *out_k_handle);
+
+/* Constant-time C11 guarded arena ECDSA signing scalar primitives:
+ * Compute s = k^(-1) * (z + r * d) mod n using constant-time 256-bit Montgomery
+ * arithmetic and Fermat inversion (k^(n-2) mod n) strictly inside an mlocked,
+ * guard-paged, MADV_DONTFORK|MADV_DONTDUMP workspace. Wipes every intermediate
+ * scalar & stack scratch via explicit_bzero + volatile readback verification
+ * before returning ONLY the public 32-byte big-endian scalar s. */
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
+    uint32_t domain,
+    uint32_t curve_id,
+    mbcrypto_handle_t d_handle,
+    mbcrypto_handle_t k_handle,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
+/* Curve-specialized ECDSA custody vault scalar signers (MBCRYPTO_DOMAIN_ECDSA_VAULT). */
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_sign_s_ct_secp256k1(
+    mbcrypto_handle_t d_handle,
+    mbcrypto_handle_t k_handle,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_sign_s_ct_p256(
+    mbcrypto_handle_t d_handle,
+    mbcrypto_handle_t k_handle,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
+/* One-shot constant-time RFC 6979 nonce derivation + scalar signing inside the
+ * mlocked arena; deterministically wipes and frees the ephemeral nonce k before return. */
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_s_rfc6979_ct(
+    uint32_t domain,
+    uint32_t curve_id,
+    mbcrypto_handle_t d_handle,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    uint32_t retry_idx,
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
 
 /* Flat-return C shims for MoonBit native FFI (which prefers scalar returns) */
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
@@ -217,17 +326,13 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_ct_equal_slice(
     const uint8_t *other,
     int32_t other_len,
     int32_t *out_eq);
-MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc(
-    int32_t len, int32_t *out_mlocked, uint64_t *out_status);
+/* ECDSA custody vault flat shims (bound strictly to MBCRYPTO_DOMAIN_ECDSA_VAULT). */
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc_with_flags(
     int32_t len, uint32_t alloc_flags, int32_t *out_mlocked, uint64_t *out_status);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_load(
     mbcrypto_handle_t h, const uint8_t *src, int32_t len);
-MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read(
-    mbcrypto_handle_t h, uint8_t *dst, int32_t len);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read_u64_le4(
     mbcrypto_handle_t h, uint64_t *out4, int32_t out4_len);
-MBCRYPTO_LINKAGE void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
     mbcrypto_handle_t secret_handle,
     const uint8_t *digest32,
@@ -238,9 +343,66 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
     uint32_t alloc_flags,
     uint64_t *out_status);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_free(mbcrypto_handle_t h);
+/* General crypto_ffi flat shims (bound strictly to MBCRYPTO_DOMAIN_GENERAL). */
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc(
+    int32_t len, int32_t *out_mlocked, uint64_t *out_status);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read(
+    mbcrypto_handle_t h, uint8_t *dst, int32_t len);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_all(void);
 MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_mbt_key_arena_policy_flags(void);
+/* Explicit domain-parameterized flat shims */
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc_domain(
+    uint32_t domain, int32_t len, uint32_t alloc_flags,
+    int32_t *out_mlocked, uint64_t *out_status);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_load_domain(
+    uint32_t domain, mbcrypto_handle_t h, const uint8_t *src, int32_t len);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read_domain(
+    uint32_t domain, mbcrypto_handle_t h, uint8_t *dst, int32_t len);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read_u64_le4_domain(
+    uint32_t domain, mbcrypto_handle_t h, uint64_t *out4, int32_t out4_len);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k_domain(
+    uint32_t domain,
+    mbcrypto_handle_t secret_handle,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    const uint8_t *order_be32,
+    int32_t order_len,
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_status);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_free_domain(
+    uint32_t domain, mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_all_domain(uint32_t domain);
+MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_secret_slot_is_wiped_domain(
+    uint32_t domain, mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_ecdsa_sign_scalar_ct_domain(
+    uint32_t domain,
+    uint32_t curve_id,
+    mbcrypto_handle_t d_handle,
+    mbcrypto_handle_t k_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_ecdsa_sign_s_rfc6979_ct_domain(
+    uint32_t domain,
+    uint32_t curve_id,
+    mbcrypto_handle_t d_handle,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s);
 
 #ifdef MBCRYPTO_TEST_HOOKS
 typedef void (*mbcrypto_hook_fn)(void *ctx);
@@ -257,6 +419,15 @@ const volatile uint8_t *mbcrypto_test_secret_guard_before_addr(void);
 const volatile uint8_t *mbcrypto_test_secret_guard_after_addr(void);
 void mbcrypto_test_secret_arena_teardown(void);
 void mbcrypto_test_set_force_mlock_fail(int force_fail);
+void mbcrypto_test_set_force_entropy_fail(int force_fail);
+void mbcrypto_test_run_atexit_cleanup(void);
+void mbcrypto_test_reset_shutdown_for_test(void);
+uint32_t mbcrypto_test_key_in_flight_count(void);
+uint32_t mbcrypto_test_secret_in_flight_count(void);
+int mbcrypto_test_vault_scratch_all_wiped(void);
+const volatile uint8_t *mbcrypto_test_vault_slot_addr(mbcrypto_handle_t h);
+const volatile uint8_t *mbcrypto_test_vault_guard_before_addr(void);
+const volatile uint8_t *mbcrypto_test_vault_guard_after_addr(void);
 const volatile uint8_t *mbcrypto_test_key_slot_addr(mbcrypto_handle_t h);
 const volatile uint8_t *mbcrypto_test_key_guard_before_addr(void);
 const volatile uint8_t *mbcrypto_test_key_guard_after_addr(void);

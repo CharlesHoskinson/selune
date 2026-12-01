@@ -71,6 +71,14 @@ extern "C" fn c_http_request(
 extern "C" fn c_sleep_ms(ms : Int64) -> Int = "mbt_mcp_sleep_ms"
 
 ///|
+extern "C" fn c_monotonic_ms() -> Int64 = "mbt_mcp_monotonic_ms"
+
+///|
+fn monotonic_ms() -> Int64 {
+  c_monotonic_ms()
+}
+
+///|
 #borrow(path_blob)
 extern "C" fn c_is_dir_writable(path_blob : Bytes, path_len : Int) -> Int = "mbt_mcp_is_dir_writable"
 
@@ -181,6 +189,8 @@ struct ExecResult {
   timed_out : Bool
   stdout : String
   stderr : String
+  elapsed_ms : Int64
+  frame_times_ms : Array[Int64]
 }
 
 ///|
@@ -291,7 +301,7 @@ fn exec_stdio(
   let cap = if max_output_bytes <= 0 { 262144 } else { max_output_bytes }
   let stdout_buf : FixedArray[Byte] = FixedArray::make(cap, b'\x00')
   let stderr_buf : FixedArray[Byte] = FixedArray::make(cap, b'\x00')
-  let meta : FixedArray[Int64] = FixedArray::make(4, 0L)
+  let meta : FixedArray[Int64] = FixedArray::make(22, 0L)
   let rc = c_exec_stdio(
     argv_blob,
     argv_blob.length(),
@@ -313,11 +323,19 @@ fn exec_stdio(
   if rc != 0 {
     return Err("mbt_mcp_exec_stdio failed with rc=\{rc}")
   }
+  let frame_count = meta[5].to_int()
+  let recorded = if frame_count > 16 { 16 } else if frame_count < 0 { 0 } else { frame_count }
+  let frame_times_ms : Array[Int64] = []
+  for i = 0; i < recorded; i = i + 1 {
+    frame_times_ms.push(meta[6 + i])
+  }
   Ok({
     exit_code: meta[0].to_int(),
     timed_out: meta[1] != 0L,
     stdout: decode_buf(stdout_buf, meta[2].to_int()),
     stderr: decode_buf(stderr_buf, meta[3].to_int()),
+    elapsed_ms: meta[4],
+    frame_times_ms,
   })
 }
 

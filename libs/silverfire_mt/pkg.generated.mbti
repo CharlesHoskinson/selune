@@ -142,6 +142,7 @@ pub fn MtPool::cancel(Self) -> Unit
 pub fn MtPool::close(Self) -> Unit
 pub fn MtPool::is_open(Self) -> Bool
 pub fn MtPool::open(MtBatchConfig) -> Result[Self, MtBatchError]
+pub fn MtPool::open_pinned(MtBatchConfig, Bytes) -> Result[Self, MtBatchError]
 pub fn MtPool::run_batch(Self, MtOpKind, Array[Bytes], deadline_ms? : Int32) -> Result[MtBatchReceipt, MtBatchError]
 pub fn MtPool::worker_pids(Self) -> Array[Int32]
 

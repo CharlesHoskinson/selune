@@ -982,12 +982,12 @@ pub fn TrustedArtifactRegistry::from_verified_entries(
 /// in this repository TOGETHER WITH each claim's exact pinned canonical
 /// `statement_digest` and `trusted_revision_digest` (`R2-02`, `R3-B1`).
 pub fn TrustedArtifactRegistry::repo_default() -> TrustedArtifactRegistry {
-  let sha_ecdsa_lean = "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7"
+  let sha_ecdsa_lean = "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d"
   let sha_conway_lean = "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
   let sha_ecdsa_quint = "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df"
-  let sha_moonprove_rec = "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553"
+  let sha_moonprove_rec = "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
   let sha_ecdsa_oracle = "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
-  let sha_ecdsa_ct = "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562"
+  let sha_ecdsa_ct = "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46"
   let rev_rcb = "cbcc317a0d85e522bc8d9c92396be098d37d0b7c35d168ef7b4361cb2232de16"
   let rev_verify = "3d38c6559f759f13daa1b0a996ccefa41ddcad6adf8cedcf509b6921ad32e016"
   let rev_assur = "b6215f23efaf518165e89aa91c6f1a3c41ee731a77bca76cc6ce7036a6ec54cc"

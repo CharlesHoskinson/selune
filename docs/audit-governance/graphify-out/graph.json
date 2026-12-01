@@ -228,7 +228,7 @@
       "contributor": "audit-governance-corpus",
       "file_type": "rationale",
       "norm_label": "decision protocol vs task/scale mismatch",
-      "rationale": "Single-agent outperforms poorly matched MAD on CUAD legal reasoning (83.4% vs 80.6% GPT-5-mini); judge gains diminish on stronger models unless selectively applied.",
+      "rationale": "Single-agent outperforms poorly matched MAD on CUAD legal reasoning (83.4% vs 80.6% on smaller baseline models); judge gains diminish on stronger models unless selectively applied.",
       "source_file": "arxiv-2611.39096-stance-entropy-judge-evaluation.md",
       "source_location": "§1 & §4.1-4.3 (lines 35-38, 167-233)",
       "source_url": "https://arxiv.org/html/2611.39096v1"
@@ -861,7 +861,7 @@
       "contributor": "audit-governance-corpus",
       "file_type": "concept",
       "norm_label": "frontier agent security recall variance (32.5%-78.1%)",
-      "rationale": "Across 8 frontier models, recall spans 32.5% (MiniMax M3) to 78.1% (Grok 4.6), GPT-6 sol 76.2%, GLM 5.3 74.7%, Opus 5.5 74.0%; oracle union reaches 91.3% (242/265), leaving 23 correlated unfound targets.",
+      "rationale": "Across 8 frontier models, recall spans 32.5% to 78.1% (with top systems clustered at 74.0%-78.1%); oracle union reaches 91.3% (242/265), leaving 23 correlated unfound targets.",
       "source_file": "arxiv-2610.33509-secprbench-agentic-code-review.md",
       "source_location": "§5.1 Table 2 (lines 314-361)",
       "source_url": "https://arxiv.org/html/2610.33509v2"
@@ -925,7 +925,7 @@
       "contributor": "audit-governance-corpus",
       "file_type": "concept",
       "norm_label": "security harness recall asymmetry (-8.3 vs +7.7 pts)",
-      "rationale": "Codex Security static plugin drops recall by 8.3 pts via abstention at 5x cost; Anthropic Defending Code raises recall by 7.7 pts (catching all 10 concurrency bugs) at ~10x cost and higher report volume.",
+      "rationale": "A conservative static security plugin drops recall by 8.3 pts via abstention at 5x cost; an aggressive security defense harness raises recall by 7.7 pts (catching all 10 concurrency bugs) at ~10x cost and higher report volume.",
       "source_file": "arxiv-2610.33509-secprbench-agentic-code-review.md",
       "source_location": "§5.3 (lines 372-379)",
       "source_url": "https://arxiv.org/html/2610.33509v2"
@@ -2862,7 +2862,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.75,
       "source_file": "arxiv-2610.33509-secprbench-agentic-code-review.md",
-      "source_location": "§5.3 vs 2611.39096 §4: wrapper/protocol choice can degrade performance (-8.3 pts Codex Security abstention) if miscalibrated to task risk",
+      "source_location": "§5.3 vs 2611.39096 §4: wrapper/protocol choice can degrade performance (-8.3 pts static-plugin abstention) if miscalibrated to task risk",
       "weight": 0.75
     },
     {

@@ -2,7 +2,7 @@ mars 1.0
 module SeluneCardanoConway version 0.3.0
 source drwatt "requirements.json"
 lean-import CardanoConwayProofs from "../../../spec/cardano_conway_proofs.lean" sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "4e37c355310ba3710692b49b15cfe35dcf718dc5e38c6d8326d8436e3dd64fe3"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "9c384e81133d69b32be2d38e8024ea8a940cbf7f804830590380228fb3c2f5f4"
 
 constants ConwayLeanNumerals:
   math 0, 1, 2, 3, 7, 42, 61, 63
@@ -822,7 +822,7 @@ requirement Clg007Cip49ScriptHookReplay:
   owner "cardano vm"
   role gap
   code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "eval_script_hook"
-  code_pin "../../../libs/cardano_ledger/types.mbt" sha256 "114a3e7bc754fc50a782a968945cdf8eb5466b85ba66d4f37eb54fa7b91e7ed6" symbol "real_cip49_verifier"
+  code_pin "../../../libs/cardano_ledger/types.mbt" sha256 "0acbd936086945564b7ec4f824964aa6985d877f8550dc1a1506ffb39b752b88" symbol "real_cip49_verifier"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
