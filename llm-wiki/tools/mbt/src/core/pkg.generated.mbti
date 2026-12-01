@@ -41,6 +41,8 @@ pub fn contrast_ratio(String, String) -> Double?
 
 pub fn count_non_overlapping(String, String) -> Int32
 
+pub fn elapsed_iso_seconds(String, String) -> Int64?
+
 pub fn eval_prediction(SimPrediction, Double) -> Bool
 
 pub fn extract_index_section_links(String) -> Array[String]

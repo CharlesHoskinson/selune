@@ -2577,7 +2577,13 @@ fn run_sim_observe_due(
       }
       let win_mins = win_sec / 60L
       let end_dt = @core.SimDateTime::from_epoch_seconds(base_ts_sec + win_sec)
-      let elapsed_sec = now.to_epoch_seconds() - base_ts_sec
+      let elapsed_sec = if is_recheck {
+        @core.elapsed_iso_seconds(now.format(), ev_win.last_counted_at).unwrap_or(
+          now.to_epoch_seconds() - base_ts_sec,
+        )
+      } else {
+        now.to_epoch_seconds() - base_ts_sec
+      }
       let elapsed_i32 = @core.clamp_elapsed_against_window(
         elapsed_sec,
         win_sec,
@@ -2780,7 +2786,7 @@ fn run_sim_recheck(
   now_override? : String? = None,
 ) -> Int {
   // S4: Validate caller-supplied `--at` against wall-clock BEFORE running any collector or dry-run.
-  let (at_stamp, at_sec, written_at, is_bf) = match
+  let (normalized_at, at_sec, written_at, is_bf) = match
     validate_caller_ts(at_raw, backfilled, now_override) {
     Ok(v) => v
     Err(msg) => {
@@ -2788,6 +2794,7 @@ fn run_sim_recheck(
       return 2
     }
   }
+  let at_stamp = at_raw.map(@core.trim).unwrap_or(normalized_at)
   let e = match load_sim_entry_by_id(wiki_root, id) {
     Ok(v) => v
     Err(msg) => {
@@ -2895,9 +2902,9 @@ fn run_sim_recheck(
   let elapsed_i32 = if prev_st == 0 {
     win_i32
   } else {
-    match ev_win.last_counted_ts {
-      Some(prev_ts) =>
-        @core.clamp_elapsed_against_window(at_sec - prev_ts, win_sec, win_i32)
+    match @core.elapsed_iso_seconds(at_stamp, ev_win.last_counted_at) {
+      Some(elapsed) =>
+        @core.clamp_elapsed_against_window(elapsed, win_sec, win_i32)
       None => 0
     }
   }

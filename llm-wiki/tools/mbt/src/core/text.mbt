@@ -668,10 +668,9 @@ pub fn parse_iso_dt(raw : String) -> SimDateTime? {
 
 ///|
 /// Parse an ISO-8601 timestamp (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SSZ`,
-/// optional fractional seconds, and optional `Z` or `±HH:MM` timezone offset) into UTC epoch seconds.
-/// Naive timestamps without a timezone suffix are treated as civil UTC (offset 0) so
-/// elapsed differences between two local timestamps are exact.
-pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
+/// optional fractional seconds, and optional `Z` or `±HH:MM` timezone offset).
+/// Naive timestamps are treated as UTC. Trailing zeros are removed so fractions sort as strings.
+fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
   let mut s = replace_all(trim(raw), " ", "T")
   if s.length() < 10 {
     return None
@@ -696,7 +695,7 @@ pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
   }
   let base_days = days_from_civil(year, month, day)
   if s.length() == 10 {
-    return Some(base_days * 86400L)
+    return Some((base_days * 86400L, ""))
   }
   if s.code_unit_at(10).to_int() != 84 {
     return None
@@ -765,6 +764,7 @@ pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
     return None
   }
   let mut second = 0
+  let mut fraction = ""
   if s.length() > 16 {
     if s.code_unit_at(16).to_int() != 58 || s.length() < 19 {
       return None
@@ -787,15 +787,37 @@ pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
           return None
         }
       }
+      let mut end = s.length()
+      while end > 20 && s.code_unit_at(end - 1).to_int() == 48 {
+        end = end - 1
+      }
+      fraction = slice(s, 20, end)
     }
   }
-  Some(
+  Some((
     base_days * 86400L +
     hour.to_int64() * 3600L +
     minute.to_int64() * 60L +
     second.to_int64() -
     tz_offset_sec,
-  )
+    fraction,
+  ))
+}
+
+///|
+/// Parse ISO-8601 into whole UTC epoch seconds.
+pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
+  parse_iso_epoch_parts(raw).map(fn(parts) { parts.0 })
+}
+
+///|
+/// Whole elapsed seconds, rounded down so a partially elapsed second cannot close a window.
+pub fn elapsed_iso_seconds(end : String, start : String) -> Int64? {
+  match (parse_iso_epoch_parts(end), parse_iso_epoch_parts(start)) {
+    (Some((end_sec, end_frac)), Some((start_sec, start_frac))) =>
+      Some(end_sec - start_sec - (if end_frac < start_frac { 1L } else { 0L }))
+    _ => None
+  }
 }
 
 ///|

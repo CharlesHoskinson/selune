@@ -1022,23 +1022,22 @@ pub fn SimAttempt::insert_recheck(self : SimAttempt, val : String) -> Unit {
 ///|
 /// Collect all chronological observations (`observed` + all `recheck` lines) on this attempt.
 pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
-  let tagged : Array[(Int64, Int, SimObservation)] = []
+  let tagged : Array[(Int64, String, Int, SimObservation)] = []
   let mut idx = 0
   if !self.is_pending() {
     let obs = self.observed()
     let cols = split_by_str(obs, " | ")
     let at = if cols.length() > 0 { trim(cols[0]) } else { "" }
     let verdict = if cols.length() > 1 { trim(cols[1]) } else { "unknown" }
-    let ts = parse_iso_epoch_sec(at)
-    let key_ts = match ts {
-      Some(t) => t
-      None => 9223372036854775807L
-    }
+    let parts = parse_iso_epoch_parts(at)
+    let (key_ts, fraction) = parts.unwrap_or((9223372036854775807L, ""))
+    let ts = parts.map(fn(parts) { parts.0 })
     let src_raw = extract_obs_src_raw(obs)
     let src_path = extract_src_path(src_raw)
     tagged.push(
       (
         key_ts,
+        fraction,
         idx,
         {
           kind: "observed",
@@ -1061,11 +1060,9 @@ pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
       continue
     }
     let rc = parse_recheck_value(r)
-    let ts = parse_iso_epoch_sec(rc.at)
-    let key_ts = match ts {
-      Some(t) => t
-      None => 9223372036854775807L
-    }
+    let parts = parse_iso_epoch_parts(rc.at)
+    let (key_ts, fraction) = parts.unwrap_or((9223372036854775807L, ""))
+    let ts = parts.map(fn(parts) { parts.0 })
     let rec_st : Int? = if index_of(r, "streak=", 0) >= 0 {
       Some(rc.streak)
     } else {
@@ -1074,6 +1071,7 @@ pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
     tagged.push(
       (
         key_ts,
+        fraction,
         idx,
         {
           kind: "recheck",
@@ -1094,13 +1092,15 @@ pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
   tagged.sort_by(fn(a, b) {
     if a.0 != b.0 {
       a.0.compare(b.0)
-    } else {
+    } else if a.1 != b.1 {
       a.1.compare(b.1)
+    } else {
+      a.2.compare(b.2)
     }
   })
   let out : Array[SimObservation] = []
   for item in tagged {
-    out.push(item.2)
+    out.push(item.3)
   }
   out
 }
@@ -1164,10 +1164,9 @@ pub fn SimAttempt::evaluate_windows_filtered(
         last_counted_ts = obs.epoch_sec
         last_counted_at = obs.at
       } else {
-        let elapsed_i32 = match (last_counted_ts, obs.epoch_sec) {
-          (Some(prev_ts), Some(curr_ts)) =>
-            clamp_elapsed_against_window(curr_ts - prev_ts, win_sec, win_i32)
-          _ => 0
+        let elapsed_i32 = match elapsed_iso_seconds(obs.at, last_counted_at) {
+          Some(elapsed) => clamp_elapsed_against_window(elapsed, win_sec, win_i32)
+          None => 0
         }
         let next_st = @proofs.sim_next_streak_windowed(
           safe_st,
@@ -1202,8 +1201,16 @@ pub fn SimAttempt::evaluate_windows_filtered(
       last_counted_at = ""
     }
   }
-  let next_eligible_at = match last_counted_ts {
-    Some(ts) => SimDateTime::from_epoch_seconds(ts + win_sec).format()
+  let next_eligible_at = match parse_iso_epoch_parts(last_counted_at) {
+    Some((ts, fraction)) => {
+      let deadline = ts + win_sec
+      let minute = SimDateTime::from_epoch_seconds(deadline)
+      if fraction.length() == 0 && minute.to_epoch_seconds() == deadline {
+        minute.format()
+      } else {
+        minute.add_minutes(1L).format()
+      }
+    }
     None => ""
   }
   {
@@ -1239,13 +1246,13 @@ pub fn SimAttempt::recheck_expected_streaks(
   let obs_list = self.observations()
   let out : Array[(SimObservation, Int, Bool)] = []
   let mut streak = 0
-  let mut last_counted_ts : Int64? = None
+  let mut last_counted_at = ""
   for obs in obs_list {
     let accepted = accept_obs(obs)
     if !accepted {
       if obs.verdict == "missed" {
         streak = 0
-        last_counted_ts = None
+        last_counted_at = ""
       }
       if obs.kind == "recheck" {
         out.push((obs, streak, false))
@@ -1262,12 +1269,11 @@ pub fn SimAttempt::recheck_expected_streaks(
     if obs.verdict == "met" {
       if streak == 0 {
         streak = @proofs.sim_next_streak_windowed(0, true, win_i32, win_i32)
-        last_counted_ts = obs.epoch_sec
+        last_counted_at = obs.at
       } else {
-        let elapsed_i32 = match (last_counted_ts, obs.epoch_sec) {
-          (Some(prev_ts), Some(curr_ts)) =>
-            clamp_elapsed_against_window(curr_ts - prev_ts, win_sec, win_i32)
-          _ => 0
+        let elapsed_i32 = match elapsed_iso_seconds(obs.at, last_counted_at) {
+          Some(elapsed) => clamp_elapsed_against_window(elapsed, win_sec, win_i32)
+          None => 0
         }
         let next_st = @proofs.sim_next_streak_windowed(
           safe_st,
@@ -1277,12 +1283,12 @@ pub fn SimAttempt::recheck_expected_streaks(
         )
         if next_st > streak {
           streak = next_st
-          last_counted_ts = obs.epoch_sec
+          last_counted_at = obs.at
         }
       }
     } else {
       streak = @proofs.sim_next_streak_windowed(safe_st, false, 0, win_i32)
-      last_counted_ts = None
+      last_counted_at = ""
     }
     if obs.kind == "recheck" {
       out.push((obs, streak, true))
