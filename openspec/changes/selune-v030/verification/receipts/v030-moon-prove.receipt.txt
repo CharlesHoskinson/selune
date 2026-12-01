@@ -1,16 +1,16 @@
 RECEIPT selune-v0.3.0-moon-prove
-COMMIT c4d5bf5ba84b73b22159a7bf0e137132277302d8
-TREE e44e433c4841b46a1e6d869ac4e63f017c9e7994
+COMMIT 2beab4419b4473e259750e678391454d892f9efe
+TREE 85a5390defd2ce1df139c389faafd0c3e592c6c4
 GIT_DIRTY false
-TIMESTAMP_UTC 2026-11-30T23:35:52Z
---- libs/ramdisk/proofs (default prelude -> JSON ProofReceipt + Policy) ---
-libs/ramdisk/proofs [default]: ok proved_goals=33 receipt_digest=4229349fe8845fe71f2443a6a100d8e962d3313fc31d0be886fbb0c8ce9f31bb
---- libs/ramdisk/proofs (machine-int prelude -> JSON ProofReceipt + Policy) ---
-libs/ramdisk/proofs [machine-int]: ok proved_goals=33 receipt_digest=37b2a65d200ff62844ace2cad875c15066312e42837d45eefa6ac01642bdcd37
---- proofs/crypto (default prelude -> JSON ProofReceipt + Policy) ---
-proofs/crypto [default]: ok proved_goals=15 receipt_digest=0a27ec96872421548b9f7777a8ab34e9e14f1eb16442e8c725055fdbeb952e0d
---- proofs/crypto (machine-int prelude -> JSON ProofReceipt + Policy) ---
-proofs/crypto [machine-int]: ok proved_goals=15 receipt_digest=2dcf8586ad09000c84375958f99f0e90a064bc8121b6537330589ba9bbc548c1
---- negative control: default receipt rejected by machine-int policy ---
-negative-control exit=1: {"ok":false,"receipt_digest":"0a27ec96872421548b9f7777a8ab34e9e14f1eb16442e8c725055fdbeb952e0d","proved_goal_count":15,"retained_outcomes":[{"goal_id":"widening_adc_limb26'vc","verdict":"proved"},{"goal_id":"widening_sbb_limb26'vc","verdict":"proved"},{"goal_id":"widening_mac_limb26'vc","verdict":"proved"},{"goal_id":"reduce_limb26_carry_bound'vc","verdict":"proved"},{"goal_id":"widening_adc_u32_in_u64'vc","verdict":"proved"},{"goal_id":"charge_gas_exact'vc","verdict":"proved"},{"goal_id":"admit_gas_step'vc","verdict":"proved"},{"goal_id":"admit_weighted_credit'vc","verdict":"proved"},{"goal_id":"release_weighted_credit'vc","verdict":"proved"},{"goal_id":"admit_canonical_frame_budget'vc","verdict":"proved"},{"goal_id":"advance_ticket_fence'vc","verdict":"proved"},{"goal_id":"check_ticket_fence'vc","verdict":"proved"},{"goal_id":"stale_ticket_rejected_after_advance'vc","verdict":"proved"},{"goal_id":"ticket_fence_chain_strict'vc","verdict":"proved"},{"goal_id":"admit_ordered_cursor_commit'vc","verdict":"proved"}],"rejections":[{"code":"PreludePolicyMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"receipt prelude default-unbounded rejected under required policy machine-int"},{"code":"PreludeDigestMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"prelude digest missing, unpinned, or mismatched against policy"},{"code":"PreludeDigestMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"default unbounded prelude digest cannot masquerade as machine-int evidence"}]}
+TIMESTAMP_UTC 2026-12-01T01:12:43Z
+--- libs/ramdisk/proofs (default prelude -> independent --derive-policy + --emit-receipt) ---
+libs/ramdisk/proofs [default]: ok proved_goals=33 receipt_digest=6f6d8b221a890c42275c2ff264ca927cd4cef59cab2626054736d46767bb1e5d
+--- libs/ramdisk/proofs (machine-int prelude -> independent --derive-policy + --emit-receipt, 63/63 leaf VCs!) ---
+libs/ramdisk/proofs [machine-int]: ok proved_goals=63 receipt_digest=fa4964a0bf6cd2df4c7c1ec1fb938437963777b01dde65a85b5c13bd260cdaa9
+--- proofs/crypto (default prelude -> independent --derive-policy + --emit-receipt) ---
+proofs/crypto [default]: ok proved_goals=15 receipt_digest=f108ba0bd06e2df5d9faef540414bed18850d60a13b3f57dfd296de19a983c3a
+--- proofs/crypto (machine-int prelude -> independent --derive-policy + --emit-receipt) ---
+proofs/crypto [machine-int]: ok proved_goals=15 receipt_digest=490e6e4dbb4418bfa90933cedfe7df4cc9b5282b5b7e88451fe750c849274b29
+--- negative control: default receipt rejected by independently derived machine-int policy ---
+negative-control exit=1: {"ok":false,"receipt_digest":"f108ba0bd06e2df5d9faef540414bed18850d60a13b3f57dfd296de19a983c3a","proved_goal_count":15,"retained_outcomes":[{"goal_id":"widening_adc_limb26'vc","verdict":"proved"},{"goal_id":"widening_sbb_limb26'vc","verdict":"proved"},{"goal_id":"widening_mac_limb26'vc","verdict":"proved"},{"goal_id":"reduce_limb26_carry_bound'vc","verdict":"proved"},{"goal_id":"widening_adc_u32_in_u64'vc","verdict":"proved"},{"goal_id":"charge_gas_exact'vc","verdict":"proved"},{"goal_id":"admit_gas_step'vc","verdict":"proved"},{"goal_id":"admit_weighted_credit'vc","verdict":"proved"},{"goal_id":"release_weighted_credit'vc","verdict":"proved"},{"goal_id":"admit_canonical_frame_budget'vc","verdict":"proved"},{"goal_id":"advance_ticket_fence'vc","verdict":"proved"},{"goal_id":"check_ticket_fence'vc","verdict":"proved"},{"goal_id":"stale_ticket_rejected_after_advance'vc","verdict":"proved"},{"goal_id":"ticket_fence_chain_strict'vc","verdict":"proved"},{"goal_id":"admit_ordered_cursor_commit'vc","verdict":"proved"}],"rejections":[{"code":"PreludePolicyMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"receipt prelude default-unbounded rejected under required policy machine-int"},{"code":"PreludeDigestMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"prelude digest missing, unpinned, or mismatched against policy"},{"code":"PreludeDigestMismatch","subject":"hoskinson/selune_crypto_proofs","retained_verdict":null,"message":"default unbounded prelude digest cannot masquerade as machine-int evidence"}]}
 VERDICT PASS

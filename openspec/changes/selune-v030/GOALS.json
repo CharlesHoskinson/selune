@@ -2,8 +2,8 @@
   "schema_version": 1,
   "program": "Selune v0.3.0",
   "spec_archive_sha256": "d338550b9836b639c6ef7cd91b687a3d77a826e1ed041a8baaf2c70a06821f8f",
-  "impl_commit": "c4d5bf5ba84b73b22159a7bf0e137132277302d8",
-  "impl_tree": "e44e433c4841b46a1e6d869ac4e63f017c9e7994",
+  "impl_commit": "2beab4419b4473e259750e678391454d892f9efe",
+  "impl_tree": "85a5390defd2ce1df139c389faafd0c3e592c6c4",
   "kg_workspace": "ws-selune-v030",
   "research_kg_workspace": "ws-selune-crypto",
   "ram_plan_stage": "/mnt/ai-scratch/workspaces/selune-v030-plan",
@@ -46,11 +46,11 @@
       "title": "Two-Family Blinded Review Gates (Codex Sol high + Claude Fable 5.2 high)",
       "status": "in_progress",
       "owner": "audit:sol+fable-5-2",
-      "checklist": ["audit-sol-r1", "audit-fable-r1", "remediation-34-blockers", "audit-sol-r2", "audit-fable-r2"]
+      "checklist": ["audit-sol-r1", "audit-fable-r1", "remediation-r1", "audit-sol-r2", "audit-fable-r2", "remediation-r2", "audit-sol-r3", "audit-fable-r3"]
     },
     {
       "id": "G4",
-      "title": "Integrated Acceptance, Measured Receipts, JSON ProofReceipts & Dreamscape KG Gen 4",
+      "title": "Integrated Acceptance, Measured Receipts, Independent JSON ProofReceipts & Dreamscape KG Gen 5",
       "status": "in_progress",
       "owner": "cell-00",
       "checklist": ["6.1", "6.2", "6.3"]
