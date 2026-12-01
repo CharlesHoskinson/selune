@@ -8,9 +8,20 @@ fn assert_conformance_ok(
   expected_cpu : Int64,
   expected_mem : Int64,
 ) -> Unit raise {
-  let res = match @cek.eval_uplc_text(src, budget=@cek.ExBudget::unlimited()) {
+  let res = match
+    @cek.eval_uplc_text(
+      src,
+      budget=@cek.ExBudget::unlimited(),
+      restricting=false,
+    ) {
     Ok(r) => r
-    Err(e) => abort("unexpected CEK failure for conformance case: " + expected_term + " (" + @cek.pretty_term(Error) + "): " + e_desc(e))
+    Err(e) =>
+      fail(
+        "unexpected CEK failure for conformance case: " +
+        expected_term +
+        ": " +
+        e_desc(e),
+      )
   }
   assert_eq(@cek.pretty_term(res.term), expected_term)
   assert_eq(res.budget_spent.cpu, expected_cpu)
@@ -38,7 +49,12 @@ fn e_desc(e : @cek.CekError) -> String {
 
 ///|
 fn assert_conformance_eval_fail(src : String) -> Unit raise {
-  match @cek.eval_uplc_text(src, budget=@cek.ExBudget::unlimited()) {
+  match
+    @cek.eval_uplc_text(
+      src,
+      budget=@cek.ExBudget::unlimited(),
+      restricting=false,
+    ) {
     Ok(r) => fail("expected evaluation failure, got: " + @cek.pretty_term(r.term))
     Err(ParseError(m)) => fail("expected evaluation failure, got parse error: " + m)
     Err(_) => ()

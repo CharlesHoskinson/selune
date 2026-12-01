@@ -129,6 +129,17 @@ fn named_escape_byte(name : String) -> Int? {
 }
 
 ///|
+fn push_unicode_scalar(raw : Array[Byte], cp : Int) -> Bool {
+  if cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) {
+    return false
+  }
+  for eb in @utf8.encode(Int::unsafe_to_char(cp).to_string()) {
+    raw.push(eb)
+  }
+  true
+}
+
+///|
 fn Lexer::read_string(self : Lexer) -> TokenKind {
   let raw : Array[Byte] = []
   let n = self.bytes.length()
@@ -152,6 +163,7 @@ fn Lexer::read_string(self : Lexer) -> TokenKind {
       match esc {
         92 => raw.push((92).to_byte())
         34 => raw.push((34).to_byte())
+        39 => raw.push((39).to_byte())
         110 => raw.push((10).to_byte())
         116 => raw.push((9).to_byte())
         114 => raw.push((13).to_byte())
@@ -163,39 +175,41 @@ fn Lexer::read_string(self : Lexer) -> TokenKind {
         120 => {
           let mut val = 0
           let mut count = 0
-          while self.pos < n && count < 2 {
+          while self.pos < n {
             match hex_nibble(self.bytes[self.pos].to_int() & 0xff) {
               Some(d) => {
                 val = (val << 4) | d
+                if val > 0x10ffff {
+                  return LexError("\\x escape exceeds Unicode scalar range")
+                }
                 self.pos = self.pos + 1
                 count = count + 1
               }
               None => break
             }
           }
-          if count == 0 {
+          if count == 0 || !push_unicode_scalar(raw, val) {
             return LexError("invalid \\x escape in string literal")
           }
-          raw.push(val.to_byte())
         }
         111 => {
           let mut val = 0
           let mut count = 0
-          while self.pos < n && count < 3 {
+          while self.pos < n {
             let ob = self.bytes[self.pos].to_int() & 0xff
             if ob >= 48 && ob <= 55 {
               val = (val << 3) | (ob - 48)
+              if val > 0x10ffff {
+                return LexError("\\o escape exceeds Unicode scalar range")
+              }
               self.pos = self.pos + 1
               count = count + 1
             } else {
               break
             }
           }
-          if count == 0 {
+          if count == 0 || !push_unicode_scalar(raw, val) {
             return LexError("invalid \\o escape in string literal")
-          }
-          for eb in @utf8.encode(Int::unsafe_to_char(val).to_string()) {
-            raw.push(eb)
           }
         }
         117 => {
@@ -211,11 +225,8 @@ fn Lexer::read_string(self : Lexer) -> TokenKind {
               None => break
             }
           }
-          if count == 0 {
+          if count == 0 || !push_unicode_scalar(raw, val) {
             return LexError("invalid \\u escape in string literal")
-          }
-          for eb in @utf8.encode(Int::unsafe_to_char(val).to_string()) {
-            raw.push(eb)
           }
         }
         _ =>
@@ -223,26 +234,40 @@ fn Lexer::read_string(self : Lexer) -> TokenKind {
             let mut cp = esc - 48
             while self.pos < n && is_digit(self.bytes[self.pos].to_int() & 0xff) {
               cp = cp * 10 + ((self.bytes[self.pos].to_int() & 0xff) - 48)
+              if cp > 0x10ffff {
+                return LexError("decimal escape exceeds Unicode scalar range")
+              }
               self.pos = self.pos + 1
             }
-            for eb in @utf8.encode(Int::unsafe_to_char(cp).to_string()) {
-              raw.push(eb)
+            if !push_unicode_scalar(raw, cp) {
+              return LexError("invalid decimal escape in string literal")
             }
           } else if is_alpha(esc) {
-            let nb = StringBuilder()
-            nb.write_char(Int::unsafe_to_char(esc))
-            while self.pos < n && is_alpha(self.bytes[self.pos].to_int() & 0xff) {
-              nb.write_char(
-                Int::unsafe_to_char(self.bytes[self.pos].to_int() & 0xff),
-              )
-              self.pos = self.pos + 1
+            let start = self.pos - 1
+            let mut matched : (Int, Int)? = None
+            if start + 3 <= n {
+              match
+                named_escape_byte(bytes_slice_to_ascii(self.bytes, start, start + 3)) {
+                Some(code) => matched = Some((code, 2))
+                None => ()
+              }
             }
-            match named_escape_byte(nb.to_string()) {
-              Some(code) => raw.push(code.to_byte())
+            if matched is None && start + 2 <= n {
+              match
+                named_escape_byte(bytes_slice_to_ascii(self.bytes, start, start + 2)) {
+                Some(code) => matched = Some((code, 1))
+                None => ()
+              }
+            }
+            match matched {
+              Some((code, extra)) => {
+                self.pos = self.pos + extra
+                raw.push(code.to_byte())
+              }
               None => return LexError("unknown named escape in string literal")
             }
           } else {
-            raw.push(esc.to_byte())
+            return LexError("unknown escape sequence in string literal")
           }
       }
     } else {
@@ -330,11 +355,15 @@ fn Lexer::next_token(self : Lexer) -> TokenKind {
 }
 
 ///|
+let k_max_parse_depth : Int = 2048
+
+///|
 priv struct Parser {
   lexer : Lexer
   mut cur : TokenKind
   scopes : Array[String]
   mut version : Version
+  mut depth : Int
 }
 
 ///|
@@ -343,8 +372,22 @@ fn Parser::advance(self : Parser) -> Unit {
 }
 
 ///|
+fn Parser::enter_depth(self : Parser) -> Unit raise CodecErr {
+  if self.depth >= k_max_parse_depth {
+    codec_err("UPLC parser recursion depth exceeds limit")
+  }
+  self.depth = self.depth + 1
+}
+
+///|
+fn Parser::leave_depth(self : Parser) -> Unit {
+  self.depth = self.depth - 1
+}
+
+///|
 fn Parser::is_before_v1_1_0(self : Parser) -> Bool {
-  self.version.major < 2U && self.version.minor < 1U
+  self.version.major < 1U ||
+  (self.version.major == 1U && self.version.minor < 1U)
 }
 
 ///|
@@ -549,7 +592,9 @@ fn[T] Parser::parse_bracket_seq(
 
 ///|
 fn Parser::parse_type(self : Parser) -> PlutusType raise CodecErr {
-  match self.cur {
+  self.enter_depth()
+  errdefer self.leave_depth()
+  let res = match self.cur {
     LexError(e) => codec_err(e)
     Ident(name) => {
       self.advance()
@@ -584,11 +629,15 @@ fn Parser::parse_type(self : Parser) -> PlutusType raise CodecErr {
     }
     _ => codec_err("expected UPLC type")
   }
+  self.depth = self.depth - 1
+  res
 }
 
 ///|
 fn Parser::parse_plutus_data(self : Parser) -> PlutusData raise CodecErr {
-  match self.expect_ident() {
+  self.enter_depth()
+  errdefer self.leave_depth()
+  let res = match self.expect_ident() {
     "I" => PlutusData::I(parse_decimal_bigint(self.expect_number()))
     "B" => PlutusData::B(self.expect_bytestring())
     "List" => PlutusData::List(self.parse_bracket_seq(Parser::parse_plutus_data))
@@ -610,6 +659,8 @@ fn Parser::parse_plutus_data(self : Parser) -> PlutusData raise CodecErr {
     }
     kw => codec_err("expected PlutusData constructor, got: " + kw)
   }
+  self.depth = self.depth - 1
+  res
 }
 
 ///|
@@ -656,7 +707,9 @@ fn Parser::parse_constant_of_type(
   self : Parser,
   typ : PlutusType,
 ) -> Constant raise CodecErr {
-  match typ {
+  self.enter_depth()
+  errdefer self.leave_depth()
+  let res = match typ {
     Integer => Constant::Integer(parse_decimal_bigint(self.expect_number()))
     ByteString => Constant::ByteString(self.expect_bytestring())
     String =>
@@ -718,11 +771,15 @@ fn Parser::parse_constant_of_type(
     Bls12_381_G1_Element | Bls12_381_G2_Element | Bls12_381_MlResult =>
       codec_err("BLS12-381 literal constants are unsupported")
   }
+  self.depth = self.depth - 1
+  res
 }
 
 ///|
 fn Parser::parse_term(self : Parser) -> Term raise CodecErr {
-  match self.cur {
+  self.enter_depth()
+  errdefer self.leave_depth()
+  let res = match self.cur {
     LexError(e) => codec_err(e)
     LParen => self.parse_paren_term()
     LBracket => self.parse_apply()
@@ -735,6 +792,8 @@ fn Parser::parse_term(self : Parser) -> Term raise CodecErr {
     }
     _ => codec_err("expected UPLC term")
   }
+  self.depth = self.depth - 1
+  res
 }
 
 ///|
@@ -820,6 +879,7 @@ fn parse_uplc_program_raising(src : String) -> Program raise CodecErr {
     cur: Eof,
     scopes: [],
     version: Version::v1_0_0(),
+    depth: 0,
   }
   p.advance()
   p.expect_lparen()
@@ -980,85 +1040,45 @@ fn write_plutus_data(sb : StringBuilder, d : PlutusData) -> Unit {
 }
 
 ///|
-fn write_constant_inner(sb : StringBuilder, c : Constant) -> Unit {
+fn write_constant_value(sb : StringBuilder, c : Constant) -> Unit {
   match c {
-    Data(d) => write_plutus_data(sb, d)
-    _ => write_constant(sb, c)
-  }
-}
-
-///|
-fn write_constant(sb : StringBuilder, c : Constant) -> Unit {
-  match c {
-    Integer(n) => {
-      sb.write_string("integer ")
-      sb.write_string(n.to_string())
-    }
+    Integer(n) => sb.write_string(n.to_string())
     ByteString(bs) => {
-      sb.write_string("bytestring #")
+      sb.write_string("#")
       write_hex_bytes(sb, bs)
     }
     String(s) => {
-      sb.write_string("string \"")
+      sb.write_string("\"")
       write_escaped_string_unicode(sb, s)
       sb.write_string("\"")
     }
-    Boolean(b) => {
-      sb.write_string("bool ")
-      sb.write_string(if b { "True" } else { "False" })
-    }
-    Unit => sb.write_string("unit ()")
-    Data(d) => {
-      sb.write_string("data (")
-      write_plutus_data(sb, d)
-      sb.write_string(")")
-    }
-    ProtoList(t, items) => {
-      sb.write_string("(list ")
-      write_plutus_type(sb, t)
-      sb.write_string(") [")
+    Boolean(b) => sb.write_string(if b { "True" } else { "False" })
+    Unit => sb.write_string("()")
+    Data(d) => write_plutus_data(sb, d)
+    ProtoList(_, items) | ProtoArray(_, items) => {
+      sb.write_string("[")
       for i = 0; i < items.length(); i = i + 1 {
         if i > 0 {
           sb.write_string(", ")
         }
-        write_constant_inner(sb, items[i])
+        write_constant_value(sb, items[i])
       }
       sb.write_string("]")
     }
-    ProtoArray(t, items) => {
-      sb.write_string("(array ")
-      write_plutus_type(sb, t)
-      sb.write_string(") [")
-      for i = 0; i < items.length(); i = i + 1 {
-        if i > 0 {
-          sb.write_string(", ")
-        }
-        write_constant_inner(sb, items[i])
-      }
-      sb.write_string("]")
-    }
-    ProtoPair(fst_t, snd_t, fst, snd) => {
-      sb.write_string("(pair ")
-      write_plutus_type(sb, fst_t)
-      sb.write_string(" ")
-      write_plutus_type(sb, snd_t)
-      sb.write_string(") (")
-      write_constant_inner(sb, fst)
+    ProtoPair(_, _, fst, snd) => {
+      sb.write_string("(")
+      write_constant_value(sb, fst)
       sb.write_string(", ")
-      write_constant_inner(sb, snd)
+      write_constant_value(sb, snd)
       sb.write_string(")")
     }
-    Bls12_381_G1_Element(bs) => {
-      sb.write_string("bls12_381_G1_element 0x")
+    Bls12_381_G1_Element(bs) | Bls12_381_G2_Element(bs) => {
+      sb.write_string("0x")
       write_hex_bytes(sb, bs)
     }
-    Bls12_381_G2_Element(bs) => {
-      sb.write_string("bls12_381_G2_element 0x")
-      write_hex_bytes(sb, bs)
-    }
-    Bls12_381_MlResult(_) => sb.write_string("bls12_381_mlresult ...")
+    Bls12_381_MlResult(_) => sb.write_string("...")
     Value(v) => {
-      sb.write_string("value [")
+      sb.write_string("[")
       for ci = 0; ci < v.entries.length(); ci = ci + 1 {
         if ci > 0 {
           sb.write_string(", ")
@@ -1086,32 +1106,52 @@ fn write_constant(sb : StringBuilder, c : Constant) -> Unit {
 }
 
 ///|
-fn write_term(sb : StringBuilder, term : Term) -> Unit {
-  match term {
-    Var(idx) => {
-      sb.write_string("i")
-      sb.write_string(idx.to_string())
+fn write_constant(sb : StringBuilder, c : Constant) -> Unit {
+  write_plutus_type(sb, c.type_of())
+  sb.write_string(" ")
+  match c {
+    Data(d) => {
+      sb.write_string("(")
+      write_plutus_data(sb, d)
+      sb.write_string(")")
     }
+    _ => write_constant_value(sb, c)
+  }
+}
+
+///|
+fn write_term_at(sb : StringBuilder, term : Term, depth : Int) -> Unit {
+  match term {
+    Var(idx) =>
+      if idx >= 1 && idx <= depth {
+        sb.write_string("x")
+        sb.write_string((depth - idx).to_string())
+      } else {
+        sb.write_string("free_")
+        sb.write_string(idx.to_string())
+      }
     Lambda(body) => {
-      sb.write_string("(lam i0 ")
-      write_term(sb, body)
+      sb.write_string("(lam x")
+      sb.write_string(depth.to_string())
+      sb.write_string(" ")
+      write_term_at(sb, body, depth + 1)
       sb.write_string(")")
     }
     Apply(f, a) => {
       sb.write_string("[")
-      write_term(sb, f)
+      write_term_at(sb, f, depth)
       sb.write_string(" ")
-      write_term(sb, a)
+      write_term_at(sb, a, depth)
       sb.write_string("]")
     }
     Delay(inner) => {
       sb.write_string("(delay ")
-      write_term(sb, inner)
+      write_term_at(sb, inner, depth)
       sb.write_string(")")
     }
     Force(inner) => {
       sb.write_string("(force ")
-      write_term(sb, inner)
+      write_term_at(sb, inner, depth)
       sb.write_string(")")
     }
     Constr(tag, fields) => {
@@ -1119,16 +1159,16 @@ fn write_term(sb : StringBuilder, term : Term) -> Unit {
       sb.write_string(tag.to_string())
       for f in fields {
         sb.write_string(" ")
-        write_term(sb, f)
+        write_term_at(sb, f, depth)
       }
       sb.write_string(")")
     }
     Case(scrut, branches) => {
       sb.write_string("(case ")
-      write_term(sb, scrut)
+      write_term_at(sb, scrut, depth)
       for b in branches {
         sb.write_string(" ")
-        write_term(sb, b)
+        write_term_at(sb, b, depth)
       }
       sb.write_string(")")
     }
@@ -1144,6 +1184,11 @@ fn write_term(sb : StringBuilder, term : Term) -> Unit {
     }
     Error => sb.write_string("(error)")
   }
+}
+
+///|
+fn write_term(sb : StringBuilder, term : Term) -> Unit {
+  write_term_at(sb, term, 0)
 }
 
 ///|

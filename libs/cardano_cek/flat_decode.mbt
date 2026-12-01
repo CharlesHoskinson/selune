@@ -113,12 +113,19 @@ fn FlatReader::bits(self : FlatReader, n : Int) -> Int raise CodecErr {
 }
 
 ///|
+let k_max_flat_depth : Int = 2048
+
+///|
 fn FlatReader::word(self : FlatReader) -> Int raise CodecErr {
   let mut res = 0
   let mut shift = 0
   while true {
     let b = self.bits(8)
-    res = res | ((b & 0x7f) << shift)
+    let payload = b & 0x7f
+    if shift == 28 && payload > 0x07 {
+      codec_err("FLAT word overflows Int")
+    }
+    res = res | (payload << shift)
     if (b & 0x80) == 0 {
       break
     }
@@ -136,7 +143,11 @@ fn FlatReader::word_uint(self : FlatReader) -> UInt raise CodecErr {
   let mut shift = 0
   while true {
     let b = self.bits(8)
-    res = res | ((b & 0x7f).reinterpret_as_uint() << shift)
+    let payload = b & 0x7f
+    if shift == 28 && payload > 0x0f {
+      codec_err("FLAT uint word overflows UInt")
+    }
+    res = res | (payload.reinterpret_as_uint() << shift)
     if (b & 0x80) == 0 {
       break
     }
@@ -154,7 +165,11 @@ fn FlatReader::word_uint64(self : FlatReader) -> UInt64 raise CodecErr {
   let mut shift = 0
   while true {
     let b = self.bits(8)
-    res = res | ((b & 0x7f).to_uint64() << shift)
+    let payload = b & 0x7f
+    if shift == 63 && payload > 0x01 {
+      codec_err("FLAT uint64 word overflows UInt64")
+    }
+    res = res | (payload.to_uint64() << shift)
     if (b & 0x80) == 0 {
       break
     }
@@ -187,8 +202,14 @@ fn FlatReader::big_word(self : FlatReader) -> BigInt raise CodecErr {
 
 ///|
 fn FlatReader::filler(self : FlatReader) -> Unit raise CodecErr {
-  while !self.bit() {
-
+  let max_zeros = 7 - self.used_bits
+  for _i = 0; _i < max_zeros; _i = _i + 1 {
+    if self.bit() {
+      codec_err("misaligned FLAT filler")
+    }
+  }
+  if !self.bit() {
+    codec_err("invalid FLAT filler: expected terminating 1 bit")
   }
 }
 
@@ -220,7 +241,11 @@ fn FlatReader::bytes(self : FlatReader) -> Bytes raise CodecErr {
 fn parse_flat_type(
   tags : Array[Int],
   idx_ref : Ref[Int],
+  depth : Int,
 ) -> PlutusType raise CodecErr {
+  if depth > k_max_flat_depth {
+    codec_err("FLAT nesting depth exceeds limit")
+  }
   if idx_ref.val >= tags.length() {
     codec_err("truncated FLAT constant type tag list")
   }
@@ -232,10 +257,10 @@ fn parse_flat_type(
     2 => PlutusType::String
     3 => PlutusType::Unit
     4 => PlutusType::Bool
-    5 => PlutusType::List(parse_flat_type(tags, idx_ref))
+    5 => PlutusType::List(parse_flat_type(tags, idx_ref, depth + 1))
     6 => {
-      let fst = parse_flat_type(tags, idx_ref)
-      let snd = parse_flat_type(tags, idx_ref)
+      let fst = parse_flat_type(tags, idx_ref, depth + 1)
+      let snd = parse_flat_type(tags, idx_ref, depth + 1)
       PlutusType::Pair(fst, snd)
     }
     7 => {
@@ -245,9 +270,9 @@ fn parse_flat_type(
       let next_tag = tags[idx_ref.val]
       idx_ref.val = idx_ref.val + 1
       if next_tag == 5 {
-        PlutusType::List(parse_flat_type(tags, idx_ref))
-      } else if next_tag == 10 {
-        PlutusType::Array(parse_flat_type(tags, idx_ref))
+        PlutusType::List(parse_flat_type(tags, idx_ref, depth + 1))
+      } else if next_tag == 12 {
+        PlutusType::Array(parse_flat_type(tags, idx_ref, depth + 1))
       } else if next_tag == 7 {
         if idx_ref.val >= tags.length() {
           codec_err("truncated FLAT nested type application")
@@ -255,8 +280,8 @@ fn parse_flat_type(
         let inner = tags[idx_ref.val]
         idx_ref.val = idx_ref.val + 1
         if inner == 6 {
-          let fst = parse_flat_type(tags, idx_ref)
-          let snd = parse_flat_type(tags, idx_ref)
+          let fst = parse_flat_type(tags, idx_ref, depth + 1)
+          let snd = parse_flat_type(tags, idx_ref, depth + 1)
           PlutusType::Pair(fst, snd)
         } else {
           codec_err("unknown FLAT nested type tag")
@@ -266,6 +291,7 @@ fn parse_flat_type(
       }
     }
     8 => PlutusType::Data
+    13 => PlutusType::Value
     _ => codec_err("unknown FLAT type tag")
   }
 }
@@ -274,19 +300,75 @@ fn parse_flat_type(
 fn decode_flat_constant_items(
   r : FlatReader,
   elem_t : PlutusType,
+  depth : Int,
 ) -> Array[Constant] raise CodecErr {
+  if depth > k_max_flat_depth {
+    codec_err("FLAT nesting depth exceeds limit")
+  }
   let items : Array[Constant] = []
   while r.bit() {
-    items.push(decode_flat_constant_value(r, elem_t))
+    items.push(decode_flat_constant_value(r, elem_t, depth + 1))
   }
   items
+}
+
+///|
+fn decode_flat_value_constant(r : FlatReader) -> LedgerValue raise CodecErr {
+  let entries : Array[LedgerCurrencyEntry] = []
+  let mut prev_ccy : Bytes? = None
+  let mut total_size = 0
+  while r.bit() {
+    let ccy = r.bytes()
+    if ccy.length() > 32 {
+      codec_err("FLAT Value currency exceeds 32 bytes")
+    }
+    match prev_ccy {
+      Some(prev) =>
+        if compare_bytes(prev, ccy) >= 0 {
+          codec_err("FLAT Value currency keys not strictly ascending")
+        }
+      None => ()
+    }
+    prev_ccy = Some(ccy)
+    let toks : Array[LedgerTokenEntry] = []
+    let mut prev_tok : Bytes? = None
+    while r.bit() {
+      let tok = r.bytes()
+      if tok.length() > 32 {
+        codec_err("FLAT Value token name exceeds 32 bytes")
+      }
+      match prev_tok {
+        Some(prev) =>
+          if compare_bytes(prev, tok) >= 0 {
+            codec_err("FLAT Value token keys not strictly ascending")
+          }
+        None => ()
+      }
+      prev_tok = Some(tok)
+      let qty = zigzag_decode(r.big_word())
+      if qty == k_bigint_zero || !is_valid_value_quantity(qty) {
+        codec_err("FLAT Value quantity invalid")
+      }
+      toks.push({ name: tok, quantity: qty })
+    }
+    if toks.length() == 0 {
+      codec_err("FLAT Value empty currency token list")
+    }
+    total_size = total_size + toks.length()
+    entries.push({ currency: ccy, tokens: toks })
+  }
+  { entries, size: total_size }
 }
 
 ///|
 fn decode_flat_constant_value(
   r : FlatReader,
   typ : PlutusType,
+  depth : Int,
 ) -> Constant raise CodecErr {
+  if depth > k_max_flat_depth {
+    codec_err("FLAT nesting depth exceeds limit")
+  }
   match typ {
     Integer => Constant::Integer(zigzag_decode(r.big_word()))
     ByteString => Constant::ByteString(r.bytes())
@@ -295,44 +377,54 @@ fn decode_flat_constant_value(
     Bool => Constant::Boolean(r.bit())
     Data => {
       let cbor_reader : CborReader = { data: r.bytes(), pos: 0 }
-      let pd = decode_cbor_item(cbor_reader)
+      let pd = decode_cbor_item(cbor_reader, 0)
       if cbor_reader.pos != cbor_reader.data.length() {
         codec_err("trailing bytes after PlutusData CBOR")
       }
       Constant::Data(pd)
     }
     List(elem_t) =>
-      Constant::ProtoList(elem_t, decode_flat_constant_items(r, elem_t))
+      Constant::ProtoList(elem_t, decode_flat_constant_items(r, elem_t, depth + 1))
     Array(elem_t) =>
-      Constant::ProtoArray(elem_t, decode_flat_constant_items(r, elem_t))
+      Constant::ProtoArray(elem_t, decode_flat_constant_items(r, elem_t, depth + 1))
     Pair(fst_t, snd_t) => {
-      let fst = decode_flat_constant_value(r, fst_t)
-      let snd = decode_flat_constant_value(r, snd_t)
+      let fst = decode_flat_constant_value(r, fst_t, depth + 1)
+      let snd = decode_flat_constant_value(r, snd_t, depth + 1)
       Constant::ProtoPair(fst_t, snd_t, fst, snd)
     }
+    Value => Constant::Value(decode_flat_value_constant(r))
     _ => codec_err("unsupported FLAT constant type")
   }
 }
 
 ///|
-fn decode_flat_term_list(r : FlatReader) -> Array[Term] raise CodecErr {
+fn decode_flat_term_list(
+  r : FlatReader,
+  depth : Int,
+) -> Array[Term] raise CodecErr {
+  if depth > k_max_flat_depth {
+    codec_err("FLAT nesting depth exceeds limit")
+  }
   let items : Array[Term] = []
   while r.bit() {
-    items.push(decode_flat_term(r))
+    items.push(decode_flat_term(r, depth + 1))
   }
   items
 }
 
 ///|
-fn decode_flat_term(r : FlatReader) -> Term raise CodecErr {
+fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise CodecErr {
+  if depth > k_max_flat_depth {
+    codec_err("FLAT nesting depth exceeds limit")
+  }
   let tag = r.bits(4)
   match tag {
     0 => Term::Var(r.word())
-    1 => Term::Delay(decode_flat_term(r))
-    2 => Term::Lambda(decode_flat_term(r))
+    1 => Term::Delay(decode_flat_term(r, depth + 1))
+    2 => Term::Lambda(decode_flat_term(r, depth + 1))
     3 => {
-      let f = decode_flat_term(r)
-      let a = decode_flat_term(r)
+      let f = decode_flat_term(r, depth + 1)
+      let a = decode_flat_term(r, depth + 1)
       Term::Apply(f, a)
     }
     4 => {
@@ -341,10 +433,13 @@ fn decode_flat_term(r : FlatReader) -> Term raise CodecErr {
         tags.push(r.bits(4))
       }
       let idx_ref : Ref[Int] = { val: 0 }
-      let typ = parse_flat_type(tags, idx_ref)
-      Term::Constant(decode_flat_constant_value(r, typ))
+      let typ = parse_flat_type(tags, idx_ref, 0)
+      if idx_ref.val != tags.length() {
+        codec_err("trailing FLAT constant type tags")
+      }
+      Term::Constant(decode_flat_constant_value(r, typ, 0))
     }
-    5 => Term::Force(decode_flat_term(r))
+    5 => Term::Force(decode_flat_term(r, depth + 1))
     6 => Term::Error
     7 => {
       let fn_tag = r.bits(7)
@@ -355,11 +450,11 @@ fn decode_flat_term(r : FlatReader) -> Term raise CodecErr {
     }
     8 => {
       let ctag = r.word_uint64()
-      Term::Constr(ctag, decode_flat_term_list(r))
+      Term::Constr(ctag, decode_flat_term_list(r, depth + 1))
     }
     9 => {
-      let scrut = decode_flat_term(r)
-      Term::Case(scrut, decode_flat_term_list(r))
+      let scrut = decode_flat_term(r, depth + 1)
+      Term::Case(scrut, decode_flat_term_list(r, depth + 1))
     }
     _ => codec_err("invalid FLAT term tag: " + tag.to_string())
   }
@@ -373,8 +468,11 @@ pub fn decode_flat_program(bytes : Bytes) -> Result[Program, String] {
     let major = r.word_uint()
     let minor = r.word_uint()
     let patch = r.word_uint()
-    let term = decode_flat_term(r)
+    let term = decode_flat_term(r, 0)
     r.filler()
+    if r.pos != r.buffer.length() || r.used_bits != 0 {
+      codec_err("trailing bytes after FLAT program")
+    }
     Ok({ version: { major, minor, patch }, term })
   } catch {
     Syntax(e) => Err(e)

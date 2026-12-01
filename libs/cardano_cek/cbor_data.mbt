@@ -176,7 +176,16 @@ fn CborReader::read_arg(self : CborReader, add : Int) -> UInt64 raise CodecErr {
 }
 
 ///|
-fn decode_cbor_array_items(r : CborReader) -> Array[PlutusData] raise CodecErr {
+let k_max_cbor_depth : Int = 512
+
+///|
+fn decode_cbor_array_items(
+  r : CborReader,
+  depth : Int,
+) -> Array[PlutusData] raise CodecErr {
+  if depth > k_max_cbor_depth {
+    codec_err("CBOR nesting depth exceeds limit")
+  }
   let initial = r.read_byte()
   if (initial >> 5) != 4 {
     codec_err("expected CBOR array")
@@ -192,7 +201,7 @@ fn decode_cbor_array_items(r : CborReader) -> Array[PlutusData] raise CodecErr {
         r.pos = r.pos + 1
         break
       }
-      items.push(decode_cbor_item(r))
+      items.push(decode_cbor_item(r, depth + 1))
     }
     items
   } else {
@@ -202,14 +211,17 @@ fn decode_cbor_array_items(r : CborReader) -> Array[PlutusData] raise CodecErr {
     }
     let len = len_u64.to_int()
     for _i = 0; _i < len; _i = _i + 1 {
-      items.push(decode_cbor_item(r))
+      items.push(decode_cbor_item(r, depth + 1))
     }
     items
   }
 }
 
 ///|
-fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
+fn decode_cbor_item(r : CborReader, depth : Int) -> PlutusData raise CodecErr {
+  if depth > k_max_cbor_depth {
+    codec_err("CBOR nesting depth exceeds limit")
+  }
   let initial = r.read_byte()
   let major = initial >> 5
   let add = initial & 0x1f
@@ -245,7 +257,7 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
       }
     4 => {
       r.pos = r.pos - 1
-      PlutusData::List(decode_cbor_array_items(r))
+      PlutusData::List(decode_cbor_array_items(r, depth))
     }
     5 => {
       let pairs : Array[(PlutusData, PlutusData)] = []
@@ -258,8 +270,8 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
             r.pos = r.pos + 1
             break
           }
-          let k = decode_cbor_item(r)
-          let v = decode_cbor_item(r)
+          let k = decode_cbor_item(r, depth + 1)
+          let v = decode_cbor_item(r, depth + 1)
           pairs.push((k, v))
         }
       } else {
@@ -269,8 +281,8 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
         }
         let len = len_u64.to_int()
         for _i = 0; _i < len; _i = _i + 1 {
-          let k = decode_cbor_item(r)
-          let v = decode_cbor_item(r)
+          let k = decode_cbor_item(r, depth + 1)
+          let v = decode_cbor_item(r, depth + 1)
           pairs.push((k, v))
         }
       }
@@ -279,9 +291,9 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
     6 => {
       let tag = r.read_arg(add)
       if tag >= 121UL && tag <= 127UL {
-        PlutusData::Constr(tag - 121UL, decode_cbor_array_items(r))
+        PlutusData::Constr(tag - 121UL, decode_cbor_array_items(r, depth + 1))
       } else if tag >= 1280UL && tag <= 1400UL {
-        PlutusData::Constr(7UL + (tag - 1280UL), decode_cbor_array_items(r))
+        PlutusData::Constr(7UL + (tag - 1280UL), decode_cbor_array_items(r, depth + 1))
       } else if tag == 102UL {
         let hdr = r.read_byte()
         if (hdr >> 5) != 4 || r.read_arg(hdr & 0x1f) != 2UL {
@@ -292,14 +304,14 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
           codec_err("CBOR tag 102 discriminator must be unsigned integer")
         }
         let disc = r.read_arg(disc_hdr & 0x1f)
-        PlutusData::Constr(disc, decode_cbor_array_items(r))
+        PlutusData::Constr(disc, decode_cbor_array_items(r, depth + 1))
       } else if tag == 2UL {
-        match decode_cbor_item(r) {
+        match decode_cbor_item(r, depth + 1) {
           B(bs) => PlutusData::I(be_bytes_to_bigint(bs))
           _ => codec_err("CBOR tag 2 expected bytestring")
         }
       } else if tag == 3UL {
-        match decode_cbor_item(r) {
+        match decode_cbor_item(r, depth + 1) {
           B(bs) => PlutusData::I(-be_bytes_to_bigint(bs) - k_bigint_one)
           _ => codec_err("CBOR tag 3 expected bytestring")
         }
@@ -316,7 +328,7 @@ fn decode_cbor_item(r : CborReader) -> PlutusData raise CodecErr {
 pub fn decode_plutus_data_cbor(bytes : Bytes) -> Result[PlutusData, String] {
   try {
     let r : CborReader = { data: bytes, pos: 0 }
-    let d = decode_cbor_item(r)
+    let d = decode_cbor_item(r, 0)
     if r.pos != r.data.length() {
       Err("trailing bytes after PlutusData CBOR")
     } else {

@@ -133,6 +133,7 @@ fn encode_flat_type_tags(
     Unit => encode_flat_type_tag(w, 3)
     Bool => encode_flat_type_tag(w, 4)
     Data => encode_flat_type_tag(w, 8)
+    Value => encode_flat_type_tag(w, 13)
     List(inner) => {
       encode_flat_type_tag(w, 7)
       encode_flat_type_tag(w, 5)
@@ -140,7 +141,7 @@ fn encode_flat_type_tags(
     }
     Array(inner) => {
       encode_flat_type_tag(w, 7)
-      encode_flat_type_tag(w, 10)
+      encode_flat_type_tag(w, 12)
       encode_flat_type_tags(w, inner)
     }
     Pair(fst, snd) => {
@@ -176,6 +177,19 @@ fn encode_flat_constant_value(
     ProtoPair(_, _, fst, snd) => {
       encode_flat_constant_value(w, fst)
       encode_flat_constant_value(w, snd)
+    }
+    Value(lv) => {
+      for ce in lv.entries {
+        w.bit(true)
+        w.bytes(ce.currency)
+        for te in ce.tokens {
+          w.bit(true)
+          w.bytes(te.name)
+          w.big_word(zigzag_encode(te.quantity))
+        }
+        w.bit(false)
+      }
+      w.bit(false)
     }
     _ => codec_err("unsupported constant value for FLAT encoding")
   }

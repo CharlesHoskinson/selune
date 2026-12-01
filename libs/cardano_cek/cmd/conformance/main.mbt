@@ -142,7 +142,12 @@ fn run_uplc_suite(
           failed = failed + 1
           failures.push(rel + ": expected parse error, got Ok")
         } else {
-          match @cek.eval_program(prog, budget=@cek.ExBudget::unlimited()) {
+          match
+            @cek.eval_program(
+              prog,
+              budget=@cek.ExBudget::unlimited(),
+              restricting=false,
+            ) {
             Err(e) =>
               if expect_eval_fail {
                 passed = passed + 1
@@ -359,7 +364,7 @@ fn main {
     Some(dir) =>
       if !is_dir_safe(dir) {
         println("Conformance tests directory not found: " + dir)
-        if require_dir {
+        if require_dir || tests_arg is Some(_) {
           @env.exit(2)
         }
       } else {
@@ -417,13 +422,12 @@ fn main {
         any_failed = true
       }
     }
-    Some(dir) =>
-      if flat_arg is Some(_) || env_vars.get("PLUTUS_FLAT_DIR") is Some(_) {
-        println("FLAT bench directory not found: " + dir)
-        if require_dir {
-          @env.exit(2)
-        }
+    Some(dir) => {
+      println("FLAT bench directory not found: " + dir)
+      if require_dir || flat_arg is Some(_) {
+        @env.exit(2)
       }
+    }
     None => ()
   }
 

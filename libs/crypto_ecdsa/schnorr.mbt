@@ -167,7 +167,11 @@ pub fn sign_schnorr_secp256k1_bip340_with_aux(
     Some(pt) => pt
     None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
   }
-  let d_nz = if p_pt.y().is_odd_choice().to_bool() { d0.neg() } else { d0 }
+  let d_nz = @field.NonZeroScalarSecp256k1::ct_select(
+    p_pt.y().is_odd_choice(),
+    d0.neg(),
+    d0,
+  )
   let d_bytes = d_nz.to_be_bytes()
   let aux_hash = bip340_tagged_hash(k_bip340_tag_aux, [aux_rand_32])
   let t_arr = FixedArray::make(32, b'\x00')
@@ -175,6 +179,9 @@ pub fn sign_schnorr_secp256k1_bip340_with_aux(
     t_arr[i] = (d_bytes[i].to_int() ^ aux_hash[i].to_int()).to_byte()
   }
   let t_bytes = Bytes::from_array(t_arr)
+  for i = 0; i < 32; i = i + 1 {
+    t_arr[i] = b'\x00'
+  }
   let p_bytes = p_pt.to_xonly_bytes()
   let rand_bytes = bip340_tagged_hash(
     k_bip340_tag_nonce,
@@ -196,11 +203,11 @@ pub fn sign_schnorr_secp256k1_bip340_with_aux(
     Some(pt) => pt
     None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
   }
-  let k_nz = if r_pt.y().is_odd_choice().to_bool() {
-    k0_nz.neg()
-  } else {
-    k0_nz
-  }
+  let k_nz = @field.NonZeroScalarSecp256k1::ct_select(
+    r_pt.y().is_odd_choice(),
+    k0_nz.neg(),
+    k0_nz,
+  )
   let r_bytes = r_pt.to_xonly_bytes()
   let e_bytes = bip340_tagged_hash(
     k_bip340_tag_challenge,

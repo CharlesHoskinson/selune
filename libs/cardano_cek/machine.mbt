@@ -43,10 +43,11 @@ priv struct Machine {
 fn Machine::new(
   cost_model : CostModel,
   budget : ExBudget,
+  restricting : Bool,
 ) -> Machine {
   {
     cost_model,
-    restricting: budget != ExBudget::unlimited(),
+    restricting,
     spent_budget: { cpu: 0L, mem: 0L },
     remaining_budget: budget,
     unbudgeted: Array::make(9, 0),
@@ -144,19 +145,31 @@ fn transfer_arg_stack(fields : Array[CekValue], ctx : Frame) -> Frame {
 }
 
 ///|
-fn discharge_value(val : CekValue) -> Term {
+let k_max_discharge_depth : Int = 2048
+
+///|
+fn discharge_value(val : CekValue, depth : Int) -> Term raise EvalErr {
+  if depth > k_max_discharge_depth {
+    eval_fail("discharge recursion depth exceeded")
+  }
   match val {
     Con(c) => Term::Constant(c)
-    Delay(body, env) => Term::Delay(with_env(0, env, body))
-    LamAbs(body, env) => Term::Lambda(with_env(1, env, body))
-    Constr(tag, fields) => Term::Constr(tag, fields.map(discharge_value))
+    Delay(body, env) => Term::Delay(with_env(0, env, body, depth + 1))
+    LamAbs(body, env) => Term::Lambda(with_env(1, env, body, depth + 1))
+    Constr(tag, fields) => {
+      let out : Array[Term] = []
+      for f in fields {
+        out.push(discharge_value(f, depth + 1))
+      }
+      Term::Constr(tag, out)
+    }
     BuiltinVal(fn_tag, forces, args) => {
       let mut t = Term::Builtin(fn_tag)
       for _i = 0; _i < forces; _i = _i + 1 {
         t = Term::Force(t)
       }
       for a in args {
-        t = Term::Apply(t, discharge_value(a))
+        t = Term::Apply(t, discharge_value(a, depth + 1))
       }
       t
     }
@@ -164,29 +177,47 @@ fn discharge_value(val : CekValue) -> Term {
 }
 
 ///|
-fn with_env(lam_cnt : Int, env : Env, term : Term) -> Term {
+fn with_env(
+  lam_cnt : Int,
+  env : Env,
+  term : Term,
+  depth : Int,
+) -> Term raise EvalErr {
+  if depth > k_max_discharge_depth {
+    eval_fail("discharge recursion depth exceeded")
+  }
   match term {
     Var(idx) =>
       if lam_cnt >= idx {
         term
       } else {
         match env.lookup(idx - lam_cnt) {
-          Some(v) => discharge_value(v)
+          Some(v) => discharge_value(v, depth + 1)
           None => term
         }
       }
-    Lambda(body) => Term::Lambda(with_env(lam_cnt + 1, env, body))
+    Lambda(body) => Term::Lambda(with_env(lam_cnt + 1, env, body, depth + 1))
     Apply(f, a) =>
-      Term::Apply(with_env(lam_cnt, env, f), with_env(lam_cnt, env, a))
-    Delay(body) => Term::Delay(with_env(lam_cnt, env, body))
-    Force(body) => Term::Force(with_env(lam_cnt, env, body))
-    Constr(tag, fields) =>
-      Term::Constr(tag, fields.map(fn(f) { with_env(lam_cnt, env, f) }))
-    Case(scrut, branches) =>
-      Term::Case(
-        with_env(lam_cnt, env, scrut),
-        branches.map(fn(b) { with_env(lam_cnt, env, b) }),
+      Term::Apply(
+        with_env(lam_cnt, env, f, depth + 1),
+        with_env(lam_cnt, env, a, depth + 1),
       )
+    Delay(body) => Term::Delay(with_env(lam_cnt, env, body, depth + 1))
+    Force(body) => Term::Force(with_env(lam_cnt, env, body, depth + 1))
+    Constr(tag, fields) => {
+      let out : Array[Term] = []
+      for f in fields {
+        out.push(with_env(lam_cnt, env, f, depth + 1))
+      }
+      Term::Constr(tag, out)
+    }
+    Case(scrut, branches) => {
+      let out_branches : Array[Term] = []
+      for b in branches {
+        out_branches.push(with_env(lam_cnt, env, b, depth + 1))
+      }
+      Term::Case(with_env(lam_cnt, env, scrut, depth + 1), out_branches)
+    }
     Constant(_) | Builtin(_) | Error => term
   }
 }
@@ -314,11 +345,11 @@ fn case_on_constant(
       }
       Compute(ctx, env, branches[n.to_int()])
     }
-    ProtoList(elem_t, items) =>
+    ProtoList(elem_t, items) => {
+      if branches.length() < 1 || branches.length() > 2 {
+        raise EvalErr(CekError::MissingCaseBranch(0UL))
+      }
       if items.length() > 0 {
-        if branches.length() < 1 {
-          raise EvalErr(CekError::MissingCaseBranch(0UL))
-        }
         let head = Con(items[0])
         let tail = Con(
           Constant::ProtoList(
@@ -327,11 +358,12 @@ fn case_on_constant(
           ),
         )
         Compute(transfer_arg_stack([head, tail], ctx), env, branches[0])
-      } else if branches.length() >= 2 {
+      } else if branches.length() == 2 {
         Compute(ctx, env, branches[1])
       } else {
         raise EvalErr(CekError::MissingCaseBranch(1UL))
       }
+    }
     ProtoPair(_, _, fst, snd) => {
       if branches.length() != 1 {
         raise EvalErr(CekError::MissingCaseBranch(0UL))
@@ -349,7 +381,7 @@ fn Machine::eval_return(
   val : CekValue,
 ) -> MachineState raise EvalErr {
   match ctx {
-    NoFrame => Done(discharge_value(val))
+    NoFrame => Done(discharge_value(val, 0))
     AwaitFunTerm(env, arg_term, parent) =>
       Compute(AwaitArg(val, parent), env, arg_term)
     AwaitArg(fun_val, parent) => self.apply_value(parent, fun_val, val)
@@ -420,9 +452,10 @@ pub fn eval_term(
   term : Term,
   budget? : ExBudget = ExBudget::default_budget(),
   cost_model? : CostModel = CostModel::default(),
+  restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
   try {
-    Ok(Machine::new(cost_model, budget).run(term))
+    Ok(Machine::new(cost_model, budget, restricting).run(term))
   } catch {
     EvalErr(e) => Err(e)
   }
@@ -434,8 +467,9 @@ pub fn eval_program(
   program : Program,
   budget? : ExBudget = ExBudget::default_budget(),
   cost_model? : CostModel = CostModel::default(),
+  restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
-  eval_term(program.term, budget~, cost_model~)
+  eval_term(program.term, budget~, cost_model~, restricting~)
 }
 
 ///|
@@ -443,6 +477,7 @@ pub fn eval_program(
 pub fn eval_uplc_text(
   src : String,
   budget? : ExBudget = ExBudget::default_budget(),
+  restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
   let prog = try {
     parse_uplc_program_raising(src)
@@ -450,7 +485,7 @@ pub fn eval_uplc_text(
     Syntax(e) => return Err(CekError::ParseError(e))
     FreeVar(idx, _) => return Err(CekError::OpenTermEvaluated(idx))
   }
-  eval_program(prog, budget~)
+  eval_program(prog, budget~, restricting~)
 }
 
 ///|
@@ -458,9 +493,10 @@ pub fn eval_uplc_text(
 pub fn eval_flat_bytes(
   flat_bytes : Bytes,
   budget? : ExBudget = ExBudget::default_budget(),
+  restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
   match decode_flat_program(flat_bytes) {
     Err(e) => Err(CekError::DecodeError(e))
-    Ok(prog) => eval_program(prog, budget~)
+    Ok(prog) => eval_program(prog, budget~, restricting~)
   }
 }

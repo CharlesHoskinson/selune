@@ -2323,12 +2323,12 @@ test "Cip49VerifySchnorr and UplcCekScript hook integration" {
     is Err(_),
   )
 
-  // UplcCekScript executing FLAT-encoded verifySchnorrSecp256k1Signature
+  // UplcCekScript executing FLAT-encoded verifySchnorrSecp256k1Signature (Plutus V3 expects Unit on success)
   let schnorr_ok_src =
-    #|(program 1.1.0 [[[ (builtin verifySchnorrSecp256k1Signature)
+    #|(program 1.1.0 (case [[[ (builtin verifySchnorrSecp256k1Signature)
     #|  (con bytestring #dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659)]
     #|  (con bytestring #243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89)]
-    #|  (con bytestring #6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a)])
+    #|  (con bytestring #6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a)] (error) (con unit ())))
   let flat_ok = @cek.encode_flat_program(@cek.parse_uplc_program(schnorr_ok_src).unwrap()).unwrap()
   assert_eq(
     eval_script_hook(
@@ -2339,7 +2339,7 @@ test "Cip49VerifySchnorr and UplcCekScript hook integration" {
     ),
     Ok(true),
   )
-  // Budget exhaustion via gas_limit
+  // Budget exhaustion via gas_limit or mem_budget
   assert_true(
     eval_script_hook(
       UplcCekScript(flat_bytes=flat_ok, cpu_budget=1000000000L, mem_budget=1000000L),
@@ -2349,17 +2349,32 @@ test "Cip49VerifySchnorr and UplcCekScript hook integration" {
     )
     is Err(_),
   )
-  // Script returning Bool(false) yields Ok(false)
-  let false_flat = @cek.encode_flat_program(@cek.parse_uplc_program("(program 1.1.0 (con bool False))").unwrap()).unwrap()
-  assert_eq(
+  assert_true(
     eval_script_hook(
-      UplcCekScript(flat_bytes=false_flat, cpu_budget=1000000L, mem_budget=100000L),
+      UplcCekScript(flat_bytes=flat_ok, cpu_budget=1000000000L, mem_budget=0L),
       empty_wit,
-      1000000L,
+      1000000000L,
       verifier,
-    ),
-    Ok(false),
+    )
+    is Err(_),
   )
+  // Plutus V3 requires Unit return: non-Unit terms (Bool(false), Bool(true), Integer(0)) return Ok(false)
+  for non_unit in [
+    "(program 1.1.0 (con bool False))",
+    "(program 1.1.0 (con bool True))",
+    "(program 1.1.0 (con integer 0))",
+  ] {
+    let flat_nu = @cek.encode_flat_program(@cek.parse_uplc_program(non_unit).unwrap()).unwrap()
+    assert_eq(
+      eval_script_hook(
+        UplcCekScript(flat_bytes=flat_nu, cpu_budget=1000000L, mem_budget=100000L),
+        empty_wit,
+        1000000L,
+        verifier,
+      ),
+      Ok(false),
+    )
+  }
   // Script evaluating (error) yields Err(_)
   let err_flat = @cek.encode_flat_program(@cek.parse_uplc_program("(program 1.1.0 (error))").unwrap()).unwrap()
   assert_true(

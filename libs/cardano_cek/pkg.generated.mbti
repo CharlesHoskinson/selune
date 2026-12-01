@@ -19,13 +19,13 @@ pub fn encode_flat_program(Program) -> Result[Bytes, String]
 
 pub fn encode_plutus_data_cbor(PlutusData) -> Bytes
 
-pub fn eval_flat_bytes(Bytes, budget? : ExBudget) -> Result[EvalResult, CekError]
+pub fn eval_flat_bytes(Bytes, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
 
-pub fn eval_program(Program, budget? : ExBudget, cost_model? : CostModel) -> Result[EvalResult, CekError]
+pub fn eval_program(Program, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
 
-pub fn eval_term(Term, budget? : ExBudget, cost_model? : CostModel) -> Result[EvalResult, CekError]
+pub fn eval_term(Term, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
 
-pub fn eval_uplc_text(String, budget? : ExBudget) -> Result[EvalResult, CekError]
+pub fn eval_uplc_text(String, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
 
 pub fn keccak_256(Bytes) -> Bytes
 

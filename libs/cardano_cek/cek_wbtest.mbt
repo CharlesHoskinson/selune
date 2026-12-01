@@ -343,3 +343,91 @@ test "CEK control flow: NatRoundTrip, ScottListSum, Constr/Case, constant-case, 
   )
   assert_true(parse_uplc_program("(program 1.0.0 x)") is Err(_))
 }
+
+///|
+test "regressions: FLAT Array/Value/validation, CBOR depth, lexer, pretty roundtrip, builtins" {
+  // 1. FLAT round-trip of Array (tag 12) and Value (tag 13)
+  let arr_prog = parse_uplc_program("(program 1.1.0 (con (array integer) [10, 20, 30]))").unwrap()
+  let arr_flat = encode_flat_program(arr_prog).unwrap()
+  assert_eq(decode_flat_program(arr_flat).unwrap(), arr_prog)
+  // Verify exact FLAT byte tag for Array = 12 (not 10):
+  // header: 01 01 00; term=4(0100), t1=1+0111 (7), t2=1+1100 (12), t3=1+0000 (0), end=0
+  // -> 0100_1011 = 0x4b, 11_1100_10 = 0xf2
+  assert_eq(arr_flat[3].to_int() & 0xff, 0x4b)
+  assert_eq(arr_flat[4].to_int() & 0xff, 0xf2)
+
+  let val_prog = parse_uplc_program("(program 1.1.0 (con value [(#aa, [(#bb, 7), (#cc, -2)])]))").unwrap()
+  let val_flat = encode_flat_program(val_prog).unwrap()
+  assert_eq(decode_flat_program(val_flat).unwrap(), val_prog)
+
+  // 2. Reject trailing bytes in FLAT program
+  let trailing = Array::makei(arr_flat.length() + 1, fn(i) {
+    if i < arr_flat.length() { arr_flat[i] } else { (0).to_byte() }
+  })
+  assert_true(decode_flat_program(Bytes::from_array(trailing)) is Err(_))
+
+  // 3. Reject FLAT Var word overflowing positive 31-bit Int (e.g., 0x08 << 28)
+  let neg_var_flat = Bytes::from_array([
+    (1).to_byte(), (0).to_byte(), (0).to_byte(),
+    (0x08).to_byte(), (0x08).to_byte(), (0x08).to_byte(), (0x08).to_byte(), (0x80).to_byte(),
+    (0x81).to_byte(),
+  ])
+  assert_true(decode_flat_program(neg_var_flat) is Err(_))
+
+  // 4. Reject misaligned FLAT filler before bytestring
+  // 1.0.0 + constant(4) + tag bs(1) + filler bit=1 too early
+  let bad_filler = Bytes::from_array([
+    (1).to_byte(), (0).to_byte(), (0).to_byte(),
+    (0x48).to_byte(), // 0100 1000
+    (0x90).to_byte(), // 1(bs) 0(end) 1(bad early filler 1!) 0000
+    (0x00).to_byte(),
+  ])
+  assert_true(decode_flat_program(bad_filler) is Err(_))
+
+  // 5. Reject deeply nested CBOR > 512 levels cleanly
+  let deep_cbor = Array::make(600, (0x81).to_byte())
+  assert_true(decode_plutus_data_cbor(Bytes::from_array(deep_cbor)) is Err(_))
+
+  // 6. WriteBits rejects empty non-integer list & proto_list case rejects > 2 branches
+  assert_true(
+    eval_uplc_text("(program 1.1.0 [[[(builtin writeBits) (con bytestring #ff)] (con (list bool) [])] (con bool True)])")
+    is Err(BuiltinError(_)),
+  )
+  assert_true(
+    eval_uplc_text("(program 1.1.0 (case (con (list integer) [1]) (lam h (lam t h)) (con integer 0) (con integer 1)))")
+    is Err(MissingCaseBranch(_)),
+  )
+
+  // 7. ReplicateByte huge count saturates cost model instead of billing 0L
+  assert_true(
+    eval_uplc_text("(program 1.0.0 [[(builtin replicateByte) (con integer 99999999999999999999999)] (con integer 0)])")
+    is Err(OutOfBudget(_)),
+  )
+  // Restricting remains active even if budget == ExBudget::unlimited() when restricting=true
+  let big_rep = eval_uplc_text(
+    "(program 1.0.0 [[(builtin integerToByteString) (con bool True)] (con integer 1) (con integer " +
+    "9".repeat(30000) +
+    ")])",
+  )
+  assert_true(big_rep is Err(EvaluationFailure(_)) || big_rep is Err(OutOfBudget(_)))
+
+  // 8. pretty_program round-trips lambda, list, array, pair, and Data cleanly
+  for src in [
+    "(program 1.1.0 (lam a (lam b [a b])))",
+    "(program 1.1.0 (con (list integer) [1, 2, 3]))",
+    "(program 1.1.0 (con (array bool) [True, False]))",
+    "(program 1.1.0 (con (pair integer (list data)) (42, [I 7, B #dead])))",
+  ] {
+    let p = parse_uplc_program(src).unwrap()
+    let s = pretty_program(p)
+    assert_eq(parse_uplc_program(s).unwrap(), p)
+  }
+
+  // 9. Lexer string escapes & version guard
+  let s1 = eval_uplc_text("(program 1.0.0 (con string \"\\x0041\\x1f600\\DC1\\NULa\\'\\\\\"))").unwrap().term
+  assert_eq(s1, Constant(Constant::String("A😀\u{11}\u{0}a'\\")))
+  assert_true(parse_uplc_program("(program 1.0.0 (con string \"\\uD800\"))") is Err(_))
+  assert_true(parse_uplc_program("(program 1.0.0 (con string \"\\99999999\"))") is Err(_))
+  assert_true(parse_uplc_program("(program 1.0.0 (con string \"\\q\"))") is Err(_))
+  assert_true(parse_uplc_program("(program 0.9.0 (constr 0))") is Err(_))
+}

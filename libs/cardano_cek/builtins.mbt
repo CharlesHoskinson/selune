@@ -294,7 +294,7 @@ fn arg_size_mem(v : CekValue) -> Int64 {
     Con(Integer(n)) =>
       match bigint_to_i64_checked(n) {
         Some(iv) => size_ex_mem(iv)
-        None => 0L
+        None => if n > k_bigint_zero { size_ex_mem(k_i64_max) } else { 0L }
       }
     _ => 0L
   }
@@ -362,8 +362,7 @@ fn builtin_cost_sizes(
     ByteStringToInteger => (1L, arg_bs_mem(args[1]), 0L)
     AndByteString | OrByteString | XorByteString =>
       (1L, arg_bs_mem(args[1]), arg_bs_mem(args[2]))
-    WriteBits =>
-      (arg_bs_mem(args[0]), arg_list_len(args[1]), arg_list_len(args[2]))
+    WriteBits => (arg_bs_mem(args[0]), arg_list_len(args[1]), 0L)
     ExpModInteger =>
       (arg_int_mem(args[0]), arg_int_mem(args[1]), arg_int_mem(args[2]))
     ListToArray => (arg_list_len(args[0]), 0L, 0L)
@@ -865,13 +864,11 @@ fn execute_builtin(
       if input == k_bigint_zero {
         return Con(Constant::ByteString(Bytes::make(req_width, (0).to_byte())))
       }
-      if req_width == 0 && integer_bit_count_abs(input) > 8 * 8192 {
-        eval_fail("integerToByteString output exceeds 8192 bytes")
+      let max_bytes = if req_width == 0 { 8192 } else { req_width }
+      if integer_bit_count_abs(input) > 8 * max_bytes {
+        eval_fail("integerToByteString output exceeds width limit")
       }
       let sig = bigint_nonneg_to_be_bytes_min(input, true)
-      if req_width != 0 && sig.length() > req_width {
-        eval_fail("integerToByteString does not fit in width")
-      }
       let out_len = if req_width > 0 { req_width } else { sig.length() }
       let out = Array::make(out_len, (0).to_byte())
       if endianness {
@@ -960,7 +957,10 @@ fn execute_builtin(
     }
     WriteBits => {
       let bs = unwrap_bytes(args[0])
-      let (_, indices) = unwrap_list(args[1])
+      let (elem_t, indices) = unwrap_list(args[1])
+      if elem_t != PlutusType::Integer {
+        builtin_fail("writeBits expected list integer")
+      }
       let set_bit = unwrap_bool(args[2])
       let total_bits = bs.length() * 8
       let out = Array::makei(bs.length(), fn(i) { bs[i].to_int() & 0xff })
