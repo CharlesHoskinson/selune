@@ -37,6 +37,32 @@ pub fn verify_receipt_bundle_on_disk(
 }
 
 ///|
+pub fn load_release_manifest_from_disk(
+  _manifest_path : String,
+) -> Result[ReleaseManifest, String] {
+  Err("native release manifest loading unavailable on non-native target")
+}
+
+///|
+pub fn verify_receipt_bundle_on_disk_with_manifest(
+  _json_text : String,
+  _manifest : ReleaseManifest,
+  _repo_root : String,
+) -> Result[BundleVerifySummary, String] {
+  Err("native on-disk manifest verification unavailable on non-native target")
+}
+
+///|
+pub fn verify_and_replay_bundle(
+  _json_text : String,
+  _manifest : ReleaseManifest,
+  _repo_root : String,
+  _paths : ToolPaths,
+) -> Result[BundleVerifySummary, String] {
+  Err("native live proof replay unavailable on non-native target")
+}
+
+///|
 pub fn probe_tool_version(
   binary : String,
   _args : Array[String],

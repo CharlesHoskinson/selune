@@ -142,6 +142,83 @@ fn bench_corpus_json(
 }
 
 ///|
+let bench_journal_seq : Ref[Int] = { val: 0 }
+
+///|
+fn bench_journal_base_dir() -> String {
+  if @fs.path_exists("/mnt/ai-scratch") {
+    "/mnt/ai-scratch/ecdsa-bench-journal"
+  } else {
+    "/tmp/ecdsa-bench-journal"
+  }
+}
+
+///|
+fn cleanup_bench_journal_dir(dir : String) -> Unit {
+  let entries : Array[String] = try {
+    let view = @fs.read_dir(dir)
+    let out : Array[String] = []
+    for name in view {
+      out.push(name)
+    }
+    out
+  } catch {
+    _ => []
+  }
+  for name in entries {
+    try {
+      @fs.remove_file(dir + "/" + name)
+    } catch {
+      _ => ()
+    }
+  }
+  try {
+    @fs.remove_dir(dir)
+  } catch {
+    _ => ()
+  }
+}
+
+///|
+fn close_and_cleanup_signer(
+  signer : @ecdsa.EcdsaCustodySigner,
+  dir : String,
+) -> Unit {
+  signer.close()
+  cleanup_bench_journal_dir(dir)
+}
+
+///|
+fn open_durable_bench_signer(
+  seed_tag : Int,
+) -> (String, @ecdsa.EcdsaCustodySigner, @ecdsa.PrehashAuthority) {
+  let base = bench_journal_base_dir()
+  let ts = now_ns()
+  for _attempt = 0; _attempt < 10000; _attempt = _attempt + 1 {
+    let seq = bench_journal_seq.val
+    bench_journal_seq.val = seq + 1
+    let dir = base + "-" + ts.to_string() + "-" + seed_tag.to_string() + "-" + seq.to_string()
+    match
+      @ecdsa_vault.new_durable_signer_with_prehash_authority(
+        dir,
+        bench_seed32(seed_tag),
+        "silverfire-bench-authority",
+      ) {
+      Ok((signer, auth)) => return (dir, signer, auth)
+      Err(@crypto_types.ProtocolErrorCode::ConflictDetected) => ()
+      Err(e) =>
+        abort(
+          "failed to open durable guarded bench signer at " +
+          dir +
+          " code=" +
+          e.code().to_string(),
+        )
+    }
+  }
+  abort("exhausted fresh bench journal directory search")
+}
+
+///|
 fn make_k1_prehash_signer(
   seed_tag : Int,
   key_id : String,
@@ -149,15 +226,12 @@ fn make_k1_prehash_signer(
   secret : @field.SecretScalarSecp256k1,
   reason : String,
 ) -> (
+  String,
   @ecdsa.EcdsaCustodySigner,
   @ecdsa.EcdsaKeyHandle,
   @ecdsa.PrehashedSignCap,
 ) {
-  let (signer, auth) = @ecdsa.EcdsaCustodySigner::new_with_prehash_authority(
-    @crypto_types.TargetArch::Native,
-    bench_seed32(seed_tag),
-    "silverfire-bench-authority",
-  ).unwrap()
+  let (dir, signer, auth) = open_durable_bench_signer(seed_tag)
   let handle = signer
     .import_secp256k1_key_with_policy(
       key_id,
@@ -168,7 +242,7 @@ fn make_k1_prehash_signer(
     )
     .unwrap()
   let cap = signer.authorize_prehashed_cap(auth, handle, reason).unwrap()
-  (signer, handle, cap)
+  (dir, signer, handle, cap)
 }
 
 ///|
@@ -179,15 +253,12 @@ fn make_p256_prehash_signer(
   secret : @field.SecretScalarP256,
   reason : String,
 ) -> (
+  String,
   @ecdsa.EcdsaCustodySigner,
   @ecdsa.EcdsaKeyHandle,
   @ecdsa.PrehashedSignCap,
 ) {
-  let (signer, auth) = @ecdsa.EcdsaCustodySigner::new_with_prehash_authority(
-    @crypto_types.TargetArch::Native,
-    bench_seed32(seed_tag),
-    "silverfire-bench-authority",
-  ).unwrap()
+  let (dir, signer, auth) = open_durable_bench_signer(seed_tag)
   let handle = signer
     .import_p256_key_with_policy(
       key_id,
@@ -198,7 +269,7 @@ fn make_p256_prehash_signer(
     )
     .unwrap()
   let cap = signer.authorize_prehashed_cap(auth, handle, reason).unwrap()
-  (signer, handle, cap)
+  (dir, signer, handle, cap)
 }
 
 ///|
@@ -206,7 +277,7 @@ fn bench_sign_k1() -> String {
   let secret = @field.SecretScalarSecp256k1::from_be_bytes(@bench.k1_priv_bytes).unwrap()
   let digests = make_sign_digests(@bench.k1_digest, 600)
 
-  let (check_signer, check_handle, check_cap) = make_k1_prehash_signer(
+  let (check_dir, check_signer, check_handle, check_cap) = make_k1_prehash_signer(
     1,
     "bench-k1",
     "phys-bench-k1",
@@ -214,17 +285,19 @@ fn bench_sign_k1() -> String {
     "silverfire-bench",
   )
   if check_handle.curve() != @vocab.EcdsaCurve::Secp256k1 {
+    close_and_cleanup_signer(check_signer, check_dir)
     abort("secp256k1_sign_ct handle curve mismatch")
   }
   let out0 = check_signer
     .sign_prehashed(check_handle, "Secp256k1BitcoinDer", digests[0], check_cap)
     .unwrap()
+  close_and_cleanup_signer(check_signer, check_dir)
   if @codec.bytes_to_hex(out0.r_bytes) != @bench.k1_expected_r_hex ||
     @codec.bytes_to_hex(out0.s_bytes) != @bench.k1_expected_s_low_hex {
     abort("secp256k1_sign_ct frozen vector mismatch")
   }
 
-  let (warm_signer, warm_handle, warm_cap) = make_k1_prehash_signer(
+  let (warm_dir, warm_signer, warm_handle, warm_cap) = make_k1_prehash_signer(
     2,
     "bench-k1",
     "phys-bench-k1",
@@ -238,10 +311,11 @@ fn bench_sign_k1() -> String {
       .unwrap()
     acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
   }
+  close_and_cleanup_signer(warm_signer, warm_dir)
 
   let mut iters = 15
   for _c = 0; _c < 8; _c = _c + 1 {
-    let (signer, handle, cap) = make_k1_prehash_signer(
+    let (dir, signer, handle, cap) = make_k1_prehash_signer(
       3,
       "bench-k1",
       "phys-bench-k1",
@@ -256,6 +330,7 @@ fn bench_sign_k1() -> String {
       acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
     }
     let dt = now_ns() - t0
+    close_and_cleanup_signer(signer, dir)
     if dt >= TARGET_BATCH_NS || iters >= 500 {
       break
     }
@@ -265,7 +340,7 @@ fn bench_sign_k1() -> String {
 
   let samples_us : Array[Double] = []
   for _b = 0; _b < NUM_BATCHES; _b = _b + 1 {
-    let (signer, handle, cap) = make_k1_prehash_signer(
+    let (dir, signer, handle, cap) = make_k1_prehash_signer(
       4,
       "bench-k1",
       "phys-bench-k1",
@@ -280,6 +355,7 @@ fn bench_sign_k1() -> String {
       acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
     }
     let dt_ns = now_ns() - t0
+    close_and_cleanup_signer(signer, dir)
     samples_us.push(dt_ns.to_double() / 1000.0 / iters.to_double())
   }
   sort_doubles(samples_us)
@@ -306,7 +382,7 @@ fn bench_sign_p256() -> String {
   let secret = @field.SecretScalarP256::from_be_bytes(@bench.p256_priv_bytes).unwrap()
   let digests = make_sign_digests(@bench.p256_digest, 600)
 
-  let (check_signer, check_handle, check_cap) = make_p256_prehash_signer(
+  let (check_dir, check_signer, check_handle, check_cap) = make_p256_prehash_signer(
     11,
     "bench-p256",
     "phys-bench-p256",
@@ -314,17 +390,19 @@ fn bench_sign_p256() -> String {
     "silverfire-bench",
   )
   if check_handle.curve() != @vocab.EcdsaCurve::P256 {
+    close_and_cleanup_signer(check_signer, check_dir)
     abort("p256_sign_ct handle curve mismatch")
   }
   let out0 = check_signer
     .sign_prehashed(check_handle, "P256Der", digests[0], check_cap)
     .unwrap()
+  close_and_cleanup_signer(check_signer, check_dir)
   if @codec.bytes_to_hex(out0.r_bytes) != @bench.p256_expected_r_hex ||
     @codec.bytes_to_hex(out0.s_bytes) != @bench.p256_expected_s_low_hex {
     abort("p256_sign_ct frozen vector mismatch")
   }
 
-  let (warm_signer, warm_handle, warm_cap) = make_p256_prehash_signer(
+  let (warm_dir, warm_signer, warm_handle, warm_cap) = make_p256_prehash_signer(
     12,
     "bench-p256",
     "phys-bench-p256",
@@ -338,10 +416,11 @@ fn bench_sign_p256() -> String {
       .unwrap()
     acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
   }
+  close_and_cleanup_signer(warm_signer, warm_dir)
 
   let mut iters = 15
   for _c = 0; _c < 8; _c = _c + 1 {
-    let (signer, handle, cap) = make_p256_prehash_signer(
+    let (dir, signer, handle, cap) = make_p256_prehash_signer(
       13,
       "bench-p256",
       "phys-bench-p256",
@@ -356,6 +435,7 @@ fn bench_sign_p256() -> String {
       acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
     }
     let dt = now_ns() - t0
+    close_and_cleanup_signer(signer, dir)
     if dt >= TARGET_BATCH_NS || iters >= 500 {
       break
     }
@@ -365,7 +445,7 @@ fn bench_sign_p256() -> String {
 
   let samples_us : Array[Double] = []
   for _b = 0; _b < NUM_BATCHES; _b = _b + 1 {
-    let (signer, handle, cap) = make_p256_prehash_signer(
+    let (dir, signer, handle, cap) = make_p256_prehash_signer(
       14,
       "bench-p256",
       "phys-bench-p256",
@@ -380,6 +460,7 @@ fn bench_sign_p256() -> String {
       acc = acc ^ s.r_bytes[0].to_int() ^ s.s_bytes[0].to_int()
     }
     let dt_ns = now_ns() - t0
+    close_and_cleanup_signer(signer, dir)
     samples_us.push(dt_ns.to_double() / 1000.0 / iters.to_double())
   }
   sort_doubles(samples_us)
@@ -407,7 +488,7 @@ fn sign_matt_corallo_json() -> String {
   let k1_sec = @field.SecretScalarSecp256k1::from_be_bytes(@bench.k1_priv_bytes).unwrap()
   let p256_sec = @field.SecretScalarP256::from_be_bytes(@bench.p256_priv_bytes).unwrap()
 
-  let (s_k1, h_k1, cap_k1) = make_k1_prehash_signer(
+  let (dir_k1, s_k1, h_k1, cap_k1) = make_k1_prehash_signer(
     21,
     "matt-k1",
     "phys-matt-k1",
@@ -420,8 +501,9 @@ fn sign_matt_corallo_json() -> String {
   let out_k1_low = s_k1
     .sign_prehashed(h_k1, "Secp256k1BitcoinDer", dig, cap_k1)
     .unwrap()
+  close_and_cleanup_signer(s_k1, dir_k1)
 
-  let (s_p256, h_p256, cap_p256) = make_p256_prehash_signer(
+  let (dir_p256, s_p256, h_p256, cap_p256) = make_p256_prehash_signer(
     22,
     "matt-p256",
     "phys-matt-p256",
@@ -431,6 +513,7 @@ fn sign_matt_corallo_json() -> String {
   let out_p256_raw = s_p256
     .sign_prehashed(h_p256, "P256Der", dig, cap_p256)
     .unwrap()
+  close_and_cleanup_signer(s_p256, dir_p256)
 
   "  \"matt_corallo\": {\n" +
   "    \"sha256_hex\": \"" +

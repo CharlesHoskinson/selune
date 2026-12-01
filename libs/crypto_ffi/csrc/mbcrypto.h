@@ -29,6 +29,8 @@ extern "C" {
 #define MBCRYPTO_SECRET_ARENA_MAX_SLOTS 256U
 #define MBCRYPTO_SECRET_ARENA_MIN_LEN   1U
 #define MBCRYPTO_SECRET_ARENA_MAX_LEN   256U
+#define MBCRYPTO_RFC6979_MAX_RETRIES    16U
+#define MBCRYPTO_RFC6979_MAX_DRBG_STEPS 128U
 #define MBCRYPTO_MAX_KEY_LEN            (16U * 1024U * 1024U)   /* 16 MiB */
 #define MBCRYPTO_MAX_MSG_LEN            (256U * 1024U * 1024U)  /* 256 MiB */
 
@@ -81,7 +83,10 @@ enum {
     MBCRYPTO_DETAIL_ARENA_INIT_FAILED    = 21U,
     MBCRYPTO_DETAIL_FORKED_CHILD         = 22U,
     MBCRYPTO_DETAIL_MLOCK_REQUIRED       = 23U,
-    MBCRYPTO_DETAIL_POLICY_REQUIRED      = 24U
+    MBCRYPTO_DETAIL_POLICY_REQUIRED      = 24U,
+    MBCRYPTO_DETAIL_RETRY_LIMIT          = 25U,
+    MBCRYPTO_DETAIL_INVALID_ORDER        = 26U,
+    MBCRYPTO_DETAIL_INVALID_SECRET       = 27U
 };
 
 /* Secret & key arena hardening policy flags */
@@ -153,12 +158,33 @@ mbcrypto_status_t mbcrypto_secret_load(
     mbcrypto_handle_t h, const uint8_t *src, size_t len);
 mbcrypto_status_t mbcrypto_secret_read(
     mbcrypto_handle_t h, uint8_t *dst, size_t len);
+/* Read a 32-byte big-endian secret directly into 4 little-endian U256 limbs
+ * (out4[0]=l0 bits 0..63, out4[1]=l1 bits 64..127, out4[2]=l2 bits 128..191,
+ * out4[3]=l3 bits 192..255) without allocating any intermediate byte buffer. */
+mbcrypto_status_t mbcrypto_secret_read_u64_le4(
+    mbcrypto_handle_t h, uint64_t out4[4]);
+/* Deterministically wipe a caller uint64_t limb buffer via explicit_bzero +
+ * volatile uint64_t sweep and readback barrier so the compiler cannot elide it. */
+void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len);
+/* Constant-time, zero-division RFC 6979 Sec 3.2 HMAC-SHA-256 DRBG nonce
+ * derivation for 256-bit curve orders (secp256k1, P-256). Reads the 32-byte
+ * private key directly from secret_handle, derives the retry_idx-th valid
+ * 1 <= k < order directly into a new guarded secret arena slot (alloc_flags),
+ * and wipes all stack scratch (x, h1, K, V, t, HMAC pads/ctx) before return. */
+mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k(
+    mbcrypto_handle_t secret_handle,
+    const uint8_t digest32[32],
+    const uint8_t order_be32[32],
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    mbcrypto_handle_t *out_k_handle);
 mbcrypto_status_t mbcrypto_secret_query(
     mbcrypto_handle_t h, uint32_t *out_len, int *out_mlocked);
 mbcrypto_status_t mbcrypto_secret_wipe_free(mbcrypto_handle_t h);
 mbcrypto_status_t mbcrypto_secret_wipe_all(void);
 uint32_t mbcrypto_secret_arena_active_count(void);
 uint64_t mbcrypto_secret_arena_wipe_count(void);
+uint64_t mbcrypto_secret_arena_read_count(void);
 int mbcrypto_secret_arena_slot_is_wiped(mbcrypto_handle_t h);
 uint32_t mbcrypto_secret_arena_policy_flags(void);
 
@@ -195,6 +221,18 @@ uint64_t mbcrypto_mbt_secret_load(
     mbcrypto_handle_t h, const uint8_t *src, int32_t len);
 uint64_t mbcrypto_mbt_secret_read(
     mbcrypto_handle_t h, uint8_t *dst, int32_t len);
+uint64_t mbcrypto_mbt_secret_read_u64_le4(
+    mbcrypto_handle_t h, uint64_t *out4, int32_t out4_len);
+void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
+uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
+    mbcrypto_handle_t secret_handle,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    const uint8_t *order_be32,
+    int32_t order_len,
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_status);
 uint64_t mbcrypto_mbt_secret_wipe_free(mbcrypto_handle_t h);
 uint64_t mbcrypto_mbt_secret_wipe_all(void);
 int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);

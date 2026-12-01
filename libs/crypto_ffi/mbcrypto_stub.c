@@ -118,6 +118,45 @@ uint64_t moonbit_mbcrypto_secret_read(
 }
 
 MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_read_u64_le4(
+    uint64_t handle, uint64_t *out4, int32_t out4_len)
+{
+    return mbcrypto_mbt_secret_read_u64_le4(handle, out4, out4_len);
+}
+
+MOONBIT_FFI_EXPORT
+void moonbit_mbcrypto_wipe_u64_array(uint64_t *buf, int32_t len) {
+    mbcrypto_mbt_wipe_u64_array(buf, len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_rfc6979_sha256_derive_k(
+    uint64_t secret_handle,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    const uint8_t *order_be32,
+    int32_t order_len,
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_status)
+{
+    return mbcrypto_mbt_rfc6979_sha256_derive_k(
+        secret_handle,
+        digest32,
+        digest_len,
+        order_be32,
+        order_len,
+        retry_idx,
+        alloc_flags,
+        out_status);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_secret_arena_read_count(void) {
+    return mbcrypto_secret_arena_read_count();
+}
+
+MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_secret_wipe_free(uint64_t handle) {
     return mbcrypto_mbt_secret_wipe_free(handle);
 }

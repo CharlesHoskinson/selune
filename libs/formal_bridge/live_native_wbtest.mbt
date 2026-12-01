@@ -288,3 +288,227 @@ test "live full dogfood bundle verifies real disk hashes and rejects tampering" 
 
   cleanup_empty_work_dir(paths.work_dir)
 }
+
+///|
+test "live manifest pinning and --replay pass on real fixtures and reject forged proofs" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+  let manifest_path = "\{root}/\{DEFAULT_RELEASE_MANIFEST_PATH}"
+  let manifest = match load_release_manifest_from_disk(manifest_path) {
+    Ok(m) => m
+    Err(e) => fail("failed to load checked-in release manifest: \{e}")
+  }
+
+  let bundle = run_silverfire_dogfood_bundle(paths, root)
+  let json = bundle.to_canonical_json()
+  let replay_sum = match verify_and_replay_bundle(json, manifest, root, paths) {
+    Ok(s) => s
+    Err(e) => fail("live manifest + replay verification failed: \{e}")
+  }
+  assert_eq(replay_sum.positive_proved, 14)
+  assert_eq(replay_sum.lean_l3_proved, 4)
+  assert_eq(replay_sum.llvm_ct_l2_proved, 10)
+  assert_eq(replay_sum.negative_refuted, 6)
+  assert_eq(replay_sum.disk_hashes_verified, 25)
+  assert_eq(replay_sum.manifest_obligations_verified, 25)
+  assert_eq(replay_sum.replayed_obligations, 20)
+
+  // Attack: Forged `axioms_audit: kernel-only` + `status: proved` on a broken Lean file
+  // (using a custom axiom) and forged `status: proved` on a leaky C file — EVEN WITH
+  // matching real disk SHA-256 and matching manifest! Live replay MUST REJECT BOTH!
+  let atk_root = "/mnt/ai-scratch/fb-replay-attack"
+  let atk_lean_rel = "forged_custom_axiom.lean"
+  let atk_c_rel = "forged_leaky.c"
+  let atk_neg_lean_rel = "neg_ok.lean"
+  let atk_neg_c_rel = "neg_ok.c"
+
+  let bad_lean =
+    #|axiom forged_evil : False
+    #|theorem forged_thm : (0#64 = 1#64) := False.elim forged_evil
+    #|#print axioms forged_thm
+    #|
+  let bad_c = silverfire_ct_leaky_negative_control_c_source()
+  let neg_lean = emit_lean_bv_file(silverfire_ct_select_broken_negative_control())
+
+  assert_true(write_text_file_host("\{atk_root}/\{atk_lean_rel}", bad_lean) is Ok(_))
+  assert_true(write_text_file_host("\{atk_root}/\{atk_c_rel}", bad_c) is Ok(_))
+  assert_true(write_text_file_host("\{atk_root}/\{atk_neg_lean_rel}", neg_lean) is Ok(_))
+  assert_true(write_text_file_host("\{atk_root}/\{atk_neg_c_rel}", bad_c) is Ok(_))
+
+  let h_bad_lean = match sha256_file_host("\{atk_root}/\{atk_lean_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let h_bad_c = match sha256_file_host("\{atk_root}/\{atk_c_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+  let h_nl = match sha256_file_host("\{atk_root}/\{atk_neg_lean_rel}") {
+    Ok(h) => h
+    Err(e) => fail(e)
+  }
+
+  let forged_manifest : ReleaseManifest = {
+    schema_version: RELEASE_MANIFEST_SCHEMA_V1,
+    positive_obligations: [
+      {
+        obligation_id: "FORGED-LEAN",
+        target_path: atk_lean_rel,
+        target_symbol: "forged_thm",
+        lane: LeanBvDecide,
+        solver: "lean",
+        secret_param_indices: [],
+        required_property: "bv_functional_soundness",
+        max_evidence_level: L3,
+        require_zero_custom_axioms: true,
+        require_ir_only: false,
+      },
+      {
+        obligation_id: "FORGED-LLVM",
+        target_path: atk_c_rel,
+        target_symbol: "sf_leaky_kernel",
+        lane: LlvmCtSmt,
+        solver: "z3",
+        secret_param_indices: [0],
+        required_property: "llvm_ir_relational_ct_kernel_model",
+        max_evidence_level: L2,
+        require_zero_custom_axioms: false,
+        require_ir_only: true,
+      },
+    ],
+    negative_controls: [
+      {
+        obligation_id: "NEG-L",
+        target_path: atk_neg_lean_rel,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        lane: LeanBvDecide,
+        solver: "lean",
+        secret_param_indices: [],
+        required_property: "bv_negative_control",
+        expected_status: "refuted",
+      },
+      {
+        obligation_id: "NEG-C",
+        target_path: atk_neg_c_rel,
+        target_symbol: "sf_leaky_kernel",
+        lane: LlvmCtSmt,
+        solver: "z3",
+        secret_param_indices: [0],
+        required_property: "llvm_ir_relational_ct_negative_control",
+        expected_status: "refuted",
+      },
+    ],
+    external_probes: [],
+  }
+  let forged_bundle : ImplReceiptBundle = {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: "2026-12-01T00:00:00Z",
+    tool_probes: [
+      { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
+      { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },
+    ],
+    positive_proofs: [
+      {
+        evidence_level: L3,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "forged_thm",
+        solver_name: "lean",
+        axioms_audit: "kernel-only: []",
+        receipt: {
+          obligation_id: "FORGED-LEAN",
+          backend: LeanBvDecide,
+          status: Proved,
+          target_path: atk_lean_rel,
+          target_sha256: h_bad_lean,
+          solver_version: "Lean 4.35.0",
+          property_kind: "bv_functional_soundness",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_leaky_kernel",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "FORGED-LLVM",
+          backend: LlvmCtSmt,
+          status: Proved,
+          target_path: atk_c_rel,
+          target_sha256: h_bad_c,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_kernel_model",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+    ],
+    negative_controls: [
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        solver_name: "lean",
+        axioms_audit: "missing",
+        receipt: {
+          obligation_id: "NEG-L",
+          backend: LeanBvDecide,
+          status: Refuted("ce"),
+          target_path: atk_neg_lean_rel,
+          target_sha256: h_nl,
+          solver_version: "Lean 4.35.0",
+          property_kind: "bv_negative_control",
+          counterexample_summary: "c = 1#64",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_leaky_kernel",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "NEG-C",
+          backend: LlvmCtSmt,
+          status: Refuted("leak"),
+          target_path: atk_neg_c_rel,
+          target_sha256: h_bad_c,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_negative_control",
+          counterexample_summary: "sat counterexample",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+    ],
+    external_backend_probes: [],
+  }
+  let forged_json = forged_bundle.to_canonical_json()
+  // Even though disk hashes and manifest metadata match, live replay MUST REJECT!
+  assert_true(
+    verify_receipt_bundle_on_disk_with_manifest(forged_json, forged_manifest, atk_root)
+    is Ok(_),
+  )
+  assert_true(
+    verify_and_replay_bundle(forged_json, forged_manifest, atk_root, paths)
+    is Err(_),
+  )
+
+  // Clean up temporary attack files
+  remove_file_best_effort("\{atk_root}/\{atk_lean_rel}")
+  remove_file_best_effort("\{atk_root}/\{atk_c_rel}")
+  remove_file_best_effort("\{atk_root}/\{atk_neg_lean_rel}")
+  remove_file_best_effort("\{atk_root}/\{atk_neg_c_rel}")
+  cleanup_empty_work_dir(atk_root)
+  cleanup_empty_work_dir(paths.work_dir)
+}

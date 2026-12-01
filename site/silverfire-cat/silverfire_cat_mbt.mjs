@@ -2037,7 +2037,7 @@ var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN17sha__ecdsa__quintS10182 = "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df";
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN19sha__moonprove__recS10183 = "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553";
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN18sha__ecdsa__oracleS10184 = "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN14sha__ecdsa__ctS10185 = "43417ea71e7863689754302abe88c56e0a86b9e6661ce10d5307615ab6f0633e";
+var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN14sha__ecdsa__ctS10185 = "db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04";
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN8rev__rcbS10186 = "cbcc317a0d85e522bc8d9c92396be098d37d0b7c35d168ef7b4361cb2232de16";
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN11rev__verifyS10187 = "3d38c6559f759f13daa1b0a996ccefa41ddcad6adf8cedcf509b6921ad32e016";
 var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188 = "b6215f23efaf518165e89aa91c6f1a3c41ee731a77bca76cc6ce7036a6ec54cc";
@@ -28039,7 +28039,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     ev_or = _Ok._0;
   }
   const stmt_ct = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-CT", "Constant-time scalar & lookup paths", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(2), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(4));
-  const _bind$5 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(4, "ECDSA-CT", "ECDSA-CT", "native-aarch64", binding, stmt_ct, "43417ea71e7863689754302abe88c56e0a86b9e6661ce10d5307615ab6f0633e", "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", "Native aarch64 Dudect receipt + leaky positive control");
+  const _bind$5 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(4, "ECDSA-CT", "ECDSA-CT", "native-aarch64", binding, stmt_ct, "db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04", "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", "Native aarch64 Dudect receipt + leaky positive control");
   let ev_ct;
   if (_bind$5.$tag === 0) {
     const _Err = _bind$5;

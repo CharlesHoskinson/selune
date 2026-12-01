@@ -6,7 +6,11 @@ import {
 }
 
 // Values
+pub const DEFAULT_RELEASE_MANIFEST_PATH : String = "libs/formal_bridge/fixtures/release-manifest.json"
+
 pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
+
+pub const RELEASE_MANIFEST_SCHEMA_V1 : String = "selune.formal_bridge.release_manifest.v1"
 
 pub fn analyze_llvm_ir_ct(String, String, Array[Int32]) -> LlvmCtAnalysis
 
@@ -36,6 +40,8 @@ pub fn file_exists_host(String) -> Bool
 
 pub fn is_tool_available(String) -> Bool
 
+pub fn load_release_manifest_from_disk(String) -> Result[ReleaseManifest, String]
+
 pub fn make_add_carry_bv_obligation(Int32, String, String) -> BvObligation
 
 pub fn make_ct_select_bv_obligation(Int32, String, String) -> BvObligation
@@ -47,6 +53,8 @@ pub fn parse_lean_axioms(String, String) -> LeanAxiomAudit
 pub fn parse_lean_bv_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
 
 pub fn parse_lean_output_with_axioms(Int32, Bool, String, String, String) -> (ImplProofStatus, String, EvidenceLevel, LeanAxiomAudit)
+
+pub fn parse_release_manifest_json(String) -> Result[ReleaseManifest, String]
 
 pub fn parse_smt_solver_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
 
@@ -94,9 +102,15 @@ pub fn tool_probes_to_json(Array[ToolProbeRecord], String) -> String
 
 pub fn tool_unavailable_receipt(String, ImplProofBackend, String, String, String, String, String) -> ImplProofReceipt
 
+pub fn verify_and_replay_bundle(String, ReleaseManifest, String, ToolPaths) -> Result[BundleVerifySummary, String]
+
 pub fn verify_impl_proof_receipt(ImplProofReceipt, String) -> Result[Unit, String]
 
+pub fn verify_receipt_bundle_against_manifest(String, ReleaseManifest, (String) -> Result[String, String]) -> Result[BundleVerifySummary, String]
+
 pub fn verify_receipt_bundle_on_disk(String, String) -> Result[BundleVerifySummary, String]
+
+pub fn verify_receipt_bundle_on_disk_with_manifest(String, ReleaseManifest, String) -> Result[BundleVerifySummary, String]
 
 pub fn verify_receipt_bundle_with_hashes(String, (String) -> Result[String, String]) -> Result[BundleVerifySummary, String]
 
@@ -113,6 +127,8 @@ pub(all) struct BundleReceiptEntry {
   expected_outcome : String
   upgradable_to_l3 : Bool
   ir_only : Bool
+  target_symbol : String
+  solver_name : String
   axioms_audit : String
   receipt : ImplProofReceipt
 }
@@ -129,6 +145,8 @@ pub(all) struct BundleVerifySummary {
   external_unavailable : Int32
   external_proved : Int32
   disk_hashes_verified : Int32
+  manifest_obligations_verified : Int32
+  replayed_obligations : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -270,6 +288,48 @@ pub(all) struct LlvmCtAnalysis {
 }
 pub fn LlvmCtAnalysis::is_clean(Self) -> Bool
 pub fn LlvmCtAnalysis::is_supported(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestExternalProbe {
+  obligation_id : String
+  target_path : String
+  lane : ImplProofBackend
+  max_evidence_level : EvidenceLevel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestNegativeControl {
+  obligation_id : String
+  target_path : String
+  target_symbol : String
+  lane : ImplProofBackend
+  solver : String
+  secret_param_indices : Array[Int32]
+  required_property : String
+  expected_status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestPositiveObligation {
+  obligation_id : String
+  target_path : String
+  target_symbol : String
+  lane : ImplProofBackend
+  solver : String
+  secret_param_indices : Array[Int32]
+  required_property : String
+  max_evidence_level : EvidenceLevel
+  require_zero_custom_axioms : Bool
+  require_ir_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseManifest {
+  schema_version : String
+  positive_obligations : Array[ManifestPositiveObligation]
+  negative_controls : Array[ManifestNegativeControl]
+  external_probes : Array[ManifestExternalProbe]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ToolPaths {

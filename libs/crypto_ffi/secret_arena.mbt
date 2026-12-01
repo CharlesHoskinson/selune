@@ -48,6 +48,18 @@ pub const MBCRYPTO_DETAIL_MLOCK_REQUIRED : UInt = 23U
 pub const MBCRYPTO_DETAIL_POLICY_REQUIRED : UInt = 24U
 
 ///|
+pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt = 25U
+
+///|
+pub const MBCRYPTO_DETAIL_INVALID_ORDER : UInt = 26U
+
+///|
+pub const MBCRYPTO_DETAIL_INVALID_SECRET : UInt = 27U
+
+///|
+pub const MBCRYPTO_RFC6979_MAX_RETRIES : UInt = 16U
+
+///|
 /// Read-only hardening status snapshot for the guarded `mmap` native secret arena.
 #derive(Eq, Debug)
 pub(all) struct SecretArenaPolicy {
@@ -101,6 +113,37 @@ extern "c" fn ffi_secret_read(
   dst : FixedArray[Byte],
   len : Int,
 ) -> UInt64 = "moonbit_mbcrypto_secret_read"
+
+///|
+#borrow(out4)
+extern "c" fn ffi_secret_read_u64_le4(
+  handle : UInt64,
+  out4 : FixedArray[UInt64],
+  out4_len : Int,
+) -> UInt64 = "moonbit_mbcrypto_secret_read_u64_le4"
+
+///|
+#borrow(buf)
+extern "c" fn ffi_wipe_u64_array(
+  buf : FixedArray[UInt64],
+  len : Int,
+) -> Unit = "moonbit_mbcrypto_wipe_u64_array"
+
+///|
+#borrow(digest32, order_be32, out_status)
+extern "c" fn ffi_rfc6979_sha256_derive_k(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  digest_len : Int,
+  order_be32 : Bytes,
+  order_len : Int,
+  retry_idx : UInt,
+  alloc_flags : UInt,
+  out_status : FixedArray[UInt64],
+) -> UInt64 = "moonbit_mbcrypto_rfc6979_sha256_derive_k"
+
+///|
+extern "c" fn ffi_secret_arena_read_count() -> UInt64 = "moonbit_mbcrypto_secret_arena_read_count"
 
 ///|
 extern "c" fn ffi_secret_wipe_free(handle : UInt64) -> UInt64 = "moonbit_mbcrypto_secret_wipe_free"
@@ -168,6 +211,103 @@ pub fn secret_arena_active_count() -> UInt {
 /// Return the monotonic count of completed verified `explicit_bzero` slot wipes.
 pub fn secret_arena_wipe_count() -> UInt64 {
   ffi_secret_arena_wipe_count()
+}
+
+///|
+/// Return the monotonic count of secret-arena read operations (bytes, u64 limbs,
+/// and internal RFC 6979 key reads).
+pub fn secret_arena_read_count() -> UInt64 {
+  ffi_secret_arena_read_count()
+}
+
+///|
+/// Allocate a strict guarded secret slot (`MBCRYPTO_ALLOC_STRICT_GUARDED`),
+/// copy `secret` into it, and return the opaque generation-tagged handle.
+/// Fails closed and wipes the slot if loading fails.
+pub fn secret_alloc_strict(secret : Bytes) -> UInt64 raise CryptoError {
+  let mlocked_arr : FixedArray[Int] = FixedArray::make(1, 0)
+  let st_arr : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+  let raw = ffi_secret_alloc_with_flags(
+    secret.length(),
+    MBCRYPTO_ALLOC_STRICT_GUARDED,
+    mlocked_arr,
+    st_arr,
+  )
+  let st_alloc = unpack_status(st_arr[0])
+  if st_alloc.code != MBCRYPTO_OK {
+    raise StatusError(code=st_alloc.code, detail=st_alloc.detail)
+  }
+  let st_load = unpack_status(ffi_secret_load(raw, secret, secret.length()))
+  if st_load.code != MBCRYPTO_OK {
+    let _ = ffi_secret_wipe_free(raw)
+    raise StatusError(code=st_load.code, detail=st_load.detail)
+  }
+  raw
+}
+
+///|
+/// Deterministically wipe (`explicit_bzero` + volatile readback) and free an
+/// opaque secret-arena handle. Double-free and stale handles fail closed.
+pub fn secret_free(handle : UInt64) -> Unit raise CryptoError {
+  let st = unpack_status(ffi_secret_wipe_free(handle))
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+}
+
+///|
+/// Read a 32-byte big-endian secret directly into 4 little-endian `U256` limbs
+/// (`out4[0]=l0` bits 0..63 .. `out4[3]=l3` bits 192..255) with ZERO managed
+/// `Bytes` allocation. Fails closed on forked child, stale handle, or length != 4.
+pub fn secret_read_u64_le4(
+  handle : UInt64,
+  out4 : FixedArray[UInt64],
+) -> Unit raise CryptoError {
+  let st = unpack_status(ffi_secret_read_u64_le4(handle, out4, out4.length()))
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+}
+
+///|
+/// Deterministically wipe a transient MoonBit `FixedArray[UInt64]` limb buffer
+/// using `explicit_bzero` + volatile uint64 sweep/readback barrier in C.
+pub fn wipe_u64_array(buf : FixedArray[UInt64]) -> Unit {
+  if buf.length() > 0 {
+    ffi_wipe_u64_array(buf, buf.length())
+  }
+}
+
+///|
+/// Constant-time, zero-division RFC 6979 Sec 3.2 HMAC-SHA-256 nonce derivation
+/// executing entirely inside C stack/guarded `mmap` memory (`SOL-03`).
+/// Reads the 32-byte private scalar from `secret_handle`, derives the
+/// `retry_idx`-th valid `1 <= k < order`, stores `k` directly in a new guarded
+/// secret-arena slot (`MBCRYPTO_ALLOC_STRICT_GUARDED` by default), wipes all
+/// intermediate `x`/`h1`/`K`/`V`/`k` stack buffers, and returns the new handle.
+pub fn rfc6979_sha256_derive_k_guarded(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+  retry_idx : UInt,
+  alloc_flags? : UInt = MBCRYPTO_ALLOC_STRICT_GUARDED,
+) -> UInt64 raise CryptoError {
+  let st_arr : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+  let k_handle = ffi_rfc6979_sha256_derive_k(
+    secret_handle,
+    digest32,
+    digest32.length(),
+    order_be32,
+    order_be32.length(),
+    retry_idx,
+    alloc_flags,
+    st_arr,
+  )
+  let st = unpack_status(st_arr[0])
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+  k_handle
 }
 
 ///|
@@ -316,6 +456,41 @@ pub fn ScopedSecretBuffer::read_bytes(
   self : ScopedSecretBuffer,
 ) -> Bytes raise CryptoError {
   Bytes::from_array(self.read())
+}
+
+///|
+/// Read a 32-byte big-endian secret directly into 4 little-endian `U256` limbs
+/// (`out4[0]=l0` .. `out4[3]=l3`) with zero managed `Bytes` copy (`SOL-03`).
+pub fn ScopedSecretBuffer::read_u64_le4(
+  self : ScopedSecretBuffer,
+  out4 : FixedArray[UInt64],
+) -> Unit raise CryptoError {
+  let st = unpack_status(ffi_secret_read_u64_le4(self.raw, out4, out4.length()))
+  if st.code != MBCRYPTO_OK {
+    if st.code == MBCRYPTO_ERR_STALE_HANDLE {
+      self.live = false
+    }
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+}
+
+///|
+/// Derive an RFC 6979 HMAC-SHA-256 nonce `k` directly into a new strict guarded
+/// `ScopedSecretBuffer` without exposing `d`, `K`, `V`, or `k` on the managed heap.
+pub fn ScopedSecretBuffer::derive_rfc6979_k_strict(
+  self : ScopedSecretBuffer,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+  retry_idx? : UInt = 0U,
+) -> ScopedSecretBuffer raise CryptoError {
+  let k_handle = rfc6979_sha256_derive_k_guarded(
+    self.raw,
+    digest32,
+    order_be32,
+    retry_idx,
+    alloc_flags=MBCRYPTO_ALLOC_STRICT_GUARDED,
+  )
+  { raw: k_handle, len: 32, mlocked: true, live: true }
 }
 
 ///|

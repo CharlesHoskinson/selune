@@ -500,6 +500,112 @@ test "rfc6979_zero_component_injection_seam_retry_and_fail_closed" {
 }
 
 ///|
+/// Whitebox helper executing a single pure reference RFC 6979 attempt for `secp256k1` vector tests.
+fn sign_raw_secp256k1_attempt(
+  d : @field.SecretScalarSecp256k1,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  retry_idx : Int,
+  seam : ZeroInjectionSeam,
+) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
+  let d_fn = d.to_nonzero_for_signing().to_fn()
+  let z = @field.bits2int_mod_n_secp256k1(digest)
+  let k_sec = match derive_k_secp256k1(d, digest, retry_idx~) {
+    Ok(k) => k
+    Err(e) => return Err(e)
+  }
+  let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
+  let r_fn = match big_r.to_affine() {
+    Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
+    None => @field.FnSecp256k1::zero()
+  }
+  let r_effective = match seam {
+    ForceZeroRAtRetry(t) =>
+      if t == retry_idx {
+        @field.FnSecp256k1::zero()
+      } else {
+        r_fn
+      }
+    _ => r_fn
+  }
+  let r_nz = match r_effective.to_nonzero() {
+    Some(v) => v
+    None => return Ok(ZeroR)
+  }
+  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
+  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
+  let s_effective = match seam {
+    ForceZeroSAtRetry(t) =>
+      if t == retry_idx {
+        @field.FnSecp256k1::zero()
+      } else {
+        s_fn
+      }
+    _ => s_fn
+  }
+  let s_nz = match s_effective.to_nonzero() {
+    Some(v) => v
+    None => return Ok(ZeroS)
+  }
+  let (s_low, was_high) = @field.normalize_low_s_secp256k1(s_nz)
+  let s_final = if normalize_low_s { s_low } else { s_nz }
+  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }, None))
+}
+
+///|
+/// Whitebox helper executing a single pure reference RFC 6979 attempt for `P-256` vector tests.
+fn sign_raw_p256_attempt(
+  d : @field.SecretScalarP256,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  retry_idx : Int,
+  seam : ZeroInjectionSeam,
+) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
+  let d_fn = d.to_nonzero_for_signing().to_fn()
+  let z = @field.bits2int_mod_n_p256(digest)
+  let k_sec = match derive_k_p256(d, digest, retry_idx~) {
+    Ok(k) => k
+    Err(e) => return Err(e)
+  }
+  let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
+  let r_fn = match big_r.to_affine() {
+    Some(pt) => @field.fp_to_fn_p256(pt.x())
+    None => @field.FnP256::zero()
+  }
+  let r_effective = match seam {
+    ForceZeroRAtRetry(t) =>
+      if t == retry_idx {
+        @field.FnP256::zero()
+      } else {
+        r_fn
+      }
+    _ => r_fn
+  }
+  let r_nz = match r_effective.to_nonzero() {
+    Some(v) => v
+    None => return Ok(ZeroR)
+  }
+  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
+  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
+  let s_effective = match seam {
+    ForceZeroSAtRetry(t) =>
+      if t == retry_idx {
+        @field.FnP256::zero()
+      } else {
+        s_fn
+      }
+    _ => s_fn
+  }
+  let s_nz = match s_effective.to_nonzero() {
+    Some(v) => v
+    None => return Ok(ZeroS)
+  }
+  let (s_low, was_high) = @field.normalize_low_s_p256(s_nz)
+  let s_final = if normalize_low_s { s_low } else { s_nz }
+  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }, None))
+}
+
+///|
 /// Whitebox helper looping `sign_raw_secp256k1_attempt` across retries for RFC 6979 seam tests.
 fn sign_raw_secp256k1_with_seam(
   d : @field.SecretScalarSecp256k1,
@@ -521,7 +627,7 @@ fn sign_raw_secp256k1_with_seam(
   }
   for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
     match sign_raw_secp256k1_attempt(d, digest, normalize_low_s, retry_idx, seam) {
-      Ok(Signed(s)) => return Ok(s)
+      Ok(Signed(s, _)) => return Ok(s)
       Ok(ZeroR | ZeroS) =>
         match zero_policy {
           FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
@@ -555,7 +661,7 @@ fn sign_raw_p256_with_seam(
   }
   for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
     match sign_raw_p256_attempt(d, digest, normalize_low_s, retry_idx, seam) {
-      Ok(Signed(s)) => return Ok(s)
+      Ok(Signed(s, _)) => return Ok(s)
       Ok(ZeroR | ZeroS) =>
         match zero_policy {
           FipsFailClosed => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
@@ -565,6 +671,132 @@ fn sign_raw_p256_with_seam(
     }
   }
   Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+}
+
+///|
+/// Instrumented whitebox mock of `GuardedSecretVault` (`SOL-03`) shared across native and
+/// managed whitebox tests. Emulates `libs/crypto_ffi` guarded arena + in-C RFC 6979 semantics
+/// and records exact call counts for `alloc`, `free`, `read`, `wipe`, and `derive_k`.
+priv struct MockGuardedVault {
+  mut flags : UInt
+  mut next_handle : UInt64
+  slots : Map[UInt64, Bytes]
+  mut alloc_count : Int
+  mut free_count : Int
+  mut read_count : Int
+  mut wipe_count : Int
+  mut derive_k_count : Int
+  mut fail_next_read : Bool
+}
+
+///|
+fn MockGuardedVault::new(flags? : UInt = VAULT_REQUIRED_POLICY_FLAGS) -> MockGuardedVault {
+  {
+    flags,
+    next_handle: 1UL,
+    slots: Map([]),
+    alloc_count: 0,
+    free_count: 0,
+    read_count: 0,
+    wipe_count: 0,
+    derive_k_count: 0,
+    fail_next_read: false,
+  }
+}
+
+///|
+fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
+  {
+    policy_flags: fn() { self.flags },
+    alloc_secret: fn(secret_be32) {
+      if secret_be32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      let h = self.next_handle
+      self.next_handle = self.next_handle + 1UL
+      self.slots.set(h, secret_be32)
+      self.alloc_count = self.alloc_count + 1
+      Ok(h)
+    },
+    free_secret: fn(handle) {
+      match self.slots.get(handle) {
+        Some(_) => {
+          self.slots.remove(handle)
+          self.free_count = self.free_count + 1
+          Ok(())
+        }
+        None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      }
+    },
+    read_u64_le4: fn(handle, out4) {
+      if out4.length() < 4 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      if self.fail_next_read {
+        self.fail_next_read = false
+        return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+      }
+      match self.slots.get(handle) {
+        Some(raw) =>
+          match @core.U256::from_be_bytes(raw) {
+            Ok(u) => {
+              out4[0] = u.l0
+              out4[1] = u.l1
+              out4[2] = u.l2
+              out4[3] = u.l3
+              self.read_count = self.read_count + 1
+              Ok(())
+            }
+            Err(e) => Err(e)
+          }
+        None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      }
+    },
+    wipe_u64_array: fn(buf) {
+      for i = 0; i < buf.length(); i = i + 1 {
+        buf[i] = 0UL
+      }
+      self.wipe_count = self.wipe_count + 1
+    },
+    derive_k_rfc6979: fn(secret_handle, digest32, order_be32, retry_idx) {
+      if digest32.length() != 32 || order_be32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      let x_octets = match self.slots.get(secret_handle) {
+        Some(b) => b
+        None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      }
+      let order = match @core.U256::from_be_bytes(order_be32) {
+        Ok(o) => o
+        Err(e) => return Err(e)
+      }
+      let dig_u = match @core.U256::from_be_bytes(digest32) {
+        Ok(u) => u
+        Err(e) => return Err(e)
+      }
+      // RFC 6979 §2.3.4 bits2octets: single CT compare+subtract mod order (since order > 2^255)
+      let sub = dig_u.sbb(order, 0UL)
+      let ge = @core.ct_ge_u256(dig_u, order)
+      let h_u = @core.ct_select_u256(ge, sub.value, dig_u)
+      let h_octets = h_u.to_be_bytes()
+      match
+        derive_k_bytes_rfc6979(
+          x_octets,
+          h_octets,
+          order,
+          retry_idx.reinterpret_as_int(),
+        ) {
+        Ok(k_bytes) => {
+          let kh = self.next_handle
+          self.next_handle = self.next_handle + 1UL
+          self.slots.set(kh, k_bytes)
+          self.derive_k_count = self.derive_k_count + 1
+          Ok(kh)
+        }
+        Err(e) => Err(e)
+      }
+    },
+  }
 }
 
 ///|
@@ -581,7 +813,14 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
   assert_false(target_ecdsa_capability(@crypto_types.TargetArch::Js).sign_supported)
 
   // Non-native signer must fail closed with ForbiddenCapability on all targets
-  let js_signer = EcdsaCustodySigner::new(@crypto_types.TargetArch::Js, journal_seed_32()).unwrap()
+  let mv = MockGuardedVault::new()
+  let sink = @custody.MemoryJournalSink::new()
+  let js_signer = EcdsaCustodySigner::with_journal_sink(
+    @crypto_types.TargetArch::Js,
+    journal_seed_32(),
+    sink,
+    vault=mv.as_vault(),
+  ).unwrap()
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
   ).unwrap()
@@ -591,6 +830,26 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability) => ()
     _ => abort("Non-native signer must reject signing with ForbiddenCapability")
   }
+  js_signer.close()
+  assert_eq(mv.slots.length(), 0)
+
+  // Verify MockGuardedVault policy-flag & error-injection hooks across all 4 targets
+  let v = mv.as_vault()
+  assert_true(v.has_strict_policy())
+  mv.flags = VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_MLOCK
+  assert_false(v.has_strict_policy())
+  mv.flags = VAULT_REQUIRED_POLICY_FLAGS
+  mv.fail_next_read = true
+  let scratch = FixedArray::make(4, 0UL)
+  assert_eq(
+    (v.read_u64_le4)(1UL, scratch),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(mv.alloc_count, 1)
+  assert_eq(mv.free_count, 1)
+  assert_eq(mv.read_count, 1)
+  assert_eq(mv.wipe_count, 1)
+  assert_eq(mv.derive_k_count, 0)
 }
 
 ///|

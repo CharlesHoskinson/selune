@@ -17,6 +17,12 @@
 pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
 
 ///|
+pub const RELEASE_MANIFEST_SCHEMA_V1 : String = "selune.formal_bridge.release_manifest.v1"
+
+///|
+pub const DEFAULT_RELEASE_MANIFEST_PATH : String = "libs/formal_bridge/fixtures/release-manifest.json"
+
+///|
 #derive(Eq, Debug)
 pub(all) enum EvidenceLevel {
   L2
@@ -48,6 +54,8 @@ pub(all) struct BundleReceiptEntry {
   expected_outcome : String
   upgradable_to_l3 : Bool
   ir_only : Bool
+  target_symbol : String
+  solver_name : String
   axioms_audit : String
   receipt : ImplProofReceipt
 }
@@ -65,6 +73,52 @@ pub(all) struct ImplReceiptBundle {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct ManifestPositiveObligation {
+  obligation_id : String
+  target_path : String
+  target_symbol : String
+  lane : ImplProofBackend
+  solver : String
+  secret_param_indices : Array[Int]
+  required_property : String
+  max_evidence_level : EvidenceLevel
+  require_zero_custom_axioms : Bool
+  require_ir_only : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ManifestNegativeControl {
+  obligation_id : String
+  target_path : String
+  target_symbol : String
+  lane : ImplProofBackend
+  solver : String
+  secret_param_indices : Array[Int]
+  required_property : String
+  expected_status : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ManifestExternalProbe {
+  obligation_id : String
+  target_path : String
+  lane : ImplProofBackend
+  max_evidence_level : EvidenceLevel
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ReleaseManifest {
+  schema_version : String
+  positive_obligations : Array[ManifestPositiveObligation]
+  negative_controls : Array[ManifestNegativeControl]
+  external_probes : Array[ManifestExternalProbe]
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct BundleVerifySummary {
   positive_total : Int
   positive_proved : Int
@@ -76,6 +130,8 @@ pub(all) struct BundleVerifySummary {
   external_unavailable : Int
   external_proved : Int
   disk_hashes_verified : Int
+  manifest_obligations_verified : Int
+  replayed_obligations : Int
 }
 
 ///|
@@ -105,6 +161,10 @@ fn write_bundle_entry_json(sb : StringBuilder, e : BundleReceiptEntry) -> Unit {
   sb.write_string(if e.ir_only { "true" } else { "false" })
   sb.write_string(",\"receipt\":")
   sb.write_string(e.receipt.to_canonical_json())
+  sb.write_string(",\"solver_name\":")
+  json_escape_into(sb, e.solver_name)
+  sb.write_string(",\"target_symbol\":")
+  json_escape_into(sb, e.target_symbol)
   sb.write_string(",\"upgradable_to_l3\":")
   sb.write_string(if e.upgradable_to_l3 { "true" } else { "false" })
   sb.write_char('}')
@@ -1079,5 +1139,516 @@ pub fn verify_receipt_bundle_with_hashes(
     external_unavailable: ext_unavail,
     external_proved: ext_proved,
     disk_hashes_verified,
+    manifest_obligations_verified: 0,
+    replayed_obligations: 0,
   })
+}
+
+///|
+fn parse_evidence_level_str(s : String) -> Result[EvidenceLevel, String] {
+  match s {
+    "L2" => Ok(L2)
+    "L3" => Ok(L3)
+    _ => Err("invalid evidence level `\{s}` (expected L2 or L3)")
+  }
+}
+
+///|
+fn parse_int_array(obj : Map[String, JsonVal], key : String) -> Result[Array[Int], String] {
+  let arr = match obj_get_arr(obj, key) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let out : Array[Int] = []
+  for i = 0; i < arr.length(); i = i + 1 {
+    match arr[i] {
+      JInt(n) => out.push(n)
+      _ => return Err("field `\{key}`[\{i}] must be an integer")
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// Parse an independent checked-in `ReleaseManifest` JSON file (`release-manifest.json`).
+/// Strictly fail-closed on malformed JSON, wrong schema, duplicate obligation IDs,
+/// unsafe paths, or invalid backend/evidence-level specs.
+pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest, String] {
+  let root = match parse_json_strict(json_text) {
+    Ok(JObj(m)) => m
+    Ok(_) => return Err("release manifest root must be a JSON object")
+    Err(e) => return Err("manifest JSON parse error: \{e}")
+  }
+  let schema = match obj_get_str(root, "schema_version") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  if schema != RELEASE_MANIFEST_SCHEMA_V1 {
+    return Err(
+      "unsupported manifest schema_version `\{schema}` (expected `\{RELEASE_MANIFEST_SCHEMA_V1}`)",
+    )
+  }
+  let seen_ids : Map[String, Bool] = Map([])
+
+  let pos_raw = match obj_get_arr(root, "positive_obligations") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  if pos_raw.length() == 0 {
+    return Err("manifest positive_obligations must not be empty")
+  }
+  let positive_obligations : Array[ManifestPositiveObligation] = []
+  for i = 0; i < pos_raw.length(); i = i + 1 {
+    let m = match pos_raw[i] {
+      JObj(obj) => obj
+      _ => return Err("manifest positive_obligations[\{i}] must be an object")
+    }
+    let obligation_id = match obj_get_str(m, "obligation_id") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    if is_blank_string(obligation_id) || map_has_true(seen_ids, obligation_id) {
+      return Err("manifest duplicate or blank obligation_id `\{obligation_id}`")
+    }
+    seen_ids.set(obligation_id, true)
+    let target_path = match obj_get_str(m, "target_path") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    if !is_safe_repo_relative_path(target_path) {
+      return Err("manifest positive[\{i}] unsafe target_path `\{target_path}`")
+    }
+    let target_symbol = match obj_get_str(m, "target_symbol") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    if is_blank_string(target_symbol) {
+      return Err("manifest positive[\{i}] empty target_symbol")
+    }
+    let lane_str = match obj_get_str(m, "lane") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let lane = match parse_backend_name(lane_str) {
+      Ok(b) => b
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let solver = match obj_get_str(m, "solver") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let secret_param_indices = match parse_int_array(m, "secret_param_indices") {
+      Ok(a) => a
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let required_property = match obj_get_str(m, "required_property") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let max_lvl_str = match obj_get_str(m, "max_evidence_level") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let max_evidence_level = match parse_evidence_level_str(max_lvl_str) {
+      Ok(l) => l
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    // Enforce non-upgradable lattice even inside manifest
+    if lane != LeanBvDecide && max_evidence_level == L3 {
+      return Err(
+        "manifest positive[\{i}] violates non-upgradable lattice: `\{lane_str}` cannot have max_evidence_level L3",
+      )
+    }
+    let require_zero_custom_axioms = match obj_get_bool(m, "require_zero_custom_axioms") {
+      Ok(b) => b
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    let require_ir_only = match obj_get_bool(m, "require_ir_only") {
+      Ok(b) => b
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    positive_obligations.push({
+      obligation_id,
+      target_path,
+      target_symbol,
+      lane,
+      solver,
+      secret_param_indices,
+      required_property,
+      max_evidence_level,
+      require_zero_custom_axioms,
+      require_ir_only,
+    })
+  }
+
+  let neg_raw = match obj_get_arr(root, "negative_controls") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  if neg_raw.length() == 0 {
+    return Err("manifest negative_controls must not be empty")
+  }
+  let negative_controls : Array[ManifestNegativeControl] = []
+  for i = 0; i < neg_raw.length(); i = i + 1 {
+    let m = match neg_raw[i] {
+      JObj(obj) => obj
+      _ => return Err("manifest negative_controls[\{i}] must be an object")
+    }
+    let obligation_id = match obj_get_str(m, "obligation_id") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    if is_blank_string(obligation_id) || map_has_true(seen_ids, obligation_id) {
+      return Err("manifest duplicate or blank obligation_id `\{obligation_id}`")
+    }
+    seen_ids.set(obligation_id, true)
+    let target_path = match obj_get_str(m, "target_path") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    if !is_safe_repo_relative_path(target_path) {
+      return Err("manifest negative[\{i}] unsafe target_path `\{target_path}`")
+    }
+    let target_symbol = match obj_get_str(m, "target_symbol") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let lane_str = match obj_get_str(m, "lane") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let lane = match parse_backend_name(lane_str) {
+      Ok(b) => b
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let solver = match obj_get_str(m, "solver") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let secret_param_indices = match parse_int_array(m, "secret_param_indices") {
+      Ok(a) => a
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let required_property = match obj_get_str(m, "required_property") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    let expected_status = match obj_get_str(m, "expected_status") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    if expected_status != "refuted" {
+      return Err("manifest negative[\{i}] expected_status must be `refuted`")
+    }
+    negative_controls.push({
+      obligation_id,
+      target_path,
+      target_symbol,
+      lane,
+      solver,
+      secret_param_indices,
+      required_property,
+      expected_status,
+    })
+  }
+
+  let ext_raw = match obj_get_arr(root, "external_probes") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let external_probes : Array[ManifestExternalProbe] = []
+  for i = 0; i < ext_raw.length(); i = i + 1 {
+    let m = match ext_raw[i] {
+      JObj(obj) => obj
+      _ => return Err("manifest external_probes[\{i}] must be an object")
+    }
+    let obligation_id = match obj_get_str(m, "obligation_id") {
+      Ok(s) => s
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    if is_blank_string(obligation_id) || map_has_true(seen_ids, obligation_id) {
+      return Err("manifest duplicate or blank obligation_id `\{obligation_id}`")
+    }
+    seen_ids.set(obligation_id, true)
+    let target_path = match obj_get_str(m, "target_path") {
+      Ok(s) => s
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    if !is_safe_repo_relative_path(target_path) {
+      return Err("manifest external[\{i}] unsafe target_path `\{target_path}`")
+    }
+    let lane_str = match obj_get_str(m, "lane") {
+      Ok(s) => s
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    let lane = match parse_backend_name(lane_str) {
+      Ok(b) => b
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    let max_lvl_str = match obj_get_str(m, "max_evidence_level") {
+      Ok(s) => s
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    let max_evidence_level = match parse_evidence_level_str(max_lvl_str) {
+      Ok(l) => l
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    if max_evidence_level == L3 {
+      return Err("manifest external[\{i}] cannot allow L3")
+    }
+    external_probes.push({ obligation_id, target_path, lane, max_evidence_level })
+  }
+
+  Ok({ schema_version: schema, positive_obligations, negative_controls, external_probes })
+}
+
+///|
+priv struct ParsedBundleEntry {
+  evidence_level : EvidenceLevel
+  ir_only : Bool
+  target_symbol : String
+  solver_name : String
+  axioms_audit : String
+  receipt : ImplProofReceipt
+}
+
+///|
+fn parse_bundle_entry_map(
+  arr : Array[JsonVal],
+  section : String,
+) -> Result[Map[String, ParsedBundleEntry], String] {
+  let out : Map[String, ParsedBundleEntry] = Map([])
+  for i = 0; i < arr.length(); i = i + 1 {
+    let entry = match arr[i] {
+      JObj(m) => m
+      _ => return Err("\{section}[\{i}] must be an object")
+    }
+    let lvl_str = match obj_get_str(entry, "evidence_level") {
+      Ok(s) => s
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let evidence_level = match parse_evidence_level_str(lvl_str) {
+      Ok(l) => l
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let ir_only = match obj_get_bool(entry, "ir_only") {
+      Ok(b) => b
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let target_symbol = match obj_get_str(entry, "target_symbol") {
+      Ok(s) => s
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let solver_name = match obj_get_str(entry, "solver_name") {
+      Ok(s) => s
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let axioms_audit = match obj_get_str(entry, "axioms_audit") {
+      Ok(s) => s
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let rec_obj = match obj_get_obj(entry, "receipt") {
+      Ok(m) => m
+      Err(e) => return Err("\{section}[\{i}]: \{e}")
+    }
+    let receipt = match parse_receipt_object(rec_obj) {
+      Ok(r) => r
+      Err(e) => return Err("\{section}[\{i}].receipt: \{e}")
+    }
+    out.set(receipt.obligation_id, {
+      evidence_level,
+      ir_only,
+      target_symbol,
+      solver_name,
+      axioms_audit,
+      receipt,
+    })
+  }
+  Ok(out)
+}
+
+///|
+/// Verify a receipt bundle BOTH against independent real disk hashes AND against
+/// an independent checked-in `ReleaseManifest` (`SOL-07`, `CAG-34/36`).
+/// Rejects missing obligations, extra unmanifested obligations, cross-obligation
+/// receipt swaps, forged properties/symbols/solvers/paths, and evidence-level upgrades.
+pub fn verify_receipt_bundle_against_manifest(
+  json_text : String,
+  manifest : ReleaseManifest,
+  resolve_disk_sha256 : (String) -> Result[String, String],
+) -> Result[BundleVerifySummary, String] {
+  let base = match verify_receipt_bundle_with_hashes(json_text, resolve_disk_sha256) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let root = match parse_json_strict(json_text) {
+    Ok(JObj(m)) => m
+    _ => return Err("receipt bundle root must be a JSON object")
+  }
+  let pos_arr = match obj_get_arr(root, "positive_proofs") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let neg_arr = match obj_get_arr(root, "negative_controls") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let ext_arr = match obj_get_arr(root, "external_backend_probes") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let pos_map = match parse_bundle_entry_map(pos_arr, "positive_proofs") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let neg_map = match parse_bundle_entry_map(neg_arr, "negative_controls") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let ext_map = match parse_bundle_entry_map(ext_arr, "external_backend_probes") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+
+  // Exact positive set check against independent manifest
+  if pos_arr.length() != manifest.positive_obligations.length() {
+    return Err(
+      "manifest mismatch: positive_proofs count \{pos_arr.length()} != manifest count \{manifest.positive_obligations.length()}",
+    )
+  }
+  for i = 0; i < manifest.positive_obligations.length(); i = i + 1 {
+    let ob = manifest.positive_obligations[i]
+    let entry = match pos_map.get(ob.obligation_id) {
+      Some(e) => e
+      None =>
+        return Err(
+          "manifest violation: missing required positive obligation `\{ob.obligation_id}`",
+        )
+    }
+    if entry.receipt.target_path != ob.target_path {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{ob.target_path}`",
+      )
+    }
+    if entry.target_symbol != ob.target_symbol {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): target_symbol `\{entry.target_symbol}` != expected `\{ob.target_symbol}`",
+      )
+    }
+    if entry.receipt.backend != ob.lane {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): lane `\{entry.receipt.backend.canonical_name()}` != expected `\{ob.lane.canonical_name()}`",
+      )
+    }
+    if entry.solver_name != ob.solver {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): solver_name `\{entry.solver_name}` != expected `\{ob.solver}`",
+      )
+    }
+    if entry.receipt.property_kind != ob.required_property {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): property_kind `\{entry.receipt.property_kind}` != expected `\{ob.required_property}`",
+      )
+    }
+    if ob.max_evidence_level == L2 && entry.evidence_level == L3 {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): evidence_level L3 exceeds manifest max L2",
+      )
+    }
+    if ob.require_ir_only && !entry.ir_only {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): required `ir_only: true` missing",
+      )
+    }
+    if ob.require_zero_custom_axioms &&
+      !is_valid_kernel_only_axioms_audit(entry.axioms_audit) {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): requires zero custom/native axioms, got `\{entry.axioms_audit}`",
+      )
+    }
+  }
+
+  // Exact negative-control set check against independent manifest
+  if neg_arr.length() != manifest.negative_controls.length() {
+    return Err(
+      "manifest mismatch: negative_controls count \{neg_arr.length()} != manifest count \{manifest.negative_controls.length()}",
+    )
+  }
+  for i = 0; i < manifest.negative_controls.length(); i = i + 1 {
+    let nc = manifest.negative_controls[i]
+    let entry = match neg_map.get(nc.obligation_id) {
+      Some(e) => e
+      None =>
+        return Err(
+          "manifest violation: missing required negative control `\{nc.obligation_id}`",
+        )
+    }
+    if entry.receipt.target_path != nc.target_path {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{nc.target_path}`",
+      )
+    }
+    if entry.target_symbol != nc.target_symbol {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): target_symbol `\{entry.target_symbol}` != expected `\{nc.target_symbol}`",
+      )
+    }
+    if entry.receipt.backend != nc.lane {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): lane `\{entry.receipt.backend.canonical_name()}` != expected `\{nc.lane.canonical_name()}`",
+      )
+    }
+    if entry.solver_name != nc.solver {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): solver_name `\{entry.solver_name}` != expected `\{nc.solver}`",
+      )
+    }
+    if entry.receipt.property_kind != nc.required_property {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): property_kind `\{entry.receipt.property_kind}` != expected `\{nc.required_property}`",
+      )
+    }
+    if entry.receipt.status.canonical_tag() != nc.expected_status {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): status `\{entry.receipt.status.canonical_tag()}` != expected `\{nc.expected_status}`",
+      )
+    }
+  }
+
+  // Exact external-probe set check against independent manifest
+  if ext_arr.length() != manifest.external_probes.length() {
+    return Err(
+      "manifest mismatch: external_backend_probes count \{ext_arr.length()} != manifest count \{manifest.external_probes.length()}",
+    )
+  }
+  for i = 0; i < manifest.external_probes.length(); i = i + 1 {
+    let ep = manifest.external_probes[i]
+    let entry = match ext_map.get(ep.obligation_id) {
+      Some(e) => e
+      None =>
+        return Err(
+          "manifest violation: missing required external probe `\{ep.obligation_id}`",
+        )
+    }
+    if entry.receipt.target_path != ep.target_path {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{ep.target_path}`",
+      )
+    }
+    if entry.receipt.backend != ep.lane {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): lane `\{entry.receipt.backend.canonical_name()}` != expected `\{ep.lane.canonical_name()}`",
+      )
+    }
+    if ep.max_evidence_level == L2 && entry.evidence_level == L3 {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): evidence_level L3 exceeds manifest max L2",
+      )
+    }
+  }
+
+  let verified_count = manifest.positive_obligations.length() +
+    manifest.negative_controls.length() +
+    manifest.external_probes.length()
+  Ok({ ..base, manifest_obligations_verified: verified_count })
 }

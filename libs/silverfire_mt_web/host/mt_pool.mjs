@@ -197,8 +197,12 @@ export class MtWebPool {
   #expectedBuildDigest;
   #expectedTableDigest;
   #workers = [];
+  #startingWorkers = new Set();
+  #startupPromise = null;
+  #startupAbort = null;
   #generation = 0;
   #epoch = 0n;
+  #closing = false;
   #closed = false;
   #inFlightBatch = null;
   #terminatePromise = null;
@@ -257,6 +261,9 @@ export class MtWebPool {
     for (let i = 0; i < this.#workers.length; i++) {
       if (!this.#workers[i].terminated) live += 1;
     }
+    for (const h of this.#startingWorkers) {
+      if (!h.terminated) live += 1;
+    }
     return live;
   }
 
@@ -280,72 +287,138 @@ export class MtWebPool {
     return { ...this.#stats };
   }
 
-  async #spawnGeneration() {
+  #spawnGeneration(externalSignal = null) {
+    if (this.#closed || this.#closing) {
+      return Promise.reject(
+        new MtBatchError("Cancelled", "pool is closing or closed before worker startup"),
+      );
+    }
+
+    const abortController = new AbortController();
+    let onExternalAbort = null;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        abortController.abort();
+      } else {
+        onExternalAbort = () => abortController.abort();
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    this.#startupAbort = abortController;
     this.#generation += 1;
     const gen = this.#generation;
     const handles = [];
 
-    try {
-      if (this.#cfg.runtime === "node") {
-        const { Worker } = await import("node:worker_threads");
-        const workerUrl = new URL("./mt_worker_node.mjs", import.meta.url);
-        for (let i = 0; i < this.#cfg.workers; i++) {
-          const workerOpts = {
-            workerData: {
+    const startupTask = (async () => {
+      try {
+        if (this.#closed || this.#closing || abortController.signal.aborted) {
+          throw new MtBatchError("Cancelled", "pool closed during worker startup");
+        }
+        if (this.#cfg.runtime === "node") {
+          const { Worker } = await import("node:worker_threads");
+          if (this.#closed || this.#closing || abortController.signal.aborted) {
+            throw new MtBatchError("Cancelled", "pool closed during worker startup");
+          }
+          const workerUrl = new URL("./mt_worker_node.mjs", import.meta.url);
+          for (let i = 0; i < this.#cfg.workers; i++) {
+            if (this.#closed || this.#closing || abortController.signal.aborted) {
+              throw new MtBatchError("Cancelled", "pool closed during worker startup");
+            }
+            const workerOpts = {
+              workerData: {
+                workerId: i,
+                generation: gen,
+                backend: this.#cfg.backend,
+                wasmUrl: this.#cfg.wasmUrl,
+                wasmBytes: this.#cfg.wasmBytes,
+                jsModuleUrl: this.#cfg.jsModuleUrl,
+                verifyModuleUrl: this.#cfg.verifyModuleUrl,
+                verifyExportName: this.#cfg.verifyExportName,
+                epoch: this.#epoch,
+                faultHook: this.#cfg.faultHook,
+              },
+            };
+            const w = this.#cfg.nodeWorkerFactory
+              ? this.#cfg.nodeWorkerFactory(Worker, workerUrl, workerOpts, i, gen)
+              : new Worker(workerUrl, workerOpts);
+            const handle = this.#wrapNodeWorker(w, i, gen);
+            handles.push(handle);
+            this.#startingWorkers.add(handle);
+          }
+        } else {
+          const workerUrl = new URL("./mt_worker_browser.mjs", import.meta.url);
+          for (let i = 0; i < this.#cfg.workers; i++) {
+            if (this.#closed || this.#closing || abortController.signal.aborted) {
+              throw new MtBatchError("Cancelled", "pool closed during worker startup");
+            }
+            const w = this.#cfg.browserWorkerFactory
+              ? this.#cfg.browserWorkerFactory(workerUrl, i, gen)
+              : new Worker(workerUrl, { type: "module" });
+            const handle = this.#wrapBrowserWorker(w, i, gen);
+            handles.push(handle);
+            this.#startingWorkers.add(handle);
+            const initMsg = {
+              type: "INIT",
               workerId: i,
               generation: gen,
               backend: this.#cfg.backend,
               wasmUrl: this.#cfg.wasmUrl,
-              wasmBytes: this.#cfg.wasmBytes,
+              wasmBytes: this.#cfg.wasmBytes ? this.#cfg.wasmBytes.slice().buffer : null,
               jsModuleUrl: this.#cfg.jsModuleUrl,
               verifyModuleUrl: this.#cfg.verifyModuleUrl,
               verifyExportName: this.#cfg.verifyExportName,
               epoch: this.#epoch,
-              faultHook: this.#cfg.faultHook,
-            },
-          };
-          const w = this.#cfg.nodeWorkerFactory
-            ? this.#cfg.nodeWorkerFactory(Worker, workerUrl, workerOpts, i, gen)
-            : new Worker(workerUrl, workerOpts);
-          handles.push(this.#wrapNodeWorker(w, i, gen));
-        }
-      } else {
-        const workerUrl = new URL("./mt_worker_browser.mjs", import.meta.url);
-        for (let i = 0; i < this.#cfg.workers; i++) {
-          const w = this.#cfg.browserWorkerFactory
-            ? this.#cfg.browserWorkerFactory(workerUrl, i, gen)
-            : new Worker(workerUrl, { type: "module" });
-          const handle = this.#wrapBrowserWorker(w, i, gen);
-          handles.push(handle);
-          const initMsg = {
-            type: "INIT",
-            workerId: i,
-            generation: gen,
-            backend: this.#cfg.backend,
-            wasmUrl: this.#cfg.wasmUrl,
-            wasmBytes: this.#cfg.wasmBytes ? this.#cfg.wasmBytes.slice().buffer : null,
-            jsModuleUrl: this.#cfg.jsModuleUrl,
-            verifyModuleUrl: this.#cfg.verifyModuleUrl,
-            verifyExportName: this.#cfg.verifyExportName,
-            epoch: this.#epoch,
-          };
-          if (initMsg.wasmBytes) {
-            handle.postMessage(initMsg, [initMsg.wasmBytes]);
-          } else {
-            handle.postMessage(initMsg);
+            };
+            if (initMsg.wasmBytes) {
+              handle.postMessage(initMsg, [initMsg.wasmBytes]);
+            } else {
+              handle.postMessage(initMsg);
+            }
           }
         }
-      }
 
-      // Wait for ALL workers to complete READY handshake & verify (buildDigest, tableDigest).
-      await Promise.all(
-        handles.map((h) => this.#awaitReadyHandshake(h, this.#cfg.handshakeTimeoutMs)),
-      );
-      this.#workers = handles;
-    } catch (err) {
-      await this.#forceTerminateHandles(handles);
-      throw err;
-    }
+        // Wait for ALL workers to complete READY handshake & verify (buildDigest, tableDigest),
+        // aborting immediately if close() or cancel() fires mid-startup.
+        await Promise.all(
+          handles.map((h) =>
+            this.#awaitReadyHandshake(h, this.#cfg.handshakeTimeoutMs, abortController.signal),
+          ),
+        );
+
+        // Strict post-close publication rejection: never publish workers into #workers
+        // if close() or cancellation arrived before publication!
+        if (this.#closed || this.#closing || abortController.signal.aborted) {
+          throw new MtBatchError("Cancelled", "pool closed before worker generation publication");
+        }
+
+        this.#workers = handles;
+        for (const h of handles) {
+          this.#startingWorkers.delete(h);
+        }
+      } catch (err) {
+        if (handles.length > 0) {
+          await this.#forceTerminateHandles(handles);
+          for (const h of handles) {
+            this.#startingWorkers.delete(h);
+          }
+        }
+        throw err;
+      } finally {
+        if (externalSignal && onExternalAbort) {
+          externalSignal.removeEventListener("abort", onExternalAbort);
+        }
+        if (this.#startupAbort === abortController) {
+          this.#startupAbort = null;
+        }
+        if (this.#startupPromise === startupTask) {
+          this.#startupPromise = null;
+        }
+      }
+    })();
+
+    this.#startupPromise = startupTask;
+    return startupTask;
   }
 
   #wrapNodeWorker(worker, workerId, generation) {
@@ -470,11 +543,34 @@ export class MtWebPool {
     return handle;
   }
 
-  #awaitReadyHandshake(handle, timeoutMs) {
+  #awaitReadyHandshake(handle, timeoutMs, abortSignal = null) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let done = false;
+      const cleanup = () => {
+        clearTimeout(timer);
         handle.onMessage = null;
         handle.onFault = null;
+        if (abortSignal) {
+          abortSignal.removeEventListener("abort", onAbort);
+        }
+      };
+
+      const onAbort = () => {
+        if (done) return;
+        done = true;
+        cleanup();
+        reject(
+          new MtBatchError(
+            "Cancelled",
+            `worker ${handle.workerId} startup aborted before READY`,
+          ),
+        );
+      };
+
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        cleanup();
         reject(
           new MtBatchError(
             "SpawnFailed",
@@ -483,10 +579,18 @@ export class MtWebPool {
         );
       }, timeoutMs);
 
+      if (abortSignal) {
+        if (abortSignal.aborted) {
+          onAbort();
+          return;
+        }
+        abortSignal.addEventListener("abort", onAbort, { once: true });
+      }
+
       handle.onFault = (err) => {
-        clearTimeout(timer);
-        handle.onMessage = null;
-        handle.onFault = null;
+        if (done) return;
+        done = true;
+        cleanup();
         reject(
           new MtBatchError(
             "SpawnFailed",
@@ -496,10 +600,9 @@ export class MtWebPool {
       };
 
       handle.onMessage = (msg) => {
-        if (!msg || msg.type !== "READY") return;
-        clearTimeout(timer);
-        handle.onMessage = null;
-        handle.onFault = null;
+        if (done || !msg || msg.type !== "READY") return;
+        done = true;
+        cleanup();
         try {
           const hs = decodeReadyFrame(msg.frame);
           if (hs.workerId !== handle.workerId) {
@@ -541,6 +644,26 @@ export class MtWebPool {
       h.lease = null;
     }
     await Promise.allSettled(handles.map((h) => h.terminate()));
+  }
+
+  /**
+   * Abort any in-flight worker-generation startup, await its teardown promise, and
+   * ensure every handle tracked in `#startingWorkers` has confirmed termination.
+   */
+  async #terminateStartingWorkers() {
+    if (this.#startupAbort) {
+      this.#startupAbort.abort();
+    }
+    if (this.#startupPromise) {
+      await Promise.allSettled([this.#startupPromise]);
+    }
+    if (this.#startingWorkers.size > 0) {
+      const stray = [...this.#startingWorkers];
+      await this.#forceTerminateHandles(stray);
+      for (const h of stray) {
+        this.#startingWorkers.delete(h);
+      }
+    }
   }
 
   /**
@@ -600,12 +723,18 @@ export class MtWebPool {
   }
 
   /**
-   * Request cancellation of an active batch and return a promise that resolves ONLY
-   * AFTER confirmed worker quiescence (`activeWorkers === 0`).
+   * Request cancellation of an active batch (including mid-startup replacement generation)
+   * and return a promise that resolves ONLY AFTER confirmed worker quiescence (`activeWorkers === 0`).
    */
   async cancelActiveBatch() {
+    if (this.#startupAbort) {
+      this.#startupAbort.abort();
+    }
     if (this.#inFlightBatch && typeof this.#inFlightBatch.cancel === "function") {
-      await this.#inFlightBatch.cancel();
+      await Promise.allSettled([this.#inFlightBatch.cancel()]);
+    }
+    if (this.#startupPromise || this.#startingWorkers.size > 0) {
+      await this.#terminateStartingWorkers();
     }
     if (this.#terminatePromise) {
       await this.#terminatePromise;
@@ -613,7 +742,7 @@ export class MtWebPool {
   }
 
   async runBatch(opKind, items, options = {}) {
-    if (this.#closed) {
+    if (this.#closed || this.#closing) {
       throw new MtBatchError("InvalidConfig", "pool is closed");
     }
     if (this.#inFlightBatch) {
@@ -655,21 +784,46 @@ export class MtWebPool {
       return receipt;
     }
 
-    // If a prior generation is still terminating, wait for full quiescence before respawning.
-    if (this.#terminatePromise) {
-      await this.#terminatePromise;
-    }
+    // Reserve `#inFlightBatch` BEFORE awaiting prior termination or replacement-generation
+    // startup so concurrent `close()`, `cancelActiveBatch()`, or `runBatch()` observe and
+    // synchronize on the exact startup lifecycle with zero race window.
+    let startupCancelled = false;
+    const startupCancel = async () => {
+      startupCancelled = true;
+      await this.#terminateStartingWorkers();
+      await this.#terminateActivePoolQuiescent({ drainFirst: false });
+    };
+    this.#inFlightBatch = { cancel: startupCancel };
 
-    // If a prior fault/timeout retired the worker generation, respawn a fresh clean generation
-    // unless caller explicitly disabled autoRespawn.
-    if (this.#workers.length === 0) {
-      if (this.#closed) {
-        throw new MtBatchError("InvalidConfig", "pool is closed");
+    try {
+      // If a prior generation is still terminating, wait for full quiescence before respawning.
+      if (this.#terminatePromise) {
+        await this.#terminatePromise;
       }
-      if (options.autoRespawn === false) {
-        throw new MtBatchError("SpawnFailed", "worker generation was retired and autoRespawn=false");
+
+      if (startupCancelled || this.#closed || this.#closing) {
+        throw new MtBatchError("Cancelled", "batch cancelled before worker startup");
       }
-      await this.#spawnGeneration();
+
+      // If a prior fault/timeout retired the worker generation, respawn a fresh clean generation
+      // unless caller explicitly disabled autoRespawn.
+      if (this.#workers.length === 0) {
+        if (options.autoRespawn === false) {
+          throw new MtBatchError("SpawnFailed", "worker generation was retired and autoRespawn=false");
+        }
+        await this.#spawnGeneration(options.signal ?? null);
+      }
+
+      if (startupCancelled || this.#closed || this.#closing) {
+        await this.#terminateStartingWorkers();
+        await this.#terminateActivePoolQuiescent({ drainFirst: false });
+        throw new MtBatchError("Cancelled", "pool closed during batch startup");
+      }
+    } catch (err) {
+      if (this.#inFlightBatch && this.#inFlightBatch.cancel === startupCancel) {
+        this.#inFlightBatch = null;
+      }
+      throw err;
     }
 
     const batchEpoch = ++this.#epoch;
@@ -891,22 +1045,38 @@ export class MtWebPool {
 
   /**
    * Graceful shutdown with shared quiescence barrier (`#closePromise`):
-   * - Concurrent `close()` and `cancel()` callers share the exact same termination promise.
-   * - If a batch is in flight, awaits its cancellation & forced worker termination first.
-   * - Otherwise drains idle workers (`DRAIN` -> `DRAINED`) then awaits `Promise.allSettled(terminate)`.
-   * - Never clears `#workers` or resolves until every worker has confirmed exit.
+   * - Immediately sets `#closing = true` and aborts any in-progress worker startup.
+   * - Concurrent `close()` and `cancel()` callers share the exact same termination barrier.
+   * - Awaits BOTH `#startupPromise` (terminating every `#startingWorkers` handle) AND
+   *   `#inFlightBatch.cancel()`, then terminates every published `#workers` handle via
+   *   `Promise.allSettled(...)` BEFORE clearing `#workers` or resolving `#closePromise`.
+   * - Rejects any post-close worker publication so zero workers can ever outlive `close()`.
    */
   close() {
     if (this.#closePromise) {
       return this.#closePromise;
     }
+    this.#closing = true;
     this.#closed = true;
+    if (this.#startupAbort) {
+      this.#startupAbort.abort();
+    }
     this.#closePromise = (async () => {
-      const hadInFlight = Boolean(this.#inFlightBatch);
-      if (this.#inFlightBatch && typeof this.#inFlightBatch.cancel === "function") {
-        await this.#inFlightBatch.cancel();
+      try {
+        const hadInFlight = Boolean(this.#inFlightBatch) || Boolean(this.#startupPromise);
+        await this.#terminateStartingWorkers();
+        if (this.#inFlightBatch && typeof this.#inFlightBatch.cancel === "function") {
+          await Promise.allSettled([this.#inFlightBatch.cancel()]);
+        }
+        await this.#terminateActivePoolQuiescent({ drainFirst: !hadInFlight });
+        // Final post-teardown sweep guarantees 0 starting or published workers remain.
+        await this.#terminateStartingWorkers();
+        if (this.#workers.length > 0) {
+          await this.#terminateActivePoolQuiescent({ drainFirst: false });
+        }
+      } finally {
+        this.#closing = false;
       }
-      await this.#terminateActivePoolQuiescent({ drainFirst: !hadInFlight });
     })();
     return this.#closePromise;
   }

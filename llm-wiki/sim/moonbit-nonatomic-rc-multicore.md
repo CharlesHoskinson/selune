@@ -15,3 +15,4 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - observed: 2026-11-30T23:35 | met | multicore_isolation_gate_failures=0 | Multicore MARS 24 rows 0 diagnostics, silverfire_multicore.qnt 6/6 invariants and 6/6 mutants killed, live fork SIGSEGV secret-canary and PROT_NONE guard-page tests pass, and 4-epoch Conway SMT final_root matches across W=1..16 | written_at=2026-12-01T06:44 | backfilled=true | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-11-30-v030-milestones.txt
 - window: 24h
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@8d407781d0a8f4619744d82904b17276606f7dec1167abffcb69abe45af8ef21
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@47ba782fc35934e16122ff53aaf05d3265e53ab239b9e61409518c8795cb70f7

@@ -299,7 +299,12 @@ static void test_negative_controls_and_lifecycle(const char *worker_bin) {
   bad_pin.expected_build_digest[0] = 0xAAU;
   CHECK(sf_context_open(&bad_pin, &ctx) == SF_ERR_HANDSHAKE_MISMATCH);
 
-  /* Valid context open */
+  /* HANDSHAKE_MISMATCH on wrong pinned table_digest */
+  sf_context_config_t bad_tpin = cfg;
+  bad_tpin.expected_table_digest[0] = 0x55U;
+  CHECK(sf_context_open(&bad_tpin, &ctx) == SF_ERR_HANDSHAKE_MISMATCH);
+
+  /* Valid stock context open with zero-filled defaults (R2-01 live exe SHA-256 + v3 table pin) */
   CHECK(sf_context_open(&cfg, &ctx) == SF_OK);
   CHECK(ctx != NULL);
 
@@ -318,6 +323,22 @@ static void test_negative_controls_and_lifecycle(const char *worker_bin) {
   CHECK(info.capabilities == caps);
   CHECK(strcmp(info.version_str, "0.3.0") == 0);
   CHECK(strcmp(info.protocol_str, "SFMT-v1-hdr32") == 0);
+
+  /* Verify canonical v3 KAT-verified warmed table digest (R2-01) */
+  uint8_t canonical_v3_table[32];
+  CHECK(decode_hex_buf(
+            "aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974",
+            canonical_v3_table,
+            32U) == 32U);
+  CHECK(memcmp(info.table_digest, canonical_v3_table, 32U) == 0);
+
+  /* Explicit non-zero pins matching live build_digest & table_digest MUST succeed */
+  sf_context_config_t exact_pin = cfg;
+  memcpy(exact_pin.expected_build_digest, info.build_digest, 32U);
+  memcpy(exact_pin.expected_table_digest, info.table_digest, 32U);
+  sf_context_t *pinned_ctx = NULL;
+  CHECK(sf_context_open(&exact_pin, &pinned_ctx) == SF_OK);
+  CHECK(sf_context_close(pinned_ctx) == SF_OK);
 
   sf_build_info_t bad_info = info;
   bad_info.struct_size = 8U;
@@ -802,7 +823,8 @@ static void test_overflow_bounds_and_prefill(
   CHECK(out_arr[0] == SF_VERIFY_MALFORMED_INPUT);
   CHECK(rcpt.first_error_slot == 0);
 
-  /* D3-11: item_count > SF_MAX_BATCH_ITEMS returns SF_ERR_BAD_ARG. */
+  /* D3-11 + D3-04 residual: item_count > SF_MAX_BATCH_ITEMS returns SF_ERR_BAD_ARG
+   * AND prefills ALL out_outcomes_cap slots including slot 65536 (never leaving 0=VALID). */
   out_arr[0] = SF_VERIFY_VALID;
   out_arr[1] = SF_VERIFY_VALID;
   rcpt.struct_size = (uint32_t)sizeof(rcpt);
@@ -812,6 +834,18 @@ static void test_overflow_bounds_and_prefill(
   CHECK(out_arr[0] == SF_VERIFY_MALFORMED_INPUT);
   CHECK(out_arr[1] == SF_VERIFY_MALFORMED_INPUT);
   CHECK(rcpt.first_error_slot == 0);
+
+  const size_t over_cap = (size_t)SF_MAX_BATCH_ITEMS + 1U;
+  sf_verify_outcome_t *big_out = (sf_verify_outcome_t *)calloc(over_cap, sizeof(sf_verify_outcome_t));
+  CHECK(big_out != NULL);
+  rcpt.struct_size = (uint32_t)sizeof(rcpt);
+  rcpt.abi_version = SF_ABI_VERSION;
+  CHECK(sf_mt_verify_batch(pool, 22ULL, &oversized_item, over_cap, big_out, over_cap, &rcpt) == SF_ERR_BAD_ARG);
+  CHECK(big_out[0] == SF_VERIFY_MALFORMED_INPUT);
+  CHECK(big_out[SF_MAX_BATCH_ITEMS - 1U] == SF_VERIFY_MALFORMED_INPUT);
+  CHECK(big_out[SF_MAX_BATCH_ITEMS] == SF_VERIFY_MALFORMED_INPUT);
+  CHECK(rcpt.first_error_slot == 0);
+  free(big_out);
 
   /* D3-04: BUFFER_TOO_SMALL prefills available caller slots & resets receipt. */
   out_arr[0] = SF_VERIFY_VALID;
@@ -960,12 +994,38 @@ static void test_concurrent_open_close_race(const char *worker_bin) {
     0U, 100U, 500U, 1000U, 2000U, 4000U, 8000U, 12000U, 20000U, 30000U, 50000U, 80000U
   };
 
+  uint8_t real_build_digest[32];
+  memset(real_build_digest, 0, sizeof(real_build_digest));
+  if (slow_bin && slow_bin[0] == '/') {
+    /* R2-01 negative check: a shell wrapper script cannot silently spoof selune_mcw
+     * under default zero expected_build_digest (file hash != /proc/self/exe hash). */
+    sf_context_config_t spoof_cfg = make_default_cfg(slow_bin);
+    sf_context_t *spoof_ctx = NULL;
+    CHECK(sf_context_open(&spoof_cfg, &spoof_ctx) == SF_ERR_HANDSHAKE_MISMATCH);
+    CHECK(spoof_ctx == NULL);
+
+    /* Query live selune_mcw build_digest to explicitly pin the slow race wrapper. */
+    sf_context_config_t probe_cfg = make_default_cfg(worker_bin);
+    sf_context_t *probe_ctx = NULL;
+    CHECK(sf_context_open(&probe_cfg, &probe_ctx) == SF_OK);
+    sf_build_info_t binfo;
+    memset(&binfo, 0, sizeof(binfo));
+    binfo.struct_size = (uint32_t)sizeof(binfo);
+    binfo.abi_version = SF_ABI_VERSION;
+    CHECK(sf_get_build_info(probe_ctx, &binfo) == SF_OK);
+    memcpy(real_build_digest, binfo.build_digest, 32U);
+    CHECK(sf_context_close(probe_ctx) == SF_OK);
+  }
+
   for (int pass = 0; pass < 2; pass++) {
     const char *bin = (pass == 0) ? worker_bin : slow_bin;
     if (!bin || bin[0] != '/') continue;
     int rounds = (pass == 0) ? 12 : 4;
     for (int r = 0; r < rounds; r++) {
       sf_context_config_t cfg = make_default_cfg(bin);
+      if (pass == 1) {
+        memcpy(cfg.expected_build_digest, real_build_digest, 32U);
+      }
       sf_context_t *ctx = NULL;
       CHECK(sf_context_open(&cfg, &ctx) == SF_OK);
 

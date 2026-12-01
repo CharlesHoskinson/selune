@@ -17,3 +17,4 @@ Disclosed in docs/ECDSA-MODELING-WORKFLOW.md and openspec/changes/selune-ecdsa/r
 - owner: formal-bridge-lane
 - due: 2026-12-04T06:45
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8
+- evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c

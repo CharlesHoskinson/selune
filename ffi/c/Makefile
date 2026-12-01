@@ -18,8 +18,10 @@ OBJ_PIC := $(BUILD_DIR)/silverfire_client.pic.o
 TEST_BIN := $(BUILD_DIR)/test_silverfire_c
 TEST_ASAN_BIN := $(BUILD_DIR)/test_silverfire_c_asan
 TEST_TSAN_BIN := $(BUILD_DIR)/test_silverfire_c_tsan
+TEST_REAP_BIN := $(BUILD_DIR)/test_reap_fault
+TEST_REAP_ASAN_BIN := $(BUILD_DIR)/test_reap_fault_asan
 
-.PHONY: all clean check-exports test test-asan test-tsan
+.PHONY: all clean check-exports test test-asan test-tsan test-reap
 
 all: $(LIB_STATIC) $(LIB_SHARED) $(LIB_SO_LINK)
 
@@ -61,11 +63,22 @@ $(TEST_ASAN_BIN): tests/test_silverfire_c.c src/silverfire_client.c include/silv
 $(TEST_TSAN_BIN): tests/test_silverfire_c.c src/silverfire_client.c include/silverfire.h | $(BUILD_DIR)
 	$(CC) -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fsanitize=thread -fno-omit-frame-pointer -Iinclude src/silverfire_client.c tests/test_silverfire_c.c $(LDFLAGS_COMMON) -o $@
 
-test: $(TEST_BIN) check-exports
-	$(TEST_BIN)
+$(TEST_REAP_BIN): tests/test_reap_fault.c src/silverfire_client.c include/silverfire.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS_COMMON) tests/test_reap_fault.c $(LDFLAGS_COMMON) -o $@
 
-test-asan: $(TEST_ASAN_BIN)
+$(TEST_REAP_ASAN_BIN): tests/test_reap_fault.c src/silverfire_client.c include/silverfire.h | $(BUILD_DIR)
+	$(CC) -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude tests/test_reap_fault.c $(LDFLAGS_COMMON) -o $@
+
+test-reap: $(TEST_REAP_BIN)
+	$(TEST_REAP_BIN)
+
+test: $(TEST_BIN) $(TEST_REAP_BIN) check-exports
+	$(TEST_BIN)
+	$(TEST_REAP_BIN)
+
+test-asan: $(TEST_ASAN_BIN) $(TEST_REAP_ASAN_BIN)
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 $(TEST_ASAN_BIN)
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 $(TEST_REAP_ASAN_BIN)
 
 test-tsan: $(TEST_TSAN_BIN)
 	TSAN_OPTIONS=halt_on_error=1 $(TEST_TSAN_BIN)

@@ -2733,22 +2733,6 @@ fn impl_strip_delims(s : String) -> String {
 }
 
 ///|
-fn impl_last_ident_segment(decl : String) -> String {
-  let chars = decl.to_array()
-  let mut last_dot = -1
-  for i = 0; i < chars.length(); i = i + 1 {
-    if chars[i] == '.' {
-      last_dot = i
-    }
-  }
-  if last_dot >= 0 && last_dot + 1 < decl.length() {
-    decl[last_dot + 1:].to_owned()
-  } else {
-    decl
-  }
-}
-
-///|
 fn impl_is_ident_char(cp : Int) -> Bool {
   (cp >= 65 && cp <= 90) ||
   (cp >= 97 && cp <= 122) ||
@@ -2758,126 +2742,312 @@ fn impl_is_ident_char(cp : Int) -> Bool {
 }
 
 ///|
-fn impl_line_has_decl_kw(line : String, kw : String, name : String) -> Bool {
-  let needle = kw + " " + name
-  if !line.contains(needle) {
+fn impl_lean_expr_mentions_var(expr : String, v : String) -> Bool {
+  let chars = expr.to_array()
+  let needle = v.to_array()
+  let n = chars.length()
+  let m = needle.length()
+  if m == 0 || m > n {
     return false
   }
-  let mut idx = 0
-  let n = line.length()
-  let m = needle.length()
-  while idx + m <= n {
-    let sub = line[idx:idx + m].to_owned()
-    if sub == needle {
-      let before_ok = if idx == 0 {
-        true
-      } else {
-        !impl_is_ident_char(line[idx - 1].to_int())
+  for i = 0; i + m <= n; i = i + 1 {
+    let mut matched = true
+    for j = 0; j < m; j = j + 1 {
+      if chars[i + j] != needle[j] {
+        matched = false
+        break
       }
-      let after_ok = if idx + m >= n {
+    }
+    if matched {
+      let before_ok = if i == 0 {
         true
       } else {
-        !impl_is_ident_char(line[idx + m].to_int())
+        !impl_is_ident_char(chars[i - 1].to_int())
+      }
+      let after_ok = if i + m >= n {
+        true
+      } else {
+        !impl_is_ident_char(chars[i + m].to_int())
       }
       if before_ok && after_ok {
         return true
       }
     }
-    idx = idx + 1
   }
   false
 }
 
 ///|
-fn impl_strip_lean_line_comment(line : String) -> String {
-  let chars = line.to_array()
-  let n = chars.length()
+fn impl_lean_str_lit(s : String) -> String {
   let sb = StringBuilder()
-  let mut in_str = false
-  let mut esc = false
-  let mut i = 0
-  while i < n {
-    let ch = chars[i]
-    if in_str {
-      sb.write_char(ch)
-      if esc {
-        esc = false
-      } else if ch == '\\' {
-        esc = true
-      } else if ch == '"' {
-        in_str = false
-      }
-      i = i + 1
+  sb.write_char('"')
+  for ch in s.to_array() {
+    if ch == '\\' {
+      sb.write_string("\\\\")
     } else if ch == '"' {
-      in_str = true
-      sb.write_char(ch)
-      i = i + 1
-    } else if ch == '-' && i + 1 < n && chars[i + 1] == '-' {
-      break
+      sb.write_string("\\\"")
+    } else if ch == '\n' {
+      sb.write_string("\\n")
+    } else if ch == '\r' {
+      sb.write_string("\\r")
     } else {
       sb.write_char(ch)
-      i = i + 1
     }
   }
+  sb.write_char('"')
   sb.to_string()
 }
 
 ///|
-fn impl_lean_source_has_decl(src : String, decl : String) -> Bool {
-  let base = impl_last_ident_segment(decl)
-  if base == "" {
-    return false
-  }
-  for raw in split_lines_lf(src) {
-    let code = trim_str(impl_strip_lean_line_comment(raw))
-    if impl_line_has_decl_kw(code, "theorem", base) ||
-      impl_line_has_decl_kw(code, "lemma", base) ||
-      impl_line_has_decl_kw(code, "def", base) {
-      return true
+fn impl_lean_conjunction(parts : Array[String]) -> String {
+  if parts.is_empty() {
+    "True"
+  } else {
+    let wrapped : Array[String] = []
+    for p in parts {
+      wrapped.push("(" + p + ")")
     }
+    join_sep(wrapped, " ∧ ")
   }
-  false
 }
 
 ///|
-fn impl_lean_source_has_sorry_or_axiom(src : String) -> String? {
-  let mut block_depth = 0
-  for raw in split_lines_lf(src) {
-    let stripped = impl_strip_lean_line_comment(raw)
-    let chars = stripped.to_array()
-    let sb = StringBuilder()
-    let mut i = 0
-    while i < chars.length() {
-      if chars[i] == '/' && i + 1 < chars.length() && chars[i + 1] == '-' {
-        block_depth = block_depth + 1
-        i = i + 2
-      } else if block_depth > 0 &&
-        chars[i] == '-' &&
-        i + 1 < chars.length() &&
-        chars[i + 1] == '/' {
-        block_depth = block_depth - 1
-        i = i + 2
-      } else {
-        if block_depth == 0 {
-          sb.write_char(chars[i])
-        }
-        i = i + 1
+fn impl_lean_implication_chain(premises : Array[String], goal : String) -> String {
+  if premises.is_empty() {
+    goal
+  } else {
+    let items : Array[String] = []
+    for p in premises {
+      items.push("(" + p + ")")
+    }
+    items.push("(" + goal + ")")
+    join_sep(items, " → ")
+  }
+}
+
+///|
+fn impl_extract_named_colon_pairs(
+  block : @syntax.Block,
+  key : String,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  for f in block.fields {
+    if f.key == key {
+      let args = f.raw_args
+      if args.length() >= 3 && args[1] == ":" {
+        out.push((impl_strip_delims(args[0]), impl_strip_delims(args[2])))
+      } else if args.length() >= 2 {
+        out.push((impl_strip_delims(args[0]), impl_strip_delims(args[1])))
       }
     }
-    let code = trim_str(sb.to_string())
-    if code.has_prefix("axiom ") || code.contains(" axiom ") {
-      return Some("custom axiom declaration found in pinned Lean file")
-    }
-    if code == "sorry" ||
-      code.has_prefix("sorry ") ||
-      code.has_suffix(" sorry") ||
-      code.contains(" sorry ") ||
-      code.contains(":= sorry") ||
-      code.contains("by sorry") {
-      return Some("sorry placeholder found in pinned Lean file")
+  }
+  out
+}
+
+///|
+fn impl_apply_quantifiers(
+  block : @syntax.Block,
+  expression : String,
+  existential : Bool,
+  include_subjects : Bool,
+) -> String {
+  let mut value = expression
+  let fors : Array[@syntax.FieldEntry] = []
+  for f in block.fields {
+    if f.key == "FOR" {
+      fors.push(f)
     }
   }
-  None
+  for i = fors.length() - 1; i >= 0; i = i - 1 {
+    let args = fors[i].raw_args
+    if args.length() < 3 {
+      continue
+    }
+    let quant = args[0]
+    let var_name = impl_strip_delims(args[1])
+    let has_colon = args[2] == ":"
+    let ty = if has_colon && args.length() >= 4 {
+      impl_strip_delims(args[3])
+    } else {
+      impl_strip_delims(args[2])
+    }
+    let tail_start = if has_colon { 4 } else { 3 }
+    if existential || quant == "ALL" {
+      let qsym = if existential { "∃" } else { "∀" }
+      value = "\{qsym} (\{var_name} : \{ty}), \{value}"
+    } else if quant == "SOME" {
+      if tail_start < args.length() && args[tail_start] == "INEFFECTIVE" {
+        value = "∃ (\{var_name} : \{ty}), \{value}"
+      } else if tail_start + 1 < args.length() && args[tail_start] == ":=" {
+        let witness_expr = impl_strip_delims(args[tail_start + 1])
+        value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
+      } else if tail_start + 1 < args.length() &&
+                (args[tail_start + 1] == "EFFECTIVE" ||
+                args[tail_start + 1] == "EXPLICIT") {
+        let witness_expr = impl_strip_delims(args[tail_start])
+        value = "∀ (\{var_name} : \{ty}), \{var_name} = (\{witness_expr}) → (\{value})"
+      } else {
+        value = "∃ (\{var_name} : \{ty}), \{value}"
+      }
+    } else if quant == "EVENTUALLY" || quant == "FREQUENTLY" {
+      let filter_term = if tail_start + 1 < args.length() &&
+        args[tail_start] == "IN" {
+        impl_strip_delims(args[tail_start + 1])
+      } else if tail_start < args.length() {
+        impl_strip_delims(args[tail_start])
+      } else {
+        "Filter.atTop"
+      }
+      let qsym = if quant == "EVENTUALLY" { "∀ᶠ" } else { "∃ᶠ" }
+      value = "\{qsym} (\{var_name} : \{ty}) in (\{filter_term}), \{value}"
+    }
+  }
+  if include_subjects {
+    let subjs = impl_extract_named_colon_pairs(block, "subject")
+    for i = subjs.length() - 1; i >= 0; i = i - 1 {
+      let raw_var = subjs[i].0
+      let ty = subjs[i].1
+      let binder = if impl_lean_expr_mentions_var(value, raw_var) {
+        raw_var
+      } else {
+        "_" + raw_var
+      }
+      let qsym = if existential { "∃" } else { "∀" }
+      value = "\{qsym} (\{binder} : \{ty}), \{value}"
+    }
+  }
+  value
+}
+
+///|
+fn impl_parse_the_clause(f : @syntax.FieldEntry) -> (String, String, Bool) {
+  let args = f.raw_args
+  let mut shall_idx = -1
+  for i = 0; i < args.length(); i = i + 1 {
+    if args[i] == "SHALL" {
+      shall_idx = i
+      break
+    }
+  }
+  if shall_idx < 0 || shall_idx + 1 >= args.length() {
+    return ("PROVE", "", false)
+  }
+  let verb = args[shall_idx + 1]
+  let rest : Array[String] = []
+  for i = shall_idx + 2; i < args.length(); i = i + 1 {
+    let tok = args[i]
+    if tok.has_prefix("form:") {
+      continue
+    }
+    rest.push(tok)
+  }
+  let exact_only = !rest.is_empty() && rest[rest.length() - 1] == "ONLY"
+  let goal = if !rest.is_empty() { impl_strip_delims(rest[0]) } else { "" }
+  (verb, goal, exact_only)
+}
+
+///|
+fn impl_is_trivial_true(s : String) -> Bool {
+  let t = trim_str(s)
+  t == "" || t == "True" || t == "(True)"
+}
+
+///|
+fn impl_is_allowed_standard_axiom(ax : String) -> Bool {
+  ax == "propext" || ax == "Classical.choice" || ax == "Quot.sound"
+}
+
+///|
+fn impl_check_bracketed_axioms(text : String, context : String) -> Result[Unit, String] {
+  let chars = text.to_array()
+  let mut lb = -1
+  let mut rb = -1
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == '[' && lb < 0 {
+      lb = i
+    } else if chars[i] == ']' && lb >= 0 {
+      rb = i
+      break
+    }
+  }
+  if lb >= 0 && rb > lb {
+    let sb = StringBuilder()
+    for i = lb + 1; i < rb; i = i + 1 {
+      sb.write_char(chars[i])
+    }
+    let inner = trim_str(sb.to_string())
+    if inner != "" {
+      let cur = StringBuilder()
+      for ch in inner.to_array() {
+        if ch == ',' {
+          let ax = trim_str(cur.to_string())
+          if ax != "" && !impl_is_allowed_standard_axiom(ax) {
+            return Err(
+              context +
+              ": forbidden axiom '" +
+              ax +
+              "' (only [propext, Classical.choice, Quot.sound] permitted)",
+            )
+          }
+          cur.reset()
+        } else {
+          cur.write_char(ch)
+        }
+      }
+      let last_ax = trim_str(cur.to_string())
+      if last_ax != "" && !impl_is_allowed_standard_axiom(last_ax) {
+        return Err(
+          context +
+          ": forbidden axiom '" +
+          last_ax +
+          "' (only [propext, Classical.choice, Quot.sound] permitted)",
+        )
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn impl_check_print_axioms_stdout(out : String) -> Result[Unit, String] {
+  for raw_line in split_lines_lf(out) {
+    let line = trim_str(raw_line)
+    if line.contains("depends on axioms:") {
+      if line.contains("sorryAx") ||
+        line.contains("_native.bv_decide") ||
+        line.contains("_native.native_decide") ||
+        line.contains("Lean.ofReduceBool") ||
+        line.contains("Lean.trustCompiler") {
+        return Err(
+          "strict axiom allow-list violation in #print axioms output: " + line,
+        )
+      }
+      match impl_check_bracketed_axioms(line, "strict #print axioms audit") {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn impl_check_axioms_audit_str(audit_str : String, decl : String) -> Result[Unit, String] {
+  if audit_str == "" {
+    return Ok(())
+  }
+  if audit_str.contains("sorryAx") ||
+    audit_str.contains("_native.bv_decide") ||
+    audit_str.contains("_native.native_decide") ||
+    audit_str.contains("Lean.ofReduceBool") ||
+    audit_str.contains("Lean.trustCompiler") ||
+    audit_str.contains("rejected") ||
+    audit_str.contains("custom-axiom") {
+    return Err(
+      "L3 axiom audit violation in receipt '" + decl + "': " + audit_str,
+    )
+  }
+  impl_check_bracketed_axioms(audit_str, "L3 receipt axioms_audit for '" + decl + "'")
 }
 
 ///|
@@ -2912,6 +3082,8 @@ priv struct ImplReceiptEntry {
   evidence_level : String
   expected_outcome : String
   upgradable_to_l3 : Bool
+  ir_only : Bool
+  axioms_audit : String
   backend : String
   obligation_id : String
   theorem_name : String
@@ -2927,6 +3099,8 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
       let ev_level = json_str_field(m, "evidence_level")
       let exp_out = json_str_field(m, "expected_outcome")
       let upg = pr_json_bool_field(m, "upgradable_to_l3", false)
+      let ir_flag = pr_json_bool_field(m, "ir_only", false)
+      let ax_audit = json_str_field(m, "axioms_audit")
       let rec_map = match m.get("receipt") {
         Some(Object(rm)) => rm
         _ => m
@@ -2936,11 +3110,24 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
       } else {
         json_str_field(rec_map, "evidence_level")
       }
+      let exp_final = if exp_out != "" {
+        exp_out
+      } else {
+        json_str_field(rec_map, "expected_outcome")
+      }
       let upg_final = upg || pr_json_bool_field(rec_map, "upgradable_to_l3", false)
+      let ir_final = ir_flag || pr_json_bool_field(rec_map, "ir_only", false)
+      let ax_final = if ax_audit != "" {
+        ax_audit
+      } else {
+        json_str_field(rec_map, "axioms_audit")
+      }
       Some({
         evidence_level: ev_final,
-        expected_outcome: exp_out,
+        expected_outcome: exp_final,
         upgradable_to_l3: upg_final,
+        ir_only: ir_final,
+        axioms_audit: ax_final,
         backend: json_str_field(rec_map, "backend"),
         obligation_id: json_str_field(rec_map, "obligation_id"),
         theorem_name: json_str_field(rec_map, "theorem_name"),
@@ -3005,8 +3192,497 @@ fn impl_find_positive_entry(
 }
 
 ///|
+fn impl_stage_lean_workspace(
+  auditor_path : String,
+  mod_name : String,
+  abs_src : String,
+) -> Result[(String, String), String] {
+  if auditor_path == "" {
+    return Err("MarsAudit.lean is missing (required for Lean 4.35.0 implementation-proof audit)")
+  }
+  let work = match host_mkdtemp("mars-impl-lean-") {
+    Some(d) => d
+    None => return Err("failed to create Lean implementation-audit scratch directory")
+  }
+  let mut lean_path = work
+  let mut lake_ws_dir = ""
+  let seed_map : Map[String, String] = Map([(mod_name, abs_src)])
+  match detect_lake_workspace_lean_path(seed_map) {
+    Some((ws, lake_lp)) => {
+      lake_ws_dir = ws
+      lean_path = work + ":" + lake_lp
+    }
+    None => ()
+  }
+  let all_src_files : Map[String, String] = Map([
+    ("MarsAudit", auditor_path),
+    (mod_name, abs_src),
+  ])
+  let built : Map[String, Bool] = Map([])
+  let visiting : Map[String, Bool] = Map([])
+
+  fn compile_mod(mname : String) -> Result[Unit, String] {
+    if built.contains(mname) {
+      return Ok(())
+    }
+    if visiting.contains(mname) {
+      return Err("cyclic Lean imports while staging " + mname)
+    }
+    visiting[mname] = true
+    let src_p = match all_src_files.get(mname) {
+      Some(p) => p
+      None => return Ok(())
+    }
+    let raw_bytes = @fs.read_file_to_bytes(src_p) catch {
+      _ => return Err("cannot read Lean source: " + src_p)
+    }
+    let dst_lean = work + "/" + module_to_rel_path(mname, ".lean")
+    let dst_olean = work + "/" + module_to_rel_path(mname, ".olean")
+    ignore(host_mkdir_p(path_dirname(dst_lean)))
+    @fs.write_bytes_to_file(dst_lean, raw_bytes) catch {
+      _ => return Err("failed to stage Lean module: " + mname)
+    }
+    let src_dir = path_dirname(src_p)
+    let raw_text = bytes_to_string_lossy(raw_bytes)
+    for dep in extract_lean_import_deps(raw_text) {
+      if all_src_files.contains(dep) {
+        match compile_mod(dep) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+      } else {
+        let prebuilt_in_lake = lake_ws_dir != "" &&
+          (@fs.is_file(
+            lake_ws_dir + "/.lake/build/lib/lean/" + module_to_rel_path(dep, ".olean"),
+          ) catch {
+            _ => false
+          })
+        if !prebuilt_in_lake {
+          let sib = src_dir + "/" + module_to_rel_path(dep, ".lean")
+          if (@fs.is_file(sib) catch { _ => false }) {
+            all_src_files[dep] = host_realpath(sib)
+            match compile_mod(dep) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+          }
+        }
+      }
+    }
+    let cmd = [
+      "lean",
+      "+leanprover/lean4:v4.35.0",
+      "-DwarningAsError=true",
+      "--root",
+      work,
+      "-o",
+      dst_olean,
+      dst_lean,
+    ]
+    match run_tool_strict(cmd, work, [("LEAN_PATH", lean_path)]) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    visiting.remove(mname)
+    built[mname] = true
+    Ok(())
+  }
+
+  for m in ["MarsAudit", mod_name] {
+    match compile_mod(m) {
+      Err(e) => {
+        host_rm_rf(work)
+        return Err(e)
+      }
+      Ok(_) => ()
+    }
+  }
+  Ok((work, lean_path))
+}
+
+///|
+/// Live Lean 4.35.0 kernel-axiom verification for an L3 `.lean` target referenced
+/// by a JSON implementation receipt: requires `-DwarningAsError=true`, zero module
+/// axioms (`#mars_no_axioms_in`), at least one theorem, and ONLY standard kernel
+/// axioms `[propext, Classical.choice, Quot.sound]` across every theorem.
+fn impl_verify_lean_l3_target(
+  auditor_path : String,
+  abs_target : String,
+  target_path : String,
+) -> Result[Unit, String] {
+  let (work, lean_path) = match
+    impl_stage_lean_workspace(auditor_path, "MarsImplTarget", abs_target) {
+    Ok(p) => p
+    Err(e) =>
+      return Err(
+        "Lean 4.35.0 L3 target compilation failed for '" + target_path + "': " + e,
+      )
+  }
+  let check_src =
+    "import Lean\n" +
+    "import MarsAudit\n" +
+    "import MarsImplTarget\n\n" +
+    "#mars_no_axioms_in [MarsImplTarget]\n\n" +
+    "open Lean in\n" +
+    "run_meta do\n" +
+    "  let env ← getEnv\n" +
+    "  let some idx := env.getModuleIdx? `MarsImplTarget\n" +
+    "    | throwError \"missing MarsImplTarget module\"\n" +
+    "  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]\n" +
+    "  let mut checked := 0\n" +
+    "  for info in env.header.moduleData[idx.toNat]!.constants do\n" +
+    "    if info matches .thmInfo _ then\n" +
+    "      checked := checked + 1\n" +
+    "      let axioms ← collectAxioms info.name\n" +
+    "      for ax in axioms do\n" +
+    "        unless allowed.contains ax do\n" +
+    "          throwError \"MARS impl L3 target violation: theorem {info.name} uses forbidden axiom {ax}\"\n" +
+    "  if checked == 0 then\n" +
+    "    throwError \"MARS impl L3 target violation: no theorems found in MarsImplTarget\"\n"
+  let check_path = work + "/MarsImplTargetCheck.lean"
+  @fs.write_string_to_file(check_path, check_src) catch {
+    _ => {
+      host_rm_rf(work)
+      return Err("failed to write Lean L3 target audit driver")
+    }
+  }
+  let res = run_tool_strict(
+    [
+      "lean",
+      "+leanprover/lean4:v4.35.0",
+      "-DwarningAsError=true",
+      "--root",
+      work,
+      check_path,
+    ],
+    work,
+    [("LEAN_PATH", lean_path)],
+  )
+  host_rm_rf(work)
+  match res {
+    Err(e) =>
+      Err("Lean 4.35.0 L3 axiom audit failed for '" + target_path + "': " + e)
+    Ok(out) => impl_check_print_axioms_stdout(out)
+  }
+}
+
+///|
+/// Full Lean 4.35.0 semantic verification for a pinned `.lean` implementation-proof
+/// artifact: emits `#mars_audit` exact-type check (`checkType env actual target`),
+/// `#mars_no_axioms_in [MarsImplArtifact]`, `#print axioms` strict allow-list
+/// (`propext`, `Classical.choice`, `Quot.sound` ONLY — zero `sorryAx`, zero
+/// `_native.bv_decide.ax_*`), AND verifies declared `witness` and premise-removal
+/// `drop` declarations directly in Lean 4.35.0.
+fn impl_verify_lean_artifact(
+  auditor_path : String,
+  rb : @checker.ResolvedBlock,
+  decl : String,
+  art_path : String,
+  abs_art : String,
+  decl_status : String,
+  witnesses : Array[String],
+  drops : Array[(String, String)],
+) -> Result[(String, Bool), String] {
+  for dp in drops {
+    if dp.1 == decl {
+      return Err(
+        "drop declaration '" +
+        dp.1 +
+        "' cannot alias primary proof declaration '" +
+        decl +
+        "'",
+      )
+    }
+  }
+
+  let lines : Array[String] = [
+    "import Lean",
+    "import MarsAudit",
+    "import MarsImplArtifact",
+    "",
+    "set_option autoImplicit false",
+    "",
+  ]
+
+  if rb.block.kind == "statement" {
+    let mut lean_prop = ""
+    for f in rb.block.fields {
+      if f.key == "lean" && !f.raw_args.is_empty() {
+        lean_prop = impl_strip_delims(f.raw_args[0])
+      }
+    }
+    if impl_is_trivial_true(lean_prop) {
+      return Err(
+        "statement '" +
+        rb.qualified_id +
+        "' missing non-trivial `lean` proposition for exact-type audit",
+      )
+    }
+    let expected_main = if decl_status == "refuted" {
+      "¬ (" + lean_prop + ")"
+    } else {
+      lean_prop
+    }
+    lines.push("def marsImplExpected : Prop := " + expected_main)
+    lines.push(
+      "#mars_audit_impl " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " " +
+      decl +
+      " against marsImplExpected",
+    )
+    lines.push("#print axioms " + decl)
+    lines.push("")
+    lines.push("open Lean in")
+    lines.push(
+      "private def marsImplCheckPropDecl (label : String) (n : Name) (forbidExpected? : Option Name) : MetaM Unit := do",
+    )
+    lines.push("  let env ← getEnv")
+    lines.push("  let some info := env.checked.get.find? n")
+    lines.push("    | throwError \"MARS impl {label}: missing declaration {n}\"")
+    lines.push(
+      "  let ty := info.instantiateTypeLevelParams (info.levelParams.map fun _ => Level.zero)",
+    )
+    lines.push("  let sort ← Meta.whnf (← Meta.inferType ty)")
+    lines.push("  unless sort == .sort .zero do")
+    lines.push("    throwError \"MARS impl {label}: declaration {n} is not a Prop proof\"")
+    lines.push("  let tyWhnf ← Meta.whnf ty")
+    lines.push("  if ← Meta.isDefEq tyWhnf (mkConst ``True) then")
+    lines.push("    throwError \"MARS impl {label}: declaration {n} proves trivial True\"")
+    lines.push("  if let some expName := forbidExpected? then")
+    lines.push("    let some (.defnInfo expInfo) := env.checked.get.find? expName")
+    lines.push(
+      "      | throwError \"MARS impl {label}: missing expected definition {expName}\"",
+    )
+    lines.push("    if ← Meta.isDefEq ty expInfo.value then")
+    lines.push(
+      "      throwError \"MARS impl {label}: drop declaration {n} duplicates primary statement type\"",
+    )
+    lines.push("  let axioms ← collectAxioms n")
+    lines.push(
+      "  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]",
+    )
+    lines.push("  for ax in axioms do")
+    lines.push("    unless allowed.contains ax do")
+    lines.push(
+      "      throwError \"MARS impl {label}: declaration {n} uses forbidden axiom {ax}\"",
+    )
+    lines.push("")
+    for w in witnesses {
+      lines.push(
+        "run_meta marsImplCheckPropDecl " +
+        impl_lean_str_lit(rb.qualified_id + "/witness") +
+        " ``" +
+        w +
+        " none",
+      )
+      lines.push("#print axioms " + w)
+    }
+    for dp in drops {
+      lines.push(
+        "run_meta marsImplCheckPropDecl " +
+        impl_lean_str_lit(rb.qualified_id + "/drop/" + dp.0) +
+        " ``" +
+        dp.1 +
+        " (some ``marsImplExpected)",
+      )
+      lines.push("#print axioms " + dp.1)
+    }
+  } else {
+    // Requirement block: verify exact main theorem, exact existential witness,
+    // and exact premise-removal `drop` counter-witnesses in Lean 4.35.0.
+    let subjs = impl_extract_named_colon_pairs(rb.block, "subject")
+    let wheres = impl_extract_named_colon_pairs(rb.block, "WHERE")
+    let mut verb = "PROVE"
+    let mut goal = ""
+    let mut exact_only = false
+    for f in rb.block.fields {
+      if f.key == "THE" {
+        let parsed = impl_parse_the_clause(f)
+        verb = parsed.0
+        goal = parsed.1
+        exact_only = parsed.2
+      }
+    }
+    if impl_is_trivial_true(goal) {
+      return Err(
+        "requirement '" +
+        rb.qualified_id +
+        "' missing non-trivial THE goal for exact-type Lean audit",
+      )
+    }
+    if wheres.is_empty() {
+      return Err(
+        "requirement '" +
+        rb.qualified_id +
+        "' has no WHERE premises to discharge declared drop controls in Lean",
+      )
+    }
+    let dropped_map : Map[String, String] = Map([])
+    for dp in drops {
+      dropped_map[dp.0] = dp.1
+    }
+    let where_names : Map[String, Bool] = Map([])
+    for wpair in wheres {
+      where_names[wpair.0] = true
+      if !dropped_map.contains(wpair.0) {
+        return Err(
+          "requirement '" +
+          rb.qualified_id +
+          "' missing drop declaration for WHERE premise '" +
+          wpair.0 +
+          "'",
+        )
+      }
+    }
+    for dp in drops {
+      if !where_names.contains(dp.0) {
+        return Err(
+          "drop premise '" +
+          dp.0 +
+          "' does not match any declared WHERE premise on '" +
+          rb.qualified_id +
+          "'",
+        )
+      }
+    }
+
+    let conds : Array[String] = []
+    for wpair in wheres {
+      conds.push(wpair.1)
+    }
+    let body = if exact_only {
+      impl_lean_conjunction(conds) + " ↔ (" + goal + ")"
+    } else {
+      goal
+    }
+    let prems = if exact_only { [] } else { conds }
+    let family = if verb == "REFUTE" {
+      let inner_refute = impl_apply_quantifiers(
+        rb.block,
+        impl_lean_implication_chain(conds, goal),
+        false,
+        false,
+      )
+      "¬ (" + inner_refute + ")"
+    } else {
+      impl_apply_quantifiers(
+        rb.block,
+        impl_lean_implication_chain(prems, body),
+        false,
+        false,
+      )
+    }
+    let mut full_stmt = family
+    for i = subjs.length() - 1; i >= 0; i = i - 1 {
+      full_stmt = "∀ (" + subjs[i].0 + " : " + subjs[i].1 + "), " + full_stmt
+    }
+    lines.push("def marsImplExpected : Prop := " + full_stmt)
+    lines.push(
+      "#mars_audit_impl " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " " +
+      decl +
+      " against marsImplExpected",
+    )
+    lines.push("#print axioms " + decl)
+
+    let wit_ty = impl_apply_quantifiers(
+      rb.block,
+      impl_lean_conjunction(conds),
+      true,
+      true,
+    )
+    lines.push("def marsImplWitnessExpected : Prop := " + wit_ty)
+    for w in witnesses {
+      lines.push(
+        "#mars_audit_impl " +
+        impl_lean_str_lit(rb.qualified_id + "/witness") +
+        " " +
+        w +
+        " against marsImplWitnessExpected",
+      )
+      lines.push("#print axioms " + w)
+    }
+
+    for wi = 0; wi < wheres.length(); wi = wi + 1 {
+      let pname = wheres[wi].0
+      let omitted = wheres[wi].1
+      let dterm = dropped_map[pname]
+      let parts : Array[String] = []
+      for wj = 0; wj < wheres.length(); wj = wj + 1 {
+        if wj != wi {
+          parts.push(wheres[wj].1)
+        }
+      }
+      parts.push("¬ (" + omitted + ")")
+      parts.push("¬ (" + goal + ")")
+      let drop_ty = impl_apply_quantifiers(
+        rb.block,
+        impl_lean_conjunction(parts),
+        true,
+        true,
+      )
+      let exp_name = "marsImplDropExpected" + wi.to_string()
+      lines.push("def " + exp_name + " : Prop := " + drop_ty)
+      lines.push(
+        "#mars_audit_impl " +
+        impl_lean_str_lit(rb.qualified_id + "/drop/" + pname) +
+        " " +
+        dterm +
+        " against " +
+        exp_name,
+      )
+      lines.push("#print axioms " + dterm)
+    }
+  }
+
+  lines.push("")
+  lines.push("#mars_no_axioms_in [MarsImplArtifact]")
+
+  let (work, lean_path) = match
+    impl_stage_lean_workspace(auditor_path, "MarsImplArtifact", abs_art) {
+    Ok(p) => p
+    Err(e) =>
+      return Err(
+        "Lean 4.35.0 compilation failed for '" + art_path + "': " + e,
+      )
+  }
+  let check_path = work + "/MarsImplCheck.lean"
+  @fs.write_string_to_file(check_path, join_sep(lines, "\n") + "\n") catch {
+    _ => {
+      host_rm_rf(work)
+      return Err("failed to write Lean semantic audit driver for '" + art_path + "'")
+    }
+  }
+  let res = run_tool_strict(
+    [
+      "lean",
+      "+leanprover/lean4:v4.35.0",
+      "-DwarningAsError=true",
+      "--root",
+      work,
+      check_path,
+    ],
+    work,
+    [("LEAN_PATH", lean_path)],
+  )
+  host_rm_rf(work)
+  match res {
+    Err(e) =>
+      Err("Lean 4.35.0 semantic audit failed for '" + art_path + "': " + e)
+    Ok(out) =>
+      match impl_check_print_axioms_stdout(out) {
+        Err(e) => Err(e)
+        Ok(_) => Ok(("L3", true))
+      }
+  }
+}
+
+///|
 fn impl_verify_single_row(
   mdir : String,
+  auditor_path : String,
   rb : @checker.ResolvedBlock,
   lane : String,
   decl : String,
@@ -3033,12 +3709,14 @@ fn impl_verify_single_row(
     )
   }
 
-  // 2. Collect witness, drop, and code_pin controls from the row
+  // 2. Collect witness, drop, and code_pin controls from the row.
+  // BOTH non-empty witness AND non-empty drop are UNCONDITIONALLY required for
+  // EVERY implementation-proof row (requirement OR statement).
   let witnesses : Array[String] = []
   let drops : Array[(String, String)] = []
   let code_pins : Array[(String, String)] = []
   for f in rb.block.fields {
-    if f.key == "witness" && f.raw_args.length() > 0 {
+    if f.key == "witness" && !f.raw_args.is_empty() {
       let w = impl_strip_delims(f.raw_args[0])
       if w != "" {
         witnesses.push(w)
@@ -3057,13 +3735,11 @@ fn impl_verify_single_row(
       }
     }
   }
-  if rb.block.kind != "statement" {
-    if witnesses.is_empty() {
-      return Err("missing non-empty witness control on implementation-proof row")
-    }
-    if drops.is_empty() {
-      return Err("missing non-empty drop negative-control on implementation-proof row")
-    }
+  if witnesses.is_empty() {
+    return Err("missing non-empty witness control on implementation-proof row")
+  }
+  if drops.is_empty() {
+    return Err("missing non-empty drop negative-control on implementation-proof row")
   }
   for cp in code_pins {
     let abs_cp = host_realpath(resolve_rel_path(mdir, cp.0))
@@ -3101,7 +3777,7 @@ fn impl_verify_single_row(
           "obligation '" + decl + "' not found in receipt '" + art_path + "'",
         )
     }
-    if entry.backend != "" && entry.backend != lane {
+    if entry.backend == "" || entry.backend != lane {
       return Err(
         "receipt backend '" +
         entry.backend +
@@ -3122,6 +3798,20 @@ fn impl_verify_single_row(
     if entry.upgradable_to_l3 {
       return Err("non-upgradable lattice violation: receipt sets upgradable_to_l3=true")
     }
+    // Fail closed on missing or invalid explicit evidence_level (NEVER default to L3!)
+    let valid_ev_level = entry.evidence_level == "L0" ||
+      entry.evidence_level == "L1" ||
+      entry.evidence_level == "L2" ||
+      entry.evidence_level == "L3"
+    if !valid_ev_level {
+      return Err(
+        "receipt entry '" +
+        decl +
+        "' missing or invalid explicit evidence_level '" +
+        entry.evidence_level +
+        "' (must be explicit L0, L1, L2, or L3; never defaults to L3)",
+      )
+    }
     if @checker.is_smt_capped_impl_lane(lane) {
       if entry.evidence_level == "L3" {
         return Err(
@@ -3136,6 +3826,35 @@ fn impl_verify_single_row(
           lane +
           "' is capped at L2 and cannot discharge 'status proved'",
         )
+      }
+    }
+    if entry.ir_only {
+      if entry.evidence_level == "L3" {
+        return Err(
+          "non-upgradable lattice violation: ir_only receipt '" +
+          decl +
+          "' is capped at L2 and cannot claim L3",
+        )
+      }
+      if decl_status == "proved" {
+        return Err(
+          "non-upgradable lattice violation: ir_only receipt '" +
+          decl +
+          "' cannot discharge 'status proved'",
+        )
+      }
+    }
+    if entry.evidence_level == "L3" {
+      if lane != "lean_bv_decide" {
+        return Err(
+          "non-upgradable lattice violation: only pure-kernel Lean 4 may claim L3, not lane '" +
+          lane +
+          "'",
+        )
+      }
+      match impl_check_axioms_audit_str(entry.axioms_audit, decl) {
+        Err(e) => return Err(e)
+        Ok(_) => ()
       }
     }
     if entry.target_path == "" {
@@ -3168,76 +3887,176 @@ fn impl_verify_single_row(
         ")",
       )
     }
+    // For L3 Lean targets referenced by JSON receipts, run live Lean 4.35.0 strict-axiom audit
+    if entry.evidence_level == "L3" && entry.target_path.has_suffix(".lean") {
+      let cached = match lean_compiled_cache.get(abs_target) {
+        Some(prev) => prev
+        None => {
+          let r = impl_verify_lean_l3_target(
+            auditor_path, abs_target, entry.target_path,
+          )
+          lean_compiled_cache[abs_target] = r
+          r
+        }
+      }
+      match cached {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
 
-    // Verify witnesses that reference bundle obligations
+    // Strictly verify EVERY witness resolves in receipt positive proofs with valid disk hash
     for w in witnesses {
       match impl_find_positive_entry(root, w) {
         Some(we) => {
           if we.status != "proved" {
             return Err(
-              "witness obligation '" + w + "' is not proved (status='" + we.status + "')",
+              "witness obligation '" +
+              w +
+              "' is not proved (status='" +
+              we.status +
+              "')",
             )
           }
-          if we.target_path != "" {
-            match impl_resolve_target_on_disk(mdir, we.target_path) {
-              Some(wp) => {
-                let wb = @fs.read_file_to_bytes(wp) catch {
-                  _ => return Err("cannot read witness target_path: " + we.target_path)
-                }
-                let wsha = @crypto.bytes_to_hex_string(@crypto.sha256(wb))
-                if is_hex64_str(we.target_sha256) && wsha != we.target_sha256 {
-                  return Err(
-                    "witness target_sha256 mismatch on disk for '" + we.target_path + "'",
-                  )
-                }
+          if we.target_path == "" {
+            return Err("witness obligation '" + w + "' missing target_path")
+          }
+          if !is_hex64_str(we.target_sha256) {
+            return Err(
+              "witness obligation '" + w + "' missing valid 64-hex target_sha256",
+            )
+          }
+          match impl_resolve_target_on_disk(mdir, we.target_path) {
+            Some(wp) => {
+              let wb = @fs.read_file_to_bytes(wp) catch {
+                _ => return Err("cannot read witness target_path: " + we.target_path)
               }
-              None =>
-                return Err("witness target_path does not exist on disk: " + we.target_path)
+              let wsha = @crypto.bytes_to_hex_string(@crypto.sha256(wb))
+              if wsha != we.target_sha256 {
+                return Err(
+                  "witness target_sha256 mismatch on disk for '" +
+                  we.target_path +
+                  "'",
+                )
+              }
             }
+            None =>
+              return Err(
+                "witness target_path does not exist on disk: " + we.target_path,
+              )
           }
         }
-        None => ()
+        None =>
+          return Err(
+            "witness obligation '" +
+            w +
+            "' not found in receipt '" +
+            art_path +
+            "'",
+          )
       }
     }
 
-    // Verify every drop control is refuted in negative_controls when bundle provides them
-    let has_neg_arr = match root.get("negative_controls") {
-      Some(Array(_)) => true
+    // Strictly require non-empty negative_controls and verify EVERY drop control
+    // has status == "refuted", valid target_path on disk, and matching live disk SHA-256!
+    let has_nonempty_neg = match root.get("negative_controls") {
+      Some(Array(items)) => !items.is_empty()
       _ => false
     }
-    if has_neg_arr {
-      for dp in drops {
-        match impl_find_entry_in_array(root, "negative_controls", dp.1) {
-          Some(ne) =>
-            if ne.status != "refuted" ||
-              (ne.expected_outcome != "" && ne.expected_outcome != "refuted") {
-              return Err(
-                "drop negative control '" +
-                dp.1 +
-                "' for premise '" +
-                dp.0 +
-                "' is not refuted (status='" +
-                ne.status +
-                "')",
-              )
-            }
-          None =>
+    if !has_nonempty_neg {
+      return Err(
+        "receipt '" +
+        art_path +
+        "' missing non-empty negative_controls array required to discharge drop controls",
+      )
+    }
+    for dp in drops {
+      match impl_find_entry_in_array(root, "negative_controls", dp.1) {
+        Some(ne) => {
+          if ne.status != "refuted" ||
+            (ne.expected_outcome != "" && ne.expected_outcome != "refuted") {
             return Err(
               "drop negative control '" +
               dp.1 +
               "' for premise '" +
               dp.0 +
-              "' not found in receipt negative_controls",
+              "' is not refuted (status='" +
+              ne.status +
+              "')",
             )
+          }
+          if ne.target_path == "" {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' for premise '" +
+              dp.0 +
+              "' missing target_path",
+            )
+          }
+          if !is_hex64_str(ne.target_sha256) {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' for premise '" +
+              dp.0 +
+              "' missing valid 64-hex target_sha256",
+            )
+          }
+          let abs_neg = match impl_resolve_target_on_disk(mdir, ne.target_path) {
+            Some(np) => np
+            None =>
+              return Err(
+                "drop negative control target_path does not exist on disk: " +
+                ne.target_path,
+              )
+          }
+          let neg_bytes = @fs.read_file_to_bytes(abs_neg) catch {
+            _ =>
+              return Err(
+                "cannot read drop negative control target_path: " +
+                ne.target_path,
+              )
+          }
+          let neg_sha = @crypto.bytes_to_hex_string(@crypto.sha256(neg_bytes))
+          if neg_sha != ne.target_sha256 {
+            return Err(
+              "drop negative control target_sha256 mismatch on disk for '" +
+              ne.target_path +
+              "' (receipt=" +
+              ne.target_sha256 +
+              " disk=" +
+              neg_sha +
+              ")",
+            )
+          }
         }
+        None =>
+          return Err(
+            "drop negative control '" +
+            dp.1 +
+            "' for premise '" +
+            dp.0 +
+            "' not found in receipt negative_controls",
+          )
       }
     }
 
-    if @checker.is_smt_capped_impl_lane(lane) {
-      return Ok(("L2", false))
+    if @checker.is_smt_capped_impl_lane(lane) ||
+      entry.ir_only ||
+      entry.evidence_level != "L3" {
+      if decl_status == "proved" {
+        return Err(
+          "receipt entry '" +
+          decl +
+          "' at evidence_level '" +
+          entry.evidence_level +
+          "' cannot discharge 'status proved' (pure-kernel L3 Lean 4 proof required)",
+        )
+      }
+      return Ok((entry.evidence_level, false))
     }
-    let lvl = if entry.evidence_level != "" { entry.evidence_level } else { "L3" }
-    Ok((lvl, true))
+    Ok(("L3", true))
   } else if art_path.has_suffix(".lean") {
     if lane != "lean_bv_decide" {
       return Err(
@@ -3246,45 +4065,9 @@ fn impl_verify_single_row(
         "'",
       )
     }
-    let src_txt = bytes_to_string_lossy(art_bytes)
-    match impl_lean_source_has_sorry_or_axiom(src_txt) {
-      Some(reason) => return Err(reason)
-      None => ()
-    }
-    if !impl_lean_source_has_decl(src_txt, decl) {
-      return Err(
-        "declaration '" + decl + "' not found in pinned Lean file '" + art_path + "'",
-      )
-    }
-    for w in witnesses {
-      if !w.has_prefix("SF-") && !w.has_prefix("GEN-") {
-        if !impl_lean_source_has_decl(src_txt, w) {
-          return Err(
-            "witness declaration '" + w + "' not found in pinned Lean file '" + art_path + "'",
-          )
-        }
-      }
-    }
-    let compile_res = match lean_compiled_cache.get(abs_art) {
-      Some(prev) => prev
-      None => {
-        let r = match
-          run_tool_strict(
-            ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", abs_art],
-            path_dirname(abs_art),
-            [],
-          ) {
-          Ok(_) => Ok(())
-          Err(e) => Err("Lean 4.35.0 verification failed for '" + art_path + "': " + e)
-        }
-        lean_compiled_cache[abs_art] = r
-        r
-      }
-    }
-    match compile_res {
-      Err(e) => Err(e)
-      Ok(_) => Ok(("L3", true))
-    }
+    impl_verify_lean_artifact(
+      auditor_path, rb, decl, art_path, abs_art, decl_status, witnesses, drops,
+    )
   } else {
     Err("unsupported implementation-proof artifact format: " + art_path)
   }
@@ -3328,7 +4111,7 @@ fn detect_lake_workspace_lean_path(
 /// Execute real Lean 4.35.0 elaboration (`-DwarningAsError=true`), ordinary
 /// `MarsAudit.lean --ordinary` verification, independent Veil proof verification
 /// + non-vacuity witness observation, and implementation-proof lane receipt &
-/// non-upgradable lattice verification (`SOL-10`)!
+/// non-upgradable lattice verification!
 /// Returns `Ok((audited_row_ids, audit_log))` or `Err(error_message)`.
 fn run_lean_and_veil_audit(
   mars_file : String,
@@ -3437,10 +4220,15 @@ fn run_lean_and_veil_audit(
   if !needs_lean_auditor && !needs_impl_audit {
     return Ok(([], ""))
   }
-  let auditor_path = if needs_lean_auditor {
+  let auditor_path = if needs_lean_auditor || needs_impl_audit {
     match find_mars_audit_lean(mars_file) {
       Some(p) => p
-      None => return Err("MarsAudit.lean is missing (set MARS_AUDIT or run within repository)")
+      None =>
+        if needs_lean_auditor {
+          return Err("MarsAudit.lean is missing (set MARS_AUDIT or run within repository)")
+        } else {
+          ""
+        }
     }
   } else {
     ""
@@ -3529,7 +4317,7 @@ fn run_lean_and_veil_audit(
       }
     }
 
-    // SOL-10: If pinned lean-import files live inside a Lake workspace (e.g., spec/),
+    // If pinned lean-import files live inside a Lake workspace (e.g., spec/),
     // prepend `work` BEFORE the Lake workspace LEAN_PATH so staged SHA-256-pinned modules
     // always take precedence while transitive Lake dependencies resolve cleanly.
     if cwd == work {
@@ -3586,7 +4374,7 @@ fn run_lean_and_veil_audit(
       ignore(host_mkdir_p(path_dirname(dst_lean)))
       let src_dir = path_dirname(src_path)
       let raw_text = bytes_to_string_lossy(raw_bytes)
-      // SOL-10: If an import in this Lean file targets a sibling `.lean` file that is
+      // If an import in this Lean file targets a sibling `.lean` file that is
       // already pinned under a MARS `lean-import` alias (e.g., `ecdsa_algebra_proofs.lean`
       // pinned as `EcdsaAlgebraProofs`), rewrite the staged import to the pinned alias so
       // Lean never imports the same declarations twice under two module names!
@@ -3642,7 +4430,7 @@ fn run_lean_and_veil_audit(
             Ok(_) => ()
           }
         } else {
-          // SOL-10: Stage transitive sibling Lean dependencies from the same workspace
+          // Stage transitive sibling Lean dependencies from the same workspace
           // when not already satisfied by a prebuilt Lake workspace `.olean`.
           let prebuilt_in_lake = lake_ws_dir != "" &&
             (@fs.is_file(
@@ -3787,7 +4575,7 @@ fn run_lean_and_veil_audit(
     }
   }
 
-  // 3. Implementation-proof lane receipt, disk-hash, witness/drop & non-upgradable lattice audit (`SOL-10`)
+  // 3. Implementation-proof lane receipt, disk-hash, witness/drop & non-upgradable lattice audit
   if needs_impl_audit {
     let lean_compiled_cache : Map[String, Result[Unit, String]] = Map([])
     for item in impl_rows {
@@ -3800,7 +4588,8 @@ fn run_lean_and_veil_audit(
       let mdir = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(mars_file))
       match
         impl_verify_single_row(
-          mdir, rb, lane, decl, art_path, art_sha, decl_status, lean_compiled_cache,
+          mdir, auditor_path, rb, lane, decl, art_path, art_sha, decl_status,
+          lean_compiled_cache,
         ) {
         Ok((level, grant_l3)) =>
           if grant_l3 {

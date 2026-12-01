@@ -98,7 +98,7 @@ private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
     else if (info matches .axiomInfo _) && (axioms.contains n || !info.isUnsafe) then
       flags := flags.push s!"axiom {n}"
       -- A generated native axiom needs *both* its exact budget entry and compiler permission.
-      if n.toString.contains "._native.native_decide." then
+      if n.toString.contains "._native.native_decide." || n.toString.contains "._native.bv_decide." then
         flags := flags.push "compiler Lean.ofReduceBool"
     if let some replacement := Compiler.getImplementedBy? env n then
       flags := flags.push s!"implemented_by {n}"
@@ -188,6 +188,61 @@ elab "#mars_audit " row:str actual:ident " against " expected:ident
   let result ← liftCoreM <| check (← getEnv) {
     row := row.getString, actual := some name.toString, expected := target.toString,
     status := "bound", allow := trustList (xs.map (·.raw)), deny := trustList (ds.map (·.raw)) }
+  logInfo result
+
+/-- Implementation-lane kernel audit: checks exact definitional type equality
+    (`checkType env actual target`), enforces the strict axiom allow-list
+    `[propext, Classical.choice, Quot.sound]` ONLY (rejecting `sorryAx`,
+    `Lean.ofReduceBool`, `Lean.trustCompiler`, `_native.bv_decide.*`,
+    `_native.native_decide.*`, and all custom axioms), and rejects any
+    `extern`/`implemented_by`/`unsafe`/`partial` outside Lean's core `Init` prelude. -/
+private def checkImpl (env : Environment) (row : String) (actual target : Name) : CoreM String := do
+  if env.header.isModule then
+    throwError "MARS {row}: run the audit in a driver with full private imports"
+  let run {α} (result : Except String α) : CoreM α :=
+    match result with
+    | .ok a => pure a
+    | .error err => throwError "MARS {row}: {err}"
+  run (checkType env actual target)
+  let proofAxioms ← collectAxioms actual
+  let expectedAxioms ← collectAxioms target
+  let allAxioms := (proofAxioms ++ expectedAxioms).toList.eraseDups
+  for ax in allAxioms do
+    unless standardAxioms.contains ax do
+      throwError "MARS {row}: forbidden axiom {ax} (only [propext, Classical.choice, Quot.sound] permitted)"
+  let mut pending : List Name := [actual, target]
+  let mut seen : NameSet := {}
+  repeat
+    let n :: rest := pending | break
+    pending := rest
+    if seen.contains n then continue
+    seen := seen.insert n
+    let info ← run (lookup env n)
+    if n == ``sorryAx then throwError "MARS {row}: forbidden sorryAx"
+    if n == `Lean.ofReduceBool || n == `Lean.trustCompiler then
+      throwError "MARS {row}: forbidden compiler trust {n}"
+    if (info matches .axiomInfo _) && !standardAxioms.contains n then
+      throwError "MARS {row}: forbidden axiom {n}"
+    let modName := (env.getModuleIdxFor? n).map
+      (fun idx => env.header.moduleNames[idx.toNat]!) |>.getD env.mainModule
+    let inInit := modName.getRoot == `Init
+    if !inInit then
+      if let some replacement := Compiler.getImplementedBy? env n then
+        throwError "MARS {row}: forbidden implemented_by {n} -> {replacement}"
+      if isExtern env n then
+        throwError "MARS {row}: forbidden extern {n}"
+      if info.isUnsafe then
+        throwError "MARS {row}: forbidden unsafe {n}"
+      if info.isPartial || (partialBody? env info).isSome then
+        throwError "MARS {row}: forbidden partial {n}"
+    pending := info.getUsedConstantsAsSet.toList ++ pending
+  return s!"CHECKED-IMPL {row} {actual} against {target} axioms={proofAxioms}"
+
+open Elab Command in
+elab "#mars_audit_impl " row:str actual:ident " against " expected:ident : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo actual
+  let target ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let result ← liftCoreM <| checkImpl (← getEnv) row.getString name target
   logInfo result
 
 open Elab Command in

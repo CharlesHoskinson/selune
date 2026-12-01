@@ -158,16 +158,73 @@ fn fmt_us_as_ms(us : Int64) -> String {
 }
 
 ///|
+fn bench_journal_base_dir() -> String {
+  if @fs.path_exists("/mnt/ai-scratch") {
+    "/mnt/ai-scratch"
+  } else {
+    "/tmp"
+  }
+}
+
+///|
+fn cleanup_journal_dir(dir : String) -> Unit {
+  let entries : Array[String] = try {
+    let view = @fs.read_dir(dir)
+    let out : Array[String] = []
+    for name in view {
+      out.push(name)
+    }
+    out
+  } catch {
+    _ => []
+  }
+  for name in entries {
+    try {
+      @fs.remove_file("\{dir}/\{name}")
+    } catch {
+      _ => ()
+    }
+  }
+  try {
+    @fs.remove_dir(dir)
+  } catch {
+    _ => ()
+  }
+}
+
+///|
+fn fresh_bench_signer(
+  prefix : String,
+  seed : Bytes,
+  authority_id : String,
+) -> (String, @crypto_ecdsa.EcdsaCustodySigner, @crypto_ecdsa.PrehashAuthority) {
+  let base = bench_journal_base_dir()
+  for idx = 0; idx < 10000; idx = idx + 1 {
+    let dir = "\{base}/\{prefix}-\{idx}"
+    match
+      @ecdsa_vault.new_durable_signer_with_prehash_authority(
+        dir, seed, authority_id,
+      ) {
+      Ok((signer, auth)) => return (dir, signer, auth)
+      Err(@crypto_types.ProtocolErrorCode::ConflictDetected) => ()
+      Err(e) =>
+        abort("new_durable_signer_with_prehash_authority failed: \{e.code()}")
+    }
+  }
+  abort("exhausted fresh bench journal directory search for \{prefix}")
+}
+
+///|
 fn make_secp256k1_1000_corpus() -> Array[Bytes] {
   let items : Array[Bytes] = Array(capacity=1000)
   let num_keys = 40
   let per_key = 25
   for k = 0; k < num_keys; k = k + 1 {
-    let (signer, auth) = @crypto_ecdsa.EcdsaCustodySigner::new_with_prehash_authority(
-      @crypto_types.TargetArch::Native,
+    let (jdir, signer, auth) = fresh_bench_signer(
+      "sfmt-bench-journal-k1-\{k}",
       b"sfmt-bench-k1-journal-key-32byte",
       "sfmt-bench-k1-authority",
-    ).unwrap()
+    )
     let seed = @crypto_codec.sha256_bytes(
       @crypto_codec.utf8_encode_strict("sfmt-bench-k1-priv-\{k}") catch {
         _ => b""
@@ -203,6 +260,8 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.p1363_bytes),
       )
     }
+    signer.close()
+    cleanup_journal_dir(jdir)
   }
   items
 }
@@ -213,11 +272,11 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
   let num_keys = 40
   let per_key = 25
   for k = 0; k < num_keys; k = k + 1 {
-    let (signer, auth) = @crypto_ecdsa.EcdsaCustodySigner::new_with_prehash_authority(
-      @crypto_types.TargetArch::Native,
+    let (jdir, signer, auth) = fresh_bench_signer(
+      "sfmt-bench-journal-p256-\{k}",
       b"sfmt-bench-p256-journal-key-32by",
       "sfmt-bench-p256-authority",
-    ).unwrap()
+    )
     let seed = @crypto_codec.sha256_bytes(
       @crypto_codec.utf8_encode_strict("sfmt-bench-p256-priv-\{k}") catch {
         _ => b""
@@ -253,6 +312,8 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.der_bytes),
       )
     }
+    signer.close()
+    cleanup_journal_dir(jdir)
   }
   items
 }

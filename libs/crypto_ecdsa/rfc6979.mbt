@@ -118,7 +118,10 @@ fn derive_k_bytes_rfc6979(
 }
 
 ///|
-/// RFC 6979 §3.2 deterministic nonce derivation for `secp256k1` (`HMAC-SHA-256`).
+/// Portable pure-MoonBit RFC 6979 §3.2 reference nonce derivation for `secp256k1` (`HMAC-SHA-256`).
+/// NOTE (`SOL-03`): Intended for 4-target deterministic vector verification and tests;
+/// production `EcdsaCustodySigner` NEVER calls this function and instead routes nonce derivation
+/// strictly through `GuardedSecretVault::derive_k_rfc6979` inside guarded native memory.
 pub fn derive_k_secp256k1(
   d : @field.SecretScalarSecp256k1,
   digest : @crypto_types.Digest32,
@@ -133,7 +136,10 @@ pub fn derive_k_secp256k1(
 }
 
 ///|
-/// RFC 6979 §3.2 deterministic nonce derivation for `P-256` (`HMAC-SHA-256`).
+/// Portable pure-MoonBit RFC 6979 §3.2 reference nonce derivation for `P-256` (`HMAC-SHA-256`).
+/// NOTE (`SOL-03`): Intended for 4-target deterministic vector verification and tests;
+/// production `EcdsaCustodySigner` NEVER calls this function and instead routes nonce derivation
+/// strictly through `GuardedSecretVault::derive_k_rfc6979` inside guarded native memory.
 pub fn derive_k_p256(
   d : @field.SecretScalarP256,
   digest : @crypto_types.Digest32,
@@ -179,120 +185,14 @@ pub(all) struct RawSignedP256 {
 
 ///|
 priv enum RawAttemptSecp256k1 {
-  Signed(RawSignedSecp256k1)
+  Signed(RawSignedSecp256k1, @curve.AffinePointSecp256k1?)
   ZeroR
   ZeroS
 }
 
 ///|
 priv enum RawAttemptP256 {
-  Signed(RawSignedP256)
+  Signed(RawSignedP256, @curve.AffinePointP256?)
   ZeroR
   ZeroS
-}
-
-///|
-/// Single RFC 6979 attempt for a specific pre-reserved `retry_idx` on `secp256k1` (`SOL-02`).
-fn sign_raw_secp256k1_attempt(
-  d : @field.SecretScalarSecp256k1,
-  digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
-  retry_idx : Int,
-  seam : ZeroInjectionSeam,
-) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
-  let d_fn = d.to_nonzero_for_signing().to_fn()
-  let z = @field.bits2int_mod_n_secp256k1(digest)
-  let k_sec = match derive_k_secp256k1(d, digest, retry_idx~) {
-    Ok(k) => k
-    Err(e) => return Err(e)
-  }
-  let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
-  let r_fn = match big_r.to_affine() {
-    Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
-    None => @field.FnSecp256k1::zero()
-  }
-  let r_effective = match seam {
-    ForceZeroRAtRetry(t) =>
-      if t == retry_idx {
-        @field.FnSecp256k1::zero()
-      } else {
-        r_fn
-      }
-    _ => r_fn
-  }
-  let r_nz = match r_effective.to_nonzero() {
-    Some(v) => v
-    None => return Ok(ZeroR)
-  }
-  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
-  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
-  let s_effective = match seam {
-    ForceZeroSAtRetry(t) =>
-      if t == retry_idx {
-        @field.FnSecp256k1::zero()
-      } else {
-        s_fn
-      }
-    _ => s_fn
-  }
-  let s_nz = match s_effective.to_nonzero() {
-    Some(v) => v
-    None => return Ok(ZeroS)
-  }
-  let (s_low, was_high) = @field.normalize_low_s_secp256k1(s_nz)
-  let s_final = if normalize_low_s { s_low } else { s_nz }
-  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }))
-}
-
-///|
-/// Single RFC 6979 attempt for a specific pre-reserved `retry_idx` on `P-256` (`SOL-02`).
-fn sign_raw_p256_attempt(
-  d : @field.SecretScalarP256,
-  digest : @crypto_types.Digest32,
-  normalize_low_s : Bool,
-  retry_idx : Int,
-  seam : ZeroInjectionSeam,
-) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
-  let d_fn = d.to_nonzero_for_signing().to_fn()
-  let z = @field.bits2int_mod_n_p256(digest)
-  let k_sec = match derive_k_p256(d, digest, retry_idx~) {
-    Ok(k) => k
-    Err(e) => return Err(e)
-  }
-  let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
-  let r_fn = match big_r.to_affine() {
-    Some(pt) => @field.fp_to_fn_p256(pt.x())
-    None => @field.FnP256::zero()
-  }
-  let r_effective = match seam {
-    ForceZeroRAtRetry(t) =>
-      if t == retry_idx {
-        @field.FnP256::zero()
-      } else {
-        r_fn
-      }
-    _ => r_fn
-  }
-  let r_nz = match r_effective.to_nonzero() {
-    Some(v) => v
-    None => return Ok(ZeroR)
-  }
-  let k_inv = k_sec.to_nonzero_for_signing().inv().to_fn()
-  let s_fn = k_inv.mul(z.add(r_nz.to_fn().mul(d_fn)))
-  let s_effective = match seam {
-    ForceZeroSAtRetry(t) =>
-      if t == retry_idx {
-        @field.FnP256::zero()
-      } else {
-        s_fn
-      }
-    _ => s_fn
-  }
-  let s_nz = match s_effective.to_nonzero() {
-    Some(v) => v
-    None => return Ok(ZeroS)
-  }
-  let (s_low, was_high) = @field.normalize_low_s_p256(s_nz)
-  let s_final = if normalize_low_s { s_low } else { s_nz }
-  Ok(Signed({ r: r_nz, s: s_final, retry_idx_used: retry_idx, was_high_s: was_high }))
 }

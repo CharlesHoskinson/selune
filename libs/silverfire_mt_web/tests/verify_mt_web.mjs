@@ -592,6 +592,214 @@ await runTest(
 );
 
 await runTest(
+  "CAG-28 startup quiescence: close() mid-startup during replacement generation (delayed READY + delayed exit) terminates all workers and blocks post-close publication",
+  async () => {
+    const READY_DELAY_MS = 250;
+    const EXIT_DELAY_MS = 150;
+    let liveRealNodeWorkers = 0;
+    let replacementSpawned = 0;
+    let resolveAllReplacementSpawned = null;
+    const allReplacementSpawned = new Promise((r) => {
+      resolveAllReplacementSpawned = r;
+    });
+    const pendingReadyTimers = [];
+
+    const factory = (WorkerCtor, workerUrl, workerOpts, _idx, gen) => {
+      const real = new WorkerCtor(workerUrl, workerOpts);
+      liveRealNodeWorkers += 1;
+      real.on("exit", () => {
+        liveRealNodeWorkers -= 1;
+      });
+
+      if (gen > 1) {
+        replacementSpawned += 1;
+        if (replacementSpawned === 4 && resolveAllReplacementSpawned) {
+          resolveAllReplacementSpawned();
+        }
+        // Delay READY delivery for replacement generation so close() deterministically hits mid-startup.
+        const origOn = real.on.bind(real);
+        real.on = (event, listener) => {
+          if (event === "message") {
+            return origOn("message", (msg) => {
+              if (msg && msg.type === "READY") {
+                const t = setTimeout(() => listener(msg), READY_DELAY_MS);
+                pendingReadyTimers.push(t);
+                return;
+              }
+              listener(msg);
+            });
+          }
+          return origOn(event, listener);
+        };
+        const origTerminate = real.terminate.bind(real);
+        let termPromise = null;
+        real.terminate = () => {
+          if (termPromise) return termPromise;
+          termPromise = new Promise((resolve, reject) => {
+            setTimeout(() => {
+              origTerminate().then(resolve, reject);
+            }, EXIT_DELAY_MS);
+          });
+          return termPromise;
+        };
+      }
+      return real;
+    };
+
+    const pool = await MtWebPool.open({
+      workers: 4,
+      chunkSize: 8,
+      backend: "wasm-gc",
+      nodeWorkerFactory: factory,
+      faultHook: { mode: "hang", workerId: 0, onChunk: 1, delayMs: 60_000 },
+    });
+    assert.equal(liveRealNodeWorkers, 4);
+
+    // 1. Retire generation 1 via cancellation (leaving pool open with 0 workers).
+    const ac1 = new AbortController();
+    setTimeout(() => ac1.abort(), 40);
+    await assert.rejects(
+      () => pool.runBatch(MtOpKind.Sha256, parityItems, { signal: ac1.signal }),
+      (err) => err instanceof MtBatchError && err.kind === "Cancelled",
+    );
+    assert.equal(liveRealNodeWorkers, 0, "generation 1 must be fully quiescent after cancel");
+    assert.equal(pool.activeWorkers, 0);
+    assert.equal(pool.closed, false);
+
+    // 2. Trigger replacement generation startup with delayed READY and invoke close() mid-startup!
+    const replacementBatchPromise = pool.runBatch(MtOpKind.Sha256, parityItems);
+    await allReplacementSpawned;
+    assert.equal(replacementSpawned, 4, "expected 4 replacement Node workers spawned");
+    assert.equal(liveRealNodeWorkers, 4, "expected 4 live replacement Node workers mid-startup");
+    assert.equal(pool.activeWorkers, 4, "activeWorkers must include #startingWorkers mid-startup");
+
+    // Concurrent second runBatch during startup must fail closed without spawning another generation.
+    await assert.rejects(
+      () => pool.runBatch(MtOpKind.Sha256, parityItems),
+      (err) => err instanceof MtBatchError && err.kind === "InvalidConfig",
+    );
+    assert.equal(replacementSpawned, 4);
+
+    const tCloseStart = performance.now();
+    const closePromise1 = pool.close();
+    const closePromise2 = pool.close();
+
+    const checkAtSettle = (label) => {
+      const dt = performance.now() - tCloseStart;
+      assert.equal(
+        liveRealNodeWorkers,
+        0,
+        `${label}: settled while ${liveRealNodeWorkers} replacement Node workers were still alive!`,
+      );
+      assert.equal(pool.activeWorkers, 0, `${label}: activeWorkers must be 0 upon settlement`);
+      assert.ok(
+        dt >= EXIT_DELAY_MS - 15,
+        `${label}: settled prematurely after ${dt.toFixed(1)}ms (< ${EXIT_DELAY_MS}ms delayed exit)`,
+      );
+    };
+
+    await Promise.all([
+      closePromise1.then(() => checkAtSettle("close1")),
+      closePromise2.then(() => checkAtSettle("close2")),
+      replacementBatchPromise.then(
+        () => assert.fail("replacement batch unexpectedly succeeded after mid-startup close()"),
+        (err) => {
+          assert.ok(err instanceof MtBatchError && err.kind === "Cancelled");
+          checkAtSettle("replacementBatchReject");
+        },
+      ),
+    ]);
+
+    // 3. Wait past the delayed READY window to prove late READY timers NEVER publish post-close workers!
+    await new Promise((r) => setTimeout(r, READY_DELAY_MS + 60));
+    for (const t of pendingReadyTimers) clearTimeout(t);
+    assert.equal(liveRealNodeWorkers, 0, "post-close live worker count must remain 0");
+    assert.equal(pool.activeWorkers, 0, "no worker may ever be published post-close");
+    assert.equal(pool.closed, true);
+    await assert.rejects(
+      () => pool.runBatch(MtOpKind.Sha256, parityItems),
+      (err) => err instanceof MtBatchError && err.kind === "InvalidConfig",
+    );
+    assert.equal(replacementSpawned, 4, "no workers may spawn after close()");
+
+    // 4. Subcase B: close() invoked synchronously on the exact final READY microtask rejects publication!
+    let liveBrowserMock = 0;
+    let closeTriggeredOnLastReady = null;
+    let poolB = null;
+    const browserRaceFactory = (_workerUrl, idx, gen) => {
+      liveBrowserMock += 1;
+      const mock = {
+        onmessage: null,
+        onerror: null,
+        terminated: false,
+        kernelPromise: loadMoonBitKernel({ backend: "wasm-gc" }),
+        postMessage(msg) {
+          queueMicrotask(async () => {
+            if (mock.terminated) return;
+            const k = await mock.kernelPromise;
+            if (msg.type === "INIT") {
+              const ready = k.warmupReadyFrame(BigInt(msg.epoch), msg.workerId, 0);
+              if (gen > 1 && idx === 3 && poolB && !closeTriggeredOnLastReady) {
+                // Deliver final READY and immediately trigger close() before publication can occur.
+                mock.onmessage?.({
+                  data: { type: "READY", workerId: msg.workerId, generation: msg.generation, frame: ready.buffer },
+                });
+                closeTriggeredOnLastReady = poolB.close();
+                return;
+              }
+              mock.onmessage?.({
+                data: { type: "READY", workerId: msg.workerId, generation: msg.generation, frame: ready.buffer },
+              });
+            } else if (msg.type === "CHUNK_REQ" && gen === 1) {
+              // Hang gen 1 so we can retire it and spawn replacement gen 2.
+              return;
+            }
+          });
+        },
+        terminate() {
+          if (mock.terminated) return Promise.resolve();
+          return new Promise((resolve) => {
+            setTimeout(() => {
+              if (!mock.terminated) {
+                mock.terminated = true;
+                liveBrowserMock -= 1;
+              }
+              resolve();
+            }, 80);
+          });
+        },
+      };
+      return mock;
+    };
+
+    poolB = await MtWebPool.open({
+      workers: 4,
+      chunkSize: 8,
+      backend: "wasm-gc",
+      runtime: "browser",
+      browserWorkerFactory: browserRaceFactory,
+    });
+    assert.equal(liveBrowserMock, 4);
+    const acB = new AbortController();
+    setTimeout(() => acB.abort(), 30);
+    await assert.rejects(
+      () => poolB.runBatch(MtOpKind.Sha256, parityItems, { signal: acB.signal }),
+      (err) => err instanceof MtBatchError && err.kind === "Cancelled",
+    );
+    assert.equal(liveBrowserMock, 0);
+
+    await assert.rejects(
+      () => poolB.runBatch(MtOpKind.Sha256, parityItems),
+      (err) => err instanceof MtBatchError && err.kind === "Cancelled",
+    );
+    assert.ok(closeTriggeredOnLastReady, "expected close() to fire on final READY tick");
+    await closeTriggeredOnLastReady;
+    assert.equal(liveBrowserMock, 0, "post-READY pre-publication close() must terminate all workers");
+    assert.equal(poolB.activeWorkers, 0, "no browser worker may remain published after close()");
+  },
+);
+
+await runTest(
   "D2-03: cross-package native canonical digest KAT (Sha256 ['a','b','c'] == 29b284b7...1dec98) & unsupported built-in op fail-closed",
   async () => {
     const enc = new TextEncoder();

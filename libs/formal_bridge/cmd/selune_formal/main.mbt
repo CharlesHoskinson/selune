@@ -3,14 +3,14 @@
 /// Commands:
 ///   selune_formal probe [--json]
 ///   selune_formal dogfood [--out PATH] [--repo-root DIR]
-///   selune_formal verify <receipt.json> [--repo-root DIR]
+///   selune_formal verify [--manifest PATH] [--replay] [--repo-root DIR] <receipt.json>
 
 ///|
 fn print_usage() -> Unit {
   @fb.write_stderr_line("Usage:")
   @fb.write_stderr_line("  selune_formal probe [--json]")
   @fb.write_stderr_line("  selune_formal dogfood [--out PATH] [--repo-root DIR]")
-  @fb.write_stderr_line("  selune_formal verify <receipt.json> [--repo-root DIR]")
+  @fb.write_stderr_line("  selune_formal verify [--manifest PATH] [--replay] [--repo-root DIR] <receipt.json>")
 }
 
 ///|
@@ -38,6 +38,15 @@ fn cmd_probe(args : Array[String]) -> Int {
     }
   }
   0
+}
+
+///|
+fn default_manifest_full_path(repo_root : String) -> String {
+  if repo_root == "." || repo_root.length() == 0 {
+    @fb.DEFAULT_RELEASE_MANIFEST_PATH
+  } else {
+    "\{repo_root}/\{@fb.DEFAULT_RELEASE_MANIFEST_PATH}"
+  }
 }
 
 ///|
@@ -82,7 +91,16 @@ fn cmd_dogfood(args : Array[String]) -> Int {
   }
   let bundle = @fb.run_silverfire_dogfood_bundle(paths, resolved_root)
   let json = bundle.to_canonical_json()
-  let verify_res = @fb.verify_receipt_bundle_on_disk(json, resolved_root)
+  let def_manifest = default_manifest_full_path(resolved_root)
+  let verify_res = if @fb.file_exists_host(def_manifest) {
+    match @fb.load_release_manifest_from_disk(def_manifest) {
+      Ok(manifest) =>
+        @fb.verify_receipt_bundle_on_disk_with_manifest(json, manifest, resolved_root)
+      Err(e) => Err(e)
+    }
+  } else {
+    @fb.verify_receipt_bundle_on_disk(json, resolved_root)
+  }
   if out_path.length() > 0 {
     match @fb.write_text_file_host(out_path, json) {
       Ok(_) => ()
@@ -99,13 +117,13 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       if out_path.length() > 0 {
         let digest = @fb.sha256_utf8_hex(json)
         println(
-          "OK wrote \{out_path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified}",
+          "OK wrote \{out_path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified}",
         )
       }
       0
     }
     Err(e) => {
-      @fb.write_stderr_line("FAIL dogfood real-disk verification rejected: \{e}")
+      @fb.write_stderr_line("FAIL dogfood verification rejected: \{e}")
       1
     }
   }
@@ -114,16 +132,28 @@ fn cmd_dogfood(args : Array[String]) -> Int {
 ///|
 fn cmd_verify(args : Array[String]) -> Int {
   let mut path = ""
+  let mut manifest_path = ""
   let mut repo_root = ""
+  let mut do_replay = false
   let mut i = 2
   while i < args.length() {
-    if args[i] == "--repo-root" {
+    if args[i] == "--manifest" {
+      if i + 1 >= args.length() {
+        @fb.write_stderr_line("missing PATH after --manifest")
+        return 2
+      }
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if args[i] == "--repo-root" {
       if i + 1 >= args.length() {
         @fb.write_stderr_line("missing DIR after --repo-root")
         return 2
       }
       repo_root = args[i + 1]
       i = i + 2
+    } else if args[i] == "--replay" {
+      do_replay = true
+      i = i + 1
     } else if path.length() == 0 {
       path = args[i]
       i = i + 1
@@ -154,11 +184,51 @@ fn cmd_verify(args : Array[String]) -> Int {
       return 1
     }
   }
-  match @fb.verify_receipt_bundle_on_disk(content, resolved_root) {
+
+  // Enforce independent manifest when passed explicitly OR when default checked-in manifest exists
+  let effective_manifest_path = if manifest_path.length() > 0 {
+    manifest_path
+  } else {
+    let def_path = default_manifest_full_path(resolved_root)
+    if @fb.file_exists_host(def_path) {
+      def_path
+    } else {
+      ""
+    }
+  }
+  if do_replay && effective_manifest_path.length() == 0 {
+    @fb.write_stderr_line(
+      "REJECTED: --replay requires an independent release manifest (pass --manifest PATH)",
+    )
+    return 1
+  }
+
+  let verify_res = if effective_manifest_path.length() > 0 {
+    let manifest = match @fb.load_release_manifest_from_disk(effective_manifest_path) {
+      Ok(m) => m
+      Err(e) => {
+        @fb.write_stderr_line("REJECTED \{path}: \{e}")
+        return 1
+      }
+    }
+    if do_replay {
+      let replay_paths : @fb.ToolPaths = {
+        ..@fb.ToolPaths::default(),
+        work_dir: "/mnt/ai-scratch/selune-formal-replay",
+      }
+      @fb.verify_and_replay_bundle(content, manifest, resolved_root, replay_paths)
+    } else {
+      @fb.verify_receipt_bundle_on_disk_with_manifest(content, manifest, resolved_root)
+    }
+  } else {
+    @fb.verify_receipt_bundle_on_disk(content, resolved_root)
+  }
+
+  match verify_res {
     Ok(summary) => {
       let digest = @fb.sha256_utf8_hex(content)
       println(
-        "VERIFIED \{path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified}",
+        "VERIFIED \{path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} replayed=\{summary.replayed_obligations}",
       )
       0
     }

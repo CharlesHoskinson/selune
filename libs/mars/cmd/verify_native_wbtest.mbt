@@ -553,8 +553,8 @@ test "impl proof lanes CLI: check --fresh hashes pinned artifacts for all 6 lane
 }
 
 ///|
-test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports" {
-  let tmp = match host_mkdtemp("mars-sol10-audit-") {
+test "impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports" {
+  let tmp = match host_mkdtemp("mars-impl-audit-") {
     Some(d) => d
     None => fail("failed to create temp dir")
   }
@@ -562,16 +562,30 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
     host_rm_rf(tmp)
   }
 
-  // Create target source file on disk and compute its exact SHA-256
+  // Create target & negative-control files on disk and compute exact SHA-256 digests
   let src_dir = tmp + "/src"
   let rec_dir = tmp + "/receipts"
   ignore(host_mkdir_p(src_dir))
   ignore(host_mkdir_p(rec_dir))
   let target_file = src_dir + "/ct.mbt"
+  let neg_mask_file = src_dir + "/neg_broken_mask.lean"
+  let neg_leaky_file = src_dir + "/neg_leaky_branch.c"
   ignore(
     write_text_checked(
       target_file,
       "pub fn ct_select(c : UInt64, a : UInt64, b : UInt64) -> UInt64 {\n  b ^ ((0UL - c) & (a ^ b))\n}\n",
+    ),
+  )
+  ignore(
+    write_text_checked(
+      neg_mask_file,
+      "-- Negative control fixture: broken mask refuted by counterexample\n",
+    ),
+  )
+  ignore(
+    write_text_checked(
+      neg_leaky_file,
+      "/* Negative control fixture: secret-dependent branch refuted */\n",
     ),
   )
   let target_sha = match sha256_file_hex(target_file) {
@@ -581,24 +595,38 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
       fail(e)
     }
   }
+  let neg_mask_sha = match sha256_file_hex(neg_mask_file) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let neg_leaky_sha = match sha256_file_hex(neg_leaky_file) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
   let bad_target_sha = "0000000000000000000000000000000000000000000000000000000000000000"
 
   // Build valid implementation receipt bundle:
-  // - BV-GOOD: lean_bv_decide, L3, matches target_file sha256, has refuted drop control
+  // - BV-GOOD: lean_bv_decide, L3, matches target_file sha256, has refuted drop control with disk hash
   // - BV-STALE: lean_bv_decide, L3, WRONG target_sha256
   // - CT-L2: llvm_ct_smt, L2 (honest cap), matches target_file sha256
   // - CT-BAD-L3: llvm_ct_smt, L3 (illegal lattice upgrade!)
   let receipt_json =
     "{\n" +
     "  \"positive_proofs\": [\n" +
-    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-GOOD\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}},\n" +
-    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-STALE\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + bad_target_sha + "\"}},\n" +
-    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"proved\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"CT-L2\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}},\n" +
-    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"CT-BAD-L3\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}}\n" +
+    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-GOOD\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-STALE\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + bad_target_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"proved\",\"ir_only\":true,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"CT-L2\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":true,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"CT-BAD-L3\",\"status\":\"proved\",\"target_path\":\"src/ct.mbt\",\"target_sha256\":\"" + target_sha + "\"}}\n" +
     "  ],\n" +
     "  \"negative_controls\": [\n" +
-    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"NEG-BROKEN-MASK\",\"status\":\"refuted\"}},\n" +
-    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"NEG-LEAKY-BRANCH\",\"status\":\"refuted\"}}\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"NEG-BROKEN-MASK\",\"status\":\"refuted\",\"target_path\":\"src/neg_broken_mask.lean\",\"target_sha256\":\"" + neg_mask_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"llvm_ct_smt\",\"obligation_id\":\"NEG-LEAKY-BRANCH\",\"status\":\"refuted\",\"target_path\":\"src/neg_leaky_branch.c\",\"target_sha256\":\"" + neg_leaky_sha + "\"}}\n" +
     "  ]\n" +
     "}\n"
   let rec_path = rec_dir + "/impl.json"
@@ -617,7 +645,7 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
   //    - R_CtL2 verified at L2 (`VERIFIED-IMPL-L2`, capped at L2, NOT in `audited`)
   //    - R_CtBadL3 stays owed (`OWED-IMPL`, non-upgradable lattice violation, NOT in `audited`)
   let mars_stub =
-    "mars 1.0\nmodule Sol10ImplAudit version 1.0.0\n\n" +
+    "mars 1.0\nmodule ImplLaneAudit version 1.0.0\n\n" +
     "requirement R_BvGood:\n" +
     "  status stubbed\n  scope implementation\n  priority MUST\n" +
     "  subject c : `BitVec 64`\n  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
@@ -656,16 +684,18 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
     !a_out.contains("OWED-IMPL R_CtBadL3") ||
     !a_out.contains("capped at L2") {
     cleanup()
-    fail("unexpected SOL-10 impl audit output: rc=" + a_rc.to_string() + " out=" + a_out)
+    fail("unexpected impl audit output: rc=" + a_rc.to_string() + " out=" + a_out)
   }
 
   // 2. Statement with `status proved` + stale target_sha256 MUST fail closed (exit 1)
   let mars_bad_proved =
-    "mars 1.0\nmodule Sol10BadProved version 1.0.0\n\n" +
+    "mars 1.0\nmodule ImplBadProved version 1.0.0\n\n" +
     "statement S_BadProved \"stale target hash must fail\":\n" +
     "  status proved\n" +
     "  lean `∀ (a b : Nat), a + b = b + a`\n" +
     "  proof lean_bv_decide `BV-STALE` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
+    "  witness `BV-GOOD`\n" +
+    "  drop hc `NEG-BROKEN-MASK`\n" +
     "end\n"
   let bad_proved_path = tmp + "/bad_proved.mars"
   ignore(write_text_checked(bad_proved_path, mars_bad_proved))
@@ -679,11 +709,13 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
 
   // 3. Statement with `status proved` + SMT-capped lane `llvm_ct_smt` MUST fail with MARS-E060
   let mars_smt_proved =
-    "mars 1.0\nmodule Sol10SmtProved version 1.0.0\n\n" +
+    "mars 1.0\nmodule ImplSmtProved version 1.0.0\n\n" +
     "statement S_SmtProved \"SMT lane cannot claim status proved\":\n" +
     "  status proved\n" +
     "  lean `∀ (a b : Nat), a + b = b + a`\n" +
     "  proof llvm_ct_smt `CT-L2` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
+    "  witness `CT-L2`\n" +
+    "  drop ct `NEG-LEAKY-BRANCH`\n" +
     "end\n"
   let smt_proved_path = tmp + "/smt_proved.mars"
   ignore(write_text_checked(smt_proved_path, mars_smt_proved))
@@ -719,7 +751,7 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
     }
   }
   let mars_trans =
-    "mars 1.0\nmodule Sol10TransitiveLean version 1.0.0\n" +
+    "mars 1.0\nmodule ImplTransitiveLean version 1.0.0\n" +
     "lean-import TopMod from \"lean_ws/TopMod.lean\" sha256 \"" + top_sha + "\"\n\n" +
     "statement S_TopOk \"transitive sibling lean import compiles and audits\":\n" +
     "  status proved\n" +
@@ -734,6 +766,373 @@ test "sol10_impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports"
   if tr_rc != 0 || !tr_out.contains("\"audited\":[\"S_TopOk\"]") {
     cleanup()
     fail("expected transitive sibling Lean import to audit cleanly, got rc=" + tr_rc.to_string() + " out=" + tr_out)
+  }
+
+  cleanup()
+}
+
+///|
+test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit" {
+  let tmp = match host_mkdtemp("mars-impl-strict-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+
+  let src_dir = tmp + "/src"
+  let rec_dir = tmp + "/receipts"
+  let lean_dir = tmp + "/lean_impl"
+  ignore(host_mkdir_p(src_dir))
+  ignore(host_mkdir_p(rec_dir))
+  ignore(host_mkdir_p(lean_dir))
+
+  let target_file = src_dir + "/kernel.mbt"
+  let neg_file = src_dir + "/neg_control.lean"
+  ignore(write_text_checked(target_file, "pub fn mask(c : UInt64) -> UInt64 { 0UL - c }\n"))
+  ignore(write_text_checked(neg_file, "-- Refuted negative control witness\n"))
+  let target_sha = match sha256_file_hex(target_file) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let neg_sha = match sha256_file_hex(neg_file) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let bad_sha = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+  // Receipt A: valid L3 + valid refuted drop with disk hash, PLUS:
+  // - BV-NO-LEVEL: missing explicit evidence_level (MUST NOT default to L3!)
+  // - NEG-FAKE: negative control with status="proved" instead of "refuted"
+  // - NEG-BAD-HASH: negative control with wrong target_sha256
+  let rec_a_json =
+    "{\n" +
+    "  \"positive_proofs\": [\n" +
+    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-OK\",\"status\":\"proved\",\"target_path\":\"src/kernel.mbt\",\"target_sha256\":\"" + target_sha + "\"}},\n" +
+    "    {\"expected_outcome\":\"proved\",\"ir_only\":false,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-NO-LEVEL\",\"status\":\"proved\",\"target_path\":\"src/kernel.mbt\",\"target_sha256\":\"" + target_sha + "\"}}\n" +
+    "  ],\n" +
+    "  \"negative_controls\": [\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"NEG-OK\",\"status\":\"refuted\",\"target_path\":\"src/neg_control.lean\",\"target_sha256\":\"" + neg_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"NEG-FAKE\",\"status\":\"proved\",\"target_path\":\"src/neg_control.lean\",\"target_sha256\":\"" + neg_sha + "\"}},\n" +
+    "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"NEG-BAD-HASH\",\"status\":\"refuted\",\"target_path\":\"src/neg_control.lean\",\"target_sha256\":\"" + bad_sha + "\"}}\n" +
+    "  ]\n" +
+    "}\n"
+  let rec_a_path = rec_dir + "/rec_a.json"
+  ignore(write_text_checked(rec_a_path, rec_a_json))
+  let rec_a_sha = match sha256_file_hex(rec_a_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+
+  // Receipt B: completely omits negative_controls array (MUST fail closed!)
+  let rec_no_neg_json =
+    "{\n" +
+    "  \"positive_proofs\": [\n" +
+    "    {\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"BV-OK\",\"status\":\"proved\",\"target_path\":\"src/kernel.mbt\",\"target_sha256\":\"" + target_sha + "\"}}\n" +
+    "  ]\n" +
+    "}\n"
+  let rec_no_neg_path = rec_dir + "/rec_no_neg.json"
+  ignore(write_text_checked(rec_no_neg_path, rec_no_neg_json))
+  let rec_no_neg_sha = match sha256_file_hex(rec_no_neg_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+
+  // 1a. Missing `witness` on impl-lane `status proved` statement MUST fail audit
+  let p_no_wit = tmp + "/no_wit.mars"
+  ignore(
+    write_text_checked(
+      p_no_wit,
+      "mars 1.0\nmodule NoWit version 1.0.0\n" +
+      "statement S_NoWit \"missing witness fails\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-OK` receipt \"receipts/rec_a.json\" sha256 \"" + rec_a_sha + "\"\n" +
+      "  drop hc `NEG-OK`\n" +
+      "end\n",
+    ),
+  )
+  let (nw_rc, nw_out) = exec_mars_inproc([
+    "mars1", "audit", p_no_wit, "--fresh", "--format", "json",
+  ])
+  if nw_rc == 0 || !nw_out.contains("MARS-E014") {
+    cleanup()
+    fail("expected missing witness on impl-lane proved statement to fail with MARS-E014, got rc=" + nw_rc.to_string() + " out=" + nw_out)
+  }
+
+  // 1b. Missing `drop` on impl-lane `status proved` statement MUST fail audit
+  let p_no_drop = tmp + "/no_drop.mars"
+  ignore(
+    write_text_checked(
+      p_no_drop,
+      "mars 1.0\nmodule NoDrop version 1.0.0\n" +
+      "statement S_NoDrop \"missing drop fails\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-OK` receipt \"receipts/rec_a.json\" sha256 \"" + rec_a_sha + "\"\n" +
+      "  witness `BV-OK`\n" +
+      "end\n",
+    ),
+  )
+  let (nd_rc, nd_out) = exec_mars_inproc([
+    "mars1", "audit", p_no_drop, "--fresh", "--format", "json",
+  ])
+  if nd_rc == 0 || !nd_out.contains("MARS-E015") {
+    cleanup()
+    fail("expected missing drop on impl-lane proved statement to fail with MARS-E015, got rc=" + nd_rc.to_string() + " out=" + nd_out)
+  }
+
+  // 2. Missing `evidence_level` on non-SMT JSON receipt MUST fail audit (never defaults to L3!)
+  let p_no_lvl = tmp + "/no_level.mars"
+  ignore(
+    write_text_checked(
+      p_no_lvl,
+      "mars 1.0\nmodule NoLevel version 1.0.0\n" +
+      "statement S_NoLevel \"missing evidence_level never defaults to L3\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-NO-LEVEL` receipt \"receipts/rec_a.json\" sha256 \"" + rec_a_sha + "\"\n" +
+      "  witness `BV-OK`\n" +
+      "  drop hc `NEG-OK`\n" +
+      "end\n",
+    ),
+  )
+  let (nl_rc, nl_out) = exec_mars_inproc([
+    "mars1", "audit", p_no_lvl, "--fresh", "--format", "json",
+  ])
+  if nl_rc == 0 || !nl_out.contains("explicit evidence_level") {
+    cleanup()
+    fail("expected missing evidence_level to fail closed, got rc=" + nl_rc.to_string() + " out=" + nl_out)
+  }
+
+  // 3a. Fake drop label with status != "refuted" MUST fail audit
+  let p_fake_drop = tmp + "/fake_drop.mars"
+  ignore(
+    write_text_checked(
+      p_fake_drop,
+      "mars 1.0\nmodule FakeDrop version 1.0.0\n" +
+      "statement S_FakeDrop \"unrefuted drop must fail\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-OK` receipt \"receipts/rec_a.json\" sha256 \"" + rec_a_sha + "\"\n" +
+      "  witness `BV-OK`\n" +
+      "  drop hc `NEG-FAKE`\n" +
+      "end\n",
+    ),
+  )
+  let (fd_rc, fd_out) = exec_mars_inproc([
+    "mars1", "audit", p_fake_drop, "--fresh", "--format", "json",
+  ])
+  if fd_rc == 0 || !fd_out.contains("is not refuted") {
+    cleanup()
+    fail("expected drop with status!=refuted to fail closed, got rc=" + fd_rc.to_string() + " out=" + fd_out)
+  }
+
+  // 3b. Drop negative control with tampered target_sha256 MUST fail audit
+  let p_bad_drop_sha = tmp + "/bad_drop_sha.mars"
+  ignore(
+    write_text_checked(
+      p_bad_drop_sha,
+      "mars 1.0\nmodule BadDropSha version 1.0.0\n" +
+      "statement S_BadDropSha \"tampered drop disk hash must fail\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-OK` receipt \"receipts/rec_a.json\" sha256 \"" + rec_a_sha + "\"\n" +
+      "  witness `BV-OK`\n" +
+      "  drop hc `NEG-BAD-HASH`\n" +
+      "end\n",
+    ),
+  )
+  let (bds_rc, bds_out) = exec_mars_inproc([
+    "mars1", "audit", p_bad_drop_sha, "--fresh", "--format", "json",
+  ])
+  if bds_rc == 0 || !bds_out.contains("drop negative control target_sha256 mismatch") {
+    cleanup()
+    fail("expected tampered drop target_sha256 to fail closed, got rc=" + bds_rc.to_string() + " out=" + bds_out)
+  }
+
+  // 3c. Receipt missing negative_controls array entirely MUST fail audit (cannot bypass drop check)
+  let p_no_neg_arr = tmp + "/no_neg_arr.mars"
+  ignore(
+    write_text_checked(
+      p_no_neg_arr,
+      "mars 1.0\nmodule NoNegArr version 1.0.0\n" +
+      "statement S_NoNegArr \"missing negative_controls must fail\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (a : Nat), a = a`\n" +
+      "  proof lean_bv_decide `BV-OK` receipt \"receipts/rec_no_neg.json\" sha256 \"" + rec_no_neg_sha + "\"\n" +
+      "  witness `BV-OK`\n" +
+      "  drop hc `NEG-OK`\n" +
+      "end\n",
+    ),
+  )
+  let (nna_rc, nna_out) = exec_mars_inproc([
+    "mars1", "audit", p_no_neg_arr, "--fresh", "--format", "json",
+  ])
+  if nna_rc == 0 || !nna_out.contains("missing non-empty negative_controls") {
+    cleanup()
+    fail("expected missing negative_controls array to fail closed, got rc=" + nna_rc.to_string() + " out=" + nna_out)
+  }
+
+  // 4. Lean-file branch POSITIVE control: pure-kernel Lean 4.35.0 proof with exact type,
+  //    exact existential witness, and exact premise-removal drop counterexample PASSES audit!
+  let good_lean_path = lean_dir + "/good_mask.lean"
+  let good_lean_src =
+    "theorem ct_mask_ok (c : BitVec 8) (hc : c = 0#8 ∨ c = 1#8) :\n" +
+    "    (0#8 - c) = 0#8 ∨ (0#8 - c) = 0xFF#8 := by\n" +
+    "  rcases hc with rfl | rfl <;> decide\n\n" +
+    "theorem ct_mask_wit : ∃ (c : BitVec 8), c = 0#8 ∨ c = 1#8 :=\n" +
+    "  ⟨0#8, Or.inl rfl⟩\n\n" +
+    "theorem ct_mask_drop_hc :\n" +
+    "    ∃ (c : BitVec 8), ¬ (c = 0#8 ∨ c = 1#8) ∧ ¬ ((0#8 - c) = 0#8 ∨ (0#8 - c) = 0xFF#8) := by\n" +
+    "  refine ⟨2#8, ?_, ?_⟩ <;> decide\n"
+  ignore(write_text_checked(good_lean_path, good_lean_src))
+  let good_lean_sha = match sha256_file_hex(good_lean_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let p_lean_ok = tmp + "/lean_ok.mars"
+  ignore(
+    write_text_checked(
+      p_lean_ok,
+      "mars 1.0\nmodule LeanImplOk version 1.0.0\n\n" +
+      "requirement R_LeanMaskOk:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 8`\n" +
+      "  WHERE hc : `c = 0#8 ∨ c = 1#8`\n" +
+      "  THE `ct_mask` SHALL PROVE `(0#8 - c) = 0#8 ∨ (0#8 - c) = 0xFF#8`\n" +
+      "  proof lean_bv_decide `ct_mask_ok` from \"lean_impl/good_mask.lean\" sha256 \"" + good_lean_sha + "\"\n" +
+      "  witness `ct_mask_wit`\n" +
+      "  drop hc `ct_mask_drop_hc`\n" +
+      "end\n\n" +
+      "statement S_LeanMaskOk \"pure kernel mask theorem matches exact type\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (c : BitVec 8), (c = 0#8 ∨ c = 1#8) → ((0#8 - c) = 0#8 ∨ (0#8 - c) = 0xFF#8)`\n" +
+      "  proof lean_bv_decide `ct_mask_ok` from \"lean_impl/good_mask.lean\" sha256 \"" + good_lean_sha + "\"\n" +
+      "  witness `ct_mask_wit`\n" +
+      "  drop hc `ct_mask_drop_hc`\n" +
+      "end\n",
+    ),
+  )
+  let (lo_rc, lo_out) = exec_mars_inproc([
+    "mars1", "audit", p_lean_ok, "--fresh", "--format", "json",
+  ])
+  if lo_rc != 0 ||
+    !lo_out.contains("\"R_LeanMaskOk\"") ||
+    !lo_out.contains("\"S_LeanMaskOk\"") ||
+    !lo_out.contains("CHECKED-IMPL R_LeanMaskOk") ||
+    !lo_out.contains("CHECKED-IMPL S_LeanMaskOk") {
+    cleanup()
+    fail("expected pure-kernel Lean impl artifact to audit cleanly, got rc=" + lo_rc.to_string() + " out=" + lo_out)
+  }
+
+  // 5a. Lean-file branch NEGATIVE control: WRONG theorem type MUST fail audit!
+  let p_wrong_type = tmp + "/lean_wrong_type.mars"
+  ignore(
+    write_text_checked(
+      p_wrong_type,
+      "mars 1.0\nmodule LeanWrongType version 1.0.0\n" +
+      "statement S_WrongType \"mismatched lean type must fail\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (c : BitVec 8), (c = 0#8 ∨ c = 1#8) → (0#8 - c) = 0#8`\n" +
+      "  proof lean_bv_decide `ct_mask_ok` from \"lean_impl/good_mask.lean\" sha256 \"" + good_lean_sha + "\"\n" +
+      "  witness `ct_mask_wit`\n" +
+      "  drop hc `ct_mask_drop_hc`\n" +
+      "end\n",
+    ),
+  )
+  let (wt_rc, wt_out) = exec_mars_inproc([
+    "mars1", "audit", p_wrong_type, "--fresh", "--format", "json",
+  ])
+  if wt_rc == 0 || !wt_out.contains("type mismatch") {
+    cleanup()
+    fail("expected Lean-file impl row with wrong theorem type to fail closed, got rc=" + wt_rc.to_string() + " out=" + wt_out)
+  }
+
+  // 5b. Lean-file branch NEGATIVE control: live `by bv_decide` generating `_native.bv_decide.ax_*` MUST fail audit!
+  let bv_ax_lean_path = lean_dir + "/bv_native_axiom.lean"
+  let bv_ax_lean_src =
+    "import Std.Tactic.BVDecide\n\n" +
+    "theorem ct_select_bv_native (c a b : BitVec 64) (hc : c = 0#64 ∨ c = 1#64) :\n" +
+    "    b ^^^ ((0#64 - c) &&& (a ^^^ b)) = (if c = 1#64 then a else b) := by\n" +
+    "  bv_decide\n\n" +
+    "theorem ct_select_wit : ∃ (c : BitVec 64), c = 0#64 ∨ c = 1#64 :=\n" +
+    "  ⟨0#64, Or.inl rfl⟩\n\n" +
+    "theorem ct_select_drop :\n" +
+    "    ∃ (c a b : BitVec 64), ¬ (c = 0#64 ∨ c = 1#64) ∧ ¬ (b ^^^ ((0#64 - c) &&& (a ^^^ b)) = (if c = 1#64 then a else b)) := by\n" +
+    "  refine ⟨2#64, 2#64, 0#64, ?_, ?_⟩ <;> decide\n"
+  ignore(write_text_checked(bv_ax_lean_path, bv_ax_lean_src))
+  let bv_ax_sha = match sha256_file_hex(bv_ax_lean_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let p_bv_ax = tmp + "/lean_bv_axiom.mars"
+  ignore(
+    write_text_checked(
+      p_bv_ax,
+      "mars 1.0\nmodule LeanBvNativeAxiom version 1.0.0\n" +
+      "statement S_BvNativeAxiom \"native bv_decide axiom must fail strict allow-list\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (c a b : BitVec 64), (c = 0#64 ∨ c = 1#64) → b ^^^ ((0#64 - c) &&& (a ^^^ b)) = (if c = 1#64 then a else b)`\n" +
+      "  proof lean_bv_decide `ct_select_bv_native` from \"lean_impl/bv_native_axiom.lean\" sha256 \"" + bv_ax_sha + "\"\n" +
+      "  witness `ct_select_wit`\n" +
+      "  drop hc `ct_select_drop`\n" +
+      "end\n",
+    ),
+  )
+  let (ba_rc, ba_out) = exec_mars_inproc([
+    "mars1", "audit", p_bv_ax, "--fresh", "--format", "json",
+  ])
+  if ba_rc == 0 || !ba_out.contains("_native.bv_decide") {
+    cleanup()
+    fail("expected Lean-file impl row with _native.bv_decide axiom to fail closed, got rc=" + ba_rc.to_string() + " out=" + ba_out)
+  }
+
+  // 5c. Lean-file branch NEGATIVE control: broken premise-removal `drop` type MUST fail discharge (0 proof credit)!
+  let p_bad_drop_lean = tmp + "/lean_bad_drop.mars"
+  ignore(
+    write_text_checked(
+      p_bad_drop_lean,
+      "mars 1.0\nmodule LeanBadDrop version 1.0.0\n" +
+      "requirement R_BadDrop:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 8`\n" +
+      "  WHERE hc : `c = 0#8 ∨ c = 1#8`\n" +
+      "  THE `ct_mask` SHALL PROVE `(0#8 - c) = 0#8 ∨ (0#8 - c) = 0xFF#8`\n" +
+      "  proof lean_bv_decide `ct_mask_ok` from \"lean_impl/good_mask.lean\" sha256 \"" + good_lean_sha + "\"\n" +
+      "  witness `ct_mask_wit`\n" +
+      "  drop hc `ct_mask_wit`\n" +
+      "end\n",
+    ),
+  )
+  let (bdl_rc, bdl_out) = exec_mars_inproc([
+    "mars1", "audit", p_bad_drop_lean, "--fresh", "--format", "json",
+  ])
+  if bdl_rc != 0 ||
+    bdl_out.contains("\"audited\":[\"R_BadDrop\"]") ||
+    !bdl_out.contains("OWED-IMPL R_BadDrop") ||
+    !bdl_out.contains("type mismatch") {
+    cleanup()
+    fail("expected broken premise-removal drop type to fail discharge with OWED-IMPL + type mismatch, got rc=" + bdl_rc.to_string() + " out=" + bdl_out)
   }
 
   cleanup()

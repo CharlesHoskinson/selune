@@ -345,6 +345,204 @@ pub fn verify_receipt_bundle_on_disk(
 }
 
 ///|
+/// Load and parse an independent checked-in `ReleaseManifest` JSON file from disk.
+pub fn load_release_manifest_from_disk(
+  manifest_path : String,
+) -> Result[ReleaseManifest, String] {
+  let content = match read_text_file(manifest_path) {
+    Ok(s) => s
+    Err(e) => return Err("failed to read release manifest `\{manifest_path}`: \{e}")
+  }
+  parse_release_manifest_json(content)
+}
+
+///|
+/// Verify a receipt bundle against BOTH real on-disk SHA-256 hashes AND an
+/// independent checked-in `ReleaseManifest`.
+pub fn verify_receipt_bundle_on_disk_with_manifest(
+  json_text : String,
+  manifest : ReleaseManifest,
+  repo_root : String,
+) -> Result[BundleVerifySummary, String] {
+  verify_receipt_bundle_against_manifest(json_text, manifest, rel_path => {
+    sha256_file_host(join_repo_path(repo_root, rel_path))
+  })
+}
+
+///|
+/// Full fail-closed verification + LIVE PROOF REPLAY (`SOL-07`, `CAG-34/36`).
+/// 1. Verifies JSON schema, real on-disk SHA-256 of every target, honest L2/L3
+///    lattice, and exact 1-to-1 independent `ReleaseManifest` pinning.
+/// 2. Re-executes Lean 4 (`#print axioms`) and `clang -O2 -fno-vectorize
+///    -fno-slp-vectorize -S -emit-llvm` + `Z3`/`cvc5` LIVE on EVERY manifest
+///    positive obligation and negative control on disk.
+/// 3. Fails closed if ANY live replayed proof verdict, axiom audit, negative
+///    refutation, or host external-tool availability disagrees with the receipt
+///    or manifest.
+pub fn verify_and_replay_bundle(
+  json_text : String,
+  manifest : ReleaseManifest,
+  repo_root : String,
+  paths : ToolPaths,
+) -> Result[BundleVerifySummary, String] {
+  let base = match verify_receipt_bundle_on_disk_with_manifest(
+    json_text,
+    manifest,
+    repo_root,
+  ) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let effective_paths : ToolPaths = {
+    lean_bin: if is_tool_available(paths.lean_bin) { paths.lean_bin } else { "lean" },
+    clang_bin: if is_tool_available(paths.clang_bin) { paths.clang_bin } else { "clang" },
+    z3_bin: if is_tool_available(paths.z3_bin) { paths.z3_bin } else { "z3" },
+    cvc5_bin: if is_tool_available(paths.cvc5_bin) { paths.cvc5_bin } else { "cvc5" },
+    work_dir: paths.work_dir,
+    timeout_ms: paths.timeout_ms,
+  }
+  let mut replayed = 0
+
+  // Live replay of every manifest positive obligation
+  for i = 0; i < manifest.positive_obligations.length(); i = i + 1 {
+    let ob = manifest.positive_obligations[i]
+    match ob.lane {
+      LeanBvDecide => {
+        let (rec, lvl, ax_summary) = run_lean_file_on_disk(
+          ob.obligation_id,
+          ob.target_path,
+          repo_root,
+          ob.target_symbol,
+          ob.required_property,
+          effective_paths,
+        )
+        if !rec.status.is_proved() {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay FAILED for positive Lean obligation `\{ob.obligation_id}`: \{rec.status.canonical_tag()} (\{rec.status.detail()})",
+          )
+        }
+        if ob.require_zero_custom_axioms {
+          if lvl != L3 || !is_valid_kernel_only_axioms_audit(ax_summary) {
+            cleanup_empty_work_dir(effective_paths.work_dir)
+            return Err(
+              "live replay axiom audit FAILED for `\{ob.obligation_id}`: level=\{lvl.canonical_name()}, audit=`\{ax_summary}`",
+            )
+          }
+        }
+        replayed = replayed + 1
+      }
+      LlvmCtSmt => {
+        let rec = run_c_file_ct_verification(
+          ob.obligation_id,
+          ob.target_path,
+          repo_root,
+          ob.target_symbol,
+          ob.secret_param_indices,
+          ob.required_property,
+          ob.solver,
+          effective_paths,
+        )
+        if !rec.status.is_proved() {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay FAILED for positive LLVM-IR CT obligation `\{ob.obligation_id}` (\{ob.solver}): \{rec.status.canonical_tag()} (\{rec.status.detail()})",
+          )
+        }
+        replayed = replayed + 1
+      }
+      _ => {
+        cleanup_empty_work_dir(effective_paths.work_dir)
+        return Err(
+          "live replay unsupported for positive lane `\{ob.lane.canonical_name()}` (`\{ob.obligation_id}`)",
+        )
+      }
+    }
+  }
+
+  // Live replay of every manifest negative control (MUST refute live!)
+  for i = 0; i < manifest.negative_controls.length(); i = i + 1 {
+    let nc = manifest.negative_controls[i]
+    match nc.lane {
+      LeanBvDecide => {
+        let (rec, _, _) = run_lean_file_on_disk(
+          nc.obligation_id,
+          nc.target_path,
+          repo_root,
+          nc.target_symbol,
+          nc.required_property,
+          effective_paths,
+        )
+        if !(rec.status is Refuted(_)) || is_blank_string(rec.counterexample_summary) {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay FAILED for negative Lean control `\{nc.obligation_id}`: expected Refuted with counterexample, got \{rec.status.canonical_tag()}",
+          )
+        }
+        replayed = replayed + 1
+      }
+      LlvmCtSmt => {
+        let rec = run_c_file_ct_verification(
+          nc.obligation_id,
+          nc.target_path,
+          repo_root,
+          nc.target_symbol,
+          nc.secret_param_indices,
+          nc.required_property,
+          nc.solver,
+          effective_paths,
+        )
+        if !(rec.status is Refuted(_)) || is_blank_string(rec.counterexample_summary) {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay FAILED for negative LLVM-IR CT control `\{nc.obligation_id}` (\{nc.solver}): expected Refuted with counterexample, got \{rec.status.canonical_tag()}",
+          )
+        }
+        replayed = replayed + 1
+      }
+      _ => {
+        cleanup_empty_work_dir(effective_paths.work_dir)
+        return Err(
+          "live replay unsupported for negative control lane `\{nc.lane.canonical_name()}`",
+        )
+      }
+    }
+  }
+
+  // Live external-tool availability consistency check (defeats forged `tool_probes.available=true`)
+  let root = match parse_json_strict(json_text) {
+    Ok(JObj(m)) => m
+    _ => return Err("internal error reparsing verified receipt JSON")
+  }
+  let ext_arr = match obj_get_arr(root, "external_backend_probes") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let ext_map = match parse_bundle_entry_map(ext_arr, "external_backend_probes") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  for i = 0; i < manifest.external_probes.length(); i = i + 1 {
+    let ep = manifest.external_probes[i]
+    let spec = external_tool_spec(ep.lane)
+    let live_avail = is_tool_available(spec.default_binary)
+    match ext_map.get(ep.obligation_id) {
+      Some(entry) =>
+        if !live_avail && entry.receipt.status.is_proved() {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay REJECTED `\{ep.obligation_id}`: receipt claims Proved while `\{spec.default_binary}` is absent on host",
+          )
+        }
+      None => ()
+    }
+  }
+
+  cleanup_empty_work_dir(effective_paths.work_dir)
+  Ok({ ..base, replayed_obligations: replayed })
+}
+
+///|
 pub fn probe_tool_version(
   binary : String,
   args : Array[String],
@@ -1437,6 +1635,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "silverfire_ct_select_u64_sound",
+      solver_name: "lean",
       axioms_audit: ax_ct,
       receipt: r_ct,
     },
@@ -1445,6 +1645,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "silverfire_adc_u64_exact",
+      solver_name: "lean",
       axioms_audit: ax_adc,
       receipt: r_adc,
     },
@@ -1453,6 +1655,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "silverfire_fe9_limb29_no_overflow",
+      solver_name: "lean",
       axioms_audit: ax_fe9,
       receipt: r_fe9,
     },
@@ -1461,6 +1665,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "ct_select_bv256_sound",
+      solver_name: "lean",
       axioms_audit: ax_256,
       receipt: r_256,
     },
@@ -1469,6 +1675,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_ct_select_u64",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-SELECT-U64-Z3",
@@ -1486,6 +1694,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_ct_select_u64",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-SELECT-U64-CVC5",
@@ -1503,6 +1713,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_adc_u64_val",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-ADC-U64-Z3",
@@ -1520,6 +1732,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_adc_u64_val",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-ADC-U64-CVC5",
@@ -1537,6 +1751,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_fe9_eq_mask",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-FE9-EQ-MASK-Z3",
@@ -1554,6 +1770,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_fe9_eq_mask",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-FE9-EQ-MASK-CVC5",
@@ -1571,6 +1789,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_fe9_limb29_mul_fold",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-FE9-LIMB29-FOLD-Z3",
@@ -1588,6 +1808,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_fe9_limb29_mul_fold",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-FE9-LIMB29-FOLD-CVC5",
@@ -1605,6 +1827,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_branch_on_flag",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-PUB-BRANCH-Z3",
@@ -1622,6 +1846,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_branch_on_flag",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-PUB-BRANCH-CVC5",
@@ -1659,6 +1885,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "silverfire_ct_select_broken_mask_neg",
+      solver_name: "lean",
       axioms_audit: ax_neg_ct,
       receipt: r_neg_ct,
     },
@@ -1667,6 +1895,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: false,
+      target_symbol: "silverfire_fe9_limb31_overflow_neg",
+      solver_name: "lean",
       axioms_audit: ax_neg_fe9,
       receipt: r_neg_fe9,
     },
@@ -1675,6 +1905,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_leaky_kernel",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-NEG-LEAKY-Z3",
@@ -1692,6 +1924,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_leaky_kernel",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-NEG-LEAKY-CVC5",
@@ -1709,6 +1943,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_secret_branch_mutant",
+      solver_name: "z3",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-NEG-SEC-BRANCH-Z3",
@@ -1726,6 +1962,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "refuted",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_secret_branch_mutant",
+      solver_name: "cvc5",
       axioms_audit: "",
       receipt: run_c_file_ct_verification(
         "SF-CT-NEG-SEC-BRANCH-CVC5",
@@ -1753,6 +1991,7 @@ pub fn run_silverfire_dogfood_bundle(
   ]
   let external_backend_probes : Array[BundleReceiptEntry] = []
   for backend in ext_backends {
+    let spec = external_tool_spec(backend)
     let rec = run_external_backend(
       "SF-EXT-PROBE-\{backend.canonical_name()}",
       backend,
@@ -1767,6 +2006,8 @@ pub fn run_silverfire_dogfood_bundle(
       expected_outcome: "tool_unavailable_or_verified",
       upgradable_to_l3: false,
       ir_only: true,
+      target_symbol: "sf_ct_select_u64",
+      solver_name: spec.default_binary,
       axioms_audit: "",
       receipt: rec,
     })

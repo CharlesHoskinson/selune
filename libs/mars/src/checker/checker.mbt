@@ -1725,7 +1725,12 @@ pub fn check_document(
             decl_conclusion = Some((normalize_ws(strip_delims(args[0])), f.span))
           }
         "BY" => has_by = true
-        "witness" => has_witness = true
+        "witness" => {
+          let wt = if !args.is_empty() { strip_delims(args[0]) } else { "" }
+          if !is_blank(wt) {
+            has_witness = true
+          }
+        }
         "trivial" => {
           let reason = if !args.is_empty() { strip_delims(args[0]) } else { "" }
           if is_blank(reason) {
@@ -1755,7 +1760,18 @@ pub fn check_document(
             )
           } else {
             let pname = strip_delims(args[0])
-            if seen_drops.contains(pname) {
+            let dterm = strip_delims(args[1])
+            if is_blank(pname) || is_blank(dterm) {
+              diags.push(
+                err_diag(
+                  "MARS-E015",
+                  "drop entry requires non-empty premise name and declaration",
+                  f.span,
+                  qid,
+                  "use `drop <premise> `<Decl>``",
+                ),
+              )
+            } else if seen_drops.contains(pname) {
               diags.push(
                 err_diag(
                   "MARS-E003",
@@ -3365,6 +3381,34 @@ pub fn check_document(
           "keep SMT/BMC lane rows at `status stubbed` (L2 evidence) or discharge with a machine-checked Lean proof",
         ),
       )
+    }
+    if is_impl_proof_lane(proof_kind) && decl_status == "proved" {
+      if !has_witness {
+        diags.push(
+          err_diag(
+            "MARS-E014",
+            "implementation-proof row '" +
+            qid +
+            "' with status 'proved' requires a non-empty `witness` control",
+            proof_span,
+            qid,
+            "add `witness `<Decl>`` referencing a verified positive witness",
+          ),
+        )
+      }
+      if seen_drops.is_empty() {
+        diags.push(
+          err_diag(
+            "MARS-E015",
+            "implementation-proof row '" +
+            qid +
+            "' with status 'proved' requires at least one non-empty `drop` negative-control",
+            proof_span,
+            qid,
+            "add `drop <premise> `<RefutedControl>`` referencing a verified negative control",
+          ),
+        )
+      }
     }
 
     // 7. Compute initial row closure label (M1: NEVER grant proof credit without audit!)

@@ -394,6 +394,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
         expected_outcome: "proved",
         upgradable_to_l3: false,
         ir_only: false,
+        target_symbol: "silverfire_ct_select_u64_sound",
+        solver_name: "lean",
         axioms_audit: "kernel-only: [propext, Classical.choice, Quot.sound]",
         receipt: {
           obligation_id: "POS-LEAN",
@@ -412,6 +414,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
         expected_outcome: "proved",
         upgradable_to_l3: false,
         ir_only: true,
+        target_symbol: "sf_ct_select_u64",
+        solver_name: "z3",
         axioms_audit: "",
         receipt: {
           obligation_id: "POS-LLVM",
@@ -432,6 +436,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
         expected_outcome: "refuted",
         upgradable_to_l3: false,
         ir_only: false,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        solver_name: "lean",
         axioms_audit: "missing",
         receipt: {
           obligation_id: "NEG-LEAN",
@@ -450,6 +456,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
         expected_outcome: "refuted",
         upgradable_to_l3: false,
         ir_only: true,
+        target_symbol: "sf_leaky_kernel",
+        solver_name: "z3",
         axioms_audit: "",
         receipt: {
           obligation_id: "NEG-LLVM",
@@ -470,6 +478,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
         expected_outcome: "tool_unavailable_or_verified",
         upgradable_to_l3: false,
         ir_only: true,
+        target_symbol: "sf_ct_select_u64",
+        solver_name: "cbmc",
         axioms_audit: "",
         receipt: tool_unavailable_receipt(
           "EXT-CBMC",
@@ -589,6 +599,310 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
   }
   assert_true(
     verify_receipt_bundle_with_hashes(dup_bundle.to_canonical_json(), resolver)
+    is Err(_),
+  )
+}
+
+///|
+test "independent release manifest blocks cross-obligation swap, forged property, forged symbol, and missing obligation" {
+  let p_lean1 = "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean"
+  let p_lean2 = "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean"
+  let p_c = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+  let p_neg_lean = "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean"
+  let p_neg_c = "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c"
+
+  let h_lean1 = sha256_utf8_hex("lean1")
+  let h_lean2 = sha256_utf8_hex("lean2")
+  let h_c = sha256_utf8_hex("c-src")
+  let h_nl = sha256_utf8_hex("neg-lean")
+  let h_nc = sha256_utf8_hex("neg-c")
+  let disk_map : Map[String, String] = Map([
+    (p_lean1, h_lean1),
+    (p_lean2, h_lean2),
+    (p_c, h_c),
+    (p_neg_lean, h_nl),
+    (p_neg_c, h_nc),
+  ])
+  let resolver = fn(path : String) -> Result[String, String] {
+    match disk_map.get(path) {
+      Some(h) => Ok(h)
+      None => Err("missing: \{path}")
+    }
+  }
+
+  let manifest_json =
+    #|{
+    #|  "schema_version": "selune.formal_bridge.release_manifest.v1",
+    #|  "positive_obligations": [
+    #|    {
+    #|      "obligation_id": "OB-LEAN-1",
+    #|      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+    #|      "target_symbol": "silverfire_ct_select_u64_sound",
+    #|      "lane": "lean_bv_decide",
+    #|      "solver": "lean",
+    #|      "secret_param_indices": [],
+    #|      "required_property": "bv_functional_soundness",
+    #|      "max_evidence_level": "L3",
+    #|      "require_zero_custom_axioms": true,
+    #|      "require_ir_only": false
+    #|    },
+    #|    {
+    #|      "obligation_id": "OB-LEAN-2",
+    #|      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
+    #|      "target_symbol": "silverfire_adc_u64_exact",
+    #|      "lane": "lean_bv_decide",
+    #|      "solver": "lean",
+    #|      "secret_param_indices": [],
+    #|      "required_property": "bv_carry_exactness",
+    #|      "max_evidence_level": "L3",
+    #|      "require_zero_custom_axioms": true,
+    #|      "require_ir_only": false
+    #|    },
+    #|    {
+    #|      "obligation_id": "OB-LLVM-1",
+    #|      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+    #|      "target_symbol": "sf_ct_select_u64",
+    #|      "lane": "llvm_ct_smt",
+    #|      "solver": "z3",
+    #|      "secret_param_indices": [0, 1, 2],
+    #|      "required_property": "llvm_ir_relational_ct_kernel_model",
+    #|      "max_evidence_level": "L2",
+    #|      "require_zero_custom_axioms": false,
+    #|      "require_ir_only": true
+    #|    }
+    #|  ],
+    #|  "negative_controls": [
+    #|    {
+    #|      "obligation_id": "NEG-LEAN-1",
+    #|      "target_path": "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
+    #|      "target_symbol": "silverfire_ct_select_broken_mask_neg",
+    #|      "lane": "lean_bv_decide",
+    #|      "solver": "lean",
+    #|      "secret_param_indices": [],
+    #|      "required_property": "bv_negative_control",
+    #|      "expected_status": "refuted"
+    #|    },
+    #|    {
+    #|      "obligation_id": "NEG-LLVM-1",
+    #|      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+    #|      "target_symbol": "sf_leaky_kernel",
+    #|      "lane": "llvm_ct_smt",
+    #|      "solver": "z3",
+    #|      "secret_param_indices": [0],
+    #|      "required_property": "llvm_ir_relational_ct_negative_control",
+    #|      "expected_status": "refuted"
+    #|    }
+    #|  ],
+    #|  "external_probes": [
+    #|    {
+    #|      "obligation_id": "EXT-CBMC-1",
+    #|      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+    #|      "lane": "cbmc",
+    #|      "max_evidence_level": "L2"
+    #|    }
+    #|  ]
+    #|}
+  let manifest = match parse_release_manifest_json(manifest_json) {
+    Ok(m) => m
+    Err(e) => fail("manifest parse failed: \{e}")
+  }
+
+  let e_lean1 : BundleReceiptEntry = {
+    evidence_level: L3,
+    expected_outcome: "proved",
+    upgradable_to_l3: false,
+    ir_only: false,
+    target_symbol: "silverfire_ct_select_u64_sound",
+    solver_name: "lean",
+    axioms_audit: "kernel-only: [propext, Classical.choice, Quot.sound]",
+    receipt: {
+      obligation_id: "OB-LEAN-1",
+      backend: LeanBvDecide,
+      status: Proved,
+      target_path: p_lean1,
+      target_sha256: h_lean1,
+      solver_version: "Lean 4.35.0",
+      property_kind: "bv_functional_soundness",
+      counterexample_summary: "",
+      timestamp_utc: "2026-12-01T00:00:00Z",
+    },
+  }
+  let e_lean2 : BundleReceiptEntry = {
+    evidence_level: L3,
+    expected_outcome: "proved",
+    upgradable_to_l3: false,
+    ir_only: false,
+    target_symbol: "silverfire_adc_u64_exact",
+    solver_name: "lean",
+    axioms_audit: "kernel-only: [propext, Classical.choice, Quot.sound]",
+    receipt: {
+      obligation_id: "OB-LEAN-2",
+      backend: LeanBvDecide,
+      status: Proved,
+      target_path: p_lean2,
+      target_sha256: h_lean2,
+      solver_version: "Lean 4.35.0",
+      property_kind: "bv_carry_exactness",
+      counterexample_summary: "",
+      timestamp_utc: "2026-12-01T00:00:00Z",
+    },
+  }
+  let e_llvm : BundleReceiptEntry = {
+    evidence_level: L2,
+    expected_outcome: "proved",
+    upgradable_to_l3: false,
+    ir_only: true,
+    target_symbol: "sf_ct_select_u64",
+    solver_name: "z3",
+    axioms_audit: "",
+    receipt: {
+      obligation_id: "OB-LLVM-1",
+      backend: LlvmCtSmt,
+      status: Proved,
+      target_path: p_c,
+      target_sha256: h_c,
+      solver_version: "clang 23 + Z3 5.3.3",
+      property_kind: "llvm_ir_relational_ct_kernel_model",
+      counterexample_summary: "",
+      timestamp_utc: "2026-12-01T00:00:00Z",
+    },
+  }
+  let bundle : ImplReceiptBundle = {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: "2026-12-01T00:00:00Z",
+    tool_probes: [
+      { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
+      { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },
+      { tool: "cbmc", backend: Cbmc, binary: "cbmc", available: false, version: "" },
+    ],
+    positive_proofs: [e_lean1, e_lean2, e_llvm],
+    negative_controls: [
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        solver_name: "lean",
+        axioms_audit: "missing",
+        receipt: {
+          obligation_id: "NEG-LEAN-1",
+          backend: LeanBvDecide,
+          status: Refuted("ce"),
+          target_path: p_neg_lean,
+          target_sha256: h_nl,
+          solver_version: "Lean 4.35.0",
+          property_kind: "bv_negative_control",
+          counterexample_summary: "c = 1#64",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "refuted",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_leaky_kernel",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "NEG-LLVM-1",
+          backend: LlvmCtSmt,
+          status: Refuted("leak"),
+          target_path: p_neg_c,
+          target_sha256: h_nc,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_negative_control",
+          counterexample_summary: "sat counterexample",
+          timestamp_utc: "2026-12-01T00:00:00Z",
+        },
+      },
+    ],
+    external_backend_probes: [
+      {
+        evidence_level: L2,
+        expected_outcome: "tool_unavailable_or_verified",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_ct_select_u64",
+        solver_name: "cbmc",
+        axioms_audit: "",
+        receipt: tool_unavailable_receipt(
+          "EXT-CBMC-1",
+          Cbmc,
+          p_c,
+          h_c,
+          "c_bounded_model_check",
+          "cbmc absent",
+          "2026-12-01T00:00:00Z",
+        ),
+      },
+    ],
+  }
+
+  // Valid bundle passes manifest verification
+  let ok_sum = match verify_receipt_bundle_against_manifest(
+    bundle.to_canonical_json(),
+    manifest,
+    resolver,
+  ) {
+    Ok(s) => s
+    Err(e) => fail("expected manifest verify ok, got: \{e}")
+  }
+  assert_eq(ok_sum.manifest_obligations_verified, 6)
+
+  // Attack A: Cross-obligation substitution (swap OB-LEAN-1 and OB-LEAN-2 receipts!)
+  let swapped : ImplReceiptBundle = {
+    ..bundle,
+    positive_proofs: [
+      { ..e_lean2, receipt: { ..e_lean2.receipt, obligation_id: "OB-LEAN-1" } },
+      { ..e_lean1, receipt: { ..e_lean1.receipt, obligation_id: "OB-LEAN-2" } },
+      e_llvm,
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(swapped.to_canonical_json(), manifest, resolver)
+    is Err(_),
+  )
+
+  // Attack B: Modify property_kind away from manifest
+  let forged_prop : ImplReceiptBundle = {
+    ..bundle,
+    positive_proofs: [
+      {
+        ..e_lean1,
+        receipt: { ..e_lean1.receipt, property_kind: "bv_weakened_property" },
+      },
+      e_lean2,
+      e_llvm,
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(forged_prop.to_canonical_json(), manifest, resolver)
+    is Err(_),
+  )
+
+  // Attack C: Modify target_symbol away from manifest
+  let forged_sym : ImplReceiptBundle = {
+    ..bundle,
+    positive_proofs: [
+      e_lean1,
+      e_lean2,
+      { ..e_llvm, target_symbol: "sf_fe9_eq_mask" },
+    ],
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(forged_sym.to_canonical_json(), manifest, resolver)
+    is Err(_),
+  )
+
+  // Attack D: Missing required obligation from manifest
+  let missing_ob : ImplReceiptBundle = {
+    ..bundle,
+    positive_proofs: [e_lean1, e_llvm],
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(missing_ob.to_canonical_json(), manifest, resolver)
     is Err(_),
   )
 }

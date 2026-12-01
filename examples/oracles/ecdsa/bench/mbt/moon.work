@@ -8,4 +8,5 @@ members = [
   "../../../../../libs/crypto_custody",
   "../../../../../libs/protocol_vocab",
   "../../../../../libs/crypto_ecdsa",
+  "../../../../../libs/crypto_ffi",
 ]

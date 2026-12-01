@@ -1,0 +1,17 @@
+---
+id: round2-crypto-multicore-hardening
+root_cause: Cryptographic custody, multicore worker launch, release-manifest verification, MARS vacuity checks, and headless multi-lane audits require defense-in-depth hardening against binary swap, non-durable custody, arena/startup races, and unverified release receipts
+opened: 2026-12-01
+aliases: 
+---
+# round2-crypto-multicore-hardening
+
+Refreshed Round-2 receipts pinned in llm-wiki/sim/observations/2026-12-01-r2-hardening.txt (ecdsa-native-ct-receipt.json, ecdsa-native-ct-saturated-receipt.json, formal-bridge-impl-receipt.json, multicore obligations.mars, selune_mcw/moon.pkg)
+
+## A1 | date=2026-12-01 | audit=v030-r2-hardening | lane=crypto-multicore | model=selune-maintainer | state=deployed | recorded=2026-12-01T11:23 | deployed_at=2026-12-01T11:23 | written_at=2026-12-01T11:23 | commit=912a0b3
+- edit: Closed Round-2 hardening items: R2-01 dynamic worker binary SHA-256 pinning (selune_mcw), mandatory durable custody sink, strict guarded arena vault and C11 RFC 6979, replacement-generation startup quiescence, independent release manifest with live proof replay, unconditional MARS witness/drop checks with explicit evidence levels and Lean #mars_audit_impl, and headless subagent audit ceiling configuration
+- why: Pinning worker binary digests, enforcing fail-closed durable custody and guarded arena quiescence, requiring live proof replay and unconditional MARS witness/drop checks, and removing headless subagent wait truncation closes all Round-2 crypto, multicore, and audit-harness gaps
+- predict: r2_hardening_gate_failures == 0
+- observed: 2026-12-01T11:23 | met | r2_hardening_gate_failures=0 | Round-2 hardening verified with refreshed idle and saturated dudect CT receipts (db68627fd25ec172 and 9bf49f427ca486cd), formal-bridge-impl-receipt.json (aad161911114b7d6), multicore obligations.mars (47ba782fc35934e1, 29 rows 0 diagnostics), and selune_mcw/moon.pkg (873f70406c899b7a) | written_at=2026-12-01T11:23 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-r2-hardening.txt
+- window: 24h
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04

@@ -8,6 +8,7 @@ members = [
   "../crypto_custody",
   "../protocol_vocab",
   "../crypto_ecdsa",
+  "../crypto_ffi",
   "../crypto_execution",
   "../crypto_store",
   "../crypto_vm",

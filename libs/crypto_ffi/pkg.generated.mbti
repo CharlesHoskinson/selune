@@ -24,9 +24,15 @@ pub const MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED : UInt32 = 1
 
 pub const MBCRYPTO_DETAIL_FORKED_CHILD : UInt32 = 22
 
+pub const MBCRYPTO_DETAIL_INVALID_ORDER : UInt32 = 26
+
+pub const MBCRYPTO_DETAIL_INVALID_SECRET : UInt32 = 27
+
 pub const MBCRYPTO_DETAIL_MLOCK_REQUIRED : UInt32 = 23
 
 pub const MBCRYPTO_DETAIL_POLICY_REQUIRED : UInt32 = 24
+
+pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt32 = 25
 
 pub const MBCRYPTO_ERR_CAPACITY : UInt32 = 4
 
@@ -49,6 +55,8 @@ pub const MBCRYPTO_ERR_REENTRANT_CALL : UInt32 = 9
 pub const MBCRYPTO_ERR_STALE_HANDLE : UInt32 = 3
 
 pub const MBCRYPTO_OK : UInt32 = 0
+
+pub const MBCRYPTO_RFC6979_MAX_RETRIES : UInt32 = 16
 
 pub const MBCRYPTO_SECRET_ARENA_MAX_LEN : Int32 = 256
 
@@ -74,15 +82,27 @@ pub fn key_arena_policy() -> SecretArenaPolicy
 
 pub fn key_arena_policy_flags() -> UInt32
 
+pub fn rfc6979_sha256_derive_k_guarded(UInt64, Bytes, Bytes, UInt32, alloc_flags? : UInt32) -> UInt64 raise CryptoError
+
+pub fn secret_alloc_strict(Bytes) -> UInt64 raise CryptoError
+
 pub fn secret_arena_active_count() -> UInt32
 
 pub fn secret_arena_policy() -> SecretArenaPolicy
 
 pub fn secret_arena_policy_flags() -> UInt32
 
+pub fn secret_arena_read_count() -> UInt64
+
 pub fn secret_arena_wipe_all() -> Unit raise CryptoError
 
 pub fn secret_arena_wipe_count() -> UInt64
+
+pub fn secret_free(UInt64) -> Unit raise CryptoError
+
+pub fn secret_read_u64_le4(UInt64, FixedArray[UInt64]) -> Unit raise CryptoError
+
+pub fn wipe_u64_array(FixedArray[UInt64]) -> Unit
 
 pub fn[T] with_borrowed_byte_slice(Bytes, Int32, Int32, (BorrowedByteSlice) -> T raise BorrowedViewError) -> T raise BorrowedViewError
 
@@ -142,6 +162,7 @@ pub struct ScopedSecretBuffer {
 pub fn ScopedSecretBuffer::alloc(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_strict(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_with_flags(Int32, UInt32) -> Self raise CryptoError
+pub fn ScopedSecretBuffer::derive_rfc6979_k_strict(Self, Bytes, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::from_bytes(Bytes) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::from_bytes_strict(Bytes) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::is_backing_wiped(Self) -> Bool
@@ -152,6 +173,7 @@ pub fn ScopedSecretBuffer::load(Self, Bytes) -> Unit raise CryptoError
 pub fn ScopedSecretBuffer::raw_handle(Self) -> UInt64
 pub fn ScopedSecretBuffer::read(Self) -> FixedArray[Byte] raise CryptoError
 pub fn ScopedSecretBuffer::read_bytes(Self) -> Bytes raise CryptoError
+pub fn ScopedSecretBuffer::read_u64_le4(Self, FixedArray[UInt64]) -> Unit raise CryptoError
 pub fn ScopedSecretBuffer::wipe_free(Self) -> Unit raise CryptoError
 
 #derive(Eq, @debug.Debug)

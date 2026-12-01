@@ -1,9 +1,9 @@
 ///|
-/// Native-only whitebox custody signing, durable POSIX `FileJournalSink` restart recovery,
+/// Native-only whitebox custody signing, mandatory durable sink (`SOL-02`), guarded secret
+/// vault lifecycle & policy enforcement (`SOL-03`), POSIX `FileJournalSink` restart recovery,
 /// failing-sink persistence failure injection, pre-derivation `retry_idx` fencing,
 /// `D1-F6` journal argument verification, `D1-F7`/`D1-F11` policy & pre-reservation validation,
-/// `D1-F9` `stored_public_key` + operator `reconcile_unresolved`, `SOL-03` secret deletion on
-/// revocation, and `CRYPTO-Q4` fault-injection controls.
+/// `D1-F9` `stored_public_key` + operator `reconcile_unresolved`, and `CRYPTO-Q4` fault controls.
 
 ///|
 /// Controllable durable sink wrapping `MemoryJournalSink` for deterministic persistence-failure
@@ -119,7 +119,7 @@ fn wb_simulate_crash_before_record(
   } catch {
     e => return Err(e.error_code())
   }
-  match signer.flush_sink_if_present(handle.key_id, req_id) {
+  match signer.flush_sink_required(handle.key_id, req_id) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
@@ -180,7 +180,7 @@ fn wb_simulate_crash_pending_on_disk(
   } catch {
     e => return Err(e.error_code())
   }
-  match signer.flush_sink_if_present(handle.key_id, req_id) {
+  match signer.flush_sink_required(handle.key_id, req_id) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
@@ -194,6 +194,7 @@ fn fresh_durable_signer_with_prehash(
   prefix : String,
   seed : Bytes,
   authority_id : String,
+  vault : GuardedSecretVault,
 ) -> (String, EcdsaCustodySigner, PrehashAuthority) {
   let mut idx = 0
   while idx < 10000 {
@@ -203,6 +204,7 @@ fn fresh_durable_signer_with_prehash(
         dir,
         seed,
         authority_id,
+        vault~,
       ) {
       Ok((signer, auth)) => return (dir, signer, auth)
       Err(@crypto_types.ProtocolErrorCode::ConflictDetected) => idx = idx + 1
@@ -213,7 +215,7 @@ fn fresh_durable_signer_with_prehash(
 }
 
 ///|
-test "native custody signer: curve isolation, PrehashAuthority, alias fencing, operator reconciliation, and CRYPTO-Q4 faults" {
+test "native custody signer: curve isolation, guarded vault counters, PrehashAuthority, alias fencing, operator reconciliation, and CRYPTO-Q4 faults" {
   assert_true(compile_time_signing_allowed())
   assert_true(current_target_capability().sign_supported)
 
@@ -224,10 +226,14 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
   ).unwrap()
 
-  let (signer, auth) = EcdsaCustodySigner::new_with_prehash_authority(
+  let mv = MockGuardedVault::new()
+  let sink = @custody.MemoryJournalSink::new()
+  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
     @crypto_types.TargetArch::Native,
     journal_seed_32(),
+    sink,
     "ops-prehash-auth",
+    vault=mv.as_vault(),
   ).unwrap()
 
   let h_k1 = signer.import_secp256k1_key_with_policy(
@@ -237,11 +243,14 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     d_k1,
     EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
-  // Cross-curve import on same physical_key_id MUST fail with BoundaryMismatch
+  assert_eq(mv.alloc_count, 1)
+  assert_eq(mv.wipe_count, 1)
+  // Cross-curve import on same physical_key_id MUST fail with BoundaryMismatch (and allocate 0 vault slots!)
   match signer.import_p256_key("p256-bad", "phys-k1-01", 1L, d_p256) {
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch) => ()
     _ => abort("Same physical_key_id cannot hold two curves")
   }
+  assert_eq(mv.alloc_count, 1)
   let h_p256 = signer.import_p256_key_with_policy(
     "p256-main",
     "phys-p256-01",
@@ -249,6 +258,8 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     d_p256,
     EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
+  assert_eq(mv.alloc_count, 2)
+  assert_eq(mv.wipe_count, 2)
 
   // Cross-curve signing attempt (secp256k1 handle with P256Der profile) -> BoundaryMismatch
   let tr1 = make_test_transcript("selune.ecdsa.cross-curve")
@@ -257,10 +268,14 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     _ => abort("Cross-curve profile signing must fail with BoundaryMismatch")
   }
 
-  // Valid transcript sign on P-256 FIPS profile (defaults to FipsFailClosed) + stored-Q verification
+  // Valid transcript sign on P-256 FIPS profile + verify guarded vault derive_k, wipe_u64_array, free_secret!
   let tr_p256 = make_test_transcript("selune.ecdsa.fips-tx")
   let signed_p256 = signer.sign_transcript(h_p256, "P256FipsCustody", tr_p256).unwrap()
   assert_eq(signed_p256.curve, @vocab.EcdsaCurve::P256)
+  assert_eq(mv.derive_k_count, 1)
+  assert_eq(mv.wipe_count, 4) // 2 import wipes + 2 signing scratch wipes (k_limbs, d_limbs)
+  assert_eq(mv.free_count, 1) // ephemeral k_handle freed!
+  assert_eq(mv.slots.length(), 2) // ONLY the 2 imported key handles remain live
   let tr_dig = tr_p256.digest() catch { _ => abort("digest failed") }
   let stored_q_p256 = match signer.stored_public_key(h_p256).unwrap() {
     P256(q) => q
@@ -274,7 +289,7 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     ).is_valid(),
   )
 
-  // D1-F6: verify journal entry has physical_key_hex in physical_key_hex field and ECDSA_PROVIDER_ID in provider_id (NEVER transposed!)
+  // D1-F6: verify journal entry has physical_key_hex in physical_key_hex field and ECDSA_PROVIDER_ID in provider_id
   let expected_p256_phys_hex = canonical_physical_key_hex("phys-p256-01").unwrap()
   let j_entries = signer.journal.entries()
   assert_eq(j_entries.length(), 1)
@@ -300,6 +315,9 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     "0380df3d45b3897845a75eadc07366155622cdc8bf9c6c35f563905129f211d0",
   )
   assert_true(out_cip49.was_high_s)
+  assert_eq(mv.derive_k_count, 2)
+  assert_eq(mv.free_count, 2)
+  assert_eq(mv.slots.length(), 2)
 
   // Replay of same 6-tuple (even via a second alias handle!) -> NonceAlreadyReserved
   let h_k1_alias = signer.register_alias("k1-alias", h_k1).unwrap()
@@ -325,7 +343,6 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome) => ()
     _ => abort("Unresolved reservation must fence retry even through alias")
   }
-  // Empty operator_id / blank reason / stale recall epoch rejected fail-closed (`D1-F9`, `CR-04`)
   assert_eq(
     signer.reconcile_unresolved(
       crash_rkey,
@@ -350,7 +367,6 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
     ),
     Err(@crypto_types.ProtocolErrorCode::StaleTicket),
   )
-  // Valid operator reconciliation transitions Unresolved -> Resolved in BOTH reservations AND CustodyJournal
   signer.reconcile_unresolved(
     crash_rkey,
     @custody.ReconciliationDecision::ConfirmResolved(dig_crash),
@@ -437,10 +453,16 @@ test "native custody signer: curve isolation, PrehashAuthority, alias fencing, o
   assert_true(
     verify_p256_fips_custody(stored_q_p256.to_sec1_compressed(), d_f4.to_bytes(), constk_p256.der_bytes).is_valid(),
   )
+  // Every single ephemeral k_handle across all 10 sign calls was freed!
+  assert_eq(mv.derive_k_count, 10)
+  assert_eq(mv.free_count, 10)
+  assert_eq(mv.slots.length(), 2)
+  signer.close()
+  assert_eq(mv.slots.length(), 0)
 }
 
 ///|
-test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIPS zero-policy binding, pre-derivation retry reservation, and secret deletion on revoke" {
+test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation, FIPS policy, pre-derivation retry reservation, vault handle import, error-path wipe+free, and revoke free" {
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("0000000000000000000000000000000000000000000000000000000000000007"),
   ).unwrap()
@@ -454,13 +476,17 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     must_hex("000000000000000000000000000000000000000000000000000000000000000d"),
   ).unwrap()
 
-  let (signer, auth) = EcdsaCustodySigner::new_with_prehash_authority(
+  let mv = MockGuardedVault::new()
+  let sink = @custody.MemoryJournalSink::new()
+  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
     @crypto_types.TargetArch::Native,
     ascii_bytes("p0-3-hardening-journal-seed-0001"),
+    sink,
     "ops-p03-auth",
+    vault=mv.as_vault(),
   ).unwrap()
 
-  // 1. Monotonic key_epoch & alias hijack prevention
+  // 1. Monotonic key_epoch & alias hijack prevention + vault slot rotation cleanup
   let h_k1_e1 = signer.import_secp256k1_key_with_policy(
     "k1-op",
     "phys-k1-p03",
@@ -480,6 +506,7 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     signer.import_secp256k1_key("k1-op", "phys-k1-other", 1L, d_k1),
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
   )
+  let frees_before_rot = mv.free_count
   let h_k1_e2 = signer.import_secp256k1_key_with_policy(
     "k1-op",
     "phys-k1-p03",
@@ -487,7 +514,8 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     d_k1_rot,
     EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
-  // Downgrade from 2 -> 1 rejected as StaleKeyHandle
+  // Old epoch-1 vault handle MUST be freed on epoch rotation
+  assert_eq(mv.free_count, frees_before_rot + 1)
   assert_eq(
     signer.import_secp256k1_key("k1-op", "phys-k1-p03", 1L, d_k1),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
@@ -509,6 +537,21 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
   assert_eq(h_k1_e1.key_epoch(), 1L)
   assert_eq(h_p2_e1.key_epoch(), 1L)
 
+  // 1b. Direct import_secp256k1_vault_handle & import_p256_vault_handle (zero MoonBit SecretScalar ever passed!)
+  let vh_k1 = (mv.as_vault().alloc_secret)(
+    must_hex("0000000000000000000000000000000000000000000000000000000000000011"),
+  ).unwrap()
+  let h_vh_k1 = signer.import_secp256k1_vault_handle(
+    "vh-k1",
+    "phys-vh-k1",
+    1L,
+    vh_k1,
+    EcdsaKeyImportPolicy::standard(),
+  ).unwrap()
+  let tr_vh = make_test_transcript("selune.ecdsa.direct-vault-handle")
+  let _ = signer.sign_transcript(h_vh_k1, "Secp256k1Cip49", tr_vh).unwrap()
+  assert_eq(signer.revoke_key(h_vh_k1), Ok(()))
+
   // 2. D1-F7 & D1-F11: P256FipsCustody strictly binds FipsFailClosed, and invalid retry_limit < 0
   //    is rejected BEFORE step-3 reservation (zero journal entries / digest NOT burned!)
   let cap_k1 = signer.authorize_prehashed_cap(auth, h_k1_e2, "d1-f11-test").unwrap()
@@ -528,11 +571,9 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
   )
   assert_eq(signer.journal_entry_count(), j0)
-  // Because the digest was NOT burned, signing it now with valid policy SUCCEEDS!
   let _ = signer.sign_prehashed(h_k1_e2, "Secp256k1Cip49", dig_unburned_k1, cap_k1).unwrap()
   assert_eq(signer.journal_entry_count(), j0 + 1)
 
-  // P256FipsCustody rejects Rfc6979Retry BEFORE reservation
   let j1 = signer.journal_entry_count()
   assert_eq(
     signer.sign_prehashed(
@@ -545,12 +586,24 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
   )
   assert_eq(signer.journal_entry_count(), j1)
-  // Because it was NOT burned, signing with FipsFailClosed (or default None) SUCCEEDS!
   let _ = signer.sign_prehashed(h_p2_e2, "P256FipsCustody", dig_unburned_p2, cap_p2).unwrap()
   assert_eq(signer.journal_entry_count(), j1 + 1)
 
-  // 3. SOL-02 pre-derivation retry_idx reservation: ForceZeroRAtRetry(0) reserves retry=0 (Rejected),
-  //    then reserves retry=1 BEFORE deriving k_1, and commits Resolved for retry=1!
+  // 2b. SOL-03 error-path cleanup: injected read_u64_le4 failure MUST still wipe scratch & free k_handle!
+  let dig_read_err = @codec.sha256_digest(ascii_bytes("sol03-read-error-cleanup"))
+  let wipes_before_err = mv.wipe_count
+  let frees_before_err = mv.free_count
+  let live_before_err = mv.slots.length()
+  mv.fail_next_read = true
+  assert_eq(
+    signer.sign_prehashed(h_k1_e2, "Secp256k1Cip49", dig_read_err, cap_k1),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(mv.wipe_count, wipes_before_err + 2)
+  assert_eq(mv.free_count, frees_before_err + 1)
+  assert_eq(mv.slots.length(), live_before_err)
+
+  // 3. SOL-02 pre-derivation retry_idx reservation
   let dig_retry = @codec.sha256_digest(ascii_bytes("p03-real-retry-idx-secp"))
   let j_before = signer.journal_entry_count()
   let out_retry = signer.sign_digest_internal_with_seam(
@@ -592,6 +645,7 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     dig_retry_fence,
     retry_idx=1,
   ).unwrap()
+  let dk_before_fence = mv.derive_k_count
   assert_eq(
     signer.sign_digest_internal_with_seam(
       h_k1_e2,
@@ -603,8 +657,10 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     ),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
+  // retry=0 ran derive_k (+1), retry=1 was fenced BEFORE calling derive_k!
+  assert_eq(mv.derive_k_count, dk_before_fence + 1)
 
-  // Same pre-derivation retry fence on P-256 (P256Der allows Rfc6979Retry)
+  // Same pre-derivation retry fence on P-256
   let dig_p2_retry = @codec.sha256_digest(ascii_bytes("p03-real-retry-idx-p256"))
   let out_p2_retry = signer.sign_digest_internal_with_seam(
     h_p2_e2,
@@ -635,10 +691,25 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
 
-  // 4. SOL-03: revoke_key deletes the secret-bearing record from `self.keys` and permanently blocks reuse!
+  // 4. SOL-03: duplicate vault_handle aliasing across distinct physical keys fails closed!
   let k1_phys_hex = canonical_physical_key_hex("phys-k1-p03").unwrap()
+  let active_k1_vh = signer.keys.get(k1_phys_hex).unwrap().vault_handle
+  assert_eq(
+    signer.import_secp256k1_vault_handle(
+      "k1-alias-vh-hijack",
+      "phys-k1-vh-hijack",
+      1L,
+      active_k1_vh,
+      EcdsaKeyImportPolicy::standard(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
+  )
+
+  // 4b. SOL-03: revoke_key calls vault.free_secret(vault_handle) AND deletes record from self.keys!
   assert_true(signer.keys.get(k1_phys_hex) is Some(_))
+  let frees_before_rev1 = mv.free_count
   assert_eq(signer.revoke_key(h_k1_e2), Ok(()))
+  assert_eq(mv.free_count, frees_before_rev1 + 1)
   assert_true(signer.keys.get(k1_phys_hex) is None)
   assert_eq(
     signer.stored_public_key(h_k1_e2),
@@ -661,14 +732,17 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
     signer.import_secp256k1_key("k1-op", "phys-k1-p03", 99L, d_k1_rot),
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
+  let frees_before_rev2 = mv.free_count
   assert_eq(signer.revoke_key(h_p2_e2), Ok(()))
+  assert_eq(mv.free_count, frees_before_rev2 + 1)
   assert_true(signer.keys.get(canonical_physical_key_hex("phys-p2-p03").unwrap()) is None)
   assert_eq(
     signer.import_p256_key("p2-op", "phys-p2-p03", 99L, d_p256_rot),
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
+  assert_eq(mv.slots.length(), 0)
 
-  // 5. Fail-closed finalize_journal_resolved & finalize_signed_release
+  // 5. Fail-closed finalize_journal_resolved
   let dig_fc = @codec.sha256_digest(ascii_bytes("p03-fail-closed-journal"))
   let fake_nonce_hex = reservation_nonce_hex("fail-closed-rkey")
   signer.reservations.set(fake_nonce_hex, Pending)
@@ -683,14 +757,9 @@ test "P0-3 & R1 (D1-F7, D1-F11, SOL-02, SOL-03): pre-reservation validation, FIP
 }
 
 ///|
-/// SOL-02 / D1-F2: Real POSIX on-disk `FileJournalSink` durable restart-recovery test covering
-/// BOTH `secp256k1` AND `P-256`:
-/// - Uncommitted `Pending` entries are automatically promoted to `Unresolved` on restart -> `UnresolvedProviderOutcome`
-/// - Completed `Resolved` entries survive restart -> `NonceAlreadyReserved`
-/// - Monotonic `key_epoch` survives restart -> `StaleKeyHandle` on downgrade/replay
-/// - Revocations survive restart -> `RevokedKey` on reload or re-import at higher epoch
-/// - Brand-new digests continue signing cleanly after `reload_recovered_*_key`!
-test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 and P-256" {
+/// SOL-02 & SOL-03: Real POSIX on-disk `FileJournalSink` durable restart-recovery test with
+/// `GuardedSecretVault` across BOTH `secp256k1` AND `P-256`.
+test "SOL-02 & SOL-03: durable FileJournalSink + GuardedSecretVault restart recovery across secp256k1 and P-256" {
   let seed = ascii_bytes("durable-file-sink-restart-seed-1")
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
@@ -705,14 +774,25 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
     must_hex("0000000000000000000000000000000000000000000000000000000000000019"),
   ).unwrap()
 
-  let (dir, s1, auth1) = fresh_durable_signer_with_prehash(
-    "selune-ecdsa-durable-r1",
-    seed,
-    "ops-durable-1",
+  // Weak vault rejected immediately by new_durable before touching disk
+  let weak_mv = MockGuardedVault::new(flags=VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_MLOCK)
+  assert_true(
+    EcdsaCustodySigner::new_durable(
+      "/tmp/selune-ecdsa-weak-vault-unused",
+      seed,
+      vault=weak_mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
 
-  // Process 1: import keys at epoch 2 (after epoch 1 rotation), revoke a pair, complete Resolved signs,
-  // and write uncommitted Pending entries on disk to simulate mid-sign power loss!
+  let mv1 = MockGuardedVault::new()
+  let (dir, s1, auth1) = fresh_durable_signer_with_prehash(
+    "selune-ecdsa-durable-r2",
+    seed,
+    "ops-durable-1",
+    mv1.as_vault(),
+  )
+
   let _ = s1.import_secp256k1_key("k1-live", "phys-dur-k1", 1L, d_k1).unwrap()
   let h_k1 = s1.import_secp256k1_key_with_policy(
     "k1-live",
@@ -748,21 +828,28 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
   let pend_rkey_k1 = wb_simulate_crash_pending_on_disk(s1, h_k1, "Secp256k1Cip49", dig_pending_k1).unwrap()
   let pend_rkey_p2 = wb_simulate_crash_pending_on_disk(s1, h_p2, "P256FipsCustody", dig_pending_p2).unwrap()
 
-  // Simulate process termination (release flock, drop in-memory state)
+  // Close Process 1 (frees live vault slots + releases flock)
   s1.close()
+  assert_eq(mv1.slots.length(), 0)
 
-  // Process 2: recover from durable journal on disk!
+  // Weak vault rejected on recover_from_journal too
+  assert_true(
+    EcdsaCustodySigner::recover_from_journal(dir, seed, vault=weak_mv.as_vault())
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  // Process 2: recover from durable journal on disk with fresh guarded vault!
+  let mv2 = MockGuardedVault::new()
   let (s2, auth2) = EcdsaCustodySigner::recover_from_journal_with_prehash_authority(
     dir,
     seed,
     "ops-durable-2",
+    vault=mv2.as_vault(),
   ).unwrap()
 
-  // Uncommitted Pending entries MUST have been promoted to Unresolved on recovery!
   assert_true(s2.reservation_state(pend_rkey_k1) is Some(Unresolved(_)))
   assert_true(s2.reservation_state(pend_rkey_p2) is Some(Unresolved(_)))
 
-  // Monotonic key_epoch enforced across restart (importing at epoch <= 2 rejected with StaleKeyHandle)
   assert_eq(
     s2.import_secp256k1_key("k1-live", "phys-dur-k1", 1L, d_k1),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
@@ -775,7 +862,6 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
     s2.import_p256_key("p2-live", "phys-dur-p2", 2L, d_p2),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
   )
-  // Revoked keys enforced across restart (both reload and high-epoch re-import rejected with RevokedKey)
   assert_eq(
     s2.reload_recovered_secp256k1_key("k1-rev", "phys-dur-k1-rev", 1L, d_k1_rev),
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
@@ -793,18 +879,32 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
 
-  // Reloading live keys at wrong epoch fails closed with StaleKeyHandle; exact persisted epoch 2 succeeds!
   assert_eq(
     s2.reload_recovered_secp256k1_key("k1-live", "phys-dur-k1", 1L, d_k1),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
   )
-  let h2_k1 = s2.reload_recovered_secp256k1_key(
+  // Reload k1-live directly via pre-allocated guarded vault_handle (zero MoonBit-heap SecretScalar!)
+  let vh2_k1 = (mv2.as_vault().alloc_secret)(
+    d_k1.to_nonzero_for_signing().to_be_bytes(),
+  ).unwrap()
+  let h2_k1 = s2.reload_recovered_secp256k1_vault_handle(
     "k1-live",
     "phys-dur-k1",
     2L,
-    d_k1,
+    vh2_k1,
     policy=EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
+  // Attempting to reuse vh2_k1 on p2-live must fail closed with ConflictDetected!
+  assert_eq(
+    s2.reload_recovered_p256_vault_handle(
+      "p2-live",
+      "phys-dur-p2",
+      2L,
+      vh2_k1,
+      policy=EcdsaKeyImportPolicy::with_prehashed(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
+  )
   let h2_p2 = s2.reload_recovered_p256_key(
     "p2-live",
     "phys-dur-p2",
@@ -815,7 +915,6 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
   let cap2_k1 = s2.authorize_prehashed_cap(auth2, h2_k1, "dur-k1-post-restart").unwrap()
   let cap2_p2 = s2.authorize_prehashed_cap(auth2, h2_p2, "dur-p2-post-restart").unwrap()
 
-  // Promoted Pending entries MUST fail closed with UnresolvedProviderOutcome on BOTH curves!
   assert_eq(
     s2.sign_prehashed(h2_k1, "Secp256k1Cip49", dig_pending_k1, cap2_k1),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
@@ -824,7 +923,6 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
     s2.sign_prehashed(h2_p2, "P256FipsCustody", dig_pending_p2, cap2_p2),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
-  // Previously Resolved entries MUST fail closed with NonceAlreadyReserved on BOTH curves!
   assert_eq(
     s2.sign_prehashed(h2_k1, "Secp256k1Cip49", dig_resolved_k1, cap2_k1),
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
@@ -833,11 +931,13 @@ test "SOL-02 & D1-F2: durable FileJournalSink restart recovery across secp256k1 
     s2.sign_prehashed(h2_p2, "P256FipsCustody", dig_resolved_p2, cap2_p2),
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
   )
-  // Brand-new digests sign cleanly post-restart on BOTH curves!
   let _ = s2.sign_prehashed(h2_k1, "Secp256k1Cip49", dig_fresh_k1, cap2_k1).unwrap()
   let _ = s2.sign_prehashed(h2_p2, "P256FipsCustody", dig_fresh_p2, cap2_p2).unwrap()
+  assert_eq(mv2.derive_k_count, 2)
+  assert_eq(mv2.free_count, 2)
 
   s2.close()
+  assert_eq(mv2.slots.length(), 0)
 }
 
 ///|
@@ -847,20 +947,23 @@ test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed bef
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
   ).unwrap()
+  let mv = MockGuardedVault::new()
   let sink = FailingTestSink::new()
   let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
     @crypto_types.TargetArch::Native,
     seed,
     sink,
     "ops-fail-sink",
+    vault=mv.as_vault(),
   ).unwrap()
 
-  // 1. Failing sink on key import rolls back journal & does NOT register key
+  // 1. Failing sink on key import rolls back journal, frees newly allocated vault slot, & does NOT register key
   sink.fail_next_persist = true
   assert_true(
     signer.import_secp256k1_key("k-fail", "phys-k-fail", 1L, d_k1) is Err(_),
   )
   assert_true(signer.aliases.get("k-fail") is None)
+  assert_eq(mv.slots.length(), 0)
 
   // Normal import succeeds
   let h = signer.import_secp256k1_key_with_policy(
@@ -872,12 +975,13 @@ test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed bef
   ).unwrap()
   let cap = signer.authorize_prehashed_cap(auth, h, "fail-sink-check").unwrap()
 
-  // 2. Failing sink on Pending flush (BEFORE RFC 6979 derivation!) fences reservation Unresolved & fails closed
+  // 2. Failing sink on Pending flush (BEFORE vault.derive_k_rfc6979!) fences reservation Unresolved & fails closed
   let dig_fail_pend = @codec.sha256_digest(ascii_bytes("sink-fail-pending"))
   sink.fail_next_persist = true
   assert_true(
     signer.sign_prehashed(h, "Secp256k1Cip49", dig_fail_pend, cap) is Err(_),
   )
+  assert_eq(mv.derive_k_count, 0)
   let rkey_pend = build_reservation_key(
     @vocab.EcdsaCurve::Secp256k1,
     "Secp256k1Cip49",
@@ -898,6 +1002,7 @@ test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed bef
     signer.sign_prehashed(h, "Secp256k1Cip49", dig_lie, cap),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
+  assert_eq(mv.derive_k_count, 0)
 
   // 4. Failing sink on mark_resolved (BEFORE signature release!) WITHHOLDS signature & fences Unresolved
   let dig_ok = @codec.sha256_digest(ascii_bytes("sink-ok-for-resolve-fail"))
@@ -912,4 +1017,6 @@ test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed bef
     signer.reservation_state(rkey_res),
     Some(Unresolved("journal-resolve-flush-failed")),
   )
+  signer.close()
+  assert_eq(mv.slots.length(), 0)
 }

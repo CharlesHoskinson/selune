@@ -16,6 +16,7 @@ import {
   "hoskinson/agentic_crypto_codec" @codec,
   "hoskinson/agentic_crypto_field" @field,
   "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_crypto_custody" @custody,
   "hoskinson/agentic_protocol_vocab" @vocab,
 } for "test"
 

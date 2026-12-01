@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_ffi/ecdsa_vault"
+
+import {
+  "hoskinson/agentic_crypto_ecdsa",
+  "hoskinson/agentic_crypto_types",
+}
+
+// Values
+pub fn new_durable_signer(String, Bytes) -> Result[@agentic_crypto_ecdsa.EcdsaCustodySigner, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn new_durable_signer_with_prehash_authority(String, Bytes, String) -> Result[(@agentic_crypto_ecdsa.EcdsaCustodySigner, @agentic_crypto_ecdsa.PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn new_strict_guarded_vault() -> @agentic_crypto_ecdsa.GuardedSecretVault
+
+pub fn recover_durable_signer(String, Bytes) -> Result[@agentic_crypto_ecdsa.EcdsaCustodySigner, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn recover_durable_signer_with_prehash_authority(String, Bytes, String) -> Result[(@agentic_crypto_ecdsa.EcdsaCustodySigner, @agentic_crypto_ecdsa.PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

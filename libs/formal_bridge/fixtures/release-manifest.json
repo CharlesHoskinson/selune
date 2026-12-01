@@ -1,0 +1,268 @@
+{
+  "schema_version": "selune.formal_bridge.release_manifest.v1",
+  "description": "Independent release manifest pinning all required formal-bridge positive obligations, negative controls, target symbols, properties, evidence caps, and replay parameters outside the receipt.",
+  "positive_obligations": [
+    {
+      "obligation_id": "SF-BV-CT-SELECT-U64",
+      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+      "target_symbol": "silverfire_ct_select_u64_sound",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_functional_soundness",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SF-BV-ADC-U64",
+      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
+      "target_symbol": "silverfire_adc_u64_exact",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_carry_exactness",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SF-BV-FE9-LIMB29-BOUND",
+      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_fe9_limb29.lean",
+      "target_symbol": "silverfire_fe9_limb29_no_overflow",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_limb_overflow_freedom",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "GEN-BV-CT-SELECT-U256",
+      "target_path": "libs/formal_bridge/fixtures/lean/generic_ct_select_u256.lean",
+      "target_symbol": "ct_select_bv256_sound",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_functional_soundness",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SF-CT-SELECT-U64-Z3",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_ct_select_u64",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0, 1, 2],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-SELECT-U64-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_ct_select_u64",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0, 1, 2],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-ADC-U64-Z3",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_adc_u64_val",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0, 1, 2],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-ADC-U64-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_adc_u64_val",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0, 1, 2],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-FE9-EQ-MASK-Z3",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_fe9_eq_mask",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0, 1],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-FE9-EQ-MASK-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_fe9_eq_mask",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0, 1],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-FE9-LIMB29-FOLD-Z3",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_fe9_limb29_mul_fold",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0, 1, 2, 3],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-FE9-LIMB29-FOLD-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_fe9_limb29_mul_fold",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0, 1, 2, 3],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-PUB-BRANCH-Z3",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_branch_on_flag",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SF-CT-PUB-BRANCH-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "target_symbol": "sf_branch_on_flag",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0],
+      "required_property": "llvm_ir_relational_ct_kernel_model",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    }
+  ],
+  "negative_controls": [
+    {
+      "obligation_id": "SF-BV-NEG-CT-SELECT-BROKEN-MASK",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
+      "target_symbol": "silverfire_ct_select_broken_mask_neg",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SF-BV-NEG-FE9-LIMB31-OVERFLOW",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/fe9_limb31_overflow.lean",
+      "target_symbol": "silverfire_fe9_limb31_overflow_neg",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SF-CT-NEG-LEAKY-Z3",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+      "target_symbol": "sf_leaky_kernel",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0],
+      "required_property": "llvm_ir_relational_ct_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SF-CT-NEG-LEAKY-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+      "target_symbol": "sf_leaky_kernel",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0],
+      "required_property": "llvm_ir_relational_ct_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SF-CT-NEG-SEC-BRANCH-Z3",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+      "target_symbol": "sf_secret_branch_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [0, 1],
+      "required_property": "llvm_ir_relational_ct_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SF-CT-NEG-SEC-BRANCH-CVC5",
+      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+      "target_symbol": "sf_secret_branch_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [0, 1],
+      "required_property": "llvm_ir_relational_ct_negative_control",
+      "expected_status": "refuted"
+    }
+  ],
+  "external_probes": [
+    {
+      "obligation_id": "SF-EXT-PROBE-cbmc",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "lane": "cbmc",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SF-EXT-PROBE-binsec_rel",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "lane": "binsec_rel",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SF-EXT-PROBE-cryptoline",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "lane": "cryptoline",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SF-EXT-PROBE-saw",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "lane": "saw",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SF-EXT-PROBE-bitwuzla",
+      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "lane": "bitwuzla",
+      "max_evidence_level": "L2"
+    }
+  ]
+}

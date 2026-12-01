@@ -1347,6 +1347,307 @@ static void test_r1_fork_safety_map_fixed_and_guarded_hmac(void) {
     CHECK(st.code == MBCRYPTO_OK, "SOL-03: wipe_free recovered strict handle");
 }
 
+static int r2_hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int hex_decode(const char *hex, uint8_t *out, size_t out_cap) {
+    size_t len = strlen(hex);
+    if ((len & 1U) != 0U || (len >> 1) > out_cap) {
+        return -1;
+    }
+    size_t n = len >> 1;
+    for (size_t i = 0U; i < n; ++i) {
+        int hi = r2_hex_nibble(hex[i * 2U]);
+        int lo = r2_hex_nibble(hex[i * 2U + 1U]);
+        if (hi < 0 || lo < 0) {
+            return -1;
+        }
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return (int)n;
+}
+
+static void u64_le4_to_be32_test(const uint64_t limbs[4], uint8_t out[32]) {
+    for (int limb = 0; limb < 4; ++limb) {
+        uint64_t v = limbs[3 - limb];
+        for (int b = 0; b < 8; ++b) {
+            out[limb * 8 + b] = (uint8_t)(v >> (56 - b * 8));
+        }
+    }
+}
+
+static void check_rfc6979_kat(
+    mbcrypto_handle_t secret_h,
+    const uint8_t digest32[32],
+    const uint8_t order_be32[32],
+    uint32_t retry_idx,
+    const char *expected_k_hex,
+    const char *label)
+{
+    uint8_t expected_k[32];
+    CHECK(hex_decode(expected_k_hex, expected_k, sizeof(expected_k)) == 32,
+          "RFC6979 KAT: decode expected_k hex");
+
+    uint64_t reads_before = mbcrypto_secret_arena_read_count();
+    uint64_t wipes_before = mbcrypto_secret_arena_wipe_count();
+    uint32_t active_before = mbcrypto_secret_arena_active_count();
+
+    mbcrypto_handle_t k_h = 0ULL;
+    mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k(
+        secret_h, digest32, order_be32, retry_idx, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_h);
+    CHECK(st.code == MBCRYPTO_OK && k_h != 0ULL, label);
+    CHECK(mbcrypto_secret_arena_active_count() == active_before + 1U,
+          "RFC6979 KAT: active secret count +1 for derived k");
+
+    uint32_t k_len = 0U;
+    int k_mlocked = 0;
+    st = mbcrypto_secret_query(k_h, &k_len, &k_mlocked);
+    CHECK(st.code == MBCRYPTO_OK && k_len == 32U && k_mlocked == 1,
+          "RFC6979 KAT: derived k slot is 32 bytes and mlocked");
+
+    /* Verify k slot lives inside the guarded mmap region between guard pages */
+    const volatile uint8_t *k_addr = mbcrypto_test_secret_slot_addr(k_h);
+    const volatile uint8_t *g_before = mbcrypto_test_secret_guard_before_addr();
+    const volatile uint8_t *g_after = mbcrypto_test_secret_guard_after_addr();
+    CHECK(k_addr != NULL && g_before != NULL && g_after != NULL &&
+          (uintptr_t)k_addr > (uintptr_t)g_before &&
+          (uintptr_t)k_addr < (uintptr_t)g_after,
+          "RFC6979 KAT: derived k resides inside guarded mmap secret arena");
+
+    uint64_t limbs[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    st = mbcrypto_secret_read_u64_le4(k_h, limbs);
+    CHECK(st.code == MBCRYPTO_OK, "RFC6979 KAT: secret_read_u64_le4 succeeds");
+    CHECK(mbcrypto_secret_arena_read_count() == reads_before + 2ULL,
+          "RFC6979 KAT: read_count incremented (+1 derive_k, +1 read_u64_le4)");
+
+    uint8_t got_k[32];
+    u64_le4_to_be32_test(limbs, got_k);
+    CHECK(memcmp(got_k, expected_k, 32U) == 0, label);
+
+    /* Verify mbcrypto_wipe_u64_array zeroes limbs cleanly */
+    mbcrypto_wipe_u64_array(limbs, 4U);
+    CHECK(limbs[0] == 0ULL && limbs[1] == 0ULL && limbs[2] == 0ULL && limbs[3] == 0ULL,
+          "RFC6979 KAT: mbcrypto_wipe_u64_array zeroes all 4 limbs");
+
+    st = mbcrypto_secret_wipe_free(k_h);
+    CHECK(st.code == MBCRYPTO_OK, "RFC6979 KAT: wipe_free derived k handle");
+    CHECK(mbcrypto_secret_arena_wipe_count() == wipes_before + 1ULL,
+          "RFC6979 KAT: secret_arena_wipe_count incremented by 1");
+    CHECK(mbcrypto_secret_arena_slot_is_wiped(k_h) == 1,
+          "RFC6979 KAT: derived k backing slot verified all-zero");
+}
+
+static void test_r2_rfc6979_and_u64_limbs(void) {
+    /* 1. mbcrypto_secret_read_u64_le4 limb ordering + audit counter + wipe_u64_array */
+    uint8_t pat32[32];
+    for (size_t i = 0U; i < 32U; ++i) {
+        pat32[i] = (uint8_t)(i + 1U);
+    }
+    mbcrypto_handle_t h_pat = 0ULL;
+    mbcrypto_status_t st = mbcrypto_secret_alloc_with_flags(
+        32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_pat, NULL);
+    CHECK(st.code == MBCRYPTO_OK && h_pat != 0ULL, "R2: strict alloc 32B pattern");
+    st = mbcrypto_secret_load(h_pat, pat32, 32U);
+    CHECK(st.code == MBCRYPTO_OK, "R2: load 32B pattern");
+
+    uint64_t r0 = mbcrypto_secret_arena_read_count();
+    uint64_t out4[4] = { 0xdeadULL, 0xbeefULL, 0xcafeULL, 0xbabeULL };
+    st = mbcrypto_secret_read_u64_le4(h_pat, out4);
+    CHECK(st.code == MBCRYPTO_OK &&
+          out4[3] == UINT64_C(0x0102030405060708) &&
+          out4[2] == UINT64_C(0x090a0b0c0d0e0f10) &&
+          out4[1] == UINT64_C(0x1112131415161718) &&
+          out4[0] == UINT64_C(0x191a1b1c1d1e1f20) &&
+          mbcrypto_secret_arena_read_count() == r0 + 1ULL,
+          "R2: secret_read_u64_le4 decodes BE32 into U256 LE4 limbs and increments read_count");
+
+    mbcrypto_wipe_u64_array(out4, 4U);
+    CHECK(out4[0] == 0ULL && out4[1] == 0ULL && out4[2] == 0ULL && out4[3] == 0ULL,
+          "R2: mbcrypto_wipe_u64_array clears 4 limbs");
+    mbcrypto_wipe_u64_array(NULL, 4U);
+    mbcrypto_wipe_u64_array(out4, 0U);
+    CHECK(1, "R2: mbcrypto_wipe_u64_array NULL/zero-len no-op safe");
+
+    /* Wrong slot length (16B) rejected by secret_read_u64_le4 and out4 cleared */
+    mbcrypto_handle_t h16 = 0ULL;
+    st = mbcrypto_secret_alloc_with_flags(16U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h16, NULL);
+    CHECK(st.code == MBCRYPTO_OK, "R2: alloc 16B slot");
+    out4[0] = 0xaaULL; out4[1] = 0xbbULL; out4[2] = 0xccULL; out4[3] = 0xddULL;
+    st = mbcrypto_secret_read_u64_le4(h16, out4);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN &&
+          st.detail == MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH &&
+          out4[0] == 0ULL && out4[1] == 0ULL && out4[2] == 0ULL && out4[3] == 0ULL,
+          "R2: secret_read_u64_le4 rejects 16B slot and zeroes out4");
+    st = mbcrypto_secret_read_u64_le4(h_pat, NULL);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG && st.detail == MBCRYPTO_DETAIL_NULL_OUT,
+          "R2: secret_read_u64_le4 rejects NULL out4");
+    st = mbcrypto_secret_wipe_free(h_pat);
+    CHECK(st.code == MBCRYPTO_OK, "R2: wipe_free h_pat");
+    st = mbcrypto_secret_read_u64_le4(h_pat, out4);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE,
+          "R2: secret_read_u64_le4 rejects freed handle");
+
+    /* 2. RFC 6979 Appendix A.2.5 (P-256) + secp256k1 KATs (retry_idx = 0, 1, 2) */
+    uint8_t p256_n[32], secp_n[32], x_rfc[32], x_one[32];
+    uint8_t dig_sample[32], dig_test[32], dig_ff[32];
+    CHECK(hex_decode("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", p256_n, 32) == 32, "decode p256_n");
+    CHECK(hex_decode("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", secp_n, 32) == 32, "decode secp_n");
+    CHECK(hex_decode("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721", x_rfc, 32) == 32, "decode x_rfc");
+    CHECK(hex_decode("0000000000000000000000000000000000000000000000000000000000000001", x_one, 32) == 32, "decode x_one");
+    CHECK(hex_decode("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf", dig_sample, 32) == 32, "decode dig_sample");
+    CHECK(hex_decode("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", dig_test, 32) == 32, "decode dig_test");
+    memset(dig_ff, 0xff, 32U);
+
+    mbcrypto_handle_t h_xrfc = 0ULL, h_xone = 0ULL;
+    CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_xrfc, NULL).code == MBCRYPTO_OK, "alloc h_xrfc");
+    CHECK(mbcrypto_secret_load(h_xrfc, x_rfc, 32U).code == MBCRYPTO_OK, "load h_xrfc");
+    CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_xone, NULL).code == MBCRYPTO_OK, "alloc h_xone");
+    CHECK(mbcrypto_secret_load(h_xone, x_one, 32U).code == MBCRYPTO_OK, "load h_xone");
+
+    /* P-256 RFC 6979 A.2.5 "sample" retry 0, 1, 2 */
+    check_rfc6979_kat(h_xrfc, dig_sample, p256_n, 0U,
+        "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60",
+        "P-256 RFC6979 A.2.5 sample retry=0");
+    check_rfc6979_kat(h_xrfc, dig_sample, p256_n, 1U,
+        "8e83dc490bc5fc4d5992bd63cd87f254adffcb930f8a8011702a88870f638fdb",
+        "P-256 RFC6979 A.2.5 sample retry=1");
+    check_rfc6979_kat(h_xrfc, dig_sample, p256_n, 2U,
+        "7b8dc9ad8ce159abca1b9915fc1470e91d5ad2443b3032557e78f47e180ab702",
+        "P-256 RFC6979 A.2.5 sample retry=2");
+
+    /* P-256 RFC 6979 A.2.5 "test" retry 0, 1, 2 */
+    check_rfc6979_kat(h_xrfc, dig_test, p256_n, 0U,
+        "d16b6ae827f17175e040871a1c7ec3500192c4c92677336ec2537acaee0008e0",
+        "P-256 RFC6979 A.2.5 test retry=0");
+    check_rfc6979_kat(h_xrfc, dig_test, p256_n, 1U,
+        "ed6fc87dcb558274e84d7d3799f12f8f279c07fa5301a7cd33f0ad9866cd8ca0",
+        "P-256 RFC6979 A.2.5 test retry=1");
+    check_rfc6979_kat(h_xrfc, dig_test, p256_n, 2U,
+        "10a9228c3b8f4976949c8375c3a49fb658c3283afe7280e492708e56c5e653df",
+        "P-256 RFC6979 A.2.5 test retry=2");
+
+    /* P-256 digest >= order (bits2octets CT single-subtraction reduction) */
+    check_rfc6979_kat(h_xrfc, dig_ff, p256_n, 0U,
+        "a2d7ccca091233c3888120593a491e2281e641361334223e6e5c3c7a217b7c8d",
+        "P-256 RFC6979 hi_digest (0xff..ff >= n) retry=0");
+    check_rfc6979_kat(h_xrfc, dig_ff, p256_n, 1U,
+        "7b027d74b3153abb0b141f47bf9df4251b3db8e4097312e9e9790eb21ff4a62f",
+        "P-256 RFC6979 hi_digest (0xff..ff >= n) retry=1");
+    check_rfc6979_kat(h_xrfc, dig_ff, p256_n, 2U,
+        "eb3790446bcfe7106144ca9bb1a1edae8ea0daf07b6a41f898920168cea35e54",
+        "P-256 RFC6979 hi_digest (0xff..ff >= n) retry=2");
+
+    /* secp256k1 priv=1 "sample" retry 0, 1, 2 */
+    check_rfc6979_kat(h_xone, dig_sample, secp_n, 0U,
+        "0f23d7a2ba580b716ff2a03d43e26b3148eea2eb3a1fc6e7abf7cef3877b35be",
+        "secp256k1 RFC6979 priv=1 sample retry=0");
+    check_rfc6979_kat(h_xone, dig_sample, secp_n, 1U,
+        "58156259476fb9ff5093bd38a8277da74e2e8ef3234b3558707bdc3feb46d99d",
+        "secp256k1 RFC6979 priv=1 sample retry=1");
+    check_rfc6979_kat(h_xone, dig_sample, secp_n, 2U,
+        "690a246dcb65c9233435209a56481d30ada2119b3dd11d0ddfcd2134c54926f0",
+        "secp256k1 RFC6979 priv=1 sample retry=2");
+
+    /* secp256k1 priv=c9afa9.. "sample" retry 0, 1, 2 */
+    check_rfc6979_kat(h_xrfc, dig_sample, secp_n, 0U,
+        "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60",
+        "secp256k1 RFC6979 x_rfc sample retry=0");
+    check_rfc6979_kat(h_xrfc, dig_sample, secp_n, 1U,
+        "8e83dc490bc5fc4d5992bd63cd87f254adffcb930f8a8011702a88870f638fdb",
+        "secp256k1 RFC6979 x_rfc sample retry=1");
+    check_rfc6979_kat(h_xrfc, dig_sample, secp_n, 2U,
+        "7b8dc9ad8ce159abca1b9915fc1470e91d5ad2443b3032557e78f47e180ab702",
+        "secp256k1 RFC6979 x_rfc sample retry=2");
+
+    /* secp256k1 digest >= order (bits2octets CT reduction differs from P-256!) */
+    check_rfc6979_kat(h_xone, dig_ff, secp_n, 0U,
+        "71139aac71b52f7d5961915af1b30f94baf35e39b0043c33d41a57d476a8905c",
+        "secp256k1 RFC6979 hi_digest (0xff..ff >= n) retry=0");
+    check_rfc6979_kat(h_xone, dig_ff, secp_n, 1U,
+        "19cc9347ed732f3767db0ada1223abd6e4aa4a164499f28b9f373eb957054dc9",
+        "secp256k1 RFC6979 hi_digest (0xff..ff >= n) retry=1");
+    check_rfc6979_kat(h_xone, dig_ff, secp_n, 2U,
+        "5ef6c90e521ded31fae9a687d3fbbf9039816c6e77ed053290477c28547750c6",
+        "secp256k1 RFC6979 hi_digest (0xff..ff >= n) retry=2");
+
+    /* 3. Negative & edge-case fail-closed checks */
+    mbcrypto_handle_t k_bad = 0ULL;
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, NULL);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG && st.detail == MBCRYPTO_DETAIL_NULL_OUT, "RFC6979: reject NULL out");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, NULL, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG && st.detail == MBCRYPTO_DETAIL_NULL_MSG && k_bad == 0ULL, "RFC6979: reject NULL digest");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, NULL, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_NULL_ARG && st.detail == MBCRYPTO_DETAIL_NULL_KEY && k_bad == 0ULL, "RFC6979: reject NULL order");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, p256_n, 17U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st.detail == MBCRYPTO_DETAIL_RETRY_LIMIT && k_bad == 0ULL,
+          "RFC6979: reject retry_idx > 16");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, p256_n, 0U, 0x8000U, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_POLICY_REQUIRED && k_bad == 0ULL,
+          "RFC6979: reject unknown alloc_flags");
+    st = mbcrypto_rfc6979_sha256_derive_k(h16, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH && k_bad == 0ULL,
+          "RFC6979: reject non-32B secret slot");
+
+    /* Invalid order (MSB == 0) rejected */
+    uint8_t bad_ord[32];
+    memset(bad_ord, 0x7f, 32U);
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, bad_ord, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_ORDER && k_bad == 0ULL,
+          "RFC6979: reject order with MSB == 0");
+
+    /* Invalid private key (x == 0 and x == order) rejected */
+    uint8_t zero32[32];
+    memset(zero32, 0, 32U);
+    mbcrypto_handle_t h_zero = 0ULL, h_ge = 0ULL;
+    CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_zero, NULL).code == MBCRYPTO_OK, "alloc h_zero");
+    CHECK(mbcrypto_secret_load(h_zero, zero32, 32U).code == MBCRYPTO_OK, "load h_zero");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_zero, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_SECRET && k_bad == 0ULL,
+          "RFC6979: reject zero private key");
+    CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_ge, NULL).code == MBCRYPTO_OK, "alloc h_ge");
+    CHECK(mbcrypto_secret_load(h_ge, p256_n, 32U).code == MBCRYPTO_OK, "load h_ge == order");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_ge, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_SECRET && k_bad == 0ULL,
+          "RFC6979: reject private key >= order");
+    CHECK(mbcrypto_secret_wipe_free(h_zero).code == MBCRYPTO_OK, "wipe_free h_zero");
+    CHECK(mbcrypto_secret_wipe_free(h_ge).code == MBCRYPTO_OK, "wipe_free h_ge");
+    CHECK(mbcrypto_secret_wipe_free(h16).code == MBCRYPTO_OK, "wipe_free h16");
+
+    /* 4. Fork safety: child calling secret_read_u64_le4 & rfc6979_sha256_derive_k
+     * fails closed with MBCRYPTO_DETAIL_FORKED_CHILD and zero SIGSEGV */
+#if defined(__linux__)
+    pid_t pid = fork();
+    CHECK(pid >= 0, "R2 fork: fork() succeeded");
+    if (pid == 0) {
+        uint64_t child_limbs[4] = { 1ULL, 2ULL, 3ULL, 4ULL };
+        mbcrypto_status_t cs1 = mbcrypto_secret_read_u64_le4(h_xrfc, child_limbs);
+        mbcrypto_handle_t ck = 0ULL;
+        mbcrypto_status_t cs2 = mbcrypto_rfc6979_sha256_derive_k(
+            h_xrfc, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &ck);
+        int ok =
+            (cs1.code == MBCRYPTO_ERR_INTERNAL && cs1.detail == MBCRYPTO_DETAIL_FORKED_CHILD) &&
+            (child_limbs[0] == 0ULL && child_limbs[1] == 0ULL &&
+             child_limbs[2] == 0ULL && child_limbs[3] == 0ULL) &&
+            (cs2.code == MBCRYPTO_ERR_INTERNAL && cs2.detail == MBCRYPTO_DETAIL_FORKED_CHILD) &&
+            (ck == 0ULL);
+        exit(ok ? 0 : 42);
+    } else {
+        int wstatus = 0;
+        pid_t r = waitpid(pid, &wstatus, 0);
+        CHECK(r == pid && WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0,
+              "R2 fork: child secret_read_u64_le4 + rfc6979_sha256_derive_k fail closed with exit(0) and zero SIGSEGV");
+    }
+#endif
+
+    CHECK(mbcrypto_secret_wipe_free(h_xrfc).code == MBCRYPTO_OK, "R2: wipe_free h_xrfc");
+    CHECK(mbcrypto_secret_wipe_free(h_xone).code == MBCRYPTO_OK, "R2: wipe_free h_xone");
+    CHECK(mbcrypto_secret_arena_active_count() == 0U, "R2: active secret count returns to 0");
+}
+
 int main(void) {
     test_rfc4231();
     test_wycheproof_edges();
@@ -1360,6 +1661,7 @@ int main(void) {
     test_secret_arena();
     test_secret_arena_fork_isolation_and_guards();
     test_r1_fork_safety_map_fixed_and_guarded_hmac();
+    test_r2_rfc6979_and_u64_limbs();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

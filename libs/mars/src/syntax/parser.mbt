@@ -1697,6 +1697,25 @@ fn Parser::parse_statement_field(self : Parser) -> FieldEntry? {
       ignore(self.advance())
       Some({ key: "trust", raw_args: self.parse_ids(), raw_tokens: [], token_kinds: [], span: sp })
     }
+    Word("witness") => {
+      ignore(self.advance())
+      match self.expect_term("witness") {
+        Some(t) => Some({ key: "witness", raw_args: [t], raw_tokens: [], token_kinds: [], span: sp })
+        None => None
+      }
+    }
+    Word("drop") => {
+      ignore(self.advance())
+      let prem = match self.expect_id("drop premise") {
+        Some(p) => p
+        None => return None
+      }
+      let term = match self.expect_term("drop witness") {
+        Some(t) => t
+        None => return None
+      }
+      Some({ key: "drop", raw_args: [prem, term], raw_tokens: [], token_kinds: [], span: sp })
+    }
     _ => {
       self.error(
         "E_PARSE_UNKNOWN_FIELD",

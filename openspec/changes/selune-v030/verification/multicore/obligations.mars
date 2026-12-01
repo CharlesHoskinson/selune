@@ -195,7 +195,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "adf2e3fac4f994226793f0b4fd621baf29c9b9a24455debf5276d9a9cf962908" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "d2625b7bdef1770a04b2af445324c86fbb41dc32a79a0eb844a47b85cc951d90" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"
@@ -211,7 +211,7 @@ requirement Mt002SecretArenaPolicyProbeMbtImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/secret_arena.mbt" sha256 "473c645afe2b3121ea2392ba7083c750a2b47358fcbc3cbcb365e446447d99ca" symbol "secret_arena_policy"
+  code_pin "../../../../../libs/crypto_ffi/secret_arena.mbt" sha256 "035fcc678ba64bd05a165a9a88d30be34a3856e29063835b274af2f660b61abc" symbol "secret_arena_policy"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/secret_arena.mbt#secret_arena_policy"
@@ -349,9 +349,9 @@ evidence EvC11GuardedMmapCanaryAndAsan:
   label derived
   tool clang-asan-ubsan
   trace "../../../../../libs/crypto_ffi/csrc/test_mbcrypto.c"
-  x-csrc.mbcrypto-sha256 "adf2e3fac4f994226793f0b4fd621baf29c9b9a24455debf5276d9a9cf962908"
-  x-csrc.test-sha256 "c263472f2ff447e3638b7359310741bd9859a6733c8eb1f47b36b637d2e3fd86"
-  x-mbt.secret-arena-sha256 "473c645afe2b3121ea2392ba7083c750a2b47358fcbc3cbcb365e446447d99ca"
+  x-csrc.mbcrypto-sha256 "d2625b7bdef1770a04b2af445324c86fbb41dc32a79a0eb844a47b85cc951d90"
+  x-csrc.test-sha256 "ba7fa88376a740286517e0d91a205b21d4c11bbcdc8bbc9f7e3e6737733b2cb5"
+  x-mbt.secret-arena-sha256 "035fcc678ba64bd05a165a9a88d30be34a3856e29063835b274af2f660b61abc"
   backs Mt002GuardedMmapSecretArenaCImpl, Mt002SecretArenaPolicyProbeMbtImpl
   note "Clang C11 -O2 -Werror -Wpedantic (3298/3298), Clang ASan+UBSan (3298/3298, 0 leaks, 0 errors), live fork SIGSEGV canary and PROT_NONE guard-page fault checks, plus MoonBit native tests in libs/crypto_ffi (16/16, 0 warnings)."
 end
@@ -372,7 +372,7 @@ requirement Mt008CtSelectMaskBvProof:
   subject if_false : `BitVec 64`
   WHERE hc : `c = 0#64 ∨ c = 1#64`
   THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
-  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
   witness `SF-BV-CT-SELECT-U64`
   drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
   covers "1f4a8c10-7b21-4d3e-9a11-000000000008" digest "sha256-ears-utf8-v1:6b36701b078bd4f9d7971b250c9999f53755c29146eea5762f31417b7276fb80"
@@ -389,7 +389,7 @@ requirement Mt008LlvmCtBranchlessSmtProof:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_ct_select_u64` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-SELECT-U64-Z3` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  proof llvm_ct_smt `SF-CT-SELECT-U64-Z3` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
   witness `SF-CT-SELECT-U64-CVC5`
   drop no_secret_branch `SF-CT-NEG-SEC-BRANCH-Z3`
   covers "1f4a8c10-7b21-4d3e-9a11-000000000008" digest "sha256-ears-utf8-v1:6b36701b078bd4f9d7971b250c9999f53755c29146eea5762f31417b7276fb80"
@@ -406,7 +406,7 @@ requirement Mt008LlvmCtFe9SelectSmtProof:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_fe9_eq_mask` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
   witness `SF-CT-FE9-EQ-MASK-CVC5`
   drop no_secret_branch `SF-CT-NEG-LEAKY-CVC5`
   covers "1f4a8c10-7b21-4d3e-9a11-000000000008" digest "sha256-ears-utf8-v1:6b36701b078bd4f9d7971b250c9999f53755c29146eea5762f31417b7276fb80"
@@ -416,7 +416,7 @@ evidence EvMulticoreFormalBridgeBv:
   kind lean_bv_decide
   label derived
   tool lean_bv_decide
-  file "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  file "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
   backs Mt008CtSelectMaskBvProof
   note "Pinned formal-bridge implementation receipt bundle (v2): kernel-only Lean 4.35.0 L3 constant-time select bitvector proof (c in {0,1}, mask = 0 - c; real disk hash on libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean) and refuted broken-mask negative control."
 end
@@ -425,7 +425,7 @@ evidence EvMulticoreFormalBridgeLlvmCt:
   kind llvm_ct_smt
   label derived
   tool llvm_ct_smt
-  file "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8"
+  file "../../../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
   backs Mt008LlvmCtBranchlessSmtProof, Mt008LlvmCtFe9SelectSmtProof
   note "Pinned formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_fe9_eq_mask) and refuted leaky-select and secret-branch negative controls."
 end

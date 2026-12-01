@@ -13,11 +13,16 @@ test "D1-F3: managed targets unconditionally refuse signing even if caller passe
     must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
   ).unwrap()
 
-  // Even when a caller lies and passes TargetArch::Native on wasm/wasm-gc/js, signing MUST fail closed!
-  let (signer, auth) = EcdsaCustodySigner::new_with_prehash_authority(
+  // Even with a real journal sink + strict vault + TargetArch::Native lie on wasm/wasm-gc/js,
+  // signing MUST fail closed at compile time!
+  let mv = MockGuardedVault::new()
+  let sink = @custody.MemoryJournalSink::new()
+  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
     @crypto_types.TargetArch::Native,
     seed,
+    sink,
     "managed-test-authority",
+    vault=mv.as_vault(),
   ).unwrap()
   let h_k1 = signer.import_secp256k1_key_with_policy(
     "k1-managed",
@@ -57,13 +62,24 @@ test "D1-F3: managed targets unconditionally refuse signing even if caller passe
   )
   // Durable native file journal constructors also fail closed on managed targets
   assert_true(
-    EcdsaCustodySigner::new_durable("/tmp/selune-managed-unused", seed)
+    EcdsaCustodySigner::new_durable(
+      "/tmp/selune-managed-unused",
+      seed,
+      vault=mv.as_vault(),
+    )
       is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
   assert_true(
-    EcdsaCustodySigner::recover_from_journal("/tmp/selune-managed-unused", seed)
+    EcdsaCustodySigner::recover_from_journal(
+      "/tmp/selune-managed-unused",
+      seed,
+      vault=mv.as_vault(),
+    )
       is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
-  // Zero journal reservations were burned by rejected signing attempts
+  // Zero journal reservations and zero RFC 6979 derivations occurred
   assert_eq(signer.journal_entry_count(), 0)
+  assert_eq(mv.derive_k_count, 0)
+  signer.close()
+  assert_eq(mv.slots.length(), 0)
 }

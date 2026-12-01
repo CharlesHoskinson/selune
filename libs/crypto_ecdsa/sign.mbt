@@ -1,14 +1,62 @@
 ///|
 /// Custody-confined native ECDSA signing with compile-time target gating,
-/// single-curve handle binding, opt-in `PrehashAuthority` + physically-bound
-/// `PrehashedSignCap`, durable restart-recoverable `CustodyJournal` + `FileJournalSink`,
-/// pre-derivation 6-tuple nonce reservation per retry index, crash-unresolved retention,
-/// stored-`Q` mandatory `self_verify`, and secret deletion on revocation
-/// (`ECDSA-015`, `ECDSA-016`, `ECDSA-017`, `CR-02`, `CR-07`, `SOL-02`, `SOL-03`,
-/// `D1-F1..D1-F3`, `D1-F6..D1-F9`, `D1-F11`).
+/// mandatory durable journal sink (`SOL-02`, `CAG-13/14`), strict guarded secret vault
+/// (`SOL-03`, `CAG-23/24` — `GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK`, zero at-rest
+/// `SecretScalar` on the MoonBit heap, in-C RFC 6979 nonce derivation, unconditional
+/// `wipe_u64_array` + `free_secret`), single-curve handle binding, opt-in
+/// `PrehashAuthority` + physically-bound `PrehashedSignCap`, pre-derivation 6-tuple
+/// nonce reservation per retry index, crash-unresolved retention, and stored-`Q`
+/// mandatory `self_verify`.
 
 ///|
 const ECDSA_PROVIDER_ID : String = "ecdsa-custody-signer"
+
+///|
+/// Guarded native secret-arena policy flags (`SOL-03`, `CAG-23/24`), bit-aligned with
+/// `libs/crypto_ffi` (`MBCRYPTO_ARENA_FLAG_*`).
+pub const VAULT_FLAG_GUARD_PAGES : UInt = 0x02U
+
+///|
+pub const VAULT_FLAG_DONTFORK : UInt = 0x04U
+
+///|
+pub const VAULT_FLAG_DONTDUMP : UInt = 0x08U
+
+///|
+pub const VAULT_FLAG_MLOCK : UInt = 0x10U
+
+///|
+/// Mandatory strict guarded-vault policy mask: `GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`.
+pub const VAULT_REQUIRED_POLICY_FLAGS : UInt = 0x1EU
+
+///|
+/// 4-target portable adapter to the native guarded secret arena (`SOL-03`, `CAG-23/24`).
+/// Keeps `libs/crypto_ecdsa` free of direct `crypto_ffi` imports (so verify-only workers
+/// never link secret-custody C stubs) while enforcing strict `PROT_NONE` guard pages,
+/// `MADV_DONTFORK`, `MADV_DONTDUMP`, `mlock`, `explicit_bzero`, and in-C RFC 6979
+/// nonce derivation on every native signing path.
+pub(all) struct GuardedSecretVault {
+  policy_flags : () -> UInt
+  alloc_secret : (Bytes) -> Result[UInt64, @crypto_types.ProtocolErrorCode]
+  free_secret : (UInt64) -> Result[Unit, @crypto_types.ProtocolErrorCode]
+  read_u64_le4 : (UInt64, FixedArray[UInt64]) -> Result[
+    Unit,
+    @crypto_types.ProtocolErrorCode,
+  ]
+  wipe_u64_array : (FixedArray[UInt64]) -> Unit
+  derive_k_rfc6979 : (UInt64, Bytes, Bytes, UInt) -> Result[
+    UInt64,
+    @crypto_types.ProtocolErrorCode,
+  ]
+}
+
+///|
+/// Verify that the live vault reports ALL mandatory strict protection flags
+/// (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`).
+pub fn GuardedSecretVault::has_strict_policy(self : GuardedSecretVault) -> Bool {
+  ((self.policy_flags)() & VAULT_REQUIRED_POLICY_FLAGS) ==
+  VAULT_REQUIRED_POLICY_FLAGS
+}
 
 ///|
 /// Explicit target capability posture (`ECDSA-015`, `CRYPTO-Q2`).
@@ -22,8 +70,8 @@ pub(all) struct EcdsaTargetCapability {
 
 ///|
 /// Honest target capability matrix: verification supported on all 4 targets;
-/// production signing supported on `Native` ONLY; pure-MoonBit managed-heap zeroization
-/// honestly reported as `"unsupported"` (`CRYPTO-Q2`, `SOL-03`).
+/// production signing supported on `Native` ONLY (with mandatory durable sink + strict `GuardedSecretVault`);
+/// pure-MoonBit managed-heap zeroization honestly reported as `"unsupported"`.
 pub fn target_ecdsa_capability(
   target : @crypto_types.TargetArch,
 ) -> EcdsaTargetCapability {
@@ -251,12 +299,6 @@ pub(all) struct EcdsaSignedOutput {
 }
 
 ///|
-priv enum StoredSecretKey {
-  Secp256k1(@field.SecretScalarSecp256k1, @curve.AffinePointSecp256k1)
-  P256(@field.SecretScalarP256, @curve.AffinePointP256)
-}
-
-///|
 priv struct PersistedKeyMetaState {
   curve : @vocab.EcdsaCurve?
   current_epoch : Int64
@@ -264,25 +306,31 @@ priv struct PersistedKeyMetaState {
 }
 
 ///|
+/// At-rest key record in `EcdsaCustodySigner` (`SOL-03`): stores ONLY the opaque
+/// `vault_handle : UInt64` pointing into the guarded native arena + authenticated
+/// public key `Q` + metadata. ZERO `SecretScalar*` resides on the MoonBit heap at rest!
 priv struct StoredKeyRecord {
   physical_key_id : String
   physical_key_hex : String
   key_epoch : Int64
   curve : @vocab.EcdsaCurve
-  secret : StoredSecretKey
+  vault_handle : UInt64
+  stored_public_key : EcdsaStoredPublicKey
   allow_prehashed : Bool
 }
 
 ///|
-/// Custody-confined ECDSA signer enforcing compile-time native-only signing, single-curve binding,
-/// opt-in `PrehashAuthority`, durable `CustodyJournal` + `FileJournalSink` persistence & restart
-/// recovery, pre-derivation 6-tuple nonce reservation per retry index, crash-unresolved retention,
-/// stored-`Q` `self_verify`, and secret deletion on revocation.
+/// Custody-confined ECDSA signer enforcing compile-time native-only signing, mandatory
+/// durable `CustodyJournal` sink (`SOL-02`), strict `GuardedSecretVault` (`SOL-03`),
+/// single-curve binding, opt-in `PrehashAuthority`, pre-derivation 6-tuple nonce
+/// reservation per retry index, crash-unresolved retention, stored-`Q` `self_verify`,
+/// and guarded-vault free + wipe on revocation and close.
 pub struct EcdsaCustodySigner {
   priv target : @crypto_types.TargetArch
   priv journal : @custody.CustodyJournal
   priv sink : (&@custody.DurableJournalSink)?
   priv file_sink : @custody.FileJournalSink?
+  priv vault : GuardedSecretVault?
   priv persisted_keys : Map[String, PersistedKeyMetaState]
   priv keys : Map[String, StoredKeyRecord]
   priv aliases : Map[String, String]
@@ -292,6 +340,29 @@ pub struct EcdsaCustodySigner {
 }
 
 ///|
+/// Mandatory fail-closed durable sink flush (`SOL-02`): rejects `sink is None` with
+/// `ForbiddenCapability` so a volatile signer can NEVER persist or release a signature.
+fn EcdsaCustodySigner::flush_sink_required(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  request_id : String,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  match self.sink {
+    None => Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+    Some(s) =>
+      try {
+        self.journal.flush_to_sink(s, key_id~, request_id~)
+        Ok(())
+      } catch {
+        e => Err(e.error_code())
+      }
+  }
+}
+
+///|
+/// Optional sink flush used only for metadata transitions (`import`/`alias`/`revoke`)
+/// so negative-control volatile signers (`sink: None`) can construct handles and prove
+/// that every `sign_transcript` / `sign_prehashed` call fails closed (`SOL-02`).
 fn EcdsaCustodySigner::flush_sink_if_present(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -310,11 +381,27 @@ fn EcdsaCustodySigner::flush_sink_if_present(
 }
 
 ///|
+fn EcdsaCustodySigner::require_strict_vault(
+  self : EcdsaCustodySigner,
+) -> Result[GuardedSecretVault, @crypto_types.ProtocolErrorCode] {
+  match self.vault {
+    Some(v) =>
+      if v.has_strict_policy() {
+        Ok(v)
+      } else {
+        Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+      }
+    None => Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
+}
+
+///|
 fn EcdsaCustodySigner::from_recovered_journal(
   target : @crypto_types.TargetArch,
   journal : @custody.CustodyJournal,
   sink : (&@custody.DurableJournalSink)?,
   file_sink : @custody.FileJournalSink?,
+  vault : GuardedSecretVault?,
 ) -> EcdsaCustodySigner {
   let persisted_keys : Map[String, PersistedKeyMetaState] = Map([])
   let aliases : Map[String, String] = Map([])
@@ -375,12 +462,15 @@ fn EcdsaCustodySigner::from_recovered_journal(
     }
   }
 
-  let next_seq = entries.length().to_int64() + journal.sequence_u64().reinterpret_as_int64() + 1L
+  let next_seq = entries.length().to_int64() +
+    journal.sequence_u64().reinterpret_as_int64() +
+    1L
   {
     target,
     journal,
     sink,
     file_sink,
+    vault,
     persisted_keys,
     keys: Map([]),
     aliases,
@@ -391,10 +481,13 @@ fn EcdsaCustodySigner::from_recovered_journal(
 }
 
 ///|
-/// Create an in-memory custody signer (prehashed signing disabled by default).
+/// Non-signing volatile (`sink: None`) constructor retained ONLY for read-only / negative-control
+/// testing (`SOL-02`). Every `sign_transcript` and `sign_prehashed` call on a signer created via
+/// `new` FAILS CLOSED with `Err(ForbiddenCapability)`.
 pub fn EcdsaCustodySigner::new(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
+  vault? : GuardedSecretVault? = None,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
   let journal = try {
     @custody.CustodyJournal::new_with_seed(journal_seed)
@@ -406,6 +499,7 @@ pub fn EcdsaCustodySigner::new(
     journal,
     sink: None,
     file_sink: None,
+    vault,
     persisted_keys: Map([]),
     keys: Map([]),
     aliases: Map([]),
@@ -416,16 +510,19 @@ pub fn EcdsaCustodySigner::new(
 }
 
 ///|
-/// Create an in-memory custody signer with an explicit opt-in `PrehashAuthority` (`CR-07`).
+/// Non-signing volatile (`sink: None`) constructor with `PrehashAuthority` for negative-control
+/// testing (`SOL-02`). Every `sign_transcript` and `sign_prehashed` call FAILS CLOSED with
+/// `Err(ForbiddenCapability)`.
 pub fn EcdsaCustodySigner::new_with_prehash_authority(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   authority_id : String,
+  vault? : GuardedSecretVault? = None,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  let signer = match EcdsaCustodySigner::new(target, journal_seed) {
+  let signer = match EcdsaCustodySigner::new(target, journal_seed, vault~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -437,12 +534,17 @@ pub fn EcdsaCustodySigner::new_with_prehash_authority(
 }
 
 ///|
-/// Create a fresh signer backed by an arbitrary `@custody.DurableJournalSink` (`SOL-02`).
+/// Create a fresh signer backed by an explicit `@custody.DurableJournalSink` AND strict
+/// `GuardedSecretVault` (`SOL-02`, `SOL-03`). Rejects weak vault policy flags immediately.
 pub fn EcdsaCustodySigner::with_journal_sink(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
+  vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
+  if !vault.has_strict_policy() {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   let journal = try {
     @custody.CustodyJournal::new_with_seed(journal_seed)
   } catch {
@@ -458,6 +560,7 @@ pub fn EcdsaCustodySigner::with_journal_sink(
     journal,
     sink: Some(sink),
     file_sink: None,
+    vault: Some(vault),
     persisted_keys: Map([]),
     keys: Map([]),
     aliases: Map([]),
@@ -468,17 +571,20 @@ pub fn EcdsaCustodySigner::with_journal_sink(
 }
 
 ///|
-/// Create a fresh sink-backed signer with an explicit opt-in `PrehashAuthority` (`SOL-02`, `CR-07`).
+/// Create a fresh sink-backed + guarded-vault signer with an explicit opt-in `PrehashAuthority`
+/// (`SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
   authority_id : String,
+  vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  let signer = match EcdsaCustodySigner::with_journal_sink(target, journal_seed, sink) {
+  let signer = match
+    EcdsaCustodySigner::with_journal_sink(target, journal_seed, sink, vault~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -490,33 +596,48 @@ pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
 }
 
 ///|
-/// Recover a signer from an existing `@custody.DurableJournalSink`, authenticating the journal,
-/// promoting uncommitted `Pending` entries to `Unresolved`, and rebuilding reservations/epochs/revocations.
+/// Recover a signer from an existing `@custody.DurableJournalSink` with a strict `GuardedSecretVault`
+/// (`SOL-02`, `SOL-03`).
 pub fn EcdsaCustodySigner::recover_from_sink(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
+  vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
+  if !vault.has_strict_policy() {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   let journal = try {
     @custody.CustodyJournal::restore_from_sink(sink, journal_seed)
   } catch {
     e => return Err(e.error_code())
   }
-  Ok(EcdsaCustodySigner::from_recovered_journal(target, journal, Some(sink), None))
+  Ok(
+    EcdsaCustodySigner::from_recovered_journal(
+      target,
+      journal,
+      Some(sink),
+      None,
+      Some(vault),
+    ),
+  )
 }
 
 ///|
-/// Recover a sink-backed signer with an explicit opt-in `PrehashAuthority` (`SOL-02`, `CR-07`).
+/// Recover a sink-backed + guarded-vault signer with an explicit opt-in `PrehashAuthority`
+/// (`SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
   authority_id : String,
+  vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  let signer = match EcdsaCustodySigner::recover_from_sink(target, journal_seed, sink) {
+  let signer = match
+    EcdsaCustodySigner::recover_from_sink(target, journal_seed, sink, vault~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -528,13 +649,15 @@ pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
 }
 
 ///|
-/// Create a durable native custody signer backed by POSIX `@custody.FileJournalSink` at `sink_path` (`SOL-02`, `D1-F2`).
-/// Fails closed on managed targets or when `sink_path` already contains an active journal (use `recover_from_journal`).
+/// Production signing constructor: durable native custody signer backed by POSIX
+/// `@custody.FileJournalSink` at `sink_path` AND a strict `GuardedSecretVault` (`SOL-02`, `SOL-03`).
+/// Fails closed on managed targets, weak vault policy flags, or pre-existing journal directory.
 pub fn EcdsaCustodySigner::new_durable(
   sink_path : String,
   journal_seed : Bytes,
+  vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
-  if !compile_time_signing_allowed() {
+  if !compile_time_signing_allowed() || !vault.has_strict_policy() {
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   let fsink = try {
@@ -568,6 +691,7 @@ pub fn EcdsaCustodySigner::new_durable(
     journal,
     sink: Some(sink_obj),
     file_sink: Some(fsink),
+    vault: Some(vault),
     persisted_keys: Map([]),
     keys: Map([]),
     aliases: Map([]),
@@ -578,16 +702,18 @@ pub fn EcdsaCustodySigner::new_durable(
 }
 
 ///|
-/// Create a durable native custody signer with an explicit opt-in `PrehashAuthority` (`SOL-02`, `CR-07`).
+/// Production signing constructor with explicit opt-in `PrehashAuthority` (`SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::new_durable_with_prehash_authority(
   sink_path : String,
   journal_seed : Bytes,
   authority_id : String,
+  vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  let signer = match EcdsaCustodySigner::new_durable(sink_path, journal_seed) {
+  let signer = match
+    EcdsaCustodySigner::new_durable(sink_path, journal_seed, vault~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -599,15 +725,14 @@ pub fn EcdsaCustodySigner::new_durable_with_prehash_authority(
 }
 
 ///|
-/// Recover a durable native custody signer from `sink_path` after process restart (`SOL-02`, `D1-F2`).
-/// Authenticates the V3 keyed hash-chained journal, promotes any uncommitted `Pending` entry to
-/// `Unresolved` (flushing the promoted state back to disk), and restores all persisted key epochs,
-/// revocations, aliases, and nonce reservations.
+/// Production recovery constructor: recover durable native custody signer from `sink_path`
+/// after process restart with a strict `GuardedSecretVault` (`SOL-02`, `SOL-03`).
 pub fn EcdsaCustodySigner::recover_from_journal(
   sink_path : String,
   journal_seed : Bytes,
+  vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
-  if !compile_time_signing_allowed() {
+  if !compile_time_signing_allowed() || !vault.has_strict_policy() {
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   let fsink = try {
@@ -630,21 +755,24 @@ pub fn EcdsaCustodySigner::recover_from_journal(
       journal,
       Some(sink_obj),
       Some(fsink),
+      Some(vault),
     ),
   )
 }
 
 ///|
-/// Recover a durable native custody signer with an explicit opt-in `PrehashAuthority` (`SOL-02`, `CR-07`).
+/// Production recovery constructor with explicit opt-in `PrehashAuthority` (`SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::recover_from_journal_with_prehash_authority(
   sink_path : String,
   journal_seed : Bytes,
   authority_id : String,
+  vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  let signer = match EcdsaCustodySigner::recover_from_journal(sink_path, journal_seed) {
+  let signer = match
+    EcdsaCustodySigner::recover_from_journal(sink_path, journal_seed, vault~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -656,12 +784,91 @@ pub fn EcdsaCustodySigner::recover_from_journal_with_prehash_authority(
 }
 
 ///|
-/// Release any open POSIX `FileJournalSink` directory lock cleanly.
+/// Free all live secret handles in the guarded vault, clear key table, and release any open
+/// POSIX `FileJournalSink` directory lock cleanly (`SOL-03`).
 pub fn EcdsaCustodySigner::close(self : EcdsaCustodySigner) -> Unit {
+  match self.vault {
+    Some(vault) =>
+      self.keys.each(fn(_k, rec) {
+        let _ = (vault.free_secret)(rec.vault_handle)
+      })
+    None => ()
+  }
+  self.keys.clear()
   match self.file_sink {
     Some(fs) => fs.close()
     None => ()
   }
+}
+
+///|
+/// Compute authenticated `Q = [d]G` for `secp256k1` by reading `d` from `vault_handle` into
+/// a transient 4-element `FixedArray[UInt64]` and UNCONDITIONALLY wiping it via `vault.wipe_u64_array` (`SOL-03`).
+fn derive_stored_pub_secp256k1_from_vault(
+  vault : GuardedSecretVault,
+  vault_handle : UInt64,
+) -> Result[@curve.AffinePointSecp256k1, @crypto_types.ProtocolErrorCode] {
+  let d_limbs = FixedArray::make(4, 0UL)
+  let res : Result[@curve.AffinePointSecp256k1, @crypto_types.ProtocolErrorCode] = match
+    (vault.read_u64_le4)(vault_handle, d_limbs) {
+    Ok(_) => {
+      let d_u = @core.U256::from_limbs(
+        d_limbs[0],
+        d_limbs[1],
+        d_limbs[2],
+        d_limbs[3],
+      )
+      match @field.NonZeroScalarSecp256k1::from_u256_checked(d_u) {
+        Ok(d_nz) =>
+          match
+            @curve.scalar_mul_base_ct_secp256k1(
+              @field.SecretScalarSecp256k1::from_nonzero(d_nz),
+            ).to_affine() {
+            Some(pt) => Ok(pt)
+            None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+          }
+        Err(e) => Err(e)
+      }
+    }
+    Err(e) => Err(e)
+  }
+  (vault.wipe_u64_array)(d_limbs)
+  res
+}
+
+///|
+/// Compute authenticated `Q = [d]G` for `P-256` by reading `d` from `vault_handle` into
+/// a transient 4-element `FixedArray[UInt64]` and UNCONDITIONALLY wiping it via `vault.wipe_u64_array` (`SOL-03`).
+fn derive_stored_pub_p256_from_vault(
+  vault : GuardedSecretVault,
+  vault_handle : UInt64,
+) -> Result[@curve.AffinePointP256, @crypto_types.ProtocolErrorCode] {
+  let d_limbs = FixedArray::make(4, 0UL)
+  let res : Result[@curve.AffinePointP256, @crypto_types.ProtocolErrorCode] = match
+    (vault.read_u64_le4)(vault_handle, d_limbs) {
+    Ok(_) => {
+      let d_u = @core.U256::from_limbs(
+        d_limbs[0],
+        d_limbs[1],
+        d_limbs[2],
+        d_limbs[3],
+      )
+      match @field.NonZeroScalarP256::from_u256_checked(d_u) {
+        Ok(d_nz) =>
+          match
+            @curve.scalar_mul_base_ct_p256(
+              @field.SecretScalarP256::from_nonzero(d_nz),
+            ).to_affine() {
+            Some(pt) => Ok(pt)
+            None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+          }
+        Err(e) => Err(e)
+      }
+    }
+    Err(e) => Err(e)
+  }
+  (vault.wipe_u64_array)(d_limbs)
+  res
 }
 
 ///|
@@ -708,15 +915,37 @@ fn EcdsaCustodySigner::validate_import_preconditions(
 }
 
 ///|
-/// Import a `secp256k1` secret key with explicit custody policy (`CR-07`, `CAG-15`, `SOL-02`).
-pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
+/// Reject binding the same guarded `vault_handle` to two distinct physical keys (prevents
+/// cross-key use-after-free / double-free when one key is rotated or revoked).
+fn EcdsaCustodySigner::check_vault_handle_not_aliased(
+  self : EcdsaCustodySigner,
+  phys_hex : String,
+  vault_handle : UInt64,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  for entry in self.keys {
+    if entry.0 != phys_hex && entry.1.vault_handle == vault_handle {
+      return Err(@crypto_types.ProtocolErrorCode::ConflictDetected)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Register a `secp256k1` key already allocated in the guarded native vault (`SOL-03`).
+/// Validates strict vault policy flags, derives stored `Q` via guarded `read_u64_le4` +
+/// unconditional `wipe_u64_array`, persists metadata, and stores ONLY `vault_handle` + `Q`.
+pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  secret : @field.SecretScalarSecp256k1,
+  vault_handle : UInt64,
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let phys_hex = match
     self.validate_import_preconditions(
       key_id,
@@ -727,9 +956,13 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let q = match @curve.scalar_mul_base_ct_secp256k1(secret).to_affine() {
-    Some(pt) => pt
-    None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+  match self.check_vault_handle_not_aliased(phys_hex, vault_handle) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let q = match derive_stored_pub_secp256k1_from_vault(vault, vault_handle) {
+    Ok(pt) => pt
+    Err(e) => return Err(e)
   }
   let saved = self.journal.clone_snapshot()
   self.journal.upsert_key_meta(key_id, phys_hex, key_epoch, false)
@@ -739,6 +972,13 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
       self.journal.restore_snapshot(saved)
       return Err(e)
     }
+  }
+  match self.keys.get(phys_hex) {
+    Some(old_rec) =>
+      if old_rec.vault_handle != vault_handle {
+        let _ = (vault.free_secret)(old_rec.vault_handle)
+      }
+    None => ()
   }
   self.persisted_keys.set(phys_hex, {
     curve: Some(@vocab.EcdsaCurve::Secp256k1),
@@ -750,7 +990,8 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     physical_key_hex: phys_hex,
     key_epoch,
     curve: @vocab.EcdsaCurve::Secp256k1,
-    secret: Secp256k1(secret, q),
+    vault_handle,
+    stored_public_key: Secp256k1(q),
     allow_prehashed: policy.allow_prehashed,
   })
   self.aliases.set(key_id, phys_hex)
@@ -761,6 +1002,53 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     key_epoch,
     curve: @vocab.EcdsaCurve::Secp256k1,
   })
+}
+
+///|
+/// Import a `secp256k1` secret key with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`).
+/// Stores ONLY the guarded `vault_handle` + authenticated `Q` (ZERO at-rest `SecretScalar` on MoonBit heap).
+pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret : @field.SecretScalarSecp256k1,
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  // Check preconditions BEFORE allocating a guarded vault slot
+  match
+    self.validate_import_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::Secp256k1,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let vault_handle = match
+    (vault.alloc_secret)(secret.to_nonzero_for_signing().to_be_bytes()) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.import_secp256k1_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) => {
+      let _ = (vault.free_secret)(vault_handle)
+      Err(e)
+    }
+  }
 }
 
 ///|
@@ -782,15 +1070,19 @@ pub fn EcdsaCustodySigner::import_secp256k1_key(
 }
 
 ///|
-/// Import a `P-256` secret key with explicit custody policy (`CR-07`, `CAG-15`, `SOL-02`).
-pub fn EcdsaCustodySigner::import_p256_key_with_policy(
+/// Register a `P-256` key already allocated in the guarded native vault (`SOL-03`).
+pub fn EcdsaCustodySigner::import_p256_vault_handle(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  secret : @field.SecretScalarP256,
+  vault_handle : UInt64,
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let phys_hex = match
     self.validate_import_preconditions(
       key_id,
@@ -801,9 +1093,13 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let q = match @curve.scalar_mul_base_ct_p256(secret).to_affine() {
-    Some(pt) => pt
-    None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+  match self.check_vault_handle_not_aliased(phys_hex, vault_handle) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let q = match derive_stored_pub_p256_from_vault(vault, vault_handle) {
+    Ok(pt) => pt
+    Err(e) => return Err(e)
   }
   let saved = self.journal.clone_snapshot()
   self.journal.upsert_key_meta(key_id, phys_hex, key_epoch, false)
@@ -813,6 +1109,13 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
       self.journal.restore_snapshot(saved)
       return Err(e)
     }
+  }
+  match self.keys.get(phys_hex) {
+    Some(old_rec) =>
+      if old_rec.vault_handle != vault_handle {
+        let _ = (vault.free_secret)(old_rec.vault_handle)
+      }
+    None => ()
   }
   self.persisted_keys.set(phys_hex, {
     curve: Some(@vocab.EcdsaCurve::P256),
@@ -824,7 +1127,8 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
     physical_key_hex: phys_hex,
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
-    secret: P256(secret, q),
+    vault_handle,
+    stored_public_key: P256(q),
     allow_prehashed: policy.allow_prehashed,
   })
   self.aliases.set(key_id, phys_hex)
@@ -835,6 +1139,52 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
   })
+}
+
+///|
+/// Import a `P-256` secret key with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`).
+/// Stores ONLY the guarded `vault_handle` + authenticated `Q` (ZERO at-rest `SecretScalar` on MoonBit heap).
+pub fn EcdsaCustodySigner::import_p256_key_with_policy(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret : @field.SecretScalarP256,
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match
+    self.validate_import_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::P256,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let vault_handle = match
+    (vault.alloc_secret)(secret.to_nonzero_for_signing().to_be_bytes()) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.import_p256_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) => {
+      let _ = (vault.free_secret)(vault_handle)
+      Err(e)
+    }
+  }
 }
 
 ///|
@@ -898,16 +1248,20 @@ fn EcdsaCustodySigner::validate_reload_preconditions(
 }
 
 ///|
-/// Re-attach `secp256k1` secret material to a key record recovered from durable journal after restart (`SOL-02`).
-/// Strictly enforces exact persisted `current_epoch`, non-revoked status, and alias match.
-pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
+/// Re-attach a pre-allocated guarded `secp256k1` `vault_handle` for a key recovered after restart
+/// without materializing `SecretScalarSecp256k1` on the MoonBit heap (`SOL-02`, `SOL-03`).
+pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  secret : @field.SecretScalarSecp256k1,
+  vault_handle : UInt64,
   policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let phys_hex = match
     self.validate_reload_preconditions(
       key_id,
@@ -918,9 +1272,13 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let q = match @curve.scalar_mul_base_ct_secp256k1(secret).to_affine() {
-    Some(pt) => pt
-    None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+  match self.check_vault_handle_not_aliased(phys_hex, vault_handle) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let q = match derive_stored_pub_secp256k1_from_vault(vault, vault_handle) {
+    Ok(pt) => pt
+    Err(e) => return Err(e)
   }
   self.persisted_keys.set(phys_hex, {
     curve: Some(@vocab.EcdsaCurve::Secp256k1),
@@ -932,7 +1290,8 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
     physical_key_hex: phys_hex,
     key_epoch,
     curve: @vocab.EcdsaCurve::Secp256k1,
-    secret: Secp256k1(secret, q),
+    vault_handle,
+    stored_public_key: Secp256k1(q),
     allow_prehashed: policy.allow_prehashed,
   })
   Ok({
@@ -945,16 +1304,65 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
 }
 
 ///|
-/// Re-attach `P-256` secret material to a key record recovered from durable journal after restart (`SOL-02`).
-/// Strictly enforces exact persisted `current_epoch`, non-revoked status, and alias match.
-pub fn EcdsaCustodySigner::reload_recovered_p256_key(
+/// Re-attach `secp256k1` secret material into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`).
+pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  secret : @field.SecretScalarP256,
+  secret : @field.SecretScalarSecp256k1,
   policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match
+    self.validate_reload_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::Secp256k1,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let vault_handle = match
+    (vault.alloc_secret)(secret.to_nonzero_for_signing().to_be_bytes()) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.reload_recovered_secp256k1_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy~,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) => {
+      let _ = (vault.free_secret)(vault_handle)
+      Err(e)
+    }
+  }
+}
+
+///|
+/// Re-attach a pre-allocated guarded `P-256` `vault_handle` for a key recovered after restart
+/// without materializing `SecretScalarP256` on the MoonBit heap (`SOL-02`, `SOL-03`).
+pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  vault_handle : UInt64,
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let phys_hex = match
     self.validate_reload_preconditions(
       key_id,
@@ -965,9 +1373,13 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let q = match @curve.scalar_mul_base_ct_p256(secret).to_affine() {
-    Some(pt) => pt
-    None => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+  match self.check_vault_handle_not_aliased(phys_hex, vault_handle) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let q = match derive_stored_pub_p256_from_vault(vault, vault_handle) {
+    Ok(pt) => pt
+    Err(e) => return Err(e)
   }
   self.persisted_keys.set(phys_hex, {
     curve: Some(@vocab.EcdsaCurve::P256),
@@ -979,7 +1391,8 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
     physical_key_hex: phys_hex,
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
-    secret: P256(secret, q),
+    vault_handle,
+    stored_public_key: P256(q),
     allow_prehashed: policy.allow_prehashed,
   })
   Ok({
@@ -989,6 +1402,51 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
   })
+}
+
+///|
+/// Re-attach `P-256` secret material into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`).
+pub fn EcdsaCustodySigner::reload_recovered_p256_key(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret : @field.SecretScalarP256,
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match
+    self.validate_reload_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::P256,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let vault_handle = match
+    (vault.alloc_secret)(secret.to_nonzero_for_signing().to_be_bytes()) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.reload_recovered_p256_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy~,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) => {
+      let _ = (vault.free_secret)(vault_handle)
+      Err(e)
+    }
+  }
 }
 
 ///|
@@ -1030,7 +1488,8 @@ fn EcdsaCustodySigner::resolve_active_key(
 
 ///|
 /// Permanently revoke the physical key bound to `handle`, durably commit the revocation,
-/// AND delete the secret-bearing key record from signer memory (`CAG-15`, `SOL-03`).
+/// call `vault.free_secret(rec.vault_handle)` to `explicit_bzero` and release the guarded slot,
+/// AND erase the key record from signer memory (`CAG-15`, `SOL-03`).
 pub fn EcdsaCustodySigner::revoke_key(
   self : EcdsaCustodySigner,
   handle : EcdsaKeyHandle,
@@ -1058,9 +1517,11 @@ pub fn EcdsaCustodySigner::revoke_key(
     current_epoch: rec.key_epoch,
     revoked: true,
   })
-  // Delete the secret-bearing record from memory so revoked secrets are never retained (`SOL-03`)
   self.keys.remove(rec.physical_key_hex)
-  Ok(())
+  match self.vault {
+    Some(vault) => (vault.free_secret)(rec.vault_handle)
+    None => Ok(())
+  }
 }
 
 ///|
@@ -1154,10 +1615,7 @@ pub fn EcdsaCustodySigner::stored_public_key(
     Ok(r) => r
     Err(e) => return Err(e)
   }
-  match rec.secret {
-    Secp256k1(_, q) => Ok(Secp256k1(q))
-    P256(_, q) => Ok(P256(q))
-  }
+  Ok(rec.stored_public_key)
 }
 
 ///|
@@ -1234,7 +1692,7 @@ fn build_reservation_key(
 ///|
 /// Explicitly reconcile an `Unresolved` reservation under operator authority (`FM-Q3`, `D1-F9`, `CR-04`).
 /// Validates operator identity, reason, and recall epoch, reconciles the underlying `CustodyJournal`,
-/// and flushes the durable sink fail-closed.
+/// and flushes the mandatory durable sink fail-closed (`SOL-02`).
 pub fn EcdsaCustodySigner::reconcile_unresolved(
   self : EcdsaCustodySigner,
   reservation_key : String,
@@ -1268,7 +1726,7 @@ pub fn EcdsaCustodySigner::reconcile_unresolved(
   } catch {
     e => return Err(e.error_code())
   }
-  match self.flush_sink_if_present(updated.identity.key_id, req_id) {
+  match self.flush_sink_required(updated.identity.key_id, req_id) {
     Ok(_) => ()
     Err(e) => {
       self.journal.restore_snapshot(saved)
@@ -1285,7 +1743,8 @@ pub fn EcdsaCustodySigner::reconcile_unresolved(
 
 ///|
 /// Reserve a single `(curve, profile, physical_key_id, epoch, digest_mod_n, retry_idx)` slot
-/// in memory AND in the durable `CustodyJournal` + sink STRICTLY BEFORE deriving `k` (`SOL-02`, `D1-F6`).
+/// in memory AND in the durable `CustodyJournal` + mandatory sink STRICTLY BEFORE deriving `k`
+/// (`SOL-02`, `D1-F6`).
 fn EcdsaCustodySigner::reserve_attempt_before_derivation(
   self : EcdsaCustodySigner,
   handle : EcdsaKeyHandle,
@@ -1341,7 +1800,7 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
       return Err(e.error_code())
     }
   }
-  match self.flush_sink_if_present(handle.key_id, req_id) {
+  match self.flush_sink_required(handle.key_id, req_id) {
     Ok(_) => ()
     Err(e) => {
       self.journal.restore_snapshot(saved)
@@ -1355,7 +1814,7 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
 }
 
 ///|
-/// Fail-closed journal resolution + durable sink flush BEFORE releasing signature (`CAG-13`, `SOL-02`).
+/// Fail-closed journal resolution + mandatory durable sink flush BEFORE releasing signature (`CAG-13`, `SOL-02`).
 fn EcdsaCustodySigner::finalize_journal_resolved(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -1375,7 +1834,7 @@ fn EcdsaCustodySigner::finalize_journal_resolved(
       return Err(e.error_code())
     }
   }
-  match self.flush_sink_if_present(key_id, req_id) {
+  match self.flush_sink_required(key_id, req_id) {
     Ok(_) => ()
     Err(e) => {
       self.journal.restore_snapshot(saved)
@@ -1391,7 +1850,7 @@ fn EcdsaCustodySigner::finalize_journal_resolved(
 }
 
 ///|
-/// Fail-closed journal rejection + durable sink flush on zero-component / aborted attempt.
+/// Fail-closed journal rejection + mandatory durable sink flush on zero-component / aborted attempt.
 fn EcdsaCustodySigner::finalize_journal_rejected(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -1412,7 +1871,7 @@ fn EcdsaCustodySigner::finalize_journal_rejected(
       return Err(je.error_code())
     }
   }
-  match self.flush_sink_if_present(key_id, req_id) {
+  match self.flush_sink_required(key_id, req_id) {
     Ok(_) => ()
     Err(e) => {
       self.journal.restore_snapshot(saved)
@@ -1440,7 +1899,7 @@ fn EcdsaCustodySigner::fence_self_verify_failure(
   } catch {
     _ => ()
   }
-  let _ = self.flush_sink_if_present(key_id, req_id)
+  let _ = self.flush_sink_required(key_id, req_id)
   self.reservations.set(nonce_hex, Unresolved("self-verify-failed"))
 }
 
@@ -1495,8 +1954,351 @@ fn EcdsaCustodySigner::finalize_signed_release(
 }
 
 ///|
-/// Internal core signing with compile-time target gating, pre-reservation policy validation,
-/// per-retry pre-derivation durable reservation, stored-`Q` `self_verify`, and fault-injection hooks.
+/// Execute a single `secp256k1` signing attempt strictly through `GuardedSecretVault` (`SOL-03`):
+/// - Derives `k_handle` inside guarded C memory via `vault.derive_k_rfc6979` (ZERO managed `Bytes` of `d`/`K`/`V`/`k`)
+/// - Reads `k_limbs` and `d_limbs` via `vault.read_u64_le4` into transient 4-element `FixedArray[UInt64]`
+/// - UNCONDITIONALLY calls `vault.wipe_u64_array(k_limbs)`, `vault.wipe_u64_array(d_limbs)`,
+///   AND `vault.free_secret(k_handle)` on EVERY exit path (success, zero-component, or error)!
+fn sign_guarded_secp256k1_attempt(
+  vault : GuardedSecretVault,
+  vault_handle : UInt64,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  retry_idx : Int,
+  fault : EcdsaSignFaultMode,
+  seam : ZeroInjectionSeam,
+) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
+  let order_be32 = @field.secp256k1_n().to_be_bytes()
+  let k_handle = match
+    (vault.derive_k_rfc6979)(
+      vault_handle,
+      digest.to_bytes(),
+      order_be32,
+      retry_idx.reinterpret_as_uint(),
+    ) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  let k_limbs = FixedArray::make(4, 0UL)
+  let d_limbs = FixedArray::make(4, 0UL)
+  let z = @field.bits2int_mod_n_secp256k1(digest)
+
+  let attempt_res : Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] = match
+    (vault.read_u64_le4)(k_handle, k_limbs) {
+    Err(e) => Err(e)
+    Ok(_) =>
+      match (vault.read_u64_le4)(vault_handle, d_limbs) {
+        Err(e) => Err(e)
+        Ok(_) => {
+          let k_u = match fault {
+            ForceConstantNonceK => @core.U256::one()
+            _ =>
+              @core.U256::from_limbs(
+                k_limbs[0],
+                k_limbs[1],
+                k_limbs[2],
+                k_limbs[3],
+              )
+          }
+          let d_u = @core.U256::from_limbs(
+            d_limbs[0],
+            d_limbs[1],
+            d_limbs[2],
+            d_limbs[3],
+          )
+          match
+            (
+              @field.NonZeroScalarSecp256k1::from_u256_checked(k_u),
+              @field.NonZeroScalarSecp256k1::from_u256_checked(d_u),
+            ) {
+            (Ok(k_nz), Ok(d_nz)) => {
+              let k_sec = @field.SecretScalarSecp256k1::from_nonzero(k_nz)
+              let (d_fn_eff, buggy_q_opt) : (
+                @field.FnSecp256k1,
+                @curve.AffinePointSecp256k1?,
+              ) = match fault {
+                FlipSecretDWithStoredQ => {
+                  let df = d_nz.to_fn().add(@field.FnSecp256k1::one())
+                  let df_nz = match df.to_nonzero() {
+                    Some(v) => v
+                    None =>
+                      @field.NonZeroScalarSecp256k1::from_u256_checked(
+                        @core.U256::one(),
+                      ).unwrap()
+                  }
+                  (df_nz.to_fn(), None)
+                }
+                FlipSecretDBuggyRecomputeQ => {
+                  let df = d_nz.to_fn().add(@field.FnSecp256k1::one())
+                  let df_nz = match df.to_nonzero() {
+                    Some(v) => v
+                    None =>
+                      @field.NonZeroScalarSecp256k1::from_u256_checked(
+                        @core.U256::one(),
+                      ).unwrap()
+                  }
+                  let q_buggy = @curve.scalar_mul_base_ct_secp256k1(
+                    @field.SecretScalarSecp256k1::from_nonzero(df_nz),
+                  ).to_affine()
+                  (df_nz.to_fn(), q_buggy)
+                }
+                _ => (d_nz.to_fn(), None)
+              }
+              let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
+              let r_fn = match big_r.to_affine() {
+                Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
+                None => @field.FnSecp256k1::zero()
+              }
+              let r_effective = match seam {
+                ForceZeroRAtRetry(t) =>
+                  if t == retry_idx {
+                    @field.FnSecp256k1::zero()
+                  } else {
+                    r_fn
+                  }
+                _ => r_fn
+              }
+              match r_effective.to_nonzero() {
+                None => Ok(ZeroR)
+                Some(r_nz_base) => {
+                  let k_inv = k_nz.inv().to_fn()
+                  let s_fn = k_inv.mul(z.add(r_nz_base.to_fn().mul(d_fn_eff)))
+                  let s_effective = match seam {
+                    ForceZeroSAtRetry(t) =>
+                      if t == retry_idx {
+                        @field.FnSecp256k1::zero()
+                      } else {
+                        s_fn
+                      }
+                    _ => s_fn
+                  }
+                  match s_effective.to_nonzero() {
+                    None => Ok(ZeroS)
+                    Some(s_nz) => {
+                      let (s_low, was_high) = @field.normalize_low_s_secp256k1(s_nz)
+                      let s_final = if normalize_low_s { s_low } else { s_nz }
+                      let r_final = match fault {
+                        FlipRPointLimb => {
+                          let bad_r_fn = r_nz_base.to_fn().add(@field.FnSecp256k1::one())
+                          match bad_r_fn.to_nonzero() {
+                            Some(v) => v
+                            None =>
+                              @field.NonZeroScalarSecp256k1::from_u256_checked(
+                                @core.U256::one(),
+                              ).unwrap()
+                          }
+                        }
+                        _ => r_nz_base
+                      }
+                      Ok(
+                        Signed(
+                          {
+                            r: r_final,
+                            s: s_final,
+                            retry_idx_used: retry_idx,
+                            was_high_s: was_high,
+                          },
+                          buggy_q_opt,
+                        ),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+            (Err(e), _) => Err(e)
+            (_, Err(e)) => Err(e)
+          }
+        }
+      }
+  }
+
+  // Unconditional cleanup on EVERY exit path (`SOL-03`, `CAG-23/24`)
+  (vault.wipe_u64_array)(k_limbs)
+  (vault.wipe_u64_array)(d_limbs)
+  let free_res = (vault.free_secret)(k_handle)
+  match (attempt_res, free_res) {
+    (Ok(v), Ok(_)) => Ok(v)
+    (Err(e), _) => Err(e)
+    (Ok(_), Err(fe)) => Err(fe)
+  }
+}
+
+///|
+/// Execute a single `P-256` signing attempt strictly through `GuardedSecretVault` (`SOL-03`):
+/// - Derives `k_handle` inside guarded C memory via `vault.derive_k_rfc6979` (ZERO managed `Bytes` of `d`/`K`/`V`/`k`)
+/// - Reads `k_limbs` and `d_limbs` via `vault.read_u64_le4` into transient 4-element `FixedArray[UInt64]`
+/// - UNCONDITIONALLY calls `vault.wipe_u64_array(k_limbs)`, `vault.wipe_u64_array(d_limbs)`,
+///   AND `vault.free_secret(k_handle)` on EVERY exit path (success, zero-component, or error)!
+fn sign_guarded_p256_attempt(
+  vault : GuardedSecretVault,
+  vault_handle : UInt64,
+  digest : @crypto_types.Digest32,
+  normalize_low_s : Bool,
+  retry_idx : Int,
+  fault : EcdsaSignFaultMode,
+  seam : ZeroInjectionSeam,
+) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
+  let order_be32 = @field.p256_n().to_be_bytes()
+  let k_handle = match
+    (vault.derive_k_rfc6979)(
+      vault_handle,
+      digest.to_bytes(),
+      order_be32,
+      retry_idx.reinterpret_as_uint(),
+    ) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  let k_limbs = FixedArray::make(4, 0UL)
+  let d_limbs = FixedArray::make(4, 0UL)
+  let z = @field.bits2int_mod_n_p256(digest)
+
+  let attempt_res : Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] = match
+    (vault.read_u64_le4)(k_handle, k_limbs) {
+    Err(e) => Err(e)
+    Ok(_) =>
+      match (vault.read_u64_le4)(vault_handle, d_limbs) {
+        Err(e) => Err(e)
+        Ok(_) => {
+          let k_u = match fault {
+            ForceConstantNonceK => @core.U256::one()
+            _ =>
+              @core.U256::from_limbs(
+                k_limbs[0],
+                k_limbs[1],
+                k_limbs[2],
+                k_limbs[3],
+              )
+          }
+          let d_u = @core.U256::from_limbs(
+            d_limbs[0],
+            d_limbs[1],
+            d_limbs[2],
+            d_limbs[3],
+          )
+          match
+            (
+              @field.NonZeroScalarP256::from_u256_checked(k_u),
+              @field.NonZeroScalarP256::from_u256_checked(d_u),
+            ) {
+            (Ok(k_nz), Ok(d_nz)) => {
+              let k_sec = @field.SecretScalarP256::from_nonzero(k_nz)
+              let (d_fn_eff, buggy_q_opt) : (
+                @field.FnP256,
+                @curve.AffinePointP256?,
+              ) = match fault {
+                FlipSecretDWithStoredQ => {
+                  let df = d_nz.to_fn().add(@field.FnP256::one())
+                  let df_nz = match df.to_nonzero() {
+                    Some(v) => v
+                    None =>
+                      @field.NonZeroScalarP256::from_u256_checked(
+                        @core.U256::one(),
+                      ).unwrap()
+                  }
+                  (df_nz.to_fn(), None)
+                }
+                FlipSecretDBuggyRecomputeQ => {
+                  let df = d_nz.to_fn().add(@field.FnP256::one())
+                  let df_nz = match df.to_nonzero() {
+                    Some(v) => v
+                    None =>
+                      @field.NonZeroScalarP256::from_u256_checked(
+                        @core.U256::one(),
+                      ).unwrap()
+                  }
+                  let q_buggy = @curve.scalar_mul_base_ct_p256(
+                    @field.SecretScalarP256::from_nonzero(df_nz),
+                  ).to_affine()
+                  (df_nz.to_fn(), q_buggy)
+                }
+                _ => (d_nz.to_fn(), None)
+              }
+              let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
+              let r_fn = match big_r.to_affine() {
+                Some(pt) => @field.fp_to_fn_p256(pt.x())
+                None => @field.FnP256::zero()
+              }
+              let r_effective = match seam {
+                ForceZeroRAtRetry(t) =>
+                  if t == retry_idx {
+                    @field.FnP256::zero()
+                  } else {
+                    r_fn
+                  }
+                _ => r_fn
+              }
+              match r_effective.to_nonzero() {
+                None => Ok(ZeroR)
+                Some(r_nz_base) => {
+                  let k_inv = k_nz.inv().to_fn()
+                  let s_fn = k_inv.mul(z.add(r_nz_base.to_fn().mul(d_fn_eff)))
+                  let s_effective = match seam {
+                    ForceZeroSAtRetry(t) =>
+                      if t == retry_idx {
+                        @field.FnP256::zero()
+                      } else {
+                        s_fn
+                      }
+                    _ => s_fn
+                  }
+                  match s_effective.to_nonzero() {
+                    None => Ok(ZeroS)
+                    Some(s_nz) => {
+                      let (s_low, was_high) = @field.normalize_low_s_p256(s_nz)
+                      let s_final = if normalize_low_s { s_low } else { s_nz }
+                      let r_final = match fault {
+                        FlipRPointLimb => {
+                          let bad_r_fn = r_nz_base.to_fn().add(@field.FnP256::one())
+                          match bad_r_fn.to_nonzero() {
+                            Some(v) => v
+                            None =>
+                              @field.NonZeroScalarP256::from_u256_checked(
+                                @core.U256::one(),
+                              ).unwrap()
+                          }
+                        }
+                        _ => r_nz_base
+                      }
+                      Ok(
+                        Signed(
+                          {
+                            r: r_final,
+                            s: s_final,
+                            retry_idx_used: retry_idx,
+                            was_high_s: was_high,
+                          },
+                          buggy_q_opt,
+                        ),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+            (Err(e), _) => Err(e)
+            (_, Err(e)) => Err(e)
+          }
+        }
+      }
+  }
+
+  // Unconditional cleanup on EVERY exit path (`SOL-03`, `CAG-23/24`)
+  (vault.wipe_u64_array)(k_limbs)
+  (vault.wipe_u64_array)(d_limbs)
+  let free_res = (vault.free_secret)(k_handle)
+  match (attempt_res, free_res) {
+    (Ok(v), Ok(_)) => Ok(v)
+    (Err(e), _) => Err(e)
+    (Ok(_), Err(fe)) => Err(fe)
+  }
+}
+
+///|
+/// Internal core signing with compile-time target gating, mandatory durable sink (`SOL-02`),
+/// strict guarded secret vault (`SOL-03`), pre-reservation policy validation, per-retry
+/// pre-derivation durable reservation, stored-`Q` `self_verify`, and fault-injection hooks.
 fn EcdsaCustodySigner::sign_digest_internal_with_seam(
   self : EcdsaCustodySigner,
   handle : EcdsaKeyHandle,
@@ -1512,7 +2314,18 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
 
-  // 2. Validate profile, handle, curve, and zero-component policy STRICTLY BEFORE reserving any nonce (`D1-F7`, `D1-F11`)
+  // 2. Mandatory durable sink gate (`SOL-02`, `CAG-13/14`): volatile `sink: None` ALWAYS fails closed!
+  if self.sink is None {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
+
+  // 3. Mandatory strict guarded secret vault gate (`SOL-03`, `CAG-23/24`)
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+
+  // 4. Validate profile, handle, curve, and zero-component policy STRICTLY BEFORE reserving any nonce (`D1-F7`, `D1-F11`)
   let (profile_curve, normalize_low_s) = match profile_curve_and_low_s(profile_id) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -1546,8 +2359,9 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
   let intent_digest = @codec.sha256_digest(digest.to_bytes())
   let verify_digest = clone_digest32(digest)
 
-  // 3. Per-retry pre-derivation reservation loop (`SOL-02`):
-  //    Each retry_idx is checked, journaled `Pending`, and flushed to durable sink BEFORE RFC 6979 runs!
+  // 5. Per-retry pre-derivation reservation loop (`SOL-02`, `SOL-03`):
+  //    Each retry_idx is checked, journaled `Pending`, and flushed to durable sink BEFORE
+  //    calling `vault.derive_k_rfc6979`!
   for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
     let (req_id, rkey_str, nonce_hex) = match
       self.reserve_attempt_before_derivation(
@@ -1562,84 +2376,19 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
       Err(e) => return Err(e)
     }
 
-    match rec.secret {
-      Secp256k1(d_sec, stored_q) => {
-        let attempt_res : Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] = match
-          fault {
-          NoFault =>
-            sign_raw_secp256k1_attempt(
-              d_sec,
-              digest,
-              normalize_low_s,
-              retry_idx,
-              seam,
-            )
-          FlipRPointLimb =>
-            match
-              sign_raw_secp256k1_attempt(
-                d_sec,
-                digest,
-                normalize_low_s,
-                retry_idx,
-                seam,
-              ) {
-              Ok(Signed(base)) => {
-                let bad_r_fn = base.r.to_fn().add(@field.FnSecp256k1::one())
-                let bad_r = match bad_r_fn.to_nonzero() {
-                  Some(v) => v
-                  None =>
-                    @field.NonZeroScalarSecp256k1::from_u256_checked(
-                      @core.U256::one(),
-                    ).unwrap()
-                }
-                Ok(Signed({ ..base, r: bad_r }))
-              }
-              other => other
-            }
-          FlipSecretDWithStoredQ | FlipSecretDBuggyRecomputeQ => {
-            let d_fault_fn = d_sec.to_nonzero_for_signing().to_fn().add(
-              @field.FnSecp256k1::one(),
-            )
-            let d_fault_nz = match d_fault_fn.to_nonzero() {
-              Some(v) => v
-              None =>
-                @field.NonZeroScalarSecp256k1::from_u256_checked(
-                  @core.U256::one(),
-                ).unwrap()
-            }
-            let d_fault = @field.SecretScalarSecp256k1::from_nonzero(d_fault_nz)
-            sign_raw_secp256k1_attempt(
-              d_fault,
-              digest,
-              normalize_low_s,
-              retry_idx,
-              seam,
-            )
-          }
-          ForceConstantNonceK => {
-            let k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-              @core.U256::one().to_be_bytes(),
-            ).unwrap()
-            let pt = @curve.scalar_mul_base_ct_secp256k1(k1).to_affine().unwrap()
-            let r_nz = @field.fp_to_fn_secp256k1(pt.x()).to_nonzero().unwrap()
-            let z = @field.bits2int_mod_n_secp256k1(digest)
-            let d_fn = d_sec.to_nonzero_for_signing().to_fn()
-            let s_nz = z.add(r_nz.to_fn().mul(d_fn)).to_nonzero().unwrap()
-            let (s_low, was_high) = @field.normalize_low_s_secp256k1(s_nz)
-            let s_final = if normalize_low_s { s_low } else { s_nz }
-            Ok(
-              Signed({
-                r: r_nz,
-                s: s_final,
-                retry_idx_used: retry_idx,
-                was_high_s: was_high,
-              }),
-            )
-          }
-        }
-
-        let signed = match attempt_res {
-          Ok(Signed(s)) => s
+    match rec.stored_public_key {
+      Secp256k1(stored_q) => {
+        let (signed, buggy_q_opt) = match
+          sign_guarded_secp256k1_attempt(
+            vault,
+            rec.vault_handle,
+            digest,
+            normalize_low_s,
+            retry_idx,
+            fault,
+            seam,
+          ) {
+          Ok(Signed(s, bq)) => (s, bq)
           Ok(ZeroR | ZeroS) => {
             match
               self.finalize_journal_rejected(
@@ -1673,23 +2422,9 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
           }
         }
 
-        let verify_q = match fault {
-          FlipSecretDBuggyRecomputeQ => {
-            let d_fault_fn = d_sec.to_nonzero_for_signing().to_fn().add(
-              @field.FnSecp256k1::one(),
-            )
-            let d_fault_nz = match d_fault_fn.to_nonzero() {
-              Some(v) => v
-              None =>
-                @field.NonZeroScalarSecp256k1::from_u256_checked(
-                  @core.U256::one(),
-                ).unwrap()
-            }
-            @curve.scalar_mul_base_ct_secp256k1(
-              @field.SecretScalarSecp256k1::from_nonzero(d_fault_nz),
-            ).to_affine().unwrap()
-          }
-          _ => stored_q
+        let verify_q = match buggy_q_opt {
+          Some(q_bad) => q_bad
+          None => stored_q
         }
 
         match
@@ -1720,83 +2455,18 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
           nonce_hex,
         )
       }
-      P256(d_sec, stored_q) => {
-        let attempt_res : Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] = match
-          fault {
-          NoFault =>
-            sign_raw_p256_attempt(
-              d_sec,
-              digest,
-              normalize_low_s,
-              retry_idx,
-              seam,
-            )
-          FlipRPointLimb =>
-            match
-              sign_raw_p256_attempt(
-                d_sec,
-                digest,
-                normalize_low_s,
-                retry_idx,
-                seam,
-              ) {
-              Ok(Signed(base)) => {
-                let bad_r_fn = base.r.to_fn().add(@field.FnP256::one())
-                let bad_r = match bad_r_fn.to_nonzero() {
-                  Some(v) => v
-                  None =>
-                    @field.NonZeroScalarP256::from_u256_checked(
-                      @core.U256::one(),
-                    ).unwrap()
-                }
-                Ok(Signed({ ..base, r: bad_r }))
-              }
-              other => other
-            }
-          FlipSecretDWithStoredQ | FlipSecretDBuggyRecomputeQ => {
-            let d_fault_fn = d_sec.to_nonzero_for_signing().to_fn().add(
-              @field.FnP256::one(),
-            )
-            let d_fault_nz = match d_fault_fn.to_nonzero() {
-              Some(v) => v
-              None =>
-                @field.NonZeroScalarP256::from_u256_checked(
-                  @core.U256::one(),
-                ).unwrap()
-            }
-            let d_fault = @field.SecretScalarP256::from_nonzero(d_fault_nz)
-            sign_raw_p256_attempt(
-              d_fault,
-              digest,
-              normalize_low_s,
-              retry_idx,
-              seam,
-            )
-          }
-          ForceConstantNonceK => {
-            let k1 = @field.SecretScalarP256::from_be_bytes(
-              @core.U256::one().to_be_bytes(),
-            ).unwrap()
-            let pt = @curve.scalar_mul_base_ct_p256(k1).to_affine().unwrap()
-            let r_nz = @field.fp_to_fn_p256(pt.x()).to_nonzero().unwrap()
-            let z = @field.bits2int_mod_n_p256(digest)
-            let d_fn = d_sec.to_nonzero_for_signing().to_fn()
-            let s_nz = z.add(r_nz.to_fn().mul(d_fn)).to_nonzero().unwrap()
-            let (s_low, was_high) = @field.normalize_low_s_p256(s_nz)
-            let s_final = if normalize_low_s { s_low } else { s_nz }
-            Ok(
-              Signed({
-                r: r_nz,
-                s: s_final,
-                retry_idx_used: retry_idx,
-                was_high_s: was_high,
-              }),
-            )
-          }
-        }
-
-        let signed = match attempt_res {
-          Ok(Signed(s)) => s
+      P256(stored_q) => {
+        let (signed, buggy_q_opt) = match
+          sign_guarded_p256_attempt(
+            vault,
+            rec.vault_handle,
+            digest,
+            normalize_low_s,
+            retry_idx,
+            fault,
+            seam,
+          ) {
+          Ok(Signed(s, bq)) => (s, bq)
           Ok(ZeroR | ZeroS) => {
             match
               self.finalize_journal_rejected(
@@ -1830,23 +2500,9 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
           }
         }
 
-        let verify_q = match fault {
-          FlipSecretDBuggyRecomputeQ => {
-            let d_fault_fn = d_sec.to_nonzero_for_signing().to_fn().add(
-              @field.FnP256::one(),
-            )
-            let d_fault_nz = match d_fault_fn.to_nonzero() {
-              Some(v) => v
-              None =>
-                @field.NonZeroScalarP256::from_u256_checked(
-                  @core.U256::one(),
-                ).unwrap()
-            }
-            @curve.scalar_mul_base_ct_p256(
-              @field.SecretScalarP256::from_nonzero(d_fault_nz),
-            ).to_affine().unwrap()
-          }
-          _ => stored_q
+        let verify_q = match buggy_q_opt {
+          Some(q_bad) => q_bad
+          None => stored_q
         }
 
         match
@@ -1904,6 +2560,8 @@ fn EcdsaCustodySigner::sign_digest_internal(
 
 ///|
 /// Sign a domain-separated `@codec.Transcript` (ordinary safe signing path).
+/// Fails closed if target is non-native (`D1-F3`), durable sink is absent (`SOL-02`),
+/// or guarded secret vault lacks strict policy flags (`SOL-03`).
 /// When `zero_policy` is omitted, defaults to `FipsFailClosed` on `"P256FipsCustody"`
 /// and `Rfc6979Retry(MAX_RFC6979_RETRIES)` on all other profiles (`D1-F7`).
 pub fn EcdsaCustodySigner::sign_transcript(
@@ -1913,6 +2571,9 @@ pub fn EcdsaCustodySigner::sign_transcript(
   transcript : @codec.Transcript,
   zero_policy? : ZeroComponentPolicy? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  if self.sink is None {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   let digest = try {
     transcript.digest()
   } catch {
@@ -1927,7 +2588,8 @@ pub fn EcdsaCustodySigner::sign_transcript(
 
 ///|
 /// Sign a raw prehashed 32-byte digest — strictly gated by an explicit custody-minted,
-/// physically-bound `PrehashedSignCap` (`CR-02`, `CR-07`, `D1-F1`, `MED-01`).
+/// physically-bound `PrehashedSignCap` (`CR-02`, `CR-07`, `D1-F1`, `MED-01`),
+/// mandatory durable sink (`SOL-02`), and strict `GuardedSecretVault` (`SOL-03`).
 pub fn EcdsaCustodySigner::sign_prehashed(
   self : EcdsaCustodySigner,
   handle : EcdsaKeyHandle,
@@ -1936,6 +2598,9 @@ pub fn EcdsaCustodySigner::sign_prehashed(
   cap : PrehashedSignCap,
   zero_policy? : ZeroComponentPolicy? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  if self.sink is None {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   if !has_non_whitespace(cap.bound_physical_key_id) ||
     cap.bound_physical_key_hex.length() != 64 ||
     !has_non_whitespace(cap.signer_lineage_id) ||

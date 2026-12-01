@@ -1,4 +1,6 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 
 #include "silverfire.h"
 
@@ -179,11 +181,39 @@ static void sf_sha256_final(sf_sha256_ctx_t *c, uint8_t out[32]) {
   }
 }
 
-static void sf_sha256_oneshot_local(const uint8_t *data, size_t len, uint8_t out[32]) {
+/* Stream-hash the worker executable file (mirrors libs/silverfire_mt/mt_native.mbt). */
+static sf_status_t sf_file_sha256(const char *path, uint8_t out32[32]) {
+  if (!path || path[0] != '/') return SF_ERR_BAD_ARG;
+  if (access(path, X_OK) != 0) return SF_ERR_SPAWN_FAILED;
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return SF_ERR_SPAWN_FAILED;
+
+  struct stat st;
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+    close(fd);
+    return SF_ERR_SPAWN_FAILED;
+  }
+
   sf_sha256_ctx_t c;
   sf_sha256_init(&c);
-  sf_sha256_update(&c, data, len);
-  sf_sha256_final(&c, out);
+  uint8_t buf[16384];
+  size_t total = 0U;
+  for (;;) {
+    ssize_t n = read(fd, buf, sizeof(buf));
+    if (n > 0) {
+      sf_sha256_update(&c, buf, (size_t)n);
+      total += (size_t)n;
+      continue;
+    }
+    if (n == 0) break;
+    if (errno == EINTR) continue;
+    close(fd);
+    return SF_ERR_SPAWN_FAILED;
+  }
+  close(fd);
+  if (total == 0U) return SF_ERR_SPAWN_FAILED;
+  sf_sha256_final(&c, out32);
+  return SF_OK;
 }
 
 /* ========================================================================= */
@@ -586,34 +616,36 @@ static sf_status_t sf_spawn_and_handshake_worker(
 
   status = sf_read_exact_deadline(out_worker->fd, hdr_raw, SFMT_HEADER_BYTES, abs_deadline);
   if (status != SF_OK) {
-    sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    int reap_err = sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    if (reap_err != 0) return SF_ERR_WORKER_FAULT;
     return status == SF_ERR_DEADLINE ? SF_ERR_DEADLINE : SF_ERR_HANDSHAKE_MISMATCH;
   }
   if (sf_decode_hdr(hdr_raw, max_frame_bytes, &hdr) != 0 ||
       hdr.msg_type != SFMT_MSG_READY ||
       hdr.payload_len != SFMT_READY_PAYLOAD_LEN) {
-    sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
-    return SF_ERR_HANDSHAKE_MISMATCH;
+    int reap_err = sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    return reap_err == 0 ? SF_ERR_HANDSHAKE_MISMATCH : SF_ERR_WORKER_FAULT;
   }
   status = sf_read_exact_deadline(out_worker->fd, ready_raw, SFMT_READY_PAYLOAD_LEN, abs_deadline);
   if (status != SF_OK) {
-    sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    int reap_err = sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    if (reap_err != 0) return SF_ERR_WORKER_FAULT;
     return status == SF_ERR_DEADLINE ? SF_ERR_DEADLINE : SF_ERR_HANDSHAKE_MISMATCH;
   }
 
   uint32_t r_wid = sf_get_u32_le(ready_raw + 0);
   uint32_t r_pid = sf_get_u32_le(ready_raw + 4);
   if (r_wid != worker_id || r_pid != (uint32_t)child) {
-    sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
-    return SF_ERR_HANDSHAKE_MISMATCH;
+    int reap_err = sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    return reap_err == 0 ? SF_ERR_HANDSHAKE_MISMATCH : SF_ERR_WORKER_FAULT;
   }
   memcpy(out_worker->build_digest, ready_raw + 8, 32U);
   memcpy(out_worker->table_digest, ready_raw + 40, 32U);
 
   if (!sf_ct_eq32(out_worker->build_digest, expected_build_digest) ||
       !sf_ct_eq32(out_worker->table_digest, expected_table_digest)) {
-    sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
-    return SF_ERR_HANDSHAKE_MISMATCH;
+    int reap_err = sf_kill_and_reap_workers(out_worker, 1U, pgid_hint > 0 ? pgid_hint : child, 0);
+    return reap_err == 0 ? SF_ERR_HANDSHAKE_MISMATCH : SF_ERR_WORKER_FAULT;
   }
   return SF_OK;
 
@@ -682,7 +714,6 @@ static pthread_mutex_t g_table_mu = PTHREAD_MUTEX_INITIALIZER;
 static sf_context_t g_ctx_slots[SF_HANDLE_SLOTS];
 static sf_mt_pool_t g_pool_slots[SF_HANDLE_SLOTS];
 static uint64_t g_next_gen = 1ULL;
-static uint8_t g_builtin_build_digest[32];
 static uint8_t g_builtin_table_digest[32];
 
 #define SF_HANDLE_TAG_MAGIC 0x5346U
@@ -694,12 +725,33 @@ _Static_assert(sizeof(uintptr_t) >= 8, "64-bit pointer width required for tagged
 _Static_assert(SF_HANDLE_SLOTS == 64U, "handle slot index fits in 6 bits");
 
 static void sf_global_init(void) {
-  static const uint8_t build_tag[] =
-      "hoskinson/silverfire_mt@0.3.0|sfmt-v1|hdr32|verify-only-mcw|all6ops";
-  static const uint8_t table_tag[] =
-      "silverfire_mt:public-tables:v2:k1+p256-warm:\x01\x01\x01";
-  sf_sha256_oneshot_local(build_tag, sizeof(build_tag) - 1U, g_builtin_build_digest);
-  sf_sha256_oneshot_local(table_tag, sizeof(table_tag) - 1U, g_builtin_table_digest);
+  /* Canonical KAT-verified warmed public-table digest matching
+   * libs/silverfire_mt/ops.mbt::verify_public_tables_and_digest()
+   * (aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974). */
+  static const uint8_t table_prefix[] =
+      "silverfire_mt:public-tables:v3:k1+p256-kat-verified:";
+  static const uint8_t k1_pub[33] = {
+      0x02U, 0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU,
+      0xacU, 0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU,
+      0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U,
+      0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U,
+      0x98U
+  };
+  static const uint8_t p256_pub[33] = {
+      0x03U, 0x60U, 0xfeU, 0xd4U, 0xbaU, 0x25U, 0x5aU, 0x9dU,
+      0x31U, 0xc9U, 0x61U, 0xebU, 0x74U, 0xc6U, 0x35U, 0x6dU,
+      0x68U, 0xc0U, 0x49U, 0xb8U, 0x92U, 0x3bU, 0x61U, 0xfaU,
+      0x6cU, 0xe6U, 0x69U, 0x62U, 0x2eU, 0x60U, 0xf2U, 0x9fU,
+      0xb6U
+  };
+  static const uint8_t kat_verdicts[6] = { 1U, 1U, 1U, 0U, 0U, 0U };
+  sf_sha256_ctx_t tc;
+  sf_sha256_init(&tc);
+  sf_sha256_update(&tc, table_prefix, sizeof(table_prefix) - 1U);
+  sf_sha256_update(&tc, k1_pub, sizeof(k1_pub));
+  sf_sha256_update(&tc, p256_pub, sizeof(p256_pub));
+  sf_sha256_update(&tc, kat_verdicts, sizeof(kat_verdicts));
+  sf_sha256_final(&tc, g_builtin_table_digest);
 
   for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
     memset(&g_ctx_slots[i], 0, sizeof(g_ctx_slots[i]));
@@ -901,9 +953,9 @@ static sf_status_t sf_ctx_run_single_item(
   free(req);
   if (st != SF_OK) {
     ctx->worker_faulted = 1;
-    sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
+    int reap_err = sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
     pthread_mutex_unlock(&ctx->io_mu);
-    return st;
+    return reap_err == 0 ? st : SF_ERR_WORKER_FAULT;
   }
 
   uint8_t resp_hdr_raw[SFMT_HEADER_BYTES];
@@ -911,9 +963,9 @@ static sf_status_t sf_ctx_run_single_item(
   st = sf_read_exact_deadline(ctx->worker.fd, resp_hdr_raw, SFMT_HEADER_BYTES, abs_deadline);
   if (st != SF_OK) {
     ctx->worker_faulted = 1;
-    sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
+    int reap_err = sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
     pthread_mutex_unlock(&ctx->io_mu);
-    return st;
+    return reap_err == 0 ? st : SF_ERR_WORKER_FAULT;
   }
   if (sf_decode_hdr(resp_hdr_raw, ctx->max_frame_bytes, &resp_hdr) != 0 ||
       resp_hdr.msg_type != SFMT_MSG_CHUNK_RESP ||
@@ -923,7 +975,7 @@ static sf_status_t sf_ctx_run_single_item(
       resp_hdr.item_count != 1U ||
       resp_hdr.payload_len < 5U) {
     ctx->worker_faulted = 1;
-    sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
+    (void)sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
     pthread_mutex_unlock(&ctx->io_mu);
     return SF_ERR_WORKER_FAULT;
   }
@@ -931,7 +983,7 @@ static sf_status_t sf_ctx_run_single_item(
   uint8_t *resp_body = (uint8_t *)malloc(resp_hdr.payload_len);
   if (!resp_body) {
     ctx->worker_faulted = 1;
-    sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
+    (void)sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
     pthread_mutex_unlock(&ctx->io_mu);
     return SF_ERR_WORKER_FAULT;
   }
@@ -939,9 +991,9 @@ static sf_status_t sf_ctx_run_single_item(
   if (st != SF_OK) {
     free(resp_body);
     ctx->worker_faulted = 1;
-    sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
+    int reap_err = sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 0);
     pthread_mutex_unlock(&ctx->io_mu);
-    return st;
+    return reap_err == 0 ? st : SF_ERR_WORKER_FAULT;
   }
   pthread_mutex_unlock(&ctx->io_mu);
 
@@ -985,10 +1037,14 @@ static sf_status_t sf_pool_spawn_workers_locked(sf_mt_pool_t *pool) {
         pool->deadline_ms,
         &pool->workers[i]);
     if (st != SF_OK) {
-      sf_kill_and_reap_workers(pool->workers, i, pool->pgid, 0);
-      pool->pgid = 0;
-      pool->workers_alive = 0;
-      return st;
+      int reap_err = sf_kill_and_reap_workers(pool->workers, i, pool->pgid, 0);
+      if (reap_err == 0) {
+        pool->pgid = 0;
+        pool->workers_alive = 0;
+        return st;
+      }
+      pool->workers_alive = 1;
+      return SF_ERR_WORKER_FAULT;
     }
     if (i == 0U) {
       pool->pgid = pool->workers[0].pid;
@@ -1033,7 +1089,9 @@ static sf_status_t sf_pool_close_impl(sf_mt_pool_t *pool, uint64_t expected_gen)
   pthread_mutex_lock(&pool->batch_mu);
   if (pool->workers_alive) {
     reap_err = sf_kill_and_reap_workers(pool->workers, pool->workers_count, pool->pgid, 1);
-    pool->workers_alive = 0;
+    if (reap_err == 0) {
+      pool->workers_alive = 0;
+    }
   }
   int cp0 = pool->cancel_pipe[0];
   int cp1 = pool->cancel_pipe[1];
@@ -1125,7 +1183,11 @@ SF_API sf_status_t sf_context_open(
   uint8_t exp_build[32];
   uint8_t exp_table[32];
   if (sf_is_zero32(config->expected_build_digest)) {
-    memcpy(exp_build, g_builtin_build_digest, 32U);
+    /* R2-01: Stream-hash the pinned worker binary before spawning (mirrors mt_native.mbt). */
+    sf_status_t hash_st = sf_file_sha256(config->worker_bin_path, exp_build);
+    if (hash_st != SF_OK) {
+      return hash_st;
+    }
   } else {
     memcpy(exp_build, config->expected_build_digest, 32U);
   }
@@ -1135,7 +1197,7 @@ SF_API sf_status_t sf_context_open(
     memcpy(exp_table, config->expected_table_digest, 32U);
   }
 
-  /* Spawn and authenticate the context's dedicated verify-only worker first. */
+  /* Spawn and verify the context's dedicated verify-only worker first. */
   sf_worker_t worker;
   sf_status_t st = sf_spawn_and_handshake_worker(
       config->worker_bin_path, 0U, 0, exp_build, exp_table, max_frame, deadline_ms, &worker);
@@ -1155,7 +1217,8 @@ SF_API sf_status_t sf_context_open(
         pthread_mutex_lock(&g_ctx_slots[i].state_mu);
         if (g_ctx_slots[i].state == want &&
             g_ctx_slots[i].in_flight == 0U &&
-            g_ctx_slots[i].open_pools == 0U) {
+            g_ctx_slots[i].open_pools == 0U &&
+            g_ctx_slots[i].worker.pid <= 0) {
           slot = &g_ctx_slots[i];
           slot_idx = i;
           slot_gen = g_next_gen++;
@@ -1206,7 +1269,9 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   ctx->state = SF_H_CLOSING;
   pthread_mutex_unlock(&ctx->state_mu);
 
-  /* Close any child pools still attached to this context so close never deadlocks. */
+  /* Close any child pools still attached to this context so close never deadlocks.
+   * Propagate any child-pool worker reap error out of sf_context_close (MED-02). */
+  sf_status_t child_err = SF_OK;
   for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
     sf_mt_pool_t *p = &g_pool_slots[i];
     int match = 0;
@@ -1218,7 +1283,10 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
     }
     pthread_mutex_unlock(&p->state_mu);
     if (match) {
-      (void)sf_pool_close_impl(p, pgen);
+      sf_status_t pst = sf_pool_close_impl(p, pgen);
+      if (pst != SF_OK && pst != SF_ERR_CLOSED && child_err == SF_OK) {
+        child_err = pst;
+      }
     }
   }
 
@@ -1236,7 +1304,8 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   pthread_mutex_lock(&ctx->state_mu);
   ctx->state = SF_H_CLOSED;
   pthread_mutex_unlock(&ctx->state_mu);
-  return reap_err == 0 ? SF_OK : SF_ERR_WORKER_FAULT;
+  if (reap_err != 0) return SF_ERR_WORKER_FAULT;
+  return child_err;
 }
 
 SF_API sf_status_t sf_capabilities(sf_context_t *ctx_handle, uint64_t *out_bits) {
@@ -1448,7 +1517,9 @@ SF_API sf_status_t sf_mt_pool_open(
       uint32_t want = (pass == 0U) ? SF_H_UNUSED : SF_H_CLOSED;
       for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
         pthread_mutex_lock(&g_pool_slots[i].state_mu);
-        if (g_pool_slots[i].state == want && g_pool_slots[i].in_flight == 0U) {
+        if (g_pool_slots[i].state == want &&
+            g_pool_slots[i].in_flight == 0U &&
+            !g_pool_slots[i].workers_alive) {
           pool = &g_pool_slots[i];
           pool_idx = i;
           pool_gen = g_next_gen++;
@@ -1517,8 +1588,10 @@ SF_API sf_status_t sf_mt_pool_open(
   pthread_mutex_unlock(&ctx->state_mu);
 
   if (!parent_live) {
-    (void)sf_kill_and_reap_workers(pool->workers, pool->workers_count, pool->pgid, 0);
-    pool->workers_alive = 0;
+    int reap_err = sf_kill_and_reap_workers(pool->workers, pool->workers_count, pool->pgid, 0);
+    if (reap_err == 0) {
+      pool->workers_alive = 0;
+    }
     close(pool->cancel_pipe[0]);
     close(pool->cancel_pipe[1]);
     pthread_mutex_lock(&pool->state_mu);
@@ -1529,7 +1602,7 @@ SF_API sf_status_t sf_mt_pool_open(
     pool->state = SF_H_CLOSED;
     pthread_mutex_unlock(&pool->state_mu);
     sf_ctx_release(ctx);
-    return SF_ERR_CLOSED;
+    return reap_err == 0 ? SF_ERR_CLOSED : SF_ERR_WORKER_FAULT;
   }
 
   /* Publish pool LIVE so any subsequent sf_context_close scan observes it. */
@@ -1544,9 +1617,9 @@ SF_API sf_status_t sf_mt_pool_open(
   pthread_mutex_unlock(&ctx->state_mu);
 
   if (raced_close) {
-    (void)sf_pool_close_impl(pool, pool_gen);
+    sf_status_t cst = sf_pool_close_impl(pool, pool_gen);
     sf_ctx_release(ctx);
-    return SF_ERR_CLOSED;
+    return (cst != SF_OK && cst != SF_ERR_CLOSED) ? cst : SF_ERR_CLOSED;
   }
 
   sf_ctx_release(ctx);
@@ -1659,11 +1732,9 @@ SF_API sf_status_t sf_mt_verify_batch(
     sf_verify_outcome_t *out_outcomes,
     size_t out_outcomes_cap,
     sf_mt_batch_receipt_t *out_receipt) {
-  /* Pre-fill valid caller outcome slots fail-closed before any early return (D3-04). */
-  if (out_outcomes != NULL && out_outcomes_cap > 0U && item_count > 0U) {
-    size_t prefill_n = item_count < out_outcomes_cap ? item_count : out_outcomes_cap;
-    if (prefill_n > SF_MAX_BATCH_ITEMS) prefill_n = SF_MAX_BATCH_ITEMS;
-    for (size_t i = 0U; i < prefill_n; i++) {
+  /* Pre-fill ALL caller outcome slots fail-closed before any early return (D3-04). */
+  if (out_outcomes != NULL && out_outcomes_cap > 0U) {
+    for (size_t i = 0U; i < out_outcomes_cap; i++) {
       out_outcomes[i] = SF_VERIFY_MALFORMED_INPUT;
     }
   }
@@ -1763,6 +1834,29 @@ SF_API sf_status_t sf_mt_verify_batch(
     pthread_mutex_unlock(&pool->batch_mu);
     sf_pool_release(pool);
     return SF_OK;
+  }
+
+  /* MED-02: If workers remain in unconfirmed faulted state (workers_alive == 1
+   * with closed fds from a prior waitpid error), retry reaping before allowing respawn. */
+  if (pool->workers_alive) {
+    for (uint32_t w = 0U; w < pool->workers_count; w++) {
+      if (pool->workers[w].fd < 0) {
+        int retry_reap = sf_kill_and_reap_workers(
+            pool->workers, pool->workers_count, pool->pgid, 0);
+        if (retry_reap != 0) {
+          pthread_mutex_lock(&pool->state_mu);
+          pool->active_batch_running = 0;
+          pthread_mutex_unlock(&pool->state_mu);
+          pthread_mutex_unlock(&pool->batch_mu);
+          for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
+          free(encoded_items); free(encoded_lens); free(item_ops);
+          sf_pool_release(pool);
+          return SF_ERR_WORKER_FAULT;
+        }
+        pool->workers_alive = 0;
+        break;
+      }
+    }
   }
 
   if (!pool->workers_alive) {
@@ -2041,10 +2135,15 @@ SF_API sf_status_t sf_mt_verify_batch(
     }
   }
 
-  /* On fault/timeout/cancel, confirm worker quiescence (kill + waitpid reap) BEFORE returning! */
+  /* On fault/timeout/cancel, confirm worker quiescence (kill + waitpid reap) BEFORE returning!
+   * MED-02: preserve workers_alive=1 and surface SF_ERR_WORKER_FAULT if waitpid fails. */
   if (st != SF_OK) {
-    sf_kill_and_reap_workers(pool->workers, pool->workers_count, pool->pgid, 0);
-    pool->workers_alive = 0;
+    int reap_err = sf_kill_and_reap_workers(pool->workers, pool->workers_count, pool->pgid, 0);
+    if (reap_err == 0) {
+      pool->workers_alive = 0;
+    } else {
+      st = SF_ERR_WORKER_FAULT;
+    }
     goto batch_cleanup;
   }
 
