@@ -307,8 +307,10 @@ int64_t ds_sql_open_nofollow_bound(
         close(probe_fd);
         return -1;
     }
-    uint32_t tok_uv = (rnd[0] & 0x7FFFFFFFU) | 1U;
-    uint32_t tok_app = (rnd[1] & 0x7FFFFFFFU) | 1U;
+    uint32_t tok_uv = rnd[0] & 0x7FFFFFFFU;
+    if (tok_uv == 0U) tok_uv = 1U;
+    uint32_t tok_app = rnd[1] & 0x7FFFFFFFU;
+    if (tok_app == 0U) tok_app = 1U;
     char pragma_sql[256];
     snprintf(
         pragma_sql,
