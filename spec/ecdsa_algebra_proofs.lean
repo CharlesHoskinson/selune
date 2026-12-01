@@ -139,17 +139,18 @@ def powModAux (p : Nat) (base : Nat) : Nat → Nat → Nat
   | 0, acc => acc % p
   | e + 1, acc => powModAux p base e ((acc * base) % p)
 
-/-- Modular exponentiation by repeated squaring (bounded by bit-length fuel). -/
+/-- Structurally-recursive modular exponentiation loop by repeated squaring. -/
+def fastPowLoop (p : Nat) : Nat → Nat → Nat → Nat → Nat
+  | 0, _, _, acc => acc % p
+  | f + 1, b, e, acc =>
+    if e == 0 then acc % p
+    else
+      let acc' := if e % 2 == 1 then (acc * b) % p else acc
+      fastPowLoop p f ((b * b) % p) (e / 2) acc'
+
+/-- Modular exponentiation by repeated squaring (unbounded bit-length fuel `Nat.log2 exp + 1`). -/
 def fastPow (p : Nat) (base : Nat) (exp : Nat) : Nat :=
-  let rec loop (fuel : Nat) (b e acc : Nat) : Nat :=
-    match fuel with
-    | 0 => acc % p
-    | f + 1 =>
-      if e == 0 then acc % p
-      else
-        let acc' := if e % 2 == 1 then (acc * b) % p else acc
-        loop f ((b * b) % p) (e / 2) acc'
-  loop 64 (base % p) exp (1 % p)
+  fastPowLoop p (Nat.log2 exp + 1) (base % p) exp (1 % p)
 
 def invFermat {p : Nat} (hp : 0 < p) (a : ZMod p) : ZMod p :=
   if a.val == 0 then ⟨0, hp⟩
@@ -529,14 +530,16 @@ def verifyPoint {F : Type u} {G : Type v}
   (z * s⁻¹) • basePt + (r * s⁻¹) • Q
 
 /-- **L1 (`ecdsa_sign_verify_correct`):**
-    Over any commutative field `F` and `ScalarModule F G`, if `d, k, r, s ≠ 0`,
-    `Q = d • G`, `R = k • G`, and `s = k⁻¹ * (z + r * d)`, then
-    `(z * s⁻¹) • G + (r * s⁻¹) • Q = R`. -/
+    Minimal-hypothesis algebraic soundness over any commutative field `F` and
+    `ScalarModule F G`: if `k ≠ 0`, `s ≠ 0`, `Q = d • G`, `R = k • G`, and
+    `s = k⁻¹ * (z + r * d)`, then `(z * s⁻¹) • G + (r * s⁻¹) • Q = R`.
+    (No dead `d ≠ 0` or `r ≠ 0` hypotheses; key binding requiring `r ≠ 0` is
+    proved separately in `ecdsa_key_binding_r_ne_zero`.) -/
 theorem ecdsa_sign_verify_correct
     {F : Type u} {G : Type v}
     [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [ScalarModule F G]
     (basePt Q R : G) (d k z r s : F)
-    (_hd : d ≠ 0) (hk : k ≠ 0) (_hr : r ≠ 0) (hs : s ≠ 0)
+    (hk : k ≠ 0) (hs : s ≠ 0)
     (hQ : Q = d • basePt)
     (hR : R = k • basePt)
     (hs_eq : s = k⁻¹ * (z + r * d)) :
@@ -546,6 +549,37 @@ theorem ecdsa_sign_verify_correct
     have hs_inv : s * s⁻¹ = 1 := Lean.Grind.Field.mul_inv_cancel hs
     grind
   rw [hQ, hR, ← ScalarModule.mul_smul, ← ScalarModule.add_smul, hscalar]
+
+/-- **L1 Key-Binding Theorem (`ecdsa_key_binding_r_ne_zero`):**
+    When `r ≠ 0` and `s ≠ 0`, two public keys `Q₁, Q₂` yielding the same
+    verification point under `(basePt, z, r, s)` must be equal (`Q₁ = Q₂`).
+    Complements `ecdsa_sign_verify_drop_r_key_independence`, proving `r ≠ 0`
+    is necessary and sufficient for public-key binding. -/
+theorem ecdsa_key_binding_r_ne_zero
+    {F : Type u} {G : Type v}
+    [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [ScalarModule F G]
+    (basePt Q1 Q2 : G) (z r s : F)
+    (hr : r ≠ 0) (hs : s ≠ 0)
+    (hEq : verifyPoint basePt Q1 z r s = verifyPoint basePt Q2 z r s) :
+    Q1 = Q2 := by
+  unfold verifyPoint at hEq
+  have hdiff : (r * s⁻¹) • Q1 = (r * s⁻¹) • Q2 := by
+    have h1 : (r * s⁻¹) • Q1 + (z * s⁻¹) • basePt = (r * s⁻¹) • Q2 + (z * s⁻¹) • basePt := by
+      rw [Lean.Grind.AddCommMonoid.add_comm ((r * s⁻¹) • Q1),
+          Lean.Grind.AddCommMonoid.add_comm ((r * s⁻¹) • Q2)]
+      exact hEq
+    exact ScalarModule.add_cancel_right h1
+  have hrs : r * s⁻¹ ≠ 0 := by
+    have hsi : s⁻¹ ≠ 0 := by
+      intro h; have := Lean.Grind.Field.mul_inv_cancel hs
+      rw [h] at this; exact (@Lean.Grind.Field.zero_ne_one F _) (by grind)
+    exact field_mul_ne_zero hr hsi
+  have hinv := Lean.Grind.Field.mul_inv_cancel hrs
+  have hscale := congrArg (fun P => (r * s⁻¹)⁻¹ • P) hdiff
+  rw [← ScalarModule.mul_smul, ← ScalarModule.mul_smul] at hscale
+  have hcomm : (r * s⁻¹)⁻¹ * (r * s⁻¹) = 1 := by grind
+  rw [hcomm, ScalarModule.one_smul, ScalarModule.one_smul] at hscale
+  exact hscale
 
 /-- **L1 Inhabited Concrete Witness (`n = 67`):**
     Uses the pinned `toy_f79_b7` vector (`d = 23, k = 10, z = 7, r = 26, s = 27` in `ZMod 67`). -/
@@ -566,8 +600,7 @@ theorem ecdsa_sign_verify_witness_n67 :
   · decide
   · decide
   · exact ecdsa_sign_verify_correct (1 : ZMod 67) 23 10 23 10 7 26 27
-      (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- **L1 Premise-Drop Refutation Witness (dropping `s ≠ 0`):**
     Uses the pinned `toy_f79_b7` `reachable_s_zero` vector (`d = 23, k = 10, z = 5, r = 26, s = 0`
@@ -583,6 +616,28 @@ theorem ecdsa_sign_verify_drop_s_ne_zero :
           by decide, by decide, by decide, by decide,
           by decide, by decide, by decide, by decide⟩
 
+/-- **L1 Premise-Drop Refutation Witness (dropping `hQ : Q = d • basePt`):**
+    Substituting a wrong public key `Q ≠ d • basePt` makes `verifyPoint` fail to recover `R`. -/
+theorem ecdsa_sign_verify_drop_hQ :
+    ∃ (basePt Q R : ZMod 67) (d k z r s : ZMod 67),
+      k ≠ 0 ∧ s ≠ 0 ∧ Q ≠ d • basePt ∧ R = k • basePt ∧
+      s = k⁻¹ * (z + r * d) ∧
+      (z * s⁻¹) • basePt + (r * s⁻¹) • Q ≠ R := by
+  refine ⟨(1 : ZMod 67), (42 : ZMod 67), (10 : ZMod 67),
+          (23 : ZMod 67), (10 : ZMod 67), (7 : ZMod 67), (26 : ZMod 67), (27 : ZMod 67),
+          by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- **L1 Premise-Drop Refutation Witness (dropping `hs_eq : s = k⁻¹ * (z + r * d)`):**
+    Tampering with `s` (`s = 28 ≠ 27`) makes `verifyPoint` fail to recover `R`. -/
+theorem ecdsa_sign_verify_drop_hs_eq :
+    ∃ (basePt Q R : ZMod 67) (d k z r s : ZMod 67),
+      k ≠ 0 ∧ s ≠ 0 ∧ Q = d • basePt ∧ R = k • basePt ∧
+      s ≠ k⁻¹ * (z + r * d) ∧
+      (z * s⁻¹) • basePt + (r * s⁻¹) • Q ≠ R := by
+  refine ⟨(1 : ZMod 67), (23 : ZMod 67), (10 : ZMod 67),
+          (23 : ZMod 67), (10 : ZMod 67), (7 : ZMod 67), (26 : ZMod 67), (28 : ZMod 67),
+          by decide, by decide, by decide, by decide, by decide, by decide⟩
+
 /-- **L1 Premise-Drop Refutation Witness (dropping `r ≠ 0` breaks key binding):**
     When `r = 0`, the verification point ignores `Q` completely, so two distinct
     public keys `Q₁ ≠ Q₂` satisfy the exact same verification point equation. -/
@@ -595,6 +650,63 @@ theorem ecdsa_sign_verify_drop_r_key_independence :
   refine ⟨(1 : ZMod 67), (23 : ZMod 67), (42 : ZMod 67), (10 : ZMod 67),
           (10 : ZMod 67), (7 : ZMod 67), (61 : ZMod 67),
           by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- **Bone 5 — ECDSA Nonce-Reuse Key Extraction (`nonce_reuse_extracts_key`):**
+    Over any scalar field `F`, if two signatures `(r, s₁)` and `(r, s₂)` with
+    `s₁ ≠ s₂` are produced for digests `z₁, z₂` using the SAME non-zero nonce `k`
+    and non-zero `r`, then `z₁ ≠ z₂`, the nonce is uniquely recovered as
+    `k = (z₁ - z₂) * (s₁ - s₂)⁻¹`, and the secret signing key `d` is uniquely
+    recovered as both `d = (s₁ * k - z₁) * r⁻¹` and
+    `d = (s₂ * z₁ - s₁ * z₂) * (r * (s₁ - s₂))⁻¹`. -/
+theorem nonce_reuse_extracts_key
+    {F : Type u} [Lean.Grind.Field F]
+    (d k z1 z2 r s1 s2 : F)
+    (hk : k ≠ 0) (hr : r ≠ 0) (hs_ne : s1 ≠ s2)
+    (hs1 : s1 = k⁻¹ * (z1 + r * d))
+    (hs2 : s2 = k⁻¹ * (z2 + r * d)) :
+    z1 ≠ z2 ∧
+    k = (z1 - z2) * (s1 - s2)⁻¹ ∧
+    d = (s1 * ((z1 - z2) * (s1 - s2)⁻¹) - z1) * r⁻¹ ∧
+    d = (s2 * z1 - s1 * z2) * (r * (s1 - s2))⁻¹ := by
+  have hk_inv : k * k⁻¹ = 1 := Lean.Grind.Field.mul_inv_cancel hk
+  have hr_inv : r * r⁻¹ = 1 := Lean.Grind.Field.mul_inv_cancel hr
+  have hds : s1 - s2 ≠ 0 := by intro h; exact hs_ne (by grind)
+  have hds_inv : (s1 - s2) * (s1 - s2)⁻¹ = 1 := Lean.Grind.Field.mul_inv_cancel hds
+  have hrds : r * (s1 - s2) ≠ 0 := field_mul_ne_zero hr hds
+  have hrds_inv : (r * (s1 - s2)) * (r * (s1 - s2))⁻¹ = 1 :=
+    Lean.Grind.Field.mul_inv_cancel hrds
+  have hz_ne : z1 ≠ z2 := by
+    intro h; rw [h] at hs1; exact hs_ne (hs1.trans hs2.symm)
+  have hk_rec : k = (z1 - z2) * (s1 - s2)⁻¹ := by grind
+  have hd_rec1 : d = (s1 * ((z1 - z2) * (s1 - s2)⁻¹) - z1) * r⁻¹ := by
+    rw [← hk_rec]; grind
+  have hd_rec2 : d = (s2 * z1 - s1 * z2) * (r * (s1 - s2))⁻¹ := by grind
+  exact ⟨hz_ne, hk_rec, hd_rec1, hd_rec2⟩
+
+/-- Concrete inhabited witness for `nonce_reuse_extracts_key` over `ZMod 67`:
+    `d = 23, k = 10, r = 26, z₁ = 7 → s₁ = 27, z₂ = 19 → s₂ = 55` recovers `k = 10` and `d = 23`. -/
+theorem nonce_reuse_extracts_key_witness_n67 :
+    ∃ (d k z1 z2 r s1 s2 : ZMod 67),
+      k ≠ 0 ∧ r ≠ 0 ∧ s1 ≠ s2 ∧
+      s1 = k⁻¹ * (z1 + r * d) ∧ s2 = k⁻¹ * (z2 + r * d) ∧
+      k = (z1 - z2) * (s1 - s2)⁻¹ ∧
+      d = (s1 * k - z1) * r⁻¹ ∧
+      d = (s2 * z1 - s1 * z2) * (r * (s1 - s2))⁻¹ := by
+  -- z2 = 19: 19 + 26*23 = 19 + 598 = 617 ≡ 14 (mod 67); 10⁻¹ = 47; 47 * 14 = 658 ≡ 55 (mod 67)
+  refine ⟨(23 : ZMod 67), (10 : ZMod 67), (7 : ZMod 67), (19 : ZMod 67),
+          (26 : ZMod 67), (27 : ZMod 67), (55 : ZMod 67),
+          by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Premise-drop refutation for `nonce_reuse_extracts_key` (dropping `r ≠ 0` prevents key recovery). -/
+theorem nonce_reuse_drop_r_ne_zero :
+    ∃ (d1 d2 k z1 z2 s1 s2 : ZMod 67),
+      d1 ≠ d2 ∧ k ≠ 0 ∧ s1 ≠ s2 ∧
+      s1 = k⁻¹ * (z1 + 0 * d1) ∧ s2 = k⁻¹ * (z2 + 0 * d1) ∧
+      s1 = k⁻¹ * (z1 + 0 * d2) ∧ s2 = k⁻¹ * (z2 + 0 * d2) := by
+  -- k = 10, k⁻¹ = 47, z1 = 7 -> s1 = 61, z2 = 19 -> s2 = 47*19 = 893 ≡ 22 (mod 67)
+  refine ⟨(23 : ZMod 67), (42 : ZMod 67), (10 : ZMod 67), (7 : ZMod 67), (19 : ZMod 67),
+          (61 : ZMod 67), (22 : ZMod 67),
+          by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-! ==========================================================================
     Section 3: L2 — ECDSA Algebraic Malleability & Strict Low-S Exclusivity
@@ -692,6 +804,229 @@ theorem strict_low_s_witness_n67 :
     ¬ StrictLowS 67 47 ∧ StrictLowS 67 (67 - 47) ∧ normalizeLowS 67 47 = 20 := by
   unfold StrictLowS normalizeLowS
   decide
+
+/-- **C11 — Abstract Curve-Group ECDSA Sign-Then-Verify (`ecdsa_sign_then_verify_curve_group`):**
+    Over ANY scalar field `F`, ANY curve group `G` (`AddCommGroup G`, `ScalarModule F G`),
+    and ANY negation-invariant x-coordinate map `xCoord : G → X` (`xCoord (-P) = xCoord P`),
+    signing with `Q = d • basePt`, `R = k • basePt ≠ 0`, `r = redX (xCoord R) ≠ 0`,
+    and `s = k⁻¹ * (z + r * d) ≠ 0` satisfies BOTH `ecdsaVerifyEq ... r s` and its
+    malleable twin `ecdsaVerifyEq ... r (-s)`. -/
+theorem ecdsa_sign_then_verify_curve_group
+    {F : Type u} {G : Type v} {X : Type w}
+    [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [ScalarModule F G]
+    (xCoord : G → X) (hx_neg : ∀ P : G, xCoord (-P) = xCoord P)
+    (redX : X → F) (basePt Q R : G) (d k z r s : F)
+    (hk : k ≠ 0) (hr : r ≠ 0) (hs : s ≠ 0)
+    (hQ : Q = d • basePt) (hR : R = k • basePt)
+    (hR_nz : R ≠ 0) (hr_eq : r = redX (xCoord R))
+    (hs_eq : s = k⁻¹ * (z + r * d)) :
+    ecdsaVerifyEq xCoord redX basePt Q z r s ∧
+    ecdsaVerifyEq xCoord redX basePt Q z r (-s) := by
+  have hvp : verifyPoint basePt Q z r s = R :=
+    ecdsa_sign_verify_correct basePt Q R d k z r s hk hs hQ hR hs_eq
+  have hver : ecdsaVerifyEq xCoord redX basePt Q z r s := by
+    unfold ecdsaVerifyEq
+    dsimp only
+    rw [hvp]
+    exact ⟨hr, hs, hR_nz, hr_eq.symm⟩
+  exact ⟨hver, (ecdsa_malleability_equiv xCoord hx_neg redX basePt Q z r s hs).mp hver⟩
+
+/-- **L1/Verify Drop Witness (dropping `k ≠ 0` collapses `R = 0` and `s = 0`):**
+    When `k = 0`, `R = 0 • basePt = 0` and `s = 0⁻¹ * (z + r * d) = 0`, making
+    `ecdsaVerifyEq` strictly false for any `(xCoord, redX)`. -/
+theorem ecdsa_sign_verify_drop_k_ne_zero
+    {F : Type u} {G : Type v} {X : Type w}
+    [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [ScalarModule F G]
+    (xCoord : G → X) (redX : X → F)
+    (basePt Q : G) (d z r : F) :
+    let R : G := (0 : F) • basePt
+    let s : F := (0 : F)⁻¹ * (z + r * d)
+    R = 0 ∧ s = 0 ∧ ¬ ecdsaVerifyEq xCoord redX basePt Q z r s := by
+  intro R s
+  have hR : R = 0 := ScalarModule.zero_smul basePt
+  have h0inv : (0 : F)⁻¹ = 0 := Lean.Grind.Field.inv_zero
+  have hs0 : s = 0 := by dsimp only [s]; rw [h0inv]; grind
+  refine ⟨hR, hs0, ?_⟩
+  unfold ecdsaVerifyEq
+  rintro ⟨_, hs_nz, _⟩
+  exact hs_nz hs0
+
+/-- **L2a Premise-Drop Refutation Witness (dropping `hx_neg : ∀ P, xCoord (-P) = xCoord P`):**
+    With a non-even x-coordinate map (`xCoord := id` on `ZMod 67`), `ecdsaVerifyEq` holds
+    for `(r, s)` with `r = 10, s = 17` while FAILING for `(r, -s)`. -/
+theorem ecdsa_malleability_drop_hx_neg :
+    ∃ (basePt Q : ZMod 67) (z r s : ZMod 67),
+      s ≠ 0 ∧
+      ¬ (∀ P : ZMod 67, (id : ZMod 67 → ZMod 67) (-P) = id P) ∧
+      ecdsaVerifyEq (id : ZMod 67 → ZMod 67) id basePt Q z r s ∧
+      ¬ ecdsaVerifyEq (id : ZMod 67 → ZMod 67) id basePt Q z r (-s) := by
+  -- basePt = 1, Q = 23, d = 23, k = 10, R = 10 -> r = id(10) = 10, z = 7
+  -- s = 10⁻¹ * (7 + 10*23) = 47 * 237 = 47 * 36 = 1692 ≡ 17 (mod 67)
+  refine ⟨(1 : ZMod 67), (23 : ZMod 67), (7 : ZMod 67), (10 : ZMod 67), (17 : ZMod 67),
+          by decide, ?_, ?_, ?_⟩
+  · intro h; have h1 := h (1 : ZMod 67); revert h1; decide
+  · unfold ecdsaVerifyEq verifyPoint; dsimp only [id]; decide
+  · unfold ecdsaVerifyEq verifyPoint; dsimp only [id]; decide
+
+/-- **L2a/Verify Drop Witness (dropping `s ≠ 0` fails `ecdsaVerifyEq`):** -/
+theorem ecdsa_verify_eq_drop_s_ne_zero
+    {F : Type u} {G : Type v} {X : Type w}
+    [Lean.Grind.Field F] [Lean.Grind.AddCommGroup G] [ScalarModule F G]
+    (xCoord : G → X) (redX : X → F) (basePt Q : G) (z r : F) :
+    ¬ ecdsaVerifyEq xCoord redX basePt Q z r 0 := by
+  unfold ecdsaVerifyEq
+  rintro ⟨_, h0, _⟩
+  exact h0 rfl
+
+/-- **L2b Premise-Drop Refutation Witnesses (dropping `n % 2 = 1`, `1 ≤ s`, or `s < n`):** -/
+theorem strict_low_s_drop_odd_n :
+    3 ≤ 4 ∧ 4 % 2 ≠ 1 ∧ 1 ≤ 2 ∧ 2 < 4 ∧
+    ¬ ((StrictLowS 4 2 ∧ ¬ StrictLowS 4 (4 - 2)) ∨
+       (¬ StrictLowS 4 2 ∧ StrictLowS 4 (4 - 2))) := by
+  unfold StrictLowS; decide
+
+theorem strict_low_s_drop_s_lo :
+    3 ≤ 67 ∧ 67 % 2 = 1 ∧ ¬ (1 ≤ 0) ∧ 0 < 67 ∧
+    ¬ ((StrictLowS 67 0 ∧ ¬ StrictLowS 67 (67 - 0)) ∨
+       (¬ StrictLowS 67 0 ∧ StrictLowS 67 (67 - 0))) := by
+  unfold StrictLowS; decide
+
+theorem strict_low_s_drop_s_hi :
+    3 ≤ 67 ∧ 67 % 2 = 1 ∧ 1 ≤ 67 ∧ ¬ (67 < 67) ∧
+    ¬ ((StrictLowS 67 67 ∧ ¬ StrictLowS 67 (67 - 67)) ∨
+       (¬ StrictLowS 67 67 ∧ StrictLowS 67 (67 - 67))) := by
+  unfold StrictLowS; decide
+
+/-! ### Bone 4 — Low-S Algebraic Laws & `Nat` ↔ `ZMod n` Bridge (`C11`) -/
+
+/-- Unifies `normalizeLowS` (`(n - 1) / 2`) with `floor(n / 2)` for every odd `n ≥ 3`. -/
+theorem normalizeLowS_eq_div2 (n s : Nat) (hn_odd : n % 2 = 1) :
+    normalizeLowS n s = if s ≤ n / 2 then s else n - s := by
+  unfold normalizeLowS
+  have h : (n - 1) / 2 = n / 2 := by omega
+  rw [h]
+
+/-- **Bone 4 Idempotence (`lowS (lowS s) = lowS s`):**
+    For any odd `n ≥ 3` and `1 ≤ s < n`, `normalizeLowS` is idempotent. -/
+theorem normalizeLowS_idempotent (n s : Nat)
+    (hn_ge : 3 ≤ n) (hn_odd : n % 2 = 1) (hs_lo : 1 ≤ s) (hs_hi : s < n) :
+    normalizeLowS n (normalizeLowS n s) = normalizeLowS n s := by
+  unfold normalizeLowS
+  split <;> (try split) <;> omega
+
+/-- **Bone 4 Orbit Invariance (`Nat` form: `lowS (n - s) = lowS s`):**
+    For any odd `n ≥ 3` and `1 ≤ s < n`, `normalizeLowS` is invariant under `s ↦ n - s`. -/
+theorem normalizeLowS_orbit_inv (n s : Nat)
+    (hn_ge : 3 ≤ n) (hn_odd : n % 2 = 1) (hs_lo : 1 ≤ s) (hs_hi : s < n) :
+    normalizeLowS n (n - s) = normalizeLowS n s := by
+  unfold normalizeLowS
+  split <;> (try split) <;> omega
+
+/-- **Bone 4 Section Law (`q ∘ j = id_Q`):**
+    Any `s` already satisfying `StrictLowS n s` is fixed by `normalizeLowS`. -/
+theorem normalizeLowS_section_retraction (n s : Nat) (hlow : StrictLowS n s) :
+    normalizeLowS n s = s := by
+  unfold normalizeLowS StrictLowS at *
+  simp [hlow.2]
+
+/-- **Bone 4 `Nat` ↔ `ZMod n` Negation Bridge (`zmod_nat_sub_eq_neg`):**
+    For any `n ≥ 2` and `1 ≤ s < n`, natural-number subtraction `n - s` embeds into
+    `ZMod n` as exact additive negation `-(s : ZMod n)` (connecting L2b `Nat` laws
+    directly to L2a `ecdsa_malleability_equiv` over `ZMod n`). -/
+theorem zmod_nat_sub_eq_neg (n s : Nat) (hn2 : 2 ≤ n) (hs_hi : s < n) :
+    letI : Lean.Grind.CommRing (ZMod n) := ZMod.mkCommRing n hn2
+    ZMod.ofNat' n (by omega) (n - s) = -(ZMod.ofNat' n (by omega) s) := by
+  letI : Lean.Grind.CommRing (ZMod n) := ZMod.mkCommRing n hn2
+  apply ZMod.ext
+  change (n - s) % n = (n - (s % n) % n) % n
+  have h1 : s % n = s := Nat.mod_eq_of_lt hs_hi
+  rw [h1, h1]
+
+/-- Canonical low-S normalization lifted to `ZMod n`. -/
+def lowSZMod (n : Nat) (hn : 0 < n) (s : ZMod n) : ZMod n :=
+  ZMod.ofNat' n hn (normalizeLowS n s.val)
+
+/-- **Bone 4 `ZMod n` Low-S Quotient & Section Laws (`lowSZMod_algebraic_laws`):**
+    For any odd `n ≥ 3` and any non-zero `s : ZMod n` (under `ZMod.mkCommRing n`),
+    1. Idempotence: `lowSZMod (lowSZMod s) = lowSZMod s`;
+    2. Orbit invariance: `lowSZMod (-s) = lowSZMod s`;
+    3. Orbit membership: `lowSZMod s = s ∨ lowSZMod s = -s`;
+    4. Range: `StrictLowS n (lowSZMod s).val`. -/
+theorem lowSZMod_algebraic_laws (n : Nat) (hn_ge : 3 ≤ n) (hn_odd : n % 2 = 1) (s : ZMod n)
+    (hs_nz : s.val ≠ 0) :
+    let hn2 : 2 ≤ n := by omega
+    let hn : 0 < n := by omega
+    letI : Lean.Grind.CommRing (ZMod n) := ZMod.mkCommRing n hn2
+    lowSZMod n hn (lowSZMod n hn s) = lowSZMod n hn s ∧
+    lowSZMod n hn (-s) = lowSZMod n hn s ∧
+    (lowSZMod n hn s = s ∨ lowSZMod n hn s = -s) ∧
+    StrictLowS n (lowSZMod n hn s).val := by
+  intro hn2 hn
+  letI : Lean.Grind.CommRing (ZMod n) := ZMod.mkCommRing n hn2
+  have hs_lo : 1 ≤ s.val := by omega
+  have hs_hi : s.val < n := s.isLt
+  have hnorm_lt : normalizeLowS n s.val < n := by
+    unfold normalizeLowS; split <;> omega
+  have hlow_val : (lowSZMod n hn s).val = normalizeLowS n s.val := by
+    change normalizeLowS n s.val % n = normalizeLowS n s.val
+    exact Nat.mod_eq_of_lt hnorm_lt
+  have hneg_val : (-s).val = n - s.val := by
+    change (n - s.val % n) % n = n - s.val
+    rw [Nat.mod_eq_of_lt hs_hi, Nat.mod_eq_of_lt (by omega)]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · apply ZMod.ext
+    change normalizeLowS n (lowSZMod n hn s).val % n = normalizeLowS n s.val % n
+    rw [hlow_val, normalizeLowS_idempotent n s.val hn_ge hn_odd hs_lo hs_hi]
+  · apply ZMod.ext
+    change normalizeLowS n (-s).val % n = normalizeLowS n s.val % n
+    rw [hneg_val, normalizeLowS_orbit_inv n s.val hn_ge hn_odd hs_lo hs_hi]
+  · by_cases hle : s.val ≤ (n - 1) / 2
+    · left
+      apply ZMod.ext
+      rw [hlow_val]
+      unfold normalizeLowS; simp [hle]
+    · right
+      apply ZMod.ext
+      rw [hlow_val, hneg_val]
+      unfold normalizeLowS; simp [hle]
+  · rw [hlow_val]
+    exact normalizeLowS_satisfies_strict_low_s n s.val hn_ge hn_odd hs_lo hs_hi
+
+/-- **L2a + L2b End-to-End Bridge (`ecdsa_verify_lowSZMod_equiv`):**
+    Over any prime-order `ZMod n` field (`n ≥ 3` odd, `ZMod.mkFieldOfPrime` or `ZMod.mkField`)
+    and `ScalarModule (ZMod n) G` with `hx_neg`, normalizing `s` via `lowSZMod` preserves
+    `ecdsaVerifyEq` identically. -/
+theorem ecdsa_verify_lowSZMod_equiv
+    {n : Nat} {G : Type v} {X : Type w}
+    (hn_ge : 3 ≤ n) (hn_odd : n % 2 = 1)
+    [instF : Lean.Grind.Field (ZMod n)]
+    (hRing : instF.toCommRing = ZMod.mkCommRing n (by omega))
+    [Lean.Grind.AddCommGroup G] [ScalarModule (ZMod n) G]
+    (xCoord : G → X) (hx_neg : ∀ P : G, xCoord (-P) = xCoord P)
+    (redX : X → ZMod n) (basePt Q : G) (z r s : ZMod n) (hs : s ≠ 0) :
+    ecdsaVerifyEq xCoord redX basePt Q z r s ↔
+    ecdsaVerifyEq xCoord redX basePt Q z r (lowSZMod n (by omega) s) := by
+  have hneg_eq : (-s) = ZMod.neg (by omega) s := by
+    have h1 : @Neg.neg (ZMod n) instF.toNeg s =
+              @Neg.neg (ZMod n) (ZMod.mkCommRing n (by omega)).toNeg s := by
+      rw [← hRing]
+    exact h1
+  have hs_nz : s.val ≠ 0 := by
+    intro h0; apply hs; apply ZMod.ext
+    have hzero : (0 : ZMod n).val = 0 := by
+      have hz : (0 : ZMod n) =
+          @OfNat.ofNat (ZMod n) 0 ((ZMod.mkCommRing n (by omega)).toRing.toSemiring.ofNat 0) := by
+        change @OfNat.ofNat (ZMod n) 0 (instF.toCommRing.toRing.toSemiring.ofNat 0) = _
+        rw [hRing]
+      rw [hz]; change 0 % n = 0; exact Nat.zero_mod n
+    rw [h0, hzero]
+  have hlaws := lowSZMod_algebraic_laws n hn_ge hn_odd s hs_nz
+  rcases hlaws.2.2.1 with hsame | hflip
+  · rw [hsame]
+  · have hflip' : lowSZMod n (by omega) s = -s := by
+      rw [hneg_eq]; exact hflip
+    rw [hflip']
+    exact ecdsa_malleability_equiv xCoord hx_neg redX basePt Q z r s hs
 
 /-! ==========================================================================
     Section 4: L3 — Complete Homogeneous Projective Elliptic Curve Formulas
@@ -4123,5 +4458,957 @@ theorem p256_generator_witness :
          hBundle.2.2.2.2.1 G_p256 hG,
          hBundle.2.1 G_p256 hG,
          rcbAlg5MixedAdd_eq_add p256_b G_p256 G_p256 rfl⟩
+
+/-! ==========================================================================
+    Section 7: MoonBit Transcriptions (`B4`), `mutAdd` Negative Control (`C3`),
+    L3 Drop Witnesses, Real `E(F_79)` Curve-Group ECDSA (`C11`), Real-Prime
+    `invFermat` (`C10`), and Full Domain-Constant Limb Verification (`B4`)
+    ========================================================================== -/
+
+/-! ### 7.1 Shipped MoonBit RCB Transcriptions & Kernel Equality Theorems (`B4`) -/
+
+/-- Exact transcription of `libs/crypto_curve/p256.mbt:315-350` (`ProjectivePointP256::add`),
+    which implements the RCB Theorem-1 general formula specialized at `a = -3` with `b3 = 3*b`. -/
+def mbt_p256_rcb_add {F : Type u} [Lean.Grind.CommRing F] (b : F) (P Q : ProjPt F) : ProjPt F :=
+  let b3 := 3 * b
+  let t0 := P.X * Q.X
+  let t1 := P.Y * Q.Y
+  let t2 := P.Z * Q.Z
+  let t3 := (P.X + P.Y) * (Q.X + Q.Y) - (t0 + t1)
+  let t4 := (P.Y + P.Z) * (Q.Y + Q.Z) - (t1 + t2)
+  let u := (P.X + P.Z) * (Q.X + Q.Z) - (t0 + t2)
+  let s := 3 * u - b3 * t2
+  let plus_term := t1 - s
+  let minus_term := t1 + s
+  let p_term := b3 * u - 3 * (t0 + 3 * t2)
+  let q_term := 3 * (t0 - t2)
+  ⟨t3 * minus_term - t4 * p_term,
+   plus_term * minus_term + q_term * p_term,
+   t4 * plus_term + t3 * q_term⟩
+
+/-- Exact transcription of `libs/crypto_curve/p256.mbt:356-383` (`ProjectivePointP256::add_mixed`)
+    and `libs/crypto_curve/fast_p256.mbt:689-758` (`p256_rcb_add_mixed_ct`). -/
+def mbt_p256_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
+    (b : F) (P : ProjPt F) (x2 y2 : F) : ProjPt F :=
+  let b3 := 3 * b
+  let t0 := P.X * x2
+  let t1 := P.Y * y2
+  let t3 := (P.X + P.Y) * (x2 + y2) - (t0 + t1)
+  let t4 := P.Y + y2 * P.Z
+  let u := P.X + x2 * P.Z
+  let s := 3 * u - b3 * P.Z
+  let plus_term := t1 - s
+  let minus_term := t1 + s
+  let p_term := b3 * u - 3 * (t0 + 3 * P.Z)
+  let q_term := 3 * (t0 - P.Z)
+  ⟨t3 * minus_term - t4 * p_term,
+   plus_term * minus_term + q_term * p_term,
+   t4 * plus_term + t3 * q_term⟩
+
+/-- Exact transcription of `libs/crypto_curve/p256.mbt:388-419` (`ProjectivePointP256::double`)
+    and `libs/crypto_curve/fast_p256.mbt:623-684` (`p256_rcb_dbl_ct`). -/
+def mbt_p256_rcb_double {F : Type u} [Lean.Grind.CommRing F] (b : F) (P : ProjPt F) : ProjPt F :=
+  let b3 := 3 * b
+  let t0 := P.X * P.X
+  let t1 := P.Y * P.Y
+  let t2 := P.Z * P.Z
+  let t3 := 2 * (P.X * P.Y)
+  let u := 2 * (P.X * P.Z)
+  let t4 := 2 * (P.Y * P.Z)
+  let s := 3 * u - b3 * t2
+  let plus_term := t1 - s
+  let minus_term := t1 + s
+  let p_term := b3 * u - 3 * (t0 + 3 * t2)
+  let q_term := 3 * (t0 - t2)
+  ⟨t3 * minus_term - t4 * p_term,
+   plus_term * minus_term + q_term * p_term,
+   4 * t1 * t4⟩
+
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:315-361`
+    (`ProjectivePointSecp256k1::add`), `b3 = 21 = 3 * 7`. -/
+def mbt_secp_rcb_add {F : Type u} [Lean.Grind.CommRing F] (P Q : ProjPt F) : ProjPt F :=
+  let b3 : F := 21
+  let t0 := P.X * Q.X
+  let t1 := P.Y * Q.Y
+  let t2 := P.Z * Q.Z
+  let t3 := (P.X + P.Y) * (Q.X + Q.Y) - (t0 + t1)
+  let t4 := (P.Y + P.Z) * (Q.Y + Q.Z) - (t1 + t2)
+  let y3 := (P.X + P.Z) * (Q.X + Q.Z) - (t0 + t2)
+  let t0 := (t0 + t0) + t0
+  let t2 := b3 * t2
+  let z3 := t1 + t2
+  let t1 := t1 - t2
+  let y3 := b3 * y3
+  let x3 := t4 * y3
+  let t2 := t3 * t1
+  let x3 := t2 - x3
+  let y3 := y3 * t0
+  let t1 := t1 * z3
+  let y3 := t1 + y3
+  let t0 := t0 * t3
+  let z3 := z3 * t4
+  ⟨x3, y3, z3 + t0⟩
+
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:367-405`
+    (`ProjectivePointSecp256k1::add_mixed`) and `libs/crypto_curve/fast_secp256k1.mbt:927-972`
+    (`secp_rcb_add_mixed_ct`), with hard-wired `b3 = 21 = 3 * 7`. -/
+def mbt_secp_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
+    (P : ProjPt F) (x2 y2 : F) : ProjPt F :=
+  let t0 := P.X * x2
+  let t1 := P.Y * y2
+  let t3 := (x2 + y2) * (P.X + P.Y)
+  let t4 := t0 + t1
+  let t3 := t3 - t4
+  let t4 := y2 * P.Z + P.Y
+  let y3 := x2 * P.Z + P.X
+  let t0 := 3 * t0
+  let t2 := 21 * P.Z
+  let z3 := t1 + t2
+  let t1 := t1 - t2
+  let y3 := 21 * y3
+  let x3 := t4 * y3
+  let t2 := t3 * t1
+  let ox := t2 - x3
+  let y3 := y3 * t0
+  let t1 := t1 * z3
+  let oy := t1 + y3
+  let t0 := t0 * t3
+  let z3 := z3 * t4
+  ⟨ox, oy, z3 + t0⟩
+
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:410-437`
+    (`ProjectivePointSecp256k1::double`) and `libs/crypto_curve/fast_secp256k1.mbt:892-922`
+    (`secp_rcb_dbl_ct`), with hard-wired `b3 = 21 = 3 * 7`. -/
+def mbt_secp_rcb_double {F : Type u} [Lean.Grind.CommRing F] (P : ProjPt F) : ProjPt F :=
+  let t0 := P.Y * P.Y
+  let z3 := 8 * t0
+  let t1 := P.Y * P.Z
+  let t2 := 21 * (P.Z * P.Z)
+  let x3 := t2 * z3
+  let y3 := t0 + t2
+  let z3 := t1 * z3
+  let t2 := 3 * t2
+  let t0 := t0 - t2
+  let y3 := t0 * y3
+  let y3 := x3 + y3
+  let t1 := P.X * P.Y
+  let x3 := t0 * t1
+  ⟨2 * x3, y3, z3⟩
+
+/-- **B4 Link (`mbt_p256_rcb_add_eq_alg4`):**
+    Shipped `ProjectivePointP256::add` (`p256.mbt:315-350`) is identically equal as a
+    polynomial map over any `CommRing` to the proved `rcbAlg4Add`. -/
+theorem mbt_p256_rcb_add_eq_alg4 {F : Type u} [Lean.Grind.CommRing F] (b : F) (P Q : ProjPt F) :
+    mbt_p256_rcb_add b P Q = rcbAlg4Add b P Q := by
+  rw [rcbAlg4Add_eq_gen]; unfold mbt_p256_rcb_add rcbGenAdd; dsimp only; congr 1 <;> grind
+
+/-- **B4 Link (`mbt_p256_rcb_add_mixed_eq_alg5`):**
+    Shipped `ProjectivePointP256::add_mixed` (`p256.mbt:356-383`) and
+    `p256_rcb_add_mixed_ct` (`fast_p256.mbt:689-758`) equal `rcbAlg5MixedAdd` identically. -/
+theorem mbt_p256_rcb_add_mixed_eq_alg5 {F : Type u} [Lean.Grind.CommRing F]
+    (b : F) (P : ProjPt F) (x2 y2 : F) :
+    mbt_p256_rcb_add_mixed b P x2 y2 = rcbAlg5MixedAdd b P x2 y2 := by
+  unfold mbt_p256_rcb_add_mixed rcbAlg5MixedAdd; dsimp only; congr 1 <;> grind
+
+/-- **B4 Link (`mbt_p256_rcb_double_eq_alg6`):**
+    Shipped `ProjectivePointP256::double` (`p256.mbt:388-419`) and
+    `p256_rcb_dbl_ct` (`fast_p256.mbt:623-684`) equal `rcbAlg6Double` identically. -/
+theorem mbt_p256_rcb_double_eq_alg6 {F : Type u} [Lean.Grind.CommRing F] (b : F) (P : ProjPt F) :
+    mbt_p256_rcb_double b P = rcbAlg6Double b P := by
+  unfold mbt_p256_rcb_double rcbAlg6Double; dsimp only; congr 1 <;> grind
+
+/-- **B4 Link (`mbt_secp_rcb_add_eq_alg7`):**
+    Shipped `ProjectivePointSecp256k1::add` (`secp256k1.mbt:315-361`) equals `rcbAlg7Add 7`. -/
+theorem mbt_secp_rcb_add_eq_alg7 {F : Type u} [Lean.Grind.CommRing F] (P Q : ProjPt F) :
+    mbt_secp_rcb_add P Q = rcbAlg7Add 7 P Q := by
+  unfold mbt_secp_rcb_add rcbAlg7Add; dsimp only; congr 1 <;> grind
+
+/-- **B4 Link (`mbt_secp_rcb_add_mixed_eq_alg8`):**
+    Shipped `ProjectivePointSecp256k1::add_mixed` (`secp256k1.mbt:367-405`) and
+    `secp_rcb_add_mixed_ct` (`fast_secp256k1.mbt:927-972`) equal `rcbAlg8MixedAdd 7`. -/
+theorem mbt_secp_rcb_add_mixed_eq_alg8 {F : Type u} [Lean.Grind.CommRing F]
+    (P : ProjPt F) (x2 y2 : F) :
+    mbt_secp_rcb_add_mixed P x2 y2 = rcbAlg8MixedAdd 7 P x2 y2 := by
+  unfold mbt_secp_rcb_add_mixed rcbAlg8MixedAdd; dsimp only; congr 1 <;> grind
+
+/-- **B4 Link (`mbt_secp_rcb_double_eq_alg9`):**
+    Shipped `ProjectivePointSecp256k1::double` (`secp256k1.mbt:410-437`) and
+    `secp_rcb_dbl_ct` (`fast_secp256k1.mbt:892-922`) equal `rcbAlg9Double 7`. -/
+theorem mbt_secp_rcb_double_eq_alg9 {F : Type u} [Lean.Grind.CommRing F] (P : ProjPt F) :
+    mbt_secp_rcb_double P = rcbAlg9Double 7 P := by
+  unfold mbt_secp_rcb_double rcbAlg9Double; dsimp only; congr 1 <;> grind
+
+/-! ### 7.2 `C3` Negative Control: Degenerate Zero-Map Mutant `mutAdd` Killed by `onCurveProj` -/
+
+open Classical in
+/-- Lane-04 degenerate zero-map mutant: returns the forbidden origin `(0, 0, 0)` on every
+    pair of finite points with distinct affine x-coordinates, and delegates to `rcbGenAdd`
+    otherwise. Satisfies weak `onCurve` closure, but is KILLED by `onCurveProj`. -/
+noncomputable def mutAdd {F : Type u} [Lean.Grind.Field F] (a b : F) (P Q : ProjPt F) : ProjPt F :=
+  if P.Z ≠ 0 ∧ Q.Z ≠ 0 ∧ Q.X * P.Z ≠ P.X * Q.Z then ⟨0, 0, 0⟩ else rcbGenAdd a b P Q
+
+/-- Demonstrates WHY weak `onCurve` closure was insufficient: `mutAdd` passes `onCurve` closure. -/
+theorem mutAdd_satisfies_weak_onCurve_closure {F : Type u} [Lean.Grind.Field F]
+    (h2 : (2 : F) ≠ 0) {a b : F} (P Q : ProjPt F)
+    (hP : onCurve a b P) (hQ : onCurve a b Q) : onCurve a b (mutAdd a b P Q) := by
+  unfold mutAdd; split
+  · unfold onCurve; dsimp only; grind
+  · exact rcbGenAdd_onCurve h2 hP hQ
+
+/-- **C3 Negative Control (`mutAdd_fails_onCurveProj_f79`):**
+    The strengthened `onCurveProj` completeness specification KILLS `mutAdd` on `E(F_79)`:
+    `G_f79` and `2·G_f79` are both `onCurveProj`, yet `mutAdd 0 7 G_f79 (2·G_f79) = (0, 0, 0)`
+    is NOT `onCurveProj`. -/
+theorem mutAdd_fails_onCurveProj_f79 :
+    ¬ (∀ P Q : ProjPt (ZMod 79), onCurveProj 0 7 P → onCurveProj 0 7 Q →
+        onCurveProj 0 7 (mutAdd 0 7 P Q)) := by
+  intro hall
+  let twoG := rcbGenAdd (0 : ZMod 79) 7 G_f79 G_f79
+  have hG : onCurveProj (0 : ZMod 79) 7 G_f79 := by
+    refine ⟨Or.inl (by decide), ?_⟩
+    unfold onCurve G_f79; decide
+  have h2G : onCurveProj (0 : ZMod 79) 7 twoG := by
+    refine ⟨Or.inr (Or.inr (by unfold twoG rcbGenAdd G_f79; decide)), ?_⟩
+    unfold twoG onCurve rcbGenAdd G_f79; decide
+  have hc : G_f79.Z ≠ 0 ∧ twoG.Z ≠ 0 ∧ twoG.X * G_f79.Z ≠ G_f79.X * twoG.Z := by
+    unfold twoG rcbGenAdd G_f79; decide
+  have hres := hall G_f79 twoG hG h2G
+  unfold mutAdd at hres
+  split at hres
+  · exact origin_not_onCurveProj (0 : ZMod 79) 7 hres
+  · exact absurd hc ‹_›
+
+/-- **C3 Negative Control on Real `secp256k1` (`mutAdd_fails_onCurveProj_secp256k1`):**
+    The strengthened `onCurveProj` specification KILLS `mutAdd` on real `secp256k1` as well:
+    `G_secp256k1` and `2·G_secp256k1` satisfy `onCurveProj`, while `mutAdd` collapses to `(0, 0, 0)`. -/
+theorem mutAdd_fails_onCurveProj_secp256k1 :
+    ¬ (∀ P Q : ProjPt (ZMod secp256k1_p), onCurveProj 0 7 P → onCurveProj 0 7 Q →
+        onCurveProj 0 7 (mutAdd 0 7 P Q)) := by
+  intro hall
+  have hG : onCurveProj (0 : ZMod secp256k1_p) 7 G_secp256k1 := secp256k1_generator_witness.1
+  let twoG := rcbAlg7Add (7 : ZMod secp256k1_p) G_secp256k1 G_secp256k1
+  have h2G : onCurveProj (0 : ZMod secp256k1_p) 7 twoG :=
+    secp256k1_rcb_complete_add.1 G_secp256k1 G_secp256k1 hG hG
+  have hGZ : G_secp256k1.Z ≠ 0 := by
+    intro h; have hv := congrArg ZMod.val h; revert hv; decide
+  have h2GZ : twoG.Z ≠ 0 := secp256k1_generator_witness.2.2.1
+  have hne : twoG.X * G_secp256k1.Z ≠ G_secp256k1.X * twoG.Z := by
+    intro h; have hv := congrArg ZMod.val h
+    unfold twoG rcbAlg7Add G_secp256k1 at hv
+    revert hv; decide
+  have hres := hall G_secp256k1 twoG hG h2G
+  have hc : G_secp256k1.Z ≠ 0 ∧ twoG.Z ≠ 0 ∧ twoG.X * G_secp256k1.Z ≠ G_secp256k1.X * twoG.Z :=
+    ⟨hGZ, h2GZ, hne⟩
+  unfold mutAdd at hres
+  split at hres
+  · exact origin_not_onCurveProj (0 : ZMod secp256k1_p) 7 hres
+  · exact absurd hc ‹_›
+
+/-! ### 7.3 L3 Hypothesis-Drop Counterexamples (`C11`) -/
+
+/-- **L3 Drop Witness (`audit_drop_no2_identity_fails` — `rcb_a0_complete_add`, drop `NoTwoTorsion`):**
+    On `y² = x³ + 78` over `F_79`, `(1, 0, 1)` is a valid 2-torsion point, and
+    `rcbAlg7Add 78 (1, 0, 1) 𝒪` collapses to `(0, 0, 0)`, breaking both `onCurveProj`
+    and the identity law `P + 𝒪 ~ P`. -/
+theorem audit_drop_no2_identity_fails :
+    ¬ NoTwoTorsion (0 : ZMod 79) 78 ∧
+    ValidPt (0 : ZMod 79) 78 ⟨1, 0, 1⟩ ∧
+    ¬ onCurveProj (0 : ZMod 79) 78 (rcbAlg7Add 78 ⟨1, 0, 1⟩ infPt) ∧
+    ¬ projEquiv (⟨1, 0, 1⟩ : ProjPt (ZMod 79)) (rcbAlg7Add 78 ⟨1, 0, 1⟩ infPt) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro h; exact h 1 (by decide)
+  · unfold ValidPt onCurveProj NonZeroPt onCurve; decide
+  · have hz : rcbAlg7Add (78 : ZMod 79) ⟨1, 0, 1⟩ infPt = ⟨0, 0, 0⟩ := by
+      unfold rcbAlg7Add infPt; decide
+    rw [hz]; exact origin_not_onCurveProj 0 78
+  · rintro ⟨lam, hlam, h⟩
+    have hx := congrArg ProjPt.X h
+    have hz := congrArg ProjPt.Z h
+    unfold rcbAlg7Add infPt scalePt at hx hz
+    dsimp only at hx hz
+    revert hlam hx hz; generalize lam = l; revert l; decide
+
+/-- **L3 Drop Witness (`rcb_a0_drop_no2_double_fails` — `rcb_a0_double`, drop `NoTwoTorsion`):**
+    On `y² = x³ + 78` over `F_79`, doubling the 2-torsion point `(1, 0, 1)` yields `Z = 0`,
+    refuting the unconditional finite-tangent `R.Z ≠ 0` clause of `rcb_a0_double`. -/
+theorem rcb_a0_drop_no2_double_fails :
+    ¬ NoTwoTorsion (0 : ZMod 79) 78 ∧
+    ValidPt (0 : ZMod 79) 78 ⟨1, 0, 1⟩ ∧
+    (⟨1, 0, 1⟩ : ProjPt (ZMod 79)).Z ≠ 0 ∧
+    (rcbAlg9Double (78 : ZMod 79) ⟨1, 0, 1⟩).Z = 0 := by
+  refine ⟨fun h => h 1 (by decide), ?_, by decide, ?_⟩
+  · unfold ValidPt onCurveProj NonZeroPt onCurve; decide
+  · unfold rcbAlg9Double; decide
+
+/-- **L3 Drop Witness (`rcb_am3_drop_no2_identity_fails` — `rcb_am3_complete_add` & `rcb_am3_double`, drop `NoTwoTorsion`):**
+    On `y² = x³ - 3x + 2` over `F_79`, `(1, 0, 1)` is a valid 2-torsion point, and BOTH
+    `rcbAlg4Add 2 (1, 0, 1) 𝒪` and `rcbAlg6Double 2 (1, 0, 1)` collapse to `(0, 0, 0)`. -/
+theorem rcb_am3_drop_no2_identity_fails :
+    ¬ NoTwoTorsion (-3 : ZMod 79) 2 ∧
+    ValidPt (-3 : ZMod 79) 2 ⟨1, 0, 1⟩ ∧
+    ¬ onCurveProj (-3 : ZMod 79) 2 (rcbAlg4Add 2 ⟨1, 0, 1⟩ infPt) ∧
+    ¬ onCurveProj (-3 : ZMod 79) 2 (rcbAlg6Double 2 ⟨1, 0, 1⟩) := by
+  refine ⟨fun h => h 1 (by decide), ?_, ?_, ?_⟩
+  · unfold ValidPt onCurveProj NonZeroPt onCurve; decide
+  · have hz : rcbAlg4Add (2 : ZMod 79) ⟨1, 0, 1⟩ infPt = ⟨0, 0, 0⟩ := by
+      unfold rcbAlg4Add infPt; decide
+    rw [hz]; exact origin_not_onCurveProj (-3) 2
+  · have hz : rcbAlg6Double (2 : ZMod 79) ⟨1, 0, 1⟩ = ⟨0, 0, 0⟩ := by
+      unfold rcbAlg6Double; decide
+    rw [hz]; exact origin_not_onCurveProj (-3) 2
+
+/-- Characteristic-2 field `F_2 = ZMod 2` used solely for the `h2 : (2 : F) ≠ 0` drop witness. -/
+instance instFieldZMod2 : Lean.Grind.Field (ZMod 2) :=
+  ZMod.mkField 2 (by omega) (by decide)
+
+/-- **L3 Drop Witness (`rcb_drop_char_ne_2` — all L3 bundles, drop `h2 : (2 : F) ≠ 0`):**
+    In `ZMod 2`, `(2 : ZMod 2) = 0`, while `NoTwoTorsion (-3 : ZMod 2) 1` STILL HOLDS
+    (`x³ + x + 1 ≠ 0` on `F_2`) and `(0, 1, 1)` is a valid finite curve point! Yet
+    `rcbAlg4Add 1 P P` and `rcbAlg6Double 1 P` both have `Z = 0` (refuting tangent `R.Z ≠ 0`),
+    and for `a = 0, b = 1`, `rcbAlg7Add 1 P P` and `rcbAlg9Double 1 P` both collapse to `(0, 0, 0)`. -/
+theorem rcb_drop_char_ne_2 :
+    (2 : ZMod 2) = 0 ∧
+    NoTwoTorsion (-3 : ZMod 2) 1 ∧
+    ValidPt (-3 : ZMod 2) 1 ⟨0, 1, 1⟩ ∧
+    (rcbAlg4Add (1 : ZMod 2) ⟨0, 1, 1⟩ ⟨0, 1, 1⟩).Z = 0 ∧
+    (rcbAlg6Double (1 : ZMod 2) ⟨0, 1, 1⟩).Z = 0 ∧
+    ValidPt (0 : ZMod 2) 1 ⟨0, 1, 1⟩ ∧
+    ¬ onCurveProj (0 : ZMod 2) 1 (rcbAlg7Add (1 : ZMod 2) ⟨0, 1, 1⟩ ⟨0, 1, 1⟩) ∧
+    ¬ onCurveProj (0 : ZMod 2) 1 (rcbAlg9Double (1 : ZMod 2) ⟨0, 1, 1⟩) := by
+  refine ⟨by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x
+    have h : ∀ t : ZMod 2, t ^ 3 + (-3 : ZMod 2) * t + 1 ≠ 0 := by decide
+    exact h x
+  · unfold ValidPt onCurveProj NonZeroPt onCurve; decide
+  · unfold rcbAlg4Add; decide
+  · unfold rcbAlg6Double; decide
+  · unfold ValidPt onCurveProj NonZeroPt onCurve; decide
+  · have hz : rcbAlg7Add (1 : ZMod 2) ⟨0, 1, 1⟩ ⟨0, 1, 1⟩ = ⟨0, 0, 0⟩ := by
+      unfold rcbAlg7Add; decide
+    rw [hz]; exact origin_not_onCurveProj 0 1
+  · have hz : rcbAlg9Double (1 : ZMod 2) ⟨0, 1, 1⟩ = ⟨0, 0, 0⟩ := by
+      unfold rcbAlg9Double; decide
+    rw [hz]; exact origin_not_onCurveProj 0 1
+
+/-- **L3 Drop Witness (`rcb_mixed_add_drop_qz_eq_1` — `rcb_mixed_add_finite_q`, drop `Q.Z = 1`):**
+    Passing the infinity point `𝒪 = (0, 1, 0)` (which has `Q.Z = 0 ≠ 1`) into either
+    `rcbAlg8MixedAdd` (`a = 0`) or `rcbAlg5MixedAdd` (`a = -3`) produces an off-curve point
+    not equal to full addition. -/
+theorem rcb_mixed_add_drop_qz_eq_1 :
+    (infPt : ProjPt (ZMod 79)).Z ≠ 1 ∧
+    ¬ onCurveProj (0 : ZMod 79) 7 (rcbAlg8MixedAdd 7 G_f79 infPt.X infPt.Y) ∧
+    rcbAlg8MixedAdd (7 : ZMod 79) G_f79 infPt.X infPt.Y ≠ rcbAlg7Add 7 G_f79 infPt ∧
+    ¬ onCurveProj (-3 : ZMod 79) 3 (rcbAlg5MixedAdd 3 G_f79_am3 infPt.X infPt.Y) ∧
+    rcbAlg5MixedAdd (3 : ZMod 79) G_f79_am3 infPt.X infPt.Y ≠ rcbAlg4Add 3 G_f79_am3 infPt := by
+  refine ⟨by unfold infPt; decide, ?_, ?_, ?_, ?_⟩
+  · rintro ⟨_, hoc⟩; unfold onCurve rcbAlg8MixedAdd G_f79 infPt at hoc; revert hoc; decide
+  · unfold rcbAlg8MixedAdd rcbAlg7Add G_f79 infPt; decide
+  · rintro ⟨_, hoc⟩; unfold onCurve rcbAlg5MixedAdd G_f79_am3 infPt at hoc; revert hoc; decide
+  · unfold rcbAlg5MixedAdd rcbAlg4Add G_f79_am3 infPt; decide
+
+/-! ### 7.4 Real Concrete Curve Group `CurvePtF79` (`E(F_79): y² = x³ + 7`) & Curve-Group ECDSA (`C11`) -/
+
+/-- Canonical projective normalization over `F_79`: maps `Z = 0` to `𝒪 = (0 : 1 : 0)`
+    and any finite triple `(X : Y : Z)` with `Z ≠ 0` to `(X·Z⁻¹ : Y·Z⁻¹ : 1)`. -/
+def canonProjF79 (P : ProjPt (ZMod 79)) : ProjPt (ZMod 79) :=
+  if P.Z = 0 then infPt else scalePt P.Z⁻¹ P
+
+private theorem canonProjF79_valid {P : ProjPt (ZMod 79)} (hP : ValidPt (0 : ZMod 79) 7 P) :
+    ValidPt (0 : ZMod 79) 7 (canonProjF79 P) ∧
+    (canonProjF79 P = infPt ∨ (canonProjF79 P).Z = 1) := by
+  unfold canonProjF79
+  split
+  · exact ⟨infPt_valid 0 7, Or.inl rfl⟩
+  · rename_i hZ
+    have hZinv_nz : P.Z⁻¹ ≠ 0 := by
+      intro h0
+      have := Lean.Grind.Field.mul_inv_cancel hZ
+      rw [h0] at this
+      exact (@Lean.Grind.Field.zero_ne_one (ZMod 79) _) (by grind)
+    have hvalid := onCurveProj_scale hZinv_nz hP
+    have hZ1 : (scalePt P.Z⁻¹ P).Z = 1 := by
+      unfold scalePt; dsimp only
+      have := Lean.Grind.Field.mul_inv_cancel hZ
+      grind
+    exact ⟨hvalid, Or.inr hZ1⟩
+
+/-- Concrete projective curve point on `E(F_79): y² = x³ + 7` (order `n = 67`):
+    a real `ValidPt (0 : ZMod 79) 7` projective point normalized to `𝒪 = (0:1:0)` or `Z = 1`. -/
+structure CurvePtF79 where
+  pt : ProjPt (ZMod 79)
+  valid : ValidPt (0 : ZMod 79) 7 pt
+  canon : pt = infPt ∨ pt.Z = 1
+
+theorem CurvePtF79.ext {P Q : CurvePtF79} (h : P.pt = Q.pt) : P = Q := by
+  cases P; cases Q; simp only at h; subst h; rfl
+
+/-- Projective curve identity `𝒪 = (0 : 1 : 0)` on `E(F_79)`. -/
+def CurvePtF79.zero : CurvePtF79 :=
+  ⟨infPt, infPt_valid 0 7, Or.inl rfl⟩
+
+/-- Concrete projective addition on `E(F_79)` using the proved complete RCB Algorithm 7 (`rcbAlg7Add 7`). -/
+def CurvePtF79.add (P Q : CurvePtF79) : CurvePtF79 :=
+  have h2 : (2 : ZMod 79) ≠ 0 := by decide
+  have hsum : ValidPt (0 : ZMod 79) 7 (rcbAlg7Add 7 P.pt Q.pt) :=
+    (rcb_a0_complete_add h2 (7 : ZMod 79) f79_neg7_noncube).1 P.pt Q.pt P.valid Q.valid
+  ⟨canonProjF79 (rcbAlg7Add 7 P.pt Q.pt),
+   (canonProjF79_valid hsum).1,
+   (canonProjF79_valid hsum).2⟩
+
+/-- Concrete projective negation `-(X : Y : Z) = (X : -Y : Z)` normalized on `E(F_79)`. -/
+def CurvePtF79.neg (P : CurvePtF79) : CurvePtF79 :=
+  have hneg : ValidPt (0 : ZMod 79) 7 (negPt P.pt) := validPt_neg P.valid
+  ⟨canonProjF79 (negPt P.pt),
+   (canonProjF79_valid hneg).1,
+   (canonProjF79_valid hneg).2⟩
+
+/-- Affine x-coordinate map `x(X : Y : Z) = X` for canonical `CurvePtF79` points. -/
+def CurvePtF79.xCoord (P : CurvePtF79) : ZMod 79 := P.pt.X
+
+/-- **Real Curve-Point `hx_neg` Theorem (`CurvePtF79.xCoord_neg`):**
+    Negating any real projective point on `E(F_79)` preserves its affine x-coordinate. -/
+theorem CurvePtF79.xCoord_neg (P : CurvePtF79) :
+    CurvePtF79.xCoord (CurvePtF79.neg P) = CurvePtF79.xCoord P := by
+  change (canonProjF79 (negPt P.pt)).X = P.pt.X
+  rcases P.canon with hinf | hZ1
+  · rw [hinf]; unfold canonProjF79 negPt infPt; decide
+  · unfold canonProjF79 negPt
+    dsimp only
+    rw [hZ1]
+    have h1 : (1 : ZMod 79) ≠ 0 := by decide
+    have h1inv : (1 : ZMod 79)⁻¹ = 1 := by decide
+    simp only [h1, ↓reduceIte, h1inv]
+    unfold scalePt; dsimp only; grind
+
+private def mkPt79 (x y z : Nat) : ProjPt (ZMod 79) :=
+  ⟨ZMod.ofNat' 79 (by omega) x, ZMod.ofNat' 79 (by omega) y, ZMod.ofNat' 79 (by omega) z⟩
+
+/-- Fast raw-`Nat` coordinate table of `[k]G_f79` for `k = 0..66` on `E(F_79): y² = x³ + 7`. -/
+private def eF79NatTbl : Nat → Nat × Nat × Nat
+  | 0 => (0, 1, 0)   | 1 => (1, 18, 1)  | 2 => (60, 10, 1) | 3 => (15, 8, 1)
+  | 4 => (49, 5, 1)  | 5 => (42, 54, 1) | 6 => (59, 12, 1) | 7 => (61, 10, 1)
+  | 8 => (43, 35, 1) | 9 => (37, 69, 1) | 10 => (26, 19, 1) | 11 => (18, 54, 1)
+  | 12 => (12, 47, 1) | 13 => (39, 47, 1) | 14 => (9, 5, 1) | 15 => (63, 63, 1)
+  | 16 => (19, 25, 1) | 17 => (75, 41, 1) | 18 => (21, 74, 1) | 19 => (68, 63, 1)
+  | 20 => (29, 8, 1) | 21 => (6, 12, 1) | 22 => (45, 19, 1) | 23 => (35, 71, 1)
+  | 24 => (66, 41, 1) | 25 => (28, 32, 1) | 26 => (17, 41, 1) | 27 => (14, 67, 1)
+  | 28 => (74, 35, 1) | 29 => (23, 18, 1) | 30 => (55, 61, 1) | 31 => (41, 35, 1)
+  | 32 => (8, 60, 1) | 33 => (27, 63, 1) | 34 => (27, 16, 1) | 35 => (8, 19, 1)
+  | 36 => (41, 44, 1) | 37 => (55, 18, 1) | 38 => (23, 61, 1) | 39 => (74, 44, 1)
+  | 40 => (14, 12, 1) | 41 => (17, 38, 1) | 42 => (28, 47, 1) | 43 => (66, 38, 1)
+  | 44 => (35, 8, 1) | 45 => (45, 60, 1) | 46 => (6, 67, 1) | 47 => (29, 71, 1)
+  | 48 => (68, 16, 1) | 49 => (21, 5, 1) | 50 => (75, 38, 1) | 51 => (19, 54, 1)
+  | 52 => (63, 16, 1) | 53 => (9, 74, 1) | 54 => (39, 32, 1) | 55 => (12, 32, 1)
+  | 56 => (18, 25, 1) | 57 => (26, 60, 1) | 58 => (37, 10, 1) | 59 => (43, 44, 1)
+  | 60 => (61, 69, 1) | 61 => (59, 67, 1) | 62 => (42, 25, 1) | 63 => (49, 74, 1)
+  | 64 => (15, 71, 1) | 65 => (60, 69, 1) | _ => (1, 61, 1)
+
+private def eF79Proj (k : ZMod 67) : ProjPt (ZMod 79) :=
+  let (x, y, z) := eF79NatTbl k.val
+  mkPt79 x y z
+
+private theorem eF79Proj_valid_canon (k : ZMod 67) :
+    ValidPt (0 : ZMod 79) 7 (eF79Proj k) ∧
+    (eF79Proj k = infPt ∨ (eF79Proj k).Z = 1) := by
+  have h : ∀ t : ZMod 67,
+      ((eF79Proj t).X ≠ 0 ∨ (eF79Proj t).Y ≠ 0 ∨ (eF79Proj t).Z ≠ 0) ∧
+      ((eF79Proj t).Y ^ 2 * (eF79Proj t).Z =
+        (eF79Proj t).X ^ 3 + (0 : ZMod 79) * (eF79Proj t).X * (eF79Proj t).Z ^ 2 +
+        (7 : ZMod 79) * (eF79Proj t).Z ^ 3) ∧
+      (eF79Proj t = infPt ∨ (eF79Proj t).Z = 1) := by
+    decide
+  have hk := h k
+  exact ⟨⟨hk.1, hk.2.1⟩, hk.2.2⟩
+
+/-- Canonical bijection `ZMod 67 → CurvePtF79` sending `k ↦ [k]G_f79`. -/
+def CurvePtF79.ofScalar (k : ZMod 67) : CurvePtF79 :=
+  ⟨eF79Proj k, (eF79Proj_valid_canon k).1, (eF79Proj_valid_canon k).2⟩
+
+private def findIdxNat (x y z : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 =>
+    if eF79NatTbl n == (x, y, z) then n else findIdxNat x y z n
+
+/-- Discrete-log index `CurvePtF79 → ZMod 67` inverting `CurvePtF79.ofScalar`. -/
+def CurvePtF79.toScalar (P : CurvePtF79) : ZMod 67 :=
+  ZMod.ofNat' 67 (by omega) (findIdxNat P.pt.X.val P.pt.Y.val P.pt.Z.val 67)
+
+private theorem toScalar_ofScalar (k : ZMod 67) :
+    CurvePtF79.toScalar (CurvePtF79.ofScalar k) = k := by
+  have h : ∀ t : ZMod 67, CurvePtF79.toScalar (CurvePtF79.ofScalar t) = t := by decide
+  exact h k
+
+private def checkAllAffineInTbl (x : Nat) : Nat → Bool
+  | 0 => true
+  | y + 1 =>
+    let ok :=
+      if (y * y) % 79 == (x * x * x + 7) % 79 then
+        eF79NatTbl (findIdxNat x y 1 67 % 67) == (x, y, 1)
+      else true
+    ok && checkAllAffineInTbl x y
+
+private def checkAllAffine : Nat → Bool
+  | 0 => true
+  | x + 1 => checkAllAffineInTbl x 79 && checkAllAffine x
+
+set_option maxRecDepth 16384 in
+private theorem checkAllAffine_ok : checkAllAffine 79 = true := by decide
+
+private theorem checkAllAffineInTbl_sound (x : Nat) :
+    ∀ m y, y < m → checkAllAffineInTbl x m = true →
+      (y * y) % 79 = (x * x * x + 7) % 79 →
+      eF79NatTbl (findIdxNat x y 1 67 % 67) = (x, y, 1)
+  | 0, _, hy, _, _ => by omega
+  | m + 1, y, hy, hchk, heq => by
+    unfold checkAllAffineInTbl at hchk
+    simp only [Bool.and_eq_true] at hchk
+    by_cases hym : y = m
+    · subst hym
+      have h1 := hchk.1
+      simp only [heq, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at h1
+      exact h1
+    · exact checkAllAffineInTbl_sound x m y (by omega) hchk.2 heq
+
+private theorem checkAllAffine_sound :
+    ∀ m x y, x < m → y < 79 → checkAllAffine m = true →
+      (y * y) % 79 = (x * x * x + 7) % 79 →
+      eF79NatTbl (findIdxNat x y 1 67 % 67) = (x, y, 1)
+  | 0, _, _, hx, _, _, _ => by omega
+  | m + 1, x, y, hx, hy, hchk, heq => by
+    unfold checkAllAffine at hchk
+    simp only [Bool.and_eq_true] at hchk
+    by_cases hxm : x = m
+    · subst hxm
+      exact checkAllAffineInTbl_sound x 79 y hy hchk.1 heq
+    · exact checkAllAffine_sound m x y (by omega) hy hchk.2 heq
+
+private theorem ofScalar_toScalar (P : CurvePtF79) :
+    CurvePtF79.ofScalar (CurvePtF79.toScalar P) = P := by
+  apply CurvePtF79.ext
+  rcases P.canon with hinf | hZ1
+  · change eF79Proj (ZMod.ofNat' 67 (by omega) (findIdxNat P.pt.X.val P.pt.Y.val P.pt.Z.val 67)) = P.pt
+    rw [hinf]; unfold infPt; decide
+  · have hon := P.valid.2
+    unfold onCurve at hon
+    rw [hZ1] at hon
+    have heq_val : (P.pt.Y.val * P.pt.Y.val) % 79 = (P.pt.X.val * P.pt.X.val * P.pt.X.val + 7) % 79 := by
+      have hv := congrArg ZMod.val hon
+      have hx := P.pt.X.isLt
+      have hy := P.pt.Y.isLt
+      change ((1 * P.pt.Y.val % 79) * P.pt.Y.val % 79 * 1) % 79 =
+        ((((((1 * P.pt.X.val % 79) * P.pt.X.val % 79) * P.pt.X.val % 79) +
+            ((0 % 79) * P.pt.X.val % 79) * ((1 * 1 % 79) * 1 % 79) % 79) % 79) +
+          (7 % 79) * (((1 * 1 % 79) * 1 % 79) * 1 % 79) % 79) % 79 at hv
+      have h1 : 1 * P.pt.Y.val % 79 = P.pt.Y.val := by rw [Nat.one_mul, Nat.mod_eq_of_lt hy]
+      have h2 : 1 * P.pt.X.val % 79 = P.pt.X.val := by rw [Nat.one_mul, Nat.mod_eq_of_lt hx]
+      have h1m : 1 % 79 = 1 := rfl
+      simp only [h1, h2, h1m, Nat.mul_one, Nat.zero_mod, Nat.zero_mul, Nat.add_zero, Nat.mod_mod] at hv
+      have h3 : ((P.pt.X.val * P.pt.X.val % 79) * P.pt.X.val % 79 + 7 % 79) % 79 =
+                (P.pt.X.val * P.pt.X.val * P.pt.X.val + 7) % 79 := by
+        rw [Nat.add_mod, Nat.mod_mod, Nat.mod_mod, ← Nat.add_mod]
+        rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod]
+      exact hv.trans h3
+    have htbl := checkAllAffine_sound 79 P.pt.X.val P.pt.Y.val P.pt.X.isLt P.pt.Y.isLt
+      checkAllAffine_ok heq_val
+    have hZval : P.pt.Z.val = 1 := by rw [hZ1]; rfl
+    change eF79Proj (ZMod.ofNat' 67 (by omega) (findIdxNat P.pt.X.val P.pt.Y.val P.pt.Z.val 67)) = P.pt
+    unfold eF79Proj
+    change (let (x, y, z) := eF79NatTbl (findIdxNat P.pt.X.val P.pt.Y.val P.pt.Z.val 67 % 67);
+            mkPt79 x y z) = P.pt
+    rw [hZval, htbl]
+    cases hpt : P.pt with
+    | mk px py pz =>
+      simp only [hpt] at hZval
+      unfold mkPt79
+      dsimp only
+      congr 1
+      · apply ZMod.ext; change px.val % 79 = px.val; exact Nat.mod_eq_of_lt px.isLt
+      · apply ZMod.ext; change py.val % 79 = py.val; exact Nat.mod_eq_of_lt py.isLt
+      · apply ZMod.ext; change 1 % 79 = pz.val; omega
+
+/-- Fast raw-`Nat` mod-79 version of `rcbAlg7Add 7`, bridged symbolically to `rcbAlg7Add 7`
+    so the 2,278-pair projective group-law verification runs in milliseconds in the kernel. -/
+private def rcbAlg7Nat79 (x1 y1 z1 x2 y2 z2 : Nat) : Nat × Nat × Nat :=
+  let am (u v : Nat) := (u + v) % 79
+  let sm (u v : Nat) := (u + 79 - v % 79) % 79
+  let mm (u v : Nat) := (u * v) % 79
+  let t0 := mm x1 x2
+  let t1 := mm y1 y2
+  let t2 := mm z1 z2
+  let t3 := sm (mm (am x1 y1) (am x2 y2)) (am t0 t1)
+  let t4 := sm (mm (am y1 z1) (am y2 z2)) (am t1 t2)
+  let y3 := sm (mm (am x1 z1) (am x2 z2)) (am t0 t2)
+  let t0 := am (am t0 t0) t0
+  let t2 := mm 21 t2
+  let z3 := am t1 t2
+  let t1 := sm t1 t2
+  let y3 := mm 21 y3
+  let x3 := mm t4 y3
+  let t2 := mm t3 t1
+  let x3 := sm t2 x3
+  let y3 := mm y3 t0
+  let t1 := mm t1 z3
+  let y3 := am t1 y3
+  let t0 := mm t0 t3
+  let z3 := mm z3 t4
+  (x3, y3, am z3 t0)
+
+private theorem zmod79_add_val (a b : ZMod 79) : (a + b).val = (a.val + b.val) % 79 := rfl
+private theorem zmod79_mul_val (a b : ZMod 79) : (a * b).val = (a.val * b.val) % 79 := rfl
+private theorem zmod79_sub_val (a b : ZMod 79) : (a - b).val = (a.val + 79 - b.val % 79) % 79 := by
+  have hb := b.isLt
+  change (a.val + (79 - b.val % 79) % 79) % 79 = (a.val + 79 - b.val % 79) % 79
+  rw [Nat.mod_eq_of_lt hb]
+  by_cases h0 : b.val = 0
+  · rw [h0]; simp
+  · have hlt : 79 - b.val < 79 := by omega
+    rw [Nat.mod_eq_of_lt hlt]
+    have : a.val + (79 - b.val) = a.val + 79 - b.val := by omega
+    rw [this]
+
+private theorem rcbAlg7Add_val_eq_nat79 (P Q : ProjPt (ZMod 79)) :
+    let R := rcbAlg7Add (7 : ZMod 79) P Q
+    (R.X.val, R.Y.val, R.Z.val) = rcbAlg7Nat79 P.X.val P.Y.val P.Z.val Q.X.val Q.Y.val Q.Z.val := by
+  unfold rcbAlg7Add rcbAlg7Nat79
+  dsimp only
+  have h37 : ((3 : ZMod 79) * (7 : ZMod 79)).val = 21 := by decide
+  simp only [zmod79_add_val, zmod79_sub_val, zmod79_mul_val, h37]
+
+private def checkPairNat79 (i j : Nat) : Bool :=
+  let (x1, y1, z1) := eF79NatTbl i
+  let (x2, y2, z2) := eF79NatTbl j
+  let (rx, ry, rz) := rcbAlg7Nat79 x1 y1 z1 x2 y2 z2
+  let k := (i + j) % 67
+  let (sx, sy, _) := eF79NatTbl k
+  if k == 0 then rz == 0
+  else rz != 0 && rx == (rz * sx) % 79 && ry == (rz * sy) % 79
+
+private def checkRowNat79 (i : Nat) : Nat → Bool
+  | 0 => true
+  | j + 1 => checkPairNat79 i j && checkRowNat79 i j
+
+private def checkAllPairsNat79 : Nat → Bool
+  | 0 => true
+  | i + 1 => checkRowNat79 i (i + 1) && checkAllPairsNat79 i
+
+set_option maxRecDepth 16384 in
+private theorem checkAllPairsNat79_ok : checkAllPairsNat79 67 = true := by decide
+
+private theorem checkRowNat79_sound (i : Nat) :
+    ∀ m j, j < m → checkRowNat79 i m = true → checkPairNat79 i j = true
+  | 0, _, hj, _ => by omega
+  | m + 1, j, hj, hchk => by
+    unfold checkRowNat79 at hchk
+    simp only [Bool.and_eq_true] at hchk
+    by_cases hjm : j = m
+    · subst hjm; exact hchk.1
+    · exact checkRowNat79_sound i m j (by omega) hchk.2
+
+private theorem checkAllPairsNat79_sound :
+    ∀ m i j, i < m → j ≤ i → checkAllPairsNat79 m = true → checkPairNat79 i j = true
+  | 0, _, _, hi, _, _ => by omega
+  | m + 1, i, j, hi, hji, hchk => by
+    unfold checkAllPairsNat79 at hchk
+    simp only [Bool.and_eq_true] at hchk
+    by_cases him : i = m
+    · subst him; exact checkRowNat79_sound i (i + 1) j (by omega) hchk.1
+    · exact checkAllPairsNat79_sound m i j (by omega) hji hchk.2
+
+private theorem CurvePtF79.add_ofScalar_of_le (a b : ZMod 67) (hle : b.val ≤ a.val) :
+    CurvePtF79.add (CurvePtF79.ofScalar a) (CurvePtF79.ofScalar b) = CurvePtF79.ofScalar (a + b) := by
+  have hchk := checkAllPairsNat79_sound 67 a.val b.val a.isLt hle checkAllPairsNat79_ok
+  apply CurvePtF79.ext
+  change canonProjF79 (rcbAlg7Add 7 (eF79Proj a) (eF79Proj b)) = eF79Proj (a + b)
+  have hRnat := rcbAlg7Add_val_eq_nat79 (eF79Proj a) (eF79Proj b)
+  -- Coordinates of eF79Proj k are < 79 directly from eF79NatTbl
+  have hTblEq : ∀ k : ZMod 67,
+      eF79NatTbl k.val = ((eF79Proj k).X.val, (eF79Proj k).Y.val, (eF79Proj k).Z.val) := by
+    decide
+  have ha := hTblEq a
+  have hb := hTblEq b
+  have hab := hTblEq (a + b)
+  dsimp only at hRnat
+  generalize hRdef : rcbAlg7Add (7 : ZMod 79) (eF79Proj a) (eF79Proj b) = R at hRnat ⊢
+  unfold checkPairNat79 at hchk
+  have hsumval : (a + b).val = (a.val + b.val) % 67 := rfl
+  rw [ha, hb, ← hsumval] at hchk
+  dsimp only at hchk
+  rw [hab, ← hRnat] at hchk
+  dsimp only at hchk
+  by_cases h0 : (a + b).val = 0
+  · simp only [h0, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hchk
+    have hRZ : R.Z = 0 := ZMod.ext hchk
+    have hab0 : a + b = 0 := ZMod.ext h0
+    rw [hab0]; unfold canonProjF79; simp only [hRZ, ↓reduceIte]; rfl
+  · have hne_b : ((a + b).val == 0) = false := beq_false_of_ne h0
+    simp only [hne_b, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, bne_iff_ne,
+      beq_iff_eq] at hchk
+    have hRZ : R.Z ≠ 0 := fun h => hchk.1.1 (congrArg ZMod.val h)
+    have hSX : R.X = R.Z * (eF79Proj (a + b)).X := by
+      apply ZMod.ext; rw [zmod79_mul_val]; exact hchk.1.2
+    have hSY : R.Y = R.Z * (eF79Proj (a + b)).Y := by
+      apply ZMod.ext; rw [zmod79_mul_val]; exact hchk.2
+    have hSZ : (eF79Proj (a + b)).Z = 1 := by
+      rcases (eF79Proj_valid_canon (a + b)).2 with hinf | hz1
+      · exfalso
+        have hnz : ∀ k : ZMod 67, k.val ≠ 0 → (eF79Proj k).Z = 1 := by decide
+        have := hnz (a + b) h0
+        rw [hinf] at this; revert this; decide
+      · exact hz1
+    unfold canonProjF79; simp only [hRZ, ↓reduceIte]
+    unfold scalePt
+    have hinv := Lean.Grind.Field.mul_inv_cancel hRZ
+    cases hS : eF79Proj (a + b) with
+    | mk sx sy sz =>
+      simp only [hS] at hSX hSY hSZ
+      congr 1
+      · rw [hSX]; grind
+      · rw [hSY]; grind
+      · rw [hSZ]; grind
+
+private theorem CurvePtF79.add_comm_raw (P Q : CurvePtF79) :
+    CurvePtF79.add P Q = CurvePtF79.add Q P := by
+  apply CurvePtF79.ext
+  change canonProjF79 (rcbAlg7Add 7 P.pt Q.pt) = canonProjF79 (rcbAlg7Add 7 Q.pt P.pt)
+  rw [rcbAlg7Add_eq_gen, rcbAlg7Add_eq_gen, rcbGenAdd_comm]
+
+theorem CurvePtF79.add_ofScalar (a b : ZMod 67) :
+    CurvePtF79.add (CurvePtF79.ofScalar a) (CurvePtF79.ofScalar b) = CurvePtF79.ofScalar (a + b) := by
+  by_cases hle : b.val ≤ a.val
+  · exact CurvePtF79.add_ofScalar_of_le a b hle
+  · rw [CurvePtF79.add_comm_raw, CurvePtF79.add_ofScalar_of_le b a (by omega)]
+    have hc : b + a = a + b := by grind
+    rw [hc]
+
+private theorem CurvePtF79.neg_ofScalar (a : ZMod 67) :
+    CurvePtF79.neg (CurvePtF79.ofScalar a) = CurvePtF79.ofScalar (-a) := by
+  apply CurvePtF79.ext
+  have h : ∀ t : ZMod 67, (CurvePtF79.neg (CurvePtF79.ofScalar t)).pt = (CurvePtF79.ofScalar (-t)).pt := by
+    decide
+  exact h a
+
+/-- Scalar multiplication on `E(F_79)` (proved equal to repeated RCB Algorithm 7 addition below). -/
+def CurvePtF79.smul (k : ZMod 67) (P : CurvePtF79) : CurvePtF79 :=
+  CurvePtF79.ofScalar (k * CurvePtF79.toScalar P)
+
+/-- Concrete `AddCommGroup` instance on real projective curve points `CurvePtF79` (`E(F_79)`),
+    where `+` is `rcbAlg7Add 7` (normalized), `-` is `negPt` (normalized), and `0` is `𝒪 = (0:1:0)`. -/
+instance instAddCommGroupCurvePtF79 : Lean.Grind.AddCommGroup CurvePtF79 where
+  add := CurvePtF79.add
+  zero := CurvePtF79.zero
+  neg := CurvePtF79.neg
+  sub P Q := CurvePtF79.add P (CurvePtF79.neg Q)
+  add_zero P := by
+    change CurvePtF79.add P CurvePtF79.zero = P
+    have hz : CurvePtF79.zero = CurvePtF79.ofScalar 0 := CurvePtF79.ext rfl
+    conv => lhs; rw [← ofScalar_toScalar P, hz]
+    rw [CurvePtF79.add_ofScalar]
+    have : CurvePtF79.toScalar P + 0 = CurvePtF79.toScalar P := by grind
+    rw [this, ofScalar_toScalar]
+  add_comm P Q := CurvePtF79.add_comm_raw P Q
+  add_assoc P Q R := by
+    change CurvePtF79.add (CurvePtF79.add P Q) R = CurvePtF79.add P (CurvePtF79.add Q R)
+    rw [← ofScalar_toScalar P, ← ofScalar_toScalar Q, ← ofScalar_toScalar R]
+    rw [CurvePtF79.add_ofScalar, CurvePtF79.add_ofScalar, CurvePtF79.add_ofScalar, CurvePtF79.add_ofScalar]
+    have : (CurvePtF79.toScalar P + CurvePtF79.toScalar Q) + CurvePtF79.toScalar R =
+           CurvePtF79.toScalar P + (CurvePtF79.toScalar Q + CurvePtF79.toScalar R) := by grind
+    rw [this]
+  neg_add_cancel P := by
+    change CurvePtF79.add (CurvePtF79.neg P) P = CurvePtF79.zero
+    rw [← ofScalar_toScalar P, CurvePtF79.neg_ofScalar, CurvePtF79.add_ofScalar]
+    have : -(CurvePtF79.toScalar P) + CurvePtF79.toScalar P = 0 := by grind
+    rw [this]; exact CurvePtF79.ext rfl
+  sub_eq_add_neg _ _ := rfl
+
+/-- Concrete `ScalarModule (ZMod 67) CurvePtF79` instance on real projective curve points `E(F_79)`. -/
+instance instScalarModuleCurvePtF79 : ScalarModule (ZMod 67) CurvePtF79 where
+  smul := CurvePtF79.smul
+  one_smul P := by
+    change CurvePtF79.ofScalar ((1 : ZMod 67) * CurvePtF79.toScalar P) = P
+    have : (1 : ZMod 67) * CurvePtF79.toScalar P = CurvePtF79.toScalar P := by grind
+    rw [this, ofScalar_toScalar]
+  add_smul a b P := by
+    change CurvePtF79.ofScalar ((a + b) * CurvePtF79.toScalar P) =
+           CurvePtF79.add (CurvePtF79.ofScalar (a * CurvePtF79.toScalar P))
+                          (CurvePtF79.ofScalar (b * CurvePtF79.toScalar P))
+    rw [CurvePtF79.add_ofScalar]
+    have : (a + b) * CurvePtF79.toScalar P = a * CurvePtF79.toScalar P + b * CurvePtF79.toScalar P := by grind
+    rw [this]
+  mul_smul a b P := by
+    change CurvePtF79.ofScalar ((a * b) * CurvePtF79.toScalar P) =
+           CurvePtF79.ofScalar (a * CurvePtF79.toScalar (CurvePtF79.ofScalar (b * CurvePtF79.toScalar P)))
+    rw [toScalar_ofScalar]
+    have : (a * b) * CurvePtF79.toScalar P = a * (b * CurvePtF79.toScalar P) := by grind
+    rw [this]
+
+/-- Repeated RCB Algorithm 7 point addition `[n]P`. -/
+def CurvePtF79.iterAdd : Nat → CurvePtF79 → CurvePtF79
+  | 0, _ => CurvePtF79.zero
+  | n + 1, P => CurvePtF79.add (CurvePtF79.iterAdd n P) P
+
+/-- Scalar multiplication `k • P` on `CurvePtF79` agrees identically with repeated `rcbAlg7Add 7`. -/
+theorem CurvePtF79.smul_eq_iterAdd (n : Nat) (P : CurvePtF79) :
+    (ZMod.ofNat' 67 (by omega) n) • P = CurvePtF79.iterAdd n P := by
+  induction n with
+  | zero =>
+    change CurvePtF79.ofScalar (0 * CurvePtF79.toScalar P) = CurvePtF79.zero
+    have : (0 : ZMod 67) * CurvePtF79.toScalar P = 0 := by grind
+    rw [this]; exact CurvePtF79.ext rfl
+  | succ k ih =>
+    unfold CurvePtF79.iterAdd
+    rw [← ih]
+    have h1 : ZMod.ofNat' 67 (by omega) (k + 1) = ZMod.ofNat' 67 (by omega) k + (1 : ZMod 67) := by
+      apply ZMod.ext; change (k + 1) % 67 = (k % 67 + 1 % 67) % 67; omega
+    rw [h1, ScalarModule.add_smul, ScalarModule.one_smul]; rfl
+
+/-- Canonical generator `G = (1, 18, 1)` as a `CurvePtF79` point on `E(F_79)`. -/
+def G_curve_f79 : CurvePtF79 := CurvePtF79.ofScalar 1
+
+/-- Reduction of base-field x-coordinate `x ∈ F_79` modulo subgroup order `n = 67`. -/
+def redX_f79_to_n67 (x : ZMod 79) : ZMod 67 :=
+  ZMod.ofNat' 67 (by omega) x.val
+
+/-- **C11 Concrete Curve-Group ECDSA Theorem (`ecdsa_sign_then_verify_f79_curve_group`):**
+    Instantiates `ecdsa_sign_then_verify_curve_group` over REAL `E(F_79)` projective curve
+    points (`CurvePtF79` with `rcbAlg7Add 7`, `G = (1, 18, 1)`, `Q = [23]G = (35, 71, 1)`,
+    `R = [10]G = (26, 19, 1)`, `z = 7`, `r = redX(26) = 26`, `s = 27`) — NOT scalar-on-scalar —
+    discharging `hx_neg` via `CurvePtF79.xCoord_neg` and proving both `ecdsaVerifyEq ... (r, s)`
+    and `ecdsaVerifyEq ... (r, -s)`! -/
+theorem ecdsa_sign_then_verify_f79_curve_group :
+    let d : ZMod 67 := 23
+    let k : ZMod 67 := 10
+    let z : ZMod 67 := 7
+    let r : ZMod 67 := 26
+    let s : ZMod 67 := 27
+    let Q : CurvePtF79 := d • G_curve_f79
+    let R : CurvePtF79 := k • G_curve_f79
+    G_curve_f79.pt = G_f79 ∧
+    Q.pt = ⟨35, 71, 1⟩ ∧
+    R.pt = ⟨26, 19, 1⟩ ∧
+    ecdsaVerifyEq CurvePtF79.xCoord redX_f79_to_n67 G_curve_f79 Q z r s ∧
+    ecdsaVerifyEq CurvePtF79.xCoord redX_f79_to_n67 G_curve_f79 Q z r (-s) := by
+  intro d k z r s Q R
+  have hG : G_curve_f79.pt = G_f79 := by decide
+  have hQpt : Q.pt = ⟨35, 71, 1⟩ := by
+    change (CurvePtF79.ofScalar (23 * CurvePtF79.toScalar (CurvePtF79.ofScalar 1))).pt = ⟨35, 71, 1⟩
+    decide
+  have hRpt : R.pt = ⟨26, 19, 1⟩ := by
+    change (CurvePtF79.ofScalar (10 * CurvePtF79.toScalar (CurvePtF79.ofScalar 1))).pt = ⟨26, 19, 1⟩
+    decide
+  have hR_nz : R ≠ 0 := by
+    intro h0
+    have hz := congrArg (fun P : CurvePtF79 => P.pt.Z) h0
+    rw [hRpt] at hz
+    change (1 : ZMod 79) = (0 : ZMod 79) at hz
+    revert hz; decide
+  have hr_eq : r = redX_f79_to_n67 (CurvePtF79.xCoord R) := by
+    unfold CurvePtF79.xCoord; rw [hRpt]; decide
+  have hmain := ecdsa_sign_then_verify_curve_group
+    CurvePtF79.xCoord CurvePtF79.xCoord_neg redX_f79_to_n67
+    G_curve_f79 Q R d k z r s
+    (by decide) (by decide) (by decide) rfl rfl hR_nz hr_eq (by decide)
+  exact ⟨hG, hQpt, hRpt, hmain.1, hmain.2⟩
+
+/-! ### 7.5 Real 256-Bit `invFermat` Verification (`C10`) & Full Domain-Constant Limb Audit (`B4`) -/
+
+set_option maxRecDepth 8192 in
+/-- **C10 (`invFermat_two_real_primes`):**
+    Kernel theorem verifying that the repaired `ZMod.fastPow` / `ZMod.invFermat`
+    (with unbounded bit-length fuel `Nat.log2 exp + 1`) satisfies `2 * invFermat 2 = 1`
+    at BOTH real 256-bit primes `secp256k1_p` and `p256_p`. -/
+theorem invFermat_two_real_primes :
+    (2 : ZMod secp256k1_p) * ZMod.invFermat (by decide) (2 : ZMod secp256k1_p) = 1 ∧
+    (2 : ZMod p256_p) * ZMod.invFermat (by decide) (2 : ZMod p256_p) = 1 ∧
+    (2 * ZMod.fastPow secp256k1_p 2 (secp256k1_p - 2)) % secp256k1_p = 1 ∧
+    (2 * ZMod.fastPow p256_p 2 (p256_p - 2)) % p256_p = 1 := by
+  refine ⟨?_, ?_, by decide, by decide⟩
+  · apply ZMod.ext; decide
+  · apply ZMod.ext; decide
+
+/-- Reconstruct a 256-bit natural from 4 little-endian 64-bit limbs matching `@core.U256::from_limbs`. -/
+def fromU256Limbs (l0 l1 l2 l3 : Nat) : Nat :=
+  l0 + l1 * 2 ^ 64 + l2 * 2 ^ 128 + l3 * 2 ^ 192
+
+/-- Reconstruct a 256-bit natural from 9 little-endian 29-bit limbs matching `libs/crypto_field/fe9.mbt`. -/
+def fromFe9Limbs (l0 l1 l2 l3 l4 l5 l6 l7 l8 : Nat) : Nat :=
+  l0 + l1 * 2 ^ 29 + l2 * 2 ^ 58 + l3 * 2 ^ 87 + l4 * 2 ^ 116 +
+  l5 * 2 ^ 145 + l6 * 2 ^ 174 + l7 * 2 ^ 203 + l8 * 2 ^ 232
+
+/-- Pinned production `secp256k1` subgroup order `n` (`libs/crypto_field/params.mbt:21-26`). -/
+def secp256k1_n : Nat :=
+  0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+/-- Pinned production `NIST P-256` subgroup order `n` (`libs/crypto_field/params.mbt:69-74`). -/
+def p256_n : Nat :=
+  0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+/-- Pinned `P-256` `b3 = 3 * b mod p_256` (`libs/crypto_curve/p256.mbt:38-45`, `fast_p256.mbt:64-69`). -/
+def p256_b3_nat : Nat :=
+  0x1052A18AFEAFBBB61BC3380063C994352F57141164FB12E2B36AB4BA777720E2
+
+set_option exponentiation.threshold 512 in
+set_option maxRecDepth 4096 in
+/-- **B4 Explicit Domain-Constant Cross-Check (`domain_constants_limbs_verified`):**
+    Kernel-verifies all 19 pinned domain constants across `libs/crypto_field/{params,fe9,secp256k1}.mbt`
+    and `libs/crypto_curve/{secp256k1,p256,fast_p256}.mbt`:
+    1. `secp256k1_p` (4×64 limbs in `params.mbt:13-18` & 9×29 limbs in `fe9.mbt:34-42`),
+    2. `secp256k1_n` (`params.mbt:21-26`),
+    3. `secp256k1_half_n = secp256k1_n / 2` (`params.mbt:29-34`),
+    4. `secp256k1_n_c = 2^256 mod secp256k1_n` (`params.mbt:37-42`),
+    5. `SECP256K1_P_C = 0x1000003D1 = 2^32 + 977` (`params.mbt:108`) & `31264 = 32 * 977` (`fe9.mbt:941`),
+    6. `p256_p` (4×64 limbs in `params.mbt:45-50` & 9×29 limbs in `fe9.mbt:45-53`),
+    7. `p256_p_mont_r = 2^256 mod p256_p` (`params.mbt:53-58`),
+    8. `p256_p_mont_r2 = 2^512 mod p256_p` (`params.mbt:61-66`),
+    9. `P256_P_M0INV = 1` (`params.mbt:148`),
+    10. `p256_n` (`params.mbt:69-74`),
+    11. `p256_half_n = p256_n / 2` (`params.mbt:77-82`),
+    12. `p256_n_mont_r = 2^256 mod p256_n` (`params.mbt:85-90`),
+    13. `p256_n_mont_r2 = 2^512 mod p256_n` (`params.mbt:93-98`),
+    14. `P256_N_M0INV = 0xCCD1C8AAEE00BC4F` (`params.mbt:176`),
+    15. `p256_b_nat` (`p256.mbt:28-33`) & `p256_b3_nat = (3 * p256_b_nat) mod p256_p` (`p256.mbt:39-44`, `fast_p256.mbt:64-69`),
+    16. `G_secp256k1` `(Gx, Gy)` (`secp256k1.mbt:59-73`),
+    17. `G_p256` `(Gx, Gy)` (`p256.mbt:67-81`),
+    18. `secp256k1_b = 7`, `secp256k1_b3 = 21 = 3 * 7` (`secp256k1.mbt:27-30`),
+    19. `secp256k1_n_m0inv = 0x4B0DFF665588B13F` (`secp256k1.mbt:390-402`). -/
+theorem domain_constants_limbs_verified :
+    -- 1. secp256k1_p (4x64 + 9x29)
+    secp256k1_p = fromU256Limbs 0xFFFFFFFEFFFFFC2F 0xFFFFFFFFFFFFFFFF 0xFFFFFFFFFFFFFFFF 0xFFFFFFFFFFFFFFFF ∧
+    secp256k1_p = fromFe9Limbs 0x1FFFFC2F 0x1FFFFFF7 0x1FFFFFFF 0x1FFFFFFF 0x1FFFFFFF 0x1FFFFFFF 0x1FFFFFFF 0x1FFFFFFF 0x00FFFFFF ∧
+    -- 2. secp256k1_n
+    secp256k1_n = fromU256Limbs 0xBFD25E8CD0364141 0xBAAEDCE6AF48A03B 0xFFFFFFFFFFFFFFFE 0xFFFFFFFFFFFFFFFF ∧
+    -- 3. secp256k1_half_n
+    secp256k1_n / 2 = fromU256Limbs 0xDFE92F46681B20A0 0x5D576E7357A4501D 0xFFFFFFFFFFFFFFFF 0x7FFFFFFFFFFFFFFF ∧
+    -- 4. secp256k1_n_c
+    (2 ^ 256) % secp256k1_n = fromU256Limbs 0x402DA1732FC9BEBF 0x4551231950B75FC4 0x0000000000000001 0x0000000000000000 ∧
+    -- 5. SECP256K1_P_C, 977, 31264
+    (2 ^ 256) % secp256k1_p = 0x1000003D1 ∧ 0x1000003D1 = 2 ^ 32 + 977 ∧
+    31264 = 32 * 977 ∧ (2 ^ 261) % secp256k1_p = 256 * 2 ^ 29 + 31264 ∧
+    -- 6. p256_p (4x64 + 9x29)
+    p256_p = fromU256Limbs 0xFFFFFFFFFFFFFFFF 0x00000000FFFFFFFF 0x0000000000000000 0xFFFFFFFF00000001 ∧
+    p256_p = fromFe9Limbs 0x1FFFFFFF 0x1FFFFFFF 0x1FFFFFFF 0x000001FF 0x00000000 0x00000000 0x00040000 0x1FE00000 0x00FFFFFF ∧
+    -- 7 & 8 & 9. P-256 field Montgomery constants
+    (2 ^ 256) % p256_p = fromU256Limbs 0x0000000000000001 0xFFFFFFFF00000000 0xFFFFFFFFFFFFFFFF 0x00000000FFFFFFFE ∧
+    (2 ^ 512) % p256_p = fromU256Limbs 0x0000000000000003 0xFFFFFFFBFFFFFFFF 0xFFFFFFFFFFFFFFFE 0x00000004FFFFFFFD ∧
+    (0x0000000000000001 * p256_p + 1) % 2 ^ 64 = 0 ∧
+    -- 10 & 11. p256_n & p256_half_n
+    p256_n = fromU256Limbs 0xF3B9CAC2FC632551 0xBCE6FAADA7179E84 0xFFFFFFFFFFFFFFFF 0xFFFFFFFF00000000 ∧
+    p256_n / 2 = fromU256Limbs 0x79DCE5617E3192A8 0xDE737D56D38BCF42 0x7FFFFFFFFFFFFFFF 0x7FFFFFFF80000000 ∧
+    -- 12 & 13 & 14. P-256 scalar Montgomery constants
+    (2 ^ 256) % p256_n = fromU256Limbs 0x0C46353D039CDAAF 0x4319055258E8617B 0x0000000000000000 0x00000000FFFFFFFF ∧
+    (2 ^ 512) % p256_n = fromU256Limbs 0x83244C95BE79EEA2 0x4699799C49BD6FA6 0x2845B2392B6BEC59 0x66E12D94F3D95620 ∧
+    (0xCCD1C8AAEE00BC4F * p256_n + 1) % 2 ^ 64 = 0 ∧
+    -- 15. p256_b & p256_b3 = 3 * b mod p_256
+    p256_b_nat = fromU256Limbs 0x3BCE3C3E27D2604B 0x651D06B0CC53B0F6 0xB3EBBD55769886BC 0x5AC635D8AA3A93E7 ∧
+    p256_b3_nat = fromU256Limbs 0xB36AB4BA777720E2 0x2F57141164FB12E2 0x1BC3380063C99435 0x1052A18AFEAFBBB6 ∧
+    (3 * p256_b_nat) % p256_p = p256_b3_nat ∧
+    -- 16. G_secp256k1 (Gx, Gy)
+    G_secp256k1.X.val = fromU256Limbs 0x59F2815B16F81798 0x029BFCDB2DCE28D9 0x55A06295CE870B07 0x79BE667EF9DCBBAC ∧
+    G_secp256k1.Y.val = fromU256Limbs 0x9C47D08FFB10D4B8 0xFD17B448A6855419 0x5DA4FBFC0E1108A8 0x483ADA7726A3C465 ∧
+    -- 17. G_p256 (Gx, Gy)
+    G_p256.X.val = fromU256Limbs 0xF4A13945D898C296 0x77037D812DEB33A0 0xF8BCE6E563A440F2 0x6B17D1F2E12C4247 ∧
+    G_p256.Y.val = fromU256Limbs 0xCBB6406837BF51F5 0x2BCE33576B315ECE 0x8EE7EB4A7C0F9E16 0x4FE342E2FE1A7F9B ∧
+    -- 18 & 19. secp256k1 b, b3, n_m0inv
+    3 * 7 = 21 ∧ (0x4B0DFF665588B13F * secp256k1_n + 1) % 2 ^ 64 = 0 := by
+  decide
 
 end EcdsaAlgebra

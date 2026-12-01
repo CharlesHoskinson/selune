@@ -1,28 +1,44 @@
-// Native-only sealed constructor for `GuardedSecretVault` (`F-02`, `SOL-03`, `CAG-23/24`).
-// Backed exclusively by the C11 `mbcrypto` guarded mmap + mlock + MADV_DONTFORK +
-// MADV_DONTDUMP + explicit_bzero secret arena and constant-time RFC 6979 DRBG.
+// Native-only sealed constructor for `GuardedSecretVault` (`F-02`, `SOL-03`, `CAG-23/24`, `A7`, `D6`).
+// Backed exclusively by the C11 `mbcrypto` curve- & generation-tagged `MBCRYPTO_DOMAIN_ECDSA_VAULT`
+// guarded mmap + mlock + MADV_DONTFORK + MADV_DONTDUMP + explicit_bzero secret arena and
+// constant-time RFC 6979 DRBG.
 
 ///|
 extern "c" fn ffi_ecdsa_vault_policy_flags() -> UInt = "moonbit_ecdsa_vault_policy_flags"
 
 ///|
-#borrow(src, out_status)
-extern "c" fn ffi_ecdsa_vault_alloc_strict(
+#borrow(src, out_token, out_generation)
+extern "c" fn ffi_ecdsa_vault_handle_alloc_strict(
+  curve_id : UInt,
   src : Bytes,
   len : Int,
-  out_status : FixedArray[UInt64],
-) -> UInt64 = "moonbit_ecdsa_vault_alloc_strict"
+  out_token : FixedArray[UInt64],
+  out_generation : FixedArray[UInt64],
+) -> UInt64 = "moonbit_ecdsa_vault_handle_alloc_strict"
 
 ///|
-extern "c" fn ffi_ecdsa_vault_free(handle : UInt64) -> UInt64 = "moonbit_ecdsa_vault_free"
+extern "c" fn ffi_ecdsa_vault_handle_free(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
+) -> UInt64 = "moonbit_ecdsa_vault_handle_free"
+
+///|
+extern "c" fn ffi_ecdsa_vault_handle_is_live(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
+) -> Int = "moonbit_ecdsa_vault_handle_is_live"
 
 ///|
 #borrow(out4)
-extern "c" fn ffi_ecdsa_vault_read_u64_le4(
-  handle : UInt64,
+extern "c" fn ffi_ecdsa_vault_handle_read_u64_le4(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
   out4 : FixedArray[UInt64],
   out4_len : Int,
-) -> UInt64 = "moonbit_ecdsa_vault_read_u64_le4"
+) -> UInt64 = "moonbit_ecdsa_vault_handle_read_u64_le4"
 
 ///|
 #borrow(buf)
@@ -32,23 +48,26 @@ extern "c" fn ffi_ecdsa_vault_wipe_u64_array(
 ) -> Unit = "moonbit_ecdsa_vault_wipe_u64_array"
 
 ///|
-#borrow(digest32, order_be32, out_status)
-extern "c" fn ffi_ecdsa_vault_rfc6979_derive_k(
-  secret_handle : UInt64,
+#borrow(digest32, out_k_token, out_k_generation)
+extern "c" fn ffi_ecdsa_vault_handle_derive_rfc6979_k(
+  curve_id : UInt,
+  d_token : UInt64,
+  d_expected_generation : UInt64,
   digest32 : Bytes,
   digest_len : Int,
-  order_be32 : Bytes,
-  order_len : Int,
   retry_idx : UInt,
-  out_status : FixedArray[UInt64],
-) -> UInt64 = "moonbit_ecdsa_vault_rfc6979_derive_k"
+  out_k_token : FixedArray[UInt64],
+  out_k_generation : FixedArray[UInt64],
+) -> UInt64 = "moonbit_ecdsa_vault_handle_derive_rfc6979_k"
 
 ///|
 #borrow(r_be32, digest32, out_s_be32, out_was_high_s)
-extern "c" fn ffi_ecdsa_vault_sign_scalar_ct(
+extern "c" fn ffi_ecdsa_vault_handle_sign_scalar_ct(
   curve_id : UInt,
-  d_handle : UInt64,
-  k_handle : UInt64,
+  d_token : UInt64,
+  d_expected_generation : UInt64,
+  k_token : UInt64,
+  k_expected_generation : UInt64,
   r_be32 : Bytes,
   r_len : Int,
   digest32 : Bytes,
@@ -57,14 +76,43 @@ extern "c" fn ffi_ecdsa_vault_sign_scalar_ct(
   out_s_be32 : FixedArray[Byte],
   out_s_len : Int,
   out_was_high_s : FixedArray[Int],
-) -> UInt64 = "moonbit_ecdsa_vault_sign_scalar_ct"
+) -> UInt64 = "moonbit_ecdsa_vault_handle_sign_scalar_ct"
+
+///|
+fn curve_to_c_id(curve : @vocab.EcdsaCurve) -> UInt {
+  match curve {
+    @vocab.EcdsaCurve::Secp256k1 => 1U
+    @vocab.EcdsaCurve::P256 => 2U
+  }
+}
+
+///|
+fn unwrap_slot_parts(handle : VaultSlotHandle) -> (UInt, UInt64, UInt64) {
+  match handle {
+    Secp256k1Slot(h) => (1U, h.raw_token, h.generation)
+    P256Slot(h) => (2U, h.raw_token, h.generation)
+  }
+}
+
+///|
+fn wrap_slot_parts(
+  curve : @vocab.EcdsaCurve,
+  raw_token : UInt64,
+  generation : UInt64,
+) -> VaultSlotHandle {
+  match curve {
+    @vocab.EcdsaCurve::Secp256k1 =>
+      Secp256k1Slot({ raw_token, generation })
+    @vocab.EcdsaCurve::P256 => P256Slot({ raw_token, generation })
+  }
+}
 
 ///|
 fn map_native_vault_status(packed : UInt64) -> @crypto_types.ProtocolErrorCode {
   let code = (packed >> 32).to_uint()
   let detail = (packed & 0xFFFF_FFFFUL).to_uint()
   if code == 3U || code == 2U {
-    // MBCRYPTO_ERR_STALE_HANDLE | MBCRYPTO_ERR_INVALID_HANDLE
+    // MBCRYPTO_ERR_STALE_HANDLE | MBCRYPTO_ERR_INVALID_HANDLE (incl. generation/curve mismatch)
     @crypto_types.ProtocolErrorCode::StaleKeyHandle
   } else if code == 4U {
     // MBCRYPTO_ERR_CAPACITY
@@ -84,10 +132,11 @@ fn map_native_vault_status(packed : UInt64) -> @crypto_types.ProtocolErrorCode {
 }
 
 ///|
-/// Open the sole production native `GuardedSecretVault` (`F-02`, `SOL-03`, `CAG-23/24`).
+/// Open the sole production native `GuardedSecretVault` (`F-02`, `SOL-03`, `CAG-23/24`, `A7`, `D6`).
 /// Probes live C11 `mbcrypto` secret-arena policy flags and fails closed with
 /// `Err(ForbiddenCapability)` unless ALL mandatory flags (`GUARD_PAGES | DONTFORK |
-/// DONTDUMP | MLOCK = 0x1EU`) are active.
+/// DONTDUMP | MLOCK = 0x1EU`) are active. All slot handles are curve- & generation-tagged
+/// opaque tokens backed by `MBCRYPTO_DOMAIN_ECDSA_VAULT`.
 pub fn GuardedSecretVault::open_native_strict() -> Result[
   GuardedSecretVault,
   @crypto_types.ProtocolErrorCode,
@@ -98,25 +147,44 @@ pub fn GuardedSecretVault::open_native_strict() -> Result[
   }
   Ok({
     policy_flags: fn() { ffi_ecdsa_vault_policy_flags() },
-    alloc_secret: fn(secret : Bytes) {
-      let st : FixedArray[UInt64] = FixedArray::make(1, 0UL)
-      let h = ffi_ecdsa_vault_alloc_strict(secret, secret.length(), st)
-      if st[0] != 0UL || h == 0UL {
-        Err(map_native_vault_status(st[0]))
+    alloc_secret: fn(curve : @vocab.EcdsaCurve, secret : Bytes) {
+      let out_tok : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+      let out_gen : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+      let st = ffi_ecdsa_vault_handle_alloc_strict(
+        curve_to_c_id(curve),
+        secret,
+        secret.length(),
+        out_tok,
+        out_gen,
+      )
+      if st != 0UL || out_tok[0] == 0UL || out_gen[0] == 0UL {
+        Err(map_native_vault_status(st))
       } else {
-        Ok(h)
+        Ok(wrap_slot_parts(curve, out_tok[0], out_gen[0]))
       }
     },
-    free_secret: fn(handle : UInt64) {
-      let st = ffi_ecdsa_vault_free(handle)
+    free_secret: fn(handle : VaultSlotHandle) {
+      let (cid, tok, gen) = unwrap_slot_parts(handle)
+      let st = ffi_ecdsa_vault_handle_free(cid, tok, gen)
       if st != 0UL {
         Err(map_native_vault_status(st))
       } else {
         Ok(())
       }
     },
-    read_u64_le4: fn(handle : UInt64, out4 : FixedArray[UInt64]) {
-      let st = ffi_ecdsa_vault_read_u64_le4(handle, out4, out4.length())
+    is_live: fn(handle : VaultSlotHandle) {
+      let (cid, tok, gen) = unwrap_slot_parts(handle)
+      ffi_ecdsa_vault_handle_is_live(cid, tok, gen) == 1
+    },
+    read_u64_le4: fn(handle : VaultSlotHandle, out4 : FixedArray[UInt64]) {
+      let (cid, tok, gen) = unwrap_slot_parts(handle)
+      let st = ffi_ecdsa_vault_handle_read_u64_le4(
+        cid,
+        tok,
+        gen,
+        out4,
+        out4.length(),
+      )
       if st != 0UL {
         Err(map_native_vault_status(st))
       } else {
@@ -127,45 +195,59 @@ pub fn GuardedSecretVault::open_native_strict() -> Result[
       ffi_ecdsa_vault_wipe_u64_array(buf, buf.length())
     },
     derive_k_rfc6979: fn(
-      d_handle : UInt64,
+      d_handle : VaultSlotHandle,
       digest32 : Bytes,
-      order32 : Bytes,
+      _order32 : Bytes,
       retry_idx : UInt,
     ) {
-      let st : FixedArray[UInt64] = FixedArray::make(1, 0UL)
-      let kh = ffi_ecdsa_vault_rfc6979_derive_k(
-        d_handle,
+      // Unified canonical inclusive retry fence (`A6`, `B1`): 0 <= retry_idx <= MAX_RFC6979_RETRIES
+      if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+        @proof_kernels.rfc6979_retry_exhausted(
+          retry_idx.reinterpret_as_int(),
+          MAX_RFC6979_RETRIES,
+        ) {
+        return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+      }
+      let (cid, d_tok, d_gen) = unwrap_slot_parts(d_handle)
+      let out_k_tok : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+      let out_k_gen : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+      let st = ffi_ecdsa_vault_handle_derive_rfc6979_k(
+        cid,
+        d_tok,
+        d_gen,
         digest32,
         digest32.length(),
-        order32,
-        order32.length(),
         retry_idx,
-        st,
+        out_k_tok,
+        out_k_gen,
       )
-      if st[0] != 0UL || kh == 0UL {
-        Err(map_native_vault_status(st[0]))
+      if st != 0UL || out_k_tok[0] == 0UL || out_k_gen[0] == 0UL {
+        Err(map_native_vault_status(st))
       } else {
-        Ok(kh)
+        Ok(wrap_slot_parts(d_handle.curve(), out_k_tok[0], out_k_gen[0]))
       }
     },
     sign_scalar_ct: Some(fn(
       curve : @vocab.EcdsaCurve,
-      d_handle : UInt64,
-      k_handle : UInt64,
+      d_handle : VaultSlotHandle,
+      k_handle : VaultSlotHandle,
       r_be32 : Bytes,
       digest32 : Bytes,
       normalize_low_s : Bool,
     ) {
-      let curve_id : UInt = match curve {
-        @vocab.EcdsaCurve::Secp256k1 => 1U
-        @vocab.EcdsaCurve::P256 => 2U
+      if d_handle.curve() != curve || k_handle.curve() != curve {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
       }
+      let (cid, d_tok, d_gen) = unwrap_slot_parts(d_handle)
+      let (_, k_tok, k_gen) = unwrap_slot_parts(k_handle)
       let out_s : FixedArray[Byte] = FixedArray::make(32, b'\x00')
       let was_high : FixedArray[Int] = FixedArray::make(1, 0)
-      let st = ffi_ecdsa_vault_sign_scalar_ct(
-        curve_id,
-        d_handle,
-        k_handle,
+      let st = ffi_ecdsa_vault_handle_sign_scalar_ct(
+        cid,
+        d_tok,
+        d_gen,
+        k_tok,
+        k_gen,
         r_be32,
         r_be32.length(),
         digest32,

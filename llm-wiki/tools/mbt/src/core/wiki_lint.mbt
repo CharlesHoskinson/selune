@@ -867,7 +867,7 @@ pub fn check_log_append_only(
   let cur_norm = replace_all(current_text, "\r\n", "\n")
   if !cur_norm.has_prefix(base_norm) {
     return Some(
-      "log.md: append-only violation: committed HEAD prefix was modified or truncated",
+      "log.md: append-only violation: committed baseline prefix was modified or truncated",
     )
   }
   if cur_norm.length() > base_norm.length() &&
@@ -1106,6 +1106,8 @@ pub(all) struct WikiLintReport {
   orphans : Array[String]
   superseded_claims : Array[String]
   stale_sources : Array[String]
+  mut baseline_sha : String
+  baseline_warnings : Array[String]
 }
 
 ///|
@@ -1128,6 +1130,8 @@ pub fn WikiLintReport::new() -> WikiLintReport {
     orphans: [],
     superseded_claims: [],
     stale_sources: [],
+    baseline_sha: "",
+    baseline_warnings: [],
   }
 }
 
@@ -1193,6 +1197,12 @@ pub fn WikiLintReport::to_json(self : WikiLintReport) -> Json {
   for pair in self.entries_in_order() {
     obj[pair.0] = json_str_array(pair.1)
   }
+  if self.baseline_sha.length() > 0 {
+    obj["baseline_sha"] = Json::string(self.baseline_sha)
+  }
+  if self.baseline_warnings.length() > 0 {
+    obj["baseline_warnings"] = json_str_array(self.baseline_warnings)
+  }
   Json::object(obj)
 }
 
@@ -1209,6 +1219,11 @@ pub fn WikiLintReport::format_text(
   let total_pages = @proofs.index_section_total(
     sources_count, entities_count, concepts_count, syntheses_count,
   )
+  let base_suffix = if self.baseline_sha.length() > 0 {
+    "; baseline " + self.baseline_sha
+  } else {
+    ""
+  }
   let lines : Array[String] = [
     "# Wiki lint: " +
     total_pages.to_string() +
@@ -1223,8 +1238,12 @@ pub fn WikiLintReport::format_text(
     "; log entries " +
     log_entries.to_string() +
     "; SOURCES.tsv rows " +
-    tsv_rows.to_string(),
+    tsv_rows.to_string() +
+    base_suffix,
   ]
+  for w in self.baseline_warnings {
+    lines.push("warn: " + w)
+  }
   for pair in self.entries_in_order() {
     let k = pair.0
     let v = pair.1

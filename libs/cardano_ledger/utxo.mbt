@@ -287,13 +287,143 @@ fn witness_has_key_hash(witnesses : TxWitnessSet, kh : String) -> Bool {
 }
 
 ///|
-fn lookup_redeemer(witnesses : TxWitnessSet, sh : String) -> Redeemer? {
+priv struct PlutusInvocation {
+  purpose : ScriptPurpose
+  script : ScriptRef
+  datum : Bytes?
+}
+
+///|
+/// Look up the unique purpose-indexed redeemer matching `(purpose, script_hash)` (`8.6`, `8-15`).
+/// Returns `None` if missing or if multiple conflicting redeemers claim the same `(purpose, script_hash)`.
+fn lookup_redeemer_for_purpose(
+  witnesses : TxWitnessSet,
+  purpose : ScriptPurpose,
+  sh : String,
+) -> Redeemer? {
+  let want_tag = purpose.to_tag()
+  let mut found : Redeemer? = None
   for i = 0; i < witnesses.redeemers.length(); i = i + 1 {
-    if witnesses.redeemers[i].script_hash == sh {
-      return Some(witnesses.redeemers[i])
+    let r = witnesses.redeemers[i]
+    if r.purpose == want_tag && r.script_hash == sh {
+      match found {
+        None => found = Some(r)
+        Some(_) => return None
+      }
+    }
+  }
+  found
+}
+
+///|
+fn lookup_witness_datum(witnesses : TxWitnessSet, dh : String) -> Bytes? {
+  for i = 0; i < witnesses.datums.length(); i = i + 1 {
+    if witnesses.datums[i].0 == dh {
+      return Some(witnesses.datums[i].1)
     }
   }
   None
+}
+
+///|
+fn decode_or_wrap_plutus_data(raw : Bytes) -> @cek.PlutusData {
+  match @cek.decode_plutus_data_cbor(raw) {
+    Ok(d) => d
+    Err(_) => @cek.PlutusData::B(raw)
+  }
+}
+
+///|
+/// Construct canonical Plutus `Data` for the transaction redeemer and `ScriptContext`,
+/// binding `tx_id`, inputs, outputs, fee, required signers, redeemer ExUnits, purpose/index,
+/// and optional spending datum (`8.5`, `8-14`).
+pub fn build_script_eval_context(
+  tx : ConwayTx,
+  tx_id : String,
+  purpose : ScriptPurpose,
+  redeemer : Redeemer,
+  datum : Bytes?,
+  pp : PParams,
+) -> ScriptEvalContext {
+  let redeemer_data = @cek.PlutusData::Constr(0UL, [
+    @cek.PlutusData::B(@utf8.encode(redeemer.purpose)),
+    @cek.PlutusData::B(@utf8.encode(redeemer.script_hash)),
+    @cek.PlutusData::I(@bigint.BigInt::from_int64(redeemer.ex_units.mem)),
+    @cek.PlutusData::I(@bigint.BigInt::from_int64(redeemer.ex_units.steps)),
+  ])
+  let in_items : Array[@cek.PlutusData] = []
+  for ti in tx.body.inputs {
+    in_items.push(
+      @cek.PlutusData::Constr(0UL, [
+        @cek.PlutusData::B(@utf8.encode(ti.tx_id)),
+        @cek.PlutusData::I(@bigint.BigInt::from_int(ti.tx_ix)),
+      ]),
+    )
+  }
+  let out_items : Array[@cek.PlutusData] = []
+  for o in tx.body.outputs {
+    out_items.push(
+      @cek.PlutusData::Constr(0UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int64(o.value.coin)),
+      ]),
+    )
+  }
+  let signer_items : Array[@cek.PlutusData] = []
+  for kh in tx.body.req_signer_hashes {
+    signer_items.push(@cek.PlutusData::B(@utf8.encode(kh)))
+  }
+  let tx_info = @cek.PlutusData::Constr(0UL, [
+    @cek.PlutusData::B(@utf8.encode(tx_id)),
+    @cek.PlutusData::List(in_items),
+    @cek.PlutusData::List(out_items),
+    @cek.PlutusData::I(@bigint.BigInt::from_int64(tx.body.fee)),
+    @cek.PlutusData::List(signer_items),
+  ])
+  let opt_datum = match datum {
+    Some(raw) => @cek.PlutusData::Constr(0UL, [decode_or_wrap_plutus_data(raw)])
+    None => @cek.PlutusData::Constr(1UL, [])
+  }
+  let script_info = match purpose {
+    Mint(idx) =>
+      @cek.PlutusData::Constr(0UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+        @cek.PlutusData::B(@utf8.encode(redeemer.script_hash)),
+      ])
+    Spend(idx) =>
+      @cek.PlutusData::Constr(1UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+        opt_datum,
+      ])
+    Reward(idx) =>
+      @cek.PlutusData::Constr(2UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+      ])
+    Cert(idx) =>
+      @cek.PlutusData::Constr(3UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+      ])
+    Vote(idx) =>
+      @cek.PlutusData::Constr(4UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+      ])
+    Propose(idx) =>
+      @cek.PlutusData::Constr(5UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(idx)),
+      ])
+  }
+  let script_context = @cek.PlutusData::Constr(0UL, [
+    tx_info,
+    redeemer_data,
+    script_info,
+  ])
+  {
+    purpose,
+    ex_units: redeemer.ex_units,
+    datum,
+    redeemer_data,
+    script_context,
+    pp,
+  }
 }
 
 ///|
@@ -301,7 +431,8 @@ fn lookup_redeemer(witnesses : TxWitnessSet, sh : String) -> Redeemer? {
 /// Distinguishes:
 /// - `Cip49VerifyEcdsa` / `Cip49VerifySchnorr` `Err(detail)` => Plutus builtin abort (fails EVEN if `invert == true`!)
 /// - `Cip49VerifyEcdsa` / `Cip49VerifySchnorr` `Ok(false)` => catchable boolean `false` (`invert == true` evaluates to `true`!)
-/// - `UplcCekScript` => decodes FLAT UPLC and runs CEK with bounded CPU/mem budgets; Plutus V3 succeeds (`Ok(true)`) iff evaluation finishes with `Constant::Unit`.
+/// - `UplcCekScript` => fails closed unless called via `eval_script_ref_in_context` with full script hash,
+///   language, dual-dimension redeemer `ExUnits`, active `PParams` cost model, and transaction arguments (`8.5`, `8.6`).
 /// - `WasmMeteredScript` => runs inside `libs/crypto_vm::validate_and_execute` with ExUnits gas cap.
 pub fn eval_script_hook(
   program : ScriptHookProgram,
@@ -319,49 +450,14 @@ pub fn eval_script_hook(
         Ok(valid) => Ok(if invert { !valid } else { valid })
       }
     Cip49VerifySchnorr(pubkey~, msg~, sig~, invert~) =>
-      match @ecdsa.verify_secp256k1_schnorr_cip49(pubkey, msg, sig) {
-        MalformedInputError(_, detail) => Err(detail)
-        Valid => Ok(!invert)
-        InvalidSignature(_) => Ok(invert)
+      match verifier.verify_schnorr(pubkey, msg, sig) {
+        Err(detail) => Err(detail)
+        Ok(valid) => Ok(if invert { !valid } else { valid })
       }
-    UplcCekScript(flat_bytes~, cpu_budget~, mem_budget~) => {
-      if gas_limit <= 0L {
-        return Err("uplc script gas_limit <= 0")
-      }
-      if mem_budget <= 0L {
-        return Err("uplc script mem_budget <= 0")
-      }
-      let default_mem = @cek.ExBudget::default_budget().mem
-      let eff_cpu = if cpu_budget <= 0L || cpu_budget > gas_limit {
-        gas_limit
-      } else {
-        cpu_budget
-      }
-      let eff_mem = if mem_budget > default_mem {
-        default_mem
-      } else {
-        mem_budget
-      }
-      match
-        @cek.eval_flat_bytes(
-          flat_bytes,
-          budget={ cpu: eff_cpu, mem: eff_mem },
-          restricting=true,
-        ) {
-        Ok(res) =>
-          if res.term == @cek.Term::Constant(@cek.Constant::Unit) {
-            Ok(true)
-          } else {
-            Ok(false)
-          }
-        Err(EvaluationFailure(m)) => Err("uplc evaluation failure: " + m)
-        Err(OutOfBudget(_)) => Err("uplc out of budget")
-        Err(DecodeError(m)) => Err("uplc flat decode error: " + m)
-        Err(UnsupportedBuiltin(name)) => Err("uplc unsupported builtin: " + name)
-        Err(BuiltinError(m)) => Err("uplc builtin error: " + m)
-        Err(_) => Err("uplc cek machine error")
-      }
-    }
+    UplcCekScript(_) =>
+      Err(
+        "UplcCekScript requires validated ledger ScriptEvalContext (script hash, dual ExUnits, PParams cost model, and transaction arguments)",
+      )
     WasmMeteredScript(wasm_bytes~, entrypoint~, expected_ret~) => {
       let base_pol = @cvm.VmAdmissionPolicy::default_v030()
       let bounded_gas = if gas_limit > 0L { gas_limit } else { 1L }
@@ -395,14 +491,162 @@ pub fn eval_script_hook(
 }
 
 ///|
+/// Fail-closed Conway ledger evaluation of a `ScriptRef` under a validated `ScriptEvalContext` (`8.5`, `8.6`, `8-14`, `8-15`, `8-16`):
+/// 1. Binds actual admitted FLAT script bytes, explicit `PlutusLanguage`, verified language-tagged
+///    Blake2b-224 script hash (`== sc.script_hash`), and exact metered byte size BEFORE evaluation.
+/// 2. Requires positive dual-dimension `ctx.ex_units.steps` (CPU) AND `ctx.ex_units.mem` (mem) from
+///    the validated purpose-indexed redeemer (zero script-embedded or fallback budgets).
+/// 3. Derives the active CEK `CostModel` strictly from `ctx.pp.cost_model_for(language)` (rejecting missing models).
+/// 4. Applies era-specific transaction arguments (`datum?`, `redeemer`, `script_context`) to the decoded UPLC term.
+/// 5. Enforces exact Plutus version success rules on bounded `CekResult` (no eager discharge):
+///    - Plutus V3 succeeds ONLY when evaluation finishes with `Unit` (`()`).
+///    - Plutus V1/V2 fail on any error and reject unapplied closures when arguments are required.
+pub fn eval_script_ref_in_context(
+  sc : ScriptRef,
+  witnesses : TxWitnessSet,
+  ctx : ScriptEvalContext,
+  verifier : EcdsaCip49Verifier,
+) -> Result[Bool, String] {
+  match sc.program {
+    UplcCekScript(language~, flat_bytes~) => {
+      // 1. Bind language, metered size, and verified language-tagged Blake2b-224 script hash
+      match sc.kind.plutus_language() {
+        Some(ref_lang) if ref_lang == language => ()
+        _ =>
+          return Err(
+            "uplc script kind mismatch for " + sc.script_hash,
+          )
+      }
+      if flat_bytes.length() <= 0 {
+        return Err("uplc script bytes empty")
+      }
+      if sc.size_bytes != flat_bytes.length() {
+        return Err(
+          "uplc script size_bytes mismatch: declared=" +
+          sc.size_bytes.to_string() +
+          " actual=" +
+          flat_bytes.length().to_string(),
+        )
+      }
+      let actual_hash = compute_plutus_script_hash(language, flat_bytes)
+      if actual_hash != sc.script_hash {
+        return Err(
+          "uplc script hash mismatch: expected=" +
+          sc.script_hash +
+          " actual=" +
+          actual_hash,
+        )
+      }
+      // 2. Enforce strict dual-dimension ExUnits from validated purpose-indexed redeemer
+      if ctx.ex_units.steps <= 0L {
+        return Err("uplc redeemer ex_units.steps <= 0")
+      }
+      if ctx.ex_units.mem <= 0L {
+        return Err("uplc redeemer ex_units.mem <= 0")
+      }
+      // 3. Derive active CostModel strictly from PParams (fail closed if missing)
+      let cost_model = match ctx.pp.cost_model_for(language) {
+        Some(cm) => cm
+        None =>
+          return Err(
+            "missing active PParams cost model for " + language.name(),
+          )
+      }
+      // 4. Strictly decode FLAT under language profile + finite admission limits
+      let cek_ver = language.to_cek_version()
+      let prog = match
+        @cek.decode_flat_program_strict(
+          flat_bytes,
+          language=cek_ver,
+          limits=@cek.FlatDecodeLimits::default(),
+        ) {
+        Err(e) => return Err("uplc flat decode error: " + e.to_message())
+        Ok(p) => p
+      }
+      // 5. Apply era-specific transaction arguments (`datum?`, `redeemer`, `script_context`)
+      let applied_term = match language {
+        PlutusV3 =>
+          @cek.Term::Apply(
+            prog.term,
+            @cek.Term::Constant(@cek.Constant::Data(ctx.script_context)),
+          )
+        PlutusV1 | PlutusV2 =>
+          match ctx.purpose {
+            Spend(_) =>
+              match ctx.datum {
+                Some(raw_dat) => {
+                  let dat = decode_or_wrap_plutus_data(raw_dat)
+                  @cek.Term::Apply(
+                    @cek.Term::Apply(
+                      @cek.Term::Apply(
+                        prog.term,
+                        @cek.Term::Constant(@cek.Constant::Data(dat)),
+                      ),
+                      @cek.Term::Constant(@cek.Constant::Data(ctx.redeemer_data)),
+                    ),
+                    @cek.Term::Constant(@cek.Constant::Data(ctx.script_context)),
+                  )
+                }
+                None =>
+                  return Err(
+                    "missing required spending datum for " + language.name(),
+                  )
+              }
+            _ =>
+              @cek.Term::Apply(
+                @cek.Term::Apply(
+                  prog.term,
+                  @cek.Term::Constant(@cek.Constant::Data(ctx.redeemer_data)),
+                ),
+                @cek.Term::Constant(@cek.Constant::Data(ctx.script_context)),
+              )
+          }
+      }
+      let applied_prog : @cek.Program = {
+        version: prog.version,
+        term: applied_term,
+      }
+      let budget : @cek.ExBudget = {
+        cpu: ctx.ex_units.steps,
+        mem: ctx.ex_units.mem,
+      }
+      // 6. Execute metered CEK with O(1) bounded CekResult inspection (zero eager discharge)
+      match
+        @cek.eval_program_value_for_version(
+          applied_prog,
+          cek_ver,
+          budget,
+          cost_model,
+          restricting=true,
+        ) {
+        Ok(res) =>
+          match language {
+            PlutusV3 => Ok(res.is_unit_value())
+            PlutusV1 | PlutusV2 => Ok(!res.is_closure())
+          }
+        Err(EvaluationFailure(m)) => Err("uplc evaluation failure: " + m)
+        Err(OutOfBudget(_)) => Err("uplc out of budget")
+        Err(DecodeError(m)) => Err("uplc flat decode error: " + m)
+        Err(UnsupportedBuiltin(name)) => Err("uplc unsupported builtin: " + name)
+        Err(BuiltinError(m)) => Err("uplc builtin error: " + m)
+        Err(_) => Err("uplc cek machine error")
+      }
+    }
+    _ => eval_script_hook(sc.program, witnesses, ctx.ex_units.steps, verifier)
+  }
+}
+
+///|
 /// `UTXOS` transition (`Utxos.hs`, `CLG-005`, `CLG-007`):
-/// Evaluates Plutus scripts, enforces `ValidationTagMismatch`, and applies either
-/// normal `Phase2Valid` state updates or `Phase2Invalid` collateral settlement
-/// (inserting collateral return at exact `TxIx = tx.body.outputs.length()`).
+/// Evaluates Plutus script invocations using validated purpose-indexed redeemers and active `PParams`
+/// cost models, enforces `ValidationTagMismatch`, and applies either normal `Phase2Valid` state
+/// updates or `Phase2Invalid` collateral settlement (inserting collateral return at exact
+/// `TxIx = tx.body.outputs.length()`).
 fn apply_utxos(
+  env : UtxoEnv,
   utxo_state : UTxOState,
   tx : ConwayTx,
-  plutus_scripts : Array[ScriptRef],
+  invocations : Array[PlutusInvocation],
   col_in_i64 : Int64?,
   col_ret_i64 : Int64?,
   net_collateral : Int64,
@@ -412,14 +656,42 @@ fn apply_utxos(
   let script_hashes : Array[String] = []
   let mut all_passed = true
   let mut fail_reason = ""
-  for i = 0; i < plutus_scripts.length(); i = i + 1 {
-    let sc = plutus_scripts[i]
+  for i = 0; i < invocations.length(); i = i + 1 {
+    let inv = invocations[i]
+    let sc = inv.script
     script_hashes.push(sc.script_hash)
-    let gas_limit = match lookup_redeemer(tx.witnesses, sc.script_hash) {
-      Some(r) => r.ex_units.steps
-      None => 1_000_000L
+    // Fail closed: ZERO fallback/default budget; require exact purpose-indexed redeemer (`8.6`, `8-15`).
+    let redeemer = match
+      lookup_redeemer_for_purpose(tx.witnesses, inv.purpose, sc.script_hash) {
+      Some(r) => r
+      None => {
+        all_passed = false
+        fail_reason = "missing validated purpose-indexed redeemer for " +
+          inv.purpose.to_tag() +
+          " (" +
+          sc.script_hash +
+          ")"
+        break
+      }
     }
-    match eval_script_hook(sc.program, tx.witnesses, gas_limit, verifier) {
+    if redeemer.ex_units.steps <= 0L || redeemer.ex_units.mem <= 0L {
+      all_passed = false
+      fail_reason = "non-positive redeemer ex_units for " +
+        inv.purpose.to_tag() +
+        " (" +
+        sc.script_hash +
+        ")"
+      break
+    }
+    let ctx = build_script_eval_context(
+      tx,
+      tx_id,
+      inv.purpose,
+      redeemer,
+      inv.datum,
+      env.pp,
+    )
+    match eval_script_ref_in_context(sc, tx.witnesses, ctx, verifier) {
       Ok(true) => ()
       Ok(false) => {
         all_passed = false
@@ -549,13 +821,16 @@ fn apply_utxos(
 /// `UTXO` transition (`Utxo.hs`, `CLG-002`..`CLG-005`).
 /// Receives **pre-`CERTS` `cert_state`** inside `UtxoEnv` so deregistration deposit refunds
 /// are visible during Ada value preservation checks (`CLG-019`).
-pub fn apply_utxo(
+fn apply_utxo_with_invocations(
   env : UtxoEnv,
   utxo_state : UTxOState,
   tx : ConwayTx,
-  plutus_scripts : Array[ScriptRef],
+  plutus_invocations : Array[PlutusInvocation],
   verifier : EcdsaCip49Verifier,
 ) -> Result[(UTxOState, Array[ConwayEvent]), ConwayUtxoPredFailure] {
+  let plutus_scripts : Array[ScriptRef] = plutus_invocations.map(fn(inv) {
+    inv.script
+  })
   let body = tx.body
   let pp = env.pp
 
@@ -1008,9 +1283,10 @@ pub fn apply_utxo(
   // 12. Delegate to UTXOS
   match
     apply_utxos(
+      env,
       utxo_state,
       tx,
-      plutus_scripts,
+      plutus_invocations,
       col_in_i64,
       col_ret_i64,
       net_collateral_i64,
@@ -1019,6 +1295,50 @@ pub fn apply_utxo(
     Ok(res) => Ok(res)
     Err(e) => Err(UtxosFailure(e))
   }
+}
+
+///|
+/// Public `UTXO` transition entrypoint preserving signature compatibility while reconstructing
+/// exact purpose-indexed Plutus script invocations from `tx` and `utxo_state` (zero fallback budgets).
+pub fn apply_utxo(
+  env : UtxoEnv,
+  utxo_state : UTxOState,
+  tx : ConwayTx,
+  plutus_scripts : Array[ScriptRef],
+  verifier : EcdsaCip49Verifier,
+) -> Result[(UTxOState, Array[ConwayEvent]), ConwayUtxoPredFailure] {
+  let invocations : Array[PlutusInvocation] = []
+  for i = 0; i < tx.body.inputs.length(); i = i + 1 {
+    match lookup_utxo(utxo_state.utxos, tx.body.inputs[i]) {
+      Some(out) =>
+        match out.addr.payment_cred {
+          ScriptHash(sh) =>
+            for sc in plutus_scripts {
+              if sc.script_hash == sh && sc.kind.plutus_language() is Some(_) {
+                let dat = match out.datum {
+                  InlineDatum(b) => Some(b)
+                  DatumHash(dh) => lookup_witness_datum(tx.witnesses, dh)
+                  NoDatum => None
+                }
+                invocations.push({ purpose: Spend(i), script: sc, datum: dat })
+                break
+              }
+            }
+          KeyHash(_) => ()
+        }
+      None => ()
+    }
+  }
+  for i = 0; i < tx.body.mint.entries.length(); i = i + 1 {
+    let pid = tx.body.mint.entries[i].0.policy_id
+    for sc in plutus_scripts {
+      if sc.script_hash == pid && sc.kind.plutus_language() is Some(_) {
+        invocations.push({ purpose: Mint(i), script: sc, datum: None })
+        break
+      }
+    }
+  }
+  apply_utxo_with_invocations(env, utxo_state, tx, invocations, verifier)
 }
 
 ///|
@@ -1113,13 +1433,14 @@ pub fn apply_utxow(
     return Err(MissingVKeyWitnessesUTXOW(missing_keys))
   }
 
-  // 4. Required scripts, datums, and redeemers for script-locked inputs and minting policies
+  // 4. Required scripts, datums, and purpose-indexed redeemers for script-locked inputs and minting policies
   let req_script_hashes : Array[String] = []
   let req_datum_hashes : Array[String] = []
   let missing_scripts : Array[String] = []
   let unspendable_no_datum : Array[TxIn] = []
   let native_scripts : Array[ScriptRef] = []
-  let plutus_scripts : Array[ScriptRef] = []
+  let plutus_invocations : Array[PlutusInvocation] = []
+  let used_languages : Array[PlutusLanguage] = []
 
   for i = 0; i < body.inputs.length(); i = i + 1 {
     let ti = body.inputs[i]
@@ -1138,16 +1459,29 @@ pub fn apply_utxow(
               Some(sc) =>
                 match sc.kind {
                   NativeScript => native_scripts.push(sc)
-                  PlutusV3 => {
-                    plutus_scripts.push(sc)
-                    match out.datum {
-                      NoDatum => unspendable_no_datum.push(ti)
-                      DatumHash(dh) =>
+                  PlutusV1 | PlutusV2 | PlutusV3 => {
+                    match sc.kind.plutus_language() {
+                      Some(lang) => used_languages.push(lang)
+                      None => ()
+                    }
+                    let dat_bytes = match out.datum {
+                      NoDatum => {
+                        unspendable_no_datum.push(ti)
+                        None
+                      }
+                      DatumHash(dh) => {
                         if !str_in_list(req_datum_hashes, dh) {
                           req_datum_hashes.push(dh)
                         }
-                      InlineDatum(_) => ()
+                        lookup_witness_datum(wits, dh)
+                      }
+                      InlineDatum(b) => Some(b)
                     }
+                    plutus_invocations.push({
+                      purpose: Spend(i),
+                      script: sc,
+                      datum: dat_bytes,
+                    })
                   }
                 }
             }
@@ -1158,16 +1492,33 @@ pub fn apply_utxow(
     }
   }
   // Minting policies require corresponding script witnesses
+  let seen_mint_policies : Array[String] = []
   for i = 0; i < body.mint.entries.length(); i = i + 1 {
     let pid = body.mint.entries[i].0.policy_id
     if !str_in_list(req_script_hashes, pid) {
       req_script_hashes.push(pid)
+    }
+    if !str_in_list(seen_mint_policies, pid) {
+      seen_mint_policies.push(pid)
       match resolve_script_by_hash(utxo_state.utxos, tx, pid) {
-        None => missing_scripts.push(pid)
+        None =>
+          if !str_in_list(missing_scripts, pid) {
+            missing_scripts.push(pid)
+          }
         Some(sc) =>
           match sc.kind {
             NativeScript => native_scripts.push(sc)
-            PlutusV3 => plutus_scripts.push(sc)
+            PlutusV1 | PlutusV2 | PlutusV3 => {
+              match sc.kind.plutus_language() {
+                Some(lang) => used_languages.push(lang)
+                None => ()
+              }
+              plutus_invocations.push({
+                purpose: Mint(i),
+                script: sc,
+                datum: None,
+              })
+            }
           }
       }
     }
@@ -1228,17 +1579,15 @@ pub fn apply_utxow(
     return Err(NotAllowedSupplementalDatums(bad_supp))
   }
 
-  // Check required & extra redeemers for Plutus scripts
-  let plutus_hashes : Array[String] = []
-  for i = 0; i < plutus_scripts.length(); i = i + 1 {
-    if !str_in_list(plutus_hashes, plutus_scripts[i].script_hash) {
-      plutus_hashes.push(plutus_scripts[i].script_hash)
-    }
-  }
+  // Check required & extra purpose-indexed redeemers for every Plutus invocation (`8.6`, `8-15`)
   let missing_reds : Array[String] = []
-  for i = 0; i < plutus_hashes.length(); i = i + 1 {
-    if lookup_redeemer(wits, plutus_hashes[i]) is None {
-      missing_reds.push(plutus_hashes[i])
+  for i = 0; i < plutus_invocations.length(); i = i + 1 {
+    let inv = plutus_invocations[i]
+    if lookup_redeemer_for_purpose(wits, inv.purpose, inv.script.script_hash)
+      is None {
+      if !str_in_list(missing_reds, inv.script.script_hash) {
+        missing_reds.push(inv.script.script_hash)
+      }
     }
   }
   if missing_reds.length() > 0 {
@@ -1246,16 +1595,30 @@ pub fn apply_utxow(
   }
   let extra_reds : Array[String] = []
   for i = 0; i < wits.redeemers.length(); i = i + 1 {
-    if !str_in_list(plutus_hashes, wits.redeemers[i].script_hash) {
-      extra_reds.push(wits.redeemers[i].script_hash)
+    let r = wits.redeemers[i]
+    let mut matched = false
+    for j = 0; j < plutus_invocations.length(); j = j + 1 {
+      let inv = plutus_invocations[j]
+      if inv.purpose.to_tag() == r.purpose &&
+        inv.script.script_hash == r.script_hash {
+        matched = true
+        break
+      }
+    }
+    if !matched {
+      extra_reds.push(r.script_hash)
     }
   }
   if extra_reds.length() > 0 {
     return Err(ExtraRedeemers(extra_reds))
   }
 
-  // 5. Script integrity hash / PPView hash check
-  let expected_sih = compute_script_integrity_hash(wits)
+  // 5. Script integrity hash / PPView hash derived strictly from active PParams cost models (`8.6`, `8-15`)
+  let expected_sih = match
+    compute_script_integrity_hash_for_pparams(wits, env.pp, used_languages) {
+    Ok(h) => h
+    Err(msg) => return Err(ScriptWitnessNotValidatingUTXOW([msg]))
+  }
   if body.script_integrity_hash != expected_sih {
     return Err(
       ScriptIntegrityHashMismatch(
@@ -1277,8 +1640,9 @@ pub fn apply_utxow(
     return Err(ScriptWitnessNotValidatingUTXOW(failed_native))
   }
 
-  // 7. Delegate to UTXO
-  match apply_utxo(env, utxo_state, tx, plutus_scripts, verifier) {
+  // 7. Delegate to UTXO with exact purpose-indexed Plutus invocations
+  match
+    apply_utxo_with_invocations(env, utxo_state, tx, plutus_invocations, verifier) {
     Ok(res) => Ok(res)
     Err(e) => Err(UtxoFailure(e))
   }

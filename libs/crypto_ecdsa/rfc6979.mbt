@@ -4,8 +4,9 @@
 /// single-use nonce leases (`Bone 5b`) and sealed read-only raw signature outputs (`Bone 4b`).
 
 ///|
-/// Default retry ceiling for RFC 6979 zero-component (`r == 0` or `s == 0`) retries (`ECDSA-012`).
-pub const MAX_RFC6979_RETRIES : Int = 16
+/// Default inclusive retry ceiling for RFC 6979 zero-component (`r == 0` or `s == 0`) retries
+/// (`ECDSA-012`, `A6`, `B1`): bound directly to the proved `@proof_kernels.RFC6979_CANONICAL_MAX_RETRIES`.
+pub const MAX_RFC6979_RETRIES : Int = @proof_kernels.RFC6979_CANONICAL_MAX_RETRIES
 
 ///|
 /// Typed zero-component (`r == 0` or `s == 0`) handling policy (`ECDSA-012`, `profile-matrix.md`).
@@ -37,28 +38,46 @@ fn wipe_byte_array(buf : FixedArray[Byte]) -> Unit {
 }
 
 ///|
-/// Package-private pure-MoonBit RFC 6979 §3.2 nonce derivation for `secp256k1` (`Bone 5b`).
-/// Delegates directly to `SecretScalarSecp256k1::derive_rfc6979_k` in `libs/crypto_field`
-/// without extracting raw secret bytes. External callers must use `derive_nonce_lease_secp256k1`
-/// (single-use `NonceLeaseSecp256k1`) or `EcdsaCustodySigner` (`GuardedSecretVault`).
-fn derive_k_secp256k1(
+/// Teaching/test RFC 6979 §3.2 nonce derivation exit for `secp256k1` (`D1`, `D10`, `A6`, `B1`).
+/// Marked `#internal(nonce_exit, ...)` so external modules fail `--deny-warn` unless
+/// explicitly opted in. Enforces the proved inclusive retry fence `0 <= retry_idx <= MAX_RFC6979_RETRIES`
+/// via `@proof_kernels.rfc6979_retry_allowed` / `rfc6979_retry_exhausted`.
+/// Production callers MUST use `EcdsaCustodySigner` (`GuardedSecretVault`).
+#internal(nonce_exit, "teaching/test RFC 6979 nonce exit only")
+pub fn derive_k_secp256k1(
   d : @field.SecretScalarSecp256k1,
   digest : @crypto_types.Digest32,
   retry_idx? : Int = 0,
 ) -> Result[@field.SecretScalarSecp256k1, @crypto_types.ProtocolErrorCode] {
+  if retry_idx < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if !@proof_kernels.rfc6979_retry_allowed(retry_idx, MAX_RFC6979_RETRIES) ||
+    @proof_kernels.rfc6979_retry_exhausted(retry_idx, MAX_RFC6979_RETRIES) {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
   d.derive_rfc6979_k(digest, retry_idx~)
 }
 
 ///|
-/// Package-private pure-MoonBit RFC 6979 §3.2 nonce derivation for `P-256` (`Bone 5b`).
-/// Delegates directly to `SecretScalarP256::derive_rfc6979_k` in `libs/crypto_field`
-/// without extracting raw secret bytes. External callers must use `derive_nonce_lease_p256`
-/// (single-use `NonceLeaseP256`) or `EcdsaCustodySigner` (`GuardedSecretVault`).
-fn derive_k_p256(
+/// Teaching/test RFC 6979 §3.2 nonce derivation exit for `P-256` (`D1`, `D10`, `A6`, `B1`).
+/// Marked `#internal(nonce_exit, ...)` so external modules fail `--deny-warn` unless
+/// explicitly opted in. Enforces the proved inclusive retry fence `0 <= retry_idx <= MAX_RFC6979_RETRIES`
+/// via `@proof_kernels.rfc6979_retry_allowed` / `rfc6979_retry_exhausted`.
+/// Production callers MUST use `EcdsaCustodySigner` (`GuardedSecretVault`).
+#internal(nonce_exit, "teaching/test RFC 6979 nonce exit only")
+pub fn derive_k_p256(
   d : @field.SecretScalarP256,
   digest : @crypto_types.Digest32,
   retry_idx? : Int = 0,
 ) -> Result[@field.SecretScalarP256, @crypto_types.ProtocolErrorCode] {
+  if retry_idx < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if !@proof_kernels.rfc6979_retry_allowed(retry_idx, MAX_RFC6979_RETRIES) ||
+    @proof_kernels.rfc6979_retry_exhausted(retry_idx, MAX_RFC6979_RETRIES) {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
   d.derive_rfc6979_k(digest, retry_idx~)
 }
 
@@ -115,9 +134,12 @@ pub fn NonceLeaseSecp256k1::consume_for_r(
     Ok(k) => k
     Err(e) => return Err(e)
   }
-  match @curve.scalar_mul_base_ct_secp256k1(k_sec).to_affine() {
-    Some(pt) => Ok(@field.fp_to_fn_secp256k1(pt.x()))
-    None => Err(ZeroSignatureComponent)
+  let r_opt = @curve.scalar_mul_base_ct_secp256k1(k_sec).to_affine_ct()
+  let r_pt = r_opt.unwrap_or(@curve.generator_secp256k1())
+  if !r_opt.is_some() {
+    Err(ZeroSignatureComponent)
+  } else {
+    Ok(@field.fp_to_fn_secp256k1(r_pt.x()))
   }
 }
 
@@ -135,10 +157,13 @@ pub fn NonceLeaseSecp256k1::consume_sign_raw(
     Ok(k) => k
     Err(e) => return Err(e)
   }
-  let r_fn = match @curve.scalar_mul_base_ct_secp256k1(k_sec).to_affine() {
-    Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
-    None => return Err(ZeroSignatureComponent)
-  }
+  let r_opt = @curve.scalar_mul_base_ct_secp256k1(k_sec).to_affine_ct()
+  let r_pt = r_opt.unwrap_or(@curve.generator_secp256k1())
+  let r_fn = @field.FnSecp256k1::ct_select(
+    r_opt.is_some_choice(),
+    @field.fp_to_fn_secp256k1(r_pt.x()),
+    @field.FnSecp256k1::zero(),
+  )
   let r_nz = match r_fn.to_nonzero() {
     Some(v) => v
     None => return Err(ZeroSignatureComponent)
@@ -217,9 +242,12 @@ pub fn NonceLeaseP256::consume_for_r(
     Ok(k) => k
     Err(e) => return Err(e)
   }
-  match @curve.scalar_mul_base_ct_p256(k_sec).to_affine() {
-    Some(pt) => Ok(@field.fp_to_fn_p256(pt.x()))
-    None => Err(ZeroSignatureComponent)
+  let r_opt = @curve.scalar_mul_base_ct_p256(k_sec).to_affine_ct()
+  let r_pt = r_opt.unwrap_or(@curve.generator_p256())
+  if !r_opt.is_some() {
+    Err(ZeroSignatureComponent)
+  } else {
+    Ok(@field.fp_to_fn_p256(r_pt.x()))
   }
 }
 
@@ -237,10 +265,13 @@ pub fn NonceLeaseP256::consume_sign_raw(
     Ok(k) => k
     Err(e) => return Err(e)
   }
-  let r_fn = match @curve.scalar_mul_base_ct_p256(k_sec).to_affine() {
-    Some(pt) => @field.fp_to_fn_p256(pt.x())
-    None => return Err(ZeroSignatureComponent)
-  }
+  let r_opt = @curve.scalar_mul_base_ct_p256(k_sec).to_affine_ct()
+  let r_pt = r_opt.unwrap_or(@curve.generator_p256())
+  let r_fn = @field.FnP256::ct_select(
+    r_opt.is_some_choice(),
+    @field.fp_to_fn_p256(r_pt.x()),
+    @field.FnP256::zero(),
+  )
   let r_nz = match r_fn.to_nonzero() {
     Some(v) => v
     None => return Err(ZeroSignatureComponent)

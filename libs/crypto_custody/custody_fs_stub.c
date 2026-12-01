@@ -46,6 +46,8 @@ static custody_lock_entry_t g_custody_locks[CUSTODY_FS_MAX_LOCKS];
 static int32_t g_custody_test_fail_post_rename_fsync = 0;
 static int32_t g_custody_test_fail_pre_rename_write = 0;
 static int32_t g_custody_test_fail_mkdir_parent_fsync = 0;
+static int32_t g_custody_test_fail_file_fsync = 0;
+static int32_t g_custody_test_fail_anchor_write = 0;
 
 static void locks_spin_lock(void) {
   while (atomic_flag_test_and_set_explicit(&g_custody_locks_spin, memory_order_acquire)) {
@@ -149,6 +151,23 @@ void custody_fs_test_set_fail_pre_rename_write(int32_t count) {
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_mkdir_parent_fsync(int32_t count) {
   g_custody_test_fail_mkdir_parent_fsync = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_file_fsync(int32_t count) {
+  g_custody_test_fail_file_fsync = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_anchor_write(int32_t count) {
+  g_custody_test_fail_anchor_write = count > 0 ? count : 0;
+}
+
+static int has_anchor_suffix(const char *path) {
+  const char *suf = ".anchor";
+  size_t plen = strlen(path);
+  size_t slen = strlen(suf);
+  return plen >= slen && strcmp(path + plen - slen, suf) == 0;
 }
 
 MOONBIT_FFI_EXPORT
@@ -272,7 +291,13 @@ int32_t custody_fs_atomic_write(
   if (copy_cpath(path_buf, path_len, target) != 0) {
     return -1;
   }
-  if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(target)) {
+  if (g_custody_test_fail_anchor_write > 0 && is_scoped_test_path(target) &&
+      has_anchor_suffix(target)) {
+    g_custody_test_fail_anchor_write--;
+    return -1;
+  }
+  if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(target) &&
+      !has_anchor_suffix(target)) {
     g_custody_test_fail_pre_rename_write--;
     return -1;
   }
@@ -308,6 +333,13 @@ int32_t custody_fs_atomic_write(
       return -1;
     }
     off += (int32_t)w;
+  }
+  if (g_custody_test_fail_file_fsync > 0 && is_scoped_test_path(target) &&
+      !has_anchor_suffix(target)) {
+    g_custody_test_fail_file_fsync--;
+    close(fd);
+    unlink(tmp_path);
+    return -1;
   }
   if (fsync(fd) != 0) {
     close(fd);

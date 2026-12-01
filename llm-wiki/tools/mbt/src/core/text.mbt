@@ -594,112 +594,255 @@ pub fn SimDateTime::format_date(self : SimDateTime) -> String {
 }
 
 ///|
-pub fn parse_iso_dt(raw : String) -> SimDateTime? {
-  let mut s = replace_all(trim(raw), " ", "T")
-  if s.length() < 10 {
-    return None
-  }
-  if !is_yyyy_mm_dd(slice(s, 0, 10)) {
-    return None
-  }
-  let year = match parse_int_opt(slice(s, 0, 4)) {
-    Some(v) => v
-    None => return None
-  }
-  let month = match parse_int_opt(slice(s, 5, 7)) {
-    Some(v) => v
-    None => return None
-  }
-  let day = match parse_int_opt(slice(s, 8, 10)) {
-    Some(v) => v
-    None => return None
-  }
-  if month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) {
-    return None
-  }
-  if s.length() == 10 {
-    return Some({ year, month, day, hour: 0, minute: 0 })
-  }
-  if s.code_unit_at(10).to_int() != 84 {
-    return None
-  }
-  // Strip optional Z or +HH:MM / -HH:MM timezone suffix
-  if s.has_suffix("Z") {
-    s = slice(s, 0, s.length() - 1)
-  } else {
-    let time_part = slice(s, 11, s.length())
-    let plus_idx = index_of(time_part, "+", 0)
-    let minus_idx = index_of(time_part, "-", 0)
-    if plus_idx >= 0 {
-      s = slice(s, 0, 11 + plus_idx)
-    } else if minus_idx >= 0 {
-      s = slice(s, 0, 11 + minus_idx)
-    }
-  }
-  if s.length() < 16 {
-    return None
-  }
-  if s.code_unit_at(13).to_int() != 58 {
-    return None
-  }
-  let hour = match parse_int_opt(slice(s, 11, 13)) {
-    Some(v) => v
-    None => return None
-  }
-  let minute = match parse_int_opt(slice(s, 14, 16)) {
-    Some(v) => v
-    None => return None
-  }
-  if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
-    return None
-  }
-  if s.length() > 16 {
-    // Allow :SS or :SS.ffffff
-    if s.code_unit_at(16).to_int() != 58 || s.length() < 19 {
-      return None
-    }
-    match parse_int_opt(slice(s, 17, 19)) {
-      Some(sec) => if sec < 0 || sec > 59 { return None }
-      None => return None
-    }
-  }
-  Some({ year, month, day, hour, minute })
+/// Full-precision UTC ISO-8601 instant: whole UTC Unix epoch seconds plus
+/// canonical fractional digits with trailing zeroes stripped (`""` if exact second).
+/// Supported Gregorian UTC range is `0001-01-01T00:00:00Z` through `9999-12-31T23:59:59.999...Z`.
+/// Leap seconds (`:60`) are rejected.
+#derive(Eq, Debug)
+pub(all) struct SimInstant {
+  epoch_sec : Int64
+  fraction : String
 }
 
 ///|
-/// Parse an ISO-8601 timestamp (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SSZ`,
-/// optional fractional seconds, and optional `Z` or `±HH:MM` timezone offset).
-/// Naive timestamps are treated as UTC. Trailing zeros are removed so fractions sort as strings.
+/// Inclusive UTC epoch-second bounds corresponding to `0001-01-01T00:00:00Z..=9999-12-31T23:59:59Z`.
+pub let sim_min_epoch_sec : Int64 = -62135596800L
+
+///|
+pub let sim_max_epoch_sec : Int64 = 253402300799L
+
+///|
+/// Maximum supported SIM observation window duration (`1_000_000_000` seconds, ~31.7 years).
+pub let sim_max_window_seconds : Int64 = 1000000000L
+
+///|
+/// Parse an exact fixed-width unsigned ASCII decimal integer (`len` digits, no sign or spaces).
+fn parse_fixed_uint(s : String, start : Int, len : Int) -> Int? {
+  if start < 0 || len <= 0 || start + len > s.length() {
+    return None
+  }
+  let mut acc = 0
+  for i = 0; i < len; i = i + 1 {
+    let c = s.code_unit_at(start + i).to_int()
+    if !is_ascii_digit(c) {
+      return None
+    }
+    acc = acc * 10 + (c - 48)
+  }
+  Some(acc)
+}
+
+///|
+/// Parse a signed base-10 `Int64` (strictly ASCII digits with optional leading `-`/`+`).
+pub fn parse_int64_opt(s : String) -> Int64? {
+  let t = trim(s)
+  let n = t.length()
+  if n == 0 {
+    return None
+  }
+  let mut i = 0
+  let mut neg = false
+  let first = t.code_unit_at(0).to_int()
+  if first == 45 {
+    neg = true
+    i = 1
+  } else if first == 43 {
+    i = 1
+  }
+  if i >= n {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  let limit : Int64 = 922337203685477580L
+  for j = i; j < n; j = j + 1 {
+    let c = t.code_unit_at(j).to_int()
+    if !is_ascii_digit(c) {
+      return None
+    }
+    let d = (c - 48).to_int64()
+    if acc > limit || (acc == limit && d > (if neg { 8L } else { 7L })) {
+      return None
+    }
+    acc = acc * 10L + d
+  }
+  if neg {
+    Some(-acc)
+  } else {
+    Some(acc)
+  }
+}
+
+///|
+/// Checked epoch-second addition bounded to `[sim_min_epoch_sec, sim_max_epoch_sec]`.
+pub fn checked_add_epoch_seconds(ts : Int64, delta : Int64) -> Int64? {
+  if ts < sim_min_epoch_sec || ts > sim_max_epoch_sec {
+    return None
+  }
+  if delta > 0L {
+    if ts > sim_max_epoch_sec - delta {
+      return None
+    }
+  } else if delta < 0L {
+    if ts < sim_min_epoch_sec - delta {
+      return None
+    }
+  }
+  let res = ts + delta
+  if res < sim_min_epoch_sec || res > sim_max_epoch_sec {
+    None
+  } else {
+    Some(res)
+  }
+}
+
+///|
+/// Format whole UTC epoch seconds as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn format_epoch_sec_utc(epoch_sec : Int64) -> String {
+  let mut days = epoch_sec / 86400L
+  let mut rem = epoch_sec % 86400L
+  if rem < 0L {
+    rem = rem + 86400L
+    days = days - 1L
+  }
+  let (year, month, day) = civil_from_days(days)
+  let hour = (rem / 3600L).to_int()
+  let rem_h = rem % 3600L
+  let minute = (rem_h / 60L).to_int()
+  let second = (rem_h % 60L).to_int()
+  pad4(year) +
+  "-" +
+  pad2(month) +
+  "-" +
+  pad2(day) +
+  "T" +
+  pad2(hour) +
+  ":" +
+  pad2(minute) +
+  ":" +
+  pad2(second) +
+  "Z"
+}
+
+///|
+/// Canonical full-precision UTC ISO-8601 representation (`YYYY-MM-DDTHH:MM:SS[.fff...]Z`).
+pub fn SimInstant::format_utc_canonical(self : SimInstant) -> String {
+  let base = format_epoch_sec_utc(self.epoch_sec)
+  if self.fraction.length() > 0 {
+    slice(base, 0, base.length() - 1) + "." + self.fraction + "Z"
+  } else {
+    base
+  }
+}
+
+///|
+/// Display-only UTC minute floor for a full-precision instant.
+pub fn SimInstant::to_minute_floor(self : SimInstant) -> SimDateTime {
+  SimDateTime::from_epoch_seconds(self.epoch_sec)
+}
+
+///|
+/// Conservative whole-second ceiling (`epoch_sec + 1` if a non-zero fractional part exists).
+pub fn SimInstant::ceil_epoch_sec(self : SimInstant) -> Int64? {
+  if self.fraction.length() > 0 {
+    checked_add_epoch_seconds(self.epoch_sec, 1L)
+  } else {
+    Some(self.epoch_sec)
+  }
+}
+
+///|
+/// Checked instant addition preserving fractional digits.
+pub fn SimInstant::add_seconds(self : SimInstant, delta : Int64) -> SimInstant? {
+  match checked_add_epoch_seconds(self.epoch_sec, delta) {
+    Some(next_sec) => Some({ epoch_sec: next_sec, fraction: self.fraction })
+    None => None
+  }
+}
+
+///|
+/// Total chronological comparison of two UTC instants using true decimal lexicographical order
+/// on normalized fractional digits (never MoonBit's shortlex `String::compare`).
+pub fn compare_iso_instants(a : SimInstant, b : SimInstant) -> Int {
+  if a.epoch_sec < b.epoch_sec {
+    -1
+  } else if a.epoch_sec > b.epoch_sec {
+    1
+  } else {
+    lex_compare(a.fraction, b.fraction)
+  }
+}
+
+///|
+/// Whole elapsed seconds `floor(self - start)` using exact lexicographical decimal borrow.
+pub fn SimInstant::elapsed_seconds_since(
+  self : SimInstant,
+  start : SimInstant,
+) -> Int64 {
+  let borrow : Int64 = if lex_compare(self.fraction, start.fraction) < 0 {
+    1L
+  } else {
+    0L
+  }
+  self.epoch_sec - start.epoch_sec - borrow
+}
+
+///|
+/// Parse an ISO-8601 timestamp into a UTC minute-resolution `SimDateTime` (converting any
+/// explicit numeric timezone offset to UTC before flooring to minutes).
+pub fn parse_iso_dt(raw : String) -> SimDateTime? {
+  match parse_iso_epoch_parts(raw) {
+    Some((epoch_sec, _)) => Some(SimDateTime::from_epoch_seconds(epoch_sec))
+    None => None
+  }
+}
+
+///|
+/// Parse an ISO-8601 timestamp (`YYYY-MM-DD`, `YYYY-MM-DD[T ]HH:MM`, `YYYY-MM-DD[T ]HH:MM:SS`,
+/// optional non-empty `.digits` fractional seconds, and optional `Z`/`z` or `±HH:MM`/`±HHMM`
+/// timezone offset) into UTC `(epoch_sec, normalized_fraction)`.
+/// - Naive timestamps are treated as UTC.
+/// - Supported Gregorian UTC year range is `0001..=9999`.
+/// - All numeric date/time/offset fields require exact ASCII digits (no signs or spaces).
+/// - Leap seconds (`:60`) are explicitly rejected.
+/// - Trailing zeroes are stripped from `fraction`, so `lex_compare(a, b)` orders decimals exactly.
 fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
-  let mut s = replace_all(trim(raw), " ", "T")
-  if s.length() < 10 {
+  let trimmed = trim(raw)
+  if trimmed.length() < 10 {
     return None
   }
-  if !is_yyyy_mm_dd(slice(s, 0, 10)) {
+  if trimmed.code_unit_at(4).to_int() != 45 ||
+    trimmed.code_unit_at(7).to_int() != 45 {
     return None
   }
-  let year = match parse_int_opt(slice(s, 0, 4)) {
+  let year = match parse_fixed_uint(trimmed, 0, 4) {
     Some(v) => v
     None => return None
   }
-  let month = match parse_int_opt(slice(s, 5, 7)) {
+  let month = match parse_fixed_uint(trimmed, 5, 2) {
     Some(v) => v
     None => return None
   }
-  let day = match parse_int_opt(slice(s, 8, 10)) {
+  let day = match parse_fixed_uint(trimmed, 8, 2) {
     Some(v) => v
     None => return None
   }
-  if month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) {
+  if year < 1 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > days_in_month(year, month) {
     return None
   }
   let base_days = days_from_civil(year, month, day)
-  if s.length() == 10 {
+  if trimmed.length() == 10 {
     return Some((base_days * 86400L, ""))
   }
-  if s.code_unit_at(10).to_int() != 84 {
+  let sep = trimmed.code_unit_at(10).to_int()
+  if sep != 84 && sep != 32 {
     return None
   }
+  let mut s = trimmed
   let mut tz_offset_sec : Int64 = 0L
   if s.has_suffix("Z") || s.has_suffix("z") {
     s = slice(s, 0, s.length() - 1)
@@ -707,7 +850,9 @@ fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
     let time_part = slice(s, 11, s.length())
     let plus_idx = index_of(time_part, "+", 0)
     let minus_idx = index_of(time_part, "-", 0)
-    let tz_rel = if plus_idx >= 0 {
+    let tz_rel = if plus_idx >= 0 && minus_idx >= 0 {
+      if plus_idx < minus_idx { plus_idx } else { minus_idx }
+    } else if plus_idx >= 0 {
       plus_idx
     } else if minus_idx >= 0 {
       minus_idx
@@ -715,24 +860,20 @@ fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
       -1
     }
     if tz_rel >= 0 {
-      let sign : Int64 = if plus_idx >= 0 { 1L } else { -1L }
+      let sign : Int64 = if time_part.code_unit_at(tz_rel).to_int() == 43 {
+        1L
+      } else {
+        -1L
+      }
       let tz_str = slice(time_part, tz_rel + 1, time_part.length())
       let (tz_h, tz_m) = if tz_str.length() == 5 &&
         tz_str.code_unit_at(2).to_int() == 58 {
-        match
-          (
-            parse_int_opt(slice(tz_str, 0, 2)),
-            parse_int_opt(slice(tz_str, 3, 5)),
-          ) {
+        match (parse_fixed_uint(tz_str, 0, 2), parse_fixed_uint(tz_str, 3, 2)) {
           (Some(h), Some(m)) => (h, m)
           _ => return None
         }
       } else if tz_str.length() == 4 {
-        match
-          (
-            parse_int_opt(slice(tz_str, 0, 2)),
-            parse_int_opt(slice(tz_str, 2, 4)),
-          ) {
+        match (parse_fixed_uint(tz_str, 0, 2), parse_fixed_uint(tz_str, 2, 2)) {
           (Some(h), Some(m)) => (h, m)
           _ => return None
         }
@@ -752,11 +893,11 @@ fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
   if s.code_unit_at(13).to_int() != 58 {
     return None
   }
-  let hour = match parse_int_opt(slice(s, 11, 13)) {
+  let hour = match parse_fixed_uint(s, 11, 2) {
     Some(v) => v
     None => return None
   }
-  let minute = match parse_int_opt(slice(s, 14, 16)) {
+  let minute = match parse_fixed_uint(s, 14, 2) {
     Some(v) => v
     None => return None
   }
@@ -769,8 +910,9 @@ fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
     if s.code_unit_at(16).to_int() != 58 || s.length() < 19 {
       return None
     }
-    match parse_int_opt(slice(s, 17, 19)) {
+    match parse_fixed_uint(s, 17, 2) {
       Some(sec) => {
+        // Explicitly reject leap seconds (:60) and out-of-range seconds.
         if sec < 0 || sec > 59 {
           return None
         }
@@ -794,14 +936,24 @@ fn parse_iso_epoch_parts(raw : String) -> (Int64, String)? {
       fraction = slice(s, 20, end)
     }
   }
-  Some((
-    base_days * 86400L +
+  let utc_sec = base_days * 86400L +
     hour.to_int64() * 3600L +
     minute.to_int64() * 60L +
     second.to_int64() -
-    tz_offset_sec,
-    fraction,
-  ))
+    tz_offset_sec
+  if utc_sec < sim_min_epoch_sec || utc_sec > sim_max_epoch_sec {
+    return None
+  }
+  Some((utc_sec, fraction))
+}
+
+///|
+/// Parse an ISO-8601 timestamp into a full-precision UTC `SimInstant`.
+pub fn parse_iso_instant(raw : String) -> SimInstant? {
+  match parse_iso_epoch_parts(raw) {
+    Some((epoch_sec, fraction)) => Some({ epoch_sec, fraction })
+    None => None
+  }
 }
 
 ///|
@@ -812,15 +964,17 @@ pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
 
 ///|
 /// Whole elapsed seconds, rounded down so a partially elapsed second cannot close a window.
+/// Uses true decimal lexicographical order on normalized fractional digits (never shortlex).
 pub fn elapsed_iso_seconds(end : String, start : String) -> Int64? {
-  match (parse_iso_epoch_parts(end), parse_iso_epoch_parts(start)) {
-    (Some((end_sec, end_frac)), Some((start_sec, start_frac))) =>
-      Some(end_sec - start_sec - (if end_frac < start_frac { 1L } else { 0L }))
+  match (parse_iso_instant(end), parse_iso_instant(start)) {
+    (Some(end_inst), Some(start_inst)) =>
+      Some(end_inst.elapsed_seconds_since(start_inst))
     _ => None
   }
 }
 
 ///|
+/// Normalize an ISO-8601 timestamp to canonical UTC minute display format (`YYYY-MM-DDTHH:MM`).
 pub fn norm_ts(raw : String) -> Result[String, String] {
   match parse_iso_dt(raw) {
     Some(dt) => Ok(dt.format())
@@ -829,7 +983,22 @@ pub fn norm_ts(raw : String) -> Result[String, String] {
 }
 
 ///|
-/// Parse a SIM window like `6h`, `24h`, `30m`, `2d`, `1.5h` into positive whole seconds.
+/// Normalize an ISO-8601 timestamp to canonical full-precision UTC (`YYYY-MM-DDTHH:MM:SS[.fff...]Z`).
+pub fn norm_iso_instant(raw : String) -> Result[(String, SimInstant), String] {
+  match parse_iso_instant(raw) {
+    Some(inst) => Ok((inst.format_utc_canonical(), inst))
+    None =>
+      Err(
+        "bad time '" +
+        trim(raw) +
+        "': use ISO-8601 UTC/offset timestamp (for example YYYY-MM-DDTHH:MM:SSZ)",
+      )
+  }
+}
+
+///|
+/// Parse a SIM window like `6h`, `24h`, `30m`, `2d`, `1.5h` into positive whole seconds
+/// using exact checked integer arithmetic bounded by `sim_max_window_seconds`.
 pub fn parse_window_seconds(raw : String) -> Result[Int64, String] {
   let s = trim(raw)
   let n = s.length()
@@ -839,27 +1008,27 @@ pub fn parse_window_seconds(raw : String) -> Result[Int64, String] {
     )
   }
   let unit = s.code_unit_at(n - 1).to_int()
-  let mult : Double = match unit {
-    109 => 60.0 // 'm'
-    104 => 3600.0 // 'h'
-    100 => 86400.0 // 'd'
+  let mult_sec : Int64 = match unit {
+    109 => 60L // 'm'
+    104 => 3600L // 'h'
+    100 => 86400L // 'd'
     _ =>
       return Err(
         "window '" + s + "' is not N followed by m, h or d (for example 6h)",
       )
   }
   let num_s = slice(s, 0, n - 1)
-  let mut dot_count = 0
+  let mut dot_idx = -1
   let mut digits = 0
   for i = 0; i < num_s.length(); i = i + 1 {
     let c = num_s.code_unit_at(i).to_int()
     if c == 46 {
-      dot_count = dot_count + 1
-      if dot_count > 1 || i == 0 || i == num_s.length() - 1 {
+      if dot_idx >= 0 || i == 0 || i == num_s.length() - 1 {
         return Err(
           "window '" + s + "' is not N followed by m, h or d (for example 6h)",
         )
       }
+      dot_idx = i
     } else if is_ascii_digit(c) {
       digits = digits + 1
     } else {
@@ -873,17 +1042,53 @@ pub fn parse_window_seconds(raw : String) -> Result[Int64, String] {
       "window '" + s + "' is not N followed by m, h or d (for example 6h)",
     )
   }
-  match parse_double_opt(num_s) {
-    Some(v) => {
-      let secs = (v * mult).to_int64()
-      if secs <= 0L {
-        Err("window '" + s + "' must be positive (for example 24h)")
-      } else {
-        Ok(secs)
-      }
+  let int_s = if dot_idx >= 0 { slice(num_s, 0, dot_idx) } else { num_s }
+  let frac_s = if dot_idx >= 0 {
+    slice(num_s, dot_idx + 1, num_s.length())
+  } else {
+    ""
+  }
+  let max_int_units = sim_max_window_seconds / mult_sec
+  let mut int_units : Int64 = 0L
+  for i = 0; i < int_s.length(); i = i + 1 {
+    let d = (int_s.code_unit_at(i).to_int() - 48).to_int64()
+    if int_units > (max_int_units - d) / 10L {
+      return Err(
+        "window '" +
+        s +
+        "' exceeds maximum supported duration (" +
+        sim_max_window_seconds.to_string() +
+        "s)",
+      )
     }
-    None =>
-      Err("window '" + s + "' is not N followed by m, h or d (for example 6h)")
+    int_units = int_units * 10L + d
+  }
+  let int_secs = int_units * mult_sec
+  // Exact floor((frac_digits / 10^L) * mult_sec) without Double precision loss or Int64 overflow.
+  let mut frac_secs : Int64 = 0L
+  if frac_s.length() > 0 {
+    let mut carry : Int64 = 0L
+    for i = frac_s.length() - 1; i >= 0; i = i - 1 {
+      let d = (frac_s.code_unit_at(i).to_int() - 48).to_int64()
+      let prod = d * mult_sec + carry
+      carry = prod / 10L
+    }
+    frac_secs = carry
+  }
+  if int_secs > sim_max_window_seconds - frac_secs {
+    return Err(
+      "window '" +
+      s +
+      "' exceeds maximum supported duration (" +
+      sim_max_window_seconds.to_string() +
+      "s)",
+    )
+  }
+  let secs = int_secs + frac_secs
+  if secs <= 0L {
+    Err("window '" + s + "' must be positive (for example 24h)")
+  } else {
+    Ok(secs)
   }
 }
 

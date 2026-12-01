@@ -259,19 +259,25 @@ fn resolve_script_by_hash_indexed(
 }
 
 ///|
-/// Collect ONLY the PlutusV3 CIP-49 script hooks that serial `utxo.mbt:apply_utxow`
-/// actually requires (script-locked spend inputs and minting policy IDs), resolved in exact
-/// `resolve_script_by_hash` precedence order. Never evaluates unneeded `ref_script`s on
-/// pubkey-locked spend inputs or unreferenced `reference_inputs`, preventing Phase 1/Phase 2
-/// consensus splits.
+/// Collect ONLY the Plutus CIP-49 ECDSA and BIP-340 Schnorr script hooks (plus used Plutus
+/// languages) that serial `utxo.mbt:apply_utxow` actually requires (script-locked spend inputs
+/// and minting policy IDs), resolved in exact `resolve_script_by_hash` precedence order.
+/// Never evaluates unneeded `ref_script`s on pubkey-locked spend inputs or unreferenced
+/// `reference_inputs`, preventing Phase 1/Phase 2 consensus splits (`8-16`).
 fn collect_cip49_hooks_for_tx(
   tx : ConwayTx,
   utxo_index : Map[String, TxOut],
-) -> Array[(String, Bytes, Bytes, Bytes, Bool)] {
-  let out : Array[(String, Bytes, Bytes, Bytes, Bool)] = []
+) -> (
+  Array[(String, Bytes, Bytes, Bytes, Bool)],
+  Array[(String, Bytes, Bytes, Bytes, Bool)],
+  Array[PlutusLanguage],
+) {
+  let ecdsa_out : Array[(String, Bytes, Bytes, Bytes, Bool)] = []
+  let schnorr_out : Array[(String, Bytes, Bytes, Bytes, Bool)] = []
+  let used_langs : Array[PlutusLanguage] = []
   let req_hashes : Array[String] = []
   let req_seen : Map[String, Bool] = Map([])
-  // 1. Script-locked spend inputs (exact parity with utxo.mbt:1079-1114)
+  // 1. Script-locked spend inputs (exact parity with utxo.mbt)
   for i = 0; i < tx.body.inputs.length(); i = i + 1 {
     match utxo_index.get(tx_in_map_key(tx.body.inputs[i])) {
       Some(o) =>
@@ -286,7 +292,7 @@ fn collect_cip49_hooks_for_tx(
       None => ()
     }
   }
-  // 2. Minting policy IDs (exact parity with utxo.mbt:1116-1129)
+  // 2. Minting policy IDs (exact parity with utxo.mbt)
   for i = 0; i < tx.body.mint.entries.length(); i = i + 1 {
     let pid = tx.body.mint.entries[i].0.policy_id
     if !req_seen.contains(pid) {
@@ -298,15 +304,23 @@ fn collect_cip49_hooks_for_tx(
   for i = 0; i < req_hashes.length(); i = i + 1 {
     match resolve_script_by_hash_indexed(utxo_index, tx, req_hashes[i]) {
       Some(s) =>
-        match (s.kind, s.program) {
-          (PlutusV3, Cip49VerifyEcdsa(pubkey~, digest~, sig~, invert~)) =>
-            out.push((s.script_hash, pubkey, digest, sig, invert))
-          _ => ()
+        match s.kind.plutus_language() {
+          Some(lang) => {
+            used_langs.push(lang)
+            match s.program {
+              Cip49VerifyEcdsa(pubkey~, digest~, sig~, invert~) =>
+                ecdsa_out.push((s.script_hash, pubkey, digest, sig, invert))
+              Cip49VerifySchnorr(pubkey~, msg~, sig~, invert~) =>
+                schnorr_out.push((s.script_hash, pubkey, msg, sig, invert))
+              _ => ()
+            }
+          }
+          None => ()
         }
       None => ()
     }
   }
-  out
+  (ecdsa_out, schnorr_out, used_langs)
 }
 
 ///|
@@ -329,19 +343,25 @@ fn tx_has_non_disjoint_ref_inputs(body : TxBody) -> Bool {
 ///|
 /// Encode a single transaction's immutable public precheck payload for Phase 1
 /// (`SAFE-MULTICORE-SPEC.md` `op_kind = 6 = CONWAY_UTXO_PRECHECK`).
-pub fn encode_conway_precheck_item(
+/// Emits `"CWPC\x01"` when no Schnorr hooks are present (preserving v1 wire digests) and
+/// `"CWPC\x02"` with appended Schnorr hook entries when BIP-340 Schnorr hooks are present (`8-16`).
+fn encode_conway_precheck_item_with_pp(
   slot : Int,
   tx : ConwayTx,
   utxo_index : Map[String, TxOut],
   max_tx_size : Int,
+  pp : PParams?,
 ) -> Bytes {
+  let (cip49_hooks, schnorr_hooks, used_langs) = collect_cip49_hooks_for_tx(
+    tx, utxo_index,
+  )
   let out : Array[Byte] = []
-  // 5-byte magic + version: "CWPC\x01"
+  // 5-byte magic + version: "CWPC\x01" (ECDSA only) or "CWPC\x02" (ECDSA + Schnorr)
   out.push(b'\x43')
   out.push(b'\x57')
   out.push(b'\x50')
   out.push(b'\x43')
-  out.push(b'\x01')
+  out.push(if schnorr_hooks.length() > 0 { b'\x02' } else { b'\x01' })
   mc_put_u32_le(out, slot)
   let tx_id_bytes = @utf8.encode(compute_tx_id(tx.body))
   mc_put_len_bytes(out, tx_id_bytes)
@@ -369,7 +389,7 @@ pub fn encode_conway_precheck_item(
     None => out.push(b'\x00')
   }
 
-  // Script integrity hash check
+  // Script integrity hash check (bound to active PParams cost-model language view when supplied)
   match tx.body.script_integrity_hash {
     Some(s) => {
       out.push(b'\x01')
@@ -377,7 +397,15 @@ pub fn encode_conway_precheck_item(
     }
     None => out.push(b'\x00')
   }
-  match compute_script_integrity_hash(tx.witnesses) {
+  let exp_sih_opt = match pp {
+    Some(p) =>
+      match compute_script_integrity_hash_for_pparams(tx.witnesses, p, used_langs) {
+        Ok(h) => h
+        Err(_) => Some("__missing_cost_model__")
+      }
+    None => compute_script_integrity_hash(tx.witnesses)
+  }
+  match exp_sih_opt {
     Some(e) => {
       out.push(b'\x01')
       mc_put_len_bytes(out, @utf8.encode(e))
@@ -404,8 +432,7 @@ pub fn encode_conway_precheck_item(
     mc_put_len_bytes(out, sg)
   }
 
-  // CIP-49 verify_secp256k1_cip49 script hooks
-  let cip49_hooks = collect_cip49_hooks_for_tx(tx, utxo_index)
+  // CIP-49 verify_secp256k1_cip49 ECDSA script hooks
   mc_put_u32_le(out, cip49_hooks.length())
   for i = 0; i < cip49_hooks.length(); i = i + 1 {
     let (sh, pk, dg, sg, inv) = cip49_hooks[i]
@@ -416,7 +443,32 @@ pub fn encode_conway_precheck_item(
     out.push(if inv { b'\x01' } else { b'\x00' })
   }
 
+  // v2 extension: CIP-49 verify_secp256k1_schnorr_cip49 BIP-340 Schnorr script hooks (`8-16`)
+  if schnorr_hooks.length() > 0 {
+    mc_put_u32_le(out, schnorr_hooks.length())
+    for i = 0; i < schnorr_hooks.length(); i = i + 1 {
+      let (sh, pk, msg, sg, inv) = schnorr_hooks[i]
+      mc_put_len_bytes(out, @utf8.encode(sh))
+      mc_put_len_bytes(out, pk)
+      mc_put_len_bytes(out, msg)
+      mc_put_len_bytes(out, sg)
+      out.push(if inv { b'\x01' } else { b'\x00' })
+    }
+  }
+
   Bytes::from_array(out)
+}
+
+///|
+/// Encode a single transaction's immutable public precheck payload for Phase 1
+/// (`SAFE-MULTICORE-SPEC.md` `op_kind = 6 = CONWAY_UTXO_PRECHECK`).
+pub fn encode_conway_precheck_item(
+  slot : Int,
+  tx : ConwayTx,
+  utxo_index : Map[String, TxOut],
+  max_tx_size : Int,
+) -> Bytes {
+  encode_conway_precheck_item_with_pp(slot, tx, utxo_index, max_tx_size, None)
 }
 
 ///|
@@ -430,7 +482,15 @@ pub fn encode_conway_precheck_items(
   let idx = build_utxo_index(utxo_state.utxos)
   let items : Array[Bytes] = []
   for i = 0; i < block.txs.length(); i = i + 1 {
-    items.push(encode_conway_precheck_item(i, block.txs[i], idx, pp.max_tx_size))
+    items.push(
+      encode_conway_precheck_item_with_pp(
+        i,
+        block.txs[i],
+        idx,
+        pp.max_tx_size,
+        Some(pp),
+      ),
+    )
   }
   items
 }
@@ -475,13 +535,14 @@ pub fn eval_conway_precheck_item(item : Bytes) -> Bytes {
     item[1] != b'\x57' ||
     item[2] != b'\x50' ||
     item[3] != b'\x43' ||
-    item[4] != b'\x01' {
+    (item[4] != b'\x01' && item[4] != b'\x02') {
     return encode_verdict_frame(
       PRECHECK_STATUS_MALFORMED_ITEM,
       "bad_magic_or_version",
       item_digest,
     )
   }
+  let frame_version = item[4].to_int()
   let mut p = 5
   let (_slot, p1) = match mc_get_u32_le(item, p) {
     Ok(r) => r
@@ -706,6 +767,80 @@ pub fn eval_conway_precheck_item(item : Bytes) -> Bytes {
     p += 1
     cip_checks.push((sh, pk, dg, sg, inv))
   }
+
+  // Parse optional v2 CIP-49 BIP-340 Schnorr checks (`8-16`)
+  let schnorr_checks : Array[(Bytes, Bytes, Bytes, Bytes, Bool)] = []
+  if frame_version == 2 {
+    let (sch_count, p10) = match mc_get_u32_le(item, p) {
+      Ok(r) => r
+      Err(e) =>
+        return encode_verdict_frame(
+          PRECHECK_STATUS_MALFORMED_ITEM,
+          e,
+          item_digest,
+        )
+    }
+    p = p10
+    if sch_count < 0 || sch_count > (item.length() - p) / 17 {
+      return encode_verdict_frame(
+        PRECHECK_STATUS_MALFORMED_ITEM,
+        "invalid_schnorr_count",
+        item_digest,
+      )
+    }
+    for _i = 0; _i < sch_count; _i = _i + 1 {
+      let (sh, pa) = match mc_get_len_bytes(item, p) {
+        Ok(r) => r
+        Err(e) =>
+          return encode_verdict_frame(
+            PRECHECK_STATUS_MALFORMED_ITEM,
+            e,
+            item_digest,
+          )
+      }
+      p = pa
+      let (pk, pb) = match mc_get_len_bytes(item, p) {
+        Ok(r) => r
+        Err(e) =>
+          return encode_verdict_frame(
+            PRECHECK_STATUS_MALFORMED_ITEM,
+            e,
+            item_digest,
+          )
+      }
+      p = pb
+      let (msg, pc) = match mc_get_len_bytes(item, p) {
+        Ok(r) => r
+        Err(e) =>
+          return encode_verdict_frame(
+            PRECHECK_STATUS_MALFORMED_ITEM,
+            e,
+            item_digest,
+          )
+      }
+      p = pc
+      let (sg, pd) = match mc_get_len_bytes(item, p) {
+        Ok(r) => r
+        Err(e) =>
+          return encode_verdict_frame(
+            PRECHECK_STATUS_MALFORMED_ITEM,
+            e,
+            item_digest,
+          )
+      }
+      p = pd
+      if p >= item.length() {
+        return encode_verdict_frame(
+          PRECHECK_STATUS_MALFORMED_ITEM,
+          "eof_schnorr_inv",
+          item_digest,
+        )
+      }
+      let inv = item[p] != b'\x00'
+      p += 1
+      schnorr_checks.push((sh, pk, msg, sg, inv))
+    }
+  }
   if p != item.length() {
     return encode_verdict_frame(
       PRECHECK_STATUS_MALFORMED_ITEM,
@@ -818,6 +953,39 @@ pub fn eval_conway_precheck_item(item : Bytes) -> Bytes {
           return encode_verdict_frame(
             PRECHECK_STATUS_CIP49_FALSE,
             "Cip49InvertedValidReturnedFalse",
+            item_digest,
+          )
+        }
+      }
+    }
+  }
+  for i = 0; i < schnorr_checks.length(); i = i + 1 {
+    let (_sh, pk, msg, sg, inv) = schnorr_checks[i]
+    match @ecdsa.verify_schnorr_secp256k1(pk, msg, sg) {
+      @ecdsa.SchnorrVerifyOutcome::MalformedInputError(detail) =>
+        if is_phase2_valid {
+          return encode_verdict_frame(
+            PRECHECK_STATUS_CIP49_ABORT_MALFORMED,
+            "MalformedInputError:" + detail.reason_code(),
+            item_digest,
+          )
+        }
+      @ecdsa.SchnorrVerifyOutcome::InvalidSignature(reason) => {
+        let script_ok = inv
+        if !script_ok && is_phase2_valid {
+          return encode_verdict_frame(
+            PRECHECK_STATUS_CIP49_FALSE,
+            "InvalidSignature:" + reason.reason_code(),
+            item_digest,
+          )
+        }
+      }
+      @ecdsa.SchnorrVerifyOutcome::Valid => {
+        let script_ok = !inv
+        if !script_ok && is_phase2_valid {
+          return encode_verdict_frame(
+            PRECHECK_STATUS_CIP49_FALSE,
+            "Cip49SchnorrInvertedValidReturnedFalse",
             item_digest,
           )
         }

@@ -3,6 +3,7 @@ pkgtype(kind: "library")
 import {
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_proof_kernels" @proof_kernels,
   "hoskinson/agentic_crypto_codec" @codec,
   "hoskinson/agentic_crypto_field" @field,
   "hoskinson/agentic_crypto_curve" @curve,
@@ -20,7 +21,14 @@ import {
   "hoskinson/agentic_protocol_vocab" @vocab,
 } for "test"
 
+#cfg(target="native")
+import {
+  "moonbitlang/x/fs" @fs,
+  "moonbitlang/core/json" @json,
+} for "wbtest"
+
 options(
+  "alert-list": "-vartime",
   "native-stub": [ "ecdsa_vault_stub.c" ],
   "link": {
     "native": {
@@ -41,6 +49,7 @@ options(
     "crypto_ecdsa_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "schnorr_ecrecover_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "sign_native_wbtest.mbt": [ "native" ],
+    "itf_trace_replay_native_wbtest.mbt": [ "native" ],
     "target_posture_managed_wbtest.mbt": [ "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_native_test.mbt": [ "native" ],

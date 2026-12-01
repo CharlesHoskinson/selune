@@ -924,11 +924,11 @@ pub fn verify_schnorr_r_secp256k1(
   r_fp : @field.FpSecp256k1,
 ) -> VerifyXOutcome {
   let ws = SecpWs::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_secp_zero()
+  let ry = @field.fe9_secp_zero()
+  let rz = @field.fe9_secp_zero()
   secp_verify_linear_comb_jac(s, neg_e, p, rx, ry, rz, ws)
-  if @field.fe9_is_zero(rz) {
+  if @field.fe9_secp_is_zero(rz) {
     return InfinityResult
   }
   let z2 = ws.t0
@@ -937,7 +937,7 @@ pub fn verify_schnorr_r_secp256k1(
   @field.fe9_secp_sqr(z2, rz)
   @field.fe9_secp_from_fp(rf, r_fp)
   @field.fe9_secp_mul(lhs, rf, z2)
-  if !@field.fe9_eq(rx, lhs) {
+  if !@field.fe9_secp_eq(rx, lhs) {
     return Mismatch
   }
   let z_inv = ws.t3

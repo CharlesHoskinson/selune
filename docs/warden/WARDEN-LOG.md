@@ -2586,3 +2586,350 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
    - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
    - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:46:10Z — Tick 128 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`6`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`304/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 9/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=c9bfc5a69b6d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T20:51:12Z — Tick 129 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`9`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`304/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`3`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 9/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=c9bfc5a69b6d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/ecrecover.mbt (mtime=1796158194) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796157748)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T20:56:23Z — Tick 130 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`26`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`304/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 9/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=c9bfc5a69b6d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/ecrecover.mbt (mtime=1796158194) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796157748)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_cek/parser_pretty.mbt (mtime=1796158561) newer than libs/cardano_cek/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/journal.mbt (mtime=1796158571) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796156465)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T21:00:46Z — Tick 131 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`38`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`304/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 9/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=c9bfc5a69b6d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_cek/builtins.mbt (mtime=1796158798) newer than libs/cardano_cek/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/ecrecover.mbt (mtime=1796158194) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796157748)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T21:05:40Z — Tick 132 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`50`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`295/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`6`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 55/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 12/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=c9bfc5a69b6d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796159130) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796157748)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_cek/machine.mbt (mtime=1796159014) newer than libs/cardano_cek/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_ledger/codec.mbt (mtime=1796159137) newer than libs/cardano_ledger/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_cek/cmd/conformance/main.mbt (mtime=1796159006) newer than libs/cardano_cek/cmd/conformance/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T21:12:13Z — Tick 133 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`61`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`185 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`295/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 55/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 12/80 stale/invalid; first=libs/cardano_ledger/utxo.mbt (line 487, expected=02436ea3d9bc, actual=4ca3f970c6a0)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_secp256k1.mbt (mtime=1796157827) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_ledger/conway_multicore.mbt (mtime=1796159314) newer than libs/cardano_ledger/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/cardano_cek/cmd/conformance/main.mbt (mtime=1796159006) newer than libs/cardano_cek/cmd/conformance/pkg.generated.mbti (mtime=1796157722)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T21:15:38Z — Tick 134 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`69`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`292/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 13/80 stale/invalid; first=spec/ProofAudit.lean (line 5, expected=9c384e81133d, actual=2e0f96d44701)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 57/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T21:20:37Z — Tick 135 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`69`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`292/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 13/80 stale/invalid; first=spec/ProofAudit.lean (line 5, expected=9c384e81133d, actual=2e0f96d44701)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 57/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T21:25:36Z — Tick 136 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`71`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`189 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`292/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 13/80 stale/invalid; first=spec/ProofAudit.lean (line 5, expected=9c384e81133d, actual=2e0f96d44701)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 57/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796160106) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796159933)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T21:30:36Z — Tick 137 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`04d164a`, dirty=`71`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`189 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`292/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 13/80 stale/invalid; first=spec/ProofAudit.lean (line 5, expected=9c384e81133d, actual=2e0f96d44701)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 57/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.

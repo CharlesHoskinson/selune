@@ -1,5 +1,6 @@
 ///|
-/// Iterative Cardano UPLC CEK Machine with Conway ExBudget metering and slippage.
+/// Iterative Cardano UPLC CEK Machine with Conway ExBudget metering, slippage,
+/// era/version gating, O(1) ledger result inspection, and bounded iterative discharge.
 
 ///|
 #derive(Eq, Debug)
@@ -8,6 +9,70 @@ pub(all) struct EvalResult {
   budget_spent : ExBudget
   budget_remaining : ExBudget
   logs : Array[String]
+}
+
+///|
+/// Head-level classification of a terminated CEK value, inspected in O(1) time without
+/// triggering closure expansion or term discharge (`8-5`, `8.9`).
+#derive(Eq, Debug)
+pub(all) enum CekValueKind {
+  UnitVal
+  BoolVal(Bool)
+  IntegerVal
+  ByteStringVal
+  StringVal
+  DataValue
+  ListValue
+  ArrayValue
+  PairValue
+  LedgerValueKind
+  OtherConstantVal
+  ClosureVal
+  ConstrVal(UInt64, Int)
+  PartialBuiltinVal(DefaultFunction)
+}
+
+///|
+/// Bounded CEK evaluation outcome for ledger script validation (no eager discharge).
+#derive(Eq, Debug)
+pub(all) struct CekResult {
+  value_kind : CekValueKind
+  budget_spent : ExBudget
+  budget_remaining : ExBudget
+  logs : Array[String]
+}
+
+///|
+pub fn CekResult::is_unit_value(self : CekResult) -> Bool {
+  self.value_kind == UnitVal
+}
+
+///|
+pub fn CekResult::is_closure(self : CekResult) -> Bool {
+  match self.value_kind {
+    ClosureVal | PartialBuiltinVal(_) => true
+    _ => false
+  }
+}
+
+///|
+fn classify_cek_value(val : CekValue) -> CekValueKind {
+  match val {
+    Con(Unit) => UnitVal
+    Con(Boolean(b)) => BoolVal(b)
+    Con(Integer(_)) => IntegerVal
+    Con(ByteString(_)) => ByteStringVal
+    Con(String(_)) => StringVal
+    Con(Data(_)) | DataVal(_) => DataValue
+    Con(ProtoList(_, _)) | ListVal(_, _) => ListValue
+    Con(ProtoArray(_, _)) | ArrayVal(_, _) => ArrayValue
+    Con(ProtoPair(_, _, _, _)) | PairVal(_, _, _, _) => PairValue
+    Con(Value(_)) => LedgerValueKind
+    Con(_) => OtherConstantVal
+    Delay(_, _) | LamAbs(_, _) => ClosureVal
+    Constr(tag, fields) => ConstrVal(tag, fields.length())
+    BuiltinVal(f, _, _) => PartialBuiltinVal(f)
+  }
 }
 
 ///|
@@ -25,11 +90,12 @@ priv enum Frame {
 priv enum MachineState {
   Compute(Frame, Env, Term)
   Return(Frame, CekValue)
-  Done(Term)
+  Done(CekValue)
 }
 
 ///|
 priv struct Machine {
+  version : PlutusVersion
   cost_model : CostModel
   restricting : Bool
   mut spent_budget : ExBudget
@@ -41,11 +107,13 @@ priv struct Machine {
 
 ///|
 fn Machine::new(
+  version : PlutusVersion,
   cost_model : CostModel,
   budget : ExBudget,
   restricting : Bool,
 ) -> Machine {
   {
+    version,
     cost_model,
     restricting,
     spent_budget: { cpu: 0L, mem: 0L },
@@ -145,80 +213,242 @@ fn transfer_arg_stack(fields : Array[CekValue], ctx : Frame) -> Frame {
 }
 
 ///|
-let k_max_discharge_depth : Int = 2048
-
-///|
-fn discharge_value(val : CekValue, depth : Int) -> Term raise EvalErr {
-  if depth > k_max_discharge_depth {
-    eval_fail("discharge recursion depth exceeded")
-  }
-  match val {
-    Con(c) => Term::Constant(c)
-    Delay(body, env) => Term::Delay(with_env(0, env, body, depth + 1))
-    LamAbs(body, env) => Term::Lambda(with_env(1, env, body, depth + 1))
-    Constr(tag, fields) => {
-      let out : Array[Term] = []
-      for f in fields {
-        out.push(discharge_value(f, depth + 1))
-      }
-      Term::Constr(tag, out)
-    }
-    BuiltinVal(fn_tag, forces, args) => {
-      let mut t = Term::Builtin(fn_tag)
-      for _i = 0; _i < forces; _i = _i + 1 {
-        t = Term::Force(t)
-      }
-      for a in args {
-        t = Term::Apply(t, discharge_value(a, depth + 1))
-      }
-      t
-    }
-  }
+priv enum DischargeTask {
+  EvalVal(CekValue, Int)
+  EvalEnvTerm(Int, Env, Term, Int)
+  BuildDelay
+  BuildLambda
+  BuildForce
+  BuildApply
+  BuildConstr(UInt64, Int)
+  BuildCase(Int)
+  BuildBuiltin(DefaultFunction, Int, Int)
 }
 
 ///|
-fn with_env(
-  lam_cnt : Int,
-  env : Env,
-  term : Term,
-  depth : Int,
+/// Iterative, stack-safe, node- and depth-bounded CEK value discharger (`8-5`, `8.9`).
+/// Prevents exponential closure-sharing bombs and host stack overflow.
+fn discharge_value_bounded(
+  root : CekValue,
+  budget : DischargeBudget,
 ) -> Term raise EvalErr {
-  if depth > k_max_discharge_depth {
-    eval_fail("discharge recursion depth exceeded")
-  }
-  match term {
-    Var(idx) =>
-      if lam_cnt >= idx {
-        term
-      } else {
-        match env.lookup(idx - lam_cnt) {
-          Some(v) => discharge_value(v, depth + 1)
-          None => term
+  let tasks : Array[DischargeTask] = [EvalVal(root, 0)]
+  let results : Array[Term] = []
+  while tasks.length() > 0 {
+    match tasks.pop() {
+      None => break
+      Some(EvalVal(val, depth)) => {
+        budget.check_depth(depth)
+        budget.consume()
+        match val {
+          Con(c) => results.push(Term::Constant(c))
+          ListVal(_, _) | DataVal(_) | PairVal(_, _, _, _) | ArrayVal(_, _) =>
+            results.push(
+              Term::Constant(cek_value_to_constant_bounded(val, budget, depth)),
+            )
+          Delay(body, env) => {
+            tasks.push(BuildDelay)
+            tasks.push(EvalEnvTerm(0, env, body, depth + 1))
+          }
+          LamAbs(body, env) => {
+            tasks.push(BuildLambda)
+            tasks.push(EvalEnvTerm(1, env, body, depth + 1))
+          }
+          Constr(tag, fields) => {
+            if fields.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(BuildConstr(tag, fields.length()))
+            let mut i = fields.length() - 1
+            while i >= 0 {
+              tasks.push(EvalVal(fields[i], depth + 1))
+              i = i - 1
+            }
+          }
+          BuiltinVal(fn_tag, forces, args) => {
+            if args.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(BuildBuiltin(fn_tag, forces, args.length()))
+            let mut i = args.length() - 1
+            while i >= 0 {
+              tasks.push(EvalVal(args[i], depth + 1))
+              i = i - 1
+            }
+          }
         }
       }
-    Lambda(body) => Term::Lambda(with_env(lam_cnt + 1, env, body, depth + 1))
-    Apply(f, a) =>
-      Term::Apply(
-        with_env(lam_cnt, env, f, depth + 1),
-        with_env(lam_cnt, env, a, depth + 1),
-      )
-    Delay(body) => Term::Delay(with_env(lam_cnt, env, body, depth + 1))
-    Force(body) => Term::Force(with_env(lam_cnt, env, body, depth + 1))
-    Constr(tag, fields) => {
-      let out : Array[Term] = []
-      for f in fields {
-        out.push(with_env(lam_cnt, env, f, depth + 1))
+      Some(EvalEnvTerm(lam_cnt, env, term, depth)) => {
+        budget.check_depth(depth)
+        budget.consume()
+        match term {
+          Var(idx) =>
+            if lam_cnt >= idx {
+              results.push(term)
+            } else {
+              match env.lookup(idx - lam_cnt) {
+                Some(v) => tasks.push(EvalVal(v, depth + 1))
+                None => results.push(term)
+              }
+            }
+          Lambda(body) => {
+            tasks.push(BuildLambda)
+            tasks.push(EvalEnvTerm(lam_cnt + 1, env, body, depth + 1))
+          }
+          Apply(f, a) => {
+            tasks.push(BuildApply)
+            tasks.push(EvalEnvTerm(lam_cnt, env, a, depth + 1))
+            tasks.push(EvalEnvTerm(lam_cnt, env, f, depth + 1))
+          }
+          Delay(body) => {
+            tasks.push(BuildDelay)
+            tasks.push(EvalEnvTerm(lam_cnt, env, body, depth + 1))
+          }
+          Force(body) => {
+            tasks.push(BuildForce)
+            tasks.push(EvalEnvTerm(lam_cnt, env, body, depth + 1))
+          }
+          Constr(tag, fields) => {
+            if fields.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(BuildConstr(tag, fields.length()))
+            let mut i = fields.length() - 1
+            while i >= 0 {
+              tasks.push(EvalEnvTerm(lam_cnt, env, fields[i], depth + 1))
+              i = i - 1
+            }
+          }
+          Case(scrut, branches) => {
+            if branches.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(BuildCase(branches.length()))
+            let mut i = branches.length() - 1
+            while i >= 0 {
+              tasks.push(EvalEnvTerm(lam_cnt, env, branches[i], depth + 1))
+              i = i - 1
+            }
+            tasks.push(EvalEnvTerm(lam_cnt, env, scrut, depth + 1))
+          }
+          Constant(_) | Builtin(_) | Error => results.push(term)
+        }
       }
-      Term::Constr(tag, out)
-    }
-    Case(scrut, branches) => {
-      let out_branches : Array[Term] = []
-      for b in branches {
-        out_branches.push(with_env(lam_cnt, env, b, depth + 1))
+      Some(BuildDelay) => results.push(Term::Delay(results.pop().unwrap()))
+      Some(BuildLambda) => results.push(Term::Lambda(results.pop().unwrap()))
+      Some(BuildForce) => results.push(Term::Force(results.pop().unwrap()))
+      Some(BuildApply) => {
+        let a = results.pop().unwrap()
+        let f = results.pop().unwrap()
+        results.push(Term::Apply(f, a))
       }
-      Term::Case(with_env(lam_cnt, env, scrut, depth + 1), out_branches)
+      Some(BuildConstr(tag, n)) => {
+        let rev : Array[Term] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(results.pop().unwrap())
+        }
+        results.push(Term::Constr(tag, Array::makei(n, fn(i) { rev[n - 1 - i] })))
+      }
+      Some(BuildCase(n)) => {
+        let rev : Array[Term] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(results.pop().unwrap())
+        }
+        let scrut = results.pop().unwrap()
+        results.push(Term::Case(scrut, Array::makei(n, fn(i) { rev[n - 1 - i] })))
+      }
+      Some(BuildBuiltin(fn_tag, forces, n)) => {
+        let rev : Array[Term] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(results.pop().unwrap())
+        }
+        let mut t = Term::Builtin(fn_tag)
+        for _i = 0; _i < forces; _i = _i + 1 {
+          t = Term::Force(t)
+        }
+        for i = 0; i < n; i = i + 1 {
+          t = Term::Apply(t, rev[n - 1 - i])
+        }
+        results.push(t)
+      }
     }
-    Constant(_) | Builtin(_) | Error => term
+  }
+  results.pop().unwrap()
+}
+
+///|
+/// Iterative era/version validator executed before CEK evaluation (`8.10`).
+fn validate_program_for_version(
+  prog : Program,
+  version : PlutusVersion,
+) -> Unit raise EvalErr {
+  if !version.allows_program_version(prog.version) {
+    raise EvalErr(
+      CekError::DecodeError(
+        "UPLC program version " +
+        prog.version.major.to_string() +
+        "." +
+        prog.version.minor.to_string() +
+        "." +
+        prog.version.patch.to_string() +
+        " is not permitted for " +
+        version.to_string(),
+      ),
+    )
+  }
+  let allow_sop = version.allows_sop() && prog.version.supports_sop()
+  let stack : Array[Term] = [prog.term]
+  while stack.length() > 0 {
+    match stack.pop() {
+      None => break
+      Some(t) =>
+        match t {
+          Var(_) | Error => ()
+          Delay(inner) | Lambda(inner) | Force(inner) => stack.push(inner)
+          Apply(f, a) => {
+            stack.push(a)
+            stack.push(f)
+          }
+          Constant(c) =>
+            if !version.allows_constant_type(c.type_of()) {
+              raise EvalErr(
+                CekError::DecodeError(
+                  "constant type not allowed in " + version.to_string(),
+                ),
+              )
+            }
+          Builtin(f) => {
+            if f.is_bls() || !version.allows_builtin(f) {
+              raise EvalErr(CekError::UnsupportedBuiltin(f.name()))
+            }
+          }
+          Constr(_, fields) => {
+            if !allow_sop {
+              raise EvalErr(
+                CekError::DecodeError(
+                  "constr not allowed for " + version.to_string(),
+                ),
+              )
+            }
+            for f in fields {
+              stack.push(f)
+            }
+          }
+          Case(scrut, branches) => {
+            if !allow_sop {
+              raise EvalErr(
+                CekError::DecodeError(
+                  "case not allowed for " + version.to_string(),
+                ),
+              )
+            }
+            stack.push(scrut)
+            for b in branches {
+              stack.push(b)
+            }
+          }
+        }
+    }
   }
 }
 
@@ -230,10 +460,13 @@ fn Machine::try_call_builtin(
   args : Array[CekValue],
 ) -> CekValue raise EvalErr {
   if forces == fn_tag.force_count() && args.length() == fn_tag.arity() {
+    if fn_tag.is_bls() || !self.version.allows_builtin(fn_tag) {
+      raise EvalErr(CekError::UnsupportedBuiltin(fn_tag.name()))
+    }
     self.flush_unbudgeted()
     let (s0, s1, s2) = builtin_cost_sizes(fn_tag, args)
-    self.spend_budget(builtin_cost(fn_tag, s0, s1, s2))
-    execute_builtin(fn_tag, args, self.logs)
+    self.spend_budget(self.cost_model.builtin_cost_for(fn_tag, s0, s1, s2))
+    execute_builtin(fn_tag, args, self.logs, self.version)
   } else {
     BuiltinVal(fn_tag, forces, args)
   }
@@ -268,7 +501,7 @@ fn Machine::eval_compute(
     }
     Constant(c) => {
       self.step(ConstStep)
-      Return(ctx, Con(c))
+      Return(ctx, cek_value_from_constant(c))
     }
     Force(inner) => {
       self.step(ForceStep)
@@ -349,26 +582,33 @@ fn case_on_constant(
       if branches.length() < 1 || branches.length() > 2 {
         raise EvalErr(CekError::MissingCaseBranch(0UL))
       }
-      if items.length() > 0 {
-        let head = Con(items[0])
-        let tail = Con(
-          Constant::ProtoList(
-            elem_t,
-            Array::makei(items.length() - 1, fn(i) { items[i + 1] }),
-          ),
-        )
-        Compute(transfer_arg_stack([head, tail], ctx), env, branches[0])
-      } else if branches.length() == 2 {
-        Compute(ctx, env, branches[1])
-      } else {
-        raise EvalErr(CekError::MissingCaseBranch(1UL))
+      match CekList::from_constants(items).head_tail() {
+        Some((head, tail)) =>
+          Compute(
+            transfer_arg_stack([head, ListVal(elem_t, tail)], ctx),
+            env,
+            branches[0],
+          )
+        None =>
+          if branches.length() == 2 {
+            Compute(ctx, env, branches[1])
+          } else {
+            raise EvalErr(CekError::MissingCaseBranch(1UL))
+          }
       }
     }
     ProtoPair(_, _, fst, snd) => {
       if branches.length() != 1 {
         raise EvalErr(CekError::MissingCaseBranch(0UL))
       }
-      Compute(transfer_arg_stack([Con(fst), Con(snd)], ctx), env, branches[0])
+      Compute(
+        transfer_arg_stack(
+          [cek_value_from_constant(fst), cek_value_from_constant(snd)],
+          ctx,
+        ),
+        env,
+        branches[0],
+      )
     }
     _ => raise EvalErr(CekError::NonConstrScrutinized)
   }
@@ -381,7 +621,7 @@ fn Machine::eval_return(
   val : CekValue,
 ) -> MachineState raise EvalErr {
   match ctx {
-    NoFrame => Done(discharge_value(val, 0))
+    NoFrame => Done(val)
     AwaitFunTerm(env, arg_term, parent) =>
       Compute(AwaitArg(val, parent), env, arg_term)
     AwaitArg(fun_val, parent) => self.apply_value(parent, fun_val, val)
@@ -398,13 +638,13 @@ fn Machine::eval_return(
         _ => raise EvalErr(CekError::NonPolymorphicInstantiation)
       }
     ConstrFrame(env, tag, fields, next_idx, resolved, parent) => {
-      let acc = resolved.copy()
-      acc.push(val)
+      // Unique linear frame ownership: push in place with O(1) amortized cost (no array copy).
+      resolved.push(val)
       if next_idx >= fields.length() {
-        Return(parent, Constr(tag, acc))
+        Return(parent, Constr(tag, resolved))
       } else {
         Compute(
-          ConstrFrame(env, tag, fields, next_idx + 1, acc, parent),
+          ConstrFrame(env, tag, fields, next_idx + 1, resolved, parent),
           env,
           fields[next_idx],
         )
@@ -418,6 +658,31 @@ fn Machine::eval_return(
           }
           Compute(transfer_arg_stack(fields, parent), env, branches[tag.to_int()])
         }
+        ListVal(elem_t, lst) => {
+          if branches.length() < 1 || branches.length() > 2 {
+            raise EvalErr(CekError::MissingCaseBranch(0UL))
+          }
+          match lst.head_tail() {
+            Some((head, tail)) =>
+              Compute(
+                transfer_arg_stack([head, ListVal(elem_t, tail)], parent),
+                env,
+                branches[0],
+              )
+            None =>
+              if branches.length() == 2 {
+                Compute(parent, env, branches[1])
+              } else {
+                raise EvalErr(CekError::MissingCaseBranch(1UL))
+              }
+          }
+        }
+        PairVal(_, _, fst, snd) => {
+          if branches.length() != 1 {
+            raise EvalErr(CekError::MissingCaseBranch(0UL))
+          }
+          Compute(transfer_arg_stack([fst, snd], parent), env, branches[0])
+        }
         Con(c) => case_on_constant(c, env, branches, parent)
         _ => raise EvalErr(CekError::NonConstrScrutinized)
       }
@@ -425,25 +690,34 @@ fn Machine::eval_return(
 }
 
 ///|
-fn Machine::run(self : Machine, term : Term) -> EvalResult raise EvalErr {
+/// Execute the CEK loop and flush ALL remaining unbudgeted step costs BEFORE returning the `CekValue`.
+fn Machine::run_to_value(self : Machine, term : Term) -> CekValue raise EvalErr {
   self.spend_budget(self.cost_model.machine.startup)
   let mut state = Compute(NoFrame, Empty, term)
   while true {
     match state {
       Compute(ctx, env, t) => state = self.eval_compute(ctx, env, t)
       Return(ctx, v) => state = self.eval_return(ctx, v)
-      Done(out_term) => {
+      Done(val) => {
+        // Flush pending step budget BEFORE emitting or discharging any result (`8-5`, `8.9`).
         self.flush_unbudgeted()
-        return {
-          term: out_term,
-          budget_spent: self.spent_budget,
-          budget_remaining: self.remaining_budget,
-          logs: self.logs,
-        }
+        return val
       }
     }
   }
   eval_fail("unreachable")
+}
+
+///|
+fn Machine::run(self : Machine, term : Term) -> EvalResult raise EvalErr {
+  let val = self.run_to_value(term)
+  let out_term = discharge_value_bounded(val, DischargeBudget::default())
+  {
+    term: out_term,
+    budget_spent: self.spent_budget,
+    budget_remaining: self.remaining_budget,
+    logs: self.logs,
+  }
 }
 
 ///|
@@ -455,21 +729,108 @@ pub fn eval_term(
   restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
   try {
-    Ok(Machine::new(cost_model, budget, restricting).run(term))
+    Ok(Machine::new(cost_model.version, cost_model, budget, restricting).run(term))
   } catch {
     EvalErr(e) => Err(e)
   }
 }
 
 ///|
-/// Evaluate a DeBruijn-indexed UPLC program on the CEK machine.
+/// Evaluate a UPLC program under an explicit `PlutusVersion` (gating program version,
+/// `constr`/`case`, allowed builtins, BLS exclusion, builtin semantic variants, and active `CostModel`).
+pub fn eval_program_for_version(
+  program : Program,
+  version : PlutusVersion,
+  budget? : ExBudget = ExBudget::default_budget(),
+  cost_model? : CostModel? = None,
+  restricting? : Bool = true,
+) -> Result[EvalResult, CekError] {
+  let cm = match cost_model {
+    Some(c) => c
+    None => CostModel::for_version(version)
+  }
+  try {
+    validate_program_for_version(program, version)
+    Ok(Machine::new(version, cm, budget, restricting).run(program.term))
+  } catch {
+    EvalErr(e) => Err(e)
+  }
+}
+
+///|
+/// Evaluate a UPLC program for ledger validation: validates era/version rules, runs metered CEK,
+/// flushes final budget, and returns a bounded `CekResult` without eager closure discharge (`8-5`, `8.9`, `8.10`).
+pub fn eval_program_value_for_version(
+  program : Program,
+  version : PlutusVersion,
+  budget : ExBudget,
+  cost_model : CostModel,
+  restricting? : Bool = true,
+) -> Result[CekResult, CekError] {
+  try {
+    validate_program_for_version(program, version)
+    let m = Machine::new(version, cost_model, budget, restricting)
+    let val = m.run_to_value(program.term)
+    Ok({
+      value_kind: classify_cek_value(val),
+      budget_spent: m.spent_budget,
+      budget_remaining: m.remaining_budget,
+      logs: m.logs,
+    })
+  } catch {
+    EvalErr(e) => Err(e)
+  }
+}
+
+///|
+/// Strictly decode FLAT bytes under `version` + `limits` and evaluate without eager discharge.
+pub fn eval_flat_bytes_value_for_version(
+  flat_bytes : Bytes,
+  version : PlutusVersion,
+  budget : ExBudget,
+  cost_model : CostModel,
+  limits? : FlatDecodeLimits = FlatDecodeLimits::default(),
+  restricting? : Bool = true,
+) -> Result[CekResult, CekError] {
+  match decode_flat_program_strict(flat_bytes, language=version, limits~) {
+    Err(e) => Err(CekError::DecodeError(e.to_message()))
+    Ok(prog) =>
+      eval_program_value_for_version(prog, version, budget, cost_model, restricting~)
+  }
+}
+
+///|
+/// Strictly decode FLAT bytes under `version` + `limits` and evaluate with bounded discharge.
+pub fn eval_flat_bytes_for_version(
+  flat_bytes : Bytes,
+  version : PlutusVersion,
+  budget? : ExBudget = ExBudget::default_budget(),
+  cost_model? : CostModel? = None,
+  limits? : FlatDecodeLimits = FlatDecodeLimits::default(),
+  restricting? : Bool = true,
+) -> Result[EvalResult, CekError] {
+  match decode_flat_program_strict(flat_bytes, language=version, limits~) {
+    Err(e) => Err(CekError::DecodeError(e.to_message()))
+    Ok(prog) =>
+      eval_program_for_version(prog, version, budget~, cost_model~, restricting~)
+  }
+}
+
+///|
+/// Evaluate a DeBruijn-indexed UPLC program on the CEK machine (defaults to `cost_model.version` = V3).
 pub fn eval_program(
   program : Program,
   budget? : ExBudget = ExBudget::default_budget(),
   cost_model? : CostModel = CostModel::default(),
   restricting? : Bool = true,
 ) -> Result[EvalResult, CekError] {
-  eval_term(program.term, budget~, cost_model~, restricting~)
+  eval_program_for_version(
+    program,
+    cost_model.version,
+    budget~,
+    cost_model=Some(cost_model),
+    restricting~,
+  )
 }
 
 ///|

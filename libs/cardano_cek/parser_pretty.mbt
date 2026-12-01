@@ -82,7 +82,12 @@ fn Lexer::skip_ws(self : Lexer) -> Unit {
 fn bytes_slice_to_ascii(bytes : Bytes, start : Int, end : Int) -> String {
   let sb = StringBuilder()
   for i = start; i < end; i = i + 1 {
-    sb.write_char(Int::unsafe_to_char(bytes[i].to_int() & 0xff))
+    let b = bytes[i].to_int() & 0xff
+    if b <= 0x7f {
+      sb.write_char(Int::unsafe_to_char(b))
+    } else {
+      sb.write_char('?')
+    }
   }
   sb.to_string()
 }
@@ -355,7 +360,7 @@ fn Lexer::next_token(self : Lexer) -> TokenKind {
 }
 
 ///|
-let k_max_parse_depth : Int = 2048
+let k_max_parse_depth : Int = 512
 
 ///|
 priv struct Parser {

@@ -539,4 +539,195 @@ test "a full day across representable timestamps" {
   assert_eq(read("2026-11-28T16:05:00Z", "2026-11-29T17:05:00+01:00"), ("fixed", 2, "2026-11-30T16:05"))
   assert_eq(read("2026-11-28T16:05:00.900Z", "2026-11-29T16:05:00.100Z"), ("open", 1, "2026-11-29T16:06"))
   assert_eq(read("2026-11-28T16:05:00.9Z", "2026-11-29T17:05:00.9000+01:00"), ("fixed", 2, "2026-11-30T16:06"))
+
+  // Finding 7-1 (shortlex regression): unequal stripped fraction lengths MUST use decimal lex order!
+  // .900Z ("9") vs next-day .120Z ("12"): true elapsed is 86399.22s -> MUST borrow 1s & NOT close early!
+  assert_eq(
+    @core.elapsed_iso_seconds("2026-11-29T16:05:00.120Z", "2026-11-28T16:05:00.900Z"),
+    Some(86399L),
+  )
+  assert_eq(read("2026-11-28T16:05:00.900Z", "2026-11-29T16:05:00.120Z"), ("open", 1, "2026-11-29T16:06"))
+  // .05Z ("05") vs .1Z ("1") and reverse order
+  assert_eq(
+    @core.elapsed_iso_seconds("2026-11-29T16:05:00.1Z", "2026-11-28T16:05:00.05Z"),
+    Some(86400L),
+  )
+  assert_eq(read("2026-11-28T16:05:00.05Z", "2026-11-29T16:05:00.1Z"), ("fixed", 2, "2026-11-30T16:06"))
+  assert_eq(
+    @core.elapsed_iso_seconds("2026-11-29T16:05:00.05Z", "2026-11-28T16:05:00.1Z"),
+    Some(86399L),
+  )
+  assert_eq(read("2026-11-28T16:05:00.1Z", "2026-11-29T16:05:00.05Z"), ("open", 1, "2026-11-29T16:06"))
+  // .1Z ("1") vs .12Z ("12") and reverse
+  assert_eq(
+    @core.elapsed_iso_seconds("2026-11-29T16:05:00.12Z", "2026-11-28T16:05:00.1Z"),
+    Some(86400L),
+  )
+  assert_eq(
+    @core.elapsed_iso_seconds("2026-11-29T16:05:00.1Z", "2026-11-28T16:05:00.12Z"),
+    Some(86399L),
+  )
+}
+
+///|
+test "PR #7 hardening: fractional observation sort, strict 2-digit fields, offsets, >9 digits, epoch, leap seconds, and checked windows" {
+  // 7-1: SimAttempt::observations() sorts sub-second timestamps in decimal lex order, NOT shortlex
+  let sort_md =
+    #|---
+    #|id: sort-frac
+    #|root_cause: Fractional sort order check
+    #|opened: 2026-11-28
+    #|aliases:
+    #|---
+    #|# sort-frac
+    #|## A1 | date=2026-11-28 | audit=r1 | lane=core | model=example | state=deployed | recorded=2026-11-28T16:00:00Z | deployed_at=2026-11-28T16:00:00Z
+    #|- edit: Test
+    #|- why: Check sort
+    #|- predict: errs == 0
+    #|- observed: 2026-11-28T16:05:00.900Z | met | errs=0 | fourth | src README.md
+    #|- recheck: 2026-11-28T16:05:00.120Z | met | errs=0 | third | streak=1 | src README.md
+    #|- recheck: 2026-11-28T16:05:00.050Z | met | errs=0 | first | streak=1 | src README.md
+    #|- recheck: 2026-11-28T16:05:00.100Z | met | errs=0 | second | streak=1 | src README.md
+    #|- window: 24h
+    #|- evidence: path:README.md@abc
+  let se = @core.parse_sim_entry("sort-frac.md", "sort-frac", sort_md)
+  let obs_sorted = se.attempts[0].observations()
+  assert_eq(obs_sorted.length(), 4)
+  assert_eq(obs_sorted[0].at, "2026-11-28T16:05:00.050Z")
+  assert_eq(obs_sorted[1].at, "2026-11-28T16:05:00.100Z")
+  assert_eq(obs_sorted[2].at, "2026-11-28T16:05:00.120Z")
+  assert_eq(obs_sorted[3].at, "2026-11-28T16:05:00.900Z")
+
+  // 7.1 / 7-2 / 7-3: parse_iso_dt converts offsets to UTC (never strips offset blindly),
+  // and norm_iso_instant canonicalizes space-separated + offset + trailing zeros to UTC
+  assert_eq(
+    @core.parse_iso_dt("2026-11-28T09:05:00-07:00").map(fn(d) { d.format() }),
+    Some("2026-11-28T16:05"),
+  )
+  match @core.norm_iso_instant("2026-11-28 09:05:00.9000-07:00") {
+    Ok((canon, _)) => assert_eq(canon, "2026-11-28T16:05:00.9Z")
+    Err(msg) => fail("unexpected norm error: " + msg)
+  }
+  match @core.norm_iso_instant("2026-11-29 16:05:00") {
+    Ok((canon, _)) => assert_eq(canon, "2026-11-29T16:05:00Z")
+    Err(msg) => fail("unexpected norm error: " + msg)
+  }
+
+  // >9 fractional digits precision preserved without integer overflow
+  assert_eq(
+    @core.elapsed_iso_seconds(
+      "2026-11-29T16:05:00.123456789012344Z",
+      "2026-11-28T16:05:00.123456789012345Z",
+    ),
+    Some(86399L),
+  )
+  assert_eq(
+    @core.elapsed_iso_seconds(
+      "2026-11-29T16:05:00.123456789012345000Z",
+      "2026-11-28T16:05:00.123456789012345Z",
+    ),
+    Some(86400L),
+  )
+
+  // Dates around Unix epoch & Gregorian century leap-year rules
+  assert_eq(
+    @core.elapsed_iso_seconds("1970-01-01T23:59:59.120Z", "1969-12-31T23:59:59.900Z"),
+    Some(86399L),
+  )
+  assert_eq(
+    @core.elapsed_iso_seconds("1970-01-01T23:59:59.100Z", "1969-12-31T23:59:59.100Z"),
+    Some(86400L),
+  )
+  assert_eq(@core.parse_iso_instant("1900-02-29T00:00:00Z"), None)
+  assert_true(@core.parse_iso_instant("2000-02-29T00:00:00Z") is Some(_))
+  assert_eq(@core.parse_iso_instant("2100-02-29T00:00:00Z"), None)
+
+  // Negative offsets across day boundary + compact ±HHMM form
+  assert_eq(
+    @core.parse_iso_instant("2026-11-28T22:30:00-0500"),
+    @core.parse_iso_instant("2026-11-29T03:30:00Z"),
+  )
+
+  // Empty fraction, leap-second, signed/whitespace 2-digit fields, and year-bound rejections (7.3)
+  assert_eq(@core.parse_iso_instant("2026-11-28T16:05:00.Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T16:05:00."), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T23:59:60Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-12-31T23:59:60.500Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T+1:05:00Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T 1:05:00Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T16:+5:00Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T16:05:+1Z"), None)
+  assert_eq(@core.parse_iso_instant("2026-11-28T16:05:00++1:00"), None)
+  assert_eq(@core.parse_iso_instant("0000-01-01T00:00:00Z"), None)
+  assert_eq(@core.parse_iso_instant("9999-12-31T23:30:00-02:00"), None)
+  assert_eq(@core.parse_iso_instant("0001-01-01T00:30:00+02:00"), None)
+
+  // Exact integer window parsing & checked bounds (7.3)
+  assert_eq(@core.parse_window_seconds("1.5h"), Ok(5400L))
+  assert_eq(@core.parse_window_seconds("0.25m"), Ok(15L))
+  assert_eq(@core.parse_window_seconds("0.016666666666666667m"), Ok(1L))
+  assert_true(@core.parse_window_seconds("999999999d") is Err(_))
+  assert_eq(@core.checked_add_epoch_seconds(@core.sim_max_epoch_sec, 1L), None)
+  assert_eq(@core.checked_add_epoch_seconds(@core.sim_min_epoch_sec, -1L), None)
+}
+
+///|
+test "Issue #4 (4.3): duplicate observed: bypass rejected and strict history prefix enforced" {
+  let base_pending =
+    #|---
+    #|id: prefix-demo
+    #|root_cause: Prefix history test
+    #|opened: 2026-11-28
+    #|aliases:
+    #|---
+    #|# prefix-demo
+    #|## A1 | date=2026-11-28 | audit=r1 | lane=core | model=example | state=deployed | recorded=2026-11-28T15:00:00Z | deployed_at=2026-11-28T15:00:00Z
+    #|- edit: Fix
+    #|- why: Reason
+    #|- predict: m == 0
+    #|- observed: (pending)
+    #|- window: 24h
+    #|- evidence: path:README.md@abc
+  let first_obs = @core.replace_all(
+    base_pending,
+    "- observed: (pending)",
+    "- observed: 2026-11-28T16:05:00Z | missed | m=1 | Initial miss | src log.txt",
+  )
+  // Pending -> first non-pending observation is permitted
+  assert_eq(
+    @core.check_sim_history_append_only(base_pending, first_obs, "sim/prefix-demo.md"),
+    [],
+  )
+
+  // Prepending a fake `observed:` before committed `observed:` MUST FAIL (4.3)
+  let dup_obs = @core.replace_all(
+    first_obs,
+    "- observed: 2026-11-28T16:05:00Z | missed | m=1 | Initial miss | src log.txt",
+    "- observed: 2026-11-28T16:05:00Z | met | m=0 | Fake pass | src log.txt\n- observed: 2026-11-28T16:05:00Z | missed | m=1 | Initial miss | src log.txt",
+  )
+  let dup_errs = @core.check_sim_history_append_only(
+    first_obs, dup_obs, "sim/prefix-demo.md",
+  )
+  assert_true(dup_errs.length() >= 1)
+  assert_true(dup_errs[0].contains("duplicate observed:"))
+
+  // Prepending a recheck BEFORE an existing committed recheck MUST FAIL (strict prefix, not subsequence)
+  let with_rc1 = first_obs +
+    "\n- recheck: 2026-11-29T16:05:00Z | met | m=0 | window 2026-11-28T16:05:00Z..2026-11-29T16:05:00Z | streak=1 | src log.txt\n"
+  let prepended_rc = first_obs +
+    "\n- recheck: 2026-11-28T17:00:00Z | met | m=0 | window 2026-11-28T16:05:00Z..2026-11-28T17:00:00Z | streak=1 | src log.txt" +
+    "\n- recheck: 2026-11-29T16:05:00Z | met | m=0 | window 2026-11-28T16:05:00Z..2026-11-29T16:05:00Z | streak=1 | src log.txt\n"
+  let pre_errs = @core.check_sim_history_append_only(
+    with_rc1, prepended_rc, "sim/prefix-demo.md",
+  )
+  assert_true(pre_errs.length() >= 1)
+  assert_true(pre_errs[0].contains("append-only history violation"))
+
+  // Appending a new recheck + mutable metadata (`- correction:`) AFTER committed prefix PASSES
+  let appended_ok = with_rc1 +
+    "- correction: 2026-11-29T17:00:00Z | note\n- recheck: 2026-11-30T16:05:00Z | met | m=0 | window 2026-11-29T16:05:00Z..2026-11-30T16:05:00Z | streak=2 | src log.txt\n"
+  assert_eq(
+    @core.check_sim_history_append_only(with_rc1, appended_ok, "sim/prefix-demo.md"),
+    [],
+  )
 }

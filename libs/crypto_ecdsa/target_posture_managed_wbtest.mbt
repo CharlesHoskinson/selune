@@ -130,4 +130,22 @@ test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject Memo
   assert_eq(mv.derive_k_count, 0)
   signer.close()
   assert_eq(mv.slots.length(), 0)
+
+  // PR #8 8.2/8-2: managed targets MUST also refuse BIP-340 Schnorr raw-key signing & seckey derivation
+  let sk_bip340 = must_hex(
+    "0000000000000000000000000000000000000000000000000000000000000003",
+  )
+  let zero_32 = Bytes::make(32, b'\x00')
+  assert_eq(
+    sign_schnorr_secp256k1_typed(sk_bip340, zero_32, zero_32),
+    Err(UnsupportedTarget),
+  )
+  assert_eq(
+    sign_schnorr_secp256k1_bip340_with_aux(sk_bip340, zero_32, zero_32),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    bip340_xonly_pubkey_from_seckey(sk_bip340),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
 }

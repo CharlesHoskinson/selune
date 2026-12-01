@@ -35,6 +35,529 @@ fn[T] builtin_fail(msg : String) -> T raise EvalErr {
 }
 
 ///|
+priv struct DischargeBudget {
+  mut remaining_nodes : Int
+  max_depth : Int
+}
+
+///|
+fn DischargeBudget::default() -> DischargeBudget {
+  { remaining_nodes: 100000, max_depth: 512 }
+}
+
+///|
+fn DischargeBudget::consume(self : DischargeBudget) -> Unit raise EvalErr {
+  if self.remaining_nodes <= 0 {
+    eval_fail("discharge node budget exceeded")
+  }
+  self.remaining_nodes = self.remaining_nodes - 1
+}
+
+///|
+fn DischargeBudget::check_depth(
+  self : DischargeBudget,
+  depth : Int,
+) -> Unit raise EvalErr {
+  if depth > self.max_depth {
+    eval_fail("discharge recursion depth exceeded")
+  }
+}
+
+///|
+/// Persistent O(1) list representation inside CEK runtime values so `mkCons`, `tailList`,
+/// `dropList`, and list-`case` never copy backing arrays on every step (`8-8`).
+priv enum CekList {
+  LNil
+  LCons(CekValue, CekList, Int)
+  LSlice(Array[Constant], Int)
+  LValSlice(Array[CekValue], Int)
+}
+
+///|
+fn CekList::from_constants(arr : Array[Constant]) -> CekList {
+  if arr.length() == 0 {
+    LNil
+  } else {
+    LSlice(arr, 0)
+  }
+}
+
+///|
+fn CekList::from_values(arr : Array[CekValue]) -> CekList {
+  if arr.length() == 0 {
+    LNil
+  } else {
+    LValSlice(arr, 0)
+  }
+}
+
+///|
+fn CekList::length(self : CekList) -> Int {
+  match self {
+    LNil => 0
+    LCons(_, _, len) => len
+    LSlice(arr, off) => arr.length() - off
+    LValSlice(arr, off) => arr.length() - off
+  }
+}
+
+///|
+fn CekList::is_empty(self : CekList) -> Bool {
+  self.length() == 0
+}
+
+///|
+fn CekList::cons(head : CekValue, tail : CekList) -> CekList {
+  LCons(head, tail, tail.length() + 1)
+}
+
+///|
+fn CekList::head_tail(self : CekList) -> (CekValue, CekList)? {
+  match self {
+    LNil => None
+    LCons(h, t, _) => Some((h, t))
+    LSlice(arr, off) =>
+      if off >= arr.length() {
+        None
+      } else {
+        let next = if off + 1 >= arr.length() { LNil } else { LSlice(arr, off + 1) }
+        Some((cek_value_from_constant(arr[off]), next))
+      }
+    LValSlice(arr, off) =>
+      if off >= arr.length() {
+        None
+      } else {
+        let next = if off + 1 >= arr.length() {
+          LNil
+        } else {
+          LValSlice(arr, off + 1)
+        }
+        Some((arr[off], next))
+      }
+  }
+}
+
+///|
+fn CekList::drop(self : CekList, count : Int) -> CekList {
+  let mut cur = self
+  let mut rem = count
+  while rem > 0 {
+    match cur {
+      LNil => return LNil
+      LCons(_, tail, _) => {
+        cur = tail
+        rem = rem - 1
+      }
+      LSlice(arr, off) => {
+        let avail = arr.length() - off
+        if rem >= avail {
+          return LNil
+        }
+        return LSlice(arr, off + rem)
+      }
+      LValSlice(arr, off) => {
+        let avail = arr.length() - off
+        if rem >= avail {
+          return LNil
+        }
+        return LValSlice(arr, off + rem)
+      }
+    }
+  }
+  cur
+}
+
+///|
+fn CekList::to_value_array(self : CekList) -> Array[CekValue] {
+  let out : Array[CekValue] = []
+  let mut cur = self
+  while true {
+    match cur {
+      LNil => break
+      LCons(h, t, _) => {
+        out.push(h)
+        cur = t
+      }
+      LSlice(arr, off) => {
+        for i = off; i < arr.length(); i = i + 1 {
+          out.push(cek_value_from_constant(arr[i]))
+        }
+        break
+      }
+      LValSlice(arr, off) => {
+        for i = off; i < arr.length(); i = i + 1 {
+          out.push(arr[i])
+        }
+        break
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Runtime PlutusData node carrying O(1) saturating ExMem and node-count metadata so
+/// `equalsData`, `serialiseData`, and `unValueData` never walk shared DAGs before charging (`8.9`).
+priv struct CekData {
+  kind : CekDataKind
+  ex_mem : Int64
+  nodes : Int64
+}
+
+///|
+priv enum CekDataKind {
+  DConstr(UInt64, Array[CekData])
+  DMap(Array[(CekData, CekData)])
+  DList(Array[CekData])
+  DI(BigInt)
+  DB(Bytes)
+}
+
+///|
+fn CekData::from_int(n : BigInt) -> CekData {
+  { kind: DI(n), ex_mem: sat_add_i64(4L, integer_ex_mem(n)), nodes: 1L }
+}
+
+///|
+fn CekData::from_bytes(bs : Bytes) -> CekData {
+  { kind: DB(bs), ex_mem: sat_add_i64(4L, bytestring_ex_mem(bs)), nodes: 1L }
+}
+
+///|
+fn CekData::from_constr(tag : UInt64, fields : Array[CekData]) -> CekData {
+  let mut mem = 4L
+  let mut nodes = 1L
+  for f in fields {
+    mem = sat_add_i64(mem, f.ex_mem)
+    nodes = sat_add_i64(nodes, f.nodes)
+  }
+  { kind: DConstr(tag, fields), ex_mem: mem, nodes }
+}
+
+///|
+fn CekData::from_list(items : Array[CekData]) -> CekData {
+  let mut mem = 4L
+  let mut nodes = 1L
+  for item in items {
+    mem = sat_add_i64(mem, item.ex_mem)
+    nodes = sat_add_i64(nodes, item.nodes)
+  }
+  { kind: DList(items), ex_mem: mem, nodes }
+}
+
+///|
+fn CekData::from_map(pairs : Array[(CekData, CekData)]) -> CekData {
+  let mut mem = 4L
+  let mut nodes = 1L
+  for p in pairs {
+    mem = sat_add_i64(mem, sat_add_i64(p.0.ex_mem, p.1.ex_mem))
+    nodes = sat_add_i64(nodes, sat_add_i64(p.0.nodes, p.1.nodes))
+  }
+  { kind: DMap(pairs), ex_mem: mem, nodes }
+}
+
+///|
+priv enum DataConvertTask {
+  ConvertIn(PlutusData)
+  FinishConstr(UInt64, Int)
+  FinishList(Int)
+  FinishMap(Int)
+}
+
+///|
+/// Iterative bottom-up conversion from bounded AST `PlutusData` to O(1)-sized `CekData`.
+fn CekData::from_plutus(root : PlutusData) -> CekData {
+  let tasks : Array[DataConvertTask] = [ConvertIn(root)]
+  let out : Array[CekData] = []
+  while tasks.length() > 0 {
+    match tasks.pop() {
+      None => break
+      Some(ConvertIn(d)) =>
+        match d {
+          I(n) => out.push(CekData::from_int(n))
+          B(bs) => out.push(CekData::from_bytes(bs))
+          Constr(tag, fields) => {
+            tasks.push(FinishConstr(tag, fields.length()))
+            let mut i = fields.length() - 1
+            while i >= 0 {
+              tasks.push(ConvertIn(fields[i]))
+              i = i - 1
+            }
+          }
+          List(items) => {
+            tasks.push(FinishList(items.length()))
+            let mut i = items.length() - 1
+            while i >= 0 {
+              tasks.push(ConvertIn(items[i]))
+              i = i - 1
+            }
+          }
+          Map(pairs) => {
+            tasks.push(FinishMap(pairs.length()))
+            let mut i = pairs.length() - 1
+            while i >= 0 {
+              tasks.push(ConvertIn(pairs[i].1))
+              tasks.push(ConvertIn(pairs[i].0))
+              i = i - 1
+            }
+          }
+        }
+      Some(FinishConstr(tag, n)) => {
+        let rev : Array[CekData] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        let fields = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(CekData::from_constr(tag, fields))
+      }
+      Some(FinishList(n)) => {
+        let rev : Array[CekData] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        let items = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(CekData::from_list(items))
+      }
+      Some(FinishMap(n)) => {
+        let rev : Array[(CekData, CekData)] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          let v = out.pop().unwrap()
+          let k = out.pop().unwrap()
+          rev.push((k, v))
+        }
+        let pairs = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(CekData::from_map(pairs))
+      }
+    }
+  }
+  out.pop().unwrap()
+}
+
+///|
+priv enum DataDischargeTask {
+  ExportNode(CekData, Int)
+  BuildPlutusConstr(UInt64, Int)
+  BuildPlutusList(Int)
+  BuildPlutusMap(Int)
+}
+
+///|
+/// Iterative bounded conversion from `CekData` back to `PlutusData`.
+fn CekData::to_plutus_bounded(
+  self : CekData,
+  budget : DischargeBudget,
+  start_depth : Int,
+) -> PlutusData raise EvalErr {
+  let tasks : Array[DataDischargeTask] = [ExportNode(self, start_depth)]
+  let out : Array[PlutusData] = []
+  while tasks.length() > 0 {
+    match tasks.pop() {
+      None => break
+      Some(ExportNode(cd, depth)) => {
+        budget.check_depth(depth)
+        budget.consume()
+        match cd.kind {
+          DI(n) => out.push(PlutusData::I(n))
+          DB(bs) => out.push(PlutusData::B(bs))
+          DConstr(tag, fields) => {
+            tasks.push(BuildPlutusConstr(tag, fields.length()))
+            let mut i = fields.length() - 1
+            while i >= 0 {
+              tasks.push(ExportNode(fields[i], depth + 1))
+              i = i - 1
+            }
+          }
+          DList(items) => {
+            tasks.push(BuildPlutusList(items.length()))
+            let mut i = items.length() - 1
+            while i >= 0 {
+              tasks.push(ExportNode(items[i], depth + 1))
+              i = i - 1
+            }
+          }
+          DMap(pairs) => {
+            tasks.push(BuildPlutusMap(pairs.length()))
+            let mut i = pairs.length() - 1
+            while i >= 0 {
+              tasks.push(ExportNode(pairs[i].1, depth + 1))
+              tasks.push(ExportNode(pairs[i].0, depth + 1))
+              i = i - 1
+            }
+          }
+        }
+      }
+      Some(BuildPlutusConstr(tag, n)) => {
+        let rev : Array[PlutusData] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        let fields = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(PlutusData::Constr(tag, fields))
+      }
+      Some(BuildPlutusList(n)) => {
+        let rev : Array[PlutusData] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        let items = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(PlutusData::List(items))
+      }
+      Some(BuildPlutusMap(n)) => {
+        let rev : Array[(PlutusData, PlutusData)] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          let v = out.pop().unwrap()
+          let k = out.pop().unwrap()
+          rev.push((k, v))
+        }
+        let pairs = Array::makei(n, fn(i) { rev[n - 1 - i] })
+        out.push(PlutusData::Map(pairs))
+      }
+    }
+  }
+  out.pop().unwrap()
+}
+
+///|
+/// Iterative structural equality on `CekData` (invoked only AFTER budget charge).
+fn CekData::equals(a : CekData, b : CekData) -> Bool {
+  if a.nodes != b.nodes || a.ex_mem != b.ex_mem {
+    return false
+  }
+  let stack : Array[(CekData, CekData)] = [(a, b)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      None => break
+      Some((x, y)) => {
+        if x.nodes != y.nodes || x.ex_mem != y.ex_mem {
+          return false
+        }
+        match (x.kind, y.kind) {
+          (DI(nx), DI(ny)) => if nx != ny { return false }
+          (DB(bx), DB(by)) => if bx != by { return false }
+          (DConstr(tx, fx), DConstr(ty, fy)) => {
+            if tx != ty || fx.length() != fy.length() {
+              return false
+            }
+            let mut i = fx.length() - 1
+            while i >= 0 {
+              stack.push((fx[i], fy[i]))
+              i = i - 1
+            }
+          }
+          (DList(lx), DList(ly)) => {
+            if lx.length() != ly.length() {
+              return false
+            }
+            let mut i = lx.length() - 1
+            while i >= 0 {
+              stack.push((lx[i], ly[i]))
+              i = i - 1
+            }
+          }
+          (DMap(mx), DMap(my)) => {
+            if mx.length() != my.length() {
+              return false
+            }
+            let mut i = mx.length() - 1
+            while i >= 0 {
+              stack.push((mx[i].1, my[i].1))
+              stack.push((mx[i].0, my[i].0))
+              i = i - 1
+            }
+          }
+          _ => return false
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
+priv enum CekDataEncodeTask {
+  EmitCekData(CekData, Int)
+  EmitCekBreak
+}
+
+///|
+/// Direct iterative CBOR serializer for `CekData` with balanced depth and byte bounds.
+fn encode_cek_data_cbor_checked(
+  data : CekData,
+  max_depth : Int,
+  max_bytes : Int,
+) -> Bytes raise EvalErr {
+  let buf : Array[Byte] = []
+  let stack : Array[CekDataEncodeTask] = [EmitCekData(data, 0)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      None => break
+      Some(EmitCekBreak) => {
+        buf.push((0xff).to_byte())
+        if buf.length() > max_bytes {
+          eval_fail("serialiseData output exceeds byte limit")
+        }
+      }
+      Some(EmitCekData(cur, depth)) => {
+        if depth > max_depth {
+          eval_fail("serialiseData nesting depth exceeds limit")
+        }
+        match cur.kind {
+          DConstr(tag, fields) => {
+            if tag <= 6UL {
+              write_cbor_type_arg(buf, 0xc0, 121UL + tag)
+            } else if tag <= 127UL {
+              write_cbor_type_arg(buf, 0xc0, 1280UL + (tag - 7UL))
+            } else {
+              write_cbor_type_arg(buf, 0xc0, 102UL)
+              write_cbor_type_arg(buf, 0x80, 2UL)
+              write_cbor_type_arg(buf, 0x00, tag)
+            }
+            if fields.length() == 0 {
+              write_cbor_type_arg(buf, 0x80, 0UL)
+            } else {
+              buf.push((0x9f).to_byte())
+              stack.push(EmitCekBreak)
+              let mut i = fields.length() - 1
+              while i >= 0 {
+                stack.push(EmitCekData(fields[i], depth + 1))
+                i = i - 1
+              }
+            }
+          }
+          DMap(pairs) => {
+            write_cbor_type_arg(buf, 0xa0, pairs.length().to_uint64())
+            let mut i = pairs.length() - 1
+            while i >= 0 {
+              stack.push(EmitCekData(pairs[i].1, depth + 1))
+              stack.push(EmitCekData(pairs[i].0, depth + 1))
+              i = i - 1
+            }
+          }
+          DList(items) =>
+            if items.length() == 0 {
+              write_cbor_type_arg(buf, 0x80, 0UL)
+            } else {
+              buf.push((0x9f).to_byte())
+              stack.push(EmitCekBreak)
+              let mut i = items.length() - 1
+              while i >= 0 {
+                stack.push(EmitCekData(items[i], depth + 1))
+                i = i - 1
+              }
+            }
+          DI(n) => encode_cbor_integer(buf, n)
+          DB(bs) => encode_cbor_bytestring(buf, bs)
+        }
+        if buf.length() > max_bytes {
+          eval_fail("serialiseData output exceeds byte limit")
+        }
+      }
+    }
+  }
+  Bytes::from_array(buf)
+}
+
+///|
 priv enum Env {
   Empty
   Extend(CekValue, Env)
@@ -43,10 +566,125 @@ priv enum Env {
 ///|
 priv enum CekValue {
   Con(Constant)
+  ListVal(PlutusType, CekList)
+  DataVal(CekData)
+  PairVal(PlutusType, PlutusType, CekValue, CekValue)
+  ArrayVal(PlutusType, Array[CekValue])
   Delay(Term, Env)
   LamAbs(Term, Env)
   Constr(UInt64, Array[CekValue])
   BuiltinVal(DefaultFunction, Int, Array[CekValue])
+}
+
+///|
+fn cek_value_from_constant(c : Constant) -> CekValue {
+  match c {
+    ProtoList(t, items) => ListVal(t, CekList::from_constants(items))
+    Data(d) => DataVal(CekData::from_plutus(d))
+    ProtoPair(t1, t2, a, b) =>
+      PairVal(t1, t2, cek_value_from_constant(a), cek_value_from_constant(b))
+    ProtoArray(t, items) =>
+      ArrayVal(t, items.map(fn(x) { cek_value_from_constant(x) }))
+    _ => Con(c)
+  }
+}
+
+///|
+fn cek_value_type_of(v : CekValue) -> PlutusType? {
+  match v {
+    Con(c) => Some(c.type_of())
+    ListVal(t, _) => Some(PlutusType::List(t))
+    DataVal(_) => Some(PlutusType::Data)
+    PairVal(t1, t2, _, _) => Some(PlutusType::Pair(t1, t2))
+    ArrayVal(t, _) => Some(PlutusType::Array(t))
+    _ => None
+  }
+}
+
+///|
+priv enum ConstDischargeTask {
+  ConstVal(CekValue, Int)
+  FinishConstList(PlutusType, Int)
+  FinishConstArray(PlutusType, Int)
+  FinishConstPair(PlutusType, PlutusType)
+}
+
+///|
+/// Iterative bounded materialization of any constant-bearing `CekValue` into an AST `Constant`.
+fn cek_value_to_constant_bounded(
+  root : CekValue,
+  budget : DischargeBudget,
+  start_depth : Int,
+) -> Constant raise EvalErr {
+  let tasks : Array[ConstDischargeTask] = [ConstVal(root, start_depth)]
+  let out : Array[Constant] = []
+  while tasks.length() > 0 {
+    match tasks.pop() {
+      None => break
+      Some(ConstVal(v, depth)) => {
+        budget.check_depth(depth)
+        budget.consume()
+        match v {
+          Con(c) => out.push(c)
+          DataVal(cd) =>
+            out.push(Constant::Data(cd.to_plutus_bounded(budget, depth)))
+          ListVal(elem_t, lst) => {
+            let items = lst.to_value_array()
+            if items.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(FinishConstList(elem_t, items.length()))
+            let mut i = items.length() - 1
+            while i >= 0 {
+              tasks.push(ConstVal(items[i], depth + 1))
+              i = i - 1
+            }
+          }
+          ArrayVal(elem_t, items) => {
+            if items.length() > budget.remaining_nodes {
+              eval_fail("discharge node budget exceeded")
+            }
+            tasks.push(FinishConstArray(elem_t, items.length()))
+            let mut i = items.length() - 1
+            while i >= 0 {
+              tasks.push(ConstVal(items[i], depth + 1))
+              i = i - 1
+            }
+          }
+          PairVal(t1, t2, a, b) => {
+            tasks.push(FinishConstPair(t1, t2))
+            tasks.push(ConstVal(b, depth + 1))
+            tasks.push(ConstVal(a, depth + 1))
+          }
+          _ => builtin_fail("expected constant value during discharge")
+        }
+      }
+      Some(FinishConstList(elem_t, n)) => {
+        let rev : Array[Constant] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        out.push(
+          Constant::ProtoList(elem_t, Array::makei(n, fn(i) { rev[n - 1 - i] })),
+        )
+      }
+      Some(FinishConstArray(elem_t, n)) => {
+        let rev : Array[Constant] = []
+        for _i = 0; _i < n; _i = _i + 1 {
+          rev.push(out.pop().unwrap())
+        }
+        out.push(
+          Constant::ProtoArray(elem_t, Array::makei(n, fn(i) { rev[n - 1 - i] })),
+        )
+      }
+      Some(FinishConstPair(t1, t2)) => {
+        let b = out.pop().unwrap()
+        let a = out.pop().unwrap()
+        out.push(Constant::ProtoPair(t1, t2, a, b))
+      }
+    }
+  }
+  out.pop().unwrap()
 }
 
 ///|
@@ -137,14 +775,6 @@ fn mod_inverse_gcd(a : BigInt, m : BigInt) -> BigInt raise EvalErr {
 }
 
 ///|
-fn unwrap_constant(v : CekValue) -> Constant raise EvalErr {
-  match v {
-    Con(c) => c
-    _ => builtin_fail("expected constant argument")
-  }
-}
-
-///|
 fn unwrap_int(v : CekValue) -> BigInt raise EvalErr {
   match v {
     Con(Integer(n)) => n
@@ -185,33 +815,39 @@ fn unwrap_unit(v : CekValue) -> Unit raise EvalErr {
 }
 
 ///|
-fn unwrap_data(v : CekValue) -> PlutusData raise EvalErr {
+fn unwrap_data(v : CekValue) -> CekData raise EvalErr {
   match v {
-    Con(Data(d)) => d
+    DataVal(d) => d
+    Con(Data(d)) => CekData::from_plutus(d)
     _ => builtin_fail("expected data constant")
   }
 }
 
 ///|
-fn unwrap_list(v : CekValue) -> (PlutusType, Array[Constant]) raise EvalErr {
+fn unwrap_list(v : CekValue) -> (PlutusType, CekList) raise EvalErr {
   match v {
-    Con(ProtoList(t, items)) => (t, items)
+    ListVal(t, lst) => (t, lst)
+    Con(ProtoList(t, items)) => (t, CekList::from_constants(items))
     _ => builtin_fail("expected list constant")
   }
 }
 
 ///|
-fn unwrap_array(v : CekValue) -> (PlutusType, Array[Constant]) raise EvalErr {
+fn unwrap_array(v : CekValue) -> (PlutusType, Array[CekValue]) raise EvalErr {
   match v {
-    Con(ProtoArray(t, items)) => (t, items)
+    ArrayVal(t, items) => (t, items)
+    Con(ProtoArray(t, items)) =>
+      (t, items.map(fn(x) { cek_value_from_constant(x) }))
     _ => builtin_fail("expected array constant")
   }
 }
 
 ///|
-fn unwrap_pair(v : CekValue) -> (Constant, Constant) raise EvalErr {
+fn unwrap_pair(v : CekValue) -> (CekValue, CekValue) raise EvalErr {
   match v {
-    Con(ProtoPair(_, _, a, b)) => (a, b)
+    PairVal(_, _, a, b) => (a, b)
+    Con(ProtoPair(_, _, a, b)) =>
+      (cek_value_from_constant(a), cek_value_from_constant(b))
     _ => builtin_fail("expected pair constant")
   }
 }
@@ -251,7 +887,8 @@ fn arg_str_mem(v : CekValue) -> Int64 {
 ///|
 fn arg_data_mem(v : CekValue) -> Int64 {
   match v {
-    Con(Data(d)) => data_ex_mem(d)
+    DataVal(d) => d.ex_mem
+    Con(Data(d)) => CekData::from_plutus(d).ex_mem
     _ => 4L
   }
 }
@@ -259,7 +896,8 @@ fn arg_data_mem(v : CekValue) -> Int64 {
 ///|
 fn arg_data_nodes(v : CekValue) -> Int64 {
   match v {
-    Con(Data(d)) => data_node_count(d)
+    DataVal(d) => d.nodes
+    Con(Data(d)) => CekData::from_plutus(d).nodes
     _ => 0L
   }
 }
@@ -267,6 +905,7 @@ fn arg_data_nodes(v : CekValue) -> Int64 {
 ///|
 fn arg_list_len(v : CekValue) -> Int64 {
   match v {
+    ListVal(_, lst) => lst.length().to_int64()
     Con(ProtoList(_, items)) => items.length().to_int64()
     _ => 0L
   }
@@ -434,11 +1073,12 @@ fn ctz_nonzero_byte(b : Int) -> Int {
 }
 
 ///|
-/// Execute a saturated Plutus builtin (Conway / semantics C) given its arguments.
+/// Execute a saturated Plutus builtin under the active `PlutusVersion` semantic variant.
 fn execute_builtin(
   f : DefaultFunction,
   args : Array[CekValue],
   logs : Array[String],
+  version : PlutusVersion,
 ) -> CekValue raise EvalErr {
   match f {
     // --- Integers ---
@@ -505,10 +1145,18 @@ fn execute_builtin(
     ConsByteString => {
       let n = unwrap_int(args[0])
       let bs = unwrap_bytes(args[1])
-      if n < k_bigint_zero || n > @bigint.BigInt::from_int(255) {
-        eval_fail("consByteString byte out of 0..=255 range")
+      let byte_val = match version {
+        V3 => {
+          if n < k_bigint_zero || n > @bigint.BigInt::from_int(255) {
+            eval_fail("consByteString byte out of 0..=255 range")
+          }
+          n.to_int()
+        }
+        V1 | V2 => {
+          let (_, rem) = floor_div_mod(n, @bigint.BigInt::from_int(256))
+          rem.to_int()
+        }
       }
-      let byte_val = n.to_int()
       let out = Array::makei(bs.length() + 1, fn(i) {
         if i == 0 { byte_val.to_byte() } else { bs[i - 1] }
       })
@@ -585,14 +1233,15 @@ fn execute_builtin(
       let pk = unwrap_bytes(args[0])
       let digest = unwrap_bytes(args[1])
       let sig = unwrap_bytes(args[2])
-      match @ecdsa.verify_secp256k1_cip49(pk, digest, sig) {
-        Valid => Con(Constant::Boolean(true))
-        MalformedInputError(_, detail) => eval_fail(detail)
-        InvalidSignature(reason) =>
-          if reason == "ZeroComponent" || reason == "OutOfRangeComponent" {
-            eval_fail("ecdsa invalid scalar component: " + reason)
-          } else {
-            Con(Constant::Boolean(false))
+      match @ecdsa.verify_secp256k1_cip49_typed(pk, digest, sig) {
+        @ecdsa.Cip49TypedOutcome::Valid => Con(Constant::Boolean(true))
+        @ecdsa.Cip49TypedOutcome::MalformedInputError(detail) =>
+          eval_fail("ecdsa malformed input: " + detail.reason_code())
+        @ecdsa.Cip49TypedOutcome::InvalidSignature(reason) =>
+          match reason {
+            @ecdsa.EcdsaRejectReason::OutOfRangeComponent =>
+              eval_fail("ecdsa out-of-range component")
+            _ => Con(Constant::Boolean(false))
           }
       }
     }
@@ -600,10 +1249,12 @@ fn execute_builtin(
       let pk = unwrap_bytes(args[0])
       let msg = unwrap_bytes(args[1])
       let sig = unwrap_bytes(args[2])
-      match @ecdsa.verify_schnorr_secp256k1_bip340(pk, msg, sig) {
-        Valid => Con(Constant::Boolean(true))
-        MalformedInputError(_, detail) => eval_fail(detail)
-        InvalidSignature(_) => Con(Constant::Boolean(false))
+      match @ecdsa.verify_schnorr_secp256k1(pk, msg, sig) {
+        @ecdsa.SchnorrVerifyOutcome::Valid => Con(Constant::Boolean(true))
+        @ecdsa.SchnorrVerifyOutcome::MalformedInputError(detail) =>
+          eval_fail("schnorr malformed input: " + detail.reason_code())
+        @ecdsa.SchnorrVerifyOutcome::InvalidSignature(_) =>
+          Con(Constant::Boolean(false))
       }
     }
 
@@ -634,49 +1285,47 @@ fn execute_builtin(
     }
     FstPair => {
       let (fst, _) = unwrap_pair(args[0])
-      Con(fst)
+      fst
     }
     SndPair => {
       let (_, snd) = unwrap_pair(args[0])
-      Con(snd)
+      snd
     }
     ChooseList => {
-      let (_, items) = unwrap_list(args[0])
-      if items.length() == 0 { args[1] } else { args[2] }
+      let (_, lst) = unwrap_list(args[0])
+      if lst.is_empty() { args[1] } else { args[2] }
     }
     MkCons => {
-      let elem = unwrap_constant(args[0])
-      let (elem_t, items) = unwrap_list(args[1])
-      if elem.type_of() != elem_t {
-        eval_fail("mkCons element type mismatch")
+      let elem = args[0]
+      let (elem_t, lst) = unwrap_list(args[1])
+      match cek_value_type_of(elem) {
+        Some(t) if t == elem_t => ListVal(elem_t, CekList::cons(elem, lst))
+        Some(_) => eval_fail("mkCons element type mismatch")
+        None => builtin_fail("mkCons expected constant element")
       }
-      let out = Array::makei(items.length() + 1, fn(i) {
-        if i == 0 { elem } else { items[i - 1] }
-      })
-      Con(Constant::ProtoList(elem_t, out))
     }
     HeadList => {
-      let (_, items) = unwrap_list(args[0])
-      if items.length() == 0 {
-        eval_fail("headList on empty list")
+      let (_, lst) = unwrap_list(args[0])
+      match lst.head_tail() {
+        Some((h, _)) => h
+        None => eval_fail("headList on empty list")
       }
-      Con(items[0])
     }
     TailList => {
-      let (elem_t, items) = unwrap_list(args[0])
-      if items.length() == 0 {
-        eval_fail("tailList on empty list")
+      let (elem_t, lst) = unwrap_list(args[0])
+      match lst.head_tail() {
+        Some((_, t)) => ListVal(elem_t, t)
+        None => eval_fail("tailList on empty list")
       }
-      Con(Constant::ProtoList(elem_t, Array::makei(items.length() - 1, fn(i) { items[i + 1] })))
     }
     NullList => {
-      let (_, items) = unwrap_list(args[0])
-      Con(Constant::Boolean(items.length() == 0))
+      let (_, lst) = unwrap_list(args[0])
+      Con(Constant::Boolean(lst.is_empty()))
     }
     DropList => {
       let n = unwrap_int(args[0])
-      let (elem_t, items) = unwrap_list(args[1])
-      let len = items.length()
+      let (elem_t, lst) = unwrap_list(args[1])
+      let len = lst.length()
       let drop_n = if n <= k_bigint_zero {
         0
       } else if n >= @bigint.BigInt::from_int(len) {
@@ -684,20 +1333,15 @@ fn execute_builtin(
       } else {
         n.to_int()
       }
-      Con(
-        Constant::ProtoList(
-          elem_t,
-          Array::makei(len - drop_n, fn(i) { items[drop_n + i] }),
-        ),
-      )
+      ListVal(elem_t, lst.drop(drop_n))
     }
     LengthOfArray => {
       let (_, items) = unwrap_array(args[0])
       Con(Constant::Integer(@bigint.BigInt::from_int(items.length())))
     }
     ListToArray => {
-      let (elem_t, items) = unwrap_list(args[0])
-      Con(Constant::ProtoArray(elem_t, items))
+      let (elem_t, lst) = unwrap_list(args[0])
+      ArrayVal(elem_t, lst.to_value_array())
     }
     IndexArray => {
       let (_, items) = unwrap_array(args[0])
@@ -705,17 +1349,17 @@ fn execute_builtin(
       if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int(items.length()) {
         eval_fail("indexArray index out of bounds")
       }
-      Con(items[idx_bi.to_int()])
+      items[idx_bi.to_int()]
     }
 
     // --- PlutusData ---
     ChooseData =>
-      match unwrap_data(args[0]) {
-        Constr(_, _) => args[1]
-        Map(_) => args[2]
-        List(_) => args[3]
-        I(_) => args[4]
-        B(_) => args[5]
+      match unwrap_data(args[0]).kind {
+        DConstr(_, _) => args[1]
+        DMap(_) => args[2]
+        DList(_) => args[3]
+        DI(_) => args[4]
+        DB(_) => args[5]
       }
     ConstrData => {
       let tag_bi = unwrap_int(args[0])
@@ -723,131 +1367,114 @@ fn execute_builtin(
         Some(v) => v
         None => eval_fail("constrData tag out of u64 range")
       }
-      let (elem_t, items) = unwrap_list(args[1])
+      let (elem_t, lst) = unwrap_list(args[1])
       if elem_t != PlutusType::Data {
         eval_fail("constrData expected list data")
       }
-      let fields : Array[PlutusData] = []
-      for c in items {
-        match c {
-          Data(pd) => fields.push(pd)
-          _ => eval_fail("constrData element not Data")
-        }
+      let fields : Array[CekData] = []
+      for item in lst.to_value_array() {
+        fields.push(unwrap_data(item))
       }
-      Con(Constant::Data(PlutusData::Constr(tag, fields)))
+      DataVal(CekData::from_constr(tag, fields))
     }
     MapData => {
-      let (elem_t, items) = unwrap_list(args[0])
+      let (elem_t, lst) = unwrap_list(args[0])
       if elem_t != PlutusType::Pair(PlutusType::Data, PlutusType::Data) {
         eval_fail("mapData expected list (pair data data)")
       }
-      let pairs : Array[(PlutusData, PlutusData)] = []
-      for c in items {
-        match c {
-          ProtoPair(_, _, Data(k), Data(v)) => pairs.push((k, v))
-          _ => eval_fail("mapData element not pair of Data")
-        }
+      let pairs : Array[(CekData, CekData)] = []
+      for item in lst.to_value_array() {
+        let (k, v) = unwrap_pair(item)
+        pairs.push((unwrap_data(k), unwrap_data(v)))
       }
-      Con(Constant::Data(PlutusData::Map(pairs)))
+      DataVal(CekData::from_map(pairs))
     }
     ListData => {
-      let (elem_t, items) = unwrap_list(args[0])
+      let (elem_t, lst) = unwrap_list(args[0])
       if elem_t != PlutusType::Data {
         eval_fail("listData expected list data")
       }
-      let list_items : Array[PlutusData] = []
-      for c in items {
-        match c {
-          Data(pd) => list_items.push(pd)
-          _ => eval_fail("listData element not Data")
-        }
+      let list_items : Array[CekData] = []
+      for item in lst.to_value_array() {
+        list_items.push(unwrap_data(item))
       }
-      Con(Constant::Data(PlutusData::List(list_items)))
+      DataVal(CekData::from_list(list_items))
     }
-    IData => Con(Constant::Data(PlutusData::I(unwrap_int(args[0]))))
-    BData => Con(Constant::Data(PlutusData::B(unwrap_bytes(args[0]))))
+    IData => DataVal(CekData::from_int(unwrap_int(args[0])))
+    BData => DataVal(CekData::from_bytes(unwrap_bytes(args[0])))
     UnConstrData =>
-      match unwrap_data(args[0]) {
-        Constr(tag, fields) => {
-          let field_consts = fields.map(fn(pd) { Constant::Data(pd) })
-          Con(
-            Constant::ProtoPair(
-              PlutusType::Integer,
-              PlutusType::List(PlutusType::Data),
-              Constant::Integer(uint64_to_bigint(tag)),
-              Constant::ProtoList(PlutusType::Data, field_consts),
-            ),
+      match unwrap_data(args[0]).kind {
+        DConstr(tag, fields) => {
+          let field_vals = fields.map(fn(cd) { DataVal(cd) })
+          PairVal(
+            PlutusType::Integer,
+            PlutusType::List(PlutusType::Data),
+            Con(Constant::Integer(uint64_to_bigint(tag))),
+            ListVal(PlutusType::Data, CekList::from_values(field_vals)),
           )
         }
         _ => eval_fail("unConstrData expected Constr")
       }
     UnMapData =>
-      match unwrap_data(args[0]) {
-        Map(pairs) => {
+      match unwrap_data(args[0]).kind {
+        DMap(pairs) => {
           let items = pairs.map(fn(p) {
-            Constant::ProtoPair(
+            PairVal(
               PlutusType::Data,
               PlutusType::Data,
-              Constant::Data(p.0),
-              Constant::Data(p.1),
+              DataVal(p.0),
+              DataVal(p.1),
             )
           })
-          Con(
-            Constant::ProtoList(
-              PlutusType::Pair(PlutusType::Data, PlutusType::Data),
-              items,
-            ),
+          ListVal(
+            PlutusType::Pair(PlutusType::Data, PlutusType::Data),
+            CekList::from_values(items),
           )
         }
         _ => eval_fail("unMapData expected Map")
       }
     UnListData =>
-      match unwrap_data(args[0]) {
-        List(items) =>
-          Con(
-            Constant::ProtoList(
-              PlutusType::Data,
-              items.map(fn(pd) { Constant::Data(pd) }),
-            ),
+      match unwrap_data(args[0]).kind {
+        DList(items) =>
+          ListVal(
+            PlutusType::Data,
+            CekList::from_values(items.map(fn(cd) { DataVal(cd) })),
           )
         _ => eval_fail("unListData expected List")
       }
     UnIData =>
-      match unwrap_data(args[0]) {
-        I(n) => Con(Constant::Integer(n))
+      match unwrap_data(args[0]).kind {
+        DI(n) => Con(Constant::Integer(n))
         _ => eval_fail("unIData expected I")
       }
     UnBData =>
-      match unwrap_data(args[0]) {
-        B(bs) => Con(Constant::ByteString(bs))
+      match unwrap_data(args[0]).kind {
+        DB(bs) => Con(Constant::ByteString(bs))
         _ => eval_fail("unBData expected B")
       }
     EqualsData =>
-      Con(Constant::Boolean(unwrap_data(args[0]) == unwrap_data(args[1])))
+      Con(Constant::Boolean(CekData::equals(unwrap_data(args[0]), unwrap_data(args[1]))))
     MkPairData =>
-      Con(
-        Constant::ProtoPair(
-          PlutusType::Data,
-          PlutusType::Data,
-          Constant::Data(unwrap_data(args[0])),
-          Constant::Data(unwrap_data(args[1])),
-        ),
+      PairVal(
+        PlutusType::Data,
+        PlutusType::Data,
+        DataVal(unwrap_data(args[0])),
+        DataVal(unwrap_data(args[1])),
       )
     MkNilData => {
       unwrap_unit(args[0])
-      Con(Constant::ProtoList(PlutusType::Data, []))
+      ListVal(PlutusType::Data, LNil)
     }
     MkNilPairData => {
       unwrap_unit(args[0])
-      Con(
-        Constant::ProtoList(
-          PlutusType::Pair(PlutusType::Data, PlutusType::Data),
-          [],
-        ),
-      )
+      ListVal(PlutusType::Pair(PlutusType::Data, PlutusType::Data), LNil)
     }
     SerialiseData =>
-      Con(Constant::ByteString(encode_plutus_data_cbor(unwrap_data(args[0]))))
+      Con(
+        Constant::ByteString(
+          encode_cek_data_cbor_checked(unwrap_data(args[0]), 256, 262144),
+        ),
+      )
 
     // --- Bitwise CIP-121 / 122 / 123 ---
     IntegerToByteString => {
@@ -865,7 +1492,8 @@ fn execute_builtin(
         return Con(Constant::ByteString(Bytes::make(req_width, (0).to_byte())))
       }
       let max_bytes = if req_width == 0 { 8192 } else { req_width }
-      if integer_bit_count_abs(input) > 8 * max_bytes {
+      let max_bits : Int64 = max_bytes.to_int64() * 8L
+      if integer_bit_count_abs(input).to_int64() > max_bits {
         eval_fail("integerToByteString output exceeds width limit")
       }
       let sig = bigint_nonneg_to_be_bytes_min(input, true)
@@ -886,15 +1514,10 @@ fn execute_builtin(
     ByteStringToInteger => {
       let endianness = unwrap_bool(args[0])
       let bs = unwrap_bytes(args[1])
-      let mut acc = k_bigint_zero
-      if endianness {
-        acc = be_bytes_to_bigint(bs)
+      let acc = if endianness {
+        be_bytes_to_bigint(bs)
       } else {
-        let mut i = bs.length() - 1
-        while i >= 0 {
-          acc = (acc << 8) + @bigint.BigInt::from_int(bs[i].to_int() & 0xff)
-          i = i - 1
-        }
+        le_bytes_to_bigint(bs)
       }
       Con(Constant::Integer(acc))
     }
@@ -946,35 +1569,36 @@ fn execute_builtin(
     ReadBit => {
       let bs = unwrap_bytes(args[0])
       let idx_bi = unwrap_int(args[1])
-      let total_bits = bs.length() * 8
-      if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int(total_bits) {
+      let len_i64 = bs.length().to_int64()
+      let total_bits = len_i64 * 8L
+      if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int64(total_bits) {
         eval_fail("readBit index out of bounds")
       }
-      let bit_idx = idx_bi.to_int()
-      let byte_idx = bs.length() - 1 - bit_idx / 8
-      let is_set = (((bs[byte_idx].to_int() & 0xff) >> (bit_idx % 8)) & 1) == 1
+      let bit_idx = idx_bi.to_int64()
+      let byte_idx = (len_i64 - 1L - bit_idx / 8L).to_int()
+      let bit_off = (bit_idx % 8L).to_int()
+      let is_set = (((bs[byte_idx].to_int() & 0xff) >> bit_off) & 1) == 1
       Con(Constant::Boolean(is_set))
     }
     WriteBits => {
       let bs = unwrap_bytes(args[0])
-      let (elem_t, indices) = unwrap_list(args[1])
+      let (elem_t, lst) = unwrap_list(args[1])
       if elem_t != PlutusType::Integer {
         builtin_fail("writeBits expected list integer")
       }
       let set_bit = unwrap_bool(args[2])
-      let total_bits = bs.length() * 8
+      let len_i64 = bs.length().to_int64()
+      let total_bits = len_i64 * 8L
+      let total_bits_bi = @bigint.BigInt::from_int64(total_bits)
       let out = Array::makei(bs.length(), fn(i) { bs[i].to_int() & 0xff })
-      for idx_c in indices {
-        let idx_bi = match idx_c {
-          Integer(v) => v
-          _ => builtin_fail("writeBits expected integer index")
-        }
-        if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int(total_bits) {
+      for idx_v in lst.to_value_array() {
+        let idx_bi = unwrap_int(idx_v)
+        if idx_bi < k_bigint_zero || idx_bi >= total_bits_bi {
           eval_fail("writeBits index out of bounds")
         }
-        let bit_idx = idx_bi.to_int()
-        let byte_idx = bs.length() - 1 - bit_idx / 8
-        let mask = 1 << (bit_idx % 8)
+        let bit_idx = idx_bi.to_int64()
+        let byte_idx = (len_i64 - 1L - bit_idx / 8L).to_int()
+        let mask = 1 << (bit_idx % 8L).to_int()
         out[byte_idx] = if set_bit {
           out[byte_idx] | mask
         } else {
@@ -1005,31 +1629,49 @@ fn execute_builtin(
       if n == 0 {
         return Con(Constant::ByteString(bs))
       }
-      let total_bits = n * 8
+      let total_bits = n.to_int64() * 8L
       let abs_bi = if shift_bi < k_bigint_zero { -shift_bi } else { shift_bi }
-      if abs_bi >= @bigint.BigInt::from_int(total_bits) {
+      if abs_bi >= @bigint.BigInt::from_int64(total_bits) {
         return Con(Constant::ByteString(Bytes::make(n, (0).to_byte())))
       }
-      let shift_amt = shift_bi.to_int()
-      if shift_amt == 0 {
+      let shift_amt = shift_bi.to_int64()
+      if shift_amt == 0L {
         return Con(Constant::ByteString(bs))
       }
-      let abs_shift = if shift_amt < 0 { -shift_amt } else { shift_amt }
-      let out = Array::make(n, 0)
-      for i = 0; i < total_bits; i = i + 1 {
-        if shift_amt < 0 && i < abs_shift {
-          continue
+      let abs_shift = if shift_amt < 0L { -shift_amt } else { shift_amt }
+      let byte_shift = (abs_shift / 8L).to_int()
+      let bit_shift = (abs_shift % 8L).to_int()
+      let out = Array::make(n, (0).to_byte())
+      if shift_amt > 0L {
+        // Left shift toward MSB
+        for i = 0; i < n; i = i + 1 {
+          let src = i + byte_shift
+          if src < n {
+            let hi = bs[src].to_int() & 0xff
+            let lo = if bit_shift > 0 && src + 1 < n {
+              (bs[src + 1].to_int() & 0xff) >> (8 - bit_shift)
+            } else {
+              0
+            }
+            out[i] = (((hi << bit_shift) | lo) & 0xff).to_byte()
+          }
         }
-        let src = if shift_amt > 0 { i + abs_shift } else { i - abs_shift }
-        if src >= total_bits {
-          continue
-        }
-        let sb = (bs[src / 8].to_int() & 0xff) >> (7 - src % 8)
-        if (sb & 1) != 0 {
-          out[i / 8] = out[i / 8] | (1 << (7 - i % 8))
+      } else {
+        // Right shift toward LSB
+        for i = 0; i < n; i = i + 1 {
+          let src = i - byte_shift
+          if src >= 0 {
+            let lo = bs[src].to_int() & 0xff
+            let hi = if bit_shift > 0 && src - 1 >= 0 {
+              (bs[src - 1].to_int() & 0xff) << (8 - bit_shift)
+            } else {
+              0
+            }
+            out[i] = (((lo >> bit_shift) | hi) & 0xff).to_byte()
+          }
         }
       }
-      Con(Constant::ByteString(Bytes::from_array(out.map(fn(x) { x.to_byte() }))))
+      Con(Constant::ByteString(Bytes::from_array(out)))
     }
     RotateByteString => {
       let bs = unwrap_bytes(args[0])
@@ -1038,16 +1680,18 @@ fn execute_builtin(
       if n == 0 {
         return Con(Constant::ByteString(bs))
       }
-      let (_, norm_bi) = floor_div_mod(shift_bi, @bigint.BigInt::from_int(n * 8))
-      let norm = norm_bi.to_int()
-      if norm == 0 {
+      let total_bits = n.to_int64() * 8L
+      let (_, norm_bi) = floor_div_mod(shift_bi, @bigint.BigInt::from_int64(total_bits))
+      let norm = norm_bi.to_int64()
+      if norm == 0L {
         return Con(Constant::ByteString(bs))
       }
-      let byte_shift = norm / 8
-      let bit_shift = norm % 8
+      let byte_shift = norm / 8L
+      let bit_shift = (norm % 8L).to_int()
+      let n_i64 = n.to_int64()
       let out = Array::makei(n, fn(i) {
-        let src = (i + byte_shift) % n
-        let next = (src + 1) % n
+        let src = ((i.to_int64() + byte_shift) % n_i64).to_int()
+        let next = if src + 1 == n { 0 } else { src + 1 }
         let b_cur = bs[src].to_int() & 0xff
         let b_nxt = bs[next].to_int() & 0xff
         if bit_shift == 0 {
@@ -1073,11 +1717,9 @@ fn execute_builtin(
       while byte_idx >= 0 {
         let v = bs[byte_idx].to_int() & 0xff
         if v != 0 {
-          return Con(
-            Constant::Integer(
-              @bigint.BigInt::from_int((len - 1 - byte_idx) * 8 + ctz_nonzero_byte(v)),
-            ),
-          )
+          let bit_pos : Int64 = (len - 1 - byte_idx).to_int64() * 8L +
+            ctz_nonzero_byte(v).to_int64()
+          return Con(Constant::Integer(@bigint.BigInt::from_int64(bit_pos)))
         }
         byte_idx = byte_idx - 1
       }
@@ -1111,12 +1753,14 @@ fn execute_builtin(
         Err(e) => eval_fail(e)
         Ok(res) => Con(Constant::Boolean(res))
       }
-    ValueData => Con(Constant::Data(unwrap_value(args[0]).to_data()))
-    UnValueData =>
-      match LedgerValue::from_data(unwrap_data(args[0])) {
+    ValueData => DataVal(CekData::from_plutus(unwrap_value(args[0]).to_data()))
+    UnValueData => {
+      let pd = unwrap_data(args[0]).to_plutus_bounded(DischargeBudget::default(), 0)
+      match LedgerValue::from_data(pd) {
         Err(e) => eval_fail(e)
         Ok(lv) => Con(Constant::Value(lv))
       }
+    }
     ScaleValue =>
       match LedgerValue::scale(unwrap_int(args[0]), unwrap_value(args[1])) {
         Err(e) => eval_fail(e)

@@ -1,6 +1,11 @@
 /*
  * Native-only C-FFI stub for hoskinson/agentic_crypto_ecdsa sealed GuardedSecretVault
- * (`F-02`, `SOL-03`, `CAG-23/24`).
+ * (`F-02`, `SOL-03`, `CAG-23/24`, `A7`, `D6`).
+ *
+ * Routes all vault allocations and signing operations through the curve- and
+ * generation-tagged `mbcrypto_mbt_vault_handle_*` API backed by
+ * `MBCRYPTO_DOMAIN_ECDSA_VAULT` (blocking untyped `crypto_ffi` secret reads/wipes
+ * on live signer slots).
  *
  * Includes the single C11 source of truth (`../crypto_ffi/csrc/mbcrypto.c`) with weak
  * symbol linkage so that:
@@ -32,52 +37,52 @@ uint32_t moonbit_ecdsa_vault_policy_flags(void) {
 }
 
 MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_alloc_strict(
-    const uint8_t *src, int32_t len, uint64_t *out_status)
+uint64_t moonbit_ecdsa_vault_handle_alloc_strict(
+    uint32_t curve_id,
+    const uint8_t *src,
+    int32_t len,
+    uint64_t *out_token,
+    uint64_t *out_generation)
 {
-    int32_t mlocked = 0;
-    uint64_t status = 0ULL;
-    uint64_t handle = mbcrypto_mbt_secret_alloc_with_flags(
-        len, MBCRYPTO_ALLOC_STRICT_GUARDED, &mlocked, &status);
-    if (status != 0ULL || handle == 0ULL) {
-        if (out_status != NULL) {
-            *out_status = status != 0ULL
-                ? status
-                : (((uint64_t)MBCRYPTO_ERR_INTERNAL << 32) | (uint64_t)MBCRYPTO_DETAIL_ARENA_INIT_FAILED);
-        }
-        return 0ULL;
-    }
-    if (mlocked == 0) {
-        (void)mbcrypto_mbt_secret_wipe_free(handle);
-        if (out_status != NULL) {
-            *out_status = ((uint64_t)MBCRYPTO_ERR_INTERNAL << 32) | (uint64_t)MBCRYPTO_DETAIL_MLOCK_REQUIRED;
-        }
-        return 0ULL;
-    }
-    uint64_t load_status = mbcrypto_mbt_secret_load(handle, src, len);
-    if (load_status != 0ULL) {
-        (void)mbcrypto_mbt_secret_wipe_free(handle);
-        if (out_status != NULL) {
-            *out_status = load_status;
-        }
-        return 0ULL;
-    }
-    if (out_status != NULL) {
-        *out_status = 0ULL;
-    }
-    return handle;
+    return mbcrypto_mbt_vault_handle_alloc_from_bytes(
+        curve_id,
+        src,
+        len,
+        MBCRYPTO_ALLOC_STRICT_GUARDED,
+        out_token,
+        out_generation);
 }
 
 MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_free(uint64_t handle) {
-    return mbcrypto_mbt_secret_wipe_free(handle);
+uint64_t moonbit_ecdsa_vault_handle_free(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation)
+{
+    return mbcrypto_mbt_vault_handle_wipe_and_free(
+        curve_id, token, expected_generation);
 }
 
 MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_read_u64_le4(
-    uint64_t handle, uint64_t *out4, int32_t out4_len)
+int32_t moonbit_ecdsa_vault_handle_is_live(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation)
 {
-    return mbcrypto_mbt_secret_read_u64_le4(handle, out4, out4_len);
+    return mbcrypto_mbt_vault_handle_is_live(
+        curve_id, token, expected_generation);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_handle_read_u64_le4(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint64_t *out4,
+    int32_t out4_len)
+{
+    return mbcrypto_mbt_vault_handle_read_u64_le4(
+        curve_id, token, expected_generation, out4, out4_len);
 }
 
 MOONBIT_FFI_EXPORT
@@ -86,31 +91,35 @@ void moonbit_ecdsa_vault_wipe_u64_array(uint64_t *buf, int32_t len) {
 }
 
 MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_rfc6979_derive_k(
-    uint64_t secret_handle,
+uint64_t moonbit_ecdsa_vault_handle_derive_rfc6979_k(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
     const uint8_t *digest32,
     int32_t digest_len,
-    const uint8_t *order_be32,
-    int32_t order_len,
     uint32_t retry_idx,
-    uint64_t *out_status)
+    uint64_t *out_k_token,
+    uint64_t *out_k_generation)
 {
-    return mbcrypto_mbt_rfc6979_sha256_derive_k(
-        secret_handle,
+    return mbcrypto_mbt_vault_handle_derive_rfc6979_k(
+        curve_id,
+        d_token,
+        d_expected_generation,
         digest32,
         digest_len,
-        order_be32,
-        order_len,
         retry_idx,
         MBCRYPTO_ALLOC_STRICT_GUARDED,
-        out_status);
+        out_k_token,
+        out_k_generation);
 }
 
 MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_sign_scalar_ct(
+uint64_t moonbit_ecdsa_vault_handle_sign_scalar_ct(
     uint32_t curve_id,
-    uint64_t d_handle,
-    uint64_t k_handle,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
     const uint8_t *r_be32,
     int32_t r_len,
     const uint8_t *digest32,
@@ -120,44 +129,16 @@ uint64_t moonbit_ecdsa_vault_sign_scalar_ct(
     int32_t out_s_len,
     int32_t *out_was_high_s)
 {
-    return mbcrypto_mbt_ecdsa_sign_scalar_ct_domain(
-        MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    return mbcrypto_mbt_vault_handle_sign_scalar_ct(
         curve_id,
-        d_handle,
-        k_handle,
+        d_token,
+        d_expected_generation,
+        k_token,
+        k_expected_generation,
         r_be32,
         r_len,
         digest32,
         digest_len,
-        normalize_low_s,
-        out_s_be32,
-        out_s_len,
-        out_was_high_s);
-}
-
-MOONBIT_FFI_EXPORT
-uint64_t moonbit_ecdsa_vault_sign_s_rfc6979_ct(
-    uint32_t curve_id,
-    uint64_t d_handle,
-    const uint8_t *r_be32,
-    int32_t r_len,
-    const uint8_t *digest32,
-    int32_t digest_len,
-    uint32_t retry_idx,
-    int32_t normalize_low_s,
-    uint8_t *out_s_be32,
-    int32_t out_s_len,
-    int32_t *out_was_high_s)
-{
-    return mbcrypto_mbt_ecdsa_sign_s_rfc6979_ct_domain(
-        MBCRYPTO_DOMAIN_ECDSA_VAULT,
-        curve_id,
-        d_handle,
-        r_be32,
-        r_len,
-        digest32,
-        digest_len,
-        retry_idx,
         normalize_low_s,
         out_s_be32,
         out_s_len,

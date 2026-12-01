@@ -216,6 +216,13 @@ test "native POSIX single-file FileJournalSink: restart, stale .tmp crash recove
     err => rollback_denied = err.error_code() == @crypto_types.StaleTicket
   }
   assert_true(rollback_denied)
+  // Witness B2 (10 M09): direct sink-level persist_snapshot rollback below high_water_seq MUST fail
+  let w10_a0 = extract_anchor_from_snapshot_bytes(s0).unwrap()
+  assert_true(w10_a0.high_water_seq < anchor_after_m1.high_water_seq)
+  assert_true(
+    DurableJournalSink::persist_snapshot(sink2, s0, w10_a0.high_water_seq)
+      is Err(_),
+  )
 
   // 3) Probe C fork: importing higher-seq forked snapshot against reopened disk sink MUST fail
   let mut fork_denied = false
@@ -714,6 +721,15 @@ extern "c" fn ffi_custody_test_set_fail_mkdir_parent_fsync(count : Int32) -> Uni
 extern "c" fn ffi_custody_test_set_fail_post_rename_fsync(count : Int32) -> Unit = "custody_fs_test_set_fail_post_rename_fsync"
 
 ///|
+extern "c" fn ffi_custody_test_set_fail_pre_rename_write(count : Int32) -> Unit = "custody_fs_test_set_fail_pre_rename_write"
+
+///|
+extern "c" fn ffi_custody_test_set_fail_file_fsync(count : Int32) -> Unit = "custody_fs_test_set_fail_file_fsync"
+
+///|
+extern "c" fn ffi_custody_test_set_fail_anchor_write(count : Int32) -> Unit = "custody_fs_test_set_fail_anchor_write"
+
+///|
 #borrow(lock_path, dir_path)
 extern "c" fn ffi_custody_test_fork_child_release_keeps_parent_lock(
   lock_path : Bytes,
@@ -878,5 +894,150 @@ test "07-05 native POSIX: ambiguous post-rename sync failure fences FileJournalS
   assert_true(j_rec.is_physical_key_revoked(phys))
   assert_eq(j_rec.revocation_count(), 1)
   sink_rec.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// A9: Comprehensive failure-injecting sink tests covering ALL 4 storage crash points:
+/// 1) `writePending` (pre-rename write failure): definite rollback, sink NOT fenced, disk untouched.
+/// 2) `fsyncFile` (temp-file fsync failure before rename): definite rollback, temp unlinked, sink NOT fenced.
+/// 3) `fsyncDir` (post-rename directory fsync failure): ambiguous commit, sink FENCED, recovery preserves disk state.
+/// 4) `anchorWrite` (`.anchor` commit failure after `journal.v3` rename): ambiguous commit, sink FENCED,
+///    subsequent stale writes blocked, and fresh reopen heals `.anchor` while preserving committed state!
+test "A9 native POSIX: failure-injecting sink covers writePending, fsyncFile, fsyncDir, and anchorWrite crash points" {
+  let dir = "/tmp/selune-v030-custody-a9-crash-matrix"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\xA9')
+  let phys1 = compute_key_material_fingerprint(
+    @utf8.encode("A9_CRASH_MATRIX_KEY_MATERIAL_001"),
+  ).to_hex()
+  let phys2 = compute_key_material_fingerprint(
+    @utf8.encode("A9_CRASH_MATRIX_KEY_MATERIAL_002"),
+  ).to_hex()
+
+  // Initial durable baseline
+  let sink1 = FileJournalSink::open(dir)
+  let j = CustodyJournal::new_with_seed(seed)
+  j.upsert_key_meta("k-a9-1", phys1, 1L, false)
+  j.flush_to_sink(sink1)
+  let seq_base = j.sequence_u64()
+
+  // Crash Point 1: `writePending` (definite pre-rename write failure)
+  let saved1 = j.clone_snapshot()
+  j.upsert_key_meta("k-a9-pending-fail", phys2, 1L, false)
+  ffi_custody_test_set_fail_pre_rename_write(1)
+  let mut write_pending_failed = false
+  try {
+    j.flush_to_sink(sink1)
+  } catch {
+    err =>
+      write_pending_failed = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_pre_rename_write(0)
+  assert_true(write_pending_failed)
+  // Pre-rename failure is definite: sink is NOT fenced and on-disk sequence stayed at baseline
+  assert_false(sink1.is_fenced())
+  assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_base)
+  j.restore_snapshot(saved1)
+
+  // Crash Point 2: `fsyncFile` (definite pre-rename temp-file fsync failure)
+  let saved2 = j.clone_snapshot()
+  j.upsert_key_meta("k-a9-fsync-file-fail", phys2, 1L, false)
+  ffi_custody_test_set_fail_file_fsync(1)
+  let mut fsync_file_failed = false
+  try {
+    j.flush_to_sink(sink1)
+  } catch {
+    err =>
+      fsync_file_failed = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_file_fsync(0)
+  assert_true(fsync_file_failed)
+  assert_false(sink1.is_fenced())
+  assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_base)
+  j.restore_snapshot(saved2)
+
+  // Subsequent normal write succeeds cleanly after definite pre-rename failures!
+  j.upsert_key_meta("k-a9-2", phys2, 1L, false)
+  j.flush_to_sink(sink1)
+  let seq_after_k2 = j.sequence_u64()
+  assert_true(seq_after_k2 > seq_base)
+
+  // Crash Point 3: `fsyncDir` (ambiguous post-rename parent-directory fsync failure)
+  let saved3 = j.clone_snapshot()
+  j.revoke_physical_key(phys1)
+  ffi_custody_test_set_fail_post_rename_fsync(1)
+  let mut fsync_dir_failed = false
+  try {
+    j.flush_to_sink(sink1)
+  } catch {
+    err =>
+      fsync_dir_failed = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_post_rename_fsync(0)
+  assert_true(fsync_dir_failed)
+  assert_true(sink1.is_fenced())
+  // Stale write while fenced MUST fail closed!
+  saved3.upsert_key_meta("k-stale-after-fsync-dir", phys2, 2L, false)
+  let mut stale_after_dir_blocked = false
+  try {
+    saved3.flush_to_sink(sink1)
+  } catch {
+    err =>
+      stale_after_dir_blocked = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(stale_after_dir_blocked)
+  sink1.close()
+
+  // Reopen recovers durable revocation from journal.v3 and heals `.anchor`
+  let sink2 = FileJournalSink::open(dir)
+  assert_false(sink2.is_fenced())
+  let j2 = CustodyJournal::restore_from_sink(sink2, seed)
+  assert_true(j2.is_physical_key_revoked(phys1))
+  assert_eq(j2.revocation_count(), 1)
+
+  // Crash Point 4: `anchorWrite` (`.anchor` commit fails AFTER `journal.v3` already renamed!)
+  let saved4 = j2.clone_snapshot()
+  j2.revoke_physical_key(phys2)
+  ffi_custody_test_set_fail_anchor_write(1)
+  let mut anchor_write_failed = false
+  try {
+    j2.flush_to_sink(sink2)
+  } catch {
+    err =>
+      anchor_write_failed = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_anchor_write(0)
+  assert_true(anchor_write_failed)
+  assert_true(sink2.is_fenced())
+  // Stale pre-revocation write MUST be blocked while fenced!
+  saved4.upsert_key_meta("k-stale-after-anchor-fail", phys2, 3L, false)
+  let mut stale_after_anchor_blocked = false
+  try {
+    saved4.flush_to_sink(sink2)
+  } catch {
+    err =>
+      stale_after_anchor_blocked = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(stale_after_anchor_blocked)
+  sink2.close()
+
+  // Reopen heals `.anchor` forward to match `journal.v3` with BOTH revocations intact!
+  let sink3 = FileJournalSink::open(dir)
+  assert_false(sink3.is_fenced())
+  let j3 = CustodyJournal::restore_from_sink(sink3, seed)
+  assert_true(j3.is_physical_key_revoked(phys1))
+  assert_true(j3.is_physical_key_revoked(phys2))
+  assert_eq(j3.revocation_count(), 2)
+  let healed_ext = sink3.read_external_anchor().unwrap().unwrap()
+  assert_eq(healed_ext.revocation_count, 2)
+  assert_eq(healed_ext.seq_no, j3.sequence_u64())
+  sink3.close()
   cleanup_test_custody_dir(dir)
 }

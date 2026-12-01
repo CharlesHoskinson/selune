@@ -2336,15 +2336,17 @@ fn cl_hex_to_bytes(hex : String) -> Bytes {
 }
 
 ///|
-test "Cip49VerifySchnorr and UplcCekScript hook integration" {
+test "Cip49VerifySchnorr, unified verifier seam, and sound Conway UplcCekScript hook integration" {
   let empty_wit = TxWitnessSet::empty()
   let verifier = real_cip49_verifier()
+  let pp = PParams::default_conway()
   let pk_ok = cl_hex_to_bytes("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659")
   let msg_ok = cl_hex_to_bytes("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89")
   let sig_ok = cl_hex_to_bytes("6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a")
   let sig_bad = cl_hex_to_bytes("6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0b")
   let pk_offcurve = cl_hex_to_bytes("eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34")
 
+  // 1. Schnorr via real verifier seam
   assert_eq(
     eval_script_hook(
       Cip49VerifySchnorr(pubkey=pk_ok, msg=msg_ok, sig=sig_ok, invert=false),
@@ -2382,67 +2384,273 @@ test "Cip49VerifySchnorr and UplcCekScript hook integration" {
     is Err(_),
   )
 
-  // UplcCekScript executing FLAT-encoded verifySchnorrSecp256k1Signature (Plutus V3 expects Unit on success)
-  let schnorr_ok_src =
-    #|(program 1.1.0 (case [[[ (builtin verifySchnorrSecp256k1Signature)
-    #|  (con bytestring #dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659)]
-    #|  (con bytestring #243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89)]
-    #|  (con bytestring #6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a)] (error) (con unit ())))
-  let flat_ok = @cek.encode_flat_program(@cek.parse_uplc_program(schnorr_ok_src).unwrap()).unwrap()
+  // 2. Unified verifier seam (`8-16`): mock Schnorr verifier MUST intercept `Cip49VerifySchnorr`
+  let schnorr_calls : Ref[Int] = { val: 0 }
+  let mock_verifier = EcdsaCip49Verifier::new(
+    fn(_pk, _dg, _sg) { Ok(false) },
+    verify_schnorr_fn=Some(fn(_pk, _msg, _sg) {
+      schnorr_calls.val = schnorr_calls.val + 1
+      Ok(true)
+    }),
+  )
   assert_eq(
     eval_script_hook(
-      UplcCekScript(flat_bytes=flat_ok, cpu_budget=1000000000L, mem_budget=1000000L),
+      Cip49VerifySchnorr(pubkey=pk_ok, msg=msg_ok, sig=sig_bad, invert=false),
       empty_wit,
-      1000000000L,
+      100000L,
+      mock_verifier,
+    ),
+    Ok(true),
+  )
+  assert_eq(schnorr_calls.val, 1)
+
+  // Helper to build a validated ScriptEvalContext for direct hook checks
+  let mk_ctx = fn(
+    purpose : ScriptPurpose,
+    mem : Int64,
+    steps : Int64,
+    datum : Bytes?,
+    active_pp : PParams,
+  ) -> ScriptEvalContext {
+    {
+      purpose,
+      ex_units: { mem, steps },
+      datum,
+      redeemer_data: @cek.PlutusData::I(@bigint.BigInt::from_int(0)),
+      script_context: @cek.PlutusData::Constr(0UL, [
+        @cek.PlutusData::I(@bigint.BigInt::from_int(42)),
+      ]),
+      pp: active_pp,
+    }
+  }
+
+  // 3. Bare `eval_script_hook` fails closed on `UplcCekScript` (requires ScriptEvalContext)
+  let v3_unit_src =
+    #|(program 1.1.0 (lam ctx (case [[[ (builtin verifySchnorrSecp256k1Signature)
+    #|  (con bytestring #dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659)]
+    #|  (con bytestring #243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89)]
+    #|  (con bytestring #6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a)] (error) (con unit ()))))
+  let flat_v3_unit = @cek.encode_flat_program(@cek.parse_uplc_program(v3_unit_src).unwrap()).unwrap()
+  let sc_v3_unit = make_uplc_script_ref(PlutusLanguage::PlutusV3, flat_v3_unit)
+  assert_true(
+    eval_script_hook(sc_v3_unit.program, empty_wit, 1_000_000_000L, verifier)
+    is Err(_),
+  )
+
+  // (c) Unit-returning V3 validator applied to ScriptContext with valid redeemer ex_units PASSES
+  assert_eq(
+    eval_script_ref_in_context(
+      sc_v3_unit,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 1_000_000_000L, None, pp),
       verifier,
     ),
     Ok(true),
   )
-  // Budget exhaustion via gas_limit or mem_budget
-  assert_true(
-    eval_script_hook(
-      UplcCekScript(flat_bytes=flat_ok, cpu_budget=1000000000L, mem_budget=1000000L),
+
+  // (a) Lambda-returning V3 script (under-applied 2-arg lambda -> evaluates to Closure after 1 arg) is REJECTED!
+  let v3_lam_flat = @cek.encode_flat_program(
+    @cek.parse_uplc_program("(program 1.1.0 (lam ctx (lam extra (con unit ()))))").unwrap(),
+  ).unwrap()
+  let sc_v3_lam = make_uplc_script_ref(PlutusLanguage::PlutusV3, v3_lam_flat)
+  assert_eq(
+    eval_script_ref_in_context(
+      sc_v3_lam,
       empty_wit,
-      500L,
+      mk_ctx(Spend(0), 100_000L, 10_000_000L, None, pp),
       verifier,
-    )
-    is Err(_),
+    ),
+    Ok(false),
   )
-  assert_true(
-    eval_script_hook(
-      UplcCekScript(flat_bytes=flat_ok, cpu_budget=1000000000L, mem_budget=0L),
-      empty_wit,
-      1000000000L,
-      verifier,
-    )
-    is Err(_),
-  )
-  // Plutus V3 requires Unit return: non-Unit terms (Bool(false), Bool(true), Integer(0)) return Ok(false)
+
+  // (b) Boolean `True`, Boolean `False`, and Integer `0` returning V3 scripts are REJECTED!
   for non_unit in [
-    "(program 1.1.0 (con bool False))",
-    "(program 1.1.0 (con bool True))",
-    "(program 1.1.0 (con integer 0))",
+    "(program 1.1.0 (lam ctx (con bool True)))",
+    "(program 1.1.0 (lam ctx (con bool False)))",
+    "(program 1.1.0 (lam ctx (con integer 0)))",
   ] {
     let flat_nu = @cek.encode_flat_program(@cek.parse_uplc_program(non_unit).unwrap()).unwrap()
+    let sc_nu = make_uplc_script_ref(PlutusLanguage::PlutusV3, flat_nu)
     assert_eq(
-      eval_script_hook(
-        UplcCekScript(flat_bytes=flat_nu, cpu_budget=1000000L, mem_budget=100000L),
+      eval_script_ref_in_context(
+        sc_nu,
         empty_wit,
-        1000000L,
+        mk_ctx(Spend(0), 100_000L, 10_000_000L, None, pp),
         verifier,
       ),
       Ok(false),
     )
   }
-  // Script evaluating (error) yields Err(_)
-  let err_flat = @cek.encode_flat_program(@cek.parse_uplc_program("(program 1.1.0 (error))").unwrap()).unwrap()
+
+  // (d) Under-declared `ex_units.mem` (or `ex_units.steps`) FAILS budget exhaustion!
   assert_true(
-    eval_script_hook(
-      UplcCekScript(flat_bytes=err_flat, cpu_budget=1000000L, mem_budget=100000L),
+    eval_script_ref_in_context(
+      sc_v3_unit,
       empty_wit,
-      1000000L,
+      mk_ctx(Spend(0), 200L, 1_000_000_000L, None, pp),
       verifier,
     )
     is Err(_),
+  )
+  assert_true(
+    eval_script_ref_in_context(
+      sc_v3_unit,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 500L, None, pp),
+      verifier,
+    )
+    is Err(_),
+  )
+  assert_true(
+    eval_script_ref_in_context(
+      sc_v3_unit,
+      empty_wit,
+      mk_ctx(Spend(0), 0L, 1_000_000_000L, None, pp),
+      verifier,
+    )
+    is Err(_),
+  )
+
+  // (e) Mismatched script-bytes hash, mismatched size_bytes, and mismatched ScriptKind are REJECTED!
+  let sc_bad_hash : ScriptRef = { ..sc_v3_unit, script_hash: "00000000000000000000000000000000000000000000000000000000" }
+  assert_true(
+    eval_script_ref_in_context(
+      sc_bad_hash,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 1_000_000_000L, None, pp),
+      verifier,
+    )
+    is Err(_),
+  )
+  let sc_bad_size : ScriptRef = { ..sc_v3_unit, size_bytes: sc_v3_unit.size_bytes + 1 }
+  assert_true(
+    eval_script_ref_in_context(
+      sc_bad_size,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 1_000_000_000L, None, pp),
+      verifier,
+    )
+    is Err(_),
+  )
+  let sc_bad_kind : ScriptRef = { ..sc_v3_unit, kind: ScriptKind::PlutusV2 }
+  assert_true(
+    eval_script_ref_in_context(
+      sc_bad_kind,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 1_000_000_000L, None, pp),
+      verifier,
+    )
+    is Err(_),
+  )
+
+  // Missing PParams cost model for script language is REJECTED!
+  let pp_no_v3 : PParams = { ..pp, cost_models: [] }
+  assert_true(
+    eval_script_ref_in_context(
+      sc_v3_unit,
+      empty_wit,
+      mk_ctx(Spend(0), 1_000_000L, 1_000_000_000L, None, pp_no_v3),
+      verifier,
+    )
+    is Err(_),
+  )
+
+  // Plutus V2 3-arg spending validator: applies (datum, redeemer, script_context), rejects closures & Error!
+  let v2_ok_flat = @cek.encode_flat_program(
+    @cek.parse_uplc_program("(program 1.0.0 (lam d (lam r (lam ctx (con unit ())))))").unwrap(),
+  ).unwrap()
+  let sc_v2_ok = make_uplc_script_ref(PlutusLanguage::PlutusV2, v2_ok_flat)
+  assert_eq(
+    eval_script_ref_in_context(
+      sc_v2_ok,
+      empty_wit,
+      mk_ctx(Spend(0), 100_000L, 10_000_000L, Some(b"\x01"), pp),
+      verifier,
+    ),
+    Ok(true),
+  )
+  let v2_closure_flat = @cek.encode_flat_program(
+    @cek.parse_uplc_program("(program 1.0.0 (lam d (lam r (lam ctx (lam extra (con unit ()))))))").unwrap(),
+  ).unwrap()
+  let sc_v2_closure = make_uplc_script_ref(PlutusLanguage::PlutusV2, v2_closure_flat)
+  assert_eq(
+    eval_script_ref_in_context(
+      sc_v2_closure,
+      empty_wit,
+      mk_ctx(Spend(0), 100_000L, 10_000_000L, Some(b"\x01"), pp),
+      verifier,
+    ),
+    Ok(false),
+  )
+
+  // End-to-end full `apply_ledger` transaction test: V3 Unit PASSES, V3 Bool(true) & Lambda & under-declared mem FAIL!
+  let alice_kh = "alice_v3_kh"
+  let alice_addr : Addr = { network: Testnet, payment_cred: KeyHash(alice_kh), stake_cred: None }
+  let env : LedgerEnv = { slot: 10L, epoch: 0L, treasury: 0L, pp }
+  let run_v3_tx = fn(sc : ScriptRef, ex_mem : Int64, ex_steps : Int64) {
+    let script_addr : Addr = { network: Testnet, payment_cred: ScriptHash(sc.script_hash), stake_cred: None }
+    let utxos : Array[UTxOEntry] = [
+      {
+        tx_in: { tx_id: "g_v3", tx_ix: 0 },
+        tx_out: {
+          addr: script_addr,
+          value: Value::ada(50_000_000L),
+          datum: InlineDatum(@cek.encode_plutus_data_cbor(@cek.PlutusData::I(@bigint.BigInt::from_int(9)))),
+          ref_script: None,
+        },
+      },
+      {
+        tx_in: { tx_id: "g_v3", tx_ix: 1 },
+        tx_out: { addr: alice_addr, value: Value::ada(20_000_000L), datum: NoDatum, ref_script: None },
+      },
+    ]
+    let ls : LedgerState = {
+      utxo_state: {
+        utxos,
+        deposited: 0L,
+        fees: 0L,
+        gov_state: mk_empty_gov_state(pp),
+        donation: 0L,
+      },
+      cert_state: CertState::empty(),
+    }
+    let wits : TxWitnessSet = {
+      vkey_witnesses: [{ key_hash: alice_kh, ed25519_pubkey: None, ed25519_sig: None }],
+      scripts: [sc],
+      datums: [],
+      redeemers: [
+        { purpose: "spend:0", script_hash: sc.script_hash, ex_units: { mem: ex_mem, steps: ex_steps } },
+      ],
+    }
+    let body : TxBody = {
+      ..TxBody::empty(),
+      inputs: [{ tx_id: "g_v3", tx_ix: 0 }],
+      collateral_inputs: [{ tx_id: "g_v3", tx_ix: 1 }],
+      outputs: [{ addr: alice_addr, value: Value::ada(48_000_000L), datum: NoDatum, ref_script: None }],
+      collateral_return: Some({ addr: alice_addr, value: Value::ada(17_000_000L), datum: NoDatum, ref_script: None }),
+      total_collateral: Some(3_000_000L),
+      fee: 2_000_000L,
+      script_integrity_hash: compute_script_integrity_hash(wits),
+    }
+    apply_ledger(env, ls, { body, witnesses: wits, is_phase2_valid: true, aux_data: None }, verifier)
+  }
+
+  assert_true(run_v3_tx(sc_v3_unit, 1_000_000L, 1_000_000_000L) is Ok(_))
+  assert_true(
+    run_v3_tx(sc_v3_lam, 100_000L, 10_000_000L)
+    is Err(ConwayUtxowFailure(UtxoFailure(UtxosFailure(ValidationTagMismatch(_))))),
+  )
+  let flat_bool_true = @cek.encode_flat_program(
+    @cek.parse_uplc_program("(program 1.1.0 (lam ctx (con bool True)))").unwrap(),
+  ).unwrap()
+  let sc_bool_true = make_uplc_script_ref(PlutusLanguage::PlutusV3, flat_bool_true)
+  assert_true(
+    run_v3_tx(sc_bool_true, 100_000L, 10_000_000L)
+    is Err(ConwayUtxowFailure(UtxoFailure(UtxosFailure(ValidationTagMismatch(_))))),
+  )
+  // Under-declared ex_units.mem in full transaction MUST fail budget exhaustion
+  assert_true(
+    run_v3_tx(sc_v3_unit, 200L, 1_000_000_000L)
+    is Err(ConwayUtxowFailure(UtxoFailure(UtxosFailure(ValidationTagMismatch(_))))),
   )
 }

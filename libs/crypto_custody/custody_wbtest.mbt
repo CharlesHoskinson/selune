@@ -387,6 +387,8 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
     auth1,
     KeyImportEnvelope::seal_for_import(pol, raw_key),
   )
+  let stale_transfer_4 = prov1.record_holder_transfer(4L)
+  let old_holder_cred = prov1.issue_reconciliation_credential("old-holder")
 
   let payload = @utf8.encode("spend-intent-001")
   let nonce1 : @crypto_types.NonceIdentity = {
@@ -569,14 +571,14 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
 
   let mut stale_recall_fenced = false
   try {
+    let stale_auth = old_holder_cred.authorize_reconciliation(
+      stale_transfer_4,
+      "stale_attempt",
+    )
     let _ = prov2.reconcile_unresolved(
       req1.request_id,
       ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
-      {
-        operator_id: "old-holder",
-        fresh_recall_epoch: 4L,
-        reason: "stale_attempt",
-      },
+      stale_auth,
       scheduler=Some(sched2),
     )
   } catch {
@@ -584,14 +586,26 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(stale_recall_fenced)
 
+  // D2: holder-transfer epoch regression below observed entry epoch 5L is rejected!
+  let mut transfer_regression_denied = false
+  try {
+    let _ = prov2.record_holder_transfer(4L)
+  } catch {
+    err =>
+      transfer_regression_denied = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(transfer_regression_denied)
+
+  let op_cred = prov2.issue_reconciliation_credential("custody-operator")
+  let transfer_6 = prov2.record_holder_transfer(6L)
+  let rec_auth = op_cred.authorize_reconciliation(
+    transfer_6,
+    "audit_confirmed_not_signed",
+  )
   let rec = prov2.reconcile_unresolved(
     req1.request_id,
     ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
-    {
-      operator_id: "custody-operator",
-      fresh_recall_epoch: 6L,
-      reason: "audit_confirmed_not_signed",
-    },
+    rec_auth,
     scheduler=Some(sched2),
   )
   assert_eq(
@@ -963,14 +977,18 @@ test "whitebox RB-17: fail-closed DurableJournalSink prevents execution on pre-d
     Some(nonce1),
     b"confirmed-device-output",
   )
+  let post_op_cred = prov_post.issue_reconciliation_credential(
+    "custody-recovery-op",
+  )
+  let post_transfer_2 = prov_post.record_holder_transfer(2L)
+  let post_rec_auth = post_op_cred.authorize_reconciliation(
+    post_transfer_2,
+    "confirmed_completed_on_device",
+  )
   let rec = prov_post.reconcile_unresolved(
     "req-post-sink-fail",
     ConfirmResolved(confirmed_digest),
-    {
-      operator_id: "custody-recovery-op",
-      fresh_recall_epoch: 2L,
-      reason: "confirmed_completed_on_device",
-    },
+    post_rec_auth,
     scheduler=Some(sched_post),
   )
   assert_eq(rec.outcome, @crypto_types.Resolved(confirmed_digest))
@@ -1363,26 +1381,21 @@ test "07-09: reconciliation attribution persists in durable journal record and r
   let _ = j.mark_unresolved("req-attr-1", "sink-timeout")
   j.flush_to_sink(sink)
 
-  // Reject whitespace-only operator_id, whitespace-only reason, and wire delimiters.
+  // Reject whitespace-only operator_id, whitespace-only reason, and wire delimiters at D2 credential/auth boundaries.
   let mut ws_op_rejected = false
   try {
-    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
-      operator_id: "   ",
-      fresh_recall_epoch: 2L,
-      reason: "valid-reason",
-    })
+    let _ = j.issue_reconciliation_credential("   ")
   } catch {
     err => ws_op_rejected = err.error_code() == @crypto_types.ForbiddenCapability
   }
   assert_true(ws_op_rejected)
 
+  let alice_cred = j.issue_reconciliation_credential("ops-alice")
+  let transfer_2 = j.record_holder_transfer(2L)
+
   let mut ws_reason_rejected = false
   try {
-    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
-      operator_id: "ops-alice",
-      fresh_recall_epoch: 2L,
-      reason: "  \t ",
-    })
+    let _ = alice_cred.authorize_reconciliation(transfer_2, "  \t ")
   } catch {
     err => ws_reason_rejected = err.error_code() == @crypto_types.InvalidEncoding
   }
@@ -1390,27 +1403,54 @@ test "07-09: reconciliation attribution persists in durable journal record and r
 
   let mut delim_rejected = false
   try {
-    let _ = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
-      operator_id: "ops|forged",
-      fresh_recall_epoch: 2L,
-      reason: "valid-reason",
-    })
+    let _ = j.issue_reconciliation_credential("ops|forged")
   } catch {
     err => delim_rejected = err.error_code() == @crypto_types.InvalidEncoding
   }
   assert_true(delim_rejected)
 
-  // Valid reconciliation persists operator_id, fresh_recall_epoch, and reason.
+  // D2: cross-lineage forged authority from another journal CANNOT settle this entry!
+  let j_other = CustodyJournal::new_with_seed(wb_seed(b'\x91'))
+  let other_cred = j_other.issue_reconciliation_credential("sec-ops-alice")
+  let other_transfer = j_other.record_holder_transfer(99L)
+  let forged_cross_lineage_auth = other_cred.authorize_reconciliation(
+    other_transfer,
+    "forged-cross-lineage-epoch",
+  )
+  let mut cross_lineage_denied = false
+  try {
+    let _ = j.reconcile_unresolved(
+      "req-attr-1",
+      ConfirmResolved(out_dig),
+      forged_cross_lineage_auth,
+    )
+  } catch {
+    err =>
+      cross_lineage_denied = err.error_code() ==
+        @crypto_types.UnauthorizedOperation
+  }
+  assert_true(cross_lineage_denied)
+
+  // Valid reconciliation persists operator_id, fresh_recall_epoch (derived from HolderTransferRecord), and reason.
   let expected_attr : ReconciliationAttribution = {
     operator_id: "sec-ops-alice",
     fresh_recall_epoch: 5L,
     reason: "verified-external-receipt-42",
   }
-  let updated = j.reconcile_unresolved("req-attr-1", ConfirmResolved(out_dig), {
-    operator_id: expected_attr.operator_id,
-    fresh_recall_epoch: expected_attr.fresh_recall_epoch,
-    reason: expected_attr.reason,
-  })
+  let sec_cred = j.issue_reconciliation_credential(expected_attr.operator_id)
+  let transfer_5 = j.record_holder_transfer(expected_attr.fresh_recall_epoch)
+  let valid_auth = sec_cred.authorize_reconciliation(
+    transfer_5,
+    expected_attr.reason,
+  )
+  assert_eq(valid_auth.operator_id(), expected_attr.operator_id)
+  assert_eq(valid_auth.fresh_recall_epoch(), expected_attr.fresh_recall_epoch)
+  assert_eq(valid_auth.reason(), expected_attr.reason)
+  let updated = j.reconcile_unresolved(
+    "req-attr-1",
+    ConfirmResolved(out_dig),
+    valid_auth,
+  )
   assert_eq(updated.reconciliation, Some(expected_attr))
   j.flush_to_sink(sink)
 
@@ -1432,4 +1472,97 @@ test "07-09: reconciliation attribution persists in durable journal record and r
     err => forged_denied = err.error_code() == @crypto_types.InvalidProof
   }
   assert_true(forged_denied)
+}
+
+///|
+/// A2: Revoking key material under label A MUST unload & zeroize EVERY live label
+/// holding that same key material (e.g. label B) and reject re-import under label C.
+test "A2: revoking key material unloads every live label holding that material and refuses re-import" {
+  let sink = MemoryJournalSink::new()
+  let seed = wb_seed(b'\xA2')
+  let prov = KeyProvider::new_software(
+    "prov-a2",
+    "node-a2",
+    sink,
+    auth_seed=Some(seed),
+  )
+  let auth = ProviderImportAuthority::issue("prov-a2", "ops-a2")
+  let shared_secret = @utf8.encode("SHARED_KEY_MATERIAL_32_BYTES_A2!")
+  let pol_a = wb_policy("label-a", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let pol_b = wb_policy("label-b", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let pol_c = wb_policy("label-c", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let h_a = prov.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(pol_a, shared_secret),
+  )
+  let h_b = prov.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(pol_b, shared_secret),
+  )
+  assert_eq(prov.physical_key_id(h_a), prov.physical_key_id(h_b))
+
+  // Revoke label A -> MUST unload BOTH label A and label B immediately!
+  prov.revoke_key(h_a)
+
+  let nonce_b : @crypto_types.NonceIdentity = {
+    key_id: "label-b",
+    key_epoch: 1L,
+    nonce_hex: "0102030405060708090a0b0c",
+  }
+  let mut label_b_blocked = false
+  try {
+    let _ = prov.execute_operation(
+      h_b,
+      {
+        request_id: "req-a2-label-b",
+        intent_digest: compute_operation_intent_digest(
+          @crypto_types.Sign,
+          "label-b",
+          1L,
+          Some(nonce_b),
+          b"payload-b",
+        ),
+        key_id: "label-b",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      b"payload-b",
+      SoftwareKeyUse,
+      nonce=Some(nonce_b),
+    )
+  } catch {
+    err =>
+      label_b_blocked = err.error_code() == @crypto_types.StaleKeyHandle ||
+        err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(label_b_blocked)
+
+  // Every backing slot holding that material must be dead and zeroized.
+  for slot in prov.slots {
+    assert_false(slot.live)
+    assert_true(slot.custody_policy.policy.revoked)
+    let mut non_zero = 0
+    for b in slot.secret {
+      non_zero = non_zero | b.to_int()
+    }
+    assert_eq(non_zero, 0)
+  }
+
+  // Re-importing the exact same key material under a brand-new label C MUST fail closed!
+  let mut reimport_c_blocked = false
+  try {
+    let _ = prov.import_key_material(
+      auth,
+      KeyImportEnvelope::seal_for_import(pol_c, shared_secret),
+    )
+  } catch {
+    err => reimport_c_blocked = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(reimport_c_blocked)
 }

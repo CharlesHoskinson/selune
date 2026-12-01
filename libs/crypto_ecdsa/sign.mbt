@@ -54,6 +54,72 @@ pub const VAULT_FLAG_MLOCK : UInt = 0x10U
 pub const VAULT_REQUIRED_POLICY_FLAGS : UInt = 0x1EU
 
 ///|
+/// Opaque, curve- and generation-tagged guarded vault handle for a `secp256k1`
+/// secret scalar (`D6`, `A7`). Backed on native by `MBCRYPTO_DOMAIN_ECDSA_VAULT`
+/// with C-level curve (`1`) and monotonic generation-epoch enforcement.
+/// Deliberately omits `Debug`, `Show`, `Eq`, and raw token getters so external
+/// packages cannot pass raw `UInt64` handles or swap handles across curves.
+/// Never constructed on managed targets (`js`, `wasm`, `wasm-gc`), which fail closed.
+#warnings("-struct_never_constructed")
+pub struct VaultHandleSecp256k1 {
+  priv raw_token : UInt64
+  priv generation : UInt64
+}
+
+///|
+pub fn VaultHandleSecp256k1::generation(self : VaultHandleSecp256k1) -> UInt64 {
+  self.generation
+}
+
+///|
+/// Opaque, curve- and generation-tagged guarded vault handle for a NIST `P-256`
+/// secret scalar (`D6`, `A7`). Backed on native by `MBCRYPTO_DOMAIN_ECDSA_VAULT`
+/// with C-level curve (`2`) and monotonic generation-epoch enforcement.
+/// Deliberately omits `Debug`, `Show`, `Eq`, and raw token getters.
+/// Never constructed on managed targets (`js`, `wasm`, `wasm-gc`), which fail closed.
+#warnings("-struct_never_constructed")
+pub struct VaultHandleP256 {
+  priv raw_token : UInt64
+  priv generation : UInt64
+}
+
+///|
+pub fn VaultHandleP256::generation(self : VaultHandleP256) -> UInt64 {
+  self.generation
+}
+
+///|
+/// Package-private curve- & generation-tagged slot handle unifying `VaultHandleSecp256k1`
+/// and `VaultHandleP256` inside `StoredKeyRecord` and `GuardedSecretVault` (`D6`).
+priv enum VaultSlotHandle {
+  Secp256k1Slot(VaultHandleSecp256k1)
+  P256Slot(VaultHandleP256)
+}
+
+///|
+#warnings("-unused_value")
+fn VaultSlotHandle::curve(self : VaultSlotHandle) -> @vocab.EcdsaCurve {
+  match self {
+    Secp256k1Slot(_) => @vocab.EcdsaCurve::Secp256k1
+    P256Slot(_) => @vocab.EcdsaCurve::P256
+  }
+}
+
+///|
+fn VaultSlotHandle::same_slot(
+  self : VaultSlotHandle,
+  other : VaultSlotHandle,
+) -> Bool {
+  match (self, other) {
+    (Secp256k1Slot(a), Secp256k1Slot(b)) =>
+      a.raw_token == b.raw_token && a.generation == b.generation
+    (P256Slot(a), P256Slot(b)) =>
+      a.raw_token == b.raw_token && a.generation == b.generation
+    _ => false
+  }
+}
+
+///|
 /// Package-private outcome of constant-time C11 guarded-arena scalar signing (`s = k^-1(z + r*d) mod n`).
 #warnings("-unused_constructor")
 priv enum VaultSignScalarOutcome {
@@ -62,35 +128,108 @@ priv enum VaultSignScalarOutcome {
 }
 
 ///|
-/// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`).
+/// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`, `D6`).
 /// All fields are strictly `priv` so external callers CANNOT forge `policy_flags`,
-/// `wipe_u64_array`, `derive_k_rfc6979`, or `sign_scalar_ct` callbacks. The sole public
-/// constructor is `GuardedSecretVault::open_native_strict()`, which on `native` verifies
-/// live C11 `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`)
+/// `wipe_u64_array`, `derive_k_rfc6979`, or `sign_scalar_ct` callbacks, and all handles are
+/// opaque curve- and generation-tagged `VaultHandleSecp256k1` / `VaultHandleP256`.
+/// The sole public constructor is `GuardedSecretVault::open_native_strict()`, which on `native`
+/// verifies live C11 `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`)
 /// and wires `sign_scalar_ct` onto the mlocked C11 guarded arena scalar signer (`#7`), while
 /// on managed targets (`wasm`, `wasm-gc`, `js`) it unconditionally fails closed.
 #warnings("-struct_never_constructed")
 pub struct GuardedSecretVault {
   priv policy_flags : () -> UInt
-  priv alloc_secret : (Bytes) -> Result[UInt64, @crypto_types.ProtocolErrorCode]
-  priv free_secret : (UInt64) -> Result[Unit, @crypto_types.ProtocolErrorCode]
-  priv read_u64_le4 : (UInt64, FixedArray[UInt64]) -> Result[
+  priv alloc_secret : (@vocab.EcdsaCurve, Bytes) -> Result[
+    VaultSlotHandle,
+    @crypto_types.ProtocolErrorCode,
+  ]
+  priv free_secret : (VaultSlotHandle) -> Result[
+    Unit,
+    @crypto_types.ProtocolErrorCode,
+  ]
+  priv is_live : (VaultSlotHandle) -> Bool
+  priv read_u64_le4 : (VaultSlotHandle, FixedArray[UInt64]) -> Result[
     Unit,
     @crypto_types.ProtocolErrorCode,
   ]
   priv wipe_u64_array : (FixedArray[UInt64]) -> Unit
-  priv derive_k_rfc6979 : (UInt64, Bytes, Bytes, UInt) -> Result[
-    UInt64,
+  priv derive_k_rfc6979 : (VaultSlotHandle, Bytes, Bytes, UInt) -> Result[
+    VaultSlotHandle,
     @crypto_types.ProtocolErrorCode,
   ]
   priv sign_scalar_ct : ((
     @vocab.EcdsaCurve,
-    UInt64,
-    UInt64,
+    VaultSlotHandle,
+    VaultSlotHandle,
     Bytes,
     Bytes,
     Bool,
   ) -> Result[VaultSignScalarOutcome, @crypto_types.ProtocolErrorCode])?
+}
+
+///|
+/// Allocate an opaque, curve- and generation-tagged `VaultHandleSecp256k1` inside the
+/// guarded secret arena (`D6`, `A7`).
+pub fn GuardedSecretVault::alloc_secp256k1(
+  self : GuardedSecretVault,
+  secret_bytes : Bytes,
+) -> Result[VaultHandleSecp256k1, @crypto_types.ProtocolErrorCode] {
+  match (self.alloc_secret)(@vocab.EcdsaCurve::Secp256k1, secret_bytes) {
+    Ok(Secp256k1Slot(h)) => Ok(h)
+    Ok(P256Slot(_)) => Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Allocate an opaque, curve- and generation-tagged `VaultHandleP256` inside the
+/// guarded secret arena (`D6`, `A7`).
+pub fn GuardedSecretVault::alloc_p256(
+  self : GuardedSecretVault,
+  secret_bytes : Bytes,
+) -> Result[VaultHandleP256, @crypto_types.ProtocolErrorCode] {
+  match (self.alloc_secret)(@vocab.EcdsaCurve::P256, secret_bytes) {
+    Ok(P256Slot(h)) => Ok(h)
+    Ok(Secp256k1Slot(_)) =>
+      Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Wipe and free an opaque `VaultHandleSecp256k1` (`D6`, `A7`).
+pub fn GuardedSecretVault::free_secp256k1(
+  self : GuardedSecretVault,
+  handle : VaultHandleSecp256k1,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  (self.free_secret)(Secp256k1Slot(handle))
+}
+
+///|
+/// Wipe and free an opaque `VaultHandleP256` (`D6`, `A7`).
+pub fn GuardedSecretVault::free_p256(
+  self : GuardedSecretVault,
+  handle : VaultHandleP256,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  (self.free_secret)(P256Slot(handle))
+}
+
+///|
+/// Check whether an opaque `VaultHandleSecp256k1` is still live at its exact generation (`D6`).
+pub fn GuardedSecretVault::is_secp256k1_live(
+  self : GuardedSecretVault,
+  handle : VaultHandleSecp256k1,
+) -> Bool {
+  (self.is_live)(Secp256k1Slot(handle))
+}
+
+///|
+/// Check whether an opaque `VaultHandleP256` is still live at its exact generation (`D6`).
+pub fn GuardedSecretVault::is_p256_live(
+  self : GuardedSecretVault,
+  handle : VaultHandleP256,
+) -> Bool {
+  (self.is_live)(P256Slot(handle))
 }
 
 ///|
@@ -397,10 +536,12 @@ pub fn PrehashAuthority::authority_id(self : PrehashAuthority) -> String {
 }
 
 ///|
-/// Explicit physically-bound capability token required to sign a raw prehashed 32-byte digest
-/// (`CR-02`, `CR-07`, `D1-F1`, `MED-01`).
+/// Explicit physically-bound one-use capability token required to sign a raw prehashed 32-byte digest
+/// (`CR-02`, `CR-07`, `D1-F1`, `MED-01`, `D9`).
 /// Minted EXCLUSIVELY by `EcdsaCustodySigner::authorize_prehashed_cap` with a valid
 /// `PrehashAuthority` and an opt-in `allow_prehashed = true` key record.
+/// Enforces single-use consumption via `priv consumed : Ref[Bool]` matching `OneUse` in
+/// `protocol_vocab/ecdsa_pipeline.mbt`; reusing a spent capability fails closed with `ForbiddenCapability`.
 #derive(Debug)
 pub struct PrehashedSignCap {
   priv curve : @vocab.EcdsaCurve
@@ -410,6 +551,193 @@ pub struct PrehashedSignCap {
   priv bound_physical_key_id : String
   priv bound_physical_key_hex : String
   priv signer_lineage_id : String
+  priv consumed : Ref[Bool]
+}
+
+///|
+pub fn PrehashedSignCap::is_consumed(self : PrehashedSignCap) -> Bool {
+  self.consumed.val
+}
+
+///|
+/// Single-shot stage witness: durable pre-derivation reservation committed (`D9`).
+/// Private constructor + one-shot `consumed : Ref[Bool]` prevent skipping or replaying stages.
+pub struct ReservedStage {
+  priv key_id : String
+  priv curve : @vocab.EcdsaCurve
+  priv profile_id : String
+  priv req_id : String
+  priv rkey_str : String
+  priv nonce_hex : String
+  priv consumed : Ref[Bool]
+}
+
+///|
+pub fn ReservedStage::is_consumed(self : ReservedStage) -> Bool {
+  self.consumed.val
+}
+
+///|
+fn ReservedStage::mint(
+  key_id : String,
+  curve : @vocab.EcdsaCurve,
+  profile_id : String,
+  req_id : String,
+  rkey_str : String,
+  nonce_hex : String,
+) -> ReservedStage {
+  {
+    key_id,
+    curve,
+    profile_id,
+    req_id,
+    rkey_str,
+    nonce_hex,
+    consumed: { val: false },
+  }
+}
+
+///|
+/// Single-shot stage witness: candidate `(r, s)` signed in guarded arena, not yet self-verified (`D9`).
+pub struct SignedUnverifiedStage {
+  priv key_id : String
+  priv curve : @vocab.EcdsaCurve
+  priv profile_id : String
+  priv r_bytes : Bytes
+  priv s_bytes : Bytes
+  priv retry_idx_used : Int
+  priv was_high_s : Bool
+  priv low_s_policy : LowSPolicy
+  priv req_id : String
+  priv rkey_str : String
+  priv nonce_hex : String
+  priv consumed : Ref[Bool]
+}
+
+///|
+pub fn SignedUnverifiedStage::is_consumed(self : SignedUnverifiedStage) -> Bool {
+  self.consumed.val
+}
+
+///|
+fn ReservedStage::advance_to_signed(
+  self : ReservedStage,
+  r_bytes : Bytes,
+  s_bytes : Bytes,
+  retry_idx_used : Int,
+  was_high_s : Bool,
+  low_s_policy : LowSPolicy,
+) -> Result[SignedUnverifiedStage, @crypto_types.ProtocolErrorCode] {
+  if self.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+  }
+  self.consumed.val = true
+  Ok({
+    key_id: self.key_id,
+    curve: self.curve,
+    profile_id: self.profile_id,
+    r_bytes,
+    s_bytes,
+    retry_idx_used,
+    was_high_s,
+    low_s_policy,
+    req_id: self.req_id,
+    rkey_str: self.rkey_str,
+    nonce_hex: self.nonce_hex,
+    consumed: { val: false },
+  })
+}
+
+///|
+/// Single-shot stage witness: candidate `(r, s)` passed mandatory stored-`Q` self-verification (`D9`).
+pub struct VerifiedStage {
+  priv key_id : String
+  priv curve : @vocab.EcdsaCurve
+  priv profile_id : String
+  priv r_bytes : Bytes
+  priv s_bytes : Bytes
+  priv retry_idx_used : Int
+  priv was_high_s : Bool
+  priv low_s_policy : LowSPolicy
+  priv req_id : String
+  priv rkey_str : String
+  priv nonce_hex : String
+  priv consumed : Ref[Bool]
+}
+
+///|
+pub fn VerifiedStage::is_consumed(self : VerifiedStage) -> Bool {
+  self.consumed.val
+}
+
+///|
+fn SignedUnverifiedStage::advance_to_verified(
+  self : SignedUnverifiedStage,
+) -> Result[VerifiedStage, @crypto_types.ProtocolErrorCode] {
+  if self.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+  }
+  self.consumed.val = true
+  Ok({
+    key_id: self.key_id,
+    curve: self.curve,
+    profile_id: self.profile_id,
+    r_bytes: self.r_bytes,
+    s_bytes: self.s_bytes,
+    retry_idx_used: self.retry_idx_used,
+    was_high_s: self.was_high_s,
+    low_s_policy: self.low_s_policy,
+    req_id: self.req_id,
+    rkey_str: self.rkey_str,
+    nonce_hex: self.nonce_hex,
+    consumed: { val: false },
+  })
+}
+
+///|
+/// Single-shot stage witness: durable `Resolved` journal entry committed before release (`D9`).
+pub struct RecordedStage {
+  priv curve : @vocab.EcdsaCurve
+  priv profile_id : String
+  priv r_bytes : Bytes
+  priv s_bytes : Bytes
+  priv p1363_bytes : Bytes
+  priv der_bytes : Bytes
+  priv retry_idx_used : Int
+  priv was_high_s : Bool
+  priv low_s_policy : LowSPolicy
+  priv rkey_str : String
+  priv consumed : Ref[Bool]
+}
+
+///|
+pub fn RecordedStage::is_consumed(self : RecordedStage) -> Bool {
+  self.consumed.val
+}
+
+///|
+fn VerifiedStage::advance_to_recorded(
+  self : VerifiedStage,
+  p1363_bytes : Bytes,
+  der_bytes : Bytes,
+) -> Result[RecordedStage, @crypto_types.ProtocolErrorCode] {
+  if self.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+  }
+  self.consumed.val = true
+  Ok({
+    curve: self.curve,
+    profile_id: self.profile_id,
+    r_bytes: self.r_bytes,
+    s_bytes: self.s_bytes,
+    p1363_bytes,
+    der_bytes,
+    retry_idx_used: self.retry_idx_used,
+    was_high_s: self.was_high_s,
+    low_s_policy: self.low_s_policy,
+    rkey_str: self.rkey_str,
+    consumed: { val: false },
+  })
 }
 
 ///|
@@ -539,7 +867,7 @@ pub fn EcdsaSignedOutput::reservation_key(self : EcdsaSignedOutput) -> String {
 /// Copies and aliases share the same spent state; any second consumption attempt fails closed with `NonceAlreadyConsumed`.
 priv struct GuardedVaultNonceLease {
   vault : GuardedSecretVault
-  handle : UInt64
+  handle : VaultSlotHandle
   reservation_key : String
   mut consumed : Bool
   mut released : Bool
@@ -548,7 +876,7 @@ priv struct GuardedVaultNonceLease {
 ///|
 fn GuardedVaultNonceLease::issue(
   vault : GuardedSecretVault,
-  handle : UInt64,
+  handle : VaultSlotHandle,
   reservation_key : String,
 ) -> GuardedVaultNonceLease {
   { vault, handle, reservation_key, consumed: false, released: false }
@@ -606,17 +934,17 @@ priv struct PersistedMaterialState {
 }
 
 ///|
-/// At-rest key record in `EcdsaCustodySigner` (`SOL-03`): stores ONLY the opaque
-/// `vault_handle : UInt64` pointing into the guarded native arena + authenticated
-/// public key `Q` + key-material fingerprint + metadata. ZERO `SecretScalar*` resides
-/// on the MoonBit heap at rest!
+/// At-rest key record in `EcdsaCustodySigner` (`SOL-03`, `D6`): stores ONLY the opaque
+/// curve- & generation-tagged `VaultSlotHandle` pointing into the guarded native arena +
+/// authenticated public key `Q` + key-material fingerprint + metadata. ZERO `SecretScalar*`
+/// resides on the MoonBit heap at rest!
 priv struct StoredKeyRecord {
   physical_key_id : String
   label_hex : String
   physical_key_hex : String
   key_epoch : Int64
   curve : @vocab.EcdsaCurve
-  vault_handle : UInt64
+  vault_handle : VaultSlotHandle
   stored_public_key : EcdsaStoredPublicKey
   allow_prehashed : Bool
 }
@@ -658,6 +986,30 @@ pub struct EcdsaCustodySigner {
   priv mut fenced_ambiguous_commit : String?
   priv mut last_flush_error : @custody.CustodyError?
   priv mut next_req_seq : Int64
+  priv mut trace_sink : ((@vocab.SignStep) -> Unit)?
+}
+
+///|
+/// Package-private test-only trace sink hook (`B3`): emits real-time `@vocab.SignStep`
+/// events during signing for model-based replay through `@vocab.replay_ecdsa_sign_steps` /
+/// `@vocab.ecdsa_signing_trace_model`. Zero cost when `None`.
+#warnings("-unused_value")
+fn EcdsaCustodySigner::set_test_trace_sink(
+  self : EcdsaCustodySigner,
+  sink : ((@vocab.SignStep) -> Unit)?,
+) -> Unit {
+  self.trace_sink = sink
+}
+
+///|
+fn EcdsaCustodySigner::emit_trace_step(
+  self : EcdsaCustodySigner,
+  step : @vocab.SignStep,
+) -> Unit {
+  match self.trace_sink {
+    Some(cb) => cb(step)
+    None => ()
+  }
 }
 
 ///|
@@ -1188,6 +1540,7 @@ fn EcdsaCustodySigner::from_recovered_journal(
     fenced_ambiguous_commit: None,
     last_flush_error: None,
     next_req_seq: next_seq,
+    trace_sink: None,
   }
 }
 
@@ -1222,6 +1575,7 @@ pub fn EcdsaCustodySigner::new(
     fenced_ambiguous_commit: None,
     last_flush_error: None,
     next_req_seq: 1L,
+    trace_sink: None,
   })
 }
 
@@ -1289,6 +1643,7 @@ pub fn EcdsaCustodySigner::with_journal_sink(
     fenced_ambiguous_commit: None,
     last_flush_error: None,
     next_req_seq: 1L,
+    trace_sink: None,
   })
 }
 
@@ -1436,6 +1791,7 @@ pub fn EcdsaCustodySigner::new_durable(
     fenced_ambiguous_commit: None,
     last_flush_error: None,
     next_req_seq: 1L,
+    trace_sink: None,
   })
 }
 
@@ -1549,7 +1905,7 @@ pub fn EcdsaCustodySigner::close(self : EcdsaCustodySigner) -> Unit {
 /// vault read (`SOL-03`, `Finding #2`), unconditionally wiping `d_limbs` via `vault.wipe_u64_array`.
 fn derive_pub_and_material_fp_secp256k1_from_vault(
   vault : GuardedSecretVault,
-  vault_handle : UInt64,
+  vault_handle : VaultSlotHandle,
 ) -> Result[(@curve.AffinePointSecp256k1, String), @crypto_types.ProtocolErrorCode] {
   let d_limbs = FixedArray::make(4, 0UL)
   let res : Result[
@@ -1567,7 +1923,7 @@ fn derive_pub_and_material_fp_secp256k1_from_vault(
         Ok(d_nz) => {
           let d_sec = @field.SecretScalarSecp256k1::from_nonzero(d_nz)
           let fp_hex = @codec.bytes_to_hex(d_sec.key_material_fingerprint())
-          match @curve.scalar_mul_base_ct_secp256k1(d_sec).to_affine() {
+          match @curve.scalar_mul_base_ct_secp256k1(d_sec).to_affine_ct().to_option() {
             Some(pt) => Ok((pt, fp_hex))
             None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
           }
@@ -1584,10 +1940,10 @@ fn derive_pub_and_material_fp_secp256k1_from_vault(
 ///|
 /// Compute authenticated `Q = [d]G` and cryptographic key-material fingerprint
 /// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `P-256` in ONE guarded
-/// vault read (`SOL-03`, `Finding #2`), unconditionally wiping `d_limbs` via `vault.wipe_u64_array`.
+/// vault read (`SOL-03`, `Finding #2`, `D6`, `D11`), unconditionally wiping `d_limbs` via `vault.wipe_u64_array`.
 fn derive_pub_and_material_fp_p256_from_vault(
   vault : GuardedSecretVault,
-  vault_handle : UInt64,
+  vault_handle : VaultSlotHandle,
 ) -> Result[(@curve.AffinePointP256, String), @crypto_types.ProtocolErrorCode] {
   let d_limbs = FixedArray::make(4, 0UL)
   let res : Result[(@curve.AffinePointP256, String), @crypto_types.ProtocolErrorCode] = match
@@ -1603,7 +1959,7 @@ fn derive_pub_and_material_fp_p256_from_vault(
         Ok(d_nz) => {
           let d_sec = @field.SecretScalarP256::from_nonzero(d_nz)
           let fp_hex = @codec.bytes_to_hex(d_sec.key_material_fingerprint())
-          match @curve.scalar_mul_base_ct_p256(d_sec).to_affine() {
+          match @curve.scalar_mul_base_ct_p256(d_sec).to_affine_ct().to_option() {
             Some(pt) => Ok((pt, fp_hex))
             None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
           }
@@ -1698,10 +2054,10 @@ fn EcdsaCustodySigner::validate_import_preconditions(
 fn EcdsaCustodySigner::check_vault_handle_not_aliased(
   self : EcdsaCustodySigner,
   label_hex : String,
-  vault_handle : UInt64,
+  vault_handle : VaultSlotHandle,
 ) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
   for entry in self.keys {
-    if entry.0 != label_hex && entry.1.vault_handle == vault_handle {
+    if entry.0 != label_hex && entry.1.vault_handle.same_slot(vault_handle) {
       return Err(@crypto_types.ProtocolErrorCode::ConflictDetected)
     }
   }
@@ -1764,9 +2120,10 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  vault_handle : UInt64,
+  vault_handle : VaultHandleSecp256k1,
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let slot_handle : VaultSlotHandle = Secp256k1Slot(vault_handle)
   match self.check_not_fenced() {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -1785,12 +2142,12 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  match self.check_vault_handle_not_aliased(label_hex, vault_handle) {
+  match self.check_vault_handle_not_aliased(label_hex, slot_handle) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
   let (q, material_fp) = match
-    derive_pub_and_material_fp_secp256k1_from_vault(vault, vault_handle) {
+    derive_pub_and_material_fp_secp256k1_from_vault(vault, slot_handle) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -1830,7 +2187,7 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
   }
   match self.keys.get(label_hex) {
     Some(old_rec) =>
-      if old_rec.vault_handle != vault_handle {
+      if !old_rec.vault_handle.same_slot(slot_handle) {
         let _ = (vault.free_secret)(old_rec.vault_handle)
       }
     None => ()
@@ -1854,7 +2211,7 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
     physical_key_hex: material_fp,
     key_epoch,
     curve: @vocab.EcdsaCurve::Secp256k1,
-    vault_handle,
+    vault_handle: slot_handle,
     stored_public_key: Secp256k1(q),
     allow_prehashed: policy.allow_prehashed,
   })
@@ -1913,7 +2270,7 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  let vault_handle = match (vault.alloc_secret)(secret_bytes) {
+  let vault_handle = match vault.alloc_secp256k1(secret_bytes) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -1927,7 +2284,7 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     ) {
     Ok(handle) => Ok(handle)
     Err(e) => {
-      let _ = (vault.free_secret)(vault_handle)
+      let _ = vault.free_secp256k1(vault_handle)
       Err(e)
     }
   }
@@ -1952,15 +2309,16 @@ pub fn EcdsaCustodySigner::import_secp256k1_key(
 }
 
 ///|
-/// Register a `P-256` key already allocated in the guarded native vault (`SOL-03`).
+/// Register a `P-256` key already allocated in the guarded native vault (`SOL-03`, `D6`).
 pub fn EcdsaCustodySigner::import_p256_vault_handle(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  vault_handle : UInt64,
+  vault_handle : VaultHandleP256,
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let slot_handle : VaultSlotHandle = P256Slot(vault_handle)
   match self.check_not_fenced() {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -1979,12 +2337,12 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  match self.check_vault_handle_not_aliased(label_hex, vault_handle) {
+  match self.check_vault_handle_not_aliased(label_hex, slot_handle) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
   let (q, material_fp) = match
-    derive_pub_and_material_fp_p256_from_vault(vault, vault_handle) {
+    derive_pub_and_material_fp_p256_from_vault(vault, slot_handle) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -2024,7 +2382,7 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
   }
   match self.keys.get(label_hex) {
     Some(old_rec) =>
-      if old_rec.vault_handle != vault_handle {
+      if !old_rec.vault_handle.same_slot(slot_handle) {
         let _ = (vault.free_secret)(old_rec.vault_handle)
       }
     None => ()
@@ -2048,7 +2406,7 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
     physical_key_hex: material_fp,
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
-    vault_handle,
+    vault_handle: slot_handle,
     stored_public_key: P256(q),
     allow_prehashed: policy.allow_prehashed,
   })
@@ -2106,7 +2464,7 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  let vault_handle = match (vault.alloc_secret)(secret_bytes) {
+  let vault_handle = match vault.alloc_p256(secret_bytes) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -2120,7 +2478,7 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
     ) {
     Ok(handle) => Ok(handle)
     Err(e) => {
-      let _ = (vault.free_secret)(vault_handle)
+      let _ = vault.free_p256(vault_handle)
       Err(e)
     }
   }
@@ -2234,9 +2592,10 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  vault_handle : UInt64,
+  vault_handle : VaultHandleSecp256k1,
   policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let slot_handle : VaultSlotHandle = Secp256k1Slot(vault_handle)
   match self.check_not_fenced() {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -2256,12 +2615,12 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(
     Ok(t) => t
     Err(e) => return Err(e)
   }
-  match self.check_vault_handle_not_aliased(target.label_hex, vault_handle) {
+  match self.check_vault_handle_not_aliased(target.label_hex, slot_handle) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
   let (q, actual_material_fp) = match
-    derive_pub_and_material_fp_secp256k1_from_vault(vault, vault_handle) {
+    derive_pub_and_material_fp_secp256k1_from_vault(vault, slot_handle) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -2284,7 +2643,7 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(
     physical_key_hex: actual_material_fp,
     key_epoch,
     curve: @vocab.EcdsaCurve::Secp256k1,
-    vault_handle,
+    vault_handle: slot_handle,
     stored_public_key: Secp256k1(q),
     allow_prehashed: target.effective_allow_prehashed,
   })
@@ -2343,7 +2702,7 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
   if pre_material_fp != target.expected_material_fp {
     return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
   }
-  let vault_handle = match (vault.alloc_secret)(secret_bytes) {
+  let vault_handle = match vault.alloc_secp256k1(secret_bytes) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -2357,7 +2716,7 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
     ) {
     Ok(handle) => Ok(handle)
     Err(e) => {
-      let _ = (vault.free_secret)(vault_handle)
+      let _ = vault.free_secp256k1(vault_handle)
       Err(e)
     }
   }
@@ -2365,16 +2724,17 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
 
 ///|
 /// Re-attach a pre-allocated guarded `P-256` `vault_handle` for a key recovered after restart
-/// without materializing `SecretScalarP256` on the MoonBit heap (`SOL-02`, `SOL-03`, `Finding #5`).
+/// without materializing `SecretScalarP256` on the MoonBit heap (`SOL-02`, `SOL-03`, `Finding #5`, `D6`).
 /// Strictly verifies curve, compressed SEC1 public key, key-material fingerprint, and prehash policy.
 pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(
   self : EcdsaCustodySigner,
   key_id : String,
   physical_key_id : String,
   key_epoch : Int64,
-  vault_handle : UInt64,
+  vault_handle : VaultHandleP256,
   policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  let slot_handle : VaultSlotHandle = P256Slot(vault_handle)
   match self.check_not_fenced() {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -2394,12 +2754,12 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(
     Ok(t) => t
     Err(e) => return Err(e)
   }
-  match self.check_vault_handle_not_aliased(target.label_hex, vault_handle) {
+  match self.check_vault_handle_not_aliased(target.label_hex, slot_handle) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
   let (q, actual_material_fp) = match
-    derive_pub_and_material_fp_p256_from_vault(vault, vault_handle) {
+    derive_pub_and_material_fp_p256_from_vault(vault, slot_handle) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -2422,7 +2782,7 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(
     physical_key_hex: actual_material_fp,
     key_epoch,
     curve: @vocab.EcdsaCurve::P256,
-    vault_handle,
+    vault_handle: slot_handle,
     stored_public_key: P256(q),
     allow_prehashed: target.effective_allow_prehashed,
   })
@@ -2481,7 +2841,7 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
   if pre_material_fp != target.expected_material_fp {
     return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
   }
-  let vault_handle = match (vault.alloc_secret)(secret_bytes) {
+  let vault_handle = match vault.alloc_p256(secret_bytes) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -2495,7 +2855,7 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
     ) {
     Ok(handle) => Ok(handle)
     Err(e) => {
-      let _ = (vault.free_secret)(vault_handle)
+      let _ = vault.free_p256(vault_handle)
       Err(e)
     }
   }
@@ -2636,10 +2996,32 @@ pub fn EcdsaCustodySigner::revoke_key(
         })
     }
   }
-  self.keys.remove(rec.label_hex)
-  let free_res = match self.vault {
-    Some(vault) => (vault.free_secret)(rec.vault_handle)
-    None => Ok(())
+  // A2: Unload EVERY live label holding any revoked key material (not only `rec.label_hex`).
+  let labels_to_unload : Array[(String, VaultSlotHandle)] = []
+  for entry in self.keys {
+    let other_label = entry.0
+    let other_rec = entry.1
+    if other_label == rec.label_hex ||
+      owned_mats.contains(other_rec.physical_key_hex) {
+      labels_to_unload.push((other_label, other_rec.vault_handle))
+    }
+  }
+  let mut free_res : Result[Unit, @crypto_types.ProtocolErrorCode] = Ok(())
+  for item in labels_to_unload {
+    let (lbl, vh) = item
+    self.keys.remove(lbl)
+    match self.persisted_keys.get(lbl) {
+      Some(prev) => self.persisted_keys.set(lbl, { ..prev, revoked: true })
+      None => ()
+    }
+    match self.vault {
+      Some(vault) =>
+        match (vault.free_secret)(vh) {
+          Ok(_) => ()
+          Err(e) => if free_res is Ok(_) { free_res = Err(e) }
+        }
+      None => ()
+    }
   }
   match flush_err {
     Some(e) => Err(e)
@@ -2683,6 +3065,7 @@ pub fn EcdsaCustodySigner::authorize_prehashed_cap(
     bound_physical_key_id: rec.physical_key_id,
     bound_physical_key_hex: rec.physical_key_hex,
     signer_lineage_id: self.journal.lineage_id(),
+    consumed: { val: false },
   })
 }
 
@@ -2780,12 +3163,21 @@ fn EcdsaCustodySigner::resolve_canonical_nonce_hex(
 }
 
 ///|
+/// Return a detached defensive copy of the reservation state (`A4`):
+/// any `Resolved(Digest32)` carries a freshly cloned `Digest32` so mutating or
+/// wiping caller buffers can never alias signer state.
 pub fn EcdsaCustodySigner::reservation_state(
   self : EcdsaCustodySigner,
   reservation_key : String,
 ) -> EcdsaReservationState? {
   match self.resolve_canonical_nonce_hex(reservation_key) {
-    Some(nonce_hex) => self.reservations.get(nonce_hex)
+    Some(nonce_hex) =>
+      match self.reservations.get(nonce_hex) {
+        Some(Pending) => Some(Pending)
+        Some(Resolved(dig)) => Some(Resolved(clone_digest32(dig)))
+        Some(Unresolved(reason)) => Some(Unresolved(reason))
+        None => None
+      }
     None => None
   }
 }
@@ -2891,10 +3283,47 @@ fn build_legacy_profile_reservation_key(
 }
 
 ///|
-/// Explicitly reconcile an `Unresolved` reservation under operator authority (`FM-Q3`, `D1-F9`, `CR-04`, `07-06`, `07-09`).
-/// Validates operator identity, reason, and recall epoch, promotes any live failed-commit
-/// reservation cleanly in the journal so live reconciliation succeeds without restart (`07-06`),
-/// records durable operator attribution (`07-09`), and flushes the mandatory durable sink fail-closed (`SOL-02`).
+/// Issue an authenticated operator `ReconciliationCredential` bound to this signer's
+/// custody journal lineage (`D2`).
+pub fn EcdsaCustodySigner::issue_reconciliation_credential(
+  self : EcdsaCustodySigner,
+  operator_id : String,
+) -> Result[@custody.ReconciliationCredential, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  try {
+    Ok(self.journal.issue_reconciliation_credential(operator_id))
+  } catch {
+    e => Err(e.error_code())
+  }
+}
+
+///|
+/// Record a monotonic holder-transfer epoch and mint an authenticated `HolderTransferRecord`
+/// bound to this signer's custody journal (`D2`).
+pub fn EcdsaCustodySigner::record_holder_transfer(
+  self : EcdsaCustodySigner,
+  transfer_epoch : Int64,
+) -> Result[@custody.HolderTransferRecord, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  try {
+    Ok(self.journal.record_holder_transfer(transfer_epoch))
+  } catch {
+    e => Err(e.error_code())
+  }
+}
+
+///|
+/// Explicitly reconcile an `Unresolved` reservation under operator authority (`FM-Q3`, `D1-F9`, `CR-04`, `07-06`, `07-09`, `D2`).
+/// Validates operator identity, reason, cryptographic credential/transfer binding, and recall epoch,
+/// promotes any live failed-commit reservation cleanly in the journal so live reconciliation succeeds
+/// without restart (`07-06`), records durable operator attribution (`07-09`), and flushes the mandatory
+/// durable sink fail-closed (`SOL-02`).
 pub fn EcdsaCustodySigner::reconcile_unresolved(
   self : EcdsaCustodySigner,
   reservation_key : String,
@@ -2905,13 +3334,13 @@ pub fn EcdsaCustodySigner::reconcile_unresolved(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  if !has_non_whitespace(authority.operator_id) {
+  if !has_non_whitespace(authority.operator_id()) {
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
-  if !has_non_whitespace(authority.reason) {
+  if !has_non_whitespace(authority.reason()) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
-  if authority.fresh_recall_epoch <= 0L {
+  if authority.fresh_recall_epoch() <= 0L {
     return Err(@crypto_types.ProtocolErrorCode::StaleTicket)
   }
   let nonce_hex = match self.resolve_canonical_nonce_hex(reservation_key) {
@@ -3202,7 +3631,40 @@ fn EcdsaCustodySigner::fence_self_verify_failure(
 }
 
 ///|
-/// Encode P1363/DER outputs and commit fail-closed journal resolution + sink flush before releasing signature.
+/// Release a durably recorded signature from a single-shot `RecordedStage` witness (`D9`).
+/// Accepts ONLY a `RecordedStage` (rejects unverified or unrecorded stages at compile time)
+/// and consumes it once (`NonceAlreadyReserved` on any second release attempt).
+pub fn EcdsaCustodySigner::finalize_recorded_release(
+  self : EcdsaCustodySigner,
+  recorded : RecordedStage,
+) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if recorded.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+  }
+  recorded.consumed.val = true
+  self.emit_trace_step(@vocab.SignStep::Release)
+  Ok({
+    curve: recorded.curve,
+    profile_id: recorded.profile_id,
+    r_bytes: recorded.r_bytes,
+    s_bytes: recorded.s_bytes,
+    p1363_bytes: recorded.p1363_bytes,
+    der_bytes: recorded.der_bytes,
+    retry_idx: recorded.retry_idx_used,
+    was_high_s: recorded.was_high_s,
+    reservation_key: recorded.rkey_str,
+    low_s_policy: recorded.low_s_policy,
+  })
+}
+
+///|
+/// Encode P1363/DER outputs, enforce single-shot stage progression (`VerifiedStage` ->
+/// durable `Resolved` journal commit -> `RecordedStage` -> single-shot release, `D9`),
+/// and commit fail-closed journal resolution + sink flush before releasing signature.
 fn EcdsaCustodySigner::finalize_signed_release(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -3216,6 +3678,7 @@ fn EcdsaCustodySigner::finalize_signed_release(
   req_id : String,
   rkey_str : String,
   nonce_hex : String,
+  verified_stage? : VerifiedStage? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
   // Defense-in-depth Bone 4b invariant guard before encoding/release:
   // reject any strict high-S output or raw high-S output with `was_high_s == false`.
@@ -3273,17 +3736,50 @@ fn EcdsaCustodySigner::finalize_signed_release(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
+  self.emit_trace_step(@vocab.SignStep::Record)
+  let stage_verified : VerifiedStage = match verified_stage {
+    Some(v) => {
+      if v.key_id != key_id || v.req_id != req_id || v.nonce_hex != nonce_hex {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
+      v
+    }
+    None =>
+      {
+        key_id,
+        curve,
+        profile_id,
+        r_bytes: raw_sig.r,
+        s_bytes: raw_sig.s,
+        retry_idx_used,
+        was_high_s,
+        low_s_policy,
+        req_id,
+        rkey_str,
+        nonce_hex,
+        consumed: { val: false },
+      }
+  }
+  let recorded = match stage_verified.advance_to_recorded(p1363_bytes, der_bytes) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  if recorded.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+  }
+  recorded.consumed.val = true
+  self.emit_trace_step(@vocab.SignStep::Release)
   Ok({
-    curve,
-    profile_id,
-    r_bytes: raw_sig.r,
-    s_bytes: raw_sig.s,
-    p1363_bytes,
-    der_bytes,
-    retry_idx: retry_idx_used,
-    was_high_s,
-    reservation_key: rkey_str,
-    low_s_policy,
+    curve: recorded.curve,
+    profile_id: recorded.profile_id,
+    r_bytes: recorded.r_bytes,
+    s_bytes: recorded.s_bytes,
+    p1363_bytes: recorded.p1363_bytes,
+    der_bytes: recorded.der_bytes,
+    retry_idx: recorded.retry_idx_used,
+    was_high_s: recorded.was_high_s,
+    reservation_key: recorded.rkey_str,
+    low_s_policy: recorded.low_s_policy,
   })
 }
 
@@ -3298,11 +3794,12 @@ fn EcdsaCustodySigner::finalize_signed_release(
 ///   AND `k_vault_lease.release()` on EVERY exit path (success, zero-component, or error)!
 fn sign_guarded_secp256k1_attempt(
   vault : GuardedSecretVault,
-  vault_handle : UInt64,
+  vault_handle : VaultSlotHandle,
   reservation_key : String,
   digest : @crypto_types.Digest32,
   low_s_policy : LowSPolicy,
   retry_idx : Int,
+  on_step? : ((@vocab.SignStep) -> Unit)? = None,
 ) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
   let order_be32 = @field.secp256k1_n().to_be_bytes()
   let k_handle = match
@@ -3314,6 +3811,10 @@ fn sign_guarded_secp256k1_attempt(
     ) {
     Ok(h) => h
     Err(e) => return Err(e)
+  }
+  match on_step {
+    Some(cb) => cb(@vocab.SignStep::DeriveK)
+    None => ()
   }
   let k_vault_lease = GuardedVaultNonceLease::issue(
     vault,
@@ -3334,8 +3835,8 @@ fn sign_guarded_secp256k1_attempt(
     Ok(_) =>
       match vault.sign_scalar_ct {
         Some(c_sign_s) => {
-          // Native C11 guarded-arena scalar signing path (`#7`): private key `d` NEVER leaves
-          // the mlocked C11 vault arena (`read_u64_le4` is NEVER invoked on `vault_handle`)!
+          // Native C11 guarded-arena scalar signing path (`#7`, `D6`, `D11`): private key `d`
+          // NEVER leaves the mlocked C11 vault arena; `k*G` uses branchless `to_affine_ct()`!
           let k_u = @core.U256::from_limbs(
             k_limbs[0],
             k_limbs[1],
@@ -3354,10 +3855,13 @@ fn sign_guarded_secp256k1_attempt(
                   return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
               }
               let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
-              let r_fn = match big_r.to_affine() {
-                Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
-                None => @field.FnSecp256k1::zero()
-              }
+              let r_aff_opt = big_r.to_affine_ct()
+              let r_pt = r_aff_opt.unwrap_or(@curve.generator_secp256k1())
+              let r_fn = @field.FnSecp256k1::ct_select(
+                r_aff_opt.is_some_choice(),
+                @field.fp_to_fn_secp256k1(r_pt.x()),
+                @field.FnSecp256k1::zero(),
+              )
               match r_fn.to_nonzero() {
                 None => Ok(ZeroR)
                 Some(r_nz) =>
@@ -3430,10 +3934,13 @@ fn sign_guarded_secp256k1_attempt(
                   }
                   let d_sec = @field.SecretScalarSecp256k1::from_nonzero(d_nz)
                   let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
-                  let r_fn = match big_r.to_affine() {
-                    Some(pt) => @field.fp_to_fn_secp256k1(pt.x())
-                    None => @field.FnSecp256k1::zero()
-                  }
+                  let r_aff_opt = big_r.to_affine_ct()
+                  let r_pt = r_aff_opt.unwrap_or(@curve.generator_secp256k1())
+                  let r_fn = @field.FnSecp256k1::ct_select(
+                    r_aff_opt.is_some_choice(),
+                    @field.fp_to_fn_secp256k1(r_pt.x()),
+                    @field.FnSecp256k1::zero(),
+                  )
                   match r_fn.to_nonzero() {
                     None => Ok(ZeroR)
                     Some(r_nz) =>
@@ -3466,7 +3973,15 @@ fn sign_guarded_secp256k1_attempt(
   (vault.wipe_u64_array)(d_limbs)
   let free_res = k_vault_lease.release()
   match (attempt_res, free_res) {
-    (Ok(v), Ok(_)) => Ok(v)
+    (Ok(v), Ok(_)) => {
+      if v is Signed(_) {
+        match on_step {
+          Some(cb) => cb(@vocab.SignStep::SignCore)
+          None => ()
+        }
+      }
+      Ok(v)
+    }
     (Err(e), _) => Err(e)
     (Ok(_), Err(fe)) => Err(fe)
   }
@@ -3474,20 +3989,22 @@ fn sign_guarded_secp256k1_attempt(
 
 ///|
 /// Execute a single production `P-256` signing attempt strictly through `GuardedSecretVault`
-/// (`SOL-03`, `Bone 4b`, `Bone 5b`, `Finding #15` — zero fault-injection branches):
+/// (`SOL-03`, `Bone 4b`, `Bone 5b`, `Finding #15`, `D6`, `D11` — zero fault-injection branches):
 /// - Derives `k_handle` inside guarded C memory via `vault.derive_k_rfc6979` (ZERO managed `Bytes` of `d`/`K`/`V`/`k`)
 /// - Wraps `k_handle` in a reservation-bound single-use `GuardedVaultNonceLease` and the scalar in `NonceLeaseP256`
+/// - Uses branchless `to_affine_ct()` on secret `k*G` recovery
 /// - Reads `k_limbs` and `d_limbs` via `read_once_into` / `vault.read_u64_le4` into transient 4-element `FixedArray[UInt64]`
 /// - Constructs the sealed `RawSignedP256` exclusively through `RawSignedP256::from_raw_components`
 /// - UNCONDITIONALLY calls `vault.wipe_u64_array(k_limbs)`, `vault.wipe_u64_array(d_limbs)`,
 ///   AND `k_vault_lease.release()` on EVERY exit path (success, zero-component, or error)!
 fn sign_guarded_p256_attempt(
   vault : GuardedSecretVault,
-  vault_handle : UInt64,
+  vault_handle : VaultSlotHandle,
   reservation_key : String,
   digest : @crypto_types.Digest32,
   low_s_policy : LowSPolicy,
   retry_idx : Int,
+  on_step? : ((@vocab.SignStep) -> Unit)? = None,
 ) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
   let order_be32 = @field.p256_n().to_be_bytes()
   let k_handle = match
@@ -3499,6 +4016,10 @@ fn sign_guarded_p256_attempt(
     ) {
     Ok(h) => h
     Err(e) => return Err(e)
+  }
+  match on_step {
+    Some(cb) => cb(@vocab.SignStep::DeriveK)
+    None => ()
   }
   let k_vault_lease = GuardedVaultNonceLease::issue(
     vault,
@@ -3519,8 +4040,8 @@ fn sign_guarded_p256_attempt(
     Ok(_) =>
       match vault.sign_scalar_ct {
         Some(c_sign_s) => {
-          // Native C11 guarded-arena scalar signing path (`#7`): private key `d` NEVER leaves
-          // the mlocked C11 vault arena (`read_u64_le4` is NEVER invoked on `vault_handle`)!
+          // Native C11 guarded-arena scalar signing path (`#7`, `D6`, `D11`): private key `d`
+          // NEVER leaves the mlocked C11 vault arena; `k*G` uses branchless `to_affine_ct()`!
           let k_u = @core.U256::from_limbs(
             k_limbs[0],
             k_limbs[1],
@@ -3539,10 +4060,13 @@ fn sign_guarded_p256_attempt(
                   return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
               }
               let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
-              let r_fn = match big_r.to_affine() {
-                Some(pt) => @field.fp_to_fn_p256(pt.x())
-                None => @field.FnP256::zero()
-              }
+              let r_aff_opt = big_r.to_affine_ct()
+              let r_pt = r_aff_opt.unwrap_or(@curve.generator_p256())
+              let r_fn = @field.FnP256::ct_select(
+                r_aff_opt.is_some_choice(),
+                @field.fp_to_fn_p256(r_pt.x()),
+                @field.FnP256::zero(),
+              )
               match r_fn.to_nonzero() {
                 None => Ok(ZeroR)
                 Some(r_nz) =>
@@ -3614,10 +4138,13 @@ fn sign_guarded_p256_attempt(
                   }
                   let d_sec = @field.SecretScalarP256::from_nonzero(d_nz)
                   let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
-                  let r_fn = match big_r.to_affine() {
-                    Some(pt) => @field.fp_to_fn_p256(pt.x())
-                    None => @field.FnP256::zero()
-                  }
+                  let r_aff_opt = big_r.to_affine_ct()
+                  let r_pt = r_aff_opt.unwrap_or(@curve.generator_p256())
+                  let r_fn = @field.FnP256::ct_select(
+                    r_aff_opt.is_some_choice(),
+                    @field.fp_to_fn_p256(r_pt.x()),
+                    @field.FnP256::zero(),
+                  )
                   match r_fn.to_nonzero() {
                     None => Ok(ZeroR)
                     Some(r_nz) =>
@@ -3650,7 +4177,15 @@ fn sign_guarded_p256_attempt(
   (vault.wipe_u64_array)(d_limbs)
   let free_res = k_vault_lease.release()
   match (attempt_res, free_res) {
-    (Ok(v), Ok(_)) => Ok(v)
+    (Ok(v), Ok(_)) => {
+      if v is Signed(_) {
+        match on_step {
+          Some(cb) => cb(@vocab.SignStep::SignCore)
+          None => ()
+        }
+      }
+      Ok(v)
+    }
     (Err(e), _) => Err(e)
     (Ok(_), Err(fe)) => Err(fe)
   }
@@ -3667,6 +4202,8 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
   profile_id : String,
   digest : @crypto_types.Digest32,
   zero_policy : ZeroComponentPolicy,
+  is_prehashed? : Bool = false,
+  prehashed_cap? : PrehashedSignCap? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
   // 0. Ambiguous-commit fence gate (`07-05`): never sign or mutate while fenced.
   match self.check_not_fenced() {
@@ -3691,7 +4228,7 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
     Err(e) => return Err(e)
   }
 
-  // 4. Validate profile, handle, curve, and zero-component policy STRICTLY BEFORE reserving any nonce (`D1-F7`, `D1-F11`)
+  // 4. Validate profile, handle, curve, and zero-component policy STRICTLY BEFORE reserving any nonce (`D1-F7`, `D1-F11`, `A6`, `B1`)
   let (profile_curve, low_s_policy) = match profile_curve_and_low_s(profile_id) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -3708,10 +4245,8 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
     Rfc6979Retry(n) =>
       if n < 0 {
         return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-      } else if n > MAX_RFC6979_RETRIES {
-        MAX_RFC6979_RETRIES
       } else {
-        n
+        @proof_kernels.rfc6979_clamp_max_retries(n, MAX_RFC6979_RETRIES)
       }
   }
   let rec = match self.resolve_active_key(handle) {
@@ -3722,13 +4257,24 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
     return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
   }
 
+  if is_prehashed {
+    self.emit_trace_step(@vocab.SignStep::AuthorizePrehashed)
+    self.emit_trace_step(@vocab.SignStep::BindPrehashedDigest)
+  } else {
+    self.emit_trace_step(@vocab.SignStep::Authorize)
+    self.emit_trace_step(@vocab.SignStep::BindTranscript)
+  }
+
   let intent_digest = @codec.sha256_digest(digest.to_bytes())
   let verify_digest = clone_digest32(digest)
 
-  // 5. Per-retry pre-derivation reservation loop (`SOL-02`, `SOL-03`):
+  // 5. Per-retry pre-derivation reservation loop (`SOL-02`, `SOL-03`, `A6`, `B1`, `D9`):
+  //    Unified proved inclusive retry fence (`0 <= retry_idx <= max_retries`).
   //    Each retry_idx is checked, journaled `Pending`, and flushed to durable sink BEFORE
-  //    calling `vault.derive_k_rfc6979`!
-  for retry_idx = 0; retry_idx <= max_retries; retry_idx = retry_idx + 1 {
+  //    calling `vault.derive_k_rfc6979`, threading single-shot `ReservedStage -> SignedUnverifiedStage
+  //    -> VerifiedStage -> RecordedStage -> EcdsaSignedOutput`!
+  let mut retry_idx = 0
+  while @proof_kernels.rfc6979_retry_allowed(retry_idx, max_retries) {
     let (req_id, rkey_str, nonce_hex) = match
       self.reserve_attempt_before_derivation(
         handle,
@@ -3741,6 +4287,19 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
       Ok(v) => v
       Err(e) => return Err(e)
     }
+    match prehashed_cap {
+      Some(cap) => cap.consumed.val = true
+      None => ()
+    }
+    self.emit_trace_step(@vocab.SignStep::Reserve)
+    let reserved_stage = ReservedStage::mint(
+      handle.key_id,
+      rec.curve,
+      profile_id,
+      req_id,
+      rkey_str,
+      nonce_hex,
+    )
 
     match rec.stored_public_key {
       Secp256k1(stored_q) => {
@@ -3752,6 +4311,7 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             digest,
             low_s_policy,
             retry_idx,
+            on_step=self.trace_sink,
           ) {
           Ok(Signed(s)) => s
           Ok(ZeroR | ZeroS) => {
@@ -3769,7 +4329,11 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             match zero_policy {
               FipsFailClosed =>
                 return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
-              Rfc6979Retry(_) => continue
+              Rfc6979Retry(_) => {
+                self.emit_trace_step(@vocab.SignStep::AdvanceRetry)
+                retry_idx = retry_idx + 1
+                continue
+              }
             }
           }
           Err(e) => {
@@ -3785,6 +4349,17 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
               Err(je) => return Err(je)
             }
           }
+        }
+        let signed_stage = match
+          reserved_stage.advance_to_signed(
+            signed.r().to_be_bytes(),
+            signed.s().to_be_bytes(),
+            signed.retry_idx_used(),
+            signed.was_high_s(),
+            signed.low_s_policy(),
+          ) {
+          Ok(st) => st
+          Err(e) => return Err(e)
         }
 
         match
@@ -3801,6 +4376,11 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
           }
         }
+        self.emit_trace_step(@vocab.SignStep::SelfVerify)
+        let verified_stage = match signed_stage.advance_to_verified() {
+          Ok(st) => st
+          Err(e) => return Err(e)
+        }
 
         return self.finalize_signed_release(
           handle.key_id,
@@ -3814,6 +4394,7 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
           req_id,
           rkey_str,
           nonce_hex,
+          verified_stage=Some(verified_stage),
         )
       }
       P256(stored_q) => {
@@ -3825,6 +4406,7 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             digest,
             low_s_policy,
             retry_idx,
+            on_step=self.trace_sink,
           ) {
           Ok(Signed(s)) => s
           Ok(ZeroR | ZeroS) => {
@@ -3842,7 +4424,11 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             match zero_policy {
               FipsFailClosed =>
                 return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
-              Rfc6979Retry(_) => continue
+              Rfc6979Retry(_) => {
+                self.emit_trace_step(@vocab.SignStep::AdvanceRetry)
+                retry_idx = retry_idx + 1
+                continue
+              }
             }
           }
           Err(e) => {
@@ -3859,6 +4445,17 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             }
           }
         }
+        let signed_stage = match
+          reserved_stage.advance_to_signed(
+            signed.r().to_be_bytes(),
+            signed.s().to_be_bytes(),
+            signed.retry_idx_used(),
+            signed.was_high_s(),
+            signed.low_s_policy(),
+          ) {
+          Ok(st) => st
+          Err(e) => return Err(e)
+        }
 
         match
           verify_core_p256(
@@ -3874,6 +4471,11 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
             return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
           }
         }
+        self.emit_trace_step(@vocab.SignStep::SelfVerify)
+        let verified_stage = match signed_stage.advance_to_verified() {
+          Ok(st) => st
+          Err(e) => return Err(e)
+        }
 
         return self.finalize_signed_release(
           handle.key_id,
@@ -3887,11 +4489,16 @@ fn EcdsaCustodySigner::sign_digest_internal_with_seam(
           req_id,
           rkey_str,
           nonce_hex,
+          verified_stage=Some(verified_stage),
         )
       }
     }
   }
-  Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  if @proof_kernels.rfc6979_retry_exhausted(retry_idx, max_retries) {
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  } else {
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
 }
 
 ///|
@@ -3902,8 +4509,17 @@ fn EcdsaCustodySigner::sign_digest_internal(
   profile_id : String,
   digest : @crypto_types.Digest32,
   zero_policy : ZeroComponentPolicy,
+  is_prehashed? : Bool = false,
+  prehashed_cap? : PrehashedSignCap? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
-  self.sign_digest_internal_with_seam(handle, profile_id, digest, zero_policy)
+  self.sign_digest_internal_with_seam(
+    handle,
+    profile_id,
+    digest,
+    zero_policy,
+    is_prehashed~,
+    prehashed_cap~,
+  )
 }
 
 ///|
@@ -3965,8 +4581,9 @@ pub fn EcdsaCustodySigner::sign_prehashed_typed(
 
 ///|
 /// Sign a raw prehashed 32-byte digest — strictly gated by an explicit custody-minted,
-/// physically-bound `PrehashedSignCap` (`CR-02`, `CR-07`, `D1-F1`, `MED-01`),
+/// physically-bound one-use `PrehashedSignCap` (`CR-02`, `CR-07`, `D1-F1`, `MED-01`, `D9`),
 /// mandatory durable sink (`SOL-02`), and strict `GuardedSecretVault` (`SOL-03`).
+/// Consumes `cap` once; reusing the same capability fails closed with `ForbiddenCapability`.
 pub fn EcdsaCustodySigner::sign_prehashed(
   self : EcdsaCustodySigner,
   handle : EcdsaKeyHandle,
@@ -3981,6 +4598,9 @@ pub fn EcdsaCustodySigner::sign_prehashed(
   match self.check_not_fenced() {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  if cap.consumed.val {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   if !has_non_whitespace(cap.bound_physical_key_id) ||
     cap.bound_physical_key_hex.length() != 64 ||
@@ -4011,5 +4631,289 @@ pub fn EcdsaCustodySigner::sign_prehashed(
     Some(p) => p
     None => default_zero_policy_for_profile(profile_id)
   }
-  self.sign_digest_internal(handle, profile_id, digest, zp)
+  self.sign_digest_internal(
+    handle,
+    profile_id,
+    digest,
+    zp,
+    is_prehashed=true,
+    prehashed_cap=Some(cap),
+  )
+}
+
+///|
+/// Verify-only volatile handle exposing ZERO `sign_*` methods at compile time (`D9`).
+/// Attempting to invoke `sign_transcript` or `sign_prehashed` on a `VolatileVerifierSigner`
+/// is a compile-time error rather than a runtime `ForbiddenCapability`.
+pub struct VolatileVerifierSigner {
+  priv target : @crypto_types.TargetArch
+}
+
+///|
+pub fn VolatileVerifierSigner::new(
+  target? : @crypto_types.TargetArch = compile_time_target_arch(),
+) -> VolatileVerifierSigner {
+  { target, }
+}
+
+///|
+pub fn VolatileVerifierSigner::target(
+  self : VolatileVerifierSigner,
+) -> @crypto_types.TargetArch {
+  self.target
+}
+
+///|
+pub fn VolatileVerifierSigner::capability(
+  self : VolatileVerifierSigner,
+) -> EcdsaTargetCapability {
+  {
+    target: self.target,
+    verify_supported: true,
+    sign_supported: false,
+    native_zeroization_status: target_ecdsa_capability(self.target).native_zeroization_status,
+  }
+}
+
+///|
+pub fn VolatileVerifierSigner::verify_core_secp256k1(
+  _self : VolatileVerifierSigner,
+  pubkey : @curve.AffinePointSecp256k1,
+  digest : @crypto_types.Digest32,
+  r : @field.FnSecp256k1,
+  s : @field.FnSecp256k1,
+  low_s_policy : LowSPolicy,
+) -> EcdsaVerifyOutcome {
+  verify_core_secp256k1(pubkey, digest, r, s, low_s_policy)
+}
+
+///|
+pub fn VolatileVerifierSigner::verify_core_p256(
+  _self : VolatileVerifierSigner,
+  pubkey : @curve.AffinePointP256,
+  digest : @crypto_types.Digest32,
+  r : @field.FnP256,
+  s : @field.FnP256,
+  low_s_policy : LowSPolicy,
+) -> EcdsaVerifyOutcome {
+  verify_core_p256(pubkey, digest, r, s, low_s_policy)
+}
+
+///|
+pub fn VolatileVerifierSigner::verify_profile(
+  _self : VolatileVerifierSigner,
+  profile_id : String,
+  pubkey_bytes : Bytes,
+  digest_32 : Bytes,
+  sig_bytes : Bytes,
+) -> ProfileVerifyResult {
+  verify_profile(profile_id, pubkey_bytes, digest_32, sig_bytes)
+}
+
+///|
+pub fn VolatileVerifierSigner::verify_cip49(
+  _self : VolatileVerifierSigner,
+  pubkey_33 : Bytes,
+  digest_32 : Bytes,
+  sig_64 : Bytes,
+) -> Cip49TypedOutcome {
+  verify_secp256k1_cip49_typed(pubkey_33, digest_32, sig_64)
+}
+
+///|
+pub fn VolatileVerifierSigner::verify_schnorr(
+  _self : VolatileVerifierSigner,
+  pubkey_32 : Bytes,
+  msg : Bytes,
+  sig_64 : Bytes,
+) -> SchnorrVerifyOutcome {
+  verify_schnorr_secp256k1(pubkey_32, msg, sig_64)
+}
+
+///|
+pub fn VolatileVerifierSigner::ecrecover_ethereum(
+  _self : VolatileVerifierSigner,
+  digest_32 : Bytes,
+  r_32 : Bytes,
+  s_32 : Bytes,
+  v : Int,
+  low_s_policy : LowSPolicy,
+) -> Result[@curve.AffinePointSecp256k1, @crypto_types.ProtocolErrorCode] {
+  ecrecover_ethereum(digest_32, r_32, s_32, v, low_s_policy)
+}
+
+///|
+/// Durable-only ECDSA custody signer handle (`D9`): constructible EXCLUSIVELY with a
+/// persistent `DurableJournalSink` / POSIX `FileJournalSink` + strict `GuardedSecretVault`.
+/// A `DurableSigner` can NEVER hold `sink: None`.
+pub struct DurableSigner {
+  priv inner : EcdsaCustodySigner
+}
+
+///|
+pub fn DurableSigner::new_durable(
+  sink_path : String,
+  journal_seed : Bytes,
+  vault~ : GuardedSecretVault,
+) -> Result[DurableSigner, @crypto_types.ProtocolErrorCode] {
+  match EcdsaCustodySigner::new_durable(sink_path, journal_seed, vault~) {
+    Ok(inner) => Ok({ inner, })
+    Err(e) => Err(e)
+  }
+}
+
+///|
+pub fn DurableSigner::new_durable_with_prehash_authority(
+  sink_path : String,
+  journal_seed : Bytes,
+  authority_id : String,
+  vault~ : GuardedSecretVault,
+) -> Result[(DurableSigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
+  match
+    EcdsaCustodySigner::new_durable_with_prehash_authority(
+      sink_path,
+      journal_seed,
+      authority_id,
+      vault~,
+    ) {
+    Ok((inner, auth)) => Ok(({ inner, }, auth))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+pub fn DurableSigner::recover_from_journal(
+  sink_path : String,
+  journal_seed : Bytes,
+  vault~ : GuardedSecretVault,
+) -> Result[DurableSigner, @crypto_types.ProtocolErrorCode] {
+  match EcdsaCustodySigner::recover_from_journal(sink_path, journal_seed, vault~) {
+    Ok(inner) => Ok({ inner, })
+    Err(e) => Err(e)
+  }
+}
+
+///|
+pub fn DurableSigner::with_journal_sink(
+  target : @crypto_types.TargetArch,
+  journal_seed : Bytes,
+  sink : &@custody.DurableJournalSink,
+  vault~ : GuardedSecretVault,
+) -> Result[DurableSigner, @crypto_types.ProtocolErrorCode] {
+  match EcdsaCustodySigner::with_journal_sink(target, journal_seed, sink, vault~) {
+    Ok(inner) => Ok({ inner, })
+    Err(e) => Err(e)
+  }
+}
+
+///|
+pub fn DurableSigner::as_custody_signer(
+  self : DurableSigner,
+) -> EcdsaCustodySigner {
+  self.inner
+}
+
+///|
+pub fn DurableSigner::import_secp256k1_key(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : Bytes,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_secp256k1_key(key_id, physical_key_id, key_epoch, secret_bytes)
+}
+
+///|
+pub fn DurableSigner::import_secp256k1_key_with_policy(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : Bytes,
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_secp256k1_key_with_policy(
+    key_id, physical_key_id, key_epoch, secret_bytes, policy,
+  )
+}
+
+///|
+pub fn DurableSigner::import_p256_key(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : Bytes,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_p256_key(key_id, physical_key_id, key_epoch, secret_bytes)
+}
+
+///|
+pub fn DurableSigner::authorize_prehashed_cap(
+  self : DurableSigner,
+  authority : PrehashAuthority,
+  handle : EcdsaKeyHandle,
+  reason : String,
+) -> Result[PrehashedSignCap, @crypto_types.ProtocolErrorCode] {
+  self.inner.authorize_prehashed_cap(authority, handle, reason)
+}
+
+///|
+pub fn DurableSigner::sign_transcript(
+  self : DurableSigner,
+  handle : EcdsaKeyHandle,
+  profile_id : String,
+  transcript : @codec.Transcript,
+  zero_policy? : ZeroComponentPolicy? = None,
+) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  self.inner.sign_transcript(handle, profile_id, transcript, zero_policy~)
+}
+
+///|
+pub fn DurableSigner::sign_transcript_typed(
+  self : DurableSigner,
+  handle : EcdsaKeyHandle,
+  profile : EcdsaProfile,
+  transcript : @codec.Transcript,
+  zero_policy? : ZeroComponentPolicy? = None,
+) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  self.inner.sign_transcript_typed(handle, profile, transcript, zero_policy~)
+}
+
+///|
+pub fn DurableSigner::sign_prehashed(
+  self : DurableSigner,
+  handle : EcdsaKeyHandle,
+  profile_id : String,
+  digest : @crypto_types.Digest32,
+  cap : PrehashedSignCap,
+  zero_policy? : ZeroComponentPolicy? = None,
+) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  self.inner.sign_prehashed(handle, profile_id, digest, cap, zero_policy~)
+}
+
+///|
+pub fn DurableSigner::sign_prehashed_typed(
+  self : DurableSigner,
+  handle : EcdsaKeyHandle,
+  profile : EcdsaProfile,
+  digest : @crypto_types.Digest32,
+  cap : PrehashedSignCap,
+  zero_policy? : ZeroComponentPolicy? = None,
+) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
+  self.inner.sign_prehashed_typed(handle, profile, digest, cap, zero_policy~)
+}
+
+///|
+pub fn DurableSigner::revoke_key(
+  self : DurableSigner,
+  handle : EcdsaKeyHandle,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  self.inner.revoke_key(handle)
+}
+
+///|
+pub fn DurableSigner::close(self : DurableSigner) -> Unit {
+  self.inner.close()
 }

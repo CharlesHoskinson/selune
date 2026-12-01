@@ -166,7 +166,11 @@ fn encode_flat_constant_value(
     String(s) => w.bytes(@utf8.encode(s))
     Unit => ()
     Boolean(b) => w.bit(b)
-    Data(pd) => w.bytes(encode_plutus_data_cbor(pd))
+    Data(pd) =>
+      match encode_plutus_data_cbor_checked(pd) {
+        Ok(bs) => w.bytes(bs)
+        Err(e) => codec_err(e)
+      }
     ProtoList(_, items) | ProtoArray(_, items) => {
       for item in items {
         w.bit(true)

@@ -18,6 +18,8 @@ defaultTargets = [
   "sqlite_graph_adapter_proofs",
   "ecdsa_algebra_proofs",
   "silverfire_field_bv_proofs",
+  "SilverfireFieldBVStatements",
+  "EcdsaProofAudit",
   "cardano_conway_proofs",
   "ProofAudit"
 ]
@@ -54,6 +56,12 @@ name = "ecdsa_algebra_proofs"
 
 [[lean_lib]]
 name = "silverfire_field_bv_proofs"
+
+[[lean_lib]]
+name = "SilverfireFieldBVStatements"
+
+[[lean_lib]]
+name = "EcdsaProofAudit"
 
 [[lean_lib]]
 name = "cardano_conway_proofs"

@@ -42,8 +42,8 @@ fn host_rm_rf(_path : String) -> Unit {
 }
 
 ///|
-fn host_now_local() -> String {
-  "1970-01-01T00:00"
+fn host_now_utc() -> String {
+  "1970-01-01T00:00:00Z"
 }
 
 ///|

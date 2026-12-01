@@ -58,10 +58,10 @@ extern "c" fn ffi_wiki_rm_rf(path_buf : Bytes, path_len : Int) -> Int = "wiki_rm
 
 ///|
 #borrow(out_buf)
-extern "c" fn ffi_wiki_now_local(
+extern "c" fn ffi_wiki_now_utc(
   out_buf : FixedArray[Byte],
   out_cap : Int,
-) -> Int = "wiki_now_local"
+) -> Int = "wiki_now_utc"
 
 ///|
 #borrow(msg_buf)
@@ -177,11 +177,11 @@ fn host_rm_rf(path : String) -> Unit {
 }
 
 ///|
-fn host_now_local() -> String {
+fn host_now_utc() -> String {
   let out = FixedArray::make(64, b'\x00')
-  let n = ffi_wiki_now_local(out, 64)
+  let n = ffi_wiki_now_utc(out, 64)
   if n <= 0 {
-    "1970-01-01T00:00"
+    "1970-01-01T00:00:00Z"
   } else {
     decode_out_buf(out, n)
   }

@@ -34,9 +34,6 @@ let k_max_i128 : BigInt = k_i128_limit_pos - k_bigint_one
 let k_bigint_u64_limit : BigInt = k_bigint_one << 64
 
 ///|
-let k_bigint_256 : BigInt = @bigint.BigInt::from_int(256)
-
-///|
 fn bigint_nonneg_to_be_bytes_min(n : BigInt, allow_empty : Bool) -> Bytes {
   if n == k_bigint_zero {
     return if allow_empty {
@@ -45,14 +42,7 @@ fn bigint_nonneg_to_be_bytes_min(n : BigInt, allow_empty : Bool) -> Bytes {
       Bytes::make(1, (0).to_byte())
     }
   }
-  let rev : Array[Byte] = []
-  let mut cur = n
-  while cur > k_bigint_zero {
-    rev.push((cur % k_bigint_256).to_int().to_byte())
-    cur = cur / k_bigint_256
-  }
-  let len = rev.length()
-  Bytes::from_array(Array::makei(len, fn(i) { rev[len - 1 - i] }))
+  n.to_octets()
 }
 
 ///|
@@ -60,35 +50,30 @@ fn bigint_nonneg_to_uint64_opt(n : BigInt) -> UInt64? {
   if n < k_bigint_zero || n >= k_bigint_u64_limit {
     return None
   }
-  let mut cur = n
-  let mut acc = 0UL
-  let mut shift = 0
-  while cur > k_bigint_zero {
-    let b = (cur % k_bigint_256).to_int().to_uint64()
-    acc = acc | (b << shift)
-    cur = cur / k_bigint_256
-    shift = shift + 8
-  }
-  Some(acc)
+  Some(n.to_uint64())
 }
 
 ///|
 fn uint64_to_bigint(v : UInt64) -> BigInt {
-  let mut acc = k_bigint_zero
-  for i = 7; i >= 0; i = i - 1 {
-    let b = ((v >> (i * 8)) & 0xffUL).to_int()
-    acc = (acc << 8) + @bigint.BigInt::from_int(b)
-  }
-  acc
+  @bigint.BigInt::from_uint64(v)
 }
 
 ///|
 fn be_bytes_to_bigint(bs : Bytes) -> BigInt {
-  let mut acc = k_bigint_zero
-  for b in bs {
-    acc = (acc << 8) + @bigint.BigInt::from_int(b.to_int() & 0xff)
+  if bs.length() == 0 {
+    return k_bigint_zero
   }
-  acc
+  @bigint.BigInt::from_octets(bs[:])
+}
+
+///|
+fn le_bytes_to_bigint(bs : Bytes) -> BigInt {
+  let len = bs.length()
+  if len == 0 {
+    return k_bigint_zero
+  }
+  let be = Bytes::makei(len, fn(i) { bs[len - 1 - i] })
+  @bigint.BigInt::from_octets(be[:])
 }
 
 ///|
@@ -112,6 +97,97 @@ pub fn Version::v1_0_0() -> Version {
 ///|
 pub fn Version::v1_1_0() -> Version {
   { major: 1U, minor: 1U, patch: 0U }
+}
+
+///|
+/// True iff this UPLC program version enables Sums-of-Products (`constr`/`case`, >= 1.1.0).
+pub fn Version::supports_sop(self : Version) -> Bool {
+  self.major > 1U || (self.major == 1U && self.minor >= 1U)
+}
+
+///|
+/// Cardano Plutus ledger language version controlling allowed UPLC versions, syntax, builtins,
+/// builtin semantic variants, and active cost models.
+#derive(Eq, Debug)
+pub(all) enum PlutusVersion {
+  V1
+  V2
+  V3
+}
+
+///|
+pub fn PlutusVersion::allows_program_version(
+  self : PlutusVersion,
+  v : Version,
+) -> Bool {
+  match self {
+    V1 | V2 => v.major == 1U && v.minor == 0U && v.patch == 0U
+    V3 =>
+      (v.major == 1U && v.minor == 0U && v.patch == 0U) ||
+      (v.major == 1U && v.minor == 1U && v.patch == 0U)
+  }
+}
+
+///|
+pub fn PlutusVersion::allows_sop(self : PlutusVersion) -> Bool {
+  match self {
+    V3 => true
+    V1 | V2 => false
+  }
+}
+
+///|
+pub fn DefaultFunction::is_bls(self : DefaultFunction) -> Bool {
+  let tag = self.to_tag()
+  (tag >= 54 && tag <= 70) || tag == 92 || tag == 93
+}
+
+///|
+pub fn PlutusVersion::allows_builtin(
+  self : PlutusVersion,
+  f : DefaultFunction,
+) -> Bool {
+  let tag = f.to_tag()
+  match self {
+    V1 => tag >= 0 && tag <= 50
+    V2 => tag >= 0 && tag <= 53
+    V3 => tag >= 0 && tag <= 100
+  }
+}
+
+///|
+pub fn PlutusVersion::allows_constant_type(
+  self : PlutusVersion,
+  typ : PlutusType,
+) -> Bool {
+  let stack : Array[PlutusType] = [typ]
+  while stack.length() > 0 {
+    match stack.pop() {
+      None => break
+      Some(t) =>
+        match t {
+          Bool | Integer | String | ByteString | Unit | Data => ()
+          List(inner) => stack.push(inner)
+          Pair(a, b) => {
+            stack.push(a)
+            stack.push(b)
+          }
+          Array(inner) =>
+            match self {
+              V3 => stack.push(inner)
+              V1 | V2 => return false
+            }
+          Value =>
+            match self {
+              V3 => ()
+              V1 | V2 => return false
+            }
+          Bls12_381_G1_Element | Bls12_381_G2_Element | Bls12_381_MlResult =>
+            return false
+        }
+    }
+  }
+  true
 }
 
 ///|

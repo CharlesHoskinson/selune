@@ -7,21 +7,37 @@ import {
 }
 
 // Values
+pub const PLUTUS_CBOR_MAX_BYTESTRING_CHUNK : Int32 = 64
+
 pub fn blake2b_224(Bytes) -> Bytes
 
 pub fn blake2b_256(Bytes) -> Bytes
 
 pub fn decode_flat_program(Bytes) -> Result[Program, String]
 
+pub fn decode_flat_program_strict(Bytes, language? : PlutusVersion, limits? : FlatDecodeLimits) -> Result[Program, FlatDecodeError]
+
 pub fn decode_plutus_data_cbor(Bytes) -> Result[PlutusData, String]
+
+pub fn decode_plutus_data_cbor_with_limits(Bytes, CborDecodeLimits) -> Result[PlutusData, String]
 
 pub fn encode_flat_program(Program) -> Result[Bytes, String]
 
 pub fn encode_plutus_data_cbor(PlutusData) -> Bytes
 
+pub fn encode_plutus_data_cbor_checked(PlutusData, max_depth? : Int32, max_bytes? : Int32) -> Result[Bytes, String]
+
 pub fn eval_flat_bytes(Bytes, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
 
+pub fn eval_flat_bytes_for_version(Bytes, PlutusVersion, budget? : ExBudget, cost_model? : CostModel?, limits? : FlatDecodeLimits, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_flat_bytes_value_for_version(Bytes, PlutusVersion, ExBudget, CostModel, limits? : FlatDecodeLimits, restricting? : Bool) -> Result[CekResult, CekError]
+
 pub fn eval_program(Program, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_program_for_version(Program, PlutusVersion, budget? : ExBudget, cost_model? : CostModel?, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_program_value_for_version(Program, PlutusVersion, ExBudget, CostModel, restricting? : Bool) -> Result[CekResult, CekError]
 
 pub fn eval_term(Term, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
 
@@ -43,6 +59,15 @@ pub fn sha3_256(Bytes) -> Bytes
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct CborDecodeLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_integer_bits : Int32
+}
+pub fn CborDecodeLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CekError {
   EvaluationFailure(String)
   OutOfBudget(ExBudget)
@@ -57,6 +82,34 @@ pub(all) enum CekError {
   UnsupportedBuiltin(String)
   DecodeError(String)
   ParseError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CekResult {
+  value_kind : CekValueKind
+  budget_spent : ExBudget
+  budget_remaining : ExBudget
+  logs : Array[String]
+}
+pub fn CekResult::is_closure(Self) -> Bool
+pub fn CekResult::is_unit_value(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CekValueKind {
+  UnitVal
+  BoolVal(Bool)
+  IntegerVal
+  ByteStringVal
+  StringVal
+  DataValue
+  ListValue
+  ArrayValue
+  PairValue
+  LedgerValueKind
+  OtherConstantVal
+  ClosureVal
+  ConstrVal(UInt64, Int32)
+  PartialBuiltinVal(DefaultFunction)
 }
 
 #derive(Eq, @debug.Debug)
@@ -77,11 +130,16 @@ pub(all) enum Constant {
 }
 pub fn Constant::type_of(Self) -> PlutusType
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CostModel {
+  version : PlutusVersion
   machine : MachineCosts
   slippage : Int32
+  builtin_cpu_overrides : Array[(String, Int64)]
 }
 pub fn CostModel::default() -> Self
+pub fn CostModel::for_version(PlutusVersion) -> Self
+pub fn CostModel::language_view_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DefaultFunction {
@@ -191,6 +249,7 @@ pub fn DefaultFunction::arity(Self) -> Int32
 pub fn DefaultFunction::force_count(Self) -> Int32
 pub fn DefaultFunction::from_name(String) -> Self?
 pub fn DefaultFunction::from_tag(Int32) -> Self?
+pub fn DefaultFunction::is_bls(Self) -> Bool
 pub fn DefaultFunction::name(Self) -> String
 pub fn DefaultFunction::to_tag(Self) -> Int32
 
@@ -212,6 +271,38 @@ pub fn ExBudget::is_exhausted(Self) -> Bool
 pub fn ExBudget::new(Int64, Int64) -> Self
 pub fn ExBudget::sub(Self, Self) -> Self
 pub fn ExBudget::unlimited() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlatDecodeError {
+  InputTooLarge(Int32, Int32)
+  NestingDepthExceeded(Int32)
+  NodeCountExceeded(Int32)
+  TypeTagLimitExceeded(Int32)
+  IntegerBitWidthExceeded(Int32)
+  ByteBudgetExceeded(Int32)
+  InvalidVersion(Version)
+  UnsupportedConstructForVersion(String, Version)
+  UnsupportedBuiltinForLanguage(String, PlutusVersion)
+  InvalidVarint(String)
+  MisalignedFiller(String)
+  TrailingBytes(Int32)
+  TrailingTypeTags(Int32)
+  InvalidUtf8(String)
+  InvalidCborData(String)
+  MalformedEncoding(String)
+}
+pub fn FlatDecodeError::to_message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlatDecodeLimits {
+  max_bytes : Int32
+  max_depth : Int32
+  max_nodes : Int32
+  max_type_tags : Int32
+  max_integer_bits : Int32
+  max_cbor_depth : Int32
+}
+pub fn FlatDecodeLimits::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LedgerCurrencyEntry {
@@ -239,6 +330,7 @@ pub fn LedgerValue::scale(@bigint.BigInt, Self) -> Result[Self, String]
 pub fn LedgerValue::to_data(Self) -> PlutusData
 pub fn LedgerValue::union_value(Self, Self) -> Result[Self, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MachineCosts {
   startup : ExBudget
   constant : ExBudget
@@ -252,6 +344,7 @@ pub(all) struct MachineCosts {
   case_cost : ExBudget
 }
 pub fn MachineCosts::default() -> Self
+pub fn MachineCosts::for_version(PlutusVersion) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PlutusData {
@@ -280,6 +373,17 @@ pub(all) enum PlutusType {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PlutusVersion {
+  V1
+  V2
+  V3
+}
+pub fn PlutusVersion::allows_builtin(Self, DefaultFunction) -> Bool
+pub fn PlutusVersion::allows_constant_type(Self, PlutusType) -> Bool
+pub fn PlutusVersion::allows_program_version(Self, Version) -> Bool
+pub fn PlutusVersion::allows_sop(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Program {
   version : Version
   term : Term
@@ -306,6 +410,7 @@ pub(all) struct Version {
   patch : UInt32
 }
 pub fn Version::new(UInt32, UInt32, UInt32) -> Self
+pub fn Version::supports_sop(Self) -> Bool
 pub fn Version::v1_0_0() -> Self
 pub fn Version::v1_1_0() -> Self
 

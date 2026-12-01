@@ -82,11 +82,12 @@ fn print_usage() -> Unit {
   println("Usage: moon run cmd/conformance -- [options] [<tests-dir>]")
   println("")
   println("Options:")
-  println("  --tests <dir>    Path to Plutus UPLC conformance tests directory")
-  println("  --flat <dir>     Optional path to .flat benchmark directory")
-  println("  --include-bls    Include bls12_* tests (skipped by default)")
-  println("  --require        Exit non-zero if no conformance tests directory is found")
-  println("  -h, --help       Show this help")
+  println("  --tests <dir>     Path to Plutus UPLC conformance tests directory")
+  println("  --flat <dir>      Optional path to .flat benchmark directory")
+  println("  --include-bls     Include bls12_* tests (skipped by default)")
+  println("  --strict-budget   Fail closed if any .budget.expected file is missing/empty")
+  println("  --require         Exit non-zero if no conformance tests directory is found")
+  println("  -h, --help        Show this help")
   println("")
   println("Environment:")
   println("  PLUTUS_CONFORMANCE_DIR   Default conformance tests directory")
@@ -97,14 +98,21 @@ fn print_usage() -> Unit {
 fn run_uplc_suite(
   root : String,
   include_bls : Bool,
-) -> (Int, Int, Int, Int, Int, Array[String]) {
+  strict_budget : Bool,
+) -> (Int, Int, Int, Int, Int, Int, Array[String]) {
   let uplc_files : Array[String] = []
   let skipped_bls : Array[String] = []
   collect_files(root, ".uplc", include_bls, uplc_files, skipped_bls)
   let mut passed = 0
   let mut failed = 0
   let mut budget_mismatches = 0
+  let mut missing_budgets = 0
   let failures : Array[String] = []
+  if uplc_files.length() == 0 {
+    failed = 1
+    failures.push(root + ": corpus directory contains 0 .uplc test cases (fail-closed)")
+    return (0, 0, failed, skipped_bls.length(), 0, 0, failures)
+  }
   for path in uplc_files {
     let src = @fs.read_file_to_string(path) catch {
       _ => {
@@ -120,8 +128,10 @@ fn run_uplc_suite(
         continue
       }
     }
-    let exp_budget_raw = @fs.read_file_to_string(path + ".budget.expected") catch {
-      _ => ""
+    let exp_budget_opt : String? = try {
+      Some(@fs.read_file_to_string(path + ".budget.expected"))
+    } catch {
+      _ => None
     }
     let exp_trim = exp.trim().to_owned()
     let rel = path.strip_prefix(root + "/").unwrap_or(path[:]).to_owned()
@@ -183,8 +193,22 @@ fn run_uplc_suite(
                         "\n| mem: " +
                         res.budget_spent.mem.to_string() +
                         "})"
-                      let b_want = exp_budget_raw.trim().to_owned()
-                      if b_want.length() > 0 && b_got != b_want {
+                      let b_want = match exp_budget_opt {
+                        Some(raw) => raw.trim().to_owned()
+                        None => ""
+                      }
+                      if b_want.length() == 0 {
+                        if strict_budget {
+                          failed = failed + 1
+                          missing_budgets = missing_budgets + 1
+                          failures.push(
+                            rel +
+                            ": MISSING BUDGET EXPECTATION FILE (.budget.expected required under --strict-budget)",
+                          )
+                        } else {
+                          passed = passed + 1
+                        }
+                      } else if b_got != b_want {
                         failed = failed + 1
                         budget_mismatches = budget_mismatches + 1
                         failures.push(
@@ -213,6 +237,7 @@ fn run_uplc_suite(
     failed,
     skipped_bls.length(),
     budget_mismatches,
+    missing_budgets,
     failures,
   )
 }
@@ -280,6 +305,7 @@ fn main {
   let mut tests_arg : String? = None
   let mut flat_arg : String? = None
   let mut include_bls = false
+  let mut strict_budget = false
   let mut require_dir = false
   let mut i = 1
   while i < args.length() {
@@ -290,6 +316,7 @@ fn main {
         return
       }
       "--include-bls" => include_bls = true
+      "--strict-budget" => strict_budget = true
       "--require" => require_dir = true
       "--tests" => {
         if i + 1 >= args.length() {
@@ -369,8 +396,8 @@ fn main {
         }
       } else {
         ran_anything = true
-        let (total, passed, failed, skipped, budget_mismatches, failures) = run_uplc_suite(
-          dir, include_bls,
+        let (total, passed, failed, skipped, budget_mismatches, missing_budgets, failures) = run_uplc_suite(
+          dir, include_bls, strict_budget,
         )
         println(
           "Conformance summary: dir=" +
@@ -385,6 +412,8 @@ fn main {
           skipped.to_string() +
           " (budget_mismatches=" +
           budget_mismatches.to_string() +
+          ", missing_budgets=" +
+          missing_budgets.to_string() +
           ")",
         )
         let max_show = if failures.length() > 100 { 100 } else { failures.length() }
@@ -398,7 +427,7 @@ fn main {
             " more failures",
           )
         }
-        if failed > 0 {
+        if total == 0 || failed > 0 {
           any_failed = true
         }
       }
@@ -418,6 +447,10 @@ fn main {
         " fail=" +
         fail.to_string(),
       )
+      if total == 0 {
+        println("FAIL: FLAT corpus directory contains 0 .flat files (fail-closed)")
+        any_failed = true
+      }
       if fail > 0 {
         any_failed = true
       }

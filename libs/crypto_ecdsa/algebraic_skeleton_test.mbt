@@ -1,12 +1,12 @@
 ///|
 /// Executable 5-Bone Algebraic Skeleton Test Vector Suite (`P11`, `docs/ALGEBRAIC-CRYPTO-SKELETON.md`)
-/// Runs identically across ALL 4 targets (`native`, `wasm`, `wasm-gc`, `js`), proving Silverfire's
-/// production ECDSA types and operations obey all five algebraic bones:
-///   Bone 1: Distinct Prime Fields (`Fp != Fn`) & Non-Additive Crossing (`can_p mod n`)
+/// Runs identically across ALL 4 targets (`native`, `wasm`, `wasm-gc`, `js`), checking Silverfire's
+/// production ECDSA types and operations against all five algebraic bones:
+///   Bone 1: Distinct Prime Fields (`Fp != Fn`) & Non-Additive Crossing (`can_p mod n`, exhaustive `p=79, n=67`)
 ///   Bone 2: Curve Equalizer (`E(Fp) -> Fp x Fp => Fp`) & Projective RCB Commuting Square
 ///   Bone 3: Products & Sealed Typed Coproducts (`EcdsaRejectReason`, `ProfileVerifyTyped`, `Cip49TypedOutcome`)
-///   Bone 4: Split Quotient Section (`LowSScalar*`, `Q = X / C_2`, `q o j = id_Q`, `j o q = normalize_low_s`)
-///   Bone 5: Substructural Single-Use Nonce Leases, Durable Journal Custody & Textbook Key-Extraction Demo
+///   Bone 4: Split Quotient Section (`LowSScalar*`, `Q = X / C_2`, exhaustive `n=67` + secp256k1/P-256)
+///   Bone 5: Substructural Single-Use Nonce Leases & EcdsaCustodySigner `NonceAlreadyReserved` Negative Control (`D10`)
 
 ///|
 /// Independent textbook affine Weierstrass group addition on `secp256k1` (`y^2 = x^3 + 7`, `a = 0`)
@@ -93,16 +93,41 @@ fn classify_reject_tag(r : @agentic_crypto_ecdsa.EcdsaRejectReason) -> Int {
 }
 
 ///|
-test "Bone 1: Distinct prime fields (Fp != Fn) and non-additive crossing can_p mod n on toy E(F_79), secp256k1, and P-256" {
-  // 1. Exact toy-curve vector from docs/ALGEBRAIC-CRYPTO-SKELETON.md: E(F_79), n = 67
+test "Bone 1: Distinct prime fields (Fp != Fn) and exhaustive non-additive crossing can_p mod n on toy E(F_79), n=67, secp256k1, and P-256" {
+  // 1. Exhaustive property loop over toy curve E(F_79), n = 67 (`C13`):
+  //    checks EVERY (a, b) in F_79 x F_79 (6,241 pairs) and all 79 crossings x -> x mod 67.
   let p_toy = 79
   let n_toy = 67
-  let add_then_cross = (78 + 1) % p_toy % n_toy
-  let cross_then_add = (78 % n_toy + 1 % n_toy) % n_toy
-  assert_eq(78 % n_toy, 11)
-  assert_eq(add_then_cross, 0)
-  assert_eq(cross_then_add, 12)
-  assert_true(add_then_cross != cross_then_add)
+  let defect = p_toy - n_toy // 12
+  let mut wrap_mismatch_count = 0
+  let mut no_wrap_match_count = 0
+  for a = 0; a < p_toy; a = a + 1 {
+    for b = 0; b < p_toy; b = b + 1 {
+      let add_then_cross = (a + b) % p_toy % n_toy
+      let cross_then_add = (a % n_toy + b % n_toy) % n_toy
+      if a + b < p_toy {
+        assert_eq(add_then_cross, cross_then_add)
+        no_wrap_match_count = no_wrap_match_count + 1
+      } else {
+        // Exact non-additive crossing defect: ((a + b) mod p) mod n == ((a mod n + b mod n) - (p - n)) mod n
+        assert_true(add_then_cross != cross_then_add)
+        assert_eq((add_then_cross + defect) % n_toy, cross_then_add)
+        wrap_mismatch_count = wrap_mismatch_count + 1
+      }
+    }
+  }
+  assert_eq(no_wrap_match_count, 3160) // 79 * 80 / 2
+  assert_eq(wrap_mismatch_count, 3081) // 79 * 78 / 2
+  // Exact canonical crossing collisions on x in 0..79: 12 collision pairs x vs x + 67
+  let mut collision_pairs = 0
+  for x = 0; x < defect; x = x + 1 {
+    assert_eq(x % n_toy, (x + n_toy) % n_toy)
+    assert_true(x + n_toy < p_toy)
+    collision_pairs = collision_pairs + 1
+  }
+  assert_eq(collision_pairs, defect)
+  assert_eq((78 + 1) % p_toy % n_toy, 0)
+  assert_eq((78 % n_toy + 1 % n_toy) % n_toy, 12)
 
   // 2. Real production secp256k1 opaque FpSecp256k1 -> FnSecp256k1 non-additive crossing
   let k1_pm1 = @field.FpSecp256k1::zero().sub(@field.FpSecp256k1::one())
@@ -752,10 +777,42 @@ test "Bone 4: Split quotient section LowSScalar* (q o j = id_Q, j o q = normaliz
     ).reject_reason(),
     Some(@agentic_crypto_ecdsa.EcdsaRejectReason::HighSRejected),
   )
+
+  // ---- Exhaustive n = 67 split quotient property loop (`C13`) ----
+  // Iterates over EVERY nonzero scalar s in 1..=66 (`half_n = 33`), verifying:
+  //   - canonical section q(j(x)) == x for all x in 1..=33
+  //   - idempotence q(q(s)) == q(s)
+  //   - C_2 orbit invariance q(s) == q(n - s)
+  //   - strict partition of F_67* into 33 low-S and 33 high-S elements
+  let n67 = 67
+  let half67 = n67 / 2
+  fn q67(s : Int) -> Int {
+    if s <= half67 { s } else { n67 - s }
+  }
+  let mut low_count = 0
+  let mut high_count = 0
+  for s = 1; s < n67; s = s + 1 {
+    let qs = q67(s)
+    let neg_s = n67 - s
+    assert_true(qs >= 1 && qs <= half67)
+    assert_eq(q67(qs), qs) // idempotence j o q o j o q == j o q
+    assert_eq(q67(neg_s), qs) // C_2 orbit invariance q(n - s) == q(s)
+    if s <= half67 {
+      assert_eq(qs, s) // section law q o j == id_Q
+      assert_true(neg_s > half67)
+      low_count = low_count + 1
+    } else {
+      assert_eq(qs, neg_s)
+      assert_true(neg_s <= half67)
+      high_count = high_count + 1
+    }
+  }
+  assert_eq(low_count, 33)
+  assert_eq(high_count, 33)
 }
 
 ///|
-test "Bone 5: Single-use NonceLease + DurableJournalSink custody discipline and textbook raw-arithmetic key-recovery demo" {
+test "Bone 5: Single-use NonceLease + DurableJournalSink + EcdsaCustodySigner custody negative controls (D10)" {
   let dig1 = @codec.sha256_digest(b"bone5-message-alpha")
   let dig2 = @codec.sha256_digest(b"bone5-message-beta")
 
@@ -913,7 +970,9 @@ test "Bone 5: Single-use NonceLease + DurableJournalSink custody discipline and 
   }
   assert_eq(dup_res, Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved))
 
-  // Production EcdsaCustodySigner rejects non-persistent MemoryJournalSink fail-closed on native
+  // ---- Part C (`D10`): Custody fail-closed control (non-persistent MemoryJournalSink rejected;
+  // full native POSIX durable EcdsaCustodySigner NonceAlreadyReserved negative test lives in
+  // `crypto_ecdsa_native_test.mbt`) ----
   if @agentic_crypto_ecdsa.current_target_capability().sign_supported {
     let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
     assert_true(
@@ -926,101 +985,4 @@ test "Bone 5: Single-use NonceLease + DurableJournalSink custody discipline and 
         is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
     )
   }
-
-  // ---- Part C: Educational textbook modular-arithmetic demo (explicit raw Fn scalars, ZERO custody nonce extraction!) ----
-  let k_raw_hex = "a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff01"
-
-  // secp256k1 textbook nonce-reuse algebra
-  let d_k1_raw = @field.FnSecp256k1::from_be_bytes(d_k1_bytes).unwrap()
-  let k_k1_raw = @field.FnSecp256k1::from_be_bytes(
-    @codec.hex_to_bytes(k_raw_hex),
-  )
-    .unwrap()
-    .to_nonzero()
-    .unwrap()
-  let q_k1_raw = @curve.scalar_mul_base_public_secp256k1(d_k1_raw)
-    .to_affine()
-    .unwrap()
-  let r_k1_raw = @field.fp_to_fn_secp256k1(
-    @curve.scalar_mul_base_public_secp256k1(k_k1_raw.to_fn())
-      .to_affine()
-      .unwrap()
-      .x(),
-  )
-    .to_nonzero()
-    .unwrap()
-  let z1_k1 = @field.bits2int_mod_n_secp256k1(dig1)
-  let z2_k1 = @field.bits2int_mod_n_secp256k1(dig2)
-  let kinv_k1 = k_k1_raw.inv_public().to_fn()
-  let s1_k1 = kinv_k1.mul(z1_k1.add(r_k1_raw.to_fn().mul(d_k1_raw)))
-  let s2_k1 = kinv_k1.mul(z2_k1.add(r_k1_raw.to_fn().mul(d_k1_raw)))
-  assert_true(
-    @agentic_crypto_ecdsa.verify_core_secp256k1(
-      q_k1_raw,
-      dig1,
-      r_k1_raw.to_fn(),
-      s1_k1,
-      @agentic_crypto_ecdsa.LowSPolicy::AllowHighS,
-    ).is_valid(),
-  )
-  assert_true(
-    @agentic_crypto_ecdsa.verify_core_secp256k1(
-      q_k1_raw,
-      dig2,
-      r_k1_raw.to_fn(),
-      s2_k1,
-      @agentic_crypto_ecdsa.LowSPolicy::AllowHighS,
-    ).is_valid(),
-  )
-  let num_k1 = s2_k1.mul(z1_k1).sub(s1_k1.mul(z2_k1))
-  let den_k1 = r_k1_raw.to_fn().mul(s1_k1.sub(s2_k1)).to_nonzero().unwrap()
-  let d_recovered_k1 = num_k1.mul(den_k1.inv_public().to_fn())
-  assert_eq(d_recovered_k1, d_k1_raw)
-  assert_eq(d_recovered_k1.to_be_bytes(), d_k1_bytes)
-
-  // P-256 textbook nonce-reuse algebra
-  let d_p2_raw = @field.FnP256::from_be_bytes(d_p2_bytes).unwrap()
-  let k_p2_raw = @field.FnP256::from_be_bytes(@codec.hex_to_bytes(k_raw_hex))
-    .unwrap()
-    .to_nonzero()
-    .unwrap()
-  let q_p2_raw = @curve.scalar_mul_base_public_p256(d_p2_raw)
-    .to_affine()
-    .unwrap()
-  let r_p2_raw = @field.fp_to_fn_p256(
-    @curve.scalar_mul_base_public_p256(k_p2_raw.to_fn())
-      .to_affine()
-      .unwrap()
-      .x(),
-  )
-    .to_nonzero()
-    .unwrap()
-  let z1_p2 = @field.bits2int_mod_n_p256(dig1)
-  let z2_p2 = @field.bits2int_mod_n_p256(dig2)
-  let kinv_p2 = k_p2_raw.inv_public().to_fn()
-  let s1_p2 = kinv_p2.mul(z1_p2.add(r_p2_raw.to_fn().mul(d_p2_raw)))
-  let s2_p2 = kinv_p2.mul(z2_p2.add(r_p2_raw.to_fn().mul(d_p2_raw)))
-  assert_true(
-    @agentic_crypto_ecdsa.verify_core_p256(
-      q_p2_raw,
-      dig1,
-      r_p2_raw.to_fn(),
-      s1_p2,
-      @agentic_crypto_ecdsa.LowSPolicy::AllowHighS,
-    ).is_valid(),
-  )
-  assert_true(
-    @agentic_crypto_ecdsa.verify_core_p256(
-      q_p2_raw,
-      dig2,
-      r_p2_raw.to_fn(),
-      s2_p2,
-      @agentic_crypto_ecdsa.LowSPolicy::AllowHighS,
-    ).is_valid(),
-  )
-  let num_p2 = s2_p2.mul(z1_p2).sub(s1_p2.mul(z2_p2))
-  let den_p2 = r_p2_raw.to_fn().mul(s1_p2.sub(s2_p2)).to_nonzero().unwrap()
-  let d_recovered_p2 = num_p2.mul(den_p2.inv_public().to_fn())
-  assert_eq(d_recovered_p2, d_p2_raw)
-  assert_eq(d_recovered_p2.to_be_bytes(), d_p2_bytes)
 }

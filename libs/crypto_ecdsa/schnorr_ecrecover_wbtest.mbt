@@ -1,6 +1,7 @@
 ///|
-/// Whitebox tests for Cardano CIP-49 BIP-340 Schnorr (`verifySchnorrSecp256k1Signature`),
-/// BIP-340 deterministic signing, and SEC 1 / Ethereum `ecrecover` on `secp256k1`.
+/// Whitebox tests for Cardano CIP-49 BIP-340 Schnorr (`verify_schnorr_secp256k1` /
+/// `verifySchnorrSecp256k1Signature`), native-only hardened BIP-340 deterministic signing,
+/// managed-target signing policy rejection, and SEC 1 / Ethereum `ecrecover` on `secp256k1`.
 
 ///|
 test "bip340 tag hashes match sha256 of tag strings" {
@@ -10,7 +11,61 @@ test "bip340 tag hashes match sha256 of tag strings" {
 }
 
 ///|
-test "bip340 schnorr verification matches all 19 official BIP-340 / Plutus conformance vectors" {
+test "bip340 private wipeable tagged nonce hash matches codec Sha256Hasher across message lengths" {
+  let t_bytes = must_hex(
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  )
+  let p_bytes = must_hex(
+    "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+  )
+  let t_fixed = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    t_fixed[i] = t_bytes[i]
+  }
+  let out_fixed = FixedArray::make(32, b'\x00')
+  for msg_len in [0, 1, 23, 24, 32, 55, 56, 63, 64, 65, 99, 128] {
+    let msg = Bytes::make(msg_len, (msg_len & 0xFF).to_byte())
+    schnorr_tagged_nonce_hash_fixed(
+      k_bip340_tag_nonce,
+      t_fixed,
+      p_bytes,
+      msg,
+      out_fixed,
+    )
+    let expected = bip340_tagged_hash(
+      k_bip340_tag_nonce,
+      [t_bytes, p_bytes, msg],
+    )
+    assert_eq(Bytes::from_array(out_fixed), expected)
+  }
+  schnorr_wipe_bytes(t_fixed)
+  schnorr_wipe_bytes(out_fixed)
+}
+
+///|
+test "bip340 constant-time ZeroNonce policy detects 0 and n without secret branching" {
+  let (k_zero, is_zero_0) = schnorr_reduce_nonce_ct(@core.U256::zero())
+  assert_eq(k_zero, @core.U256::zero())
+  assert_true(is_zero_0.to_bool())
+
+  let n_u = @field.secp256k1_n()
+  let (k_n, is_zero_n) = schnorr_reduce_nonce_ct(n_u)
+  assert_eq(k_n, @core.U256::zero())
+  assert_true(is_zero_n.to_bool())
+
+  let n_plus_1 = n_u.adc(@core.U256::from_u64(1UL), 0UL).value
+  let (k_np1, is_zero_np1) = schnorr_reduce_nonce_ct(n_plus_1)
+  assert_eq(k_np1, @core.U256::from_u64(1UL))
+  assert_false(is_zero_np1.to_bool())
+
+  let n_minus_1 = n_u.sbb(@core.U256::from_u64(1UL), 0UL).value
+  let (k_nm1, is_zero_nm1) = schnorr_reduce_nonce_ct(n_minus_1)
+  assert_eq(k_nm1, n_minus_1)
+  assert_false(is_zero_nm1.to_bool())
+}
+
+///|
+test "bip340 schnorr verification matches all official BIP-340 / Plutus conformance vectors (typed and wire)" {
   // (label, pk_hex, msg_hex, sig_hex, expected_outcome_kind)
   // expected_outcome_kind: 0 = Valid, 1 = InvalidSignature, 2 = MalformedInputError
   let vectors : Array[(String, String, String, String, Int)] = [
@@ -179,51 +234,126 @@ test "bip340 schnorr verification matches all 19 official BIP-340 / Plutus confo
 
   for entry in vectors {
     let (label, pk_hex, msg_hex, sig_hex, exp) = entry
-    let outcome = verify_secp256k1_schnorr_cip49(
-      must_hex(pk_hex),
-      must_hex(msg_hex),
-      must_hex(sig_hex),
-    )
+    let pk = must_hex(pk_hex)
+    let msg = must_hex(msg_hex)
+    let sig = must_hex(sig_hex)
+    let typed = verify_schnorr_secp256k1(pk, msg, sig)
+    let wire = verify_secp256k1_schnorr_cip49(pk, msg, sig)
+    assert_eq(typed.to_wire_outcome(), wire)
     if exp == 0 {
-      if outcome != Valid {
+      assert_true(typed.is_valid())
+      if wire != Valid {
         abort("expected Valid for " + label)
       }
     } else if exp == 1 {
-      match outcome {
+      assert_false(typed.is_valid())
+      match typed {
         InvalidSignature(_) => ()
-        _ => abort("expected InvalidSignature for " + label)
+        _ => abort("expected typed InvalidSignature for " + label)
+      }
+      match wire {
+        InvalidSignature(_) => ()
+        _ => abort("expected wire InvalidSignature for " + label)
       }
     } else {
-      match outcome {
+      assert_false(typed.is_valid())
+      match typed {
+        MalformedInputError(_) => ()
+        _ => abort("expected typed MalformedInputError for " + label)
+      }
+      match wire {
         MalformedInputError(_, _) => ()
-        _ => abort("expected MalformedInputError for " + label)
+        _ => abort("expected wire MalformedInputError for " + label)
       }
     }
   }
+  // Exact typed reject reasons for boundary vectors 12 (r==p) and 13 (s==n)
+  assert_eq(
+    verify_schnorr_secp256k1(
+      must_hex("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659"),
+      must_hex("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
+      must_hex("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f69e89b4c5564d00349106b8497785dd7d1d713a8ae82b32fa79d5f7fc407d39b"),
+    ),
+    InvalidSignature(OutOfRangeR),
+  )
+  assert_eq(
+    verify_schnorr_secp256k1(
+      must_hex("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659"),
+      must_hex("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
+      must_hex("6cff5c3ba86c69ea4b7376f31a9bcb4f74c1976089b2d9963da2e5543e177769fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),
+    ),
+    InvalidSignature(OutOfRangeS),
+  )
 }
 
 ///|
-test "bip340 deterministic signing matches vector 0 and round-trips across keys & msg lengths" {
-  // BIP-340 Vector 0: sk=3, aux=0, msg=0^32
+test "bip340 deterministic signing: native passes official KATs 0..3; managed targets reject fail-closed" {
   let sk0 = must_hex(
     "0000000000000000000000000000000000000000000000000000000000000003",
   )
   let aux0 = Bytes::make(32, b'\x00')
   let msg0 = Bytes::make(32, b'\x00')
-  let pk0 = bip340_xonly_pubkey_from_seckey(sk0).unwrap()
-  assert_eq(
-    pk0,
-    must_hex("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
-  )
-  let sig0 = sign_schnorr_secp256k1_bip340_with_aux(sk0, msg0, aux0).unwrap()
-  assert_eq(
-    sig0,
-    must_hex(
+
+  if !compile_time_signing_allowed() {
+    // Managed targets (wasm, wasm-gc, js): ZERO raw-key signing permitted!
+    assert_eq(
+      sign_schnorr_secp256k1_typed(sk0, msg0, aux0),
+      Err(UnsupportedTarget),
+    )
+    assert_eq(
+      sign_schnorr_secp256k1_bip340_with_aux(sk0, msg0, aux0),
+      Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+    )
+    assert_eq(
+      bip340_xonly_pubkey_from_seckey(sk0),
+      Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+    )
+    return
+  }
+
+  // Native target: verify official BIP-340 KATs 0, 1, 2, 3 (covering both even & odd P.y and R.y)
+  let kats : Array[(String, String, String, String, String)] = [
+    (
+      "0000000000000000000000000000000000000000000000000000000000000003",
+      "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "0000000000000000000000000000000000000000000000000000000000000000",
       "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
     ),
-  )
+    (
+      "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+      "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+      "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a",
+    ),
+    (
+      "c90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b14e5c9",
+      "dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8",
+      "c87aa53824b4d7ae2eb035a2b5bbbccc080e76cdc6d1692c4b0b62d798e6d906",
+      "7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c",
+      "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7",
+    ),
+    (
+      "0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710",
+      "25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3",
+    ),
+  ]
+  for kat in kats {
+    let (sk_h, pk_h, aux_h, msg_h, sig_h) = kat
+    let sk = must_hex(sk_h)
+    let aux = must_hex(aux_h)
+    let msg = must_hex(msg_h)
+    assert_eq(bip340_xonly_pubkey_from_seckey(sk).unwrap(), must_hex(pk_h))
+    let sig = sign_schnorr_secp256k1_bip340_with_aux(sk, msg, aux).unwrap()
+    assert_eq(sig, must_hex(sig_h))
+    assert_eq(verify_schnorr_secp256k1(must_hex(pk_h), msg, sig), Valid)
+  }
 
-  // Odd-y secret key test (sk = n - 1 -> P = -G has odd y, exercises key negation branch)
+  // Odd-y secret key test (sk = n - 1 -> P = -G has odd y, exercises CT key parity ct_select)
   let sk_odd = must_hex(
     "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
   )
@@ -231,25 +361,34 @@ test "bip340 deterministic signing matches vector 0 and round-trips across keys 
   assert_eq(pk_odd, @curve.generator_secp256k1().to_xonly_bytes())
   for msg in [b"", b"hello bip340", Bytes::make(99, b'\xab')] {
     let sig = sign_schnorr_secp256k1_bip340_with_aux(sk_odd, msg, aux0).unwrap()
-    assert_eq(verify_schnorr_secp256k1_bip340(pk_odd, msg, sig), Valid)
-    // Flip 1 bit of msg if non-empty and ensure rejection
+    assert_eq(verify_schnorr_secp256k1(pk_odd, msg, sig), Valid)
     if msg.length() > 0 {
       let bad_arr = FixedArray::make(msg.length(), b'\x00')
       for i = 0; i < msg.length(); i = i + 1 {
         bad_arr[i] = msg[i]
       }
       bad_arr[0] = (bad_arr[0].to_int() ^ 1).to_byte()
-      match verify_schnorr_secp256k1_bip340(pk_odd, Bytes::from_array(bad_arr), sig) {
+      match verify_schnorr_secp256k1(pk_odd, Bytes::from_array(bad_arr), sig) {
         InvalidSignature(_) => ()
         _ => abort("bit-flipped message must fail verification")
       }
     }
   }
+
+  // Invalid inputs rejected cleanly on native
+  assert_eq(
+    sign_schnorr_secp256k1_typed(Bytes::make(32, b'\x00'), msg0, aux0),
+    Err(InvalidSecretKey),
+  )
+  assert_eq(
+    sign_schnorr_secp256k1_typed(sk0, msg0, Bytes::make(31, b'\x00')),
+    Err(InvalidInputEncoding),
+  )
 }
 
 ///|
-test "ecrecover_secp256k1 and ecrecover_ethereum recover exact signer keys and handle edge cases" {
-  // Test against frozen secp256k1 vectors
+test "ecrecover_secp256k1 and ecrecover_ethereum enforce LowSPolicy and cover all boundary vectors" {
+  // 1. Frozen secp256k1 vectors + s <-> n - s parity flip symmetry
   let vectors = frozen_secp256k1_vectors()
   for v in vectors {
     let dig = must_hex(v.sha256_hex)
@@ -260,7 +399,8 @@ test "ecrecover_secp256k1 and ecrecover_ethereum recover exact signer keys and h
       must_hex(v.pub_comp_hex),
     ).unwrap()
 
-    // Try recovery IDs 0..=3; exactly one recovers expected_q (and passes ECDSA verify)
+    let mut low_recid = -1
+    let mut high_recid = -1
     let mut found_low = 0
     let mut found_high = 0
     for recid = 0; recid < 4; recid = recid + 1 {
@@ -268,107 +408,258 @@ test "ecrecover_secp256k1 and ecrecover_ethereum recover exact signer keys and h
         Ok(q) =>
           if q == expected_q {
             found_low = found_low + 1
-            // Also verify Ethereum v=0/1 and v=27/28 when recid < 2
-            if recid < 2 {
-              assert_eq(
-                ecrecover_ethereum(dig, r, s_low, recid, enforce_low_s=true),
-                Ok(expected_q),
-              )
-              assert_eq(
-                ecrecover_ethereum(
-                  dig,
-                  r,
-                  s_low,
-                  27 + recid,
-                  enforce_low_s=true,
-                ),
-                Ok(expected_q),
-              )
-              let blob = FixedArray::make(65, b'\x00')
-              for i = 0; i < 32; i = i + 1 {
-                blob[i] = r[i]
-                blob[32 + i] = s_low[i]
-              }
-              blob[64] = (27 + recid).to_byte()
-              assert_eq(
-                ecrecover_ethereum_65(
-                  dig,
-                  Bytes::from_array(blob),
-                  enforce_low_s=true,
-                ),
-                Ok(expected_q),
-              )
-            }
+            low_recid = recid
           }
         Err(_) => ()
       }
       match ecrecover_secp256k1(dig, r, s_high, recid) {
-        Ok(q) => if q == expected_q { found_high = found_high + 1 }
+        Ok(q) =>
+          if q == expected_q {
+            found_high = found_high + 1
+            high_recid = recid
+          }
         Err(_) => ()
       }
     }
     assert_eq(found_low, 1)
     assert_eq(found_high, 1)
+    // Malleability parity-flip invariant: (r, n - s) recovers exact same Q with recid ^ 1
+    assert_eq(high_recid, low_recid ^ 1)
+
+    if low_recid < 2 {
+      // StrictLowS accepts s_low on v=recid and v=27+recid
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_low, low_recid, StrictLowS),
+        Ok(expected_q),
+      )
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_low, 27 + low_recid, StrictLowS),
+        Ok(expected_q),
+      )
+      // StrictLowS rejects high-S counterpart; AllowHighS recovers exact same Q with flipped v!
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_high, high_recid, StrictLowS),
+        Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+      )
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_high, 27 + high_recid, StrictLowS),
+        Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+      )
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_high, high_recid, AllowHighS),
+        Ok(expected_q),
+      )
+      assert_eq(
+        ecrecover_ethereum(dig, r, s_high, 27 + high_recid, AllowHighS),
+        Ok(expected_q),
+      )
+      // 65-byte blob tests for both StrictLowS and AllowHighS
+      let blob_low = FixedArray::make(65, b'\x00')
+      let blob_high = FixedArray::make(65, b'\x00')
+      for i = 0; i < 32; i = i + 1 {
+        blob_low[i] = r[i]
+        blob_low[32 + i] = s_low[i]
+        blob_high[i] = r[i]
+        blob_high[32 + i] = s_high[i]
+      }
+      blob_low[64] = (27 + low_recid).to_byte()
+      blob_high[64] = (27 + high_recid).to_byte()
+      assert_eq(
+        ecrecover_ethereum_65(dig, Bytes::from_array(blob_low), StrictLowS),
+        Ok(expected_q),
+      )
+      assert_eq(
+        ecrecover_ethereum_65(dig, Bytes::from_array(blob_high), StrictLowS),
+        Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+      )
+      assert_eq(
+        ecrecover_ethereum_65(dig, Bytes::from_array(blob_high), AllowHighS),
+        Ok(expected_q),
+      )
+    }
   }
 
-  // Test enforce_low_s=true rejects high-S Ethereum signature (EIP-2)
   let v0 = vectors[0]
+  let dig0 = must_hex(v0.sha256_hex)
+  let r0 = must_hex(v0.r_hex)
+  let s0 = must_hex(v0.s_low_hex)
+  let n_u = @field.secp256k1_n()
+  let p_u = @field.secp256k1_p()
+  let n_bytes = n_u.to_be_bytes()
+  let max_u256_bytes = Bytes::make(32, b'\xff')
+  let zero_32 = Bytes::make(32, b'\x00')
+
+  // 2. Invalid Ethereum v, invalid recovery_id, wrong lengths, zero and out-of-range r / s
+  for bad_v in [-1, 2, 3, 26, 29, 35, 255] {
+    assert_eq(
+      ecrecover_ethereum(dig0, r0, s0, bad_v, StrictLowS),
+      Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+    assert_eq(
+      ecrecover_ethereum(dig0, r0, s0, bad_v, AllowHighS),
+      Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+  }
   assert_eq(
-    ecrecover_ethereum(
-      must_hex(v0.sha256_hex),
-      must_hex(v0.r_hex),
-      must_hex(v0.s_high_hex),
-      27,
-      enforce_low_s=true,
-    ),
+    ecrecover_ethereum_65(dig0, Bytes::make(64, b'\x01'), StrictLowS),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r0, s0, -1),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r0, s0, 4),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(Bytes::make(31, b'\x01'), r0, s0, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  // Zero / out-of-range r and s
+  assert_eq(
+    ecrecover_secp256k1(dig0, zero_32, s0, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r0, zero_32, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, n_bytes, s0, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r0, n_bytes, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, max_u256_bytes, s0, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r0, max_u256_bytes, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+
+  // 3. Non-liftable x (quadratic non-residue off-curve x from BIP-340 vector 5)
+  let off_curve_x = must_hex(
+    "eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34",
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, off_curve_x, s0, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, off_curve_x, s0, 1),
     Err(@crypto_types.ProtocolErrorCode::InvalidProof),
   )
 
-  // Test invalid v / recovery_id / zero r or s
+  // 4. Infinity result Q = O: R = G (r = G.x, G.y is even => recid = 0), z = s = 1 => s*R - z*G = O
+  let g_pt = @curve.generator_secp256k1()
+  assert_false(g_pt.y().is_odd_choice().to_bool())
+  let r_gx = g_pt.x().to_be_bytes()
+  let one_32 = @core.U256::from_u64(1UL).to_be_bytes()
   assert_eq(
-    ecrecover_ethereum(
-      must_hex(v0.sha256_hex),
-      must_hex(v0.r_hex),
-      must_hex(v0.s_low_hex),
-      26,
-    ),
-    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    ecrecover_secp256k1(one_32, r_gx, one_32, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
   )
+  // Flipping parity to recid = 1 yields R = -G => s*R - z*G = -2*G != O, recovers valid Q!
+  let q_non_inf = ecrecover_secp256k1(one_32, r_gx, one_32, 1).unwrap()
   assert_eq(
-    ecrecover_secp256k1(
-      must_hex(v0.sha256_hex),
-      Bytes::make(32, b'\x00'),
-      must_hex(v0.s_low_hex),
-      0,
+    verify_core_secp256k1(
+      q_non_inf,
+      @crypto_types.Digest32::from_bytes(one_32).unwrap(),
+      @field.FnSecp256k1::from_be_bytes(r_gx).unwrap(),
+      @field.FnSecp256k1::from_be_bytes(one_32).unwrap(),
+      AllowHighS,
     ),
-    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    Valid,
   )
 
-  // Test recid >= 2 (overflow x_R = r + n < p):
-  // Pick x_R = n + 1 (since n < p, x_R = n + 1 < p). Find smallest k >= 1 such that x = n + k is on curve.
-  let n_u = @field.secp256k1_n()
+  // 5. Overflow recovery IDs 2 (even R.y) & 3 (odd R.y) AND r + n at field modulus boundary
+  // Boundary 5a: r = p - n => x = r + n == p (MUST reject)
+  let p_minus_n = p_u.sbb(n_u, 0UL).value
+  let r_eq_p_minus_n = p_minus_n.to_be_bytes()
+  assert_eq(
+    ecrecover_secp256k1(dig0, r_eq_p_minus_n, s0, 2),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r_eq_p_minus_n, s0, 3),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  // Boundary 5b: r = p - n + 1 => x = r + n == p + 1 (MUST reject)
+  let r_gt_p_minus_n = p_minus_n.adc(@core.U256::from_u64(1UL), 0UL).value.to_be_bytes()
+  assert_eq(
+    ecrecover_secp256k1(dig0, r_gt_p_minus_n, s0, 2),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  // Boundary 5c: r = n - 1 => r + n = 2n - 1 overflows 256 bits (carry == 1, MUST reject)
+  let r_n_minus_1 = n_u.sbb(@core.U256::from_u64(1UL), 0UL).value.to_be_bytes()
+  assert_eq(
+    ecrecover_secp256k1(dig0, r_n_minus_1, s0, 2),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  assert_eq(
+    ecrecover_secp256k1(dig0, r_n_minus_1, s0, 3),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  // Boundary 5d: largest liftable x = r + n < p near p - 1 (tests upper overflow boundary)
+  let mut found_upper_boundary = false
+  for delta = 1UL; delta < 32UL && !found_upper_boundary; delta = delta + 1UL {
+    let r_cand = p_minus_n.sbb(@core.U256::from_u64(delta), 0UL).value
+    let x_u = r_cand.adc(n_u, 0UL).value
+    let x_fp = @field.FpSecp256k1::from_u256_checked(x_u).unwrap()
+    if @curve.AffinePointSecp256k1::from_x_with_parity(x_fp, false) is Some(_) {
+      found_upper_boundary = true
+      let r_bytes = r_cand.to_be_bytes()
+      let q2 = ecrecover_secp256k1(dig0, r_bytes, s0, 2).unwrap()
+      let q3 = ecrecover_secp256k1(dig0, r_bytes, s0, 3).unwrap()
+      assert_true(q2 != q3)
+      let r_fn = @field.FnSecp256k1::from_be_bytes(r_bytes).unwrap()
+      let s_fn = @field.FnSecp256k1::from_be_bytes(s0).unwrap()
+      let d_32 = @crypto_types.Digest32::from_bytes(dig0).unwrap()
+      assert_eq(verify_core_secp256k1(q2, d_32, r_fn, s_fn, AllowHighS), Valid)
+      assert_eq(verify_core_secp256k1(q3, d_32, r_fn, s_fn, AllowHighS), Valid)
+    }
+  }
+  assert_true(found_upper_boundary)
+
+  // Boundary 5e: low overflow r = k (x = n + k < p) with BOTH recid = 2 (even R.y) and recid = 3 (odd R.y)
   let mut found_overflow = false
   for k = 1UL; k < 32UL && !found_overflow; k = k + 1UL {
     let x_u = n_u.adc(@core.U256::from_u64(k), 0UL).value
     let x_fp = @field.FpSecp256k1::from_u256_checked(x_u).unwrap()
     match @curve.AffinePointSecp256k1::from_x_with_parity(x_fp, false) {
-      Some(r_pt) => {
+      Some(r_pt_even) => {
         found_overflow = true
-        // r = x_R mod n = k
+        let r_pt_odd = @curve.AffinePointSecp256k1::from_x_with_parity(
+          x_fp,
+          true,
+        ).unwrap()
         let r_bytes = @field.NonZeroScalarSecp256k1::from_u256_checked(
           @core.U256::from_u64(k),
         ).unwrap().to_be_bytes()
-        let dig = must_hex(v0.sha256_hex)
-        let s_bytes = must_hex(v0.s_low_hex)
-        // recid = 2 (x = r + n, y even)
-        let recovered = ecrecover_secp256k1(dig, r_bytes, s_bytes, 2).unwrap()
-        // Verify that recovered public key actually verifies (r, s) on dig!
         let r_fn = @field.FnSecp256k1::from_be_bytes(r_bytes).unwrap()
-        let s_fn = @field.FnSecp256k1::from_be_bytes(s_bytes).unwrap()
-        let d_32 = @crypto_types.Digest32::from_bytes(dig).unwrap()
-        assert_eq(verify_core_secp256k1(recovered, d_32, r_fn, s_fn, false), Valid)
-        // Also confirm r_pt parity matches
-        assert_true(!r_pt.y().is_odd_choice().to_bool())
+        let s_fn = @field.FnSecp256k1::from_be_bytes(s0).unwrap()
+        let s_neg_bytes = s_fn.neg().to_be_bytes()
+        let d_32 = @crypto_types.Digest32::from_bytes(dig0).unwrap()
+        let q_even = ecrecover_secp256k1(dig0, r_bytes, s0, 2).unwrap()
+        let q_odd = ecrecover_secp256k1(dig0, r_bytes, s0, 3).unwrap()
+        assert_eq(
+          verify_core_secp256k1(q_even, d_32, r_fn, s_fn, AllowHighS),
+          Valid,
+        )
+        assert_eq(
+          verify_core_secp256k1(q_odd, d_32, r_fn, s_fn, AllowHighS),
+          Valid,
+        )
+        // Parity flip with s -> n - s on overflow recovery IDs 2 <-> 3
+        assert_eq(ecrecover_secp256k1(dig0, r_bytes, s_neg_bytes, 3), Ok(q_even))
+        assert_eq(ecrecover_secp256k1(dig0, r_bytes, s_neg_bytes, 2), Ok(q_odd))
+        assert_false(r_pt_even.y().is_odd_choice().to_bool())
+        assert_true(r_pt_odd.y().is_odd_choice().to_bool())
       }
       None => ()
     }

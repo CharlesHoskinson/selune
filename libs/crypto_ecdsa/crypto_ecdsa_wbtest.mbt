@@ -871,10 +871,31 @@ fn mock_vault_rfc6979_derive_k_be32(
 }
 
 ///|
+fn mock_slot_token(handle : VaultSlotHandle) -> UInt64 {
+  match handle {
+    Secp256k1Slot(h) => h.raw_token
+    P256Slot(h) => h.raw_token
+  }
+}
+
+///|
+fn mock_wrap_slot(
+  curve : @vocab.EcdsaCurve,
+  raw_token : UInt64,
+  generation : UInt64,
+) -> VaultSlotHandle {
+  match curve {
+    @vocab.EcdsaCurve::Secp256k1 =>
+      Secp256k1Slot({ raw_token, generation })
+    @vocab.EcdsaCurve::P256 => P256Slot({ raw_token, generation })
+  }
+}
+
+///|
 fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
   {
     policy_flags: fn() { self.flags },
-    alloc_secret: fn(secret_be32) {
+    alloc_secret: fn(curve, secret_be32) {
       if secret_be32.length() != 32 {
         return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
       }
@@ -882,17 +903,21 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       self.next_handle = self.next_handle + 1UL
       self.slots.set(h, secret_be32)
       self.alloc_count = self.alloc_count + 1
-      Ok(h)
+      Ok(mock_wrap_slot(curve, h, h))
     },
     free_secret: fn(handle) {
-      match self.slots.get(handle) {
+      let tok = mock_slot_token(handle)
+      match self.slots.get(tok) {
         Some(_) => {
-          self.slots.remove(handle)
+          self.slots.remove(tok)
           self.free_count = self.free_count + 1
           Ok(())
         }
         None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
       }
+    },
+    is_live: fn(handle) {
+      self.slots.get(mock_slot_token(handle)) is Some(_)
     },
     read_u64_le4: fn(handle, out4) {
       if out4.length() < 4 {
@@ -902,7 +927,7 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
         self.fail_next_read = false
         return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
       }
-      match self.slots.get(handle) {
+      match self.slots.get(mock_slot_token(handle)) {
         Some(raw) =>
           match @core.U256::from_be_bytes(raw) {
             Ok(u) => {
@@ -928,7 +953,14 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       if digest32.length() != 32 || order_be32.length() != 32 {
         return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
       }
-      let x_octets = match self.slots.get(secret_handle) {
+      if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+        @proof_kernels.rfc6979_retry_exhausted(
+          retry_idx.reinterpret_as_int(),
+          MAX_RFC6979_RETRIES,
+        ) {
+        return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+      }
+      let x_octets = match self.slots.get(mock_slot_token(secret_handle)) {
         Some(b) => b
         None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
       }
@@ -953,7 +985,7 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
           self.next_handle = self.next_handle + 1UL
           self.slots.set(kh, k_bytes)
           self.derive_k_count = self.derive_k_count + 1
-          Ok(kh)
+          Ok(mock_wrap_slot(secret_handle.curve(), kh, kh))
         }
         Err(e) => Err(e)
       }
@@ -1066,7 +1098,7 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
   mv.fail_next_read = true
   let scratch = FixedArray::make(4, 0UL)
   assert_eq(
-    (v.read_u64_le4)(1UL, scratch),
+    (v.read_u64_le4)(Secp256k1Slot({ raw_token: 1UL, generation: 1UL }), scratch),
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
   assert_eq(mv.alloc_count, 1)
@@ -1436,4 +1468,102 @@ test "gate_3b_error_precedence_and_malformed_detail_non_ok_invariant" {
     MalformedPubkey,
   )
   assert_eq(d_sanitized.code(), @crypto_types.ProtocolErrorCode::InvalidEncoding)
+}
+
+///|
+/// A6/B1 + D9 4-target whitebox verification:
+/// - Unified canonical inclusive RFC 6979 retry fence (`0 <= retry_idx <= MAX_RFC6979_RETRIES == 16`)
+///   wired via `@proof_kernels` accepts `MAX` (16) and rejects `MAX + 1` (17) identically across
+///   `derive_k_secp256k1`, `derive_k_p256`, `derive_nonce_lease_*`, and `MockGuardedVault`.
+/// - `VolatileVerifierSigner` verifies ECDSA, CIP-49, Schnorr, and `ecrecover` across all 4 targets
+///   while exposing ZERO `sign_*` methods at compile time.
+test "A6/B1/D9 4-target: unified inclusive retry fence at MAX and MAX+1, VolatileVerifierSigner, and trace sink hook" {
+  assert_eq(MAX_RFC6979_RETRIES, @proof_kernels.RFC6979_CANONICAL_MAX_RETRIES)
+  assert_true(@proof_kernels.rfc6979_retry_allowed(0, MAX_RFC6979_RETRIES))
+  assert_true(
+    @proof_kernels.rfc6979_retry_allowed(
+      MAX_RFC6979_RETRIES,
+      MAX_RFC6979_RETRIES,
+    ),
+  )
+  assert_false(
+    @proof_kernels.rfc6979_retry_allowed(
+      MAX_RFC6979_RETRIES + 1,
+      MAX_RFC6979_RETRIES,
+    ),
+  )
+  assert_false(
+    @proof_kernels.rfc6979_retry_exhausted(
+      MAX_RFC6979_RETRIES,
+      MAX_RFC6979_RETRIES,
+    ),
+  )
+  assert_true(
+    @proof_kernels.rfc6979_retry_exhausted(
+      MAX_RFC6979_RETRIES + 1,
+      MAX_RFC6979_RETRIES,
+    ),
+  )
+
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    @core.U256::from_u64(42UL).to_be_bytes(),
+  ).unwrap()
+  let d_p2 = @field.SecretScalarP256::from_be_bytes(
+    @core.U256::from_u64(42UL).to_be_bytes(),
+  ).unwrap()
+  let dig = @codec.sha256_digest(b"a6-b1-retry-boundary-probe")
+
+  // Inclusive boundary: retry_idx == MAX (16) ALLOWED; retry_idx == MAX + 1 (17) REJECTED!
+  assert_true(derive_k_secp256k1(d_k1, dig, retry_idx=MAX_RFC6979_RETRIES) is Ok(_))
+  assert_true(derive_k_p256(d_p2, dig, retry_idx=MAX_RFC6979_RETRIES) is Ok(_))
+  assert_true(
+    derive_nonce_lease_secp256k1(d_k1, dig, retry_idx=MAX_RFC6979_RETRIES)
+      is Ok(_),
+  )
+  assert_true(
+    derive_nonce_lease_p256(d_p2, dig, retry_idx=MAX_RFC6979_RETRIES) is Ok(_),
+  )
+
+  assert_eq(
+    derive_k_secp256k1(d_k1, dig, retry_idx=MAX_RFC6979_RETRIES + 1).map(fn(_) { () }),
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+  )
+  assert_eq(
+    derive_k_p256(d_p2, dig, retry_idx=MAX_RFC6979_RETRIES + 1).map(fn(_) { () }),
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+  )
+  assert_eq(
+    derive_k_secp256k1(d_k1, dig, retry_idx=-1).map(fn(_) { () }),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    derive_k_p256(d_p2, dig, retry_idx=-1).map(fn(_) { () }),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+
+  // VolatileVerifierSigner verifies cleanly across all 4 targets
+  let v = VolatileVerifierSigner::new()
+  assert_false(v.capability().sign_supported)
+  assert_true(v.capability().verify_supported)
+  let v0 = frozen_secp256k1_vectors()[0]
+  assert_true(
+    v.verify_cip49(
+      must_hex(v0.pub_comp_hex),
+      must_hex(v0.sha256_hex),
+      must_hex(v0.r_hex + v0.s_low_hex),
+    ).is_valid(),
+  )
+  assert_true(
+    v.verify_schnorr(
+      must_hex("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+      Bytes::make(32, b'\x00'),
+      must_hex(
+        "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+      ),
+    ).is_valid(),
+  )
+  let seed = journal_seed_32()
+  let vol = EcdsaCustodySigner::new(compile_time_target_arch(), seed).unwrap()
+  vol.set_test_trace_sink(None)
+  vol.close()
 }

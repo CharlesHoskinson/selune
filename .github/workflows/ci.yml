@@ -344,7 +344,50 @@ jobs:
       - name: DST conformance and 1000-schedule campaign
         run: ./bin/selune sim conformance && ./bin/selune sim dst 1000
 
+      - name: Resolve trusted append-only baseline
+        id: wiki_base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "${EVENT:?}" in
+            pull_request)
+              base="${PR_BASE:-}"
+              ;;
+            push)
+              base="${PUSH_BEFORE:-}"
+              ;;
+            workflow_dispatch)
+              base="$(git rev-parse --verify --end-of-options 'HEAD^1^{commit}')"
+              ;;
+            *)
+              echo "Unsupported event '${EVENT}' for trusted append-only baseline" >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${base}" ] || [ "${base}" = "0000000000000000000000000000000000000000" ]; then
+            echo "Missing or all-zero trusted baseline SHA for event '${EVENT}'" >&2
+            exit 1
+          fi
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --no-tags --unshallow origin
+          fi
+          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch --no-tags origin "${base}"
+          base_sha="$(git rev-parse --verify --end-of-options "${base}^{commit}")"
+          head_sha="$(git rev-parse --verify --end-of-options 'HEAD^{commit}')"
+          if [ "${base_sha}" = "${head_sha}" ]; then
+            echo "Vacuous baseline: resolved base ${base_sha} equals HEAD" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "${base_sha}" "${head_sha}"
+          echo "sha=${base_sha}" >> "${GITHUB_OUTPUT:?}"
+
       - name: Wiki and SIM memory lint
+        env:
+          SELUNE_WIKI_BASELINE_REF: ${{ steps.wiki_base.outputs.sha }}
+          SELUNE_WIKI_REQUIRE_BASELINE: "1"
         run: ./bin/selune wiki lint && ./bin/selune wiki sim lint
 
       - name: Site and SelûneCraft verification

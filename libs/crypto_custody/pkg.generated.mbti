@@ -81,6 +81,7 @@ pub fn CustodyJournal::checkpoint_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CustodyJournal::clone_snapshot(Self) -> Self
 pub fn CustodyJournal::compact(Self, max_settled_nonces? : Int32) -> CompactionSummary
 pub fn CustodyJournal::compaction_count(Self) -> Int32
+pub fn CustodyJournal::current_holder_epoch(Self) -> Int64
 pub fn CustodyJournal::entries(Self) -> Array[JournalRecord]
 pub fn CustodyJournal::entry_count(Self) -> Int32
 pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
@@ -90,6 +91,7 @@ pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
 pub fn CustodyJournal::import_framed_bytes(Bytes, Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
 pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
 pub fn CustodyJournal::is_physical_key_revoked(Self, String) -> Bool
+pub fn CustodyJournal::issue_reconciliation_credential(Self, String) -> ReconciliationCredential raise CustodyError
 pub fn CustodyJournal::key_bindings(Self) -> Array[PersistedKeyBinding]
 pub fn CustodyJournal::key_metas(Self) -> Array[PersistedKeyMeta]
 pub fn CustodyJournal::lineage_id(Self) -> String
@@ -104,6 +106,7 @@ pub fn CustodyJournal::mark_unresolved(Self, String, String) -> JournalRecord ra
 pub fn CustodyJournal::new_with_seed(Bytes) -> Self raise CustodyError
 pub fn CustodyJournal::promote_pending_to_unresolved(Self) -> Int32
 pub fn CustodyJournal::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority) -> JournalRecord raise CustodyError
+pub fn CustodyJournal::record_holder_transfer(Self, Int64) -> HolderTransferRecord raise CustodyError
 pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.NonceIdentity?, String, Int64, String) -> Unit raise CustodyError
 pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
 pub fn CustodyJournal::reserved_nonces(Self) -> Array[ReservedNonceRecord]
@@ -181,6 +184,13 @@ pub fn FileJournalSink::read_external_anchor(Self) -> Result[ExternalRollbackAnc
 pub impl DurableJournalSink for FileJournalSink
 
 #derive(Eq, @debug.Debug)
+pub struct HolderTransferRecord {
+  // private fields
+}
+pub fn HolderTransferRecord::holder_epoch(Self) -> Int64
+pub fn HolderTransferRecord::lineage_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HsmSigningCapability {
   token_label : String
   slot_id : Int32
@@ -252,6 +262,7 @@ pub fn KeyProvider::export_journal_snapshot(Self) -> Bytes
 pub fn KeyProvider::export_journal_snapshot_text(Self) -> String
 pub fn KeyProvider::import_journal_snapshot(String, String, ProviderBackendKind, Bytes, &DurableJournalSink, auth_seed? : Bytes?) -> Self raise CustodyError
 pub fn KeyProvider::import_key_material(Self, ProviderImportAuthority, KeyImportEnvelope) -> KeyHandle raise CustodyError
+pub fn KeyProvider::issue_reconciliation_credential(Self, String) -> ReconciliationCredential raise CustodyError
 pub fn KeyProvider::journal_lineage_id(Self) -> String
 pub fn KeyProvider::journal_seq(Self) -> Int64
 pub fn KeyProvider::journal_sequence_u64(Self) -> UInt64
@@ -261,6 +272,7 @@ pub fn KeyProvider::new_software(String, String, &DurableJournalSink, auth_seed?
 pub fn KeyProvider::physical_key_id(Self, KeyHandle) -> String raise CustodyError
 pub fn KeyProvider::provider_id(Self) -> String
 pub fn KeyProvider::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority, scheduler? : IsolatedCapacityScheduler?) -> JournalRecord raise CustodyError
+pub fn KeyProvider::record_holder_transfer(Self, Int64) -> HolderTransferRecord raise CustodyError
 pub fn KeyProvider::request_export(Self, KeyHandle) -> Bytes raise CustodyError
 pub fn KeyProvider::revoke_key(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::rotate_key(Self, KeyHandle, Bytes) -> KeyHandle raise CustodyError
@@ -378,11 +390,21 @@ pub(all) struct ReconciliationAttribution {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ReconciliationAuthority {
-  operator_id : String
-  fresh_recall_epoch : Int64
-  reason : String
+pub struct ReconciliationAuthority {
+  // private fields
 }
+pub fn ReconciliationAuthority::fresh_recall_epoch(Self) -> Int64
+pub fn ReconciliationAuthority::lineage_id(Self) -> String
+pub fn ReconciliationAuthority::operator_id(Self) -> String
+pub fn ReconciliationAuthority::reason(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ReconciliationCredential {
+  // private fields
+}
+pub fn ReconciliationCredential::authorize_reconciliation(Self, HolderTransferRecord, String) -> ReconciliationAuthority raise CustodyError
+pub fn ReconciliationCredential::lineage_id(Self) -> String
+pub fn ReconciliationCredential::operator_id(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReconciliationDecision {

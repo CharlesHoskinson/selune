@@ -55,8 +55,10 @@ fn write_wiki_index_file(
 fn compute_wiki_lint(
   wiki_root : String,
   write_index : Bool,
+  baseline? : BaselineConfig = default_baseline_config(),
 ) -> Result[(@core.WikiLintReport, (Int, Int, Int, Int), Int, Int), String] {
   let repo_root = @core.path_dirname(wiki_root)
+  let base_res = resolve_git_baseline(wiki_root, baseline)
   let wiki_dir = @core.path_join(wiki_root, "wiki")
   if !fs_is_dir(wiki_dir) {
     return Err("wiki directory not found: " + wiki_dir)
@@ -73,9 +75,27 @@ fn compute_wiki_lint(
     Some(t) => t
     None => return Err("wiki/index.md not found in " + wiki_root)
   }
-  let log_text = match fs_read_string_opt(@core.path_join(wiki_dir, "log.md")) {
+  let log_path = @core.path_join(wiki_dir, "log.md")
+  let log_text = match fs_read_string_opt(log_path) {
     Some(t) => t
-    None => return Err("wiki/log.md not found in " + wiki_root)
+    None =>
+      match base_res {
+        Resolved(git_root, base_sha) =>
+          match git_rel_path(log_path, git_root) {
+            Some(log_rel) =>
+              match git_read_blob_checked(git_root, base_sha, log_rel) {
+                BlobContent(_) =>
+                  return Err(
+                    "log.md: append-only violation: wiki/log.md deleted or missing from candidate (present in baseline " +
+                    base_sha +
+                    ")",
+                  )
+                _ => return Err("wiki/log.md not found in " + wiki_root)
+              }
+            None => return Err("wiki/log.md not found in " + wiki_root)
+          }
+        _ => return Err("wiki/log.md not found in " + wiki_root)
+      }
   }
 
   let valid : Map[String, Bool] = Map([])
@@ -451,21 +471,55 @@ fn compute_wiki_lint(
     }
   }
 
-  // Rolling log check (strict monotonic order + Git HEAD append-only prefix check)
+  // Rolling log check (strict monotonic order + trusted git baseline append-only prefix check)
   let (log_problems, log_entries, newest) = @core.check_log(log_text)
   for p in log_problems {
     report.log_format.push(p)
   }
-  if fs_exists(@core.path_join(repo_root, ".git")) {
-    let log_rel = repo_rel(@core.path_join(wiki_dir, "log.md"), repo_root)
-    let (git_rc, head_log, _) = run_capture(
-      ["git", "show", "HEAD:" + log_rel],
-      repo_root,
-    )
-    if git_rc == 0 {
-      match @core.check_log_append_only(head_log, log_text) {
-        Some(err) => report.log_format.push(err)
-        None => ()
+  match base_res {
+    Failed(msg) => report.log_format.push("baseline: " + msg)
+    LocalSkip(Some(w)) => report.baseline_warnings.push(w)
+    LocalSkip(None) => ()
+    Resolved(git_root, base_sha) => {
+      report.baseline_sha = base_sha
+      match git_rel_path(log_path, git_root) {
+        None =>
+          if baseline.require_baseline {
+            report.log_format.push(
+              "log.md: baseline error: cannot compute git-relative path for '" +
+              log_path +
+              "' under '" +
+              git_root +
+              "'",
+            )
+          } else {
+            report.baseline_warnings.push(
+              "log.md: cannot compute git-relative path under '" +
+              git_root +
+              "'",
+            )
+          }
+        Some(log_rel) =>
+          match git_read_blob_checked(git_root, base_sha, log_rel) {
+            BlobContent(base_log) =>
+              match @core.check_log_append_only(base_log, log_text) {
+                Some(err) => report.log_format.push(err)
+                None => ()
+              }
+            AbsentInTree => ()
+            InvalidEntryType(msg) =>
+              if baseline.require_baseline {
+                report.log_format.push("log.md: baseline error: " + msg)
+              } else {
+                report.baseline_warnings.push("log.md: " + msg)
+              }
+            GitReadError(msg) =>
+              if baseline.require_baseline {
+                report.log_format.push("log.md: baseline read error: " + msg)
+              } else {
+                report.baseline_warnings.push("log.md: " + msg)
+              }
+          }
       }
     }
   }
@@ -516,9 +570,15 @@ fn compute_wiki_lint(
     }
   }
 
-  // Embedded SIM lint when sim/ exists
-  if fs_is_dir(sim_dir(wiki_root)) {
-    let sim_rep = compute_sim_lint(wiki_root, 7, None)
+  // Embedded SIM lint when sim/ exists, or when a trusted baseline must be checked for deleted SIM files
+  let check_sim = fs_is_dir(sim_dir(wiki_root)) ||
+    baseline.require_baseline ||
+    (match base_res {
+      Resolved(_, _) => true
+      _ => false
+    })
+  if check_sim {
+    let sim_rep = compute_sim_lint(wiki_root, 7, None, baseline~)
     for f in sim_rep.failures {
       report.sim.push(f)
     }
@@ -528,8 +588,13 @@ fn compute_wiki_lint(
 }
 
 ///|
-fn run_lint(wiki_root : String, write_index : Bool, as_json : Bool) -> Int {
-  match compute_wiki_lint(wiki_root, write_index) {
+fn run_lint(
+  wiki_root : String,
+  write_index : Bool,
+  as_json : Bool,
+  baseline? : BaselineConfig = default_baseline_config(),
+) -> Int {
+  match compute_wiki_lint(wiki_root, write_index, baseline~) {
     Err(msg) => {
       host_eprintln("wiki-tool lint: " + msg)
       1

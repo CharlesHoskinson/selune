@@ -89,79 +89,88 @@ fn load_sim_audits(wiki_root : String) -> Array[(String, String)] {
 }
 
 ///|
-fn current_dt_or(override_iso : String?) -> @core.SimDateTime {
+fn current_instant_or(override_iso : String?) -> Result[@core.SimInstant, String] {
   match override_iso {
     Some(s) =>
-      match @core.parse_iso_dt(s) {
-        Some(dt) => dt
+      match @core.parse_iso_instant(s) {
+        Some(inst) => Ok(inst)
         None =>
-          match @core.parse_iso_dt(host_now_local()) {
-            Some(dt) => dt
-            None => { year: 1970, month: 1, day: 1, hour: 0, minute: 0 }
-          }
+          Err(
+            "bad time '" +
+            @core.trim(s) +
+            "': use ISO-8601 UTC/offset timestamp (for example YYYY-MM-DDTHH:MM:SSZ)",
+          )
       }
-    None =>
-      match @core.parse_iso_dt(host_now_local()) {
-        Some(dt) => dt
-        None => { year: 1970, month: 1, day: 1, hour: 0, minute: 0 }
+    None => {
+      let now_raw = host_now_utc()
+      match @core.parse_iso_instant(now_raw) {
+        Some(inst) => Ok(inst)
+        None => Err("host UTC clock returned unparseable time '" + now_raw + "'")
       }
+    }
   }
 }
 
 ///|
-/// Validate a caller-supplied timestamp against wall-clock `now` (S4):
+/// Validate a caller-supplied timestamp against wall-clock `now` (S4) using full-precision
+/// UTC instants (including fractional seconds and numeric timezone offsets):
 /// - Rejects any timestamp strictly in the future (`> now`).
 /// - Allows a past timestamp (`< now`) ONLY when `--backfilled` is explicitly passed.
-/// Returns `(effective_ts, effective_epoch_sec, written_at, is_backfilled)`.
+/// - Canonicalizes the returned timestamp to full-precision UTC (`YYYY-MM-DDTHH:MM:SS[.fff...]Z`).
+/// Returns `(canonical_utc_ts, effective_instant, written_at_utc, is_backfilled)`.
 fn validate_caller_ts(
   raw_opt : String?,
   backfilled : Bool,
   now_override : String?,
-) -> Result[(String, Int64, String, Bool), String] {
-  let now_dt = current_dt_or(now_override)
-  let written_at = now_dt.format()
-  let now_sec = now_dt.to_epoch_seconds()
+) -> Result[(String, @core.SimInstant, String, Bool), String] {
+  let now_inst = match current_instant_or(now_override) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  let written_at = now_inst.format_utc_canonical()
   match raw_opt {
-    None => Ok((written_at, now_sec, written_at, backfilled))
+    None => Ok((written_at, now_inst, written_at, backfilled))
     Some(raw) =>
-      match (@core.norm_ts(raw), @core.parse_iso_epoch_sec(raw)) {
-        (Ok(ts), Some(ts_sec)) => {
-          if ts_sec > now_sec {
+      match @core.norm_iso_instant(raw) {
+        Ok((ts_canon, ts_inst)) => {
+          let cmp = @core.compare_iso_instants(ts_inst, now_inst)
+          if cmp > 0 {
             return Err(
               "timestamp '" +
-              ts +
+              ts_canon +
               "' is in the future (now is " +
               written_at +
               "): future timestamps are forbidden",
             )
           }
-          if ts_sec < now_sec && !backfilled {
+          if cmp < 0 && !backfilled {
             return Err(
               "past timestamp '" +
-              ts +
+              ts_canon +
               "' requires --backfilled (wall-clock now is " +
               written_at +
               ")",
             )
           }
-          Ok((ts, ts_sec, written_at, backfilled || ts_sec < now_sec))
+          Ok((ts_canon, ts_inst, written_at, backfilled || cmp < 0))
         }
-        (Err(msg), _) => Err(msg)
-        _ => Err("bad timestamp '" + raw + "'")
+        Err(msg) => Err(msg)
       }
   }
 }
 
 ///|
 fn git_short_head(repo_root : String) -> String {
-  if !fs_exists(@core.path_join(repo_root, ".git")) {
-    return ""
-  }
-  let (rc, out, _) = run_git(repo_root, ["rev-parse", "--short", "HEAD"])
-  if rc == 0 {
-    @core.trim(out)
-  } else {
-    ""
+  match git_toplevel_opt(repo_root) {
+    None => ""
+    Some(groot) => {
+      let (rc, out, _) = run_git(groot, ["rev-parse", "--short", "HEAD"])
+      if rc == 0 {
+        @core.trim(out)
+      } else {
+        ""
+      }
+    }
   }
 }
 
@@ -288,23 +297,134 @@ fn compute_sim_lint(
   wiki_root : String,
   max_days : Int,
   today_override : String?,
+  baseline? : BaselineConfig = default_baseline_config(),
 ) -> @core.SimLintReport {
   let fails : Array[String] = []
   let warns : Array[String] = []
   let mut backfilled_obs_count = 0
   let d = sim_dir(wiki_root)
+
+  // S2 / Issue #4: Resolve trusted append-only git baseline BEFORE checking `sim/`
+  // existence so deleting the entire `sim/` directory or failing baseline resolution
+  // in strict mode fails closed instead of silently returning 0 failures.
+  let mut baseline_sha = ""
+  let baseline_sim_blobs : Map[String, String] = Map([])
+  match resolve_git_baseline(wiki_root, baseline) {
+    Failed(msg) => fails.push("sim baseline: " + msg)
+    LocalSkip(Some(w)) => warns.push("sim baseline: " + w)
+    LocalSkip(None) => ()
+    Resolved(git_root, base_sha) => {
+      baseline_sha = base_sha
+      match git_rel_path(d, git_root) {
+        None =>
+          if baseline.require_baseline {
+            fails.push(
+              "sim baseline: cannot compute git-relative path for '" +
+              d +
+              "' under '" +
+              git_root +
+              "'",
+            )
+          } else {
+            warns.push(
+              "sim baseline: cannot compute git-relative path for '" + d + "'",
+            )
+          }
+        Some(sim_rel_dir) =>
+          match git_list_tree_entries(git_root, base_sha, sim_rel_dir) {
+            Err(msg) =>
+              if baseline.require_baseline {
+                fails.push("sim baseline: " + msg)
+              } else {
+                warns.push("sim baseline: " + msg)
+              }
+            Ok(tree_entries) => {
+              let prefix = sim_rel_dir + "/"
+              for item in tree_entries {
+                let (mode, typ, oid, path) = item
+                if !path.has_prefix(prefix) {
+                  continue
+                }
+                let sub = @core.slice(path, prefix.length(), path.length())
+                // Only direct `sim/<id>.md` entries (exclude `observations/*` and non-.md files)
+                if @core.index_of(sub, "/", 0) >= 0 || !sub.has_suffix(".md") {
+                  continue
+                }
+                if typ != "blob" || (mode != "100644" && mode != "100755") {
+                  let msg = "sim/" +
+                    sub +
+                    ": baseline entry at " +
+                    base_sha +
+                    " has non-regular mode/type '" +
+                    mode +
+                    " " +
+                    typ +
+                    "'"
+                  if baseline.require_baseline {
+                    fails.push(msg)
+                  } else {
+                    warns.push(msg)
+                  }
+                  continue
+                }
+                let (crc, content, cerr) = run_git(git_root, [
+                  "cat-file", "blob", oid,
+                ])
+                if crc != 0 {
+                  let msg = "sim/" +
+                    sub +
+                    ": git cat-file blob failed for " +
+                    oid +
+                    ": " +
+                    @core.one_line(cerr)
+                  if baseline.require_baseline {
+                    fails.push(msg)
+                  } else {
+                    warns.push(msg)
+                  }
+                } else {
+                  baseline_sim_blobs[sub] = content
+                }
+              }
+            }
+          }
+      }
+    }
+  }
+
   if !fs_is_dir(d) {
+    let base_names : Array[String] = []
+    for fname, _ in baseline_sim_blobs {
+      base_names.push(fname)
+    }
+    @core.sort_strings_lex(base_names)
+    for fname in base_names {
+      fails.push(
+        "sim/" +
+        fname +
+        ": append-only history violation: protected SIM entry deleted from candidate (sim/ directory missing; present in baseline " +
+        baseline_sha +
+        ")",
+      )
+    }
     return {
       entries_count: 0,
       failures: fails,
       warnings: warns,
       backfilled_observations: 0,
+      baseline_sha,
     }
   }
   let repo_root = @core.path_dirname(wiki_root)
-  let has_git = fs_exists(@core.path_join(repo_root, ".git"))
   let es = load_sim_entries(wiki_root)
-  let today = current_dt_or(today_override)
+  let today_inst : @core.SimInstant = match current_instant_or(today_override) {
+    Ok(inst) => inst
+    Err(msg) => {
+      fails.push("sim lint: " + msg)
+      { epoch_sec: 0L, fraction: "" }
+    }
+  }
+  let today = today_inst.to_minute_floor()
   let closed = load_sim_audits(wiki_root)
   let closed_map : Map[String, String] = Map([])
   for pair in closed {
@@ -313,8 +433,14 @@ fn compute_sim_lint(
 
   let seen_causes : Map[String, String] = Map([])
   let ids : Map[String, Bool] = Map([])
+  let cand_by_filename : Map[String, Bool] = Map([])
+  let alias_target_entry : Map[String, @core.SimEntry] = Map([])
   for e in es {
     ids[e.id()] = true
+    cand_by_filename[e.filename] = true
+    for al in e.aliases() {
+      alias_target_entry[al] = e
+    }
   }
 
   let reg_path = @core.path_join(d, "metrics.json")
@@ -440,19 +566,15 @@ fn compute_sim_lint(
             fails.push(rel + ":" + lno + ": absolute home path (write ~/)")
           }
         }
-        // S2: Enforce Git HEAD append-only history on committed observed:/recheck: lines.
-        if has_git {
-          let git_rel = repo_rel(full_path, repo_root)
-          let (git_rc, head_txt, _) = run_git(repo_root, [
-            "show",
-            "HEAD:" + git_rel,
-          ])
-          if git_rc == 0 && head_txt.length() > 0 {
-            head_text_opt = Some(head_txt)
-            for v in @core.check_sim_history_append_only(head_txt, text, rel) {
+        // S2 / Issue #4: Enforce append-only history against trusted baseline snapshot.
+        match baseline_sim_blobs.get(e.filename) {
+          Some(base_txt) => {
+            head_text_opt = Some(base_txt)
+            for v in @core.check_sim_history_append_only(base_txt, text, rel) {
               fails.push(v)
             }
           }
+          None => ()
         }
       }
       None => ()
@@ -605,15 +727,26 @@ fn compute_sim_lint(
         }
       }
 
+      // Issue #4 (4.3): Enforce at most one `observed:` field per attempt (even without a git baseline).
+      let obs_fields = x.all("observed")
+      if obs_fields.length() > 1 {
+        fails.push(
+          tag +
+          ": duplicate observed: field (" +
+          obs_fields.length().to_string() +
+          " found; at most one observed: line per attempt is allowed; append recheck: lines instead)",
+        )
+      }
+
       // S12: Fail any attempt whose `recorded` timestamp is later than its OWN audit close time.
       let rec_raw = x.head_or("recorded", "")
-      let rec_sec_opt = @core.parse_iso_epoch_sec(rec_raw)
+      let rec_inst_opt = @core.parse_iso_instant(rec_raw)
       let own_audit = x.head_or("audit", "")
-      match (closed_map.get(own_audit), rec_sec_opt) {
-        (Some(closed_at), Some(rec_sec)) =>
-          match @core.parse_iso_epoch_sec(closed_at) {
-            Some(closed_sec) =>
-              if rec_sec > closed_sec {
+      match (closed_map.get(own_audit), rec_inst_opt) {
+        (Some(closed_at), Some(rec_inst)) =>
+          match @core.parse_iso_instant(closed_at) {
+            Some(closed_inst) =>
+              if @core.compare_iso_instants(rec_inst, closed_inst) > 0 {
                 let committed_in_head = match head_text_opt {
                   Some(ht) =>
                     @core.index_of(ht, "## A" + x.n.to_string() + " | ", 0) >= 0 &&
@@ -657,14 +790,15 @@ fn compute_sim_lint(
         let rc_trace = x.recheck_expected_streaks(accept_src)
 
         // S4 & S5: Count backfilled observations, reject future timestamps, and
-        // fail whenever any observation precedes the attempt's `recorded` timestamp.
+        // fail whenever any observation precedes the attempt's `recorded` timestamp
+        // (comparing full-precision UTC instants, never floored whole seconds).
         for obs in obs_all {
           if obs.backfilled {
             backfilled_obs_count = backfilled_obs_count + 1
           }
-          match obs.epoch_sec {
-            Some(obs_sec) => {
-              if obs_sec > today.to_epoch_seconds() {
+          match @core.parse_iso_instant(obs.at) {
+            Some(obs_inst) => {
+              if @core.compare_iso_instants(obs_inst, today_inst) > 0 {
                 fails.push(
                   tag +
                   ": " +
@@ -672,13 +806,13 @@ fn compute_sim_lint(
                   " timestamp '" +
                   obs.at +
                   "' is in the future (now is " +
-                  today.format() +
+                  today_inst.format_utc_canonical() +
                   ")",
                 )
               }
-              match rec_sec_opt {
-                Some(r_sec) =>
-                  if obs_sec < r_sec {
+              match rec_inst_opt {
+                Some(r_inst) =>
+                  if @core.compare_iso_instants(obs_inst, r_inst) < 0 {
                     fails.push(
                       tag +
                       ": " +
@@ -824,20 +958,25 @@ fn compute_sim_lint(
           is_last &&
           ev_win.final_verdict == "met" &&
           !@proofs.sim_can_be_fixed(true, ev_win.valid_streak) {
-          match ev_win.last_counted_ts {
-            Some(base_ts) => {
-              let overdue_deadline = base_ts + 2L * ev_win.window_sec
-              if today.to_epoch_seconds() > overdue_deadline {
-                fails.push(
-                  tag +
-                  ": overdue recheck (eligible window " +
-                  ev_win.next_eligible_at +
-                  " passed more than one full window (" +
-                  ev_win.window_label +
-                  ") ago without a recheck; run `wiki-tool sim observe-due`)",
-                )
+          match @core.parse_iso_instant(ev_win.last_counted_at) {
+            Some(base_inst) =>
+              match
+                base_inst
+                .add_seconds(ev_win.window_sec)
+                .bind(fn(mid) { mid.add_seconds(ev_win.window_sec) }) {
+                Some(overdue_inst) =>
+                  if @core.compare_iso_instants(today_inst, overdue_inst) > 0 {
+                    fails.push(
+                      tag +
+                      ": overdue recheck (eligible window " +
+                      ev_win.next_eligible_at +
+                      " passed more than one full window (" +
+                      ev_win.window_label +
+                      ") ago without a recheck; run `wiki-tool sim observe-due`)",
+                    )
+                  }
+                None => ()
               }
-            }
             None => ()
           }
         }
@@ -859,26 +998,38 @@ fn compute_sim_lint(
             legacy_no_owner.push(e.id() + "/A" + x.n.to_string())
           }
         }
-        match x.proposed_due() {
-          None => fails.push(tag + ": bad due time '" + x.get("due") + "'")
-          Some(due) =>
-            if today.to_epoch_minutes() > due.to_epoch_minutes() {
+        let due_raw_s = x.get("due")
+        let due_inst_opt : @core.SimInstant? = if due_raw_s.length() > 0 {
+          @core.parse_iso_instant(due_raw_s)
+        } else {
+          match rec_inst_opt {
+            Some(ri) => ri.add_seconds((@core.sim_due_days * 86400).to_int64())
+            None => None
+          }
+        }
+        match due_inst_opt {
+          None => fails.push(tag + ": bad due time '" + due_raw_s + "'")
+          Some(due_inst) =>
+            if @core.compare_iso_instants(today_inst, due_inst) > 0 {
               let owner_s = if x.get("owner").length() > 0 {
                 x.get("owner")
               } else {
                 "none"
               }
-              let expire = due.add_minutes(
-                (@core.sim_abandon_days * 1440).to_int64(),
-              )
+              let due_disp = due_inst.to_minute_floor().format()
+              let expire_disp = match
+                due_inst.add_seconds((@core.sim_abandon_days * 86400).to_int64()) {
+                Some(ex) => ex.to_minute_floor().format()
+                None => due_disp
+              }
               warns.push(
                 tag +
                 ": proposed, due " +
-                due.format() +
+                due_disp +
                 " passed (owner " +
                 owner_s +
                 "): deploy it, or observe-due closes it as abandoned after " +
-                expire.format(),
+                expire_disp,
               )
             }
         }
@@ -928,7 +1079,13 @@ fn compute_sim_lint(
       for pair in closed {
         let aname = pair.0
         let at = pair.1
-        if aname != x.head_or("audit", "") && @core.lex_compare(at, since) > 0 {
+        let audit_after_since = match
+          (@core.parse_iso_instant(at), @core.parse_iso_instant(since)) {
+          (Some(at_i), Some(since_i)) =>
+            @core.compare_iso_instants(at_i, since_i) > 0
+          _ => @core.lex_compare(at, since) > 0
+        }
+        if aname != x.head_or("audit", "") && audit_after_since {
           fails.push(
             tag +
             ": audit " +
@@ -960,6 +1117,42 @@ fn compute_sim_lint(
           }
         }
       }
+    }
+  }
+
+  // Issue #4 (4.2 / 4-3): Catch protected SIM files present in the trusted baseline tree
+  // that were deleted or renamed in the candidate (unless merged into an alias target that
+  // preserves every committed non-pending observed:/recheck: prefix).
+  let base_sim_names : Array[String] = []
+  for fname, _ in baseline_sim_blobs {
+    base_sim_names.push(fname)
+  }
+  @core.sort_strings_lex(base_sim_names)
+  for fname in base_sim_names {
+    if cand_by_filename.contains(fname) {
+      continue
+    }
+    let base_rel = "sim/" + fname
+    let base_stem = @core.path_stem_md(fname)
+    let base_txt = match baseline_sim_blobs.get(fname) {
+      Some(t) => t
+      None => ""
+    }
+    match alias_target_entry.get(base_stem) {
+      Some(target_e) => {
+        for err in @core.check_merged_sim_history_preserved(
+          base_txt, base_stem, target_e, base_rel,
+        ) {
+          fails.push(err)
+        }
+      }
+      None =>
+        fails.push(
+          base_rel +
+          ": append-only history violation: protected SIM entry deleted from candidate (present in baseline " +
+          baseline_sha +
+          ")",
+        )
     }
   }
 
@@ -1029,12 +1222,18 @@ fn compute_sim_lint(
     failures: fails,
     warnings: warns,
     backfilled_observations: backfilled_obs_count,
+    baseline_sha,
   }
 }
 
 ///|
-fn run_sim_lint(wiki_root : String, max_days : Int, as_json : Bool) -> Int {
-  let rep = compute_sim_lint(wiki_root, max_days, None)
+fn run_sim_lint(
+  wiki_root : String,
+  max_days : Int,
+  as_json : Bool,
+  baseline? : BaselineConfig = default_baseline_config(),
+) -> Int {
+  let rep = compute_sim_lint(wiki_root, max_days, None, baseline~)
   if as_json {
     println(rep.to_json().stringify(indent=2))
   } else {
@@ -1058,7 +1257,11 @@ fn run_sim_collect(
 ) -> Int {
   let repo_root = @core.path_dirname(wiki_root)
   let win = resolve_collect_window(repo_root, since_opt, until_opt)
-  let now_stamp = host_now_local()
+  if win.insufficient_coverage {
+    host_eprintln("sim collect: nocover: " + win.coverage_reason)
+    return 5
+  }
+  let now_stamp = host_now_utc()
   match metric_opt {
     Some(name) =>
       match collect_builtin_metric_windowed(repo_root, name, win) {
@@ -1645,7 +1848,7 @@ fn run_sim_new(
   ignore(host_mkdir_p(sim_dir(wiki_root)))
   let opened_date = match opened {
     Some(d) => d
-    None => @core.slice(host_now_local(), 0, 10)
+    None => @core.slice(host_now_utc(), 0, 10)
   }
   let meta : Map[String, String] = Map([])
   meta["id"] = id
@@ -1756,7 +1959,7 @@ fn run_sim_attempt(
     Ok(_) => ()
   }
   // S4: Reject future --recorded and require --backfilled for past timestamps
-  let (recorded, _rec_sec, written_at, is_backfilled) = match
+  let (recorded, rec_inst, written_at, is_backfilled) = match
     validate_caller_ts(recorded_raw, backfilled, now_override) {
     Ok(v) => v
     Err(msg) => {
@@ -1834,17 +2037,16 @@ fn run_sim_attempt(
     }
     let due = match due_raw {
       Some(d) =>
-        match @core.norm_ts(d) {
-          Ok(ts) => ts
+        match @core.norm_iso_instant(d) {
+          Ok((ts, _)) => ts
           Err(msg) => {
             host_eprintln("sim: " + msg)
             return 2
           }
         }
       None =>
-        match @core.parse_iso_dt(recorded) {
-          Some(dt) =>
-            dt.add_minutes((@core.sim_due_days * 1440).to_int64()).format()
+        match rec_inst.add_seconds((@core.sim_due_days * 86400).to_int64()) {
+          Some(di) => di.format_utc_canonical()
           None => recorded
         }
     }
@@ -2012,7 +2214,7 @@ fn run_sim_deploy(
       }
     None => ()
   }
-  let (at, _at_sec, written_at, is_bf) = match
+  let (at, _at_inst, written_at, is_bf) = match
     validate_caller_ts(at_raw, backfilled, now_override) {
     Ok(v) => v
     Err(msg) => {
@@ -2138,8 +2340,8 @@ fn run_sim_observe(
     host_eprintln("sim: observation and source must never reference held_out_tests/")
     return 2
   }
-  // S4: Validate timestamp against wall-clock `now`
-  let (at, at_sec, written_at, is_bf) = match
+  // S4: Validate timestamp against wall-clock `now` and canonicalize to full-precision UTC
+  let (at, at_inst, written_at, is_bf) = match
     validate_caller_ts(at_raw, backfilled, now_override) {
     Ok(v) => v
     Err(msg) => {
@@ -2147,10 +2349,10 @@ fn run_sim_observe(
       return 2
     }
   }
-  // S5: Observation cannot precede recorded timestamp
-  match @core.parse_iso_epoch_sec(x.head_or("recorded", "")) {
-    Some(rec_sec) =>
-      if at_sec < rec_sec {
+  // S5: Observation cannot precede recorded timestamp (full-precision UTC comparison)
+  match @core.parse_iso_instant(x.head_or("recorded", "")) {
+    Some(rec_inst) =>
+      if @core.compare_iso_instants(at_inst, rec_inst) < 0 {
         host_eprintln(
           "sim: observation timestamp '" +
           at +
@@ -2178,30 +2380,35 @@ fn run_sim_observe(
       )
       return 3
     }
-    if fs_exists(@core.path_join(repo_root, ".git")) {
-      let (crc, _, _) = run_git(repo_root, [
-        "cat-file",
-        "-e",
-        pred_commit + "^{commit}",
-      ])
-      let git_rel = repo_rel(
-        @core.path_join(sim_dir(wiki_root), e.filename),
-        repo_root,
-      )
-      let (hrc, head_txt, _) = run_git(repo_root, ["show", "HEAD:" + git_rel])
-      let pred_in_head = hrc == 0 &&
-        @core.index_of(head_txt, "## A" + n.to_string() + " | ", 0) >= 0 &&
-        @core.index_of(head_txt, "- predict:", 0) >= 0
-      if crc != 0 || !pred_in_head {
-        host_eprintln(
-          "sim: " +
-          e.id() +
-          " A" +
-          n.to_string() +
-          " prediction is not committed in git HEAD (commit prediction first, or pass --backfilled / --allow-uncommitted)",
-        )
-        return 3
+    match git_toplevel_opt(wiki_root) {
+      Some(groot) => {
+        let (crc, _, _) = run_git(groot, [
+          "cat-file",
+          "-e",
+          pred_commit + "^{commit}",
+        ])
+        let git_rel = match
+          git_rel_path(@core.path_join(sim_dir(wiki_root), e.filename), groot) {
+          Some(r) => r
+          None =>
+            repo_rel(@core.path_join(sim_dir(wiki_root), e.filename), repo_root)
+        }
+        let (hrc, head_txt, _) = run_git(groot, ["show", "HEAD:" + git_rel])
+        let pred_in_head = hrc == 0 &&
+          @core.index_of(head_txt, "## A" + n.to_string() + " | ", 0) >= 0 &&
+          @core.index_of(head_txt, "- predict:", 0) >= 0
+        if crc != 0 || !pred_in_head {
+          host_eprintln(
+            "sim: " +
+            e.id() +
+            " A" +
+            n.to_string() +
+            " prediction is not committed in git HEAD (commit prediction first, or pass --backfilled / --allow-uncommitted)",
+          )
+          return 3
+        }
       }
+      None => ()
     }
   } else if allow_uncommitted {
     used_uncommitted_bypass = true
@@ -2305,6 +2512,9 @@ fn run_collector_for_metric(
   // Prefer pure MoonBit in-process window-scoped collection when collector invokes wiki-tool for a builtin metric.
   if argv.length() > 0 && @core.index_of(argv[0], "wiki-tool", 0) >= 0 {
     let win = resolve_collect_window(repo_root, Some(since), Some(until))
+    if win.insufficient_coverage {
+      return ("nocover", win.coverage_reason)
+    }
     match collect_builtin_metric_windowed(repo_root, metric, win) {
       Some(v) => return ("ok", v.to_string())
       None => ()
@@ -2368,10 +2578,24 @@ fn run_collector_for_metric(
 fn measure_attempt_collectors(
   x : @core.SimAttempt,
   reg : Map[String, @core.MetricSpec],
-  start : @core.SimDateTime,
-  end : @core.SimDateTime,
+  start : @core.SimInstant,
+  end : @core.SimInstant,
   repo_root : String,
 ) -> (String, Array[String], String, String) {
+  if @core.compare_iso_instants(end, start) < 0 {
+    return (
+      "nocover",
+      [],
+      "window end '" +
+      end.format_utc_canonical() +
+      "' precedes start '" +
+      start.format_utc_canonical() +
+      "'",
+      "",
+    )
+  }
+  let since_utc = start.format_utc_canonical()
+  let until_utc = end.format_utc_canonical()
   let preds = x.all("predict")
   let scalar_metrics : Array[String] = []
   for p in preds {
@@ -2429,8 +2653,8 @@ fn measure_attempt_collectors(
             let (kind, out) = run_collector_for_metric(
               metric,
               argv,
-              start.format(),
-              end.format(),
+              since_utc,
+              until_utc,
               repo_root,
             )
             if kind != "ok" {
@@ -2457,8 +2681,14 @@ fn run_sim_observe_due(
   now_override : String?,
   dry_run : Bool,
 ) -> Int {
-  let now = current_dt_or(now_override)
-  let stamp = now.format()
+  let now_inst = match current_instant_or(now_override) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
+  let stamp = now_inst.format_utc_canonical()
   let repo_root = @core.path_dirname(wiki_root)
   let reg_path = @core.path_join(sim_dir(wiki_root), "metrics.json")
   let reg : Map[String, @core.MetricSpec] = match fs_read_string_opt(reg_path) {
@@ -2501,17 +2731,31 @@ fn run_sim_observe_due(
       let tag = e.id() + " A" + x.n.to_string()
       let state = x.head_or("state", "deployed")
       if state == "proposed" {
-        match x.proposed_due() {
-          Some(due) => {
-            let abandon_at = due.add_minutes(
-              (@core.sim_abandon_days * 1440).to_int64(),
+        let due_raw_s = x.get("due")
+        let due_inst_opt : @core.SimInstant? = if due_raw_s.length() > 0 {
+          @core.parse_iso_instant(due_raw_s)
+        } else {
+          match @core.parse_iso_instant(x.head_or("recorded", "")) {
+            Some(ri) => ri.add_seconds((@core.sim_due_days * 86400).to_int64())
+            None => None
+          }
+        }
+        match due_inst_opt {
+          Some(due_inst) => {
+            let due_disp = due_inst.to_minute_floor().format()
+            let abandon_opt = due_inst.add_seconds(
+              (@core.sim_abandon_days * 86400).to_int64(),
             )
             let owner_s = if x.get("owner").length() > 0 {
               x.get("owner")
             } else {
               "no owner"
             }
-            if now.to_epoch_minutes() > abandon_at.to_epoch_minutes() {
+            let is_abandoned = match abandon_opt {
+              Some(ab_inst) => @core.compare_iso_instants(now_inst, ab_inst) > 0
+              None => false
+            }
+            if is_abandoned {
               c_abandoned = c_abandoned + 1
               x.head["state"] = "abandoned"
               x.set(
@@ -2520,22 +2764,22 @@ fn run_sim_observe_due(
                 " | abandoned | no-value | proposed and not deployed by due+" +
                 @core.sim_abandon_days.to_string() +
                 "d (due " +
-                due.format() +
+                due_disp +
                 ", owner " +
                 owner_s +
                 ") | src llm-wiki/tools/wiki-tool sim observe-due",
               )
               report.push(
-                "  abandoned " + tag + " (due " + due.format() + ", owner " + owner_s + ")",
+                "  abandoned " + tag + " (due " + due_disp + ", owner " + owner_s + ")",
               )
               changed = true
-            } else if now.to_epoch_minutes() > due.to_epoch_minutes() {
+            } else if @core.compare_iso_instants(now_inst, due_inst) > 0 {
               c_overdue = c_overdue + 1
               report.push(
                 "  overdue proposed " +
                 tag +
                 " (due " +
-                due.format() +
+                due_disp +
                 ", owner " +
                 owner_s +
                 ")",
@@ -2555,35 +2799,50 @@ fn run_sim_observe_due(
       let is_recheck = !x.is_pending() &&
         x.n == latest_judged_n &&
         ev_win.final_verdict == "met"
-      let (start_dt, base_ts_sec) = if x.is_pending() {
+      let start_inst : @core.SimInstant = if x.is_pending() {
         c_deployed = c_deployed + 1
-        match (@core.parse_iso_dt(x.start_ts()), @core.parse_iso_epoch_sec(x.start_ts())) {
-          (Some(dt), Some(sec)) => (dt, sec)
-          _ => {
+        match @core.parse_iso_instant(x.start_ts()) {
+          Some(inst) => inst
+          None => {
             c_error = c_error + 1
             report.push("  error " + tag + ": bad start time '" + x.start_ts() + "'")
             continue
           }
         }
       } else if is_recheck {
-        let base_str = x.last_window_end()
-        match (@core.parse_iso_dt(base_str), ev_win.last_counted_ts) {
-          (Some(dt), Some(sec)) => (dt, sec)
-          (Some(dt), None) => (dt, dt.to_epoch_seconds())
-          _ => continue
+        let base_str = if ev_win.last_counted_at.length() > 0 {
+          ev_win.last_counted_at
+        } else {
+          x.last_window_end()
+        }
+        match @core.parse_iso_instant(base_str) {
+          Some(inst) => inst
+          None => {
+            c_error = c_error + 1
+            report.push(
+              "  error " +
+              tag +
+              ": bad last counted timestamp '" +
+              base_str +
+              "'",
+            )
+            continue
+          }
         }
       } else {
         continue
       }
-      let win_mins = win_sec / 60L
-      let end_dt = @core.SimDateTime::from_epoch_seconds(base_ts_sec + win_sec)
-      let elapsed_sec = if is_recheck {
-        @core.elapsed_iso_seconds(now.format(), ev_win.last_counted_at).unwrap_or(
-          now.to_epoch_seconds() - base_ts_sec,
-        )
-      } else {
-        now.to_epoch_seconds() - base_ts_sec
+      let end_inst = match start_inst.add_seconds(win_sec) {
+        Some(ei) => ei
+        None => {
+          c_error = c_error + 1
+          report.push(
+            "  error " + tag + ": window deadline exceeds supported UTC range",
+          )
+          continue
+        }
       }
+      let elapsed_sec = now_inst.elapsed_seconds_since(start_inst)
       let elapsed_i32 = @core.clamp_elapsed_against_window(
         elapsed_sec,
         win_sec,
@@ -2597,14 +2856,19 @@ fn run_sim_observe_due(
       }
       c_due = c_due + 1
       let (kind0, vals0, detail, src0) = measure_attempt_collectors(
-        x, reg, start_dt, end_dt, repo_root,
+        x, reg, start_inst, end_inst, repo_root,
       )
-      let span = "window " + start_dt.format() + ".." + end_dt.format()
+      let span_start = start_inst.format_utc_canonical()
+      let span_end = end_inst.format_utc_canonical()
+      let span = "window " + span_start + ".." + span_end
+      let grace_passed = match end_inst.add_seconds(win_sec) {
+        Some(grace_end) => @core.compare_iso_instants(now_inst, grace_end) >= 0
+        None => false
+      }
       let (kind, vals, src) = if (
           kind0 == "nodata" || (kind0 == "nocover" && is_recheck)
         ) &&
-        now.to_epoch_minutes() >=
-        end_dt.add_minutes(win_mins).to_epoch_minutes() {
+        grace_passed {
         let nodata_vals : Array[String] = []
         for p in x.all("predict") {
           match @core.parse_prediction(p) {
@@ -2654,8 +2918,8 @@ fn run_sim_observe_due(
         }
         let win_meta = resolve_collect_window(
           repo_root,
-          Some(start_dt.format()),
-          Some(end_dt.format()),
+          Some(span_start),
+          Some(span_end),
         )
         match
           append_observation_log(
@@ -2785,8 +3049,9 @@ fn run_sim_recheck(
   backfilled? : Bool = false,
   now_override? : String? = None,
 ) -> Int {
-  // S4: Validate caller-supplied `--at` against wall-clock BEFORE running any collector or dry-run.
-  let (normalized_at, at_sec, written_at, is_bf) = match
+  // S4: Validate caller-supplied `--at` against wall-clock BEFORE running any collector or dry-run,
+  // canonicalizing to full-precision UTC (never writing raw space-separated or unnormalized text).
+  let (at_stamp, at_inst, written_at, is_bf) = match
     validate_caller_ts(at_raw, backfilled, now_override) {
     Ok(v) => v
     Err(msg) => {
@@ -2794,7 +3059,6 @@ fn run_sim_recheck(
       return 2
     }
   }
-  let at_stamp = at_raw.map(@core.trim).unwrap_or(normalized_at)
   let e = match load_sim_entry_by_id(wiki_root, id) {
     Ok(v) => v
     Err(msg) => {
@@ -2835,9 +3099,9 @@ fn run_sim_recheck(
     )
     return 3
   }
-  match @core.parse_iso_epoch_sec(x.head_or("recorded", "")) {
-    Some(rec_sec) =>
-      if at_sec < rec_sec {
+  match @core.parse_iso_instant(x.head_or("recorded", "")) {
+    Some(rec_inst) =>
+      if @core.compare_iso_instants(at_inst, rec_inst) < 0 {
         host_eprintln(
           "sim: recheck timestamp '" +
           at_stamp +
@@ -2873,13 +3137,20 @@ fn run_sim_recheck(
   } else {
     x.last_window_end()
   }
-  let start_dt = match @core.parse_iso_dt(base_at) {
-    Some(dt) => dt
-    None => @core.SimDateTime::from_epoch_seconds(at_sec - win_sec)
+  let start_inst = match @core.parse_iso_instant(base_at) {
+    Some(inst) => inst
+    None => {
+      host_eprintln(
+        "sim recheck: cannot parse prior window boundary timestamp '" +
+        base_at +
+        "'",
+      )
+      return 2
+    }
   }
-  let end_dt = @core.SimDateTime::from_epoch_seconds(at_sec)
+  let start_utc = start_inst.format_utc_canonical()
   let (kind, vals, detail, src) = measure_attempt_collectors(
-    x, reg, start_dt, end_dt, repo_root,
+    x, reg, start_inst, at_inst, repo_root,
   )
   if kind != "ok" {
     host_eprintln("sim recheck: " + kind + ": " + detail)
@@ -2902,9 +3173,13 @@ fn run_sim_recheck(
   let elapsed_i32 = if prev_st == 0 {
     win_i32
   } else {
-    match @core.elapsed_iso_seconds(at_stamp, ev_win.last_counted_at) {
-      Some(elapsed) =>
-        @core.clamp_elapsed_against_window(elapsed, win_sec, win_i32)
+    match @core.parse_iso_instant(ev_win.last_counted_at) {
+      Some(last_inst) =>
+        @core.clamp_elapsed_against_window(
+          at_inst.elapsed_seconds_since(last_inst),
+          win_sec,
+          win_i32,
+        )
       None => 0
     }
   }
@@ -2919,14 +3194,14 @@ fn run_sim_recheck(
     !@proofs.sim_window_elapsed(elapsed_i32, win_i32)
   let span = if in_same_window {
     "window " +
-    base_at +
+    start_utc +
     ".." +
     at_stamp +
     " (same-window <" +
     ev_win.window_label +
     ")"
   } else {
-    "window " + base_at + ".." + at_stamp
+    "window " + start_utc + ".." + at_stamp
   }
   let shown_s = @core.join_strings(shown, " ")
   let logged_src = if !dry_run {
@@ -2942,8 +3217,8 @@ fn run_sim_recheck(
     }
     let win_meta = resolve_collect_window(
       repo_root,
-      Some(start_dt.format()),
-      Some(end_dt.format()),
+      Some(start_utc),
+      Some(at_stamp),
     )
     match
       append_observation_log(
@@ -3072,7 +3347,7 @@ fn run_sim_merge(wiki_root : String, src_id : String, dst_id : String) -> Int {
     "Merged " +
     src.id() +
     " (" +
-    host_now_local() +
+    host_now_utc() +
     "): its root cause was \"" +
     src_rc +
     "\".",
@@ -3118,14 +3393,14 @@ fn run_sim_audit(wiki_root : String, name : String, at_raw : String?) -> Int {
   }
   let at = match at_raw {
     Some(s) =>
-      match @core.norm_ts(s) {
-        Ok(ts) => ts
+      match @core.norm_iso_instant(s) {
+        Ok((ts, _)) => ts
         Err(msg) => {
           host_eprintln("sim: " + msg)
           return 2
         }
       }
-    None => host_now_local()
+    None => host_now_utc()
   }
   let prefix = if existing.has_suffix("\n") { existing } else { existing + "\n" }
   match fs_write_string(p, prefix + name + "\t" + at + "\n") {

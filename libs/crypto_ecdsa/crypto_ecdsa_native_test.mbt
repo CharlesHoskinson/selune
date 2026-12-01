@@ -300,18 +300,23 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
     Err(@crypto_types.ProtocolErrorCode::UnauthorizedOperation),
   )
 
-  // Valid cap exercises real sealed native guarded vault & verifies cleanly
+  // Valid cap exercises real sealed native guarded vault & verifies cleanly; D9 single-use rejects replay
+  let cap_a_pre_rot = signer_a.authorize_prehashed_cap(auth_a, h_opt_k1, "cip49-pre-rot").unwrap()
   let sig_out = signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig1, cap_a).unwrap()
   assert_eq(sig_out.retry_idx, 0)
+  assert_eq(
+    signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
 
   // 3. Rotate key to epoch 2 (standard policy): old epoch-1 handle freed & rejected
   let h_opt_k1_e2 = signer_a.import_secp256k1_key("opt-k1", "phys-opt-k1", 2L, d_rot).unwrap()
   assert_eq(
-    signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a),
+    signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a_pre_rot),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
   )
   assert_eq(
-    signer_a.sign_prehashed(h_opt_k1_e2, "Secp256k1Cip49", dig2, cap_a),
+    signer_a.sign_prehashed(h_opt_k1_e2, "Secp256k1Cip49", dig2, cap_a_pre_rot),
     Err(@crypto_types.ProtocolErrorCode::UnauthorizedOperation),
   )
   assert_true(
@@ -344,4 +349,76 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   bb_cleanup_dir(dir_a)
   bb_cleanup_dir(dir_b)
   bb_cleanup_dir(dir_blank)
+}
+
+///|
+test "Bone 5 Part C (D10, native): real EcdsaCustodySigner reservation reuse returns NonceAlreadyReserved across curves and profiles" {
+  let d_k1_bytes = @codec.hex_to_bytes(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p2_bytes = @codec.hex_to_bytes(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let seed = @codec.hex_to_bytes(
+    "6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+  )
+  let dir = "/tmp/selune-v030-custody-ecdsa-bb-bone5-d10"
+  bb_cleanup_dir(dir)
+
+  let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
+  let signer = @agentic_crypto_ecdsa.EcdsaCustodySigner::new_durable(
+    dir,
+    seed,
+    vault~,
+  ).unwrap()
+  let h_k1 = signer.import_secp256k1_key(
+    "bone5-d10-k1",
+    "phys-bone5-d10-k1",
+    1L,
+    d_k1_bytes,
+  ).unwrap()
+  let h_p2 = signer.import_p256_key(
+    "bone5-d10-p2",
+    "phys-bone5-d10-p2",
+    1L,
+    d_p2_bytes,
+  ).unwrap()
+
+  let hdr : @crypto_types.TranscriptHeader = {
+    protocol_id: "selune.bone5.d10",
+    version: 1,
+    suite: @crypto_types.CryptoSuite::Sha256,
+    role: "signer",
+    message_type: "nonce-reuse-negative",
+  }
+  let tr_k1 = @codec.Transcript::new(hdr)
+  tr_k1.append_bytes("msg", b"bone5-d10-secp256k1-payload")
+  let out_k1 = signer.sign_transcript(h_k1, "Secp256k1Cip49", tr_k1).unwrap()
+  assert_eq(out_k1.p1363_bytes.length(), 64)
+  // Exact same reservation key MUST fail closed with NonceAlreadyReserved
+  assert_eq(
+    signer.sign_transcript(h_k1, "Secp256k1Cip49", tr_k1),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  // Cross-profile reuse of the same key+digest reservation MUST also fail with NonceAlreadyReserved
+  assert_eq(
+    signer.sign_transcript(h_k1, "Secp256k1BitcoinDer", tr_k1),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+
+  let tr_p2 = @codec.Transcript::new(hdr)
+  tr_p2.append_bytes("msg", b"bone5-d10-p256-payload")
+  let out_p2 = signer.sign_transcript(h_p2, "P256Der", tr_p2).unwrap()
+  assert_eq(out_p2.p1363_bytes.length(), 64)
+  assert_eq(
+    signer.sign_transcript(h_p2, "P256Der", tr_p2),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  assert_eq(
+    signer.sign_transcript(h_p2, "P256FipsCustody", tr_p2),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+
+  signer.close()
+  bb_cleanup_dir(dir)
 }

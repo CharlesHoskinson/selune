@@ -377,11 +377,181 @@ pub(all) enum ReconciliationDecision {
 }
 
 ///|
+/// Authenticated holder-transfer record binding a journal lineage and monotonic
+/// holder-transfer epoch (`D2`, `07-09`). Minted ONLY via
+/// `CustodyJournal::record_holder_transfer` / `KeyProvider::record_holder_transfer`.
 #derive(Eq, Debug)
-pub(all) struct ReconciliationAuthority {
-  operator_id : String
-  fresh_recall_epoch : Int64
-  reason : String
+pub struct HolderTransferRecord {
+  priv lineage_id : String
+  priv transfer_epoch : Int64
+  priv transfer_mac_hex : String
+}
+
+///|
+pub fn HolderTransferRecord::lineage_id(self : HolderTransferRecord) -> String {
+  self.lineage_id
+}
+
+///|
+pub fn HolderTransferRecord::holder_epoch(self : HolderTransferRecord) -> Int64 {
+  self.transfer_epoch
+}
+
+///|
+/// Authenticated operator credential bound to a custody journal lineage (`D2`).
+/// Minted ONLY via `CustodyJournal::issue_reconciliation_credential` /
+/// `KeyProvider::issue_reconciliation_credential`.
+#derive(Eq, Debug)
+pub struct ReconciliationCredential {
+  priv operator_id : String
+  priv lineage_id : String
+  priv credential_mac_hex : String
+}
+
+///|
+pub fn ReconciliationCredential::operator_id(
+  self : ReconciliationCredential,
+) -> String {
+  self.operator_id
+}
+
+///|
+pub fn ReconciliationCredential::lineage_id(
+  self : ReconciliationCredential,
+) -> String {
+  self.lineage_id
+}
+
+///|
+/// Unforgeable operator reconciliation authority (`D2`, `07-09`).
+/// All fields are private (external struct literals fail with compile error `[4036]`).
+/// Minted ONLY via `ReconciliationCredential::authorize_reconciliation(holder_transfer, reason)`,
+/// which derives `fresh_recall_epoch` strictly from the authenticated `HolderTransferRecord`.
+#derive(Eq, Debug)
+pub struct ReconciliationAuthority {
+  priv operator_id : String
+  priv fresh_recall_epoch : Int64
+  priv reason : String
+  priv lineage_id : String
+  priv credential_mac_hex : String
+  priv transfer_mac_hex : String
+}
+
+///|
+pub fn ReconciliationAuthority::operator_id(
+  self : ReconciliationAuthority,
+) -> String {
+  self.operator_id
+}
+
+///|
+pub fn ReconciliationAuthority::fresh_recall_epoch(
+  self : ReconciliationAuthority,
+) -> Int64 {
+  self.fresh_recall_epoch
+}
+
+///|
+pub fn ReconciliationAuthority::reason(self : ReconciliationAuthority) -> String {
+  self.reason
+}
+
+///|
+pub fn ReconciliationAuthority::lineage_id(
+  self : ReconciliationAuthority,
+) -> String {
+  self.lineage_id
+}
+
+///|
+fn compute_reconciliation_credential_mac_hex(
+  auth_key : FixedArray[Byte],
+  lineage_id : String,
+  operator_id : String,
+) -> String {
+  let msg = concat_chunks([
+    @utf8.encode("selune:custody:reconcile-cred:v1:"),
+    length_prefixed(@utf8.encode(lineage_id)),
+    length_prefixed(@utf8.encode(operator_id)),
+  ])
+  let mac = hmac_sha256_internal(auth_key, msg)
+  let hex = match @crypto_types.Digest32::from_fixed(mac) {
+    Some(d) => d.to_hex()
+    None => ""
+  }
+  zeroize_fixed(mac)
+  hex
+}
+
+///|
+fn compute_holder_transfer_mac_hex(
+  auth_key : FixedArray[Byte],
+  lineage_id : String,
+  transfer_epoch : Int64,
+) -> String {
+  let msg = concat_chunks([
+    @utf8.encode("selune:custody:holder-transfer:v1:"),
+    length_prefixed(@utf8.encode(lineage_id)),
+    encode_i64_be(transfer_epoch),
+  ])
+  let mac = hmac_sha256_internal(auth_key, msg)
+  let hex = match @crypto_types.Digest32::from_fixed(mac) {
+    Some(d) => d.to_hex()
+    None => ""
+  }
+  zeroize_fixed(mac)
+  hex
+}
+
+///|
+/// Mint an unforgeable `ReconciliationAuthority` from an authenticated operator
+/// `ReconciliationCredential` and an authenticated `HolderTransferRecord` (`D2`).
+/// Derives `fresh_recall_epoch` strictly from `holder_transfer` and verifies lineage binding.
+pub fn ReconciliationCredential::authorize_reconciliation(
+  self : ReconciliationCredential,
+  holder_transfer : HolderTransferRecord,
+  reason : String,
+) -> ReconciliationAuthority raise CustodyError {
+  if !has_non_whitespace_text(self.operator_id) {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="reconciliation_requires_operator_identity",
+    )
+  }
+  if self.lineage_id != holder_transfer.lineage_id {
+    raise CustodyRejected(
+      code=@crypto_types.BoundaryMismatch,
+      key_id="",
+      request_id="",
+      reason="reconciliation_holder_transfer_lineage_mismatch",
+    )
+  }
+  if holder_transfer.transfer_epoch <= 0L {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="invalid_holder_transfer_epoch",
+    )
+  }
+  if !has_non_whitespace_text(reason) || contains_wire_delimiter(reason) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="reconciliation_requires_valid_reason",
+    )
+  }
+  {
+    operator_id: self.operator_id,
+    fresh_recall_epoch: holder_transfer.transfer_epoch,
+    reason,
+    lineage_id: self.lineage_id,
+    credential_mac_hex: self.credential_mac_hex,
+    transfer_mac_hex: holder_transfer.transfer_mac_hex,
+  }
 }
 
 ///|
@@ -445,6 +615,7 @@ pub struct CustodyJournal {
   priv mut compacted_chain_count : Int32
   priv mut checkpoint_digest : @crypto_types.Digest32
   priv mut compaction_threshold_bytes : Int32
+  priv mut holder_transfer_epoch : Int64
 }
 
 ///|
@@ -474,6 +645,7 @@ fn CustodyJournal::new_authenticated(
     compacted_chain_count: 0,
     checkpoint_digest: @crypto_types.Digest32::zero(),
     compaction_threshold_bytes: JOURNAL_AUTO_COMPACT_THRESHOLD_BYTES,
+    holder_transfer_epoch: 0L,
   }
 }
 
@@ -590,6 +762,7 @@ fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
     compacted_chain_count: self.compacted_chain_count,
     checkpoint_digest: self.checkpoint_digest,
     compaction_threshold_bytes: self.compaction_threshold_bytes,
+    holder_transfer_epoch: self.holder_transfer_epoch,
   }
 }
 
@@ -628,6 +801,7 @@ fn CustodyJournal::restore_state(
   self.compacted_chain_count = saved.compacted_chain_count
   self.checkpoint_digest = saved.checkpoint_digest
   self.compaction_threshold_bytes = saved.compaction_threshold_bytes
+  self.holder_transfer_epoch = saved.holder_transfer_epoch
 }
 
 ///|
@@ -2056,10 +2230,89 @@ pub fn CustodyJournal::mark_unresolved(
 }
 
 ///|
+/// Return the highest holder-transfer or entry holder epoch observed by this journal (`D2`).
+pub fn CustodyJournal::current_holder_epoch(self : CustodyJournal) -> Int64 {
+  let mut max_ep = self.holder_transfer_epoch
+  for e in self.entries {
+    if e.holder_epoch > max_ep {
+      max_ep = e.holder_epoch
+    }
+  }
+  max_ep
+}
+
+///|
+/// Issue a lineage- and MAC-authenticated operator credential for reconciling
+/// `Unresolved` entries on this journal (`D2`).
+pub fn CustodyJournal::issue_reconciliation_credential(
+  self : CustodyJournal,
+  operator_id : String,
+) -> ReconciliationCredential raise CustodyError {
+  if !has_non_whitespace_text(operator_id) {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="reconciliation_requires_operator_identity",
+    )
+  }
+  if contains_wire_delimiter(operator_id) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="invalid_reconciliation_operator_id_chars",
+    )
+  }
+  let credential_mac_hex = compute_reconciliation_credential_mac_hex(
+    self.auth_key,
+    self.lineage_id,
+    operator_id,
+  )
+  { operator_id, lineage_id: self.lineage_id, credential_mac_hex }
+}
+
+///|
+/// Record a monotonic holder-transfer epoch and mint an authenticated
+/// `HolderTransferRecord` bound to this journal's lineage and MAC key (`D2`).
+/// Rejects non-positive epochs (`InvalidEncoding`) and epoch regression below
+/// `current_holder_epoch()` (`StaleTicket`).
+pub fn CustodyJournal::record_holder_transfer(
+  self : CustodyJournal,
+  transfer_epoch : Int64,
+) -> HolderTransferRecord raise CustodyError {
+  if transfer_epoch <= 0L {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="invalid_holder_transfer_epoch",
+    )
+  }
+  let floor_ep = self.current_holder_epoch()
+  if transfer_epoch < floor_ep {
+    raise CustodyRejected(
+      code=@crypto_types.StaleTicket,
+      key_id="",
+      request_id="",
+      reason="holder_transfer_epoch_regression",
+    )
+  }
+  self.holder_transfer_epoch = transfer_epoch
+  let transfer_mac_hex = compute_holder_transfer_mac_hex(
+    self.auth_key,
+    self.lineage_id,
+    transfer_epoch,
+  )
+  { lineage_id: self.lineage_id, transfer_epoch, transfer_mac_hex }
+}
+
+///|
 /// Explicitly reconciles a persisted `Unresolved` post-dispatch outcome.
-/// Validates operator identity, reconciliation reason, and holder-transfer recall fencing,
+/// Validates operator identity, reconciliation reason, cryptographic lineage & MAC
+/// binding of the `ReconciliationAuthority`, and holder-transfer recall fencing,
 /// and durably records `ReconciliationAttribution` (`operator_id`, `fresh_recall_epoch`,
-/// `reason`) inside the committed `JournalRecord` (`07-09`).
+/// `reason`) inside the committed `JournalRecord` (`07-09`, `D2`).
 pub fn CustodyJournal::reconcile_unresolved(
   self : CustodyJournal,
   request_id : String,
@@ -2089,6 +2342,39 @@ pub fn CustodyJournal::reconcile_unresolved(
       key_id="",
       request_id~,
       reason="reconciliation_requires_valid_reason",
+    )
+  }
+  if authority.lineage_id != self.lineage_id {
+    raise CustodyRejected(
+      code=@crypto_types.UnauthorizedOperation,
+      key_id="",
+      request_id~,
+      reason="reconciliation_authority_lineage_mismatch",
+    )
+  }
+  let expected_cred_mac = compute_reconciliation_credential_mac_hex(
+    self.auth_key,
+    self.lineage_id,
+    authority.operator_id,
+  )
+  let expected_transfer_mac = compute_holder_transfer_mac_hex(
+    self.auth_key,
+    self.lineage_id,
+    authority.fresh_recall_epoch,
+  )
+  if !ct_equal_bytes_internal(
+      @utf8.encode(authority.credential_mac_hex),
+      @utf8.encode(expected_cred_mac),
+    ) ||
+    !ct_equal_bytes_internal(
+      @utf8.encode(authority.transfer_mac_hex),
+      @utf8.encode(expected_transfer_mac),
+    ) {
+    raise CustodyRejected(
+      code=@crypto_types.UnauthorizedOperation,
+      key_id="",
+      request_id~,
+      reason="reconciliation_authority_mac_invalid",
     )
   }
   let entry = match self.lookup_request(request_id) {

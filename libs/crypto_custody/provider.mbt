@@ -1153,6 +1153,15 @@ pub fn KeyProvider::revoke_key(
       prior.physical_key_hex != revoked_phys {
       self.journal.record_revoked_physical_key_internal(prior.physical_key_hex)
     }
+    if prior.physical_key_hex == revoked_phys &&
+      prior.custody_policy.policy.key_id != handle.key_id {
+      self.journal.upsert_key_meta(
+        prior.custody_policy.policy.key_id,
+        revoked_phys,
+        prior.custody_policy.policy.key_epoch,
+        true,
+      )
+    }
   }
   self.journal.upsert_key_meta(
     slot.custody_policy.policy.key_id,
@@ -1762,6 +1771,26 @@ pub fn KeyProvider::verify_operation_output(
   )
   expected_digest == candidate.output_digest &&
   ct_equal_bytes_internal(expected_payload, candidate.payload)
+}
+
+///|
+/// Issue a lineage- and MAC-authenticated operator credential for reconciling
+/// `Unresolved` entries on this provider (`D2`).
+pub fn KeyProvider::issue_reconciliation_credential(
+  self : KeyProvider,
+  operator_id : String,
+) -> ReconciliationCredential raise CustodyError {
+  self.journal.issue_reconciliation_credential(operator_id)
+}
+
+///|
+/// Record a monotonic holder-transfer epoch and mint an authenticated
+/// `HolderTransferRecord` bound to this provider's journal (`D2`).
+pub fn KeyProvider::record_holder_transfer(
+  self : KeyProvider,
+  transfer_epoch : Int64,
+) -> HolderTransferRecord raise CustodyError {
+  self.journal.record_holder_transfer(transfer_epoch)
 }
 
 ///|

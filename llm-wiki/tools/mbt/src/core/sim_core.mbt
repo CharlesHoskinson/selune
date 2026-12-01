@@ -1093,7 +1093,7 @@ pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
     if a.0 != b.0 {
       a.0.compare(b.0)
     } else if a.1 != b.1 {
-      a.1.compare(b.1)
+      lex_compare(a.1, b.1)
     } else {
       a.2.compare(b.2)
     }
@@ -1202,15 +1202,22 @@ pub fn SimAttempt::evaluate_windows_filtered(
     }
   }
   let next_eligible_at = match parse_iso_epoch_parts(last_counted_at) {
-    Some((ts, fraction)) => {
-      let deadline = ts + win_sec
-      let minute = SimDateTime::from_epoch_seconds(deadline)
-      if fraction.length() == 0 && minute.to_epoch_seconds() == deadline {
-        minute.format()
-      } else {
-        minute.add_minutes(1L).format()
+    Some((ts, fraction)) =>
+      match checked_add_epoch_seconds(ts, win_sec) {
+        Some(deadline) => {
+          let minute = SimDateTime::from_epoch_seconds(deadline)
+          if fraction.length() == 0 && minute.to_epoch_seconds() == deadline {
+            minute.format()
+          } else {
+            match checked_add_epoch_seconds(minute.to_epoch_seconds(), 60L) {
+              Some(next_min_sec) =>
+                SimDateTime::from_epoch_seconds(next_min_sec).format()
+              None => ""
+            }
+          }
+        }
+        None => ""
       }
-    }
     None => ""
   }
   {
@@ -2348,9 +2355,14 @@ pub fn check_lean_proof_no_sorry(lean_opt : String?) -> Int {
 }
 
 ///|
-/// Extract committed non-pending `- observed:` and `- recheck:` lines grouped by attempt number.
-fn collect_attempt_obs_lines(text : String) -> Map[Int, Array[String]] {
-  let out : Map[Int, Array[String]] = Map([])
+/// Extract committed non-pending `- observed:` and `- recheck:` lines grouped by attempt number,
+/// plus total `- observed:` field counts per attempt (including pending/blank ones) to forbid
+/// duplicate `observed:` lines that could shift `SimAttempt::observed()` while retaining old text.
+fn collect_attempt_obs_history(
+  text : String,
+) -> (Map[Int, Array[(String, String)]], Map[Int, Int]) {
+  let out : Map[Int, Array[(String, String)]] = Map([])
+  let obs_counts : Map[Int, Int] = Map([])
   let mut cur_n = -1
   for raw_line in split_lines(text) {
     let line = trim(raw_line)
@@ -2360,38 +2372,82 @@ fn collect_attempt_obs_lines(text : String) -> Map[Int, Array[String]] {
         if !out.contains(cur_n) {
           out[cur_n] = []
         }
+        if !obs_counts.contains(cur_n) {
+          obs_counts[cur_n] = 0
+        }
       }
       None =>
         if cur_n >= 0 {
           match parse_attempt_field(line) {
-            Some((k, v)) =>
-              if (k == "observed" && trim(v) != sim_pending && trim(v).length() > 0) ||
+            Some((k, v)) => {
+              if k == "observed" {
+                let prev = match obs_counts.get(cur_n) {
+                  Some(c) => c
+                  None => 0
+                }
+                obs_counts[cur_n] = prev + 1
+              }
+              if (
+                  k == "observed" &&
+                  trim(v) != sim_pending &&
+                  trim(v).length() > 0
+                ) ||
                 (k == "recheck" && trim(v).length() > 0) {
                 match out.get(cur_n) {
-                  Some(arr) => arr.push(line)
-                  None => out[cur_n] = [line]
+                  Some(arr) => arr.push((k, line))
+                  None => out[cur_n] = [(k, line)]
                 }
               }
+            }
             None => ()
           }
         }
     }
   }
-  out
+  (out, obs_counts)
 }
 
 ///|
-/// Verify append-only SIM memory history against `HEAD`:
-/// every committed non-pending `- observed:` and `- recheck:` line in `head_text`
-/// MUST appear verbatim in exact relative order in the same attempt `A<n>` of `current_text`.
+/// Verify append-only SIM memory history against a trusted baseline snapshot:
+/// 1. Every attempt in `current_text` MUST contain at most ONE `- observed:` field.
+/// 2. Pending baseline attempts may transition to a first non-pending `- observed:`.
+/// 3. For every baseline attempt with non-pending observations/rechecks, the trusted
+///    `(observed, recheck...)` sequence MUST be a strict prefix of the candidate's
+///    parsed `(observed, recheck...)` sequence (no edits, deletions, reorderings,
+///    or prepended records before committed history; ordinary mutable metadata stays outside).
 pub fn check_sim_history_append_only(
   head_text : String,
   current_text : String,
   rel : String,
 ) -> Array[String] {
   let fails : Array[String] = []
-  let head_map = collect_attempt_obs_lines(head_text)
-  let cur_map = collect_attempt_obs_lines(current_text)
+  let (head_map, _) = collect_attempt_obs_history(head_text)
+  let (cur_map, cur_obs_counts) = collect_attempt_obs_history(current_text)
+
+  // Rule 1: Reject duplicate `observed:` fields in any candidate attempt.
+  let cur_nums : Array[Int] = []
+  for n, _ in cur_obs_counts {
+    cur_nums.push(n)
+  }
+  cur_nums.sort_by(fn(a, b) { a.compare(b) })
+  for n in cur_nums {
+    let cnt = match cur_obs_counts.get(n) {
+      Some(c) => c
+      None => 0
+    }
+    if cnt > 1 {
+      fails.push(
+        rel +
+        " A" +
+        n.to_string() +
+        ": append-only history violation: duplicate observed: field (" +
+        cnt.to_string() +
+        " found; at most one observed: line per attempt is allowed)",
+      )
+    }
+  }
+
+  // Rule 2 & 3: Trusted non-pending observation + recheck sequence must be an exact prefix.
   let head_nums : Array[Int] = []
   for n, _ in head_map {
     head_nums.push(n)
@@ -2419,25 +2475,136 @@ pub fn check_sim_history_append_only(
         continue
       }
     }
-    let mut cursor = 0
-    for want_line in expected {
-      let mut found_at = -1
-      for j = cursor; j < actual.length(); j = j + 1 {
-        if actual[j] == want_line {
-          found_at = j
-          break
-        }
-      }
-      if found_at < 0 {
+    if actual.length() < expected.length() {
+      fails.push(
+        rel +
+        " A" +
+        n.to_string() +
+        ": append-only history violation: committed history truncated (expected at least " +
+        expected.length().to_string() +
+        " records, found " +
+        actual.length().to_string() +
+        ")",
+      )
+    }
+    let lim = if expected.length() < actual.length() {
+      expected.length()
+    } else {
+      actual.length()
+    }
+    for i = 0; i < lim; i = i + 1 {
+      if actual[i].0 != expected[i].0 || actual[i].1 != expected[i].1 {
         fails.push(
           rel +
           " A" +
           n.to_string() +
-          ": append-only history violation: committed line altered or deleted: " +
-          want_line,
+          ": append-only history violation: committed line #" +
+          (i + 1).to_string() +
+          " altered, reordered, or preceded by inserted record: expected " +
+          expected[i].1 +
+          ", got " +
+          actual[i].1,
         )
-      } else {
-        cursor = found_at + 1
+      }
+    }
+  }
+  fails
+}
+
+///|
+/// Verify that a baseline SIM entry merged into an alias target preserves every
+/// committed non-pending `observed:`/`recheck:` prefix under `merged_from: <base_stem>/A<n>`.
+pub fn check_merged_sim_history_preserved(
+  base_text : String,
+  base_stem : String,
+  target_entry : SimEntry,
+  base_rel : String,
+) -> Array[String] {
+  let fails : Array[String] = []
+  let (base_map, _) = collect_attempt_obs_history(base_text)
+  let base_nums : Array[Int] = []
+  for n, _ in base_map {
+    base_nums.push(n)
+  }
+  base_nums.sort_by(fn(a, b) { a.compare(b) })
+  for n in base_nums {
+    let expected = match base_map.get(n) {
+      Some(arr) => arr
+      None => []
+    }
+    if expected.length() == 0 {
+      continue
+    }
+    let tag = base_stem + "/A" + n.to_string()
+    let mut matched : SimAttempt? = None
+    for a in target_entry.attempts {
+      for mf in a.all("merged_from") {
+        if trim(mf) == tag {
+          matched = Some(a)
+          break
+        }
+      }
+      if matched is Some(_) {
+        break
+      }
+    }
+    match matched {
+      None =>
+        fails.push(
+          base_rel +
+          " A" +
+          n.to_string() +
+          ": append-only history violation: merged entry '" +
+          target_entry.id() +
+          "' is missing merged_from " +
+          tag,
+        )
+      Some(cand) => {
+        if cand.all("observed").length() > 1 {
+          fails.push(
+            base_rel +
+            " A" +
+            n.to_string() +
+            ": append-only history violation: merged attempt in '" +
+            target_entry.id() +
+            "' has duplicate observed: fields",
+          )
+        }
+        let actual : Array[(String, String)] = []
+        for pair in cand.fields {
+          let k = pair.0
+          let v = trim(pair.1)
+          if (k == "observed" && v != sim_pending && v.length() > 0) ||
+            (k == "recheck" && v.length() > 0) {
+            actual.push((k, "- " + k + ": " + v))
+          }
+        }
+        if actual.length() < expected.length() {
+          fails.push(
+            base_rel +
+            " A" +
+            n.to_string() +
+            ": append-only history violation: merged attempt history truncated in '" +
+            target_entry.id() +
+            "'",
+          )
+        } else {
+          for i = 0; i < expected.length(); i = i + 1 {
+            if actual[i].0 != expected[i].0 || actual[i].1 != expected[i].1 {
+              fails.push(
+                base_rel +
+                " A" +
+                n.to_string() +
+                ": append-only history violation: merged attempt line #" +
+                (i + 1).to_string() +
+                " altered in '" +
+                target_entry.id() +
+                "': expected " +
+                expected[i].1,
+              )
+            }
+          }
+        }
       }
     }
   }
@@ -2882,6 +3049,7 @@ pub(all) struct SimLintReport {
   failures : Array[String]
   warnings : Array[String]
   backfilled_observations : Int
+  baseline_sha : String
 }
 
 ///|
@@ -2893,6 +3061,9 @@ pub fn SimLintReport::to_json(self : SimLintReport) -> Json {
   obj["backfilled_observations"] = Json::number(
     self.backfilled_observations.to_double(),
   )
+  if self.baseline_sha.length() > 0 {
+    obj["baseline_sha"] = Json::string(self.baseline_sha)
+  }
   obj["status"] = Json::string(
     if self.failures.length() == 0 { "PASS" } else { "FAIL" },
   )
@@ -2909,6 +3080,11 @@ pub fn SimLintReport::format_text(self : SimLintReport) -> String {
     lines.push("FAIL: " + f)
   }
   let verdict = if self.failures.length() > 0 { "FAIL" } else { "PASS" }
+  let base_part = if self.baseline_sha.length() > 0 {
+    " (baseline " + self.baseline_sha + ")"
+  } else {
+    ""
+  }
   lines.push(
     "SIM lint: " +
     self.entries_count.to_string() +
@@ -2918,7 +3094,9 @@ pub fn SimLintReport::format_text(self : SimLintReport) -> String {
     self.warnings.length().to_string() +
     " warnings, " +
     self.backfilled_observations.to_string() +
-    " backfilled observations -> " +
+    " backfilled observations" +
+    base_part +
+    " -> " +
     verdict,
   )
   join_strings(lines, "\n")

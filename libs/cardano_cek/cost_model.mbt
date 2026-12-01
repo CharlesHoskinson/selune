@@ -85,6 +85,7 @@ priv enum StepKind {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MachineCosts {
   startup : ExBudget
   constant : ExBudget
@@ -100,17 +101,26 @@ pub(all) struct MachineCosts {
 
 ///|
 pub fn MachineCosts::default() -> MachineCosts {
+  MachineCosts::for_version(V3)
+}
+
+///|
+pub fn MachineCosts::for_version(v : PlutusVersion) -> MachineCosts {
+  let step_cpu = match v {
+    V1 | V2 => 23000L
+    V3 => 16000L
+  }
   {
     startup: { cpu: 100L, mem: 100L },
-    constant: { cpu: 16000L, mem: 100L },
-    var_cost: { cpu: 16000L, mem: 100L },
-    lambda: { cpu: 16000L, mem: 100L },
-    apply: { cpu: 16000L, mem: 100L },
-    delay: { cpu: 16000L, mem: 100L },
-    force: { cpu: 16000L, mem: 100L },
-    builtin: { cpu: 16000L, mem: 100L },
-    constr: { cpu: 16000L, mem: 100L },
-    case_cost: { cpu: 16000L, mem: 100L },
+    constant: { cpu: step_cpu, mem: 100L },
+    var_cost: { cpu: step_cpu, mem: 100L },
+    lambda: { cpu: step_cpu, mem: 100L },
+    apply: { cpu: step_cpu, mem: 100L },
+    delay: { cpu: step_cpu, mem: 100L },
+    force: { cpu: step_cpu, mem: 100L },
+    builtin: { cpu: step_cpu, mem: 100L },
+    constr: { cpu: step_cpu, mem: 100L },
+    case_cost: { cpu: step_cpu, mem: 100L },
   }
 }
 
@@ -269,9 +279,6 @@ fn ThreeArgCost::eval(
 }
 
 ///|
-let k_u32_limit : BigInt = @bigint.BigInt::from_int64(4294967296L)
-
-///|
 let k_bi_i64_max : BigInt = @bigint.BigInt::from_int64(9223372036854775807L)
 
 ///|
@@ -279,21 +286,15 @@ let k_bi_i64_min : BigInt = @bigint.BigInt::from_int64(-9223372036854775807L) -
   k_bigint_one
 
 ///|
+/// Limb-level bit length of `|n|` (O(1) for non-negative `BigInt`, zero quadratic shifting).
 fn integer_bit_count_abs(n : BigInt) -> Int {
-  let mut cur = if n < k_bigint_zero { -n } else { n }
-  if cur == k_bigint_zero {
-    return 0
+  if n.is_zero() {
+    0
+  } else if n < k_bigint_zero {
+    (-n).bit_length()
+  } else {
+    n.bit_length()
   }
-  let mut bits = 0
-  while cur >= k_u32_limit {
-    bits = bits + 32
-    cur = cur >> 32
-  }
-  while cur > k_bigint_zero {
-    bits = bits + 1
-    cur = cur >> 1
-  }
-  bits
 }
 
 ///|
@@ -316,8 +317,34 @@ fn bytestring_ex_mem(bs : Bytes) -> Int64 {
 }
 
 ///|
+/// Zero-allocation UTF-8 byte length of a MoonBit UTF-16 `String`.
 fn string_ex_mem(s : String) -> Int64 {
-  @utf8.encode(s).length().to_int64()
+  let n = s.length()
+  let mut bytes = 0L
+  let mut i = 0
+  while i < n {
+    let u = s[i].to_int()
+    if u <= 0x7f {
+      bytes = bytes + 1L
+      i = i + 1
+    } else if u <= 0x7ff {
+      bytes = bytes + 2L
+      i = i + 1
+    } else if u >= 0xd800 && u <= 0xdbff && i + 1 < n {
+      let lo = s[i + 1].to_int()
+      if lo >= 0xdc00 && lo <= 0xdfff {
+        bytes = bytes + 4L
+        i = i + 2
+      } else {
+        bytes = bytes + 3L
+        i = i + 1
+      }
+    } else {
+      bytes = bytes + 3L
+      i = i + 1
+    }
+  }
+  bytes
 }
 
 ///|
@@ -347,61 +374,6 @@ fn integer_costed_literally(n : BigInt) -> Int64 {
 }
 
 ///|
-fn data_ex_mem(d : PlutusData) -> Int64 {
-  let mut total = 0L
-  let stack : Array[PlutusData] = [d]
-  while stack.length() > 0 {
-    let cur = stack.pop().unwrap()
-    total = total + 4L
-    match cur {
-      Constr(_, fields) =>
-        for f in fields {
-          stack.push(f)
-        }
-      Map(pairs) =>
-        for p in pairs {
-          stack.push(p.0)
-          stack.push(p.1)
-        }
-      List(items) =>
-        for item in items {
-          stack.push(item)
-        }
-      I(n) => total = total + integer_ex_mem(n)
-      B(bs) => total = total + bytestring_ex_mem(bs)
-    }
-  }
-  total
-}
-
-///|
-fn data_node_count(d : PlutusData) -> Int64 {
-  let mut total = 0L
-  let stack : Array[PlutusData] = [d]
-  while stack.length() > 0 {
-    let cur = stack.pop().unwrap()
-    total = total + 1L
-    match cur {
-      Constr(_, fields) =>
-        for f in fields {
-          stack.push(f)
-        }
-      Map(pairs) =>
-        for p in pairs {
-          stack.push(p.0)
-          stack.push(p.1)
-        }
-      List(items) =>
-        for item in items {
-          stack.push(item)
-        }
-      I(_) | B(_) => ()
-    }
-  }
-  total
-}
-
-///|
 fn log2_floor_int(n : Int) -> Int {
   let mut v = n
   let mut r = 0
@@ -427,14 +399,92 @@ fn value_max_depth(v : LedgerValue) -> Int64 {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CostModel {
+  version : PlutusVersion
   machine : MachineCosts
   slippage : Int
+  builtin_cpu_overrides : Array[(String, Int64)]
+}
+
+///|
+pub fn CostModel::for_version(v : PlutusVersion) -> CostModel {
+  {
+    version: v,
+    machine: MachineCosts::for_version(v),
+    slippage: 200,
+    builtin_cpu_overrides: [],
+  }
 }
 
 ///|
 pub fn CostModel::default() -> CostModel {
-  { machine: MachineCosts::default(), slippage: 200 }
+  CostModel::for_version(V3)
+}
+
+///|
+/// Deterministic language-view tag committing to the exact active CostModel parameters.
+/// Returns `"PlutusV3-Conway-v1"` for canonical Conway Plutus V3 defaults.
+pub fn CostModel::language_view_tag(self : CostModel) -> String {
+  if self == CostModel::default() {
+    return "PlutusV3-Conway-v1"
+  }
+  let sb = StringBuilder()
+  sb.write_string(self.version.to_string())
+  sb.write_string(":slip=")
+  sb.write_string(self.slippage.to_string())
+  sb.write_string(":st=")
+  sb.write_string(self.machine.startup.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.startup.mem.to_string())
+  sb.write_string(":var=")
+  sb.write_string(self.machine.var_cost.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.var_cost.mem.to_string())
+  sb.write_string(":app=")
+  sb.write_string(self.machine.apply.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.apply.mem.to_string())
+  sb.write_string(":lam=")
+  sb.write_string(self.machine.lambda.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.lambda.mem.to_string())
+  sb.write_string(":con=")
+  sb.write_string(self.machine.constant.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.constant.mem.to_string())
+  sb.write_string(":b=")
+  sb.write_string(self.machine.builtin.cpu.to_string())
+  sb.write_string("/")
+  sb.write_string(self.machine.builtin.mem.to_string())
+  for ov in self.builtin_cpu_overrides {
+    sb.write_string(":ov=")
+    sb.write_string(ov.0)
+    sb.write_string("=")
+    sb.write_string(ov.1.to_string())
+  }
+  sb.to_string()
+}
+
+///|
+fn CostModel::builtin_cost_for(
+  self : CostModel,
+  fn_tag : DefaultFunction,
+  s0 : Int64,
+  s1 : Int64,
+  s2 : Int64,
+) -> ExBudget {
+  let base = builtin_cost(fn_tag, s0, s1, s2)
+  if self.builtin_cpu_overrides.length() == 0 {
+    return base
+  }
+  let name = fn_tag.name()
+  for ov in self.builtin_cpu_overrides {
+    if ov.0 == name {
+      return { cpu: ov.1, mem: base.mem }
+    }
+  }
+  base
 }
 
 ///|

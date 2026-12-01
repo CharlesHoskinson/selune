@@ -6,7 +6,13 @@ package "hoskinson/selune_wiki_tool/cmd"
 // Errors
 
 // Types and methods
+type BaselineConfig
+
+type BaselineResolution
+
 type CollectWindow
+
+type GitTreeFile
 
 // Type aliases
 
