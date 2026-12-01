@@ -29,6 +29,8 @@ pub fn verify_linear_comb_p256(@agentic_crypto_field.FnP256, @agentic_crypto_fie
 
 pub fn verify_linear_comb_secp256k1(@agentic_crypto_field.FnSecp256k1, @agentic_crypto_field.FnSecp256k1, AffinePointSecp256k1) -> ProjectivePointSecp256k1
 
+pub fn verify_schnorr_r_secp256k1(@agentic_crypto_field.FnSecp256k1, @agentic_crypto_field.FnSecp256k1, AffinePointSecp256k1, @agentic_crypto_field.FpSecp256k1) -> VerifyXOutcome
+
 pub fn verify_x_matches_r_p256(@agentic_crypto_field.FnP256, @agentic_crypto_field.FnP256, AffinePointP256, @agentic_crypto_field.NonZeroScalarP256) -> VerifyXOutcome
 
 pub fn verify_x_matches_r_secp256k1(@agentic_crypto_field.FnSecp256k1, @agentic_crypto_field.FnSecp256k1, AffinePointSecp256k1, @agentic_crypto_field.NonZeroScalarSecp256k1) -> VerifyXOutcome
@@ -59,9 +61,13 @@ pub fn AffinePointSecp256k1::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
 pub fn AffinePointSecp256k1::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
 pub fn AffinePointSecp256k1::from_coords_checked(@agentic_crypto_field.FpSecp256k1, @agentic_crypto_field.FpSecp256k1) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn AffinePointSecp256k1::from_sec1_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn AffinePointSecp256k1::from_x_with_parity(@agentic_crypto_field.FpSecp256k1, Bool) -> Self?
+pub fn AffinePointSecp256k1::from_xonly_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn AffinePointSecp256k1::lift_x(@agentic_crypto_field.FpSecp256k1) -> Self?
 pub fn AffinePointSecp256k1::neg(Self) -> Self
 pub fn AffinePointSecp256k1::to_sec1_compressed(Self) -> Bytes
 pub fn AffinePointSecp256k1::to_sec1_uncompressed(Self) -> Bytes
+pub fn AffinePointSecp256k1::to_xonly_bytes(Self) -> Bytes
 pub fn AffinePointSecp256k1::x(Self) -> @agentic_crypto_field.FpSecp256k1
 pub fn AffinePointSecp256k1::y(Self) -> @agentic_crypto_field.FpSecp256k1
 pub impl Eq for AffinePointSecp256k1

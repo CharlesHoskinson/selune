@@ -24,11 +24,21 @@ pub const VAULT_FLAG_MLOCK : UInt32 = 0x10
 
 pub const VAULT_REQUIRED_POLICY_FLAGS : UInt32 = 0x1E
 
+pub fn bip340_xonly_pubkey_from_seckey(Bytes) -> Result[Bytes, @agentic_crypto_types.ProtocolErrorCode]
+
 pub fn current_target_capability() -> EcdsaTargetCapability
 
 pub fn derive_nonce_lease_p256(@agentic_crypto_field.SecretScalarP256, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[NonceLeaseP256, @agentic_crypto_types.ProtocolErrorCode]
 
 pub fn derive_nonce_lease_secp256k1(@agentic_crypto_field.SecretScalarSecp256k1, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[NonceLeaseSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn ecrecover_ethereum(Bytes, Bytes, Bytes, Int32, enforce_low_s? : Bool) -> Result[@agentic_crypto_curve.AffinePointSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn ecrecover_ethereum_65(Bytes, Bytes, enforce_low_s? : Bool) -> Result[@agentic_crypto_curve.AffinePointSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn ecrecover_secp256k1(Bytes, Bytes, Bytes, Int32) -> Result[@agentic_crypto_curve.AffinePointSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn sign_schnorr_secp256k1_bip340_with_aux(Bytes, Bytes, Bytes) -> Result[Bytes, @agentic_crypto_types.ProtocolErrorCode]
 
 pub fn target_ecdsa_capability(@agentic_crypto_types.TargetArch) -> EcdsaTargetCapability
 
@@ -48,6 +58,8 @@ pub fn verify_profile_hex_json(String, String, String, String) -> String
 
 pub fn verify_profile_typed(EcdsaProfile, Bytes, Bytes, Bytes) -> ProfileVerifyTyped
 
+pub fn verify_schnorr_secp256k1_bip340(Bytes, Bytes, Bytes) -> Cip49VerifyOutcome
+
 pub fn verify_secp256k1_bitcoin_der(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
 pub fn verify_secp256k1_cip49(Bytes, Bytes, Bytes) -> Cip49VerifyOutcome
@@ -57,6 +69,8 @@ pub fn verify_secp256k1_cip49_typed(Bytes, Bytes, Bytes) -> Cip49TypedOutcome
 pub fn verify_secp256k1_der(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
 pub fn verify_secp256k1_p1363(Bytes, Bytes, Bytes) -> ProfileVerifyResult
+
+pub fn verify_secp256k1_schnorr_cip49(Bytes, Bytes, Bytes) -> Cip49VerifyOutcome
 
 // Errors
 

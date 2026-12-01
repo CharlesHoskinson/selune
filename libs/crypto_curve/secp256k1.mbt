@@ -168,6 +168,64 @@ pub impl Eq for AffinePointSecp256k1 with equal(self, other) {
 }
 
 ///|
+/// Recover a validated finite `secp256k1` affine point from its x-coordinate and y-parity.
+pub fn AffinePointSecp256k1::from_x_with_parity(
+  x : @field.FpSecp256k1,
+  y_is_odd : Bool,
+) -> AffinePointSecp256k1? {
+  let alpha = secp256k1_rhs(x)
+  let y_cand = match alpha.sqrt_opt() {
+    Some(y) => y
+    None => return None
+  }
+  let want_odd = @core.Choice::from_bit(if y_is_odd { 1UL } else { 0UL })
+  let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
+  let y = @field.FpSecp256k1::ct_select(need_neg, y_cand.neg(), y_cand)
+  match AffinePointSecp256k1::from_coords_checked(x, y) {
+    Ok(pt) => Some(pt)
+    Err(_) => None
+  }
+}
+
+///|
+/// BIP-340 `lift_x(x)`: recover the unique curve point with even `y` for `x in [0, p - 1]`.
+pub fn AffinePointSecp256k1::lift_x(
+  x : @field.FpSecp256k1,
+) -> AffinePointSecp256k1? {
+  AffinePointSecp256k1::from_x_with_parity(x, false)
+}
+
+///|
+/// Decode a 32-byte BIP-340 x-only public key into a finite curve point with even `y`.
+/// Rejects wrong length (`InvalidEncoding` / `TrailingBytes`), `x >= p`, and off-curve `x`.
+pub fn AffinePointSecp256k1::from_xonly_bytes(
+  src : Bytes,
+) -> Result[AffinePointSecp256k1, @crypto_types.ProtocolErrorCode] {
+  if src.length() < 32 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if src.length() > 32 {
+    return Err(@crypto_types.ProtocolErrorCode::TrailingBytes)
+  }
+  let x = match @field.FpSecp256k1::from_be_bytes(src) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match AffinePointSecp256k1::lift_x(x) {
+    Some(pt) => Ok(pt)
+    None => Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+}
+
+///|
+/// Encode as 32-byte BIP-340 x-only public key (`X` in big-endian).
+pub fn AffinePointSecp256k1::to_xonly_bytes(
+  self : AffinePointSecp256k1,
+) -> Bytes {
+  self.x.to_be_bytes()
+}
+
+///|
 /// Strict SEC 1 v2.0 §2.3.4 public key decoder for `secp256k1`.
 /// Accepts 33-byte compressed (`0x02`/`0x03`) and 65-byte uncompressed (`0x04`) points only.
 /// Strictly rejects `0x00` infinity, hybrid `0x06`/`0x07`, coordinates `>= p`,
@@ -190,15 +248,10 @@ pub fn AffinePointSecp256k1::from_sec1_bytes(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let alpha = secp256k1_rhs(x)
-    let y_cand = match alpha.sqrt_opt() {
-      Some(y) => y
-      None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+    match AffinePointSecp256k1::from_x_with_parity(x, tag == b'\x03') {
+      Some(pt) => Ok(pt)
+      None => Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
     }
-    let want_odd = @core.ct_eq_byte(tag, b'\x03')
-    let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
-    let y = @field.FpSecp256k1::ct_select(need_neg, y_cand.neg(), y_cand)
-    AffinePointSecp256k1::from_coords_checked(x, y)
   } else if tag == b'\x04' {
     if src.length() < 65 {
       return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)

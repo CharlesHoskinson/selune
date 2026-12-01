@@ -299,8 +299,9 @@ fn lookup_redeemer(witnesses : TxWitnessSet, sh : String) -> Redeemer? {
 ///|
 /// Evaluate a single metered script-hook program (`CLG-007`).
 /// Distinguishes:
-/// - `Cip49VerifyEcdsa` `Err(detail)` => Plutus builtin abort (fails EVEN if `invert == true`!)
-/// - `Cip49VerifyEcdsa` `Ok(false)` => catchable boolean `false` (`invert == true` evaluates to `true`!)
+/// - `Cip49VerifyEcdsa` / `Cip49VerifySchnorr` `Err(detail)` => Plutus builtin abort (fails EVEN if `invert == true`!)
+/// - `Cip49VerifyEcdsa` / `Cip49VerifySchnorr` `Ok(false)` => catchable boolean `false` (`invert == true` evaluates to `true`!)
+/// - `UplcCekScript` => decodes FLAT UPLC and runs CEK with bounded CPU/mem budgets; Plutus V3 succeeds (`Ok(true)`) iff evaluation finishes with `Constant::Unit`.
 /// - `WasmMeteredScript` => runs inside `libs/crypto_vm::validate_and_execute` with ExUnits gas cap.
 pub fn eval_script_hook(
   program : ScriptHookProgram,
@@ -317,6 +318,50 @@ pub fn eval_script_hook(
         Err(detail) => Err(detail)
         Ok(valid) => Ok(if invert { !valid } else { valid })
       }
+    Cip49VerifySchnorr(pubkey~, msg~, sig~, invert~) =>
+      match @ecdsa.verify_secp256k1_schnorr_cip49(pubkey, msg, sig) {
+        MalformedInputError(_, detail) => Err(detail)
+        Valid => Ok(!invert)
+        InvalidSignature(_) => Ok(invert)
+      }
+    UplcCekScript(flat_bytes~, cpu_budget~, mem_budget~) => {
+      if gas_limit <= 0L {
+        return Err("uplc script gas_limit <= 0")
+      }
+      if mem_budget <= 0L {
+        return Err("uplc script mem_budget <= 0")
+      }
+      let default_mem = @cek.ExBudget::default_budget().mem
+      let eff_cpu = if cpu_budget <= 0L || cpu_budget > gas_limit {
+        gas_limit
+      } else {
+        cpu_budget
+      }
+      let eff_mem = if mem_budget > default_mem {
+        default_mem
+      } else {
+        mem_budget
+      }
+      match
+        @cek.eval_flat_bytes(
+          flat_bytes,
+          budget={ cpu: eff_cpu, mem: eff_mem },
+          restricting=true,
+        ) {
+        Ok(res) =>
+          if res.term == @cek.Term::Constant(@cek.Constant::Unit) {
+            Ok(true)
+          } else {
+            Ok(false)
+          }
+        Err(EvaluationFailure(m)) => Err("uplc evaluation failure: " + m)
+        Err(OutOfBudget(_)) => Err("uplc out of budget")
+        Err(DecodeError(m)) => Err("uplc flat decode error: " + m)
+        Err(UnsupportedBuiltin(name)) => Err("uplc unsupported builtin: " + name)
+        Err(BuiltinError(m)) => Err("uplc builtin error: " + m)
+        Err(_) => Err("uplc cek machine error")
+      }
+    }
     WasmMeteredScript(wasm_bytes~, entrypoint~, expected_ret~) => {
       let base_pol = @cvm.VmAdmissionPolicy::default_v030()
       let bounded_gas = if gas_limit > 0L { gas_limit } else { 1L }

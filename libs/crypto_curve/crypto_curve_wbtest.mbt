@@ -1175,3 +1175,64 @@ test "Bones 1, 4a & 5a: SecretScalar* direct CT comb + ct_sign_s + LowSScalar* q
   }
   assert_true(saw_high_p2 && saw_low_p2)
 }
+
+///|
+test "secp256k1 x-only lift_x, from_x_with_parity, and verify_schnorr_r_secp256k1" {
+  let g = generator_secp256k1()
+  let gx = g.x()
+  assert_eq(AffinePointSecp256k1::lift_x(gx), Some(g))
+  assert_eq(AffinePointSecp256k1::from_x_with_parity(gx, false), Some(g))
+  assert_eq(AffinePointSecp256k1::from_x_with_parity(gx, true), Some(g.neg()))
+
+  let g_xonly = g.to_xonly_bytes()
+  assert_eq(g_xonly.length(), 32)
+  assert_eq(AffinePointSecp256k1::from_xonly_bytes(g_xonly), Ok(g))
+
+  // Short / long x-only encodings rejected properly
+  assert_eq(
+    AffinePointSecp256k1::from_xonly_bytes(hex_to_bytes_curve("79be667ef9dcbbac")),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    AffinePointSecp256k1::from_xonly_bytes(
+      hex_to_bytes_curve(
+        "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800",
+      ),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::TrailingBytes),
+  )
+  // x = 5 is off-curve (5^3 + 7 = 132 non-residue mod p)
+  let x5 = @field.FpSecp256k1::from_u64(5UL)
+  assert_eq(AffinePointSecp256k1::lift_x(x5), None)
+  assert_eq(
+    AffinePointSecp256k1::from_xonly_bytes(x5.to_be_bytes()),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+
+  // verify_schnorr_r_secp256k1 checks R = s*G - e*P matches x and has even y
+  let two = @field.FnSecp256k1::from_u64(2UL)
+  let three = @field.FnSecp256k1::from_u64(3UL)
+  // P = G, k = 1 -> R = G (even y). s = k + e*1 = 4, neg_e = -3 => [4]G + [-3]G = G
+  assert_eq(
+    verify_schnorr_r_secp256k1(
+      @field.FnSecp256k1::from_u64(4UL),
+      three.neg(),
+      g,
+      g.x(),
+    ),
+    Matches,
+  )
+  // R = -G has odd y -> Mismatch even though x matches!
+  let neg_g = g.neg()
+  assert_true(neg_g.y().is_odd_choice().to_bool())
+  // [2]G + [-3]G = -G (x == g.x(), y is odd)
+  assert_eq(
+    verify_schnorr_r_secp256k1(two, three.neg(), g, g.x()),
+    Mismatch,
+  )
+  // [3]G + [-3]G = O -> InfinityResult
+  assert_eq(
+    verify_schnorr_r_secp256k1(three, three.neg(), g, g.x()),
+    InfinityResult,
+  )
+}

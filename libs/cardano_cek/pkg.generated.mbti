@@ -1,0 +1,315 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_cardano_cek"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn blake2b_224(Bytes) -> Bytes
+
+pub fn blake2b_256(Bytes) -> Bytes
+
+pub fn decode_flat_program(Bytes) -> Result[Program, String]
+
+pub fn decode_plutus_data_cbor(Bytes) -> Result[PlutusData, String]
+
+pub fn encode_flat_program(Program) -> Result[Bytes, String]
+
+pub fn encode_plutus_data_cbor(PlutusData) -> Bytes
+
+pub fn eval_flat_bytes(Bytes, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_program(Program, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_term(Term, budget? : ExBudget, cost_model? : CostModel, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn eval_uplc_text(String, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
+
+pub fn keccak_256(Bytes) -> Bytes
+
+pub fn parse_uplc_program(String) -> Result[Program, String]
+
+pub fn pretty_program(Program) -> String
+
+pub fn pretty_term(Term) -> String
+
+pub fn ripemd_160(Bytes) -> Bytes
+
+pub fn sha3_256(Bytes) -> Bytes
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CekError {
+  EvaluationFailure(String)
+  OutOfBudget(ExBudget)
+  OpenTermEvaluated(Int32)
+  NonFunctionalApplication
+  NonPolymorphicInstantiation
+  NonConstrScrutinized
+  MissingCaseBranch(UInt64)
+  UnexpectedBuiltinTermArgument
+  BuiltinTermArgumentExpected
+  BuiltinError(String)
+  UnsupportedBuiltin(String)
+  DecodeError(String)
+  ParseError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Constant {
+  Integer(@bigint.BigInt)
+  ByteString(Bytes)
+  String(String)
+  Boolean(Bool)
+  Unit
+  Data(PlutusData)
+  ProtoList(PlutusType, Array[Constant])
+  ProtoArray(PlutusType, Array[Constant])
+  ProtoPair(PlutusType, PlutusType, Constant, Constant)
+  Bls12_381_G1_Element(Bytes)
+  Bls12_381_G2_Element(Bytes)
+  Bls12_381_MlResult(Bytes)
+  Value(LedgerValue)
+}
+pub fn Constant::type_of(Self) -> PlutusType
+
+pub(all) struct CostModel {
+  machine : MachineCosts
+  slippage : Int32
+}
+pub fn CostModel::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DefaultFunction {
+  AddInteger
+  SubtractInteger
+  MultiplyInteger
+  DivideInteger
+  QuotientInteger
+  RemainderInteger
+  ModInteger
+  EqualsInteger
+  LessThanInteger
+  LessThanEqualsInteger
+  AppendByteString
+  ConsByteString
+  SliceByteString
+  LengthOfByteString
+  IndexByteString
+  EqualsByteString
+  LessThanByteString
+  LessThanEqualsByteString
+  Sha2_256
+  Sha3_256
+  Blake2b_256
+  VerifyEd25519Signature
+  AppendString
+  EqualsString
+  EncodeUtf8
+  DecodeUtf8
+  IfThenElse
+  ChooseUnit
+  Trace
+  FstPair
+  SndPair
+  ChooseList
+  MkCons
+  HeadList
+  TailList
+  NullList
+  ChooseData
+  ConstrData
+  MapData
+  ListData
+  IData
+  BData
+  UnConstrData
+  UnMapData
+  UnListData
+  UnIData
+  UnBData
+  EqualsData
+  MkPairData
+  MkNilData
+  MkNilPairData
+  SerialiseData
+  VerifyEcdsaSecp256k1Signature
+  VerifySchnorrSecp256k1Signature
+  Bls12_381_G1_add
+  Bls12_381_G1_neg
+  Bls12_381_G1_scalarMul
+  Bls12_381_G1_equal
+  Bls12_381_G1_compress
+  Bls12_381_G1_uncompress
+  Bls12_381_G1_hashToGroup
+  Bls12_381_G2_add
+  Bls12_381_G2_neg
+  Bls12_381_G2_scalarMul
+  Bls12_381_G2_equal
+  Bls12_381_G2_compress
+  Bls12_381_G2_uncompress
+  Bls12_381_G2_hashToGroup
+  Bls12_381_millerLoop
+  Bls12_381_mulMlResult
+  Bls12_381_finalVerify
+  Keccak_256
+  Blake2b_224
+  IntegerToByteString
+  ByteStringToInteger
+  AndByteString
+  OrByteString
+  XorByteString
+  ComplementByteString
+  ReadBit
+  WriteBits
+  ReplicateByte
+  ShiftByteString
+  RotateByteString
+  CountSetBits
+  FindFirstSetBit
+  Ripemd_160
+  ExpModInteger
+  DropList
+  LengthOfArray
+  ListToArray
+  IndexArray
+  Bls12_381_G1_multiScalarMul
+  Bls12_381_G2_multiScalarMul
+  InsertCoin
+  LookupCoin
+  UnionValue
+  ValueContains
+  ValueData
+  UnValueData
+  ScaleValue
+}
+pub fn DefaultFunction::arity(Self) -> Int32
+pub fn DefaultFunction::force_count(Self) -> Int32
+pub fn DefaultFunction::from_name(String) -> Self?
+pub fn DefaultFunction::from_tag(Int32) -> Self?
+pub fn DefaultFunction::name(Self) -> String
+pub fn DefaultFunction::to_tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvalResult {
+  term : Term
+  budget_spent : ExBudget
+  budget_remaining : ExBudget
+  logs : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExBudget {
+  cpu : Int64
+  mem : Int64
+}
+pub fn ExBudget::default_budget() -> Self
+pub fn ExBudget::is_exhausted(Self) -> Bool
+pub fn ExBudget::new(Int64, Int64) -> Self
+pub fn ExBudget::sub(Self, Self) -> Self
+pub fn ExBudget::unlimited() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerCurrencyEntry {
+  currency : Bytes
+  tokens : Array[LedgerTokenEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerTokenEntry {
+  name : Bytes
+  quantity : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerValue {
+  entries : Array[LedgerCurrencyEntry]
+  size : Int32
+}
+pub fn LedgerValue::contains(Self, Self) -> Result[Bool, String]
+pub fn LedgerValue::empty() -> Self
+pub fn LedgerValue::from_data(PlutusData) -> Result[Self, String]
+pub fn LedgerValue::insert_coin(Self, Bytes, Bytes, @bigint.BigInt) -> Result[Self, String]
+pub fn LedgerValue::lookup_coin(Self, Bytes, Bytes) -> @bigint.BigInt
+pub fn LedgerValue::scale(@bigint.BigInt, Self) -> Result[Self, String]
+pub fn LedgerValue::to_data(Self) -> PlutusData
+pub fn LedgerValue::union_value(Self, Self) -> Result[Self, String]
+
+pub(all) struct MachineCosts {
+  startup : ExBudget
+  constant : ExBudget
+  var_cost : ExBudget
+  lambda : ExBudget
+  apply : ExBudget
+  delay : ExBudget
+  force : ExBudget
+  builtin : ExBudget
+  constr : ExBudget
+  case_cost : ExBudget
+}
+pub fn MachineCosts::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlutusData {
+  Constr(UInt64, Array[PlutusData])
+  Map(Array[(PlutusData, PlutusData)])
+  List(Array[PlutusData])
+  I(@bigint.BigInt)
+  B(Bytes)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlutusType {
+  Bool
+  Integer
+  String
+  ByteString
+  Unit
+  List(PlutusType)
+  Array(PlutusType)
+  Pair(PlutusType, PlutusType)
+  Data
+  Bls12_381_G1_Element
+  Bls12_381_G2_Element
+  Bls12_381_MlResult
+  Value
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Program {
+  version : Version
+  term : Term
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Term {
+  Var(Int32)
+  Lambda(Term)
+  Apply(Term, Term)
+  Delay(Term)
+  Force(Term)
+  Constr(UInt64, Array[Term])
+  Case(Term, Array[Term])
+  Constant(Constant)
+  Builtin(DefaultFunction)
+  Error
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Version {
+  major : UInt32
+  minor : UInt32
+  patch : UInt32
+}
+pub fn Version::new(UInt32, UInt32, UInt32) -> Self
+pub fn Version::v1_0_0() -> Self
+pub fn Version::v1_1_0() -> Self
+
+// Type aliases
+pub using @bigint {type BigInt}
+
+// Traits

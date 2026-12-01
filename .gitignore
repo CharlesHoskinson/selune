@@ -68,3 +68,6 @@ mars-site/_verify/
 .env
 .env.*
 libs/syntax/bridge/mbt-ts-bridge-asan
+
+# Optional local external Plutus conformance suites (never committed)
+libs/cardano_cek/conformance/

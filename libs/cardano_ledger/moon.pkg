@@ -10,6 +10,7 @@ import {
   "hoskinson/agentic_crypto_store" @cstore,
   "hoskinson/agentic_crypto_vm" @cvm,
   "hoskinson/selune_cardano_conway/kernels" @ck,
+  "hoskinson/selune_cardano_cek" @cek,
 }
 
 import {

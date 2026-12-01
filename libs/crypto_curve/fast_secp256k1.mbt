@@ -912,6 +912,49 @@ pub fn verify_x_matches_r_secp256k1(
   Mismatch
 }
 
+///|
+/// Fast BIP-340 Schnorr `secp256k1` verification check:
+/// computes `R = [s]G + [neg_e]P` in flat `Fe9` Jacobian coordinates, checks
+/// `Z != 0`, checks `X == r_fp * Z^2 (mod p)` inversion-free first, and only
+/// then recovers `y_R = Y * Z^{-3} mod p` to enforce `has_even_y(R)`.
+pub fn verify_schnorr_r_secp256k1(
+  s : @field.FnSecp256k1,
+  neg_e : @field.FnSecp256k1,
+  p : AffinePointSecp256k1,
+  r_fp : @field.FpSecp256k1,
+) -> VerifyXOutcome {
+  let ws = SecpWs::new()
+  let rx = @field.fe9_zero()
+  let ry = @field.fe9_zero()
+  let rz = @field.fe9_zero()
+  secp_verify_linear_comb_jac(s, neg_e, p, rx, ry, rz, ws)
+  if @field.fe9_is_zero(rz) {
+    return InfinityResult
+  }
+  let z2 = ws.t0
+  let rf = ws.t1
+  let lhs = ws.t2
+  @field.fe9_secp_sqr(z2, rz)
+  @field.fe9_secp_from_fp(rf, r_fp)
+  @field.fe9_secp_mul(lhs, rf, z2)
+  if !@field.fe9_eq(rx, lhs) {
+    return Mismatch
+  }
+  let z_inv = ws.t3
+  let z3_inv = ws.t4
+  let aff_y = ws.t5
+  @field.fe9_secp_inv_public(z_inv, rz)
+  @field.fe9_secp_sqr(z2, z_inv)
+  @field.fe9_secp_mul(z3_inv, z2, z_inv)
+  @field.fe9_secp_mul(aff_y, ry, z3_inv)
+  let y_fp = @field.fe9_secp_to_fp(aff_y)
+  if y_fp.is_odd_choice().to_bool() {
+    Mismatch
+  } else {
+    Matches
+  }
+}
+
 // ============================================================================
 // Constant-Time Complete Flat-Fe9 RCB Comb for `scalar_mul_base_ct_secp256k1`
 // ============================================================================
