@@ -1,32 +1,64 @@
-// Durable Post-Dispatch RequestIdentity Journal, Framed Integrity Snapshots,
-// Mandatory DurableJournalSink Trait, and Canonical Nonce Ledger.
-// Covers SCR-015, SCR-022, SCR-035, and RB-17 remediation.
+// Durable Keyed Hash-Chained Post-Dispatch RequestIdentity Journal,
+// Rollback-Resistant DurableAnchor, Mandatory DurableJournalSink Trait,
+// and Canonical Nonce Ledger.
+// Covers SCR-015, SCR-022, SCR-035, and Round-2 RB-17 remediation.
+
+///|
+/// Cryptographic durability anchor persisted by a `DurableJournalSink` (`RB-17`).
+/// Binds lineage identity, monotonic high-water sequence, and exact SHA-256 digest
+/// of the last persisted authenticated snapshot to defeat rollback and fork attacks.
+#derive(Eq, Debug)
+pub(all) struct DurableAnchor {
+  lineage_id : String
+  high_water_seq : UInt64
+  last_snapshot_digest : @crypto_types.Digest32
+}
 
 ///|
 /// Mandatory durable storage sink invoked fail-closed on every custody journal
 /// transition (immediately after `record_pending` BEFORE executing any secret
 /// operation, and again after recording the outcome) (`RB-17`, `SCR-015`, `SCR-035`).
+///
+/// The provider calls `read_anchor()` immediately after every `persist_snapshot()`
+/// to verify read-back persistence and reject no-op or lying sinks.
 #warnings("-result_error_return")
 pub(open) trait DurableJournalSink {
   persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   high_water_sequence(Self) -> UInt64
   latest_snapshot(Self) -> Bytes?
+  read_anchor(Self) -> DurableAnchor? = _
 }
 
 ///|
-/// Reference portable in-memory `DurableJournalSink` enforcing strictly monotonic
-/// high-water sequence numbers for deterministic multi-target testing and simulation.
-/// Production native hosts supply an fsynced WAL/SQLite/HSM-NV implementation of
-/// `DurableJournalSink`.
+impl DurableJournalSink with read_anchor(self) {
+  match self.latest_snapshot() {
+    Some(bytes) =>
+      match extract_anchor_from_snapshot_bytes(bytes) {
+        Some(anchor) =>
+          if anchor.high_water_seq == self.high_water_sequence() {
+            Some(anchor)
+          } else {
+            None
+          }
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+/// Reference portable in-memory `DurableJournalSink` enforcing lineage continuity
+/// and strictly monotonic high-water sequence numbers for deterministic multi-target
+/// testing and simulation. Native production hosts use `FileJournalSink` (POSIX fsync).
 pub struct MemoryJournalSink {
-  priv mut high_water : UInt64
+  priv mut anchor : DurableAnchor?
   priv mut latest : Bytes?
   priv mut persist_calls : Int
 }
 
 ///|
 pub fn MemoryJournalSink::new() -> MemoryJournalSink {
-  { high_water: 0UL, latest: None, persist_calls: 0 }
+  { anchor: None, latest: None, persist_calls: 0 }
 }
 
 ///|
@@ -35,10 +67,20 @@ pub fn MemoryJournalSink::persist_count(self : MemoryJournalSink) -> Int {
 }
 
 ///|
+pub fn MemoryJournalSink::read_anchor(
+  self : MemoryJournalSink,
+) -> DurableAnchor? {
+  self.anchor
+}
+
+///|
 pub fn MemoryJournalSink::high_water_sequence(
   self : MemoryJournalSink,
 ) -> UInt64 {
-  self.high_water
+  match self.anchor {
+    Some(a) => a.high_water_seq
+    None => 0UL
+  }
 }
 
 ///|
@@ -63,17 +105,49 @@ pub impl DurableJournalSink for MemoryJournalSink with persist_snapshot(
       ),
     )
   }
-  if sequence < self.high_water {
+  let candidate = match extract_anchor_from_snapshot_bytes(snapshot_bytes) {
+    Some(a) => a
+    None =>
+      return Err(
+        CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="unframed_snapshot_rejected_by_memory_sink",
+        ),
+      )
+  }
+  if candidate.high_water_seq != sequence {
     return Err(
       CustodyRejected(
-        code=@crypto_types.StaleTicket,
+        code=@crypto_types.BoundaryMismatch,
         key_id="",
         request_id="",
-        reason="sink_sequence_rollback_rejected",
+        reason="snapshot_header_seq_mismatch",
       ),
     )
   }
-  self.high_water = sequence
+  match self.anchor {
+    Some(cur) => {
+      if candidate.lineage_id != cur.lineage_id {
+        return Err(
+          CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id="",
+            request_id="",
+            reason="sink_lineage_mismatch",
+          ),
+        )
+      }
+      if sequence < cur.high_water_seq {
+        return Err(
+          CustodyError::rollback_rejected("sink_sequence_rollback_rejected"),
+        )
+      }
+    }
+    None => ()
+  }
+  self.anchor = Some(candidate)
   self.latest = Some(snapshot_bytes)
   self.persist_calls = self.persist_calls + 1
   Ok(())
@@ -81,12 +155,17 @@ pub impl DurableJournalSink for MemoryJournalSink with persist_snapshot(
 
 ///|
 pub impl DurableJournalSink for MemoryJournalSink with high_water_sequence(self) {
-  self.high_water
+  MemoryJournalSink::high_water_sequence(self)
 }
 
 ///|
 pub impl DurableJournalSink for MemoryJournalSink with latest_snapshot(self) {
-  self.latest
+  MemoryJournalSink::latest_snapshot(self)
+}
+
+///|
+pub impl DurableJournalSink for MemoryJournalSink with read_anchor(self) {
+  MemoryJournalSink::read_anchor(self)
 }
 
 ///|
@@ -122,6 +201,12 @@ pub(all) struct PersistedKeyMeta {
 }
 
 ///|
+priv struct ChainAnchorRecord {
+  seq : UInt64
+  snapshot_digest_hex : String
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum ReconciliationDecision {
   ConfirmResolved(@crypto_types.Digest32)
@@ -137,17 +222,87 @@ pub(all) struct ReconciliationAuthority {
 }
 
 ///|
-/// Durable zero-secret journal persisted across provider restarts.
+let g_lineage_counter : Ref[UInt64] = { val: 1UL }
+
+///|
+fn generate_lineage_id(
+  provider_id : String,
+  signer_instance_id : String,
+  auth_seed : Bytes?,
+) -> String {
+  let ctr = g_lineage_counter.val
+  g_lineage_counter.val = ctr + 1UL
+  let entropy = platform_entropy_32(ctr)
+  let seed_bytes = match auth_seed {
+    Some(s) => s
+    None => b""
+  }
+  let input = concat_chunks([
+    @utf8.encode("selune:custody:lineage:v3:"),
+    encode_i64_be(ctr.reinterpret_as_int64()),
+    length_prefixed(@utf8.encode(provider_id)),
+    length_prefixed(@utf8.encode(signer_instance_id)),
+    length_prefixed(entropy),
+    length_prefixed(seed_bytes),
+  ])
+  sha256_digest32(input).to_hex()
+}
+
+///|
+fn default_standalone_journal_auth_key() -> FixedArray[Byte] {
+  hmac_sha256_internal(
+    bytes_to_fixed(@utf8.encode("selune:custody:standalone-journal-key:v3")),
+    @utf8.encode("selune:custody:standalone-context:v3"),
+  )
+}
+
+///|
+/// Durable zero-secret, lineage-bound, keyed hash-chained journal (`RB-17`).
 pub struct CustodyJournal {
+  priv lineage_id : String
+  priv auth_key : FixedArray[Byte]
   priv entries : Array[JournalRecord]
   priv reserved_nonces : Array[ReservedNonceRecord]
   priv key_meta : Array[PersistedKeyMeta]
+  priv chain_history : Array[ChainAnchorRecord]
+  priv mut prev_snapshot_digest : @crypto_types.Digest32
+  priv mut last_persisted_snapshot : Bytes?
   priv mut journal_seq : UInt64
 }
 
 ///|
+fn CustodyJournal::new_authenticated(
+  lineage_id : String,
+  auth_key : FixedArray[Byte],
+) -> CustodyJournal {
+  let key_copy : FixedArray[Byte] = FixedArray::make(auth_key.length(), b'\x00')
+  for i = 0; i < auth_key.length(); i = i + 1 {
+    key_copy[i] = auth_key[i]
+  }
+  {
+    lineage_id,
+    auth_key: key_copy,
+    entries: [],
+    reserved_nonces: [],
+    key_meta: [],
+    chain_history: [],
+    prev_snapshot_digest: @crypto_types.Digest32::zero(),
+    last_persisted_snapshot: None,
+    journal_seq: 0UL,
+  }
+}
+
+///|
 pub fn CustodyJournal::new() -> CustodyJournal {
-  { entries: [], reserved_nonces: [], key_meta: [], journal_seq: 0UL }
+  CustodyJournal::new_authenticated(
+    generate_lineage_id("standalone", "standalone", None),
+    default_standalone_journal_auth_key(),
+  )
+}
+
+///|
+pub fn CustodyJournal::lineage_id(self : CustodyJournal) -> String {
+  self.lineage_id
 }
 
 ///|
@@ -176,11 +331,64 @@ pub fn CustodyJournal::entries(self : CustodyJournal) -> Array[JournalRecord] {
 }
 
 ///|
+fn CustodyJournal::invalidate_cached_snapshot(self : CustodyJournal) -> Unit {
+  self.last_persisted_snapshot = None
+}
+
+///|
+fn CustodyJournal::commit_persisted_snapshot(
+  self : CustodyJournal,
+  bytes : Bytes,
+  digest : @crypto_types.Digest32,
+) -> Unit {
+  let hex = digest.to_hex()
+  let mut already_recorded = false
+  for rec in self.chain_history {
+    if rec.seq == self.journal_seq && rec.snapshot_digest_hex == hex {
+      already_recorded = true
+      break
+    }
+  }
+  if !already_recorded {
+    self.chain_history.push({ seq: self.journal_seq, snapshot_digest_hex: hex })
+  }
+  self.prev_snapshot_digest = digest
+  self.last_persisted_snapshot = Some(bytes)
+}
+
+///|
+fn CustodyJournal::chain_contains(
+  self : CustodyJournal,
+  seq : UInt64,
+  digest : @crypto_types.Digest32,
+) -> Bool {
+  let target_hex = digest.to_hex()
+  for rec in self.chain_history {
+    if rec.seq == seq && rec.snapshot_digest_hex == target_hex {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
+  let key_copy : FixedArray[Byte] = FixedArray::make(
+    self.auth_key.length(),
+    b'\x00',
+  )
+  for i = 0; i < self.auth_key.length(); i = i + 1 {
+    key_copy[i] = self.auth_key[i]
+  }
   {
+    lineage_id: self.lineage_id,
+    auth_key: key_copy,
     entries: self.entries.copy(),
     reserved_nonces: self.reserved_nonces.copy(),
     key_meta: self.key_meta.copy(),
+    chain_history: self.chain_history.copy(),
+    prev_snapshot_digest: self.prev_snapshot_digest,
+    last_persisted_snapshot: self.last_persisted_snapshot,
     journal_seq: self.journal_seq,
   }
 }
@@ -202,6 +410,12 @@ fn CustodyJournal::restore_state(
   for m in saved.key_meta {
     self.key_meta.push(m)
   }
+  self.chain_history.clear()
+  for c in saved.chain_history {
+    self.chain_history.push(c)
+  }
+  self.prev_snapshot_digest = saved.prev_snapshot_digest
+  self.last_persisted_snapshot = saved.last_persisted_snapshot
   self.journal_seq = saved.journal_seq
 }
 
@@ -239,6 +453,7 @@ pub fn CustodyJournal::upsert_key_meta(
   current_epoch : Int64,
   revoked : Bool,
 ) -> Unit {
+  self.invalidate_cached_snapshot()
   for i = 0; i < self.key_meta.length(); i = i + 1 {
     if self.key_meta[i].key_id == key_id {
       let merged_revoked = self.key_meta[i].revoked || revoked
@@ -344,6 +559,7 @@ pub fn CustodyJournal::promote_pending_to_unresolved(
     }
   }
   if promoted > 0 {
+    self.invalidate_cached_snapshot()
     self.journal_seq = self.journal_seq + 1UL
   }
   promoted
@@ -366,6 +582,7 @@ fn CustodyJournal::reserve_nonce(
       reason="nonce_already_reserved",
     )
   }
+  self.invalidate_cached_snapshot()
   self.reserved_nonces.push({
     key_id: nonce.key_id,
     physical_key_hex,
@@ -450,6 +667,7 @@ pub fn CustodyJournal::record_pending(
     None => None
   }
 
+  self.invalidate_cached_snapshot()
   self.entries.push({
     identity,
     op,
@@ -478,6 +696,7 @@ fn CustodyJournal::update_entry(
         outcome,
         dispatched: cur.dispatched || dispatched,
       }
+      self.invalidate_cached_snapshot()
       self.entries[i] = updated
       self.journal_seq = self.journal_seq + 1UL
       return updated
@@ -736,27 +955,83 @@ fn parse_uint64_strict(s : String) -> UInt64? {
 }
 
 ///|
-/// Serializes the durable journal into a framed, checksummed, zero-secret snapshot (`RB-17`).
-/// Format:
-/// - Magic header + version (`2`) + monotonic sequence + exact counts (`key`, `nonce`, `req`, `total`)
-/// - Body records (`KEY`, `NONCE`, `REQ`)
-/// - `SHA256|<hex>` digest over header + body
-/// - Explicit `END_SELUNE_CUSTODY_JOURNAL_V2|<total>|<seq>` marker
-pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
+/// Bounded unsigned record-count parser (rejects overflow / Int64->Int truncation).
+fn parse_count_strict(s : String) -> Int? {
+  match parse_uint64_strict(s) {
+    Some(v) if v <= 1000000UL => Some(v.to_int())
+    _ => None
+  }
+}
+
+///|
+fn extract_anchor_from_snapshot_bytes(raw : Bytes) -> DurableAnchor? {
+  let decoded = try {
+    @utf8.decode(raw)
+  } catch {
+    _ => return None
+  }
+  let lines = split_by_char(decoded, '\n')
+  if lines.length() < 3 {
+    return None
+  }
+  let hdr = split_by_char(lines[0], '|')
+  if hdr.length() != 10 || hdr[0] != "SELUNE_CUSTODY_JOURNAL_V3" || hdr[1] != "3" {
+    return None
+  }
+  if digest32_from_hex(hdr[2]) is None {
+    return None
+  }
+  let seq = match parse_uint64_strict(hdr[3]) {
+    Some(v) => v
+    None => return None
+  }
+  Some({
+    lineage_id: hdr[2],
+    high_water_seq: seq,
+    last_snapshot_digest: sha256_digest32(raw),
+  })
+}
+
+///|
+fn compute_journal_hmac(
+  auth_key : FixedArray[Byte],
+  body_str : String,
+) -> @crypto_types.Digest32 {
+  let mac_input = concat_chunks([
+    @utf8.encode("selune:custody:journal-mac:v3:"),
+    @utf8.encode(body_str),
+  ])
+  let mac_fixed = hmac_sha256_internal(auth_key, mac_input)
+  let digest = @crypto_types.Digest32::from_fixed(mac_fixed).unwrap()
+  zeroize_fixed(mac_fixed)
+  digest
+}
+
+///|
+/// Builds a fresh V3 keyed hash-chained snapshot for the current journal state
+/// without mutating `chain_history`.
+fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
   let key_count = self.key_meta.length()
   let nonce_count = self.reserved_nonces.length()
   let req_count = self.entries.length()
-  let total_entries = key_count + nonce_count + req_count
+  let chain_count = self.chain_history.length()
+  let total_entries = key_count + nonce_count + req_count + chain_count
 
-  let body = StringBuilder(capacity=256)
-  body.write_string("SELUNE_CUSTODY_JOURNAL_V2|2|")
+  let body = StringBuilder(capacity=512)
+  body.write_string("SELUNE_CUSTODY_JOURNAL_V3|3|")
+  body.write_string(self.lineage_id)
+  body.write_char('|')
   body.write_string(self.journal_seq.to_string())
+  body.write_char('|')
+  body.write_string(self.prev_snapshot_digest.to_hex())
   body.write_char('|')
   body.write_string(key_count.to_string())
   body.write_char('|')
   body.write_string(nonce_count.to_string())
   body.write_char('|')
   body.write_string(req_count.to_string())
+  body.write_char('|')
+  body.write_string(chain_count.to_string())
   body.write_char('|')
   body.write_string(total_entries.to_string())
   body.write_char('\n')
@@ -826,15 +1101,22 @@ pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
     }
     body.write_char('\n')
   }
+  for c in self.chain_history {
+    body.write_string("CHAIN|")
+    body.write_string(c.seq.to_string())
+    body.write_char('|')
+    body.write_string(c.snapshot_digest_hex)
+    body.write_char('\n')
+  }
 
   let body_str = body.to_string()
-  let checksum = sha256_digest32(@utf8.encode(body_str)).to_hex()
+  let hmac_hex = compute_journal_hmac(self.auth_key, body_str).to_hex()
   let framed = StringBuilder(capacity=body_str.length() + 128)
   framed.write_string(body_str)
-  framed.write_string("SHA256|")
-  framed.write_string(checksum)
+  framed.write_string("HMAC|")
+  framed.write_string(hmac_hex)
   framed.write_char('\n')
-  framed.write_string("END_SELUNE_CUSTODY_JOURNAL_V2|")
+  framed.write_string("END_SELUNE_CUSTODY_JOURNAL_V3|")
   framed.write_string(total_entries.to_string())
   framed.write_char('|')
   framed.write_string(self.journal_seq.to_string())
@@ -843,17 +1125,59 @@ pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
 }
 
 ///|
+/// Serializes the durable journal into a V3 keyed hash-chained, zero-secret snapshot (`RB-17`).
+/// Returns the exact last-persisted bytes when no unpersisted mutations occurred so exported
+/// snapshot digests match `DurableAnchor.last_snapshot_digest` bit-for-bit.
 pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
-  @utf8.encode(self.export_framed_text())
+  match self.last_persisted_snapshot {
+    Some(cached) => cached
+    None => @utf8.encode(self.build_next_snapshot_text())
+  }
 }
 
 ///|
-/// Restores a framed, checksummed journal snapshot (`RB-17`).
-/// Verifies magic header, version, monotonic sequence >= `min_high_water_seq`,
-/// SHA-256 checksum over header+body, explicit END marker, exact record counts,
-/// zero duplicate keys/nonces/requests, and canonical nonce hex formatting.
+pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
+  let bytes = self.export_framed_bytes()
+  try {
+    @utf8.decode(bytes)
+  } catch {
+    _ => self.build_next_snapshot_text()
+  }
+}
+
+///|
+/// Restores a standalone V3 framed snapshot (for direct journal unit tests).
 pub fn CustodyJournal::import_framed_bytes(
   raw : Bytes,
+  min_high_water_seq? : UInt64 = 0UL,
+) -> CustodyJournal raise CustodyError {
+  CustodyJournal::import_framed_bytes_authenticated(
+    raw,
+    default_standalone_journal_auth_key(),
+    expected_anchor=None,
+    min_high_water_seq~,
+  )
+}
+
+///|
+/// Restores and authenticates a V3 keyed hash-chained journal snapshot (`RB-17`).
+///
+/// Enforces:
+/// - Magic header `SELUNE_CUSTODY_JOURNAL_V3`, version `3`, 64-hex `lineage_id`,
+///   strict `UInt64` sequence, 64-hex `prev_snapshot_digest`, bounded exact counts.
+/// - Constant-time keyed `HMAC-SHA256(auth_key, lineage_id || seq || prev_digest || body)`
+///   verification (defeats hand-edited headers, forged ancestors, and bit flips).
+/// - Explicit `END_SELUNE_CUSTODY_JOURNAL_V3|<total>|<seq>` trailer with zero trailing lines.
+/// - Zero duplicate `KEY`, canonical `NONCE`, `REQ`, or `CHAIN` records.
+/// - Anchor continuity & fork resistance (`expected_anchor`):
+///   - `lineage_id == anchor.lineage_id`
+///   - `seq >= anchor.high_water_seq`
+///   - `seq == anchor.high_water_seq` => `sha256(raw) == anchor.last_snapshot_digest`
+///   - `seq > anchor.high_water_seq` => `CHAIN` ancestors contain `(anchor.high_water_seq, anchor.last_snapshot_digest)`
+fn CustodyJournal::import_framed_bytes_authenticated(
+  raw : Bytes,
+  auth_key : FixedArray[Byte],
+  expected_anchor? : DurableAnchor? = None,
   min_high_water_seq? : UInt64 = 0UL,
 ) -> CustodyJournal raise CustodyError {
   let decoded = try {
@@ -867,15 +1191,7 @@ pub fn CustodyJournal::import_framed_bytes(
         reason="journal_snapshot_invalid_utf8",
       )
   }
-  CustodyJournal::import_framed_text(decoded, min_high_water_seq~)
-}
-
-///|
-pub fn CustodyJournal::import_framed_text(
-  raw : String,
-  min_high_water_seq? : UInt64 = 0UL,
-) -> CustodyJournal raise CustodyError {
-  if raw.length() == 0 {
+  if decoded.length() == 0 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -883,8 +1199,7 @@ pub fn CustodyJournal::import_framed_text(
       reason="empty_journal_snapshot",
     )
   }
-  let raw_lines = split_by_char(raw, '\n')
-  // Trim exactly one trailing empty element caused by final '\n'; reject extra trailing data
+  let raw_lines = split_by_char(decoded, '\n')
   let lines : Array[String] = []
   let last_idx = raw_lines.length() - 1
   for i = 0; i < raw_lines.length(); i = i + 1 {
@@ -901,7 +1216,6 @@ pub fn CustodyJournal::import_framed_text(
     }
     lines.push(raw_lines[i])
   }
-  // Minimum framed snapshot has header + SHA256 + END = 3 lines
   if lines.length() < 3 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -912,7 +1226,7 @@ pub fn CustodyJournal::import_framed_text(
   }
 
   let hdr = split_by_char(lines[0], '|')
-  if hdr.length() != 7 || hdr[0] != "SELUNE_CUSTODY_JOURNAL_V2" || hdr[1] != "2" {
+  if hdr.length() != 10 || hdr[0] != "SELUNE_CUSTODY_JOURNAL_V3" || hdr[1] != "3" {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -920,7 +1234,16 @@ pub fn CustodyJournal::import_framed_text(
       reason="invalid_journal_header_or_version",
     )
   }
-  let seq = match parse_uint64_strict(hdr[2]) {
+  let lineage_id = hdr[2]
+  if digest32_from_hex(lineage_id) is None {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="invalid_journal_lineage_id",
+    )
+  }
+  let seq = match parse_uint64_strict(hdr[3]) {
     Some(v) => v
     None =>
       raise CustodyRejected(
@@ -930,17 +1253,19 @@ pub fn CustodyJournal::import_framed_text(
         reason="invalid_journal_seq",
       )
   }
-  if seq < min_high_water_seq {
-    raise CustodyRejected(
-      code=@crypto_types.StaleTicket,
-      key_id="",
-      request_id="",
-      reason="snapshot_sequence_below_high_water_mark",
-    )
+  let prev_digest = match digest32_from_hex(hdr[4]) {
+    Some(d) => d
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_prev_snapshot_digest",
+      )
   }
-  let expected_keys = match parse_int64_strict(hdr[3]) {
-    Some(v) if v >= 0L => v.to_int()
-    _ =>
+  let expected_keys = match parse_count_strict(hdr[5]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -948,9 +1273,9 @@ pub fn CustodyJournal::import_framed_text(
         reason="invalid_header_key_count",
       )
   }
-  let expected_nonces = match parse_int64_strict(hdr[4]) {
-    Some(v) if v >= 0L => v.to_int()
-    _ =>
+  let expected_nonces = match parse_count_strict(hdr[6]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -958,9 +1283,9 @@ pub fn CustodyJournal::import_framed_text(
         reason="invalid_header_nonce_count",
       )
   }
-  let expected_reqs = match parse_int64_strict(hdr[5]) {
-    Some(v) if v >= 0L => v.to_int()
-    _ =>
+  let expected_reqs = match parse_count_strict(hdr[7]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -968,9 +1293,19 @@ pub fn CustodyJournal::import_framed_text(
         reason="invalid_header_req_count",
       )
   }
-  let expected_total = match parse_int64_strict(hdr[6]) {
-    Some(v) if v >= 0L => v.to_int()
-    _ =>
+  let expected_chain = match parse_count_strict(hdr[8]) {
+    Some(v) => v
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_header_chain_count",
+      )
+  }
+  let expected_total = match parse_count_strict(hdr[9]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -978,7 +1313,8 @@ pub fn CustodyJournal::import_framed_text(
         reason="invalid_header_total_count",
       )
   }
-  if expected_keys + expected_nonces + expected_reqs != expected_total {
+  if expected_keys + expected_nonces + expected_reqs + expected_chain !=
+    expected_total {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -988,10 +1324,10 @@ pub fn CustodyJournal::import_framed_text(
   }
 
   let end_line_idx = lines.length() - 1
-  let sha_line_idx = lines.length() - 2
+  let mac_line_idx = lines.length() - 2
   let end_parts = split_by_char(lines[end_line_idx], '|')
   if end_parts.length() != 3 ||
-    end_parts[0] != "END_SELUNE_CUSTODY_JOURNAL_V2" {
+    end_parts[0] != "END_SELUNE_CUSTODY_JOURNAL_V3" {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -999,9 +1335,9 @@ pub fn CustodyJournal::import_framed_text(
       reason="missing_or_malformed_journal_end_marker",
     )
   }
-  let end_total = match parse_int64_strict(end_parts[1]) {
-    Some(v) if v >= 0L => v.to_int()
-    _ =>
+  let end_total = match parse_count_strict(end_parts[1]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -1028,43 +1364,43 @@ pub fn CustodyJournal::import_framed_text(
     )
   }
 
-  let sha_parts = split_by_char(lines[sha_line_idx], '|')
-  if sha_parts.length() != 2 || sha_parts[0] != "SHA256" {
+  let mac_parts = split_by_char(lines[mac_line_idx], '|')
+  if mac_parts.length() != 2 || mac_parts[0] != "HMAC" {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="missing_or_malformed_journal_checksum",
+      reason="missing_or_malformed_journal_hmac",
     )
   }
-  let declared_digest = match digest32_from_hex(sha_parts[1]) {
+  let declared_mac = match digest32_from_hex(mac_parts[1]) {
     Some(d) => d
     None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
         request_id="",
-        reason="invalid_journal_checksum_hex",
+        reason="invalid_journal_hmac_hex",
       )
   }
 
-  // Reconstruct canonical header + body and verify SHA-256 checksum in constant time
-  let body_buf = StringBuilder(capacity=raw.length())
-  for i = 0; i < sha_line_idx; i = i + 1 {
+  // Reconstruct canonical header + body and verify keyed HMAC-SHA256 in constant time
+  let body_buf = StringBuilder(capacity=decoded.length())
+  for i = 0; i < mac_line_idx; i = i + 1 {
     body_buf.write_string(lines[i])
     body_buf.write_char('\n')
   }
-  let computed_digest = sha256_digest32(@utf8.encode(body_buf.to_string()))
-  if computed_digest != declared_digest {
+  let computed_mac = compute_journal_hmac(auth_key, body_buf.to_string())
+  if computed_mac != declared_mac {
     raise CustodyRejected(
       code=@crypto_types.InvalidProof,
       key_id="",
       request_id="",
-      reason="journal_snapshot_checksum_mismatch",
+      reason="journal_snapshot_hmac_mismatch",
     )
   }
 
-  let body_record_count = sha_line_idx - 1
+  let body_record_count = mac_line_idx - 1
   if body_record_count != expected_total {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -1074,9 +1410,11 @@ pub fn CustodyJournal::import_framed_text(
     )
   }
 
-  let j = CustodyJournal::new()
+  let j = CustodyJournal::new_authenticated(lineage_id, auth_key)
   j.journal_seq = seq
-  for i = 1; i < sha_line_idx; i = i + 1 {
+  let mut last_chain_seq : UInt64 = 0UL
+  let mut has_chain = false
+  for i = 1; i < mac_line_idx; i = i + 1 {
     let parts = split_by_char(lines[i], '|')
     if parts.is_empty() {
       raise CustodyRejected(
@@ -1335,6 +1673,45 @@ pub fn CustodyJournal::import_framed_text(
           dispatched,
         })
       }
+      "CHAIN" => {
+        if parts.length() != 3 {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="malformed_chain_record",
+          )
+        }
+        let c_seq = match parse_uint64_strict(parts[1]) {
+          Some(v) if v < seq => v
+          _ =>
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="invalid_chain_ancestor_seq",
+            )
+        }
+        if has_chain && c_seq <= last_chain_seq {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id="",
+            request_id="",
+            reason="non_monotonic_or_duplicate_chain_ancestor",
+          )
+        }
+        if digest32_from_hex(parts[2]) is None {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="invalid_chain_ancestor_digest",
+          )
+        }
+        has_chain = true
+        last_chain_seq = c_seq
+        j.chain_history.push({ seq: c_seq, snapshot_digest_hex: parts[2] })
+      }
       _ =>
         raise CustodyRejected(
           code=@crypto_types.InvalidEncoding,
@@ -1347,7 +1724,8 @@ pub fn CustodyJournal::import_framed_text(
 
   if j.key_meta.length() != expected_keys ||
     j.reserved_nonces.length() != expected_nonces ||
-    j.entries.length() != expected_reqs {
+    j.entries.length() != expected_reqs ||
+    j.chain_history.length() != expected_chain {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -1355,5 +1733,78 @@ pub fn CustodyJournal::import_framed_text(
       reason="journal_snapshot_typed_count_mismatch",
     )
   }
+
+  // Verify prev_snapshot_digest links to the tip of chain_history (or zero at genesis)
+  if j.chain_history.is_empty() {
+    if prev_digest != @crypto_types.Digest32::zero() {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidProof,
+        key_id="",
+        request_id="",
+        reason="genesis_snapshot_nonzero_prev_digest",
+      )
+    }
+  } else {
+    let tip = j.chain_history[j.chain_history.length() - 1]
+    if tip.snapshot_digest_hex != prev_digest.to_hex() {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidProof,
+        key_id="",
+        request_id="",
+        reason="prev_snapshot_digest_chain_tip_mismatch",
+      )
+    }
+  }
+
+  // Enforce anti-rollback & fork-resistant hash-chain descent against DurableAnchor
+  let snap_digest = sha256_digest32(raw)
+  if seq < min_high_water_seq {
+    raise CustodyRejected(
+      code=@crypto_types.StaleTicket,
+      key_id="",
+      request_id="",
+      reason="snapshot_sequence_below_high_water_mark",
+    )
+  }
+  match expected_anchor {
+    Some(anchor) => {
+      if lineage_id != anchor.lineage_id {
+        raise CustodyRejected(
+          code=@crypto_types.ConflictDetected,
+          key_id="",
+          request_id="",
+          reason="snapshot_lineage_mismatch",
+        )
+      }
+      if seq < anchor.high_water_seq {
+        raise CustodyRejected(
+          code=@crypto_types.StaleTicket,
+          key_id="",
+          request_id="",
+          reason="snapshot_sequence_below_high_water_mark",
+        )
+      }
+      if seq == anchor.high_water_seq {
+        if snap_digest != anchor.last_snapshot_digest {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id="",
+            request_id="",
+            reason="snapshot_digest_mismatch_at_high_water",
+          )
+        }
+      } else if !j.chain_contains(anchor.high_water_seq, anchor.last_snapshot_digest) {
+        raise CustodyRejected(
+          code=@crypto_types.ConflictDetected,
+          key_id="",
+          request_id="",
+          reason="snapshot_fork_detected_missing_anchor_ancestor",
+        )
+      }
+    }
+    None => ()
+  }
+
+  j.commit_persisted_snapshot(raw, snap_digest)
   j
 }

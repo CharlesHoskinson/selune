@@ -2359,3 +2359,43 @@ test "RB-02 & DMT-021/DMT-029: REAL on-disk POSIX shadow cutover, restart recove
 
   ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-cutover"]))
 }
+
+///|
+test "RB-02: corrupt format_version.v030.marker on disk STILL evaluates V030Active fail-closed" {
+  let state_dir = "/tmp/selune-v030-mig-fs-corrupt-marker"
+  ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-corrupt-marker"]))
+  @ramdisk.mkdir_p(state_dir, mode=0o700).unwrap()
+  defer ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-corrupt-marker"]))
+
+  // Before any marker exists, disk reports V020Active and cutover inactive.
+  assert_eq(read_active_format_mode_from_disk(state_dir), AuthorityFormatMode::V020Active)
+  assert_false(is_v030_cutover_active_on_disk(state_dir))
+
+  // Write a corrupted/truncated `format_version.v030.marker` on disk.
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/" + FORMAT_MARKER_PATH,
+    str_to_utf8("format_version=0.3.0\ncorrupt_truncated_garbage_no_digest\n"),
+    mode=0o600,
+  ).unwrap()
+
+  // Strict check MUST fail closed with an error.
+  match read_active_format_mode_from_disk_strict(state_dir) {
+    Ok(_) => abort("corrupt format_version.v030.marker must fail strict read")
+    Err(e) => assert_eq(e.exit_code(), 1)
+  }
+
+  // Non-strict active-mode query & boolean guard MUST STILL treat the corrupt marker
+  // as V030Active so legacy v0.2.0 paths NEVER silently re-open on marker corruption!
+  assert_eq(read_active_format_mode_from_disk(state_dir), AuthorityFormatMode::V030Active)
+  assert_true(is_v030_cutover_active_on_disk(state_dir))
+
+  // On-disk legacy guard MUST also refuse legacy credentials when marker is corrupt.
+  match
+    enforce_post_cutover_legacy_guard_on_disk(
+      state_dir,
+      MutationCredential::LegacyHmacOwnerAck("n-corrupt", sha256_hex("mac"), "pin"),
+    ) {
+    Ok(_) => abort("corrupt marker must fail closed on legacy HMAC guard")
+    Err(e) => assert_eq(e.exit_code(), 1)
+  }
+}

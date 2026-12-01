@@ -99,7 +99,7 @@ fn ts_mk_test_root(tag : String) -> (String, String, String) {
     @ramdisk.clock_monotonic_ns().to_string()
   let tmp_base = "/tmp/selune-v030-cell02/" + tag + "_" + nonce
   let state_dir = @ramdisk.path_join(tmp_base, "ssd_state")
-  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r1-cell-02/test-mnts/" +
+  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r3-cell02/test-mnts/" +
     tag +
     "_" +
     nonce
@@ -118,7 +118,7 @@ fn ts_mk_test_root(tag : String) -> (String, String, String) {
 fn ts_cleanup_dir(path : String) -> Unit {
   if path.length() > 16 &&
     (path.has_prefix("/tmp/selune-v030-cell02/") ||
-    path.has_prefix("/mnt/ai-scratch/mbt-cells/r1-cell-02/test-mnts/")) {
+    path.has_prefix("/mnt/ai-scratch/mbt-cells/r3-cell02/test-mnts/")) {
     ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", path]))
   }
 }
@@ -163,6 +163,21 @@ fn ts_make_mount_slot_in(
     registered_uid: uid,
     max_bytes,
     max_inodes,
+  }
+}
+
+///|
+/// Pre-registers a tenant mount slot in `store.provisioned_mounts` (`RB-15`).
+fn ts_provision_mount(
+  store : TenantStore,
+  provisioner : CallerIdentity,
+  slot : TenantMountRegistration,
+  now_utc_s? : Int64 = 5_000L,
+) -> TenantMountRegistration {
+  match store.register_provisioned_mount(provisioner, slot, now_utc_s) {
+    Ok(reg) => reg
+    Err(e) =>
+      abort("register_provisioned_mount failed: " + e.code + " " + e.message)
   }
 }
 
@@ -1744,7 +1759,11 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     "alpha-leaf",
     session_id="sess-alpha-gen0",
   )
-  let mount_alpha = ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001)
+  let mount_alpha = ts_provision_mount(
+    store,
+    provisioner,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001),
+  )
   let req_no_origin : BootstrapRequest = {
     intent_id: "intent-alpha-1",
     tenant_id: "tenant-alpha",
@@ -2002,7 +2021,6 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
   }
   defer store.close()
 
-  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
   let prov = ts_make_caller(
     "",
     "",
@@ -2010,6 +2028,11 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-crypto",
+  )
+  let mount_crypto = ts_provision_mount(
+    store,
+    prov,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001),
   )
   let writer = ts_make_caller(
     "tenant-crypto",
@@ -2236,9 +2259,25 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   }
   defer store.close()
 
+  let prov = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "prov-root",
+  )
   // Two genuinely distinct OS tmpfs mounts (`/mnt/ai-scratch` vs `/tmp`)!
-  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
-  let mount_pfm = ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002)
+  let mount_crypto = ts_provision_mount(
+    store,
+    prov,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001),
+  )
+  let mount_pfm = ts_provision_mount(
+    store,
+    prov,
+    ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002),
+  )
   let pfm_origin = @ramdisk.path_join(tmp_base, "pfm_origin")
   ignore(@ramdisk.mkdir_p(pfm_origin, mode=0o700))
   ignore(
@@ -2248,14 +2287,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     ),
   )
 
-  let prov = ts_make_caller(
-    "",
-    "",
-    0,
-    @contracts.MasterCa,
-    ts_all_tenant_caps(),
-    "prov-root",
-  )
   let tlim = ts_test_limits(
     max_bytes=67_108_864L,
     max_inodes=4096L,
@@ -2679,8 +2710,6 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
   }
   defer store.close()
 
-  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
-  let mount_pfm = ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002)
   let master = ts_make_caller(
     "",
     "",
@@ -2688,6 +2717,16 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "master-issuer",
+  )
+  let mount_crypto = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001),
+  )
+  let mount_pfm = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002),
   )
   let crypto_w = ts_make_caller(
     "tenant-crypto",
@@ -3166,7 +3205,6 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
     Err(e) => abort(e.message)
   }
   defer store.close()
-  let mount_z = ts_make_mount_slot_in(scratch_mnt, "tenant-z", 1011)
   let prov = ts_make_caller(
     "",
     "",
@@ -3174,6 +3212,11 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-z",
+  )
+  let mount_z = ts_provision_mount(
+    store,
+    prov,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-z", 1011),
   )
   let z_caller = ts_make_caller(
     "tenant-z",
@@ -3305,13 +3348,6 @@ test "RB-06: canonical 32-hex instance ID, canonical tenant: namespaces, and man
   }
   defer store.close()
 
-  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
-  let origin_a = @ramdisk.path_join(tmp_base, "origin_a")
-  ignore(@ramdisk.mkdir_p(origin_a, mode=0o700))
-  ignore(
-    @ramdisk.write_file_atomic(@ramdisk.path_join(origin_a, "f.txt"), "v1"),
-  )
-
   let prov = ts_make_caller(
     "",
     "",
@@ -3320,6 +3356,17 @@ test "RB-06: canonical 32-hex instance ID, canonical tenant: namespaces, and man
     ts_all_tenant_caps(),
     "rb06-master",
   )
+  let mount_a = ts_provision_mount(
+    store,
+    prov,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001),
+  )
+  let origin_a = @ramdisk.path_join(tmp_base, "origin_a")
+  ignore(@ramdisk.mkdir_p(origin_a, mode=0o700))
+  ignore(
+    @ramdisk.write_file_atomic(@ramdisk.path_join(origin_a, "f.txt"), "v1"),
+  )
+
   let holder0 = ts_make_caller(
     "tenant-a",
     @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
@@ -3536,7 +3583,7 @@ test "RB-06: canonical 32-hex instance ID, canonical tenant: namespaces, and man
 }
 
 ///|
-test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits/mount or write into another tenant's mount" {
+test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits/mount, provisioned-mount gate, state_dir confinement, and scoped mount registration" {
   let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("rb15_critical")
   defer ts_cleanup_dir(tmp_base)
   defer ts_cleanup_dir(scratch_mnt)
@@ -3546,10 +3593,6 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     Err(e) => abort(e.message)
   }
   defer store.close()
-
-  // Distinct OS tmpfs mounts: alpha on /mnt/ai-scratch, beta on /tmp!
-  let mount_alpha = ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001)
-  let mount_beta = ts_make_mount_slot_in(tmp_base, "tenant-beta", 1002)
 
   let master = ts_make_caller(
     "",
@@ -3569,6 +3612,166 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     max_inodes=512L,
     max_pinned_generations=8,
   )
+
+  // Distinct OS tmpfs mounts: alpha on /mnt/ai-scratch, beta on /tmp!
+  let raw_alpha = ts_make_mount_slot_in(
+    scratch_mnt,
+    "tenant-alpha",
+    1001,
+    max_bytes=alpha_lim.max_bytes,
+    max_inodes=alpha_lim.max_inodes,
+  )
+  let raw_beta = ts_make_mount_slot_in(
+    tmp_base,
+    "tenant-beta",
+    1002,
+    max_bytes=beta_lim.max_bytes,
+    max_inodes=beta_lim.max_inodes,
+  )
+
+  // (0a) Unprovisioned mount slot MUST be denied with exact MOUNT_NOT_PROVISIONED (exit 3)!
+  match
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-alpha-unprov",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-unprov",
+      registered_uid: 1001,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some(raw_alpha),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_NOT_PROVISIONED")
+    }
+    Ok(_) => abort("unprovisioned mount slot must be denied")
+  }
+  assert_false(
+    @ramdisk.path_exists(
+      @ramdisk.path_join(raw_alpha.mount_path, "tenants/tenant-alpha"),
+    ),
+  )
+
+  // (0b) register_provisioned_mount capability & scope enforcement:
+  // - MasterCa with ONLY CAP_TENANT_BOOTSTRAP (missing CAP_MOUNT_REGISTER) -> MOUNT_REGISTER_UNAUTHORIZED
+  let master_bs_only = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    @contracts.CAP_TENANT_BOOTSTRAP,
+    "rb15-master-bs-only",
+  )
+  match store.register_provisioned_mount(master_bs_only, raw_alpha, 5_000L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_REGISTER_UNAUTHORIZED")
+    }
+    Ok(_) => abort("CAP_TENANT_BOOTSTRAP alone must NOT satisfy register_provisioned_mount")
+  }
+  // - TenantCa (even with CAP_MOUNT_REGISTER) -> MOUNT_REGISTER_UNAUTHORIZED
+  let alpha_ca_reg = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", None),
+    1001,
+    @contracts.TenantCa,
+    ts_all_tenant_caps(),
+    "alpha-ca-reg",
+    limits=alpha_lim,
+  )
+  match store.register_provisioned_mount(alpha_ca_reg, raw_alpha, 5_000L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_REGISTER_UNAUTHORIZED")
+    }
+    Ok(_) => abort("TenantCa must NOT be allowed to register provisioned mounts")
+  }
+  // - TeamCa scoped to tenant-alpha trying to register a slot for tenant-delta -> MOUNT_REGISTER_SCOPE_DENIED
+  let team_alpha_scoped = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", None),
+    0,
+    @contracts.TeamCa,
+    @contracts.CAP_MOUNT_REGISTER | @contracts.CAP_TENANT_BOOTSTRAP,
+    "team-alpha-scoped",
+  )
+  let raw_delta = ts_make_mount_slot_in(
+    tmp_base,
+    "tenant-delta",
+    1004,
+    max_bytes=alpha_lim.max_bytes,
+    max_inodes=alpha_lim.max_inodes,
+  )
+  match store.register_provisioned_mount(team_alpha_scoped, raw_delta, 5_000L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_REGISTER_SCOPE_DENIED")
+    }
+    Ok(_) => abort("TeamCa scoped to tenant-alpha must NOT register mount for tenant-delta")
+  }
+  // - TeamCa scoped via namespace_prefix="tenant:tenant-alpha/*" (tenant_id="") trying tenant-delta -> DENIED
+  let team_alpha_ns = ts_make_caller(
+    "",
+    @contracts.canonical_tenant_namespace("tenant-alpha", None),
+    0,
+    @contracts.TeamCa,
+    @contracts.CAP_MOUNT_REGISTER,
+    "team-alpha-ns",
+  )
+  match store.register_provisioned_mount(team_alpha_ns, raw_delta, 5_000L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_REGISTER_SCOPE_DENIED")
+    }
+    Ok(_) => abort("TeamCa with tenant-alpha namespace must NOT register mount for tenant-delta")
+  }
+  // - That same TeamCa registering its OWN covered tenant-alpha slot -> SUCCEEDS!
+  let mount_alpha = ts_provision_mount(store, team_alpha_scoped, raw_alpha)
+  // - Idempotent re-register with identical parameters succeeds, mutated params denied!
+  assert_true(
+    store.register_provisioned_mount(master, mount_alpha, 5_000L) is Ok(_),
+  )
+  match
+    store.register_provisioned_mount(
+      master,
+      { ..mount_alpha, max_bytes: mount_alpha.max_bytes * 2L },
+      5_000L,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_ALREADY_PROVISIONED")
+    }
+    Ok(_) => abort("mutating already-provisioned mount params must be denied")
+  }
+  let mount_beta = ts_provision_mount(store, master, raw_beta)
+
+  // Tampering slot parameters vs provisioned_mounts at bootstrap -> MOUNT_NOT_PROVISIONED!
+  match
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-alpha-tamper-slot",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-tamper",
+      registered_uid: 1001,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some({ ..mount_alpha, max_bytes: mount_alpha.max_bytes * 2L }),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_NOT_PROVISIONED")
+    }
+    Ok(_) => abort("slot parameter mismatch against provisioned_mounts must be denied")
+  }
+
+  // Bootstrap tenant-alpha and tenant-beta cleanly with their provisioned mounts.
   assert_true(
     store.bootstrap_tenant_workspace(master, {
       intent_id: "bs-alpha-1",
@@ -3602,20 +3805,30 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     is Ok(_),
   )
 
-  // Compromised tenant-alpha TenantCa with CAP_TENANT_BOOTSTRAP attempts RB-15 exploit!
-  let alpha_ca = ts_make_caller(
-    "tenant-alpha",
-    @contracts.canonical_tenant_namespace("tenant-alpha", None),
-    1001,
-    @contracts.TenantCa,
+  // (1) Kill mutation M15a (neutralized load_durable_tenant):
+  //     Use an unscoped TeamCa with HUGE limits (10^13) so BOTH is_root_provisioner
+  //     and attenuates_within pass, isolating the durable tenant rebind guard with
+  //     EXACT single error codes (ZERO disjunctions!).
+  let huge_lim = ts_test_limits(
+    max_bytes=1_000_000_000_000L,
+    max_inodes=1_000_000L,
+  )
+  let team_huge = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.TeamCa,
     ts_all_tenant_caps(),
-    "alpha-ca",
-    limits=alpha_lim,
+    "rb15-team-huge",
+    limits=ts_test_limits(
+      max_bytes=10_000_000_000_000L,
+      max_inodes=10_000_000L,
+    ),
   )
 
-  // Exploit 1: Rebind UID to 6666 -> DENIED (exit 3)!
+  // Exploit 1a: Rebind UID to 6666 on existing tenant-alpha -> exact TENANT_REBIND_UID_DENIED!
   match
-    store.bootstrap_tenant_workspace(alpha_ca, {
+    store.bootstrap_tenant_workspace(team_huge, {
       intent_id: "rb15-exploit-uid",
       tenant_id: "tenant-alpha",
       workspace_id: "ws-alpha-evil-uid",
@@ -3630,18 +3843,14 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     }) {
     Err(e) => {
       assert_eq(e.exit_code(), 3)
-      assert_true(
-        e.code == "PRINCIPAL_UID_MISMATCH" ||
-        e.code == "TENANT_REBIND_UID_DENIED",
-      )
+      assert_eq(e.code, "TENANT_REBIND_UID_DENIED")
     }
     Ok(_) => abort("RB-15 uid rebind must be denied")
   }
 
-  // Exploit 2: Escalate limits to 10^12 bytes -> DENIED (exit 3)!
-  let huge_lim = ts_test_limits(max_bytes=1_000_000_000_000L)
+  // Exploit 1b: Escalate limits to 10^12 on existing tenant-alpha -> exact TENANT_REBIND_LIMITS_DENIED!
   match
-    store.bootstrap_tenant_workspace(alpha_ca, {
+    store.bootstrap_tenant_workspace(team_huge, {
       intent_id: "rb15-exploit-lim",
       tenant_id: "tenant-alpha",
       workspace_id: "ws-alpha-evil-lim",
@@ -3656,22 +3865,19 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     }) {
     Err(e) => {
       assert_eq(e.exit_code(), 3)
-      assert_true(
-        e.code == "TENANT_LIMITS_EXCEED_ISSUER" ||
-        e.code == "TENANT_REBIND_LIMITS_DENIED",
-      )
+      assert_eq(e.code, "TENANT_REBIND_LIMITS_DENIED")
     }
     Ok(_) => abort("RB-15 limit escalation must be denied")
   }
 
-  // Exploit 3: Rebind mount to tenant-beta's mount path -> DENIED (exit 3), ZERO files written in tenant-beta's mount!
+  // Exploit 1c: Rebind existing tenant-alpha mount to tenant-beta's mount -> exact TENANT_REBIND_MOUNT_DENIED!
   let stolen_beta_slot : TenantMountRegistration = {
     ..mount_beta,
     tenant_id: "tenant-alpha",
     registered_uid: 1001,
   }
   match
-    store.bootstrap_tenant_workspace(alpha_ca, {
+    store.bootstrap_tenant_workspace(team_huge, {
       intent_id: "rb15-exploit-mount",
       tenant_id: "tenant-alpha",
       workspace_id: "ws-alpha-evil-mnt",
@@ -3686,17 +3892,165 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
     }) {
     Err(e) => {
       assert_eq(e.exit_code(), 3)
-      assert_true(
-        e.code == "TENANT_REBIND_MOUNT_DENIED" ||
-        e.code == "MOUNT_ALREADY_BOUND_TO_OTHER_TENANT",
-      )
+      assert_eq(e.code, "TENANT_REBIND_MOUNT_DENIED")
     }
     Ok(_) => abort("RB-15 mount hijack into tenant-beta must be denied")
   }
 
-  // Exploit 4: Even a brand-new tenant-gamma attempting to bind tenant-beta's mount
-  // OR another dir on tenant-beta's `(dev_id, mnt_id)` MUST be DENIED!
-  let gamma_slot_same_dev = ts_make_mount_slot_in(tmp_base, "tenant-gamma", 1003)
+  // (2) Kill mutations M15c (uid pre-check) & M15d (attenuates_within pre-check)
+  //     using a TenantCa bootstrapping a BRAND-NEW tenant (load_durable_tenant == None)!
+  let fresh_ca = ts_make_caller(
+    "tenant-fresh",
+    @contracts.canonical_tenant_namespace("tenant-fresh", None),
+    1005,
+    @contracts.TenantCa,
+    @contracts.CAP_TENANT_BOOTSTRAP,
+    "fresh-ca",
+    limits=alpha_lim,
+  )
+  match
+    store.bootstrap_tenant_workspace(fresh_ca, {
+      intent_id: "rb15-m15c-uid",
+      tenant_id: "tenant-fresh",
+      workspace_id: "ws-fresh-1",
+      registered_uid: 6666,
+      initial_holder_id: "coord-fresh",
+      initial_holder_spki_sha256: ts_test_hex("holder-fresh"),
+      tenant_limits: alpha_lim,
+      mount_slot: None,
+      ssd_only: true,
+      origin_dir: None,
+      now_utc_s: 5_004L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "PRINCIPAL_UID_MISMATCH")
+    }
+    Ok(_) => abort("M15c: TenantCa with mismatched principal UID must be denied")
+  }
+  match
+    store.bootstrap_tenant_workspace(fresh_ca, {
+      intent_id: "rb15-m15d-lim",
+      tenant_id: "tenant-fresh",
+      workspace_id: "ws-fresh-2",
+      registered_uid: 1005,
+      initial_holder_id: "coord-fresh",
+      initial_holder_spki_sha256: ts_test_hex("holder-fresh"),
+      tenant_limits: huge_lim,
+      mount_slot: None,
+      ssd_only: true,
+      origin_dir: None,
+      now_utc_s: 5_004L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "TENANT_LIMITS_EXCEED_ISSUER")
+    }
+    Ok(_) => abort("M15d: TenantCa requesting limits above issuer cert must be denied")
+  }
+
+  // (3) Kill probe RB-15b (state_dir overlap in BOTH register_provisioned_mount & bootstrap):
+  //     Reproduce Fable's exact counterexample: beta_ssd bootstrapped ssd_only=true,
+  //     gamma TenantCa passes beta_ssd's workspace dir as its mount_path -> MOUNT_OVERLAPS_STATE_DIR!
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-beta-ssd",
+      tenant_id: "tenant-beta-ssd",
+      workspace_id: "ws-b1",
+      registered_uid: 1006,
+      initial_holder_id: "coord-bssd",
+      initial_holder_spki_sha256: ts_test_hex("holder-bssd"),
+      tenant_limits: beta_lim,
+      mount_slot: None,
+      ssd_only: true,
+      origin_dir: None,
+      now_utc_s: 5_004L,
+    })
+    is Ok(_),
+  )
+  let beta_ws = match workspace_ssd_dir(state_dir, "tenant-beta-ssd", "ws-b1") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  let gamma_ca = ts_make_caller(
+    "tenant-gamma",
+    @contracts.canonical_tenant_namespace("tenant-gamma", None),
+    1003,
+    @contracts.TenantCa,
+    @contracts.CAP_TENANT_BOOTSTRAP,
+    "gamma-ca",
+    session_id="sg",
+    limits=alpha_lim,
+  )
+  let evil_inside_state : TenantMountRegistration = {
+    tenant_id: "tenant-gamma",
+    mount_path: beta_ws,
+    expected_dev_id: 0L,
+    expected_mnt_id: 0L,
+    expected_fs_magic: 0L,
+    require_noswap: false,
+    require_tmpfs: false,
+    registered_uid: 1003,
+    max_bytes: alpha_lim.max_bytes,
+    max_inodes: alpha_lim.max_inodes,
+  }
+  match
+    store.bootstrap_tenant_workspace(gamma_ca, {
+      intent_id: "rb15b-probe-gamma",
+      tenant_id: "tenant-gamma",
+      workspace_id: "ws-g1",
+      registered_uid: 1003,
+      initial_holder_id: "coord-g",
+      initial_holder_spki_sha256: ts_test_hex("holder-g"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some(evil_inside_state),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_005L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_OVERLAPS_STATE_DIR")
+    }
+    Ok(_) => abort("probe RB-15b: mount_path inside state_dir must be denied")
+  }
+  assert_false(
+    @ramdisk.path_exists(
+      @ramdisk.path_join(beta_ws, "tenants/tenant-gamma/context/ws-g1/kg_gen0.sqlite"),
+    ),
+  )
+  // Also reject inside, equal, and containing state_dir in register_provisioned_mount!
+  let overlap_paths : Array[String] = [beta_ws, state_dir, tmp_base]
+  for op in overlap_paths {
+    match
+      store.register_provisioned_mount(
+        master,
+        { ..evil_inside_state, mount_path: op },
+        5_005L,
+      ) {
+      Err(e) => {
+        assert_eq(e.exit_code(), 3)
+        assert_eq(e.code, "MOUNT_OVERLAPS_STATE_DIR")
+      }
+      Ok(_) => abort("mount overlapping state_dir must be denied: " + op)
+    }
+  }
+
+  // (4) Kill mutation M15b: cross-tenant `(dev_id, mnt_id)` collision MUST be denied!
+  let gamma_slot_same_dev = ts_make_mount_slot_in(
+    tmp_base,
+    "tenant-gamma",
+    1003,
+    max_bytes=beta_lim.max_bytes,
+    max_inodes=beta_lim.max_inodes,
+  )
+  match store.register_provisioned_mount(master, gamma_slot_same_dev, 5_005L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_DEV_MNT_ALREADY_BOUND")
+    }
+    Ok(_) => abort("registering shared (dev_id, mnt_id) for another tenant must be denied")
+  }
   match
     store.bootstrap_tenant_workspace(master, {
       intent_id: "rb15-exploit-gamma-dev",
@@ -3709,7 +4063,7 @@ test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits
       mount_slot: Some(gamma_slot_same_dev),
       ssd_only: false,
       origin_dir: None,
-      now_utc_s: 5_004L,
+      now_utc_s: 5_006L,
     }) {
     Err(e) => {
       assert_eq(e.exit_code(), 3)
@@ -3744,8 +4098,6 @@ test "RB-16 & Note 10 negative controls: session ceiling enforcement, shared ses
     Err(e) => abort(e.message)
   }
 
-  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
-  let mount_b = ts_make_mount_slot_in(tmp_base, "tenant-b", 1002)
   let master = ts_make_caller(
     "",
     "",
@@ -3753,6 +4105,16 @@ test "RB-16 & Note 10 negative controls: session ceiling enforcement, shared ses
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "rb16-master",
+  )
+  let mount_a = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001),
+  )
+  let mount_b = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(tmp_base, "tenant-b", 1002),
   )
 
   // 1. RB-16: 1-byte tenant limit MUST fail-closed BEFORE writing ANY directory/file on SSD or tmpfs!
@@ -4024,5 +4386,202 @@ test "RB-16 & Note 10 negative controls: session ceiling enforcement, shared ses
       store_reopened.release_kg_reader(r)
       abort("revoked cert must remain revoked across TenantStore restart")
     }
+  }
+}
+
+///|
+test "N-1 / probe RB-06: foreign-path TenantLeaseBroker bypass is denied on checkpoint, ingest, and holder transfer" {
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("n1_probe_rb06")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+
+  let store = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+  defer store.close()
+
+  let master = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "n1-master",
+  )
+  let mount_a = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001),
+  )
+  let origin_a = @ramdisk.path_join(tmp_base, "origin_alpha")
+  ignore(@ramdisk.mkdir_p(origin_a, mode=0o700))
+  ignore(
+    @ramdisk.write_file_atomic(@ramdisk.path_join(origin_a, "state.txt"), "v1"),
+  )
+
+  let holder = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "n1-holder",
+    session_id="sess-n1",
+  )
+  let next_holder = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "n1-holder2",
+    session_id="sess-n1-2",
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-n1",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-a",
+      registered_uid: 1001,
+      initial_holder_id: "holder-0",
+      initial_holder_spki_sha256: holder.spki_sha256,
+      tenant_limits: ts_test_limits(),
+      mount_slot: Some(mount_a),
+      ssd_only: false,
+      origin_dir: Some(origin_a),
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+
+  // 1. Open canonical broker A at `store.canonical_broker_db_path("tenant-alpha")`.
+  let canon_path = match store.canonical_broker_db_path("tenant-alpha") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  let broker_a = match
+    TenantLeaseBroker::open(
+      canon_path,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-a",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_a.close()
+  assert_eq(broker_a.db_path(), canon_path)
+
+  // Issue valid lease in canonical broker A and confirm checkpoint succeeds.
+  let lctx_a = ts_issue_writer_lease(
+    broker_a,
+    holder,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_001_000L,
+  )
+  assert_true(
+    store.checkpoint_workspace(holder, "tenant-alpha", "ws-a", 5_001L, lctx_a)
+    is Ok(_),
+  )
+
+  // 2. Fence holder via PreCompact AND revoke its leaf cert in canonical broker A.
+  assert_true(
+    broker_a.apply_lifecycle_event("sess-n1", @contracts.PreCompact) is Ok(_),
+  )
+  assert_true(
+    broker_a.revoke_leaf_cert(holder.cert_der_sha256) is Ok(_),
+  )
+  match
+    store.checkpoint_workspace(
+      holder,
+      "tenant-alpha",
+      "ws-a",
+      5_002L,
+      { ..lctx_a, observed_turns: 2L, observed_tokens: 200L },
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "CERT_REVOKED")
+    }
+    Ok(_) => abort("revoked holder must be denied on canonical broker A")
+  }
+
+  // 3. Reproduce Fable's `probe RB-06`: holder opens a PRIVATE foreign-path
+  //    TenantLeaseBroker B for the same (tenant-alpha, instance_id_hex) and
+  //    self-issues a fresh lease in B!
+  let foreign_path = @ramdisk.path_join(tmp_base, "private_broker_b.sqlite")
+  let broker_b = match
+    TenantLeaseBroker::open(
+      foreign_path,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-evil",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_b.close()
+  let lctx_b = ts_issue_writer_lease(
+    broker_b,
+    holder,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_003_000L,
+  )
+
+  // Foreign broker B MUST be rejected on checkpoint_workspace (LEASE_BROKER_PATH_MISMATCH, exit 5)!
+  match
+    store.checkpoint_workspace(holder, "tenant-alpha", "ws-a", 5_003L, lctx_b) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("N-1 probe RB-06: foreign-path broker bypass on checkpoint must be denied")
+  }
+  // Foreign broker B MUST be rejected on kg_ingest_hydrate (LEASE_BROKER_PATH_MISMATCH, exit 5)!
+  match
+    store.kg_ingest_hydrate(
+      holder,
+      "tenant-alpha",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 6, "n1-evil"),
+      "sess-n1",
+      5_003L,
+      lctx_b,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("N-1 probe RB-06: foreign-path broker bypass on ingest must be denied")
+  }
+  // Active KG generation MUST remain 0 (unchanged)!
+  match store.get_active_kg_generation("tenant-alpha", "ws-a") {
+    Ok(rec) => assert_eq(rec.generation, 0L)
+    Err(e) => abort(e.message)
+  }
+  // Foreign broker B MUST also be rejected on advance_holder_epoch (LEASE_BROKER_PATH_MISMATCH, exit 5)!
+  match
+    store.advance_holder_epoch(
+      master,
+      "tenant-alpha",
+      "ws-a",
+      0L,
+      "holder-1",
+      next_holder.spki_sha256,
+      5_004L,
+      broker_b,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("N-1: foreign-path broker on advance_holder_epoch must be denied")
   }
 }

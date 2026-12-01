@@ -15,8 +15,11 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/random.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define DS_PKI_MAX_PATH 1024
@@ -284,18 +287,332 @@ int32_t ds_pki_release_flock(int32_t fd) {
   return (rc1 == 0 && rc2 == 0) ? 0 : -1;
 }
 
+static int64_t monotonic_ms_now(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+    return 0;
+  }
+  return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+}
+
 /*
- * Remove a test-only directory strictly under `/tmp/selune-v030-pki-persist-`.
- * Refuses any path outside that exact prefix as a hard safety guard.
+ * Acquire exclusive POSIX flock on lock_path with monotonic timeout (`timeout_ms`).
+ * - timeout_ms <= 0: true blocking `flock(fd, LOCK_EX)` (loops on EINTR).
+ * - timeout_ms > 0: non-blocking retries with short sleeps until acquired or deadline expires.
+ * Returns fd >= 0 on success, -2 on timeout, -1 on error.
+ */
+int32_t ds_pki_acquire_flock_blocking(
+    const uint8_t *path_buf,
+    int32_t path_len,
+    int32_t timeout_ms) {
+  char path[DS_PKI_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0) {
+    return -1;
+  }
+  int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd < 0) {
+    return -1;
+  }
+  if (timeout_ms <= 0) {
+    while (flock(fd, LOCK_EX) != 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      close(fd);
+      return -1;
+    }
+    return fd;
+  }
+  int64_t deadline = monotonic_ms_now() + (int64_t)timeout_ms;
+  int sleep_ms = 5;
+  for (;;) {
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) {
+      return fd;
+    }
+    int err = errno;
+    if (err == EINTR) {
+      continue;
+    }
+    if (err != EWOULDBLOCK && err != EAGAIN) {
+      close(fd);
+      return -1;
+    }
+    int64_t now = monotonic_ms_now();
+    if (now >= deadline) {
+      close(fd);
+      return -2;
+    }
+    int64_t rem = deadline - now;
+    int wait_ms = sleep_ms;
+    if ((int64_t)wait_ms > rem) {
+      wait_ms = (int)rem;
+    }
+    if (wait_ms < 1) {
+      wait_ms = 1;
+    }
+    struct timespec req;
+    req.tv_sec = wait_ms / 1000;
+    req.tv_nsec = (long)(wait_ms % 1000) * 1000000L;
+    nanosleep(&req, NULL);
+    if (sleep_ms < 25) {
+      sleep_ms += 5;
+    }
+  }
+}
+
+/*
+ * Execute an external vault signer executable directly via fork() + execv() (NO shell).
+ * `argv_packed` contains `argc` NUL-terminated UTF-8 strings concatenated back-to-back.
+ * `argv[0]` MUST be an absolute path starting with `/`.
+ * Stdin bytes are delivered over an AF_UNIX socketpair with MSG_NOSIGNAL so early child exit
+ * never triggers SIGPIPE; stdout is read up to `stdout_cap` bytes; child is always reaped.
+ * `out_meta[0]` = stdout byte length, `out_meta[1]` = exit code (or 128 + signal).
+ * Returns: 0 on completion, -3 on execv failure, -2 if stdout exceeded cap, -1 on OS error.
+ */
+int32_t ds_pki_exec_vault_cmd(
+    const uint8_t *argv_packed,
+    int32_t argv_packed_len,
+    int32_t argc,
+    const uint8_t *stdin_buf,
+    int32_t stdin_len,
+    uint8_t *stdout_buf,
+    int32_t stdout_cap,
+    int32_t *out_meta) {
+  if (!argv_packed || argv_packed_len <= 0 || argc < 1 || argc > 64 || !out_meta) {
+    return -1;
+  }
+  if (stdin_len < 0 || (!stdin_buf && stdin_len > 0)) {
+    return -1;
+  }
+  if (stdout_cap <= 0 || !stdout_buf) {
+    return -1;
+  }
+  out_meta[0] = 0;
+  out_meta[1] = -1;
+
+  char *packed_copy = (char *)malloc((size_t)argv_packed_len + 1);
+  if (!packed_copy) {
+    return -1;
+  }
+  memcpy(packed_copy, argv_packed, (size_t)argv_packed_len);
+  packed_copy[argv_packed_len] = '\0';
+
+  char *argv[65];
+  int32_t pos = 0;
+  for (int32_t i = 0; i < argc; i++) {
+    if (pos >= argv_packed_len) {
+      free(packed_copy);
+      return -1;
+    }
+    argv[i] = packed_copy + pos;
+    while (pos < argv_packed_len && packed_copy[pos] != '\0') {
+      pos++;
+    }
+    if (pos >= argv_packed_len) {
+      free(packed_copy);
+      return -1;
+    }
+    pos++; /* skip NUL terminator */
+  }
+  argv[argc] = NULL;
+  if (argv[0][0] != '/') {
+    free(packed_copy);
+    return -1;
+  }
+
+  int stdin_sv[2] = {-1, -1};
+  int out_pipe[2] = {-1, -1};
+  int err_pipe[2] = {-1, -1};
+  if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, stdin_sv) != 0) {
+    free(packed_copy);
+    return -1;
+  }
+  if (pipe(out_pipe) != 0) {
+    close(stdin_sv[0]);
+    close(stdin_sv[1]);
+    free(packed_copy);
+    return -1;
+  }
+  if (pipe(err_pipe) != 0) {
+    close(stdin_sv[0]);
+    close(stdin_sv[1]);
+    close(out_pipe[0]);
+    close(out_pipe[1]);
+    free(packed_copy);
+    return -1;
+  }
+  fcntl(out_pipe[0], F_SETFD, FD_CLOEXEC);
+  fcntl(out_pipe[1], F_SETFD, FD_CLOEXEC);
+  fcntl(err_pipe[0], F_SETFD, FD_CLOEXEC);
+  fcntl(err_pipe[1], F_SETFD, FD_CLOEXEC);
+
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(stdin_sv[0]);
+    close(stdin_sv[1]);
+    close(out_pipe[0]);
+    close(out_pipe[1]);
+    close(err_pipe[0]);
+    close(err_pipe[1]);
+    free(packed_copy);
+    return -1;
+  }
+  if (pid == 0) {
+    close(stdin_sv[0]);
+    close(out_pipe[0]);
+    close(err_pipe[0]);
+    if (dup2(stdin_sv[1], STDIN_FILENO) < 0 || dup2(out_pipe[1], STDOUT_FILENO) < 0) {
+      int e = errno;
+      ssize_t ign = write(err_pipe[1], &e, sizeof(e));
+      (void)ign;
+      _exit(127);
+    }
+    int devnull = open("/dev/null", O_WRONLY);
+    if (devnull >= 0) {
+      dup2(devnull, STDERR_FILENO);
+      close(devnull);
+    }
+    close(stdin_sv[1]);
+    close(out_pipe[1]);
+    execv(argv[0], argv);
+    int e = errno;
+    ssize_t ign = write(err_pipe[1], &e, sizeof(e));
+    (void)ign;
+    _exit(127);
+  }
+
+  /* Parent */
+  close(stdin_sv[1]);
+  close(out_pipe[1]);
+  close(err_pipe[1]);
+  free(packed_copy);
+
+  int32_t sent = 0;
+  while (sent < stdin_len) {
+    ssize_t w = send(stdin_sv[0], stdin_buf + sent, (size_t)(stdin_len - sent), MSG_NOSIGNAL);
+    if (w < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      break; /* Child may exit early (e.g. VaultLocked exit 75) without reading stdin */
+    }
+    if (w == 0) {
+      break;
+    }
+    sent += (int32_t)w;
+  }
+  shutdown(stdin_sv[0], SHUT_WR);
+  close(stdin_sv[0]);
+
+  int32_t total_out = 0;
+  int overflowed = 0;
+  for (;;) {
+    if (total_out < stdout_cap) {
+      ssize_t r = read(out_pipe[0], stdout_buf + total_out, (size_t)(stdout_cap - total_out));
+      if (r < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        break;
+      }
+      if (r == 0) {
+        break;
+      }
+      total_out += (int32_t)r;
+    } else {
+      uint8_t sink[256];
+      ssize_t r = read(out_pipe[0], sink, sizeof(sink));
+      if (r < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        break;
+      }
+      if (r == 0) {
+        break;
+      }
+      overflowed = 1;
+    }
+  }
+  close(out_pipe[0]);
+
+  int exec_errno = 0;
+  ssize_t er = read(err_pipe[0], &exec_errno, sizeof(exec_errno));
+  close(err_pipe[0]);
+
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno == EINTR) {
+      continue;
+    }
+    return -1;
+  }
+
+  if (er == (ssize_t)sizeof(exec_errno) && exec_errno != 0) {
+    out_meta[0] = 0;
+    out_meta[1] = 127;
+    return -3;
+  }
+  out_meta[0] = total_out;
+  if (WIFEXITED(status)) {
+    out_meta[1] = WEXITSTATUS(status);
+  } else if (WIFSIGNALED(status)) {
+    out_meta[1] = 128 + WTERMSIG(status);
+  } else {
+    out_meta[1] = -1;
+  }
+  return overflowed ? -2 : 0;
+}
+
+static int is_safe_pki_test_path(const char *path) {
+  const char *p1 = "/tmp/selune-v030-pki-persist-";
+  const char *p2 = "/tmp/selune-v030-pki-vault-";
+  if (strstr(path, "..") != NULL) {
+    return 0;
+  }
+  return strncmp(path, p1, strlen(p1)) == 0 || strncmp(path, p2, strlen(p2)) == 0;
+}
+
+/*
+ * Write an executable (0700) helper script strictly under `/tmp/selune-v030-pki-vault-*` for tests.
+ */
+int32_t ds_pki_write_test_script(
+    const uint8_t *path_buf,
+    int32_t path_len,
+    const uint8_t *data,
+    int32_t data_len) {
+  char path[DS_PKI_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0 || !is_safe_pki_test_path(path)) {
+    return -1;
+  }
+  int rc = ds_pki_atomic_write_file(path_buf, path_len, data, data_len);
+  if (rc != 0) {
+    return -1;
+  }
+  return chmod(path, 0700) == 0 ? 0 : -1;
+}
+
+int32_t ds_pki_unlink_test_file(const uint8_t *path_buf, int32_t path_len) {
+  char path[DS_PKI_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, path) != 0 || !is_safe_pki_test_path(path)) {
+    return -1;
+  }
+  if (unlink(path) != 0 && errno != ENOENT) {
+    return -1;
+  }
+  return 0;
+}
+
+/*
+ * Remove a test-only directory strictly under `/tmp/selune-v030-pki-persist-` or `/tmp/selune-v030-pki-vault-`.
+ * Refuses any path outside those exact prefixes as a hard safety guard.
  */
 int32_t ds_pki_cleanup_test_dir(const uint8_t *path_buf, int32_t path_len) {
   char path[DS_PKI_MAX_PATH];
   if (copy_cpath(path_buf, path_len, path) != 0) {
     return -1;
   }
-  const char *prefix = "/tmp/selune-v030-pki-persist-";
-  size_t plen = strlen(prefix);
-  if (strncmp(path, prefix, plen) != 0 || strstr(path, "..") != NULL) {
+  if (!is_safe_pki_test_path(path)) {
     return -1;
   }
   DIR *d = opendir(path);

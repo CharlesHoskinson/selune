@@ -1,0 +1,830 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/service"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts",
+  "hoskinson/agentic_ramdisk/pki",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const AUDIT_GENESIS_PREV_HASH : String = "0000000000000000000000000000000000000000000000000000000000000000"
+
+pub const AUDIT_HASH_DOMAIN : String = "dreamscape.audit.v1"
+
+pub const CAP_ALL_KNOWN_MASK : UInt64 = 1048575
+
+pub const CAP_CONTEXT_PIN : UInt64 = 8192
+
+pub const CAP_FLUSH_DELETE : UInt64 = 32768
+
+pub const CAP_KG_RESET : UInt64 = 16384
+
+pub const CAP_MOUNT_REGISTER : UInt64 = 131072
+
+pub const CAP_PLAN_APPROVE : UInt64 = 262144
+
+pub const CAP_PROVIDER_RECOVER : UInt64 = 524288
+
+pub const CAP_PURGE_CACHES : UInt64 = 65536
+
+pub const CBOR_MAX_ARRAY_ITEMS : Int32 = 256
+
+pub const CBOR_MAX_NESTING_DEPTH : Int32 = 16
+
+pub const DEFAULT_MAX_REVOCATION_SYNC_AGE_S : Int64 = 3600
+
+pub const DEFAULT_POLICY_LEASE_TTL_MS : Int64 = 900_000
+
+pub const DOMAIN_APPROVAL_V1 : String = "dreamscape.approval.v1"
+
+pub const DOMAIN_ENROLL_V1 : String = "dreamscape.enroll.v1"
+
+pub const DOMAIN_HOLDER_ACCEPT_V1 : String = "dreamscape.holder-accept.v1"
+
+pub const DOMAIN_HOLDER_TRANSFER_V1 : String = "dreamscape.holder-transfer.v1"
+
+pub const DOMAIN_REQUEST_V1 : String = "dreamscape.request.v1"
+
+pub const DOMAIN_REVOCATION_V1 : String = "dreamscape.revocation.v1"
+
+pub const DOMAIN_SHARE_V1 : String = "dreamscape.share.v1"
+
+pub const DOMAIN_TRUST_TRANSITION_V1 : String = "dreamscape.trust-transition.v1"
+
+pub const K15_TRANSFER_EVENT_DOMAIN : String = "dreamscape.k15.handoff_transfer.v1"
+
+pub const MAX_APPROVAL_TTL_S : Int64 = 300
+
+pub const MAX_CHALLENGE_TTL_S : Int64 = 60
+
+pub const MAX_SIGNED_PREIMAGE_BYTES : Int32 = 4096
+
+pub const MCP_PROFILE_CODEX : String = "2025-11-25"
+
+pub const MCP_PROFILE_MUSE : String = "2025-06-18"
+
+pub const MCP_PROFILE_REJECTED_DRAFT : String = "2026-07-28"
+
+pub const MIN_WIRE_FRAME_BYTES : Int32 = 256
+
+pub const REVOCATION_GENESIS_PREV_HEX : String = "0000000000000000000000000000000000000000000000000000000000000000"
+
+pub const REVOKE_KIND_CERT : Int32 = 0
+
+pub const REVOKE_KIND_GRANT : Int32 = 2
+
+pub const REVOKE_KIND_SESSION : Int32 = 1
+
+pub const REVOKE_KIND_TENANT_CA_VERSION : Int32 = 3
+
+pub const TARGET_KIND_HOST : Int32 = 5
+
+pub const TARGET_KIND_MOUNT : Int32 = 2
+
+pub const TARGET_KIND_PUBLISHED_VIEW : Int32 = 4
+
+pub const TARGET_KIND_TENANT : Int32 = 0
+
+pub const TARGET_KIND_WORKSPACE : Int32 = 1
+
+pub const TARGET_KIND_WORKTREE : Int32 = 3
+
+pub const WIRE_PROFILE_NATIVE_V1 : String = "dreamscape-native-v1"
+
+pub const WIRE_PROFILE_NATIVE_V2 : String = "dreamscape-native-v2"
+
+pub const WIRE_TAG_ERROR : Int32 = 5
+
+pub const WIRE_TAG_HELLO : Int32 = 1
+
+pub const WIRE_TAG_HELLO_OK : Int32 = 2
+
+pub const WIRE_TAG_REQUEST : Int32 = 3
+
+pub const WIRE_TAG_RESULT : Int32 = 4
+
+pub fn build_signed_preimage(String, Bytes) -> Result[Bytes, ServiceDenial]
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn cbor_decode_canonical_exact(Bytes, Int32) -> Result[CborValue, String]
+
+pub fn cbor_encode(CborValue) -> Result[Bytes, String]
+
+pub fn check_high_water_rollback(Int64, Int64, Int64, Int64, Map[String, Int64], ProtectedHighWater, Int64) -> Result[Unit, ServiceDenial]
+
+pub fn check_issuer_chain_freshness(Array[String], Map[String, IssuerRevocationCursor], Int64, Int64) -> Result[Unit, ServiceDenial]
+
+pub fn check_revocation_view_freshness(Map[String, IssuerRevocationCursor], Int64, Int64) -> Result[Unit, ServiceDenial]
+
+pub fn compute_audit_entry_hash(@authority_contracts.ScopedAuditReceipt, Int64, String, String, String, Int64, String) -> String
+
+pub fn compute_effective_lease_expiry_ms(Int64, Int64, Int64, Int64) -> Result[Int64, ServiceDenial]
+
+pub fn compute_next_k15_head_hex(String, String, String, String, Int64, Int64, String, String, String) -> String
+
+pub fn concat_bytes(Array[Bytes]) -> Bytes
+
+pub fn constant_time_eq_bytes(Bytes, Bytes) -> Bool
+
+pub fn constant_time_eq_str(String, String) -> Bool
+
+pub fn contains_forbidden_secret_material(String) -> Bool
+
+pub fn contract_bit_to_pki_bit(Int32) -> UInt64
+
+pub fn db_bind_blob(Int64, Int32, Bytes) -> Result[Unit, String]
+
+pub fn db_bind_int64(Int64, Int32, Int64) -> Result[Unit, String]
+
+pub fn db_bind_text(Int64, Int32, String) -> Result[Unit, String]
+
+pub fn db_col_bytes(Int64, Int32) -> Bytes
+
+pub fn db_col_int64(Int64, Int32) -> Int64
+
+pub fn db_col_text(Int64, Int32) -> String
+
+pub fn db_finalize(Int64) -> Unit
+
+pub fn db_step(Int64) -> Int32
+
+pub fn decode_approval_body(CborValue) -> Result[ApprovalBody, ServiceDenial]
+
+pub fn decode_holder_accept_body(CborValue) -> Result[HolderAcceptBody, ServiceDenial]
+
+pub fn decode_holder_transfer_body(CborValue) -> Result[HolderTransferBody, ServiceDenial]
+
+pub fn decode_protected_high_water(Bytes) -> Result[ProtectedHighWater, ServiceDenial]
+
+pub fn decode_request_body(CborValue) -> Result[RequestBody, ServiceDenial]
+
+pub fn decode_revocation_batch_body(CborValue) -> Result[RevocationBatchBody, ServiceDenial]
+
+pub fn decode_signed_envelope(Bytes) -> Result[SignedEnvelope, ServiceDenial]
+
+pub fn decode_wire_frame(Bytes, Int32) -> Result[Bytes, ServiceDenial]
+
+pub fn decode_wire_message(Bytes, Int32?, Int32) -> Result[WireMessage, ServiceDenial]
+
+pub fn ed25519_keypair_from_seed(Bytes) -> Result[Ed25519Keypair, String]
+
+pub fn ed25519_sign(Bytes, Bytes) -> Result[Bytes, String]
+
+pub fn ed25519_spki_der(Bytes) -> Result[Bytes, String]
+
+pub fn ed25519_verify_strict(Bytes, Bytes, Bytes) -> Bool
+
+pub fn encode_approval_body(ApprovalBody) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_holder_accept_body(HolderAcceptBody) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_holder_transfer_body(HolderTransferBody) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_request_body(RequestBody) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_revocation_batch_body(RevocationBatchBody) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_signed_envelope(SignedEnvelope) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_error(WireErrorFrame) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_frame(Bytes, Int32) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_hello(WireHello) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_hello_ok(WireHelloOk) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_request(Int32, WireRequestFrame) -> Result[Bytes, ServiceDenial]
+
+pub fn encode_wire_result(Int32, WireResultFrame) -> Result[Bytes, ServiceDenial]
+
+pub fn fs_atomic_write(String, Bytes, Int32) -> Result[Unit, String]
+
+pub fn fs_exists(String) -> Bool
+
+pub fn fs_mkdir_p(String, Int32) -> Result[Unit, String]
+
+pub fn fs_read_file(String, Int32) -> Result[Bytes, String]
+
+pub fn fs_remove_sqlite_files(String) -> Unit
+
+pub fn fs_unlink(String) -> Unit
+
+pub fn hex_to_bytes(String) -> Result[Bytes, String]
+
+pub fn load_protected_high_water(String) -> Result[ProtectedHighWater?, ServiceDenial]
+
+pub fn make_denial(@authority_contracts.DenialCode, String, String) -> ServiceDenial
+
+pub fn mcp_validate_negotiated_response(McpClientProfile, String) -> Result[Unit, ServiceDenial]
+
+pub fn operation_is_mutating(OperationSpec) -> Bool
+
+pub fn operation_is_read_only(OperationSpec) -> Bool
+
+pub fn operation_requires_active_holder(OperationSpec) -> Bool
+
+pub fn operation_requires_fresh_lease(OperationSpec) -> Bool
+
+pub fn operation_requires_owner_approval(OperationSpec) -> Bool
+
+pub fn os_boot_id() -> String
+
+pub fn os_current_peer() -> PeerCredentials
+
+pub fn os_monotonic_ms() -> Int64
+
+pub fn os_random_bytes(Int32) -> Result[Bytes, String]
+
+pub fn os_realtime_ms() -> Int64
+
+pub fn parse_provider_reservation_status(String) -> ProviderReservationStatus
+
+pub fn redact_sensitive_text(String) -> String
+
+pub fn revocation_entry_key(Int32, String) -> String
+
+pub fn save_protected_high_water(String, ProtectedHighWater) -> Result[Unit, ServiceDenial]
+
+pub fn sha256_bytes(Bytes) -> Bytes
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_hex(String) -> String
+
+pub fn sha512_bytes(Bytes) -> Bytes
+
+pub fn sign_canonical_envelope(String, Bytes, Bytes) -> Result[SignedEnvelope, ServiceDenial]
+
+pub fn slice_bytes(Bytes, Int32, Int32) -> Bytes
+
+pub fn socket_recv_frame(Int32, Int32, Int32) -> Result[Bytes, ServiceDenial]
+
+pub fn socket_send_frame(Int32, Bytes, Int32) -> Result[Unit, ServiceDenial]
+
+pub fn str_to_utf8(String) -> Bytes
+
+pub fn svc_json_quote(String) -> String
+
+pub fn target_kind_to_pki(Int32) -> Result[@pki.ResourceKind, ServiceDenial]
+
+pub fn target_within_cert_scope(ConcreteTarget, @authority_contracts.CertScope) -> Bool
+
+pub fn unix_accept(Int32, Int32) -> Result[Int32, String]
+
+pub fn unix_close(Int32) -> Unit
+
+pub fn unix_connect(String) -> Result[Int32, String]
+
+pub fn unix_listen(String) -> Result[Int32, String]
+
+pub fn unix_peercred(Int32) -> Result[PeerCredentials, String]
+
+pub fn unix_read_exact(Int32, Int32, Int32) -> Result[Bytes, String]
+
+pub fn unix_socketpair() -> Result[(Int32, Int32), String]
+
+pub fn unix_write_all(Int32, Bytes) -> Result[Unit, String]
+
+pub fn utf8_to_str(Bytes) -> Result[String, String]
+
+pub fn validate_concrete_target(ConcreteTarget) -> Result[Unit, ServiceDenial]
+
+pub fn validate_epoch_advance(Int64, Int64, Int64) -> Result[Int64, ServiceDenial]
+
+pub fn validate_frame_length(Int32, Int32) -> Result[Int32, ServiceDenial]
+
+pub fn validate_lease_freshness(FreshnessLeaseRecord, String, String, String, String, String, String, String, Int64, Int64, Int64, Bool, Int64, Int64, Int32, Int64) -> Result[Unit, ServiceDenial]
+
+pub fn validate_operation_spec(OperationSpec) -> Result[UInt64, ServiceDenial]
+
+pub fn validate_revocation_entries_canonical(Array[RevocationEntry]) -> Result[Unit, ServiceDenial]
+
+pub fn verify_audit_record(AuditRecord, Int64, String) -> Result[Unit, ServiceDenial]
+
+pub fn verify_signed_envelope(String, SignedEnvelope, Bytes) -> Result[CborValue, ServiceDenial]
+
+pub fn verify_tenant_audit_chain(Array[AuditRecord]) -> Result[String, ServiceDenial]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ApprovalBody {
+  instance_id : Bytes
+  approval_id : Bytes
+  approval_cert_der_sha256 : Bytes
+  session_cert_der_sha256 : Bytes
+  operation : OperationSpec
+  target : ConcreteTarget
+  args_sha256 : Bytes
+  reviewed_plan_sha256 : Bytes
+  target_revision_sha256 : Bytes
+  expires_utc_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditRecord {
+  receipt : @authority_contracts.ScopedAuditReceipt
+  principal_uid : Int64
+  cert_fingerprint_hex : String
+  policy_digest_hex : String
+  effect_digest_hex : String
+  recorded_utc_s : Int64
+  prev_entry_hash_hex : String
+  entry_hash_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CborValue {
+  CInt(Int64)
+  CBytes(Bytes)
+  CText(String)
+  CArray(Array[CborValue])
+  CBool(Bool)
+  CNull
+}
+
+pub(all) struct ChallengeRegistry {
+  records : Map[String, ConnectionChallengeRecord]
+}
+pub fn ChallengeRegistry::fence_connection(Self, String) -> Int32
+pub fn ChallengeRegistry::issue(Self, PeerCredentials, Bytes, String, String, String, Int64, Int64, Int64) -> Result[ConnectionChallengeRecord, ServiceDenial]
+pub fn ChallengeRegistry::new() -> Self
+pub fn ChallengeRegistry::register_bound(Self, Bytes, PeerCredentials, Bytes, String, String, String, Int64, Int64, Int64) -> Result[ConnectionChallengeRecord, ServiceDenial]
+pub fn ChallengeRegistry::validate_and_consume(Self, Bytes, PeerCredentials, Bytes, String, String, String, Int64, Int64) -> Result[Unit, ServiceDenial]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConcreteTarget {
+  tenant : String
+  workspace : String?
+  kind : Int32
+  resource_id : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConnectionChallengeRecord {
+  challenge_hex : String
+  challenge_bytes : Bytes
+  peer : PeerCredentials
+  instance_id : Bytes
+  boot_id : String
+  connection_id : String
+  profile_id : String
+  issued_utc_s : Int64
+  expires_utc_s : Int64
+  issued_mono_ms : Int64
+  expires_mono_ms : Int64
+  mut consumed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectionPhase {
+  AwaitingHello
+  Negotiated
+  Closed
+}
+
+pub(all) struct ControlDb {
+  handle : Int64
+  path : String
+}
+pub fn ControlDb::changes(Self) -> Int32
+pub fn ControlDb::close(Self) -> Unit
+pub fn ControlDb::exec(Self, String) -> Result[Unit, String]
+pub fn ControlDb::open(String) -> Result[Self, String]
+pub fn ControlDb::prepare(Self, String) -> Result[Int64, String]
+
+pub(all) struct DreamscapeService {
+  db : ControlDb
+  db_path : String
+  high_water_path : String
+  instance_id : Bytes
+  instance_id_hex : String
+  boot_id : String
+  policy_digest_hex : String
+  max_revocation_sync_age_s : Int64
+  mut control_epoch : Int64
+  mut trust_epoch : Int64
+  mut revocation_epoch : Int64
+  mut high_water_utc_s : Int64
+  mut rollback_detected : Bool
+  high_water : ProtectedHighWater
+  challenges : ChallengeRegistry
+}
+pub fn DreamscapeService::accept_and_dispatch_once(Self, Int32, Int32, Int32, String, Int64, Int64, server_max_frame? : Int32) -> Result[PeerCredentials, ServiceDenial]
+pub fn DreamscapeService::admit_and_stage_request(Self, RequestExecutionInput) -> Result[StagedPublication, ServiceDenial]
+pub fn DreamscapeService::close(Self) -> Unit
+pub fn DreamscapeService::commit_holder_transfer(Self, SignedEnvelope, SignedEnvelope, Bytes, String, Int64) -> Result[HandoffEpochTransferEvent, ServiceDenial]
+pub fn DreamscapeService::commit_local_revocation(Self, String, Int32, Bytes, Int32, String?, Int64) -> Result[Int64, ServiceDenial]
+pub fn DreamscapeService::commit_staged_publication(Self, StagedPublication, Int64, Int64, WriteBoundaryFault) -> Result[MutationOutcome, ServiceDenial]
+pub fn DreamscapeService::create_signed_provider_reservation(Self, String, Int64, RequestExecutionInput) -> Result[ProviderReservation, ServiceDenial]
+pub fn DreamscapeService::dispatch_unix_command(Self, Int32, WireConnection, Int32, String, Int64, Int64) -> Result[PeerCredentials, ServiceDenial]
+pub fn DreamscapeService::dispatch_wire_request_frame(Self, WireConnection, Bytes, String, SignedEnvelope?, Int64, Int64) -> Result[Bytes, ServiceDenial]
+pub fn DreamscapeService::enroll_verified_cert_chain(Self, Array[Bytes], @pki.VerifierTrustContext, PeerCredentials, String, Int64, is_coordinator? : Bool) -> Result[EnrolledCert, ServiceDenial]
+pub fn DreamscapeService::execute_request(Self, RequestExecutionInput) -> Result[MutationOutcome, ServiceDenial]
+pub fn DreamscapeService::handle_lifecycle_event(Self, @authority_contracts.LifecycleEvent, String, String, String, String, Int64) -> Result[LifecycleFenceOutcome, ServiceDenial]
+pub fn DreamscapeService::import_revocation_batch(Self, SignedEnvelope, Int64) -> Result[RevocationImportOutcome, ServiceDenial]
+pub fn DreamscapeService::is_cert_or_chain_revoked(Self, EnrolledCert) -> Bool
+pub fn DreamscapeService::is_pending_delivery_active(Self, String) -> Bool
+pub fn DreamscapeService::is_revoked_entry(Self, Int32, String) -> Bool
+pub fn DreamscapeService::issue_signed_recall_lease(Self, RequestExecutionInput, String, String) -> Result[FreshnessLeaseRecord, ServiceDenial]
+pub fn DreamscapeService::load_lease(Self, String) -> FreshnessLeaseRecord?
+pub fn DreamscapeService::load_provider_reservation(Self, String) -> ProviderReservation?
+pub fn DreamscapeService::load_session(Self, String) -> SessionState?
+pub fn DreamscapeService::load_workspace(Self, String, String) -> WorkspaceControlState?
+pub fn DreamscapeService::negotiate_unix_connection(Self, Int32, Int32, Int64, Int64, server_max_frame? : Int32) -> Result[WireConnection, ServiceDenial]
+pub fn DreamscapeService::open(String, String, Bytes, String, String, Int64, Int64) -> Result[Self, ServiceDenial]
+pub fn DreamscapeService::query_audit_receipts(Self, String, String) -> Result[Array[AuditRecord], ServiceDenial]
+pub fn DreamscapeService::recover_provider_reservation(Self, String, RequestExecutionInput) -> Result[ProviderReservation, ServiceDenial]
+pub fn DreamscapeService::register_pending_delivery(Self, String, String, String, String) -> Result[Unit, ServiceDenial]
+pub fn DreamscapeService::register_workspace(Self, WorkspaceControlState) -> Result[Unit, ServiceDenial]
+pub fn DreamscapeService::serve_single_unix_connection(Self, Int32, Int32, String, Int64, Int64, server_max_frame? : Int32) -> Result[PeerCredentials, ServiceDenial]
+pub fn DreamscapeService::update_live_plan_and_revision(Self, String, String, String, String) -> Result[Unit, ServiceDenial]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Ed25519Keypair {
+  seed : Bytes
+  public_key : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub struct EnrolledCert {
+  cert_sha256_hex : String
+  spki_sha256_hex : String
+  public_key : Bytes
+  issuer_ca_sha256_hex : String
+  issuer_ski_serial : String
+  scope : @authority_contracts.CertScope
+  bound_uid : Int64
+  bound_gid : Int64
+  launch_id : String
+  session_id_hex : String
+  is_approval_leaf : Bool
+  is_revoker : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FreshnessLeaseRecord {
+  lease_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  session_id_hex : String
+  cert_sha256_hex : String
+  boot_id : String
+  policy_digest_hex : String
+  authority_rev : Int64
+  packet_digest_hex : String
+  lifecycle_epoch : Int64
+  revocation_epoch : Int64
+  holder_epoch : Int64
+  issued_mono_ms : Int64
+  issued_utc_ms : Int64
+  expires_utc_ms : Int64
+  max_turns : Int32
+  max_tokens : Int64
+  mut used_turns : Int32
+  mut used_tokens : Int64
+  mut active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HandoffEpochTransferEvent {
+  transfer_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  from_epoch : Int64
+  to_epoch : Int64
+  prev_k15_head_hex : String
+  new_k15_head_hex : String
+  outgoing_writer_cert_hex : String
+  incoming_writer_cert_hex : String
+  authorizing_cert_hex : String
+  committed_utc_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HolderAcceptBody {
+  instance_id : Bytes
+  transfer_body_sha256 : Bytes
+  incoming_challenge : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HolderTransferBody {
+  instance_id : Bytes
+  tenant : String
+  workspace : String
+  transfer_id : Bytes
+  expected_epoch : Int64
+  next_epoch : Int64
+  expected_k15_head_sha256 : Bytes
+  outgoing_writer_cert_sha256 : Bytes
+  incoming_writer_cert_sha256 : Bytes
+  incoming_spki_sha256 : Bytes
+  authorizing_cert_sha256 : Bytes
+  expires_utc_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IssuerRevocationCursor {
+  issuer_sha256_hex : String
+  last_sequence : Int64
+  last_batch_sha256_hex : String
+  next_update_utc_s : Int64
+  last_sync_utc_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LifecycleFenceOutcome {
+  event : @authority_contracts.LifecycleEvent
+  session_id_hex : String
+  new_lifecycle_epoch : Int64
+  invalidated_leases : Int32
+  cancelled_deliveries : Int32
+  compaction_token : String
+  session_closed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct McpAdapterSession {
+  connection_id : String
+  peer : PeerCredentials
+  mut negotiated : McpClientProfile?
+  mut closed : Bool
+}
+pub fn McpAdapterSession::encode_tool_result(Self, String, Int32, String, String) -> Result[String, ServiceDenial]
+pub fn McpAdapterSession::initialize_json(Self, String, String) -> Result[String, ServiceDenial]
+pub fn McpAdapterSession::new(String, PeerCredentials) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum McpClientProfile {
+  CodexV20251125
+  MuseV20250618
+}
+pub fn McpClientProfile::challenge_profile_id(Self) -> String
+pub fn McpClientProfile::protocol_version(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MutationOutcome {
+  Executed(@authority_contracts.ScopedAuditReceipt, String, Int64)
+  ReplayedFromReceipt(@authority_contracts.ScopedAuditReceipt, String, Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OperationSpec {
+  capability_bit : Int32
+  command_verb : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PeerCredentials {
+  pid : Int64
+  uid : Int64
+  gid : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingDeliveryRecord {
+  delivery_id : String
+  session_id_hex : String
+  connection_id : String
+  packet_digest_hex : String
+  mut active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtectedHighWater {
+  instance_id : Bytes
+  mut control_epoch : Int64
+  mut revocation_epoch : Int64
+  mut trust_epoch : Int64
+  mut high_water_utc_s : Int64
+  issuer_sequences : Map[String, Int64]
+}
+pub fn ProtectedHighWater::encode_cbor(Self) -> Result[Bytes, ServiceDenial]
+pub fn ProtectedHighWater::new(Bytes, Int64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProviderReservation {
+  reservation_id : String
+  tenant_id : String
+  workspace_id : String
+  intent_digest_hex : String
+  owner_holder_epoch : Int64
+  owner_cert_hex : String
+  mut status : ProviderReservationStatus
+  cost_units : Int64
+  mut recovered_by_cert_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderReservationStatus {
+  Reserved
+  Reconciled
+  Released
+}
+pub fn ProviderReservationStatus::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequestBody {
+  instance_id : Bytes
+  cert_der_sha256 : Bytes
+  session_id : Bytes
+  connection_challenge : Bytes
+  request_id : Bytes
+  operation : OperationSpec
+  target : ConcreteTarget
+  args_sha256 : Bytes
+  expires_utc_s : Int64
+  lease_id : Bytes?
+  approval_sha256 : Bytes?
+  share_sha256 : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequestExecutionInput {
+  connection_id : String
+  peer : PeerCredentials
+  profile_id : String
+  launch_id : String
+  envelope : SignedEnvelope
+  args_cbor : Bytes
+  approval_envelope : SignedEnvelope?
+  now_utc_s : Int64
+  now_mono_ms : Int64
+  requested_bytes : Int64
+  requested_inodes : Int64
+  turn_cost : Int32
+  token_cost : Int64
+  fault : WriteBoundaryFault
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RevocationBatchBody {
+  instance_id : Bytes
+  issuer_cert_der_sha256 : Bytes
+  sequence : Int64
+  previous_sha256 : Bytes
+  issued_utc_s : Int64
+  next_update_utc_s : Int64
+  entries : Array[RevocationEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RevocationEntry {
+  kind : Int32
+  target_id : Bytes
+  reason : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RevocationImportOutcome {
+  Applied(Int64, Int32)
+  DuplicateReceipt(Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ServiceDenial {
+  denial_code : @authority_contracts.DenialCode
+  error_code : String
+  redacted_message : String
+}
+pub fn ServiceDenial::exit_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionState {
+  session_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  mut lifecycle_epoch : Int64
+  mut compaction_pending : Bool
+  mut compaction_token : String
+  mut last_checkpoint_hex : String
+  mut closed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SignedEnvelope {
+  body_bytes : Bytes
+  signature_bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedPublication {
+  request_body : RequestBody
+  cert_sha256_hex : String
+  peer : PeerCredentials
+  launch_id : String
+  args_cbor : Bytes
+  intent_digest_hex : String
+  approval_body : ApprovalBody?
+  approval_sha256_hex : String
+  requested_bytes : Int64
+  requested_inodes : Int64
+  turn_cost : Int32
+  token_cost : Int64
+  staged_at_utc_s : Int64
+  staged_at_mono_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireConnection {
+  connection_id : String
+  peer : PeerCredentials
+  mut phase : ConnectionPhase
+  mut selected_version : Int32?
+  mut negotiated_max_frame : Int32
+  mut negotiated_profile : String
+  server_supported_versions : Array[Int32]
+  server_max_frame : Int32
+}
+pub fn WireConnection::decode_command_frame(Self, Bytes) -> Result[WireRequestFrame, ServiceDenial]
+pub fn WireConnection::encode_error_frame(Self, Bytes?, ServiceDenial) -> Result[Bytes, ServiceDenial]
+pub fn WireConnection::encode_result_frame(Self, WireResultFrame) -> Result[Bytes, ServiceDenial]
+pub fn WireConnection::negotiate_hello_frame(Self, Bytes, Bytes, String) -> Result[Bytes, ServiceDenial]
+pub fn WireConnection::new(String, PeerCredentials, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireErrorFrame {
+  request_id : Bytes?
+  exit_code : Int32
+  error_code : String
+  redacted_message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHello {
+  client_versions : Array[Int32]
+  max_frame_bytes : Int32
+  profile_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHelloOk {
+  selected_version : Int32
+  negotiated_max_frame : Int32
+  challenge : Bytes
+  boot_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireMessage {
+  Hello(WireHello)
+  HelloOk(WireHelloOk)
+  Request(WireRequestFrame)
+  ResultMsg(WireResultFrame)
+  ErrorMsg(WireErrorFrame)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireRequestFrame {
+  request_id : Bytes
+  envelope_cbor : Bytes
+  args_cbor : Bytes
+  trace_id : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireResultFrame {
+  request_id : Bytes
+  outcome_code : Int32
+  payload : Bytes
+  receipt_digest_hex : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceControlState {
+  tenant_id : String
+  workspace_id : String
+  mut active_holder_id : String
+  mut holder_epoch : Int64
+  mut k15_head_sha256_hex : String
+  mut active_writer_cert_hex : String
+  mut active_writer_spki_hex : String
+  mut signing_delegation_active : Bool
+  mut generation : Int64
+  mut target_revision_hex : String
+  mut live_plan_hex : String
+  mut used_bytes : Int64
+  mut used_inodes : Int64
+  mut effect_count : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WriteBoundaryFault {
+  NoFault
+  FailBeforeIntentPersist
+  FailAfterIntentBeforeEffect
+  FailAfterEffectBeforeReceiptWithEvidence
+  FailAfterEffectBeforeReceiptNoEvidence
+  FailAfterReceiptCommit
+}
+
+// Type aliases
+
+// Traits

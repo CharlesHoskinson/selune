@@ -7,33 +7,39 @@ import {
 }
 
 // Values
-pub const CRYPTO_SESSIONS_VERSION : Int32 = 2
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 3
 
 pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
+
+pub const FROST_ED25519_CONTEXT : String = "FROST-ED25519-SHA512-v1"
 
 pub fn advance_phase(NoncePhase, PhaseOperation, PhaseGuard) -> NoncePhase raise SessionError
 
 pub fn bytes_to_hex(Bytes) -> String
 
-pub fn canonical_commitment_auth_bytes(String, @agentic_crypto_types.Digest32, StepBinding, Bytes) -> Bytes
+pub fn canonical_commitment_auth_bytes(String, @agentic_crypto_types.Digest32, StepBinding, Bytes, Bytes) -> Bytes
 
 pub fn canonical_journal_auth_bytes(String, FramedJournalRecord) -> Bytes
 
 pub fn canonical_package_auth_bytes(SigningContext, StepBinding, Array[ParticipantCommitment], Bytes, String) -> Bytes
 
-pub fn canonical_share_auth_bytes(String, String, StepBinding, Bytes, Bytes, String, @agentic_crypto_types.Digest32) -> Bytes
+pub fn canonical_share_auth_bytes(String, String, StepBinding, Bytes, Bytes, Bytes, Bytes, String, @agentic_crypto_types.Digest32) -> Bytes
 
 pub fn canonicalize_roster(Array[String]) -> Array[String] raise SessionError
 
 pub fn compute_initial_transcript_digest(ThresholdProfile, String, Int32, String, GroupKeyConfig, @agentic_crypto_types.Digest32) -> @agentic_crypto_types.Digest32
 
+pub fn compute_journal_chain_digest(@agentic_crypto_types.Digest32, Int64, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> @agentic_crypto_types.Digest32
+
 pub fn compute_round2_transcript_digest(SigningContext, Array[ParticipantCommitment], Bytes) -> @agentic_crypto_types.Digest32
 
-pub fn compute_share_digest(String, String, StepBinding, Bytes, Bytes) -> @agentic_crypto_types.Digest32
+pub fn compute_share_digest(String, String, StepBinding, Bytes, Bytes, Bytes, Bytes) -> @agentic_crypto_types.Digest32
 
 pub fn compute_threshold_signature_digest(ThresholdProfile, String, Int32, @agentic_crypto_types.Digest32, Bytes, Bytes, Array[ShareReceipt]) -> @agentic_crypto_types.Digest32
 
 pub fn deal_threshold_keys(Bytes, Int32, String, Array[String], Int64) -> DealtThresholdKeys raise SessionError
+
+pub fn decode_durable_file_record(Bytes) -> FramedJournalRecord raise SessionError
 
 pub fn derive_intent_digest(AuthenticatedPackage) -> @agentic_crypto_types.Digest32
 
@@ -47,23 +53,39 @@ pub fn ed25519_validate_point(Bytes) -> Unit raise SessionError
 
 pub fn ed25519_verify_strict(Bytes, Bytes, Bytes) -> Unit raise SessionError
 
-pub fn encode_framed_record(FramedJournalRecord) -> Bytes
+pub fn encode_durable_file_record(FramedJournalRecord) -> Bytes
 
 pub fn encode_journal_payload(JournalSnapshot) -> Bytes
 
-pub fn format_commitment_point(Bytes) -> String
+pub fn format_commitment_pair(Bytes, Bytes) -> String
 
 pub fn frame_journal_snapshot(JournalSnapshot) -> FramedJournalRecord
 
 pub fn frost_aggregate_and_verify(Bytes, Bytes, Bytes, Array[Bytes]) -> (Bytes, Bytes) raise SessionError
 
+pub fn frost_binding_factor(Int32, Bytes, Bytes, Array[ParticipantCommitment]) -> Bytes raise SessionError
+
 pub fn frost_challenge(Bytes, Bytes, Bytes) -> Bytes raise SessionError
 
-pub fn frost_compute_share(Bytes, Bytes, Bytes, Bytes) -> Bytes raise SessionError
+pub fn frost_compute_share(Bytes, Bytes, Bytes, Bytes, Bytes, Bytes) -> Bytes raise SessionError
 
-pub fn frost_sum_points(Array[Bytes]) -> Bytes raise SessionError
+pub fn frost_effective_commitment(Bytes, Bytes, Bytes) -> Bytes raise SessionError
 
-pub fn frost_verify_share(Bytes, Bytes, Bytes, Bytes, Bytes) -> Unit raise SessionError
+pub fn frost_encode_commitment_list(Array[ParticipantCommitment]) -> Bytes raise SessionError
+
+pub fn frost_group_commitment(Bytes, Bytes, Array[ParticipantCommitment]) -> Bytes raise SessionError
+
+pub fn frost_h1(Bytes) -> Bytes
+
+pub fn frost_h2(Bytes) -> Bytes
+
+pub fn frost_h3(Bytes) -> Bytes
+
+pub fn frost_h4(Bytes) -> Bytes
+
+pub fn frost_h5(Bytes) -> Bytes
+
+pub fn frost_verify_share(Bytes, Bytes, Bytes, Bytes, Bytes, Bytes, Bytes) -> Unit raise SessionError
 
 pub fn hex_to_bytes(String) -> Bytes?
 
@@ -72,6 +94,8 @@ pub fn lagrange_coefficient(Int32, Array[Int32]) -> Bytes raise SessionError
 pub fn lagrange_coefficient_at(Int32, Int32, Array[Int32]) -> Bytes raise SessionError
 
 pub fn lexical_compare_str(String, String) -> Int32
+
+pub fn native_durable_file_wal_available() -> Bool
 
 pub fn nonce_canonical_key(@agentic_crypto_types.NonceIdentity) -> String
 
@@ -175,7 +199,7 @@ pub(all) struct AuthenticatedPackage {
   context : SigningContext
   binding : StepBinding
   active_commitments : Array[ParticipantCommitment]
-  aggregate_nonce_point : Bytes
+  group_commitment_point : Bytes
   package_id : String
   coordinator_signature : Bytes
 }
@@ -185,7 +209,8 @@ pub(all) struct CommitmentMessage {
   profile_name : String
   message_digest : @agentic_crypto_types.Digest32
   binding : StepBinding
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
   transport_signature : Bytes
 }
 
@@ -196,9 +221,7 @@ pub(all) struct CompletionOutcome {
 }
 
 pub struct CoordinatorCredentials {
-  coordinator_id : String
-  identity_seed : Bytes
-  identity_public_key : Bytes
+  // private fields
 }
 pub fn CoordinatorCredentials::coordinator_id(Self) -> String
 pub fn CoordinatorCredentials::from_seed(String, Bytes) -> Self raise SessionError
@@ -213,33 +236,15 @@ pub(all) enum CoordinatorPhase {
 }
 
 pub struct CoordinatorSession {
-  credentials : CoordinatorCredentials
-  profile : ThresholdProfile
-  session_id : String
-  attempt_id : Int32
-  coordinator_id : String
-  message_digest : @agentic_crypto_types.Digest32
-  group_keys : GroupKeyConfig
-  roster : Array[String]
-  initial_transcript_digest : @agentic_crypto_types.Digest32
-  mut phase : CoordinatorPhase
-  commitments : Map[String, ParticipantCommitment]
-  dropped_signers : Map[String, String]
-  mut active_commitments : Array[ParticipantCommitment]
-  mut aggregate_nonce_point : Bytes?
-  mut round2_transcript_digest : @agentic_crypto_types.Digest32?
-  issued_packages : Map[String, AuthenticatedPackage]
-  shares : Map[String, ShareReceipt]
-  mut work_units_used : Int64
-  mut snapshot_count : Int32
+  // private fields
 }
 pub fn CoordinatorSession::abort(Self, String) -> CoordinatorPhase raise SessionError
-pub fn CoordinatorSession::aggregate_nonce_point(Self) -> Bytes?
 pub fn CoordinatorSession::attempt_id(Self) -> Int32
 pub fn CoordinatorSession::begin_round2(Self) -> Array[AuthenticatedPackage] raise SessionError
 pub fn CoordinatorSession::commitment_count(Self) -> Int32
 pub fn CoordinatorSession::coordinator_id(Self) -> String
 pub fn CoordinatorSession::export_snapshot(Self) -> CoordinatorSnapshot raise SessionError
+pub fn CoordinatorSession::group_commitment_point(Self) -> Bytes?
 pub fn CoordinatorSession::group_keys(Self) -> GroupKeyConfig
 pub fn CoordinatorSession::initial_transcript_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CoordinatorSession::is_dropped(Self, String) -> Bool
@@ -276,7 +281,7 @@ pub(all) struct CoordinatorSnapshot {
   commitments : Array[ParticipantCommitment]
   dropped_signers : Array[DroppedSignerRecord]
   active_commitments : Array[ParticipantCommitment]
-  aggregate_nonce_point : Bytes?
+  group_commitment_point : Bytes?
   round2_transcript_digest : @agentic_crypto_types.Digest32?
   issued_packages : Array[IssuedPackageRecord]
   shares : Array[ShareReceipt]
@@ -285,10 +290,7 @@ pub(all) struct CoordinatorSnapshot {
 }
 
 pub struct DealtThresholdKeys {
-  group_keys : GroupKeyConfig
-  coordinator_credentials : CoordinatorCredentials
-  participant_credentials : Map[String, ParticipantCredentials]
-  participant_policies : Map[String, @agentic_crypto_types.KeyPolicy]
+  // private fields
 }
 pub fn DealtThresholdKeys::coordinator_credentials(Self) -> CoordinatorCredentials
 pub fn DealtThresholdKeys::credentials_for(Self, String) -> ParticipantCredentials raise SessionError
@@ -308,42 +310,45 @@ pub(all) struct DroppedSignerRecord {
 }
 
 pub struct DurableJournalStore {
-  mut high_water_seq : Int64
-  mut latest_frame : FramedJournalRecord?
-  mut latest_snapshot : JournalSnapshot?
-  mut persist_count : Int32
-  mut fail_next_persist : Bool
-  persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
+  // private fields
 }
+pub fn DurableJournalStore::chain_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::high_water_seq(Self) -> Int64
-pub fn DurableJournalStore::inject_next_persist_failure(Self) -> Unit
+pub fn DurableJournalStore::is_file_backed(Self) -> Bool
+pub fn DurableJournalStore::last_checksum(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::latest_frame(Self) -> FramedJournalRecord?
 pub fn DurableJournalStore::latest_snapshot(Self) -> JournalSnapshot?
+pub fn DurableJournalStore::lineage_id(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::new() -> Self
+pub fn DurableJournalStore::open_file(String) -> Self raise SessionError
 pub fn DurableJournalStore::persist_count(Self) -> Int32
-pub fn DurableJournalStore::persist_snapshot(Self, JournalSnapshot) -> FramedJournalRecord raise SessionError
+pub fn DurableJournalStore::prev_checksum(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::with_sink((Bytes, Int64) -> Unit raise SessionError) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FramedJournalRecord {
   version : Int32
+  lineage_id : @agentic_crypto_types.Digest32
   seq : Int64
   entry_count : Int32
+  prev_checksum : @agentic_crypto_types.Digest32
   payload_bytes : Bytes
   checksum : @agentic_crypto_types.Digest32
+  chain_digest : @agentic_crypto_types.Digest32
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct GroupKeyConfig {
-  threshold : Int32
-  group_public_key : Bytes
-  coordinator_public_key : Bytes
-  participants : Array[ParticipantPublicKey]
+pub struct GroupKeyConfig {
+  // private fields
 }
+pub fn GroupKeyConfig::coordinator_public_key(Self) -> Bytes
+pub fn GroupKeyConfig::group_public_key(Self) -> Bytes
 pub fn GroupKeyConfig::new(Int32, Bytes, Bytes, Array[ParticipantPublicKey]) -> Self raise SessionError
 pub fn GroupKeyConfig::participant(Self, String) -> ParticipantPublicKey?
+pub fn GroupKeyConfig::participants(Self) -> Array[ParticipantPublicKey]
 pub fn GroupKeyConfig::roster(Self) -> Array[String]
 pub fn GroupKeyConfig::subset(Self, Array[String]) -> Self raise SessionError
+pub fn GroupKeyConfig::threshold(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct IssuedPackageRecord {
@@ -356,7 +361,8 @@ pub(all) struct JournalEntry {
   nonce : @agentic_crypto_types.NonceIdentity
   context : SigningContext
   commitment : String
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
   phase : NoncePhase
   accepted : AuthenticatedPackage?
   request_identity : @agentic_crypto_types.RequestIdentity?
@@ -372,6 +378,7 @@ pub(all) struct JournalEntry {
 #derive(Eq, @debug.Debug)
 pub(all) struct JournalSnapshot {
   version : Int32
+  lineage_id : @agentic_crypto_types.Digest32
   seq : Int64
   entry_count : Int32
   recovery_epoch : Int32
@@ -383,7 +390,9 @@ pub(all) struct JournalSnapshot {
   aliases : Array[AliasBinding]
   policies : Array[@agentic_crypto_types.KeyPolicy]
   entries : Array[JournalEntry]
+  prev_checksum : @agentic_crypto_types.Digest32
   checksum : @agentic_crypto_types.Digest32
+  chain_digest : @agentic_crypto_types.Digest32
   journal_signature : Bytes
 }
 pub fn JournalSnapshot::digest(Self) -> @agentic_crypto_types.Digest32
@@ -410,19 +419,12 @@ pub(all) struct ParticipantCommitment {
   signer_id : String
   participant_index : Int32
   commitment : String
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
 }
 
 pub struct ParticipantCredentials {
-  signer_id : String
-  participant_index : Int32
-  key_id : String
-  key_epoch : Int64
-  identity_seed : Bytes
-  identity_public_key : Bytes
-  nonce_secret_seed : Bytes
-  secret_share : Bytes
-  verifying_share : Bytes
+  // private fields
 }
 pub fn ParticipantCredentials::identity_public_key(Self) -> Bytes
 pub fn ParticipantCredentials::key_epoch(Self) -> Int64
@@ -482,11 +484,7 @@ pub(all) enum RecoveryPolicy {
 }
 
 pub struct SessionHub {
-  credentials : CoordinatorCredentials
-  ceiling : @agentic_crypto_types.ResourceCeiling
-  sessions : Map[String, CoordinatorSession]
-  mut work_units_used : Int64
-  mut snapshot_count : Int32
+  // private fields
 }
 pub fn SessionHub::begin_round2(Self, String, Int32) -> Array[AuthenticatedPackage] raise SessionError
 pub fn SessionHub::deliver_commitment(Self, String, Int32, CommitmentMessage) -> AdmissionStatus raise SessionError
@@ -511,18 +509,7 @@ pub(all) struct SessionHubSnapshot {
 }
 
 pub struct SessionProvider {
-  credentials : ParticipantCredentials
-  store : DurableJournalStore
-  aliases : Map[String, @agentic_crypto_types.NonceIdentity]
-  policies : Map[String, @agentic_crypto_types.KeyPolicy]
-  journal : Map[String, JournalEntry]
-  open_requests : Map[String, String]
-  ceiling : @agentic_crypto_types.ResourceCeiling
-  mut seq : Int64
-  recovery_epoch : Int32
-  mut snapshot_count : Int32
-  mut work_units_used : Int64
-  mut next_token_seq : Int64
+  // private fields
 }
 pub fn SessionProvider::add_alias(Self, String, @agentic_crypto_types.NonceIdentity) -> Unit raise SessionError
 pub fn SessionProvider::complete(Self, SigningRequest) -> CompletionOutcome raise SessionError
@@ -531,6 +518,7 @@ pub fn SessionProvider::entry_snapshot(Self, @agentic_crypto_types.NonceIdentity
 pub fn SessionProvider::export_journal(Self) -> JournalSnapshot raise SessionError
 pub fn SessionProvider::has_open_request(Self, @agentic_crypto_types.NonceIdentity) -> Bool
 pub fn SessionProvider::identity_public_key(Self) -> Bytes
+pub fn SessionProvider::lineage_id(Self) -> @agentic_crypto_types.Digest32
 pub fn SessionProvider::mark_uncertain_dispatch(Self, @agentic_crypto_types.NonceIdentity, String) -> Unit raise SessionError
 pub fn SessionProvider::new(ParticipantCredentials, Array[(String, @agentic_crypto_types.NonceIdentity)], Array[@agentic_crypto_types.KeyPolicy], @agentic_crypto_types.ResourceCeiling, DurableJournalStore) -> Self raise SessionError
 pub fn SessionProvider::outcome_of(Self, @agentic_crypto_types.NonceIdentity) -> @agentic_crypto_types.ProviderOutcome?
@@ -544,7 +532,6 @@ pub fn SessionProvider::restore_from_journal(ParticipantCredentials, JournalSnap
 pub fn SessionProvider::restore_latest(ParticipantCredentials, DurableJournalStore) -> Self raise SessionError
 pub fn SessionProvider::revoke_key(Self, String, Int64) -> Unit raise SessionError
 pub fn SessionProvider::seq(Self) -> Int64
-pub fn SessionProvider::store(Self) -> DurableJournalStore
 pub fn SessionProvider::verify_invariants(Self) -> Unit raise SessionError
 pub fn SessionProvider::verifying_share(Self) -> Bytes
 pub fn SessionProvider::work_units_used(Self) -> Int64
@@ -561,7 +548,9 @@ pub(all) struct ShareReceipt {
   signer_id : String
   package_id : String
   binding : StepBinding
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
+  binding_factor : Bytes
   share_scalar : Bytes
   share_ref : String
   share_digest : @agentic_crypto_types.Digest32
@@ -569,18 +558,16 @@ pub(all) struct ShareReceipt {
 }
 
 pub struct Signer {
-  provider : SessionProvider
-  nonce : @agentic_crypto_types.NonceIdentity
-  alias_name : String
-  context : SigningContext
+  // private fields
 }
 pub fn Signer::alias_name(Self) -> String
 pub fn Signer::begin(Self, AuthenticatedPackage) -> SigningRequest raise SessionError
+pub fn Signer::binding_point(Self) -> Bytes raise SessionError
 pub fn Signer::commitment(Self) -> String raise SessionError
-pub fn Signer::commitment_point(Self) -> Bytes raise SessionError
 pub fn Signer::complete(Self, SigningRequest) -> CompletionOutcome raise SessionError
 pub fn Signer::context(Self) -> SigningContext
 pub fn Signer::finish_or_recover_share(Self) -> CompletionOutcome raise SessionError
+pub fn Signer::hiding_point(Self) -> Bytes raise SessionError
 pub fn Signer::nonce(Self) -> @agentic_crypto_types.NonceIdentity
 pub fn Signer::phase(Self) -> NoncePhase
 pub fn Signer::publish(Self) -> CommitmentMessage raise SessionError
@@ -609,11 +596,7 @@ pub fn SigningContext::new(ThresholdProfile, String, Int32, String, String, @age
 
 #derive(Eq, @debug.Debug)
 pub struct SigningRequest {
-  nonce : @agentic_crypto_types.NonceIdentity
-  envelope : AuthenticatedPackage
-  request_identity : @agentic_crypto_types.RequestIdentity
-  dispatch_epoch : Int32
-  token : String
+  // private fields
 }
 pub fn SigningRequest::dispatch_epoch(Self) -> Int32
 pub fn SigningRequest::envelope(Self) -> AuthenticatedPackage

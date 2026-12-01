@@ -63,8 +63,8 @@ pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
 pub fn CustodyJournal::export_framed_text(Self) -> String
 pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
 pub fn CustodyJournal::import_framed_bytes(Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
-pub fn CustodyJournal::import_framed_text(String, min_high_water_seq? : UInt64) -> Self raise CustodyError
 pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
+pub fn CustodyJournal::lineage_id(Self) -> String
 pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
 pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
 pub fn CustodyJournal::mark_rejected(Self, String, @agentic_crypto_types.ProtocolErrorCode, Bool) -> JournalRecord raise CustodyError
@@ -79,6 +79,13 @@ pub fn CustodyJournal::seq(Self) -> Int64
 pub fn CustodyJournal::sequence_u64(Self) -> UInt64
 pub fn CustodyJournal::unresolved_count(Self) -> Int32
 pub fn CustodyJournal::upsert_key_meta(Self, String, String, Int64, Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DurableAnchor {
+  lineage_id : String
+  high_water_seq : UInt64
+  last_snapshot_digest : @agentic_crypto_types.Digest32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EnclaveAttestation {
@@ -105,6 +112,18 @@ pub(all) struct Fido2UserAuth {
   auth_counter : Int64
   challenge_digest : @agentic_crypto_types.Digest32
 }
+
+pub struct FileJournalSink {
+  // private fields
+}
+pub fn FileJournalSink::close(Self) -> Unit
+pub fn FileJournalSink::dir_path(Self) -> String
+pub fn FileJournalSink::high_water_sequence(Self) -> UInt64
+pub fn FileJournalSink::is_native_supported() -> Bool
+pub fn FileJournalSink::latest_snapshot(Self) -> Bytes?
+pub fn FileJournalSink::open(String) -> Self raise CustodyError
+pub fn FileJournalSink::read_anchor(Self) -> DurableAnchor?
+pub impl DurableJournalSink for FileJournalSink
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HsmSigningCapability {
@@ -171,16 +190,18 @@ pub struct KeyProvider {
 pub fn KeyProvider::audit_log(Self) -> Array[AuditEvent]
 pub fn KeyProvider::close_handle(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::create_key(Self, KeyCustodyPolicy, Bytes) -> KeyHandle raise CustodyError
+pub fn KeyProvider::current_anchor(Self) -> DurableAnchor?
 pub fn KeyProvider::execute_operation(Self, KeyHandle, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, Bytes, CustodyCapability, nonce? : @agentic_crypto_types.NonceIdentity?, holder_epoch? : Int64, share_registry? : ExclusiveShareRegistry?, scheduler? : IsolatedCapacityScheduler?) -> OperationResult raise CustodyError
 pub fn KeyProvider::export_journal_snapshot(Self) -> Bytes
 pub fn KeyProvider::export_journal_snapshot_text(Self) -> String
-pub fn KeyProvider::import_journal_snapshot(String, String, ProviderBackendKind, Bytes, &DurableJournalSink) -> Self raise CustodyError
+pub fn KeyProvider::import_journal_snapshot(String, String, ProviderBackendKind, Bytes, &DurableJournalSink, auth_seed? : Bytes?) -> Self raise CustodyError
 pub fn KeyProvider::import_key_material(Self, ProviderImportAuthority, KeyImportEnvelope) -> KeyHandle raise CustodyError
+pub fn KeyProvider::journal_lineage_id(Self) -> String
 pub fn KeyProvider::journal_seq(Self) -> Int64
 pub fn KeyProvider::journal_sequence_u64(Self) -> UInt64
 pub fn KeyProvider::lookup_journal_request(Self, String) -> JournalRecord?
-pub fn KeyProvider::new_simulated_token(String, String, SimulatedTokenProfile, &DurableJournalSink) -> Self raise CustodyError
-pub fn KeyProvider::new_software(String, String, &DurableJournalSink) -> Self raise CustodyError
+pub fn KeyProvider::new_simulated_token(String, String, SimulatedTokenProfile, &DurableJournalSink, auth_seed? : Bytes?) -> Self raise CustodyError
+pub fn KeyProvider::new_software(String, String, &DurableJournalSink, auth_seed? : Bytes?) -> Self raise CustodyError
 pub fn KeyProvider::physical_key_id(Self, KeyHandle) -> String raise CustodyError
 pub fn KeyProvider::provider_id(Self) -> String
 pub fn KeyProvider::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority, scheduler? : IsolatedCapacityScheduler?) -> JournalRecord raise CustodyError
@@ -213,6 +234,7 @@ pub fn MemoryJournalSink::high_water_sequence(Self) -> UInt64
 pub fn MemoryJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn MemoryJournalSink::new() -> Self
 pub fn MemoryJournalSink::persist_count(Self) -> Int32
+pub fn MemoryJournalSink::read_anchor(Self) -> DurableAnchor?
 pub impl DurableJournalSink for MemoryJournalSink
 
 #derive(Eq, @debug.Debug)
@@ -358,4 +380,5 @@ pub(open) trait DurableJournalSink {
   fn persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   fn high_water_sequence(Self) -> UInt64
   fn latest_snapshot(Self) -> Bytes?
+  fn read_anchor(Self) -> DurableAnchor? = _
 }

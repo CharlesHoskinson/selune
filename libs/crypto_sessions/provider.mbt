@@ -1,11 +1,14 @@
 ///|
 /// Durable `SessionProvider` and `Signer` state machine with:
-/// - Opaque `ParticipantCredentials` custody (`identity_seed`, `nonce_secret_seed`, threshold `secret_share`)
+/// - Strictly encapsulated (`priv`) `ParticipantCredentials` custody (`identity_seed`,
+///   `nonce_secret_seed`, threshold `secret_share` `x_i`) and `priv` journal/store state
+/// - Genuine RFC 9591 FROST(Ed25519, SHA-512) 2-nonce hiding/binding `(d_i, e_i)` derivation
+///   and commitment pair `(D_i = [d_i]B, E_i = [e_i]B)`
 /// - Real Ed25519 transport authentication on Round 1 commitments & Round 3 shares
 /// - Real Ed25519 verification of Round 2 coordinator packages
-/// - Real FROST scalar share computation `s_i = (k_i + c * lambda_i * x_i) mod L`
-/// - Write-ahead durable `DurableJournalStore` persistence BEFORE state exposure/share release
-/// - Monotonic high-water rollback protection (`RB-22`) and journal-only crash recovery.
+/// - Real RFC 9591 FROST share computation `s_i = (d_i + e_i * rho_i + c * lambda_i * x_i) mod L`
+/// - Write-ahead hash-chained `DurableJournalStore` persistence BEFORE state exposure/share release
+/// - Monotonic lineage + sequence + hash-chain rollback protection surviving POSIX restarts (`RB-22`).
 
 ///|
 fn check_str_bytes(
@@ -56,7 +59,8 @@ fn package_byte_size(pkg : AuthenticatedPackage) -> Int32 {
     total = total +
       utf8_bytes(pc.signer_id).length() +
       utf8_bytes(pc.commitment).length() +
-      pc.commitment_point.length()
+      pc.hiding_point.length() +
+      pc.binding_point.length()
   }
   total
 }
@@ -122,14 +126,14 @@ pub fn SigningContext::new(
 }
 
 ///|
-/// Volatile in-memory signing request handle invalidated by crash/restart.
+/// Strictly encapsulated volatile in-memory signing request handle invalidated by crash/restart.
 #derive(Eq, Debug)
 pub struct SigningRequest {
-  nonce : @ct.NonceIdentity
-  envelope : AuthenticatedPackage
-  request_identity : @ct.RequestIdentity
-  dispatch_epoch : Int32
-  token : String
+  priv nonce : @ct.NonceIdentity
+  priv envelope : AuthenticatedPackage
+  priv request_identity : @ct.RequestIdentity
+  priv dispatch_epoch : Int32
+  priv token : String
 }
 
 ///|
@@ -155,30 +159,33 @@ pub fn SigningRequest::dispatch_epoch(self : SigningRequest) -> Int32 {
 }
 
 ///|
-/// Durable signing provider enforcing physical nonce one-use, key policies,
-/// resource ceilings, real FROST/Ed25519 share generation, write-ahead journaling,
-/// and monotonic rollback protection.
+/// Strictly encapsulated durable signing provider (`priv` fields prevent external
+/// inspection of credentials or mutation/erasure of one-use nonce journal state).
 pub struct SessionProvider {
-  credentials : ParticipantCredentials
-  store : DurableJournalStore
-  aliases : Map[String, @ct.NonceIdentity]
-  policies : Map[String, @ct.KeyPolicy]
-  journal : Map[String, JournalEntry]
-  open_requests : Map[String, String]
-  ceiling : @ct.ResourceCeiling
-  mut seq : Int64
-  recovery_epoch : Int32
-  mut snapshot_count : Int32
-  mut work_units_used : Int64
-  mut next_token_seq : Int64
+  priv credentials : ParticipantCredentials
+  priv store : DurableJournalStore
+  priv aliases : Map[String, @ct.NonceIdentity]
+  priv policies : Map[String, @ct.KeyPolicy]
+  priv journal : Map[String, JournalEntry]
+  priv open_requests : Map[String, String]
+  priv ceiling : @ct.ResourceCeiling
+  priv mut seq : Int64
+  priv mut prev_checksum : @ct.Digest32
+  priv mut last_checksum : @ct.Digest32
+  priv recovery_epoch : Int32
+  priv mut written_epoch : Int32
+  priv mut snapshot_count : Int32
+  priv mut work_units_used : Int64
+  priv mut next_token_seq : Int64
 }
 
 ///|
+/// Strictly encapsulated signer handle bound to one physical nonce reservation.
 pub struct Signer {
-  provider : SessionProvider
-  nonce : @ct.NonceIdentity
-  alias_name : String
-  context : SigningContext
+  priv provider : SessionProvider
+  priv nonce : @ct.NonceIdentity
+  priv alias_name : String
+  priv context : SigningContext
 }
 
 ///|
@@ -226,6 +233,7 @@ pub fn SessionProvider::new(
       _ => policy_map.set(pkey, pol)
     }
   }
+  let zero = @ct.Digest32::zero()
   {
     credentials,
     store,
@@ -235,7 +243,10 @@ pub fn SessionProvider::new(
     open_requests: Map([]),
     ceiling,
     seq: 0L,
+    prev_checksum: zero,
+    last_checksum: zero,
     recovery_epoch: 0,
+    written_epoch: 0,
     snapshot_count: 0,
     work_units_used: 0L,
     next_token_seq: 1L,
@@ -263,8 +274,8 @@ pub fn SessionProvider::seq(self : SessionProvider) -> Int64 {
 }
 
 ///|
-pub fn SessionProvider::store(self : SessionProvider) -> DurableJournalStore {
-  self.store
+pub fn SessionProvider::lineage_id(self : SessionProvider) -> @ct.Digest32 {
+  self.store.lineage_id()
 }
 
 ///|
@@ -431,36 +442,44 @@ fn SessionProvider::allocate_token(self : SessionProvider) -> String {
 }
 
 ///|
-/// Deterministically derives a non-zero canonical secret nonce scalar `k_i in Z_L*`
-/// solely inside `SessionProvider` custody (never persisted in plain journal or exposed).
-fn SessionProvider::derive_nonce_scalar(
+/// RFC 9591 Section 4.1 `nonce_generate` inside custody:
+/// Deterministically derives a non-zero canonical hiding/binding nonce scalar pair
+/// `(d_i, e_i)` in `Z_L* x Z_L*` via `H3(seed || domain || nonce_id || context || ctr)`.
+/// Neither `d_i` nor `e_i` is ever persisted in plain journal entries or exposed externally.
+fn SessionProvider::derive_frost_nonce_pair(
   self : SessionProvider,
   nonce : @ct.NonceIdentity,
   context : SigningContext,
-) -> Bytes {
-  let mut ctr = 0
-  while true {
-    let buf : Array[Byte] = []
-    push_str(buf, "selune.frost.nonce.v2")
-    push_bytes_lp(buf, self.credentials.nonce_secret_seed)
-    push_nonce(buf, nonce)
-    push_context(buf, context)
-    push_u32_be(buf, ctr)
-    let k = scalar_reduce64(sha512(Bytes::from_array(buf)))
-    if !scalar_is_zero(k) {
-      return k
+) -> (Bytes, Bytes) {
+  let derive_one = fn(role_tag : String) -> Bytes {
+    let mut ctr = 0
+    while true {
+      let buf : Array[Byte] = []
+      push_str(buf, role_tag)
+      push_bytes_lp(buf, self.credentials.nonce_secret_seed)
+      push_bytes_lp(buf, self.credentials.secret_share)
+      push_nonce(buf, nonce)
+      push_context(buf, context)
+      push_u32_be(buf, ctr)
+      let k = frost_h3(Bytes::from_array(buf))
+      if !scalar_is_zero(k) {
+        return k
+      }
+      ctr = ctr + 1
     }
-    ctr = ctr + 1
+    scalar_from_int(1)
   }
-  scalar_from_int(1)
+  let d_i = derive_one("hiding")
+  let e_i = derive_one("binding")
+  (d_i, e_i)
 }
 
 ///|
-/// Builds a canonical framed & signed `JournalSnapshot` reflecting current state plus
-/// an optional entry replacement `(override_key, override_entry)` at `target_seq` and `target_work`.
 fn SessionProvider::build_snapshot(
   self : SessionProvider,
   target_seq : Int64,
+  target_prev_checksum : @ct.Digest32,
+  target_written_epoch : Int32,
   target_work : Int64,
   override_entry : (String, JournalEntry)?,
 ) -> JournalSnapshot raise SessionError {
@@ -510,9 +529,10 @@ fn SessionProvider::build_snapshot(
 
   let unsigned : JournalSnapshot = {
     version: CRYPTO_SESSIONS_VERSION,
+    lineage_id: self.store.lineage_id(),
     seq: target_seq,
     entry_count: entries.length(),
-    recovery_epoch: self.recovery_epoch,
+    recovery_epoch: target_written_epoch,
     snapshot_count: 0,
     work_units_used: target_work,
     signer_id: self.credentials.signer_id,
@@ -521,7 +541,9 @@ fn SessionProvider::build_snapshot(
     aliases,
     policies,
     entries,
+    prev_checksum: target_prev_checksum,
     checksum: @ct.Digest32::zero(),
+    chain_digest: @ct.Digest32::zero(),
     journal_signature: Bytes::from_array([]),
   }
   let frame = frame_journal_snapshot(unsigned)
@@ -533,12 +555,17 @@ fn SessionProvider::build_snapshot(
     self.credentials.identity_seed,
     auth_bytes,
   )
-  { ..unsigned, checksum: frame.checksum, journal_signature, }
+  {
+    ..unsigned,
+    checksum: frame.checksum,
+    chain_digest: frame.chain_digest,
+    journal_signature,
+  }
 }
 
 ///|
-/// Write-ahead durable commit: persists framed snapshot to `DurableJournalStore`
-/// BEFORE updating in-memory `self.journal`, `self.seq`, or `self.work_units_used`.
+/// Write-ahead durable commit: persists hash-chained framed snapshot to `DurableJournalStore`
+/// BEFORE updating in-memory `self.journal`, `self.seq`, `self.last_checksum`, or `self.work_units_used`.
 fn SessionProvider::commit_entry_wal(
   self : SessionProvider,
   nkey : String,
@@ -547,14 +574,20 @@ fn SessionProvider::commit_entry_wal(
 ) -> Unit raise SessionError {
   let next_seq = self.seq + 1L
   let next_work = self.work_units_used + work_delta
+  let next_prev = self.last_checksum
   let candidate = self.build_snapshot(
     next_seq,
+    next_prev,
+    self.recovery_epoch,
     next_work,
     Some((nkey, next_entry)),
   )
-  let _ = self.store.persist_snapshot(candidate)
+  let frame = self.store.persist_snapshot(candidate)
   self.journal.set(nkey, next_entry)
   self.seq = next_seq
+  self.prev_checksum = next_prev
+  self.last_checksum = frame.checksum
+  self.written_epoch = self.recovery_epoch
   self.work_units_used = next_work
 }
 
@@ -607,8 +640,9 @@ pub fn SessionProvider::work_units_used(self : SessionProvider) -> Int64 {
 }
 
 ///|
-/// Reserves a physical nonce identity once, derives the real curve point `R_i = [k_i]B`
-/// inside custody, and writes the reservation ahead to `DurableJournalStore` (`pilot.reserve`).
+/// Reserves a physical nonce identity once, derives the RFC 9591 FROST hiding + binding
+/// commitment pair `(D_i = [d_i]B, E_i = [e_i]B)` inside custody, and writes the reservation
+/// ahead to `DurableJournalStore` (`pilot.reserve`).
 pub fn SessionProvider::reserve(
   self : SessionProvider,
   effect_alias : String,
@@ -632,16 +666,18 @@ pub fn SessionProvider::reserve(
     raise NonceAlreadyReserved("physical nonce already reserved")
   }
   let phase = advance_phase(Ready, Reserve, FreshNonce)
-  let k_i = self.derive_nonce_scalar(nonce, context)
-  let commitment_point = point_base_mult_bytes(k_i)
-  let commitment = format_commitment_point(commitment_point)
+  let (d_i, e_i) = self.derive_frost_nonce_pair(nonce, context)
+  let hiding_point = point_base_mult_bytes(d_i)
+  let binding_point = point_base_mult_bytes(e_i)
+  let commitment = format_commitment_pair(hiding_point, binding_point)
   check_str_bytes(commitment, self.ceiling.max_bytes, "commitment")
 
   let next_entry : JournalEntry = {
     nonce,
     context,
     commitment,
-    commitment_point,
+    hiding_point,
+    binding_point,
     phase,
     accepted: None,
     request_identity: None,
@@ -699,9 +735,10 @@ pub fn SessionProvider::mark_uncertain_dispatch(
 fn validate_active_commitments(
   context : SigningContext,
   own_commitment : String,
-  own_commitment_point : Bytes,
+  own_hiding_point : Bytes,
+  own_binding_point : Bytes,
   active_commitments : Array[ParticipantCommitment],
-  aggregate_nonce_point : Bytes,
+  group_commitment_point : Bytes,
 ) -> Unit raise SessionError {
   if active_commitments.length() < context.threshold ||
     active_commitments.length() > context.roster.length() {
@@ -710,7 +747,6 @@ fn validate_active_commitments(
     )
   }
   let mut found_self = false
-  let points : Array[Bytes] = []
   for i = 0; i < active_commitments.length(); i = i + 1 {
     let pc = active_commitments[i]
     if pc.signer_id.length() == 0 || pc.commitment.length() == 0 {
@@ -731,18 +767,20 @@ fn validate_active_commitments(
     if pc.participant_index != p_pub.participant_index {
       raise WrongPackage("active_commitments participant_index mismatch")
     }
-    ed25519_validate_point(pc.commitment_point)
-    if pc.commitment != format_commitment_point(pc.commitment_point) {
+    ed25519_validate_point(pc.hiding_point)
+    ed25519_validate_point(pc.binding_point)
+    if pc.commitment !=
+      format_commitment_pair(pc.hiding_point, pc.binding_point) {
       raise CommitmentMismatch(
-        "active_commitments string does not match encoded curve point",
+        "active_commitments string does not match encoded (D_j, E_j) pair",
       )
     }
-    points.push(pc.commitment_point)
     if pc.signer_id == context.signer_id {
       if pc.commitment != own_commitment ||
-        pc.commitment_point != own_commitment_point {
+        pc.hiding_point != own_hiding_point ||
+        pc.binding_point != own_binding_point {
         raise CommitmentMismatch(
-          "own commitment in active_commitments does not match durable reservation",
+          "own commitment pair in active_commitments does not match durable reservation",
         )
       }
       found_self = true
@@ -753,10 +791,14 @@ fn validate_active_commitments(
       "signer commitment missing from package active_commitments",
     )
   }
-  let expected_agg_r = frost_sum_points(points)
-  if aggregate_nonce_point != expected_agg_r {
+  let expected_group_r = frost_group_commitment(
+    context.group_keys.group_public_key(),
+    context.message_digest.to_bytes(),
+    active_commitments,
+  )
+  if group_commitment_point != expected_group_r {
     raise CommitmentMismatch(
-      "package aggregate_nonce_point R does not equal sum of active commitment points",
+      "package group_commitment_point R does not equal RFC 9591 sum(D_j + [rho_j]E_j)",
     )
   }
 }
@@ -765,7 +807,8 @@ fn validate_active_commitments(
 fn validate_signing_package(
   context : SigningContext,
   stored_commitment : String,
-  stored_commitment_point : Bytes,
+  stored_hiding_point : Bytes,
+  stored_binding_point : Bytes,
   ceiling : @ct.ResourceCeiling,
   envelope : AuthenticatedPackage,
 ) -> Unit raise SessionError {
@@ -815,25 +858,26 @@ fn validate_signing_package(
     envelope.context,
     envelope.binding,
     envelope.active_commitments,
-    envelope.aggregate_nonce_point,
+    envelope.group_commitment_point,
     envelope.package_id,
   )
   ed25519_verify_strict(
-    context.group_keys.coordinator_public_key,
+    context.group_keys.coordinator_public_key(),
     auth_bytes,
     envelope.coordinator_signature,
   )
   validate_active_commitments(
     context,
     stored_commitment,
-    stored_commitment_point,
+    stored_hiding_point,
+    stored_binding_point,
     envelope.active_commitments,
-    envelope.aggregate_nonce_point,
+    envelope.group_commitment_point,
   )
   let expected_transcript = compute_round2_transcript_digest(
     context,
     envelope.active_commitments,
-    envelope.aggregate_nonce_point,
+    envelope.group_commitment_point,
   )
   if envelope.binding.transcript_digest != expected_transcript {
     raise TranscriptMismatch("round 2 transcript digest mismatch")
@@ -842,10 +886,10 @@ fn validate_signing_package(
 
 ///|
 /// Completes the exact bound request once (`pilot.finish`):
-/// - Computes real FROST scalar share `s_i = (k_i + c * lambda_i * x_i) mod L`
-/// - Self-verifies `[s_i]B == R_i + [c * lambda_i]Y_i`
+/// - Computes genuine RFC 9591 FROST share `s_i = (d_i + e_i * rho_i + c * lambda_i * x_i) mod L`
+/// - Self-verifies `[s_i]B == D_i + [rho_i]E_i + [c * lambda_i]Y_i`
 /// - Signs the `ShareReceipt` with the participant's Ed25519 transport identity key
-/// - Persists the `Spent` journal frame WRITE-AHEAD to `DurableJournalStore` BEFORE returning the share
+/// - Persists the hash-chained `Spent` journal frame WRITE-AHEAD BEFORE releasing the share
 /// - Re-returns an already-`Spent` share receipt idempotently with ZERO mutation if called again.
 pub fn SessionProvider::complete(
   self : SessionProvider,
@@ -894,33 +938,45 @@ pub fn SessionProvider::complete(
   self.check_work_budget(1L)
   let phase = advance_phase(entry.phase, Finish, BoundRequest)
 
-  // Compute real FROST scalar share s_i = (k_i + c * lambda_i * x_i) mod L inside custody.
-  let k_i = self.derive_nonce_scalar(request.nonce, entry.context)
-  let derived_r_i = point_base_mult_bytes(k_i)
-  if derived_r_i != entry.commitment_point {
+  // Re-derive custodied RFC 9591 (d_i, e_i) pair and verify it matches stored (D_i, E_i).
+  let (d_i, e_i) = self.derive_frost_nonce_pair(request.nonce, entry.context)
+  if point_base_mult_bytes(d_i) != entry.hiding_point ||
+    point_base_mult_bytes(e_i) != entry.binding_point {
     raise CorruptedJournal(
-      "custodied nonce point R_i does not match durable reservation commitment",
+      "custodied FROST nonce pair (D_i, E_i) does not match durable reservation",
     )
   }
+  let msg_bytes = entry.context.message_digest.to_bytes()
+  let group_pk = entry.context.group_keys.group_public_key()
+  let rho_i = frost_binding_factor(
+    p_pub.participant_index,
+    group_pk,
+    msg_bytes,
+    request.envelope.active_commitments,
+  )
   let active_indices : Array[Int32] = []
   for pc in request.envelope.active_commitments {
     active_indices.push(pc.participant_index)
   }
   let lambda_i = lagrange_coefficient(p_pub.participant_index, active_indices)
   let challenge = frost_challenge(
-    request.envelope.aggregate_nonce_point,
-    entry.context.group_keys.group_public_key,
-    entry.context.message_digest.to_bytes(),
+    request.envelope.group_commitment_point,
+    group_pk,
+    msg_bytes,
   )
   let share_scalar = frost_compute_share(
-    k_i,
+    d_i,
+    e_i,
+    rho_i,
     self.credentials.secret_share,
     challenge,
     lambda_i,
   )
   frost_verify_share(
     share_scalar,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
+    rho_i,
     p_pub.verifying_share,
     challenge,
     lambda_i,
@@ -945,7 +1001,9 @@ pub fn SessionProvider::complete(
     request.envelope.context.signer_id,
     request.envelope.package_id,
     round3_binding,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
+    rho_i,
     share_scalar,
   )
   let share_ref = "share:" + share_digest.to_hex()
@@ -953,7 +1011,9 @@ pub fn SessionProvider::complete(
     request.envelope.context.signer_id,
     request.envelope.package_id,
     round3_binding,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
+    rho_i,
     share_scalar,
     share_ref,
     share_digest,
@@ -966,7 +1026,9 @@ pub fn SessionProvider::complete(
     signer_id: request.envelope.context.signer_id,
     package_id: request.envelope.package_id,
     binding: round3_binding,
-    commitment_point: entry.commitment_point,
+    hiding_point: entry.hiding_point,
+    binding_point: entry.binding_point,
+    binding_factor: rho_i,
     share_scalar,
     share_ref,
     share_digest,
@@ -1001,10 +1063,12 @@ fn verify_entry_invariants(
   if entry.completions < 0 || entry.completions > entry.launches {
     raise CorruptedJournal("journal entry violates completions <= launches")
   }
-  ed25519_validate_point(entry.commitment_point)
-  if entry.commitment != format_commitment_point(entry.commitment_point) {
+  ed25519_validate_point(entry.hiding_point)
+  ed25519_validate_point(entry.binding_point)
+  if entry.commitment !=
+    format_commitment_pair(entry.hiding_point, entry.binding_point) {
     raise CorruptedJournal(
-      "journal entry commitment does not match encoded curve point",
+      "journal entry commitment does not match encoded (D_i, E_i) pair",
     )
   }
   match entry.phase {
@@ -1034,7 +1098,8 @@ fn verify_entry_invariants(
           validate_signing_package(
             entry.context,
             entry.commitment,
-            entry.commitment_point,
+            entry.hiding_point,
+            entry.binding_point,
             ceiling,
             pkg,
           )
@@ -1078,7 +1143,8 @@ fn verify_entry_invariants(
           validate_signing_package(
             entry.context,
             entry.commitment,
-            entry.commitment_point,
+            entry.hiding_point,
+            entry.binding_point,
             ceiling,
             pkg,
           )
@@ -1089,10 +1155,9 @@ fn verify_entry_invariants(
               "Spent entry violates exact completion binding",
             )
           }
-          if rcpt.commitment_point != entry.commitment_point {
-            raise CorruptedJournal(
-              "Spent entry share commitment_point mismatch",
-            )
+          if rcpt.hiding_point != entry.hiding_point ||
+            rcpt.binding_point != entry.binding_point {
+            raise CorruptedJournal("Spent entry share (D_i, E_i) mismatch")
           }
           let p_pub = match
             entry.context.group_keys.participant(rcpt.signer_id) {
@@ -1102,12 +1167,13 @@ fn verify_entry_invariants(
                 "Spent entry signer missing from group_keys",
               )
           }
-          // Verify Ed25519 transport signature and FROST algebraic equation on recorded share!
           let auth_bytes = canonical_share_auth_bytes(
             rcpt.signer_id,
             rcpt.package_id,
             rcpt.binding,
-            rcpt.commitment_point,
+            rcpt.hiding_point,
+            rcpt.binding_point,
+            rcpt.binding_factor,
             rcpt.share_scalar,
             rcpt.share_ref,
             rcpt.share_digest,
@@ -1117,6 +1183,17 @@ fn verify_entry_invariants(
             auth_bytes,
             rcpt.transport_signature,
           )
+          let msg_bytes = entry.context.message_digest.to_bytes()
+          let group_pk = entry.context.group_keys.group_public_key()
+          let expected_rho = frost_binding_factor(
+            p_pub.participant_index,
+            group_pk,
+            msg_bytes,
+            pkg.active_commitments,
+          )
+          if rcpt.binding_factor != expected_rho {
+            raise CorruptedJournal("Spent entry share binding_factor mismatch")
+          }
           let active_indices : Array[Int32] = []
           for pc in pkg.active_commitments {
             active_indices.push(pc.participant_index)
@@ -1126,13 +1203,15 @@ fn verify_entry_invariants(
             active_indices,
           )
           let challenge = frost_challenge(
-            pkg.aggregate_nonce_point,
-            entry.context.group_keys.group_public_key,
-            entry.context.message_digest.to_bytes(),
+            pkg.group_commitment_point,
+            group_pk,
+            msg_bytes,
           )
           frost_verify_share(
             rcpt.share_scalar,
-            rcpt.commitment_point,
+            rcpt.hiding_point,
+            rcpt.binding_point,
+            rcpt.binding_factor,
             p_pub.verifying_share,
             challenge,
             lambda_i,
@@ -1170,8 +1249,8 @@ pub fn SessionProvider::verify_invariants(
 }
 
 ///|
-/// Exports the framed, Ed25519-authenticated durable journal snapshot with ZERO secrets
-/// and ZERO volatile handles (`sign.recover`, `pilot.recover`).
+/// Exports the framed, hash-chained, Ed25519-authenticated durable journal snapshot
+/// with ZERO secrets and ZERO volatile handles (`sign.recover`, `pilot.recover`).
 pub fn SessionProvider::export_journal(
   self : SessionProvider,
 ) -> JournalSnapshot raise SessionError {
@@ -1180,16 +1259,25 @@ pub fn SessionProvider::export_journal(
   }
   self.verify_invariants()
   self.snapshot_count = self.snapshot_count + 1
-  self.build_snapshot(self.seq, self.work_units_used, None)
+  self.build_snapshot(
+    self.seq,
+    self.prev_checksum,
+    self.written_epoch,
+    self.work_units_used,
+    None,
+  )
 }
 
 ///|
-/// Rebuilds a fresh `SessionProvider` solely from a framed, authenticated `JournalSnapshot`
-/// attached to its `DurableJournalStore` and custodied `ParticipantCredentials`.
-/// - REFUSES any snapshot with `seq < store.high_water_seq()` (`RollbackRejected`).
-/// - REFUSES any snapshot at `seq == store.high_water_seq()` whose checksum diverges from the durable sink.
-/// - REFUSES any tampered checksum or invalid provider `journal_signature`.
-/// - Discards ALL volatile handles (`open_requests` starts empty) and advances `recovery_epoch`.
+/// Rebuilds a fresh `SessionProvider` solely from a framed, hash-chained, Ed25519-authenticated
+/// `JournalSnapshot` attached to its `DurableJournalStore` and custodied `ParticipantCredentials`.
+/// - REFUSES any snapshot whose `lineage_id != store.lineage_id()` (`RollbackRejected`, kills probe S).
+/// - REFUSES any snapshot with `seq < store.high_water_seq()` (`RollbackRejected`, survives POSIX restart).
+/// - REFUSES any snapshot at `seq == store.high_water_seq()` whose `checksum` or `chain_digest`
+///   diverges from the durable store's fsynced record.
+/// - REFUSES any snapshot with `seq > store.high_water_seq()` unless it is the exact next
+///   hash-chained successor (`seq == high_water_seq + 1 && prev_checksum == last_checksum`).
+/// - Discards ALL volatile handles (`open_requests` starts empty) and increments `recovery_epoch`.
 pub fn SessionProvider::restore_from_journal(
   credentials : ParticipantCredentials,
   snapshot : JournalSnapshot,
@@ -1221,10 +1309,13 @@ pub fn SessionProvider::restore_from_journal(
     raise CorruptedJournal("work_units_used outside ceiling bounds")
   }
 
-  // Verify framing checksum and provider Ed25519 signature over the journal frame.
+  // 1. Verify framing SHA-256 checksum, hash-chain digest, and provider Ed25519 signature.
   let frame = frame_journal_snapshot(snapshot)
-  if snapshot.checksum != frame.checksum {
-    raise CorruptedJournal("journal snapshot SHA-256 checksum mismatch")
+  if snapshot.checksum != frame.checksum ||
+    snapshot.chain_digest != frame.chain_digest {
+    raise CorruptedJournal(
+      "journal snapshot SHA-256 checksum or chain mismatch",
+    )
   }
   let auth_bytes = canonical_journal_auth_bytes(credentials.signer_id, frame)
   ed25519_verify_strict(
@@ -1233,23 +1324,37 @@ pub fn SessionProvider::restore_from_journal(
     snapshot.journal_signature,
   )
 
-  // Monotonic rollback protection against durable high-water mark (`RB-22`).
+  // 2. Enforce lineage binding, monotonic high-water mark, and hash-chain continuity (`RB-22`).
+  if snapshot.lineage_id != store.lineage_id() {
+    raise RollbackRejected(
+      "refused journal restore across mismatched durable store lineage_id",
+    )
+  }
   if snapshot.seq < store.high_water_seq() {
     raise RollbackRejected(
       "refused rollback to older journal snapshot: snapshot.seq < durable high_water_seq",
     )
   }
-  match store.latest_frame() {
-    Some(latest) =>
-      if snapshot.seq == latest.seq && frame.checksum != latest.checksum {
-        raise RollbackRejected(
-          "refused divergent journal snapshot at high_water_seq",
-        )
+  if snapshot.seq == store.high_water_seq() {
+    if snapshot.seq == 0L {
+      if !snapshot.entries.is_empty() ||
+        snapshot.prev_checksum != @ct.Digest32::zero() {
+        raise CorruptedJournal("non-empty genesis snapshot at seq 0")
       }
-    None => ()
+    } else if frame.checksum != store.last_checksum() ||
+      frame.chain_digest != store.chain_digest() {
+      raise RollbackRejected(
+        "refused divergent journal snapshot at durable high_water_seq",
+      )
+    }
+  } else if snapshot.seq != store.high_water_seq() + 1L ||
+    snapshot.prev_checksum != store.last_checksum() {
+    raise RollbackRejected(
+      "refused non-contiguous or broken hash-chain journal snapshot",
+    )
   }
 
-  // Reconstruct provider state and verify every entry invariant before accepting restore.
+  // 3. Reconstruct provider state and verify every entry invariant before accepting restore.
   let aliases : Map[String, @ct.NonceIdentity] = Map([])
   for a in snapshot.aliases {
     if a.alias_name.length() == 0 ||
@@ -1287,11 +1392,15 @@ pub fn SessionProvider::restore_from_journal(
     journal.set(nkey, entry)
   }
 
-  // If restoring onto an empty/lagging replica store, advance its durable high-water mark.
-  if snapshot.seq > store.high_water_seq() {
+  if snapshot.seq == store.high_water_seq() + 1L {
     let _ = store.persist_snapshot(snapshot)
   }
 
+  let effective_last_checksum = if snapshot.seq == 0L {
+    @ct.Digest32::zero()
+  } else {
+    frame.checksum
+  }
   {
     credentials,
     store,
@@ -1301,7 +1410,10 @@ pub fn SessionProvider::restore_from_journal(
     open_requests: Map([]),
     ceiling: snapshot.ceiling,
     seq: snapshot.seq,
+    prev_checksum: snapshot.prev_checksum,
+    last_checksum: effective_last_checksum,
     recovery_epoch: snapshot.recovery_epoch + 1,
+    written_epoch: snapshot.recovery_epoch,
     snapshot_count: 0,
     work_units_used: snapshot.work_units_used,
     next_token_seq: 1L,
@@ -1350,14 +1462,18 @@ pub fn Signer::commitment(self : Signer) -> String raise SessionError {
 }
 
 ///|
-pub fn Signer::commitment_point(self : Signer) -> Bytes raise SessionError {
-  self.provider.require_entry(self.nonce).commitment_point
+pub fn Signer::hiding_point(self : Signer) -> Bytes raise SessionError {
+  self.provider.require_entry(self.nonce).hiding_point
 }
 
 ///|
-/// Publishes the Round 1 commitment (`pilot.publish`, `DurableReservation`),
-/// persisting `Committed` write-ahead and authenticating the message with the
-/// signer's Ed25519 transport identity key.
+pub fn Signer::binding_point(self : Signer) -> Bytes raise SessionError {
+  self.provider.require_entry(self.nonce).binding_point
+}
+
+///|
+/// Publishes the Round 1 RFC 9591 commitment pair `(D_i, E_i)` (`pilot.publish`, `DurableReservation`),
+/// persisting `Committed` write-ahead and authenticating the message with the signer's Ed25519 key.
 pub fn Signer::publish(self : Signer) -> CommitmentMessage raise SessionError {
   let entry = self.provider.require_entry(self.nonce)
   self.provider.require_policy(
@@ -1386,7 +1502,8 @@ pub fn Signer::publish(self : Signer) -> CommitmentMessage raise SessionError {
     self.context.profile_name,
     self.context.message_digest,
     binding,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
   )
   let transport_signature = ed25519_sign(
     self.provider.credentials.identity_seed,
@@ -1399,7 +1516,8 @@ pub fn Signer::publish(self : Signer) -> CommitmentMessage raise SessionError {
     profile_name: self.context.profile_name,
     message_digest: self.context.message_digest,
     binding,
-    commitment_point: entry.commitment_point,
+    hiding_point: entry.hiding_point,
+    binding_point: entry.binding_point,
     transport_signature,
   }
 }
@@ -1421,7 +1539,8 @@ pub fn Signer::begin(
   validate_signing_package(
     self.context,
     entry.commitment,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
     self.provider.ceiling,
     envelope,
   )
@@ -1547,7 +1666,8 @@ pub fn Signer::read_share(
   validate_signing_package(
     self.context,
     entry.commitment,
-    entry.commitment_point,
+    entry.hiding_point,
+    entry.binding_point,
     self.provider.ceiling,
     envelope,
   )

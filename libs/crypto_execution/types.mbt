@@ -393,8 +393,61 @@ pub fn CheckedTx::work_units(self : CheckedTx) -> Int64 {
 }
 
 ///|
+/// Deep-copies a `TxPayload` and every nested mutable `Array` so mutations to
+/// either the caller's `RawTx` or the returned payload from `CheckedTx::payload`
+/// can NEVER alter the signed/verified payload stored inside `CheckedTx` (`RB-24`).
+pub fn clone_tx_payload(payload : TxPayload) -> TxPayload {
+  match payload {
+    TxPayload::Utxo(u) =>
+      TxPayload::Utxo({
+        inputs: u.inputs.copy(),
+        outputs: u.outputs.copy(),
+        fee: u.fee,
+        base_gas: u.base_gas,
+        step_gas_charges: u.step_gas_charges.copy(),
+        extra_undeclared_write: u.extra_undeclared_write,
+        require_absent_keys: u.require_absent_keys.copy(),
+        blind_write_key: u.blind_write_key,
+        blind_write_value: u.blind_write_value,
+        read_range_prefix: u.read_range_prefix,
+        read_rolling_root: u.read_rolling_root,
+        require_state_suite_check: u.require_state_suite_check,
+      })
+    TxPayload::Account(a) =>
+      match a {
+        AccountTx::Transfer(
+          from~,
+          to~,
+          to_pubkey_hex~,
+          amount~,
+          expected_nonce~,
+          fee~,
+          step_gas_charges~
+        ) =>
+          TxPayload::Account(
+            AccountTx::Transfer(
+              from~,
+              to~,
+              to_pubkey_hex~,
+              amount~,
+              expected_nonce~,
+              fee~,
+              step_gas_charges=step_gas_charges.copy(),
+            ),
+          )
+        AccountTx::RotateKey(..)
+        | AccountTx::ActivateSuite(..)
+        | AccountTx::MutateSlot(..)
+        | AccountTx::GlobalAudit(..) => TxPayload::Account(a)
+      }
+    TxPayload::QuintSlot(n) => TxPayload::QuintSlot(n)
+    TxPayload::Custom(b) => TxPayload::Custom(b)
+  }
+}
+
+///|
 pub fn CheckedTx::payload(self : CheckedTx) -> TxPayload {
-  self.payload
+  clone_tx_payload(self.payload)
 }
 
 ///|

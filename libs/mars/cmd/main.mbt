@@ -2142,6 +2142,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
     "check" => exec_check(args)
     "audit" => exec_audit(args)
     "prove" => exec_prove(args)
+    "derive-proof-policy" => exec_derive_proof_policy(args)
     "prove-receipt" => exec_prove_receipt(args)
     "verify-proof-receipt" => exec_verify_proof_receipt(args)
     "coverage" => exec_coverage(args)
@@ -2161,7 +2162,8 @@ fn print_usage() -> Unit {
   println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]")
   println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
-  println("  mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--target-dir <dir>]")
+  println("  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]")
+  println("  mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]")
   println("  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]")
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
@@ -2184,6 +2186,7 @@ fn main {
     "check"
     | "audit"
     | "prove"
+    | "derive-proof-policy"
     | "prove-receipt"
     | "verify-proof-receipt"
     | "coverage"

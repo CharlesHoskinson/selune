@@ -7,3 +7,20 @@ import {
   "hoskinson/agentic_crypto_types" @crypto_types,
   "moonbitlang/core/encoding/utf8",
 } for "test"
+
+options(
+  "native-stub": [ "custody_fs_stub.c" ],
+  targets: {
+    "sha256_internal.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "types.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "journal.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "isolation.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "provider.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "file_sink_native.mbt": [ "native" ],
+    "file_sink_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],
+    "custody_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "custody_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "file_sink_native_wbtest.mbt": [ "native" ],
+    "file_sink_nonnative_wbtest.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

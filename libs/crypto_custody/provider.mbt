@@ -1,5 +1,6 @@
 // Unified KeyProvider wrapping SoftwareSimulated and SimulatedTokenBackend
-// adapters behind identical opaque KeyHandle, mandatory DurableJournalSink,
+// adapters behind identical opaque KeyHandle, mandatory DurableJournalSink
+// with read-back anchor verification, keyed hash-chained lineage snapshots,
 // canonical intent-digest binding, and capability boundaries.
 // Covers SCR-001, SCR-015, SCR-022, SCR-035, RB-17, and RB-18.
 
@@ -14,9 +15,10 @@ priv struct KeySlot {
 
 ///|
 /// Unified key custody provider enforcing opaque handles, non-exportable custody,
-/// canonical intent binding, mandatory fail-closed durable journal persistence,
-/// policy/capability separation, rotation/revocation, and isolated secret-provider
-/// capacity scheduling (`SCR-001`, `SCR-015`, `SCR-022`, `SCR-035`).
+/// canonical intent binding, mandatory fail-closed durable journal persistence with
+/// read-back anchor verification, keyed hash-chained snapshots, policy/capability
+/// separation, rotation/revocation, and isolated secret-provider capacity scheduling
+/// (`SCR-001`, `SCR-015`, `SCR-022`, `SCR-035`).
 pub struct KeyProvider {
   priv provider_id : String
   priv signer_instance_id : String
@@ -79,12 +81,74 @@ fn validate_32byte_nonzero_seed(
 }
 
 ///|
+fn backend_auth_label(backend : ProviderBackendKind) -> String {
+  match backend {
+    SoftwareSimulated => "SoftwareSimulated"
+    SimulatedTokenBackend(p) =>
+      "SimulatedTokenBackend:" +
+      p.slot_id.to_string() +
+      ":" +
+      p.token_label +
+      ":" +
+      p.mechanism.label()
+  }
+}
+
+///|
+/// Derives the keyed 32-byte HMAC-SHA256 journal authentication key (`RB-17`).
+/// Uses caller's 32-byte custody `auth_seed` when supplied (never unkeyed SHA-256).
+fn derive_journal_auth_key(
+  provider_id : String,
+  signer_instance_id : String,
+  backend : ProviderBackendKind,
+  auth_seed : Bytes?,
+) -> FixedArray[Byte] raise CustodyError {
+  let key_material : FixedArray[Byte] = match auth_seed {
+    Some(seed) => {
+      validate_32byte_nonzero_seed(seed, "")
+      bytes_to_fixed(seed)
+    }
+    None =>
+      bytes_to_fixed(
+        @utf8.encode("selune:custody:provider-journal-hmac-pepper:v3"),
+      )
+  }
+  let ctx = concat_chunks([
+    @utf8.encode("selune:custody:journal-auth-key:v3:"),
+    length_prefixed(@utf8.encode(provider_id)),
+    length_prefixed(@utf8.encode(signer_instance_id)),
+    length_prefixed(@utf8.encode(backend_auth_label(backend))),
+  ])
+  let derived = hmac_sha256_internal(key_material, ctx)
+  zeroize_fixed(key_material)
+  derived
+}
+
+///|
+/// Provider-side guard refusing fresh initialization on an already-initialized sink (`RB-17` Probe D).
+fn ensure_sink_uninitialized(
+  sink : &DurableJournalSink,
+) -> Unit raise CustodyError {
+  if sink.read_anchor() is Some(_) ||
+    sink.high_water_sequence() > 0UL ||
+    sink.latest_snapshot() is Some(_) {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="sink_already_initialized_use_import_journal_snapshot",
+    )
+  }
+}
+
+///|
 /// Creates an in-process software-simulated custody provider backed by a mandatory
-/// `DurableJournalSink` (`RB-17`, `RB-18`).
+/// uninitialized `DurableJournalSink` (`RB-17`, `RB-18`).
 pub fn KeyProvider::new_software(
   provider_id : String,
   signer_instance_id : String,
   sink : &DurableJournalSink,
+  auth_seed? : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -96,6 +160,16 @@ pub fn KeyProvider::new_software(
       reason="invalid_provider_or_signer_id",
     )
   }
+  ensure_sink_uninitialized(sink)
+  let auth_key = derive_journal_auth_key(
+    provider_id,
+    signer_instance_id,
+    SoftwareSimulated,
+    auth_seed,
+  )
+  let lineage = generate_lineage_id(provider_id, signer_instance_id, auth_seed)
+  let journal = CustodyJournal::new_authenticated(lineage, auth_key)
+  zeroize_fixed(auth_key)
   {
     provider_id,
     signer_instance_id,
@@ -103,7 +177,7 @@ pub fn KeyProvider::new_software(
     session_state: Online,
     next_generation: 1L,
     slots: [],
-    journal: CustodyJournal::new(),
+    journal,
     sink: Some(sink),
     audit_events: [],
   }
@@ -119,6 +193,7 @@ pub fn KeyProvider::new_simulated_token(
   signer_instance_id : String,
   profile : SimulatedTokenProfile,
   sink : &DurableJournalSink,
+  auth_seed? : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -131,36 +206,44 @@ pub fn KeyProvider::new_simulated_token(
     )
   }
   validate_simulated_token_profile(profile)
+  ensure_sink_uninitialized(sink)
+  let backend = SimulatedTokenBackend(profile)
+  let auth_key = derive_journal_auth_key(
+    provider_id, signer_instance_id, backend, auth_seed,
+  )
+  let lineage = generate_lineage_id(provider_id, signer_instance_id, auth_seed)
+  let journal = CustodyJournal::new_authenticated(lineage, auth_key)
+  zeroize_fixed(auth_key)
   {
     provider_id,
     signer_instance_id,
-    backend: SimulatedTokenBackend(profile),
+    backend,
     session_state: LoggedOut,
     next_generation: 1L,
     slots: [],
-    journal: CustodyJournal::new(),
+    journal,
     sink: Some(sink),
     audit_events: [],
   }
 }
 
 ///|
-/// Restores a provider after process/device restart from a framed, checksummed
+/// Restores a provider after process/device restart from a V3 keyed hash-chained
 /// journal snapshot (`RB-17`, `SCR-022`, `SCR-035`).
 ///
 /// Enforces:
-/// - Framed magic header, version, exact entry counts, SHA-256 checksum, END marker,
-///   and zero duplicate records.
-/// - Anti-rollback high-water check: rejects any snapshot whose sequence is lower
-///   than `sink.high_water_sequence()`.
-/// - Promotes crash-interrupted `Pending` entries to `Unresolved` and persists the
-///   recovered state fail-closed to `sink`.
+/// - Keyed `HMAC-SHA256` authentication under the provider's journal key (rejects hand edits).
+/// - Magic header, version, exact counts, END marker, and zero duplicate records.
+/// - Rollback & fork resistance against `sink.read_anchor()`:
+///   `lineage_id` match, `seq >= high_water_seq`, and hash-chain descent from `last_snapshot_digest`.
+/// - Read-back anchor verification after persisting recovered/promoted state to `sink`.
 pub fn KeyProvider::import_journal_snapshot(
   provider_id : String,
   signer_instance_id : String,
   backend : ProviderBackendKind,
   snapshot_bytes : Bytes,
   sink : &DurableJournalSink,
+  auth_seed? : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -179,19 +262,28 @@ pub fn KeyProvider::import_journal_snapshot(
       LoggedOut
     }
   }
-  let min_hw = sink.high_water_sequence()
-  let journal = CustodyJournal::import_framed_bytes(
-    snapshot_bytes,
-    min_high_water_seq=min_hw,
+  let auth_key = derive_journal_auth_key(
+    provider_id, signer_instance_id, backend, auth_seed,
   )
-  let promoted = journal.promote_pending_to_unresolved()
-  if promoted > 0 {
-    match sink.persist_snapshot(journal.export_framed_bytes(), journal.sequence_u64()) {
-      Ok(_) => ()
-      Err(err) => raise err
-    }
+  let sink_anchor = sink.read_anchor()
+  let sink_hw = sink.high_water_sequence()
+  if sink_anchor is None && sink_hw > 0UL {
+    zeroize_fixed(auth_key)
+    raise CustodyRejected(
+      code=@crypto_types.UnresolvedProviderOutcome,
+      key_id="",
+      request_id="",
+      reason="sink_anchor_missing_with_nonzero_high_water",
+    )
   }
-  {
+  let journal = CustodyJournal::import_framed_bytes_authenticated(
+    snapshot_bytes,
+    auth_key,
+    expected_anchor=sink_anchor,
+    min_high_water_seq=sink_hw,
+  )
+  zeroize_fixed(auth_key)
+  let prov : KeyProvider = {
     provider_id,
     signer_instance_id,
     backend,
@@ -202,6 +294,37 @@ pub fn KeyProvider::import_journal_snapshot(
     sink: Some(sink),
     audit_events: [],
   }
+  let promoted = prov.journal.promote_pending_to_unresolved()
+  if promoted > 0 {
+    prov.flush_journal_fail_closed("", "")
+  } else {
+    let need_anchor_sync = match sink_anchor {
+      None => true
+      Some(a) => prov.journal.sequence_u64() > a.high_water_seq
+    }
+    if need_anchor_sync {
+      let snap_digest = sha256_digest32(snapshot_bytes)
+      let seq = prov.journal.sequence_u64()
+      match sink.persist_snapshot(snapshot_bytes, seq) {
+        Ok(_) => ()
+        Err(err) => raise err
+      }
+      let expected : DurableAnchor = {
+        lineage_id: prov.journal.lineage_id(),
+        high_water_seq: seq,
+        last_snapshot_digest: snap_digest,
+      }
+      if sink.read_anchor() != Some(expected) {
+        raise CustodyRejected(
+          code=@crypto_types.UnresolvedProviderOutcome,
+          key_id="",
+          request_id="",
+          reason="sink_readback_anchor_mismatch",
+        )
+      }
+    }
+  }
+  prov
 }
 
 ///|
@@ -212,6 +335,19 @@ pub fn KeyProvider::provider_id(self : KeyProvider) -> String {
 ///|
 pub fn KeyProvider::signer_instance_id(self : KeyProvider) -> String {
   self.signer_instance_id
+}
+
+///|
+pub fn KeyProvider::journal_lineage_id(self : KeyProvider) -> String {
+  self.journal.lineage_id()
+}
+
+///|
+pub fn KeyProvider::current_anchor(self : KeyProvider) -> DurableAnchor? {
+  match self.sink {
+    Some(s) => s.read_anchor()
+    None => None
+  }
 }
 
 ///|
@@ -243,13 +379,13 @@ pub fn KeyProvider::lookup_journal_request(
 }
 
 ///|
-/// Exports a framed, checksummed UTF-8 byte snapshot of the durable journal (`RB-17`).
+/// Exports a V3 keyed hash-chained UTF-8 byte snapshot of the durable journal (`RB-17`).
 pub fn KeyProvider::export_journal_snapshot(self : KeyProvider) -> Bytes {
   self.journal.export_framed_bytes()
 }
 
 ///|
-/// Exports the framed, checksummed journal snapshot as text for inspection/redaction audits.
+/// Exports the V3 keyed hash-chained journal snapshot as text for inspection/redaction audits.
 pub fn KeyProvider::export_journal_snapshot_text(self : KeyProvider) -> String {
   self.journal.export_framed_text()
 }
@@ -270,6 +406,8 @@ pub fn KeyProvider::audit_log(self : KeyProvider) -> Array[AuditEvent] {
 }
 
 ///|
+/// Persists the next keyed hash-chained snapshot to the mandatory `DurableJournalSink`
+/// and IMMEDIATELY verifies read-back via `sink.read_anchor()` to defeat no-op/lying sinks (`RB-17`).
 fn KeyProvider::flush_journal_fail_closed(
   self : KeyProvider,
   key_id : String,
@@ -284,12 +422,27 @@ fn KeyProvider::flush_journal_fail_closed(
         reason="missing_durable_journal_sink",
       )
     Some(s) => {
-      let bytes = self.journal.export_framed_bytes()
+      let bytes = @utf8.encode(self.journal.build_next_snapshot_text())
       let seq = self.journal.sequence_u64()
+      let digest = sha256_digest32(bytes)
       match s.persist_snapshot(bytes, seq) {
         Ok(_) => ()
         Err(err) => raise err
       }
+      let expected_anchor : DurableAnchor = {
+        lineage_id: self.journal.lineage_id(),
+        high_water_seq: seq,
+        last_snapshot_digest: digest,
+      }
+      if s.read_anchor() != Some(expected_anchor) {
+        raise CustodyRejected(
+          code=@crypto_types.UnresolvedProviderOutcome,
+          key_id~,
+          request_id~,
+          reason="sink_readback_anchor_mismatch",
+        )
+      }
+      self.journal.commit_persisted_snapshot(bytes, digest)
     }
   }
 }
@@ -1059,8 +1212,8 @@ fn compute_provider_output(
 /// - Canonical `intent_digest` recomputation over `(op, key_id, key_epoch, canonical_nonce, payload)`
 ///   rejecting any mismatch with `IntentDigestMismatch` (`RB-18`, `SCR-022`)
 /// - `KeyPolicy` allowed operations, epoch freshness, revocation, and distinct capabilities (`SCR-022`)
-/// - Mandatory fail-closed `DurableJournalSink::persist_snapshot` immediately after `record_pending`
-///   (BEFORE secret operation execution) AND after outcome recording (`RB-17`, `SCR-015`, `SCR-035`)
+/// - Mandatory fail-closed `DurableJournalSink::persist_snapshot` + `read_anchor()` read-back
+///   immediately after `record_pending` (BEFORE secret operation execution) AND after outcome recording (`RB-17`)
 /// - Canonical lowercase physical nonce reservation uniqueness across restart & reimport (`RB-17`, `SCR-035`)
 /// - Exclusive threshold signing share authority blocking restored clones with distinct request IDs (`SCR-035`)
 /// - Isolated secret-provider capacity pool separate from saturated public worker queues (`SCR-035`)
@@ -1295,7 +1448,7 @@ pub fn KeyProvider::execute_operation(
   }
 
   // 6. RB-17 FAIL-CLOSED pre-dispatch durable journal write + mandatory sink persist
-  //    BEFORE executing any secret operation.
+  //    + read-back anchor check BEFORE executing any secret operation.
   let saved_pre_pending = self.journal.clone_state()
   let pre_dispatch_res : Result[Unit, CustodyError] = try {
     self.journal.record_pending(
@@ -1332,7 +1485,7 @@ pub fn KeyProvider::execute_operation(
   }
 
   // 7. Execute secret operation, record Resolved outcome, and invoke mandatory
-  //    DurableJournalSink fail-closed BEFORE emitting any output (RB-17).
+  //    DurableJournalSink + read-back anchor verification BEFORE emitting any output (RB-17).
   let (out_payload, out_digest, mech_tag) = compute_provider_output(
     self.backend,
     slot,
@@ -1440,8 +1593,8 @@ pub fn KeyProvider::verify_operation_output(
 
 ///|
 /// Explicitly reconciles an `Unresolved` journal entry, persists the reconciliation
-/// fail-closed to the durable sink, and releases its held secret-provider capacity
-/// reservation while keeping spent nonces permanently persisted (`RB-17`, `SCR-035`).
+/// fail-closed to the durable sink with read-back anchor verification, and releases
+/// its held secret-provider capacity reservation while keeping spent nonces persisted.
 pub fn KeyProvider::reconcile_unresolved(
   self : KeyProvider,
   request_id : String,

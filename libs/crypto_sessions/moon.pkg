@@ -3,3 +3,19 @@ pkgtype(kind: "library")
 import {
   "hoskinson/agentic_crypto_types" @ct,
 }
+
+options(
+  "native-stub": [ "journal_fs_stub.c" ],
+  targets: {
+    "frost_crypto.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "types.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "digest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "provider.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "session.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sessions_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sessions_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "journal_io_native.mbt": [ "native" ],
+    "journal_native_wbtest.mbt": [ "native" ],
+    "journal_io_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

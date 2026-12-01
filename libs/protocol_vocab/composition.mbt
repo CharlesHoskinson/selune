@@ -157,6 +157,16 @@ pub(all) enum PrimitiveKind {
 }
 
 ///|
+pub fn PrimitiveKind::label(self : PrimitiveKind) -> String {
+  match self {
+    Operation => "Operation"
+    Consume => "Consume"
+    Transfer => "Transfer"
+    AuthorizedRetire => "AuthorizedRetire"
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct PrimitiveDecl {
   id : String
@@ -225,6 +235,7 @@ pub fn PrimitiveRegistry::digest(self : PrimitiveRegistry) -> @ct.Digest32 {
       Some(p) => {
         enc.field("id", p.id)
         enc.field("clause", p.clause_id)
+        enc.field("kind", p.kind.label())
         enc.list_field("in", p.inputs.map(fn(pt) { pt.canonical_string() }))
         enc.list_field("out", p.outputs.map(fn(pt) { pt.canonical_string() }))
         enc.list_field("fx", p.effect_slots.map(fn(ek) { ek.label() }))
@@ -253,7 +264,15 @@ pub fn ProtocolProfile::new(
   conversions : Array[ConversionDecl],
   parallel_rules : Array[ParallelEffectRule],
   ceiling? : @ct.ResourceCeiling = @ct.ResourceCeiling::default_v030(),
-) -> ProtocolProfile {
+) -> ProtocolProfile raise VocabError {
+  // RB-28 defect 3: a profile rule may NEVER authorize two parallel ReserveNonce effects on one physical nonce
+  for rule in parallel_rules {
+    if rule.allow_same_resource &&
+      rule.left_kind == ReserveNonce &&
+      rule.right_kind == ReserveNonce {
+      raise ForbiddenParallelRule(rule.law_id)
+    }
+  }
   let conv_map : Map[String, ConversionDecl] = Map([])
   for c in conversions {
     conv_map.set(c.id, c)
@@ -290,6 +309,9 @@ pub fn ProtocolProfile::authorizes_shared_resource(
   left : EffectKind,
   right : EffectKind,
 ) -> String? {
+  if left == ReserveNonce && right == ReserveNonce {
+    return None
+  }
   for rule in self.parallel_rules {
     if rule.allow_same_resource &&
       ((rule.left_kind == left && rule.right_kind == right) ||
@@ -312,6 +334,7 @@ pub fn ProtocolProfile::digest(self : ProtocolProfile) -> @ct.Digest32 {
     match self.conversions.get(k) {
       Some(c) => {
         enc.field("conv_id", c.id)
+        enc.field("conv_clause", c.clause_id)
         enc.field("conv_from", c.from.canonical_string())
         enc.field("conv_to", c.to.canonical_string())
       }
@@ -324,6 +347,12 @@ pub fn ProtocolProfile::digest(self : ProtocolProfile) -> @ct.Digest32 {
     enc.field("rk", r.right_kind.label())
     enc.bool_field("allow_same", r.allow_same_resource)
   }
+  enc.int_field("ceil_items", self.ceiling.max_items)
+  enc.int_field("ceil_bytes", self.ceiling.max_bytes)
+  enc.int_field("ceil_depth", self.ceiling.max_depth)
+  enc.int_field("ceil_snaps", self.ceiling.max_snapshots)
+  enc.int64_field("ceil_work", self.ceiling.max_work_units)
+  enc.int64_field("ceil_gas", self.ceiling.max_gas)
   enc.digest()
 }
 
@@ -363,6 +392,8 @@ pub(all) suberror VocabError {
   DisallowedPrimitive(String, String)
   UndeclaredConversion(String)
   EffectArityMismatch(String, Int, Int)
+  EffectResourceTypeMismatch(String, EffectKind, PhysicalResource)
+  ForbiddenParallelRule(String)
   BoundaryMismatch(BoundaryMismatchReason)
   ForbiddenCopy(Port)
   ForbiddenDrop(Port)
@@ -381,10 +412,14 @@ pub fn VocabError::protocol_error_code(
   self : VocabError,
 ) -> @ct.ProtocolErrorCode {
   match self {
-    BoundaryMismatch(_) | EffectArityMismatch(_, _, _) =>
+    BoundaryMismatch(_)
+    | EffectArityMismatch(_, _, _)
+    | EffectResourceTypeMismatch(_, _, _) =>
       @ct.ProtocolErrorCode::BoundaryMismatch
-    UnresolvedPrimitive(_) | DisallowedPrimitive(_, _) | UndeclaredConversion(_) =>
-      @ct.ProtocolErrorCode::ForbiddenCapability
+    UnresolvedPrimitive(_)
+    | DisallowedPrimitive(_, _)
+    | UndeclaredConversion(_)
+    | ForbiddenParallelRule(_) => @ct.ProtocolErrorCode::ForbiddenCapability
     ForbiddenCopy(_) | ForbiddenDrop(_) | UnconsumedAuthority(_, _) | DuplicateOneUseAuthority(_) =>
       @ct.ProtocolErrorCode::UnauthorizedOperation
     UnresolvedEffect(_) => @ct.ProtocolErrorCode::UnresolvedProviderOutcome
@@ -413,7 +448,9 @@ pub(all) struct CheckedProtocol {
   protocol_id : String
   profile_id : String
   profile_revision : String
+  profile_digest : @ct.Digest32
   registry_revision : String
+  registry_digest : @ct.Digest32
   inputs : Array[Port]
   outputs : Array[Port]
   declared_effects : Array[DeclaredEffect]
@@ -450,13 +487,23 @@ pub struct EffectProvider {
 }
 
 ///|
+fn canonicalize_resource(res : PhysicalResource) -> PhysicalResource {
+  match res {
+    NonceRes(n) =>
+      NonceRes({ ..n, nonce_hex: canonicalize_hex_lower(n.nonce_hex) })
+    other => other
+  }
+}
+
+///|
 pub fn EffectProvider::new(
   provider_id : String,
   bindings : Array[(String, PhysicalResource)],
 ) -> EffectProvider raise VocabError {
   let aliases : Map[String, PhysicalResource] = Map([])
   for pair in bindings {
-    let (alias_name, resource) = pair
+    let (alias_name, raw_res) = pair
+    let resource = canonicalize_resource(raw_res)
     match aliases.get(alias_name) {
       Some(existing) if existing != resource => raise ConflictingAlias(alias_name)
       _ => aliases.set(alias_name, resource)
@@ -471,9 +518,10 @@ pub fn EffectProvider::bind_alias(
   alias_name : String,
   resource : PhysicalResource,
 ) -> Unit raise VocabError {
+  let canon = canonicalize_resource(resource)
   match self.aliases.get(alias_name) {
-    Some(existing) if existing != resource => raise ConflictingAlias(alias_name)
-    _ => self.aliases.set(alias_name, resource)
+    Some(existing) if existing != canon => raise ConflictingAlias(alias_name)
+    _ => self.aliases.set(alias_name, canon)
   }
 }
 
@@ -772,6 +820,8 @@ fn elaborate_inner(
                     if prov.is_nonce_reserved(n) {
                       raise NonceAlreadyReserved(n)
                     }
+                  (ReserveNonce, _) =>
+                    raise EffectResourceTypeMismatch(alias_name, kind, res)
                   _ => ()
                 }
                 resolved.push({ alias_name, kind, resource: res })
@@ -975,12 +1025,14 @@ fn elaborate_inner(
             (ReserveNonce, NonceRes(ln)) =>
               for re in r.resolved_effects {
                 match (re.kind, re.resource) {
-                  (ReserveNonce, NonceRes(rn)) if ln == rn =>
-                    raise ConflictingEffects(
-                      le.alias_name,
-                      re.alias_name,
-                      NonceRes(ln),
-                    )
+                  (ReserveNonce, NonceRes(rn)) =>
+                    if nonce_identity_key(ln) == nonce_identity_key(rn) {
+                      raise ConflictingEffects(
+                        le.alias_name,
+                        re.alias_name,
+                        NonceRes(ln),
+                      )
+                    }
                   _ => ()
                 }
               }
@@ -1075,7 +1127,8 @@ fn elaborate_inner(
           // ALG-003: Check resolved physical resources for every parallel pair
           for le in l.resolved_effects {
             for re in r.resolved_effects {
-              if le.resource == re.resource {
+              if le.resource.canonical_string() ==
+                re.resource.canonical_string() {
                 match profile.authorizes_shared_resource(le.kind, re.kind) {
                   Some(law_id) => push_unique_str(laws, law_id)
                   None =>
@@ -1213,17 +1266,21 @@ fn build_checked_protocol(
   registry : PrimitiveRegistry,
   st : ElabState,
 ) -> CheckedProtocol {
+  let profile_digest = profile.digest()
+  let registry_digest = registry.digest()
   let enc = CanonicalEncoder::new("checked-protocol")
   enc.field("protocol_id", protocol_id)
   enc.field("profile_id", profile.profile_id)
-  enc.field("profile_digest", profile.digest().to_hex())
-  enc.field("registry_digest", registry.digest().to_hex())
+  enc.field("profile_digest", profile_digest.to_hex())
+  enc.field("registry_digest", registry_digest.to_hex())
   enc.field("term", canonical_term_string(term))
   {
     protocol_id,
     profile_id: profile.profile_id,
     profile_revision: profile.revision,
+    profile_digest,
     registry_revision: registry.revision,
+    registry_digest,
     inputs: st.inputs,
     outputs: st.outputs,
     declared_effects: st.declared_effects,
@@ -1292,9 +1349,8 @@ pub fn EffectProvider::admit_protocol(
   let checked = build_checked_protocol(protocol_id, term, profile, registry, st)
   validate_terminal_use(checked, allowed_transfers)
 
-  // Collect all physical nonces to reserve; verify none are already reserved before committing atomically
+  // Collect all physical nonces to reserve; fail closed if any ReserveNonce slot is non-NonceRes!
   let pending_keys : Array[String] = []
-  let pending_nonces : Array[@ct.NonceIdentity] = []
   for re in st.resolved_effects {
     match (re.kind, re.resource) {
       (ReserveNonce, NonceRes(n)) => {
@@ -1304,9 +1360,10 @@ pub fn EffectProvider::admit_protocol(
         }
         if !pending_keys.contains(k) {
           pending_keys.push(k)
-          pending_nonces.push(n)
         }
       }
+      (ReserveNonce, _) =>
+        raise EffectResourceTypeMismatch(re.alias_name, re.kind, re.resource)
       _ => ()
     }
   }
@@ -1314,7 +1371,6 @@ pub fn EffectProvider::admit_protocol(
   for i = 0; i < pending_keys.length(); i = i + 1 {
     self.reserved_nonces.set(pending_keys[i], protocol_id)
   }
-  let _ = pending_nonces
 
   let enc = CanonicalEncoder::new("bound-protocol")
   enc.field("provider_id", self.provider_id)

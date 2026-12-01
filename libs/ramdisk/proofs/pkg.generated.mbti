@@ -18,13 +18,41 @@ pub fn advance_compaction_epoch(Int64, Int64) -> (Int64, Bool)
 
 pub fn automatic_eviction_eligible(Int32, Int32, Int32) -> Bool
 
+pub fn capability_attenuates(Bool, FixedArray[Int32], FixedArray[Int32], Int32, FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int64, Int64, Int64, Int64, Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> Bool
+
+pub fn capability_child_cannot_exceed_parent(Bool, FixedArray[Int32], FixedArray[Int32], Int32, Int32, FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int64, Int64, Int64, Int64, Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> (Bool, Bool)
+
+pub fn consume_once(FixedArray[Int64], Int32, Int32, Int64, Bool, Int64) -> (Bool, Int32, Int64, FixedArray[Int64])
+
+pub fn consume_once_rejects_replay(FixedArray[Int64], Int32, Int32, Int64, Bool, Int64) -> (Bool, Bool, Int64, Int64)
+
+pub fn current_at_publish(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Bool) -> Bool
+
+pub fn epoch_advance(Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn epoch_advance_fences_prior_publish(Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> (Bool, Bool)
+
 pub fn freshness_window(Int64, Int64, Int64) -> Bool
 
 pub fn latest_receipt_supersedes(Int64, Int64) -> (Bool, Int64)
 
+pub fn lease_admit(Bool, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int32, Int32, Int64, Int64, Int64) -> (Bool, Int32, Int32, Int64)
+
+pub fn mask_attenuates(FixedArray[Int32], FixedArray[Int32], Int32) -> Bool
+
+pub fn namespace_attenuates(FixedArray[Int32], FixedArray[Int32]) -> Bool
+
 pub fn next_generation_if_current(Int64, Int64) -> (Bool, Int64)
 
+pub fn publish_generation(Int64, Int64, Bool, Bool, Bool, Bool, Bool) -> (Bool, Int64)
+
+pub fn quota_reserve(Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64, Int64)
+
+pub fn role_and_limits_attenuate(Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> Bool
+
 pub fn scratch_cutover(Int64, Int64) -> Bool
+
+pub fn selector_attenuates(Int32, Int32, Int64, Int64, Int64, Int64, Int32) -> Bool
 
 pub fn supersede_chain_path_strict(FixedArray[Int64]) -> Bool
 
@@ -35,6 +63,8 @@ pub fn supersede_chain_strict(Int64, Int64, Int64) -> Bool
 pub fn taxonomy_rank_chain_strict(Int64, Int64, Int64, Int64) -> Bool
 
 pub fn taxonomy_rank_path_strict(FixedArray[Int64], Int64) -> Bool
+
+pub fn validate_frame_length(Bool, Int32, Int32, Int32) -> Bool
 
 // Errors
 

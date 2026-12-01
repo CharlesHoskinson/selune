@@ -1,5 +1,5 @@
 // Whitebox tests verifying internal cryptographic parity, slot zeroization,
-// fail-closed missing-sink guards, forged duplicate-record snapshot rejection,
+// fail-closed missing-sink guards, V3 keyed duplicate-record rejection,
 // post-dispatch unresolved restart persistence, and session failure recovery
 // without exposing ANY fault-injection mutators in production code (RB-17, RB-18, Note 9).
 
@@ -38,7 +38,7 @@ fn wb_policy(
 /// Whitebox durable sink that fails on a chosen 1-based persist call, enabling
 /// realistic post-dispatch failure simulation without production fault hooks.
 priv struct WbControlledSink {
-  mut high_water : UInt64
+  mut anchor : DurableAnchor?
   mut latest : Bytes?
   mut calls : Int
   mut fail_on_call : Int
@@ -62,24 +62,43 @@ impl DurableJournalSink for WbControlledSink with persist_snapshot(
       ),
     )
   }
-  if sequence < self.high_water {
-    return Err(
-      CustodyRejected(
-        code=@crypto_types.StaleTicket,
-        key_id="",
-        request_id="",
-        reason="wb_sink_rollback_rejected",
-      ),
-    )
+  let candidate = match extract_anchor_from_snapshot_bytes(snapshot_bytes) {
+    Some(a) => a
+    None =>
+      return Err(
+        CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="wb_sink_unframed_snapshot",
+        ),
+      )
   }
-  self.high_water = sequence
+  match self.anchor {
+    Some(cur) =>
+      if sequence < cur.high_water_seq {
+        return Err(
+          CustodyRejected(
+            code=@crypto_types.StaleTicket,
+            key_id="",
+            request_id="",
+            reason="wb_sink_rollback_rejected",
+          ),
+        )
+      }
+    None => ()
+  }
+  self.anchor = Some(candidate)
   self.latest = Some(snapshot_bytes)
   Ok(())
 }
 
 ///|
 impl DurableJournalSink for WbControlledSink with high_water_sequence(self) {
-  self.high_water
+  match self.anchor {
+    Some(a) => a.high_water_seq
+    None => 0UL
+  }
 }
 
 ///|
@@ -88,16 +107,22 @@ impl DurableJournalSink for WbControlledSink with latest_snapshot(self) {
 }
 
 ///|
-fn frame_forged_body(
+impl DurableJournalSink for WbControlledSink with read_anchor(self) {
+  self.anchor
+}
+
+///|
+fn frame_forged_v3_body(
   body_with_header : String,
   total_entries : Int,
   seq : UInt64,
 ) -> Bytes {
-  let checksum = sha256_digest32(@utf8.encode(body_with_header)).to_hex()
+  let key = default_standalone_journal_auth_key()
+  let mac = compute_journal_hmac(key, body_with_header).to_hex()
   let full = body_with_header +
-    "SHA256|" +
-    checksum +
-    "\nEND_SELUNE_CUSTODY_JOURNAL_V2|" +
+    "HMAC|" +
+    mac +
+    "\nEND_SELUNE_CUSTODY_JOURNAL_V3|" +
     total_entries.to_string() +
     "|" +
     seq.to_string() +
@@ -130,21 +155,18 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
   let env = KeyImportEnvelope::seal_for_import(pol, raw)
   let h1 = prov.import_key_material(auth, env)
 
-  // Transient import envelope buffer must be zeroized immediately after import
   let mut env_acc = 0
   for b in env.raw_material {
     env_acc = env_acc | b.to_int()
   }
   assert_eq(env_acc, 0)
 
-  // Live slot 0 holds non-zero secret
   let mut live_acc = 0
   for b in prov.slots[0].secret {
     live_acc = live_acc | b.to_int()
   }
   assert_true(live_acc != 0)
 
-  // Rotate: old slot 0 must be zeroized and marked !live
   let h2 = prov.rotate_key(h1, wb_seed(b'\x11'))
   let mut old_acc = 0
   for b in prov.slots[0].secret {
@@ -153,7 +175,6 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
   assert_eq(old_acc, 0)
   assert_false(prov.slots[0].live)
 
-  // Revoke h2: slot 1 must be zeroized and marked revoked
   prov.revoke_key(h2)
   let mut rev_acc = 0
   for b in prov.slots[1].secret {
@@ -162,7 +183,6 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
   assert_eq(rev_acc, 0)
   assert_true(prov.slots[1].custody_policy.policy.revoked)
 
-  // Create another key and close handle: slot 2 must be zeroized
   let pol2 : KeyCustodyPolicy = {
     ..pol,
     policy: { ..pol.policy, key_id: "wb-close-key" },
@@ -178,7 +198,7 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
 }
 
 ///|
-test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed and forged duplicate records are rejected" {
+test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed and forged V3 duplicate/chain records are rejected" {
   let sink = MemoryJournalSink::new()
   let prov = KeyProvider::new_software("sw-nosink", "signer-nosink", sink)
   let pol = wb_policy("nosink-key", @crypto_types.Ed25519Pure, [
@@ -223,9 +243,15 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   assert_eq(prov_no_sink.journal_sequence_u64(), seq_before)
   assert_true(prov_no_sink.lookup_journal_request("req-missing-sink") is None)
 
-  // Forged snapshots with VALID SHA-256 checksum & counts but DUPLICATE KEY / NONCE / REQ MUST fail!
+  // Forged V3 snapshots with VALID keyed HMAC & counts but DUPLICATE KEY / NONCE / REQ / CHAIN MUST fail!
+  let lineage = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let zero64 = "0000000000000000000000000000000000000000000000000000000000000000"
   let phys = "1111111111111111111111111111111111111111111111111111111111111111"
-  let dup_key_body = "SELUNE_CUSTODY_JOURNAL_V2|2|2|2|0|0|2\n" +
+  let dup_key_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|2|" +
+    zero64 +
+    "|2|0|0|0|2\n" +
     "KEY|k1|" +
     phys +
     "|1|0\n" +
@@ -235,15 +261,18 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_key_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_body(dup_key_body, 2, 2UL),
+      frame_forged_v3_body(dup_key_body, 2, 2UL),
     )
   } catch {
     err => dup_key_rejected = err.error_code() == @crypto_types.ConflictDetected
   }
   assert_true(dup_key_rejected)
 
-  // Duplicate NONCE with uppercase vs lowercase hex MUST collide & be rejected!
-  let dup_nonce_body = "SELUNE_CUSTODY_JOURNAL_V2|2|3|0|2|0|2\n" +
+  let dup_nonce_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|3|" +
+    zero64 +
+    "|0|2|0|0|2\n" +
     "NONCE|k1|" +
     phys +
     "|1|aabbccdd0011223344556677|r1\n" +
@@ -253,7 +282,7 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_nonce_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_body(dup_nonce_body, 2, 3UL),
+      frame_forged_v3_body(dup_nonce_body, 2, 3UL),
     )
   } catch {
     err =>
@@ -261,8 +290,11 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   }
   assert_true(dup_nonce_rejected)
 
-  // Duplicate REQ ID MUST be rejected!
-  let dup_req_body = "SELUNE_CUSTODY_JOURNAL_V2|2|4|0|0|2|2\n" +
+  let dup_req_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|4|" +
+    zero64 +
+    "|0|0|2|0|2\n" +
     "REQ|r1|" +
     phys +
     "|k1|1|Sign|-|" +
@@ -276,21 +308,42 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_req_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_body(dup_req_body, 2, 4UL),
+      frame_forged_v3_body(dup_req_body, 2, 4UL),
     )
   } catch {
     err => dup_req_rejected = err.error_code() == @crypto_types.ConflictDetected
   }
   assert_true(dup_req_rejected)
+
+  // Non-monotonic CHAIN record MUST be rejected
+  let bad_chain_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|5|" +
+    phys +
+    "|0|0|0|2|2\n" +
+    "CHAIN|3|" +
+    phys +
+    "\nCHAIN|2|" +
+    phys +
+    "\n"
+  let mut bad_chain_rejected = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(
+      frame_forged_v3_body(bad_chain_body, 2, 5UL),
+    )
+  } catch {
+    err =>
+      bad_chain_rejected = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(bad_chain_rejected)
 }
 
 ///|
 test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists across restart, blocks redispatch & reimport nonce reuse, and enforces recall fencing" {
   let raw_key = @utf8.encode("DURABLE_CUSTODY_KEY_MATERIAL_32B")
   let sim_tok = SimulatedTokenProfile::default_eddsa_sim(0, "sim-restart-tok")
-  // Call 1: import_key_material; Call 2: record_pending (SUCCEEDS); Call 3: post-outcome (FAILS -> Unresolved!)
   let sink : WbControlledSink = {
-    high_water: 0UL,
+    anchor: None,
     latest: None,
     calls: 0,
     fail_on_call: 3,
@@ -329,7 +382,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
     key_epoch: 1L,
   }
 
-  // Post-outcome sink failure leaves entry Unresolved and suppresses output!
   let mut post_fail_unresolved = false
   try {
     let _ = prov1.execute_operation(
@@ -352,7 +404,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   assert_eq(sched1.metrics().secret_held_unresolved, 1)
   assert_eq(sched1.metrics().secret_available, 1)
 
-  // Clear sink failure; automatic redispatch BEFORE restart MUST be refused!
   sink.fail_on_call = 0
   let mut pre_restart_redispatch_denied = false
   try {
@@ -373,7 +424,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(pre_restart_redispatch_denied)
 
-  // Restart from the sink's persisted pre-dispatch snapshot (which holds Pending -> promoted to Unresolved!)
   let durable_snapshot = sink.latest.unwrap()
   let prov2 = KeyProvider::import_journal_snapshot(
     "sim-durable",
@@ -394,7 +444,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
     KeyImportEnvelope::seal_for_import(pol, raw_key),
   )
 
-  // 1) Automatic redispatch AFTER restart MUST be refused!
   let mut post_restart_redispatch_denied = false
   try {
     let _ = prov2.execute_operation(
@@ -414,7 +463,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(post_restart_redispatch_denied)
 
-  // 2) New one-use op on same (key_id, key_epoch) MUST be blocked until reconciled
   let nonce2 : @crypto_types.NonceIdentity = {
     key_id: "tx-signer",
     key_epoch: 1L,
@@ -451,7 +499,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(new_one_use_blocked)
 
-  // 3) Reimporting same raw key under DIFFERENT alias MUST reject reusing nonce1 (even UPPERCASE!)
   let alias_pol = wb_policy(
     "tx-signer-reimported-alias",
     @crypto_types.Ed25519Pure,
@@ -494,7 +541,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(physical_nonce_reuse_denied)
 
-  // 4) Stale old-holder reconciliation attempt (recall epoch 4 < holder epoch 5) MUST be fenced
   let mut stale_recall_fenced = false
   try {
     let _ = prov2.reconcile_unresolved(
@@ -512,7 +558,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   }
   assert_true(stale_recall_fenced)
 
-  // 5) Authorized reconciliation resolves req1, persists to sink, and frees secret slot
   let rec = prov2.reconcile_unresolved(
     req1.request_id,
     ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
@@ -531,7 +576,6 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
   assert_eq(sched2.metrics().secret_held_unresolved, 0)
   assert_eq(sched2.metrics().secret_available, 2)
 
-  // 6) Spent nonce1 remains permanently reserved while fresh nonce2 succeeds
   let ok_after_rec = prov2.execute_operation(
     h2,
     req2,
@@ -550,7 +594,7 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
 test "whitebox SCR-022 & SCR-035: session failure & unavailable states and public-queue saturation isolation" {
   let sim_tok = SimulatedTokenProfile::default_eddsa_sim(3, "sim-session-loss")
   let sink : WbControlledSink = {
-    high_water: 0UL,
+    anchor: None,
     latest: None,
     calls: 0,
     fail_on_call: 0,
@@ -568,7 +612,6 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
     wb_seed(b'\x55'),
   )
 
-  // Unavailable session fails pre-dispatch without creating journal entry
   prov.session_state = Unavailable("bus_offline")
   let msg = @utf8.encode("session-drop-payload")
   let intent_a = compute_operation_intent_digest(
@@ -598,7 +641,6 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
   assert_true(unavail_err)
   assert_true(prov.lookup_journal_request("req-unavail-pre") is None)
 
-  // SessionFailed state rejects operations until re-authenticated via token_login
   prov.session_state = SessionFailed("sim_device_removed")
   let mut sess_failed_err = false
   try {
@@ -622,7 +664,6 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
   assert_true(sess_failed_err)
   prov.token_login(true)
 
-  // Saturate public queue while key_a suffers post-outcome persist failure & key_b rotates/signs
   let sched = IsolatedCapacityScheduler::new(2, 4, 2, 2)
   sched.submit_public_work("p1")
   sched.submit_public_work("p2")
@@ -630,7 +671,6 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
   sched.submit_public_work("p4")
   assert_true(sched.metrics().public_saturated)
 
-  // Fail on the post-outcome persist of key_a (current calls + 2)
   sink.fail_on_call = sink.calls + 2
   let mut unresolved_a = false
   try {
@@ -655,8 +695,6 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
   assert_eq(sched.metrics().secret_held_unresolved, 1)
   assert_eq(sched.metrics().secret_available, 1)
 
-  // Clear sink failure: key_b rotates & signs cleanly using remaining isolated secret slot
-  // even while public queue stays 100% saturated!
   sink.fail_on_call = 0
   let key_b_ep2 = prov.rotate_key(key_b, wb_seed(b'\x66'))
   let intent_b2 = compute_operation_intent_digest(

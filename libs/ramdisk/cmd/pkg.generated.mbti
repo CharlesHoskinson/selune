@@ -43,6 +43,8 @@ type CliPendingDeliveryRec
 
 type CliRecallBeginSnapshot
 
+type CliVault
+
 #derive(@json.FromJson, @json.ToJson)
 type ConsumedNonceEntry
 
@@ -68,6 +70,8 @@ type MountRegistryEntry
 
 #derive(@json.FromJson, @json.ToJson)
 type MountRegistryFile
+
+type V030CliMeta
 
 #derive(@json.FromJson, @json.ToJson)
 type WorkspaceRegistryEntryJson

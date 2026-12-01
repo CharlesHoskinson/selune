@@ -411,6 +411,34 @@ test "RB-24 HIGH: swapping payload invalidates Ed25519 signature and changes dig
     swapped_checked.payload_digest() != legit_checked.payload_digest(),
   )
 
+  // Kill m24d: tampering tx_gas_limit invalidates signature!
+  assert_true(
+    @agentic_crypto_execution.public_precheck(
+      { ..legit_raw, tx_gas_limit: legit_raw.tx_gas_limit + 1L },
+      acct_ctx,
+    )
+    is Err(@agentic_crypto_execution.PrecheckError::MalformedSignature(_)),
+  )
+  // Kill m24e: tampering declared_reads or declared_writes invalidates signature!
+  let bad_reads = legit_raw.declared_reads.copy()
+  bad_reads.push("acct:mallory")
+  assert_true(
+    @agentic_crypto_execution.public_precheck(
+      { ..legit_raw, declared_reads: bad_reads },
+      acct_ctx,
+    )
+    is Err(@agentic_crypto_execution.PrecheckError::MalformedSignature(_)),
+  )
+  let bad_writes = legit_raw.declared_writes.copy()
+  bad_writes.push("acct:mallory")
+  assert_true(
+    @agentic_crypto_execution.public_precheck(
+      { ..legit_raw, declared_writes: bad_writes },
+      acct_ctx,
+    )
+    is Err(@agentic_crypto_execution.PrecheckError::MalformedSignature(_)),
+  )
+
   // (b) Forging without Alice's private key: Mallory signs with mallory_seed while claiming alice-k0!
   let forged_sig_raw = @agentic_crypto_execution.sign_raw_tx(
     legit_raw, acct_ctx, mallory_seed,
@@ -1856,7 +1884,8 @@ test "SCR-033 SCR-038 RB-26: UTXO and Account profiles match serial reference ac
     @agentic_crypto_execution.ProtocolOutcome::DoubleSpend,
   )
 
-  // Verify ParallelPrecheck(3) is genuinely distinct from Serial (different lane count & events!)
+  // Verify ParallelPrecheck(3) is genuinely distinct from Serial (different lane count,
+  // distinct verified per-lane digests, and replay enforcement rejecting serial/tampered events!)
   let serial_run = @agentic_crypto_execution.run_raw_execution_mode(
     @agentic_crypto_execution.ExecutionMode::Serial,
     100L,
@@ -1878,7 +1907,9 @@ test "SCR-033 SCR-038 RB-26: UTXO and Account profiles match serial reference ac
     default_limits(),
   ).unwrap()
   assert_eq(serial_run.precheck_lanes_used, 1)
+  assert_eq(serial_run.precheck_lane_digests.length(), 0)
   assert_eq(pp_run.precheck_lanes_used, 3)
+  assert_eq(pp_run.precheck_lane_digests.length(), 3)
   assert_eq(pp_run.ed25519_verifications, 4)
   assert_true(serial_run.events != pp_run.events)
   assert_eq(
@@ -1887,6 +1918,62 @@ test "SCR-033 SCR-038 RB-26: UTXO and Account profiles match serial reference ac
       pp_run.observables,
     ),
     @agentic_crypto_execution.ConformanceVerdict::Matched,
+  )
+  // Also verify run_execution_mode(ParallelPrecheck(3)) runs lane-partitioned digest verification
+  let pp_checked_run = @agentic_crypto_execution.run_execution_mode(
+    @agentic_crypto_execution.ExecutionMode::ParallelPrecheck(3),
+    102L,
+    utxo_prof,
+    utxo_ctx,
+    test_artifact(),
+    utxo_parent,
+    utxo_checked,
+    default_limits(),
+  ).unwrap()
+  assert_eq(pp_checked_run.precheck_lane_digests, pp_run.precheck_lane_digests)
+  assert_eq(
+    @agentic_crypto_execution.compare_observables(
+      utxo_serial,
+      pp_checked_run.observables,
+    ),
+    @agentic_crypto_execution.ConformanceVerdict::Matched,
+  )
+  // RB-26 Bullet 1 mutation killer: replaying Serial events under ParallelPrecheck(3) MUST FAIL!
+  assert_true(
+    @agentic_crypto_execution.replay_schedule(
+      @agentic_crypto_execution.ExecutionMode::ParallelPrecheck(3),
+      103L,
+      utxo_prof,
+      utxo_ctx,
+      test_artifact(),
+      utxo_parent,
+      utxo_checked,
+      default_limits(),
+      serial_run.events,
+    )
+    is Err(@ct.ProtocolErrorCode::BoundaryMismatch),
+  )
+  // Tampering any lane digest on PrecheckLaneComplete MUST FAIL replay with BoundaryMismatch!
+  let tampered_events = pp_run.events.copy()
+  tampered_events[0] = @agentic_crypto_execution.ScheduleEvent::PrecheckLaneComplete(
+    lane_id=2,
+    worker_count=3,
+    verified_slots=1,
+    lane_digest=@ct.Digest32::zero(),
+  )
+  assert_true(
+    @agentic_crypto_execution.replay_schedule(
+      @agentic_crypto_execution.ExecutionMode::ParallelPrecheck(3),
+      104L,
+      utxo_prof,
+      utxo_ctx,
+      test_artifact(),
+      utxo_parent,
+      utxo_checked,
+      default_limits(),
+      tampered_events,
+    )
+    is Err(@ct.ProtocolErrorCode::BoundaryMismatch),
   )
 
   let modes : Array[@agentic_crypto_execution.ExecutionMode] = [
@@ -2115,9 +2202,11 @@ test "SCR-033 SCR-038 RB-26: UTXO and Account profiles match serial reference ac
 }
 
 ///|
-/// SCR-034 + RB-26: Speculation admission gate uses real measured timing samples
-/// + real observed evaluation/fallback counts (NOT self-declared `work_units`).
-test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval counts; rejects missing measurements" {
+/// SCR-034 + RB-26: Speculation admission gate evaluates caller-supplied
+/// benchmark samples (harness/fixture timing inputs) + real observed
+/// evaluation/fallback counts across Independent, Mixed, and HotKey workloads,
+/// and enforces overflow/truncation-safe `bps_ratio` bounds.
+test "SCR-034 RB-26: speculation gate evaluates caller-supplied benchmark samples + observed eval counts; rejects truncation overflow & missing samples" {
   let prof = @agentic_crypto_execution.AccountProfile::new()
   let keys : Map[String, Bytes] = Map([])
   let seeds : Array[Bytes] = []
@@ -2228,6 +2317,67 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
     raw_txs: hot_txs,
   }
 
+  // Mixed workload class: 5 independent transfers + 1 colliding transfer on u0
+  let mix_parent = @agentic_crypto_execution.StateStore::from_entries(
+    ind_entries,
+  )
+  let mix_ctx = make_ctx("account-v1", mix_parent.state_root(), 10L, 1000L, keys)
+  let mix_txs : Array[@agentic_crypto_execution.RawTx] = []
+  for i = 0; i < 5; i = i + 1 {
+    let s = "u" + i.to_string()
+    mix_txs.push(
+      @agentic_crypto_execution.make_account_raw_tx(
+        "mix-" + i.to_string(),
+        i,
+        mix_ctx,
+        @ct.CryptoSuite::Ed25519Pure,
+        s,
+        s + "-k0",
+        seeds[i],
+        20L,
+        4L,
+        @agentic_crypto_execution.AccountTx::Transfer(
+          from=s,
+          to="m" + i.to_string(),
+          to_pubkey_hex=sink_pk_hex,
+          amount=5L,
+          expected_nonce=0L,
+          fee=1L,
+          step_gas_charges=[2L],
+        ),
+      ),
+    )
+  }
+  mix_txs.push(
+    @agentic_crypto_execution.make_account_raw_tx(
+      "mix-collide",
+      5,
+      mix_ctx,
+      @ct.CryptoSuite::Ed25519Pure,
+      "u0",
+      "u0-k0",
+      seeds[0],
+      20L,
+      4L,
+      @agentic_crypto_execution.AccountTx::Transfer(
+        from="u0",
+        to="m5",
+        to_pubkey_hex=sink_pk_hex,
+        amount=5L,
+        expected_nonce=1L,
+        fee=1L,
+        step_gas_charges=[2L],
+      ),
+    ),
+  )
+  let mix_case : @agentic_crypto_execution.WorkloadCase = {
+    name: "mixed-6",
+    workload_class: @agentic_crypto_execution.WorkloadClass::Mixed,
+    parent_store: mix_parent,
+    precheck_ctx: mix_ctx,
+    raw_txs: mix_txs,
+  }
+
   let ind_sample : @agentic_crypto_execution.MeasuredBenchmarkSample = {
     case_name: "independent-6",
     serial_elapsed_ns: 600000L,
@@ -2236,6 +2386,15 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
     serial_p99_ns: 120000L,
     speculative_p99_ns: 125000L,
     peak_rss_bytes: 16384,
+  }
+  let mix_sample : @agentic_crypto_execution.MeasuredBenchmarkSample = {
+    case_name: "mixed-6",
+    serial_elapsed_ns: 600000L,
+    precheck_elapsed_ns: 450000L,
+    speculative_elapsed_ns: 390000L,
+    serial_p99_ns: 120000L,
+    speculative_p99_ns: 130000L,
+    peak_rss_bytes: 18432,
   }
   let hot_sample : @agentic_crypto_execution.MeasuredBenchmarkSample = {
     case_name: "hotkey-6",
@@ -2247,7 +2406,28 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
     peak_rss_bytes: 20480,
   }
 
-  // Gate 1: Independent corpus with real measured speedup -> AdmitSpeculative!
+  // Direct bps_ratio overflow & 32-bit Int truncation checks (`RB-26` bullet 2)
+  assert_eq(@agentic_crypto_execution.bps_ratio(429496730L, 1L), 2147483647)
+  assert_eq(
+    @agentic_crypto_execution.bps_ratio(@agentic_crypto_execution.I64_MAX, 1L),
+    2147483647,
+  )
+  assert_eq(
+    @agentic_crypto_execution.bps_ratio(
+      @agentic_crypto_execution.I64_MAX,
+      @agentic_crypto_execution.I64_MAX,
+    ),
+    10000,
+  )
+  assert_eq(
+    @agentic_crypto_execution.bps_ratio(
+      @agentic_crypto_execution.I64_MAX - 1L,
+      @agentic_crypto_execution.I64_MAX,
+    ),
+    9999,
+  )
+
+  // Gate 1: Independent corpus with caller-supplied fixture timing -> AdmitSpeculative!
   let good_corpus = [ind_case]
   let good_policy : @agentic_crypto_execution.SpeculationPolicy = {
     policy_id: "pol-independent-v2",
@@ -2276,7 +2456,42 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
       assert_eq(rep.aggregate_fallback_fraction_bps, 0)
       assert_eq(rep.aggregate_redundant_work_bps, 0)
     }
-    _ => fail("expected independent corpus with measured speedup to pass gate")
+    _ => fail("expected independent corpus to pass gate")
+  }
+
+  // Gate 1b (RB-26 exact counterexample): serial_p99_ns=1L, speculative_p99_ns=429496730L
+  // MUST saturate to 2147483647 and be REJECTED with TailLatencyExceeded (NOT wrap to 4000)!
+  let trunc_attack_sample : @agentic_crypto_execution.MeasuredBenchmarkSample = {
+    ..ind_sample,
+    serial_p99_ns: 1L,
+    speculative_p99_ns: 429496730L,
+  }
+  match
+    @agentic_crypto_execution.evaluate_speculation_gate(
+      good_policy,
+      prof,
+      test_artifact(),
+      good_corpus,
+      [trunc_attack_sample],
+      3,
+      default_limits(),
+    ) {
+    @agentic_crypto_execution.SpeculationGateDecision::UseOrderedBaseline(
+      reasons~,
+      report~,
+      ..
+    ) => {
+      assert_eq(report.worst_tail_latency_ratio_bps, 2147483647)
+      assert_true(
+        reasons.contains(
+          @agentic_crypto_execution.GateFailureReason::TailLatencyExceeded(
+            actual_bps=2147483647,
+            max_bps=11000,
+          ),
+        ),
+      )
+    }
+    _ => fail("expected 429496730L/1L tail latency counterexample to be rejected")
   }
 
   // Gate 2: Missing measurement rejected with MissingOrInvalidMeasurement!
@@ -2304,9 +2519,8 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
     _ => fail("expected missing measurement to fail gate")
   }
 
-  // Gate 3: Independent + HotKey corpus fails on measured throughput, tail latency,
-  // actual fallback slots, and actual redundant evaluate_tx calls -> UseOrderedBaseline!
-  let full_corpus = [ind_case, hot_case]
+  // Gate 3: Full Independent + Mixed + HotKey corpus fails strict thresholds -> UseOrderedBaseline!
+  let full_corpus = [ind_case, mix_case, hot_case]
   let strict_policy : @agentic_crypto_execution.SpeculationPolicy = {
     policy_id: "pol-strict-v2",
     corpus_digest: @agentic_crypto_execution.compute_corpus_digest(full_corpus),
@@ -2324,7 +2538,7 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
       prof,
       test_artifact(),
       full_corpus,
-      [ind_sample, hot_sample],
+      [ind_sample, mix_sample, hot_sample],
       3,
       default_limits(),
     ) {
@@ -2334,7 +2548,13 @@ test "SCR-034 RB-26: speculation gate uses real measured timing & observed eval 
       report~
     ) => {
       assert_true(reasons.length() > 0)
-      let hot_m = report.cases[1]
+      assert_eq(report.cases.length(), 3)
+      assert_eq(
+        report.cases[1].workload_class,
+        @agentic_crypto_execution.WorkloadClass::Mixed,
+      )
+      assert_true(report.cases[1].schedule_parity_passed)
+      let hot_m = report.cases[2]
       assert_true(hot_m.schedule_parity_passed)
       assert_true(hot_m.resource_bounds_passed)
       assert_true(hot_m.actual_eval_calls > 6)
@@ -2462,4 +2682,626 @@ test "SCR-008 SCR-033: 4-target bit-for-bit canonical state_root parity" {
   assert_eq(spec.observables.state_root.to_hex(), pinned_root)
   assert_eq(pp.observables.receipt_root, serial_ref.receipt_root)
   assert_eq(spec.observables.receipt_root, serial_ref.receipt_root)
+}
+
+///|
+/// RB-24 Round-2 Regression: Reproduces Fable's `probe_alias_test.mbt` verbatim —
+/// mutating nested mutable `Array`s inside EITHER `raw.payload` OR the value
+/// returned by `checked.payload()` after `public_precheck` MUST NOT alter
+/// the executed payload, `state_root`, or gas charged!
+test "RB-24 R2: post-precheck mutation of raw.payload or checked.payload() cannot alias executed state" {
+  let (alice_seed, alice_pk, alice_pk_hex) = keypair("alias-alice")
+  let (_, _, bob_pk_hex) = keypair("alias-bob")
+  let (_, _, mallory_pk_hex) = keypair("alias-mallory")
+  let keys : Map[String, Bytes] = Map([])
+  keys["alice-k0"] = alice_pk
+
+  let utxo_parent = @agentic_crypto_execution.StateStore::from_entries([
+    (
+      @agentic_crypto_execution.utxo_key("u0"),
+      @agentic_crypto_execution.encode_utxo_value("alice", alice_pk_hex, 100L),
+    ),
+  ])
+  let ctx = make_ctx("utxo-v1", utxo_parent.state_root(), 10L, 100L, keys)
+  let raw = @agentic_crypto_execution.make_utxo_raw_tx(
+    "pa-tx",
+    0,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "alice-k0",
+    alice_seed,
+    20L,
+    2L,
+    {
+      inputs: ["u0"],
+      outputs: [
+        {
+          utxo_id: "u1",
+          owner: "bob",
+          owner_pubkey_hex: bob_pk_hex,
+          amount: 95L,
+        },
+      ],
+      fee: 5L,
+      base_gas: 3L,
+      step_gas_charges: [1L],
+      extra_undeclared_write: None,
+      require_absent_keys: [],
+      blind_write_key: None,
+      blind_write_value: None,
+      read_range_prefix: None,
+      read_rolling_root: false,
+      require_state_suite_check: false,
+    },
+  )
+  let checked = @agentic_crypto_execution.public_precheck(raw, ctx).unwrap()
+  let prof = @agentic_crypto_execution.UtxoProfile::new()
+  let honest_serial = @agentic_crypto_execution.serial_reference_fold(
+    prof,
+    ctx,
+    utxo_parent,
+    [checked],
+  )
+  assert_eq(
+    honest_serial.receipts[0].outcome,
+    @agentic_crypto_execution.ProtocolOutcome::Applied,
+  )
+
+  // Variant 1: mutate retained `raw.payload` arrays and declared sets AFTER `public_precheck`
+  match raw.payload {
+    @agentic_crypto_execution.TxPayload::Utxo(u) => {
+      u.outputs[0] = {
+        utxo_id: "u1",
+        owner: "mallory",
+        owner_pubkey_hex: mallory_pk_hex,
+        amount: 95L,
+      }
+      u.inputs[0] = "forged-input"
+      u.step_gas_charges.push(15L)
+    }
+    _ => fail("expected Utxo payload")
+  }
+  raw.declared_reads.push("utxo:rogue")
+  raw.declared_writes.push("utxo:rogue")
+
+  let after_raw_mut = @agentic_crypto_execution.run_execution_mode(
+    @agentic_crypto_execution.ExecutionMode::SpeculativeReverse(2),
+    701L,
+    prof,
+    ctx,
+    test_artifact(),
+    utxo_parent,
+    [checked],
+    default_limits(),
+  ).unwrap()
+  assert_eq(after_raw_mut.observables.state_root, honest_serial.state_root)
+  assert_eq(after_raw_mut.observables.receipt_root, honest_serial.receipt_root)
+  assert_eq(after_raw_mut.observables.total_gas, honest_serial.total_gas)
+
+  // Variant 2: mutate the value returned by `checked.payload()` accessor!
+  match checked.payload() {
+    @agentic_crypto_execution.TxPayload::Utxo(u) => {
+      assert_eq(u.outputs[0].owner, "bob")
+      u.outputs[0] = {
+        utxo_id: "u1",
+        owner: "mallory",
+        owner_pubkey_hex: mallory_pk_hex,
+        amount: 95L,
+      }
+      u.step_gas_charges[0] = 10L
+    }
+    _ => fail("expected Utxo payload")
+  }
+  match checked.payload() {
+    @agentic_crypto_execution.TxPayload::Utxo(u) => {
+      assert_eq(u.outputs[0].owner, "bob")
+      assert_eq(u.step_gas_charges, [1L])
+    }
+    _ => fail("expected Utxo payload")
+  }
+  let after_accessor_mut = @agentic_crypto_execution.run_execution_mode(
+    @agentic_crypto_execution.ExecutionMode::SpeculativeReverse(2),
+    702L,
+    prof,
+    ctx,
+    test_artifact(),
+    utxo_parent,
+    [checked],
+    default_limits(),
+  ).unwrap()
+  assert_eq(after_accessor_mut.observables.state_root, honest_serial.state_root)
+  assert_eq(after_accessor_mut.observables.total_gas, honest_serial.total_gas)
+
+  // Variant 3: AccountTx::Transfer.step_gas_charges mutation via raw.payload & checked.payload()
+  let acct_parent = @agentic_crypto_execution.StateStore::from_entries([
+    (
+      @agentic_crypto_execution.account_key("alice"),
+      @agentic_crypto_execution.encode_account_record({
+        balance: 100L,
+        nonce: 0L,
+        auth_key_id: "alice-k0",
+        owner_pubkey_hex: alice_pk_hex,
+      }),
+    ),
+  ])
+  let acct_ctx = make_ctx("account-v1", acct_parent.state_root(), 10L, 100L, keys)
+  let raw_acct = @agentic_crypto_execution.make_account_raw_tx(
+    "pa-acct",
+    0,
+    acct_ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "alice-k0",
+    alice_seed,
+    20L,
+    2L,
+    @agentic_crypto_execution.AccountTx::Transfer(
+      from="alice",
+      to="bob",
+      to_pubkey_hex=bob_pk_hex,
+      amount=10L,
+      expected_nonce=0L,
+      fee=1L,
+      step_gas_charges=[2L],
+    ),
+  )
+  let checked_acct = @agentic_crypto_execution.public_precheck(
+    raw_acct, acct_ctx,
+  ).unwrap()
+  let honest_acct = @agentic_crypto_execution.serial_reference_fold(
+    @agentic_crypto_execution.AccountProfile::new(),
+    acct_ctx,
+    acct_parent,
+    [checked_acct],
+  )
+  match raw_acct.payload {
+    @agentic_crypto_execution.TxPayload::Account(
+      @agentic_crypto_execution.AccountTx::Transfer(step_gas_charges~, ..)
+    ) => step_gas_charges.push(15L)
+    _ => fail("expected Transfer")
+  }
+  match checked_acct.payload() {
+    @agentic_crypto_execution.TxPayload::Account(
+      @agentic_crypto_execution.AccountTx::Transfer(step_gas_charges~, ..)
+    ) => step_gas_charges[0] = 15L
+    _ => fail("expected Transfer")
+  }
+  let after_acct_mut = @agentic_crypto_execution.serial_reference_fold(
+    @agentic_crypto_execution.AccountProfile::new(),
+    acct_ctx,
+    acct_parent,
+    [checked_acct],
+  )
+  assert_eq(after_acct_mut.total_gas, honest_acct.total_gas)
+  assert_eq(after_acct_mut.state_root, honest_acct.state_root)
+}
+
+///|
+/// Restored external custom `LedgerProfile` (`SCR-027`, `SCR-038`) asserting
+/// `IneligibleRangeOrGlobalRead`, `IneligibleUndeclaredRead`, and cursor
+/// `attempt.eligibility != Eligible` inline fallback.
+struct ExternalProbeProfile {
+  version : Int
+}
+
+///|
+impl @agentic_crypto_execution.LedgerProfile for ExternalProbeProfile with profile_id(
+  self,
+) {
+  "external-probe-v" + self.version.to_string()
+}
+
+///|
+impl @agentic_crypto_execution.LedgerProfile for ExternalProbeProfile with evaluate_tx(
+  _self,
+  tx,
+  host,
+) {
+  match tx.payload() {
+    @agentic_crypto_execution.TxPayload::Custom(tag) =>
+      if tag == b"unannotated_range" {
+        let items = host.read_range("k:")
+        {
+          outcome: @agentic_crypto_execution.ProtocolOutcome::Applied,
+          gas: 2L,
+          result_bytes: @agentic_crypto_execution.u32_be_bytes(items.length()),
+          step_charges: [2L],
+        }
+      } else if tag == b"undeclared_read" {
+        let _ = host.read_point("k:secret")
+        {
+          outcome: @agentic_crypto_execution.ProtocolOutcome::Applied,
+          gas: 2L,
+          result_bytes: b"read_secret",
+          step_charges: [2L],
+        }
+      } else {
+        let _ = host.write_point("k:1", b"updated")
+        {
+          outcome: @agentic_crypto_execution.ProtocolOutcome::Applied,
+          gas: 2L,
+          result_bytes: b"wrote_k1",
+          step_charges: [2L],
+        }
+      }
+    _ =>
+      {
+        outcome: @agentic_crypto_execution.ProtocolOutcome::InvalidTransaction,
+        gas: 1L,
+        result_bytes: b"bad",
+        step_charges: [1L],
+      }
+  }
+}
+
+///|
+test "SCR-027 SCR-038: external custom LedgerProfile, IneligibleRangeOrGlobalRead, IneligibleUndeclaredRead, and cursor eligibility fallback" {
+  let (ext_seed, ext_pk, _) = keypair("ext-probe")
+  let keys : Map[String, Bytes] = Map([])
+  keys["ek0"] = ext_pk
+  let parent = @agentic_crypto_execution.StateStore::from_entries([
+    ("k:0", b"v0"),
+    ("k:secret", b"s"),
+  ])
+  let ctx = make_ctx("external-probe-v1", parent.state_root(), 10L, 100L, keys)
+  let make_probe_raw = fn(
+    tx_id : String,
+    slot : Int,
+    tag : Bytes,
+    writes : Array[String],
+  ) -> @agentic_crypto_execution.RawTx {
+    let unsigned : @agentic_crypto_execution.RawTx = {
+      tx_id,
+      slot,
+      chain_id: ctx.chain_id,
+      profile_id: ctx.profile_id,
+      verifier_id: ctx.verifier_id,
+      parent_root: ctx.parent_root,
+      suite: @ct.CryptoSuite::Ed25519Pure,
+      sender: "ext",
+      auth_key_id: "ek0",
+      sender_pubkey_hex: "",
+      nonce: slot.to_int64(),
+      signature_hex: "",
+      tx_gas_limit: 10L,
+      declared_reads: [],
+      declared_writes: writes,
+      uses_range_or_global_read: false,
+      state_dependent_auth: false,
+      auth_dependency_keys: [],
+      work_units: 2L,
+      payload: @agentic_crypto_execution.TxPayload::Custom(tag),
+    }
+    @agentic_crypto_execution.sign_raw_tx(unsigned, ctx, ext_seed).unwrap()
+  }
+  let checked = @agentic_crypto_execution.public_precheck_batch(
+    [
+      make_probe_raw("p0", 0, b"write_k1", ["k:1"]),
+      make_probe_raw("p1", 1, b"unannotated_range", []),
+      make_probe_raw("p2", 2, b"undeclared_read", []),
+    ],
+    ctx,
+  ).unwrap()
+  let prof : ExternalProbeProfile = { version: 1 }
+  let serial_ref = @agentic_crypto_execution.serial_reference_fold(
+    prof, ctx, parent, checked,
+  )
+  let coord = @agentic_crypto_execution.Coordinator::new(
+    70L,
+    prof,
+    ctx,
+    test_artifact(),
+    parent,
+    checked,
+    default_limits(),
+  ).unwrap()
+
+  let t0 = coord.dispatch_speculation(0, "p").unwrap()
+  let t1 = coord.dispatch_speculation(1, "p").unwrap()
+  let t2 = coord.dispatch_speculation(2, "p").unwrap()
+  assert_eq(
+    coord.deliver_reply(coord.execute_worker(t0)),
+    @agentic_crypto_execution.CompletionOutcome::BufferedReady(
+      slot=0,
+      reusable=true,
+    ),
+  )
+  assert_eq(
+    coord.deliver_reply(coord.execute_worker(t1)),
+    @agentic_crypto_execution.CompletionOutcome::BufferedReady(
+      slot=1,
+      reusable=false,
+    ),
+  )
+  assert_eq(
+    coord.deliver_reply(coord.execute_worker(t2)),
+    @agentic_crypto_execution.CompletionOutcome::BufferedReady(
+      slot=2,
+      reusable=false,
+    ),
+  )
+
+  let _ = coord.advance_cursor()
+  match coord.advance_cursor() {
+    @agentic_crypto_execution.AdvanceOutcome::AdvancedInlineFallback(
+      slot=1,
+      receipt~,
+      reason=IneligibleAttempt(IneligibleRangeOrGlobalRead)
+    ) =>
+      assert_eq(
+        receipt.result_bytes,
+        @agentic_crypto_execution.u32_be_bytes(3),
+      )
+    _ => fail("expected IneligibleRangeOrGlobalRead fallback on slot 1")
+  }
+  match coord.advance_cursor() {
+    @agentic_crypto_execution.AdvanceOutcome::AdvancedInlineFallback(
+      slot=2,
+      reason=IneligibleAttempt(IneligibleUndeclaredRead),
+      ..
+    ) => ()
+    _ => fail("expected IneligibleUndeclaredRead fallback on slot 2")
+  }
+  let block = coord.seal().unwrap()
+  assert_eq(block.state_root(), serial_ref.state_root)
+  assert_eq(block.receipt_root(), serial_ref.receipt_root)
+}
+
+///|
+/// Restored negative test (`SCR-029`, `SCR-027`): per-tx `ProtocolOutcome::OutOfGas`
+/// inside an accepted block (zero state writes), Account absent-key create+delete,
+/// and UTXO `extra_undeclared_write -> UndeclaredWrite`.
+test "SCR-029 SCR-027: per-tx OutOfGas inside accepted block, UTXO extra_undeclared_write, and Account create+delete" {
+  let (alice_seed, alice_pk, alice_pk_hex) = keypair("oog-alice")
+  let (_, _, bob_pk_hex) = keypair("oog-bob")
+  let (sys_seed, sys_pk, _) = keypair("oog-sys")
+  let keys : Map[String, Bytes] = Map([])
+  keys["ak0"] = alice_pk
+  keys["sk0"] = sys_pk
+
+  let parent = @agentic_crypto_execution.StateStore::from_entries([
+    (
+      @agentic_crypto_execution.account_key("alice"),
+      @agentic_crypto_execution.encode_account_record({
+        balance: 100L,
+        nonce: 0L,
+        auth_key_id: "ak0",
+        owner_pubkey_hex: alice_pk_hex,
+      }),
+    ),
+  ])
+  let ctx = make_ctx("account-v1", parent.state_root(), 10L, 100L, keys)
+  // Per-tx OutOfGas: tx_gas_limit = 5, base 2 + steps [2, 3] = 7 > 5 -> OutOfGas, zero writes!
+  let oog_tx = @agentic_crypto_execution.make_account_raw_tx(
+    "tx-oog",
+    0,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "ak0",
+    alice_seed,
+    5L,
+    2L,
+    @agentic_crypto_execution.AccountTx::Transfer(
+      from="alice",
+      to="bob",
+      to_pubkey_hex=bob_pk_hex,
+      amount=50L,
+      expected_nonce=0L,
+      fee=1L,
+      step_gas_charges=[2L, 3L],
+    ),
+  )
+  // Follow-up tx with nonce 0 succeeds because oog_tx wrote NOTHING!
+  let ok_tx = @agentic_crypto_execution.make_account_raw_tx(
+    "tx-ok",
+    1,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "ak0",
+    alice_seed,
+    10L,
+    2L,
+    @agentic_crypto_execution.AccountTx::Transfer(
+      from="alice",
+      to="bob",
+      to_pubkey_hex=bob_pk_hex,
+      amount=25L,
+      expected_nonce=0L,
+      fee=1L,
+      step_gas_charges=[2L],
+    ),
+  )
+  // Account absent-key create -> delete -> expect_absent
+  let c_tx = @agentic_crypto_execution.make_account_raw_tx(
+    "abs-create",
+    2,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "sys",
+    "sk0",
+    sys_seed,
+    10L,
+    2L,
+    @agentic_crypto_execution.AccountTx::MutateSlot(
+      key="ephemeral:k",
+      create_value=Some(b"born"),
+      delete_key=false,
+      expect_absent=true,
+      blind_write=false,
+      undeclared_target=None,
+      gas=2L,
+    ),
+    state_dependent_auth=false,
+  )
+  let d_tx = @agentic_crypto_execution.make_account_raw_tx(
+    "abs-delete",
+    3,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "sys",
+    "sk0",
+    sys_seed,
+    10L,
+    2L,
+    @agentic_crypto_execution.AccountTx::MutateSlot(
+      key="ephemeral:k",
+      create_value=None,
+      delete_key=true,
+      expect_absent=false,
+      blind_write=false,
+      undeclared_target=None,
+      gas=2L,
+    ),
+    state_dependent_auth=false,
+  )
+  let e_tx = @agentic_crypto_execution.make_account_raw_tx(
+    "abs-check",
+    4,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "sys",
+    "sk0",
+    sys_seed,
+    10L,
+    2L,
+    @agentic_crypto_execution.AccountTx::MutateSlot(
+      key="ephemeral:k",
+      create_value=Some(b"reborn"),
+      delete_key=false,
+      expect_absent=true,
+      blind_write=false,
+      undeclared_target=None,
+      gas=2L,
+    ),
+    state_dependent_auth=false,
+  )
+  let raws = [oog_tx, ok_tx, c_tx, d_tx, e_tx]
+  let checked = @agentic_crypto_execution.public_precheck_batch(raws, ctx).unwrap()
+  let prof = @agentic_crypto_execution.AccountProfile::new()
+  let serial_ref = @agentic_crypto_execution.serial_reference_fold(
+    prof, ctx, parent, checked,
+  )
+  assert_true(serial_ref.accepted)
+  assert_eq(
+    serial_ref.receipts[0].outcome,
+    @agentic_crypto_execution.ProtocolOutcome::OutOfGas,
+  )
+  assert_eq(serial_ref.receipts[0].gas_charged, 5L)
+  assert_eq(
+    serial_ref.receipts[1].outcome,
+    @agentic_crypto_execution.ProtocolOutcome::Applied,
+  )
+
+  let spec = @agentic_crypto_execution.run_raw_execution_mode(
+    @agentic_crypto_execution.ExecutionMode::SpeculativeReverse(5),
+    80L,
+    prof,
+    ctx,
+    test_artifact(),
+    parent,
+    raws,
+    default_limits(),
+  ).unwrap()
+  assert_eq(
+    @agentic_crypto_execution.compare_observables(serial_ref, spec.observables),
+    @agentic_crypto_execution.ConformanceVerdict::Matched,
+  )
+
+  // Also test UTXO base_gas > tx_gas_limit -> per-tx OutOfGas (`profiles.mbt:187`)
+  // AND UTXO extra_undeclared_write -> UndeclaredWrite (`profiles.mbt:609`)!
+  let utxo_parent = @agentic_crypto_execution.StateStore::from_entries([
+    (
+      @agentic_crypto_execution.utxo_key("u0"),
+      @agentic_crypto_execution.encode_utxo_value("alice", alice_pk_hex, 50L),
+    ),
+  ])
+  let utxo_ctx = make_ctx("utxo-v1", utxo_parent.state_root(), 10L, 100L, keys)
+  let base_oog_u = @agentic_crypto_execution.make_utxo_raw_tx(
+    "u-base-oog",
+    0,
+    utxo_ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "ak0",
+    alice_seed,
+    2L,
+    2L,
+    {
+      inputs: ["u0"],
+      outputs: [
+        {
+          utxo_id: "u1",
+          owner: "bob",
+          owner_pubkey_hex: bob_pk_hex,
+          amount: 45L,
+        },
+      ],
+      fee: 5L,
+      base_gas: 5L,
+      step_gas_charges: [],
+      extra_undeclared_write: None,
+      require_absent_keys: [],
+      blind_write_key: None,
+      blind_write_value: None,
+      read_range_prefix: None,
+      read_rolling_root: false,
+      require_state_suite_check: false,
+    },
+  )
+  let undecl_u = @agentic_crypto_execution.make_utxo_raw_tx(
+    "u-undecl",
+    1,
+    utxo_ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "ak0",
+    alice_seed,
+    10L,
+    2L,
+    {
+      inputs: ["u0"],
+      outputs: [
+        {
+          utxo_id: "u1",
+          owner: "bob",
+          owner_pubkey_hex: bob_pk_hex,
+          amount: 45L,
+        },
+      ],
+      fee: 5L,
+      base_gas: 3L,
+      step_gas_charges: [],
+      extra_undeclared_write: Some("utxo:sneaky"),
+      require_absent_keys: [],
+      blind_write_key: None,
+      blind_write_value: None,
+      read_range_prefix: None,
+      read_rolling_root: false,
+      require_state_suite_check: false,
+    },
+  )
+  let checked_u = @agentic_crypto_execution.public_precheck_batch(
+    [base_oog_u, undecl_u],
+    utxo_ctx,
+  ).unwrap()
+  let u_ref = @agentic_crypto_execution.serial_reference_fold(
+    @agentic_crypto_execution.UtxoProfile::new(),
+    utxo_ctx,
+    utxo_parent,
+    checked_u,
+  )
+  assert_true(u_ref.accepted)
+  assert_eq(
+    u_ref.receipts[0].outcome,
+    @agentic_crypto_execution.ProtocolOutcome::OutOfGas,
+  )
+  assert_eq(u_ref.receipts[0].gas_charged, 2L)
+  assert_eq(
+    u_ref.receipts[1].outcome,
+    @agentic_crypto_execution.ProtocolOutcome::UndeclaredWrite,
+  )
+  assert_eq(u_ref.state_root, utxo_parent.state_root())
 }

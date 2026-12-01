@@ -152,6 +152,24 @@ pub fn TenantLeaseBroker::open(
       ),
     )
   }
+  if db_path.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_BROKER_PATH",
+        "lease broker db_path must not be empty",
+      ),
+    )
+  }
+  if @ramdisk.is_symlink(db_path) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SYMLINK_ESCAPE_DENIED",
+        "lease broker db_path must not be a symlink: " + db_path,
+      ),
+    )
+  }
   let parent = @ramdisk.parent_dir(db_path)
   if parent.length() > 0 && parent != "." {
     match @ramdisk.mkdir_p(parent, mode=0o700) {
@@ -162,6 +180,13 @@ pub fn TenantLeaseBroker::open(
   let db = match @ramdisk.sql_open(db_path, read_only=false) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(d) => d
+  }
+  let canon_db_path = match @ramdisk.canonicalize_path(db_path) {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(p) => p
   }
   match configure_durable_wal_db(db) {
     Err(e) => {
@@ -239,7 +264,7 @@ pub fn TenantLeaseBroker::open(
   }
   let broker : TenantLeaseBroker = {
     db,
-    db_path,
+    db_path: canon_db_path,
     instance_id_hex,
     tenant_id,
     boot_id,
@@ -263,6 +288,12 @@ pub fn TenantLeaseBroker::close(self : TenantLeaseBroker) -> Unit {
 }
 
 ///|
+/// Read-only canonical filesystem path of this tenant lease broker's SQLite DB (`N-1`).
+pub fn TenantLeaseBroker::db_path(self : TenantLeaseBroker) -> String {
+  self.db_path
+}
+
+///|
 pub fn TenantLeaseBroker::current_revocation_epoch(
   self : TenantLeaseBroker,
 ) -> Int64 {
@@ -272,6 +303,7 @@ pub fn TenantLeaseBroker::current_revocation_epoch(
 ///|
 /// Reloads authoritative `revocation_epoch` and `revoked_entities` directly
 /// from SQLite so concurrent/restarted revocations are always visible.
+/// Fails closed with `STORAGE_ERROR` on any unexpected SQLite `step()` code (`Note 10`).
 fn TenantLeaseBroker::refresh_revocation_state(
   self : TenantLeaseBroker,
 ) -> Result[Unit, TenantStoreError] {
@@ -279,8 +311,18 @@ fn TenantLeaseBroker::refresh_revocation_state(
     self.db.prepare("SELECT val FROM broker_meta WHERE key = 'revocation_epoch';") {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      if st.step() == @ramdisk.SQLITE_ROW {
-        self.revocation_epoch = parse_i64_or_zero(st.col_text(0))
+      let row_res = step_row_or_done(
+        self.db,
+        st,
+        "refresh_revocation_epoch",
+      )
+      match row_res {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(true) => self.revocation_epoch = parse_i64_or_zero(st.col_text(0))
+        Ok(false) => ()
       }
       st.finalize()
     }
@@ -288,13 +330,28 @@ fn TenantLeaseBroker::refresh_revocation_state(
   match self.db.prepare("SELECT kind, id FROM revoked_entities;") {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
-        let kind = st.col_text(0)
-        let id = st.col_text(1)
-        if kind == "cert" {
-          self.revoked_certs.set(id, true)
-        } else if kind == "session" {
-          self.revoked_sessions.set(id, true)
+      while true {
+        let rc = st.step()
+        if rc == @ramdisk.SQLITE_ROW {
+          let kind = st.col_text(0)
+          let id = st.col_text(1)
+          if kind == "cert" {
+            self.revoked_certs.set(id, true)
+          } else if kind == "session" {
+            self.revoked_sessions.set(id, true)
+          }
+        } else if rc == @ramdisk.SQLITE_DONE {
+          break
+        } else {
+          st.finalize()
+          return Err(
+            ts_err(
+              @contracts.RuntimeUnavailable,
+              "STORAGE_ERROR",
+              "refresh_revoked_entities step failed (\{rc}): " +
+              self.db.errmsg(),
+            ),
+          )
         }
       }
       st.finalize()
@@ -341,20 +398,21 @@ pub fn TenantLeaseBroker::get_session_fence(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if st.step() == @ramdisk.SQLITE_ROW {
-    Ok(
-      Some({
-        session_id: st.col_text(0),
-        tenant_id: st.col_text(1),
-        workspace_id: st.col_text(2),
-        lifecycle_epoch: st.col_int64(3),
-        pending_compaction: st.col_int64(4) != 0L,
-        closed: st.col_int64(5) != 0L,
-        last_checkpoint_digest: st.col_text(6),
-      }),
-    )
-  } else {
-    Ok(None)
+  match step_row_or_done(self.db, st, "get_session_fence") {
+    Err(e) => Err(e)
+    Ok(true) =>
+      Ok(
+        Some({
+          session_id: st.col_text(0),
+          tenant_id: st.col_text(1),
+          workspace_id: st.col_text(2),
+          lifecycle_epoch: st.col_int64(3),
+          pending_compaction: st.col_int64(4) != 0L,
+          closed: st.col_int64(5) != 0L,
+          last_checkpoint_digest: st.col_text(6),
+        }),
+      )
+    Ok(false) => Ok(None)
   }
 }
 
@@ -617,26 +675,31 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
         }
         Ok(_) => ()
       }
-      let res : RecallDeliveryRecord? = if st.step() == @ramdisk.SQLITE_ROW {
-        Some({
-          delivery_id: st.col_text(0),
-          tenant_id: st.col_text(1),
-          workspace_id: st.col_text(2),
-          launch_id: st.col_text(3),
-          session_id: st.col_text(4),
-          leaf_cert_sha256: st.col_text(5),
-          leaf_spki_sha256: st.col_text(6),
-          packet_digest_hex: st.col_text(7),
-          authority_revision: st.col_int64(8),
-          lifecycle_epoch: st.col_int64(9),
-          status: st.col_text(10),
-        })
-      } else {
-        None
+      let res : Result[RecallDeliveryRecord?, TenantStoreError] = match
+        step_row_or_done(self.db, st, "load_delivery") {
+        Err(e) => Err(e)
+        Ok(true) =>
+          Ok(
+            Some({
+              delivery_id: st.col_text(0),
+              tenant_id: st.col_text(1),
+              workspace_id: st.col_text(2),
+              launch_id: st.col_text(3),
+              session_id: st.col_text(4),
+              leaf_cert_sha256: st.col_text(5),
+              leaf_spki_sha256: st.col_text(6),
+              packet_digest_hex: st.col_text(7),
+              authority_revision: st.col_int64(8),
+              lifecycle_epoch: st.col_int64(9),
+              status: st.col_text(10),
+            }),
+          )
+        Ok(false) => Ok(None)
       }
       st.finalize()
       match res {
-        None =>
+        Err(e) => return Err(e)
+        Ok(None) =>
           return Err(
             ts_err(
               @contracts.LeaseFreshnessDenied,
@@ -644,7 +707,7 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
               "recall delivery not found",
             ),
           )
-        Some(r) => r
+        Ok(Some(r)) => r
       }
     }
   }
@@ -942,42 +1005,46 @@ pub fn TenantLeaseBroker::verify_lease(
         }
         Ok(_) => ()
       }
-      let loaded : TenantFreshnessLeaseRecord? = if st.step() ==
-        @ramdisk.SQLITE_ROW {
-        Some({
-          lease_id: st.col_text(0),
-          instance_id_hex: st.col_text(1),
-          tenant_id: st.col_text(2),
-          workspace_id: st.col_text(3),
-          launch_id: st.col_text(4),
-          session_id: st.col_text(5),
-          leaf_cert_sha256: st.col_text(6),
-          leaf_spki_sha256: st.col_text(7),
-          boot_id: st.col_text(8),
-          policy_version: st.col_text(9),
-          authority_revision: st.col_int64(10),
-          recall_delivery_id: st.col_text(11),
-          packet_digest_hex: st.col_text(12),
-          lifecycle_epoch: st.col_int64(13),
-          revocation_epoch: st.col_int64(14),
-          issued_ms: st.col_int64(15),
-          effective_ttl_ms: st.col_int64(16),
-          cert_not_after_ms: st.col_int64(17),
-          issued_turns: st.col_int64(18),
-          max_turns: st.col_int64(19),
-          issued_tokens: st.col_int64(20),
-          max_tokens: st.col_int64(21),
-          high_water_time_ms: st.col_int64(22),
-          high_water_turns: st.col_int64(23),
-          high_water_tokens: st.col_int64(24),
-          revoked: st.col_int64(25) != 0L,
-        })
-      } else {
-        None
+      let loaded : Result[TenantFreshnessLeaseRecord?, TenantStoreError] = match
+        step_row_or_done(self.db, st, "verify_lease_lookup") {
+        Err(e) => Err(e)
+        Ok(true) =>
+          Ok(
+            Some({
+              lease_id: st.col_text(0),
+              instance_id_hex: st.col_text(1),
+              tenant_id: st.col_text(2),
+              workspace_id: st.col_text(3),
+              launch_id: st.col_text(4),
+              session_id: st.col_text(5),
+              leaf_cert_sha256: st.col_text(6),
+              leaf_spki_sha256: st.col_text(7),
+              boot_id: st.col_text(8),
+              policy_version: st.col_text(9),
+              authority_revision: st.col_int64(10),
+              recall_delivery_id: st.col_text(11),
+              packet_digest_hex: st.col_text(12),
+              lifecycle_epoch: st.col_int64(13),
+              revocation_epoch: st.col_int64(14),
+              issued_ms: st.col_int64(15),
+              effective_ttl_ms: st.col_int64(16),
+              cert_not_after_ms: st.col_int64(17),
+              issued_turns: st.col_int64(18),
+              max_turns: st.col_int64(19),
+              issued_tokens: st.col_int64(20),
+              max_tokens: st.col_int64(21),
+              high_water_time_ms: st.col_int64(22),
+              high_water_turns: st.col_int64(23),
+              high_water_tokens: st.col_int64(24),
+              revoked: st.col_int64(25) != 0L,
+            }),
+          )
+        Ok(false) => Ok(None)
       }
       st.finalize()
       match loaded {
-        None =>
+        Err(e) => return Err(e)
+        Ok(None) =>
           return Err(
             ts_err(
               @contracts.LeaseFreshnessDenied,
@@ -985,7 +1052,7 @@ pub fn TenantLeaseBroker::verify_lease(
               "freshness lease not found in tenant broker",
             ),
           )
-        Some(r) => r
+        Ok(Some(r)) => r
       }
     }
   }

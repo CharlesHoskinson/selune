@@ -1,13 +1,13 @@
 ///|
-/// Live CLI tests for `mars1 prove-receipt` and `mars1 verify-proof-receipt`
-/// (`RB-30` & `SOL-V030-02`).
+/// Live CLI tests for `mars1 derive-proof-policy`, `mars1 prove-receipt`, and
+/// `mars1 verify-proof-receipt` (`SOL-V030-02` & `RB-30`).
 
 ///|
-fn locate_proofs_crypto_dir() -> String? {
+fn locate_repo_subdir(rel : String) -> String? {
   let candidates : Array[String] = [
-    "../../proofs/crypto",
-    "proofs/crypto",
-    "../proofs/crypto",
+    "../../" + rel,
+    rel,
+    "../" + rel,
   ]
   for c in candidates {
     let is_d = @fs.is_dir(c) catch { _ => false }
@@ -19,8 +19,8 @@ fn locate_proofs_crypto_dir() -> String? {
 }
 
 ///|
-test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
-  let pkg_dir = match locate_proofs_crypto_dir() {
+test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_policy" {
+  let pkg_dir = match locate_repo_subdir("proofs/crypto") {
     Some(d) => d
     None => fail("could not locate proofs/crypto package directory")
   }
@@ -37,10 +37,28 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
   let mi_rec_path = tmp + "/machine_int.receipt.json"
   let mi_pol_path = tmp + "/machine_int.policy.json"
 
+  // Verifier independently derives BOTH policies BEFORE running SMT proving!
+  let (dp_def_rc, dp_def_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude", "default",
+    "--output", def_pol_path,
+  ])
+  if dp_def_rc != 0 || !dp_def_out.contains("\"derived_independently\":true") {
+    cleanup()
+    fail("derive-proof-policy (default) failed: rc=" + dp_def_rc.to_string() + " out=" + dp_def_out)
+  }
+  let (dp_mi_rc, dp_mi_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude",
+    "machine-int", "--output", mi_pol_path,
+  ])
+  if dp_mi_rc != 0 || !dp_mi_out.contains("\"derived_independently\":true") {
+    cleanup()
+    fail("derive-proof-policy (machine-int) failed: rc=" + dp_mi_rc.to_string() + " out=" + dp_mi_out)
+  }
+
   // 1. Live `prove-receipt` under default-unbounded prelude
   let (def_rc, def_out) = exec_mars_inproc([
     "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "default",
-    "--output", def_rec_path, "--policy-out", def_pol_path,
+    "--output", def_rec_path,
   ])
   if def_rc != 0 {
     cleanup()
@@ -55,6 +73,8 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
   }
   assert_eq(def_rec.prelude, @receipts.DefaultUnbounded)
   assert_eq(def_rec.goals.length(), 15)
+  assert_eq(def_rec.summary.valid, 15)
+  assert_eq(def_rec.summary.failed, 0)
   assert_true(def_rec.whyml_digest.length() == 64)
   assert_true(def_rec.prelude_digest.length() == 64)
   assert_true(def_rec.candidate_digest.length() == 64)
@@ -66,7 +86,6 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
     assert_true(g.assumptions.is_empty())
   }
 
-  // Validate real default-unbounded receipt against default-unbounded policy
   let (vdef_rc, vdef_out) = exec_mars_inproc([
     "mars1", "verify-proof-receipt", "--receipt", def_rec_path, "--policy",
     def_pol_path,
@@ -79,7 +98,7 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
   // 2. Live `prove-receipt` under machine-int prelude
   let (mi_rc, mi_out) = exec_mars_inproc([
     "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "machine-int",
-    "--output", mi_rec_path, "--policy-out", mi_pol_path,
+    "--output", mi_rec_path,
   ])
   if mi_rc != 0 {
     cleanup()
@@ -94,15 +113,18 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
   }
   assert_eq(mi_rec.prelude, @receipts.MachineInt)
   assert_eq(mi_rec.goals.length(), 15)
+  assert_eq(mi_rec.summary.valid, 15)
+  assert_eq(mi_rec.summary.failed, 0)
   assert_true(mi_rec.prelude_digest != def_rec.prelude_digest)
   assert_eq(mi_rec.whyml_digest, def_rec.whyml_digest)
 
-  // Validate real machine-int receipt against machine-int policy
   let (vmi_rc, vmi_out) = exec_mars_inproc([
     "mars1", "verify-proof-receipt", "--receipt", mi_rec_path, "--policy",
     mi_pol_path,
   ])
-  if vmi_rc != 0 || !vmi_out.contains("\"ok\":true") || !vmi_out.contains("\"proved_goal_count\":15") {
+  if vmi_rc != 0 ||
+    !vmi_out.contains("\"ok\":true") ||
+    !vmi_out.contains("\"proved_goal_count\":15") {
     cleanup()
     fail("expected machine-int receipt verification pass, got rc=" + vmi_rc.to_string() + " out=" + vmi_out)
   }
@@ -119,7 +141,32 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
     fail("expected default receipt rejected by machine-int policy, got rc=" + cross_rc.to_string() + " out=" + cross_out)
   }
 
-  // 4. Negative control: policy expecting one additional goal ID missing from receipt -> REJECTED
+  // 4. Negative control: summary count mismatch (summary.valid=63 vs 15 goals) -> REJECTED
+  let fake_sum_rec : @receipts.ProofReceipt = {
+    ..mi_rec,
+    summary: { valid: 63, failed: 0 },
+  }
+  let fake_sum_path = tmp + "/fake_sum.receipt.json"
+  ignore(
+    write_text_checked(
+      fake_sum_path,
+      pr_receipt_to_json({
+        receipt: fake_sum_rec,
+        prove_exit_code: 0,
+        raw_log: "",
+      }),
+    ),
+  )
+  let (fsum_rc, fsum_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", fake_sum_path, "--policy",
+    mi_pol_path,
+  ])
+  if fsum_rc == 0 || !fsum_out.contains("\"GoalSummaryCountMismatch\"") {
+    cleanup()
+    fail("expected GoalSummaryCountMismatch rejection, got rc=" + fsum_rc.to_string() + " out=" + fsum_out)
+  }
+
+  // 5. Negative control: policy expecting one additional goal ID missing from receipt -> REJECTED
   let mi_pol_txt = @fs.read_file_to_string(mi_pol_path) catch { _ => "" }
   let (pol_pkg, mi_pol_struct) = match pr_parse_policy_json(mi_pol_txt) {
     Ok(x) => x
@@ -135,7 +182,12 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
     expected_goal_ids: extra_gids,
   }
   let stricter_pol_path = tmp + "/stricter.policy.json"
-  ignore(write_text_checked(stricter_pol_path, pr_policy_to_json(pol_pkg, stricter_pol)))
+  ignore(
+    write_text_checked(
+      stricter_pol_path,
+      pr_policy_to_json(pol_pkg, stricter_pol),
+    ),
+  )
   let (miss_rc, miss_out) = exec_mars_inproc([
     "mars1", "verify-proof-receipt", "--receipt", mi_rec_path, "--policy",
     stricter_pol_path,
@@ -145,91 +197,304 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_and_rejections" {
     fail("expected missing goal ID rejection, got rc=" + miss_rc.to_string() + " out=" + miss_out)
   }
 
-  // 5. SOL-V030-02 CLI check: caller importing real `widening_adc_limb26` contract digest
-  //    from `mi_rec` passes with independent `--dep-policy`, fails with mismatched
-  //    contract digest, and fails when `--dep-policy` is omitted.
-  let real_adc_cd = mi_rec.goals[0].contract_digest
-  let caller_good : @receipts.ProofReceipt = {
-    ..mi_rec,
-    package_name: "acme/consumer",
-    dependencies: [mi_rec.package_name],
-    imported_contracts: [
-      {
-        package_name: mi_rec.package_name,
-        symbol: mi_rec.goals[0].symbol,
-        contract_digest: real_adc_cd,
-        receipt_digest: mi_rec.canonical_digest(),
-        expected_goal_ids: [mi_rec.goals[0].goal_id],
-      },
-    ],
-  }
-  let caller_good_path = tmp + "/caller_good.receipt.json"
-  let caller_pol_path = tmp + "/caller.policy.json"
-  let caller_out : LiveProofReceiptOutput = {
-    receipt: caller_good,
-    prove_exit_code: 0,
-    summary_valid: 15,
-    summary_failed: 0,
-    known_unbounded_prelude_digest: def_rec.prelude_digest,
-    raw_log: "",
-  }
-  ignore(write_text_checked(caller_good_path, pr_receipt_to_json(caller_out)))
-  ignore(write_text_checked(caller_pol_path, pr_policy_to_json(caller_good.package_name, mi_pol_struct)))
+  cleanup()
+}
 
-  // 5a. Passes with independently pinned `--dep-policy`
-  let (dep_ok_rc, dep_ok_out) = exec_mars_inproc([
-    "mars1", "verify-proof-receipt", "--receipt", caller_good_path, "--policy",
-    caller_pol_path, "--dep-receipt", mi_rec_path, "--dep-policy", mi_pol_path,
-  ])
-  if dep_ok_rc != 0 || !dep_ok_out.contains("\"ok\":true") {
-    cleanup()
-    fail("expected consumer with independent dep-policy to pass, got rc=" + dep_ok_rc.to_string() + " out=" + dep_ok_out)
+///|
+test "sol_v030_02_live_libs_ramdisk_proofs_33_default_and_63_machine_int_positive_goals" {
+  let pkg_dir = match locate_repo_subdir("libs/ramdisk/proofs") {
+    Some(d) => d
+    None => fail("could not locate libs/ramdisk/proofs package directory")
+  }
+  let tmp = match host_mkdtemp("mars-rd-proofs-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
   }
 
-  // 5b. Missing `--dep-policy` -> REJECTED (`MissingDependencyPolicy`)
-  let (nodep_rc, nodep_out) = exec_mars_inproc([
-    "mars1", "verify-proof-receipt", "--receipt", caller_good_path, "--policy",
-    caller_pol_path, "--dep-receipt", mi_rec_path,
+  let def_rec_path = tmp + "/rd_default.receipt.json"
+  let def_pol_path = tmp + "/rd_default.policy.json"
+  let mi_rec_path = tmp + "/rd_mi.receipt.json"
+  let mi_pol_path = tmp + "/rd_mi.policy.json"
+
+  // Independently derive policies (NO SMT solving, NO reading of output receipt)
+  let (dp_def_rc, dp_def_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude", "default",
+    "--output", def_pol_path,
   ])
-  if nodep_rc == 0 || !nodep_out.contains("\"MissingDependencyPolicy\"") {
+  if dp_def_rc != 0 {
     cleanup()
-    fail("expected missing dep-policy rejection, got rc=" + nodep_rc.to_string() + " out=" + nodep_out)
+    fail("ramdisk derive-proof-policy default failed: " + dp_def_out)
+  }
+  let (dp_mi_rc, dp_mi_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude",
+    "machine-int", "--output", mi_pol_path,
+  ])
+  if dp_mi_rc != 0 {
+    cleanup()
+    fail("ramdisk derive-proof-policy machine-int failed: " + dp_mi_out)
   }
 
-  // 5c. Proved same-name symbol with DIFFERENT contract_digest -> REJECTED (`ContractDigestMismatch`)
-  let caller_bad_cd : @receipts.ProofReceipt = {
-    ..caller_good,
-    imported_contracts: [
-      {
-        package_name: mi_rec.package_name,
-        symbol: mi_rec.goals[0].symbol,
-        contract_digest: "0000000000000000000000000000000000000000000000000000000000000000",
-        receipt_digest: mi_rec.canonical_digest(),
-        expected_goal_ids: [mi_rec.goals[0].goal_id],
-      },
-    ],
-  }
-  let caller_bad_path = tmp + "/caller_bad_cd.receipt.json"
-  ignore(
-    write_text_checked(
-      caller_bad_path,
-      pr_receipt_to_json({ ..caller_out, receipt: caller_bad_cd }),
-    ),
-  )
-  let (badcd_rc, badcd_out) = exec_mars_inproc([
-    "mars1", "verify-proof-receipt", "--receipt", caller_bad_path, "--policy",
-    caller_pol_path, "--dep-receipt", mi_rec_path, "--dep-policy", mi_pol_path,
+  // 1. Default prelude: 33 positive goals == summary.valid == 33
+  let (def_rc, def_out) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "default",
+    "--output", def_rec_path,
   ])
-  if badcd_rc == 0 || !badcd_out.contains("\"ContractDigestMismatch\"") {
+  if def_rc != 0 {
     cleanup()
-    fail("expected ContractDigestMismatch rejection, got rc=" + badcd_rc.to_string() + " out=" + badcd_out)
+    fail("ramdisk default prove-receipt failed: " + def_out)
+  }
+  let def_rec = match pr_parse_receipt_json(def_out) {
+    Ok(r) => r
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(def_rec.summary.valid, 33)
+  assert_eq(def_rec.summary.failed, 0)
+  assert_eq(def_rec.goals.length(), 33)
+  let (vdef_rc, vdef_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", def_rec_path, "--policy",
+    def_pol_path,
+  ])
+  if vdef_rc != 0 ||
+    !vdef_out.contains("\"ok\":true") ||
+    !vdef_out.contains("\"proved_goal_count\":33") {
+    cleanup()
+    fail("ramdisk default verify failed: rc=" + vdef_rc.to_string() + " out=" + vdef_out)
+  }
+
+  // 2. Machine-int prelude: 63 exact positive goals == summary.valid == 63
+  let (mi_rc, mi_out) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "machine-int",
+    "--output", mi_rec_path,
+  ])
+  if mi_rc != 0 {
+    cleanup()
+    fail("ramdisk machine-int prove-receipt failed: " + mi_out)
+  }
+  let mi_rec = match pr_parse_receipt_json(mi_out) {
+    Ok(r) => r
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(mi_rec.summary.valid, 63)
+  assert_eq(mi_rec.summary.failed, 0)
+  assert_eq(mi_rec.goals.length(), 63)
+  let mut split_count = 0
+  for g in mi_rec.goals {
+    assert_eq(g.verdict, @receipts.Proved)
+    assert_true(g.contract_digest.length() == 64)
+    if g.goal_id.has_prefix("supersede_chain_path_strict'vc.0.") {
+      assert_eq(g.symbol, "supersede_chain_path_strict")
+      split_count = split_count + 1
+    }
+  }
+  assert_eq(split_count, 31)
+
+  let (vmi_rc, vmi_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", mi_rec_path, "--policy",
+    mi_pol_path,
+  ])
+  if vmi_rc != 0 ||
+    !vmi_out.contains("\"ok\":true") ||
+    !vmi_out.contains("\"proved_goal_count\":63") {
+    cleanup()
+    fail("ramdisk machine-int verify failed: rc=" + vmi_rc.to_string() + " out=" + vmi_out)
   }
 
   cleanup()
 }
 
 ///|
-test "rb30_live_overflow_probe_retains_timeout_under_machine_int_and_fails_verify" {
+test "sol_v030_02_end_to_end_real_imported_contract_and_negative_controls" {
+  let tmp = match host_mkdtemp("mars-imp-e2e-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+  let dep_dir = tmp + "/dep"
+  let caller_dir = tmp + "/caller"
+  ignore(host_mkdir_p(dep_dir))
+  ignore(host_mkdir_p(caller_dir))
+  ignore(
+    write_text_checked(
+      tmp + "/moon.mod",
+      "name = \"probe/imp_e2e\"\nversion = \"0.1.0\"\n",
+    ),
+  )
+  ignore(write_text_checked(dep_dir + "/moon.pkg", "proof_enabled = true\n"))
+  ignore(
+    write_text_checked(
+      dep_dir + "/dep.mbt",
+      "pub fn clamp_nonneg(x : Int64) -> Int64 where {\n  proof_ensure: res => res >= 0L,\n} {\n  if x < 0L { 0L } else { x }\n}\n",
+    ),
+  )
+  ignore(
+    write_text_checked(
+      caller_dir + "/moon.pkg",
+      "proof_enabled = true\n\nimport {\n  \"probe/imp_e2e/dep\" @dep,\n}\n",
+    ),
+  )
+  ignore(
+    write_text_checked(
+      caller_dir + "/caller.mbt",
+      "pub fn clamp_twice(x : Int64) -> Int64 where {\n  proof_ensure: res => res >= 0L,\n} {\n  @dep.clamp_nonneg(@dep.clamp_nonneg(x))\n}\n",
+    ),
+  )
+
+  let dep_pol_path = tmp + "/dep.policy.json"
+  let caller_pol_path = tmp + "/caller.policy.json"
+  let dep_rec_path = tmp + "/dep.receipt.json"
+  let caller_rec_path = tmp + "/caller.receipt.json"
+
+  // Verifier independently derives BOTH dependency & caller policies!
+  let (dp1_rc, dp1_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", dep_dir, "--prelude",
+    "machine-int", "--output", dep_pol_path,
+  ])
+  if dp1_rc != 0 {
+    cleanup()
+    fail("dep derive-proof-policy failed: " + dp1_out)
+  }
+  let (dp2_rc, dp2_out) = exec_mars_inproc([
+    "mars1", "derive-proof-policy", "--package", caller_dir, "--prelude",
+    "machine-int", "--output", caller_pol_path,
+  ])
+  if dp2_rc != 0 {
+    cleanup()
+    fail("caller derive-proof-policy failed: " + dp2_out)
+  }
+  let (_, caller_pol) = match pr_parse_policy_json(dp2_out) {
+    Ok(x) => x
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(caller_pol.required_dependencies, ["probe/imp_e2e/dep"])
+  assert_eq(caller_pol.required_imported_contracts.length(), 1)
+  assert_eq(caller_pol.required_imported_contracts[0].symbol, "clamp_nonneg")
+
+  // Run live `prove-receipt` on `dep` and `caller`
+  let (pr1_rc, pr1_out) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", dep_dir, "--prelude", "machine-int",
+    "--output", dep_rec_path,
+  ])
+  if pr1_rc != 0 {
+    cleanup()
+    fail("dep prove-receipt failed: " + pr1_out)
+  }
+  let (pr2_rc, pr2_out) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", caller_dir, "--prelude",
+    "machine-int", "--dep-receipt", dep_rec_path, "--output", caller_rec_path,
+  ])
+  if pr2_rc != 0 {
+    cleanup()
+    fail("caller prove-receipt failed: " + pr2_out)
+  }
+  let dep_rec = match pr_parse_receipt_json(pr1_out) {
+    Ok(r) => r
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let caller_rec = match pr_parse_receipt_json(pr2_out) {
+    Ok(r) => r
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+
+  // Verify producer emitted REAL non-empty `dependencies` + `imported_contracts`
+  assert_eq(caller_rec.dependencies, ["probe/imp_e2e/dep"])
+  assert_eq(caller_rec.imported_contracts.length(), 1)
+  assert_eq(caller_rec.imported_contracts[0].package_name, "probe/imp_e2e/dep")
+  assert_eq(caller_rec.imported_contracts[0].symbol, "clamp_nonneg")
+  assert_eq(
+    caller_rec.imported_contracts[0].contract_digest,
+    dep_rec.goals[0].contract_digest,
+  )
+  assert_eq(
+    caller_rec.imported_contracts[0].receipt_digest,
+    dep_rec.canonical_digest(),
+  )
+
+  // (a) End-to-end verification with independent policies + dep receipt PASSES!
+  let (ok_rc, ok_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", caller_rec_path, "--policy",
+    caller_pol_path, "--dep-receipt", dep_rec_path, "--dep-policy", dep_pol_path,
+  ])
+  if ok_rc != 0 || !ok_out.contains("\"ok\":true") {
+    cleanup()
+    fail("expected e2e imported-contract verification pass, got rc=" + ok_rc.to_string() + " out=" + ok_out)
+  }
+
+  // (b) Negative control: dropping dependency receipt -> REJECTED (`MissingDependencyReceipt`)
+  let (nodr_rc, nodr_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", caller_rec_path, "--policy",
+    caller_pol_path, "--dep-policy", dep_pol_path,
+  ])
+  if nodr_rc == 0 || !nodr_out.contains("\"MissingDependencyReceipt\"") {
+    cleanup()
+    fail("expected MissingDependencyReceipt when dep receipt dropped, got rc=" + nodr_rc.to_string() + " out=" + nodr_out)
+  }
+
+  // (c) Negative control: dropping independent dependency policy -> REJECTED (`MissingDependencyPolicy`)
+  let (nodp_rc, nodp_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", caller_rec_path, "--policy",
+    caller_pol_path, "--dep-receipt", dep_rec_path,
+  ])
+  if nodp_rc == 0 || !nodp_out.contains("\"MissingDependencyPolicy\"") {
+    cleanup()
+    fail("expected MissingDependencyPolicy when dep policy dropped, got rc=" + nodp_rc.to_string() + " out=" + nodp_out)
+  }
+
+  // (d) Negative control: mutating imported contract digest -> REJECTED (`ImportedContractMismatch`)
+  let bad_imp : @receipts.ImportedContractRef = {
+    ..caller_rec.imported_contracts[0],
+    contract_digest: "0000000000000000000000000000000000000000000000000000000000000000",
+  }
+  let mut_caller : @receipts.ProofReceipt = {
+    ..caller_rec,
+    imported_contracts: [bad_imp],
+  }
+  let mut_caller_path = tmp + "/caller_mut.receipt.json"
+  ignore(
+    write_text_checked(
+      mut_caller_path,
+      pr_receipt_to_json({
+        receipt: mut_caller,
+        prove_exit_code: 0,
+        raw_log: "",
+      }),
+    ),
+  )
+  let (mut_rc, mut_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", mut_caller_path, "--policy",
+    caller_pol_path, "--dep-receipt", dep_rec_path, "--dep-policy", dep_pol_path,
+  ])
+  if mut_rc == 0 ||
+    !mut_out.contains("\"ImportedContractMismatch\"") ||
+    !mut_out.contains("\"ContractDigestMismatch\"") {
+    cleanup()
+    fail("expected ImportedContractMismatch on mutated contract digest, got rc=" + mut_rc.to_string() + " out=" + mut_out)
+  }
+
+  cleanup()
+}
+
+///|
+test "rb30_live_overflow_probe_emits_3_leaf_goals_and_retains_timeout" {
   let tmp = match host_mkdtemp("mars-rb30-ov-") {
     Some(d) => d
     None => fail("failed to create temp dir")
@@ -237,7 +502,12 @@ test "rb30_live_overflow_probe_retains_timeout_under_machine_int_and_fails_verif
   fn cleanup() -> Unit {
     host_rm_rf(tmp)
   }
-  ignore(write_text_checked(tmp + "/moon.mod", "name = \"probe/ov_cli\"\nversion = \"0.1.0\"\n"))
+  ignore(
+    write_text_checked(
+      tmp + "/moon.mod",
+      "name = \"probe/ov_cli\"\nversion = \"0.1.0\"\n",
+    ),
+  )
   ignore(write_text_checked(tmp + "/moon.pkg", "proof_enabled = true\n"))
   ignore(
     write_text_checked(
@@ -262,16 +532,30 @@ test "rb30_live_overflow_probe_retains_timeout_under_machine_int_and_fails_verif
       fail(e)
     }
   }
-  assert_eq(rec.goals.length(), 1)
-  assert_eq(rec.goals[0].symbol, "unchecked_inc")
-  assert_eq(rec.goals[0].goal_id, "unchecked_inc'vc")
-  assert_eq(rec.goals[0].verdict, @receipts.Timeout)
+  // Exact Why3 split leaf goals: 2 valid + 1 timeout == 3 leaf goals
+  assert_eq(rec.summary.valid, 2)
+  assert_eq(rec.summary.failed, 1)
+  assert_eq(rec.goals.length(), 3)
+  let mut timeout_cnt = 0
+  let mut proved_cnt = 0
+  for g in rec.goals {
+    assert_eq(g.symbol, "unchecked_inc")
+    if g.verdict == @receipts.Timeout {
+      timeout_cnt = timeout_cnt + 1
+    } else if g.verdict == @receipts.Proved {
+      proved_cnt = proved_cnt + 1
+    }
+  }
+  assert_eq(proved_cnt, 2)
+  assert_eq(timeout_cnt, 1)
 
   let (v_rc, v_out) = exec_mars_inproc([
     "mars1", "verify-proof-receipt", "--receipt", mi_rec_path, "--policy",
     mi_pol_path,
   ])
-  if v_rc == 0 || !v_out.contains("\"NonProvedVerdict\"") || !v_out.contains("\"timeout\"") {
+  if v_rc == 0 ||
+    !v_out.contains("\"NonProvedVerdict\"") ||
+    !v_out.contains("\"timeout\"") {
     cleanup()
     fail("expected verify-proof-receipt to reject and retain timeout, got rc=" + v_rc.to_string() + " out=" + v_out)
   }

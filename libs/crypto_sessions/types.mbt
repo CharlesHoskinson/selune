@@ -1,14 +1,23 @@
 ///|
-/// Core types, cryptographic key configs, opaque custody credentials, step bindings,
-/// declarative phase/guard rule table, framed write-ahead durable journal snapshots,
-/// and error mappings for `libs/crypto_sessions/`.
-/// Covers `SCR-037`, `sign.bind`, `sign.recover`, and `pilot.*`.
+/// Core types, validated opaque cryptographic key configs, opaque custody credentials,
+/// RFC 9591 FROST 2-nonce commitment & share messages, declarative phase/guard rule table,
+/// hash-chained restart-durable `DurableJournalStore`, and error mappings for `libs/crypto_sessions/`.
+/// Covers `SCR-037`, `sign.bind`, `sign.recover`, `pilot.*`, and `RB-22`.
 
 ///|
-pub const CRYPTO_SESSIONS_VERSION : Int32 = 2
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 3
 
 ///|
 pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
+
+///|
+let g_store_lineage_counter : Ref[Int64] = { val: 0L, }
+
+///|
+fn next_lineage_counter() -> Int64 {
+  g_store_lineage_counter.val = g_store_lineage_counter.val + 1L
+  g_store_lineage_counter.val
+}
 
 ///|
 #derive(Eq, Debug)
@@ -46,15 +55,16 @@ pub(all) struct ParticipantPublicKey {
 }
 
 ///|
-/// Validated t-of-n group key configuration binding the group Ed25519 public key `Y`,
+/// Validated opaque t-of-n group key configuration binding the group Ed25519 public key `Y`,
 /// the coordinator Ed25519 transport authentication key, and every participant's
 /// transport identity public key and threshold verifying share `Y_i`.
+/// All fields are `priv` so callers MUST construct via validated `GroupKeyConfig::new`.
 #derive(Eq, Debug)
-pub(all) struct GroupKeyConfig {
-  threshold : Int32
-  group_public_key : Bytes
-  coordinator_public_key : Bytes
-  participants : Array[ParticipantPublicKey]
+pub struct GroupKeyConfig {
+  priv threshold : Int32
+  priv group_public_key : Bytes
+  priv coordinator_public_key : Bytes
+  priv participants : Array[ParticipantPublicKey]
 }
 
 ///|
@@ -82,6 +92,28 @@ pub fn GroupKeyConfig::new(
   }
   verify_threshold_group_keys(threshold, group_public_key, sorted)
   { threshold, group_public_key, coordinator_public_key, participants: sorted, }
+}
+
+///|
+pub fn GroupKeyConfig::threshold(self : GroupKeyConfig) -> Int32 {
+  self.threshold
+}
+
+///|
+pub fn GroupKeyConfig::group_public_key(self : GroupKeyConfig) -> Bytes {
+  self.group_public_key
+}
+
+///|
+pub fn GroupKeyConfig::coordinator_public_key(self : GroupKeyConfig) -> Bytes {
+  self.coordinator_public_key
+}
+
+///|
+pub fn GroupKeyConfig::participants(
+  self : GroupKeyConfig,
+) -> Array[ParticipantPublicKey] {
+  self.participants.copy()
 }
 
 ///|
@@ -128,11 +160,12 @@ pub fn GroupKeyConfig::subset(
 }
 
 ///|
-/// Opaque coordinator transport identity credentials (private seed never exported in snapshots).
+/// Strictly encapsulated coordinator transport identity credentials (`priv` fields;
+/// private seed is never readable outside this package and never exported in snapshots).
 pub struct CoordinatorCredentials {
-  coordinator_id : String
-  identity_seed : Bytes
-  identity_public_key : Bytes
+  priv coordinator_id : String
+  priv identity_seed : Bytes
+  priv identity_public_key : Bytes
 }
 
 ///|
@@ -162,18 +195,19 @@ pub fn CoordinatorCredentials::public_key(
 }
 
 ///|
-/// Opaque participant key-custody credentials holding private Ed25519 identity seed,
-/// nonce derivation seed, and threshold secret share `x_i`. Never serialized into journal snapshots.
+/// Strictly encapsulated participant key-custody credentials (`priv` fields;
+/// `identity_seed`, `nonce_secret_seed`, and `secret_share` are unreadable outside
+/// this package and never serialized into durable journal snapshots).
 pub struct ParticipantCredentials {
-  signer_id : String
-  participant_index : Int32
-  key_id : String
-  key_epoch : Int64
-  identity_seed : Bytes
-  identity_public_key : Bytes
-  nonce_secret_seed : Bytes
-  secret_share : Bytes
-  verifying_share : Bytes
+  priv signer_id : String
+  priv participant_index : Int32
+  priv key_id : String
+  priv key_epoch : Int64
+  priv identity_seed : Bytes
+  priv identity_public_key : Bytes
+  priv nonce_secret_seed : Bytes
+  priv secret_share : Bytes
+  priv verifying_share : Bytes
 }
 
 ///|
@@ -282,8 +316,8 @@ pub(all) enum DropoutPolicy {
 /// Profile recovery policy (`SCR-037`, `sign.recover`, `pilot.recover`).
 #derive(Eq, Debug)
 pub(all) enum RecoveryPolicy {
-  /// Write-ahead durable journal recovery with monotonic high-water rollback
-  /// protection and zero retained volatile handles.
+  /// Write-ahead durable journal recovery with hash-chained monotonic high-water
+  /// rollback protection and zero retained volatile handles.
   DurableJournalOnly
 }
 
@@ -392,48 +426,54 @@ pub(all) struct SigningContext {
 }
 
 ///|
+/// RFC 9591 FROST Round 1 hiding + binding commitment pair `(D_i = [d_i]B, E_i = [e_i]B)`.
 #derive(Eq, Debug)
 pub(all) struct ParticipantCommitment {
   signer_id : String
   participant_index : Int32
   commitment : String
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
 }
 
 ///|
-/// Round 1 commitment disclosure carrying the real Ed25519 point `R_i = [k_i]B`
+/// Round 1 commitment disclosure carrying the RFC 9591 FROST pair `(D_i, E_i)`
 /// and a per-participant Ed25519 transport signature verified by the coordinator.
 #derive(Eq, Debug)
 pub(all) struct CommitmentMessage {
   profile_name : String
   message_digest : @ct.Digest32
   binding : StepBinding
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
   transport_signature : Bytes
 }
 
 ///|
 /// Round 2 authenticated signing package signed by the coordinator's Ed25519 identity key,
-/// binding the active commitment set and aggregate nonce point `R = sum_i R_i`.
+/// binding the active `(D_j, E_j)` commitment list and RFC 9591 group commitment `R = sum_j (D_j + [rho_j]E_j)`.
 #derive(Eq, Debug)
 pub(all) struct AuthenticatedPackage {
   context : SigningContext
   binding : StepBinding
   active_commitments : Array[ParticipantCommitment]
-  aggregate_nonce_point : Bytes
+  group_commitment_point : Bytes
   package_id : String
   coordinator_signature : Bytes
 }
 
 ///|
-/// Round 3 share receipt carrying the real FROST scalar share `s_i = (k_i + c * lambda_i * x_i) mod L`,
-/// commitment point `R_i`, and per-participant Ed25519 transport signature.
+/// Round 3 share receipt carrying the RFC 9591 FROST scalar share
+/// `s_i = (d_i + e_i * rho_i + c * lambda_i * x_i) mod L`, commitment pair `(D_i, E_i)`,
+/// binding factor `rho_i`, and per-participant Ed25519 transport signature.
 #derive(Eq, Debug)
 pub(all) struct ShareReceipt {
   signer_id : String
   package_id : String
   binding : StepBinding
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
+  binding_factor : Bytes
   share_scalar : Bytes
   share_ref : String
   share_digest : @ct.Digest32
@@ -448,8 +488,8 @@ pub(all) struct CompletionOutcome {
 }
 
 ///|
-/// Final verifiable threshold Ed25519 signature `(R, S)` satisfying standard RFC 8032
-/// verification `[S]B == R + [SHA-512(R || Y || msg) mod L]Y`.
+/// Final verifiable RFC 9591 FROST(Ed25519, SHA-512) threshold signature `(R, S)`
+/// satisfying standard RFC 8032 verification `[S]B == R + [SHA-512(R || Y || msg) mod L]Y`.
 #derive(Eq, Debug)
 pub(all) struct ThresholdSignature {
   profile_name : String
@@ -702,7 +742,8 @@ pub(all) struct JournalEntry {
   nonce : @ct.NonceIdentity
   context : SigningContext
   commitment : String
-  commitment_point : Bytes
+  hiding_point : Bytes
+  binding_point : Bytes
   phase : NoncePhase
   accepted : AuthenticatedPackage?
   request_identity : @ct.RequestIdentity?
@@ -723,22 +764,26 @@ pub(all) struct AliasBinding {
 }
 
 ///|
-/// Framed write-ahead durable journal record: version + sequence + entry count + payload + SHA-256 checksum.
+/// Framed hash-chained durable journal record persisted write-ahead.
 #derive(Eq, Debug)
 pub(all) struct FramedJournalRecord {
   version : Int32
+  lineage_id : @ct.Digest32
   seq : Int64
   entry_count : Int32
+  prev_checksum : @ct.Digest32
   payload_bytes : Bytes
   checksum : @ct.Digest32
+  chain_digest : @ct.Digest32
 }
 
 ///|
-/// Serializable, handle-free, secret-free durable provider journal snapshot framed with
-/// monotonic `seq`, `entry_count`, SHA-256 `checksum`, and provider Ed25519 `journal_signature`.
+/// Serializable, handle-free, secret-free durable provider journal snapshot bound to
+/// `(lineage_id, seq, prev_checksum, checksum, chain_digest)` and signed by the provider.
 #derive(Eq, Debug)
 pub(all) struct JournalSnapshot {
   version : Int32
+  lineage_id : @ct.Digest32
   seq : Int64
   entry_count : Int32
   recovery_epoch : Int32
@@ -750,30 +795,47 @@ pub(all) struct JournalSnapshot {
   aliases : Array[AliasBinding]
   policies : Array[@ct.KeyPolicy]
   entries : Array[JournalEntry]
+  prev_checksum : @ct.Digest32
   checksum : @ct.Digest32
+  chain_digest : @ct.Digest32
   journal_signature : Bytes
 }
 
 ///|
-/// Durable write-ahead journal sink tracking the monotonic high-water sequence number
-/// and latest verified frame checksum to prevent journal rollback attacks (`RB-22`).
+/// Strictly encapsulated write-ahead durable journal store tracking monotonic
+/// `(lineage_id, high_water_seq, prev_checksum, last_checksum, chain_digest)`.
+/// Supports both in-memory sinks (`new`, `with_sink`) and restart-durable atomic
+/// fsynced POSIX file persistence (`open_file` on native targets).
+/// All fields are `priv` and fault injection is package-private (`RB-22`).
 pub struct DurableJournalStore {
-  mut high_water_seq : Int64
-  mut latest_frame : FramedJournalRecord?
-  mut latest_snapshot : JournalSnapshot?
-  mut persist_count : Int32
-  mut fail_next_persist : Bool
-  persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
+  priv lineage_id : @ct.Digest32
+  priv file_path : String?
+  priv mut high_water_seq : Int64
+  priv mut prev_checksum : @ct.Digest32
+  priv mut last_checksum : @ct.Digest32
+  priv mut chain_digest : @ct.Digest32
+  priv mut latest_frame : FramedJournalRecord?
+  priv mut latest_snapshot : JournalSnapshot?
+  priv mut persist_count : Int32
+  priv persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
 }
 
 ///|
 pub fn DurableJournalStore::new() -> DurableJournalStore {
+  let ctr = next_lineage_counter()
+  let lineage_id = sha256_utf8("selune.wal.mem-lineage.v3:" + ctr.to_string())
+  let zero = @ct.Digest32::zero()
+  let genesis_chain = compute_journal_chain_digest(lineage_id, 0L, zero, zero)
   {
+    lineage_id,
+    file_path: None,
     high_water_seq: 0L,
+    prev_checksum: zero,
+    last_checksum: zero,
+    chain_digest: genesis_chain,
     latest_frame: None,
     latest_snapshot: None,
     persist_count: 0,
-    fail_next_persist: false,
     persist_hook: None,
   }
 }
@@ -782,19 +844,125 @@ pub fn DurableJournalStore::new() -> DurableJournalStore {
 pub fn DurableJournalStore::with_sink(
   persist_hook : (Bytes, Int64) -> Unit raise SessionError,
 ) -> DurableJournalStore {
+  let ctr = next_lineage_counter()
+  let lineage_id = sha256_utf8("selune.wal.sink-lineage.v3:" + ctr.to_string())
+  let zero = @ct.Digest32::zero()
+  let genesis_chain = compute_journal_chain_digest(lineage_id, 0L, zero, zero)
   {
+    lineage_id,
+    file_path: None,
     high_water_seq: 0L,
+    prev_checksum: zero,
+    last_checksum: zero,
+    chain_digest: genesis_chain,
     latest_frame: None,
     latest_snapshot: None,
     persist_count: 0,
-    fail_next_persist: false,
     persist_hook: Some(persist_hook),
   }
 }
 
 ///|
+/// Opens or creates a restart-durable, atomic fsynced POSIX file-backed journal store
+/// (native target). Reopening an existing file recovers `(lineage_id, high_water_seq,
+/// last_checksum, chain_digest, latest_frame)` from disk so older snapshots are refused
+/// across process restarts (`RB-22` probe S defense).
+pub fn DurableJournalStore::open_file(
+  path : String,
+) -> DurableJournalStore raise SessionError {
+  if path.length() == 0 {
+    raise InvalidConfig("durable journal file path must be non-empty")
+  }
+  match wal_io_read_file(path) {
+    None => {
+      let ctr = next_lineage_counter()
+      let lineage_id = sha256_utf8(
+        "selune.wal.file-lineage.v3:" + path + ":" + ctr.to_string(),
+      )
+      let zero = @ct.Digest32::zero()
+      let genesis_chain = compute_journal_chain_digest(
+        lineage_id, 0L, zero, zero,
+      )
+      let genesis_frame : FramedJournalRecord = {
+        version: CRYPTO_SESSIONS_VERSION,
+        lineage_id,
+        seq: 0L,
+        entry_count: 0,
+        prev_checksum: zero,
+        payload_bytes: Bytes::from_array([]),
+        checksum: zero,
+        chain_digest: genesis_chain,
+      }
+      let wire_bytes = encode_durable_file_record(genesis_frame)
+      wal_io_atomic_write(path, wire_bytes)
+      {
+        lineage_id,
+        file_path: Some(path),
+        high_water_seq: 0L,
+        prev_checksum: zero,
+        last_checksum: zero,
+        chain_digest: genesis_chain,
+        latest_frame: None,
+        latest_snapshot: None,
+        persist_count: 0,
+        persist_hook: None,
+      }
+    }
+    Some(raw) => {
+      let rec = decode_durable_file_record(raw)
+      let restored_frame = if rec.seq > 0L { Some(rec) } else { None }
+      {
+        lineage_id: rec.lineage_id,
+        file_path: Some(path),
+        high_water_seq: rec.seq,
+        prev_checksum: rec.prev_checksum,
+        last_checksum: rec.checksum,
+        chain_digest: rec.chain_digest,
+        latest_frame: restored_frame,
+        latest_snapshot: None,
+        persist_count: 0,
+        persist_hook: None,
+      }
+    }
+  }
+}
+
+///|
+pub fn DurableJournalStore::lineage_id(
+  self : DurableJournalStore,
+) -> @ct.Digest32 {
+  self.lineage_id
+}
+
+///|
+pub fn DurableJournalStore::is_file_backed(self : DurableJournalStore) -> Bool {
+  self.file_path is Some(_)
+}
+
+///|
 pub fn DurableJournalStore::high_water_seq(self : DurableJournalStore) -> Int64 {
   self.high_water_seq
+}
+
+///|
+pub fn DurableJournalStore::prev_checksum(
+  self : DurableJournalStore,
+) -> @ct.Digest32 {
+  self.prev_checksum
+}
+
+///|
+pub fn DurableJournalStore::last_checksum(
+  self : DurableJournalStore,
+) -> @ct.Digest32 {
+  self.last_checksum
+}
+
+///|
+pub fn DurableJournalStore::chain_digest(
+  self : DurableJournalStore,
+) -> @ct.Digest32 {
+  self.chain_digest
 }
 
 ///|
@@ -817,40 +985,44 @@ pub fn DurableJournalStore::latest_snapshot(
 }
 
 ///|
-/// Fault-injection hook for verifying write-ahead abort behavior before emitting a share.
-pub fn DurableJournalStore::inject_next_persist_failure(
-  self : DurableJournalStore,
-) -> Unit {
-  self.fail_next_persist = true
-}
-
-///|
-/// Persists a framed journal snapshot strictly ahead of state exposure.
-/// Enforces strictly monotonic sequence numbers (`seq > high_water_seq`).
-pub fn DurableJournalStore::persist_snapshot(
+/// Package-private write-ahead persist enforcing strict lineage match, monotonic
+/// `+1` sequence advancement, and hash-chain continuity BEFORE mutating store state.
+fn DurableJournalStore::persist_snapshot(
   self : DurableJournalStore,
   snapshot : JournalSnapshot,
 ) -> FramedJournalRecord raise SessionError {
-  if snapshot.seq <= self.high_water_seq {
+  if snapshot.lineage_id != self.lineage_id {
+    raise RollbackRejected("durable journal lineage_id mismatch")
+  }
+  if snapshot.seq != self.high_water_seq + 1L {
     raise RollbackRejected(
-      "refused non-monotonic durable journal write: seq <= high_water_seq",
+      "refused non-monotonic durable journal write: seq != high_water_seq + 1",
+    )
+  }
+  if snapshot.prev_checksum != self.last_checksum {
+    raise RollbackRejected(
+      "refused broken hash-chain journal write: prev_checksum != last_checksum",
     )
   }
   let frame = frame_journal_snapshot(snapshot)
   if snapshot.checksum != frame.checksum ||
+    snapshot.chain_digest != frame.chain_digest ||
     snapshot.entry_count != frame.entry_count {
     raise CorruptedJournal("snapshot framing mismatch before durable persist")
   }
-  if self.fail_next_persist {
-    self.fail_next_persist = false
-    raise JournalPersistFailed("durable journal sink write failed")
+  let wire_bytes = encode_durable_file_record(frame)
+  match self.file_path {
+    Some(path) => wal_io_atomic_write(path, wire_bytes)
+    None => ()
   }
-  let wire_bytes = encode_framed_record(frame)
   match self.persist_hook {
     Some(hook) => hook(wire_bytes, frame.seq)
     None => ()
   }
   self.high_water_seq = frame.seq
+  self.prev_checksum = frame.prev_checksum
+  self.last_checksum = frame.checksum
+  self.chain_digest = frame.chain_digest
   self.latest_frame = Some(frame)
   self.latest_snapshot = Some(snapshot)
   self.persist_count = self.persist_count + 1
@@ -898,7 +1070,7 @@ pub(all) struct CoordinatorSnapshot {
   commitments : Array[ParticipantCommitment]
   dropped_signers : Array[DroppedSignerRecord]
   active_commitments : Array[ParticipantCommitment]
-  aggregate_nonce_point : Bytes?
+  group_commitment_point : Bytes?
   round2_transcript_digest : @ct.Digest32?
   issued_packages : Array[IssuedPackageRecord]
   shares : Array[ShareReceipt]

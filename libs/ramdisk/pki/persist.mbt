@@ -48,7 +48,28 @@ extern "c" fn ffi_pki_read_file(
 extern "c" fn ffi_pki_acquire_flock(path_buf : Bytes, path_len : Int) -> Int = "ds_pki_acquire_flock"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_pki_acquire_flock_blocking(
+  path_buf : Bytes,
+  path_len : Int,
+  timeout_ms : Int,
+) -> Int = "ds_pki_acquire_flock_blocking"
+
+///|
 extern "c" fn ffi_pki_release_flock(fd : Int) -> Int = "ds_pki_release_flock"
+
+///|
+#borrow(argv_packed, stdin_buf, stdout_buf, out_meta)
+extern "c" fn ffi_pki_exec_vault_cmd(
+  argv_packed : Bytes,
+  argv_packed_len : Int,
+  argc : Int,
+  stdin_buf : Bytes,
+  stdin_len : Int,
+  stdout_buf : FixedArray[Byte],
+  stdout_cap : Int,
+  out_meta : FixedArray[Int],
+) -> Int = "ds_pki_exec_vault_cmd"
 
 ///|
 #borrow(path_buf)
@@ -405,6 +426,80 @@ fn decode_cap_rules_cbor(v : CborVal) -> Result[Array[CapRule], PkiError] {
 }
 
 ///|
+/// Execute an external vault command directly via POSIX `fork` + `execv` (zero shell).
+/// `argv[0]` must be an absolute path starting with `/`. Returns `(exit_code, stdout_bytes)`.
+fn pki_exec_external_vault(
+  argv : Array[String],
+  stdin_bytes : Bytes,
+  max_stdout? : Int = 4096,
+) -> Result[(Int, Bytes), PkiError] {
+  if argv.length() == 0 || argv.length() > 64 {
+    return Err(PkiError::InvalidInput("external vault argv length must be 1..64"))
+  }
+  let cmd = argv[0]
+  if cmd.length() == 0 || cmd[0].to_int() != 47 {
+    return Err(
+      PkiError::InvalidInput(
+        "external vault command_path must be an absolute path starting with '/'",
+      ),
+    )
+  }
+  let packed : Array[Byte] = []
+  for arg in argv {
+    let utf8 = @utf8.encode(arg)
+    for i = 0; i < utf8.length(); i = i + 1 {
+      if utf8[i] == b'\x00' {
+        return Err(
+          PkiError::InvalidInput("NUL byte forbidden in external vault argv"),
+        )
+      }
+      packed.push(utf8[i])
+    }
+    packed.push(b'\x00')
+  }
+  let packed_bytes = Bytes::from_array(packed)
+  let out_buf : FixedArray[Byte] = FixedArray::make(max_stdout, b'\x00')
+  let out_meta : FixedArray[Int] = FixedArray::make(2, 0)
+  let rc = ffi_pki_exec_vault_cmd(
+    packed_bytes,
+    packed_bytes.length(),
+    argv.length(),
+    stdin_bytes,
+    stdin_bytes.length(),
+    out_buf,
+    max_stdout,
+    out_meta,
+  )
+  if rc == -3 {
+    return Err(
+      PkiError::RuntimeUnavailable(
+        "external vault signer executable failed to exec (missing or not executable)",
+      ),
+    )
+  }
+  if rc == -2 {
+    return Err(
+      PkiError::SizeLimitExceeded("external vault signer stdout exceeded cap"),
+    )
+  }
+  if rc != 0 {
+    return Err(
+      PkiError::RuntimeUnavailable("external vault signer subprocess execution failed"),
+    )
+  }
+  let out_len = out_meta[0]
+  let exit_code = out_meta[1]
+  if out_len < 0 || out_len > max_stdout {
+    return Err(PkiError::RuntimeUnavailable("invalid external vault stdout length"))
+  }
+  let out_exact : FixedArray[Byte] = FixedArray::make(out_len, b'\x00')
+  for i = 0; i < out_len; i = i + 1 {
+    out_exact[i] = out_buf[i]
+  }
+  Ok((exit_code, Bytes::from_array(out_exact)))
+}
+
+///|
 /// Acquire a real OS-level non-blocking exclusive POSIX `flock` in `dir/bootstrap.lock` (`DMT-001`, `RB-09`).
 /// Returns `Ok(lock_fd)` on success, or `Err(PkiError::BootstrapConflict)` if another process/handle holds it.
 pub fn TrustStore::try_acquire_dir_lock(dir : String) -> Result[Int, PkiError] {
@@ -424,6 +519,40 @@ pub fn TrustStore::try_acquire_dir_lock(dir : String) -> Result[Int, PkiError] {
   if fd < 0 {
     return Err(
       PkiError::RuntimeUnavailable("failed to acquire OS bootstrap.lock"),
+    )
+  }
+  Ok(fd)
+}
+
+///|
+/// Acquire a real OS-level exclusive POSIX `flock` in `dir/bootstrap.lock`, blocking up to
+/// `timeout_ms` milliseconds (`timeout_ms <= 0` blocks indefinitely via `flock(LOCK_EX)`) so
+/// competing CLI processes (`ca init`, `enroll`, `renew`, `transfer`) serialize cleanly (`RB-09`).
+/// Returns `Ok(lock_fd)` on acquisition, `Err(PkiError::BootstrapConflict)` on timeout.
+pub fn TrustStore::acquire_dir_lock_blocking(
+  dir : String,
+  timeout_ms : Int,
+) -> Result[Int, PkiError] {
+  match pki_mkdir_p_0700(dir) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let lock_path = @utf8.encode(dir + "/bootstrap.lock")
+  let fd = ffi_pki_acquire_flock_blocking(
+    lock_path,
+    lock_path.length(),
+    timeout_ms,
+  )
+  if fd == -2 {
+    return Err(
+      PkiError::BootstrapConflict(
+        "timed out waiting for exclusive OS bootstrap.lock",
+      ),
+    )
+  }
+  if fd < 0 {
+    return Err(
+      PkiError::RuntimeUnavailable("failed to acquire blocking OS bootstrap.lock"),
     )
   }
   Ok(fd)
@@ -926,7 +1055,7 @@ pub fn EnrollmentRegistry::load_from_dir(
 }
 
 ///|
-/// Clean up a temporary test persistence directory strictly under `/tmp/selune-v030-pki-persist-`.
+/// Clean up a temporary test directory strictly under `/tmp/selune-v030-pki-persist-` or `/tmp/selune-v030-pki-vault-`.
 pub fn cleanup_pki_persist_test_dir(dir : String) -> Unit {
   let pb = @utf8.encode(dir)
   ignore(ffi_pki_cleanup_test_dir(pb, pb.length()))

@@ -1,11 +1,20 @@
 ///|
 /// Dreamscape v0.3.0 Native Multi-Tenant CA, Enrollment, Transfer, Migration &
-/// Isolated AF_UNIX Daemon CLI Subcommands (`SOL-V030-01`, `RB-01`, `RB-02`, `DMT-001..031`).
+/// Isolated AF_UNIX Daemon CLI Subcommands (`SOL-V030-01`, `RB-01`, `RB-02`, `RB-09`, `DMT-001..031`).
 ///
 /// Wires the public `dreamscape` executable directly to the hardened v0.3.0
 /// packages (`@contracts`, `@pki`, `@tenant_store`, `@service`, `@migration`)
-/// using real RFC 8032 PureEdDSA, X.509 v3 DER certificate chains, SQLite3 WAL
-/// persistence, POSIX atomic cutover, and Linux `AF_UNIX` + `SO_PEERCRED`.
+/// using:
+/// - External vault custody subprocess (`@pki.ExternalVaultCliAdapter` via
+///   `--vault-cmd` or `DREAMSCAPE_VAULT_CMD`) with zero raw signing seeds in
+///   `cmd.exe`, falling back to pinned-owner `@pki.InMemoryVaultAdapter` only
+///   when no external vault command is configured;
+/// - Owner policy pinning verified strictly from `trust_store.cbor` (never
+///   trusting editable `pki/cli_meta.txt`);
+/// - Blocking OS POSIX `flock` (`@pki.TrustStore::acquire_dir_lock_blocking`)
+///   serializing concurrent CLI processes cleanly;
+/// - Real RFC 8032 PureEdDSA, X.509 v3 DER certificate chains, SQLite3 WAL
+///   persistence, POSIX atomic cutover, and Linux `AF_UNIX` + `SO_PEERCRED`.
 
 ///|
 fn v030_now_utc_s() -> Int64 {
@@ -15,6 +24,31 @@ fn v030_now_utc_s() -> Int64 {
 ///|
 fn v030_default_owner_principal() -> String {
   "uid:" + @pki.pki_os_geteuid().to_string() + ":owner"
+}
+
+///|
+fn v030_str_contains(haystack : String, needle : String) -> Bool {
+  let hc = haystack.to_array()
+  let nc = needle.to_array()
+  if nc.length() == 0 {
+    return true
+  }
+  if nc.length() > hc.length() {
+    return false
+  }
+  for i = 0; i <= hc.length() - nc.length(); i = i + 1 {
+    let mut matched = true
+    for j = 0; j < nc.length(); j = j + 1 {
+      if hc[i + j] != nc[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -132,23 +166,28 @@ fn v030_mig_err(e : @migration.MigrationError, json : Bool) -> CliOutput {
 }
 
 ///|
-/// Post-cutover legacy credential refusal guard (`RB-02`, `DMT-021`).
-/// Called at the entry of legacy `--owner-ack` and `--lease` mutation commands
-/// (`flush`, `purge`, `context pin`, `kg ingest`) BEFORE any state mutation.
+/// Complete post-cutover legacy credential & mutation refusal guard (`RB-02`, `DMT-021`).
+/// Called at the entry of EVERY legacy v0.2.0 mutation command BEFORE any state mutation:
+///   `setup --register-mount`, `stage`, `flush`, `checkpoint`, `worktree`, `purge`,
+///   `context pin`, `context hydrate`, `context recall --issue-lease`, `context fence`,
+///   and `kg ingest` (including bare uncredentialed calls).
 ///
-/// Refuses legacy HMAC `--owner-ack` with exit `3` (`AuthorizationDenied`) and
-/// legacy v0.2.0 `--lease` with exit `5` (`LeaseFreshnessDenied`) whenever
-/// `<state_dir>/format_version.v030.marker` is active on disk.
+/// Whenever `<state_dir>/format_version.v030.marker` is active (or corrupt fail-closed) on disk:
+/// - Any `--owner-ack` (even a valid signed legacy HMAC owner-ack!) -> exit `3` (`AuthorizationDenied`)
+/// - Any `--lease` or `--issue-lease` -> exit `5` (`LeaseFreshnessDenied`)
+/// - Any uncredentialed legacy v0.2.0 mutation -> exit `3` (`AuthorizationDenied`) with ZERO state mutation
 fn enforce_cli_post_cutover_legacy_guard(
   owner_ack : String,
   lease : String,
   json : Bool,
+  block_uncredentialed? : Bool = true,
+  is_lease_op? : Bool = false,
 ) -> CliOutput? {
   let state_root = get_state_root()
   if !@migration.is_v030_cutover_active_on_disk(state_root) {
     return None
   }
-  if owner_ack.length() > 0 && lease.length() > 0 {
+  if owner_ack.length() > 0 && (lease.length() > 0 || is_lease_op) {
     return Some(
       cli_err(
         AuthorizationDenied(
@@ -172,13 +211,25 @@ fn enforce_cli_post_cutover_legacy_guard(
       ),
     )
   }
-  if lease.length() > 0 {
+  if lease.length() > 0 || is_lease_op {
     return Some(
       cli_err(
         LeaseTampered(
           "v0.3.0 format cutover marker is active on disk (" +
           state_root +
-          "); legacy v0.2.0 --lease is refused",
+          "); legacy v0.2.0 lease operations are refused",
+        ),
+        json,
+      ),
+    )
+  }
+  if block_uncredentialed {
+    return Some(
+      cli_err(
+        AuthorizationDenied(
+          "v0.3.0 format cutover marker is active on disk (" +
+          state_root +
+          "); uncredentialed legacy v0.2.0 mutation is refused",
         ),
         json,
       ),
@@ -188,9 +239,158 @@ fn enforce_cli_post_cutover_legacy_guard(
 }
 
 // ============================================================================
+// Unified Vault Custody Adapter (`ExternalVaultCliAdapter` | `InMemoryVaultAdapter`)
+// ============================================================================
+
+///|
+enum CliVault {
+  External(@pki.ExternalVaultCliAdapter)
+  Local(@pki.InMemoryVaultAdapter)
+}
+
+///|
+impl @pki.VaultSigner for CliVault with create_or_resume(
+  self,
+  caller,
+  label,
+  role,
+) {
+  match self {
+    External(ext) => ext.create_or_resume(caller, label, role)
+    Local(loc) => loc.create_or_resume(caller, label, role)
+  }
+}
+
+///|
+impl @pki.VaultSigner for CliVault with public_key(self, handle) {
+  match self {
+    External(ext) => ext.public_key(handle)
+    Local(loc) => loc.public_key(handle)
+  }
+}
+
+///|
+impl @pki.VaultSigner for CliVault with sign(self, caller, handle, purpose, data) {
+  match self {
+    External(ext) => ext.sign(caller, handle, purpose, data)
+    Local(loc) => loc.sign(caller, handle, purpose, data)
+  }
+}
+
+///|
+impl @pki.VaultSigner for CliVault with is_locked(self) {
+  match self {
+    External(ext) => ext.is_locked()
+    Local(loc) => loc.is_locked()
+  }
+}
+
+///|
+impl @pki.VaultSigner for CliVault with backend_kind(self) {
+  match self {
+    External(ext) => ext.backend_kind()
+    Local(loc) => loc.backend_kind()
+  }
+}
+
+///|
+impl @pki.VaultSigner for CliVault with sign_count_for_role(self, role) {
+  match self {
+    External(ext) => ext.sign_count_for_role(role)
+    Local(loc) => loc.sign_count_for_role(role)
+  }
+}
+
+///|
+fn CliVault::sign_count_for_role(self : CliVault, role : @pki.KeyRole) -> Int {
+  @pki.VaultSigner::sign_count_for_role(self, role)
+}
+
+///|
+fn CliVault::authorize_coordinator(self : CliVault, principal : String) -> Unit {
+  match self {
+    External(ext) => ext.authorize_coordinator(principal)
+    Local(loc) => loc.authorize_coordinator(principal)
+  }
+}
+
+///|
+fn CliVault::provider_label(self : CliVault) -> String {
+  match self {
+    External(_) => "external_vault_cli"
+    Local(_) => "local_in_memory_fallback"
+  }
+}
+
+///|
+fn v030_split_ws_tokens(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let cur = StringBuilder()
+  for c in raw.to_array() {
+    if c == ' ' || c == '\t' {
+      let tok = cur.to_string()
+      if tok.length() > 0 {
+        out.push(tok)
+        cur.reset()
+      }
+    } else {
+      cur.write_char(c)
+    }
+  }
+  let tail = cur.to_string()
+  if tail.length() > 0 {
+    out.push(tail)
+  }
+  out
+}
+
+///|
+fn v030_resolve_external_vault_spec(
+  vault_cmd_arg : String,
+) -> (String, Array[String])? {
+  let raw_cmd = if vault_cmd_arg.length() > 0 {
+    trim_ascii_whitespace(vault_cmd_arg)
+  } else {
+    match @env.get_env_var("DREAMSCAPE_VAULT_CMD") {
+      Some(v) => trim_ascii_whitespace(v)
+      None => ""
+    }
+  }
+  if raw_cmd.length() == 0 {
+    return None
+  }
+  let args_prefix : Array[String] = []
+  let cmd_path = if @service.fs_exists(raw_cmd) {
+    raw_cmd
+  } else {
+    let toks = v030_split_ws_tokens(raw_cmd)
+    if toks.length() == 0 {
+      return None
+    }
+    for i = 1; i < toks.length(); i = i + 1 {
+      args_prefix.push(toks[i])
+    }
+    toks[0]
+  }
+  match @env.get_env_var("DREAMSCAPE_VAULT_ARGS") {
+    Some(extra) => {
+      let extra_toks = v030_split_ws_tokens(extra)
+      for t in extra_toks {
+        args_prefix.push(t)
+      }
+    }
+    None => ()
+  }
+  Some((cmd_path, args_prefix))
+}
+
+// ============================================================================
 // Persistent v0.3.0 State Directory Helpers (`DIR/pki`, `DIR/vault_signer`,
 // `DIR/tenant_store`, `DIR/service`)
 // ============================================================================
+
+///|
+const V030_DIR_LOCK_TIMEOUT_MS : Int = 15000
 
 ///|
 fn v030_pki_dir(state_dir : String) -> String {
@@ -198,9 +398,8 @@ fn v030_pki_dir(state_dir : String) -> String {
 }
 
 ///|
-/// Isolated vault signer custody directory (strictly separated from `DIR/pki/`
-/// and `DIR/service/` so neither the trust store nor the verifier/daemon state
-/// directory holds private signing seeds).
+/// Isolated local fallback custody directory (used ONLY when neither
+/// `--vault-cmd` nor `DREAMSCAPE_VAULT_CMD` is configured).
 fn v030_vault_signer_dir(state_dir : String) -> String {
   @ramdisk.path_join(state_dir, "vault_signer")
 }
@@ -384,7 +583,10 @@ struct V030CliMeta {
 fn v030_load_cli_meta(state_dir : String) -> Result[V030CliMeta, String] {
   let kv = match v030_parse_kv_file(v030_meta_path(state_dir)) {
     Ok(m) => m
-    Err(e) => return Err("v0.3.0 authority metadata missing (run 'dreamscape ca init' first): " + e)
+    Err(e) =>
+      return Err(
+        "v0.3.0 authority metadata missing (run 'dreamscape ca init' first): " + e,
+      )
   }
   let inst = match kv.get("instance_id_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 32) => s
@@ -424,6 +626,53 @@ fn v030_save_cli_meta(
 }
 
 ///|
+/// Verify editable `pki/cli_meta.txt` strictly against the checksummed
+/// `trust_store.cbor` pinned owner policy (`RB-09`).
+/// Returns the pinned `owner_principal` sourced from `trust_store.cbor`,
+/// rejecting with `UnauthorizedCaller` (exit 3) if `cli_meta.txt` was tampered.
+fn v030_verify_meta_against_trust_store(
+  trust_store : @pki.TrustStore,
+  meta : V030CliMeta,
+) -> Result[@pki.OwnerPolicy, @pki.PkiError] {
+  let vctx = match trust_store.to_verifier_context() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let pinned_policy = match trust_store.owner_policy {
+    Some(p) => p
+    None =>
+      return Err(
+        @pki.PkiError::RuntimeUnavailable(
+          "trust_store.cbor missing pinned owner policy",
+        ),
+      )
+  }
+  let pinned_inst_hex = @pki.bytes_to_hex(vctx.instance_id)
+  if meta.owner_principal != pinned_policy.owner_principal {
+    return Err(
+      @pki.PkiError::UnauthorizedCaller(
+        "cli_meta.txt owner_principal disagrees with pinned trust_store.cbor owner policy",
+      ),
+    )
+  }
+  if meta.instance_id_hex != pinned_inst_hex {
+    return Err(
+      @pki.PkiError::UnauthorizedCaller(
+        "cli_meta.txt instance_id_hex disagrees with pinned trust_store.cbor",
+      ),
+    )
+  }
+  if meta.policy_digest_hex != pinned_policy.digest_hex() {
+    return Err(
+      @pki.PkiError::UnauthorizedCaller(
+        "cli_meta.txt policy_digest_hex disagrees with pinned trust_store.cbor",
+      ),
+    )
+  }
+  Ok(pinned_policy)
+}
+
+///|
 fn v030_load_or_init_vault_salt(
   state_dir : String,
   create_if_missing : Bool,
@@ -433,14 +682,27 @@ fn v030_load_or_init_vault_salt(
   if @service.fs_exists(salt_path) {
     match @service.fs_read_file(salt_path, 128) {
       Ok(b) if b.length() == 32 => Ok(b)
-      Ok(_) => Err(@pki.PkiError::RuntimeUnavailable("corrupt vault custody.salt length"))
-      Err(e) => Err(@pki.PkiError::RuntimeUnavailable("failed to read vault custody.salt: " + e))
+      Ok(_) =>
+        Err(@pki.PkiError::RuntimeUnavailable("corrupt vault custody.salt length"))
+      Err(e) =>
+        Err(
+          @pki.PkiError::RuntimeUnavailable(
+            "failed to read vault custody.salt: " + e,
+          ),
+        )
     }
   } else if !create_if_missing {
-    Err(@pki.PkiError::RuntimeUnavailable("vault custody.salt missing (run 'ca init' first)"))
+    Err(
+      @pki.PkiError::RuntimeUnavailable(
+        "vault custody.salt missing (run 'ca init' first or configure DREAMSCAPE_VAULT_CMD)",
+      ),
+    )
   } else {
     match @service.fs_mkdir_p(dir, 0o700) {
-      Err(e) => return Err(@pki.PkiError::RuntimeUnavailable("mkdir vault_signer failed: " + e))
+      Err(e) =>
+        return Err(
+          @pki.PkiError::RuntimeUnavailable("mkdir vault_signer failed: " + e),
+        )
       Ok(_) => ()
     }
     let salt = match @pki.pki_os_getrandom(32) {
@@ -449,57 +711,74 @@ fn v030_load_or_init_vault_salt(
     }
     match @service.fs_atomic_write(salt_path, salt, 0o600) {
       Ok(_) => Ok(salt)
-      Err(e) => Err(@pki.PkiError::RuntimeUnavailable("write vault custody.salt failed: " + e))
+      Err(e) =>
+        Err(
+          @pki.PkiError::RuntimeUnavailable(
+            "write vault custody.salt failed: " + e,
+          ),
+        )
     }
   }
 }
 
 ///|
+/// Open the selected vault custody provider (`SOL-V030-01`, `RB-09`).
+/// When `--vault-cmd` or `DREAMSCAPE_VAULT_CMD` is configured, binds directly to
+/// `@pki.ExternalVaultCliAdapter` (fork/execv external subprocess, zero raw seed
+/// in `cmd.exe`, exit-75 -> `VAULT_LOCKED`, pinned `owner_principal` + live euid).
+/// Otherwise opens the pinned-owner local `@pki.InMemoryVaultAdapter` fallback.
 fn v030_open_vault(
   state_dir : String,
-  owner_principal : String,
+  pinned_owner_principal : String,
+  vault_cmd_arg : String,
   create_salt : Bool,
   locked : Bool,
-) -> Result[(@pki.InMemoryVaultAdapter, Bytes), @pki.PkiError] {
-  let salt = match v030_load_or_init_vault_salt(state_dir, create_salt) {
-    Ok(s) => s
-    Err(e) => return Err(e)
+) -> Result[CliVault, @pki.PkiError] {
+  let req_uid = @pki.pki_os_geteuid()
+  match v030_resolve_external_vault_spec(vault_cmd_arg) {
+    Some((cmd_path, args_prefix)) => {
+      if locked {
+        return Err(
+          @pki.PkiError::VaultLocked(
+            "external vault signer denied by --vault-locked",
+          ),
+        )
+      }
+      let ext = match
+        @pki.ExternalVaultCliAdapter::new(
+          cmd_path,
+          args_prefix,
+          pinned_owner_principal,
+          req_uid,
+          [75],
+        ) {
+        Ok(a) => a
+        Err(e) => return Err(e)
+      }
+      match ext.check_status() {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+      Ok(CliVault::External(ext))
+    }
+    None => {
+      let salt = match v030_load_or_init_vault_salt(state_dir, create_salt) {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let vault = @pki.InMemoryVaultAdapter::new(
+        @pki.VaultBackendKind::LocalVaultCli,
+        "dreamscape-cli-vault",
+        salt,
+        owner_principal=Some(pinned_owner_principal),
+        required_owner_uid=Some(req_uid),
+      )
+      if locked {
+        vault.lock()
+      }
+      Ok(CliVault::Local(vault))
+    }
   }
-  let vault = @pki.InMemoryVaultAdapter::new(
-    @pki.VaultBackendKind::LocalVaultCli,
-    "dreamscape-cli-vault",
-    salt,
-    owner_principal=Some(owner_principal),
-  )
-  if locked {
-    vault.lock()
-  }
-  Ok((vault, salt))
-}
-
-///|
-fn v030_build_owner_policy(
-  owner_principal : String,
-  vault_salt : Bytes,
-) -> Result[@pki.OwnerPolicy, @pki.PkiError] {
-  let admin_seed = @pki.sha256(
-    @pki.concat_bytes([
-      @utf8.encode("dreamscape.cli.admin.v1"[:]),
-      Bytes::from_array([b'\x00']),
-      vault_salt,
-    ]),
-  )
-  let admin_pk = match @pki.ed25519_public_key_from_seed(admin_seed) {
-    Ok(pk) => pk
-    Err(e) => return Err(e)
-  }
-  Ok({
-    owner_principal,
-    deployment_mode: @contracts.DeploymentMode::IsolatedDaemon,
-    team_admin_pks: [admin_pk],
-    team_quorum_m: 1,
-    recovery_authority_pk: None,
-  })
 }
 
 ///|
@@ -583,7 +862,6 @@ fn v030_random_positive_serial16() -> Result[Bytes, @pki.PkiError] {
   for i = 0; i < 16; i = i + 1 {
     arr[i] = raw[i]
   }
-  // Ensure strict positive nonzero 16-octet DER INTEGER magnitude (MSB in 0x01..0x7F).
   let b0 = arr[0].to_int() & 0x7F
   arr[0] = (if b0 == 0 { 0x01 } else { b0 }).to_byte()
   Ok(Bytes::from_array(arr))
@@ -658,9 +936,9 @@ fn v030_ensure_ca_enrolled_in_service(
 }
 
 ///|
-fn v030_mint_cert(
+fn[V : @pki.VaultSigner] v030_mint_cert(
   caller : @pki.CallerIdentity,
-  vault : @pki.InMemoryVaultAdapter,
+  vault : V,
   issuer_handle : @pki.OpaqueKeyHandle,
   purpose : @pki.SignerPurpose,
   tpl : @pki.CertTemplate,
@@ -693,15 +971,21 @@ fn v030_load_master_der(state_dir : String) -> Result[Bytes, @pki.PkiError] {
 fn v030_load_or_mint_coordinator_ca(
   state_dir : String,
   tenant : String,
+  pinned_owner : String,
   meta : V030CliMeta,
-  vault : @pki.InMemoryVaultAdapter,
+  vault : CliVault,
   master_der : Bytes,
   now_s : Int64,
 ) -> Result[(Bytes, @pki.OpaqueKeyHandle), @pki.PkiError] {
-  let owner = @pki.CallerIdentity::Owner(meta.owner_principal)
+  let owner = @pki.CallerIdentity::Owner(pinned_owner)
   let coord_label = "dreamscape-coord-" + meta.instance_id_hex + "-" + tenant
   let coord_h = match
-    vault.create_or_resume(owner, coord_label, @pki.KeyRole::Coordinator) {
+    @pki.VaultSigner::create_or_resume(
+      vault,
+      owner,
+      coord_label,
+      @pki.KeyRole::Coordinator,
+    ) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -711,7 +995,9 @@ fn v030_load_or_mint_coordinator_ca(
       Ok(b) => b
       Err(e) =>
         return Err(
-          @pki.PkiError::RuntimeUnavailable("failed reading coordinator_ca.der: " + e),
+          @pki.PkiError::RuntimeUnavailable(
+            "failed reading coordinator_ca.der: " + e,
+          ),
         )
     }
     return Ok((existing, coord_h))
@@ -732,7 +1018,8 @@ fn v030_load_or_mint_coordinator_ca(
     Err(e) => return Err(e)
   }
   let master_h = match
-    vault.create_or_resume(
+    @pki.VaultSigner::create_or_resume(
+      vault,
       owner,
       "dreamscape-master-" + meta.instance_id_hex,
       @pki.KeyRole::Master,
@@ -794,21 +1081,6 @@ fn v030_load_or_mint_coordinator_ca(
 }
 
 ///|
-fn v030_load_or_new_enrollment_registry(
-  state_dir : String,
-) -> Result[@pki.EnrollmentRegistry, @pki.PkiError] {
-  let reg_path = @ramdisk.path_join(
-    v030_pki_dir(state_dir),
-    "enrollment_registry.cbor",
-  )
-  if @service.fs_exists(reg_path) {
-    @pki.EnrollmentRegistry::load_from_dir(v030_pki_dir(state_dir))
-  } else {
-    Ok(@pki.EnrollmentRegistry::new())
-  }
-}
-
-///|
 fn v030_build_session_cap(
   inst_bytes : Bytes,
   tenant : String,
@@ -852,7 +1124,7 @@ fn v030_build_session_cap(
 }
 
 // ============================================================================
-// 1. `dreamscape ca init`
+// 1. `dreamscape ca init` (serialized under OS blocking flock, idempotent)
 // ============================================================================
 
 ///|
@@ -861,35 +1133,166 @@ fn handle_ca_init(
   instance_id : String,
   vault_locked : Bool,
   owner_principal_arg : String,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
+  if instance_id.length() > 0 && !@pki.is_exact_lower_hex(instance_id, 32) {
+    return v030_err(
+      2,
+      "INVALID_INSTANCE_ID",
+      "--instance-id must be 32 lowercase hexadecimal characters",
+      json,
+    )
+  }
   match @service.fs_mkdir_p(state_dir, 0o700) {
     Err(e) => return v030_err(1, "STATE_DIR_CREATE_FAILED", e, json)
     Ok(_) => ()
   }
-  match @service.fs_mkdir_p(v030_pki_dir(state_dir), 0o700) {
+  let pki_dir = v030_pki_dir(state_dir)
+  match @service.fs_mkdir_p(pki_dir, 0o700) {
     Err(e) => return v030_err(1, "PKI_DIR_CREATE_FAILED", e, json)
     Ok(_) => ()
   }
-  let existing_meta = v030_load_cli_meta(state_dir)
-  let inst_hex = if instance_id.length() > 0 {
-    if !@pki.is_exact_lower_hex(instance_id, 32) {
+  // Serialize competing initializers via blocking OS POSIX flock (`RB-09`).
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
+  let ts_path = @ramdisk.path_join(pki_dir, "trust_store.cbor")
+  let already_initialized = @service.fs_exists(ts_path)
+  if already_initialized {
+    // Reload existing TrustStore and verify idempotently WITHOUT overwriting files!
+    let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
+      Ok(ts) => ts
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let vctx = match trust_store.to_verifier_context() {
+      Ok(v) => v
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let pinned_policy = match trust_store.owner_policy {
+      Some(p) => p
+      None =>
+        return v030_err(
+          1,
+          "PKI_RUNTIME_UNAVAILABLE",
+          "existing trust_store.cbor missing pinned owner policy",
+          json,
+        )
+    }
+    let pinned_inst_hex = @pki.bytes_to_hex(vctx.instance_id)
+    if instance_id.length() > 0 && instance_id != pinned_inst_hex {
       return v030_err(
-        2,
-        "INVALID_INSTANCE_ID",
-        "--instance-id must be 32 lowercase hexadecimal characters",
+        3,
+        "BOOTSTRAP_CONFLICT",
+        "--instance-id disagrees with existing pinned Master CA instance_id",
         json,
       )
     }
+    if owner_principal_arg.length() > 0 &&
+      owner_principal_arg != pinned_policy.owner_principal {
+      return v030_err(
+        3,
+        "UNAUTHORIZED_CALLER",
+        "--owner-principal disagrees with pinned trust_store.cbor owner policy",
+        json,
+      )
+    }
+    match v030_load_cli_meta(state_dir) {
+      Ok(m) =>
+        match v030_verify_meta_against_trust_store(trust_store, m) {
+          Err(e) => return v030_pki_err(e, json)
+          Ok(_) => ()
+        }
+      Err(_) => ()
+    }
+    let vault = match
+      v030_open_vault(
+        state_dir,
+        pinned_policy.owner_principal,
+        vault_cmd,
+        false,
+        vault_locked,
+      ) {
+      Ok(v) => v
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let master_rules = match v030_master_rules() {
+      Ok(r) => r
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let subj_id = match @pki.pki_os_getrandom(16) {
+      Ok(b) => b
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let serial = match v030_random_positive_serial16() {
+      Ok(b) => b
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let now_s = v030_now_utc_s()
+    let nb = now_s - 60L
+    let na = nb + @pki.MAX_LIFETIME_MASTER_S
+    let owner_caller = @pki.CallerIdentity::Owner(pinned_policy.owner_principal)
+    let anchor = match
+      trust_store.bootstrap_or_resume_master(
+        owner_caller,
+        pinned_policy,
+        vault,
+        vctx.instance_id,
+        subj_id,
+        serial,
+        nb,
+        na,
+        now_s,
+        v030_master_quotas(),
+        master_rules,
+      ) {
+      Ok(a) => a
+      Err(e) => return v030_pki_err(e, json)
+    }
+    let fps = trust_store.active_anchor_fingerprints()
+    if json {
+      return cli_ok(
+        @ramdisk.json_kv_obj([
+          ("ok", "true"),
+          ("command", @ramdisk.json_quote("ca init")),
+          ("state_dir", @ramdisk.json_quote(state_dir)),
+          ("instance_id", @ramdisk.json_quote(pinned_inst_hex)),
+          (
+            "owner_principal",
+            @ramdisk.json_quote(pinned_policy.owner_principal),
+          ),
+          ("vault_provider", @ramdisk.json_quote(vault.provider_label())),
+          ("anchor_fingerprint", @ramdisk.json_quote(anchor.der_sha256_hex)),
+          ("trust_epoch", trust_store.current_trust_epoch().to_string()),
+          ("active_anchor_count", fps.length().to_string()),
+          ("policy_digest", @ramdisk.json_quote(pinned_policy.digest_hex())),
+          ("master_der_bytes", anchor.anchor_der.length().to_string()),
+          ("idempotent_replay", "true"),
+        ]),
+      )
+    } else {
+      return cli_ok(
+        "Verified existing Dreamscape v0.3.0 Master CA (idempotent):\n" +
+        "  state_dir: " + state_dir + "\n" +
+        "  instance_id: " + pinned_inst_hex + "\n" +
+        "  anchor_fingerprint: " + anchor.der_sha256_hex + "\n" +
+        "  trust_epoch: " + trust_store.current_trust_epoch().to_string() + "\n" +
+        "  active_anchors: " + fps.length().to_string(),
+      )
+    }
+  }
+
+  // Fresh Master CA bootstrap under the exclusive OS bootstrap.lock.
+  let inst_hex = if instance_id.length() > 0 {
     instance_id
   } else {
-    match existing_meta {
-      Ok(m) => m.instance_id_hex
-      Err(_) =>
-        match @pki.pki_os_getrandom(16) {
-          Ok(b) => @pki.bytes_to_hex(b)
-          Err(e) => return v030_pki_err(e, json)
-        }
+    match @pki.pki_os_getrandom(16) {
+      Ok(b) => @pki.bytes_to_hex(b)
+      Err(e) => return v030_pki_err(e, json)
     }
   }
   let inst_bytes = match @pki.hex_to_bytes(inst_hex) {
@@ -899,31 +1302,33 @@ fn handle_ca_init(
   let owner_principal = if owner_principal_arg.length() > 0 {
     owner_principal_arg
   } else {
-    match existing_meta {
-      Ok(m) => m.owner_principal
-      Err(_) => v030_default_owner_principal()
-    }
+    v030_default_owner_principal()
   }
-  let (vault, vault_salt) = match
-    v030_open_vault(state_dir, owner_principal, true, vault_locked) {
+  let vault = match
+    v030_open_vault(state_dir, owner_principal, vault_cmd, true, vault_locked) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
-  let policy = match v030_build_owner_policy(owner_principal, vault_salt) {
-    Ok(p) => p
+  let owner_caller = @pki.CallerIdentity::Owner(owner_principal)
+  // Derive admin public key directly through the vault custody boundary (zero local seed!).
+  let admin_h = match
+    @pki.VaultSigner::create_or_resume(
+      vault,
+      owner_caller,
+      "dreamscape-admin-" + inst_hex,
+      @pki.KeyRole::Approval,
+    ) {
+    Ok(h) => h
     Err(e) => return v030_pki_err(e, json)
   }
-  let pki_dir = v030_pki_dir(state_dir)
-  let trust_store = if @service.fs_exists(
-      @ramdisk.path_join(pki_dir, "trust_store.cbor"),
-    ) {
-    match @pki.TrustStore::load_from_dir(pki_dir) {
-      Ok(ts) => ts
-      Err(e) => return v030_pki_err(e, json)
-    }
-  } else {
-    @pki.TrustStore::new()
+  let policy : @pki.OwnerPolicy = {
+    owner_principal,
+    deployment_mode: @contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_h.public_key],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
   }
+  let trust_store = @pki.TrustStore::new()
   let master_rules = match v030_master_rules() {
     Ok(r) => r
     Err(e) => return v030_pki_err(e, json)
@@ -939,8 +1344,6 @@ fn handle_ca_init(
   let now_s = v030_now_utc_s()
   let nb = now_s - 60L
   let na = nb + @pki.MAX_LIFETIME_MASTER_S
-  let owner_caller = @pki.CallerIdentity::Owner(owner_principal)
-  // Real X.509 v3 Ed25519 Master CA bootstrap (fails closed with VaultLocked when locked!).
   let anchor = match
     trust_store.bootstrap_or_resume_master(
       owner_caller,
@@ -958,39 +1361,34 @@ fn handle_ca_init(
     Ok(a) => a
     Err(e) => return v030_pki_err(e, json)
   }
-  // Persist TrustStore + Master X.509 DER + EnrollmentRegistry atomically to `DIR/pki/`.
   match trust_store.save_to_dir(pki_dir) {
     Err(e) => return v030_pki_err(e, json)
     Ok(_) => ()
   }
   match
-    @service.fs_atomic_write(v030_master_der_path(state_dir), anchor.anchor_der, 0o600) {
+    @service.fs_atomic_write(
+      v030_master_der_path(state_dir),
+      anchor.anchor_der,
+      0o600,
+    ) {
     Err(e) => return v030_err(1, "MASTER_DER_WRITE_FAILED", e, json)
     Ok(_) => ()
   }
-  let reg = match v030_load_or_new_enrollment_registry(state_dir) {
-    Ok(r) => r
-    Err(e) => return v030_pki_err(e, json)
-  }
+  let reg = @pki.EnrollmentRegistry::new()
   match reg.save_to_dir(pki_dir) {
     Err(e) => return v030_pki_err(e, json)
     Ok(_) => ()
-  }
-  let boot_id = match existing_meta {
-    Ok(m) => m.boot_id
-    Err(_) => @service.os_boot_id()
   }
   let meta : V030CliMeta = {
     instance_id_hex: inst_hex,
     owner_principal,
     policy_digest_hex: policy.digest_hex(),
-    boot_id,
+    boot_id: @service.os_boot_id(),
   }
   match v030_save_cli_meta(state_dir, meta) {
     Err(e) => return v030_err(1, "META_WRITE_FAILED", e, json)
     Ok(_) => ()
   }
-  // Initialize SQLite3 WAL + HWM DreamscapeService and enroll the pinned Master root.
   let vctx = match trust_store.to_verifier_context() {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
@@ -1022,11 +1420,13 @@ fn handle_ca_init(
         ("state_dir", @ramdisk.json_quote(state_dir)),
         ("instance_id", @ramdisk.json_quote(inst_hex)),
         ("owner_principal", @ramdisk.json_quote(owner_principal)),
+        ("vault_provider", @ramdisk.json_quote(vault.provider_label())),
         ("anchor_fingerprint", @ramdisk.json_quote(anchor.der_sha256_hex)),
         ("trust_epoch", trust_store.current_trust_epoch().to_string()),
         ("active_anchor_count", fps.length().to_string()),
         ("policy_digest", @ramdisk.json_quote(meta.policy_digest_hex)),
         ("master_der_bytes", anchor.anchor_der.length().to_string()),
+        ("idempotent_replay", "false"),
       ]),
     )
   } else {
@@ -1034,6 +1434,7 @@ fn handle_ca_init(
       "Initialized Dreamscape v0.3.0 Master CA:\n" +
       "  state_dir: " + state_dir + "\n" +
       "  instance_id: " + inst_hex + "\n" +
+      "  vault_provider: " + vault.provider_label() + "\n" +
       "  anchor_fingerprint: " + anchor.der_sha256_hex + "\n" +
       "  trust_epoch: " + trust_store.current_trust_epoch().to_string() + "\n" +
       "  active_anchors: " + fps.length().to_string(),
@@ -1057,6 +1458,24 @@ fn handle_ca_status(state_dir : String, json : Bool) -> CliOutput {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
+  let pinned_policy = match v030_load_cli_meta(state_dir) {
+    Ok(meta) =>
+      match v030_verify_meta_against_trust_store(trust_store, meta) {
+        Ok(p) => p
+        Err(e) => return v030_pki_err(e, json)
+      }
+    Err(_) =>
+      match trust_store.owner_policy {
+        Some(p) => p
+        None =>
+          return v030_err(
+            1,
+            "PKI_RUNTIME_UNAVAILABLE",
+            "trust_store.cbor missing pinned owner policy",
+            json,
+          )
+      }
+  }
   let fps = trust_store.active_anchor_fingerprints()
   let primary_fp = if fps.length() > 0 { fps[0] } else { "" }
   let inst_hex = @pki.bytes_to_hex(vctx.instance_id)
@@ -1076,6 +1495,7 @@ fn handle_ca_status(state_dir : String, json : Bool) -> CliOutput {
         ("command", @ramdisk.json_quote("ca status")),
         ("state_dir", @ramdisk.json_quote(state_dir)),
         ("instance_id", @ramdisk.json_quote(inst_hex)),
+        ("owner_principal", @ramdisk.json_quote(pinned_policy.owner_principal)),
         ("anchor_fingerprint", @ramdisk.json_quote(primary_fp)),
         ("active_anchor_fingerprints", json_raw_array(fp_items)),
         ("active_anchor_count", fps.length().to_string()),
@@ -1090,6 +1510,7 @@ fn handle_ca_status(state_dir : String, json : Bool) -> CliOutput {
       "Dreamscape CA Trust Store Status:\n" +
       "  state_dir: " + state_dir + "\n" +
       "  instance_id: " + inst_hex + "\n" +
+      "  owner_principal: " + pinned_policy.owner_principal + "\n" +
       "  anchor_fingerprint: " + primary_fp + "\n" +
       "  trust_epoch: " + trust_store.current_trust_epoch().to_string() + "\n" +
       "  high_water_epoch: " + trust_store.high_water_epoch().to_string() + "\n" +
@@ -1100,7 +1521,7 @@ fn handle_ca_status(state_dir : String, json : Bool) -> CliOutput {
 }
 
 // ============================================================================
-// 3. `dreamscape tenant bootstrap`
+// 3. `dreamscape tenant bootstrap` (idempotent retry + changed-origin denial)
 // ============================================================================
 
 ///|
@@ -1110,6 +1531,7 @@ fn handle_tenant_bootstrap(
   workspace : String,
   mount : String,
   ssd_only : Bool,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
   if !@pki.is_valid_tenant_label(tenant) {
@@ -1128,12 +1550,25 @@ fn handle_tenant_bootstrap(
       json,
     )
   }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
   }
-  let trust_store = match @pki.TrustStore::load_from_dir(v030_pki_dir(state_dir)) {
+  let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
     Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  // Pin owner strictly from trust_store.cbor (reject tampered cli_meta.txt!).
+  let pinned_policy = match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(p) => p
     Err(e) => return v030_pki_err(e, json)
   }
   let vctx = match trust_store.to_verifier_context() {
@@ -1144,21 +1579,31 @@ fn handle_tenant_bootstrap(
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
   }
-  let (vault, _) = match
-    v030_open_vault(state_dir, meta.owner_principal, false, false) {
+  let vault = match
+    v030_open_vault(
+      state_dir,
+      pinned_policy.owner_principal,
+      vault_cmd,
+      false,
+      false,
+    ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
   let now_s = v030_now_utc_s()
   let (coord_ca_der, coord_h) = match
     v030_load_or_mint_coordinator_ca(
-      state_dir, tenant, meta, vault, master_der, now_s,
+      state_dir,
+      tenant,
+      pinned_policy.owner_principal,
+      meta,
+      vault,
+      master_der,
+      now_s,
     ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
-  // Cryptographically verify the real X.509 v3 chain [coord_ca_der, master_der]
-  // against the pinned Master anchor (`SOL-V030-01`)!
   let verified_coord = match
     @pki.verify_certificate_chain(
       [coord_ca_der, master_der],
@@ -1181,7 +1626,6 @@ fn handle_tenant_bootstrap(
     Ok(vm) => vm
     Err(e) => return v030_pki_err(e, json)
   }
-  // Enroll Master & Coordinator CA into DreamscapeService SQLite WAL.
   let svc = match v030_open_service(state_dir, meta, now_s) {
     Ok(s) => s
     Err(e) => return v030_svc_err(e, json)
@@ -1213,7 +1657,6 @@ fn handle_tenant_bootstrap(
     Err(e) => return v030_svc_err(e, json)
     Ok(_) => ()
   }
-  // Open real @tenant_store.TenantStore and execute bootstrap_tenant_workspace.
   let ts_dir = v030_tenant_store_dir(state_dir)
   match @service.fs_mkdir_p(ts_dir, 0o700) {
     Err(e) => return v030_err(1, "TENANT_STORE_DIR_FAILED", e, json)
@@ -1236,20 +1679,28 @@ fn handle_tenant_bootstrap(
   }
   let limits = v030_tenant_quotas().to_tenant_limits()
   let effective_ssd_only = ssd_only || mount.length() == 0
+  let canon_mount = if effective_ssd_only {
+    ""
+  } else {
+    match canonicalize_existing_path(mount) {
+      Ok(p) => p
+      Err(_) => mount
+    }
+  }
   let mount_slot : @tenant_store.TenantMountRegistration? = if effective_ssd_only {
     None
   } else {
-    let st = match @ramdisk.stat_mount(mount) {
+    let st = match @ramdisk.stat_mount(canon_mount) {
       Ok(ms) => ms
       Err(e) => return cli_err(e, json)
     }
-    let mnt_id = match lookup_expected_mount_identity(mount) {
+    let mnt_id = match lookup_expected_mount_identity(canon_mount) {
       Ok(Some((_, m))) => m
       _ => 0L
     }
     let reg_slot : @tenant_store.TenantMountRegistration = {
       tenant_id: tenant,
-      mount_path: mount,
+      mount_path: canon_mount,
       expected_dev_id: st.dev_id,
       expected_mnt_id: mnt_id,
       expected_fs_magic: st.fs_magic,
@@ -1264,12 +1715,21 @@ fn handle_tenant_bootstrap(
       Err(e) => return v030_ts_err(e, json)
     }
   }
-  let intent_rand = match @pki.pki_os_getrandom(8) {
-    Ok(b) => @pki.bytes_to_hex(b)
-    Err(e) => return v030_pki_err(e, json)
-  }
+  // Deterministic intent_id (`SOL-V030-01`, `DMT-025`): identical retries replay
+  // idempotently (exit 0) while changed mount/ssd_only still fails closed with
+  // exit 2 `BOOTSTRAP_ORIGIN_MISMATCH`!
+  let intent_material = "cli-bs-v1|" +
+    meta.instance_id_hex +
+    "|" +
+    tenant +
+    "|" +
+    workspace +
+    "|" +
+    (if effective_ssd_only { "ssd" } else { "mount:" + canon_mount })
+  let intent_hash = @pki.sha256_hex(@utf8.encode(intent_material[:]))
+  let intent_id = "cli-bs-" + intent_hash[:24].to_owned()
   let req : @tenant_store.BootstrapRequest = {
-    intent_id: "cli-bs-" + tenant + "-" + workspace + "-" + intent_rand,
+    intent_id,
     tenant_id: tenant,
     workspace_id: workspace,
     registered_uid: uid,
@@ -1285,7 +1745,6 @@ fn handle_tenant_bootstrap(
     Ok(r) => r
     Err(e) => return v030_ts_err(e, json)
   }
-  // Persist the genesis K15 anchor hash so writer enrollment binds to it.
   match @service.fs_mkdir_p(v030_ws_pki_dir(state_dir, tenant, workspace), 0o700) {
     Err(e) => return v030_err(1, "WS_PKI_DIR_FAILED", e, json)
     Ok(_) => ()
@@ -1308,6 +1767,8 @@ fn handle_tenant_bootstrap(
         ("instance_id", @ramdisk.json_quote(meta.instance_id_hex)),
         ("tenant", @ramdisk.json_quote(tenant)),
         ("workspace", @ramdisk.json_quote(workspace)),
+        ("intent_id", @ramdisk.json_quote(intent_id)),
+        ("idempotent_replay", bool_json(res.idempotent_replay)),
         ("ssd_only", bool_json(effective_ssd_only)),
         ("mount", opt_str_json(res.mount_path)),
         ("chain_verified", "true"),
@@ -1327,6 +1788,7 @@ fn handle_tenant_bootstrap(
       "  tenant: " + tenant + "\n" +
       "  workspace: " + workspace + "\n" +
       "  ssd_only: " + bool_json(effective_ssd_only) + "\n" +
+      "  idempotent_replay: " + bool_json(res.idempotent_replay) + "\n" +
       "  coordinator_ca: " + verified_coord.leaf.der_sha256_hex + "\n" +
       "  genesis_anchor: " + res.durable_anchor_head_hash,
     )
@@ -1344,6 +1806,7 @@ fn handle_enroll(
   workspace : String,
   session_label : String,
   role : String,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
   if !@pki.is_valid_tenant_label(tenant) {
@@ -1357,20 +1820,32 @@ fn handle_enroll(
       json,
     )
   }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
   }
-  let pki_dir = v030_pki_dir(state_dir)
   let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
     Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  let pinned_policy = match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(p) => p
     Err(e) => return v030_pki_err(e, json)
   }
   let vctx = match trust_store.to_verifier_context() {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
-  let registry = match v030_load_or_new_enrollment_registry(state_dir) {
+  // Fail closed if persisted enrollment_registry.cbor is missing or corrupt (`RB-09`).
+  let registry = match @pki.EnrollmentRegistry::load_from_dir(pki_dir) {
     Ok(r) => r
     Err(e) => return v030_pki_err(e, json)
   }
@@ -1378,15 +1853,27 @@ fn handle_enroll(
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
   }
-  let (vault, _) = match
-    v030_open_vault(state_dir, meta.owner_principal, false, false) {
+  let vault = match
+    v030_open_vault(
+      state_dir,
+      pinned_policy.owner_principal,
+      vault_cmd,
+      false,
+      false,
+    ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
   let now_s = v030_now_utc_s()
   let (coord_ca_der, coord_h) = match
     v030_load_or_mint_coordinator_ca(
-      state_dir, tenant, meta, vault, master_der, now_s,
+      state_dir,
+      tenant,
+      pinned_policy.owner_principal,
+      meta,
+      vault,
+      master_der,
+      now_s,
     ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
@@ -1472,7 +1959,6 @@ fn handle_enroll(
     Ok(s) => s
     Err(e) => return v030_pki_err(e, json)
   }
-  // Open DreamscapeService to determine current workspace epoch & enroll verified chain.
   let svc = match v030_open_service(state_dir, meta, now_s) {
     Ok(s) => s
     Err(e) => return v030_svc_err(e, json)
@@ -1509,9 +1995,9 @@ fn handle_enroll(
     Some(w) => w.holder_epoch
     None => 0L
   }
-  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(
-    "coord-" + tenant,
-  )
+  let coord_id = "coord-" + tenant
+  vault.authorize_coordinator(coord_id)
+  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(coord_id)
   let (leaf_der, rec) = match
     registry.enroll_session(
       coord_caller,
@@ -1532,12 +2018,10 @@ fn handle_enroll(
     Ok(res) => res
     Err(e) => return v030_pki_err(e, json)
   }
-  // Persist EnrollmentRegistry atomically to `DIR/pki/`.
   match registry.save_to_dir(pki_dir) {
     Err(e) => return v030_pki_err(e, json)
     Ok(_) => ()
   }
-  // Enroll the verified X.509 certificate chain into DreamscapeService SQLite WAL!
   let enrolled = match
     svc.enroll_verified_cert_chain(
       [leaf_der, coord_ca_der, master_der],
@@ -1549,7 +2033,6 @@ fn handle_enroll(
     Ok(e) => e
     Err(d) => return v030_svc_err(d, json)
   }
-  // If enrolling the first writer for this workspace, register it at epoch 0 in DreamscapeService.
   let mut workspace_registered_as_holder = false
   if role == "writer" && existing_ws is None {
     let genesis_path = v030_ws_genesis_path(state_dir, tenant, workspace)
@@ -1604,7 +2087,6 @@ fn handle_enroll(
       Err(d) => return v030_svc_err(d, json)
     }
   }
-  // Persist public session DER & metadata under `DIR/pki/` and isolated seed under `DIR/vault_signer/sessions/`.
   match
     @service.fs_mkdir_p(
       v030_sessions_pki_dir(state_dir, tenant, workspace),
@@ -1698,6 +2180,7 @@ fn handle_seat_issue_batch(
   tenant : String,
   workspace : String,
   seats : Int,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
   if !@pki.is_valid_tenant_label(tenant) {
@@ -1706,20 +2189,31 @@ fn handle_seat_issue_batch(
   if seats <= 0 || seats > 64 {
     return v030_err(2, "INVALID_SEAT_COUNT", "--seats must be in 1..64", json)
   }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
   }
-  let pki_dir = v030_pki_dir(state_dir)
   let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
     Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  let pinned_policy = match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(p) => p
     Err(e) => return v030_pki_err(e, json)
   }
   let vctx = match trust_store.to_verifier_context() {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
-  let registry = match v030_load_or_new_enrollment_registry(state_dir) {
+  let registry = match @pki.EnrollmentRegistry::load_from_dir(pki_dir) {
     Ok(r) => r
     Err(e) => return v030_pki_err(e, json)
   }
@@ -1727,17 +2221,27 @@ fn handle_seat_issue_batch(
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
   }
-  let (vault, _) = match
-    v030_open_vault(state_dir, meta.owner_principal, false, false) {
+  let vault = match
+    v030_open_vault(
+      state_dir,
+      pinned_policy.owner_principal,
+      vault_cmd,
+      false,
+      false,
+    ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
   let now_s = v030_now_utc_s()
-  // Load existing pathLen=0 Coordinator CA (requires tenant bootstrap first,
-  // or mints it once; we measure Master sign calls STRICTLY around issue_coordinator_seat_batch!).
   let (coord_ca_der, coord_h) = match
     v030_load_or_mint_coordinator_ca(
-      state_dir, tenant, meta, vault, master_der, now_s,
+      state_dir,
+      tenant,
+      pinned_policy.owner_principal,
+      meta,
+      vault,
+      master_der,
+      now_s,
     ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
@@ -1781,6 +2285,7 @@ fn handle_seat_issue_batch(
     Some(w) => (w.active_holder_id, w.holder_epoch)
     None => ("coord-" + tenant, 0L)
   }
+  vault.authorize_coordinator(holder_id)
   let batch_nonce = match @pki.pki_os_getrandom(8) {
     Ok(b) => @pki.bytes_to_hex(b)
     Err(e) => return v030_pki_err(e, json)
@@ -1958,14 +2463,31 @@ fn handle_renew(
   tenant : String,
   workspace : String,
   session_label : String,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
   if !@pki.is_valid_tenant_label(tenant) {
     return v030_err(2, "INVALID_TENANT_ID", "invalid --tenant label", json)
   }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
+  }
+  let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
+    Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  let pinned_policy = match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(p) => p
+    Err(e) => return v030_pki_err(e, json)
   }
   let sess_kv = match
     v030_parse_kv_file(
@@ -1982,15 +2504,18 @@ fn handle_renew(
   }
   let prior_cert_hex = match sess_kv.get("cert_sha256_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 64) => s
-    _ => return v030_err(1, "CORRUPT_SESSION_META", "missing cert_sha256_hex", json)
+    _ =>
+      return v030_err(1, "CORRUPT_SESSION_META", "missing cert_sha256_hex", json)
   }
   let session_id_hex = match sess_kv.get("session_id_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 32) => s
-    _ => return v030_err(1, "CORRUPT_SESSION_META", "missing session_id_hex", json)
+    _ =>
+      return v030_err(1, "CORRUPT_SESSION_META", "missing session_id_hex", json)
   }
   let peer_principal = match sess_kv.get("peer_principal") {
     Some(s) if s.length() > 0 => s
-    _ => return v030_err(1, "CORRUPT_SESSION_META", "missing peer_principal", json)
+    _ =>
+      return v030_err(1, "CORRUPT_SESSION_META", "missing peer_principal", json)
   }
   let role = match sess_kv.get("role") {
     Some(s) if s == "reader" || s == "writer" => s
@@ -1999,11 +2524,6 @@ fn handle_renew(
   let launch_id = match sess_kv.get("launch_id") {
     Some(s) if s.length() > 0 => s
     _ => "cli-renew-" + session_label
-  }
-  let pki_dir = v030_pki_dir(state_dir)
-  let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
-    Ok(ts) => ts
-    Err(e) => return v030_pki_err(e, json)
   }
   let vctx = match trust_store.to_verifier_context() {
     Ok(v) => v
@@ -2017,15 +2537,27 @@ fn handle_renew(
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
   }
-  let (vault, _) = match
-    v030_open_vault(state_dir, meta.owner_principal, false, false) {
+  let vault = match
+    v030_open_vault(
+      state_dir,
+      pinned_policy.owner_principal,
+      vault_cmd,
+      false,
+      false,
+    ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
   }
   let now_s = v030_now_utc_s()
   let (coord_ca_der, coord_h) = match
     v030_load_or_mint_coordinator_ca(
-      state_dir, tenant, meta, vault, master_der, now_s,
+      state_dir,
+      tenant,
+      pinned_policy.owner_principal,
+      meta,
+      vault,
+      master_der,
+      now_s,
     ) {
     Ok(v) => v
     Err(e) => return v030_pki_err(e, json)
@@ -2042,7 +2574,6 @@ fn handle_renew(
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
   }
-  // Generate a brand-new ephemeral Ed25519 keypair and prove possession over DOMAIN_RENEW_V1!
   let fresh_seed = match @pki.pki_os_getrandom(32) {
     Ok(b) => b
     Err(e) => return v030_pki_err(e, json)
@@ -2080,9 +2611,9 @@ fn handle_renew(
     Ok(s) => s
     Err(e) => return v030_pki_err(e, json)
   }
-  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(
-    "coord-" + tenant,
-  )
+  let coord_id = "coord-" + tenant
+  vault.authorize_coordinator(coord_id)
+  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(coord_id)
   let (new_leaf_der, new_rec) = match
     registry.renew_session(
       coord_caller,
@@ -2109,7 +2640,6 @@ fn handle_renew(
     Err(e) => return v030_pki_err(e, json)
     Ok(_) => ()
   }
-  // Enroll the renewed leaf cert chain into DreamscapeService SQLite WAL.
   let svc = match v030_open_service(state_dir, meta, now_s) {
     Ok(s) => s
     Err(e) => return v030_svc_err(e, json)
@@ -2127,7 +2657,6 @@ fn handle_renew(
     Ok(e) => e
     Err(d) => return v030_svc_err(d, json)
   }
-  // Atomically update persisted session cert, metadata, and isolated fresh seed.
   match
     @service.fs_atomic_write(
       v030_session_der_path(state_dir, tenant, workspace, session_label),
@@ -2199,8 +2728,10 @@ fn handle_transfer(
   workspace : String,
   from_session : String,
   to_session : String,
+  vault_cmd : String,
   json : Bool,
 ) -> CliOutput {
+  ignore(vault_cmd)
   if !@pki.is_valid_tenant_label(tenant) {
     return v030_err(2, "INVALID_TENANT_ID", "invalid --tenant label", json)
   }
@@ -2212,9 +2743,30 @@ fn handle_transfer(
       json,
     )
   }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
+  }
+  let trust_store = match @pki.TrustStore::load_from_dir(pki_dir) {
+    Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(_) => ()
+    Err(e) => return v030_pki_err(e, json)
+  }
+  // Fail closed if persisted enrollment_registry.cbor is missing or corrupt (`RB-09`).
+  match @pki.EnrollmentRegistry::load_from_dir(pki_dir) {
+    Ok(_) => ()
+    Err(e) => return v030_pki_err(e, json)
   }
   let from_kv = match
     v030_parse_kv_file(
@@ -2244,15 +2796,33 @@ fn handle_transfer(
   }
   let from_cert_hex = match from_kv.get("cert_sha256_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 64) => s
-    _ => return v030_err(1, "CORRUPT_OUTGOING_META", "invalid outgoing cert_sha256_hex", json)
+    _ =>
+      return v030_err(
+        1,
+        "CORRUPT_OUTGOING_META",
+        "invalid outgoing cert_sha256_hex",
+        json,
+      )
   }
   let to_cert_hex = match to_kv.get("cert_sha256_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 64) => s
-    _ => return v030_err(1, "CORRUPT_INCOMING_META", "invalid incoming cert_sha256_hex", json)
+    _ =>
+      return v030_err(
+        1,
+        "CORRUPT_INCOMING_META",
+        "invalid incoming cert_sha256_hex",
+        json,
+      )
   }
   let to_spki_hex = match to_kv.get("spki_sha256_hex") {
     Some(s) if @pki.is_exact_lower_hex(s, 64) => s
-    _ => return v030_err(1, "CORRUPT_INCOMING_META", "invalid incoming spki_sha256_hex", json)
+    _ =>
+      return v030_err(
+        1,
+        "CORRUPT_INCOMING_META",
+        "invalid incoming spki_sha256_hex",
+        json,
+      )
   }
   let from_seed = match
     @service.fs_read_file(
@@ -2260,7 +2830,13 @@ fn handle_transfer(
       128,
     ) {
     Ok(b) if b.length() == 32 => b
-    _ => return v030_err(1, "OUTGOING_SEED_MISSING", "missing outgoing signer seed", json)
+    _ =>
+      return v030_err(
+        1,
+        "OUTGOING_SEED_MISSING",
+        "missing outgoing signer seed",
+        json,
+      )
   }
   let to_seed = match
     @service.fs_read_file(
@@ -2268,7 +2844,13 @@ fn handle_transfer(
       128,
     ) {
     Ok(b) if b.length() == 32 => b
-    _ => return v030_err(1, "INCOMING_SEED_MISSING", "missing incoming signer seed", json)
+    _ =>
+      return v030_err(
+        1,
+        "INCOMING_SEED_MISSING",
+        "missing incoming signer seed",
+        json,
+      )
   }
   let now_s = v030_now_utc_s()
   let svc = match v030_open_service(state_dir, meta, now_s) {
@@ -2399,7 +2981,7 @@ fn handle_transfer(
 }
 
 // ============================================================================
-// 8. `dreamscape migrate cutover` (real POSIX atomic filesystem cutover)
+// 8. `dreamscape migrate cutover` (serialized under OS blocking flock)
 // ============================================================================
 
 ///|
@@ -2410,6 +2992,22 @@ fn handle_migrate_cutover(
   workspaces : Array[String],
   json : Bool,
 ) -> CliOutput {
+  if !@ramdisk.is_dir(state_dir) {
+    return v030_err(
+      2,
+      "INVALID_SOURCE_STATE_DIR",
+      "Source state directory must exist as a clean absolute directory path.",
+      json,
+    )
+  }
+  let pki_dir = v030_pki_dir(state_dir)
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  defer @pki.TrustStore::release_dir_lock(lock_fd)
+
   let owner_principal = if owner_principal_arg.length() > 0 {
     owner_principal_arg
   } else {
@@ -2469,6 +3067,16 @@ fn handle_migrate_cutover(
 // ============================================================================
 
 ///|
+fn v030_is_accept_timeout_or_intr(d : @service.ServiceDenial) -> Bool {
+  d.error_code == "UNIX_ACCEPT_FAILED" &&
+  (
+    v030_str_contains(d.redacted_message, "errno=110") ||
+    v030_str_contains(d.redacted_message, "errno=4") ||
+    v030_str_contains(d.redacted_message, "ACCEPT_TIMEOUT")
+  )
+}
+
+///|
 fn handle_daemon_serve(
   socket_path : String,
   state_dir : String,
@@ -2480,6 +3088,14 @@ fn handle_daemon_serve(
   let meta = match v030_load_cli_meta(state_dir) {
     Ok(m) => m
     Err(e) => return v030_err(1, "CA_NOT_INITIALIZED", e, json)
+  }
+  let trust_store = match @pki.TrustStore::load_from_dir(v030_pki_dir(state_dir)) {
+    Ok(ts) => ts
+    Err(e) => return v030_pki_err(e, json)
+  }
+  match v030_verify_meta_against_trust_store(trust_store, meta) {
+    Ok(_) => ()
+    Err(e) => return v030_pki_err(e, json)
   }
   let now_s = v030_now_utc_s()
   let svc = match v030_open_service(state_dir, meta, now_s) {
@@ -2497,18 +3113,21 @@ fn handle_daemon_serve(
     @service.fs_unlink(socket_path)
   }
   let mut served = 0
+  let mut rejected = 0
   let mut last_peer_uid = -1L
   let mut last_peer_pid = -1L
   let limit = max_requests
   while limit < 0 || served < limit {
     let req_now_s = v030_now_utc_s()
     let req_now_mono = cli_now_boottime_ms()
+    // Pass `launch_id = ""` so DreamscapeService validates strictly against the
+    // authenticated X.509 certificate's enrolled launch_id (`RB-01`).
     match
       svc.accept_and_dispatch_once(
         listen_fd,
         accept_timeout_ms,
         io_timeout_ms,
-        "daemon-serve-" + served.to_string(),
+        "",
         req_now_s,
         req_now_mono,
       ) {
@@ -2518,10 +3137,23 @@ fn handle_daemon_serve(
         last_peer_pid = peer.pid
       }
       Err(d) =>
-        if limit < 0 && d.error_code == "UNIX_ACCEPT_FAILED" {
-          break
-        } else {
+        if v030_is_accept_timeout_or_intr(d) {
+          // Unbounded daemon (`max_requests < 0`) stays alive on idle poll timeout;
+          // bounded daemon (`max_requests >= 0`) exits cleanly on timeout (`RB-01`).
+          if limit < 0 {
+            continue
+          } else {
+            break
+          }
+        } else if d.error_code == "UNIX_ACCEPT_FAILED" {
+          // Fatal listener fd failure (e.g. EBADF/EINVAL).
           return v030_svc_err(d, json)
+        } else {
+          // Client-side framing, CBOR, wire version, or auth denial:
+          // `accept_and_dispatch_once` already sent any error frame and closed
+          // `client_fd`; keep serving subsequent clients (`RB-01`).
+          rejected = rejected + 1
+          continue
         }
     }
   }
@@ -2534,6 +3166,7 @@ fn handle_daemon_serve(
         ("state_dir", @ramdisk.json_quote(state_dir)),
         ("instance_id", @ramdisk.json_quote(meta.instance_id_hex)),
         ("requests_served", served.to_string()),
+        ("requests_rejected", rejected.to_string()),
         ("last_peer_uid", last_peer_uid.to_string()),
         ("last_peer_pid", last_peer_pid.to_string()),
         ("socket_cleaned", "true"),
@@ -2544,7 +3177,8 @@ fn handle_daemon_serve(
       "Dreamscape AF_UNIX daemon finished cleanly:\n" +
       "  socket: " + socket_path + "\n" +
       "  state_dir: " + state_dir + "\n" +
-      "  requests_served: " + served.to_string(),
+      "  requests_served: " + served.to_string() + "\n" +
+      "  requests_rejected: " + rejected.to_string(),
     )
   }
 }

@@ -74,6 +74,9 @@ let cli_mountinfo_override : Ref[String?] = { val: None }
 let cli_entropy_fail_override : Ref[Bool] = { val: false }
 
 ///|
+let cli_kg_hydrate_fail_override : Ref[Bool] = { val: false }
+
+///|
 let cli_mid_recall_hook : Ref[(() -> Unit)?] = { val: None }
 
 ///|
@@ -3841,6 +3844,12 @@ fn handle_setup(
   owner_ack : String,
   json : Bool,
 ) -> CliOutput {
+  if register_mount || !dry_run || owner_ack.length() > 0 {
+    match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
+      Some(denied) => return denied
+      None => ()
+    }
+  }
   if register_mount {
     let ms = match live_mount_stat(mount) {
       Some(s) => s
@@ -4348,6 +4357,10 @@ fn handle_link(
 
 ///|
 fn handle_stage(origin : String, dest : String, json : Bool) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard("", "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   let ws_id = path_basename(dest)
   match validate_workspace_id(ws_id) {
     Err(e) =>
@@ -4704,6 +4717,10 @@ fn format_checkpoint_result_json(res : @ramdisk.CheckpointResult) -> String {
 
 ///|
 fn handle_checkpoint(workspace : String, keep : Int, json : Bool) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard("", "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   let ckpt_root = checkpoint_root_dir()
   if workspace.length() > 0 {
     let reg = match @ramdisk.load_staged_registration(staged_reg_path(workspace)) {
@@ -4833,6 +4850,19 @@ fn derive_repo_from_common_git_dir(common_dir : String) -> String {
 
 ///|
 fn handle_worktree(subcmd : WorktreeCmd) -> CliOutput {
+  match subcmd {
+    Commit(lease~, json~, ..) =>
+      match enforce_cli_post_cutover_legacy_guard("", lease, json) {
+        Some(denied) => return denied
+        None => ()
+      }
+    Add(json~, ..) | Remove(json~, ..) | Prune(json~, ..) =>
+      match enforce_cli_post_cutover_legacy_guard("", "", json) {
+        Some(denied) => return denied
+        None => ()
+      }
+    List(..) => ()
+  }
   match subcmd {
     Add(repo~, branch~, name~, mount~, base_ref~, workspace~, json~) => {
       let wt_name = if name.length() > 0 { name } else { sanitize_branch_name(branch) }
@@ -6205,6 +6235,10 @@ fn handle_context_hydrate(
   mount : String,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard("", "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   let target_mount = if mount.length() > 0 { mount } else { get_scratch_mount() }
   if @ramdisk.is_symlink(target_mount) {
     return cli_err(
@@ -6948,6 +6982,19 @@ fn handle_context_recall(
   client_profile : String,
   json : Bool,
 ) -> CliOutput {
+  if issue_lease {
+    match
+      enforce_cli_post_cutover_legacy_guard(
+        "",
+        "",
+        json,
+        block_uncredentialed=false,
+        is_lease_op=true,
+      ) {
+      Some(denied) => return denied
+      None => ()
+    }
+  }
   let (admitted, _) = @proofs.admit_packet_item(
     0,
     @ramdisk.DEFAULT_PACKET_TOKEN_LIMIT,
@@ -7310,6 +7357,10 @@ fn handle_context_fence(
   checkpoint_digest : String,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard("", "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   let res : Result[(@ramdisk.LifecycleFenceTransition, Int64), @ramdisk.DreamscapeError] = with_state_lock(fn() {
     let key = match load_cli_broker_key_existing() {
       Ok(k) => k
@@ -8308,7 +8359,40 @@ fn handle_kg_ingest(
   }
 
   let target_mount = if mount.length() > 0 { mount } else { get_scratch_mount() }
+  let snapshot : @ramdisk.KgSnapshotImport = {
+    workspace_id: workspace,
+    schema_version: @ramdisk.KG_SCHEMA_VERSION,
+    expected_source_digest: None,
+    ontology_version,
+    ranking_profile,
+    nodes,
+    edges,
+    classes,
+    disjoint,
+    relations,
+    properties,
+    entity_types,
+    entity_props,
+  }
+  let ws_dir = workspace_state_dir(workspace)
+  match @ramdisk.mkdir_p(ws_dir, mode=0o700) {
+    Err(e) => return cli_err(e, json)
+    Ok(_) => ()
+  }
+  let ssd_kg_path = workspace_kg_db_path(workspace)
+  if @ramdisk.is_symlink(ssd_kg_path) {
+    return cli_err(
+      StorageError("refusing symlink KG database path: " + ssd_kg_path),
+      json,
+    )
+  }
+
   if hydrate {
+    // Two-phase atomic KG ingest + tmpfs hydration (`SOL-V030-01`, `DMT-027`):
+    // Stage & verify BOTH the new authoritative SSD SQLite graph AND the read-only
+    // tmpfs RAM projection BEFORE atomically advancing live SSD `kg.sqlite` or
+    // publishing `<mount>/context/<ws>/kg.sqlite`. Any hydration/projection error
+    // leaves the prior SSD generation completely untouched.
     if @ramdisk.is_symlink(target_mount) {
       return cli_err(
         MountInvalid("refusing symlink scratch mount: " + target_mount),
@@ -8350,60 +8434,222 @@ fn handle_kg_ingest(
         json,
       )
     }
-  }
+    let expected_mnt_id = match lookup_expected_mount_identity(target_mount) {
+      Ok(Some((_, mnt))) => mnt
+      Ok(None) => 0L
+      Err(e) => return cli_err(e, json)
+    }
+    let require_tmpfs = cli_mount_stat_override.val is None
+    let pin_dev = if require_tmpfs { expected_dev_id } else { 0L }
+    let pin_mnt = if require_tmpfs { expected_mnt_id } else { 0L }
+    let mount_dir = match
+      @ramdisk.open_mount_dirfd(
+        target_mount,
+        expected_dev_id=pin_dev,
+        expected_mnt_id=pin_mnt,
+        require_tmpfs~,
+      ) {
+      Ok(d) => d
+      Err(e) => return cli_err(e, json)
+    }
+    defer mount_dir.close()
 
-  // Register workspace in workspace_registry.json and commit transactionally to SSD kg.sqlite.
-  match register_cli_workspace(workspace) {
-    Err(e) => return cli_err(e, json)
-    Ok(_) => ()
-  }
-  match @ramdisk.mkdir_p(workspace_state_dir(workspace), mode=0o700) {
-    Err(e) => return cli_err(e, json)
-    Ok(_) => ()
-  }
-  let ssd_kg_path = workspace_kg_db_path(workspace)
-  if @ramdisk.is_symlink(ssd_kg_path) {
-    return cli_err(
-      StorageError("refusing symlink KG database path: " + ssd_kg_path),
-      json,
-    )
-  }
-  let snapshot : @ramdisk.KgSnapshotImport = {
-    workspace_id: workspace,
-    schema_version: @ramdisk.KG_SCHEMA_VERSION,
-    expected_source_digest: None,
-    ontology_version,
-    ranking_profile,
-    nodes,
-    edges,
-    classes,
-    disjoint,
-    relations,
-    properties,
-    entity_types,
-    entity_props,
-  }
-  let meta_res : Result[@ramdisk.KgMeta, @ramdisk.DreamscapeError] = match
-    @ramdisk.sql_open(ssd_kg_path, read_only=false) {
-    Err(e) => Err(e)
-    Ok(db) => {
-      defer db.close()
-      match @ramdisk.kg_init_schema(db, mode=SsdAuthoritative) {
-        Err(e) => Err(e)
-        Ok(_) => @ramdisk.kg_import_snapshot(db, snapshot)
+    let ctx_rel = "context"
+    let ws_ctx_rel = "context/" + workspace
+    match ensure_private_dir_0700_at_dirfd(mount_dir, ctx_rel) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match ensure_private_dir_0700_at_dirfd(mount_dir, ws_ctx_rel) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    if require_tmpfs {
+      match mount_dir.stat(ws_ctx_rel) {
+        Ok(cst) if cst.kind == 2 && cst.dev_id == expected_dev_id => ()
+        _ =>
+          return cli_err(
+            MountInvalid(
+              "context projection directory '" +
+              ws_ctx_rel +
+              "' does not reside on registered tmpfs dev_id=" +
+              expected_dev_id.to_string(),
+            ),
+            json,
+          )
       }
     }
-  }
-  let meta = match meta_res {
-    Ok(m) => m
-    Err(e) => return cli_err(e, json)
-  }
 
-  if hydrate {
-    let hyd_out = handle_context_hydrate(workspace, target_mount, true)
-    if hyd_out.exit_code != EXIT_OK {
-      return hyd_out
+    let suffix = match @ramdisk.os_random_hex(12) {
+      Ok(s) => s
+      Err(e) => return cli_err(e, json)
     }
+    let staged_ssd_name = ".kg.atomic." + suffix + ".sqlite"
+    let staged_ssd_path = @ramdisk.path_join(ws_dir, staged_ssd_name)
+    let mut ssd_published = false
+    defer {
+      if !ssd_published {
+        cli_cleanup_staged_sqlite(staged_ssd_path)
+      }
+    }
+
+    // Seed staged SSD DB from existing live SSD `kg.sqlite` (if present) so
+    // generation advances monotonically without modifying live `kg.sqlite`.
+    if @ramdisk.is_file(ssd_kg_path) {
+      let copy_res : Result[Unit, @ramdisk.DreamscapeError] = match
+        @ramdisk.sql_open(ssd_kg_path, read_only=true) {
+        Err(e) => Err(e)
+        Ok(existing_db) => {
+          defer existing_db.close()
+          existing_db.backup_to_file(staged_ssd_path)
+        }
+      }
+      match copy_res {
+        Err(e) => return cli_err(e, json)
+        Ok(_) => ()
+      }
+    }
+
+    let staged_meta_res : Result[@ramdisk.KgMeta, @ramdisk.DreamscapeError] = match
+      @ramdisk.sql_open(staged_ssd_path, read_only=false) {
+      Err(e) => Err(e)
+      Ok(sdb) => {
+        defer sdb.close()
+        match @ramdisk.kg_init_schema(sdb, mode=SsdAuthoritative) {
+          Err(e) => Err(e)
+          Ok(_) =>
+            match @ramdisk.kg_import_snapshot(sdb, snapshot) {
+              Err(e) => Err(e)
+              Ok(m) =>
+                match cli_query_pragma_text(sdb, "PRAGMA journal_mode = DELETE;") {
+                  Err(e) => Err(e)
+                  Ok(_) =>
+                    match cli_query_pragma_text(sdb, "PRAGMA integrity_check;") {
+                      Err(e) => Err(e)
+                      Ok(ic) =>
+                        if ic != "ok" && ic != "OK" {
+                          Err(
+                            CorruptStorage(
+                              "staged KG database failed integrity_check: " + ic,
+                            ),
+                          )
+                        } else {
+                          match @ramdisk.kg_verify_schema(sdb) {
+                            Err(e) => Err(e)
+                            Ok(_) =>
+                              match @ramdisk.compute_graph_digest(sdb, workspace) {
+                                Err(e) => Err(e)
+                                Ok(dig) =>
+                                  if !@ramdisk.constant_time_eq_str(
+                                      dig, m.graph_digest,
+                                    ) {
+                                    Err(
+                                      CorruptStorage(
+                                        "staged KG graph_digest mismatch before atomic publish",
+                                      ),
+                                    )
+                                  } else {
+                                    Ok(m)
+                                  }
+                              }
+                          }
+                        }
+                    }
+                }
+            }
+        }
+      }
+    }
+    let meta = match staged_meta_res {
+      Ok(m) => m
+      Err(e) => return cli_err(e, json)
+    }
+    match cli_remove_sqlite_sidecars(staged_ssd_path) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match @ramdisk.chmod(staged_ssd_path, 0o600) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match @ramdisk.fsync_path(staged_ssd_path) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+
+    // Stage & seal the read-only tmpfs projection (`0400`) from the staged SSD DB.
+    let db_bytes = match
+      @ramdisk.read_file_confined(
+        ws_dir,
+        staged_ssd_name,
+        max_bytes=268_435_456,
+      ) {
+      Ok(b) => b
+      Err(e) => return cli_err(e, json)
+    }
+    let ram_kg_rel = ws_ctx_rel + "/kg.sqlite"
+    let staged_ram_rel = ram_kg_rel + ".hydrate." + suffix
+    let mut ram_published = false
+    defer {
+      if !ram_published {
+        ignore(mount_dir.unlink(staged_ram_rel, ignore_missing=true))
+      }
+    }
+    match mount_dir.write_file(staged_ram_rel, db_bytes, mode=0o600) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match mount_dir.chmod_fsync(staged_ram_rel, 0o400) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+
+    // Whitebox fault-injection seam BEFORE atomic publish (`SOL-V030-01`).
+    // Guarantees live SSD `kg.sqlite` generation does NOT advance on projection failure!
+    if cli_kg_hydrate_fail_override.val {
+      return cli_err(
+        StorageError(
+          "injected KG hydration projection failure before atomic generation publish",
+        ),
+        json,
+      )
+    }
+
+    // Phase 2: BOTH staged SSD & staged tmpfs projections are verified; publish atomically!
+    match register_cli_workspace(workspace) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match @ramdisk.rename_confined(ws_dir, staged_ssd_name, "kg.sqlite") {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ssd_published = true
+    }
+    ignore(cli_remove_sqlite_sidecars(ssd_kg_path))
+    match @ramdisk.fsync_path(ws_dir) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match mount_dir.rename(staged_ram_rel, ram_kg_rel) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ram_published = true
+    }
+    match cli_remove_sqlite_sidecars_at_dirfd(mount_dir, ram_kg_rel) {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
+    }
+    match mount_dir.stat(ram_kg_rel) {
+      Err(e) => return cli_err(e, json)
+      Ok(st) =>
+        if st.kind != 1 || st.dev_id != st.base_dev_id || (st.mode & 0o777) != 0o400 {
+          return cli_err(
+            StorageError(
+              "hydrated KG projection failed post-publish confinement/mode verification",
+            ),
+            json,
+          )
+        }
+    }
+
     if json {
       return cli_ok(
         @ramdisk.json_kv_obj([
@@ -8436,6 +8682,27 @@ fn handle_kg_ingest(
         "  mount: " + target_mount,
       )
     }
+  }
+
+  // Non-hydrate SSD-only ingest path.
+  match register_cli_workspace(workspace) {
+    Err(e) => return cli_err(e, json)
+    Ok(_) => ()
+  }
+  let meta_res : Result[@ramdisk.KgMeta, @ramdisk.DreamscapeError] = match
+    @ramdisk.sql_open(ssd_kg_path, read_only=false) {
+    Err(e) => Err(e)
+    Ok(db) => {
+      defer db.close()
+      match @ramdisk.kg_init_schema(db, mode=SsdAuthoritative) {
+        Err(e) => Err(e)
+        Ok(_) => @ramdisk.kg_import_snapshot(db, snapshot)
+      }
+    }
+  }
+  let meta = match meta_res {
+    Ok(m) => m
+    Err(e) => return cli_err(e, json)
   }
 
   if json {
@@ -12258,29 +12525,66 @@ fn dispatch_command(cmd : CliCommand) -> CliOutput {
       )
     Bench(chunks~, queries~, mount~, json~) =>
       handle_bench(chunks, queries, mount, json)
-    CaInit(state_dir~, instance_id~, vault_locked~, owner_principal~, json~) =>
-      handle_ca_init(state_dir, instance_id, vault_locked, owner_principal, json)
-    CaStatus(state_dir~, json~) => handle_ca_status(state_dir, json)
-    TenantBootstrap(state_dir~, tenant~, workspace~, mount~, ssd_only~, json~) =>
-      handle_tenant_bootstrap(
-        state_dir, tenant, workspace, mount, ssd_only, json,
+    CaInit(
+      state_dir~,
+      instance_id~,
+      vault_locked~,
+      owner_principal~,
+      vault_cmd~,
+      json~
+    ) =>
+      handle_ca_init(
+        state_dir,
+        instance_id,
+        vault_locked,
+        owner_principal,
+        vault_cmd,
+        json,
       )
-    Enroll(state_dir~, tenant~, workspace~, session~, role~, json~) =>
-      handle_enroll(state_dir, tenant, workspace, session, role, json)
-    SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, json~) =>
-      handle_seat_issue_batch(state_dir, tenant, workspace, seats, json)
-    Renew(state_dir~, tenant~, workspace~, session~, json~) =>
-      handle_renew(state_dir, tenant, workspace, session, json)
+    CaStatus(state_dir~, json~) => handle_ca_status(state_dir, json)
+    TenantBootstrap(
+      state_dir~,
+      tenant~,
+      workspace~,
+      mount~,
+      ssd_only~,
+      vault_cmd~,
+      json~
+    ) =>
+      handle_tenant_bootstrap(
+        state_dir, tenant, workspace, mount, ssd_only, vault_cmd, json,
+      )
+    Enroll(
+      state_dir~,
+      tenant~,
+      workspace~,
+      session~,
+      role~,
+      vault_cmd~,
+      json~
+    ) =>
+      handle_enroll(state_dir, tenant, workspace, session, role, vault_cmd, json)
+    SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, vault_cmd~, json~) =>
+      handle_seat_issue_batch(state_dir, tenant, workspace, seats, vault_cmd, json)
+    Renew(state_dir~, tenant~, workspace~, session~, vault_cmd~, json~) =>
+      handle_renew(state_dir, tenant, workspace, session, vault_cmd, json)
     Transfer(
       state_dir~,
       tenant~,
       workspace~,
       from_session~,
       to_session~,
+      vault_cmd~,
       json~
     ) =>
       handle_transfer(
-        state_dir, tenant, workspace, from_session, to_session, json,
+        state_dir,
+        tenant,
+        workspace,
+        from_session,
+        to_session,
+        vault_cmd,
+        json,
       )
     MigrateCutover(
       state_dir~,

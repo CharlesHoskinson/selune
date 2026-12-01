@@ -301,14 +301,17 @@ pub fn verify_projection_db_clean(
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
       defer st.finalize()
-      if st.step() == @ramdisk.SQLITE_ROW {
-        return Err(
-          ts_err(
-            @contracts.AuthorizationDenied,
-            "TIER0_PROJECTION_VIOLATION",
-            "forbidden private table found in projection: " + st.col_text(0),
-          ),
-        )
+      match step_row_or_done(db, st, "verify_projection_tables") {
+        Err(e) => return Err(e)
+        Ok(true) =>
+          return Err(
+            ts_err(
+              @contracts.AuthorizationDenied,
+              "TIER0_PROJECTION_VIOLATION",
+              "forbidden private table found in projection: " + st.col_text(0),
+            ),
+          )
+        Ok(false) => ()
       }
     }
   }

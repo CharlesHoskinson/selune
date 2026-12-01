@@ -716,12 +716,13 @@ cmd_prove() {
   local machine_int=0
   local emit_receipt=""
   local policy_out=""
+  local derive_policy=""
   local targets=()
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune prove [--machine-int] [--emit-receipt <OUT.json>] [--policy-out <POLICY.json>] [pkg|all]
+Usage: selune prove [--machine-int] [--emit-receipt <OUT.json>] [--policy-out <POLICY.json>] [--derive-policy <POLICY.json>] [pkg|all]
 
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
@@ -732,7 +733,8 @@ Runs `moon prove` on:
 Options:
   --machine-int            Set MOON_PROVE_PRELUDE_OVERRIDE to ${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int
   --emit-receipt <PATH>    Emit a digest-bound per-goal JSON ProofReceipt via native MoonBit `mars1 prove-receipt`
-  --policy-out <PATH>      Also emit a matching pinned JSON ProofGatePolicy alongside `--emit-receipt`
+  --policy-out <PATH>      Also independently derive and emit a verifier ProofGatePolicy alongside `--emit-receipt`
+  --derive-policy <PATH>   Independently derive a verifier ProofGatePolicy without SMT proving (`mars1 derive-proof-policy`)
 EOF
         return 0
         ;;
@@ -758,6 +760,15 @@ EOF
         policy_out="${1#--policy-out=}"
         shift
         ;;
+      --derive-policy)
+        [ $# -ge 2 ] || die "--derive-policy requires an output JSON path"
+        derive_policy="$2"
+        shift 2
+        ;;
+      --derive-policy=*)
+        derive_policy="${1#--derive-policy=}"
+        shift
+        ;;
       *)
         targets+=("$1")
         shift
@@ -766,12 +777,14 @@ EOF
   done
 
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
-  if ! has_smt_solver; then
-    die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
+  if [ -z "$derive_policy" ] || [ -n "$emit_receipt" ]; then
+    if ! has_smt_solver; then
+      die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
+    fi
   fi
 
-  if [ -n "$emit_receipt" ]; then
-    [ "${#targets[@]}" -eq 1 ] || die "--emit-receipt requires exactly one proof package target"
+  if [ -n "$derive_policy" ] || [ -n "$emit_receipt" ]; then
+    [ "${#targets[@]}" -eq 1 ] || die "--emit-receipt / --derive-policy requires exactly one proof package target"
     local raw_target="${targets[0]}"
     case "$raw_target" in
       crypto)             raw_target="proofs/crypto" ;;
@@ -800,6 +813,13 @@ EOF
     local mod_dir="$REPO_ROOT/libs/mars"
     local mars_bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
     ensure_mbt_native_bin "$mod_dir" "$mars_bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
+    if [ -n "$derive_policy" ]; then
+      info "Deriving independent ProofGatePolicy for ${raw_target} -> ${derive_policy} (prelude: ${prelude_name}) ..."
+      run_scoped "$mars_bin" derive-proof-policy --package "$abs_target" --prelude "$prelude_name" --output "$derive_policy"
+      local der_rc=$?
+      [ -n "$emit_receipt" ] || return "$der_rc"
+      [ "$der_rc" -eq 0 ] || return "$der_rc"
+    fi
     local receipt_args=(prove-receipt --package "$abs_target" --prelude "$prelude_name" --output "$emit_receipt")
     if [ -n "$policy_out" ]; then
       receipt_args+=(--policy-out "$policy_out")

@@ -6,10 +6,9 @@
 /// - `hoskinson/agentic_ramdisk/migration` (on-disk 4-workspace shadow cutover / DirectCli guard)
 /// - `hoskinson/agentic_ramdisk/proofs` (SMT-proved attenuation, epoch fencing, generation publication)
 ///
-/// Security invariant (`RB-04`): EVERY scope, capability bit, limit, namespace, and role
-/// is derived strictly from `@pki.VerifiedChain::to_contract_scope_for_target(...)` or
-/// `@service.DreamscapeService::enroll_verified_cert_chain(...)` with ZERO caller-supplied
-/// widening parameters.
+/// Security invariant (`RB-04`, `N-2`): EVERY scope, capability bit, limit, namespace, role,
+/// and `session_id` is derived strictly from `@pki.VerifiedChain` / `@service.DreamscapeService::enroll_verified_cert_chain(...)`
+/// with ZERO caller-supplied widening parameters or caller-chosen session strings.
 
 ///|
 /// Enroll a real DER certificate chain into `@service.DreamscapeService` strictly via
@@ -58,25 +57,44 @@ pub fn verified_scope_for_target(
 ///|
 /// Bridge a cryptographically verified X.509 v3 Ed25519 certificate chain from `@pki`
 /// into a `@tenant_store.CallerIdentity` for ONE concrete target `(tenant, workspace, kind)`
-/// bound to the caller's OS UID and session, with ZERO namespace overrides and ZERO extra caps (`RB-04`, `RB-06`).
+/// bound to the caller's OS UID (`RB-04`, `RB-06`, `N-2`):
+/// - Zero caller-supplied `session_id`, zero `namespace_override`, zero `extra_caps`.
+/// - For `PkiRole::Session` leaves: requires a non-empty certified `capabilities.session_id`
+///   and derives `session_id` strictly as its canonical lowercase hex encoding.
+/// - For CA / Approval certificates: derives a deterministic certified identity
+///   `"ca:" + leaf.der_sha256_hex` from the verified certificate's DER SHA-256 digest.
 pub fn tenant_caller_from_verified_pki(
   verified : @pki.VerifiedChain,
   tenant : String,
   workspace : String?,
   kind : @pki.ResourceKind,
   principal_uid : Int,
-  session_id : String,
   launch_id : String,
   resource_id? : String? = None,
   is_coordinator? : Bool = false,
 ) -> Result[@tenant_store.CallerIdentity, String] {
-  if session_id.length() == 0 {
-    return Err("session_id must not be empty")
-  }
   if launch_id.length() == 0 {
     return Err("launch_id must not be empty")
   }
   let leaf = verified.leaf
+  let certified_session_id = match leaf.capabilities.role {
+    @pki.PkiRole::Session =>
+      match leaf.capabilities.session_id {
+        Some(sid) =>
+          if sid.length() == 0 {
+            return Err(
+              "verified Session leaf has empty certified capabilities.session_id",
+            )
+          } else {
+            @pki.bytes_to_hex(sid)
+          }
+        None =>
+          return Err(
+            "verified Session leaf is missing certified capabilities.session_id",
+          )
+      }
+    _ => "ca:" + leaf.der_sha256_hex
+  }
   let scope = verified.to_contract_scope_for_target(
     tenant,
     workspace,
@@ -94,7 +112,7 @@ pub fn tenant_caller_from_verified_pki(
     scope,
     cert_der_sha256: leaf.der_sha256_hex,
     spki_sha256: @pki.sha256_hex(leaf.spki_der),
-    session_id,
+    session_id: certified_session_id,
     launch_id,
   })
 }

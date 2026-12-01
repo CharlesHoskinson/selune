@@ -3147,6 +3147,7 @@ fn verify_all_moonprove_blocks(
     return (reports, errs)
   }
   let receipt_cache : Map[String, Result[LiveProofReceiptOutput, String]] = Map([])
+  let policy_cache : Map[String, Result[DerivedPolicyOutput, String]] = Map([])
   for item in items {
     let rb = item.0
     let decl_status = item.1
@@ -3239,27 +3240,35 @@ fn verify_all_moonprove_blocks(
     let prod_res = match receipt_cache.get(cache_key) {
       Some(cached) => cached
       None => {
-        let fresh_res = produce_live_proof_receipt(pkg_dir, mp_prelude, None)
+        let fresh_res = produce_live_proof_receipt(pkg_dir, mp_prelude, None, [])
         receipt_cache[cache_key] = fresh_res
         fresh_res
       }
     }
-    let (live_status, goals, detail) = match prod_res {
-      Err(e) => ("tool-error", 0, e)
-      Ok(live_out) => {
+    let derived_res = match policy_cache.get(cache_key) {
+      Some(cached) => cached
+      None => {
+        let fresh_pol = derive_independent_proof_policy(pkg_dir, mp_prelude)
+        policy_cache[cache_key] = fresh_pol
+        fresh_pol
+      }
+    }
+    let (live_status, goals, detail) = match (prod_res, derived_res) {
+      (Err(e), _) => ("tool-error", 0, e)
+      (_, Err(e)) => ("tool-error", 0, e)
+      (Ok(live_out), Ok(derived)) => {
         let req_syms : Array[String] = if sym_opt.length() > 0 {
           [sym_opt]
         } else {
-          []
+          derived.policy.required_symbols
         }
         let exp_gids : Array[String] = if sym_opt.length() > 0 {
           [sym_opt + "'vc"]
         } else {
-          []
+          derived.policy.expected_goal_ids
         }
-        let base_pol = pr_build_policy_from_output(live_out)
         let pol : @receipts.ProofGatePolicy = {
-          ..base_pol,
+          ..derived.policy,
           required_symbols: req_syms,
           expected_goal_ids: exp_gids,
         }
@@ -3267,19 +3276,19 @@ fn verify_all_moonprove_blocks(
         if vres.ok && live_out.prove_exit_code == 0 {
           ("proved", vres.proved_goal_count, "")
         } else {
-          let mut derived = "failed"
+          let mut derived_st = "failed"
           for g in live_out.receipt.goals {
             if sym_opt == "" || g.symbol == sym_opt {
               match g.verdict {
-                @receipts.Timeout => derived = "timeout"
-                @receipts.Disproved => derived = "counterexample"
+                @receipts.Timeout => derived_st = "timeout"
+                @receipts.Disproved => derived_st = "counterexample"
                 @receipts.ToolError =>
-                  if derived == "failed" {
-                    derived = "tool-error"
+                  if derived_st == "failed" {
+                    derived_st = "tool-error"
                   }
                 @receipts.Unknown =>
-                  if derived == "failed" {
-                    derived = "unknown"
+                  if derived_st == "failed" {
+                    derived_st = "unknown"
                   }
                 _ => ()
               }
@@ -3292,7 +3301,7 @@ fn verify_all_moonprove_blocks(
           } else {
             trim_str(live_out.raw_log)
           }
-          (derived, vres.proved_goal_count, det)
+          (derived_st, vres.proved_goal_count, det)
         }
       }
     }

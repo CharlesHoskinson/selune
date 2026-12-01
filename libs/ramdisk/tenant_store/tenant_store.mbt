@@ -350,10 +350,10 @@ pub fn PinnedKgReader::count_nodes_and_edges(
       let r = match bind_text_checked(st, 1, self.workspace_id, "count_nodes") {
         Err(e) => Err(e)
         Ok(_) =>
-          if st.step() == @ramdisk.SQLITE_ROW {
-            Ok(st.col_int64(0))
-          } else {
-            Ok(0L)
+          match step_row_or_done(self.db, st, "count_nodes") {
+            Err(e) => Err(e)
+            Ok(true) => Ok(st.col_int64(0))
+            Ok(false) => Ok(0L)
           }
       }
       st.finalize()
@@ -372,10 +372,10 @@ pub fn PinnedKgReader::count_nodes_and_edges(
       let r = match bind_text_checked(st, 1, self.workspace_id, "count_edges") {
         Err(e) => Err(e)
         Ok(_) =>
-          if st.step() == @ramdisk.SQLITE_ROW {
-            Ok(st.col_int64(0))
-          } else {
-            Ok(0L)
+          match step_row_or_done(self.db, st, "count_edges") {
+            Err(e) => Err(e)
+            Ok(true) => Ok(st.col_int64(0))
+            Ok(false) => Ok(0L)
           }
       }
       st.finalize()
@@ -452,7 +452,11 @@ pub fn TenantStore::open(
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(_) => ()
   }
-  let control_path = @ramdisk.path_join(state_dir, "control_wal.sqlite")
+  let canon_state_dir = match @ramdisk.canonicalize_path(state_dir) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(p) => p
+  }
+  let control_path = @ramdisk.path_join(canon_state_dir, "control_wal.sqlite")
   let db = match @ramdisk.sql_open(control_path, read_only=false) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(d) => d
@@ -575,7 +579,7 @@ pub fn TenantStore::open(
     Ok(_) => ()
   }
   let store : TenantStore = {
-    state_dir,
+    state_dir: canon_state_dir,
     instance_id_hex,
     control_db: db,
     quotas,
@@ -602,6 +606,22 @@ pub fn TenantStore::open(
 ///|
 pub fn TenantStore::close(self : TenantStore) -> Unit {
   self.control_db.close()
+}
+
+///|
+pub fn TenantStore::state_dir(self : TenantStore) -> String {
+  self.state_dir
+}
+
+///|
+/// Returns the canonical durable lease broker SQLite DB path for `tenant_id`
+/// (`<state_dir>/tenants/<tenant_id>/lease_broker.sqlite`) enforced by
+/// `verify_writer_holder_and_lease` and `advance_holder_epoch` (`N-1`).
+pub fn TenantStore::canonical_broker_db_path(
+  self : TenantStore,
+  tenant_id : String,
+) -> Result[String, TenantStoreError] {
+  tenant_lease_broker_db_path(self.state_dir, tenant_id)
 }
 
 ///|
@@ -672,11 +692,17 @@ fn TenantStore::is_cert_revoked_durable(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let rev = st.step() == @ramdisk.SQLITE_ROW
-  if rev {
+  let rc = st.step()
+  if rc == @ramdisk.SQLITE_ROW {
     self.revoked_certs.set(cert_der_sha256, true)
+    Ok(true)
+  } else if rc == @ramdisk.SQLITE_DONE {
+    Ok(false)
+  } else {
+    // Note 10 fail-closed: any unexpected SQLite error treats the certificate
+    // as revoked without poisoning the durable cache.
+    Ok(true)
   }
-  Ok(rev)
 }
 
 ///|
@@ -761,9 +787,97 @@ fn TenantStore::check_mount_ownership_exclusive(
 }
 
 ///|
+/// Loads a durable provisioned mount row by exact canonical `mount_path`.
+fn TenantStore::load_provisioned_mount_by_path(
+  self : TenantStore,
+  canon_path : String,
+) -> Result[TenantMountRegistration?, TenantStoreError] {
+  let st = match
+    self.control_db.prepare(
+      "SELECT tenant_id, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes FROM provisioned_mounts WHERE mount_path = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  match bind_text_checked(st, 1, canon_path, "load_provisioned_mount_by_path") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match step_row_or_done(self.control_db, st, "load_provisioned_mount_by_path") {
+    Err(e) => Err(e)
+    Ok(false) => Ok(None)
+    Ok(true) =>
+      Ok(
+        Some({
+          tenant_id: st.col_text(0),
+          mount_path: st.col_text(1),
+          expected_dev_id: st.col_int64(2),
+          expected_mnt_id: st.col_int64(3),
+          expected_fs_magic: st.col_int64(4),
+          require_noswap: st.col_int64(5) != 0L,
+          require_tmpfs: st.col_int64(6) != 0L,
+          registered_uid: st.col_int64(7).to_int(),
+          max_bytes: st.col_int64(8),
+          max_inodes: st.col_int64(9),
+        }),
+      )
+  }
+}
+
+///|
+/// Loads a durable provisioned mount row matching BOTH `tenant_id` and canonical
+/// `mount_path` (`RB-15` provisioned-mount bootstrap gate).
+fn TenantStore::load_provisioned_mount_for_tenant(
+  self : TenantStore,
+  tenant_id : String,
+  canon_path : String,
+) -> Result[TenantMountRegistration?, TenantStoreError] {
+  let st = match
+    self.control_db.prepare(
+      "SELECT tenant_id, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes FROM provisioned_mounts WHERE tenant_id = ?1 AND mount_path = ?2;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  match bind_text_checked(st, 1, tenant_id, "load_provisioned_mount") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, canon_path, "load_provisioned_mount") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match step_row_or_done(self.control_db, st, "load_provisioned_mount") {
+    Err(e) => Err(e)
+    Ok(false) => Ok(None)
+    Ok(true) =>
+      Ok(
+        Some({
+          tenant_id: st.col_text(0),
+          mount_path: st.col_text(1),
+          expected_dev_id: st.col_int64(2),
+          expected_mnt_id: st.col_int64(3),
+          expected_fs_magic: st.col_int64(4),
+          require_noswap: st.col_int64(5) != 0L,
+          require_tmpfs: st.col_int64(6) != 0L,
+          registered_uid: st.col_int64(7).to_int(),
+          max_bytes: st.col_int64(8),
+          max_inodes: st.col_int64(9),
+        }),
+      )
+  }
+}
+
+///|
 /// Registers an owner-provisioned tenant mount slot in the durable
-/// `provisioned_mounts` registry (`RB-15`). Refuses any path or `(dev_id, mnt_id)`
-/// already bound to another tenant.
+/// `provisioned_mounts` registry (`RB-15`).
+/// - Requires `MasterCa` or `TeamCa` holding `CAP_MOUNT_REGISTER` specifically.
+/// - Requires caller certificate scope to cover `slot.tenant_id`.
+/// - Rejects symlinks and any path overlapping `self.state_dir` (`probe RB-15b`).
+/// - Refuses any path or `(dev_id, mnt_id)` already bound to another tenant,
+///   and refuses mutating an existing provisioned mount with different parameters.
 pub fn TenantStore::register_provisioned_mount(
   self : TenantStore,
   caller : CallerIdentity,
@@ -774,6 +888,38 @@ pub fn TenantStore::register_provisioned_mount(
   match validate_scoped_id("tenant_id", slot.tenant_id) {
     Err(e) => return Err(e)
     Ok(_) => ()
+  }
+  match
+    validate_instance_id_hex(
+      "caller.scope.instance_id_hex",
+      caller.scope.instance_id_hex,
+    ) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "INSTANCE_MISMATCH",
+          e.message,
+        ),
+      )
+    Ok(_) => ()
+  }
+  match validate_hex64("cert_der_sha256", caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match validate_hex64("spki_sha256", caller.spki_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if slot.max_bytes <= 0L || slot.max_inodes <= 0L || slot.registered_uid < 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_MOUNT_SLOT",
+        "provisioned mount slot requires positive max_bytes/max_inodes and non-negative registered_uid",
+      ),
+    )
   }
   match self.is_cert_revoked_durable(caller.cert_der_sha256) {
     Err(e) => return Err(e)
@@ -793,9 +939,7 @@ pub fn TenantStore::register_provisioned_mount(
     _ => false
   }
   let cap_ok = (caller.scope.capability_mask & @contracts.CAP_MOUNT_REGISTER) ==
-    @contracts.CAP_MOUNT_REGISTER ||
-    (caller.scope.capability_mask & @contracts.CAP_TENANT_BOOTSTRAP) ==
-    @contracts.CAP_TENANT_BOOTSTRAP
+    @contracts.CAP_MOUNT_REGISTER
   if !role_ok ||
     !cap_ok ||
     !@ramdisk.constant_time_eq_str(
@@ -808,13 +952,32 @@ pub fn TenantStore::register_provisioned_mount(
       ts_err(
         @contracts.AuthorizationDenied,
         "MOUNT_REGISTER_UNAUTHORIZED",
-        "only MasterCa or TeamCa with CAP_MOUNT_REGISTER/CAP_TENANT_BOOTSTRAP may register mounts",
+        "only MasterCa or TeamCa with CAP_MOUNT_REGISTER may register mounts",
       ),
     )
+  }
+  if !mount_register_scope_admits(caller.scope, slot.tenant_id) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "MOUNT_REGISTER_SCOPE_DENIED",
+        "caller certificate scope does not cover registering mount for tenant '" +
+        slot.tenant_id +
+        "'",
+      ),
+    )
+  }
+  match check_mount_disjoint_from_state_dir(self.state_dir, slot.mount_path) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   let snap = match verify_tenant_mount(slot, probe=mount_probe) {
     Err(e) => return Err(e)
     Ok(s) => s
+  }
+  match check_mount_disjoint_from_state_dir(self.state_dir, snap.mount_path) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   match
     self.check_mount_ownership_exclusive(
@@ -833,9 +996,46 @@ pub fn TenantStore::register_provisioned_mount(
     expected_mnt_id: snap.mnt_id,
     expected_fs_magic: snap.fs_magic,
   }
+  match self.load_provisioned_mount_by_path(pinned.mount_path) {
+    Err(e) => return Err(e)
+    Ok(Some(existing)) =>
+      if existing.tenant_id != pinned.tenant_id {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "MOUNT_ALREADY_BOUND_TO_OTHER_TENANT",
+            "mount path '" +
+            pinned.mount_path +
+            "' is already provisioned for tenant '" +
+            existing.tenant_id +
+            "'",
+          ),
+        )
+      } else if existing == pinned {
+        self.mount_owner_by_path.set(existing.mount_path, existing.tenant_id)
+        if existing.expected_dev_id > 0L && existing.expected_mnt_id > 0L {
+          self.mount_owner_by_dev_mnt.set(
+            dev_mnt_key(existing.expected_dev_id, existing.expected_mnt_id),
+            existing.tenant_id,
+          )
+        }
+        return Ok(existing)
+      } else {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "MOUNT_ALREADY_PROVISIONED",
+            "mount path '" +
+            pinned.mount_path +
+            "' is already provisioned with different parameters",
+          ),
+        )
+      }
+    Ok(None) => ()
+  }
   match
     self.control_db.prepare(
-      "INSERT OR REPLACE INTO provisioned_mounts(mount_path, tenant_id, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
+      "INSERT INTO provisioned_mounts(mount_path, tenant_id, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
@@ -904,28 +1104,29 @@ fn TenantStore::load_durable_tenant(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if st.step() == @ramdisk.SQLITE_ROW {
-    Ok(
-      Some({
-        registered_uid: st.col_int64(1).to_int(),
-        mount_path: st.col_text(2),
-        expected_dev_id: st.col_int64(3),
-        expected_mnt_id: st.col_int64(4),
-        expected_fs_magic: st.col_int64(5),
-        require_noswap: st.col_int64(6) != 0L,
-        require_tmpfs: st.col_int64(7) != 0L,
-        limits: {
-          max_bytes: st.col_int64(8),
-          max_inodes: st.col_int64(9),
-          max_pinned_generations: st.col_int64(10).to_int(),
-          max_lease_turns: st.col_int64(11).to_int(),
-          max_lease_tokens: st.col_int64(12),
-          max_lease_ttl_ms: st.col_int64(13),
-        },
-      }),
-    )
-  } else {
-    Ok(None)
+  match step_row_or_done(self.control_db, st, "load_durable_tenant") {
+    Err(e) => Err(e)
+    Ok(false) => Ok(None)
+    Ok(true) =>
+      Ok(
+        Some({
+          registered_uid: st.col_int64(1).to_int(),
+          mount_path: st.col_text(2),
+          expected_dev_id: st.col_int64(3),
+          expected_mnt_id: st.col_int64(4),
+          expected_fs_magic: st.col_int64(5),
+          require_noswap: st.col_int64(6) != 0L,
+          require_tmpfs: st.col_int64(7) != 0L,
+          limits: {
+            max_bytes: st.col_int64(8),
+            max_inodes: st.col_int64(9),
+            max_pinned_generations: st.col_int64(10).to_int(),
+            max_lease_turns: st.col_int64(11).to_int(),
+            max_lease_tokens: st.col_int64(12),
+            max_lease_ttl_ms: st.col_int64(13),
+          },
+        }),
+      )
   }
 }
 
@@ -940,12 +1141,24 @@ fn TenantStore::reload_from_control_wal(
   match self.control_db.prepare("SELECT cert_der_sha256 FROM revoked_certs;") {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
+      let mut rc = st.step()
+      while rc == @ramdisk.SQLITE_ROW {
         let cert_hex = st.col_text(0)
         self.revoked_certs.set(cert_hex, true)
         self.grants.revoke_issuer(cert_hex)
+        rc = st.step()
       }
       st.finalize()
+      if rc != @ramdisk.SQLITE_DONE {
+        return Err(
+          ts_err(
+            @contracts.RuntimeUnavailable,
+            "STORAGE_ERROR",
+            "reload revoked_certs step failed (rc=\{rc}): " +
+            self.control_db.errmsg(),
+          ),
+        )
+      }
     }
   }
 
@@ -956,7 +1169,8 @@ fn TenantStore::reload_from_control_wal(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
+      let mut rc = st.step()
+      while rc == @ramdisk.SQLITE_ROW {
         let mp = st.col_text(0)
         let tid = st.col_text(1)
         let dev = st.col_int64(2)
@@ -967,8 +1181,19 @@ fn TenantStore::reload_from_control_wal(
         if dev > 0L && mnt > 0L {
           self.mount_owner_by_dev_mnt.set(dev_mnt_key(dev, mnt), tid)
         }
+        rc = st.step()
       }
       st.finalize()
+      if rc != @ramdisk.SQLITE_DONE {
+        return Err(
+          ts_err(
+            @contracts.RuntimeUnavailable,
+            "STORAGE_ERROR",
+            "reload provisioned_mounts step failed (rc=\{rc}): " +
+            self.control_db.errmsg(),
+          ),
+        )
+      }
     }
   }
 
@@ -979,7 +1204,8 @@ fn TenantStore::reload_from_control_wal(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
+      let mut rc = st.step()
+      while rc == @ramdisk.SQLITE_ROW {
         let tid = st.col_text(0)
         let uid = st.col_int64(1).to_int()
         let mpath = st.col_text(2)
@@ -1019,8 +1245,18 @@ fn TenantStore::reload_from_control_wal(
             self.mount_owner_by_dev_mnt.set(dev_mnt_key(dev_id, mnt_id), tid)
           }
         }
+        rc = st.step()
       }
       st.finalize()
+      if rc != @ramdisk.SQLITE_DONE {
+        return Err(
+          ts_err(
+            @contracts.RuntimeUnavailable,
+            "STORAGE_ERROR",
+            "reload tenants step failed (rc=\{rc}): " + self.control_db.errmsg(),
+          ),
+        )
+      }
     }
   }
 
@@ -1031,7 +1267,8 @@ fn TenantStore::reload_from_control_wal(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
+      let mut rc = st.step()
+      while rc == @ramdisk.SQLITE_ROW {
         let tid = st.col_text(0)
         let ws = st.col_text(1)
         let total_b = st.col_int64(2) + st.col_int64(4)
@@ -1059,8 +1296,19 @@ fn TenantStore::reload_from_control_wal(
             }
           }
         }
+        rc = st.step()
       }
       st.finalize()
+      if rc != @ramdisk.SQLITE_DONE {
+        return Err(
+          ts_err(
+            @contracts.RuntimeUnavailable,
+            "STORAGE_ERROR",
+            "reload workspaces step failed (rc=\{rc}): " +
+            self.control_db.errmsg(),
+          ),
+        )
+      }
     }
   }
 
@@ -1071,7 +1319,8 @@ fn TenantStore::reload_from_control_wal(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
+      let mut rc = st.step()
+      while rc == @ramdisk.SQLITE_ROW {
         let tid = st.col_text(0)
         let ws = st.col_text(1)
         let g = st.col_int64(2)
@@ -1100,8 +1349,19 @@ fn TenantStore::reload_from_control_wal(
             )
           }
         }
+        rc = st.step()
       }
       st.finalize()
+      if rc != @ramdisk.SQLITE_DONE {
+        return Err(
+          ts_err(
+            @contracts.RuntimeUnavailable,
+            "STORAGE_ERROR",
+            "reload kg_generations step failed (rc=\{rc}): " +
+            self.control_db.errmsg(),
+          ),
+        )
+      }
     }
   }
 
@@ -1112,8 +1372,18 @@ fn TenantStore::reload_from_control_wal(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      if st.step() == @ramdisk.SQLITE_ROW {
-        self.next_audit_seq = st.col_int64(0) + 1L
+      let step_res = step_row_or_done(
+        self.control_db,
+        st,
+        "reload audit_receipts max sequence",
+      )
+      match step_res {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(true) => self.next_audit_seq = st.col_int64(0) + 1L
+        Ok(false) => ()
       }
       st.finalize()
     }
@@ -1363,7 +1633,7 @@ fn TenantStore::lookup_workspace_exists(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  Ok(st.step() == @ramdisk.SQLITE_ROW)
+  step_row_or_done(self.control_db, st, "lookup_workspace_exists")
 }
 
 ///|
@@ -1380,8 +1650,20 @@ pub fn TenantStore::list_visible_tenants(
   }
   defer st.finalize()
   let out : Array[String] = []
-  while st.step() == @ramdisk.SQLITE_ROW {
+  let mut rc = st.step()
+  while rc == @ramdisk.SQLITE_ROW {
     out.push(st.col_text(0))
+    rc = st.step()
+  }
+  if rc != @ramdisk.SQLITE_DONE {
+    return Err(
+      ts_err(
+        @contracts.RuntimeUnavailable,
+        "STORAGE_ERROR",
+        "list_visible_tenants step failed (rc=\{rc}): " +
+        self.control_db.errmsg(),
+      ),
+    )
   }
   Ok(out)
 }
@@ -1405,8 +1687,20 @@ pub fn TenantStore::list_visible_workspaces(
     Ok(_) => ()
   }
   let out : Array[String] = []
-  while st.step() == @ramdisk.SQLITE_ROW {
+  let mut rc = st.step()
+  while rc == @ramdisk.SQLITE_ROW {
     out.push(st.col_text(0))
+    rc = st.step()
+  }
+  if rc != @ramdisk.SQLITE_DONE {
+    return Err(
+      ts_err(
+        @contracts.RuntimeUnavailable,
+        "STORAGE_ERROR",
+        "list_visible_workspaces step failed (rc=\{rc}): " +
+        self.control_db.errmsg(),
+      ),
+    )
   }
   Ok(out)
 }
@@ -1588,7 +1882,15 @@ pub fn TenantStore::bootstrap_tenant_workspace(
         }
         Ok(_) => ()
       }
-      if st.step() == @ramdisk.SQLITE_ROW {
+      let has_row = match
+        step_row_or_done(self.control_db, st, "lookup_bootstrap_intent") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(b) => b
+      }
+      if has_row {
         let prev_digest = st.col_text(0)
         let status = st.col_text(1)
         let prev_tid = st.col_text(2)
@@ -1863,9 +2165,82 @@ pub fn TenantStore::bootstrap_tenant_workspace(
             ),
           )
         }
-        let snap = match verify_tenant_mount(slot, probe=mount_probe) {
+        // RB-15b: Reject any mount path overlapping `self.state_dir` BEFORE any
+        // mount lookup or staging side effect (eliminates cross-tenant SSD writes).
+        let canon_req_path = match
+          check_mount_disjoint_from_state_dir(self.state_dir, slot.mount_path) {
+          Err(e) => return Err(e)
+          Ok(p) => p
+        }
+        // RB-15: Require the requested mount slot to match an ALREADY-registered
+        // entry in durable `provisioned_mounts` for `req.tenant_id`!
+        let prov_reg = match
+          self.load_provisioned_mount_for_tenant(req.tenant_id, canon_req_path) {
+          Err(e) => return Err(e)
+          Ok(Some(reg)) => reg
+          Ok(None) =>
+            match
+              self.check_mount_ownership_exclusive(
+                req.tenant_id,
+                canon_req_path,
+                slot.expected_dev_id,
+                slot.expected_mnt_id,
+              ) {
+              Err(e) => return Err(e)
+              Ok(_) =>
+                return Err(
+                  ts_err(
+                    @contracts.AuthorizationDenied,
+                    "MOUNT_NOT_PROVISIONED",
+                    "mount path '" +
+                    canon_req_path +
+                    "' is not registered in provisioned_mounts for tenant '" +
+                    req.tenant_id +
+                    "'",
+                  ),
+                )
+            }
+        }
+        if prov_reg.registered_uid != slot.registered_uid ||
+          (slot.expected_dev_id > 0L &&
+          slot.expected_dev_id != prov_reg.expected_dev_id) ||
+          (slot.expected_mnt_id > 0L &&
+          slot.expected_mnt_id != prov_reg.expected_mnt_id) ||
+          (slot.expected_fs_magic > 0L &&
+          slot.expected_fs_magic != prov_reg.expected_fs_magic) ||
+          slot.require_tmpfs != prov_reg.require_tmpfs ||
+          slot.require_noswap != prov_reg.require_noswap ||
+          slot.max_bytes != prov_reg.max_bytes ||
+          slot.max_inodes != prov_reg.max_inodes {
+          return Err(
+            ts_err(
+              @contracts.AuthorizationDenied,
+              "MOUNT_NOT_PROVISIONED",
+              "requested mount slot parameters do not match provisioned_mounts entry for tenant '" +
+              req.tenant_id +
+              "'",
+            ),
+          )
+        }
+        if req.tenant_limits.max_bytes > prov_reg.max_bytes ||
+          req.tenant_limits.max_inodes > prov_reg.max_inodes {
+          return Err(
+            ts_err(
+              @contracts.AuthorizationDenied,
+              "MOUNT_NOT_PROVISIONED",
+              "requested tenant_limits exceed provisioned mount slot capacity",
+            ),
+          )
+        }
+        // Verify live mount against the authoritative `prov_reg` from `provisioned_mounts`.
+        let snap = match verify_tenant_mount(prov_reg, probe=mount_probe) {
           Err(e) => return Err(e)
           Ok(s) => s
+        }
+        match
+          check_mount_disjoint_from_state_dir(self.state_dir, snap.mount_path) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
         }
         // RB-15: Refuse ANY path overlap or `(dev_id, mnt_id)` owned by another tenant!
         match
@@ -1895,7 +2270,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
           _ => ()
         }
         let pinned_reg : TenantMountRegistration = {
-          ..slot,
+          ..prov_reg,
           mount_path: snap.mount_path,
           expected_dev_id: snap.dev_id,
           expected_mnt_id: snap.mnt_id,
@@ -2391,53 +2766,6 @@ pub fn TenantStore::bootstrap_tenant_workspace(
         }
       }
     }
-    if mpath_s.length() > 0 {
-      match
-        self.control_db.prepare(
-          "INSERT OR IGNORE INTO provisioned_mounts(mount_path, tenant_id, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
-        ) {
-        Err(e) => return rb_err(ts_from_ramdisk_err(e))
-        Ok(st) => {
-          let mut bind_err : TenantStoreError? = None
-          let bt = fn(idx : Int, v : String) {
-            if bind_err is None {
-              match bind_text_checked(st, idx, v, "insert_prov_mount") {
-                Err(e) => bind_err = Some(e)
-                Ok(_) => ()
-              }
-            }
-          }
-          let bi = fn(idx : Int, v : Int64) {
-            if bind_err is None {
-              match bind_int64_checked(st, idx, v, "insert_prov_mount") {
-                Err(e) => bind_err = Some(e)
-                Ok(_) => ()
-              }
-            }
-          }
-          bt(1, mpath_s)
-          bt(2, req.tenant_id)
-          bi(3, mdev)
-          bi(4, mmnt)
-          bi(5, mmagic)
-          bi(6, mnoswap)
-          bi(7, mtmpfs)
-          bi(8, req.registered_uid.to_int64())
-          bi(9, req.tenant_limits.max_bytes)
-          bi(10, req.tenant_limits.max_inodes)
-          let res = match bind_err {
-            Some(e) => Err(e)
-            None =>
-              exec_stmt_done(self.control_db, st, "insert provisioned mount")
-          }
-          st.finalize()
-          match res {
-            Err(e) => return rb_err(e)
-            Ok(_) => ()
-          }
-        }
-      }
-    }
   }
   match
     self.control_db.prepare(
@@ -2703,6 +3031,10 @@ pub fn TenantStore::advance_holder_epoch(
       ),
     )
   }
+  match self.verify_canonical_broker_path(tenant_id, broker) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match self.is_cert_revoked_durable(caller.cert_der_sha256) {
     Err(e) => return Err(e)
     Ok(true) =>
@@ -2959,23 +3291,99 @@ fn TenantStore::load_workspace_holder_state(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if st.step() != @ramdisk.SQLITE_ROW {
+  match step_row_or_done(self.control_db, st, "load_holder_state") {
+    Err(e) => return Err(e)
+    Ok(false) =>
+      return Err(
+        ts_err(
+          @contracts.InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not found: " + tenant_id + "/" + workspace_id,
+        ),
+      )
+    Ok(true) => Ok((st.col_int64(0), st.col_text(1), st.col_int64(2)))
+  }
+}
+
+///|
+/// Verifies that `broker` is backed by the canonical confined tenant lease
+/// broker database `<state_dir>/tenants/<tenant_id>/lease_broker.sqlite` (`N-1`),
+/// preventing a revoked or fenced holder from bypassing fencing via a private
+/// foreign-path `TenantLeaseBroker`.
+fn TenantStore::verify_canonical_broker_path(
+  self : TenantStore,
+  tenant_id : String,
+  broker : TenantLeaseBroker,
+) -> Result[Unit, TenantStoreError] {
+  let expected_raw = match tenant_lease_broker_db_path(self.state_dir, tenant_id) {
+    Err(e) => return Err(e)
+    Ok(p) => p
+  }
+  let expected_canon = match @ramdisk.canonicalize_path(expected_raw) {
+    Err(_) =>
+      return Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "canonical tenant lease broker DB does not exist at " + expected_raw,
+        ),
+      )
+    Ok(p) => p
+  }
+  let broker_canon = match @ramdisk.canonicalize_path(broker.db_path()) {
+    Err(_) =>
+      return Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "lease broker DB path could not be canonicalized",
+        ),
+      )
+    Ok(p) => p
+  }
+  if !@ramdisk.constant_time_eq_str(broker_canon, expected_canon) {
     return Err(
       ts_err(
-        @contracts.InvalidInput,
-        "WORKSPACE_NOT_FOUND",
-        "workspace not found: " + tenant_id + "/" + workspace_id,
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BROKER_PATH_MISMATCH",
+        "lease broker DB path '" +
+        broker_canon +
+        "' does not match canonical tenant broker '" +
+        expected_canon +
+        "'",
       ),
     )
   }
-  Ok((st.col_int64(0), st.col_text(1), st.col_int64(2)))
+  let rel = "tenants/" + tenant_id + "/lease_broker.sqlite"
+  match @ramdisk.stat_confined(self.state_dir, rel) {
+    Err(e) =>
+      Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "canonical lease broker confinement check failed: " + e.message(),
+        ),
+      )
+    Ok(st) =>
+      if st.kind != 1 || st.dev_id != st.base_dev_id {
+        Err(
+          ts_err(
+            @contracts.LeaseFreshnessDenied,
+            "LEASE_BROKER_PATH_MISMATCH",
+            "canonical lease broker DB is not a confined regular file on state_dir device",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+  }
 }
 
 ///|
 /// Verifies BOTH active workspace holder (`holder_epoch`, `holder_spki_sha256`)
-/// AND live leaf freshness lease via `lease_ctx.broker` (`RB-06`, `DMT-016`,
-/// `DMT-017`, `DMT-024`). Invoked BEFORE work AND RE-VERIFIED INSIDE the
-/// `BEGIN IMMEDIATE ... COMMIT` publishing transaction.
+/// AND live leaf freshness lease via the canonical `lease_ctx.broker` (`RB-06`,
+/// `N-1`, `DMT-016`, `DMT-017`, `DMT-024`). Invoked BEFORE work AND RE-VERIFIED
+/// INSIDE the `BEGIN IMMEDIATE ... COMMIT` publishing transaction.
 fn TenantStore::verify_writer_holder_and_lease(
   self : TenantStore,
   caller : CallerIdentity,
@@ -3023,6 +3431,10 @@ fn TenantStore::verify_writer_holder_and_lease(
         "write lease broker does not belong to target tenant/instance",
       ),
     )
+  }
+  match self.verify_canonical_broker_path(tenant_id, lease_ctx.broker) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   let (live_epoch, live_spki, live_auth_gen) = match
     self.load_workspace_holder_state(tenant_id, workspace_id) {
@@ -3119,14 +3531,17 @@ pub fn TenantStore::query_handoff(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if st.step() != @ramdisk.SQLITE_ROW {
-    return Err(
-      ts_err(
-        @contracts.InvalidInput,
-        "WORKSPACE_NOT_FOUND",
-        "workspace not found: " + tenant_id + "/" + workspace_id,
-      ),
-    )
+  match step_row_or_done(self.control_db, st, "query_handoff") {
+    Err(e) => return Err(e)
+    Ok(false) =>
+      return Err(
+        ts_err(
+          @contracts.InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not found: " + tenant_id + "/" + workspace_id,
+        ),
+      )
+    Ok(true) => ()
   }
   let stage_en = st.col_int64(5) != 0L
   let stage_orig = st.col_text(6)
@@ -3205,15 +3620,22 @@ pub fn TenantStore::checkpoint_workspace(
         }
         Ok(_) => ()
       }
-      if st.step() != @ramdisk.SQLITE_ROW {
-        st.finalize()
-        return Err(
-          ts_err(
-            @contracts.InvalidInput,
-            "WORKSPACE_NOT_FOUND",
-            "workspace not found: " + tenant_id + "/" + workspace_id,
-          ),
-        )
+      match step_row_or_done(self.control_db, st, "ckpt_select") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(false) => {
+          st.finalize()
+          return Err(
+            ts_err(
+              @contracts.InvalidInput,
+              "WORKSPACE_NOT_FOUND",
+              "workspace not found: " + tenant_id + "/" + workspace_id,
+            ),
+          )
+        }
+        Ok(true) => ()
       }
       let res = (st.col_int64(0) != 0L, st.col_text(1), st.col_int64(2))
       st.finalize()
@@ -3484,26 +3906,28 @@ pub fn TenantStore::get_kg_generation(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if st.step() == @ramdisk.SQLITE_ROW {
-    let rrel = st.col_text(6)
-    let rsha = st.col_text(7)
-    Ok(
-      Some({
-        tenant_id: st.col_text(0),
-        workspace_id: st.col_text(1),
-        generation: st.col_int64(2),
-        graph_digest: st.col_text(3),
-        ssd_path: st.col_text(4),
-        ssd_sha256: st.col_text(5),
-        ram_rel_path: if rrel.length() > 0 { Some(rrel) } else { None },
-        ram_sha256: if rsha.length() > 0 { Some(rsha) } else { None },
-        size_bytes: st.col_int64(8),
-        retired: st.col_int64(9) != 0L,
-        reclaimed: st.col_int64(10) != 0L,
-      }),
-    )
-  } else {
-    Ok(None)
+  match step_row_or_done(self.control_db, st, "get_kg_gen") {
+    Err(e) => Err(e)
+    Ok(false) => Ok(None)
+    Ok(true) => {
+      let rrel = st.col_text(6)
+      let rsha = st.col_text(7)
+      Ok(
+        Some({
+          tenant_id: st.col_text(0),
+          workspace_id: st.col_text(1),
+          generation: st.col_int64(2),
+          graph_digest: st.col_text(3),
+          ssd_path: st.col_text(4),
+          ssd_sha256: st.col_text(5),
+          ram_rel_path: if rrel.length() > 0 { Some(rrel) } else { None },
+          ram_sha256: if rsha.length() > 0 { Some(rsha) } else { None },
+          size_bytes: st.col_int64(8),
+          retired: st.col_int64(9) != 0L,
+          reclaimed: st.col_int64(10) != 0L,
+        }),
+      )
+    }
   }
 }
 
@@ -3531,15 +3955,22 @@ pub fn TenantStore::get_active_kg_generation(
         }
         Ok(_) => ()
       }
-      if st.step() != @ramdisk.SQLITE_ROW {
-        st.finalize()
-        return Err(
-          ts_err(
-            @contracts.InvalidInput,
-            "WORKSPACE_NOT_FOUND",
-            "workspace not found: " + tenant_id + "/" + workspace_id,
-          ),
-        )
+      match step_row_or_done(self.control_db, st, "get_active_kg") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(false) => {
+          st.finalize()
+          return Err(
+            ts_err(
+              @contracts.InvalidInput,
+              "WORKSPACE_NOT_FOUND",
+              "workspace not found: " + tenant_id + "/" + workspace_id,
+            ),
+          )
+        }
+        Ok(true) => ()
       }
       let g = st.col_int64(0)
       st.finalize()
@@ -3696,15 +4127,22 @@ pub fn TenantStore::kg_ingest_hydrate(
         }
         Ok(_) => ()
       }
-      if st.step() != @ramdisk.SQLITE_ROW {
-        st.finalize()
-        return Err(
-          ts_err(
-            @contracts.InvalidInput,
-            "WORKSPACE_NOT_FOUND",
-            "workspace not found: " + tenant_id + "/" + workspace_id,
-          ),
-        )
+      match step_row_or_done(self.control_db, st, "ingest_select_ws") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(false) => {
+          st.finalize()
+          return Err(
+            ts_err(
+              @contracts.InvalidInput,
+              "WORKSPACE_NOT_FOUND",
+              "workspace not found: " + tenant_id + "/" + workspace_id,
+            ),
+          )
+        }
+        Ok(true) => ()
       }
       let pair = (st.col_int64(0), st.col_int64(1) != 0L)
       st.finalize()
@@ -4460,7 +4898,8 @@ fn TenantStore::maybe_reclaim_retired_generation(
           match bind_text_checked(st, 2, workspace_id, "reclaim_gen") {
             Ok(_) =>
               match bind_int64_checked(st, 3, generation, "reclaim_gen") {
-                Ok(_) => ignore(st.step())
+                Ok(_) =>
+                  ignore(exec_stmt_done(self.control_db, st, "reclaim_gen"))
                 Err(_) => ()
               }
             Err(_) => ()

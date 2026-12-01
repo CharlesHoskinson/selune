@@ -342,50 +342,66 @@ pub fn public_precheck(
   raw : RawTx,
   ctx : PrecheckContext,
 ) -> Result[CheckedTx, PrecheckError] {
-  if raw.slot < 0 {
-    return Err(PrecheckError::InvalidSlot(raw.slot))
+  // Deep-copy all mutable containers before validation, encoding, and signing
+  // verification so post-precheck mutations on `raw` cannot alias `CheckedTx` (`RB-24`).
+  let payload_copy = clone_tx_payload(raw.payload)
+  let reads_copy = raw.declared_reads.copy()
+  let writes_copy = raw.declared_writes.copy()
+  let auth_deps_copy = raw.auth_dependency_keys.copy()
+  let raw_snap : RawTx = {
+    ..raw,
+    declared_reads: reads_copy,
+    declared_writes: writes_copy,
+    auth_dependency_keys: auth_deps_copy,
+    payload: payload_copy,
   }
-  if raw.chain_id != ctx.chain_id {
+  if raw_snap.slot < 0 {
+    return Err(PrecheckError::InvalidSlot(raw_snap.slot))
+  }
+  if raw_snap.chain_id != ctx.chain_id {
     return Err(
-      PrecheckError::WrongChain(expected=ctx.chain_id, actual=raw.chain_id),
+      PrecheckError::WrongChain(
+        expected=ctx.chain_id,
+        actual=raw_snap.chain_id,
+      ),
     )
   }
-  if raw.profile_id != ctx.profile_id {
+  if raw_snap.profile_id != ctx.profile_id {
     return Err(
       PrecheckError::WrongProfile(
         expected=ctx.profile_id,
-        actual=raw.profile_id,
+        actual=raw_snap.profile_id,
       ),
     )
   }
-  if raw.verifier_id != ctx.verifier_id {
+  if raw_snap.verifier_id != ctx.verifier_id {
     return Err(
       PrecheckError::WrongVerifier(
         expected=ctx.verifier_id,
-        actual=raw.verifier_id,
+        actual=raw_snap.verifier_id,
       ),
     )
   }
-  if raw.parent_root != ctx.parent_root {
+  if raw_snap.parent_root != ctx.parent_root {
     return Err(PrecheckError::WrongParent)
   }
-  if raw.tx_gas_limit <= 0L {
-    return Err(PrecheckError::InvalidGasLimit(raw.tx_gas_limit))
+  if raw_snap.tx_gas_limit <= 0L {
+    return Err(PrecheckError::InvalidGasLimit(raw_snap.tx_gas_limit))
   }
-  if raw.work_units <= 0L {
-    return Err(PrecheckError::InvalidWorkUnits(raw.work_units))
+  if raw_snap.work_units <= 0L {
+    return Err(PrecheckError::InvalidWorkUnits(raw_snap.work_units))
   }
-  match validate_payload_nonneg_bounds(raw.payload) {
+  match validate_payload_nonneg_bounds(raw_snap.payload) {
     Some(err) => return Err(err)
     None => ()
   }
-  match ctx.suite_activation_height(raw.suite) {
-    None => return Err(PrecheckError::SuiteNotRegistered(raw.suite))
+  match ctx.suite_activation_height(raw_snap.suite) {
+    None => return Err(PrecheckError::SuiteNotRegistered(raw_snap.suite))
     Some(act_h) =>
       if ctx.block_height < act_h {
         return Err(
           PrecheckError::SuiteNotActive(
-            suite=raw.suite,
+            suite=raw_snap.suite,
             height=ctx.block_height,
             activation_height=act_h,
           ),
@@ -393,23 +409,23 @@ pub fn public_precheck(
       }
   }
   // Bind sender key strictly against immutable registered_keys (`RB-24`)
-  let reg_pk = match ctx.registered_keys.get(raw.auth_key_id) {
-    None => return Err(PrecheckError::UnknownSignerKey(raw.auth_key_id))
+  let reg_pk = match ctx.registered_keys.get(raw_snap.auth_key_id) {
+    None => return Err(PrecheckError::UnknownSignerKey(raw_snap.auth_key_id))
     Some(pk) => pk
   }
   match ed25519_validate_public_key(reg_pk) {
     Err(msg) => return Err(PrecheckError::InvalidPublicKey(msg))
     Ok(_) => ()
   }
-  let declared_pk = match hex_to_bytes_strict(raw.sender_pubkey_hex) {
+  let declared_pk = match hex_to_bytes_strict(raw_snap.sender_pubkey_hex) {
     None => return Err(PrecheckError::InvalidPublicKey("malformed_pubkey_hex"))
     Some(b) => b
   }
   if !ct_bytes_eq(reg_pk, declared_pk) {
     return Err(PrecheckError::SignerKeyMismatch)
   }
-  // Derive canonical payload bytes directly from full `raw.payload` + envelope
-  let canonical_bytes = canonical_encode_tx_signing_bytes(raw, ctx)
+  // Derive canonical payload bytes directly from deep-copied `raw_snap.payload` + envelope
+  let canonical_bytes = canonical_encode_tx_signing_bytes(raw_snap, ctx)
   if canonical_bytes.length() > ctx.max_tx_bytes {
     return Err(
       PrecheckError::SizeExceeded(
@@ -418,7 +434,7 @@ pub fn public_precheck(
       ),
     )
   }
-  let sig_bytes = match hex_to_bytes_strict(raw.signature_hex) {
+  let sig_bytes = match hex_to_bytes_strict(raw_snap.signature_hex) {
     None =>
       return Err(PrecheckError::MalformedSignature("invalid_signature_hex"))
     Some(b) => b
@@ -431,29 +447,29 @@ pub fn public_precheck(
     canonical_bytes,
   ])
   Ok({
-    tx_id: raw.tx_id,
-    slot: raw.slot,
-    chain_id: raw.chain_id,
-    profile_id: raw.profile_id,
-    verifier_id: raw.verifier_id,
-    parent_root: raw.parent_root,
+    tx_id: raw_snap.tx_id,
+    slot: raw_snap.slot,
+    chain_id: raw_snap.chain_id,
+    profile_id: raw_snap.profile_id,
+    verifier_id: raw_snap.verifier_id,
+    parent_root: raw_snap.parent_root,
     block_height: ctx.block_height,
-    suite: raw.suite,
+    suite: raw_snap.suite,
     payload_bytes: canonical_bytes,
     payload_digest,
-    sender: raw.sender,
-    auth_key_id: raw.auth_key_id,
+    sender: raw_snap.sender,
+    auth_key_id: raw_snap.auth_key_id,
     sender_pubkey: reg_pk,
     sender_pubkey_hex: bytes_to_hex(reg_pk),
-    nonce: raw.nonce,
-    tx_gas_limit: raw.tx_gas_limit,
-    declared_reads: raw.declared_reads.copy(),
-    declared_writes: raw.declared_writes.copy(),
-    uses_range_or_global_read: raw.uses_range_or_global_read,
-    state_dependent_auth: raw.state_dependent_auth,
-    auth_dependency_keys: raw.auth_dependency_keys.copy(),
-    work_units: raw.work_units,
-    payload: raw.payload,
+    nonce: raw_snap.nonce,
+    tx_gas_limit: raw_snap.tx_gas_limit,
+    declared_reads: reads_copy.copy(),
+    declared_writes: writes_copy.copy(),
+    uses_range_or_global_read: raw_snap.uses_range_or_global_read,
+    state_dependent_auth: raw_snap.state_dependent_auth,
+    auth_dependency_keys: auth_deps_copy.copy(),
+    work_units: raw_snap.work_units,
+    payload: clone_tx_payload(payload_copy),
   })
 }
 
@@ -474,12 +490,54 @@ pub fn public_precheck_batch(
 }
 
 ///|
-/// Per-lane precheck batch summary for genuinely partitioned `ParallelPrecheck` (`RB-26`).
+/// Computes a domain-separated canonical commitment over one parallel-precheck
+/// lane's `(lane_id, worker_count)` partition and its verified slot payload digests (`RB-26`).
+pub fn compute_precheck_lane_digest(
+  lane_id : Int,
+  worker_count : Int,
+  slot_digests : Array[(Int, @ct.Digest32)],
+) -> @ct.Digest32 {
+  let chunks : Array[Bytes] = [
+    u32_be_bytes(lane_id),
+    u32_be_bytes(worker_count),
+    u32_be_bytes(slot_digests.length()),
+  ]
+  for pair in slot_digests {
+    let (slot, digest) = pair
+    chunks.push(u32_be_bytes(slot))
+    chunks.push(digest.to_bytes())
+  }
+  sha256_domain("selune.v030.precheck_lane.v1", chunks)
+}
+
+///|
+/// Recomputes the expected slot list and canonical lane commitment for `lane_id`
+/// under a `worker_count`-lane strided partition of `txs` (`RB-26`).
+pub fn compute_expected_lane_digest(
+  txs : Array[CheckedTx],
+  worker_count : Int,
+  lane_id : Int,
+) -> (Array[Int], @ct.Digest32) {
+  let w = if worker_count < 1 { 1 } else { worker_count }
+  let slots : Array[Int] = []
+  let pairs : Array[(Int, @ct.Digest32)] = []
+  for i = 0; i < txs.length(); i = i + 1 {
+    if i % w == lane_id {
+      slots.push(i)
+      pairs.push((i, txs[i].payload_digest()))
+    }
+  }
+  (slots, compute_precheck_lane_digest(lane_id, w, pairs))
+}
+
+///|
+/// Per-lane precheck batch summary with canonical per-lane digest commitment (`RB-26`).
 #derive(Eq, Debug)
 pub(all) struct PrecheckLaneReport {
   lane_id : Int
   slots_checked : Array[Int]
   ed25519_verifications : Int
+  lane_digest : @ct.Digest32
 }
 
 ///|
@@ -494,8 +552,9 @@ pub(all) struct ParallelPrecheckOutput {
 ///|
 /// Partitions `raws` across `worker_count` independent precheck lanes using
 /// strided assignment (`slot % w`), verifies Ed25519 signatures and canonical
-/// encodings independently per lane in reverse lane completion order, and
-/// reassembles the authoritative slot-ordered `Array[CheckedTx]` (`SCR-026`, `RB-26`).
+/// encodings independently per lane in reverse lane completion order, computes
+/// a cryptographic per-lane digest commitment, and reassembles the authoritative
+/// slot-ordered `Array[CheckedTx]` (`SCR-026`, `RB-26`).
 pub fn public_precheck_parallel_lanes(
   raws : Array[RawTx],
   ctx : PrecheckContext,
@@ -518,20 +577,24 @@ pub fn public_precheck_parallel_lanes(
   while lane >= 0 {
     let slots = lane_buckets[lane]
     let checked_slots : Array[Int] = []
+    let lane_pairs : Array[(Int, @ct.Digest32)] = []
     for idx in slots {
       match public_precheck(raws[idx], ctx) {
         Ok(c) => {
           completed_by_slot[idx] = c
           checked_slots.push(idx)
+          lane_pairs.push((idx, c.payload_digest()))
           total_verifies = total_verifies + 1
         }
         Err(e) => return Err((idx, e))
       }
     }
+    let lane_digest = compute_precheck_lane_digest(lane, w, lane_pairs)
     lane_reports.push({
       lane_id: lane,
       slots_checked: checked_slots,
       ed25519_verifications: checked_slots.length(),
+      lane_digest,
     })
     lane = lane - 1
   }
@@ -548,4 +611,59 @@ pub fn public_precheck_parallel_lanes(
     lanes: lane_reports,
     total_ed25519_verifications: total_verifies,
   })
+}
+
+///|
+/// Partitions already-prechecked `txs` across `worker_count` lanes in reverse
+/// lane order, re-verifies each transaction's canonical `payload_digest` and
+/// context bindings per lane, and produces verified `PrecheckLaneReport`s (`RB-26`).
+pub fn verify_checked_txs_parallel_lanes(
+  txs : Array[CheckedTx],
+  ctx : PrecheckContext,
+  worker_count : Int,
+) -> Result[Array[PrecheckLaneReport], @ct.ProtocolErrorCode] {
+  let w = if worker_count < 1 { 1 } else { worker_count }
+  let n = txs.length()
+  let lane_buckets : Array[Array[Int]] = []
+  for _l = 0; _l < w; _l = _l + 1 {
+    lane_buckets.push([])
+  }
+  for i = 0; i < n; i = i + 1 {
+    lane_buckets[i % w].push(i)
+  }
+  let lane_reports : Array[PrecheckLaneReport] = []
+  let mut lane = w - 1
+  while lane >= 0 {
+    let slots = lane_buckets[lane]
+    let checked_slots : Array[Int] = []
+    let lane_pairs : Array[(Int, @ct.Digest32)] = []
+    for idx in slots {
+      let tx = txs[idx]
+      if tx.slot() != idx ||
+        tx.chain_id() != ctx.chain_id ||
+        tx.profile_id() != ctx.profile_id ||
+        tx.verifier_id() != ctx.verifier_id ||
+        tx.parent_root() != ctx.parent_root ||
+        tx.block_height() != ctx.block_height {
+        return Err(@ct.ProtocolErrorCode::BoundaryMismatch)
+      }
+      let expected_digest = sha256_domain("selune.v030.tx_payload.v1", [
+        tx.payload_bytes(),
+      ])
+      if tx.payload_digest() != expected_digest {
+        return Err(@ct.ProtocolErrorCode::BoundaryMismatch)
+      }
+      checked_slots.push(idx)
+      lane_pairs.push((idx, tx.payload_digest()))
+    }
+    let lane_digest = compute_precheck_lane_digest(lane, w, lane_pairs)
+    lane_reports.push({
+      lane_id: lane,
+      slots_checked: checked_slots,
+      ed25519_verifications: 0,
+      lane_digest,
+    })
+    lane = lane - 1
+  }
+  Ok(lane_reports)
 }

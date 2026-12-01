@@ -238,10 +238,41 @@ pub fn suite_label(suite : @ct.CryptoSuite) -> String {
 }
 
 ///|
+/// Canonicalize ASCII uppercase hex digits (`A`..`F`) to lowercase (`a`..`f`)
+/// so identical physical nonce bytes cannot bypass collision checks via case (`RB-28`).
+pub fn canonicalize_hex_lower(s : String) -> String {
+  let sb = StringBuilder(capacity=s.length())
+  for ch in s {
+    if ch >= 'A' && ch <= 'Z' {
+      let lower_code = ch.to_int() + ('a'.to_int() - 'A'.to_int())
+      sb.write_char(Int::unsafe_to_char(lower_code))
+    } else {
+      sb.write_char(ch)
+    }
+  }
+  sb.to_string()
+}
+
+///|
+/// Return true iff `s` is a canonical 64-character lowercase hexadecimal SHA-256 digest.
+pub fn is_valid_sha256_hex(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for ch in s {
+    let ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 pub fn nonce_identity_key(nonce : @ct.NonceIdentity) -> String {
   let enc = CanonicalEncoder::new("nonce-id")
   enc.field("key_id", nonce.key_id)
   enc.int64_field("key_epoch", nonce.key_epoch)
-  enc.field("nonce_hex", nonce.nonce_hex)
+  enc.field("nonce_hex", canonicalize_hex_lower(nonce.nonce_hex))
   enc.to_string()
 }

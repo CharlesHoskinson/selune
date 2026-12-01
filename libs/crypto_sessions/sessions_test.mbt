@@ -1,10 +1,10 @@
 ///|
-/// Blackbox public-API integration, RFC 8032 Ed25519 aggregate verification,
-/// monotonic WAL rollback defense, and 4-target bit-for-bit parity tests for
+/// Blackbox public-API integration, RFC 9591 FROST(Ed25519, SHA-512) verification,
+/// monotonic lineage/WAL rollback defense, and 4-target bit-for-bit parity tests for
 /// `hoskinson/agentic_crypto_sessions@0.3.0`.
 
 ///|
-test "public API: end-to-end FROST Ed25519 threshold signing, WAL rollback defense, and 4-target golden parity" {
+test "public API: end-to-end RFC 9591 FROST Ed25519 signing, WAL rollback defense, and 4-target golden parity" {
   let ceiling = @ct.ResourceCeiling::default_v030()
   let profile = @agentic_crypto_sessions.ThresholdProfile::frost_ed25519(
     "frost-ed25519-2of3",
@@ -73,11 +73,11 @@ test "public API: end-to-end FROST Ed25519 threshold signing, WAL rollback defen
 
   let alice = prov_a.reserve("slot-a", ctx_a)
   let bob = prov_b.reserve("slot-b", ctx_b)
+  assert_not_eq(alice.hiding_point(), alice.binding_point())
   assert_eq(
     hub.deliver_commitment("sess-golden", 1, alice.publish()),
     @agentic_crypto_sessions.AdmissionStatus::Accepted,
   )
-  // Save pre-spend snapshot to assert rollback protection after completion.
   let older_a_snap = prov_a.export_journal()
 
   assert_eq(
@@ -105,17 +105,30 @@ test "public API: end-to-end FROST Ed25519 threshold signing, WAL rollback defen
   let out_a = alice_rec.finish_or_recover_share()
   assert_false(out_a.idempotent_replay)
 
-  // Attempting to roll back Alice to older_a_snap after spend MUST be rejected.
-  let mut rollback_blocked = false
+  // Rollback to older_a_snap MUST fail both on store_a (seq < high_water_seq) AND on a fresh store (lineage mismatch)!
+  let mut rollback_same = false
   try {
     let _ = @agentic_crypto_sessions.SessionProvider::restore_from_journal(
       creds_a, older_a_snap, store_a,
     )
   } catch {
-    @agentic_crypto_sessions.RollbackRejected(_) => rollback_blocked = true
-    _ => fail("expected RollbackRejected")
+    @agentic_crypto_sessions.RollbackRejected(_) => rollback_same = true
+    _ => fail("expected RollbackRejected on same store")
   }
-  assert_true(rollback_blocked)
+  assert_true(rollback_same)
+
+  let mut rollback_fresh = false
+  try {
+    let _ = @agentic_crypto_sessions.SessionProvider::restore_from_journal(
+      creds_a,
+      older_a_snap,
+      @agentic_crypto_sessions.DurableJournalStore::new(),
+    )
+  } catch {
+    @agentic_crypto_sessions.RollbackRejected(_) => rollback_fresh = true
+    _ => fail("expected RollbackRejected on fresh store (probe S)")
+  }
+  assert_true(rollback_fresh)
 
   // Bob completes normally, then crashes after spend and recovers idempotently.
   let _ = bob.complete(bob.begin(pkg_b))
@@ -138,15 +151,14 @@ test "public API: end-to-end FROST Ed25519 threshold signing, WAL rollback defen
   )
   let sig = hub.try_finalize("sess-golden", 1)
 
-  // Verify the final 64-byte threshold signature as a standard RFC 8032 Ed25519 signature!
+  // Verify the final 64-byte RFC 9591 FROST threshold signature as a standard RFC 8032 Ed25519 signature!
   sig.verify()
   @agentic_crypto_sessions.ed25519_verify_strict(
-    dealt.group_keys().group_public_key,
+    dealt.group_keys().group_public_key(),
     msg.to_bytes(),
     sig.signature_bytes,
   )
 
-  let snap_a_digest = prov_a_rec.export_journal().digest()
   inspect(
     @agentic_crypto_sessions.bytes_to_hex(sig.group_public_key),
     content=(
@@ -156,19 +168,13 @@ test "public API: end-to-end FROST Ed25519 threshold signing, WAL rollback defen
   inspect(
     @agentic_crypto_sessions.bytes_to_hex(sig.signature_bytes),
     content=(
-      #|616f4d9915fc3600922a4a1173007ad03d4c9a1ffcdef8ca12dcdd5f089f17dc0ad8575e49cc3107ad34b3b611f101145d80b25d249a2a7d6a0b7c126162c10c
+      #|780115b6a59580f77a5e86d463230cea64200664b988e4c5a08043518e0a9a79df0c77bd087d82ffa0d449aa57bf3f19a05c53bd77194037f2652e7adfb36a0b
     ),
   )
   inspect(
     sig.signature_digest.to_hex(),
     content=(
-      #|adfb0ac52674604d645f0ab7c1358a79261b0604c05114179ffd5dcf9461bc65
-    ),
-  )
-  inspect(
-    snap_a_digest.to_hex(),
-    content=(
-      #|61e539315d73f04678a5a91c11e4f65eef77657b4d463d6247658445e278f55c
+      #|91f30d2a815117f35cfd302785a46699fc8eb286bbaaf7a44572b31246cedc73
     ),
   )
 }

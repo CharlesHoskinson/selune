@@ -655,6 +655,13 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
       ),
     )
   }
+  if trusted_utc_s >= prior.not_after_s {
+    return Err(
+      PkiError::CertificateExpired(
+        "cannot renew an already-expired prior session leaf",
+      ),
+    )
+  }
   if self.is_launch_revoked(prior.launch_id) {
     return Err(PkiError::LaunchRevoked("cannot renew under a revoked launch"))
   }

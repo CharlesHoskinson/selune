@@ -1,21 +1,94 @@
 ///|
 /// End-to-End Whitebox Tests for Dreamscape v0.3.0 Native Authority CLI
-/// (`SOL-V030-01`, `RB-01`, `RB-02`, `DMT-001..031`).
+/// (`SOL-V030-01`, `RB-01`, `RB-02`, `RB-09`, `DMT-001..031`).
 ///
-/// Exercises `run_cli(...)` across EVERY native v0.3.0 command:
+/// Exercises `run_cli(...)` across EVERY native v0.3.0 command and Round-2/3 control:
 ///   1. `ca init --vault-locked` -> exit 1 fail-closed (`VAULT_LOCKED`)
 ///   2. `ca init` -> exit 0 + real X.509 v3 DER anchor persisted to `DIR/pki/`
-///   3. `ca status` -> fresh reload across simulated restart preserving pinned fingerprint
-///   4. `tenant bootstrap` -> real X.509 chain verification + `@tenant_store.TenantStore`
+///   3. `ca status` -> fresh reload across restart preserving pinned fingerprint
+///   4. `tenant bootstrap` -> real X.509 chain + `@tenant_store.TenantStore` + idempotent retry
+///      (2x identical -> exit 0) + changed-origin denial (`BOOTSTRAP_ORIGIN_MISMATCH` exit 2)
 ///   5. `enroll` (writer S1, writer S2, reader R1) -> real X.509 leaf + `@service.DreamscapeService`
 ///   6. `seat issue-batch --seats 6` -> real `pathLen=0` Coordinator CA, 0 Master sign calls
 ///   7. `renew` -> fresh-key PoP renewal, prior leaf deactivated, new leaf active
 ///   8. `transfer --from S1 --to S2` -> real certified holder transfer `epoch 0 -> 1`
-///   9. `kg ingest --hydrate` -> atomic SSD ingest + verified tmpfs RAM projection (`DMT-027`)
-///  10. `migrate cutover` -> fsynced `format_version.v030.marker` + post-cutover legacy refusal
-///      (`--owner-ack` exit 3, `--lease` exit 5, zero state mutation) (`RB-02`)
-///  11. `daemon serve` -> real Linux `AF_UNIX` bind/cleanup + live `SO_PEERCRED` + wire v2
-///      negotiation + PureEdDSA-signed `RequestEnvelope` round-trip (`RB-01`)
+///   9. `daemon serve` (`RB-01` live loop):
+///      - Real two-process `run_cli(["daemon", "serve", ...])` with malformed client
+///        `\x00\x00\x00\x02\xff\xff` followed by genuine PureEdDSA `context:recall` (`outcome_code == 0`)
+///      - Unbounded (`max_requests = -1`) idle poll-timeout survival across >3x accept timeout
+///  10. External vault CLI (`DREAMSCAPE_VAULT_CMD`) lock (exit 75 -> `VAULT_LOCKED`),
+///      init (zero `custody.salt`), restart `ca status`, AND tampered `pki/cli_meta.txt`
+///      `owner_principal` swap DENIED (`UNAUTHORIZED_CALLER` exit 3) (`SOL-V030-01`, `RB-09`)
+///  11. Real concurrent two-process `ca init` race (`fork`) -> ONE identical fingerprint
+///      and healthy `ca status` + `tenant bootstrap`, plus fail-closed missing `enrollment_registry.cbor`
+///  12. Two-phase atomic `kg ingest --hydrate` (`DMT-027`, `SOL-V030-01`) with injected
+///      hydration failure proving ZERO SSD generation advance
+///  13. `migrate cutover` + complete post-cutover legacy guard (`RB-02`): valid legacy HMAC
+///      `setup --register-mount` -> exit 3, bare `kg ingest` -> exit 3 (generation unchanged),
+///      `context recall --issue-lease` -> exit 5, `flush`/`purge`/`context pin`/`context hydrate`/
+///      `context fence`/`stage`/`checkpoint` -> exit 3 or 5 with zero state mutation.
+
+///|
+extern "c" fn ffi_v030_fork() -> Int = "fork"
+
+///|
+#borrow(status)
+extern "c" fn ffi_v030_waitpid(
+  pid : Int,
+  status : FixedArray[Int],
+  options : Int,
+) -> Int = "waitpid"
+
+///|
+extern "c" fn ffi_v030_usleep(usec : Int) -> Int = "usleep"
+
+///|
+extern "c" fn ffi_v030_underscore_exit(code : Int) -> Unit = "_exit"
+
+///|
+extern "c" fn ffi_v030_kill(pid : Int, sig : Int) -> Int = "kill"
+
+///|
+#borrow(name, val)
+extern "c" fn ffi_v030_setenv(
+  name : Bytes,
+  val : Bytes,
+  overwrite : Int,
+) -> Int = "setenv"
+
+///|
+#borrow(name)
+extern "c" fn ffi_v030_unsetenv(name : Bytes) -> Int = "unsetenv"
+
+///|
+fn v030_cstr(s : String) -> Bytes {
+  let raw = @utf8.encode(s[:])
+  Bytes::makei(raw.length() + 1, fn(i) {
+    if i < raw.length() { raw[i] } else { b'\x00' }
+  })
+}
+
+///|
+fn v030_set_env(name : String, val : String) -> Unit {
+  ignore(ffi_v030_setenv(v030_cstr(name), v030_cstr(val), 1))
+}
+
+///|
+fn v030_unset_env(name : String) -> Unit {
+  ignore(ffi_v030_unsetenv(v030_cstr(name)))
+}
+
+///|
+fn v030_wait_exit_code(pid : Int) -> Int {
+  let st : FixedArray[Int] = FixedArray::make(1, 0)
+  ignore(ffi_v030_waitpid(pid, st, 0))
+  let w = st[0]
+  if (w & 0x7F) == 0 {
+    (w >> 8) & 0xFF
+  } else {
+    -(w & 0x7F)
+  }
+}
 
 ///|
 fn v030_rm_tmp_tree(path : String) -> Unit {
@@ -71,16 +144,196 @@ fn v030_extract_json_num(json_text : String, key : String) -> Int64? {
 }
 
 ///|
-test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
+/// Helper client executing one real AF_UNIX + wire v2 + PureEdDSA `context:recall`
+/// round-trip against a live `daemon serve` socket. Returns `Ok(())` on `outcome_code == 0`.
+fn v030_run_live_recall_client(
+  sock_path : String,
+  state_dir : String,
+  inst_hex : String,
+  tenant : String,
+  workspace : String,
+  session_label : String,
+) -> Result[Unit, String] {
+  let cli_fd = match @service.unix_connect(sock_path) {
+    Ok(fd) => fd
+    Err(e) => return Err("unix_connect failed: " + e)
+  }
+  defer @service.unix_close(cli_fd)
+  let hello_payload = match
+    @service.encode_wire_hello({
+      client_versions: [@contracts.DREAMSCAPE_WIRE_V2],
+      max_frame_bytes: 65536,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+    }) {
+    Ok(b) => b
+    Err(d) => return Err("encode_wire_hello: " + d.error_code)
+  }
+  match @service.socket_send_frame(cli_fd, hello_payload, 65536) {
+    Ok(_) => ()
+    Err(d) => return Err("send hello: " + d.error_code)
+  }
+  let hello_ok_bytes = match @service.socket_recv_frame(cli_fd, 65536, 4000) {
+    Ok(b) => b
+    Err(d) => return Err("recv hello_ok: " + d.error_code)
+  }
+  let hello_ok = match
+    @service.decode_wire_message(hello_ok_bytes, None, 65536) {
+    Ok(@service.WireMessage::HelloOk(ok)) => ok
+    Ok(_) => return Err("expected HelloOk")
+    Err(d) => return Err("decode hello_ok: " + d.error_code)
+  }
+  if hello_ok.selected_version != @contracts.DREAMSCAPE_WIRE_V2 ||
+    hello_ok.challenge.length() != 32 {
+    return Err("invalid HelloOk version or challenge length")
+  }
+  let r_kv = match
+    v030_parse_kv_file(
+      v030_session_meta_path(state_dir, tenant, workspace, session_label),
+    ) {
+    Ok(m) => m
+    Err(e) => return Err("session meta: " + e)
+  }
+  let r_sid = match
+    @pki.hex_to_bytes(r_kv.get("session_id_hex").unwrap_or("")) {
+    Ok(b) => b
+    Err(_) => return Err("bad session_id_hex")
+  }
+  let r_cert = match
+    @pki.hex_to_bytes(r_kv.get("cert_sha256_hex").unwrap_or("")) {
+    Ok(b) => b
+    Err(_) => return Err("bad cert_sha256_hex")
+  }
+  let r_seed = match
+    @service.fs_read_file(
+      v030_session_seed_path(state_dir, tenant, workspace, session_label),
+      128,
+    ) {
+    Ok(b) => b
+    Err(e) => return Err("read seed: " + e)
+  }
+  let args_cbor = match
+    @service.cbor_encode(
+      @service.CborValue::CArray([
+        @service.CborValue::CText("context:recall:" + workspace),
+      ]),
+    ) {
+    Ok(b) => b
+    Err(e) => return Err("args cbor: " + e)
+  }
+  let req_id = match @pki.pki_os_getrandom(16) {
+    Ok(b) => b
+    Err(_) => return Err("getrandom req_id")
+  }
+  let inst_bytes = match @pki.hex_to_bytes(inst_hex) {
+    Ok(b) => b
+    Err(_) => return Err("bad inst_hex")
+  }
+  let now_s = v030_now_utc_s()
+  let req_body : @service.RequestBody = {
+    instance_id: inst_bytes,
+    cert_der_sha256: r_cert,
+    session_id: r_sid,
+    connection_challenge: hello_ok.challenge,
+    request_id: req_id,
+    operation: { capability_bit: 0, command_verb: "context:recall" },
+    target: {
+      tenant,
+      workspace: Some(workspace),
+      kind: @service.TARGET_KIND_WORKSPACE,
+      resource_id: None,
+    },
+    args_sha256: @pki.sha256(args_cbor),
+    expires_utc_s: now_s + 60L,
+    lease_id: None,
+    approval_sha256: None,
+    share_sha256: None,
+  }
+  let req_body_bytes = match @service.encode_request_body(req_body) {
+    Ok(b) => b
+    Err(d) => return Err("encode req body: " + d.error_code)
+  }
+  let req_env = match
+    @service.sign_canonical_envelope(
+      @service.DOMAIN_REQUEST_V1,
+      req_body_bytes,
+      r_seed,
+    ) {
+    Ok(env) => env
+    Err(d) => return Err("sign req env: " + d.error_code)
+  }
+  let req_env_cbor = match @service.encode_signed_envelope(req_env) {
+    Ok(b) => b
+    Err(d) => return Err("encode req env: " + d.error_code)
+  }
+  let req_payload = match
+    @service.encode_wire_request(@contracts.DREAMSCAPE_WIRE_V2, {
+      request_id: req_id,
+      envelope_cbor: req_env_cbor,
+      args_cbor,
+      trace_id: Some("trace-live-daemon-loop"),
+    }) {
+    Ok(b) => b
+    Err(d) => return Err("encode wire req: " + d.error_code)
+  }
+  match @service.socket_send_frame(cli_fd, req_payload, 65536) {
+    Ok(_) => ()
+    Err(d) => return Err("send req: " + d.error_code)
+  }
+  let reply_bytes = match @service.socket_recv_frame(cli_fd, 65536, 4000) {
+    Ok(b) => b
+    Err(d) => return Err("recv reply: " + d.error_code)
+  }
+  match
+    @service.decode_wire_message(
+      reply_bytes,
+      Some(@contracts.DREAMSCAPE_WIRE_V2),
+      65536,
+    ) {
+    Ok(@service.WireMessage::ResultMsg(res)) =>
+      if res.outcome_code != 0 {
+        Err("unexpected outcome_code=" + res.outcome_code.to_string())
+      } else if res.request_id != req_id {
+        Err("request_id mismatch")
+      } else if res.receipt_digest_hex is None {
+        Err("missing receipt_digest_hex")
+      } else {
+        Ok(())
+      }
+    Ok(@service.WireMessage::ErrorMsg(err)) =>
+      Err("daemon ErrorMsg: " + err.error_code + " " + err.redacted_message)
+    Ok(_) => Err("unexpected wire message variant")
+    Err(d) => Err("decode reply: " + d.error_code)
+  }
+}
+
+///|
+fn v030_wait_for_socket(sock_path : String, max_wait_ms : Int) -> Bool {
+  let mut waited = 0
+  while waited < max_wait_ms {
+    if @service.fs_exists(sock_path) {
+      return true
+    }
+    ignore(ffi_v030_usleep(20000))
+    waited = waited + 20
+  }
+  @service.fs_exists(sock_path)
+}
+
+///|
+test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_live_daemon_loop_e2e" {
   let tag = test_unique_tag()
   let dir = "/tmp/selune-v030-cli-wbtest-auth-" + tag
   let sock_path = "/tmp/selune-v030-cli-wbtest-sock-" + tag + ".sock"
+  let idle_sock = "/tmp/selune-v030-cli-wbtest-idle-" + tag + ".sock"
+  let alt_mount = "/tmp/selune-v030-cli-wbtest-altmnt-" + tag
   defer {
     @service.fs_unlink(sock_path)
+    @service.fs_unlink(idle_sock)
     v030_rm_tmp_tree(dir)
+    v030_rm_tmp_tree(alt_mount)
   }
 
-  // 1. Locked vault `ca init --vault-locked` MUST fail closed with exit 1 (`RuntimeUnavailable`)
+  // 1. Locked vault `ca init --vault-locked` MUST fail closed with exit 1 (`VAULT_LOCKED`)
   //    and persist ZERO TrustStore or Master anchor files.
   let locked_dir = dir + "-locked"
   defer v030_rm_tmp_tree(locked_dir)
@@ -91,7 +344,9 @@ test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
   assert_true(str_contains(init_locked.stderr, "VAULT_LOCKED"))
   assert_false(@service.fs_exists(v030_master_der_path(locked_dir)))
   assert_false(
-    @service.fs_exists(@ramdisk.path_join(v030_pki_dir(locked_dir), "trust_store.cbor")),
+    @service.fs_exists(
+      @ramdisk.path_join(v030_pki_dir(locked_dir), "trust_store.cbor"),
+    ),
   )
 
   // 2. Real `ca init` -> exit 0 + REAL X.509 v3 DER anchor persisted to `DIR/pki/`.
@@ -121,16 +376,37 @@ test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
   assert_eq(v030_extract_json_num(status_ok.stdout, "trust_epoch"), Some(1L))
   assert_eq(v030_extract_json_num(status_ok.stdout, "active_anchor_count"), Some(1L))
 
-  // 4. `tenant bootstrap` -> verifies real X.509 chain & bootstraps `@tenant_store.TenantStore`.
-  let bs_ok = run_cli([
+  // 4. `tenant bootstrap` idempotent retry (`SOL-V030-01` bullet 2):
+  //    Calling twice with IDENTICAL args exits 0 both times; changing origin exits 2 `BOOTSTRAP_ORIGIN_MISMATCH`!
+  let bs_ok1 = run_cli([
     "tenant", "bootstrap", "--state-dir", dir, "--tenant", "pfm",
     "--workspace", "pfm", "--ssd-only", "--json",
   ])
-  assert_eq(bs_ok.exit_code, 0, msg=bs_ok.stderr)
-  assert_eq(v030_extract_json_bool(bs_ok.stdout, "chain_verified"), Some(true))
-  assert_eq(v030_extract_json_bool(bs_ok.stdout, "ssd_only"), Some(true))
-  let genesis_hash = v030_extract_json_str(bs_ok.stdout, "genesis_anchor_hash")
+  assert_eq(bs_ok1.exit_code, 0, msg=bs_ok1.stderr)
+  assert_eq(v030_extract_json_bool(bs_ok1.stdout, "chain_verified"), Some(true))
+  assert_eq(v030_extract_json_bool(bs_ok1.stdout, "ssd_only"), Some(true))
+  assert_eq(v030_extract_json_bool(bs_ok1.stdout, "idempotent_replay"), Some(false))
+  let genesis_hash = v030_extract_json_str(bs_ok1.stdout, "genesis_anchor_hash")
   assert_true(@pki.is_exact_lower_hex(genesis_hash, 64))
+
+  let bs_ok2 = run_cli([
+    "tenant", "bootstrap", "--state-dir", dir, "--tenant", "pfm",
+    "--workspace", "pfm", "--ssd-only", "--json",
+  ])
+  assert_eq(bs_ok2.exit_code, 0, msg=bs_ok2.stderr)
+  assert_eq(v030_extract_json_bool(bs_ok2.stdout, "idempotent_replay"), Some(true))
+  assert_eq(
+    v030_extract_json_str(bs_ok2.stdout, "genesis_anchor_hash"),
+    genesis_hash,
+  )
+
+  @ramdisk.mkdir_p(alt_mount, mode=0o755).unwrap()
+  let bs_changed = run_cli([
+    "tenant", "bootstrap", "--state-dir", dir, "--tenant", "pfm",
+    "--workspace", "pfm", "--mount", alt_mount, "--json",
+  ])
+  assert_eq(bs_changed.exit_code, 2, msg=bs_changed.stderr)
+  assert_true(str_contains(bs_changed.stderr, "BOOTSTRAP_ORIGIN_MISMATCH"))
 
   // 5. `enroll` writer S1, writer S2, and reader R1 via real X.509 chains + SQLite WAL service.
   let enroll_s1 = run_cli([
@@ -184,7 +460,6 @@ test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
   assert_true(renewed_cert_hex != r1_cert_hex)
   assert_eq(v030_extract_json_bool(renew_ok.stdout, "prior_active"), Some(false))
   assert_eq(v030_extract_json_bool(renew_ok.stdout, "new_active"), Some(true))
-  // Confirm across reload from disk:
   let reg_reloaded = @pki.EnrollmentRegistry::load_from_dir(v030_pki_dir(dir)).unwrap()
   assert_false(reg_reloaded.has_active_issuance(r1_cert_hex))
   assert_true(reg_reloaded.has_active_issuance(renewed_cert_hex))
@@ -201,7 +476,6 @@ test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
   assert_true(@pki.is_exact_lower_hex(new_k15_head, 64))
   assert_true(new_k15_head != genesis_hash)
 
-  // Verify persisted DreamscapeService SQLite WAL reflects holder `muse-s2` at epoch 1!
   let meta = v030_load_cli_meta(dir).unwrap()
   let svc_check = v030_open_service(dir, meta, v030_now_utc_s()).unwrap()
   let ws_after = svc_check.load_workspace("pfm", "pfm").unwrap()
@@ -209,161 +483,316 @@ test "v030_cli_ca_tenant_enroll_seats_renew_transfer_and_daemon_e2e" {
   assert_eq(ws_after.active_holder_id, "muse-s2")
   svc_check.close()
 
-  // 9a. `daemon serve --max-requests 0` via `run_cli` proves real AF_UNIX bind + clean socket cleanup.
-  let daemon_smoke = run_cli([
+  // 9a. `RB-01` LIVE REAL `handle_daemon_serve` loop via `run_cli`:
+  //     Client 1 sends malformed bytes `\x00\x00\x00\x02\xff\xff` -> daemon rejects & STAYS ALIVE!
+  //     Client 2 sends genuine PureEdDSA-signed `context:recall` (using CLI-enrolled `reader-r1`
+  //     cert with `cli-enroll-...` launch_id) -> daemon dispatches with `outcome_code == 0`!
+  @service.fs_unlink(sock_path)
+  let client_pid = ffi_v030_fork()
+  assert_true(client_pid >= 0)
+  if client_pid == 0 {
+    if !v030_wait_for_socket(sock_path, 4000) {
+      ffi_v030_underscore_exit(11)
+    }
+    // Malformed client 1: `\x00\x00\x00\x02\xff\xff` (reproduces Fable RB-01 item 2!)
+    match @service.unix_connect(sock_path) {
+      Ok(bad_fd) => {
+        let bad_bytes = Bytes::from_array([
+          b'\x00', b'\x00', b'\x00', b'\x02', b'\xff', b'\xff',
+        ])
+        ignore(@service.unix_write_all(bad_fd, bad_bytes))
+        @service.unix_close(bad_fd)
+      }
+      Err(_) => ffi_v030_underscore_exit(12)
+    }
+    ignore(ffi_v030_usleep(40000))
+    // Genuine signed client 2 (`reader-r1` -> reproduces & closes Fable RB-01 item 1!)
+    match
+      v030_run_live_recall_client(
+        sock_path, dir, inst_hex, "pfm", "pfm", "reader-r1",
+      ) {
+      Ok(_) => ffi_v030_underscore_exit(0)
+      Err(_) => ffi_v030_underscore_exit(13)
+    }
+  }
+  let daemon_live = run_cli([
     "daemon", "serve", "--socket", sock_path, "--state-dir", dir,
-    "--max-requests", "0", "--json",
+    "--max-requests", "1", "--accept-timeout-ms", "5000", "--io-timeout-ms",
+    "5000", "--json",
   ])
-  assert_eq(daemon_smoke.exit_code, 0, msg=daemon_smoke.stderr)
-  assert_eq(v030_extract_json_bool(daemon_smoke.stdout, "socket_cleaned"), Some(true))
+  let client_rc = v030_wait_exit_code(client_pid)
+  assert_eq(client_rc, 0, msg="live daemon client failed with rc=" + client_rc.to_string())
+  assert_eq(daemon_live.exit_code, 0, msg=daemon_live.stderr)
+  assert_eq(v030_extract_json_num(daemon_live.stdout, "requests_served"), Some(1L))
+  assert_eq(v030_extract_json_num(daemon_live.stdout, "requests_rejected"), Some(1L))
+  assert_eq(
+    v030_extract_json_num(daemon_live.stdout, "last_peer_uid"),
+    Some(@service.os_current_peer().uid),
+  )
   assert_false(@service.fs_exists(sock_path))
 
-  // 9b. Live Linux `AF_UNIX` + kernel `SO_PEERCRED` + wire v2 handshake + server challenge +
-  //     PureEdDSA-signed `RequestEnvelope` (`kg:query`) dispatched against CLI-initialized `DIR/service`!
-  let svc_live = v030_open_service(dir, meta, v030_now_utc_s()).unwrap()
-  defer svc_live.close()
-  @service.fs_unlink(sock_path)
-  let listen_fd = @service.unix_listen(sock_path).unwrap()
-  defer {
-    @service.unix_close(listen_fd)
-    @service.fs_unlink(sock_path)
+  // 9b. `RB-01` item 3: Unbounded daemon (`max_requests = -1`) MUST NOT exit on idle accept timeout!
+  @service.fs_unlink(idle_sock)
+  let daemon_pid = ffi_v030_fork()
+  assert_true(daemon_pid >= 0)
+  if daemon_pid == 0 {
+    let out = run_cli([
+      "daemon", "serve", "--socket", idle_sock, "--state-dir", dir,
+      "--accept-timeout-ms", "80", "--io-timeout-ms", "3000", "--json",
+    ])
+    ffi_v030_underscore_exit(out.exit_code)
   }
-  let cli_fd = @service.unix_connect(sock_path).unwrap()
-  defer @service.unix_close(cli_fd)
-  let srv_fd = @service.unix_accept(listen_fd, 2000).unwrap()
-  defer @service.unix_close(srv_fd)
-
-  let hello_payload = @service.encode_wire_hello({
-    client_versions: [@contracts.DREAMSCAPE_WIRE_V2],
-    max_frame_bytes: 65536,
-    profile_id: @service.WIRE_PROFILE_NATIVE_V2,
-  }).unwrap()
-  assert_true(@service.socket_send_frame(cli_fd, hello_payload, 65536) is Ok(_))
-
-  let now_s = v030_now_utc_s()
-  let now_mono = cli_now_boottime_ms()
-  let conn = svc_live
-    .negotiate_unix_connection(srv_fd, 2000, now_s, now_mono)
-    .unwrap()
-  let self_peer = @service.os_current_peer()
-  assert_eq(conn.peer.uid, self_peer.uid)
-  assert_eq(conn.peer.gid, self_peer.gid)
-  assert_eq(conn.peer.pid, self_peer.pid)
-
-  let hello_ok_bytes = @service.socket_recv_frame(cli_fd, 65536, 2000).unwrap()
-  let hello_ok = match
-    @service.decode_wire_message(hello_ok_bytes, None, 65536).unwrap() {
-    @service.WireMessage::HelloOk(ok) => ok
-    _ => abort("expected WireMessage::HelloOk")
-  }
-  assert_eq(hello_ok.selected_version, @contracts.DREAMSCAPE_WIRE_V2)
-  assert_eq(hello_ok.challenge.length(), 32)
-
-  // Sign a real PureEdDSA `context:recall` request using the renewed `reader-r1` leaf key!
-  let r1_kv = v030_parse_kv_file(
-    v030_session_meta_path(dir, "pfm", "pfm", "reader-r1"),
-  ).unwrap()
-  let r1_sid = @pki.hex_to_bytes(r1_kv.get("session_id_hex").unwrap()).unwrap()
-  let r1_cert = @pki.hex_to_bytes(r1_kv.get("cert_sha256_hex").unwrap()).unwrap()
-  let r1_seed = @service.fs_read_file(
-    v030_session_seed_path(dir, "pfm", "pfm", "reader-r1"),
-    128,
-  ).unwrap()
-  let args_cbor = @service.cbor_encode(
-    @service.CborValue::CArray([@service.CborValue::CText("context:recall:pfm")]),
-  ).unwrap()
-  let req_id = @pki.pki_os_getrandom(16).unwrap()
-  let inst_bytes = @pki.hex_to_bytes(inst_hex).unwrap()
-  let req_body : @service.RequestBody = {
-    instance_id: inst_bytes,
-    cert_der_sha256: r1_cert,
-    session_id: r1_sid,
-    connection_challenge: hello_ok.challenge,
-    request_id: req_id,
-    operation: { capability_bit: 0, command_verb: "context:recall" },
-    target: {
-      tenant: "pfm",
-      workspace: Some("pfm"),
-      kind: @service.TARGET_KIND_WORKSPACE,
-      resource_id: None,
-    },
-    args_sha256: @pki.sha256(args_cbor),
-    expires_utc_s: now_s + 60L,
-    lease_id: None,
-    approval_sha256: None,
-    share_sha256: None,
-  }
-  let req_body_bytes = @service.encode_request_body(req_body).unwrap()
-  let req_env = @service.sign_canonical_envelope(
-    @service.DOMAIN_REQUEST_V1,
-    req_body_bytes,
-    r1_seed,
-  ).unwrap()
-  let req_env_cbor = @service.encode_signed_envelope(req_env).unwrap()
-  let req_payload = @service.encode_wire_request(
-    @contracts.DREAMSCAPE_WIRE_V2,
-    {
-      request_id: req_id,
-      envelope_cbor: req_env_cbor,
-      args_cbor,
-      trace_id: Some("trace-cli-daemon-wbtest"),
-    },
-  ).unwrap()
-  assert_true(@service.socket_send_frame(cli_fd, req_payload, 65536) is Ok(_))
-
-  let dispatched_peer = svc_live
-    .dispatch_unix_command(
-      srv_fd,
-      conn,
-      2000,
-      r1_kv.get("launch_id").unwrap(),
-      now_s,
-      now_mono,
-    )
-    .unwrap()
-  assert_eq(dispatched_peer.uid, self_peer.uid)
-
-  let reply_bytes = @service.socket_recv_frame(cli_fd, 65536, 2000).unwrap()
+  assert_true(v030_wait_for_socket(idle_sock, 3000))
+  // Sleep > 3x accept timeout (300ms > 3 * 80ms) while idle!
+  ignore(ffi_v030_usleep(300000))
+  // Daemon MUST still be alive and serve a genuine PureEdDSA request cleanly!
   match
-    @service.decode_wire_message(
-      reply_bytes,
-      Some(@contracts.DREAMSCAPE_WIRE_V2),
-      65536,
-    ).unwrap() {
-    @service.WireMessage::ResultMsg(res) => {
-      assert_eq(res.outcome_code, 0)
-      assert_eq(res.request_id, req_id)
-      assert_true(res.receipt_digest_hex is Some(_))
+    v030_run_live_recall_client(
+      idle_sock, dir, inst_hex, "pfm", "pfm", "reader-r1",
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      ignore(ffi_v030_kill(daemon_pid, 15))
+      ignore(v030_wait_exit_code(daemon_pid))
+      abort("unbounded daemon died during idle timeout: " + e)
     }
-    @service.WireMessage::ErrorMsg(err) =>
-      abort("unexpected daemon error: " + err.error_code + " " + err.redacted_message)
-    _ => abort("expected WireMessage::ResultMsg")
+  }
+  ignore(ffi_v030_kill(daemon_pid, 15))
+  ignore(v030_wait_exit_code(daemon_pid))
+  @service.fs_unlink(idle_sock)
+}
+
+///|
+test "v030_cli_external_vault_cmd_locked_restart_and_cli_meta_tamper_denied" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-v030-cli-wbtest-extvault-" + tag
+  let vault_dir = root + "/vault_store"
+  let state_dir = root + "/state"
+  let script_path = root + "/mock_vault.sh"
+  let lock_flag = vault_dir + "/LOCKED"
+  defer {
+    v030_unset_env("DREAMSCAPE_VAULT_CMD")
+    v030_rm_tmp_tree(root)
+  }
+
+  @ramdisk.mkdir_p(vault_dir, mode=0o700).unwrap()
+  let script_body =
+    "#!/bin/sh\n" +
+    "set -eu\n" +
+    "STATE_DIR=\"$1\"\n" +
+    "shift\n" +
+    "SUBCMD=\"$1\"\n" +
+    "shift\n" +
+    "if [ -f \"$STATE_DIR/LOCKED\" ]; then\n" +
+    "  exit 75\n" +
+    "fi\n" +
+    "case \"$SUBCMD\" in\n" +
+    "  status)\n" +
+    "    exit 0\n" +
+    "    ;;\n" +
+    "  pubkey)\n" +
+    "    LABEL=\"\"\n" +
+    "    while [ \"$#\" -gt 0 ]; do\n" +
+    "      case \"$1\" in\n" +
+    "        --label) LABEL=\"$2\"; shift 2 ;;\n" +
+    "        --role) shift 2 ;;\n" +
+    "        *) shift ;;\n" +
+    "      esac\n" +
+    "    done\n" +
+    "    KEY_FILE=\"$STATE_DIR/key-${LABEL}.der\"\n" +
+    "    if [ ! -f \"$KEY_FILE\" ]; then\n" +
+    "      openssl genpkey -algorithm ED25519 -outform DER -out \"$KEY_FILE\" 2>/dev/null\n" +
+    "    fi\n" +
+    "    openssl pkey -inform DER -in \"$KEY_FILE\" -pubout -outform DER 2>/dev/null | tail -c 32 | od -An -tx1 | tr -d ' \\n'\n" +
+    "    printf '\\n'\n" +
+    "    ;;\n" +
+    "  sign)\n" +
+    "    LABEL=\"\"\n" +
+    "    while [ \"$#\" -gt 0 ]; do\n" +
+    "      case \"$1\" in\n" +
+    "        --label) LABEL=\"$2\"; shift 2 ;;\n" +
+    "        --role|--purpose) shift 2 ;;\n" +
+    "        *) shift ;;\n" +
+    "      esac\n" +
+    "    done\n" +
+    "    KEY_FILE=\"$STATE_DIR/key-${LABEL}.der\"\n" +
+    "    [ -f \"$KEY_FILE\" ] || exit 2\n" +
+    "    TMP_IN=\"$STATE_DIR/in-$$.bin\"\n" +
+    "    cat > \"$TMP_IN\"\n" +
+    "    openssl pkeyutl -sign -inkey \"$KEY_FILE\" -keyform DER -rawin -in \"$TMP_IN\" 2>/dev/null | od -An -tx1 | tr -d ' \\n'\n" +
+    "    rm -f \"${TMP_IN:?}\"\n" +
+    "    printf '\\n'\n" +
+    "    ;;\n" +
+    "  *)\n" +
+    "    exit 2\n" +
+    "    ;;\n" +
+    "esac\n"
+  @service.fs_atomic_write(script_path, @utf8.encode(script_body[:]), 0o700).unwrap()
+  v030_set_env("DREAMSCAPE_VAULT_CMD", script_path + " " + vault_dir)
+
+  // 1. Locked external vault (exit 75) MUST fail closed with exit 1 `VAULT_LOCKED`!
+  @service.fs_atomic_write(lock_flag, @utf8.encode("1"[:]), 0o600).unwrap()
+  let locked_out = run_cli([
+    "ca", "init", "--state-dir", state_dir, "--owner-principal",
+    "uid:1000:ext-owner", "--json",
+  ])
+  assert_eq(locked_out.exit_code, 1, msg=locked_out.stderr)
+  assert_true(str_contains(locked_out.stderr, "VAULT_LOCKED"))
+  assert_false(@service.fs_exists(v030_master_der_path(state_dir)))
+
+  // 2. Unlock external vault -> `ca init` succeeds with ZERO `custody.salt` on disk!
+  @service.fs_unlink(lock_flag)
+  let init_ok = run_cli([
+    "ca", "init", "--state-dir", state_dir, "--owner-principal",
+    "uid:1000:ext-owner", "--json",
+  ])
+  assert_eq(init_ok.exit_code, 0, msg=init_ok.stderr)
+  assert_eq(
+    v030_extract_json_str(init_ok.stdout, "vault_provider"),
+    "external_vault_cli",
+  )
+  let fp = v030_extract_json_str(init_ok.stdout, "anchor_fingerprint")
+  assert_true(@pki.is_exact_lower_hex(fp, 64))
+  // Zero local signing seed salt created!
+  assert_false(
+    @service.fs_exists(
+      @ramdisk.path_join(v030_vault_signer_dir(state_dir), "custody.salt"),
+    ),
+  )
+
+  // 3. Restart `ca status` & `tenant bootstrap` + `seat issue-batch` through external vault!
+  let st_ok = run_cli(["ca", "status", "--state-dir", state_dir, "--json"])
+  assert_eq(st_ok.exit_code, 0, msg=st_ok.stderr)
+  assert_eq(v030_extract_json_str(st_ok.stdout, "anchor_fingerprint"), fp)
+  assert_eq(
+    v030_extract_json_str(st_ok.stdout, "owner_principal"),
+    "uid:1000:ext-owner",
+  )
+
+  let bs_ok = run_cli([
+    "tenant", "bootstrap", "--state-dir", state_dir, "--tenant", "extt",
+    "--workspace", "extw", "--ssd-only", "--json",
+  ])
+  assert_eq(bs_ok.exit_code, 0, msg=bs_ok.stderr)
+
+  let batch_ok = run_cli([
+    "seat", "issue-batch", "--state-dir", state_dir, "--tenant", "extt",
+    "--workspace", "extw", "--seats", "2", "--json",
+  ])
+  assert_eq(batch_ok.exit_code, 0, msg=batch_ok.stderr)
+  assert_eq(v030_extract_json_num(batch_ok.stdout, "seats_issued"), Some(2L))
+  assert_eq(v030_extract_json_num(batch_ok.stdout, "master_sign_calls"), Some(0L))
+
+  // 4. `RB-09` Fable `zzprobe_rb09_cli_meta_owner_swap` control:
+  //    Tampering `pki/cli_meta.txt` `owner_principal` MUST be rejected (exit 3 `UNAUTHORIZED_CALLER`)!
+  let orig_meta = v030_load_cli_meta(state_dir).unwrap()
+  v030_save_cli_meta(state_dir, {
+    ..orig_meta,
+    owner_principal: "mallory-not-the-owner",
+  }).unwrap()
+  let evil_bs = run_cli([
+    "tenant", "bootstrap", "--state-dir", state_dir, "--tenant", "evil",
+    "--workspace", "evil", "--ssd-only", "--json",
+  ])
+  assert_eq(evil_bs.exit_code, 3, msg=evil_bs.stderr)
+  assert_true(str_contains(evil_bs.stderr, "UNAUTHORIZED_CALLER"))
+
+  let evil_status = run_cli(["ca", "status", "--state-dir", state_dir, "--json"])
+  assert_eq(evil_status.exit_code, 3, msg=evil_status.stderr)
+  assert_true(str_contains(evil_status.stderr, "UNAUTHORIZED_CALLER"))
+
+  // Restore clean meta and verify fail-closed when `enrollment_registry.cbor` is missing!
+  v030_save_cli_meta(state_dir, orig_meta).unwrap()
+  @service.fs_unlink(
+    @ramdisk.path_join(v030_pki_dir(state_dir), "enrollment_registry.cbor"),
+  )
+  let enroll_missing_reg = run_cli([
+    "enroll", "--state-dir", state_dir, "--tenant", "extt", "--workspace",
+    "extw", "--session", "s-missing", "--role", "reader", "--json",
+  ])
+  assert_eq(enroll_missing_reg.exit_code, 1, msg=enroll_missing_reg.stderr)
+}
+
+///|
+test "v030_cli_concurrent_ca_init_two_processes_single_fingerprint" {
+  let tag = test_unique_tag()
+  let base = "/tmp/selune-v030-cli-wbtest-race-" + tag
+  defer v030_rm_tmp_tree(base)
+  @ramdisk.mkdir_p(base, mode=0o700).unwrap()
+
+  // Run 5 independent real two-process concurrent `ca init` races (`RB-09` item 1).
+  for round = 0; round < 5; round = round + 1 {
+    let race_dir = base + "/r" + round.to_string()
+    let child_out_path = base + "/r" + round.to_string() + ".child.json"
+    let pid = ffi_v030_fork()
+    assert_true(pid >= 0)
+    if pid == 0 {
+      let c_out = run_cli(["ca", "init", "--state-dir", race_dir, "--json"])
+      ignore(
+        @service.fs_atomic_write(
+          child_out_path,
+          @utf8.encode(c_out.stdout[:]),
+          0o600,
+        ),
+      )
+      ffi_v030_underscore_exit(c_out.exit_code)
+    }
+    let p_out = run_cli(["ca", "init", "--state-dir", race_dir, "--json"])
+    let c_rc = v030_wait_exit_code(pid)
+    assert_eq(p_out.exit_code, 0, msg="parent ca init failed: " + p_out.stderr)
+    assert_eq(c_rc, 0, msg="child ca init failed with rc=" + c_rc.to_string())
+    let c_raw = @service.fs_read_file(child_out_path, 65536).unwrap()
+    let c_json = @service.utf8_to_str(c_raw).unwrap()
+    let p_fp = v030_extract_json_str(p_out.stdout, "anchor_fingerprint")
+    let c_fp = v030_extract_json_str(c_json, "anchor_fingerprint")
+    assert_true(@pki.is_exact_lower_hex(p_fp, 64))
+    assert_eq(p_fp, c_fp)
+
+    // Both `ca status` and `tenant bootstrap` MUST succeed with that exact single anchor!
+    let st = run_cli(["ca", "status", "--state-dir", race_dir, "--json"])
+    assert_eq(st.exit_code, 0, msg=st.stderr)
+    assert_eq(v030_extract_json_str(st.stdout, "anchor_fingerprint"), p_fp)
+
+    let bs = run_cli([
+      "tenant", "bootstrap", "--state-dir", race_dir, "--tenant", "t1",
+      "--workspace", "w1", "--ssd-only", "--json",
+    ])
+    assert_eq(bs.exit_code, 0, msg=bs.stderr)
   }
 }
 
 ///|
-test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
+test "v030_cli_kg_ingest_hydrate_atomic_fault_and_complete_post_cutover_guard" {
   let tag = test_unique_tag()
   let root = "/tmp/selune-v030-cli-wbtest-mig-" + tag
   let state_root = root + "/state"
   let scratch_root = root + "/scratch"
-  let kg_input = root + "/graph.json"
+  let scratch2 = root + "/scratch2"
+  let kg_input1 = root + "/graph1.json"
+  let kg_input2 = root + "/graph2.json"
+  let stage_src = root + "/stage_src"
+  let stage_dst = root + "/stage_dst"
   let ws = "ws-v030-hyd"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val
   let prev_mstat = cli_mount_stat_override.val
+  let prev_hyd_fail = cli_kg_hydrate_fail_override.val
   cli_state_root_override.val = state_root
   cli_scratch_mount_override.val = scratch_root
   cli_mount_stat_override.val = None
+  cli_kg_hydrate_fail_override.val = false
   defer {
     cli_state_root_override.val = prev_state
     cli_scratch_mount_override.val = prev_mount
     cli_mount_stat_override.val = prev_mstat
+    cli_kg_hydrate_fail_override.val = prev_hyd_fail
     v030_rm_tmp_tree(root)
   }
 
   @ramdisk.mkdir_p(state_root, mode=0o700).unwrap()
   @ramdisk.mkdir_p(scratch_root, mode=0o755).unwrap()
+  @ramdisk.mkdir_p(scratch2, mode=0o755).unwrap()
+  @ramdisk.mkdir_p(stage_src, mode=0o700).unwrap()
 
   // Register real Linux tmpfs scratch mount under `/tmp` via `setup --register-mount`.
   let live_st = @ramdisk.stat_mount(scratch_root).unwrap()
@@ -385,7 +814,7 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
   assert_eq(reg_res.exit_code, 0, msg=reg_res.stderr)
 
   // 1. Atomic `kg ingest --workspace ... --input ... --hydrate --json` (`DMT-027`).
-  let graph_json =
+  let graph_json1 =
     #|{
     #|  "ontology_version": 1,
     #|  "classes": [
@@ -403,17 +832,38 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
     #|    {"src_id": "n1", "rel": "depends_on", "dst_id": "n2"}
     #|  ]
     #|}
-  @service.fs_atomic_write(kg_input, @utf8.encode(graph_json[:]), 0o600).unwrap()
+  let graph_json2 =
+    #|{
+    #|  "ontology_version": 2,
+    #|  "classes": [
+    #|    {"class_id": "Entity", "rank_cert": 2},
+    #|    {"class_id": "Requirement", "parent_class_id": "Entity", "rank_cert": 1}
+    #|  ],
+    #|  "relations": [
+    #|    {"rel_name": "depends_on", "domain_class": "Entity", "range_class": "Entity"}
+    #|  ],
+    #|  "nodes": [
+    #|    {"node_id": "n1", "label": "DMT-027-v2", "kind": "Requirement", "classes": ["Requirement"]},
+    #|    {"node_id": "n2", "label": "Hydrate-v2", "kind": "Requirement", "classes": ["Requirement"]},
+    #|    {"node_id": "n3", "label": "Atomic-v2", "kind": "Requirement", "classes": ["Requirement"]}
+    #|  ],
+    #|  "edges": [
+    #|    {"src_id": "n1", "rel": "depends_on", "dst_id": "n2"},
+    #|    {"src_id": "n2", "rel": "depends_on", "dst_id": "n3"}
+    #|  ]
+    #|}
+  @service.fs_atomic_write(kg_input1, @utf8.encode(graph_json1[:]), 0o600).unwrap()
+  @service.fs_atomic_write(kg_input2, @utf8.encode(graph_json2[:]), 0o600).unwrap()
 
-  let ingest_hyd = run_cli([
-    "kg", "ingest", "--workspace", ws, "--input", kg_input, "--hydrate", "--json",
+  let ingest_hyd1 = run_cli([
+    "kg", "ingest", "--workspace", ws, "--input", kg_input1, "--hydrate", "--json",
   ])
-  assert_eq(ingest_hyd.exit_code, 0, msg=ingest_hyd.stderr)
-  assert_eq(v030_extract_json_bool(ingest_hyd.stdout, "ok"), Some(true))
-  assert_eq(v030_extract_json_num(ingest_hyd.stdout, "generation"), Some(1L))
-  assert_eq(v030_extract_json_bool(ingest_hyd.stdout, "kg_hydrated"), Some(true))
+  assert_eq(ingest_hyd1.exit_code, 0, msg=ingest_hyd1.stderr)
+  assert_eq(v030_extract_json_num(ingest_hyd1.stdout, "generation"), Some(1L))
+  let gen1_digest = v030_extract_json_str(ingest_hyd1.stdout, "graph_digest")
+  assert_eq(v030_extract_json_bool(ingest_hyd1.stdout, "kg_hydrated"), Some(true))
   assert_eq(
-    v030_extract_json_str(ingest_hyd.stdout, "storage_origin"),
+    v030_extract_json_str(ingest_hyd1.stdout, "storage_origin"),
     "ram_tmpfs_projection",
   )
   let ram_kg_path = @ramdisk.path_join(
@@ -423,7 +873,20 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
   assert_true(@ramdisk.is_file(ram_kg_path))
   assert_eq(@ramdisk.file_mode(ram_kg_path).unwrap() & 0o777, 0o400)
 
-  // 2. Execute real on-disk `migrate cutover` against `state_root` (`RB-02`, `DMT-021`).
+  // 2. `SOL-V030-01` bullet 3: Injected hydration failure MUST NOT advance SSD generation!
+  cli_kg_hydrate_fail_override.val = true
+  let ingest_fail = run_cli([
+    "kg", "ingest", "--workspace", ws, "--input", kg_input2, "--hydrate", "--json",
+  ])
+  cli_kg_hydrate_fail_override.val = false
+  assert_eq(ingest_fail.exit_code, 1, msg=ingest_fail.stderr)
+  let ssd_db_check = @ramdisk.sql_open(workspace_kg_db_path(ws), read_only=true).unwrap()
+  let ssd_meta_after_fail = @ramdisk.kg_read_meta(ssd_db_check, ws).unwrap().unwrap()
+  ssd_db_check.close()
+  assert_eq(ssd_meta_after_fail.generation, 1L)
+  assert_eq(ssd_meta_after_fail.graph_digest, gen1_digest)
+
+  // 3. Execute real on-disk `migrate cutover` against `state_root` (`RB-02`, `DMT-021`).
   let cutover_ok = run_cli([
     "migrate", "cutover", "--state-dir", state_root, "--json",
   ])
@@ -434,8 +897,45 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
     @service.fs_exists(@ramdisk.path_join(state_root, "format_version.v030.marker")),
   )
 
-  // 3. Post-cutover legacy guard (`RB-02`): legacy HMAC `--owner-ack` MUST exit 3
-  //    and legacy `--lease` MUST exit 5 with ZERO state mutation!
+  // 4. `RB-02` Complete post-cutover legacy guard (reproducing Fable `zzprobe_rb02_unguarded_post_cutover`):
+  // 4a. VALID signed legacy HMAC `--owner-ack` on `setup --register-mount` -> MUST exit 3!
+  let st2 = @ramdisk.stat_mount(scratch2).unwrap()
+  let valid_ack2 = sign_cli_owner_ack_json(
+    SetupMount,
+    scratch2,
+    st2.total_bytes,
+    NoSwap,
+    "nonce-rb02-valid-" + tag,
+    cli_now_boottime_ms() + 600_000L,
+  ).unwrap()
+  cli_mount_stat_override.val = Some(st2)
+  let setup_post = run_cli([
+    "setup", "--register-mount", "--mount", scratch2, "--owner-ack", valid_ack2,
+    "--json",
+  ])
+  cli_mount_stat_override.val = None
+  assert_eq(setup_post.exit_code, 3, msg=setup_post.stderr)
+
+  // 4b. Bare uncredentialed `kg ingest` (EMPTY `--owner-ack`) -> MUST exit 3 with generation UNCHANGED!
+  let bare_kg_post = run_cli([
+    "kg", "ingest", "--workspace", ws, "--input", kg_input2, "--json",
+  ])
+  assert_eq(bare_kg_post.exit_code, 3, msg=bare_kg_post.stderr)
+  let ssd_db_post = @ramdisk.sql_open(workspace_kg_db_path(ws), read_only=true).unwrap()
+  let ssd_meta_post = @ramdisk.kg_read_meta(ssd_db_post, ws).unwrap().unwrap()
+  ssd_db_post.close()
+  assert_eq(ssd_meta_post.generation, 1L)
+  assert_eq(ssd_meta_post.graph_digest, gen1_digest)
+
+  // 4c. `context recall --issue-lease` -> MUST exit 5 (`LEASE_TAMPERED`) and NOT issue legacy lease!
+  let recall_lease_post = run_cli([
+    "context", "recall", "--workspace", ws, "--issue-lease", "--session",
+    "s-fable", "--json",
+  ])
+  assert_eq(recall_lease_post.exit_code, 5, msg=recall_lease_post.stderr)
+
+  // 4d. All other legacy mutation paths (`context pin`, `context hydrate`, `context fence`,
+  //     `flush`, `purge`, `stage`, `checkpoint`) -> refused with exit 3 or 5 & zero mutation!
   let pin_denied = run_cli([
     "context", "pin", "--workspace", ws, "--record-id", "post-cutover-pin",
     "--title", "Blocked", "--body", "Must not commit", "--owner-ack",
@@ -443,6 +943,25 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
   ])
   assert_eq(pin_denied.exit_code, 3, msg=pin_denied.stderr)
   assert_false(@ramdisk.is_file(workspace_authority_db_path(ws)))
+
+  let hyd_denied = run_cli([
+    "context", "hydrate", "--workspace", ws, "--mount", scratch_root, "--json",
+  ])
+  assert_eq(hyd_denied.exit_code, 3, msg=hyd_denied.stderr)
+
+  let fence_denied = run_cli([
+    "context", "fence", "--workspace", ws, "--session", "s-fable", "--event",
+    "pre_compact", "--json",
+  ])
+  assert_eq(fence_denied.exit_code, 3, msg=fence_denied.stderr)
+
+  let stage_denied = run_cli([
+    "stage", "--origin", stage_src, "--dest", stage_dst, "--json",
+  ])
+  assert_eq(stage_denied.exit_code, 3, msg=stage_denied.stderr)
+
+  let ckpt_denied = run_cli(["checkpoint", "--workspace", ws, "--json"])
+  assert_eq(ckpt_denied.exit_code, 3, msg=ckpt_denied.stderr)
 
   let flush_ack_denied = run_cli([
     "flush", "--workspace", ws, "--owner-ack", "legacy-hmac-tok", "--json",
@@ -461,7 +980,7 @@ test "v030_cli_kg_ingest_hydrate_atomic_and_migrate_cutover_legacy_guard" {
   assert_eq(purge_lease_denied.exit_code, 5, msg=purge_lease_denied.stderr)
 
   let kg_reset_denied = run_cli([
-    "kg", "ingest", "--workspace", ws, "--input", kg_input,
+    "kg", "ingest", "--workspace", ws, "--input", kg_input1,
     "--allow-empty-reset", "--owner-ack", "legacy-hmac-tok", "--json",
   ])
   assert_eq(kg_reset_denied.exit_code, 3, msg=kg_reset_denied.stderr)

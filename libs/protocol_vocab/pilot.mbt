@@ -488,7 +488,7 @@ pub fn pilot_signing_projection_context(
 pub fn build_seal_profile(
   context_in? : String = "ctx-artifact-v1",
   context_out? : String = "ctx-publish-v1",
-) -> (ProtocolProfile, PrimitiveRegistry) {
+) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError {
   let pt_port : Port = {
     wire: Plaintext,
     suite: @ct.CryptoSuite::ChaCha20Poly1305,

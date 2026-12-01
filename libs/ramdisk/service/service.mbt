@@ -17,8 +17,11 @@
 
 ///|
 /// Enrolled public certificate & principal binding (ZERO private key material).
+/// Read-only public struct (`pub struct`, NOT `pub(all)`): external packages can
+/// inspect fields, while ONLY `DreamscapeService::enroll_verified_cert_chain` can
+/// produce an enrolled certificate (`RB-01`).
 #derive(Eq, Debug)
-pub(all) struct EnrolledCert {
+pub struct EnrolledCert {
   cert_sha256_hex : String
   spki_sha256_hex : String
   public_key : Bytes
@@ -31,6 +34,13 @@ pub(all) struct EnrolledCert {
   session_id_hex : String
   is_approval_leaf : Bool
   is_revoker : Bool
+}
+
+///|
+/// Overflow-safe Int64 ceiling comparison (`used + delta > max`) rejecting negative
+/// inputs and avoiding signed wrap-around (`Probe P3` regression fix).
+fn exceeds_ceiling_i64(used : Int64, delta : Int64, max : Int64) -> Bool {
+  used < 0L || delta < 0L || max < 0L || used > max || delta > max - used
 }
 
 ///|
@@ -1071,34 +1081,57 @@ pub fn DreamscapeService::is_cert_or_chain_revoked(
 // ============================================================================
 
 ///|
+/// Fail-closed lookup of canonical PKI `CapPayload` CBOR for an enrolled certificate.
+/// Returns `Ok(None)` ONLY on `SQLITE_DONE` (`101`); any prepare/bind/step error fails closed!
 fn DreamscapeService::lookup_cert_cap_cbor(
   self : DreamscapeService,
   cert_sha256_hex : String,
-) -> Bytes? {
+) -> Result[Bytes?, ServiceDenial] {
   let stmt = match
     self.db.prepare(
       "SELECT cap_cbor FROM enrolled_cert_caps WHERE cert_sha256_hex = ?1",
     ) {
     Ok(s) => s
-    Err(_) => return None
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "CERT_CAPS_LOOKUP_FAILED",
+          e,
+        ),
+      )
   }
   match bind_t(stmt, 1, cert_sha256_hex) {
     Ok(_) => ()
-    Err(_) => {
+    Err(e) => {
       db_finalize(stmt)
-      return None
+      return Err(e)
     }
   }
   let rc = db_step(stmt)
-  let res = if rc == 100 {
+  let res : Result[Bytes?, ServiceDenial] = if rc == 100 {
     let raw = db_col_bytes(stmt, 0)
     if raw.length() > 0 {
-      Some(raw)
+      Ok(Some(raw))
     } else {
-      None
+      Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "CORRUPT_CERT_CAPS",
+          "empty stored certificate capability payload",
+        ),
+      )
     }
+  } else if rc == 101 {
+    Ok(None)
   } else {
-    None
+    Err(
+      make_denial(
+        @contracts.DenialCode::RuntimeUnavailable,
+        "CERT_CAPS_LOOKUP_FAILED",
+        "sqlite step failed with rc=" + rc.to_string(),
+      ),
+    )
   }
   db_finalize(stmt)
   res
@@ -1157,7 +1190,11 @@ fn DreamscapeService::authorize_chain_for_target_op(
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  match self.lookup_cert_cap_cbor(leaf.cert_sha256_hex) {
+  let leaf_cbor_opt = match self.lookup_cert_cap_cbor(leaf.cert_sha256_hex) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match leaf_cbor_opt {
     Some(leaf_cbor) => {
       let pki_kind = match target_kind_to_pki(target.kind) {
         Ok(k) => k
@@ -1210,7 +1247,11 @@ fn DreamscapeService::authorize_chain_for_target_op(
       }
       // Now verify EVERY certificate in the enrolled chain authorizes this EXACT concrete target + bit!
       for c in chain {
-        match self.lookup_cert_cap_cbor(c.cert_sha256_hex) {
+        let cap_opt = match self.lookup_cert_cap_cbor(c.cert_sha256_hex) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        match cap_opt {
           Some(raw_cbor) => {
             let cap = match @pki.decode_cap_payload_cbor(raw_cbor) {
               Ok(p) => p
@@ -1282,10 +1323,33 @@ fn DreamscapeService::authorize_chain_for_target_op(
 }
 
 ///|
+/// Enforce that a single-certificate chain MUST carry the pinned Master root role (`RB-01`).
+fn validate_single_cert_root_role(
+  chain_len : Int,
+  role : @pki.PkiRole,
+) -> Result[Unit, ServiceDenial] {
+  if chain_len == 1 && role != @pki.PkiRole::Master {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "NON_ROOT_MISSING_ISSUER",
+        "single-cert chain must be pinned Master root",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
 /// Cryptographically verify an X.509 v3 Ed25519 certificate chain via `@pki.verify_certificate_chain`
 /// and enroll the leaf strictly from the verified chain (`RB-01`, `RB-04`).
 ///
 /// Security invariants:
+/// - SOLE public certificate enrollment API on `DreamscapeService`.
+/// - Pins the service's trusted Master root anchor, verifier `policy_digest_hex`, and
+///   monotonic `trust_epoch` in SQLite `service_meta` on first root enrollment; rejects any
+///   unrelated second Master (`TRUST_ANCHOR_MISMATCH`), mismatched policy (`TRUST_POLICY_MISMATCH`),
+///   or regressed trust epoch (`TRUST_EPOCH_ROLLBACK`).
 /// - Derives EVERY scope, capability, quota, role, `is_approval_leaf`, and `is_revoker` field
 ///   STRICTLY from the verified X.509 chain (ZERO caller-supplied widening!).
 /// - Refuses any non-root certificate whose issuer CA is not already enrolled (or is revoked!).
@@ -1313,6 +1377,16 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
       ),
     )
   }
+  if verifier_ctx.policy_digest_hex.length() != 64 ||
+    verifier_ctx.trust_epoch < 1L {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "INVALID_TRUST_CONTEXT",
+        "verifier context requires valid 64-hex policy_digest_hex and positive trust_epoch",
+      ),
+    )
+  }
   let verified = match verifier_ctx.verify_chain(chain_ders, now_utc_s) {
     Ok(v) => v
     Err(e) =>
@@ -1334,16 +1408,80 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
       ),
     )
   }
+  if verified.chain.length() == 0 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_CHAIN_INVALID",
+        "verified certificate chain is empty",
+      ),
+    )
+  }
+  let root_hex = verified.chain[verified.chain.length() - 1].der_sha256_hex
+  let pinned_anchor_opt = db_get_meta(self.db, "pinned_anchor_sha256_hex")
+  let mut should_pin_anchor = false
+  let mut should_advance_trust_epoch = false
+  match pinned_anchor_opt {
+    Some((pinned_epoch, pinned_anchor_hex)) => {
+      if !constant_time_eq_str(root_hex, pinned_anchor_hex) {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "TRUST_ANCHOR_MISMATCH",
+            "certificate chain root does not match service pinned trust anchor",
+          ),
+        )
+      }
+      match db_get_meta(self.db, "pinned_verifier_policy_hex") {
+        Some((_, pinned_pol_hex)) =>
+          if !constant_time_eq_str(
+            verifier_ctx.policy_digest_hex,
+            pinned_pol_hex,
+          ) {
+            return Err(
+              make_denial(
+                @contracts.DenialCode::AuthorizationDenied,
+                "TRUST_POLICY_MISMATCH",
+                "verifier context policy_digest_hex does not match pinned trust policy",
+              ),
+            )
+          }
+        None =>
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "TRUST_POLICY_MISSING",
+              "pinned verifier trust policy missing; failing closed",
+            ),
+          )
+      }
+      if verifier_ctx.trust_epoch < pinned_epoch {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "TRUST_EPOCH_ROLLBACK",
+            "verifier context trust_epoch regressed below pinned trust_epoch",
+          ),
+        )
+      }
+      if verifier_ctx.trust_epoch > pinned_epoch {
+        should_advance_trust_epoch = true
+      }
+    }
+    None =>
+      if verified.chain.length() == 1 {
+        should_pin_anchor = true
+      }
+  }
   // Enforce issuer enrollment & non-revocation for every non-root certificate!
   let issuer_ca_sha256_hex = if verified.chain.length() == 1 {
-    if leaf.capabilities.role != @pki.PkiRole::Master {
-      return Err(
-        make_denial(
-          @contracts.DenialCode::AuthorizationDenied,
-          "NON_ROOT_MISSING_ISSUER",
-          "single-cert chain must be pinned Master root",
-        ),
-      )
+    match
+      validate_single_cert_root_role(
+        verified.chain.length(),
+        leaf.capabilities.role,
+      ) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
     }
     ""
   } else {
@@ -1358,6 +1496,17 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
             "non-root certificate issuer CA must be enrolled before child enrollment",
           ),
         )
+    }
+    match pinned_anchor_opt {
+      None =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "UNPINNED_ANCHOR",
+            "service trust anchor must be pinned by verified Master enrollment first",
+          ),
+        )
+      Some(_) => ()
     }
     match
       self.verify_chain_revocation_and_freshness(
@@ -1480,6 +1629,62 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
       ),
     )
   }
+  if should_pin_anchor {
+    match
+      db_set_meta(
+        self.db,
+        "pinned_anchor_sha256_hex",
+        verifier_ctx.trust_epoch,
+        root_hex,
+      ) {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+    match
+      db_set_meta(
+        self.db,
+        "pinned_verifier_policy_hex",
+        0L,
+        verifier_ctx.policy_digest_hex,
+      ) {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  } else if should_advance_trust_epoch {
+    match
+      db_set_meta(
+        self.db,
+        "pinned_anchor_sha256_hex",
+        verifier_ctx.trust_epoch,
+        root_hex,
+      ) {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  let next_trust_epoch = if verifier_ctx.trust_epoch > self.trust_epoch {
+    verifier_ctx.trust_epoch
+  } else {
+    self.trust_epoch
+  }
+  if next_trust_epoch > self.trust_epoch {
+    match db_set_meta(self.db, "trust_epoch", next_trust_epoch, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
   if cert.scope.role == @contracts.CertRole::SessionLeaf &&
     !cert.is_approval_leaf &&
     cert.session_id_hex.length() > 0 {
@@ -1499,7 +1704,17 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
     }
   }
   match self.db.exec("COMMIT") {
-    Ok(_) => Ok(cert)
+    Ok(_) => {
+      if next_trust_epoch > self.trust_epoch {
+        self.trust_epoch = next_trust_epoch
+        self.high_water.trust_epoch = next_trust_epoch
+        match save_protected_high_water(self.high_water_path, self.high_water) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
+      Ok(cert)
+    }
     Err(e) =>
       Err(
         make_denial(
@@ -1575,77 +1790,6 @@ fn DreamscapeService::insert_enrolled_cert_tx(
         "certificate already enrolled or constraint failed",
       ),
     )
-  }
-  Ok(())
-}
-
-///|
-/// Hardened low-level certificate enrollment (`RB-01`):
-/// - Uses plain `INSERT` (NEVER `INSERT OR REPLACE` — cannot overwrite an enrolled cert!).
-/// - Refuses any non-root cert whose `issuer_ca_sha256_hex` is not already enrolled!
-/// For production X.509 DER chains, prefer `enroll_verified_cert_chain`.
-pub fn DreamscapeService::enroll_cert(
-  self : DreamscapeService,
-  cert : EnrolledCert,
-) -> Result[Unit, ServiceDenial] {
-  if cert.public_key.length() != 32 {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::InvalidInput,
-        "INVALID_PUBLIC_KEY",
-        "enrolled Ed25519 public key must be 32 bytes",
-      ),
-    )
-  }
-  if (cert.scope.capability_mask & @contracts.CAP_ALL_KNOWN_MASK.lnot()) != 0UL {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::InvalidInput,
-        "UNKNOWN_CAPABILITY_BIT",
-        "certificate contains unknown capability bits",
-      ),
-    )
-  }
-  if cert.issuer_ca_sha256_hex.length() > 0 {
-    match self.lookup_cert(cert.issuer_ca_sha256_hex) {
-      Some(parent) =>
-        if self.is_cert_or_chain_revoked(parent) {
-          return Err(
-            make_denial(
-              @contracts.DenialCode::AuthorizationDenied,
-              "ISSUER_CA_REVOKED",
-              "issuing CA is revoked",
-            ),
-          )
-        }
-      None =>
-        return Err(
-          make_denial(
-            @contracts.DenialCode::AuthorizationDenied,
-            "ISSUER_CA_NOT_ENROLLED",
-            "non-root certificate issuer CA must be enrolled first",
-          ),
-        )
-    }
-  }
-  match self.insert_enrolled_cert_tx(cert) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  if cert.scope.role == @contracts.CertRole::SessionLeaf &&
-    !cert.is_approval_leaf &&
-    cert.session_id_hex.length() > 0 {
-    let ws = extract_workspace_from_namespace(cert.scope.namespace_prefix)
-    match
-      self.ensure_session_row(
-        cert.session_id_hex,
-        cert.scope.tenant_id,
-        ws,
-        cert.launch_id,
-      ) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
-    }
   }
   Ok(())
 }
@@ -2628,7 +2772,11 @@ pub fn DreamscapeService::import_revocation_batch(
     issuer_cert.scope.role == @contracts.CertRole::TeamCa ||
     issuer_cert.scope.role == @contracts.CertRole::TenantCa ||
     issuer_cert.scope.role == @contracts.CertRole::CoordinatorCa
-  let has_revoke_cap = match self.lookup_cert_cap_cbor(issuer_hex) {
+  let issuer_cap_opt = match self.lookup_cert_cap_cbor(issuer_hex) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let has_revoke_cap = match issuer_cap_opt {
     Some(raw_cap) =>
       match @pki.decode_cap_payload_cbor(raw_cap) {
         Ok(cp) => pki_cap_has_any_rule_with_bit(cp, @pki.PKI_CAP_CERT_REVOKE)
@@ -2901,7 +3049,12 @@ pub fn DreamscapeService::commit_local_revocation(
         ),
       )
   }
-  let has_revoke_cap = match self.lookup_cert_cap_cbor(revoker_cert_sha256_hex) {
+  let revoker_cap_opt = match
+    self.lookup_cert_cap_cbor(revoker_cert_sha256_hex) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let has_revoke_cap = match revoker_cap_opt {
     Some(raw_cap) =>
       match @pki.decode_cap_payload_cbor(raw_cap) {
         Ok(cp) => pki_cap_has_any_rule_with_bit(cp, @pki.PKI_CAP_CERT_REVOKE)
@@ -3660,166 +3813,6 @@ pub fn DreamscapeService::issue_signed_recall_lease(
 }
 
 ///|
-/// Internal / legacy recall lease issuance helper (hardened with per-issuer freshness,
-/// per-rule PKI check, and fail-closed revocation). For full PoP+challenge+delivery
-/// verification on the wire, use `issue_signed_recall_lease`.
-pub fn DreamscapeService::issue_recall_lease(
-  self : DreamscapeService,
-  cert_sha256_hex : String,
-  peer : PeerCredentials,
-  launch_id : String,
-  workspace_id : String,
-  packet_digest_hex : String,
-  now_utc_s : Int64,
-  now_mono_ms : Int64,
-) -> Result[FreshnessLeaseRecord, ServiceDenial] {
-  match self.check_authority_available(now_utc_s) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let cert = match self.lookup_cert(cert_sha256_hex) {
-    Some(c) => c
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::AuthorizationDenied,
-          "CERT_UNKNOWN",
-          "certificate not enrolled",
-        ),
-      )
-  }
-  if cert.scope.role != @contracts.CertRole::SessionLeaf || cert.is_approval_leaf {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CERT_ROLE_INVALID",
-        "only session leaves can obtain freshness leases",
-      ),
-    )
-  }
-  if cert.bound_uid != peer.uid || cert.bound_gid != peer.gid {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "PEER_CREDENTIAL_MISMATCH",
-        "SO_PEERCRED mismatch on recall lease issuance",
-      ),
-    )
-  }
-  if cert.launch_id != launch_id {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "LAUNCH_MISMATCH",
-        "launch identity mismatch on recall lease issuance",
-      ),
-    )
-  }
-  let target : ConcreteTarget = {
-    tenant: cert.scope.tenant_id,
-    workspace: Some(workspace_id),
-    kind: TARGET_KIND_WORKSPACE,
-    resource_id: None,
-  }
-  match validate_concrete_target(target) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let chain = match
-    self.verify_chain_revocation_and_freshness(
-      cert,
-      now_utc_s,
-      "CREDENTIAL_REVOKED",
-    ) {
-    Ok(c) => c
-    Err(e) => return Err(e)
-  }
-  match
-    self.authorize_chain_for_target_op(
-      chain,
-      target,
-      { capability_bit: 0, command_verb: "context:recall" },
-      "SCOPE_DENIED",
-    ) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let now_utc_ms = now_utc_s * 1000L
-  if now_utc_ms < cert.scope.not_before_ms ||
-    now_utc_ms >= cert.scope.not_after_ms {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CERT_EXPIRED_OR_NOT_YET_VALID",
-        "certificate outside validity interval",
-      ),
-    )
-  }
-  match
-    self.ensure_session_row(
-      cert.session_id_hex,
-      cert.scope.tenant_id,
-      workspace_id,
-      launch_id,
-    ) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let sess = match self.load_session(cert.session_id_hex) {
-    Some(s) => s
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::RuntimeUnavailable,
-          "SESSION_LOAD_FAILED",
-          "failed to load session state",
-        ),
-      )
-  }
-  if sess.closed {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "SESSION_CLOSED",
-        "closed session cannot renew or obtain recall lease",
-      ),
-    )
-  }
-  if sess.compaction_pending {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::LeaseFreshnessDenied,
-        "COMPACTION_IN_PROGRESS",
-        "recall blocked until matching post_compact completes",
-      ),
-    )
-  }
-  let ws = match self.load_workspace(cert.scope.tenant_id, workspace_id) {
-    Some(w) => w
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::InvalidInput,
-          "WORKSPACE_NOT_FOUND",
-          "workspace not registered",
-        ),
-      )
-  }
-  self.persist_new_lease_tx(
-    cert,
-    peer,
-    launch_id,
-    workspace_id,
-    packet_digest_hex,
-    sess,
-    ws,
-    now_utc_s,
-    now_mono_ms,
-    None,
-  )
-}
-
-///|
 /// Handle all four lifecycle lease-fencing events durably across restarts (`DMT-017`).
 pub fn DreamscapeService::handle_lifecycle_event(
   self : DreamscapeService,
@@ -4365,10 +4358,9 @@ fn extract_signed_reservation_binding(
 }
 
 ///|
-/// Plain `INSERT` reservation creation (never `INSERT OR REPLACE`, `RB-05`).
-/// For authenticated production reservation creation bound to an active holder session,
-/// use `create_signed_provider_reservation`.
-pub fn DreamscapeService::create_provider_reservation(
+/// Package-private plain-`INSERT` reservation persistence helper (`RB-05`: NOT `pub`!).
+/// Production and external callers MUST use `create_signed_provider_reservation`.
+fn DreamscapeService::create_provider_reservation(
   self : DreamscapeService,
   res : ProviderReservation,
 ) -> Result[Unit, ServiceDenial] {
@@ -6066,8 +6058,16 @@ pub fn DreamscapeService::admit_and_stage_request(
   }
   if !is_terminal_or_pending_retry &&
     (
-      ws.used_bytes + input.requested_bytes > cert.scope.limits.max_bytes ||
-      ws.used_inodes + input.requested_inodes > cert.scope.limits.max_inodes
+      exceeds_ceiling_i64(
+        ws.used_bytes,
+        input.requested_bytes,
+        cert.scope.limits.max_bytes,
+      ) ||
+      exceeds_ceiling_i64(
+        ws.used_inodes,
+        input.requested_inodes,
+        cert.scope.limits.max_inodes,
+      )
     ) {
     return deny(
       make_denial(
@@ -6513,8 +6513,16 @@ pub fn DreamscapeService::commit_staged_publication(
       ),
     )
   }
-  if ws.used_bytes + staged.requested_bytes > cert.scope.limits.max_bytes ||
-    ws.used_inodes + staged.requested_inodes > cert.scope.limits.max_inodes {
+  if exceeds_ceiling_i64(
+      ws.used_bytes,
+      staged.requested_bytes,
+      cert.scope.limits.max_bytes,
+    ) ||
+    exceeds_ceiling_i64(
+      ws.used_inodes,
+      staged.requested_inodes,
+      cert.scope.limits.max_inodes,
+    ) {
     return abort_deny(
       make_denial(
         @contracts.DenialCode::QuotaExceeded,
@@ -7221,6 +7229,14 @@ pub fn DreamscapeService::execute_request(
 /// Execute one negotiated wire request frame received over a `WireConnection`
 /// (validating request_id parity, peer credentials, PoP, and returning a
 /// version-matched `WireResultFrame` or redacted `WireErrorFrame`).
+///
+/// Launch identity binding (`RB-01` daemon half):
+/// - If `launch_id` is non-empty, enforces exact equality against the requesting
+///   certificate's enrolled `launch_id` (`LAUNCH_MISMATCH` on mismatch).
+/// - If `launch_id` is empty (`""`, multi-client daemon mode), derives `effective_launch_id`
+///   STRICTLY from the enrolled certificate bound to `body.cert_der_sha256` ONLY AFTER
+///   verifying kernel `SO_PEERCRED` (`uid`/`gid`), `session_id` match, Ed25519 PoP signature,
+///   and active `sessions.launch_id` parity!
 pub fn DreamscapeService::dispatch_wire_request_frame(
   self : DreamscapeService,
   conn : WireConnection,
@@ -7261,11 +7277,85 @@ pub fn DreamscapeService::dispatch_wire_request_frame(
       ),
     )
   }
+  let effective_launch_id = if launch_id.length() > 0 {
+    launch_id
+  } else {
+    let cert_hex = bytes_to_hex(body.cert_der_sha256)
+    let cert = match self.lookup_cert(cert_hex) {
+      Some(c) => c
+      None =>
+        return conn.encode_error_frame(
+          Some(req_frame.request_id),
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "CERT_UNKNOWN",
+            "requesting certificate not enrolled",
+          ),
+        )
+    }
+    if cert.launch_id.length() == 0 {
+      return conn.encode_error_frame(
+        Some(req_frame.request_id),
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "LAUNCH_ID_MISSING",
+          "enrolled certificate lacks bound launch identity",
+        ),
+      )
+    }
+    if cert.bound_uid != conn.peer.uid || cert.bound_gid != conn.peer.gid {
+      return conn.encode_error_frame(
+        Some(req_frame.request_id),
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "PEER_CREDENTIAL_MISMATCH",
+          "SO_PEERCRED principal does not match enrolled certificate peer",
+        ),
+      )
+    }
+    if bytes_to_hex(body.session_id) != cert.session_id_hex {
+      return conn.encode_error_frame(
+        Some(req_frame.request_id),
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "SESSION_ID_MISMATCH",
+          "request session_id does not match enrolled leaf",
+        ),
+      )
+    }
+    match verify_signed_envelope(DOMAIN_REQUEST_V1, env, cert.public_key) {
+      Ok(_) => ()
+      Err(d) => return conn.encode_error_frame(Some(req_frame.request_id), d)
+    }
+    match self.load_session(cert.session_id_hex) {
+      Some(sess) =>
+        if sess.launch_id != cert.launch_id {
+          return conn.encode_error_frame(
+            Some(req_frame.request_id),
+            make_denial(
+              @contracts.DenialCode::AuthorizationDenied,
+              "LAUNCH_MISMATCH",
+              "enrolled session launch identity does not match certificate binding",
+            ),
+          )
+        }
+      None =>
+        return conn.encode_error_frame(
+          Some(req_frame.request_id),
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "SESSION_UNKNOWN",
+            "session not registered",
+          ),
+        )
+    }
+    cert.launch_id
+  }
   let outcome = self.execute_request({
     connection_id: conn.connection_id,
     peer: conn.peer,
     profile_id: conn.negotiated_profile,
-    launch_id,
+    launch_id: effective_launch_id,
     envelope: env,
     args_cbor: req_frame.args_cbor,
     approval_envelope,

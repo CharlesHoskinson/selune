@@ -245,7 +245,10 @@ pub fn validate_lease_freshness(
       ),
     )
   }
-  if lease.used_turns + delta_turns > lease.max_turns {
+  if lease.used_turns < 0 ||
+    lease.max_turns < 0 ||
+    lease.used_turns > lease.max_turns ||
+    delta_turns > lease.max_turns - lease.used_turns {
     return Err(
       make_denial(
         @contracts.DenialCode::LeaseFreshnessDenied,
@@ -254,7 +257,10 @@ pub fn validate_lease_freshness(
       ),
     )
   }
-  if lease.used_tokens + delta_tokens > lease.max_tokens {
+  if lease.used_tokens < 0L ||
+    lease.max_tokens < 0L ||
+    lease.used_tokens > lease.max_tokens ||
+    delta_tokens > lease.max_tokens - lease.used_tokens {
     return Err(
       make_denial(
         @contracts.DenialCode::LeaseFreshnessDenied,

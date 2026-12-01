@@ -552,8 +552,13 @@ fn outgoing_from(
 }
 
 ///|
+/// Canonical local action signature encoding direction (`Local` vs `Send`),
+/// sorted recipient roles, event name, guard ID, and allowed effects (`RB-29` Part B).
 fn action_signature(t : GlobalTransition) -> String {
   let enc = CanonicalEncoder::new("role-act")
+  let dir = if t.recipient_roles.is_empty() { "local" } else { "send" }
+  enc.field("dir", dir)
+  enc.list_field("rcpts", sort_strings(t.recipient_roles))
   enc.field("ev", t.event_name)
   enc.field("guard", t.guard_id)
   enc.list_field("fx", sort_strings(t.allowed_effects))
@@ -561,57 +566,53 @@ fn action_signature(t : GlobalTransition) -> String {
 }
 
 ///|
-/// Collect ALL complete bounded local actor traces reachable by `role` from `start_state`
-/// up to a `Receive` notification boundary or step bound, AND record every reachable
-/// `(actor_trace_prefix, received_event, target_state)` continuation (`RB-29`).
+/// Build a canonical branching-time local behavior signature for `role` starting from
+/// `start_state` up to a `Receive` notification boundary or step bound, AND record every
+/// reachable `(actor_trace_prefix, sender_and_event, target_state)` continuation (`RB-29`).
 fn collect_unnotified_behavior(
   transitions : Array[GlobalTransition],
   role : String,
   start_state : String,
   max_steps : Int,
-) -> (Array[String], Array[(String, String, String)]) {
-  let traces : Array[String] = []
+) -> (String, Array[(String, String, String)]) {
   let receives : Array[(String, String, String)] = []
 
-  fn walk(
+  fn build_tree(
     state : String,
     depth : Int,
     prefix : String,
     visited_silent : Array[String],
-  ) -> Unit {
+  ) -> String {
     if depth >= max_steps {
-      let leaf = prefix + "|BOUND"
-      if !traces.contains(leaf) {
-        traces.push(leaf)
-      }
-      return
+      return "BOUND"
     }
     let outs = outgoing_from(transitions, state)
     if outs.is_empty() {
-      let leaf = prefix + "|END"
-      if !traces.contains(leaf) {
-        traces.push(leaf)
-      }
-      return
+      return "END"
     }
+    let branches : Array[String] = []
     let mut progressed = false
     for t in outs {
       if t.actor_role == role {
         progressed = true
+        let sig = action_signature(t)
         let next_prefix = if prefix.length() == 0 {
-          action_signature(t)
+          sig
         } else {
-          prefix + "->" + action_signature(t)
+          prefix + "->" + sig
         }
-        // Continue exploring past role's own action (fixes RB-29 first-action truncation!)
-        walk(t.to_state, depth + 1, next_prefix, [])
+        let child = build_tree(t.to_state, depth + 1, next_prefix, [])
+        let item = "ACT(" + sig + ")=>" + child
+        if !branches.contains(item) {
+          branches.push(item)
+        }
       } else if t.recipient_roles.contains(role) {
         progressed = true
-        let wait_leaf = prefix + "|WAIT_RECV"
-        if !traces.contains(wait_leaf) {
-          traces.push(wait_leaf)
+        let item = "WAIT_RECV"
+        if !branches.contains(item) {
+          branches.push(item)
         }
-        let rec_entry = (prefix, t.event_name, t.to_state)
+        let rec_entry = (prefix, t.actor_role + ":" + t.event_name, t.to_state)
         if !receives.contains(rec_entry) {
           receives.push(rec_entry)
         }
@@ -619,19 +620,27 @@ fn collect_unnotified_behavior(
         progressed = true
         let next_vis = visited_silent.copy()
         next_vis.push(t.to_state)
-        walk(t.to_state, depth + 1, prefix, next_vis)
+        let child = build_tree(t.to_state, depth + 1, prefix, next_vis)
+        if !branches.contains(child) {
+          branches.push(child)
+        }
       }
     }
     if !progressed {
-      let leaf = prefix + "|CYCLE"
-      if !traces.contains(leaf) {
-        traces.push(leaf)
-      }
+      return "CYCLE"
+    }
+    let sorted = sort_strings(branches)
+    if sorted.length() == 1 {
+      sorted[0]
+    } else {
+      let enc = CanonicalEncoder::new("node")
+      enc.list_field("b", sorted)
+      enc.to_string()
     }
   }
 
-  walk(start_state, 0, "", [start_state])
-  (sort_strings(traces), receives)
+  let tree = build_tree(start_state, 0, "", [start_state])
+  (tree, receives)
 }
 
 ///|
@@ -653,22 +662,22 @@ fn unnotified_behavior_diverges(
     if a == b {
       continue
     }
-    let (traces_a, recvs_a) = collect_unnotified_behavior(
+    let (tree_a, recvs_a) = collect_unnotified_behavior(
       transitions,
       role,
       a,
       max_steps,
     )
-    let (traces_b, recvs_b) = collect_unnotified_behavior(
+    let (tree_b, recvs_b) = collect_unnotified_behavior(
       transitions,
       role,
       b,
       max_steps,
     )
-    if traces_a != traces_b {
+    if tree_a != tree_b {
       return true
     }
-    // If both branches can deliver the exact SAME event after the same local prefix,
+    // If both branches can deliver the exact SAME sender:event after the same local prefix,
     // receiving that event does NOT inform the role, so continuations must also match.
     for ra in recvs_a {
       for rb in recvs_b {
@@ -943,11 +952,15 @@ pub fn ProjectionContext::from_checked(
   profile : ProtocolProfile,
   registry : PrimitiveRegistry,
 ) -> ProjectionContext raise ProjectionError {
+  let live_profile_digest = profile.digest()
+  let live_registry_digest = registry.digest()
   if checked.profile_id != profile.profile_id ||
     checked.profile_revision != profile.revision ||
-    checked.registry_revision != registry.revision {
+    checked.registry_revision != registry.revision ||
+    checked.profile_digest != live_profile_digest ||
+    checked.registry_digest != live_registry_digest {
     raise RevisionBindingMismatch(
-      "checked protocol does not match supplied profile or registry revision",
+      "checked protocol does not match supplied profile or registry digest/revision",
     )
   }
   {
@@ -955,9 +968,9 @@ pub fn ProjectionContext::from_checked(
     checked_description_digest: checked.description_digest,
     profile_id: profile.profile_id,
     profile_revision: profile.revision,
-    profile_digest: profile.digest(),
+    profile_digest: live_profile_digest,
     registry_revision: registry.revision,
-    registry_digest: registry.digest(),
+    registry_digest: live_registry_digest,
   }
 }
 

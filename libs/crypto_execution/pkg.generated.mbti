@@ -13,7 +13,9 @@ pub const I64_MIN : Int64 = -9223372036854775808
 
 pub fn account_key(String) -> String
 
-pub fn build_schedule_events(ExecutionMode, Int32) -> Array[ScheduleEvent]
+pub fn bps_ratio(Int64, Int64) -> Int32
+
+pub fn build_schedule_events(ExecutionMode, Array[CheckedTx]) -> Array[ScheduleEvent]
 
 pub fn bytes_to_hex(Bytes) -> String
 
@@ -27,11 +29,17 @@ pub fn checked_add_nonneg_i64(Int64, Int64) -> Int64?
 
 pub fn checked_sub_i64(Int64, Int64) -> Int64?
 
+pub fn clone_tx_payload(TxPayload) -> TxPayload
+
 pub fn compare_observables(ExecutionObservables, ExecutionObservables) -> ConformanceVerdict
 
 pub fn compute_block_id(@agentic_crypto_types.Digest32, String, Int64, Array[CheckedTx]) -> @agentic_crypto_types.Digest32
 
 pub fn compute_corpus_digest(Array[WorkloadCase]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_expected_lane_digest(Array[CheckedTx], Int32, Int32) -> (Array[Int32], @agentic_crypto_types.Digest32)
+
+pub fn compute_precheck_lane_digest(Int32, Int32, Array[(Int32, @agentic_crypto_types.Digest32)]) -> @agentic_crypto_types.Digest32
 
 pub fn compute_receipt_root(Array[TxReceipt]) -> @agentic_crypto_types.Digest32
 
@@ -98,6 +106,8 @@ pub fn u64_be_bytes(Int64) -> Bytes
 pub fn utxo_auth_key(String) -> String
 
 pub fn utxo_key(String) -> String
+
+pub fn verify_checked_txs_parallel_lanes(Array[CheckedTx], PrecheckContext, Int32) -> Result[Array[PrecheckLaneReport], @agentic_crypto_types.ProtocolErrorCode]
 
 // Errors
 
@@ -439,6 +449,7 @@ pub(all) struct PrecheckLaneReport {
   lane_id : Int32
   slots_checked : Array[Int32]
   ed25519_verifications : Int32
+  lane_digest : @agentic_crypto_types.Digest32
 }
 
 #derive(Eq, @debug.Debug)
@@ -510,7 +521,7 @@ pub(all) enum ReuseEligibility {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScheduleEvent {
-  PrecheckLaneComplete(lane_id~ : Int32, verified_slots~ : Int32)
+  PrecheckLaneComplete(lane_id~ : Int32, worker_count~ : Int32, verified_slots~ : Int32, lane_digest~ : @agentic_crypto_types.Digest32)
   Dispatch(slot~ : Int32, peer_id~ : String)
   CompleteSlot(slot~ : Int32)
   CancelSlot(slot~ : Int32)
@@ -534,6 +545,7 @@ pub struct ScheduleReplayResult {
   discarded_replies : Int32
   operational_event_count : Int32
   precheck_lanes_used : Int32
+  precheck_lane_digests : Array[@agentic_crypto_types.Digest32]
   ed25519_verifications : Int32
   actual_eval_calls : Int32
   actual_state_reads : Int32

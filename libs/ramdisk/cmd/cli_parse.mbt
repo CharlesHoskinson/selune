@@ -232,6 +232,7 @@ enum CliCommand {
     instance_id~ : String,
     vault_locked~ : Bool,
     owner_principal~ : String,
+    vault_cmd~ : String,
     json~ : Bool
   )
   CaStatus(state_dir~ : String, json~ : Bool)
@@ -241,6 +242,7 @@ enum CliCommand {
     workspace~ : String,
     mount~ : String,
     ssd_only~ : Bool,
+    vault_cmd~ : String,
     json~ : Bool
   )
   Enroll(
@@ -249,6 +251,7 @@ enum CliCommand {
     workspace~ : String,
     session~ : String,
     role~ : String,
+    vault_cmd~ : String,
     json~ : Bool
   )
   SeatIssueBatch(
@@ -256,6 +259,7 @@ enum CliCommand {
     tenant~ : String,
     workspace~ : String,
     seats~ : Int,
+    vault_cmd~ : String,
     json~ : Bool
   )
   Renew(
@@ -263,6 +267,7 @@ enum CliCommand {
     tenant~ : String,
     workspace~ : String,
     session~ : String,
+    vault_cmd~ : String,
     json~ : Bool
   )
   Transfer(
@@ -271,6 +276,7 @@ enum CliCommand {
     workspace~ : String,
     from_session~ : String,
     to_session~ : String,
+    vault_cmd~ : String,
     json~ : Bool
   )
   MigrateCutover(
@@ -2754,6 +2760,7 @@ fn parse_ca_args(
       let mut instance_id = ""
       let mut vault_locked = false
       let mut owner_principal = ""
+      let mut vault_cmd = ""
       let mut json = false
       let mut i = start + 1
       while i < args.length() {
@@ -2802,6 +2809,18 @@ fn parse_ca_args(
                   }
                 }
             }
+          "--vault-cmd" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    vault_cmd = p
+                    i = next_i
+                  }
+                }
+            }
           "--vault-locked" => {
             match reject_unexpected_inline(inline_val, flag) {
               Err(e) => return Err(e)
@@ -2831,6 +2850,7 @@ fn parse_ca_args(
           instance_id~,
           vault_locked~,
           owner_principal~,
+          vault_cmd~,
           json~,
         ),
       )
@@ -2892,6 +2912,7 @@ fn parse_tenant_args(
       let mut workspace = ""
       let mut mount = ""
       let mut ssd_only = false
+      let mut vault_cmd = ""
       let mut json = false
       let mut i = start + 1
       while i < args.length() {
@@ -2951,6 +2972,18 @@ fn parse_tenant_args(
                   }
                 }
             }
+          "--vault-cmd" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    vault_cmd = p
+                    i = next_i
+                  }
+                }
+            }
           "--ssd-only" => {
             match reject_unexpected_inline(inline_val, flag) {
               Err(e) => return Err(e)
@@ -2990,6 +3023,7 @@ fn parse_tenant_args(
           workspace~,
           mount~,
           ssd_only~,
+          vault_cmd~,
           json~,
         ),
       )
@@ -3008,6 +3042,7 @@ fn parse_enroll_args(
   let mut workspace = ""
   let mut session = ""
   let mut role = "reader"
+  let mut vault_cmd = ""
   let mut json = false
   let mut i = start
   while i < args.length() {
@@ -3080,6 +3115,18 @@ fn parse_enroll_args(
             i = next_i
           }
         }
+      "--vault-cmd" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                vault_cmd = p
+                i = next_i
+              }
+            }
+        }
       "--json" => {
         match reject_unexpected_inline(inline_val, flag) {
           Err(e) => return Err(e)
@@ -3104,7 +3151,7 @@ fn parse_enroll_args(
   if session.length() == 0 {
     return Err(InvalidInput("enroll requires --session S"))
   }
-  Ok(Enroll(state_dir~, tenant~, workspace~, session~, role~, json~))
+  Ok(Enroll(state_dir~, tenant~, workspace~, session~, role~, vault_cmd~, json~))
 }
 
 ///|
@@ -3122,6 +3169,7 @@ fn parse_seat_args(
       let mut tenant = ""
       let mut workspace = ""
       let mut seats = 6
+      let mut vault_cmd = ""
       let mut json = false
       let mut i = start + 1
       while i < args.length() {
@@ -3181,6 +3229,18 @@ fn parse_seat_args(
                   }
                 }
             }
+          "--vault-cmd" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    vault_cmd = p
+                    i = next_i
+                  }
+                }
+            }
           "--json" => {
             match reject_unexpected_inline(inline_val, flag) {
               Err(e) => return Err(e)
@@ -3205,7 +3265,7 @@ fn parse_seat_args(
       if workspace.length() == 0 {
         return Err(InvalidInput("seat issue-batch requires --workspace W"))
       }
-      Ok(SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, json~))
+      Ok(SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, vault_cmd~, json~))
     }
     sub =>
       Err(InvalidInput("unknown seat subcommand '" + sub + "'; expected issue-batch"))
@@ -3221,6 +3281,7 @@ fn parse_renew_args(
   let mut tenant = ""
   let mut workspace = ""
   let mut session = ""
+  let mut vault_cmd = ""
   let mut json = false
   let mut i = start
   while i < args.length() {
@@ -3278,6 +3339,18 @@ fn parse_renew_args(
               }
             }
         }
+      "--vault-cmd" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                vault_cmd = p
+                i = next_i
+              }
+            }
+        }
       "--json" => {
         match reject_unexpected_inline(inline_val, flag) {
           Err(e) => return Err(e)
@@ -3302,7 +3375,7 @@ fn parse_renew_args(
   if session.length() == 0 {
     return Err(InvalidInput("renew requires --session S"))
   }
-  Ok(Renew(state_dir~, tenant~, workspace~, session~, json~))
+  Ok(Renew(state_dir~, tenant~, workspace~, session~, vault_cmd~, json~))
 }
 
 ///|
@@ -3315,6 +3388,7 @@ fn parse_transfer_args(
   let mut workspace = ""
   let mut from_session = ""
   let mut to_session = ""
+  let mut vault_cmd = ""
   let mut json = false
   let mut i = start
   while i < args.length() {
@@ -3384,6 +3458,18 @@ fn parse_transfer_args(
               }
             }
         }
+      "--vault-cmd" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                vault_cmd = p
+                i = next_i
+              }
+            }
+        }
       "--json" => {
         match reject_unexpected_inline(inline_val, flag) {
           Err(e) => return Err(e)
@@ -3418,6 +3504,7 @@ fn parse_transfer_args(
       workspace~,
       from_session~,
       to_session~,
+      vault_cmd~,
       json~,
     ),
   )

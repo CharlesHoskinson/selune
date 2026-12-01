@@ -266,6 +266,39 @@ pub fn namespace_admits(
 }
 
 ///|
+/// Checks whether a provisioning CA's `namespace_prefix` and `tenant_id` cover
+/// registering a provisioned mount slot for `target_tenant` (`RB-15`).
+/// `MasterCa` covers all tenants (unless pinned to a single tenant); `TeamCa`
+/// must either be unscoped (`tenant_id == ""` with `""`/`"tenant:*"`/matching
+/// prefix) or explicitly cover `target_tenant`. `TenantCa`/lower roles are
+/// always denied.
+pub fn mount_register_scope_admits(
+  scope : @contracts.CertScope,
+  target_tenant : String,
+) -> Bool {
+  if target_tenant.length() == 0 {
+    return false
+  }
+  match scope.role {
+    @contracts.MasterCa =>
+      (scope.tenant_id == "" || scope.tenant_id == target_tenant) &&
+      (scope.namespace_prefix == "" ||
+      scope.namespace_prefix == "tenant:*" ||
+      namespace_admits(scope.namespace_prefix, target_tenant, None))
+    @contracts.TeamCa =>
+      if scope.tenant_id == "" {
+        scope.namespace_prefix == "" ||
+        scope.namespace_prefix == "tenant:*" ||
+        namespace_admits(scope.namespace_prefix, target_tenant, None)
+      } else {
+        scope.tenant_id == target_tenant &&
+        namespace_admits(scope.namespace_prefix, target_tenant, None)
+      }
+    _ => false
+  }
+}
+
+///|
 /// Checks whether a provisioning CA's `namespace_prefix` covers bootstrapping
 /// `(target_tenant, target_workspace)` (`RB-06`, `RB-15`).
 /// `MasterCa` and root `TeamCa` (with empty `tenant_id`) may carry `""` or
@@ -549,6 +582,31 @@ pub fn exec_stmt_done(
         @contracts.RuntimeUnavailable,
         "STORAGE_ERROR",
         label + " failed (\{rc}): " + db.errmsg(),
+      ),
+    )
+  }
+}
+
+///|
+/// Steps a SQLite query statement and strictly distinguishes `SQLITE_ROW`
+/// (`Ok(true)`) and `SQLITE_DONE` (`Ok(false)`) from any SQLite error code
+/// (`Err(STORAGE_ERROR)`), ensuring fail-closed reads (`Note 10`).
+pub fn step_row_or_done(
+  db : @ramdisk.SqlDb,
+  stmt : @ramdisk.SqlStmt,
+  label : String,
+) -> Result[Bool, TenantStoreError] {
+  let rc = stmt.step()
+  if rc == @ramdisk.SQLITE_ROW {
+    Ok(true)
+  } else if rc == @ramdisk.SQLITE_DONE {
+    Ok(false)
+  } else {
+    Err(
+      ts_err(
+        @contracts.RuntimeUnavailable,
+        "STORAGE_ERROR",
+        label + " step failed (\{rc}): " + db.errmsg(),
       ),
     )
   }

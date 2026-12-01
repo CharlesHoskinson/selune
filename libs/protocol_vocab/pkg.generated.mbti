@@ -11,7 +11,11 @@ pub fn admit_or_reevaluate(StateView, PreparedOperation, String, @agentic_crypto
 
 pub fn admit_prepared(StateView, PreparedOperation, String, @agentic_crypto_types.Digest32, provider_journal? : ProviderJournal?) -> AdmissionVerdict
 
-pub fn build_seal_profile(context_in? : String, context_out? : String) -> (ProtocolProfile, PrimitiveRegistry)
+pub fn build_seal_profile(context_in? : String, context_out? : String) -> (ProtocolProfile, PrimitiveRegistry) raise VocabError
+
+pub fn canonical_claim_statement_digest(ReplacementClaim, Array[String], String) -> String
+
+pub fn canonicalize_hex_lower(String) -> String
 
 pub fn check_rewrite_law(ProtocolInterpretation, RewriteProposal) -> RewriteVerdict
 
@@ -24,6 +28,8 @@ pub fn compare_history_distributions(HistoryDistribution, HistoryDistribution) -
 pub fn compare_interpretations(ProtocolInterpretation, ProtocolInterpretation, ProtocolTerm, ProtocolProfile, PrimitiveRegistry, Array[SemValue], StateView, map_effect? : (EffectEvent) -> String) -> CorrespondenceVerdict
 
 pub fn compute_context_law_digest(Array[String], Array[String]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_goal_contract_digest(String, String, String, String) -> String
 
 pub fn compute_init_witness_digest(String, @agentic_crypto_types.Digest32, RootKind, StateView) -> @agentic_crypto_types.Digest32
 
@@ -38,6 +44,8 @@ pub fn emit_ears_artifact(BoundedSession, ProjectionContext) -> EarsArtifact rai
 pub fn emit_quint_artifact(BoundedSession, ProjectionContext, String) -> QuintArtifact raise ProjectionError
 
 pub fn eval_checked_term(ProtocolInterpretation, ProtocolTerm, ProtocolProfile, PrimitiveRegistry, Array[SemValue], StateView, branch_selector? : (String, StateView) -> Bool) -> StepOutcome
+
+pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn marginals_equal(HistoryDistribution, HistoryDistribution) -> Bool
 
@@ -108,6 +116,8 @@ pub(all) suberror VocabError {
   DisallowedPrimitive(String, String)
   UndeclaredConversion(String)
   EffectArityMismatch(String, Int32, Int32)
+  EffectResourceTypeMismatch(String, EffectKind, PhysicalResource)
+  ForbiddenParallelRule(String)
   BoundaryMismatch(BoundaryMismatchReason)
   ForbiddenCopy(Port)
   ForbiddenDrop(Port)
@@ -208,7 +218,9 @@ pub(all) struct CheckedProtocol {
   protocol_id : String
   profile_id : String
   profile_revision : String
+  profile_digest : @agentic_crypto_types.Digest32
   registry_revision : String
+  registry_digest : @agentic_crypto_types.Digest32
   inputs : Array[Port]
   outputs : Array[Port]
   declared_effects : Array[DeclaredEffect]
@@ -232,6 +244,8 @@ pub(all) enum ClaimRejectionReason {
   StaleEvidenceRecheckRequired(String)
   IncompleteContextCoverage(String)
   EvidenceBindingMismatch(String)
+  StatementBindingMismatch(String)
+  GoalContractMismatch(String, String, String)
   BaseObservationDiverged(HistoryComparisonVerdict)
   DistinguishedByAdmittedContext(String, HistoryComparisonVerdict)
   MissingSimulatorRelation(String)
@@ -278,10 +292,12 @@ pub(all) enum CorrespondenceVerdict {
 #derive(Eq, @debug.Debug)
 pub(all) struct CryptographicProofEvidence {
   proof_id : String
+  statement_digest : String
   assumptions : Array[String]
   bound : AdvantageBound
   simulator_id : String?
   privacy_premise : IdealPrivacyPremise?
+  goal_contracts : Array[(String, String)]
   receipt : @agentic_crypto_types.ProofReceipt?
 }
 pub fn CryptographicProofEvidence::digest(Self) -> @agentic_crypto_types.Digest32
@@ -691,6 +707,7 @@ pub(all) enum PrimitiveKind {
   Transfer
   AuthorizedRetire
 }
+pub fn PrimitiveKind::label(Self) -> String
 
 pub struct PrimitiveRegistry {
   revision : String
@@ -743,7 +760,7 @@ pub fn ProtocolProfile::allows_primitive(Self, String) -> Bool
 pub fn ProtocolProfile::authorizes_shared_resource(Self, EffectKind, EffectKind) -> String?
 pub fn ProtocolProfile::digest(Self) -> @agentic_crypto_types.Digest32
 pub fn ProtocolProfile::lookup_conversion(Self, String) -> ConversionDecl?
-pub fn ProtocolProfile::new(String, String, Array[String], Array[ConversionDecl], Array[ParallelEffectRule], ceiling? : @agentic_crypto_types.ResourceCeiling) -> Self
+pub fn ProtocolProfile::new(String, String, Array[String], Array[ConversionDecl], Array[ParallelEffectRule], ceiling? : @agentic_crypto_types.ResourceCeiling) -> Self raise VocabError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProtocolTerm {
@@ -1051,7 +1068,10 @@ pub fn UsePolicy::label(Self) -> String
 pub(all) struct VerifierProofPolicy {
   required_prelude : @agentic_crypto_types.ProofPrelude
   expected_candidate_digest : String
+  expected_whyml_digest : String
+  expected_statement_digest : String
   expected_goal_ids : Array[String]
+  expected_goal_contracts : Array[(String, String)]
 }
 
 #derive(Eq, @debug.Debug)

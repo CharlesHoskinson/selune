@@ -934,64 +934,250 @@ pub fn ed25519_verify_strict(
 }
 
 ///|
-/// Sums a non-empty list of 32-byte canonical non-small-order Ed25519 points (`R = sum_i R_i`),
-/// rejecting any invalid/small-order summand or small-order sum.
-pub fn frost_sum_points(points : Array[Bytes]) -> Bytes raise SessionError {
-  if points.is_empty() {
-    raise InvalidConfig("cannot sum empty point list")
+/// RFC 9591 Section 6.1 ciphersuite context string for FROST(Ed25519, SHA-512).
+pub const FROST_ED25519_CONTEXT : String = "FROST-ED25519-SHA512-v1"
+
+///|
+fn frost_ctx_tag(tag : String) -> Bytes {
+  Bytes::from_array(utf8_bytes(FROST_ED25519_CONTEXT + tag))
+}
+
+///|
+/// RFC 9591 Section 6.1 H1(m) = SHA-512(contextString || "rho" || m) mod L.
+pub fn frost_h1(input : Bytes) -> Bytes {
+  scalar_reduce64(sha512(concat_bytes([frost_ctx_tag("rho"), input])))
+}
+
+///|
+/// RFC 9591 Section 6.1 H2(m) = SHA-512(m) mod L (standard RFC 8032 Ed25519 challenge).
+pub fn frost_h2(input : Bytes) -> Bytes {
+  scalar_reduce64(sha512(input))
+}
+
+///|
+/// RFC 9591 Section 6.1 H3(m) = SHA-512(contextString || "nonce" || m) mod L.
+pub fn frost_h3(input : Bytes) -> Bytes {
+  scalar_reduce64(sha512(concat_bytes([frost_ctx_tag("nonce"), input])))
+}
+
+///|
+/// RFC 9591 Section 6.1 H4(m) = SHA-512(contextString || "msg" || m) (64 bytes).
+pub fn frost_h4(msg : Bytes) -> Bytes {
+  sha512(concat_bytes([frost_ctx_tag("msg"), msg]))
+}
+
+///|
+/// RFC 9591 Section 6.1 H5(m) = SHA-512(contextString || "com" || m) (64 bytes).
+pub fn frost_h5(encoded_commitments : Bytes) -> Bytes {
+  sha512(concat_bytes([frost_ctx_tag("com"), encoded_commitments]))
+}
+
+///|
+/// RFC 9591 Section 4.3 `encode_group_commitment_list`:
+/// Sorts active commitments by ascending `participant_index`, validates every `(D_j, E_j)`
+/// point pair strictly (canonical, non-small-order), and encodes
+/// `serialize_scalar(index_j) || D_j || E_j`.
+pub fn frost_encode_commitment_list(
+  commitments : Array[ParticipantCommitment],
+) -> Bytes raise SessionError {
+  if commitments.is_empty() {
+    raise InvalidConfig("cannot encode empty FROST commitment list")
   }
-  let mut acc = point_identity()
-  for raw in points {
-    let pt = point_decode_strict(raw)
-    if point_is_small_order(pt) {
-      raise InvalidShareSignature("small-order commitment point rejected")
+  let sorted = commitments.copy()
+  sorted.sort_by(fn(a, b) {
+    if a.participant_index < b.participant_index {
+      -1
+    } else if a.participant_index > b.participant_index {
+      1
+    } else {
+      0
     }
-    acc = point_add(acc, pt)
+  })
+  let parts : Array[Bytes] = []
+  for i = 0; i < sorted.length(); i = i + 1 {
+    let pc = sorted[i]
+    if pc.participant_index <= 0 {
+      raise InvalidConfig("FROST participant_index must be positive")
+    }
+    if i > 0 && pc.participant_index == sorted[i - 1].participant_index {
+      raise InvalidConfig(
+        "duplicate participant_index in FROST commitment list",
+      )
+    }
+    ed25519_validate_point(pc.hiding_point)
+    ed25519_validate_point(pc.binding_point)
+    parts.push(scalar_from_int(pc.participant_index))
+    parts.push(pc.hiding_point)
+    parts.push(pc.binding_point)
+  }
+  concat_bytes(parts)
+}
+
+///|
+/// RFC 9591 Section 4.4 `compute_binding_factors`:
+/// Computes per-signer binding factor
+/// `rho_i = H1(group_public_key || H4(msg) || H5(encode_group_commitment_list(B)) || serialize_scalar(i))`.
+pub fn frost_binding_factor(
+  participant_index : Int32,
+  group_public_key : Bytes,
+  message : Bytes,
+  active_commitments : Array[ParticipantCommitment],
+) -> Bytes raise SessionError {
+  if participant_index <= 0 {
+    raise InvalidConfig("participant_index must be positive")
+  }
+  ed25519_validate_point(group_public_key)
+  let mut found = false
+  for pc in active_commitments {
+    if pc.participant_index == participant_index {
+      found = true
+    }
+  }
+  if !found {
+    raise UnknownParticipant(
+      "participant_index missing from active FROST commitment list",
+    )
+  }
+  let msg_hash = frost_h4(message)
+  let encoded_list = frost_encode_commitment_list(active_commitments)
+  let encoded_list_hash = frost_h5(encoded_list)
+  let rho_input = concat_bytes([
+    group_public_key,
+    msg_hash,
+    encoded_list_hash,
+    scalar_from_int(participant_index),
+  ])
+  frost_h1(rho_input)
+}
+
+///|
+/// RFC 9591 Section 4.5 effective signer commitment `R_i = D_i + [rho_i]E_i`.
+pub fn frost_effective_commitment(
+  hiding_point : Bytes,
+  binding_point : Bytes,
+  binding_factor : Bytes,
+) -> Bytes raise SessionError {
+  if !scalar_is_canonical(binding_factor) {
+    raise InvalidShareSignature("non-canonical binding factor rho_i >= L")
+  }
+  let pt_d = point_decode_strict(hiding_point)
+  if point_is_small_order(pt_d) {
+    raise InvalidShareSignature(
+      "small-order hiding commitment point D_i rejected",
+    )
+  }
+  let pt_e = point_decode_strict(binding_point)
+  if point_is_small_order(pt_e) {
+    raise InvalidShareSignature(
+      "small-order binding commitment point E_i rejected",
+    )
+  }
+  let pt_r_i = point_add(pt_d, point_scalar_mult(pt_e, binding_factor))
+  if point_is_small_order(pt_r_i) {
+    raise InvalidShareSignature("effective commitment point R_i is small-order")
+  }
+  point_encode(pt_r_i)
+}
+
+///|
+/// RFC 9591 Section 4.5 `compute_group_commitment`:
+/// Computes `R = sum_{j in S} (D_j + [rho_j]E_j)` strictly rejecting small-order points.
+pub fn frost_group_commitment(
+  group_public_key : Bytes,
+  message : Bytes,
+  active_commitments : Array[ParticipantCommitment],
+) -> Bytes raise SessionError {
+  if active_commitments.is_empty() {
+    raise InvalidConfig("cannot compute group commitment from empty list")
+  }
+  ed25519_validate_point(group_public_key)
+  let msg_hash = frost_h4(message)
+  let encoded_list = frost_encode_commitment_list(active_commitments)
+  let encoded_list_hash = frost_h5(encoded_list)
+  let mut acc = point_identity()
+  for pc in active_commitments {
+    let rho_j = frost_h1(
+      concat_bytes([
+        group_public_key,
+        msg_hash,
+        encoded_list_hash,
+        scalar_from_int(pc.participant_index),
+      ]),
+    )
+    let pt_d = point_decode_strict(pc.hiding_point)
+    if point_is_small_order(pt_d) {
+      raise InvalidShareSignature("small-order hiding commitment D_j rejected")
+    }
+    let pt_e = point_decode_strict(pc.binding_point)
+    if point_is_small_order(pt_e) {
+      raise InvalidShareSignature("small-order binding commitment E_j rejected")
+    }
+    let pt_r_j = point_add(pt_d, point_scalar_mult(pt_e, rho_j))
+    if point_is_small_order(pt_r_j) {
+      raise InvalidShareSignature(
+        "small-order effective commitment R_j rejected",
+      )
+    }
+    acc = point_add(acc, pt_r_j)
   }
   if point_is_small_order(acc) {
-    raise InvalidShareSignature("aggregate commitment point R is small-order")
+    raise InvalidShareSignature("group commitment point R is small-order")
   }
   point_encode(acc)
 }
 
 ///|
-/// Standard RFC 8032 / FROST Ed25519 challenge scalar `c = SHA-512(R || Y || msg) mod L`.
+/// Standard RFC 9591 Section 6.1 / RFC 8032 Ed25519 challenge scalar
+/// `c = H2(R || Y || msg) = SHA-512(R || Y || msg) mod L`.
 pub fn frost_challenge(
-  agg_r_bytes : Bytes,
+  group_r_bytes : Bytes,
   group_public_key : Bytes,
   message : Bytes,
 ) -> Bytes raise SessionError {
-  ed25519_validate_point(agg_r_bytes)
+  ed25519_validate_point(group_r_bytes)
   ed25519_validate_point(group_public_key)
-  scalar_reduce64(
-    sha512(concat_bytes([agg_r_bytes, group_public_key, message])),
-  )
+  frost_h2(concat_bytes([group_r_bytes, group_public_key, message]))
 }
 
 ///|
-/// Computes a signer's threshold scalar share `s_i = (k_i + c * lambda_i * x_i) mod L`.
+/// RFC 9591 Section 5.2 signer signature share:
+/// `s_i = (d_i + e_i * rho_i + c * lambda_i * x_i) mod L`.
 pub fn frost_compute_share(
-  nonce_scalar : Bytes,
+  hiding_nonce : Bytes,
+  binding_nonce : Bytes,
+  binding_factor : Bytes,
   secret_share : Bytes,
   challenge : Bytes,
   lambda_i : Bytes,
 ) -> Bytes raise SessionError {
-  if !scalar_is_canonical(nonce_scalar) || scalar_is_zero(nonce_scalar) {
-    raise InvalidConfig("nonce scalar k_i must be canonical and non-zero")
+  if !scalar_is_canonical(hiding_nonce) || scalar_is_zero(hiding_nonce) {
+    raise InvalidConfig("hiding nonce d_i must be canonical and non-zero")
+  }
+  if !scalar_is_canonical(binding_nonce) || scalar_is_zero(binding_nonce) {
+    raise InvalidConfig("binding nonce e_i must be canonical and non-zero")
+  }
+  if !scalar_is_canonical(binding_factor) {
+    raise InvalidConfig("binding factor rho_i must be canonical")
   }
   if !scalar_is_canonical(secret_share) || scalar_is_zero(secret_share) {
     raise InvalidConfig("secret share x_i must be canonical and non-zero")
   }
+  let eff_nonce = scalar_add(
+    hiding_nonce,
+    scalar_mul(binding_nonce, binding_factor),
+  )
   let cl = scalar_mul(challenge, lambda_i)
-  scalar_add(nonce_scalar, scalar_mul(cl, secret_share))
+  scalar_add(eff_nonce, scalar_mul(cl, secret_share))
 }
 
 ///|
-/// Verifies an individual threshold share equation:
-/// `[s_i]B == R_i + [(c * lambda_i) mod L]Y_i`.
+/// RFC 9591 Section 5.3 individual FROST signature share verification:
+/// `[s_i]B == D_i + [rho_i]E_i + [(c * lambda_i) mod L]Y_i`.
 pub fn frost_verify_share(
   share_scalar : Bytes,
-  commitment_point : Bytes,
+  hiding_point : Bytes,
+  binding_point : Bytes,
+  binding_factor : Bytes,
   verifying_share : Bytes,
   challenge : Bytes,
   lambda_i : Bytes,
@@ -999,9 +1185,20 @@ pub fn frost_verify_share(
   if !scalar_is_canonical(share_scalar) {
     raise InvalidShareSignature("non-canonical share scalar s_i >= L")
   }
-  let pt_r_i = point_decode_strict(commitment_point)
+  if !scalar_is_canonical(binding_factor) {
+    raise InvalidShareSignature("non-canonical binding factor rho_i >= L")
+  }
+  let pt_d_i = point_decode_strict(hiding_point)
+  if point_is_small_order(pt_d_i) {
+    raise InvalidShareSignature("small-order hiding point D_i rejected")
+  }
+  let pt_e_i = point_decode_strict(binding_point)
+  if point_is_small_order(pt_e_i) {
+    raise InvalidShareSignature("small-order binding point E_i rejected")
+  }
+  let pt_r_i = point_add(pt_d_i, point_scalar_mult(pt_e_i, binding_factor))
   if point_is_small_order(pt_r_i) {
-    raise InvalidShareSignature("small-order commitment point R_i rejected")
+    raise InvalidShareSignature("small-order effective commitment R_i rejected")
   }
   let pt_y_i = point_decode_strict(verifying_share)
   if point_is_small_order(pt_y_i) {
@@ -1012,7 +1209,7 @@ pub fn frost_verify_share(
   let rhs = point_add(pt_r_i, point_scalar_mult(pt_y_i, cl))
   if !point_eq(lhs, rhs) {
     raise InvalidShareSignature(
-      "threshold share failed algebraic equation [s_i]B == R_i + [c * lambda_i]Y_i",
+      "FROST share failed algebraic equation [s_i]B == D_i + [rho_i]E_i + [c * lambda_i]Y_i",
     )
   }
 }
@@ -1021,7 +1218,7 @@ pub fn frost_verify_share(
 /// Aggregates verified share scalars `S = sum_i s_i mod L` into a 64-byte standard Ed25519
 /// signature `(R, S)` and verifies `[S]B == R + [c]Y` via strict RFC 8032 verification.
 pub fn frost_aggregate_and_verify(
-  agg_r_bytes : Bytes,
+  group_r_bytes : Bytes,
   group_public_key : Bytes,
   message : Bytes,
   share_scalars : Array[Bytes],
@@ -1036,7 +1233,7 @@ pub fn frost_aggregate_and_verify(
     }
     s_agg = scalar_add(s_agg, s_i)
   }
-  let sig_bytes = concat_bytes([agg_r_bytes, s_agg])
+  let sig_bytes = concat_bytes([group_r_bytes, s_agg])
   ed25519_verify_strict(group_public_key, message, sig_bytes)
   (s_agg, sig_bytes)
 }
@@ -1146,12 +1343,12 @@ fn derive_seed32(domain : String, seed : Bytes, label : String) -> Bytes {
 }
 
 ///|
-/// Result of trusted t-of-n Shamir/FROST key generation (`ThresholdKeyDealer::deal_from_seed`).
+/// Result of trusted t-of-n Shamir/FROST key generation (`deal_threshold_keys`).
 pub struct DealtThresholdKeys {
-  group_keys : GroupKeyConfig
-  coordinator_credentials : CoordinatorCredentials
-  participant_credentials : Map[String, ParticipantCredentials]
-  participant_policies : Map[String, @ct.KeyPolicy]
+  priv group_keys : GroupKeyConfig
+  priv coordinator_credentials : CoordinatorCredentials
+  priv participant_credentials : Map[String, ParticipantCredentials]
+  priv participant_policies : Map[String, @ct.KeyPolicy]
 }
 
 ///|

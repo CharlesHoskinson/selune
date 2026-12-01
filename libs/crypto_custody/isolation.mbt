@@ -455,7 +455,7 @@ priv struct RegisteredProviderRecord {
 }
 
 ///|
-/// Prevents duplicate provider IDs or duplicate PKCS#11 hardware slot bindings (`SCR-022`).
+/// Prevents duplicate provider IDs or duplicate simulated-token slot bindings (`SCR-022`).
 pub struct ProviderRegistry {
   priv providers : Array[RegisteredProviderRecord]
 }

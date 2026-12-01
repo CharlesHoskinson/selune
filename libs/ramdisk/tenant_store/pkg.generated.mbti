@@ -24,6 +24,8 @@ pub fn bind_text_checked(@agentic_ramdisk.SqlStmt, Int32, String, String) -> Res
 
 pub fn bootstrap_namespace_admits(@authority_contracts.CertScope, String, String) -> Bool
 
+pub fn check_mount_disjoint_from_state_dir(String, String) -> Result[String, TenantStoreError]
+
 pub fn compute_bootstrap_input_digest(BootstrapRequest) -> String
 
 pub fn compute_k15_genesis_anchor_hash(String, String, String, String, String, String, String, Int64) -> String
@@ -60,6 +62,8 @@ pub fn min_int(Int32, Int32) -> Int32
 
 pub fn mount_paths_overlap(String, String) -> Bool
 
+pub fn mount_register_scope_admits(@authority_contracts.CertScope, String) -> Bool
+
 pub fn namespace_admits(String, String, String?) -> Bool
 
 pub fn open_verified_tenant_mount(TenantMountRegistration, probe? : MountTelemetryProbe) -> Result[(@agentic_ramdisk.PinnedMountDir, VerifiedMountSnapshot), TenantStoreError]
@@ -69,6 +73,10 @@ pub fn read_cross_tenant_projection_page(ReadGrantRegistry, CallerIdentity, Stri
 pub fn read_verified_projection_page(PublishedProjectionRecord, TenantMountRegistration?, QuotaLedger, Int32, Int32, probe? : MountTelemetryProbe) -> Result[ProjectionReadResult, TenantStoreError]
 
 pub fn record_private_authority_receipt(String, @authority_contracts.ScopedAuditReceipt) -> Result[Unit, TenantStoreError]
+
+pub fn step_row_or_done(@agentic_ramdisk.SqlDb, @agentic_ramdisk.SqlStmt, String) -> Result[Bool, TenantStoreError]
+
+pub fn tenant_lease_broker_db_path(String, String) -> Result[String, TenantStoreError]
 
 pub fn tenant_mount_context_rel(String, String) -> Result[String, TenantStoreError]
 
@@ -525,6 +533,7 @@ pub fn TenantLeaseBroker::begin_recall_delivery(Self, CallerIdentity, String, In
 pub fn TenantLeaseBroker::close(Self) -> Unit
 pub fn TenantLeaseBroker::complete_recall_and_issue_lease(Self, CallerIdentity, String, @authority_contracts.TenantLimits, Int32?, Int64, Int64, Int64) -> Result[TenantFreshnessLeaseRecord, TenantStoreError]
 pub fn TenantLeaseBroker::current_revocation_epoch(Self) -> Int64
+pub fn TenantLeaseBroker::db_path(Self) -> String
 pub fn TenantLeaseBroker::get_session_fence(Self, String) -> Result[SessionFenceState?, TenantStoreError]
 pub fn TenantLeaseBroker::open(String, String, String, String, policy? : LeafLeasePolicy) -> Result[Self, TenantStoreError]
 pub fn TenantLeaseBroker::revoke_holder_leases(Self, String, String) -> Result[Unit, TenantStoreError]
@@ -563,6 +572,7 @@ pub struct TenantStore {
 }
 pub fn TenantStore::advance_holder_epoch(Self, CallerIdentity, String, String, Int64, String, String, Int64, TenantLeaseBroker) -> Result[HolderEpochTransferReceipt, TenantStoreError]
 pub fn TenantStore::bootstrap_tenant_workspace(Self, CallerIdentity, BootstrapRequest, fault_point? : BootstrapFaultPoint, mount_probe? : MountTelemetryProbe) -> Result[BootstrapResult, TenantStoreError]
+pub fn TenantStore::canonical_broker_db_path(Self, String) -> Result[String, TenantStoreError]
 pub fn TenantStore::checkpoint_workspace(Self, CallerIdentity, String, String, Int64, WriteLeaseContext) -> Result[WorkspaceCheckpointReceipt, TenantStoreError]
 pub fn TenantStore::close(Self) -> Unit
 pub fn TenantStore::get_active_kg_generation(Self, String, String) -> Result[KgGenerationRecord, TenantStoreError]
@@ -579,6 +589,7 @@ pub fn TenantStore::quota_ledger(Self) -> QuotaLedger
 pub fn TenantStore::register_provisioned_mount(Self, CallerIdentity, TenantMountRegistration, Int64, mount_probe? : MountTelemetryProbe) -> Result[TenantMountRegistration, TenantStoreError]
 pub fn TenantStore::release_kg_reader(Self, PinnedKgReader, mount_probe? : MountTelemetryProbe) -> Unit
 pub fn TenantStore::revoke_cert(Self, String, now_utc_s? : Int64) -> Result[Unit, TenantStoreError]
+pub fn TenantStore::state_dir(Self) -> String
 pub fn TenantStore::tenant_mount_of(Self, String) -> TenantMountRegistration?
 pub fn TenantStore::tenant_uid_of(Self, String) -> Int32?
 

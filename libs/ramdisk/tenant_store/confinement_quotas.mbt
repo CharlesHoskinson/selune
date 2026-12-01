@@ -48,6 +48,20 @@ pub fn tenant_mount_context_rel(
 }
 
 ///|
+/// Canonical durable path for a tenant's lease broker SQLite database
+/// (`<state_dir>/tenants/<tenant>/lease_broker.sqlite`, `N-1`).
+pub fn tenant_lease_broker_db_path(
+  state_dir : String,
+  tenant_id : String,
+) -> Result[String, TenantStoreError] {
+  let troot = match tenant_ssd_root(state_dir, tenant_id) {
+    Err(e) => return Err(e)
+    Ok(p) => p
+  }
+  Ok(@ramdisk.path_join(troot, "lease_broker.sqlite"))
+}
+
+///|
 /// Returns `true` iff normalized absolute paths `a` and `b` are identical or
 /// one is a strict ancestor directory of the other (`RB-15` mount overlap guard).
 pub fn mount_paths_overlap(a : String, b : String) -> Bool {
@@ -57,6 +71,69 @@ pub fn mount_paths_overlap(a : String, b : String) -> Bool {
   let a_slash = if a.has_suffix("/") { a } else { a + "/" }
   let b_slash = if b.has_suffix("/") { b } else { b + "/" }
   b.has_prefix(a_slash) || a.has_prefix(b_slash)
+}
+
+///|
+/// Verifies that a candidate mount path neither equals, resides inside, nor
+/// contains `state_dir` after canonicalization (`RB-15` / `probe RB-15b`).
+pub fn check_mount_disjoint_from_state_dir(
+  state_dir : String,
+  mount_path : String,
+) -> Result[String, TenantStoreError] {
+  if mount_path.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_MOUNT_PATH",
+        "tenant mount_path must not be empty",
+      ),
+    )
+  }
+  if @ramdisk.is_symlink(mount_path) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "MOUNT_SYMLINK_REJECTED",
+        "registered tenant mount path is a symlink: " + mount_path,
+      ),
+    )
+  }
+  let canon_state = match @ramdisk.canonicalize_path(state_dir) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "STATE_DIR_CANONICALIZE_FAILED",
+          "failed to canonicalize state_dir: " + e.message(),
+        ),
+      )
+    Ok(p) => p
+  }
+  let canon_mount = match @ramdisk.canonicalize_path(mount_path) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "MOUNT_CANONICALIZE_FAILED",
+          "failed to canonicalize mount_path: " + e.message(),
+        ),
+      )
+    Ok(p) => p
+  }
+  if mount_paths_overlap(canon_state, canon_mount) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "MOUNT_OVERLAPS_STATE_DIR",
+        "mount path '" +
+        canon_mount +
+        "' must not equal, reside inside, or contain state_dir '" +
+        canon_state +
+        "'",
+      ),
+    )
+  }
+  Ok(canon_mount)
 }
 
 ///|

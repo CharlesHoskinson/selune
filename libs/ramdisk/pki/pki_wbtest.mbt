@@ -418,6 +418,7 @@ test "DMT-001 & DMT-002 & DMT-030: owner bootstrap race, crash recovery, vault l
     VaultBackendKind::LocalVaultCli,
     "dreamscape-master-prod",
     make_bytes32(200),
+    owner_principal=Some("uid:1000:hoskinson"),
   )
   let store = TrustStore::new()
   let inst_id = make_bytes16(1)
@@ -699,6 +700,7 @@ test "DMT-004 & DMT-005: both chain shapes, cert inspect JSON, DER/role/EKU/path
     VaultBackendKind::LocalVaultCli,
     "dmt004-vault",
     make_bytes32(500),
+    owner_principal=Some("uid:1000:owner"),
   )
   let admin_pk = ed25519_public_key_from_seed(make_bytes32(501)).unwrap()
   let policy : OwnerPolicy = {
@@ -1179,6 +1181,7 @@ test "DMT-004 & DMT-005: both chain shapes, cert inspect JSON, DER/role/EKU/path
     VaultBackendKind::LocalVaultCli,
     "rogue",
     make_bytes32(999),
+    owner_principal=Some("uid:1000:owner"),
   )
   let rogue_store = TrustStore::new()
   let rogue_anchor = rogue_store
@@ -1377,6 +1380,7 @@ test "DMT-006: one-use session enrollment, independent sessions without owner to
     VaultBackendKind::LocalVaultCli,
     "dmt006-vault",
     make_bytes32(600),
+    owner_principal=Some("uid:1000:owner"),
   )
   let admin_pk = ed25519_public_key_from_seed(make_bytes32(601)).unwrap()
   let policy : OwnerPolicy = {
@@ -1725,6 +1729,7 @@ test "DMT-023: Coordinator CA (pathLen=0) 6-seat PFM-MUSE M1..M6 batch, zero Mas
     VaultBackendKind::LocalVaultCli,
     "pfm-muse-vault",
     make_bytes32(700),
+    owner_principal=Some("uid:1000:owner"),
   )
   let admin_pk = ed25519_public_key_from_seed(make_bytes32(701)).unwrap()
   let policy : OwnerPolicy = {
@@ -2024,6 +2029,7 @@ test "DMT-019: planned dual-signed trust rotation overlap & retirement, backup r
     VaultBackendKind::LocalVaultCli,
     "dmt019-vault",
     make_bytes32(800),
+    owner_principal=Some("uid:1000:owner"),
   )
   let inst_id = make_bytes16(80)
   let inst_hex = bytes_to_hex(inst_id)
@@ -3215,22 +3221,33 @@ test "RB-09 regression: vault owner auth blocks mallory/forged handles/wrong UID
     _ => abort("expected corrupt trust_store.cbor SHA-256 integrity rejection")
   }
 
-  // Also verify auto-pinning when `owner_principal` was not supplied to `new`: mallory is STILL denied!
-  let autopin_vault = InMemoryVaultAdapter::new(
+  // Verify self-pinning loophole (`pki/vault.mbt:458-459`) is CLOSED:
+  // an unpinned vault MUST reject `Owner(...)` mutations instead of letting the first caller pin itself!
+  let unpinned_vault = InMemoryVaultAdapter::new(
     VaultBackendKind::LocalVaultCli,
-    "rb09-autopin",
+    "rb09-unpinned",
     salt,
   )
-  let ap_h = autopin_vault.create_or_resume(owner, "ap-master", KeyRole::Master).unwrap()
+  match unpinned_vault.create_or_resume(mallory, "ap-master", KeyRole::Master) {
+    Err(PkiError::UnauthorizedCaller(_)) => ()
+    _ => abort("expected mallory self-pinning denial on unpinned vault")
+  }
+  match unpinned_vault.create_or_resume(owner, "ap-master", KeyRole::Master) {
+    Err(PkiError::UnauthorizedCaller(_)) => ()
+    _ => abort("expected unpinned vault to reject Owner before explicit pin")
+  }
+  // Only after explicit `pin_owner_policy` can the pinned owner proceed, and mallory stays denied!
+  unpinned_vault.pin_owner_policy("uid:1000:real-owner").unwrap()
+  let ap_h = unpinned_vault.create_or_resume(owner, "ap-master", KeyRole::Master).unwrap()
   match
-    autopin_vault.sign(
+    unpinned_vault.sign(
       mallory,
       ap_h,
       SignerPurpose::MasterSelfSign,
       @utf8.encode("tbs"),
     ) {
     Err(PkiError::UnauthorizedCaller(_)) => ()
-    _ => abort("expected mallory denial on auto-pinned vault")
+    _ => abort("expected mallory denial on explicitly pinned vault")
   }
 
   cleanup_pki_persist_test_dir(persist_dir)
@@ -3477,4 +3494,623 @@ test "RB-04 & Note 10 regression: 1-to-1 20-bit projection, flush:delete separat
     ),
     3, // AuthorizationDenied when issuance record is missing/inactive!
   )
+}
+
+///|
+test "Note 8 mutation-killer: small-order R=identity with algebraically valid S=k*a mod L rejected by ed25519_verify_strict" {
+  // Craft a signature (R, S) where R = identity (0, 1) (order 1, small-order) and
+  // S = (k * a) mod L using the true clamped private scalar `a` so the exact cofactorless
+  // equation `[S]B == R + [k]A` holds algebraically. Only `point_is_small_order(pt_r)`
+  // rejects this signature — killing `if point_is_small_order(pt_r) -> if false` at ed25519.mbt:574!
+  let seed = make_bytes32(995)
+  let h = sha512(seed)
+  let a = clamp_scalar(h)
+  let pk = point_encode(point_scalar_mult(point_base(), a))
+  let msg = @utf8.encode("note8-small-order-r-killer")
+  // Canonical identity point encoding (y = 1, x = 0, sign = 0)
+  let r_id = must_hex(
+    "0100000000000000000000000000000000000000000000000000000000000000",
+  )
+  let k_digest = sha512(concat_bytes([r_id, pk, msg]))
+  let k = scalar_reduce64(k_digest)
+  let acc = FixedArray::make(64, 0L)
+  for i = 0; i < 32; i = i + 1 {
+    let ki = k[i].to_int64()
+    for j = 0; j < 32; j = j + 1 {
+      acc[i + j] = acc[i + j] + ki * a[j].to_int64()
+    }
+  }
+  let s = mod_l(acc)
+  assert_true(scalar_is_canonical(s))
+  // Confirm algebraically that [S]B == R + [k]A holds!
+  let pt_r = point_decode_strict(r_id).unwrap()
+  let pt_a = point_decode_strict(pk).unwrap()
+  assert_true(point_is_small_order(pt_r))
+  assert_true(
+    point_eq(
+      point_scalar_mult(point_base(), s),
+      point_add(pt_r, point_scalar_mult(pt_a, k)),
+    ),
+  )
+  let crafted_sig = concat_bytes([r_id, s])
+  // Production strict verifier MUST reject small-order R!
+  match ed25519_verify_strict(pk, msg, crafted_sig) {
+    Err(PkiError::SignatureInvalid(_)) => ()
+    _ => abort("expected small-order R=identity rejection in ed25519_verify_strict")
+  }
+  // Control: honest PureEdDSA signature under same key & message passes!
+  let honest_sig = ed25519_sign(seed, msg).unwrap()
+  assert_true(ed25519_verify_strict(pk, msg, honest_sig) is Ok(_))
+}
+
+///|
+test "verify_certificate_chain mutation-killer: forged non-root child cert signature with exact issuer DN & AKI rejected with SignatureInvalid" {
+  // Construct Tenant CA & Session leaf whose issuer DN, AKI, Name Constraints, validity, and
+  // attenuation ALL match their real parent, ONLY signed by an attacker key.
+  // Kills mutating `ed25519_verify_strict(parent.public_key, child.tbs_der, child.signature)` -> `Ok(())` at x509.mbt!
+  let owner = CallerIdentity::Owner("uid:1000:owner")
+  let vault = InMemoryVaultAdapter::new(
+    VaultBackendKind::LocalVaultCli,
+    "chainsig-killer-vault",
+    make_bytes32(996),
+    owner_principal=Some("uid:1000:owner"),
+  )
+  let admin_pk = ed25519_public_key_from_seed(make_bytes32(997)).unwrap()
+  let policy : OwnerPolicy = {
+    owner_principal: "uid:1000:owner",
+    deployment_mode: @authority_contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_pk],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let inst_id = make_bytes16(130)
+  let inst_hex = bytes_to_hex(inst_id)
+  let t0 = 1796000000L
+  let store = TrustStore::new()
+  let anchor = store
+    .bootstrap_or_resume_master(
+      owner,
+      policy,
+      vault,
+      inst_id,
+      make_bytes16(131),
+      make_bytes16(132),
+      t0,
+      t0 + MAX_LIFETIME_MASTER_S,
+      t0 + 10L,
+      default_master_quotas(),
+      full_master_rules(),
+    )
+    .unwrap()
+  let master_cert = parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  let master_h = vault
+    .create_or_resume(owner, "dreamscape-master-" + inst_hex, KeyRole::Master)
+    .unwrap()
+  let verifier = store.to_verifier_context().unwrap()
+
+  // 1. Forged Tenant CA: exact Master issuer_cn & ski, valid profile & attenuation, signed by attacker_seed!
+  let attacker_seed = make_bytes32(998)
+  let tenant_h = vault.create_or_resume(owner, "real-tenant-ca", KeyRole::Tenant).unwrap()
+  let tenant_tpl : CertTemplate = {
+    serial: make_bytes16(133),
+    subject_id: make_bytes16(134),
+    issuer_cn: master_cert.subject_cn,
+    issuer_ski: master_cert.ski,
+    subject_public_key: tenant_h.public_key,
+    not_before_s: t0,
+    not_after_s: t0 + MAX_LIFETIME_TENANT_S,
+    capabilities: {
+      role: PkiRole::Tenant,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/*"),
+      session_id: None,
+      quotas: default_tenant_quotas(),
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: None,
+          kind: ResourceKind::Workspace,
+          resource_id: None,
+          mask: PFM_READER_PROFILE_MASK | PKI_CAP_CERT_ISSUE,
+        },
+      ],
+    },
+    permitted_uri_hosts: [format_uri_host(inst_hex, Some("pfm"))],
+  }
+  let tenant_tbs = build_dreamscape_tbs(tenant_tpl).unwrap()
+  let forged_tenant_sig = ed25519_sign(attacker_seed, tenant_tbs).unwrap()
+  let forged_tenant_der = assemble_dreamscape_cert(tenant_tbs, forged_tenant_sig).unwrap()
+  match verifier.verify_chain([forged_tenant_der, anchor.anchor_der], t0 + 20L) {
+    Err(PkiError::SignatureInvalid(_)) => ()
+    _ => abort("expected SignatureInvalid on forged non-root Tenant CA signature")
+  }
+
+  // 2. Real Tenant CA + Forged Session leaf: exact Tenant issuer_cn & ski, signed by attacker_seed!
+  let real_tenant_der = mint_cert_via_vault(
+    owner,
+    vault,
+    master_h,
+    SignerPurpose::MasterIssueSubCa,
+    tenant_tpl,
+  ).unwrap()
+  let real_tenant_cert = parse_dreamscape_cert(real_tenant_der).unwrap()
+  let leaf_sid = make_bytes16(135)
+  let leaf_pk = ed25519_public_key_from_seed(make_bytes32(999)).unwrap()
+  let leaf_tpl : CertTemplate = {
+    serial: make_bytes16(136),
+    subject_id: leaf_sid,
+    issuer_cn: real_tenant_cert.subject_cn,
+    issuer_ski: real_tenant_cert.ski,
+    subject_public_key: leaf_pk,
+    not_before_s: t0 + 10L,
+    not_after_s: t0 + 610L,
+    capabilities: build_pfm_reader_seat_cap(
+      inst_id,
+      "pfm",
+      Some("ws-pfm"),
+      leaf_sid,
+      default_seat_quotas(),
+    ).unwrap(),
+    permitted_uri_hosts: [],
+  }
+  let leaf_tbs = build_dreamscape_tbs(leaf_tpl).unwrap()
+  let forged_leaf_sig = ed25519_sign(attacker_seed, leaf_tbs).unwrap()
+  let forged_leaf_der = assemble_dreamscape_cert(leaf_tbs, forged_leaf_sig).unwrap()
+  match
+    verifier.verify_chain(
+      [forged_leaf_der, real_tenant_der, anchor.anchor_der],
+      t0 + 20L,
+    ) {
+    Err(PkiError::SignatureInvalid(_)) => ()
+    _ => abort("expected SignatureInvalid on forged Session leaf signature")
+  }
+}
+
+///|
+test "Note 10 mutation-killer & RB-08 expiry: seat-batch empty payload sets recall_exit_code != 0 and renew_session denies expired prior leaf" {
+  let owner = CallerIdentity::Owner("uid:1000:owner")
+  let vault = InMemoryVaultAdapter::new(
+    VaultBackendKind::LocalVaultCli,
+    "note10-rb08exp-vault",
+    make_bytes32(1010),
+    owner_principal=Some("uid:1000:owner"),
+  )
+  let admin_pk = ed25519_public_key_from_seed(make_bytes32(1011)).unwrap()
+  let policy : OwnerPolicy = {
+    owner_principal: "uid:1000:owner",
+    deployment_mode: @authority_contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_pk],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let inst_id = make_bytes16(140)
+  let inst_hex = bytes_to_hex(inst_id)
+  let t0 = 1796000000L
+  let store = TrustStore::new()
+  let anchor = store
+    .bootstrap_or_resume_master(
+      owner,
+      policy,
+      vault,
+      inst_id,
+      make_bytes16(141),
+      make_bytes16(142),
+      t0,
+      t0 + MAX_LIFETIME_MASTER_S,
+      t0 + 10L,
+      default_master_quotas(),
+      full_master_rules(),
+    )
+    .unwrap()
+  let master_cert = parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  let master_h = vault
+    .create_or_resume(owner, "dreamscape-master-" + inst_hex, KeyRole::Master)
+    .unwrap()
+  let coord_h = vault
+    .create_or_resume(owner, "coord-note10-ca", KeyRole::Coordinator)
+    .unwrap()
+  let coord_ca_der = mint_cert_via_vault(
+    owner,
+    vault,
+    master_h,
+    SignerPurpose::MasterIssueSubCa,
+    {
+      serial: make_bytes16(143),
+      subject_id: make_bytes16(144),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: coord_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some("pfm"),
+        namespace_str: Some("tenant:pfm/*"),
+        session_id: None,
+        quotas: default_tenant_quotas(),
+        rules: [
+          {
+            tenant: Some("pfm"),
+            workspace: None,
+            kind: ResourceKind::Workspace,
+            resource_id: None,
+            mask: PFM_READER_PROFILE_MASK | PKI_CAP_CERT_ISSUE,
+          },
+        ],
+      },
+      permitted_uri_hosts: [format_uri_host(inst_hex, Some("pfm"))],
+    },
+  ).unwrap()
+  let verifier = store.to_verifier_context().unwrap()
+  let reg = EnrollmentRegistry::new()
+  let coord_ctx : CoordinatorCaContext = {
+    tenant_id: "pfm",
+    workspace_id: Some("ws-note10"),
+    coordinator_chain_ders: [coord_ca_der, anchor.anchor_der],
+    coordinator_handle: coord_h,
+    live_holder_id: "coord-1",
+    live_holder_epoch: 1L,
+    launch_id: "launch-note10",
+  }
+
+  // 1. Note 10 bundle-level mutation killer: seat with empty initial recall payload MUST yield recall_exit_code != 0!
+  let s_seed = make_bytes32(1012)
+  let s_pk = ed25519_public_key_from_seed(s_seed).unwrap()
+  let s_sid = make_bytes16(145)
+  let s_cap = build_pfm_reader_seat_cap(
+    inst_id,
+    "pfm",
+    Some("ws-note10"),
+    s_sid,
+    default_seat_quotas(),
+  ).unwrap()
+  let tid = make_bytes32(1013)
+  let chal = make_bytes32(1014)
+  let eb : EnrollmentBody = {
+    instance_id: inst_id,
+    ticket_id: tid,
+    enrollment_challenge: chal,
+    candidate_spki_der: build_ed25519_spki_der(s_pk).unwrap(),
+    requested_scope_sha256: sha256(encode_cap_payload_cbor(s_cap).unwrap()),
+    expires_utc_s: t0 + 80L,
+  }
+  let bundles = issue_coordinator_seat_batch(
+    coord_ctx,
+    reg,
+    vault,
+    verifier,
+    "coord-1",
+    1L,
+    default_seat_quotas(),
+    [
+      {
+        seat_id: "M-empty",
+        peer_principal: "uid:5001",
+        session_id: s_sid,
+        serial: make_bytes16(146),
+        ticket_id: tid,
+        enrollment_challenge: chal,
+        candidate_public_key: s_pk,
+        enrollment_signature: sign_enrollment_proof_with_seed(s_seed, eb).unwrap(),
+        initial_recall_payload: Bytes::from_array([]), // empty recall payload!
+      },
+    ],
+    t0 + 20L,
+    300L, // leaf expires at t0 + 320L
+  ).unwrap()
+  assert_eq(bundles.length(), 1)
+  assert_not_eq(bundles[0].recall_exit_code, 0)
+  assert_eq(bundles[0].recall_exit_code, 2)
+
+  // 2. RB-08 renewal expiry check: attempting to renew the leaf at or after prior.not_after_s (t0 + 320L) MUST fail with CertificateExpired!
+  let prior_rec = bundles[0].issuance_record
+  let fresh_seed = make_bytes32(1015)
+  let fresh_pk = ed25519_public_key_from_seed(fresh_seed).unwrap()
+  let rb_exp : RenewalBody = {
+    instance_id: inst_id,
+    prev_cert_sha256: must_hex(prior_rec.cert_sha256_hex),
+    new_spki_der: build_ed25519_spki_der(fresh_pk).unwrap(),
+    requested_scope_sha256: sha256(encode_cap_payload_cbor(s_cap).unwrap()),
+    expires_utc_s: t0 + 900L, // renewal proof itself is NOT expired, ONLY the prior leaf is!
+  }
+  let rsig_exp = sign_renewal_proof_with_seed(fresh_seed, rb_exp).unwrap()
+  // Exactly at prior.not_after_s (t0 + 320L) -> CertificateExpired!
+  match
+    reg.renew_session(
+      CallerIdentity::CoordinatorHolder("coord-1"),
+      vault,
+      coord_h,
+      SignerPurpose::CoordinatorIssueSeat,
+      [coord_ca_der, anchor.anchor_der],
+      verifier,
+      prior_rec.cert_sha256_hex,
+      "uid:5001",
+      rb_exp,
+      rsig_exp,
+      make_bytes16(147),
+      s_cap,
+      t0 + 320L,
+      300L,
+    ) {
+    Err(PkiError::CertificateExpired(_)) => ()
+    _ => abort("expected CertificateExpired when renewing at prior.not_after_s")
+  }
+  // Strictly after prior.not_after_s (t0 + 500L) -> CertificateExpired!
+  match
+    reg.renew_session(
+      CallerIdentity::CoordinatorHolder("coord-1"),
+      vault,
+      coord_h,
+      SignerPurpose::CoordinatorIssueSeat,
+      [coord_ca_der, anchor.anchor_der],
+      verifier,
+      prior_rec.cert_sha256_hex,
+      "uid:5001",
+      rb_exp,
+      rsig_exp,
+      make_bytes16(148),
+      s_cap,
+      t0 + 500L,
+      300L,
+    ) {
+    Err(PkiError::CertificateExpired(_)) => ()
+    _ => abort("expected CertificateExpired when renewing after prior.not_after_s")
+  }
+}
+
+///|
+#borrow(path_buf, data)
+extern "c" fn wbtest_pki_write_test_script(
+  path_buf : Bytes,
+  path_len : Int,
+  data : Bytes,
+  data_len : Int,
+) -> Int = "ds_pki_write_test_script"
+
+///|
+#borrow(path_buf)
+extern "c" fn wbtest_pki_unlink_test_file(path_buf : Bytes, path_len : Int) -> Int = "ds_pki_unlink_test_file"
+
+///|
+fn write_pki_test_script(path : String, content : String) -> Result[Unit, PkiError] {
+  let pb = @utf8.encode(path)
+  let data = @utf8.encode(content)
+  if wbtest_pki_write_test_script(pb, pb.length(), data, data.length()) != 0 {
+    Err(PkiError::RuntimeUnavailable("failed to write test vault helper script"))
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn unlink_pki_test_file(path : String) -> Unit {
+  let pb = @utf8.encode(path)
+  ignore(wbtest_pki_unlink_test_file(pb, pb.length()))
+}
+
+///|
+test "SOL-V030-01 & RB-09: ExternalVaultCliAdapter live signing, PureEdDSA check, locked exit-75 fail-closed, restart pubkey persistence, and acquire_dir_lock_blocking" {
+  let pid_str = pki_os_getpid().to_string()
+  let vault_dir = "/tmp/selune-v030-pki-vault-r3-" + pid_str
+  cleanup_pki_persist_test_dir(vault_dir)
+  pki_mkdir_p_0700(vault_dir).unwrap()
+  let script_path = vault_dir + "/mock_vault.sh"
+  let lock_flag_path = vault_dir + "/LOCKED"
+  let script_body =
+    "#!/bin/sh\n" +
+    "set -eu\n" +
+    "STATE_DIR=\"$1\"\n" +
+    "shift\n" +
+    "SUBCMD=\"$1\"\n" +
+    "shift\n" +
+    "if [ -f \"$STATE_DIR/LOCKED\" ]; then\n" +
+    "  exit 75\n" +
+    "fi\n" +
+    "case \"$SUBCMD\" in\n" +
+    "  status)\n" +
+    "    exit 0\n" +
+    "    ;;\n" +
+    "  pubkey)\n" +
+    "    LABEL=\"\"\n" +
+    "    while [ \"$#\" -gt 0 ]; do\n" +
+    "      case \"$1\" in\n" +
+    "        --label) LABEL=\"$2\"; shift 2 ;;\n" +
+    "        --role) shift 2 ;;\n" +
+    "        *) shift ;;\n" +
+    "      esac\n" +
+    "    done\n" +
+    "    KEY_FILE=\"$STATE_DIR/key-${LABEL}.der\"\n" +
+    "    if [ ! -f \"$KEY_FILE\" ]; then\n" +
+    "      openssl genpkey -algorithm ED25519 -outform DER -out \"$KEY_FILE\" 2>/dev/null\n" +
+    "    fi\n" +
+    "    openssl pkey -inform DER -in \"$KEY_FILE\" -pubout -outform DER 2>/dev/null | tail -c 32 | od -An -tx1 | tr -d ' \\n'\n" +
+    "    printf '\\n'\n" +
+    "    ;;\n" +
+    "  sign)\n" +
+    "    LABEL=\"\"\n" +
+    "    while [ \"$#\" -gt 0 ]; do\n" +
+    "      case \"$1\" in\n" +
+    "        --label) LABEL=\"$2\"; shift 2 ;;\n" +
+    "        --role|--purpose) shift 2 ;;\n" +
+    "        *) shift ;;\n" +
+    "      esac\n" +
+    "    done\n" +
+    "    KEY_FILE=\"$STATE_DIR/key-${LABEL}.der\"\n" +
+    "    [ -f \"$KEY_FILE\" ] || exit 2\n" +
+    "    TMP_IN=\"$STATE_DIR/in-$$.bin\"\n" +
+    "    cat > \"$TMP_IN\"\n" +
+    "    openssl pkeyutl -sign -inkey \"$KEY_FILE\" -keyform DER -rawin -in \"$TMP_IN\" 2>/dev/null | od -An -tx1 | tr -d ' \\n'\n" +
+    "    rm -f \"${TMP_IN:?}\"\n" +
+    "    printf '\\n'\n" +
+    "    ;;\n" +
+    "  *)\n" +
+    "    exit 2\n" +
+    "    ;;\n" +
+    "esac\n"
+  write_pki_test_script(script_path, script_body).unwrap()
+
+  let real_uid = pki_os_geteuid()
+  let owner_str = "uid:" + real_uid.to_string() + ":ext-owner"
+  let owner = CallerIdentity::Owner(owner_str)
+  let mallory = CallerIdentity::Owner("mallory-not-the-owner")
+  let ext_vault = ExternalVaultCliAdapter::new(
+    script_path,
+    [vault_dir],
+    owner_str,
+    real_uid,
+    [75],
+  ).unwrap()
+
+  // 1. Live unlocked status + owner-authorized Master CA bootstrap through external subprocess!
+  assert_true(ext_vault.check_status() is Ok(_))
+  assert_false(ext_vault.is_locked())
+  let admin_pk = ed25519_public_key_from_seed(make_bytes32(1020)).unwrap()
+  let policy : OwnerPolicy = {
+    owner_principal: owner_str,
+    deployment_mode: @authority_contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_pk],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let inst_id = make_bytes16(150)
+  let inst_hex = bytes_to_hex(inst_id)
+  let t0 = 1796000000L
+  let store = TrustStore::new()
+  let anchor = store
+    .bootstrap_or_resume_master(
+      owner,
+      policy,
+      ext_vault,
+      inst_id,
+      make_bytes16(151),
+      make_bytes16(152),
+      t0,
+      t0 + MAX_LIFETIME_MASTER_S,
+      t0 + 10L,
+      default_master_quotas(),
+      full_master_rules(),
+    )
+    .unwrap()
+  let master_cert = parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  let master_label = "dreamscape-master-" + inst_hex
+  let master_h = ext_vault
+    .create_or_resume(owner, master_label, KeyRole::Master)
+    .unwrap()
+  assert_eq(master_cert.public_key, master_h.public_key)
+  assert_eq(ext_vault.sign_count_for_role(KeyRole::Master), 1)
+  let verifier = store.to_verifier_context().unwrap()
+  assert_true(verifier.verify_chain([anchor.anchor_der], t0 + 15L) is Ok(_))
+
+  // 2. Caller & OS UID enforcement on ExternalVaultCliAdapter:
+  match ext_vault.sign(mallory, master_h, SignerPurpose::MasterIssueSubCa, @utf8.encode("tbs")) {
+    Err(PkiError::UnauthorizedCaller(_)) => ()
+    _ => abort("expected mallory denial on ExternalVaultCliAdapter")
+  }
+  let wrong_uid_ext = ExternalVaultCliAdapter::new(
+    script_path,
+    [vault_dir],
+    owner_str,
+    real_uid + 999L,
+    [75],
+  ).unwrap()
+  match wrong_uid_ext.create_or_resume(owner, master_label, KeyRole::Master) {
+    Err(PkiError::UnauthorizedCaller(_)) => ()
+    _ => abort("expected wrong OS euid denial on ExternalVaultCliAdapter")
+  }
+
+  // 3. Locked external vault (exit 75) MUST fail closed with VaultLocked (exit 1)!
+  pki_atomic_write(lock_flag_path, @utf8.encode("locked\n")).unwrap()
+  assert_true(ext_vault.is_locked())
+  match ext_vault.check_status() {
+    Err(PkiError::VaultLocked(_)) => ()
+    _ => abort("expected VaultLocked from check_status when exit 75")
+  }
+  match
+    ext_vault.sign(
+      owner,
+      master_h,
+      SignerPurpose::MasterIssueSubCa,
+      @utf8.encode("blocked-tbs"),
+    ) {
+    Err(e) => {
+      assert_true(e is PkiError::VaultLocked(_))
+      assert_eq(e.exit_code(), 1)
+    }
+    Ok(_) => abort("expected locked external vault sign denial")
+  }
+  // Isolated verifier STILL verifies pinned anchor while external vault is locked!
+  assert_true(verifier.verify_chain([anchor.anchor_der], t0 + 20L) is Ok(_))
+
+  // 4. Unlock + fresh ExternalVaultCliAdapter (simulating process restart!):
+  //    MUST recover the EXACT same persisted public key & sign a valid Tenant CA!
+  unlink_pki_test_file(lock_flag_path)
+  let ext_vault_restarted = ExternalVaultCliAdapter::new(
+    script_path,
+    [vault_dir],
+    owner_str,
+    real_uid,
+    [75],
+  ).unwrap()
+  let resumed_pk = ext_vault_restarted
+    .get_public_key(owner, master_label, KeyRole::Master)
+    .unwrap()
+  assert_eq(resumed_pk, master_h.public_key)
+  let resumed_master_h = ext_vault_restarted
+    .create_or_resume(owner, master_label, KeyRole::Master)
+    .unwrap()
+  let tenant_h = ext_vault_restarted
+    .create_or_resume(owner, "ext-tenant-pfm", KeyRole::Tenant)
+    .unwrap()
+  let tenant_der = mint_cert_via_vault(
+    owner,
+    ext_vault_restarted,
+    resumed_master_h,
+    SignerPurpose::MasterIssueSubCa,
+    {
+      serial: make_bytes16(153),
+      subject_id: make_bytes16(154),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: tenant_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some("pfm"),
+        namespace_str: Some("tenant:pfm/*"),
+        session_id: None,
+        quotas: default_tenant_quotas(),
+        rules: [
+          {
+            tenant: Some("pfm"),
+            workspace: None,
+            kind: ResourceKind::Workspace,
+            resource_id: None,
+            mask: PFM_READER_PROFILE_MASK | PKI_CAP_CERT_ISSUE,
+          },
+        ],
+      },
+      permitted_uri_hosts: [format_uri_host(inst_hex, Some("pfm"))],
+    },
+  ).unwrap()
+  assert_true(
+    verifier.verify_chain([tenant_der, anchor.anchor_der], t0 + 25L) is Ok(_),
+  )
+
+  // 5. Blocking OS flock helper (`TrustStore::acquire_dir_lock_blocking`):
+  let lfd1 = TrustStore::acquire_dir_lock_blocking(vault_dir, 500).unwrap()
+  // Competing acquisition with short timeout times out cleanly with BootstrapConflict!
+  match TrustStore::acquire_dir_lock_blocking(vault_dir, 40) {
+    Err(PkiError::BootstrapConflict(_)) => ()
+    _ => abort("expected acquire_dir_lock_blocking timeout while lock held")
+  }
+  TrustStore::release_dir_lock(lfd1)
+  // After release, blocking acquisition immediately succeeds!
+  let lfd2 = TrustStore::acquire_dir_lock_blocking(vault_dir, 500).unwrap()
+  TrustStore::release_dir_lock(lfd2)
+
+  cleanup_pki_persist_test_dir(vault_dir)
 }

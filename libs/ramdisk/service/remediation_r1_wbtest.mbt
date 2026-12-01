@@ -87,6 +87,654 @@ fn r1_assert_ws_unchanged(
   assert_eq(ws.effect_count, expected_effects)
 }
 
+///|
+/// Full X.509 v3 verified-chain fixture enrolled strictly via `enroll_verified_cert_chain`
+/// (ZERO `enroll_cert`, ZERO `issue_recall_lease` — exercises the real production trust path).
+struct VerifiedR3Fixture {
+  db_path : String
+  hw_path : String
+  svc : DreamscapeService
+  instance_id : Bytes
+  boot_id : String
+  policy_digest : String
+  now_s : Int64
+  now_mono : Int64
+  peer : PeerCredentials
+  vctx : @pki.VerifierTrustContext
+  master_der : Bytes
+  master_cert : EnrolledCert
+  pfm_ca_kp : Ed25519Keypair
+  pfm_ca_der : Bytes
+  pfm_ca_parsed : @pki.ParsedDreamscapeCert
+  pfm_ca_cert : EnrolledCert
+  codex_kp : Ed25519Keypair
+  codex_cert : EnrolledCert
+  codex_cert_bytes : Bytes
+  codex_session_id : Bytes
+  reader_kp : Ed25519Keypair
+  reader_cert : EnrolledCert
+  reader_cert_bytes : Bytes
+  reader_session_id : Bytes
+  muse_kp : Ed25519Keypair
+  muse_cert : EnrolledCert
+  muse_cert_bytes : Bytes
+  appr_cert_bytes : Bytes
+  evil_ca_kp : Ed25519Keypair
+  evil_ca_cert : EnrolledCert
+  evil_appr_kp : Ed25519Keypair
+  evil_appr_cert_bytes : Bytes
+  evil_sess_kp : Ed25519Keypair
+  evil_sess_cert : EnrolledCert
+  init_rev : Bytes
+  init_plan : Bytes
+  init_k15_head : Bytes
+}
+
+///|
+fn r3_all_pki_caps() -> UInt64 {
+  @pki.PKI_CAP_CONTEXT_RECALL |
+  @pki.PKI_CAP_CONTEXT_HYDRATE |
+  @pki.PKI_CAP_CONTEXT_FENCE |
+  @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
+  @pki.PKI_CAP_KG_QUERY |
+  @pki.PKI_CAP_KG_INGEST |
+  @pki.PKI_CAP_CHECKPOINT_WRITE |
+  @pki.PKI_CAP_CONTEXT_HANDOFF |
+  @pki.PKI_CAP_FLUSH_WRITE |
+  @pki.PKI_CAP_CERT_ISSUE |
+  @pki.PKI_CAP_HOLDER_TRANSFER |
+  @pki.PKI_CAP_CERT_REVOKE |
+  @pki.PKI_CAP_TENANT_BOOTSTRAP |
+  @pki.PKI_CAP_CONTEXT_PIN |
+  @pki.PKI_CAP_KG_RESET |
+  @pki.PKI_CAP_FLUSH_DELETE |
+  @pki.PKI_CAP_PURGE_CACHES |
+  @pki.PKI_CAP_MOUNT_REGISTER |
+  @pki.PKI_CAP_PLAN_APPROVE |
+  @pki.PKI_CAP_PROVIDER_RECOVER
+}
+
+///|
+fn r3_writer_leaf_pki_caps() -> UInt64 {
+  @pki.PKI_CAP_CONTEXT_RECALL |
+  @pki.PKI_CAP_CONTEXT_HYDRATE |
+  @pki.PKI_CAP_CONTEXT_FENCE |
+  @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
+  @pki.PKI_CAP_KG_QUERY |
+  @pki.PKI_CAP_KG_INGEST |
+  @pki.PKI_CAP_CHECKPOINT_WRITE |
+  @pki.PKI_CAP_CONTEXT_HANDOFF |
+  @pki.PKI_CAP_FLUSH_WRITE |
+  @pki.PKI_CAP_HOLDER_TRANSFER |
+  @pki.PKI_CAP_CONTEXT_PIN |
+  @pki.PKI_CAP_KG_RESET |
+  @pki.PKI_CAP_FLUSH_DELETE |
+  @pki.PKI_CAP_PURGE_CACHES |
+  @pki.PKI_CAP_MOUNT_REGISTER |
+  @pki.PKI_CAP_PROVIDER_RECOVER
+}
+
+///|
+fn build_verified_r3_fixture(tag : String) -> VerifiedR3Fixture {
+  ensure_test_dir()
+  let db_path = test_scratch_dir + "/" + tag + ".sqlite"
+  let hw_path = test_scratch_dir + "/" + tag + ".hwm"
+  cleanup_test_files(db_path, hw_path)
+
+  let inst_id = make_fixed_bytes(16, b'\x61')
+  let inst_hex = bytes_to_hex(inst_id)
+  let boot_id = os_boot_id()
+  let policy_digest = sha256_hex("policy-r3-" + tag)
+  let now_s = 1_795_200_000L
+  let now_mono = 800_000L
+  let peer = os_current_peer()
+  let q = r1_default_quotas()
+  let all_caps = r3_all_pki_caps()
+  let writer_caps = r3_writer_leaf_pki_caps()
+  let reader_caps = @pki.PKI_CAP_CONTEXT_RECALL |
+    @pki.PKI_CAP_CONTEXT_HYDRATE |
+    @pki.PKI_CAP_KG_QUERY
+
+  let master_kp = ed25519_keypair_from_seed(make_test_seed(401)).unwrap()
+  let pfm_ca_kp = ed25519_keypair_from_seed(make_test_seed(402)).unwrap()
+  let codex_kp = ed25519_keypair_from_seed(make_test_seed(403)).unwrap()
+  let reader_kp = ed25519_keypair_from_seed(make_test_seed(404)).unwrap()
+  let muse_kp = ed25519_keypair_from_seed(make_test_seed(405)).unwrap()
+  let appr_kp = ed25519_keypair_from_seed(make_test_seed(406)).unwrap()
+  let evil_ca_kp = ed25519_keypair_from_seed(make_test_seed(407)).unwrap()
+  let evil_appr_kp = ed25519_keypair_from_seed(make_test_seed(408)).unwrap()
+  let evil_sess_kp = ed25519_keypair_from_seed(make_test_seed(409)).unwrap()
+
+  let master_id = make_fixed_bytes(16, b'\x71')
+  let master_cn = @pki.format_subject_cn(
+    @pki.PkiRole::Master,
+    bytes_to_hex(master_id),
+  )
+  let master_spki = @pki.build_ed25519_spki_der(master_kp.public_key).unwrap()
+  let master_ski = sha256_bytes(master_spki)
+  let (master_der, master_parsed) = r1_build_x509_cert(
+    b'\x01',
+    master_id,
+    master_cn,
+    master_ski,
+    master_kp.public_key,
+    master_kp.seed,
+    now_s - 3600L,
+    now_s + 86_400L * 365L,
+    {
+      role: @pki.PkiRole::Master,
+      instance_id: inst_id,
+      tenant: None,
+      namespace_str: None,
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: None,
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: all_caps,
+        },
+      ],
+    },
+    [],
+  )
+
+  let pfm_host = @pki.format_uri_host(inst_hex, Some("pfm"))
+  let (pfm_ca_der, pfm_ca_parsed) = r1_build_x509_cert(
+    b'\x02',
+    make_fixed_bytes(16, b'\x72'),
+    master_parsed.subject_cn,
+    master_parsed.ski,
+    pfm_ca_kp.public_key,
+    master_kp.seed,
+    now_s - 3600L,
+    now_s + 86_400L * 30L,
+    {
+      role: @pki.PkiRole::Tenant,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/*"),
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: all_caps,
+        },
+      ],
+    },
+    [pfm_host],
+  )
+
+  let codex_session_id = make_fixed_bytes(16, b'\xa1')
+  let (codex_der, _) = r1_build_x509_cert(
+    b'\x03',
+    codex_session_id,
+    pfm_ca_parsed.subject_cn,
+    pfm_ca_parsed.ski,
+    codex_kp.public_key,
+    pfm_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(codex_session_id),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: writer_caps,
+        },
+      ],
+    },
+    [],
+  )
+
+  let reader_session_id = make_fixed_bytes(16, b'\xa2')
+  let (reader_der, _) = r1_build_x509_cert(
+    b'\x04',
+    reader_session_id,
+    pfm_ca_parsed.subject_cn,
+    pfm_ca_parsed.ski,
+    reader_kp.public_key,
+    pfm_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(reader_session_id),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: reader_caps,
+        },
+      ],
+    },
+    [],
+  )
+
+  let muse_session_id = make_fixed_bytes(16, b'\xa3')
+  let (muse_der, _) = r1_build_x509_cert(
+    b'\x05',
+    muse_session_id,
+    pfm_ca_parsed.subject_cn,
+    pfm_ca_parsed.ski,
+    muse_kp.public_key,
+    pfm_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(muse_session_id),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: writer_caps,
+        },
+      ],
+    },
+    [],
+  )
+
+  let (appr_der, _) = r1_build_x509_cert(
+    b'\x06',
+    make_fixed_bytes(16, b'\x76'),
+    pfm_ca_parsed.subject_cn,
+    pfm_ca_parsed.ski,
+    appr_kp.public_key,
+    pfm_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Approval,
+      instance_id: inst_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/*"),
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_PLAN_APPROVE,
+        },
+      ],
+    },
+    [],
+  )
+
+  let evil_host = @pki.format_uri_host(inst_hex, Some("evil"))
+  let (evil_ca_der, evil_ca_parsed) = r1_build_x509_cert(
+    b'\x07',
+    make_fixed_bytes(16, b'\x77'),
+    master_parsed.subject_cn,
+    master_parsed.ski,
+    evil_ca_kp.public_key,
+    master_kp.seed,
+    now_s - 3600L,
+    now_s + 86_400L * 30L,
+    {
+      role: @pki.PkiRole::Tenant,
+      instance_id: inst_id,
+      tenant: Some("evil"),
+      namespace_str: Some("tenant:evil/*"),
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("evil"),
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: all_caps,
+        },
+      ],
+    },
+    [evil_host],
+  )
+
+  let (evil_appr_der, _) = r1_build_x509_cert(
+    b'\x08',
+    make_fixed_bytes(16, b'\x78'),
+    evil_ca_parsed.subject_cn,
+    evil_ca_parsed.ski,
+    evil_appr_kp.public_key,
+    evil_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Approval,
+      instance_id: inst_id,
+      tenant: Some("evil"),
+      namespace_str: Some("tenant:evil/*"),
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("evil"),
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_PLAN_APPROVE,
+        },
+      ],
+    },
+    [],
+  )
+
+  let evil_session_id = make_fixed_bytes(16, b'\xe1')
+  let (evil_sess_der, _) = r1_build_x509_cert(
+    b'\x09',
+    evil_session_id,
+    evil_ca_parsed.subject_cn,
+    evil_ca_parsed.ski,
+    evil_sess_kp.public_key,
+    evil_ca_kp.seed,
+    now_s - 60L,
+    now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: inst_id,
+      tenant: Some("evil"),
+      namespace_str: Some("tenant:evil/evilws"),
+      session_id: Some(evil_session_id),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("evil"),
+          workspace: Some("evilws"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: writer_caps,
+        },
+      ],
+    },
+    [],
+  )
+
+  let vctx : @pki.VerifierTrustContext = {
+    instance_id: inst_id,
+    policy_digest_hex: policy_digest,
+    trust_epoch: 1L,
+    pinned_anchors: [
+      {
+        instance_id: inst_id,
+        trust_epoch: 1L,
+        anchor_der: master_der,
+        der_sha256_hex: master_parsed.der_sha256_hex,
+        activate_utc_s: now_s - 3600L,
+        retire_utc_s: None,
+      },
+    ],
+    clock_high_water_s: now_s - 60L,
+  }
+
+  let svc = DreamscapeService::open(
+    db_path,
+    hw_path,
+    inst_id,
+    boot_id,
+    policy_digest,
+    now_s,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+
+  let master_cert = svc
+    .enroll_verified_cert_chain([master_der], vctx, peer, "launch-master", now_s)
+    .unwrap()
+  let pfm_ca_cert = svc
+    .enroll_verified_cert_chain(
+      [pfm_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-pfm-ca",
+      now_s,
+    )
+    .unwrap()
+  let codex_cert = svc
+    .enroll_verified_cert_chain(
+      [codex_der, pfm_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-codex-0",
+      now_s,
+    )
+    .unwrap()
+  let reader_cert = svc
+    .enroll_verified_cert_chain(
+      [reader_der, pfm_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-seat-m1",
+      now_s,
+    )
+    .unwrap()
+  let muse_cert = svc
+    .enroll_verified_cert_chain(
+      [muse_der, pfm_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-muse-1",
+      now_s,
+    )
+    .unwrap()
+  let appr_cert = svc
+    .enroll_verified_cert_chain(
+      [appr_der, pfm_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-pfm-appr",
+      now_s,
+    )
+    .unwrap()
+  let evil_ca_cert = svc
+    .enroll_verified_cert_chain(
+      [evil_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-evil-ca",
+      now_s,
+    )
+    .unwrap()
+  let evil_appr_cert = svc
+    .enroll_verified_cert_chain(
+      [evil_appr_der, evil_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-evil-appr",
+      now_s,
+    )
+    .unwrap()
+  let evil_sess_cert = svc
+    .enroll_verified_cert_chain(
+      [evil_sess_der, evil_ca_der, master_der],
+      vctx,
+      peer,
+      "launch-evil-sess",
+      now_s,
+    )
+    .unwrap()
+
+  let init_rev = sha256_bytes(str_to_utf8("r3-init-rev-" + tag))
+  let init_plan = sha256_bytes(str_to_utf8("r3-init-plan-" + tag))
+  let init_k15_head = sha256_bytes(str_to_utf8("r3-init-k15-" + tag))
+
+  let _ = svc
+    .register_workspace({
+      tenant_id: "pfm",
+      workspace_id: "pfm",
+      active_holder_id: "pfm-codex",
+      holder_epoch: 0L,
+      k15_head_sha256_hex: bytes_to_hex(init_k15_head),
+      active_writer_cert_hex: codex_cert.cert_sha256_hex,
+      active_writer_spki_hex: codex_cert.spki_sha256_hex,
+      signing_delegation_active: true,
+      generation: 1L,
+      target_revision_hex: bytes_to_hex(init_rev),
+      live_plan_hex: bytes_to_hex(init_plan),
+      used_bytes: 0L,
+      used_inodes: 0L,
+      effect_count: 0L,
+    })
+    .unwrap()
+  let _ = svc
+    .register_workspace({
+      tenant_id: "evil",
+      workspace_id: "evilws",
+      active_holder_id: "evil-holder",
+      holder_epoch: 0L,
+      k15_head_sha256_hex: sha256_hex("evil-head-" + tag),
+      active_writer_cert_hex: evil_sess_cert.cert_sha256_hex,
+      active_writer_spki_hex: evil_sess_cert.spki_sha256_hex,
+      signing_delegation_active: true,
+      generation: 1L,
+      target_revision_hex: sha256_hex("evil-rev-" + tag),
+      live_plan_hex: sha256_hex("evil-plan-" + tag),
+      used_bytes: 0L,
+      used_inodes: 0L,
+      effect_count: 0L,
+    })
+    .unwrap()
+
+  {
+    db_path,
+    hw_path,
+    svc,
+    instance_id: inst_id,
+    boot_id,
+    policy_digest,
+    now_s,
+    now_mono,
+    peer,
+    vctx,
+    master_der,
+    master_cert,
+    pfm_ca_kp,
+    pfm_ca_der,
+    pfm_ca_parsed,
+    pfm_ca_cert,
+    codex_kp,
+    codex_cert,
+    codex_cert_bytes: hex_to_bytes(codex_cert.cert_sha256_hex).unwrap(),
+    codex_session_id,
+    reader_kp,
+    reader_cert,
+    reader_cert_bytes: hex_to_bytes(reader_cert.cert_sha256_hex).unwrap(),
+    reader_session_id,
+    muse_kp,
+    muse_cert,
+    muse_cert_bytes: hex_to_bytes(muse_cert.cert_sha256_hex).unwrap(),
+    appr_cert_bytes: hex_to_bytes(appr_cert.cert_sha256_hex).unwrap(),
+    evil_ca_kp,
+    evil_ca_cert,
+    evil_appr_kp,
+    evil_appr_cert_bytes: hex_to_bytes(evil_appr_cert.cert_sha256_hex).unwrap(),
+    evil_sess_kp,
+    evil_sess_cert,
+    init_rev,
+    init_plan,
+    init_k15_head,
+  }
+}
+
+///|
+fn r3_issue_signed_lease(
+  svc : DreamscapeService,
+  instance_id : Bytes,
+  peer : PeerCredentials,
+  cert : EnrolledCert,
+  seed : Bytes,
+  tenant : String,
+  workspace : String,
+  conn_id : String,
+  delivery_id : String,
+  pkt_digest : String,
+  req_tag : Byte,
+  now_s : Int64,
+  now_mono : Int64,
+) -> Result[FreshnessLeaseRecord, ServiceDenial] {
+  let ch = issue_conn_challenge(
+    svc,
+    peer,
+    conn_id,
+    WIRE_PROFILE_NATIVE_V2,
+    now_s,
+    now_mono,
+  )
+  let args_cbor = cbor_encode(
+    CArray([CText(delivery_id), CText(pkt_digest)]),
+  ).unwrap()
+  let env = sign_req(
+    {
+      instance_id,
+      cert_der_sha256: hex_to_bytes(cert.cert_sha256_hex).unwrap(),
+      session_id: hex_to_bytes(cert.session_id_hex).unwrap(),
+      connection_challenge: ch,
+      request_id: make_fixed_bytes(16, req_tag),
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: {
+        tenant,
+        workspace: Some(workspace),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(args_cbor),
+      expires_utc_s: now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    seed,
+  )
+  svc.issue_signed_recall_lease(
+    {
+      connection_id: conn_id,
+      peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: cert.launch_id,
+      envelope: env,
+      args_cbor,
+      approval_envelope: None,
+      now_utc_s: now_s,
+      now_mono_ms: now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    },
+    delivery_id,
+    pkt_digest,
+  )
+}
+
 // ============================================================================
 // Test 12: RB-01 + RB-04 — Real `@pki` Chain Enrollment, Per-Rule Auth,
 // `flush:write` vs `flush:delete`, Plain INSERT & Real Unix Daemon Entry
@@ -1078,134 +1726,26 @@ test "RB-10: missing high-water witness fails closed on existing DB, missing iss
 
 ///|
 test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenant & evil short next_update does not DoS pfm" {
-  let f = build_fixture("r1_rb11_tenant_confinement")
-  // Enroll separate `evil` Tenant CA, `evil` approval leaf, and `evil` session leaf!
-  let evil_ca_kp = ed25519_keypair_from_seed(make_test_seed(301)).unwrap()
-  let evil_appr_kp = ed25519_keypair_from_seed(make_test_seed(302)).unwrap()
-  let evil_sess_kp = ed25519_keypair_from_seed(make_test_seed(303)).unwrap()
-  let evil_ca_bytes = sha256_bytes(str_to_utf8("cert:evil-ca"))
-  let evil_ca_hex = bytes_to_hex(evil_ca_bytes)
-  let evil_appr_bytes = sha256_bytes(str_to_utf8("cert:evil-appr"))
-  let evil_appr_hex = bytes_to_hex(evil_appr_bytes)
-  let evil_sess_bytes = sha256_bytes(str_to_utf8("cert:evil-sess"))
-  let evil_sess_hex = bytes_to_hex(evil_sess_bytes)
-  let evil_sid = make_fixed_bytes(16, b'\xe1')
-  let nb_ms = (f.now_s - 600L) * 1000L
-  let na_ms = (f.now_s + 3600L) * 1000L
-
-  assert_true(
-    f.svc.enroll_cert({
-      cert_sha256_hex: evil_ca_hex,
-      spki_sha256_hex: sha256_bytes_hex(evil_ca_kp.public_key),
-      public_key: evil_ca_kp.public_key,
-      issuer_ca_sha256_hex: "",
-      issuer_ski_serial: "evil-ca:0001",
-      scope: {
-        instance_id_hex: bytes_to_hex(f.instance_id),
-        tenant_id: "evil",
-        namespace_prefix: "tenant:evil/*",
-        role: @contracts.CertRole::TenantCa,
-        path_len: 0,
-        capability_mask: @contracts.CAP_REVOKE | @contracts.CAP_CONTEXT_RECALL,
-        limits: default_test_limits(),
-        not_before_ms: nb_ms,
-        not_after_ms: na_ms,
-      },
-      bound_uid: f.peer.uid,
-      bound_gid: f.peer.gid,
-      launch_id: "launch-evil-ca",
-      session_id_hex: "",
-      is_approval_leaf: false,
-      is_revoker: true,
-    })
-    is Ok(_),
-  )
-  assert_true(
-    f.svc.enroll_cert({
-      cert_sha256_hex: evil_appr_hex,
-      spki_sha256_hex: sha256_bytes_hex(evil_appr_kp.public_key),
-      public_key: evil_appr_kp.public_key,
-      issuer_ca_sha256_hex: evil_ca_hex,
-      issuer_ski_serial: "evil-ca:0002",
-      scope: {
-        instance_id_hex: bytes_to_hex(f.instance_id),
-        tenant_id: "evil",
-        namespace_prefix: "tenant:evil/*",
-        role: @contracts.CertRole::SessionLeaf,
-        path_len: 0,
-        capability_mask: @contracts.CAP_PLAN_APPROVE,
-        limits: default_test_limits(),
-        not_before_ms: nb_ms,
-        not_after_ms: na_ms,
-      },
-      bound_uid: f.peer.uid,
-      bound_gid: f.peer.gid,
-      launch_id: "launch-evil-appr",
-      session_id_hex: "",
-      is_approval_leaf: true,
-      is_revoker: false,
-    })
-    is Ok(_),
-  )
-  assert_true(
-    f.svc.enroll_cert({
-      cert_sha256_hex: evil_sess_hex,
-      spki_sha256_hex: sha256_bytes_hex(evil_sess_kp.public_key),
-      public_key: evil_sess_kp.public_key,
-      issuer_ca_sha256_hex: evil_ca_hex,
-      issuer_ski_serial: "evil-ca:0003",
-      scope: {
-        instance_id_hex: bytes_to_hex(f.instance_id),
-        tenant_id: "evil",
-        namespace_prefix: "tenant:evil/evilws",
-        role: @contracts.CertRole::SessionLeaf,
-        path_len: 0,
-        capability_mask: @contracts.CAP_CONTEXT_RECALL,
-        limits: default_test_limits(),
-        not_before_ms: nb_ms,
-        not_after_ms: na_ms,
-      },
-      bound_uid: f.peer.uid,
-      bound_gid: f.peer.gid,
-      launch_id: "launch-evil-sess",
-      session_id_hex: bytes_to_hex(evil_sid),
-      is_approval_leaf: false,
-      is_revoker: false,
-    })
-    is Ok(_),
-  )
-  assert_true(
-    f.svc.register_workspace({
-      tenant_id: "evil",
-      workspace_id: "evilws",
-      active_holder_id: "evil-holder",
-      holder_epoch: 0L,
-      k15_head_sha256_hex: sha256_hex("evil-head"),
-      active_writer_cert_hex: evil_sess_hex,
-      active_writer_spki_hex: sha256_bytes_hex(evil_sess_kp.public_key),
-      signing_delegation_active: true,
-      generation: 1L,
-      target_revision_hex: sha256_hex("evil-rev"),
-      live_plan_hex: sha256_hex("evil-plan"),
-      used_bytes: 0L,
-      used_inodes: 0L,
-      effect_count: 0L,
-    })
-    is Ok(_),
-  )
+  // Enrolled strictly via verified X.509 chains (`enroll_verified_cert_chain`) + signed recall leases!
+  let f = build_verified_r3_fixture("r1_rb11_tenant_confinement")
+  let evil_ca_bytes = hex_to_bytes(f.evil_ca_cert.cert_sha256_hex).unwrap()
 
   // RB-11 Check 1: `evil` approval leaf trying to approve `kg:reset` on `pfm/pfm` -> DENIED (`APPROVER_SCOPE_DENIED`)!
-  let codex_lease = f.svc
-    .issue_recall_lease(
-      f.codex_cert_hex,
-      f.peer,
-      "launch-codex-0",
-      "pfm",
-      sha256_hex("pkt-r11"),
-      f.now_s,
-      f.now_mono,
-    )
-    .unwrap()
+  let codex_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r11-l1",
+    "deliv-r11-1",
+    sha256_hex("pkt-r11"),
+    b'\xe0',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
   let codex_lease_b = hex_to_bytes(codex_lease.lease_id_hex).unwrap()
   let op_reset : OperationSpec = { capability_bit: 14, command_verb: "kg:reset" }
   let pfm_target : ConcreteTarget = {
@@ -1218,7 +1758,7 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   let evil_appr_body = encode_approval_body({
     instance_id: f.instance_id,
     approval_id: make_fixed_bytes(16, b'\xe2'),
-    approval_cert_der_sha256: evil_appr_bytes,
+    approval_cert_der_sha256: f.evil_appr_cert_bytes,
     session_cert_der_sha256: f.codex_cert_bytes,
     operation: op_reset,
     target: pfm_target,
@@ -1230,7 +1770,7 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   let evil_appr_env = sign_canonical_envelope(
     DOMAIN_APPROVAL_V1,
     evil_appr_body,
-    evil_appr_kp.seed,
+    f.evil_appr_kp.seed,
   ).unwrap()
   let ch1 = issue_conn_challenge(
     f.svc,
@@ -1282,7 +1822,8 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   }
   r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 1L, 0L)
 
-  // RB-11 Check 2: `evil` Tenant CA trying to revoke `pfm` session (batch AND local) -> DENIED!
+  // RB-11 Check 2: `evil` Tenant CA trying to revoke `pfm` session (batch AND local)
+  // AND an unknown/unregistered session (`rb11_unresolved_target`) -> ALL DENIED!
   let genesis_prev = hex_to_bytes(REVOCATION_GENESIS_PREV_HEX).unwrap()
   let evil_cross_batch_body = encode_revocation_batch_body({
     instance_id: f.instance_id,
@@ -1298,7 +1839,7 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   let evil_cross_batch = sign_canonical_envelope(
     DOMAIN_REVOCATION_V1,
     evil_cross_batch_body,
-    evil_ca_kp.seed,
+    f.evil_ca_kp.seed,
   ).unwrap()
   match f.svc.import_revocation_batch(evil_cross_batch, f.now_s) {
     Err(d) => {
@@ -1309,7 +1850,7 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   }
   match
     f.svc.commit_local_revocation(
-      evil_ca_hex,
+      f.evil_ca_cert.cert_sha256_hex,
       REVOKE_KIND_SESSION,
       f.codex_session_id,
       1,
@@ -1322,7 +1863,28 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
     }
     Ok(_) => abort("evil CA local revocation MUST NOT revoke pfm session")
   }
-  assert_false(f.svc.is_revoked_entry(REVOKE_KIND_SESSION, f.codex_session_hex))
+  // Kills `rb11_unresolved_target`: Tenant CA revoking an unregistered session MUST be denied!
+  match
+    f.svc.commit_local_revocation(
+      f.evil_ca_cert.cert_sha256_hex,
+      REVOKE_KIND_SESSION,
+      make_fixed_bytes(16, b'\xfe'),
+      1,
+      None,
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "REVOCATION_CROSS_TENANT_DENIED")
+    }
+    Ok(_) => abort("non-Master CA revoking unknown session MUST fail closed")
+  }
+  assert_false(
+    f.svc.is_revoked_entry(
+      REVOKE_KIND_SESSION,
+      f.codex_cert.session_id_hex,
+    ),
+  )
 
   // RB-11 Check 3: `evil` Tenant CA imports valid own-tenant batch with short `next_update = now + 5s`;
   // at `now + 10s`, `evil` fails with `REVOCATION_VIEW_STALE` (exit 1), while `pfm` STILL SUCCEEDS!
@@ -1338,17 +1900,23 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   let evil_own_batch = sign_canonical_envelope(
     DOMAIN_REVOCATION_V1,
     evil_own_body,
-    evil_ca_kp.seed,
+    f.evil_ca_kp.seed,
   ).unwrap()
   assert_true(f.svc.import_revocation_batch(evil_own_batch, f.now_s) is Ok(_))
-  // At now + 10s, evil leaf fails closed (`REVOCATION_VIEW_STALE`)
+  // At now + 10s, evil leaf fails closed (`REVOCATION_VIEW_STALE`) via signed recall!
   match
-    f.svc.issue_recall_lease(
-      evil_sess_hex,
+    r3_issue_signed_lease(
+      f.svc,
+      f.instance_id,
       f.peer,
-      "launch-evil-sess",
+      f.evil_sess_cert,
+      f.evil_sess_kp.seed,
+      "evil",
       "evilws",
+      "conn-r11-evil-stale",
+      "deliv-evil-stale",
       sha256_hex("pkt-evil-stale"),
+      b'\xe4',
       f.now_s + 10L,
       f.now_mono + 10_000L,
     ) {
@@ -1360,12 +1928,18 @@ test "RB-11: evil-tenant approver denied, evil-tenant revoker denied cross-tenan
   }
   // At the exact same timestamp `now + 10s`, pfm leaf is 100% UNAFFECTED!
   assert_true(
-    f.svc.issue_recall_lease(
-      f.codex_cert_hex,
+    r3_issue_signed_lease(
+      f.svc,
+      f.instance_id,
       f.peer,
-      "launch-codex-0",
+      f.codex_cert,
+      f.codex_kp.seed,
       "pfm",
+      "pfm",
+      "conn-r11-pfm-ok",
+      "deliv-pfm-ok",
       sha256_hex("pkt-pfm-healthy"),
+      b'\xe5',
       f.now_s + 10L,
       f.now_mono + 10_000L,
     )
@@ -1843,30 +2417,39 @@ test "RB-13: read-only verbs do not advance generation or void pending approvals
 
 ///|
 test "RB-14: mutation-killing negative controls asserting exact error_code and zero state change for every MUST check" {
-  let f = build_fixture("r1_rb14_must_kills")
-  let codex_lease = f.svc
-    .issue_recall_lease(
-      f.codex_cert_hex,
-      f.peer,
-      "launch-codex-0",
-      "pfm",
-      sha256_hex("pkt-r14-c"),
-      f.now_s,
-      f.now_mono,
-    )
-    .unwrap()
+  // Enrolled strictly via verified X.509 chains (`enroll_verified_cert_chain`) + signed recall leases!
+  let f = build_verified_r3_fixture("r1_rb14_must_kills")
+  let codex_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r14-lc",
+    "deliv-r14-c",
+    sha256_hex("pkt-r14-c"),
+    b'\xc1',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
   let codex_lease_b = hex_to_bytes(codex_lease.lease_id_hex).unwrap()
-  let reader_lease = f.svc
-    .issue_recall_lease(
-      f.reader_cert_hex,
-      f.peer,
-      "launch-seat-m1",
-      "pfm",
-      sha256_hex("pkt-r14-r"),
-      f.now_s,
-      f.now_mono,
-    )
-    .unwrap()
+  let reader_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.reader_cert,
+    f.reader_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r14-lr",
+    "deliv-r14-r",
+    sha256_hex("pkt-r14-r"),
+    b'\xc2',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
   let reader_lease_b = hex_to_bytes(reader_lease.lease_id_hex).unwrap()
   let target : ConcreteTarget = {
     tenant: "pfm",
@@ -1979,7 +2562,7 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
   }
   r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 1L, 0L)
 
-  // 3. CAPABILITY_DENIED (reader leaf WITH valid lease attempting flush:write!)
+  // 3. CAPABILITY_DENIED on verified PKI chain (reader leaf WITH valid lease attempting flush:write!)
   let ch3 = issue_conn_challenge(
     f.svc,
     f.peer,
@@ -2030,7 +2613,7 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
   }
   r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 1L, 0L)
 
-  // 4. SCOPE_DENIED (codex leaf scoped to tenant:pfm/pfm targeting tenant:pfm/other-ws!)
+  // 4a. SCOPE_DENIED on verified PKI chain — wrong workspace namespace (kills `scope_pki_ns`!)
   let ch4 = issue_conn_challenge(
     f.svc,
     f.peer,
@@ -2082,16 +2665,72 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
       assert_eq(d.exit_code(), 3)
       assert_eq(d.error_code, "SCOPE_DENIED")
     }
-    Ok(_) => abort("SCOPE_DENIED must fail")
+    Ok(_) => abort("SCOPE_DENIED (workspace namespace) must fail")
   }
   r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 1L, 0L)
+
+  // 4b. SCOPE_DENIED on verified PKI chain — wrong tenant (kills `scope_pki_tenant`!)
+  let ch4b = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-m",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_scope_tenant = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch4b,
+      request_id: make_fixed_bytes(16, b'\x4b'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "evil",
+        workspace: Some("evilws"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(args_a),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.execute_request({
+      connection_id: "conn-m",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_scope_tenant,
+      args_cbor: args_a,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "SCOPE_DENIED")
+    }
+    Ok(_) => abort("SCOPE_DENIED (tenant) must fail")
+  }
+  r1_assert_ws_unchanged(f.svc, "evil", "evilws", 1L, 0L)
 
   // 5. Invalid owner-approval signature (`POP_SIGNATURE_INVALID`)!
   let op_reset : OperationSpec = { capability_bit: 14, command_verb: "kg:reset" }
   let ab = encode_approval_body({
     instance_id: f.instance_id,
     approval_id: make_fixed_bytes(16, b'\x05'),
-    approval_cert_der_sha256: f.approval_cert_bytes,
+    approval_cert_der_sha256: f.appr_cert_bytes,
     session_cert_der_sha256: f.codex_cert_bytes,
     operation: op_reset,
     target,
@@ -2158,9 +2797,10 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
 
   // 6. Invalid revocation-batch signature (`POP_SIGNATURE_INVALID`)!
   let genesis_prev = hex_to_bytes(REVOCATION_GENESIS_PREV_HEX).unwrap()
+  let pfm_ca_bytes = hex_to_bytes(f.pfm_ca_cert.cert_sha256_hex).unwrap()
   let rev_body = encode_revocation_batch_body({
     instance_id: f.instance_id,
-    issuer_cert_der_sha256: f.ca_cert_bytes,
+    issuer_cert_der_sha256: pfm_ca_bytes,
     sequence: 1L,
     previous_sha256: genesis_prev,
     issued_utc_s: f.now_s,
@@ -2182,10 +2822,15 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
     }
     Ok(_) => abort("forged revocation-batch signature must fail")
   }
-  assert_false(f.svc.is_revoked_entry(REVOKE_KIND_SESSION, f.codex_session_hex))
+  assert_false(
+    f.svc.is_revoked_entry(
+      REVOKE_KIND_SESSION,
+      f.codex_cert.session_id_hex,
+    ),
+  )
 
   // 7. Invalid holder-transfer authorizer signature AND invalid incoming accept signature (`POP_SIGNATURE_INVALID`)!
-  let muse_spki_b = hex_to_bytes(f.muse_spki_hex).unwrap()
+  let muse_spki_b = hex_to_bytes(f.muse_cert.spki_sha256_hex).unwrap()
   let inc_ch = make_fixed_bytes(32, b'\xcc')
   let tb = encode_holder_transfer_body({
     instance_id: f.instance_id,
@@ -2244,6 +2889,1775 @@ test "RB-14: mutation-killing negative controls asserting exact error_code and z
   assert_eq(ws_still.holder_epoch, 0L)
   assert_eq(ws_still.k15_head_sha256_hex, bytes_to_hex(f.init_k15_head))
   r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 1L, 0L)
+
+  f.svc.close()
+  cleanup_test_files(f.db_path, f.hw_path)
+}
+
+// ============================================================================
+// Test 19: R3 RB-01 — Trust Anchor / Policy / Monotonic Epoch Pinning (Probe P4),
+// rb01 Survivors & Multi-Client Daemon launch_id Derivation
+// ============================================================================
+
+///|
+test "R3 RB-01: trust anchor/policy/epoch pinning (Probe P4), rb01 survivors & daemon launch_id derivation" {
+  let f = build_verified_r3_fixture("r3_rb01_trust_pin")
+  let q = r1_default_quotas()
+  let all_caps = r3_all_pki_caps()
+
+  // 1. Probe P4: unrelated second self-signed Master with different anchor, different policy, trust_epoch=7 -> DENIED!
+  let rogue_kp = ed25519_keypair_from_seed(make_test_seed(501)).unwrap()
+  let rogue_id = make_fixed_bytes(16, b'\x91')
+  let rogue_cn = @pki.format_subject_cn(
+    @pki.PkiRole::Master,
+    bytes_to_hex(rogue_id),
+  )
+  let rogue_spki = @pki.build_ed25519_spki_der(rogue_kp.public_key).unwrap()
+  let rogue_ski = sha256_bytes(rogue_spki)
+  let (rogue_master_der, rogue_master_parsed) = r1_build_x509_cert(
+    b'\x11',
+    rogue_id,
+    rogue_cn,
+    rogue_ski,
+    rogue_kp.public_key,
+    rogue_kp.seed,
+    f.now_s - 3600L,
+    f.now_s + 86_400L * 365L,
+    {
+      role: @pki.PkiRole::Master,
+      instance_id: f.instance_id,
+      tenant: None,
+      namespace_str: None,
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: None,
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: all_caps,
+        },
+      ],
+    },
+    [],
+  )
+  let rogue_vctx : @pki.VerifierTrustContext = {
+    instance_id: f.instance_id,
+    policy_digest_hex: sha256_hex("rogue-policy-p4"),
+    trust_epoch: 7L,
+    pinned_anchors: [
+      {
+        instance_id: f.instance_id,
+        trust_epoch: 7L,
+        anchor_der: rogue_master_der,
+        der_sha256_hex: rogue_master_parsed.der_sha256_hex,
+        activate_utc_s: f.now_s - 3600L,
+        retire_utc_s: None,
+      },
+    ],
+    clock_high_water_s: f.now_s - 60L,
+  }
+  match
+    f.svc.enroll_verified_cert_chain(
+      [rogue_master_der],
+      rogue_vctx,
+      f.peer,
+      "launch-rogue-master",
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "TRUST_ANCHOR_MISMATCH")
+    }
+    Ok(_) => abort("Probe P4: unrelated second Master MUST be denied")
+  }
+  assert_true(f.svc.lookup_cert(rogue_master_parsed.der_sha256_hex) is None)
+
+  // 2. Tampered `policy_digest_hex` on same pinned Master -> DENIED (`TRUST_POLICY_MISMATCH`)!
+  let extra_kp = ed25519_keypair_from_seed(make_test_seed(502)).unwrap()
+  let (extra_leaf_der, _) = r1_build_x509_cert(
+    b'\x12',
+    make_fixed_bytes(16, b'\x92'),
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    extra_kp.public_key,
+    f.pfm_ca_kp.seed,
+    f.now_s - 60L,
+    f.now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(make_fixed_bytes(16, b'\x92')),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_CONTEXT_RECALL,
+        },
+      ],
+    },
+    [],
+  )
+  let bad_pol_vctx : @pki.VerifierTrustContext = {
+    instance_id: f.vctx.instance_id,
+    policy_digest_hex: sha256_hex("tampered-policy"),
+    trust_epoch: f.vctx.trust_epoch,
+    pinned_anchors: f.vctx.pinned_anchors,
+    clock_high_water_s: f.vctx.clock_high_water_s,
+  }
+  match
+    f.svc.enroll_verified_cert_chain(
+      [extra_leaf_der, f.pfm_ca_der, f.master_der],
+      bad_pol_vctx,
+      f.peer,
+      "launch-extra-bad-pol",
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "TRUST_POLICY_MISMATCH")
+    }
+    Ok(_) => abort("tampered policy_digest_hex MUST be denied")
+  }
+
+  // 3. Monotonic `trust_epoch`: advance to 2 on valid leaf, then rollback to 1 -> DENIED (`TRUST_EPOCH_ROLLBACK`)!
+  let vctx_ep2 : @pki.VerifierTrustContext = {
+    instance_id: f.vctx.instance_id,
+    policy_digest_hex: f.vctx.policy_digest_hex,
+    trust_epoch: 2L,
+    pinned_anchors: f.vctx.pinned_anchors,
+    clock_high_water_s: f.vctx.clock_high_water_s,
+  }
+  assert_true(
+    f.svc.enroll_verified_cert_chain(
+      [extra_leaf_der, f.pfm_ca_der, f.master_der],
+      vctx_ep2,
+      f.peer,
+      "launch-cli-seat-7",
+      f.now_s,
+    )
+    is Ok(_),
+  )
+  let extra2_kp = ed25519_keypair_from_seed(make_test_seed(503)).unwrap()
+  let (extra2_der, _) = r1_build_x509_cert(
+    b'\x13',
+    make_fixed_bytes(16, b'\x93'),
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    extra2_kp.public_key,
+    f.pfm_ca_kp.seed,
+    f.now_s - 60L,
+    f.now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(make_fixed_bytes(16, b'\x93')),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_CONTEXT_RECALL,
+        },
+      ],
+    },
+    [],
+  )
+  match
+    f.svc.enroll_verified_cert_chain(
+      [extra2_der, f.pfm_ca_der, f.master_der],
+      f.vctx, // trust_epoch=1 < pinned 2!
+      f.peer,
+      "launch-extra-rollback",
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "TRUST_EPOCH_ROLLBACK")
+    }
+    Ok(_) => abort("regressed trust_epoch MUST be denied")
+  }
+
+  // 4. Kills `rb01_inst_ctx`: verifier_ctx.instance_id != svc.instance_id -> `INSTANCE_MISMATCH`!
+  let wrong_inst = make_fixed_bytes(16, b'\xff')
+  let bad_inst_vctx : @pki.VerifierTrustContext = {
+    instance_id: wrong_inst,
+    policy_digest_hex: f.vctx.policy_digest_hex,
+    trust_epoch: 2L,
+    pinned_anchors: f.vctx.pinned_anchors,
+    clock_high_water_s: f.vctx.clock_high_water_s,
+  }
+  match
+    f.svc.enroll_verified_cert_chain(
+      [extra2_der, f.pfm_ca_der, f.master_der],
+      bad_inst_vctx,
+      f.peer,
+      "launch-wrong-ctx-inst",
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "INSTANCE_MISMATCH")
+    }
+    Ok(_) => abort("rb01_inst_ctx: mismatched verifier_ctx.instance_id must fail")
+  }
+
+  // 5. Kills `rb01_inst_leaf`: verifier_ctx.instance_id == svc.instance_id while cert.capabilities.instance_id != svc.instance_id!
+  let wrong_leaf_kp = ed25519_keypair_from_seed(make_test_seed(504)).unwrap()
+  let wrong_leaf_id = make_fixed_bytes(16, b'\x94')
+  let wrong_leaf_cn = @pki.format_subject_cn(
+    @pki.PkiRole::Master,
+    bytes_to_hex(wrong_leaf_id),
+  )
+  let wrong_leaf_spki = @pki.build_ed25519_spki_der(wrong_leaf_kp.public_key).unwrap()
+  let wrong_leaf_ski = sha256_bytes(wrong_leaf_spki)
+  let (wrong_inst_master_der, wrong_inst_master_parsed) = r1_build_x509_cert(
+    b'\x14',
+    wrong_leaf_id,
+    wrong_leaf_cn,
+    wrong_leaf_ski,
+    wrong_leaf_kp.public_key,
+    wrong_leaf_kp.seed,
+    f.now_s - 3600L,
+    f.now_s + 86_400L * 365L,
+    {
+      role: @pki.PkiRole::Master,
+      instance_id: wrong_inst, // DIFFERENT from svc.instance_id!
+      tenant: None,
+      namespace_str: None,
+      session_id: None,
+      quotas: q,
+      rules: [
+        {
+          tenant: None,
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: all_caps,
+        },
+      ],
+    },
+    [],
+  )
+  let matching_ctx_wrong_cert_vctx : @pki.VerifierTrustContext = {
+    instance_id: f.instance_id, // MATCHES svc.instance_id so line 1307 passes!
+    policy_digest_hex: f.policy_digest,
+    trust_epoch: 2L,
+    pinned_anchors: [
+      {
+        instance_id: wrong_inst,
+        trust_epoch: 2L,
+        anchor_der: wrong_inst_master_der,
+        der_sha256_hex: wrong_inst_master_parsed.der_sha256_hex,
+        activate_utc_s: f.now_s - 3600L,
+        retire_utc_s: None,
+      },
+    ],
+    clock_high_water_s: f.now_s - 60L,
+  }
+  match
+    f.svc.enroll_verified_cert_chain(
+      [wrong_inst_master_der],
+      matching_ctx_wrong_cert_vctx,
+      f.peer,
+      "launch-wrong-leaf-inst",
+      f.now_s,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "INSTANCE_MISMATCH")
+    }
+    Ok(_) => abort("rb01_inst_leaf: cert with wrong instance_id must fail")
+  }
+
+  // 6. Kills `rb01_nonroot_single`: single non-root cert rejected end-to-end AND directly!
+  match
+    f.svc.enroll_verified_cert_chain(
+      [f.pfm_ca_der],
+      vctx_ep2,
+      f.peer,
+      "launch-nonroot-single",
+      f.now_s,
+    ) {
+    Err(d) => assert_eq(d.exit_code(), 3)
+    Ok(_) => abort("single non-root cert must be denied")
+  }
+  match validate_single_cert_root_role(1, @pki.PkiRole::Tenant) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "NON_ROOT_MISSING_ISSUER")
+    }
+    Ok(_) => abort("rb01_nonroot_single: Tenant single cert must fail")
+  }
+  assert_true(validate_single_cert_root_role(1, @pki.PkiRole::Master) is Ok(_))
+
+  // 7. Daemon `accept_and_dispatch_once` with `launch_id = ""` dispatches real CLI-enrolled cert!
+  let sock_path = test_scratch_dir + "/r3_daemon_launch.sock"
+  fs_unlink(sock_path)
+  let lfd = unix_listen(sock_path).unwrap()
+  let cfd = unix_connect(sock_path).unwrap()
+  let hello_payload = encode_wire_hello({
+    client_versions: [@contracts.DREAMSCAPE_WIRE_V1, @contracts.DREAMSCAPE_WIRE_V2],
+    max_frame_bytes: 65_536,
+    profile_id: WIRE_PROFILE_NATIVE_V2,
+  }).unwrap()
+  assert_true(socket_send_frame(cfd, hello_payload, 65_536) is Ok(_))
+  // Negotiate on accepted fd using `serve_single_unix_connection` via `accept_and_dispatch_once`
+  // We split accept + negotiate + send signed command + dispatch_unix_command so single thread doesn't deadlock:
+  let sfd = unix_accept(lfd, 2000).unwrap()
+  let dconn = f.svc
+    .negotiate_unix_connection(sfd, 2000, f.now_s, f.now_mono)
+    .unwrap()
+  let hok_payload = socket_recv_frame(cfd, 65_536, 2000).unwrap()
+  let hok = match
+    decode_wire_message(
+      hok_payload,
+      Some(@contracts.DREAMSCAPE_WIRE_V2),
+      65_536,
+    ).unwrap() {
+    WireMessage::HelloOk(h) => h
+    _ => abort("expected HelloOk")
+  }
+  let extra_cert = f.svc
+    .lookup_cert(sha256_bytes_hex(extra_leaf_der))
+    .unwrap()
+  assert_eq(extra_cert.launch_id, "launch-cli-seat-7")
+  let req_id_d = make_fixed_bytes(16, b'\xd7')
+  let args_d = make_canonical_args("daemon-recall-ok")
+  let env_d = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: hex_to_bytes(extra_cert.cert_sha256_hex).unwrap(),
+      session_id: make_fixed_bytes(16, b'\x92'),
+      connection_challenge: hok.challenge,
+      request_id: req_id_d,
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(args_d),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    extra_kp.seed,
+  )
+  let cmd_payload = encode_wire_request(@contracts.DREAMSCAPE_WIRE_V2, {
+    request_id: req_id_d,
+    envelope_cbor: encode_signed_envelope(env_d).unwrap(),
+    args_cbor: args_d,
+    trace_id: Some("trace-r3-cli"),
+  }).unwrap()
+  assert_true(socket_send_frame(cfd, cmd_payload, 65_536) is Ok(_))
+  // Empty `launch_id = ""` derives & validates `"launch-cli-seat-7"` strictly from enrolled cert + PoP + SO_PEERCRED!
+  assert_true(
+    f.svc.dispatch_unix_command(sfd, dconn, 2000, "", f.now_s, f.now_mono) is Ok(_),
+  )
+  let reply_payload = socket_recv_frame(cfd, 65_536, 2000).unwrap()
+  match
+    decode_wire_message(
+      reply_payload,
+      Some(@contracts.DREAMSCAPE_WIRE_V2),
+      65_536,
+    ).unwrap() {
+    WireMessage::ResultMsg(res) => {
+      assert_eq(res.outcome_code, 0)
+      assert_true(res.receipt_digest_hex is Some(_))
+    }
+    WireMessage::ErrorMsg(e) =>
+      abort("daemon multi-client launch_id=\"\" failed: " + e.error_code)
+    _ => abort("expected Result frame")
+  }
+  unix_close(sfd)
+  unix_close(cfd)
+
+  // Verify explicit wrong launch_id ("daemon-serve-0") is STILL rejected (`LAUNCH_MISMATCH`)!
+  let cfd2 = unix_connect(sock_path).unwrap()
+  assert_true(socket_send_frame(cfd2, hello_payload, 65_536) is Ok(_))
+  let sfd2 = unix_accept(lfd, 2000).unwrap()
+  let dconn2 = f.svc
+    .negotiate_unix_connection(sfd2, 2000, f.now_s + 1L, f.now_mono + 1000L)
+    .unwrap()
+  let hok2_payload = socket_recv_frame(cfd2, 65_536, 2000).unwrap()
+  let hok2 = match
+    decode_wire_message(
+      hok2_payload,
+      Some(@contracts.DREAMSCAPE_WIRE_V2),
+      65_536,
+    ).unwrap() {
+    WireMessage::HelloOk(h) => h
+    _ => abort("expected HelloOk 2")
+  }
+  let req_id_d2 = make_fixed_bytes(16, b'\xd8')
+  let env_d2 = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: hex_to_bytes(extra_cert.cert_sha256_hex).unwrap(),
+      session_id: make_fixed_bytes(16, b'\x92'),
+      connection_challenge: hok2.challenge,
+      request_id: req_id_d2,
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(args_d),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    extra_kp.seed,
+  )
+  let cmd2_payload = encode_wire_request(@contracts.DREAMSCAPE_WIRE_V2, {
+    request_id: req_id_d2,
+    envelope_cbor: encode_signed_envelope(env_d2).unwrap(),
+    args_cbor: args_d,
+    trace_id: None,
+  }).unwrap()
+  assert_true(socket_send_frame(cfd2, cmd2_payload, 65_536) is Ok(_))
+  assert_true(
+    f.svc.dispatch_unix_command(
+      sfd2,
+      dconn2,
+      2000,
+      "daemon-serve-0",
+      f.now_s + 1L,
+      f.now_mono + 1000L,
+    )
+    is Ok(_),
+  )
+  let err2_payload = socket_recv_frame(cfd2, 65_536, 2000).unwrap()
+  match
+    decode_wire_message(
+      err2_payload,
+      Some(@contracts.DREAMSCAPE_WIRE_V2),
+      65_536,
+    ).unwrap() {
+    WireMessage::ErrorMsg(e) => {
+      assert_eq(e.exit_code, 3)
+      assert_eq(e.error_code, "LAUNCH_MISMATCH")
+    }
+    _ => abort("expected LAUNCH_MISMATCH error frame")
+  }
+  unix_close(sfd2)
+  unix_close(cfd2)
+  unix_close(lfd)
+  fs_unlink(sock_path)
+
+  // 8. Kills `rb01_issuer_revoked`: revoke pfm Tenant CA, then enrolling a new leaf under it -> DENIED (`ISSUER_CA_REVOKED`)!
+  assert_true(
+    f.svc.commit_local_revocation(
+      f.master_cert.cert_sha256_hex,
+      REVOKE_KIND_TENANT_CA_VERSION,
+      hex_to_bytes(f.pfm_ca_cert.cert_sha256_hex).unwrap(),
+      1,
+      None,
+      f.now_s + 2L,
+    )
+    is Ok(_),
+  )
+  match
+    f.svc.enroll_verified_cert_chain(
+      [extra2_der, f.pfm_ca_der, f.master_der],
+      vctx_ep2,
+      f.peer,
+      "launch-under-revoked-ca",
+      f.now_s + 2L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "ISSUER_CA_REVOKED")
+    }
+    Ok(_) => abort("rb01_issuer_revoked: leaf under revoked CA must fail")
+  }
+
+  // 9. Restart service from SQLite WAL and verify Probe P4 trust-anchor pin survives restart!
+  f.svc.close()
+  let svc_re = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    f.now_s + 5L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  match
+    svc_re.enroll_verified_cert_chain(
+      [rogue_master_der],
+      rogue_vctx,
+      f.peer,
+      "launch-rogue-after-restart",
+      f.now_s + 5L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "TRUST_ANCHOR_MISMATCH")
+    }
+    Ok(_) => abort("Probe P4 MUST remain denied across service restart")
+  }
+  svc_re.close()
+  cleanup_test_files(f.db_path, f.hw_path)
+}
+
+// ============================================================================
+// Test 20: R3 RB-05 — Authenticated Reservation Survivors
+// (`rb05_create_resid`, `rb05_create_holder`, `rb05_verb`, `rb05_scope`)
+// ============================================================================
+
+///|
+test "R3 RB-05: authenticated reservation survivors (rb05_create_resid, rb05_create_holder, rb05_verb, rb05_scope)" {
+  let f = build_verified_r3_fixture("r3_rb05_survivors")
+  let q = r1_default_quotas()
+  let writer_caps = r3_writer_leaf_pki_caps()
+
+  // Register a second workspace `pfm/ws-b` with its own verified holder leaf (`wsb_leaf`)!
+  let wsb_kp = ed25519_keypair_from_seed(make_test_seed(520)).unwrap()
+  let wsb_sid = make_fixed_bytes(16, b'\xb2')
+  let (wsb_der, _) = r1_build_x509_cert(
+    b'\x21',
+    wsb_sid,
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    wsb_kp.public_key,
+    f.pfm_ca_kp.seed,
+    f.now_s - 60L,
+    f.now_s + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/ws-b"),
+      session_id: Some(wsb_sid),
+      quotas: q,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("ws-b"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: writer_caps,
+        },
+      ],
+    },
+    [],
+  )
+  let wsb_cert = f.svc
+    .enroll_verified_cert_chain(
+      [wsb_der, f.pfm_ca_der, f.master_der],
+      f.vctx,
+      f.peer,
+      "launch-wsb-holder",
+      f.now_s,
+    )
+    .unwrap()
+  assert_true(
+    f.svc.register_workspace({
+      tenant_id: "pfm",
+      workspace_id: "ws-b",
+      active_holder_id: "wsb-holder",
+      holder_epoch: 0L,
+      k15_head_sha256_hex: sha256_hex("wsb-head"),
+      active_writer_cert_hex: wsb_cert.cert_sha256_hex,
+      active_writer_spki_hex: wsb_cert.spki_sha256_hex,
+      signing_delegation_active: true,
+      generation: 1L,
+      target_revision_hex: sha256_hex("wsb-rev"),
+      live_plan_hex: sha256_hex("wsb-plan"),
+      used_bytes: 0L,
+      used_inodes: 0L,
+      effect_count: 0L,
+    })
+    is Ok(_),
+  )
+
+  let codex_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r5-lc",
+    "deliv-r5-c",
+    sha256_hex("pkt-r5-c"),
+    b'\x51',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
+  let codex_lease_b = hex_to_bytes(codex_lease.lease_id_hex).unwrap()
+  let wsb_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    wsb_cert,
+    wsb_kp.seed,
+    "pfm",
+    "ws-b",
+    "conn-r5-lb",
+    "deliv-r5-b",
+    sha256_hex("pkt-r5-b"),
+    b'\x52',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
+  let wsb_lease_b = hex_to_bytes(wsb_lease.lease_id_hex).unwrap()
+
+  // 1. Kills `rb05_create_resid`: request signed for "res-A" passed with reservation_id="res-other" -> DENIED!
+  let res_a_args = cbor_encode(CArray([CText("res-A")])).unwrap()
+  let ch1 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r5",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_mismatch_create = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch1,
+      request_id: make_fixed_bytes(16, b'\x53'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(res_a_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.create_signed_provider_reservation("res-other", 10L, {
+      connection_id: "conn-r5",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_mismatch_create,
+      args_cbor: res_a_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RESERVATION_ID_MISMATCH")
+    }
+    Ok(_) => abort("rb05_create_resid: mismatched reservation_id must fail")
+  }
+  assert_true(f.svc.load_provider_reservation("res-other") is None)
+
+  // 2. Kills `rb05_create_holder`: non-holder reader seat submits admitted `context:recall`
+  // binding "res-unauth" to `create_signed_provider_reservation` -> DENIED (`WRITER_FENCED_OR_NOT_HOLDER`)!
+  let res_unauth_args = cbor_encode(CArray([CText("res-unauth")])).unwrap()
+  let ch2 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r5",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_reader_create = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.reader_cert_bytes,
+      session_id: f.reader_session_id,
+      connection_challenge: ch2,
+      request_id: make_fixed_bytes(16, b'\x54'),
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(res_unauth_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.reader_kp.seed,
+  )
+  match
+    f.svc.create_signed_provider_reservation("res-unauth", 10L, {
+      connection_id: "conn-r5",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-seat-m1",
+      envelope: env_reader_create,
+      args_cbor: res_unauth_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "WRITER_FENCED_OR_NOT_HOLDER")
+    }
+    Ok(_) => abort("rb05_create_holder: non-holder MUST NOT create reservation")
+  }
+  assert_true(f.svc.load_provider_reservation("res-unauth") is None)
+
+  // Create valid "res-A" on `pfm/pfm` via active holder `codex`!
+  let ch3 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r5",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_ok_create = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch3,
+      request_id: make_fixed_bytes(16, b'\x55'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(res_a_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  let res_a = f.svc
+    .create_signed_provider_reservation("res-A", 25L, {
+      connection_id: "conn-r5",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_ok_create,
+      args_cbor: res_a_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  assert_eq(res_a.status, ProviderReservationStatus::Reserved)
+
+  // 3. Kills `rb05_verb`: `recover_provider_reservation` called with `flush:write` instead of `sign:recover` -> DENIED!
+  let rec_args = cbor_encode(
+    CArray([CText("res-A"), CText(res_a.intent_digest_hex)]),
+  ).unwrap()
+  let ch4 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r5",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_wrong_verb = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch4,
+      request_id: make_fixed_bytes(16, b'\x56'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(rec_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.recover_provider_reservation("res-A", {
+      connection_id: "conn-r5",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_wrong_verb,
+      args_cbor: rec_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RECOVERY_POLICY_MISMATCH")
+    }
+    Ok(_) => abort("rb05_verb: non-sign:recover verb must fail")
+  }
+
+  // 4. Kills `rb05_scope`: active holder of `pfm/ws-b` signs valid `sign:recover` on `pfm/ws-b`
+  // naming "res-A" (which belongs to `pfm/pfm`!) -> DENIED (`RESERVATION_SCOPE_MISMATCH`)!
+  let ch5 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r5-b",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_cross_ws_rec = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: hex_to_bytes(wsb_cert.cert_sha256_hex).unwrap(),
+      session_id: wsb_sid,
+      connection_challenge: ch5,
+      request_id: make_fixed_bytes(16, b'\x57'),
+      operation: { capability_bit: 19, command_verb: "sign:recover" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("ws-b"),
+        kind: TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: sha256_bytes(rec_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(wsb_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    wsb_kp.seed,
+  )
+  match
+    f.svc.recover_provider_reservation("res-A", {
+      connection_id: "conn-r5-b",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-wsb-holder",
+      envelope: env_cross_ws_rec,
+      args_cbor: rec_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RESERVATION_SCOPE_MISMATCH")
+    }
+    Ok(_) => abort("rb05_scope: cross-workspace reservation recovery must fail")
+  }
+  assert_eq(
+    f.svc.load_provider_reservation("res-A").unwrap().status,
+    ProviderReservationStatus::Reserved,
+  )
+
+  f.svc.close()
+  cleanup_test_files(f.db_path, f.hw_path)
+}
+
+// ============================================================================
+// Test 21: R3 RB-13 — Signed Recall Verb/Args Enforcement & Non-Mutating Verb Routing
+// (`rb13_recall_verb`, `rb13_recall_args`, `rb13_route_nonmut`)
+// ============================================================================
+
+///|
+test "R3 RB-13: signed recall verb/args enforcement & non-mutating verb generation invariance" {
+  let f = build_verified_r3_fixture("r3_rb13_survivors")
+  let pfm_target : ConcreteTarget = {
+    tenant: "pfm",
+    workspace: Some("pfm"),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+  let valid_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r13-ok",
+    "deliv-r13-ok",
+    sha256_hex("pkt-r13-ok"),
+    b'\x60',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
+  let valid_lease_b = hex_to_bytes(valid_lease.lease_id_hex).unwrap()
+
+  // 1. Kills `rb13_recall_verb`: calling `issue_signed_recall_lease` with an admitted `kg:query`
+  // request (NOT `context:recall`) -> DENIED (`RECALL_VERB_REQUIRED`)!
+  let pkt_q = sha256_hex("pkt-r13-badverb")
+  let q_args = cbor_encode(CArray([CText("deliv-badverb"), CText(pkt_q)])).unwrap()
+  let ch1 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r13",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_kg_query = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch1,
+      request_id: make_fixed_bytes(16, b'\x61'),
+      operation: { capability_bit: 3, command_verb: "kg:query" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(q_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(valid_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.issue_signed_recall_lease(
+      {
+        connection_id: "conn-r13",
+        peer: f.peer,
+        profile_id: WIRE_PROFILE_NATIVE_V2,
+        launch_id: "launch-codex-0",
+        envelope: env_kg_query,
+        args_cbor: q_args,
+        approval_envelope: None,
+        now_utc_s: f.now_s,
+        now_mono_ms: f.now_mono,
+        requested_bytes: 0L,
+        requested_inodes: 0L,
+        turn_cost: 0,
+        token_cost: 0L,
+        fault: WriteBoundaryFault::NoFault,
+      },
+      "deliv-badverb",
+      pkt_q,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RECALL_VERB_REQUIRED")
+    }
+    Ok(_) => abort("rb13_recall_verb: non-context:recall verb must NOT yield lease")
+  }
+
+  // 2. Kills `rb13_recall_args`: calling `issue_signed_recall_lease` with a signed `context:recall`
+  // whose `args_cbor` binds `["deliv-A", pkt_a]` while requesting `"deliv-B"` -> DENIED (`RECALL_DELIVERY_ARGS_MISMATCH`)!
+  let pkt_a = sha256_hex("pkt-r13-a")
+  let a_args = cbor_encode(CArray([CText("deliv-A"), CText(pkt_a)])).unwrap()
+  let ch2 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r13",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_recall_a = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch2,
+      request_id: make_fixed_bytes(16, b'\x62'),
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(a_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.issue_signed_recall_lease(
+      {
+        connection_id: "conn-r13",
+        peer: f.peer,
+        profile_id: WIRE_PROFILE_NATIVE_V2,
+        launch_id: "launch-codex-0",
+        envelope: env_recall_a,
+        args_cbor: a_args,
+        approval_envelope: None,
+        now_utc_s: f.now_s,
+        now_mono_ms: f.now_mono,
+        requested_bytes: 0L,
+        requested_inodes: 0L,
+        turn_cost: 0,
+        token_cost: 0L,
+        fault: WriteBoundaryFault::NoFault,
+      },
+      "deliv-B", // MISMATCHED delivery_id!
+      pkt_a,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RECALL_DELIVERY_ARGS_MISMATCH")
+    }
+    Ok(_) => abort("rb13_recall_args: mismatched delivery args must fail")
+  }
+
+  // 3. Kills `rb13_route_nonmut`: execute non-mutating, non-read-only verb `context:fence` (bit 2)
+  // -> succeeds AND workspace `generation`, `target_revision_hex`, and `effect_count` stay UNCHANGED!
+  let ws_before = f.svc.load_workspace("pfm", "pfm").unwrap()
+  let fence_args = make_canonical_args("fence-nonmut")
+  let ch3 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r13",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env_fence = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch3,
+      request_id: make_fixed_bytes(16, b'\x63'),
+      operation: { capability_bit: 6, command_verb: "context:fence" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(fence_args),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.execute_request({
+      connection_id: "conn-r13",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_fence,
+      args_cbor: fence_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 0,
+      token_cost: 0L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Ok(Executed(_, _, gen)) => assert_eq(gen, ws_before.generation)
+    Ok(ReplayedFromReceipt(_, _, _)) => abort("unexpected replay")
+    Err(d) => abort("context:fence failed: " + d.error_code)
+  }
+  let ws_after = f.svc.load_workspace("pfm", "pfm").unwrap()
+  assert_eq(ws_after.generation, ws_before.generation)
+  assert_eq(ws_after.target_revision_hex, ws_before.target_revision_hex)
+  assert_eq(ws_after.effect_count, ws_before.effect_count)
+
+  f.svc.close()
+  cleanup_test_files(f.db_path, f.hw_path)
+}
+
+// ============================================================================
+// Test 22: R3 Probe P3 Int64 Quota Overflow Regression & RB-12 Publish-Guard Survivors
+// (`rb12_cert_expiry_publish`, `rb12_quota_inodes_publish`, `rb12_approver_cert_expiry`)
+// ============================================================================
+
+///|
+test "R3 Probe P3 Int64 quota overflow regression & RB-12 publish-guard survivors" {
+  let f = build_verified_r3_fixture("r3_p3_rb12")
+  let pfm_target : ConcreteTarget = {
+    tenant: "pfm",
+    workspace: Some("pfm"),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+  let lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-p3-l",
+    "deliv-p3-l",
+    sha256_hex("pkt-p3-l"),
+    b'\x80',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
+  let lease_b = hex_to_bytes(lease.lease_id_hex).unwrap()
+
+  // 1. Probe P3 Step 1: flush:write with requested_bytes=10L, requested_inodes=1L -> Executed!
+  let a1 = make_canonical_args("p3-step1")
+  let ch1 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-p3",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env1 = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch1,
+      request_id: make_fixed_bytes(16, b'\x81'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(a1),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  assert_true(
+    f.svc.execute_request({
+      connection_id: "conn-p3",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env1,
+      args_cbor: a1,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 10L,
+      requested_inodes: 1L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    is Ok(Executed(_, _, 2L)),
+  )
+  let ws_p3_mid = f.svc.load_workspace("pfm", "pfm").unwrap()
+  assert_eq(ws_p3_mid.used_bytes, 10L)
+  assert_eq(ws_p3_mid.used_inodes, 1L)
+
+  // 2. Probe P3 Step 2 (bytes Int64 max overflow): requested_bytes = 9223372036854775807L -> DENIED `QUOTA_EXCEEDED` (exit 4)!
+  let a2 = make_canonical_args("p3-overflow-bytes")
+  let ch2 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-p3",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env2 = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch2,
+      request_id: make_fixed_bytes(16, b'\x82'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(a2),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.execute_request({
+      connection_id: "conn-p3",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env2,
+      args_cbor: a2,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 9223372036854775807L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 4)
+      assert_eq(d.error_code, "QUOTA_EXCEEDED")
+    }
+    Ok(_) => abort("Probe P3: INT64_MAX requested_bytes MUST be denied")
+  }
+
+  // 3. Probe P3 Step 3 (inodes Int64 max overflow): requested_inodes = 9223372036854775807L -> DENIED `QUOTA_EXCEEDED` (exit 4)!
+  let a3 = make_canonical_args("p3-overflow-inodes")
+  let ch3 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-p3",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env3 = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch3,
+      request_id: make_fixed_bytes(16, b'\x83'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(a3),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  match
+    f.svc.execute_request({
+      connection_id: "conn-p3",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env3,
+      args_cbor: a3,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 9223372036854775807L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 4)
+      assert_eq(d.error_code, "QUOTA_EXCEEDED")
+    }
+    Ok(_) => abort("Probe P3: INT64_MAX requested_inodes MUST be denied")
+  }
+  let ws_p3_after = f.svc.load_workspace("pfm", "pfm").unwrap()
+  assert_eq(ws_p3_after.used_bytes, 10L)
+  assert_eq(ws_p3_after.used_inodes, 1L)
+  assert_eq(ws_p3_after.generation, 2L)
+
+  // 4. Probe P3 inside publish guard (`commit_staged_publication`): INT64_MAX staged -> DENIED `QUOTA_EXCEEDED_AT_PUBLISH`!
+  let a4 = make_canonical_args("p3-publish-overflow")
+  let ch4 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-p3",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let env4 = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch4,
+      request_id: make_fixed_bytes(16, b'\x84'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(a4),
+      expires_utc_s: f.now_s + 30L,
+      lease_id: Some(lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  let staged_ok = f.svc
+    .admit_and_stage_request({
+      connection_id: "conn-p3",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env4,
+      args_cbor: a4,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  let staged_overflow : StagedPublication = {
+    request_body: staged_ok.request_body,
+    cert_sha256_hex: staged_ok.cert_sha256_hex,
+    peer: staged_ok.peer,
+    launch_id: staged_ok.launch_id,
+    args_cbor: staged_ok.args_cbor,
+    intent_digest_hex: staged_ok.intent_digest_hex,
+    approval_body: staged_ok.approval_body,
+    approval_sha256_hex: staged_ok.approval_sha256_hex,
+    requested_bytes: 9223372036854775807L,
+    requested_inodes: 0L,
+    turn_cost: 1,
+    token_cost: 10L,
+    staged_at_utc_s: staged_ok.staged_at_utc_s,
+    staged_at_mono_ms: staged_ok.staged_at_mono_ms,
+  }
+  match
+    f.svc.commit_staged_publication(
+      staged_overflow,
+      f.now_s,
+      f.now_mono,
+      WriteBoundaryFault::NoFault,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 4)
+      assert_eq(d.error_code, "QUOTA_EXCEEDED_AT_PUBLISH")
+    }
+    Ok(_) => abort("Probe P3 publish guard MUST reject INT64_MAX bytes")
+  }
+
+  // 5. Kills `rb12_cert_expiry_publish` AND `rb12_quota_inodes_publish` on a dedicated workspace `pfm/ws-tight`!
+  // Enroll a verified short-lived leaf (`not_after = now_s + 20L`, `tmpfs_inodes = 3L`)!
+  let tight_kp = ed25519_keypair_from_seed(make_test_seed(530)).unwrap()
+  let tight_sid = make_fixed_bytes(16, b'\x85')
+  let tight_quotas : @pki.CapQuotas = {
+    tmpfs_bytes: 1_048_576L,
+    tmpfs_inodes: 3L,
+    ssd_bytes: 4_194_304L,
+    kg_nodes: 10_000L,
+    rag_nodes: 10_000L,
+    lease_ms: 900_000L,
+  }
+  let (tight_der, _) = r1_build_x509_cert(
+    b'\x31',
+    tight_sid,
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    tight_kp.public_key,
+    f.pfm_ca_kp.seed,
+    f.now_s - 60L,
+    f.now_s + 20L, // Expires at now_s + 20L!
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/ws-tight"),
+      session_id: Some(tight_sid),
+      quotas: tight_quotas,
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("ws-tight"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: r3_writer_leaf_pki_caps(),
+        },
+      ],
+    },
+    [],
+  )
+  let tight_cert = f.svc
+    .enroll_verified_cert_chain(
+      [tight_der, f.pfm_ca_der, f.master_der],
+      f.vctx,
+      f.peer,
+      "launch-tight",
+      f.now_s,
+    )
+    .unwrap()
+  let tight_cert_b = hex_to_bytes(tight_cert.cert_sha256_hex).unwrap()
+  let tight_rev = sha256_bytes(str_to_utf8("tight-rev"))
+  let tight_plan = sha256_bytes(str_to_utf8("tight-plan"))
+  assert_true(
+    f.svc.register_workspace({
+      tenant_id: "pfm",
+      workspace_id: "ws-tight",
+      active_holder_id: "tight-holder",
+      holder_epoch: 0L,
+      k15_head_sha256_hex: sha256_hex("tight-head"),
+      active_writer_cert_hex: tight_cert.cert_sha256_hex,
+      active_writer_spki_hex: tight_cert.spki_sha256_hex,
+      signing_delegation_active: true,
+      generation: 1L,
+      target_revision_hex: bytes_to_hex(tight_rev),
+      live_plan_hex: bytes_to_hex(tight_plan),
+      used_bytes: 0L,
+      used_inodes: 0L,
+      effect_count: 0L,
+    })
+    is Ok(_),
+  )
+  let tight_lease = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    tight_cert,
+    tight_kp.seed,
+    "pfm",
+    "ws-tight",
+    "conn-tight-l",
+    "deliv-tight-l",
+    sha256_hex("pkt-tight-l"),
+    b'\x87',
+    f.now_s,
+    f.now_mono,
+  ).unwrap()
+  let tight_lease_b = hex_to_bytes(tight_lease.lease_id_hex).unwrap()
+  let tight_target : ConcreteTarget = {
+    tenant: "pfm",
+    workspace: Some("ws-tight"),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+
+  // 5a. Kills `rb12_quota_inodes_publish`: stage TWO requests each asking for 0 bytes, 2 inodes (ceiling=3);
+  // commit first -> used_inodes=2; commit second -> DENIED `QUOTA_EXCEEDED_AT_PUBLISH` (exit 4)!
+  let ti_a1 = make_canonical_args("tight-inode-1")
+  let ti_a2 = make_canonical_args("tight-inode-2")
+  let ti_ch1 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-tight",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let ti_ch2 = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-tight",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let ti_s1 = f.svc
+    .admit_and_stage_request({
+      connection_id: "conn-tight",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-tight",
+      envelope: sign_req(
+        {
+          instance_id: f.instance_id,
+          cert_der_sha256: tight_cert_b,
+          session_id: tight_sid,
+          connection_challenge: ti_ch1,
+          request_id: make_fixed_bytes(16, b'\x88'),
+          operation: { capability_bit: 8, command_verb: "flush:write" },
+          target: tight_target,
+          args_sha256: sha256_bytes(ti_a1),
+          expires_utc_s: f.now_s + 60L,
+          lease_id: Some(tight_lease_b),
+          approval_sha256: None,
+          share_sha256: None,
+        },
+        tight_kp.seed,
+      ),
+      args_cbor: ti_a1,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 2L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  let ti_s2 = f.svc
+    .admit_and_stage_request({
+      connection_id: "conn-tight",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-tight",
+      envelope: sign_req(
+        {
+          instance_id: f.instance_id,
+          cert_der_sha256: tight_cert_b,
+          session_id: tight_sid,
+          connection_challenge: ti_ch2,
+          request_id: make_fixed_bytes(16, b'\x89'),
+          operation: { capability_bit: 8, command_verb: "flush:write" },
+          target: tight_target,
+          args_sha256: sha256_bytes(ti_a2),
+          expires_utc_s: f.now_s + 60L,
+          lease_id: Some(tight_lease_b),
+          approval_sha256: None,
+          share_sha256: None,
+        },
+        tight_kp.seed,
+      ),
+      args_cbor: ti_a2,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 2L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  assert_true(
+    f.svc.commit_staged_publication(
+      ti_s1,
+      f.now_s,
+      f.now_mono,
+      WriteBoundaryFault::NoFault,
+    )
+    is Ok(Executed(_, _, 2L)),
+  )
+  match
+    f.svc.commit_staged_publication(
+      ti_s2,
+      f.now_s,
+      f.now_mono,
+      WriteBoundaryFault::NoFault,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 4)
+      assert_eq(d.error_code, "QUOTA_EXCEEDED_AT_PUBLISH")
+    }
+    Ok(_) => abort("rb12_quota_inodes_publish: second 2-inode commit must fail")
+  }
+  assert_eq(f.svc.load_workspace("pfm", "ws-tight").unwrap().used_inodes, 2L)
+
+  // 5b. Kills `rb12_cert_expiry_publish`: stage valid request (`req.expires = now_s + 60L`),
+  // commit at `now_s + 25L` (past cert `not_after = now_s + 20L`, STILL before `req.expires`) -> DENIED!
+  let ce_args = make_canonical_args("tight-cert-exp")
+  let ce_ch = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-tight",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let ce_staged = f.svc
+    .admit_and_stage_request({
+      connection_id: "conn-tight",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-tight",
+      envelope: sign_req(
+        {
+          instance_id: f.instance_id,
+          cert_der_sha256: tight_cert_b,
+          session_id: tight_sid,
+          connection_challenge: ce_ch,
+          request_id: make_fixed_bytes(16, b'\x8a'),
+          operation: { capability_bit: 8, command_verb: "flush:write" },
+          target: tight_target,
+          args_sha256: sha256_bytes(ce_args),
+          expires_utc_s: f.now_s + 60L,
+          lease_id: Some(tight_lease_b),
+          approval_sha256: None,
+          share_sha256: None,
+        },
+        tight_kp.seed,
+      ),
+      args_cbor: ce_args,
+      approval_envelope: None,
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  match
+    f.svc.commit_staged_publication(
+      ce_staged,
+      f.now_s + 25L,
+      f.now_mono + 25_000L,
+      WriteBoundaryFault::NoFault,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "CERT_EXPIRED_AT_PUBLISH")
+    }
+    Ok(_) => abort("rb12_cert_expiry_publish: expired requester cert must fail at publish")
+  }
+  r1_assert_ws_unchanged(f.svc, "pfm", "ws-tight", 2L, 1L)
+
+  // 6. Kills `rb12_approver_cert_expiry`: short-lived verified approval leaf (`not_after = now_s + 15L`)
+  // approves `kg:reset` with approval `expires = now_s + 60L`, commit at `now_s + 20L` -> DENIED (`APPROVAL_CERT_EXPIRED`)!
+  let short_appr_kp = ed25519_keypair_from_seed(make_test_seed(531)).unwrap()
+  let (short_appr_der, _) = r1_build_x509_cert(
+    b'\x32',
+    make_fixed_bytes(16, b'\x8b'),
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    short_appr_kp.public_key,
+    f.pfm_ca_kp.seed,
+    f.now_s - 60L,
+    f.now_s + 15L, // Approval cert expires at now_s + 15L!
+    {
+      role: @pki.PkiRole::Approval,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/*"),
+      session_id: None,
+      quotas: r1_default_quotas(),
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: None,
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_PLAN_APPROVE,
+        },
+      ],
+    },
+    [],
+  )
+  let short_appr_cert = f.svc
+    .enroll_verified_cert_chain(
+      [short_appr_der, f.pfm_ca_der, f.master_der],
+      f.vctx,
+      f.peer,
+      "launch-short-appr",
+      f.now_s,
+    )
+    .unwrap()
+  let short_appr_b = hex_to_bytes(short_appr_cert.cert_sha256_hex).unwrap()
+  let ws_pfm_cur = f.svc.load_workspace("pfm", "pfm").unwrap()
+  let op_reset : OperationSpec = { capability_bit: 14, command_verb: "kg:reset" }
+  let reset_args = make_canonical_args("short-appr-reset")
+  let ab = encode_approval_body({
+    instance_id: f.instance_id,
+    approval_id: make_fixed_bytes(16, b'\x8c'),
+    approval_cert_der_sha256: short_appr_b,
+    session_cert_der_sha256: f.codex_cert_bytes,
+    operation: op_reset,
+    target: pfm_target,
+    args_sha256: sha256_bytes(reset_args),
+    reviewed_plan_sha256: hex_to_bytes(ws_pfm_cur.live_plan_hex).unwrap(),
+    target_revision_sha256: hex_to_bytes(ws_pfm_cur.target_revision_hex).unwrap(),
+    expires_utc_s: f.now_s + 60L,
+  }).unwrap()
+  let appr_env = sign_canonical_envelope(
+    DOMAIN_APPROVAL_V1,
+    ab,
+    short_appr_kp.seed,
+  ).unwrap()
+  let ae_ch = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-p3",
+    WIRE_PROFILE_NATIVE_V2,
+    f.now_s,
+    f.now_mono,
+  )
+  let ae_staged = f.svc
+    .admit_and_stage_request({
+      connection_id: "conn-p3",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: sign_req(
+        {
+          instance_id: f.instance_id,
+          cert_der_sha256: f.codex_cert_bytes,
+          session_id: f.codex_session_id,
+          connection_challenge: ae_ch,
+          request_id: make_fixed_bytes(16, b'\x8d'),
+          operation: op_reset,
+          target: pfm_target,
+          args_sha256: sha256_bytes(reset_args),
+          expires_utc_s: f.now_s + 60L,
+          lease_id: Some(lease_b),
+          approval_sha256: Some(sha256_bytes(ab)),
+          share_sha256: None,
+        },
+        f.codex_kp.seed,
+      ),
+      args_cbor: reset_args,
+      approval_envelope: Some(appr_env),
+      now_utc_s: f.now_s,
+      now_mono_ms: f.now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  match
+    f.svc.commit_staged_publication(
+      ae_staged,
+      f.now_s + 20L,
+      f.now_mono + 20_000L,
+      WriteBoundaryFault::NoFault,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "APPROVAL_CERT_EXPIRED")
+    }
+    Ok(_) => abort("rb12_approver_cert_expiry: expired approver cert must fail at publish")
+  }
+  r1_assert_ws_unchanged(f.svc, "pfm", "pfm", 2L, 1L)
 
   f.svc.close()
   cleanup_test_files(f.db_path, f.hw_path)

@@ -39,11 +39,89 @@ test "sha256_bytes and RFC 8032 Ed25519 match canonical vectors across all targe
   assert_true(ed25519_verify_strict(pk1, b"", sig1) is Ok(_))
   // Tampered message rejected
   assert_true(ed25519_verify_strict(pk1, b"x", sig1) is Err(_))
+  // RFC 8032 Section 7.1 Test Vector 2 (1-byte message 0x72)
+  let seed2 = hex_to_bytes_strict(
+    "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+  ).unwrap()
+  let pk2 = ed25519_public_key_from_seed(seed2).unwrap()
+  assert_eq(
+    bytes_to_hex(pk2),
+    "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  )
+  let sig2 = ed25519_sign(seed2, b"\x72").unwrap()
+  assert_eq(
+    bytes_to_hex(sig2),
+    "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
+  )
+  assert_true(ed25519_verify_strict(pk2, b"\x72", sig2) is Ok(_))
+  // RFC 8032 Section 7.1 Test Vector 3 (2-byte message 0xaf82)
+  let seed3 = hex_to_bytes_strict(
+    "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+  ).unwrap()
+  let pk3 = ed25519_public_key_from_seed(seed3).unwrap()
+  assert_eq(
+    bytes_to_hex(pk3),
+    "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+  )
+  let sig3 = ed25519_sign(seed3, b"\xaf\x82").unwrap()
+  assert_eq(
+    bytes_to_hex(sig3),
+    "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
+  )
+  assert_true(ed25519_verify_strict(pk3, b"\xaf\x82", sig3) is Ok(_))
   // Small-order identity public key (y=1, x=0 -> 01 00 ... 00) rejected!
   let small_order = hex_to_bytes_strict(
     "0100000000000000000000000000000000000000000000000000000000000000",
   ).unwrap()
   assert_true(ed25519_validate_public_key(small_order) is Err(_))
+
+  // Kill m24f: malleable signature (R, S + L) satisfies [S+L]B == R + [k]A on-curve
+  // yet MUST be rejected as non-canonical S >= L!
+  let malleable_sig = FixedArray::make(64, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    malleable_sig[i] = sig1[i]
+  }
+  let mut carry = 0
+  for i = 0; i < 32; i = i + 1 {
+    let sum = sig1[32 + i].to_int() + ed25519_l_bytes[i] + carry
+    malleable_sig[32 + i] = (sum & 0xFF).to_byte()
+    carry = sum >> 8
+  }
+  assert_eq(carry, 0)
+  assert_eq(
+    ed25519_verify_strict(pk1, b"", Bytes::from_array(malleable_sig)),
+    Err("non-canonical Ed25519 signature scalar S >= L"),
+  )
+  // Also reject exact S == L
+  let eq_l_sig = FixedArray::make(64, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    eq_l_sig[i] = sig1[i]
+    eq_l_sig[32 + i] = ed25519_l_bytes[i].to_byte()
+  }
+  assert_eq(
+    ed25519_verify_strict(pk1, b"", Bytes::from_array(eq_l_sig)),
+    Err("non-canonical Ed25519 signature scalar S >= L"),
+  )
+
+  // Kill m24g: forged signature with small-order R = identity and S = (k * a) mod L
+  // satisfies cofactorless equation [S]B == R + [k]A yet MUST be rejected as small-order R!
+  let a1 = clamp_scalar(sha512_bytes(seed1))
+  let k_small_r = scalar_reduce64(
+    sha512_bytes(ed_concat_bytes([small_order, pk1, b""])),
+  )
+  let acc = FixedArray::make(64, 0L)
+  for i = 0; i < 32; i = i + 1 {
+    let ki = k_small_r[i].to_int64()
+    for j = 0; j < 32; j = j + 1 {
+      acc[i + j] = acc[i + j] + ki * a1[j].to_int64()
+    }
+  }
+  let s_small_r = mod_l(acc)
+  let small_r_sig = ed_concat_bytes([small_order, s_small_r])
+  assert_eq(
+    ed25519_verify_strict(pk1, b"", small_r_sig),
+    Err("small-order Ed25519 signature point R rejected"),
+  )
 }
 
 ///|
@@ -340,6 +418,83 @@ test "RB-25 whitebox: checked_add_i64/sub_i64 and negative base_gas=-50 rejected
   assert_eq(eff.outcome(), ProtocolOutcome::InvalidTransaction)
   assert_eq(eff.writes().length(), 0)
   assert_true(eff.gas() >= 1L)
+
+  // Kill m25d: checked block gas total near I64_MAX in Coordinator::advance_cursor
+  let keys : Map[String, Bytes] = Map([])
+  keys["alice-k0"] = alice_pk
+  let huge_ctx : PrecheckContext = {
+    chain_id: "selune-test-1",
+    profile_id: "account-v1",
+    verifier_id: "v",
+    parent_root: parent.state_root(),
+    block_height: 10L,
+    active_suites: [{ suite: @ct.CryptoSuite::Ed25519Pure, activation_height: 1L }],
+    registered_keys: keys,
+    max_tx_bytes: 4096,
+    block_gas_cap: I64_MAX,
+  }
+  let g0 = make_account_raw_tx(
+    "huge-0",
+    0,
+    huge_ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "alice-k0",
+    alice_seed,
+    I64_MAX,
+    1L,
+    AccountTx::MutateSlot(
+      key="slot:h0",
+      create_value=Some(b"1"),
+      delete_key=false,
+      expect_absent=false,
+      blind_write=false,
+      undeclared_target=None,
+      gas=I64_MAX - 1L,
+    ),
+    state_dependent_auth=false,
+  )
+  let g1 = make_account_raw_tx(
+    "huge-1",
+    1,
+    huge_ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    "alice",
+    "alice-k0",
+    alice_seed,
+    I64_MAX,
+    1L,
+    AccountTx::MutateSlot(
+      key="slot:h1",
+      create_value=Some(b"2"),
+      delete_key=false,
+      expect_absent=false,
+      blind_write=false,
+      undeclared_target=None,
+      gas=5L,
+    ),
+    state_dependent_auth=false,
+  )
+  let checked_huge = public_precheck_batch([g0, g1], huge_ctx).unwrap()
+  let limits = SchedulerLimits::from_ceiling(
+    @ct.ResourceCeiling::default_v030(),
+    16,
+    65536,
+    16,
+  )
+  let hc = Coordinator::new(
+    259L,
+    AccountProfile::new(),
+    huge_ctx,
+    sha256_bytes(b"m25d"),
+    parent,
+    checked_huge,
+    limits,
+  ).unwrap()
+  assert_true(hc.advance_cursor() is AdvanceOutcome::AdvancedInlineFallback(..))
+  assert_eq(hc.staged_gas(), I64_MAX - 1L)
+  // Adding 5L to I64_MAX - 1L MUST NOT wrap negative; MUST reject with BlockRejectedOverGas!
+  assert_true(hc.advance_cursor() is AdvanceOutcome::BlockRejectedOverGas(slot=1, ..))
 }
 
 ///|

@@ -2,8 +2,10 @@
 /// Atomic and idempotent block publication stage (`SCR-025`, `SCR-032`, `SCR-038`, `RB-26`).
 ///
 /// Accepts ONLY package-abstract `SealedBlock` handles, validates seal authority
-/// and one-time/idempotent consumption via a clean `DurableStorageAdapter` trait,
-/// and exposes ZERO public fault-injection flags on `BlockWriter` (`RB-26`).
+/// and one-time/idempotent consumption via the pluggable `DurableStorageAdapter`
+/// trait (default `InMemoryStorageAdapter` is non-durable; native/production
+/// hosts inject an fsynced adapter), and exposes ZERO public fault-injection
+/// flags on `BlockWriter`.
 
 ///|
 #derive(Eq, Debug)
@@ -133,9 +135,11 @@ impl DurableStorageAdapter for InMemoryStorageAdapter with atomic_commit(
 }
 
 ///|
-/// Durable atomic block writer & publication registry with ZERO fault-injection
-/// flags (`RB-26`). All durable persistence and storage-boundary failure modes
-/// flow strictly through `DurableStorageAdapter`.
+/// In-memory default block writer with pluggable `DurableStorageAdapter`
+/// (native/production hosts inject an fsynced adapter; default
+/// `InMemoryStorageAdapter` is non-durable) (`SCR-025`, `SCR-032`, `SCR-038`, `RB-26`).
+/// Zero public fault-injection flags; all storage-boundary failure modes flow
+/// strictly through `DurableStorageAdapter`.
 pub struct BlockWriter {
   priv adapter : &DurableStorageAdapter
   priv cancelled_seals : Map[String, Bool]
@@ -147,7 +151,9 @@ fn seal_registry_key(coordinator_id : Int64, seal_id : Int64) -> String {
 }
 
 ///|
-/// Creates a `BlockWriter` backed by the clean in-memory adapter.
+/// Creates a `BlockWriter` backed by the non-durable in-memory default adapter
+/// (`InMemoryStorageAdapter`). Native/production hosts must inject an fsynced
+/// `DurableStorageAdapter` via `BlockWriter::with_adapter`.
 pub fn BlockWriter::new(genesis_store : StateStore) -> BlockWriter {
   {
     adapter: InMemoryStorageAdapter::new(genesis_store),

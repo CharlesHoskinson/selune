@@ -57,10 +57,10 @@ test "blackbox: cross-target deterministic digests and end-to-end vocabulary pip
   )
   assert_eq(
     bound.binding_digest.to_hex(),
-    "297dd36e59edd83b555565d12a9218be7adc9e15a5caae04c933dff7fc02870b",
+    "147629fc57f3daa50265763c13154a47eba437bc3ba07c8cd28ace9eaaba27b8",
   )
   assert_eq(
     ears.binding.artifact_revision_digest.to_hex(),
-    "e8f9fd9aaf233a2e422c6b473f18ce11d91ee9fbce626c3f4645ee99ddfb44aa",
+    "a38ab30587bb07f43976c8b9704b85e7713dcde51b5a086764a0d2249b0e6d8f",
   )
 }

@@ -1698,11 +1698,6 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       },
     ],
   }
-  let verifier_policy : VerifierProofPolicy = {
-    required_prelude: @ct.ProofPrelude::MachineInt,
-    expected_candidate_digest: "cand-v030",
-    expected_goal_ids: ["g_sim_1", "g_priv_1"],
-  }
   let func_ev : FunctionalEvidence = {
     evidence_id: "trace-ev-1",
     trace_digest: sha256_utf8("trace-ok"),
@@ -1732,21 +1727,49 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     "env.regraded.admissible",
   )
 
-  let crypto_ev_emul : CryptographicProofEvidence = {
-    proof_id: "uc-proof-1",
-    assumptions: claim_assumptions,
-    bound: claim_bound,
-    simulator_id: Some(sim.simulator_id),
-    privacy_premise: None,
-    receipt: Some(strict_receipt),
-  }
-  let crypto_ev_priv_regraded : CryptographicProofEvidence = {
-    ..crypto_ev_emul,
-    privacy_premise: Some(regraded_premise),
-  }
-  let crypto_ev_priv_closure : CryptographicProofEvidence = {
-    ..crypto_ev_emul,
-    privacy_premise: Some(closure_premise),
+  // Helper to construct verifier-owned statement digest, goal contracts, policy, and matching evidence
+  let make_bound_proof = fn(
+    claim_stub : ReplacementClaim,
+    eval_ctxs : Array[String],
+    priv_opt : IdealPrivacyPremise?,
+  ) -> (VerifierProofPolicy, CryptographicProofEvidence) {
+    let stmt_d = canonical_claim_statement_digest(
+      claim_stub,
+      eval_ctxs,
+      obs_policy_digest.to_hex(),
+    )
+    let c_sim = compute_goal_contract_digest(
+      stmt_d,
+      "g_sim_1",
+      "sim_emulation",
+      "forall env. indist(real, sim(ideal))",
+    )
+    let c_priv = compute_goal_contract_digest(
+      stmt_d,
+      "g_priv_1",
+      "priv_transfer",
+      "forall env. ideal_priv(regrade(env)) -> real_priv(env)",
+    )
+    let gcs = [("g_sim_1", c_sim), ("g_priv_1", c_priv)]
+    let pol : VerifierProofPolicy = {
+      required_prelude: @ct.ProofPrelude::MachineInt,
+      expected_candidate_digest: "cand-v030",
+      expected_whyml_digest: "whyml-digest-1",
+      expected_statement_digest: stmt_d,
+      expected_goal_ids: ["g_sim_1", "g_priv_1"],
+      expected_goal_contracts: gcs,
+    }
+    let ev : CryptographicProofEvidence = {
+      proof_id: "uc-proof-1",
+      statement_digest: stmt_d,
+      assumptions: claim_assumptions,
+      bound: claim_bound,
+      simulator_id: Some(sim.simulator_id),
+      privacy_premise: priv_opt,
+      goal_contracts: gcs,
+      receipt: Some(strict_receipt),
+    }
+    (pol, ev)
   }
 
   // 1. Replacement agrees in base context yet fails in admitted distinguishing context -> REJECTED!
@@ -1791,7 +1814,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       interp_digest,
       obs_policy_digest,
       base_ctx,
-      [equivalent_ctx], // ctx.replay_probe was declared but NOT evaluated!
+      [equivalent_ctx],
       laws,
     ) {
     ClaimRejected(IncompleteContextCoverage(_)) => ()
@@ -1833,14 +1856,23 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     _ => fail("expected StaleEvidenceRecheckRequired after law change")
   }
 
-  // 4. RB-27 + SOL-V030-03 Negative Tests:
-  let emul_base : ReplacementClaim = {
+  // 4. RB-27 + SOL-V030-03 Negative & Positive Tests:
+  let emul_stub : ReplacementClaim = {
     ..good_replace_claim,
     claim_id: "claim.emul.1",
     claim_kind: SecureEmulation,
     assumptions: claim_assumptions,
     bound: claim_bound,
     simulator: Some(sim),
+    crypto_evidence: None,
+  }
+  let (verifier_policy, crypto_ev_emul) = make_bound_proof(
+    emul_stub,
+    ctx_ids_honest,
+    None,
+  )
+  let emul_base : ReplacementClaim = {
+    ..emul_stub,
     crypto_evidence: Some(crypto_ev_emul),
   }
 
@@ -1999,7 +2031,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
   }
   assert_true(emul_base.digest() != emul_diff_func.digest())
 
-  // 4f. Valid SecureEmulation with strict verifier policy passes!
+  // 4f. Valid SecureEmulation with strict verifier statement & goal-contract policy passes!
   match
     verify_replacement_claim(
       emul_base,
@@ -2021,7 +2053,6 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     claim_id: "claim.priv.missing",
     claim_kind: PrivacyTransfer,
     ideal_privacy: Missing,
-    crypto_evidence: Some(crypto_ev_priv_regraded),
   }
   match
     verify_replacement_claim(
@@ -2058,11 +2089,20 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
   }
 
   // 6. PrivacyTransfer succeeds with fixed simulator + bound regraded ideal privacy OR closure proof!
-  let priv_ok_regraded : ReplacementClaim = {
+  let priv_regraded_stub : ReplacementClaim = {
     ..priv_missing_premise,
     claim_id: "claim.priv.ok.regraded",
     ideal_privacy: regraded_premise,
-    crypto_evidence: Some(crypto_ev_priv_regraded),
+    crypto_evidence: None,
+  }
+  let (pol_regraded, ev_regraded) = make_bound_proof(
+    priv_regraded_stub,
+    ctx_ids_honest,
+    Some(regraded_premise),
+  )
+  let priv_ok_regraded : ReplacementClaim = {
+    ..priv_regraded_stub,
+    crypto_evidence: Some(ev_regraded),
   }
   match
     verify_replacement_claim(
@@ -2073,16 +2113,26 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       base_ctx,
       [equivalent_ctx],
       laws,
-      proof_policy=Some(verifier_policy),
+      proof_policy=Some(pol_regraded),
     ) {
     ClaimAccepted(d) => assert_eq(d, priv_ok_regraded.digest())
     _ => fail("expected ClaimAccepted for PrivacyTransfer with regraded ideal privacy")
   }
-  let priv_ok_closure : ReplacementClaim = {
+
+  let priv_closure_stub : ReplacementClaim = {
     ..priv_missing_premise,
     claim_id: "claim.priv.ok.closure",
     ideal_privacy: closure_premise,
-    crypto_evidence: Some(crypto_ev_priv_closure),
+    crypto_evidence: None,
+  }
+  let (pol_closure, ev_closure) = make_bound_proof(
+    priv_closure_stub,
+    ctx_ids_honest,
+    Some(closure_premise),
+  )
+  let priv_ok_closure : ReplacementClaim = {
+    ..priv_closure_stub,
+    crypto_evidence: Some(ev_closure),
   }
   match
     verify_replacement_claim(
@@ -2093,7 +2143,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       base_ctx,
       [equivalent_ctx],
       laws,
-      proof_policy=Some(verifier_policy),
+      proof_policy=Some(pol_closure),
     ) {
     ClaimAccepted(d) => assert_eq(d, priv_ok_closure.digest())
     _ => fail("expected ClaimAccepted for PrivacyTransfer with closure condition")
@@ -2664,7 +2714,7 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
   let ctx = AdmittedContext::new("ctx.1", "e", [], fn(_s) { d_m1 })
   let idig = sha256_utf8("i")
   let odig = sha256_utf8("o")
-  let claim_bad_rcpt : ReplacementClaim = {
+  let claim_bad_rcpt_stub : ReplacementClaim = {
     claim_id: "c-bad-rcpt",
     claim_kind: SecureEmulation,
     interpretation_id: "i",
@@ -2688,19 +2738,34 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
     }),
     ideal_privacy: Missing,
     functional_evidence: None,
+    crypto_evidence: None,
+  }
+  let stmt_bad_rcpt = canonical_claim_statement_digest(
+    claim_bad_rcpt_stub,
+    ["ctx.1"],
+    odig.to_hex(),
+  )
+  let cd_g1 = compute_goal_contract_digest(stmt_bad_rcpt, "g1", "sym", "c")
+  let claim_bad_rcpt : ReplacementClaim = {
+    ..claim_bad_rcpt_stub,
     crypto_evidence: Some({
       proof_id: "p1",
+      statement_digest: stmt_bad_rcpt,
       assumptions: ["a"],
       bound: ExactEquivalence,
       simulator_id: Some("sim1"),
       privacy_premise: None,
+      goal_contracts: [("g1", cd_g1)],
       receipt: Some(bad_rcpt),
     }),
   }
   let pol : VerifierProofPolicy = {
     required_prelude: @ct.ProofPrelude::MachineInt,
     expected_candidate_digest: "c",
+    expected_whyml_digest: "w",
+    expected_statement_digest: stmt_bad_rcpt,
     expected_goal_ids: ["g1"],
+    expected_goal_contracts: [("g1", cd_g1)],
   }
   match
     verify_replacement_claim(
@@ -2715,5 +2780,580 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
     ) {
     ClaimRejected(InvalidProofReceipt(_)) => ()
     _ => fail("expected InvalidProofReceipt for empty-goal ProofReceipt")
+  }
+}
+
+///|
+test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digests, whyml pin, and extra unproved sibling goal rejection" {
+  let interp_id = "interp.r2.v1"
+  let interp_d = sha256_utf8("interp-r2")
+  let obs_d = sha256_utf8("obs-r2")
+  let laws = ["law.frame"]
+  let ctx_ok = AdmittedContext::new("ctx.r2", "env.r2", laws, fn(_s) {
+    { label: "r2", histories: [{ trajectory: ["ok"], weight: 1L }] }
+  })
+  let sim : SimulatorRelation = {
+    simulator_id: "sim.r2",
+    resource_boundary: "rb.r2",
+    adversary_interface: "adv.r2",
+    ideal_interface: "ideal.r2",
+    regraded_observer_class: "env.regraded",
+    world0_simulator_id: "sim.r2",
+    world1_simulator_id: "sim.r2",
+    established: true,
+  }
+  let rcpt : @ct.ProofReceipt = {
+    package_name: "hoskinson/agentic_protocol_vocab",
+    target: @ct.TargetArch::Native,
+    prelude: @ct.ProofPrelude::MachineInt,
+    toolchain_version: "0.1.20261126",
+    solver_version: "z3-5.3.3",
+    whyml_digest: "whyml-r2-pinned",
+    candidate_digest: "cand-r2",
+    dependencies: [],
+    goals: [
+      {
+        symbol: "thm_emul",
+        goal_id: "g_emul",
+        source_span: "r2.mbt:10",
+        verdict: @ct.ProofGoalVerdict::Proved,
+        assumptions: [],
+      },
+    ],
+  }
+  let base_stub : ReplacementClaim = {
+    claim_id: "claim.r2.emul",
+    claim_kind: SecureEmulation,
+    interpretation_id: interp_id,
+    interpretation_digest: interp_d,
+    observation_policy_id: "obs.r2",
+    observation_policy_digest: obs_d,
+    admitted_context_ids: ["ctx.r2"],
+    composition_laws: laws,
+    context_law_digest: compute_context_law_digest(["ctx.r2"], laws),
+    assumptions: ["IND-CCA2"],
+    bound: StatisticalBound(1L, 1000L),
+    simulator: Some(sim),
+    ideal_privacy: Missing,
+    functional_evidence: None,
+    crypto_evidence: None,
+  }
+  let stmt_d = canonical_claim_statement_digest(
+    base_stub,
+    ["ctx.r2"],
+    obs_d.to_hex(),
+  )
+  assert_true(is_valid_sha256_hex(stmt_d))
+  let cd_emul = compute_goal_contract_digest(
+    stmt_d,
+    "g_emul",
+    "thm_emul",
+    "emul(real, sim(ideal)) <= 1/1000",
+  )
+  let pol : VerifierProofPolicy = {
+    required_prelude: @ct.ProofPrelude::MachineInt,
+    expected_candidate_digest: "cand-r2",
+    expected_whyml_digest: "whyml-r2-pinned",
+    expected_statement_digest: stmt_d,
+    expected_goal_ids: ["g_emul"],
+    expected_goal_contracts: [("g_emul", cd_emul)],
+  }
+  let ev_ok : CryptographicProofEvidence = {
+    proof_id: "pf.r2",
+    statement_digest: stmt_d,
+    assumptions: ["IND-CCA2"],
+    bound: StatisticalBound(1L, 1000L),
+    simulator_id: Some("sim.r2"),
+    privacy_premise: None,
+    goal_contracts: [("g_emul", cd_emul)],
+    receipt: Some(rcpt),
+  }
+  let claim_ok : ReplacementClaim = { ..base_stub, crypto_evidence: Some(ev_ok) }
+  match
+    verify_replacement_claim(
+      claim_ok,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimAccepted(_) => ()
+    _ => fail("expected ClaimAccepted for verifier-pinned statement & goal contracts")
+  }
+
+  // (a) Claim bound differs from verifier-pinned expected_statement_digest EVEN WITH matching goal labels & matching evidence metadata -> REJECTED!
+  let weaker_bound = StatisticalBound(1L, 10L)
+  let claim_swapped_bound : ReplacementClaim = {
+    ..claim_ok,
+    bound: weaker_bound,
+    crypto_evidence: Some({ ..ev_ok, bound: weaker_bound }),
+  }
+  match
+    verify_replacement_claim(
+      claim_swapped_bound,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimRejected(StatementBindingMismatch(_)) => ()
+    _ => fail("expected StatementBindingMismatch when claim bound differs from verifier-pinned statement digest")
+  }
+
+  // (b) Proof evidence goal contract digest differs from verifier-pinned expected_goal_contracts -> REJECTED!
+  let wrong_cd = compute_goal_contract_digest(
+    stmt_d,
+    "g_emul",
+    "thm_emul",
+    "trivial_true",
+  )
+  let claim_wrong_contract : ReplacementClaim = {
+    ..claim_ok,
+    crypto_evidence: Some({ ..ev_ok, goal_contracts: [("g_emul", wrong_cd)] }),
+  }
+  match
+    verify_replacement_claim(
+      claim_wrong_contract,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimRejected(GoalContractMismatch("g_emul", _, _)) => ()
+    _ => fail("expected GoalContractMismatch when goal contract digest differs")
+  }
+
+  // (c) Receipt with mismatched whyml_digest -> REJECTED!
+  let claim_bad_whyml : ReplacementClaim = {
+    ..claim_ok,
+    crypto_evidence: Some({
+      ..ev_ok,
+      receipt: Some({ ..rcpt, whyml_digest: "whyml-other" }),
+    }),
+  }
+  match
+    verify_replacement_claim(
+      claim_bad_whyml,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimRejected(InvalidProofReceipt(_)) => ()
+    _ => fail("expected InvalidProofReceipt when whyml_digest disagrees with policy")
+  }
+
+  // (d) Kill Fable's surviving mutant m27-5-verdict: receipt has ALL expected goals Proved,
+  //     PLUS an extra sibling goal with verdict Unknown / Disproved -> MUST BE REJECTED!
+  let rcpt_unknown_sibling : @ct.ProofReceipt = {
+    ..rcpt,
+    goals: rcpt.goals +
+    [
+      {
+        symbol: "helper_lemma",
+        goal_id: "g_extra_sibling",
+        source_span: "r2.mbt:99",
+        verdict: @ct.ProofGoalVerdict::Unknown,
+        assumptions: [],
+      },
+    ],
+  }
+  let claim_unknown_sibling : ReplacementClaim = {
+    ..claim_ok,
+    crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_unknown_sibling) }),
+  }
+  match
+    verify_replacement_claim(
+      claim_unknown_sibling,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimRejected(InvalidProofReceipt(_)) => ()
+    _ => fail("expected InvalidProofReceipt for extra sibling goal with verdict Unknown (m27-5)")
+  }
+  let rcpt_disproved_sibling : @ct.ProofReceipt = {
+    ..rcpt,
+    goals: rcpt.goals +
+    [
+      {
+        symbol: "helper_lemma",
+        goal_id: "g_extra_sibling",
+        source_span: "r2.mbt:99",
+        verdict: @ct.ProofGoalVerdict::Disproved,
+        assumptions: [],
+      },
+    ],
+  }
+  let claim_disproved_sibling : ReplacementClaim = {
+    ..claim_ok,
+    crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_disproved_sibling) }),
+  }
+  match
+    verify_replacement_claim(
+      claim_disproved_sibling,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol),
+    ) {
+    ClaimRejected(InvalidProofReceipt(_)) => ()
+    _ => fail("expected InvalidProofReceipt for extra sibling goal with verdict Disproved (m27-5)")
+  }
+}
+
+///|
+test "R2 RB-29 Part A & B: PrimitiveKind/ceiling/clause_id digest coverage, ProjectionContext digest enforcement, and recipient/direction/branching uninformed-branch rejection" {
+  // Part A.1: Fable's exact RB-29 A repro — changing pilot_bind_finish.kind Consume -> AuthorizedRetire with SAME revision string!
+  let sess = pilot_signing_session()
+  let (prof, reg, checked, ctx) = pilot_signing_projection_context()
+  let b0 = compute_revision_binding(sess, ctx)
+  let reg2 = PrimitiveRegistry::new(reg.revision)
+  reg.primitives.each(fn(_k, v) {
+    if v.id == "pilot_bind_finish" {
+      reg2.register({ ..v, kind: AuthorizedRetire })
+    } else {
+      reg2.register(v)
+    }
+  })
+  assert_true(reg2.digest() != reg.digest())
+  let term = Seq(
+    Step("pilot_reserve_publish", ["pilot_slot"]),
+    Step("pilot_bind_finish", []),
+  )
+  let checked2 = elaborate("pilot-threshold-signing", term, prof, reg2)
+  assert_true(checked2.description_digest != checked.description_digest)
+  let ctx2 = ProjectionContext::from_checked(checked2, prof, reg2)
+  let b2 = compute_revision_binding(sess, ctx2)
+  assert_true(b2.artifact_revision_digest != b0.artifact_revision_digest)
+
+  // Part A.2: ProjectionContext::from_checked MUST reject mismatched registry or profile even with SAME revision string!
+  let mismatched_reg_rejected = try {
+    let _ = ProjectionContext::from_checked(checked, prof, reg2)
+    false
+  } catch {
+    RevisionBindingMismatch(_) => true
+    _ => false
+  }
+  assert_true(mismatched_reg_rejected)
+
+  // Part A.3: Changing profile ceiling OR conversion clause_id MUST change ProtocolProfile::digest and be rejected by from_checked!
+  let prof_ceiling = ProtocolProfile::new(
+    prof.profile_id,
+    prof.revision,
+    prof.allowed_primitives,
+    [],
+    [],
+    ceiling={ ..@ct.ResourceCeiling::default_v030(), max_depth: 3 },
+  )
+  assert_true(prof_ceiling.digest() != prof.digest())
+  let mismatched_prof_rejected = try {
+    let _ = ProjectionContext::from_checked(checked, prof_ceiling, reg)
+    false
+  } catch {
+    RevisionBindingMismatch(_) => true
+    _ => false
+  }
+  assert_true(mismatched_prof_rejected)
+
+  let p_a : Port = {
+    wire: Ciphertext,
+    suite: @ct.CryptoSuite::Sha256,
+    domain: "d",
+    role: "r1",
+    context: "c1",
+    use_policy: Copyable,
+    authority_id: None,
+  }
+  let p_b : Port = { ..p_a, role: "r2" }
+  let prof_conv_a = ProtocolProfile::new(
+    "p-conv",
+    "r1",
+    [],
+    [{ id: "c1", clause_id: "clause.A", from: p_a, to: p_b }],
+    [],
+  )
+  let prof_conv_b = ProtocolProfile::new(
+    "p-conv",
+    "r1",
+    [],
+    [{ id: "c1", clause_id: "clause.B", from: p_a, to: p_b }],
+    [],
+  )
+  assert_true(prof_conv_a.digest() != prof_conv_b.digest())
+
+  // Kill mutants m29-3/4/5 directly in wbtest: mutating each of checked_desc, profile_digest, registry_digest MUST change artifact_revision_digest!
+  let b_mut_checked = compute_revision_binding(sess, {
+    ..ctx,
+    checked_description_digest: sha256_utf8("mut-checked"),
+  })
+  let b_mut_prof = compute_revision_binding(sess, {
+    ..ctx,
+    profile_digest: sha256_utf8("mut-prof"),
+  })
+  let b_mut_reg = compute_revision_binding(sess, {
+    ..ctx,
+    registry_digest: sha256_utf8("mut-reg"),
+  })
+  assert_true(b_mut_checked.artifact_revision_digest != b0.artifact_revision_digest)
+  assert_true(b_mut_prof.artifact_revision_digest != b0.artifact_revision_digest)
+  assert_true(b_mut_reg.artifact_revision_digest != b0.artifact_revision_digest)
+
+  // Part B: Fable's exact probe RB-29 recipients tests!
+  let mk_t = fn(
+    clause : String,
+    from_s : String,
+    to_s : String,
+    actor : String,
+    rcpts : Array[String],
+    ev : String,
+  ) -> GlobalTransition {
+    {
+      clause_id: clause,
+      from_state: from_s,
+      to_state: to_s,
+      actor_role: actor,
+      recipient_roles: rcpts,
+      event_name: ev,
+      guard_id: "gT",
+      allowed_effects: [],
+      requirement_text: clause,
+      crosses_boundary: true,
+    }
+  }
+  let g_true : GuardDecl = {
+    guard_id: "gT",
+    clause_id: "g",
+    predicate_expr: "true",
+    description: "",
+  }
+
+  // B.1: uninformed `si` sends `x` to `au` on branch a vs `co` on branch b -> REJECTED!
+  let sess_diff_rcpt : BoundedSession = {
+    session_id: "rb29-diff-rcpt",
+    profile_id: "p",
+    profile_revision: "r1",
+    registry_revision: "reg1",
+    roles: ["co", "si", "au"],
+    initial_state: "s0",
+    terminal_states: ["done"],
+    guards: [g_true],
+    transitions: [
+      mk_t("b1", "s0", "a1", "co", ["au"], "pick_a"),
+      mk_t("b2", "s0", "b1", "co", ["au"], "pick_b"),
+      mk_t("xa", "a1", "done", "si", ["au"], "x"),
+      mk_t("xb", "b1", "done", "si", ["co"], "x"),
+    ],
+    max_steps: 8,
+  }
+  let diff_rcpt_rejected = try {
+    let _ = project_roles(sess_diff_rcpt)
+    false
+  } catch {
+    UninformedBranch("si", "s0", _, _) => true
+    _ => false
+  }
+  assert_true(diff_rcpt_rejected)
+
+  // B.2: uninformed `si` does Local `x` on branch a vs Send(["au"]) `x` on branch b -> REJECTED!
+  let sess_local_vs_send : BoundedSession = {
+    ..sess_diff_rcpt,
+    session_id: "rb29-local-vs-send",
+    transitions: [
+      mk_t("b1", "s0", "a1", "co", ["au"], "pick_a"),
+      mk_t("b2", "s0", "b1", "co", ["au"], "pick_b"),
+      mk_t("xa", "a1", "done", "si", [], "x"),
+      mk_t("xb", "b1", "done", "si", ["au"], "x"),
+    ],
+  }
+  let local_vs_send_rejected = try {
+    let _ = project_roles(sess_local_vs_send)
+    false
+  } catch {
+    UninformedBranch("si", "s0", _, _) => true
+    _ => false
+  }
+  assert_true(local_vs_send_rejected)
+
+  // B.3: Branching-time check (P29.2e): `si` chooses `y|z` after `x` on branch a vs `x` fixing `y` or `z` on branch b -> REJECTED!
+  let sess_branching : BoundedSession = {
+    ..sess_diff_rcpt,
+    session_id: "rb29-branching-time",
+    transitions: [
+      mk_t("b1", "s0", "a1", "co", ["au"], "pick_a"),
+      mk_t("b2", "s0", "b1", "co", ["au"], "pick_b"),
+      mk_t("xa", "a1", "a2", "si", [], "x"),
+      mk_t("ya", "a2", "done", "si", [], "y"),
+      mk_t("za", "a2", "done", "si", [], "z"),
+      mk_t("xb1", "b1", "b2y", "si", [], "x"),
+      mk_t("yb", "b2y", "done", "si", [], "y"),
+      mk_t("xb2", "b1", "b2z", "si", [], "x"),
+      mk_t("zb", "b2z", "done", "si", [], "z"),
+    ],
+  }
+  let branching_rejected = try {
+    let _ = project_roles(sess_branching)
+    false
+  } catch {
+    UninformedBranch("si", "s0", _, _) => true
+    _ => false
+  }
+  assert_true(branching_rejected)
+}
+
+///|
+test "R2 RB-28 new defects 1-3: non-NonceRes fail-closed, case-insensitive nonce hex collision, forbidden ReserveNonce parallel rule" {
+  let (profile, reg) = build_seal_profile()
+
+  // Defect 1: ReserveNonce slot bound to StateKeyRes MUST fail closed (never admit silently)!
+  let prov_mismatch = EffectProvider::new("prov-d1", [
+    ("notnonce", StateKeyRes("policy.v1")),
+  ])
+  let type_mismatch_rejected = try {
+    let _ = prov_mismatch.admit_protocol(
+      "job-non-nonce",
+      Step("seal", ["notnonce"]),
+      profile,
+      reg,
+    )
+    false
+  } catch {
+    EffectResourceTypeMismatch("notnonce", ReserveNonce, StateKeyRes("policy.v1")) =>
+      true
+    _ => false
+  }
+  assert_true(type_mismatch_rejected)
+
+  // Defect 2: Uppercase vs lowercase hex for the SAME physical nonce bytes MUST collide in Tensor AND sequentially!
+  let n_lower : @ct.NonceIdentity = {
+    key_id: "k-case",
+    key_epoch: 1L,
+    nonce_hex: "aa0102030405060708090a0b",
+  }
+  let n_upper : @ct.NonceIdentity = {
+    key_id: "k-case",
+    key_epoch: 1L,
+    nonce_hex: "AA0102030405060708090A0B",
+  }
+  assert_eq(nonce_identity_key(n_lower), nonce_identity_key(n_upper))
+  let prov_case = EffectProvider::new("prov-d2", [
+    ("a_low", NonceRes(n_lower)),
+    ("a_up", NonceRes(n_upper)),
+  ])
+  let tensor_case_rejected = try {
+    let _ = prov_case.admit_protocol(
+      "par-case",
+      Tensor(Step("seal", ["a_low"]), Step("seal", ["a_up"])),
+      profile,
+      reg,
+    )
+    false
+  } catch {
+    ConflictingEffects("a_low", "a_up", _) => true
+    DuplicateOneUseAuthority(_) => true
+    _ => false
+  }
+  assert_true(tensor_case_rejected)
+  // First admission succeeds and reserves canonical lowercase key; second admission with uppercase alias MUST fail!
+  let _ = prov_case.admit_protocol("seq-low", Step("seal", ["a_low"]), profile, reg)
+  assert_true(prov_case.is_nonce_reserved(n_upper))
+  let seq_case_rejected = try {
+    let _ = prov_case.admit_protocol("seq-up", Step("seal", ["a_up"]), profile, reg)
+    false
+  } catch {
+    NonceAlreadyReserved(_) => true
+    _ => false
+  }
+  assert_true(seq_case_rejected)
+
+  // Defect 3: ProtocolProfile::new MUST reject any rule allowing parallel ReserveNonce on the same resource!
+  let bad_rule_rejected = try {
+    let _ = ProtocolProfile::new(
+      "prof-bad-nonce-law",
+      "r1",
+      ["seal"],
+      [],
+      [
+        {
+          law_id: "law.illegal_double_nonce",
+          left_kind: ReserveNonce,
+          right_kind: ReserveNonce,
+          allow_same_resource: true,
+        },
+      ],
+    )
+    false
+  } catch {
+    ForbiddenParallelRule("law.illegal_double_nonce") => true
+    _ => false
+  }
+  assert_true(bad_rule_rejected)
+}
+
+///|
+test "R2 Note 10 overflow mutant killers: 2^62 cross-product MarginalDifference and same-horizon sum overflow" {
+  // Kills m10-obs-overflow: 4 * 2^62 == 0 and 8 * 2^62 == 0 in 64-bit wraparound arithmetic!
+  let t : Int64 = 4611686018427387904L // 2^62
+  let a : HistoryDistribution = {
+    label: "A",
+    histories: [
+      { trajectory: ["x"], weight: 4L },
+      { trajectory: ["y"], weight: t - 4L },
+    ],
+  }
+  let b : HistoryDistribution = {
+    label: "B",
+    histories: [
+      { trajectory: ["x"], weight: 8L },
+      { trajectory: ["y"], weight: t - 8L },
+    ],
+  }
+  assert_false(marginals_equal(a, b))
+  match compare_history_distributions(a, b) {
+    MarginalDifference(0, "x", 4L, ta, 8L, tb) => {
+      assert_eq(ta, t)
+      assert_eq(tb, t)
+    }
+    _ => fail("expected MarginalDifference on 2^62 cross-product overflow control")
+  }
+
+  // Kills m10-obs-sum-guard: SAME horizon (1) on both sides so InvalidDistribution MUST come from sum-overflow guard!
+  let sum_ovf : HistoryDistribution = {
+    label: "sum-ovf-h1",
+    histories: [
+      { trajectory: ["x"], weight: 6000000000000000000L },
+      { trajectory: ["y"], weight: 6000000000000000000L },
+    ],
+  }
+  let peer_h1 : HistoryDistribution = {
+    label: "peer-h1",
+    histories: [
+      { trajectory: ["x"], weight: 1L },
+      { trajectory: ["y"], weight: 1L },
+    ],
+  }
+  assert_false(marginals_equal(sum_ovf, peer_h1))
+  match compare_history_distributions(sum_ovf, peer_h1) {
+    InvalidDistribution(msg) => assert_true(msg.contains("overflow"))
+    _ => fail("expected InvalidDistribution(overflow) on same-horizon 6e18+6e18 sum overflow")
   }
 }

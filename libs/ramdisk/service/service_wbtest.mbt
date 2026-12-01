@@ -40,6 +40,232 @@ fn default_test_limits() -> @contracts.TenantLimits {
 }
 
 ///|
+/// Whitebox-test-only fixture helper for legacy DMT unit tests (removed from production `service.mbt`, `RB-01`).
+fn DreamscapeService::enroll_cert(
+  self : DreamscapeService,
+  cert : EnrolledCert,
+) -> Result[Unit, ServiceDenial] {
+  if cert.public_key.length() != 32 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "INVALID_PUBLIC_KEY",
+        "enrolled Ed25519 public key must be 32 bytes",
+      ),
+    )
+  }
+  if (cert.scope.capability_mask & @contracts.CAP_ALL_KNOWN_MASK.lnot()) != 0UL {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "UNKNOWN_CAPABILITY_BIT",
+        "certificate contains unknown capability bits",
+      ),
+    )
+  }
+  if cert.issuer_ca_sha256_hex.length() > 0 {
+    match self.lookup_cert(cert.issuer_ca_sha256_hex) {
+      Some(parent) =>
+        if self.is_cert_or_chain_revoked(parent) {
+          return Err(
+            make_denial(
+              @contracts.DenialCode::AuthorizationDenied,
+              "ISSUER_CA_REVOKED",
+              "issuing CA is revoked",
+            ),
+          )
+        }
+      None =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "ISSUER_CA_NOT_ENROLLED",
+            "non-root certificate issuer CA must be enrolled first",
+          ),
+        )
+    }
+  }
+  match self.insert_enrolled_cert_tx(cert) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if cert.scope.role == @contracts.CertRole::SessionLeaf &&
+    !cert.is_approval_leaf &&
+    cert.session_id_hex.length() > 0 {
+    let ws = extract_workspace_from_namespace(cert.scope.namespace_prefix)
+    match
+      self.ensure_session_row(
+        cert.session_id_hex,
+        cert.scope.tenant_id,
+        ws,
+        cert.launch_id,
+      ) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Whitebox-test-only fixture helper for legacy DMT unit tests (removed from production `service.mbt`, `RB-13`).
+fn DreamscapeService::issue_recall_lease(
+  self : DreamscapeService,
+  cert_sha256_hex : String,
+  peer : PeerCredentials,
+  launch_id : String,
+  workspace_id : String,
+  packet_digest_hex : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+) -> Result[FreshnessLeaseRecord, ServiceDenial] {
+  match self.check_authority_available(now_utc_s) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let cert = match self.lookup_cert(cert_sha256_hex) {
+    Some(c) => c
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "CERT_UNKNOWN",
+          "certificate not enrolled",
+        ),
+      )
+  }
+  if cert.scope.role != @contracts.CertRole::SessionLeaf || cert.is_approval_leaf {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_ROLE_INVALID",
+        "only session leaves can obtain freshness leases",
+      ),
+    )
+  }
+  if cert.bound_uid != peer.uid || cert.bound_gid != peer.gid {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "PEER_CREDENTIAL_MISMATCH",
+        "SO_PEERCRED mismatch on recall lease issuance",
+      ),
+    )
+  }
+  if cert.launch_id != launch_id {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "LAUNCH_MISMATCH",
+        "launch identity mismatch on recall lease issuance",
+      ),
+    )
+  }
+  let target : ConcreteTarget = {
+    tenant: cert.scope.tenant_id,
+    workspace: Some(workspace_id),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+  match validate_concrete_target(target) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let chain = match
+    self.verify_chain_revocation_and_freshness(
+      cert,
+      now_utc_s,
+      "CREDENTIAL_REVOKED",
+    ) {
+    Ok(c) => c
+    Err(e) => return Err(e)
+  }
+  match
+    self.authorize_chain_for_target_op(
+      chain,
+      target,
+      { capability_bit: 0, command_verb: "context:recall" },
+      "SCOPE_DENIED",
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let now_utc_ms = now_utc_s * 1000L
+  if now_utc_ms < cert.scope.not_before_ms ||
+    now_utc_ms >= cert.scope.not_after_ms {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_EXPIRED_OR_NOT_YET_VALID",
+        "certificate outside validity interval",
+      ),
+    )
+  }
+  match
+    self.ensure_session_row(
+      cert.session_id_hex,
+      cert.scope.tenant_id,
+      workspace_id,
+      launch_id,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let sess = match self.load_session(cert.session_id_hex) {
+    Some(s) => s
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "SESSION_LOAD_FAILED",
+          "failed to load session state",
+        ),
+      )
+  }
+  if sess.closed {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "SESSION_CLOSED",
+        "closed session cannot renew or obtain recall lease",
+      ),
+    )
+  }
+  if sess.compaction_pending {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::LeaseFreshnessDenied,
+        "COMPACTION_IN_PROGRESS",
+        "recall blocked until matching post_compact completes",
+      ),
+    )
+  }
+  let ws = match self.load_workspace(cert.scope.tenant_id, workspace_id) {
+    Some(w) => w
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not registered",
+        ),
+      )
+  }
+  self.persist_new_lease_tx(
+    cert,
+    peer,
+    launch_id,
+    workspace_id,
+    packet_digest_hex,
+    sess,
+    ws,
+    now_utc_s,
+    now_mono_ms,
+    None,
+  )
+}
+
+///|
 struct TestFixture {
   db_path : String
   hw_path : String

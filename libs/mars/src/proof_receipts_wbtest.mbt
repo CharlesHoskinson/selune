@@ -1,12 +1,10 @@
 ///|
 /// Whitebox tests for strict `ProofReceipt` (`SCR-010`) and `ReleaseProvenance`
 /// (`SCR-023`) validators, including SOL-V030-02 exact contract identity,
-/// expected goal IDs, and independently pinned dependency policy enforcement,
-/// plus all four SCR-010 negative controls:
-///   1. imported false contract (direct, transitive, & same-name contract mismatch)
-///   2. target symbol with zero goals
-///   3. unrelated proved sibling
-///   4. changed or missing prelude (plus unbounded masquerading as machine-int)
+/// prover-summary vs goal-record count consistency, split-VC subgoal coverage,
+/// expected goal IDs, required dependencies/imported contracts, and
+/// independently pinned dependency policy enforcement, plus all four SCR-010
+/// negative controls.
 
 let sha_default_prelude : String = "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620"
 let sha_machine_prelude : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
@@ -63,6 +61,7 @@ fn make_valid_dep_receipt() -> ProofReceipt {
     solver_version: "z3 5.3.3; cvc5 1.4.2",
     whyml_digest: sha_dep_whyml,
     candidate_digest: sha_cand,
+    summary: { valid: 1, failed: 0 },
     dependencies: [],
     imported_contracts: [],
     goals: [
@@ -94,6 +93,11 @@ fn make_valid_dep_policy() -> ProofGatePolicy {
     expected_solver_version: "z3 5.3.3; cvc5 1.4.2",
     required_symbols: ["widening_adc_limb26"],
     expected_goal_ids: ["widening_adc_limb26'vc"],
+    expected_contract_digests: [
+      { symbol: "widening_adc_limb26", contract_digest: sha_contract_adc },
+    ],
+    required_dependencies: [],
+    required_imported_contracts: [],
     allow_assumptions: false,
     require_transitive_closure: true,
   }
@@ -120,6 +124,9 @@ fn make_valid_policy(
     expected_solver_version: "z3 5.3.3; cvc5 1.4.2",
     required_symbols,
     expected_goal_ids,
+    expected_contract_digests: [],
+    required_dependencies: [],
+    required_imported_contracts: [],
     allow_assumptions: false,
     require_transitive_closure: true,
   }
@@ -139,6 +146,7 @@ fn make_valid_caller_receipt(dep : ProofReceipt) -> ProofReceipt {
     solver_version: "z3 5.3.3; cvc5 1.4.2",
     whyml_digest: sha_whyml,
     candidate_digest: sha_cand,
+    summary: { valid: 2, failed: 0 },
     dependencies: [dep.package_name],
     imported_contracts: [
       {
@@ -175,12 +183,28 @@ test "positive_strict_machine_int_receipt_and_independently_pinned_deps_pass" {
   let dep = make_valid_dep_receipt()
   let dep_policy = make_valid_dep_policy()
   let caller = make_valid_caller_receipt(dep)
-  let policy = make_valid_policy(
+  let base_pol = make_valid_policy(
     MachineInt,
     sha_machine_prelude,
     ["charge_gas_exact", "advance_ticket_fence"],
     ["charge_gas_exact'vc", "advance_ticket_fence'vc"],
   )
+  let policy : ProofGatePolicy = {
+    ..base_pol,
+    expected_contract_digests: [
+      { symbol: "charge_gas_exact", contract_digest: sha_contract_gas },
+      { symbol: "advance_ticket_fence", contract_digest: sha_contract_fence },
+    ],
+    required_dependencies: [dep.package_name],
+    required_imported_contracts: [
+      {
+        package_name: dep.package_name,
+        symbol: "widening_adc_limb26",
+        contract_digest: sha_contract_adc,
+        expected_goal_ids: ["widening_adc_limb26'vc"],
+      },
+    ],
+  }
   let res = validate_proof_receipt_with_deps(
     caller,
     policy,
@@ -196,6 +220,79 @@ test "positive_strict_machine_int_receipt_and_independently_pinned_deps_pass" {
       caller, sha_whyml, sha_cand, sha_machine_prelude, sha_pkg_cfg,
     ),
   )
+}
+
+///|
+test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
+  let dep = make_valid_dep_receipt()
+  let base = make_valid_caller_receipt(dep)
+  let policy = make_valid_policy(
+    MachineInt,
+    sha_machine_prelude,
+    ["charge_gas_exact", "advance_ticket_fence"],
+    ["charge_gas_exact'vc", "advance_ticket_fence'vc"],
+  )
+
+  // Summary claims 63 valid conditions while receipt only lists 2 goal records -> REJECTED!
+  let mismatched : ProofReceipt = { ..base, summary: { valid: 63, failed: 0 } }
+  let res_mis = validate_proof_receipt(mismatched, policy)
+  assert_false(res_mis.ok)
+  assert_true(has_proof_rej(res_mis, GoalSummaryCountMismatch))
+  assert_false(
+    check_receipt_reuse_allowed(
+      mismatched, sha_whyml, sha_cand, sha_machine_prelude, sha_pkg_cfg,
+    ),
+  )
+
+  // Split subgoals (charge_gas_exact'vc.0.0 + .0.1 + advance_ticket_fence'vc = 3) match summary.valid == 3 -> PASS
+  let split_ok : ProofReceipt = {
+    ..base,
+    summary: { valid: 3, failed: 0 },
+    goals: [
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "charge_gas_exact'vc.0.0",
+        source_span: "kernels.mbt:100:1-125:1",
+        contract_digest: sha_contract_gas,
+        verdict: Proved,
+        assumptions: [],
+      },
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "charge_gas_exact'vc.0.1",
+        source_span: "kernels.mbt:100:1-125:1",
+        contract_digest: sha_contract_gas,
+        verdict: Proved,
+        assumptions: [],
+      },
+      {
+        symbol: "advance_ticket_fence",
+        goal_id: "advance_ticket_fence'vc",
+        source_span: "kernels.mbt:200:1-225:1",
+        contract_digest: sha_contract_fence,
+        verdict: Proved,
+        assumptions: [],
+      },
+    ],
+  }
+  let res_split = validate_proof_receipt(split_ok, policy)
+  assert_true(res_split.ok)
+  assert_eq(res_split.proved_goal_count, 3)
+
+  // One split subgoal timed out -> REJECTED with NonProvedVerdict + MissingExpectedGoalId + GoalSummaryCountMismatch
+  let split_bad : ProofReceipt = {
+    ..split_ok,
+    summary: { valid: 2, failed: 1 },
+    goals: [
+      split_ok.goals[0],
+      { ..split_ok.goals[1], verdict: Timeout },
+      split_ok.goals[2],
+    ],
+  }
+  let res_split_bad = validate_proof_receipt(split_bad, policy)
+  assert_false(res_split_bad.ok)
+  assert_true(has_proof_rej(res_split_bad, NonProvedVerdict))
+  assert_true(has_proof_rej(res_split_bad, MissingExpectedGoalId))
 }
 
 ///|
@@ -216,7 +313,12 @@ test "sol_v030_02_reject_same_name_symbol_different_contract_digest" {
       },
     ],
   }
-  let dep_policy = make_valid_dep_policy()
+  let dep_policy : ProofGatePolicy = {
+    ..make_valid_dep_policy(),
+    expected_contract_digests: [
+      { symbol: "widening_adc_limb26", contract_digest: sha_contract_adc_other },
+    ],
+  }
   // Caller imports `sha_contract_adc` while dependency proved `sha_contract_adc_other`
   let caller = make_valid_caller_receipt(dep_diff_contract)
   let policy = make_valid_policy(
@@ -232,6 +334,7 @@ test "sol_v030_02_reject_same_name_symbol_different_contract_digest" {
     [(dep_diff_contract.package_name, dep_policy)],
   )
   assert_false(res.ok)
+  assert_true(has_proof_rej(res, ImportedContractMismatch))
   assert_true(has_proof_rej(res, ContractDigestMismatch))
   assert_true(has_proof_rej(res, DependencyContractNotDischarged))
 }
@@ -326,6 +429,29 @@ test "sol_v030_02_reject_missing_or_empty_expected_goal_ids_and_missing_dep_poli
   let res_miss_top = validate_proof_receipt(caller, stricter_policy)
   assert_false(res_miss_top.ok)
   assert_true(has_proof_rej(res_miss_top, MissingExpectedGoalId))
+
+  // (f) Receipt omitting required dependency / imported contract -> REJECTED
+  let req_dep_policy : ProofGatePolicy = {
+    ..policy,
+    required_dependencies: [dep.package_name],
+    required_imported_contracts: [
+      {
+        package_name: dep.package_name,
+        symbol: "widening_adc_limb26",
+        contract_digest: sha_contract_adc,
+        expected_goal_ids: ["widening_adc_limb26'vc"],
+      },
+    ],
+  }
+  let stripped_caller : ProofReceipt = {
+    ..caller,
+    dependencies: [],
+    imported_contracts: [],
+  }
+  let res_stripped = validate_proof_receipt(stripped_caller, req_dep_policy)
+  assert_false(res_stripped.ok)
+  assert_true(has_proof_rej(res_stripped, MissingRequiredDependency))
+  assert_true(has_proof_rej(res_stripped, ImportedContractMismatch))
 }
 
 ///|
@@ -340,7 +466,11 @@ test "reject_empty_goal_inventory_and_all_five_non_proved_verdicts" {
   )
 
   // Empty goal inventory
-  let empty_rec : ProofReceipt = { ..base, goals: [] }
+  let empty_rec : ProofReceipt = {
+    ..base,
+    summary: { valid: 0, failed: 0 },
+    goals: [],
+  }
   let empty_res = validate_proof_receipt(empty_rec, policy)
   assert_false(empty_res.ok)
   assert_true(has_proof_rej(empty_res, EmptyGoalInventory))
@@ -361,6 +491,7 @@ test "reject_empty_goal_inventory_and_all_five_non_proved_verdicts" {
   for v in non_proved {
     let rec : ProofReceipt = {
       ..base,
+      summary: { valid: 0, failed: 1 },
       goals: [
         {
           symbol: "charge_gas_exact",
@@ -388,6 +519,7 @@ test "reject_empty_goal_inventory_and_all_five_non_proved_verdicts" {
   // Unapproved assumption (e.g. proof_axiomatized)
   let ax_rec : ProofReceipt = {
     ..base,
+    summary: { valid: 1, failed: 0 },
     goals: [
       {
         symbol: "charge_gas_exact",
@@ -411,6 +543,7 @@ test "scr010_neg_control_1_imported_false_contract_direct_and_transitive" {
   let dep_policy = make_valid_dep_policy()
   let bad_dep : ProofReceipt = {
     ..bad_dep_base,
+    summary: { valid: 0, failed: 1 },
     goals: [
       {
         symbol: "widening_adc_limb26",
@@ -445,6 +578,7 @@ test "scr010_neg_control_1_imported_false_contract_direct_and_transitive" {
     package_name: "acme/leaf_scalar",
     package_config_digest: sha_leaf_cfg,
     whyml_digest: sha_leaf_whyml,
+    summary: { valid: 0, failed: 1 },
     goals: [
       {
         symbol: "leaf_bound",
@@ -462,6 +596,9 @@ test "scr010_neg_control_1_imported_false_contract_direct_and_transitive" {
     expected_whyml_digest: sha_leaf_whyml,
     required_symbols: ["leaf_bound"],
     expected_goal_ids: ["leaf_bound'vc"],
+    expected_contract_digests: [
+      { symbol: "leaf_bound", contract_digest: sha_contract_leaf },
+    ],
   }
   let mid_dep : ProofReceipt = {
     ..bad_dep_base,
@@ -550,6 +687,7 @@ test "scr010_neg_control_2_zero_goal_target_symbol_and_3_unrelated_proved_siblin
   // Negative Control #3: unrelated proved sibling in same package does NOT satisfy required target
   let sibling_only : ProofReceipt = {
     ..base,
+    summary: { valid: 1, failed: 0 },
     goals: [
       {
         symbol: "unrelated_trivial_sibling",
@@ -663,6 +801,7 @@ test "scr010_dependency_cycle_and_duplicate_goal_id_rejected" {
   // Duplicate goal_id rejected
   let dup_rec : ProofReceipt = {
     ..make_valid_caller_receipt(dep),
+    summary: { valid: 2, failed: 0 },
     goals: [
       {
         symbol: "charge_gas_exact",

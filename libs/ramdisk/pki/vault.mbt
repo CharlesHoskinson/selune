@@ -434,7 +434,6 @@ fn InMemoryVaultAdapter::authenticate_caller(
   self : InMemoryVaultAdapter,
   caller : CallerIdentity,
   role : KeyRole,
-  allow_initial_pin : Bool,
 ) -> Result[Unit, PkiError] {
   if !caller_allowed_for_role(caller, role) {
     return Err(
@@ -445,6 +444,7 @@ fn InMemoryVaultAdapter::authenticate_caller(
   }
   match caller {
     Owner(principal) => {
+      // Fail closed: an unpinned vault NEVER lets an arbitrary first caller pin itself (`RB-09`).
       match self.pinned_owner_principal {
         Some(expected) =>
           if principal != expected {
@@ -455,15 +455,11 @@ fn InMemoryVaultAdapter::authenticate_caller(
             )
           }
         None =>
-          if allow_initial_pin {
-            self.pinned_owner_principal = Some(principal)
-          } else {
-            return Err(
-              PkiError::UnauthorizedCaller(
-                "vault owner policy not pinned; signing denied",
-              ),
-            )
-          }
+          return Err(
+            PkiError::UnauthorizedCaller(
+              "vault owner policy must be pinned at construction or via pin_owner_policy before owner operations",
+            ),
+          )
       }
       match self.pinned_owner_uid {
         Some(req_uid) =>
@@ -641,7 +637,7 @@ pub impl VaultSigner for InMemoryVaultAdapter with create_or_resume(
   label,
   role,
 ) {
-  match self.authenticate_caller(caller, role, true) {
+  match self.authenticate_caller(caller, role) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -732,7 +728,7 @@ pub impl VaultSigner for InMemoryVaultAdapter with sign(
   purpose,
   bytes,
 ) {
-  match self.authenticate_caller(caller, handle.key_role, false) {
+  match self.authenticate_caller(caller, handle.key_role) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -781,6 +777,686 @@ pub impl VaultSigner for InMemoryVaultAdapter with sign(
     Ok(_) => ()
   }
   self.bump_sign_count(handle.key_role)
+  Ok(sig)
+}
+
+///|
+/// Note: `InMemoryVaultAdapter` is for unit/simulation tests and deterministic in-memory
+/// harnesses. For production custody isolation where private signing material MUST stay outside
+/// the caller process (`SOL-V030-01`, `DMT-002`, `DMT-030`), use `ExternalVaultCliAdapter`.
+
+///|
+fn key_role_cli_name(role : KeyRole) -> String {
+  match role {
+    Master => "master"
+    Team => "team"
+    Tenant => "tenant"
+    Coordinator => "coordinator"
+    Session => "session"
+    Approval => "approval"
+  }
+}
+
+///|
+fn signer_purpose_cli_name(purpose : SignerPurpose) -> String {
+  match purpose {
+    MasterSelfSign => "master-self-sign"
+    MasterIssueSubCa => "master-issue-sub-ca"
+    MasterTrustTransition => "master-trust-transition"
+    TeamIssueTenantCa => "team-issue-tenant-ca"
+    TeamRevocation => "team-revocation"
+    TenantIssueLeaf => "tenant-issue-leaf"
+    TenantRevocation => "tenant-revocation"
+    CoordinatorIssueSeat => "coordinator-issue-seat"
+    SessionPop => "session-pop"
+    ApprovalSign => "approval-sign"
+  }
+}
+
+///|
+fn trim_ascii_whitespace_bytes(b : Bytes) -> String {
+  let mut start = 0
+  let mut end = b.length()
+  while start < end {
+    let c = b[start].to_int()
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+      start = start + 1
+    } else {
+      break
+    }
+  }
+  while end > start {
+    let c = b[end - 1].to_int()
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+      end = end - 1
+    } else {
+      break
+    }
+  }
+  let sb = StringBuilder()
+  for i = start; i < end; i = i + 1 {
+    sb.write_char(Int::unsafe_to_char(b[i].to_int()))
+  }
+  sb.to_string()
+}
+
+///|
+/// Process-isolated external vault CLI signer adapter (`SOL-V030-01`, `RB-09`, `DMT-002`, `DMT-030`).
+/// Never generates, derives, or retains raw signing seeds in the caller process!
+/// Executes the configured absolute vault executable via direct POSIX `fork` + `execv` (zero shell):
+/// - `<cmd> <args_prefix...> status` -> exit 0 (unlocked), exit in `locked_exit_codes` (e.g. 75 -> `VaultLocked`)
+/// - `<cmd> <args_prefix...> pubkey --label <L> --role <R>` -> stdout 64 lowercase hex (32B Ed25519 pubkey)
+/// - `<cmd> <args_prefix...> sign --label <L> --role <R> --purpose <P>` with raw payload on stdin -> stdout 128 lowercase hex (64B PureEdDSA sig), verified locally with `ed25519_verify_strict` before returning.
+/// Always checks `Owner(principal) == pinned_owner_principal`, live OS `pki_os_geteuid() == required_owner_uid`,
+/// key-role/purpose policy, and per-instance OS-entropy `custody_tag` handle MACs.
+pub struct ExternalVaultCliAdapter {
+  backend : VaultBackendKind
+  profile_name : String
+  command_path : String
+  args_prefix : Array[String]
+  capabilities : ProviderCapabilities
+  custody_nonce : Bytes // 16-byte OS CSPRNG per-instance secret for handle MAC (NOT a signing seed!)
+  pinned_owner_principal : String
+  required_owner_uid : Int64
+  locked_exit_codes : Array[Int]
+  authorized_issuers : Array[String]
+  authorized_coordinators : Array[String]
+  handles : Array[OpaqueKeyHandle]
+  mut master_signs : Int
+  mut team_signs : Int
+  mut tenant_signs : Int
+  mut coordinator_signs : Int
+  mut session_signs : Int
+  mut approval_signs : Int
+}
+
+///|
+pub fn ExternalVaultCliAdapter::new(
+  command_path : String,
+  args_prefix : Array[String],
+  owner_principal : String,
+  required_owner_uid : Int64,
+  locked_exit_codes : Array[Int],
+  backend? : VaultBackendKind = VaultBackendKind::LocalVaultCli,
+  profile_name? : String = "external-vault-cli",
+  capabilities? : ProviderCapabilities = {
+    supports_raw_ed25519: true,
+    prehashed_only: false,
+    webauthn_only: false,
+    max_input_bytes: MAX_TBS_DER_BYTES,
+    exportable_backup: false,
+  },
+) -> Result[ExternalVaultCliAdapter, PkiError] {
+  if command_path.length() == 0 || command_path[0].to_int() != 47 {
+    return Err(
+      PkiError::InvalidInput(
+        "ExternalVaultCliAdapter command_path must be an absolute path starting with '/'",
+      ),
+    )
+  }
+  if owner_principal.length() == 0 {
+    return Err(
+      PkiError::InvalidInput(
+        "ExternalVaultCliAdapter requires a non-empty pinned owner_principal",
+      ),
+    )
+  }
+  if required_owner_uid < 0L {
+    return Err(
+      PkiError::InvalidInput(
+        "ExternalVaultCliAdapter required_owner_uid must be >= 0",
+      ),
+    )
+  }
+  match validate_provider_capabilities(backend, capabilities, 0) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let custody_nonce = match pki_os_getrandom(16) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let lock_codes : Array[Int] = []
+  if locked_exit_codes.length() == 0 {
+    lock_codes.push(75)
+  } else {
+    for c in locked_exit_codes {
+      lock_codes.push(c)
+    }
+  }
+  let prefix_copy : Array[String] = []
+  for a in args_prefix {
+    prefix_copy.push(a)
+  }
+  Ok({
+    backend,
+    profile_name,
+    command_path,
+    args_prefix: prefix_copy,
+    capabilities,
+    custody_nonce,
+    pinned_owner_principal: owner_principal,
+    required_owner_uid,
+    locked_exit_codes: lock_codes,
+    authorized_issuers: [],
+    authorized_coordinators: [],
+    handles: [],
+    master_signs: 0,
+    team_signs: 0,
+    tenant_signs: 0,
+    coordinator_signs: 0,
+    session_signs: 0,
+    approval_signs: 0,
+  })
+}
+
+///|
+pub fn ExternalVaultCliAdapter::command_path(
+  self : ExternalVaultCliAdapter,
+) -> String {
+  self.command_path
+}
+
+///|
+pub fn ExternalVaultCliAdapter::pinned_owner_principal(
+  self : ExternalVaultCliAdapter,
+) -> String {
+  self.pinned_owner_principal
+}
+
+///|
+pub fn ExternalVaultCliAdapter::required_owner_uid(
+  self : ExternalVaultCliAdapter,
+) -> Int64 {
+  self.required_owner_uid
+}
+
+///|
+pub fn ExternalVaultCliAdapter::authorize_issuer(
+  self : ExternalVaultCliAdapter,
+  principal : String,
+) -> Unit {
+  if principal.length() > 0 {
+    self.authorized_issuers.push(principal)
+  }
+}
+
+///|
+pub fn ExternalVaultCliAdapter::authorize_coordinator(
+  self : ExternalVaultCliAdapter,
+  principal : String,
+) -> Unit {
+  if principal.length() > 0 {
+    self.authorized_coordinators.push(principal)
+  }
+}
+
+///|
+fn ExternalVaultCliAdapter::is_locked_exit(
+  self : ExternalVaultCliAdapter,
+  exit_code : Int,
+) -> Bool {
+  for c in self.locked_exit_codes {
+    if c == exit_code {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn ExternalVaultCliAdapter::build_argv(
+  self : ExternalVaultCliAdapter,
+  tail : Array[String],
+) -> Array[String] {
+  let out : Array[String] = [self.command_path]
+  for a in self.args_prefix {
+    out.push(a)
+  }
+  for t in tail {
+    out.push(t)
+  }
+  out
+}
+
+///|
+fn ExternalVaultCliAdapter::compute_custody_tag(
+  self : ExternalVaultCliAdapter,
+  label : String,
+  role : KeyRole,
+  public_key : Bytes,
+) -> Bytes {
+  sha256(
+    concat_bytes([
+      @utf8.encode("dreamscape.ext-vault.handle-mac.v1"),
+      Bytes::from_array([b'\x00']),
+      self.custody_nonce,
+      Bytes::from_array([b'\x00']),
+      @utf8.encode(self.command_path),
+      Bytes::from_array([b'\x00']),
+      @utf8.encode(self.profile_name),
+      Bytes::from_array([b'\x00']),
+      @utf8.encode(label),
+      Bytes::from_array([key_role_code(role)]),
+      public_key,
+    ]),
+  )
+}
+
+///|
+fn ExternalVaultCliAdapter::authenticate_caller(
+  self : ExternalVaultCliAdapter,
+  caller : CallerIdentity,
+  role : KeyRole,
+) -> Result[Unit, PkiError] {
+  if !caller_allowed_for_role(caller, role) {
+    return Err(
+      PkiError::UnauthorizedCaller(
+        "caller lacks external vault custody authorization for requested key role",
+      ),
+    )
+  }
+  match caller {
+    Owner(principal) => {
+      if principal != self.pinned_owner_principal {
+        return Err(
+          PkiError::UnauthorizedCaller(
+            "owner principal does not match pinned external vault owner policy",
+          ),
+        )
+      }
+      if pki_os_geteuid() != self.required_owner_uid {
+        return Err(
+          PkiError::UnauthorizedCaller(
+            "caller OS euid does not match required external vault owner UID",
+          ),
+        )
+      }
+      Ok(())
+    }
+    IssuerService(id) =>
+      if self.authorized_issuers.length() > 0 {
+        for allowed in self.authorized_issuers {
+          if allowed == id {
+            return Ok(())
+          }
+        }
+        Err(
+          PkiError::UnauthorizedCaller(
+            "issuer principal not in external vault allowlist",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+    CoordinatorHolder(id) =>
+      if self.authorized_coordinators.length() > 0 {
+        for allowed in self.authorized_coordinators {
+          if allowed == id {
+            return Ok(())
+          }
+        }
+        Err(
+          PkiError::UnauthorizedCaller(
+            "coordinator principal not in external vault allowlist",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+    _ => Ok(())
+  }
+}
+
+///|
+fn ExternalVaultCliAdapter::bump_sign_count(
+  self : ExternalVaultCliAdapter,
+  role : KeyRole,
+) -> Unit {
+  match role {
+    Master => self.master_signs = self.master_signs + 1
+    Team => self.team_signs = self.team_signs + 1
+    Tenant => self.tenant_signs = self.tenant_signs + 1
+    Coordinator => self.coordinator_signs = self.coordinator_signs + 1
+    Session => self.session_signs = self.session_signs + 1
+    Approval => self.approval_signs = self.approval_signs + 1
+  }
+}
+
+///|
+/// Probe external vault status (`<cmd> <args_prefix...> status`).
+/// Returns `Ok(())` if unlocked (exit 0), `Err(VaultLocked)` on locked exit code, or `Err(RuntimeUnavailable)`.
+pub fn ExternalVaultCliAdapter::check_status(
+  self : ExternalVaultCliAdapter,
+) -> Result[Unit, PkiError] {
+  let argv = self.build_argv(["status"])
+  let (exit_code, _stdout) = match
+    pki_exec_external_vault(argv, Bytes::from_array([]), max_stdout=512) {
+    Ok(res) => res
+    Err(e) => return Err(e)
+  }
+  if exit_code == 0 {
+    Ok(())
+  } else if self.is_locked_exit(exit_code) {
+    Err(
+      PkiError::VaultLocked(
+        "external vault signer reported locked (exit " +
+        exit_code.to_string() +
+        ")",
+      ),
+    )
+  } else {
+    Err(
+      PkiError::RuntimeUnavailable(
+        "external vault status failed (exit " + exit_code.to_string() + ")",
+      ),
+    )
+  }
+}
+
+///|
+pub fn ExternalVaultCliAdapter::is_locked(
+  self : ExternalVaultCliAdapter,
+) -> Bool {
+  match self.check_status() {
+    Ok(_) => false
+    Err(_) => true
+  }
+}
+
+///|
+pub fn ExternalVaultCliAdapter::backend_kind(
+  self : ExternalVaultCliAdapter,
+) -> VaultBackendKind {
+  self.backend
+}
+
+///|
+pub fn ExternalVaultCliAdapter::sign_count_for_role(
+  self : ExternalVaultCliAdapter,
+  role : KeyRole,
+) -> Int {
+  match role {
+    Master => self.master_signs
+    Team => self.team_signs
+    Tenant => self.tenant_signs
+    Coordinator => self.coordinator_signs
+    Session => self.session_signs
+    Approval => self.approval_signs
+  }
+}
+
+///|
+/// Request (or idempotently resume) the 32-byte Ed25519 public key from the external vault
+/// via `pubkey --label <L> --role <R>`.
+pub fn ExternalVaultCliAdapter::get_public_key(
+  self : ExternalVaultCliAdapter,
+  caller : CallerIdentity,
+  label : String,
+  role : KeyRole,
+) -> Result[Bytes, PkiError] {
+  match self.create_or_resume(caller, label, role) {
+    Ok(h) => Ok(h.public_key)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+pub fn ExternalVaultCliAdapter::create_or_resume(
+  self : ExternalVaultCliAdapter,
+  caller : CallerIdentity,
+  label : String,
+  role : KeyRole,
+) -> Result[OpaqueKeyHandle, PkiError] {
+  VaultSigner::create_or_resume(self, caller, label, role)
+}
+
+///|
+pub fn ExternalVaultCliAdapter::public_key(
+  self : ExternalVaultCliAdapter,
+  handle : OpaqueKeyHandle,
+) -> Result[Bytes, PkiError] {
+  VaultSigner::public_key(self, handle)
+}
+
+///|
+pub fn ExternalVaultCliAdapter::sign(
+  self : ExternalVaultCliAdapter,
+  caller : CallerIdentity,
+  handle : OpaqueKeyHandle,
+  purpose : SignerPurpose,
+  bytes : Bytes,
+) -> Result[Bytes, PkiError] {
+  VaultSigner::sign(self, caller, handle, purpose, bytes)
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with is_locked(self) {
+  ExternalVaultCliAdapter::is_locked(self)
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with backend_kind(self) {
+  self.backend
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with sign_count_for_role(
+  self,
+  role,
+) {
+  ExternalVaultCliAdapter::sign_count_for_role(self, role)
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with create_or_resume(
+  self,
+  caller,
+  label,
+  role,
+) {
+  match self.authenticate_caller(caller, role) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if label.length() == 0 {
+    return Err(PkiError::InvalidInput("vault key label cannot be empty"))
+  }
+  match validate_provider_capabilities(self.backend, self.capabilities, 0) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let argv = self.build_argv([
+    "pubkey",
+    "--label",
+    label,
+    "--role",
+    key_role_cli_name(role),
+  ])
+  let (exit_code, stdout) = match
+    pki_exec_external_vault(argv, Bytes::from_array([]), max_stdout=512) {
+    Ok(res) => res
+    Err(e) => return Err(e)
+  }
+  if exit_code != 0 {
+    if self.is_locked_exit(exit_code) {
+      return Err(
+        PkiError::VaultLocked(
+          "external vault locked during pubkey (exit " +
+          exit_code.to_string() +
+          ")",
+        ),
+      )
+    }
+    return Err(
+      PkiError::RuntimeUnavailable(
+        "external vault pubkey failed (exit " + exit_code.to_string() + ")",
+      ),
+    )
+  }
+  let pk_hex = trim_ascii_whitespace_bytes(stdout)
+  if !is_exact_lower_hex(pk_hex, 64) {
+    return Err(
+      PkiError::RuntimeUnavailable(
+        "external vault pubkey output must be exact 64 lowercase hex chars",
+      ),
+    )
+  }
+  let pk = match hex_to_bytes(pk_hex, require_lower=true) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  match ed25519_validate_public_key(pk) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  // Check existing handle consistency if already cached in this process.
+  for h in self.handles {
+    if h.label == label {
+      if h.key_role != role {
+        return Err(
+          PkiError::UnauthorizedCaller(
+            "existing external vault label bound to a different KeyRole",
+          ),
+        )
+      }
+      if !ct_bytes_eq(h.public_key, pk) {
+        return Err(
+          PkiError::RuntimeUnavailable(
+            "external vault returned unexpected changed public key for existing label",
+          ),
+        )
+      }
+      return Ok(h)
+    }
+  }
+  let spki = match build_ed25519_spki_der(pk) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let spki_hash = sha256_hex(spki)
+  let custody_tag = self.compute_custody_tag(label, role, pk)
+  let handle : OpaqueKeyHandle = {
+    handle_id: "evk-" + bytes_to_hex(slice_bytes(custody_tag, 0, 16)),
+    label,
+    backend: self.backend,
+    key_role: role,
+    key_version: 1,
+    public_key: pk,
+    spki_sha256_hex: spki_hash,
+    custody_tag,
+  }
+  self.handles.push(handle)
+  Ok(handle)
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with public_key(self, handle) {
+  for h in self.handles {
+    if h.label == handle.label &&
+      ct_bytes_eq(h.custody_tag, handle.custody_tag) &&
+      ct_bytes_eq(@utf8.encode(h.handle_id), @utf8.encode(handle.handle_id)) {
+      return Ok(h.public_key)
+    }
+  }
+  Err(
+    PkiError::UnauthorizedCaller(
+      "unknown or unauthenticated external vault key handle",
+    ),
+  )
+}
+
+///|
+pub impl VaultSigner for ExternalVaultCliAdapter with sign(
+  self,
+  caller,
+  handle,
+  purpose,
+  bytes,
+) {
+  match self.authenticate_caller(caller, handle.key_role) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if !purpose_allowed_for_role(handle.key_role, purpose) {
+    return Err(
+      PkiError::UnauthorizedCaller("signing purpose disallowed for key role"),
+    )
+  }
+  match
+    validate_provider_capabilities(self.backend, self.capabilities, bytes.length()) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let mut matched_opt : OpaqueKeyHandle? = None
+  for h in self.handles {
+    if h.label == handle.label &&
+      h.key_role == handle.key_role &&
+      ct_bytes_eq(h.custody_tag, handle.custody_tag) &&
+      ct_bytes_eq(@utf8.encode(h.handle_id), @utf8.encode(handle.handle_id)) &&
+      ct_bytes_eq(h.public_key, handle.public_key) &&
+      h.spki_sha256_hex == handle.spki_sha256_hex {
+      matched_opt = Some(h)
+      break
+    }
+  }
+  let entry_handle = match matched_opt {
+    Some(h) => h
+    None =>
+      return Err(
+        PkiError::UnauthorizedCaller(
+          "forged, unknown, or mismatched external vault key handle rejected",
+        ),
+      )
+  }
+  let argv = self.build_argv([
+    "sign",
+    "--label",
+    entry_handle.label,
+    "--role",
+    key_role_cli_name(entry_handle.key_role),
+    "--purpose",
+    signer_purpose_cli_name(purpose),
+  ])
+  let (exit_code, stdout) = match
+    pki_exec_external_vault(argv, bytes, max_stdout=512) {
+    Ok(res) => res
+    Err(e) => return Err(e)
+  }
+  if exit_code != 0 {
+    if self.is_locked_exit(exit_code) {
+      return Err(
+        PkiError::VaultLocked(
+          "external vault locked during sign (exit " +
+          exit_code.to_string() +
+          ")",
+        ),
+      )
+    }
+    return Err(
+      PkiError::RuntimeUnavailable(
+        "external vault sign failed (exit " + exit_code.to_string() + ")",
+      ),
+    )
+  }
+  let sig_hex = trim_ascii_whitespace_bytes(stdout)
+  if !is_exact_lower_hex(sig_hex, 128) {
+    return Err(
+      PkiError::SignatureInvalid(
+        "external vault sign output must be exact 128 lowercase hex chars",
+      ),
+    )
+  }
+  let sig = match hex_to_bytes(sig_hex, require_lower=true) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  // Always verify returned external vault signature locally with native PureEdDSA!
+  match ed25519_verify_strict(entry_handle.public_key, bytes, sig) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  self.bump_sign_count(entry_handle.key_role)
   Ok(sig)
 }
 

@@ -1,7 +1,8 @@
 ///|
 /// ALG-010: Contextual replacement, real-to-ideal simulator relations, and
 /// two-world relational privacy-transfer claim validation with separate
-/// functional conformance and independently verified cryptographic proof evidence.
+/// functional conformance and verifier-bound theorem-statement + goal-contract
+/// cryptographic proof verification (`SOL-V030-03`, `RB-27`).
 
 ///|
 #derive(Eq, Debug)
@@ -124,27 +125,72 @@ pub fn proof_receipt_digest(rcpt : @ct.ProofReceipt) -> @ct.Digest32 {
 }
 
 ///|
+/// Deterministic 64-hex SHA-256 digest binding a proof goal's normalized contract
+/// directly to the normalized claim statement digest (`SOL-V030-03`).
+pub fn compute_goal_contract_digest(
+  statement_digest : String,
+  goal_id : String,
+  symbol : String,
+  normalized_contract : String,
+) -> String {
+  let enc = CanonicalEncoder::new("goal-contract")
+  enc.field("statement_digest", statement_digest)
+  enc.field("goal_id", goal_id)
+  enc.field("symbol", symbol)
+  enc.field("contract", normalized_contract)
+  enc.digest().to_hex()
+}
+
+///|
 /// Verifier-supplied independent proof verification policy (`SOL-V030-03`, `RB-27`).
-/// Prelude, candidate digest, and required goal IDs are supplied by the verifier,
-/// never trusted from optional fields inside the claim or evidence record.
+/// Pins prelude, candidate digest, WhyML digest, normalized theorem statement digest,
+/// required goal IDs, and exact `(goal_id, expected_contract_digest)` bindings.
 #derive(Eq, Debug)
 pub(all) struct VerifierProofPolicy {
   required_prelude : @ct.ProofPrelude
   expected_candidate_digest : String
+  expected_whyml_digest : String
+  expected_statement_digest : String
   expected_goal_ids : Array[String]
+  expected_goal_contracts : Array[(String, String)]
 }
 
 ///|
-/// Cryptographic proof evidence bound explicitly to assumptions, advantage bound,
-/// simulator ID, privacy premise, and a verifiable `@ct.ProofReceipt` (`SOL-V030-03`, `RB-27`).
+/// Cryptographic proof evidence bound explicitly to the normalized theorem statement digest,
+/// assumptions, advantage bound, simulator ID, privacy premise, per-goal contract digests,
+/// and a verifiable `@ct.ProofReceipt` (`SOL-V030-03`, `RB-27`).
 #derive(Eq, Debug)
 pub(all) struct CryptographicProofEvidence {
   proof_id : String
+  statement_digest : String
   assumptions : Array[String]
   bound : AdvantageBound
   simulator_id : String?
   privacy_premise : IdealPrivacyPremise?
+  goal_contracts : Array[(String, String)]
   receipt : @ct.ProofReceipt?
+}
+
+///|
+fn canonical_goal_contracts_list(
+  pairs : Array[(String, String)],
+) -> Array[String] {
+  let keys : Array[String] = []
+  let by_key : Map[String, String] = Map([])
+  for pair in pairs {
+    if !by_key.contains(pair.0) {
+      keys.push(pair.0)
+    }
+    by_key.set(pair.0, pair.1)
+  }
+  let out : Array[String] = []
+  for k in sort_strings(keys) {
+    match by_key.get(k) {
+      Some(v) => out.push(k + "=" + v)
+      None => ()
+    }
+  }
+  out
 }
 
 ///|
@@ -153,6 +199,7 @@ pub fn CryptographicProofEvidence::digest(
 ) -> @ct.Digest32 {
   let enc = CanonicalEncoder::new("crypto-proof-evidence")
   enc.field("proof_id", self.proof_id)
+  enc.field("statement_digest", self.statement_digest)
   enc.list_field("assumptions", sort_strings(self.assumptions))
   enc.field("bound", self.bound.canonical_string())
   enc.field(
@@ -169,6 +216,7 @@ pub fn CryptographicProofEvidence::digest(
       None => ""
     },
   )
+  enc.list_field("goal_contracts", canonical_goal_contracts_list(self.goal_contracts))
   enc.field(
     "receipt_digest",
     match self.receipt {
@@ -308,6 +356,38 @@ pub(all) struct ReplacementClaim {
 }
 
 ///|
+/// Deterministic 64-hex normalized theorem-statement digest joining the claim's
+/// interpretation, evaluated admitted contexts, observation policy, composition laws,
+/// assumptions, advantage bound, simulator relation, ideal privacy premise, and security
+/// notion (`SOL-V030-03`).
+pub fn canonical_claim_statement_digest(
+  claim : ReplacementClaim,
+  evaluated_contexts : Array[String],
+  observation_policy_digest : String,
+) -> String {
+  let enc = CanonicalEncoder::new("claim-statement-v1")
+  enc.field("claim_id", claim.claim_id)
+  enc.field("security_notion", claim.claim_kind.label())
+  enc.field("interp_id", claim.interpretation_id)
+  enc.field("interp_digest", claim.interpretation_digest.to_hex())
+  enc.field("obs_policy_id", claim.observation_policy_id)
+  enc.field("obs_policy_digest", observation_policy_digest)
+  enc.list_field("evaluated_contexts", unique_sorted_strings(evaluated_contexts))
+  enc.list_field("composition_laws", unique_sorted_strings(claim.composition_laws))
+  enc.list_field("assumptions", unique_sorted_strings(claim.assumptions))
+  enc.field("bound", claim.bound.canonical_string())
+  enc.field(
+    "simulator",
+    match claim.simulator {
+      Some(s) => s.canonical_string()
+      None => "none"
+    },
+  )
+  enc.field("privacy_premise", claim.ideal_privacy.canonical_string())
+  enc.digest().to_hex()
+}
+
+///|
 /// Canonical claim digest binding interpretation, observation policy, exact admitted context & law
 /// sets, assumptions, bound, simulator relation, ideal privacy premise, and attached functional
 /// and cryptographic evidence digests (`SOL-V030-03`, `RB-27`).
@@ -356,6 +436,8 @@ pub(all) enum ClaimRejectionReason {
   StaleEvidenceRecheckRequired(String)
   IncompleteContextCoverage(String)
   EvidenceBindingMismatch(String)
+  StatementBindingMismatch(String)
+  GoalContractMismatch(String, String, String)
   BaseObservationDiverged(HistoryComparisonVerdict)
   DistinguishedByAdmittedContext(String, HistoryComparisonVerdict)
   MissingSimulatorRelation(String)
@@ -374,9 +456,24 @@ pub(all) enum ReplacementVerdict {
 }
 
 ///|
+fn lookup_contract_pair(
+  pairs : Array[(String, String)],
+  goal_id : String,
+) -> String? {
+  for p in pairs {
+    if p.0 == goal_id {
+      return Some(p.1)
+    }
+  }
+  None
+}
+
+///|
 fn validate_crypto_evidence(
   claim : ReplacementClaim,
   ce : CryptographicProofEvidence,
+  evaluated_context_ids : Array[String],
+  current_obs_policy_digest : @ct.Digest32,
   proof_policy : VerifierProofPolicy?,
 ) -> ClaimRejectionReason? {
   if ce.proof_id.length() == 0 {
@@ -438,15 +535,71 @@ fn validate_crypto_evidence(
     None =>
       return Some(
         InvalidProofReceipt(
-          "verifier proof policy (prelude, candidate digest, expected goal IDs) is required",
+          "verifier proof policy (prelude, candidate, whyml, statement digest, expected goal contracts) is required",
         ),
       )
   }
   if pol.expected_candidate_digest.length() == 0 ||
-    pol.expected_goal_ids.is_empty() {
+    pol.expected_whyml_digest.length() == 0 ||
+    !is_valid_sha256_hex(pol.expected_statement_digest) ||
+    pol.expected_goal_ids.is_empty() ||
+    pol.expected_goal_contracts.is_empty() {
     return Some(
       InvalidProofReceipt(
-        "verifier proof policy must supply non-empty candidate digest and expected goal IDs",
+        "verifier proof policy must supply non-empty candidate/whyml digests, valid 64-hex statement digest, and non-empty goal contracts",
+      ),
+    )
+  }
+  // Verify exact 1-to-1 goal ID alignment between expected_goal_ids and expected_goal_contracts
+  let pol_contract_ids = pol.expected_goal_contracts.map(fn(p) { p.0 })
+  if has_duplicate_strings(pol.expected_goal_ids) ||
+    has_duplicate_strings(pol_contract_ids) ||
+    unique_sorted_strings(pol.expected_goal_ids) !=
+    unique_sorted_strings(pol_contract_ids) {
+    return Some(
+      InvalidProofReceipt(
+        "verifier proof policy expected_goal_ids and expected_goal_contracts must match 1-to-1 without duplicates",
+      ),
+    )
+  }
+  for pair in pol.expected_goal_contracts {
+    if pair.0.length() == 0 || !is_valid_sha256_hex(pair.1) {
+      return Some(
+        InvalidProofReceipt(
+          "verifier proof policy expected goal contract digest must be valid 64-hex for " +
+          pair.0,
+        ),
+      )
+    }
+  }
+
+  // SOL-V030-03: Verifier-owned normalized theorem statement binding!
+  let live_stmt_digest = canonical_claim_statement_digest(
+    claim,
+    evaluated_context_ids,
+    current_obs_policy_digest.to_hex(),
+  )
+  if live_stmt_digest != pol.expected_statement_digest {
+    return Some(
+      StatementBindingMismatch(
+        "normalized claim statement digest disagrees with verifier-pinned expected_statement_digest",
+      ),
+    )
+  }
+  if !is_valid_sha256_hex(ce.statement_digest) ||
+    ce.statement_digest != pol.expected_statement_digest {
+    return Some(
+      StatementBindingMismatch(
+        "cryptographic evidence statement_digest disagrees with verifier-pinned expected_statement_digest",
+      ),
+    )
+  }
+
+  // Receipt WhyML provenance & strict goal-set verification
+  if rcpt.whyml_digest != pol.expected_whyml_digest {
+    return Some(
+      InvalidProofReceipt(
+        "ProofReceipt whyml_digest disagrees with verifier policy",
       ),
     )
   }
@@ -460,6 +613,51 @@ fn validate_crypto_evidence(
         "ProofReceipt failed strict goal-set verification gate",
       ),
     )
+  }
+  // Explicit defense-in-depth verdict check on EVERY goal record (including extra siblings!)
+  for g in rcpt.goals {
+    if g.verdict != @ct.ProofGoalVerdict::Proved || !g.assumptions.is_empty() {
+      return Some(
+        InvalidProofReceipt(
+          "ProofReceipt contains non-Proved or assumption-bearing goal: " +
+          g.goal_id,
+        ),
+      )
+    }
+  }
+
+  // SOL-V030-03: Exact per-goal contract digest verification against verifier policy & receipt goals
+  let ev_contract_ids = ce.goal_contracts.map(fn(p) { p.0 })
+  if has_duplicate_strings(ev_contract_ids) {
+    return Some(
+      InvalidProofReceipt("duplicate goal_id in cryptographic evidence goal_contracts"),
+    )
+  }
+  for req_pair in pol.expected_goal_contracts {
+    let (req_gid, expected_cd) = req_pair
+    let mut receipt_goal_ok = false
+    for g in rcpt.goals {
+      if g.goal_id == req_gid &&
+        g.verdict == @ct.ProofGoalVerdict::Proved &&
+        g.assumptions.is_empty() {
+        receipt_goal_ok = true
+        break
+      }
+    }
+    if !receipt_goal_ok {
+      return Some(
+        InvalidProofReceipt(
+          "expected goal missing or unproved in receipt: " + req_gid,
+        ),
+      )
+    }
+    match lookup_contract_pair(ce.goal_contracts, req_gid) {
+      Some(actual_cd) =>
+        if !is_valid_sha256_hex(actual_cd) || actual_cd != expected_cd {
+          return Some(GoalContractMismatch(req_gid, expected_cd, actual_cd))
+        }
+      None => return Some(GoalContractMismatch(req_gid, expected_cd, "missing"))
+    }
   }
   None
 }
@@ -646,7 +844,14 @@ fn validate_claim_structure(
   // Strictly validate cryptographic proof evidence (mandatory for SecureEmulation & PrivacyTransfer;
   // whenever attached on ContextualReplacement, also strictly verified with zero unchecked bypass!)
   match claim.crypto_evidence {
-    Some(ce) => validate_crypto_evidence(claim, ce, proof_policy)
+    Some(ce) =>
+      validate_crypto_evidence(
+        claim,
+        ce,
+        current_context_ids,
+        current_obs_policy_digest,
+        proof_policy,
+      )
     None =>
       match claim.claim_kind {
         SecureEmulation | PrivacyTransfer =>
@@ -664,7 +869,8 @@ fn validate_claim_structure(
 /// Validate a contextual replacement or security claim against a base observation context
 /// and every admitted context, enforcing `ALG-010`, `SOL-V030-03`, and `RB-27`:
 /// - exact context & composition-law coverage,
-/// - verifier-supplied prelude/candidate/goal-set proof verification with zero unchecked bypass,
+/// - verifier-owned normalized theorem statement & per-goal contract binding,
+/// - verifier-supplied prelude/candidate/whyml/goal-set proof verification with zero unchecked bypass,
 /// - strict assumption/bound/simulator/privacy-premise binding,
 /// - distinguishing-context rejection over full joint observation distributions.
 pub fn verify_replacement_claim(
