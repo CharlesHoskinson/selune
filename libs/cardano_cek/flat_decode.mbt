@@ -1,0 +1,383 @@
+///|
+/// Pure MoonBit FLAT binary decoder for DeBruijn-indexed UPLC programs.
+
+///|
+fn zigzag_encode(n : BigInt) -> BigInt {
+  if n >= k_bigint_zero { n << 1 } else { -(n << 1) - k_bigint_one }
+}
+
+///|
+fn zigzag_decode(n : BigInt) -> BigInt {
+  let shifted = n >> 1
+  if (n & k_bigint_one) != k_bigint_zero { -shifted - k_bigint_one } else { shifted }
+}
+
+///|
+/// Strict RFC 3629 UTF-8 validation and decoding into a MoonBit String.
+fn strict_utf8_decode(bs : Bytes) -> String raise CodecErr {
+  let buf = StringBuilder()
+  let n = bs.length()
+  let mut i = 0
+  while i < n {
+    let b0 = bs[i].to_int() & 0xff
+    if b0 <= 0x7f {
+      buf.write_char(Int::unsafe_to_char(b0))
+      i = i + 1
+    } else if b0 >= 0xc2 && b0 <= 0xdf {
+      if i + 1 >= n {
+        codec_err("truncated 2-byte UTF-8 sequence")
+      }
+      let b1 = bs[i + 1].to_int() & 0xff
+      if (b1 & 0xc0) != 0x80 {
+        codec_err("invalid UTF-8 continuation byte")
+      }
+      buf.write_char(Int::unsafe_to_char(((b0 & 0x1f) << 6) | (b1 & 0x3f)))
+      i = i + 2
+    } else if b0 >= 0xe0 && b0 <= 0xef {
+      if i + 2 >= n {
+        codec_err("truncated 3-byte UTF-8 sequence")
+      }
+      let b1 = bs[i + 1].to_int() & 0xff
+      let b2 = bs[i + 2].to_int() & 0xff
+      if (b1 & 0xc0) != 0x80 || (b2 & 0xc0) != 0x80 {
+        codec_err("invalid UTF-8 continuation byte")
+      }
+      if (b0 == 0xe0 && b1 < 0xa0) || (b0 == 0xed && b1 > 0x9f) {
+        codec_err("invalid or surrogate 3-byte UTF-8 sequence")
+      }
+      buf.write_char(
+        Int::unsafe_to_char(
+          ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f),
+        ),
+      )
+      i = i + 3
+    } else if b0 >= 0xf0 && b0 <= 0xf4 {
+      if i + 3 >= n {
+        codec_err("truncated 4-byte UTF-8 sequence")
+      }
+      let b1 = bs[i + 1].to_int() & 0xff
+      let b2 = bs[i + 2].to_int() & 0xff
+      let b3 = bs[i + 3].to_int() & 0xff
+      if (b1 & 0xc0) != 0x80 || (b2 & 0xc0) != 0x80 || (b3 & 0xc0) != 0x80 {
+        codec_err("invalid UTF-8 continuation byte")
+      }
+      if (b0 == 0xf0 && b1 < 0x90) || (b0 == 0xf4 && b1 > 0x8f) {
+        codec_err("invalid 4-byte UTF-8 codepoint range")
+      }
+      buf.write_char(
+        Int::unsafe_to_char(
+          ((b0 & 0x07) << 18) |
+          ((b1 & 0x3f) << 12) |
+          ((b2 & 0x3f) << 6) |
+          (b3 & 0x3f),
+        ),
+      )
+      i = i + 4
+    } else {
+      codec_err("invalid UTF-8 leading byte")
+    }
+  }
+  buf.to_string()
+}
+
+///|
+priv struct FlatReader {
+  buffer : Bytes
+  mut pos : Int
+  mut used_bits : Int
+}
+
+///|
+fn FlatReader::bit(self : FlatReader) -> Bool raise CodecErr {
+  if self.pos >= self.buffer.length() {
+    codec_err("unexpected end of FLAT input")
+  }
+  let mask = 128 >> self.used_bits
+  let b = ((self.buffer[self.pos].to_int() & 0xff) & mask) != 0
+  if self.used_bits == 7 {
+    self.used_bits = 0
+    self.pos = self.pos + 1
+  } else {
+    self.used_bits = self.used_bits + 1
+  }
+  b
+}
+
+///|
+fn FlatReader::bits(self : FlatReader, n : Int) -> Int raise CodecErr {
+  let mut res = 0
+  for _i = 0; _i < n; _i = _i + 1 {
+    res = (res << 1) | (if self.bit() { 1 } else { 0 })
+  }
+  res
+}
+
+///|
+fn FlatReader::word(self : FlatReader) -> Int raise CodecErr {
+  let mut res = 0
+  let mut shift = 0
+  while true {
+    let b = self.bits(8)
+    res = res | ((b & 0x7f) << shift)
+    if (b & 0x80) == 0 {
+      break
+    }
+    shift = shift + 7
+    if shift > 28 {
+      codec_err("FLAT word overflows Int")
+    }
+  }
+  res
+}
+
+///|
+fn FlatReader::word_uint(self : FlatReader) -> UInt raise CodecErr {
+  let mut res = 0U
+  let mut shift = 0
+  while true {
+    let b = self.bits(8)
+    res = res | ((b & 0x7f).reinterpret_as_uint() << shift)
+    if (b & 0x80) == 0 {
+      break
+    }
+    shift = shift + 7
+    if shift > 28 {
+      codec_err("FLAT uint word overflows UInt")
+    }
+  }
+  res
+}
+
+///|
+fn FlatReader::word_uint64(self : FlatReader) -> UInt64 raise CodecErr {
+  let mut res = 0UL
+  let mut shift = 0
+  while true {
+    let b = self.bits(8)
+    res = res | ((b & 0x7f).to_uint64() << shift)
+    if (b & 0x80) == 0 {
+      break
+    }
+    shift = shift + 7
+    if shift > 63 {
+      codec_err("FLAT uint64 word overflows UInt64")
+    }
+  }
+  res
+}
+
+///|
+fn FlatReader::big_word(self : FlatReader) -> BigInt raise CodecErr {
+  let chunks : Array[Int] = []
+  while true {
+    let b = self.bits(8)
+    chunks.push(b & 0x7f)
+    if (b & 0x80) == 0 {
+      break
+    }
+  }
+  let mut acc = k_bigint_zero
+  let mut i = chunks.length() - 1
+  while i >= 0 {
+    acc = (acc << 7) + @bigint.BigInt::from_int(chunks[i])
+    i = i - 1
+  }
+  acc
+}
+
+///|
+fn FlatReader::filler(self : FlatReader) -> Unit raise CodecErr {
+  while !self.bit() {
+
+  }
+}
+
+///|
+fn FlatReader::bytes(self : FlatReader) -> Bytes raise CodecErr {
+  self.filler()
+  let out : Array[Byte] = []
+  while true {
+    if self.pos >= self.buffer.length() {
+      codec_err("unexpected end of FLAT byte chunks")
+    }
+    let chunk_len = self.buffer[self.pos].to_int() & 0xff
+    self.pos = self.pos + 1
+    if chunk_len == 0 {
+      break
+    }
+    if self.pos + chunk_len > self.buffer.length() {
+      codec_err("unexpected end of FLAT byte chunk payload")
+    }
+    for i = 0; i < chunk_len; i = i + 1 {
+      out.push(self.buffer[self.pos + i])
+    }
+    self.pos = self.pos + chunk_len
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn parse_flat_type(
+  tags : Array[Int],
+  idx_ref : Ref[Int],
+) -> PlutusType raise CodecErr {
+  if idx_ref.val >= tags.length() {
+    codec_err("truncated FLAT constant type tag list")
+  }
+  let tag = tags[idx_ref.val]
+  idx_ref.val = idx_ref.val + 1
+  match tag {
+    0 => PlutusType::Integer
+    1 => PlutusType::ByteString
+    2 => PlutusType::String
+    3 => PlutusType::Unit
+    4 => PlutusType::Bool
+    5 => PlutusType::List(parse_flat_type(tags, idx_ref))
+    6 => {
+      let fst = parse_flat_type(tags, idx_ref)
+      let snd = parse_flat_type(tags, idx_ref)
+      PlutusType::Pair(fst, snd)
+    }
+    7 => {
+      if idx_ref.val >= tags.length() {
+        codec_err("truncated FLAT type application")
+      }
+      let next_tag = tags[idx_ref.val]
+      idx_ref.val = idx_ref.val + 1
+      if next_tag == 5 {
+        PlutusType::List(parse_flat_type(tags, idx_ref))
+      } else if next_tag == 10 {
+        PlutusType::Array(parse_flat_type(tags, idx_ref))
+      } else if next_tag == 7 {
+        if idx_ref.val >= tags.length() {
+          codec_err("truncated FLAT nested type application")
+        }
+        let inner = tags[idx_ref.val]
+        idx_ref.val = idx_ref.val + 1
+        if inner == 6 {
+          let fst = parse_flat_type(tags, idx_ref)
+          let snd = parse_flat_type(tags, idx_ref)
+          PlutusType::Pair(fst, snd)
+        } else {
+          codec_err("unknown FLAT nested type tag")
+        }
+      } else {
+        codec_err("unknown FLAT applied type tag")
+      }
+    }
+    8 => PlutusType::Data
+    _ => codec_err("unknown FLAT type tag")
+  }
+}
+
+///|
+fn decode_flat_constant_items(
+  r : FlatReader,
+  elem_t : PlutusType,
+) -> Array[Constant] raise CodecErr {
+  let items : Array[Constant] = []
+  while r.bit() {
+    items.push(decode_flat_constant_value(r, elem_t))
+  }
+  items
+}
+
+///|
+fn decode_flat_constant_value(
+  r : FlatReader,
+  typ : PlutusType,
+) -> Constant raise CodecErr {
+  match typ {
+    Integer => Constant::Integer(zigzag_decode(r.big_word()))
+    ByteString => Constant::ByteString(r.bytes())
+    String => Constant::String(strict_utf8_decode(r.bytes()))
+    Unit => Constant::Unit
+    Bool => Constant::Boolean(r.bit())
+    Data => {
+      let cbor_reader : CborReader = { data: r.bytes(), pos: 0 }
+      let pd = decode_cbor_item(cbor_reader)
+      if cbor_reader.pos != cbor_reader.data.length() {
+        codec_err("trailing bytes after PlutusData CBOR")
+      }
+      Constant::Data(pd)
+    }
+    List(elem_t) =>
+      Constant::ProtoList(elem_t, decode_flat_constant_items(r, elem_t))
+    Array(elem_t) =>
+      Constant::ProtoArray(elem_t, decode_flat_constant_items(r, elem_t))
+    Pair(fst_t, snd_t) => {
+      let fst = decode_flat_constant_value(r, fst_t)
+      let snd = decode_flat_constant_value(r, snd_t)
+      Constant::ProtoPair(fst_t, snd_t, fst, snd)
+    }
+    _ => codec_err("unsupported FLAT constant type")
+  }
+}
+
+///|
+fn decode_flat_term_list(r : FlatReader) -> Array[Term] raise CodecErr {
+  let items : Array[Term] = []
+  while r.bit() {
+    items.push(decode_flat_term(r))
+  }
+  items
+}
+
+///|
+fn decode_flat_term(r : FlatReader) -> Term raise CodecErr {
+  let tag = r.bits(4)
+  match tag {
+    0 => Term::Var(r.word())
+    1 => Term::Delay(decode_flat_term(r))
+    2 => Term::Lambda(decode_flat_term(r))
+    3 => {
+      let f = decode_flat_term(r)
+      let a = decode_flat_term(r)
+      Term::Apply(f, a)
+    }
+    4 => {
+      let tags : Array[Int] = []
+      while r.bit() {
+        tags.push(r.bits(4))
+      }
+      let idx_ref : Ref[Int] = { val: 0 }
+      let typ = parse_flat_type(tags, idx_ref)
+      Term::Constant(decode_flat_constant_value(r, typ))
+    }
+    5 => Term::Force(decode_flat_term(r))
+    6 => Term::Error
+    7 => {
+      let fn_tag = r.bits(7)
+      match DefaultFunction::from_tag(fn_tag) {
+        Some(f) => Term::Builtin(f)
+        None => codec_err("unknown FLAT builtin tag: " + fn_tag.to_string())
+      }
+    }
+    8 => {
+      let ctag = r.word_uint64()
+      Term::Constr(ctag, decode_flat_term_list(r))
+    }
+    9 => {
+      let scrut = decode_flat_term(r)
+      Term::Case(scrut, decode_flat_term_list(r))
+    }
+    _ => codec_err("invalid FLAT term tag: " + tag.to_string())
+  }
+}
+
+///|
+/// Decode a FLAT-encoded DeBruijn UPLC program.
+pub fn decode_flat_program(bytes : Bytes) -> Result[Program, String] {
+  try {
+    let r : FlatReader = { buffer: bytes, pos: 0, used_bits: 0 }
+    let major = r.word_uint()
+    let minor = r.word_uint()
+    let patch = r.word_uint()
+    let term = decode_flat_term(r)
+    r.filler()
+    Ok({ version: { major, minor, patch }, term })
+  } catch {
+    Syntax(e) => Err(e)
+    FreeVar(_, m) => Err(m)
+  }
+}
