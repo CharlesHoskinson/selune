@@ -275,13 +275,23 @@ pub fn exit_process(_code : Int) -> Unit {
 }
 
 ///|
+pub fn default_work_dir(leaf : String) -> String {
+  "/tmp/" + leaf
+}
+
+///|
+pub fn default_tool_paths_host() -> ToolPaths {
+  ToolPaths::default()
+}
+
+///|
 pub fn probe_all_host_tools(paths : ToolPaths) -> Array[ToolProbeRecord] {
   [
     { tool: "lean", backend: LeanBvDecide, binary: paths.lean_bin, available: false, version: "" },
     { tool: "clang", backend: LlvmCtSmt, binary: paths.clang_bin, available: false, version: "" },
     { tool: "z3", backend: LlvmCtSmt, binary: paths.z3_bin, available: false, version: "" },
     { tool: "cvc5", backend: LlvmCtSmt, binary: paths.cvc5_bin, available: false, version: "" },
-    { tool: "cbmc", backend: Cbmc, binary: "cbmc", available: false, version: "" },
+    { tool: "cbmc", backend: Cbmc, binary: paths.cbmc_bin, available: false, version: "" },
     { tool: "binsec", backend: BinsecRel, binary: "binsec", available: false, version: "" },
     { tool: "cryptoline", backend: CryptoLine, binary: "cv", available: false, version: "" },
     { tool: "saw", backend: Saw, binary: "saw", available: false, version: "" },
@@ -297,6 +307,8 @@ pub fn run_silverfire_dogfood_bundle(
   {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
     generated_utc: "1970-01-01T00:00:00Z",
+    manifest_sha256: "",
+    shipped_symbols_covered: [],
     tool_probes: probe_all_host_tools(paths),
     positive_proofs: [],
     negative_controls: [],

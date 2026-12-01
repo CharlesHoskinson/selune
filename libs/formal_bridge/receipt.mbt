@@ -52,7 +52,37 @@ pub fn ImplProofBackend::canonical_name(self : ImplProofBackend) -> String {
 }
 
 ///|
+/// Return true iff `tag` is one of the 10 canonical evidence vocabulary words.
+pub fn is_canonical_evidence_word(tag : String) -> Bool {
+  tag == "proved" ||
+  tag == "passed" ||
+  tag == "failed" ||
+  tag == "disproved" ||
+  tag == "counterexample" ||
+  tag == "timeout" ||
+  tag == "unknown" ||
+  tag == "unsupported" ||
+  tag == "cancelled" ||
+  tag == "tool-error"
+}
+
+///|
+/// Normalized canonical evidence status strictly within the 10-word vocabulary:
+/// `proved`, `passed`, `failed`, `disproved`, `counterexample`, `timeout`,
+/// `unknown`, `unsupported`, `cancelled`, `tool-error`.
 pub fn ImplProofStatus::canonical_tag(self : ImplProofStatus) -> String {
+  match self {
+    Proved => "proved"
+    Refuted(_) => "disproved"
+    Unsupported(_) => "unsupported"
+    ToolUnavailable(_) => "tool-error"
+    BudgetExceeded(_) => "timeout"
+  }
+}
+
+///|
+/// Legacy receipt status string preserved in `raw_status` for replay back-compat.
+pub fn ImplProofStatus::legacy_tag(self : ImplProofStatus) -> String {
   match self {
     Proved => "proved"
     Refuted(_) => "refuted"
@@ -158,6 +188,8 @@ pub fn ImplProofReceipt::to_canonical_json(self : ImplProofReceipt) -> String {
   json_escape_into(sb, self.obligation_id)
   sb.write_string(",\"property_kind\":")
   json_escape_into(sb, self.property_kind)
+  sb.write_string(",\"raw_status\":")
+  json_escape_into(sb, self.status.legacy_tag())
   sb.write_string(",\"solver_version\":")
   json_escape_into(sb, self.solver_version)
   sb.write_string(",\"status\":")

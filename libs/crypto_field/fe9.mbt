@@ -349,21 +349,21 @@ fn fe9_table_ct_lookup_comb_pair_raw(
   px : FixedArray[UInt64],
   py : FixedArray[UInt64],
 ) -> Bool {
-  if group_idx < 0 ||
-    group_idx >= FE9_TABLE_MAX_COUNT ||
-    cx_count < 0 ||
-    cy_count < 0 ||
-    cx_count > FE9_TABLE_MAX_COUNT ||
-    cy_count > FE9_TABLE_MAX_COUNT {
-    return false
-  }
-  let needed_slots = (group_idx + 1) * 15
-  if needed_slots > cx_count || needed_slots > cy_count {
-    return false
-  }
-  let g_off = group_idx * 135
-  if g_off > cx.length() - 135 ||
-    g_off > cy.length() - 135 ||
+  let (group_ok_x, g_off) = @proof_kernels.comb_15_group_bounds_ok(
+    group_idx,
+    cx_count,
+    cx.length(),
+  )
+  let (group_ok_y, g_off_y) = @proof_kernels.comb_15_group_bounds_ok(
+    group_idx,
+    cy_count,
+    cy.length(),
+  )
+  if !group_ok_x ||
+    !group_ok_y ||
+    g_off != g_off_y ||
+    !@proof_kernels.comb_table_15_offset_in_bounds(g_off, cx.length()) ||
+    !@proof_kernels.comb_table_15_offset_in_bounds(g_off, cy.length()) ||
     px.length() < 9 ||
     py.length() < 9 {
     return false
@@ -1323,6 +1323,17 @@ pub fn fe9_secp_mul21(out_fe : Fe9Secp256k1, a_fe : Fe9Secp256k1) -> Unit {
 }
 
 ///|
+/// Branchless CT `k * a mod p_secp256k1` for small curve constants (`0 <= k <= 63`,
+/// clamped via `k & 63UL` so overflow is structurally impossible with zero branches).
+pub fn fe9_secp_mul_small_ct(
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  k : UInt64,
+) -> Unit {
+  fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, k & 63UL)
+}
+
+///|
 /// Multiply canonical `secp256k1` `Fe9Secp256k1` by any `k : UInt64` (`0 <= k <= UInt64::MAX`)
 /// with zero `UInt64` overflow (`CAG-02`). Fast 1-pass fold for `k <= 64UL`; full `Fe9Secp256k1`
 /// multiplication fallback for `k > 64UL`.
@@ -2253,6 +2264,7 @@ pub fn fe9_p256_sqrt_opt(out : Fe9P256, a : Fe9P256) -> Bool {
 /// Fast public-input field inversion `a^{-1} mod p_secp256k1` via zero-alloc Binary EGCD.
 /// PUBLIC VERIFICATION INPUTS ONLY — never call on secret scalars or secret nonces!
 /// Total & terminating on all inputs: returns canonical zero when `a == 0` or `a mod p == 0`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
 pub fn fe9_secp_inv_public(out : Fe9Secp256k1, a : Fe9Secp256k1) -> Unit {
   let u = fe9_secp_to_u256(a)
   let inv = inv_mod_odd_u256_public(u, k_secp256k1_p)
@@ -2263,6 +2275,7 @@ pub fn fe9_secp_inv_public(out : Fe9Secp256k1, a : Fe9Secp256k1) -> Unit {
 /// Fast public-input field inversion `a^{-1} mod p_P256` via zero-alloc Binary EGCD.
 /// PUBLIC VERIFICATION INPUTS ONLY — never call on secret scalars or secret nonces!
 /// Total & terminating on all inputs: returns canonical zero when `a == 0` or `a mod p == 0`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
 pub fn fe9_p256_inv_public(out : Fe9P256, a : Fe9P256) -> Unit {
   let u = fe9_p256_to_u256(a)
   let inv = inv_mod_odd_u256_public(u, k_p256_p)

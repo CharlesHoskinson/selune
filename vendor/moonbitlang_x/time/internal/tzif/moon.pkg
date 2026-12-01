@@ -1,0 +1,6 @@
+import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/test",
+} for "test"
+
+warnings = "-a"

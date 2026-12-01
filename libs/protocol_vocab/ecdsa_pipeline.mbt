@@ -46,10 +46,77 @@ pub fn EcdsaCurve::prehashed_cap_authority_id(self : EcdsaCurve) -> String {
 }
 
 ///|
+/// Canonical ECDSA wire profile identifier matching `libs/crypto_ecdsa/verify.mbt`'s
+/// `EcdsaProfile::profile_id` namespace (`B3` / `06 F1`).
 pub fn EcdsaCurve::default_profile_id(self : EcdsaCurve) -> String {
   match self {
-    Secp256k1 => "ecdsa.secp256k1.cip49"
-    P256 => "ecdsa.p256.fips_custody"
+    Secp256k1 => "Secp256k1Cip49"
+    P256 => "P256FipsCustody"
+  }
+}
+
+///|
+/// All canonical `EcdsaProfile` wire identifiers bound to `self` in
+/// `libs/crypto_ecdsa/verify.mbt`.
+pub fn EcdsaCurve::canonical_profile_ids(self : EcdsaCurve) -> Array[String] {
+  match self {
+    Secp256k1 =>
+      [
+        "Secp256k1Cip49", "Secp256k1BitcoinDer", "Secp256k1Der", "Secp256k1P1363",
+        "Rfc6979RawTeachingSecp256k1",
+      ]
+    P256 =>
+      [
+        "P256FipsCustody", "P256Der", "P256P1363", "Rfc6979RawTeachingP256",
+      ]
+  }
+}
+
+///|
+/// Whether `profile_id` is one of `self`'s canonical `EcdsaProfile` wire IDs.
+pub fn EcdsaCurve::is_canonical_profile_id(
+  self : EcdsaCurve,
+  profile_id : String,
+) -> Bool {
+  self.canonical_profile_ids().contains(profile_id)
+}
+
+///|
+/// Whether `profile_id` is a canonical production custody-signing profile for `self`
+/// (excluding verify-only teaching profiles `Rfc6979RawTeaching*`).
+pub fn EcdsaCurve::is_custody_signing_profile_id(
+  self : EcdsaCurve,
+  profile_id : String,
+) -> Bool {
+  match self {
+    Secp256k1 =>
+      match profile_id {
+        "Secp256k1Cip49"
+        | "Secp256k1BitcoinDer"
+        | "Secp256k1Der"
+        | "Secp256k1P1363" => true
+        _ => false
+      }
+    P256 =>
+      match profile_id {
+        "P256FipsCustody" | "P256Der" | "P256P1363" => true
+        _ => false
+      }
+  }
+}
+
+///|
+/// Resolve a canonical `EcdsaProfile` wire identifier back to its bound `EcdsaCurve`.
+pub fn EcdsaCurve::from_profile_id(profile_id : String) -> EcdsaCurve? {
+  match profile_id {
+    "Secp256k1Cip49"
+    | "Secp256k1BitcoinDer"
+    | "Secp256k1Der"
+    | "Secp256k1P1363"
+    | "Rfc6979RawTeachingSecp256k1" => Some(Secp256k1)
+    "P256FipsCustody" | "P256Der" | "P256P1363" | "Rfc6979RawTeachingP256" =>
+      Some(P256)
+    _ => None
   }
 }
 
@@ -1230,4 +1297,342 @@ pub fn ecdsa_signing_trace_model(
     step_checker,
     output_observer,
   )
+}
+
+///|
+/// Zero-secret execution step tag emitted by `libs/crypto_ecdsa/sign.mbt`'s
+/// test-only trace sink for `B3` / `06 F1` live signer-to-diagram replay.
+#derive(Eq, Debug)
+pub(all) enum SignStep {
+  Authorize
+  AuthorizePrehashed
+  BindTranscript
+  BindPrehashedDigest
+  Reserve
+  DeriveK
+  SignCore
+  SelfVerify
+  Record
+  Release
+  CrashAfterSign
+  RestartRecover
+  AdvanceRetry
+}
+
+///|
+/// Exact primitive identifier matching `ecdsa_signing_protocol_term` and
+/// `ecdsa_prehashed_signing_protocol_term`.
+pub fn SignStep::primitive_id(self : SignStep) -> String {
+  match self {
+    Authorize => "authorize"
+    AuthorizePrehashed => "authorize_prehashed"
+    BindTranscript => "bind_transcript"
+    BindPrehashedDigest => "bind_prehashed_digest"
+    Reserve => "reserve"
+    DeriveK => "derive_k"
+    SignCore => "sign_core"
+    SelfVerify => "self_verify"
+    Record => "record"
+    Release => "release"
+    CrashAfterSign => "crash_after_sign"
+    RestartRecover => "restart_recover"
+    AdvanceRetry => "advance_retry"
+  }
+}
+
+///|
+/// Rule label recognized by `ecdsa_signing_trace_model`.
+pub fn SignStep::trace_rule_label(self : SignStep) -> String {
+  match self {
+    Authorize | AuthorizePrehashed => "authorize"
+    BindTranscript => "bind_transcript"
+    BindPrehashedDigest => "bind_prehashed"
+    Reserve => "reserve"
+    DeriveK => "derive_k"
+    SignCore => "sign_core"
+    SelfVerify => "self_verify"
+    Record => "record"
+    Release => "release"
+    CrashAfterSign => "crash_after_sign"
+    RestartRecover => "restart_recover"
+    AdvanceRetry => "advance_retry"
+  }
+}
+
+///|
+fn collect_protocol_term_step_ids(
+  term : ProtocolTerm,
+  out : Array[String],
+) -> Unit {
+  match term {
+    Step(id, _) => out.push(id)
+    Convert(id) => out.push(id)
+    Seq(left, right) => {
+      collect_protocol_term_step_ids(left, out)
+      collect_protocol_term_step_ids(right, out)
+    }
+    Tensor(left, right) => {
+      collect_protocol_term_step_ids(left, out)
+      collect_protocol_term_step_ids(right, out)
+    }
+    Branch(label, _, _) => out.push("branch:" + label)
+    Unit | Identity(_) | Swap(_, _) | Copy(_) | Drop(_) => ()
+  }
+}
+
+///|
+/// Extract the ordered primitive step identifiers directly from a live `ProtocolTerm`.
+pub fn extract_protocol_term_step_ids(term : ProtocolTerm) -> Array[String] {
+  let out : Array[String] = []
+  collect_protocol_term_step_ids(term, out)
+  out
+}
+
+///|
+fn sign_step_is_recovery_event(step : SignStep) -> Bool {
+  match step {
+    CrashAfterSign | RestartRecover | AdvanceRetry => true
+    _ => false
+  }
+}
+
+///|
+/// Replay an observed sequence of `SignStep` events captured from the real signer
+/// against BOTH:
+/// 1. The live elaborated `ProtocolTerm` (`ecdsa_signing_protocol_term` /
+///    `ecdsa_prehashed_signing_protocol_term`) so model mutations (`06 M4`/`M5`)
+///    and code omissions (`06 M1`/`M2`) fail immediately;
+/// 2. The rooted `ecdsa_signing_trace_model` transition checker (`ALG-008`).
+pub fn replay_ecdsa_sign_steps(
+  curve : EcdsaCurve,
+  profile_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  stored_q_hex : String,
+  digest_or_transcript : String,
+  steps : Array[SignStep],
+  prehashed? : Bool = false,
+  retry_idx? : Int = 0,
+  require_released? : Bool = true,
+) -> TraceVerdict {
+  if !curve.is_custody_signing_profile_id(profile_id) {
+    return Refuted(
+      0,
+      MismatchedProfileOrRevision,
+      "profile_id '" +
+      profile_id +
+      "' is not a canonical custody-signing profile for curve " +
+      curve.curve_id(),
+    )
+  }
+
+  let (profile, reg) = try {
+    build_ecdsa_signing_profile(
+      curve,
+      profile_id~,
+      allow_prehashed=prehashed,
+    )
+  } catch {
+    _ =>
+      return Refuted(
+        0,
+        MismatchedProfileOrRevision,
+        "failed to build signing profile for " + profile_id,
+      )
+  }
+
+  let term = if prehashed {
+    ecdsa_prehashed_signing_protocol_term()
+  } else {
+    ecdsa_signing_protocol_term()
+  }
+
+  // Elaborate the live ProtocolTerm against the profile & registry so any
+  // model mutation (e.g., removing self_verify or swapping record/release) fails closed.
+  let checked = try {
+    elaborate("ecdsa-replay-" + curve.curve_id(), term, profile, reg)
+  } catch {
+    _ =>
+      return Refuted(
+        0,
+        InvalidStepSequence,
+        "protocol term failed elaboration against signing profile " + profile_id,
+      )
+  }
+  let term_valid = try {
+    validate_terminal_use(checked, [])
+    true
+  } catch {
+    _ => false
+  }
+  if !term_valid {
+    return Refuted(
+      0,
+      InvalidStepSequence,
+      "protocol term failed terminal linear-use validation",
+    )
+  }
+
+  let expected_term_steps = extract_protocol_term_step_ids(term)
+  let mut has_recovery = false
+  for s in steps {
+    if sign_step_is_recovery_event(s) {
+      has_recovery = true
+    }
+  }
+  if !has_recovery {
+    let observed_ids = steps.map(fn(s) { s.primitive_id() })
+    let check_len = if require_released {
+      if observed_ids.length() != expected_term_steps.length() {
+        return Refuted(
+          observed_ids.length(),
+          InvalidStepSequence,
+          "observed step count (" +
+          observed_ids.length().to_string() +
+          ") disagrees with live ProtocolTerm step count (" +
+          expected_term_steps.length().to_string() +
+          ")",
+        )
+      }
+      expected_term_steps.length()
+    } else {
+      if observed_ids.length() > expected_term_steps.length() {
+        return Refuted(
+          expected_term_steps.length() + 1,
+          InvalidStepSequence,
+          "observed step prefix exceeds live ProtocolTerm length",
+        )
+      }
+      observed_ids.length()
+    }
+    for i = 0; i < check_len; i = i + 1 {
+      if observed_ids[i] != expected_term_steps[i] {
+        return Refuted(
+          i + 1,
+          InvalidStepSequence,
+          "step " +
+          (i + 1).to_string() +
+          " observed '" +
+          observed_ids[i] +
+          "' disagrees with live ProtocolTerm step '" +
+          expected_term_steps[i] +
+          "'",
+        )
+      }
+    }
+  }
+
+  let model_rev = checked.description_digest
+  let genesis_base = ecdsa_trace_genesis_state(
+    curve,
+    profile_id,
+    physical_key_id,
+    key_epoch,
+    stored_q_hex,
+    prehashed_cap_granted=prehashed,
+  )
+  let genesis = if retry_idx > 0 {
+    genesis_base.with_entry("retry_idx", VInt(retry_idx.to_int64()))
+  } else {
+    genesis_base
+  }
+  let init_witness = InitWitness::create(
+    profile_id,
+    model_rev,
+    Genesis("ecdsa-live-replay"),
+    genesis,
+  )
+  let model = ecdsa_signing_trace_model(
+    curve,
+    profile_id,
+    model_rev,
+    [init_witness.witness_digest],
+  )
+
+  let trace_steps : Array[TraceStep] = []
+  let mut cur_state = genesis.clone()
+  for i = 0; i < steps.length(); i = i + 1 {
+    let step = steps[i]
+    let rule = step.trace_rule_label()
+    let input : SemValue = match step {
+      Authorize | AuthorizePrehashed => VStr(curve.curve_id())
+      BindTranscript | BindPrehashedDigest => VStr(digest_or_transcript)
+      _ => VUnit
+    }
+    match (model.step_checker)(rule, input, "", cur_state) {
+      ValidStep(next_st, out) => {
+        trace_steps.push({
+          step_index: i + 1,
+          rule_label: rule,
+          input,
+          hint: "",
+          claimed_output: out,
+          claimed_next_state_digest: Some(next_st.digest()),
+        })
+        cur_state = next_st
+      }
+      StepRefuted(reason) =>
+        return Refuted(i + 1, RuleTransitionRefuted, reason)
+      StepUndecidable(reason) =>
+        return Unsupported(i + 1, UnsupportedRule, reason)
+    }
+  }
+
+  let trace : ProtocolTrace = {
+    trace_id: "ecdsa-sign-step-replay",
+    init: init_witness,
+    steps: trace_steps,
+  }
+  let verdict = check_trace(model, trace)
+  match verdict {
+    Accepted(n, final_st, digest, frag) =>
+      if require_released && state_str_field(final_st, "phase") != "released" {
+        Refuted(
+          n,
+          InvalidStepSequence,
+          "signing trace ended in phase '" +
+          state_str_field(final_st, "phase") +
+          "' instead of 'released'",
+        )
+      } else {
+        Accepted(n, final_st, digest, frag)
+      }
+    _ => verdict
+  }
+}
+
+///|
+/// Ergonomic Result wrapper over `replay_ecdsa_sign_steps` for `crypto_ecdsa`
+/// test-only trace sinks (`B3`).
+pub fn validate_ecdsa_sign_steps(
+  curve : EcdsaCurve,
+  profile_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  stored_q_hex : String,
+  digest_or_transcript : String,
+  steps : Array[SignStep],
+  prehashed? : Bool = false,
+  retry_idx? : Int = 0,
+  require_released? : Bool = true,
+) -> Result[StateView, String] {
+  match
+    replay_ecdsa_sign_steps(
+      curve,
+      profile_id,
+      physical_key_id,
+      key_epoch,
+      stored_q_hex,
+      digest_or_transcript,
+      steps,
+      prehashed~,
+      retry_idx~,
+      require_released~,
+    ) {
+    Accepted(_, final_st, _, _) => Ok(final_st)
+    Refuted(step_idx, _, reason) =>
+      Err("Refuted at step " + step_idx.to_string() + ": " + reason)
+    Unsupported(step_idx, _, reason) =>
+      Err("Unsupported at step " + step_idx.to_string() + ": " + reason)
+  }
 }

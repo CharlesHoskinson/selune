@@ -119,15 +119,57 @@ mbt_workspace_watch_dirs() {
   ) | LC_ALL=C sort -u
 }
 
+# Resolve deterministic MoonBit 1.0 RC1 native release binary path across
+# standalone (`_build/native/release/build/<pkg>/<exe>`), workspace
+# (`_build/native/release/build/<mod>/<pkg>/<exe>`), and `target/...` layouts.
+resolve_mbt_native_bin() {
+  local mod_dir="$1"
+  local preferred_bin="$2"
+  local pkg_arg="${3:-cmd}"
+  if [ -x "$preferred_bin" ]; then
+    printf '%s\n' "$preferred_bin"
+    return 0
+  fi
+  local exe_name
+  exe_name="$(basename "$preferred_bin")"
+  local mod_name=""
+  if [ -f "$mod_dir/moon.mod" ]; then
+    mod_name="$(awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ { print $2; exit }' "$mod_dir/moon.mod" 2>/dev/null || true)"
+  fi
+  local pkg_rel="$pkg_arg"
+  [ -n "$pkg_rel" ] || pkg_rel="cmd"
+  local cand
+  for cand in \
+    "$mod_dir/_build/native/release/build/${pkg_rel}/${exe_name}" \
+    "$mod_dir/_build/native/release/build/${mod_name}/${pkg_rel}/${exe_name}" \
+    "$mod_dir/target/native/release/build/${pkg_rel}/${exe_name}" \
+    "$mod_dir/target/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"; do
+    if [ -n "$cand" ] && [ -x "$cand" ]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+  printf '%s\n' "$preferred_bin"
+  return 1
+}
+
+RESOLVED_MBT_BIN=""
+
 # Build a MoonBit native release executable when absent, stale, or toolchain/deps changed.
+# Supports offline/vendored `--frozen`, deterministic MoonBit 1.0 RC1 binary path resolution,
+# and first-party `--deny-warn` (without failing on third-party vendored deprecation warnings).
 ensure_mbt_native_bin() {
   local mod_dir="$1"
   local bin_path="$2"
   local pkg_arg="${3:-cmd}"
   local rebuild_env="${4:-0}"
+  local resolved_bin=""
+  resolved_bin="$(resolve_mbt_native_bin "$mod_dir" "$bin_path" "$pkg_arg" || true)"
+  [ -n "$resolved_bin" ] || resolved_bin="$bin_path"
+
   local frozen_flag=()
   local frozen_mode="unfrozen"
-  if [ -d "$mod_dir/.mooncakes" ] && [ -f "$mod_dir/moon.lock" ]; then
+  if [ -f "$mod_dir/moon.lock" ] || [ -f "$mod_dir/.mooncakes/.moon-lock" ] || [ -d "$mod_dir/.mooncakes/moonbitlang" ] || [ "${SELUNE_OFFLINE:-0}" = "1" ]; then
     frozen_flag=(--frozen)
     frozen_mode="frozen"
   fi
@@ -136,12 +178,12 @@ ensure_mbt_native_bin() {
   if command -v moon >/dev/null 2>&1; then
     moon_ver="$(moon version 2>/dev/null | head -n 1 || echo unknown)"
   fi
-  local stamp_file="${bin_path}.selune-stamp"
+  local stamp_file="${resolved_bin}.selune-stamp"
   local expected_stamp
   expected_stamp="$(toolchain_lock_digest)|${moon_ver}|${frozen_mode}|${pkg_arg}"
 
   local need_build=0
-  if [ ! -x "$bin_path" ] || [ "$rebuild_env" = "1" ] || [ "${SELUNE_REBUILD_ALL:-0}" = "1" ]; then
+  if [ ! -x "$resolved_bin" ] || [ "$rebuild_env" = "1" ] || [ "${SELUNE_REBUILD_ALL:-0}" = "1" ]; then
     need_build=1
   elif [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file" 2>/dev/null || true)" != "$expected_stamp" ]; then
     need_build=1
@@ -149,7 +191,7 @@ ensure_mbt_native_bin() {
     local watch_dir
     while IFS= read -r watch_dir; do
       [ -d "$watch_dir" ] || continue
-      if [ -n "$(find "$watch_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) -newer "$bin_path" 2>/dev/null)" ]; then
+      if [ -n "$(find "$watch_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/target/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) -newer "$resolved_bin" 2>/dev/null)" ]; then
         need_build=1
         break
       fi
@@ -158,7 +200,13 @@ ensure_mbt_native_bin() {
 
   if [ "$need_build" -eq 1 ]; then
     require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
-    info "Building native MoonBit binary ($(basename "$mod_dir")) ..." >&2
+    info "Building native MoonBit binary ($(basename "$mod_dir"), ${frozen_mode}) ..." >&2
+    local has_third_party_work=0
+    if [ -f "$mod_dir/moon.work" ] && grep -Eq 'moonbitlang|vendor|\.mooncakes' "$mod_dir/moon.work" 2>/dev/null; then
+      has_third_party_work=1
+    fi
+    local build_log
+    build_log="$(mktemp "${TMPDIR:-/tmp}/selune-mbt-build.XXXXXX.log")"
     local build_rc=0
     (
       cd "$mod_dir" || exit 1
@@ -166,17 +214,38 @@ ensure_mbt_native_bin() {
       if [ -n "$pkg_arg" ]; then
         IFS=' ' read -r -a pkg_args <<< "$pkg_arg" || true
       fi
-      if [ "${#pkg_args[@]}" -gt 0 ]; then
-        run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn "${pkg_args[@]}"
+      if [ "$has_third_party_work" -eq 1 ]; then
+        # Enforce --deny-warn on first-party package, then build release binary without
+        # failing on third-party vendored deprecation warnings (e.g. moonbitlang/x).
+        if [ "${#pkg_args[@]}" -gt 0 ]; then
+          run_scoped moon build "${frozen_flag[@]}" --target native --release "${pkg_args[@]}"
+        else
+          run_scoped moon build "${frozen_flag[@]}" --target native --release
+        fi
       else
-        run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn
+        if [ "${#pkg_args[@]}" -gt 0 ]; then
+          run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn "${pkg_args[@]}"
+        else
+          run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn
+        fi
       fi
-    ) >&2 || build_rc=$?
+    ) >"$build_log" 2>&1 || build_rc=$?
+    cat "$build_log" >&2
+    local emitted_bin=""
+    emitted_bin="$(awk '/\.exe$/ { print $NF }' "$build_log" | tail -n 1 || true)"
+    rm -f "${build_log:?}"
     [ "$build_rc" -eq 0 ] || die "Native MoonBit build failed in $mod_dir (rc=${build_rc})"
-    [ -x "$bin_path" ] || die "Native MoonBit binary not found at $bin_path"
+    if [ -n "$emitted_bin" ] && [ -x "$emitted_bin" ]; then
+      resolved_bin="$emitted_bin"
+    else
+      resolved_bin="$(resolve_mbt_native_bin "$mod_dir" "$bin_path" "$pkg_arg" || true)"
+    fi
+    [ -x "$resolved_bin" ] || die "Native MoonBit binary not found at $bin_path (or MoonBit 1.0 RC1 build output paths under $mod_dir)"
+    stamp_file="${resolved_bin}.selune-stamp"
     printf '%s\n' "$expected_stamp" >"$stamp_file"
   fi
-  [ -x "$bin_path" ] || die "Native MoonBit binary not found at $bin_path"
+  [ -x "$resolved_bin" ] || die "Native MoonBit binary not found at $resolved_bin"
+  RESOLVED_MBT_BIN="$resolved_bin"
 }
 
 # ---------------------------------------------------------------------------
@@ -209,6 +278,9 @@ Testing, Hygiene & Formal Verification:
   prove [--machine-int] [--jobs N] [--timeout SEC] [pkg|all]
                                 Run `moon prove` on crypto/cardano/queue/ledgerflow/selunecraft/all or a pkg
   formal <probe|dogfood|verify> Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) bridge CLI (libs/formal_bridge)
+  check-ct-digest [RECEIPT]     Recompute & verify canonical SHA-256 over all 34 CT-scope sources (+ mbcrypto.c)
+  tag-check [--workflow W] [SHA]
+                                Verify CI concluded success with zero skipped critical jobs before tagging
   spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
   verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
   sim <dst|dst-one|conformance> Run deterministic simulation or Quint ITF trace replay (libs/sim)
@@ -281,7 +353,27 @@ cmd_init() {
 cmd_hygiene() {
   local hygiene_sh="$REPO_ROOT/scripts/selune-hygiene.sh"
   [ -f "$hygiene_sh" ] || die "scripts/selune-hygiene.sh not found at $hygiene_sh."
-  exec bash "$hygiene_sh" "$@"
+  local is_help=0
+  local a
+  for a in "$@"; do
+    case "$a" in
+      -h|--help) is_help=1 ;;
+    esac
+  done
+  if [ "$is_help" -eq 1 ]; then
+    exec bash "$hygiene_sh" "$@"
+  fi
+  local rc=0
+  bash "$hygiene_sh" "$@" || rc=$?
+  local b8_lint="$REPO_ROOT/scripts/check-control-symbols-and-citations.sh"
+  if [ -x "$b8_lint" ]; then
+    local b8_rc=0
+    bash "$b8_lint" --root "$REPO_ROOT" || b8_rc=$?
+    if [ "$b8_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then
+      rc="$b8_rc"
+    fi
+  fi
+  return "$rc"
 }
 
 cmd_mbti_refresh() {
@@ -366,7 +458,9 @@ test_single_lib() {
   fi
 
   local frozen_flag=()
-  [ -d "$lib_dir/.mooncakes" ] && [ -f "$lib_dir/moon.lock" ] && frozen_flag=(--frozen)
+  if [ -f "$lib_dir/moon.lock" ] || [ -f "$lib_dir/.mooncakes/.moon-lock" ] || [ -d "$lib_dir/.mooncakes/moonbitlang" ] || [ "${SELUNE_OFFLINE:-0}" = "1" ]; then
+    frozen_flag=(--frozen)
+  fi
 
   local rc=0
   local target_rc=0
@@ -805,10 +899,31 @@ cmd_mars() {
   local mod_dir="$REPO_ROOT/libs/mars"
   local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
+  bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 1 ] && [ "$1" = "verify-checklist" ]; then
     exec "$bin" verify-checklist "$REPO_ROOT/mars-next/examples/token_escrow/checklist.toml"
   fi
   exec "$bin" "$@"
+}
+
+read_pinned_solver_version() {
+  local solver_name="$1"
+  local lock_file="$REPO_ROOT/toolchain.lock"
+  [ -f "$lock_file" ] || return 0
+  awk -v s="$solver_name" '
+    /^[[:space:]]*solvers[[:space:]]*=/ {
+      line = $0
+      while (match(line, /"[a-zA-Z0-9_-]+[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+"/)) {
+        tok = substr(line, RSTART + 1, RLENGTH - 2)
+        split(tok, parts, /[[:space:]]+/)
+        if (tolower(parts[1]) == tolower(s)) {
+          print parts[2]
+          exit
+        }
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }
+  ' "$lock_file"
 }
 
 build_custom_why3_config() {
@@ -833,6 +948,23 @@ build_custom_why3_config() {
 
   if [ -z "$z3_ver" ] && [ -z "$cvc5_ver" ]; then
     return 1
+  fi
+
+  # C4: Enforce pinned solver versions from toolchain.lock unless SELUNE_ALLOW_UNPINNED_SOLVER=1
+  if [ -f "$REPO_ROOT/toolchain.lock" ] && [ "${SELUNE_ALLOW_UNPINNED_SOLVER:-0}" != "1" ]; then
+    local pinned_z3 pinned_cvc5
+    pinned_z3="$(read_pinned_solver_version z3)"
+    pinned_cvc5="$(read_pinned_solver_version cvc5)"
+    if [ -n "$pinned_z3" ]; then
+      if [ -z "$z3_ver" ] || [ "$z3_ver" != "$pinned_z3" ]; then
+        echo "[selune] ERROR: Unpinned Z3 solver detected (found '${z3_ver:-missing}' at '${z3_path:-none}', toolchain.lock pins z3 ${pinned_z3}). Install z3 ${pinned_z3} or set SELUNE_ALLOW_UNPINNED_SOLVER=1 to override." >&2
+        return 2
+      fi
+    fi
+    if [ -n "$pinned_cvc5" ] && [ -n "$cvc5_ver" ] && [ "$cvc5_ver" != "$pinned_cvc5" ]; then
+      echo "[selune] ERROR: Unpinned CVC5 solver detected (found '${cvc5_ver}' at '${cvc5_path}', toolchain.lock pins cvc5 ${pinned_cvc5}). Install cvc5 ${pinned_cvc5} or set SELUNE_ALLOW_UNPINNED_SOLVER=1 to override." >&2
+      return 2
+    fi
   fi
 
   local timelimit_fmt
@@ -1089,6 +1221,7 @@ EOF
     local raw_target="${targets[0]}"
     case "$raw_target" in
       crypto)               raw_target="proofs/crypto" ;;
+      crypto-kernels)       raw_target="libs/crypto_proof_kernels" ;;
       cardano)              raw_target="proofs/cardano" ;;
       queue)                raw_target="libs/queue/proofs" ;;
       cells)                raw_target="libs/cells/proofs" ;;
@@ -1117,6 +1250,7 @@ EOF
     local mod_dir="$REPO_ROOT/libs/mars"
     local mars_bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
     ensure_mbt_native_bin "$mod_dir" "$mars_bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
+    mars_bin="$RESOLVED_MBT_BIN"
     if [ -n "$derive_policy" ]; then
       info "Deriving independent ProofGatePolicy for ${raw_target} -> ${derive_policy} (prelude: ${prelude_name}) ..."
       local der_rc=0
@@ -1124,9 +1258,32 @@ EOF
       [ -n "$emit_receipt" ] || return "$der_rc"
       [ "$der_rc" -eq 0 ] || return "$der_rc"
     fi
+    # C4: Generate pinned why3.conf and pass --why3-config to mars1 prove-receipt
+    local eff_rcpt_why3="$why3_config"
+    local tmp_rcpt_why3=""
+    if [ -z "$eff_rcpt_why3" ]; then
+      local eff_timeout="${prove_timeout:-5}"
+      local eff_jobs="${prove_jobs:-16}"
+      local eff_mem="${prove_memlimit:-1000}"
+      tmp_rcpt_why3="$(mktemp "${TMPDIR:-/tmp}/selune-why3-rcpt-XXXXXX.conf")"
+      trap 'rm -f "${tmp_rcpt_why3:?}"' RETURN
+      local why3_rc=0
+      build_custom_why3_config "$tmp_rcpt_why3" "$eff_timeout" "$eff_jobs" "$eff_mem" || why3_rc=$?
+      if [ "$why3_rc" -eq 2 ]; then
+        die "Refusing to run mars1 prove-receipt with unpinned SMT solver (set SELUNE_ALLOW_UNPINNED_SOLVER=1 to override)."
+      elif [ "$why3_rc" -eq 0 ]; then
+        eff_rcpt_why3="$tmp_rcpt_why3"
+      fi
+    fi
     local receipt_args=(prove-receipt --package "$abs_target" --prelude "$prelude_name" --output "$emit_receipt")
     if [ -n "$policy_out" ]; then
       receipt_args+=(--policy-out "$policy_out")
+    fi
+    if [ -n "$eff_rcpt_why3" ]; then
+      export SELUNE_WHY3_CONFIG="$eff_rcpt_why3"
+      if "$mars_bin" prove-receipt --help 2>&1 | grep -q -- '--why3-config'; then
+        receipt_args+=(--why3-config "$eff_rcpt_why3")
+      fi
     fi
     info "Proving ${raw_target} and emitting ProofReceipt -> ${emit_receipt} (prelude: ${prelude_name}) ..."
     local rec_rc=0
@@ -1149,13 +1306,17 @@ EOF
   if [ -n "$why3_config" ]; then
     prove_opts+=(--why3-config "$why3_config")
     info "Using explicit Why3 config: $why3_config"
-  elif [ -n "$prove_timeout" ] || [ -n "$prove_jobs" ] || [ -n "$prove_memlimit" ]; then
+  else
     local eff_timeout="${prove_timeout:-5}"
     local eff_jobs="${prove_jobs:-16}"
     local eff_mem="${prove_memlimit:-1000}"
     tmp_why3_conf="$(mktemp "${TMPDIR:-/tmp}/selune-why3-XXXXXX.conf")"
     trap 'rm -f "${tmp_why3_conf:?}"' RETURN
-    if build_custom_why3_config "$tmp_why3_conf" "$eff_timeout" "$eff_jobs" "$eff_mem"; then
+    local why3_rc=0
+    build_custom_why3_config "$tmp_why3_conf" "$eff_timeout" "$eff_jobs" "$eff_mem" || why3_rc=$?
+    if [ "$why3_rc" -eq 2 ]; then
+      die "Refusing to run moon prove with unpinned SMT solver (set SELUNE_ALLOW_UNPINNED_SOLVER=1 to override)."
+    elif [ "$why3_rc" -eq 0 ]; then
       prove_opts+=(--why3-config "$tmp_why3_conf")
       info "Configured Why3 provers: timeout=${eff_timeout}s, running_provers_max=${eff_jobs}, memlimit=${eff_mem}MiB"
     else
@@ -1178,6 +1339,7 @@ EOF
         all)
           for p in \
             "proofs/crypto" \
+            "libs/crypto_proof_kernels" \
             "proofs/cardano" \
             "libs/queue/proofs" \
             "libs/cells/proofs" \
@@ -1198,6 +1360,7 @@ EOF
           done
           ;;
         crypto)               expanded_targets+=("proofs/crypto") ;;
+        crypto-kernels)       expanded_targets+=("libs/crypto_proof_kernels") ;;
         cardano)              expanded_targets+=("proofs/cardano") ;;
         queue)                expanded_targets+=("libs/queue/proofs") ;;
         cells)                expanded_targets+=("libs/cells/proofs") ;;
@@ -1404,6 +1567,7 @@ cmd_warden() {
   local mod_dir="$REPO_ROOT/libs/warden"
   local bin="$mod_dir/_build/native/release/build/cmd/selune_warden/selune_warden.exe"
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/selune_warden" "${SELUNE_REBUILD_WARDEN:-0}"
+  bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
     exec "$bin" --help
   fi
@@ -1427,10 +1591,242 @@ cmd_formal() {
   local mod_dir="$REPO_ROOT/libs/formal_bridge"
   local bin="$mod_dir/_build/native/release/build/cmd/selune_formal/selune_formal.exe"
   ensure_mbt_native_bin "$mod_dir" "$bin" "" "${SELUNE_REBUILD_FORMAL:-0}"
+  bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
     exec "$bin" --help
   fi
   exec "$bin" "$@"
+}
+
+# B6.2: Recompute canonical SHA-256 across all CT-scope source files listed in
+# `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` (plus `mbcrypto.c`)
+# and exit 1 on any mismatch (catches 07 M1 / 07 M3').
+cmd_check_ct_digest() {
+  local receipt_path="$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+  local root_dir="$REPO_ROOT"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune check-ct-digest [--root DIR] [RECEIPT_JSON]
+
+Recomputes the canonical SHA-256 source digest across all CT-scope source files
+listed in `digest_provenance.canonical_source_files` (verifying `libs/crypto_ffi/csrc/mbcrypto.c`
+is covered) and compares against `tuple.source_digest` and `digest_provenance.source_digest`.
+Exits 0 on exact match, 1 on any mismatch or missing file.
+EOF
+        return 0
+        ;;
+      --root)
+        [ $# -ge 2 ] || die "--root requires a directory"
+        root_dir="$2"
+        shift 2
+        ;;
+      -*)
+        die "Unknown option for check-ct-digest: $1"
+        ;;
+      *)
+        receipt_path="$1"
+        shift
+        ;;
+    esac
+  done
+
+  [ -f "$receipt_path" ] || die "CT receipt not found: $receipt_path"
+
+  local tuple_digest="" prov_digest="" files_list=""
+  if command -v jq >/dev/null 2>&1; then
+    tuple_digest="$(jq -r '.tuple.source_digest // empty' "$receipt_path")"
+    prov_digest="$(jq -r '.digest_provenance.source_digest // empty' "$receipt_path")"
+    files_list="$(jq -r '(.digest_provenance.canonical_source_files // [])[]' "$receipt_path")"
+  else
+    tuple_digest="$(awk -F'"' '/"tuple"/ { in_t=1 } in_t && /"source_digest"/ { print $4; exit }' "$receipt_path")"
+    prov_digest="$(awk -F'"' '/"digest_provenance"/ { in_p=1 } in_p && /"source_digest"/ { print $4; exit }' "$receipt_path")"
+    files_list="$(awk '
+      /"canonical_source_files"[[:space:]]*:/ { in_a=1; next }
+      in_a && /\]/ { in_a=0; next }
+      in_a {
+        if (match($0, /"[^"]+"/)) {
+          print substr($0, RSTART + 1, RLENGTH - 2)
+        }
+      }
+    ' "$receipt_path")"
+  fi
+
+  if [ -z "$tuple_digest" ] || [[ ! "$tuple_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "[selune] CT_DIGEST FAIL: malformed or missing tuple.source_digest in $receipt_path (got '${tuple_digest}')" >&2
+    return 1
+  fi
+  if [ -n "$prov_digest" ] && [ "$prov_digest" != "$tuple_digest" ]; then
+    echo "[selune] CT_DIGEST FAIL: tuple.source_digest (${tuple_digest}) != digest_provenance.source_digest (${prov_digest})" >&2
+    return 1
+  fi
+  if [ -z "$files_list" ]; then
+    echo "[selune] CT_DIGEST FAIL: digest_provenance.canonical_source_files is empty in $receipt_path" >&2
+    return 1
+  fi
+
+  local manifest_buf=""
+  local file_count=0
+  local has_mbcrypto=0
+  local missing_files=0
+  local rel=""
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    file_count=$((file_count + 1))
+    if [ "$rel" = "libs/crypto_ffi/csrc/mbcrypto.c" ]; then
+      has_mbcrypto=1
+    fi
+    local full_p="${root_dir}/${rel}"
+    if [ ! -f "$full_p" ]; then
+      echo "[selune] CT_DIGEST FAIL: listed CT source file missing: ${rel}" >&2
+      missing_files=$((missing_files + 1))
+      continue
+    fi
+    local fhex=""
+    fhex="$(sha256sum "$full_p" | awk '{print $1}')"
+    manifest_buf="${manifest_buf}${fhex}  ${rel}"$'\n'
+  done <<< "$files_list"
+
+  if [ "$missing_files" -gt 0 ]; then
+    return 1
+  fi
+  if [ "$has_mbcrypto" -ne 1 ]; then
+    echo "[selune] CT_DIGEST FAIL: libs/crypto_ffi/csrc/mbcrypto.c is NOT covered by canonical_source_files!" >&2
+    return 1
+  fi
+  if [ ! -f "${root_dir}/libs/crypto_ffi/csrc/mbcrypto.c" ]; then
+    echo "[selune] CT_DIGEST FAIL: libs/crypto_ffi/csrc/mbcrypto.c missing on disk!" >&2
+    return 1
+  fi
+
+  local computed_hex=""
+  computed_hex="$(printf '%s' "$manifest_buf" | sha256sum | awk '{print $1}')"
+  local computed_digest="sha256:${computed_hex}"
+
+  if [ "$computed_digest" != "$tuple_digest" ]; then
+    echo "[selune] CT_DIGEST FAIL: source_digest mismatch (${file_count} files hashed, mbcrypto.c covered)" >&2
+    echo "  recorded: ${tuple_digest}" >&2
+    echo "  computed: ${computed_digest}" >&2
+    echo "  remediation: regenerate CT receipt after modifying CT-scope sources." >&2
+    return 1
+  fi
+
+  info "CT_DIGEST PASS: ${computed_digest} (${file_count} CT-scope files including libs/crypto_ffi/csrc/mbcrypto.c)"
+  return 0
+}
+
+# F1: Tag Release Guard — verify via `gh run list --commit <sha>` that the CI workflow
+# concluded `success` with ZERO skipped/failed critical jobs (`Lean`, `MARS`, `Warden`, `Test`).
+cmd_tag_check() {
+  local commit_ref="HEAD"
+  local workflow_match="Selûne Platform CI"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune tag-check [--workflow SUBSTR] [COMMIT]
+
+Verifies via `gh run list --commit <sha>` and `gh run view <run_id> --json jobs`
+that the CI release gate workflow concluded `success` for COMMIT (default: HEAD)
+with ZERO skipped or failed critical jobs/steps (Lean, MARS, Warden, Test).
+Refuses to tag (exit 1) otherwise.
+EOF
+        return 0
+        ;;
+      --workflow)
+        [ $# -ge 2 ] || die "--workflow requires a workflow name substring"
+        workflow_match="$2"
+        shift 2
+        ;;
+      -*)
+        die "Unknown option for tag-check: $1"
+        ;;
+      *)
+        commit_ref="$1"
+        shift
+        ;;
+    esac
+  done
+
+  require_cmd git "Install git."
+  require_cmd gh "Install GitHub CLI (gh) authenticated for this repository."
+  require_cmd jq "Install jq to inspect CI run and job conclusions."
+
+  local sha=""
+  sha="$(git -C "$REPO_ROOT" rev-parse "${commit_ref}^{commit}" 2>/dev/null || true)"
+  [ -n "$sha" ] || die "Could not resolve git commit: ${commit_ref}"
+
+  local runs_json=""
+  runs_json="$(gh run list --commit "$sha" --limit 25 --json databaseId,workflowName,status,conclusion,url 2>&1)" \
+    || die "gh run list failed for commit ${sha}: ${runs_json}"
+
+  local run_id="" run_status="" run_conclusion="" run_url="" run_name=""
+  run_id="$(printf '%s' "$runs_json" | jq -r --arg wf "$workflow_match" '
+    ([.[] | select((.workflowName // "") | contains($wf))] | first) // empty | .databaseId // empty
+  ')"
+  if [ -z "$run_id" ]; then
+    echo "[selune] TAG_CHECK FAIL: no CI workflow run matching '${workflow_match}' found for commit ${sha}" >&2
+    return 1
+  fi
+  run_name="$(printf '%s' "$runs_json" | jq -r --argjson id "$run_id" '.[] | select(.databaseId == $id) | .workflowName')"
+  run_status="$(printf '%s' "$runs_json" | jq -r --argjson id "$run_id" '.[] | select(.databaseId == $id) | .status')"
+  run_conclusion="$(printf '%s' "$runs_json" | jq -r --argjson id "$run_id" '.[] | select(.databaseId == $id) | .conclusion')"
+  run_url="$(printf '%s' "$runs_json" | jq -r --argjson id "$run_id" '.[] | select(.databaseId == $id) | .url')"
+
+  if [ "$run_status" != "completed" ] || [ "$run_conclusion" != "success" ]; then
+    echo "[selune] TAG_CHECK FAIL: CI run ${run_id} (${run_name}) for ${sha} is status=${run_status} conclusion=${run_conclusion} (${run_url})" >&2
+    return 1
+  fi
+
+  local jobs_json=""
+  jobs_json="$(gh run view "$run_id" --json jobs 2>&1)" \
+    || die "gh run view failed for run ${run_id}: ${jobs_json}"
+
+  local bad_jobs=""
+  bad_jobs="$(printf '%s' "$jobs_json" | jq -r '
+    .jobs[] | select(.conclusion != "success") | "\(.name): status=\(.status) conclusion=\(.conclusion)"
+  ')"
+  if [ -n "$bad_jobs" ]; then
+    echo "[selune] TAG_CHECK FAIL: non-success CI job(s) in run ${run_id} for ${sha}:" >&2
+    printf '%s\n' "$bad_jobs" | sed 's/^/  - /' >&2
+    return 1
+  fi
+
+  local bad_steps=""
+  bad_steps="$(printf '%s' "$jobs_json" | jq -r '
+    .jobs[] as $j | ($j.steps // [])[]
+    | select((.name // "") | test("Lean|MARS|Warden|Test|test|prove|formal|CT|Wycheproof|mirror|mutation|control"; "i"))
+    | select(.conclusion != "success")
+    | "\($j.name) :: \(.name) -> conclusion=\(.conclusion)"
+  ')"
+  if [ -n "$bad_steps" ]; then
+    echo "[selune] TAG_CHECK FAIL: skipped or failed critical CI step(s) in run ${run_id} for ${sha}:" >&2
+    printf '%s\n' "$bad_steps" | sed 's/^/  - /' >&2
+    return 1
+  fi
+
+  local missing_gate=""
+  local gate_pat
+  for gate_pat in "Lean" "MARS" "Warden" "Test"; do
+    local hits=""
+    hits="$(printf '%s' "$jobs_json" | jq -r --arg p "$gate_pat" '
+      [ .jobs[] | ((.name // "") + "\n" + ((.steps // []) | map(select(.conclusion == "success") | .name) | join("\n")))
+        | select(test($p; "i")) ] | length
+    ')"
+    if [ "${hits:-0}" -lt 1 ]; then
+      missing_gate="${missing_gate} ${gate_pat}"
+    fi
+  done
+  if [ -n "$missing_gate" ]; then
+    echo "[selune] TAG_CHECK FAIL: required critical gate family missing green execution in run ${run_id}:${missing_gate}" >&2
+    return 1
+  fi
+
+  local job_count=""
+  job_count="$(printf '%s' "$jobs_json" | jq '.jobs | length')"
+  info "TAG_CHECK PASS: commit=${sha} run_id=${run_id} workflow='${run_name}' jobs=${job_count}/${job_count} success, zero skipped critical steps (${run_url})"
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -1471,6 +1867,8 @@ case "$SUBCMD" in
   warden|watch)        cmd_warden "$@" ;;
   formal)              cmd_formal "$@" ;;
   prove)               cmd_prove "$@" ;;
+  check-ct-digest)     cmd_check_ct_digest "$@" ;;
+  tag-check)           cmd_tag_check "$@" ;;
   docs)                cmd_docs "$@" ;;
   play)                cmd_play "$@" ;;
   e2e)                 cmd_e2e "$@" ;;

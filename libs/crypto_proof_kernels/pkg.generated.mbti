@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_proof_kernels"
+
+// Values
+pub const COMB_15_ENTRIES_PER_GROUP : Int32 = 15
+
+pub const COMB_15_GROUP_STRIDE : Int32 = 135
+
+pub const COMB_15_LIMBS_PER_ENTRY : Int32 = 9
+
+pub const COMB_15_TABLE_MAX_GROUPS : Int32 = 65536
+
+pub const DER_SHORT_FORM_MAX_LEN : Int32 = 127
+
+pub const RFC6979_CANONICAL_MAX_RETRIES : Int32 = 16
+
+pub fn comb_15_entry_index_ok(Int32) -> Bool
+
+pub fn comb_15_group_bounds_ok(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn comb_15_limb_flat_index(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn comb_table_15_offset_in_bounds(Int32, Int32) -> Bool
+
+pub fn der_header_bounds_ok(Int32, Int32) -> Bool
+
+pub fn der_uint256_advance_cursor(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn der_uint256_bounds_ok(Int32, Int32, Int32) -> Bool
+
+pub fn low_s_is_canonical(Bool) -> Bool
+
+pub fn low_s_needs_negation(Bool) -> Bool
+
+pub fn low_s_select_limb(Int32, Int32, Int32) -> Int32
+
+pub fn low_s_select_u64_limb(UInt64, UInt64, UInt64) -> UInt64
+
+pub fn rfc6979_clamp_max_retries(Int32, Int32) -> Int32
+
+pub fn rfc6979_retry_allowed(Int32, Int32) -> Bool
+
+pub fn rfc6979_retry_exhausted(Int32, Int32) -> Bool
+
+pub fn rfc6979_retry_step(Int32, Int32) -> (Bool, Int32)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

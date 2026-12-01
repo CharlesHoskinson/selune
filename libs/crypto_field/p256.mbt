@@ -18,16 +18,28 @@ pub struct FpP256 {
 
 ///|
 /// Scalar-field element of `P-256` in encapsulated CIOS Montgomery form.
-#derive(Debug)
+/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
 pub struct FnP256 {
   priv mont : @core.U256
 }
 
 ///|
+pub impl @debug.Debug for FnP256 with to_repr(_self) {
+  @debug.Repr::ctor("FnP256", [(None, @debug.Repr::string("<redacted>"))])
+}
+
+///|
 /// Guaranteed non-zero `P-256` scalar (`1 <= x < n`).
-#derive(Debug)
+/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
 pub struct NonZeroScalarP256 {
   priv inner : FnP256
+}
+
+///|
+pub impl @debug.Debug for NonZeroScalarP256 with to_repr(_self) {
+  @debug.Repr::ctor("NonZeroScalarP256", [
+    (None, @debug.Repr::string("<redacted>")),
+  ])
 }
 
 ///|
@@ -490,6 +502,7 @@ pub fn NonZeroScalarP256::inv(self : NonZeroScalarP256) -> NonZeroScalarP256 {
 /// Fast public modular inverse `x^{-1} mod n` via pure-portable Binary Extended GCD
 /// (zero `/` or `%`, zero intermediate allocations).
 /// SECURITY: Public verification inputs ONLY (e.g. ECDSA signature `s`), NEVER secret `k` or `d`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
 pub fn NonZeroScalarP256::inv_public(
   self : NonZeroScalarP256,
 ) -> NonZeroScalarP256 {
@@ -884,7 +897,9 @@ pub fn is_low_s_choice_p256(s : NonZeroScalarP256) -> @core.Choice {
 ///|
 /// Public low-S check `1 <= s <= floor(n / 2)` for `P-256`.
 pub fn is_low_s_p256(s : NonZeroScalarP256) -> Bool {
-  is_low_s_choice_p256(s).to_bool()
+  @proof_kernels.low_s_is_canonical(
+    @core.ct_lt_u256(p256_half_n(), s.to_u256()).to_bool(),
+  )
 }
 
 ///|
@@ -895,9 +910,18 @@ pub fn normalize_low_s_typed_p256(
   s : NonZeroScalarP256,
 ) -> (LowSScalarP256, Bool) {
   let is_high = @core.ct_lt_u256(p256_half_n(), s.to_u256())
+  let cmp_bit = is_high.to_u64()
   let negated = s.neg()
-  let norm = NonZeroScalarP256::ct_select(is_high, negated, s)
-  ({ inner: norm }, is_high.to_bool())
+  let raw_m = s.inner.mont
+  let neg_m = negated.inner.mont
+  let norm_m = @core.U256::from_limbs(
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_m.l0, neg_m.l0),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_m.l1, neg_m.l1),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_m.l2, neg_m.l2),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_m.l3, neg_m.l3),
+  )
+  let norm : NonZeroScalarP256 = { inner: { mont: norm_m } }
+  ({ inner: norm }, @proof_kernels.low_s_needs_negation(is_high.to_bool()))
 }
 
 ///|

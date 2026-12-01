@@ -10,6 +10,7 @@ pub struct MtPool {
   priv mut open : Bool
   priv mut cancelled : Bool
   priv mut epoch : UInt64
+  priv mut verify_ok_policy : WorkerOkVerifyPolicy
 }
 
 ///|
@@ -26,7 +27,21 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
     open: true,
     cancelled: false,
     epoch: 0UL,
+    verify_ok_policy: TrustWorker,
   })
+}
+
+///|
+pub fn MtPool::set_verify_ok_policy(
+  self : MtPool,
+  policy : WorkerOkVerifyPolicy,
+) -> Unit {
+  self.verify_ok_policy = policy
+}
+
+///|
+pub fn MtPool::verify_ok_policy(self : MtPool) -> WorkerOkVerifyPolicy {
+  self.verify_ok_policy
 }
 
 ///|
@@ -68,6 +83,7 @@ pub fn MtPool::run_batch(
   op : MtOpKind,
   items : Array[Bytes],
   deadline_ms? : Int,
+  verify_ok_policy? : WorkerOkVerifyPolicy,
 ) -> Result[MtBatchReceipt, MtBatchError] {
   if self.cancelled {
     return Err(Cancelled)
@@ -81,6 +97,17 @@ pub fn MtPool::run_batch(
         return Err(InvalidConfig("deadline_ms must be >= 0"))
       }
     None => ()
+  }
+  let eff_policy = match verify_ok_policy {
+    Some(p) => p
+    None => self.verify_ok_policy
+  }
+  match eff_policy {
+    SpotCheckEvery(stride) =>
+      if stride <= 0 {
+        return Err(InvalidConfig("SpotCheckEvery stride must be >= 1"))
+      }
+    _ => ()
   }
   ignore(self.workers)
   ignore(self.deadline_ms)

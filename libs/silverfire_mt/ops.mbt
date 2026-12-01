@@ -342,6 +342,76 @@ pub fn run_batch_serial_with_meta(
 }
 
 ///|
+/// Parent-side verification of worker `VERDICT_OK` replies (`A8` / Quint `lyingReply`).
+///
+/// Under `TrustWorker`, accepts the worker verdicts without re-evaluation.
+/// Under `SpotCheckEvery(stride)` (`stride >= 1`), deterministically re-evaluates
+/// every `VERDICT_OK` slot where `(slot + epoch) % stride == 0` via `eval_op_item`.
+/// Under `FullReverify`, re-evaluates EVERY `VERDICT_OK` slot via `eval_op_item`.
+///
+/// Fails closed with `Err(ProtocolError(...))` if any re-verified worker `OK` reply
+/// disagrees with the parent's independent verdict code or payload.
+pub fn verify_worker_ok_policy(
+  policy : WorkerOkVerifyPolicy,
+  op : MtOpKind,
+  epoch : UInt64,
+  items : Array[Bytes],
+  verdicts : Array[MtSlotVerdict],
+) -> Result[Unit, MtBatchError] {
+  match policy {
+    TrustWorker => Ok(())
+    SpotCheckEvery(stride) => {
+      if stride <= 0 {
+        return Err(InvalidConfig("SpotCheckEvery stride must be >= 1"))
+      }
+      let stride_u = stride.to_uint64()
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        let v = verdicts[i]
+        if v.code == VERDICT_OK {
+          if v.slot < 0 || v.slot >= items.length() {
+            return Err(
+              ProtocolError("worker verdict slot \{v.slot} out of batch range"),
+            )
+          }
+          if (v.slot.to_uint64() + epoch) % stride_u == 0UL {
+            let (exp_code, exp_payload) = eval_op_item(op, items[v.slot])
+            if exp_code != VERDICT_OK || exp_payload != v.payload {
+              return Err(
+                ProtocolError(
+                  "lying worker OK verdict caught by parent spot-check at slot \{v.slot} (expected code=\{exp_code})",
+                ),
+              )
+            }
+          }
+        }
+      }
+      Ok(())
+    }
+    FullReverify => {
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        let v = verdicts[i]
+        if v.code == VERDICT_OK {
+          if v.slot < 0 || v.slot >= items.length() {
+            return Err(
+              ProtocolError("worker verdict slot \{v.slot} out of batch range"),
+            )
+          }
+          let (exp_code, exp_payload) = eval_op_item(op, items[v.slot])
+          if exp_code != VERDICT_OK || exp_payload != v.payload {
+            return Err(
+              ProtocolError(
+                "lying worker OK verdict caught by parent full re-verification at slot \{v.slot} (expected code=\{exp_code})",
+              ),
+            )
+          }
+        }
+      }
+      Ok(())
+    }
+  }
+}
+
+///|
 /// Frozen public direct in-process serial reference implementation.
 pub fn run_batch_serial(
   op : MtOpKind,

@@ -46,6 +46,8 @@ pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt32 = 25
 
 pub const MBCRYPTO_DETAIL_SHUTTING_DOWN : UInt32 = 30
 
+pub const MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH : UInt32 = 33
+
 pub const MBCRYPTO_DETAIL_ZERO_SCALAR : UInt32 = 32
 
 pub const MBCRYPTO_DOMAIN_ECDSA_VAULT : UInt32 = 2
@@ -104,6 +106,8 @@ pub fn key_arena_policy() -> SecretArenaPolicy
 
 pub fn key_arena_policy_flags() -> UInt32
 
+pub fn mbcrypto_c_source_sha256() -> String
+
 pub fn secret_arena_active_count() -> UInt32
 
 pub fn secret_arena_domain_active_count(UInt32) -> UInt32
@@ -115,6 +119,10 @@ pub fn secret_arena_policy_flags() -> UInt32
 pub fn secret_arena_read_count() -> UInt64
 
 pub fn secret_arena_wipe_count() -> UInt64
+
+pub fn sf_mbcrypto_build_fingerprint() -> String
+
+pub fn verify_mbcrypto_source_sha256(String) -> String raise CryptoError
 
 pub fn wipe_u64_array(FixedArray[UInt64]) -> Unit
 
@@ -207,6 +215,28 @@ pub(all) struct SecretArenaPolicy {
   dontdump_active : Bool
   mlock_active : Bool
 }
+
+pub struct VaultHandleP256 {
+  // private fields
+}
+pub fn VaultHandleP256::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleP256::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
+pub fn VaultHandleP256::generation(Self) -> UInt64
+pub fn VaultHandleP256::is_live(Self) -> Bool
+pub fn VaultHandleP256::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleP256::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleP256::wipe_and_free(Self) -> Unit raise CryptoError
+
+pub struct VaultHandleSecp256k1 {
+  // private fields
+}
+pub fn VaultHandleSecp256k1::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleSecp256k1::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
+pub fn VaultHandleSecp256k1::generation(Self) -> UInt64
+pub fn VaultHandleSecp256k1::is_live(Self) -> Bool
+pub fn VaultHandleSecp256k1::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleSecp256k1::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleSecp256k1::wipe_and_free(Self) -> Unit raise CryptoError
 
 // Type aliases
 

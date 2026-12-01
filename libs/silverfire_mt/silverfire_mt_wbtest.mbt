@@ -320,3 +320,150 @@ test "all 6 live opcodes verify KATs and reject forged/malformed inputs determin
     assert_eq(cw_rec.verdicts[i].code, VERDICT_OK)
   }
 }
+
+///|
+test "e2: direction-indexed HostToWorkerMsg & WorkerToHostMsg reject cross-direction and unknown opcodes" {
+  // 1. Host -> Worker round-trips (ChunkReq & Shutdown)
+  let req_msg = HostToWorkerMsg::ChunkReq(
+    epoch=7UL,
+    op=EcdsaSecp256k1Cip49,
+    start_slot=4,
+    items=[b"item-a", b"item-b"],
+  )
+  let req_bytes = encode_host_to_worker_msg(req_msg).unwrap()
+  assert_eq(decode_host_to_worker_frame(req_bytes), Ok(req_msg))
+
+  let shut_msg = HostToWorkerMsg::Shutdown(epoch=9UL)
+  let shut_bytes = encode_host_to_worker_msg(shut_msg).unwrap()
+  assert_eq(decode_host_to_worker_frame(shut_bytes), Ok(shut_msg))
+
+  // 2. Worker -> Host round-trips (Ready, ChunkResp, Error)
+  let ready_payload : SfmtReadyPayload = {
+    worker_id: 2,
+    pid: 4242,
+    build_digest: Bytes::make(32, b'\x11'),
+    table_digest: Bytes::make(32, b'\x22'),
+  }
+  let ready_msg = WorkerToHostMsg::Ready(epoch=0UL, payload=ready_payload)
+  let ready_bytes = encode_worker_to_host_msg(ready_msg).unwrap()
+  assert_eq(decode_worker_to_host_frame(ready_bytes), Ok(ready_msg))
+
+  let resp_msg = WorkerToHostMsg::ChunkResp(
+    epoch=7UL,
+    op=Sha256,
+    start_slot=0,
+    verdicts=[{ slot: 0, code: VERDICT_OK, payload: Bytes::make(32, b'\xab') }],
+  )
+  let resp_bytes = encode_worker_to_host_msg(resp_msg).unwrap()
+  assert_eq(decode_worker_to_host_frame(resp_bytes), Ok(resp_msg))
+
+  let err_msg = WorkerToHostMsg::Error(epoch=7UL, detail="worker_trap")
+  let err_bytes = encode_worker_to_host_msg(err_msg).unwrap()
+  assert_eq(decode_worker_to_host_frame(err_bytes), Ok(err_msg))
+
+  // 3. Cross-direction rejection (direction safety):
+  // Worker -> Host frames MUST fail closed on decode_host_to_worker_frame
+  assert_true(decode_host_to_worker_frame(ready_bytes) is Err(ProtocolError(_)))
+  assert_true(decode_host_to_worker_frame(resp_bytes) is Err(ProtocolError(_)))
+  assert_true(decode_host_to_worker_frame(err_bytes) is Err(ProtocolError(_)))
+
+  // Host -> Worker frames MUST fail closed on decode_worker_to_host_frame
+  assert_true(decode_worker_to_host_frame(req_bytes) is Err(ProtocolError(_)))
+  assert_true(decode_worker_to_host_frame(shut_bytes) is Err(ProtocolError(_)))
+
+  // 4. Unknown opcode tags fail closed on both channels
+  assert_eq(HostToWorkerTag::from_wire_code(0), None)
+  assert_eq(HostToWorkerTag::from_wire_code(1), None)
+  assert_eq(HostToWorkerTag::from_wire_code(3), None)
+  assert_eq(HostToWorkerTag::from_wire_code(5), None)
+  assert_eq(HostToWorkerTag::from_wire_code(99), None)
+  assert_eq(WorkerToHostTag::from_wire_code(0), None)
+  assert_eq(WorkerToHostTag::from_wire_code(2), None)
+  assert_eq(WorkerToHostTag::from_wire_code(4), None)
+  assert_eq(WorkerToHostTag::from_wire_code(6), None)
+  assert_eq(WorkerToHostTag::from_wire_code(65535), None)
+
+  // 5. Unknown verdict status code inside ChunkResp fails closed
+  let bad_verdict_frame = encode_chunk_resp_frame(
+    7UL,
+    MtOpKind::Sha256.wire_tag(),
+    0,
+    [{ slot: 0, code: 99, payload: b"" }],
+  ).unwrap()
+  assert_true(
+    decode_worker_to_host_frame(bad_verdict_frame) is Err(ProtocolError(_)),
+  )
+}
+
+///|
+test "a8: verify_worker_ok_policy catches forged lying-worker OK verdict on invalid ECDSA signature" {
+  // Real secp256k1 valid signature + 1-bit tampered invalid signature
+  let k1_pub = hex_lit("032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645")
+  let k1_dig = hex_lit("68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7")
+  let bad_k1_dig = hex_lit("68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e6")
+  let k1_sig64 = hex_lit("a9844e02b907ba2ce659270475fcb32155e413669affef15a582642a72f66d3e2265a3ee148d422a953f3ce53812b5fb379d7def9f39f5df91f7eb4bb65bf3e7")
+  let k1_der = hex_lit("3045022100a9844e02b907ba2ce659270475fcb32155e413669affef15a582642a72f66d3e02202265a3ee148d422a953f3ce53812b5fb379d7def9f39f5df91f7eb4bb65bf3e7")
+
+  let valid_item = encode_verify_triple_item(k1_pub, k1_dig, k1_sig64)
+  let invalid_item = encode_verify_triple_item(k1_pub, bad_k1_dig, k1_sig64)
+  let items = [valid_item, invalid_item]
+
+  // Honest worker verdicts pass both FullReverify and SpotCheckEvery(1)
+  let honest_verdicts : Array[MtSlotVerdict] = [
+    { slot: 0, code: VERDICT_OK, payload: b"valid" },
+    { slot: 1, code: VERDICT_INVALID_SIG, payload: b"cip49_invalid" },
+  ]
+  assert_eq(
+    verify_worker_ok_policy(FullReverify, EcdsaSecp256k1Cip49, 1UL, items, honest_verdicts),
+    Ok(()),
+  )
+  assert_eq(
+    verify_worker_ok_policy(SpotCheckEvery(1), EcdsaSecp256k1Cip49, 1UL, items, honest_verdicts),
+    Ok(()),
+  )
+
+  // Lying worker (Quint C8 `lyingReply`): claims VERDICT_OK on slot 1 (invalid signature!)
+  let lying_verdicts : Array[MtSlotVerdict] = [
+    { slot: 0, code: VERDICT_OK, payload: b"valid" },
+    { slot: 1, code: VERDICT_OK, payload: b"valid" },
+  ]
+  // Under TrustWorker (explicit assumption): unchecked
+  assert_eq(
+    verify_worker_ok_policy(TrustWorker, EcdsaSecp256k1Cip49, 1UL, items, lying_verdicts),
+    Ok(()),
+  )
+  // Under FullReverify: CAUGHT and rejected fail-closed!
+  match verify_worker_ok_policy(FullReverify, EcdsaSecp256k1Cip49, 1UL, items, lying_verdicts) {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("lying worker"))
+    Ok(_) => fail("expected ProtocolError catching lying worker under FullReverify, got Ok")
+    Err(e) => fail("expected ProtocolError catching lying worker under FullReverify, got \{e}")
+  }
+  // Under SpotCheckEvery(1): CAUGHT and rejected fail-closed!
+  match verify_worker_ok_policy(SpotCheckEvery(1), EcdsaSecp256k1Cip49, 1UL, items, lying_verdicts) {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("lying worker"))
+    Ok(_) => fail("expected ProtocolError catching lying worker under SpotCheckEvery(1), got Ok")
+    Err(e) => fail("expected ProtocolError catching lying worker under SpotCheckEvery(1), got \{e}")
+  }
+  // Invalid stride <= 0 fails closed with InvalidConfig
+  assert_true(
+    verify_worker_ok_policy(SpotCheckEvery(0), EcdsaSecp256k1Cip49, 1UL, items, honest_verdicts)
+    is Err(InvalidConfig(_)),
+  )
+
+  // Also test forged lying worker OK on EcdsaSecp256k1Der and tampered SHA-256 payload!
+  let der_items = [encode_verify_triple_item(k1_pub, bad_k1_dig, k1_der)]
+  let lying_der : Array[MtSlotVerdict] = [
+    { slot: 0, code: VERDICT_OK, payload: b"valid" },
+  ]
+  assert_true(
+    verify_worker_ok_policy(FullReverify, EcdsaSecp256k1Der, 1UL, der_items, lying_der)
+    is Err(ProtocolError(_)),
+  )
+  let lying_sha : Array[MtSlotVerdict] = [
+    { slot: 0, code: VERDICT_OK, payload: Bytes::make(32, b'\x00') },
+  ]
+  assert_true(
+    verify_worker_ok_policy(FullReverify, Sha256, 1UL, [b"abc"], lying_sha)
+    is Err(ProtocolError(_)),
+  )
+}

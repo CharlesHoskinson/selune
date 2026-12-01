@@ -392,8 +392,13 @@ fn dirname_of(p : String) -> String {
 }
 
 ///|
-fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
+fn run_live_tick(
+  root : String,
+  log_path : String,
+  scope : String,
+) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
+  let crypto_only = scope == "crypto"
   let (files, walk_flags) = walk_repo_files(root)
   let (host, host_probe_errors) = probe_host(root)
   let findings : Array[@warden.Finding] = []
@@ -401,37 +406,46 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   let failed_reads : Array[String] = []
   let max_read_bytes = 16 * 1024 * 1024
 
-  // 1. Host safety
-  for f in @warden.check_host_safety(host, cfg) {
-    findings.push(f)
+  // 1. Host safety (skipped in --scope crypto)
+  if !crypto_only {
+    for f in @warden.check_host_safety(host, cfg) {
+      findings.push(f)
+    }
   }
 
-  // 2. Zero-Python check
-  for f in @warden.check_zero_python(files, cfg) {
-    findings.push(f)
+  // 2. Zero-Python check (skipped in --scope crypto)
+  if !crypto_only {
+    for f in @warden.check_zero_python(files, cfg) {
+      findings.push(f)
+    }
   }
 
-  // 3. Attribution leak scan + MARS code_pin / vacuity + .mbti staleness
+  // 3. Attribution leak scan + MARS 64-hex pin / vacuity + .mbti staleness
   //    + SIM-5 crypto API safety + SIM-6 receipt collection
   let hash_cache : Map[String, String] = Map([])
+  let mars_pinned_hashes : Map[String, String] = Map([])
   let pkg_latest_mbt : Map[String, (String, Int64)] = Map([])
   let pkg_mbti_mtime : Map[String, (String, Int64)] = Map([])
   let receipt_entries : Array[@warden.ReceiptEntry] = []
   let attr_high_evidences : Array[String] = []
+  let mut mars_pins_total = 0
+  let mut mars_pins_verified = 0
 
   for rel in files {
     if rel.has_prefix("libs/") &&
       rel.has_suffix(".mbt") &&
       !rel.has_suffix("_test.mbt") &&
       !rel.has_suffix("_wbtest.mbt") {
-      let dir = dirname_of(rel)
-      let mt = file_mtime(join_path(root, rel))
-      match pkg_latest_mbt.get(dir) {
-        None => pkg_latest_mbt[dir] = (rel, mt)
-        Some((_, prev_mt)) =>
-          if mt > prev_mt {
-            pkg_latest_mbt[dir] = (rel, mt)
-          }
+      if !crypto_only {
+        let dir = dirname_of(rel)
+        let mt = file_mtime(join_path(root, rel))
+        match pkg_latest_mbt.get(dir) {
+          None => pkg_latest_mbt[dir] = (rel, mt)
+          Some((_, prev_mt)) =>
+            if mt > prev_mt {
+              pkg_latest_mbt[dir] = (rel, mt)
+            }
+        }
       }
       if rel.has_prefix("libs/crypto_") {
         match
@@ -449,7 +463,9 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
             }
         }
       }
-    } else if rel.has_prefix("libs/") && rel.has_suffix("/pkg.generated.mbti") {
+    } else if !crypto_only &&
+      rel.has_prefix("libs/") &&
+      rel.has_suffix("/pkg.generated.mbti") {
       let dir = dirname_of(rel)
       let mt = file_mtime(join_path(root, rel))
       pkg_mbti_mtime[dir] = (rel, mt)
@@ -495,6 +511,12 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
           let actual : Map[String, String] = Map([])
           for pin in sum.pins {
             let target_rel = pin.resolved_target
+            if @warden.is_exact_sha256_lower_hex(pin.expected_sha256) {
+              match mars_pinned_hashes.get(target_rel) {
+                None => mars_pinned_hashes[target_rel] = pin.expected_sha256
+                Some(_) => ()
+              }
+            }
             match hash_cache.get(target_rel) {
               Some(h) => actual[target_rel] = h
               None => {
@@ -518,6 +540,14 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
               }
             }
           }
+          for pin in sum.pins {
+            if pin.symbol != "x-input.sha256:historical" ||
+              actual.get(pin.resolved_target) is Some(_) {
+              mars_pins_total = mars_pins_total + 1
+            }
+          }
+          mars_pins_verified = mars_pins_verified +
+            @warden.count_verified_mars_pins(sum, actual)
           for f in @warden.evaluate_mars_checks(sum, actual) {
             findings.push(f)
           }
@@ -525,7 +555,7 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
       }
     }
 
-    if is_scannable_text_path(rel, cfg) {
+    if !crypto_only && is_scannable_text_path(rel, cfg) {
       match
         read_file_text_checked(
           join_path(root, rel),
@@ -549,7 +579,7 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     }
   }
 
-  if attr_high_evidences.length() > 0 {
+  if !crypto_only && attr_high_evidences.length() > 0 {
     // Sort deterministically so evidence listing is order-independent
     let sorted_ev : Array[String] = []
     for e in attr_high_evidences {
@@ -589,51 +619,133 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     })
   }
 
-  // 4. .mbti staleness & known formal proof-mirror pairs
-  let pairs : Array[@warden.MtimePair] = []
-  pkg_mbti_mtime.each(fn(dir, mbti_pair) {
-    let (mbti_rel, mbti_mt) = mbti_pair
-    match pkg_latest_mbt.get(dir) {
-      None => ()
-      Some((src_rel, src_mt)) =>
-        if src_mt > mbti_mt + 2L {
-          pairs.push({
-            source_path: src_rel,
-            source_mtime: src_mt,
-            derived_path: mbti_rel,
-            derived_mtime: mbti_mt,
-            label: "mbti",
-          })
-        }
+  // 4a. .mbti staleness (skipped in --scope crypto)
+  if !crypto_only {
+    let pairs : Array[@warden.MtimePair] = []
+    pkg_mbti_mtime.each(fn(dir, mbti_pair) {
+      let (mbti_rel, mbti_mt) = mbti_pair
+      match pkg_latest_mbt.get(dir) {
+        None => ()
+        Some((src_rel, src_mt)) =>
+          if src_mt > mbti_mt + 2L {
+            pairs.push({
+              source_path: src_rel,
+              source_mtime: src_mt,
+              derived_path: mbti_rel,
+              derived_mtime: mbti_mt,
+              label: "mbti",
+            })
+          }
+      }
+    })
+    for f in @warden.check_mtime_staleness(pairs) {
+      findings.push(f)
     }
-  })
+  }
 
-  // Known proof-mirror freshness check (crypto_field -> mont_fe9_kernels; cardano_ledger -> conway_kernels).
-  // Missing expected mirrors are forwarded with derived_mtime=0 so WD-STALE-001 fires explicitly.
+  // 4b. Content-digest formal proof-mirror parity check (B2: mtime-independent SHA-256).
+  // Checks embedded mirror digest markers first, then release-manifest.json production_sources,
+  // then MARS pins so editing a source and running `touch` on the mirror ALWAYS raises HIGH.
+  let manifest_rel = "libs/formal_bridge/fixtures/release-manifest.json"
+  let manifest_full = join_path(root, manifest_rel)
+  let manifest_pins : Map[String, String] = if file_exists(manifest_full) {
+    match
+      read_file_text_checked(
+        manifest_full,
+        manifest_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(txt) => @warden.extract_manifest_production_pins(txt)
+      None => Map([])
+    }
+  } else {
+    Map([])
+  }
+
   let mirror_checks : Array[(String, String)] = [
     ("libs/crypto_field/mont.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
     ("libs/crypto_field/fe9.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
     ("libs/cardano_ledger/bbody_exec.mbt", "proofs/cardano/conway_kernels.mbt"),
   ]
+  let mirror_pairs : Array[@warden.MirrorDigestPair] = []
   for mc in mirror_checks {
     let (src_rel, mir_rel) = mc
-    let src_mt = file_mtime(join_path(root, src_rel))
-    let mir_mt = file_mtime(join_path(root, mir_rel))
-    if src_mt > 0L && (mir_mt <= 0L || src_mt > mir_mt + 2L) {
-      pairs.push({
-        source_path: src_rel,
-        source_mtime: src_mt,
-        derived_path: mir_rel,
-        derived_mtime: mir_mt,
-        label: "proof-mirror",
-      })
+    let src_full = join_path(root, src_rel)
+    if !file_exists(src_full) {
+      continue
     }
+    let src_sha = match hash_cache.get(src_rel) {
+      Some(h) => h
+      None =>
+        match read_file_outcome(src_full, max_read_bytes) {
+          ReadOk(raw_bytes) => {
+            let h = @warden.sha256_hex(raw_bytes)
+            hash_cache[src_rel] = h
+            h
+          }
+          ReadTruncated(raw_bytes) => {
+            truncated_reads.push(src_rel)
+            let h = @warden.sha256_hex(raw_bytes)
+            hash_cache[src_rel] = h
+            h
+          }
+          ReadError => {
+            failed_reads.push(src_rel)
+            ""
+          }
+        }
+    }
+    let mir_full = join_path(root, mir_rel)
+    let mir_exists = file_exists(mir_full)
+    let mir_content = if mir_exists {
+      match
+        read_file_text_checked(
+          mir_full,
+          mir_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let (exp_sha, origin) = match
+      @warden.extract_mirror_header_sha256(mir_content, src_rel) {
+      Some(h) => (h, "mirror-header")
+      None =>
+        match manifest_pins.get(src_rel) {
+          Some(h) => (h, "release-manifest.json")
+          None =>
+            match mars_pinned_hashes.get(src_rel) {
+              Some(h) => (h, "obligations.mars")
+              None => ("", "unpinned")
+            }
+        }
+    }
+    mirror_pairs.push({
+      source_path: src_rel,
+      source_sha256: src_sha,
+      mirror_path: mir_rel,
+      mirror_exists: mir_exists,
+      expected_source_sha256: exp_sha,
+      pin_origin: origin,
+    })
   }
-  for f in @warden.check_mtime_staleness(pairs) {
+  let mirror_digests_total = mirror_pairs.length()
+  let mirror_digests_verified = @warden.count_verified_mirror_digests(
+    mirror_pairs,
+  )
+  for f in @warden.check_mirror_digest_parity(mirror_pairs) {
     findings.push(f)
   }
 
   // 5. Permanent 36-gate cryptographic hard-gate checklist presence & completeness (CAG-01..CAG-36)
+  //    + WD-CAG-005 receipt-presence gate (silverfire_evidence_paths JSON & receipt_paths)
   let cag_json_rel = "docs/crypto-assurance/crypto-hard-gate-checklist.json"
   let cag_json_path = join_path(root, cag_json_rel)
   let cag_md_path = join_path(
@@ -657,10 +769,60 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   } else {
     ""
   }
+  let cag_ids_present = if cag_json_exists {
+    @warden.count_checklist_valid_ids(cag_json_content)
+  } else {
+    0
+  }
   for f in @warden.check_crypto_checklist(
     cag_json_exists,
     cag_md_exists,
     cag_json_content,
+  ) {
+    findings.push(f)
+  }
+  let cag_receipt_refs = if cag_json_exists {
+    @warden.extract_checklist_receipt_refs(cag_json_content)
+  } else {
+    []
+  }
+  let cag_receipt_files : Map[String, @warden.ReceiptEntry] = Map([])
+  for r in cag_receipt_refs {
+    match cag_receipt_files.get(r.path) {
+      Some(_) => ()
+      None => {
+        let full_r = join_path(root, r.path)
+        let r_exists = file_exists(full_r)
+        let r_txt = if r_exists {
+          match
+            read_file_text_checked(
+              full_r,
+              r.path,
+              max_read_bytes,
+              truncated_reads,
+              failed_reads,
+            ) {
+            Some(s) => s
+            None => ""
+          }
+        } else {
+          ""
+        }
+        cag_receipt_files[r.path] = {
+          path: r.path,
+          exists: r_exists,
+          content: r_txt,
+        }
+      }
+    }
+  }
+  let (cag_receipts_verified, cag_receipts_total) = @warden.count_verified_checklist_receipts(
+    cag_receipt_refs,
+    cag_receipt_files,
+  )
+  for f in @warden.check_checklist_receipt_presence(
+    cag_receipt_refs,
+    cag_receipt_files,
   ) {
     findings.push(f)
   }
@@ -719,10 +881,23 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     walk_io_error: (walk_flags & 4) != 0,
     truncated_reads,
     failed_reads,
-    host_probe_errors,
+    host_probe_errors: if crypto_only { [] } else { host_probe_errors },
   }
   for f in @warden.check_collection_integrity(col_status) {
     findings.push(f)
+  }
+
+  let scoped_findings = @warden.filter_findings_by_scope(findings, scope)
+  let metrics : @warden.AuditMetrics = {
+    scope,
+    cag_ids_present,
+    cag_ids_expected: 36,
+    cag_receipts_verified,
+    cag_receipts_total,
+    mars_pins_verified,
+    mars_pins_total,
+    mirror_digests_verified,
+    mirror_digests_total,
   }
 
   // Compute next tick number from existing log
@@ -731,7 +906,14 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     None => 1
     Some(txt) => @warden.parse_watch_log_status(true, txt).total_ticks + 1
   }
-  @warden.build_tick_report(utc_now(), tick_num, root, host, findings)
+  @warden.build_tick_report_with_metrics(
+    utc_now(),
+    tick_num,
+    root,
+    host,
+    scoped_findings,
+    metrics,
+  )
 }
 
 ///|
@@ -760,13 +942,13 @@ fn print_help() -> Unit {
     "  selune warden init   [--root DIR] [--log PATH] [--session NAME]",
   )
   println(
-    "  selune warden tick   [--root DIR] [--log PATH] [--json] [--append]",
+    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--json] [--append]",
   )
-  println("  selune warden gate   [--root DIR] [--strict]")
+  println("  selune warden gate   [--root DIR] [--scope all|crypto] [--strict]")
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
   println("")
-  println("Defaults: --root .  --log docs/warden/WARDEN-LOG.md  --interval 5")
+  println("Defaults: --root .  --log docs/warden/WARDEN-LOG.md  --scope all  --interval 5")
 }
 
 ///|
@@ -784,6 +966,7 @@ fn main {
   let mut root = "."
   let mut log_path = "docs/warden/WARDEN-LOG.md"
   let mut session_name = "Selune"
+  let mut scope = "all"
   let mut as_json = false
   let mut do_append = false
   let mut strict = false
@@ -801,6 +984,15 @@ fn main {
     } else if a == "--session" && i + 1 < args.length() {
       session_name = args[i + 1]
       i = i + 2
+    } else if a == "--scope" && i + 1 < args.length() {
+      scope = args[i + 1]
+      i = i + 2
+    } else if a == "--scope=all" {
+      scope = "all"
+      i = i + 1
+    } else if a == "--scope=crypto" {
+      scope = "crypto"
+      i = i + 1
     } else if a == "--interval" && i + 1 < args.length() {
       interval_min = parse_int_or(args[i + 1], 5)
       i = i + 2
@@ -820,6 +1012,10 @@ fn main {
       println("[warden] ERROR: unknown argument: " + a)
       ffi_exit(2)
     }
+  }
+  if scope != "all" && scope != "crypto" {
+    println("[warden] ERROR: invalid --scope '" + scope + "' (expected 'all' or 'crypto')")
+    ffi_exit(2)
   }
 
   let full_log = join_path(root, log_path)
@@ -849,7 +1045,7 @@ fn main {
       println(@warden.render_log_status(log_path, st))
     }
     "tick" => {
-      let rep = run_live_tick(root, log_path)
+      let rep = run_live_tick(root, log_path, scope)
       if do_append {
         if !file_exists(full_log) {
           if !append_file_text(
@@ -872,7 +1068,7 @@ fn main {
       }
     }
     "gate" => {
-      let rep = run_live_tick(root, log_path)
+      let rep = run_live_tick(root, log_path, scope)
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)
       if code != 0 {

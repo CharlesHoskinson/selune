@@ -1,0 +1,20 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs" @fs,
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+}
+
+options(
+  "link": {
+    "native": {
+      "cc-link-flags": "-pthread",
+    },
+  },
+)

@@ -14,7 +14,7 @@
 ///       Ticket-fence monotonicity, stale-ticket fencing, and ordered cursor commit guards.
 ///
 /// Cryptographic Silverfire field/Montgomery/ECDSA kernels live separately in
-/// `mont_fe9_kernels.mbt` (5 goals) and `ecdsa_kernels.mbt` (11 goals).
+/// `mont_fe9_kernels.mbt` (19 goals) and `ecdsa_kernels.mbt` (13 goals).
 /// Zero `proof_axiomatized` assumptions. Proof discharge is established by running
 /// `./bin/selune prove crypto` and `./bin/selune prove --machine-int crypto`.
 
@@ -114,9 +114,19 @@ pub fn widening_mac_limb26(
       hi * 67108864L + lo == a * b + acc + carry_in
   },
 } {
-  let total = a * b + acc + carry_in
+  let prod = a * b
+  proof_assert 0L <= prod
+  proof_assert prod <= a * 67108863L
+  proof_assert prod <= 4503599493152769L
+  let total = prod + acc + carry_in
+  proof_assert 0L <= total
+  proof_assert total <= 4503599627370495L
+  proof_assert total < 67108864L * 67108864L
   let hi = total / 67108864L
   let lo = total % 67108864L
+  proof_assert 0L <= hi && hi < 67108864L
+  proof_assert 0L <= lo && lo < 67108864L
+  proof_assert hi * 67108864L + lo == total
   (lo, hi)
 }
 

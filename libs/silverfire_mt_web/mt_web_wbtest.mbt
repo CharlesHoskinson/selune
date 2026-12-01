@@ -114,7 +114,7 @@ test "SFMT header, READY handshake, SHUTDOWN, and ERROR framing roundtrip + untr
   let fake_hdr_arr : Array[Byte] = []
   push_u32_le(fake_hdr_arr, SFMT_MAGIC)
   push_u16_le(fake_hdr_arr, SFMT_VERSION)
-  push_u16_le(fake_hdr_arr, ChunkReq.to_wire_u16())
+  push_u16_le(fake_hdr_arr, MtMsgType::ChunkReq.to_wire_u16())
   push_u64_le(fake_hdr_arr, 1UL)
   push_u32_le(fake_hdr_arr, Sha256.to_wire_u32())
   push_u32_le(fake_hdr_arr, 0U)
@@ -717,4 +717,66 @@ test "Finding #20: verify_kernel_tables_and_digest asserts positive+negative KAT
     non_zero = non_zero | d1[i].to_int()
   }
   assert_true(non_zero != 0)
+}
+
+///|
+test "e2: direction-indexed HostToWorkerMsg & WorkerToHostMsg exhaustive decoding on web kernel" {
+  let req = HostToWorkerMsg::ChunkReq({
+    epoch: 3UL,
+    op: Sha256,
+    start_slot: 0,
+    items: [b"hello"],
+  })
+  let req_raw = encode_host_to_worker_msg(req).unwrap()
+  assert_eq(decode_host_to_worker_frame(req_raw), Ok(req))
+
+  let shut = HostToWorkerMsg::Shutdown(4UL)
+  let shut_raw = encode_host_to_worker_msg(shut).unwrap()
+  assert_eq(decode_host_to_worker_frame(shut_raw), Ok(shut))
+
+  let ready = WorkerToHostMsg::Ready({
+    epoch: 0UL,
+    worker_id: 1U,
+    pid: 0U,
+    build_digest: Bytes::make(32, b'\xaa'),
+    table_digest: Bytes::make(32, b'\xbb'),
+  })
+  let ready_raw = encode_worker_to_host_msg(ready).unwrap()
+  assert_eq(decode_worker_to_host_frame(ready_raw), Ok(ready))
+
+  let resp = WorkerToHostMsg::ChunkResp({
+    epoch: 3UL,
+    op: Sha256,
+    start_slot: 0,
+    verdicts: [{ slot: 0, code: VERDICT_OK, payload: Bytes::make(32, b'\x11') }],
+  })
+  let resp_raw = encode_worker_to_host_msg(resp).unwrap()
+  assert_eq(decode_worker_to_host_frame(resp_raw), Ok(resp))
+
+  let err_msg = WorkerToHostMsg::Error({
+    epoch: 3UL,
+    worker_id: 1,
+    start_slot: 0,
+    item_count: 1,
+    error_code: VERDICT_INVALID_ITEM,
+    message: "malformed_channel_msg",
+  })
+  let err_raw = encode_worker_to_host_msg(err_msg).unwrap()
+  assert_eq(decode_worker_to_host_frame(err_raw), Ok(err_msg))
+
+  // Cross-direction rejection
+  assert_true(decode_host_to_worker_frame(ready_raw) is Err(ProtocolError(_)))
+  assert_true(decode_host_to_worker_frame(resp_raw) is Err(ProtocolError(_)))
+  assert_true(decode_host_to_worker_frame(err_raw) is Err(ProtocolError(_)))
+  assert_true(decode_worker_to_host_frame(req_raw) is Err(ProtocolError(_)))
+  assert_true(decode_worker_to_host_frame(shut_raw) is Err(ProtocolError(_)))
+
+  // Unknown verdict code rejected fail-closed
+  let bad_resp_raw = encode_chunk_response_frame({
+    epoch: 3UL,
+    op: Sha256,
+    start_slot: 0,
+    verdicts: [{ slot: 0, code: 17, payload: b"" }],
+  }).unwrap()
+  assert_true(decode_worker_to_host_frame(bad_resp_raw) is Err(ProtocolError(_)))
 }

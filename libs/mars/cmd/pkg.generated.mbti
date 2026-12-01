@@ -2,6 +2,7 @@
 package "hoskinson/agentic_mars/cmd"
 
 // Values
+pub fn evaluate_mutant_exercise_output(Int32, String, Array[String], Bool) -> Result[String, String]
 
 // Errors
 

@@ -108,7 +108,8 @@ enum {
     MBCRYPTO_DETAIL_ENTROPY_FAILED       = 29U,
     MBCRYPTO_DETAIL_SHUTTING_DOWN        = 30U,
     MBCRYPTO_DETAIL_INVALID_CURVE        = 31U,
-    MBCRYPTO_DETAIL_ZERO_SCALAR          = 32U
+    MBCRYPTO_DETAIL_ZERO_SCALAR          = 32U,
+    MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH = 33U
 };
 
 /* Isolated secret-arena namespace domains */
@@ -403,6 +404,148 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_ecdsa_sign_s_rfc6979_ct_domain(
     uint8_t *out_s_be32,
     int32_t out_s_len,
     int32_t *out_was_high_s);
+
+/* Curve- & generation-tagged opaque VaultHandle API (A7 / D6).
+ * Strictly bound to MBCRYPTO_DOMAIN_ECDSA_VAULT with mandatory curve_id and
+ * monotonic gen_epoch verification on every operation. */
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_alloc_from_bytes(
+    uint32_t curve_id,
+    const uint8_t *secret32,
+    size_t len,
+    uint32_t alloc_flags,
+    uint64_t *out_token,
+    uint64_t *out_generation);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_sign_s_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    uint32_t retry_idx,
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    const uint8_t digest32[32],
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_k_token,
+    uint64_t *out_k_generation);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_read_u64_le4(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint64_t out4[4]);
+
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_wipe_and_free(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation);
+
+MBCRYPTO_LINKAGE int mbcrypto_vault_handle_is_live(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation);
+
+/* Flat MoonBit shims for curve- & generation-tagged VaultHandle API. */
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_alloc_from_bytes(
+    uint32_t curve_id,
+    const uint8_t *secret32,
+    int32_t secret_len,
+    uint32_t alloc_flags,
+    uint64_t *out_token,
+    uint64_t *out_generation);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_s_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_derive_rfc6979_k(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_k_token,
+    uint64_t *out_k_generation);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_read_u64_le4(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint64_t *out4,
+    int32_t out4_len);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_wipe_and_free(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation);
+
+MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_vault_handle_is_live(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation);
+
+/* Compile-time / runtime build stamp bindings (B6.6: stale .o detection). */
+MBCRYPTO_LINKAGE const char *mbcrypto_c_source_sha256(void);
+MBCRYPTO_LINKAGE const char *sf_mbcrypto_build_fingerprint(void);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_verify_source_file_sha256(
+    const char *source_path,
+    char out_live_hex65[65]);
+MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_c_source_sha256(
+    uint8_t *out_buf, int32_t out_cap);
+MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_build_fingerprint(
+    uint8_t *out_buf, int32_t out_cap);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_verify_source_file_sha256(
+    const uint8_t *path_utf8,
+    int32_t path_len,
+    uint8_t *out_live_hex64,
+    int32_t out_cap);
 
 #ifdef MBCRYPTO_TEST_HOOKS
 typedef void (*mbcrypto_hook_fn)(void *ctx);

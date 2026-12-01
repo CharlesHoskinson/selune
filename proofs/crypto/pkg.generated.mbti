@@ -30,9 +30,11 @@ pub fn charge_gas_exact(Int64, Int64) -> (Bool, Int64)
 
 pub fn check_ticket_fence(Int64, Int64, Int64, Int64) -> Bool
 
-pub fn ecdsa_ct_comb_window_mask_lookup(UInt64, FixedArray[UInt64]) -> UInt64
+pub fn ecdsa_ct_comb_15_limb_bound(Int32, Int32, Int32, Int32) -> Int32
 
-pub fn ecdsa_ct_lookup_window_bound(UInt64, UInt64, UInt64, UInt64, UInt64) -> (Bool, UInt64)
+pub fn ecdsa_ct_comb_window_mask_lookup(UInt64, FixedArray[UInt64], Int32) -> FixedArray[UInt64]
+
+pub fn ecdsa_ct_lookup_window_bound(UInt64, Int32, Int32) -> (Bool, UInt64, UInt64)
 
 pub fn ecdsa_ct_mask_select_u64(UInt64, UInt64, UInt64) -> UInt64
 
@@ -49,6 +51,8 @@ pub fn ecdsa_radix32_bit_step(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
 pub fn ecdsa_retry_idx_fence_guard(Int64, Int64) -> (Bool, Int64)
 
 pub fn ecdsa_secp256k1_fold_carry_bound(UInt64) -> (UInt64, UInt64)
+
+pub fn ecdsa_secp256k1_p_complement_lemma() -> (UInt64, UInt64)
 
 pub fn ecdsa_shift_adc_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
 
@@ -68,15 +72,43 @@ pub fn fe9_p256_solinas_reduce_u512(SpecU512) -> SpecFe9P256
 
 pub fn fe9_secp256k1_carry_bound_check(SpecFe9Secp256k1, SpecFe9Secp256k1) -> (Bool, UInt64)
 
+pub fn fe9_secp256k1_d17_reduce_lt_2p(UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
+
 pub fn fe9_secp256k1_fold261_step_bound(UInt64, UInt64, UInt64, UInt64) -> UInt64
 
 pub fn fe9_secp256k1_fold_limbs(FixedArray[UInt64]) -> SpecFe9Secp256k1
 
 pub fn fe9_secp256k1_mul_spec(SpecFe9Secp256k1, SpecFe9Secp256k1) -> SpecFe9Secp256k1
 
+pub fn fe9_secp256k1_p_and_fold261_const_lemma() -> (UInt64, UInt64, UInt64)
+
+pub fn fe9_secp256k1_radix29_carry_prop(UInt64, UInt64) -> (UInt64, UInt64)
+
 pub fn fe9_secp256k1_schoolbook_max_bound(UInt64, UInt64) -> UInt64
 
+pub fn fe9_secp256k1_stage1_carry_step(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage1_top_step(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage2_fold_step(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage2_top_step(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_ov(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_v0(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_v1(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w0(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w1(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w8_and_canon_lt_2p(UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
+
 pub fn fe9_secp_schoolbook_d17(SpecFe9Secp256k1, SpecFe9Secp256k1) -> FixedArray[UInt64]
+
+pub fn fe9_split_radix29_u64(UInt64, UInt64) -> (UInt64, UInt64)
 
 pub fn low_s_canonical_involution_bound(Int64, Int64, Int64) -> (Int64, Int64)
 

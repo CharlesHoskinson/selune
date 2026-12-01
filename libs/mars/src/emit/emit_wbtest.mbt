@@ -318,6 +318,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "implementation",
       closure: "recorded",
+      evidence_level: "L0",
       row_hash: sample_hash_a,
       covers: [],
       uses: [],
@@ -337,6 +338,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "implementation",
       closure: "recorded",
+      evidence_level: "L0",
       row_hash: sample_hash_a,
       covers: [],
       uses: [],
@@ -356,6 +358,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "implementation",
       closure: "recorded",
+      evidence_level: "L0",
       row_hash: sample_hash_a,
       covers: [],
       uses: [],
@@ -375,6 +378,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "model",
       closure: "recorded",
+      evidence_level: "L0",
       row_hash: sample_hash_b,
       covers: [],
       uses: [],
@@ -394,6 +398,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "model",
       closure: "model-proved",
+      evidence_level: "L3",
       row_hash: sample_hash_a,
       covers: [sample_uuid_1],
       uses: [],
@@ -413,6 +418,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "implementation",
       closure: "owed",
+      evidence_level: "L0",
       row_hash: sample_hash_c,
       covers: [],
       uses: ["BasePositive"],
@@ -432,6 +438,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MUST",
       scope: "implementation",
       closure: "implementation-proved",
+      evidence_level: "L3",
       row_hash: sample_hash_b,
       covers: ["REQ-001"],
       uses: [],
@@ -451,6 +458,7 @@ fn build_sample_check_result() -> @checker.CheckResult {
       priority: "MAY",
       scope: "implementation",
       closure: "open",
+      evidence_level: "L0",
       row_hash: sample_hash_c,
       covers: [],
       uses: [],
@@ -814,5 +822,78 @@ test "pure MoonBit schema validator enforces mars-graph, mars-diagnostic, and ma
   let bad_ver = g_ok.replace(old="\"version\":\"1.0.0\"", new="\"version\":\"01.0.0\"")
   assert_true(validate_graph_schema(bad_ver).length() > 0)
 }
+
+///|
+test "C7: emit_lean never emits REJECTED-STUB and emit_status_json exposes L0-L3 lattice" {
+  let src =
+    #|mars 1.0
+    #|module EmitLattice version 1.0.0
+    #|trust NonUpgradableAssumptions:
+    #|  admits A1_ECDLP, A4_HardwareMicroarch
+    #|end
+    #|assumption A1_ECDLP "ECDLP":
+    #|  x-evidence.lane "NonUpgradableEvidence"
+    #|  cites "SEC2" version "2.0" theorem "ECDLP" proposition `True`
+    #|  instantiation InstA1
+    #|end
+    #|assumption A4_HardwareMicroarch "CT boundary":
+    #|  x-evidence.lane "NonUpgradableEvidence"
+    #|  x-ecdsa.assumption "A4"
+    #|  cites "Threat" version "1.0" theorem "A4" proposition `True`
+    #|  instantiation InstA4
+    #|end
+    #|requirement InstA1:
+    #|  trust NonUpgradableAssumptions
+    #|  GIVEN A1_ECDLP
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  owner "assurance"
+    #|  role gap
+    #|  x-evidence.lane "NonUpgradableEvidence"
+    #|  intent "A1 hardness"
+    #|end
+    #|requirement InstA4:
+    #|  trust NonUpgradableAssumptions
+    #|  GIVEN A4_HardwareMicroarch
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  owner "assurance"
+    #|  role gap
+    #|  x-evidence.lane "NonUpgradableEvidence"
+    #|  intent "A4 boundary"
+    #|end
+    #|requirement RowCt:
+    #|  trust NonUpgradableAssumptions
+    #|  GIVEN A4_HardwareMicroarch
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  owner "assurance"
+    #|  role gap
+    #|  x-evidence.lane "ct-receipt"
+    #|  intent "constant-time"
+    #|end
+    #|evidence EvCt:
+    #|  kind x-ecdsa.ct-receipt
+    #|  label derived
+    #|  backs RowCt
+    #|end
+  let doc = @syntax.parse_mars("emit_lattice.mars", src)
+  let res = @checker.check_document(doc, @checker.CheckContext::empty())
+  if !res.ok {
+    fail("emit_lattice failed: " + emit_diagnostics_json(res.diagnostics))
+  }
+  let lean_out = emit_lean_scaffold(res)
+  assert_false(lean_out.contains("REJECTED-STUB"))
+  if !lean_out.contains("opaque ") || !lean_out.contains("Prop : Prop") {
+    fail("expected opaque Prop in emit-lean output, got:\n" + lean_out)
+  }
+  let st_json = emit_status_json(res)
+  assert_true(st_json.contains("\"evidence_lattice\""))
+  assert_true(st_json.contains("\"L1\":[\"RowCt\"]"))
+}
+
 
 

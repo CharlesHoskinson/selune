@@ -5,11 +5,17 @@
 
 import { ecdsa_verify_profile } from "./runtime/ecdsa_mbt.mjs";
 import {
+  HostToWorkerMsgType,
   MtBatchError,
   MtOpKind,
   MtWebPool,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   bytesToHex,
+  decodeHostToWorker,
+  decodeWorkerToHost,
   loadMoonBitKernel,
+  normalizeCustomVerdict,
 } from "./runtime/mt_web/host/mt_pool.mjs";
 
 export const SF_ABI_MAJOR = 1;
@@ -50,7 +56,16 @@ export const SfProfile = Object.freeze({
   P256_DER: 3,
 });
 
-export { MtOpKind, bytesToHex };
+export {
+  HostToWorkerMsgType,
+  MtOpKind,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
+  bytesToHex,
+  decodeHostToWorker,
+  decodeWorkerToHost,
+  normalizeCustomVerdict,
+};
 
 const UTF8_ENCODER = new TextEncoder();
 

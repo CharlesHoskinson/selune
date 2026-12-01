@@ -100,7 +100,7 @@ fn main {
     Err(_) => return
   }
 
-  // Serve chunk requests until MSG_SHUTDOWN or parent EOF.
+  // Serve typed Host -> Worker channel messages until Shutdown or parent EOF (E2).
   while true {
     let frame = match @mt.worker_read_frame(sock_fd) {
       Ok(None) => return
@@ -110,44 +110,41 @@ fn main {
         return
       }
     }
-    let hdr = frame.header
-    if hdr.msg_type == @mt.MSG_SHUTDOWN {
-      return
-    }
-    if hdr.msg_type != @mt.MSG_CHUNK_REQ {
-      send_error_best_effort(sock_fd, hdr.epoch, b"unexpected_msg_type")
-      return
-    }
-    let op = match @mt.MtOpKind::from_wire_tag(hdr.op_kind) {
-      Some(o) => o
-      None => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"unknown_op_kind")
-        return
-      }
-    }
-    let items = match @mt.decode_chunk_req_payload(frame.payload, hdr.item_count) {
-      Ok(it) => it
+    let host_msg = match
+      @mt.decode_host_to_worker_parts(frame.header, frame.payload) {
+      Ok(m) => m
       Err(_) => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"bad_chunk_payload")
+        send_error_best_effort(
+          sock_fd,
+          frame.header.epoch,
+          b"invalid_host_to_worker_msg",
+        )
         return
       }
     }
-    let verdicts : Array[@mt.MtSlotVerdict] = Array(capacity=items.length())
-    for idx = 0; idx < items.length(); idx = idx + 1 {
-      let (code, payload) = @mt.eval_op_item(op, items[idx])
-      verdicts.push({ slot: hdr.start_slot + idx, code, payload })
-    }
-    let resp_frame = match
-      @mt.encode_chunk_resp_frame(hdr.epoch, hdr.op_kind, hdr.start_slot, verdicts) {
-      Ok(f) => f
-      Err(_) => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"encode_resp_failed")
-        return
+    match host_msg {
+      Shutdown(..) => return
+      ChunkReq(epoch~, op~, start_slot~, items~) => {
+        let verdicts : Array[@mt.MtSlotVerdict] = Array(capacity=items.length())
+        for idx = 0; idx < items.length(); idx = idx + 1 {
+          let (code, payload) = @mt.eval_op_item(op, items[idx])
+          verdicts.push({ slot: start_slot + idx, code, payload })
+        }
+        let resp_frame = match
+          @mt.encode_worker_to_host_msg(
+            @mt.WorkerToHostMsg::ChunkResp(epoch~, op~, start_slot~, verdicts~),
+          ) {
+          Ok(f) => f
+          Err(_) => {
+            send_error_best_effort(sock_fd, epoch, b"encode_resp_failed")
+            return
+          }
+        }
+        match @mt.worker_write_all(sock_fd, resp_frame) {
+          Ok(_) => ()
+          Err(_) => return
+        }
       }
-    }
-    match @mt.worker_write_all(sock_fd, resp_frame) {
-      Ok(_) => ()
-      Err(_) => return
     }
   }
 }

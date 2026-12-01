@@ -249,7 +249,7 @@ pub fn preset_ecdsa_projective_rcb() -> Result[AtlasPreset, CatError] {
       binding.diagram_id,
       binding,
       stmt_l3,
-      "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d",
+      repo_manifest_sha256_hex("spec/ecdsa_algebra_proofs.lean"),
       "spec/ecdsa_algebra_proofs.lean",
       "Complete Renes-Costello-Batina Alg 7/9/4/6 addition equals affine law on P=Q, P=-Q, O (prime field char != 2,3; NoTwoTorsion)",
     ) {
@@ -474,7 +474,7 @@ pub fn preset_ecdsa_verify_lows() -> Result[AtlasPreset, CatError] {
     "Under s != 0 and Q = [d]G, signing sk = z + rd commutes with [z/s]G + [r/s]Q = [k]G; at fixed (Q, z, r) and odd order n >= 3 (1 <= s < n), StrictLowS splits the C_2 malleability quotient",
     "ECDSA Verification & Malleability",
   )
-  let sha_ecdsa_lean = "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d"
+  let sha_ecdsa_lean = repo_manifest_sha256_hex("spec/ecdsa_algebra_proofs.lean")
   let ty_sig_dom = Atom("SignDom").canonicalize().canonical_string()
   let ty_fn2 = TypeExpr::Product([FieldPrime("n"), FieldPrime("n")]).canonicalize().canonical_string()
   let ty_fn = FieldPrime("n").canonicalize().canonical_string()
@@ -739,7 +739,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "all-4-targets",
       binding,
       stmt_mp,
-      "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382",
+      repo_manifest_sha256_hex("openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"),
       "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
       "Pinned default-prelude proof receipt (dual-prelude suite also checks --machine-int)",
     ) {
@@ -761,7 +761,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "native",
       binding,
       stmt_qt,
-      "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df",
+      repo_manifest_sha256_hex("models/quint/ecdsa_custody.qnt"),
       "models/quint/ecdsa_custody.qnt",
       "10 custody invariants + 10 killed mutants M1..M10",
     ) {
@@ -783,7 +783,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "mathlib-spec",
       binding,
       stmt_ln,
-      "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d",
+      repo_manifest_sha256_hex("spec/ecdsa_algebra_proofs.lean"),
       "spec/ecdsa_algebra_proofs.lean",
       "Mathlib L1, L2, L3 theorems with witnesses",
     ) {
@@ -805,7 +805,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "all-4-targets",
       binding,
       stmt_or,
-      "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd",
+      repo_manifest_sha256_hex("examples/oracles/ecdsa/frozen-corpus.json"),
       "examples/oracles/ecdsa/frozen-corpus.json",
       "OpenSSL + libgcrypt + Nettle + 1,938 Wycheproof vectors",
     ) {
@@ -827,7 +827,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "native-aarch64",
       binding,
       stmt_ct,
-      "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46",
+      repo_manifest_sha256_hex("openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"),
       "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
       "Native aarch64 Dudect receipt + leaky positive control",
     ) {
@@ -1795,8 +1795,8 @@ pub fn preset_ecdsa_adt_universal() -> Result[AtlasPreset, CatError] {
     cf_binding.diagram_id, CategoryKind::Set.canonical_string(), "cf_bogus_factor", "e o u = (0, 1)", [s_u, s_e], [s_m],
   )
   let cf_reg = TrustedArtifactRegistry::from_verified_entries([
-    mk_pinned_entry(Lean4, "cf_eq_fork", cf_binding.diagram_id, "cf:secp256k1", cf_art_sha.to_hex(), stmt_cf_eq.to_hex(), cf_binding.revision_digest.to_hex()),
-    mk_pinned_entry(Lean4, "cf_bogus_factor", cf_binding.diagram_id, "cf:secp256k1", cf_art_sha.to_hex(), stmt_cf_fac.to_hex(), cf_binding.revision_digest.to_hex()),
+    mk_pinned_entry(Lean4, "cf_eq_fork", cf_binding.diagram_id, "cf:secp256k1", cf_art_sha.to_hex(), stmt_cf_eq.to_hex(), cf_binding.revision_digest.to_hex(), status_verified=true),
+    mk_pinned_entry(Lean4, "cf_bogus_factor", cf_binding.diagram_id, "cf:secp256k1", cf_art_sha.to_hex(), stmt_cf_fac.to_hex(), cf_binding.revision_digest.to_hex(), status_verified=true),
   ])
   let ev_cf_eq = make_verified_receipt(Lean4, "CF-EQ", "cf_eq_fork", cf_binding.diagram_id, cf_binding.revision_digest, cf_art_sha, stmt_cf_eq, "cf:secp256k1", "Equalizer law on E_aff(F_p)")
   let ev_cf_fac = make_verified_receipt(Lean4, "CF-FAC", "cf_bogus_factor", cf_binding.diagram_id, cf_binding.revision_digest, cf_art_sha, stmt_cf_fac, "cf:secp256k1", "Assumed bogus factorization of (0, 1)")

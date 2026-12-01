@@ -16,6 +16,7 @@
 import {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_DEADLINE_MS,
+  HostToWorkerMsgType,
   MAX_CHUNK_SIZE,
   MAX_WORKERS,
   MIN_CHUNK_SIZE,
@@ -23,11 +24,15 @@ import {
   MtBatchError,
   MtMsgType,
   MtOpKind,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   asUint8Array,
   bytesEqual,
   decodeBatchReceipt,
+  decodeChunkResponseFrame,
   decodeHeader,
   decodeReadyFrame,
+  decodeWorkerToHost,
   defaultJsModuleUrl,
   defaultWasmUrl,
   encodeChunkRequestFrame,
@@ -43,6 +48,7 @@ import {
 export {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_DEADLINE_MS,
+  HostToWorkerMsgType,
   MAX_CHUNK_SIZE,
   MAX_WORKERS,
   MIN_CHUNK_SIZE,
@@ -56,8 +62,12 @@ export {
   VERDICT_MALFORMED_CRYPTO,
   VERDICT_NOT_LINKED_YET,
   VERDICT_OK,
+  WorkerToHostMsgType,
   bytesToHex,
   computeModuleGraphDigest,
+  decodeChunkResponseFrame,
+  decodeHostToWorker,
+  decodeWorkerToHost,
   defaultJsModuleUrl,
   defaultWasmUrl,
   loadMoonBitKernel,
@@ -581,7 +591,7 @@ export class MtWebPool {
             handles.push(handle);
             this.#startingWorkers.add(handle);
             const initMsg = {
-              type: "INIT",
+              type: HostToWorkerMsgType.INIT,
               workerId: i,
               generation: gen,
               backend: this.#cfg.backend,
@@ -684,12 +694,19 @@ export class MtWebPool {
     };
     worker.on("message", (msg) => {
       if (handle.generation !== this.#generation) return;
-      if (msg && msg.type === "DRAINED") {
-        this.#stats.drainedAcksReceived += 1;
-        if (handle.onDrained) handle.onDrained(msg);
+      let decoded;
+      try {
+        decoded = decodeWorkerToHost(msg);
+      } catch (err) {
+        if (handle.onMessage) handle.onMessage(null, err);
         return;
       }
-      if (handle.onMessage) handle.onMessage(msg);
+      if (decoded.type === WorkerToHostMsgType.DRAINED) {
+        this.#stats.drainedAcksReceived += 1;
+        if (handle.onDrained) handle.onDrained(decoded);
+        return;
+      }
+      if (handle.onMessage) handle.onMessage(decoded, null);
     });
     worker.on("error", (err) => {
       if (handle.generation !== this.#generation || handle.terminating || handle.terminated) return;
@@ -751,12 +768,19 @@ export class MtWebPool {
     worker.onmessage = (event) => {
       if (handle.generation !== this.#generation) return;
       const msg = event && typeof event === "object" && "data" in event ? event.data : event;
-      if (msg && msg.type === "DRAINED") {
-        this.#stats.drainedAcksReceived += 1;
-        if (handle.onDrained) handle.onDrained(msg);
+      let decoded;
+      try {
+        decoded = decodeWorkerToHost(msg);
+      } catch (err) {
+        if (handle.onMessage) handle.onMessage(null, err);
         return;
       }
-      if (handle.onMessage) handle.onMessage(msg);
+      if (decoded.type === WorkerToHostMsgType.DRAINED) {
+        this.#stats.drainedAcksReceived += 1;
+        if (handle.onDrained) handle.onDrained(decoded);
+        return;
+      }
+      if (handle.onMessage) handle.onMessage(decoded, null);
     };
     worker.onerror = (err) => {
       if (handle.generation !== this.#generation || handle.terminating || handle.terminated) return;
@@ -821,8 +845,38 @@ export class MtWebPool {
         );
       };
 
-      handle.onMessage = (msg) => {
-        if (done || !msg || msg.type !== "READY") return;
+      handle.onMessage = (msg, decodeErr) => {
+        if (done) return;
+        if (decodeErr) {
+          done = true;
+          cleanup();
+          reject(decodeErr);
+          return;
+        }
+        if (msg.type === WorkerToHostMsgType.ERROR) {
+          done = true;
+          cleanup();
+          reject(
+            new MtBatchError(
+              "ProtocolError",
+              `worker ${handle.workerId} reported ERROR during startup (code=${msg.code}): ${msg.message}`,
+              { verdictCode: msg.code },
+            ),
+          );
+          return;
+        }
+        if (msg.type !== WorkerToHostMsgType.READY) {
+          done = true;
+          cleanup();
+          reject(
+            new MtBatchError(
+              "ProtocolError",
+              `worker ${handle.workerId} sent unexpected '${msg.type}' before READY`,
+              { verdictCode: VERDICT_INVALID_ITEM },
+            ),
+          );
+          return;
+        }
         done = true;
         cleanup();
         try {
@@ -920,7 +974,7 @@ export class MtWebPool {
                   resolve(true);
                 };
                 try {
-                  h.postMessage({ type: "DRAIN", generation: gen });
+                  h.postMessage({ type: HostToWorkerMsgType.DRAIN, generation: gen });
                 } catch {
                   clearTimeout(timer);
                   h.onDrained = null;
@@ -1183,7 +1237,7 @@ export class MtWebPool {
         const reqBuf = toOwnedBuffer(reqBytes);
         handle.postMessage(
           {
-            type: "CHUNK_REQ",
+            type: HostToWorkerMsgType.CHUNK_REQ,
             generation: batchGen,
             epoch: batchEpoch,
             frame: reqBuf,
@@ -1208,9 +1262,32 @@ export class MtWebPool {
           );
         };
 
-        handle.onMessage = (msg) => {
+        handle.onMessage = (msg, decodeErr) => {
           if (settled) return;
-          if (!msg || msg.type !== "CHUNK_RESP") return;
+          if (decodeErr) {
+            void failQuiescent(decodeErr);
+            return;
+          }
+          if (msg.type === WorkerToHostMsgType.ERROR) {
+            void failQuiescent(
+              new MtBatchError(
+                "ProtocolError",
+                `worker ${handle.workerId} reported ERROR (code=${msg.code}): ${msg.message}`,
+                { verdictCode: msg.code },
+              ),
+            );
+            return;
+          }
+          if (msg.type !== WorkerToHostMsgType.CHUNK_RESP) {
+            void failQuiescent(
+              new MtBatchError(
+                "ProtocolError",
+                `worker ${handle.workerId} sent unexpected '${msg.type}' during batch`,
+                { verdictCode: VERDICT_INVALID_ITEM },
+              ),
+            );
+            return;
+          }
           if (msg.generation !== batchGen) {
             this.#stats.staleRepliesIgnored += 1;
             return;
@@ -1244,6 +1321,21 @@ export class MtWebPool {
           if (hdr.msgType !== MtMsgType.ChunkResp) {
             void failQuiescent(
               new MtBatchError("ProtocolError", `unexpected msgType ${hdr.msgType} in worker reply`),
+            );
+            return;
+          }
+
+          // Strictly validate every verdict code in CHUNK_RESP is in VALID_VERDICT_CODES
+          // ({0, 1, 2, 250, 251}) fail-closed before admitting to the batch merge!
+          try {
+            decodeChunkResponseFrame(respBytes);
+          } catch (err) {
+            void failQuiescent(
+              err instanceof MtBatchError
+                ? err
+                : new MtBatchError("ProtocolError", String(err?.message ?? err), {
+                    verdictCode: VERDICT_INVALID_ITEM,
+                  }),
             );
             return;
           }

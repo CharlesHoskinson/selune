@@ -196,21 +196,32 @@ test "ecdsa_secp256k1_fold_carry_bound_and_guards" {
   assert_eq(ecdsa_der_length_cursor_guard(200, 2, 128), (false, 2))
   assert_eq(ecdsa_der_length_cursor_guard(-1, 0, 1), (false, 0))
 
-  // Branchless 4-bit CT window lookup bound + mask select + 16-entry CT scan
-  let tbl : FixedArray[UInt64] = FixedArray::make(16, 0UL)
-  for d = 0; d < 16; d = d + 1 {
-    tbl[d] = 0xCAFE_0000_0000_0000UL | (d.to_uint64() * 0x1111UL + 7UL)
+  // Exact 4-bit nibble decomposition (`idx + 16*q == raw_byte`) & 15-entry comb table bounds
+  assert_eq(ecdsa_secp256k1_p_complement_lemma(), (977UL, 4294968273UL))
+  assert_eq(ecdsa_secp256k1_fold_carry_bound(4294966319UL), (18446744073708597087UL, 0UL))
+  assert_eq(ecdsa_secp256k1_fold_carry_bound(4294966320UL), (4294013744UL, 1UL))
+
+  // 15-entry comb group (15 * 9 = 135 limbs, d = 1..15)
+  let tbl : FixedArray[UInt64] = FixedArray::make(270, 0UL)
+  for d = 1; d <= 15; d = d + 1 {
+    let base = 135 + (d - 1) * 9
+    for l = 0; l < 9; l = l + 1 {
+      tbl[base + l] = 0xCAFE_0000_0000_0000UL | (d.to_uint64() * 0x100UL + l.to_uint64())
+    }
   }
   for b = 0UL; b < 256UL; b = b + 1UL {
-    let b0 = b & 1UL
-    let b1 = (b >> 1) & 1UL
-    let b2 = (b >> 2) & 1UL
-    let b3 = (b >> 3) & 1UL
     let nib = ecdsa_ct_nibble_extract_mask(b, 0)
-    assert_eq(ecdsa_ct_lookup_window_bound(b0, b1, b2, b3, 16UL), (true, nib))
-    assert_eq(ecdsa_ct_comb_window_mask_lookup(b, tbl), tbl[nib.to_int()])
+    let q = b >> 4
+    assert_eq(ecdsa_ct_lookup_window_bound(b, 135, 270), (true, nib, q))
+    let looked = ecdsa_ct_comb_window_mask_lookup(b, tbl, 135)
+    let expected_d = if nib == 0UL { 1 } else { nib.to_int() }
+    for l = 0; l < 9; l = l + 1 {
+      let flat = ecdsa_ct_comb_15_limb_bound(135, 270, expected_d, l)
+      assert_eq(looked[l], tbl[flat])
+    }
   }
-  assert_eq(ecdsa_ct_lookup_window_bound(1UL, 1UL, 1UL, 1UL, 15UL), (false, 15UL))
+  assert_eq(ecdsa_ct_lookup_window_bound(255UL, 136, 270), (false, 15UL, 15UL))
+  assert_eq(ecdsa_ct_lookup_window_bound(0UL, 0, 134), (false, 0UL, 0UL))
   assert_eq(ecdsa_ct_mask_select_u64(1UL, 0xFFFF_FFFF_FFFF_FFFFUL, 42UL), 0xFFFF_FFFF_FFFF_FFFFUL)
   assert_eq(ecdsa_ct_mask_select_u64(0UL, 0xFFFF_FFFF_FFFF_FFFFUL, 42UL), 42UL)
   assert_eq(ecdsa_ct_mask_select_u64(1UL, 0UL, 0xFFFF_FFFF_FFFF_FFFFUL), 0UL)

@@ -57,8 +57,16 @@ if (checkOnly) {
     };
     execFileSync(
       moonBin,
-      ["build", "--target", "js", "--release", "--target-dir", scratchTarget, "web_export"],
-      { cwd: path.join(repoRoot, "libs/crypto_ecdsa"), env, stdio: "inherit" },
+      [
+        "build",
+        "--target",
+        "js",
+        "--release",
+        "--target-dir",
+        scratchTarget,
+        "../crypto_ecdsa/web_export",
+      ],
+      { cwd: path.join(repoRoot, "libs/silverfire_mt_web"), env, stdio: "inherit" },
     );
     const builtJs = path.join(
       scratchTarget,

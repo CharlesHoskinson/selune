@@ -62,6 +62,34 @@ pub(all) struct CodePinFile {
 }
 
 ///|
+/// Result of declaration-aware symbol lookup for `code_pin` / `x-code-pin.symbol`.
+#derive(Eq, @debug.Debug)
+pub(all) enum SymbolMatchResult {
+  Matched(String)
+  NotFound
+  Ambiguous(Array[String])
+}
+
+///|
+/// Parsed structured metadata extracted from a JSON receipt / proof policy file on disk,
+/// used to bind `code_pin` digests to receipt inputs (`B5`) and resolve `witness` / `drop`
+/// control obligation IDs (`C7`).
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptEvidenceInfo {
+  path : String
+  exists : Bool
+  source_digest : String
+  computed_source_digest : String
+  canonical_source_files : Array[String]
+  candidate_digest : String
+  computed_candidate_digest : String
+  candidate_files : Array[String]
+  production_sources : Array[(String, String)]
+  positive_ids : Array[(String, String)]
+  negative_ids : Array[(String, String)]
+}
+
+///|
 /// Validated review gate sidecar record (`mars-gate-sidecar.v1`) with computed freshness.
 #derive(Eq, @debug.Debug)
 pub(all) struct GateRecord {
@@ -116,6 +144,9 @@ pub(all) struct CheckContext {
   audited_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
+  receipt_infos : Array[ReceiptEvidenceInfo]
+  lean_import_files : Array[CodePinFile]
+  strict_lattice : Bool
 }
 
 ///|
@@ -131,6 +162,7 @@ pub(all) struct RowStatus {
   priority : String
   scope : String
   closure : String
+  evidence_level : String
   row_hash : String
   covers : Array[String]
   uses : Array[String]
@@ -213,6 +245,117 @@ pub fn proof_lane_tier(lane : String) -> String {
 }
 
 ///|
+/// Returns true iff `lane` belongs to the declared MARS 1.0 assurance evidence-lane enum.
+pub fn is_declared_evidence_lane(lane : String) -> Bool {
+  match lane {
+    "lean4"
+    | "moon-prove"
+    | "quint"
+    | "llvm-ct-smt"
+    | "llvm_ct_smt"
+    | "dudect"
+    | "ct-receipt"
+    | "oracle-replay"
+    | "c-asan"
+    | "c11-asan-canary"
+    | "native-test"
+    | "adt-compile-fail"
+    | "architecture-diagram"
+    | "cbmc"
+    | "cryptoline"
+    | "binsec"
+    | "binsec_rel"
+    | "saw"
+    | "lean_bv_decide"
+    | "NonUpgradableEvidence"
+    | "runtime-gate"
+    | "dual-host-scaling"
+    | "sim-parity" => true
+    _ => false
+  }
+}
+
+///|
+/// Returns true iff an `evidence` block's `kind` is compatible with a row's declared
+/// `x-evidence.lane` / `x-lane` under the non-upgradable evidence lattice (`C7`).
+pub fn is_evidence_kind_compatible_with_lane(
+  ev_kind : String,
+  lane : String,
+) -> Bool {
+  match lane {
+    "NonUpgradableEvidence" => false
+    "lean4" =>
+      ev_kind == "lean4" ||
+      ev_kind == "lean" ||
+      ev_kind == "x-lean.audit" ||
+      ev_kind.has_suffix(".lean4") ||
+      ev_kind.has_suffix(".lean")
+    "moon-prove" =>
+      ev_kind == "moon-prove" ||
+      ev_kind.has_suffix(".moon-prove") ||
+      ev_kind.has_suffix(".proof-receipt")
+    "quint" =>
+      ev_kind == "model-check" ||
+      ev_kind == "counterexample" ||
+      ev_kind == "simulation" ||
+      ev_kind == "quint" ||
+      ev_kind.has_suffix(".quint")
+    "oracle-replay" | "native-test" | "runtime-gate" =>
+      ev_kind == "conformance" ||
+      ev_kind == "test" ||
+      ev_kind == "differential" ||
+      ev_kind == "benchmark" ||
+      ev_kind == "runtime-gate" ||
+      ev_kind.has_prefix("x-test.") ||
+      ev_kind.has_prefix("x-oracle.")
+    "sim-parity" =>
+      ev_kind == "simulation" ||
+      ev_kind == "conformance" ||
+      ev_kind == "test" ||
+      ev_kind == "differential"
+    "ct-receipt" | "dudect" =>
+      ev_kind == "ct-receipt" ||
+      ev_kind == "dudect" ||
+      ev_kind == "measurement" ||
+      ev_kind == "benchmark" ||
+      ev_kind.has_suffix(".ct-receipt") ||
+      ev_kind.has_suffix(".dudect")
+    "c-asan" | "c11-asan-canary" =>
+      ev_kind == "c-asan" ||
+      ev_kind == "c11-asan-canary" ||
+      ev_kind == "test" ||
+      ev_kind == "conformance" ||
+      ev_kind.has_suffix(".c11-asan-canary") ||
+      ev_kind.has_suffix(".c-asan")
+    "dual-host-scaling" =>
+      ev_kind == "benchmark" ||
+      ev_kind == "measurement" ||
+      ev_kind == "dual-host-scaling" ||
+      ev_kind.has_suffix(".benchmark") ||
+      ev_kind.has_suffix(".scaling")
+    "adt-compile-fail" =>
+      ev_kind == "adt-compile-fail" ||
+      ev_kind == "compile-fail" ||
+      ev_kind == "test" ||
+      ev_kind == "conformance" ||
+      ev_kind.has_suffix(".adt-compile-fail")
+    "architecture-diagram" =>
+      ev_kind == "architecture-diagram" ||
+      ev_kind == "diagram" ||
+      ev_kind.has_suffix(".diagram") ||
+      ev_kind.has_suffix(".architecture-diagram")
+    "lean_bv_decide" => ev_kind == "lean_bv_decide"
+    "llvm-ct-smt" | "llvm_ct_smt" =>
+      ev_kind == "llvm_ct_smt" || ev_kind == "llvm-ct-smt"
+    "cbmc" => ev_kind == "cbmc"
+    "cryptoline" => ev_kind == "cryptoline"
+    "binsec" | "binsec_rel" => ev_kind == "binsec_rel" || ev_kind == "binsec"
+    "saw" => ev_kind == "saw"
+    _ => false
+  }
+}
+
+///|
 /// Empty default CheckContext (structural check without external `--fresh` hashes).
 pub fn CheckContext::empty() -> CheckContext {
   {
@@ -227,6 +370,9 @@ pub fn CheckContext::empty() -> CheckContext {
     audited_rows: [],
     gates: [],
     extra_diagnostics: [],
+    receipt_infos: [],
+    lean_import_files: [],
+    strict_lattice: false,
   }
 }
 

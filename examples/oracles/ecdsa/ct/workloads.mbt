@@ -252,6 +252,52 @@ pub struct WorkloadSuiteResults {
   shipped_ct : Array[WorkloadMeasurement]
   clean_baseline : WorkloadMeasurement
   positive_control : WorkloadMeasurement
+  positive_control_vartime_inv : WorkloadMeasurement
+}
+
+///|
+/// Deliberate variable-time inversion positive control modeling audit mutant `10 M07`:
+/// swaps constant-time `ct_inv` for public variable-time `NonZeroScalarSecp256k1::inv_public`
+/// (binary extended GCD) on `k = 1` vs random high-Hamming-weight `k`, proving `dudect`
+/// catches `|t| > 4.5` (typically `|t| >> 50`) cleanly.
+pub fn run_vartime_inv_positive_control(
+  warmup_samples : Int,
+  measured_samples : Int,
+  timer_step_ticks? : UInt64 = 0UL,
+) -> WorkloadMeasurement {
+  let pool_size = 64
+  let rng = SplitMix64::new(0x1007_D0DE_C700_0007UL)
+  let secp_n = @field.secp256k1_n()
+  let init_nz = must_nz_secp256k1(heap_u256_one())
+  let fixed_k_nz = FixedArray::make(pool_size, init_nz)
+  let rand_k_nz = FixedArray::make(pool_size, init_nz)
+  for i = 0; i < pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_k_nz[i] = must_nz_secp256k1(heap_u256_one())
+      rand_k_nz[i] = must_nz_secp256k1(gen_high_hw_u256_below(rng, secp_n))
+    } else {
+      rand_k_nz[i] = must_nz_secp256k1(gen_high_hw_u256_below(rng, secp_n))
+      fixed_k_nz[i] = must_nz_secp256k1(heap_u256_one())
+    }
+  }
+  measure_workload_shared(
+    "positive_control.m07_vartime_inv_public_on_secret_k",
+    "positive_control",
+    "fixed secret nonce k = 1 via NonZeroScalarSecp256k1::inv_public (1 GCD step)",
+    "random high-Hamming-weight secret nonce k via NonZeroScalarSecp256k1::inv_public (~500 GCD steps)",
+    warmup_samples,
+    measured_samples,
+    1,
+    0x1111_2222_3333_4460UL,
+    timer_step_ticks,
+    fixed_k_nz,
+    rand_k_nz,
+    fn(k_nz) {
+      let inv = k_nz.inv_public()
+      let u = inv.to_u256()
+      u.l0 ^ u.l3
+    },
+  )
 }
 
 ///|
@@ -1010,6 +1056,97 @@ pub fn run_full_ct_suite(
     ignore(c_vault_free_secret(rand_vault_p256[i]))
   }
 
+  // 16b & 16c. C guarded-vault one-shot RFC 6979 + scalar signing (`sf_ecdsa_vault_sign_s_rfc6979_ct`)
+  // Links and measures the real C vault signer in `MBCRYPTO_DOMAIN_ECDSA_VAULT` for both curves!
+  let pub_r_secp_bytes = pub_r_secp.to_u256().to_be_bytes()
+  let pub_r_p256_bytes = pub_r_p256.to_u256().to_be_bytes()
+  let alloc_ecdsa_vault_handle = fn(b : Bytes) -> UInt64 {
+    let h = ecdsa_vault_alloc_secret(b)
+    if h == 0UL {
+      abort("failed to allocate ECDSA vault domain secret slot for sf_ecdsa_vault_sign_s_rfc6979_ct")
+    }
+    h
+  }
+  let fixed_ev_secp = FixedArray::make(vault_pool_size, 0UL)
+  let rand_ev_secp = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_ev_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      rand_ev_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+    } else {
+      rand_ev_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+      fixed_ev_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 with fixed public (r, digest)",
+      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] with fixed public (r, digest)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_445DUL,
+      timer_step_ticks,
+      fixed_ev_secp,
+      rand_ev_secp,
+      fn(d_handle) {
+        let acc = ecdsa_vault_sign_s_rfc6979_ct(
+          1, d_handle, pub_r_secp_bytes, pub_digest_bytes, true,
+        )
+        if acc == 0UL {
+          abort("sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1] failed in CT harness")
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_free_secret(fixed_ev_secp[i]))
+    ignore(ecdsa_vault_free_secret(rand_ev_secp[i]))
+  }
+
+  let fixed_ev_p256 = FixedArray::make(vault_pool_size, 0UL)
+  let rand_ev_p256 = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_ev_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      rand_ev_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+    } else {
+      rand_ev_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+      fixed_ev_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_s_rfc6979_ct[p256]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 with fixed public (r, digest)",
+      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] with fixed public (r, digest)",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_445EUL,
+      timer_step_ticks,
+      fixed_ev_p256,
+      rand_ev_p256,
+      fn(d_handle) {
+        let acc = ecdsa_vault_sign_s_rfc6979_ct(
+          2, d_handle, pub_r_p256_bytes, pub_digest_bytes, false,
+        )
+        if acc == 0UL {
+          abort("sf_ecdsa_vault_sign_s_rfc6979_ct[p256] failed in CT harness")
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_free_secret(fixed_ev_p256[i]))
+    ignore(ecdsa_vault_free_secret(rand_ev_p256[i]))
+  }
+
   // 17. crypto_core.ct_lookup_u256
   shipped.push(
     measure_workload_shared(
@@ -1106,5 +1243,17 @@ pub fn run_full_ct_suite(
     fn(k) { leaky_secret_bit_branch_control(k) },
   )
 
-  { shipped_ct: shipped, clean_baseline, positive_control }
+  // Deliberate variable-time inversion positive control (`10 M07`: inv_public vs inv_ct)
+  let positive_control_vartime_inv = run_vartime_inv_positive_control(
+    warmup_samples,
+    measured_samples,
+    timer_step_ticks~,
+  )
+
+  {
+    shipped_ct: shipped,
+    clean_baseline,
+    positive_control,
+    positive_control_vartime_inv,
+  }
 }

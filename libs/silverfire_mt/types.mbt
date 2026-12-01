@@ -162,6 +162,77 @@ pub(all) struct MtBatchReceipt {
 }
 
 ///|
+/// Direction-indexed wire opcode tag for Host -> Worker messages (`E2`).
+/// Adding a variant without handling it in `HostToWorkerTag::wire_code` or
+/// `decode_host_to_worker_parts` is a compile error (exhaustive match).
+#derive(Eq, Debug)
+pub(all) enum HostToWorkerTag {
+  ChunkReq
+  Shutdown
+}
+
+///|
+pub fn HostToWorkerTag::wire_code(self : HostToWorkerTag) -> Int {
+  match self {
+    ChunkReq => MSG_CHUNK_REQ
+    Shutdown => MSG_SHUTDOWN
+  }
+}
+
+///|
+pub fn HostToWorkerTag::from_wire_code(code : Int) -> HostToWorkerTag? {
+  match code {
+    2 => Some(ChunkReq)
+    4 => Some(Shutdown)
+    _ => None
+  }
+}
+
+///|
+/// Direction-indexed wire opcode tag for Worker -> Host messages (`E2`).
+/// Adding a variant without handling it in `WorkerToHostTag::wire_code` or
+/// `decode_worker_to_host_parts` is a compile error (exhaustive match).
+#derive(Eq, Debug)
+pub(all) enum WorkerToHostTag {
+  Ready
+  ChunkResp
+  Error
+}
+
+///|
+pub fn WorkerToHostTag::wire_code(self : WorkerToHostTag) -> Int {
+  match self {
+    Ready => MSG_READY
+    ChunkResp => MSG_CHUNK_RESP
+    Error => MSG_ERROR
+  }
+}
+
+///|
+pub fn WorkerToHostTag::from_wire_code(code : Int) -> WorkerToHostTag? {
+  match code {
+    1 => Some(Ready)
+    3 => Some(ChunkResp)
+    5 => Some(Error)
+    _ => None
+  }
+}
+
+///|
+/// Parent-side verification policy for worker `VERDICT_OK` replies (`A8` / Quint `C8`).
+/// - `TrustWorker`: accept worker `OK` verdicts without parent re-verification (fast path).
+/// - `SpotCheckEvery(stride)`: parent deterministically re-verifies every `OK` verdict where
+///   `(slot + epoch) % stride == 0` (`stride >= 1`; `stride == 1` verifies every `OK` verdict).
+/// - `FullReverify`: parent deterministically re-verifies EVERY worker `VERDICT_OK` verdict
+///   against `eval_op_item`, defeating forged/lying worker `OK` replies (`lyingReply`) fail-closed.
+#derive(Eq, Debug)
+pub(all) enum WorkerOkVerifyPolicy {
+  TrustWorker
+  SpotCheckEvery(Int)
+  FullReverify
+}
+
+///|
 /// Validate `MtBatchConfig` strictly before opening a pool.
 pub fn validate_batch_config(
   cfg : MtBatchConfig,

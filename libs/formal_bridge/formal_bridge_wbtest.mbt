@@ -383,6 +383,8 @@ test "receipt bundle enforces real disk hashes and honest L2 vs L3 lattice" {
   let valid_bundle : ImplReceiptBundle = {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
     generated_utc: "2026-12-01T00:00:00Z",
+    manifest_sha256: sha256_utf8_hex("test-manifest-v1"),
+    shipped_symbols_covered: [],
     tool_probes: [
       { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
       { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },
@@ -801,6 +803,8 @@ test "independent release manifest blocks cross-obligation swap, forged property
   let bundle : ImplReceiptBundle = {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
     generated_utc: "2026-12-01T00:00:00Z",
+    manifest_sha256: sha256_utf8_hex(manifest_json),
+    shipped_symbols_covered: [],
     tool_probes: [
       { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
       { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },
@@ -1027,4 +1031,211 @@ test "independent release manifest blocks cross-obligation swap, forged property
     "  \"external_probes\": []\n" +
     "}"
   assert_true(parse_release_manifest_json(bad_manifest_no_type) is Err(_))
+}
+
+///|
+test "B6.4 & F4: all_gates_passed false on unavailable external engine, 10-word status, new schema fields" {
+  let p_lean = "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean"
+  let p_c = "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+  let p_nl = "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean"
+  let p_nc = "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c"
+  let h_lean = sha256_utf8_hex("lean-b64")
+  let h_c = sha256_utf8_hex("c-b64")
+  let h_nl = sha256_utf8_hex("nl-b64")
+  let h_nc = sha256_utf8_hex("nc-b64")
+  let m_sha = sha256_utf8_hex("manifest-b64")
+  let disk_map : Map[String, String] = Map::from_array([
+    (p_lean, h_lean),
+    (p_c, h_c),
+    (p_nl, h_nl),
+    (p_nc, h_nc),
+  ])
+  let resolver = fn(path : String) -> Result[String, String] {
+    match disk_map.get(path) {
+      Some(h) => Ok(h)
+      None => Err("missing: \{path}")
+    }
+  }
+
+  // Canonical 10-word vocabulary check on every ImplProofStatus variant
+  assert_true(is_canonical_evidence_word(Proved.canonical_tag()))
+  assert_true(is_canonical_evidence_word(Refuted("x").canonical_tag()))
+  assert_true(is_canonical_evidence_word(Unsupported("x").canonical_tag()))
+  assert_true(is_canonical_evidence_word(ToolUnavailable("x").canonical_tag()))
+  assert_true(is_canonical_evidence_word(BudgetExceeded("x").canonical_tag()))
+  assert_eq(Refuted("x").canonical_tag(), "disproved")
+  assert_eq(ToolUnavailable("x").canonical_tag(), "tool-error")
+  assert_eq(BudgetExceeded("x").canonical_tag(), "timeout")
+  assert_eq(Refuted("x").legacy_tag(), "refuted")
+  assert_eq(ToolUnavailable("x").legacy_tag(), "tool_unavailable")
+
+  let bundle : ImplReceiptBundle = {
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: "2026-12-01T12:00:00Z",
+    manifest_sha256: m_sha,
+    shipped_symbols_covered: [],
+    tool_probes: [
+      { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean (version 4.35.0)" },
+      { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 version 5.3.3" },
+      { tool: "cbmc", backend: Cbmc, binary: "cbmc", available: false, version: "" },
+    ],
+    positive_proofs: [
+      {
+        evidence_level: L3,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_u64_sound",
+        solver_name: "lean",
+        axioms_audit: "kernel-only: [propext, Classical.choice, Quot.sound]",
+        receipt: {
+          obligation_id: "POS-L",
+          backend: LeanBvDecide,
+          status: Proved,
+          target_path: p_lean,
+          target_sha256: h_lean,
+          solver_version: "Lean (version 4.35.0)",
+          property_kind: "bv_functional_soundness",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T12:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_ct_select_u64",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "POS-C",
+          backend: LlvmCtSmt,
+          status: Proved,
+          target_path: p_c,
+          target_sha256: h_c,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_kernel_model",
+          counterexample_summary: "",
+          timestamp_utc: "2026-12-01T12:00:00Z",
+        },
+      },
+    ],
+    negative_controls: [
+      {
+        evidence_level: L2,
+        expected_outcome: "disproved",
+        upgradable_to_l3: false,
+        ir_only: false,
+        target_symbol: "silverfire_ct_select_broken_mask_neg",
+        solver_name: "lean",
+        axioms_audit: "missing",
+        receipt: {
+          obligation_id: "NEG-L",
+          backend: LeanBvDecide,
+          status: Refuted("type mismatch"),
+          target_path: p_nl,
+          target_sha256: h_nl,
+          solver_version: "Lean (version 4.35.0)",
+          property_kind: "bv_negative_control",
+          counterexample_summary: "type mismatch",
+          timestamp_utc: "2026-12-01T12:00:00Z",
+        },
+      },
+      {
+        evidence_level: L2,
+        expected_outcome: "disproved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_leaky_kernel",
+        solver_name: "z3",
+        axioms_audit: "",
+        receipt: {
+          obligation_id: "NEG-C",
+          backend: LlvmCtSmt,
+          status: Refuted("CT leak"),
+          target_path: p_nc,
+          target_sha256: h_nc,
+          solver_version: "clang 23 + Z3 5.3.3",
+          property_kind: "llvm_ir_relational_ct_negative_control",
+          counterexample_summary: "sat: secret branch",
+          timestamp_utc: "2026-12-01T12:00:00Z",
+        },
+      },
+    ],
+    external_backend_probes: [
+      {
+        evidence_level: L2,
+        expected_outcome: "proved",
+        upgradable_to_l3: false,
+        ir_only: true,
+        target_symbol: "sf_ct_select_u64",
+        solver_name: "cbmc",
+        axioms_audit: "",
+        receipt: tool_unavailable_receipt(
+          "EXT-CBMC",
+          Cbmc,
+          p_c,
+          h_c,
+          "c_bounded_model_check",
+          "cbmc absent",
+          "2026-12-01T12:00:00Z",
+        ),
+      },
+    ],
+  }
+
+  let json = bundle.to_canonical_json()
+  assert_true(json.contains("\"all_gates_passed\": false"))
+  assert_true(json.contains("\"core_gates_passed\": true"))
+  assert_true(json.contains("\"shipped_symbols_covered\": []"))
+  assert_true(json.contains("\"tool_versions\": {"))
+  assert_true(json.contains("\"manifest_sha256\": \"\{m_sha}\""))
+  assert_true(json.contains("\"status\":\"disproved\""))
+  assert_true(json.contains("\"raw_status\":\"refuted\""))
+  assert_true(json.contains("\"status\":\"tool-error\""))
+  assert_true(json.contains("\"raw_status\":\"tool_unavailable\""))
+
+  let summary = match verify_receipt_bundle_with_hashes(json, resolver) {
+    Ok(s) => s
+    Err(e) => fail("expected B6.4 bundle to verify cleanly, got: \{e}")
+  }
+  assert_eq(summary.all_gates_passed, false)
+  assert_eq(summary.external_unavailable, 1)
+
+  // Dishonest `"all_gates_passed": true` while external_unavailable > 0 MUST be rejected!
+  let forged_all_true = json.replace(
+    old="\"all_gates_passed\": false",
+    new="\"all_gates_passed\": true",
+  )
+  assert_true(verify_receipt_bundle_with_hashes(forged_all_true, resolver) is Err(_))
+
+  // 07 M9: Setting a positive proof's status to `"unknown"` fails closed as non-proved
+  let m9_unknown = json.replace(
+    old="\"status\":\"proved\"",
+    new="\"status\":\"unknown\"",
+  )
+  match verify_receipt_bundle_with_hashes(m9_unknown, resolver) {
+    Ok(_) => fail("07 M9: positive proof with status=unknown MUST be rejected")
+    Err(msg) => assert_true(!msg.contains("unknown receipt status"))
+  }
+
+  // Manifest SHA-256 verification catches mismatched manifest digest
+  assert_true(verify_receipt_manifest_sha256(json, m_sha) is Ok(_))
+  assert_true(
+    verify_receipt_manifest_sha256(json, sha256_utf8_hex("wrong-manifest")) is Err(_),
+  )
+
+  // Semver extraction for 07 M10 tool-version binding
+  assert_eq(
+    extract_semver_token("Lean (version 4.35.0, aarch64-unknown-linux-gnu, Release)"),
+    "4.35.0",
+  )
+  assert_eq(
+    extract_semver_token("Lean (version 0.0.1, fake-arch)"),
+    "0.0.1",
+  )
+
+  // ToolPaths::default never hardcodes /mnt/ai-scratch
+  assert_true(!ToolPaths::default().work_dir.contains("/mnt/ai-scratch"))
 }

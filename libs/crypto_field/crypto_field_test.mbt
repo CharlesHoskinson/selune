@@ -333,3 +333,48 @@ test "public API: mutating returned addition-chain copies cannot corrupt schedul
   let p2_nz = @agentic_crypto_field.NonZeroScalarP256::from_fn(p2_x).unwrap()
   assert_eq(p2_nz.inv().to_fn(), p2_inv_before)
 }
+
+///|
+test "D5 (CAG-22): Debug formatting on secret-carrying scalar types is strictly redacted" {
+  let secret_u256 = @core.U256::from_limbs(
+    0x1357_9BDF_2468_ACE0UL,
+    0xCAFE_BABE_DEAD_BEEFUL,
+    0x0123_4567_89AB_CDEFUL,
+    0x0F1E_2D3C_4B5A_6978UL,
+  )
+  let k1_fn = @agentic_crypto_field.FnSecp256k1::from_u256_checked(secret_u256).unwrap()
+  let k1_nz = @agentic_crypto_field.NonZeroScalarSecp256k1::from_fn(k1_fn).unwrap()
+  let p2_fn = @agentic_crypto_field.FnP256::from_u256_checked(secret_u256).unwrap()
+  let p2_nz = @agentic_crypto_field.NonZeroScalarP256::from_fn(p2_fn).unwrap()
+
+  let s_k1_fn = @debug.to_string(k1_fn)
+  let s_k1_nz = @debug.to_string(k1_nz)
+  let s_p2_fn = @debug.to_string(p2_fn)
+  let s_p2_nz = @debug.to_string(p2_nz)
+
+  assert_eq(s_k1_fn, "FnSecp256k1(\"<redacted>\")")
+  assert_eq(s_k1_nz, "NonZeroScalarSecp256k1(\"<redacted>\")")
+  assert_eq(s_p2_fn, "FnP256(\"<redacted>\")")
+  assert_eq(s_p2_nz, "NonZeroScalarP256(\"<redacted>\")")
+
+  // Verify no limb decimal or hex representations leak into any formatted scalar
+  let leak_tokens : Array[String] = [
+    secret_u256.l0.to_string(),
+    secret_u256.l1.to_string(),
+    secret_u256.l2.to_string(),
+    secret_u256.l3.to_string(),
+    "13579bdf",
+    "cafebabe",
+    "deadbeef",
+    "01234567",
+    "0f1e2d3c",
+    k1_fn.to_hex_be(),
+    p2_fn.to_hex_be(),
+  ]
+  for out in [s_k1_fn, s_k1_nz, s_p2_fn, s_p2_nz] {
+    assert_true(out.contains("<redacted>"))
+    for tok in leak_tokens {
+      assert_false(out.contains(tok))
+    }
+  }
+}

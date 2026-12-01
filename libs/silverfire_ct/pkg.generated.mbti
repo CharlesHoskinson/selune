@@ -38,6 +38,10 @@ pub fn default_no_zero_bit_branch_substrings() -> Array[String]
 
 pub fn default_non_ct_excluded_substrings() -> Array[String]
 
+pub fn default_required_ecdsa_symbol_families() -> Array[(String, Array[String])]
+
+pub fn default_required_shipped_signer_symbol_families() -> Array[(String, Array[String])]
+
 pub fn default_strict_branchless_substrings() -> Array[String]
 
 pub fn evaluate_measurement_outcome(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> CtTimingOutcome
@@ -56,7 +60,13 @@ pub fn validate_power_of_two_pool_size(Int32, Int32) -> Result[Int32, String]
 
 pub fn validate_shared_pool_size(Int32, Int32) -> Result[Int32, String]
 
-pub fn verify_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
+pub fn verify_ecdsa_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
+
+pub fn verify_objdump_scan_gate(ObjdumpScanResult, String, required_symbol_families? : Array[(String, Array[String])]) -> Result[Unit, String]
+
+pub fn verify_required_symbol_families(Array[String], Array[(String, Array[String])]) -> Result[Array[String], Array[String]]
+
+pub fn verify_shipped_signer_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
 
 // Errors
 

@@ -442,7 +442,7 @@ fn execute_sha256_chunk_frame_zero_copy(
   let out = FixedArray::make(SFMT_HEADER_BYTES + resp_payload_len, b'\x00')
   write_u32_le_fixed(out, 0, SFMT_MAGIC)
   write_u16_le_fixed(out, 4, SFMT_VERSION)
-  write_u16_le_fixed(out, 6, ChunkResp.to_wire_u16())
+  write_u16_le_fixed(out, 6, MtMsgType::ChunkResp.to_wire_u16())
   write_u64_le_fixed(out, 8, hdr.epoch)
   write_u32_le_fixed(out, 16, Sha256.to_wire_u32())
   write_u32_le_fixed(out, 20, hdr.start_slot)

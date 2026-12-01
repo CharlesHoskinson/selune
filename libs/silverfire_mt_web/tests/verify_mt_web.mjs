@@ -6,11 +6,18 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import {
+  HostToWorkerMsgType,
   MtBatchError,
   MtOpKind,
   MtWebPool,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   bytesToHex,
+  decodeChunkResponseFrame,
+  decodeHostToWorker,
+  decodeWorkerToHost,
   loadMoonBitKernel,
+  normalizeCustomVerdict,
   runBatchSerial,
 } from "../host/mt_pool.mjs";
 import {
@@ -1547,6 +1554,168 @@ assert.equal(
   benchSummary["wasm-gc"][0].digest,
   benchSummary["js"][0].digest,
   "2000x4KiB benchmark digest must be identical across wasm-gc and js!",
+);
+
+await runTest(
+  "E2/A8: exhaustive direction-indexed decodeHostToWorker / decodeWorkerToHost reject malformed, unknown, wrong-direction, and non-finite inputs fail-closed with code 251",
+  async () => {
+    const dummyFrame = new Uint8Array(32).buffer;
+    // Valid Host -> Worker messages decode cleanly
+    const initDec = decodeHostToWorker({
+      type: HostToWorkerMsgType.INIT,
+      workerId: 0,
+      generation: 1,
+      backend: "wasm-gc",
+      epoch: 0n,
+    });
+    assert.equal(initDec.type, HostToWorkerMsgType.INIT);
+    const reqDec = decodeHostToWorker({
+      type: HostToWorkerMsgType.CHUNK_REQ,
+      generation: 1,
+      epoch: 2n,
+      frame: dummyFrame,
+    });
+    assert.equal(reqDec.type, HostToWorkerMsgType.CHUNK_REQ);
+    assert.equal(decodeHostToWorker({ type: HostToWorkerMsgType.DRAIN, generation: 1 }).type, "DRAIN");
+    assert.equal(decodeHostToWorker({ type: HostToWorkerMsgType.SHUTDOWN, generation: 1 }).type, "SHUTDOWN");
+
+    // Valid Worker -> Host messages decode cleanly
+    assert.equal(
+      decodeWorkerToHost({ type: WorkerToHostMsgType.READY, workerId: 0, generation: 1, frame: dummyFrame }).type,
+      "READY",
+    );
+    assert.equal(
+      decodeWorkerToHost({ type: WorkerToHostMsgType.CHUNK_RESP, workerId: 0, generation: 1, epoch: 2n, frame: dummyFrame }).type,
+      "CHUNK_RESP",
+    );
+    assert.equal(
+      decodeWorkerToHost({ type: WorkerToHostMsgType.DRAINED, workerId: 0, generation: 1 }).type,
+      "DRAINED",
+    );
+    assert.equal(
+      decodeWorkerToHost({ type: WorkerToHostMsgType.ERROR, workerId: 0, generation: 1, code: 251, message: "bad" }).code,
+      251,
+    );
+
+    // Exhaustive malformed / wrong-direction rejection on BOTH channels (verdictCode === 251)
+    const badHostMsgs = [
+      null,
+      undefined,
+      false,
+      true,
+      0,
+      "INIT",
+      [],
+      {},
+      { type: "UNKNOWN_OP" },
+      { type: "READY", workerId: 0, generation: 1, frame: dummyFrame },
+      { type: "CHUNK_RESP", workerId: 0, generation: 1, frame: dummyFrame },
+      { type: "DRAINED", workerId: 0, generation: 1 },
+      { type: "ERROR", workerId: 0, generation: 1, code: 251, message: "x" },
+      { type: "INIT", workerId: Number.NaN, generation: 1 },
+      { type: "INIT", workerId: 0, generation: Number.POSITIVE_INFINITY },
+      { type: "INIT", workerId: 0, generation: 1, backend: "invalid" },
+      { type: "CHUNK_REQ", epoch: 1n },
+      { type: "CHUNK_REQ", epoch: "1", frame: dummyFrame },
+      { type: "CHUNK_REQ", epoch: 1n, frame: "not-bytes" },
+    ];
+    for (const bad of badHostMsgs) {
+      assert.throws(
+        () => decodeHostToWorker(bad),
+        (err) => err instanceof MtBatchError && err.kind === "ProtocolError" && err.details?.verdictCode === VERDICT_INVALID_ITEM,
+      );
+    }
+
+    const badWorkerMsgs = [
+      null,
+      undefined,
+      false,
+      true,
+      0,
+      "READY",
+      [],
+      {},
+      { type: "BOGUS" },
+      { type: "INIT", workerId: 0, generation: 1 },
+      { type: "CHUNK_REQ", generation: 1, epoch: 1n, frame: dummyFrame },
+      { type: "DRAIN", generation: 1 },
+      { type: "SHUTDOWN", generation: 1 },
+      { type: "READY", workerId: 0, generation: 1 },
+      { type: "CHUNK_RESP", workerId: 0, generation: 1.5, frame: dummyFrame },
+      { type: "ERROR", workerId: 0, generation: 1, code: Number.NaN, message: "x" },
+      { type: "ERROR", workerId: 0, generation: 1, code: Number.POSITIVE_INFINITY, message: "x" },
+      { type: "ERROR", workerId: 0, generation: 1, code: "0", message: "x" },
+      { type: "ERROR", workerId: 0, generation: 1, code: {}, message: "x" },
+      { type: "ERROR", workerId: 0, generation: 1, code: 251 },
+    ];
+    for (const bad of badWorkerMsgs) {
+      assert.throws(
+        () => decodeWorkerToHost(bad),
+        (err) => err instanceof MtBatchError && err.kind === "ProtocolError" && err.details?.verdictCode === VERDICT_INVALID_ITEM,
+      );
+    }
+
+    // Non-finite / Infinity custom verdict codes also fail closed to 251
+    for (const badRes of [{}, false, null, undefined, { code: Number.POSITIVE_INFINITY }, { code: Number.NEGATIVE_INFINITY }, { code: Number.NaN }, { code: "0" }]) {
+      const norm = normalizeCustomVerdict(0, badRes);
+      assert.equal(norm.code, VERDICT_INVALID_ITEM);
+    }
+
+    // A rogue browser worker posting malformed `{}` or reverse-direction `CHUNK_REQ` during batch MUST fail closed with ProtocolError (verdictCode=251)!
+    const rogueFactory = () => {
+      const mock = {
+        onmessage: null,
+        onerror: null,
+        terminated: false,
+        kernelPromise: loadMoonBitKernel({ backend: "wasm-gc" }),
+        postMessage(msg) {
+          queueMicrotask(async () => {
+            if (mock.terminated) return;
+            const k = await mock.kernelPromise;
+            if (msg.type === "INIT") {
+              const ready = k.warmupReadyFrame(BigInt(msg.epoch), msg.workerId, 0);
+              mock.onmessage?.({
+                data: { type: "READY", workerId: msg.workerId, generation: msg.generation, frame: ready.buffer },
+              });
+            } else if (msg.type === "CHUNK_REQ") {
+              // Rogue worker replies with malformed `{}` instead of valid CHUNK_RESP!
+              mock.onmessage?.({ data: {} });
+            }
+          });
+        },
+        terminate() {
+          mock.terminated = true;
+        },
+      };
+      return mock;
+    };
+    const roguePool = await MtWebPool.open({
+      workers: 2,
+      chunkSize: 4,
+      backend: "wasm-gc",
+      runtime: "browser",
+      browserWorkerFactory: rogueFactory,
+    });
+    try {
+      await assert.rejects(
+        () => roguePool.runBatch(MtOpKind.Sha256, [new Uint8Array([1]), new Uint8Array([2])]),
+        (err) => err instanceof MtBatchError && err.kind === "ProtocolError" && err.details?.verdictCode === VERDICT_INVALID_ITEM,
+      );
+    } finally {
+      await roguePool.close();
+      assert.equal(roguePool.activeWorkers, 0);
+    }
+
+    // Unknown verdict code in CHUNK_RESP frame fails decodeChunkResponseFrame fail-closed
+    const { encodeChunkResponseFrame } = await import("../host/sfmt_codec.mjs");
+    const badCodeFrame = encodeChunkResponseFrame(1n, MtOpKind.Sha256, 0, [
+      { slot: 0, code: 77, payload: new Uint8Array(0) },
+    ]);
+    assert.throws(
+      () => decodeChunkResponseFrame(badCodeFrame),
+      (err) => err instanceof MtBatchError && err.kind === "ProtocolError" && err.details?.verdictCode === VERDICT_INVALID_ITEM,
+    );
+  },
 );
 
 console.log(`\nALL ${passed} NODE MULTICORE VERIFICATION TESTS PASSED (0 failures).`);

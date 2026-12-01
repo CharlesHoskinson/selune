@@ -24,34 +24,22 @@ pub struct ProjectivePointSecp256k1 {
 }
 
 ///|
+/// Internal curve-parameter bundle for `y^2 = x^3 + b mod p_secp256k1` (`a = 0`).
+/// Allows exhaustive small-subgroup testing over the real 256-bit base field with
+/// zero runtime overhead on production fast paths (`C6`).
+priv struct CurveParamsSecp256k1 {
+  b : @field.FpSecp256k1
+  b3 : @field.FpSecp256k1
+  b3_small : UInt64
+  g : AffinePointSecp256k1
+  n : @core.U256
+}
+
+///|
 let k_secp256k1_b : @field.FpSecp256k1 = @field.FpSecp256k1::from_u64(7UL)
 
 ///|
 let k_secp256k1_b3 : @field.FpSecp256k1 = @field.FpSecp256k1::from_u64(21UL)
-
-///|
-fn secp256k1_b() -> @field.FpSecp256k1 {
-  k_secp256k1_b
-}
-
-///|
-fn secp256k1_b3() -> @field.FpSecp256k1 {
-  k_secp256k1_b3
-}
-
-///|
-fn secp256k1_rhs(x : @field.FpSecp256k1) -> @field.FpSecp256k1 {
-  x.sqr().mul(x).add(secp256k1_b())
-}
-
-///|
-fn slice_bytes(src : Bytes, offset : Int, len : Int) -> Bytes {
-  let out = FixedArray::make(len, b'\x00')
-  for i = 0; i < len; i = i + 1 {
-    out[i] = src[offset + i]
-  }
-  Bytes::from_array(out)
-}
 
 ///|
 let k_secp256k1_generator : AffinePointSecp256k1 = {
@@ -74,9 +62,50 @@ let k_secp256k1_generator : AffinePointSecp256k1 = {
 }
 
 ///|
+let k_secp256k1_params : CurveParamsSecp256k1 = {
+  b: k_secp256k1_b,
+  b3: k_secp256k1_b3,
+  b3_small: 21UL,
+  g: k_secp256k1_generator,
+  n: @field.secp256k1_n(),
+}
+
+///|
+fn secp256k1_b() -> @field.FpSecp256k1 {
+  k_secp256k1_params.b
+}
+
+///|
+fn secp256k1_b3() -> @field.FpSecp256k1 {
+  k_secp256k1_params.b3
+}
+
+///|
+fn secp256k1_rhs_with_b(
+  x : @field.FpSecp256k1,
+  b : @field.FpSecp256k1,
+) -> @field.FpSecp256k1 {
+  x.sqr().mul(x).add(b)
+}
+
+///|
+fn secp256k1_rhs(x : @field.FpSecp256k1) -> @field.FpSecp256k1 {
+  secp256k1_rhs_with_b(x, secp256k1_b())
+}
+
+///|
+fn slice_bytes(src : Bytes, offset : Int, len : Int) -> Bytes {
+  let out = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    out[i] = src[offset + i]
+  }
+  Bytes::from_array(out)
+}
+
+///|
 /// Pinned generator `G` of `secp256k1` (`SEC 2 v2.0 §2.4.1`, `curve-params.json`).
 pub fn generator_secp256k1() -> AffinePointSecp256k1 {
-  k_secp256k1_generator
+  k_secp256k1_params.g
 }
 
 ///|
@@ -111,6 +140,18 @@ pub fn AffinePointSecp256k1::neg(
   self : AffinePointSecp256k1,
 ) -> AffinePointSecp256k1 {
   { x: self.x, y: self.y.neg() }
+}
+
+///|
+pub fn AffinePointSecp256k1::ct_select(
+  choice : @core.Choice,
+  if_true : AffinePointSecp256k1,
+  if_false : AffinePointSecp256k1,
+) -> AffinePointSecp256k1 {
+  {
+    x: @field.FpSecp256k1::ct_select(choice, if_true.x, if_false.x),
+    y: @field.FpSecp256k1::ct_select(choice, if_true.y, if_false.y),
+  }
 }
 
 ///|
@@ -309,20 +350,49 @@ pub fn ProjectivePointSecp256k1::to_affine(
 }
 
 ///|
-/// Complete homogeneous projective addition for `secp256k1` (`a = 0, b3 = 21`).
+/// Constant-time affine recovery returning `CtOption[AffinePointSecp256k1]` (`D11`).
+/// Performs zero secret-dependent branches on `Z == 0`: substitutes `1` for `Z`
+/// branchlessly before running constant-time `inv_ct`, selects coordinates via
+/// `AffinePointSecp256k1::ct_select`, and guarantees the dummy payload on infinity
+/// remains a valid on-curve point (`generator_secp256k1()`).
+pub fn ProjectivePointSecp256k1::to_affine_ct(
+  self : ProjectivePointSecp256k1,
+) -> CtOption[AffinePointSecp256k1] {
+  let z_is_zero = self.z.is_zero_choice()
+  let is_some = z_is_zero.not()
+  let z_safe = @field.FpSecp256k1::ct_select(
+    z_is_zero,
+    @field.FpSecp256k1::one(),
+    self.z,
+  )
+  let z_inv = z_safe.inv_ct()
+  let cand : AffinePointSecp256k1 = {
+    x: self.x.mul(z_inv),
+    y: self.y.mul(z_inv),
+  }
+  let pt = AffinePointSecp256k1::ct_select(
+    is_some,
+    cand,
+    generator_secp256k1(),
+  )
+  CtOption::new(pt, is_some)
+}
+
+///|
+/// Parameterized complete homogeneous projective addition for `y^2 = x^3 + b` (`a = 0, b3 = 3*b`).
 /// Exact Renes–Costello–Batina Algorithm 7 (ePrint 2015/1060): zero exceptional cases
 /// for `P == Q`, `P == -Q`, or `P, Q == O`.
-pub fn ProjectivePointSecp256k1::add(
-  self : ProjectivePointSecp256k1,
-  other : ProjectivePointSecp256k1,
+fn secp_rcb_add_with_b3(
+  p : ProjectivePointSecp256k1,
+  q : ProjectivePointSecp256k1,
+  b3 : @field.FpSecp256k1,
 ) -> ProjectivePointSecp256k1 {
-  let b3 = secp256k1_b3()
-  let x1 = self.x
-  let y1 = self.y
-  let z1 = self.z
-  let x2 = other.x
-  let y2 = other.y
-  let z2 = other.z
+  let x1 = p.x
+  let y1 = p.y
+  let z1 = p.z
+  let x2 = q.x
+  let y2 = q.y
+  let z2 = q.z
 
   let mut t0 = x1.mul(x2)
   let mut t1 = y1.mul(y2)
@@ -361,19 +431,29 @@ pub fn ProjectivePointSecp256k1::add(
 }
 
 ///|
-/// Complete mixed projective + finite affine addition for `secp256k1` (`a = 0, b3 = 21`).
-/// Exact Renes–Costello–Batina Algorithm 8 (ePrint 2015/1060).
-/// Type signature strictly requires validated finite `AffinePointSecp256k1` (`Z2 = 1`).
-pub fn ProjectivePointSecp256k1::add_mixed(
+/// Complete homogeneous projective addition for `secp256k1` (`a = 0, b3 = 21`).
+/// Exact Renes–Costello–Batina Algorithm 7 (ePrint 2015/1060): zero exceptional cases
+/// for `P == Q`, `P == -Q`, or `P, Q == O`.
+pub fn ProjectivePointSecp256k1::add(
   self : ProjectivePointSecp256k1,
-  other : AffinePointSecp256k1,
+  other : ProjectivePointSecp256k1,
 ) -> ProjectivePointSecp256k1 {
-  let b3 = secp256k1_b3()
-  let x1 = self.x
-  let y1 = self.y
-  let z1 = self.z
-  let x2 = other.x
-  let y2 = other.y
+  secp_rcb_add_with_b3(self, other, secp256k1_b3())
+}
+
+///|
+/// Parameterized complete mixed projective + finite affine addition (`a = 0, b3 = 3*b`).
+/// Exact Renes–Costello–Batina Algorithm 8 (ePrint 2015/1060).
+fn secp_rcb_add_mixed_with_b3(
+  p : ProjectivePointSecp256k1,
+  q : AffinePointSecp256k1,
+  b3 : @field.FpSecp256k1,
+) -> ProjectivePointSecp256k1 {
+  let x1 = p.x
+  let y1 = p.y
+  let z1 = p.z
+  let x2 = q.x
+  let y2 = q.y
 
   let mut t0 = x1.mul(x2)
   let mut t1 = y1.mul(y2)
@@ -405,15 +485,26 @@ pub fn ProjectivePointSecp256k1::add_mixed(
 }
 
 ///|
-/// Complete homogeneous projective doubling for `secp256k1` (`a = 0, b3 = 21`).
-/// Exact Renes–Costello–Batina Algorithm 9 (ePrint 2015/1060).
-pub fn ProjectivePointSecp256k1::double(
+/// Complete mixed projective + finite affine addition for `secp256k1` (`a = 0, b3 = 21`).
+/// Exact Renes–Costello–Batina Algorithm 8 (ePrint 2015/1060).
+/// Type signature strictly requires validated finite `AffinePointSecp256k1` (`Z2 = 1`).
+pub fn ProjectivePointSecp256k1::add_mixed(
   self : ProjectivePointSecp256k1,
+  other : AffinePointSecp256k1,
 ) -> ProjectivePointSecp256k1 {
-  let b3 = secp256k1_b3()
-  let x = self.x
-  let y = self.y
-  let z = self.z
+  secp_rcb_add_mixed_with_b3(self, other, secp256k1_b3())
+}
+
+///|
+/// Parameterized complete homogeneous projective doubling (`a = 0, b3 = 3*b`).
+/// Exact Renes–Costello–Batina Algorithm 9 (ePrint 2015/1060).
+fn secp_rcb_double_with_b3(
+  p : ProjectivePointSecp256k1,
+  b3 : @field.FpSecp256k1,
+) -> ProjectivePointSecp256k1 {
+  let x = p.x
+  let y = p.y
+  let z = p.z
 
   let mut t0 = y.sqr()
   let mut z3 = t0.add(t0)
@@ -434,6 +525,15 @@ pub fn ProjectivePointSecp256k1::double(
   x3 = t0.mul(t1)
   x3 = x3.add(x3)
   { x: x3, y: y3, z: z3 }
+}
+
+///|
+/// Complete homogeneous projective doubling for `secp256k1` (`a = 0, b3 = 21`).
+/// Exact Renes–Costello–Batina Algorithm 9 (ePrint 2015/1060).
+pub fn ProjectivePointSecp256k1::double(
+  self : ProjectivePointSecp256k1,
+) -> ProjectivePointSecp256k1 {
+  secp_rcb_double_with_b3(self, secp256k1_b3())
 }
 
 // ============================================================================

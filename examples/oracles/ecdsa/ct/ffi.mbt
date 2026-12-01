@@ -120,6 +120,35 @@ extern "c" fn ffi_c_vault_derive_rfc6979_and_free(
 extern "c" fn ffi_c_vault_free_secret(secret_handle : UInt64) -> Int = "ct_stub_c_vault_free_secret"
 
 ///|
+#borrow(secret_bytes)
+extern "c" fn ffi_ecdsa_vault_alloc_secret(
+  secret_bytes : Bytes,
+  len : Int,
+) -> UInt64 = "ct_stub_ecdsa_vault_alloc_secret"
+
+///|
+#borrow(r_be32, digest32)
+extern "c" fn ffi_ecdsa_vault_sign_s_rfc6979_ct(
+  curve_id : Int,
+  d_handle : UInt64,
+  r_be32 : Bytes,
+  digest32 : Bytes,
+  normalize_low_s : Int,
+) -> UInt64 = "ct_stub_ecdsa_vault_sign_s_rfc6979_ct"
+
+///|
+extern "c" fn ffi_ecdsa_vault_free_secret(secret_handle : UInt64) -> Int = "ct_stub_ecdsa_vault_free_secret"
+
+///|
+#borrow(digest32, order_be32, out_k32)
+extern "c" fn ffi_c_vault_derive_rfc6979_bytes(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+  out_k32 : FixedArray[Byte],
+) -> Int = "ct_stub_c_vault_derive_rfc6979_bytes"
+
+///|
 pub fn c_vault_alloc_secret(secret_bytes : Bytes) -> UInt64 {
   ffi_c_vault_alloc_secret(secret_bytes, secret_bytes.length())
 }
@@ -136,6 +165,51 @@ pub fn c_vault_derive_rfc6979_and_free(
 ///|
 pub fn c_vault_free_secret(secret_handle : UInt64) -> Bool {
   ffi_c_vault_free_secret(secret_handle) == 0
+}
+
+///|
+pub fn ecdsa_vault_alloc_secret(secret_bytes : Bytes) -> UInt64 {
+  ffi_ecdsa_vault_alloc_secret(secret_bytes, secret_bytes.length())
+}
+
+///|
+pub fn ecdsa_vault_sign_s_rfc6979_ct(
+  curve_id : Int,
+  d_handle : UInt64,
+  r_be32 : Bytes,
+  digest32 : Bytes,
+  normalize_low_s : Bool,
+) -> UInt64 {
+  ffi_ecdsa_vault_sign_s_rfc6979_ct(
+    curve_id,
+    d_handle,
+    r_be32,
+    digest32,
+    if normalize_low_s { 1 } else { 0 },
+  )
+}
+
+///|
+pub fn ecdsa_vault_free_secret(secret_handle : UInt64) -> Bool {
+  ffi_ecdsa_vault_free_secret(secret_handle) == 0
+}
+
+///|
+pub fn c_vault_derive_rfc6979_bytes(
+  secret_handle : UInt64,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+) -> Bytes? {
+  let out = FixedArray::make(32, b'\x00')
+  if ffi_c_vault_derive_rfc6979_bytes(secret_handle, digest32, order_be32, out) !=
+    0 {
+    return None
+  }
+  let arr : Array[Byte] = Array(capacity=32)
+  for i = 0; i < 32; i = i + 1 {
+    arr.push(out[i])
+  }
+  Some(Bytes::from_array(arr))
 }
 
 ///|
@@ -612,5 +686,16 @@ pub fn compute_canonical_source_digest(
   match sha256_bytes_hex(manifest_bytes) {
     Some(root_hex) => Ok(("sha256:" + root_hex, files))
     None => Err("failed to hash canonical source manifest")
+  }
+}
+
+///|
+/// Compute live SHA-256 hex digest of `libs/crypto_ffi/csrc/mbcrypto.c` (`B6.6`).
+/// Fails closed if the C source file is missing or unreadable.
+pub fn compute_mbcrypto_c_sha256(repo_root : String) -> Result[String, String] {
+  let full_path = join_repo_path(repo_root, "libs/crypto_ffi/csrc/mbcrypto.c")
+  match sha256_file_hex(full_path) {
+    Some(hex) => Ok(hex)
+    None => Err("missing or unreadable libs/crypto_ffi/csrc/mbcrypto.c at " + full_path)
   }
 }

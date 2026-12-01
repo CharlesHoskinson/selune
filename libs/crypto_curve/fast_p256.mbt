@@ -6,8 +6,9 @@
 ///   affine table for `Q`, 2-way Joint Straus wNAF (`<= 256` doublings), and
 ///   inversion-free `verify_x_matches_r_p256` (`X == r*Z^2` or `(r+n)*Z^2`).
 /// - Constant-time signing: L1-resident 16×16 affine Comb (`34.5 KiB`) with `12` complete
-///   flat-`Fe9` RCB Alg 6 doublings + `64` unconditional CT linear scans + `64` complete
-///   flat-`Fe9` RCB Alg 5 mixed additions (zero secret branches, zero secret indexing, zero `/` or `%`).
+///   flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6) doublings + `64` unconditional
+///   CT linear scans + `64` complete flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6)
+///   mixed additions (zero secret branches, zero secret indexing, zero `/` or `%`).
 
 ///|
 priv struct P256Ws {
@@ -347,28 +348,89 @@ priv struct P256PrecompTables {
 }
 
 ///|
+/// Build a 16×15 affine Comb table `T[g][d-1] = d * 2^(16*g) * G` (240 points)
+/// for an arbitrary generator `(gx, gy)` on `y^2 = x^3 - 3x + b mod p_P256`.
+fn build_p256_comb_table_for_gen(
+  gx : @field.Fe9P256,
+  gy : @field.Fe9P256,
+  ws : P256Ws,
+) -> (@field.Fe9TableP256, @field.Fe9TableP256) {
+  let comb_jx = @field.Fe9TableP256::new(240)
+  let comb_jy = @field.Fe9TableP256::new(240)
+  let comb_jz = @field.Fe9TableP256::new(240)
+  let is_inf = FixedArray::make(240, false)
+  let base_x = @field.fe9_p256_zero()
+  let base_y = @field.fe9_p256_zero()
+  let base_z = @field.fe9_p256_zero()
+  let dx = @field.fe9_p256_zero()
+  let dy = @field.fe9_p256_zero()
+  let dz = @field.fe9_p256_zero()
+  let one_fe = @field.fe9_p256_zero()
+  @field.fe9_p256_set_u64(one_fe, 1UL)
+  @field.fe9_p256_copy(base_x, gx)
+  @field.fe9_p256_copy(base_y, gy)
+  @field.fe9_p256_set_u64(base_z, 1UL)
+
+  let mut any_inf = false
+  for g = 0; g < 16; g = g + 1 {
+    if g > 0 {
+      for _step = 0; _step < 16; _step = _step + 1 {
+        p256_jac_dbl(base_x, base_y, base_z, ws)
+      }
+    }
+    @field.fe9_p256_copy(dx, base_x)
+    @field.fe9_p256_copy(dy, base_y)
+    @field.fe9_p256_copy(dz, base_z)
+    let g_base = g * 15
+    if @field.fe9_p256_is_zero(dz) {
+      any_inf = true
+      is_inf[g_base] = true
+      let _ = comb_jx.store_from(g_base, @field.fe9_p256_zero())
+      let _ = comb_jy.store_from(g_base, @field.fe9_p256_zero())
+      let _ = comb_jz.store_from(g_base, one_fe)
+    } else {
+      let _ = comb_jx.store_from(g_base, dx)
+      let _ = comb_jy.store_from(g_base, dy)
+      let _ = comb_jz.store_from(g_base, dz)
+    }
+    for d = 1; d < 15; d = d + 1 {
+      p256_jac_add(dx, dy, dz, base_x, base_y, base_z, ws)
+      let idx = g_base + d
+      if @field.fe9_p256_is_zero(dz) {
+        any_inf = true
+        is_inf[idx] = true
+        let _ = comb_jx.store_from(idx, @field.fe9_p256_zero())
+        let _ = comb_jy.store_from(idx, @field.fe9_p256_zero())
+        let _ = comb_jz.store_from(idx, one_fe)
+      } else {
+        let _ = comb_jx.store_from(idx, dx)
+        let _ = comb_jy.store_from(idx, dy)
+        let _ = comb_jz.store_from(idx, dz)
+      }
+    }
+  }
+  let comb_x = @field.Fe9TableP256::new(240)
+  let comb_y = @field.Fe9TableP256::new(240)
+  p256_batch_jac_to_affine(240, comb_jx, comb_jy, comb_jz, comb_x, comb_y, ws)
+  if any_inf {
+    let z = @field.fe9_p256_zero()
+    for i = 0; i < 240; i = i + 1 {
+      if is_inf[i] {
+        let _ = comb_x.store_from(i, z)
+        let _ = comb_y.store_from(i, z)
+      }
+    }
+  }
+  (comb_x, comb_y)
+}
+
+///|
 fn build_p256_precomp_tables() -> P256PrecompTables {
   let ws = P256Ws::new()
   let gx = @field.fe9_p256_zero()
   let gy = @field.fe9_p256_zero()
-  @field.fe9_p256_from_u256(
-    gx,
-    @core.U256::from_limbs(
-      0xF4A1_3945_D898_C296UL,
-      0x7703_7D81_2DEB_33A0UL,
-      0xF8BC_E6E5_63A4_40F2UL,
-      0x6B17_D1F2_E12C_4247UL,
-    ),
-  )
-  @field.fe9_p256_from_u256(
-    gy,
-    @core.U256::from_limbs(
-      0xCBB6_4068_37BF_51F5UL,
-      0x2BCE_3357_6B31_5ECEUL,
-      0x8EE7_EB4A_7C0F_9E16UL,
-      0x4FE3_42E2_FE1A_7F9BUL,
-    ),
-  )
+  @field.fe9_p256_from_fp(gx, k_p256_params.g.x)
+  @field.fe9_p256_from_fp(gy, k_p256_params.g.y)
 
   // 1. Build 64 odd multiples of G: [G, 3G, ..., 127G] (w=8)
   let g_jx = @field.Fe9TableP256::new(64)
@@ -403,40 +465,7 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
   p256_batch_jac_to_affine(64, g_jx, g_jy, g_jz, g_x, g_y, ws)
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
-  let comb_jx = @field.Fe9TableP256::new(240)
-  let comb_jy = @field.Fe9TableP256::new(240)
-  let comb_jz = @field.Fe9TableP256::new(240)
-  let base_x = @field.fe9_p256_zero()
-  let base_y = @field.fe9_p256_zero()
-  let base_z = @field.fe9_p256_zero()
-  @field.fe9_p256_copy(base_x, gx)
-  @field.fe9_p256_copy(base_y, gy)
-  @field.fe9_p256_set_u64(base_z, 1UL)
-
-  for g = 0; g < 16; g = g + 1 {
-    if g > 0 {
-      for _step = 0; _step < 16; _step = _step + 1 {
-        p256_jac_dbl(base_x, base_y, base_z, ws)
-      }
-    }
-    @field.fe9_p256_copy(dx, base_x)
-    @field.fe9_p256_copy(dy, base_y)
-    @field.fe9_p256_copy(dz, base_z)
-    let g_base = g * 15
-    let _ = comb_jx.store_from(g_base, dx)
-    let _ = comb_jy.store_from(g_base, dy)
-    let _ = comb_jz.store_from(g_base, dz)
-    for d = 1; d < 15; d = d + 1 {
-      p256_jac_add(dx, dy, dz, base_x, base_y, base_z, ws)
-      let idx = g_base + d
-      let _ = comb_jx.store_from(idx, dx)
-      let _ = comb_jy.store_from(idx, dy)
-      let _ = comb_jz.store_from(idx, dz)
-    }
-  }
-  let comb_x = @field.Fe9TableP256::new(240)
-  let comb_y = @field.Fe9TableP256::new(240)
-  p256_batch_jac_to_affine(240, comb_jx, comb_jy, comb_jz, comb_x, comb_y, ws)
+  let (comb_x, comb_y) = build_p256_comb_table_for_gen(gx, gy, ws)
 
   { g_x, g_y, comb_x, comb_y }
 }
@@ -601,7 +630,7 @@ pub fn verify_x_matches_r_p256(
   if @field.fe9_p256_eq(rx, lhs) {
     return Matches
   }
-  let r_plus_n = r_u.adc(@field.p256_n(), 0UL)
+  let r_plus_n = r_u.adc(k_p256_params.n, 0UL)
   if r_plus_n.carry == 0UL &&
     @core.ct_lt_u256(r_plus_n.value, @field.p256_p()).to_bool() {
     @field.fe9_p256_from_u256(rf, r_plus_n.value)
@@ -618,15 +647,16 @@ pub fn verify_x_matches_r_p256(
 // ============================================================================
 
 ///|
-/// Complete homogeneous projective doubling for `P-256` (`a = -3`, RCB Alg 6)
+/// Parameterized complete homogeneous projective doubling for `y^2 = x^3 - 3x + b`
+/// (RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 — specifically Alg 6)
 /// in-place on flat `Fe9` `(x, y, z)` — ZERO branches, ZERO allocations.
 fn p256_rcb_dbl_ct(
   x : @field.Fe9P256,
   y : @field.Fe9P256,
   z : @field.Fe9P256,
+  b3 : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
-  let b3 = k_p256_b3_fe9
   let t0 = ws.t0
   let t1 = ws.t1
   let t2 = ws.t2
@@ -684,7 +714,8 @@ fn p256_rcb_dbl_ct(
 }
 
 ///|
-/// Complete mixed homogeneous projective + affine addition for `P-256` (`a = -3`, RCB Alg 5)
+/// Parameterized complete mixed homogeneous projective + affine addition for `y^2 = x^3 - 3x + b`
+/// (RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 — specifically Alg 5)
 /// writing into `(ox, oy, oz)` — ZERO branches, ZERO allocations.
 fn p256_rcb_add_mixed_ct(
   ox : @field.Fe9P256,
@@ -695,9 +726,9 @@ fn p256_rcb_add_mixed_ct(
   z1 : @field.Fe9P256,
   x2 : @field.Fe9P256,
   y2 : @field.Fe9P256,
+  b3 : @field.Fe9P256,
   ws : P256Ws,
 ) -> Unit {
-  let b3 = k_p256_b3_fe9
   let t0 = ws.t0
   let t1 = ws.t1
   let t3 = ws.t2
@@ -758,17 +789,18 @@ fn p256_rcb_add_mixed_ct(
 }
 
 ///|
-/// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `P-256`:
+/// Parameterized constant-time 16×16 L1-resident affine Comb base-point scalar multiplication
+/// for `y^2 = x^3 - 3x + b mod p_P256` (`a = -3`):
 /// Consumes `SecretScalarP256` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// `12` complete RCB doublings + `64` unconditional 15-entry CT linear scans +
 /// `64` complete RCB mixed additions + branchless `fe9_p256_ct_select(nib != 0)`.
 /// ZERO secret branches, ZERO secret array indexing, ZERO `udiv`/`sdiv`, ZERO allocations in loop.
-fn p256_scalar_mul_base_comb_ct(
+fn p256_scalar_mul_base_comb_ct_with(
   k : @field.SecretScalarP256,
+  comb_x : @field.Fe9TableP256,
+  comb_y : @field.Fe9TableP256,
+  b3 : @field.Fe9P256,
 ) -> ProjectivePointP256 {
-  let tbl = k_p256_tables
-  let comb_x = tbl.comb_x
-  let comb_y = tbl.comb_y
   let ws = P256Ws::new()
 
   let ax = @field.fe9_p256_zero()
@@ -784,15 +816,15 @@ fn p256_scalar_mul_base_comb_ct(
 
   for phase = 3; phase >= 0; phase = phase - 1 {
     if phase < 3 {
-      p256_rcb_dbl_ct(ax, ay, az, ws)
-      p256_rcb_dbl_ct(ax, ay, az, ws)
-      p256_rcb_dbl_ct(ax, ay, az, ws)
-      p256_rcb_dbl_ct(ax, ay, az, ws)
+      p256_rcb_dbl_ct(ax, ay, az, b3, ws)
+      p256_rcb_dbl_ct(ax, ay, az, b3, ws)
+      p256_rcb_dbl_ct(ax, ay, az, b3, ws)
+      p256_rcb_dbl_ct(ax, ay, az, b3, ws)
     }
     for g = 0; g < 16; g = g + 1 {
       let use_added = k.ct_comb_lookup(comb_x, comb_y, phase, g, px, py)
 
-      p256_rcb_add_mixed_ct(nx, ny, nz, ax, ay, az, px, py, ws)
+      p256_rcb_add_mixed_ct(nx, ny, nz, ax, ay, az, px, py, b3, ws)
       @field.fe9_p256_ct_select(ax, use_added, nx, ax)
       @field.fe9_p256_ct_select(ay, use_added, ny, ay)
       @field.fe9_p256_ct_select(az, use_added, nz, az)
@@ -817,11 +849,21 @@ fn p256_scalar_mul_base_comb_ct(
 }
 
 ///|
-/// Fast public base-point scalar multiplication `[k]G` using the precomputed Comb table.
-fn p256_scalar_mul_base_public_fast(k : @field.FnP256) -> ProjectivePointP256 {
+/// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `P-256`.
+fn p256_scalar_mul_base_comb_ct(
+  k : @field.SecretScalarP256,
+) -> ProjectivePointP256 {
   let tbl = k_p256_tables
-  let comb_x = tbl.comb_x
-  let comb_y = tbl.comb_y
+  p256_scalar_mul_base_comb_ct_with(k, tbl.comb_x, tbl.comb_y, k_p256_b3_fe9)
+}
+
+///|
+/// Parameterized fast public base-point scalar multiplication `[k]G` using a 16×15 Comb table.
+fn p256_scalar_mul_base_public_with(
+  k : @field.FnP256,
+  comb_x : @field.Fe9TableP256,
+  comb_y : @field.Fe9TableP256,
+) -> ProjectivePointP256 {
   let ws = P256Ws::new()
   let rx = @field.fe9_p256_zero()
   let ry = @field.fe9_p256_zero()
@@ -862,4 +904,11 @@ fn p256_scalar_mul_base_public_fast(k : @field.FnP256) -> ProjectivePointP256 {
     }
   }
   p256_jac_to_projective(rx, ry, rz, ws)
+}
+
+///|
+/// Fast public base-point scalar multiplication `[k]G` using the precomputed Comb table.
+fn p256_scalar_mul_base_public_fast(k : @field.FnP256) -> ProjectivePointP256 {
+  let tbl = k_p256_tables
+  p256_scalar_mul_base_public_with(k, tbl.comb_x, tbl.comb_y)
 }

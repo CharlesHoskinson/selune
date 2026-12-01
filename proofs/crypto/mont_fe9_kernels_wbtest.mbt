@@ -164,6 +164,21 @@ test "mont_fe9_proved_smt_bounds_boundaries" {
   assert_eq(low_s_canonical_involution_bound(33L, 33L, 67L), (33L, 33L))
   assert_eq(low_s_canonical_involution_bound(34L, 33L, 67L), (33L, 33L))
   assert_eq(low_s_canonical_involution_bound(66L, 33L, 67L), (1L, 1L))
+
+  // 6. Ghost prime/fold261 constant lemma & composed d17 reduction chain (val(w) < 2p)
+  assert_eq(fe9_secp256k1_p_and_fold261_const_lemma(), (977UL, 256UL, 31264UL))
+  let (w8_zero, ge_zero, s8_zero) = fe9_secp256k1_d17_reduce_lt_2p(
+    0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL,
+    0UL, 0UL,
+  )
+  assert_eq((w8_zero, ge_zero, s8_zero), (0UL, 0UL, 0UL))
+  let dmax = 2594073375701729289UL
+  let d16max = 281474943156225UL
+  let (w8_max, ge_max, s8_max) = fe9_secp256k1_d17_reduce_lt_2p(
+    dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax,
+    dmax, dmax, dmax, dmax, d16max,
+  )
+  assert_true(w8_max <= 16777216UL && ge_max <= 1UL && s8_max < 16777216UL)
 }
 
 ///|

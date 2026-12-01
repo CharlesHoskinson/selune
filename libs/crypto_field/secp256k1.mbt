@@ -15,16 +15,28 @@ pub struct FpSecp256k1 {
 
 ///|
 /// Scalar-field element of `secp256k1` (`0 <= inner < n`).
-#derive(Debug)
+/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
 pub struct FnSecp256k1 {
   priv inner : @core.U256
 }
 
 ///|
+pub impl @debug.Debug for FnSecp256k1 with to_repr(_self) {
+  @debug.Repr::ctor("FnSecp256k1", [(None, @debug.Repr::string("<redacted>"))])
+}
+
+///|
 /// Guaranteed non-zero `secp256k1` scalar (`1 <= inner < n`).
-#derive(Debug)
+/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
 pub struct NonZeroScalarSecp256k1 {
   priv inner : FnSecp256k1
+}
+
+///|
+pub impl @debug.Debug for NonZeroScalarSecp256k1 with to_repr(_self) {
+  @debug.Repr::ctor("NonZeroScalarSecp256k1", [
+    (None, @debug.Repr::string("<redacted>")),
+  ])
 }
 
 ///|
@@ -578,6 +590,7 @@ pub fn NonZeroScalarSecp256k1::inv(
 /// Fast public modular inverse `x^{-1} mod n` via pure-portable Binary Extended GCD
 /// (zero `/` or `%`, zero intermediate allocations).
 /// SECURITY: Public verification inputs ONLY (e.g. ECDSA signature `s`), NEVER secret `k` or `d`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
 pub fn NonZeroScalarSecp256k1::inv_public(
   self : NonZeroScalarSecp256k1,
 ) -> NonZeroScalarSecp256k1 {
@@ -945,7 +958,9 @@ pub fn is_low_s_choice_secp256k1(s : NonZeroScalarSecp256k1) -> @core.Choice {
 ///|
 /// Public low-S check `1 <= s <= floor(n / 2)` for `secp256k1`.
 pub fn is_low_s_secp256k1(s : NonZeroScalarSecp256k1) -> Bool {
-  is_low_s_choice_secp256k1(s).to_bool()
+  @proof_kernels.low_s_is_canonical(
+    @core.ct_lt_u256(secp256k1_half_n(), s.to_u256()).to_bool(),
+  )
 }
 
 ///|
@@ -956,9 +971,18 @@ pub fn normalize_low_s_typed_secp256k1(
   s : NonZeroScalarSecp256k1,
 ) -> (LowSScalarSecp256k1, Bool) {
   let is_high = @core.ct_lt_u256(secp256k1_half_n(), s.to_u256())
+  let cmp_bit = is_high.to_u64()
   let negated = s.neg()
-  let norm = NonZeroScalarSecp256k1::ct_select(is_high, negated, s)
-  ({ inner: norm }, is_high.to_bool())
+  let raw_u = s.inner.inner
+  let neg_u = negated.inner.inner
+  let norm_u = @core.U256::from_limbs(
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_u.l0, neg_u.l0),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_u.l1, neg_u.l1),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_u.l2, neg_u.l2),
+    @proof_kernels.low_s_select_u64_limb(cmp_bit, raw_u.l3, neg_u.l3),
+  )
+  let norm : NonZeroScalarSecp256k1 = { inner: { inner: norm_u } }
+  ({ inner: norm }, @proof_kernels.low_s_needs_negation(is_high.to_bool()))
 }
 
 ///|

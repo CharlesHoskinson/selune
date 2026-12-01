@@ -670,4 +670,49 @@ await check("Self-contained package manifest (no parent-dir runtime imports + js
   }
 });
 
+await check("E2/A8: typed direction-indexed channel decoders & verdict normalization fail closed with code 251", async () => {
+  const frame = new Uint8Array(32).buffer;
+  assert.equal(
+    sf.decodeHostToWorker({ type: sf.HostToWorkerMsgType.INIT, workerId: 0, generation: 1, backend: "wasm-gc", epoch: 0n }).type,
+    "INIT",
+  );
+  assert.equal(
+    sf.decodeHostToWorker({ type: sf.HostToWorkerMsgType.CHUNK_REQ, generation: 1, epoch: 1n, frame }).type,
+    "CHUNK_REQ",
+  );
+  assert.equal(
+    sf.decodeWorkerToHost({ type: sf.WorkerToHostMsgType.READY, workerId: 0, generation: 1, frame }).type,
+    "READY",
+  );
+  assert.equal(
+    sf.decodeWorkerToHost({ type: sf.WorkerToHostMsgType.ERROR, workerId: 0, generation: 1, code: 251, message: "bad" }).code,
+    251,
+  );
+
+  for (const bad of [null, undefined, false, {}, { type: "UNKNOWN" }, { type: "READY", workerId: 0, generation: 1, frame }]) {
+    assert.throws(
+      () => sf.decodeHostToWorker(bad),
+      (err) => err?.kind === "ProtocolError" && err?.details?.verdictCode === sf.VERDICT_INVALID_ITEM,
+    );
+  }
+  for (const bad of [
+    null,
+    undefined,
+    false,
+    {},
+    { type: "UNKNOWN" },
+    { type: "CHUNK_REQ", generation: 1, epoch: 1n, frame },
+    { type: "ERROR", workerId: 0, generation: 1, code: Number.NaN, message: "bad" },
+    { type: "ERROR", workerId: 0, generation: 1, code: Number.POSITIVE_INFINITY, message: "bad" },
+  ]) {
+    assert.throws(
+      () => sf.decodeWorkerToHost(bad),
+      (err) => err?.kind === "ProtocolError" && err?.details?.verdictCode === sf.VERDICT_INVALID_ITEM,
+    );
+  }
+  for (const badVerdict of [{}, false, null, undefined, { code: "0" }, { code: Number.NaN }, { code: Number.POSITIVE_INFINITY }]) {
+    assert.equal(sf.normalizeCustomVerdict(0, badVerdict).code, sf.VERDICT_INVALID_ITEM);
+  }
+});
+
 console.log(`\nALL ${passed} @silverfire/crypto TS/ESM CONFORMANCE TESTS PASSED (0 failures).`);

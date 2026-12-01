@@ -205,6 +205,54 @@ pub(all) struct MtimePair {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct MirrorDigestPair {
+  source_path : String
+  source_sha256 : String
+  mirror_path : String
+  mirror_exists : Bool
+  expected_source_sha256 : String
+  pin_origin : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ChecklistReceiptRef {
+  gate_id : String
+  path : String
+  from_receipt_paths : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct AuditMetrics {
+  scope : String
+  cag_ids_present : Int
+  cag_ids_expected : Int
+  cag_receipts_verified : Int
+  cag_receipts_total : Int
+  mars_pins_verified : Int
+  mars_pins_total : Int
+  mirror_digests_verified : Int
+  mirror_digests_total : Int
+}
+
+///|
+pub fn AuditMetrics::empty() -> AuditMetrics {
+  {
+    scope: "all",
+    cag_ids_present: 0,
+    cag_ids_expected: 36,
+    cag_receipts_verified: 0,
+    cag_receipts_total: 0,
+    mars_pins_verified: 0,
+    mars_pins_total: 0,
+    mirror_digests_verified: 0,
+    mirror_digests_total: 0,
+  }
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct TickReport {
   timestamp_utc : String
   tick_number : Int
@@ -215,6 +263,7 @@ pub(all) struct TickReport {
   high_count : Int
   medium_count : Int
   improvement_count : Int
+  metrics : AuditMetrics
 }
 
 ///|

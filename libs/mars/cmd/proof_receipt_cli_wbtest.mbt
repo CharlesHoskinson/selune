@@ -162,6 +162,9 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
           receipt: fake_sum_rec,
           prove_exit_code: 0,
           raw_log: "",
+          solver_path: "",
+          solver_sha256: "",
+          leaf_goal_count: fake_sum_rec.goals.length(),
         }),
       ),
     )
@@ -256,6 +259,9 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
         receipt: fake_sum_rec,
         prove_exit_code: 0,
         raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: fake_sum_rec.goals.length(),
       }),
     ),
   )
@@ -455,6 +461,9 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
         receipt: cut_rec,
         prove_exit_code: 0,
         raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: cut_rec.goals.length(),
       }),
     ),
   )
@@ -489,6 +498,9 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
         receipt: extra_rec,
         prove_exit_code: 0,
         raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: extra_rec.goals.length(),
       }),
     ),
   )
@@ -669,6 +681,9 @@ test "v030_02_end_to_end_real_imported_contract_and_negative_controls" {
         receipt: mut_caller,
         prove_exit_code: 0,
         raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: mut_caller.goals.length(),
       }),
     ),
   )
@@ -987,7 +1002,14 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
   ignore(
     write_text_checked(
       rec25_path,
-      pr_receipt_to_json({ receipt: rec25, prove_exit_code: 0, raw_log: "" }),
+      pr_receipt_to_json({
+        receipt: rec25,
+        prove_exit_code: 0,
+        raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: rec25.goals.length(),
+      }),
     ),
   )
   ignore(write_text_checked(pol25_path, pr_policy_to_json(pkg_name, pol25)))
@@ -1047,7 +1069,14 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
   ignore(
     write_text_checked(
       rec30_path,
-      pr_receipt_to_json({ receipt: rec30, prove_exit_code: 0, raw_log: "" }),
+      pr_receipt_to_json({
+        receipt: rec30,
+        prove_exit_code: 0,
+        raw_log: "",
+        solver_path: "",
+        solver_sha256: "",
+        leaf_goal_count: rec30.goals.length(),
+      }),
     ),
   )
   ignore(write_text_checked(pol30_path, pr_policy_to_json(pkg_name, pol30)))

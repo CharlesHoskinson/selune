@@ -269,6 +269,7 @@ pub(all) struct ToolPaths {
   clang_bin : String
   z3_bin : String
   cvc5_bin : String
+  cbmc_bin : String
   work_dir : String
   timeout_ms : Int64
 }
@@ -280,7 +281,8 @@ pub fn ToolPaths::default() -> ToolPaths {
     clang_bin: "clang",
     z3_bin: "z3",
     cvc5_bin: "cvc5",
-    work_dir: "/tmp/formal-bridge-work",
+    cbmc_bin: "cbmc",
+    work_dir: "/tmp/selune-formal-work",
     timeout_ms: 30000L,
   }
 }

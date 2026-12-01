@@ -41,6 +41,7 @@ pub struct AffinePointP256 {
   // private fields
 }
 pub fn AffinePointP256::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn AffinePointP256::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
 pub fn AffinePointP256::from_coords_checked(@agentic_crypto_field.FpP256, @agentic_crypto_field.FpP256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn AffinePointP256::from_sec1_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn AffinePointP256::neg(Self) -> Self
@@ -55,6 +56,7 @@ pub struct AffinePointSecp256k1 {
   // private fields
 }
 pub fn AffinePointSecp256k1::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn AffinePointSecp256k1::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
 pub fn AffinePointSecp256k1::from_coords_checked(@agentic_crypto_field.FpSecp256k1, @agentic_crypto_field.FpSecp256k1) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn AffinePointSecp256k1::from_sec1_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn AffinePointSecp256k1::neg(Self) -> Self
@@ -63,6 +65,19 @@ pub fn AffinePointSecp256k1::to_sec1_uncompressed(Self) -> Bytes
 pub fn AffinePointSecp256k1::x(Self) -> @agentic_crypto_field.FpSecp256k1
 pub fn AffinePointSecp256k1::y(Self) -> @agentic_crypto_field.FpSecp256k1
 pub impl Eq for AffinePointSecp256k1
+
+pub struct CtOption[T] {
+  // private fields
+}
+pub fn[T] CtOption::ct_unwrap_or(Self[T], T, (@agentic_crypto_core.Choice, T, T) -> T) -> T
+pub fn[T] CtOption::from_mask(T, UInt64) -> Self[T]
+pub fn[T] CtOption::is_some(Self[T]) -> Bool
+pub fn[T] CtOption::is_some_choice(Self[T]) -> @agentic_crypto_core.Choice
+pub fn[T] CtOption::is_some_mask(Self[T]) -> UInt64
+pub fn[T, U] CtOption::map(Self[T], (T) -> U) -> Self[U]
+pub fn[T] CtOption::new(T, @agentic_crypto_core.Choice) -> Self[T]
+pub fn[T] CtOption::to_option(Self[T]) -> T?
+pub fn[T] CtOption::unwrap_or(Self[T], T) -> T
 
 #derive(@debug.Debug)
 pub struct ProjectivePointP256 {
@@ -82,6 +97,7 @@ pub fn ProjectivePointP256::neg(Self) -> Self
 pub fn ProjectivePointP256::scalar_mul_base_ct(@agentic_crypto_field.SecretScalarP256) -> Self
 pub fn ProjectivePointP256::scalar_mul_base_public(@agentic_crypto_field.FnP256) -> Self
 pub fn ProjectivePointP256::to_affine(Self) -> AffinePointP256?
+pub fn ProjectivePointP256::to_affine_ct(Self) -> CtOption[AffinePointP256]
 pub impl Eq for ProjectivePointP256
 
 #derive(@debug.Debug)
@@ -102,6 +118,7 @@ pub fn ProjectivePointSecp256k1::neg(Self) -> Self
 pub fn ProjectivePointSecp256k1::scalar_mul_base_ct(@agentic_crypto_field.SecretScalarSecp256k1) -> Self
 pub fn ProjectivePointSecp256k1::scalar_mul_base_public(@agentic_crypto_field.FnSecp256k1) -> Self
 pub fn ProjectivePointSecp256k1::to_affine(Self) -> AffinePointSecp256k1?
+pub fn ProjectivePointSecp256k1::to_affine_ct(Self) -> CtOption[AffinePointSecp256k1]
 pub impl Eq for ProjectivePointSecp256k1
 
 #derive(Eq, @debug.Debug)

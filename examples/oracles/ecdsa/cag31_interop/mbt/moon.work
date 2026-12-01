@@ -1,0 +1,12 @@
+members = [
+  ".",
+  "../../../../../libs/crypto_types",
+  "../../../../../libs/crypto_core",
+  "../../../../../libs/crypto_proof_kernels",
+  "../../../../../libs/crypto_codec",
+  "../../../../../libs/crypto_field",
+  "../../../../../libs/crypto_curve",
+  "../../../../../libs/crypto_custody",
+  "../../../../../libs/crypto_ecdsa",
+  "../../../../../libs/protocol_vocab",
+]

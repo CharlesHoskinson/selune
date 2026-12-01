@@ -100,12 +100,16 @@ test "check_ai_attribution_lines catches trailers and leaks while avoiding false
 
 ///|
 test "parse_mars_file and evaluate_mars_checks detect stale code_pins and drop=0 vacuity" {
+  let h_good = "ffff9999eeee8888dddd7777cccc6666aaaa1111bbbb2222cccc3333dddd4444"
+  let h_wrong = "aaaa1111bbbb2222cccc3333dddd444400001111222233334444555566667777"
+  let h_miss = "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff"
   let mars_src =
     #|requirement ReqAlpha:
     #|  witness `Alpha.w1`
-    #|  code_pin "../../../libs/crypto_field/params.mbt" sha256 "aaaa1111bbbb2222cccc3333dddd4444" symbol "secp256k1_p"
-    #|  code_pin "../../../libs/crypto_field/missing.mbt" sha256 "11112222333344445555666677778888" symbol "foo"
+    #|  code_pin "../../../libs/crypto_field/params.mbt" sha256 "aaaa1111bbbb2222cccc3333dddd444400001111222233334444555566667777" symbol "secp256k1_p"
+    #|  code_pin "../../../libs/crypto_field/missing.mbt" sha256 "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff" symbol "foo"
     #|
+  let _ = (h_wrong, h_miss)
   let summary = parse_mars_file(
     "openspec/changes/selune-ecdsa/obligations.mars",
     mars_src,
@@ -118,25 +122,26 @@ test "parse_mars_file and evaluate_mars_checks detect stale code_pins and drop=0
   assert_eq(summary.pins[0].symbol, "secp256k1_p")
 
   let hashes : Map[String, String] = Map([])
-  hashes["libs/crypto_field/params.mbt"] = "ffff9999eeee8888dddd7777cccc6666"
+  hashes["libs/crypto_field/params.mbt"] = h_good
   let findings = evaluate_mars_checks(summary, hashes)
   assert_eq(findings.length(), 3)
   assert_eq(findings[0].id, "WD-MARS-001")
   assert_eq(findings[1].id, "WD-MARS-002")
   assert_eq(findings[2].id, "WD-MARS-003")
 
-  // Clean MARS file with matching hash and drop control produces 0 findings
+  // Clean MARS file with matching full 64-char lowercase SHA-256 and drop control produces 0 findings
   let mars_clean =
     #|requirement ReqClean:
     #|  witness `Clean.w1`
     #|  drop h_nz `Clean.drop_nz`
-    #|  code_pin "../../../libs/crypto_field/params.mbt" sha256 "ffff9999eeee8888dddd7777cccc6666" symbol "p"
+    #|  code_pin "../../../libs/crypto_field/params.mbt" sha256 "ffff9999eeee8888dddd7777cccc6666aaaa1111bbbb2222cccc3333dddd4444" symbol "p"
     #|
   let clean_sum = parse_mars_file(
     "openspec/changes/selune-ecdsa/obligations.mars",
     mars_clean,
   )
   assert_eq(evaluate_mars_checks(clean_sum, hashes).length(), 0)
+  assert_eq(count_verified_mars_pins(clean_sum, hashes), 1)
 }
 
 ///|
@@ -808,4 +813,258 @@ test "WD-STALE-001 surfaces missing proof mirrors and WD-COLLECT-001..003 surfac
   assert_eq(cf[1].severity, Severity::High)
   assert_eq(cf[2].id, "WD-COLLECT-003")
   assert_eq(cf[2].severity, Severity::Medium)
+}
+
+///|
+test "B5: reject 8-hex prefix pins (07 M6) and re-hash lean-import/file/x-input/x-receipt/proof-receipt (07 M7)" {
+  let h_lean = "1111111111111111111111111111111111111111111111111111111111111111"
+  let h_ct = "2222222222222222222222222222222222222222222222222222222222222222"
+  let h_fb = "3333333333333333333333333333333333333333333333333333333333333333"
+  let h_qnt = "4444444444444444444444444444444444444444444444444444444444444444"
+  let h_sat = "5555555555555555555555555555555555555555555555555555555555555555"
+  let h_src = "1d52a07a99999999888888887777777766666666555555554444444433333333"
+
+  let actual : Map[String, String] = Map([])
+  actual["spec/ecdsa_algebra_proofs.lean"] = h_lean
+  actual["openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"] = h_ct
+  actual["openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json"] = h_fb
+  actual["models/quint/ecdsa_custody.qnt"] = h_qnt
+  actual["openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"] = h_sat
+  actual["libs/crypto_field/secp256k1.mbt"] = h_src
+
+  // 07 M6: 8-hex prefix MUST be rejected as HIGH WD-MARS-002
+  let m6_mars =
+    #|requirement ReqM6:
+    #|  drop h `d`
+    #|  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a" symbol "fe_mul"
+    #|
+  let m6_sum = parse_mars_file(
+    "openspec/changes/selune-ecdsa/obligations.mars",
+    m6_mars,
+  )
+  assert_eq(m6_sum.pins.length(), 1)
+  let m6_f = evaluate_mars_checks(m6_sum, actual)
+  assert_eq(m6_f.length(), 1)
+  assert_eq(m6_f[0].id, "WD-MARS-002")
+  assert_eq(m6_f[0].severity, Severity::High)
+
+  // Uppercase 64-hex MUST also be rejected (requires lowercase 64-hex)
+  let upper_mars =
+    #|requirement ReqUpper:
+    #|  drop h `d`
+    #|  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1D52A07A99999999888888887777777766666666555555554444444433333333" symbol "fe_mul"
+    #|
+  let upper_f = evaluate_mars_checks(
+    parse_mars_file("openspec/changes/selune-ecdsa/obligations.mars", upper_mars),
+    actual,
+  )
+  assert_eq(upper_f.length(), 1)
+  assert_eq(upper_f[0].id, "WD-MARS-002")
+
+  // Clean full 64-hex for ALL pin directive families -> 0 findings
+  let full_clean =
+    #|lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "1111111111111111111111111111111111111111111111111111111111111111"
+    #|requirement ReqAll:
+    #|  drop h `d`
+    #|  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "1d52a07a99999999888888887777777766666666555555554444444433333333" symbol "fe_mul"
+    #|  proof lean_bv_decide `SF-BV-1` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "3333333333333333333333333333333333333333333333333333333333333333"
+    #|end
+    #|evidence EvCt:
+    #|  file "receipts/ecdsa-native-ct-receipt.json" sha256 "2222222222222222222222222222222222222222222222222222222222222222"
+    #|  trace "../../../models/quint/ecdsa_custody.qnt"
+    #|  x-input.sha256 "4444444444444444444444444444444444444444444444444444444444444444"
+    #|  x-receipt.sha256 "2222222222222222222222222222222222222222222222222222222222222222"
+    #|  x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
+    #|  x-receipt.saturated-sha256 "5555555555555555555555555555555555555555555555555555555555555555"
+    #|end
+    #|
+  let clean_s = parse_mars_file(
+    "openspec/changes/selune-ecdsa/obligations.mars",
+    full_clean,
+  )
+  assert_eq(clean_s.pins.length(), 7)
+  assert_eq(evaluate_mars_checks(clean_s, actual).length(), 0)
+  assert_eq(count_verified_mars_pins(clean_s, actual), 7)
+
+  // 07 M7: tampering lean-import, file, x-input, x-receipt, or proof receipt triggers HIGH WD-MARS-002
+  let m7_tampered =
+    #|lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    #|requirement ReqM7:
+    #|  drop h `d`
+    #|  proof lean_bv_decide `SF-BV-1` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+    #|end
+    #|evidence EvM7:
+    #|  file "receipts/ecdsa-native-ct-receipt.json" sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+    #|  x-receipt.sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+    #|end
+    #|
+  let m7_s = parse_mars_file(
+    "openspec/changes/selune-ecdsa/obligations.mars",
+    m7_tampered,
+  )
+  assert_eq(m7_s.pins.length(), 4)
+  let m7_f = evaluate_mars_checks(m7_s, actual)
+  assert_eq(m7_f.length(), 1)
+  assert_eq(m7_f[0].id, "WD-MARS-002")
+  assert_eq(m7_f[0].severity, Severity::High)
+  assert_true(m7_f[0].evidence.contains("4/4 stale/invalid"))
+}
+
+///|
+test "B2: content-digest mirror parity catches 07 M5 even when mirror mtime is newer" {
+  let sha_orig = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let sha_edited = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let mir_src =
+    #|/// Generated mirror
+    #|/// MIRROR_SOURCE_SHA256 libs/crypto_field/mont.mbt aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    #|pub fn stub() -> Unit { () }
+    #|
+  assert_eq(
+    extract_mirror_header_sha256(mir_src, "libs/crypto_field/mont.mbt"),
+    Some(sha_orig),
+  )
+
+  let ok_pairs : Array[MirrorDigestPair] = [
+    {
+      source_path: "libs/crypto_field/mont.mbt",
+      source_sha256: sha_orig,
+      mirror_path: "proofs/crypto/mont_fe9_kernels.mbt",
+      mirror_exists: true,
+      expected_source_sha256: sha_orig,
+      pin_origin: "mirror-header",
+    },
+  ]
+  assert_eq(check_mirror_digest_parity(ok_pairs).length(), 0)
+  assert_eq(count_verified_mirror_digests(ok_pairs), 1)
+
+  // 07 M5: edited source -> digest changes regardless of touch/mtime -> HIGH WD-DRIFT-001
+  let drifted : Array[MirrorDigestPair] = [
+    {
+      source_path: "libs/crypto_field/mont.mbt",
+      source_sha256: sha_edited,
+      mirror_path: "proofs/crypto/mont_fe9_kernels.mbt",
+      mirror_exists: true,
+      expected_source_sha256: sha_orig,
+      pin_origin: "release-manifest.json",
+    },
+  ]
+  let df = check_mirror_digest_parity(drifted)
+  assert_eq(df.length(), 1)
+  assert_eq(df[0].id, "WD-DRIFT-001")
+  assert_eq(df[0].severity, Severity::High)
+
+  // Manifest parser extracts production_sources pins cleanly
+  let manifest =
+    #|{"production_sources":[{"source_id":"PROD-1","target_path":"libs/crypto_field/mont.mbt","expected_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}
+    #|
+  let pins = extract_manifest_production_pins(manifest)
+  assert_eq(pins.get("libs/crypto_field/mont.mbt"), Some(sha_orig))
+}
+
+///|
+test "C7 (WD-CAG-005), B8 honest metrics, and F3 --scope crypto filtering" {
+  let checklist =
+    #|{
+    #|  "gates": [
+    #|    {
+    #|      "id": "CAG-01",
+    #|      "silverfire_evidence_paths": ["libs/crypto_field/params.mbt", "openspec/changes/selune-ecdsa/curve-params.json"],
+    #|      "receipt_paths": ["openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"]
+    #|    }
+    #|  ]
+    #|}
+    #|
+  let refs = extract_checklist_receipt_refs(checklist)
+  assert_eq(refs.length(), 2)
+
+  let ok_map : Map[String, ReceiptEntry] = Map([])
+  ok_map["openspec/changes/selune-ecdsa/curve-params.json"] = {
+    path: "openspec/changes/selune-ecdsa/curve-params.json",
+    exists: true,
+    content: "{\"ok\":true}",
+  }
+  ok_map["openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"] = {
+    path: "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+    exists: true,
+    content: "{\"verdict\":\"Admitted\"}",
+  }
+  assert_eq(check_checklist_receipt_presence(refs, ok_map).length(), 0)
+  assert_eq(count_verified_checklist_receipts(refs, ok_map), (2, 2))
+
+  // Removing a cited receipt raises HIGH WD-CAG-005
+  let missing_map : Map[String, ReceiptEntry] = Map([])
+  missing_map["openspec/changes/selune-ecdsa/curve-params.json"] = {
+    path: "openspec/changes/selune-ecdsa/curve-params.json",
+    exists: true,
+    content: "{\"ok\":true}",
+  }
+  missing_map["openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"] = {
+    path: "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+    exists: false,
+    content: "",
+  }
+  let mf = check_checklist_receipt_presence(refs, missing_map)
+  assert_eq(mf.length(), 1)
+  assert_eq(mf[0].id, "WD-CAG-005")
+  assert_eq(mf[0].severity, Severity::High)
+
+  // --scope crypto keeps crypto/MARS/receipt findings and drops host-safety/non-crypto findings
+  let mixed : Array[Finding] = [
+    {
+      id: "WD-HOST-TMP",
+      category: "host-safety",
+      severity: Severity::Medium,
+      title: "tmp",
+      evidence: "",
+      remediation: "",
+    },
+    {
+      id: "WD-CAG-005",
+      category: "crypto-checklist",
+      severity: Severity::High,
+      title: "missing receipt",
+      evidence: "",
+      remediation: "",
+    },
+    {
+      id: "WD-MARS-002",
+      category: "mars-code-pin",
+      severity: Severity::High,
+      title: "stale pin",
+      evidence: "",
+      remediation: "",
+    },
+  ]
+  let crypto_only = filter_findings_by_scope(mixed, "crypto")
+  assert_eq(crypto_only.length(), 2)
+  assert_eq(crypto_only[0].id, "WD-CAG-005")
+  assert_eq(crypto_only[1].id, "WD-MARS-002")
+
+  // Honest B8 rendering includes identifier-only caveat & exact counts
+  let rep = build_tick_report_with_metrics(
+    "2026-12-01T12:00:00Z",
+    1,
+    "/repo",
+    HostSnapshot::clean(),
+    [],
+    {
+      scope: "crypto",
+      cag_ids_present: 36,
+      cag_ids_expected: 36,
+      cag_receipts_verified: 8,
+      cag_receipts_total: 8,
+      mars_pins_verified: 54,
+      mars_pins_total: 54,
+      mirror_digests_verified: 3,
+      mirror_digests_total: 3,
+    },
+  )
+  let md = render_markdown_tick(rep)
+  let js = render_json_report(rep)
+  let gt = render_gate_table(rep, false)
+  assert_true(md.contains("not proof closure"))
+  assert_true(md.contains("36/36"))
+  assert_true(js.contains("\"cag_ids_note\":\"identifier_presence_only_not_proof_status\""))
+  assert_true(gt.contains("scope=crypto"))
+  assert_true(gt.contains("cag_ids=36/36(id-only)"))
 }

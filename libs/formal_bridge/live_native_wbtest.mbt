@@ -6,7 +6,7 @@
 fn live_test_paths() -> ToolPaths {
   resolve_effective_paths({
     ..ToolPaths::default(),
-    work_dir: choose_scratch_work_dir("formal-bridge-live-wbtest"),
+    work_dir: default_work_dir("formal-bridge-live-wbtest"),
   })
 }
 
@@ -406,7 +406,7 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   // Attack: Forged `axioms_audit: kernel-only` + `status: proved` on a broken Lean file
   // (using a custom axiom) and forged `status: proved` on a leaky C file — EVEN WITH
   // matching real disk SHA-256 and matching manifest! Live replay MUST REJECT BOTH!
-  let atk_root = choose_scratch_work_dir("fb-replay-attack")
+  let atk_root = default_work_dir("fb-replay-attack")
   let atk_lean_rel = "forged_custom_axiom.lean"
   let atk_c_rel = "forged_leaky.c"
   let atk_neg_lean_rel = "neg_ok.lean"
@@ -515,6 +515,8 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   let forged_bundle : ImplReceiptBundle = {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
     generated_utc: "2026-12-01T00:00:00Z",
+    manifest_sha256: "",
+    shipped_symbols_covered: [],
     tool_probes: [
       { tool: "lean", backend: LeanBvDecide, binary: "lean", available: true, version: "Lean 4.35.0" },
       { tool: "z3", backend: LlvmCtSmt, binary: "z3", available: true, version: "Z3 5.3.3" },

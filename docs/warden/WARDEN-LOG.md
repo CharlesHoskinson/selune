@@ -2337,3 +2337,252 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
    - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
    - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T19:25:56Z — Tick 118 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`0`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`191 MiB`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:01:02Z — Tick 119 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`137`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1124 MiB`, `/dev/shm`=`191 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=a0f041efcebf)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:05:53Z — Tick 120 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`144`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1124 MiB`, `/dev/shm`=`191 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`5`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-CAG-004: Unchecked raw FixedArray or .unsafe_get/.unsafe_set exposed in public crypto API**
+   - **Evidence:** libs/crypto_ffi/vault_handle.mbt: 2 violation(s); first=line 400 (`VaultHandleSecp256k1::read_u64_le4`): pub fn accepts raw FixedArray limb parameter without length validation or opaque wrapper
+   - **Fix:** Wrap fixed-size limb arrays in an opaque struct with priv fields (like Fe9/Fe9Table) and enforce bounds validation at every public entrypoint.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:10:57Z — Tick 121 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`165`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1124 MiB`, `/dev/shm`=`183 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:16:10Z — Tick 122 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`175`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1124 MiB`, `/dev/shm`=`187 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:21:24Z — Tick 123 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`191`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`187 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:26:11Z — Tick 124 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`191`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:31:09Z — Tick 125 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`191`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:36:16Z — Tick 126 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`191`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T20:41:11Z — Tick 127 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`465e952`, dirty=`191`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1124 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`313/373`, mirror SHA-256 parity=`2/3`
+- **Counts:** critical=`0`, high=`4`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 49/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=3cb0bfa6b1fd)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 9/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 2/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=c6bdd5a535d8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/fe9.mbt actual=9181bdc7e37b != pinned=b8940c31833c (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=release-manifest.json)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+5. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1124 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.

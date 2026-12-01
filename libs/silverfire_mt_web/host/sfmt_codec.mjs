@@ -50,6 +50,20 @@ export const MtMsgType = Object.freeze({
   Error: 5,
 });
 
+export const HostToWorkerMsgType = Object.freeze({
+  INIT: "INIT",
+  CHUNK_REQ: "CHUNK_REQ",
+  DRAIN: "DRAIN",
+  SHUTDOWN: "SHUTDOWN",
+});
+
+export const WorkerToHostMsgType = Object.freeze({
+  READY: "READY",
+  CHUNK_RESP: "CHUNK_RESP",
+  DRAINED: "DRAINED",
+  ERROR: "ERROR",
+});
+
 const VALID_OPS = new Set(Object.values(MtOpKind));
 const VALID_MSG_TYPES = new Set(Object.values(MtMsgType));
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
@@ -139,6 +153,7 @@ export function normalizeCustomVerdict(slot, res) {
     code = res.code;
     if (
       typeof code !== "number" ||
+      !Number.isFinite(code) ||
       !Number.isInteger(code) ||
       !VALID_VERDICT_CODES.has(code)
     ) {
@@ -163,6 +178,201 @@ export function normalizeCustomVerdict(slot, res) {
     code: code === 0 ? 0 : code,
     payload: rawPayload,
   };
+}
+
+function makeChannelDecodeError(message) {
+  return new MtBatchError("ProtocolError", message, {
+    verdictCode: VERDICT_INVALID_ITEM,
+  });
+}
+
+function requireChannelNonNegInt(value, field, ctx) {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    !Number.isSafeInteger(value) ||
+    value < 0
+  ) {
+    throw makeChannelDecodeError(
+      `${ctx}: ${field} must be a finite non-negative safe integer, got ${String(value)}`,
+    );
+  }
+  return value;
+}
+
+function requireChannelEpoch(value, ctx) {
+  try {
+    return requireValidEpoch(value, ctx);
+  } catch (err) {
+    throw makeChannelDecodeError(String(err?.message ?? `${ctx}: invalid epoch`));
+  }
+}
+
+function requireChannelFrameBytes(value, field, ctx) {
+  if (
+    !(value instanceof Uint8Array) &&
+    !(value instanceof ArrayBuffer) &&
+    !ArrayBuffer.isView(value)
+  ) {
+    throw makeChannelDecodeError(
+      `${ctx}: ${field} must be an ArrayBuffer or Uint8Array view`,
+    );
+  }
+  return asUint8Array(value);
+}
+
+/**
+ * Exhaustive typed decoder for Host -> Worker channel messages (`A8` / `E2`).
+ * Rejects `null`, `undefined`, `false`, `{}`, arrays, reverse-direction worker
+ * messages (`READY`, `CHUNK_RESP`, `DRAINED`, `ERROR`), unknown message types,
+ * missing fields, and non-integer/non-finite numeric fields fail-closed with
+ * `ProtocolError` carrying `details.verdictCode = VERDICT_INVALID_ITEM (251)`.
+ */
+export function decodeHostToWorker(msg) {
+  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+    throw makeChannelDecodeError("decodeHostToWorker: expected non-null message object");
+  }
+  const type = msg.type;
+  if (typeof type !== "string") {
+    throw makeChannelDecodeError("decodeHostToWorker: missing or non-string message type");
+  }
+  switch (type) {
+    case HostToWorkerMsgType.INIT: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeHostToWorker(INIT)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(INIT)");
+      const backend = msg.backend === undefined ? "wasm-gc" : msg.backend;
+      if (backend !== "wasm-gc" && backend !== "js") {
+        throw makeChannelDecodeError(`decodeHostToWorker(INIT): invalid backend '${String(backend)}'`);
+      }
+      const epoch = msg.epoch === undefined
+        ? 0n
+        : requireChannelEpoch(msg.epoch, "decodeHostToWorker(INIT)");
+      let wasmBytes = null;
+      if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
+        wasmBytes = requireChannelFrameBytes(msg.wasmBytes, "wasmBytes", "decodeHostToWorker(INIT)");
+      }
+      return {
+        type: HostToWorkerMsgType.INIT,
+        workerId,
+        generation,
+        backend,
+        wasmUrl: msg.wasmUrl,
+        wasmBytes,
+        jsModuleUrl: msg.jsModuleUrl,
+        verifyModuleUrl: msg.verifyModuleUrl ?? null,
+        verifyExportName: msg.verifyExportName ?? "verifyItem",
+        epoch,
+      };
+    }
+    case HostToWorkerMsgType.CHUNK_REQ: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(CHUNK_REQ)");
+      const epoch = requireChannelEpoch(msg.epoch, "decodeHostToWorker(CHUNK_REQ)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeHostToWorker(CHUNK_REQ)");
+      return {
+        type: HostToWorkerMsgType.CHUNK_REQ,
+        generation,
+        epoch,
+        frame,
+      };
+    }
+    case HostToWorkerMsgType.DRAIN: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(DRAIN)");
+      return {
+        type: HostToWorkerMsgType.DRAIN,
+        generation,
+      };
+    }
+    case HostToWorkerMsgType.SHUTDOWN: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(SHUTDOWN)");
+      return {
+        type: HostToWorkerMsgType.SHUTDOWN,
+        generation,
+      };
+    }
+    default:
+      throw makeChannelDecodeError(
+        `decodeHostToWorker: rejected unknown or wrong-direction message type '${type}'`,
+      );
+  }
+}
+
+/**
+ * Exhaustive typed decoder for Worker -> Host channel messages (`A8` / `E2`).
+ * Rejects `null`, `undefined`, `false`, `{}`, arrays, reverse-direction host
+ * messages (`INIT`, `CHUNK_REQ`, `DRAIN`, `SHUTDOWN`), unknown message types,
+ * missing fields, and non-integer/non-finite numeric fields/codes fail-closed with
+ * `ProtocolError` carrying `details.verdictCode = VERDICT_INVALID_ITEM (251)`.
+ */
+export function decodeWorkerToHost(msg) {
+  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+    throw makeChannelDecodeError("decodeWorkerToHost: expected non-null message object");
+  }
+  const type = msg.type;
+  if (typeof type !== "string") {
+    throw makeChannelDecodeError("decodeWorkerToHost: missing or non-string message type");
+  }
+  switch (type) {
+    case WorkerToHostMsgType.READY: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(READY)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(READY)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeWorkerToHost(READY)");
+      return {
+        type: WorkerToHostMsgType.READY,
+        workerId,
+        generation,
+        frame,
+      };
+    }
+    case WorkerToHostMsgType.CHUNK_RESP: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(CHUNK_RESP)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(CHUNK_RESP)");
+      const epoch = msg.epoch === undefined
+        ? null
+        : requireChannelEpoch(msg.epoch, "decodeWorkerToHost(CHUNK_RESP)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeWorkerToHost(CHUNK_RESP)");
+      return {
+        type: WorkerToHostMsgType.CHUNK_RESP,
+        workerId,
+        generation,
+        epoch,
+        frame,
+      };
+    }
+    case WorkerToHostMsgType.DRAINED: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(DRAINED)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(DRAINED)");
+      return {
+        type: WorkerToHostMsgType.DRAINED,
+        workerId,
+        generation,
+      };
+    }
+    case WorkerToHostMsgType.ERROR: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(ERROR)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(ERROR)");
+      const code = requireChannelNonNegInt(msg.code, "code", "decodeWorkerToHost(ERROR)");
+      if (typeof msg.message !== "string") {
+        throw makeChannelDecodeError("decodeWorkerToHost(ERROR): message must be a string");
+      }
+      return {
+        type: WorkerToHostMsgType.ERROR,
+        workerId,
+        generation,
+        code,
+        message: msg.message,
+      };
+    }
+    default:
+      throw makeChannelDecodeError(
+        `decodeWorkerToHost: rejected unknown or wrong-direction message type '${type}'`,
+      );
+  }
 }
 
 export function bytesToHex(bytes) {
@@ -495,6 +705,54 @@ export function encodeChunkResponseFrame(epoch, opKind, startSlot, verdicts) {
     pos += payload.byteLength;
   }
   return out;
+}
+
+/**
+ * Strictly decode an SFMT `CHUNK_RESP` wire frame, rejecting any verdict status
+ * code outside `VALID_VERDICT_CODES` (`{0, 1, 2, 250, 251}`) fail-closed.
+ */
+export function decodeChunkResponseFrame(rawBytes) {
+  const u8 = asUint8Array(rawBytes);
+  const hdr = decodeHeader(u8);
+  if (hdr.msgType !== MtMsgType.ChunkResp) {
+    throw makeChannelDecodeError("expected SFMT CHUNK_RESP frame");
+  }
+  if (u8.byteLength !== SFMT_HEADER_BYTES + hdr.payloadLen) {
+    throw makeChannelDecodeError("CHUNK_RESP exact length mismatch");
+  }
+  if (!VALID_OPS.has(hdr.opKind)) {
+    throw makeChannelDecodeError(`unknown opKind in CHUNK_RESP: ${hdr.opKind}`);
+  }
+  if (hdr.itemCount < 1 || hdr.itemCount > MAX_CHUNK_SIZE) {
+    throw makeChannelDecodeError(`invalid CHUNK_RESP item_count: ${hdr.itemCount}`);
+  }
+  const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const verdicts = new Array(hdr.itemCount);
+  let pos = SFMT_HEADER_BYTES;
+  for (let i = 0; i < hdr.itemCount; i++) {
+    if (pos + 5 > u8.byteLength) {
+      throw makeChannelDecodeError("truncated verdict header in CHUNK_RESP");
+    }
+    const code = u8[pos++];
+    if (!VALID_VERDICT_CODES.has(code)) {
+      throw makeChannelDecodeError(`unknown verdict code in CHUNK_RESP: ${code}`);
+    }
+    const dlen = view.getUint32(pos, true);
+    pos += 4;
+    if (dlen > MAX_FRAME_BYTES || pos + dlen > u8.byteLength) {
+      throw makeChannelDecodeError("truncated verdict payload in CHUNK_RESP");
+    }
+    verdicts[i] = {
+      slot: hdr.startSlot + i,
+      code,
+      payload: u8.slice(pos, pos + dlen),
+    };
+    pos += dlen;
+  }
+  if (pos !== u8.byteLength) {
+    throw makeChannelDecodeError("trailing bytes in CHUNK_RESP");
+  }
+  return { epoch: hdr.epoch, opKind: hdr.opKind, startSlot: hdr.startSlot, verdicts };
 }
 
 export function decodeErrorFrame(rawBytes) {

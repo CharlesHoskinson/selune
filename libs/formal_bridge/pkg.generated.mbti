@@ -22,7 +22,13 @@ pub fn compile_c_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, S
 
 pub fn compile_c_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
 
+pub fn compute_shipped_symbols_covered(Array[BundleReceiptEntry]) -> Array[String]
+
 pub fn current_utc_timestamp_iso8601() -> String
+
+pub fn default_tool_paths_host() -> ToolPaths
+
+pub fn default_work_dir(String) -> String
 
 pub fn detect_repo_root(String) -> Result[String, String]
 
@@ -36,7 +42,11 @@ pub fn exit_process(Int32) -> Unit
 
 pub fn external_tool_spec(ImplProofBackend) -> ExternalToolSpec
 
+pub fn extract_semver_token(String) -> String
+
 pub fn file_exists_host(String) -> Bool
+
+pub fn is_canonical_evidence_word(String) -> Bool
 
 pub fn is_tool_available(String) -> Bool
 
@@ -120,6 +130,8 @@ pub fn verify_receipt_bundle_on_disk_with_manifest(String, ReleaseManifest, Stri
 
 pub fn verify_receipt_bundle_with_hashes(String, (String) -> Result[String, String]) -> Result[BundleVerifySummary, String]
 
+pub fn verify_receipt_manifest_sha256(String, String) -> Result[Unit, String]
+
 pub fn write_stderr_line(String) -> Unit
 
 pub fn write_text_file_host(String, String) -> Result[Unit, String]
@@ -141,6 +153,7 @@ pub(all) struct BundleReceiptEntry {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BundleVerifySummary {
+  all_gates_passed : Bool
   positive_total : Int32
   positive_proved : Int32
   lean_l3_proved : Int32
@@ -252,11 +265,14 @@ pub(all) enum ImplProofStatus {
 pub fn ImplProofStatus::canonical_tag(Self) -> String
 pub fn ImplProofStatus::detail(Self) -> String
 pub fn ImplProofStatus::is_proved(Self) -> Bool
+pub fn ImplProofStatus::legacy_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ImplReceiptBundle {
   schema_version : String
   generated_utc : String
+  manifest_sha256 : String
+  shipped_symbols_covered : Array[String]
   tool_probes : Array[ToolProbeRecord]
   positive_proofs : Array[BundleReceiptEntry]
   negative_controls : Array[BundleReceiptEntry]
@@ -359,6 +375,7 @@ pub(all) struct ToolPaths {
   clang_bin : String
   z3_bin : String
   cvc5_bin : String
+  cbmc_bin : String
   work_dir : String
   timeout_ms : Int64
 }

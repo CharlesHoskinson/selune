@@ -818,9 +818,21 @@ fn Parser::parse_common_or_shared_field(
           Some(s) => s
           None => return None
         }
+        let cp_args : Array[String] = [path, sha, "symbol", sym]
+        if self.match_word("receipt-input-sha256") {
+          if self.peek().kind is Eq {
+            ignore(self.advance())
+          }
+          let rsha = match self.expect_digest() {
+            Some(d) => d
+            None => return None
+          }
+          cp_args.push("receipt-input-sha256")
+          cp_args.push(rsha)
+        }
         Some({
           key: "code_pin",
-          raw_args: [path, sha, "symbol", sym],
+          raw_args: cp_args,
           raw_tokens: [],
           token_kinds: [],
           span: sp,
@@ -1570,6 +1582,21 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         None => None
       }
     }
+    Word("gap-waiver") => {
+      ignore(self.advance())
+      match self.peek().kind {
+        StringLit(s) => {
+          ignore(self.advance())
+          Some({ key: "gap-waiver", raw_args: [s], raw_tokens: [], token_kinds: [], span: sp })
+        }
+        _ =>
+          match self.expect_id("gap-waiver") {
+            Some(w) =>
+              Some({ key: "gap-waiver", raw_args: [w], raw_tokens: [], token_kinds: [], span: sp })
+            None => None
+          }
+      }
+    }
     Word("code_pin") => {
       ignore(self.advance())
       let path = if self.match_word("file") {
@@ -1606,9 +1633,21 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(s) => s
         None => return None
       }
+      let cp_args : Array[String] = [path, sha, "symbol", sym]
+      if self.match_word("receipt-input-sha256") {
+        if self.peek().kind is Eq {
+          ignore(self.advance())
+        }
+        let rsha = match self.expect_digest() {
+          Some(d) => d
+          None => return None
+        }
+        cp_args.push("receipt-input-sha256")
+        cp_args.push(rsha)
+      }
       Some({
         key: "code_pin",
-        raw_args: [path, sha, "symbol", sym],
+        raw_args: cp_args,
         raw_tokens: [],
         token_kinds: [],
         span: sp,
@@ -2013,6 +2052,13 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
         Some(s) => s
         None => return None
       }
+      let mut mut_main = ""
+      if self.match_word("main") {
+        match self.expect_id("mutant main module") {
+          Some(m) => mut_main = m
+          None => return None
+        }
+      }
       if !self.expect_word("file") {
         return None
       }
@@ -2020,10 +2066,21 @@ fn Parser::parse_quint_field(self : Parser) -> FieldEntry? {
         Some(a) => a
         None => return None
       }
+      if mut_main == "" && self.match_word("main") {
+        match self.expect_id("mutant main module") {
+          Some(m) => mut_main = m
+          None => return None
+        }
+      }
       if !self.expect_word("expect") || !self.expect_word("violates") {
         return None
       }
-      let args : Array[String] = [label, art.path, art.sha256, "violates"]
+      let args : Array[String] = [label, art.path, art.sha256]
+      if mut_main != "" {
+        args.push("main")
+        args.push(mut_main)
+      }
+      args.push("violates")
       for inv in self.parse_ids() {
         args.push(inv)
       }

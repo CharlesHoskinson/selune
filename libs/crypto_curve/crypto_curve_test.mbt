@@ -104,3 +104,94 @@ test "public API smoke: secp256k1 & P-256 SEC 1, CT scalar mul, and verify_linea
     @agentic_crypto_curve.VerifyXOutcome::Matches,
   )
 }
+
+///|
+test "D11: CtOption[T] and to_affine_ct on secp256k1 and P-256" {
+  // CtOption primitive checks: mask normalization, map, unwrap_or, ct_unwrap_or
+  let some_opt = @agentic_crypto_curve.CtOption::new(42, @core.Choice::true_())
+  let none_opt = @agentic_crypto_curve.CtOption::new(42, @core.Choice::false_())
+  assert_true(some_opt.is_some())
+  assert_eq(some_opt.is_some_mask(), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(some_opt.unwrap_or(99), 42)
+  assert_eq(some_opt.to_option(), Some(42))
+  assert_false(none_opt.is_some())
+  assert_eq(none_opt.is_some_mask(), 0UL)
+  assert_eq(none_opt.unwrap_or(99), 99)
+  assert_eq(none_opt.to_option(), None)
+  let norm_opt = @agentic_crypto_curve.CtOption::from_mask(7, 0x0000_0000_0000_0005UL)
+  assert_eq(norm_opt.is_some_mask(), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(norm_opt.map(x => x * 3).unwrap_or(0), 21)
+  assert_false(none_opt.map(x => x * 3).is_some())
+
+  // secp256k1: valid projective points (G, 2G, 3G, non-unit Z) match to_affine()
+  let k1_g = @agentic_crypto_curve.ProjectivePointSecp256k1::generator()
+  let k1_2g = k1_g.double()
+  let k1_3g = k1_2g.add(k1_g)
+  let k1_inf = @agentic_crypto_curve.ProjectivePointSecp256k1::identity()
+  let k1_cancel = k1_g.add(k1_g.neg())
+
+  for pt in [k1_g, k1_2g, k1_3g] {
+    let ct = pt.to_affine_ct()
+    let expected = pt.to_affine().unwrap()
+    assert_true(ct.is_some())
+    assert_eq(ct.is_some_mask(), 0xFFFF_FFFF_FFFF_FFFFUL)
+    assert_eq(ct.unwrap_or(@agentic_crypto_curve.generator_secp256k1()), expected)
+    assert_eq(
+      ct.ct_unwrap_or(
+        @agentic_crypto_curve.generator_secp256k1(),
+        @agentic_crypto_curve.AffinePointSecp256k1::ct_select,
+      ),
+      expected,
+    )
+    assert_eq(ct.map(a => a.x()).unwrap_or(@field.FpSecp256k1::zero()), expected.x())
+  }
+  for inf_pt in [k1_inf, k1_cancel] {
+    let ct = inf_pt.to_affine_ct()
+    assert_false(ct.is_some())
+    assert_eq(ct.is_some_mask(), 0UL)
+    assert_eq(ct.to_option(), None)
+    assert_eq(
+      ct.ct_unwrap_or(
+        @agentic_crypto_curve.generator_secp256k1(),
+        @agentic_crypto_curve.AffinePointSecp256k1::ct_select,
+      ),
+      @agentic_crypto_curve.generator_secp256k1(),
+    )
+  }
+
+  // P-256: valid projective points (G, 2G, 3G, non-unit Z) match to_affine()
+  let p2_g = @agentic_crypto_curve.ProjectivePointP256::generator()
+  let p2_2g = p2_g.double()
+  let p2_3g = p2_2g.add(p2_g)
+  let p2_inf = @agentic_crypto_curve.ProjectivePointP256::identity()
+  let p2_cancel = p2_g.add(p2_g.neg())
+
+  for pt in [p2_g, p2_2g, p2_3g] {
+    let ct = pt.to_affine_ct()
+    let expected = pt.to_affine().unwrap()
+    assert_true(ct.is_some())
+    assert_eq(ct.is_some_mask(), 0xFFFF_FFFF_FFFF_FFFFUL)
+    assert_eq(ct.unwrap_or(@agentic_crypto_curve.generator_p256()), expected)
+    assert_eq(
+      ct.ct_unwrap_or(
+        @agentic_crypto_curve.generator_p256(),
+        @agentic_crypto_curve.AffinePointP256::ct_select,
+      ),
+      expected,
+    )
+    assert_eq(ct.map(a => a.x()).unwrap_or(@field.FpP256::zero()), expected.x())
+  }
+  for inf_pt in [p2_inf, p2_cancel] {
+    let ct = inf_pt.to_affine_ct()
+    assert_false(ct.is_some())
+    assert_eq(ct.is_some_mask(), 0UL)
+    assert_eq(ct.to_option(), None)
+    assert_eq(
+      ct.ct_unwrap_or(
+        @agentic_crypto_curve.generator_p256(),
+        @agentic_crypto_curve.AffinePointP256::ct_select,
+      ),
+      @agentic_crypto_curve.generator_p256(),
+    )
+  }
+}

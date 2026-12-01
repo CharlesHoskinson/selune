@@ -919,13 +919,14 @@ pub fn emit_lean_bundle(
         None => ""
       }
       if is_trivial_true_term(lean_term) {
-        lines.push("-- REJECTED-STUB " + qid + " (missing typed lean proposition)")
-        emitted[qid] = true
-        return
-      }
-      goal = match field_scalar(block, "status") {
-        Some("refuted") => "¬ (" + lean_term + ")"
-        _ => lean_term
+        lines.push("-- ABSTRACT-STATEMENT " + qid + " (untyped proposition; remains OWED)")
+        lines.push("opaque " + sym + "Prop : Prop")
+        goal = sym + "Prop"
+      } else {
+        goal = match field_scalar(block, "status") {
+          Some("refuted") => "¬ (" + lean_term + ")"
+          _ => lean_term
+        }
       }
     } else if block.kind == "assumption" {
       match first_field(block, "cites") {
@@ -937,9 +938,9 @@ pub fn emit_lean_bundle(
       }
       let has_trivial_decl = first_field(block, "trivial") is Some(_)
       if is_trivial_true_term(goal) && !has_trivial_decl {
-        lines.push("-- REJECTED-STUB " + qid + " (missing assumption proposition)")
-        emitted[qid] = true
-        return
+        lines.push("-- ABSTRACT-ASSUMPTION " + qid + " (non-upgradable boundary assumption)")
+        lines.push("opaque " + sym + "Prop : Prop")
+        goal = sym + "Prop"
       }
     } else {
       // requirement

@@ -883,3 +883,109 @@ int32_t ct_stub_c_vault_free_secret(uint64_t secret_handle) {
   mbcrypto_status_t st = mbcrypto_secret_wipe_free(secret_handle);
   return st.code == MBCRYPTO_OK ? 0 : -1;
 }
+
+/* =========================================================================
+ * Direct native bridge to ECDSA custody vault domain (`MBCRYPTO_DOMAIN_ECDSA_VAULT`)
+ * calling `sf_ecdsa_vault_sign_s_rfc6979_ct` for live dudect + objdump coverage (`C9`).
+ * ========================================================================= */
+
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_ecdsa_vault_alloc_secret(const uint8_t *secret_bytes, int32_t len) {
+  if (!secret_bytes || len != 32) {
+    return 0ULL;
+  }
+  mbcrypto_handle_t h = 0ULL;
+  int mlocked = 0;
+  mbcrypto_status_t st = mbcrypto_secret_alloc_domain(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h, &mlocked);
+  if (st.code != MBCRYPTO_OK) {
+    st = mbcrypto_secret_alloc_domain(
+      MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_BEST_EFFORT, &h, &mlocked);
+    if (st.code != MBCRYPTO_OK) {
+      return 0ULL;
+    }
+  }
+  st = mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, h, secret_bytes, 32U);
+  if (st.code != MBCRYPTO_OK) {
+    (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, h);
+    return 0ULL;
+  }
+  return h;
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_ecdsa_vault_sign_s_rfc6979_ct(
+  int32_t curve_id,
+  uint64_t d_handle,
+  const uint8_t *r_be32,
+  const uint8_t *digest32,
+  int32_t normalize_low_s
+) {
+  if (d_handle == 0ULL || !r_be32 || !digest32) {
+    return 0ULL;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  uint8_t out_s[32];
+  int was_high = 0;
+  mbcrypto_status_t st = sf_ecdsa_vault_sign_s_rfc6979_ct(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    cid,
+    d_handle,
+    r_be32,
+    digest32,
+    0U,
+    normalize_low_s ? 1 : 0,
+    out_s,
+    &was_high
+  );
+  if (st.code != MBCRYPTO_OK) {
+    return 0ULL;
+  }
+  uint64_t acc = (uint64_t)(was_high ? 1ULL : 2ULL);
+  for (int i = 0; i < 8; i++) {
+    acc ^= ((uint64_t)out_s[i] << (i * 8));
+    acc ^= ((uint64_t)out_s[24 + i] << (i * 8));
+  }
+  return acc | 1ULL;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_ecdsa_vault_free_secret(uint64_t secret_handle) {
+  if (secret_handle == 0ULL) {
+    return -1;
+  }
+  mbcrypto_status_t st = mbcrypto_secret_wipe_free_domain(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT, secret_handle);
+  return st.code == MBCRYPTO_OK ? 0 : -1;
+}
+
+/* Test/statistical-audit helper: derives RFC 6979 nonce via production
+ * `mbcrypto_rfc6979_sha256_derive_k`, copies 32 bytes for chi-squared/MSB
+ * bias analysis, and immediately wipes & frees the ephemeral nonce slot. */
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_c_vault_derive_rfc6979_bytes(
+  uint64_t secret_handle,
+  const uint8_t *digest32,
+  const uint8_t *order_be32,
+  uint8_t *out_k32
+) {
+  if (secret_handle == 0ULL || !digest32 || !order_be32 || !out_k32) {
+    return -1;
+  }
+  mbcrypto_handle_t k_handle = 0ULL;
+  mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k(
+    secret_handle,
+    digest32,
+    order_be32,
+    0U,
+    MBCRYPTO_ALLOC_BEST_EFFORT,
+    &k_handle
+  );
+  if (st.code != MBCRYPTO_OK || k_handle == 0ULL) {
+    return -1;
+  }
+  mbcrypto_status_t rd = mbcrypto_secret_read_domain(
+    MBCRYPTO_DOMAIN_GENERAL, k_handle, out_k32, 32U);
+  (void)mbcrypto_secret_wipe_free(k_handle);
+  return rd.code == MBCRYPTO_OK ? 0 : -1;
+}

@@ -13,6 +13,7 @@ import {
 supported_targets = "native"
 
 options(
+  "alert-list": "-vartime",
   "native-stub": [ "ct_timer_stub.c" ],
   "link": {
     "native": {

@@ -4,8 +4,11 @@
 // and uses transferred ArrayBuffers for CHUNK_REQ/CHUNK_RESP with explicit DRAINED ack on release.
 
 import {
-  asUint8Array,
+  HostToWorkerMsgType,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   decodeChunkRequestFrame,
+  decodeHostToWorker,
   encodeChunkResponseFrame,
   loadMoonBitKernel,
   normalizeCustomVerdict,
@@ -24,81 +27,105 @@ function toOwnedBuffer(u8) {
 }
 
 self.onmessage = async (event) => {
-  const msg = event.data;
-  if (!msg || typeof msg !== "object") return;
-
-  if (msg.type === "INIT") {
-    workerId = msg.workerId | 0;
-    generation = msg.generation | 0;
-    kernel = await loadMoonBitKernel({
-      backend: msg.backend ?? "wasm-gc",
-      wasmUrl: msg.wasmUrl,
-      wasmBytes: msg.wasmBytes ? new Uint8Array(msg.wasmBytes) : null,
-      jsModuleUrl: msg.jsModuleUrl,
-      verifyModuleUrl: msg.verifyModuleUrl ?? null,
-    });
-    if (msg.verifyModuleUrl) {
-      const userMod = await import(msg.verifyModuleUrl);
-      const fn = userMod[msg.verifyExportName ?? "verifyItem"] ?? userMod.default;
-      if (typeof fn !== "function") {
-        throw new Error(
-          `verifyModuleUrl '${msg.verifyModuleUrl}' missing export '${msg.verifyExportName ?? "verifyItem"}'`,
-        );
-      }
-      customVerifyFn = fn;
-      if (typeof userMod.warmup === "function") {
-        await userMod.warmup();
-      }
-    }
-    const readyBytes = kernel.warmupReadyFrame(BigInt(msg.epoch ?? 0), workerId, 0);
-    const readyBuf = toOwnedBuffer(readyBytes);
-    self.postMessage(
-      { type: "READY", workerId, generation, frame: readyBuf },
-      [readyBuf],
-    );
-    return;
-  }
-
-  if (msg.type === "DRAIN" || msg.type === "SHUTDOWN") {
+  const rawMsg = event && typeof event === "object" && "data" in event ? event.data : event;
+  let decoded;
+  try {
+    decoded = decodeHostToWorker(rawMsg);
+  } catch (err) {
     self.postMessage({
-      type: "DRAINED",
-      workerId,
-      generation: msg.generation ?? generation,
-    });
-    if (msg.type === "SHUTDOWN" && typeof self.close === "function") {
-      self.close();
-    }
-    return;
-  }
-
-  if (msg.type !== "CHUNK_REQ") return;
-  if (!kernel) {
-    throw new Error("browser worker received CHUNK_REQ before INIT");
-  }
-
-  const reqBytes = asUint8Array(msg.frame);
-  let respBytes;
-  if (customVerifyFn) {
-    const req = decodeChunkRequestFrame(reqBytes);
-    const verdicts = new Array(req.items.length);
-    for (let i = 0; i < req.items.length; i++) {
-      const res = await customVerifyFn(req.opKind, req.items[i]);
-      verdicts[i] = normalizeCustomVerdict(req.startSlot + i, res);
-    }
-    respBytes = encodeChunkResponseFrame(req.epoch, req.opKind, req.startSlot, verdicts);
-  } else {
-    respBytes = kernel.executeChunkFrame(reqBytes);
-  }
-
-  const respBuf = toOwnedBuffer(respBytes);
-  self.postMessage(
-    {
-      type: "CHUNK_RESP",
+      type: WorkerToHostMsgType.ERROR,
       workerId,
       generation,
-      epoch: msg.epoch,
-      frame: respBuf,
-    },
-    [respBuf],
-  );
+      code: VERDICT_INVALID_ITEM,
+      message: String(err?.message ?? "malformed HostToWorker message"),
+    });
+    return;
+  }
+
+  switch (decoded.type) {
+    case HostToWorkerMsgType.INIT: {
+      workerId = decoded.workerId;
+      generation = decoded.generation;
+      kernel = await loadMoonBitKernel({
+        backend: decoded.backend,
+        wasmUrl: decoded.wasmUrl,
+        wasmBytes: decoded.wasmBytes,
+        jsModuleUrl: decoded.jsModuleUrl,
+        verifyModuleUrl: decoded.verifyModuleUrl,
+      });
+      if (decoded.verifyModuleUrl) {
+        const userMod = await import(decoded.verifyModuleUrl);
+        const fn = userMod[decoded.verifyExportName] ?? userMod.default;
+        if (typeof fn !== "function") {
+          throw new Error(
+            `verifyModuleUrl '${decoded.verifyModuleUrl}' missing export '${decoded.verifyExportName}'`,
+          );
+        }
+        customVerifyFn = fn;
+        if (typeof userMod.warmup === "function") {
+          await userMod.warmup();
+        }
+      }
+      const readyBytes = kernel.warmupReadyFrame(decoded.epoch, workerId, 0);
+      const readyBuf = toOwnedBuffer(readyBytes);
+      self.postMessage(
+        { type: WorkerToHostMsgType.READY, workerId, generation, frame: readyBuf },
+        [readyBuf],
+      );
+      return;
+    }
+
+    case HostToWorkerMsgType.DRAIN:
+    case HostToWorkerMsgType.SHUTDOWN: {
+      self.postMessage({
+        type: WorkerToHostMsgType.DRAINED,
+        workerId,
+        generation: decoded.generation ?? generation,
+      });
+      if (decoded.type === HostToWorkerMsgType.SHUTDOWN && typeof self.close === "function") {
+        self.close();
+      }
+      return;
+    }
+
+    case HostToWorkerMsgType.CHUNK_REQ: {
+      if (!kernel) {
+        self.postMessage({
+          type: WorkerToHostMsgType.ERROR,
+          workerId,
+          generation,
+          code: VERDICT_INVALID_ITEM,
+          message: "browser worker received CHUNK_REQ before INIT",
+        });
+        return;
+      }
+
+      const reqBytes = decoded.frame;
+      let respBytes;
+      if (customVerifyFn) {
+        const req = decodeChunkRequestFrame(reqBytes);
+        const verdicts = new Array(req.items.length);
+        for (let i = 0; i < req.items.length; i++) {
+          const res = await customVerifyFn(req.opKind, req.items[i]);
+          verdicts[i] = normalizeCustomVerdict(req.startSlot + i, res);
+        }
+        respBytes = encodeChunkResponseFrame(req.epoch, req.opKind, req.startSlot, verdicts);
+      } else {
+        respBytes = kernel.executeChunkFrame(reqBytes);
+      }
+
+      const respBuf = toOwnedBuffer(respBytes);
+      self.postMessage(
+        {
+          type: WorkerToHostMsgType.CHUNK_RESP,
+          workerId,
+          generation,
+          epoch: decoded.epoch,
+          frame: respBuf,
+        },
+        [respBuf],
+      );
+      return;
+    }
+  }
 };

@@ -879,3 +879,102 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
     @core.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
 }
+
+///|
+test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_inv, and sf_ecdsa_vault_sign_s_rfc6979_ct fail-closed" {
+  let sym_sign_guarded = "0000000000010000 <_M0FP29hoskinson22agentic__crypto__ecdsa30sign__guarded__secp256k1__attempt>:\n" +
+    "   10000:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10004:\td65f03c0 \tret\n"
+  let sym_rfc6979 = "0000000000010100 <mbcrypto_rfc6979_sha256_derive_k>:\n" +
+    "   10100:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10104:\td65f03c0 \tret\n"
+  let sym_hmac = "0000000000010200 <mbcrypto_hmac_sha256_core>:\n" +
+    "   10200:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10204:\td65f03c0 \tret\n"
+  let sym_ct_inv = "0000000000010300 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k17ct__inv.isra.0>:\n" +
+    "   10300:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   10304:\td65f03c0 \tret\n"
+  let sym_vault_sign = "0000000000010400 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
+    "   10400:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   10404:\td65f03c0 \tret\n"
+
+  let full_disasm = sym_sign_guarded +
+    sym_rfc6979 +
+    sym_hmac +
+    sym_ct_inv +
+    sym_vault_sign
+  let full_scan = @silverfire_ct.parse_objdump_disassembly(
+    full_disasm, "/tmp/shipped_signer.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(full_scan.scanned_symbol_count, 5)
+  assert_eq(full_scan.branch_leak_count, 0)
+  assert_eq(
+    @silverfire_ct.verify_ecdsa_objdump_scan_gate(
+      full_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    @silverfire_ct.verify_shipped_signer_objdump_scan_gate(
+      full_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    ),
+    Ok(()),
+  )
+
+  // Drop each required symbol family one at a time -> shipped-signer gate MUST fail closed!
+  let drop_cases : Array[(String, String)] = [
+    ("sign_guarded", sym_rfc6979 + sym_hmac + sym_ct_inv + sym_vault_sign),
+    ("rfc6979", sym_sign_guarded + sym_hmac + sym_ct_inv + sym_vault_sign),
+    ("hmac", sym_sign_guarded + sym_rfc6979 + sym_ct_inv + sym_vault_sign),
+    ("ct_inv", sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_vault_sign),
+    (
+      "sf_ecdsa_vault_sign_s_rfc6979_ct",
+      sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_ct_inv,
+    ),
+  ]
+  for pair in drop_cases {
+    let (dropped_name, partial_disasm) = pair
+    let partial_scan = @silverfire_ct.parse_objdump_disassembly(
+      partial_disasm, "/tmp/partial_signer.exe", SYNTH_BIN_HEX,
+    )
+    match
+      @silverfire_ct.verify_shipped_signer_objdump_scan_gate(
+        partial_scan,
+        "sha256:" + SYNTH_BIN_HEX,
+      ) {
+      Err(msg) => {
+        assert_true(msg.contains("missing required symbol families"))
+        assert_true(msg.contains(dropped_name))
+      }
+      Ok(_) =>
+        fail(
+          "C9 gate MUST fail closed when required family '" +
+          dropped_name +
+          "' is missing",
+        )
+    }
+  }
+
+  // Division inside sf_ecdsa_vault_sign_s_rfc6979_ct MUST be flagged and rejected!
+  let bad_vault = sym_sign_guarded +
+    sym_rfc6979 +
+    sym_hmac +
+    sym_ct_inv +
+    "0000000000010400 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
+    "   10400:\t9ac10800 \tudiv\tx0, x0, x1\n" +
+    "   10404:\td65f03c0 \tret\n"
+  let bad_scan = @silverfire_ct.parse_objdump_disassembly(
+    bad_vault, "/tmp/bad_vault_signer.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(bad_scan.branch_leak_count, 1)
+  assert_true(bad_scan.flagged_instructions.contains("udiv"))
+  assert_true(
+    @silverfire_ct.verify_ecdsa_objdump_scan_gate(
+      bad_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+}

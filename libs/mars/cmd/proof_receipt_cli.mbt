@@ -9,6 +9,9 @@ struct LiveProofReceiptOutput {
   receipt : @receipts.ProofReceipt
   prove_exit_code : Int
   raw_log : String
+  solver_path : String
+  solver_sha256 : String
+  leaf_goal_count : Int
 }
 
 ///|
@@ -88,12 +91,37 @@ fn pr_concat_file_bytes_sha256(paths : Array[String]) -> (Bool, String) {
 }
 
 ///|
+/// Canonical UTF-8 byte-lexicographic string comparison matching `LC_ALL=C sort`.
+/// MoonBit's built-in `String::op_lt` orders shorter strings first (shortlex), which
+/// diverges from external `sha256sum` / `LC_ALL=C sort` pipelines (`B6.3` / `C4`).
+fn pr_compare_lex(a : String, b : String) -> Int {
+  let ba = @utf8.encode(a)
+  let bb = @utf8.encode(b)
+  let min_len = if ba.length() < bb.length() { ba.length() } else { bb.length() }
+  for i = 0; i < min_len; i = i + 1 {
+    let ca = ba[i].to_int()
+    let cb = bb[i].to_int()
+    if ca != cb {
+      return if ca < cb { -1 } else { 1 }
+    }
+  }
+  if ba.length() < bb.length() {
+    -1
+  } else if ba.length() > bb.length() {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Sort strings in canonical UTF-8 byte-lexicographic (`LC_ALL=C sort`) order.
 fn pr_sort_strings(xs : Array[String]) -> Array[String] {
   let out = xs.copy()
   let n = out.length()
   for i = 0; i < n; i = i + 1 {
     for j = i + 1; j < n; j = j + 1 {
-      if out[j] < out[i] {
+      if pr_compare_lex(out[j], out[i]) < 0 {
         let tmp = out[i]
         out[i] = out[j]
         out[j] = tmp
@@ -262,10 +290,69 @@ fn pr_is_external_stdlib_pkg(pkg_path : String) -> Bool {
 }
 
 ///|
+/// Extract the first prover executable path from a Why3 configuration file
+/// (supports both MoonBit's `[partial_prover]` `path = "<exe>"` and standard
+/// Why3 `[prover]` `command = "<exe> ..."`), preferring `z3` when multiple provers are declared.
+fn pr_extract_solver_from_why3_conf(cfg_path : String) -> String {
+  if cfg_path == "" {
+    return ""
+  }
+  let txt = @fs.read_file_to_string(cfg_path) catch { _ => return "" }
+  let mut first_cmd = ""
+  let mut z3_cmd = ""
+  for raw_line in split_lines_lf(txt) {
+    let line = trim_str(raw_line)
+    let val = if line.has_prefix("path") && line.contains("=") {
+      pr_parse_quoted_assignment(line, "path")
+    } else if line.has_prefix("command") && line.contains("=") {
+      pr_parse_quoted_assignment(line, "command")
+    } else {
+      ""
+    }
+    if val != "" {
+      let mut end = 0
+      while end < val.length() && val.code_unit_at(end).to_int() != 32 {
+        end = end + 1
+      }
+      let bin_tok = val[0:end].to_owned()
+      if bin_tok != "" {
+        if first_cmd == "" {
+          first_cmd = bin_tok
+        }
+        if z3_cmd == "" &&
+          (bin_tok == "z3" || bin_tok.has_suffix("/z3") || bin_tok.contains("z3")) {
+          z3_cmd = bin_tok
+        }
+      }
+    }
+  }
+  let chosen = if z3_cmd != "" { z3_cmd } else { first_cmd }
+  if chosen == "" {
+    return ""
+  }
+  if chosen.contains("/") {
+    let is_f = @fs.is_file(chosen) catch { _ => false }
+    if is_f {
+      host_realpath(chosen)
+    } else {
+      chosen
+    }
+  } else {
+    let resolved = host_which(chosen)
+    if resolved != "" {
+      host_realpath(resolved)
+    } else {
+      chosen
+    }
+  }
+}
+
+///|
 fn pr_detect_tool_versions(
   moon_exe : String,
   mod_root : String,
-) -> (String, String, String, String) {
+  why3_config_opt : String?,
+) -> (String, String, String, String, String, String) {
   let mut toolchain_ver = ""
   let mut core_ver = ""
   let (mv_rc, mv_out, _) = run_capture([moon_exe, "version", "--all"], mod_root, [])
@@ -338,8 +425,26 @@ fn pr_detect_tool_versions(
   }
 
   let solver_parts : Array[String] = []
-  let z3_bin = host_which("z3")
+  let mut primary_solver_path = ""
+  match why3_config_opt {
+    Some(cfg_p) => {
+      let cfg_bin = pr_extract_solver_from_why3_conf(cfg_p)
+      if cfg_bin != "" {
+        primary_solver_path = cfg_bin
+      }
+    }
+    None => ()
+  }
+  let z3_bin = if primary_solver_path != "" &&
+    (primary_solver_path.has_suffix("/z3") || primary_solver_path == "z3") {
+    primary_solver_path
+  } else {
+    host_which("z3")
+  }
   if z3_bin.length() > 0 {
+    if primary_solver_path == "" {
+      primary_solver_path = host_realpath(z3_bin)
+    }
     let (z_rc, z_out, _) = run_capture([z3_bin, "--version"], mod_root, [])
     if z_rc == 0 {
       let first = trim_str(
@@ -362,6 +467,9 @@ fn pr_detect_tool_versions(
   }
   let cvc5_bin = host_which("cvc5")
   if cvc5_bin.length() > 0 {
+    if primary_solver_path == "" {
+      primary_solver_path = host_realpath(cvc5_bin)
+    }
     let (c_rc, c_out, _) = run_capture([cvc5_bin, "--version"], mod_root, [])
     if c_rc == 0 {
       let first = trim_str(
@@ -394,7 +502,20 @@ fn pr_detect_tool_versions(
   } else {
     join_sep(solver_parts, "; ")
   }
-  (toolchain_ver, core_ver, why3_ver, solver_ver)
+  let solver_sha256 = if primary_solver_path != "" {
+    let (sexists, shex) = hash_file_on_disk(primary_solver_path)
+    if sexists { shex } else { "" }
+  } else {
+    ""
+  }
+  (
+    toolchain_ver,
+    core_ver,
+    why3_ver,
+    solver_ver,
+    primary_solver_path,
+    solver_sha256,
+  )
 }
 
 ///|
@@ -1617,12 +1738,15 @@ struct ResolvedProofPackage {
   core_library_version : String
   why3_driver_version : String
   solver_version : String
+  solver_path : String
+  solver_sha256 : String
 }
 
 ///|
 fn pr_resolve_proof_package(
   pkg_path : String,
   prelude_arg : String,
+  why3_config_opt? : String? = None,
 ) -> Result[ResolvedProofPackage, String] {
   if !host_is_native() {
     return Err("error: proof receipt tooling requires the native mars1 binary")
@@ -1744,9 +1868,14 @@ fn pr_resolve_proof_package(
   if moon_exe == "" {
     return Err("error: moon executable not found on PATH or $HOME/.moon/bin")
   }
-  let (toolchain_version, core_library_version, why3_driver_version, solver_version) = pr_detect_tool_versions(
-    moon_exe, mod_root,
-  )
+  let (
+    toolchain_version,
+    core_library_version,
+    why3_driver_version,
+    solver_version,
+    solver_path,
+    solver_sha256,
+  ) = pr_detect_tool_versions(moon_exe, mod_root, why3_config_opt)
 
   Ok({
     mod_root,
@@ -1767,6 +1896,8 @@ fn pr_resolve_proof_package(
     core_library_version,
     why3_driver_version,
     solver_version,
+    solver_path,
+    solver_sha256,
   })
 }
 
@@ -1826,8 +1957,19 @@ fn pr_prepare_fresh_target_dir(
 fn derive_independent_proof_policy(
   pkg_path : String,
   prelude_arg : String,
+  why3_config_opt? : String? = None,
 ) -> Result[DerivedPolicyOutput, String] {
-  let info = match pr_resolve_proof_package(pkg_path, prelude_arg) {
+  match why3_config_opt {
+    Some(cfg_p) => {
+      let ok = @fs.is_file(cfg_p) catch { _ => false }
+      if !ok {
+        return Err("error: --why3-config file does not exist: " + cfg_p)
+      }
+    }
+    None => ()
+  }
+  let info = match
+    pr_resolve_proof_package(pkg_path, prelude_arg, why3_config_opt~) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -1866,6 +2008,13 @@ fn derive_independent_proof_policy(
   let cmd : Array[String] = [
     info.moon_exe, "prove", "--deny-warn", "--target-dir", tmp_dir,
   ]
+  match why3_config_opt {
+    Some(cfg_p) => {
+      cmd.push("--why3-config")
+      cmd.push(host_realpath(cfg_p))
+    }
+    None => ()
+  }
   if info.rel_pkg.length() > 0 && info.rel_pkg != "." {
     cmd.push(info.rel_pkg)
   }
@@ -2053,8 +2202,19 @@ fn produce_live_proof_receipt(
   prelude_arg : String,
   target_dir_override : String?,
   dep_receipt_paths : Array[String],
+  why3_config_opt? : String? = None,
 ) -> Result[LiveProofReceiptOutput, String] {
-  let info = match pr_resolve_proof_package(pkg_path, prelude_arg) {
+  match why3_config_opt {
+    Some(cfg_p) => {
+      let ok = @fs.is_file(cfg_p) catch { _ => false }
+      if !ok {
+        return Err("error: --why3-config file does not exist: " + cfg_p)
+      }
+    }
+    None => ()
+  }
+  let info = match
+    pr_resolve_proof_package(pkg_path, prelude_arg, why3_config_opt~) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -2104,6 +2264,13 @@ fn produce_live_proof_receipt(
   let cmd : Array[String] = [
     info.moon_exe, "prove", "--deny-warn", "--target-dir", work_target_dir,
   ]
+  match why3_config_opt {
+    Some(cfg_p) => {
+      cmd.push("--why3-config")
+      cmd.push(host_realpath(cfg_p))
+    }
+    None => ()
+  }
   if info.rel_pkg.length() > 0 && info.rel_pkg != "." {
     cmd.push(info.rel_pkg)
   }
@@ -2298,6 +2465,9 @@ fn produce_live_proof_receipt(
     receipt,
     prove_exit_code: prove_rc,
     raw_log,
+    solver_path: info.solver_path,
+    solver_sha256: info.solver_sha256,
+    leaf_goal_count: goals.length(),
   })
 }
 
@@ -2429,6 +2599,13 @@ fn pr_receipt_to_json(out : LiveProofReceiptOutput) -> String {
   write_json_str(sb, r.why3_driver_version)
   sb.write_string(",\"solver_version\":")
   write_json_str(sb, r.solver_version)
+  sb.write_string(",\"solver_path\":")
+  write_json_str(sb, out.solver_path)
+  sb.write_string(",\"solver_sha256\":")
+  write_json_str(sb, out.solver_sha256)
+  sb.write_string(",\"leaf_goal_count\":")
+  sb.write_string(out.leaf_goal_count.to_string())
+  sb.write_string(",\"candidate_digest_order\":\"byte-lexicographic\"")
   sb.write_string(",\"whyml_digest\":")
   write_json_str(sb, r.whyml_digest)
   sb.write_string(",\"candidate_digest\":")
@@ -2798,6 +2975,7 @@ fn exec_derive_proof_policy(args : Array[String]) -> (Int, String) {
   let mut pkg_path = ""
   let mut prelude_arg = "default"
   let mut output_path = ""
+  let mut why3_config_opt : String? = None
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -2813,6 +2991,12 @@ fn exec_derive_proof_policy(args : Array[String]) -> (Int, String) {
       }
       prelude_arg = args[i + 1]
       i = i + 2
+    } else if a == "--why3-config" {
+      if i + 1 >= args.length() {
+        return (2, "error: --why3-config requires a file path")
+      }
+      why3_config_opt = Some(args[i + 1])
+      i = i + 2
     } else if a == "--output" || a == "-o" {
       if i + 1 >= args.length() {
         return (2, "error: --output requires a file path")
@@ -2825,17 +3009,18 @@ fn exec_derive_proof_policy(args : Array[String]) -> (Int, String) {
     } else {
       return (
         2,
-        "Usage: mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]",
+        "Usage: mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--why3-config <path>] [--output <policy.json>]",
       )
     }
   }
   if pkg_path == "" {
     return (
       2,
-      "Usage: mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]",
+      "Usage: mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--why3-config <path>] [--output <policy.json>]",
     )
   }
-  let derived = match derive_independent_proof_policy(pkg_path, prelude_arg) {
+  let derived = match
+    derive_independent_proof_policy(pkg_path, prelude_arg, why3_config_opt~) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
@@ -2859,6 +3044,7 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
   let mut output_path = ""
   let mut policy_out_path = ""
   let mut target_dir_opt : String? = None
+  let mut why3_config_opt : String? = None
   let dep_receipt_paths : Array[String] = []
   let mut i = 2
   while i < args.length() {
@@ -2874,6 +3060,12 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
         return (2, "error: --prelude requires 'default' or 'machine-int'")
       }
       prelude_arg = args[i + 1]
+      i = i + 2
+    } else if a == "--why3-config" {
+      if i + 1 >= args.length() {
+        return (2, "error: --why3-config requires a file path")
+      }
+      why3_config_opt = Some(args[i + 1])
       i = i + 2
     } else if a == "--output" || a == "-o" {
       if i + 1 >= args.length() {
@@ -2905,19 +3097,23 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
     } else {
       return (
         2,
-        "Usage: mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]",
+        "Usage: mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--why3-config <path>] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]",
       )
     }
   }
   if pkg_path == "" {
     return (
       2,
-      "Usage: mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]",
+      "Usage: mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--why3-config <path>] [--output <receipt.json>] [--policy-out <policy.json>] [--dep-receipt <dep.json>]... [--target-dir <dir>]",
     )
   }
   let res = match
     produce_live_proof_receipt(
-      pkg_path, prelude_arg, target_dir_opt, dep_receipt_paths,
+      pkg_path,
+      prelude_arg,
+      target_dir_opt,
+      dep_receipt_paths,
+      why3_config_opt~,
     ) {
     Ok(x) => x
     Err(e) =>
@@ -2938,7 +3134,8 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
   if policy_out_path.length() > 0 {
     // Derive the verifier policy independently from source + WhyML emission
     // (NEVER copy expected goals or digests from the prover output receipt!).
-    let derived = match derive_independent_proof_policy(pkg_path, prelude_arg) {
+    let derived = match
+      derive_independent_proof_policy(pkg_path, prelude_arg, why3_config_opt~) {
       Ok(d) => d
       Err(e) => return (2, e)
     }

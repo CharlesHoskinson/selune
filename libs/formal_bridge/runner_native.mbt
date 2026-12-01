@@ -291,15 +291,23 @@ fn fb_dir_is_writable(dir : String) -> Bool {
 }
 
 ///|
-fn choose_scratch_work_dir(leaf : String) -> String {
-  if fb_dir_is_writable("/mnt/ai-scratch") {
-    return "/mnt/ai-scratch/" + leaf
-  }
+/// Return the default scratch work directory `${TMPDIR:-/tmp}/<leaf>`.
+/// Never hardcodes `/mnt/ai-scratch`, so unpatched replay runs on any host.
+pub fn default_work_dir(leaf : String) -> String {
   let tmpdir = fb_host_getenv("TMPDIR")
   if tmpdir.length() > 0 && fb_dir_is_writable(tmpdir) {
     return join_repo_path(tmpdir, leaf)
   }
   "/tmp/" + leaf
+}
+
+///|
+/// Return default host `ToolPaths` using `${TMPDIR:-/tmp}/selune-formal-work`.
+pub fn default_tool_paths_host() -> ToolPaths {
+  {
+    ..ToolPaths::default(),
+    work_dir: default_work_dir("selune-formal-work"),
+  }
 }
 
 ///|
@@ -319,8 +327,22 @@ fn resolve_tool_bin(
         return cand
       }
     }
-    if bare_name == "clang" && is_tool_available("/usr/bin/clang") {
-      return "/usr/bin/clang"
+    if bare_name == "clang" {
+      let clang_cands : Array[String] = [
+        "/usr/bin/clang",
+        "clang-23",
+        "clang-21",
+        "clang-20",
+        "clang-19",
+        "clang-18",
+        "clang-17",
+        "/usr/bin/clang-17",
+      ]
+      for cc in clang_cands {
+        if is_tool_available(cc) {
+          return cc
+        }
+      }
     }
   }
   configured
@@ -328,10 +350,8 @@ fn resolve_tool_bin(
 
 ///|
 fn resolve_effective_paths(paths : ToolPaths) -> ToolPaths {
-  let eff_work_dir = if starts_with_str(paths.work_dir, "/mnt/ai-scratch/") &&
-    !fb_dir_is_writable("/mnt/ai-scratch") {
-    let leaf = substr_range(paths.work_dir, 16, paths.work_dir.length())
-    choose_scratch_work_dir(if leaf.length() > 0 { leaf } else { "formal-bridge-work" })
+  let eff_work_dir = if is_blank_string(paths.work_dir) {
+    default_work_dir("selune-formal-work")
   } else {
     paths.work_dir
   }
@@ -340,6 +360,7 @@ fn resolve_effective_paths(paths : ToolPaths) -> ToolPaths {
     clang_bin: resolve_tool_bin(paths.clang_bin, "clang", ".local/bin/clang"),
     z3_bin: resolve_tool_bin(paths.z3_bin, "z3", ".local/bin/z3"),
     cvc5_bin: resolve_tool_bin(paths.cvc5_bin, "cvc5", ".local/bin/cvc5"),
+    cbmc_bin: resolve_tool_bin(paths.cbmc_bin, "cbmc", ".local/bin/cbmc"),
     work_dir: eff_work_dir,
     timeout_ms: paths.timeout_ms,
   }
@@ -510,6 +531,19 @@ pub fn verify_and_replay_bundle(
     Err(e) => return Err(e)
   }
   let effective_paths = resolve_effective_paths(paths)
+  let root_check = match parse_json_strict(json_text) {
+    Ok(JObj(m)) => m
+    _ => return Err("internal error reparsing verified receipt JSON")
+  }
+  let pos_arr_check = match obj_get_arr(root_check, "positive_proofs") {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let pos_map_check = match parse_bundle_entry_map(pos_arr_check, "positive_proofs") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let allow_tool_drift = fb_host_getenv("SELUNE_ALLOW_TOOL_DRIFT") == "1"
   let mut replayed = 0
 
   // Live replay of every manifest positive obligation
@@ -548,6 +582,21 @@ pub fn verify_and_replay_bundle(
           return Err(
             "live replay FAILED for positive Lean obligation `\{ob.obligation_id}`: \{rec.status.canonical_tag()} (\{rec.status.detail()})",
           )
+        }
+        if !allow_tool_drift {
+          match pos_map_check.get(ob.obligation_id) {
+            Some(recorded) => {
+              let rec_ver = extract_semver_token(recorded.receipt.solver_version)
+              let live_ver = extract_semver_token(rec.solver_version)
+              if rec_ver.length() > 0 && live_ver.length() > 0 && rec_ver != live_ver {
+                cleanup_empty_work_dir(effective_paths.work_dir)
+                return Err(
+                  "live replay REJECTED `\{ob.obligation_id}`: Lean tool version drift (receipt=\{rec_ver}, live=\{live_ver})",
+                )
+              }
+            }
+            None => ()
+          }
         }
         if rec.target_sha256 != ob.expected_target_sha256 {
           cleanup_empty_work_dir(effective_paths.work_dir)
@@ -658,13 +707,17 @@ pub fn verify_and_replay_bundle(
   for i = 0; i < manifest.external_probes.length(); i = i + 1 {
     let ep = manifest.external_probes[i]
     let spec = external_tool_spec(ep.lane)
-    let live_avail = is_tool_available(spec.default_binary)
+    let bin_name = match ep.lane {
+      Cbmc => effective_paths.cbmc_bin
+      _ => spec.default_binary
+    }
+    let live_avail = is_tool_available(bin_name)
     match ext_map.get(ep.obligation_id) {
       Some(entry) =>
         if !live_avail && entry.receipt.status.is_proved() {
           cleanup_empty_work_dir(effective_paths.work_dir)
           return Err(
-            "live replay REJECTED `\{ep.obligation_id}`: receipt claims Proved while `\{spec.default_binary}` is absent on host",
+            "live replay REJECTED `\{ep.obligation_id}`: receipt claims Proved while `\{bin_name}` is absent on host",
           )
         }
       None => ()
@@ -1769,21 +1822,25 @@ pub fn run_external_backend(
   paths : ToolPaths,
 ) -> ImplProofReceipt {
   let spec = external_tool_spec(backend)
+  let tool_bin = match backend {
+    Cbmc => paths.cbmc_bin
+    _ => spec.default_binary
+  }
   let target_sha256 = sha256_utf8_hex(target_content)
   let ts = current_utc_timestamp()
-  if !is_tool_available(spec.default_binary) {
+  if !is_tool_available(tool_bin) {
     return tool_unavailable_receipt(
       obligation_id,
       backend,
       target_path,
       target_sha256,
       spec.property_kind,
-      "external tool `\{spec.default_binary}` for \{backend.canonical_name()} is not installed on this host",
+      "external tool `\{tool_bin}` for \{backend.canonical_name()} is not installed on this host",
       ts,
     )
   }
   let solver_version = match probe_tool_version(
-    spec.default_binary,
+    tool_bin,
     spec.version_args,
     5000L,
   ) {
@@ -1800,6 +1857,9 @@ pub fn run_external_backend(
       )
   }
   let argv = build_external_command(backend, target_path, entry_fn, extra_args)
+  if argv.length() > 0 {
+    argv[0] = tool_bin
+  }
   match exec_subproc(argv, paths.timeout_ms) {
     Err(e) =>
       tool_unavailable_receipt(
@@ -1910,7 +1970,7 @@ pub fn probe_all_host_tools(paths : ToolPaths) -> Array[ToolProbeRecord] {
     probe_one_tool("clang", LlvmCtSmt, paths.clang_bin, "clang", ["--version"]),
     probe_one_tool("z3", LlvmCtSmt, paths.z3_bin, "z3", ["--version"]),
     probe_one_tool("cvc5", LlvmCtSmt, paths.cvc5_bin, "cvc5", ["--version"]),
-    probe_one_tool("cbmc", Cbmc, "cbmc", "", ["--version"]),
+    probe_one_tool("cbmc", Cbmc, paths.cbmc_bin, "cbmc", ["--version"]),
     probe_one_tool("binsec", BinsecRel, "binsec", "", ["-version"]),
     probe_one_tool("cryptoline", CryptoLine, "cv", "", ["-version"]),
     probe_one_tool("saw", Saw, "saw", "", ["--version"]),
@@ -2221,7 +2281,7 @@ pub fn run_silverfire_dogfood_bundle(
   let negative_controls : Array[BundleReceiptEntry] = [
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: false,
       target_symbol: "silverfire_ct_select_broken_mask_neg",
@@ -2231,7 +2291,7 @@ pub fn run_silverfire_dogfood_bundle(
     },
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: false,
       target_symbol: "silverfire_fe9_limb31_overflow_neg",
@@ -2241,7 +2301,7 @@ pub fn run_silverfire_dogfood_bundle(
     },
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: true,
       target_symbol: "sf_leaky_kernel",
@@ -2260,7 +2320,7 @@ pub fn run_silverfire_dogfood_bundle(
     },
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: true,
       target_symbol: "sf_leaky_kernel",
@@ -2279,7 +2339,7 @@ pub fn run_silverfire_dogfood_bundle(
     },
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: true,
       target_symbol: "sf_secret_branch_mutant",
@@ -2298,7 +2358,7 @@ pub fn run_silverfire_dogfood_bundle(
     },
     {
       evidence_level: L2,
-      expected_outcome: "refuted",
+      expected_outcome: "disproved",
       upgradable_to_l3: false,
       ir_only: true,
       target_symbol: "sf_secret_branch_mutant",
@@ -2342,7 +2402,7 @@ pub fn run_silverfire_dogfood_bundle(
     )
     external_backend_probes.push({
       evidence_level: L2,
-      expected_outcome: "tool_unavailable_or_verified",
+      expected_outcome: "proved",
       upgradable_to_l3: false,
       ir_only: true,
       target_symbol: "sf_ct_select_u64",
@@ -2352,10 +2412,19 @@ pub fn run_silverfire_dogfood_bundle(
     })
   }
 
+  let manifest_full = join_repo_path(repo_root, DEFAULT_RELEASE_MANIFEST_PATH)
+  let manifest_sha256 = match sha256_file_host(manifest_full) {
+    Ok(h) => h
+    Err(_) => ""
+  }
+  let shipped_symbols_covered = compute_shipped_symbols_covered(positive_proofs)
+
   cleanup_empty_work_dir(effective_paths.work_dir)
   {
     schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
     generated_utc: current_utc_timestamp(),
+    manifest_sha256,
+    shipped_symbols_covered,
     tool_probes: probes,
     positive_proofs,
     negative_controls,

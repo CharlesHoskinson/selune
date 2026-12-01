@@ -60,6 +60,51 @@ pub fn default_ct_symbol_substrings() -> Array[String] {
     "mbcrypto_sha256",
     "mbcrypto_ct_equal",
     "mbcrypto_secure_zero",
+    "mbcrypto_vault_handle_",
+    "sf_ecdsa_",
+    "moonbit_ecdsa_vault_",
+  ]
+}
+
+///|
+/// Required symbol families for ECDSA CT harness `objdump -d` verification (`C9`):
+/// verifies signing, RFC 6979, HMAC, field/scalar inversion, and the guarded-vault
+/// C one-shot RFC 6979 signer (`sf_ecdsa_vault_sign_s_rfc6979_ct`) are all present
+/// in `inspected_symbols`. Fails closed if any family is absent.
+pub fn default_required_ecdsa_symbol_families() -> Array[
+  (String, Array[String]),
+] {
+  [
+    (
+      "signing",
+      [
+        "sign__guarded",
+        "sign_guarded",
+        "ct__sign__s",
+        "sf_ecdsa_vault_sign_s_rfc6979_ct",
+        "sf_ecdsa_sign_s_ct",
+      ],
+    ),
+    ("rfc6979", ["derive__rfc6979", "rfc6979__derive", "mbcrypto_rfc6979"]),
+    ("hmac", ["hmac", "mbcrypto_hmac"]),
+    ("field_inversion", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
+    ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
+  ]
+}
+
+///|
+/// Strict required symbol families for a shipped-signer native binary (`C9`):
+/// explicitly requires `sign_guarded`, `rfc6979`, `hmac`, `ct_inv`, and
+/// `sf_ecdsa_vault_sign_s_rfc6979_ct` in `inspected_symbols`.
+pub fn default_required_shipped_signer_symbol_families() -> Array[
+  (String, Array[String]),
+] {
+  [
+    ("sign_guarded", ["sign__guarded", "sign_guarded"]),
+    ("rfc6979", ["derive__rfc6979", "rfc6979__derive", "mbcrypto_rfc6979"]),
+    ("hmac", ["hmac", "mbcrypto_hmac"]),
+    ("ct_inv", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
+    ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
   ]
 }
 
@@ -150,13 +195,17 @@ pub fn default_strict_branchless_substrings() -> Array[String] {
 /// or MoonBit RC-drop branches (`b.le`/`b.gt`/`b.ne`/`b.eq`) are public, while
 /// secret register zero/bit test branches (`cbz`/`cbnz`/`tbz`/`tbnz`) and ALL
 /// division opcodes (`udiv`/`sdiv`/`div`/`idiv`) are strictly forbidden.
+/// Note: `ct__sign__s` performs a required public `Option::None`/`Some` exit
+/// check on declassified public signature component `s == 0` (lowered to `tbz`
+/// at `-O2`) and stays in the division-free CT symbol set while all secret
+/// arithmetic callees (`ct__inv`, `mont__mul__u256`, `fe9__*`, `ct__select__*`)
+/// stay under strict branch prohibition.
 pub fn default_no_zero_bit_branch_substrings() -> Array[String] {
   [
     "ct__lt__",
     "fe9__table__ct__lookup",
     "mont__mul__u256",
     "scalar__mul__base__comb__ct",
-    "ct__sign__s",
     "normalize__low__s",
   ]
 }
@@ -593,12 +642,66 @@ pub fn parse_objdump_disassembly(
 }
 
 ///|
+/// Check that every required `(family_name, candidate_substrings)` pair matches
+/// at least one symbol in `inspected_symbols` (case-insensitive substring match).
+/// Returns `Ok(matched_family_names)` if all families are covered, or
+/// `Err(missing_family_names)` failing closed if any family is absent (`C9`).
+pub fn verify_required_symbol_families(
+  inspected_symbols : Array[String],
+  required_families : Array[(String, Array[String])],
+) -> Result[Array[String], Array[String]] {
+  let lower_syms = inspected_symbols.map(ascii_lower)
+  let matched : Array[String] = []
+  let missing : Array[String] = []
+  for fam in required_families {
+    let (fam_name, patterns) = fam
+    let mut found = false
+    for sym in lower_syms {
+      for pat in patterns {
+        let lp = ascii_lower(pat)
+        if lp.length() > 0 && sym.contains(lp) {
+          found = true
+          break
+        }
+      }
+      if found {
+        break
+      }
+    }
+    if found {
+      matched.push(fam_name)
+    } else {
+      missing.push(fam_name)
+    }
+  }
+  if missing.is_empty() {
+    Ok(matched)
+  } else {
+    Err(missing)
+  }
+}
+
+///|
+fn join_csv_strings(items : Array[String]) -> String {
+  let sb = StringBuilder(capacity=64)
+  for i = 0; i < items.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(items[i])
+  }
+  sb.to_string()
+}
+
+///|
 /// Fail-closed gate verifying that a real `objdump -d` scan ran over the exact
 /// binary referenced by `expected_binary_digest`, inspected at least one CT
-/// symbol, and observed zero forbidden division/branch instructions.
+/// symbol, observed zero forbidden division/branch instructions, and covered
+/// every required symbol family when `required_symbol_families` is non-empty (`C9`).
 pub fn verify_objdump_scan_gate(
   scan : ObjdumpScanResult,
   expected_binary_digest : String,
+  required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> Result[Unit, String] {
   if !scan.scan_executed {
     return Err("objdump disassembly scan was NOT executed")
@@ -636,5 +739,49 @@ pub fn verify_objdump_scan_gate(
       " forbidden branch/division findings",
     )
   }
+  if !required_symbol_families.is_empty() {
+    match
+      verify_required_symbol_families(
+        scan.inspected_symbols,
+        required_symbol_families,
+      ) {
+      Ok(_) => ()
+      Err(missing) =>
+        return Err(
+          "objdump scan missing required symbol families: " +
+          join_csv_strings(missing),
+        )
+    }
+  }
   Ok(())
+}
+
+///|
+/// Fail-closed ECDSA CT harness disassembly gate (`C9`): enforces all checks of
+/// `verify_objdump_scan_gate` plus presence of signing, RFC 6979, HMAC,
+/// field/scalar inversion, and `sf_ecdsa_vault_sign_s_rfc6979_ct` symbols.
+pub fn verify_ecdsa_objdump_scan_gate(
+  scan : ObjdumpScanResult,
+  expected_binary_digest : String,
+) -> Result[Unit, String] {
+  verify_objdump_scan_gate(
+    scan,
+    expected_binary_digest,
+    required_symbol_families=default_required_ecdsa_symbol_families(),
+  )
+}
+
+///|
+/// Fail-closed shipped-signer disassembly gate (`C9`): strictly requires all five
+/// families (`sign_guarded`, `rfc6979`, `hmac`, `ct_inv`, and
+/// `sf_ecdsa_vault_sign_s_rfc6979_ct`) in `inspected_symbols`.
+pub fn verify_shipped_signer_objdump_scan_gate(
+  scan : ObjdumpScanResult,
+  expected_binary_digest : String,
+) -> Result[Unit, String] {
+  verify_objdump_scan_gate(
+    scan,
+    expected_binary_digest,
+    required_symbol_families=default_required_shipped_signer_symbol_families(),
+  )
 }

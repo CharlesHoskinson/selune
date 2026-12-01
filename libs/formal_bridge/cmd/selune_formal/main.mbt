@@ -1,32 +1,98 @@
 ///|
 /// Native CLI (`selune_formal`) for `hoskinson/formal_bridge`.
 /// Commands:
-///   selune_formal probe [--json]
-///   selune_formal dogfood [--out PATH] [--repo-root DIR]
-///   selune_formal verify [--manifest PATH] [--replay] [--repo-root DIR] <receipt.json>
+///   selune_formal probe [--json] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
+///   selune_formal dogfood [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
+///   selune_formal verify --manifest PATH [--replay] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH] <receipt.json>
 ///   selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]
 
 ///|
 fn print_usage() -> Unit {
   @fb.write_stderr_line("Usage:")
-  @fb.write_stderr_line("  selune_formal probe [--json]")
-  @fb.write_stderr_line("  selune_formal dogfood [--out PATH] [--repo-root DIR]")
-  @fb.write_stderr_line("  selune_formal verify --manifest PATH [--replay] [--repo-root DIR] <receipt.json>")
-  @fb.write_stderr_line("  selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]")
+  @fb.write_stderr_line(
+    "  selune_formal probe [--json] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal dogfood [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal verify --manifest PATH [--replay] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN] <receipt.json>",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]",
+  )
+}
+
+///|
+/// Parse common tool/work-dir override flags at `args[idx]`, returning `(consumed, updated_paths)`
+/// or `Err(msg)` if a flag is missing its value. Returns `Ok((0, paths))` if `args[idx]` is not a tool flag.
+fn try_parse_tool_flag(
+  args : Array[String],
+  idx : Int,
+  paths : @fb.ToolPaths,
+) -> Result[(Int, @fb.ToolPaths), String] {
+  let flag = args[idx]
+  if flag == "--work-dir" {
+    if idx + 1 >= args.length() {
+      return Err("missing DIR after --work-dir")
+    }
+    Ok((2, { ..paths, work_dir: args[idx + 1] }))
+  } else if flag == "--lean-bin" {
+    if idx + 1 >= args.length() {
+      return Err("missing PATH after --lean-bin")
+    }
+    Ok((2, { ..paths, lean_bin: args[idx + 1] }))
+  } else if flag == "--cbmc-bin" {
+    if idx + 1 >= args.length() {
+      return Err("missing PATH after --cbmc-bin")
+    }
+    Ok((2, { ..paths, cbmc_bin: args[idx + 1] }))
+  } else if flag == "--clang-bin" {
+    if idx + 1 >= args.length() {
+      return Err("missing PATH after --clang-bin")
+    }
+    Ok((2, { ..paths, clang_bin: args[idx + 1] }))
+  } else if flag == "--z3-bin" {
+    if idx + 1 >= args.length() {
+      return Err("missing PATH after --z3-bin")
+    }
+    Ok((2, { ..paths, z3_bin: args[idx + 1] }))
+  } else if flag == "--cvc5-bin" {
+    if idx + 1 >= args.length() {
+      return Err("missing PATH after --cvc5-bin")
+    }
+    Ok((2, { ..paths, cvc5_bin: args[idx + 1] }))
+  } else {
+    Ok((0, paths))
+  }
 }
 
 ///|
 fn cmd_probe(args : Array[String]) -> Int {
   let mut as_json = false
-  for i = 2; i < args.length(); i = i + 1 {
+  let mut paths = @fb.default_tool_paths_host()
+  let mut i = 2
+  while i < args.length() {
     if args[i] == "--json" {
       as_json = true
+      i = i + 1
     } else {
-      @fb.write_stderr_line("unknown option for probe: \{args[i]}")
-      return 2
+      match try_parse_tool_flag(args, i, paths) {
+        Err(msg) => {
+          @fb.write_stderr_line(msg)
+          return 2
+        }
+        Ok((consumed, next_paths)) =>
+          if consumed > 0 {
+            paths = next_paths
+            i = i + consumed
+          } else {
+            @fb.write_stderr_line("unknown option for probe: \{args[i]}")
+            return 2
+          }
+      }
     }
   }
-  let paths = @fb.ToolPaths::default()
   let probes = @fb.probe_all_host_tools(paths)
   let ts = @fb.current_utc_timestamp_iso8601()
   if as_json {
@@ -55,6 +121,8 @@ fn default_manifest_full_path(repo_root : String) -> String {
 fn cmd_dogfood(args : Array[String]) -> Int {
   let mut out_path = ""
   let mut repo_root = ""
+  let mut paths = @fb.default_tool_paths_host()
+  let mut work_dir_explicit = false
   let mut i = 2
   while i < args.length() {
     if args[i] == "--out" {
@@ -72,8 +140,23 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       repo_root = args[i + 1]
       i = i + 2
     } else {
-      @fb.write_stderr_line("unknown option for dogfood: \{args[i]}")
-      return 2
+      if args[i] == "--work-dir" {
+        work_dir_explicit = true
+      }
+      match try_parse_tool_flag(args, i, paths) {
+        Err(msg) => {
+          @fb.write_stderr_line(msg)
+          return 2
+        }
+        Ok((consumed, next_paths)) =>
+          if consumed > 0 {
+            paths = next_paths
+            i = i + consumed
+          } else {
+            @fb.write_stderr_line("unknown option for dogfood: \{args[i]}")
+            return 2
+          }
+      }
     }
   }
   let resolved_root = if repo_root.length() > 0 {
@@ -87,11 +170,12 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       }
     }
   }
-  let paths : @fb.ToolPaths = {
-    ..@fb.ToolPaths::default(),
-    work_dir: @fb.ToolPaths::default().work_dir + "-dogfood",
+  let eff_paths : @fb.ToolPaths = if work_dir_explicit {
+    paths
+  } else {
+    { ..paths, work_dir: @fb.default_work_dir("selune-formal-work") }
   }
-  let bundle = @fb.run_silverfire_dogfood_bundle(paths, resolved_root)
+  let bundle = @fb.run_silverfire_dogfood_bundle(eff_paths, resolved_root)
   let json = bundle.to_canonical_json()
   let def_manifest = default_manifest_full_path(resolved_root)
   let verify_res = if @fb.file_exists_host(def_manifest) {
@@ -119,7 +203,7 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       if out_path.length() > 0 {
         let digest = @fb.sha256_utf8_hex(json)
         println(
-          "OK wrote \{out_path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified}",
+          "OK wrote \{out_path} sha256=\{digest} all_gates_passed=\{summary.all_gates_passed} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified}",
         )
       }
       0
@@ -137,6 +221,8 @@ fn cmd_verify(args : Array[String]) -> Int {
   let mut manifest_path = ""
   let mut repo_root = ""
   let mut do_replay = false
+  let mut paths = @fb.default_tool_paths_host()
+  let mut work_dir_explicit = false
   let mut i = 2
   while i < args.length() {
     if args[i] == "--manifest" {
@@ -156,12 +242,27 @@ fn cmd_verify(args : Array[String]) -> Int {
     } else if args[i] == "--replay" {
       do_replay = true
       i = i + 1
-    } else if path.length() == 0 {
-      path = args[i]
-      i = i + 1
     } else {
-      @fb.write_stderr_line("unexpected argument for verify: \{args[i]}")
-      return 2
+      if args[i] == "--work-dir" {
+        work_dir_explicit = true
+      }
+      match try_parse_tool_flag(args, i, paths) {
+        Err(msg) => {
+          @fb.write_stderr_line(msg)
+          return 2
+        }
+        Ok((consumed, next_paths)) =>
+          if consumed > 0 {
+            paths = next_paths
+            i = i + consumed
+          } else if path.length() == 0 && !args[i].has_prefix("-") {
+            path = args[i]
+            i = i + 1
+          } else {
+            @fb.write_stderr_line("unexpected argument for verify: \{args[i]}")
+            return 2
+          }
+      }
     }
   }
   if path.length() == 0 {
@@ -199,10 +300,25 @@ fn cmd_verify(args : Array[String]) -> Int {
       return 1
     }
   }
+  let manifest_disk_sha = match @fb.sha256_file_host(manifest_path) {
+    Ok(h) => h
+    Err(e) => {
+      @fb.write_stderr_line("REJECTED \{path}: failed to hash manifest \{manifest_path}: \{e}")
+      return 1
+    }
+  }
+  match @fb.verify_receipt_manifest_sha256(content, manifest_disk_sha) {
+    Ok(_) => ()
+    Err(e) => {
+      @fb.write_stderr_line("REJECTED \{path}: \{e}")
+      return 1
+    }
+  }
   let verify_res = if do_replay {
-    let replay_paths : @fb.ToolPaths = {
-      ..@fb.ToolPaths::default(),
-      work_dir: @fb.ToolPaths::default().work_dir + "-replay",
+    let replay_paths : @fb.ToolPaths = if work_dir_explicit {
+      paths
+    } else {
+      { ..paths, work_dir: @fb.default_work_dir("selune-formal-work") }
     }
     @fb.verify_and_replay_bundle(content, manifest, resolved_root, replay_paths)
   } else {
@@ -213,7 +329,7 @@ fn cmd_verify(args : Array[String]) -> Int {
     Ok(summary) => {
       let digest = @fb.sha256_utf8_hex(content)
       println(
-        "VERIFIED \{path} sha256=\{digest} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified} replayed=\{summary.replayed_obligations}",
+        "VERIFIED \{path} sha256=\{digest} all_gates_passed=\{summary.all_gates_passed} positive=\{summary.positive_proved}/\{summary.positive_total} (lean_L3=\{summary.lean_l3_proved}, llvm_ct_L2=\{summary.llvm_ct_l2_proved}) negative_refuted=\{summary.negative_refuted}/\{summary.negative_total} external_unavailable=\{summary.external_unavailable}/\{summary.external_total} disk_hashes_verified=\{summary.disk_hashes_verified} manifest_verified=\{summary.manifest_obligations_verified} production_sources_verified=\{summary.production_sources_verified} replayed=\{summary.replayed_obligations}",
       )
       0
     }

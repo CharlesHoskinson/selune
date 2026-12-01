@@ -16,11 +16,13 @@ pub struct BinaryAuditInput {
   source_digest : String
   binary_digest : String
   binary_sha256 : String
+  mbcrypto_c_sha256 : String
   target_binary_path : String
   source_files_hashed : Array[String]
   toolchain_version : String
   build_flags : Array[String]
   objdump_scan : @sfct.ObjdumpScanResult
+  require_shipped_signer_symbols : Bool
   pinned_cpu : Int
 }
 
@@ -199,10 +201,37 @@ pub fn build_and_validate_receipt(
     min_class_samples = pos_min_cls
   }
   let pos_t_milli = suite.positive_control.stats.abs_t_milli_floor
+  let pos_vartime_outcome = classify_workload_outcome(
+    "positive_control",
+    suite.positive_control_vartime_inv.stats,
+    policy.max_allowed_abs_t_milli,
+    policy.min_positive_control_t_milli,
+    policy.min_samples,
+    step_ticks,
+    min_per_class=release_min_per_class,
+  )
+  let pos_vartime_min_cls = if suite.positive_control_vartime_inv.stats.n0 <
+    suite.positive_control_vartime_inv.stats.n1 {
+    suite.positive_control_vartime_inv.stats.n0
+  } else {
+    suite.positive_control_vartime_inv.stats.n1
+  }
+  if pos_vartime_min_cls < min_class_samples {
+    min_class_samples = pos_vartime_min_cls
+  }
+  let pos_vartime_t_milli = suite.positive_control_vartime_inv.stats.abs_t_milli_floor
+  let pos_vartime_detected = pos_vartime_outcome == @sfct.CtTimingOutcome::Pass &&
+    pos_vartime_min_cls >= release_min_per_class &&
+    pos_vartime_t_milli > policy.max_allowed_abs_t_milli &&
+    pos_vartime_t_milli >= policy.min_positive_control_t_milli
+
   let pos_detected = pos_outcome == @sfct.CtTimingOutcome::Pass &&
     pos_min_cls >= release_min_per_class &&
     pos_t_milli >= POSITIVE_CONTROL_MIN_T_MILLI &&
-    pos_t_milli >= policy.min_positive_control_t_milli
+    pos_t_milli >= policy.min_positive_control_t_milli &&
+    pos_vartime_detected
+
+  let mbcrypto_hash_ok = audit.mbcrypto_c_sha256.length() == 64
 
   let timing_passed = !suite.shipped_ct.is_empty() &&
     !any_shipped_failed_or_unknown &&
@@ -213,7 +242,17 @@ pub fn build_and_validate_receipt(
     pos_detected
 
   let (objdump_gate_passed, objdump_gate_error) = match
-    @sfct.verify_objdump_scan_gate(audit.objdump_scan, audit.binary_digest) {
+    (if audit.require_shipped_signer_symbols {
+      @sfct.verify_shipped_signer_objdump_scan_gate(
+        audit.objdump_scan,
+        audit.binary_digest,
+      )
+    } else {
+      @sfct.verify_ecdsa_objdump_scan_gate(
+        audit.objdump_scan,
+        audit.binary_digest,
+      )
+    }) {
     Ok(_) => (true, "")
     Err(msg) => (false, msg)
   }
@@ -234,7 +273,7 @@ pub fn build_and_validate_receipt(
     @core.EvidenceCheckStatus::Failed
   }
 
-  let all_passed = timing_passed && objdump_gate_passed
+  let all_passed = timing_passed && objdump_gate_passed && mbcrypto_hash_ok
 
   // Observed tuple built from live measured inputs (NEVER copied from `expected_tuple`).
   // Frozen v0.3.0 `crypto_types::CryptoSuite` binds `Sha256` wire tag while the
@@ -525,12 +564,48 @@ fn write_measurement_json(
 }
 
 ///|
+fn write_curve_nonce_dist_json(
+  buf : StringBuilder,
+  rep : CurveNonceDistReport,
+) -> Unit {
+  buf.write_string("    {\n")
+  buf.write_string("      \"curve\": ")
+  json_escape_into(buf, rep.curve)
+  buf.write_string(",\n      \"sample_count\": ")
+  buf.write_string(rep.sample_count.to_string())
+  buf.write_string(",\n      \"distinct_count\": ")
+  buf.write_string(rep.distinct_count.to_string())
+  buf.write_string(",\n      \"c_oracle_mismatches\": ")
+  buf.write_string(rep.c_oracle_mismatches.to_string())
+  buf.write_string(",\n      \"total_bits\": ")
+  buf.write_string(rep.total_bits.to_string())
+  buf.write_string(",\n      \"total_ones\": ")
+  buf.write_string(rep.total_ones.to_string())
+  buf.write_string(",\n      \"bit_balance_abs_z_display\": ")
+  json_escape_into(buf, format_milli_decimal(rep.bit_balance_abs_z_milli))
+  buf.write_string(",\n      \"msb_ones\": ")
+  buf.write_string(rep.msb_ones.to_string())
+  buf.write_string(",\n      \"msb_abs_z_display\": ")
+  json_escape_into(buf, format_milli_decimal(rep.msb_abs_z_milli))
+  buf.write_string(",\n      \"leading_zero_byte_count\": ")
+  buf.write_string(rep.leading_zero_byte_count.to_string())
+  buf.write_string(",\n      \"top_nibble_chi2_display\": ")
+  json_escape_into(buf, format_milli_decimal(rep.top_nibble_chi2_milli))
+  buf.write_string(",\n      \"all_nibble_chi2_display\": ")
+  json_escape_into(buf, format_milli_decimal(rep.all_nibble_chi2_milli))
+  buf.write_string(",\n      \"passed\": ")
+  buf.write_string(if rep.passed { "true" } else { "false" })
+  buf.write_string("\n    }")
+}
+
+///|
 /// Serialize the complete evaluated receipt and per-primitive measurements to JSON.
 pub fn render_receipt_json(
   hw : HardwareProbe,
   suite : WorkloadSuiteResults,
   audit : BinaryAuditInput,
   eval : EvaluatedCtReceipt,
+  nonce_dist? : NonceDistributionSuiteReport? = None,
 ) -> String {
   let r = eval.receipt
   let buf = StringBuilder(capacity=16384)
@@ -603,6 +678,8 @@ pub fn render_receipt_json(
   json_escape_into(buf, audit.target_binary_path)
   buf.write_string(",\n    \"target_binary_sha256\": ")
   json_escape_into(buf, audit.binary_sha256)
+  buf.write_string(",\n    \"mbcrypto_c_sha256\": ")
+  json_escape_into(buf, audit.mbcrypto_c_sha256)
   buf.write_string(",\n    \"canonical_tuple_bytes_len\": ")
   buf.write_string(tuple_bytes.length().to_string())
   buf.write_string("\n  },\n")
@@ -619,6 +696,8 @@ pub fn render_receipt_json(
   json_escape_into(buf, r.tuple.binary_digest)
   buf.write_string(",\n    \"binary_sha256\": ")
   json_escape_into(buf, audit.binary_sha256)
+  buf.write_string(",\n    \"mbcrypto_c_sha256\": ")
+  json_escape_into(buf, audit.mbcrypto_c_sha256)
   buf.write_string(",\n    \"canonical_source_file_count\": ")
   buf.write_string(audit.source_files_hashed.length().to_string())
   buf.write_string(",\n    \"canonical_source_files\": ")
@@ -752,6 +831,7 @@ pub fn render_receipt_json(
   }
   all_measurements.push(suite.clean_baseline)
   all_measurements.push(suite.positive_control)
+  all_measurements.push(suite.positive_control_vartime_inv)
   for i = 0; i < all_measurements.length(); i = i + 1 {
     write_measurement_json(
       buf,
@@ -766,6 +846,21 @@ pub fn render_receipt_json(
     buf.write_char('\n')
   }
   buf.write_string("  ],\n")
+
+  // Nonce distribution statistical check (CAG-16 / C9 HNP/Minerva guard)
+  match nonce_dist {
+    Some(nd) => {
+      buf.write_string("  \"nonce_distribution_check\": {\n")
+      buf.write_string("    \"passed\": ")
+      buf.write_string(if nd.passed { "true" } else { "false" })
+      buf.write_string(",\n    \"curves\": [\n")
+      write_curve_nonce_dist_json(buf, nd.secp256k1)
+      buf.write_string(",\n")
+      write_curve_nonce_dist_json(buf, nd.p256)
+      buf.write_string("\n    ]\n  },\n")
+    }
+    None => ()
+  }
 
   // Honest tool limitations
   buf.write_string("  \"tool_limitations\": ")

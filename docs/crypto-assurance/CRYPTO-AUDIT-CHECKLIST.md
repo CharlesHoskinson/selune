@@ -9,10 +9,13 @@
 
 ## 1. Hard-Gate Enforcement Rules & Evidence Lattice
 
-- **Total Gates:** `36` across `8` assurance domains (`33` `HardBlock`, `3` `Required`).
+- **Total Gates:** `36` across `8` assurance domains (`33` `HardBlock`, `3` `Required`), paired with Stage 4 structural gates (five-bone algebraic skeleton, diagram review, and Warden guards) and a tree-bound `bounded-audit` episode receipt.
 - **HardBlock Rule:** Any single failing or unverified `HardBlock` gate halts release unconditionally. No prose rationale can waive a deterministic `proof`, `model_check`, `disassembly`, `measurement`, or `test` gate.
-- **Non-Upgradable Evidence Lattice:** Evidence tiers (`proof` > `model_check` > `disassembly` > `measurement` > `test` > `inspection`) are strictly non-upgradable: unit/Wycheproof tests never upgrade to formal proofs, statistical timing measurements (`dudect`) never erase microarchitectural trust boundaries (`A4`), and post-sign `self_verify` never erases the constant-nonce boundary (`A5`).
+- **Non-Upgradable Evidence Lattice (`L0`–`L3`):** Evidence ranks (`L3` kernel-audited proof > `L2` implementation deductive / binary exhaustive > `L1` bounded formal > `L0` empirical tests and measurements) and verification methods (`proof` > `model_check` > `disassembly` > `measurement` > `test` > `inspection`) are strictly non-upgradable: unit/Wycheproof tests (`L0`) never upgrade to formal proofs (`L2`/`L3`), statistical timing measurements (`dudect`, `L0`) never erase microarchitectural trust boundaries (`A4`), native `bv_decide` refutations stay native/negative-control only (never L3), and post-sign `self_verify` never erases the constant-nonce boundary (`A5`).
+- **Evidence Split & Receipt Presence:** Every gate in `crypto-hard-gate-checklist.json` separates `implementation_paths` (source, model, test, and proof files) from `receipt_paths` (non-empty machine-generated receipt, manifest, or corpus JSON files present on disk for every `HardBlock` gate) and declares an explicit `lattice_floor` (`L0`, `L1`, `L2`, or `L3`).
+- **Bounded-Audit Terminal Episode Receipt:** Before tagging a cryptographic release, a `T3` `bounded-audit` episode (`docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md`) MUST emit a tree-bound terminal receipt recording `AuditTerminationDecision::Accepted(deferred_ids)` with strictly disjoint `author_families`, `auditor_families`, and `arbiter_family` (when arbitration fires), zero unresolved `HardBlock` findings, and matching `git_tree` across every cited gate receipt.
 - **Adversarial Audit Mandate:** Independent multi-family auditors MUST execute the concrete **Audit Attack Prompts** under every `CAG-xx` gate against Silverfire's real source tree, binaries, proofs, and receipts — attempting to synthesize concrete counterexamples, mutants, crashes, disassembly violations, or timing leaks.
+- **Adversary Interface Threat Model:** Every untrusted boundary wire (multicore worker processes, custody journal filesystem, FFI caller and shared arena, browser/TS verifier host, and ideal functionality `F_SIG` trace refinement) is enumerated with its concrete defence, killed mutant ID, or MARS assumption row in [`THREAT-MODEL-INTERFACES.md`](THREAT-MODEL-INTERFACES.md).
 
 ### Explicit Cryptographic Trust Boundaries (`A1`–`A5`)
 
@@ -326,8 +329,9 @@ Strict canonical parsing, encoding, and non-malleability across ASN.1 DER (BIP-6
 #### `CAG-11` — Project Wycheproof v1 Full Corpus Adjudication
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L0`
 - **Verification Method:** `test` (secondary: `inspection`)
-- **Requirement:** All applicable C2SP/Google Project Wycheproof ECDSA v1 test suites (secp256k1 and P-256, ASN.1 DER and IEEE P1363) MUST execute automatically in CI with 0 unexpected failures, explicit documented adjudication of every `acceptable` vector per CRYPTO-Q5, and zero unlogged vector skips.
+- **Requirement:** All applicable C2SP/Google Project Wycheproof ECDSA v1 test suites (secp256k1 and P-256, ASN.1 DER and IEEE P1363) MUST execute automatically in CI with 0 unexpected failures, explicit documented adjudication of every `acceptable` vector per CRYPTO-Q5, and zero unlogged vector skips. For every profile with typed failure semantics (including `Secp256k1Cip49`), tests MUST assert the exact outcome class (`MalformedInputError` vs `InvalidSignature`) on every invalid vector rather than scoring mere accept/reject booleans.
 - **Primary Sources:**
   - `https://github.com/C2SP/wycheproof/blob/main/README.md`
   - `https://github.com/C2SP/wycheproof/blob/main/doc/ecdsa.md`
@@ -523,8 +527,9 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
 #### `CAG-20` — Statistical Timing Verification (dudect |t| < 4.5) Idle & Under 16-Worker Saturation
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L0`
 - **Verification Method:** `measurement` (secondary: `test`)
-- **Requirement:** Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10.
+- **Requirement:** Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10. `ConstantTimeGatePolicy` MUST enforce three mandatory preconditions before admitting any receipt: (1) a verified timer-resolution floor showing counter granularity resolves the timed operation without quantization collapse, (2) a post-crop per-class sample floor of `>= 100` samples per class after every percentile crop, and (3) explicit zero-variance handling that fails closed rather than reporting `t = 0` as a pass.
 - **Primary Sources:**
   - `https://github.com/oreparaz/dudect/blob/master/README.md`
   - `https://github.com/oreparaz/dudect/blob/master/src/dudect.h`
@@ -656,8 +661,9 @@ Process-level isolation for multicore batch verification via `posix_spawn` + `ex
 #### `CAG-26` — Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit)
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L2`
 - **Verification Method:** `disassembly` (secondary: `inspection`, `test`)
-- **Requirement:** Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`.
+- **Requirement:** Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`. The audit receipt MUST record the explicit inspected symbol list (not merely a zero hit count) AND the exact SHA-256 digest of the audited shipped `selune_mcw` worker binary.
 - **Primary Sources:**
   - `https://man7.org/linux/man-pages/man2/madvise.2.html`
   - `https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md`
@@ -809,8 +815,9 @@ End-to-end mechanical traceability tying `moon prove` dual-prelude contracts, Le
 #### `CAG-33` — moon prove Dual-Prelude Machine-Checked Contracts
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L2`
 - **Verification Method:** `proof` (secondary: `inspection`)
-- **Requirement:** Every low-level arithmetic, carry-bound, low-S selection, DER cursor-guard, CT table-lookup bound, and retry-fence contract in `proofs/crypto/` MUST pass `moon prove` cleanly under dual-prelude verification, producing fresh receipt JSON pinned to the exact source tree with zero unproved obligations or bypassed preconditions.
+- **Requirement:** Every low-level arithmetic, carry-bound, low-S selection, DER cursor-guard, CT table-lookup bound, and retry-fence contract MUST pass `./bin/selune prove` cleanly under BOTH `default` and `--machine-int` preludes with a pinned solver configuration (`toolchain.lock` via `--why3-config`), producing fresh receipt JSON pinned to the exact source tree with zero unproved obligations or bypassed preconditions. Contracts MUST sit directly on imported production symbols (`libs/crypto_proof_kernels/`) OR carry a generated-mirror content-digest diff plus a differential refinement receipt binding every mirrored kernel in `proofs/crypto/` to its exact shipped production symbol.
 - **Primary Sources:**
   - `https://github.com/hacl-star/hacl-star/blob/main/README.md`
   - `https://github.com/mit-plv/fiat-crypto/blob/master/README.md`
@@ -821,17 +828,20 @@ End-to-end mechanical traceability tying `moon prove` dual-prelude contracts, Le
   - `proofs/crypto/crypto_kernels_wbtest.mbt`
   - `openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json`
   - `openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json`
+  - `openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.policy.json`
+  - `openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json`
   - `specs/crypto/proof_receipts.json`
 - **Adversarial Audit Attack Prompts:**
-  1. Compare every proved kernel function in `proofs/crypto/ecdsa_kernels.mbt` line-by-line against the actual production implementation in `libs/crypto_field/`, `libs/crypto_codec/`, `libs/crypto_curve/`, and `libs/crypto_ecdsa/` to detect model-code drift (e.g., proving a simplified stub while production code diverges).
-  2. Check `proofs-crypto.default.proof-receipt.json` hashes against current source files and inspect every `where { ... }` precondition for vacuous contradictions (e.g., unsatisfiable `requires` clauses).
+  1. Verify that production code imports `libs/crypto_proof_kernels/` directly for every kernel supported by `moonc prove`, and for any remaining mirror kernel in `proofs/crypto/`, check its generated-mirror content-digest diff and differential refinement receipt against `libs/crypto_field/`, `libs/crypto_codec/`, `libs/crypto_curve/`, and `libs/crypto_ecdsa/`.
+  2. Check both `proofs-crypto.default.proof-receipt.json` and `proofs-crypto.machine-int.proof-receipt.json` hashes and pinned solver versions against current source files and inspect every `where { ... }` precondition for vacuous contradictions (e.g., unsatisfiable `requires` clauses).
 
 <a id="cag-34"></a>
 #### `CAG-34` — Lean 4 Zero-sorry Algebraic Soundness & Witness/Drop Non-Vacuity
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L3`
 - **Verification Method:** `proof` (secondary: `inspection`)
-- **Requirement:** `spec/ecdsa_algebra_proofs.lean` and `spec/ProofAudit.lean` MUST compile with `lake build` producing ZERO `sorry`, ZERO custom/unsound axioms (only standard Lean core axioms via `#print axioms`), and explicit witness + hypothesis-drop counterexample theorems demonstrating every algebraic theorem is non-vacuous.
+- **Requirement:** `spec/ecdsa_algebra_proofs.lean`, `spec/silverfire_field_bv_proofs.lean`, and statement-bound `ProofAudit` (`spec/ProofAudit.lean` and standalone `spec/EcdsaProofAudit.lean`) MUST compile with `lake build` producing ZERO `sorry`, ZERO custom or native trust axioms (only standard Lean core axioms `propext`, `Classical.choice`, `Quot.sound` via `#print axioms`; `bv_decide` is permitted only in native/negative-control files, never in L3 positive proofs), and explicit witness plus hypothesis-drop counterexample theorems demonstrating every algebraic theorem is non-vacuous. Main theorems MUST be instantiated at the real primes (`p_secp256k1`, `p_256`, and curve orders `n`) or proved generically over a field structure whose concrete instances for `secp256k1` and `P-256` are constructed in Lean, AND each audited theorem MUST name the production symbol it models (with correspondence recorded in a MARS fidelity record and statement-bound type equality verified by `ProofAudit`).
 - **Primary Sources:**
   - `https://github.com/mit-plv/fiat-crypto/blob/master/README.md`
   - `https://safecurves.cr.yp.to/complete.html`
@@ -842,15 +852,16 @@ End-to-end mechanical traceability tying `moon prove` dual-prelude contracts, Le
   - `spec/verify_lean.sh`
   - `spec/receipts/lean-build-receipt.json`
 - **Adversarial Audit Attack Prompts:**
-  1. Run `spec/verify_lean.sh` and inspect `#print axioms` output in `spec/ProofAudit.lean` for EVERY exported theorem in `spec/ecdsa_algebra_proofs.lean`; reject any occurrence of `sorryAx`, custom `axiom`, `native_decide` on unverified code, or `Lean.ofReduceBool`.
-  2. Check every theorem hypothesis in `ecdsa_sign_verify_correct`, `ecdsa_malleability_equiv`, `strict_low_s_exclusive`, and projective completeness proofs against their witness and hypothesis-drop counterparts (`ecdsa_sign_verify_witness_n67`, `ecdsa_sign_verify_drop_s_ne_zero`, `ecdsa_sign_verify_drop_r_key_independence`) to verify zero vacuity.
+  1. Run `spec/verify_lean.sh` and inspect `#print axioms` and statement-bound type checks in `spec/ProofAudit.lean` for EVERY exported theorem in `spec/ecdsa_algebra_proofs.lean` and `spec/silverfire_field_bv_proofs.lean`; reject any occurrence of `sorryAx`, custom `axiom`, `native_decide` on unverified code, `Lean.ofReduceBool` / `Lean.trustCompiler`, or a theorem body weakened to `True := trivial`.
+  2. Check that main curve completeness and primality theorems instantiate real `secp256k1` and `P-256` primes (not only toy `ZMod 67`/`ZMod 79`), name their modeled production symbols, and pair every hypothesis with concrete witness and hypothesis-drop counterparts to verify zero vacuity.
 
 <a id="cag-35"></a>
 #### `CAG-35` — Quint Model Checking & 100% Killed Single-Fault Mutants
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L1`
 - **Verification Method:** `model_check` (secondary: `inspection`)
-- **Requirement:** Both Quint protocol models (`models/quint/ecdsa_custody.qnt` and `models/quint/silverfire_multicore.qnt`) MUST pass all safety invariants with zero violations on the clean model AND kill 100% of single-fault mutants (`m1..m10` for custody; `MTM1..MTM6` for multicore) under Quint simulation / Apalache model checking.
+- **Requirement:** Every Quint protocol model (`models/quint/ecdsa_custody.qnt`, `models/quint/silverfire_multicore.qnt`, and ideal functionality `models/quint/custody_ideal.qnt`) MUST explicitly enumerate the production state it abstracts and its abstraction soundness argument, pass all safety invariants with zero violations on the clean model, AND kill 100% of single-fault mutants (including every production custody or multicore defect discovered in security audits) under Quint simulation / Apalache model checking. Each mutant MUST run under its own per-mutant `main` module, and a kill counts ONLY on exit code `1` with a `[violation]` line naming the expected invariant (any `error: [QNT` diagnostic classifies as `tool-error`, never a kill).
 - **Primary Sources:**
   - `https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf`
   - `https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md`
@@ -861,16 +872,18 @@ End-to-end mechanical traceability tying `moon prove` dual-prelude contracts, Le
   - `models/quint/ecdsa_custody_mutants/`
   - `models/quint/silverfire_multicore.qnt`
   - `openspec/changes/selune-ecdsa/obligations.mars`
+  - `openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json`
 - **Adversarial Audit Attack Prompts:**
-  1. Check every mutant in `models/quint/ecdsa_custody_mutants/m1..m10` and `MTM1..MTM6` in `silverfire_multicore.qnt` to confirm each mutant fails on a REAL safety invariant (not a syntax error or trivial guard deadlock) and that each modeled transition faithfully corresponds to actual MoonBit code in `libs/crypto_custody/`, `libs/crypto_ecdsa/sign.mbt`, and `libs/silverfire_mt/`.
-  2. Design an 11th custody mutant (e.g., concurrent key-rotation epoch wrap or partial journal truncation) and a 7th multicore mutant (e.g., duplicate slot response before worker crash) and verify whether existing invariants catch them.
+  1. Check every mutant in `models/quint/ecdsa_custody_mutants/` and every multicore mutant (`MTM1..MTM8`) to confirm each runs via its own per-mutant `main` module and exits `1` with a `[violation]` line on a REAL safety invariant (not a `[QNT` parse/type error or deadlock), and verify every custody/multicore defect discovered in audit has a corresponding killed mutant.
+  2. Verify each model explicitly lists the production state it abstracts (`libs/crypto_custody/`, `libs/crypto_ecdsa/sign.mbt`, `libs/silverfire_mt/`) and test whether removing a production guard (such as stored-`Q` verification, directory `fsync`, or parent re-verification of worker verdicts) yields a concrete counterexample.
 
 <a id="cag-36"></a>
 #### `CAG-36` — MARS 1.0 code_pin Integrity & Non-Upgradable Evidence Lattice (A1-A5)
 
 - **Severity:** `HardBlock`
+- **Lattice Floor:** `L3`
 - **Verification Method:** `inspection` (secondary: `proof`, `test`)
-- **Requirement:** `openspec/changes/selune-ecdsa/obligations.mars` MUST pass `mars1` with 0 errors and 0 warnings, bind every implementation obligation via fresh SHA-256 `code_pin`s to the exact shipped files, and enforce a strictly non-upgradable evidence lattice (`A1`–`A5` assumptions never downgraded to proved theorems; empirical tests/measurements never misrepresented as formal proofs).
+- **Requirement:** `openspec/changes/selune-ecdsa/obligations.mars` (and sibling `openspec/changes/selune-v030/verification/multicore/obligations.mars`) MUST pass `mars1 check --fresh` and `mars1 audit` with 0 errors and 0 warnings, bind every implementation obligation via declaration-aware live SHA-256 `code_pin`s (matching real code declarations, never comments, and bound to cited receipt source digests), and enforce a strictly non-upgradable `L0`–`L3` evidence lattice (`A1`–`A5` assumptions never downgraded to proved theorems; empirical tests/measurements never misrepresented as formal proofs). As a status-based release criterion, EVERY `HardBlock` gate (`CAG-01`..`CAG-36`) MUST map to at least one MARS row whose computed closure rank (`L0`/`L1`/`L2`/`L3`) meets or exceeds that gate's `lattice_floor`; a ledger consisting of `open` drafts fails `CAG-36`.
 - **Primary Sources:**
   - `https://github.com/hacl-star/hacl-star/blob/main/doc/Overview.rst`
   - `https://appsec.guide/docs/crypto/constant_time_tool/`
@@ -883,12 +896,23 @@ End-to-end mechanical traceability tying `moon prove` dual-prelude contracts, Le
   - `specs/crypto/proof_receipts.json`
   - `spec/SELUNE.mars`
 - **Adversarial Audit Attack Prompts:**
-  1. Run `mars1` on `openspec/changes/selune-ecdsa/obligations.mars` and verify 0 `MARS-E0xx` errors and 0 `MARS-W0xx` warnings; modify 1 byte of a pinned crypto file temporarily (or verify SHA-256 independently) to prove `code_pin` catches stale bindings.
-  2. Audit every row in `obligations.mars` and `qa-3roles.md` for evidence-lattice inflation: reject any claim that upgrades `test` -> `proof`, `measurement` -> `proof`, or hides `A1`–`A5` trust boundaries (especially `A4` hardware DIT/DOITM and `A5` constant-k self-verify limit).
+  1. Run `mars1 check --fresh` and `mars1 status --fresh --audit --json` on `openspec/changes/selune-ecdsa/obligations.mars`; verify 0 `MARS-E0xx` errors and 0 `MARS-W0xx` warnings, confirm EVERY `HardBlock` gate maps to a row whose computed closure meets or exceeds its `lattice_floor`, and verify a 1-byte edit or comment-only `code_pin` symbol triggers a diagnostic.
+  2. Audit every row in `obligations.mars` and `qa-3roles.md` for evidence-lattice inflation: reject any claim that upgrades `L0` -> `L1`/`L2`/`L3`, accepts unverified `open` drafts as satisfying `CAG-36`, or hides `A1`–`A5` trust boundaries (especially `A4` hardware DIT/DOITM and `A5` constant-k self-verify limit).
 
 ---
 
-## 5. Mechanical Verification Commands
+## 5. Stage 4 Structural Gates & Bounded-Audit Episode Receipt
+
+Alongside `CAG-01`..`CAG-36`, every cryptographic release satisfies three Stage 4 structural gates and one terminal `bounded-audit` episode receipt (mirrored in `crypto-hard-gate-checklist.json` under `stage_4_structural_gates` and `bounded_audit_episode_requirement`):
+
+1. **Five-Bone Algebraic Skeleton Gate (`docs/ALGEBRAIC-CRYPTO-SKELETON.md`):** Execute automated vector checks covering all five bones (`Fp != Fn` domain separation, affine equalizer plus projective RCB commuting square paired with shipped order-13 subgroup tests distinct from the toy `E(F_79)` BigInt oracle, fail-closed `struct`/`enum` verification outcomes, split low-S quotient section `q o j = id_Q`, and substructural linear nonce rails treated honestly as a typed architecture check, not a security proof).
+2. **Classical Diagram & Exposition Gate (`docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md` + diagram lints):** Confirm every universal diagram names exact hypotheses, exact `(beta)`/`(eta)`/`(Eq)`/`(Univ)` law tags, exact repo types versus schematic shorthand, and zero cropped labels across desktop (`960px`) and narrow (`420px`) renders.
+3. **Permanent Warden Cryptographic Guards (`WD-CAG-001`..`WD-CAG-005`, `WD-RCPT-001`, `WD-ABI-001`):** Verify `./bin/selune warden gate` reports 36/36 intact `CAG-01`..`CAG-36` gates, zero public raw-`FixedArray` / unchecked `.unsafe_get`/`.unsafe_set` crypto API leaks (`WD-CAG-004`), all cited checklist receipt paths present on disk as non-empty JSON (`WD-CAG-005`), zero broken receipts (`WD-RCPT-001`), and 6-surface Silverfire ABI parity (`WD-ABI-001`).
+4. **Bounded-Audit Terminal Episode Receipt (`docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md`):** Record a tree-bound `T3` audit-episode receipt exhibiting `AuditTerminationDecision::Accepted(deferred_ids)`, strictly disjoint `author_families`, `auditor_families`, and `arbiter_family` (when external arbitration triggers), zero open `HardBlock` findings, and `git_tree` matching every cited gate receipt.
+
+---
+
+## 6. Mechanical Verification Commands
 
 Run from `/home/hoskinson/moonbit-agentic-platform`:
 
@@ -896,9 +920,21 @@ Run from `/home/hoskinson/moonbit-agentic-platform`:
 # 1. Verify primary-source archive integrity
 (cd docs/crypto-assurance/sources && sha256sum -c MANIFEST.sha256)
 
-# 2. Validate machine-readable checklist schema & gate count
-jq -e '.gates | length == 36' docs/crypto-assurance/crypto-hard-gate-checklist.json
+# 2. Validate machine-readable checklist schema, 36 gates, lattice_floor, and non-empty HardBlock receipt_paths
+jq -e '
+  (.gates | length) == 36
+  and (.domains | length) == 8
+  and ([.gates[] | select(.severity == "HardBlock" and ((.receipt_paths // []) | length) == 0)] | length) == 0
+  and ([.gates[] | select((.lattice_floor // "") | test("^L[0-3]$") | not)] | length) == 0
+  and (.stage_4_structural_gates.five_bone_gate.id == "S4-FIVE-BONE")
+  and (.bounded_audit_episode_requirement.required_decision == "Accepted")
+' docs/crypto-assurance/crypto-hard-gate-checklist.json
 
-# 3. Verify zero Python scripts inside docs/crypto-assurance
+# 3. Verify every listed receipt_paths file exists on disk and is valid non-empty JSON
+jq -r '.gates[].receipt_paths[]' docs/crypto-assurance/crypto-hard-gate-checklist.json | sort -u | while read -r p; do
+  test -s "$p" && jq -e 'type == "object" and (keys | length) > 0' "$p" >/dev/null
+done
+
+# 4. Verify zero Python scripts inside docs/crypto-assurance
 test "$(find docs/crypto-assurance -name '*.py' | wc -l)" -eq 0
 ```

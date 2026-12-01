@@ -111,7 +111,7 @@ fn decode_der_uint256_at(
   end : Int32,
   label : String,
 ) -> (Bytes, Int32) raise CodecError {
-  if pos + 2 > end {
+  if !@proof_kernels.der_header_bounds_ok(pos, end) {
     raise CodecError::invalid_encoding(
       pos,
       "truncated DER INTEGER header for ECDSA " + label,
@@ -124,20 +124,23 @@ fn decode_der_uint256_at(
     )
   }
   let int_len = der[pos + 1].to_int()
-  if int_len >= 0x80 {
-    raise CodecError::non_minimal_length(
-      pos + 1,
-      "ECDSA " + label + " DER INTEGER length must use short form (< 0x80)",
-    )
-  }
-  if int_len == 0 {
-    raise CodecError::invalid_encoding(
-      pos + 1,
-      "ECDSA " + label + " DER INTEGER length must be >= 1",
-    )
-  }
   let val_start = pos + 2
-  if int_len > end - val_start {
+  let (cursor_ok, next_pos) = @proof_kernels.der_uint256_advance_cursor(
+    int_len, val_start, end,
+  )
+  if !cursor_ok || !@proof_kernels.der_uint256_bounds_ok(int_len, val_start, end) {
+    if int_len >= 0x80 {
+      raise CodecError::non_minimal_length(
+        pos + 1,
+        "ECDSA " + label + " DER INTEGER length must use short form (< 0x80)",
+      )
+    }
+    if int_len <= 0 {
+      raise CodecError::invalid_encoding(
+        pos + 1,
+        "ECDSA " + label + " DER INTEGER length must be >= 1",
+      )
+    }
     raise CodecError::invalid_encoding(
       pos + 1,
       "truncated DER INTEGER payload for ECDSA " + label,
@@ -168,7 +171,6 @@ fn decode_der_uint256_at(
   } else {
     val_start
   }
-  let next_pos = val_start + int_len
   let unsigned_len = next_pos - unsigned_start
   if unsigned_len > ECDSA_SCALAR_BYTES {
     raise CodecError::invalid_encoding(

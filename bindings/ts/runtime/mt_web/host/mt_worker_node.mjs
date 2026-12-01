@@ -6,9 +6,12 @@
 
 import { parentPort, workerData } from "node:worker_threads";
 import {
+  HostToWorkerMsgType,
   MtOpKind,
-  asUint8Array,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   decodeChunkRequestFrame,
+  decodeHostToWorker,
   encodeChunkResponseFrame,
   loadMoonBitKernel,
   normalizeCustomVerdict,
@@ -80,79 +83,116 @@ parentPort.postMessage(
 let handledChunks = 0;
 
 parentPort.on("message", async (msg) => {
-  if (!msg || typeof msg !== "object") return;
-  if (msg.type === "DRAIN" || msg.type === "SHUTDOWN") {
-    parentPort.postMessage({ type: "DRAINED", workerId, generation: msg.generation ?? generation });
-    if (msg.type === "SHUTDOWN") {
-      parentPort.close();
-      process.exit(0);
-    }
+  let decoded;
+  try {
+    decoded = decodeHostToWorker(msg);
+  } catch (err) {
+    parentPort.postMessage({
+      type: WorkerToHostMsgType.ERROR,
+      workerId,
+      generation,
+      code: VERDICT_INVALID_ITEM,
+      message: String(err?.message ?? "malformed HostToWorker message"),
+    });
     return;
   }
-  if (msg.type !== "CHUNK_REQ") return;
 
-  const reqBytes = asUint8Array(msg.frame);
-  handledChunks += 1;
-
-  if (
-    faultHook &&
-    (faultHook.workerId === undefined || faultHook.workerId === workerId) &&
-    (faultHook.onChunk === undefined || faultHook.onChunk === handledChunks)
-  ) {
-    if (faultHook.mode === "exit") {
-      process.exit(faultHook.exitCode ?? 1);
+  switch (decoded.type) {
+    case HostToWorkerMsgType.DRAIN:
+    case HostToWorkerMsgType.SHUTDOWN: {
+      parentPort.postMessage({
+        type: WorkerToHostMsgType.DRAINED,
+        workerId,
+        generation: decoded.generation ?? generation,
+      });
+      if (decoded.type === HostToWorkerMsgType.SHUTDOWN) {
+        parentPort.close();
+        process.exit(0);
+      }
+      return;
     }
-    if (faultHook.mode === "throw") {
-      const msgText = faultHook.message ?? "synthetic worker fault";
-      setImmediate(() => {
-        throw new Error(msgText);
+    case HostToWorkerMsgType.INIT: {
+      parentPort.postMessage({
+        type: WorkerToHostMsgType.ERROR,
+        workerId,
+        generation,
+        code: VERDICT_INVALID_ITEM,
+        message: "unexpected INIT on Node worker_threads worker",
       });
       return;
     }
-    if (faultHook.mode === "hang") {
-      const delayMs = faultHook.delayMs ?? 60_000;
-      setTimeout(() => {}, delayMs);
+    case HostToWorkerMsgType.CHUNK_REQ: {
+      const reqBytes = decoded.frame;
+      handledChunks += 1;
+
+      if (
+        faultHook &&
+        (faultHook.workerId === undefined || faultHook.workerId === workerId) &&
+        (faultHook.onChunk === undefined || faultHook.onChunk === handledChunks)
+      ) {
+        if (faultHook.mode === "exit") {
+          process.exit(faultHook.exitCode ?? 1);
+        }
+        if (faultHook.mode === "throw") {
+          const msgText = faultHook.message ?? "synthetic worker fault";
+          setImmediate(() => {
+            throw new Error(msgText);
+          });
+          return;
+        }
+        if (faultHook.mode === "hang") {
+          const delayMs = faultHook.delayMs ?? 60_000;
+          setTimeout(() => {}, delayMs);
+          return;
+        }
+        if (faultHook.mode === "stale_prefix") {
+          const staleEpoch = decoded.epoch > 0n ? decoded.epoch - 1n : 0n;
+          const staleVerdicts = [{ slot: 0, code: 99, payload: new Uint8Array([0xde, 0xad]) }];
+          const staleBytes = encodeChunkResponseFrame(
+            staleEpoch,
+            MtOpKind.Sha256,
+            0,
+            staleVerdicts,
+          );
+          const staleBuf = toOwnedBuffer(staleBytes);
+          parentPort.postMessage(
+            {
+              type: WorkerToHostMsgType.CHUNK_RESP,
+              workerId,
+              generation,
+              epoch: staleEpoch,
+              frame: staleBuf,
+            },
+            [staleBuf],
+          );
+        }
+      }
+
+      let respBytes;
+      if (customVerifyFn) {
+        const req = decodeChunkRequestFrame(reqBytes);
+        const verdicts = new Array(req.items.length);
+        for (let i = 0; i < req.items.length; i++) {
+          const res = await customVerifyFn(req.opKind, req.items[i]);
+          verdicts[i] = normalizeCustomVerdict(req.startSlot + i, res);
+        }
+        respBytes = encodeChunkResponseFrame(req.epoch, req.opKind, req.startSlot, verdicts);
+      } else {
+        respBytes = kernel.executeChunkFrame(reqBytes);
+      }
+
+      const respBuf = toOwnedBuffer(respBytes);
+      parentPort.postMessage(
+        {
+          type: WorkerToHostMsgType.CHUNK_RESP,
+          workerId,
+          generation,
+          epoch: decoded.epoch,
+          frame: respBuf,
+        },
+        [respBuf],
+      );
       return;
     }
-    if (faultHook.mode === "stale_prefix") {
-      const staleEpoch = BigInt(msg.epoch) > 0n ? BigInt(msg.epoch) - 1n : 0n;
-      const staleVerdicts = [{ slot: 0, code: 99, payload: new Uint8Array([0xde, 0xad]) }];
-      const staleBytes = encodeChunkResponseFrame(
-        staleEpoch,
-        MtOpKind.Sha256,
-        0,
-        staleVerdicts,
-      );
-      const staleBuf = toOwnedBuffer(staleBytes);
-      parentPort.postMessage(
-        { type: "CHUNK_RESP", workerId, generation, epoch: staleEpoch, frame: staleBuf },
-        [staleBuf],
-      );
-    }
   }
-
-  let respBytes;
-  if (customVerifyFn) {
-    const req = decodeChunkRequestFrame(reqBytes);
-    const verdicts = new Array(req.items.length);
-    for (let i = 0; i < req.items.length; i++) {
-      const res = await customVerifyFn(req.opKind, req.items[i]);
-      verdicts[i] = normalizeCustomVerdict(req.startSlot + i, res);
-    }
-    respBytes = encodeChunkResponseFrame(req.epoch, req.opKind, req.startSlot, verdicts);
-  } else {
-    respBytes = kernel.executeChunkFrame(reqBytes);
-  }
-
-  const respBuf = toOwnedBuffer(respBytes);
-  parentPort.postMessage(
-    {
-      type: "CHUNK_RESP",
-      workerId,
-      generation,
-      epoch: msg.epoch,
-      frame: respBuf,
-    },
-    [respBuf],
-  );
 });

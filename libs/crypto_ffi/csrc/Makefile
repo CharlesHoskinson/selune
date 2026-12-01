@@ -1,10 +1,21 @@
 CC := clang
-CFLAGS_COMMON = -std=c11 -O2 -fPIC -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread
-CFLAGS_ASAN = -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread -fsanitize=address,undefined
+MBCRYPTO_C_SHA256 := $(shell sha256sum mbcrypto.c | awk '{print $$1}')
+STAMP_FLAGS = -DMBCRYPTO_SOURCE_SHA256=\"$(MBCRYPTO_C_SHA256)\" -DMBCRYPTO_STAMP_MODE=\"makefile\"
+CFLAGS_COMMON = -std=c11 -O2 -fPIC -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread $(STAMP_FLAGS)
+CFLAGS_ASAN = -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread -fsanitize=address,undefined $(STAMP_FLAGS)
 LDFLAGS = -pthread
 MOON_TARGET_DIR ?= _build
 
-.PHONY: all test asan clean
+.PHONY: all test asan stamp clean
+
+stamp:
+	@printf '/* Auto-stamped SHA-256 of libs/crypto_ffi/csrc/mbcrypto.c (B6.6).\n' > mbcrypto_build_stamp.h
+	@printf ' * Overridden automatically by -DMBCRYPTO_SOURCE_SHA256 when built via Makefile. */\n' >> mbcrypto_build_stamp.h
+	@printf '#ifndef MBCRYPTO_BUILD_STAMP_H\n#define MBCRYPTO_BUILD_STAMP_H\n\n' >> mbcrypto_build_stamp.h
+	@printf '#ifndef MBCRYPTO_SOURCE_SHA256\n#define MBCRYPTO_SOURCE_SHA256 "%s"\n#endif\n\n' "$(MBCRYPTO_C_SHA256)" >> mbcrypto_build_stamp.h
+	@printf '#ifndef MBCRYPTO_STAMP_MODE\n#define MBCRYPTO_STAMP_MODE "header"\n#endif\n\n' >> mbcrypto_build_stamp.h
+	@printf '#endif /* MBCRYPTO_BUILD_STAMP_H */\n' >> mbcrypto_build_stamp.h
+	@echo "Stamped mbcrypto_build_stamp.h: $(MBCRYPTO_C_SHA256)"
 
 all: libmbcrypto.a libmbcrypto.so
 

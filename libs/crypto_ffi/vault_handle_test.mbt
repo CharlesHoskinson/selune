@@ -1,0 +1,128 @@
+// Blackbox tests for curve- & generation-tagged opaque `VaultHandleSecp256k1`
+// and `VaultHandleP256` (`A7`, `D6`) plus `mbcrypto.c` build stamp (`B6.6`).
+
+///|
+fn vh_test_scalar(lsb : Byte) -> Bytes {
+  let arr = FixedArray::make(32, b'\x00')
+  arr[31] = lsb
+  Bytes::from_array(arr)
+}
+
+///|
+test "a7_d6: VaultHandleSecp256k1 lifecycle, sign, derive_k, read, wipe, stale rejection" {
+  let d = vh_test_scalar(b'\x07')
+  let r = vh_test_scalar(b'\x13')
+  let digest = Bytes::make(32, b'\x5a')
+
+  let ep_before = @agentic_crypto_ffi.global_gen_epoch()
+  let h1 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d)
+  let h2 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(vh_test_scalar(b'\x09'))
+  assert_true(h1.generation() > ep_before)
+  assert_true(h2.generation() > h1.generation())
+  assert_true(h1.is_live())
+  assert_true(h2.is_live())
+  assert_eq(@agentic_crypto_ffi.secret_arena_domain_active_count(@agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT), 2U)
+
+  // Constant-time RFC 6979 signing matches explicit derive_k + sign_scalar_ct
+  let res_oneshot = h1.sign_s_rfc6979_ct(r, digest)
+  assert_eq(res_oneshot.s_bytes.length(), 32)
+  let kh = h1.derive_rfc6979_k_strict(digest)
+  assert_true(kh.is_live())
+  assert_true(kh.generation() > h2.generation())
+  let res_split = h1.sign_scalar_ct(kh, r, digest)
+  assert_eq(res_split.s_bytes, res_oneshot.s_bytes)
+  assert_eq(res_split.was_high_s, res_oneshot.was_high_s)
+  kh.wipe_and_free()
+  assert_eq(kh.is_live(), false)
+
+  // Wipe and free retires the handle; subsequent sign / double-free fail closed
+  h1.wipe_and_free()
+  assert_eq(h1.is_live(), false)
+  let sign_after_wipe = try {
+    let _ = h1.sign_s_rfc6979_ct(r, digest)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(sign_after_wipe, @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE)
+  let double_free = try {
+    h1.wipe_and_free()
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(double_free, @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE)
+
+  h2.wipe_and_free()
+  assert_eq(@agentic_crypto_ffi.secret_arena_domain_active_count(@agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT), 0U)
+}
+
+///|
+test "a7_d6: VaultHandleP256 lifecycle and invalid scalar rejection" {
+  let d = vh_test_scalar(b'\x11')
+  let r = vh_test_scalar(b'\x29')
+  let digest = Bytes::make(32, b'\xa5')
+
+  let hp = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(d)
+  assert_true(hp.is_live())
+  assert_true(hp.generation() > 0UL)
+  let res = hp.sign_s_rfc6979_ct(r, digest)
+  assert_eq(res.s_bytes.length(), 32)
+  let kp = hp.derive_rfc6979_k_strict(digest)
+  let res2 = hp.sign_scalar_ct(kp, r, digest)
+  assert_eq(res2, res)
+  kp.wipe_and_free()
+  hp.wipe_and_free()
+  assert_eq(hp.is_live(), false)
+
+  // Reject zero scalar and scalar >= n on both curves
+  let zero32 = Bytes::make(32, b'\x00')
+  let max32 = Bytes::make(32, b'\xff')
+  let k1_zero = try {
+    let _ = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(zero32)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(k1_zero, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  let p256_max = try {
+    let _ = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(max32)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(p256_max, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  let short_err = try {
+    let _ = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(Bytes::make(31, b'\x01'))
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(short_err, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  assert_eq(@agentic_crypto_ffi.secret_arena_domain_active_count(@agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT), 0U)
+}
+
+///|
+test "b6_6: mbcrypto_c_source_sha256 and sf_mbcrypto_build_fingerprint verify live source" {
+  let sha = @agentic_crypto_ffi.mbcrypto_c_source_sha256()
+  let fp = @agentic_crypto_ffi.sf_mbcrypto_build_fingerprint()
+  assert_eq(sha.length(), 64)
+  assert_true(fp.has_prefix("mbcrypto-v1:abi=1:sha256="))
+  assert_true(fp.contains(sha))
+
+  // Verify live mbcrypto.c on disk matches compiled-in stamp
+  let verified = @agentic_crypto_ffi.verify_mbcrypto_source_sha256("csrc/mbcrypto.c")
+  assert_eq(verified, sha)
+
+  // Negative control: mismatched file on disk (mbcrypto.h != mbcrypto.c) fails closed
+  let mismatch_detail = try {
+    let _ = @agentic_crypto_ffi.verify_mbcrypto_source_sha256("csrc/mbcrypto.h")
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => {
+      assert_eq(code, @agentic_crypto_ffi.MBCRYPTO_ERR_INTERNAL)
+      detail
+    }
+  }
+  assert_eq(mismatch_detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH)
+}

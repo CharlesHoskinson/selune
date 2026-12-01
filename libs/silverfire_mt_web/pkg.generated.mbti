@@ -62,11 +62,15 @@ pub fn decode_error_frame(Bytes) -> Result[WorkerErrorFrame, MtBatchError]
 
 pub fn decode_header(Bytes) -> Result[SfmtHeader, MtBatchError]
 
+pub fn decode_host_to_worker_frame(Bytes) -> Result[HostToWorkerMsg, MtBatchError]
+
 pub fn decode_ready_frame(Bytes) -> Result[ReadyHandshake, MtBatchError]
 
 pub fn decode_shutdown_frame(Bytes) -> Result[UInt64, MtBatchError]
 
 pub fn decode_verify_triple_item(Bytes) -> Result[(Bytes, Bytes, Bytes), MtBatchError]
+
+pub fn decode_worker_to_host_frame(Bytes) -> Result[WorkerToHostMsg, MtBatchError]
 
 pub fn encode_batch_receipt_bytes(MtBatchReceipt) -> Result[Bytes, MtBatchError]
 
@@ -78,11 +82,15 @@ pub fn encode_error_frame(WorkerErrorFrame) -> Result[Bytes, MtBatchError]
 
 pub fn encode_header(SfmtHeader) -> Result[Bytes, MtBatchError]
 
+pub fn encode_host_to_worker_msg(HostToWorkerMsg) -> Result[Bytes, MtBatchError]
+
 pub fn encode_ready_frame(ReadyHandshake) -> Result[Bytes, MtBatchError]
 
 pub fn encode_shutdown_frame(UInt64) -> Bytes
 
 pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
+
+pub fn encode_worker_to_host_msg(WorkerToHostMsg) -> Result[Bytes, MtBatchError]
 
 pub fn execute_chunk_frame_binary(Bytes) -> Bytes
 
@@ -130,6 +138,20 @@ pub(all) struct ChunkResponse {
   start_slot : Int32
   verdicts : Array[MtSlotVerdict]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerMsg {
+  ChunkReq(ChunkRequest)
+  Shutdown(UInt64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerTag {
+  ChunkReq
+  Shutdown
+}
+pub fn HostToWorkerTag::from_wire_u16(UInt16) -> Self?
+pub fn HostToWorkerTag::to_wire_u16(Self) -> UInt16
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MtBatchConfig {
@@ -232,6 +254,22 @@ pub(all) struct WorkerErrorFrame {
   error_code : Int32
   message : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostMsg {
+  Ready(ReadyHandshake)
+  ChunkResp(ChunkResponse)
+  Error(WorkerErrorFrame)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostTag {
+  Ready
+  ChunkResp
+  Error
+}
+pub fn WorkerToHostTag::from_wire_u16(UInt16) -> Self?
+pub fn WorkerToHostTag::to_wire_u16(Self) -> UInt16
 
 // Type aliases
 

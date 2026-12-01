@@ -4,11 +4,29 @@
 const WB_SYNTH_BIN_HEX : String = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 
 ///|
+const WB_SYNTH_MBCRYPTO_HEX : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+///|
 fn wb_clean_disasm() -> String {
   "000000000001e350 <_M0FP29hoskinson21agentic__crypto__core16ct__select__u256.isra.0>:\n" +
   "   1e350:\tcb0003e3 \tneg\tx3, x0\n" +
   "   1e354:\tca020024 \teor\tx4, x1, x2\n" +
-  "   1e358:\td65f03c0 \tret\n"
+  "   1e358:\td65f03c0 \tret\n" +
+  "000000000001e400 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k19ct__sign__s>:\n" +
+  "   1e400:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e404:\td65f03c0 \tret\n" +
+  "000000000001e450 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k17ct__inv.isra.0>:\n" +
+  "   1e450:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e454:\td65f03c0 \tret\n" +
+  "000000000001e500 <mbcrypto_rfc6979_sha256_derive_k>:\n" +
+  "   1e500:\taa0003e1 \tmov\tx1, x0\n" +
+  "   1e504:\td65f03c0 \tret\n" +
+  "000000000001e550 <mbcrypto_hmac_sha256_core>:\n" +
+  "   1e550:\taa0003e1 \tmov\tx1, x0\n" +
+  "   1e554:\td65f03c0 \tret\n" +
+  "000000000001e600 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
+  "   1e600:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e604:\td65f03c0 \tret\n"
 }
 
 ///|
@@ -232,6 +250,17 @@ test "receipt gate validation enforces non-tautological tuple, real objdump scan
       outcome: @sfct.CtTimingOutcome::Pass,
       sink_acc: 1UL,
     },
+    positive_control_vartime_inv: {
+      name: "positive_control.m07_vartime_inv_public_on_secret_k",
+      role: "positive_control",
+      class0_description: "fixed k = 1 via inv_public",
+      class1_description: "random high-HW k via inv_public",
+      inner_reps: 1,
+      wall_ns: 1000000UL,
+      stats: pos_stats,
+      outcome: @sfct.CtTimingOutcome::Pass,
+      sink_acc: 1UL,
+    },
   }
   let clean_scan = @sfct.parse_objdump_disassembly(
     wb_clean_disasm(),
@@ -242,11 +271,13 @@ test "receipt gate validation enforces non-tautological tuple, real objdump scan
     source_digest: "sha256:aaaa",
     binary_digest: "sha256:" + WB_SYNTH_BIN_HEX,
     binary_sha256: WB_SYNTH_BIN_HEX,
+    mbcrypto_c_sha256: WB_SYNTH_MBCRYPTO_HEX,
     target_binary_path: "/tmp/ecdsa_ct_harness.exe",
     source_files_hashed: ["libs/crypto_core/ct.mbt"],
     toolchain_version: "moonc=v1.0.0-rc1+3c0520448;clang=23.1.3",
     build_flags: ["moon build --release --target native"],
     objdump_scan: clean_scan,
+    require_shipped_signer_symbols: false,
     pinned_cpu: 5,
   }
   let matching_expected : @core.ConstantTimeTuple = {
@@ -546,4 +577,87 @@ test "post_crop_degenerate_class_and_3_entry_pool_coverage" {
   assert_eq(visits1[0], 4)
   assert_eq(visits1[1], 4)
   assert_eq(visits1[2], 4)
+}
+
+///|
+test "C9 + B6.6: 10 M07 vartime inv_public positive control triggers |t| > 4.5, mbcrypto_c_sha256 & 34 CT files verified, and live objdump covers ECDSA signing/RFC6979/HMAC/inv symbols" {
+  let hw = probe_hardware()
+
+  // 1. Deliberate variable-time inversion positive control (10 M07: inv_public swap on secret k)
+  //    MUST trigger |t|_floor > 4.5 (and > 10.0) cleanly!
+  let m07 = run_vartime_inv_positive_control(
+    100,
+    2000,
+    timer_step_ticks=hw.timer_tick_step_ticks,
+  )
+  assert_true(m07.stats.abs_t_milli_floor > 4500L)
+  assert_true(m07.stats.abs_t_milli_floor > 10000L)
+
+  // 2. Verify live C vault one-shot RFC 6979 signer works on BOTH curves and stays linked
+  let d_bytes = nd_hex_to_bytes32(
+    "4b688df40bcedbe641ddb16ff0a1842d9c67ea1c3bf63f3e0471baa664531d1a",
+  )
+  let r_bytes = nd_hex_to_bytes32(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  )
+  let dig_bytes = nd_hex_to_bytes32(
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  )
+  let h_ev = ecdsa_vault_alloc_secret(d_bytes)
+  assert_true(h_ev != 0UL)
+  let acc_secp = ecdsa_vault_sign_s_rfc6979_ct(1, h_ev, r_bytes, dig_bytes, true)
+  let acc_p256 = ecdsa_vault_sign_s_rfc6979_ct(2, h_ev, r_bytes, dig_bytes, false)
+  assert_true(acc_secp != 0UL)
+  assert_true(acc_p256 != 0UL)
+  assert_true(ecdsa_vault_free_secret(h_ev))
+
+  // 3. B6.6: mbcrypto_c_sha256 + 34-file canonical source digest covering ct.mbt & mbcrypto.c
+  let root = resolve_repo_root("").unwrap()
+  let mbc_hex = compute_mbcrypto_c_sha256(root).unwrap()
+  assert_eq(mbc_hex.length(), 64)
+  let (_, files) = compute_canonical_source_digest(root).unwrap()
+  assert_eq(files.length(), 34)
+  assert_true(files.contains("libs/crypto_core/ct.mbt"))
+  assert_true(files.contains("libs/crypto_ffi/csrc/mbcrypto.c"))
+
+  // 4. Live objdump -d scan of this compiled binary covers signing, rfc6979, hmac,
+  //    field/scalar inversion, AND sf_ecdsa_vault_sign_s_rfc6979_ct with 0 leaks!
+  let (self_path, self_bin_digest, _) = resolve_and_hash_target_binary("", "").unwrap()
+  let live_scan = execute_real_objdump_scan(self_path)
+  assert_true(live_scan.scan_executed)
+  assert_eq(live_scan.branch_leak_count, 0)
+  match @sfct.verify_ecdsa_objdump_scan_gate(live_scan, self_bin_digest) {
+    Ok(_) => ()
+    Err(msg) => fail("C9 live objdump ECDSA symbol gate failed: " + msg)
+  }
+
+  // 5. Missing required symbol family fails closed in verify_ecdsa_objdump_scan_gate
+  let missing_vault_disasm = "000000000001e350 <_M0FP29hoskinson21agentic__crypto__core16ct__select__u256.isra.0>:\n" +
+    "   1e350:\td65f03c0 \tret\n"
+  let partial_scan = @sfct.parse_objdump_disassembly(
+    missing_vault_disasm, "/tmp/partial.exe", WB_SYNTH_BIN_HEX,
+  )
+  assert_true(
+    @sfct.verify_ecdsa_objdump_scan_gate(
+      partial_scan,
+      "sha256:" + WB_SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "C9 / CAG-16 nonce distribution: >= 1,000 RFC 6979 signatures on secp256k1 & P-256 pass chi-squared, bit-balance, distinctness, MSB bias, and C-oracle parity" {
+  let rep = run_nonce_distribution_check(samples_per_curve=1024)
+  assert_eq(rep.secp256k1.sample_count, 1024)
+  assert_eq(rep.secp256k1.distinct_count, 1024)
+  assert_eq(rep.secp256k1.c_oracle_mismatches, 0)
+  assert_true(rep.secp256k1.passed)
+
+  assert_eq(rep.p256.sample_count, 1024)
+  assert_eq(rep.p256.distinct_count, 1024)
+  assert_eq(rep.p256.c_oracle_mismatches, 0)
+  assert_true(rep.p256.passed)
+
+  assert_true(rep.passed)
 }

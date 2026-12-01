@@ -1246,17 +1246,15 @@ fn extract_quoted_strings(line : String) -> Array[String] {
   out
 }
 
-///|
-fn is_hex_string(s : String) -> Bool {
+///| Return true iff `s` is an exact 64-character lowercase hexadecimal SHA-256 digest.
+pub fn is_exact_sha256_lower_hex(s : String) -> Bool {
   let raw = @utf8.encode(s)
-  if raw.length() < 8 {
+  if raw.length() != 64 {
     return false
   }
-  for i = 0; i < raw.length(); i = i + 1 {
+  for i = 0; i < 64; i = i + 1 {
     let b = raw[i]
-    let ok = (b >= b'0' && b <= b'9') ||
-      (b >= b'a' && b <= b'f') ||
-      (b >= b'A' && b <= b'F')
+    let ok = (b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f')
     if !ok {
       return false
     }
@@ -1264,7 +1262,62 @@ fn is_hex_string(s : String) -> Bool {
   true
 }
 
-///| 3. Parse a MARS 1.0 file for `code_pin`, `requirement`, `drop`, and `witness` lines.
+///| Strip optional `#fragment` suffix from a MARS `trace` target path.
+fn strip_fragment(p : String) -> String {
+  let raw = @utf8.encode(p)
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b'#' {
+      return slice_ascii(p, 0, i)
+    }
+  }
+  p
+}
+
+///| Extract the first quoted string immediately following keyword `kw` (word-bounded).
+fn extract_quoted_after_keyword(line : String, kw : String) -> String? {
+  let lb = to_fixed_bytes(line)
+  let kb = to_fixed_bytes(kw)
+  let pos = find_word_boundary(lb, kb, 0)
+  if pos < 0 {
+    return None
+  }
+  let mut i = pos + kb.length()
+  while i < lb.length() && (lb[i] == b' ' || lb[i] == b'\t') {
+    i = i + 1
+  }
+  if i >= lb.length() || lb[i] != b'"' {
+    return None
+  }
+  let start = i + 1
+  i = i + 1
+  while i < lb.length() && lb[i] != b'"' {
+    if lb[i] == b'\\' && i + 1 < lb.length() {
+      i = i + 2
+    } else {
+      i = i + 1
+    }
+  }
+  if i < lb.length() && lb[i] == b'"' {
+    Some(slice_ascii(line, start, i))
+  } else {
+    None
+  }
+}
+
+///| Extract the first whitespace-delimited token from a trimmed line.
+fn first_ws_token(line : String) -> String {
+  let raw = @utf8.encode(line)
+  let mut i = 0
+  while i < raw.length() && raw[i] != b' ' && raw[i] != b'\t' {
+    i = i + 1
+  }
+  slice_ascii(line, 0, i)
+}
+
+///| 3. Parse a MARS 1.0 file for ALL pinned SHA-256 digests (`code_pin`, `x-code-pin`,
+/// `lean-import`, `file`, `mutant ... file`, `ir`, `proofs`, `receipt`, `proof ... receipt`,
+/// `x-input.sha256`, `x-receipt.sha256`, and `x-receipt.*-sha256`), plus `requirement`,
+/// `drop`, and `witness` lines.
 pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary {
   let lines = split_lines(content)
   let pins : Array[MarsCodePin] = []
@@ -1272,9 +1325,77 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
   let mut drops = 0
   let mut witnesses = 0
 
+  let mut in_evidence = false
+  let mut ev_historical = false
+  let mut ev_trace = ""
+  let mut ev_file = ""
+  let mut ev_x_receipts : Map[String, String] = Map([])
+  let mut pending_x_hashes : Array[(Int, String, String)] = []
+
   for idx = 0; idx < lines.length(); idx = idx + 1 {
     let t = trim_ascii(lines[idx])
     if t == "" || t.has_prefix("--") || t.has_prefix("//") {
+      continue
+    }
+    let line_no = idx + 1
+    if t.has_prefix("evidence ") {
+      in_evidence = true
+      ev_historical = false
+      ev_trace = ""
+      ev_file = ""
+      ev_x_receipts = Map([])
+      pending_x_hashes = []
+      continue
+    }
+    if in_evidence && (t == "end" || t.has_prefix("end ") || t.has_prefix("end\t")) {
+      for item in pending_x_hashes {
+        let (p_line, p_key, p_hash) = item
+        let raw_target = if p_key == "x-input.sha256" {
+          if ev_trace != "" { ev_trace } else { ev_file }
+        } else if p_key == "x-receipt.sha256" {
+          if ev_file != "" { ev_file } else { ev_trace }
+        } else if p_key.has_prefix("x-receipt.") && p_key.has_suffix("-sha256") {
+          let stem = slice_ascii(p_key, 10, p_key.length() - 7)
+          match ev_x_receipts.get(stem) {
+            Some(tgt) => tgt
+            None =>
+              match ev_x_receipts.get(stem + "-receipt") {
+                Some(tgt) => tgt
+                None => ""
+              }
+          }
+        } else {
+          ""
+        }
+        let resolved = if raw_target != "" {
+          resolve_relative_path(mars_path, strip_fragment(raw_target))
+        } else {
+          "<unresolved:" + p_key + ">"
+        }
+        let pin_sym = if ev_historical && p_key == "x-input.sha256" {
+          "x-input.sha256:historical"
+        } else {
+          p_key
+        }
+        pins.push({
+          mars_path,
+          line_no: p_line,
+          raw_target,
+          resolved_target: resolved,
+          expected_sha256: p_hash,
+          symbol: pin_sym,
+        })
+      }
+      in_evidence = false
+      ev_historical = false
+      ev_trace = ""
+      ev_file = ""
+      ev_x_receipts = Map([])
+      pending_x_hashes = []
+      continue
+    }
+    if in_evidence && t == "label historical" {
+      ev_historical = true
       continue
     }
     if t.has_prefix("requirement ") || t.has_prefix("obligation ") {
@@ -1287,27 +1408,125 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
       let qs = extract_quoted_strings(t)
       if qs.length() >= 2 {
         let raw_target = qs[0]
-        let mut expected_hash = ""
-        let mut sym = ""
-        if is_hex_string(qs[1]) {
-          expected_hash = qs[1]
-          if qs.length() >= 3 {
-            sym = qs[2]
-          }
-        } else if qs.length() >= 3 && is_hex_string(qs[2]) {
-          sym = qs[1]
-          expected_hash = qs[2]
+        let expected_hash = match extract_quoted_after_keyword(t, "sha256") {
+          Some(h) => h
+          None => qs[1]
+        }
+        let sym = match extract_quoted_after_keyword(t, "symbol") {
+          Some(s) => s
+          None => if qs.length() >= 3 { qs[2] } else { "" }
         }
         if expected_hash != "" {
           let resolved = resolve_relative_path(mars_path, raw_target)
           pins.push({
             mars_path,
-            line_no: idx + 1,
+            line_no,
             raw_target,
             resolved_target: resolved,
             expected_sha256: expected_hash,
             symbol: sym,
           })
+        }
+      }
+    } else if t.has_prefix("lean-import ") {
+      match
+        (
+          extract_quoted_after_keyword(t, "from"),
+          extract_quoted_after_keyword(t, "sha256"),
+        ) {
+        (Some(raw_target), Some(expected_hash)) =>
+          pins.push({
+            mars_path,
+            line_no,
+            raw_target,
+            resolved_target: resolve_relative_path(mars_path, raw_target),
+            expected_sha256: expected_hash,
+            symbol: "lean-import",
+          })
+        _ => ()
+      }
+    } else if t.has_prefix("file ") ||
+      t.has_prefix("ir ") ||
+      t.has_prefix("proofs ") ||
+      t.has_prefix("receipt ") {
+      let directive = first_ws_token(t)
+      let qs = extract_quoted_strings(t)
+      if qs.length() >= 1 {
+        let raw_target = qs[0]
+        if in_evidence && directive == "file" {
+          ev_file = raw_target
+        }
+        match extract_quoted_after_keyword(t, "sha256") {
+          Some(expected_hash) =>
+            pins.push({
+              mars_path,
+              line_no,
+              raw_target,
+              resolved_target: resolve_relative_path(mars_path, raw_target),
+              expected_sha256: expected_hash,
+              symbol: directive,
+            })
+          None => ()
+        }
+      }
+    } else if t.has_prefix("mutant ") {
+      match
+        (
+          extract_quoted_after_keyword(t, "file"),
+          extract_quoted_after_keyword(t, "sha256"),
+        ) {
+        (Some(raw_target), Some(expected_hash)) =>
+          pins.push({
+            mars_path,
+            line_no,
+            raw_target,
+            resolved_target: resolve_relative_path(mars_path, raw_target),
+            expected_sha256: expected_hash,
+            symbol: "mutant-file",
+          })
+        _ => ()
+      }
+    } else if t.has_prefix("proof ") {
+      match
+        (
+          extract_quoted_after_keyword(t, "receipt"),
+          extract_quoted_after_keyword(t, "sha256"),
+        ) {
+        (Some(raw_target), Some(expected_hash)) =>
+          pins.push({
+            mars_path,
+            line_no,
+            raw_target,
+            resolved_target: resolve_relative_path(mars_path, raw_target),
+            expected_sha256: expected_hash,
+            symbol: "proof-receipt",
+          })
+        _ => ()
+      }
+    } else if in_evidence && t.has_prefix("trace ") {
+      let qs = extract_quoted_strings(t)
+      if qs.length() >= 1 {
+        ev_trace = qs[0]
+      }
+    } else if in_evidence && t.has_prefix("x-input.sha256 ") {
+      let qs = extract_quoted_strings(t)
+      if qs.length() >= 1 {
+        pending_x_hashes.push((line_no, "x-input.sha256", qs[0]))
+      }
+    } else if in_evidence && t.has_prefix("x-receipt.sha256 ") {
+      let qs = extract_quoted_strings(t)
+      if qs.length() >= 1 {
+        pending_x_hashes.push((line_no, "x-receipt.sha256", qs[0]))
+      }
+    } else if in_evidence && t.has_prefix("x-receipt.") {
+      let key = first_ws_token(t)
+      let qs = extract_quoted_strings(t)
+      if qs.length() >= 1 {
+        if key.has_suffix("-sha256") {
+          pending_x_hashes.push((line_no, key, qs[0]))
+        } else if key.length() > 10 {
+          let subkey = slice_bytes_from(key, 10)
+          ev_x_receipts[subkey] = qs[0]
         }
       }
     }
@@ -1321,7 +1540,28 @@ pub fn parse_mars_file(mars_path : String, content : String) -> MarsFileSummary 
   }
 }
 
+///| Count how many pins in `summary` match exact 64-char lowercase SHA-256 equality on disk.
+pub fn count_verified_mars_pins(
+  summary : MarsFileSummary,
+  actual_hashes : Map[String, String],
+) -> Int {
+  let mut matched = 0
+  for pin in summary.pins {
+    match actual_hashes.get(pin.resolved_target) {
+      Some(actual) =>
+        if is_exact_sha256_lower_hex(pin.expected_sha256) &&
+          is_exact_sha256_lower_hex(actual) &&
+          pin.expected_sha256 == actual {
+          matched = matched + 1
+        }
+      None => ()
+    }
+  }
+  matched
+}
+
 ///| Evaluate parsed MARS summary against actual file SHA-256 map.
+/// Requires exact 64-character lowercase hexadecimal SHA-256 equality (rejects prefixes).
 pub fn evaluate_mars_checks(
   summary : MarsFileSummary,
   actual_hashes : Map[String, String],
@@ -1334,32 +1574,42 @@ pub fn evaluate_mars_checks(
 
   for pin in summary.pins {
     match actual_hashes.get(pin.resolved_target) {
-      None => {
-        missing_pins = missing_pins + 1
-        if sample_missing == "" {
-          sample_missing = pin.resolved_target +
-            " (line " +
-            pin.line_no.to_string() +
-            ")"
+      None =>
+        if pin.symbol != "x-input.sha256:historical" {
+          missing_pins = missing_pins + 1
+          if sample_missing == "" {
+            sample_missing = pin.resolved_target +
+              " (line " +
+              pin.line_no.to_string() +
+              ")"
+          }
         }
-      }
       Some(actual) => {
-        let exp_low = @utf8.decode_lossy(
-          Bytes::from_array(ascii_lower_bytes(pin.expected_sha256)[:]),
-        )
         let act_low = @utf8.decode_lossy(
           Bytes::from_array(ascii_lower_bytes(actual)[:]),
         )
-        if !act_low.has_prefix(exp_low) && exp_low != act_low {
+        let exact_match = is_exact_sha256_lower_hex(pin.expected_sha256) &&
+          is_exact_sha256_lower_hex(act_low) &&
+          pin.expected_sha256 == act_low
+        if !exact_match {
           stale_pins = stale_pins + 1
           if sample_stale == "" {
+            let reason = if !is_exact_sha256_lower_hex(pin.expected_sha256) {
+              "non-64-lower-hex pin len=" +
+              pin.expected_sha256.length().to_string() +
+              " expected=" +
+              pin.expected_sha256
+            } else {
+              "expected=" +
+              slice_ascii(pin.expected_sha256, 0, 12) +
+              ", actual=" +
+              slice_ascii(act_low, 0, 12)
+            }
             sample_stale = pin.resolved_target +
               " (line " +
               pin.line_no.to_string() +
-              ", expected=" +
-              slice_ascii(exp_low, 0, 12) +
-              ", actual=" +
-              slice_ascii(act_low, 0, 12) +
+              ", " +
+              reason +
               ")"
           }
         }
@@ -1372,7 +1622,7 @@ pub fn evaluate_mars_checks(
       id: "WD-MARS-001",
       category: "mars-code-pin",
       severity: Severity::High,
-      title: "Missing file referenced by MARS code_pin",
+      title: "Missing file referenced by MARS SHA-256 pin",
       evidence: summary.mars_path +
       ": " +
       missing_pins.to_string() +
@@ -1380,7 +1630,7 @@ pub fn evaluate_mars_checks(
       summary.pins.length().to_string() +
       " missing; first=" +
       sample_missing,
-      remediation: "Restore the missing source file or update the stale MARS code_pin and re-run ./bin/selune mars check --fresh.",
+      remediation: "Restore the missing source or receipt file and re-run ./bin/selune mars check --fresh.",
     })
   }
   if stale_pins > 0 {
@@ -1388,15 +1638,15 @@ pub fn evaluate_mars_checks(
       id: "WD-MARS-002",
       category: "mars-code-pin",
       severity: Severity::High,
-      title: "Stale MARS code_pin SHA-256 digest",
+      title: "Stale or malformed MARS 64-hex SHA-256 pin",
       evidence: summary.mars_path +
       ": " +
       stale_pins.to_string() +
       "/" +
       summary.pins.length().to_string() +
-      " stale; first=" +
+      " stale/invalid; first=" +
       sample_stale,
-      remediation: "Re-sync MARS code_pin SHA-256 digests and re-verify obligations with ./bin/selune mars check --fresh.",
+      remediation: "Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.",
     })
   }
   if summary.requirement_count > 0 && summary.drop_count == 0 {
@@ -1415,6 +1665,246 @@ pub fn evaluate_mars_checks(
     })
   }
   findings
+}
+
+///| Extract an embedded 64-char lowercase SHA-256 source digest marker for `source_path`
+/// from a generated proof mirror file (e.g. `// source_sha256: libs/crypto_field/mont.mbt = <64-hex>`
+/// or `/// MIRROR_SOURCE_SHA256 libs/crypto_field/mont.mbt <64-hex>`).
+pub fn extract_mirror_header_sha256(
+  mirror_content : String,
+  source_path : String,
+) -> String? {
+  let norm_src = normalize_rel_path(source_path)
+  let lines = split_lines(mirror_content)
+  for line in lines {
+    let t = trim_ascii(line)
+    if !(t.has_prefix("//") || t.has_prefix("///")) {
+      continue
+    }
+    let low = @utf8.decode_lossy(Bytes::from_array(ascii_lower_bytes(t)[:]))
+    if !(low.contains("sha256") || low.contains("mirror_source")) {
+      continue
+    }
+    if !t.contains(norm_src) {
+      continue
+    }
+    // Scan for an exact 64-char lowercase hex token in this comment line
+    let raw = @utf8.encode(t)
+    let mut i = 0
+    while i < raw.length() {
+      let b = raw[i]
+      let is_hex = (b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f')
+      if is_hex {
+        let start = i
+        while i < raw.length() &&
+              ((raw[i] >= b'0' && raw[i] <= b'9') || (raw[i] >= b'a' && raw[i] <= b'f')) {
+          i = i + 1
+        }
+        if i - start == 64 {
+          return Some(slice_ascii(t, start, i))
+        }
+      } else {
+        i = i + 1
+      }
+    }
+  }
+  None
+}
+
+///| Parse `"production_sources": [ { "target_path": "...", "expected_sha256": "..." }, ... ]`
+/// from `libs/formal_bridge/fixtures/release-manifest.json`.
+pub fn extract_manifest_production_pins(
+  manifest_json : String,
+) -> Map[String, String] {
+  let out : Map[String, String] = Map([])
+  let raw = to_fixed_bytes(manifest_json)
+  let len = raw.length()
+  let mut i = skip_json_ws(raw, 0)
+  if i >= len || raw[i] != b'{' {
+    return out
+  }
+  i = i + 1
+  while i < len {
+    i = skip_json_ws(raw, i)
+    if i >= len || raw[i] == b'}' {
+      break
+    }
+    match parse_json_string_at(raw, i) {
+      None => return out
+      Some((key, after_key)) => {
+        i = skip_json_ws(raw, after_key)
+        if i >= len || raw[i] != b':' {
+          return out
+        }
+        i = skip_json_ws(raw, i + 1)
+        if key == "production_sources" {
+          if i >= len || raw[i] != b'[' {
+            return out
+          }
+          i = i + 1
+          while i < len {
+            i = skip_json_ws(raw, i)
+            if i >= len || raw[i] == b']' {
+              break
+            }
+            if raw[i] != b'{' {
+              return out
+            }
+            i = i + 1
+            let mut tgt = ""
+            let mut sha = ""
+            while i < len {
+              i = skip_json_ws(raw, i)
+              if i >= len {
+                return out
+              }
+              if raw[i] == b'}' {
+                i = i + 1
+                break
+              }
+              match parse_json_string_at(raw, i) {
+                None => return out
+                Some((mkey, after_mkey)) => {
+                  i = skip_json_ws(raw, after_mkey)
+                  if i >= len || raw[i] != b':' {
+                    return out
+                  }
+                  i = skip_json_ws(raw, i + 1)
+                  if mkey == "target_path" {
+                    match parse_json_string_at(raw, i) {
+                      None => return out
+                      Some((v, next_i)) => {
+                        tgt = normalize_rel_path(v)
+                        i = next_i
+                      }
+                    }
+                  } else if mkey == "expected_sha256" {
+                    match parse_json_string_at(raw, i) {
+                      None => return out
+                      Some((v, next_i)) => {
+                        sha = v
+                        i = next_i
+                      }
+                    }
+                  } else {
+                    let nv = skip_json_value(raw, i)
+                    if nv < 0 {
+                      return out
+                    }
+                    i = nv
+                  }
+                  i = skip_json_ws(raw, i)
+                  if i < len && raw[i] == b',' {
+                    i = i + 1
+                  }
+                }
+              }
+            }
+            if tgt != "" && sha != "" {
+              out[tgt] = sha
+            }
+            i = skip_json_ws(raw, i)
+            if i < len && raw[i] == b',' {
+              i = i + 1
+            }
+          }
+          return out
+        } else {
+          let nv = skip_json_value(raw, i)
+          if nv < 0 {
+            return out
+          }
+          i = nv
+          i = skip_json_ws(raw, i)
+          if i < len && raw[i] == b',' {
+            i = i + 1
+          }
+        }
+      }
+    }
+  }
+  out
+}
+
+///| 4a. Content-digest proof-mirror parity evaluator (`B2`).
+/// Replaces mtime-based mirror staleness checks so editing a production source and running
+/// `touch` on the mirror ALWAYS raises HIGH `WD-DRIFT-001`.
+pub fn check_mirror_digest_parity(
+  pairs : Array[MirrorDigestPair],
+) -> Array[Finding] {
+  let findings : Array[Finding] = []
+  for pair in pairs {
+    if !pair.mirror_exists {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Formal proof mirror file is missing",
+        evidence: pair.mirror_path + " missing for source " + pair.source_path,
+        remediation: "Regenerate proof mirrors (e.g. ./scripts/gen-crypto-mirrors.sh) and refresh pinned digests.",
+      })
+    } else if !is_exact_sha256_lower_hex(pair.source_sha256) {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Production source for formal proof mirror could not be hashed",
+        evidence: pair.source_path +
+        " missing/unreadable for mirror " +
+        pair.mirror_path,
+        remediation: "Restore the production source file and verify mirror SHA-256 parity.",
+      })
+    } else if !is_exact_sha256_lower_hex(pair.expected_source_sha256) {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Formal proof mirror lacks valid 64-hex SHA-256 source digest binding",
+        evidence: pair.source_path +
+        " -> " +
+        pair.mirror_path +
+        " (origin=" +
+        pair.pin_origin +
+        ", expected=" +
+        pair.expected_source_sha256 +
+        ")",
+        remediation: "Pin a full 64-char lowercase SHA-256 source digest in the mirror header, release manifest, or MARS ledger.",
+      })
+    } else if pair.source_sha256 != pair.expected_source_sha256 {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Formal proof mirror SHA-256 content-digest drift detected",
+        evidence: pair.source_path +
+        " actual=" +
+        slice_ascii(pair.source_sha256, 0, 12) +
+        " != pinned=" +
+        slice_ascii(pair.expected_source_sha256, 0, 12) +
+        " (mirror=" +
+        pair.mirror_path +
+        ", origin=" +
+        pair.pin_origin +
+        ")",
+        remediation: "Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.",
+      })
+    }
+  }
+  findings
+}
+
+///| Count how many mirror pairs pass exact 64-hex SHA-256 content-digest parity.
+pub fn count_verified_mirror_digests(pairs : Array[MirrorDigestPair]) -> Int {
+  let mut ok = 0
+  for pair in pairs {
+    if pair.mirror_exists &&
+      is_exact_sha256_lower_hex(pair.source_sha256) &&
+      is_exact_sha256_lower_hex(pair.expected_source_sha256) &&
+      pair.source_sha256 == pair.expected_source_sha256 {
+      ok = ok + 1
+    }
+  }
+  ok
 }
 
 ///| 4. Formal mirror drift & `.mbti` interface staleness evaluator.
@@ -1935,6 +2425,445 @@ pub fn check_crypto_checklist(
     })
   }
   findings
+}
+
+///| Count how many unique canonical CAG-01..CAG-36 IDs are present in the checklist JSON
+/// (schema identifier presence count ONLY — NOT proof closure status).
+pub fn count_checklist_valid_ids(json_content : String) -> Int {
+  if !is_valid_json_object(json_content) {
+    return 0
+  }
+  let (ok, ids) = extract_gates_array_ids(json_content)
+  if !ok {
+    return 0
+  }
+  let canonical : Map[String, Bool] = Map([])
+  for n = 1; n <= 36; n = n + 1 {
+    canonical[two_digit_cag(n)] = true
+  }
+  let seen : Map[String, Bool] = Map([])
+  let mut count = 0
+  for gid in ids {
+    match (canonical.get(gid), seen.get(gid)) {
+      (Some(true), None) => {
+        seen[gid] = true
+        count = count + 1
+      }
+      _ => ()
+    }
+  }
+  count
+}
+
+///| Parse a JSON array of strings starting at `[` and return `(strings, next_index)`.
+fn parse_json_string_array_at(
+  raw : FixedArray[Byte],
+  bracket_pos : Int,
+) -> (Array[String], Int)? {
+  let len = raw.length()
+  if bracket_pos >= len || raw[bracket_pos] != b'[' {
+    return None
+  }
+  let out : Array[String] = []
+  let mut i = bracket_pos + 1
+  while i < len {
+    i = skip_json_ws(raw, i)
+    if i >= len {
+      return None
+    }
+    if raw[i] == b']' {
+      return Some((out, i + 1))
+    }
+    match parse_json_string_at(raw, i) {
+      None => return None
+      Some((s, next_i)) => {
+        out.push(s)
+        i = skip_json_ws(raw, next_i)
+        if i < len && raw[i] == b',' {
+          i = i + 1
+        } else if i >= len || raw[i] != b']' {
+          return None
+        }
+      }
+    }
+  }
+  None
+}
+
+///| Strip `#fragment` or `:line` suffixes from an evidence/receipt path reference.
+fn strip_evidence_loc_suffix(p : String) -> String {
+  let no_frag = strip_fragment(p)
+  let raw = @utf8.encode(no_frag)
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b':' && i + 1 < raw.length() && is_ascii_digit(raw[i + 1]) {
+      return slice_ascii(no_frag, 0, i)
+    }
+  }
+  no_frag
+}
+
+///| Return true if a path from `silverfire_evidence_paths` refers to a receipt/JSON artifact.
+fn is_receipt_like_evidence_path(p : String) -> Bool {
+  let clean = normalize_rel_path(strip_evidence_loc_suffix(p))
+  clean.has_suffix(".json") || clean.contains("/receipts/")
+}
+
+///| Extract every receipt reference from `silverfire_evidence_paths` (JSON/receipt paths)
+/// and `receipt_paths` (all entries) across all gates in `crypto-hard-gate-checklist.json`.
+pub fn extract_checklist_receipt_refs(
+  json_content : String,
+) -> Array[ChecklistReceiptRef] {
+  let refs : Array[ChecklistReceiptRef] = []
+  let raw = to_fixed_bytes(json_content)
+  let len = raw.length()
+  let mut i = skip_json_ws(raw, 0)
+  if i >= len || raw[i] != b'{' {
+    return refs
+  }
+  i = i + 1
+  while i < len {
+    i = skip_json_ws(raw, i)
+    if i >= len || raw[i] == b'}' {
+      break
+    }
+    match parse_json_string_at(raw, i) {
+      None => return refs
+      Some((key, after_key)) => {
+        i = skip_json_ws(raw, after_key)
+        if i >= len || raw[i] != b':' {
+          return refs
+        }
+        i = skip_json_ws(raw, i + 1)
+        if key == "gates" {
+          if i >= len || raw[i] != b'[' {
+            return refs
+          }
+          i = i + 1
+          while i < len {
+            i = skip_json_ws(raw, i)
+            if i >= len || raw[i] == b']' {
+              break
+            }
+            if raw[i] != b'{' {
+              return refs
+            }
+            i = i + 1
+            let mut gid = ""
+            let ev_paths : Array[String] = []
+            let rcpt_paths : Array[String] = []
+            while i < len {
+              i = skip_json_ws(raw, i)
+              if i >= len {
+                return refs
+              }
+              if raw[i] == b'}' {
+                i = i + 1
+                break
+              }
+              match parse_json_string_at(raw, i) {
+                None => return refs
+                Some((mkey, after_mkey)) => {
+                  i = skip_json_ws(raw, after_mkey)
+                  if i >= len || raw[i] != b':' {
+                    return refs
+                  }
+                  i = skip_json_ws(raw, i + 1)
+                  if mkey == "id" {
+                    match parse_json_string_at(raw, i) {
+                      None => return refs
+                      Some((v, next_i)) => {
+                        gid = v
+                        i = next_i
+                      }
+                    }
+                  } else if mkey == "silverfire_evidence_paths" {
+                    match parse_json_string_array_at(raw, i) {
+                      None => {
+                        let nv = skip_json_value(raw, i)
+                        if nv < 0 {
+                          return refs
+                        }
+                        i = nv
+                      }
+                      Some((arr, next_i)) => {
+                        for p in arr {
+                          if is_receipt_like_evidence_path(p) {
+                            ev_paths.push(
+                              normalize_rel_path(strip_evidence_loc_suffix(p)),
+                            )
+                          }
+                        }
+                        i = next_i
+                      }
+                    }
+                  } else if mkey == "receipt_paths" {
+                    match parse_json_string_array_at(raw, i) {
+                      None => {
+                        let nv = skip_json_value(raw, i)
+                        if nv < 0 {
+                          return refs
+                        }
+                        i = nv
+                      }
+                      Some((arr, next_i)) => {
+                        for p in arr {
+                          let clean = normalize_rel_path(
+                            strip_evidence_loc_suffix(p),
+                          )
+                          if clean != "" {
+                            rcpt_paths.push(clean)
+                          }
+                        }
+                        i = next_i
+                      }
+                    }
+                  } else {
+                    let nv = skip_json_value(raw, i)
+                    if nv < 0 {
+                      return refs
+                    }
+                    i = nv
+                  }
+                  i = skip_json_ws(raw, i)
+                  if i < len && raw[i] == b',' {
+                    i = i + 1
+                  }
+                }
+              }
+            }
+            let gate_label = if gid == "" { "<unknown-gate>" } else { gid }
+            let seen_in_gate : Map[String, Bool] = Map([])
+            for p in rcpt_paths {
+              match seen_in_gate.get(p) {
+                None => {
+                  seen_in_gate[p] = true
+                  refs.push({
+                    gate_id: gate_label,
+                    path: p,
+                    from_receipt_paths: true,
+                  })
+                }
+                Some(_) => ()
+              }
+            }
+            for p in ev_paths {
+              match seen_in_gate.get(p) {
+                None => {
+                  seen_in_gate[p] = true
+                  refs.push({
+                    gate_id: gate_label,
+                    path: p,
+                    from_receipt_paths: false,
+                  })
+                }
+                Some(_) => ()
+              }
+            }
+            i = skip_json_ws(raw, i)
+            if i < len && raw[i] == b',' {
+              i = i + 1
+            }
+          }
+          return refs
+        } else {
+          let nv = skip_json_value(raw, i)
+          if nv < 0 {
+            return refs
+          }
+          i = nv
+          i = skip_json_ws(raw, i)
+          if i < len && raw[i] == b',' {
+            i = i + 1
+          }
+        }
+      }
+    }
+  }
+  refs
+}
+
+///| Validate non-empty JSON object or JSON array document.
+pub fn is_valid_json_document(content : String) -> Bool {
+  let trimmed = trim_ascii(content)
+  let raw = @utf8.encode(trimmed)
+  let len = raw.length()
+  if len < 2 {
+    return false
+  }
+  if raw[0] == b'{' {
+    return is_valid_json_object(trimmed)
+  }
+  if raw[0] != b'[' || raw[len - 1] != b']' {
+    return false
+  }
+  let stack : Array[Byte] = []
+  let mut in_string = false
+  let mut escaped = false
+  let mut root_closed = false
+  for i = 0; i < len; i = i + 1 {
+    let b = raw[i]
+    if root_closed {
+      if b != b' ' && b != b'\t' && b != b'\r' && b != b'\n' {
+        return false
+      }
+      continue
+    }
+    if in_string {
+      if escaped {
+        escaped = false
+      } else if b == b'\\' {
+        escaped = true
+      } else if b == b'"' {
+        in_string = false
+      } else if b.to_int() < 32 {
+        return false
+      }
+    } else if b == b'"' {
+      in_string = true
+    } else if b == b'{' || b == b'[' {
+      stack.push(b)
+    } else if b == b'}' {
+      if stack.length() == 0 || stack[stack.length() - 1] != b'{' {
+        return false
+      }
+      let _ = stack.pop()
+    } else if b == b']' {
+      if stack.length() == 0 || stack[stack.length() - 1] != b'[' {
+        return false
+      }
+      let _ = stack.pop()
+      if stack.length() == 0 {
+        root_closed = true
+      }
+    }
+  }
+  !in_string && !escaped && stack.length() == 0 && root_closed
+}
+
+///| 6b. Receipt-presence gate (`WD-CAG-005`, HIGH, `C7`):
+/// Verify that every receipt path referenced in `docs/crypto-assurance/crypto-hard-gate-checklist.json`
+/// (`silverfire_evidence_paths` JSON/receipt paths and `receipt_paths`) exists on disk and is
+/// valid non-empty JSON. Removing or corrupting any cited receipt raises HIGH `WD-CAG-005`.
+pub fn check_checklist_receipt_presence(
+  refs : Array[ChecklistReceiptRef],
+  receipt_files : Map[String, ReceiptEntry],
+) -> Array[Finding] {
+  let findings : Array[Finding] = []
+  let reported : Map[String, Bool] = Map([])
+  for r in refs {
+    let norm = normalize_rel_path(r.path)
+    let dedup_key = r.gate_id + "|" + norm
+    match reported.get(dedup_key) {
+      Some(true) => continue
+      _ => reported[dedup_key] = true
+    }
+    match receipt_files.get(norm) {
+      None =>
+        findings.push({
+          id: "WD-CAG-005",
+          category: "crypto-checklist",
+          severity: Severity::High,
+          title: "Receipt cited by crypto hard-gate checklist is missing on disk",
+          evidence: r.gate_id + ": " + norm + " does not exist on disk",
+          remediation: "Restore or regenerate the missing receipt file cited in docs/crypto-assurance/crypto-hard-gate-checklist.json.",
+        })
+      Some(entry) =>
+        if !entry.exists {
+          findings.push({
+            id: "WD-CAG-005",
+            category: "crypto-checklist",
+            severity: Severity::High,
+            title: "Receipt cited by crypto hard-gate checklist is missing on disk",
+            evidence: r.gate_id + ": " + norm + " does not exist on disk",
+            remediation: "Restore or regenerate the missing receipt file cited in docs/crypto-assurance/crypto-hard-gate-checklist.json.",
+          })
+        } else if trim_ascii(entry.content) == "" {
+          findings.push({
+            id: "WD-CAG-005",
+            category: "crypto-checklist",
+            severity: Severity::High,
+            title: "Receipt cited by crypto hard-gate checklist is empty",
+            evidence: r.gate_id + ": " + norm + " is empty",
+            remediation: "Regenerate the cited receipt with valid structured JSON evidence.",
+          })
+        } else if !is_valid_json_document(entry.content) {
+          findings.push({
+            id: "WD-CAG-005",
+            category: "crypto-checklist",
+            severity: Severity::High,
+            title: "Receipt cited by crypto hard-gate checklist is not valid JSON",
+            evidence: r.gate_id + ": " + norm + " is not a valid non-empty JSON document",
+            remediation: "Fix or regenerate the cited receipt so it parses cleanly as non-empty JSON.",
+          })
+        }
+    }
+  }
+  findings
+}
+
+///| Count `(verified_distinct, total_distinct)` receipt files cited in the crypto checklist.
+pub fn count_verified_checklist_receipts(
+  refs : Array[ChecklistReceiptRef],
+  receipt_files : Map[String, ReceiptEntry],
+) -> (Int, Int) {
+  let seen : Map[String, Bool] = Map([])
+  let mut total = 0
+  let mut verified = 0
+  for r in refs {
+    let norm = normalize_rel_path(r.path)
+    match seen.get(norm) {
+      Some(true) => continue
+      _ => {
+        seen[norm] = true
+        total = total + 1
+        match receipt_files.get(norm) {
+          Some(entry) =>
+            if entry.exists &&
+              trim_ascii(entry.content) != "" &&
+              is_valid_json_document(entry.content) {
+              verified = verified + 1
+            }
+          None => ()
+        }
+      }
+    }
+  }
+  (verified, total)
+}
+
+///| Return true if a finding belongs to the `--scope crypto` gate (crypto/MARS/receipt/mirror/CAG/ABI).
+pub fn is_crypto_scope_finding(f : Finding) -> Bool {
+  f.category == "mars-code-pin" ||
+  f.category == "mars-vacuity" ||
+  f.category == "formal-mirror-drift" ||
+  f.category == "crypto-checklist" ||
+  f.category == "crypto-api-safety" ||
+  f.category == "receipt-integrity" ||
+  f.category == "abi-parity" ||
+  f.id.has_prefix("WD-MARS-") ||
+  f.id.has_prefix("WD-DRIFT-") ||
+  f.id.has_prefix("WD-CAG-") ||
+  f.id.has_prefix("WD-RCPT-") ||
+  f.id.has_prefix("WD-ABI-") ||
+  f.id == "WD-COLLECT-001" ||
+  f.id == "WD-COLLECT-002"
+}
+
+///| Filter findings by scope (`"all"` returns all findings; `"crypto"` keeps crypto/MARS/receipt checks).
+pub fn filter_findings_by_scope(
+  findings : Array[Finding],
+  scope : String,
+) -> Array[Finding] {
+  if scope != "crypto" {
+    return findings
+  }
+  let out : Array[Finding] = []
+  for f in findings {
+    if is_crypto_scope_finding(f) {
+      out.push(f)
+    }
+  }
+  out
 }
 
 ///| Strip MoonBit comments and string/char literal bodies from a single line

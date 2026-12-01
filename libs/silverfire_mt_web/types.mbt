@@ -255,3 +255,77 @@ pub(all) struct WorkerErrorFrame {
   error_code : Int
   message : String
 }
+
+///|
+/// Direction-indexed wire tag for Host -> Worker messages (`E2`).
+/// Adding a variant without handling it in `HostToWorkerTag::to_wire_u16` or
+/// `decode_host_to_worker_frame` is a compile error (exhaustive match).
+#derive(Eq, Debug)
+pub(all) enum HostToWorkerTag {
+  ChunkReq
+  Shutdown
+}
+
+///|
+pub fn HostToWorkerTag::to_wire_u16(self : HostToWorkerTag) -> UInt16 {
+  match self {
+    ChunkReq => 2
+    Shutdown => 4
+  }
+}
+
+///|
+pub fn HostToWorkerTag::from_wire_u16(tag : UInt16) -> HostToWorkerTag? {
+  match tag {
+    2 => Some(ChunkReq)
+    4 => Some(Shutdown)
+    _ => None
+  }
+}
+
+///|
+/// Direction-indexed wire tag for Worker -> Host messages (`E2`).
+/// Adding a variant without handling it in `WorkerToHostTag::to_wire_u16` or
+/// `decode_worker_to_host_frame` is a compile error (exhaustive match).
+#derive(Eq, Debug)
+pub(all) enum WorkerToHostTag {
+  Ready
+  ChunkResp
+  Error
+}
+
+///|
+pub fn WorkerToHostTag::to_wire_u16(self : WorkerToHostTag) -> UInt16 {
+  match self {
+    Ready => 1
+    ChunkResp => 3
+    Error => 5
+  }
+}
+
+///|
+pub fn WorkerToHostTag::from_wire_u16(tag : UInt16) -> WorkerToHostTag? {
+  match tag {
+    1 => Some(Ready)
+    3 => Some(ChunkResp)
+    5 => Some(Error)
+    _ => None
+  }
+}
+
+///|
+/// Direction-indexed decoded Host -> Worker message (`E2`).
+#derive(Eq, Debug)
+pub(all) enum HostToWorkerMsg {
+  ChunkReq(ChunkRequest)
+  Shutdown(UInt64)
+}
+
+///|
+/// Direction-indexed decoded Worker -> Host message (`E2`).
+#derive(Eq, Debug)
+pub(all) enum WorkerToHostMsg {
+  Ready(ReadyHandshake)
+  ChunkResp(ChunkResponse)
+  Error(WorkerErrorFrame)
+}

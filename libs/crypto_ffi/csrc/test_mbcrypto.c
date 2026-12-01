@@ -2529,6 +2529,148 @@ static void test_pthread_cancel_does_not_strand_locks(void) {
 }
 #endif
 
+static void test_a7_d6_typed_vault_handles_and_b66_build_stamp(void) {
+    uint8_t d1[32];
+    uint8_t d2[32];
+    uint8_t r_be[32];
+    uint8_t digest[32];
+    uint8_t zero32[32];
+    uint8_t max32[32];
+    memset(d1, 0, sizeof(d1));
+    memset(d2, 0, sizeof(d2));
+    memset(r_be, 0, sizeof(r_be));
+    memset(digest, 0x5A, sizeof(digest));
+    memset(zero32, 0, sizeof(zero32));
+    memset(max32, 0xFF, sizeof(max32));
+    d1[31] = 0x07U;
+    d2[31] = 0x11U;
+    r_be[31] = 0x13U;
+
+    /* Invalid scalars rejected before slot allocation */
+    uint64_t bad_tok = 99ULL;
+    uint64_t bad_gen = 99ULL;
+    mbcrypto_status_t st = mbcrypto_vault_handle_alloc_from_bytes(
+        MBCRYPTO_CURVE_SECP256K1, zero32, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &bad_tok, &bad_gen);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_SECRET,
+          "A7/D6: zero scalar rejected on secp256k1 vault alloc");
+    CHECK(bad_tok == 0ULL && bad_gen == 0ULL, "A7/D6: failed alloc zeroes out params");
+
+    st = mbcrypto_vault_handle_alloc_from_bytes(
+        MBCRYPTO_CURVE_P256, max32, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &bad_tok, &bad_gen);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_SECRET,
+          "A7/D6: scalar >= n rejected on P-256 vault alloc");
+
+    /* Allocate typed secp256k1 and P-256 handles */
+    uint64_t k1_tok = 0ULL, k1_gen = 0ULL;
+    uint64_t p_tok = 0ULL, p_gen = 0ULL;
+    st = mbcrypto_vault_handle_alloc_from_bytes(
+        MBCRYPTO_CURVE_SECP256K1, d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k1_tok, &k1_gen);
+    CHECK(st.code == MBCRYPTO_OK && k1_tok != 0ULL && k1_gen > 0ULL,
+          "A7/D6: secp256k1 VaultHandle alloc succeeds");
+    st = mbcrypto_vault_handle_alloc_from_bytes(
+        MBCRYPTO_CURVE_P256, d2, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &p_tok, &p_gen);
+    CHECK(st.code == MBCRYPTO_OK && p_tok != 0ULL && p_gen > k1_gen,
+          "A7/D6: P-256 VaultHandle alloc succeeds with strictly greater generation");
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen) == 1,
+          "A7/D6: secp256k1 handle is_live == 1");
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_P256, p_tok, p_gen) == 1,
+          "A7/D6: P-256 handle is_live == 1");
+
+    /* Cross-curve rejection */
+    uint8_t s_out[32];
+    int was_high = 0;
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_P256, k1_tok, k1_gen) == 0,
+          "A7/D6: secp256k1 handle rejected as P-256 in is_live");
+    st = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+        MBCRYPTO_CURVE_P256, k1_tok, k1_gen, r_be, digest, 0U, 1, s_out, &was_high);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE && st.detail == MBCRYPTO_DETAIL_INVALID_CURVE,
+          "A7/D6: cross-curve sign fails closed with INVALID_CURVE");
+    st = mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, k1_tok, k1_gen);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE && st.detail == MBCRYPTO_DETAIL_INVALID_CURVE,
+          "A7/D6: cross-curve wipe_and_free fails closed without wiping");
+
+    /* Untyped raw C bypass blocked on typed VaultHandle slots */
+    uint8_t raw_buf[32];
+    uint64_t raw_u64[4];
+    st = mbcrypto_secret_read_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, k1_tok, raw_buf, 32U);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE && st.detail == MBCRYPTO_DETAIL_INVALID_CURVE,
+          "A7/D6: untyped raw vault read blocked on typed VaultHandle slot");
+    st = mbcrypto_secret_read_u64_le4_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, k1_tok, raw_u64);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE && st.detail == MBCRYPTO_DETAIL_INVALID_CURVE,
+          "A7/D6: untyped raw vault read_u64_le4 blocked on typed VaultHandle slot");
+    st = mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, k1_tok);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_HANDLE && st.detail == MBCRYPTO_DETAIL_INVALID_CURVE,
+          "A7/D6: untyped raw vault wipe_free blocked on typed VaultHandle slot");
+
+    /* Wrong generation rejected without touching live slot */
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen - 1ULL) == 0,
+          "A7/D6: wrong generation rejected in is_live");
+    st = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+        MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen + 1ULL, r_be, digest, 0U, 1, s_out, &was_high);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_GEN_MISMATCH,
+          "A7/D6: wrong generation rejected in sign_s_rfc6979_ct");
+    st = mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, k1_tok, 0ULL);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_GEN_MISMATCH,
+          "A7/D6: zero generation rejected in wipe_and_free");
+
+    /* Valid sign & derive_k on secp256k1 and P-256 */
+    st = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+        MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, r_be, digest, 0U, 1, s_out, &was_high);
+    CHECK(st.code == MBCRYPTO_OK, "A7/D6: valid secp256k1 sign_s_rfc6979_ct succeeds");
+    uint64_t k_tok = 0ULL, k_gen = 0ULL;
+    st = mbcrypto_vault_handle_derive_rfc6979_k(
+        MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, digest, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED,
+        &k_tok, &k_gen);
+    CHECK(st.code == MBCRYPTO_OK && k_tok != 0ULL && k_gen > p_gen,
+          "A7/D6: derive_rfc6979_k produces typed secp256k1 handle");
+    uint8_t s_out2[32];
+    int was_high2 = 0;
+    st = mbcrypto_vault_handle_sign_scalar_ct(
+        MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, k_tok, k_gen, r_be, digest, 1, s_out2, &was_high2);
+    CHECK(st.code == MBCRYPTO_OK && memcmp(s_out, s_out2, 32U) == 0 && was_high == was_high2,
+          "A7/D6: sign_scalar_ct matches sign_s_rfc6979_ct byte-for-byte");
+    CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, k_tok, k_gen).code == MBCRYPTO_OK,
+          "A7/D6: wipe_and_free on derived k succeeds");
+
+    /* Real arena teardown + re-init invalidates all pre-teardown VaultHandles */
+    mbcrypto_test_secret_arena_teardown();
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen) == 0,
+          "A7/D6: pre-teardown secp256k1 handle is_live == 0 after arena teardown");
+    CHECK(mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_P256, p_tok, p_gen) == 0,
+          "A7/D6: pre-teardown P-256 handle is_live == 0 after arena teardown");
+    st = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+        MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, r_be, digest, 0U, 1, s_out, &was_high);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE,
+          "A7/D6: pre-teardown secp256k1 handle rejected after arena re-init");
+    st = mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, p_tok, p_gen);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE,
+          "A7/D6: pre-teardown P-256 handle rejected on wipe after arena re-init");
+
+    /* Post-reinit allocation receives strictly greater monotonic generation */
+    uint64_t post_tok = 0ULL, post_gen = 0ULL;
+    st = mbcrypto_vault_handle_alloc_from_bytes(
+        MBCRYPTO_CURVE_SECP256K1, d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &post_tok, &post_gen);
+    CHECK(st.code == MBCRYPTO_OK && post_gen > k_gen && post_tok != k1_tok,
+          "A7/D6: post-reinit handle gets fresh token & strictly greater generation");
+    CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, post_tok, post_gen).code == MBCRYPTO_OK,
+          "A7/D6: post-reinit handle wipes cleanly");
+
+    /* B6.6: compile-time/runtime mbcrypto.c build stamp verification */
+    const char *baked_sha = mbcrypto_c_source_sha256();
+    const char *fp = sf_mbcrypto_build_fingerprint();
+    CHECK(baked_sha != NULL && strlen(baked_sha) == 64U,
+          "B6.6: mbcrypto_c_source_sha256 returns 64-char hex digest");
+    CHECK(fp != NULL && strstr(fp, baked_sha) != NULL && strncmp(fp, "mbcrypto-v1:abi=1:sha256=", 25U) == 0,
+          "B6.6: sf_mbcrypto_build_fingerprint embeds ABI and source SHA-256");
+    char live_hex[65];
+    st = mbcrypto_verify_source_file_sha256("mbcrypto.c", live_hex);
+    CHECK(st.code == MBCRYPTO_OK && strcmp(live_hex, baked_sha) == 0,
+          "B6.6: live mbcrypto.c matches compiled-in SHA-256");
+    st = mbcrypto_verify_source_file_sha256("mbcrypto.h", live_hex);
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH,
+          "B6.6: mismatched file rejected with SOURCE_STAMP_MISMATCH");
+}
+
 int main(void) {
     /* Run #19 FIRST before parent initializes any guarded arena so forked children
      * begin with clean VmLck == 0 under setrlimit(RLIMIT_MEMLOCK, 64 KiB). */
@@ -2555,6 +2697,7 @@ int main(void) {
 #ifdef PTHREAD_CANCEL_DISABLE
     test_pthread_cancel_does_not_strand_locks();
 #endif
+    test_a7_d6_typed_vault_handles_and_b66_build_stamp();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

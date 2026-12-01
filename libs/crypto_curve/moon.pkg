@@ -11,3 +11,7 @@ import {
   "hoskinson/agentic_crypto_core" @core,
   "hoskinson/agentic_crypto_field" @field,
 } for "test"
+
+options(
+  "alert-list": "-vartime",
+)

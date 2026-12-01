@@ -940,6 +940,43 @@ pub(all) struct PinnedArtifactEntry {
 /// trusted_revision_digest)` with NO empty-string wildcards.
 pub struct TrustedArtifactRegistry {
   priv entries : Array[PinnedArtifactEntry]
+  priv disk_verified : Bool
+}
+
+///|
+/// Return a shallow copy of the pinned artifact entries in this registry.
+pub fn TrustedArtifactRegistry::entries(
+  self : TrustedArtifactRegistry,
+) -> Array[PinnedArtifactEntry] {
+  self.entries.copy()
+}
+
+///|
+/// Whether every entry in this registry was freshly re-hashed and verified
+/// against real artifact files on disk (`B6.5`).
+pub fn TrustedArtifactRegistry::is_disk_verified(
+  self : TrustedArtifactRegistry,
+) -> Bool {
+  self.disk_verified
+}
+
+///|
+/// Single-source-of-truth manifest SHA-256 hex digest for each cited repository
+/// artifact checked against disk by `verify_evidence_registry_on_disk_native` (`B6.5`).
+pub fn repo_manifest_sha256_hex(source_path : String) -> String {
+  match source_path {
+    "spec/ecdsa_algebra_proofs.lean" =>
+      "3cb0bfa6b1fdd865ee62d966fb2739fc0be9e4514b1e5057d2e685ff3a118bfa"
+    "models/quint/ecdsa_custody.qnt" =>
+      "d692b5e98983a7a1f997278022cba522c18e41754c09378a8cadab48e9e1cdee"
+    "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json" =>
+      "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
+    "examples/oracles/ecdsa/frozen-corpus.json" =>
+      "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json" =>
+      "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46"
+    _ => ""
+  }
 }
 
 ///|
@@ -951,11 +988,21 @@ fn mk_pinned_entry(
   sha256_hex : String,
   statement_digest : String,
   trusted_revision_digest : String,
+  status_verified? : Bool = false,
 ) -> PinnedArtifactEntry {
-  let d = match digest32_from_hex(sha256_hex) {
-    Some(v) => v
-    None => @ct.Digest32::zero()
+  let (d, digest_ok) = match digest32_from_hex(sha256_hex) {
+    Some(v) => (v, !ct_digests_equal(v, @ct.Digest32::zero()))
+    None => (@ct.Digest32::zero(), false)
   }
+  let stmt_ok = digest32_from_hex(statement_digest) is Some(_)
+  let rev_ok = digest32_from_hex(trusted_revision_digest) is Some(_)
+  let verified = status_verified &&
+    digest_ok &&
+    stmt_ok &&
+    rev_ok &&
+    claim_id != "" &&
+    target_id != "" &&
+    source_path != ""
   {
     lane,
     claim_id,
@@ -964,7 +1011,7 @@ fn mk_pinned_entry(
     artifact_sha256: d,
     statement_digest,
     trusted_revision_digest,
-    status_verified: true,
+    status_verified: verified,
   }
 }
 
@@ -973,26 +1020,28 @@ fn mk_pinned_entry(
 pub fn TrustedArtifactRegistry::from_verified_entries(
   entries : Array[PinnedArtifactEntry],
 ) -> TrustedArtifactRegistry {
-  { entries: entries.copy() }
+  { entries: entries.copy(), disk_verified: false }
 }
 
 ///|
-/// Default trusted artifact registry pinning the ACTUAL on-disk SHA-256 digests
-/// of real verified Lean 4, Quint, MoonProve, MultiOracle, and NativeCT artifacts
-/// in this repository TOGETHER WITH each claim's exact pinned canonical
-/// `statement_digest` and `trusted_revision_digest` (`R2-02`, `R3-B1`).
-pub fn TrustedArtifactRegistry::repo_default() -> TrustedArtifactRegistry {
-  let sha_ecdsa_lean = "eb839169d296cb5d01bd3c757f76e04dff90083eaf080582faa88c395a0cc99d"
-  let sha_conway_lean = "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
-  let sha_ecdsa_quint = "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df"
-  let sha_moonprove_rec = "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
-  let sha_ecdsa_oracle = "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
-  let sha_ecdsa_ct = "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46"
+/// Unverified repository manifest (`B6.5`): every pinned artifact entry starts
+/// with `status_verified: false` until its actual bytes are re-hashed and matched
+/// via `verify_with_reader` or `verify_evidence_registry_on_disk_native`.
+pub fn TrustedArtifactRegistry::repo_manifest_unverified() -> TrustedArtifactRegistry {
+  let sha_ecdsa_lean = repo_manifest_sha256_hex("spec/ecdsa_algebra_proofs.lean")
+  let sha_ecdsa_quint = repo_manifest_sha256_hex("models/quint/ecdsa_custody.qnt")
+  let sha_moonprove_rec = repo_manifest_sha256_hex(
+    "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+  )
+  let sha_ecdsa_oracle = repo_manifest_sha256_hex(
+    "examples/oracles/ecdsa/frozen-corpus.json",
+  )
+  let sha_ecdsa_ct = repo_manifest_sha256_hex(
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+  )
   let rev_rcb = "cbcc317a0d85e522bc8d9c92396be098d37d0b7c35d168ef7b4361cb2232de16"
   let rev_verify = "3d38c6559f759f13daa1b0a996ccefa41ddcad6adf8cedcf509b6921ad32e016"
   let rev_assur = "b6215f23efaf518165e89aa91c6f1a3c41ee731a77bca76cc6ce7036a6ec54cc"
-  let rev_conway = "52fe767192ed74d6144cb1d3a7b932e61b4f8c964faee13bdc06efac7ad5dfb3"
-  let _ = (sha_conway_lean, rev_conway)
   {
     entries: [
       // Preset 2: ecdsa-projective-rcb (Lean 4 L3 proof in spec/ecdsa_algebra_proofs.lean)
@@ -1080,7 +1129,95 @@ pub fn TrustedArtifactRegistry::repo_default() -> TrustedArtifactRegistry {
         rev_assur,
       ),
     ],
+    disk_verified: false,
   }
+}
+
+///|
+/// Re-hash every entry's real bytes via `read_bytes` and promote `status_verified`
+/// to `true` ONLY when the live SHA-256 equals the pinned `artifact_sha256` (`B6.5`).
+/// Fails closed with `Err(UnverifiedEvidence)` if ANY cited file is missing, empty,
+/// unreadable, or mismatched.
+pub fn TrustedArtifactRegistry::verify_with_reader(
+  self : TrustedArtifactRegistry,
+  read_bytes : (String) -> Result[Bytes, String],
+) -> Result[TrustedArtifactRegistry, CatError] {
+  if self.entries.is_empty() {
+    return Err(
+      UnverifiedEvidence(
+        "registry",
+        "cannot verify an empty TrustedArtifactRegistry",
+      ),
+    )
+  }
+  let verified : Array[PinnedArtifactEntry] = []
+  for e in self.entries {
+    if e.source_path == "" || e.claim_id == "" || e.target_id == "" {
+      return Err(
+        UnverifiedEvidence(
+          e.claim_id,
+          "pinned entry missing claim_id, target_id, or source_path",
+        ),
+      )
+    }
+    if ct_digests_equal(e.artifact_sha256, @ct.Digest32::zero()) {
+      return Err(
+        UnverifiedEvidence(
+          e.claim_id,
+          "pinned entry has invalid zero artifact_sha256 for " + e.source_path,
+        ),
+      )
+    }
+    let bytes = match read_bytes(e.source_path) {
+      Ok(b) => b
+      Err(msg) =>
+        return Err(
+          UnverifiedEvidence(
+            e.claim_id,
+            "cited artifact missing or unreadable on disk ('" +
+            e.source_path +
+            "'): " +
+            msg,
+          ),
+        )
+    }
+    if bytes.length() == 0 {
+      return Err(
+        UnverifiedEvidence(
+          e.claim_id,
+          "cited artifact is empty on disk: " + e.source_path,
+        ),
+      )
+    }
+    let live_sha = @pv.sha256_bytes(bytes)
+    if !ct_digests_equal(live_sha, e.artifact_sha256) {
+      return Err(
+        UnverifiedEvidence(
+          e.claim_id,
+          "on-disk SHA-256 mismatch for '" +
+          e.source_path +
+          "': pinned " +
+          e.artifact_sha256.to_hex() +
+          " != live " +
+          live_sha.to_hex(),
+        ),
+      )
+    }
+    verified.push({ ..e, status_verified: true })
+  }
+  Ok({ entries: verified, disk_verified: true })
+}
+
+///|
+/// Default trusted artifact registry pinning the ACTUAL on-disk SHA-256 digests
+/// of real verified Lean 4, Quint, MoonProve, MultiOracle, and NativeCT artifacts
+/// in this repository (`R2-02`, `R3-B1`, `B6.5`).
+/// On `native`, every entry is live re-hashed from disk so `status_verified` is
+/// NEVER granted unconditionally from compile-time constants alone!
+pub fn TrustedArtifactRegistry::repo_default() -> TrustedArtifactRegistry {
+  platform_build_repo_default_registry(
+    TrustedArtifactRegistry::repo_manifest_unverified(),
+  )
 }
 
 ///|

@@ -876,3 +876,47 @@ test "Serial W=1 batch enforces deadline_ms and cancel identically to parallel p
   }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
+
+///|
+test "native A8/E2: parallel pool FullReverify and SpotCheckEvery match serial receipt on ECDSA + SHA-256" {
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin = resolve_worker_bin()
+  let pool = match
+    MtPool::open({
+      workers: 2,
+      chunk_size: 4,
+      deadline_ms: 15000,
+      worker_bin: bin,
+    }) {
+    Ok(p) => p
+    Err(e) => fail("failed to open native pool for A8/E2 test: \{e}")
+  }
+  pool.set_verify_ok_policy(FullReverify)
+  assert_eq(pool.verify_ok_policy(), FullReverify)
+
+  let sha_items : Array[Bytes] = []
+  for i = 0; i < 12; i = i + 1 {
+    sha_items.push(Bytes::make(32, (i + 1).to_byte()))
+  }
+  let serial_sha = run_batch_serial(Sha256, sha_items).unwrap()
+  let full_sha = pool.run_batch(Sha256, sha_items).unwrap()
+  assert_eq(full_sha.canonical_digest, serial_sha.canonical_digest)
+  assert_eq(full_sha.first_error_slot, -1)
+
+  let spot_sha = pool.run_batch(
+    Sha256,
+    sha_items,
+    verify_ok_policy=SpotCheckEvery(2),
+  ).unwrap()
+  assert_eq(spot_sha.canonical_digest, serial_sha.canonical_digest)
+
+  // Invalid SpotCheckEvery(0) fails closed
+  match pool.run_batch(Sha256, sha_items, verify_ok_policy=SpotCheckEvery(0)) {
+    Err(InvalidConfig(_)) => ()
+    Ok(_) => fail("expected InvalidConfig for SpotCheckEvery(0), got Ok")
+    Err(e) => fail("expected InvalidConfig for SpotCheckEvery(0), got \{e}")
+  }
+
+  pool.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}

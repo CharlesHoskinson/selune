@@ -262,3 +262,129 @@ MOONBIT_FFI_EXPORT
 uint32_t moonbit_mbcrypto_key_arena_policy_flags(void) {
     return mbcrypto_mbt_key_arena_policy_flags();
 }
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_alloc_from_bytes(
+    uint32_t curve_id,
+    const uint8_t *secret32,
+    int32_t secret_len,
+    uint32_t alloc_flags,
+    uint64_t *out_token,
+    uint64_t *out_generation)
+{
+    return mbcrypto_mbt_vault_handle_alloc_from_bytes(
+        curve_id, secret32, secret_len, alloc_flags, out_token, out_generation);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_sign_s_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_vault_handle_sign_s_rfc6979_ct(
+        curve_id, token, expected_generation, r_be32, r_len,
+        digest32, digest_len, retry_idx, normalize_low_s,
+        out_s_be32, out_s_len, out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
+    const uint8_t *r_be32,
+    int32_t r_len,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_vault_handle_sign_scalar_ct(
+        curve_id, d_token, d_expected_generation, k_token, k_expected_generation,
+        r_be32, r_len, digest32, digest_len, normalize_low_s,
+        out_s_be32, out_s_len, out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_derive_rfc6979_k(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    uint32_t alloc_flags,
+    uint64_t *out_k_token,
+    uint64_t *out_k_generation)
+{
+    return mbcrypto_mbt_vault_handle_derive_rfc6979_k(
+        curve_id, d_token, d_expected_generation, digest32, digest_len,
+        retry_idx, alloc_flags, out_k_token, out_k_generation);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_read_u64_le4(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint64_t *out4,
+    int32_t out4_len)
+{
+    return mbcrypto_mbt_vault_handle_read_u64_le4(
+        curve_id, token, expected_generation, out4, out4_len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_wipe_and_free(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation)
+{
+    return mbcrypto_mbt_vault_handle_wipe_and_free(
+        curve_id, token, expected_generation);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t moonbit_mbcrypto_vault_handle_is_live(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation)
+{
+    return mbcrypto_mbt_vault_handle_is_live(
+        curve_id, token, expected_generation);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t moonbit_mbcrypto_c_source_sha256(uint8_t *out_buf, int32_t out_cap) {
+    return mbcrypto_mbt_c_source_sha256(out_buf, out_cap);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t moonbit_mbcrypto_build_fingerprint(uint8_t *out_buf, int32_t out_cap) {
+    return mbcrypto_mbt_build_fingerprint(out_buf, out_cap);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_verify_source_file_sha256(
+    const uint8_t *path_utf8,
+    int32_t path_len,
+    uint8_t *out_live_hex64,
+    int32_t out_cap)
+{
+    return mbcrypto_mbt_verify_source_file_sha256(
+        path_utf8, path_len, out_live_hex64, out_cap);
+}

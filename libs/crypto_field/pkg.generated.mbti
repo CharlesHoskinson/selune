@@ -112,6 +112,8 @@ pub fn fe9_secp_mul8(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
 pub fn fe9_secp_mul_small(Fe9Secp256k1, Fe9Secp256k1, UInt64) -> Unit
 
+pub fn fe9_secp_mul_small_ct(Fe9Secp256k1, Fe9Secp256k1, UInt64) -> Unit
+
 pub fn fe9_secp_neg(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
 pub fn fe9_secp_set_u64(Fe9Secp256k1, UInt64) -> Unit
@@ -268,7 +270,6 @@ pub fn Fn67::to_u64(Self) -> UInt64
 pub fn Fn67::zero() -> Self
 pub impl Eq for Fn67
 
-#derive(@debug.Debug)
 pub struct FnP256 {
   // private fields
 }
@@ -292,8 +293,8 @@ pub fn FnP256::to_nonzero(Self) -> NonZeroScalarP256?
 pub fn FnP256::to_u256(Self) -> @agentic_crypto_core.U256
 pub fn FnP256::zero() -> Self
 pub impl Eq for FnP256
+pub impl @debug.Debug for FnP256
 
-#derive(@debug.Debug)
 pub struct FnSecp256k1 {
   // private fields
 }
@@ -317,6 +318,7 @@ pub fn FnSecp256k1::to_nonzero(Self) -> NonZeroScalarSecp256k1?
 pub fn FnSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
 pub fn FnSecp256k1::zero() -> Self
 pub impl Eq for FnSecp256k1
+pub impl @debug.Debug for FnSecp256k1
 
 #derive(@debug.Debug)
 pub struct Fp79 {
@@ -440,7 +442,6 @@ pub fn NonZeroScalar67::to_fn(Self) -> Fn67
 pub fn NonZeroScalar67::to_u64(Self) -> UInt64
 pub impl Eq for NonZeroScalar67
 
-#derive(@debug.Debug)
 pub struct NonZeroScalarP256 {
   // private fields
 }
@@ -458,8 +459,8 @@ pub fn NonZeroScalarP256::to_fn(Self) -> FnP256
 pub fn NonZeroScalarP256::to_hex_be(Self) -> String
 pub fn NonZeroScalarP256::to_u256(Self) -> @agentic_crypto_core.U256
 pub impl Eq for NonZeroScalarP256
+pub impl @debug.Debug for NonZeroScalarP256
 
-#derive(@debug.Debug)
 pub struct NonZeroScalarSecp256k1 {
   // private fields
 }
@@ -477,6 +478,7 @@ pub fn NonZeroScalarSecp256k1::to_fn(Self) -> FnSecp256k1
 pub fn NonZeroScalarSecp256k1::to_hex_be(Self) -> String
 pub fn NonZeroScalarSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
 pub impl Eq for NonZeroScalarSecp256k1
+pub impl @debug.Debug for NonZeroScalarSecp256k1
 
 pub struct SecretResidueP256 {
   // private fields

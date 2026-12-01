@@ -74,7 +74,11 @@ fn main {
   let mut warmup = 1000
   let mut req_pin_cpu = -1
   let mut probe_only = false
+  let mut smoke_mode = false
   let mut skip_objdump = false
+  let mut require_shipped_signer = false
+  let mut verify_source_digest_arg = ""
+  let mut nonce_dist_samples = 1024
 
   let mut repo_root_arg = ""
   let mut target_binary_arg = ""
@@ -108,6 +112,14 @@ fn main {
     } else if flag == "--probe-only" {
       probe_only = true
       i = i + 1
+    } else if flag == "--smoke" {
+      smoke_mode = true
+      samples = 1000
+      warmup = 100
+      i = i + 1
+    } else if flag == "--require-shipped-signer" {
+      require_shipped_signer = true
+      i = i + 1
     } else if flag == "--skip-objdump" {
       // Explicit test/diagnostic flag: forces fail-closed NotRun -> StaticSourceOnly/Rejected
       skip_objdump = true
@@ -124,6 +136,10 @@ fn main {
         expected_source_digest_arg = val
       } else if flag == "--expected-binary-digest" {
         expected_binary_digest_arg = val
+      } else if flag == "--verify-source-digest" {
+        verify_source_digest_arg = val
+      } else if flag == "--nonce-dist-samples" {
+        nonce_dist_samples = parse_int_or_default(val, 1024)
       } else if flag == "--samples" {
         samples = parse_int_or_default(val, 20000)
       } else if flag == "--warmup" {
@@ -149,6 +165,31 @@ fn main {
     compute_canonical_source_digest(repo_root) {
     Ok(v) => v
     Err(msg) => abort("failed to compute canonical source_digest: " + msg)
+  }
+  let mbcrypto_c_sha256 = match compute_mbcrypto_c_sha256(repo_root) {
+    Ok(h) => h
+    Err(msg) => abort("failed to compute mbcrypto_c_sha256: " + msg)
+  }
+  if verify_source_digest_arg.length() > 0 {
+    if source_digest != verify_source_digest_arg {
+      abort(
+        "CT canonical source_digest mismatch (B6.2): live=" +
+        source_digest +
+        " expected=" +
+        verify_source_digest_arg +
+        " mbcrypto_c_sha256=" +
+        mbcrypto_c_sha256,
+      )
+    }
+    println(
+      "VERIFY_SOURCE_DIGEST_OK source_digest=" +
+      source_digest +
+      " files=" +
+      source_files_hashed.length().to_string() +
+      " mbcrypto_c_sha256=" +
+      mbcrypto_c_sha256,
+    )
+    return
   }
   let toolchain_version = if toolchain_version_override.length() > 0 {
     toolchain_version_override
@@ -231,6 +272,12 @@ fn main {
     samples,
     timer_step_ticks=hw.timer_tick_step_ticks,
   )
+  let nonce_dist = run_nonce_distribution_check(
+    samples_per_curve=nonce_dist_samples,
+  )
+  if !nonce_dist.passed {
+    abort("RFC 6979 nonce-distribution check FAILED (CAG-16 / C9 HNP/Minerva guard)")
+  }
 
   // Independently construct `expected_tuple` from caller-provided reference
   // digests or an independent second-pass verification read of on-disk sources
@@ -267,15 +314,23 @@ fn main {
     source_digest,
     binary_digest,
     binary_sha256,
+    mbcrypto_c_sha256,
     target_binary_path,
     source_files_hashed,
     toolchain_version,
     build_flags,
     objdump_scan,
+    require_shipped_signer_symbols: require_shipped_signer,
     pinned_cpu: actual_pinned_cpu,
   }
   let eval = build_and_validate_receipt(hw, suite, audit, expected_tuple)
-  let json = render_receipt_json(hw, suite, audit, eval)
+  let json = render_receipt_json(
+    hw,
+    suite,
+    audit,
+    eval,
+    nonce_dist=Some(nonce_dist),
+  )
 
   // Print concise honest measurement summary to stdout.
   println(
@@ -287,8 +342,22 @@ fn main {
     source_digest +
     " binary_digest=" +
     binary_digest +
+    " mbcrypto_c_sha256=" +
+    mbcrypto_c_sha256 +
     " source_files=" +
     source_files_hashed.length().to_string(),
+  )
+  println(
+    "NONCE_DIST passed=" +
+    nonce_dist.passed.to_string() +
+    " secp256k1_n=" +
+    nonce_dist.secp256k1.sample_count.to_string() +
+    " secp256k1_top_chi2=" +
+    format_milli_decimal(nonce_dist.secp256k1.top_nibble_chi2_milli) +
+    " p256_n=" +
+    nonce_dist.p256.sample_count.to_string() +
+    " p256_top_chi2=" +
+    format_milli_decimal(nonce_dist.p256.top_nibble_chi2_milli),
   )
   println(
     "OBJDUMP executed=" +
@@ -371,6 +440,18 @@ fn main {
     format_milli_decimal(suite.positive_control.stats.abs_t_milli_floor) +
     " detected=" +
     eval.receipt.timing.positive_control_detected.to_string(),
+  )
+  println(
+    "POSITIVE_CONTROL_M07 " +
+    suite.positive_control_vartime_inv.name +
+    " cropped=" +
+    suite.positive_control_vartime_inv.stats.cropped_samples.to_string() +
+    " |t|_floor=" +
+    format_milli_decimal(
+      suite.positive_control_vartime_inv.stats.abs_t_milli_floor,
+    ) +
+    " smoke=" +
+    smoke_mode.to_string(),
   )
   match eval.verdict {
     @core.ConstantTimeGateVerdict::Admitted =>

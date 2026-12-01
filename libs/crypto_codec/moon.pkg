@@ -1,5 +1,7 @@
 import {
   "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_proof_kernels" @proof_kernels,
+  "moonbitlang/core/bigint",
 }
 
 import {

@@ -613,3 +613,116 @@ pub fn decode_error_frame(
     message,
   })
 }
+
+///|
+fn is_valid_verdict_code_web(code : Int) -> Bool {
+  code == VERDICT_OK ||
+  code == VERDICT_INVALID_SIG ||
+  code == VERDICT_MALFORMED_CRYPTO ||
+  code == VERDICT_NOT_LINKED_YET ||
+  code == VERDICT_INVALID_ITEM
+}
+
+///|
+/// Exhaustively encode a typed `HostToWorkerMsg` onto SFMT wire bytes (`E2`).
+pub fn encode_host_to_worker_msg(
+  msg : HostToWorkerMsg,
+) -> Result[Bytes, MtBatchError] {
+  match msg {
+    ChunkReq(req) => encode_chunk_request_frame(req)
+    Shutdown(epoch) => Ok(encode_shutdown_frame(epoch))
+  }
+}
+
+///|
+/// Exhaustively decode raw SFMT bytes on the Host -> Worker channel (`E2`).
+/// Rejects wrong-direction worker opcodes (`Ready`, `ChunkResp`, `Error`) and
+/// unknown opcodes fail-closed.
+pub fn decode_host_to_worker_frame(
+  raw : Bytes,
+) -> Result[HostToWorkerMsg, MtBatchError] {
+  let hdr = match decode_header(raw) {
+    Err(e) => return Err(e)
+    Ok(h) => h
+  }
+  let tag = match HostToWorkerTag::from_wire_u16(hdr.msg_type.to_wire_u16()) {
+    Some(t) => t
+    None =>
+      return Err(
+        ProtocolError("wrong-direction opcode on HostToWorker channel"),
+      )
+  }
+  match tag {
+    ChunkReq =>
+      match decode_chunk_request_frame(raw) {
+        Ok(req) => Ok(HostToWorkerMsg::ChunkReq(req))
+        Err(e) => Err(e)
+      }
+    Shutdown =>
+      match decode_shutdown_frame(raw) {
+        Ok(epoch) => Ok(HostToWorkerMsg::Shutdown(epoch))
+        Err(e) => Err(e)
+      }
+  }
+}
+
+///|
+/// Exhaustively encode a typed `WorkerToHostMsg` onto SFMT wire bytes (`E2`).
+pub fn encode_worker_to_host_msg(
+  msg : WorkerToHostMsg,
+) -> Result[Bytes, MtBatchError] {
+  match msg {
+    Ready(hs) => encode_ready_frame(hs)
+    ChunkResp(resp) => encode_chunk_response_frame(resp)
+    Error(ef) => encode_error_frame(ef)
+  }
+}
+
+///|
+/// Exhaustively decode raw SFMT bytes on the Worker -> Host channel (`E2`).
+/// Rejects wrong-direction host opcodes (`ChunkReq`, `Shutdown`), unknown opcodes,
+/// and unknown verdict status codes outside `{0, 1, 2, 250, 251}` fail-closed.
+pub fn decode_worker_to_host_frame(
+  raw : Bytes,
+) -> Result[WorkerToHostMsg, MtBatchError] {
+  let hdr = match decode_header(raw) {
+    Err(e) => return Err(e)
+    Ok(h) => h
+  }
+  let tag = match WorkerToHostTag::from_wire_u16(hdr.msg_type.to_wire_u16()) {
+    Some(t) => t
+    None =>
+      return Err(
+        ProtocolError("wrong-direction opcode on WorkerToHost channel"),
+      )
+  }
+  match tag {
+    Ready =>
+      match decode_ready_frame(raw) {
+        Ok(hs) => Ok(WorkerToHostMsg::Ready(hs))
+        Err(e) => Err(e)
+      }
+    ChunkResp =>
+      match decode_chunk_response_frame(raw) {
+        Ok(resp) => {
+          for i = 0; i < resp.verdicts.length(); i = i + 1 {
+            if !is_valid_verdict_code_web(resp.verdicts[i].code) {
+              return Err(
+                ProtocolError(
+                  "unknown verdict code in WorkerToHost ChunkResp: " +
+                  resp.verdicts[i].code.to_string(),
+                ),
+              )
+            }
+          }
+          Ok(WorkerToHostMsg::ChunkResp(resp))
+        }
+        Err(e) => Err(e)
+      }
+    Error =>
+      match decode_error_frame(raw) {
+        Ok(ef) => Ok(WorkerToHostMsg::Error(ef))
+        Err(e) => Err(e)
+      }
+  }
+}

@@ -262,6 +262,7 @@ pub struct MtPool {
   priv mut epoch : UInt64
   priv mut pgid : Int
   priv mut last_reap_rc : Int
+  priv mut verify_ok_policy : WorkerOkVerifyPolicy
   priv fds : FixedArray[Int]
   priv pids : FixedArray[Int]
 }
@@ -496,6 +497,7 @@ fn run_ready_handshake_on_fds(
     epoch: 0UL,
     pgid,
     last_reap_rc: 0,
+    verify_ok_policy: TrustWorker,
     fds,
     pids,
   })
@@ -540,6 +542,7 @@ fn open_pool_internal(
       epoch: 0UL,
       pgid: 0,
       last_reap_rc: 0,
+      verify_ok_policy: TrustWorker,
       fds: [],
       pids: [],
     })
@@ -666,6 +669,21 @@ pub fn MtPool::last_reap_rc(self : MtPool) -> Int {
 }
 
 ///|
+/// Configure the pool's default parent re-verification policy for worker `OK` verdicts (`A8`).
+pub fn MtPool::set_verify_ok_policy(
+  self : MtPool,
+  policy : WorkerOkVerifyPolicy,
+) -> Unit {
+  self.verify_ok_policy = policy
+}
+
+///|
+/// Return the pool's active parent re-verification policy for worker `OK` verdicts (`A8`).
+pub fn MtPool::verify_ok_policy(self : MtPool) -> WorkerOkVerifyPolicy {
+  self.verify_ok_policy
+}
+
+///|
 pub fn MtPool::is_open(self : MtPool) -> Bool {
   self.open
 }
@@ -745,6 +763,7 @@ pub fn MtPool::run_batch(
   op : MtOpKind,
   items : Array[Bytes],
   deadline_ms? : Int,
+  verify_ok_policy? : WorkerOkVerifyPolicy,
 ) -> Result[MtBatchReceipt, MtBatchError] {
   if self.cancelled {
     teardown_and_reap(self, 20)
@@ -752,6 +771,17 @@ pub fn MtPool::run_batch(
   }
   if !self.open {
     return Err(InvalidConfig("MtPool is closed"))
+  }
+  let eff_policy = match verify_ok_policy {
+    Some(p) => p
+    None => self.verify_ok_policy
+  }
+  match eff_policy {
+    SpotCheckEvery(stride) =>
+      if stride <= 0 {
+        return Err(InvalidConfig("SpotCheckEvery stride must be >= 1"))
+      }
+    _ => ()
   }
   let eff_deadline = match deadline_ms {
     Some(ms) =>
@@ -1051,77 +1081,103 @@ pub fn MtPool::run_batch(
           rx_body_offs[w] = 0
           rx_parsed[w] = None
 
-          // Forward MSG_ERROR at ANY epoch (including epoch 0 frame-parse errors)
-          // fail-closed BEFORE filtering stale-epoch chunk replies.
-          if hdr.msg_type == MSG_ERROR {
-            teardown_and_reap(self, 20)
-            let detail = @crypto_codec.utf8_decode_strict(payload) catch {
-              _ => ""
-            }
-            if detail.length() > 0 {
-              return Err(
-                ProtocolError(
-                  "worker \{w} reported ERROR frame (epoch=\{hdr.epoch}): \{detail}",
-                ),
-              )
-            }
-            return Err(
-              ProtocolError(
-                "worker \{w} reported ERROR frame (epoch=\{hdr.epoch})",
-              ),
-            )
-          }
-          // Discard stale-epoch replies strictly, re-checking deadline inside read loop.
-          if hdr.epoch != batch_epoch {
-            let now_inner = ffi_sfmt_monotonic_ms()
-            if now_inner <= 0L {
-              teardown_and_reap(self, 20)
-              return Err(
-                ProtocolError("CLOCK_MONOTONIC failed during stale-frame drain"),
-              )
-            }
-            if now_inner >= abs_deadline_ms {
-              teardown_and_reap(self, 20)
-              return Err(DeadlineExceeded((now_inner - start_ms).to_int()))
-            }
-            continue
-          }
-          if hdr.msg_type != MSG_CHUNK_RESP || !in_flight[w] {
-            teardown_and_reap(self, 20)
-            return Err(ProtocolError("unexpected worker frame"))
-          }
-          if hdr.op_kind != op_tag ||
-            hdr.start_slot != inflight_start[w] ||
-            hdr.item_count != inflight_count[w] {
-            teardown_and_reap(self, 20)
-            return Err(
-              ProtocolError("worker \{w} chunk response metadata mismatch"),
-            )
-          }
-          let chunk_verdicts = match
-            decode_chunk_resp_payload(payload, hdr.start_slot, hdr.item_count) {
-            Ok(vs) => vs
+          // Exhaustively decode on the direction-indexed Worker -> Host channel (E2).
+          // Wrong-direction opcodes (CHUNK_REQ, SHUTDOWN) and unknown verdict codes fail closed.
+          let worker_msg = match decode_worker_to_host_parts(hdr, payload) {
+            Ok(m) => m
             Err(e) => {
               teardown_and_reap(self, 20)
               return Err(e)
             }
           }
-          for j = 0; j < chunk_verdicts.length(); j = j + 1 {
-            let idx = hdr.start_slot + j
-            if idx < 0 || idx >= n || slot_filled[idx] {
+          match worker_msg {
+            Error(epoch=err_epoch, detail~) => {
               teardown_and_reap(self, 20)
+              if detail.length() > 0 {
+                return Err(
+                  ProtocolError(
+                    "worker \{w} reported ERROR frame (epoch=\{err_epoch}): \{detail}",
+                  ),
+                )
+              }
               return Err(
-                ProtocolError("duplicate or out-of-range slot \{idx}"),
+                ProtocolError(
+                  "worker \{w} reported ERROR frame (epoch=\{err_epoch})",
+                ),
               )
             }
-            slot_verdicts[idx] = chunk_verdicts[j]
-            slot_filled[idx] = true
-            completed_slots = completed_slots + 1
+            Ready(..) => {
+              teardown_and_reap(self, 20)
+              return Err(ProtocolError("unexpected worker READY frame during batch"))
+            }
+            ChunkResp(
+              epoch=resp_epoch,
+              op=resp_op,
+              start_slot=resp_start,
+              verdicts=chunk_verdicts,
+            ) => {
+              // Discard stale-epoch replies strictly, re-checking deadline inside read loop.
+              if resp_epoch != batch_epoch {
+                let now_inner = ffi_sfmt_monotonic_ms()
+                if now_inner <= 0L {
+                  teardown_and_reap(self, 20)
+                  return Err(
+                    ProtocolError(
+                      "CLOCK_MONOTONIC failed during stale-frame drain",
+                    ),
+                  )
+                }
+                if now_inner >= abs_deadline_ms {
+                  teardown_and_reap(self, 20)
+                  return Err(DeadlineExceeded((now_inner - start_ms).to_int()))
+                }
+                continue
+              }
+              if !in_flight[w] {
+                teardown_and_reap(self, 20)
+                return Err(ProtocolError("unexpected worker ChunkResp while idle"))
+              }
+              if resp_op.wire_tag() != op_tag ||
+                resp_start != inflight_start[w] ||
+                chunk_verdicts.length() != inflight_count[w] {
+                teardown_and_reap(self, 20)
+                return Err(
+                  ProtocolError("worker \{w} chunk response metadata mismatch"),
+                )
+              }
+              // Parent-side spot-check / full re-verification of worker OK verdicts (A8).
+              match
+                verify_worker_ok_policy(
+                  eff_policy,
+                  op,
+                  batch_epoch,
+                  items,
+                  chunk_verdicts,
+                ) {
+                Ok(_) => ()
+                Err(e) => {
+                  teardown_and_reap(self, 20)
+                  return Err(e)
+                }
+              }
+              for j = 0; j < chunk_verdicts.length(); j = j + 1 {
+                let idx = resp_start + j
+                if idx < 0 || idx >= n || slot_filled[idx] {
+                  teardown_and_reap(self, 20)
+                  return Err(
+                    ProtocolError("duplicate or out-of-range slot \{idx}"),
+                  )
+                }
+                slot_verdicts[idx] = chunk_verdicts[j]
+                slot_filled[idx] = true
+                completed_slots = completed_slots + 1
+              }
+              in_flight[w] = false
+              inflight_start[w] = 0
+              inflight_count[w] = 0
+              keep_reading = false
+            }
           }
-          in_flight[w] = false
-          inflight_start[w] = 0
-          inflight_count[w] = 0
-          keep_reading = false
         }
       }
     }
