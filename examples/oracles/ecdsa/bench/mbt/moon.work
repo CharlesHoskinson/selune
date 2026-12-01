@@ -2,6 +2,7 @@ members = [
   ".",
   "../../../../../libs/crypto_types",
   "../../../../../libs/crypto_core",
+  "../../../../../libs/crypto_proof_kernels",
   "../../../../../libs/crypto_codec",
   "../../../../../libs/crypto_field",
   "../../../../../libs/crypto_curve",

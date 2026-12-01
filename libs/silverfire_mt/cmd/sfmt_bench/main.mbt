@@ -1,7 +1,7 @@
 ///|
 /// Dedicated native `--release` multicore scaling & parity benchmark driver
 /// (`libs/silverfire_mt/cmd/sfmt_bench/`).
-/// Measures median-of-10 warm persistent pool latencies across W in {serial,1,2,4,8,16}
+/// Measures median-of-10 warm persistent pool latencies across W in {serial,1,2,4,8,16[,cpu_cores]}
 /// for:
 ///   1. 1,000-sig secp256k1 ECDSA batch (`EcdsaSecp256k1Cip49`),
 ///   2. 1,000-sig P-256 ECDSA batch (`EcdsaP256Der`),
@@ -242,13 +242,13 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
       @crypto_ecdsa.EcdsaStoredPublicKey::Secp256k1(pt) => pt.to_sec1_compressed()
       _ => abort("unexpected pubkey curve")
     }
-    let cap = signer.authorize_prehashed_cap(auth, h, "bench-cip49").unwrap()
     for m = 0; m < per_key; m = m + 1 {
       let idx = k * per_key + m
       let msg = @crypto_codec.utf8_encode_strict("sfmt-bench-k1-msg-\{idx}") catch {
         _ => b""
       }
       let dig = @crypto_codec.sha256_digest(msg)
+      let cap = signer.authorize_prehashed_cap(auth, h, "bench-cip49").unwrap()
       let signed = signer.sign_prehashed(
         h,
         "Secp256k1Cip49",
@@ -293,13 +293,15 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
       @crypto_ecdsa.EcdsaStoredPublicKey::P256(pt) => pt.to_sec1_compressed()
       _ => abort("unexpected pubkey curve")
     }
-    let cap = signer.authorize_prehashed_cap(auth, h, "bench-p256-der").unwrap()
     for m = 0; m < per_key; m = m + 1 {
       let idx = k * per_key + m
       let msg = @crypto_codec.utf8_encode_strict("sfmt-bench-p256-msg-\{idx}") catch {
         _ => b""
       }
       let dig = @crypto_codec.sha256_digest(msg)
+      let cap = signer
+        .authorize_prehashed_cap(auth, h, "bench-p256-der")
+        .unwrap()
       let signed = signer.sign_prehashed(
         h,
         "P256Der",
@@ -317,12 +319,41 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
 }
 
 ///|
+fn parse_positive_int(s : String) -> Int {
+  let mut acc = 0
+  for j = 0; j < s.length(); j = j + 1 {
+    let c = s[j].to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10 + (c - 48)
+    } else {
+      return 0
+    }
+  }
+  acc
+}
+
+///|
+fn worker_sweep(cpu_cores : Int) -> Array[Int] {
+  let ws : Array[Int] = [1, 2, 4, 8, 16]
+  let capped = if cpu_cores > @mt.MAX_WORKERS {
+    @mt.MAX_WORKERS
+  } else {
+    cpu_cores
+  }
+  if capped > 16 {
+    ws.push(capped)
+  }
+  ws
+}
+
+///|
 fn bench_ecdsa_workload(
   name : String,
   op : @mt.MtOpKind,
   items : Array[Bytes],
   worker_bin : String,
   runs : Int,
+  ws : Array[Int],
 ) -> String {
   let n = items.length().to_int64()
   // Warmup + serial reference.
@@ -352,7 +383,6 @@ fn bench_ecdsa_workload(
     "      {\"mode\": \"serial\", \"workers\": 1, \"median_us\": \{ser_med}, \"min_us\": \{ser_min}, \"max_us\": \{ser_max}, \"median_ms\": \{fmt_us_as_ms(ser_med)}, \"throughput_per_sec\": \{ser_tps}, \"speedup_vs_serial\": 1.00, \"digest_match\": true}",
   )
 
-  let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
     let w = ws[wi]
     let pool = @mt.MtPool::open({
@@ -431,7 +461,11 @@ fn conway_serial_utxo_smt_commit(
 }
 
 ///|
-fn bench_conway_4000(worker_bin : String, runs : Int) -> String {
+fn bench_conway_4000(
+  worker_bin : String,
+  runs : Int,
+  ws : Array[Int],
+) -> String {
   // 4,000 real Conway UTxO precheck payloads: 4,000 Ed25519 witnesses + ~1,000 CIP-49 ECDSA hooks.
   let items = @cardano_ledger.make_conway_precheck_benchmark_items(4000, 25, 7UL)
   let n = items.length().to_int64()
@@ -481,7 +515,6 @@ fn bench_conway_4000(worker_bin : String, runs : Int) -> String {
     @cardano_ledger.in_process_chunk_runner(1, 4),
   ).unwrap()
 
-  let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
     let w = ws[wi]
     let pool = @mt.MtPool::open({
@@ -598,6 +631,7 @@ fn main {
     worker_bin,
   )
   let (hostname, arch, os_release, cpu_cores) = capture_live_host_info()
+  let ws = worker_sweep(parse_positive_int(cpu_cores))
 
   let k1_items = make_secp256k1_1000_corpus()
   let p256_items = make_p256_1000_corpus()
@@ -608,6 +642,7 @@ fn main {
     k1_items,
     worker_bin,
     runs,
+    ws,
   )
   let s_p256 = bench_ecdsa_workload(
     "ecdsa_p256_der_1000",
@@ -615,8 +650,9 @@ fn main {
     p256_items,
     worker_bin,
     runs,
+    ws,
   )
-  let s_cw = bench_conway_4000(worker_bin, runs)
+  let s_cw = bench_conway_4000(worker_bin, runs, ws)
 
   let bdig = @crypto_codec.bytes_to_hex(worker_bin_sha256_bytes)
   let tdig = @crypto_codec.bytes_to_hex(table_digest_bytes)

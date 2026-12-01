@@ -5,10 +5,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = "/home/hoskinson/moonbit-agentic-platform";
+const BENCH_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(BENCH_DIR, "../../../..");
 const WP_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/wycheproof");
-const BENCH_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/bench");
 
 function compressPub(uncompHex) {
   const b = Buffer.from(uncompHex, "hex");

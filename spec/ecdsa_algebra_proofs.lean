@@ -4486,7 +4486,7 @@ def mbt_p256_rcb_add {F : Type u} [Lean.Grind.CommRing F] (b : F) (P Q : ProjPt 
    plus_term * minus_term + q_term * p_term,
    t4 * plus_term + t3 * q_term⟩
 
-/-- Exact transcription of `libs/crypto_curve/p256.mbt:356-383` (`ProjectivePointP256::add_mixed`)
+/-- Exact transcription of `libs/crypto_curve/p256.mbt:428-466` (`ProjectivePointP256::add_mixed`)
     and `libs/crypto_curve/fast_p256.mbt:689-758` (`p256_rcb_add_mixed_ct`). -/
 def mbt_p256_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
     (b : F) (P : ProjPt F) (x2 y2 : F) : ProjPt F :=
@@ -4505,7 +4505,7 @@ def mbt_p256_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
    plus_term * minus_term + q_term * p_term,
    t4 * plus_term + t3 * q_term⟩
 
-/-- Exact transcription of `libs/crypto_curve/p256.mbt:388-419` (`ProjectivePointP256::double`)
+/-- Exact transcription of `libs/crypto_curve/p256.mbt:472-513` (`ProjectivePointP256::double`)
     and `libs/crypto_curve/fast_p256.mbt:623-684` (`p256_rcb_dbl_ct`). -/
 def mbt_p256_rcb_double {F : Type u} [Lean.Grind.CommRing F] (b : F) (P : ProjPt F) : ProjPt F :=
   let b3 := 3 * b
@@ -4524,7 +4524,7 @@ def mbt_p256_rcb_double {F : Type u} [Lean.Grind.CommRing F] (b : F) (P : ProjPt
    plus_term * minus_term + q_term * p_term,
    4 * t1 * t4⟩
 
-/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:315-361`
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:438-495`
     (`ProjectivePointSecp256k1::add`), `b3 = 21 = 3 * 7`. -/
 def mbt_secp_rcb_add {F : Type u} [Lean.Grind.CommRing F] (P Q : ProjPt F) : ProjPt F :=
   let b3 : F := 21
@@ -4549,8 +4549,8 @@ def mbt_secp_rcb_add {F : Type u} [Lean.Grind.CommRing F] (P Q : ProjPt F) : Pro
   let z3 := z3 * t4
   ⟨x3, y3, z3 + t0⟩
 
-/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:367-405`
-    (`ProjectivePointSecp256k1::add_mixed`) and `libs/crypto_curve/fast_secp256k1.mbt:927-972`
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:500-549`
+    (`ProjectivePointSecp256k1::add_mixed`) and `libs/crypto_curve/fast_secp256k1.mbt:1003-1049`
     (`secp_rcb_add_mixed_ct`), with hard-wired `b3 = 21 = 3 * 7`. -/
 def mbt_secp_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
     (P : ProjPt F) (x2 y2 : F) : ProjPt F :=
@@ -4576,8 +4576,8 @@ def mbt_secp_rcb_add_mixed {F : Type u} [Lean.Grind.CommRing F]
   let z3 := z3 * t4
   ⟨ox, oy, z3 + t0⟩
 
-/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:410-437`
-    (`ProjectivePointSecp256k1::double`) and `libs/crypto_curve/fast_secp256k1.mbt:892-922`
+/-- Exact transcription of `libs/crypto_curve/secp256k1.mbt:554-590`
+    (`ProjectivePointSecp256k1::double`) and `libs/crypto_curve/fast_secp256k1.mbt:966-997`
     (`secp_rcb_dbl_ct`), with hard-wired `b3 = 21 = 3 * 7`. -/
 def mbt_secp_rcb_double {F : Type u} [Lean.Grind.CommRing F] (P : ProjPt F) : ProjPt F :=
   let t0 := P.Y * P.Y

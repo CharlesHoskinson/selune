@@ -3929,3 +3929,124 @@ pub fn check_collection_integrity(status : CollectionStatus) -> Array[Finding] {
   }
   findings
 }
+
+///|
+fn normalize_branch_short_name(raw : String) -> String {
+  let trimmed = trim_ascii(raw)
+  if trimmed.has_prefix("refs/heads/") {
+    slice_bytes_from(trimmed, 11)
+  } else {
+    trimmed
+  }
+}
+
+///| Parse short local branch names from `git for-each-ref --format=%(refname:short) refs/heads`.
+pub fn parse_local_branches(for_each_ref_out : String) -> Array[String] {
+  let branches : Array[String] = []
+  for line in split_lines(for_each_ref_out) {
+    let name = normalize_branch_short_name(line)
+    if name != "" {
+      branches.push(name)
+    }
+  }
+  branches
+}
+
+///| Parse checked-out local branch names from `git worktree list --porcelain`.
+pub fn parse_worktree_branches(porcelain : String) -> Array[String] {
+  let branches : Array[String] = []
+  for line in split_lines(porcelain) {
+    let trimmed = trim_ascii(line)
+    if trimmed.has_prefix("branch refs/heads/") {
+      let name = slice_bytes_from(trimmed, 18)
+      if name != "" {
+        branches.push(name)
+      }
+    }
+  }
+  branches
+}
+
+///| 11. Stale local branch hygiene guard (`WD-GIT-001`).
+/// Detects local branches beyond `master`/`main` that are NOT checked out in any active worktree.
+/// Emits `Medium` for 1-5 stale branches and `High` for >5 stale branches.
+pub fn check_stale_branches(
+  local_branches : Array[String],
+  active_worktree_branches : Array[String],
+) -> Array[Finding] {
+  let active : Map[String, Bool] = Map([])
+  active["master"] = true
+  active["main"] = true
+  for b in active_worktree_branches {
+    let name = normalize_branch_short_name(b)
+    if name != "" {
+      active[name] = true
+    }
+  }
+  let seen : Map[String, Bool] = Map([])
+  let stale : Array[String] = []
+  for b in local_branches {
+    let name = normalize_branch_short_name(b)
+    if name == "" {
+      continue
+    }
+    if active.get(name) is Some(_) || seen.get(name) is Some(_) {
+      continue
+    }
+    seen[name] = true
+    stale.push(name)
+  }
+  if stale.length() == 0 {
+    return []
+  }
+  for i = 1; i < stale.length(); i = i + 1 {
+    let key = stale[i]
+    let mut j = i - 1
+    while j >= 0 && stale[j] > key {
+      stale[j + 1] = stale[j]
+      j = j - 1
+    }
+    stale[j + 1] = key
+  }
+  let severity = if stale.length() > 5 {
+    Severity::High
+  } else {
+    Severity::Medium
+  }
+  let sb = StringBuilder()
+  sb.write_string(stale.length().to_string())
+  sb.write_string(" stale local branch(es) outside active worktrees: ")
+  let limit = if stale.length() > 24 { 24 } else { stale.length() }
+  for i = 0; i < limit; i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(stale[i])
+  }
+  if stale.length() > limit {
+    sb.write_string(" (+")
+    sb.write_string((stale.length() - limit).to_string())
+    sb.write_string(" more)")
+  }
+  [
+    {
+      id: "WD-GIT-001",
+      category: "git-hygiene",
+      severity,
+      title: "Stale local git branches detected",
+      evidence: sb.to_string(),
+      remediation: "Delete landed stale branches with 'git branch -d <branch>' (never '-D'); report any unmerged branch that 'git branch -d' refuses.",
+    },
+  ]
+}
+
+///| Compose `parse_local_branches`, `parse_worktree_branches`, and `check_stale_branches`.
+pub fn check_stale_branches_from_git_outputs(
+  for_each_ref_out : String,
+  worktree_porcelain : String,
+) -> Array[Finding] {
+  check_stale_branches(
+    parse_local_branches(for_each_ref_out),
+    parse_worktree_branches(worktree_porcelain),
+  )
+}

@@ -308,7 +308,7 @@
     {
       "source_id": "PROD-CRYPTO-FE9",
       "target_path": "libs/crypto_field/fe9.mbt",
-      "expected_sha256": "b8940c31833cc83bf6e19460d429c7425722c2fa08cfb792788d44a3e26b2b75",
+      "expected_sha256": "9181bdc7e37b5a419c270304c35b8b9f2e2c3cde5e3fcbbbb9d844d3773196f7",
       "covered_by_obligations": ["SF-BV-FE9-LIMB29-BOUND", "SF-CT-FE9-EQ-MASK-Z3", "SF-CT-FE9-EQ-MASK-CVC5"],
       "description": "Production Silverfire 9x29-bit nominal Fe9Secp256k1/Fe9P256 field arithmetic and CT lookup/mask primitives"
     },
@@ -329,14 +329,14 @@
     {
       "source_id": "PROD-CRYPTO-SIGN",
       "target_path": "libs/crypto_ecdsa/sign.mbt",
-      "expected_sha256": "8c91e135e604d30924d19e6e5151868fc0822c5252f8307f3690eae10da9180d",
+      "expected_sha256": "a7d9be347f36ee76580bd2bb4674384bf8ad6e3c9d9cb8eccb35f4d9ce1cfe36",
       "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production ECDSA signing pipeline with custody journal and RFC 6979 retry loop"
     },
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "4b61d58818fc745afdbe80a71081292729a75adf35845ccb39c2c7484b3ee908",
+      "expected_sha256": "f5b3a67c78e4adcffc90188256164ab25f9646a1134da495b4e95f1230a59256",
       "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }

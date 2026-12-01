@@ -1068,3 +1068,73 @@ test "C7 (WD-CAG-005), B8 honest metrics, and F3 --scope crypto filtering" {
   assert_true(gt.contains("scope=crypto"))
   assert_true(gt.contains("cag_ids=36/36(id-only)"))
 }
+
+///|
+test "WD-GIT-001 stale local branches: 0 PASS, 2 MEDIUM, 6 HIGH, active worktree excluded" {
+  // 0 stale branches (only master / main) => PASS
+  assert_eq(check_stale_branches(["master"], ["master"]).length(), 0)
+  assert_eq(check_stale_branches(["master", "main"], []).length(), 0)
+
+  // Active worktree branch excluded (both direct helper and porcelain parser)
+  let porcelain =
+    #|worktree /repo
+    #|HEAD 1111111111111111111111111111111111111111
+    #|branch refs/heads/master
+    #|
+    #|worktree /repo-wt-active
+    #|HEAD 2222222222222222222222222222222222222222
+    #|branch refs/heads/feat/active-lane
+    #|
+    #|worktree /repo-wt-detached
+    #|HEAD 3333333333333333333333333333333333333333
+    #|detached
+    #|
+  let active_wt = parse_worktree_branches(porcelain)
+  assert_eq(active_wt.length(), 2)
+  assert_eq(active_wt[0], "master")
+  assert_eq(active_wt[1], "feat/active-lane")
+  let clean_from_git = check_stale_branches_from_git_outputs(
+    "master\nfeat/active-lane\n",
+    porcelain,
+  )
+  assert_eq(clean_from_git.length(), 0)
+
+  // 2 stale branches => MEDIUM WD-GIT-001 naming both branches and recommending `git branch -d`
+  let two_stale = check_stale_branches_from_git_outputs(
+    "master\nfeat/active-lane\nold/merged-b\nold/merged-a\n",
+    porcelain,
+  )
+  assert_eq(two_stale.length(), 1)
+  assert_eq(two_stale[0].id, "WD-GIT-001")
+  assert_eq(two_stale[0].severity, Severity::Medium)
+  assert_true(two_stale[0].evidence.contains("2 stale local branch(es)"))
+  assert_true(two_stale[0].evidence.contains("old/merged-a"))
+  assert_true(two_stale[0].evidence.contains("old/merged-b"))
+  assert_false(two_stale[0].evidence.contains("feat/active-lane"))
+  assert_true(two_stale[0].remediation.contains("git branch -d <branch>"))
+
+  // Boundary: 5 stale branches => MEDIUM
+  let five_stale = check_stale_branches(
+    ["master", "b1", "b2", "b3", "b4", "b5", "feat/active-lane"],
+    ["master", "feat/active-lane"],
+  )
+  assert_eq(five_stale.length(), 1)
+  assert_eq(five_stale[0].id, "WD-GIT-001")
+  assert_eq(five_stale[0].severity, Severity::Medium)
+
+  // 6 stale branches => HIGH WD-GIT-001 naming all 6 branches
+  let six_stale = check_stale_branches(
+    ["master", "b6", "b2", "b4", "b1", "b5", "b3"],
+    ["master"],
+  )
+  assert_eq(six_stale.length(), 1)
+  assert_eq(six_stale[0].id, "WD-GIT-001")
+  assert_eq(six_stale[0].severity, Severity::High)
+  assert_true(six_stale[0].evidence.contains("6 stale local branch(es)"))
+  assert_true(six_stale[0].evidence.contains("b1, b2, b3, b4, b5, b6"))
+  assert_true(six_stale[0].remediation.contains("git branch -d <branch>"))
+
+  // Scope filtering: kept in "all", omitted in "crypto"
+  assert_eq(filter_findings_by_scope(six_stale, "all").length(), 1)
+  assert_eq(filter_findings_by_scope(six_stale, "crypto").length(), 0)
+}

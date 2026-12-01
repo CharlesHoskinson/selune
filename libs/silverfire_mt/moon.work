@@ -13,5 +13,6 @@ members = [
   "../crypto_execution",
   "../crypto_store",
   "../crypto_vm",
+  "../cardano_cek",
   "../cardano_ledger",
 ]

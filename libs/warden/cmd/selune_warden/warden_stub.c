@@ -408,6 +408,32 @@ int32_t warden_git_dirty_count(const uint8_t *root_buf, int32_t root_len) {
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_git_local_branches(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char *argv[] = {
+    "git", "-C", root, "for-each-ref", "--format=%(refname:short)", "refs/heads", NULL
+  };
+  return (int32_t)run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_worktrees_porcelain(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char *argv[] = {
+    "git", "-C", root, "worktree", "list", "--porcelain", NULL
+  };
+  return (int32_t)run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+}
+
+MOONBIT_FFI_EXPORT
 void warden_exit(int32_t code) {
   exit(code);
 }

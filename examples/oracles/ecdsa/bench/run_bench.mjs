@@ -6,16 +6,27 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = "/home/hoskinson/moonbit-agentic-platform";
-const BENCH_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/bench");
+const BENCH_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(BENCH_DIR, "../../../..");
+const MBT_DIR = path.join(BENCH_DIR, "mbt");
 const WP_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/wycheproof");
-const BUILD_DIR = process.env.BENCH_BUILD_DIR || "/mnt/ai-scratch/mbt-cells/bench-cell-09";
-const RECEIPT_PATH = path.join(
-  REPO_ROOT,
-  "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
-);
-const TABLE_MD_PATH = "/mnt/ai-scratch/selune-ecdsa-prep/benchmark-table.md";
+const BUILD_DIR =
+  process.env.BENCH_BUILD_DIR ||
+  path.join(
+    fs.existsSync("/mnt/ai-scratch") ? "/mnt/ai-scratch" : os.tmpdir(),
+    "mbt-cells/bench-cell-09"
+  );
+const RECEIPT_PATH =
+  process.env.BENCH_RECEIPT_PATH ||
+  path.join(
+    REPO_ROOT,
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
+  );
+const TABLE_MD_PATH =
+  process.env.BENCH_TABLE_MD_PATH ||
+  path.join(BUILD_DIR, "benchmark-table.md");
 
 const TARGET_BATCH_NS = 6_000_000n; // 6 ms target (>= 5 ms floor)
 const NUM_BATCHES = 25;
@@ -229,6 +240,90 @@ function loadWycheproofForNode(filename, curve) {
   return { all, valid };
 }
 
+function safeExecTrim(cmd, args) {
+  try {
+    return execFileSync(cmd, args, { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function detectCpuInfo() {
+  const cpus = os.cpus();
+  const cores = cpus.length;
+  const rawModel = cpus[0]?.model?.trim() || "";
+  let cpuModel = process.env.BENCH_CPU_MODEL || "";
+  if (!cpuModel) {
+    if (rawModel) {
+      cpuModel = `${rawModel} (${cores} cores, ${os.arch()})`;
+    } else {
+      cpuModel = `${os.arch()} (${cores} cores)`;
+    }
+  }
+  let hwCryptoFlags = [];
+  if (process.env.BENCH_HW_CRYPTO_FLAGS) {
+    hwCryptoFlags = process.env.BENCH_HW_CRYPTO_FLAGS
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    try {
+      const cpuinfo = fs.readFileSync("/proc/cpuinfo", "utf8");
+      const m = cpuinfo.match(/^(?:Features|flags)\s*:\s*(.+)$/m);
+      if (m) {
+        const known = new Set([
+          "aes",
+          "pmull",
+          "pclmulqdq",
+          "sha1",
+          "sha2",
+          "sha3",
+          "sha512",
+          "sha_ni",
+          "dit",
+          "sve2",
+          "avx2",
+          "avx512f",
+        ]);
+        const tokens = m[1].trim().split(/\s+/);
+        hwCryptoFlags = tokens.filter((t) => known.has(t));
+      }
+    } catch {
+      hwCryptoFlags = [];
+    }
+  }
+  return { cpuModel, hwCryptoFlags };
+}
+
+function ensureMbtArtifacts(artifacts) {
+  const forceRebuild = process.env.BENCH_REBUILD === "1";
+  const targets = [
+    { target: "native", pkg: "native_runner", outPath: artifacts.nativeExe },
+    { target: "wasm", pkg: "wasm_js_exports", outPath: artifacts.wasmPath },
+    { target: "wasm-gc", pkg: "wasm_js_exports", outPath: artifacts.wasmGcPath },
+    { target: "js", pkg: "wasm_js_exports", outPath: artifacts.jsPath },
+  ];
+  for (const t of targets) {
+    if (forceRebuild || !fs.existsSync(t.outPath)) {
+      console.error(`[bench] building ${t.pkg} (${t.target})...`);
+      execFileSync(
+        "moon",
+        [
+          "build",
+          "--release",
+          "--target",
+          t.target,
+          "--deny-warn",
+          "--target-dir",
+          BUILD_DIR,
+          t.pkg,
+        ],
+        { cwd: MBT_DIR, stdio: "inherit" }
+      );
+    }
+  }
+}
+
 async function main() {
   const nativeExe = path.join(
     BUILD_DIR,
@@ -247,6 +342,8 @@ async function main() {
     BUILD_DIR,
     "js/release/build/hoskinson/ecdsa_bench/wasm_js_exports/wasm_js_exports.js"
   );
+
+  ensureMbtArtifacts({ nativeExe, wasmPath, wasmGcPath, jsPath });
 
   // 1. Run Silverfire native & C oracle harnesses
   console.error("[bench] running silverfire_native...");
@@ -717,10 +814,15 @@ async function main() {
   }
 
   // Provenance metadata
-  const moonVer = execFileSync("moon", ["version"], { encoding: "utf8" }).trim();
-  const mooncVer = execFileSync("moonc", ["-v"], { encoding: "utf8" }).trim();
-  const clangVer = execFileSync("clang", ["--version"], { encoding: "utf8" }).split("\n")[0].trim();
-  const unameStr = execFileSync("uname", ["-srmo"], { encoding: "utf8" }).trim();
+  const moonVer = process.env.BENCH_MOON_VER || safeExecTrim("moon", ["version"]) || "unknown";
+  const mooncVer = process.env.BENCH_MOONC_VER || safeExecTrim("moonc", ["-v"]) || "unknown";
+  const clangVer =
+    process.env.BENCH_CC_VER ||
+    safeExecTrim("clang", ["--version"]).split("\n")[0]?.trim() ||
+    safeExecTrim("gcc", ["--version"]).split("\n")[0]?.trim() ||
+    "unknown";
+  const unameStr = safeExecTrim("uname", ["-srmo"]) || `${os.type()} ${os.release()} ${os.arch()}`;
+  const { cpuModel, hwCryptoFlags } = detectCpuInfo();
 
   const receipt = {
     schema_version: 2,
@@ -729,8 +831,8 @@ async function main() {
       host: os.hostname(),
       arch: os.arch(),
       uname: unameStr,
-      cpu_model: "NVIDIA RTX Spark N1X (ARMv9 Cortex-X925 + Cortex-A725, 20 cores, aarch64)",
-      hw_crypto_flags_present: ["aes", "pmull", "sha1", "sha2", "sha3", "sha512", "dit", "sve2"],
+      cpu_model: cpuModel,
+      hw_crypto_flags_present: hwCryptoFlags,
     },
     toolchains: {
       moon: moonVer,
@@ -805,7 +907,7 @@ async function main() {
   fs.mkdirSync(path.dirname(RECEIPT_PATH), { recursive: true });
   fs.writeFileSync(RECEIPT_PATH, JSON.stringify(receipt, null, 2) + "\n");
 
-  // Build crisp Markdown summary table for /mnt/ai-scratch/selune-ecdsa-prep/benchmark-table.md
+  // Build crisp Markdown summary table for TABLE_MD_PATH
   function fmtUs(entry) {
     if (!entry) return "—";
     if (entry.status === "unsupported_custody_policy") return "`unsupported_custody_policy`";

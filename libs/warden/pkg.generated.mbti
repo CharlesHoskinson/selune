@@ -34,6 +34,10 @@ pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
 
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
+pub fn check_stale_branches(Array[String], Array[String]) -> Array[Finding]
+
+pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
+
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
 
 pub fn count_checklist_valid_ids(String) -> Int32
@@ -74,9 +78,13 @@ pub fn is_valid_json_document(String) -> Bool
 
 pub fn is_valid_json_object(String) -> Bool
 
+pub fn parse_local_branches(String) -> Array[String]
+
 pub fn parse_mars_file(String, String) -> MarsFileSummary
 
 pub fn parse_watch_log_status(Bool, String) -> LogStatus
+
+pub fn parse_worktree_branches(String) -> Array[String]
 
 pub fn render_gate_table(TickReport, Bool) -> String
 

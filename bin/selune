@@ -138,12 +138,24 @@ resolve_mbt_native_bin() {
   fi
   local pkg_rel="$pkg_arg"
   [ -n "$pkg_rel" ] || pkg_rel="cmd"
+  local candidates=()
+  if [ -f "$mod_dir/moon.work" ] && [ -n "$mod_name" ]; then
+    candidates=(
+      "$mod_dir/_build/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"
+      "$mod_dir/_build/native/release/build/${pkg_rel}/${exe_name}"
+      "$mod_dir/target/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"
+      "$mod_dir/target/native/release/build/${pkg_rel}/${exe_name}"
+    )
+  else
+    candidates=(
+      "$mod_dir/_build/native/release/build/${pkg_rel}/${exe_name}"
+      "$mod_dir/_build/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"
+      "$mod_dir/target/native/release/build/${pkg_rel}/${exe_name}"
+      "$mod_dir/target/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"
+    )
+  fi
   local cand
-  for cand in \
-    "$mod_dir/_build/native/release/build/${pkg_rel}/${exe_name}" \
-    "$mod_dir/_build/native/release/build/${mod_name}/${pkg_rel}/${exe_name}" \
-    "$mod_dir/target/native/release/build/${pkg_rel}/${exe_name}" \
-    "$mod_dir/target/native/release/build/${mod_name}/${pkg_rel}/${exe_name}"; do
+  for cand in "${candidates[@]}"; do
     if [ -n "$cand" ] && [ -x "$cand" ]; then
       printf '%s\n' "$cand"
       return 0
@@ -897,7 +909,10 @@ cmd_mars() {
     die "The legacy --impl flag has been removed; MARS 1.0 runs purely on the native MoonBit libs/mars compiler."
   fi
   local mod_dir="$REPO_ROOT/libs/mars"
-  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_mars/cmd/cmd.exe"
+  if [ ! -f "$mod_dir/moon.work" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
   bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 1 ] && [ "$1" = "verify-checklist" ]; then
@@ -1248,7 +1263,10 @@ EOF
       info "Using machine-int proof prelude: $prelude_dir"
     fi
     local mod_dir="$REPO_ROOT/libs/mars"
-    local mars_bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+    local mars_bin="$mod_dir/_build/native/release/build/hoskinson/agentic_mars/cmd/cmd.exe"
+    if [ ! -f "$mod_dir/moon.work" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+      mars_bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+    fi
     ensure_mbt_native_bin "$mod_dir" "$mars_bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
     mars_bin="$RESOLVED_MBT_BIN"
     if [ -n "$derive_policy" ]; then

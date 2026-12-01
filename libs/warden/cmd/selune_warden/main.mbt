@@ -78,6 +78,24 @@ extern "c" fn ffi_git_worktree_count(root_buf : Bytes, root_len : Int) -> Int = 
 extern "c" fn ffi_git_dirty_count(root_buf : Bytes, root_len : Int) -> Int = "warden_git_dirty_count"
 
 ///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_local_branches(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_local_branches"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_worktrees_porcelain(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_worktrees_porcelain"
+
+///|
 extern "c" fn ffi_exit(code : Int) -> Unit = "warden_exit"
 
 ///|
@@ -320,6 +338,35 @@ fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
 }
 
 ///|
+fn probe_git_branches(root : String) -> (String?, String?) {
+  let rb = @utf8.encode(root)
+  let cap = 262144
+  let b_buf = FixedArray::make(cap, b'\x00')
+  let bn = ffi_git_local_branches(rb, rb.length(), b_buf, cap)
+  let branches_out : String? = if bn >= 0 {
+    let exact = FixedArray::make(bn, b'\x00')
+    for i = 0; i < bn; i = i + 1 {
+      exact[i] = b_buf[i]
+    }
+    Some(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  } else {
+    None
+  }
+  let w_buf = FixedArray::make(cap, b'\x00')
+  let wn = ffi_git_worktrees_porcelain(rb, rb.length(), w_buf, cap)
+  let wt_out : String? = if wn >= 0 {
+    let exact = FixedArray::make(wn, b'\x00')
+    for i = 0; i < wn; i = i + 1 {
+      exact[i] = w_buf[i]
+    }
+    Some(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  } else {
+    None
+  }
+  (branches_out, wt_out)
+}
+
+///|
 fn is_scannable_text_path(p : String, cfg : @warden.PolicyConfig) -> Bool {
   if @warden.is_binary_asset_path(p, cfg) {
     return false
@@ -406,10 +453,23 @@ fn run_live_tick(
   let failed_reads : Array[String] = []
   let max_read_bytes = 16 * 1024 * 1024
 
-  // 1. Host safety (skipped in --scope crypto)
+  // 1. Host safety + stale local git branch guard WD-GIT-001 (skipped in --scope crypto)
   if !crypto_only {
     for f in @warden.check_host_safety(host, cfg) {
       findings.push(f)
+    }
+    match probe_git_branches(root) {
+      (Some(branches_txt), Some(wt_txt)) =>
+        for f in @warden.check_stale_branches_from_git_outputs(
+          branches_txt,
+          wt_txt,
+        ) {
+          findings.push(f)
+        }
+      _ =>
+        if file_exists(join_path(root, ".git")) {
+          host_probe_errors.push("git branch/worktree probe failed")
+        }
     }
   }
 
