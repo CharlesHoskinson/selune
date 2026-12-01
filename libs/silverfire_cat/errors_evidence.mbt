@@ -966,15 +966,15 @@ pub fn TrustedArtifactRegistry::is_disk_verified(
 pub fn repo_manifest_sha256_hex(source_path : String) -> String {
   match source_path {
     "spec/ecdsa_algebra_proofs.lean" =>
-      "3cb0bfa6b1fdd865ee62d966fb2739fc0be9e4514b1e5057d2e685ff3a118bfa"
+      "466310566b1fd445fdcb1510f707a70fefdb79e713eac55c4fb8f0d5e1bad1a1"
     "models/quint/ecdsa_custody.qnt" =>
       "d692b5e98983a7a1f997278022cba522c18e41754c09378a8cadab48e9e1cdee"
     "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json" =>
-      "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
+      "1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997"
     "examples/oracles/ecdsa/frozen-corpus.json" =>
       "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json" =>
-      "b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46"
+      "7ada65950c19238d54751dc6add53c60b454cedc5a3390616dfa30a7c619778e"
     _ => ""
   }
 }

@@ -86,19 +86,55 @@ export TZ=UTC
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/selune-mut-campaign.XXXXXX")"
 BACKUP_FILE="${WORK_DIR}/active.backup"
+LEAN_BACKUP_DIR="${WORK_DIR}/lean-backup"
 ACTIVE_TARGET=""
 ACTIVE_SHA256=""
+ACTIVE_LEAN_STEM=""
 
 # ---------------------------------------------------------------------------
 # Ironclad trap-guarded restoration: ALWAYS restores mutated file byte-for-byte
 # ---------------------------------------------------------------------------
+backup_lean_artifacts() {
+  local tgt="$1"
+  ACTIVE_LEAN_STEM=""
+  rm -rf "${LEAN_BACKUP_DIR:?}"
+  case "$tgt" in
+    "$REPO_ROOT"/spec/*.lean)
+      local stem
+      stem="$(basename "$tgt" .lean)"
+      ACTIVE_LEAN_STEM="$stem"
+      mkdir -p "${LEAN_BACKUP_DIR}/lib" "${LEAN_BACKUP_DIR}/ir"
+      local f
+      for f in "$REPO_ROOT/spec/.lake/build/lib/lean/${stem}."*; do
+        [ -e "$f" ] && cp -pf "$f" "${LEAN_BACKUP_DIR}/lib/"
+      done
+      for f in "$REPO_ROOT/spec/.lake/build/ir/${stem}."*; do
+        [ -e "$f" ] && cp -pf "$f" "${LEAN_BACKUP_DIR}/ir/"
+      done
+      ;;
+  esac
+}
+
 restore_active_file() {
   if [ -n "$ACTIVE_TARGET" ] && [ -f "$BACKUP_FILE" ]; then
-    cp -f "$BACKUP_FILE" "$ACTIVE_TARGET"
+    cp -pf "$BACKUP_FILE" "$ACTIVE_TARGET"
     local cur_sha=""
     cur_sha="$(sha256sum "$ACTIVE_TARGET" | awk '{print $1}')"
     if [ -n "$ACTIVE_SHA256" ] && [ "$cur_sha" != "$ACTIVE_SHA256" ]; then
       echo "[mut-campaign] CRITICAL: restore SHA-256 mismatch on ${ACTIVE_TARGET}!" >&2
+    fi
+    if [ -n "$ACTIVE_LEAN_STEM" ]; then
+      local f
+      rm -f "$REPO_ROOT/spec/.lake/build/lib/lean/${ACTIVE_LEAN_STEM:?}."* \
+            "$REPO_ROOT/spec/.lake/build/ir/${ACTIVE_LEAN_STEM:?}."* 2>/dev/null || true
+      for f in "${LEAN_BACKUP_DIR}/lib/"*; do
+        [ -e "$f" ] && cp -pf "$f" "$REPO_ROOT/spec/.lake/build/lib/lean/"
+      done
+      for f in "${LEAN_BACKUP_DIR}/ir/"*; do
+        [ -e "$f" ] && cp -pf "$f" "$REPO_ROOT/spec/.lake/build/ir/"
+      done
+      rm -rf "${LEAN_BACKUP_DIR:?}"
+      ACTIVE_LEAN_STEM=""
     fi
     rm -f "${BACKUP_FILE:?}"
     ACTIVE_TARGET=""
@@ -271,7 +307,9 @@ apply_mutant() {
       apply_literal_replace "$target" "self.fence_self_verify_failure(handle.key_id, req_id, nonce_hex)" "let _ = (handle.key_id, req_id, nonce_hex)" \
         && apply_literal_replace "$target" "return Err(@crypto_types.ProtocolErrorCode::InvalidProof)" "()" ;;
     10-M09)
-      apply_literal_replace "$target" "if sequence < cur.high_water_seq {" "if false && sequence < cur.high_water_seq {" ;;
+      apply_literal_replace "$target" "if jmeta.anchor.high_water_seq < ext_anchor.seq_no {" "if false && jmeta.anchor.high_water_seq < ext_anchor.seq_no {" \
+        && apply_literal_replace "$target" "if sequence < cur_ext.seq_no || sequence < cur_j.high_water_seq {" "if false && (sequence < cur_ext.seq_no || sequence < cur_j.high_water_seq) {" \
+        && apply_literal_replace "$target" "if sequence < last_acc.high_water_seq {" "if false && sequence < last_acc.high_water_seq {" ;;
     10-M10)
       apply_literal_replace "$target" "if (b1 & 0x80) == 0 {" "if false && (b1 & 0x80) == 0 {" ;;
     10-M11)
@@ -291,7 +329,8 @@ apply_mutant() {
     02-P4)
       apply_literal_replace "$target" "d <= 15" "d <= 14" ;;
     02-K1)
-      apply_literal_replace "$target" "let idx = raw_byte - q * 16UL" "let idx = 0UL" \
+      apply_literal_replace "$target" "let (idx, q) = if r1 >= 16UL { (r1 - 16UL, q1 + 1UL) } else { (r1, q1) }" "let (idx, q) = if r1 >= 16UL { (0UL, q1 + 1UL) } else { (0UL, q1) }" \
+        || apply_literal_replace "$target" "let idx = raw_byte - q * 16UL" "let idx = 0UL" \
         || apply_literal_replace "$target" "let q = raw_byte / 16UL" "let q = 0UL" ;;
     02-K2)
       apply_literal_replace "$target" "ecdsa_radix32_bit_step" "ecdsa_radix32_bit_step" \
@@ -405,7 +444,7 @@ run_layer() {
     unit-curve)
       (cd "$REPO_ROOT/libs/crypto_curve" && run_capped 180 moon test --target native --deny-warn) >/dev/null 2>&1 ;;
     unit-curve-exh13)
-      (cd "$REPO_ROOT/libs/crypto_curve" && run_capped 180 moon test --target native --deny-warn -f order13_exhaustive_wbtest.mbt) >/dev/null 2>&1 ;;
+      (cd "$REPO_ROOT/libs/crypto_curve" && run_capped 180 moon test --target native --deny-warn -f '*EXH*') >/dev/null 2>&1 ;;
     unit-codec)
       (cd "$REPO_ROOT/libs/crypto_codec" && run_capped 180 moon test --target native --deny-warn) >/dev/null 2>&1 ;;
     unit-custody)
@@ -465,7 +504,7 @@ if [ "$SELF_TEST" -eq 1 ]; then
   printf 'pub fn sample() -> UInt64 {\n  let u0 = r0 + 977UL\n  u0\n}\n' > "$ST_FILE"
   ORIG_SHA="$(sha256sum "$ST_FILE" | awk '{print $1}')"
 
-  cp -f "$ST_FILE" "$BACKUP_FILE"
+  cp -pf "$ST_FILE" "$BACKUP_FILE"
   ACTIVE_TARGET="$ST_FILE"
   ACTIVE_SHA256="$ORIG_SHA"
 
@@ -567,7 +606,8 @@ for entry in "${SELECTED[@]}"; do
   fi
 
   orig_sha="$(sha256sum "$abs_tgt" | awk '{print $1}')"
-  cp -f "$abs_tgt" "$BACKUP_FILE"
+  cp -pf "$abs_tgt" "$BACKUP_FILE"
+  backup_lean_artifacts "$abs_tgt"
   ACTIVE_TARGET="$abs_tgt"
   ACTIVE_SHA256="$orig_sha"
 

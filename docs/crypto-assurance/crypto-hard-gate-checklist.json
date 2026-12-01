@@ -779,7 +779,8 @@
         "models/quint/ecdsa_custody_mutants/"
       ],
       "receipt_paths": [
-        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/mutation-campaign-receipt.json"
       ]
     },
     {
@@ -824,7 +825,8 @@
         "openspec/changes/selune-ecdsa/obligations.mars"
       ],
       "receipt_paths": [
-        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/mutation-campaign-receipt.json"
       ]
     },
     {
@@ -865,7 +867,8 @@
         "openspec/changes/selune-ecdsa/profile-matrix.md"
       ],
       "receipt_paths": [
-        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/mutation-campaign-receipt.json"
       ]
     },
     {
@@ -1585,6 +1588,7 @@
       ],
       "receipt_paths": [
         "examples/oracles/ecdsa/frozen-corpus.json",
+        "openspec/changes/selune-ecdsa/receipts/cag31-multi-oracle-receipt.json",
         "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
         "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
       ]
@@ -1676,6 +1680,10 @@
         "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
         "openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.policy.json",
         "openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/crypto-proof-kernels.default.policy.json",
+        "openspec/changes/selune-ecdsa/receipts/crypto-proof-kernels.default.proof-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/crypto-proof-kernels.machine-int.policy.json",
+        "openspec/changes/selune-ecdsa/receipts/crypto-proof-kernels.machine-int.proof-receipt.json",
         "specs/crypto/proof_receipts.json"
       ]
     },
@@ -1759,7 +1767,8 @@
         "openspec/changes/selune-ecdsa/obligations.mars"
       ],
       "receipt_paths": [
-        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/mutation-campaign-receipt.json"
       ]
     },
     {
@@ -1807,7 +1816,8 @@
         "openspec/changes/selune-ecdsa/requirements.json",
         "openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json",
         "spec/receipts/lean-build-receipt.json",
-        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/mutation-campaign-receipt.json"
       ]
     }
   ],

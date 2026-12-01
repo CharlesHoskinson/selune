@@ -1965,15 +1965,15 @@ evidence V030ProofsCryptoDualPrelude25Goals:
   tool moon-prove
   trace "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
   x-receipt.default-policy "../selune-ecdsa/receipts/proofs-crypto.default.policy.json"
-  x-receipt.default-policy-sha256 "255cc642130c31581d6667e11b631b88cfb86086d94b8e1089e8c901e337bd90"
+  x-receipt.default-policy-sha256 "88491915a3f85822b74593e583a7c06dcb23596a0da5579ae8af179358d6b9b2"
   x-receipt.default-receipt "../selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"
-  x-receipt.default-receipt-sha256 "0bed8075710de64333bf81676937e219f09b46f08f1bc4b2611d90e6e3350382"
+  x-receipt.default-receipt-sha256 "1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997"
   x-receipt.machine-int-policy "../selune-ecdsa/receipts/proofs-crypto.machine-int.policy.json"
-  x-receipt.machine-int-policy-sha256 "70f544b3b91b9015e49b3a25fc80832a82e8bc847d4b19cd59dc0057b90a074c"
+  x-receipt.machine-int-policy-sha256 "32d076c35c4e4f8d1be1192fb01f15b710638cfe0a48cf96cdb67d555c186a6f"
   x-receipt.machine-int-receipt "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt-sha256 "2a3b4a937ef06685547c60414572b76c7f22b2a6646fece5d132ef721bbebcb6"
+  x-receipt.machine-int-receipt-sha256 "9b2ea4abe4ecd61aaa9913e3f7cfa4a76e2eff93d99ecfc9bf6b6b3a023124db"
   backs ProofGoalReceipts, ExactLimbArithmetic
-  note "Live 31-goal dual-prelude (default and --machine-int) moon prove receipts for hoskinson/selune_crypto_proofs (proofs/crypto including ecdsa_kernels.mbt and mont_fe9_kernels.mbt): 31/31 goals on both preludes with independent mars1 verify-proof-receipt ok=true, 0 rejections, live contracted-symbol completeness verified, and cross-prelude swap rejection. Evidence receipts do not discharge open Lean or release obligations."
+  note "Live 47-goal dual-prelude (default and --machine-int) moon prove receipts for hoskinson/selune_crypto_proofs (proofs/crypto including ecdsa_kernels.mbt and mont_fe9_kernels.mbt): 47/47 goals on both preludes with independent mars1 verify-proof-receipt ok=true, 0 rejections, live contracted-symbol completeness verified, and cross-prelude swap rejection. Evidence receipts do not discharge open Lean or release obligations."
 end
 
 evidence V030QuintExercise:
@@ -2001,7 +2001,7 @@ requirement CtSelectMaskSoundnessBv:
   subject if_false : `BitVec 64`
   WHERE hc : `c = 0#64 ∨ c = 1#64`
   THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
-  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f"
   witness `SF-BV-CT-SELECT-U64`
   drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
   covers "f6b3171c-c7a1-4aff-8f07-c6df7500dd51" digest "sha256-ears-utf8-v1:020933f4481266c55e5afa40f3940fd170de02ca1a1a5876caecb6a986091abf"
@@ -2020,7 +2020,7 @@ requirement Fe9LimbBoundSoundnessBv:
   WHERE ha : `a < (1#64 <<< 29)`
   WHERE hb : `b < (1#64 <<< 29)`
   THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `(a * b).toNat = a.toNat * b.toNat ∧ (a * b) < (1#64 <<< 58) ∧ 9#66 * (0#2 ++ (a * b)) < (1#66 <<< 64)`
-  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f"
   witness `SF-BV-FE9-LIMB29-BOUND`
   drop ha `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
   drop hb `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
@@ -2039,7 +2039,7 @@ requirement LlvmCtRelationalSelectSmt:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_ct_select_u64` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-SELECT-U64-Z3` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  proof llvm_ct_smt `SF-CT-SELECT-U64-Z3` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f"
   witness `SF-CT-SELECT-U64-CVC5`
   drop no_secret_branch `SF-CT-NEG-LEAKY-Z3`
   covers "f6b3171c-c7a1-4aff-8f07-c6df7500dd51" digest "sha256-ears-utf8-v1:020933f4481266c55e5afa40f3940fd170de02ca1a1a5876caecb6a986091abf"
@@ -2049,7 +2049,7 @@ evidence V030FormalBridgeBvEvidence:
   kind lean_bv_decide
   label derived
   tool lean_bv_decide
-  file "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  file "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f"
   backs CtSelectMaskSoundnessBv, Fe9LimbBoundSoundnessBv
   note "Pinned formal-bridge implementation receipt bundle (v2): 4/4 kernel-only Lean 4.35.0 L3 bitvector proofs (zero sorryAx, zero native bv_decide axioms; real disk hashes on libs/formal_bridge/fixtures/lean/*.lean) and 2/2 refuted broken-mask and 31-bit overflow negative controls."
 end
@@ -2058,7 +2058,7 @@ evidence V030FormalBridgeLlvmCtEvidence:
   kind llvm_ct_smt
   label derived
   tool llvm_ct_smt
-  file "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  file "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f"
   backs LlvmCtRelationalSelectSmt
   note "Pinned formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): 10/10 Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_adc_u64_val, sf_fe9_eq_mask, sf_fe9_limb29_mul_fold, sf_branch_on_flag) and 4/4 refuted leaky-select and secret-branch negative controls."
 end

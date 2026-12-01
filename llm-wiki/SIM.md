@@ -97,6 +97,7 @@ Disclosed in docs/ECDSA-MODELING-WORKFLOW.md and openspec/changes/selune-ecdsa/r
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@7211b11d29737ef83675e53433ebef807e67b2558091f6ab3e0b9ac677a416d8
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8
+- evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f
 
 ### moonbit-nonatomic-rc-multicore (open; monitoring)
 Root cause: Sharing MoonBit non-atomic reference-counted heap across C pthreads or raw fork() risks RC corruption and secret-arena leakage into worker memory
@@ -111,6 +112,7 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@47ba782fc35934e16122ff53aaf05d3265e53ab239b9e61409518c8795cb70f7
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@ef3c8e9b5beade8c0b849ea2b2459516d9fc7fa874b1680063823b1ae3a1f9d4
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@d869059de633ba3063134bcdd736020c918fba8967dcc696f27270ed665685da
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@ee06dd2f46e3ec5f63722490c873df20dc100d31e6d06a9443731682b71b40a3
 
 ### native-boxed-struct-alloc-storm (open; monitoring)
 Root cause: Native MoonBit boxed-struct field limbs trigger ~1.36M mi_malloc allocations per ECDSA verify, throttling single-core throughput by 51x to 57x
@@ -145,6 +147,7 @@ Internal CAG-01 to CAG-36 pass caught fe9 unsafe raw array boundary (fixed via o
 - observed: 2026-12-01T07:42 | met | pre_audit_cag_p0_defects_escaped=0 | All 36 CAG-01 to CAG-36 gates verified in JSON and ontology; 3 genuine P0 defects (opaque Fe9 with 0 perf regression, inv_mod_odd_u256_public(0) loop, sign.mbt epoch/journal fail-open) closed before external audit | written_at=2026-12-01T07:42 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-warden-cag-milestones.txt
 - window: 24h
 - evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@9100ac5ef19239e1e11979262365ecdd70d130f091bd618d38553679b91eeb6f
+- evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@585a9708db567630404c0e0ab1d82d544c1c0bab4580983499d4f3f81f3137d0
 
 ### pre-commit-hygiene-gate-drift (open)
 Root cause: Read-only watcher alerts without a blocking pre-commit hygiene gate allow non-ignored Python files, model/brand attribution tokens, stale MARS code_pin digests, and stale pkg.generated.mbti interfaces to persist across commits
@@ -193,6 +196,7 @@ Refreshed Round-2 receipts pinned in llm-wiki/sim/observations/2026-12-01-r2-har
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@7ada65950c19238d54751dc6add53c60b454cedc5a3390616dfa30a7c619778e
 
 ### shell-errexit-swallowed-test-failures (open)
 Root cause: Calling test_single_lib inside a Bash if condition disables errexit so a failing moon test falls through to a trailing optional-target if block that returns 0, masking failing library suites as passed
@@ -240,6 +244,7 @@ Post-arbitration Step-6 FixThenGateRecheck receipts pinned in llm-wiki/sim/obser
 - window: 24h
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@8d6579cf8cbf10311d759de81a2fee0d665d90e268891baf6de4fa4f19cf82c1
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@d95e519fe463af93877843f77e8d5a627c6df218bc04fa8da5cd5213c918168c
+- evidence: path:libs/formal_bridge/fixtures/release-manifest.json@adff2f993200e46b8bd8ea23ec1e44ff9d9320ce57c7ed908b86a4ccc1de5d27
 
 ### svg-geometry-misses-visual-overlap (open; monitoring)
 Root cause: Structural SVG geometry checks alone miss semantic visual defects (overlapping copy spider on secret wire, cross-band counterfactual slash, truncated continuation chips, heavy UI boxes, and bracketed ASCII arrow tags) that appear on rendered 2x Chromium SVGs

@@ -1138,3 +1138,25 @@ test "WD-GIT-001 stale local branches: 0 PASS, 2 MEDIUM, 6 HIGH, active worktree
   assert_eq(filter_findings_by_scope(six_stale, "all").length(), 1)
   assert_eq(filter_findings_by_scope(six_stale, "crypto").length(), 0)
 }
+
+///|
+test "parse_mars_file skips keywords inside quoted mutant labels before matching file/sha256" {
+  let sample =
+    #|quint EcdsaCustody:
+    #|  mutant "M13: Store anti-rollback anchor inside journal instead of external file" file "../../../models/quint/ecdsa_custody_mutants/m13_anchor_inside_journal.qnt" sha256 "1476869204b755f98d8add9f2d2c07b114d19f4f42061b98ba12e4c7f805f956" main ecdsa_custody_m13_anchor_inside_journal expect violates invReloadMatchesStoredQAndPolicy, invAll
+    #|end
+    #|
+  let summary = parse_mars_file(
+    "openspec/changes/selune-ecdsa/obligations.mars",
+    sample,
+  )
+  assert_eq(summary.pins.length(), 1)
+  assert_eq(
+    summary.pins[0].resolved_target,
+    "models/quint/ecdsa_custody_mutants/m13_anchor_inside_journal.qnt",
+  )
+  assert_eq(
+    summary.pins[0].expected_sha256,
+    "1476869204b755f98d8add9f2d2c07b114d19f4f42061b98ba12e4c7f805f956",
+  )
+}

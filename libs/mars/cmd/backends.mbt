@@ -4757,8 +4757,14 @@ fn impl_verify_single_row(
               "'",
             )
           }
-          if ne.status != "refuted" ||
-            (ne.expected_outcome != "" && ne.expected_outcome != "refuted") {
+          let status_is_refuted = ne.status == "refuted" ||
+            ne.status == "counterexample" ||
+            ne.status == "disproved"
+          let expected_is_refuted = ne.expected_outcome == "" ||
+            ne.expected_outcome == "refuted" ||
+            ne.expected_outcome == "counterexample" ||
+            ne.expected_outcome == "disproved"
+          if !status_is_refuted || !expected_is_refuted {
             return Err(
               "drop negative control '" +
               dp.1 +

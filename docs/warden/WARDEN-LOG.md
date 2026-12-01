@@ -2991,3 +2991,297 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
    - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
    - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:07:07Z — Tick 140 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`2`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`189 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`268/373`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`5`, medium=`7`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-cardano-ledger/obligations.mars: 14/80 stale/invalid; first=spec/ProofAudit.lean (line 5, expected=9c384e81133d, actual=2e0f96d44701)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 67/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=466310566b1f)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** spec/SELUNE.mars: 1/18 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json (line 688, expected=af960ff4b2a9, actual=0ed03c96c585)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 14/15 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 198, expected=4b61d58818fc, actual=f5b3a67c78e4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 9/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=255cc642130c, actual=88491915a3f8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_core/ct.mbt (mtime=1796162796) newer than libs/crypto_core/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796162798) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_codec/ecdsa_sig.mbt (mtime=1796162498) newer than libs/crypto_codec/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/secp256k1.mbt (mtime=1796162799) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/protocol_vocab/ecdsa_pipeline.mbt (mtime=1796162795) newer than libs/protocol_vocab/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796162497) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796160624)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-01T22:12:13Z — Tick 141 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`16`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`185 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`317/384`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`1`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 67/85 stale/invalid; first=spec/ecdsa_algebra_proofs.lean (line 4, expected=eb839169d296, actual=466310566b1f)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:17:08Z — Tick 142 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`17`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`189 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`338/390`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`1`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 52/91 stale/invalid; first=libs/crypto_field/secp256k1.mbt (line 702, expected=58a498c8ca52, actual=ca46e590cebf)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:22:27Z — Tick 143 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`17`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`186 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`422/423`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`1`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-001: Missing file referenced by MARS SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 1/124 missing; first=openspec/changes/selune-ecdsa/ file  (line 1195)
+   - **Fix:** Restore the missing source or receipt file and re-run ./bin/selune mars check --fresh.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:27:23Z — Tick 144 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`24`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`186 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`25/25`, MARS 64-hex pins matched=`423/423`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:32:08Z — Tick 145 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`34`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1135 MiB`, `/dev/shm`=`190 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`423/423`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:40:02Z — Tick 146 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`34`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1147 MiB`, `/dev/shm`=`219 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1147 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:49:57Z — Tick 147 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`35`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1139 MiB`, `/dev/shm`=`203 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1139 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T22:55:09Z — Tick 148 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`35`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1140 MiB`, `/dev/shm`=`191 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1140 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:00:04Z — Tick 149 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`35`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:05:06Z — Tick 150 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`35`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:10:01Z — Tick 151 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:14:58Z — Tick 152 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:20:00Z — Tick 153 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`192 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:25:07Z — Tick 154 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:30:11Z — Tick 155 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:35:28Z — Tick 156 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1136 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-01T23:40:00Z — Tick 157 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bf3f949`, dirty=`39`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`32%`, `/tmp`=`1184 MiB`, `/dev/shm`=`184 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`424/424`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1184 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.

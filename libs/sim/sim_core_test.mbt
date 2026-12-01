@@ -184,7 +184,8 @@ test "itf decoder parses all 33 real Quint commit_queue traces cleanly" {
   let mut trace_count = 0
   let mut state_count = 0
   for name in entries {
-    if name.has_suffix(".itf.json") {
+    if name.has_suffix(".itf.json") &&
+      (name.has_prefix("trace_") || name.has_prefix("witness_")) {
       let path = "\{dir}/\{name}"
       let text = @fs.read_file_to_string(path) catch {
         err => abort("read_file failed for \{path}: \{@debug.to_string(err)}")

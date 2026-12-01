@@ -1273,35 +1273,58 @@ fn strip_fragment(p : String) -> String {
   p
 }
 
-///| Extract the first quoted string immediately following keyword `kw` (word-bounded).
+///| Extract the first quoted string immediately following an unquoted word-bounded keyword `kw`.
 fn extract_quoted_after_keyword(line : String, kw : String) -> String? {
   let lb = to_fixed_bytes(line)
   let kb = to_fixed_bytes(kw)
-  let pos = find_word_boundary(lb, kb, 0)
-  if pos < 0 {
+  let klen = kb.length()
+  if klen == 0 || klen > lb.length() {
     return None
   }
-  let mut i = pos + kb.length()
-  while i < lb.length() && (lb[i] == b' ' || lb[i] == b'\t') {
-    i = i + 1
-  }
-  if i >= lb.length() || lb[i] != b'"' {
-    return None
-  }
-  let start = i + 1
-  i = i + 1
-  while i < lb.length() && lb[i] != b'"' {
-    if lb[i] == b'\\' && i + 1 < lb.length() {
-      i = i + 2
-    } else {
-      i = i + 1
+  let mut idx = 0
+  while idx < lb.length() {
+    if lb[idx] == b'"' {
+      idx = idx + 1
+      while idx < lb.length() && lb[idx] != b'"' {
+        if lb[idx] == b'\\' && idx + 1 < lb.length() {
+          idx = idx + 2
+        } else {
+          idx = idx + 1
+        }
+      }
+      if idx < lb.length() {
+        idx = idx + 1
+      }
+      continue
     }
+    if idx + klen <= lb.length() && bytes_match_at(lb, idx, kb) {
+      let left_ok = idx == 0 || !is_word_byte(lb[idx - 1])
+      let right_ok = idx + klen == lb.length() || !is_word_byte(lb[idx + klen])
+      if left_ok && right_ok {
+        let mut i = idx + klen
+        while i < lb.length() && (lb[i] == b' ' || lb[i] == b'\t') {
+          i = i + 1
+        }
+        if i < lb.length() && lb[i] == b'"' {
+          let start = i + 1
+          i = i + 1
+          while i < lb.length() && lb[i] != b'"' {
+            if lb[i] == b'\\' && i + 1 < lb.length() {
+              i = i + 2
+            } else {
+              i = i + 1
+            }
+          }
+          if i < lb.length() && lb[i] == b'"' {
+            return Some(slice_ascii(line, start, i))
+          }
+          return None
+        }
+      }
+    }
+    idx = idx + 1
   }
-  if i < lb.length() && lb[i] == b'"' {
-    Some(slice_ascii(line, start, i))
-  } else {
-    None
-  }
+  None
 }
 
 ///| Extract the first whitespace-delimited token from a trimmed line.

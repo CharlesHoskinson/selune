@@ -99,7 +99,8 @@ fn load_quint_traces(dir : String) -> Array[@sim.ItfTrace] {
   }
   let names : Array[String] = []
   for name in entries {
-    if name.has_suffix(".itf.json") {
+    if name.has_suffix(".itf.json") &&
+      (name.has_prefix("trace_") || name.has_prefix("witness_")) {
       names.push(name)
     }
   }

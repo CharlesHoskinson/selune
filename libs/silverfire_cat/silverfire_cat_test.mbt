@@ -43,7 +43,7 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   let atlas_digest : @ct.Digest32 = @pv.sha256_utf8(atlas_json)
   assert_eq(
     atlas_digest.to_hex(),
-    "ab52f09cd94ffd2b63932f8ca9118582d0b6cb75fa9d107d89a689670107ef29",
+    "5abc385aa89680217eafbbfe9c7e2542a9da568bf6bf9cd06dd6dd41d0d9e3b6",
   )
   assert_true(atlas_json.contains("\"count\":9"))
   assert_true(atlas_json.contains("ecdsa-adt-universal"))
@@ -64,13 +64,13 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
     ),
     (
       "ecdsa-projective-rcb",
-      "bb7be9723780a6bf1b1b8c360e6c23fcf3d863c4d71facd2b728c94f44cba8e6",
-      "6d72007d6577b031a4cd09903f8189d1ac43caa9da4b9bb984d22768e47981bd",
+      "9674d7d7a34c35921bb2a18844cae2887abcc0515358a61025d05743ea513566",
+      "69496df575312942099be098cf9a227668038c3b79de69752a7ed73fd1fe5929",
     ),
     (
       "ecdsa-assurance-lanes",
-      "91ad052c0fa683a3592bac9748be650bb01ba2aa1e02fda29669e01ef133134c",
-      "f53e637739c66990af2d4ce4d77e7a763337b164c3bb43111b6c758a48ad80cc",
+      "8eb7edc335d35297f037d362e0dd3858e120631d080968b23724289c107f30c5",
+      "36a0cdb37e2a1a0b0d7442e896315a8a22d1886c0a037e863662080454e23ce9",
     ),
     (
       "bls-bilinear-pairing",
