@@ -1518,3 +1518,29 @@ figcaption {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Home: Silverfire feature block
+   ========================================================================== */
+.sf-home-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.sf-home-icon {
+  width: 160px;
+  height: auto;
+  border-radius: var(--selune-radius-md);
+}
+.sf-home .btn {
+  margin: 0.25rem 0.4rem 0.25rem 0;
+}
+@media (max-width: 760px) {
+  .sf-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sf-home-icon {
+    width: 120px;
+  }
+}

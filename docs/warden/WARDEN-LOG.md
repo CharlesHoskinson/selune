@@ -1241,3 +1241,88 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 1. **[HIGH] Race condition at `05:40`: second regeneration of `ecdsa-native-ct-receipt.json` re-staled `libs/silverfire_cat` & `site/silverfire-cat/` two minutes after their `05:38` sync**
    - **Evidence:** At `05:37–05:38`, `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` were synced to `934c1e99c664140ed37b696e2931ea5c4d995ac97b9f82e2e0192c18aa60bf81`. At `05:40`, `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` was overwritten again to **`a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562`** (saturated: `f7ee3fe70bb7962a7a057d58c0315f46579bae4b59489e8eb07aad97ad131025`). `openspec/changes/selune-ecdsa/obligations.mars` (`05:42`) picked up `a3858b08...` (`118/118` code + `52/52` ev pins = `0` stale), leaving `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` stale on `934c1e99...`.
    - **Fix:** Update `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` from `934c1e99...` to `a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562` and rebuild `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (+ `moon info` on `libs/silverfire_cat`) before cutting the final post-arbitration commit. (4th recurrence — strongly reinforces `SIM-9`.)
+
+---
+
+## 2026-12-01T12:47:10Z — Tick 72 (Delta Audit — [CLOSED] `silverfire_cat` & `site/silverfire-cat/` Synced to `a3858b08...`; Clean Commit `9054821` Cut & Deterministic Gate Recheck Running!)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and all active packets/briefs remain `CAG_OK`.
+- **Clean Post-Arbitration Commit Verification:** **PASS** — `HEAD=9054821`, `DIRTY=0`, `WORKTREES=1`, author & committer both `Charles Hoskinson <charles.hoskinson@gmail.com>`, commit message hygiene `CLEAN` (`0` disallowed tokens, `0` co-author trailers).
+- **Delta vs Tick 71:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, **`SILVERFIRE_CAT_REGISTRY_STALE=0/6` (`-2`, CLOSED)**, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Site Bundle Verification:** **[CLOSED]** `site/silverfire-cat/silverfire_cat_mbt.mjs` (`live_match=2`, `stale_934c=0`), `site/silverfire-cat/atlas-presets.json` (`live_match=1`, `stale_934c=0`), and rendered `ecdsa-assurance-lanes*.png` + `manifest.json` rebuilt cleanly at `05:42–05:43` against live CT receipt digest `a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — deterministic `FixThenGateRecheck` executing live on `HEAD=9054821` (`mars1 audit openspec/changes/selune-v030/obligations.mars --fresh --format json` + `quint compile`, `200%` CPU). Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. All `4/4` MARS ledgers, `6/6` `silverfire_cat` registry pins, `site/silverfire-cat/` bundles, and active `.mbti` interfaces are `100%` synchronized on committed `HEAD=9054821`.
+
+---
+
+## 2026-12-01T12:52:22Z — Tick 73 (Delta Audit — [MILESTONE] `sf-crypto-mc-audit-01` Terminal `Accepted(deferred_ids)` Verified on `HEAD=9054821`; Final Site Verification Running)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `/mnt/ai-scratch/selune-crypto-audit/GATE-RECHECK-ACCEPTED.md` (`05:50`, `4390B`) passes `CAG_OK` (with checklist SHA-256 `9100ac5e...`) and `HEAD_MATCH=2` against `905482165103fa2e60cb9898dda784b5980d723c`.
+- **Delta vs Tick 72:** `HEAD=9054821`, `DIRTY=1` (`docs/warden/WARDEN-LOG.md` only), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Terminal Audit Closure Verified (`GATE-RECHECK-ACCEPTED.md`, `05:50`):**
+  - **`Accepted(deferred_ids)`** on `HEAD=9054821`: all `4/4` arbitrated closure gates (`F-01`, `F-02`, `F-03`, `F-04`) deterministically PASSED (`REPRO_FORMAL_RC=1`, `OMITTED_MANIFEST_RC=1`, `REPRO_MARS_RC=1`, `4/4` MARS `check`/`audit --fresh` `ok:true`, `silverfire_cat` `68/68×4` + `6/6` registry match, `wiki lint` & `sim lint` `0` failures).
+- **Liveness:** Active — `site/verify_mbt` JS verification (`pid 40355`, `10.2%` CPU) executing live; monitoring final `v0.3.0` product-page / README / release-notes wave for zero model-name leaks and zero `.py`.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Pre-release housekeeping reminders (`IMPROVEMENT` / `SIM-3`): reap the 2 remaining R2/R3 audit scratch archives (`345M`), stop idle static HTTP servers (`pid 3618632`, `pid 1372476`), and trim `/tmp` back under `1 GiB` at session wrap-up.
+
+---
+
+## 2026-12-01T12:57:11Z — Tick 74 (Delta Audit — Quiet; Final `v0.3.0` Silverfire Brand Assets Landing, All Formal & Hygiene Gates Green)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 73:** `HEAD=9054821`, `DIRTY=6` (`+5`: `design/art/silverfire/silverfire-{icon,logo-hero}.png`, `site/assets/silverfire-{icon,logo-hero}.png`, `site/silverfire/assets/`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, external CDN hits `0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `site/verify_mbt` finished cleanly; Silverfire hero & icon brand assets placed (`05:52`), `selune-ecdsa-prep` deliverables log active (`0m`). Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T13:02:09Z — Tick 75 (Delta Audit — Quiet; New `site/silverfire/{index.html,silverfire.css}` Verified Zero Leaks & Zero External CDNs)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 74:** `HEAD=9054821`, `DIRTY=6` (new `site/silverfire/{index.html,silverfire.css}` added inside untracked `site/silverfire/`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, external `<script>`/`<link>`/`@import`/`url()` CDN hits `0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `site/silverfire/index.html` (`06:01`) and `site/silverfire/silverfire.css` (`06:02`) landed cleanly; `selune-ecdsa-prep` deliverables log `0m`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T13:07:10Z — Tick 76 (Delta Audit — Quiet; Full `site/` Cross-Link Integration & `site/silverfire/silverfire.js` Verified Zero Leaks & Zero External CDNs)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 75:** `HEAD=9054821`, `DIRTY=18` (`+12` site integration edits across `site/{index,architecture,verification,mars,tools,selunecraft}.html`, `site/site-manifest.json`, `site/css/site.css`, `site/{ecdsa-lab,cardano-lab,silverfire-cat}/`, and `site/silverfire/silverfire.js`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, external CDN/asset hits `0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `site/` integration edits landed cleanly (`06:02–06:04`), `selune-ecdsa-prep` deliverables log `0m`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T13:12:12Z — Tick 77 (Delta Audit — Quiet; `README.md`, `bin/selune`, `site/silverfire/`, and `RELEASE-NOTES-v0.3.0.md` Verified Zero Leaks & Zero CDNs)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 76:** `HEAD=9054821`, `DIRTY=20` (`+2`: `README.md`, `bin/selune`, plus `06:10` polish to `site/silverfire/index.html`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0` (`README.md`, `bin/selune`, `site/`), `UNTRACKED_ACTIVE_LEAKS=0`, external CDN/asset hits `0`, real co-author trailers `0`.
+- **Release-Notes Spot-Check:** `/mnt/ai-scratch/selune-ecdsa-prep/RELEASE-NOTES-v0.3.0.md` (`06:11`, `1m` ago) verified `0` model-name / vendor-name / co-author leaks.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — final `v0.3.0` product-page, `README.md`, `bin/selune`, and release-notes polish wrapping up (`06:10–06:11`). Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T13:17:09Z — Tick 78 (Delta Audit — Quiet; Final `site/silverfire/index.html` Polish Clean, Awaiting Release Commit & `v0.3.0` Tag)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 77:** `HEAD=9054821` (latest tags `v0.2.1`, `v0.2.0`), `DIRTY=20` (`0`; `site/silverfire/index.html` polished `06:16`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, external CDN/asset hits `0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `site/silverfire/index.html` updated `06:16`, `selune-ecdsa-prep` deliverables log `0m`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T13:22:09Z — Tick 79 (Delta Audit — Quiet; Final `site/silverfire/silverfire.css` Visual Polish Clean, All Invariants Green)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `GATE-RECHECK-ACCEPTED.md` + all active packets remain `CAG_OK`.
+- **Delta vs Tick 78:** `HEAD=9054821` (latest tags `v0.2.1`, `v0.2.0`), `DIRTY=20` (`0`; `site/silverfire/silverfire.css` polished `06:21`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, external CDN/asset hits `0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3390`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `156M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `site/silverfire/silverfire.css` updated `06:21`, live browser/node verification active (`pid 68404`, `5.7%` CPU), `selune-ecdsa-prep` deliverables log `0m`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.

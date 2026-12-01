@@ -1218,3 +1218,13 @@ MS9. `./bin/selune docs` serves `.woff2` fonts with the wrong type.
 MS10. README facts that the MARS site review contradicted.
    Code: README.md "What a developer weighs" compares "nearly 36,000 packages" on Mooncakes with crates on crates.io. docs/TOOLCHAIN-FACTS.md:50-55 counts about 4,100 published modules, the unit that matches a crate. README.md "Tests and proofs in the same language" says "You install Why3 and one solver", but TOOLCHAIN-FACTS.md:238-239 says Why3 1.7.2 ships inside ~/.moon and only a solver is external. README.md says a missing match case makes `moon check` stop with error 0011; two seats cite advanced-moonbit-build.md:88-95, where `partial_match` is a warning that becomes fatal under `--deny-warn`.
    Resolution: verify each against moon 1.0 RC1 and correct the README; the MARS site now uses the solver-only, warning-under-deny-warn and no-count wording.
+
+## Part 19: Silverfire v0.3.0 README (SF1 to SF2)
+
+SF1. `./bin/selune warden gate` fails on the v0.3.0 tree.
+   Code: README.md "Run the release gates" lists `warden gate` beside the other release gates. On the 2026-12-01 working tree, `./bin/selune warden tick --json` reports 9 high findings: WD-PY-001 (five tracked .py files under games/selunecraft/audit/sfx-round2/ and games/selunecraft/tests/live_harness/), WD-ATTR-002 (55 files, first libs/validate/cmd/test_escape.mbt:291), WD-MARS-003 (no `drop` rows in spec/SELUNE.mars, libs/ramdisk/obligations.mars, libs/jenevelle/obligations.mars, libs/jenevelle/obligations_v2.mars, games/selunecraft/obligations.mars and examples/hello-selune/obligations.mars) and WD-DRIFT-001 (libs/crypto_field/mont.mbt mtime newer than proofs/crypto/ecdsa_kernels.mbt; the file content matches HEAD, so the finding comes from mtime alone).
+   Resolution: port or ignore the .py files, scrub the attribution tokens, add `drop` controls to the six ledgers, and compare proof drift by content hash instead of mtime.
+
+SF2. Two generated interfaces are stale.
+   Code: WD-MBTI-001 reports libs/mcp/cmd/server/handlers.mbt and libs/mcp/cmd/test_stateless/main.mbt newer than their pkg.generated.mbti.
+   Resolution: run `moon info` in both packages.

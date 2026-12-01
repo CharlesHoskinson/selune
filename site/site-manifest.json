@@ -17,7 +17,12 @@
     "play/main.js",
     "play/selunecraft_mbt.mjs",
     "ecdsa-lab/ecdsa-lab.js",
-    "ecdsa-lab/ecdsa_mbt.mjs"
+    "ecdsa-lab/ecdsa_mbt.mjs",
+    "silverfire/silverfire.js",
+    "silverfire-cat/silverfire-cat.js",
+    "silverfire-cat/silverfire_cat_mbt.mjs",
+    "cardano-lab/cardano-lab.js",
+    "cardano-lab/cardano_mbt.mjs"
   ],
   "required_assets": [
     "index.html",
@@ -41,7 +46,17 @@
     "assets/selunecraft-logo.png",
     "assets/selunecraft-icon.png",
     "play/index.html",
-    "play/selunecraft_mbt.mjs"
+    "play/selunecraft_mbt.mjs",
+    "assets/silverfire-logo-hero.png",
+    "assets/silverfire-icon.png",
+    "silverfire/index.html",
+    "silverfire/silverfire.css",
+    "silverfire/silverfire.js",
+    "silverfire/assets/silverfire-logo-hero.png",
+    "silverfire/assets/silverfire-icon.png",
+    "silverfire-cat/index.html",
+    "silverfire-cat/gallery.html",
+    "cardano-lab/index.html"
   ],
   "labs": {
     "auto_discover": true,
@@ -51,7 +66,10 @@
       "mars-3d"
     ],
     "entries": [
-      "ecdsa-lab/index.html"
+      "silverfire/index.html",
+      "ecdsa-lab/index.html",
+      "silverfire-cat/index.html",
+      "cardano-lab/index.html"
     ],
     "min_contrast": 4.5
   }

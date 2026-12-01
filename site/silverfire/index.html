@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Silverfire — Selûne v0.3.0 cryptographic building library</title>
+  <meta name="description" content="Silverfire is the Selûne cryptographic building library: constant-time pure MoonBit, safe multicore by construction, a sealed native custody vault, five language bindings and an algebraic skeleton that the compiler enforces.">
+  <link rel="icon" type="image/png" href="assets/silverfire-icon.png">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="silverfire.css">
+  <script type="module" src="silverfire.js"></script>
+</head>
+<body data-page="silverfire">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="../index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="../index.html">Overview</a>
+        <a href="index.html" aria-current="page">Silverfire</a>
+        <a href="../ecdsa-lab/index.html">ECDSA Lab</a>
+        <a href="../silverfire-cat/index.html">Category Studio</a>
+        <a href="../silverfire-cat/gallery.html">Diagram Gallery</a>
+        <a href="../cardano-lab/index.html">Cardano Lab</a>
+        <a href="../verification.html">Verification</a>
+      </nav>
+      <div class="header-controls">
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell sf-shell">
+    <main id="main-content" class="doc-main">
+
+      <!-- Hero -->
+      <section class="sf-hero" aria-labelledby="sf-title">
+        <div class="sf-hero-copy">
+          <p class="sf-kicker">Selûne v0.3.0 · “Silverfire”</p>
+          <h1 id="sf-title">Silverfire: cryptography with an algebraic skeleton</h1>
+          <p class="hero-lead">
+            Silverfire is the cryptographic building library inside Selûne. It is written in portable MoonBit with no assembly, no SIMD and no hardware SHA-2 instructions, and it ships native C11, C++20, Rust and Haskell bindings and a zero-<code>SharedArrayBuffer</code> WebAssembly engine from one audited source. ECDSA on <code>secp256k1</code> and <code>P-256</code> is its first signature scheme. The Cardano Conway ledger is its first consumer.
+          </p>
+          <div class="sf-cta">
+            <a class="btn btn-primary" href="../ecdsa-lab/index.html">Launch the ECDSA Lab</a>
+            <a class="btn btn-secondary" href="../silverfire-cat/index.html">Explore the Category Studio</a>
+            <a class="btn btn-secondary" href="../cardano-lab/index.html">Inspect the Cardano Conway consumer</a>
+            <a class="btn btn-secondary" href="#ffi-sdks">Five-language quickstart</a>
+          </div>
+        </div>
+        <figure class="sf-hero-media">
+          <img src="assets/silverfire-logo-hero.png" alt="Silverfire emblem: a faceted platinum flame with a glowing blue core inside a calibrated astrolabe ring" width="1024" height="1024">
+        </figure>
+      </section>
+
+      <!-- Dual core USP -->
+      <section class="sf-usp" aria-label="What Silverfire guarantees">
+        <article class="sf-usp-card">
+          <h2>Constant time in pure MoonBit</h2>
+          <p>Field elements use nine 29-bit limbs. Scalar multiplication runs a 16×16 constant-time affine comb, and point addition uses the complete Renes–Costello–Batina formulas, so doubling and the point at infinity need no special branch. The shipped binaries contain no division instruction in any crypto symbol on ARM64 or x86_64.</p>
+        </article>
+        <article class="sf-usp-card">
+          <h2>Safe multicore by construction</h2>
+          <p>Native verification fans out to verify-only worker processes started with <code>posix_spawn</code> and <code>exec</code>. The worker binary holds no signing, nonce or secret symbol. In the browser, <code>wasm-gc</code> workers receive transferred buffers and never share memory. Every batch merges in canonical slot order, so the receipt digest is the same for any worker count.</p>
+        </article>
+        <article class="sf-usp-card">
+          <h2>A sealed native custody vault</h2>
+          <p>Private keys and nonces live in a guarded C11 arena: <code>PROT_NONE</code> guard pages on both sides, <code>MADV_DONTFORK</code>, <code>MADV_DONTDUMP</code> and <code>mlock</code>. The vault type <code>GuardedSecretVault</code> has private fields and one public constructor, <code>open_native_strict()</code>. Signing on <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> is rejected when the program compiles.</p>
+        </article>
+      </section>
+
+      <!-- Tier 0 -->
+      <section id="headline" aria-labelledby="headline-title">
+        <h2 id="headline-title">The headline numbers</h2>
+        <div class="sf-stats">
+          <div class="sf-stat">
+            <p class="sf-stat-value">2.06×</p>
+            <p class="sf-stat-label">faster than OpenSSL 3.6.5 on <code>secp256k1</code> verify</p>
+            <p class="sf-stat-detail">76.95 µs native against 158.56 µs on Intel x86_64. Inside <code>wasm-gc</code> the same verify takes 76.56 µs, 2.07× faster than the C library.</p>
+          </div>
+          <div class="sf-stat">
+            <p class="sf-stat-value">120,772</p>
+            <p class="sf-stat-label">signatures per second, native, 24 workers</p>
+            <p class="sf-stat-detail">The zero-<code>SharedArrayBuffer</code> <code>wasm-gc</code> engine reaches 119,359 per second on the same 24-core x86_64 host.</p>
+          </div>
+          <div class="sf-stat">
+            <p class="sf-stat-value">8,883 tx/s</p>
+            <p class="sf-stat-label">Cardano Conway, 4,000-transaction block</p>
+            <p class="sf-stat-detail">21.60× over serial on 24 x86_64 workers, and 3,658 tx/s (10.71×) on 16 ARMv9 workers, with bit-identical state roots on both architectures.</p>
+          </div>
+          <div class="sf-stat">
+            <p class="sf-stat-value">dudect Admitted</p>
+            <p class="sf-stat-label">idle and under 16-worker saturation</p>
+            <p class="sf-stat-detail">Largest |t| is 3.253 idle and 1.851 while 16 workers verify 239,616 live signatures at 60,524 per second. The leaky control scores 2,182.67 and 1,809.97.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Algebraic skeleton -->
+      <section id="skeleton" aria-labelledby="skeleton-title">
+        <h2 id="skeleton-title">Why algebra makes the right skeleton for cryptographic software</h2>
+        <p class="lead">Cryptographic libraries rarely fail because a programmer mistyped one curve formula. They fail at the seams. A nonce gets reused across two messages, or a base-field coordinate gets reduced modulo the scalar order in the wrong place. A malleable high-<var>S</var> signature slips past a consensus rule, an unvalidated point enters projective arithmetic, or a signing routine releases output before its custody journal commits. Testing catches individual instances of these failures. Algebra eliminates whole classes of them before any arithmetic runs.</p>
+        <p>An algebraic structure is a carrier set with operations and the equations those operations obey: a prime field 𝔽<sub>p</sub>, an elliptic-curve group <var>E</var>(𝔽<sub>p</sub>), a quotient by a two-element group, a substructural monoidal category of single-use resources. MoonBit has algebraic data types: <code>struct</code> products, <code>enum</code> coproducts and opaque wrapper types. With them, those structures stop being comments in a specification and become the load-bearing skeleton of the code.</p>
+        <p>Every optimization plugs into that fixed frame, from 9×29-bit limb arithmetic and Solinas folding to Montgomery reduction, GLV endomorphism splits and 16-worker dispatch. Speed changes the representation inside a module. The algebraic interfaces and the commuting laws between modules stay the same. The five bones below each have a live diagram, compiled from MoonBit and drawn in your browser, and each one has an executable test in <a href="https://github.com/CharlesHoskinson/selune/blob/master/libs/crypto_ecdsa/algebraic_skeleton_test.mbt"><code>libs/crypto_ecdsa/algebraic_skeleton_test.mbt</code></a> that runs against the production <code>secp256k1</code> and <code>P-256</code> code on <code>native</code>, <code>wasm</code>, <code>wasm-gc</code> and <code>js</code>.</p>
+
+        <div class="sf-studio" aria-labelledby="studio-title">
+          <div class="sf-studio-head">
+            <h3 id="studio-title">The skeleton, drawn live</h3>
+            <p class="sf-studio-engine" id="sf-engine-badge">Loading the compiled MoonBit diagram engine.</p>
+          </div>
+          <div class="sf-preset-bar" role="group" aria-label="Choose a diagram">
+            <button type="button" class="sf-chip" data-preset="ecdsa-adt-universal" aria-pressed="true">Products, coproducts, equalizer</button>
+            <button type="button" class="sf-chip" data-preset="ecdsa-projective-rcb" aria-pressed="false">Two fields and the RCB square</button>
+            <button type="button" class="sf-chip" data-preset="ecdsa-verify-lows" aria-pressed="false">Verification and low-S</button>
+            <button type="button" class="sf-chip" data-preset="ecdsa-smc-custody" aria-pressed="false">Custody signing pipeline</button>
+            <button type="button" class="sf-chip" data-preset="ecdsa-assurance-lanes" aria-pressed="false">Evidence wall</button>
+          </div>
+          <p class="sf-caption" id="sf-diagram-caption"></p>
+          <div class="sf-counterfactuals" id="sf-counterfactuals" role="group" aria-label="Counterfactual overlays"></div>
+          <div class="sf-status" id="sf-diagram-status" role="status" aria-live="polite"></div>
+          <div class="svg-viewport" id="sf-diagram-viewport">
+            <noscript><p>The live diagrams need JavaScript. The <a href="../silverfire-cat/gallery.html">diagram gallery</a> holds the same diagrams as images.</p></noscript>
+          </div>
+          <p class="sf-studio-links">All nine diagrams, including Schnorr, BLS12-381 and the Conway ledger, are in the <a href="../silverfire-cat/index.html">Category Studio</a>. The <a href="../silverfire-cat/gallery.html">gallery</a> holds them as 2× images in both themes.</p>
+        </div>
+
+        <div class="sf-bones">
+          <article class="sf-bone" id="bone-1">
+            <p class="sf-bone-num">Bone 1</p>
+            <h3>Distinct prime fields as separate opaque types</h3>
+            <p>ECDSA works over two prime fields at once. Point coordinates live in the base field 𝔽<sub>p</sub>. Private keys, nonces and the signature components (<var>r</var>, <var>s</var>) live in the scalar field 𝔽<sub>n</sub>. Because <var>p</var> ≠ <var>n</var>, lifting a residue modulo <var>p</var> and reducing it modulo <var>n</var> is a map of sets and never a group homomorphism. On the small curve <var>E</var>(𝔽<sub>79</sub>) of order 67, adding 78 and 1 in 𝔽<sub>79</sub> gives 0, which maps to 0; mapping first gives 11 + 1 = 12.</p>
+            <p>Raw 32-byte arrays invite exactly this confusion. Silverfire gives each field its own opaque type (<code>FpSecp256k1</code>, <code>FnSecp256k1</code>, <code>FpP256</code>, <code>FnP256</code>), so the one non-additive crossing appears at a single explicit boundary and the compiler rejects every accidental mix of coordinates and scalars.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-projective-rcb">Show the two-field diagram</button>
+          </article>
+
+          <article class="sf-bone" id="bone-2">
+            <p class="sf-bone-num">Bone 2</p>
+            <h3>Curve points as an equalizer, projective arithmetic as a commuting square</h3>
+            <p>Valid affine points form an equalizer: <var>E</var>(𝔽<sub>p</sub>) is the subset of 𝔽<sub>p</sub> × 𝔽<sub>p</sub> on which the two maps (<var>x</var>, <var>y</var>) ↦ <var>y</var>² and (<var>x</var>, <var>y</var>) ↦ <var>x</var>³ + <var>ax</var> + <var>b</var> agree. The opaque <code>AffinePoint</code> constructor checks the curve equation and subgroup membership once, at the boundary, so every consumer downstream receives a point of the curve and not an arbitrary pair of integers.</p>
+            <p>Fast signing cannot afford an inversion at every addition, so execution moves to projective coordinates. The contract between the fast engine and the textbook group is one commuting square: projecting after an RCB addition equals adding after projecting, π ∘ RCB_add = (+) ∘ (π × π). Lean 4 proves the square and <code>bv_decide</code> discharges the limb bounds, so faster field kernels slot in without reopening the group proof.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-projective-rcb">Show the RCB square</button>
+          </article>
+
+          <article class="sf-bone" id="bone-3">
+            <p class="sf-bone-num">Bone 3</p>
+            <h3>Products and coproducts for fail-closed verification</h3>
+            <p>A product <var>A</var> × <var>B</var> carries two projections and a unique mediating map. A coproduct <var>A</var> + <var>B</var> carries two injections and forces every consumer to handle every case. In MoonBit a <code>struct</code> is a product and an <code>enum</code> is a coproduct.</p>
+            <p>A signature is a product of two nonzero scalars. Verification returns a coproduct that separates acceptance from each exact rejection cause: malformed DER, a high-<var>S</var> value under a low-<var>S</var> profile, an invalid public key, a failed equation. No bare boolean hides a parser error behind a mathematical one. Pattern matching enforces exhaustive handling on all four targets and in all five language bindings.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-adt-universal">Show the universal diagrams</button>
+          </article>
+
+          <article class="sf-bone" id="bone-4">
+            <p class="sf-bone-num">Bone 4</p>
+            <h3>Signature malleability as a split quotient</h3>
+            <p>If (<var>r</var>, <var>s</var>) satisfies the verification equation, so does (<var>r</var>, <var>n</var> − <var>s</var>). The two-element group <var>C</var><sub>2</sub> acts freely on valid signatures by swapping <var>s</var> and <var>n</var> − <var>s</var>. Malleability bugs appear when one subsystem treats the raw pair as unique and another accepts its twin.</p>
+            <p>Algebra names the fix. Form the quotient <var>Q</var> = <var>X</var> / <var>C</var><sub>2</sub> with projection <var>q</var>, and choose the section <var>j</var> that picks min(<var>s</var>, <var>n</var> − <var>s</var>). The laws <var>q</var> ∘ <var>j</var> = id and <var>j</var> ∘ <var>q</var> = normalize_low_s turn low-<var>S</var> canonicalization from a bit trick into an invariant shared by Wycheproof, BIP-62 and Cardano CIP-49.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-verify-lows">Show the low-S section</button>
+          </article>
+
+          <article class="sf-bone" id="bone-5">
+            <p class="sf-bone-num">Bone 5</p>
+            <h3>Custody and side effects as a substructural monoidal category</h3>
+            <p>Algebra also governs resources and the order of effects. Reusing one nonce <var>k</var> across digests <var>z</var><sub>1</sub> and <var>z</var><sub>2</sub> gives away the private key at once: <var>d</var> ≡ (<var>s</var><sub>2</sub><var>z</var><sub>1</sub> − <var>s</var><sub>1</sub><var>z</var><sub>2</sub>) · (<var>r</var>(<var>s</var><sub>1</sub> − <var>s</var><sub>2</sub>))<sup>−1</sup> (mod <var>n</var>).</p>
+            <p>The signing pipeline lives in a substructural monoidal category. Private keys and nonces travel on linear wires that have no copy map, and public transcripts stay freely copyable. Ordered effect rails serialize nonce reservation, native signing, self-verification against the stored public key, the custody journal write and release. A diagram that copies <var>k</var> or drops a curve tag fails the categorical validator before anything runs.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-smc-custody">Show the custody pipeline</button>
+          </article>
+
+          <article class="sf-bone sf-wall" id="evidence-wall">
+            <p class="sf-bone-num">The evidence wall</p>
+            <h3>What the algebraic skeleton does not prove</h3>
+            <p>Commuting squares, equalizers, quotient sections and linear wires guarantee structural and mathematical soundness. They do not prove the hardness assumptions (ECDLP, SHA-256 collision resistance, HMAC-SHA256 as a PRF), silence timing channels in the processor or guard process memory across <code>fork()</code>.</p>
+            <p>Silverfire pairs the skeleton with a layered verification stack. Lean 4 and <code>moon prove</code> discharge exact bitvector and modular identities. LLVM-IR relational proofs checked by Z3 and cvc5, and disassembly on two architectures, rule out secret-dependent branches and division instructions. The <code>dudect</code> harness measures real timing on hardware, idle and under load. Guard pages and <code>MADV_DONTFORK</code> protect native secrets, and verify-only workers carry no secret state. Algebra gives the cryptography its bones; proofs about the implementation and physical isolation give it its armor.</p>
+            <button type="button" class="btn btn-secondary sf-show" data-preset="ecdsa-assurance-lanes">Show the evidence wall</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- Tier 1 -->
+      <section id="benchmarks" aria-labelledby="bench-title">
+        <h2 id="bench-title">Pure MoonBit against the C libraries</h2>
+        <p>Each figure is the mean of 25 timed batches of at least 5 ms after warm-up. All eight engines agree on the cross-engine checksum <code>1305428567</code>. The x86_64 host is an Intel Core Ultra 9 290HX Plus with 24 cores. The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine.</p>
+        <div class="table-wrap">
+          <table class="sf-table">
+            <caption>Single-core latency and Wycheproof results</caption>
+            <thead>
+              <tr><th scope="col">Workload</th><th scope="col">Silverfire native (x86_64)</th><th scope="col">Silverfire wasm-gc (x86_64)</th><th scope="col">Silverfire native (ARMv9)</th><th scope="col">OpenSSL 3.6.5</th><th scope="col">libgcrypt 1.12.4</th><th scope="col">Result</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>secp256k1</code> verify</th><td class="win">76.95 µs</td><td class="win">76.56 µs</td><td class="win">94.17 µs</td><td>158.56 µs (x64) / 157.48 µs (ARM)</td><td>372.63 µs / 461.34 µs</td><td>2.06× faster than OpenSSL; 2.07× in <code>wasm-gc</code></td></tr>
+              <tr><th scope="row"><code>secp256k1</code> constant-time sign*</th><td class="win">137.08 µs</td><td>rejected at compile time</td><td class="win">155.80 µs</td><td>164.76 µs / 172.72 µs</td><td>224.47 µs / 283.69 µs</td><td>1.20× faster than OpenSSL with self-verify and custody journal</td></tr>
+              <tr><th scope="row"><code>P-256</code> verify</th><td>122.81 µs</td><td>125.79 µs</td><td>160.67 µs</td><td>37.96 µs† / 38.18 µs†</td><td>322.64 µs / 387.69 µs</td><td>2.63× faster than libgcrypt</td></tr>
+              <tr><th scope="row"><code>P-256</code> constant-time sign*</th><td>195.61 µs</td><td>rejected at compile time</td><td>241.07 µs</td><td>14.89 µs† / 14.80 µs†</td><td>195.65 µs / 243.36 µs</td><td>Level with libgcrypt with the full custody journal</td></tr>
+              <tr><th scope="row">Wycheproof <code>secp256k1</code> Bitcoin (464 vectors)</th><td class="win">15.99 ms, 464/464</td><td class="win">16.23 ms, 464/464</td><td class="win">19.25 ms, 464/464</td><td>28.15 ms, 462/464</td><td>—</td><td>1.76× faster and rejects two high-S and BER cases that OpenSSL accepts</td></tr>
+              <tr><th scope="row">Wycheproof <code>P-256</code> (484 vectors)</th><td class="win">26.91 ms, 484/484</td><td class="win">27.80 ms, 484/484</td><td class="win">34.72 ms, 484/484</td><td>7.62 ms†, 484/484</td><td>—</td><td>484/484 on all four targets</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="sf-notes">
+          <p>* Constant-time signing is the full custody path <code>EcdsaCustodySigner::sign_prehashed</code>: RFC 6979 signing, then a mandatory self-verify against the stored public key, then a six-field durable journal entry. Verification decompresses the 33-byte SEC 1 key and validates DER on every call; the C harnesses reuse parsed key handles.</p>
+          <p>† OpenSSL runs <code>P-256</code> on hand-written <code>ecp_nistz256</code> assembly (ADX and BMI2 on x86_64, ARMv8 crypto extensions on ARMv9) and hashes with SHA-NI or <code>sha256-armv8</code>. Silverfire is portable MoonBit with none of these. Signing on <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> is rejected by custody policy.</p>
+        </div>
+      </section>
+
+      <!-- Tier 2 -->
+      <section id="multicore" aria-labelledby="mc-title">
+        <h2 id="mc-title">Safe multicore scaling</h2>
+        <p>No raw <code>fork()</code>, no C threads touching MoonBit’s reference-counted heap and no <code>SharedArrayBuffer</code>. The native workers start from a separate verify-only binary over <code>AF_UNIX</code> sockets with the 32-byte <code>SFMT-v1</code> frame, and <code>nm</code> finds no secret symbol in it on either architecture. All seven canonical digests, from the <code>secp256k1</code> batches to the Conway four-epoch root, are bit-identical between ARM64 and x86_64 for every worker count from 1 to 24.</p>
+
+        <figure class="sf-chart">
+          <div class="sf-chart-box">
+          <svg viewBox="0 0 640 320" role="img" aria-labelledby="sf-chart-title sf-chart-desc" class="sf-chart-svg">
+            <title id="sf-chart-title">Speedup over serial against worker count</title>
+            <desc id="sf-chart-desc">Speedup for five workloads at 1, 2, 4, 8, 16 and 24 workers. Conway on x86_64 reaches 21.6 times at 24 workers. secp256k1 wasm-gc reaches 10.7 times and native 10.1 times at 24 workers on x86_64. On ARMv9 at 16 workers, Conway reaches 10.7 times and secp256k1 native 8.1 times.</desc>
+            <g class="sf-grid">
+              <line x1="40" y1="300" x2="620" y2="300"/><line x1="40" y1="253.3" x2="620" y2="253.3"/><line x1="40" y1="206.7" x2="620" y2="206.7"/><line x1="40" y1="160" x2="620" y2="160"/><line x1="40" y1="113.3" x2="620" y2="113.3"/><line x1="40" y1="66.7" x2="620" y2="66.7"/><line x1="40" y1="20" x2="620" y2="20"/>
+              <line x1="40" y1="20" x2="40" y2="300"/><line x1="65.2" y1="20" x2="65.2" y2="300"/><line x1="115.7" y1="20" x2="115.7" y2="300"/><line x1="216.5" y1="20" x2="216.5" y2="300"/><line x1="418.3" y1="20" x2="418.3" y2="300"/><line x1="620" y1="20" x2="620" y2="300"/>
+            </g>
+            <polyline class="sf-line sf-line-ideal" points="40.0,288.3 620.0,20.0"/>
+            <polyline class="sf-line sf-line-cw-x86" points="40.0,288.3 65.2,275.6 115.7,252.0 216.5,206.5 418.3,123.6 620.0,47.8"/>
+            <polyline class="sf-line sf-line-cw-arm" points="40.0,288.3 65.2,276.1 115.7,253.0 216.5,215.1 418.3,174.8"/>
+            <polyline class="sf-line sf-line-wg-x86" points="40.0,288.3 65.2,276.5 115.7,253.5 216.5,226.8 418.3,189.3 620.0,174.8"/>
+            <polyline class="sf-line sf-line-k1-x86" points="40.0,288.3 65.2,279.4 115.7,259.1 216.5,229.5 418.3,203.7 620.0,182.6"/>
+            <polyline class="sf-line sf-line-k1-arm" points="40.0,288.3 65.2,281.0 115.7,264.0 216.5,234.5 418.3,205.0"/>
+          </svg>
+            <span class="sf-tick sf-ticks-x" aria-hidden="true"><span class="sf-tx sf-tx-1">1</span><span class="sf-tx sf-tx-2">2</span><span class="sf-tx sf-tx-4">4</span><span class="sf-tx sf-tx-8">8</span><span class="sf-tx sf-tx-16">16</span><span class="sf-tx sf-tx-24">24</span></span>
+            <span class="sf-tick sf-ticks-y" aria-hidden="true"><span class="sf-ty sf-ty-0">0×</span><span class="sf-ty sf-ty-4">4×</span><span class="sf-ty sf-ty-8">8×</span><span class="sf-ty sf-ty-12">12×</span><span class="sf-ty sf-ty-16">16×</span><span class="sf-ty sf-ty-20">20×</span><span class="sf-ty sf-ty-24">24×</span></span>
+          </div>
+          <figcaption>
+            <p class="sf-axis">Horizontal: workers at 1, 2, 4, 8, 16 and 24, on a linear scale. Vertical: speedup over serial, 0× to 24×, gridlines every 4×.</p>
+            <ul class="sf-legend">
+              <li><span class="sf-swatch sf-sw-cw-x86" aria-hidden="true"></span>Conway 4,000 tx, x86_64: 21.60×</li>
+              <li><span class="sf-swatch sf-sw-cw-arm" aria-hidden="true"></span>Conway 4,000 tx, ARMv9: 10.71×</li>
+              <li><span class="sf-swatch sf-sw-wg-x86" aria-hidden="true"></span>secp256k1 wasm-gc, x86_64: 10.73×</li>
+              <li><span class="sf-swatch sf-sw-k1-x86" aria-hidden="true"></span>secp256k1 native, x86_64: 10.06×</li>
+              <li><span class="sf-swatch sf-sw-k1-arm" aria-hidden="true"></span>secp256k1 native, ARMv9: 8.14×</li>
+              <li><span class="sf-swatch sf-sw-ideal" aria-hidden="true"></span>Linear speedup</li>
+            </ul>
+          </figcaption>
+        </figure>
+
+        <div class="table-wrap">
+          <table class="sf-table">
+            <caption>Batch throughput by worker count (1,000 signatures or 4,000 transactions per batch)</caption>
+            <thead>
+              <tr><th scope="col">Workload and host</th><th scope="col">W=1</th><th scope="col">W=4</th><th scope="col">W=16</th><th scope="col">W=24</th><th scope="col">Speedup</th><th scope="col">Under load</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>secp256k1</code> CIP-49, native, ARMv9</th><td>10,276/s</td><td>31,719/s</td><td class="win">83,710/s</td><td>—</td><td>8.14×</td><td>0 of 1,251 worker symbols are secret</td></tr>
+              <tr><th scope="row"><code>secp256k1</code> CIP-49, native, x86_64</th><td>12,004/s</td><td>42,112/s</td><td>99,078/s</td><td class="win">120,772/s</td><td>10.06×</td><td>0 of 713 worker symbols are secret</td></tr>
+              <tr><th scope="row"><code>secp256k1</code> DER, <code>wasm-gc</code>, ARMv9</th><td>10,982/s</td><td>32,776/s</td><td class="win">99,372/s</td><td>—</td><td>9.05×</td><td>No shared memory</td></tr>
+              <tr><th scope="row"><code>secp256k1</code> DER, <code>wasm-gc</code>, x86_64</th><td>11,120/s</td><td>44,304/s</td><td>105,555/s</td><td class="win">119,359/s</td><td>10.73×</td><td>96,953-byte verify-only kernel</td></tr>
+              <tr><th scope="row"><code>P-256</code> DER, native, ARMv9</th><td>6,027/s</td><td>20,291/s</td><td class="win">58,004/s</td><td>—</td><td>9.62×</td><td>Verify-only workers</td></tr>
+              <tr><th scope="row"><code>P-256</code> DER, native, x86_64</th><td>7,795/s</td><td>28,035/s</td><td>72,679/s</td><td class="win">95,675/s</td><td>12.27×</td><td>Verify-only workers</td></tr>
+              <tr><th scope="row"><code>P-256</code> DER, <code>wasm-gc</code>, x86_64</th><td>7,271/s</td><td>26,319/s</td><td>69,589/s</td><td class="win">82,582/s</td><td>11.36×</td><td>No COOP or COEP headers needed</td></tr>
+              <tr><th scope="row">Conway 4,000 tx, ARMv9</th><td>341 tx/s</td><td>1,374 tx/s</td><td class="win">3,658 tx/s</td><td>—</td><td>10.71×</td><td>Bit-identical final root</td></tr>
+              <tr><th scope="row">Conway 4,000 tx, x86_64</th><td>411 tx/s</td><td>1,692 tx/s</td><td>6,215 tx/s</td><td class="win">8,883 tx/s</td><td>21.60×</td><td>Bit-identical four-epoch root</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="sf-badges" aria-label="Security under load">
+          <p class="sf-badge"><span class="sf-badge-k">dudect under load</span> |t| ≤ 1.851 while 16 workers verify 239,616 signatures at 60,524 per second, with no parity failure and no orphaned worker</p>
+          <p class="sf-badge"><span class="sf-badge-k">No division</span> 0 <code>udiv</code>/<code>sdiv</code> in 279 of 279 ARM64 crypto and vault symbols, 0 <code>div</code>/<code>idiv</code> in 181 of 181 x86_64 crypto symbols</p>
+          <p class="sf-badge"><span class="sf-badge-k">Isolation</span> <code>posix_spawn</code> and <code>exec</code>, <code>MADV_DONTFORK</code>, no secret symbol in the worker binary</p>
+        </div>
+
+        <details class="sf-details" id="telemetry">
+          <summary>Full dual-host telemetry: eight engines, eight operations, JSON receipts</summary>
+          <div class="table-wrap">
+            <table class="sf-table sf-table-dense">
+              <caption>Mean latency per operation</caption>
+              <thead>
+                <tr><th scope="col">Operation</th><th scope="col">Host</th><th scope="col">native</th><th scope="col">wasm-gc</th><th scope="col">wasm</th><th scope="col">js</th><th scope="col">OpenSSL</th><th scope="col">libgcrypt</th><th scope="col">Nettle 4.0</th><th scope="col">node:crypto</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><code>secp256k1</code> verify</th><td>ARMv9</td><td>94.17 µs</td><td>89.32 µs</td><td>104.46 µs</td><td>2,648.73 µs</td><td>157.48 µs</td><td>461.34 µs</td><td>—</td><td>156.04 µs</td></tr>
+                <tr><th scope="row"><code>secp256k1</code> verify</th><td>x86_64</td><td>76.95 µs</td><td>76.56 µs</td><td>87.96 µs</td><td>2,946.51 µs</td><td>158.56 µs</td><td>372.63 µs</td><td>—</td><td>160.93 µs</td></tr>
+                <tr><th scope="row"><code>secp256k1</code> CT sign</th><td>ARMv9</td><td>155.80 µs</td><td>—</td><td>—</td><td>—</td><td>172.72 µs</td><td>283.69 µs</td><td>—</td><td>191.79 µs</td></tr>
+                <tr><th scope="row"><code>secp256k1</code> CT sign</th><td>x86_64</td><td>137.08 µs</td><td>—</td><td>—</td><td>—</td><td>164.76 µs</td><td>224.47 µs</td><td>—</td><td>166.29 µs</td></tr>
+                <tr><th scope="row"><code>P-256</code> verify</th><td>ARMv9</td><td>160.67 µs</td><td>157.45 µs</td><td>170.10 µs</td><td>5,277.23 µs</td><td>38.18 µs</td><td>387.69 µs</td><td>120.52 µs</td><td>39.92 µs</td></tr>
+                <tr><th scope="row"><code>P-256</code> verify</th><td>x86_64</td><td>122.81 µs</td><td>125.79 µs</td><td>134.55 µs</td><td>7,569.67 µs</td><td>37.96 µs</td><td>322.64 µs</td><td>90.83 µs</td><td>39.21 µs</td></tr>
+                <tr><th scope="row"><code>P-256</code> CT sign</th><td>ARMv9</td><td>241.07 µs</td><td>—</td><td>—</td><td>—</td><td>14.80 µs</td><td>243.36 µs</td><td>31.29 µs</td><td>14.72 µs</td></tr>
+                <tr><th scope="row"><code>P-256</code> CT sign</th><td>x86_64</td><td>195.61 µs</td><td>—</td><td>—</td><td>—</td><td>14.89 µs</td><td>195.65 µs</td><td>26.14 µs</td><td>15.09 µs</td></tr>
+                <tr><th scope="row">SHA-256, 32 B</th><td>ARMv9</td><td>0.11 µs</td><td>0.14 µs</td><td>0.15 µs</td><td>0.93 µs</td><td>0.05 µs</td><td>0.04 µs</td><td>0.04 µs</td><td>0.62 µs</td></tr>
+                <tr><th scope="row">SHA-256, 32 B</th><td>x86_64</td><td>0.10 µs</td><td>0.13 µs</td><td>0.13 µs</td><td>1.27 µs</td><td>0.04 µs</td><td>0.04 µs</td><td>0.03 µs</td><td>0.60 µs</td></tr>
+                <tr><th scope="row">SHA-256, 1 KiB</th><td>ARMv9</td><td>1.83 µs</td><td>2.39 µs</td><td>2.36 µs</td><td>2.84 µs</td><td>0.45 µs</td><td>0.43 µs</td><td>0.42 µs</td><td>1.01 µs</td></tr>
+                <tr><th scope="row">SHA-256, 1 KiB</th><td>x86_64</td><td>1.81 µs</td><td>2.12 µs</td><td>2.15 µs</td><td>2.63 µs</td><td>0.24 µs</td><td>0.23 µs</td><td>0.22 µs</td><td>0.79 µs</td></tr>
+                <tr><th scope="row">HMAC-SHA256, 32 B</th><td>ARMv9</td><td>0.44 µs</td><td>0.55 µs</td><td>0.59 µs</td><td>0.62 µs</td><td>0.31 µs</td><td>0.08 µs</td><td>0.13 µs</td><td>1.31 µs</td></tr>
+                <tr><th scope="row">HMAC-SHA256, 32 B</th><td>x86_64</td><td>0.46 µs</td><td>0.48 µs</td><td>0.51 µs</td><td>0.57 µs</td><td>0.23 µs</td><td>0.08 µs</td><td>0.11 µs</td><td>1.15 µs</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Signing on <code>wasm-gc</code>, <code>wasm</code> and <code>js</code> is rejected at compile time, so those cells are empty. Cross-engine checksum: <code>1305428567</code>.</p>
+          <ul class="sf-receipts">
+            <li>Single core on x86_64: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"><code>ecdsa-benchmarks-huginn.json</code></a> (<code>ba757ff0…</code>)</li>
+            <li>Single core on ARMv9: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"><code>ecdsa-benchmarks.json</code></a> (<code>a0d41064…</code>)</li>
+            <li>Scaling on x86_64: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"><code>silverfire-mt-huginn-scaling.json</code></a> (<code>5be6389e…</code>)</li>
+            <li>Scaling on ARMv9: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json"><code>silverfire-mt-muninn-scaling.json</code></a> (<code>402d316a…</code>)</li>
+            <li>Scaling in <code>wasm-gc</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json"><code>silverfire-mt-web-scaling.json</code></a> (<code>0f27be6a…</code>)</li>
+            <li>Idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"><code>ecdsa-native-ct-receipt.json</code></a> (<code>a3858b08…</code>)</li>
+            <li>Saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"><code>ecdsa-native-ct-saturated-receipt.json</code></a> (<code>f7ee3fe7…</code>)</li>
+            <li>Implementation proofs: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json"><code>formal-bridge-impl-receipt.json</code></a> (<code>af960ff4…</code>)</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- Constant time detail -->
+      <section id="constant-time" aria-labelledby="ct-title">
+        <h2 id="ct-title">Constant time, measured on hardware</h2>
+        <p>The <code>dudect</code> harness runs a Welch two-sample <var>t</var>-test on each shipped constant-time operation and admits the binary only when every |<var>t</var>| stays below 4.5 while a deliberately leaky control is detected. Both runs below use the same hardened binary and the same 34-file source digest, and the harness inspects 69 symbols.</p>
+        <div class="table-wrap">
+          <table class="sf-table">
+            <caption>Timing statistic |t| per primitive from <code>dudect</code>, ARMv9</caption>
+            <thead><tr><th scope="col">Primitive</th><th scope="col">Idle</th><th scope="col">16 workers saturated</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>scalar_mul_base_ct_secp256k1</code></th><td>1.451</td><td>0.142</td></tr>
+              <tr><th scope="row"><code>scalar_mul_base_ct_p256</code></th><td>0.051</td><td>0.063</td></tr>
+              <tr><th scope="row"><code>FpSecp256k1::inv_ct</code></th><td>0.031</td><td>0.264</td></tr>
+              <tr><th scope="row"><code>normalize_low_s_secp256k1</code></th><td>3.253</td><td>1.851</td></tr>
+              <tr><th scope="row"><code>ct_lookup_u256</code></th><td>0.735</td><td>0.341</td></tr>
+              <tr><th scope="row"><code>ct_lt_u256</code></th><td>0.955</td><td>0.680</td></tr>
+              <tr><th scope="row"><code>reduce_u512_mod_p_secp256k1</code></th><td>0.351</td><td>0.994</td></tr>
+              <tr><th scope="row">Clean baseline (fixed against fixed)</th><td>1.506</td><td>0.099</td></tr>
+              <tr><th scope="row">Leaky control (secret-bit branch)</th><td>2,182.67, detected</td><td>1,809.97, detected</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The ARMv9 host runs with <code>PSTATE.DIT=0</code>, and the 292 integer multiplies in the core field kernels run under that setting. On <code>wasm</code>, <code>wasm-gc</code> and <code>js</code> no compiler guarantees zeroization of the managed heap, which is why signing exists only on native. During a native scalar multiplication, limbs of <var>d</var> and <var>k</var> pass through short-lived MoonBit arrays that are wiped on every exit; at rest, no private scalar lives on the managed heap.</p>
+      </section>
+
+      <!-- FFI -->
+      <section id="ffi-sdks" aria-labelledby="ffi-title">
+        <h2 id="ffi-title">Five languages, one frozen ABI</h2>
+        <p>The shared library <code>libsilverfire.so.1</code> exports exactly 18 symbols under the version node <code>SILVERFIRE_1.0</code> and links nothing but the C library and the loader, so the calling process carries no MoonBit runtime. Each binding checks the C struct layout at start-up and refuses to run on a mismatch. Before a pool spawns its workers, the library pins the SHA-256 of the worker binary.</p>
+        <div class="sf-tabs" id="ffi-tabs">
+          <div class="sf-tablist" role="tablist" aria-label="Language bindings">
+            <button type="button" role="tab" id="tab-c" aria-controls="panel-c" aria-selected="true">C11</button>
+            <button type="button" role="tab" id="tab-cpp" aria-controls="panel-cpp" aria-selected="false" tabindex="-1">C++20</button>
+            <button type="button" role="tab" id="tab-rust" aria-controls="panel-rust" aria-selected="false" tabindex="-1">Rust</button>
+            <button type="button" role="tab" id="tab-ts" aria-controls="panel-ts" aria-selected="false" tabindex="-1">TypeScript</button>
+            <button type="button" role="tab" id="tab-hs" aria-controls="panel-hs" aria-selected="false" tabindex="-1">Haskell</button>
+          </div>
+          <div class="sf-tabpanel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" tabindex="0">
+            <p>The header is <code>ffi/c/include/silverfire.h</code>. It builds clean with <code>gcc</code> and <code>clang</code> at <code>-std=c11 -Wall -Wextra -Werror -Wpedantic</code>. 7,312 assertions pass under the standard build and under ASan, UBSan and LSan; 7,349 pass under TSan with eight concurrent threads; 36 more cover worker reaping after faults.</p>
+<pre><code>sf_abi_layout_info_t layout = sf_abi_layout_local();
+assert(sf_abi_layout_check(&amp;layout) == SF_OK);
+sf_context_t *ctx = NULL;
+sf_context_open(&amp;cfg, &amp;ctx);
+sf_verify_outcome_t outcome = SF_VERIFY_INVALID_SIGNATURE;
+sf_ecdsa_verify_cip49(ctx, pk33, 33, msg32, 32, sig64, 64, &amp;outcome);
+sf_context_close(ctx);</code></pre>
+          </div>
+          <div class="sf-tabpanel" role="tabpanel" id="panel-cpp" aria-labelledby="tab-cpp" tabindex="0" hidden>
+            <p>The header <code>bindings/cpp/silverfire.hpp</code> needs no library build and wraps the context and the worker pool in move-only RAII types. 6,262 assertions pass against the release worker in static, shared and sanitizer builds.</p>
+<pre><code>assert(sf::Context::check_abi_layout() == sf::Status::Ok);
+auto ctx = sf::Context::open(worker_bin_path);
+auto pool = sf::MtPool::open(ctx, /*workers=*/16, /*chunk_size=*/16);
+auto outcome = ctx.ecdsa_verify_cip49(pk33, msg32, sig64);</code></pre>
+          </div>
+          <div class="sf-tabpanel" role="tabpanel" id="panel-rust" aria-labelledby="tab-rust" tabindex="0" hidden>
+            <p>The Rust crates live in <code>bindings/rust/</code>: a <code>#![no_std]</code> <code>silverfire-sys</code> crate with no dependencies and a safe <code>silverfire</code> crate whose <code>Context</code> and <code>MtPool</code> are <code>Send + Sync</code>. The strict lint <code>cargo clippy -- -D warnings</code> passes.</p>
+<pre><code>silverfire::verify_abi_layout()?;
+let ctx = silverfire::Context::open(&amp;silverfire::ContextConfig::new(worker_bin)?)?;
+let outcome = ctx.ecdsa_verify_cip49(&amp;pk33, &amp;msg32, &amp;sig64)?;
+let pool = ctx.open_mt_pool(silverfire::MtPoolLimits::default())?;</code></pre>
+          </div>
+          <div class="sf-tabpanel" role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0" hidden>
+            <p>The package <code>@silverfire/crypto</code> lives in <code>bindings/ts/</code>. It is ESM with zero dependencies, no <code>SharedArrayBuffer</code>, and no custody-signing capability in the browser build. 9 of 9 conformance suites pass and <code>tsc --strict</code> is clean.</p>
+<pre><code>import { verifyEcdsaCip49, openMtPool, MtOpKind } from "@silverfire/crypto";
+const res = verifyEcdsaCip49(pk33Hex, digest32Hex, sig64Hex); // "Valid" | "InvalidSignature" | "MalformedInput"
+const pool = await openMtPool({ workers: 16, backend: "wasm-gc" });
+const receipt = await pool.verifyBatch(MtOpKind.EcdsaSecp256k1Der, encodedItems);</code></pre>
+          </div>
+          <div class="sf-tabpanel" role="tabpanel" id="panel-hs" aria-labelledby="tab-hs" tabindex="0" hidden>
+            <p>The package <code>silverfire-cardano</code> lives in <code>bindings/haskell/</code>. It calls the library with <code>ccall safe</code> under the threaded runtime (<code>+RTS -N</code>), with exact <code>Storable</code> layouts and the Plutus V3 CIP-49 three-way outcome. 44 of 44 layout, offset and constant checks match the C header.</p>
+<pre><code>verifyAbiLayout &gt;&gt;= either throwIO pure
+withContext (defaultContextConfig workerBin) $ \ctx -&gt; do
+  outcome &lt;- verifyEcdsaCip49 ctx pk33 msg32 sig64 -- Cip49Valid | Cip49InvalidSignature | Cip49MalformedInput
+  pure outcome</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Assurance ladder -->
+      <section id="assurance" aria-labelledby="assurance-title">
+        <h2 id="assurance-title">The assurance ladder</h2>
+        <p>Every claim carries exactly one kind of evidence, and the lattice never upgrades it. A test result stays a test result; a model check stays a model check; only a kernel-checked proof is called proved. The rungs below run from the mathematics down to the machine code.</p>
+        <ol class="sf-ladder">
+          <li><span class="sf-rung">Lean 4.35.0.</span> The proof audit checks 114 theorems in <code>ProofAudit.lean</code> with no <code>sorry</code> and only the standard axioms <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>. The field bitvector proofs use no native <code>bv_decide</code> trust axiom.</li>
+          <li><span class="sf-rung">Solver proofs.</span> The <code>moon prove</code> checker discharges 30 crypto kernel goals and 14 Conway kernel goals under both the default and the machine-integer prelude.</li>
+          <li><span class="sf-rung">Model checking.</span> The Quint custody and multicore models hold their invariants and kill all 17 single-fault mutants, none of which relies on a ghost flag.</li>
+          <li><span class="sf-rung">Formal bridge.</span> The checked-in <code>release-manifest.json</code> (<code>8d6579cf…</code>) pins the SHA-256 of all 25 proof targets and the exact theorem type of the 4 Lean kernel proofs. The command <code>formal verify</code> refuses to run without <code>--manifest</code>, and <code>--replay</code> re-executes the Lean proofs: 25 manifest entries verified, 20 replayed, 14 of 14 positive proofs and 6 of 6 negative controls refuted. The LLVM-IR proofs, checked by Z3 and cvc5, stay at level L2 because they reason about IR and not the binary; the Lean kernel proofs are L3.</li>
+          <li><span class="sf-rung">MARS 1.0.</span> Four ledgers hold 332 obligation rows. The checker run <code>mars1 check --fresh</code> reports no diagnostic and no stale source, and <code>mars1 audit --fresh</code> verifies all 15 implementation-proof rows with live witness and drop controls. A trivial theorem body planted in a receipt makes the audit fail.</li>
+          <li><span class="sf-rung">Custody.</span> The vault type <code>GuardedSecretVault</code> is sealed behind <code>open_native_strict()</code>, backed by the C11 guarded allocator with guard pages, <code>DONTFORK</code>, <code>DONTDUMP</code> and <code>mlock</code>. The journal sink <code>DurableJournalSink</code> is a sealed trait, and passing an in-memory journal returns <code>ForbiddenCapability</code> before any signature is released.</li>
+          <li><span class="sf-rung">Release audit.</span> The <code>bounded-audit</code> protocol caps review rounds and ends with one deterministic machine recheck of every gate receipt, and no review can waive a failing machine gate. Commit <code>9054821</code> closed in <code>Accepted(deferred_ids)</code>.</li>
+        </ol>
+
+        <h3 id="cag-title">The 36 cryptographic hard gates</h3>
+        <p>The checklist <a href="https://github.com/CharlesHoskinson/selune/blob/master/docs/crypto-assurance/crypto-hard-gate-checklist.json"><code>crypto-hard-gate-checklist.json</code></a> (<code>9100ac5e…</code>) defines <code>CAG-01</code> to <code>CAG-36</code> across eight domains, each with its requirement, primary sources, evidence paths and attack prompts. The Warden checks on every tick that all 36 gates are present and well formed. Gates that carry a disclosed boundary or a deferred medium item are marked.</p>
+        <div class="sf-cag">
+        <details class="cag-domain" open>
+          <summary><span class="cag-dnum">D1</span> Algebraic &amp; Curve Soundness <span class="cag-range">CAG-01–CAG-06</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-01</span><span class="cag-title">Pinned Curve Domain Parameters &amp; Rigidity</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-02</span><span class="cag-title">Limb Overflow &amp; Carry-Chain No-Overflow Bounds</span><span class="cag-method">proof</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-03</span><span class="cag-title">Canonical Field Reduction &amp; Total U512 Reduction</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-04</span><span class="cag-title">Projective Completeness &amp; Exceptional-Case Immunity</span><span class="cag-method">proof</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-05</span><span class="cag-title">Twist, Subgroup &amp; Public-Key On-Curve Validation</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-06</span><span class="cag-title">GLV Babai Lattice Bounds, r+n &lt; p Verification Check &amp; L1 Non-Homomorphism</span><span class="cag-method">proof</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D2</span> Encoding, Parsing &amp; Malleability <span class="cag-range">CAG-07–CAG-11</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-07</span><span class="cag-title">Strict ASN.1 DER / BIP-66 Signature Decoding</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-08</span><span class="cag-title">Profile-Exact Low-S Non-Malleability (BIP-146 / CIP-49 / P1363)</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-09</span><span class="cag-title">SEC 1 Public-Key Point Encoding Strictness</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-10</span><span class="cag-title">Trailing Bytes, Zero-Length/Oversized Inputs &amp; Hash Truncation</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-11</span><span class="cag-title">Project Wycheproof v1 Full Corpus Adjudication</span><span class="cag-method">test</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D3</span> Nonce, Signing &amp; Fault Resistance <span class="cag-range">CAG-12–CAG-16</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-12</span><span class="cag-title">RFC 6979 Deterministic Nonce Derivation &amp; Zero-r/Zero-s Retry</span><span class="cag-method">test</span><span class="cag-flag">Advisory: RFC 6979 retry semantics documented.</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-13</span><span class="cag-title">One-Use Custody Nonce Discipline &amp; Crash-Unresolved Fence</span><span class="cag-method">model check</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-14</span><span class="cag-title">Mandatory Stored-Q Post-Sign Self-Verify &amp; Fault-Injection Resistance (CRYPTO-Q4)</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-15</span><span class="cag-title">Prehashed Signing Capability Gating &amp; Digest-Range Discipline</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-16</span><span class="cag-title">Biased-Nonce, Lattice (HNP) &amp; Minerva Immunity</span><span class="cag-method">measurement</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D4</span> Constant-Time &amp; Microarchitectural Side Channels <span class="cag-range">CAG-17–CAG-21</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-17</span><span class="cag-title">Secret-Branch-Free &amp; Secret-Memory-Index-Free Execution</span><span class="cag-method">inspection</span><span class="cag-flag">Advisory: SMT mirror fixtures stay at L2 (IR only).</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-18</span><span class="cag-title">Zero Variable-Time Division/Modulo Instructions in Shipped Disassembly</span><span class="cag-method">disassembly</span></li>
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-19</span><span class="cag-title">Compiler-Barrier &amp; Optimization Leakage Resistance</span><span class="cag-method">disassembly</span><span class="cag-flag">Advisory: binary hashes depend on the build path.</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-20</span><span class="cag-title">Statistical Timing Verification (dudect |t| &lt; 4.5) Idle &amp; Under 16-Worker Saturation</span><span class="cag-method">measurement</span></li>
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-21</span><span class="cag-title">Explicit Hardware Timing Caveats (PSTATE.DIT / x86 DOITM) &amp; Target Capability Honesty</span><span class="cag-method">measurement</span><span class="cag-flag">Disclosed: PSTATE.DIT=0 on the ARMv9 host.</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D5</span> Secret Custody &amp; Memory Hygiene <span class="cag-range">CAG-22–CAG-25</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-22</span><span class="cag-title">Opaque Secret Types (Zero Debug/Show/Eq/Serialization Leakage)</span><span class="cag-method">inspection</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-23</span><span class="cag-title">Native ScopedSecretBuffer Guarded Arena (mmap + PROT_NONE + mlock + MADV_DONTFORK/DONTDUMP)</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-24</span><span class="cag-title">Compiler-Safe Zeroization (explicit_bzero + Volatile Readback Verification)</span><span class="cag-method">disassembly</span></li>
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-25</span><span class="cag-title">Honest Managed-GC Heap &amp; Non-Native Memory Hygiene Disclosure</span><span class="cag-method">inspection</span><span class="cag-flag">Disclosed: managed-heap zeroization is unsupported.</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D6</span> Safe Multicore &amp; Isolation <span class="cag-range">CAG-26–CAG-29</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-26</span><span class="cag-title">Verify-Only Worker Binary Free of Secret &amp; Signing Symbols (posix_spawn + exec + nm Audit)</span><span class="cag-method">disassembly</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-27</span><span class="cag-title">Zero Raw fork() Without exec &amp; Zero C Pthreads on Non-Atomic RC Heap</span><span class="cag-method">inspection</span></li>
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-28</span><span class="cag-title">Confirmed waitpid Quiescence &amp; Fail-Closed WorkerLost Handling</span><span class="cag-method">model check</span><span class="cag-flag">Deferred: MED-02 unreaped-PID retry ownership at close.</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-29</span><span class="cag-title">Schedule-Invariant W-Invariant Canonical Slot-Order Merge (W=1..16 &amp; Multi-Runtime)</span><span class="cag-method">test</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D7</span> Cross-Target Determinism &amp; Differential Interop <span class="cag-range">CAG-30–CAG-32</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-30</span><span class="cag-title">Four-Target Bit-Identical Determinism (native == wasm-gc == wasm == js)</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-31</span><span class="cag-title">Multi-Oracle Cross-Sign &amp; N x M Cross-Verify Differential Interop</span><span class="cag-method">test</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-32</span><span class="cag-title">Dual-Architecture Hardware Verification (ARM64 + x86_64)</span><span class="cag-method">measurement</span></li>
+          </ul>
+        </details>
+        <details class="cag-domain">
+          <summary><span class="cag-dnum">D8</span> Formal &amp; Mechanical Assurance Traceability <span class="cag-range">CAG-33–CAG-36</span></summary>
+          <ul class="cag-list">
+            <li class="cag-gate"><span class="cag-id">CAG-33</span><span class="cag-title">moon prove Dual-Prelude Machine-Checked Contracts</span><span class="cag-method">proof</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-34</span><span class="cag-title">Lean 4 Zero-sorry Algebraic Soundness &amp; Witness/Drop Non-Vacuity</span><span class="cag-method">proof</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-35</span><span class="cag-title">Quint Model Checking &amp; 100% Killed Single-Fault Mutants</span><span class="cag-method">model check</span></li>
+            <li class="cag-gate"><span class="cag-id">CAG-36</span><span class="cag-title">MARS 1.0 code_pin Integrity &amp; Non-Upgradable Evidence Lattice (A1-A5)</span><span class="cag-method">inspection</span></li>
+          </ul>
+        </details>
+        </div>
+      </section>
+
+      <!-- Roadmap -->
+      <section id="roadmap" aria-labelledby="roadmap-title">
+        <h2 id="roadmap-title">Next for Silverfire</h2>
+        <p><a href="https://github.com/CharlesHoskinson/selune/blob/master/docs/CARDANO-LEDGER-V040-REQUIREMENTS.md">The v0.4.0 Cardano ledger requirements</a> set 60 EARS requirements across six milestones for a fully conformant ledger. Silverfire carries the cryptography: BIP-340 Schnorr for CIP-49, BLS12-381 pairings for CIP-381 with multi-scalar multiplication for CIP-133, BLAKE2b and Keccak-256, the Praos ECVRF and Sum6 and Sum7 key-evolving signatures, each held to the same 36 gates, the same formal bridge and the same five bindings. Schnorr and BLS12-381 already have checked diagrams in the Category Studio. They are a roadmap item, coming soon.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer sf-footer">
+    <div class="footer-inner">
+      <img src="assets/silverfire-icon.png" alt="" width="48" height="48" class="sf-footer-icon">
+      <p>Silverfire is part of <a href="../index.html">Selûne v0.3.0</a>. Source: <a href="https://github.com/CharlesHoskinson/selune">github.com/CharlesHoskinson/selune</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>
