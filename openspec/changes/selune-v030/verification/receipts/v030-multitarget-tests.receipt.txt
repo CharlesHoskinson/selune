@@ -1,16 +1,16 @@
 RECEIPT selune-v0.3.0-multitarget-tests
-COMMIT 2beab4419b4473e259750e678391454d892f9efe
-TREE 85a5390defd2ce1df139c389faafd0c3e592c6c4
+COMMIT d05d599255746f86089f83ef4d1e51a2116bcb47
+TREE 2f334ea49123019189ab03bc775d9e3dde69e8e1
 GIT_DIRTY false
-TIMESTAMP_UTC 2026-12-01T01:12:43Z
+TIMESTAMP_UTC 2026-12-01T03:08:26Z
 --- libs/ramdisk (native, ALL packages incl. cmd, v030_integration, pki, tenant_store, service, migration, proofs) ---
-KG_HOT_BENCH nodes=10000 edges=40000 queries=10000 p50_us=356 p95_us=831 p99_us=867 max_us=957 limits=5678 errors=0
-  kind=neighborhood n=2500 p50_us=797 p95_us=864 p99_us=887 limits=2500 errors=0
-  kind=shortest_path n=2500 p50_us=48 p95_us=349 p99_us=383 limits=122 errors=0
-  kind=class_expansion n=2500 p50_us=556 p95_us=573 p99_us=578 limits=2500 errors=0
-  kind=typed_entities n=2500 p50_us=330 p95_us=357 p99_us=363 limits=556 errors=0
-RAG_BENCH chunks=10000 queries=500 tmpfs=true tmpfs_fs=tmpfs ssd_verified=true ssd_fs=btrfs hot_p50_us=333 hot_p95_us=687 hot_p99_us=691 ssd_p50_us=332 ssd_p95_us=687 ssd_p99_us=690 cold_tmpfs_us=36300 cold_ssd_us=36179 durable_write_us=25808 cache_bytes=4893903 parity=true
-Total tests: 423, passed: 423, failed: 0.
+KG_HOT_BENCH nodes=10000 edges=40000 queries=10000 p50_us=352 p95_us=802 p99_us=836 max_us=883 limits=5678 errors=0
+  kind=neighborhood n=2500 p50_us=770 p95_us=832 p99_us=858 limits=2500 errors=0
+  kind=shortest_path n=2500 p50_us=47 p95_us=344 p99_us=376 limits=122 errors=0
+  kind=class_expansion n=2500 p50_us=548 p95_us=564 p99_us=568 limits=2500 errors=0
+  kind=typed_entities n=2500 p50_us=325 p95_us=351 p99_us=356 limits=556 errors=0
+RAG_BENCH chunks=10000 queries=500 tmpfs=true tmpfs_fs=tmpfs ssd_verified=true ssd_fs=btrfs hot_p50_us=333 hot_p95_us=687 hot_p99_us=691 ssd_p50_us=332 ssd_p95_us=686 ssd_p99_us=692 cold_tmpfs_us=36260 cold_ssd_us=35973 durable_write_us=24736 cache_bytes=4893903 parity=true
+Total tests: 435, passed: 435, failed: 0.
 --- portable modules (native, wasm, wasm-gc, js) ---
 libs/crypto_types [native]: Total tests: 1, passed: 1, failed: 0.
 libs/crypto_types [wasm]: Total tests: 1, passed: 1, failed: 0.
@@ -24,7 +24,7 @@ libs/crypto_codec [native]: Total tests: 17, passed: 17, failed: 0.
 libs/crypto_codec [wasm]: Total tests: 17, passed: 17, failed: 0.
 libs/crypto_codec [wasm-gc]: Total tests: 17, passed: 17, failed: 0.
 libs/crypto_codec [js]: Total tests: 17, passed: 17, failed: 0.
-libs/crypto_custody [native]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_custody [native]: Total tests: 16, passed: 16, failed: 0.
 libs/crypto_custody [wasm]: Total tests: 15, passed: 15, failed: 0.
 libs/crypto_custody [wasm-gc]: Total tests: 15, passed: 15, failed: 0.
 libs/crypto_custody [js]: Total tests: 15, passed: 15, failed: 0.
@@ -32,10 +32,10 @@ libs/crypto_jobs [native]: Total tests: 20, passed: 20, failed: 0.
 libs/crypto_jobs [wasm]: Total tests: 20, passed: 20, failed: 0.
 libs/crypto_jobs [wasm-gc]: Total tests: 20, passed: 20, failed: 0.
 libs/crypto_jobs [js]: Total tests: 20, passed: 20, failed: 0.
-libs/crypto_sessions [native]: Total tests: 17, passed: 17, failed: 0.
-libs/crypto_sessions [wasm]: Total tests: 15, passed: 15, failed: 0.
-libs/crypto_sessions [wasm-gc]: Total tests: 15, passed: 15, failed: 0.
-libs/crypto_sessions [js]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_sessions [native]: Total tests: 23, passed: 23, failed: 0.
+libs/crypto_sessions [wasm]: Total tests: 20, passed: 20, failed: 0.
+libs/crypto_sessions [wasm-gc]: Total tests: 20, passed: 20, failed: 0.
+libs/crypto_sessions [js]: Total tests: 20, passed: 20, failed: 0.
 libs/crypto_vm [native]: Total tests: 17, passed: 17, failed: 0.
 libs/crypto_vm [wasm]: Total tests: 17, passed: 17, failed: 0.
 libs/crypto_vm [wasm-gc]: Total tests: 17, passed: 17, failed: 0.
@@ -48,10 +48,10 @@ libs/crypto_store [native]: Total tests: 12, passed: 12, failed: 0.
 libs/crypto_store [wasm]: Total tests: 10, passed: 10, failed: 0.
 libs/crypto_store [wasm-gc]: Total tests: 10, passed: 10, failed: 0.
 libs/crypto_store [js]: Total tests: 10, passed: 10, failed: 0.
-libs/protocol_vocab [native]: Total tests: 20, passed: 20, failed: 0.
-libs/protocol_vocab [wasm]: Total tests: 20, passed: 20, failed: 0.
-libs/protocol_vocab [wasm-gc]: Total tests: 20, passed: 20, failed: 0.
-libs/protocol_vocab [js]: Total tests: 20, passed: 20, failed: 0.
+libs/protocol_vocab [native]: Total tests: 22, passed: 22, failed: 0.
+libs/protocol_vocab [wasm]: Total tests: 22, passed: 22, failed: 0.
+libs/protocol_vocab [wasm-gc]: Total tests: 22, passed: 22, failed: 0.
+libs/protocol_vocab [js]: Total tests: 22, passed: 22, failed: 0.
 proofs/crypto [native]: Total tests: 4, passed: 4, failed: 0.
 proofs/crypto [wasm]: Total tests: 4, passed: 4, failed: 0.
 proofs/crypto [wasm-gc]: Total tests: 4, passed: 4, failed: 0.
@@ -68,19 +68,19 @@ libs/mars/src [native]: Total tests: 11, passed: 11, failed: 0.
 libs/mars/src [wasm]: Total tests: 11, passed: 11, failed: 0.
 libs/mars/src [wasm-gc]: Total tests: 11, passed: 11, failed: 0.
 libs/mars/src [js]: Total tests: 11, passed: 11, failed: 0.
-libs/mars [all native]: Total tests: 44, passed: 44, failed: 0.
+libs/mars [all native]: Total tests: 45, passed: 45, failed: 0.
 --- live multi-process Dreamscape CLI smoke via ./bin/selune dreamscape (incl. competing ca init + idempotent bootstrap retry) ---
 ca init --vault-locked: exit=1 (VAULT_LOCKED fail-closed ok)
-competing concurrent ca init (2 OS processes): ok single_anchor_fp=f50f082d1cb3eedb...
+competing concurrent ca init (2 OS processes): ok single_anchor_fp=b8ca12af99bea637...
 ca status: ok active_anchors=1 fp_match=true
 tenant bootstrap (1st): ok chain_verified=true
 tenant bootstrap (identical retry): ok idempotent=true
 enroll writer-s1: ok holder=true
 enroll writer-s2: ok holder=false
-enroll reader-r1: ok cert=db41c01a3c8b2f25...
+enroll reader-r1: ok cert=8ff09b0231530d3d...
 seat issue-batch: ok seats=6 master_signs=0
 renew reader-r1: ok prior_active=false new_active=true
 transfer writer-s1->writer-s2: ok epoch=0->1
 daemon serve (AF_UNIX bind+cleanup): ok
-migrate cutover: ok active_mode=v0.3.0 verified_files=2 marker_digest=b63621d7bb625810...
+migrate cutover: ok active_mode=v0.3.0 verified_files=2 marker_digest=e6edb3c41efe1590...
 VERDICT PASS
