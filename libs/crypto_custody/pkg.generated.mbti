@@ -126,6 +126,7 @@ pub fn FileJournalSink::close(Self) -> Unit
 pub fn FileJournalSink::dir_path(Self) -> String
 pub fn FileJournalSink::high_water_sequence(Self) -> UInt64
 pub fn FileJournalSink::is_native_supported() -> Bool
+pub fn FileJournalSink::is_persistent_storage(Self) -> Bool
 pub fn FileJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn FileJournalSink::open(String) -> Self raise CustodyError
 pub fn FileJournalSink::read_anchor(Self) -> Result[DurableAnchor?, CustodyError]
@@ -237,6 +238,7 @@ pub struct MemoryJournalSink {
   // private fields
 }
 pub fn MemoryJournalSink::high_water_sequence(Self) -> UInt64
+pub fn MemoryJournalSink::is_persistent_storage(Self) -> Bool
 pub fn MemoryJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn MemoryJournalSink::new() -> Self
 pub fn MemoryJournalSink::persist_count(Self) -> Int32
@@ -382,9 +384,10 @@ pub fn SimulatedTokenProfile::default_eddsa_sim(Int32, String) -> Self
 // Type aliases
 
 // Traits
-pub(open) trait DurableJournalSink {
+pub trait DurableJournalSink {
   fn persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   fn high_water_sequence(Self) -> UInt64
   fn latest_snapshot(Self) -> Bytes?
-  fn read_anchor(Self) -> Result[DurableAnchor?, CustodyError] = _
+  fn read_anchor(Self) -> Result[DurableAnchor?, CustodyError]
+  fn is_persistent_storage(Self) -> Bool
 }

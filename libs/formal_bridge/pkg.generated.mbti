@@ -74,6 +74,8 @@ pub fn run_lean_bv_obligation(BvObligation, ToolPaths) -> ImplProofReceipt
 
 pub fn run_lean_file_on_disk(String, String, String, String, String, ToolPaths) -> (ImplProofReceipt, EvidenceLevel, String)
 
+pub fn run_lean_file_with_expected_type_on_disk(String, String, String, String, String, String, ToolPaths) -> (ImplProofReceipt, EvidenceLevel, String)
+
 pub fn run_llvm_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
 
 pub fn run_silverfire_dogfood_bundle(ToolPaths, String) -> ImplReceiptBundle
@@ -293,6 +295,7 @@ pub fn LlvmCtAnalysis::is_supported(Self) -> Bool
 pub(all) struct ManifestExternalProbe {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   lane : ImplProofBackend
   max_evidence_level : EvidenceLevel
 }
@@ -301,6 +304,7 @@ pub(all) struct ManifestExternalProbe {
 pub(all) struct ManifestNegativeControl {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   target_symbol : String
   lane : ImplProofBackend
   solver : String
@@ -313,7 +317,9 @@ pub(all) struct ManifestNegativeControl {
 pub(all) struct ManifestPositiveObligation {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   target_symbol : String
+  expected_theorem_type : String
   lane : ImplProofBackend
   solver : String
   secret_param_indices : Array[Int32]

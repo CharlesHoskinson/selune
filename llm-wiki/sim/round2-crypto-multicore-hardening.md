@@ -15,3 +15,4 @@ Refreshed Round-2 receipts pinned in llm-wiki/sim/observations/2026-12-01-r2-har
 - observed: 2026-12-01T11:23 | met | r2_hardening_gate_failures=0 | Round-2 hardening verified with refreshed idle and saturated dudect CT receipts (db68627fd25ec172 and 9bf49f427ca486cd), formal-bridge-impl-receipt.json (aad161911114b7d6), multicore obligations.mars (47ba782fc35934e1, 29 rows 0 diagnostics), and selune_mcw/moon.pkg (873f70406c899b7a) | written_at=2026-12-01T11:23 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-r2-hardening.txt
 - window: 24h
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562

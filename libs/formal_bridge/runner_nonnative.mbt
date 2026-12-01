@@ -113,6 +113,31 @@ pub fn run_lean_file_on_disk(
 }
 
 ///|
+pub fn run_lean_file_with_expected_type_on_disk(
+  obligation_id : String,
+  target_path : String,
+  _repo_root : String,
+  _theorem_name : String,
+  _expected_theorem_type : String,
+  property_kind : String,
+  _paths : ToolPaths,
+) -> (ImplProofReceipt, EvidenceLevel, String) {
+  (
+    tool_unavailable_receipt(
+      obligation_id,
+      LeanBvDecide,
+      target_path,
+      "",
+      property_kind,
+      "native Lean 4 kernel type-equivalence check unavailable on non-native target",
+      "1970-01-01T00:00:00Z",
+    ),
+    L2,
+    "tool-unavailable",
+  )
+}
+
+///|
 pub fn compile_c_file_to_llvm_ir(
   _c_file_path : String,
   _tag : String,

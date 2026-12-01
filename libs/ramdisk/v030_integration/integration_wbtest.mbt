@@ -246,48 +246,20 @@ fn integ_issue_signed_recall_lease(
 }
 
 ///|
-/// Fail-closed `@custody.DurableJournalSink` for testing post-dispatch crash/unresolved
-/// custody journal retention and rollback rejection in Task 6.1.
-priv struct IntegCustodySink {
-  mut high_water : UInt64
-  mut latest : Bytes?
-  mut calls : Int
-  mut fail_on_call : Int
-}
-
-///|
-#warnings("-result_error_return")
-impl @custody.DurableJournalSink for IntegCustodySink with persist_snapshot(
-  self,
-  snapshot_bytes,
-  sequence,
-) {
-  self.calls = self.calls + 1
-  if self.fail_on_call > 0 && self.calls == self.fail_on_call {
-    return Err(
-      @custody.CustodyError::sink_failure("integ_sink_post_dispatch_failure"),
-    )
+/// Creates a unique temporary directory under `/mnt/ai-scratch/ramdisk-wbtest-...`
+/// (falling back to `/tmp/selune-v030-integ/...` only when `/mnt/ai-scratch` is absent)
+/// for real POSIX `@custody.FileJournalSink` tests. Cleaned up via `defer integ_rm_rf(...)`.
+fn integ_mk_custody_sink_dir(tag : String) -> String {
+  let nonce = @ramdisk.getpid().to_string() +
+    "_" +
+    @ramdisk.clock_monotonic_ns().to_string()
+  let dir = if @ramdisk.path_exists("/mnt/ai-scratch") {
+    "/mnt/ai-scratch/ramdisk-wbtest-" + tag + "_" + nonce
+  } else {
+    "/tmp/selune-v030-integ/ramdisk-wbtest-" + tag + "_" + nonce
   }
-  if sequence < self.high_water {
-    return Err(
-      @custody.CustodyError::rollback_rejected("integ_sink_rollback_rejected"),
-    )
-  }
-  self.high_water = sequence
-  self.latest = Some(snapshot_bytes)
-  Ok(())
-}
-
-///|
-impl @custody.DurableJournalSink for IntegCustodySink with high_water_sequence(
-  self,
-) {
-  self.high_water
-}
-
-///|
-impl @custody.DurableJournalSink for IntegCustodySink with latest_snapshot(self) {
-  self.latest
+  ignore(@ramdisk.mkdir_p(dir, mode=0o700))
+  dir
 }
 
 ///|
@@ -1382,24 +1354,23 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     now_mono,
   )
 
-  // 2. Drive a REAL pending signing intent through @custody (opaque KeyHandle + fail-closed DurableJournalSink)
+  // 2. Drive a REAL signing intent + pending/unresolved journal lifecycle through @custody
+  //    backed by sealed persistent POSIX `@custody.FileJournalSink` instances (`F-01`, `RB-17`).
   let raw_custody_key = @utf8.encode("PFM_V030_CUSTODY_KEY_MATERIAL32B")
   let sim_tok = @custody.SimulatedTokenProfile::default_eddsa_sim(
     0, "pfm-sim-tok",
   )
-  // Call 1: import_key_material; Call 2: pre-dispatch record_pending; Call 3: post-dispatch commit FAILS!
-  let custody_sink : IntegCustodySink = {
-    high_water: 0UL,
-    latest: None,
-    calls: 0,
-    fail_on_call: 3,
-  }
   let custody_auth_seed = @utf8.encode("PFM_V030_CUSTODY_AUTH_SEED_32BYT")
+  let custody_prov_dir = integ_mk_custody_sink_dir("custody-prov-61")
+  defer integ_rm_rf(custody_prov_dir)
+  let custody_prov_sink1 = @custody.FileJournalSink::open(custody_prov_dir)
+  defer custody_prov_sink1.close()
+  assert_true(custody_prov_sink1.is_persistent_storage())
   let custody_prov1 = @custody.KeyProvider::new_simulated_token(
     "pfm-custody-sim",
     "pfm-node-1",
     sim_tok,
-    custody_sink,
+    custody_prov_sink1,
     auth_seed=Some(custody_auth_seed),
   )
   custody_prov1.token_login(true)
@@ -1426,6 +1397,7 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     custody_auth,
     @custody.KeyImportEnvelope::seal_for_import(custody_pol, raw_custody_key),
   )
+  let custody_phys_hex = custody_prov1.physical_key_id(custody_h1)
   let custody_payload = @utf8.encode("pfm-epoch0-threshold-release-payload")
   let custody_nonce : @crypto_types.NonceIdentity = {
     key_id: "pfm-tx-signer",
@@ -1444,41 +1416,138 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     key_id: "pfm-tx-signer",
     key_epoch: 1L,
   }
-  let mut custody_unresolved_caught = false
+  // Persist the spent nonce durably on `custody_prov1` via POSIX `FileJournalSink`,
+  // then close the sink to verify fail-closed refusal before reopening & restarting `custody_prov2`.
+  let prov1_out = custody_prov1.execute_operation(
+    custody_h1,
+    custody_req,
+    @crypto_types.Sign,
+    custody_payload,
+    @custody.SoftwareKeyUse,
+    nonce=Some(custody_nonce),
+    holder_epoch=0L,
+    scheduler=Some(custody_sched1),
+  )
+  assert_true(prov1_out.payload.length() > 0)
+  custody_prov_sink1.close()
+  let mut custody_closed_sink_refused = false
+  let closed_sink_nonce : @crypto_types.NonceIdentity = {
+    key_id: "pfm-tx-signer",
+    key_epoch: 1L,
+    nonce_hex: "11223344556677889900aabb",
+  }
   try {
     let _ = custody_prov1.execute_operation(
       custody_h1,
-      custody_req,
+      {
+        request_id: "custody-req-61-closed-sink",
+        intent_digest: @custody.compute_operation_intent_digest(
+          @crypto_types.Sign,
+          "pfm-tx-signer",
+          1L,
+          Some(closed_sink_nonce),
+          b"closed-sink-check",
+        ),
+        key_id: "pfm-tx-signer",
+        key_epoch: 1L,
+      },
       @crypto_types.Sign,
-      custody_payload,
+      b"closed-sink-check",
       @custody.SoftwareKeyUse,
-      nonce=Some(custody_nonce),
+      nonce=Some(closed_sink_nonce),
       holder_epoch=0L,
       scheduler=Some(custody_sched1),
     )
   } catch {
     err =>
-      custody_unresolved_caught = err.error_code() ==
+      custody_closed_sink_refused = err.error_code() ==
         @crypto_types.UnresolvedProviderOutcome
   }
+  assert_true(custody_closed_sink_refused)
+
+  // Drive a real pre-dispatch Pending flush followed by a closed-sink post-dispatch failure
+  // on a second POSIX `FileJournalSink`, leaving `Pending` on disk for restart promotion to `Unresolved`.
+  let custody_journal_dir = integ_mk_custody_sink_dir("custody-journal-61")
+  defer integ_rm_rf(custody_journal_dir)
+  let custody_journal_sink1 = @custody.FileJournalSink::open(
+    custody_journal_dir,
+  )
+  defer custody_journal_sink1.close()
+  assert_true(custody_journal_sink1.is_persistent_storage())
+  let custody_journal1 = @custody.CustodyJournal::new_with_seed(
+    custody_auth_seed,
+  )
+  custody_journal1.upsert_key_meta("pfm-tx-signer", custody_phys_hex, 1L, false)
+  custody_journal1.flush_to_sink(custody_journal_sink1, key_id="pfm-tx-signer")
+  custody_sched1.reserve_secret_slot(custody_req.request_id)
+  custody_journal1.record_pending(
+    custody_req,
+    @crypto_types.Sign,
+    Some(custody_nonce),
+    custody_phys_hex,
+    0L,
+    "pfm-custody-sim",
+  )
+  custody_journal1.flush_to_sink(
+    custody_journal_sink1,
+    key_id="pfm-tx-signer",
+    request_id=custody_req.request_id,
+  )
+  // Close POSIX sink before post-dispatch outcome flush -> fail-closed Unresolved + held secret slot!
+  custody_journal_sink1.close()
+  let _ = custody_journal1.mark_resolved(
+    custody_req.request_id,
+    integ_digest32("custody-req-61-post-dispatch-out"),
+  )
+  let mut custody_unresolved_caught = false
+  try {
+    custody_journal1.flush_to_sink(
+      custody_journal_sink1,
+      key_id="pfm-tx-signer",
+      request_id=custody_req.request_id,
+    )
+  } catch {
+    err => {
+      custody_unresolved_caught = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+      let _ = custody_journal1.mark_unresolved(
+        custody_req.request_id,
+        "post_outcome_persist_failed",
+      )
+      custody_sched1.hold_unresolved_secret_slot(custody_req.request_id)
+    }
+  }
   assert_true(custody_unresolved_caught)
-  assert_eq(custody_prov1.unresolved_count(), 1)
+  assert_eq(custody_journal1.unresolved_count(), 1)
   assert_eq(custody_sched1.metrics().secret_held_unresolved, 1)
 
-  // Clear sink failure & restart custody provider from persisted snapshot -> Pending promoted to Unresolved!
-  custody_sink.fail_on_call = 0
+  // Reopen BOTH real POSIX `FileJournalSink` instances & restart provider + journal ->
+  // persisted on-disk `Pending` entry is promoted to `Unresolved` and synced to `custody_sched2`!
+  let custody_prov_sink2 = @custody.FileJournalSink::open(custody_prov_dir)
+  defer custody_prov_sink2.close()
   let custody_prov2 = @custody.KeyProvider::import_journal_snapshot(
     "pfm-custody-sim",
     "pfm-node-1",
     @custody.SimulatedTokenBackend(sim_tok),
-    custody_sink.latest.unwrap(),
-    custody_sink,
+    custody_prov_sink2.latest_snapshot().unwrap(),
+    custody_prov_sink2,
     auth_seed=Some(custody_auth_seed),
   )
+  assert_eq(
+    custody_prov2.current_anchor(),
+    custody_prov_sink2.read_anchor().unwrap(),
+  )
   custody_prov2.token_login(true)
+  let custody_journal_sink2 = @custody.FileJournalSink::open(
+    custody_journal_dir,
+  )
+  defer custody_journal_sink2.close()
+  let custody_journal2 = @custody.CustodyJournal::restore_from_sink(
+    custody_journal_sink2, custody_auth_seed,
+  )
   let custody_sched2 = @custody.IsolatedCapacityScheduler::new(2, 4, 2, 2)
-  custody_prov2.sync_unresolved_reservations(custody_sched2)
-  assert_eq(custody_prov2.unresolved_count(), 1)
+  custody_sched2.sync_unresolved_from_journal(custody_journal2)
+  assert_eq(custody_journal2.unresolved_count(), 1)
   assert_eq(custody_sched2.metrics().secret_held_unresolved, 1)
   let custody_h2 = custody_prov2.import_key_material(
     custody_auth,
@@ -1888,15 +1957,13 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
   // @custody: automatic redispatch blocked, physical nonce reuse via reimport alias denied, stale epoch-0 reconcile fenced!
   let mut custody_redispatch_denied = false
   try {
-    let _ = custody_prov2.execute_operation(
-      custody_h2,
+    custody_journal2.record_pending(
       custody_req,
       @crypto_types.Sign,
-      custody_payload,
-      @custody.SoftwareKeyUse,
-      nonce=Some(custody_nonce),
-      holder_epoch=0L,
-      scheduler=Some(custody_sched2),
+      Some(custody_nonce),
+      custody_phys_hex,
+      0L,
+      "pfm-custody-sim",
     )
   } catch {
     err =>
@@ -1918,6 +1985,9 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     key_epoch: 1L,
     nonce_hex: "AABBCCDD0011223344556677",
   }
+  assert_true(
+    custody_journal2.is_nonce_reserved(custody_phys_hex, upper_nonce_alias),
+  )
   let mut physical_nonce_reuse_denied = false
   try {
     let _ = custody_prov2.execute_operation(
@@ -1949,7 +2019,7 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
   // Unrecalled / stale reconciliation attempt in @custody (fresh_recall_epoch=-1 < holder_epoch=0) MUST be fenced with StaleTicket!
   let mut custody_stale_recall_fenced = false
   try {
-    let _ = custody_prov2.reconcile_unresolved(
+    let _ = custody_journal2.reconcile_unresolved(
       custody_req.request_id,
       @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
       {
@@ -1957,7 +2027,6 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
         fresh_recall_epoch: -1L,
         reason: "unrecalled_attempt",
       },
-      scheduler=Some(custody_sched2),
     )
   } catch {
     err => custody_stale_recall_fenced = err.error_code() == @crypto_types.StaleTicket
@@ -2374,8 +2443,9 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     is Err(_),
   )
 
-  // Reconcile @custody with fresh epoch-1 recall authority (frees secret slot, preserves spent nonce!)
-  let custody_reconciled = custody_prov2.reconcile_unresolved(
+  // Reconcile @custody with fresh epoch-1 recall authority (persists to POSIX FileJournalSink,
+  // frees secret slot, preserves spent nonce!)
+  let custody_reconciled = custody_journal2.reconcile_unresolved(
     custody_req.request_id,
     @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
     {
@@ -2383,15 +2453,21 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
       fresh_recall_epoch: muse_fresh_lease.holder_epoch,
       reason: "reconciled_after_epoch1_signed_recall",
     },
-    scheduler=Some(custody_sched2),
   )
+  custody_journal2.flush_to_sink(
+    custody_journal_sink2,
+    key_id="pfm-tx-signer",
+    request_id=custody_req.request_id,
+  )
+  custody_sched2.release_unresolved_secret_slot(custody_req.request_id)
   assert_eq(
     custody_reconciled.outcome,
     @crypto_types.Rejected(@crypto_types.UnresolvedProviderOutcome),
   )
-  assert_eq(custody_prov2.unresolved_count(), 0)
+  assert_eq(custody_journal2.unresolved_count(), 0)
   assert_eq(custody_sched2.metrics().secret_held_unresolved, 0)
   assert_eq(custody_sched2.metrics().secret_available, 2)
+  assert_true(custody_journal2.is_nonce_reserved(custody_phys_hex, custody_nonce))
 
   // After reconciliation, fresh nonce succeeds at holder_epoch=1 while spent custody_nonce stays permanently reserved!
   let custody_fresh_nonce : @crypto_types.NonceIdentity = {

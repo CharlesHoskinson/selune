@@ -30,21 +30,23 @@ pub const VAULT_FLAG_MLOCK : UInt = 0x10U
 pub const VAULT_REQUIRED_POLICY_FLAGS : UInt = 0x1EU
 
 ///|
-/// 4-target portable adapter to the native guarded secret arena (`SOL-03`, `CAG-23/24`).
-/// Keeps `libs/crypto_ecdsa` free of direct `crypto_ffi` imports (so verify-only workers
-/// never link secret-custody C stubs) while enforcing strict `PROT_NONE` guard pages,
-/// `MADV_DONTFORK`, `MADV_DONTDUMP`, `mlock`, `explicit_bzero`, and in-C RFC 6979
-/// nonce derivation on every native signing path.
-pub(all) struct GuardedSecretVault {
-  policy_flags : () -> UInt
-  alloc_secret : (Bytes) -> Result[UInt64, @crypto_types.ProtocolErrorCode]
-  free_secret : (UInt64) -> Result[Unit, @crypto_types.ProtocolErrorCode]
-  read_u64_le4 : (UInt64, FixedArray[UInt64]) -> Result[
+/// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`).
+/// All fields are strictly `priv` so external callers CANNOT forge `policy_flags`,
+/// `wipe_u64_array`, or `derive_k_rfc6979` callbacks. The sole public constructor is
+/// `GuardedSecretVault::open_native_strict()`, which on `native` verifies live C11
+/// `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`) and
+/// on managed targets (`wasm`, `wasm-gc`, `js`) unconditionally fails closed.
+#warnings("-struct_never_constructed")
+pub struct GuardedSecretVault {
+  priv policy_flags : () -> UInt
+  priv alloc_secret : (Bytes) -> Result[UInt64, @crypto_types.ProtocolErrorCode]
+  priv free_secret : (UInt64) -> Result[Unit, @crypto_types.ProtocolErrorCode]
+  priv read_u64_le4 : (UInt64, FixedArray[UInt64]) -> Result[
     Unit,
     @crypto_types.ProtocolErrorCode,
   ]
-  wipe_u64_array : (FixedArray[UInt64]) -> Unit
-  derive_k_rfc6979 : (UInt64, Bytes, Bytes, UInt) -> Result[
+  priv wipe_u64_array : (FixedArray[UInt64]) -> Unit
+  priv derive_k_rfc6979 : (UInt64, Bytes, Bytes, UInt) -> Result[
     UInt64,
     @crypto_types.ProtocolErrorCode,
   ]
@@ -340,8 +342,9 @@ pub struct EcdsaCustodySigner {
 }
 
 ///|
-/// Mandatory fail-closed durable sink flush (`SOL-02`): rejects `sink is None` with
-/// `ForbiddenCapability` so a volatile signer can NEVER persist or release a signature.
+/// Mandatory fail-closed durable sink flush (`F-01`, `SOL-02`): rejects `sink is None`
+/// OR any non-persistent sink (`!s.is_persistent_storage()`) with `ForbiddenCapability`
+/// so a volatile or in-memory signer can NEVER persist or release a signature.
 fn EcdsaCustodySigner::flush_sink_required(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -349,13 +352,17 @@ fn EcdsaCustodySigner::flush_sink_required(
 ) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
   match self.sink {
     None => Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
-    Some(s) =>
+    Some(s) => {
+      if !s.is_persistent_storage() {
+        return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+      }
       try {
         self.journal.flush_to_sink(s, key_id~, request_id~)
         Ok(())
       } catch {
         e => Err(e.error_code())
       }
+    }
   }
 }
 
@@ -534,15 +541,16 @@ pub fn EcdsaCustodySigner::new_with_prehash_authority(
 }
 
 ///|
-/// Create a fresh signer backed by an explicit `@custody.DurableJournalSink` AND strict
-/// `GuardedSecretVault` (`SOL-02`, `SOL-03`). Rejects weak vault policy flags immediately.
+/// Create a fresh signer backed by a persistent `@custody.DurableJournalSink` AND strict
+/// `GuardedSecretVault` (`F-01`, `F-02`, `SOL-02`, `SOL-03`). Rejects non-persistent
+/// sinks (including `MemoryJournalSink`) and weak vault policy flags immediately.
 pub fn EcdsaCustodySigner::with_journal_sink(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
   vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
-  if !vault.has_strict_policy() {
+  if !sink.is_persistent_storage() || !vault.has_strict_policy() {
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   let journal = try {
@@ -571,8 +579,8 @@ pub fn EcdsaCustodySigner::with_journal_sink(
 }
 
 ///|
-/// Create a fresh sink-backed + guarded-vault signer with an explicit opt-in `PrehashAuthority`
-/// (`SOL-02`, `SOL-03`, `CR-07`).
+/// Create a fresh persistent sink-backed + guarded-vault signer with an explicit opt-in
+/// `PrehashAuthority` (`F-01`, `F-02`, `SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
@@ -580,6 +588,9 @@ pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
   authority_id : String,
   vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
+  if !sink.is_persistent_storage() {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
@@ -596,15 +607,16 @@ pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
 }
 
 ///|
-/// Recover a signer from an existing `@custody.DurableJournalSink` with a strict `GuardedSecretVault`
-/// (`SOL-02`, `SOL-03`).
+/// Recover a signer from an existing persistent `@custody.DurableJournalSink` with a strict
+/// `GuardedSecretVault` (`F-01`, `F-02`, `SOL-02`, `SOL-03`). Rejects non-persistent sinks
+/// (including `MemoryJournalSink`) immediately with `ForbiddenCapability`.
 pub fn EcdsaCustodySigner::recover_from_sink(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
   sink : &@custody.DurableJournalSink,
   vault~ : GuardedSecretVault,
 ) -> Result[EcdsaCustodySigner, @crypto_types.ProtocolErrorCode] {
-  if !vault.has_strict_policy() {
+  if !sink.is_persistent_storage() || !vault.has_strict_policy() {
     return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   let journal = try {
@@ -624,8 +636,8 @@ pub fn EcdsaCustodySigner::recover_from_sink(
 }
 
 ///|
-/// Recover a sink-backed + guarded-vault signer with an explicit opt-in `PrehashAuthority`
-/// (`SOL-02`, `SOL-03`, `CR-07`).
+/// Recover a persistent sink-backed + guarded-vault signer with an explicit opt-in
+/// `PrehashAuthority` (`F-01`, `F-02`, `SOL-02`, `SOL-03`, `CR-07`).
 pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
   target : @crypto_types.TargetArch,
   journal_seed : Bytes,
@@ -633,6 +645,9 @@ pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
   authority_id : String,
   vault~ : GuardedSecretVault,
 ) -> Result[(EcdsaCustodySigner, PrehashAuthority), @crypto_types.ProtocolErrorCode] {
+  if !sink.is_persistent_storage() {
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
   if !has_non_whitespace(authority_id) {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
@@ -664,6 +679,10 @@ pub fn EcdsaCustodySigner::new_durable(
     @custody.FileJournalSink::open(sink_path)
   } catch {
     e => return Err(e.error_code())
+  }
+  if !fsink.is_persistent_storage() {
+    fsink.close()
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   if fsink.latest_snapshot() is Some(_) {
     fsink.close()
@@ -739,6 +758,10 @@ pub fn EcdsaCustodySigner::recover_from_journal(
     @custody.FileJournalSink::open(sink_path)
   } catch {
     e => return Err(e.error_code())
+  }
+  if !fsink.is_persistent_storage() {
+    fsink.close()
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
   }
   let sink_obj : &@custody.DurableJournalSink = fsink
   let journal = try {

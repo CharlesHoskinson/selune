@@ -3,7 +3,6 @@ pkgtype(kind: "library")
 supported_targets = "native"
 
 import {
-  "hoskinson/agentic_crypto_ffi" @ffi,
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_ecdsa" @ecdsa,
 }

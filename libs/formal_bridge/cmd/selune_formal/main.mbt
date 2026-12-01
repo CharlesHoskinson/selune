@@ -10,7 +10,7 @@ fn print_usage() -> Unit {
   @fb.write_stderr_line("Usage:")
   @fb.write_stderr_line("  selune_formal probe [--json]")
   @fb.write_stderr_line("  selune_formal dogfood [--out PATH] [--repo-root DIR]")
-  @fb.write_stderr_line("  selune_formal verify [--manifest PATH] [--replay] [--repo-root DIR] <receipt.json>")
+  @fb.write_stderr_line("  selune_formal verify --manifest PATH [--replay] [--repo-root DIR] <receipt.json>")
 }
 
 ///|
@@ -166,6 +166,12 @@ fn cmd_verify(args : Array[String]) -> Int {
     @fb.write_stderr_line("verify requires <receipt.json>")
     return 2
   }
+  if manifest_path.length() == 0 {
+    @fb.write_stderr_line(
+      "REJECTED: --manifest <path> is mandatory; receipt-only verification is forbidden",
+    )
+    return 1
+  }
   let resolved_root = if repo_root.length() > 0 {
     repo_root
   } else {
@@ -184,44 +190,21 @@ fn cmd_verify(args : Array[String]) -> Int {
       return 1
     }
   }
-
-  // Enforce independent manifest when passed explicitly OR when default checked-in manifest exists
-  let effective_manifest_path = if manifest_path.length() > 0 {
-    manifest_path
-  } else {
-    let def_path = default_manifest_full_path(resolved_root)
-    if @fb.file_exists_host(def_path) {
-      def_path
-    } else {
-      ""
+  let manifest = match @fb.load_release_manifest_from_disk(manifest_path) {
+    Ok(m) => m
+    Err(e) => {
+      @fb.write_stderr_line("REJECTED \{path}: \{e}")
+      return 1
     }
   }
-  if do_replay && effective_manifest_path.length() == 0 {
-    @fb.write_stderr_line(
-      "REJECTED: --replay requires an independent release manifest (pass --manifest PATH)",
-    )
-    return 1
-  }
-
-  let verify_res = if effective_manifest_path.length() > 0 {
-    let manifest = match @fb.load_release_manifest_from_disk(effective_manifest_path) {
-      Ok(m) => m
-      Err(e) => {
-        @fb.write_stderr_line("REJECTED \{path}: \{e}")
-        return 1
-      }
+  let verify_res = if do_replay {
+    let replay_paths : @fb.ToolPaths = {
+      ..@fb.ToolPaths::default(),
+      work_dir: "/mnt/ai-scratch/selune-formal-replay",
     }
-    if do_replay {
-      let replay_paths : @fb.ToolPaths = {
-        ..@fb.ToolPaths::default(),
-        work_dir: "/mnt/ai-scratch/selune-formal-replay",
-      }
-      @fb.verify_and_replay_bundle(content, manifest, resolved_root, replay_paths)
-    } else {
-      @fb.verify_receipt_bundle_on_disk_with_manifest(content, manifest, resolved_root)
-    }
+    @fb.verify_and_replay_bundle(content, manifest, resolved_root, replay_paths)
   } else {
-    @fb.verify_receipt_bundle_on_disk(content, resolved_root)
+    @fb.verify_receipt_bundle_on_disk_with_manifest(content, manifest, resolved_root)
   }
 
   match verify_res {

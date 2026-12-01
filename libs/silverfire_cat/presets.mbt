@@ -814,7 +814,7 @@ pub fn preset_ecdsa_assurance_lanes() -> Result[AtlasPreset, CatError] {
       "native-aarch64",
       binding,
       stmt_ct,
-      "db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04",
+      "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562",
       "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
       "Native aarch64 Dudect receipt + leaky positive control",
     ) {

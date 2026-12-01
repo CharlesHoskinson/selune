@@ -3087,6 +3087,8 @@ priv struct ImplReceiptEntry {
   backend : String
   obligation_id : String
   theorem_name : String
+  target_symbol : String
+  property_kind : String
   status : String
   target_path : String
   target_sha256 : String
@@ -3101,6 +3103,8 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
       let upg = pr_json_bool_field(m, "upgradable_to_l3", false)
       let ir_flag = pr_json_bool_field(m, "ir_only", false)
       let ax_audit = json_str_field(m, "axioms_audit")
+      let top_sym = json_str_field(m, "target_symbol")
+      let top_pk = json_str_field(m, "property_kind")
       let rec_map = match m.get("receipt") {
         Some(Object(rm)) => rm
         _ => m
@@ -3122,6 +3126,13 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
       } else {
         json_str_field(rec_map, "axioms_audit")
       }
+      let sym_final = if top_sym != "" {
+        top_sym
+      } else {
+        json_str_field(rec_map, "target_symbol")
+      }
+      let rec_pk = json_str_field(rec_map, "property_kind")
+      let pk_final = if rec_pk != "" { rec_pk } else { top_pk }
       Some({
         evidence_level: ev_final,
         expected_outcome: exp_final,
@@ -3131,6 +3142,8 @@ fn impl_extract_entry(item : Json) -> ImplReceiptEntry? {
         backend: json_str_field(rec_map, "backend"),
         obligation_id: json_str_field(rec_map, "obligation_id"),
         theorem_name: json_str_field(rec_map, "theorem_name"),
+        target_symbol: sym_final,
+        property_kind: pk_final,
         status: json_str_field(rec_map, "status"),
         target_path: json_str_field(rec_map, "target_path"),
         target_sha256: json_str_field(rec_map, "target_sha256"),
@@ -3301,15 +3314,168 @@ fn impl_stage_lean_workspace(
 }
 
 ///|
-/// Live Lean 4.35.0 kernel-axiom verification for an L3 `.lean` target referenced
-/// by a JSON implementation receipt: requires `-DwarningAsError=true`, zero module
-/// axioms (`#mars_no_axioms_in`), at least one theorem, and ONLY standard kernel
-/// axioms `[propext, Classical.choice, Quot.sound]` across every theorem.
+fn impl_parse_the_subject_symbol(block : @syntax.Block) -> String {
+  for f in block.fields {
+    if f.key == "THE" && !f.raw_args.is_empty() {
+      let first = impl_strip_delims(f.raw_args[0])
+      if first != "" && first != "SHALL" {
+        return first
+      }
+    }
+  }
+  ""
+}
+
+///|
+fn impl_lambda_binders(subjs : Array[(String, String)], body : String) -> String {
+  let parts : Array[String] = []
+  for s in subjs {
+    let binder = if impl_lean_expr_mentions_var(body, s.0) {
+      s.0
+    } else {
+      "_" + s.0
+    }
+    parts.push("(" + binder + " : " + s.1 + ")")
+  }
+  join_sep(parts, " ")
+}
+
+///|
+fn impl_build_expected_prop_and_depends(
+  rb : @checker.ResolvedBlock,
+  decl_status : String,
+) -> Result[(String, Array[String]), String] {
+  if rb.block.kind == "statement" {
+    let mut lean_prop = ""
+    for f in rb.block.fields {
+      if f.key == "lean" && !f.raw_args.is_empty() {
+        lean_prop = impl_strip_delims(f.raw_args[0])
+      }
+    }
+    if impl_is_trivial_true(lean_prop) {
+      return Err(
+        "statement '" +
+        rb.qualified_id +
+        "' missing non-trivial `lean` proposition for exact-type audit",
+      )
+    }
+    let expected_main = if decl_status == "refuted" {
+      "¬ (" + lean_prop + ")"
+    } else {
+      lean_prop
+    }
+    return Ok((expected_main, []))
+  }
+
+  let subjs = impl_extract_named_colon_pairs(rb.block, "subject")
+  let wheres = impl_extract_named_colon_pairs(rb.block, "WHERE")
+  let mut verb = "PROVE"
+  let mut goal = ""
+  let mut exact_only = false
+  for f in rb.block.fields {
+    if f.key == "THE" {
+      let parsed = impl_parse_the_clause(f)
+      verb = parsed.0
+      goal = parsed.1
+      exact_only = parsed.2
+    }
+  }
+  if impl_is_trivial_true(goal) {
+    return Err(
+      "requirement '" +
+      rb.qualified_id +
+      "' missing non-trivial THE goal for exact-type Lean audit",
+    )
+  }
+  let conds : Array[String] = []
+  for wpair in wheres {
+    conds.push(wpair.1)
+  }
+  let body = if exact_only {
+    impl_lean_conjunction(conds) + " ↔ (" + goal + ")"
+  } else {
+    goal
+  }
+  let prems = if exact_only { [] } else { conds }
+  let family = if verb == "REFUTE" {
+    let inner_refute = impl_apply_quantifiers(
+      rb.block,
+      impl_lean_implication_chain(conds, goal),
+      false,
+      false,
+    )
+    "¬ (" + inner_refute + ")"
+  } else {
+    impl_apply_quantifiers(
+      rb.block,
+      impl_lean_implication_chain(prems, body),
+      false,
+      false,
+    )
+  }
+  let mut full_stmt = family
+  for i = subjs.length() - 1; i >= 0; i = i - 1 {
+    full_stmt = "∀ (" + subjs[i].0 + " : " + subjs[i].1 + "), " + full_stmt
+  }
+
+  let dep_lines : Array[String] = []
+  if !subjs.is_empty() && verb != "REFUTE" {
+    let pred_lam = impl_lambda_binders(subjs, goal)
+    dep_lines.push(
+      "def marsImplPredicate := fun " + pred_lam + " => (" + goal + " : Prop)",
+    )
+    let prem_refs : Array[String] = []
+    for wi = 0; wi < conds.length(); wi = wi + 1 {
+      let pname = "marsImplPremise" + wi.to_string()
+      prem_refs.push(pname)
+      let plam = impl_lambda_binders(subjs, conds[wi])
+      dep_lines.push(
+        "def " + pname + " := fun " + plam + " => (" + conds[wi] + " : Prop)",
+      )
+    }
+    let prem_clause = if !prem_refs.is_empty() {
+      " premises [" + join_sep(prem_refs, ", ") + "]"
+    } else {
+      ""
+    }
+    dep_lines.push(
+      "#mars_depends " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " marsImplPredicate" +
+      prem_clause,
+    )
+  }
+  Ok((full_stmt, dep_lines))
+}
+
+///|
+/// Live Lean 4.35.0 exact-type, non-triviality, origin, subject-dependency, and
+/// kernel-axiom verification for an L3 `.lean` target referenced by a JSON
+/// implementation receipt: verifies `target_symbol` originates in `MarsImplTarget`,
+/// matches the ledger row's exact `SHALL PROVE`/`lean` proposition via
+/// `#mars_audit_impl` (`Kernel.isDefEqGuarded`), rejects trivial `True` / reflexive /
+/// closed-prop theorems, enforces `#mars_no_axioms_in [MarsImplTarget]`, and
+/// restricts EVERY theorem to `[propext, Classical.choice, Quot.sound]`.
 fn impl_verify_lean_l3_target(
   auditor_path : String,
+  rb : @checker.ResolvedBlock,
+  target_symbol : String,
   abs_target : String,
   target_path : String,
+  decl_status : String,
 ) -> Result[Unit, String] {
+  if target_symbol == "" {
+    return Err(
+      "receipt-backed L3 Lean target '" +
+      target_path +
+      "' missing target_symbol for exact-type audit",
+    )
+  }
+  let (expected_main, dep_lines) = match
+    impl_build_expected_prop_and_depends(rb, decl_status) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
   let (work, lean_path) = match
     impl_stage_lean_workspace(auditor_path, "MarsImplTarget", abs_target) {
     Ok(p) => p
@@ -3318,29 +3484,57 @@ fn impl_verify_lean_l3_target(
         "Lean 4.35.0 L3 target compilation failed for '" + target_path + "': " + e,
       )
   }
-  let check_src =
-    "import Lean\n" +
-    "import MarsAudit\n" +
-    "import MarsImplTarget\n\n" +
-    "#mars_no_axioms_in [MarsImplTarget]\n\n" +
-    "open Lean in\n" +
-    "run_meta do\n" +
-    "  let env ← getEnv\n" +
-    "  let some idx := env.getModuleIdx? `MarsImplTarget\n" +
-    "    | throwError \"missing MarsImplTarget module\"\n" +
-    "  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]\n" +
-    "  let mut checked := 0\n" +
-    "  for info in env.header.moduleData[idx.toNat]!.constants do\n" +
-    "    if info matches .thmInfo _ then\n" +
-    "      checked := checked + 1\n" +
-    "      let axioms ← collectAxioms info.name\n" +
-    "      for ax in axioms do\n" +
-    "        unless allowed.contains ax do\n" +
-    "          throwError \"MARS impl L3 target violation: theorem {info.name} uses forbidden axiom {ax}\"\n" +
-    "  if checked == 0 then\n" +
-    "    throwError \"MARS impl L3 target violation: no theorems found in MarsImplTarget\"\n"
+  let lines : Array[String] = [
+    "import Lean",
+    "import MarsAudit",
+    "import MarsImplTarget",
+    "",
+    "set_option autoImplicit false",
+    "",
+    "def marsImplExpected : Prop := " + expected_main,
+    "#mars_origin " +
+    impl_lean_str_lit(rb.qualified_id) +
+    " " +
+    target_symbol +
+    " [MarsImplTarget]",
+    "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+    "#mars_audit_impl " +
+    impl_lean_str_lit(rb.qualified_id) +
+    " " +
+    target_symbol +
+    " against marsImplExpected",
+  ]
+  for dl in dep_lines {
+    lines.push(dl)
+  }
+  lines.push("#print axioms " + target_symbol)
+  lines.push("#mars_no_axioms_in [MarsImplTarget]")
+  lines.push("")
+  lines.push("open Lean in")
+  lines.push("run_meta do")
+  lines.push("  let env ← getEnv")
+  lines.push("  let some idx := env.getModuleIdx? `MarsImplTarget")
+  lines.push("    | throwError \"missing MarsImplTarget module\"")
+  lines.push(
+    "  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]",
+  )
+  lines.push("  let mut checked := 0")
+  lines.push("  for info in env.header.moduleData[idx.toNat]!.constants do")
+  lines.push("    if info matches .thmInfo _ then")
+  lines.push("      checked := checked + 1")
+  lines.push("      let axioms ← collectAxioms info.name")
+  lines.push("      for ax in axioms do")
+  lines.push("        unless allowed.contains ax do")
+  lines.push(
+    "          throwError \"MARS impl L3 target violation: theorem {info.name} uses forbidden axiom {ax}\"",
+  )
+  lines.push("  if checked == 0 then")
+  lines.push(
+    "    throwError \"MARS impl L3 target violation: no theorems found in MarsImplTarget\"",
+  )
+
   let check_path = work + "/MarsImplTargetCheck.lean"
-  @fs.write_string_to_file(check_path, check_src) catch {
+  @fs.write_string_to_file(check_path, join_sep(lines, "\n") + "\n") catch {
     _ => {
       host_rm_rf(work)
       return Err("failed to write Lean L3 target audit driver")
@@ -3361,8 +3555,49 @@ fn impl_verify_lean_l3_target(
   host_rm_rf(work)
   match res {
     Err(e) =>
-      Err("Lean 4.35.0 L3 axiom audit failed for '" + target_path + "': " + e)
+      Err("Lean 4.35.0 L3 semantic audit failed for '" + target_path + "': " + e)
     Ok(out) => impl_check_print_axioms_stdout(out)
+  }
+}
+
+///|
+/// Live Lean 4.35.0 refutation check for a `.lean` negative-control artifact:
+/// requires Lean to FAIL to prove the mutated/premise-dropped theorem (rejecting
+/// any weakened `: True := trivial` negative control that unexpectedly succeeds).
+fn impl_verify_lean_negative_control_refuted(
+  abs_neg : String,
+  neg_path : String,
+  neg_id : String,
+) -> Result[Unit, String] {
+  match
+    run_tool_strict(
+      ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", abs_neg],
+      path_dirname(abs_neg),
+      [],
+    ) {
+    Ok(_) =>
+      Err(
+        "drop negative control '" +
+        neg_id +
+        "' Lean artifact '" +
+        neg_path +
+        "' unexpectedly proved instead of refuting",
+      )
+    Err(e) =>
+      if e.contains("no such file") ||
+        e.contains("failed to read") ||
+        e.contains("unknown module prefix") {
+        Err(
+          "drop negative control '" +
+          neg_id +
+          "' Lean artifact '" +
+          neg_path +
+          "' failed to load: " +
+          e,
+        )
+      } else {
+        Ok(())
+      }
   }
 }
 
@@ -3383,6 +3618,17 @@ fn impl_verify_lean_artifact(
   witnesses : Array[String],
   drops : Array[(String, String)],
 ) -> Result[(String, Bool), String] {
+  for w in witnesses {
+    if w == decl {
+      return Err(
+        "witness declaration '" +
+        w +
+        "' cannot alias primary proof declaration '" +
+        decl +
+        "'",
+      )
+    }
+  }
   for dp in drops {
     if dp.1 == decl {
       return Err(
@@ -3425,6 +3671,16 @@ fn impl_verify_lean_artifact(
     }
     lines.push("def marsImplExpected : Prop := " + expected_main)
     lines.push(
+      "#mars_origin " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " " +
+      decl +
+      " [MarsImplArtifact]",
+    )
+    lines.push(
+      "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+    )
+    lines.push(
       "#mars_audit_impl " +
       impl_lean_str_lit(rb.qualified_id) +
       " " +
@@ -3449,6 +3705,10 @@ fn impl_verify_lean_artifact(
     lines.push("  let tyWhnf ← Meta.whnf ty")
     lines.push("  if ← Meta.isDefEq tyWhnf (mkConst ``True) then")
     lines.push("    throwError \"MARS impl {label}: declaration {n} proves trivial True\"")
+    lines.push("  if tyWhnf.isAppOfArity ``Eq 3 || tyWhnf.isAppOfArity ``Iff 2 then")
+    lines.push("    let args := tyWhnf.getAppArgs")
+    lines.push("    if ← Meta.isDefEq args[args.size - 2]! args.back! then")
+    lines.push("      throwError \"MARS impl {label}: declaration {n} proves trivial reflexive identity\"")
     lines.push("  if let some expName := forbidExpected? then")
     lines.push("    let some (.defnInfo expInfo) := env.checked.get.find? expName")
     lines.push(
@@ -3457,6 +3717,10 @@ fn impl_verify_lean_artifact(
     lines.push("    if ← Meta.isDefEq ty expInfo.value then")
     lines.push(
       "      throwError \"MARS impl {label}: drop declaration {n} duplicates primary statement type\"",
+    )
+    lines.push("    unless tyWhnf.isAppOf ``Exists || tyWhnf.isAppOf ``Not do")
+    lines.push(
+      "      throwError \"MARS impl {label}: drop declaration {n} must be an existential counterexample (∃) or negation (¬)\"",
     )
     lines.push("  let axioms ← collectAxioms n")
     lines.push(
@@ -3579,12 +3843,48 @@ fn impl_verify_lean_artifact(
     }
     lines.push("def marsImplExpected : Prop := " + full_stmt)
     lines.push(
+      "#mars_origin " +
+      impl_lean_str_lit(rb.qualified_id) +
+      " " +
+      decl +
+      " [MarsImplArtifact]",
+    )
+    lines.push(
+      "#mars_signature " + impl_lean_str_lit(rb.qualified_id) + " marsImplExpected",
+    )
+    lines.push(
       "#mars_audit_impl " +
       impl_lean_str_lit(rb.qualified_id) +
       " " +
       decl +
       " against marsImplExpected",
     )
+    if !subjs.is_empty() && verb != "REFUTE" {
+      let pred_lam = impl_lambda_binders(subjs, goal)
+      lines.push(
+        "def marsImplPredicate := fun " + pred_lam + " => (" + goal + " : Prop)",
+      )
+      let prem_refs : Array[String] = []
+      for wi = 0; wi < conds.length(); wi = wi + 1 {
+        let pname = "marsImplPremise" + wi.to_string()
+        prem_refs.push(pname)
+        let plam = impl_lambda_binders(subjs, conds[wi])
+        lines.push(
+          "def " + pname + " := fun " + plam + " => (" + conds[wi] + " : Prop)",
+        )
+      }
+      let prem_clause = if !prem_refs.is_empty() {
+        " premises [" + join_sep(prem_refs, ", ") + "]"
+      } else {
+        ""
+      }
+      lines.push(
+        "#mars_depends " +
+        impl_lean_str_lit(rb.qualified_id) +
+        " marsImplPredicate" +
+        prem_clause,
+      )
+    }
     lines.push("#print axioms " + decl)
 
     let wit_ty = impl_apply_quantifiers(
@@ -3887,15 +4187,42 @@ fn impl_verify_single_row(
         ")",
       )
     }
-    // For L3 Lean targets referenced by JSON receipts, run live Lean 4.35.0 strict-axiom audit
+    // For L3 Lean targets referenced by JSON receipts, run live Lean 4.35.0
+    // exact-type, non-triviality, origin, dependency, and strict-axiom audit!
     if entry.evidence_level == "L3" && entry.target_path.has_suffix(".lean") {
-      let cached = match lean_compiled_cache.get(abs_target) {
+      let target_sym = if entry.target_symbol != "" {
+        entry.target_symbol
+      } else if entry.theorem_name != "" {
+        entry.theorem_name
+      } else {
+        impl_parse_the_subject_symbol(rb.block)
+      }
+      if target_sym == "" {
+        return Err(
+          "receipt entry '" +
+          decl +
+          "' for L3 Lean target '" +
+          entry.target_path +
+          "' missing target_symbol / theorem_name",
+        )
+      }
+      let cache_key = abs_target +
+        "\u0000" +
+        target_sym +
+        "\u0000" +
+        rb.qualified_id
+      let cached = match lean_compiled_cache.get(cache_key) {
         Some(prev) => prev
         None => {
           let r = impl_verify_lean_l3_target(
-            auditor_path, abs_target, entry.target_path,
+            auditor_path,
+            rb,
+            target_sym,
+            abs_target,
+            entry.target_path,
+            decl_status,
           )
-          lean_compiled_cache[abs_target] = r
+          lean_compiled_cache[cache_key] = r
           r
         }
       }
@@ -3905,9 +4232,27 @@ fn impl_verify_single_row(
       }
     }
 
-    // Strictly verify EVERY witness resolves in receipt positive proofs with valid disk hash
+    // Strictly verify EVERY witness resolves in receipt positive proofs / witnesses with valid disk hash
+    let has_dedicated_witnesses = match root.get("witnesses") {
+      Some(Array(items)) => !items.is_empty()
+      _ => false
+    }
     for w in witnesses {
-      match impl_find_positive_entry(root, w) {
+      if has_dedicated_witnesses && w == decl {
+        return Err(
+          "witness '" +
+          w +
+          "' cannot alias primary proof obligation '" +
+          decl +
+          "' when receipt supplies dedicated witnesses",
+        )
+      }
+      let w_entry = if has_dedicated_witnesses {
+        impl_find_entry_in_array(root, "witnesses", w)
+      } else {
+        impl_find_positive_entry(root, w)
+      }
+      match w_entry {
         Some(we) => {
           if we.status != "proved" {
             return Err(
@@ -3957,8 +4302,42 @@ fn impl_verify_single_row(
       }
     }
 
+    // For requirement blocks, verify 1-to-1 coverage between WHERE premises and `drop` controls
+    if rb.block.kind == "requirement" {
+      let wheres = impl_extract_named_colon_pairs(rb.block, "WHERE")
+      let where_names : Map[String, Bool] = Map([])
+      let drop_names : Map[String, Bool] = Map([])
+      for dp in drops {
+        drop_names[dp.0] = true
+      }
+      for wp in wheres {
+        where_names[wp.0] = true
+        if !drop_names.contains(wp.0) {
+          return Err(
+            "requirement '" +
+            rb.qualified_id +
+            "' missing drop negative-control for WHERE premise '" +
+            wp.0 +
+            "'",
+          )
+        }
+      }
+      for dp in drops {
+        if !where_names.contains(dp.0) {
+          return Err(
+            "drop premise '" +
+            dp.0 +
+            "' does not match any declared WHERE premise on '" +
+            rb.qualified_id +
+            "'",
+          )
+        }
+      }
+    }
+
     // Strictly require non-empty negative_controls and verify EVERY drop control
-    // has status == "refuted", valid target_path on disk, and matching live disk SHA-256!
+    // is a genuine distinct negative control with status == "refuted", matching disk
+    // SHA-256, and live Lean refutation when pointing to a `.lean` artifact!
     let has_nonempty_neg = match root.get("negative_controls") {
       Some(Array(items)) => !items.is_empty()
       _ => false
@@ -3971,8 +4350,58 @@ fn impl_verify_single_row(
       )
     }
     for dp in drops {
+      if dp.1 == decl {
+        return Err(
+          "drop negative control '" +
+          dp.1 +
+          "' cannot alias primary proof obligation '" +
+          decl +
+          "'",
+        )
+      }
       match impl_find_entry_in_array(root, "negative_controls", dp.1) {
         Some(ne) => {
+          if ne.obligation_id == entry.obligation_id {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' cannot share primary obligation_id '" +
+              entry.obligation_id +
+              "'",
+            )
+          }
+          if ne.target_symbol != "" &&
+            entry.target_symbol != "" &&
+            ne.target_symbol == entry.target_symbol {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' cannot share primary target_symbol '" +
+              entry.target_symbol +
+              "'",
+            )
+          }
+          if ne.backend != "" && ne.backend != lane {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' backend '" +
+              ne.backend +
+              "' does not match lane '" +
+              lane +
+              "'",
+            )
+          }
+          if ne.property_kind != "" &&
+            !ne.property_kind.contains("negative_control") {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' has non-negative property_kind '" +
+              ne.property_kind +
+              "'",
+            )
+          }
           if ne.status != "refuted" ||
             (ne.expected_outcome != "" && ne.expected_outcome != "refuted") {
             return Err(
@@ -3992,6 +4421,15 @@ fn impl_verify_single_row(
               "' for premise '" +
               dp.0 +
               "' missing target_path",
+            )
+          }
+          if ne.target_path == entry.target_path {
+            return Err(
+              "drop negative control '" +
+              dp.1 +
+              "' must reference a distinct mutated/premise-dropped artifact (cannot reuse '" +
+              entry.target_path +
+              "')",
             )
           }
           if !is_hex64_str(ne.target_sha256) {
@@ -4029,6 +4467,25 @@ fn impl_verify_single_row(
               neg_sha +
               ")",
             )
+          }
+          if entry.evidence_level == "L3" && ne.target_path.has_suffix(".lean") {
+            let neg_key = "NEG_REFUTE\u0000" + abs_neg
+            let neg_res = match lean_compiled_cache.get(neg_key) {
+              Some(prev) => prev
+              None => {
+                let r = impl_verify_lean_negative_control_refuted(
+                  abs_neg,
+                  ne.target_path,
+                  dp.1,
+                )
+                lean_compiled_cache[neg_key] = r
+                r
+              }
+            }
+            match neg_res {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
           }
         }
         None =>
@@ -4621,28 +5078,14 @@ fn run_lean_and_veil_audit(
             )
           }
         Err(reason) =>
-          if decl_status == "proved" {
-            return Err(
-              "implementation-proof audit failed for " +
-              rb.qualified_id +
-              " (" +
-              lane +
-              "): " +
-              reason,
-            )
-          } else {
-            // Honest reporting: stubbed row stays `owed` (0 proof credit), NEVER claiming discharged!
-            logs.push(
-              "OWED-IMPL " +
-              rb.qualified_id +
-              " lane=" +
-              lane +
-              " status=" +
-              decl_status +
-              " reason=" +
-              reason,
-            )
-          }
+          return Err(
+            "implementation-proof audit failed for " +
+            rb.qualified_id +
+            " (" +
+            lane +
+            "): " +
+            reason,
+          )
       }
     }
   }

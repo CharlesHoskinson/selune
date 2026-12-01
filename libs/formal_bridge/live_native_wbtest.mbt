@@ -354,7 +354,9 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
       {
         obligation_id: "FORGED-LEAN",
         target_path: atk_lean_rel,
+        expected_target_sha256: h_bad_lean,
         target_symbol: "forged_thm",
+        expected_theorem_type: "0#64 = 1#64",
         lane: LeanBvDecide,
         solver: "lean",
         secret_param_indices: [],
@@ -366,7 +368,9 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
       {
         obligation_id: "FORGED-LLVM",
         target_path: atk_c_rel,
+        expected_target_sha256: h_bad_c,
         target_symbol: "sf_leaky_kernel",
+        expected_theorem_type: "",
         lane: LlvmCtSmt,
         solver: "z3",
         secret_param_indices: [0],
@@ -380,6 +384,7 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
       {
         obligation_id: "NEG-L",
         target_path: atk_neg_lean_rel,
+        expected_target_sha256: h_nl,
         target_symbol: "silverfire_ct_select_broken_mask_neg",
         lane: LeanBvDecide,
         solver: "lean",
@@ -390,6 +395,7 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
       {
         obligation_id: "NEG-C",
         target_path: atk_neg_c_rel,
+        expected_target_sha256: h_bad_c,
         target_symbol: "sf_leaky_kernel",
         lane: LlvmCtSmt,
         solver: "z3",
@@ -504,7 +510,26 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
     is Err(_),
   )
 
+  // F-03 Reproducer test: vacuous `theorem silverfire_ct_select_u64_sound : True := trivial`
+  // MUST FAIL CLOSED on Lean kernel exact-type replay EVEN IF expected_target_sha256 is updated!
+  let triv_lean_rel = "trivial_vacuous.lean"
+  let triv_lean_src = "theorem silverfire_ct_select_u64_sound : True := trivial\n\n#print axioms silverfire_ct_select_u64_sound\n"
+  assert_true(write_text_file_host("\{atk_root}/\{triv_lean_rel}", triv_lean_src) is Ok(_))
+  let expected_ct_type = manifest.positive_obligations[0].expected_theorem_type
+  let (triv_rec, _, _) = run_lean_file_with_expected_type_on_disk(
+    "F03-TRIVIAL",
+    triv_lean_rel,
+    atk_root,
+    "silverfire_ct_select_u64_sound",
+    expected_ct_type,
+    "bv_functional_soundness",
+    paths,
+  )
+  assert_true(triv_rec.status is Refuted(_))
+  assert_true(verify_impl_proof_receipt(triv_rec, triv_rec.target_sha256) is Err(_))
+
   // Clean up temporary attack files
+  remove_file_best_effort("\{atk_root}/\{triv_lean_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_lean_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_c_rel}")
   remove_file_best_effort("\{atk_root}/\{atk_neg_lean_rel}")

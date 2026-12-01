@@ -812,14 +812,33 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
   assert_false(target_ecdsa_capability(@crypto_types.TargetArch::WasmGc).sign_supported)
   assert_false(target_ecdsa_capability(@crypto_types.TargetArch::Js).sign_supported)
 
-  // Non-native signer must fail closed with ForbiddenCapability on all targets
+  // F-01: MemoryJournalSink MUST be rejected by with_journal_sink / recover_from_sink across all 4 targets
   let mv = MockGuardedVault::new()
   let sink = @custody.MemoryJournalSink::new()
-  let js_signer = EcdsaCustodySigner::with_journal_sink(
+  assert_true(
+    EcdsaCustodySigner::with_journal_sink(
+      @crypto_types.TargetArch::Native,
+      journal_seed_32(),
+      sink,
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_sink(
+      @crypto_types.TargetArch::Native,
+      journal_seed_32(),
+      sink,
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  // Non-native signer must fail closed with ForbiddenCapability on all targets
+  let js_signer = EcdsaCustodySigner::new(
     @crypto_types.TargetArch::Js,
     journal_seed_32(),
-    sink,
-    vault=mv.as_vault(),
+    vault=Some(mv.as_vault()),
   ).unwrap()
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
@@ -833,7 +852,29 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
   js_signer.close()
   assert_eq(mv.slots.length(), 0)
 
-  // Verify MockGuardedVault policy-flag & error-injection hooks across all 4 targets
+  // Whitebox-only weak-policy & error-injection invariant checks (zero public weak-vault constructor!)
+  let weak_flags : Array[UInt] = [
+    0U,
+    VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_MLOCK,
+    VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_DONTFORK,
+    VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_DONTDUMP,
+    VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_GUARD_PAGES,
+  ]
+  for wf in weak_flags {
+    let wmv = MockGuardedVault::new(flags=wf)
+    assert_false(wmv.as_vault().has_strict_policy())
+    let vs = EcdsaCustodySigner::new(
+      @crypto_types.TargetArch::Native,
+      journal_seed_32(),
+      vault=Some(wmv.as_vault()),
+    ).unwrap()
+    assert_eq(
+      vs.import_secp256k1_key("w-k1", "phys-w-k1", 1L, d_k1),
+      Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+    )
+    assert_eq(wmv.alloc_count, 0)
+  }
+
   let v = mv.as_vault()
   assert_true(v.has_strict_policy())
   mv.flags = VAULT_REQUIRED_POLICY_FLAGS ^ VAULT_FLAG_MLOCK

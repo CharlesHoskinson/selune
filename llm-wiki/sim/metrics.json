@@ -96,5 +96,11 @@
     "reason": "Measured across refreshed CT receipts (idle and saturated), formal-bridge-impl-receipt.json, selune_mcw worker SHA-256 pinning, guarded custody arena, replacement-generation quiescence, and unconditional MARS witness/drop checks",
     "unit": "count",
     "description": "Count of open Round-2 crypto, multicore, custody, release-manifest, or MARS vacuity hardening failures ahead of Round-3 audit"
+  },
+  "step6_arbitration_gate_failures": {
+    "collector": null,
+    "reason": "Measured across bounded-audit Step-6 FixThenGateRecheck closures F-01 to F-04 (sealed DurableJournalSink, sealed GuardedSecretVault private fields plus open_native_strict(), release-manifest expected_target_sha256 and expected_theorem_type plus mandatory --manifest, exact-type #mars_audit_impl on receipt-backed L3 Lean targets) and SIM-9 cross-repo CT receipt symbol/registry sync check",
+    "unit": "count",
+    "description": "Count of failing bounded-audit Step-6 FixThenGateRecheck or SIM-9 CT receipt sync gates after post-arbitration remediation"
   }
 }

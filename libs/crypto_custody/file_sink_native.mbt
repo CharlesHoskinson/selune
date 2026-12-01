@@ -508,7 +508,20 @@ pub impl DurableJournalSink for FileJournalSink with latest_snapshot(self) {
 }
 
 ///|
+pub fn FileJournalSink::is_persistent_storage(
+  self : FileJournalSink,
+) -> Bool {
+  let _ = self.dir_path
+  true
+}
+
+///|
 #warnings("-result_error_return")
 pub impl DurableJournalSink for FileJournalSink with read_anchor(self) {
   FileJournalSink::read_anchor(self)
+}
+
+///|
+pub impl DurableJournalSink for FileJournalSink with is_persistent_storage(self) {
+  FileJournalSink::is_persistent_storage(self)
 }

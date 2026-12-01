@@ -62,20 +62,24 @@ fn make_transcript(tag : String, payload : Bytes) -> @codec.Transcript {
 
 ///|
 test "ecdsa_vault: strict policy flags active (0x1E == GUARD_PAGES|DONTFORK|DONTDUMP|MLOCK)" {
-  let v = @ecdsa_vault.new_strict_guarded_vault()
+  let v = @ecdsa_vault.new_strict_guarded_vault().unwrap()
   assert_true(v.has_strict_policy())
-  let flags = (v.policy_flags)()
-  assert_eq(flags & @ecdsa.VAULT_REQUIRED_POLICY_FLAGS, @ecdsa.VAULT_REQUIRED_POLICY_FLAGS)
+  let flags = @ffi.secret_arena_policy_flags()
+  assert_eq(
+    flags & @ecdsa.VAULT_REQUIRED_POLICY_FLAGS,
+    @ecdsa.VAULT_REQUIRED_POLICY_FLAGS,
+  )
 }
 
 ///|
 test "ecdsa_vault: volatile EcdsaCustodySigner::new fails closed on signing even with strict vault (SOL-02)" {
   let seed = b"sol02-volatile-signer-seed-32byt"
+  let strict_vault = @ecdsa_vault.new_strict_guarded_vault().unwrap()
   let (signer, auth) = @ecdsa.EcdsaCustodySigner::new_with_prehash_authority(
     @crypto_types.TargetArch::Native,
     seed,
     "vol-auth",
-    vault=Some(@ecdsa_vault.new_strict_guarded_vault()),
+    vault=Some(strict_vault),
   ).unwrap()
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     @core.U256::one().to_be_bytes(),

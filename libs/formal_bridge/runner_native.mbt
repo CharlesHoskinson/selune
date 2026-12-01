@@ -408,18 +408,42 @@ pub fn verify_and_replay_bundle(
     let ob = manifest.positive_obligations[i]
     match ob.lane {
       LeanBvDecide => {
-        let (rec, lvl, ax_summary) = run_lean_file_on_disk(
-          ob.obligation_id,
-          ob.target_path,
-          repo_root,
-          ob.target_symbol,
-          ob.required_property,
-          effective_paths,
-        )
+        if ob.max_evidence_level == L3 && is_blank_string(ob.expected_theorem_type) {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay REJECTED `\{ob.obligation_id}`: Lean L3 obligation missing expected_theorem_type in manifest",
+          )
+        }
+        let (rec, lvl, ax_summary) = if !is_blank_string(ob.expected_theorem_type) {
+          run_lean_file_with_expected_type_on_disk(
+            ob.obligation_id,
+            ob.target_path,
+            repo_root,
+            ob.target_symbol,
+            ob.expected_theorem_type,
+            ob.required_property,
+            effective_paths,
+          )
+        } else {
+          run_lean_file_on_disk(
+            ob.obligation_id,
+            ob.target_path,
+            repo_root,
+            ob.target_symbol,
+            ob.required_property,
+            effective_paths,
+          )
+        }
         if !rec.status.is_proved() {
           cleanup_empty_work_dir(effective_paths.work_dir)
           return Err(
             "live replay FAILED for positive Lean obligation `\{ob.obligation_id}`: \{rec.status.canonical_tag()} (\{rec.status.detail()})",
+          )
+        }
+        if rec.target_sha256 != ob.expected_target_sha256 {
+          cleanup_empty_work_dir(effective_paths.work_dir)
+          return Err(
+            "live replay SHA-256 mismatch for `\{ob.obligation_id}`: got `\{rec.target_sha256}`, expected `\{ob.expected_target_sha256}`",
           )
         }
         if ob.require_zero_custom_axioms {
@@ -794,6 +818,211 @@ pub fn run_lean_file_on_disk(
         out.stdout,
         out.stderr,
         theorem_name,
+      )
+      (
+        {
+          obligation_id,
+          backend: LeanBvDecide,
+          status,
+          target_path,
+          target_sha256: disk_sha,
+          solver_version,
+          property_kind,
+          counterexample_summary: ce,
+          timestamp_utc: ts,
+        },
+        level,
+        audit.summary,
+      )
+    }
+  }
+}
+
+///|
+/// Execute Lean 4 kernel exact-type equivalence + `#print axioms` verification
+/// on a REAL on-disk `.lean` file against an independent manifest `expected_theorem_type`.
+/// Rejects vacuous/weakened theorem bodies (e.g. `theorem foo : True := trivial`)
+/// AND `#exit`/shadowing tricks via an injected Lean 4 kernel type-check harness:
+///   `theorem __fb_expected_type_check : (<expected_theorem_type>) := @<theorem_name>`
+///   `#print axioms __fb_expected_type_check`
+pub fn run_lean_file_with_expected_type_on_disk(
+  obligation_id : String,
+  target_path : String,
+  repo_root : String,
+  theorem_name : String,
+  expected_theorem_type : String,
+  property_kind : String,
+  paths : ToolPaths,
+) -> (ImplProofReceipt, EvidenceLevel, String) {
+  let abs_path = join_repo_path(repo_root, target_path)
+  let ts = current_utc_timestamp()
+  if is_blank_string(expected_theorem_type) {
+    return (
+      {
+        obligation_id,
+        backend: LeanBvDecide,
+        status: Unsupported("missing expected_theorem_type for Lean kernel type check"),
+        target_path,
+        target_sha256: "",
+        solver_version: "",
+        property_kind,
+        counterexample_summary: "missing expected_theorem_type",
+        timestamp_utc: ts,
+      },
+      L2,
+      "missing-expected-theorem-type",
+    )
+  }
+  let disk_sha = match sha256_file_host(abs_path) {
+    Ok(h) => h
+    Err(e) =>
+      return (
+        {
+          obligation_id,
+          backend: LeanBvDecide,
+          status: Unsupported("target lean file unreadable: \{e}"),
+          target_path,
+          target_sha256: "",
+          solver_version: "",
+          property_kind,
+          counterexample_summary: e,
+          timestamp_utc: ts,
+        },
+        L2,
+        "missing-target-file",
+      )
+  }
+  let fixture_src = match read_text_file(abs_path) {
+    Ok(s) => s
+    Err(e) =>
+      return (
+        {
+          obligation_id,
+          backend: LeanBvDecide,
+          status: Unsupported("target lean file unreadable: \{e}"),
+          target_path,
+          target_sha256: disk_sha,
+          solver_version: "",
+          property_kind,
+          counterexample_summary: e,
+          timestamp_utc: ts,
+        },
+        L2,
+        "missing-target-file",
+      )
+  }
+  if !is_tool_available(paths.lean_bin) {
+    return (
+      tool_unavailable_receipt(
+        obligation_id,
+        LeanBvDecide,
+        target_path,
+        disk_sha,
+        property_kind,
+        "Lean 4 binary not available at \{paths.lean_bin}",
+        ts,
+      ),
+      L2,
+      "tool-unavailable",
+    )
+  }
+  let solver_version = match probe_tool_version(paths.lean_bin, ["--version"], 5000L) {
+    Ok(v) => v
+    Err(e) =>
+      return (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "tool-unavailable",
+      )
+  }
+  match ensure_work_dir(paths.work_dir) {
+    Err(e) =>
+      return (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "workdir-error",
+      )
+    Ok(_) => ()
+  }
+  let check_sym = "__fb_expected_type_check"
+  let harness_src = fixture_src +
+    "\n\ntheorem \{check_sym} : (\{expected_theorem_type}) := @\{theorem_name}\n#print axioms \{check_sym}\n"
+  let pid = c_fb_getpid()
+  let seq = next_temp_id()
+  let tag = sanitize_filename_tag(theorem_name)
+  let tmp_path = "\{paths.work_dir}/fb_typecheck_\{pid}_\{seq}_\{tag}.lean"
+  match write_text_file(tmp_path, harness_src) {
+    Err(e) =>
+      return (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "write-error",
+      )
+    Ok(_) => ()
+  }
+  let exec_res = exec_subproc([paths.lean_bin, tmp_path], paths.timeout_ms)
+  remove_file_best_effort(tmp_path)
+  match exec_res {
+    Err(e) =>
+      (
+        tool_unavailable_receipt(
+          obligation_id,
+          LeanBvDecide,
+          target_path,
+          disk_sha,
+          property_kind,
+          e,
+          ts,
+        ),
+        L2,
+        "exec-error",
+      )
+    Ok(out) => {
+      if out.exec_errno != 0 {
+        return (
+          tool_unavailable_receipt(
+            obligation_id,
+            LeanBvDecide,
+            target_path,
+            disk_sha,
+            property_kind,
+            "failed to exec lean (errno=\{out.exec_errno})",
+            ts,
+          ),
+          L2,
+          "exec-error",
+        )
+      }
+      let (status, ce, level, audit) = parse_lean_output_with_axioms(
+        out.exit_code,
+        out.timed_out,
+        out.stdout,
+        out.stderr,
+        check_sym,
       )
       (
         {

@@ -153,15 +153,11 @@ pub(all) enum EcdsaVerifyOutcome {
   Invalid(String)
 }
 
-pub(all) struct GuardedSecretVault {
-  policy_flags : () -> UInt32
-  alloc_secret : (Bytes) -> Result[UInt64, @agentic_crypto_types.ProtocolErrorCode]
-  free_secret : (UInt64) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
-  read_u64_le4 : (UInt64, FixedArray[UInt64]) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
-  wipe_u64_array : (FixedArray[UInt64]) -> Unit
-  derive_k_rfc6979 : (UInt64, Bytes, Bytes, UInt32) -> Result[UInt64, @agentic_crypto_types.ProtocolErrorCode]
+pub struct GuardedSecretVault {
+  // private fields
 }
 pub fn GuardedSecretVault::has_strict_policy(Self) -> Bool
+pub fn GuardedSecretVault::open_native_strict() -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 
 #derive(@debug.Debug)
 pub struct PrehashAuthority {

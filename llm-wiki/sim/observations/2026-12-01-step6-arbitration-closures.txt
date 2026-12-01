@@ -1,0 +1,17 @@
+# Post-Arbitration Step-6 FixThenGateRecheck Verification Log (2026-12-01)
+
+metric: step6_arbitration_gate_failures=0
+
+## Verified Refreshed Artifact Digests
+- openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: sha256=a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562 (verdict=Admitted, max_abs_t_milli=3253, threshold=4500, positive_control_t_milli=2182669, flagged_instructions=0)
+- openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json: sha256=f7ee3fe70bb7962a7a057d58c0315f46579bae4b59489e8eb07aad97ad131025 (verdict=Admitted, max_abs_t_milli=1851, threshold=4500, positive_control_t_milli=1809969)
+- openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json: sha256=af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8 (positive_proved=14/14, lean_l3_proved=4, llvm_ct_l2_proved=10, negative_refuted=6/6, all_gates_passed=true)
+- libs/formal_bridge/fixtures/release-manifest.json: sha256=8d6579cf8cbf10311d759de81a2fee0d665d90e268891baf6de4fa4f19cf82c1 (schema=selune.formal_bridge.release_manifest.v1, positive_obligations=14, negative_controls=6, external_probes=5)
+- openspec/changes/selune-v030/verification/multicore/obligations.mars: sha256=ef3c8e9b5beade8c0b849ea2b2459516d9fc7fa874b1680063823b1ae3a1f9d4 (rows=29, diagnostics=0, stale_sources=0)
+
+## Step-6 FixThenGateRecheck Closures
+- F-01: Sealed DurableJournalSink preventing caller-forged non-durable custody sinks.
+- F-02: Sealed GuardedSecretVault with private fields and open_native_strict() construction enforcing guarded mmap arena invariants.
+- F-03: Release manifest binds expected_target_sha256 and expected_theorem_type per obligation and enforces mandatory --manifest verification.
+- F-04: Exact-type #mars_audit_impl checking enforced on receipt-backed L3 Lean verification targets.
+- SIM-9: Cross-repo CT receipt symbol and registry synchronization check guards against drifted digest pins across receipts, category diagrams, and ledgers.

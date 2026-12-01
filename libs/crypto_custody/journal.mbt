@@ -22,11 +22,17 @@ pub(all) struct DurableAnchor {
 /// The provider calls `read_anchor()` immediately after every `persist_snapshot()`
 /// to verify read-back persistence and reject no-op or lying sinks.
 #warnings("-result_error_return")
-pub(open) trait DurableJournalSink {
+pub trait DurableJournalSink {
   persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   high_water_sequence(Self) -> UInt64
   latest_snapshot(Self) -> Bytes?
   read_anchor(Self) -> Result[DurableAnchor?, CustodyError] = _
+  is_persistent_storage(Self) -> Bool = _
+}
+
+///|
+impl DurableJournalSink with is_persistent_storage(_self) {
+  false
 }
 
 ///|
@@ -102,6 +108,14 @@ pub fn MemoryJournalSink::high_water_sequence(
 ///|
 pub fn MemoryJournalSink::latest_snapshot(self : MemoryJournalSink) -> Bytes? {
   self.latest
+}
+
+///|
+pub fn MemoryJournalSink::is_persistent_storage(
+  self : MemoryJournalSink,
+) -> Bool {
+  let _ = self.persist_calls
+  false
 }
 
 ///|
@@ -183,6 +197,13 @@ pub impl DurableJournalSink for MemoryJournalSink with latest_snapshot(self) {
 #warnings("-result_error_return")
 pub impl DurableJournalSink for MemoryJournalSink with read_anchor(self) {
   MemoryJournalSink::read_anchor(self)
+}
+
+///|
+pub impl DurableJournalSink for MemoryJournalSink with is_persistent_storage(
+  self,
+) {
+  MemoryJournalSink::is_persistent_storage(self)
 }
 
 ///|

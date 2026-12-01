@@ -76,7 +76,9 @@ pub(all) struct ImplReceiptBundle {
 pub(all) struct ManifestPositiveObligation {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   target_symbol : String
+  expected_theorem_type : String
   lane : ImplProofBackend
   solver : String
   secret_param_indices : Array[Int]
@@ -91,6 +93,7 @@ pub(all) struct ManifestPositiveObligation {
 pub(all) struct ManifestNegativeControl {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   target_symbol : String
   lane : ImplProofBackend
   solver : String
@@ -104,6 +107,7 @@ pub(all) struct ManifestNegativeControl {
 pub(all) struct ManifestExternalProbe {
   obligation_id : String
   target_path : String
+  expected_target_sha256 : String
   lane : ImplProofBackend
   max_evidence_level : EvidenceLevel
 }
@@ -1218,12 +1222,28 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     if !is_safe_repo_relative_path(target_path) {
       return Err("manifest positive[\{i}] unsafe target_path `\{target_path}`")
     }
+    let expected_target_sha256 = match obj_get_str(m, "expected_target_sha256") {
+      Ok(s) => s
+      Err(e) => return Err("manifest positive[\{i}]: \{e}")
+    }
+    if !is_valid_sha256_hex(expected_target_sha256) ||
+      is_all_zero_hex(expected_target_sha256) {
+      return Err(
+        "manifest positive[\{i}] invalid or all-zero expected_target_sha256 `\{expected_target_sha256}`",
+      )
+    }
     let target_symbol = match obj_get_str(m, "target_symbol") {
       Ok(s) => s
       Err(e) => return Err("manifest positive[\{i}]: \{e}")
     }
     if is_blank_string(target_symbol) {
       return Err("manifest positive[\{i}] empty target_symbol")
+    }
+    let expected_theorem_type = match m.get("expected_theorem_type") {
+      Some(JStr(s)) => s
+      Some(_) =>
+        return Err("manifest positive[\{i}] non-string expected_theorem_type")
+      None => ""
     }
     let lane_str = match obj_get_str(m, "lane") {
       Ok(s) => s
@@ -1259,6 +1279,13 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
         "manifest positive[\{i}] violates non-upgradable lattice: `\{lane_str}` cannot have max_evidence_level L3",
       )
     }
+    if lane == LeanBvDecide &&
+      max_evidence_level == L3 &&
+      is_blank_string(expected_theorem_type) {
+      return Err(
+        "manifest positive[\{i}] Lean L3 obligation `\{obligation_id}` must pin non-empty expected_theorem_type",
+      )
+    }
     let require_zero_custom_axioms = match obj_get_bool(m, "require_zero_custom_axioms") {
       Ok(b) => b
       Err(e) => return Err("manifest positive[\{i}]: \{e}")
@@ -1270,7 +1297,9 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     positive_obligations.push({
       obligation_id,
       target_path,
+      expected_target_sha256,
       target_symbol,
+      expected_theorem_type,
       lane,
       solver,
       secret_param_indices,
@@ -1309,6 +1338,16 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     if !is_safe_repo_relative_path(target_path) {
       return Err("manifest negative[\{i}] unsafe target_path `\{target_path}`")
     }
+    let expected_target_sha256 = match obj_get_str(m, "expected_target_sha256") {
+      Ok(s) => s
+      Err(e) => return Err("manifest negative[\{i}]: \{e}")
+    }
+    if !is_valid_sha256_hex(expected_target_sha256) ||
+      is_all_zero_hex(expected_target_sha256) {
+      return Err(
+        "manifest negative[\{i}] invalid or all-zero expected_target_sha256 `\{expected_target_sha256}`",
+      )
+    }
     let target_symbol = match obj_get_str(m, "target_symbol") {
       Ok(s) => s
       Err(e) => return Err("manifest negative[\{i}]: \{e}")
@@ -1343,6 +1382,7 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     negative_controls.push({
       obligation_id,
       target_path,
+      expected_target_sha256,
       target_symbol,
       lane,
       solver,
@@ -1377,6 +1417,16 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     if !is_safe_repo_relative_path(target_path) {
       return Err("manifest external[\{i}] unsafe target_path `\{target_path}`")
     }
+    let expected_target_sha256 = match obj_get_str(m, "expected_target_sha256") {
+      Ok(s) => s
+      Err(e) => return Err("manifest external[\{i}]: \{e}")
+    }
+    if !is_valid_sha256_hex(expected_target_sha256) ||
+      is_all_zero_hex(expected_target_sha256) {
+      return Err(
+        "manifest external[\{i}] invalid or all-zero expected_target_sha256 `\{expected_target_sha256}`",
+      )
+    }
     let lane_str = match obj_get_str(m, "lane") {
       Ok(s) => s
       Err(e) => return Err("manifest external[\{i}]: \{e}")
@@ -1396,7 +1446,13 @@ pub fn parse_release_manifest_json(json_text : String) -> Result[ReleaseManifest
     if max_evidence_level == L3 {
       return Err("manifest external[\{i}] cannot allow L3")
     }
-    external_probes.push({ obligation_id, target_path, lane, max_evidence_level })
+    external_probes.push({
+      obligation_id,
+      target_path,
+      expected_target_sha256,
+      lane,
+      max_evidence_level,
+    })
   }
 
   Ok({ schema_version: schema, positive_obligations, negative_controls, external_probes })
@@ -1530,6 +1586,29 @@ pub fn verify_receipt_bundle_against_manifest(
         "manifest violation (`\{ob.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{ob.target_path}`",
       )
     }
+    if !is_valid_sha256_hex(ob.expected_target_sha256) ||
+      is_all_zero_hex(ob.expected_target_sha256) {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): manifest expected_target_sha256 is missing or invalid",
+      )
+    }
+    if entry.receipt.target_sha256 != ob.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): receipt target_sha256 `\{entry.receipt.target_sha256}` != manifest expected_target_sha256 `\{ob.expected_target_sha256}`",
+      )
+    }
+    let disk_sha = match resolve_disk_sha256(ob.target_path) {
+      Ok(h) => h
+      Err(e) =>
+        return Err(
+          "manifest violation (`\{ob.obligation_id}`): disk read failed for `\{ob.target_path}`: \{e}",
+        )
+    }
+    if disk_sha != ob.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{ob.obligation_id}`): disk sha256 `\{disk_sha}` != manifest expected_target_sha256 `\{ob.expected_target_sha256}`",
+      )
+    }
     if entry.target_symbol != ob.target_symbol {
       return Err(
         "manifest violation (`\{ob.obligation_id}`): target_symbol `\{entry.target_symbol}` != expected `\{ob.target_symbol}`",
@@ -1588,6 +1667,29 @@ pub fn verify_receipt_bundle_against_manifest(
         "manifest violation (`\{nc.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{nc.target_path}`",
       )
     }
+    if !is_valid_sha256_hex(nc.expected_target_sha256) ||
+      is_all_zero_hex(nc.expected_target_sha256) {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): manifest expected_target_sha256 is missing or invalid",
+      )
+    }
+    if entry.receipt.target_sha256 != nc.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): receipt target_sha256 `\{entry.receipt.target_sha256}` != manifest expected_target_sha256 `\{nc.expected_target_sha256}`",
+      )
+    }
+    let nc_disk_sha = match resolve_disk_sha256(nc.target_path) {
+      Ok(h) => h
+      Err(e) =>
+        return Err(
+          "manifest violation (`\{nc.obligation_id}`): disk read failed for `\{nc.target_path}`: \{e}",
+        )
+    }
+    if nc_disk_sha != nc.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{nc.obligation_id}`): disk sha256 `\{nc_disk_sha}` != manifest expected_target_sha256 `\{nc.expected_target_sha256}`",
+      )
+    }
     if entry.target_symbol != nc.target_symbol {
       return Err(
         "manifest violation (`\{nc.obligation_id}`): target_symbol `\{entry.target_symbol}` != expected `\{nc.target_symbol}`",
@@ -1633,6 +1735,29 @@ pub fn verify_receipt_bundle_against_manifest(
     if entry.receipt.target_path != ep.target_path {
       return Err(
         "manifest violation (`\{ep.obligation_id}`): target_path `\{entry.receipt.target_path}` != expected `\{ep.target_path}`",
+      )
+    }
+    if !is_valid_sha256_hex(ep.expected_target_sha256) ||
+      is_all_zero_hex(ep.expected_target_sha256) {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): manifest expected_target_sha256 is missing or invalid",
+      )
+    }
+    if entry.receipt.target_sha256 != ep.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): receipt target_sha256 `\{entry.receipt.target_sha256}` != manifest expected_target_sha256 `\{ep.expected_target_sha256}`",
+      )
+    }
+    let ep_disk_sha = match resolve_disk_sha256(ep.target_path) {
+      Ok(h) => h
+      Err(e) =>
+        return Err(
+          "manifest violation (`\{ep.obligation_id}`): disk read failed for `\{ep.target_path}`: \{e}",
+        )
+    }
+    if ep_disk_sha != ep.expected_target_sha256 {
+      return Err(
+        "manifest violation (`\{ep.obligation_id}`): disk sha256 `\{ep_disk_sha}` != manifest expected_target_sha256 `\{ep.expected_target_sha256}`",
       )
     }
     if entry.receipt.backend != ep.lane {

@@ -1,9 +1,16 @@
 ///|
-/// Compile-time target posture must-fail tests for managed targets (`wasm`, `wasm-gc`, `js`) (`D1-F3`, `CAG-21/25`).
-test "D1-F3: managed targets unconditionally refuse signing even if caller passes TargetArch::Native" {
+/// Compile-time target posture must-fail tests for managed targets (`wasm`, `wasm-gc`, `js`)
+/// covering `D1-F3`, `CAG-21/25`, `F-01`, and `F-02`.
+test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject MemoryJournalSink, and refuse signing even if caller passes TargetArch::Native" {
   assert_false(compile_time_signing_allowed())
   assert_false(current_target_capability().sign_supported)
   assert_true(current_target_capability().verify_supported)
+
+  // F-02: managed targets unconditionally refuse GuardedSecretVault::open_native_strict()
+  assert_true(
+    GuardedSecretVault::open_native_strict()
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
 
   let seed = journal_seed_32()
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
@@ -13,16 +20,57 @@ test "D1-F3: managed targets unconditionally refuse signing even if caller passe
     must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
   ).unwrap()
 
-  // Even with a real journal sink + strict vault + TargetArch::Native lie on wasm/wasm-gc/js,
-  // signing MUST fail closed at compile time!
+  // F-01: even with an internal whitebox MockGuardedVault, MemoryJournalSink MUST fail closed
+  // with Err(ForbiddenCapability) on ALL 4 public sink-accepting constructors!
   let mv = MockGuardedVault::new()
   let sink = @custody.MemoryJournalSink::new()
-  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+  assert_false(sink.is_persistent_storage())
+  assert_true(
+    EcdsaCustodySigner::with_journal_sink(
+      @crypto_types.TargetArch::Native,
+      seed,
+      sink,
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+      @crypto_types.TargetArch::Native,
+      seed,
+      sink,
+      "managed-test-authority",
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_sink(
+      @crypto_types.TargetArch::Native,
+      seed,
+      sink,
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
+      @crypto_types.TargetArch::Native,
+      seed,
+      sink,
+      "managed-test-authority",
+      vault=mv.as_vault(),
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  // Even on volatile signer with TargetArch::Native lie + whitebox mock vault on wasm/wasm-gc/js,
+  // signing MUST fail closed at compile time!
+  let (signer, auth) = EcdsaCustodySigner::new_with_prehash_authority(
     @crypto_types.TargetArch::Native,
     seed,
-    sink,
     "managed-test-authority",
-    vault=mv.as_vault(),
+    vault=Some(mv.as_vault()),
   ).unwrap()
   let h_k1 = signer.import_secp256k1_key_with_policy(
     "k1-managed",

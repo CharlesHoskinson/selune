@@ -1,11 +1,13 @@
 {
   "schema_version": "selune.formal_bridge.release_manifest.v1",
-  "description": "Independent release manifest pinning all required formal-bridge positive obligations, negative controls, target symbols, properties, evidence caps, and replay parameters outside the receipt.",
+  "description": "Independent release manifest pinning all 25 formal-bridge artifacts with exact expected_target_sha256 digests, exact Lean L3 expected_theorem_type propositions, properties, evidence caps, and live replay parameters outside the receipt.",
   "positive_obligations": [
     {
       "obligation_id": "SF-BV-CT-SELECT-U64",
       "target_path": "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
+      "expected_target_sha256": "915d9bd5e6329acaeffd22a8fe4a417fbd3ad85dd7cbdb2acd4127011522a35a",
       "target_symbol": "silverfire_ct_select_u64_sound",
+      "expected_theorem_type": "∀ (c if_true if_false : BitVec 64), (c = 0#64 ∨ c = 1#64) → (let mask : BitVec 64 := 0#64 - c; let res : BitVec 64 := if_false ^^^ (mask &&& (if_true ^^^ if_false)); res = (if c = 1#64 then if_true else if_false))",
       "lane": "lean_bv_decide",
       "solver": "lean",
       "secret_param_indices": [],
@@ -17,7 +19,9 @@
     {
       "obligation_id": "SF-BV-ADC-U64",
       "target_path": "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
+      "expected_target_sha256": "5fda07eb2d2eda2fb18a996bf7bb61460441e67cf537eb3fcd52769a26b5737d",
       "target_symbol": "silverfire_adc_u64_exact",
+      "expected_theorem_type": "∀ (a b carry_in : BitVec 64), (let cin : BitVec 64 := carry_in &&& 1#64; let mask32 : BitVec 64 := 0xFFFFFFFF#64; let lo_sum : BitVec 64 := (a &&& mask32) + (b &&& mask32) + cin; let hi_sum : BitVec 64 := (a >>> 32) + (b >>> 32) + (lo_sum >>> 32); let value : BitVec 64 := ((hi_sum &&& mask32) <<< 32) ||| (lo_sum &&& mask32); let carry : BitVec 64 := hi_sum >>> 32; ((0#64 ++ a) + (0#64 ++ b) + (0#64 ++ cin) = (0#64 ++ value) + ((0#64 ++ carry) <<< 64)) ∧ (carry = 0#64 ∨ carry = 1#64))",
       "lane": "lean_bv_decide",
       "solver": "lean",
       "secret_param_indices": [],
@@ -29,7 +33,9 @@
     {
       "obligation_id": "SF-BV-FE9-LIMB29-BOUND",
       "target_path": "libs/formal_bridge/fixtures/lean/silverfire_fe9_limb29.lean",
+      "expected_target_sha256": "32f321ca3448b29a1fd07728f329c9786d3696a91fef2b60d079f4e6b24aa7ae",
       "target_symbol": "silverfire_fe9_limb29_no_overflow",
+      "expected_theorem_type": "∀ (a b : BitVec 64), (a < (1#64 <<< 29)) → (b < (1#64 <<< 29)) → (let prod : BitVec 64 := a * b; let sum9 : BitVec 66 := 9#66 * (0#2 ++ prod); (prod.toNat = a.toNat * b.toNat) ∧ (prod < (1#64 <<< 58)) ∧ (sum9 < (1#66 <<< 64)))",
       "lane": "lean_bv_decide",
       "solver": "lean",
       "secret_param_indices": [],
@@ -41,7 +47,9 @@
     {
       "obligation_id": "GEN-BV-CT-SELECT-U256",
       "target_path": "libs/formal_bridge/fixtures/lean/generic_ct_select_u256.lean",
+      "expected_target_sha256": "42b098f92658222646c635b3996612566c0cafa3598862e4854804381ac76610",
       "target_symbol": "ct_select_bv256_sound",
+      "expected_theorem_type": "∀ (c if_true if_false : BitVec 256), (c = 0#256 ∨ c = 1#256) → (let mask : BitVec 256 := 0#256 - c; let res : BitVec 256 := if_false ^^^ (mask &&& (if_true ^^^ if_false)); res = (if c = 1#256 then if_true else if_false))",
       "lane": "lean_bv_decide",
       "solver": "lean",
       "secret_param_indices": [],
@@ -53,7 +61,9 @@
     {
       "obligation_id": "SF-CT-SELECT-U64-Z3",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_ct_select_u64",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
       "secret_param_indices": [0, 1, 2],
@@ -65,7 +75,9 @@
     {
       "obligation_id": "SF-CT-SELECT-U64-CVC5",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_ct_select_u64",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
       "secret_param_indices": [0, 1, 2],
@@ -77,7 +89,9 @@
     {
       "obligation_id": "SF-CT-ADC-U64-Z3",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_adc_u64_val",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
       "secret_param_indices": [0, 1, 2],
@@ -89,7 +103,9 @@
     {
       "obligation_id": "SF-CT-ADC-U64-CVC5",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_adc_u64_val",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
       "secret_param_indices": [0, 1, 2],
@@ -101,7 +117,9 @@
     {
       "obligation_id": "SF-CT-FE9-EQ-MASK-Z3",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_fe9_eq_mask",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
       "secret_param_indices": [0, 1],
@@ -113,7 +131,9 @@
     {
       "obligation_id": "SF-CT-FE9-EQ-MASK-CVC5",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_fe9_eq_mask",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
       "secret_param_indices": [0, 1],
@@ -125,7 +145,9 @@
     {
       "obligation_id": "SF-CT-FE9-LIMB29-FOLD-Z3",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_fe9_limb29_mul_fold",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
       "secret_param_indices": [0, 1, 2, 3],
@@ -137,7 +159,9 @@
     {
       "obligation_id": "SF-CT-FE9-LIMB29-FOLD-CVC5",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_fe9_limb29_mul_fold",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
       "secret_param_indices": [0, 1, 2, 3],
@@ -149,7 +173,9 @@
     {
       "obligation_id": "SF-CT-PUB-BRANCH-Z3",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_branch_on_flag",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
       "secret_param_indices": [0],
@@ -161,7 +187,9 @@
     {
       "obligation_id": "SF-CT-PUB-BRANCH-CVC5",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "target_symbol": "sf_branch_on_flag",
+      "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
       "secret_param_indices": [0],
@@ -175,6 +203,7 @@
     {
       "obligation_id": "SF-BV-NEG-CT-SELECT-BROKEN-MASK",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
+      "expected_target_sha256": "c0f000bb80a4dfc346cc044a98afbc9f3d5c7dc374bd7546f87079d5d1c572ec",
       "target_symbol": "silverfire_ct_select_broken_mask_neg",
       "lane": "lean_bv_decide",
       "solver": "lean",
@@ -185,6 +214,7 @@
     {
       "obligation_id": "SF-BV-NEG-FE9-LIMB31-OVERFLOW",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/fe9_limb31_overflow.lean",
+      "expected_target_sha256": "d64eff6c52b765aad4f79d39fd884b75c03dbe0c79630d3b767ea3fe2b699066",
       "target_symbol": "silverfire_fe9_limb31_overflow_neg",
       "lane": "lean_bv_decide",
       "solver": "lean",
@@ -195,6 +225,7 @@
     {
       "obligation_id": "SF-CT-NEG-LEAKY-Z3",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+      "expected_target_sha256": "93321212932b6875b4129e3d6845ee4cb4aeb45af8e2253147980e5b9ba9d86f",
       "target_symbol": "sf_leaky_kernel",
       "lane": "llvm_ct_smt",
       "solver": "z3",
@@ -205,6 +236,7 @@
     {
       "obligation_id": "SF-CT-NEG-LEAKY-CVC5",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+      "expected_target_sha256": "93321212932b6875b4129e3d6845ee4cb4aeb45af8e2253147980e5b9ba9d86f",
       "target_symbol": "sf_leaky_kernel",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
@@ -215,6 +247,7 @@
     {
       "obligation_id": "SF-CT-NEG-SEC-BRANCH-Z3",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+      "expected_target_sha256": "08176a7d01d33e524220b277c348161c79fea126242e46c86aea9a3c2ebb8a58",
       "target_symbol": "sf_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "z3",
@@ -225,6 +258,7 @@
     {
       "obligation_id": "SF-CT-NEG-SEC-BRANCH-CVC5",
       "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+      "expected_target_sha256": "08176a7d01d33e524220b277c348161c79fea126242e46c86aea9a3c2ebb8a58",
       "target_symbol": "sf_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
@@ -237,30 +271,35 @@
     {
       "obligation_id": "SF-EXT-PROBE-cbmc",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "cbmc",
       "max_evidence_level": "L2"
     },
     {
       "obligation_id": "SF-EXT-PROBE-binsec_rel",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "binsec_rel",
       "max_evidence_level": "L2"
     },
     {
       "obligation_id": "SF-EXT-PROBE-cryptoline",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "cryptoline",
       "max_evidence_level": "L2"
     },
     {
       "obligation_id": "SF-EXT-PROBE-saw",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "saw",
       "max_evidence_level": "L2"
     },
     {
       "obligation_id": "SF-EXT-PROBE-bitwuzla",
       "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
+      "expected_target_sha256": "b4f47603daa0ac4fc791b7b7ef98905d2bf348934fff4c7c4d02f20fcc944109",
       "lane": "bitwuzla",
       "max_evidence_level": "L2"
     }

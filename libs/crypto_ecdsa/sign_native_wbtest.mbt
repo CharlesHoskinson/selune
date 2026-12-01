@@ -6,64 +6,22 @@
 /// `D1-F9` `stored_public_key` + operator `reconcile_unresolved`, and `CRYPTO-Q4` fault controls.
 
 ///|
-/// Controllable durable sink wrapping `MemoryJournalSink` for deterministic persistence-failure
-/// and lying-readback-anchor injection tests (`SOL-02`, `D1-F2`).
-priv struct FailingTestSink {
-  inner : @custody.MemoryJournalSink
-  mut fail_next_persist : Bool
-  mut lie_on_read_anchor : Bool
-  mut persist_calls : Int
-}
+#borrow(path)
+extern "c" fn ffi_wb_cleanup_dir(path : Bytes, path_len : Int) -> Int = "custody_fs_cleanup_test_dir"
 
 ///|
-fn FailingTestSink::new() -> FailingTestSink {
-  {
-    inner: @custody.MemoryJournalSink::new(),
-    fail_next_persist: false,
-    lie_on_read_anchor: false,
-    persist_calls: 0,
-  }
-}
+extern "c" fn ffi_ecdsa_vault_active_count() -> UInt = "moonbit_ecdsa_vault_active_count"
 
 ///|
-#warnings("-result_error_return")
-impl @custody.DurableJournalSink for FailingTestSink with persist_snapshot(
-  self,
-  snapshot_bytes,
-  sequence,
-) {
-  self.persist_calls = self.persist_calls + 1
-  if self.fail_next_persist {
-    self.fail_next_persist = false
-    return Err(@custody.CustodyError::sink_failure("injected-disk-io-failure"))
-  }
-  @custody.DurableJournalSink::persist_snapshot(
-    self.inner,
-    snapshot_bytes,
-    sequence,
-  )
-}
+extern "c" fn ffi_ecdsa_vault_read_count() -> UInt64 = "moonbit_ecdsa_vault_read_count"
 
 ///|
-impl @custody.DurableJournalSink for FailingTestSink with high_water_sequence(
-  self,
-) {
-  self.inner.high_water_sequence()
-}
+extern "c" fn ffi_ecdsa_vault_wipe_count() -> UInt64 = "moonbit_ecdsa_vault_wipe_count"
 
 ///|
-impl @custody.DurableJournalSink for FailingTestSink with latest_snapshot(self) {
-  self.inner.latest_snapshot()
-}
-
-///|
-#warnings("-result_error_return")
-impl @custody.DurableJournalSink for FailingTestSink with read_anchor(self) {
-  if self.lie_on_read_anchor {
-    self.lie_on_read_anchor = false
-    return Ok(None)
-  }
-  self.inner.read_anchor()
+fn wb_cleanup_dir(dir : String) -> Unit {
+  let b = ascii_bytes(dir)
+  let _ = ffi_wb_cleanup_dir(b, b.length())
 }
 
 ///|
@@ -196,22 +154,18 @@ fn fresh_durable_signer_with_prehash(
   authority_id : String,
   vault : GuardedSecretVault,
 ) -> (String, EcdsaCustodySigner, PrehashAuthority) {
-  let mut idx = 0
-  while idx < 10000 {
-    let dir = "/tmp/" + prefix + "-" + idx.to_string()
-    match
-      EcdsaCustodySigner::new_durable_with_prehash_authority(
-        dir,
-        seed,
-        authority_id,
-        vault~,
-      ) {
-      Ok((signer, auth)) => return (dir, signer, auth)
-      Err(@crypto_types.ProtocolErrorCode::ConflictDetected) => idx = idx + 1
-      Err(_) => abort("unexpected new_durable_with_prehash_authority error")
-    }
+  let dir = "/tmp/selune-v030-custody-ecdsa-wb-" + prefix
+  wb_cleanup_dir(dir)
+  match
+    EcdsaCustodySigner::new_durable_with_prehash_authority(
+      dir,
+      seed,
+      authority_id,
+      vault~,
+    ) {
+    Ok((signer, auth)) => (dir, signer, auth)
+    Err(_) => abort("unexpected new_durable_with_prehash_authority error")
   }
-  abort("exhausted fresh temp durable journal directory search")
 }
 
 ///|
@@ -227,14 +181,12 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
   ).unwrap()
 
   let mv = MockGuardedVault::new()
-  let sink = @custody.MemoryJournalSink::new()
-  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
-    @crypto_types.TargetArch::Native,
+  let (dir_wb1, signer, auth) = fresh_durable_signer_with_prehash(
+    "t1-curve-iso",
     journal_seed_32(),
-    sink,
     "ops-prehash-auth",
-    vault=mv.as_vault(),
-  ).unwrap()
+    mv.as_vault(),
+  )
 
   let h_k1 = signer.import_secp256k1_key_with_policy(
     "k1-main",
@@ -458,6 +410,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
   assert_eq(mv.free_count, 10)
   assert_eq(mv.slots.length(), 2)
   signer.close()
+  wb_cleanup_dir(dir_wb1)
   assert_eq(mv.slots.length(), 0)
 }
 
@@ -477,14 +430,12 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
   ).unwrap()
 
   let mv = MockGuardedVault::new()
-  let sink = @custody.MemoryJournalSink::new()
-  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
-    @crypto_types.TargetArch::Native,
+  let (dir_wb2, signer, auth) = fresh_durable_signer_with_prehash(
+    "t2-p03-hardening",
     ascii_bytes("p0-3-hardening-journal-seed-0001"),
-    sink,
     "ops-p03-auth",
-    vault=mv.as_vault(),
-  ).unwrap()
+    mv.as_vault(),
+  )
 
   // 1. Monotonic key_epoch & alias hijack prevention + vault slot rotation cleanup
   let h_k1_e1 = signer.import_secp256k1_key_with_policy(
@@ -754,6 +705,8 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
     signer.reservation_state("fail-closed-rkey"),
     Some(Unresolved("journal-mark-resolved-failed")),
   )
+  signer.close()
+  wb_cleanup_dir(dir_wb2)
 }
 
 ///|
@@ -937,51 +890,67 @@ test "SOL-02 & SOL-03: durable FileJournalSink + GuardedSecretVault restart reco
   assert_eq(mv2.free_count, 2)
 
   s2.close()
+  wb_cleanup_dir(dir)
   assert_eq(mv2.slots.length(), 0)
 }
 
 ///|
-/// SOL-02 / D1-F2: Persistence-failure & lying-readback-anchor fail-closed tests using `FailingTestSink`.
-test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed before release" {
+/// SOL-02 / D1-F2 / F-01: Real POSIX `FileJournalSink` persistence-failure injection
+/// (closed sink -> `sink_failure("file_journal_sink_closed")`) proves fail-closed
+/// rollback, zero vault leaks, and pre-release withholding without forging any custom
+/// `DurableJournalSink` (trait is sealed in `crypto_custody`).
+test "SOL-02 & D1-F2: real POSIX FileJournalSink failure injection fails closed before release" {
   let seed = ascii_bytes("failing-sink-test-seed-000000001")
   let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
     must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
   ).unwrap()
-  let mv = MockGuardedVault::new()
-  let sink = FailingTestSink::new()
-  let (signer, auth) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+
+  // 1. Failing POSIX sink on key import rolls back journal, frees newly allocated vault slot, & does NOT register key
+  let dir1 = "/tmp/selune-v030-custody-ecdsa-wb-fail-1"
+  wb_cleanup_dir(dir1)
+  let mv1 = MockGuardedVault::new()
+  let fsink1 = try! @custody.FileJournalSink::open(dir1)
+  let s1 = EcdsaCustodySigner::with_journal_sink(
     @crypto_types.TargetArch::Native,
     seed,
-    sink,
-    "ops-fail-sink",
-    vault=mv.as_vault(),
+    fsink1,
+    vault=mv1.as_vault(),
   ).unwrap()
-
-  // 1. Failing sink on key import rolls back journal, frees newly allocated vault slot, & does NOT register key
-  sink.fail_next_persist = true
+  fsink1.close()
   assert_true(
-    signer.import_secp256k1_key("k-fail", "phys-k-fail", 1L, d_k1) is Err(_),
+    s1.import_secp256k1_key("k-fail", "phys-k-fail", 1L, d_k1) is Err(_),
   )
-  assert_true(signer.aliases.get("k-fail") is None)
-  assert_eq(mv.slots.length(), 0)
+  assert_true(s1.aliases.get("k-fail") is None)
+  assert_eq(mv1.slots.length(), 0)
+  s1.close()
+  wb_cleanup_dir(dir1)
 
-  // Normal import succeeds
-  let h = signer.import_secp256k1_key_with_policy(
+  // 2. Failing POSIX sink on Pending flush (BEFORE vault.derive_k_rfc6979!) fences reservation Unresolved & fails closed
+  let dir2 = "/tmp/selune-v030-custody-ecdsa-wb-fail-2"
+  wb_cleanup_dir(dir2)
+  let mv2 = MockGuardedVault::new()
+  let fsink2 = try! @custody.FileJournalSink::open(dir2)
+  let (s2, auth2) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+    @crypto_types.TargetArch::Native,
+    seed,
+    fsink2,
+    "ops-fail-sink-2",
+    vault=mv2.as_vault(),
+  ).unwrap()
+  let h2 = s2.import_secp256k1_key_with_policy(
     "k-live",
     "phys-k-live",
     1L,
     d_k1,
     EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
-  let cap = signer.authorize_prehashed_cap(auth, h, "fail-sink-check").unwrap()
-
-  // 2. Failing sink on Pending flush (BEFORE vault.derive_k_rfc6979!) fences reservation Unresolved & fails closed
+  let cap2 = s2.authorize_prehashed_cap(auth2, h2, "fail-sink-check").unwrap()
   let dig_fail_pend = @codec.sha256_digest(ascii_bytes("sink-fail-pending"))
-  sink.fail_next_persist = true
+  fsink2.close()
   assert_true(
-    signer.sign_prehashed(h, "Secp256k1Cip49", dig_fail_pend, cap) is Err(_),
+    s2.sign_prehashed(h2, "Secp256k1Cip49", dig_fail_pend, cap2) is Err(_),
   )
-  assert_eq(mv.derive_k_count, 0)
+  assert_eq(mv2.derive_k_count, 0)
   let rkey_pend = build_reservation_key(
     @vocab.EcdsaCurve::Secp256k1,
     "Secp256k1Cip49",
@@ -991,32 +960,165 @@ test "SOL-02 & D1-F2: sink write failure and anchor readback lie fail closed bef
     0,
   ).canonical_string()
   assert_eq(
-    signer.reservation_state(rkey_pend),
+    s2.reservation_state(rkey_pend),
     Some(Unresolved("journal-pending-flush-failed")),
   )
+  s2.close()
+  wb_cleanup_dir(dir2)
+  assert_eq(mv2.slots.length(), 0)
 
-  // 3. Lying sink readback anchor on Pending flush fails closed with UnresolvedProviderOutcome
-  let dig_lie = @codec.sha256_digest(ascii_bytes("sink-lie-anchor"))
-  sink.lie_on_read_anchor = true
-  assert_eq(
-    signer.sign_prehashed(h, "Secp256k1Cip49", dig_lie, cap),
-    Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
-  )
-  assert_eq(mv.derive_k_count, 0)
-
-  // 4. Failing sink on mark_resolved (BEFORE signature release!) WITHHOLDS signature & fences Unresolved
+  // 3. Failing POSIX sink on mark_resolved (BEFORE signature release!) WITHHOLDS signature & fences Unresolved
+  let dir3 = "/tmp/selune-v030-custody-ecdsa-wb-fail-3"
+  wb_cleanup_dir(dir3)
+  let mv3 = MockGuardedVault::new()
+  let fsink3 = try! @custody.FileJournalSink::open(dir3)
+  let (s3, _auth3) = EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+    @crypto_types.TargetArch::Native,
+    seed,
+    fsink3,
+    "ops-fail-sink-3",
+    vault=mv3.as_vault(),
+  ).unwrap()
+  let h3 = s3.import_secp256k1_key_with_policy(
+    "k-live",
+    "phys-k-live",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
   let dig_ok = @codec.sha256_digest(ascii_bytes("sink-ok-for-resolve-fail"))
-  let rkey_res = wb_simulate_crash_pending_on_disk(signer, h, "Secp256k1Cip49", dig_ok).unwrap()
+  let rkey_res = wb_simulate_crash_pending_on_disk(s3, h3, "Secp256k1Cip49", dig_ok).unwrap()
   let nonce_hex_res = reservation_nonce_hex(rkey_res)
-  let req_id_res = signer.req_id_by_nonce.get(nonce_hex_res).unwrap()
-  sink.fail_next_persist = true
+  let req_id_res = s3.req_id_by_nonce.get(nonce_hex_res).unwrap()
+  fsink3.close()
   assert_true(
-    signer.finalize_journal_resolved("k-live", req_id_res, nonce_hex_res, dig_ok) is Err(_),
+    s3.finalize_journal_resolved("k-live", req_id_res, nonce_hex_res, dig_ok) is Err(_),
   )
   assert_eq(
-    signer.reservation_state(rkey_res),
+    s3.reservation_state(rkey_res),
     Some(Unresolved("journal-resolve-flush-failed")),
   )
+  s3.close()
+  wb_cleanup_dir(dir3)
+  assert_eq(mv3.slots.length(), 0)
+}
+
+///|
+/// F-01 & F-02 native whitebox proof:
+/// - `GuardedSecretVault::open_native_strict()` exercises live C11 `mbcrypto` guarded
+///   mmap + mlock + MADV_DONTFORK + MADV_DONTDUMP + explicit_bzero arena + RFC 6979 DRBG
+///   (`ffi_ecdsa_vault_active_count`, `read_count`, `wipe_count` all strictly verified, 0 leaks).
+/// - `MemoryJournalSink` fails closed with `ForbiddenCapability` on ALL 4 public sink constructors
+///   AND inside `flush_sink_required`.
+test "F-01 & F-02 native whitebox: real C11 mbcrypto open_native_strict end-to-end counters and MemoryJournalSink rejection" {
+  let vault = GuardedSecretVault::open_native_strict().unwrap()
+  assert_true(vault.has_strict_policy())
+  assert_eq(
+    ffi_ecdsa_vault_policy_flags() & VAULT_REQUIRED_POLICY_FLAGS,
+    VAULT_REQUIRED_POLICY_FLAGS,
+  )
+
+  let seed = ascii_bytes("f01-f02-real-native-vault-seed01")
+  let mem = @custody.MemoryJournalSink::new()
+  assert_false(mem.is_persistent_storage())
+  assert_true(
+    EcdsaCustodySigner::with_journal_sink(
+      @crypto_types.TargetArch::Native,
+      seed,
+      mem,
+      vault~,
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::with_journal_sink_and_prehash_authority(
+      @crypto_types.TargetArch::Native,
+      seed,
+      mem,
+      "wb-mem-auth",
+      vault~,
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_sink(
+      @crypto_types.TargetArch::Native,
+      seed,
+      mem,
+      vault~,
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_true(
+    EcdsaCustodySigner::recover_from_sink_with_prehash_authority(
+      @crypto_types.TargetArch::Native,
+      seed,
+      mem,
+      "wb-mem-auth",
+      vault~,
+    )
+      is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  let active_before = ffi_ecdsa_vault_active_count()
+  let reads_before = ffi_ecdsa_vault_read_count()
+  let wipes_before = ffi_ecdsa_vault_wipe_count()
+
+  let (dir, signer, auth) = fresh_durable_signer_with_prehash(
+    "f02-live-mbcrypto",
+    seed,
+    "ops-f02-live",
+    vault,
+  )
+  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
+    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
+  ).unwrap()
+  let d_p2 = @field.SecretScalarP256::from_be_bytes(
+    must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
+  ).unwrap()
+
+  let h_k1 = signer.import_secp256k1_key_with_policy(
+    "live-k1",
+    "phys-live-k1",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let h_p2 = signer.import_p256_key_with_policy(
+    "live-p2",
+    "phys-live-p2",
+    1L,
+    d_p2,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before + 2U)
+
+  let cap_k1 = signer.authorize_prehashed_cap(auth, h_k1, "f02-k1").unwrap()
+  let cap_p2 = signer.authorize_prehashed_cap(auth, h_p2, "f02-p2").unwrap()
+  let dig_k1 = @codec.sha256_digest(ascii_bytes("f02-live-k1-msg"))
+  let dig_p2 = @codec.sha256_digest(ascii_bytes("f02-live-p2-msg"))
+  let sig_k1 = signer.sign_prehashed(h_k1, "Secp256k1Cip49", dig_k1, cap_k1).unwrap()
+  let sig_p2 = signer.sign_prehashed(h_p2, "P256FipsCustody", dig_p2, cap_p2).unwrap()
+  let pk_k1 = match signer.stored_public_key(h_k1).unwrap() {
+    Secp256k1(pt) => pt.to_sec1_compressed()
+    _ => abort("expected secp256k1 pubkey")
+  }
+  let pk_p2 = match signer.stored_public_key(h_p2).unwrap() {
+    P256(pt) => pt.to_sec1_compressed()
+    _ => abort("expected p256 pubkey")
+  }
+  assert_true(
+    verify_secp256k1_cip49(pk_k1, dig_k1.to_bytes(), sig_k1.p1363_bytes) is Valid,
+  )
+  assert_true(
+    verify_p256_fips_custody(pk_p2, dig_p2.to_bytes(), sig_p2.der_bytes).is_valid(),
+  )
+  assert_true(ffi_ecdsa_vault_read_count() > reads_before)
+  assert_true(ffi_ecdsa_vault_wipe_count() > wipes_before)
+  // Ephemeral k handles freed immediately after signing; only the 2 long-lived keys remain
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before + 2U)
+
   signer.close()
-  assert_eq(mv.slots.length(), 0)
+  wb_cleanup_dir(dir)
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }

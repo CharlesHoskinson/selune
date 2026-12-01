@@ -1,8 +1,8 @@
-// Native POSIX single-file crash-consistent FileJournalSink tests + Fable Round-3 Probe CF:
+// Native POSIX single-file crash-consistent FileJournalSink tests + Round-3 Probe CF:
 // - Close + reopen blocks rollback (Probe A), fork (Probe C), re-init (Probe D), nonce reuse
 // - Stale crash-interrupted `journal.v3.tmp.*` file cleaned up on reopen with zero data loss
 // - Corrupt on-disk `journal.v3` causes `read_anchor()` and `open()` to return Err (never None)
-// - Fable Round-3 Probe CF: forging a descendant at `hw + 1` against unseeded native provider
+// - Round-3 Probe CF: forging a descendant at `hw + 1` against unseeded native provider
 //   (whose MAC key comes from OS `getrandom(32)`) is DENIED with `missing_journal_auth_seed` /
 //   `journal_snapshot_hmac_mismatch`!
 
@@ -31,6 +31,9 @@ test "native POSIX single-file FileJournalSink: restart, stale .tmp crash recove
   let auth = ProviderImportAuthority::issue("posix-prov", "ops-posix")
 
   let sink1 = FileJournalSink::open(dir)
+  assert_true(sink1.is_persistent_storage())
+  let sink1_trait : &DurableJournalSink = sink1
+  assert_true(sink1_trait.is_persistent_storage())
   // Concurrent flock from a second opener on the same live directory MUST fail
   let mut concurrent_lock_rejected = false
   try {
@@ -323,7 +326,7 @@ test "native RB-17 Probe CF: unseeded new_software uses OS getrandom(32) key and
     _ => abort("expected anchor after m1")
   }
 
-  // Attacker attempts Fable's Probe CF using the old public pepper string as a seed
+  // Attacker attempts Probe CF using the old public pepper string as a seed
   let old_public_pepper = sha256_digest32(
     @utf8.encode("selune:custody:provider-journal-hmac-pepper:v3"),
   ).to_bytes()

@@ -579,7 +579,7 @@ test "impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports" {
   ignore(
     write_text_checked(
       neg_mask_file,
-      "-- Negative control fixture: broken mask refuted by counterexample\n",
+      "theorem neg_broken_mask : (1 : Nat) = 2 := by decide\n",
     ),
   )
   ignore(
@@ -639,52 +639,78 @@ test "impl_proof_lane_audit_discharge_lattice_and_transitive_lean_imports" {
     }
   }
 
-  // 1. Audit module with 4 stubbed impl rows:
-  //    - R_BvGood discharges (`CHECKED-IMPL`, appears in `audited`)
-  //    - R_BvStale stays owed (`OWED-IMPL`, target_sha256 mismatch, NOT in `audited`)
-  //    - R_CtL2 verified at L2 (`VERIFIED-IMPL-L2`, capped at L2, NOT in `audited`)
-  //    - R_CtBadL3 stays owed (`OWED-IMPL`, non-upgradable lattice violation, NOT in `audited`)
-  let mars_stub =
-    "mars 1.0\nmodule ImplLaneAudit version 1.0.0\n\n" +
+  // 1a. Audit module with valid L3 + valid L2 stubbed impl rows:
+  //     - R_BvGood discharges (`CHECKED-IMPL`, appears in `audited`)
+  //     - R_CtL2 verified at L2 (`VERIFIED-IMPL-L2`, capped at L2, NOT in `audited`)
+  let mars_stub_ok =
+    "mars 1.0\nmodule ImplLaneAuditOk version 1.0.0\n\n" +
     "requirement R_BvGood:\n" +
     "  status stubbed\n  scope implementation\n  priority MUST\n" +
     "  subject c : `BitVec 64`\n  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
     "  THE `ct_select` SHALL PROVE `ct_select c = c`\n" +
     "  proof lean_bv_decide `BV-GOOD` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
     "  witness `BV-GOOD`\n  drop hc `NEG-BROKEN-MASK`\nend\n\n" +
-    "requirement R_BvStale:\n" +
-    "  status stubbed\n  scope implementation\n  priority MUST\n" +
-    "  subject c : `BitVec 64`\n  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
-    "  THE `ct_select` SHALL PROVE `ct_select c = c`\n" +
-    "  proof lean_bv_decide `BV-STALE` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
-    "  witness `BV-STALE`\n  drop hc `NEG-BROKEN-MASK`\nend\n\n" +
     "requirement R_CtL2:\n" +
     "  status stubbed\n  scope implementation\n  priority MUST\n" +
     "  subject s1 : `BitVec 64`\n  subject s2 : `BitVec 64`\n  WHERE ct : `secret_free s1 s2 = true`\n" +
     "  THE `ct_select` SHALL PROVE `obs s1 = obs s2`\n" +
     "  proof llvm_ct_smt `CT-L2` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
-    "  witness `CT-L2`\n  drop ct `NEG-LEAKY-BRANCH`\nend\n\n" +
-    "requirement R_CtBadL3:\n" +
-    "  status stubbed\n  scope implementation\n  priority MUST\n" +
-    "  subject s1 : `BitVec 64`\n  subject s2 : `BitVec 64`\n  WHERE ct : `secret_free s1 s2 = true`\n" +
-    "  THE `ct_select` SHALL PROVE `obs s1 = obs s2`\n" +
-    "  proof llvm_ct_smt `CT-BAD-L3` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
-    "  witness `CT-BAD-L3`\n  drop ct `NEG-LEAKY-BRANCH`\nend\n"
-  let stub_path = tmp + "/stub.mars"
-  ignore(write_text_checked(stub_path, mars_stub))
+    "  witness `CT-L2`\n  drop ct `NEG-LEAKY-BRANCH`\nend\n"
+  let stub_ok_path = tmp + "/stub_ok.mars"
+  ignore(write_text_checked(stub_ok_path, mars_stub_ok))
   let (a_rc, a_out) = exec_mars_inproc([
-    "mars1", "audit", stub_path, "--fresh", "--format", "json",
+    "mars1", "audit", stub_ok_path, "--fresh", "--format", "json",
   ])
   if a_rc != 0 ||
     !a_out.contains("\"audited\":[\"R_BvGood\"]") ||
     !a_out.contains("CHECKED-IMPL R_BvGood") ||
-    !a_out.contains("OWED-IMPL R_BvStale") ||
-    !a_out.contains("target_sha256 mismatch") ||
-    !a_out.contains("VERIFIED-IMPL-L2 R_CtL2") ||
-    !a_out.contains("OWED-IMPL R_CtBadL3") ||
-    !a_out.contains("capped at L2") {
+    !a_out.contains("VERIFIED-IMPL-L2 R_CtL2") {
     cleanup()
     fail("unexpected impl audit output: rc=" + a_rc.to_string() + " out=" + a_out)
+  }
+
+  // 1b. Bound stubbed impl row with stale target_sha256 MUST fail closed (exit 1, ok=false)
+  let stub_stale_path = tmp + "/stub_stale.mars"
+  ignore(
+    write_text_checked(
+      stub_stale_path,
+      "mars 1.0\nmodule ImplLaneAuditStale version 1.0.0\n\n" +
+      "requirement R_BvStale:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
+      "  THE `ct_select` SHALL PROVE `ct_select c = c`\n" +
+      "  proof lean_bv_decide `BV-STALE` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
+      "  witness `BV-STALE`\n  drop hc `NEG-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (as_rc, as_out) = exec_mars_inproc([
+    "mars1", "audit", stub_stale_path, "--fresh", "--format", "json",
+  ])
+  if as_rc == 0 || !as_out.contains("target_sha256 mismatch") {
+    cleanup()
+    fail("expected stubbed impl row with stale target_sha256 to fail closed, got rc=" + as_rc.to_string() + " out=" + as_out)
+  }
+
+  // 1c. Bound stubbed SMT row illegally claiming L3 MUST fail closed (exit 1, ok=false)
+  let stub_bad_l3_path = tmp + "/stub_bad_l3.mars"
+  ignore(
+    write_text_checked(
+      stub_bad_l3_path,
+      "mars 1.0\nmodule ImplLaneAuditBadL3 version 1.0.0\n\n" +
+      "requirement R_CtBadL3:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject s1 : `BitVec 64`\n  subject s2 : `BitVec 64`\n  WHERE ct : `secret_free s1 s2 = true`\n" +
+      "  THE `ct_select` SHALL PROVE `obs s1 = obs s2`\n" +
+      "  proof llvm_ct_smt `CT-BAD-L3` receipt \"receipts/impl.json\" sha256 \"" + rec_sha + "\"\n" +
+      "  witness `CT-BAD-L3`\n  drop ct `NEG-LEAKY-BRANCH`\nend\n",
+    ),
+  )
+  let (al_rc, al_out) = exec_mars_inproc([
+    "mars1", "audit", stub_bad_l3_path, "--fresh", "--format", "json",
+  ])
+  if al_rc == 0 || !al_out.contains("capped at L2") {
+    cleanup()
+    fail("expected stubbed SMT row claiming L3 to fail closed, got rc=" + al_rc.to_string() + " out=" + al_out)
   }
 
   // 2. Statement with `status proved` + stale target_sha256 MUST fail closed (exit 1)
@@ -791,7 +817,7 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
   let target_file = src_dir + "/kernel.mbt"
   let neg_file = src_dir + "/neg_control.lean"
   ignore(write_text_checked(target_file, "pub fn mask(c : UInt64) -> UInt64 { 0UL - c }\n"))
-  ignore(write_text_checked(neg_file, "-- Refuted negative control witness\n"))
+  ignore(write_text_checked(neg_file, "theorem neg_ctrl : (1 : Nat) = 2 := by decide\n"))
   let target_sha = match sha256_file_hex(target_file) {
     Ok(h) => h
     Err(e) => {
@@ -1107,7 +1133,7 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
     fail("expected Lean-file impl row with _native.bv_decide axiom to fail closed, got rc=" + ba_rc.to_string() + " out=" + ba_out)
   }
 
-  // 5c. Lean-file branch NEGATIVE control: broken premise-removal `drop` type MUST fail discharge (0 proof credit)!
+  // 5c. Lean-file branch NEGATIVE control: broken premise-removal `drop` type MUST fail closed (exit 1, ok=false)!
   let p_bad_drop_lean = tmp + "/lean_bad_drop.mars"
   ignore(
     write_text_checked(
@@ -1127,12 +1153,336 @@ test "impl_proof_lane_strict_controls_receipt_hardening_and_lean_semantic_audit"
   let (bdl_rc, bdl_out) = exec_mars_inproc([
     "mars1", "audit", p_bad_drop_lean, "--fresh", "--format", "json",
   ])
-  if bdl_rc != 0 ||
-    bdl_out.contains("\"audited\":[\"R_BadDrop\"]") ||
-    !bdl_out.contains("OWED-IMPL R_BadDrop") ||
-    !bdl_out.contains("type mismatch") {
+  if bdl_rc == 0 || !bdl_out.contains("type mismatch") {
     cleanup()
-    fail("expected broken premise-removal drop type to fail discharge with OWED-IMPL + type mismatch, got rc=" + bdl_rc.to_string() + " out=" + bdl_out)
+    fail("expected broken premise-removal drop type to fail closed with exit 1 + type mismatch, got rc=" + bdl_rc.to_string() + " out=" + bdl_out)
+  }
+
+  cleanup()
+}
+
+///|
+test "impl_proof_lane_f04_receipt_lean_exact_type_trivial_true_and_premise_drop" {
+  let tmp = match host_mkdtemp("mars-impl-f04-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+
+  let lean_dir = tmp + "/lean"
+  let neg_dir = tmp + "/neg"
+  let rec_dir = tmp + "/receipts"
+  ignore(host_mkdir_p(lean_dir))
+  ignore(host_mkdir_p(neg_dir))
+  ignore(host_mkdir_p(rec_dir))
+
+  // Real HEAD fixtures: copy silverfire_ct_select_u64.lean and ct_select_broken_mask.lean
+  let repo_pos = host_realpath("../../libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean")
+  let repo_neg = host_realpath("../../libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean")
+  let pos_bytes = @fs.read_file_to_bytes(repo_pos) catch {
+    _ => {
+      cleanup()
+      fail("cannot read HEAD fixture silverfire_ct_select_u64.lean")
+    }
+  }
+  let neg_bytes = @fs.read_file_to_bytes(repo_neg) catch {
+    _ => {
+      cleanup()
+      fail("cannot read HEAD fixture ct_select_broken_mask.lean")
+    }
+  }
+  let real_pos_path = lean_dir + "/silverfire_ct_select_u64.lean"
+  let real_neg_path = neg_dir + "/ct_select_broken_mask.lean"
+  @fs.write_bytes_to_file(real_pos_path, pos_bytes) catch {
+    _ => {
+      cleanup()
+      fail("failed writing staged real_pos_path")
+    }
+  }
+  @fs.write_bytes_to_file(real_neg_path, neg_bytes) catch {
+    _ => {
+      cleanup()
+      fail("failed writing staged real_neg_path")
+    }
+  }
+  let real_pos_sha = match sha256_file_hex(real_pos_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let real_neg_sha = match sha256_file_hex(real_neg_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+
+  // Test A (Reproducer fd9293bd): weakened trivial `True := trivial` L3 target with
+  // matching receipt hash and ledger pin MUST FAIL CLOSED (`ok: false`, exit non-zero)!
+  let trivial_pos_path = lean_dir + "/trivial_true.lean"
+  ignore(
+    write_text_checked(
+      trivial_pos_path,
+      "theorem silverfire_ct_select_u64_sound : True := trivial\n#print axioms silverfire_ct_select_u64_sound\n",
+    ),
+  )
+  let trivial_pos_sha = match sha256_file_hex(trivial_pos_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let rec_trivial_path = rec_dir + "/trivial.json"
+  ignore(
+    write_text_checked(
+      rec_trivial_path,
+      "{\n" +
+      "  \"positive_proofs\": [\n" +
+      "    {\"axioms_audit\":\"kernel-only: []\",\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_u64_sound\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-CT-SELECT-U64\",\"property_kind\":\"bv_functional_soundness\",\"status\":\"proved\",\"target_path\":\"lean/trivial_true.lean\",\"target_sha256\":\"" + trivial_pos_sha + "\"}}\n" +
+      "  ],\n" +
+      "  \"negative_controls\": [\n" +
+      "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_broken_mask_neg\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-NEG-CT-SELECT-BROKEN-MASK\",\"property_kind\":\"bv_negative_control\",\"status\":\"refuted\",\"target_path\":\"neg/ct_select_broken_mask.lean\",\"target_sha256\":\"" + real_neg_sha + "\"}}\n" +
+      "  ]\n" +
+      "}\n",
+    ),
+  )
+  let rec_trivial_sha = match sha256_file_hex(rec_trivial_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let mars_repro_path = tmp + "/repro_fd9293bd.mars"
+  ignore(
+    write_text_checked(
+      mars_repro_path,
+      "mars 1.0\nmodule ReproFd9293bd version 1.0.0\n\n" +
+      "requirement Mt008CtSelectMaskBvProof:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  subject if_true : `BitVec 64`\n  subject if_false : `BitVec 64`\n" +
+      "  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
+      "  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/trivial.json\" sha256 \"" + rec_trivial_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (ta_rc, ta_out) = exec_mars_inproc([
+    "mars1", "audit", mars_repro_path, "--fresh", "--format", "json",
+  ])
+  if ta_rc == 0 || !ta_out.contains("\"ok\":false") || !ta_out.contains("type mismatch") {
+    cleanup()
+    fail("Test A (fd9293bd) expected non-zero failure on trivial True L3 target, got rc=" + ta_rc.to_string() + " out=" + ta_out)
+  }
+
+  // Test A2: double-cheat (both Lean theorem AND ledger SHALL PROVE weakened to True) MUST also fail!
+  let mars_triv_both = tmp + "/repro_true_both.mars"
+  ignore(
+    write_text_checked(
+      mars_triv_both,
+      "mars 1.0\nmodule ReproTrueBoth version 1.0.0\n\n" +
+      "statement S_TrivBoth \"cannot discharge True\":\n" +
+      "  status proved\n" +
+      "  lean `∀ (_x : BitVec 64), True`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/trivial.json\" sha256 \"" + rec_trivial_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (ta2_rc, ta2_out) = exec_mars_inproc([
+    "mars1", "audit", mars_triv_both, "--fresh", "--format", "json",
+  ])
+  if ta2_rc == 0 || !ta2_out.contains("\"ok\":false") {
+    cleanup()
+    fail("Test A2 expected non-zero failure on ∀ _, True L3 target, got rc=" + ta2_rc.to_string() + " out=" + ta2_out)
+  }
+
+  // Test B1: weakened / different Lean theorem (proves reflexive `c = c` or drops conclusion) MUST FAIL CLOSED!
+  let weak_pos_path = lean_dir + "/weakened.lean"
+  ignore(
+    write_text_checked(
+      weak_pos_path,
+      "theorem silverfire_ct_select_u64_sound (c if_true if_false : BitVec 64) (hc : c = 0#64 ∨ c = 1#64) : (if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) := by cases hc <;> rfl\n",
+    ),
+  )
+  let weak_pos_sha = match sha256_file_hex(weak_pos_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let rec_weak_path = rec_dir + "/weak.json"
+  ignore(
+    write_text_checked(
+      rec_weak_path,
+      "{\n" +
+      "  \"positive_proofs\": [\n" +
+      "    {\"axioms_audit\":\"kernel-only: []\",\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_u64_sound\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-CT-SELECT-U64\",\"property_kind\":\"bv_functional_soundness\",\"status\":\"proved\",\"target_path\":\"lean/weakened.lean\",\"target_sha256\":\"" + weak_pos_sha + "\"}}\n" +
+      "  ],\n" +
+      "  \"negative_controls\": [\n" +
+      "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_broken_mask_neg\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-NEG-CT-SELECT-BROKEN-MASK\",\"property_kind\":\"bv_negative_control\",\"status\":\"refuted\",\"target_path\":\"neg/ct_select_broken_mask.lean\",\"target_sha256\":\"" + real_neg_sha + "\"}}\n" +
+      "  ]\n" +
+      "}\n",
+    ),
+  )
+  let rec_weak_sha = match sha256_file_hex(rec_weak_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let mars_weak_path = tmp + "/weak_theorem.mars"
+  ignore(
+    write_text_checked(
+      mars_weak_path,
+      "mars 1.0\nmodule WeakTheorem version 1.0.0\n\n" +
+      "requirement R_WeakBv:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  subject if_true : `BitVec 64`\n  subject if_false : `BitVec 64`\n" +
+      "  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
+      "  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/weak.json\" sha256 \"" + rec_weak_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (tb1_rc, tb1_out) = exec_mars_inproc([
+    "mars1", "audit", mars_weak_path, "--fresh", "--format", "json",
+  ])
+  if tb1_rc == 0 || !tb1_out.contains("\"ok\":false") || !tb1_out.contains("type mismatch") {
+    cleanup()
+    fail("Test B1 expected non-zero failure on weakened Lean theorem, got rc=" + tb1_rc.to_string() + " out=" + tb1_out)
+  }
+
+  // Build real HEAD receipt JSON pointing to real silverfire_ct_select_u64.lean & ct_select_broken_mask.lean
+  let rec_real_path = rec_dir + "/real_head.json"
+  ignore(
+    write_text_checked(
+      rec_real_path,
+      "{\n" +
+      "  \"positive_proofs\": [\n" +
+      "    {\"axioms_audit\":\"kernel-only: [propext, Classical.choice, Quot.sound]\",\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_u64_sound\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-CT-SELECT-U64\",\"property_kind\":\"bv_functional_soundness\",\"status\":\"proved\",\"target_path\":\"lean/silverfire_ct_select_u64.lean\",\"target_sha256\":\"" + real_pos_sha + "\"}}\n" +
+      "  ],\n" +
+      "  \"negative_controls\": [\n" +
+      "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_broken_mask_neg\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-NEG-CT-SELECT-BROKEN-MASK\",\"property_kind\":\"bv_negative_control\",\"status\":\"refuted\",\"target_path\":\"neg/ct_select_broken_mask.lean\",\"target_sha256\":\"" + real_neg_sha + "\"}}\n" +
+      "  ]\n" +
+      "}\n",
+    ),
+  )
+  let rec_real_sha = match sha256_file_hex(rec_real_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+
+  // Test B2: premise-dropping row (ledger strengthens WHERE hc to c = 0#64 or drops premise) MUST FAIL CLOSED!
+  let mars_drop_prem = tmp + "/premise_drop.mars"
+  ignore(
+    write_text_checked(
+      mars_drop_prem,
+      "mars 1.0\nmodule PremiseDropRow version 1.0.0\n\n" +
+      "requirement R_PremiseDrop:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  subject if_true : `BitVec 64`\n  subject if_false : `BitVec 64`\n" +
+      "  WHERE hc : `c = 0#64`\n" +
+      "  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/real_head.json\" sha256 \"" + rec_real_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (tb2_rc, tb2_out) = exec_mars_inproc([
+    "mars1", "audit", mars_drop_prem, "--fresh", "--format", "json",
+  ])
+  if tb2_rc == 0 || !tb2_out.contains("\"ok\":false") || !tb2_out.contains("type mismatch") {
+    cleanup()
+    fail("Test B2 expected non-zero failure on premise-mismatched row, got rc=" + tb2_rc.to_string() + " out=" + tb2_out)
+  }
+
+  // Test B3: fake negative-control `.lean` that actually proves `True := trivial` (lying status="refuted") MUST FAIL CLOSED!
+  let fake_neg_path = neg_dir + "/fake_neg.lean"
+  ignore(write_text_checked(fake_neg_path, "theorem silverfire_ct_select_broken_mask_neg : True := trivial\n"))
+  let fake_neg_sha = match sha256_file_hex(fake_neg_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let rec_fakeneg_path = rec_dir + "/fakeneg.json"
+  ignore(
+    write_text_checked(
+      rec_fakeneg_path,
+      "{\n" +
+      "  \"positive_proofs\": [\n" +
+      "    {\"axioms_audit\":\"kernel-only: [propext, Classical.choice, Quot.sound]\",\"evidence_level\":\"L3\",\"expected_outcome\":\"proved\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_u64_sound\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-CT-SELECT-U64\",\"property_kind\":\"bv_functional_soundness\",\"status\":\"proved\",\"target_path\":\"lean/silverfire_ct_select_u64.lean\",\"target_sha256\":\"" + real_pos_sha + "\"}}\n" +
+      "  ],\n" +
+      "  \"negative_controls\": [\n" +
+      "    {\"evidence_level\":\"L2\",\"expected_outcome\":\"refuted\",\"ir_only\":false,\"target_symbol\":\"silverfire_ct_select_broken_mask_neg\",\"upgradable_to_l3\":false,\"receipt\":{\"backend\":\"lean_bv_decide\",\"obligation_id\":\"SF-BV-NEG-CT-SELECT-BROKEN-MASK\",\"property_kind\":\"bv_negative_control\",\"status\":\"refuted\",\"target_path\":\"neg/fake_neg.lean\",\"target_sha256\":\"" + fake_neg_sha + "\"}}\n" +
+      "  ]\n" +
+      "}\n",
+    ),
+  )
+  let rec_fakeneg_sha = match sha256_file_hex(rec_fakeneg_path) {
+    Ok(h) => h
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  let mars_fakeneg = tmp + "/fake_neg_ctrl.mars"
+  ignore(
+    write_text_checked(
+      mars_fakeneg,
+      "mars 1.0\nmodule FakeNegCtrl version 1.0.0\n\n" +
+      "requirement R_FakeNeg:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  subject if_true : `BitVec 64`\n  subject if_false : `BitVec 64`\n" +
+      "  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
+      "  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/fakeneg.json\" sha256 \"" + rec_fakeneg_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (tb3_rc, tb3_out) = exec_mars_inproc([
+    "mars1", "audit", mars_fakeneg, "--fresh", "--format", "json",
+  ])
+  if tb3_rc == 0 || !tb3_out.contains("\"ok\":false") || !tb3_out.contains("unexpectedly proved") {
+    cleanup()
+    fail("Test B3 expected non-zero failure when negative control unexpectedly proves, got rc=" + tb3_rc.to_string() + " out=" + tb3_out)
+  }
+
+  // Test C: Real `silverfire_ct_select_u64.lean` + real `ct_select_broken_mask.lean` at HEAD MUST PASS (`ok: true`, exit 0)!
+  let mars_real_ok = tmp + "/real_head_ok.mars"
+  ignore(
+    write_text_checked(
+      mars_real_ok,
+      "mars 1.0\nmodule RealHeadOk version 1.0.0\n\n" +
+      "requirement Mt008CtSelectMaskBvProof:\n" +
+      "  status stubbed\n  scope implementation\n  priority MUST\n" +
+      "  subject c : `BitVec 64`\n  subject if_true : `BitVec 64`\n  subject if_false : `BitVec 64`\n" +
+      "  WHERE hc : `c = 0#64 ∨ c = 1#64`\n" +
+      "  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`\n" +
+      "  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt \"receipts/real_head.json\" sha256 \"" + rec_real_sha + "\"\n" +
+      "  witness `SF-BV-CT-SELECT-U64`\n  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`\nend\n",
+    ),
+  )
+  let (tc_rc, tc_out) = exec_mars_inproc([
+    "mars1", "audit", mars_real_ok, "--fresh", "--format", "json",
+  ])
+  if tc_rc != 0 ||
+    !tc_out.contains("\"ok\":true") ||
+    !tc_out.contains("\"audited\":[\"Mt008CtSelectMaskBvProof\"]") ||
+    !tc_out.contains("CHECKED-IMPL Mt008CtSelectMaskBvProof") {
+    cleanup()
+    fail("Test C expected real HEAD silverfire_ct_select_u64.lean to audit cleanly, got rc=" + tc_rc.to_string() + " out=" + tc_out)
   }
 
   cleanup()

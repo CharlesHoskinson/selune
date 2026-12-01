@@ -9,5 +9,10 @@ import {
 
 options(
   "native-stub": [ "mbcrypto_stub.c" ],
-  "link": { "native": { "cc-link-flags": "-pthread" } },
+  "link": {
+    "native": {
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+      "cc-link-flags": "-pthread",
+    },
+  },
 )

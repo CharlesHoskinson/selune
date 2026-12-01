@@ -1005,3 +1005,239 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
   - **[CLOSED]** `site/silverfire-cat/silverfire_cat_mbt.mjs` (`old=0, new=2`), `site/silverfire-cat/atlas-presets.json` (`old=0, new=1`), and rendered `ecdsa-assurance-lanes*.png` + `manifest.json` rebuilt cleanly at `04:18` against the regenerated CT receipt digest.
   - Active verification: installed `/home/hoskinson/.local/bin/mars1 audit openspec/changes/selune-v030/obligations.mars --fresh --format json` (`pid 4073379`) + `quint typecheck` (`200%` CPU) executing live right now; `mbt-cells` temporary cell build dirs reaped cleanly.
 - **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Pre-Round-3 freeze gate is `100%` green for immutable commit cut + `AUDIT-PACKET-R3.md` (with `docs/crypto-assurance/crypto-hard-gate-checklist.json` reference and unlimited headless background-wait env flag).
+---
+
+## 2026-12-01T11:27:00Z — Tick 56 (Freeze-Mode Delta Audit — Immutable R3 Commit `681227b` & All 3 Round-3 Audit Artifacts Verified 100% Clean)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `docs/warden/WARDEN-LOG.md` untouched (`0` repo writes in last 5m).
+- **Immutable Round-3 Commit Verification:** **PASS** — `HEAD=681227b9c0dc60651e0b6817152317904cc19773`, `DIRTY=0`, `WORKTREES=1`, author & committer both `Charles Hoskinson <charles.hoskinson@gmail.com>`, commit message hygiene `CLEAN` (`0` disallowed tokens, `0` co-author trailers).
+- **Permanent Invariant (`CAG-01..CAG-36`) & Round-3 Packet/Brief Audit:** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact); `AUDIT-PACKET-R3.md` (`04:26`, `11K`) passes `CAG_OK`, `bare_rm=0`, `head_match=1`; both Round-3 seat briefs (`04:26`, `4.6K`/`4.7K`) pass `CAG_OK`, `TO_OK`, `bare_rm=0`, `head_match=3` against `681227b9c0dc60651e0b6817152317904cc19773`.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `2026-11-29` `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `12G/32G` (`37%`, clean pre-launch headroom); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Round-3 packet & briefs just finalized (`04:26`, `0m` ago); seats imminent. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T11:31:55Z — Tick 57 (Freeze-Mode Delta Audit — All 3/3 Round-3 Seats Actively Executing Live Lean & Tests; `SIM-8` Verified, `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `15G/32G` (`44%`, `+3G` from 3 active R3 sandboxes — healthy headroom below `80%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `157M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Liveness:** **3/3 ACTIVE (`~4.5m` elapsed, strictly read-only, blinded, zero stalls):**
+  - Seat A (`w1:p1F`, `4m33s`): running `libs/mars` whitebox tests + Lean 4.35 (`101%` CPU) in read-only `bwrap` sandbox.
+  - Seat B (headless `systemd-run` scope, `4m24s`): verified `SIM-8` unlimited background-wait env flag (`=0`) + `agent-env.sh` active; honest `IN PROGRESS` skeleton written (`04:29`), verifying in isolated R3 archive.
+  - Seat C (`w1:p1T`, `4m22s`): running `./bin/selune mars audit --fresh openspec/changes/selune-ecdsa/obligations.mars` + Lean 4.35 (`327%` CPU) in isolated R3 archive.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T11:37:00Z — Tick 58 (Freeze-Mode Delta Audit — Round-3 Seat C Returned `ACCEPTED` (`0` Critical / `0` High); Seats A & B Active at `~9.5m`, `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `16G/32G` (`48%`, `+1G`, well below `80%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Progress (`1/3` `ACCEPTED`, `2/3` actively executing at `~9.5m`, zero stalls):**
+  - **Seat C:** **FINISHED — `ACCEPTED` (`0` Critical / `0` High open)**; independently verified closure of all `8` Round-2 items (`R2-01`, `MED-02`, `D3-04`, `#02`, `#03`, `#05`, `#07`, `#10`), including live `test_silverfire_c` (`7,313` asserts + `36` `test_reap_fault` normal & ASan), `verify_mt_web.mjs` (`23/23`), `selune formal verify --manifest --replay` (`25/25`, tamper rejected), and `4/4` `mars audit --fresh`.
+  - **Seat A (`w1:p1F`, `9m37s`):** active — running `libs/mars` whitebox tests + `quint typecheck` (`240%` CPU) in read-only `bwrap` sandbox.
+  - **Seat B (headless `MemoryMax=10G`, `9m28s`, `SIM-8` active):** active — running `libs/mars` whitebox tests + `quint verify` (`123%` CPU) + `lake lean` (`100%` CPU) in isolated R3 archive.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T11:42:09Z — Tick 59 (Freeze-Mode Delta Audit — [CRITICAL] Round-3 Cap `X=3` Split: Seat A Returned `BLOCK` vs Seat C `ACCEPTED`; Seat B Active at `14m37s`, `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `14G/32G` (`41%`, `-2G` after Seat A self-reaped its R3 sandbox cleanly); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Progress (`2/3` landed with `1-1` split, `1/3` actively executing past `10m` thanks to `SIM-8`):**
+  - **Seat C:** `ACCEPTED` (`0` Critical / `0` High).
+  - **Seat A (`04:41`):** `BLOCK` (`EscalatedToOwner`) — **closed `R2-01`, `D3-04`, and `#05`**, leaving `1` Critical (`#07`) + `3` High (`#02`, `#03`, `#10`) + `1` Medium (`MED-02`) open as Class 1 `R2_UNCLOSED` on prior root digests.
+  - **Seat B (`14m37s`, `SIM-8` active):** actively executing live `moon prove` (`moonc-prove` + `why3server`, `11.2%` CPU) + `libs/mars` whitebox tests — zero stall, zero 10m kill!
+
+### New `CRITICAL` Escalation (Parent Coordinator Alerted)
+
+1. **[CRITICAL] Round 3 (`Cap X=3`) split (`1-1` pending Seat B): Seat A returned `BLOCK` (`EscalatedToOwner`) on `1` Critical + `3` High + `1` Medium (`R2_UNCLOSED`)**
+   - **Closed by Seat A:** `R2-01` (FFI default handshake), `D3-04` (slot 65,536 prefill), `#05` (web pool replacement-gen quiescence).
+   - **Remaining Open per Seat A (`HEAD=681227b`):**
+     - **Critical (`#07`, `CAG-34/36`):** `libs/formal_bridge/{fixtures/release-manifest.json:4–65,bundle.mbt:76–99,1528–1555,runner_native.mbt:406–452,cmd/selune_formal/main.mbt:188–224}` — manifest pins fixture paths rather than shipped-artifact hashes/refinement evidence, and CLI keeps a receipt-only fallback when manifest is absent.
+     - **High (`#02`, `CAG-13`):** `libs/crypto_ecdsa/sign.mbt:345–359,539–568,2317,2567,2593` & `libs/crypto_custody/journal.mbt:109–169` — public sink-backed constructor still accepts `MemoryJournalSink` for production signing.
+     - **High (`#03`, `CAG-23/24` + `CAG-20`):** `libs/crypto_ecdsa/sign.mbt:38–59,309–321,384–395,1033–1036,2116–2123` & `examples/oracles/ecdsa/ct/workloads.mbt:393–536` — public vault callback record permits arbitrary heap-backed callbacks to assert `0x1E`, and timing receipts do not measure native signing directly.
+     - **High (`#10`, `CAG-34/36`):** `libs/mars/cmd/backends.mbt:3407–3490,3890–4059,4594–4608` & `openspec/changes/selune-ecdsa/obligations.mars:1153–1159` — JSON/Lean impl-lane checks omit exact theorem-type and semantic premise-drop enforcement, and stock ledger reuses primary proof ID as witness for L3 credit.
+     - **Medium (`MED-02`, `CAG-28`):** `ffi/c/src/silverfire_client.c:1030–1048,1090–1124,1518–1522` — failed close detaches pool as `CLOSED` with unreaped PIDs, and startup rollback omits failed-handshake worker.
+   - **Bounded-Audit Cap `X=3` Action:** Hold `HEAD=681227b` frozen (`DIRTY=0`) until Seat B completes; then follow `bounded-audit` hard-cap termination (blinded one-shot external arbiter from a disjoint family or explicit `EscalatedToOwner` — zero prose Round 4).
+
+---
+
+## 2026-12-01T11:46:56Z — Tick 60 (Freeze-Mode Delta Audit — Seat B Actively Auditing Cardano Ledger & Quint Mutants at `19m24s`; `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `16G/32G` (`48%`, steady below `80%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Liveness:** `2/3` finished (`1-1` split: Seat C `ACCEPTED`, Seat A `BLOCK`); Seat B (`19m24s`, `SIM-8` active) actively executing live `mars1 audit openspec/changes/selune-cardano-ledger/obligations.mars --fresh` + `quint typecheck` on Conway mutants (`197%` CPU) — zero stall.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T11:51:57Z — Tick 61 (Freeze-Mode Delta Audit — Seat B Actively Writing Fresh Lean Reproducer at `24m25s`; `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `16G/32G` (`48%`, steady below `80%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Liveness:** `2/3` finished (`1-1` split: Seat C `ACCEPTED`, Seat A `BLOCK`); Seat B (`24m25s`, `SIM-8` active) is actively executing (`out/weak.lean` written `04:51`, `0m` ago — zero stall; nearing final verdict synthesis).
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T11:57:00Z — Tick 62 (Freeze-Mode Delta Audit — [HIGH] Seat B Returned `BLOCK` (`2-1` Convergent Round-3 `BLOCK` on `#07`/`#10` Gate Type-Check; `7/8` Closed); Ready for Cap `X=3` Blinded Arbitration)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists, validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 seat briefs remain `CAG_OK`, `bare_rm=0`, `HEAD`-matched.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); **`/mnt/ai-scratch` `13G/32G` (`39%`, `-3G` headroom improved)**; `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 Seat Outcome (`3/3` verdicts written — `2-1` `BLOCK` at Cap `X=3`; Seat B finishing standalone reproducer verification at `29m28s`):**
+  - **Seat C:** `ACCEPTED` (`0` Critical / `0` High; `8/8` closed).
+  - **Seat A:** `BLOCK` (`1` Critical `#07` + `3` High `#02`/`#03`/`#10` + `1` Medium `MED-02`; closed `R2-01`, `D3-04`, `#05`).
+  - **Seat B (`04:53`):** `BLOCK` (`0` Critical / `1` High `R3-B-01`; **closed `7/8` Round-2 items** including `R2-01`, `D3-04`, `#05`, `#02`, `#03`, `MED-02`; explicitly confirms shipped Lean proofs at `HEAD=681227b` are genuine, isolating the gate type-binding gap on `#07`/`#10`; currently completing its standalone scratch reproducer script at `100%` CPU).
+
+### New `HIGH` Escalation (Parent Coordinator Alerted)
+
+1. **[HIGH] Convergent `2-1` Round-3 `BLOCK` (`Cap X=3`) on `#07`/`#10` Lean theorem-type gate binding (`CAG-34/36`) — triggers `bounded-audit` Step 5 blinded external arbitration**
+   - **Evidence:** Both Seat A and Seat B independently flagged that `libs/formal_bridge/bundle.mbt:1548` checks only string `property_kind == required_property` and `libs/mars/cmd/backends.mbt:3308,3895` (`impl_verify_lean_l3_target`) checks theorem presence + standard axioms on the receipt-backed branch without comparing the theorem statement against the manifest property or row `SHALL PROVE` goal (reproduced in scratch by replacing a fixture body with `: True := trivial`). Meanwhile, `R2-01`, `D3-04`, and `#05` are `3-0` closed, and `#02`, `#03`, `MED-02` are `2-1` closed (`0` regressions, `0` new Class-3 roots across all 3 seats).
+   - **Action:** Wait ~1m for Seat B's reproducer process (`pid 4078587`) to exit cleanly, keep `HEAD=681227b` frozen (`DIRTY=0`), and invoke `bounded-audit` Step 5 blinded one-shot external arbitration from a strictly disjoint model family (zero prose Round 4), then present the arbitrated disposition + optional post-freeze gate hardening patch to the owner.
+
+---
+
+## 2026-12-01T12:02:00Z — Tick 63 (Freeze-Mode Delta Audit — [HIGH] Blinded Arbiter Packet Omits Literal `crypto-hard-gate-checklist.json` Path; External Arbiter Live at `1m20s`, `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PARTIAL / [HIGH] ALERT** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists and validates via `jq` (`36/36` exact), and `AUDIT-PACKET-R3.md` + both R3 briefs remain `CAG_OK`; **however**, newly created `/mnt/ai-scratch/selune-crypto-audit/arbiter-input/BLINDED-PACKET.md` (`04:58`) cites `7` `CAG-*` IDs (`TO_OK`, `bare_rm=0`, `BLINDING_LEAKS=0`, `HEAD_MATCH=8`) but omits the literal `docs/crypto-assurance/crypto-hard-gate-checklist.json` path.
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`, `-1%` after Seat B completed); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Round-3 & Arbitration Liveness:** Seat B finalized (`04:58`, `16769B`) and exited cleanly; disjoint one-shot external arbiter (`grok-4.7 --reasoning-effort high`, capped `MemoryMax=8G`, `timeout 600`) launched at `05:00` (`1m20s` elapsed, `3.2%` CPU).
+
+### New `HIGH` Escalation (Parent Coordinator Alerted)
+
+1. **[HIGH] Permanent Owner Invariant (`CAG-01..CAG-36` path reference) missing in `/mnt/ai-scratch/selune-crypto-audit/arbiter-input/BLINDED-PACKET.md`**
+   - **Evidence:** `BLINDED-PACKET.md` (`04:58`) passes blinding (`BLINDING_LEAKS=0`), `tokenoptimizer` (`TO=OK`), `bare_rm=0`, and `HEAD_MATCH=8`, and cites `7` `CAG-*` gate IDs, but has `0` matches for `docs/crypto-assurance/crypto-hard-gate-checklist.json`.
+   - **Fix:** Include the literal `docs/crypto-assurance/crypto-hard-gate-checklist.json` reference in the blinded-arbiter packet template and in the final arbitrated disposition record (and add it if the arbiter run is re-invoked).
+
+---
+
+## 2026-12-01T12:07:09Z — Tick 64 (Freeze-Mode Delta Audit — [CLOSED] Blinded Arbiter Packet Restored `CAG_OK`; External Arbiter Relaunched Cleanly, `DIRTY=0`)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **[CLOSED] PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` exists and validates via `jq` (`36/36` exact), and refreshed `/mnt/ai-scratch/selune-crypto-audit/arbiter-input/BLINDED-PACKET.md` (`05:05`, `12K`) now verifies **`CAG_OK`, `TO_OK`, `bare_rm=0`, `BLINDING_LEAKS=0`, `HEAD_MATCH=8`** (alongside `AUDIT-PACKET-R3.md` and both R3 seat briefs).
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Arbitration Liveness:** Disjoint one-shot external arbiter (`grok-4.7 --reasoning-effort high`, capped `MemoryMax=8G`, `pid 4168214`) relaunched cleanly at `05:06` (`1m07s` elapsed, `2.8%` CPU) against the updated `CAG_OK` `BLINDED-PACKET.md`. Zero stalls.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects.
+
+---
+
+## 2026-12-01T12:12:08Z — Tick 65 (Freeze-Mode Delta Audit — [CRITICAL] Disjoint External Arbiter Returned `4/4` `UpholdFixRequired` Grounded Directly in `crypto-hard-gate-checklist.json`; Ready for Post-Freeze Bounded Closure)
+
+- **Freeze Routing & Working-Tree Integrity:** **PASS (`DIRTY=0`)** — buffered to `/mnt/ai-scratch/selune-crypto-audit/warden-r3-ticks.md`; `HEAD=681227b`, `0` repo writes in last 5m, `docs/warden/WARDEN-LOG.md` untouched.
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS (HIGH-VALUE IMPACT VERIFIED)** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` (`36/36` exact) was inspected directly by the external arbiter (`grok-4.7`), which grounded its rulings in exact checklist line numbers (`:473`, `:782`, `:813`, `:1164`).
+- **Formal, Interface & Hygiene Deltas:** `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Arbitration Completion:** Disjoint one-shot external arbiter (`grok-4.7 --reasoning-effort high`) exited cleanly at `05:11` (`9` turns, `$0.148`, `0` stray processes).
+
+### New `CRITICAL` Escalation (Parent Coordinator Alerted)
+
+1. **[CRITICAL] External Arbiter (`bounded-audit.verdict.v1`) ruled `4/4` `UpholdFixRequired` (`F-01..F-04`) on `HEAD=681227b` with deterministic closure gates**
+   - **Evidence (`/mnt/ai-scratch/selune-crypto-audit/arbiter-output/grok-verdict.parsed.txt`):**
+     - **`F-01` (`CAG-13` `:473`):** `with_journal_sink` & `recover_from_sink` (`libs/crypto_ecdsa/sign.mbt:345-359,539-570`) must reject `MemoryJournalSink` (`libs/crypto_custody/journal.mbt:25-169`) with `ForbiddenCapability` while keeping `FileJournalSink` crash/restart retention intact.
+     - **`F-02` (`CAG-23/24` `:782,:813`):** Seal `GuardedSecretVault` (`libs/crypto_ecdsa/sign.mbt:38-59,539-547`) so caller-forged closures (`policy_flags`/`wipe`/`derive_k`) cannot construct a signing signer while keeping `libs/crypto_ffi/ecdsa_vault` live `0x1E` tests green.
+     - **`F-03` (`CAG-36` `:1164`):** Pin expected artifact SHA-256 + theorem statement in `libs/formal_bridge/fixtures/release-manifest.json:4-65` and close omitted-`--manifest` receipt-only fallback so `formal verify --manifest --replay` exits non-zero on trivial-theorem reproducer `fd9293bd`.
+     - **`F-04` (`CAG-34`):** Invoke exact-type + premise-drop check (`impl_verify_lean_artifact`, `libs/mars/cmd/backends.mbt:3376-3490`) inside `impl_verify_lean_l3_target` (`:3308-3366,:3895`) so `mars1 audit --fresh` exits non-zero on reproducer `fd9293bd`.
+   - **Archival Hygiene Note:** Strip the 1-line prose preamble above the JSON payload in `grok-verdict.parsed.txt` and record the verified `BLINDED-PACKET.md` SHA-256 alongside `"packet_sha256": "placeholder-to-be-verified"` when persisting the canonical verdict record.
+   - **Next Step:** Await `ROUND-3 FREEZE LIFTED` before merging `warden-r3-ticks.md` into `docs/warden/WARDEN-LOG.md` and launching the bounded 4-item closure pass (zero prose Round 4 — verify strictly against the 4 deterministic `closure_gate` commands).
+
+---
+
+## 2026-12-01T12:17:09Z — Tick 66 (Delta Audit — Round-3 Freeze Lifted; Clean `bounded-audit.verdict.v1` Archived & `FixThenGateRecheck` Wave Underway)
+
+- **Freeze Transition:** **CLOSED CLEANLY** — buffered Ticks 56–65 merged into `docs/warden/WARDEN-LOG.md` (`0` leaks); direct append mode resumed (`R3_FREEZE_ACTIVE=0`).
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact); `ARBITRATED-DISPOSITION-R3.md` (`05:13`) passes `CAG_OK` + `HEAD` match (`681227b9`); canonical `arbiter-output/grok-verdict.json` (`05:14`) validates cleanly via `jq` (`bounded-audit.verdict.v1`, `4` findings); all `3/3` `FixThenGateRecheck` briefs (`cell08` F-01/F-02, `cell13` F-03, `cell15` F-04) pass `TO_OK`, `bare_rm=0`, `CAG_REF`.
+- **Delta vs Tick 65:** `HEAD=681227b`, `DIRTY=2` (`docs/warden/WARDEN-LOG.md` + `05:16` `libs/formal_bridge/fixtures/release-manifest.json`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=0/52`, `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`; Seat B's R3 archive already reaped cleanly; `295M` Seat-C R3 + `50M` R2 archive remain); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `cell13` updated `libs/formal_bridge/fixtures/release-manifest.json` (`05:16`), `selune-ecdsa-prep` `0m`, `cell08` & `cell15` starting `F-01`/`F-02`/`F-04`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Watch for expected transient MARS pin updates (`libs/crypto_ecdsa/sign.mbt`, `formal-bridge-impl-receipt.json`) and `moon info` + `mars1` rebuild before the final deterministic `FixThenGateRecheck` receipt commit.
+
+---
+
+## 2026-12-01T12:22:09Z — Tick 67 (Delta Audit — All 3/3 `FixThenGateRecheck` Cells Actively Landing `F-01..F-04` Fixes; Zero Leaks)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `ARBITRATED-DISPOSITION-R3.md` + all active briefs remain `CAG_OK`.
+- **Delta vs Tick 66:** `HEAD=681227b`, `DIRTY=21` (`+19`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=0/118`, `STALE_IMPORT_AND_EVIDENCE_PINS=5/52` (`+5` expected transient drift: regenerated `05:19` `formal-bridge-impl-receipt.json`), `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Interface Freshness (`STALE_MBTI_PKGS`):** `3` (`1` active-wave: `libs/mars/cmd/pkg.generated.mbti` behind `05:21` `backends.mbt`; `libs/formal_bridge`, `libs/crypto_custody`, and `libs/crypto_types` already refreshed `.mbti` cleanly; `2` pre-existing `libs/mcp/cmd/{server,test_stateless}`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `162M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** All `3/3` closure cells actively landing code with zero stalls:
+  - **`cell13` (`F-03`):** Updated `libs/formal_bridge/{bundle.mbt,runner_native.mbt,runner_nonnative.mbt,cmd/selune_formal/main.mbt,*wbtest.mbt,pkg.generated.mbti}` and regenerated `formal-bridge-impl-receipt.json` (`05:17–05:19`).
+  - **`cell08` (`F-01`+`F-02`):** Updated `libs/crypto_custody/{journal.mbt,file_sink_native.mbt,file_sink_nonnative.mbt,*test.mbt,pkg.generated.mbti}` (`05:18–05:20`) and `libs/crypto_ffi/{csrc/mbcrypto.h,moon.pkg}` (`05:21`, `f01f02-cell08-custody` `1m`).
+  - **`cell15` (`F-04`):** Updated `libs/mars/{lean/MarsAudit.lean,cmd/backends.mbt}` (`05:19–05:21`).
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Pre-gate-recheck sync items: run `moon info` on `libs/mars/cmd` (and `libs/crypto_ecdsa`/`libs/crypto_ffi` once `cell08` finishes), rebuild installed `mars1`, sync the `5` `formal-bridge-impl-receipt.json` evidence pins + any updated `code_pin`s, and run all 4 deterministic arbiter `closure_gate` checks.
+
+---
+
+## 2026-12-01T12:27:09Z — Tick 68 (Delta Audit — Sealed Native Vault `F-01`/`F-02` Landed & `cell15` `F-04` Live Lean Tests Executing; Zero Leaks)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `ARBITRATED-DISPOSITION-R3.md` + all active briefs remain `CAG_OK`.
+- **Delta vs Tick 67:** `HEAD=681227b`, `DIRTY=34` (`+13`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=4/118` (`+4` expected transient drift in `selune-ecdsa` from `05:23` `sign.mbt`), `STALE_IMPORT_AND_EVIDENCE_PINS=5/52` (`formal-bridge-impl-receipt.json`), `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Interface Freshness (`STALE_MBTI_PKGS`):** `4` (`2` active-wave: `libs/crypto_ecdsa/pkg.generated.mbti` & `libs/crypto_ffi/ecdsa_vault/pkg.generated.mbti`; all `5` `libs/mars` `.mbti` files refreshed cleanly at `05:24`; `2` pre-existing `libs/mcp/cmd/{server,test_stateless}`).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`39%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `157M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Highly active — `cell08` landed sealed native/managed vault split (`libs/crypto_ecdsa/{vault_native.mbt,vault_managed.mbt,ecdsa_vault_stub.c,sign.mbt,*test.mbt}` + `libs/crypto_ffi/ecdsa_vault/*` `05:22–05:26`); `cell15` (`pid 4185431`, `2m39s`) executing live Lean 4.35 tests (`pid 4192663`, `107%` CPU) under `mbt-cells/f04-cell15`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Pre-gate-recheck sync items: run `moon info` on `libs/crypto_ecdsa` & `libs/crypto_ffi/ecdsa_vault`, sync the `4` `selune-ecdsa` `code_pin`s + `5` `formal-bridge-impl-receipt.json` evidence pins, rebuild installed `mars1`, and run all 4 deterministic arbiter `closure_gate` checks (note: if `ecdsa-native-ct-receipt.json` is regenerated after `sign.mbt` changes, also sync `libs/silverfire_cat/{errors_evidence.mbt,presets.mbt}` + `site/silverfire-cat/` + `selune-ecdsa/obligations.mars:1128`).
+
+---
+
+## 2026-12-01T12:32:07Z — Tick 69 (Delta Audit — `0` Active Stale `.mbti`; `cell15` `F-04` Finished & `cell08` `F-01`/`F-02` Compiling Live, Zero Leaks)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and `ARBITRATED-DISPOSITION-R3.md` + all active briefs remain `CAG_OK`.
+- **Delta vs Tick 68:** `HEAD=681227b`, `DIRTY=37` (`+3`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=4/118` (`selune-ecdsa`), `STALE_IMPORT_AND_EVIDENCE_PINS=5/52` (`formal-bridge-impl-receipt.json`), `SILVERFIRE_CAT_REGISTRY_STALE=0/6`, `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Interface Freshness (`STALE_MBTI_PKGS`):** **`0` active-wave stale** (`-2`: `libs/crypto_ecdsa`, `libs/crypto_ffi/ecdsa_vault`, and all `crypto_*` + `protocol_vocab` `.mbti` interfaces refreshed at `05:29`; only `2` pre-existing `2026-11-29` `libs/mcp/cmd/{server,test_stateless}` remain).
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`41%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`); `libs/crypto_ffi/csrc/{mbcrypto.o,libmbcrypto.{a,so}}` verified `.gitignore`d.
+- **Liveness:** Active — `cell15` (`f04-cell15`) exited cleanly; `cell08` (`f01f02-cell08-ffi`, `0m`) compiling & linking `crypto_ffi`/`crypto_ecdsa` tests across parallel `cc1`/`as`/`moonc` workers (`100%` CPU); `selune-ecdsa-prep` `0m`. Zero stalled streams.
+- **Findings:** No new or escalated `CRITICAL`/`HIGH` defects. Ready for final MARS pin sync (`4` `code_pin`s + `5` `formal-bridge-impl-receipt.json` evidence pins), installed `mars1` rebuild, and the 4 deterministic `closure_gate` checks once `cell08` finishes.
+
+---
+
+## 2026-12-01T12:37:11Z — Tick 70 (Delta Audit — [HIGH] Post-Arbitration CT Receipt Regeneration Broke `silverfire_cat` & `site/silverfire-cat/` Pins — Omitted from Stage-2 Briefs!)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact); both newly written `05:36` stage-2 briefs (`BRIEF-cell15-post-arb-stage2.md`, `BRIEF-cell02-ramdisk-sealed-sink.md`) pass `TO_OK`, `bare_rm=0`.
+- **Delta vs Tick 69:** `HEAD=681227b`, `DIRTY=39` (`+2`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, `STALE_CODE_PINS=4/118` (`selune-ecdsa`), `STALE_IMPORT_AND_EVIDENCE_PINS=7/52` (`+2`: `5` `formal-bridge-impl-receipt.json` + `2` `ecdsa-native-ct-receipt.json`), **`SILVERFIRE_CAT_REGISTRY_STALE=2` (NEW HIGH: `errors_evidence.mbt:990` + `presets.mbt:817` + `site/silverfire-cat/` bundles)**, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`38%`, `-3%` after `f01f02` build dirs reaped); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `161M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — `ecdsa-native-ct-receipt.json` (`05:32`), `ecdsa-native-ct-saturated-receipt.json` (`05:34`), `libs/crypto_custody/file_sink_native_wbtest.mbt` (`05:35`), and stage-2 sync briefs (`05:36`, `0m` ago). Zero stalled streams.
+
+### New `HIGH` Escalation (Parent Coordinator Alerted)
+
+1. **[HIGH] Regenerated `ecdsa-native-ct-receipt.json` (`05:32`) invalidated `libs/silverfire_cat` & `site/silverfire-cat/` pins, and neither stage-2 brief covers them**
+   - **Evidence:** Live SHA-256 of `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` changed from `db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04` to `934c1e99c664140ed37b696e2931ea5c4d995ac97b9f82e2e0192c18aa60bf81` (saturated receipt: `1a1fec5cfc37a6276ef23180c222e7868a71debbfd2f08c07fa09f38fe550c11`). Both `BRIEF-cell15-post-arb-stage2.md` and `BRIEF-cell02-ramdisk-sealed-sink.md` omit `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}`.
+   - **Fix:** Update `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` to `934c1e99c664140ed37b696e2931ea5c4d995ac97b9f82e2e0192c18aa60bf81` and rebuild `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (+ `moon info` on `libs/silverfire_cat`) before cutting the final post-arbitration commit alongside the `4` MARS `code_pin`s + `7` evidence pins.
+
+### Process-Improvement Candidate (`SIM-9` — 3rd Recurrence in Session: Ticks 30, 53, 70)
+
+- **[IMPROVEMENT] `SIM-9` — Single-command CT-receipt pin propagator + `libs/warden` cross-repo digest check**
+  - **Evidence:** Regenerating `ecdsa-native-ct-receipt.json` silently broke `libs/silverfire_cat/{errors_evidence.mbt,presets.mbt}` and `site/silverfire-cat/` three separate times in one session (Ticks 30, 53, 70).
+  - **Fix:** Add a deterministic `sync-ct-receipt` MoonBit/shell target (and promote this exact cross-file SHA-256 check into `libs/warden/checks.mbt`) so regenerating a receipt automatically updates all downstream pinned registries and site bundles in one step.
+
+---
+
+## 2026-12-01T12:42:11Z — Tick 71 (Delta Audit — [HIGH] `05:40` Second CT Receipt Write Re-Staled `silverfire_cat` & `site/silverfire-cat/` Right After `05:38` Sync; All 4 MARS Ledgers Clean!)
+
+- **Permanent Invariant (`CAG-01..CAG-36`):** **PASS** — `docs/crypto-assurance/crypto-hard-gate-checklist.json` validates via `jq` (`36/36` exact), and all active packets/briefs remain `CAG_OK`.
+- **Delta vs Tick 70:** `HEAD=681227b`, `DIRTY=49` (`+10`), `WORKTREES=1`, `PY_TRACKED=4` / `PY_UNTRACKED_NONIGNORED=0` / `PY_GITIGNORED=46`, **`STALE_CODE_PINS=0/118` (`-4`, CLOSED)**, **`STALE_IMPORT_AND_EVIDENCE_PINS=0/52` (`-7`, CLOSED)**, **`SILVERFIRE_CAT_REGISTRY_STALE=2` (NEW `05:40` RACE — ESCALATED HIGH)**, `STALE_MBTI_ACTIVE=0` (`2` pre-existing `libs/mcp/cmd`), `DIFF_ADDED_MODEL_LEAKS=0`, `UNTRACKED_ACTIVE_LEAKS=0`, real co-author trailers `0`.
+- **Host / Disk / Scratch:** disk-governor `level=ok` (`STOP` absent, `free_gib=3389`, `unalloc_gib=3288`, `meta_pct=65%`, `reserve_used=0`); `/mnt/ai-scratch` `13G/32G` (`39%`); `/tmp` `1.1G` (carry-over over `1 GiB` cap); `/dev/shm` `160M`; `huginn` steady (`/` `51%`, `/tmp` `33%`).
+- **Liveness:** Active — all `4/4` MARS ledgers reached `0` stale (`05:37–05:42`); `selune-ecdsa-prep` final product-page brief refreshed `0m` ago. Zero stalled streams.
+
+### New `HIGH` Escalation (Parent Coordinator Alerted)
+
+1. **[HIGH] Race condition at `05:40`: second regeneration of `ecdsa-native-ct-receipt.json` re-staled `libs/silverfire_cat` & `site/silverfire-cat/` two minutes after their `05:38` sync**
+   - **Evidence:** At `05:37–05:38`, `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` were synced to `934c1e99c664140ed37b696e2931ea5c4d995ac97b9f82e2e0192c18aa60bf81`. At `05:40`, `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` was overwritten again to **`a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562`** (saturated: `f7ee3fe70bb7962a7a057d58c0315f46579bae4b59489e8eb07aad97ad131025`). `openspec/changes/selune-ecdsa/obligations.mars` (`05:42`) picked up `a3858b08...` (`118/118` code + `52/52` ev pins = `0` stale), leaving `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` and `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` stale on `934c1e99...`.
+   - **Fix:** Update `libs/silverfire_cat/{errors_evidence.mbt:990,presets.mbt:817}` from `934c1e99...` to `a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562` and rebuild `site/silverfire-cat/{silverfire_cat_mbt.mjs,atlas-presets.json}` (+ `moon info` on `libs/silverfire_cat`) before cutting the final post-arbitration commit. (4th recurrence — strongly reinforces `SIM-9`.)

@@ -204,6 +204,18 @@ private def checkImpl (env : Environment) (row : String) (actual target : Name) 
     | .ok a => pure a
     | .error err => throwError "MARS {row}: {err}"
   run (checkType env actual target)
+  let (_, expectedExpr) ← run (expectedType env target)
+  let nonTrivial : CoreM Unit :=
+    Meta.MetaM.run' <| Meta.withTransparency .all do
+      Meta.forallTelescopeReducing expectedExpr fun _ codomain => do
+        let cWhnf ← Meta.whnf codomain
+        if ← Meta.isDefEq cWhnf (mkConst ``True) then
+          throwError "MARS {row}: trivial True conclusion is forbidden"
+        if cWhnf.isAppOfArity ``Eq 3 || cWhnf.isAppOfArity ``Iff 2 then
+          let args := cWhnf.getAppArgs
+          if ← Meta.isDefEq args[args.size - 2]! args.back! then
+            throwError "MARS {row}: trivial reflexive conclusion is forbidden"
+  nonTrivial
   let proofAxioms ← collectAxioms actual
   let expectedAxioms ← collectAxioms target
   let allAxioms := (proofAxioms ++ expectedAxioms).toList.eraseDups

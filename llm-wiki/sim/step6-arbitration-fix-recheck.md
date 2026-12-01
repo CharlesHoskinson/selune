@@ -1,0 +1,17 @@
+---
+id: step6-arbitration-fix-recheck
+root_cause: External arbitration identified four boundary-forgery and theorem-pinning gaps (F-01 to F-04) in custody sinks, guarded secret vaults, release-manifest verification, and receipt-backed Lean proof audits, alongside cross-repo CT receipt digest drift
+opened: 2026-12-01
+aliases: 
+---
+# step6-arbitration-fix-recheck
+
+Post-arbitration Step-6 FixThenGateRecheck receipts pinned in llm-wiki/sim/observations/2026-12-01-step6-arbitration-closures.txt
+
+## A1 | date=2026-12-01 | audit=v030-step6-arbitration | lane=crypto-formal | model=selune-maintainer | state=deployed | recorded=2026-12-01T12:44 | deployed_at=2026-12-01T12:44 | written_at=2026-12-01T12:44 | commit=681227b
+- edit: Closed bounded-audit Step-6 FixThenGateRecheck findings: F-01 sealed DurableJournalSink, F-02 sealed GuardedSecretVault private fields plus open_native_strict(), F-03 release-manifest expected_target_sha256 and expected_theorem_type plus mandatory --manifest, F-04 exact-type #mars_audit_impl on receipt-backed L3 Lean targets, and SIM-9 cross-repo CT receipt symbol/registry sync check
+- why: Sealing custody sink and secret vault constructors, cryptographically pinning target digests and exact theorem types in a mandatory release manifest, checking exact types in Lean #mars_audit_impl, and gating cross-repo CT receipt digest parity prevents structural bypasses and receipt drift
+- predict: step6_arbitration_gate_failures == 0
+- observed: 2026-12-01T12:44 | met | step6_arbitration_gate_failures=0 | Step-6 FixThenGateRecheck verified with post-arbitration CT receipts (a3858b086e339bbb idle max |t|=3.253, f7ee3fe70bb7962a saturated max |t|=1.851), formal-bridge-impl-receipt.json (af960ff4b2a9acb6, 14/14 positive + 6/6 negative refuted), release-manifest.json (8d6579cf8cbf1031), and multicore obligations.mars (ef3c8e9b5beade8c, 29 rows 0 diagnostics) | written_at=2026-12-01T12:44 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-step6-arbitration-closures.txt
+- window: 24h
+- evidence: path:libs/formal_bridge/fixtures/release-manifest.json@8d6579cf8cbf10311d759de81a2fee0d665d90e268891baf6de4fa4f19cf82c1

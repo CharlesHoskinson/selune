@@ -22,6 +22,10 @@
 extern "C" {
 #endif
 
+#ifndef MBCRYPTO_LINKAGE
+#define MBCRYPTO_LINKAGE
+#endif
+
 #define MBCRYPTO_ABI_VERSION     1U
 #define MBCRYPTO_HMAC_SHA256_LEN 32U
 #define MBCRYPTO_MAX_SLOTS              1024U
@@ -106,23 +110,23 @@ enum {
 };
 
 /* Core ABI v1 functions (exact signatures from Architecture Sec 16) */
-mbcrypto_status_t mbcrypto_hmac_sha256_key_new(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_hmac_sha256_key_new(
     const uint8_t *key, size_t key_len, mbcrypto_handle_t *out);
 
-mbcrypto_status_t mbcrypto_hmac_sha256(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_hmac_sha256(
     mbcrypto_handle_t h, const uint8_t *msg, size_t len, uint8_t out32[32]);
 
-mbcrypto_status_t mbcrypto_key_free(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_key_free(mbcrypto_handle_t h);
 
 /* Scoped foreign byte view guards (SCR-016):
  * Confines every borrowed view to its synchronous foreign call on its owning thread,
  * rejects len > total - offset before pointer arithmetic, and forbids callback reentry. */
-mbcrypto_status_t mbcrypto_scope_enter(uint64_t *out_scope_id);
-mbcrypto_status_t mbcrypto_scope_validate(uint64_t scope_id);
-mbcrypto_status_t mbcrypto_scope_exit(uint64_t scope_id);
-uint32_t mbcrypto_active_scopes_count(void);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_scope_enter(uint64_t *out_scope_id);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_scope_validate(uint64_t scope_id);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_scope_exit(uint64_t scope_id);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_active_scopes_count(void);
 
-mbcrypto_status_t mbcrypto_hmac_sha256_slice(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_hmac_sha256_slice(
     mbcrypto_handle_t h,
     uint64_t scope_id,
     const uint8_t *backing,
@@ -131,7 +135,7 @@ mbcrypto_status_t mbcrypto_hmac_sha256_slice(
     size_t len,
     uint8_t out32[32]);
 
-mbcrypto_status_t mbcrypto_ct_equal_slice(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_ct_equal_slice(
     uint64_t scope_id,
     const uint8_t *backing,
     size_t total,
@@ -142,61 +146,61 @@ mbcrypto_status_t mbcrypto_ct_equal_slice(
     int *out_eq);
 
 /* Utility and diagnostics (never expose secret material) */
-uint32_t mbcrypto_abi_version(void);
-int mbcrypto_ct_equal32(const uint8_t a[32], const uint8_t b[32]);
-uint32_t mbcrypto_active_slots_count(void);
-uint32_t mbcrypto_key_arena_policy_flags(void);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_abi_version(void);
+MBCRYPTO_LINKAGE int mbcrypto_ct_equal32(const uint8_t a[32], const uint8_t b[32]);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_active_slots_count(void);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_key_arena_policy_flags(void);
 
 /* Scoped native secret arena (generation-tagged, explicit_bzero + guarded mmap + mlock):
  * Holds bounded ephemeral secret scalars / nonces (1..256 bytes) off the MoonBit GC heap
  * with deterministic compiler-barriered zeroization and volatile all-zero readback. */
-mbcrypto_status_t mbcrypto_secret_alloc(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_alloc(
     size_t len, mbcrypto_handle_t *out, int *out_mlocked);
-mbcrypto_status_t mbcrypto_secret_alloc_with_flags(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_alloc_with_flags(
     size_t len, uint32_t alloc_flags, mbcrypto_handle_t *out, int *out_mlocked);
-mbcrypto_status_t mbcrypto_secret_load(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_load(
     mbcrypto_handle_t h, const uint8_t *src, size_t len);
-mbcrypto_status_t mbcrypto_secret_read(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_read(
     mbcrypto_handle_t h, uint8_t *dst, size_t len);
 /* Read a 32-byte big-endian secret directly into 4 little-endian U256 limbs
  * (out4[0]=l0 bits 0..63, out4[1]=l1 bits 64..127, out4[2]=l2 bits 128..191,
  * out4[3]=l3 bits 192..255) without allocating any intermediate byte buffer. */
-mbcrypto_status_t mbcrypto_secret_read_u64_le4(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_read_u64_le4(
     mbcrypto_handle_t h, uint64_t out4[4]);
 /* Deterministically wipe a caller uint64_t limb buffer via explicit_bzero +
  * volatile uint64_t sweep and readback barrier so the compiler cannot elide it. */
-void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len);
+MBCRYPTO_LINKAGE void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len);
 /* Constant-time, zero-division RFC 6979 Sec 3.2 HMAC-SHA-256 DRBG nonce
  * derivation for 256-bit curve orders (secp256k1, P-256). Reads the 32-byte
  * private key directly from secret_handle, derives the retry_idx-th valid
  * 1 <= k < order directly into a new guarded secret arena slot (alloc_flags),
  * and wipes all stack scratch (x, h1, K, V, t, HMAC pads/ctx) before return. */
-mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k(
     mbcrypto_handle_t secret_handle,
     const uint8_t digest32[32],
     const uint8_t order_be32[32],
     uint32_t retry_idx,
     uint32_t alloc_flags,
     mbcrypto_handle_t *out_k_handle);
-mbcrypto_status_t mbcrypto_secret_query(
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_query(
     mbcrypto_handle_t h, uint32_t *out_len, int *out_mlocked);
-mbcrypto_status_t mbcrypto_secret_wipe_free(mbcrypto_handle_t h);
-mbcrypto_status_t mbcrypto_secret_wipe_all(void);
-uint32_t mbcrypto_secret_arena_active_count(void);
-uint64_t mbcrypto_secret_arena_wipe_count(void);
-uint64_t mbcrypto_secret_arena_read_count(void);
-int mbcrypto_secret_arena_slot_is_wiped(mbcrypto_handle_t h);
-uint32_t mbcrypto_secret_arena_policy_flags(void);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_free(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_wipe_all(void);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_secret_arena_active_count(void);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_secret_arena_wipe_count(void);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_secret_arena_read_count(void);
+MBCRYPTO_LINKAGE int mbcrypto_secret_arena_slot_is_wiped(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_secret_arena_policy_flags(void);
 
 /* Flat-return C shims for MoonBit native FFI (which prefers scalar returns) */
-uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
-uint64_t mbcrypto_mbt_hmac_sha256(mbcrypto_handle_t h, const uint8_t *msg, int32_t msg_len, uint8_t *out32);
-uint64_t mbcrypto_mbt_key_free(mbcrypto_handle_t h);
-uint64_t mbcrypto_mbt_scope_enter(uint64_t *out_status);
-uint64_t mbcrypto_mbt_scope_validate(uint64_t scope_id);
-uint64_t mbcrypto_mbt_scope_exit(uint64_t scope_id);
-uint32_t mbcrypto_mbt_active_scopes_count(void);
-uint64_t mbcrypto_mbt_hmac_sha256_slice(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_hmac_sha256(mbcrypto_handle_t h, const uint8_t *msg, int32_t msg_len, uint8_t *out32);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_key_free(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_scope_enter(uint64_t *out_status);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_scope_validate(uint64_t scope_id);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_scope_exit(uint64_t scope_id);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_mbt_active_scopes_count(void);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_hmac_sha256_slice(
     mbcrypto_handle_t h,
     uint64_t scope_id,
     const uint8_t *backing,
@@ -204,7 +208,7 @@ uint64_t mbcrypto_mbt_hmac_sha256_slice(
     int32_t offset,
     int32_t len,
     uint8_t *out32);
-uint64_t mbcrypto_mbt_ct_equal_slice(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_ct_equal_slice(
     uint64_t scope_id,
     const uint8_t *backing,
     int32_t total,
@@ -213,18 +217,18 @@ uint64_t mbcrypto_mbt_ct_equal_slice(
     const uint8_t *other,
     int32_t other_len,
     int32_t *out_eq);
-uint64_t mbcrypto_mbt_secret_alloc(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc(
     int32_t len, int32_t *out_mlocked, uint64_t *out_status);
-uint64_t mbcrypto_mbt_secret_alloc_with_flags(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc_with_flags(
     int32_t len, uint32_t alloc_flags, int32_t *out_mlocked, uint64_t *out_status);
-uint64_t mbcrypto_mbt_secret_load(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_load(
     mbcrypto_handle_t h, const uint8_t *src, int32_t len);
-uint64_t mbcrypto_mbt_secret_read(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read(
     mbcrypto_handle_t h, uint8_t *dst, int32_t len);
-uint64_t mbcrypto_mbt_secret_read_u64_le4(
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read_u64_le4(
     mbcrypto_handle_t h, uint64_t *out4, int32_t out4_len);
-void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
-uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
+MBCRYPTO_LINKAGE void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
     mbcrypto_handle_t secret_handle,
     const uint8_t *digest32,
     int32_t digest_len,
@@ -233,10 +237,10 @@ uint64_t mbcrypto_mbt_rfc6979_sha256_derive_k(
     uint32_t retry_idx,
     uint32_t alloc_flags,
     uint64_t *out_status);
-uint64_t mbcrypto_mbt_secret_wipe_free(mbcrypto_handle_t h);
-uint64_t mbcrypto_mbt_secret_wipe_all(void);
-int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);
-uint32_t mbcrypto_mbt_key_arena_policy_flags(void);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_free(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_all(void);
+MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);
+MBCRYPTO_LINKAGE uint32_t mbcrypto_mbt_key_arena_policy_flags(void);
 
 #ifdef MBCRYPTO_TEST_HOOKS
 typedef void (*mbcrypto_hook_fn)(void *ctx);

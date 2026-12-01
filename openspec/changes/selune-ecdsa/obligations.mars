@@ -813,7 +813,7 @@ requirement Ecdsa012ZeroComponentSeamReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "dbd551bd74d481b46b8ba8abbbce29d4f632ba36ca7368c642d5d204fd3b2892" symbol "sign_transcript"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "9648ef01a7a71dde0c41beb5fc265aafa09f9dc628cfa4d234fe571af4d29f02" symbol "sign_transcript"
   code_pin "../../../libs/protocol_vocab/ecdsa_pipeline.mbt" sha256 "89bb2edadd0ac764241bf74ef726ad71c0077f52aaa64138614fefefe3a81093" symbol "ecdsa_signing_protocol_term"
   x-evidence.lane "oracle-replay"
   x-evidence.control "Toy reachable s=0 (d=23,k=10,z=5) and deterministic HMAC seam for r=0 verify both Rfc6979Retry monotonic advancement and FipsFailClosed abort"
@@ -863,8 +863,8 @@ requirement Ecdsa017FaultInjectionReplay:
   priority MUST
   owner "custody library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "dbd551bd74d481b46b8ba8abbbce29d4f632ba36ca7368c642d5d204fd3b2892" symbol "sign_prehashed"
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "dbd551bd74d481b46b8ba8abbbce29d4f632ba36ca7368c642d5d204fd3b2892" symbol "stored_public_key"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "9648ef01a7a71dde0c41beb5fc265aafa09f9dc628cfa4d234fe571af4d29f02" symbol "sign_prehashed"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "9648ef01a7a71dde0c41beb5fc265aafa09f9dc628cfa4d234fe571af4d29f02" symbol "stored_public_key"
   x-evidence.lane "oracle-replay"
   x-evidence.control "Four CRYPTO-Q4 fault mutants: faulted [k]G withheld; faulted d vs stored Q withheld; buggy recomputed-Q control releases; constant-k control demonstrates A5 boundary"
   x-release.requirement "ECDSA-017"
@@ -985,7 +985,7 @@ requirement Ecdsa019NativeSigningCtPosture:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "dbd551bd74d481b46b8ba8abbbce29d4f632ba36ca7368c642d5d204fd3b2892" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "9648ef01a7a71dde0c41beb5fc265aafa09f9dc628cfa4d234fe571af4d29f02" symbol "target_ecdsa_capability"
   code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "d4033e4c40875044599e4ce3d71732ba0b24e1e1bd62211c7ba80bea1dea42a5" symbol "check_target_ct_supported"
   x-evidence.lane "ct-receipt"
   x-evidence.control "Target capability manifest gates native signing on TargetVerified ConstantTimeEvidenceReceipt with leaky positive control"
@@ -1124,11 +1124,11 @@ evidence EvNativeCtReceipt:
   kind x-ecdsa.ct-receipt
   label derived
   tool crypto-core-ct
-  file "receipts/ecdsa-native-ct-receipt.json" sha256 "db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04"
+  file "receipts/ecdsa-native-ct-receipt.json" sha256 "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562"
   trace "receipts/ecdsa-native-ct-receipt.json"
-  x-receipt.sha256 "db68627fd25ec1724bf8719e03b7f66288e8bcd6268ea3f397ccbc5c8dfaee04"
+  x-receipt.sha256 "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562"
   x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.saturated-sha256 "9bf49f427ca486cd0a46edc1400e345c37655464d02341bcc572f65821c96d28"
+  x-receipt.saturated-sha256 "f7ee3fe70bb7962a7a057d58c0315f46579bae4b59489e8eb07aad97ad131025"
   x-receipt.verdict "Admitted"
   x-receipt.tier "TargetVerified"
   backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt
@@ -1152,11 +1152,13 @@ requirement Ecdsa003SilverfireFieldBvProof:
   trace "receipts/formal-bridge-impl-receipt.json#SF-BV-FE9-LIMB29-BOUND"
   subject a : `BitVec 64`
   subject b : `BitVec 64`
-  WHERE limb29_bounds : `a < (1#64 <<< 29) ∧ b < (1#64 <<< 29)`
-  THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `9#66 * (0#2 ++ ((0#35 ++ a.truncate 29) * (0#35 ++ b.truncate 29))) < (1#66 <<< 64)`
-  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
+  WHERE ha : `a < (1#64 <<< 29)`
+  WHERE hb : `b < (1#64 <<< 29)`
+  THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `(a * b).toNat = a.toNat * b.toNat ∧ (a * b) < (1#64 <<< 58) ∧ 9#66 * (0#2 ++ (a * b)) < (1#66 <<< 64)`
+  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
   witness `SF-BV-FE9-LIMB29-BOUND`
-  drop limb29_bounds `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
+  drop ha `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
+  drop hb `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
   covers "a1d3a667-8011-4547-bb7a-f755736f79c2" digest "sha256-ears-utf8-v1:5621e32dc59863d2618b90115dfe381cca0c26f1f99e292f204b51edd009d4b2"
 end
 
@@ -1173,7 +1175,7 @@ requirement Ecdsa007LlvmCtRelationalSmt:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_fe9_eq_mask` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
+  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
   witness `SF-CT-FE9-EQ-MASK-CVC5`
   drop no_secret_branch `SF-CT-NEG-LEAKY-Z3`
   covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
@@ -1201,7 +1203,7 @@ evidence EvFormalBridgeLlvmCtSmt:
   kind llvm_ct_smt
   label derived
   tool llvm_ct_smt
-  file "receipts/formal-bridge-impl-receipt.json" sha256 "aad161911114b7d67103b3d4906ff2616f5817584f5118d2ee9bc0b86af8691c"
+  file "receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
   backs Ecdsa007LlvmCtRelationalSmt
   note "Formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): 10/10 Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_adc_u64_val, sf_fe9_eq_mask, sf_fe9_limb29_mul_fold, sf_branch_on_flag) plus 6/6 refuted negative controls; does not prove compiled MoonBit native binaries or Fe9Table::ct_lookup_comb_pair."
 end

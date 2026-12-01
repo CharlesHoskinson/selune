@@ -631,77 +631,86 @@ test "independent release manifest blocks cross-obligation swap, forged property
   }
 
   let manifest_json =
-    #|{
-    #|  "schema_version": "selune.formal_bridge.release_manifest.v1",
-    #|  "positive_obligations": [
-    #|    {
-    #|      "obligation_id": "OB-LEAN-1",
-    #|      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean",
-    #|      "target_symbol": "silverfire_ct_select_u64_sound",
-    #|      "lane": "lean_bv_decide",
-    #|      "solver": "lean",
-    #|      "secret_param_indices": [],
-    #|      "required_property": "bv_functional_soundness",
-    #|      "max_evidence_level": "L3",
-    #|      "require_zero_custom_axioms": true,
-    #|      "require_ir_only": false
-    #|    },
-    #|    {
-    #|      "obligation_id": "OB-LEAN-2",
-    #|      "target_path": "libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean",
-    #|      "target_symbol": "silverfire_adc_u64_exact",
-    #|      "lane": "lean_bv_decide",
-    #|      "solver": "lean",
-    #|      "secret_param_indices": [],
-    #|      "required_property": "bv_carry_exactness",
-    #|      "max_evidence_level": "L3",
-    #|      "require_zero_custom_axioms": true,
-    #|      "require_ir_only": false
-    #|    },
-    #|    {
-    #|      "obligation_id": "OB-LLVM-1",
-    #|      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
-    #|      "target_symbol": "sf_ct_select_u64",
-    #|      "lane": "llvm_ct_smt",
-    #|      "solver": "z3",
-    #|      "secret_param_indices": [0, 1, 2],
-    #|      "required_property": "llvm_ir_relational_ct_kernel_model",
-    #|      "max_evidence_level": "L2",
-    #|      "require_zero_custom_axioms": false,
-    #|      "require_ir_only": true
-    #|    }
-    #|  ],
-    #|  "negative_controls": [
-    #|    {
-    #|      "obligation_id": "NEG-LEAN-1",
-    #|      "target_path": "libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean",
-    #|      "target_symbol": "silverfire_ct_select_broken_mask_neg",
-    #|      "lane": "lean_bv_decide",
-    #|      "solver": "lean",
-    #|      "secret_param_indices": [],
-    #|      "required_property": "bv_negative_control",
-    #|      "expected_status": "refuted"
-    #|    },
-    #|    {
-    #|      "obligation_id": "NEG-LLVM-1",
-    #|      "target_path": "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
-    #|      "target_symbol": "sf_leaky_kernel",
-    #|      "lane": "llvm_ct_smt",
-    #|      "solver": "z3",
-    #|      "secret_param_indices": [0],
-    #|      "required_property": "llvm_ir_relational_ct_negative_control",
-    #|      "expected_status": "refuted"
-    #|    }
-    #|  ],
-    #|  "external_probes": [
-    #|    {
-    #|      "obligation_id": "EXT-CBMC-1",
-    #|      "target_path": "libs/formal_bridge/fixtures/silverfire_ct_kernels.c",
-    #|      "lane": "cbmc",
-    #|      "max_evidence_level": "L2"
-    #|    }
-    #|  ]
-    #|}
+    "{\n" +
+    "  \"schema_version\": \"selune.formal_bridge.release_manifest.v1\",\n" +
+    "  \"positive_obligations\": [\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"OB-LEAN-1\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/lean/silverfire_ct_select_u64.lean\",\n" +
+    "      \"expected_target_sha256\": \"\{h_lean1}\",\n" +
+    "      \"target_symbol\": \"silverfire_ct_select_u64_sound\",\n" +
+    "      \"expected_theorem_type\": \"∀ (c if_true if_false : BitVec 64), (c = 0#64 ∨ c = 1#64) → True\",\n" +
+    "      \"lane\": \"lean_bv_decide\",\n" +
+    "      \"solver\": \"lean\",\n" +
+    "      \"secret_param_indices\": [],\n" +
+    "      \"required_property\": \"bv_functional_soundness\",\n" +
+    "      \"max_evidence_level\": \"L3\",\n" +
+    "      \"require_zero_custom_axioms\": true,\n" +
+    "      \"require_ir_only\": false\n" +
+    "    },\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"OB-LEAN-2\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/lean/silverfire_adc_u64.lean\",\n" +
+    "      \"expected_target_sha256\": \"\{h_lean2}\",\n" +
+    "      \"target_symbol\": \"silverfire_adc_u64_exact\",\n" +
+    "      \"expected_theorem_type\": \"∀ (a b carry_in : BitVec 64), True\",\n" +
+    "      \"lane\": \"lean_bv_decide\",\n" +
+    "      \"solver\": \"lean\",\n" +
+    "      \"secret_param_indices\": [],\n" +
+    "      \"required_property\": \"bv_carry_exactness\",\n" +
+    "      \"max_evidence_level\": \"L3\",\n" +
+    "      \"require_zero_custom_axioms\": true,\n" +
+    "      \"require_ir_only\": false\n" +
+    "    },\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"OB-LLVM-1\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/silverfire_ct_kernels.c\",\n" +
+    "      \"expected_target_sha256\": \"\{h_c}\",\n" +
+    "      \"target_symbol\": \"sf_ct_select_u64\",\n" +
+    "      \"expected_theorem_type\": \"\",\n" +
+    "      \"lane\": \"llvm_ct_smt\",\n" +
+    "      \"solver\": \"z3\",\n" +
+    "      \"secret_param_indices\": [0, 1, 2],\n" +
+    "      \"required_property\": \"llvm_ir_relational_ct_kernel_model\",\n" +
+    "      \"max_evidence_level\": \"L2\",\n" +
+    "      \"require_zero_custom_axioms\": false,\n" +
+    "      \"require_ir_only\": true\n" +
+    "    }\n" +
+    "  ],\n" +
+    "  \"negative_controls\": [\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"NEG-LEAN-1\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/negative_controls/ct_select_broken_mask.lean\",\n" +
+    "      \"expected_target_sha256\": \"\{h_nl}\",\n" +
+    "      \"target_symbol\": \"silverfire_ct_select_broken_mask_neg\",\n" +
+    "      \"lane\": \"lean_bv_decide\",\n" +
+    "      \"solver\": \"lean\",\n" +
+    "      \"secret_param_indices\": [],\n" +
+    "      \"required_property\": \"bv_negative_control\",\n" +
+    "      \"expected_status\": \"refuted\"\n" +
+    "    },\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"NEG-LLVM-1\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c\",\n" +
+    "      \"expected_target_sha256\": \"\{h_nc}\",\n" +
+    "      \"target_symbol\": \"sf_leaky_kernel\",\n" +
+    "      \"lane\": \"llvm_ct_smt\",\n" +
+    "      \"solver\": \"z3\",\n" +
+    "      \"secret_param_indices\": [0],\n" +
+    "      \"required_property\": \"llvm_ir_relational_ct_negative_control\",\n" +
+    "      \"expected_status\": \"refuted\"\n" +
+    "    }\n" +
+    "  ],\n" +
+    "  \"external_probes\": [\n" +
+    "    {\n" +
+    "      \"obligation_id\": \"EXT-CBMC-1\",\n" +
+    "      \"target_path\": \"libs/formal_bridge/fixtures/silverfire_ct_kernels.c\",\n" +
+    "      \"expected_target_sha256\": \"\{h_c}\",\n" +
+    "      \"lane\": \"cbmc\",\n" +
+    "      \"max_evidence_level\": \"L2\"\n" +
+    "    }\n" +
+    "  ]\n" +
+    "}"
   let manifest = match parse_release_manifest_json(manifest_json) {
     Ok(m) => m
     Err(e) => fail("manifest parse failed: \{e}")
@@ -905,4 +914,36 @@ test "independent release manifest blocks cross-obligation swap, forged property
     verify_receipt_bundle_against_manifest(missing_ob.to_canonical_json(), manifest, resolver)
     is Err(_),
   )
+
+  // Attack E (F-03): Mutate file on disk AND bump receipt hash to match — manifest expected_target_sha256 MUST REJECT!
+  let h_trivial = sha256_utf8_hex("theorem silverfire_ct_select_u64_sound : True := trivial")
+  let trivial_bundle : ImplReceiptBundle = {
+    ..bundle,
+    positive_proofs: [
+      { ..e_lean1, receipt: { ..e_lean1.receipt, target_sha256: h_trivial } },
+      e_lean2,
+      e_llvm,
+    ],
+  }
+  let trivial_resolver = fn(path : String) -> Result[String, String] {
+    if path == p_lean1 { Ok(h_trivial) } else { resolver(path) }
+  }
+  assert_true(
+    verify_receipt_bundle_against_manifest(
+      trivial_bundle.to_canonical_json(),
+      manifest,
+      trivial_resolver,
+    )
+    is Err(_),
+  )
+
+  // Attack F: Manifest missing expected_theorem_type on Lean L3 MUST be rejected by parser!
+  let bad_manifest_no_type =
+    "{\n" +
+    "  \"schema_version\": \"selune.formal_bridge.release_manifest.v1\",\n" +
+    "  \"positive_obligations\": [{\"obligation_id\":\"X\",\"target_path\":\"a.lean\",\"expected_target_sha256\":\"\{h_lean1}\",\"target_symbol\":\"thm\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_functional_soundness\",\"max_evidence_level\":\"L3\",\"require_zero_custom_axioms\":true,\"require_ir_only\":false}],\n" +
+    "  \"negative_controls\": [{\"obligation_id\":\"N\",\"target_path\":\"b.lean\",\"expected_target_sha256\":\"\{h_nl}\",\"target_symbol\":\"neg\",\"lane\":\"lean_bv_decide\",\"solver\":\"lean\",\"secret_param_indices\":[],\"required_property\":\"bv_negative_control\",\"expected_status\":\"refuted\"}],\n" +
+    "  \"external_probes\": []\n" +
+    "}"
+  assert_true(parse_release_manifest_json(bad_manifest_no_type) is Err(_))
 }

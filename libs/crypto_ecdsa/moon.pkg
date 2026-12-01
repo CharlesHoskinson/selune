@@ -21,9 +21,18 @@ import {
 } for "test"
 
 options(
+  "native-stub": [ "ecdsa_vault_stub.c" ],
+  "link": {
+    "native": {
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+      "cc-link-flags": "-pthread",
+    },
+  },
   targets: {
     "target_posture_native.mbt": [ "native" ],
     "target_posture_managed.mbt": [ "wasm", "wasm-gc", "js" ],
+    "vault_native.mbt": [ "native" ],
+    "vault_managed.mbt": [ "wasm", "wasm-gc", "js" ],
     "rfc6979.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "sign.mbt": [ "native", "wasm", "wasm-gc", "js" ],
@@ -31,6 +40,7 @@ options(
     "sign_native_wbtest.mbt": [ "native" ],
     "target_posture_managed_wbtest.mbt": [ "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "crypto_ecdsa_native_test.mbt": [ "native" ],
     "algebraic_skeleton_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
   },
 )
