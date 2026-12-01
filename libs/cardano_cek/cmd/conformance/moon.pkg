@@ -1,0 +1,7 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+  "hoskinson/selune_cardano_cek" @cek,
+}
