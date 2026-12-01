@@ -219,7 +219,7 @@ test "sol_v030_02_live_libs_ramdisk_proofs_33_default_and_63_machine_int_positiv
   let mi_rec_path = tmp + "/rd_mi.receipt.json"
   let mi_pol_path = tmp + "/rd_mi.policy.json"
 
-  // Independently derive policies (NO SMT solving, NO reading of output receipt)
+  // Independently derive policies (exact Why3 leaf task inventory, ignoring verdicts)
   let (dp_def_rc, dp_def_out) = exec_mars_inproc([
     "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude", "default",
     "--output", def_pol_path,
@@ -228,6 +228,15 @@ test "sol_v030_02_live_libs_ramdisk_proofs_33_default_and_63_machine_int_positiv
     cleanup()
     fail("ramdisk derive-proof-policy default failed: " + dp_def_out)
   }
+  let (_, def_pol_struct) = match pr_parse_policy_json(dp_def_out) {
+    Ok(x) => x
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(def_pol_struct.expected_goal_ids.length(), 33)
+
   let (dp_mi_rc, dp_mi_out) = exec_mars_inproc([
     "mars1", "derive-proof-policy", "--package", pkg_dir, "--prelude",
     "machine-int", "--output", mi_pol_path,
@@ -236,6 +245,14 @@ test "sol_v030_02_live_libs_ramdisk_proofs_33_default_and_63_machine_int_positiv
     cleanup()
     fail("ramdisk derive-proof-policy machine-int failed: " + dp_mi_out)
   }
+  let (_, mi_pol_struct) = match pr_parse_policy_json(dp_mi_out) {
+    Ok(x) => x
+    Err(e) => {
+      cleanup()
+      fail(e)
+    }
+  }
+  assert_eq(mi_pol_struct.expected_goal_ids.length(), 63)
 
   // 1. Default prelude: 33 positive goals == summary.valid == 33
   let (def_rc, def_out) = exec_mars_inproc([
@@ -306,6 +323,75 @@ test "sol_v030_02_live_libs_ramdisk_proofs_33_default_and_63_machine_int_positiv
     !vmi_out.contains("\"proved_goal_count\":63") {
     cleanup()
     fail("ramdisk machine-int verify failed: rc=" + vmi_rc.to_string() + " out=" + vmi_out)
+  }
+
+  // 3. Cut-receipt negative control (Fable's exact `cut33.json`): drop 30 of the 31
+  //    split leaves of `supersede_chain_path_strict'vc` and adjust summary.valid=33 -> REJECTED!
+  let cut_goals : Array[@receipts.GoalVerdictRecord] = []
+  for g in mi_rec.goals {
+    if !g.goal_id.has_prefix("supersede_chain_path_strict") ||
+      g.goal_id == "supersede_chain_path_strict'vc.0.0" {
+      cut_goals.push(g)
+    }
+  }
+  assert_eq(cut_goals.length(), 33)
+  let cut33_rec : @receipts.ProofReceipt = {
+    ..mi_rec,
+    summary: { valid: 33, failed: 0 },
+    goals: cut_goals,
+  }
+  let cut33_path = tmp + "/cut33.json"
+  ignore(
+    write_text_checked(
+      cut33_path,
+      pr_receipt_to_json({
+        receipt: cut33_rec,
+        prove_exit_code: 0,
+        raw_log: "",
+      }),
+    ),
+  )
+  let (cut_rc, cut_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", cut33_path, "--policy",
+    mi_pol_path,
+  ])
+  if cut_rc == 0 || !cut_out.contains("\"MissingExpectedGoalId\"") {
+    cleanup()
+    fail("expected cut33.json rejected with MissingExpectedGoalId, got rc=" + cut_rc.to_string() + " out=" + cut_out)
+  }
+
+  // 4. Padded-receipt negative control (Fable's exact `extra.json`): append `bogus'vc`
+  //    and adjust summary.valid=64 -> REJECTED with UnexpectedGoalInReceipt!
+  let extra_goals = mi_rec.goals.copy()
+  extra_goals.push({
+    ..mi_rec.goals[0],
+    symbol: "bogus",
+    goal_id: "bogus'vc",
+  })
+  assert_eq(extra_goals.length(), 64)
+  let extra_rec : @receipts.ProofReceipt = {
+    ..mi_rec,
+    summary: { valid: 64, failed: 0 },
+    goals: extra_goals,
+  }
+  let extra_path = tmp + "/extra.json"
+  ignore(
+    write_text_checked(
+      extra_path,
+      pr_receipt_to_json({
+        receipt: extra_rec,
+        prove_exit_code: 0,
+        raw_log: "",
+      }),
+    ),
+  )
+  let (extra_rc, extra_out) = exec_mars_inproc([
+    "mars1", "verify-proof-receipt", "--receipt", extra_path, "--policy",
+    mi_pol_path,
+  ])
+  if extra_rc == 0 || !extra_out.contains("\"UnexpectedGoalInReceipt\"") {
+    cleanup()
+    fail("expected extra.json rejected with UnexpectedGoalInReceipt, got rc=" + extra_rc.to_string() + " out=" + extra_out)
   }
 
   cleanup()
@@ -559,5 +645,104 @@ test "rb30_live_overflow_probe_emits_3_leaf_goals_and_retains_timeout" {
     cleanup()
     fail("expected verify-proof-receipt to reject and retain timeout, got rc=" + v_rc.to_string() + " out=" + v_out)
   }
+  cleanup()
+}
+
+///|
+test "rb30_session_parser_obsolete_proof_truncated_xml_and_nonempty_target_dir_refused" {
+  // 1. Session XML parser MUST skip `<proof obsolete="true">` and NEVER yield Proved
+  let obs_xml =
+    #|<?xml version="1.0" encoding="UTF-8"?>
+    #|<why3session shape_version="6">
+    #|<prover id="0" name="Z3" version="5.3.3" timelimit="0.2" steplimit="0" memlimit="1000"/>
+    #|<file format="whyml">
+    #|<path name=".."/><path name=".."/><path name="pkg_obs.mlw"/>
+    #|<theory name="Pkg_obs">
+    #| <goal name="clamp_nonneg&#39;vc" expl="VC for clamp_nonneg">
+    #| <proof prover="0" obsolete="true"><result status="valid" time="0.005" steps="100"/></proof>
+    #| </goal>
+    #|</theory>
+    #|</file>
+    #|</why3session>
+  let parsed_obs = match pr_parse_why3_session_xml(obs_xml) {
+    Ok(p) => p
+    Err(e) => fail("unexpected parse error on single-file obsolete xml: " + e)
+  }
+  assert_eq(parsed_obs.skipped_obsolete_proofs, 1)
+  assert_eq(parsed_obs.leaves.length(), 1)
+  assert_eq(parsed_obs.leaves[0].goal_id, "clamp_nonneg'vc")
+  assert_eq(parsed_obs.leaves[0].verdict, @receipts.Unknown)
+  assert_eq(parsed_obs.session_mlw_rel_path, "../../pkg_obs.mlw")
+
+  // 2. Truncated XML (missing </why3session> / unclosed <goal>) MUST return Err
+  let trunc_xml =
+    #|<?xml version="1.0" encoding="UTF-8"?>
+    #|<why3session shape_version="6">
+    #|<file format="whyml"><path name="pkg_obs.mlw"/>
+    #| <goal name="clamp_nonneg&#39;vc">
+    #| <proof prover="0"><result status="valid"/></proof>
+  match pr_parse_why3_session_xml(trunc_xml) {
+    Ok(_) => fail("expected truncated XML to fail parsing")
+    Err(_) => ()
+  }
+
+  // 3. Stale multi-<file> session XML MUST return Err
+  let multi_file_xml =
+    #|<?xml version="1.0" encoding="UTF-8"?>
+    #|<why3session shape_version="6">
+    #|<file format="whyml"><path name="pkg_obs.mlw"/><theory name="T"><goal name="f&#39;vc"><proof prover="0"><result status="valid"/></proof></goal></theory></file>
+    #|<file format="whyml"><path name="pkg_obs.mlw"/><theory name="T"><goal name="f&#39;vc"><proof prover="0" obsolete="true"><result status="valid"/></proof></goal></theory></file>
+    #|</why3session>
+  match pr_parse_why3_session_xml(multi_file_xml) {
+    Ok(_) => fail("expected multi-<file> stale session XML to fail parsing")
+    Err(_) => ()
+  }
+
+  // 4. Live non-empty `--target-dir` MUST be refused with exit code 1 (`TargetDirNotEmpty`)
+  let tmp = match host_mkdtemp("mars-rb30-tdir-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+  let pkg_dir = tmp + "/pkg"
+  let tdir = tmp + "/target"
+  ignore(host_mkdir_p(pkg_dir))
+  ignore(host_mkdir_p(tdir))
+  ignore(
+    write_text_checked(
+      pkg_dir + "/moon.mod",
+      "name = \"probe/tdir_hygiene\"\nversion = \"0.1.0\"\n",
+    ),
+  )
+  ignore(write_text_checked(pkg_dir + "/moon.pkg", "proof_enabled = true\n"))
+  ignore(
+    write_text_checked(
+      pkg_dir + "/p.mbt",
+      "pub fn clamp_nonneg(x : Int64) -> Int64 where {\n  proof_ensure: res => res >= 0L,\n} {\n  if x < 0L { 0L } else { x }\n}\n",
+    ),
+  )
+
+  // First run against empty `tdir` succeeds
+  let (r1, out1) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "machine-int",
+    "--target-dir", tdir, "--output", tmp + "/a.json",
+  ])
+  if r1 != 0 {
+    cleanup()
+    fail("expected first prove-receipt on empty target-dir to pass, got rc=" + r1.to_string() + " out=" + out1)
+  }
+
+  // Second run reusing now-non-empty `tdir` MUST fail with exit 1 (`TargetDirNotEmpty`)
+  let (r2, out2) = exec_mars_inproc([
+    "mars1", "prove-receipt", "--package", pkg_dir, "--prelude", "machine-int",
+    "--target-dir", tdir, "--output", tmp + "/b.json",
+  ])
+  if r2 != 1 || !out2.contains("TargetDirNotEmpty") {
+    cleanup()
+    fail("expected reused non-empty target-dir refused with rc=1 TargetDirNotEmpty, got rc=" + r2.to_string() + " out=" + out2)
+  }
+
   cleanup()
 }

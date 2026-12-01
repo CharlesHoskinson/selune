@@ -1,6 +1,6 @@
 // Blackbox acceptance & adversarial negative-control tests exercising ONLY the
 // public API surface of hoskinson/agentic_crypto_custody@0.3.0.
-// Covers SCR-001, SCR-008, SCR-015, SCR-022, SCR-035, RB-17 (Probes B/C/D/HMAC),
+// Covers SCR-001, SCR-008, SCR-015, SCR-022, SCR-035, RB-17 (Probes B/C/D/CF/HMAC),
 // RB-18, and restored StaleKeyHandle / ConfirmResolved negative tests.
 
 ///|
@@ -62,7 +62,6 @@ fn contains_substring(haystack : String, needle : String) -> Bool {
 }
 
 ///|
-/// Custom blackbox DurableJournalSink that fails on a specific 1-based persist call.
 struct FailingTestSink {
   mut high_water : UInt64
   mut latest : Bytes?
@@ -112,8 +111,6 @@ impl @agentic_crypto_custody.DurableJournalSink for FailingTestSink with latest_
 }
 
 ///|
-/// Adversarial no-op sink (Fable Round-2 Probe B): accepts writes returning Ok(())
-/// while storing nothing and returning 0 / None.
 struct NoOpSink {
   mut calls : Int
 }
@@ -146,7 +143,6 @@ impl @agentic_crypto_custody.DurableJournalSink for NoOpSink with latest_snapsho
 }
 
 ///|
-/// Permissive sink that never rejects sequence rollbacks itself (tests provider-side Probe D guard).
 struct PermissiveSink {
   mut high_water : UInt64
   mut latest : Bytes?
@@ -180,7 +176,7 @@ impl @agentic_crypto_custody.DurableJournalSink for PermissiveSink with latest_s
 
 ///|
 test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch failure, suppresses output on post-outcome failure, and ConfirmResolved reconciles cleanly" {
-  // (a1) Sink fails on call #2 (pre-dispatch record_pending flush right after create_key's call #1)
+  let j_seed = test_seed(b'\xE1')
   let sink_pre : FailingTestSink = {
     high_water: 0UL,
     latest: None,
@@ -188,7 +184,10 @@ test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch f
     fail_on_call: 2,
   }
   let prov_pre = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-sink-pre", "signer-sink-pre", sink_pre,
+    "prov-sink-pre",
+    "signer-sink-pre",
+    sink_pre,
+    auth_seed=Some(j_seed),
   )
   let h_pre = prov_pre.create_key(
     make_policy("seal-key", @crypto_types.ChaCha20Poly1305, [
@@ -238,8 +237,6 @@ test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch f
   assert_eq(sink_pre.calls, 2)
   assert_true(prov_pre.lookup_journal_request("req-pre-sink-fail") is None)
 
-  // (a2) Sink succeeds on call #2 (pre-dispatch) and fails on call #3 (post-outcome):
-  //      output MUST NOT be emitted, entry MUST stay Unresolved, and ConfirmResolved reconciles it!
   let sink_post : FailingTestSink = {
     high_water: 0UL,
     latest: None,
@@ -247,7 +244,10 @@ test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch f
     fail_on_call: 3,
   }
   let prov_post = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-sink-post", "signer-sink-post", sink_post,
+    "prov-sink-post",
+    "signer-sink-post",
+    sink_post,
+    auth_seed=Some(j_seed),
   )
   let sched_post = @agentic_crypto_custody.IsolatedCapacityScheduler::new(
     1, 2, 1, 2,
@@ -287,7 +287,6 @@ test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch f
   assert_eq(prov_post.unresolved_count(), 1)
   assert_eq(sched_post.metrics().secret_held_unresolved, 1)
 
-  // Restored negative-regression test: ConfirmResolved reconciliation resolves entry & frees slot!
   sink_post.fail_on_call = 0
   let confirmed_digest = @agentic_crypto_custody.compute_operation_intent_digest(
     @crypto_types.Seal,
@@ -313,11 +312,11 @@ test "RB-17: fail-closed DurableJournalSink prevents execution on pre-dispatch f
 }
 
 ///|
-test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>=4, provider re-init on used sink, hand-edited header seq, and wrong auth_seed" {
+test "RB-17 Round-2 & Round-3 Probes B, C, D, CF & keyed HMAC: rejects no-op sink, fork seq 8>=4, provider re-init, unseeded import, forged descendant at hw+1, hand-edited header, and wrong auth_seed" {
   let auth_seed = test_seed(b'\xB1')
   let wrong_seed = test_seed(b'\xB2')
 
-  // PROBE B: no-op sink returning Ok(()) without storing anchor is rejected by read-back verification!
+  // PROBE B: no-op sink returning Ok(()) without storing anchor is rejected by read-back verification
   let noop : NoOpSink = { calls: 0 }
   let prov_noop = @agentic_crypto_custody.KeyProvider::new_software(
     "prov-noop",
@@ -341,9 +340,7 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   assert_true(noop_create_denied)
   assert_eq(noop.calls, 1)
 
-  // PROBE C (EXACT Fable Round-2 reproduction):
-  //   sink1 hw=4 after sealing m1 under N; fork imports s0 on fresh sink & advances to seq 8;
-  //   importing fork snapshot into sink1 MUST FAIL CLOSED (missing anchor ancestor)!
+  // PROBE C: fork from s0 advanced to seq 8 >= 4 MUST fail closed on anchor ancestor check
   let sink1 = @agentic_crypto_custody.MemoryJournalSink::new()
   let prov = @agentic_crypto_custody.KeyProvider::new_software(
     "prov-f",
@@ -389,7 +386,6 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   )
   let hw_sink1 = sink1.high_water_sequence()
 
-  // Advance fork from s0 on an isolated sink past hw_sink1 (seq 8 >= 4)
   let fork_sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let fork = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
     "prov-f",
@@ -454,7 +450,6 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   assert_true(fork.journal_sequence_u64() > hw_sink1)
   let fork_snap = fork.export_journal_snapshot()
 
-  // Importing fork_snap into sink1 MUST BE REJECTED despite fork.seq > sink1.hw!
   let mut fork_rejected = false
   try {
     let _ = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
@@ -470,10 +465,13 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   }
   assert_true(fork_rejected)
 
-  // PROBE D (provider-side check even on a permissive sink that never rejects rollbacks itself):
+  // PROBE D: provider-side check refuses new_software on already-initialized PermissiveSink
   let perm : PermissiveSink = { high_water: 0UL, latest: None }
   let p_perm = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-d", "s-d", perm,
+    "prov-d",
+    "s-d",
+    perm,
+    auth_seed=Some(auth_seed),
   )
   let _ = p_perm.create_key(
     make_policy("k-d", @crypto_types.Ed25519Pure, [@crypto_types.Sign]),
@@ -482,7 +480,10 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   let mut provider_reinit_rejected = false
   try {
     let _ = @agentic_crypto_custody.KeyProvider::new_software(
-      "prov-d", "s-d", perm,
+      "prov-d",
+      "s-d",
+      perm,
+      auth_seed=Some(auth_seed),
     )
   } catch {
     err =>
@@ -491,10 +492,62 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   }
   assert_true(provider_reinit_rejected)
 
-  // Keyed HMAC authentication:
-  // (1) Hand-editing header sequence number (e.g., bumping |1| to |99|) MUST fail HMAC verification!
+  // PROBE CF (Round-3 Blocker #3):
+  // (1) import_journal_snapshot with auth_seed=None ALWAYS fails closed with missing_journal_auth_seed!
+  let mut unseeded_import_rejected = false
+  try {
+    let _ = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
+      "prov-f",
+      "s",
+      SoftwareSimulated,
+      sink1.latest_snapshot().unwrap(),
+      sink1,
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      unseeded_import_rejected = code == @crypto_types.ForbiddenCapability &&
+        reason == "missing_journal_auth_seed"
+    _ => ()
+  }
+  assert_true(unseeded_import_rejected)
+
+  // (2) Hand-editing s0 into a forged descendant at hw+1 chaining sink1's anchor digest MUST fail HMAC!
+  let anchor1 = match sink1.read_anchor() {
+    Ok(Some(a)) => a
+    _ => abort("expected sink1 anchor")
+  }
   let s0_text = @utf8.decode(s0)
   let lineage = prov.journal_lineage_id()
+  let next_seq = (anchor1.high_water_seq + 1UL).to_string()
+  let forged_desc_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
+    lineage +
+    "|" +
+    next_seq +
+    "|" +
+    anchor1.last_snapshot_digest.to_hex() +
+    "|0|0|0|1|1\nCHAIN|" +
+    anchor1.high_water_seq.to_string() +
+    "|" +
+    anchor1.last_snapshot_digest.to_hex() +
+    "\nHMAC|0000000000000000000000000000000000000000000000000000000000000000\nEND_SELUNE_CUSTODY_JOURNAL_V3|1|" +
+    next_seq +
+    "\n"
+  let mut forged_desc_rejected = false
+  try {
+    let _ = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
+      "prov-f",
+      "s",
+      SoftwareSimulated,
+      @utf8.encode(forged_desc_body),
+      sink1,
+      auth_seed=Some(auth_seed),
+    )
+  } catch {
+    err => forged_desc_rejected = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(forged_desc_rejected)
+
+  // (3) Hand-editing header sequence number (|1| -> |99|) MUST fail HMAC verification!
   let edited_s0 = s0_text
     .replace(old=lineage + "|1|", new=lineage + "|99|")
     .replace(
@@ -516,7 +569,7 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
   }
   assert_true(hand_edit_rejected)
 
-  // (2) Importing legitimate snapshot with wrong auth_seed MUST fail HMAC verification!
+  // (4) Importing legitimate snapshot with wrong auth_seed MUST fail HMAC verification!
   let mut wrong_key_rejected = false
   try {
     let _ = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
@@ -535,9 +588,13 @@ test "RB-17 Round-2 Probes B, C, D & keyed HMAC: rejects no-op sink, fork seq 8>
 
 ///|
 test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-water mark, and mixed-case nonces collide" {
+  let j_seed = test_seed(b'\xE2')
   let sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let prov = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-rb17", "signer-rb17", sink,
+    "prov-rb17",
+    "signer-rb17",
+    sink,
+    auth_seed=Some(j_seed),
   )
   let auth = @agentic_crypto_custody.ProviderImportAuthority::issue(
     "prov-rb17", "vault-rb17",
@@ -594,6 +651,7 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
       SoftwareSimulated,
       old_snap_bytes,
       sink,
+      auth_seed=Some(j_seed),
     )
   } catch {
     err => rollback_rejected = err.error_code() == @crypto_types.StaleTicket
@@ -675,6 +733,7 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
       SoftwareSimulated,
       @utf8.encode(truncated_header_key),
       fresh_sink,
+      auth_seed=Some(j_seed),
     )
   } catch {
     err =>
@@ -695,6 +754,7 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
       SoftwareSimulated,
       @utf8.encode(without_end.to_string()),
       fresh_sink,
+      auth_seed=Some(j_seed),
     )
   } catch {
     err => no_end_rejected = err.error_code() == @crypto_types.InvalidEncoding
@@ -710,6 +770,7 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
       SoftwareSimulated,
       @utf8.encode(corrupted_text),
       fresh_sink,
+      auth_seed=Some(j_seed),
     )
   } catch {
     err => checksum_rejected = err.error_code() == @crypto_types.InvalidProof
@@ -723,6 +784,7 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
     SoftwareSimulated,
     latest_bytes,
     sink,
+    auth_seed=Some(j_seed),
   )
   let h_restored = restored.import_key_material(
     auth,
@@ -759,9 +821,13 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
 
 ///|
 test "RB-18: canonical intent_digest binding rejects payload swap, weak seeds rejected, and simulated token backend is honest" {
+  let j_seed = test_seed(b'\xE3')
   let sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let prov = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-rb18", "signer-rb18", sink,
+    "prov-rb18",
+    "signer-rb18",
+    sink,
+    auth_seed=Some(j_seed),
   )
 
   let pol = make_policy("pay-key", @crypto_types.Ed25519Pure, [
@@ -895,7 +961,11 @@ test "RB-18: canonical intent_digest binding rejects payload swap, weak seeds re
   )
   let tok_sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let sim_tok = @agentic_crypto_custody.KeyProvider::new_simulated_token(
-    "sim-tok-1", "signer-sim-1", tok_profile, tok_sink,
+    "sim-tok-1",
+    "signer-sim-1",
+    tok_profile,
+    tok_sink,
+    auth_seed=Some(j_seed),
   )
   let trust = sim_tok.trust_profile()
   assert_false(trust.is_hardware_backed)
@@ -930,13 +1000,20 @@ test "RB-18: canonical intent_digest binding rejects payload swap, weak seeds re
 
 ///|
 test "SCR-001: opaque KeyHandle isolation, distinct provider import path, and zero secret leakage" {
+  let j_seed = test_seed(b'\xE4')
   let sink_a = @agentic_crypto_custody.MemoryJournalSink::new()
   let sink_b = @agentic_crypto_custody.MemoryJournalSink::new()
   let prov_a = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-alpha", "signer-a", sink_a,
+    "prov-alpha",
+    "signer-a",
+    sink_a,
+    auth_seed=Some(j_seed),
   )
   let prov_b = @agentic_crypto_custody.KeyProvider::new_software(
-    "prov-beta", "signer-b", sink_b,
+    "prov-beta",
+    "signer-b",
+    sink_b,
+    auth_seed=Some(j_seed),
   )
 
   let secret_sentinel = "SECRET_CANARY_9f4b2c8e_NEVER_LEAK"
@@ -1042,6 +1119,7 @@ test "SCR-001: opaque KeyHandle isolation, distinct provider import path, and ze
 
 ///|
 test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, rotation, stale epoch request check, revocation, and duplicate provider conflict" {
+  let j_seed = test_seed(b'\xE5')
   let mut bad_tok_rejected = false
   try {
     let _ = @agentic_crypto_custody.KeyProvider::new_simulated_token(
@@ -1056,6 +1134,7 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
         cka_token: true,
       },
       @agentic_crypto_custody.MemoryJournalSink::new(),
+      auth_seed=Some(j_seed),
     )
   } catch {
     err => bad_tok_rejected = err.error_code() == @crypto_types.ExportForbidden
@@ -1087,7 +1166,11 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
 
   let tok_sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let tok = @agentic_crypto_custody.KeyProvider::new_simulated_token(
-    "sim-primary", "signer-sim", tok_prof, tok_sink,
+    "sim-primary",
+    "signer-sim",
+    tok_prof,
+    tok_sink,
+    auth_seed=Some(j_seed),
   )
   let tok_pol = make_policy(
     "sim-eddsa-1",
@@ -1242,7 +1325,6 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
   }
   assert_true(stale_h1_denied)
 
-  // Restored negative-regression test: request carrying stale epoch 1 against epoch 2 handle k2 MUST fail with StaleKeyHandle!
   let mut stale_req_epoch_denied = false
   try {
     let _ = tok.execute_operation(
@@ -1310,6 +1392,7 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
     SimulatedTokenBackend(tok_prof),
     tok_sink.latest_snapshot().unwrap(),
     tok_sink,
+    auth_seed=Some(j_seed),
   )
   restarted.token_login(true)
   let mut recreate_revoked_denied = false
@@ -1325,6 +1408,7 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
     "sw-cap",
     "s-cap",
     @agentic_crypto_custody.MemoryJournalSink::new(),
+    auth_seed=Some(j_seed),
   )
   let fido_key = sw.create_key(
     make_policy(
@@ -1386,6 +1470,7 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
 
 ///|
 test "SCR-035: public-queue saturation isolation, co-location gate, and restored signer clone rejection" {
+  let j_seed = test_seed(b'\xE6')
   let mut no_leak_denied = false
   try {
     @agentic_crypto_custody.admit_colocation({
@@ -1441,7 +1526,10 @@ test "SCR-035: public-queue saturation isolation, co-location gate, and restored
   )
   let primary_sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let primary = @agentic_crypto_custody.KeyProvider::new_software(
-    "frost-prov", "signer-instance-primary", primary_sink,
+    "frost-prov",
+    "signer-instance-primary",
+    primary_sink,
+    auth_seed=Some(j_seed),
   )
   let auth = @agentic_crypto_custody.ProviderImportAuthority::issue(
     "frost-prov", "dkg-ceremony",
@@ -1507,6 +1595,7 @@ test "SCR-035: public-queue saturation isolation, co-location gate, and restored
     "frost-prov",
     "signer-instance-clone-a",
     @agentic_crypto_custody.MemoryJournalSink::new(),
+    auth_seed=Some(j_seed),
   )
   let clone_a_h = clone_a.import_key_material(
     auth,
@@ -1546,6 +1635,7 @@ test "SCR-035: public-queue saturation isolation, co-location gate, and restored
     SoftwareSimulated,
     pre_op_snapshot,
     @agentic_crypto_custody.MemoryJournalSink::new(),
+    auth_seed=Some(j_seed),
   )
   let clone_b_h = clone_b.import_key_material(
     auth,
@@ -1582,9 +1672,13 @@ test "SCR-035: public-queue saturation isolation, co-location gate, and restored
 
 ///|
 test "SCR-008: cross-target deterministic custody digest and keyed V3 journal round-trip parity" {
+  let j_seed = test_seed(b'\xE7')
   let sink = @agentic_crypto_custody.MemoryJournalSink::new()
   let prov = @agentic_crypto_custody.KeyProvider::new_software(
-    "parity-prov", "parity-signer", sink,
+    "parity-prov",
+    "parity-signer",
+    sink,
+    auth_seed=Some(j_seed),
   )
   let h = prov.create_key(
     make_policy("parity-key", @crypto_types.Ed25519Pure, [
@@ -1638,7 +1732,8 @@ test "SCR-008: cross-target deterministic custody digest and keyed V3 journal ro
     SoftwareSimulated,
     snap1,
     sink,
+    auth_seed=Some(j_seed),
   )
   assert_eq(prov2.export_journal_snapshot(), snap1)
-  assert_eq(prov2.current_anchor(), sink.read_anchor())
+  assert_eq(prov2.current_anchor(), sink.read_anchor().unwrap())
 }

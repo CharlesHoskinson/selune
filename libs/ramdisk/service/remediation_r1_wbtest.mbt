@@ -4662,3 +4662,378 @@ test "R3 Probe P3 Int64 quota overflow regression & RB-12 publish-guard survivor
   f.svc.close()
   cleanup_test_files(f.db_path, f.hw_path)
 }
+
+// ============================================================================
+// Test 23: R4 RB-01 Blocker #4 — Multi-Handle Concurrent CLI Witness Refresh
+// vs Real Witness / Clock / Instance / Deletion Rollback Fail-Closed
+// ============================================================================
+
+///|
+test "R4 RB-01: concurrent CLI enroll/witness advance keeps running daemon healthy while real rollbacks fail closed" {
+  let f = build_verified_r3_fixture("r4_rb01_daemon_witness_refresh")
+  let t0 = f.now_s
+  let pfm_target : ConcreteTarget = {
+    tenant: "pfm",
+    workspace: Some("pfm"),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+  // Snapshot initial witness bytes from t0 (used later to simulate a real backward witness restore!)
+  let old_witness_bytes = fs_read_file(f.hw_path, 65_536).unwrap()
+
+  // 1. Daemon (`f.svc`) serves a signed `context:recall` cleanly at t0
+  let lease0 = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r4-d0",
+    "deliv-r4-0",
+    sha256_hex("pkt-r4-0"),
+    b'\x90',
+    t0,
+    f.now_mono,
+  ).unwrap()
+  let lease0_b = hex_to_bytes(lease0.lease_id_hex).unwrap()
+  assert_false(f.svc.rollback_detected)
+
+  // 2. While `f.svc` (daemon) stays OPEN, a separate CLI process (`svc_cli`) opens the SAME
+  //    state directory at `t0 + 10L` (advancing SQLite + on-disk witness to `t0 + 10L`)
+  //    AND enrolls a brand-new verified session leaf (`cli_leaf`) via `enroll_verified_cert_chain`!
+  let svc_cli = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    t0 + 10L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  let cli_kp = ed25519_keypair_from_seed(make_test_seed(610)).unwrap()
+  let cli_sid = make_fixed_bytes(16, b'\xd1')
+  let (cli_der, _) = r1_build_x509_cert(
+    b'\x41',
+    cli_sid,
+    f.pfm_ca_parsed.subject_cn,
+    f.pfm_ca_parsed.ski,
+    cli_kp.public_key,
+    f.pfm_ca_kp.seed,
+    t0 - 60L,
+    t0 + 600L,
+    {
+      role: @pki.PkiRole::Session,
+      instance_id: f.instance_id,
+      tenant: Some("pfm"),
+      namespace_str: Some("tenant:pfm/pfm"),
+      session_id: Some(cli_sid),
+      quotas: r1_default_quotas(),
+      rules: [
+        {
+          tenant: Some("pfm"),
+          workspace: Some("pfm"),
+          kind: @pki.ResourceKind::Workspace,
+          resource_id: None,
+          mask: @pki.PKI_CAP_CONTEXT_RECALL | @pki.PKI_CAP_KG_QUERY,
+        },
+      ],
+    },
+    [],
+  )
+  let cli_cert = svc_cli
+    .enroll_verified_cert_chain(
+      [cli_der, f.pfm_ca_der, f.master_der],
+      f.vctx,
+      f.peer,
+      "launch-cli-live-enroll",
+      t0 + 10L,
+    )
+    .unwrap()
+  // Also advance epochs via a legitimate local revocation of an evil session on `svc_cli`!
+  assert_true(
+    svc_cli.commit_local_revocation(
+      f.evil_ca_cert.cert_sha256_hex,
+      REVOKE_KIND_SESSION,
+      hex_to_bytes(f.evil_sess_cert.session_id_hex).unwrap(),
+      1,
+      None,
+      t0 + 10L,
+    )
+    is Ok(_),
+  )
+  svc_cli.close()
+
+  // 3. Running daemon (`f.svc`, still holding stale `t0` in memory!) serves signed requests at `t0 + 11L`:
+  //    MUST advance cached high-water + epochs cleanly WITHOUT latching `rollback_detected`!
+  let lease1 = r3_issue_signed_lease(
+    f.svc,
+    f.instance_id,
+    f.peer,
+    f.codex_cert,
+    f.codex_kp.seed,
+    "pfm",
+    "pfm",
+    "conn-r4-d1",
+    "deliv-r4-1",
+    sha256_hex("pkt-r4-1"),
+    b'\x91',
+    t0 + 11L,
+    f.now_mono + 11_000L,
+  ).unwrap()
+  assert_false(f.svc.rollback_detected)
+  assert_true(f.svc.high_water_utc_s >= t0 + 10L)
+  assert_true(f.svc.high_water.high_water_utc_s >= t0 + 10L)
+  assert_true(f.svc.revocation_epoch >= 1L)
+  assert_true(f.svc.control_epoch >= 1L)
+  let lease1_b = hex_to_bytes(lease1.lease_id_hex).unwrap()
+
+  // Running daemon ALSO immediately serves the newly CLI-enrolled session leaf!
+  assert_true(
+    r3_issue_signed_lease(
+      f.svc,
+      f.instance_id,
+      f.peer,
+      cli_cert,
+      cli_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-cli-leaf",
+      "deliv-r4-cli",
+      sha256_hex("pkt-r4-cli"),
+      b'\x92',
+      t0 + 11L,
+      f.now_mono + 11_000L,
+    )
+    is Ok(_),
+  )
+
+  // Running daemon executes a mutating `flush:write` at `t0 + 12L` and advances witness monotonically!
+  let flush_args = make_canonical_args("r4-daemon-flush-ok")
+  let ch_f = issue_conn_challenge(
+    f.svc,
+    f.peer,
+    "conn-r4-w",
+    WIRE_PROFILE_NATIVE_V2,
+    t0 + 12L,
+    f.now_mono + 12_000L,
+  )
+  let env_f = sign_req(
+    {
+      instance_id: f.instance_id,
+      cert_der_sha256: f.codex_cert_bytes,
+      session_id: f.codex_session_id,
+      connection_challenge: ch_f,
+      request_id: make_fixed_bytes(16, b'\x93'),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: pfm_target,
+      args_sha256: sha256_bytes(flush_args),
+      expires_utc_s: t0 + 42L,
+      lease_id: Some(lease1_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    f.codex_kp.seed,
+  )
+  assert_true(
+    f.svc.execute_request({
+      connection_id: "conn-r4-w",
+      peer: f.peer,
+      profile_id: WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: env_f,
+      args_cbor: flush_args,
+      approval_envelope: None,
+      now_utc_s: t0 + 12L,
+      now_mono_ms: f.now_mono + 12_000L,
+      requested_bytes: 16L,
+      requested_inodes: 1L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: WriteBoundaryFault::NoFault,
+    })
+    is Ok(Executed(_, _, 2L)),
+  )
+  let _ = lease0_b
+  assert_false(f.svc.rollback_detected)
+
+  // 4A. Real clock rollback (`now_s < disk_hw`): peer CLI advances witness to `t0 + 30L`;
+  //     running daemon called with `now_s = t0 + 25L` (< `t0 + 30L`) MUST fail closed
+  //     with `CLOCK_ROLLBACK_DETECTED` and permanently latch `rollback_detected`!
+  let svc_cli2 = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    t0 + 30L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  svc_cli2.close()
+  match
+    r3_issue_signed_lease(
+      f.svc,
+      f.instance_id,
+      f.peer,
+      f.codex_cert,
+      f.codex_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-clk-rb",
+      "deliv-r4-clk",
+      sha256_hex("pkt-r4-clk"),
+      b'\x94',
+      t0 + 25L, // < disk_hw (t0 + 30L)!
+      f.now_mono + 25_000L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 1)
+      assert_eq(d.error_code, "CLOCK_ROLLBACK_DETECTED")
+    }
+    Ok(_) => abort("real clock rollback (now_s < disk_hw) MUST fail closed")
+  }
+  assert_true(f.svc.rollback_detected)
+  // Subsequent request even at `t0 + 35L` stays latched (`HIGH_WATER_ROLLBACK_DETECTED`)!
+  match
+    r3_issue_signed_lease(
+      f.svc,
+      f.instance_id,
+      f.peer,
+      f.codex_cert,
+      f.codex_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-latched",
+      "deliv-r4-lat",
+      sha256_hex("pkt-r4-lat"),
+      b'\x95',
+      t0 + 35L,
+      f.now_mono + 35_000L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 1)
+      assert_eq(d.error_code, "HIGH_WATER_ROLLBACK_DETECTED")
+    }
+    Ok(_) => abort("latched rollback_detected MUST stay failed closed")
+  }
+  f.svc.close()
+
+  // 4B. Real backward witness file rollback (`disk_hw < cached`):
+  //     Open fresh daemon at `t0 + 30L`, then overwrite `hw_path` on disk with `t0` snapshot -> DENIED!
+  let svc_d_back = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    t0 + 30L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  let cur_witness_bytes = fs_read_file(f.hw_path, 65_536).unwrap()
+  assert_true(fs_atomic_write(f.hw_path, old_witness_bytes, 0o600) is Ok(_))
+  match
+    r3_issue_signed_lease(
+      svc_d_back,
+      f.instance_id,
+      f.peer,
+      f.codex_cert,
+      f.codex_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-back",
+      "deliv-r4-back",
+      sha256_hex("pkt-r4-back"),
+      b'\x96',
+      t0 + 31L,
+      f.now_mono + 31_000L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 1)
+      assert_eq(d.error_code, "HIGH_WATER_ROLLBACK_DETECTED")
+    }
+    Ok(_) => abort("backward on-disk witness restore MUST fail closed")
+  }
+  assert_true(svc_d_back.rollback_detected)
+  svc_d_back.close()
+
+  // Restore valid witness before Sub-case 4C
+  assert_true(fs_atomic_write(f.hw_path, cur_witness_bytes, 0o600) is Ok(_))
+
+  // 4C. Wrong `instance_id` witness file replaced while daemon is running -> DENIED (`HIGH_WATER_INSTANCE_MISMATCH`)!
+  let svc_d_inst = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    t0 + 30L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  let wrong_hw = ProtectedHighWater::new(make_fixed_bytes(16, b'\xee'), t0 + 30L)
+  assert_true(save_protected_high_water(f.hw_path, wrong_hw) is Ok(_))
+  match
+    r3_issue_signed_lease(
+      svc_d_inst,
+      f.instance_id,
+      f.peer,
+      f.codex_cert,
+      f.codex_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-inst",
+      "deliv-r4-inst",
+      sha256_hex("pkt-r4-inst"),
+      b'\x97',
+      t0 + 32L,
+      f.now_mono + 32_000L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 1)
+      assert_eq(d.error_code, "HIGH_WATER_INSTANCE_MISMATCH")
+    }
+    Ok(_) => abort("wrong-instance witness MUST fail closed")
+  }
+  assert_true(svc_d_inst.rollback_detected)
+  svc_d_inst.close()
+
+  // Restore valid witness before Sub-case 4D
+  assert_true(fs_atomic_write(f.hw_path, cur_witness_bytes, 0o600) is Ok(_))
+
+  // 4D. Deleted witness file while daemon is running -> DENIED (`HIGH_WATER_MISSING`) and latched!
+  let svc_d_del = DreamscapeService::open(
+    f.db_path,
+    f.hw_path,
+    f.instance_id,
+    f.boot_id,
+    f.policy_digest,
+    t0 + 30L,
+    DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  fs_unlink(f.hw_path)
+  match
+    r3_issue_signed_lease(
+      svc_d_del,
+      f.instance_id,
+      f.peer,
+      f.codex_cert,
+      f.codex_kp.seed,
+      "pfm",
+      "pfm",
+      "conn-r4-del",
+      "deliv-r4-del",
+      sha256_hex("pkt-r4-del"),
+      b'\x98',
+      t0 + 33L,
+      f.now_mono + 33_000L,
+    ) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 1)
+      assert_eq(d.error_code, "HIGH_WATER_MISSING")
+    }
+    Ok(_) => abort("deleted witness file while daemon runs MUST fail closed")
+  }
+  assert_true(svc_d_del.rollback_detected)
+  svc_d_del.close()
+  cleanup_test_files(f.db_path, f.hw_path)
+}

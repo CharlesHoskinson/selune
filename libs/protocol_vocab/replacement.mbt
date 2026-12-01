@@ -120,8 +120,16 @@ pub fn proof_receipt_digest(rcpt : @ct.ProofReceipt) -> @ct.Digest32 {
     enc.field("g_span", g.source_span)
     enc.field("g_verdict", proof_verdict_label(g.verdict))
     enc.list_field("g_assump", sort_strings(g.assumptions))
+    enc.field("g_contract", g.contract_digest)
   }
   enc.digest()
+}
+
+///|
+/// Canonical 64-hex SHA-256 digest of a `@ct.ProofReceipt` including every embedded
+/// `GoalVerdictRecord.contract_digest` (`SOL-V030-03`).
+pub fn canonical_proof_receipt_digest(rcpt : @ct.ProofReceipt) -> String {
+  proof_receipt_digest(rcpt).to_hex()
 }
 
 ///|
@@ -144,7 +152,9 @@ pub fn compute_goal_contract_digest(
 ///|
 /// Verifier-supplied independent proof verification policy (`SOL-V030-03`, `RB-27`).
 /// Pins prelude, candidate digest, WhyML digest, normalized theorem statement digest,
-/// required goal IDs, and exact `(goal_id, expected_contract_digest)` bindings.
+/// required goal IDs, exact `(goal_id, expected_contract_digest)` bindings verified
+/// exclusively against `ProofReceipt.goals[*].contract_digest`, and optional pinned
+/// `expected_receipt_digest`.
 #derive(Eq, Debug)
 pub(all) struct VerifierProofPolicy {
   required_prelude : @ct.ProofPrelude
@@ -153,12 +163,13 @@ pub(all) struct VerifierProofPolicy {
   expected_statement_digest : String
   expected_goal_ids : Array[String]
   expected_goal_contracts : Array[(String, String)]
+  expected_receipt_digest : String?
 }
 
 ///|
 /// Cryptographic proof evidence bound explicitly to the normalized theorem statement digest,
-/// assumptions, advantage bound, simulator ID, privacy premise, per-goal contract digests,
-/// and a verifiable `@ct.ProofReceipt` (`SOL-V030-03`, `RB-27`).
+/// assumptions, advantage bound, simulator ID, privacy premise, and a verifiable `@ct.ProofReceipt`
+/// whose `goals[*].contract_digest` carries every verified contract digest (`SOL-V030-03`, `RB-27`).
 #derive(Eq, Debug)
 pub(all) struct CryptographicProofEvidence {
   proof_id : String
@@ -167,30 +178,7 @@ pub(all) struct CryptographicProofEvidence {
   bound : AdvantageBound
   simulator_id : String?
   privacy_premise : IdealPrivacyPremise?
-  goal_contracts : Array[(String, String)]
   receipt : @ct.ProofReceipt?
-}
-
-///|
-fn canonical_goal_contracts_list(
-  pairs : Array[(String, String)],
-) -> Array[String] {
-  let keys : Array[String] = []
-  let by_key : Map[String, String] = Map([])
-  for pair in pairs {
-    if !by_key.contains(pair.0) {
-      keys.push(pair.0)
-    }
-    by_key.set(pair.0, pair.1)
-  }
-  let out : Array[String] = []
-  for k in sort_strings(keys) {
-    match by_key.get(k) {
-      Some(v) => out.push(k + "=" + v)
-      None => ()
-    }
-  }
-  out
 }
 
 ///|
@@ -205,22 +193,21 @@ pub fn CryptographicProofEvidence::digest(
   enc.field(
     "simulator_id",
     match self.simulator_id {
-      Some(s) => s
-      None => ""
+      Some(s) => "some:" + s
+      None => "none"
     },
   )
   enc.field(
     "privacy_premise",
     match self.privacy_premise {
-      Some(p) => p.canonical_string()
-      None => ""
+      Some(p) => "some:" + p.canonical_string()
+      None => "none"
     },
   )
-  enc.list_field("goal_contracts", canonical_goal_contracts_list(self.goal_contracts))
   enc.field(
     "receipt_digest",
     match self.receipt {
-      Some(r) => proof_receipt_digest(r).to_hex()
+      Some(r) => canonical_proof_receipt_digest(r)
       None => "none"
     },
   )
@@ -456,19 +443,6 @@ pub(all) enum ReplacementVerdict {
 }
 
 ///|
-fn lookup_contract_pair(
-  pairs : Array[(String, String)],
-  goal_id : String,
-) -> String? {
-  for p in pairs {
-    if p.0 == goal_id {
-      return Some(p.1)
-    }
-  }
-  None
-}
-
-///|
 fn validate_crypto_evidence(
   claim : ReplacementClaim,
   ce : CryptographicProofEvidence,
@@ -595,7 +569,7 @@ fn validate_crypto_evidence(
     )
   }
 
-  // Receipt WhyML provenance & strict goal-set verification
+  // Receipt WhyML provenance & optional verifier-pinned receipt digest check
   if rcpt.whyml_digest != pol.expected_whyml_digest {
     return Some(
       InvalidProofReceipt(
@@ -603,18 +577,20 @@ fn validate_crypto_evidence(
       ),
     )
   }
-  if !rcpt.is_strictly_proved_for_goals(
-      pol.required_prelude,
-      pol.expected_candidate_digest,
-      pol.expected_goal_ids,
-    ) {
-    return Some(
-      InvalidProofReceipt(
-        "ProofReceipt failed strict goal-set verification gate",
-      ),
-    )
+  let live_receipt_digest = canonical_proof_receipt_digest(rcpt)
+  match pol.expected_receipt_digest {
+    Some(exp_rd) =>
+      if !is_valid_sha256_hex(exp_rd) || live_receipt_digest != exp_rd {
+        return Some(
+          InvalidProofReceipt(
+            "ProofReceipt canonical digest does not match verifier-pinned expected_receipt_digest",
+          ),
+        )
+      }
+    None => ()
   }
-  // Explicit defense-in-depth verdict check on EVERY goal record (including extra siblings!)
+
+  // Explicit defense-in-depth verdict check on EVERY goal record (including extra siblings; kills m27-5!)
   for g in rcpt.goals {
     if g.verdict != @ct.ProofGoalVerdict::Proved || !g.assumptions.is_empty() {
       return Some(
@@ -626,38 +602,31 @@ fn validate_crypto_evidence(
     }
   }
 
-  // SOL-V030-03: Exact per-goal contract digest verification against verifier policy & receipt goals
-  let ev_contract_ids = ce.goal_contracts.map(fn(p) { p.0 })
-  if has_duplicate_strings(ev_contract_ids) {
-    return Some(
-      InvalidProofReceipt("duplicate goal_id in cryptographic evidence goal_contracts"),
-    )
-  }
+  // SOL-V030-03: Check per-goal contract digests EXCLUSIVELY from `rcpt.goals[*].contract_digest`
   for req_pair in pol.expected_goal_contracts {
     let (req_gid, expected_cd) = req_pair
-    let mut receipt_goal_ok = false
     for g in rcpt.goals {
-      if g.goal_id == req_gid &&
-        g.verdict == @ct.ProofGoalVerdict::Proved &&
-        g.assumptions.is_empty() {
-        receipt_goal_ok = true
-        break
+      if g.goal_id == req_gid && g.contract_digest != expected_cd {
+        return Some(
+          GoalContractMismatch(req_gid, expected_cd, g.contract_digest),
+        )
       }
     }
-    if !receipt_goal_ok {
-      return Some(
-        InvalidProofReceipt(
-          "expected goal missing or unproved in receipt: " + req_gid,
-        ),
-      )
-    }
-    match lookup_contract_pair(ce.goal_contracts, req_gid) {
-      Some(actual_cd) =>
-        if !is_valid_sha256_hex(actual_cd) || actual_cd != expected_cd {
-          return Some(GoalContractMismatch(req_gid, expected_cd, actual_cd))
-        }
-      None => return Some(GoalContractMismatch(req_gid, expected_cd, "missing"))
-    }
+  }
+
+  // Mandatory strict goal-contract verification directly on `@ct.ProofReceipt`
+  // (checks prelude, candidate, non-empty goals, zero duplicates, exact 1-to-1 goal set,
+  // zero extra goals, Proved verdict, empty assumptions, and embedded g.contract_digest == expected_cd).
+  if !rcpt.is_strictly_proved_for_goal_contracts(
+      pol.required_prelude,
+      pol.expected_candidate_digest,
+      pol.expected_goal_contracts,
+    ) {
+    return Some(
+      InvalidProofReceipt(
+        "ProofReceipt failed strict embedded goal-contract verification gate",
+      ),
+    )
   }
   None
 }

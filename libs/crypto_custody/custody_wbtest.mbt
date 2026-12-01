@@ -107,8 +107,9 @@ impl DurableJournalSink for WbControlledSink with latest_snapshot(self) {
 }
 
 ///|
+#warnings("-result_error_return")
 impl DurableJournalSink for WbControlledSink with read_anchor(self) {
-  self.anchor
+  Ok(self.anchor)
 }
 
 ///|
@@ -116,9 +117,11 @@ fn frame_forged_v3_body(
   body_with_header : String,
   total_entries : Int,
   seq : UInt64,
-) -> Bytes {
-  let key = default_standalone_journal_auth_key()
+  seed : Bytes,
+) -> Bytes raise CustodyError {
+  let key = derive_standalone_journal_auth_key(seed)
   let mac = compute_journal_hmac(key, body_with_header).to_hex()
+  zeroize_fixed(key)
   let full = body_with_header +
     "HMAC|" +
     mac +
@@ -145,7 +148,12 @@ test "whitebox: internal HMAC-SHA256 matches RFC 4231 Case 2 vector bit-for-bit"
 ///|
 test "whitebox: slot secret bytes and import envelope are overwritten with zeros on import, rotate, revoke, and close" {
   let sink = MemoryJournalSink::new()
-  let prov = KeyProvider::new_software("sw-wb", "signer-wb", sink)
+  let prov = KeyProvider::new_software(
+    "sw-wb",
+    "signer-wb",
+    sink,
+    auth_seed=Some(wb_seed(b'\x01')),
+  )
   let auth = ProviderImportAuthority::issue("sw-wb", "ops-import")
   let pol = wb_policy("wb-zero-key", @crypto_types.Ed25519Pure, [
     @crypto_types.Sign,
@@ -199,8 +207,14 @@ test "whitebox: slot secret bytes and import envelope are overwritten with zeros
 
 ///|
 test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed and forged V3 duplicate/chain records are rejected" {
+  let j_seed = wb_seed(b'\x02')
   let sink = MemoryJournalSink::new()
-  let prov = KeyProvider::new_software("sw-nosink", "signer-nosink", sink)
+  let prov = KeyProvider::new_software(
+    "sw-nosink",
+    "signer-nosink",
+    sink,
+    auth_seed=Some(j_seed),
+  )
   let pol = wb_policy("nosink-key", @crypto_types.Ed25519Pure, [
     @crypto_types.Sign,
   ])
@@ -243,7 +257,10 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   assert_eq(prov_no_sink.journal_sequence_u64(), seq_before)
   assert_true(prov_no_sink.lookup_journal_request("req-missing-sink") is None)
 
-  // Forged V3 snapshots with VALID keyed HMAC & counts but DUPLICATE KEY / NONCE / REQ / CHAIN MUST fail!
+  // Standalone CustodyJournal::new_with_seed round-trip + duplicate rejection under valid keyed HMAC
+  let standalone = CustodyJournal::new_with_seed(j_seed)
+  let _ = standalone.export_framed_bytes()
+
   let lineage = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let zero64 = "0000000000000000000000000000000000000000000000000000000000000000"
   let phys = "1111111111111111111111111111111111111111111111111111111111111111"
@@ -261,7 +278,8 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_key_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_v3_body(dup_key_body, 2, 2UL),
+      frame_forged_v3_body(dup_key_body, 2, 2UL, j_seed),
+      j_seed,
     )
   } catch {
     err => dup_key_rejected = err.error_code() == @crypto_types.ConflictDetected
@@ -282,7 +300,8 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_nonce_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_v3_body(dup_nonce_body, 2, 3UL),
+      frame_forged_v3_body(dup_nonce_body, 2, 3UL, j_seed),
+      j_seed,
     )
   } catch {
     err =>
@@ -308,14 +327,14 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut dup_req_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_v3_body(dup_req_body, 2, 4UL),
+      frame_forged_v3_body(dup_req_body, 2, 4UL, j_seed),
+      j_seed,
     )
   } catch {
     err => dup_req_rejected = err.error_code() == @crypto_types.ConflictDetected
   }
   assert_true(dup_req_rejected)
 
-  // Non-monotonic CHAIN record MUST be rejected
   let bad_chain_body = "SELUNE_CUSTODY_JOURNAL_V3|3|" +
     lineage +
     "|5|" +
@@ -329,7 +348,8 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
   let mut bad_chain_rejected = false
   try {
     let _ = CustodyJournal::import_framed_bytes(
-      frame_forged_v3_body(bad_chain_body, 2, 5UL),
+      frame_forged_v3_body(bad_chain_body, 2, 5UL, j_seed),
+      j_seed,
     )
   } catch {
     err =>
@@ -341,6 +361,7 @@ test "whitebox RB-17: missing DurableJournalSink refuses execution fail-closed a
 ///|
 test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists across restart, blocks redispatch & reimport nonce reuse, and enforces recall fencing" {
   let raw_key = @utf8.encode("DURABLE_CUSTODY_KEY_MATERIAL_32B")
+  let j_seed = wb_seed(b'\x03')
   let sim_tok = SimulatedTokenProfile::default_eddsa_sim(0, "sim-restart-tok")
   let sink : WbControlledSink = {
     anchor: None,
@@ -349,7 +370,11 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
     fail_on_call: 3,
   }
   let prov1 = KeyProvider::new_simulated_token(
-    "sim-durable", "signer-node-1", sim_tok, sink,
+    "sim-durable",
+    "signer-node-1",
+    sim_tok,
+    sink,
+    auth_seed=Some(j_seed),
   )
   prov1.token_login(true)
   let sched1 = IsolatedCapacityScheduler::new(2, 4, 2, 2)
@@ -431,6 +456,7 @@ test "whitebox SCR-022 & SCR-035: post-dispatch unresolved outcome persists acro
     SimulatedTokenBackend(sim_tok),
     durable_snapshot,
     sink,
+    auth_seed=Some(j_seed),
   )
   prov2.token_login(true)
   let sched2 = IsolatedCapacityScheduler::new(2, 4, 2, 2)
@@ -600,7 +626,11 @@ test "whitebox SCR-022 & SCR-035: session failure & unavailable states and publi
     fail_on_call: 0,
   }
   let prov = KeyProvider::new_simulated_token(
-    "sim-loss", "signer-loss", sim_tok, sink,
+    "sim-loss",
+    "signer-loss",
+    sim_tok,
+    sink,
+    auth_seed=Some(wb_seed(b'\x04')),
   )
   prov.token_login(true)
   let key_a = prov.create_key(

@@ -600,6 +600,27 @@ fn point_is_small_order(p : EdPoint) -> Bool {
 }
 
 ///|
+fn ed25519_l_scalar_bytes() -> Bytes {
+  let out = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    out[i] = ed25519_l_bytes[i].to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+/// Exact prime-order subgroup check for Ed25519 / RFC 9591 Section 6.1:
+/// returns true iff `p != identity` and `[L]p == identity`.
+/// Rejects both small-order torsion points AND mixed-order points `[k]B + T`
+/// (where `T != identity` has order 2, 4, or 8, since `L == 5 (mod 8)`).
+fn point_is_prime_order_non_identity(p : EdPoint) -> Bool {
+  if point_eq(p, point_identity()) {
+    return false
+  }
+  point_eq(point_scalar_mult(p, ed25519_l_scalar_bytes()), point_identity())
+}
+
+///|
 /// Check whether 32-byte little-endian scalar `s` is strictly `< L`.
 pub fn scalar_is_canonical(s : Bytes) -> Bool {
   if s.length() != 32 {
@@ -855,6 +876,21 @@ pub fn ed25519_validate_point(public_key : Bytes) -> Unit raise SessionError {
 }
 
 ///|
+/// Validates that `point_bytes` is a strictly canonical 32-byte Ed25519 point belonging
+/// to the non-identity prime-order subgroup `E[L] \ {O}` (RFC 9591 Section 6.1).
+/// Rejects identity, all 8 small-order torsion points, and all mixed-order points `[k]B + T`.
+pub fn frost_validate_prime_order_point(
+  point_bytes : Bytes,
+) -> Unit raise SessionError {
+  let pt = point_decode_strict(point_bytes)
+  if !point_is_prime_order_non_identity(pt) {
+    raise InvalidShareSignature(
+      "Ed25519 point not in non-identity prime-order subgroup",
+    )
+  }
+}
+
+///|
 /// Computes `[scalar]B` as a 32-byte canonical Ed25519 compressed point.
 pub fn point_base_mult_bytes(scalar : Bytes) -> Bytes raise SessionError {
   if !scalar_is_canonical(scalar) || scalar_is_zero(scalar) {
@@ -973,9 +1009,26 @@ pub fn frost_h5(encoded_commitments : Bytes) -> Bytes {
 }
 
 ///|
+/// RFC 9591 Section 4.1 `nonce_generate(secret)`:
+/// Computes `H3(random_bytes_32 || secret_share)` where `random_bytes_32` is 32 bytes
+/// of fresh randomness and `secret_share` is the 32-byte canonical LE scalar `x_i`.
+pub fn frost_nonce_generate(
+  secret_share : Bytes,
+  random_bytes_32 : Bytes,
+) -> Bytes raise SessionError {
+  if random_bytes_32.length() != 32 {
+    raise InvalidConfig("RFC 9591 nonce_generate requires 32 random bytes")
+  }
+  if !scalar_is_canonical(secret_share) || scalar_is_zero(secret_share) {
+    raise InvalidConfig("secret share x_i must be canonical and non-zero")
+  }
+  frost_h3(concat_bytes([random_bytes_32, secret_share]))
+}
+
+///|
 /// RFC 9591 Section 4.3 `encode_group_commitment_list`:
 /// Sorts active commitments by ascending `participant_index`, validates every `(D_j, E_j)`
-/// point pair strictly (canonical, non-small-order), and encodes
+/// point pair strictly in the non-identity prime-order subgroup `E[L] \ {O}`, and encodes
 /// `serialize_scalar(index_j) || D_j || E_j`.
 pub fn frost_encode_commitment_list(
   commitments : Array[ParticipantCommitment],
@@ -1004,8 +1057,8 @@ pub fn frost_encode_commitment_list(
         "duplicate participant_index in FROST commitment list",
       )
     }
-    ed25519_validate_point(pc.hiding_point)
-    ed25519_validate_point(pc.binding_point)
+    frost_validate_prime_order_point(pc.hiding_point)
+    frost_validate_prime_order_point(pc.binding_point)
     parts.push(scalar_from_int(pc.participant_index))
     parts.push(pc.hiding_point)
     parts.push(pc.binding_point)
@@ -1026,7 +1079,7 @@ pub fn frost_binding_factor(
   if participant_index <= 0 {
     raise InvalidConfig("participant_index must be positive")
   }
-  ed25519_validate_point(group_public_key)
+  frost_validate_prime_order_point(group_public_key)
   let mut found = false
   for pc in active_commitments {
     if pc.participant_index == participant_index {
@@ -1052,6 +1105,7 @@ pub fn frost_binding_factor(
 
 ///|
 /// RFC 9591 Section 4.5 effective signer commitment `R_i = D_i + [rho_i]E_i`.
+/// Enforces prime-order subgroup membership on `D_i`, `E_i`, and `R_i`.
 pub fn frost_effective_commitment(
   hiding_point : Bytes,
   binding_point : Bytes,
@@ -1061,27 +1115,30 @@ pub fn frost_effective_commitment(
     raise InvalidShareSignature("non-canonical binding factor rho_i >= L")
   }
   let pt_d = point_decode_strict(hiding_point)
-  if point_is_small_order(pt_d) {
+  if !point_is_prime_order_non_identity(pt_d) {
     raise InvalidShareSignature(
-      "small-order hiding commitment point D_i rejected",
+      "hiding commitment point D_i not in prime-order subgroup",
     )
   }
   let pt_e = point_decode_strict(binding_point)
-  if point_is_small_order(pt_e) {
+  if !point_is_prime_order_non_identity(pt_e) {
     raise InvalidShareSignature(
-      "small-order binding commitment point E_i rejected",
+      "binding commitment point E_i not in prime-order subgroup",
     )
   }
   let pt_r_i = point_add(pt_d, point_scalar_mult(pt_e, binding_factor))
-  if point_is_small_order(pt_r_i) {
-    raise InvalidShareSignature("effective commitment point R_i is small-order")
+  if !point_is_prime_order_non_identity(pt_r_i) {
+    raise InvalidShareSignature(
+      "effective commitment point R_i not in prime-order subgroup",
+    )
   }
   point_encode(pt_r_i)
 }
 
 ///|
 /// RFC 9591 Section 4.5 `compute_group_commitment`:
-/// Computes `R = sum_{j in S} (D_j + [rho_j]E_j)` strictly rejecting small-order points.
+/// Computes `R = sum_{j in S} (D_j + [rho_j]E_j)` enforcing prime-order subgroup
+/// membership on every `D_j`, `E_j`, `R_j`, and `R` (RFC 9591 Section 6.1).
 pub fn frost_group_commitment(
   group_public_key : Bytes,
   message : Bytes,
@@ -1090,7 +1147,7 @@ pub fn frost_group_commitment(
   if active_commitments.is_empty() {
     raise InvalidConfig("cannot compute group commitment from empty list")
   }
-  ed25519_validate_point(group_public_key)
+  frost_validate_prime_order_point(group_public_key)
   let msg_hash = frost_h4(message)
   let encoded_list = frost_encode_commitment_list(active_commitments)
   let encoded_list_hash = frost_h5(encoded_list)
@@ -1105,23 +1162,17 @@ pub fn frost_group_commitment(
       ]),
     )
     let pt_d = point_decode_strict(pc.hiding_point)
-    if point_is_small_order(pt_d) {
-      raise InvalidShareSignature("small-order hiding commitment D_j rejected")
-    }
     let pt_e = point_decode_strict(pc.binding_point)
-    if point_is_small_order(pt_e) {
-      raise InvalidShareSignature("small-order binding commitment E_j rejected")
-    }
     let pt_r_j = point_add(pt_d, point_scalar_mult(pt_e, rho_j))
-    if point_is_small_order(pt_r_j) {
-      raise InvalidShareSignature(
-        "small-order effective commitment R_j rejected",
-      )
+    if point_eq(pt_r_j, point_identity()) {
+      raise InvalidShareSignature("effective commitment R_j is identity point")
     }
     acc = point_add(acc, pt_r_j)
   }
-  if point_is_small_order(acc) {
-    raise InvalidShareSignature("group commitment point R is small-order")
+  if !point_is_prime_order_non_identity(acc) {
+    raise InvalidShareSignature(
+      "group commitment point R not in prime-order subgroup",
+    )
   }
   point_encode(acc)
 }
@@ -1134,8 +1185,8 @@ pub fn frost_challenge(
   group_public_key : Bytes,
   message : Bytes,
 ) -> Bytes raise SessionError {
-  ed25519_validate_point(group_r_bytes)
-  ed25519_validate_point(group_public_key)
+  frost_validate_prime_order_point(group_r_bytes)
+  frost_validate_prime_order_point(group_public_key)
   frost_h2(concat_bytes([group_r_bytes, group_public_key, message]))
 }
 
@@ -1173,6 +1224,7 @@ pub fn frost_compute_share(
 ///|
 /// RFC 9591 Section 5.3 individual FROST signature share verification:
 /// `[s_i]B == D_i + [rho_i]E_i + [(c * lambda_i) mod L]Y_i`.
+/// Enforces prime-order subgroup membership on `D_i`, `E_i`, `R_i`, and `Y_i`.
 pub fn frost_verify_share(
   share_scalar : Bytes,
   hiding_point : Bytes,
@@ -1189,20 +1241,22 @@ pub fn frost_verify_share(
     raise InvalidShareSignature("non-canonical binding factor rho_i >= L")
   }
   let pt_d_i = point_decode_strict(hiding_point)
-  if point_is_small_order(pt_d_i) {
-    raise InvalidShareSignature("small-order hiding point D_i rejected")
+  if !point_is_prime_order_non_identity(pt_d_i) {
+    raise InvalidShareSignature("hiding point D_i not in prime-order subgroup")
   }
   let pt_e_i = point_decode_strict(binding_point)
-  if point_is_small_order(pt_e_i) {
-    raise InvalidShareSignature("small-order binding point E_i rejected")
+  if !point_is_prime_order_non_identity(pt_e_i) {
+    raise InvalidShareSignature("binding point E_i not in prime-order subgroup")
   }
   let pt_r_i = point_add(pt_d_i, point_scalar_mult(pt_e_i, binding_factor))
-  if point_is_small_order(pt_r_i) {
-    raise InvalidShareSignature("small-order effective commitment R_i rejected")
+  if point_eq(pt_r_i, point_identity()) {
+    raise InvalidShareSignature("effective commitment R_i is identity point")
   }
   let pt_y_i = point_decode_strict(verifying_share)
-  if point_is_small_order(pt_y_i) {
-    raise InvalidShareSignature("small-order verifying share Y_i rejected")
+  if !point_is_prime_order_non_identity(pt_y_i) {
+    raise InvalidShareSignature(
+      "verifying share Y_i not in prime-order subgroup",
+    )
   }
   let cl = scalar_mul(challenge, lambda_i)
   let lhs = point_scalar_mult(point_base(), share_scalar)
@@ -1226,6 +1280,8 @@ pub fn frost_aggregate_and_verify(
   if share_scalars.is_empty() {
     raise InvalidShareSignature("cannot aggregate empty share list")
   }
+  frost_validate_prime_order_point(group_r_bytes)
+  frost_validate_prime_order_point(group_public_key)
   let mut s_agg = scalar_from_int(0)
   for s_i in share_scalars {
     if !scalar_is_canonical(s_i) {
@@ -1240,7 +1296,8 @@ pub fn frost_aggregate_and_verify(
 
 ///|
 /// Verifies that `group_public_key` and all `n` participant `verifying_share` points lie
-/// on a single consistent degree `<= threshold - 1` polynomial with constant term `Y`.
+/// in the prime-order subgroup `E[L] \ {O}` on a single consistent degree `<= threshold - 1`
+/// polynomial with constant term `Y`.
 pub fn verify_threshold_group_keys(
   threshold : Int32,
   group_public_key : Bytes,
@@ -1250,8 +1307,10 @@ pub fn verify_threshold_group_keys(
     raise InvalidConfig("group key participant count below threshold")
   }
   let pt_group = point_decode_strict(group_public_key)
-  if point_is_small_order(pt_group) {
-    raise InvalidConfig("group_public_key is small-order")
+  if !point_is_prime_order_non_identity(pt_group) {
+    raise InvalidConfig(
+      "group_public_key is not in non-identity prime-order subgroup",
+    )
   }
   let basis_indices : Array[Int32] = []
   let basis_points : Array[EdPoint] = []
@@ -1262,8 +1321,10 @@ pub fn verify_threshold_group_keys(
     }
     let _ = ed25519_validate_point(p.identity_public_key)
     let pt_y = point_decode_strict(p.verifying_share)
-    if point_is_small_order(pt_y) {
-      raise InvalidConfig("participant verifying_share is small-order")
+    if !point_is_prime_order_non_identity(pt_y) {
+      raise InvalidConfig(
+        "participant verifying_share is not in non-identity prime-order subgroup",
+      )
     }
     // Check uniqueness of participant_index.
     for j = 0; j < i; j = j + 1 {

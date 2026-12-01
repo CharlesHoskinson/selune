@@ -9,5 +9,6 @@ import {
 }
 
 options(
+  "native-stub": [ "tenant_store_stub.c" ],
   "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
 )

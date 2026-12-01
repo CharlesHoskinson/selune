@@ -1,7 +1,9 @@
-// Native POSIX fsynced durable journal sink (`RB-17`, `SCR-015`, `SCR-022`, `SCR-035`).
-// Persists both the keyed hash-chained snapshot (`journal.snap`) and rollback anchor
-// (`anchor.v1`) via O_CREAT|O_EXCL|O_NOFOLLOW temp file -> write -> fsync -> close
-// -> rename -> parent-dir fsync, guarded by an exclusive POSIX flock (`custody.lock`).
+// Native POSIX crash-consistent single-file durable journal sink (`RB-17`, `SCR-015`).
+// Persists BOTH anchor metadata and authenticated snapshot payload inside ONE single
+// atomic file (`journal.v3`) via O_CREAT|O_EXCL|O_NOFOLLOW temp file -> write loop
+// -> fsync(fd) -> close -> single atomic rename -> fsync(dir_fd), guarded by an
+// exclusive POSIX flock (`custody.lock`). Eliminates any two-rename torn-crash window
+// and cleans up stale `journal.v3.tmp.*` files on open.
 
 ///|
 #borrow(out_buf)
@@ -41,15 +43,51 @@ extern "c" fn ffi_custody_acquire_flock(path : Bytes, path_len : Int) -> Int = "
 extern "c" fn ffi_custody_release_flock(fd : Int) -> Int = "custody_fs_release_flock"
 
 ///|
+#borrow(path)
+extern "c" fn ffi_custody_clean_stale_temps(path : Bytes, path_len : Int) -> Int = "custody_fs_clean_stale_temps"
+
+///|
+/// Cryptographic 32-byte random key material from OS CSPRNG (`getrandom(2)`).
+/// Fails closed if OS CSPRNG fails or returns all-zero bytes; NEVER falls back to a public constant.
+fn platform_csprng_32() -> Bytes raise CustodyError {
+  let buf : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  let n = ffi_custody_getrandom(buf, 32)
+  if n != 32 {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="os_csprng_unavailable",
+    )
+  }
+  let mut nonzero = 0
+  for i = 0; i < 32; i = i + 1 {
+    nonzero = nonzero | buf[i].to_int()
+  }
+  if nonzero == 0 {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="os_csprng_returned_zero",
+    )
+  }
+  let out = Bytes::from_array(buf)
+  zeroize_fixed(buf)
+  out
+}
+
+///|
 fn platform_entropy_32(counter : UInt64) -> Bytes {
   let buf : FixedArray[Byte] = FixedArray::make(32, b'\x00')
   let n = ffi_custody_getrandom(buf, 32)
   if n == 32 {
-    return Bytes::from_array(buf)
+    let out = Bytes::from_array(buf)
+    zeroize_fixed(buf)
+    return out
   }
-  // Fallback mixes monotonic counter if OS entropy call returns error
   let fallback = concat_chunks([
-    @utf8.encode("selune:custody:entropy-fallback:v1:"),
+    @utf8.encode("selune:custody:lineage-fallback:v1:"),
     encode_i64_be(counter.reinterpret_as_int64()),
   ])
   sha256_digest32(fallback).to_bytes()
@@ -86,53 +124,174 @@ fn native_atomic_write(path : String, data : Bytes) -> Unit raise CustodyError {
 }
 
 ///|
-fn format_anchor_file(anchor : DurableAnchor) -> Bytes {
-  let s = "SELUNE_CUSTODY_ANCHOR_V1|" +
+priv struct ParsedJournalFile {
+  anchor : DurableAnchor
+  snapshot_bytes : Bytes
+}
+
+///|
+/// Formats a single crash-consistent `journal.v3` container binding anchor metadata
+/// and exact snapshot payload bytes into one atomic file.
+fn format_journal_file_v3(
+  anchor : DurableAnchor,
+  snapshot_bytes : Bytes,
+) -> Bytes {
+  let hdr = "SELUNE_CUSTODY_FILE_V3|" +
     anchor.lineage_id +
     "|" +
     anchor.high_water_seq.to_string() +
     "|" +
+    snapshot_bytes.length().to_string() +
+    "|" +
     anchor.last_snapshot_digest.to_hex() +
     "\n"
-  @utf8.encode(s)
+  concat_chunks([@utf8.encode(hdr), snapshot_bytes])
 }
 
 ///|
-fn parse_anchor_file(raw : Bytes) -> DurableAnchor raise CustodyError {
-  let decoded = try {
-    @utf8.decode(raw)
+/// Strictly parses and verifies a single-file `journal.v3` container.
+/// Fails closed on any header corruption, truncated payload, trailing bytes, or digest mismatch.
+fn parse_journal_file_v3(raw : Bytes) -> ParsedJournalFile raise CustodyError {
+  // Locate the first '\n' byte separating ASCII header line from exact snapshot bytes
+  let mut nl_pos = -1
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b'\n' {
+      nl_pos = i
+      break
+    }
+  }
+  if nl_pos <= 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_file_missing_header_newline",
+    )
+  }
+  let hdr_arr : FixedArray[Byte] = FixedArray::make(nl_pos, b'\x00')
+  for i = 0; i < nl_pos; i = i + 1 {
+    hdr_arr[i] = raw[i]
+  }
+  let hdr_str = try {
+    @utf8.decode(Bytes::from_array(hdr_arr))
   } catch {
-    _ => raise CustodyError::sink_failure("anchor_file_invalid_utf8")
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="journal_file_header_invalid_utf8",
+      )
   }
-  let lines = split_by_char(decoded, '\n')
-  if lines.is_empty() || lines[0].length() == 0 {
-    raise CustodyError::sink_failure("anchor_file_empty")
+  let parts = split_by_char(hdr_str, '|')
+  if parts.length() != 5 || parts[0] != "SELUNE_CUSTODY_FILE_V3" {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_file_malformed_header",
+    )
   }
-  let parts = split_by_char(lines[0], '|')
-  if parts.length() != 4 || parts[0] != "SELUNE_CUSTODY_ANCHOR_V1" {
-    raise CustodyError::sink_failure("anchor_file_malformed_header")
-  }
-  if digest32_from_hex(parts[1]) is None {
-    raise CustodyError::sink_failure("anchor_file_invalid_lineage_id")
+  let lineage_id = parts[1]
+  if digest32_from_hex(lineage_id) is None {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_file_invalid_lineage_id",
+    )
   }
   let seq = match parse_uint64_strict(parts[2]) {
     Some(v) => v
-    None => raise CustodyError::sink_failure("anchor_file_invalid_seq")
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="journal_file_invalid_seq",
+      )
   }
-  let digest = match digest32_from_hex(parts[3]) {
+  let declared_len = match parse_count_strict(parts[3]) {
+    Some(v) if v > 0 => v
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="journal_file_invalid_payload_len",
+      )
+  }
+  let declared_digest = match digest32_from_hex(parts[4]) {
     Some(d) => d
-    None => raise CustodyError::sink_failure("anchor_file_invalid_digest")
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="journal_file_invalid_digest",
+      )
   }
-  { lineage_id: parts[1], high_water_seq: seq, last_snapshot_digest: digest }
+  let payload_start = nl_pos + 1
+  let actual_len = raw.length() - payload_start
+  if actual_len != declared_len {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_file_payload_length_mismatch",
+    )
+  }
+  let payload_arr : FixedArray[Byte] = FixedArray::make(actual_len, b'\x00')
+  for i = 0; i < actual_len; i = i + 1 {
+    payload_arr[i] = raw[payload_start + i]
+  }
+  let payload_bytes = Bytes::from_array(payload_arr)
+  let actual_digest = sha256_digest32(payload_bytes)
+  if !ct_equal_bytes_internal(
+      actual_digest.to_bytes(),
+      declared_digest.to_bytes(),
+    ) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="on_disk_journal_file_digest_mismatch",
+    )
+  }
+  // Cross-check embedded V3 snapshot header matches container header
+  let snap_anchor = match extract_anchor_from_snapshot_bytes(payload_bytes) {
+    Some(a) => a
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="on_disk_snapshot_header_corrupt",
+      )
+  }
+  if snap_anchor.lineage_id != lineage_id ||
+    snap_anchor.high_water_seq != seq ||
+    !ct_equal_bytes_internal(
+      snap_anchor.last_snapshot_digest.to_bytes(),
+      declared_digest.to_bytes(),
+    ) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="on_disk_container_snapshot_metadata_mismatch",
+    )
+  }
+  { anchor: snap_anchor, snapshot_bytes: payload_bytes }
 }
 
 ///|
-/// Real POSIX fsynced durable journal sink storing authenticated snapshots and
-/// rollback anchors on disk across process restarts (`RB-17`, `SCR-015`).
+/// Real POSIX crash-consistent single-file durable journal sink storing both
+/// rollback anchor metadata and authenticated snapshot bytes inside `journal.v3`
+/// across process restarts (`RB-17`, `SCR-015`).
 pub struct FileJournalSink {
   priv dir_path : String
-  priv snapshot_path : String
-  priv anchor_path : String
+  priv journal_file_path : String
   priv mut lock_fd : Int
   priv mut closed : Bool
 }
@@ -144,8 +303,8 @@ pub fn FileJournalSink::is_native_supported() -> Bool {
 
 ///|
 /// Opens (or creates) a POSIX durable journal directory under `dir_path`,
-/// acquires an exclusive `flock` on `custody.lock`, and verifies on-disk
-/// consistency between `anchor.v1` and `journal.snap`.
+/// acquires an exclusive `flock` on `custody.lock`, cleans up any crash-interrupted
+/// stale `journal.v3.tmp.*` files, and verifies `journal.v3` fail-closed if present.
 pub fn FileJournalSink::open(
   dir_path : String,
 ) -> FileJournalSink raise CustodyError {
@@ -175,49 +334,21 @@ pub fn FileJournalSink::open(
   if lfd < 0 {
     raise CustodyError::sink_failure("acquire_flock_failed:" + lock_path)
   }
-  let snapshot_path = dir_path + "/journal.snap"
-  let anchor_path = dir_path + "/anchor.v1"
 
-  // Verify on-disk anchor <-> snapshot consistency fail-closed on open
+  // Clean up any stale crash-interrupted journal.v3.tmp.* files while holding exclusive flock
+  if ffi_custody_clean_stale_temps(dir_bytes, dir_bytes.length()) < 0 {
+    let _ = ffi_custody_release_flock(lfd)
+    raise CustodyError::sink_failure("clean_stale_temp_files_failed:" + dir_path)
+  }
+
+  let journal_file_path = dir_path + "/journal.v3"
   let verify_res : Result[Unit, CustodyError] = try {
-    let anc_raw = native_read_all_opt(anchor_path)
-    let snap_raw = native_read_all_opt(snapshot_path)
-    match (anc_raw, snap_raw) {
-      (None, None) => Ok(())
-      (Some(a_bytes), Some(s_bytes)) => {
-        let anchor = parse_anchor_file(a_bytes)
-        let actual_digest = sha256_digest32(s_bytes)
-        if actual_digest != anchor.last_snapshot_digest {
-          Err(
-            CustodyRejected(
-              code=@crypto_types.InvalidProof,
-              key_id="",
-              request_id="",
-              reason="on_disk_snapshot_digest_mismatch_with_anchor",
-            ),
-          )
-        } else {
-          Ok(())
-        }
+    match native_read_all_opt(journal_file_path) {
+      None => Ok(())
+      Some(raw) => {
+        let _ = parse_journal_file_v3(raw)
+        Ok(())
       }
-      (Some(_), None) =>
-        Err(
-          CustodyRejected(
-            code=@crypto_types.InvalidEncoding,
-            key_id="",
-            request_id="",
-            reason="on_disk_anchor_without_snapshot",
-          ),
-        )
-      (None, Some(_)) =>
-        Err(
-          CustodyRejected(
-            code=@crypto_types.InvalidEncoding,
-            key_id="",
-            request_id="",
-            reason="on_disk_snapshot_without_anchor",
-          ),
-        )
     }
   } catch {
     err => Err(err)
@@ -229,7 +360,7 @@ pub fn FileJournalSink::open(
     }
     Ok(_) => ()
   }
-  { dir_path, snapshot_path, anchor_path, lock_fd: lfd, closed: false }
+  { dir_path, journal_file_path, lock_fd: lfd, closed: false }
 }
 
 ///|
@@ -247,32 +378,34 @@ pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
 }
 
 ///|
-pub fn FileJournalSink::read_anchor(self : FileJournalSink) -> DurableAnchor? {
+/// Reads and verifies the committed anchor directly from `journal.v3`.
+/// Returns `Ok(None)` ONLY when `journal.v3` does not exist (ENOENT);
+/// fails closed with `Err(...)` on closed sink, I/O error, symlink, or file corruption.
+#warnings("-result_error_return")
+pub fn FileJournalSink::read_anchor(
+  self : FileJournalSink,
+) -> Result[DurableAnchor?, CustodyError] {
   if self.closed {
-    return None
+    return Err(CustodyError::sink_failure("file_journal_sink_closed"))
   }
   try {
-    match (native_read_all_opt(self.anchor_path), native_read_all_opt(self.snapshot_path)) {
-      (Some(a_bytes), Some(s_bytes)) => {
-        let anchor = parse_anchor_file(a_bytes)
-        if sha256_digest32(s_bytes) == anchor.last_snapshot_digest {
-          Some(anchor)
-        } else {
-          None
-        }
+    match native_read_all_opt(self.journal_file_path) {
+      None => Ok(None)
+      Some(raw) => {
+        let parsed = parse_journal_file_v3(raw)
+        Ok(Some(parsed.anchor))
       }
-      _ => None
     }
   } catch {
-    _ => None
+    err => Err(err)
   }
 }
 
 ///|
 pub fn FileJournalSink::high_water_sequence(self : FileJournalSink) -> UInt64 {
   match self.read_anchor() {
-    Some(a) => a.high_water_seq
-    None => 0UL
+    Ok(Some(a)) => a.high_water_seq
+    _ => 0UL
   }
 }
 
@@ -282,7 +415,10 @@ pub fn FileJournalSink::latest_snapshot(self : FileJournalSink) -> Bytes? {
     return None
   }
   try {
-    native_read_all_opt(self.snapshot_path)
+    match native_read_all_opt(self.journal_file_path) {
+      None => None
+      Some(raw) => Some(parse_journal_file_v3(raw).snapshot_bytes)
+    }
   } catch {
     _ => None
   }
@@ -331,7 +467,8 @@ pub impl DurableJournalSink for FileJournalSink with persist_snapshot(
     )
   }
   match self.read_anchor() {
-    Some(cur) => {
+    Err(err) => return Err(err)
+    Ok(Some(cur)) => {
       if candidate_anchor.lineage_id != cur.lineage_id {
         return Err(
           CustodyRejected(
@@ -348,11 +485,11 @@ pub impl DurableJournalSink for FileJournalSink with persist_snapshot(
         )
       }
     }
-    None => ()
+    Ok(None) => ()
   }
+  let container = format_journal_file_v3(candidate_anchor, snapshot_bytes)
   let write_res : Result[Unit, CustodyError] = try {
-    native_atomic_write(self.snapshot_path, snapshot_bytes)
-    native_atomic_write(self.anchor_path, format_anchor_file(candidate_anchor))
+    native_atomic_write(self.journal_file_path, container)
     Ok(())
   } catch {
     err => Err(err)
@@ -371,6 +508,7 @@ pub impl DurableJournalSink for FileJournalSink with latest_snapshot(self) {
 }
 
 ///|
+#warnings("-result_error_return")
 pub impl DurableJournalSink for FileJournalSink with read_anchor(self) {
   FileJournalSink::read_anchor(self)
 }

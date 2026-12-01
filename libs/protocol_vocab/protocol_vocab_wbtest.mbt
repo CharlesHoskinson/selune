@@ -1672,7 +1672,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     },
   )
 
-  let strict_receipt : @ct.ProofReceipt = {
+  let receipt_template : @ct.ProofReceipt = {
     package_name: "hoskinson/agentic_protocol_vocab",
     target: @ct.TargetArch::Native,
     prelude: @ct.ProofPrelude::MachineInt,
@@ -1681,22 +1681,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     whyml_digest: "whyml-digest-1",
     candidate_digest: "cand-v030",
     dependencies: [],
-    goals: [
-      {
-        symbol: "sim_emulation",
-        goal_id: "g_sim_1",
-        source_span: "replacement.mbt:1",
-        verdict: @ct.ProofGoalVerdict::Proved,
-        assumptions: [],
-      },
-      {
-        symbol: "priv_transfer",
-        goal_id: "g_priv_1",
-        source_span: "replacement.mbt:2",
-        verdict: @ct.ProofGoalVerdict::Proved,
-        assumptions: [],
-      },
-    ],
+    goals: [],
   }
   let func_ev : FunctionalEvidence = {
     evidence_id: "trace-ev-1",
@@ -1727,12 +1712,13 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     "env.regraded.admissible",
   )
 
-  // Helper to construct verifier-owned statement digest, goal contracts, policy, and matching evidence
+  // Helper to construct verifier-owned statement digest, receipt with embedded goal contract digests,
+  // policy (including expected_receipt_digest), and matching evidence with ZERO detached goal_contracts.
   let make_bound_proof = fn(
     claim_stub : ReplacementClaim,
     eval_ctxs : Array[String],
     priv_opt : IdealPrivacyPremise?,
-  ) -> (VerifierProofPolicy, CryptographicProofEvidence) {
+  ) -> (VerifierProofPolicy, CryptographicProofEvidence, @ct.ProofReceipt) {
     let stmt_d = canonical_claim_statement_digest(
       claim_stub,
       eval_ctxs,
@@ -1751,6 +1737,27 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       "forall env. ideal_priv(regrade(env)) -> real_priv(env)",
     )
     let gcs = [("g_sim_1", c_sim), ("g_priv_1", c_priv)]
+    let rcpt : @ct.ProofReceipt = {
+      ..receipt_template,
+      goals: [
+        {
+          symbol: "sim_emulation",
+          goal_id: "g_sim_1",
+          source_span: "replacement.mbt:1",
+          verdict: @ct.ProofGoalVerdict::Proved,
+          assumptions: [],
+          contract_digest: c_sim,
+        },
+        {
+          symbol: "priv_transfer",
+          goal_id: "g_priv_1",
+          source_span: "replacement.mbt:2",
+          verdict: @ct.ProofGoalVerdict::Proved,
+          assumptions: [],
+          contract_digest: c_priv,
+        },
+      ],
+    }
     let pol : VerifierProofPolicy = {
       required_prelude: @ct.ProofPrelude::MachineInt,
       expected_candidate_digest: "cand-v030",
@@ -1758,6 +1765,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       expected_statement_digest: stmt_d,
       expected_goal_ids: ["g_sim_1", "g_priv_1"],
       expected_goal_contracts: gcs,
+      expected_receipt_digest: Some(canonical_proof_receipt_digest(rcpt)),
     }
     let ev : CryptographicProofEvidence = {
       proof_id: "uc-proof-1",
@@ -1766,10 +1774,9 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
       bound: claim_bound,
       simulator_id: Some(sim.simulator_id),
       privacy_premise: priv_opt,
-      goal_contracts: gcs,
-      receipt: Some(strict_receipt),
+      receipt: Some(rcpt),
     }
-    (pol, ev)
+    (pol, ev, rcpt)
   }
 
   // 1. Replacement agrees in base context yet fails in admitted distinguishing context -> REJECTED!
@@ -1866,7 +1873,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     simulator: Some(sim),
     crypto_evidence: None,
   }
-  let (verifier_policy, crypto_ev_emul) = make_bound_proof(
+  let (verifier_policy, crypto_ev_emul, strict_receipt) = make_bound_proof(
     emul_stub,
     ctx_ids_honest,
     None,
@@ -1900,13 +1907,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
   let disproved_receipt : @ct.ProofReceipt = {
     ..strict_receipt,
     goals: [
-      {
-        symbol: "sim_emulation",
-        goal_id: "g_sim_1",
-        source_span: "replacement.mbt:1",
-        verdict: @ct.ProofGoalVerdict::Disproved,
-        assumptions: [],
-      },
+      { ..strict_receipt.goals[0], verdict: @ct.ProofGoalVerdict::Disproved },
     ],
   }
   let emul_disproved : ReplacementClaim = {
@@ -2095,7 +2096,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     ideal_privacy: regraded_premise,
     crypto_evidence: None,
   }
-  let (pol_regraded, ev_regraded) = make_bound_proof(
+  let (pol_regraded, ev_regraded, _) = make_bound_proof(
     priv_regraded_stub,
     ctx_ids_honest,
     Some(regraded_premise),
@@ -2125,7 +2126,7 @@ test "ALG-010 & SOL-V030-03/RB-27: strict verifier proof policy, bound evidence 
     ideal_privacy: closure_premise,
     crypto_evidence: None,
   }
-  let (pol_closure, ev_closure) = make_bound_proof(
+  let (pol_closure, ev_closure, _) = make_bound_proof(
     priv_closure_stub,
     ctx_ids_honest,
     Some(closure_premise),
@@ -2755,7 +2756,6 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
       bound: ExactEquivalence,
       simulator_id: Some("sim1"),
       privacy_premise: None,
-      goal_contracts: [("g1", cd_g1)],
       receipt: Some(bad_rcpt),
     }),
   }
@@ -2766,6 +2766,7 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
     expected_statement_digest: stmt_bad_rcpt,
     expected_goal_ids: ["g1"],
     expected_goal_contracts: [("g1", cd_g1)],
+    expected_receipt_digest: None,
   }
   match
     verify_replacement_claim(
@@ -2784,7 +2785,7 @@ test "hardening & RB-29/Note-10: independent serial reference parity + divergenc
 }
 
 ///|
-test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digests, whyml pin, and extra unproved sibling goal rejection" {
+test "R2+R3 SOL-V030-03 & m27-5: embedded receipt goal contract digests, receipt digest pinning, statement binding, and extra sibling rejection" {
   let interp_id = "interp.r2.v1"
   let interp_d = sha256_utf8("interp-r2")
   let obs_d = sha256_utf8("obs-r2")
@@ -2801,25 +2802,6 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
     world0_simulator_id: "sim.r2",
     world1_simulator_id: "sim.r2",
     established: true,
-  }
-  let rcpt : @ct.ProofReceipt = {
-    package_name: "hoskinson/agentic_protocol_vocab",
-    target: @ct.TargetArch::Native,
-    prelude: @ct.ProofPrelude::MachineInt,
-    toolchain_version: "0.1.20261126",
-    solver_version: "z3-5.3.3",
-    whyml_digest: "whyml-r2-pinned",
-    candidate_digest: "cand-r2",
-    dependencies: [],
-    goals: [
-      {
-        symbol: "thm_emul",
-        goal_id: "g_emul",
-        source_span: "r2.mbt:10",
-        verdict: @ct.ProofGoalVerdict::Proved,
-        assumptions: [],
-      },
-    ],
   }
   let base_stub : ReplacementClaim = {
     claim_id: "claim.r2.emul",
@@ -2850,6 +2832,28 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
     "thm_emul",
     "emul(real, sim(ideal)) <= 1/1000",
   )
+  let rcpt : @ct.ProofReceipt = {
+    package_name: "hoskinson/agentic_protocol_vocab",
+    target: @ct.TargetArch::Native,
+    prelude: @ct.ProofPrelude::MachineInt,
+    toolchain_version: "0.1.20261126",
+    solver_version: "z3-5.3.3",
+    whyml_digest: "whyml-r2-pinned",
+    candidate_digest: "cand-r2",
+    dependencies: [],
+    goals: [
+      {
+        symbol: "thm_emul",
+        goal_id: "g_emul",
+        source_span: "r2.mbt:10",
+        verdict: @ct.ProofGoalVerdict::Proved,
+        assumptions: [],
+        contract_digest: cd_emul,
+      },
+    ],
+  }
+  let rcpt_digest = canonical_proof_receipt_digest(rcpt)
+  assert_true(is_valid_sha256_hex(rcpt_digest))
   let pol : VerifierProofPolicy = {
     required_prelude: @ct.ProofPrelude::MachineInt,
     expected_candidate_digest: "cand-r2",
@@ -2857,7 +2861,9 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
     expected_statement_digest: stmt_d,
     expected_goal_ids: ["g_emul"],
     expected_goal_contracts: [("g_emul", cd_emul)],
+    expected_receipt_digest: Some(rcpt_digest),
   }
+  let pol_unpinned_rd : VerifierProofPolicy = { ..pol, expected_receipt_digest: None }
   let ev_ok : CryptographicProofEvidence = {
     proof_id: "pf.r2",
     statement_digest: stmt_d,
@@ -2865,7 +2871,6 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
     bound: StatisticalBound(1L, 1000L),
     simulator_id: Some("sim.r2"),
     privacy_premise: None,
-    goal_contracts: [("g_emul", cd_emul)],
     receipt: Some(rcpt),
   }
   let claim_ok : ReplacementClaim = { ..base_stub, crypto_evidence: Some(ev_ok) }
@@ -2881,7 +2886,7 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
       proof_policy=Some(pol),
     ) {
     ClaimAccepted(_) => ()
-    _ => fail("expected ClaimAccepted for verifier-pinned statement & goal contracts")
+    _ => fail("expected ClaimAccepted for verifier-pinned statement & embedded receipt goal contracts")
   }
 
   // (a) Claim bound differs from verifier-pinned expected_statement_digest EVEN WITH matching goal labels & matching evidence metadata -> REJECTED!
@@ -2906,17 +2911,45 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
     _ => fail("expected StatementBindingMismatch when claim bound differs from verifier-pinned statement digest")
   }
 
-  // (b) Proof evidence goal contract digest differs from verifier-pinned expected_goal_contracts -> REJECTED!
+  // (b) SOL-V030-03 Round-3 core test: mutating g.contract_digest DIRECTLY inside rcpt.goals
+  //     is REJECTED even when expected_receipt_digest is None (and changes canonical_proof_receipt_digest)!
   let wrong_cd = compute_goal_contract_digest(
     stmt_d,
     "g_emul",
     "thm_emul",
     "trivial_true",
   )
+  let rcpt_mut_cd : @ct.ProofReceipt = {
+    ..rcpt,
+    goals: [{ ..rcpt.goals[0], contract_digest: wrong_cd }],
+  }
+  assert_true(canonical_proof_receipt_digest(rcpt_mut_cd) != rcpt_digest)
+  assert_false(
+    rcpt_mut_cd.is_strictly_proved_for_goal_contracts(
+      @ct.ProofPrelude::MachineInt,
+      "cand-r2",
+      [("g_emul", cd_emul)],
+    ),
+  )
   let claim_wrong_contract : ReplacementClaim = {
     ..claim_ok,
-    crypto_evidence: Some({ ..ev_ok, goal_contracts: [("g_emul", wrong_cd)] }),
+    crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_mut_cd) }),
   }
+  match
+    verify_replacement_claim(
+      claim_wrong_contract,
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol_unpinned_rd),
+    ) {
+    ClaimRejected(GoalContractMismatch("g_emul", _, _)) => ()
+    _ => fail("expected GoalContractMismatch when receipt goal contract_digest is mutated")
+  }
+  // And with pinned expected_receipt_digest, receipt tampering is ALSO rejected by receipt digest check!
   match
     verify_replacement_claim(
       claim_wrong_contract,
@@ -2928,8 +2961,8 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
       laws,
       proof_policy=Some(pol),
     ) {
-    ClaimRejected(GoalContractMismatch("g_emul", _, _)) => ()
-    _ => fail("expected GoalContractMismatch when goal contract digest differs")
+    ClaimRejected(InvalidProofReceipt(_)) => ()
+    _ => fail("expected InvalidProofReceipt when pinned expected_receipt_digest mismatches")
   }
 
   // (c) Receipt with mismatched whyml_digest -> REJECTED!
@@ -2949,14 +2982,15 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
       ctx_ok,
       [ctx_ok],
       laws,
-      proof_policy=Some(pol),
+      proof_policy=Some(pol_unpinned_rd),
     ) {
     ClaimRejected(InvalidProofReceipt(_)) => ()
     _ => fail("expected InvalidProofReceipt when whyml_digest disagrees with policy")
   }
 
-  // (d) Kill Fable's surviving mutant m27-5-verdict: receipt has ALL expected goals Proved,
-  //     PLUS an extra sibling goal with verdict Unknown / Disproved -> MUST BE REJECTED!
+  // (d) Kill Fable's surviving mutant m27-5-verdict & extra-goal check:
+  //     extra sibling goal with Unknown, Disproved, OR even unexpected Proved -> ALL REJECTED!
+  let extra_cd = compute_goal_contract_digest(stmt_d, "g_extra", "helper", "h")
   let rcpt_unknown_sibling : @ct.ProofReceipt = {
     ..rcpt,
     goals: rcpt.goals +
@@ -2967,23 +3001,23 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
         source_span: "r2.mbt:99",
         verdict: @ct.ProofGoalVerdict::Unknown,
         assumptions: [],
+        contract_digest: extra_cd,
       },
     ],
   }
-  let claim_unknown_sibling : ReplacementClaim = {
-    ..claim_ok,
-    crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_unknown_sibling) }),
-  }
   match
     verify_replacement_claim(
-      claim_unknown_sibling,
+      {
+        ..claim_ok,
+        crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_unknown_sibling) }),
+      },
       interp_id,
       interp_d,
       obs_d,
       ctx_ok,
       [ctx_ok],
       laws,
-      proof_policy=Some(pol),
+      proof_policy=Some(pol_unpinned_rd),
     ) {
     ClaimRejected(InvalidProofReceipt(_)) => ()
     _ => fail("expected InvalidProofReceipt for extra sibling goal with verdict Unknown (m27-5)")
@@ -2998,26 +3032,57 @@ test "R2 SOL-V030-03 & m27-5: statement digest binding, per-goal contract digest
         source_span: "r2.mbt:99",
         verdict: @ct.ProofGoalVerdict::Disproved,
         assumptions: [],
+        contract_digest: extra_cd,
       },
     ],
   }
-  let claim_disproved_sibling : ReplacementClaim = {
-    ..claim_ok,
-    crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_disproved_sibling) }),
-  }
   match
     verify_replacement_claim(
-      claim_disproved_sibling,
+      {
+        ..claim_ok,
+        crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_disproved_sibling) }),
+      },
       interp_id,
       interp_d,
       obs_d,
       ctx_ok,
       [ctx_ok],
       laws,
-      proof_policy=Some(pol),
+      proof_policy=Some(pol_unpinned_rd),
     ) {
     ClaimRejected(InvalidProofReceipt(_)) => ()
     _ => fail("expected InvalidProofReceipt for extra sibling goal with verdict Disproved (m27-5)")
+  }
+  let rcpt_extra_proved : @ct.ProofReceipt = {
+    ..rcpt,
+    goals: rcpt.goals +
+    [
+      {
+        symbol: "helper_lemma",
+        goal_id: "g_extra_sibling",
+        source_span: "r2.mbt:99",
+        verdict: @ct.ProofGoalVerdict::Proved,
+        assumptions: [],
+        contract_digest: extra_cd,
+      },
+    ],
+  }
+  match
+    verify_replacement_claim(
+      {
+        ..claim_ok,
+        crypto_evidence: Some({ ..ev_ok, receipt: Some(rcpt_extra_proved) }),
+      },
+      interp_id,
+      interp_d,
+      obs_d,
+      ctx_ok,
+      [ctx_ok],
+      laws,
+      proof_policy=Some(pol_unpinned_rd),
+    ) {
+    ClaimRejected(InvalidProofReceipt(_)) => ()
+    _ => fail("expected InvalidProofReceipt for unexpected extra Proved goal in receipt")
   }
 }
 
@@ -3356,4 +3421,48 @@ test "R2 Note 10 overflow mutant killers: 2^62 cross-product MarginalDifference 
     InvalidDistribution(msg) => assert_true(msg.contains("overflow"))
     _ => fail("expected InvalidDistribution(overflow) on same-horizon 6e18+6e18 sum overflow")
   }
+}
+
+///|
+test "R3 Fable Note 5: tagged Option authority_id and map-key digest injectivity" {
+  // 1. Port.authority_id: None vs Some("") MUST produce distinct canonical strings!
+  let p_none : Port = {
+    wire: Nonce,
+    suite: @ct.CryptoSuite::ChaCha20Poly1305,
+    domain: "artifact",
+    role: "writer",
+    context: "ctx-1",
+    use_policy: OneUse,
+    authority_id: None,
+  }
+  let p_empty : Port = { ..p_none, authority_id: Some("") }
+  assert_true(p_none.canonical_string() != p_empty.canonical_string())
+
+  // 2. PrimitiveRegistry::digest encodes sorted map key `k` alongside each entry
+  let decl : PrimitiveDecl = {
+    id: "p1",
+    clause_id: "c1",
+    kind: Operation,
+    inputs: [],
+    outputs: [],
+    effect_slots: [],
+  }
+  let r1 = PrimitiveRegistry::new("rev1")
+  r1.primitives.set("key_a", decl)
+  let r2 = PrimitiveRegistry::new("rev1")
+  r2.primitives.set("key_b", decl)
+  assert_true(r1.digest() != r2.digest())
+
+  // 3. ProtocolProfile::digest encodes sorted map key `k` alongside each conversion entry
+  let conv : ConversionDecl = {
+    id: "conv1",
+    clause_id: "cc1",
+    from: p_none,
+    to: { ..p_none, role: "auditor" },
+  }
+  let prof1 = ProtocolProfile::new("prof", "rev1", [], [], [])
+  prof1.conversions.set("ckey_a", conv)
+  let prof2 = ProtocolProfile::new("prof", "rev1", [], [], [])
+  prof2.conversions.set("ckey_b", conv)
+  assert_true(prof1.digest() != prof2.digest())
 }

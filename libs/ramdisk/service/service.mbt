@@ -709,10 +709,147 @@ pub fn DreamscapeService::close(self : DreamscapeService) -> Unit {
 }
 
 ///|
+/// Read live monotonic control/revocation/trust/clock epochs from SQLite `service_meta`.
+/// Fails closed if any required meta row is missing (cannot silently fall back to 0).
+fn DreamscapeService::load_live_db_epochs(
+  self : DreamscapeService,
+) -> Result[(Int64, Int64, Int64, Int64), ServiceDenial] {
+  let db_ctrl = match db_get_meta(self.db, "control_epoch") {
+    Some((v, _)) => v
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "HIGH_WATER_ROLLBACK_DETECTED",
+          "missing control_epoch metadata in SQLite; failing closed",
+        ),
+      )
+  }
+  let db_rev = match db_get_meta(self.db, "revocation_epoch") {
+    Some((v, _)) => v
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "HIGH_WATER_ROLLBACK_DETECTED",
+          "missing revocation_epoch metadata in SQLite; failing closed",
+        ),
+      )
+  }
+  let db_trust = match db_get_meta(self.db, "trust_epoch") {
+    Some((v, _)) => v
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "HIGH_WATER_ROLLBACK_DETECTED",
+          "missing trust_epoch metadata in SQLite; failing closed",
+        ),
+      )
+  }
+  let db_hw_s = match db_get_meta(self.db, "high_water_utc_s") {
+    Some((v, _)) => v
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "HIGH_WATER_ROLLBACK_DETECTED",
+          "missing high_water_utc_s metadata in SQLite; failing closed",
+        ),
+      )
+  }
+  Ok((db_ctrl, db_rev, db_trust, db_hw_s))
+}
+
+///|
+/// Merge a validated forward on-disk witness into `self.high_water` (monotonic max).
+fn DreamscapeService::merge_forward_witness(
+  self : DreamscapeService,
+  w : ProtectedHighWater,
+) -> Unit {
+  if w.control_epoch > self.high_water.control_epoch {
+    self.high_water.control_epoch = w.control_epoch
+  }
+  if w.revocation_epoch > self.high_water.revocation_epoch {
+    self.high_water.revocation_epoch = w.revocation_epoch
+  }
+  if w.trust_epoch > self.high_water.trust_epoch {
+    self.high_water.trust_epoch = w.trust_epoch
+  }
+  if w.high_water_utc_s > self.high_water.high_water_utc_s {
+    self.high_water.high_water_utc_s = w.high_water_utc_s
+  }
+  if w.high_water_utc_s > self.high_water_utc_s {
+    self.high_water_utc_s = w.high_water_utc_s
+  }
+  w.issuer_sequences.each(fn(iss, w_seq) {
+    let prev = match self.high_water.issuer_sequences.get(iss) {
+      Some(v) => v
+      None => 0L
+    }
+    if w_seq > prev {
+      self.high_water.issuer_sequences.set(iss, w_seq)
+    }
+  })
+}
+
+///|
 fn DreamscapeService::sync_high_water(
   self : DreamscapeService,
   now_utc_s : Int64,
 ) -> Result[Unit, ServiceDenial] {
+  match load_protected_high_water(self.high_water_path) {
+    Ok(Some(w)) => {
+      if !constant_time_eq_bytes(w.instance_id, self.instance_id) {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "HIGH_WATER_INSTANCE_MISMATCH",
+            "protected high-water witness belongs to a different instance",
+          ),
+        )
+      }
+      if w.control_epoch < self.high_water.control_epoch ||
+        w.revocation_epoch < self.high_water.revocation_epoch ||
+        w.trust_epoch < self.high_water.trust_epoch ||
+        w.high_water_utc_s < self.high_water.high_water_utc_s {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "HIGH_WATER_ROLLBACK_DETECTED",
+            "on-disk protected high-water witness regressed below cached high-water",
+          ),
+        )
+      }
+      if now_utc_s < w.high_water_utc_s {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "CLOCK_ROLLBACK_DETECTED",
+            "trusted UTC clock regressed below high-water mark",
+          ),
+        )
+      }
+      self.merge_forward_witness(w)
+    }
+    Ok(None) => {
+      self.rollback_detected = true
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "HIGH_WATER_MISSING",
+          "protected high-water witness missing; failing closed",
+        ),
+      )
+    }
+    Err(e) => {
+      self.rollback_detected = true
+      return Err(e)
+    }
+  }
   if now_utc_s < self.high_water.high_water_utc_s {
     self.rollback_detected = true
     return Err(
@@ -744,6 +881,18 @@ fn DreamscapeService::sync_high_water(
 ///|
 /// Global authority availability check (rollback & clock high-water ONLY;
 /// per-issuer revocation freshness is enforced per certificate chain per `RB-11`).
+///
+/// Multi-process witness refresh (`RB-01` daemon concurrency):
+/// - If another authorized CLI process (`enroll`, `renew`, `tenant bootstrap`, etc.)
+///   opens the same state directory and legitimately advances SQLite metadata and the
+///   shared on-disk witness forward in time (`disk_hw > self.high_water_utc_s` and
+///   `now_utc_s >= disk_hw`), validates witness integrity & instance binding, checks
+///   live SQLite metadata against the witness, and advances cached epochs/high-water
+///   monotonically WITHOUT latching `rollback_detected`.
+/// - Latches `rollback_detected = true` and fails closed ONLY on a real regression:
+///   missing/corrupt/wrong-instance witness, backward witness regression
+///   (`disk_hw < cached`), backward SQLite regression (`db < cached` or `db < disk`),
+///   or backward UTC clock (`now_utc_s < disk_hw`).
 fn DreamscapeService::check_authority_available(
   self : DreamscapeService,
   now_utc_s : Int64,
@@ -757,7 +906,9 @@ fn DreamscapeService::check_authority_available(
       ),
     )
   }
-  if now_utc_s < self.high_water.high_water_utc_s {
+  if now_utc_s < self.high_water.high_water_utc_s ||
+    now_utc_s < self.high_water_utc_s {
+    self.rollback_detected = true
     return Err(
       make_denial(
         @contracts.DenialCode::RuntimeUnavailable,
@@ -768,20 +919,114 @@ fn DreamscapeService::check_authority_available(
   }
   match load_protected_high_water(self.high_water_path) {
     Ok(Some(w)) => {
+      if !constant_time_eq_bytes(w.instance_id, self.instance_id) {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "HIGH_WATER_INSTANCE_MISMATCH",
+            "protected high-water witness belongs to a different instance",
+          ),
+        )
+      }
+      // Reject real backward witness regression below this daemon's previously observed high-water!
+      if w.control_epoch < self.high_water.control_epoch ||
+        w.revocation_epoch < self.high_water.revocation_epoch ||
+        w.trust_epoch < self.high_water.trust_epoch ||
+        w.high_water_utc_s < self.high_water.high_water_utc_s ||
+        w.high_water_utc_s < self.high_water_utc_s {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "HIGH_WATER_ROLLBACK_DETECTED",
+            "on-disk protected high-water witness regressed below cached high-water",
+          ),
+        )
+      }
+      let mut witness_issuer_regressed = false
+      self.high_water.issuer_sequences.each(fn(iss, cached_seq) {
+        let disk_seq = match w.issuer_sequences.get(iss) {
+          Some(v) => v
+          None => 0L
+        }
+        if disk_seq < cached_seq {
+          witness_issuer_regressed = true
+        }
+      })
+      if witness_issuer_regressed {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "ISSUER_REVOCATION_ROLLBACK",
+            "on-disk witness issuer revocation sequence regressed below cached high-water",
+          ),
+        )
+      }
+      // Reject real UTC clock regression below the valid on-disk witness!
+      if now_utc_s < w.high_water_utc_s {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "CLOCK_ROLLBACK_DETECTED",
+            "trusted UTC clock regressed below protected high-water mark",
+          ),
+        )
+      }
+      // Compare LIVE SQLite metadata (seeing peer CLI commits in WAL) against both cached & on-disk witness!
+      let (db_ctrl, db_rev, db_trust, db_hw_s) = match
+        self.load_live_db_epochs() {
+        Ok(v) => v
+        Err(e) => {
+          self.rollback_detected = true
+          return Err(e)
+        }
+      }
+      if db_ctrl < self.control_epoch ||
+        db_rev < self.revocation_epoch ||
+        db_trust < self.trust_epoch ||
+        db_hw_s < self.high_water_utc_s {
+        self.rollback_detected = true
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "HIGH_WATER_ROLLBACK_DETECTED",
+            "SQLite control metadata regressed below cached high-water",
+          ),
+        )
+      }
       let cursors = self.load_issuer_cursors()
       let seqs : Map[String, Int64] = Map([])
       cursors.each(fn(k, c) { seqs.set(k, c.last_sequence) })
       match
         check_high_water_rollback(
-          self.control_epoch,
-          self.revocation_epoch,
-          self.trust_epoch,
-          self.high_water_utc_s,
+          db_ctrl,
+          db_rev,
+          db_trust,
+          db_hw_s,
           seqs,
           w,
           now_utc_s,
         ) {
-        Ok(_) => Ok(())
+        Ok(_) => {
+          // Valid forward advancement by peer process: advance cached high-water & epochs monotonically!
+          if db_ctrl > self.control_epoch {
+            self.control_epoch = db_ctrl
+          }
+          if db_rev > self.revocation_epoch {
+            self.revocation_epoch = db_rev
+          }
+          if db_trust > self.trust_epoch {
+            self.trust_epoch = db_trust
+          }
+          if db_hw_s > self.high_water_utc_s {
+            self.high_water_utc_s = db_hw_s
+          }
+          self.merge_forward_witness(w)
+          Ok(())
+        }
         Err(e) => {
           self.rollback_detected = true
           Err(e)
@@ -798,7 +1043,10 @@ fn DreamscapeService::check_authority_available(
         ),
       )
     }
-    Err(e) => Err(e)
+    Err(e) => {
+      self.rollback_detected = true
+      Err(e)
+    }
   }
 }
 
@@ -1684,6 +1932,15 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
         return Err(e)
       }
     }
+    if now_utc_s > self.high_water_utc_s {
+      match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+        Ok(_) => ()
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+    }
   }
   if cert.scope.role == @contracts.CertRole::SessionLeaf &&
     !cert.is_approval_leaf &&
@@ -1707,8 +1964,7 @@ pub fn DreamscapeService::enroll_verified_cert_chain(
     Ok(_) => {
       if next_trust_epoch > self.trust_epoch {
         self.trust_epoch = next_trust_epoch
-        self.high_water.trust_epoch = next_trust_epoch
-        match save_protected_high_water(self.high_water_path, self.high_water) {
+        match self.sync_high_water(now_utc_s) {
           Ok(_) => ()
           Err(e) => return Err(e)
         }
@@ -2694,24 +2950,9 @@ pub fn DreamscapeService::import_revocation_batch(
   env : SignedEnvelope,
   now_utc_s : Int64,
 ) -> Result[RevocationImportOutcome, ServiceDenial] {
-  if self.rollback_detected {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "HIGH_WATER_ROLLBACK_DETECTED",
-        "service failed closed on high-water rollback",
-      ),
-    )
-  }
-  if now_utc_s < self.high_water.high_water_utc_s {
-    self.rollback_detected = true
-    return Err(
-      make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "CLOCK_ROLLBACK_DETECTED",
-        "trusted UTC clock regressed below high-water mark",
-      ),
-    )
+  match self.check_authority_available(now_utc_s) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   let raw_cbor = match
     cbor_decode_canonical_exact(env.body_bytes, MAX_SIGNED_PREIMAGE_BYTES) {
@@ -3029,14 +3270,9 @@ pub fn DreamscapeService::commit_local_revocation(
   cascade_launch_id : String?,
   now_utc_s : Int64,
 ) -> Result[Int64, ServiceDenial] {
-  if self.rollback_detected {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "HIGH_WATER_ROLLBACK_DETECTED",
-        "service failed closed on high-water rollback",
-      ),
-    )
+  match self.check_authority_available(now_utc_s) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   let revoker = match self.lookup_cert(revoker_cert_sha256_hex) {
     Some(c) => c

@@ -1,5 +1,18 @@
-// Non-native (wasm / wasm-gc / js) stub for FileJournalSink preserving 4-target
-// portability (`SCR-008`). Rejects native POSIX filesystem operations fail-closed.
+// Non-native (wasm / wasm-gc / js) stub for FileJournalSink and OS CSPRNG
+// preserving 4-target portability (`SCR-008`, `RB-17`). Rejects native POSIX
+// filesystem operations and unseeded OS CSPRNG requests fail-closed.
+
+///|
+/// Non-native targets have no ambient OS CSPRNG; fail closed so callers MUST supply
+/// an explicit 32-byte non-zero `auth_seed` (`RB-17`).
+fn platform_csprng_32() -> Bytes raise CustodyError {
+  raise CustodyRejected(
+    code=@crypto_types.ForbiddenCapability,
+    key_id="",
+    request_id="",
+    reason="missing_journal_auth_seed",
+  )
+}
 
 ///|
 fn platform_entropy_32(counter : UInt64) -> Bytes {
@@ -45,9 +58,19 @@ pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
 }
 
 ///|
-pub fn FileJournalSink::read_anchor(self : FileJournalSink) -> DurableAnchor? {
+#warnings("-result_error_return")
+pub fn FileJournalSink::read_anchor(
+  self : FileJournalSink,
+) -> Result[DurableAnchor?, CustodyError] {
   let _ = self.dir_path
-  None
+  Err(
+    CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="native_filesystem_unavailable",
+    ),
+  )
 }
 
 ///|
@@ -91,6 +114,7 @@ pub impl DurableJournalSink for FileJournalSink with latest_snapshot(self) {
 }
 
 ///|
+#warnings("-result_error_return")
 pub impl DurableJournalSink for FileJournalSink with read_anchor(self) {
   FileJournalSink::read_anchor(self)
 }

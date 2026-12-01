@@ -15,6 +15,8 @@ pub fn build_seal_profile(context_in? : String, context_out? : String) -> (Proto
 
 pub fn canonical_claim_statement_digest(ReplacementClaim, Array[String], String) -> String
 
+pub fn canonical_proof_receipt_digest(@agentic_crypto_types.ProofReceipt) -> String
+
 pub fn canonicalize_hex_lower(String) -> String
 
 pub fn check_rewrite_law(ProtocolInterpretation, RewriteProposal) -> RewriteVerdict
@@ -297,7 +299,6 @@ pub(all) struct CryptographicProofEvidence {
   bound : AdvantageBound
   simulator_id : String?
   privacy_premise : IdealPrivacyPremise?
-  goal_contracts : Array[(String, String)]
   receipt : @agentic_crypto_types.ProofReceipt?
 }
 pub fn CryptographicProofEvidence::digest(Self) -> @agentic_crypto_types.Digest32
@@ -1072,6 +1073,7 @@ pub(all) struct VerifierProofPolicy {
   expected_statement_digest : String
   expected_goal_ids : Array[String]
   expected_goal_contracts : Array[(String, String)]
+  expected_receipt_digest : String?
 }
 
 #derive(Eq, @debug.Debug)

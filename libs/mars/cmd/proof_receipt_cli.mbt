@@ -20,7 +20,6 @@ struct DerivedPolicyOutput {
 ///|
 struct ExtractedWhymlDecl {
   symbol : String
-  goal_id : String
   mlw_line : Int
   contract_digest : String
 }
@@ -29,6 +28,13 @@ struct ExtractedWhymlDecl {
 struct Why3LeafGoal {
   goal_id : String
   verdict : @receipts.ProofGoalVerdict
+}
+
+///|
+struct Why3SessionParsed {
+  leaves : Array[Why3LeafGoal]
+  session_mlw_rel_path : String
+  skipped_obsolete_proofs : Int
 }
 
 ///|
@@ -46,7 +52,6 @@ struct MoonPkgImport {
 
 ///|
 struct EmitPlanEntry {
-  argv : Array[String]
   pkg_name : String
   whyml_path : String
   dep_proofs : Array[(String, String)]
@@ -176,23 +181,6 @@ fn pr_resolve_moon_home() -> String {
     return home + "/.moon"
   }
   ""
-}
-
-///|
-fn pr_find_moonc_prove_exe(moon_home : String) -> String {
-  if moon_home.length() > 0 {
-    let cand = resolve_rel_path(moon_home, "bin/moonc-prove")
-    let ok = @fs.is_file(cand) catch { _ => false }
-    if ok {
-      return cand
-    }
-  }
-  let w = host_which("moonc-prove")
-  if w.length() > 0 {
-    w
-  } else {
-    "moonc-prove"
-  }
 }
 
 ///|
@@ -551,7 +539,6 @@ fn pr_parse_whyml_decls(
         )
         decls.push({
           symbol: sym,
-          goal_id: sym + "'vc",
           mlw_line: start_line,
           contract_digest,
         })
@@ -592,7 +579,6 @@ fn pr_parse_whyml_decls(
         )
         decls.push({
           symbol: sym,
-          goal_id: sym,
           mlw_line: start_line,
           contract_digest,
         })
@@ -684,13 +670,25 @@ fn pr_symbol_from_why3_goal_id(goal_id : String) -> String {
 }
 
 ///|
-/// Parse Why3's authoritative `why3session.xml` and extract ONE positive
-/// `Why3LeafGoal` per leaf `<goal>` node (every `<goal>` without a nested
-/// `<transf>`), preserving exact prover-reported subgoal IDs and solver verdicts.
-fn pr_parse_why3_session_xml(xml : String) -> (Array[Why3LeafGoal], String) {
+/// Parse Why3's authoritative `why3session.xml` strictly:
+/// - Rejects truncated/malformed XML (unclosed tags, missing `<why3session>` /
+///   `</why3session>`, unclosed `<goal>` or `<proof>` stack at EOF).
+/// - Rejects stale multi-`<file>` sessions (`file_count != 1`).
+/// - Skips EVERY `<proof ... obsolete="true" ...>...</proof>` block so an
+///   obsolete proof can NEVER be recorded as `Proved`.
+/// - Records the `<path name="..."/>` sequence for cryptographic `.mlw` binding.
+/// - Emits ONE positive `Why3LeafGoal` per leaf `<goal>` (without `<transf>`).
+fn pr_parse_why3_session_xml(xml : String) -> Result[Why3SessionParsed, String] {
   let leaves : Array[Why3LeafGoal] = []
   let stack : Array[Why3GoalFrame] = []
-  let mut session_mlw_basename = ""
+  let path_parts : Array[String] = []
+  let mut saw_open_session = false
+  let mut saw_close_session = false
+  let mut file_count = 0
+  let mut in_file = false
+  let mut in_obsolete_proof = false
+  let mut in_proof = false
+  let mut skipped_obsolete_proofs = 0
   let xlen = xml.length()
   let mut i = 0
   while i < xlen {
@@ -703,15 +701,31 @@ fn pr_parse_why3_session_xml(xml : String) -> (Array[Why3LeafGoal], String) {
       j = j + 1
     }
     if j >= xlen {
-      break
+      return Err("truncated XML tag in why3session.xml")
     }
     let tag = xml[i + 1:j].to_owned()
     let t = trim_str(tag)
     let is_self_closing = t.has_suffix("/")
-    if t.has_prefix("path ") {
+    if t.has_prefix("?") || t.has_prefix("!") {
+      i = j + 1
+      continue
+    }
+    if t.has_prefix("why3session") {
+      saw_open_session = true
+    } else if t == "/why3session" {
+      saw_close_session = true
+    } else if t.has_prefix("file ") || t == "file" {
+      file_count = file_count + 1
+      if file_count > 1 {
+        return Err("why3session.xml contains multiple <file> sections (stale session)")
+      }
+      in_file = !is_self_closing
+    } else if t == "/file" {
+      in_file = false
+    } else if t.has_prefix("path ") && in_file {
       let pname = pr_xml_extract_attr(t, "name")
-      if pname.has_suffix(".mlw") {
-        session_mlw_basename = pr_path_basename(pname)
+      if pname.length() > 0 {
+        path_parts.push(pname)
       }
     } else if t.has_prefix("goal ") {
       let gname = pr_xml_extract_attr(t, "name")
@@ -721,7 +735,6 @@ fn pr_parse_why3_session_xml(xml : String) -> (Array[Why3LeafGoal], String) {
         statuses: [],
       }
       if is_self_closing {
-        // Leaf goal with no proof attempts -> Unknown (never Proved)
         if gname.length() > 0 {
           leaves.push({ goal_id: gname, verdict: @receipts.Unknown })
         }
@@ -732,47 +745,91 @@ fn pr_parse_why3_session_xml(xml : String) -> (Array[Why3LeafGoal], String) {
       if !stack.is_empty() {
         stack[stack.length() - 1].has_transf = true
       }
+    } else if t.has_prefix("proof ") || t == "proof" {
+      let is_obs = pr_xml_extract_attr(t, "obsolete").to_lower() == "true"
+      if is_obs {
+        skipped_obsolete_proofs = skipped_obsolete_proofs + 1
+      }
+      if !is_self_closing {
+        in_proof = true
+        in_obsolete_proof = is_obs
+      }
+    } else if t == "/proof" {
+      in_proof = false
+      in_obsolete_proof = false
     } else if t.has_prefix("result ") {
-      let st = pr_xml_extract_attr(t, "status")
-      if !stack.is_empty() && st.length() > 0 {
-        let top = stack[stack.length() - 1]
-        top.statuses.push(st)
+      if !in_obsolete_proof {
+        let st = pr_xml_extract_attr(t, "status")
+        if !stack.is_empty() && st.length() > 0 {
+          let top = stack[stack.length() - 1]
+          top.statuses.push(st)
+        }
       }
     } else if t == "/goal" {
-      if !stack.is_empty() {
-        let top = stack.pop().unwrap()
-        if !top.has_transf && top.goal_id.length() > 0 {
-          let mut has_valid = false
-          let mut worst : @receipts.ProofGoalVerdict? = None
-          for st in top.statuses {
-            let v = pr_map_why3_result_verdict(st)
-            if v == @receipts.Proved {
-              has_valid = true
-            } else {
-              match worst {
-                None => worst = Some(v)
-                Some(prev) =>
-                  if pr_verdict_severity(v) > pr_verdict_severity(prev) {
-                    worst = Some(v)
-                  }
-              }
-            }
-          }
-          let verdict = if has_valid {
-            @receipts.Proved
+      if stack.is_empty() {
+        return Err("malformed why3session.xml: unexpected </goal>")
+      }
+      let top = stack.pop().unwrap()
+      if !top.has_transf && top.goal_id.length() > 0 {
+        let mut has_valid = false
+        let mut worst : @receipts.ProofGoalVerdict? = None
+        for st in top.statuses {
+          let v = pr_map_why3_result_verdict(st)
+          if v == @receipts.Proved {
+            has_valid = true
           } else {
             match worst {
-              Some(v) => v
-              None => @receipts.Unknown
+              None => worst = Some(v)
+              Some(prev) =>
+                if pr_verdict_severity(v) > pr_verdict_severity(prev) {
+                  worst = Some(v)
+                }
             }
           }
-          leaves.push({ goal_id: top.goal_id, verdict })
         }
+        let verdict = if has_valid {
+          @receipts.Proved
+        } else {
+          match worst {
+            Some(v) => v
+            None => @receipts.Unknown
+          }
+        }
+        leaves.push({ goal_id: top.goal_id, verdict })
       }
     }
     i = j + 1
   }
-  (leaves, session_mlw_basename)
+  if !saw_open_session || !saw_close_session {
+    return Err("truncated or malformed why3session.xml: missing <why3session> bounds")
+  }
+  if !stack.is_empty() || in_proof || in_file {
+    return Err("truncated why3session.xml: unclosed elements at EOF")
+  }
+  if file_count != 1 {
+    return Err("why3session.xml must contain exactly one <file> section")
+  }
+  let session_mlw_rel_path = join_sep(path_parts, "/")
+  Ok({ leaves, session_mlw_rel_path, skipped_obsolete_proofs })
+}
+
+///|
+/// Cryptographically bind a parsed `why3session.xml` to the freshly emitted
+/// `.mlw` file digest by resolving its `<path>` elements relative to `xml_path`.
+fn pr_verify_session_whyml_binding(
+  xml_path : String,
+  parsed : Why3SessionParsed,
+  expected_whyml_digest : String,
+) -> Bool {
+  if expected_whyml_digest.length() == 0 ||
+    parsed.session_mlw_rel_path.length() == 0 {
+    return false
+  }
+  let resolved = host_realpath(
+    resolve_rel_path(path_dirname(xml_path), parsed.session_mlw_rel_path),
+  )
+  let (ok, sha) = hash_file_on_disk(resolved)
+  ok && sha == expected_whyml_digest
 }
 
 ///|
@@ -1120,7 +1177,6 @@ fn pr_query_emit_plan(
       trim_str(combined),
     )
   }
-  let moonc_prove = pr_find_moonc_prove_exe(moon_home)
   let entries : Array[EmitPlanEntry] = []
   for raw_line in split_lines_lf(combined) {
     let line = trim_str(raw_line)
@@ -1131,19 +1187,12 @@ fn pr_query_emit_plan(
     if raw_toks.is_empty() {
       continue
     }
-    let clean_argv : Array[String] = [moonc_prove]
     let mut pkg_name = ""
     let mut whyml_path = ""
     let dep_proofs : Array[(String, String)] = []
     let mut i = 1
     while i < raw_toks.length() {
       let tok = raw_toks[i]
-      if tok == "-all-pkgs" {
-        // `--dry-run` does not write all_pkgs.json; `moonc-prove -emit-only`
-        // works cleanly without `-all-pkgs`.
-        i = i + 2
-        continue
-      }
       if tok == "-pkg" && i + 1 < raw_toks.length() {
         pkg_name = raw_toks[i + 1]
       } else if tok == "-whyml-output-path" && i + 1 < raw_toks.length() {
@@ -1154,10 +1203,9 @@ fn pr_query_emit_plan(
           None => ()
         }
       }
-      clean_argv.push(tok)
       i = i + 1
     }
-    entries.push({ argv: clean_argv, pkg_name, whyml_path, dep_proofs })
+    entries.push({ pkg_name, whyml_path, dep_proofs })
   }
   Ok(entries)
 }
@@ -1319,10 +1367,106 @@ fn pr_hash_local_dep_contract_surface(dep_dir : String, sym : String) -> String 
 }
 
 ///|
+/// Enumerate the EXACT Why3 split-leaf goal IDs for a local proof package under
+/// `prelude_arg` in a fresh isolated temp directory (ignoring solver verdicts).
+/// Returns a map from owning MoonBit symbol -> ordered leaf goal IDs.
+fn pr_enumerate_pkg_leaf_goals(
+  dep_dir : String,
+  prelude_arg : String,
+) -> Map[String, Array[String]] {
+  let by_sym : Map[String, Array[String]] = Map([])
+  let moon_pkg_p = resolve_rel_path(dep_dir, "moon.pkg")
+  let pkg_txt = @fs.read_file_to_string(moon_pkg_p) catch { _ => return by_sym }
+  if !pkg_txt.contains("proof_enabled") {
+    return by_sym
+  }
+  let info = match pr_resolve_proof_package(dep_dir, prelude_arg) {
+    Ok(x) => x
+    Err(_) => return by_sym
+  }
+  let tmp_dir = match host_mkdtemp("mars-dep-leaves-") {
+    Some(d) => d
+    None => return by_sym
+  }
+  let mut expected_mlw = ""
+  match
+    pr_query_emit_plan(
+      info.moon_exe,
+      info.moon_home,
+      info.mod_root,
+      info.rel_pkg,
+      tmp_dir,
+    ) {
+    Ok(plan) =>
+      for entry in plan {
+        if entry.pkg_name == info.package_name {
+          expected_mlw = entry.whyml_path
+        }
+      }
+    Err(_) => ()
+  }
+  let cmd : Array[String] = [
+    info.moon_exe, "prove", "--deny-warn", "--target-dir", tmp_dir,
+  ]
+  if info.rel_pkg.length() > 0 && info.rel_pkg != "." {
+    cmd.push(info.rel_pkg)
+  }
+  let extra_env : Array[(String, String)] = if info.prelude_dir.length() > 0 {
+    [("MOON_PROVE_PRELUDE_OVERRIDE", info.prelude_dir)]
+  } else {
+    []
+  }
+  // Ignore solver exit status and verdicts; extract ONLY deterministic task leaf IDs.
+  ignore(run_capture(cmd, info.mod_root, extra_env))
+  let verif_root = resolve_rel_path(tmp_dir, "verif")
+  let target_vdir = if expected_mlw.length() > 0 {
+    path_dirname(expected_mlw)
+  } else {
+    verif_root
+  }
+  let mlws : Array[String] = []
+  let jsons : Array[String] = []
+  let xmls : Array[String] = []
+  pr_collect_verif_artifacts_rec(target_vdir, mlws, jsons, xmls)
+  let target_mlw_files : Array[String] = if expected_mlw.length() > 0 {
+    let ok = @fs.is_file(expected_mlw) catch { _ => false }
+    if ok { [expected_mlw] } else { pr_sort_strings(mlws) }
+  } else {
+    pr_sort_strings(mlws)
+  }
+  let (_, whyml_dig) = if target_mlw_files.is_empty() {
+    (false, "")
+  } else {
+    pr_concat_file_bytes_sha256(target_mlw_files)
+  }
+  let sorted_xmls = pr_sort_strings(xmls)
+  if sorted_xmls.length() == 1 {
+    let xf = sorted_xmls[0]
+    let xtxt = @fs.read_file_to_string(xf) catch { _ => "" }
+    match pr_parse_why3_session_xml(xtxt) {
+      Ok(parsed) =>
+        if pr_verify_session_whyml_binding(xf, parsed, whyml_dig) {
+          for lg in parsed.leaves {
+            let sym = pr_symbol_from_why3_goal_id(lg.goal_id)
+            match by_sym.get(sym) {
+              Some(arr) => arr.push(lg.goal_id)
+              None => by_sym[sym] = [lg.goal_id]
+            }
+          }
+        }
+      Err(_) => ()
+    }
+  }
+  host_rm_rf(tmp_dir)
+  by_sym
+}
+
+///|
 /// Extract real `dependencies` and `imported_contracts` for a package from:
 /// - its `moon.pkg` imports (resolved via `mod_root`/`moon.work`),
 /// - compiler `-dep-proof <dep_pkg>:<dep_mlw_stem>` mappings & emitted dependency `.mlw`s,
-/// - WhyML `use` references in the caller's `.mlw`, and `@alias.sym` calls in `.mbt`.
+/// - WhyML `use` references in the caller's `.mlw`, and `@alias.sym` calls in `.mbt`,
+/// - exact split-leaf goal IDs enumerated per imported proof dependency symbol.
 fn pr_extract_deps_and_imports(
   mod_root : String,
   mod_name : String,
@@ -1332,6 +1476,7 @@ fn pr_extract_deps_and_imports(
   dep_proof_pairs : Array[(String, String)],
   verif_mlw_by_stem : Map[String, String],
   dep_receipt_digests : Map[String, String],
+  prelude_arg : String,
 ) -> (Array[String], Array[@receipts.ImportedContractRef]) {
   let pkg_imports = pr_parse_moon_pkg_imports(moon_pkg_txt)
   let dep_names_raw : Array[String] = []
@@ -1397,8 +1542,11 @@ fn pr_extract_deps_and_imports(
       syms_raw.push(s)
     }
     let syms = pr_dedup_sorted_strings(syms_raw)
+    let dep_leaf_map : Map[String, Array[String]] = match dir_by_pkg.get(dep_pkg) {
+      Some(dep_dir) => pr_enumerate_pkg_leaf_goals(dep_dir, prelude_arg)
+      None => Map([])
+    }
     if syms.is_empty() {
-      // Type-only / surface import of a local dependency: pin package surface digest
       match dir_by_pkg.get(dep_pkg) {
         Some(dep_dir) => {
           let surf_dig = pr_hash_local_dep_contract_surface(dep_dir, "*")
@@ -1414,6 +1562,10 @@ fn pr_extract_deps_and_imports(
       }
     } else {
       for sym in syms {
+        let exact_leaves : Array[String] = match dep_leaf_map.get(sym) {
+          Some(ls) => if !ls.is_empty() { ls } else { [sym + "'vc"] }
+          None => [sym + "'vc"]
+        }
         match dep_decls_by_sym.get(sym) {
           Some(decl) =>
             imported_contracts.push({
@@ -1421,7 +1573,7 @@ fn pr_extract_deps_and_imports(
               symbol: sym,
               contract_digest: decl.contract_digest,
               receipt_digest,
-              expected_goal_ids: [decl.goal_id],
+              expected_goal_ids: exact_leaves,
             })
           None =>
             match dir_by_pkg.get(dep_pkg) {
@@ -1432,7 +1584,7 @@ fn pr_extract_deps_and_imports(
                   symbol: sym,
                   contract_digest: cd,
                   receipt_digest,
-                  expected_goal_ids: [sym + "'vc"],
+                  expected_goal_ids: exact_leaves,
                 })
               }
               None => ()
@@ -1619,10 +1771,58 @@ fn pr_resolve_proof_package(
 }
 
 ///|
+/// Refuse any pre-existing file or non-empty directory as `--target-dir` so
+/// stale Why3 sessions (`obsolete="true"` or prior `<file>` blocks) can never
+/// poison a fresh proof run.
+fn pr_prepare_fresh_target_dir(
+  target_dir_override : String?,
+) -> Result[(String, Bool), String] {
+  match target_dir_override {
+    None =>
+      match host_mkdtemp("mars-prove-receipt-") {
+        Some(d) => Ok((d, true))
+        None => Err("error: failed to create temporary target directory")
+      }
+    Some(d) => {
+      let is_f = @fs.is_file(d) catch { _ => false }
+      if is_f {
+        return Err(
+          "TargetDirNotEmpty: --target-dir points to an existing file: " + d,
+        )
+      }
+      let is_d = @fs.is_dir(d) catch { _ => false }
+      if is_d {
+        let entries = @fs.read_dir(d) catch {
+          _ =>
+            return Err(
+              "TargetDirNotEmpty: cannot inspect --target-dir: " + d,
+            )
+        }
+        for ent in entries {
+          if ent != "." && ent != ".." {
+            return Err(
+              "TargetDirNotEmpty: --target-dir '" +
+              d +
+              "' is non-empty; provide a fresh or empty directory",
+            )
+          }
+        }
+        return Ok((host_realpath(d), false))
+      }
+      if !host_mkdir_p(d) {
+        return Err("error: cannot create --target-dir: " + d)
+      }
+      Ok((host_realpath(d), false))
+    }
+  }
+}
+
+///|
 /// Independently derive the verifier-owned `@receipts.ProofGatePolicy` directly
 /// from the source package, `moon.mod`/`moon.pkg`/`moon.work`, prelude digest,
-/// and `moonc-prove -emit-only` WhyML emission — WITHOUT running SMT proving
-/// and WITHOUT reading or trusting any output `ProofReceipt`!
+/// compiler-emitted WhyML, and Why3's deterministic split-leaf task inventory
+/// in a fresh isolated temp directory — ignoring solver verdicts and NEVER
+/// reading or trusting any output `ProofReceipt`!
 fn derive_independent_proof_policy(
   pkg_path : String,
   prelude_arg : String,
@@ -1635,7 +1835,9 @@ fn derive_independent_proof_policy(
     Some(d) => d
     None => return Err("error: failed to create temporary policy emit dir")
   }
-  let plan = match
+  let mut expected_target_mlw_path = ""
+  let target_dep_proofs : Array[(String, String)] = []
+  match
     pr_query_emit_plan(
       info.moon_exe,
       info.moon_home,
@@ -1643,78 +1845,91 @@ fn derive_independent_proof_policy(
       info.rel_pkg,
       tmp_dir,
     ) {
-    Ok(p) => p
+    Ok(plan) =>
+      for entry in plan {
+        if entry.pkg_name == info.package_name {
+          expected_target_mlw_path = entry.whyml_path
+          for pair in entry.dep_proofs {
+            target_dep_proofs.push(pair)
+          }
+        }
+      }
     Err(e) => {
       host_rm_rf(tmp_dir)
       return Err(e)
     }
   }
 
-  let mut target_whyml_path = ""
-  let mut target_dep_proofs : Array[(String, String)] = []
-  let verif_mlw_by_stem : Map[String, String] = Map([])
-
-  for entry in plan {
-    if entry.whyml_path.length() > 0 {
-      ignore(host_mkdir_p(path_dirname(entry.whyml_path)))
-    }
-    let (erc, eout, eerr) = run_capture(entry.argv, info.mod_root, [])
-    if erc != 0 {
-      host_rm_rf(tmp_dir)
-      return Err(
-        "error: moonc-prove -emit-only failed for '" +
-        entry.pkg_name +
-        "' (rc=" +
-        erc.to_string() +
-        "): " +
-        trim_str(bytes_to_string_lossy(eout) + "\n" + eerr),
-      )
-    }
-    if entry.whyml_path.length() > 0 {
-      let base = pr_path_basename(entry.whyml_path)
-      let stem = if base.has_suffix(".mlw") {
-        base[0:base.length() - 4].to_owned()
-      } else {
-        base
-      }
-      verif_mlw_by_stem[stem] = entry.whyml_path
-      if entry.pkg_name == info.package_name {
-        target_whyml_path = entry.whyml_path
-        target_dep_proofs = entry.dep_proofs
-      }
-    }
+  // Run WhyML emission + deterministic Why3 split-task enumeration in fresh
+  // isolated `tmp_dir`, ignoring exit code & solver verdicts (extracting ONLY
+  // exact leaf task IDs and compiler-emitted contract digests).
+  let cmd : Array[String] = [
+    info.moon_exe, "prove", "--deny-warn", "--target-dir", tmp_dir,
+  ]
+  if info.rel_pkg.length() > 0 && info.rel_pkg != "." {
+    cmd.push(info.rel_pkg)
   }
-
-  if target_whyml_path == "" {
-    // Fallback: locate generated .mlw in tmp_dir/verif
-    let mlws : Array[String] = []
-    let jsons : Array[String] = []
-    let xmls : Array[String] = []
-    let pkg_vdir = resolve_rel_path(
-      resolve_rel_path(tmp_dir, "verif"),
-      info.package_name,
-    )
-    let has_pv = @fs.is_dir(pkg_vdir) catch { _ => false }
-    if has_pv {
-      pr_collect_verif_artifacts_rec(pkg_vdir, mlws, jsons, xmls)
-    } else {
-      pr_collect_verif_artifacts_rec(
-        resolve_rel_path(tmp_dir, "verif"),
-        mlws,
-        jsons,
-        xmls,
-      )
-    }
-    let sorted_mlws = pr_sort_strings(mlws)
-    if !sorted_mlws.is_empty() {
-      target_whyml_path = sorted_mlws[sorted_mlws.length() - 1]
-    }
-  }
-
-  let (whyml_ok, expected_whyml_digest) = if target_whyml_path.length() > 0 {
-    hash_file_on_disk(target_whyml_path)
+  let extra_env : Array[(String, String)] = if info.prelude_dir.length() > 0 {
+    [("MOON_PROVE_PRELUDE_OVERRIDE", info.prelude_dir)]
   } else {
+    []
+  }
+  ignore(run_capture(cmd, info.mod_root, extra_env))
+
+  let verif_root = resolve_rel_path(tmp_dir, "verif")
+  let all_mlw_unsorted : Array[String] = []
+  let all_json_unsorted : Array[String] = []
+  let all_xml_unsorted : Array[String] = []
+  pr_collect_verif_artifacts_rec(
+    verif_root, all_mlw_unsorted, all_json_unsorted, all_xml_unsorted,
+  )
+  let verif_mlw_by_stem : Map[String, String] = Map([])
+  for mf in all_mlw_unsorted {
+    let base = pr_path_basename(mf)
+    let stem = if base.has_suffix(".mlw") {
+      base[0:base.length() - 4].to_owned()
+    } else {
+      base
+    }
+    verif_mlw_by_stem[stem] = mf
+  }
+
+  let target_verif_dir = if expected_target_mlw_path.length() > 0 {
+    path_dirname(expected_target_mlw_path)
+  } else {
+    let cand_vdir = resolve_rel_path(verif_root, info.package_name)
+    let exists_pv = @fs.is_dir(cand_vdir) catch { _ => false }
+    if exists_pv {
+      cand_vdir
+    } else if info.rel_pkg.length() > 0 {
+      let cand_rel = resolve_rel_path(verif_root, info.rel_pkg)
+      let exists_rel = @fs.is_dir(cand_rel) catch { _ => false }
+      if exists_rel { cand_rel } else { verif_root }
+    } else {
+      verif_root
+    }
+  }
+
+  let mlw_files_unsorted : Array[String] = []
+  let json_files_unsorted : Array[String] = []
+  let xml_files_unsorted : Array[String] = []
+  pr_collect_verif_artifacts_rec(
+    target_verif_dir, mlw_files_unsorted, json_files_unsorted, xml_files_unsorted,
+  )
+  let mlw_files = pr_sort_strings(mlw_files_unsorted)
+  let session_xml_files = pr_sort_strings(xml_files_unsorted)
+
+  let target_mlw_files : Array[String] = if expected_target_mlw_path.length() > 0 {
+    let ok = @fs.is_file(expected_target_mlw_path) catch { _ => false }
+    if ok { [expected_target_mlw_path] } else { mlw_files }
+  } else {
+    mlw_files
+  }
+
+  let (whyml_ok, expected_whyml_digest) = if target_mlw_files.is_empty() {
     (false, "")
+  } else {
+    pr_concat_file_bytes_sha256(target_mlw_files)
   }
   if !whyml_ok {
     host_rm_rf(tmp_dir)
@@ -1724,20 +1939,59 @@ fn derive_independent_proof_policy(
     )
   }
 
-  let caller_mlw_txt = @fs.read_file_to_string(target_whyml_path) catch {
-    _ => ""
-  }
-  let (decls, _) = pr_parse_whyml_decls(caller_mlw_txt)
+  let caller_mlw_buf = StringBuilder(capacity=2048)
   let required_symbols : Array[String] = []
-  let expected_goal_ids : Array[String] = []
   let expected_contract_digests : Array[@receipts.ExpectedContractDigest] = []
-  for d in decls {
-    required_symbols.push(d.symbol)
-    expected_goal_ids.push(d.goal_id)
-    expected_contract_digests.push({
-      symbol: d.symbol,
-      contract_digest: d.contract_digest,
-    })
+  for mf in target_mlw_files {
+    let txt = @fs.read_file_to_string(mf) catch { _ => "" }
+    caller_mlw_buf.write_string(txt)
+    caller_mlw_buf.write_char('\n')
+    let (decls, _) = pr_parse_whyml_decls(txt)
+    for d in decls {
+      required_symbols.push(d.symbol)
+      expected_contract_digests.push({
+        symbol: d.symbol,
+        contract_digest: d.contract_digest,
+      })
+    }
+  }
+  let caller_mlw_txt = caller_mlw_buf.to_string()
+
+  // Extract the COMPLETE exact Why3 split-leaf goal ID inventory from the
+  // session bound to `expected_whyml_digest` (ignoring solver verdicts!).
+  if session_xml_files.length() != 1 {
+    host_rm_rf(tmp_dir)
+    return Err(
+      "error: derive-proof-policy expected exactly 1 why3session.xml, found " +
+      session_xml_files.length().to_string(),
+    )
+  }
+  let xf = session_xml_files[0]
+  let xtxt = @fs.read_file_to_string(xf) catch { _ => "" }
+  let parsed_sess = match pr_parse_why3_session_xml(xtxt) {
+    Ok(p) => p
+    Err(e) => {
+      host_rm_rf(tmp_dir)
+      return Err("error: derive-proof-policy session parse failed: " + e)
+    }
+  }
+  if !pr_verify_session_whyml_binding(xf, parsed_sess, expected_whyml_digest) ||
+    parsed_sess.skipped_obsolete_proofs > 0 {
+    host_rm_rf(tmp_dir)
+    return Err(
+      "error: derive-proof-policy Why3 session contains obsolete proofs or does not match emitted WhyML digest",
+    )
+  }
+  let expected_goal_ids : Array[String] = []
+  for lg in parsed_sess.leaves {
+    expected_goal_ids.push(lg.goal_id)
+  }
+  if expected_goal_ids.is_empty() {
+    host_rm_rf(tmp_dir)
+    return Err(
+      "error: derive-proof-policy enumerated zero Why3 leaf goals for package: " +
+      info.package_name,
+    )
   }
 
   let empty_dep_digests : Map[String, String] = Map([])
@@ -1750,6 +2004,7 @@ fn derive_independent_proof_policy(
     target_dep_proofs,
     verif_mlw_by_stem,
     empty_dep_digests,
+    prelude_arg,
   )
   let required_imported_contracts : Array[@receipts.ExpectedImportedContract] = []
   for imp in raw_imports {
@@ -1816,15 +2071,11 @@ fn produce_live_proof_receipt(
     }
   }
 
-  // Allocate clean isolated target-dir so preludes never share cached artifacts
-  let (work_target_dir, own_tmp) = match target_dir_override {
-    Some(d) => (host_realpath(d), false)
-    None =>
-      match host_mkdtemp("mars-prove-receipt-") {
-        Some(d) => (d, true)
-        None =>
-          return Err("error: failed to create temporary target directory")
-      }
+  // Allocate clean isolated target-dir (strictly refuses non-empty --target-dir!)
+  let (work_target_dir, own_tmp) = match
+    pr_prepare_fresh_target_dir(target_dir_override) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
 
   // Query compiler's `-dep-proof` metadata via `--dry-run` before running prove
@@ -1958,18 +2209,22 @@ fn produce_live_proof_receipt(
     summary_failed = 1
   }
 
-  // Extract POSITIVE per-goal & per-split-subgoal verdicts directly from Why3's
-  // authoritative `why3session.xml` (NEVER synthesizing `Proved` from `.mlw` decls!).
+  // Extract POSITIVE per-goal & per-split-subgoal verdicts strictly from Why3's
+  // authoritative `why3session.xml`: requires exactly one well-formed session
+  // bound cryptographically to `whyml_digest` and ignores obsolete proofs.
   let leaf_goals : Array[Why3LeafGoal] = []
-  for xf in session_xml_files {
+  if session_xml_files.length() == 1 {
+    let xf = session_xml_files[0]
     let xtxt = @fs.read_file_to_string(xf) catch { _ => "" }
-    let (leaves, sess_mlw) = pr_parse_why3_session_xml(xtxt)
-    if target_mlw_basename == "" ||
-      sess_mlw == "" ||
-      sess_mlw == target_mlw_basename {
-      for lg in leaves {
-        leaf_goals.push(lg)
-      }
+    match pr_parse_why3_session_xml(xtxt) {
+      Ok(parsed) =>
+        if pr_verify_session_whyml_binding(xf, parsed, whyml_digest) &&
+          parsed.skipped_obsolete_proofs == 0 {
+          for lg in parsed.leaves {
+            leaf_goals.push(lg)
+          }
+        }
+      Err(_) => ()
     }
   }
 
@@ -2015,6 +2270,7 @@ fn produce_live_proof_receipt(
     dep_proof_pairs,
     verif_mlw_by_stem,
     dep_receipt_digests,
+    prelude_arg,
   )
 
   if own_tmp {
@@ -2061,6 +2317,7 @@ fn pr_rejection_code_str(c : @receipts.ProofRejectionCode) -> String {
     @receipts.ToolchainOrSolverMismatch => "ToolchainOrSolverMismatch"
     @receipts.MissingRequiredSymbol => "MissingRequiredSymbol"
     @receipts.MissingExpectedGoalId => "MissingExpectedGoalId"
+    @receipts.UnexpectedGoalInReceipt => "UnexpectedGoalInReceipt"
     @receipts.ContractDigestMismatch => "ContractDigestMismatch"
     @receipts.MissingRequiredDependency => "MissingRequiredDependency"
     @receipts.ImportedContractMismatch => "ImportedContractMismatch"
@@ -2662,7 +2919,12 @@ fn exec_prove_receipt(args : Array[String]) -> (Int, String) {
       pkg_path, prelude_arg, target_dir_opt, dep_receipt_paths,
     ) {
     Ok(x) => x
-    Err(e) => return (2, e)
+    Err(e) =>
+      if e.has_prefix("TargetDirNotEmpty:") {
+        return (1, e)
+      } else {
+        return (2, e)
+      }
   }
   let json_out = pr_receipt_to_json(res)
   if output_path.length() > 0 {

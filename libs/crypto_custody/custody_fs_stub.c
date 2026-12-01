@@ -299,6 +299,68 @@ int32_t custody_fs_release_flock(int32_t fd) {
   return (rc1 == 0 && rc2 == 0) ? 0 : -1;
 }
 
+/*
+ * Remove stale crash-interrupted temp files matching `journal.v3.tmp.*`
+ * inside `dir_path` (called ONLY after exclusive flock is held on custody.lock).
+ * Refuses symlinks; fsyncs directory if any stale temp was removed.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_clean_stale_temps(const uint8_t *path_buf, int32_t path_len) {
+  char dir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, dir) != 0) {
+    return -1;
+  }
+  DIR *d = opendir(dir);
+  if (!d) {
+    return -1;
+  }
+  const char *tmp_prefix = "journal.v3.tmp.";
+  size_t plen = strlen(tmp_prefix);
+  int removed = 0;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != NULL) {
+    if (strncmp(ent->d_name, tmp_prefix, plen) != 0) {
+      continue;
+    }
+    char child[CUSTODY_FS_MAX_PATH];
+    int n = snprintf(child, sizeof(child), "%s/%s", dir, ent->d_name);
+    if (n <= 0 || (size_t)n >= sizeof(child)) {
+      closedir(d);
+      return -1;
+    }
+    struct stat st;
+    if (lstat(child, &st) != 0) {
+      if (errno == ENOENT) {
+        continue;
+      }
+      closedir(d);
+      return -1;
+    }
+    if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
+      closedir(d);
+      return -1;
+    }
+    if (unlink(child) != 0 && errno != ENOENT) {
+      closedir(d);
+      return -1;
+    }
+    removed++;
+  }
+  closedir(d);
+  if (removed > 0) {
+    int dfd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dfd < 0) {
+      return -1;
+    }
+    int rc = fsync(dfd);
+    close(dfd);
+    if (rc != 0) {
+      return -1;
+    }
+  }
+  return removed;
+}
+
 /* Strictly scoped test cleanup restricted to `/tmp/selune-v030-custody-` with zero `..`. */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_cleanup_test_dir(const uint8_t *path_buf, int32_t path_len) {

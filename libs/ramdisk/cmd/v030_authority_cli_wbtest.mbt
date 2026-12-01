@@ -985,3 +985,317 @@ test "v030_cli_kg_ingest_hydrate_atomic_fault_and_complete_post_cutover_guard" {
   ])
   assert_eq(kg_reset_denied.exit_code, 3, msg=kg_reset_denied.stderr)
 }
+
+///|
+test "v030_cli_rb09_partial_state_delete_trust_store_fails_closed" {
+  let tag = test_unique_tag()
+  let dir = "/tmp/selune-v030-cli-wbtest-rb09-partial-" + tag
+  defer v030_rm_tmp_tree(dir)
+
+  // 1. Initialize real authority, bootstrap tenant, and enroll a session so
+  //    `master.der`, `enrollment_registry.cbor`, `high_water.cbor`, `cli_meta.txt`,
+  //    `vault_signer/custody.salt`, and `service/` all exist on disk.
+  let init_ok = run_cli([
+    "ca", "init", "--state-dir", dir, "--owner-principal", "real-owner", "--json",
+  ])
+  assert_eq(init_ok.exit_code, 0, msg=init_ok.stderr)
+  let inst_hex = v030_extract_json_str(init_ok.stdout, "instance_id")
+  assert_true(@pki.is_exact_lower_hex(inst_hex, 32))
+
+  let bs_ok = run_cli([
+    "tenant", "bootstrap", "--state-dir", dir, "--tenant", "t1", "--workspace",
+    "w1", "--ssd-only", "--json",
+  ])
+  assert_eq(bs_ok.exit_code, 0, msg=bs_ok.stderr)
+
+  let enr_ok = run_cli([
+    "enroll", "--state-dir", dir, "--tenant", "t1", "--workspace", "w1",
+    "--session", "s-keep", "--role", "reader", "--json",
+  ])
+  assert_eq(enr_ok.exit_code, 0, msg=enr_ok.stderr)
+
+  let pki_dir = v030_pki_dir(dir)
+  let ts_path = @ramdisk.path_join(pki_dir, "trust_store.cbor")
+  let reg_path = @ramdisk.path_join(pki_dir, "enrollment_registry.cbor")
+  let master_path = v030_master_der_path(dir)
+  let master_before = @service.fs_read_file(master_path, 65536).unwrap()
+  let reg_before = @service.fs_read_file(reg_path, 262144).unwrap()
+  assert_true(reg_before.length() > 100)
+
+  // 2. Subcase A: delete ONLY `pki/trust_store.cbor` -> `ca init --owner-principal mallory`
+  //    MUST fail closed (exit 1 `TRUST_STORE_MISSING_OR_TAMPERED`) and leave
+  //    `master.der` and `enrollment_registry.cbor` byte-for-byte untouched!
+  @service.fs_unlink(ts_path)
+  let attack_a = run_cli([
+    "ca", "init", "--state-dir", dir, "--owner-principal", "mallory", "--json",
+  ])
+  assert_eq(attack_a.exit_code, 1, msg=attack_a.stderr)
+  assert_true(str_contains(attack_a.stderr, "TRUST_STORE_MISSING_OR_TAMPERED"))
+  assert_false(@service.fs_exists(ts_path))
+  assert_eq(@service.fs_read_file(master_path, 65536).unwrap(), master_before)
+  assert_eq(@service.fs_read_file(reg_path, 262144).unwrap(), reg_before)
+
+  // 3. Subcase B (Fable Blocker #5 exact repro): delete `pki/trust_store.cbor` AND `service/` ->
+  //    `ca init --owner-principal mallory --instance-id I` MUST STILL fail closed (exit 1)
+  //    and leave `master.der` and `enrollment_registry.cbor` completely untouched!
+  v030_rm_tmp_tree(v030_service_dir(dir))
+  assert_false(@ramdisk.path_exists(v030_service_dir(dir)))
+  let attack_b = run_cli([
+    "ca", "init", "--state-dir", dir, "--owner-principal", "mallory",
+    "--instance-id", inst_hex, "--json",
+  ])
+  assert_eq(attack_b.exit_code, 1, msg=attack_b.stderr)
+  assert_true(str_contains(attack_b.stderr, "TRUST_STORE_MISSING_OR_TAMPERED"))
+  assert_false(@service.fs_exists(ts_path))
+  assert_eq(@service.fs_read_file(master_path, 65536).unwrap(), master_before)
+  assert_eq(@service.fs_read_file(reg_path, 262144).unwrap(), reg_before)
+}
+
+///|
+test "v030_cli_sol_concurrent_kg_ingest_hydrate_serializes_matching_pair" {
+  let tag = test_unique_tag()
+  let root = "/tmp/selune-v030-cli-wbtest-kg-race-" + tag
+  let state_root = root + "/state"
+  let scratch_root = root + "/scratch"
+  let kg_a = root + "/graph_a.json"
+  let kg_b = root + "/graph_b.json"
+  let child_out_path = root + "/child_kg.json"
+  let ws = "ws-kg-concurrent"
+  let prev_state = cli_state_root_override.val
+  let prev_mount = cli_scratch_mount_override.val
+  let prev_mstat = cli_mount_stat_override.val
+  cli_state_root_override.val = state_root
+  cli_scratch_mount_override.val = scratch_root
+  cli_mount_stat_override.val = None
+  defer {
+    cli_state_root_override.val = prev_state
+    cli_scratch_mount_override.val = prev_mount
+    cli_mount_stat_override.val = prev_mstat
+    v030_rm_tmp_tree(root)
+  }
+
+  @ramdisk.mkdir_p(state_root, mode=0o700).unwrap()
+  @ramdisk.mkdir_p(scratch_root, mode=0o755).unwrap()
+
+  let live_st = @ramdisk.stat_mount(scratch_root).unwrap()
+  assert_true(live_st.is_tmpfs)
+  let reg_ack = sign_cli_owner_ack_json(
+    SetupMount,
+    scratch_root,
+    live_st.total_bytes,
+    NoSwap,
+    "nonce-kgrace-reg-" + tag,
+    cli_now_boottime_ms() + 600_000L,
+  ).unwrap()
+  cli_mount_stat_override.val = Some(live_st)
+  let reg_res = run_cli([
+    "setup", "--register-mount", "--mount", scratch_root, "--owner-ack", reg_ack,
+    "--json",
+  ])
+  cli_mount_stat_override.val = None
+  assert_eq(reg_res.exit_code, 0, msg=reg_res.stderr)
+
+  let graph_a =
+    #|{
+    #|  "ontology_version": 1,
+    #|  "classes": [
+    #|    {"class_id": "Entity", "rank_cert": 2},
+    #|    {"class_id": "Requirement", "parent_class_id": "Entity", "rank_cert": 1}
+    #|  ],
+    #|  "relations": [
+    #|    {"rel_name": "depends_on", "domain_class": "Entity", "range_class": "Entity"}
+    #|  ],
+    #|  "nodes": [
+    #|    {"node_id": "a1", "label": "GraphA-1", "kind": "Requirement", "classes": ["Requirement"]},
+    #|    {"node_id": "a2", "label": "GraphA-2", "kind": "Requirement", "classes": ["Requirement"]}
+    #|  ],
+    #|  "edges": [
+    #|    {"src_id": "a1", "rel": "depends_on", "dst_id": "a2"}
+    #|  ]
+    #|}
+  let graph_b =
+    #|{
+    #|  "ontology_version": 2,
+    #|  "classes": [
+    #|    {"class_id": "Entity", "rank_cert": 2},
+    #|    {"class_id": "Requirement", "parent_class_id": "Entity", "rank_cert": 1}
+    #|  ],
+    #|  "relations": [
+    #|    {"rel_name": "depends_on", "domain_class": "Entity", "range_class": "Entity"}
+    #|  ],
+    #|  "nodes": [
+    #|    {"node_id": "b1", "label": "GraphB-1", "kind": "Requirement", "classes": ["Requirement"]},
+    #|    {"node_id": "b2", "label": "GraphB-2", "kind": "Requirement", "classes": ["Requirement"]},
+    #|    {"node_id": "b3", "label": "GraphB-3", "kind": "Requirement", "classes": ["Requirement"]}
+    #|  ],
+    #|  "edges": [
+    #|    {"src_id": "b1", "rel": "depends_on", "dst_id": "b2"},
+    #|    {"src_id": "b2", "rel": "depends_on", "dst_id": "b3"}
+    #|  ]
+    #|}
+  @service.fs_atomic_write(kg_a, @utf8.encode(graph_a[:]), 0o600).unwrap()
+  @service.fs_atomic_write(kg_b, @utf8.encode(graph_b[:]), 0o600).unwrap()
+
+  // Launch TWO overlapping `kg ingest --hydrate` processes simultaneously (`SOL-V030-01`).
+  let pid = ffi_v030_fork()
+  assert_true(pid >= 0)
+  if pid == 0 {
+    let c_out = run_cli([
+      "kg", "ingest", "--workspace", ws, "--input", kg_b, "--hydrate", "--json",
+    ])
+    ignore(
+      @service.fs_atomic_write(
+        child_out_path,
+        @utf8.encode(c_out.stdout[:]),
+        0o600,
+      ),
+    )
+    ffi_v030_underscore_exit(c_out.exit_code)
+  }
+  let p_out = run_cli([
+    "kg", "ingest", "--workspace", ws, "--input", kg_a, "--hydrate", "--json",
+  ])
+  let c_rc = v030_wait_exit_code(pid)
+  assert_eq(p_out.exit_code, 0, msg="parent kg ingest failed: " + p_out.stderr)
+  assert_eq(c_rc, 0, msg="child kg ingest failed with rc=" + c_rc.to_string())
+
+  let c_json = @service.utf8_to_str(
+    @service.fs_read_file(child_out_path, 65536).unwrap(),
+  ).unwrap()
+  let p_gen = v030_extract_json_num(p_out.stdout, "generation").unwrap()
+  let c_gen = v030_extract_json_num(c_json, "generation").unwrap()
+  let p_dig = v030_extract_json_str(p_out.stdout, "graph_digest")
+  let c_dig = v030_extract_json_str(c_json, "graph_digest")
+  // Strictly sequential generations (1 and 2 — NEVER both returning gen 1!).
+  assert_true((p_gen == 1L && c_gen == 2L) || (p_gen == 2L && c_gen == 1L))
+  let expected_final_digest = if p_gen == 2L { p_dig } else { c_dig }
+
+  // BOTH live SSD `kg.sqlite` AND live RAM `<scratch>/context/<ws>/kg.sqlite`
+  // MUST reflect generation 2 with the EXACT SAME matching `graph_digest`!
+  let ssd_db = @ramdisk.sql_open(workspace_kg_db_path(ws), read_only=true).unwrap()
+  let ssd_meta = @ramdisk.kg_read_meta(ssd_db, ws).unwrap().unwrap()
+  ssd_db.close()
+
+  let ram_kg_path = @ramdisk.path_join(
+    @ramdisk.path_join(@ramdisk.path_join(scratch_root, "context"), ws),
+    "kg.sqlite",
+  )
+  let ram_db = @ramdisk.sql_open(ram_kg_path, read_only=true).unwrap()
+  let ram_meta = @ramdisk.kg_read_meta(ram_db, ws).unwrap().unwrap()
+  ram_db.close()
+
+  assert_eq(ssd_meta.generation, 2L)
+  assert_eq(ram_meta.generation, 2L)
+  assert_eq(ssd_meta.graph_digest, expected_final_digest)
+  assert_eq(ram_meta.graph_digest, expected_final_digest)
+}
+
+///|
+test "v030_cli_rb02_kg_ingest_vs_migrate_cutover_serialized_no_post_marker_write" {
+  let tag = test_unique_tag()
+  let base = "/tmp/selune-v030-cli-wbtest-cutrace-" + tag
+  let prev_state = cli_state_root_override.val
+  defer {
+    cli_state_root_override.val = prev_state
+    v030_rm_tmp_tree(base)
+  }
+  @ramdisk.mkdir_p(base, mode=0o700).unwrap()
+
+  let graph1 =
+    #|{
+    #|  "ontology_version": 1,
+    #|  "classes": [
+    #|    {"class_id": "Entity", "rank_cert": 2}
+    #|  ],
+    #|  "relations": [
+    #|    {"rel_name": "links", "domain_class": "Entity", "range_class": "Entity"}
+    #|  ],
+    #|  "nodes": [
+    #|    {"node_id": "n1", "label": "Gen1", "kind": "Entity", "classes": ["Entity"]}
+    #|  ],
+    #|  "edges": []
+    #|}
+  let graph2 =
+    #|{
+    #|  "ontology_version": 2,
+    #|  "classes": [
+    #|    {"class_id": "Entity", "rank_cert": 2}
+    #|  ],
+    #|  "relations": [
+    #|    {"rel_name": "links", "domain_class": "Entity", "range_class": "Entity"}
+    #|  ],
+    #|  "nodes": [
+    #|    {"node_id": "n1", "label": "Gen2-A", "kind": "Entity", "classes": ["Entity"]},
+    #|    {"node_id": "n2", "label": "Gen2-B", "kind": "Entity", "classes": ["Entity"]}
+    #|  ],
+    #|  "edges": [
+    #|    {"src_id": "n1", "rel": "links", "dst_id": "n2"}
+    #|  ]
+    #|}
+  let g1_path = base + "/g1.json"
+  let g2_path = base + "/g2.json"
+  @service.fs_atomic_write(g1_path, @utf8.encode(graph1[:]), 0o600).unwrap()
+  @service.fs_atomic_write(g2_path, @utf8.encode(graph2[:]), 0o600).unwrap()
+
+  // Run 8 concurrent `kg ingest` vs `migrate cutover` rounds (Fable Blocker #7 repro):
+  // The unified state lock guarantees EVERY round lands in ONE of two consistent states:
+  //   - `kg ingest` won first (exit 0) -> BOTH legacy & activated `tenants/default/` are gen 2
+  //   - `migrate cutover` won first -> `kg ingest` exits 3 and BOTH trees are gen 1!
+  for round = 0; round < 8; round = round + 1 {
+    let state_root = base + "/r" + round.to_string()
+    @ramdisk.mkdir_p(state_root, mode=0o700).unwrap()
+    cli_state_root_override.val = state_root
+
+    let seed_out = run_cli([
+      "kg", "ingest", "--workspace", "ws1", "--input", g1_path, "--json",
+    ])
+    assert_eq(seed_out.exit_code, 0, msg=seed_out.stderr)
+
+    let pid = ffi_v030_fork()
+    assert_true(pid >= 0)
+    if pid == 0 {
+      let cut_out = run_cli([
+        "migrate", "cutover", "--state-dir", state_root, "--json",
+      ])
+      ffi_v030_underscore_exit(cut_out.exit_code)
+    }
+    let ing_out = run_cli([
+      "kg", "ingest", "--workspace", "ws1", "--input", g2_path, "--json",
+    ])
+    let cut_rc = v030_wait_exit_code(pid)
+    assert_eq(cut_rc, 0, msg="migrate cutover failed with rc=" + cut_rc.to_string())
+    assert_true(@migration.is_v030_cutover_active_on_disk(state_root))
+
+    let legacy_kg = @ramdisk.path_join(
+      @ramdisk.path_join(@ramdisk.path_join(state_root, "workspaces"), "ws1"),
+      "kg.sqlite",
+    )
+    let active_kg = @ramdisk.path_join(
+      @ramdisk.path_join(
+        @ramdisk.path_join(
+          @ramdisk.path_join(@ramdisk.path_join(state_root, "tenants"), "default"),
+          "workspaces",
+        ),
+        "ws1",
+      ),
+      "kg.sqlite",
+    )
+    let ldb = @ramdisk.sql_open(legacy_kg, read_only=true).unwrap()
+    let lmeta = @ramdisk.kg_read_meta(ldb, "ws1").unwrap().unwrap()
+    ldb.close()
+
+    let adb = @ramdisk.sql_open(active_kg, read_only=true).unwrap()
+    let ameta = @ramdisk.kg_read_meta(adb, "ws1").unwrap().unwrap()
+    adb.close()
+
+    // Activated tree and legacy tree MUST ALWAYS agree on generation & digest!
+    assert_eq(lmeta.generation, ameta.generation)
+    assert_eq(lmeta.graph_digest, ameta.graph_digest)
+    if ing_out.exit_code == 0 {
+      assert_eq(ameta.generation, 2L)
+    } else {
+      assert_eq(ing_out.exit_code, 3, msg=ing_out.stderr)
+      assert_eq(ameta.generation, 1L)
+    }
+  }
+}

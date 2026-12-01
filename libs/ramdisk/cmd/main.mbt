@@ -3845,6 +3845,23 @@ fn handle_setup(
   json : Bool,
 ) -> CliOutput {
   if register_mount || !dry_run || owner_ack.length() > 0 {
+    return v030_with_state_pub_lock(get_state_root(), json, fn() {
+      handle_setup_locked(size_gib, mount, dry_run, register_mount, owner_ack, json)
+    })
+  }
+  handle_setup_locked(size_gib, mount, dry_run, register_mount, owner_ack, json)
+}
+
+///|
+fn handle_setup_locked(
+  size_gib : Int64,
+  mount : String,
+  dry_run : Bool,
+  register_mount : Bool,
+  owner_ack : String,
+  json : Bool,
+) -> CliOutput {
+  if register_mount || !dry_run || owner_ack.length() > 0 {
     match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
       Some(denied) => return denied
       None => ()
@@ -4357,6 +4374,13 @@ fn handle_link(
 
 ///|
 fn handle_stage(origin : String, dest : String, json : Bool) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_stage_locked(origin, dest, json)
+  })
+}
+
+///|
+fn handle_stage_locked(origin : String, dest : String, json : Bool) -> CliOutput {
   match enforce_cli_post_cutover_legacy_guard("", "", json) {
     Some(denied) => return denied
     None => ()
@@ -4516,6 +4540,22 @@ fn handle_diff(workspace : String, json : Bool) -> CliOutput {
 
 ///|
 fn handle_flush(
+  workspace : String,
+  delete_manifest : String,
+  owner_ack : String,
+  lease : String,
+  observed_tokens : Int64?,
+  json : Bool,
+) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_flush_locked(
+      workspace, delete_manifest, owner_ack, lease, observed_tokens, json,
+    )
+  })
+}
+
+///|
+fn handle_flush_locked(
   workspace : String,
   delete_manifest : String,
   owner_ack : String,
@@ -4717,6 +4757,17 @@ fn format_checkpoint_result_json(res : @ramdisk.CheckpointResult) -> String {
 
 ///|
 fn handle_checkpoint(workspace : String, keep : Int, json : Bool) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_checkpoint_locked(workspace, keep, json)
+  })
+}
+
+///|
+fn handle_checkpoint_locked(
+  workspace : String,
+  keep : Int,
+  json : Bool,
+) -> CliOutput {
   match enforce_cli_post_cutover_legacy_guard("", "", json) {
     Some(denied) => return denied
     None => ()
@@ -4850,6 +4901,17 @@ fn derive_repo_from_common_git_dir(common_dir : String) -> String {
 
 ///|
 fn handle_worktree(subcmd : WorktreeCmd) -> CliOutput {
+  match subcmd {
+    Commit(json~, ..) | Add(json~, ..) | Remove(json~, ..) | Prune(json~, ..) =>
+      v030_with_state_pub_lock(get_state_root(), json, fn() {
+        handle_worktree_locked(subcmd)
+      })
+    List(..) => handle_worktree_locked(subcmd)
+  }
+}
+
+///|
+fn handle_worktree_locked(subcmd : WorktreeCmd) -> CliOutput {
   match subcmd {
     Commit(lease~, json~, ..) =>
       match enforce_cli_post_cutover_legacy_guard("", lease, json) {
@@ -5203,6 +5265,23 @@ fn handle_worktree(subcmd : WorktreeCmd) -> CliOutput {
 
 ///|
 fn handle_purge(
+  caches : Bool,
+  confirm : Bool,
+  owner_ack : String,
+  lease : String,
+  observed_tokens : Int64?,
+  mount : String,
+  json : Bool,
+) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_purge_locked(
+      caches, confirm, owner_ack, lease, observed_tokens, mount, json,
+    )
+  })
+}
+
+///|
+fn handle_purge_locked(
   caches : Bool,
   confirm : Bool,
   owner_ack : String,
@@ -5798,6 +5877,20 @@ fn handle_context_pin(
   owner_ack : String,
   json : Bool,
 ) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_context_pin_locked(workspace, record_id, title, body, owner_ack, json)
+  })
+}
+
+///|
+fn handle_context_pin_locked(
+  workspace : String,
+  record_id : String,
+  title : String,
+  body : String,
+  owner_ack : String,
+  json : Bool,
+) -> CliOutput {
   match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
     Some(denied) => return denied
     None => ()
@@ -6231,6 +6324,17 @@ fn materialize_readonly_sqlite_projection(
 
 ///|
 fn handle_context_hydrate(
+  workspace : String,
+  mount : String,
+  json : Bool,
+) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_context_hydrate_locked(workspace, mount, json)
+  })
+}
+
+///|
+fn handle_context_hydrate_locked(
   workspace : String,
   mount : String,
   json : Bool,
@@ -6983,6 +7087,28 @@ fn handle_context_recall(
   json : Bool,
 ) -> CliOutput {
   if issue_lease {
+    return v030_with_state_pub_lock(get_state_root(), json, fn() {
+      handle_context_recall_locked(
+        workspace, budget, query, issue_lease, session_id, client_profile, json,
+      )
+    })
+  }
+  handle_context_recall_locked(
+    workspace, budget, query, issue_lease, session_id, client_profile, json,
+  )
+}
+
+///|
+fn handle_context_recall_locked(
+  workspace : String,
+  budget : Int,
+  query : String,
+  issue_lease : Bool,
+  session_id : String,
+  client_profile : String,
+  json : Bool,
+) -> CliOutput {
+  if issue_lease {
     match
       enforce_cli_post_cutover_legacy_guard(
         "",
@@ -7350,6 +7476,22 @@ fn verify_cli_checkpoint_file(
 /// checkpoint validation or fsync failure STILL returns an error while guaranteeing the old
 /// lease is ALREADY revoked on disk (`obligations.mars:365`).
 fn handle_context_fence(
+  workspace : String,
+  session_id : String,
+  event : ContextFenceEvent,
+  checkpoint_path : String,
+  checkpoint_digest : String,
+  json : Bool,
+) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_context_fence_locked(
+      workspace, session_id, event, checkpoint_path, checkpoint_digest, json,
+    )
+  })
+}
+
+///|
+fn handle_context_fence_locked(
   workspace : String,
   session_id : String,
   event : ContextFenceEvent,
@@ -7739,7 +7881,45 @@ fn kg_json_parse_prop_spec(
 }
 
 ///|
+fn read_live_kg_generation_opt(
+  ssd_kg_path : String,
+  workspace : String,
+) -> Result[Int64?, @ramdisk.DreamscapeError] {
+  if !@ramdisk.is_file(ssd_kg_path) {
+    return Ok(None)
+  }
+  match @ramdisk.sql_open(ssd_kg_path, read_only=true) {
+    Err(e) => Err(e)
+    Ok(db) => {
+      defer db.close()
+      match @ramdisk.kg_read_meta(db, workspace) {
+        Err(e) => Err(e)
+        Ok(Some(m)) => Ok(Some(m.generation))
+        Ok(None) => Ok(None)
+      }
+    }
+  }
+}
+
+///|
 fn handle_kg_ingest(
+  workspace : String,
+  input : String,
+  hydrate : Bool,
+  mount : String,
+  allow_empty_reset : Bool,
+  owner_ack : String,
+  json : Bool,
+) -> CliOutput {
+  v030_with_state_pub_lock(get_state_root(), json, fn() {
+    handle_kg_ingest_locked(
+      workspace, input, hydrate, mount, allow_empty_reset, owner_ack, json,
+    )
+  })
+}
+
+///|
+fn handle_kg_ingest_locked(
   workspace : String,
   input : String,
   hydrate : Bool,
@@ -8493,6 +8673,13 @@ fn handle_kg_ingest(
       }
     }
 
+    // Capture authoritative live SSD generation UNDER the held state publication lock
+    // before backing up into the staged DB (`SOL-V030-01`).
+    let base_generation = match read_live_kg_generation_opt(ssd_kg_path, workspace) {
+      Ok(g) => g
+      Err(e) => return cli_err(e, json)
+    }
+
     // Seed staged SSD DB from existing live SSD `kg.sqlite` (if present) so
     // generation advances monotonically without modifying live `kg.sqlite`.
     if @ramdisk.is_file(ssd_kg_path) {
@@ -8615,6 +8802,25 @@ fn handle_kg_ingest(
       )
     }
 
+    // Re-check cutover guard AND live SSD base generation immediately BEFORE
+    // atomic publication (`SOL-V030-01`, `RB-02`).
+    match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
+      Some(denied) => return denied
+      None => ()
+    }
+    match read_live_kg_generation_opt(ssd_kg_path, workspace) {
+      Err(e) => return cli_err(e, json)
+      Ok(live_gen_now) =>
+        if live_gen_now != base_generation {
+          return cli_err(
+            StaleGeneration(
+              "live SSD KG generation changed concurrently before atomic publish",
+            ),
+            json,
+          )
+        }
+    }
+
     // Phase 2: BOTH staged SSD & staged tmpfs projections are verified; publish atomically!
     match register_cli_workspace(workspace) {
       Err(e) => return cli_err(e, json)
@@ -8648,6 +8854,35 @@ fn handle_kg_ingest(
             json,
           )
         }
+    }
+    // Verify published RAM projection generation & graph_digest match SSD (`SOL-V030-01`).
+    let ram_live_path = @ramdisk.path_join(target_mount, ram_kg_rel)
+    let ram_check_res : Result[Unit, @ramdisk.DreamscapeError] = match
+      @ramdisk.sql_open(ram_live_path, read_only=true) {
+      Err(e) => Err(e)
+      Ok(rdb) => {
+        defer rdb.close()
+        match @ramdisk.kg_read_meta(rdb, workspace) {
+          Err(e) => Err(e)
+          Ok(Some(rm)) =>
+            if rm.generation != meta.generation ||
+              !@ramdisk.constant_time_eq_str(rm.graph_digest, meta.graph_digest) {
+              Err(
+                CorruptStorage(
+                  "published RAM KG projection disagrees with published SSD generation/digest",
+                ),
+              )
+            } else {
+              Ok(())
+            }
+          Ok(None) =>
+            Err(CorruptStorage("published RAM KG projection missing kg_meta"))
+        }
+      }
+    }
+    match ram_check_res {
+      Err(e) => return cli_err(e, json)
+      Ok(_) => ()
     }
 
     if json {
@@ -8684,7 +8919,11 @@ fn handle_kg_ingest(
     }
   }
 
-  // Non-hydrate SSD-only ingest path.
+  // Non-hydrate SSD-only ingest path (serialized under v030_with_state_pub_lock).
+  match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   match register_cli_workspace(workspace) {
     Err(e) => return cli_err(e, json)
     Ok(_) => ()
@@ -8696,7 +8935,16 @@ fn handle_kg_ingest(
       defer db.close()
       match @ramdisk.kg_init_schema(db, mode=SsdAuthoritative) {
         Err(e) => Err(e)
-        Ok(_) => @ramdisk.kg_import_snapshot(db, snapshot)
+        Ok(_) =>
+          match @ramdisk.kg_import_snapshot(db, snapshot) {
+            Err(e) => Err(e)
+            Ok(m) => {
+              // Flush WAL into kg.sqlite before releasing the unified publication/cutover lock
+              // so any subsequent `migrate cutover` copies the exact committed generation!
+              ignore(cli_query_pragma_text(db, "PRAGMA wal_checkpoint(TRUNCATE);"))
+              Ok(m)
+            }
+          }
       }
     }
   }
@@ -8704,6 +8952,7 @@ fn handle_kg_ingest(
     Ok(m) => m
     Err(e) => return cli_err(e, json)
   }
+  ignore(@ramdisk.fsync_path(ssd_kg_path))
 
   if json {
     cli_ok(

@@ -3257,20 +3257,21 @@ fn verify_all_moonprove_blocks(
       (Err(e), _) => ("tool-error", 0, e)
       (_, Err(e)) => ("tool-error", 0, e)
       (Ok(live_out), Ok(derived)) => {
-        let req_syms : Array[String] = if sym_opt.length() > 0 {
-          [sym_opt]
-        } else {
-          derived.policy.required_symbols
-        }
-        let exp_gids : Array[String] = if sym_opt.length() > 0 {
-          [sym_opt + "'vc"]
-        } else {
-          derived.policy.expected_goal_ids
+        let req_syms = derived.policy.required_symbols.copy()
+        if sym_opt.length() > 0 {
+          let mut has_sym = false
+          for s in req_syms {
+            if s == sym_opt {
+              has_sym = true
+            }
+          }
+          if !has_sym {
+            req_syms.push(sym_opt)
+          }
         }
         let pol : @receipts.ProofGatePolicy = {
           ..derived.policy,
           required_symbols: req_syms,
-          expected_goal_ids: exp_gids,
         }
         let vres = @receipts.validate_proof_receipt(live_out.receipt, pol)
         if vres.ok && live_out.prove_exit_code == 0 {

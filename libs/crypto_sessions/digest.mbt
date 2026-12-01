@@ -690,7 +690,7 @@ fn key_op_tag(op : @ct.KeyOperation) -> Int32 {
 }
 
 ///|
-/// Computes the hash-chain link digest `SHA-256("selune.journal.chain.v3" || lineage || seq || prev || checksum)`.
+/// Computes the hash-chain link digest `SHA-256("selune.journal.chain.v4" || lineage || seq || prev || checksum)`.
 pub fn compute_journal_chain_digest(
   lineage_id : @ct.Digest32,
   seq : Int64,
@@ -698,7 +698,7 @@ pub fn compute_journal_chain_digest(
   checksum : @ct.Digest32,
 ) -> @ct.Digest32 {
   let buf : Array[Byte] = []
-  push_str(buf, "selune.journal.chain.v3")
+  push_str(buf, "selune.journal.chain.v4")
   push_digest32(buf, lineage_id)
   push_i64_be(buf, seq)
   push_digest32(buf, prev_checksum)
@@ -707,10 +707,53 @@ pub fn compute_journal_chain_digest(
 }
 
 ///|
-/// Encodes the canonical payload bytes of a `JournalSnapshot` (excluding checksum/chain/signature).
+fn push_authenticated_package(
+  buf : Array[Byte],
+  pkg : AuthenticatedPackage,
+) -> Unit {
+  push_context(buf, pkg.context)
+  push_binding(buf, pkg.binding)
+  push_u32_be(buf, pkg.active_commitments.length())
+  for pc in pkg.active_commitments {
+    push_participant_commitment(buf, pc)
+  }
+  push_bytes_lp(buf, pkg.group_commitment_point)
+  push_str(buf, pkg.package_id)
+  push_bytes_lp(buf, pkg.coordinator_signature)
+}
+
+///|
+fn push_request_identity(
+  buf : Array[Byte],
+  req_id : @ct.RequestIdentity,
+) -> Unit {
+  push_str(buf, req_id.request_id)
+  push_digest32(buf, req_id.intent_digest)
+  push_str(buf, req_id.key_id)
+  push_i64_be(buf, req_id.key_epoch)
+}
+
+///|
+fn push_share_receipt(buf : Array[Byte], rcpt : ShareReceipt) -> Unit {
+  push_str(buf, rcpt.signer_id)
+  push_str(buf, rcpt.package_id)
+  push_binding(buf, rcpt.binding)
+  push_bytes_lp(buf, rcpt.hiding_point)
+  push_bytes_lp(buf, rcpt.binding_point)
+  push_bytes_lp(buf, rcpt.binding_factor)
+  push_bytes_lp(buf, rcpt.share_scalar)
+  push_str(buf, rcpt.share_ref)
+  push_digest32(buf, rcpt.share_digest)
+  push_bytes_lp(buf, rcpt.transport_signature)
+}
+
+///|
+/// Encodes the complete, lossless canonical payload bytes of a `JournalSnapshot`
+/// (excluding checksum/chain/signature) so `DurableJournalStore::open_file` can
+/// reconstruct `latest_snapshot` directly from disk across process restarts.
 pub fn encode_journal_payload(snap : JournalSnapshot) -> Bytes {
   let buf : Array[Byte] = []
-  push_str(buf, "selune.journal.payload.v3")
+  push_str(buf, "selune.journal.payload.v4")
   push_u32_be(buf, snap.version)
   push_digest32(buf, snap.lineage_id)
   push_i64_be(buf, snap.seq)
@@ -751,6 +794,7 @@ pub fn encode_journal_payload(snap : JournalSnapshot) -> Bytes {
     push_str(buf, e.commitment)
     push_bytes_lp(buf, e.hiding_point)
     push_bytes_lp(buf, e.binding_point)
+    push_bytes_lp(buf, e.sealed_nonce_salt)
     push_u32_be(buf, phase_tag(e.phase))
     push_u32_be(buf, e.reservations)
     push_u32_be(buf, e.launches)
@@ -760,9 +804,14 @@ pub fn encode_journal_payload(snap : JournalSnapshot) -> Bytes {
     match e.accepted {
       Some(pkg) => {
         push_u32_be(buf, 1)
-        push_str(buf, pkg.package_id)
-        push_digest32(buf, derive_intent_digest(pkg))
-        push_bytes_lp(buf, pkg.coordinator_signature)
+        push_authenticated_package(buf, pkg)
+      }
+      None => push_u32_be(buf, 0)
+    }
+    match e.request_identity {
+      Some(req_id) => {
+        push_u32_be(buf, 1)
+        push_request_identity(buf, req_id)
       }
       None => push_u32_be(buf, 0)
     }
@@ -776,13 +825,7 @@ pub fn encode_journal_payload(snap : JournalSnapshot) -> Bytes {
     match e.share_receipt {
       Some(rcpt) => {
         push_u32_be(buf, 1)
-        push_str(buf, rcpt.share_ref)
-        push_digest32(buf, rcpt.share_digest)
-        push_bytes_lp(buf, rcpt.hiding_point)
-        push_bytes_lp(buf, rcpt.binding_point)
-        push_bytes_lp(buf, rcpt.binding_factor)
-        push_bytes_lp(buf, rcpt.share_scalar)
-        push_bytes_lp(buf, rcpt.transport_signature)
+        push_share_receipt(buf, rcpt)
       }
       None => push_u32_be(buf, 0)
     }
@@ -800,7 +843,7 @@ fn compute_frame_checksum(
   payload_bytes : Bytes,
 ) -> @ct.Digest32 {
   let frame_buf : Array[Byte] = []
-  push_str(frame_buf, "selune.journal.frame.v3")
+  push_str(frame_buf, "selune.journal.frame.v4")
   push_u32_be(frame_buf, version)
   push_digest32(frame_buf, lineage_id)
   push_i64_be(frame_buf, seq)
@@ -838,12 +881,14 @@ pub fn frame_journal_snapshot(snap : JournalSnapshot) -> FramedJournalRecord {
     payload_bytes,
     checksum,
     chain_digest,
+    journal_signature: snap.journal_signature,
   }
 }
 
 ///|
-/// Encodes a `FramedJournalRecord` into the restart-durable binary file format `"SJRN"`
-/// with trailing outer SHA-256 integrity checksum.
+/// Encodes a `FramedJournalRecord` (including its full serialized `JournalSnapshot` payload
+/// and provider Ed25519 `journal_signature`) into the restart-durable binary file format
+/// `"SJRN"` v4 with trailing outer SHA-256 integrity checksum.
 pub fn encode_durable_file_record(frame : FramedJournalRecord) -> Bytes {
   let buf : Array[Byte] = []
   buf.push(b'S')
@@ -858,21 +903,22 @@ pub fn encode_durable_file_record(frame : FramedJournalRecord) -> Bytes {
   push_digest32(buf, frame.checksum)
   push_digest32(buf, frame.chain_digest)
   push_bytes_lp(buf, frame.payload_bytes)
+  push_bytes_lp(buf, frame.journal_signature)
   let outer_sha = sha256_bytes(buf)
   push_digest32(buf, outer_sha)
   Bytes::from_array(buf)
 }
 
 ///|
-/// Decodes and strictly validates a restart-durable `"SJRN"` binary WAL file record,
-/// rejecting truncation, magic/version mismatch, corrupted outer SHA-256, corrupted
-/// frame checksum, or broken hash-chain digest.
+/// Decodes and strictly validates a restart-durable `"SJRN"` v4 binary WAL file record,
+/// rejecting truncation, trailing bytes, magic/version mismatch, corrupted outer SHA-256,
+/// corrupted frame checksum, broken hash-chain digest, or malformed signature length.
 pub fn decode_durable_file_record(
   raw : Bytes,
 ) -> FramedJournalRecord raise SessionError {
   // Header = 4 (magic) + 4 (ver) + 32 (lineage) + 8 (seq) + 4 (count) + 32*3 (hashes) + 4 (plen) = 152
-  // Plus 32-byte trailing outer SHA-256 => minimum 184 bytes.
-  if raw.length() < 184 {
+  // Plus 4 (sig_len) + 32 (outer SHA-256) => minimum 188 bytes.
+  if raw.length() < 188 {
     raise CorruptedJournal("durable journal file shorter than minimum header")
   }
   if raw[0] != b'S' || raw[1] != b'J' || raw[2] != b'R' || raw[3] != b'N' {
@@ -907,19 +953,31 @@ pub fn decode_durable_file_record(
   let checksum = read_digest32(raw, 84)
   let chain_digest = read_digest32(raw, 116)
   let payload_len = read_u32_be(raw, 148)
-  if payload_len < 0 || 152 + payload_len != body_len {
+  if payload_len < 0 || 152 + payload_len + 4 > body_len {
     raise CorruptedJournal("payload length mismatch in durable journal file")
   }
   let payload_bytes = slice_bytes(raw, 152, payload_len)
+  let sig_len_off = 152 + payload_len
+  let sig_len = read_u32_be(raw, sig_len_off)
+  if sig_len < 0 || sig_len_off + 4 + sig_len != body_len {
+    raise CorruptedJournal("signature length mismatch in durable journal file")
+  }
+  let journal_signature = slice_bytes(raw, sig_len_off + 4, sig_len)
   if seq == 0L {
     let zero = @ct.Digest32::zero()
     if entry_count != 0 ||
       payload_len != 0 ||
+      sig_len != 0 ||
       prev_checksum != zero ||
       checksum != zero {
       raise CorruptedJournal("corrupted genesis record in durable journal file")
     }
   } else {
+    if sig_len != 64 {
+      raise CorruptedJournal(
+        "non-genesis durable journal file missing 64-byte journal_signature",
+      )
+    }
     let recomputed_chk = compute_frame_checksum(
       version, lineage_id, seq, entry_count, prev_checksum, payload_bytes,
     )
@@ -944,7 +1002,633 @@ pub fn decode_durable_file_record(
     payload_bytes,
     checksum,
     chain_digest,
+    journal_signature,
   }
+}
+
+///|
+priv struct ByteCursor {
+  src : Bytes
+  mut pos : Int32
+}
+
+///|
+fn ByteCursor::ensure(self : ByteCursor, n : Int32) -> Unit raise SessionError {
+  if n < 0 || self.pos < 0 || self.pos + n > self.src.length() {
+    raise CorruptedJournal("unexpected EOF while decoding journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_u32(self : ByteCursor) -> Int32 raise SessionError {
+  self.ensure(4)
+  let v = read_u32_be(self.src, self.pos)
+  self.pos = self.pos + 4
+  v
+}
+
+///|
+fn ByteCursor::read_i64(self : ByteCursor) -> Int64 raise SessionError {
+  self.ensure(8)
+  let v = read_i64_be(self.src, self.pos)
+  self.pos = self.pos + 8
+  v
+}
+
+///|
+fn ByteCursor::read_digest(
+  self : ByteCursor,
+) -> @ct.Digest32 raise SessionError {
+  self.ensure(32)
+  let d = read_digest32(self.src, self.pos)
+  self.pos = self.pos + 32
+  d
+}
+
+///|
+fn ByteCursor::read_bytes(self : ByteCursor) -> Bytes raise SessionError {
+  let len = self.read_u32()
+  if len < 0 {
+    raise CorruptedJournal("negative byte slice length in journal snapshot")
+  }
+  self.ensure(len)
+  let out = slice_bytes(self.src, self.pos, len)
+  self.pos = self.pos + len
+  out
+}
+
+///|
+fn utf8_decode_strict(raw : Bytes) -> String raise SessionError {
+  let sb = StringBuilder(capacity=raw.length())
+  let n = raw.length()
+  let mut i = 0
+  while i < n {
+    let b0 = raw[i].to_int()
+    if b0 <= 0x7F {
+      match b0.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => raise CorruptedJournal("invalid ASCII scalar in UTF-8 string")
+      }
+      i = i + 1
+    } else if b0 >= 0xC2 && b0 <= 0xDF {
+      if i + 1 >= n {
+        raise CorruptedJournal("truncated 2-byte UTF-8 sequence")
+      }
+      let b1 = raw[i + 1].to_int()
+      if (b1 & 0xC0) != 0x80 {
+        raise CorruptedJournal("invalid 2-byte UTF-8 continuation")
+      }
+      let cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => raise CorruptedJournal("invalid 2-byte UTF-8 codepoint")
+      }
+      i = i + 2
+    } else if b0 >= 0xE0 && b0 <= 0xEF {
+      if i + 2 >= n {
+        raise CorruptedJournal("truncated 3-byte UTF-8 sequence")
+      }
+      let b1 = raw[i + 1].to_int()
+      let b2 = raw[i + 2].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 {
+        raise CorruptedJournal("invalid 3-byte UTF-8 continuation")
+      }
+      if b0 == 0xE0 && b1 < 0xA0 {
+        raise CorruptedJournal("overlong 3-byte UTF-8 sequence")
+      }
+      if b0 == 0xED && b1 >= 0xA0 {
+        raise CorruptedJournal("UTF-8 surrogate codepoint rejected")
+      }
+      let cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => raise CorruptedJournal("invalid 3-byte UTF-8 codepoint")
+      }
+      i = i + 3
+    } else if b0 >= 0xF0 && b0 <= 0xF4 {
+      if i + 3 >= n {
+        raise CorruptedJournal("truncated 4-byte UTF-8 sequence")
+      }
+      let b1 = raw[i + 1].to_int()
+      let b2 = raw[i + 2].to_int()
+      let b3 = raw[i + 3].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 {
+        raise CorruptedJournal("invalid 4-byte UTF-8 continuation")
+      }
+      if b0 == 0xF0 && b1 < 0x90 {
+        raise CorruptedJournal("overlong 4-byte UTF-8 sequence")
+      }
+      if b0 == 0xF4 && b1 > 0x8F {
+        raise CorruptedJournal("UTF-8 codepoint above U+10FFFF")
+      }
+      let cp = ((b0 & 0x07) << 18) |
+        ((b1 & 0x3F) << 12) |
+        ((b2 & 0x3F) << 6) |
+        (b3 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => raise CorruptedJournal("invalid 4-byte UTF-8 codepoint")
+      }
+      i = i + 4
+    } else {
+      raise CorruptedJournal("invalid UTF-8 lead byte in journal snapshot")
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn ByteCursor::read_str(self : ByteCursor) -> String raise SessionError {
+  utf8_decode_strict(self.read_bytes())
+}
+
+///|
+fn ByteCursor::read_bool(self : ByteCursor) -> Bool raise SessionError {
+  match self.read_u32() {
+    0 => false
+    1 => true
+    _ => raise CorruptedJournal("invalid boolean tag in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_role(self : ByteCursor) -> SessionRole raise SessionError {
+  match self.read_str() {
+    "coordinator" => Coordinator
+    "signer" => Signer
+    _ => raise CorruptedJournal("invalid SessionRole in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_suite(
+  self : ByteCursor,
+) -> @ct.CryptoSuite raise SessionError {
+  match @ct.CryptoSuite::from_wire_tag(self.read_u32()) {
+    Some(s) => s
+    None =>
+      raise CorruptedJournal("invalid CryptoSuite tag in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_phase(self : ByteCursor) -> NoncePhase raise SessionError {
+  match self.read_u32() {
+    0 => Ready
+    1 => Reserved
+    2 => Committed
+    3 => Pending
+    4 => Spent
+    _ => raise CorruptedJournal("invalid NoncePhase tag in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_key_op(
+  self : ByteCursor,
+) -> @ct.KeyOperation raise SessionError {
+  match self.read_u32() {
+    1 => Sign
+    2 => Verify
+    3 => Seal
+    4 => Open
+    5 => Wrap
+    6 => Unwrap
+    7 => Derive
+    8 => ThresholdCommit
+    9 => ThresholdSign
+    _ => raise CorruptedJournal("invalid KeyOperation tag in journal snapshot")
+  }
+}
+
+///|
+fn protocol_error_code_from_int(
+  code : Int32,
+) -> @ct.ProtocolErrorCode raise SessionError {
+  match code {
+    0 => Ok
+    1001 => InvalidEncoding
+    1002 => TrailingBytes
+    1003 => NonMinimalLength
+    1004 => InvalidFieldOrder
+    1005 => DepthLimitExceeded
+    1006 => SizeLimitExceeded
+    2001 => UnauthorizedOperation
+    2002 => ExportForbidden
+    2003 => StaleKeyHandle
+    2004 => RevokedKey
+    2005 => NonceAlreadyReserved
+    2006 => UnresolvedProviderOutcome
+    3001 => OutOfGas
+    3002 => MemoryLimitExceeded
+    3003 => StackLimitExceeded
+    3004 => HostCallLimitExceeded
+    3005 => OutputLimitExceeded
+    3006 => ForbiddenCapability
+    4001 => StaleParent
+    4002 => StaleTicket
+    4003 => InvalidProof
+    5001 => BoundaryMismatch
+    5002 => ConflictDetected
+    _ => raise CorruptedJournal("invalid ProtocolErrorCode in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_outcome(
+  self : ByteCursor,
+) -> @ct.ProviderOutcome raise SessionError {
+  match self.read_u32() {
+    0 => Pending
+    1 => Resolved(self.read_digest())
+    2 => Rejected(protocol_error_code_from_int(self.read_u32()))
+    3 => Unresolved(self.read_str())
+    _ =>
+      raise CorruptedJournal("invalid ProviderOutcome tag in journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_route(self : ByteCursor) -> MessageRoute raise SessionError {
+  let sender = self.read_str()
+  let sender_role = self.read_role()
+  let recipient = self.read_str()
+  let recipient_role = self.read_role()
+  { sender, sender_role, recipient, recipient_role, }
+}
+
+///|
+fn ByteCursor::read_binding(
+  self : ByteCursor,
+) -> StepBinding raise SessionError {
+  let suite = self.read_suite()
+  let session_id = self.read_str()
+  let attempt_id = self.read_u32()
+  let round = self.read_u32()
+  let role = self.read_role()
+  let route = self.read_route()
+  let transcript_digest = self.read_digest()
+  let commitment = self.read_str()
+  {
+    suite,
+    session_id,
+    attempt_id,
+    round,
+    role,
+    route,
+    transcript_digest,
+    commitment,
+  }
+}
+
+///|
+fn ByteCursor::read_group_keys(
+  self : ByteCursor,
+) -> GroupKeyConfig raise SessionError {
+  let threshold = self.read_u32()
+  let group_public_key = self.read_bytes()
+  let coordinator_public_key = self.read_bytes()
+  let count = self.read_u32()
+  if count <= 0 || count > 1024 {
+    raise CorruptedJournal("invalid participant count in journal group_keys")
+  }
+  let participants : Array[ParticipantPublicKey] = []
+  for _i = 0; _i < count; _i = _i + 1 {
+    let signer_id = self.read_str()
+    let participant_index = self.read_u32()
+    let identity_public_key = self.read_bytes()
+    let verifying_share = self.read_bytes()
+    participants.push({
+      signer_id,
+      participant_index,
+      identity_public_key,
+      verifying_share,
+    })
+  }
+  GroupKeyConfig::new(
+    threshold, group_public_key, coordinator_public_key, participants,
+  ) catch {
+    _ =>
+      raise CorruptedJournal("invalid GroupKeyConfig inside journal snapshot")
+  }
+}
+
+///|
+fn ByteCursor::read_context(
+  self : ByteCursor,
+) -> SigningContext raise SessionError {
+  let profile_name = self.read_str()
+  let protocol_id = self.read_str()
+  let protocol_version = self.read_u32()
+  let suite = self.read_suite()
+  let session_id = self.read_str()
+  let attempt_id = self.read_u32()
+  let signer_id = self.read_str()
+  let coordinator_id = self.read_str()
+  let role = self.read_role()
+  let message_digest = self.read_digest()
+  let roster_len = self.read_u32()
+  if roster_len <= 0 || roster_len > 1024 {
+    raise CorruptedJournal("invalid roster length in journal context")
+  }
+  let roster : Array[String] = []
+  for _i = 0; _i < roster_len; _i = _i + 1 {
+    roster.push(self.read_str())
+  }
+  let threshold = self.read_u32()
+  let group_keys = self.read_group_keys()
+  let transcript_digest = self.read_digest()
+  if roster != group_keys.roster() || threshold != group_keys.threshold() {
+    raise CorruptedJournal("journal context roster/threshold mismatch")
+  }
+  {
+    profile_name,
+    protocol_id,
+    protocol_version,
+    suite,
+    session_id,
+    attempt_id,
+    signer_id,
+    coordinator_id,
+    role,
+    message_digest,
+    roster,
+    threshold,
+    group_keys,
+    transcript_digest,
+  }
+}
+
+///|
+fn ByteCursor::read_nonce(
+  self : ByteCursor,
+) -> @ct.NonceIdentity raise SessionError {
+  let key_id = self.read_str()
+  let key_epoch = self.read_i64()
+  let nonce_hex = self.read_str()
+  { key_id, key_epoch, nonce_hex, }
+}
+
+///|
+fn ByteCursor::read_participant_commitment(
+  self : ByteCursor,
+) -> ParticipantCommitment raise SessionError {
+  let signer_id = self.read_str()
+  let participant_index = self.read_u32()
+  let commitment = self.read_str()
+  let hiding_point = self.read_bytes()
+  let binding_point = self.read_bytes()
+  { signer_id, participant_index, commitment, hiding_point, binding_point, }
+}
+
+///|
+fn ByteCursor::read_authenticated_package(
+  self : ByteCursor,
+) -> AuthenticatedPackage raise SessionError {
+  let context = self.read_context()
+  let binding = self.read_binding()
+  let active_len = self.read_u32()
+  if active_len <= 0 || active_len > 1024 {
+    raise CorruptedJournal(
+      "invalid active_commitments count in journal package",
+    )
+  }
+  let active_commitments : Array[ParticipantCommitment] = []
+  for _i = 0; _i < active_len; _i = _i + 1 {
+    active_commitments.push(self.read_participant_commitment())
+  }
+  let group_commitment_point = self.read_bytes()
+  let package_id = self.read_str()
+  let coordinator_signature = self.read_bytes()
+  {
+    context,
+    binding,
+    active_commitments,
+    group_commitment_point,
+    package_id,
+    coordinator_signature,
+  }
+}
+
+///|
+fn ByteCursor::read_request_identity(
+  self : ByteCursor,
+) -> @ct.RequestIdentity raise SessionError {
+  let request_id = self.read_str()
+  let intent_digest = self.read_digest()
+  let key_id = self.read_str()
+  let key_epoch = self.read_i64()
+  { request_id, intent_digest, key_id, key_epoch, }
+}
+
+///|
+fn ByteCursor::read_share_receipt(
+  self : ByteCursor,
+) -> ShareReceipt raise SessionError {
+  let signer_id = self.read_str()
+  let package_id = self.read_str()
+  let binding = self.read_binding()
+  let hiding_point = self.read_bytes()
+  let binding_point = self.read_bytes()
+  let binding_factor = self.read_bytes()
+  let share_scalar = self.read_bytes()
+  let share_ref = self.read_str()
+  let share_digest = self.read_digest()
+  let transport_signature = self.read_bytes()
+  {
+    signer_id,
+    package_id,
+    binding,
+    hiding_point,
+    binding_point,
+    binding_factor,
+    share_scalar,
+    share_ref,
+    share_digest,
+    transport_signature,
+  }
+}
+
+///|
+/// Decodes a complete `JournalSnapshot` directly from a validated `FramedJournalRecord`
+/// (reconstructed from the on-disk `"SJRN"` v4 WAL file by `DurableJournalStore::open_file`).
+/// Enforces exact tag/version/header consistency, zero trailing bytes, and exact re-frame
+/// checksum and hash-chain digest equality.
+pub fn decode_journal_snapshot(
+  frame : FramedJournalRecord,
+) -> JournalSnapshot raise SessionError {
+  if frame.seq <= 0L {
+    raise CorruptedJournal("cannot decode JournalSnapshot from genesis frame")
+  }
+  if frame.version != CRYPTO_SESSIONS_VERSION {
+    raise CorruptedJournal("unsupported journal frame version")
+  }
+  if frame.journal_signature.length() != 64 {
+    raise CorruptedJournal(
+      "journal frame missing 64-byte provider journal_signature",
+    )
+  }
+  let cur : ByteCursor = { src: frame.payload_bytes, pos: 0, }
+  let tag = cur.read_str()
+  if tag != "selune.journal.payload.v4" {
+    raise CorruptedJournal("invalid journal payload domain tag")
+  }
+  let version = cur.read_u32()
+  let lineage_id = cur.read_digest()
+  let seq = cur.read_i64()
+  let header_entry_count = cur.read_u32()
+  let recovery_epoch = cur.read_u32()
+  let snapshot_count = cur.read_u32()
+  let work_units_used = cur.read_i64()
+  let signer_id = cur.read_str()
+  let identity_public_key = cur.read_bytes()
+  let prev_checksum = cur.read_digest()
+  if version != frame.version ||
+    lineage_id != frame.lineage_id ||
+    seq != frame.seq ||
+    header_entry_count != frame.entry_count ||
+    prev_checksum != frame.prev_checksum {
+    raise CorruptedJournal("journal payload header mismatches frame header")
+  }
+  let max_items = cur.read_u32()
+  let max_bytes = cur.read_u32()
+  let max_depth = cur.read_u32()
+  let max_snapshots = cur.read_u32()
+  let max_work_units = cur.read_i64()
+  let max_gas = cur.read_i64()
+  let ceiling : @ct.ResourceCeiling = {
+    max_items,
+    max_bytes,
+    max_depth,
+    max_snapshots,
+    max_work_units,
+    max_gas,
+  }
+  let alias_count = cur.read_u32()
+  if alias_count < 0 || alias_count > 65536 {
+    raise CorruptedJournal("invalid alias count in journal snapshot")
+  }
+  let aliases : Array[AliasBinding] = []
+  for _i = 0; _i < alias_count; _i = _i + 1 {
+    let alias_name = cur.read_str()
+    let nonce = cur.read_nonce()
+    aliases.push({ alias_name, nonce, })
+  }
+  let policy_count = cur.read_u32()
+  if policy_count < 0 || policy_count > 65536 {
+    raise CorruptedJournal("invalid policy count in journal snapshot")
+  }
+  let policies : Array[@ct.KeyPolicy] = []
+  for _i = 0; _i < policy_count; _i = _i + 1 {
+    let key_id = cur.read_str()
+    let suite = cur.read_suite()
+    let key_epoch = cur.read_i64()
+    let exportable = cur.read_bool()
+    let revoked = cur.read_bool()
+    let ops_len = cur.read_u32()
+    if ops_len < 0 || ops_len > 64 {
+      raise CorruptedJournal("invalid allowed_ops count in journal snapshot")
+    }
+    let allowed_ops : Array[@ct.KeyOperation] = []
+    for _j = 0; _j < ops_len; _j = _j + 1 {
+      allowed_ops.push(cur.read_key_op())
+    }
+    policies.push({
+      key_id,
+      suite,
+      key_epoch,
+      exportable,
+      revoked,
+      allowed_ops,
+    })
+  }
+  let entry_count = cur.read_u32()
+  if entry_count != header_entry_count || entry_count < 0 || entry_count > 65536 {
+    raise CorruptedJournal("invalid entry count in journal snapshot")
+  }
+  let entries : Array[JournalEntry] = []
+  for _i = 0; _i < entry_count; _i = _i + 1 {
+    let nonce = cur.read_nonce()
+    let context = cur.read_context()
+    let commitment = cur.read_str()
+    let hiding_point = cur.read_bytes()
+    let binding_point = cur.read_bytes()
+    let sealed_nonce_salt = cur.read_bytes()
+    let phase = cur.read_phase()
+    let reservations = cur.read_u32()
+    let launches = cur.read_u32()
+    let completions = cur.read_u32()
+    let recovery_count = cur.read_u32()
+    let provider_outcome = cur.read_outcome()
+    let accepted = if cur.read_bool() {
+      Some(cur.read_authenticated_package())
+    } else {
+      None
+    }
+    let request_identity = if cur.read_bool() {
+      Some(cur.read_request_identity())
+    } else {
+      None
+    }
+    let completed_package_id = if cur.read_bool() {
+      Some(cur.read_str())
+    } else {
+      None
+    }
+    let share_receipt = if cur.read_bool() {
+      Some(cur.read_share_receipt())
+    } else {
+      None
+    }
+    entries.push({
+      nonce,
+      context,
+      commitment,
+      hiding_point,
+      binding_point,
+      sealed_nonce_salt,
+      phase,
+      accepted,
+      request_identity,
+      completed_package_id,
+      share_receipt,
+      provider_outcome,
+      reservations,
+      launches,
+      completions,
+      recovery_count,
+    })
+  }
+  if cur.pos != frame.payload_bytes.length() {
+    raise CorruptedJournal("trailing bytes in journal snapshot payload")
+  }
+  let snap : JournalSnapshot = {
+    version,
+    lineage_id,
+    seq,
+    entry_count,
+    recovery_epoch,
+    snapshot_count,
+    work_units_used,
+    signer_id,
+    identity_public_key,
+    ceiling,
+    aliases,
+    policies,
+    entries,
+    prev_checksum,
+    checksum: frame.checksum,
+    chain_digest: frame.chain_digest,
+    journal_signature: frame.journal_signature,
+  }
+  let reframed = frame_journal_snapshot(snap)
+  if reframed.checksum != frame.checksum ||
+    reframed.chain_digest != frame.chain_digest {
+    raise CorruptedJournal(
+      "decoded journal snapshot fails canonical re-frame verification",
+    )
+  }
+  snap
 }
 
 ///|
@@ -955,7 +1639,7 @@ pub fn canonical_journal_auth_bytes(
   frame : FramedJournalRecord,
 ) -> Bytes {
   let buf : Array[Byte] = []
-  push_str(buf, "selune.journal.auth.v3")
+  push_str(buf, "selune.journal.auth.v4")
   push_str(buf, signer_id)
   push_u32_be(buf, frame.version)
   push_digest32(buf, frame.lineage_id)

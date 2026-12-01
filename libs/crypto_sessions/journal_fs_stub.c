@@ -1,6 +1,6 @@
 /*
- * POSIX native atomic fsynced file-backed WAL persistence stub for
- * `libs/crypto_sessions/` (`DurableJournalStore::open_file`).
+ * POSIX native atomic fsynced file-backed WAL persistence, exclusive flock,
+ * and OS getrandom(2) entropy stub for `libs/crypto_sessions/`.
  * Pure POSIX C11; zero external library dependencies.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -11,12 +11,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #define CSESS_MAX_PATH 1024
 #define CSESS_MAX_FILE (16 * 1024 * 1024)
+#define CSESS_MAX_RAND 4096
 
 static uint64_t g_csess_tmp_seq = 0;
 
@@ -57,6 +60,95 @@ static int csess_fsync_parent_dir(const char *cpath) {
   int saved = errno;
   close(dfd);
   if (rc != 0 && saved != EINVAL && saved != EROFS) {
+    return -1;
+  }
+  return 0;
+}
+
+int32_t csess_wal_getrandom(uint8_t *out_buf, int32_t len) {
+  if (!out_buf || len <= 0 || len > CSESS_MAX_RAND) {
+    return -1;
+  }
+  int32_t off = 0;
+  while (off < len) {
+    ssize_t n = getrandom(out_buf + off, (size_t)(len - off), 0);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno == ENOSYS) {
+        int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) {
+          return -1;
+        }
+        while (off < len) {
+          ssize_t r = read(fd, out_buf + off, (size_t)(len - off));
+          if (r < 0) {
+            if (errno == EINTR) {
+              continue;
+            }
+            close(fd);
+            return -1;
+          }
+          if (r == 0) {
+            close(fd);
+            return -1;
+          }
+          off += (int32_t)r;
+        }
+        close(fd);
+        return 0;
+      }
+      return -1;
+    }
+    if (n == 0) {
+      return -1;
+    }
+    off += (int32_t)n;
+  }
+  return 0;
+}
+
+/*
+ * Acquires an exclusive non-blocking flock(LOCK_EX | LOCK_NB) on "<path>.lock".
+ * Because Linux flock(2) binds to the open file description, two open() calls
+ * even within the same process conflict immediately (killing Probe H).
+ * Returns fd >= 0 on success, -3 if already locked, -1 on other error.
+ */
+int32_t csess_wal_lock_open(const uint8_t *path_buf, int32_t path_len) {
+  char cpath[CSESS_MAX_PATH];
+  if (csess_copy_cpath(path_buf, path_len, cpath) != 0) {
+    return -1;
+  }
+  char lock_path[CSESS_MAX_PATH + 16];
+  int n = snprintf(lock_path, sizeof(lock_path), "%s.lock", cpath);
+  if (n <= 0 || (size_t)n >= sizeof(lock_path)) {
+    return -1;
+  }
+  int fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  if (fd < 0) {
+    return -1;
+  }
+  while (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+    if (errno == EINTR) {
+      continue;
+    }
+    int saved = errno;
+    close(fd);
+    if (saved == EWOULDBLOCK || saved == EAGAIN) {
+      return -3;
+    }
+    return -1;
+  }
+  return (int32_t)fd;
+}
+
+int32_t csess_wal_lock_close(int32_t lock_fd) {
+  if (lock_fd < 0) {
+    return 0;
+  }
+  (void)flock((int)lock_fd, LOCK_UN);
+  if (close((int)lock_fd) != 0) {
     return -1;
   }
   return 0;

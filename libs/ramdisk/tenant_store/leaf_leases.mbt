@@ -114,10 +114,131 @@ pub(all) struct WriteLeaseContext {
 }
 
 ///|
+/// Native lock-free, symlink-refusing `(st_dev, st_ino)` file identity probes
+/// (`tenant_store_stub.c`) used to bind `TenantLeaseBroker` to its exact opened
+/// SQLite inode (`N-1`).
+#borrow(path_buf, out2)
+extern "c" fn ffi_ts_stat_regular_nofollow(
+  path_buf : Bytes,
+  path_len : Int,
+  out2 : FixedArray[Int64],
+) -> Int = "ds_ts_stat_regular_nofollow"
+
+///|
+#borrow(base_buf, rel_buf, out3)
+extern "c" fn ffi_ts_stat_confined_reg_dev_ino(
+  base_buf : Bytes,
+  base_len : Int,
+  rel_buf : Bytes,
+  rel_len : Int,
+  out3 : FixedArray[Int64],
+) -> Int = "ds_ts_stat_confined_reg_dev_ino"
+
+///|
+fn stat_regular_dev_ino_nofollow(
+  path : String,
+) -> Result[(Int64, Int64), TenantStoreError] {
+  if path.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_BROKER_PATH",
+        "path must not be empty",
+      ),
+    )
+  }
+  let pb = @ramdisk.str_to_utf8(path)
+  let out : FixedArray[Int64] = FixedArray::make(2, 0L)
+  match ffi_ts_stat_regular_nofollow(pb, pb.length(), out) {
+    0 => Ok((out[0], out[1]))
+    -3 =>
+      Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "SYMLINK_ESCAPE_DENIED",
+          "lease broker path is a symlink or non-regular file: " + path,
+        ),
+      )
+    -2 =>
+      Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "lease broker DB file does not exist: " + path,
+        ),
+      )
+    _ =>
+      Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "STORAGE_ERROR",
+          "failed to stat lease broker DB file: " + path,
+        ),
+      )
+  }
+}
+
+///|
+fn stat_confined_reg_dev_ino(
+  base_dir : String,
+  rel_path : String,
+) -> Result[(Int64, Int64, Int64), TenantStoreError] {
+  if base_dir.length() == 0 || rel_path.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BROKER_PATH_MISMATCH",
+        "empty canonical broker confinement path",
+      ),
+    )
+  }
+  let bb = @ramdisk.str_to_utf8(base_dir)
+  let rb = @ramdisk.str_to_utf8(rel_path)
+  let out : FixedArray[Int64] = FixedArray::make(3, 0L)
+  match
+    ffi_ts_stat_confined_reg_dev_ino(
+      bb,
+      bb.length(),
+      rb,
+      rb.length(),
+      out,
+    ) {
+    0 => Ok((out[0], out[1], out[2]))
+    -3 =>
+      Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "canonical lease broker confinement check failed (symlink, traversal, or non-regular file): " +
+          rel_path,
+        ),
+      )
+    -2 =>
+      Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "canonical tenant lease broker DB does not exist at " + rel_path,
+        ),
+      )
+    _ =>
+      Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_BROKER_PATH_MISMATCH",
+          "failed to stat canonical tenant lease broker DB: " + rel_path,
+        ),
+      )
+  }
+}
+
+///|
 /// Durable tenant-scoped leaf freshness lease broker backed by SQLite WAL.
 pub struct TenantLeaseBroker {
   db : @ramdisk.SqlDb
   db_path : String
+  opened_dev_id : Int64
+  opened_ino : Int64
   instance_id_hex : String
   tenant_id : String
   boot_id : String
@@ -172,21 +293,32 @@ pub fn TenantLeaseBroker::open(
   }
   let parent = @ramdisk.parent_dir(db_path)
   if parent.length() > 0 && parent != "." {
+    if @ramdisk.is_symlink(parent) {
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "SYMLINK_ESCAPE_DENIED",
+          "lease broker parent directory must not be a symlink: " + parent,
+        ),
+      )
+    }
     match @ramdisk.mkdir_p(parent, mode=0o700) {
       Err(e) => return Err(ts_from_ramdisk_err(e))
       Ok(_) => ()
+    }
+    if @ramdisk.is_symlink(parent) {
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "SYMLINK_ESCAPE_DENIED",
+          "lease broker parent directory must not be a symlink: " + parent,
+        ),
+      )
     }
   }
   let db = match @ramdisk.sql_open(db_path, read_only=false) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(d) => d
-  }
-  let canon_db_path = match @ramdisk.canonicalize_path(db_path) {
-    Err(e) => {
-      db.close()
-      return Err(ts_from_ramdisk_err(e))
-    }
-    Ok(p) => p
   }
   match configure_durable_wal_db(db) {
     Err(e) => {
@@ -262,9 +394,81 @@ pub fn TenantLeaseBroker::open(
     }
     Ok(_) => ()
   }
+  let canon_db_path = match @ramdisk.canonicalize_path(db_path) {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(p) => p
+  }
+  // Bind to SQLite's actual main DB filename and exact regular-file `(dev_id, ino)`
+  // at open time (`N-1` symlink-retarget defense).
+  let sqlite_fname = db.db_filename()
+  if sqlite_fname.length() == 0 {
+    db.close()
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "INVALID_BROKER_PATH",
+        "lease broker must be backed by a real on-disk SQLite file",
+      ),
+    )
+  }
+  let sqlite_canon = match @ramdisk.canonicalize_path(sqlite_fname) {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(p) => p
+  }
+  if !@ramdisk.constant_time_eq_str(sqlite_canon, canon_db_path) {
+    db.close()
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SYMLINK_ESCAPE_DENIED",
+        "SQLite opened path '" +
+        sqlite_canon +
+        "' differs from canonical broker path '" +
+        canon_db_path +
+        "'",
+      ),
+    )
+  }
+  let (opened_dev_id, opened_ino) = match
+    stat_regular_dev_ino_nofollow(db_path) {
+    Err(e) => {
+      db.close()
+      return Err(e)
+    }
+    Ok(pair) => pair
+  }
+  let (canon_dev_id, canon_ino) = match
+    stat_regular_dev_ino_nofollow(canon_db_path) {
+    Err(e) => {
+      db.close()
+      return Err(e)
+    }
+    Ok(pair) => pair
+  }
+  if opened_dev_id <= 0L ||
+    opened_ino <= 0L ||
+    opened_dev_id != canon_dev_id ||
+    opened_ino != canon_ino {
+    db.close()
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SYMLINK_ESCAPE_DENIED",
+        "lease broker file identity changed during open",
+      ),
+    )
+  }
   let broker : TenantLeaseBroker = {
     db,
     db_path: canon_db_path,
+    opened_dev_id,
+    opened_ino,
     instance_id_hex,
     tenant_id,
     boot_id,
@@ -291,6 +495,18 @@ pub fn TenantLeaseBroker::close(self : TenantLeaseBroker) -> Unit {
 /// Read-only canonical filesystem path of this tenant lease broker's SQLite DB (`N-1`).
 pub fn TenantLeaseBroker::db_path(self : TenantLeaseBroker) -> String {
   self.db_path
+}
+
+///|
+/// Read-only POSIX `st_dev` recorded for the SQLite DB file opened by this broker (`N-1`).
+pub fn TenantLeaseBroker::opened_dev_id(self : TenantLeaseBroker) -> Int64 {
+  self.opened_dev_id
+}
+
+///|
+/// Read-only POSIX `st_ino` recorded for the SQLite DB file opened by this broker (`N-1`).
+pub fn TenantLeaseBroker::opened_ino(self : TenantLeaseBroker) -> Int64 {
+  self.opened_ino
 }
 
 ///|

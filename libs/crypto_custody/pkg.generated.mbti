@@ -62,7 +62,7 @@ pub fn CustodyJournal::entry_count(Self) -> Int32
 pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
 pub fn CustodyJournal::export_framed_text(Self) -> String
 pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
-pub fn CustodyJournal::import_framed_bytes(Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
+pub fn CustodyJournal::import_framed_bytes(Bytes, Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
 pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
 pub fn CustodyJournal::lineage_id(Self) -> String
 pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
@@ -70,7 +70,7 @@ pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
 pub fn CustodyJournal::mark_rejected(Self, String, @agentic_crypto_types.ProtocolErrorCode, Bool) -> JournalRecord raise CustodyError
 pub fn CustodyJournal::mark_resolved(Self, String, @agentic_crypto_types.Digest32) -> JournalRecord raise CustodyError
 pub fn CustodyJournal::mark_unresolved(Self, String, String) -> JournalRecord raise CustodyError
-pub fn CustodyJournal::new() -> Self
+pub fn CustodyJournal::new_with_seed(Bytes) -> Self raise CustodyError
 pub fn CustodyJournal::promote_pending_to_unresolved(Self) -> Int32
 pub fn CustodyJournal::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority) -> JournalRecord raise CustodyError
 pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.NonceIdentity?, String, Int64, String) -> Unit raise CustodyError
@@ -122,7 +122,7 @@ pub fn FileJournalSink::high_water_sequence(Self) -> UInt64
 pub fn FileJournalSink::is_native_supported() -> Bool
 pub fn FileJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn FileJournalSink::open(String) -> Self raise CustodyError
-pub fn FileJournalSink::read_anchor(Self) -> DurableAnchor?
+pub fn FileJournalSink::read_anchor(Self) -> Result[DurableAnchor?, CustodyError]
 pub impl DurableJournalSink for FileJournalSink
 
 #derive(Eq, @debug.Debug)
@@ -190,7 +190,7 @@ pub struct KeyProvider {
 pub fn KeyProvider::audit_log(Self) -> Array[AuditEvent]
 pub fn KeyProvider::close_handle(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::create_key(Self, KeyCustodyPolicy, Bytes) -> KeyHandle raise CustodyError
-pub fn KeyProvider::current_anchor(Self) -> DurableAnchor?
+pub fn KeyProvider::current_anchor(Self) -> DurableAnchor? raise CustodyError
 pub fn KeyProvider::execute_operation(Self, KeyHandle, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, Bytes, CustodyCapability, nonce? : @agentic_crypto_types.NonceIdentity?, holder_epoch? : Int64, share_registry? : ExclusiveShareRegistry?, scheduler? : IsolatedCapacityScheduler?) -> OperationResult raise CustodyError
 pub fn KeyProvider::export_journal_snapshot(Self) -> Bytes
 pub fn KeyProvider::export_journal_snapshot_text(Self) -> String
@@ -234,7 +234,7 @@ pub fn MemoryJournalSink::high_water_sequence(Self) -> UInt64
 pub fn MemoryJournalSink::latest_snapshot(Self) -> Bytes?
 pub fn MemoryJournalSink::new() -> Self
 pub fn MemoryJournalSink::persist_count(Self) -> Int32
-pub fn MemoryJournalSink::read_anchor(Self) -> DurableAnchor?
+pub fn MemoryJournalSink::read_anchor(Self) -> Result[DurableAnchor?, CustodyError]
 pub impl DurableJournalSink for MemoryJournalSink
 
 #derive(Eq, @debug.Debug)
@@ -380,5 +380,5 @@ pub(open) trait DurableJournalSink {
   fn persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   fn high_water_sequence(Self) -> UInt64
   fn latest_snapshot(Self) -> Bytes?
-  fn read_anchor(Self) -> DurableAnchor? = _
+  fn read_anchor(Self) -> Result[DurableAnchor?, CustodyError] = _
 }

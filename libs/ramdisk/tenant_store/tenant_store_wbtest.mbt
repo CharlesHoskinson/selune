@@ -99,7 +99,7 @@ fn ts_mk_test_root(tag : String) -> (String, String, String) {
     @ramdisk.clock_monotonic_ns().to_string()
   let tmp_base = "/tmp/selune-v030-cell02/" + tag + "_" + nonce
   let state_dir = @ramdisk.path_join(tmp_base, "ssd_state")
-  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r3-cell02/test-mnts/" +
+  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r4-cell02/test-mnts/" +
     tag +
     "_" +
     nonce
@@ -118,7 +118,7 @@ fn ts_mk_test_root(tag : String) -> (String, String, String) {
 fn ts_cleanup_dir(path : String) -> Unit {
   if path.length() > 16 &&
     (path.has_prefix("/tmp/selune-v030-cell02/") ||
-    path.has_prefix("/mnt/ai-scratch/mbt-cells/r3-cell02/test-mnts/")) {
+    path.has_prefix("/mnt/ai-scratch/mbt-cells/r4-cell02/test-mnts/")) {
     ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", path]))
   }
 }
@@ -4583,5 +4583,241 @@ test "N-1 / probe RB-06: foreign-path TenantLeaseBroker bypass is denied on chec
       assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
     }
     Ok(_) => abort("N-1: foreign-path broker on advance_holder_epoch must be denied")
+  }
+}
+
+///|
+test "N-1 Round-3 blocker #6 regression: post-open mv + symlink retarget of private broker dir is denied by (dev, ino) binding" {
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("n1_r3_retarget")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+
+  let store = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+  defer store.close()
+
+  let master = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "n1r3-master",
+  )
+  let mount_a = ts_provision_mount(
+    store,
+    master,
+    ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001),
+  )
+  let origin_a = @ramdisk.path_join(tmp_base, "origin_alpha")
+  ignore(@ramdisk.mkdir_p(origin_a, mode=0o700))
+  ignore(
+    @ramdisk.write_file_atomic(@ramdisk.path_join(origin_a, "state.txt"), "v1"),
+  )
+
+  let holder = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "n1r3-holder",
+    session_id="sess-n1",
+  )
+  let next_holder = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "n1r3-holder2",
+    session_id="sess-n1-2",
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-n1r3",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-a",
+      registered_uid: 1001,
+      initial_holder_id: "holder-0",
+      initial_holder_spki_sha256: holder.spki_sha256,
+      tenant_limits: ts_test_limits(),
+      mount_slot: Some(mount_a),
+      ssd_only: false,
+      origin_dir: Some(origin_a),
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+
+  // Open canonical broker `a` and private broker `b` in `priv_dir`.
+  let canon_path = match store.canonical_broker_db_path("tenant-alpha") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  let broker_a = match
+    TenantLeaseBroker::open(
+      canon_path,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-a",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_a.close()
+  let priv_dir = @ramdisk.path_join(tmp_base, "priv")
+  let priv_db = @ramdisk.path_join(priv_dir, "lease_broker.sqlite")
+  let broker_b = match
+    TenantLeaseBroker::open(
+      priv_db,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-evil",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_b.close()
+
+  // Both brokers recorded positive `(dev_id, ino)` with distinct inodes!
+  assert_true(broker_a.opened_dev_id() > 0L)
+  assert_true(broker_a.opened_ino() > 0L)
+  assert_true(broker_b.opened_dev_id() > 0L)
+  assert_true(broker_b.opened_ino() > 0L)
+  assert_true(broker_a.opened_ino() != broker_b.opened_ino())
+
+  let lctx_a = ts_issue_writer_lease(
+    broker_a,
+    holder,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_001_000L,
+  )
+  // Fence & revoke holder on canonical broker `a`.
+  assert_true(
+    broker_a.apply_lifecycle_event("sess-n1", @contracts.PreCompact) is Ok(_),
+  )
+  assert_true(broker_a.revoke_leaf_cert(holder.cert_der_sha256) is Ok(_))
+  match
+    store.checkpoint_workspace(holder, "tenant-alpha", "ws-a", 5_002L, lctx_a) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "CERT_REVOKED")
+    }
+    Ok(_) => abort("revoked holder on canonical broker a must be denied")
+  }
+
+  let lctx_b = ts_issue_writer_lease(
+    broker_b,
+    holder,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_003_000L,
+  )
+  match
+    store.checkpoint_workspace(holder, "tenant-alpha", "ws-a", 5_003L, lctx_b) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("private broker b must be denied before symlink retarget")
+  }
+
+  // Exact Round-3 Blocker #6 retarget attack:
+  //   mv priv priv_moved && ln -s <state_dir>/tenants/tenant-alpha priv
+  let priv_moved = @ramdisk.path_join(tmp_base, "priv_moved")
+  let tenant_alpha_dir = @ramdisk.path_join(
+    store.state_dir(),
+    "tenants/tenant-alpha",
+  )
+  assert_true(
+    @ramdisk.run_argv_absolute(["/bin/mv", priv_dir, priv_moved]) is Ok(_),
+  )
+  assert_true(
+    @ramdisk.run_argv_absolute(["/bin/ln", "-s", tenant_alpha_dir, priv_dir])
+    is Ok(_),
+  )
+  // Confirm naive path canonicalization WOULD now resolve `broker_b.db_path()` to `canon_path`:
+  match @ramdisk.canonicalize_path(broker_b.db_path()) {
+    Ok(retargeted) => assert_eq(retargeted, canon_path)
+    Err(e) => abort("expected symlink retarget to resolve to canon_path: " + e.message())
+  }
+
+  // BOTH checkpoint_workspace AND kg_ingest_hydrate MUST STILL BE DENIED with LEASE_BROKER_PATH_MISMATCH (exit 5)!
+  match
+    store.checkpoint_workspace(
+      holder,
+      "tenant-alpha",
+      "ws-a",
+      5_004L,
+      { ..lctx_b, observed_turns: 2L, observed_tokens: 200L },
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("retargeted private broker bypass on checkpoint_workspace must be denied")
+  }
+  match
+    store.kg_ingest_hydrate(
+      holder,
+      "tenant-alpha",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 6, "evil-retarget"),
+      "sess-n1",
+      5_005L,
+      { ..lctx_b, observed_turns: 3L, observed_tokens: 300L },
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("retargeted private broker bypass on kg_ingest_hydrate must be denied")
+  }
+  match store.get_active_kg_generation("tenant-alpha", "ws-a") {
+    Ok(rec) => assert_eq(rec.generation, 0L)
+    Err(e) => abort(e.message)
+  }
+  match
+    store.advance_holder_epoch(
+      master,
+      "tenant-alpha",
+      "ws-a",
+      0L,
+      "holder-1",
+      next_holder.spki_sha256,
+      5_005L,
+      broker_b,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_BROKER_PATH_MISMATCH")
+    }
+    Ok(_) => abort("retargeted private broker on advance_holder_epoch must be denied")
+  }
+
+  // Opening a broker directly through a symlinked parent directory MUST be rejected at open time!
+  match
+    TenantLeaseBroker::open(
+      priv_db,
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-symlink-open",
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "SYMLINK_ESCAPE_DENIED")
+    }
+    Ok(b) => {
+      b.close()
+      abort("opening TenantLeaseBroker through a symlinked parent dir must be denied")
+    }
   }
 }

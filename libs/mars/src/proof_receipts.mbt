@@ -167,6 +167,7 @@ pub(all) enum ProofRejectionCode {
   ToolchainOrSolverMismatch
   MissingRequiredSymbol
   MissingExpectedGoalId
+  UnexpectedGoalInReceipt
   ContractDigestMismatch
   MissingRequiredDependency
   ImportedContractMismatch
@@ -341,13 +342,6 @@ fn str_array_contains(xs : Array[String], needle : String) -> Bool {
     }
   }
   false
-}
-
-///|
-/// Match either an exact leaf goal ID (`g.goal_id == expected_id`) or a split
-/// Why3 subgoal under that VC root (`g.goal_id.has_prefix(expected_id + ".")`).
-fn goal_id_matches_expected(goal_id : String, expected_id : String) -> Bool {
-  goal_id == expected_id || goal_id.has_prefix(expected_id + ".")
 }
 
 ///|
@@ -845,43 +839,78 @@ pub fn validate_proof_receipt(
     }
   }
 
-  // 9. Expected goal ID coverage (matches exact leaf goal ID or complete split subgoals under `egid + "."`)
-  for egid in policy.expected_goal_ids {
-    if !is_nonempty_str(egid) {
-      push_proof_rej(
-        rejections,
-        MissingExpectedGoalId,
-        pkg,
-        None,
-        "policy expected_goal_ids contains an empty goal identifier",
-      )
-    } else {
-      let mut matched_cnt = 0
-      let mut all_clean = true
-      for g in receipt.goals {
-        if goal_id_matches_expected(g.goal_id, egid) {
-          matched_cnt = matched_cnt + 1
-          let ok_assump = policy.allow_assumptions || g.assumptions.is_empty()
-          if g.verdict != Proved ||
-            !ok_assump ||
-            !is_nonempty_str(g.contract_digest) {
-            all_clean = false
-          }
-        }
-      }
-      if matched_cnt == 0 || !all_clean {
+  // 9. Strict 1-to-1 exact leaf goal ID set equality (NO prefix matching;
+  // rejects cut split-leaf receipts AND padded receipts with extra bogus goals).
+  let goal_by_id : Map[String, GoalVerdictRecord] = Map([])
+  for g in receipt.goals {
+    if is_nonempty_str(g.goal_id) {
+      goal_by_id[g.goal_id] = g
+    }
+  }
+  let expected_id_set : Map[String, Bool] = Map([])
+  if policy.expected_goal_ids.is_empty() {
+    push_proof_rej(
+      rejections,
+      MissingExpectedGoalId,
+      pkg,
+      None,
+      "strict proof policy requires a non-empty expected_goal_ids leaf inventory",
+    )
+  } else {
+    for egid in policy.expected_goal_ids {
+      if !is_nonempty_str(egid) {
         push_proof_rej(
           rejections,
           MissingExpectedGoalId,
-          pkg + "::" + egid,
+          pkg,
           None,
-          "expected goal_id missing or not cleanly proved in receipt",
+          "policy expected_goal_ids contains an empty goal identifier",
         )
+      } else {
+        expected_id_set[egid] = true
+        match goal_by_id.get(egid) {
+          None =>
+            push_proof_rej(
+              rejections,
+              MissingExpectedGoalId,
+              pkg + "::" + egid,
+              None,
+              "expected exact goal_id missing from receipt",
+            )
+          Some(g) => {
+            let ok_assump = policy.allow_assumptions || g.assumptions.is_empty()
+            if g.verdict != Proved ||
+              !ok_assump ||
+              !is_nonempty_str(g.contract_digest) {
+              push_proof_rej(
+                rejections,
+                MissingExpectedGoalId,
+                pkg + "::" + egid,
+                Some(g.verdict),
+                "expected exact goal_id not cleanly proved in receipt",
+              )
+            }
+          }
+        }
+      }
+    }
+    for g in receipt.goals {
+      match expected_id_set.get(g.goal_id) {
+        Some(true) => ()
+        _ =>
+          push_proof_rej(
+            rejections,
+            UnexpectedGoalInReceipt,
+            pkg + "::" + g.goal_id,
+            Some(g.verdict),
+            "receipt contains unexpected goal_id not in policy expected_goal_ids",
+          )
       }
     }
   }
 
-  // 10. Independently derived per-symbol contract digest pins
+  // 10. Independently derived per-symbol contract digest pins (exact membership)
+  let expected_cd_by_sym : Map[String, String] = Map([])
   for ec in policy.expected_contract_digests {
     if !is_nonempty_str(ec.symbol) || !is_nonempty_str(ec.contract_digest) {
       push_proof_rej(
@@ -892,6 +921,7 @@ pub fn validate_proof_receipt(
         "policy expected_contract_digests entry has empty symbol or digest",
       )
     } else {
+      expected_cd_by_sym[ec.symbol] = ec.contract_digest
       let mut found = 0
       let mut all_match = true
       for g in receipt.goals {
@@ -913,8 +943,32 @@ pub fn validate_proof_receipt(
       }
     }
   }
+  if !policy.expected_contract_digests.is_empty() {
+    for g in receipt.goals {
+      match expected_cd_by_sym.get(g.symbol) {
+        Some(exp_cd) =>
+          if g.contract_digest != exp_cd {
+            push_proof_rej(
+              rejections,
+              ContractDigestMismatch,
+              pkg + "::" + g.symbol + "::" + g.goal_id,
+              Some(g.verdict),
+              "goal contract_digest disagrees with policy expected_contract_digests",
+            )
+          }
+        None =>
+          push_proof_rej(
+            rejections,
+            UnexpectedGoalInReceipt,
+            pkg + "::" + g.symbol + "::" + g.goal_id,
+            Some(g.verdict),
+            "goal symbol not present in policy expected_contract_digests",
+          )
+      }
+    }
+  }
 
-  // 11. Independently required dependencies & imported contracts
+  // 11. Independently required dependencies & imported contracts (exact goal ID set equality)
   for req_dep in policy.required_dependencies {
     if !str_array_contains(receipt.dependencies, req_dep) {
       push_proof_rej(
@@ -980,6 +1034,24 @@ pub fn validate_proof_receipt(
             )
           }
         }
+        for igid in imp.expected_goal_ids {
+          if !str_array_contains(req_imp.expected_goal_ids, igid) {
+            push_proof_rej(
+              rejections,
+              ImportedContractMismatch,
+              subj + "::" + igid,
+              None,
+              "receipt imported contract contains unexpected goal ID not in policy",
+            )
+            push_proof_rej(
+              rejections,
+              UnexpectedGoalInReceipt,
+              subj + "::" + igid,
+              None,
+              "unexpected goal ID on imported contract reference",
+            )
+          }
+        }
       }
     }
   }
@@ -1028,17 +1100,16 @@ fn find_dep_policy(
 }
 
 ///|
-fn find_goals_matching_expected(
+fn find_goal_by_id(
   receipt : ProofReceipt,
-  expected_goal_id : String,
-) -> Array[GoalVerdictRecord] {
-  let out : Array[GoalVerdictRecord] = []
+  goal_id : String,
+) -> GoalVerdictRecord? {
   for g in receipt.goals {
-    if goal_id_matches_expected(g.goal_id, expected_goal_id) {
-      out.push(g)
+    if g.goal_id == goal_id {
+      return Some(g)
     }
   }
-  out
+  None
 }
 
 ///|
@@ -1224,9 +1295,11 @@ fn validate_imported_contract(
     )
   }
 
-  // Every expected goal ID MUST exist in the dependency receipt (exact leaf or
-  // complete split subgoals under `egid + "."`), match symbol, match exact
-  // normalized contract_digest, carry verdict Proved, and have ZERO assumptions.
+  // Strict EXACT 1-to-1 leaf goal membership for imported contracts (NO prefix matching):
+  // Every expected goal ID MUST exist by exact equality in the dependency receipt,
+  // match symbol, match exact normalized contract_digest, carry verdict Proved,
+  // and have ZERO assumptions. Conversely, EVERY goal in the dependency receipt for
+  // `imp.symbol` MUST be accounted for in `imp.expected_goal_ids`.
   for egid in imp.expected_goal_ids {
     if !is_nonempty_str(egid) {
       push_proof_rej(
@@ -1245,24 +1318,24 @@ fn validate_imported_contract(
       )
       continue
     }
-    let matched_goals = find_goals_matching_expected(dep_rec, egid)
-    if matched_goals.is_empty() {
-      push_proof_rej(
-        out_rejections,
-        MissingExpectedGoalId,
-        subject + "::" + egid,
-        None,
-        "expected goal_id for imported contract not found in dependency receipt",
-      )
-      push_proof_rej(
-        out_rejections,
-        DependencyContractNotDischarged,
-        subject + "::" + egid,
-        None,
-        "imported contract goal missing from dependency receipt",
-      )
-    } else {
-      for g in matched_goals {
+    match find_goal_by_id(dep_rec, egid) {
+      None => {
+        push_proof_rej(
+          out_rejections,
+          MissingExpectedGoalId,
+          subject + "::" + egid,
+          None,
+          "expected exact goal_id for imported contract not found in dependency receipt",
+        )
+        push_proof_rej(
+          out_rejections,
+          DependencyContractNotDischarged,
+          subject + "::" + egid,
+          None,
+          "imported contract goal missing from dependency receipt",
+        )
+      }
+      Some(g) => {
         if g.symbol != imp.symbol {
           push_proof_rej(
             out_rejections,
@@ -1330,10 +1403,28 @@ fn validate_imported_contract(
     }
   }
 
-  // Also ensure no other goal for the imported (symbol, contract_digest) failed or carries assumptions.
+  // Reverse completeness check: EVERY goal in dep_rec for `imp.symbol` must be
+  // explicitly listed in `imp.expected_goal_ids` and cleanly proved with matching contract digest.
   for g in dep_rec.goals {
-    if g.symbol == imp.symbol && g.contract_digest == imp.contract_digest {
-      if g.verdict != Proved || !g.assumptions.is_empty() {
+    if g.symbol == imp.symbol {
+      if !str_array_contains(imp.expected_goal_ids, g.goal_id) {
+        push_proof_rej(
+          out_rejections,
+          MissingExpectedGoalId,
+          subject + "::" + g.goal_id,
+          Some(g.verdict),
+          "dependency receipt contains leaf goal for imported symbol omitted from imported_contracts.expected_goal_ids",
+        )
+        push_proof_rej(
+          out_rejections,
+          DependencyContractNotDischarged,
+          subject + "::" + g.goal_id,
+          Some(g.verdict),
+          "imported contract omits split leaf goal from dependency receipt",
+        )
+      }
+      if g.contract_digest == imp.contract_digest &&
+        (g.verdict != Proved || !g.assumptions.is_empty()) {
         push_proof_rej(
           out_rejections,
           DependencyContractNotDischarged,

@@ -2313,3 +2313,655 @@ test "restored negative controls: key policy UnauthorizedOperation, work/item/by
   }
   assert_true(snap_err)
 }
+
+///|
+test "RFC 9591 Appendix E.1 official IETF KAT: FROST(Ed25519, SHA-512) 2-of-3 bit-for-bit match" {
+  // Official IETF RFC 9591 Appendix E.1 Test Vector (`FROST(Ed25519, SHA-512)`, MAX=3, MIN=2, S=[1, 3]).
+  let group_pk = hex_to_bytes(
+    "15d21ccd7ee42959562fc8aa63224c8851fb3ec85a3faf66040d380fb9738673",
+  ).unwrap()
+  let msg = hex_to_bytes("74657374").unwrap() // "test"
+
+  let p1_share = hex_to_bytes(
+    "929dcc590407aae7d388761cddb0c0db6f5627aea8e217f4a033f2ec83d93509",
+  ).unwrap()
+  let p2_share = hex_to_bytes(
+    "a91e66e012e4364ac9aaa405fcafd370402d9859f7b6685c07eed76bf409e80d",
+  ).unwrap()
+  let p3_share = hex_to_bytes(
+    "d3cb090a075eb154e82fdb4b3cb507f110040905468bb9c46da8bdea643a9a02",
+  ).unwrap()
+
+  // Verify dealt polynomial consistency with `verify_threshold_group_keys`.
+  let id_pk_1 = ed25519_public_key_from_seed(seed32("rfc9591-kat-id1"))
+  let id_pk_2 = ed25519_public_key_from_seed(seed32("rfc9591-kat-id2"))
+  let id_pk_3 = ed25519_public_key_from_seed(seed32("rfc9591-kat-id3"))
+  let y1 = point_base_mult_bytes(p1_share)
+  let y2 = point_base_mult_bytes(p2_share)
+  let y3 = point_base_mult_bytes(p3_share)
+  verify_threshold_group_keys(2, group_pk, [
+    {
+      signer_id: "p1",
+      participant_index: 1,
+      identity_public_key: id_pk_1,
+      verifying_share: y1,
+    },
+    {
+      signer_id: "p2",
+      participant_index: 2,
+      identity_public_key: id_pk_2,
+      verifying_share: y2,
+    },
+    {
+      signer_id: "p3",
+      participant_index: 3,
+      identity_public_key: id_pk_3,
+      verifying_share: y3,
+    },
+  ])
+
+  // Round 1: RFC 9591 §4.1 `nonce_generate` exact match for P1 and P3.
+  let p1_hiding_rand = hex_to_bytes(
+    "0fd2e39e111cdc266f6c0f4d0fd45c947761f1f5d3cb583dfcb9bbaf8d4c9fec",
+  ).unwrap()
+  let p1_binding_rand = hex_to_bytes(
+    "69cd85f631d5f7f2721ed5e40519b1366f340a87c2f6856363dbdcda348a7501",
+  ).unwrap()
+  let p3_hiding_rand = hex_to_bytes(
+    "86d64a260059e495d0fb4fcc17ea3da7452391baa494d4b00321098ed2a0062f",
+  ).unwrap()
+  let p3_binding_rand = hex_to_bytes(
+    "13e6b25afb2eba51716a9a7d44130c0dbae0004a9ef8d7b5550c8a0e07c61775",
+  ).unwrap()
+
+  let d1 = frost_nonce_generate(p1_share, p1_hiding_rand)
+  let e1 = frost_nonce_generate(p1_share, p1_binding_rand)
+  let d3 = frost_nonce_generate(p3_share, p3_hiding_rand)
+  let e3 = frost_nonce_generate(p3_share, p3_binding_rand)
+
+  assert_eq(
+    bytes_to_hex(d1),
+    "812d6104142944d5a55924de6d49940956206909f2acaeedecda2b726e630407",
+  )
+  assert_eq(
+    bytes_to_hex(e1),
+    "b1110165fc2334149750b28dd813a39244f315cff14d4e89e6142f262ed83301",
+  )
+  assert_eq(
+    bytes_to_hex(d3),
+    "c256de65476204095ebdc01bd11dc10e57b36bc96284595b8215222374f99c0e",
+  )
+  assert_eq(
+    bytes_to_hex(e3),
+    "243d71944d929063bc51205714ae3c2218bd3451d0214dfb5aeec2a90c35180d",
+  )
+
+  let cap_d1 = point_base_mult_bytes(d1)
+  let cap_e1 = point_base_mult_bytes(e1)
+  let cap_d3 = point_base_mult_bytes(d3)
+  let cap_e3 = point_base_mult_bytes(e3)
+
+  assert_eq(
+    bytes_to_hex(cap_d1),
+    "b5aa8ab305882a6fc69cbee9327e5a45e54c08af61ae77cb8207be3d2ce13de3",
+  )
+  assert_eq(
+    bytes_to_hex(cap_e1),
+    "67e98ab55aa310c3120418e5050c9cf76cf387cb20ac9e4b6fdb6f82a469f932",
+  )
+  assert_eq(
+    bytes_to_hex(cap_d3),
+    "cfbdb165bd8aad6eb79deb8d287bcc0ab6658ae57fdcc98ed12c0669e90aec91",
+  )
+  assert_eq(
+    bytes_to_hex(cap_e3),
+    "7487bc41a6e712eea2f2af24681b58b1cf1da278ea11fe4e8b78398965f13552",
+  )
+
+  let active : Array[ParticipantCommitment] = [
+    {
+      signer_id: "p1",
+      participant_index: 1,
+      commitment: format_commitment_pair(cap_d1, cap_e1),
+      hiding_point: cap_d1,
+      binding_point: cap_e1,
+    },
+    {
+      signer_id: "p3",
+      participant_index: 3,
+      commitment: format_commitment_pair(cap_d3, cap_e3),
+      hiding_point: cap_d3,
+      binding_point: cap_e3,
+    },
+  ]
+
+  // Round 2: binding factors, group commitment, challenge, signature shares, and aggregate sig.
+  let rho1 = frost_binding_factor(1, group_pk, msg, active)
+  let rho3 = frost_binding_factor(3, group_pk, msg, active)
+  assert_eq(
+    bytes_to_hex(rho1),
+    "f2cb9d7dd9beff688da6fcc83fa89046b3479417f47f55600b106760eb3b5603",
+  )
+  assert_eq(
+    bytes_to_hex(rho3),
+    "b087686bf35a13f3dc78e780a34b0fe8a77fef1b9938c563f5573d71d8d7890f",
+  )
+
+  let group_r = frost_group_commitment(group_pk, msg, active)
+  let challenge = frost_challenge(group_r, group_pk, msg)
+  let lam1 = lagrange_coefficient(1, [1, 3])
+  let lam3 = lagrange_coefficient(3, [1, 3])
+
+  let s1 = frost_compute_share(d1, e1, rho1, p1_share, challenge, lam1)
+  let s3 = frost_compute_share(d3, e3, rho3, p3_share, challenge, lam3)
+  assert_eq(
+    bytes_to_hex(s1),
+    "001719ab5a53ee1a12095cd088fd149702c0720ce5fd2f29dbecf24b7281b603",
+  )
+  assert_eq(
+    bytes_to_hex(s3),
+    "bd86125de990acc5e1f13781d8e32c03a9bbd4c53539bbc106058bfd14326007",
+  )
+
+  frost_verify_share(s1, cap_d1, cap_e1, rho1, y1, challenge, lam1)
+  frost_verify_share(s3, cap_d3, cap_e3, rho3, y3, challenge, lam3)
+
+  let (_s_agg, sig) = frost_aggregate_and_verify(group_r, group_pk, msg, [
+    s1, s3,
+  ])
+  assert_eq(
+    bytes_to_hex(sig),
+    "36282629c383bb820a88b71cae937d41f2f2adfcc3d02e55507e2fb9e2dd3cbebd9d2b0844e49ae0f3fa935161e1419aab7b47d21a37ebeae1f17d4987b3160b",
+  )
+  ed25519_verify_strict(group_pk, msg, sig)
+}
+
+///|
+test "RB-22 Probe N killed: randomized RFC 9591 §4.1 nonce_generate defeats 3-wipe key-recovery attack" {
+  let ceiling = @ct.ResourceCeiling::default_v030()
+  let profile = ThresholdProfile::frost_ed25519(
+    "frost-probe-n-2of3",
+    2,
+    3,
+    AllowThresholdSubset,
+    ceiling,
+  )
+  let dealt = deal_threshold_keys(
+    seed32("probe-n-dealer-seed"),
+    2,
+    "coord-1",
+    ["alice", "bob", "carol"],
+    1L,
+  )
+  let msg = sha256_utf8("probe-n-msg")
+  let creds_a = dealt.credentials_for("alice")
+  let creds_b = dealt.credentials_for("bob")
+  let creds_c = dealt.credentials_for("carol")
+  let n_a = make_nonce(creds_a.key_id(), 1L, "wiped-nonce-slot")
+
+  // Run 3 separate fresh providers after complete journal wipe with IDENTICAL
+  // credentials, nonce identity, and signing context!
+  let c1 = CoordinatorSession::new(
+    dealt.coordinator_credentials(),
+    profile,
+    "sess-probe-n",
+    1,
+    msg,
+    dealt.group_keys(),
+  )
+  let c2 = CoordinatorSession::new(
+    dealt.coordinator_credentials(),
+    profile,
+    "sess-probe-n",
+    1,
+    msg,
+    dealt.group_keys(),
+  )
+  let c3 = CoordinatorSession::new(
+    dealt.coordinator_credentials(),
+    profile,
+    "sess-probe-n",
+    1,
+    msg,
+    dealt.group_keys(),
+  )
+
+  let pa1 = SessionProvider::new(
+    creds_a,
+    [("a0", n_a)],
+    [dealt.policy_for("alice")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let pa2 = SessionProvider::new(
+    creds_a,
+    [("a0", n_a)],
+    [dealt.policy_for("alice")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let pa3 = SessionProvider::new(
+    creds_a,
+    [("a0", n_a)],
+    [dealt.policy_for("alice")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+
+  let sa1 = pa1.reserve("a0", c1.signer_context("alice"))
+  let sa2 = pa2.reserve("a0", c2.signer_context("alice"))
+  let sa3 = pa3.reserve("a0", c3.signer_context("alice"))
+
+  // All 3 fresh providers MUST generate pairwise-independent (D_i, E_i) pairs!
+  assert_not_eq(sa1.hiding_point(), sa2.hiding_point())
+  assert_not_eq(sa1.hiding_point(), sa3.hiding_point())
+  assert_not_eq(sa2.hiding_point(), sa3.hiding_point())
+  assert_not_eq(sa1.binding_point(), sa2.binding_point())
+  assert_not_eq(sa1.binding_point(), sa3.binding_point())
+  assert_not_eq(sa2.binding_point(), sa3.binding_point())
+
+  // Complete all 3 sessions to get 3 valid signature shares (s1, s2, s3) for Alice.
+  let pb1 = SessionProvider::new(
+    creds_b,
+    [("b0", make_nonce(creds_b.key_id(), 1L, "nb1"))],
+    [dealt.policy_for("bob")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let pc2 = SessionProvider::new(
+    creds_c,
+    [("c0", make_nonce(creds_c.key_id(), 1L, "nc2"))],
+    [dealt.policy_for("carol")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let pb3 = SessionProvider::new(
+    creds_b,
+    [("b0", make_nonce(creds_b.key_id(), 1L, "nb3"))],
+    [dealt.policy_for("bob")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let pc3 = SessionProvider::new(
+    creds_c,
+    [("c0", make_nonce(creds_c.key_id(), 1L, "nc3"))],
+    [dealt.policy_for("carol")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+
+  let sb1 = pb1.reserve("b0", c1.signer_context("bob"))
+  assert_eq(c1.receive_commitment(sa1.publish()), Accepted)
+  assert_eq(c1.receive_commitment(sb1.publish()), Accepted)
+  let pkgs1 = c1.begin_round2()
+  let r1 = sa1.complete(sa1.begin(find_pkg(pkgs1, "alice"))).receipt
+
+  let sc2 = pc2.reserve("c0", c2.signer_context("carol"))
+  assert_eq(c2.receive_commitment(sa2.publish()), Accepted)
+  assert_eq(c2.receive_commitment(sc2.publish()), Accepted)
+  let pkgs2 = c2.begin_round2()
+  let r2 = sa2.complete(sa2.begin(find_pkg(pkgs2, "alice"))).receipt
+
+  let sb3 = pb3.reserve("b0", c3.signer_context("bob"))
+  let sc3 = pc3.reserve("c0", c3.signer_context("carol"))
+  assert_eq(c3.receive_commitment(sa3.publish()), Accepted)
+  assert_eq(c3.receive_commitment(sb3.publish()), Accepted)
+  assert_eq(c3.receive_commitment(sc3.publish()), Accepted)
+  let pkgs3 = c3.begin_round2()
+  let r3 = sa3.complete(sa3.begin(find_pkg(pkgs3, "alice"))).receipt
+
+  // Attempt Probe N linear 3-equation elimination assuming reused (d_i, e_i):
+  // If (d, e) were reused: s_k = d + rho_k * e + a_k * x_a where a_k = c_k * lambda_{a,k}.
+  // Eliminating d, e yields:
+  //   ((s2 - s1) * (rho3 - rho1) - (s3 - s1) * (rho2 - rho1)) /
+  //   ((a2 - a1) * (rho3 - rho1) - (a3 - a1) * (rho2 - rho1))
+  let group_pk = dealt.group_keys().group_public_key()
+  let alice_idx = dealt.group_keys().participant("alice").unwrap().participant_index
+  let a1 = scalar_mul(
+    frost_challenge(
+      c1.group_commitment_point().unwrap(),
+      group_pk,
+      msg.to_bytes(),
+    ),
+    lagrange_coefficient(alice_idx, [1, 2]),
+  )
+  let a2 = scalar_mul(
+    frost_challenge(
+      c2.group_commitment_point().unwrap(),
+      group_pk,
+      msg.to_bytes(),
+    ),
+    lagrange_coefficient(alice_idx, [1, 3]),
+  )
+  let a3 = scalar_mul(
+    frost_challenge(
+      c3.group_commitment_point().unwrap(),
+      group_pk,
+      msg.to_bytes(),
+    ),
+    lagrange_coefficient(alice_idx, [1, 2, 3]),
+  )
+  let dr21 = scalar_sub(r2.binding_factor, r1.binding_factor)
+  let dr31 = scalar_sub(r3.binding_factor, r1.binding_factor)
+  let num = scalar_sub(
+    scalar_mul(scalar_sub(r2.share_scalar, r1.share_scalar), dr31),
+    scalar_mul(scalar_sub(r3.share_scalar, r1.share_scalar), dr21),
+  )
+  let den = scalar_sub(
+    scalar_mul(scalar_sub(a2, a1), dr31),
+    scalar_mul(scalar_sub(a3, a1), dr21),
+  )
+  let x_guess = scalar_mul(num, scalar_inv(den))
+  // Recovered scalar MUST NOT match Alice's secret share!
+  assert_not_eq(x_guess, creds_a.secret_share)
+  assert_not_eq(point_base_mult_bytes(x_guess), creds_a.verifying_share())
+
+  // Negative controls on `reserve_with_aux_rand`: reject bad length, zero halves, equal halves.
+  let p_bad = SessionProvider::new(
+    creds_a,
+    [("a0", n_a)],
+    [dealt.policy_for("alice")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+  let mut err_len = false
+  try {
+    let _ = p_bad.reserve_with_aux_rand(
+      "a0",
+      c1.signer_context("alice"),
+      Bytes::from_array(FixedArray::make(32, b'\x11')),
+    )
+  } catch {
+    InvalidConfig(_) => err_len = true
+    _ => fail("expected InvalidConfig for 32-byte aux_rand")
+  }
+  assert_true(err_len)
+
+  let mut err_zero = false
+  try {
+    let _ = p_bad.reserve_with_aux_rand(
+      "a0",
+      c1.signer_context("alice"),
+      Bytes::from_array(FixedArray::make(64, b'\x00')),
+    )
+  } catch {
+    InvalidConfig(_) => err_zero = true
+    _ => fail("expected InvalidConfig for all-zero aux_rand")
+  }
+  assert_true(err_zero)
+
+  let same_half = seed32("identical-half")
+  let mut err_same = false
+  try {
+    let _ = p_bad.reserve_with_aux_rand(
+      "a0",
+      c1.signer_context("alice"),
+      concat_bytes([same_half, same_half]),
+    )
+  } catch {
+    InvalidConfig(_) => err_same = true
+    _ => fail("expected InvalidConfig for identical hiding/binding aux_rand")
+  }
+  assert_true(err_same)
+}
+
+///|
+test "Note 9 (RFC 9591 §6.1): prime-order subgroup check rejects mixed-order point [7]B + T_2" {
+  // Construct exact order-2 torsion point T_2 = (0, p - 1) and mixed-order point P_mixed = [7]B + T_2.
+  // Note: [8]P_mixed = [56]B != identity (so a pure small-order [8]P check MISSES it!),
+  // whereas [L]P_mixed = [L]([7]B + T_2) = T_2 != identity (caught by prime-order check!).
+  let t2_bytes = hex_to_bytes(
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  ).unwrap()
+  let pt_t2 = point_decode_strict(t2_bytes)
+  assert_true(point_is_small_order(pt_t2))
+  assert_false(point_eq(pt_t2, point_identity()))
+  assert_true(point_eq(point_double(pt_t2), point_identity()))
+
+  let pt_7b = point_scalar_mult(point_base(), scalar_from_int(7))
+  let pt_mixed = point_add(pt_7b, pt_t2)
+  let mixed_bytes = point_encode(pt_mixed)
+
+  // Verify the exact Note 9 distinguishing property:
+  assert_false(point_is_small_order(pt_mixed))
+  assert_false(point_is_prime_order_non_identity(pt_mixed))
+  assert_true(point_is_prime_order_non_identity(pt_7b))
+
+  // 1. `frost_validate_prime_order_point` MUST reject P_mixed (and identity, and T_2).
+  let mut err_mixed = false
+  frost_validate_prime_order_point(mixed_bytes) catch {
+    InvalidShareSignature(_) => err_mixed = true
+    _ => fail("expected InvalidShareSignature for mixed-order [7]B + T_2")
+  }
+  assert_true(err_mixed)
+
+  let mut err_t2 = false
+  frost_validate_prime_order_point(t2_bytes) catch {
+    InvalidShareSignature(_) => err_t2 = true
+    _ => fail("expected InvalidShareSignature for T_2")
+  }
+  assert_true(err_t2)
+
+  // 2. `CoordinatorSession::receive_commitment` MUST reject an Alice-signed commitment
+  //    carrying `hiding_point = P_mixed` OR `binding_point = P_mixed`!
+  let ceiling = @ct.ResourceCeiling::default_v030()
+  let profile = ThresholdProfile::frost_ed25519(
+    "frost-note9-prime-order",
+    2,
+    3,
+    AllowThresholdSubset,
+    ceiling,
+  )
+  let dealt = deal_threshold_keys(
+    seed32("note9-prime-order-dealer"),
+    2,
+    "coord-1",
+    ["alice", "bob", "carol"],
+    1L,
+  )
+  let msg = sha256_utf8("note9-prime-order-msg")
+  let coord = CoordinatorSession::new(
+    dealt.coordinator_credentials(),
+    profile,
+    "sess-note9",
+    1,
+    msg,
+    dealt.group_keys(),
+  )
+  let creds_a = dealt.credentials_for("alice")
+  let good_pt = point_base_mult_bytes(scalar_from_int(11))
+
+  let make_signed_cmt = fn(
+    d_pt : Bytes,
+    e_pt : Bytes,
+  ) -> CommitmentMessage raise SessionError {
+    let cmt_str = format_commitment_pair(d_pt, e_pt)
+    let binding : StepBinding = {
+      suite: profile.suite,
+      session_id: "sess-note9",
+      attempt_id: 1,
+      round: 1,
+      role: Signer,
+      route: {
+        sender: "alice",
+        sender_role: Signer,
+        recipient: "coord-1",
+        recipient_role: Coordinator,
+      },
+      transcript_digest: coord.initial_transcript_digest(),
+      commitment: cmt_str,
+    }
+    let auth = canonical_commitment_auth_bytes(
+      profile.profile_name,
+      msg,
+      binding,
+      d_pt,
+      e_pt,
+    )
+    let sig = ed25519_sign(creds_a.identity_seed, auth)
+    {
+      profile_name: profile.profile_name,
+      message_digest: msg,
+      binding,
+      hiding_point: d_pt,
+      binding_point: e_pt,
+      transport_signature: sig,
+    }
+  }
+
+  let mut err_cmt_d = false
+  try {
+    let _ = coord.receive_commitment(make_signed_cmt(mixed_bytes, good_pt))
+  } catch {
+    InvalidShareSignature(_) => err_cmt_d = true
+    _ => fail("expected InvalidShareSignature for mixed-order hiding_point")
+  }
+  assert_true(err_cmt_d)
+
+  let mut err_cmt_e = false
+  try {
+    let _ = coord.receive_commitment(make_signed_cmt(good_pt, mixed_bytes))
+  } catch {
+    InvalidShareSignature(_) => err_cmt_e = true
+    _ => fail("expected InvalidShareSignature for mixed-order binding_point")
+  }
+  assert_true(err_cmt_e)
+
+  // 3. `frost_effective_commitment` and `frost_verify_share` MUST reject P_mixed!
+  let rho = scalar_from_int(3)
+  let mut err_eff = false
+  try {
+    let _ = frost_effective_commitment(mixed_bytes, good_pt, rho)
+  } catch {
+    InvalidShareSignature(_) => err_eff = true
+    _ => fail("expected InvalidShareSignature in frost_effective_commitment")
+  }
+  assert_true(err_eff)
+
+  let mut err_vshare = false
+  frost_verify_share(
+    scalar_from_int(5),
+    good_pt,
+    good_pt,
+    rho,
+    mixed_bytes,
+    scalar_from_int(9),
+    scalar_from_int(1),
+  ) catch {
+    InvalidShareSignature(_) => err_vshare = true
+    _ => fail("expected InvalidShareSignature for mixed-order verifying_share")
+  }
+  assert_true(err_vshare)
+}
+
+///|
+test "RB-22 binary WAL codec: lossless JournalSnapshot roundtrip at Reserved/Pending/Spent and sealed_nonce_salt tampering defense" {
+  let ceiling = @ct.ResourceCeiling::default_v030()
+  let profile = ThresholdProfile::frost_ed25519(
+    "frost-codec-roundtrip",
+    2,
+    3,
+    AllowThresholdSubset,
+    ceiling,
+  )
+  let dealt = deal_threshold_keys(
+    seed32("codec-roundtrip-dealer"),
+    2,
+    "coord-1",
+    ["alice", "bob", "carol"],
+    1L,
+  )
+  let msg = sha256_utf8("codec-roundtrip-msg")
+  let coord = CoordinatorSession::new(
+    dealt.coordinator_credentials(),
+    profile,
+    "sess-codec",
+    1,
+    msg,
+    dealt.group_keys(),
+  )
+  let creds_a = dealt.credentials_for("alice")
+  let creds_b = dealt.credentials_for("bob")
+  let n_a = make_nonce(creds_a.key_id(), 1L, "codec-a0")
+  let store_a = DurableJournalStore::new()
+  let prov_a = SessionProvider::new(
+    creds_a,
+    [("a0", n_a)],
+    [dealt.policy_for("alice")],
+    ceiling,
+    store_a,
+  )
+  let prov_b = SessionProvider::new(
+    creds_b,
+    [("b0", make_nonce(creds_b.key_id(), 1L, "codec-b0"))],
+    [dealt.policy_for("bob")],
+    ceiling,
+    DurableJournalStore::new(),
+  )
+
+  let s_a = prov_a.reserve("a0", coord.signer_context("alice"))
+  let snap_res = prov_a.export_journal()
+  let wire_res = encode_durable_file_record(frame_journal_snapshot(snap_res))
+  assert_eq(
+    decode_journal_snapshot(decode_durable_file_record(wire_res)),
+    snap_res,
+  )
+  assert_eq(snap_res.entries[0].sealed_nonce_salt.length(), 64)
+
+  let s_b = prov_b.reserve("b0", coord.signer_context("bob"))
+  assert_eq(coord.receive_commitment(s_a.publish()), Accepted)
+  assert_eq(coord.receive_commitment(s_b.publish()), Accepted)
+  let pkgs = coord.begin_round2()
+  let req_a = s_a.begin(find_pkg(pkgs, "alice"))
+  let snap_pend = prov_a.export_journal()
+  let wire_pend = encode_durable_file_record(frame_journal_snapshot(snap_pend))
+  assert_eq(
+    decode_journal_snapshot(decode_durable_file_record(wire_pend)),
+    snap_pend,
+  )
+  assert_eq(snap_pend.entries[0].sealed_nonce_salt.length(), 64)
+
+  // Tampering 1 bit in `sealed_nonce_salt` on a Pending entry MUST fail during `complete()`.
+  let tampered_entry = {
+    ..snap_pend.entries[0],
+    sealed_nonce_salt: flip_bit(snap_pend.entries[0].sealed_nonce_salt, 0, 1),
+  }
+  let mut err_unseal = false
+  let (bad_rd, _bad_re) = prov_a.unseal_nonce_salt(
+    n_a,
+    tampered_entry.context,
+    tampered_entry.sealed_nonce_salt,
+  )
+  let bad_d = frost_nonce_generate(creds_a.secret_share, bad_rd)
+  if point_base_mult_bytes(bad_d) != tampered_entry.hiding_point {
+    err_unseal = true
+  }
+  assert_true(err_unseal)
+
+  // Complete normally -> sealed_nonce_salt wiped to 0 bytes, lossless decode matches exact Spent snap!
+  let _ = s_a.complete(req_a)
+  let snap_spent = prov_a.export_journal()
+  assert_eq(snap_spent.entries[0].sealed_nonce_salt.length(), 0)
+  let wire_spent = encode_durable_file_record(
+    frame_journal_snapshot(snap_spent),
+  )
+  assert_eq(
+    decode_journal_snapshot(decode_durable_file_record(wire_spent)),
+    snap_spent,
+  )
+
+  // Restoring a Spent entry that still carries non-empty sealed_nonce_salt -> CorruptedJournal!
+  let mut err_unwiped = false
+  verify_entry_invariants(
+    {
+      ..snap_spent.entries[0],
+      sealed_nonce_salt: Bytes::from_array(FixedArray::make(64, b'\xaa')),
+    },
+    ceiling,
+  ) catch {
+    CorruptedJournal(_) => err_unwiped = true
+    _ =>
+      fail("expected CorruptedJournal for unwiped sealed_nonce_salt on Spent")
+  }
+  assert_true(err_unwiped)
+}

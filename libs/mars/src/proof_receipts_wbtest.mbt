@@ -223,10 +223,10 @@ test "positive_strict_machine_int_receipt_and_independently_pinned_deps_pass" {
 }
 
 ///|
-test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
+test "sol_v030_02_reject_summary_count_mismatch_cut_split_leaves_and_extra_bogus_goal" {
   let dep = make_valid_dep_receipt()
   let base = make_valid_caller_receipt(dep)
-  let policy = make_valid_policy(
+  let root_policy = make_valid_policy(
     MachineInt,
     sha_machine_prelude,
     ["charge_gas_exact", "advance_ticket_fence"],
@@ -235,7 +235,7 @@ test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
 
   // Summary claims 63 valid conditions while receipt only lists 2 goal records -> REJECTED!
   let mismatched : ProofReceipt = { ..base, summary: { valid: 63, failed: 0 } }
-  let res_mis = validate_proof_receipt(mismatched, policy)
+  let res_mis = validate_proof_receipt(mismatched, root_policy)
   assert_false(res_mis.ok)
   assert_true(has_proof_rej(res_mis, GoalSummaryCountMismatch))
   assert_false(
@@ -244,7 +244,15 @@ test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
     ),
   )
 
-  // Split subgoals (charge_gas_exact'vc.0.0 + .0.1 + advance_ticket_fence'vc = 3) match summary.valid == 3 -> PASS
+  // Split leaf policy pins ALL 3 exact leaf goal IDs -> PASS
+  let split_policy = make_valid_policy(
+    MachineInt,
+    sha_machine_prelude,
+    ["charge_gas_exact", "advance_ticket_fence"],
+    [
+      "charge_gas_exact'vc.0.0", "charge_gas_exact'vc.0.1", "advance_ticket_fence'vc",
+    ],
+  )
   let split_ok : ProofReceipt = {
     ..base,
     summary: { valid: 3, failed: 0 },
@@ -275,11 +283,46 @@ test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
       },
     ],
   }
-  let res_split = validate_proof_receipt(split_ok, policy)
+  let res_split = validate_proof_receipt(split_ok, split_policy)
   assert_true(res_split.ok)
   assert_eq(res_split.proved_goal_count, 3)
 
-  // One split subgoal timed out -> REJECTED with NonProvedVerdict + MissingExpectedGoalId + GoalSummaryCountMismatch
+  // NO prefix matching: declaration-root-only policy rejects split-leaf receipt!
+  let res_no_prefix = validate_proof_receipt(split_ok, root_policy)
+  assert_false(res_no_prefix.ok)
+  assert_true(has_proof_rej(res_no_prefix, MissingExpectedGoalId))
+  assert_true(has_proof_rej(res_no_prefix, UnexpectedGoalInReceipt))
+
+  // Cut-receipt negative control: drop split leaf `.0.1` and adjust summary.valid=2 -> REJECTED!
+  let cut_rec : ProofReceipt = {
+    ..split_ok,
+    summary: { valid: 2, failed: 0 },
+    goals: [split_ok.goals[0], split_ok.goals[2]],
+  }
+  let res_cut = validate_proof_receipt(cut_rec, split_policy)
+  assert_false(res_cut.ok)
+  assert_true(has_proof_rej(res_cut, MissingExpectedGoalId))
+
+  // Padded-receipt negative control: append `bogus'vc` and adjust summary.valid=4 -> REJECTED!
+  let padded_goals = split_ok.goals.copy()
+  padded_goals.push({
+    symbol: "bogus",
+    goal_id: "bogus'vc",
+    source_span: "kernels.mbt:1:1-2:1",
+    contract_digest: sha_contract_gas,
+    verdict: Proved,
+    assumptions: [],
+  })
+  let padded_rec : ProofReceipt = {
+    ..split_ok,
+    summary: { valid: 4, failed: 0 },
+    goals: padded_goals,
+  }
+  let res_pad = validate_proof_receipt(padded_rec, split_policy)
+  assert_false(res_pad.ok)
+  assert_true(has_proof_rej(res_pad, UnexpectedGoalInReceipt))
+
+  // One split subgoal timed out -> REJECTED with NonProvedVerdict + MissingExpectedGoalId
   let split_bad : ProofReceipt = {
     ..split_ok,
     summary: { valid: 2, failed: 1 },
@@ -289,7 +332,7 @@ test "sol_v030_02_reject_summary_count_mismatch_and_verify_split_subgoals" {
       split_ok.goals[2],
     ],
   }
-  let res_split_bad = validate_proof_receipt(split_bad, policy)
+  let res_split_bad = validate_proof_receipt(split_bad, split_policy)
   assert_false(res_split_bad.ok)
   assert_true(has_proof_rej(res_split_bad, NonProvedVerdict))
   assert_true(has_proof_rej(res_split_bad, MissingExpectedGoalId))

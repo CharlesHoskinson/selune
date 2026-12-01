@@ -3319,6 +3319,40 @@ fn TenantStore::verify_canonical_broker_path(
     Err(e) => return Err(e)
     Ok(p) => p
   }
+  // 1. Confined component-by-component O_NOFOLLOW walk from `self.state_dir`
+  //    to obtain the live canonical DB file's `(st_dev, st_ino)` (`N-1`).
+  let rel = "tenants/" + tenant_id + "/lease_broker.sqlite"
+  let (canon_dev_id, canon_ino, base_dev_id) = match
+    stat_confined_reg_dev_ino(self.state_dir, rel) {
+    Err(e) => return Err(e)
+    Ok(triple) => triple
+  }
+  if canon_dev_id <= 0L || canon_ino <= 0L || canon_dev_id != base_dev_id {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BROKER_PATH_MISMATCH",
+        "canonical lease broker DB is not a confined regular file on state_dir device",
+      ),
+    )
+  }
+  // 2. Compare the broker handle's open-time `(opened_dev_id, opened_ino)`
+  //    against the live canonical file's `(dev_id, ino)`. Defeats post-open
+  //    directory move + symlink retarget attacks (`N-1` Round-3 blocker #6).
+  if broker.opened_dev_id() <= 0L ||
+    broker.opened_ino() <= 0L ||
+    canon_dev_id != broker.opened_dev_id() ||
+    canon_ino != broker.opened_ino() {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BROKER_PATH_MISMATCH",
+        "lease broker open-time file identity (dev=\{broker.opened_dev_id()}, ino=\{broker.opened_ino()}) does not match canonical tenant broker (dev=\{canon_dev_id}, ino=\{canon_ino})",
+      ),
+    )
+  }
+  // 3. Compare canonical path string directly against the broker's open-time
+  //    canonical `db_path()` WITHOUT re-canonicalizing through post-open symlinks!
   let expected_canon = match @ramdisk.canonicalize_path(expected_raw) {
     Err(_) =>
       return Err(
@@ -3330,47 +3364,46 @@ fn TenantStore::verify_canonical_broker_path(
       )
     Ok(p) => p
   }
-  let broker_canon = match @ramdisk.canonicalize_path(broker.db_path()) {
-    Err(_) =>
-      return Err(
-        ts_err(
-          @contracts.LeaseFreshnessDenied,
-          "LEASE_BROKER_PATH_MISMATCH",
-          "lease broker DB path could not be canonicalized",
-        ),
-      )
-    Ok(p) => p
-  }
-  if !@ramdisk.constant_time_eq_str(broker_canon, expected_canon) {
+  if !@ramdisk.constant_time_eq_str(broker.db_path(), expected_canon) {
     return Err(
       ts_err(
         @contracts.LeaseFreshnessDenied,
         "LEASE_BROKER_PATH_MISMATCH",
         "lease broker DB path '" +
-        broker_canon +
+        broker.db_path() +
         "' does not match canonical tenant broker '" +
         expected_canon +
         "'",
       ),
     )
   }
-  let rel = "tenants/" + tenant_id + "/lease_broker.sqlite"
-  match @ramdisk.stat_confined(self.state_dir, rel) {
-    Err(e) =>
+  if @ramdisk.is_symlink(broker.db_path()) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BROKER_PATH_MISMATCH",
+        "lease broker DB path is a symlink",
+      ),
+    )
+  }
+  // 4. Belt-and-suspenders: confirm `expected_canon` still resolves directly
+  //    (O_NOFOLLOW) to the identical `(canon_dev_id, canon_ino)`.
+  match stat_regular_dev_ino_nofollow(expected_canon) {
+    Err(_) =>
       Err(
         ts_err(
           @contracts.LeaseFreshnessDenied,
           "LEASE_BROKER_PATH_MISMATCH",
-          "canonical lease broker confinement check failed: " + e.message(),
+          "canonical lease broker O_NOFOLLOW re-stat failed",
         ),
       )
-    Ok(st) =>
-      if st.kind != 1 || st.dev_id != st.base_dev_id {
+    Ok((d2, i2)) =>
+      if d2 != canon_dev_id || i2 != canon_ino {
         Err(
           ts_err(
             @contracts.LeaseFreshnessDenied,
             "LEASE_BROKER_PATH_MISMATCH",
-            "canonical lease broker DB is not a confined regular file on state_dir device",
+            "canonical lease broker inode changed during verification",
           ),
         )
       } else {

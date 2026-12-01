@@ -95,24 +95,16 @@ fn backend_auth_label(backend : ProviderBackendKind) -> String {
 }
 
 ///|
-/// Derives the keyed 32-byte HMAC-SHA256 journal authentication key (`RB-17`).
-/// Uses caller's 32-byte custody `auth_seed` when supplied (never unkeyed SHA-256).
-fn derive_journal_auth_key(
+/// Derives the keyed 32-byte HMAC-SHA256 journal authentication key from a 32-byte
+/// non-zero secret seed (`RB-17`). NEVER uses a public constant or unkeyed SHA-256.
+fn derive_journal_auth_key_from_seed(
   provider_id : String,
   signer_instance_id : String,
   backend : ProviderBackendKind,
-  auth_seed : Bytes?,
+  seed : Bytes,
 ) -> FixedArray[Byte] raise CustodyError {
-  let key_material : FixedArray[Byte] = match auth_seed {
-    Some(seed) => {
-      validate_32byte_nonzero_seed(seed, "")
-      bytes_to_fixed(seed)
-    }
-    None =>
-      bytes_to_fixed(
-        @utf8.encode("selune:custody:provider-journal-hmac-pepper:v3"),
-      )
-  }
+  validate_32byte_nonzero_seed(seed, "")
+  let key_material = bytes_to_fixed(seed)
   let ctx = concat_chunks([
     @utf8.encode("selune:custody:journal-auth-key:v3:"),
     length_prefixed(@utf8.encode(provider_id)),
@@ -125,25 +117,80 @@ fn derive_journal_auth_key(
 }
 
 ///|
-/// Provider-side guard refusing fresh initialization on an already-initialized sink (`RB-17` Probe D).
+/// Derives a journal MAC key for a NEW provider: uses caller's 32-byte secret `auth_seed`
+/// if provided, otherwise generates a fresh 32-byte OS CSPRNG key (`getrandom(32)` on native;
+/// fails closed with `missing_journal_auth_seed` on non-native targets) (`RB-17`).
+fn derive_journal_auth_key_for_new(
+  provider_id : String,
+  signer_instance_id : String,
+  backend : ProviderBackendKind,
+  auth_seed : Bytes?,
+) -> FixedArray[Byte] raise CustodyError {
+  let effective_seed = match auth_seed {
+    Some(seed) => seed
+    None => platform_csprng_32()
+  }
+  derive_journal_auth_key_from_seed(
+    provider_id, signer_instance_id, backend, effective_seed,
+  )
+}
+
+///|
+/// Derives a journal MAC key for snapshot import: ALWAYS requires an explicit 32-byte
+/// non-zero `auth_seed` and fails closed with `missing_journal_auth_seed` when `None` (`RB-17`).
+fn derive_journal_auth_key_for_import(
+  provider_id : String,
+  signer_instance_id : String,
+  backend : ProviderBackendKind,
+  auth_seed : Bytes?,
+) -> FixedArray[Byte] raise CustodyError {
+  match auth_seed {
+    Some(seed) =>
+      derive_journal_auth_key_from_seed(
+        provider_id, signer_instance_id, backend, seed,
+      )
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.ForbiddenCapability,
+        key_id="",
+        request_id="",
+        reason="missing_journal_auth_seed",
+      )
+  }
+}
+
+///|
+/// Provider-side guard refusing fresh initialization on an already-initialized or
+/// corrupted sink (`RB-17` Probe D + fail-closed `read_anchor`).
 fn ensure_sink_uninitialized(
   sink : &DurableJournalSink,
 ) -> Unit raise CustodyError {
-  if sink.read_anchor() is Some(_) ||
-    sink.high_water_sequence() > 0UL ||
-    sink.latest_snapshot() is Some(_) {
-    raise CustodyRejected(
-      code=@crypto_types.ConflictDetected,
-      key_id="",
-      request_id="",
-      reason="sink_already_initialized_use_import_journal_snapshot",
-    )
+  match sink.read_anchor() {
+    Err(err) => raise err
+    Ok(Some(_)) =>
+      raise CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="sink_already_initialized_use_import_journal_snapshot",
+      )
+    Ok(None) =>
+      if sink.high_water_sequence() > 0UL || sink.latest_snapshot() is Some(_) {
+        raise CustodyRejected(
+          code=@crypto_types.ConflictDetected,
+          key_id="",
+          request_id="",
+          reason="sink_already_initialized_use_import_journal_snapshot",
+        )
+      }
   }
 }
 
 ///|
 /// Creates an in-process software-simulated custody provider backed by a mandatory
 /// uninitialized `DurableJournalSink` (`RB-17`, `RB-18`).
+/// When `auth_seed` is `None`, generates an ephemeral 32-byte OS CSPRNG MAC key on native
+/// (and fails closed with `missing_journal_auth_seed` on non-native targets).
 pub fn KeyProvider::new_software(
   provider_id : String,
   signer_instance_id : String,
@@ -161,7 +208,7 @@ pub fn KeyProvider::new_software(
     )
   }
   ensure_sink_uninitialized(sink)
-  let auth_key = derive_journal_auth_key(
+  let auth_key = derive_journal_auth_key_for_new(
     provider_id,
     signer_instance_id,
     SoftwareSimulated,
@@ -208,7 +255,7 @@ pub fn KeyProvider::new_simulated_token(
   validate_simulated_token_profile(profile)
   ensure_sink_uninitialized(sink)
   let backend = SimulatedTokenBackend(profile)
-  let auth_key = derive_journal_auth_key(
+  let auth_key = derive_journal_auth_key_for_new(
     provider_id, signer_instance_id, backend, auth_seed,
   )
   let lineage = generate_lineage_id(provider_id, signer_instance_id, auth_seed)
@@ -232,10 +279,10 @@ pub fn KeyProvider::new_simulated_token(
 /// journal snapshot (`RB-17`, `SCR-022`, `SCR-035`).
 ///
 /// Enforces:
-/// - Keyed `HMAC-SHA256` authentication under the provider's journal key (rejects hand edits).
+/// - Mandatory 32-byte non-zero secret `auth_seed` (fails closed with `missing_journal_auth_seed` when `None`).
+/// - Constant-time keyed `HMAC-SHA256` authentication under the derived key (rejects hand edits & Probe CF).
 /// - Magic header, version, exact counts, END marker, and zero duplicate records.
-/// - Rollback & fork resistance against `sink.read_anchor()`:
-///   `lineage_id` match, `seq >= high_water_seq`, and hash-chain descent from `last_snapshot_digest`.
+/// - Rollback & fork resistance against `sink.read_anchor()` (fails closed on sink I/O/parse error).
 /// - Read-back anchor verification after persisting recovered/promoted state to `sink`.
 pub fn KeyProvider::import_journal_snapshot(
   provider_id : String,
@@ -262,10 +309,16 @@ pub fn KeyProvider::import_journal_snapshot(
       LoggedOut
     }
   }
-  let auth_key = derive_journal_auth_key(
+  let auth_key = derive_journal_auth_key_for_import(
     provider_id, signer_instance_id, backend, auth_seed,
   )
-  let sink_anchor = sink.read_anchor()
+  let sink_anchor = match sink.read_anchor() {
+    Ok(a) => a
+    Err(err) => {
+      zeroize_fixed(auth_key)
+      raise err
+    }
+  }
   let sink_hw = sink.high_water_sequence()
   if sink_anchor is None && sink_hw > 0UL {
     zeroize_fixed(auth_key)
@@ -276,13 +329,23 @@ pub fn KeyProvider::import_journal_snapshot(
       reason="sink_anchor_missing_with_nonzero_high_water",
     )
   }
-  let journal = CustodyJournal::import_framed_bytes_authenticated(
-    snapshot_bytes,
-    auth_key,
-    expected_anchor=sink_anchor,
-    min_high_water_seq=sink_hw,
-  )
+  let journal_res : Result[CustodyJournal, CustodyError] = try {
+    Ok(
+      CustodyJournal::import_framed_bytes_authenticated(
+        snapshot_bytes,
+        auth_key,
+        expected_anchor=sink_anchor,
+        min_high_water_seq=sink_hw,
+      ),
+    )
+  } catch {
+    err => Err(err)
+  }
   zeroize_fixed(auth_key)
+  let journal = match journal_res {
+    Ok(j) => j
+    Err(err) => raise err
+  }
   let prov : KeyProvider = {
     provider_id,
     signer_instance_id,
@@ -314,13 +377,16 @@ pub fn KeyProvider::import_journal_snapshot(
         high_water_seq: seq,
         last_snapshot_digest: snap_digest,
       }
-      if sink.read_anchor() != Some(expected) {
-        raise CustodyRejected(
-          code=@crypto_types.UnresolvedProviderOutcome,
-          key_id="",
-          request_id="",
-          reason="sink_readback_anchor_mismatch",
-        )
+      match sink.read_anchor() {
+        Ok(Some(actual)) if actual == expected => ()
+        Ok(_) =>
+          raise CustodyRejected(
+            code=@crypto_types.UnresolvedProviderOutcome,
+            key_id="",
+            request_id="",
+            reason="sink_readback_anchor_mismatch",
+          )
+        Err(err) => raise err
       }
     }
   }
@@ -343,9 +409,15 @@ pub fn KeyProvider::journal_lineage_id(self : KeyProvider) -> String {
 }
 
 ///|
-pub fn KeyProvider::current_anchor(self : KeyProvider) -> DurableAnchor? {
+pub fn KeyProvider::current_anchor(
+  self : KeyProvider,
+) -> DurableAnchor? raise CustodyError {
   match self.sink {
-    Some(s) => s.read_anchor()
+    Some(s) =>
+      match s.read_anchor() {
+        Ok(a) => a
+        Err(err) => raise err
+      }
     None => None
   }
 }
@@ -434,13 +506,16 @@ fn KeyProvider::flush_journal_fail_closed(
         high_water_seq: seq,
         last_snapshot_digest: digest,
       }
-      if s.read_anchor() != Some(expected_anchor) {
-        raise CustodyRejected(
-          code=@crypto_types.UnresolvedProviderOutcome,
-          key_id~,
-          request_id~,
-          reason="sink_readback_anchor_mismatch",
-        )
+      match s.read_anchor() {
+        Ok(Some(actual)) if actual == expected_anchor => ()
+        Ok(_) =>
+          raise CustodyRejected(
+            code=@crypto_types.UnresolvedProviderOutcome,
+            key_id~,
+            request_id~,
+            reason="sink_readback_anchor_mismatch",
+          )
+        Err(err) => raise err
       }
       self.journal.commit_persisted_snapshot(bytes, digest)
     }

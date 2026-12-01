@@ -296,9 +296,9 @@ pub fn CoordinatorSession::receive_commitment(
     None =>
       raise UnknownParticipant("commitment sender not in roster: " + sender)
   }
-  // Validate canonical non-small-order Ed25519 hiding/binding commitment pair (D_i, E_i).
-  ed25519_validate_point(msg.hiding_point)
-  ed25519_validate_point(msg.binding_point)
+  // Validate canonical non-identity prime-order Ed25519 commitment pair (D_i, E_i) (RFC 9591 §6.1).
+  frost_validate_prime_order_point(msg.hiding_point)
+  frost_validate_prime_order_point(msg.binding_point)
   if msg.binding.commitment !=
     format_commitment_pair(msg.hiding_point, msg.binding_point) {
     raise CommitmentMismatch(
@@ -895,8 +895,8 @@ pub fn CoordinatorSession::restore_from_snapshot(
         "duplicate commitment signer in coordinator snapshot",
       )
     }
-    ed25519_validate_point(pc.hiding_point)
-    ed25519_validate_point(pc.binding_point)
+    frost_validate_prime_order_point(pc.hiding_point)
+    frost_validate_prime_order_point(pc.binding_point)
     session.commitments.set(pc.signer_id, pc)
   }
   for ds in snap.dropped_signers {

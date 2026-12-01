@@ -40,6 +40,7 @@ pub(all) struct GoalVerdictRecord {
   source_span : String
   verdict : ProofGoalVerdict
   assumptions : Array[String]
+  contract_digest : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -102,6 +103,7 @@ pub(all) struct ProofReceipt {
   goals : Array[GoalVerdictRecord]
 }
 pub fn ProofReceipt::is_strictly_proved(Self, ProofPrelude, String) -> Bool
+pub fn ProofReceipt::is_strictly_proved_for_goal_contracts(Self, ProofPrelude, String, Array[(String, String)]) -> Bool
 pub fn ProofReceipt::is_strictly_proved_for_goals(Self, ProofPrelude, String, Array[String]) -> Bool
 
 #derive(Eq, @debug.Debug)

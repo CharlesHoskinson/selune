@@ -5,7 +5,7 @@
 /// Covers `SCR-037`, `sign.bind`, `sign.recover`, `pilot.*`, and `RB-22`.
 
 ///|
-pub const CRYPTO_SESSIONS_VERSION : Int32 = 3
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 4
 
 ///|
 pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
@@ -688,6 +688,7 @@ pub(all) suberror SessionError {
   UnresolvedDispatch(String)
   RollbackRejected(String)
   JournalPersistFailed(String)
+  JournalLockedByActiveProcess(String)
   ConflictingCommitment(String)
   ConflictingShare(String)
   UnknownParticipant(String)
@@ -708,7 +709,8 @@ pub fn SessionError::error_code(self : SessionError) -> @ct.ProtocolErrorCode {
     | ConflictingPolicy(_)
     | ConflictingCommitment(_)
     | ConflictingShare(_)
-    | DuplicateSession(_) => ConflictDetected
+    | DuplicateSession(_)
+    | JournalLockedByActiveProcess(_) => ConflictDetected
     UnknownAlias(_)
     | UnknownKeyPolicy(_)
     | UnauthorizedOperation(_)
@@ -736,14 +738,18 @@ pub fn SessionError::error_code(self : SessionError) -> @ct.ProtocolErrorCode {
 }
 
 ///|
-/// Pure durable journal entry persisted by `SessionProvider` (ZERO secrets, ZERO volatile handles).
+/// Pure durable journal entry persisted by `SessionProvider` (ZERO plaintext secrets,
+/// ZERO volatile handles). `sealed_nonce_salt` is `priv` and stores only the XOR-sealed
+/// 64-byte RFC 9591 randomness under custodied `nonce_secret_seed` while pre-`Spent`,
+/// and is wiped to empty bytes when transitioning to `Spent`.
 #derive(Eq, Debug)
-pub(all) struct JournalEntry {
+pub struct JournalEntry {
   nonce : @ct.NonceIdentity
   context : SigningContext
   commitment : String
   hiding_point : Bytes
   binding_point : Bytes
+  priv sealed_nonce_salt : Bytes
   phase : NoncePhase
   accepted : AuthenticatedPackage?
   request_identity : @ct.RequestIdentity?
@@ -775,6 +781,7 @@ pub(all) struct FramedJournalRecord {
   payload_bytes : Bytes
   checksum : @ct.Digest32
   chain_digest : @ct.Digest32
+  journal_signature : Bytes
 }
 
 ///|
@@ -802,14 +809,31 @@ pub(all) struct JournalSnapshot {
 }
 
 ///|
+fn derive_random_lineage_id(
+  domain : String,
+  path_hint : String,
+  entropy_32 : Bytes,
+  ctr : Int64,
+) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_str(buf, domain)
+  push_str(buf, path_hint)
+  push_bytes_lp(buf, entropy_32)
+  push_i64_be(buf, ctr)
+  sha256_bytes(buf)
+}
+
+///|
 /// Strictly encapsulated write-ahead durable journal store tracking monotonic
 /// `(lineage_id, high_water_seq, prev_checksum, last_checksum, chain_digest)`.
 /// Supports both in-memory sinks (`new`, `with_sink`) and restart-durable atomic
-/// fsynced POSIX file persistence (`open_file` on native targets).
+/// fsynced POSIX file persistence with exclusive `flock(2)` (`open_file` on native targets).
 /// All fields are `priv` and fault injection is package-private (`RB-22`).
 pub struct DurableJournalStore {
   priv lineage_id : @ct.Digest32
   priv file_path : String?
+  priv mut lock_fd : Int32
+  priv mut closed : Bool
   priv mut high_water_seq : Int64
   priv mut prev_checksum : @ct.Digest32
   priv mut last_checksum : @ct.Digest32
@@ -823,12 +847,17 @@ pub struct DurableJournalStore {
 ///|
 pub fn DurableJournalStore::new() -> DurableJournalStore {
   let ctr = next_lineage_counter()
-  let lineage_id = sha256_utf8("selune.wal.mem-lineage.v3:" + ctr.to_string())
+  let entropy = wal_io_lineage_entropy()
+  let lineage_id = derive_random_lineage_id(
+    "selune.wal.mem-lineage.v4", "", entropy, ctr,
+  )
   let zero = @ct.Digest32::zero()
   let genesis_chain = compute_journal_chain_digest(lineage_id, 0L, zero, zero)
   {
     lineage_id,
     file_path: None,
+    lock_fd: -1,
+    closed: false,
     high_water_seq: 0L,
     prev_checksum: zero,
     last_checksum: zero,
@@ -845,12 +874,17 @@ pub fn DurableJournalStore::with_sink(
   persist_hook : (Bytes, Int64) -> Unit raise SessionError,
 ) -> DurableJournalStore {
   let ctr = next_lineage_counter()
-  let lineage_id = sha256_utf8("selune.wal.sink-lineage.v3:" + ctr.to_string())
+  let entropy = wal_io_lineage_entropy()
+  let lineage_id = derive_random_lineage_id(
+    "selune.wal.sink-lineage.v4", "", entropy, ctr,
+  )
   let zero = @ct.Digest32::zero()
   let genesis_chain = compute_journal_chain_digest(lineage_id, 0L, zero, zero)
   {
     lineage_id,
     file_path: None,
+    lock_fd: -1,
+    closed: false,
     high_water_seq: 0L,
     prev_checksum: zero,
     last_checksum: zero,
@@ -863,21 +897,28 @@ pub fn DurableJournalStore::with_sink(
 }
 
 ///|
-/// Opens or creates a restart-durable, atomic fsynced POSIX file-backed journal store
-/// (native target). Reopening an existing file recovers `(lineage_id, high_water_seq,
-/// last_checksum, chain_digest, latest_frame)` from disk so older snapshots are refused
-/// across process restarts (`RB-22` probe S defense).
+/// Opens or creates a restart-durable, exclusively locked (`flock(LOCK_EX | LOCK_NB)`),
+/// atomic fsynced POSIX file-backed journal store (native target).
+/// - Denies concurrent opens on the same path with `JournalLockedByActiveProcess` (kills Probe H).
+/// - Generates a fresh OS-random 256-bit `lineage_id` via `getrandom(2)` on genesis (Note 9).
+/// - Reopening an existing file decodes `(lineage_id, high_water_seq, last_checksum,
+///   chain_digest, latest_frame, latest_snapshot)` directly from disk so
+///   `SessionProvider::restore_latest` works across real process restarts without
+///   any in-memory snapshot variable (`RB-22` probe S defense).
 pub fn DurableJournalStore::open_file(
   path : String,
 ) -> DurableJournalStore raise SessionError {
   if path.length() == 0 {
     raise InvalidConfig("durable journal file path must be non-empty")
   }
+  let lock_fd = wal_io_lock_open(path)
+  errdefer (wal_io_lock_close(lock_fd) catch { _ => () })
   match wal_io_read_file(path) {
     None => {
       let ctr = next_lineage_counter()
-      let lineage_id = sha256_utf8(
-        "selune.wal.file-lineage.v3:" + path + ":" + ctr.to_string(),
+      let entropy = wal_io_getrandom(32)
+      let lineage_id = derive_random_lineage_id(
+        "selune.wal.file-lineage.v4", path, entropy, ctr,
       )
       let zero = @ct.Digest32::zero()
       let genesis_chain = compute_journal_chain_digest(
@@ -892,12 +933,15 @@ pub fn DurableJournalStore::open_file(
         payload_bytes: Bytes::from_array([]),
         checksum: zero,
         chain_digest: genesis_chain,
+        journal_signature: Bytes::from_array([]),
       }
       let wire_bytes = encode_durable_file_record(genesis_frame)
       wal_io_atomic_write(path, wire_bytes)
       {
         lineage_id,
         file_path: Some(path),
+        lock_fd,
+        closed: false,
         high_water_seq: 0L,
         prev_checksum: zero,
         last_checksum: zero,
@@ -910,21 +954,50 @@ pub fn DurableJournalStore::open_file(
     }
     Some(raw) => {
       let rec = decode_durable_file_record(raw)
-      let restored_frame = if rec.seq > 0L { Some(rec) } else { None }
+      let (restored_frame, restored_snapshot) = if rec.seq > 0L {
+        let decoded_snap = decode_journal_snapshot(rec)
+        (Some(rec), Some(decoded_snap))
+      } else {
+        (None, None)
+      }
       {
         lineage_id: rec.lineage_id,
         file_path: Some(path),
+        lock_fd,
+        closed: false,
         high_water_seq: rec.seq,
         prev_checksum: rec.prev_checksum,
         last_checksum: rec.checksum,
         chain_digest: rec.chain_digest,
         latest_frame: restored_frame,
-        latest_snapshot: None,
+        latest_snapshot: restored_snapshot,
         persist_count: 0,
         persist_hook: None,
       }
     }
   }
+}
+
+///|
+/// Explicitly closes this `DurableJournalStore` handle and releases any exclusive POSIX
+/// `flock(2)` lock held on `<path>.lock`. Further writes or restores on a closed store fail.
+pub fn DurableJournalStore::close(
+  self : DurableJournalStore,
+) -> Unit raise SessionError {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  if self.lock_fd >= 0 {
+    let fd = self.lock_fd
+    self.lock_fd = -1
+    wal_io_lock_close(fd)
+  }
+}
+
+///|
+pub fn DurableJournalStore::is_closed(self : DurableJournalStore) -> Bool {
+  self.closed
 }
 
 ///|
@@ -985,12 +1058,18 @@ pub fn DurableJournalStore::latest_snapshot(
 }
 
 ///|
-/// Package-private write-ahead persist enforcing strict lineage match, monotonic
-/// `+1` sequence advancement, and hash-chain continuity BEFORE mutating store state.
+/// Package-private write-ahead persist enforcing:
+/// 1. Open store handle (not closed)
+/// 2. Strict lineage match, monotonic `+1` sequence advancement, and hash-chain continuity
+/// 3. On-disk re-read and high-water/lineage verification BEFORE overwriting file-backed WAL
+/// 4. Atomic fsynced rename write BEFORE mutating in-memory store state
 fn DurableJournalStore::persist_snapshot(
   self : DurableJournalStore,
   snapshot : JournalSnapshot,
 ) -> FramedJournalRecord raise SessionError {
+  if self.closed {
+    raise JournalPersistFailed("cannot persist to a closed DurableJournalStore")
+  }
   if snapshot.lineage_id != self.lineage_id {
     raise RollbackRejected("durable journal lineage_id mismatch")
   }
@@ -1004,20 +1083,51 @@ fn DurableJournalStore::persist_snapshot(
       "refused broken hash-chain journal write: prev_checksum != last_checksum",
     )
   }
+  if snapshot.journal_signature.length() != 64 {
+    raise CorruptedJournal(
+      "snapshot missing 64-byte provider journal_signature before durable persist",
+    )
+  }
   let frame = frame_journal_snapshot(snapshot)
   if snapshot.checksum != frame.checksum ||
     snapshot.chain_digest != frame.chain_digest ||
     snapshot.entry_count != frame.entry_count {
     raise CorruptedJournal("snapshot framing mismatch before durable persist")
   }
-  let wire_bytes = encode_durable_file_record(frame)
+  // Defense-in-depth (Probe H): re-read and verify on-disk high-water/lineage before overwrite.
   match self.file_path {
-    Some(path) => wal_io_atomic_write(path, wire_bytes)
-    None => ()
-  }
-  match self.persist_hook {
-    Some(hook) => hook(wire_bytes, frame.seq)
-    None => ()
+    Some(path) => {
+      match wal_io_read_file(path) {
+        None =>
+          raise RollbackRejected(
+            "durable journal file disappeared on disk before write-ahead persist",
+          )
+        Some(disk_raw) => {
+          let disk_rec = decode_durable_file_record(disk_raw)
+          if disk_rec.lineage_id != self.lineage_id ||
+            disk_rec.seq != self.high_water_seq ||
+            disk_rec.checksum != self.last_checksum ||
+            disk_rec.chain_digest != self.chain_digest {
+            raise RollbackRejected(
+              "on-disk durable journal diverged from handle high-water state before persist",
+            )
+          }
+        }
+      }
+      let wire_bytes = encode_durable_file_record(frame)
+      wal_io_atomic_write(path, wire_bytes)
+      match self.persist_hook {
+        Some(hook) => hook(wire_bytes, frame.seq)
+        None => ()
+      }
+    }
+    None => {
+      let wire_bytes = encode_durable_file_record(frame)
+      match self.persist_hook {
+        Some(hook) => hook(wire_bytes, frame.seq)
+        None => ()
+      }
+    }
   }
   self.high_water_seq = frame.seq
   self.prev_checksum = frame.prev_checksum

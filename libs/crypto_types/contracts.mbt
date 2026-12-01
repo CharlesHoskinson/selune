@@ -299,6 +299,7 @@ pub(all) struct GoalVerdictRecord {
   source_span : String
   verdict : ProofGoalVerdict
   assumptions : Array[String]
+  contract_digest : String
 }
 
 ///|
@@ -313,6 +314,20 @@ pub(all) struct ProofReceipt {
   candidate_digest : String
   dependencies : Array[String]
   goals : Array[GoalVerdictRecord]
+}
+
+///|
+fn is_sha256_hex64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for ch in s {
+    let ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
+    if !ok {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -336,7 +351,8 @@ pub fn ProofReceipt::is_strictly_proved(
   for g in self.goals {
     if g.verdict != Proved ||
       !g.assumptions.is_empty() ||
-      g.goal_id.length() == 0 {
+      g.goal_id.length() == 0 ||
+      !is_sha256_hex64(g.contract_digest) {
       return false
     }
   }
@@ -372,6 +388,65 @@ pub fn ProofReceipt::is_strictly_proved_for_goals(
     let mut found = false
     for g in self.goals {
       if g.goal_id == req_id && g.verdict == Proved {
+        found = true
+        break
+      }
+    }
+    if !found {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Strictly verify that `self` discharges the exact expected `(goal_id, contract_digest)`
+/// inventory under `required_prelude` and `expected_candidate_digest`, with zero duplicate
+/// goal IDs, zero unproved/assumption-bearing goals, and zero unexpected extra goals (`SOL-V030-03`).
+pub fn ProofReceipt::is_strictly_proved_for_goal_contracts(
+  self : ProofReceipt,
+  required_prelude : ProofPrelude,
+  expected_candidate_digest : String,
+  expected_goal_contracts : Array[(String, String)],
+) -> Bool {
+  if expected_goal_contracts.is_empty() {
+    return false
+  }
+  if !self.is_strictly_proved(required_prelude, expected_candidate_digest) {
+    return false
+  }
+  // Reject duplicate goal_ids in expected_goal_contracts
+  for i = 0; i < expected_goal_contracts.length(); i = i + 1 {
+    if expected_goal_contracts[i].0.length() == 0 ||
+      !is_sha256_hex64(expected_goal_contracts[i].1) {
+      return false
+    }
+    for j = i + 1; j < expected_goal_contracts.length(); j = j + 1 {
+      if expected_goal_contracts[i].0 == expected_goal_contracts[j].0 {
+        return false
+      }
+    }
+  }
+  // Reject duplicate goal_ids in receipt
+  for i = 0; i < self.goals.length(); i = i + 1 {
+    for j = i + 1; j < self.goals.length(); j = j + 1 {
+      if self.goals[i].goal_id == self.goals[j].goal_id {
+        return false
+      }
+    }
+  }
+  // Exact 1-to-1 goal set match: no missing expected goals and no unexpected extra goals
+  if self.goals.length() != expected_goal_contracts.length() {
+    return false
+  }
+  for req in expected_goal_contracts {
+    let (req_id, expected_cd) = req
+    let mut found = false
+    for g in self.goals {
+      if g.goal_id == req_id &&
+        g.verdict == Proved &&
+        g.assumptions.is_empty() &&
+        g.contract_digest == expected_cd {
         found = true
         break
       }

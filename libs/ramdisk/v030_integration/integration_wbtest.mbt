@@ -1394,8 +1394,13 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     calls: 0,
     fail_on_call: 3,
   }
+  let custody_auth_seed = @utf8.encode("PFM_V030_CUSTODY_AUTH_SEED_32BYT")
   let custody_prov1 = @custody.KeyProvider::new_simulated_token(
-    "pfm-custody-sim", "pfm-node-1", sim_tok, custody_sink,
+    "pfm-custody-sim",
+    "pfm-node-1",
+    sim_tok,
+    custody_sink,
+    auth_seed=Some(custody_auth_seed),
   )
   custody_prov1.token_login(true)
   let custody_sched1 = @custody.IsolatedCapacityScheduler::new(2, 4, 2, 2)
@@ -1468,6 +1473,7 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
     @custody.SimulatedTokenBackend(sim_tok),
     custody_sink.latest.unwrap(),
     custody_sink,
+    auth_seed=Some(custody_auth_seed),
   )
   custody_prov2.token_login(true)
   let custody_sched2 = @custody.IsolatedCapacityScheduler::new(2, 4, 2, 2)

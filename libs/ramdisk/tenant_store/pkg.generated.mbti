@@ -519,6 +519,8 @@ pub(all) struct TenantFreshnessLeaseRecord {
 pub struct TenantLeaseBroker {
   db : @agentic_ramdisk.SqlDb
   db_path : String
+  opened_dev_id : Int64
+  opened_ino : Int64
   instance_id_hex : String
   tenant_id : String
   boot_id : String
@@ -536,6 +538,8 @@ pub fn TenantLeaseBroker::current_revocation_epoch(Self) -> Int64
 pub fn TenantLeaseBroker::db_path(Self) -> String
 pub fn TenantLeaseBroker::get_session_fence(Self, String) -> Result[SessionFenceState?, TenantStoreError]
 pub fn TenantLeaseBroker::open(String, String, String, String, policy? : LeafLeasePolicy) -> Result[Self, TenantStoreError]
+pub fn TenantLeaseBroker::opened_dev_id(Self) -> Int64
+pub fn TenantLeaseBroker::opened_ino(Self) -> Int64
 pub fn TenantLeaseBroker::revoke_holder_leases(Self, String, String) -> Result[Unit, TenantStoreError]
 pub fn TenantLeaseBroker::revoke_leaf_cert(Self, String) -> Result[Unit, TenantStoreError]
 pub fn TenantLeaseBroker::verify_lease(Self, CallerIdentity, String, String, String, Int32?, UInt64, Int64, Int64, Int64, Int64) -> Result[LeaseVerificationOk, TenantStoreError]

@@ -42,6 +42,8 @@ test "crypto_types: suite tags, error codes, digest32, key policy, and strict pr
   }
   // SCR-010: empty goal inventory MUST fail strict gate
   assert_false(empty_rcpt.is_strictly_proved(MachineInt, "cand1"))
+  let cd_g0 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let cd_other = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   let good_rcpt : ProofReceipt = {
     ..empty_rcpt,
     goals: [
@@ -51,10 +53,80 @@ test "crypto_types: suite tags, error codes, digest32, key policy, and strict pr
         source_span: "a.mbt:1",
         verdict: Proved,
         assumptions: [],
+        contract_digest: cd_g0,
       },
     ],
   }
   assert_true(good_rcpt.is_strictly_proved(MachineInt, "cand1"))
+  assert_true(
+    good_rcpt.is_strictly_proved_for_goal_contracts(MachineInt, "cand1", [
+      ("g0", cd_g0),
+    ]),
+  )
+  // Reject non-64-hex or empty contract_digest
+  let bad_cd_rcpt : ProofReceipt = {
+    ..good_rcpt,
+    goals: [{ ..good_rcpt.goals[0], contract_digest: "not-64-hex", }],
+  }
+  assert_false(bad_cd_rcpt.is_strictly_proved(MachineInt, "cand1"))
+  assert_false(
+    bad_cd_rcpt.is_strictly_proved_for_goal_contracts(MachineInt, "cand1", [
+      ("g0", cd_g0),
+    ]),
+  )
+  // Reject mismatched goal contract_digest
+  assert_false(
+    good_rcpt.is_strictly_proved_for_goal_contracts(MachineInt, "cand1", [
+      ("g0", cd_other),
+    ]),
+  )
+  // Reject extra unexpected goal (even if Proved!) and extra unproved sibling goal
+  let extra_proved_rcpt : ProofReceipt = {
+    ..good_rcpt,
+    goals: good_rcpt.goals +
+    [
+      {
+        symbol: "h",
+        goal_id: "g_extra",
+        source_span: "a.mbt:2",
+        verdict: Proved,
+        assumptions: [],
+        contract_digest: cd_other,
+      },
+    ],
+  }
+  assert_false(
+    extra_proved_rcpt.is_strictly_proved_for_goal_contracts(
+      MachineInt,
+      "cand1",
+      [("g0", cd_g0)],
+    ),
+  )
+  let extra_unproved_rcpt : ProofReceipt = {
+    ..good_rcpt,
+    goals: good_rcpt.goals +
+    [
+      {
+        symbol: "h",
+        goal_id: "g_bad",
+        source_span: "a.mbt:2",
+        verdict: Unknown,
+        assumptions: [],
+        contract_digest: cd_other,
+      },
+    ],
+  }
+  assert_false(extra_unproved_rcpt.is_strictly_proved(MachineInt, "cand1"))
+  // Reject duplicate goal_ids
+  let dup_rcpt : ProofReceipt = {
+    ..good_rcpt,
+    goals: [good_rcpt.goals[0], good_rcpt.goals[0]],
+  }
+  assert_false(
+    dup_rcpt.is_strictly_proved_for_goal_contracts(MachineInt, "cand1", [
+      ("g0", cd_g0),
+    ]),
+  )
   // Reject default unbounded prelude as evidence for machine-int policy
   assert_false(
     { ..good_rcpt, prelude: DefaultUnbounded, }.is_strictly_proved(

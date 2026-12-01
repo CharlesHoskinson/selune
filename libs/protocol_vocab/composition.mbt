@@ -77,10 +77,13 @@ pub fn Port::canonical_string(self : Port) -> String {
   enc.field("role", self.role)
   enc.field("context", self.context)
   enc.field("policy", self.use_policy.label())
-  enc.field("auth", match self.authority_id {
-    Some(a) => a
-    None => ""
-  })
+  enc.field(
+    "auth",
+    match self.authority_id {
+      Some(a) => "some:" + a
+      None => "none"
+    },
+  )
   enc.to_string()
 }
 
@@ -233,6 +236,7 @@ pub fn PrimitiveRegistry::digest(self : PrimitiveRegistry) -> @ct.Digest32 {
   for k in sort_strings(keys) {
     match self.primitives.get(k) {
       Some(p) => {
+        enc.field("key", k)
         enc.field("id", p.id)
         enc.field("clause", p.clause_id)
         enc.field("kind", p.kind.label())
@@ -333,6 +337,7 @@ pub fn ProtocolProfile::digest(self : ProtocolProfile) -> @ct.Digest32 {
   for k in sort_strings(conv_keys) {
     match self.conversions.get(k) {
       Some(c) => {
+        enc.field("conv_key", k)
         enc.field("conv_id", c.id)
         enc.field("conv_clause", c.clause_id)
         enc.field("conv_from", c.from.canonical_string())

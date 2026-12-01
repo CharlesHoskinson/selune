@@ -393,6 +393,47 @@ fn v030_resolve_external_vault_spec(
 const V030_DIR_LOCK_TIMEOUT_MS : Int = 15000
 
 ///|
+let cli_state_pub_lock_depth : Ref[Int] = { val: 0 }
+
+///|
+/// Acquire the unified OS-level blocking publication & cutover lock on
+/// `state_dir` (`SOL-V030-01`, `RB-02`). Serializes ALL legacy mutating CLI
+/// commands (`kg ingest`, `setup`, `stage`, `flush`, `checkpoint`, `worktree`,
+/// `purge`, `context pin`, `context hydrate`, `context recall --issue-lease`,
+/// `context fence`) against BOTH concurrent writers AND `migrate cutover`.
+/// Lock ordering is strictly outer (`state_dir/bootstrap.lock`) -> inner
+/// (`state_dir/.state.lock` or `state_dir/pki/bootstrap.lock`).
+fn v030_with_state_pub_lock(
+  state_dir : String,
+  json : Bool,
+  f : () -> CliOutput,
+) -> CliOutput {
+  if @ramdisk.is_symlink(state_dir) {
+    return cli_err(
+      StorageError("refusing symlink state directory: " + state_dir),
+      json,
+    )
+  }
+  if cli_state_pub_lock_depth.val > 0 {
+    return f()
+  }
+  let lock_fd = match
+    @pki.TrustStore::acquire_dir_lock_blocking(
+      state_dir,
+      V030_DIR_LOCK_TIMEOUT_MS,
+    ) {
+    Ok(fd) => fd
+    Err(e) => return v030_pki_err(e, json)
+  }
+  cli_state_pub_lock_depth.val = cli_state_pub_lock_depth.val + 1
+  defer {
+    cli_state_pub_lock_depth.val = cli_state_pub_lock_depth.val - 1
+    @pki.TrustStore::release_dir_lock(lock_fd)
+  }
+  f()
+}
+
+///|
 fn v030_pki_dir(state_dir : String) -> String {
   @ramdisk.path_join(state_dir, "pki")
 }
@@ -762,6 +803,11 @@ fn v030_open_vault(
       Ok(CliVault::External(ext))
     }
     None => {
+      if locked {
+        return Err(
+          @pki.PkiError::VaultLocked("vault is locked; key creation/resume denied"),
+        )
+      }
       let salt = match v030_load_or_init_vault_salt(state_dir, create_salt) {
         Ok(s) => s
         Err(e) => return Err(e)
@@ -773,9 +819,6 @@ fn v030_open_vault(
         owner_principal=Some(pinned_owner_principal),
         required_owner_uid=Some(req_uid),
       )
-      if locked {
-        vault.lock()
-      }
       Ok(CliVault::Local(vault))
     }
   }
@@ -1282,6 +1325,40 @@ fn handle_ca_init(
         "  anchor_fingerprint: " + anchor.der_sha256_hex + "\n" +
         "  trust_epoch: " + trust_store.current_trust_epoch().to_string() + "\n" +
         "  active_anchors: " + fps.length().to_string(),
+      )
+    }
+  }
+
+  // Partial-state tamper detection (`RB-09` Blocker #5):
+  // If `trust_store.cbor` is absent while ANY existing authority, high-water,
+  // registry, signer custody, service, or tenant state already exists on disk,
+  // FAIL CLOSED immediately BEFORE touching or overwriting a single file!
+  let partial_artifacts : Array[(String, String)] = [
+    ("pki/high_water.cbor", @ramdisk.path_join(pki_dir, "high_water.cbor")),
+    ("pki/master.der", v030_master_der_path(state_dir)),
+    (
+      "pki/enrollment_registry.cbor",
+      @ramdisk.path_join(pki_dir, "enrollment_registry.cbor"),
+    ),
+    ("pki/cli_meta.txt", v030_meta_path(state_dir)),
+    ("pki/tenants", @ramdisk.path_join(pki_dir, "tenants")),
+    (
+      "vault_signer/custody.salt",
+      @ramdisk.path_join(v030_vault_signer_dir(state_dir), "custody.salt"),
+    ),
+    ("service", v030_service_dir(state_dir)),
+    ("tenant_store", v030_tenant_store_dir(state_dir)),
+  ]
+  for entry in partial_artifacts {
+    let (label, path) = entry
+    if @ramdisk.path_exists(path) {
+      return v030_err(
+        1,
+        "TRUST_STORE_MISSING_OR_TAMPERED",
+        "refusing fresh ca init: trust_store.cbor is missing while existing authority state is present (" +
+        label +
+        ")",
+        json,
       )
     }
   }
@@ -2992,7 +3069,7 @@ fn handle_migrate_cutover(
   workspaces : Array[String],
   json : Bool,
 ) -> CliOutput {
-  if !@ramdisk.is_dir(state_dir) {
+  if !@ramdisk.is_dir(state_dir) || @ramdisk.is_symlink(state_dir) {
     return v030_err(
       2,
       "INVALID_SOURCE_STATE_DIR",
@@ -3000,66 +3077,74 @@ fn handle_migrate_cutover(
       json,
     )
   }
-  let pki_dir = v030_pki_dir(state_dir)
-  let lock_fd = match
-    @pki.TrustStore::acquire_dir_lock_blocking(pki_dir, V030_DIR_LOCK_TIMEOUT_MS) {
-    Ok(fd) => fd
-    Err(e) => return v030_pki_err(e, json)
-  }
-  defer @pki.TrustStore::release_dir_lock(lock_fd)
-
-  let owner_principal = if owner_principal_arg.length() > 0 {
-    owner_principal_arg
-  } else {
-    v030_default_owner_principal()
-  }
-  let instance_id_hex = if instance_id_arg.length() > 0 {
-    instance_id_arg
-  } else {
-    match v030_load_cli_meta(state_dir) {
-      Ok(m) => m.instance_id_hex
-      Err(_) =>
-        match @pki.pki_os_getrandom(16) {
-          Ok(b) => @pki.bytes_to_hex(b)
-          Err(e) => return v030_pki_err(e, json)
-        }
+  // Acquire the unified outer state publication & cutover lock FIRST (`RB-02`,
+  // `SOL-V030-01`) so NO legacy mutator (`kg ingest`, `setup`, `context pin`, etc.)
+  // can run concurrently with shadow copy + atomic marker activation!
+  v030_with_state_pub_lock(state_dir, json, fn() {
+    let pki_dir = v030_pki_dir(state_dir)
+    let lock_fd = match
+      @pki.TrustStore::acquire_dir_lock_blocking(
+        pki_dir,
+        V030_DIR_LOCK_TIMEOUT_MS,
+      ) {
+      Ok(fd) => fd
+      Err(e) => return v030_pki_err(e, json)
     }
-  }
-  let receipt = match
-    @migration.execute_filesystem_shadow_cutover(
-      state_dir, instance_id_hex, owner_principal, workspaces,
-    ) {
-    Ok(r) => r
-    Err(e) => return v030_mig_err(e, json)
-  }
-  if json {
-    cli_ok(
-      @ramdisk.json_kv_obj([
-        ("ok", "true"),
-        ("command", @ramdisk.json_quote("migrate cutover")),
-        ("state_dir", @ramdisk.json_quote(receipt.state_dir)),
-        ("instance_id", @ramdisk.json_quote(receipt.instance_id_hex)),
-        ("active_mode", @ramdisk.json_quote("v0.3.0")),
-        ("marker_path", @ramdisk.json_quote(receipt.marker_path)),
-        ("marker_digest", @ramdisk.json_quote(receipt.marker_digest_hex)),
-        (
-          "source_snapshot_digest",
-          @ramdisk.json_quote(receipt.source_snapshot_digest_hex),
-        ),
-        ("verified_files_count", receipt.verified_files_count.to_string()),
-        ("workspace_count", receipt.workspaces.length().to_string()),
-      ]),
-    )
-  } else {
-    cli_ok(
-      "Executed v0.2.0 -> v0.3.0 atomic filesystem cutover:\n" +
-      "  state_dir: " + receipt.state_dir + "\n" +
-      "  marker_path: " + receipt.marker_path + "\n" +
-      "  marker_digest: " + receipt.marker_digest_hex + "\n" +
-      "  verified_files: " + receipt.verified_files_count.to_string() + "\n" +
-      "  workspaces: " + receipt.workspaces.length().to_string(),
-    )
-  }
+    defer @pki.TrustStore::release_dir_lock(lock_fd)
+
+    let owner_principal = if owner_principal_arg.length() > 0 {
+      owner_principal_arg
+    } else {
+      v030_default_owner_principal()
+    }
+    let instance_id_hex = if instance_id_arg.length() > 0 {
+      instance_id_arg
+    } else {
+      match v030_load_cli_meta(state_dir) {
+        Ok(m) => m.instance_id_hex
+        Err(_) =>
+          match @pki.pki_os_getrandom(16) {
+            Ok(b) => @pki.bytes_to_hex(b)
+            Err(e) => return v030_pki_err(e, json)
+          }
+      }
+    }
+    let receipt = match
+      @migration.execute_filesystem_shadow_cutover(
+        state_dir, instance_id_hex, owner_principal, workspaces,
+      ) {
+      Ok(r) => r
+      Err(e) => return v030_mig_err(e, json)
+    }
+    if json {
+      cli_ok(
+        @ramdisk.json_kv_obj([
+          ("ok", "true"),
+          ("command", @ramdisk.json_quote("migrate cutover")),
+          ("state_dir", @ramdisk.json_quote(receipt.state_dir)),
+          ("instance_id", @ramdisk.json_quote(receipt.instance_id_hex)),
+          ("active_mode", @ramdisk.json_quote("v0.3.0")),
+          ("marker_path", @ramdisk.json_quote(receipt.marker_path)),
+          ("marker_digest", @ramdisk.json_quote(receipt.marker_digest_hex)),
+          (
+            "source_snapshot_digest",
+            @ramdisk.json_quote(receipt.source_snapshot_digest_hex),
+          ),
+          ("verified_files_count", receipt.verified_files_count.to_string()),
+          ("workspace_count", receipt.workspaces.length().to_string()),
+        ]),
+      )
+    } else {
+      cli_ok(
+        "Executed v0.2.0 -> v0.3.0 atomic filesystem cutover:\n" +
+        "  state_dir: " + receipt.state_dir + "\n" +
+        "  marker_path: " + receipt.marker_path + "\n" +
+        "  marker_digest: " + receipt.marker_digest_hex + "\n" +
+        "  verified_files: " + receipt.verified_files_count.to_string() + "\n" +
+        "  workspaces: " + receipt.workspaces.length().to_string(),
+      )
+    }
+  })
 }
 
 // ============================================================================

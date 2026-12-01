@@ -26,23 +26,38 @@ pub(open) trait DurableJournalSink {
   persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
   high_water_sequence(Self) -> UInt64
   latest_snapshot(Self) -> Bytes?
-  read_anchor(Self) -> DurableAnchor? = _
+  read_anchor(Self) -> Result[DurableAnchor?, CustodyError] = _
 }
 
 ///|
+#warnings("-result_error_return")
 impl DurableJournalSink with read_anchor(self) {
   match self.latest_snapshot() {
     Some(bytes) =>
       match extract_anchor_from_snapshot_bytes(bytes) {
         Some(anchor) =>
           if anchor.high_water_seq == self.high_water_sequence() {
-            Some(anchor)
+            Ok(Some(anchor))
           } else {
-            None
+            Err(
+              CustodyError::sink_failure(
+                "sink_high_water_mismatch_with_snapshot",
+              ),
+            )
           }
-        None => None
+        None =>
+          Err(CustodyError::sink_failure("sink_stored_snapshot_malformed"))
       }
-    None => None
+    None =>
+      if self.high_water_sequence() > 0UL {
+        Err(
+          CustodyError::sink_failure(
+            "sink_anchor_missing_with_nonzero_high_water",
+          ),
+        )
+      } else {
+        Ok(None)
+      }
   }
 }
 
@@ -67,10 +82,11 @@ pub fn MemoryJournalSink::persist_count(self : MemoryJournalSink) -> Int {
 }
 
 ///|
+#warnings("-result_error_return")
 pub fn MemoryJournalSink::read_anchor(
   self : MemoryJournalSink,
-) -> DurableAnchor? {
-  self.anchor
+) -> Result[DurableAnchor?, CustodyError] {
+  Ok(self.anchor)
 }
 
 ///|
@@ -164,6 +180,7 @@ pub impl DurableJournalSink for MemoryJournalSink with latest_snapshot(self) {
 }
 
 ///|
+#warnings("-result_error_return")
 pub impl DurableJournalSink for MemoryJournalSink with read_anchor(self) {
   MemoryJournalSink::read_anchor(self)
 }
@@ -249,11 +266,17 @@ fn generate_lineage_id(
 }
 
 ///|
-fn default_standalone_journal_auth_key() -> FixedArray[Byte] {
-  hmac_sha256_internal(
-    bytes_to_fixed(@utf8.encode("selune:custody:standalone-journal-key:v3")),
-    @utf8.encode("selune:custody:standalone-context:v3"),
+fn derive_standalone_journal_auth_key(
+  auth_seed : Bytes,
+) -> FixedArray[Byte] raise CustodyError {
+  validate_32byte_nonzero_seed(auth_seed, "")
+  let key_mat = bytes_to_fixed(auth_seed)
+  let derived = hmac_sha256_internal(
+    key_mat,
+    @utf8.encode("selune:custody:standalone-journal-key:v3"),
   )
+  zeroize_fixed(key_mat)
+  derived
 }
 
 ///|
@@ -293,11 +316,18 @@ fn CustodyJournal::new_authenticated(
 }
 
 ///|
-pub fn CustodyJournal::new() -> CustodyJournal {
-  CustodyJournal::new_authenticated(
-    generate_lineage_id("standalone", "standalone", None),
-    default_standalone_journal_auth_key(),
+/// Creates a standalone keyed `CustodyJournal` bound to a caller-supplied 32-byte
+/// non-zero secret `auth_seed` (`RB-17`, zero public-constant MAC keys).
+pub fn CustodyJournal::new_with_seed(
+  auth_seed : Bytes,
+) -> CustodyJournal raise CustodyError {
+  let auth_key = derive_standalone_journal_auth_key(auth_seed)
+  let j = CustodyJournal::new_authenticated(
+    generate_lineage_id("standalone", "standalone", Some(auth_seed)),
+    auth_key,
   )
+  zeroize_fixed(auth_key)
+  j
 }
 
 ///|
@@ -1146,17 +1176,30 @@ pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
 }
 
 ///|
-/// Restores a standalone V3 framed snapshot (for direct journal unit tests).
+/// Restores a standalone V3 framed snapshot authenticated by a 32-byte non-zero `auth_seed`.
 pub fn CustodyJournal::import_framed_bytes(
   raw : Bytes,
+  auth_seed : Bytes,
   min_high_water_seq? : UInt64 = 0UL,
 ) -> CustodyJournal raise CustodyError {
-  CustodyJournal::import_framed_bytes_authenticated(
-    raw,
-    default_standalone_journal_auth_key(),
-    expected_anchor=None,
-    min_high_water_seq~,
-  )
+  let auth_key = derive_standalone_journal_auth_key(auth_seed)
+  let res : Result[CustodyJournal, CustodyError] = try {
+    Ok(
+      CustodyJournal::import_framed_bytes_authenticated(
+        raw,
+        auth_key,
+        expected_anchor=None,
+        min_high_water_seq~,
+      ),
+    )
+  } catch {
+    err => Err(err)
+  }
+  zeroize_fixed(auth_key)
+  match res {
+    Ok(j) => j
+    Err(err) => raise err
+  }
 }
 
 ///|
@@ -1391,7 +1434,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     body_buf.write_char('\n')
   }
   let computed_mac = compute_journal_hmac(auth_key, body_buf.to_string())
-  if computed_mac != declared_mac {
+  if !ct_equal_bytes_internal(computed_mac.to_bytes(), declared_mac.to_bytes()) {
     raise CustodyRejected(
       code=@crypto_types.InvalidProof,
       key_id="",
@@ -1746,7 +1789,10 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     }
   } else {
     let tip = j.chain_history[j.chain_history.length() - 1]
-    if tip.snapshot_digest_hex != prev_digest.to_hex() {
+    if !ct_equal_bytes_internal(
+        @utf8.encode(tip.snapshot_digest_hex),
+        @utf8.encode(prev_digest.to_hex()),
+      ) {
       raise CustodyRejected(
         code=@crypto_types.InvalidProof,
         key_id="",
@@ -1785,7 +1831,10 @@ fn CustodyJournal::import_framed_bytes_authenticated(
         )
       }
       if seq == anchor.high_water_seq {
-        if snap_digest != anchor.last_snapshot_digest {
+        if !ct_equal_bytes_internal(
+            snap_digest.to_bytes(),
+            anchor.last_snapshot_digest.to_bytes(),
+          ) {
           raise CustodyRejected(
             code=@crypto_types.ConflictDetected,
             key_id="",
@@ -1793,7 +1842,10 @@ fn CustodyJournal::import_framed_bytes_authenticated(
             reason="snapshot_digest_mismatch_at_high_water",
           )
         }
-      } else if !j.chain_contains(anchor.high_water_seq, anchor.last_snapshot_digest) {
+      } else if !j.chain_contains(
+          anchor.high_water_seq,
+          anchor.last_snapshot_digest,
+        ) {
         raise CustodyRejected(
           code=@crypto_types.ConflictDetected,
           key_id="",

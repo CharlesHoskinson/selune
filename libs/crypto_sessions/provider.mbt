@@ -202,6 +202,11 @@ pub fn SessionProvider::new(
     ceiling.max_work_units <= 0L {
     raise InvalidConfig("resource ceiling bounds must be positive")
   }
+  if store.is_closed() {
+    raise JournalPersistFailed(
+      "cannot initialize SessionProvider onto a closed DurableJournalStore",
+    )
+  }
   if store.high_water_seq() != 0L {
     raise RollbackRejected(
       "cannot initialize a fresh SessionProvider onto a non-empty DurableJournalStore; use restore_from_journal",
@@ -442,35 +447,128 @@ fn SessionProvider::allocate_token(self : SessionProvider) -> String {
 }
 
 ///|
-/// RFC 9591 Section 4.1 `nonce_generate` inside custody:
-/// Deterministically derives a non-zero canonical hiding/binding nonce scalar pair
-/// `(d_i, e_i)` in `Z_L* x Z_L*` via `H3(seed || domain || nonce_id || context || ctr)`.
-/// Neither `d_i` nor `e_i` is ever persisted in plain journal entries or exposed externally.
-fn SessionProvider::derive_frost_nonce_pair(
+
+///|
+fn bytes_all_zero(b : Bytes) -> Bool {
+  let mut acc = 0
+  for i = 0; i < b.length(); i = i + 1 {
+    acc = acc | b[i].to_int()
+  }
+  acc == 0
+}
+
+///|
+fn SessionProvider::nonce_seal_mask(
   self : SessionProvider,
   nonce : @ct.NonceIdentity,
   context : SigningContext,
-) -> (Bytes, Bytes) {
-  let derive_one = fn(role_tag : String) -> Bytes {
-    let mut ctr = 0
-    while true {
-      let buf : Array[Byte] = []
-      push_str(buf, role_tag)
-      push_bytes_lp(buf, self.credentials.nonce_secret_seed)
-      push_bytes_lp(buf, self.credentials.secret_share)
-      push_nonce(buf, nonce)
-      push_context(buf, context)
-      push_u32_be(buf, ctr)
-      let k = frost_h3(Bytes::from_array(buf))
-      if !scalar_is_zero(k) {
-        return k
-      }
-      ctr = ctr + 1
-    }
-    scalar_from_int(1)
+) -> Bytes {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.frost.nonce-seal.v4")
+  push_bytes_lp(buf, self.credentials.nonce_secret_seed)
+  push_nonce(buf, nonce)
+  push_context(buf, context)
+  sha512(Bytes::from_array(buf))
+}
+
+///|
+fn SessionProvider::seal_nonce_salt(
+  self : SessionProvider,
+  nonce : @ct.NonceIdentity,
+  context : SigningContext,
+  rand_64 : Bytes,
+) -> Bytes raise SessionError {
+  if rand_64.length() != 64 {
+    raise InvalidConfig("nonce seal requires 64-byte randomness pair")
   }
-  let d_i = derive_one("hiding")
-  let e_i = derive_one("binding")
+  let mask = self.nonce_seal_mask(nonce, context)
+  let out = FixedArray::make(64, b'\x00')
+  for i = 0; i < 64; i = i + 1 {
+    out[i] = (rand_64[i].to_int() ^ mask[i].to_int()).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn SessionProvider::unseal_nonce_salt(
+  self : SessionProvider,
+  nonce : @ct.NonceIdentity,
+  context : SigningContext,
+  sealed_salt : Bytes,
+) -> (Bytes, Bytes) raise SessionError {
+  if sealed_salt.length() != 64 {
+    raise CorruptedJournal(
+      "pre-spend journal entry missing 64-byte sealed_nonce_salt",
+    )
+  }
+  let mask = self.nonce_seal_mask(nonce, context)
+  let raw = FixedArray::make(64, b'\x00')
+  for i = 0; i < 64; i = i + 1 {
+    raw[i] = (sealed_salt[i].to_int() ^ mask[i].to_int()).to_byte()
+  }
+  let raw_bytes = Bytes::from_array(raw)
+  (slice_bytes(raw_bytes, 0, 32), slice_bytes(raw_bytes, 32, 32))
+}
+
+///|
+/// RFC 9591 Section 4.1 randomized `nonce_generate` inside custody:
+/// Draws 64 bytes of fresh entropy (`rand_d || rand_e`) from OS `getrandom(2)`
+/// (native) or monotonic DRBG (wasm/js) on EVERY call, deriving
+/// `d_i = H3(rand_d || secret_share)` and `e_i = H3(rand_e || secret_share)`.
+/// Kills Probe N: wiping the journal and re-instantiating fresh providers yields
+/// independent `(D_i, E_i)` pairs, making linear nonce-reuse key recovery impossible.
+fn SessionProvider::generate_random_frost_nonces(
+  self : SessionProvider,
+) -> (Bytes, Bytes, Bytes) raise SessionError {
+  for _attempt = 0; _attempt < 16; _attempt = _attempt + 1 {
+    let raw_64 = wal_io_getrandom(64)
+    let rand_d = slice_bytes(raw_64, 0, 32)
+    let rand_e = slice_bytes(raw_64, 32, 32)
+    if bytes_all_zero(rand_d) || bytes_all_zero(rand_e) || rand_d == rand_e {
+      continue
+    }
+    let d_i = frost_nonce_generate(self.credentials.secret_share, rand_d)
+    let e_i = frost_nonce_generate(self.credentials.secret_share, rand_e)
+    if !scalar_is_zero(d_i) && !scalar_is_zero(e_i) && d_i != e_i {
+      return (d_i, e_i, raw_64)
+    }
+  }
+  raise JournalPersistFailed(
+    "failed to sample valid non-zero RFC 9591 FROST nonce pair from entropy source",
+  )
+}
+
+///|
+/// RFC 9591 Section 4.1 `nonce_generate` with caller-supplied 64-byte auxiliary
+/// randomness `(rand_d || rand_e)` for deterministic KAT and cross-target parity tests.
+fn SessionProvider::derive_frost_nonces_from_aux(
+  self : SessionProvider,
+  aux_rand_64 : Bytes,
+) -> (Bytes, Bytes) raise SessionError {
+  if aux_rand_64.length() != 64 {
+    raise InvalidConfig(
+      "aux_rand_64 must be exactly 64 bytes (32 hiding + 32 binding randomness)",
+    )
+  }
+  let rand_d = slice_bytes(aux_rand_64, 0, 32)
+  let rand_e = slice_bytes(aux_rand_64, 32, 32)
+  if bytes_all_zero(rand_d) || bytes_all_zero(rand_e) {
+    raise InvalidConfig(
+      "aux_rand_64 hiding and binding randomness halves must be non-zero",
+    )
+  }
+  if rand_d == rand_e {
+    raise InvalidConfig(
+      "aux_rand_64 hiding and binding randomness halves must be distinct",
+    )
+  }
+  let d_i = frost_nonce_generate(self.credentials.secret_share, rand_d)
+  let e_i = frost_nonce_generate(self.credentials.secret_share, rand_e)
+  if scalar_is_zero(d_i) || scalar_is_zero(e_i) || d_i == e_i {
+    raise InvalidConfig(
+      "aux_rand_64 produced degenerate zero or equal FROST nonces",
+    )
+  }
   (d_i, e_i)
 }
 
@@ -640,13 +738,11 @@ pub fn SessionProvider::work_units_used(self : SessionProvider) -> Int64 {
 }
 
 ///|
-/// Reserves a physical nonce identity once, derives the RFC 9591 FROST hiding + binding
-/// commitment pair `(D_i = [d_i]B, E_i = [e_i]B)` inside custody, and writes the reservation
-/// ahead to `DurableJournalStore` (`pilot.reserve`).
-pub fn SessionProvider::reserve(
+fn SessionProvider::reserve_internal(
   self : SessionProvider,
   effect_alias : String,
   context : SigningContext,
+  aux_rand_64 : Bytes?,
 ) -> Signer raise SessionError {
   if context_byte_size(context) > self.ceiling.max_bytes {
     raise ResourceLimitExceeded("signing context exceeds ceiling.max_bytes")
@@ -666,9 +762,16 @@ pub fn SessionProvider::reserve(
     raise NonceAlreadyReserved("physical nonce already reserved")
   }
   let phase = advance_phase(Ready, Reserve, FreshNonce)
-  let (d_i, e_i) = self.derive_frost_nonce_pair(nonce, context)
+  let (d_i, e_i, raw_64) = match aux_rand_64 {
+    None => self.generate_random_frost_nonces()
+    Some(aux) => {
+      let (d_k, e_k) = self.derive_frost_nonces_from_aux(aux)
+      (d_k, e_k, aux)
+    }
+  }
   let hiding_point = point_base_mult_bytes(d_i)
   let binding_point = point_base_mult_bytes(e_i)
+  let sealed_nonce_salt = self.seal_nonce_salt(nonce, context, raw_64)
   let commitment = format_commitment_pair(hiding_point, binding_point)
   check_str_bytes(commitment, self.ceiling.max_bytes, "commitment")
 
@@ -678,6 +781,7 @@ pub fn SessionProvider::reserve(
     commitment,
     hiding_point,
     binding_point,
+    sealed_nonce_salt,
     phase,
     accepted: None,
     request_identity: None,
@@ -691,6 +795,32 @@ pub fn SessionProvider::reserve(
   }
   self.commit_entry_wal(nkey, next_entry, 1L)
   { provider: self, nonce, alias_name: effect_alias, context, }
+}
+
+///|
+/// Reserves a physical nonce identity once, generates a fresh randomized RFC 9591 §4.1
+/// FROST hiding + binding nonce pair `(d_i, e_i)` via OS `getrandom(2)` (native) /
+/// monotonic DRBG (wasm/js), publishes `(D_i = [d_i]B, E_i = [e_i]B)`, and writes the
+/// reservation (with XOR-sealed nonce salt) ahead to `DurableJournalStore` (`pilot.reserve`).
+pub fn SessionProvider::reserve(
+  self : SessionProvider,
+  effect_alias : String,
+  context : SigningContext,
+) -> Signer raise SessionError {
+  self.reserve_internal(effect_alias, context, None)
+}
+
+///|
+/// Reserves a physical nonce identity using explicit caller-supplied 64-byte RFC 9591 §4.1
+/// auxiliary randomness (`32-byte hiding_rand || 32-byte binding_rand`) for deterministic
+/// RFC 9591 KAT verification and cross-target parity testing.
+pub fn SessionProvider::reserve_with_aux_rand(
+  self : SessionProvider,
+  effect_alias : String,
+  context : SigningContext,
+  aux_rand_64 : Bytes,
+) -> Signer raise SessionError {
+  self.reserve_internal(effect_alias, context, Some(aux_rand_64))
 }
 
 ///|
@@ -767,8 +897,8 @@ fn validate_active_commitments(
     if pc.participant_index != p_pub.participant_index {
       raise WrongPackage("active_commitments participant_index mismatch")
     }
-    ed25519_validate_point(pc.hiding_point)
-    ed25519_validate_point(pc.binding_point)
+    frost_validate_prime_order_point(pc.hiding_point)
+    frost_validate_prime_order_point(pc.binding_point)
     if pc.commitment !=
       format_commitment_pair(pc.hiding_point, pc.binding_point) {
       raise CommitmentMismatch(
@@ -938,9 +1068,18 @@ pub fn SessionProvider::complete(
   self.check_work_budget(1L)
   let phase = advance_phase(entry.phase, Finish, BoundRequest)
 
-  // Re-derive custodied RFC 9591 (d_i, e_i) pair and verify it matches stored (D_i, E_i).
-  let (d_i, e_i) = self.derive_frost_nonce_pair(request.nonce, entry.context)
-  if point_base_mult_bytes(d_i) != entry.hiding_point ||
+  // Unseal custodied RFC 9591 §4.1 randomness (rand_d, rand_e), re-derive (d_i, e_i),
+  // and verify [d_i]B == D_i and [e_i]B == E_i before producing the signature share.
+  let (rand_d, rand_e) = self.unseal_nonce_salt(
+    request.nonce,
+    entry.context,
+    entry.sealed_nonce_salt,
+  )
+  let d_i = frost_nonce_generate(self.credentials.secret_share, rand_d)
+  let e_i = frost_nonce_generate(self.credentials.secret_share, rand_e)
+  if scalar_is_zero(d_i) ||
+    scalar_is_zero(e_i) ||
+    point_base_mult_bytes(d_i) != entry.hiding_point ||
     point_base_mult_bytes(e_i) != entry.binding_point {
     raise CorruptedJournal(
       "custodied FROST nonce pair (D_i, E_i) does not match durable reservation",
@@ -1037,6 +1176,7 @@ pub fn SessionProvider::complete(
 
   let next_entry : JournalEntry = {
     ..entry,
+    sealed_nonce_salt: Bytes::from_array([]),
     phase,
     completed_package_id: Some(request.envelope.package_id),
     share_receipt: Some(receipt),
@@ -1063,8 +1203,8 @@ fn verify_entry_invariants(
   if entry.completions < 0 || entry.completions > entry.launches {
     raise CorruptedJournal("journal entry violates completions <= launches")
   }
-  ed25519_validate_point(entry.hiding_point)
-  ed25519_validate_point(entry.binding_point)
+  frost_validate_prime_order_point(entry.hiding_point)
+  frost_validate_prime_order_point(entry.binding_point)
   if entry.commitment !=
     format_commitment_pair(entry.hiding_point, entry.binding_point) {
     raise CorruptedJournal(
@@ -1074,6 +1214,11 @@ fn verify_entry_invariants(
   match entry.phase {
     Ready => raise CorruptedJournal("Ready phase cannot be stored in journal")
     Reserved | Committed => {
+      if entry.sealed_nonce_salt.length() != 64 {
+        raise CorruptedJournal(
+          "pre-begin entry missing 64-byte sealed_nonce_salt",
+        )
+      }
       if entry.launches != 0 || entry.completions != 0 {
         raise CorruptedJournal(
           "pre-begin entry has non-zero launch/completion count",
@@ -1088,6 +1233,11 @@ fn verify_entry_invariants(
       }
     }
     Pending => {
+      if entry.sealed_nonce_salt.length() != 64 {
+        raise CorruptedJournal(
+          "Pending entry missing 64-byte sealed_nonce_salt",
+        )
+      }
       if entry.launches != 1 || entry.completions != 0 {
         raise CorruptedJournal(
           "Pending entry must have launches == 1 and completions == 0",
@@ -1127,6 +1277,11 @@ fn verify_entry_invariants(
       }
     }
     Spent => {
+      if entry.sealed_nonce_salt.length() != 0 {
+        raise CorruptedJournal(
+          "Spent entry must wipe sealed_nonce_salt to empty bytes",
+        )
+      }
       if entry.launches != 1 || entry.completions != 1 {
         raise CorruptedJournal(
           "Spent entry must have launches == 1 and completions == 1",
@@ -1283,6 +1438,11 @@ pub fn SessionProvider::restore_from_journal(
   snapshot : JournalSnapshot,
   store : DurableJournalStore,
 ) -> SessionProvider raise SessionError {
+  if store.is_closed() {
+    raise JournalPersistFailed(
+      "cannot restore SessionProvider onto a closed DurableJournalStore",
+    )
+  }
   if snapshot.version != CRYPTO_SESSIONS_VERSION {
     raise CorruptedJournal("unsupported journal snapshot version")
   }

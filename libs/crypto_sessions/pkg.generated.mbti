@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const CRYPTO_SESSIONS_VERSION : Int32 = 3
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 4
 
 pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
 
@@ -40,6 +40,8 @@ pub fn compute_threshold_signature_digest(ThresholdProfile, String, Int32, @agen
 pub fn deal_threshold_keys(Bytes, Int32, String, Array[String], Int64) -> DealtThresholdKeys raise SessionError
 
 pub fn decode_durable_file_record(Bytes) -> FramedJournalRecord raise SessionError
+
+pub fn decode_journal_snapshot(FramedJournalRecord) -> JournalSnapshot raise SessionError
 
 pub fn derive_intent_digest(AuthenticatedPackage) -> @agentic_crypto_types.Digest32
 
@@ -84,6 +86,10 @@ pub fn frost_h3(Bytes) -> Bytes
 pub fn frost_h4(Bytes) -> Bytes
 
 pub fn frost_h5(Bytes) -> Bytes
+
+pub fn frost_nonce_generate(Bytes, Bytes) -> Bytes raise SessionError
+
+pub fn frost_validate_prime_order_point(Bytes) -> Unit raise SessionError
 
 pub fn frost_verify_share(Bytes, Bytes, Bytes, Bytes, Bytes, Bytes, Bytes) -> Unit raise SessionError
 
@@ -162,6 +168,7 @@ pub(all) suberror SessionError {
   UnresolvedDispatch(String)
   RollbackRejected(String)
   JournalPersistFailed(String)
+  JournalLockedByActiveProcess(String)
   ConflictingCommitment(String)
   ConflictingShare(String)
   UnknownParticipant(String)
@@ -313,7 +320,9 @@ pub struct DurableJournalStore {
   // private fields
 }
 pub fn DurableJournalStore::chain_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn DurableJournalStore::close(Self) -> Unit raise SessionError
 pub fn DurableJournalStore::high_water_seq(Self) -> Int64
+pub fn DurableJournalStore::is_closed(Self) -> Bool
 pub fn DurableJournalStore::is_file_backed(Self) -> Bool
 pub fn DurableJournalStore::last_checksum(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::latest_frame(Self) -> FramedJournalRecord?
@@ -335,6 +344,7 @@ pub(all) struct FramedJournalRecord {
   payload_bytes : Bytes
   checksum : @agentic_crypto_types.Digest32
   chain_digest : @agentic_crypto_types.Digest32
+  journal_signature : Bytes
 }
 
 #derive(Eq, @debug.Debug)
@@ -357,7 +367,7 @@ pub(all) struct IssuedPackageRecord {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct JournalEntry {
+pub struct JournalEntry {
   nonce : @agentic_crypto_types.NonceIdentity
   context : SigningContext
   commitment : String
@@ -373,6 +383,7 @@ pub(all) struct JournalEntry {
   launches : Int32
   completions : Int32
   recovery_count : Int32
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)
@@ -527,6 +538,7 @@ pub fn SessionProvider::recover_signer(Self, String, SigningContext) -> Signer r
 pub fn SessionProvider::recovery_epoch(Self) -> Int32
 pub fn SessionProvider::register_policy(Self, @agentic_crypto_types.KeyPolicy) -> Unit raise SessionError
 pub fn SessionProvider::reserve(Self, String, SigningContext) -> Signer raise SessionError
+pub fn SessionProvider::reserve_with_aux_rand(Self, String, SigningContext, Bytes) -> Signer raise SessionError
 pub fn SessionProvider::resolve_alias(Self, String) -> @agentic_crypto_types.NonceIdentity?
 pub fn SessionProvider::restore_from_journal(ParticipantCredentials, JournalSnapshot, DurableJournalStore) -> Self raise SessionError
 pub fn SessionProvider::restore_latest(ParticipantCredentials, DurableJournalStore) -> Self raise SessionError
