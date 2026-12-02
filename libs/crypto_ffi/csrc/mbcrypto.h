@@ -1,6 +1,11 @@
 #ifndef MBCRYPTO_H
 #define MBCRYPTO_H
 
+#if defined(SELUNE_RELEASE_BUILD) && \
+    (defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS))
+#error "MBCRYPTO_TEST_HOOKS / SELUNE_VAULT_TEST_HOOKS are forbidden in SELUNE_RELEASE_BUILD"
+#endif
+
 /*
  * MoonBit Agentic Platform — Optional Keyed Crypto C ABI v1 (Architecture Sec 16)
  *
@@ -118,7 +123,8 @@ enum {
     MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH = 33U,
     MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE  = 34U,
     MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED = 35U,
-    MBCRYPTO_DETAIL_SLOT_QUARANTINED     = 36U
+    MBCRYPTO_DETAIL_SLOT_QUARANTINED     = 36U,
+    MBCRYPTO_DETAIL_PUBKEY_MISMATCH      = 37U
 };
 
 /* Isolated secret-arena namespace domains */
@@ -382,6 +388,70 @@ MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
     uint8_t out_s_be32[32],
     int *out_was_high_s);
 
+/* Full single-call guarded vault CT BIP-340 Schnorr signing (R1-01):
+ * Computes P = [d]G, verifies P.x == expected_pub_xonly32 in constant time,
+ * normalizes d' parity, derives t = bytes(d') XOR H_aux(aux32),
+ * k0 = int(H_nonce(t || P.x || msg)) mod n, computes R = [k0]G, normalizes k
+ * parity, computes e = int(H_chal(R.x || P.x || msg)) mod n, and computes
+ * s = (k + e * d') mod n strictly inside the mlocked sf_sign_workspace_t
+ * (zero secret stack arrays, zero heap egress). Wipes and volatile-verifies
+ * the workspace on every exit path, quarantining the scratch slot on failure. */
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_schnorr_vault_sign_bip340_ct(
+    uint32_t domain,
+    mbcrypto_handle_t d_handle,
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t aux32[32],
+    const uint8_t expected_pub_xonly32[32],
+    uint8_t out_sig64[64]);
+
+/* Typed MBCRYPTO_DOMAIN_ECDSA_VAULT BIP-340 Schnorr signing entry point (R1-01). */
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t aux32[32],
+    const uint8_t expected_pub_xonly32[32],
+    uint8_t out_sig64[64]);
+
+/* In-vault CT derivation of compressed SEC1 public key Q = [d]G (33 bytes) and
+ * domain-separated key-material fingerprint SHA-256("silverfire.key_material_fp.v1" || d)
+ * strictly inside the mlocked sf_sign_workspace_t (A1-02: zero secret egress). */
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint8_t out_pub_sec1_33[33],
+    uint8_t out_fp32[32]);
+
+/* Workspace-backed, stack-array-free CT Montgomery multiplication and SHA-256
+ * compression kernels exposed non-inlined for multi-compiler -O2 -S & LLVM-IR
+ * stack-hygiene and branchless/div-free verification (R1-02 / A1-12). */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE void mbcrypto_ct_mont_mul_mod_u256_ws(
+    uint64_t out[4],
+    const uint64_t a[4],
+    const uint64_t b[4],
+    const uint64_t mod[4],
+    uint64_t n0_prime,
+    uint64_t t[5],
+    uint64_t diff[4]);
+
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE void mbcrypto_sha256_compress_sw_ws(
+    uint32_t state[8],
+    const uint8_t block[64],
+    uint32_t w[64]);
+
 /* Flat-return C shims for MoonBit native FFI (which prefers scalar returns) */
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_hmac_sha256(mbcrypto_handle_t h, const uint8_t *msg, int32_t msg_len, uint8_t *out32);
@@ -594,6 +664,39 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_attempt_rfc6979_ct(
     int32_t out_s_len,
     int32_t *out_was_high_s);
 
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_schnorr_bip340_ct(
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *msg,
+    int32_t msg_len,
+    const uint8_t *aux32,
+    int32_t aux_len,
+    const uint8_t *expected_pub_xonly32,
+    int32_t pub_len,
+    uint8_t *out_sig64,
+    int32_t out_sig_len);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_schnorr_sign_bip340_ct_domain(
+    uint32_t domain,
+    mbcrypto_handle_t d_handle,
+    const uint8_t *msg,
+    int32_t msg_len,
+    const uint8_t *aux32,
+    int32_t aux_len,
+    const uint8_t *expected_pub_xonly32,
+    int32_t pub_len,
+    uint8_t *out_sig64,
+    int32_t out_sig_len);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_derive_pub_and_fp_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint8_t *out_pub_sec1_33,
+    int32_t out_pub_len,
+    uint8_t *out_fp32,
+    int32_t out_fp_len);
+
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_scalar_ct(
     uint32_t curve_id,
     uint64_t d_token,
@@ -682,6 +785,17 @@ void mbcrypto_test_set_force_mlock_fail(int force_fail);
 void mbcrypto_test_set_force_entropy_fail(int force_fail);
 void mbcrypto_test_set_force_scratch_wipe_verify_fail(int force_fail);
 void mbcrypto_test_set_force_wipe_verify_fail_mask(uint32_t fault_mask);
+void mbcrypto_test_set_skip_wipe_mask(uint32_t skip_mask);
+int mbcrypto_test_region_state(uint32_t region_kind);
+int mbcrypto_test_region_mlocked(uint32_t region_kind);
+uint32_t mbcrypto_test_region_last_detail(uint32_t region_kind);
+uint64_t mbcrypto_test_vault_scratch_acquire_count(void);
+uint64_t mbcrypto_test_hmac_ws_acquire_count(void);
+int mbcrypto_test_compute_arena_geometry(
+    size_t page_size,
+    size_t raw_bytes,
+    size_t *out_data_bytes,
+    size_t *out_total_bytes);
 void mbcrypto_test_set_force_atfork_fail(int force_fail);
 void mbcrypto_test_set_force_atexit_fail(int force_fail);
 void mbcrypto_test_reset_lifecycle_for_test(void);

@@ -2,8 +2,8 @@
 /// Custody-confined native ECDSA signing with compile-time target gating,
 /// mandatory durable journal sink (`SOL-02`, `CAG-13/14`), strict guarded secret vault
 /// (`SOL-03`, `CAG-23/24` — `GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK`, zero at-rest
-/// `SecretScalar` on the MoonBit heap, in-C RFC 6979 nonce derivation, unconditional
-/// `wipe_u64_array` + `free_secret`), single-curve handle binding, opt-in
+/// `SecretScalar` on the MoonBit heap, handle-only in-vault pubkey/fp derivation,
+/// ECDSA RFC 6979 signing, and BIP-340 Schnorr signing with unconditional `free_secret`), single-curve handle binding, opt-in
 /// `PrehashAuthority` + physically-bound `PrehashedSignCap`, pre-derivation 6-tuple
 /// nonce reservation per retry index, crash-unresolved retention, and stored-`Q`
 /// mandatory `self_verify`.
@@ -120,11 +120,13 @@ fn VaultSlotHandle::same_slot(
 }
 
 ///|
-/// Package-private outcome of constant-time C11 guarded-arena scalar signing (`s = k^-1(z + r*d) mod n`).
+/// Package-private outcome of handle-only guarded vault CT BIP-340 Schnorr signing (`R1-01`).
 #warnings("-unused_constructor")
-priv enum VaultSignScalarOutcome {
-  VaultSignedScalar(Bytes, Bool)
-  VaultZeroS
+priv enum VaultSchnorrOutcome {
+  VaultSchnorrSigned(Bytes, Bytes, Bytes)
+  VaultSchnorrPubkeyMismatch
+  VaultSchnorrZeroNonce
+  VaultSchnorrWipeFailed
 }
 
 ///|
@@ -138,43 +140,36 @@ priv enum VaultSignAttemptOutcome {
 }
 
 ///|
-/// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`, `D6`).
-/// All fields are strictly `priv` so external callers CANNOT forge `policy_flags`,
-/// `wipe_u64_array`, `derive_k_rfc6979`, or `sign_scalar_ct` callbacks, and all handles are
-/// opaque curve- and generation-tagged `VaultHandleSecp256k1` / `VaultHandleP256`.
+/// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`, `D6`, `R1-01`, `A1-02`, `A1-04`, `A1-07`).
+/// All fields are strictly `priv` and handle-only: ZERO `read_u64_le4` secret-limb read-back
+/// exists on `GuardedSecretVault`. Key validation, public-key + key-material fingerprint
+/// derivation, RFC 6979 ECDSA signing, and BIP-340 Schnorr signing all execute strictly inside
+/// the mlocked C11 guarded workspace, and all handles are opaque curve- and generation-tagged
+/// `VaultHandleSecp256k1` / `VaultHandleP256`.
 /// The sole public constructor is `GuardedSecretVault::open_native_strict()`, which on `native`
-/// verifies live C11 `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`)
-/// and wires `sign_scalar_ct` onto the mlocked C11 guarded arena scalar signer (`#7`), while
-/// on managed targets (`wasm`, `wasm-gc`, `js`) it unconditionally fails closed.
-#warnings("-struct_never_constructed-unused_field")
+/// verifies live C11 `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`),
+/// while on managed targets (`wasm`, `wasm-gc`, `js`) it unconditionally fails closed.
+#warnings("-struct_never_constructed")
 pub struct GuardedSecretVault {
   priv policy_flags : () -> UInt
   priv alloc_secret : (@vocab.EcdsaCurve, Bytes) -> Result[
     VaultSlotHandle,
     @crypto_types.ProtocolErrorCode,
   ]
+  priv alloc_secret_wipeable : (@vocab.EcdsaCurve, FixedArray[Byte]) -> Result[
+    VaultSlotHandle,
+    @crypto_types.ProtocolErrorCode,
+  ]
+  priv wipe_byte_array : (FixedArray[Byte]) -> Unit
   priv free_secret : (VaultSlotHandle) -> Result[
     Unit,
     @crypto_types.ProtocolErrorCode,
   ]
   priv is_live : (VaultSlotHandle) -> Bool
-  priv read_u64_le4 : (VaultSlotHandle, FixedArray[UInt64]) -> Result[
-    Unit,
+  priv derive_pub_and_fp : (@vocab.EcdsaCurve, VaultSlotHandle) -> Result[
+    (Bytes, Bytes),
     @crypto_types.ProtocolErrorCode,
   ]
-  priv wipe_u64_array : (FixedArray[UInt64]) -> Unit
-  priv derive_k_rfc6979 : (VaultSlotHandle, Bytes, Bytes, UInt) -> Result[
-    VaultSlotHandle,
-    @crypto_types.ProtocolErrorCode,
-  ]
-  priv sign_scalar_ct : ((
-    @vocab.EcdsaCurve,
-    VaultSlotHandle,
-    VaultSlotHandle,
-    Bytes,
-    Bytes,
-    Bool,
-  ) -> Result[VaultSignScalarOutcome, @crypto_types.ProtocolErrorCode])?
   priv sign_attempt_rfc6979_ct : ((
     @vocab.EcdsaCurve,
     VaultSlotHandle,
@@ -182,11 +177,21 @@ pub struct GuardedSecretVault {
     UInt,
     Bool,
   ) -> Result[VaultSignAttemptOutcome, @crypto_types.ProtocolErrorCode])?
+  priv sign_schnorr_bip340_ct : ((
+    VaultSlotHandle,
+    Bytes,
+    Bytes,
+    Bytes,
+  ) -> Result[VaultSchnorrOutcome, @crypto_types.ProtocolErrorCode])?
 }
 
 ///|
 /// Allocate an opaque, curve- and generation-tagged `VaultHandleSecp256k1` inside the
 /// guarded secret arena (`D6`, `A7`).
+/// Security note (`A1-04`): `secret_bytes : Bytes` is an immutable MoonBit GC-heap byte
+/// buffer that CANNOT be wiped after import; callers that hold raw secret bytes in a
+/// mutable buffer SHOULD use `alloc_secp256k1_wipeable(FixedArray[Byte])` instead so the
+/// source buffer is unconditionally overwritten via C `explicit_bzero`.
 pub fn GuardedSecretVault::alloc_secp256k1(
   self : GuardedSecretVault,
   secret_bytes : Bytes,
@@ -199,13 +204,49 @@ pub fn GuardedSecretVault::alloc_secp256k1(
 }
 
 ///|
+/// Allocate an opaque `VaultHandleSecp256k1` from a mutable `FixedArray[Byte]` AND
+/// unconditionally zeroize `secret_bytes` via C `explicit_bzero` on BOTH success and
+/// failure (`A1-04`), eliminating immutable GC-heap `Bytes` ingress residuals.
+pub fn GuardedSecretVault::alloc_secp256k1_wipeable(
+  self : GuardedSecretVault,
+  secret_bytes : FixedArray[Byte],
+) -> Result[VaultHandleSecp256k1, @crypto_types.ProtocolErrorCode] {
+  match
+    (self.alloc_secret_wipeable)(@vocab.EcdsaCurve::Secp256k1, secret_bytes) {
+    Ok(Secp256k1Slot(h)) => Ok(h)
+    Ok(P256Slot(_)) => Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// Allocate an opaque, curve- and generation-tagged `VaultHandleP256` inside the
 /// guarded secret arena (`D6`, `A7`).
+/// Security note (`A1-04`): `secret_bytes : Bytes` is an immutable MoonBit GC-heap byte
+/// buffer that CANNOT be wiped after import; callers that hold raw secret bytes in a
+/// mutable buffer SHOULD use `alloc_p256_wipeable(FixedArray[Byte])` instead so the
+/// source buffer is unconditionally overwritten via C `explicit_bzero`.
 pub fn GuardedSecretVault::alloc_p256(
   self : GuardedSecretVault,
   secret_bytes : Bytes,
 ) -> Result[VaultHandleP256, @crypto_types.ProtocolErrorCode] {
   match (self.alloc_secret)(@vocab.EcdsaCurve::P256, secret_bytes) {
+    Ok(P256Slot(h)) => Ok(h)
+    Ok(Secp256k1Slot(_)) =>
+      Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Allocate an opaque `VaultHandleP256` from a mutable `FixedArray[Byte]` AND
+/// unconditionally zeroize `secret_bytes` via C `explicit_bzero` on BOTH success and
+/// failure (`A1-04`), eliminating immutable GC-heap `Bytes` ingress residuals.
+pub fn GuardedSecretVault::alloc_p256_wipeable(
+  self : GuardedSecretVault,
+  secret_bytes : FixedArray[Byte],
+) -> Result[VaultHandleP256, @crypto_types.ProtocolErrorCode] {
+  match (self.alloc_secret_wipeable)(@vocab.EcdsaCurve::P256, secret_bytes) {
     Ok(P256Slot(h)) => Ok(h)
     Ok(Secp256k1Slot(_)) =>
       Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
@@ -258,12 +299,21 @@ pub fn GuardedSecretVault::has_strict_policy(self : GuardedSecretVault) -> Bool 
 }
 
 ///|
-/// Returns `true` when this vault executes the ECDSA scalar step `s = k^-1(z + r*d) mod n`
-/// strictly inside the C11 mlocked guarded arena without exporting `d` onto the MoonBit heap.
+/// Returns `true` when this vault executes the full RFC 6979 + scalar signing attempt
+/// strictly inside the C11 mlocked guarded arena without exporting `d` or `k` onto the MoonBit heap.
 pub fn GuardedSecretVault::has_c11_scalar_signer(
   self : GuardedSecretVault,
 ) -> Bool {
-  self.sign_scalar_ct is Some(_)
+  self.sign_attempt_rfc6979_ct is Some(_)
+}
+
+///|
+/// Returns `true` when this vault executes handle-only BIP-340 Schnorr signing strictly
+/// inside the C11 mlocked guarded arena without exporting `d` or `k` onto the MoonBit heap (`R1-01`).
+pub fn GuardedSecretVault::has_c11_schnorr_signer(
+  self : GuardedSecretVault,
+) -> Bool {
+  self.sign_schnorr_bip340_ct is Some(_)
 }
 
 ///|
@@ -879,55 +929,42 @@ pub fn EcdsaSignedOutput::reservation_key(self : EcdsaSignedOutput) -> String {
 }
 
 ///|
-/// Package-private single-use wrapper around an ephemeral `GuardedSecretVault` nonce handle (`Bone 5b`),
-/// bound to its exact 6-tuple durable reservation key `(curve, profile, physical_key, epoch, digest_mod_n, retry_idx)`.
-/// Copies and aliases share the same spent state; any second consumption attempt fails closed with `NonceAlreadyConsumed`.
-priv struct GuardedVaultNonceLease {
-  vault : GuardedSecretVault
-  handle : VaultSlotHandle
-  reservation_key : String
-  mut consumed : Bool
-  mut released : Bool
-}
-
-///|
-fn GuardedVaultNonceLease::issue(
-  vault : GuardedSecretVault,
-  handle : VaultSlotHandle,
-  reservation_key : String,
-) -> GuardedVaultNonceLease {
-  { vault, handle, reservation_key, consumed: false, released: false }
-}
-
-///|
-fn GuardedVaultNonceLease::read_once_into(
-  self : GuardedVaultNonceLease,
-  expected_reservation_key : String,
-  dst : FixedArray[UInt64],
-) -> Result[Unit, NonceLeaseError] {
-  if self.reservation_key != expected_reservation_key {
-    return Err(DerivationFailed(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+/// Deterministic symbolic tag for `@crypto_types.ProtocolErrorCode` used to preserve
+/// originating error diagnostics inside wipe-failure fence reasons (`A1-06`).
+fn protocol_error_tag(err : @crypto_types.ProtocolErrorCode) -> String {
+  match err {
+    @crypto_types.ProtocolErrorCode::Ok => "Ok"
+    @crypto_types.ProtocolErrorCode::InvalidEncoding => "InvalidEncoding"
+    @crypto_types.ProtocolErrorCode::TrailingBytes => "TrailingBytes"
+    @crypto_types.ProtocolErrorCode::NonMinimalLength => "NonMinimalLength"
+    @crypto_types.ProtocolErrorCode::InvalidFieldOrder => "InvalidFieldOrder"
+    @crypto_types.ProtocolErrorCode::DepthLimitExceeded => "DepthLimitExceeded"
+    @crypto_types.ProtocolErrorCode::SizeLimitExceeded => "SizeLimitExceeded"
+    @crypto_types.ProtocolErrorCode::UnauthorizedOperation =>
+      "UnauthorizedOperation"
+    @crypto_types.ProtocolErrorCode::ExportForbidden => "ExportForbidden"
+    @crypto_types.ProtocolErrorCode::StaleKeyHandle => "StaleKeyHandle"
+    @crypto_types.ProtocolErrorCode::RevokedKey => "RevokedKey"
+    @crypto_types.ProtocolErrorCode::NonceAlreadyReserved =>
+      "NonceAlreadyReserved"
+    @crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome =>
+      "UnresolvedProviderOutcome"
+    @crypto_types.ProtocolErrorCode::OutOfGas => "OutOfGas"
+    @crypto_types.ProtocolErrorCode::MemoryLimitExceeded =>
+      "MemoryLimitExceeded"
+    @crypto_types.ProtocolErrorCode::StackLimitExceeded => "StackLimitExceeded"
+    @crypto_types.ProtocolErrorCode::HostCallLimitExceeded =>
+      "HostCallLimitExceeded"
+    @crypto_types.ProtocolErrorCode::OutputLimitExceeded =>
+      "OutputLimitExceeded"
+    @crypto_types.ProtocolErrorCode::ForbiddenCapability =>
+      "ForbiddenCapability"
+    @crypto_types.ProtocolErrorCode::StaleParent => "StaleParent"
+    @crypto_types.ProtocolErrorCode::StaleTicket => "StaleTicket"
+    @crypto_types.ProtocolErrorCode::InvalidProof => "InvalidProof"
+    @crypto_types.ProtocolErrorCode::BoundaryMismatch => "BoundaryMismatch"
+    @crypto_types.ProtocolErrorCode::ConflictDetected => "ConflictDetected"
   }
-  if self.consumed || self.released {
-    return Err(NonceAlreadyConsumed)
-  }
-  self.consumed = true
-  match (self.vault.read_u64_le4)(self.handle, dst) {
-    Ok(_) => Ok(())
-    Err(e) => Err(DerivationFailed(e))
-  }
-}
-
-///|
-fn GuardedVaultNonceLease::release(
-  self : GuardedVaultNonceLease,
-) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
-  self.consumed = true
-  if self.released {
-    return Ok(())
-  }
-  self.released = true
-  (self.vault.free_secret)(self.handle)
 }
 
 ///|
@@ -1011,6 +1048,8 @@ pub struct EcdsaCustodySigner {
   priv mut max_retained_settled_reservations : Int?
   priv failed_pending_requests : Map[String, FailedPendingCommitRecord]
   priv mut fenced_ambiguous_commit : String?
+  priv mut fenced_wipe_failure : Bool
+  priv mut fenced_wipe_failure_reason : String?
   priv mut last_flush_error : @custody.CustodyError?
   priv mut next_req_seq : Int64
   priv mut trace_sink : ((@vocab.SignStep) -> Unit)?
@@ -1040,8 +1079,50 @@ fn EcdsaCustodySigner::emit_trace_step(
 }
 
 ///|
+/// Dedicated, sticky vault wipe-failure fence (`A1-05`): completely separate from
+/// `fenced_ambiguous_commit` and NEVER cleared by journal recovery or reconciliation.
+fn EcdsaCustodySigner::record_wipe_failure_fence(
+  self : EcdsaCustodySigner,
+  reason : String,
+) -> Unit {
+  self.fenced_wipe_failure = true
+  if self.fenced_wipe_failure_reason is None {
+    self.fenced_wipe_failure_reason = Some(reason)
+  }
+}
+
+///|
+/// Unconditionally zeroize a caller-supplied mutable secret byte buffer (`A1-04`),
+/// routing through `vault.wipe_byte_array` (C `explicit_bzero`) whenever a vault is bound.
+fn EcdsaCustodySigner::wipe_caller_secret_bytes(
+  self : EcdsaCustodySigner,
+  buf : FixedArray[Byte],
+) -> Unit {
+  match self.vault {
+    Some(v) => (v.wipe_byte_array)(buf)
+    None => schnorr_wipe_bytes(buf)
+  }
+}
+
+///|
+/// Returns `true` iff this signer has been permanently fenced due to a vault wipe failure (`A1-05`).
+pub fn EcdsaCustodySigner::is_fenced_wipe_failure(
+  self : EcdsaCustodySigner,
+) -> Bool {
+  self.fenced_wipe_failure
+}
+
+///|
+/// Returns the first vault wipe-failure fence reason recorded on this signer (`A1-05`).
+pub fn EcdsaCustodySigner::wipe_failure_fence_reason(
+  self : EcdsaCustodySigner,
+) -> String? {
+  self.fenced_wipe_failure_reason
+}
+
+///|
 pub fn EcdsaCustodySigner::is_fenced(self : EcdsaCustodySigner) -> Bool {
-  if self.fenced_ambiguous_commit is Some(_) {
+  if self.fenced_wipe_failure || self.fenced_ambiguous_commit is Some(_) {
     return true
   }
   match self.file_sink {
@@ -1055,9 +1136,13 @@ pub fn EcdsaCustodySigner::fenced_reason(self : EcdsaCustodySigner) -> String? {
   match self.fenced_ambiguous_commit {
     Some(r) => Some(r)
     None =>
-      match self.file_sink {
-        Some(fs) => fs.fenced_reason()
-        None => None
+      match self.fenced_wipe_failure_reason {
+        Some(r) => Some(r)
+        None =>
+          match self.file_sink {
+            Some(fs) => fs.fenced_reason()
+            None => None
+          }
       }
   }
 }
@@ -1786,6 +1871,8 @@ fn EcdsaCustodySigner::from_recovered_journal(
     ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
+    fenced_wipe_failure: false,
+    fenced_wipe_failure_reason: None,
     last_flush_error: None,
     next_req_seq: next_seq,
     trace_sink: None,
@@ -1832,6 +1919,8 @@ pub fn EcdsaCustodySigner::new(
     ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
+    fenced_wipe_failure: false,
+    fenced_wipe_failure_reason: None,
     last_flush_error: None,
     next_req_seq: 1L,
     trace_sink: None,
@@ -1905,6 +1994,8 @@ pub fn EcdsaCustodySigner::with_journal_sink(
     ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
+    fenced_wipe_failure: false,
+    fenced_wipe_failure_reason: None,
     last_flush_error: None,
     next_req_seq: 1L,
     trace_sink: None,
@@ -2058,6 +2149,8 @@ pub fn EcdsaCustodySigner::new_durable(
     ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
+    fenced_wipe_failure: false,
+    fenced_wipe_failure_reason: None,
     last_flush_error: None,
     next_req_seq: 1L,
     trace_sink: None,
@@ -2176,9 +2269,7 @@ pub fn EcdsaCustodySigner::close(
   }
   match first_err {
     Some(e) => {
-      if self.fenced_ambiguous_commit is None {
-        self.fenced_ambiguous_commit = Some("vault-wipe-close-failed")
-      }
+      self.record_wipe_failure_fence("vault-wipe-close-failed")
       Err(e)
     }
     None => Ok(())
@@ -2187,76 +2278,48 @@ pub fn EcdsaCustodySigner::close(
 
 ///|
 /// Compute authenticated `Q = [d]G` and cryptographic key-material fingerprint
-/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `secp256k1` in ONE guarded
-/// vault read (`SOL-03`, `Finding #2`), unconditionally wiping `d_limbs` via `vault.wipe_u64_array`.
+/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `secp256k1` strictly inside
+/// the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`) — ZERO
+/// `read_u64_le4` secret limb egress onto the MoonBit heap.
 fn derive_pub_and_material_fp_secp256k1_from_vault(
   vault : GuardedSecretVault,
   vault_handle : VaultSlotHandle,
 ) -> Result[(@curve.AffinePointSecp256k1, String), @crypto_types.ProtocolErrorCode] {
-  let d_limbs = FixedArray::make(4, 0UL)
-  let res : Result[
-    (@curve.AffinePointSecp256k1, String),
-    @crypto_types.ProtocolErrorCode,
-  ] = match (vault.read_u64_le4)(vault_handle, d_limbs) {
-    Ok(_) => {
-      let d_u = @core.U256::from_limbs(
-        d_limbs[0],
-        d_limbs[1],
-        d_limbs[2],
-        d_limbs[3],
-      )
-      match @field.NonZeroScalarSecp256k1::from_u256_checked(d_u) {
-        Ok(d_nz) => {
-          let d_sec = @field.SecretScalarSecp256k1::from_nonzero(d_nz)
-          let fp_hex = @codec.bytes_to_hex(d_sec.key_material_fingerprint())
-          match @curve.scalar_mul_base_ct_secp256k1(d_sec).to_affine_ct().to_option() {
-            Some(pt) => Ok((pt, fp_hex))
-            None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
-          }
-        }
+  match (vault.derive_pub_and_fp)(@vocab.EcdsaCurve::Secp256k1, vault_handle) {
+    Ok((pub_comp33, fp32)) => {
+      if pub_comp33.length() != 33 || fp32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+      }
+      match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_comp33) {
+        Ok(pt) => Ok((pt, @codec.bytes_to_hex(fp32)))
         Err(e) => Err(e)
       }
     }
     Err(e) => Err(e)
   }
-  (vault.wipe_u64_array)(d_limbs)
-  res
 }
 
 ///|
 /// Compute authenticated `Q = [d]G` and cryptographic key-material fingerprint
-/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `P-256` in ONE guarded
-/// vault read (`SOL-03`, `Finding #2`, `D6`, `D11`), unconditionally wiping `d_limbs` via `vault.wipe_u64_array`.
+/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `P-256` strictly inside
+/// the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`, `D6`, `D11`) —
+/// ZERO `read_u64_le4` secret limb egress onto the MoonBit heap.
 fn derive_pub_and_material_fp_p256_from_vault(
   vault : GuardedSecretVault,
   vault_handle : VaultSlotHandle,
 ) -> Result[(@curve.AffinePointP256, String), @crypto_types.ProtocolErrorCode] {
-  let d_limbs = FixedArray::make(4, 0UL)
-  let res : Result[(@curve.AffinePointP256, String), @crypto_types.ProtocolErrorCode] = match
-    (vault.read_u64_le4)(vault_handle, d_limbs) {
-    Ok(_) => {
-      let d_u = @core.U256::from_limbs(
-        d_limbs[0],
-        d_limbs[1],
-        d_limbs[2],
-        d_limbs[3],
-      )
-      match @field.NonZeroScalarP256::from_u256_checked(d_u) {
-        Ok(d_nz) => {
-          let d_sec = @field.SecretScalarP256::from_nonzero(d_nz)
-          let fp_hex = @codec.bytes_to_hex(d_sec.key_material_fingerprint())
-          match @curve.scalar_mul_base_ct_p256(d_sec).to_affine_ct().to_option() {
-            Some(pt) => Ok((pt, fp_hex))
-            None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
-          }
-        }
+  match (vault.derive_pub_and_fp)(@vocab.EcdsaCurve::P256, vault_handle) {
+    Ok((pub_comp33, fp32)) => {
+      if pub_comp33.length() != 33 || fp32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+      }
+      match @curve.AffinePointP256::from_sec1_bytes(pub_comp33) {
+        Ok(pt) => Ok((pt, @codec.bytes_to_hex(fp32)))
         Err(e) => Err(e)
       }
     }
     Err(e) => Err(e)
   }
-  (vault.wipe_u64_array)(d_limbs)
-  res
 }
 
 ///|
@@ -2398,7 +2461,8 @@ fn EcdsaCustodySigner::record_import_metadata_in_journal(
 ///|
 /// Register a `secp256k1` key already allocated in the guarded native vault (`SOL-03`).
 /// Validates strict vault policy flags, derives stored `Q` and cryptographic key-material
-/// fingerprint (`Finding #2`) via guarded `read_u64_le4` + unconditional `wipe_u64_array`,
+/// fingerprint (`Finding #2`, `A1-02`) strictly inside the mlocked C vault workspace
+/// (`vault.derive_pub_and_fp`, zero secret egress onto the MoonBit heap),
 /// persists durable curve/pubkey/prehash binding (`Finding #5`), and stores ONLY
 /// `vault_handle` + `Q`.
 pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
@@ -2482,6 +2546,17 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
       }
     None => ()
   }
+  match old_wipe_err {
+    Some(we) => {
+      // A1-01: Check old-slot wipe failure BEFORE mutating `persisted_keys` or
+      // `persisted_materials`. Remove the failed/quarantined previous slot and do NOT
+      // take ownership of `slot_handle` so the caller's rollback free leaves no stale handle.
+      self.keys.remove(label_hex)
+      self.record_wipe_failure_fence("vault-wipe-rotation-failed")
+      return Err(we)
+    }
+    None => ()
+  }
   self.persisted_keys.set(label_hex, {
     curve: Some(@vocab.EcdsaCurve::Secp256k1),
     current_epoch: key_epoch,
@@ -2495,18 +2570,6 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
     owner_label_hex: Some(label_hex),
     revoked: false,
   })
-  match old_wipe_err {
-    Some(we) => {
-      // Remove the failed/quarantined previous slot and do NOT take ownership of `slot_handle`
-      // so the caller's rollback free does not leave a stale handle in `self.keys`.
-      self.keys.remove(label_hex)
-      if self.fenced_ambiguous_commit is None {
-        self.fenced_ambiguous_commit = Some("vault-wipe-rotation-failed")
-      }
-      return Err(we)
-    }
-    None => ()
-  }
   self.keys.set(label_hex, {
     physical_key_id,
     label_hex,
@@ -2529,9 +2592,13 @@ pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(
 }
 
 ///|
-/// Import a `secp256k1` secret key (32-byte big-endian scalar) with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`, `V032-H-017`).
+/// Import a `secp256k1` secret key (32-byte big-endian scalar) with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`, `V032-H-017`, `A1-04`, `A1-06`).
 /// Allocates directly into the guarded vault (which validates `1 <= d < n` inside the mlocked C workspace)
 /// without constructing a redundant heap `SecretScalarSecp256k1` before `vault.alloc_secp256k1`.
+/// Security note (`A1-04`): `secret_bytes : Bytes` is an immutable MoonBit GC-heap byte buffer
+/// that CANNOT be zeroized after import; callers with a mutable secret buffer SHOULD use
+/// `import_secp256k1_key_wipeable_with_policy(FixedArray[Byte])` so the ingress buffer is
+/// unconditionally overwritten via C `explicit_bzero` on both success and failure.
 pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -2548,7 +2615,7 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  // Check slot preconditions BEFORE allocating a guarded vault slot
+  // Check slot preconditions BEFORE allocating a guarded vault slot (`A1-03`)
   match
     self.validate_import_preconditions(
       key_id,
@@ -2576,9 +2643,75 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
       match vault.free_secp256k1(vault_handle) {
         Ok(_) => Err(e)
         Err(wipe_err) => {
-          if self.fenced_ambiguous_commit is None {
-            self.fenced_ambiguous_commit = Some("vault-wipe-rollback-failed")
-          }
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
+          Err(wipe_err)
+        }
+      }
+  }
+}
+
+///|
+/// Import a `secp256k1` secret key from a wipeable `FixedArray[Byte]` with explicit custody
+/// policy (`A1-04`, `A1-06`). Unconditionally overwrites `secret_bytes` via C `explicit_bzero`
+/// on EVERY success and failure return path.
+pub fn EcdsaCustodySigner::import_secp256k1_key_wipeable_with_policy(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  match
+    self.validate_import_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::Secp256k1,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      (vault.wipe_byte_array)(secret_bytes)
+      return Err(e)
+    }
+  }
+  // `alloc_secp256k1_wipeable` unconditionally wipes `secret_bytes` in C on both Ok and Err.
+  let vault_handle = match vault.alloc_secp256k1_wipeable(secret_bytes) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.import_secp256k1_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) =>
+      match vault.free_secp256k1(vault_handle) {
+        Ok(_) => Err(e)
+        Err(wipe_err) => {
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
           Err(wipe_err)
         }
       }
@@ -2587,6 +2720,8 @@ pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(
 
 ///|
 /// Import a `secp256k1` secret key (32-byte big-endian scalar) under the standard transcript-only policy (`allow_prehashed = false`).
+/// Security note (`A1-04`): `secret_bytes : Bytes` is immutable on the MoonBit GC heap; prefer
+/// `import_secp256k1_key_wipeable(FixedArray[Byte])` when zeroizing ingress secret bytes.
 pub fn EcdsaCustodySigner::import_secp256k1_key(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -2595,6 +2730,25 @@ pub fn EcdsaCustodySigner::import_secp256k1_key(
   secret_bytes : Bytes,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
   self.import_secp256k1_key_with_policy(
+    key_id,
+    physical_key_id,
+    key_epoch,
+    secret_bytes,
+    EcdsaKeyImportPolicy::standard(),
+  )
+}
+
+///|
+/// Import a `secp256k1` secret key from a wipeable `FixedArray[Byte]` under the standard
+/// transcript-only policy (`A1-04`), wiping `secret_bytes` unconditionally on both Ok and Err.
+pub fn EcdsaCustodySigner::import_secp256k1_key_wipeable(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.import_secp256k1_key_wipeable_with_policy(
     key_id,
     physical_key_id,
     key_epoch,
@@ -2686,6 +2840,17 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
       }
     None => ()
   }
+  match old_wipe_err {
+    Some(we) => {
+      // A1-01: Check old-slot wipe failure BEFORE mutating `persisted_keys` or
+      // `persisted_materials`. Remove the failed/quarantined previous slot and do NOT
+      // take ownership of `slot_handle` so the caller's rollback free leaves no stale handle.
+      self.keys.remove(label_hex)
+      self.record_wipe_failure_fence("vault-wipe-rotation-failed")
+      return Err(we)
+    }
+    None => ()
+  }
   self.persisted_keys.set(label_hex, {
     curve: Some(@vocab.EcdsaCurve::P256),
     current_epoch: key_epoch,
@@ -2699,18 +2864,6 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
     owner_label_hex: Some(label_hex),
     revoked: false,
   })
-  match old_wipe_err {
-    Some(we) => {
-      // Remove the failed/quarantined previous slot and do NOT take ownership of `slot_handle`
-      // so the caller's rollback free does not leave a stale handle in `self.keys`.
-      self.keys.remove(label_hex)
-      if self.fenced_ambiguous_commit is None {
-        self.fenced_ambiguous_commit = Some("vault-wipe-rotation-failed")
-      }
-      return Err(we)
-    }
-    None => ()
-  }
   self.keys.set(label_hex, {
     physical_key_id,
     label_hex,
@@ -2733,9 +2886,13 @@ pub fn EcdsaCustodySigner::import_p256_vault_handle(
 }
 
 ///|
-/// Import a `P-256` secret key (32-byte big-endian scalar) with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`, `V032-H-017`).
+/// Import a `P-256` secret key (32-byte big-endian scalar) with explicit custody policy into the guarded vault (`CR-07`, `CAG-15`, `SOL-02`, `SOL-03`, `V032-H-017`, `A1-04`, `A1-06`).
 /// Allocates directly into the guarded vault (which validates `1 <= d < n` inside the mlocked C workspace)
 /// without constructing a redundant heap `SecretScalarP256` before `vault.alloc_p256`.
+/// Security note (`A1-04`): `secret_bytes : Bytes` is an immutable MoonBit GC-heap byte buffer
+/// that CANNOT be zeroized after import; callers with a mutable secret buffer SHOULD use
+/// `import_p256_key_wipeable_with_policy(FixedArray[Byte])` so the ingress buffer is
+/// unconditionally overwritten via C `explicit_bzero` on both success and failure.
 pub fn EcdsaCustodySigner::import_p256_key_with_policy(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -2779,9 +2936,74 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
       match vault.free_p256(vault_handle) {
         Ok(_) => Err(e)
         Err(wipe_err) => {
-          if self.fenced_ambiguous_commit is None {
-            self.fenced_ambiguous_commit = Some("vault-wipe-rollback-failed")
-          }
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
+          Err(wipe_err)
+        }
+      }
+  }
+}
+
+///|
+/// Import a `P-256` secret key from a wipeable `FixedArray[Byte]` with explicit custody
+/// policy (`A1-04`, `A1-06`). Unconditionally overwrites `secret_bytes` via C `explicit_bzero`
+/// on EVERY success and failure return path.
+pub fn EcdsaCustodySigner::import_p256_key_wipeable_with_policy(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  match
+    self.validate_import_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::P256,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      (vault.wipe_byte_array)(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault_handle = match vault.alloc_p256_wipeable(secret_bytes) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.import_p256_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) =>
+      match vault.free_p256(vault_handle) {
+        Ok(_) => Err(e)
+        Err(wipe_err) => {
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
           Err(wipe_err)
         }
       }
@@ -2790,6 +3012,8 @@ pub fn EcdsaCustodySigner::import_p256_key_with_policy(
 
 ///|
 /// Import a `P-256` secret key (32-byte big-endian scalar) under the standard transcript-only policy (`allow_prehashed = false`).
+/// Security note (`A1-04`): `secret_bytes : Bytes` is immutable on the MoonBit GC heap; prefer
+/// `import_p256_key_wipeable(FixedArray[Byte])` when zeroizing ingress secret bytes.
 pub fn EcdsaCustodySigner::import_p256_key(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -2798,6 +3022,25 @@ pub fn EcdsaCustodySigner::import_p256_key(
   secret_bytes : Bytes,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
   self.import_p256_key_with_policy(
+    key_id,
+    physical_key_id,
+    key_epoch,
+    secret_bytes,
+    EcdsaKeyImportPolicy::standard(),
+  )
+}
+
+///|
+/// Import a `P-256` secret key from a wipeable `FixedArray[Byte]` under the standard
+/// transcript-only policy (`A1-04`), wiping `secret_bytes` unconditionally on both Ok and Err.
+pub fn EcdsaCustodySigner::import_p256_key_wipeable(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.import_p256_key_wipeable_with_policy(
     key_id,
     physical_key_id,
     key_epoch,
@@ -2962,8 +3205,10 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(
 }
 
 ///|
-/// Re-attach `secp256k1` secret material (32-byte big-endian scalar) into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`, `Finding #5`, `V032-H-017`).
+/// Re-attach `secp256k1` secret material (32-byte big-endian scalar) into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`, `Finding #5`, `V032-H-017`, `A1-04`, `A1-06`).
 /// Allocates directly into the guarded vault without constructing a redundant heap `SecretScalarSecp256k1` before `vault.alloc_secp256k1`.
+/// Security note (`A1-04`): `secret_bytes : Bytes` is immutable on the MoonBit GC heap; prefer
+/// `reload_recovered_secp256k1_key_wipeable(FixedArray[Byte])` when zeroizing ingress secret bytes.
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -3008,9 +3253,74 @@ pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(
       match vault.free_secp256k1(vault_handle) {
         Ok(_) => Err(e)
         Err(wipe_err) => {
-          if self.fenced_ambiguous_commit is None {
-            self.fenced_ambiguous_commit = Some("vault-wipe-rollback-failed")
-          }
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
+          Err(wipe_err)
+        }
+      }
+  }
+}
+
+///|
+/// Re-attach `secp256k1` secret material from a wipeable `FixedArray[Byte]` after restart (`A1-04`, `A1-06`).
+/// Unconditionally overwrites `secret_bytes` via C `explicit_bzero` on EVERY success and failure path.
+pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key_wipeable(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  match
+    self.validate_reload_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::Secp256k1,
+      policy,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      (vault.wipe_byte_array)(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault_handle = match vault.alloc_secp256k1_wipeable(secret_bytes) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.reload_recovered_secp256k1_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy~,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) =>
+      match vault.free_secp256k1(vault_handle) {
+        Ok(_) => Err(e)
+        Err(wipe_err) => {
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
           Err(wipe_err)
         }
       }
@@ -3092,8 +3402,10 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(
 }
 
 ///|
-/// Re-attach `P-256` secret material (32-byte big-endian scalar) into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`, `Finding #5`, `V032-H-017`).
+/// Re-attach `P-256` secret material (32-byte big-endian scalar) into the guarded vault for a key recovered after restart (`SOL-02`, `SOL-03`, `Finding #5`, `V032-H-017`, `A1-04`, `A1-06`).
 /// Allocates directly into the guarded vault without constructing a redundant heap `SecretScalarP256` before `vault.alloc_p256`.
+/// Security note (`A1-04`): `secret_bytes : Bytes` is immutable on the MoonBit GC heap; prefer
+/// `reload_recovered_p256_key_wipeable(FixedArray[Byte])` when zeroizing ingress secret bytes.
 pub fn EcdsaCustodySigner::reload_recovered_p256_key(
   self : EcdsaCustodySigner,
   key_id : String,
@@ -3138,9 +3450,74 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_key(
       match vault.free_p256(vault_handle) {
         Ok(_) => Err(e)
         Err(wipe_err) => {
-          if self.fenced_ambiguous_commit is None {
-            self.fenced_ambiguous_commit = Some("vault-wipe-rollback-failed")
-          }
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
+          Err(wipe_err)
+        }
+      }
+  }
+}
+
+///|
+/// Re-attach `P-256` secret material from a wipeable `FixedArray[Byte]` after restart (`A1-04`, `A1-06`).
+/// Unconditionally overwrites `secret_bytes` via C `explicit_bzero` on EVERY success and failure path.
+pub fn EcdsaCustodySigner::reload_recovered_p256_key_wipeable(
+  self : EcdsaCustodySigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault = match self.require_strict_vault() {
+    Ok(v) => v
+    Err(e) => {
+      self.wipe_caller_secret_bytes(secret_bytes)
+      return Err(e)
+    }
+  }
+  match
+    self.validate_reload_preconditions(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      @vocab.EcdsaCurve::P256,
+      policy,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      (vault.wipe_byte_array)(secret_bytes)
+      return Err(e)
+    }
+  }
+  let vault_handle = match vault.alloc_p256_wipeable(secret_bytes) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    self.reload_recovered_p256_vault_handle(
+      key_id,
+      physical_key_id,
+      key_epoch,
+      vault_handle,
+      policy~,
+    ) {
+    Ok(handle) => Ok(handle)
+    Err(e) =>
+      match vault.free_p256(vault_handle) {
+        Ok(_) => Err(e)
+        Err(wipe_err) => {
+          self.record_wipe_failure_fence(
+            "vault-wipe-rollback-failed:orig=" + protocol_error_tag(e),
+          )
           Err(wipe_err)
         }
       }
@@ -3310,10 +3687,7 @@ pub fn EcdsaCustodySigner::revoke_key(
     }
   }
   match free_res {
-    Err(_) =>
-      if self.fenced_ambiguous_commit is None {
-        self.fenced_ambiguous_commit = Some("vault-wipe-revoke-failed")
-      }
+    Err(_) => self.record_wipe_failure_fence("vault-wipe-revoke-failed")
     Ok(_) => ()
   }
   match flush_err {
@@ -4960,31 +5334,42 @@ pub fn EcdsaCustodySigner::sign_schnorr_bip340(
     Err(e) => return Err(e)
   }
 
-  let (attempt_res, wipe_failed) = schnorr_compute_guarded_attempt(
+  let stored_p_xonly = stored_q.to_xonly_bytes()
+  let attempt_res = schnorr_compute_guarded_attempt(
     vault,
     rec.vault_handle,
-    rkey_str,
-    stored_q,
+    stored_p_xonly,
     msg,
     aux_rand_32,
   )
-  if wipe_failed {
-    self.fence_unresolved_with_reason(
-      handle.key_id,
-      req_id,
-      nonce_hex,
-      "vault-wipe-schnorr-nonce-failed",
-    )
-    if self.fenced_ambiguous_commit is None {
-      self.fenced_ambiguous_commit = Some("vault-wipe-schnorr-nonce-failed")
-    }
-    match attempt_res {
-      Err(we) => return Err(we)
-      Ok(_) => return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
-    }
-  }
   let (sig_64, r_bytes, s_bytes) = match attempt_res {
-    Ok(v) => v
+    Ok(VaultSchnorrSigned(sig_64, r_bytes, s_bytes)) => (sig_64, r_bytes, s_bytes)
+    Ok(VaultSchnorrWipeFailed) => {
+      self.fence_unresolved_with_reason(
+        handle.key_id,
+        req_id,
+        nonce_hex,
+        "vault-wipe-schnorr-nonce-failed",
+      )
+      self.record_wipe_failure_fence("vault-wipe-schnorr-nonce-failed")
+      return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    }
+    Ok(VaultSchnorrPubkeyMismatch) => {
+      self.fence_self_verify_failure(handle.key_id, req_id, nonce_hex)
+      return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+    }
+    Ok(VaultSchnorrZeroNonce) =>
+      match
+        self.finalize_journal_rejected(
+          handle.key_id,
+          req_id,
+          nonce_hex,
+          @crypto_types.ProtocolErrorCode::InvalidProof,
+          intent_digest,
+        ) {
+        Ok(_) => return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+        Err(je) => return Err(je)
+      }
     Err(e) =>
       match
         self.finalize_journal_rejected(
@@ -5000,7 +5385,6 @@ pub fn EcdsaCustodySigner::sign_schnorr_bip340(
   }
 
   // Mandatory stored-P BIP-340 self-verification BEFORE release (`V032-H-015`).
-  let stored_p_xonly = stored_q.to_xonly_bytes()
   match verify_schnorr_secp256k1(stored_p_xonly, msg, sig_64) {
     Valid => ()
     InvalidSignature(_) | MalformedInputError(_) => {
@@ -5016,14 +5400,16 @@ pub fn EcdsaCustodySigner::sign_schnorr_bip340(
     Err(e) => return Err(e)
   }
 
-  Ok({
-    profile_id: SCHNORR_BIP340_CUSTODY_PROFILE_ID,
-    pubkey_xonly_32: stored_p_xonly,
-    sig_64,
-    r_bytes,
-    s_bytes,
-    reservation_key: rkey_str,
-  })
+  Ok(
+    SchnorrSignedOutput::new(
+      SCHNORR_BIP340_CUSTODY_PROFILE_ID,
+      stored_p_xonly,
+      sig_64,
+      r_bytes,
+      s_bytes,
+      rkey_str,
+    ),
+  )
 }
 
 ///|
@@ -5183,6 +5569,19 @@ pub fn DurableSigner::import_secp256k1_key(
 }
 
 ///|
+pub fn DurableSigner::import_secp256k1_key_wipeable(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_secp256k1_key_wipeable(
+    key_id, physical_key_id, key_epoch, secret_bytes,
+  )
+}
+
+///|
 pub fn DurableSigner::import_secp256k1_key_with_policy(
   self : DurableSigner,
   key_id : String,
@@ -5192,6 +5591,20 @@ pub fn DurableSigner::import_secp256k1_key_with_policy(
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
   self.inner.import_secp256k1_key_with_policy(
+    key_id, physical_key_id, key_epoch, secret_bytes, policy,
+  )
+}
+
+///|
+pub fn DurableSigner::import_secp256k1_key_wipeable_with_policy(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_secp256k1_key_wipeable_with_policy(
     key_id, physical_key_id, key_epoch, secret_bytes, policy,
   )
 }
@@ -5222,6 +5635,19 @@ pub fn DurableSigner::import_p256_key(
 }
 
 ///|
+pub fn DurableSigner::import_p256_key_wipeable(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_p256_key_wipeable(
+    key_id, physical_key_id, key_epoch, secret_bytes,
+  )
+}
+
+///|
 pub fn DurableSigner::import_p256_key_with_policy(
   self : DurableSigner,
   key_id : String,
@@ -5231,6 +5657,20 @@ pub fn DurableSigner::import_p256_key_with_policy(
   policy : EcdsaKeyImportPolicy,
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
   self.inner.import_p256_key_with_policy(
+    key_id, physical_key_id, key_epoch, secret_bytes, policy,
+  )
+}
+
+///|
+pub fn DurableSigner::import_p256_key_wipeable_with_policy(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy : EcdsaKeyImportPolicy,
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.import_p256_key_wipeable_with_policy(
     key_id, physical_key_id, key_epoch, secret_bytes, policy,
   )
 }
@@ -5264,6 +5704,20 @@ pub fn DurableSigner::reload_recovered_secp256k1_key(
 }
 
 ///|
+pub fn DurableSigner::reload_recovered_secp256k1_key_wipeable(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.reload_recovered_secp256k1_key_wipeable(
+    key_id, physical_key_id, key_epoch, secret_bytes, policy~,
+  )
+}
+
+///|
 pub fn DurableSigner::reload_recovered_secp256k1_vault_handle(
   self : DurableSigner,
   key_id : String,
@@ -5287,6 +5741,20 @@ pub fn DurableSigner::reload_recovered_p256_key(
   policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
 ) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
   self.inner.reload_recovered_p256_key(
+    key_id, physical_key_id, key_epoch, secret_bytes, policy~,
+  )
+}
+
+///|
+pub fn DurableSigner::reload_recovered_p256_key_wipeable(
+  self : DurableSigner,
+  key_id : String,
+  physical_key_id : String,
+  key_epoch : Int64,
+  secret_bytes : FixedArray[Byte],
+  policy? : EcdsaKeyImportPolicy = EcdsaKeyImportPolicy::standard(),
+) -> Result[EcdsaKeyHandle, @crypto_types.ProtocolErrorCode] {
+  self.inner.reload_recovered_p256_key_wipeable(
     key_id, physical_key_id, key_epoch, secret_bytes, policy~,
   )
 }
@@ -5325,6 +5793,18 @@ pub fn DurableSigner::register_alias(
 ///|
 pub fn DurableSigner::is_fenced(self : DurableSigner) -> Bool {
   self.inner.is_fenced()
+}
+
+///|
+pub fn DurableSigner::is_fenced_wipe_failure(self : DurableSigner) -> Bool {
+  self.inner.is_fenced_wipe_failure()
+}
+
+///|
+pub fn DurableSigner::wipe_failure_fence_reason(
+  self : DurableSigner,
+) -> String? {
+  self.inner.wipe_failure_fence_reason()
 }
 
 ///|

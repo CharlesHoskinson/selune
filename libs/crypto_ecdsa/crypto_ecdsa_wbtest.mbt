@@ -894,6 +894,115 @@ fn mock_wrap_slot(
 }
 
 ///|
+#warnings("-unused_value")
+fn MockGuardedVault::wb_read_u64_le4(
+  self : MockGuardedVault,
+  handle : VaultSlotHandle,
+  out4 : FixedArray[UInt64],
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  if out4.length() < 4 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if self.fail_next_read {
+    self.fail_next_read = false
+    return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+  }
+  match self.slots.get(mock_slot_token(handle)) {
+    Some(raw) =>
+      match @core.U256::from_be_bytes(raw) {
+        Ok(u) => {
+          out4[0] = u.l0
+          out4[1] = u.l1
+          out4[2] = u.l2
+          out4[3] = u.l3
+          self.read_count = self.read_count + 1
+          Ok(())
+        }
+        Err(e) => Err(e)
+      }
+    None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn MockGuardedVault::wb_wipe_u64_array(
+  self : MockGuardedVault,
+  buf : FixedArray[UInt64],
+) -> Unit {
+  for i = 0; i < buf.length(); i = i + 1 {
+    buf[i] = 0UL
+  }
+  self.wipe_count = self.wipe_count + 1
+}
+
+///|
+#warnings("-unused_value")
+fn MockGuardedVault::wb_free_secret(
+  self : MockGuardedVault,
+  handle : VaultSlotHandle,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  let tok = mock_slot_token(handle)
+  if self.fail_next_free {
+    self.fail_next_free = false
+    self.slots.remove(tok)
+    return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+  }
+  match self.slots.get(tok) {
+    Some(_) => {
+      self.slots.remove(tok)
+      self.free_count = self.free_count + 1
+      Ok(())
+    }
+    None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn MockGuardedVault::wb_derive_k_rfc6979(
+  self : MockGuardedVault,
+  secret_handle : VaultSlotHandle,
+  digest32 : Bytes,
+  order_be32 : Bytes,
+  retry_idx : UInt,
+) -> Result[VaultSlotHandle, @crypto_types.ProtocolErrorCode] {
+  if digest32.length() != 32 || order_be32.length() != 32 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+    @proof_kernels.rfc6979_retry_exhausted(
+      retry_idx.reinterpret_as_int(),
+      MAX_RFC6979_RETRIES,
+    ) {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let x_octets = match self.slots.get(mock_slot_token(secret_handle)) {
+    Some(b) => b
+    None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+  }
+  let order = match @core.U256::from_be_bytes(order_be32) {
+    Ok(o) => o
+    Err(e) => return Err(e)
+  }
+  let dig = match @crypto_types.Digest32::from_bytes(digest32) {
+    Some(d) => d
+    None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  let ridx = retry_idx.reinterpret_as_int()
+  match mock_vault_rfc6979_derive_k_be32(x_octets, dig, order, ridx) {
+    Ok(k_bytes) => {
+      let kh = self.next_handle
+      self.next_handle = self.next_handle + 1UL
+      self.slots.set(kh, k_bytes)
+      self.derive_k_count = self.derive_k_count + 1
+      Ok(mock_wrap_slot(secret_handle.curve(), kh, kh))
+    }
+    Err(e) => Err(e)
+  }
+}
+
+///|
 fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
   {
     policy_flags: fn() { self.flags },
@@ -920,97 +1029,80 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       self.alloc_count = self.alloc_count + 1
       Ok(mock_wrap_slot(curve, h, h))
     },
-    free_secret: fn(handle) {
-      let tok = mock_slot_token(handle)
-      if self.fail_next_free {
-        self.fail_next_free = false
-        self.slots.remove(tok)
-        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+    alloc_secret_wipeable: fn(curve, secret_arr) {
+      let copied = Bytes::from_array(secret_arr)
+      schnorr_wipe_bytes(secret_arr)
+      self.wipe_count = self.wipe_count + 1
+      if copied.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
       }
-      match self.slots.get(tok) {
-        Some(_) => {
-          self.slots.remove(tok)
-          self.free_count = self.free_count + 1
-          Ok(())
-        }
-        None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      match curve {
+        @vocab.EcdsaCurve::Secp256k1 =>
+          match @field.SecretScalarSecp256k1::from_be_bytes(copied) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        @vocab.EcdsaCurve::P256 =>
+          match @field.SecretScalarP256::from_be_bytes(copied) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
       }
+      let h = self.next_handle
+      self.next_handle = self.next_handle + 1UL
+      self.slots.set(h, copied)
+      self.alloc_count = self.alloc_count + 1
+      Ok(mock_wrap_slot(curve, h, h))
     },
+    wipe_byte_array: fn(buf) {
+      schnorr_wipe_bytes(buf)
+      self.wipe_count = self.wipe_count + 1
+    },
+    free_secret: fn(handle) { self.wb_free_secret(handle) },
     is_live: fn(handle) {
       self.slots.get(mock_slot_token(handle)) is Some(_)
     },
-    read_u64_le4: fn(handle, out4) {
-      if out4.length() < 4 {
-        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+    derive_pub_and_fp: fn(curve, handle) {
+      if handle.curve() != curve {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
       }
       if self.fail_next_read {
         self.fail_next_read = false
         return Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
       }
-      match self.slots.get(mock_slot_token(handle)) {
-        Some(raw) =>
-          match @core.U256::from_be_bytes(raw) {
-            Ok(u) => {
-              out4[0] = u.l0
-              out4[1] = u.l1
-              out4[2] = u.l2
-              out4[3] = u.l3
-              self.read_count = self.read_count + 1
-              Ok(())
-            }
-            Err(e) => Err(e)
-          }
-        None => Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
-      }
-    },
-    wipe_u64_array: fn(buf) {
-      for i = 0; i < buf.length(); i = i + 1 {
-        buf[i] = 0UL
-      }
-      self.wipe_count = self.wipe_count + 1
-    },
-    derive_k_rfc6979: fn(secret_handle, digest32, order_be32, retry_idx) {
-      if digest32.length() != 32 || order_be32.length() != 32 {
-        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-      }
-      if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
-        @proof_kernels.rfc6979_retry_exhausted(
-          retry_idx.reinterpret_as_int(),
-          MAX_RFC6979_RETRIES,
-        ) {
-        return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
-      }
-      let x_octets = match self.slots.get(mock_slot_token(secret_handle)) {
+      let raw = match self.slots.get(mock_slot_token(handle)) {
         Some(b) => b
         None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
       }
-      let order = match @core.U256::from_be_bytes(order_be32) {
-        Ok(o) => o
-        Err(e) => return Err(e)
-      }
-      let dig = match @crypto_types.Digest32::from_bytes(digest32) {
-        Some(d) => d
-        None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-      }
-      let ridx = retry_idx.reinterpret_as_int()
-      let k_bytes_res = mock_vault_rfc6979_derive_k_be32(
-        x_octets,
-        dig,
-        order,
-        ridx,
-      )
-      match k_bytes_res {
-        Ok(k_bytes) => {
-          let kh = self.next_handle
-          self.next_handle = self.next_handle + 1UL
-          self.slots.set(kh, k_bytes)
-          self.derive_k_count = self.derive_k_count + 1
-          Ok(mock_wrap_slot(secret_handle.curve(), kh, kh))
-        }
-        Err(e) => Err(e)
+      self.read_count = self.read_count + 1
+      self.wipe_count = self.wipe_count + 1
+      match curve {
+        @vocab.EcdsaCurve::Secp256k1 =>
+          match @field.SecretScalarSecp256k1::from_be_bytes(raw) {
+            Ok(d_sec) => {
+              let fp = d_sec.key_material_fingerprint()
+              match
+                @curve.scalar_mul_base_ct_secp256k1(d_sec).to_affine_ct().to_option() {
+                Some(pt) => Ok((pt.to_sec1_compressed(), fp))
+                None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+              }
+            }
+            Err(e) => Err(e)
+          }
+        @vocab.EcdsaCurve::P256 =>
+          match @field.SecretScalarP256::from_be_bytes(raw) {
+            Ok(d_sec) => {
+              let fp = d_sec.key_material_fingerprint()
+              match
+                @curve.scalar_mul_base_ct_p256(d_sec).to_affine_ct().to_option() {
+                Some(pt) => Ok((pt.to_sec1_compressed(), fp))
+                None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+              }
+            }
+            Err(e) => Err(e)
+          }
       }
     },
-    sign_scalar_ct: None,
     sign_attempt_rfc6979_ct: Some(fn(
       curve : @vocab.EcdsaCurve,
       d_handle : VaultSlotHandle,
@@ -1148,6 +1240,45 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       self.free_count = self.free_count + 1
       outcome
     }),
+    sign_schnorr_bip340_ct: Some(fn(
+      d_handle : VaultSlotHandle,
+      expected_pub_xonly32 : Bytes,
+      msg : Bytes,
+      aux32 : Bytes,
+    ) {
+      if d_handle.curve() != @vocab.EcdsaCurve::Secp256k1 {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
+      if expected_pub_xonly32.length() != 32 || aux32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      let d_raw = match self.slots.get(mock_slot_token(d_handle)) {
+        Some(b) => b
+        None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      }
+      self.read_count = self.read_count + 1
+      self.wipe_count = self.wipe_count + 1
+      if self.fail_next_free {
+        self.fail_next_free = false
+        return Ok(VaultSchnorrWipeFailed)
+      }
+      let derived_pk = match bip340_xonly_pubkey_from_seckey(d_raw) {
+        Ok(pk) => pk
+        Err(e) => return Err(e)
+      }
+      if derived_pk != expected_pub_xonly32 {
+        return Ok(VaultSchnorrPubkeyMismatch)
+      }
+      match sign_schnorr_secp256k1_typed(d_raw, msg, aux32) {
+        Ok(sig_64) => {
+          let r_bytes = slice_bytes_ecdsa(sig_64, 0, 32)
+          let s_bytes = slice_bytes_ecdsa(sig_64, 32, 32)
+          Ok(VaultSchnorrSigned(sig_64, r_bytes, s_bytes))
+        }
+        Err(ZeroNonce) => Ok(VaultSchnorrZeroNonce)
+        Err(e) => Err(e.to_protocol_error())
+      }
+    }),
   }
 }
 
@@ -1253,9 +1384,11 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
   assert_false(v.has_strict_policy())
   mv.flags = VAULT_REQUIRED_POLICY_FLAGS
   mv.fail_next_read = true
-  let scratch = FixedArray::make(4, 0UL)
   assert_eq(
-    (v.read_u64_le4)(Secp256k1Slot({ raw_token: 1UL, generation: 1UL }), scratch),
+    (v.derive_pub_and_fp)(
+      @vocab.EcdsaCurve::Secp256k1,
+      Secp256k1Slot({ raw_token: 1UL, generation: 1UL }),
+    ),
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
   assert_eq(mv.alloc_count, 1)
@@ -1975,6 +2108,8 @@ test "EcdsaCustodySigner bounded settled reservation pruning preserves active/un
     max_retained_settled_reservations: None,
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
+    fenced_wipe_failure: false,
+    fenced_wipe_failure_reason: None,
     last_flush_error: None,
     next_req_seq: 1L,
     trace_sink: None,

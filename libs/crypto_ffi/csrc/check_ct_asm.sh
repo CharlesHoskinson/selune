@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Multi-compiler -O2 -S assembly + LLVM-IR constant-time gate for
-# mbcrypto_rfc6979_select_candidate_ct, mbcrypto_safegcd62_divsteps_ct,
-# and mbcrypto_ct_modinv_u256 (CAG-17 / CAG-19 / SF-01).
-# Portable, fail-closed, zero-Python (POSIX bash + awk).
+# Multi-compiler -O2 -S assembly + LLVM-IR constant-time, stack-free, and
+# release-build test-hook isolation gate for mbcrypto.c (CAG-17 / CAG-19 / SF-01 /
+# R1-02 / A1-11 / A1-12).
+# Portable, fail-closed, zero-Python (POSIX bash + awk + nm).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE_PATH="${SCRIPT_DIR}/mbcrypto.c"
+ARCH_NAME="$(uname -m)"
 TARGET_SYMS=(
   "mbcrypto_rfc6979_select_candidate_ct"
   "mbcrypto_safegcd62_divsteps_ct"
   "mbcrypto_ct_modinv_u256"
+  "mbcrypto_ct_mont_mul_mod_u256_ws"
 )
+STACK_FREE_SYMS=(
+  "mbcrypto_ct_mont_mul_mod_u256_ws"
+  "mbcrypto_sha256_compress_sw_ws"
+)
+if [ "${ARCH_NAME}" = "aarch64" ] || [ "${ARCH_NAME}" = "arm64" ]; then
+  TARGET_SYMS+=("mbcrypto_sha256_compress_block_armv8")
+  STACK_FREE_SYMS+=("mbcrypto_sha256_compress_block_armv8")
+fi
 ALLOW_SINGLE_COMPILER=0
 
 usage() {
@@ -254,6 +264,161 @@ check_llvm_ir_file() {
   ' "${ir_file}"
 }
 
+check_asm_no_secret_stack_stores() {
+  local cc_name="$1"
+  local asm_file="$2"
+  local sym="$3"
+
+  awk -v cc="${cc_name}" -v sym="${sym}" '
+    BEGIN {
+      in_fn = 0
+      found = 0
+      sp_refs = 0
+      violations = 0
+      start_re = "^[[:space:]]*_?" sym ":[[:space:]]*((//|#|;).*)?$"
+      size_re  = "^[[:space:]]*\\.size[[:space:]]+_?" sym "([[:space:]]*,|$)"
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!in_fn) {
+        if (line ~ start_re) {
+          in_fn = 1
+          found = 1
+        }
+        next
+      }
+      if (line ~ size_re || line ~ /^[[:space:]]*\.cfi_endproc([[:space:]]|$)/) {
+        in_fn = 0
+        next
+      }
+      if (line ~ /^[[:space:]]*\.(section|text|data|rodata|bss|ident|addrsig|globl|global|type)[[:space:]]/) {
+        in_fn = 0
+        next
+      }
+      if (line ~ /^[A-Za-z_][A-Za-z0-9_$.]*:/ && line !~ /^L(BB|tmp|func_end|CFI|set)[0-9_]*/) {
+        in_fn = 0
+        next
+      }
+
+      s = line
+      sub(/^[[:space:]]+/, "", s)
+      if (s ~ /^[A-Za-z0-9_.$-]+:/) {
+        sub(/^[A-Za-z0-9_.$-]+:[[:space:]]*/, "", s)
+      }
+      if (s == "" || s ~ /^(\/\/|#|;|@)/ || s ~ /^\./) {
+        next
+      }
+
+      low = tolower(s)
+      # Check stack memory operands (aarch64: [sp...], x86_64: (%rsp) / (%rbp))
+      if (low ~ /\[sp([,\]])|\(%rsp\)|\(%rbp\)/) {
+        sp_refs++
+        # Allow ONLY callee-saved GPR prologue/epilogue save/restore:
+        # aarch64: stp/ldp/str/ldr of x19..x30 only (no x0..x18, w*, v*, q*, d*, s*)
+        if (low ~ /^(stp|ldp)[[:space:]]+(x19|x2[0-9]|x30|fp|lr),[[:space:]]*(x19|x2[0-9]|x30|fp|lr),[[:space:]]*\[sp/) {
+          next
+        }
+        if (low ~ /^(str|ldr)[[:space:]]+(x19|x2[0-9]|x30|fp|lr),[[:space:]]*\[sp/) {
+          next
+        }
+        # x86_64 callee-save mov to/from stack frame slots for rbx/rbp/r12..r15
+        if (low ~ /^movq?[[:space:]]+%(rbx|rbp|r1[2-5]),[[:space:]]*[0-9-]*\(%rsp\)/ ||
+            low ~ /^movq?[[:space:]]+[0-9-]*\(%rsp\),[[:space:]]*%(rbx|rbp|r1[2-5])/) {
+          next
+        }
+        printf "FAIL [%s -O2 -S stack-free] %s line %d: non-callee-save stack access | %s\n", cc, sym, NR, line > "/dev/stderr"
+        violations++
+      }
+    }
+    END {
+      if (!found) {
+        printf "FAIL [%s -O2 -S stack-free] symbol %s missing from assembly\n", cc, sym > "/dev/stderr"
+        exit 1
+      }
+      if (violations > 0) {
+        printf "FAIL [%s -O2 -S stack-free] %s: %d secret/spill stack access(es)\n", cc, sym, violations > "/dev/stderr"
+        exit 1
+      }
+      printf "PASS [%s -O2 -S stack-free] %s: 0 secret stack stores (%d callee-save sp ops)\n", cc, sym, sp_refs
+    }
+  ' "${asm_file}"
+}
+
+check_llvm_no_alloca() {
+  local ir_file="$1"
+  local sym="$2"
+
+  awk -v sym="${sym}" '
+    BEGIN {
+      in_fn = 0
+      found = 0
+      violations = 0
+      def_re = "^define[[:space:]].*@" sym "\\("
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!in_fn) {
+        if (line ~ def_re) {
+          in_fn = 1
+          found = 1
+        }
+        next
+      }
+      if (line ~ /^}[[:space:]]*$/) {
+        in_fn = 0
+        next
+      }
+      code = line
+      sub(/;.*$/, "", code)
+      if (code ~ /(^|[[:space:]])alloca[[:space:]]/) {
+        printf "FAIL [clang -O2 -emit-llvm stack-free] @%s line %d: forbidden alloca | %s\n", sym, NR, code > "/dev/stderr"
+        violations++
+      }
+    }
+    END {
+      if (!found) {
+        printf "FAIL [clang -O2 -emit-llvm stack-free] symbol @%s missing from LLVM IR\n", sym > "/dev/stderr"
+        exit 1
+      }
+      if (violations > 0) {
+        printf "FAIL [clang -O2 -emit-llvm stack-free] @%s: %d alloca(s)\n", sym, violations > "/dev/stderr"
+        exit 1
+      }
+      printf "PASS [clang -O2 -emit-llvm stack-free] @%s: 0 stack allocas\n", sym
+    }
+  ' "${ir_file}"
+}
+
+check_release_no_test_hooks() {
+  local cc_bin="$1"
+  local obj_out="${TMP_WORK:?}/mbcrypto_release.o"
+  if ! "${cc_bin}" -std=c11 -O2 -DSELUNE_RELEASE_BUILD -c -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${obj_out}"; then
+    printf 'FAIL [A1-11 release-build] compilation failed for %s\n' "${SOURCE_PATH}" >&2
+    return 1
+  fi
+  local leaked
+  leaked="$(nm "${obj_out}" | awk '$3 ~ /(^|_)(g_test_|mbcrypto_test_)/ { print $0 }')"
+  if [ -n "${leaked}" ]; then
+    printf 'FAIL [A1-11 release-build] test-hook symbols leaked into release object:\n%s\n' "${leaked}" >&2
+    return 1
+  fi
+  printf 'PASS [A1-11 release-build] %s: 0 g_test_*/mbcrypto_test_* symbols in release object\n' "${cc_bin}"
+
+  # Negative controls: SELUNE_RELEASE_BUILD + MBCRYPTO_TEST_HOOKS or SELUNE_VAULT_TEST_HOOKS MUST fail compilation!
+  if "${cc_bin}" -std=c11 -O2 -DSELUNE_RELEASE_BUILD -DMBCRYPTO_TEST_HOOKS -c -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${TMP_WORK:?}/neg_hooks1.o" >/dev/null 2>&1; then
+    printf 'FAIL [A1-11 neg-1] SELUNE_RELEASE_BUILD + MBCRYPTO_TEST_HOOKS unexpectedly compiled!\n' >&2
+    return 1
+  fi
+  if "${cc_bin}" -std=c11 -O2 -DSELUNE_RELEASE_BUILD -DSELUNE_VAULT_TEST_HOOKS -c -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${TMP_WORK:?}/neg_hooks2.o" >/dev/null 2>&1; then
+    printf 'FAIL [A1-11 neg-2] SELUNE_RELEASE_BUILD + SELUNE_VAULT_TEST_HOOKS unexpectedly compiled!\n' >&2
+    return 1
+  fi
+  printf 'PASS [A1-11 release-guard] %s rejects SELUNE_RELEASE_BUILD with MBCRYPTO_TEST_HOOKS or SELUNE_VAULT_TEST_HOOKS\n' "${cc_bin}"
+  return 0
+}
+
 checked_compilers=0
 checked_lanes=0
 checked_gcc=0
@@ -272,7 +437,7 @@ for cc in gcc clang; do
   checked_compilers=$((checked_compilers + 1))
 
   asm_out="${TMP_WORK:?}/mbcrypto_${cc}.s"
-  if ! "${cc}" -std=c11 -O2 -S -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${asm_out}"; then
+  if ! "${cc}" -std=c11 -O2 -DSELUNE_RELEASE_BUILD -S -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${asm_out}"; then
     printf 'FAIL [%s -O2 -S] compilation failed for %s\n' "${cc}" "${SOURCE_PATH}" >&2
     failed=1
     continue
@@ -280,6 +445,12 @@ for cc in gcc clang; do
   cc_asm_ok=1
   for sym in "${TARGET_SYMS[@]}"; do
     if ! check_asm_file "${cc}" "${asm_out}" "${sym}"; then
+      cc_asm_ok=0
+      failed=1
+    fi
+  done
+  for sym in "${STACK_FREE_SYMS[@]}"; do
+    if ! check_asm_no_secret_stack_stores "${cc}" "${asm_out}" "${sym}"; then
       cc_asm_ok=0
       failed=1
     fi
@@ -295,7 +466,7 @@ for cc in gcc clang; do
 
   if [ "${cc}" = "clang" ]; then
     ir_out="${TMP_WORK:?}/mbcrypto.ll"
-    if ! clang -std=c11 -O2 -S -emit-llvm -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${ir_out}"; then
+    if ! clang -std=c11 -O2 -DSELUNE_RELEASE_BUILD -S -emit-llvm -I "${SOURCE_DIR}" -I "${SCRIPT_DIR}" "${SOURCE_PATH}" -o "${ir_out}"; then
       printf 'FAIL [clang -O2 -emit-llvm] compilation failed for %s\n' "${SOURCE_PATH}" >&2
       failed=1
       continue
@@ -307,6 +478,16 @@ for cc in gcc clang; do
         failed=1
       fi
     done
+    for sym in "${STACK_FREE_SYMS[@]}"; do
+      if ! check_llvm_no_alloca "${ir_out}" "${sym}"; then
+        ir_ok=0
+        failed=1
+      fi
+    done
+    if ! check_release_no_test_hooks clang; then
+      ir_ok=0
+      failed=1
+    fi
     if [ "${ir_ok}" -eq 1 ]; then
       checked_lanes=$((checked_lanes + 1))
       checked_llvm_ir=1

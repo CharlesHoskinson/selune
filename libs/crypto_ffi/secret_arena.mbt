@@ -99,6 +99,9 @@ pub const MBCRYPTO_DETAIL_INVALID_CURVE : UInt = 31U
 pub const MBCRYPTO_DETAIL_ZERO_SCALAR : UInt = 32U
 
 ///|
+pub const MBCRYPTO_DETAIL_PUBKEY_MISMATCH : UInt = 37U
+
+///|
 pub const MBCRYPTO_RFC6979_MAX_RETRIES : UInt = 16U
 
 ///|
@@ -232,6 +235,20 @@ extern "c" fn ffi_ecdsa_sign_s_rfc6979_ct(
   out_s_len : Int,
   out_was_high_s : FixedArray[Int],
 ) -> UInt64 = "moonbit_mbcrypto_ecdsa_sign_s_rfc6979_ct"
+
+///|
+#borrow(msg, aux32, expected_pub_xonly32, out_sig64)
+extern "c" fn ffi_schnorr_sign_bip340_ct(
+  d_handle : UInt64,
+  msg : Bytes,
+  msg_len : Int,
+  aux32 : Bytes,
+  aux_len : Int,
+  expected_pub_xonly32 : Bytes,
+  pub_len : Int,
+  out_sig64 : FixedArray[Byte],
+  out_sig_len : Int,
+) -> UInt64 = "moonbit_mbcrypto_schnorr_sign_bip340_ct_domain"
 
 ///|
 extern "c" fn ffi_secret_arena_read_count() -> UInt64 = "moonbit_mbcrypto_secret_arena_read_count"
@@ -709,6 +726,42 @@ pub fn ScopedSecretBuffer::ecdsa_sign_s_rfc6979_p256(
   ecdsa_sign_s_rfc6979_ct_impl(
     MBCRYPTO_CURVE_P256, self, r_be32, digest32, retry_idx, normalize_low_s,
   )
+}
+
+///|
+/// Handle-only constant-time C11 BIP-340 Schnorr signing (`R1-01`):
+/// executes `P = [d]G` verification against `expected_pub_xonly32`, parity
+/// normalization, `H_aux`/`H_nonce` nonce derivation, `R = [k]G`, challenge
+/// `e`, and `s = (k + e * d') mod n` strictly inside the mlocked native C
+/// workspace with zero secret egress onto the MoonBit heap. Wipes and
+/// volatile-verifies the workspace on every exit path, quarantining on fault.
+pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(
+  self : ScopedSecretBuffer,
+  msg : Bytes,
+  aux32 : Bytes,
+  expected_pub_xonly32 : Bytes,
+) -> Bytes raise CryptoError {
+  let out_sig : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  let st = unpack_status(
+    ffi_schnorr_sign_bip340_ct(
+      self.raw,
+      msg,
+      msg.length(),
+      aux32,
+      aux32.length(),
+      expected_pub_xonly32,
+      expected_pub_xonly32.length(),
+      out_sig,
+      out_sig.length(),
+    ),
+  )
+  if st.code != MBCRYPTO_OK {
+    if st.code == MBCRYPTO_ERR_STALE_HANDLE {
+      self.live = false
+    }
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+  Bytes::from_array(out_sig)
 }
 
 ///|

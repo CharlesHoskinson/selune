@@ -206,3 +206,64 @@ test "b6_6: mbcrypto_c_source_sha256 and sf_mbcrypto_build_fingerprint verify li
   }
   assert_eq(mismatch_detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH)
 }
+
+///|
+test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault pubkey+fp derivation" {
+  // BIP-340 Vector 0: d = 3, aux = 0^32, msg = 0^32
+  let d0 = vh_test_scalar(b'\x03')
+  let msg0 = Bytes::make(32, b'\x00')
+  let aux0 = Bytes::make(32, b'\x00')
+  let want_pk0 = vh_test_hex32(
+    "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+  )
+  let want_r0 = vh_test_hex32(
+    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca8215",
+  )
+  let want_s0 = vh_test_hex32(
+    "25f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+  )
+
+  let h = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d0)
+  let (pub_comp, fp) = h.derive_pub_and_fp_ct()
+  assert_eq(pub_comp.length(), 33)
+  assert_eq(fp.length(), 32)
+  // x-coordinate of compressed SEC1 pubkey matches BIP-340 Vector 0 x-only pk
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(pub_comp[1 + i], want_pk0[i])
+  }
+
+  let sig0 = h.sign_schnorr_bip340_ct(msg0, aux0, want_pk0)
+  assert_eq(sig0.length(), 64)
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(sig0[i], want_r0[i])
+    assert_eq(sig0[32 + i], want_s0[i])
+  }
+
+  // Mismatched expected_pub_xonly32 fails closed with MBCRYPTO_DETAIL_PUBKEY_MISMATCH
+  let bad_pk = Bytes::make(32, b'\x11')
+  let bad_detail = try {
+    let _ = h.sign_schnorr_bip340_ct(msg0, aux0, bad_pk)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => {
+      assert_eq(code, @agentic_crypto_ffi.MBCRYPTO_ERR_INTERNAL)
+      detail
+    }
+  }
+  assert_eq(bad_detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_PUBKEY_MISMATCH)
+  h.wipe_and_free()
+
+  // P-256 in-vault derive_pub_and_fp_ct
+  let hp = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(vh_test_scalar(b'\x11'))
+  let (p2_pub, p2_fp) = hp.derive_pub_and_fp_ct()
+  assert_eq(p2_pub.length(), 33)
+  assert_true(p2_pub[0] == b'\x02' || p2_pub[0] == b'\x03')
+  assert_eq(p2_fp.length(), 32)
+  hp.wipe_and_free()
+  assert_eq(
+    @agentic_crypto_ffi.secret_arena_domain_active_count(
+      @agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    ),
+    0U,
+  )
+}

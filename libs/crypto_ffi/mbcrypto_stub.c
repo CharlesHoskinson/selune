@@ -4,6 +4,9 @@
  */
 
 #include <moonbit.h>
+#ifndef SELUNE_RELEASE_BUILD
+#define SELUNE_RELEASE_BUILD 1
+#endif
 #define MBCRYPTO_ENABLE_SFJ_CT 1
 #include "csrc/mbcrypto.c"
 
@@ -301,6 +304,58 @@ uint64_t moonbit_mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
         curve_id, token, expected_generation, digest32, digest_len,
         retry_idx, normalize_low_s, out_r_be32, out_r_len,
         out_s_be32, out_s_len, out_was_high_s);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_sign_schnorr_bip340_ct(
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *msg,
+    int32_t msg_len,
+    const uint8_t *aux32,
+    int32_t aux_len,
+    const uint8_t *expected_pub_xonly32,
+    int32_t pub_len,
+    uint8_t *out_sig64,
+    int32_t out_sig_len)
+{
+    return mbcrypto_mbt_vault_handle_sign_schnorr_bip340_ct(
+        token, expected_generation, msg, msg_len,
+        aux32, aux_len, expected_pub_xonly32, pub_len,
+        out_sig64, out_sig_len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_schnorr_sign_bip340_ct_domain(
+    uint64_t d_handle,
+    const uint8_t *msg,
+    int32_t msg_len,
+    const uint8_t *aux32,
+    int32_t aux_len,
+    const uint8_t *expected_pub_xonly32,
+    int32_t pub_len,
+    uint8_t *out_sig64,
+    int32_t out_sig_len)
+{
+    return mbcrypto_mbt_schnorr_sign_bip340_ct_domain(
+        MBCRYPTO_DOMAIN_GENERAL, d_handle, msg, msg_len,
+        aux32, aux_len, expected_pub_xonly32, pub_len,
+        out_sig64, out_sig_len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_derive_pub_and_fp_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint8_t *out_pub_sec1_33,
+    int32_t out_pub_len,
+    uint8_t *out_fp32,
+    int32_t out_fp_len)
+{
+    return mbcrypto_mbt_vault_handle_derive_pub_and_fp_ct(
+        curve_id, token, expected_generation,
+        out_pub_sec1_33, out_pub_len, out_fp32, out_fp_len);
 }
 
 MOONBIT_FFI_EXPORT
