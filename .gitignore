@@ -50,6 +50,8 @@ docs/smt-solvers-study/raw/
 # Internal workflow briefs, local playtest scratch, and private reference notes
 SHARD-COMMON.md
 audit/
+!docs/silverfire-manual/audit/
+!docs/silverfire-manual/audit/**
 docs/WIKI-LLM-BRIEF.md
 games/selunecraft/*BRIEF.md
 games/selunecraft/playtest/
