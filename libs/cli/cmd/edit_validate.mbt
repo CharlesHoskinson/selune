@@ -2426,7 +2426,82 @@ fn collect_mars_files(root : String) -> Map[String, String] {
 }
 
 ///|
+/// MARS 1.0 opens a normative block as `<kind> <Name> ["title"]:` at column 0
+/// and closes it with `end`, e.g. `requirement InstA1Ecdlp:`.
+fn is_mars1_block_opener(raw_ln : String) -> Bool {
+  let ln = raw_ln.trim().to_owned()
+  if raw_ln.has_prefix(" ") || raw_ln.has_prefix("\t") || !ln.has_suffix(":") {
+    return false
+  }
+  ln.has_prefix("requirement ") ||
+  ln.has_prefix("statement ") ||
+  ln.has_prefix("assumption ") ||
+  ln.has_prefix("policy ")
+}
+
+///|
+/// Rank of a MARS 1.0 `priority` value. Anything other than `MAY` or `SHOULD`
+/// ranks as `MUST`, which is also the checker default when the field is absent.
+fn mars_priority_rank(p : String) -> Int {
+  match p {
+    "MAY" => 1
+    "SHOULD" => 2
+    _ => 3
+  }
+}
+
+///|
+fn mars_priority_name(rank : Int) -> String {
+  match rank {
+    1 => "MAY"
+    2 => "SHOULD"
+    _ => "MUST"
+  }
+}
+
+///|
+/// Map each MARS 1.0 `requirement` to the weakest `priority` declared in its block.
+fn mars_requirement_priorities(src : String) -> Map[String, Int] {
+  let out : Map[String, Int] = Map([])
+  let mut cur = ""
+  for raw_ln in split_lines(src) {
+    let ln = raw_ln.trim().to_owned()
+    let toks : Array[String] = []
+    for p in split_char(ln, ' ') {
+      let t = p.trim().to_owned()
+      if !t.is_empty() {
+        toks.push(t)
+      }
+    }
+    if toks.length() < 2 {
+      continue
+    }
+    if is_mars1_block_opener(raw_ln) {
+      if toks[0] == "requirement" {
+        let id_raw = toks[1]
+        cur = if id_raw.has_suffix(":") {
+          substr(id_raw, 0, id_raw.length() - 1)
+        } else {
+          id_raw
+        }
+        out[cur] = 3
+      } else {
+        cur = ""
+      }
+    } else if cur != "" && toks[0] == "priority" {
+      let rank = mars_priority_rank(toks[1])
+      if rank < out.get(cur).unwrap_or(3) {
+        out[cur] = rank
+      }
+    }
+  }
+  out
+}
+
+///|
 /// Parse obligation IDs and protected status/verdict lines from a `.mars` ledger.
+/// Recognises the legacy `obligation`/`row`/`theorem` openers and the MARS 1.0
+/// `requirement`/`statement`/`assumption`/`policy` blocks.
 fn inspect_mars_ledger(src : String) -> (Array[String], Array[String], Int) {
   let obs : Array[String] = []
   let status_lines : Array[String] = []
@@ -2444,7 +2519,10 @@ fn inspect_mars_ledger(src : String) -> (Array[String], Array[String], Int) {
       }
     }
     if toks.length() >= 2 &&
-      (toks[0] == "obligation" || toks[0] == "row" || toks[0] == "theorem") {
+      (toks[0] == "obligation" ||
+      toks[0] == "row" ||
+      toks[0] == "theorem" ||
+      is_mars1_block_opener(raw_ln)) {
       let id_raw = toks[1]
       let id_clean = if id_raw.has_suffix("{") || id_raw.has_suffix(":") {
         substr(id_raw, 0, id_raw.length() - 1)
@@ -2531,6 +2609,28 @@ fn check_mars_ledger_integrity(
               ),
             ]),
           )
+        }
+        let b_pri = mars_requirement_priorities(btxt)
+        let c_pri = mars_requirement_priorities(ctxt)
+        for ob_id in b_obs {
+          match (b_pri.get(ob_id), c_pri.get(ob_id)) {
+            (Some(bp), Some(cp)) =>
+              if cp < bp {
+                findings.push(
+                  jobj([
+                    ("rule", jstr("mars_spec_weakened")),
+                    ("file", jstr(rel)),
+                    (
+                      "detail",
+                      jstr(
+                        "MARS requirement \{ob_id} priority downgraded from \{mars_priority_name(bp)} to \{mars_priority_name(cp)}",
+                      ),
+                    ),
+                  ]),
+                )
+              }
+            _ => ()
+          }
         }
         if c_clauses < b_clauses {
           findings.push(
