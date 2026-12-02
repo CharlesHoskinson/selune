@@ -3,7 +3,7 @@ title: Selune Knowledge Base Overview
 type: overview
 tags: selune, overview, index, architecture, verification, llm-wiki
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; docs/MARS.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md; docs/ECDSA-MODELING-WORKFLOW.md; openspec/changes/selune-ecdsa/category-diagrams-spec.md; openspec/changes/selune-v030/verification/multicore/obligations.mars; docs/CARDANO-CONWAY-WORKFLOW.md; docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md; skills/halmos/SKILL.md; skills/warden/SKILL.md; docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md; docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md; skills/crypto-assurance/SKILL.md; docs/CARDANO-LEDGER-V040-REQUIREMENTS.md
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 ---
 
 ## What Selune Is
@@ -44,5 +44,5 @@ This `llm-wiki/` directory is Selune's compiled, deterministic, optional knowled
 
 ## Syntheses and Primary Sources
 
-- Status and governance: [[WorkstreamStatus]], [[OpenOwnerQuestions]], [[WikiLlmBestPractices]].
+- Status and governance: [[WorkstreamStatus]], [[OpenOwnerQuestions]], [[WikiLlmBestPractices]], [[v031-readme-and-silverfire-page-plan]].
 - Ingested sources (24 source pages): [[contracts]], [[toolchain-lock]], [[toolchain-facts]], [[architecture-infrastructure]], [[mars-guide]], [[devex-onboarding]], [[design-system]], [[mars-next-summary]], [[mars-1-0-spec]], [[selunecraft-playtest-report]], [[third-party-notices]], [[wiki-llm-workflow]], [[selune-v030-spec]], [[ecdsa-modeling-workflow]], [[silverfire-category-diagrams]], [[silverfire-multicore-obligations]], [[cardano-conway-workflow]], [[bounded-audit-protocol]], [[halmos-skill]], [[selune-warden-skill]], [[closing-implementation-gap]], [[crypto-audit-checklist]], [[crypto-assurance-skill]], and [[cardano-v040-requirements]].

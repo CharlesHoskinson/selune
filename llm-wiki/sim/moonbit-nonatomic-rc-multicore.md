@@ -20,3 +20,4 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@d869059de633ba3063134bcdd736020c918fba8967dcc696f27270ed665685da
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@ee06dd2f46e3ec5f63722490c873df20dc100d31e6d06a9443731682b71b40a3
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@042a68a37e829caed3c086087a52c5e1b80a271a0511a6a206c8b9d14f93a839
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@ea0e6169d4e6160b964f17df3de0e666f77803ed85a3f1682a73d1f1eed6ce94

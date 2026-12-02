@@ -82,9 +82,12 @@
   border-top: 3px solid var(--selune-silverfire);
 }
 
-.sf-usp-card h2 {
+.sf-usp-card h2,
+.sf-usp-card h3 {
   margin: 0 0 0.6rem;
   font-size: 1.1rem;
+  font-family: var(--selune-font-display);
+  color: var(--selune-text-primary);
 }
 
 .sf-usp-card p {
@@ -233,6 +236,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+}
+
+.sf-usp + .sf-bones,
+.sf-badges + .sf-bones {
+  margin-top: 1.25rem;
 }
 
 .sf-bone {

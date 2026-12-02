@@ -15,3 +15,4 @@ Measured in openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json; fixed 
 - observed: 2026-11-30T23:35 | met | secp256k1_verify_median_us=94.17 | Native secp256k1_verify measured 94.17 us (wasm-gc 89.32 us vs OpenSSL 157.48 us), secp256k1_sign_ct 155.80 us, p256_verify 160.67 us, sha256_32b 0.11 us, and N=20,000 dudect CT Admitted (max |t|=3.525 < 4.5, 0 udiv/sdiv) | written_at=2026-12-01T06:44 | backfilled=true | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-11-30-v030-milestones.txt
 - window: 24h
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@a0d41064c44c85c2cf1278686d450ef4621132d50c9ad2f89e6dbce728fd3dbc
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@53e22c0b70050cab07ec3075b79e1eb55e163c8356a160b92d991bce47b72ea9

@@ -19,3 +19,4 @@ Refreshed Round-2 receipts pinned in llm-wiki/sim/observations/2026-12-01-r2-har
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@b1c1f6ebf145c539dd97ac54af0e4936818efc516ea03f74feca9fd648b09e46
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@7ada65950c19238d54751dc6add53c60b454cedc5a3390616dfa30a7c619778e
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@da13a357ca1b3cade8dfb6a2a4506dd306b758e9ea0f4e49e737fa36b27900cf
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json@b2c7e99b659df9b12841cc8993fd19250eb27baf92b598115a1dc12ac76696fd

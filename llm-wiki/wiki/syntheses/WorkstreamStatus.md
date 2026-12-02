@@ -3,7 +3,7 @@ title: Selune Workstream Status
 type: synthesis
 tags: status, audit, verification, roadmap, remediation
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md; docs/ECDSA-MODELING-WORKFLOW.md; openspec/changes/selune-ecdsa/category-diagrams-spec.md; openspec/changes/selune-v030/verification/multicore/obligations.mars; docs/CARDANO-CONWAY-WORKFLOW.md; docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md; skills/halmos/SKILL.md; skills/warden/SKILL.md; docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md; docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md; skills/crypto-assurance/SKILL.md; docs/CARDANO-LEDGER-V040-REQUIREMENTS.md
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 ---
 
 ## Current Snapshot
@@ -40,5 +40,5 @@ Selune has completed all pre-release engineering, formal verification, interacti
 
 ## Related Pages
 
-- Open decisions: [[OpenOwnerQuestions]].
+- Open decisions and release planning: [[OpenOwnerQuestions]], [[v031-readme-and-silverfire-page-plan]].
 - Project hub: [[overview]], [[SelunePlatform]], [[SeluneWarden]], [[FormalVerificationBridge]], [[CryptoAssuranceChecklist]], [[SilverfireCrypto]], [[SilverfireMulticore]], [[CardanoConwayLedger]], [[SkillsAndAuditGovernance]], [[WikiLlmBestPractices]].

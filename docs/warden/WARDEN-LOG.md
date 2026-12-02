@@ -3629,3 +3629,157 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 
 - **State:** `HEAD=9e25bf3`, `dirty=63`, `WT=1`, `gate_pass=false` (`0C/1H/5M`, ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`). MARS pins `557/558` (up from `545/558`).
 - **Open Escalation (`[HIGH] WD-MARS-002`):** `openspec/changes/selune-wasm-signing/obligations.mars:1038` missed re-pin for `libs/crypto_wasm_signer/dist/compile_fail_receipt.json` (`expected=1ad04f51035d`, `actual=5e17cd86a1a4`); also `4x [MEDIUM] WD-MBTI-001` (`libs/{warden,crypto_field,silverfire_ct,silverfire_cat}`) need `moon info` + `[MEDIUM] WD-HOST-TMP` (`/tmp 1135 MiB`). Reinforces `IMP-06` (second single-receipt pin miss tonight). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T05:44:51Z — Tick 182 (Overnight Checkpoint `366efc5`)
+
+- **State:** `HEAD=366efc5` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=0` (pre-log), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`558/558` MARS**, `36/36` CAG, `31/31` receipts, `3/3` mirrors; `WD-MARS-002` and `4x WD-MBTI-001` cleared; ALL zero-tolerance `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1138 MiB`). Active phase: Cell 11 Jasmin docs ingestion (`docs/jasmin-crypto/`), Cell 14 `llm-wiki/` seeding, Round-2 SF-01 verification audit. Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.3 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T05:53:25Z — Tick 183 (Overnight Delta)
+
+- **State:** `HEAD=366efc5`, `dirty=6` (`WARDEN-LOG.md` + 5 Cell 14 `llm-wiki/wiki/*` files), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`558/558` MARS**, `36/36` CAG, `31/31` receipts, `3/3` mirrors; ALL zero-tolerance `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1138 MiB`). Milestones: Round-2 SF-01 verification audit returned `ACCEPT` on `366efc5`; Cell 14 `llm-wiki/` seed landed lint-clean; Cells 11-13 active on Jasmin docs/KG/install/profile. Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.6 GiB`, `/mnt/ai-scratch 38%`).
+
+## 2026-12-02T06:03:20Z — Tick 184 (Overnight Delta)
+
+- **State:** `HEAD=366efc5`, `dirty=7` (+`docs/jasmin-crypto/` at `23:00:12`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`558/558` MARS**, `36/36` CAG, `31/31` receipts, `3/3` mirrors; ALL zero-tolerance `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Cell 11 `docs/jasmin-crypto/` passed hygiene/zero-Python/attribution checks; Hillclimb cells R1/R2/R8 active (no repo drift yet). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T06:13:44Z — Tick 185 (Overnight Delta)
+
+- **State:** `HEAD=366efc5`, `dirty=7` (updated `llm-wiki/wiki/{log.md,syntheses/v031-readme-and-silverfire-page-plan.md}` at `23:05`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`558/558` MARS**, `36/36` CAG, `31/31` receipts, `3/3` mirrors; ALL zero-tolerance `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Dual-seat Jasmin architecture drafting + Hillclimb R1/R2/R8 active (0 stalls). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T06:23:24Z — Tick 186 (Overnight Delta — Hillclimb Active)
+
+- **State:** `HEAD=366efc5`, `dirty=23` (Hillclimb R1/R2/R8 actively editing `libs/crypto_{field,ffi,codec,custody}`), `WT=1`, `gate_pass=false` (`0C/3H/3M`, ALL transient mid-edit; ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MARS-001/003=0`).
+- **Sync Heads-Up:** `542/558` MARS (`WD-MARS-002`: `selune-ecdsa` 15/126, `multicore` 1/26), **`WD-DRIFT-001`** on `libs/crypto_field/fe9.mbt` (`actual=7e7b1e2bb0dd != pinned=9181bdc7e37b`, mirror `proofs/crypto/mont_fe9_kernels.mbt` / `release-manifest.json`, `2/3` parity — remember to sync proof mirror + `moon prove` + manifest after Hillclimb), `2x WD-MBTI-001` (`crypto_field`, `crypto_custody`), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.1 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T06:33:32Z — Tick 187 (Overnight Delta — New `WD-MARS-003` Catch)
+
+- **State:** `HEAD=366efc5`, `dirty=33` (Hillclimb R1-R4/R8 + Jasmin spec active), `WT=1`, `gate_pass=false` (`0C/4H/4M`; ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MARS-001=0`).
+- **NEW Escalation (`[HIGH] WD-MARS-003`):** Newly staged `openspec/changes/selune-jasmin-silverfire/obligations.mars` has `requirements=35, witnesses=0, drop=0` — add explicit `witness` and `drop` non-vacuity/negative-control obligations before commit. Transient Hillclimb drift: `539/558` MARS (`ecdsa` 18/126, `multicore` 1/26), `WD-DRIFT-001` (`libs/crypto_field/fe9.mbt` `2/3` mirror parity), `3x WD-MBTI-001` (`crypto_field`/`crypto_custody`/`crypto_curve`), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.1 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T06:43:26Z — Tick 188 (Overnight Delta)
+
+- **State:** `HEAD=366efc5`, `dirty=35` (+`libs/crypto_jasmin/` clean of hygiene/Python/attribution; R2/R3/R4 active; R4 running `cbmc --bitwuzla` on `libs/crypto_jasmin/csrc/cbmc_harness_p256_field.c`), `WT=1`, `gate_pass=false` (`0C/4H/4M`; ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MARS-001=0`).
+- **Open/Transient:** `[HIGH] WD-MARS-003` still open on `openspec/changes/selune-jasmin-silverfire/obligations.mars` (`witnesses=0, drop=0`); transient Hillclimb drift: `537/558` MARS (`ecdsa` 20/126, `multicore` 1/26), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MBTI-001` (`crypto_{field,curve,custody}`), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`).
+- **Backlog Delta (`IMP-13` — Memory-Capped CBMC/Bitwuzla Solver Wrapper):** Provide a `bin/selune` helper wrapping `cbmc --bitwuzla` / SMT solver invocations in `systemd-run --user --scope -p MemoryMax=16G -p MemorySwapMax=2G` so worst-case bit-blasting queries cannot exhaust unified RAM/GPU memory. Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.6 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T06:53:33Z — Tick 189 (Overnight Delta — Wave H1 `80fd752`)
+
+- **State:** `HEAD=80fd752` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=7` (`llm-wiki/`, `libs/crypto_jasmin/`, `WARDEN-LOG.md`), `WT=1`, `gate_pass=false` (`0C/4H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Closure List (carried across H1 -> H2 sync):** `WD-MARS-003` (`selune-jasmin-silverfire/obligations.mars`, `witnesses=0, drop=0`), `WD-DRIFT-001` (`libs/crypto_field/fe9.mbt` `2/3` mirrors -> sync `proofs/crypto/mont_fe9_kernels.mbt` + `release-manifest.json`), `2x WD-MARS-002` (`537/558` pins: `selune-ecdsa` 20/126, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.4 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:04:33Z — Tick 190 (Overnight Delta — Wave H2 Active)
+
+- **State:** `HEAD=80fd752`, `dirty=8` (+`libs/crypto_wasm_signer/blinding.mbt` at `00:04:10`; R4 landed 14/14 Jasmin DOIT/SCT/safety + 1,936/1,936 CBMC; R3/R6/R7 active), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire`, `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`531/558` MARS: `ecdsa` 20/126, `wasm-signing` 6/133 transient, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:13:32Z — Tick 191 (Overnight Delta — Wave H2 R5/R6/R7)
+
+- **State:** `HEAD=80fd752`, `dirty=20` (R3/R4 landed cleanly; R7 actively editing `bindings/wasm-signer/src/{signing_worker,signing_core,wasm_loader,types}.mjs` at `00:13`; `llm-wiki/` updated `00:11`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire`, `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`519/558`: `ecdsa` 20/126, `wasm-signing` 18/133 transient R3/R7, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:23:42Z — Tick 192 (Overnight Delta — R7 Landed)
+
+- **State:** `HEAD=80fd752`, `dirty=26` (R7 landed `bindings/wasm-signer/{src,server,test,dist}` + refreshed E2E/timing receipts at `00:16`, `llm-wiki/` updated `00:20`; R5/R6 & BrowserStack 6-device rerun active), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire`, `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`508/558`: `ecdsa` 20/126, `wasm-signing` 29/133 R3/R7, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.1 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:33:33Z — Tick 193 (Overnight Heartbeat)
+
+- **State:** `HEAD=80fd752`, `dirty=26` (steady vs Tick 192; BrowserStack Post-R7 matrix running `run_matrix_r7.mjs`, R5/R6 active), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:43:35Z — Tick 194 (Overnight Delta — BrowserStack Post-R7 Receipts Landed)
+
+- **State:** `HEAD=80fd752`, `dirty=27` (+`openspec/changes/selune-wasm-signing/receipts/` at `00:37:43` from BrowserStack Post-R7 rerun, zero hygiene/attribution/Python/MBTI defects; R5/R6 active), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.0 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T07:53:33Z — Tick 195 (Overnight Delta — R7 Committed `c497828`)
+
+- **State:** `HEAD=c497828` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=7` (`libs/crypto_jasmin/` active at `00:53:09`, `llm-wiki/` updated `00:45`; `jasmin-checksafety --arch=x86-64` running `02:09` on `jazz/x86_64/secp256k1_point_ct.jazz`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire` `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`508/558` MARS: `ecdsa` 20/126, `wasm-signing` 29/133, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:03:36Z — Tick 196 (Overnight Heartbeat)
+
+- **State:** `HEAD=c497828`, `dirty=7` (steady vs Tick 195; `jasmin-checksafety` exited cleanly, R5/R6 finalizing in `libs/crypto_jasmin/`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:13:29Z — Tick 197 (Overnight Delta — Jasmin R5/R6 Compiling)
+
+- **State:** `HEAD=c497828`, `dirty=7` (R5/R6 actively compiling inside `libs/crypto_jasmin/`: `p256_point_ct.s`, `sf_precomp_p256.h`, `p256_point_pub.jazz`, `secp256k1_point_pub.{jazz,s}` through `01:13:23`, zero stalls), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:24:05Z — Tick 198 (Overnight Delta — Jasmin R5/R6 Finalizing)
+
+- **State:** `HEAD=c497828`, `dirty=7` (R5/R6 actively regenerating `libs/crypto_jasmin/gen/x86_64/{p256_point_ct.s,p256_point_pub.s,secp256k1_point_pub.s}` through `01:23:58`, zero stalls), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.6 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:33:26Z — Tick 199 (Overnight Heartbeat — Jasmin R5/R6 Active)
+
+- **State:** `HEAD=c497828`, `dirty=7` (R5/R6 freshly compiled `secp256k1_point_pub.s` `01:33:04` & `p256_point_pub.s` `01:33:23`, zero stalls), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:43:32Z — Tick 200 (Overnight Delta — Jasmin R5/R6 C & CBMC Harnesses)
+
+- **State:** `HEAD=c497828`, `dirty=7` (R5/R6 advanced to `secp256k1_point_{ct,pub}.s`, `test_p256_point.c`, and `cbmc_harness_p256_point.c` at `01:43:31`, zero stalls), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T08:54:00Z — Tick 201 (Overnight Delta — R6 Landed, R5 Running CBMC)
+
+- **State:** `HEAD=c497828`, `dirty=7` (R6 landed cleanly beating OpenSSL 3.6.5 on both hosts; R5 running `cbmc --bitwuzla` on `libs/crypto_jasmin/csrc/cbmc_harness_k1_point.c`, `00:10`, zero stalls), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:03:34Z — Tick 202 (Overnight Delta — R3-R6 Committed `685755b`)
+
+- **State:** `HEAD=685755b` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=6` (`llm-wiki/` + `WARDEN-LOG.md`; Wave H3-Wire ramping up on `libs/crypto_jasmin/` -> `libs/crypto_{curve,ffi}/`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:13:25Z — Tick 203 (Overnight Heartbeat)
+
+- **State:** `HEAD=685755b`, `dirty=6` (steady vs Tick 202; Wave H3-Wire not yet touching local repo files), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `508/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:23:31Z — Tick 204 (Overnight Delta — Wave H3-Wire Active)
+
+- **State:** `HEAD=685755b`, `dirty=39` (Wave H3-Wire actively writing `libs/crypto_ffi/{moon.pkg,mbcrypto_stub.c,sfj_ct_*,csrc/mbcrypto.{c,h}}` at `02:23:29`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire` `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`499/558` MARS: `ecdsa` 29/126 transient H3-Wire, `wasm-signing` 29/133, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:33:40Z — Tick 205 (Overnight Delta — Wave H3-Wire Integration)
+
+- **State:** `HEAD=685755b`, `dirty=59` (Wave H3-Wire wired through `libs/crypto_ecdsa/{sign,verify,vault_native,ecdsa_vault_stub.c}` and `examples/oracles/ecdsa/bench/mbt/native_runner/*` at `02:33:13`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **Pre-Freeze Queue:** `WD-MARS-003` (`selune-jasmin-silverfire` `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`486/558` MARS: `ecdsa` 40/126, `wasm-signing` 31/133, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:43:30Z — Tick 206 (Overnight Delta — Wave H3-Wire Dual-Host Gates)
+
+- **State:** `HEAD=685755b`, `dirty=61` (+`libs/crypto_jasmin/{Makefile,gen/JASMIN-MANIFEST.json}` `02:38`, `libs/crypto_ecdsa/ecdsa_sfj_ct_{k1,p256}_asm.S` `02:41:41`), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`; same pre-freeze queue: `WD-MARS-003` `selune-jasmin-silverfire`, `WD-DRIFT-001` `fe9.mbt` `2/3` mirrors, `3x WD-MARS-002` `486/558` MARS, `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T09:53:38Z — Tick 207 (Overnight Delta — Wave H3-Wire Committed `b4461e1`)
+
+- **State:** `HEAD=b4461e1` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=6` (`llm-wiki/` + `WARDEN-LOG.md`; Hillclimb R9 & Wave H4-Proofs starting), `WT=1`, `gate_pass=false` (`0C/5H/1M`; ALL zero-tolerance + `WD-MBTI-001` `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-MARS-001=0`).
+- **H4-Proofs Closure Target:** `WD-MARS-003` (`selune-jasmin-silverfire` `witnesses=0, drop=0`), `WD-DRIFT-001` (`fe9.mbt` `2/3` mirrors), `3x WD-MARS-002` (`486/558` MARS: `ecdsa` 40/126, `wasm-signing` 31/133, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:03:31Z — Tick 208 (Overnight Delta — `WD-DRIFT-001` Cleared `3/3`)
+
+- **State:** `HEAD=b4461e1`, `dirty=14` (Wave H4-Proofs synced `proofs/crypto/mont_fe9_kernels.mbt` -> **`WD-DRIFT-001` CLEARED `3/3`** & added `spec/JasminSilverfireProofAudit.lean`; R9 wiring `sf_schnorr_batch_pub.c` + `libs/crypto_curve/sfj_pub_stub.c` at `03:02:59`), `WT=1`, `gate_pass=false` (`0C/4H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `0`).
+- **Remaining H4 Queue:** `WD-MARS-003` (`selune-jasmin-silverfire` `witnesses=0, drop=0`), `3x WD-MARS-002` (`486/558` MARS: `ecdsa` 40/126, `wasm-signing` 31/133, `multicore` 1/26), `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:13:33Z — Tick 209 (Overnight Delta — `WD-MARS-003` Cleared, `604` Total MARS Pins)
+
+- **State:** `HEAD=b4461e1`, `dirty=27` (Wave H4-Proofs closed **`WD-MARS-003`** on `openspec/changes/selune-jasmin-silverfire/obligations.mars` adding +46 verified pins -> **`604` total pins** across 14 ledgers, `532/604` verified; R9 updated `libs/silverfire_mt/` & `libs/crypto_curve/` cleanly), `WT=1`, `gate_pass=false` (`0C/3H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` + `WD-MARS-003` `0`).
+- **Remaining Before `gate_pass=true`:** `3x WD-MARS-002` re-pin pass (`ecdsa` 40/126, `wasm-signing` 31/133, `multicore` 1/26 -> target `604/604`); `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 66.4 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:23:27Z — Tick 210 (Overnight Delta — Wave H4-Proofs Committed `e602045`)
+
+- **State:** `HEAD=e602045` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=25` (R9 finalizing `libs/silverfire_mt/`, `libs/crypto_curve/sfj_pub_*`, `sf_schnorr_batch_pub.c` at `03:21:58`), `WT=1`, `gate_pass=false` (`0C/3H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `3/3` + `WD-MARS-003` `0`).
+- **Remaining Before `gate_pass=true`:** `3x WD-MARS-002` (`532/604` MARS: `ecdsa` 40/126, `wasm-signing` 31/133, `multicore` 1/26 -> `604/604`); `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:33:30Z — Tick 211 (Overnight Delta — R9 Dual-Host Scaling Receipts Landed)
+
+- **State:** `HEAD=e602045`, `dirty=27` (R9 landed `openspec/changes/selune-ecdsa/receipts/silverfire-mt-{muninn,huginn}-scaling.json` at `03:32`, `31/31` valid JSON receipts), `WT=1`, `gate_pass=false` (`0C/3H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `3/3` + `WD-MARS-003` `0`).
+- **Remaining Before `gate_pass=true`:** `3x WD-MARS-002` (`524/604` MARS: `ecdsa` 44/126, `wasm-signing` 31/133, `multicore` 5/26 -> `604/604`); `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:43:27Z — Tick 212 (Overnight Delta — R9 Committed `8ab7537`, R10 Running on `huginn`)
+
+- **State:** `HEAD=8ab7537` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=7`, `WT=1`, `gate_pass=false` (`0C/3H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `3/3` + `WD-MARS-003` `0`; R10 actively running `run_bench.sh` on `huginn`, `00:40`, muninn `CT_BUSY=0`).
+- **Remaining Before `gate_pass=true`:** `3x WD-MARS-002` (`523/604` MARS: `ecdsa` 45/126, `wasm-signing` 31/133, `multicore` 5/26 -> `604/604` post-R10 receipts); `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.5 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T10:53:31Z — Tick 213 (Overnight Delta — R10 Dual-Host Bench + CT Receipts Landed)
+
+- **State:** `HEAD=8ab7537`, `dirty=11` (R10 landed `ecdsa-benchmarks{,-huginn}.json` `03:41–45`, `libs/silverfire_ct/objdump_audit.mbt` `03:49`, and `ecdsa-native-ct{,-huginn}-receipt.json` `03:50`; `31/31` valid JSON receipts, `CT_BUSY=0`), `WT=1`, `gate_pass=false` (`0C/3H/1M`; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `3/3` + `WD-MARS-003` `0`).
+- **Remaining Before `gate_pass=true`:** `3x WD-MARS-002` (`520/604` MARS: `ecdsa` 48/126, `wasm-signing` 31/133, `multicore` 5/26 -> re-pin to `604/604`); `[MEDIUM] WD-HOST-TMP` (`/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.6 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:03:39Z — Tick 214 (Overnight Milestone — ALL GATES GREEN `604/604`)
+
+- **State:** `HEAD=8ab7537`, `dirty=26` (R10 refreshed `formal-bridge-impl-receipt.json`, `proofs-crypto.{default,machine-int}.{policy,proof-receipt}.json`, and re-pinned all MARS ledgers `03:57–04:01`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS** across 14 ledgers, `36/36` CAG, `31/31` valid JSON receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-DRIFT-001=0`, `WD-MARS-001/002/003=0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:13:34Z — Tick 215 (Overnight Checkpoint — R10 Committed `7dc3119`, ALL GATES GREEN)
+
+- **State:** `HEAD=7dc3119` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=12` (`llm-wiki/SIM.md`, `llm-wiki/sim/*`, `llm-wiki/wiki/*`, `WARDEN-LOG.md`; Docs Cell active on `README.md` & `site/silverfire/`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS**, `36/36` CAG, `31/31` receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).

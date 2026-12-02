@@ -21,3 +21,4 @@ Disclosed in docs/ECDSA-MODELING-WORKFLOW.md and openspec/changes/selune-ecdsa/r
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@0ed03c96c585560d5b65f503bad7f976893e566ab8e60bdb046df5b54c3d349f
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@6534701862eac0696746ed210ab2dc0125719369d1688de7185d8a93d931d739
+- evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@4f14caa22cceb68db7785c943a6a331707641ae96de5a3fa4591934c402e6a99
