@@ -233,7 +233,7 @@ fn run_sign_batch(
       out_sb.write_string(bytes_to_hex(signed.der_bytes()))
       out_sb.write_char('\n')
     }
-    signer.close()
+    signer.close().unwrap()
     cleanup_dir_recursive(bdir)
     idx = end
     batch_num = batch_num + 1

@@ -18,7 +18,7 @@ pub const DEFAULT_MIN_SAMPLES_PER_CLASS : Int64 = 100
 
 pub const MIN_WELCH_SAMPLES_PER_CLASS : Int64 = 2
 
-pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, @agentic_crypto_core.ConstantTimeTuple, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy) -> CtSuiteReport
+pub fn build_ct_receipt(CtBatchConfig, CtHardwareMetadata, CtAuditMetadata, @agentic_crypto_core.ConstantTimeTuple, CtMeasurementReport, CtMeasurementReport, Array[CtMeasurementReport], policy? : @agentic_crypto_core.ConstantTimeGatePolicy, profile? : CtReceiptProfile?, required_symbol_families? : Array[(String, Array[String])]) -> CtSuiteReport
 
 pub fn build_interleaved_schedule(Int32, UInt64) -> FixedArray[Byte]
 
@@ -36,9 +36,13 @@ pub fn default_ct_symbol_substrings() -> Array[String]
 
 pub fn default_no_zero_bit_branch_substrings() -> Array[String]
 
+pub fn default_non_ct_excluded_exact_symbols() -> Array[String]
+
 pub fn default_non_ct_excluded_substrings() -> Array[String]
 
 pub fn default_required_ecdsa_symbol_families() -> Array[(String, Array[String])]
+
+pub fn default_required_safegcd30_symbol_families() -> Array[(String, Array[String])]
 
 pub fn default_required_shipped_signer_symbol_families() -> Array[(String, Array[String])]
 
@@ -48,11 +52,21 @@ pub fn evaluate_measurement_outcome(CtWorkloadRole, WelchTResult, CtBatchConfig,
 
 pub fn evaluate_measurement_passed(CtWorkloadRole, WelchTResult, CtBatchConfig, Int64, timer_step_ticks? : UInt64, min_per_class? : Int64) -> Bool
 
+pub fn extract_canonical_symbol_name(String) -> String
+
 pub fn format_milli_i64(Int64) -> String
+
+pub fn infer_ct_receipt_profile(String) -> CtReceiptProfile
 
 pub fn is_target_ct_supported(@agentic_crypto_types.TargetArch) -> Bool
 
-pub fn parse_objdump_disassembly(String, String, String, symbol_substrings? : Array[String], excluded_substrings? : Array[String], strict_branchless_substrings? : Array[String], no_zero_bit_branch_substrings? : Array[String], tool_name? : String) -> ObjdumpScanResult
+pub fn matches_exact_symbol_name(String, Array[String]) -> Bool
+
+pub fn parse_objdump_disassembly(String, String, String, symbol_substrings? : Array[String], excluded_substrings? : Array[String], strict_branchless_substrings? : Array[String], no_zero_bit_branch_substrings? : Array[String], tool_name? : String, excluded_exact_symbols? : Array[String]) -> ObjdumpScanResult
+
+pub fn required_symbol_families_for_profile(CtReceiptProfile) -> Array[(String, Array[String])]
+
+pub fn strip_compiler_clone_suffix(String) -> String
 
 pub fn suite_report_to_json(CtSuiteReport) -> String
 
@@ -62,15 +76,31 @@ pub fn validate_shared_pool_size(Int32, Int32) -> Result[Int32, String]
 
 pub fn verify_ecdsa_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
 
+pub fn verify_fe9_mul_small_identity_gate(ObjdumpScanResult, String) -> Result[Array[AuditedSymbolRange], String]
+
 pub fn verify_objdump_scan_gate(ObjdumpScanResult, String, required_symbol_families? : Array[(String, Array[String])]) -> Result[Unit, String]
 
 pub fn verify_required_symbol_families(Array[String], Array[(String, Array[String])]) -> Result[Array[String], Array[String]]
+
+pub fn verify_safegcd30_objdump_scan_gate(ObjdumpScanResult, String, inlined_bindings? : Array[(String, String)]) -> Result[Array[AuditedSymbolRange], String]
 
 pub fn verify_shipped_signer_objdump_scan_gate(ObjdumpScanResult, String) -> Result[Unit, String]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditedSymbolRange {
+  symbol : String
+  canonical_name : String
+  start_addr : UInt64
+  end_addr : UInt64
+  instruction_count : Int32
+  policy : SymbolCtPolicy
+  passed : Bool
+  inlined_into : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CtAuditMetadata {
   suite_name : String
@@ -117,6 +147,15 @@ pub(all) struct CtMeasurementReport {
   outcome : CtTimingOutcome
   passed : Bool
   sink_acc : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CtReceiptProfile {
+  GenericPrimitive
+  EcdsaHarness
+  ShippedSigner
+  SafeGcd30
+  Custom(Array[(String, Array[String])])
 }
 
 #derive(Eq, @debug.Debug)
@@ -182,6 +221,9 @@ pub(all) struct ObjdumpScanResult {
   branch_leak_count : Int32
   flagged_findings : Array[String]
   notes : String
+  audited_ranges : Array[AuditedSymbolRange]
+  excluded_symbols : Array[String]
+  resolution_errors : Array[String]
 }
 pub fn ObjdumpScanResult::not_run(String) -> Self
 
@@ -191,6 +233,14 @@ pub struct SplitMix64 {
 pub fn SplitMix64::new(UInt64) -> Self
 pub fn SplitMix64::next_bounded(Self, Int32) -> Int32
 pub fn SplitMix64::next_u64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SymbolCtPolicy {
+  StrictBranchless
+  PublicCountedLoop
+  DivisionFreeCt
+  Excluded
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WelchTResult {

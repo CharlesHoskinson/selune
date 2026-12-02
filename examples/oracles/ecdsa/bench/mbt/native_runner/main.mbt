@@ -451,7 +451,7 @@ fn close_and_cleanup_signer(
   signer : @ecdsa.EcdsaCustodySigner,
   dir : String,
 ) -> Unit {
-  signer.close()
+  signer.close().unwrap()
   cleanup_bench_journal_dir(dir)
 }
 
@@ -1286,7 +1286,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
     @codec.bytes_to_hex(out1.der_bytes),
   )
   let b1_verify_ok = v1.contains("\"outcome\":\"Valid\"")
-  s1.close()
+  s1.close().unwrap()
   let (s1_re, a1_re) = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
     dir1, seed, "js016-auth",
   ).unwrap()
@@ -1393,7 +1393,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
     _ => false
   }
   let b3_follow_blocked = b3_sign_blocked && b3_cap_blocked
-  s3.close()
+  s3.close().unwrap()
   // Cold restart heals `.anchor` forward and promotes durable Pending -> Unresolved
   let (s3_re, a3_re) = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
     dir3, seed, "js016-auth",
@@ -1460,7 +1460,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome) => s4.is_fenced()
     _ => false
   }
-  s4.close()
+  s4.close().unwrap()
   // Torn WAL left on disk MUST fail closed on cold reopen
   let b4_reopen_rejected = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
     dir4, seed, "js016-auth",
@@ -1501,7 +1501,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome) => s5.is_fenced()
     _ => false
   }
-  s5.close()
+  s5.close().unwrap()
   let (s5_re, a5_re) = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
     dir5, seed, "js016-auth",
   ).unwrap()
@@ -1535,7 +1535,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
   let w_pre = @fs.read_file_to_bytes(dir5 + "/wal.v3") catch { _ => b"" }
   let cap5b = s5_re.authorize_prehashed_cap(a5_re, h5_re, "js016").unwrap()
   let _ = s5_re.sign_prehashed(h5_re, profile, digests[8], cap5b).unwrap()
-  s5_re.close()
+  s5_re.close().unwrap()
   let _ = try {
     @fs.write_bytes_to_file(dir5 + "/journal.v3", j_pre)
     @fs.write_bytes_to_file(dir5 + "/wal.v3", w_pre)
@@ -1577,7 +1577,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
   // Save the 36-record wal.v3 BEFORE compaction unlinks it
   let wal_36 = @fs.read_file_to_bytes(dir7 + "/wal.v3") catch { _ => b"" }
   let comp_ok = s7.compact_journal() is Ok(_)
-  s7.close()
+  s7.close().unwrap()
   // Re-drop the genuine superseded 36-record WAL on disk -> cold restart MUST validate WALSUPER & recover!
   let _ = try { @fs.write_bytes_to_file(dir7 + "/wal.v3", wal_36) } catch { _ => () }
   let re7 = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
@@ -1586,7 +1586,7 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
   let b7_accept_ok = match re7 {
     Ok((s7_re, _)) => {
       let ok = !@fs.path_exists(dir7 + "/wal.v3")
-      s7_re.close()
+      s7_re.close().unwrap()
       ok
     }
     Err(_) => false

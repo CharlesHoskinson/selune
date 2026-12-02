@@ -468,7 +468,7 @@ test "Gate 5C live native happy-path: real EcdsaCustodySigner + FileJournalSink 
       is Err(_),
   )
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   fsink.close()
   live_cleanup_journal_dir(dir)
 }
@@ -515,7 +515,7 @@ test "Gate 5C live native negative & fail-closed controls: alias double-use, res
     vol_signer.sign_transcript(h_vol, "Secp256k1Cip49", tr_vol),
     Err(@ct.ProtocolErrorCode::ForbiddenCapability),
   )
-  vol_signer.close()
+  assert_eq(vol_signer.close(), Ok(()))
 
   // 3. Real durable signer for live alias double-use, wrong curve, prehash misuse, restart replay, and closed-sink fence!
   let fsink = try! @custody.FileJournalSink::open(dir)
@@ -616,7 +616,7 @@ test "Gate 5C live native negative & fail-closed controls: alias double-use, res
       is Ok(_),
   )
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   fsink.close()
 
   // 4. Real restart recovery: reopened signer retains durable reservation and rejects replay!
@@ -683,6 +683,6 @@ test "Gate 5C live native negative & fail-closed controls: alias double-use, res
     check_observed_run_against_diagram(diag_k1, obs_fenced, seen_live) is Ok(_),
   )
 
-  signer_rec.close()
+  assert_eq(signer_rec.close(), Ok(()))
   live_cleanup_journal_dir(dir)
 }

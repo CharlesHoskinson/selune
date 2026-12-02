@@ -101,7 +101,7 @@ requirement JasminSf004:
   code_pin "../../../libs/crypto_jasmin/jazz/aarch64/sfj_arm_leaves.jazz" sha256 "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99" symbol "sfj_arm_cselect256_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/aarch64/sfj_arm_leaves.jazz" sha256 "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99" symbol "sfj_arm_table_select_ct"
   code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c" sha256 "c80930f5ebd307d63cc5644fc8027de81d66e4dec3fb0501c775a115fa3f833d" symbol "sfj_k1_fp_mul"
-  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c" sha256 "bd7210032a605bd1b9225122ef90b1fa691f5798ca9c195dd4e1baeb391df1c9" symbol "sfj_p256_fp_mul_mont"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c" sha256 "a72c3a20084fad942078ebc11e7e11b135d31964ee4913aa20f337a50e260ee8" symbol "sfj_p256_fp_mul_mont"
   x-evidence.lane "cbmc"
   x-release.requirement "JASMIN-SF-004"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-004-armv8-a-hybrid-kernels"
@@ -180,7 +180,7 @@ requirement JasminSf009:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "e991cdcd4a54bdb43e79ce3205c9a286d8ad6e3bb80490761b30d4d6ab136225" symbol "secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "6bbd786769efe057b23d5886526d5c8a436a0a639b3417ab5e3532ee50799ad7" symbol "secret_arena_policy_flags"
   code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b" symbol "VaultHandleSecp256k1::alloc_from_bytes"
   code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b" symbol "VaultHandleP256::alloc_from_bytes"
   x-evidence.lane "c11-asan-canary"
@@ -198,7 +198,7 @@ requirement JasminSf010:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "ec3888971d5baf74f51998656dbf95234fb4419035d56b9d84d23cd4b0fe7561" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
   code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b" symbol "VaultHandleSecp256k1::wipe_and_free"
   x-evidence.lane "binsec"
   x-release.requirement "JASMIN-SF-010"
@@ -310,7 +310,7 @@ requirement JasminSf017:
   owner "Silverfire"
   role gap
   code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_k1_field.c" sha256 "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4" symbol "main"
-  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_p256_field.c" sha256 "23bdc7f6f293f18d7433c6440d22767e17a0cc0e439a241a56d30db63086affb" symbol "main"
+  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_p256_field.c" sha256 "5dbad7fd85adbf2a2d4725f2be2762d058dd3932ffe6f8a4cc4314ad13d848fc" symbol "main"
   code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_k1_point.c" sha256 "831df13e834190e50864ee03f5f2d5e0ac5782e7ba3019b6df704ca906573268" symbol "main"
   code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_p256_point.c" sha256 "3d5e3481ba18279443a474bf6e29ebadb0bd4f84b3dfb7573481034b7b53333d" symbol "main"
   x-evidence.lane "cbmc"
@@ -468,7 +468,7 @@ requirement JasminSf027:
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz" sha256 "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777" symbol "sfj_k1_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz" sha256 "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2" symbol "sfj_p256_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fn_mont.jazz" sha256 "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937" symbol "sfj_p256_fn_inv_ct"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "ec3888971d5baf74f51998656dbf95234fb4419035d56b9d84d23cd4b0fe7561" symbol "mbcrypto_safegcd62_divsteps_ct"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f" symbol "mbcrypto_safegcd62_divsteps_ct"
   x-evidence.lane "cryptoline"
   x-release.requirement "JASMIN-SF-027"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-027-field-domain-correctness"
@@ -484,8 +484,8 @@ requirement JasminSf028:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c" sha256 "fd98915fe03beb9532498317a778f35776bb2b5574d0643f2f96b3db08854484" symbol "sfj_k1_scalar_mul_base_ct_arm"
-  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c" sha256 "21195601a198182c2a57310d86da303f08ba1a987c1fc8bc83fc08533674ef6e" symbol "sfj_p256_scalar_mul_base_ct_arm"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c" sha256 "784ff489917ce5b57708141b713ea79db05fae510b1e2f7a5204c4a4a692ff1f" symbol "sfj_k1_scalar_mul_base_ct_arm"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c" sha256 "7c0d7663b4f85fac34a8bbffd8f605e7e8255964c0bf35fc53d1fc23ecacd59d" symbol "sfj_p256_scalar_mul_base_ct_arm"
   x-evidence.lane "binsec"
   x-release.requirement "JASMIN-SF-028"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-028-secret-comb-selection"
@@ -774,7 +774,7 @@ evidence EvJasminManifestAndAssembly:
   kind test
   label derived
   tool jasminc
-  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "94603f847ba26aecab6bc1248a2ba1fb14e4ed4c94b29b97606861bff4431276"
+  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "e1eb1cbab0e9939d355b5cc085890b2b980673d4cfbca348e362b03343146643"
   x-receipt.k1-fp-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fp.s"
   x-receipt.k1-fp-asm-sha256 "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f"
   x-receipt.k1-fn-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fn.s"

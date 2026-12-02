@@ -694,21 +694,25 @@ fn verify_custody_diagram_and_code_parity(
     Ok(_) => ()
   }
 
-  // Stage E: Guarded arena attempt bodies (RFC 6979 nonce -> vault read -> CT mul -> low-S normalize -> wipe & free).
+  // Stage E: Guarded arena attempt bodies (`V032-H-017`: route exclusively through mlocked
+  // C11 `vault.sign_attempt_rfc6979_ct`, fail closed on `None`/`VaultAttemptUnsupported`
+  // with ZERO managed-heap secret reads, verify low-S normalization, and unconditionally wipe
+  // `d_limbs` in key-derivation vault reads).
   let secp_attempt_body = match
     extract_mbt_fn_body(clean_sign, "fn sign_guarded_secp256k1_attempt(") {
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  if parity_find_sub(secp_attempt_body, "(vault.read_u64_le4)(", 0) is Some(_) {
+    return Err(
+      "sign_guarded_secp256k1_attempt regressed to managed-heap secret read (V032-H-017)",
+    )
+  }
   match
     verify_strict_anchor_order("sign_guarded_secp256k1_attempt", secp_attempt_body, [
-      ("rfc6979_vault_derive_k", ["(vault.derive_k_rfc6979)("]),
-      (
-        "guarded_k_read",
-        ["k_vault_lease.read_once_into(", "(vault.read_u64_le4)(k_handle"],
-      ),
-      ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
-      ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_secp256k1("]),
+      ("vault_attempt_dispatch", ["vault.sign_attempt_rfc6979_ct"]),
+      ("fail_closed_no_vault", ["Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)"]),
+      ("mlocked_c_sign_attempt", ["c_sign_attempt("]),
       (
         "low_s_normalize",
         [
@@ -717,12 +721,7 @@ fn verify_custody_diagram_and_code_parity(
           "@field.normalize_low_s_typed_secp256k1(",
         ],
       ),
-      ("zeroize_k_limbs", ["(vault.wipe_u64_array)(k_limbs)"]),
-      ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
-      (
-        "free_k_secret",
-        ["k_vault_lease.release()", "(vault.free_secret)(k_handle)"],
-      ),
+      ("fail_closed_unsupported", ["Ok(VaultAttemptUnsupported) =>"]),
     ]) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -733,15 +732,16 @@ fn verify_custody_diagram_and_code_parity(
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  if parity_find_sub(p256_attempt_body, "(vault.read_u64_le4)(", 0) is Some(_) {
+    return Err(
+      "sign_guarded_p256_attempt regressed to managed-heap secret read (V032-H-017)",
+    )
+  }
   match
     verify_strict_anchor_order("sign_guarded_p256_attempt", p256_attempt_body, [
-      ("rfc6979_vault_derive_k", ["(vault.derive_k_rfc6979)("]),
-      (
-        "guarded_k_read",
-        ["k_vault_lease.read_once_into(", "(vault.read_u64_le4)(k_handle"],
-      ),
-      ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
-      ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_p256("]),
+      ("vault_attempt_dispatch", ["vault.sign_attempt_rfc6979_ct"]),
+      ("fail_closed_no_vault", ["Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)"]),
+      ("mlocked_c_sign_attempt", ["c_sign_attempt("]),
       (
         "low_s_normalize",
         [
@@ -750,13 +750,52 @@ fn verify_custody_diagram_and_code_parity(
           "@field.normalize_low_s_typed_p256(",
         ],
       ),
-      ("zeroize_k_limbs", ["(vault.wipe_u64_array)(k_limbs)"]),
-      ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
-      (
-        "free_k_secret",
-        ["k_vault_lease.release()", "(vault.free_secret)(k_handle)"],
-      ),
+      ("fail_closed_unsupported", ["Ok(VaultAttemptUnsupported) =>"]),
     ]) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+
+  let secp_fp_body = match
+    extract_mbt_fn_body(
+      clean_sign,
+      "fn derive_pub_and_material_fp_secp256k1_from_vault(",
+    ) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  match
+    verify_strict_anchor_order(
+      "derive_pub_and_material_fp_secp256k1_from_vault",
+      secp_fp_body,
+      [
+        ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
+        ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_secp256k1("]),
+        ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
+      ],
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+
+  let p256_fp_body = match
+    extract_mbt_fn_body(
+      clean_sign,
+      "fn derive_pub_and_material_fp_p256_from_vault(",
+    ) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  match
+    verify_strict_anchor_order(
+      "derive_pub_and_material_fp_p256_from_vault",
+      p256_fp_body,
+      [
+        ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
+        ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_p256("]),
+        ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
+      ],
+    ) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -1482,16 +1521,33 @@ test "Bone 5c negative controls: reordered stages, missing journal reserve, miss
       is Err(_),
   )
 
-  // 8. Missing zeroize cleanup `(vault.wipe_u64_array)(k_limbs)` fails parity!
+  // 8. Missing zeroize cleanup `(vault.wipe_u64_array)(d_limbs)` fails parity!
   let mut_no_wipe = parity_replace_first(
     sign_src,
-    "(vault.wipe_u64_array)(k_limbs)",
+    "(vault.wipe_u64_array)(d_limbs)",
     "()",
   )
   assert_true(
     verify_custody_diagram_and_code_parity(
       smc,
       mut_no_wipe,
+      rfc6979_src,
+      "secp256k1",
+      false,
+    )
+      is Err(_),
+  )
+
+  // 8b. Re-introducing managed-heap secret read into `sign_guarded_secp256k1_attempt` fails parity (`V032-H-017`)!
+  let mut_heap_fallback = parity_replace_first(
+    sign_src,
+    "c_sign_attempt(",
+    "let _ = (vault.read_u64_le4)(vault_handle, d_limbs); c_sign_attempt(",
+  )
+  assert_true(
+    verify_custody_diagram_and_code_parity(
+      smc,
+      mut_heap_fallback,
       rfc6979_src,
       "secp256k1",
       false,

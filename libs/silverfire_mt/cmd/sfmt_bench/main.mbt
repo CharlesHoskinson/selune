@@ -259,7 +259,7 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.p1363_bytes),
       )
     }
-    signer.close()
+    signer.close().unwrap()
     cleanup_journal_dir(jdir)
   }
   items
@@ -312,7 +312,7 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.der_bytes),
       )
     }
-    signer.close()
+    signer.close().unwrap()
     cleanup_journal_dir(jdir)
   }
   items

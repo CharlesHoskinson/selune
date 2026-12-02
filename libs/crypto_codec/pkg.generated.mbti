@@ -49,6 +49,8 @@ pub fn compare_utf8_lex(String, String) -> Int32 raise CodecError
 
 pub fn decode_canonical(Bytes, ceiling? : @agentic_crypto_types.ResourceCeiling) -> CanonicalValue raise CodecError
 
+pub fn decode_ecdsa_der_bip66(Bytes) -> RawEcdsaSignature raise CodecError
+
 pub fn decode_ecdsa_der_strict(Bytes) -> RawEcdsaSignature raise CodecError
 
 pub fn decode_ecdsa_p1363_exact(Bytes) -> RawEcdsaSignature raise CodecError

@@ -296,6 +296,12 @@ fn secret_derive_rfc6979_u256(
   order : @core.U256,
   retry_idx : Int,
 ) -> Result[@core.U256, @crypto_types.ProtocolErrorCode] {
+  if retry_idx < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if retry_idx > SECRET_RFC6979_MAX_RETRIES {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
   let scheduled_steps = match secret_rfc6979_fixed_window_steps(retry_idx) {
     Ok(s) => s
     Err(e) => return Err(e)
@@ -349,8 +355,8 @@ fn secret_derive_rfc6979_u256(
   // `<= 2^-160` P-256 at `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`,
   // `<= 2^-638` secp256k1; fails closed with `SizeLimitExceeded`).
   let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
-  if fixed_steps != scheduled_steps ||
-    fixed_steps > SECRET_RFC6979_MAX_DRBG_STEPS {
+  let max_fixed_steps = SECRET_RFC6979_MAX_RETRIES + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+  if fixed_steps != scheduled_steps || fixed_steps <= 0 || fixed_steps > max_fixed_steps {
     secret_wipe_bytes(k)
     secret_wipe_bytes(v)
     return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)

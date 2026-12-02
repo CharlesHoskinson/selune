@@ -3,8 +3,8 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-02T19:54:09Z",
-  "git_head": "b68491b799676dd2222e02fe2ded40cd0b3c9cb8",
+  "generated_at_utc": "2026-12-02T21:12:46Z",
+  "git_head": "b1f6e343a8cb82c872c0a9fd632b9666f24178ae",
   "sampling_policy": {
     "max_samples": 2000,
     "max_steps": 20,
