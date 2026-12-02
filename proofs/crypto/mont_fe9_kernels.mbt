@@ -2,7 +2,10 @@
 /// Pure-MoonBit formal mirror kernels and `moon prove` carry/overflow SMT bounds
 /// for Silverfire's optimized field & Montgomery engines
 /// (`libs/crypto_field/{fe9,mont,params,secp256k1,p256}.mbt`).
-/// Parity verified against frozen `libs/crypto_field/{fe9,mont}.mbt` (2026-12-01).
+/// Parity verified against `libs/crypto_field/{fe9,mont}.mbt` (2026-12-02, split-chain
+/// `fe9_secp_reduce_d17` + fused Stage-4 `fe9_p256_reduce_d17`).
+/// MIRROR_SOURCE_SHA256 libs/crypto_field/fe9.mbt a33d7ea859a0028680a230ac966db993da85c54c82cbce43e1c953ab979bec80
+/// MIRROR_SOURCE_SHA256 libs/crypto_field/mont.mbt b9561fc0f8d885aa200a9c16981dbaa7c46a3d5fb6e5601e8b53604f699c56af
 ///
 /// Category: CRYPTOGRAPHIC_FIELD_AND_MONTGOMERY_KERNELS (19 `moon prove` goals +
 /// nominal `SpecFe9Secp256k1` / `SpecFe9P256` & Montgomery reference mirrors;
@@ -599,6 +602,46 @@ pub fn fe9_secp256k1_d17_reduce_lt_2p(
   let (_, uc6) = fe9_secp256k1_radix29_carry_prop(w6, uc5)
   let (_, uc7) = fe9_secp256k1_radix29_carry_prop(w7, uc6)
   fe9_secp256k1_stage4_w8_and_canon_lt_2p(v8_rem, wc7, uc7)
+}
+
+///|
+/// Proves overflow-freedom and canonicalization bound for the fused Stage-3
+/// `secp256k1` `c_hi = (h8 << 13) + (u8 >> 24)` fold in `fe9_secp_reduce_d17`:
+/// given `h8 < 524320`, `u8_hi < 16384`, `u0 < 2^29`, `u1 < 2^30`, proves
+/// `c_hi < 2^33`, `v0 < 2^43` (`c0 <= 8192`), and `v1 < 2^36` (`c1 <= 129`),
+/// which feeds directly into `fe9_secp256k1_radix29_carry_prop` -> `v8 <= 2^24 < 2 * SECP_P8`.
+pub fn fe9_secp256k1_fused_stage3_c_hi_bound(
+  h8 : UInt64,
+  u8_hi : UInt64,
+  u0 : UInt64,
+  u1 : UInt64,
+) -> (UInt64, UInt64, UInt64) where {
+  proof_require: 0UL <= h8 &&
+    h8 < 524320UL &&
+    0UL <= u8_hi &&
+    u8_hi < 16384UL &&
+    0UL <= u0 &&
+    u0 < 536870912UL &&
+    0UL <= u1 &&
+    u1 < 1073741824UL,
+  proof_ensure: res => match res {
+    (c_hi, c0, c1) =>
+      c_hi == h8 * 8192UL + u8_hi &&
+      c_hi < 8589934592UL &&
+      c0 <= 8192UL &&
+      c1 <= 129UL
+  },
+} {
+  let (c977, _, _) = fe9_secp256k1_p_and_fold261_const_lemma()
+  let c_hi = h8 * 8192UL + u8_hi
+  proof_assert c_hi <= 4295237631UL
+  let v0 = u0 + c_hi * c977
+  proof_assert v0 <= 4196984036398UL
+  let (_, c0) = fe9_split_radix29_u64(v0, 8192UL)
+  let v1 = u1 + c_hi * 8UL + c0
+  proof_assert v1 <= 35435651063UL
+  let (_, c1) = fe9_split_radix29_u64(v1, 129UL)
+  (c_hi, c0, c1)
 }
 
 ///|
@@ -1401,7 +1444,8 @@ fn spec_fe9_secp_canon(
 /// and `2^256 === 8 * 2^29 + 977 (mod p_k1)`.
 /// Mirrors `libs/crypto_field/fe9.mbt::fe9_secp_reduce_d17` bit-for-bit.
 pub fn fe9_secp256k1_fold_limbs(d : FixedArray[UInt64]) -> SpecFe9Secp256k1 {
-  // Stage 1: carry-propagate raw schoolbook sums into 29-bit limbs s0..s8, h0..h8
+  // Stage 1 (split parallel carry chains: d0..d8 || d9..d16):
+  // Cuts serial carry latency from 17 steps down to 9 steps.
   let s0 = d[0] & SPEC_FE9_M29
   let x1 = d[1] + (d[0] >> 29)
   let s1 = x1 & SPEC_FE9_M29
@@ -1419,69 +1463,71 @@ pub fn fe9_secp256k1_fold_limbs(d : FixedArray[UInt64]) -> SpecFe9Secp256k1 {
   let s7 = x7 & SPEC_FE9_M29
   let x8 = d[8] + (x7 >> 29)
   let s8 = x8 & SPEC_FE9_M29
-  let x9 = d[9] + (x8 >> 29)
-  let h0 = x9 & SPEC_FE9_M29
-  let x10 = d[10] + (x9 >> 29)
-  let h1 = x10 & SPEC_FE9_M29
-  let x11 = d[11] + (x10 >> 29)
-  let h2 = x11 & SPEC_FE9_M29
-  let x12 = d[12] + (x11 >> 29)
-  let h3 = x12 & SPEC_FE9_M29
-  let x13 = d[13] + (x12 >> 29)
-  let h4 = x13 & SPEC_FE9_M29
-  let x14 = d[14] + (x13 >> 29)
-  let h5 = x14 & SPEC_FE9_M29
-  let x15 = d[15] + (x14 >> 29)
-  let h6 = x15 & SPEC_FE9_M29
-  let x16 = d[16] + (x15 >> 29)
-  let h7 = x16 & SPEC_FE9_M29
-  let h8 = x16 >> 29
+  let c_mid = x8 >> 29 // weight 2^261 (< 2^33)
 
-  // Stage 2: fold h0..h8 via `2^261 == 256 * 2^29 + 31264 (mod p_k1)`
-  let t0 = s0 + h0 * 31264UL
-  let t1 = s1 + h1 * 31264UL + (h0 << 8) + (t0 >> 29)
-  let t2 = s2 + h2 * 31264UL + (h1 << 8) + (t1 >> 29)
-  let t3 = s3 + h3 * 31264UL + (h2 << 8) + (t2 >> 29)
-  let t4 = s4 + h4 * 31264UL + (h3 << 8) + (t3 >> 29)
-  let t5 = s5 + h5 * 31264UL + (h4 << 8) + (t4 >> 29)
-  let t6 = s6 + h6 * 31264UL + (h5 << 8) + (t5 >> 29)
-  let t7 = s7 + h7 * 31264UL + (h6 << 8) + (t6 >> 29)
-  let t8 = s8 + h8 * 31264UL + (h7 << 8) + (t7 >> 29)
-  let top = (h8 << 8) + (t8 >> 29)
+  let h0 = d[9] & SPEC_FE9_M29
+  let y10 = d[10] + (d[9] >> 29)
+  let h1 = y10 & SPEC_FE9_M29
+  let y11 = d[11] + (y10 >> 29)
+  let h2 = y11 & SPEC_FE9_M29
+  let y12 = d[12] + (y11 >> 29)
+  let h3 = y12 & SPEC_FE9_M29
+  let y13 = d[13] + (y12 >> 29)
+  let h4 = y13 & SPEC_FE9_M29
+  let y14 = d[14] + (y13 >> 29)
+  let h5 = y14 & SPEC_FE9_M29
+  let y15 = d[15] + (y14 >> 29)
+  let h6 = y15 & SPEC_FE9_M29
+  let y16 = d[16] + (y15 >> 29)
+  let h7 = y16 & SPEC_FE9_M29
+  let h8 = y16 >> 29 // < 2^19
 
-  // Stage 3: fold `top * 2^261 = top * 31264 + (top << 8) * 2^29`
-  let v0 = (t0 & SPEC_FE9_M29) + top * 31264UL
-  let v1 = (t1 & SPEC_FE9_M29) + (top << 8) + (v0 >> 29)
-  let v2 = (t2 & SPEC_FE9_M29) + (v1 >> 29)
-  let v3 = (t3 & SPEC_FE9_M29) + (v2 >> 29)
-  let v4 = (t4 & SPEC_FE9_M29) + (v3 >> 29)
-  let v5 = (t5 & SPEC_FE9_M29) + (v4 >> 29)
-  let v6 = (t6 & SPEC_FE9_M29) + (v5 >> 29)
-  let v7 = (t7 & SPEC_FE9_M29) + (v6 >> 29)
-  let v8 = (t8 & SPEC_FE9_M29) + (v7 >> 29)
+  // Stage 2 (depth-2 parallel fold of h0..h8 + c_mid via `2^261 == 256 * 2^29 + 31264`):
+  // Zero serial carry dependencies across t0..t8 or u0..u8.
+  let h0_tot = h0 + c_mid
+  let t0 = s0 + h0_tot * 31264UL
+  let t1 = s1 + h1 * 31264UL + (h0_tot << 8)
+  let t2 = s2 + h2 * 31264UL + (h1 << 8)
+  let t3 = s3 + h3 * 31264UL + (h2 << 8)
+  let t4 = s4 + h4 * 31264UL + (h3 << 8)
+  let t5 = s5 + h5 * 31264UL + (h4 << 8)
+  let t6 = s6 + h6 * 31264UL + (h5 << 8)
+  let t7 = s7 + h7 * 31264UL + (h6 << 8)
+  let t8 = s8 + h8 * 31264UL + (h7 << 8)
 
-  // Stage 4: fold overflow above 2^256 (`ov = v8 >> 24`) via `2^256 == 8 * 2^29 + 977`
-  let ov = v8 >> 24
-  let w0 = (v0 & SPEC_FE9_M29) + ov * 977UL
-  let w1 = (v1 & SPEC_FE9_M29) + (ov << 3) + (w0 >> 29)
-  let w2 = (v2 & SPEC_FE9_M29) + (w1 >> 29)
-  let w3 = (v3 & SPEC_FE9_M29) + (w2 >> 29)
-  let w4 = (v4 & SPEC_FE9_M29) + (w3 >> 29)
-  let w5 = (v5 & SPEC_FE9_M29) + (w4 >> 29)
-  let w6 = (v6 & SPEC_FE9_M29) + (w5 >> 29)
-  let w7 = (v7 & SPEC_FE9_M29) + (w6 >> 29)
-  let w8 = (v8 & SPEC_FE9_M24) + (w7 >> 29)
+  let u0 = t0 & SPEC_FE9_M29
+  let u1 = (t1 & SPEC_FE9_M29) + (t0 >> 29)
+  let u2 = (t2 & SPEC_FE9_M29) + (t1 >> 29)
+  let u3 = (t3 & SPEC_FE9_M29) + (t2 >> 29)
+  let u4 = (t4 & SPEC_FE9_M29) + (t3 >> 29)
+  let u5 = (t5 & SPEC_FE9_M29) + (t4 >> 29)
+  let u6 = (t6 & SPEC_FE9_M29) + (t5 >> 29)
+  let u7 = (t7 & SPEC_FE9_M29) + (t6 >> 29)
+  let u8 = t8 + (t7 >> 29)
+
+  // Stage 3 (fused 2^261 & 2^256 fold + single carry pass):
+  // `c_hi = (h8 << 13) + (u8 >> 24) < 2^33`; fold `c_hi * 2^256 == c_hi * (8 * 2^29 + 977)`.
+  let c_hi = (h8 << 13) + (u8 >> 24)
+  let v0 = u0 + c_hi * 977UL
+  let v1 = u1 + (c_hi << 3) + (v0 >> 29)
+  let v2 = u2 + (v1 >> 29)
+  let v3 = u3 + (v2 >> 29)
+  let v4 = u4 + (v3 >> 29)
+  let v5 = u5 + (v4 >> 29)
+  let v6 = u6 + (v5 >> 29)
+  let v7 = u7 + (v6 >> 29)
+  let v8 = (u8 & SPEC_FE9_M24) + (v7 >> 29)
 
   spec_fe9_secp_canon(
-    w0 & SPEC_FE9_M29,
-    w1 & SPEC_FE9_M29,
-    w2 & SPEC_FE9_M29,
-    w3 & SPEC_FE9_M29,
-    w4 & SPEC_FE9_M29,
-    w5 & SPEC_FE9_M29,
-    w6 & SPEC_FE9_M29,
-    w7 & SPEC_FE9_M29,
-    w8,
+    v0 & SPEC_FE9_M29,
+    v1 & SPEC_FE9_M29,
+    v2 & SPEC_FE9_M29,
+    v3 & SPEC_FE9_M29,
+    v4 & SPEC_FE9_M29,
+    v5 & SPEC_FE9_M29,
+    v6 & SPEC_FE9_M29,
+    v7 & SPEC_FE9_M29,
+    v8,
   )
 }
 
@@ -1520,74 +1566,51 @@ fn fe9_p256_solinas_words16(
   c14 : Int64,
   c15 : Int64,
 ) -> SpecFe9P256 {
-  // Stage 3: Zero-mul FIPS 186-4 §D.2.3 Solinas column sums
-  let acc0 = c0 + c8 + c9 - c11 - c12 - c13 - c14
-  let acc1 = c1 + c9 + c10 - c12 - c13 - c14 - c15 + (acc0 >> 32)
-  let acc2 = c2 + c10 + c11 - c13 - c14 - c15 + (acc1 >> 32)
-  let acc3 = c3 +
-    (c11 << 1) +
-    (c12 << 1) +
-    c13 -
-    c15 -
-    c8 -
-    c9 +
-    (acc2 >> 32)
-  let acc4 = c4 + (c12 << 1) + (c13 << 1) + c14 - c9 - c10 + (acc3 >> 32)
-  let acc5 = c5 + (c13 << 1) + (c14 << 1) + c15 - c10 - c11 + (acc4 >> 32)
-  let acc6 = c6 +
-    c13 +
-    c14 +
-    (c14 << 1) +
-    (c15 << 1) -
-    c8 -
-    c9 +
-    (acc5 >> 32)
-  let acc7 = c7 +
-    c8 +
-    c15 +
-    (c15 << 1) -
-    c10 -
-    c11 -
-    c12 -
-    c13 +
-    (acc6 >> 32)
+  // Stage 3: Zero-mul FIPS 186-4 §D.2.3 Solinas reduction (parallel column sums, then fast carry)
+  let col0 = c0 + c8 + c9 - c11 - c12 - c13 - c14
+  let col1 = c1 + c9 + c10 - c12 - c13 - c14 - c15
+  let col2 = c2 + c10 + c11 - c13 - c14 - c15
+  let col3 = c3 + (c11 << 1) + (c12 << 1) + c13 - c15 - c8 - c9
+  let col4 = c4 + (c12 << 1) + (c13 << 1) + c14 - c9 - c10
+  let col5 = c5 + (c13 << 1) + (c14 << 1) + c15 - c10 - c11
+  let col6 = c6 + c13 + c14 + (c14 << 1) + (c15 << 1) - c8 - c9
+  let col7 = c7 + c8 + c15 + (c15 << 1) - c10 - c11 - c12 - c13
 
-  // Stage 4: fold signed carry k via `k * 2^256 == k * (2^224 - 2^192 - 2^96 + 1)`
+  let acc0 = col0
+  let acc1 = col1 + (acc0 >> 32)
+  let acc2 = col2 + (acc1 >> 32)
+  let acc3 = col3 + (acc2 >> 32)
+  let acc4 = col4 + (acc3 >> 32)
+  let acc5 = col5 + (acc4 >> 32)
+  let acc6 = col6 + (acc5 >> 32)
+  let acc7 = col7 + (acc6 >> 32)
+
+  // Stage 4 (fused signed carry fold + conditional +p when k < 0):
+  // Eliminates Stage 5A completely; top_carry = b7 >> 32 is guaranteed in {0, 1}.
   let k = acc7 >> 32
-  let b0 = (acc0 & SPEC_FE9_M32_I64) + k
-  let b1 = (acc1 & SPEC_FE9_M32_I64) + (b0 >> 32)
-  let b2 = (acc2 & SPEC_FE9_M32_I64) + (b1 >> 32)
+  let kn = k >> 63
+  let pf = kn & SPEC_FE9_M32_I64
+  let p1 = kn & 1L
+  let b0 = (acc0 & SPEC_FE9_M32_I64) + k + pf
+  let b1 = (acc1 & SPEC_FE9_M32_I64) + pf + (b0 >> 32)
+  let b2 = (acc2 & SPEC_FE9_M32_I64) + pf + (b1 >> 32)
   let b3 = (acc3 & SPEC_FE9_M32_I64) - k + (b2 >> 32)
   let b4 = (acc4 & SPEC_FE9_M32_I64) + (b3 >> 32)
   let b5 = (acc5 & SPEC_FE9_M32_I64) + (b4 >> 32)
-  let b6 = (acc6 & SPEC_FE9_M32_I64) - k + (b5 >> 32)
-  let b7 = (acc7 & SPEC_FE9_M32_I64) + k + (b6 >> 32)
-  let k2 = b7 >> 32
+  let b6 = (acc6 & SPEC_FE9_M32_I64) - k + p1 + (b5 >> 32)
+  let b7 = (acc7 & SPEC_FE9_M32_I64) + k + pf + (b6 >> 32)
+  let top_carry = b7 >> 32
 
-  // Stage 5A: if k2 < 0 (k2 == -1), add p_256 branchlessly -> [0, 2p - 1]
-  let neg_m = k2 >> 63
-  let add_f = neg_m & SPEC_FE9_M32_I64
-  let add_1 = neg_m & 1L
-  let n0 = (b0 & SPEC_FE9_M32_I64) + add_f
-  let n1 = (b1 & SPEC_FE9_M32_I64) + add_f + (n0 >> 32)
-  let n2 = (b2 & SPEC_FE9_M32_I64) + add_f + (n1 >> 32)
-  let n3 = (b3 & SPEC_FE9_M32_I64) + (n2 >> 32)
-  let n4 = (b4 & SPEC_FE9_M32_I64) + (n3 >> 32)
-  let n5 = (b5 & SPEC_FE9_M32_I64) + (n4 >> 32)
-  let n6 = (b6 & SPEC_FE9_M32_I64) + add_1 + (n5 >> 32)
-  let n7 = (b7 & SPEC_FE9_M32_I64) + add_f + (n6 >> 32)
-  let top_carry = (k2 + (n7 >> 32)) & 1L
+  let v0 = b0 & SPEC_FE9_M32_I64
+  let v1 = b1 & SPEC_FE9_M32_I64
+  let v2 = b2 & SPEC_FE9_M32_I64
+  let v3 = b3 & SPEC_FE9_M32_I64
+  let v4 = b4 & SPEC_FE9_M32_I64
+  let v5 = b5 & SPEC_FE9_M32_I64
+  let v6 = b6 & SPEC_FE9_M32_I64
+  let v7 = b7 & SPEC_FE9_M32_I64
 
-  let v0 = n0 & SPEC_FE9_M32_I64
-  let v1 = n1 & SPEC_FE9_M32_I64
-  let v2 = n2 & SPEC_FE9_M32_I64
-  let v3 = n3 & SPEC_FE9_M32_I64
-  let v4 = n4 & SPEC_FE9_M32_I64
-  let v5 = n5 & SPEC_FE9_M32_I64
-  let v6 = n6 & SPEC_FE9_M32_I64
-  let v7 = n7 & SPEC_FE9_M32_I64
-
-  // Stage 5B: branchless conditional subtraction of p_256
+  // Stage 5: branchless conditional subtraction of p_256
   let s0 = v0 - SPEC_FE9_M32_I64
   let s1 = v1 - SPEC_FE9_M32_I64 + (s0 >> 32)
   let s2 = v2 - SPEC_FE9_M32_I64 + (s1 >> 32)

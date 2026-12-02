@@ -78,6 +78,8 @@ pub fn fe9_secp256k1_fold261_step_bound(UInt64, UInt64, UInt64, UInt64) -> UInt6
 
 pub fn fe9_secp256k1_fold_limbs(FixedArray[UInt64]) -> SpecFe9Secp256k1
 
+pub fn fe9_secp256k1_fused_stage3_c_hi_bound(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
+
 pub fn fe9_secp256k1_mul_spec(SpecFe9Secp256k1, SpecFe9Secp256k1) -> SpecFe9Secp256k1
 
 pub fn fe9_secp256k1_p_and_fold261_const_lemma() -> (UInt64, UInt64, UInt64)

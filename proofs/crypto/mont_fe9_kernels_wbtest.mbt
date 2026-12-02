@@ -179,6 +179,14 @@ test "mont_fe9_proved_smt_bounds_boundaries" {
     dmax, dmax, dmax, dmax, d16max,
   )
   assert_true(w8_max <= 16777216UL && ge_max <= 1UL && s8_max < 16777216UL)
+
+  // 7. Fused Stage-3 c_hi = (h8 << 13) + (u8 >> 24) fold bound (split-chain fe9_secp_reduce_d17)
+  assert_eq(fe9_secp256k1_fused_stage3_c_hi_bound(0UL, 0UL, 0UL, 0UL), (0UL, 0UL, 0UL))
+  let (c_hi_max, c0_max, c1_max) = fe9_secp256k1_fused_stage3_c_hi_bound(
+    524319UL, 16383UL, 0x1FFF_FFFFUL, 0x3FFF_FFFFUL,
+  )
+  assert_eq(c_hi_max, 4295237631UL)
+  assert_true(c_hi_max < 8589934592UL && c0_max <= 8192UL && c1_max <= 129UL)
 }
 
 ///|
