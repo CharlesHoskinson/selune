@@ -1033,18 +1033,27 @@ fn verify_adt_and_field_code_parity(
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  let v_secp_portable = match
+    extract_mbt_fn_body(clean_verify, "fn verify_core_secp256k1_portable(") {
+    Ok(b) => b
+    Err(_) => ""
+  }
   match
-    verify_strict_anchor_order("verify_core_secp256k1", v_secp_body, [
-      ("check_r_nonzero", ["r.to_nonzero()"]),
-      ("check_s_nonzero", ["s.to_nonzero()"]),
-      ("check_low_s", ["@field.is_low_s_secp256k1("]),
-      ("reduce_digest", ["@field.bits2int_mod_n_secp256k1("]),
-      ("invert_s", ["s_nz.inv_public()"]),
-      ("verify_equation", ["@curve.verify_x_matches_r_secp256k1("]),
-      ("infinity_case", ["InfinityResult"]),
-      ("valid_case", ["Matches => Valid"]),
-      ("mismatch_case", ["Mismatch"]),
-    ]) {
+    verify_strict_anchor_order(
+      "verify_core_secp256k1",
+      v_secp_body + "\n" + v_secp_portable,
+      [
+        ("check_r_nonzero", ["r.to_nonzero()"]),
+        ("check_s_nonzero", ["s.to_nonzero()"]),
+        ("check_low_s", ["@field.is_low_s_secp256k1("]),
+        ("reduce_digest", ["@field.bits2int_mod_n_secp256k1("]),
+        ("invert_s", ["s_nz.inv_public()"]),
+        ("verify_equation", ["@curve.verify_x_matches_r_secp256k1("]),
+        ("infinity_case", ["InfinityResult"]),
+        ("valid_case", ["Matches => Valid"]),
+        ("mismatch_case", ["Mismatch"]),
+      ],
+    ) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -1053,15 +1062,24 @@ fn verify_adt_and_field_code_parity(
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  let v_p256_portable = match
+    extract_mbt_fn_body(clean_verify, "fn verify_core_p256_portable(") {
+    Ok(b) => b
+    Err(_) => ""
+  }
   match
-    verify_strict_anchor_order("verify_core_p256", v_p256_body, [
-      ("check_r_nonzero", ["r.to_nonzero()"]),
-      ("check_s_nonzero", ["s.to_nonzero()"]),
-      ("check_low_s", ["@field.is_low_s_p256("]),
-      ("reduce_digest", ["@field.bits2int_mod_n_p256("]),
-      ("invert_s", ["s_nz.inv_public()"]),
-      ("verify_equation", ["@curve.verify_x_matches_r_p256("]),
-    ]) {
+    verify_strict_anchor_order(
+      "verify_core_p256",
+      v_p256_body + "\n" + v_p256_portable,
+      [
+        ("check_r_nonzero", ["r.to_nonzero()"]),
+        ("check_s_nonzero", ["s.to_nonzero()"]),
+        ("check_low_s", ["@field.is_low_s_p256("]),
+        ("reduce_digest", ["@field.bits2int_mod_n_p256("]),
+        ("invert_s", ["s_nz.inv_public()"]),
+        ("verify_equation", ["@curve.verify_x_matches_r_p256("]),
+      ],
+    ) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }

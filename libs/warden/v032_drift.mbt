@@ -1,0 +1,1063 @@
+///| V032-H-039: Proof-mirror auto-registration, strict MoonBit function-body
+/// lexical parser, and length-prefixed token-stream normalizer (`WD-DRIFT-001`).
+
+///|
+#derive(Eq, Debug)
+pub(all) struct BodyTokenDigest {
+  ok : Bool
+  error_kind : String
+  error_detail : String
+  token_count : Int
+  canonical_tokens : String
+  sha256 : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ProofMirrorBinding {
+  proof_path : String
+  proof_symbol : String
+  prod_path : String
+  prod_symbol : String
+  alpha_params : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ProofScopeFile {
+  path : String
+  content : String
+  pkg_moon_pkg : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct DiscoveredProofScope {
+  path : String
+  scope_kind : String
+  has_declaration : Bool
+  file_mirrors : Array[(String, String)]
+  fn_mirrors : Array[ProofMirrorBinding]
+  declaration_errors : Array[String]
+}
+
+///|
+priv struct MbtToken {
+  kind : String
+  lexeme : String
+  line : Int
+}
+
+///|
+fn is_mbt_ident_start(b : Byte) -> Bool {
+  is_ascii_alpha(b) || b == b'_'
+}
+
+///|
+fn is_mbt_ident_cont(b : Byte) -> Bool {
+  is_ascii_alpha(b) || is_ascii_digit(b) || b == b'_'
+}
+
+///|
+fn is_hex_digit_byte(b : Byte) -> Bool {
+  (b >= b'0' && b <= b'9') ||
+  (b >= b'a' && b <= b'f') ||
+  (b >= b'A' && b <= b'F')
+}
+
+///|
+fn is_mbt_two_char_op(a : Byte, b : Byte) -> Bool {
+  (a == b'=' && b == b'=') ||
+  (a == b'!' && b == b'=') ||
+  (a == b'<' && b == b'=') ||
+  (a == b'>' && b == b'=') ||
+  (a == b'&' && b == b'&') ||
+  (a == b'|' && b == b'|') ||
+  (a == b'<' && b == b'<') ||
+  (a == b'>' && b == b'>') ||
+  (a == b'=' && b == b'>') ||
+  (a == b'-' && b == b'>') ||
+  (a == b':' && b == b':') ||
+  (a == b'.' && b == b'.') ||
+  (a == b'+' && b == b'=') ||
+  (a == b'-' && b == b'=') ||
+  (a == b'*' && b == b'=') ||
+  (a == b'/' && b == b'=') ||
+  (a == b'%' && b == b'=') ||
+  (a == b'|' && b == b'>')
+}
+
+///|
+fn is_mbt_single_op(b : Byte) -> Bool {
+  b == b'{' ||
+  b == b'}' ||
+  b == b'(' ||
+  b == b')' ||
+  b == b'[' ||
+  b == b']' ||
+  b == b',' ||
+  b == b';' ||
+  b == b':' ||
+  b == b'.' ||
+  b == b'+' ||
+  b == b'-' ||
+  b == b'*' ||
+  b == b'/' ||
+  b == b'%' ||
+  b == b'<' ||
+  b == b'>' ||
+  b == b'=' ||
+  b == b'!' ||
+  b == b'&' ||
+  b == b'|' ||
+  b == b'^' ||
+  b == b'~' ||
+  b == b'?' ||
+  b == b'@' ||
+  b == b'#'
+}
+
+///| Lex MoonBit source into ordered syntax tokens, stripping all comments and
+/// source positions while preserving literals, operators, and identifiers.
+/// Returns `Err(reason)` on unterminated strings, chars, block comments, or
+/// invalid control bytes.
+fn lex_mbt_tokens(src : String) -> Result[Array[MbtToken], String] {
+  let raw = to_fixed_bytes(src)
+  let len = raw.length()
+  let out : Array[MbtToken] = []
+  let mut i = 0
+  let mut line = 1
+  while i < len {
+    let b = raw[i]
+    if b == b'\n' {
+      line = line + 1
+      i = i + 1
+      continue
+    }
+    if b == b' ' || b == b'\t' || b == b'\r' {
+      i = i + 1
+      continue
+    }
+    // Line comments (`//` and `///`)
+    if b == b'/' && i + 1 < len && raw[i + 1] == b'/' {
+      i = i + 2
+      while i < len && raw[i] != b'\n' {
+        i = i + 1
+      }
+      continue
+    }
+    // Block comments (`/* ... */`, supporting nesting)
+    if b == b'/' && i + 1 < len && raw[i + 1] == b'*' {
+      let start_line = line
+      let mut depth = 1
+      i = i + 2
+      while i < len && depth > 0 {
+        if raw[i] == b'\n' {
+          line = line + 1
+          i = i + 1
+        } else if raw[i] == b'/' && i + 1 < len && raw[i + 1] == b'*' {
+          depth = depth + 1
+          i = i + 2
+        } else if raw[i] == b'*' && i + 1 < len && raw[i + 1] == b'/' {
+          depth = depth - 1
+          i = i + 2
+        } else {
+          i = i + 1
+        }
+      }
+      if depth != 0 {
+        return Err(
+          "unterminated block comment starting at line " +
+          start_line.to_string(),
+        )
+      }
+      continue
+    }
+    // Multiline MoonBit string literal lines (`#|...` or `$|...`)
+    if (b == b'#' || b == b'$') && i + 1 < len && raw[i + 1] == b'|' {
+      let start = i
+      while i < len && raw[i] != b'\n' {
+        i = i + 1
+      }
+      out.push({ kind: "LIT", lexeme: slice_ascii(src, start, i), line })
+      continue
+    }
+    // Byte string / byte char literal (`b"..."` or `b'...'`)
+    if b == b'b' && i + 1 < len && (raw[i + 1] == b'"' || raw[i + 1] == b'\'') {
+      let quote = raw[i + 1]
+      let start = i
+      let start_line = line
+      i = i + 2
+      let mut escaped = false
+      let mut closed = false
+      while i < len {
+        let c = raw[i]
+        if c == b'\n' {
+          return Err(
+            "unterminated byte literal at line " + start_line.to_string(),
+          )
+        }
+        if escaped {
+          escaped = false
+        } else if c == b'\\' {
+          escaped = true
+        } else if c == quote {
+          i = i + 1
+          closed = true
+          break
+        }
+        i = i + 1
+      }
+      if !closed {
+        return Err(
+          "unterminated byte literal at line " + start_line.to_string(),
+        )
+      }
+      out.push({ kind: "LIT", lexeme: slice_ascii(src, start, i), line })
+      continue
+    }
+    // Double-quoted string literal
+    if b == b'"' {
+      let start = i
+      let start_line = line
+      i = i + 1
+      let mut escaped = false
+      let mut closed = false
+      while i < len {
+        let c = raw[i]
+        if c == b'\n' {
+          return Err(
+            "unterminated string literal at line " + start_line.to_string(),
+          )
+        }
+        if escaped {
+          escaped = false
+        } else if c == b'\\' {
+          escaped = true
+        } else if c == b'"' {
+          i = i + 1
+          closed = true
+          break
+        }
+        i = i + 1
+      }
+      if !closed {
+        return Err(
+          "unterminated string literal at line " + start_line.to_string(),
+        )
+      }
+      out.push({ kind: "LIT", lexeme: slice_ascii(src, start, i), line })
+      continue
+    }
+    // Char literal `'a'` or `'\n'`
+    if b == b'\'' {
+      let start = i
+      let start_line = line
+      i = i + 1
+      let mut escaped = false
+      let mut closed = false
+      while i < len {
+        let c = raw[i]
+        if c == b'\n' {
+          return Err(
+            "unterminated char literal at line " + start_line.to_string(),
+          )
+        }
+        if escaped {
+          escaped = false
+        } else if c == b'\\' {
+          escaped = true
+        } else if c == b'\'' {
+          i = i + 1
+          closed = true
+          break
+        }
+        i = i + 1
+      }
+      if !closed {
+        return Err(
+          "unterminated char literal at line " + start_line.to_string(),
+        )
+      }
+      out.push({ kind: "LIT", lexeme: slice_ascii(src, start, i), line })
+      continue
+    }
+    // Numeric literal (decimal, hex, binary, octal, floats, integer suffixes U/L/UL/N)
+    if is_ascii_digit(b) {
+      let start = i
+      if b == b'0' &&
+        i + 1 < len &&
+        (raw[i + 1] == b'x' || raw[i + 1] == b'X') {
+        i = i + 2
+        let mut digits = 0
+        while i < len && (is_hex_digit_byte(raw[i]) || raw[i] == b'_') {
+          if is_hex_digit_byte(raw[i]) {
+            digits = digits + 1
+          }
+          i = i + 1
+        }
+        if digits == 0 {
+          return Err("malformed hex literal at line " + line.to_string())
+        }
+      } else if b == b'0' &&
+        i + 1 < len &&
+        (raw[i + 1] == b'b' || raw[i + 1] == b'B') {
+        i = i + 2
+        let mut digits = 0
+        while i < len &&
+              (raw[i] == b'0' || raw[i] == b'1' || raw[i] == b'_') {
+          if raw[i] != b'_' {
+            digits = digits + 1
+          }
+          i = i + 1
+        }
+        if digits == 0 {
+          return Err("malformed binary literal at line " + line.to_string())
+        }
+      } else {
+        while i < len && (is_ascii_digit(raw[i]) || raw[i] == b'_') {
+          i = i + 1
+        }
+        if i + 1 < len && raw[i] == b'.' && is_ascii_digit(raw[i + 1]) {
+          i = i + 1
+          while i < len && (is_ascii_digit(raw[i]) || raw[i] == b'_') {
+            i = i + 1
+          }
+        }
+      }
+      // Optional integer type suffix (`U`, `L`, `UL`, `N`)
+      while i < len &&
+            (raw[i] == b'U' || raw[i] == b'L' || raw[i] == b'N') {
+        i = i + 1
+      }
+      out.push({ kind: "LIT", lexeme: slice_ascii(src, start, i), line })
+      continue
+    }
+    // Identifiers & keywords
+    if is_mbt_ident_start(b) {
+      let start = i
+      while i < len && is_mbt_ident_cont(raw[i]) {
+        i = i + 1
+      }
+      let lex = slice_ascii(src, start, i)
+      let kind = if lex == "true" || lex == "false" { "LIT" } else { "ID" }
+      out.push({ kind, lexeme: lex, line })
+      continue
+    }
+    // 3-char operators (`..=`, `..<`)
+    if b == b'.' &&
+      i + 2 < len &&
+      raw[i + 1] == b'.' &&
+      (raw[i + 2] == b'=' || raw[i + 2] == b'<') {
+      out.push({ kind: "OP", lexeme: slice_ascii(src, i, i + 3), line })
+      i = i + 3
+      continue
+    }
+    // 2-char operators
+    if i + 1 < len && is_mbt_two_char_op(b, raw[i + 1]) {
+      out.push({ kind: "OP", lexeme: slice_ascii(src, i, i + 2), line })
+      i = i + 2
+      continue
+    }
+    // Single-char operators & delimiters
+    if is_mbt_single_op(b) {
+      out.push({ kind: "OP", lexeme: slice_ascii(src, i, i + 1), line })
+      i = i + 1
+      continue
+    }
+    return Err(
+      "unexpected token byte 0x" +
+      format_hex_u32(b.to_uint()) +
+      " at line " +
+      line.to_string(),
+    )
+  }
+  Ok(out)
+}
+
+///| Verify balanced `{}`, `()`, `[]` across a token slice.
+fn verify_balanced_delimiters(
+  tokens : Array[MbtToken],
+  start : Int,
+  end : Int,
+) -> Result[Unit, String] {
+  let stack : Array[String] = []
+  for i = start; i < end; i = i + 1 {
+    let tok = tokens[i]
+    if tok.kind != "OP" {
+      continue
+    }
+    if tok.lexeme == "{" || tok.lexeme == "(" || tok.lexeme == "[" {
+      stack.push(tok.lexeme)
+    } else if tok.lexeme == "}" || tok.lexeme == ")" || tok.lexeme == "]" {
+      if stack.length() == 0 {
+        return Err(
+          "unmatched closing '" +
+          tok.lexeme +
+          "' at line " +
+          tok.line.to_string(),
+        )
+      }
+      let top = stack.pop().unwrap()
+      let ok = (top == "{" && tok.lexeme == "}") ||
+        (top == "(" && tok.lexeme == ")") ||
+        (top == "[" && tok.lexeme == "]")
+      if !ok {
+        return Err(
+          "mismatched delimiter '" +
+          top +
+          "' closed by '" +
+          tok.lexeme +
+          "' at line " +
+          tok.line.to_string(),
+        )
+      }
+    }
+  }
+  if stack.length() > 0 {
+    return Err("unclosed delimiter '" + stack[stack.length() - 1] + "'")
+  }
+  Ok(())
+}
+
+///| Extract ordered parameter binder identifiers from a MoonBit parameter token slice
+/// `(p0 : T0, p1 : T1, ...)`.
+fn extract_param_binders(
+  tokens : Array[MbtToken],
+  lparen_idx : Int,
+  rparen_idx : Int,
+) -> Array[String] {
+  let params : Array[String] = []
+  let mut depth = 0
+  let mut expect_name = true
+  for i = lparen_idx + 1; i < rparen_idx; i = i + 1 {
+    let tok = tokens[i]
+    if tok.kind == "OP" &&
+      (tok.lexeme == "(" || tok.lexeme == "[" || tok.lexeme == "{") {
+      depth = depth + 1
+    } else if tok.kind == "OP" &&
+      (tok.lexeme == ")" || tok.lexeme == "]" || tok.lexeme == "}") {
+      if depth > 0 {
+        depth = depth - 1
+      }
+    } else if depth == 0 && tok.kind == "OP" && tok.lexeme == "," {
+      expect_name = true
+    } else if depth == 0 && expect_name && tok.kind == "ID" {
+      if tok.lexeme != "mut" && tok.lexeme != "self" {
+        params.push(tok.lexeme)
+        expect_name = false
+      } else if tok.lexeme == "self" {
+        params.push("self")
+        expect_name = false
+      }
+    }
+  }
+  params
+}
+
+///| Canonicalize a parsed function body into a length-prefixed ordered token stream
+/// and compute its SHA-256 digest.
+/// - Strips all comments and source positions.
+/// - Preserves literals, operators, and identifiers (`alpha_rename_params=false` keeps
+///   every identifier verbatim; `alpha_rename_params=true` maps declared parameter
+///   binders positionally to `$P0`, `$P1`, ...).
+/// - Rejects parse failures (unterminated literals/comments, unbalanced delimiters,
+///   missing body) and ambiguous/duplicate top-level symbol definitions.
+pub fn normalize_mbt_fn_body_digest(
+  src : String,
+  fn_name : String,
+  alpha_rename_params : Bool,
+) -> BodyTokenDigest {
+  let empty_err = fn(kind : String, detail : String) -> BodyTokenDigest {
+    {
+      ok: false,
+      error_kind: kind,
+      error_detail: detail,
+      token_count: 0,
+      canonical_tokens: "",
+      sha256: "",
+    }
+  }
+  if trim_ascii(fn_name) == "" {
+    return empty_err("missing-symbol", "empty function symbol name")
+  }
+  let tokens = match lex_mbt_tokens(src) {
+    Err(e) => return empty_err("parse-error", e)
+    Ok(ts) => ts
+  }
+  match verify_balanced_delimiters(tokens, 0, tokens.length()) {
+    Err(e) => return empty_err("parse-error", e)
+    Ok(_) => ()
+  }
+
+  // Locate ALL top-level definitions of `fn <fn_name>` (or `fn <Type>::<fn_name>`)
+  // so duplicate/ambiguous symbols are deterministically rejected.
+  let matches : Array[(Int, Int, Array[String])] = []
+  let mut depth = 0
+  let mut i = 0
+  let n = tokens.length()
+  while i < n {
+    let tok = tokens[i]
+    if tok.kind == "OP" && tok.lexeme == "{" {
+      depth = depth + 1
+      i = i + 1
+      continue
+    }
+    if tok.kind == "OP" && tok.lexeme == "}" {
+      if depth > 0 {
+        depth = depth - 1
+      }
+      i = i + 1
+      continue
+    }
+    if depth == 0 && tok.kind == "ID" && tok.lexeme == "fn" {
+      // Advance over optional generic bracket `[T]` before name (MoonBit `fn[T] name(...)`)
+      let mut p = i + 1
+      if p < n && tokens[p].kind == "OP" && tokens[p].lexeme == "[" {
+        let mut bd = 1
+        p = p + 1
+        while p < n && bd > 0 {
+          if tokens[p].kind == "OP" && tokens[p].lexeme == "[" {
+            bd = bd + 1
+          } else if tokens[p].kind == "OP" && tokens[p].lexeme == "]" {
+            bd = bd - 1
+          }
+          p = p + 1
+        }
+      }
+      // Build declared function name (supports `name` or `Type::name`)
+      if p < n && tokens[p].kind == "ID" {
+        let mut decl_name = tokens[p].lexeme
+        p = p + 1
+        while p + 1 < n &&
+              tokens[p].kind == "OP" &&
+              tokens[p].lexeme == "::" &&
+              tokens[p + 1].kind == "ID" {
+          decl_name = decl_name + "::" + tokens[p + 1].lexeme
+          p = p + 2
+        }
+        // Check optional post-name generic `[T]`
+        if p < n && tokens[p].kind == "OP" && tokens[p].lexeme == "[" {
+          let mut bd = 1
+          p = p + 1
+          while p < n && bd > 0 {
+            if tokens[p].kind == "OP" && tokens[p].lexeme == "[" {
+              bd = bd + 1
+            } else if tokens[p].kind == "OP" && tokens[p].lexeme == "]" {
+              bd = bd - 1
+            }
+            p = p + 1
+          }
+        }
+        if decl_name == fn_name &&
+          p < n &&
+          tokens[p].kind == "OP" &&
+          tokens[p].lexeme == "(" {
+          let lp = p
+          let mut pd = 1
+          p = p + 1
+          while p < n && pd > 0 {
+            if tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
+              pd = pd + 1
+            } else if tokens[p].kind == "OP" && tokens[p].lexeme == ")" {
+              pd = pd - 1
+            }
+            p = p + 1
+          }
+          if pd != 0 {
+            return empty_err(
+              "parse-error",
+              "unclosed parameter list for " + fn_name,
+            )
+          }
+          let rp = p - 1
+          let params = extract_param_binders(tokens, lp, rp)
+          // Scan return type and optional `where { ... }` contract block until impl `{`
+          let mut body_open = -1
+          while p < n {
+            if tokens[p].kind == "ID" && tokens[p].lexeme == "where" {
+              p = p + 1
+              if p >= n || tokens[p].kind != "OP" || tokens[p].lexeme != "{" {
+                return empty_err(
+                  "parse-error",
+                  "malformed where contract block on " + fn_name,
+                )
+              }
+              let mut wd = 1
+              p = p + 1
+              while p < n && wd > 0 {
+                if tokens[p].kind == "OP" && tokens[p].lexeme == "{" {
+                  wd = wd + 1
+                } else if tokens[p].kind == "OP" && tokens[p].lexeme == "}" {
+                  wd = wd - 1
+                }
+                p = p + 1
+              }
+              if wd != 0 {
+                return empty_err(
+                  "parse-error",
+                  "unclosed where contract block on " + fn_name,
+                )
+              }
+              continue
+            }
+            if tokens[p].kind == "OP" && tokens[p].lexeme == "{" {
+              body_open = p
+              break
+            }
+            // Reject signature-only / extern declaration without body
+            if tokens[p].kind == "OP" && tokens[p].lexeme == "=" {
+              return empty_err(
+                "parse-error",
+                "symbol " + fn_name + " has no MoonBit block body",
+              )
+            }
+            p = p + 1
+          }
+          if body_open < 0 {
+            return empty_err(
+              "parse-error",
+              "missing implementation body for " + fn_name,
+            )
+          }
+          let mut bd = 1
+          let mut q = body_open + 1
+          while q < n && bd > 0 {
+            if tokens[q].kind == "OP" && tokens[q].lexeme == "{" {
+              bd = bd + 1
+            } else if tokens[q].kind == "OP" && tokens[q].lexeme == "}" {
+              bd = bd - 1
+            }
+            q = q + 1
+          }
+          if bd != 0 {
+            return empty_err(
+              "parse-error",
+              "unclosed implementation body for " + fn_name,
+            )
+          }
+          let body_close = q - 1
+          matches.push((body_open + 1, body_close, params))
+          i = q
+          continue
+        }
+      }
+    }
+    i = i + 1
+  }
+
+  if matches.length() == 0 {
+    return empty_err("missing-symbol", "function '" + fn_name + "' not found")
+  }
+  if matches.length() > 1 {
+    return empty_err(
+      "ambiguous-symbol",
+      "function '" +
+      fn_name +
+      "' declared " +
+      matches.length().to_string() +
+      " times",
+    )
+  }
+
+  let (b_start, b_end, params) = matches[0]
+  let param_map : Map[String, String] = Map([])
+  if alpha_rename_params {
+    for idx = 0; idx < params.length(); idx = idx + 1 {
+      param_map[params[idx]] = "$P" + idx.to_string()
+    }
+  }
+  let sb = StringBuilder()
+  let mut count = 0
+  for idx = b_start; idx < b_end; idx = idx + 1 {
+    let tok = tokens[idx]
+    let lex = if alpha_rename_params && tok.kind == "ID" {
+      match param_map.get(tok.lexeme) {
+        Some(alias_name) => alias_name
+        None => tok.lexeme
+      }
+    } else {
+      tok.lexeme
+    }
+    let byte_len = @utf8.encode(lex).length()
+    sb.write_string(tok.kind)
+    sb.write_char(':')
+    sb.write_string(byte_len.to_string())
+    sb.write_char(':')
+    sb.write_string(lex)
+    sb.write_char('\n')
+    count = count + 1
+  }
+  let canonical = sb.to_string()
+  {
+    ok: true,
+    error_kind: "",
+    error_detail: "",
+    token_count: count,
+    canonical_tokens: canonical,
+    sha256: sha256_utf8_hex(canonical),
+  }
+}
+
+///| Strip leading comment slashes (`///|`, `///`, `//`) and whitespace from a line.
+fn strip_mbt_comment_prefix(line : String) -> String {
+  let mut s = trim_ascii(line)
+  if s.has_prefix("///|") {
+    s = trim_ascii(slice_bytes_from(s, 4))
+  } else if s.has_prefix("///") {
+    s = trim_ascii(slice_bytes_from(s, 3))
+  } else if s.has_prefix("//") {
+    s = trim_ascii(slice_bytes_from(s, 2))
+  }
+  s
+}
+
+///| Split ASCII string on whitespace runs into non-empty tokens.
+fn split_ascii_ws_tokens(s : String) -> Array[String] {
+  let raw = to_fixed_bytes(s)
+  let len = raw.length()
+  let out : Array[String] = []
+  let mut i = 0
+  while i < len {
+    while i < len && is_ascii_ws_byte(raw[i]) {
+      i = i + 1
+    }
+    let start = i
+    while i < len && !is_ascii_ws_byte(raw[i]) {
+      i = i + 1
+    }
+    if i > start {
+      out.push(slice_ascii(s, start, i))
+    }
+  }
+  out
+}
+
+///| Split `path::symbol` into `(path, symbol)` using the first `::`.
+fn split_path_symbol(spec : String) -> (String, String)? {
+  let raw = to_fixed_bytes(spec)
+  let len = raw.length()
+  for i = 0; i + 1 < len; i = i + 1 {
+    if raw[i] == b':' && raw[i + 1] == b':' {
+      let lhs = trim_ascii(slice_ascii(spec, 0, i))
+      let rhs = trim_ascii(slice_bytes_from(spec, i + 2))
+      if lhs != "" && rhs != "" {
+        return Some((lhs, rhs))
+      }
+      return None
+    }
+  }
+  None
+}
+
+///| Check whether a `moon.pkg` file enables `proof_enabled = true`.
+pub fn moon_pkg_is_proof_enabled(pkg_content : String) -> Bool {
+  for line in split_lines(pkg_content) {
+    let compact = compact_ascii_ws(line)
+    if compact == "proof_enabled=true" {
+      return true
+    }
+  }
+  false
+}
+
+///| Auto-discover declared proof-mirror scopes, file-level digest pins, and
+/// function-level `@mirror-of` bindings from a proof-enabled MoonBit file.
+pub fn discover_proof_scope(file : ProofScopeFile) -> DiscoveredProofScope {
+  let norm_path = normalize_rel_path(file.path)
+  let file_mirrors : Array[(String, String)] = []
+  let fn_mirrors : Array[ProofMirrorBinding] = []
+  let decl_errors : Array[String] = []
+  let mut scope_kind = ""
+  let mut has_decl = false
+  let mut saw_coord_counterpart_doc = false
+
+  let lines = split_lines(file.content)
+  for line in lines {
+    let trimmed = trim_ascii(line)
+    if !trimmed.has_prefix("//") {
+      continue
+    }
+    let body = strip_mbt_comment_prefix(trimmed)
+    // 1. Explicit `@proof-scope <model-only|direct-import|direct-kernel|mirror>`
+    if body.has_prefix("@proof-scope") {
+      let toks = split_ascii_ws_tokens(body)
+      if toks.length() >= 2 {
+        let k = toks[1]
+        if k == "model-only" ||
+          k == "direct-import" ||
+          k == "direct-kernel" ||
+          k == "mirror" {
+          scope_kind = k
+          has_decl = true
+        } else {
+          decl_errors.push("unknown @proof-scope value '" + k + "'")
+        }
+      } else {
+        decl_errors.push("empty @proof-scope directive")
+      }
+    }
+    // 2. Explicit `@mirror-of <prod_path>::<prod_fn> [as <proof_fn>] [alpha-params]`
+    if body.has_prefix("@mirror-of") {
+      let toks = split_ascii_ws_tokens(body)
+      if toks.length() >= 2 {
+        match split_path_symbol(toks[1]) {
+          Some((prod_p, prod_sym)) => {
+            let mut proof_sym = prod_sym
+            let mut alpha = false
+            let mut idx = 2
+            while idx < toks.length() {
+              if toks[idx] == "as" && idx + 1 < toks.length() {
+                proof_sym = toks[idx + 1]
+                idx = idx + 2
+              } else if toks[idx] == "alpha-params" ||
+                toks[idx] == "mode=alpha-params" {
+                alpha = true
+                idx = idx + 1
+              } else {
+                idx = idx + 1
+              }
+            }
+            fn_mirrors.push({
+              proof_path: norm_path,
+              proof_symbol: proof_sym,
+              prod_path: normalize_rel_path(prod_p),
+              prod_symbol: prod_sym,
+              alpha_params: alpha,
+            })
+            if scope_kind == "" {
+              scope_kind = "mirror"
+            }
+            has_decl = true
+          }
+          None =>
+            decl_errors.push(
+              "malformed @mirror-of target '" +
+              toks[1] +
+              "' (expected <prod_path>::<symbol>)",
+            )
+        }
+      } else {
+        decl_errors.push("empty @mirror-of directive")
+      }
+    }
+    // 3. Existing `MIRROR_SOURCE_SHA256 <prod_path> <64-hex>` header marker
+    if body.has_prefix("MIRROR_SOURCE_SHA256") {
+      let toks = split_ascii_ws_tokens(body)
+      if toks.length() >= 3 {
+        let prod_p = normalize_rel_path(toks[1])
+        let expected_sha = toks[2]
+        file_mirrors.push((prod_p, expected_sha))
+        if scope_kind == "" {
+          scope_kind = "mirror"
+        }
+        has_decl = true
+      }
+    }
+    // 4. Existing shipped scope boundary declarations in standalone proof files
+    if body.contains("SCOPE & PROOF BOUNDARY") ||
+      body.contains("PACKAGE TAXONOMY & SCOPE BOUNDARY") {
+      if scope_kind == "" {
+        scope_kind = "model-only"
+      }
+      has_decl = true
+    }
+    if body.contains(
+        "libs/crypto_execution/coordinator.mbt::advance_monotonic_counter_checked",
+      ) {
+      saw_coord_counterpart_doc = true
+    }
+  }
+
+  // Bind existing coordinator ticket-fence guard automatically via AST/token parity
+  if saw_coord_counterpart_doc && norm_path == "proofs/crypto/crypto_kernels.mbt" {
+    let mut already = false
+    for m in fn_mirrors {
+      if m.prod_path == "libs/crypto_execution/coordinator.mbt" &&
+        m.prod_symbol == "advance_monotonic_counter_checked" {
+        already = true
+      }
+    }
+    if !already {
+      fn_mirrors.push({
+        proof_path: norm_path,
+        proof_symbol: "advance_ticket_fence",
+        prod_path: "libs/crypto_execution/coordinator.mbt",
+        prod_symbol: "advance_monotonic_counter_checked",
+        alpha_params: true,
+      })
+    }
+  }
+
+  // 5. Direct-import delegation (`proofs/*/moon.pkg` importing a `/kernels` pkg)
+  //    or in-place `libs/*/kernels` / `proof_enabled = true` direct kernel package.
+  let pkg_enabled = moon_pkg_is_proof_enabled(file.pkg_moon_pkg)
+  if !has_decl && pkg_enabled {
+    if norm_path.has_prefix("proofs/") &&
+      file.pkg_moon_pkg.contains("/kernels\"") {
+      scope_kind = "direct-import"
+      has_decl = true
+    } else if norm_path.has_prefix("libs/") {
+      scope_kind = "direct-kernel"
+      has_decl = true
+    }
+  }
+
+  {
+    path: norm_path,
+    scope_kind,
+    has_declaration: has_decl,
+    file_mirrors,
+    fn_mirrors,
+    declaration_errors: decl_errors,
+  }
+}
+
+///| Evaluate V032-H-039 proof-mirror auto-registration across discovered proof files
+/// and their production source files.
+/// Emits HIGH `WD-DRIFT-001` on:
+/// - Missing or malformed proof-scope declaration in any proof-enabled module (`proofs/*`, `libs/*/kernels`)
+/// - Missing/unresolved production file or symbol in any `@mirror-of` binding
+/// - Lex/parse errors or duplicate/ambiguous symbols in source or mirror
+/// - Semantic body-token digest mismatch between source and mirror functions
+pub fn check_proof_mirror_auto_registration(
+  proof_files : Array[ProofScopeFile],
+  prod_sources : Map[String, String],
+) -> Array[Finding] {
+  let findings : Array[Finding] = []
+  for pf in proof_files {
+    let disc = discover_proof_scope(pf)
+    for derr in disc.declaration_errors {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Malformed proof-mirror or proof-scope declaration",
+        evidence: disc.path + ": " + derr,
+        remediation: "Fix the `@mirror-of` or `@proof-scope` directive syntax in " +
+        disc.path +
+        ".",
+      })
+    }
+    if !disc.has_declaration {
+      findings.push({
+        id: "WD-DRIFT-001",
+        category: "formal-mirror-drift",
+        severity: Severity::High,
+        title: "Proof-enabled module lacks declared proof-mirror or model-only scope",
+        evidence: disc.path +
+        ": missing @mirror-of, @proof-scope, MIRROR_SOURCE_SHA256, or proof_enabled direct-kernel declaration",
+        remediation: "Add `/// @mirror-of <prod_path>::<symbol>`, `/// @proof-scope model-only`, or move pure kernels into a directly imported `proof_enabled = true` package.",
+      })
+      continue
+    }
+    for bm in disc.fn_mirrors {
+      match prod_sources.get(bm.prod_path) {
+        None =>
+          findings.push({
+            id: "WD-DRIFT-001",
+            category: "formal-mirror-drift",
+            severity: Severity::High,
+            title: "Unresolved production file for declared proof mirror",
+            evidence: bm.prod_path +
+            "::" +
+            bm.prod_symbol +
+            " -> " +
+            bm.proof_path +
+            "::" +
+            bm.proof_symbol +
+            " (production source missing)",
+            remediation: "Restore the production source path or update the `@mirror-of` binding in " +
+            bm.proof_path +
+            ".",
+          })
+        Some(prod_src) => {
+          let prod_dig = normalize_mbt_fn_body_digest(
+            prod_src,
+            bm.prod_symbol,
+            bm.alpha_params,
+          )
+          let proof_dig = normalize_mbt_fn_body_digest(
+            pf.content,
+            bm.proof_symbol,
+            bm.alpha_params,
+          )
+          if !prod_dig.ok {
+            findings.push({
+              id: "WD-DRIFT-001",
+              category: "formal-mirror-drift",
+              severity: Severity::High,
+              title: "Production mirror symbol failed normalized body extraction (" +
+              prod_dig.error_kind +
+              ")",
+              evidence: bm.prod_path +
+              "::" +
+              bm.prod_symbol +
+              " (mirror " +
+              bm.proof_path +
+              "::" +
+              bm.proof_symbol +
+              "): " +
+              prod_dig.error_detail,
+              remediation: "Resolve the missing, ambiguous, or unparseable production symbol and re-verify proof mirror parity.",
+            })
+          } else if !proof_dig.ok {
+            findings.push({
+              id: "WD-DRIFT-001",
+              category: "formal-mirror-drift",
+              severity: Severity::High,
+              title: "Proof mirror symbol failed normalized body extraction (" +
+              proof_dig.error_kind +
+              ")",
+              evidence: bm.proof_path +
+              "::" +
+              bm.proof_symbol +
+              " (source " +
+              bm.prod_path +
+              "::" +
+              bm.prod_symbol +
+              "): " +
+              proof_dig.error_detail,
+              remediation: "Resolve the missing, ambiguous, or unparseable mirror symbol in " +
+              bm.proof_path +
+              ".",
+            })
+          } else if prod_dig.sha256 != proof_dig.sha256 {
+            findings.push({
+              id: "WD-DRIFT-001",
+              category: "formal-mirror-drift",
+              severity: Severity::High,
+              title: "Normalized function body token digest drift between production and proof mirror",
+              evidence: bm.prod_path +
+              "::" +
+              bm.prod_symbol +
+              " (digest=" +
+              slice_ascii(prod_dig.sha256, 0, 12) +
+              ", tokens=" +
+              prod_dig.token_count.to_string() +
+              ") != " +
+              bm.proof_path +
+              "::" +
+              bm.proof_symbol +
+              " (digest=" +
+              slice_ascii(proof_dig.sha256, 0, 12) +
+              ", tokens=" +
+              proof_dig.token_count.to_string() +
+              ")",
+              remediation: "Synchronize " +
+              bm.prod_path +
+              "::" +
+              bm.prod_symbol +
+              " with " +
+              bm.proof_path +
+              "::" +
+              bm.proof_symbol +
+              " and re-run formal verification.",
+            })
+          }
+        }
+      }
+    }
+  }
+  findings
+}

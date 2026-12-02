@@ -96,6 +96,35 @@ extern "c" fn ffi_git_worktrees_porcelain(
 ) -> Int = "warden_git_worktrees_porcelain"
 
 ///|
+#borrow(root_buf, prefix_buf, out_buf)
+extern "c" fn ffi_git_ls_files(
+  root_buf : Bytes,
+  root_len : Int,
+  prefix_buf : Bytes,
+  prefix_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_ls_files"
+
+///|
+#borrow(root_buf, rel_buf)
+extern "c" fn ffi_git_check_ignore(
+  root_buf : Bytes,
+  root_len : Int,
+  rel_buf : Bytes,
+  rel_len : Int,
+) -> Int = "warden_git_check_ignore"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_structural_head(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_structural_head"
+
+///|
 extern "c" fn ffi_exit(code : Int) -> Unit = "warden_exit"
 
 ///|
@@ -439,10 +468,69 @@ fn dirname_of(p : String) -> String {
 }
 
 ///|
+fn probe_git_ls_files(root : String, prefix : String) -> Array[String] {
+  let cap = 2 * 1024 * 1024
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let pb = @utf8.encode(prefix)
+  let n = ffi_git_ls_files(rb, rb.length(), pb, pb.length(), buf, cap)
+  if n <= 0 {
+    return []
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+}
+
+///|
+fn probe_git_is_ignored(root : String, rel : String) -> Bool {
+  let rb = @utf8.encode(root)
+  let pb = @utf8.encode(rel)
+  ffi_git_check_ignore(rb, rb.length(), pb, pb.length()) == 1
+}
+
+///|
+fn probe_git_structural_head(root : String) -> String {
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let n = ffi_git_structural_head(rb, rb.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn second_segment_dir(rel : String) -> String {
+  let raw = @utf8.encode(rel)
+  let mut slashes = 0
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b'/' {
+      slashes = slashes + 1
+      if slashes == 2 {
+        let seg = FixedArray::make(i, b'\x00')
+        for k = 0; k < i; k = k + 1 {
+          seg[k] = raw[k]
+        }
+        return @utf8.decode_lossy(Bytes::from_array(seg[:]))
+      }
+    }
+  }
+  ""
+}
+
+///|
 fn run_live_tick(
   root : String,
   log_path : String,
   scope : String,
+  strict : Bool,
 ) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
   let crypto_only = scope == "crypto"
@@ -1093,7 +1181,534 @@ fn run_live_tick(
     findings.push(f)
   }
 
-  // 8. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
+  // 8. V032-H-039..041 & V032-H-043..046 Permanent Formalism Pipeline Automation Gates
+  // 8a. V032-H-039: Proof-mirror auto-registration & normalized body-token parity (WD-DRIFT-001)
+  let moon_pkg_contents : Map[String, String] = Map([])
+  let mars_ledgers : Map[String, String] = Map([])
+  let manifest_files : Array[@warden.ManifestFileInput] = []
+  let crypto_pkgs_set : Map[String, Bool] = Map([])
+  let libs_pkgs_set : Map[String, Bool] = Map([])
+  let existing_paths : Map[String, Bool] = Map([])
+  let manifest_repo_files : Map[String, String] = Map([])
+  let manual_docs : Map[String, String] = Map([])
+
+  for rel in files {
+    existing_paths[rel] = true
+    let mut d = dirname_of(rel)
+    while d != "" {
+      existing_paths[d] = true
+      d = dirname_of(d)
+    }
+    if rel.has_prefix("libs/") {
+      let top_pkg = second_segment_dir(rel)
+      if top_pkg != "" {
+        libs_pkgs_set[top_pkg] = true
+        if top_pkg.has_prefix("libs/crypto_") ||
+          top_pkg == "libs/silverfire_mt" ||
+          top_pkg == "libs/silverfire_mt_web" {
+          crypto_pkgs_set[top_pkg] = true
+        }
+      }
+    }
+    if (rel.has_prefix("proofs/") || rel.has_prefix("libs/")) &&
+      rel.has_suffix("/moon.pkg") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => moon_pkg_contents[dirname_of(rel)] = txt
+        None => ()
+      }
+    }
+    if rel.has_suffix(".mars") && !rel.has_prefix("mars-next/") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => mars_ledgers[rel] = txt
+        None => ()
+      }
+    }
+    if rel.has_prefix("docs/crypto-assurance/primitive-manifests/") &&
+      rel.has_suffix(".json") &&
+      rel != "docs/crypto-assurance/primitive-manifests/schema.json" &&
+      !rel.contains("permanent-boundaries-") &&
+      !rel.contains("rc-metrics-lock-") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manifest_files.push({ path: rel, content: txt })
+        None => ()
+      }
+    }
+    if (
+        rel.has_prefix("libs/crypto_") ||
+        rel.has_prefix("libs/silverfire_mt/")
+      ) &&
+      (
+        rel.has_suffix(".mbt") ||
+        rel.has_suffix(".mbti") ||
+        rel.has_suffix(".c") ||
+        rel.has_suffix(".h") ||
+        rel.has_suffix("/Makefile")
+      ) &&
+      !rel.has_suffix("_test.mbt") &&
+      !rel.has_suffix("_wbtest.mbt") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manifest_repo_files[rel] = txt
+        None => ()
+      }
+    }
+    if !crypto_only &&
+      rel.has_prefix("docs/silverfire-manual/") &&
+      rel.has_suffix(".md") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manual_docs[rel] = txt
+        None => ()
+      }
+    }
+  }
+
+  let proof_scope_files : Array[@warden.ProofScopeFile] = []
+  let prod_sources : Map[String, String] = Map([])
+  for rel in files {
+    if !rel.has_suffix(".mbt") ||
+      rel.has_suffix("_test.mbt") ||
+      rel.has_suffix("_wbtest.mbt") {
+      continue
+    }
+    let dir = dirname_of(rel)
+    let pkg_txt = match moon_pkg_contents.get(dir) {
+      Some(t) => t
+      None => ""
+    }
+    let in_proof_scope = rel.has_prefix("proofs/") ||
+      dir.has_suffix("/kernels") ||
+      @warden.moon_pkg_is_proof_enabled(pkg_txt)
+    if in_proof_scope {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(ptxt) => {
+          let pf : @warden.ProofScopeFile = {
+            path: rel,
+            content: ptxt,
+            pkg_moon_pkg: pkg_txt,
+          }
+          let disc = @warden.discover_proof_scope(pf)
+          for bm in disc.fn_mirrors {
+            match prod_sources.get(bm.prod_path) {
+              Some(_) => ()
+              None => {
+                let fp = join_path(root, bm.prod_path)
+                if file_exists(fp) {
+                  match
+                    read_file_text_checked(
+                      fp,
+                      bm.prod_path,
+                      max_read_bytes,
+                      truncated_reads,
+                      failed_reads,
+                    ) {
+                    Some(s) => prod_sources[bm.prod_path] = s
+                    None => ()
+                  }
+                }
+              }
+            }
+          }
+          proof_scope_files.push(pf)
+        }
+      }
+    }
+  }
+  for f in @warden.check_proof_mirror_auto_registration(
+    proof_scope_files,
+    prod_sources,
+  ) {
+    findings.push(f)
+  }
+
+  // 8b. V032-H-040: Versioned primitive manifests & manifest-driven invariants
+  let schema_rel = "docs/crypto-assurance/primitive-manifests/schema.json"
+  let schema_full = join_path(root, schema_rel)
+  let schema_exists = file_exists(schema_full)
+  let schema_content = if schema_exists {
+    match
+      read_file_text_checked(
+        schema_full,
+        schema_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let crypto_pkgs_arr : Array[String] = []
+  crypto_pkgs_set.each(fn(k, _) { crypto_pkgs_arr.push(k) })
+  for f in @warden.check_primitive_manifests_and_invariants(
+    schema_exists,
+    schema_content,
+    manifest_files,
+    crypto_pkgs_arr,
+    manifest_repo_files,
+  ) {
+    findings.push(f)
+  }
+
+  // 8c. V032-H-041: Bounded protocol controls Quint receipt (WD-QUINT-001)
+  let quint_rcpt_rel = "receipts/quint-controls-v032.json"
+  let quint_rcpt_full = join_path(root, quint_rcpt_rel)
+  let quint_rcpt_exists = file_exists(quint_rcpt_full)
+  let quint_rcpt_txt = if quint_rcpt_exists {
+    match
+      read_file_text_checked(
+        quint_rcpt_full,
+        quint_rcpt_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let quint_model_hashes : Map[String, String] = Map([])
+  for qm in [
+    "spec/CustodyWalAnchor.qnt",
+    "spec/VaultSplitFfiProtocol.qnt",
+    "models/quint/silverfire_multicore.qnt",
+  ] {
+    let qfull = join_path(root, qm)
+    if file_exists(qfull) {
+      match read_file_outcome(qfull, max_read_bytes) {
+        ReadOk(b) => quint_model_hashes[qm] = @warden.sha256_hex(b)
+        ReadTruncated(b) => quint_model_hashes[qm] = @warden.sha256_hex(b)
+        ReadError => failed_reads.push(qm)
+      }
+    }
+  }
+  for f in @warden.check_quint_controls_receipt(
+    quint_rcpt_exists,
+    quint_rcpt_txt,
+    quint_model_hashes,
+    [
+      "libs/crypto_custody/file_sink_native.mbt",
+      "libs/crypto_ffi/csrc/mbcrypto.c",
+      "libs/silverfire_mt/pool.mbt",
+    ],
+  ) {
+    findings.push(f)
+  }
+
+  // 8d. V032-H-043 & V032-H-044: Pre-cut benchmark provenance & canonical metric lock (WD-BENCH-001)
+  let run_bench_rel = "examples/oracles/ecdsa/bench/run_bench.mjs"
+  let c_bench_rel = "examples/oracles/ecdsa/bench/c_bench.c"
+  let run_bench_txt = match
+    read_file_text_checked(
+      join_path(root, run_bench_rel),
+      run_bench_rel,
+      max_read_bytes,
+      truncated_reads,
+      failed_reads,
+    ) {
+    Some(s) => s
+    None => ""
+  }
+  let c_bench_txt = match
+    read_file_text_checked(
+      join_path(root, c_bench_rel),
+      c_bench_rel,
+      max_read_bytes,
+      truncated_reads,
+      failed_reads,
+    ) {
+    Some(s) => s
+    None => ""
+  }
+  for f in @warden.check_bench_harness_provenance_hooks(
+    run_bench_txt,
+    c_bench_txt,
+  ) {
+    findings.push(f)
+  }
+
+  let bench_lock_rel = "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+  let bench_lock_full = join_path(root, bench_lock_rel)
+  let bench_lock_exists = file_exists(bench_lock_full)
+  let bench_lock_txt = if bench_lock_exists {
+    match
+      read_file_text_checked(
+        bench_lock_full,
+        bench_lock_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let live_rcpt_hashes : Map[String, String] = Map([])
+  let live_rcpt_contents : Map[String, String] = Map([])
+  let locked_rcpt_paths : Array[String] = [
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+    "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
+    "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
+    "receipts/quint-controls-v032.json",
+  ]
+  for rp in locked_rcpt_paths {
+    let rfull = join_path(root, rp)
+    if file_exists(rfull) {
+      match read_file_outcome(rfull, max_read_bytes) {
+        ReadOk(b) => {
+          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+          if rp.contains("ecdsa-benchmarks") {
+            live_rcpt_contents[rp] = @utf8.decode_lossy(b)
+          }
+        }
+        ReadTruncated(b) => {
+          truncated_reads.push(rp)
+          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+        }
+        ReadError => failed_reads.push(rp)
+      }
+    }
+  }
+  let bench_consumers : Map[String, String] = Map([])
+  for cp in [
+    "libs/silverfire_cat/errors_evidence.mbt",
+    "libs/silverfire_cat/presets.mbt",
+    "README.md",
+    "site/silverfire/index.html",
+    "docs/silverfire-manual/README.md",
+    "docs/silverfire-manual/manual/reference.md",
+  ] {
+    let cfull = join_path(root, cp)
+    if file_exists(cfull) {
+      match
+        read_file_text_checked(
+          cfull,
+          cp,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => bench_consumers[cp] = s
+        None => ()
+      }
+    }
+  }
+  for f in @warden.check_benchmark_metric_lock(
+    bench_lock_exists,
+    bench_lock_txt,
+    live_rcpt_hashes,
+    live_rcpt_contents,
+    bench_consumers,
+  ) {
+    findings.push(f)
+  }
+
+  // 8e. V032-H-045: Release graph, ontology coverage/freshness & Diataxis doc integrity
+  if !crypto_only {
+    let tracked_graph_list = probe_git_ls_files(root, "graphify-out")
+    let graph_files : Array[(String, Int64)] = []
+    if tracked_graph_list.length() > 0 {
+      for gf in tracked_graph_list {
+        let sz = file_size(join_path(root, gf))
+        if sz >= 0L {
+          graph_files.push((gf, sz))
+        }
+      }
+    } else {
+      for rel in files {
+        if rel.has_prefix("graphify-out/") {
+          let sz = file_size(join_path(root, rel))
+          if sz >= 0L {
+            graph_files.push((rel, sz))
+          }
+        }
+      }
+    }
+    let greport_rel = "graphify-out/GRAPH_REPORT.md"
+    let greport_full = join_path(root, greport_rel)
+    let greport_exists = file_exists(greport_full)
+    let greport_txt = if greport_exists {
+      match
+        read_file_text_checked(
+          greport_full,
+          greport_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let structural_head = probe_git_structural_head(root)
+    let ontologies : Array[(String, Bool, String)] = []
+    for ont_rel in [
+      "docs/architecture/selune-ontology.json",
+      "docs/jasmin-crypto/jasmin-ontology.json",
+      "docs/audit-governance/audit-ontology.json",
+    ] {
+      let ofull = join_path(root, ont_rel)
+      let oex = file_exists(ofull)
+      let otxt = if oex {
+        match
+          read_file_text_checked(
+            ofull,
+            ont_rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      ontologies.push((ont_rel, oex, otxt))
+    }
+    let libs_pkgs_arr : Array[String] = []
+    libs_pkgs_set.each(fn(k, _) { libs_pkgs_arr.push(k) })
+    for f in @warden.check_graph_and_ontology_integrity(
+      graph_files,
+      greport_exists,
+      greport_txt,
+      structural_head,
+      strict,
+      ontologies,
+      libs_pkgs_arr,
+      existing_paths,
+    ) {
+      findings.push(f)
+    }
+
+    let tracked_manual_map : Map[String, Bool] = Map([])
+    for tm in probe_git_ls_files(root, "docs/silverfire-manual") {
+      tracked_manual_map[tm] = true
+    }
+    let ignored_manual_map : Map[String, Bool] = Map([])
+    manual_docs.each(fn(mp, _) {
+      if probe_git_is_ignored(root, mp) {
+        ignored_manual_map[mp] = true
+      }
+    })
+    let extra_target_docs : Map[String, String] = Map([])
+    for extra_rel in [
+      "docs/diataxis-framework/DIATAXIS-RUBRIC.md",
+      "docs/diataxis-framework/README.md",
+      "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
+      "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md",
+      "docs/warden/WARDEN-LOG.md",
+      "libs/mars/src/checker/lattice.mbt",
+      "libs/mars/src/emit/schema_check.mbt",
+      "openspec/changes/selune-jasmin-silverfire/obligations.mars",
+      "openspec/changes/selune-wasm-signing/obligations.mars",
+    ] {
+      let ef = join_path(root, extra_rel)
+      if file_exists(ef) {
+        match read_file_text(ef, max_read_bytes) {
+          Some(s) => extra_target_docs[extra_rel] = s
+          None => ()
+        }
+      }
+    }
+    let diataxis_exists = file_exists(
+      join_path(root, "docs/diataxis-framework/DIATAXIS-RUBRIC.md"),
+    )
+    for f in @warden.check_release_doc_integrity(
+      manual_docs,
+      extra_target_docs,
+      existing_paths,
+      ignored_manual_map,
+      tracked_manual_map,
+      diataxis_exists,
+      strict,
+    ) {
+      findings.push(f)
+    }
+  }
+
+  // 8f. V032-H-046: Mechanical permanent-boundary & native <= L2 ceiling guard (WD-BOUNDARY-001)
+  let boundary_rel = "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json"
+  let boundary_full = join_path(root, boundary_rel)
+  let boundary_exists = file_exists(boundary_full)
+  let boundary_txt = if boundary_exists {
+    match
+      read_file_text_checked(
+        boundary_full,
+        boundary_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  for f in @warden.check_permanent_boundaries_and_l2_ceiling(
+    boundary_exists,
+    boundary_txt,
+    mars_ledgers,
+  ) {
+    findings.push(f)
+  }
+
+  // 9. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
   let col_status : @warden.CollectionStatus = {
     walk_truncated: (walk_flags & 1) != 0,
     walk_depth_capped: (walk_flags & 2) != 0,
@@ -1264,7 +1879,7 @@ fn main {
       println(@warden.render_log_status(log_path, st))
     }
     "tick" => {
-      let rep = run_live_tick(root, log_path, scope)
+      let rep = run_live_tick(root, log_path, scope, strict)
       if do_append {
         if !file_exists(full_log) {
           if !append_file_text(
@@ -1287,7 +1902,7 @@ fn main {
       }
     }
     "gate" => {
-      let rep = run_live_tick(root, log_path, scope)
+      let rep = run_live_tick(root, log_path, scope, strict)
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)
       if code != 0 {

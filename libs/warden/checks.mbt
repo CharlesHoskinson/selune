@@ -2878,6 +2878,10 @@ pub fn is_crypto_scope_finding(f : Finding) -> Bool {
   f.category == "crypto-error-discard" ||
   f.category == "crypto-arena-hygiene" ||
   f.category == "crypto-ct-hygiene" ||
+  f.category == "crypto-manifest" ||
+  f.category == "quint-controls" ||
+  f.category == "benchmark-provenance" ||
+  f.category == "permanent-boundary" ||
   f.category == "receipt-integrity" ||
   f.category == "abi-parity" ||
   f.id.has_prefix("WD-MARS-") ||
@@ -2886,6 +2890,10 @@ pub fn is_crypto_scope_finding(f : Finding) -> Bool {
   f.id.has_prefix("WD-API-") ||
   f.id.has_prefix("WD-ERR-") ||
   f.id.has_prefix("WD-ARENA-") ||
+  f.id.has_prefix("WD-MANIFEST-") ||
+  f.id.has_prefix("WD-QUINT-") ||
+  f.id.has_prefix("WD-BENCH-") ||
+  f.id.has_prefix("WD-BOUNDARY-") ||
   f.id.has_prefix("WD-RCPT-") ||
   f.id.has_prefix("WD-ABI-") ||
   f.id == "WD-COLLECT-001" ||
@@ -4561,6 +4569,65 @@ pub fn check_rfc6979_ct_hygiene(
         }
       }
     }
+    // V032-H-040: Explicitly cover accelerated vault signing RFC 6979 CT path
+    // (`sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl`) so omissions or regressions
+    // in the accelerator path fail closed under WD-CAG-006.
+    match
+      extract_c_fn_body(c_lines, "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl") {
+      None =>
+        violations.push(
+          "missing sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl definition",
+        )
+      Some(accel_body) => {
+        if has_c_if_valid_branch(accel_body) {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl contains secret-dependent `if (valid` branch",
+          )
+        }
+        if has_rfc6979_post_window_tail_loop(accel_body) {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl contains forbidden post-window secret-dependent tail loop (step = fixed_steps)",
+          )
+        }
+        if !code_has_word(accel_body, "mbcrypto_rfc6979_select_candidate_ct") {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl omits mbcrypto_rfc6979_select_candidate_ct",
+          )
+        }
+        if !code_has_word(accel_body, "MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS") {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl omits MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS fixed-window constant",
+          )
+        }
+        if !code_has_word(accel_body, "MBCRYPTO_RFC6979_MAX_RETRY_IDX") {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl omits MBCRYPTO_RFC6979_MAX_RETRY_IDX retry-ceiling guard",
+          )
+        }
+        let has_inline_curve = code_has_word(accel_body, "CURVE_ORDER_SECP256K1") &&
+          code_has_word(accel_body, "CURVE_ORDER_P256")
+        let mut has_helper_curve = false
+        if !has_inline_curve {
+          let callees = extract_callees_with_arg(accel_body, "curve_id")
+          for callee in callees {
+            match extract_c_fn_body(c_lines, callee) {
+              Some(helper_body) =>
+                if code_has_word(helper_body, "CURVE_ORDER_SECP256K1") &&
+                  code_has_word(helper_body, "CURVE_ORDER_P256") {
+                  has_helper_curve = true
+                  break
+                }
+              None => ()
+            }
+          }
+        }
+        if !has_inline_curve && !has_helper_curve {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl omits supported-curve allowlist check (CURVE_ORDER_SECP256K1 and CURVE_ORDER_P256) on curve_id",
+          )
+        }
+      }
+    }
   } else if norm == "libs/crypto_field/secret_rfc6979.mbt" {
     let raw_lines = split_lines(content)
     let mbt_lines : Array[String] = []
@@ -4701,39 +4768,6 @@ pub fn default_mirror_registry() -> Array[(String, String)] {
   ]
 }
 
-///| Replace all whole-word occurrences of `ident` in `src` with `replacement`.
-fn replace_word_ident(
-  src : String,
-  ident : String,
-  replacement : String,
-) -> String {
-  if ident == "" {
-    return src
-  }
-  let raw = to_fixed_bytes(src)
-  let needle = to_fixed_bytes(ident)
-  let rep = to_fixed_bytes(replacement)
-  let len = raw.length()
-  let nlen = needle.length()
-  let out : Array[Byte] = []
-  let mut i = 0
-  while i < len {
-    if i + nlen <= len &&
-      bytes_match_at(raw, i, needle) &&
-      (i == 0 || !is_word_byte(raw[i - 1])) &&
-      (i + nlen == len || !is_word_byte(raw[i + nlen])) {
-      for k = 0; k < rep.length(); k = k + 1 {
-        out.push(rep[k])
-      }
-      i = i + nlen
-    } else {
-      out.push(raw[i])
-      i = i + 1
-    }
-  }
-  bytes_array_to_string(out)
-}
-
 ///| Replace all literal occurrences of `needle` in `src` with `replacement`.
 fn replace_ascii_substr(
   src : String,
@@ -4764,194 +4798,27 @@ fn replace_ascii_substr(
   bytes_array_to_string(out)
 }
 
-///| Extract the first parameter name and implementation body of a top-level MoonBit
-/// function `fn_name` from comment/literal-stripped lines, skipping any `where { ... }`
-/// `moon prove` contract block before the implementation `{ ... }`.
-fn extract_mbt_fn_param_and_impl_body(
-  lines : Array[String],
-  fn_name : String,
-) -> (String, String)? {
-  let target = to_fixed_bytes(fn_name)
-  let tlen = target.length()
-  if tlen == 0 {
-    return None
-  }
-  let kw_where = to_fixed_bytes("where")
-  let mut top_depth = 0
-  // 0=search, 1=wait '(', 2=collect params until ')', 3=wait '{' (or skip where {}),
-  // 4=skip where { ... }, 5=capture impl body
-  let mut state = 0
-  let mut paren_depth = 0
-  let mut where_depth = 0
-  let mut cap_depth = 0
-  let mut saw_where = false
-  let param_bytes : Array[Byte] = []
-  let cap_bytes : Array[Byte] = []
-
-  for line in lines {
-    let raw = to_fixed_bytes(line)
-    let len = raw.length()
-    let mut i = 0
-    if state == 0 && top_depth == 0 && code_has_word(line, "fn") {
-      let mut found_pos = -1
-      for k = 0; k + tlen <= len; k = k + 1 {
-        if bytes_match_at(raw, k, target) &&
-          (k == 0 || !is_word_byte(raw[k - 1])) &&
-          (k + tlen == len || !is_word_byte(raw[k + tlen])) {
-          let mut p = k + tlen
-          while p < len && is_ascii_ws_byte(raw[p]) {
-            p = p + 1
-          }
-          if p < len && (raw[p] == b'(' || raw[p] == b'[') {
-            found_pos = p
-            break
-          }
-        }
-      }
-      if found_pos >= 0 {
-        state = 1
-        i = found_pos
-      }
-    }
-
-    while i < len {
-      let b = raw[i]
-      if state == 0 {
-        if b == b'{' {
-          top_depth = top_depth + 1
-        } else if b == b'}' && top_depth > 0 {
-          top_depth = top_depth - 1
-        }
-      } else if state == 1 {
-        if b == b'(' {
-          state = 2
-          paren_depth = 1
-        }
-      } else if state == 2 {
-        if b == b'(' {
-          paren_depth = paren_depth + 1
-          param_bytes.push(b)
-        } else if b == b')' {
-          paren_depth = paren_depth - 1
-          if paren_depth == 0 {
-            state = 3
-            saw_where = false
-          } else {
-            param_bytes.push(b)
-          }
-        } else {
-          param_bytes.push(b)
-        }
-      } else if state == 3 {
-        if i + 5 <= len &&
-          bytes_match_at(raw, i, kw_where) &&
-          (i == 0 || !is_word_byte(raw[i - 1])) &&
-          (i + 5 == len || !is_word_byte(raw[i + 5])) {
-          saw_where = true
-          i = i + 5
-          continue
-        }
-        if b == b'{' {
-          if saw_where {
-            state = 4
-            where_depth = 1
-          } else {
-            state = 5
-            cap_depth = 1
-          }
-        }
-      } else if state == 4 {
-        if b == b'{' {
-          where_depth = where_depth + 1
-        } else if b == b'}' {
-          where_depth = where_depth - 1
-          if where_depth == 0 {
-            state = 3
-            saw_where = false
-          }
-        }
-      } else if state == 5 {
-        if b == b'{' {
-          cap_depth = cap_depth + 1
-          cap_bytes.push(b)
-        } else if b == b'}' {
-          cap_depth = cap_depth - 1
-          if cap_depth == 0 {
-            let ptxt = trim_ascii(bytes_array_to_string(param_bytes))
-            let pb = to_fixed_bytes(ptxt)
-            let mut pi = 0
-            while pi < pb.length() && !is_word_byte(pb[pi]) {
-              pi = pi + 1
-            }
-            let pstart = pi
-            while pi < pb.length() && is_word_byte(pb[pi]) {
-              pi = pi + 1
-            }
-            let first_param = if pi > pstart {
-              slice_ascii(ptxt, pstart, pi)
-            } else {
-              ""
-            }
-            return Some((first_param, bytes_array_to_string(cap_bytes)))
-          }
-          cap_bytes.push(b)
-        } else {
-          cap_bytes.push(b)
-        }
-      }
-      i = i + 1
-    }
-    if state == 5 {
-      cap_bytes.push(b'\n')
-    }
-  }
-  None
-}
-
-///| Normalize a monotonic-counter / ticket-fence guard body for digest comparison.
-fn normalize_fence_guard_body(param_name : String, body : String) -> String {
-  let renamed = replace_word_ident(body, param_name, "$ARG")
-  let mut norm = compact_ascii_ws(renamed)
-  norm = replace_ascii_substr(norm, "0x7FFF_FFFF_FFFF_FFFFL", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, "0x7fffffffffffffffL", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, "0x7FFFFFFFFFFFFFFFL", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, "@int64.max_value", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, "Int64::max_value()", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, "Int64::max_value", "9223372036854775807L")
-  norm = replace_ascii_substr(norm, ">=9223372036854775807L", "==9223372036854775807L")
-  norm
-}
-
 ///| Compute normalized SHA-256 digests of `advance_monotonic_counter_checked` in
-/// `coordinator_src` and `advance_ticket_fence` in `kernels_src`.
-/// Returns `(prod_digest, proof_digest)`, with `""` if a function is missing.
+/// `coordinator_src` and `advance_ticket_fence` in `kernels_src` using the strict
+/// V032-H-039 length-prefixed parsed-body token normalizer.
+/// Returns `(prod_digest, proof_digest)`, with `""` if a function is missing,
+/// ambiguous, or fails lex/parse validation.
 pub fn compute_coordinator_fence_guard_digests(
   coordinator_src : String,
   kernels_src : String,
 ) -> (String, String) {
-  let coord_lines : Array[String] = []
-  for line in split_lines(coordinator_src) {
-    coord_lines.push(strip_mbt_literals_and_comments(line))
-  }
-  let kernel_lines : Array[String] = []
-  for line in split_lines(kernels_src) {
-    kernel_lines.push(strip_mbt_literals_and_comments(line))
-  }
-  let prod_sha = match
-    extract_mbt_fn_param_and_impl_body(
-      coord_lines,
-      "advance_monotonic_counter_checked",
-    ) {
-    None => ""
-    Some((param_name, body)) =>
-      sha256_utf8_hex(normalize_fence_guard_body(param_name, body))
-  }
-  let proof_sha = match
-    extract_mbt_fn_param_and_impl_body(kernel_lines, "advance_ticket_fence") {
-    None => ""
-    Some((param_name, body)) =>
-      sha256_utf8_hex(normalize_fence_guard_body(param_name, body))
-  }
+  let prod_res = normalize_mbt_fn_body_digest(
+    coordinator_src,
+    "advance_monotonic_counter_checked",
+    true,
+  )
+  let proof_res = normalize_mbt_fn_body_digest(
+    kernels_src,
+    "advance_ticket_fence",
+    true,
+  )
+  let prod_sha = if prod_res.ok { prod_res.sha256 } else { "" }
+  let proof_sha = if proof_res.ok { proof_res.sha256 } else { "" }
   (prod_sha, proof_sha)
 }
 

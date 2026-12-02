@@ -1163,9 +1163,14 @@ test "parse_mars_file skips keywords inside quoted mutant labels before matching
 
 ///|
 test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order allowlists across C11, MoonBit, and WASM" {
-  // 1. Clean helper-based C11 mbcrypto.c => 0 findings
+  // 1. Clean helper-based C11 mbcrypto.c (including accelerated vault sign path) => 0 findings
   let clean_c_helper =
     #|static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]);
+    #|static const mbcrypto_curve_order_t *mbcrypto_curve_order_for_id(uint32_t curve_id) {
+    #|    if (curve_id == 1U) { return &CURVE_ORDER_SECP256K1; }
+    #|    if (curve_id == 2U) { return &CURVE_ORDER_P256; }
+    #|    return NULL;
+    #|}
     #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
     #|    const uint8_t order_be32[32], uint32_t retry_idx)
     #|{
@@ -1175,6 +1180,18 @@ test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order
     #|    uint32_t fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
     #|    for (uint32_t step = 0U; step < fixed_steps; ++step) {
     #|        mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    }
+    #|    return ok;
+    #|}
+    #|static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
+    #|    uint32_t curve_id, uint32_t retry_idx)
+    #|{
+    #|    const mbcrypto_curve_order_t *curve = mbcrypto_curve_order_for_id(curve_id);
+    #|    if (curve == NULL) { return err; }
+    #|    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) { return err; }
+    #|    uint32_t fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
+    #|    for (uint32_t step = 0U; step < fixed_steps; ++step) {
+    #|        mbcrypto_rfc6979_select_candidate_ct(k_be, V, curve->n, retry_idx, &accepted, &found_mask);
     #|    }
     #|    return ok;
     #|}
@@ -1188,7 +1205,7 @@ test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order
     0,
   )
 
-  // Clean inline-allowlist C11 mbcrypto.c => 0 findings
+  // Clean inline-allowlist C11 mbcrypto.c (including accelerated vault sign path) => 0 findings
   let clean_c_inline =
     #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
     #|    const uint8_t order_be32[32], uint32_t retry_idx)
@@ -1198,6 +1215,17 @@ test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order
     #|        return err;
     #|    }
     #|    mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    return ok;
+    #|}
+    #|static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
+    #|    uint32_t curve_id, uint32_t retry_idx)
+    #|{
+    #|    if (curve_id != 1U && curve_id != 2U) { (void)CURVE_ORDER_SECP256K1; (void)CURVE_ORDER_P256; return err; }
+    #|    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) { return err; }
+    #|    uint32_t fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
+    #|    for (uint32_t step = 0U; step < fixed_steps; ++step) {
+    #|        mbcrypto_rfc6979_select_candidate_ct(k_be, V, curve->n, retry_idx, &accepted, &found_mask);
+    #|    }
     #|    return ok;
     #|}
     #|

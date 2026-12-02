@@ -41,7 +41,8 @@ fn expect_assur_err(res : Result[ValidatedAssuranceDiagram, CatError], fallback 
 ///|
 /// Mint a pinned repo verification receipt from an ACTUAL on-disk file SHA-256
 /// and canonical claim `statement_digest` verified against
-/// `TrustedArtifactRegistry::repo_default()` (`R2-02`, `R3-B1`).
+/// `TrustedArtifactRegistry::repo_default()` (`R2-02`, `R3-B1`) and locked
+/// against `repo_manifest_sha256_hex` (`V032-H-044` / `WD-BENCH-001`).
 fn preset_pinned_receipt(
   kind : EvidenceKind,
   id : String,
@@ -53,6 +54,17 @@ fn preset_pinned_receipt(
   source_path : String,
   summary : String,
 ) -> Result[EvidenceRef, CatError] {
+  let locked_hex = repo_manifest_sha256_hex(source_path)
+  if locked_hex == "" || locked_hex != artifact_sha256_hex {
+    return Err(
+      UnverifiedEvidence(
+        claim_id,
+        "preset receipt digest mismatch against repo_manifest_sha256_hex lock for '" +
+        source_path +
+        "'",
+      ),
+    )
+  }
   match
     mint_pinned_repo_receipt(
       TrustedArtifactRegistry::repo_default(),

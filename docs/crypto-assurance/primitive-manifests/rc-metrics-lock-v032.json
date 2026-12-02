@@ -1,0 +1,213 @@
+{
+  "schema_version": "selune.rc-metrics-lock.v1",
+  "requirement_ids": ["V032-H-043", "V032-H-044"],
+  "baseline_release": "v0.3.1",
+  "receipts": [
+    {
+      "id": "ecdsa_benchmarks_arm64",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+      "sha256": "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c",
+      "prefix8": "6d5dc6ce"
+    },
+    {
+      "id": "ecdsa_benchmarks_x86_64",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "sha256": "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442",
+      "prefix8": "c1b61acf"
+    },
+    {
+      "id": "proofs_crypto_default",
+      "path": "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+      "sha256": "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9",
+      "prefix8": "6f1c107a"
+    },
+    {
+      "id": "ecdsa_native_ct_arm64",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+      "sha256": "0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e",
+      "prefix8": "0d6489dd"
+    },
+    {
+      "id": "ecdsa_native_ct_x86_64",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
+      "sha256": "0a2992560957dac747afc11ebd53eb6c77a7131eb5876ec74342739564f5dbfa",
+      "prefix8": "0a299256"
+    },
+    {
+      "id": "ecdsa_native_ct_arm64_saturated",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
+      "sha256": "06eaf8f6787d2ff17faf5c600c4019c74a273913dbd352e20da6c36961a199f8",
+      "prefix8": "06eaf8f6"
+    },
+    {
+      "id": "ecdsa_native_ct_x86_64_saturated",
+      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
+      "sha256": "7b58805c4a81204cffc89f035e6962621f3076c811f65ac1bcd200f2494a9bf0",
+      "prefix8": "7b58805c"
+    },
+    {
+      "id": "browserstack_wasm_signing",
+      "path": "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
+      "sha256": "0070bc69d3ddbeffae9df8c505c17f9272ef69180112b2da035e22bac35b8b55",
+      "prefix8": "0070bc69"
+    },
+    {
+      "id": "quint_controls_v032",
+      "path": "receipts/quint-controls-v032.json",
+      "sha256": "22835ebfa445643116348d332b9b76d96b7a374115a138c09e222a6c2eba1d41",
+      "prefix8": "22835ebf"
+    }
+  ],
+  "paired_metrics": [
+    {
+      "metric_id": "k1_verify_x86_64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "op": "secp256k1_verify",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "libsecp256k1",
+      "denominator": "libsecp256k1 v0.8.0",
+      "sf_median_us": "16.13",
+      "ref_median_us": "17.65",
+      "lower_side": "silverfire"
+    },
+    {
+      "metric_id": "k1_verify_arm64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+      "op": "secp256k1_verify",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "libsecp256k1",
+      "denominator": "libsecp256k1 v0.8.0",
+      "sf_median_us": "18.09",
+      "ref_median_us": "18.60",
+      "lower_side": "silverfire"
+    },
+    {
+      "metric_id": "p256_verify_x86_64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "op": "p256_verify",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "openssl",
+      "denominator": "OpenSSL 3.6.5",
+      "sf_median_us": "29.09",
+      "ref_median_us": "37.98",
+      "lower_side": "silverfire"
+    },
+    {
+      "metric_id": "p256_verify_arm64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+      "op": "p256_verify",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "openssl",
+      "denominator": "OpenSSL 3.6.5",
+      "sf_median_us": "33.84",
+      "ref_median_us": "38.10",
+      "lower_side": "silverfire"
+    },
+    {
+      "metric_id": "k1_sign_x86_64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "op": "secp256k1_sign_ct",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "libsecp256k1",
+      "denominator": "libsecp256k1 v0.8.0",
+      "sf_median_us": "12.99",
+      "ref_median_us": "12.40",
+      "lower_side": "reference"
+    },
+    {
+      "metric_id": "p256_sign_x86_64",
+      "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "op": "p256_sign_ct",
+      "sf_engine": "silverfire_native",
+      "ref_engine": "openssl",
+      "denominator": "OpenSSL 3.6.5",
+      "sf_median_us": "15.73",
+      "ref_median_us": "14.81",
+      "lower_side": "reference"
+    }
+  ],
+  "consumers": [
+    {
+      "path": "libs/silverfire_cat/errors_evidence.mbt",
+      "kind": "silverfire_cat_ledger",
+      "required_full_digests": [
+        "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
+      ],
+      "required_substrings": []
+    },
+    {
+      "path": "libs/silverfire_cat/presets.mbt",
+      "kind": "silverfire_cat_presets",
+      "required_full_digests": [],
+      "required_substrings": [
+        "repo_manifest_sha256_hex(\"openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json\")",
+        "repo_manifest_sha256_hex(\"openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json\")"
+      ]
+    },
+    {
+      "path": "README.md",
+      "kind": "markdown",
+      "required_full_digests": [
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
+      ],
+      "required_substrings": [
+        "**16.13** / 17.65",
+        "**18.09** / 18.60",
+        "**29.09** / 37.98",
+        "**33.84** / 38.10",
+        "libsecp256k1 v0.8.0",
+        "OpenSSL `3.6.5`"
+      ]
+    },
+    {
+      "path": "site/silverfire/index.html",
+      "kind": "site_html",
+      "required_full_digests": [],
+      "required_substrings": [
+        "<strong>16.13</strong> / 17.65",
+        "<strong>18.09</strong> / 18.60",
+        "<strong>29.09</strong> / 37.98",
+        "<strong>33.84</strong> / 38.10",
+        "c1b61acf",
+        "6d5dc6ce",
+        "libsecp256k1 v0.8.0",
+        "OpenSSL 3.6.5"
+      ]
+    },
+    {
+      "path": "docs/silverfire-manual/README.md",
+      "kind": "markdown",
+      "required_full_digests": [],
+      "required_substrings": [
+        "**16.13** / `17.65",
+        "**18.09** / `18.60",
+        "**29.09** / `37.98",
+        "**33.84** / `38.10",
+        "libsecp256k1 v0.8.0",
+        "OpenSSL `3.6.5`"
+      ]
+    },
+    {
+      "path": "docs/silverfire-manual/manual/reference.md",
+      "kind": "markdown",
+      "required_full_digests": [
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+        "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
+      ],
+      "required_substrings": [
+        "16.13",
+        "18.09",
+        "29.09",
+        "33.84"
+      ]
+    }
+  ],
+  "superseded_digests": [
+    "1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997",
+    "da13a357ca1b3cade8dfb6a2a4506dd306b758e9ea0f4e49e737fa36b27900cf"
+  ]
+}
