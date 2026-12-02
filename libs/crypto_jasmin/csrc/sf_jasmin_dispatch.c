@@ -94,6 +94,23 @@ SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
 {
     (void)override_val;
 }
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void)
+{
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void)
+{
+    return 0ULL;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void)
+{
+    return 0ULL;
+}
 #endif
 
 SFJ_HIDDEN int sfj_dit_posture(void)
@@ -114,11 +131,32 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 static int g_sfj_arm_dit_state = -1;
 #ifdef SFJ_TEST_HOOKS
 static int g_sfj_arm_dit_override = -1;
+static uint64_t g_sfj_test_dit_enter_count = 0ULL;
+static uint64_t g_sfj_test_dit_leave_count = 0ULL;
 
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
 {
     __atomic_store_n(&g_sfj_arm_dit_override, override_val, __ATOMIC_RELEASE);
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void)
+{
+    __atomic_store_n(&g_sfj_test_dit_enter_count, 0ULL, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_test_dit_leave_count, 0ULL, __ATOMIC_RELEASE);
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void)
+{
+    return __atomic_load_n(&g_sfj_test_dit_enter_count, __ATOMIC_ACQUIRE);
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void)
+{
+    return __atomic_load_n(&g_sfj_test_dit_leave_count, __ATOMIC_ACQUIRE);
 }
 #endif
 
@@ -179,6 +217,9 @@ SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
         __asm__ __volatile__("msr s3_3_c4_c2_5, %0\n\tisb" :: "r"(restore) : "memory");
         return 0ULL;
     }
+#ifdef SFJ_TEST_HOOKS
+    __atomic_add_fetch(&g_sfj_test_dit_enter_count, 1ULL, __ATOMIC_RELAXED);
+#endif
     return (prev & ~1ULL) | 1ULL;
 }
 
@@ -189,6 +230,9 @@ SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
     }
     uint64_t restore = saved_dit & ~1ULL;
     __asm__ __volatile__("msr s3_3_c4_c2_5, %0\n\tisb" :: "r"(restore) : "memory");
+#ifdef SFJ_TEST_HOOKS
+    __atomic_add_fetch(&g_sfj_test_dit_leave_count, 1ULL, __ATOMIC_RELAXED);
+#endif
 }
 
 SFJ_HIDDEN int sfj_dit_posture(void)
@@ -235,6 +279,23 @@ SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
 {
     (void)override_val;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void)
+{
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_enter_count(void)
+{
+    return 0ULL;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void)
+{
+    return 0ULL;
 }
 #endif
 

@@ -805,25 +805,41 @@ static void p256_ct_scalar_mul_base_core(
 
 /* ============================================================================
  * Exported CT Entrypoints
+ *
+ * Single-outer PSTATE.DIT ownership (V032-H-022):
+ * - *_in_dit helpers execute ZERO DIT enter/leave transitions and are called
+ *   strictly from the verified single outer DIT scope in sf_jasmin_ct_bridge.c.
+ * - Direct standalone entrypoints retain their own sfj_arm_dit_enter/leave
+ *   bracket so callers outside the vault bridge remain protected.
  * ============================================================================ */
+
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_P256_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#else
+#define SFJ_P256_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
+
+SFJ_P256_CT_IN_DIT_LINKAGE void sfj_p256_scalar_mul_base_ct_arm_in_dit(
+    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4])
+{
+    p256_ct_scalar_mul_base_core(out_x, out_y, k);
+}
 
 SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
     uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4])
 {
     uint64_t saved_dit = sfj_arm_dit_enter();
-    p256_ct_scalar_mul_base_core(out_x, out_y, k);
+    sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k);
     sfj_arm_dit_leave(saved_dit);
 }
 
-SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
+SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     uint64_t out_r[4],
     uint64_t out_s[4],
     const uint64_t k[4],
     const uint64_t d[4],
     const uint64_t z[4])
 {
-    uint64_t saved_dit = sfj_arm_dit_enter();
-
     uint64_t kv[4] = { k[0], k[1], k[2], k[3] };
     uint64_t dv[4] = { d[0], d[1], d[2], d[3] };
     uint64_t zv[4] = { z[0], z[1], z[2], z[3] };
@@ -898,6 +914,18 @@ SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
     p256_ct_scrub_mem(z_rd, 4U);
     p256_ct_scrub_mem(s_val, 4U);
 
+    return status;
+}
+
+SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t k[4],
+    const uint64_t d[4],
+    const uint64_t z[4])
+{
+    uint64_t saved_dit = sfj_arm_dit_enter();
+    int32_t status = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z);
     sfj_arm_dit_leave(saved_dit);
     return status;
 }

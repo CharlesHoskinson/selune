@@ -20,7 +20,25 @@
  */
 
 #include <stdint.h>
+
+extern void __CPROVER_assume(_Bool);
+extern void __CPROVER_assert(_Bool, const char *);
+
 #include "aarch64/p256_field_ct.c"
+
+static int dit_depth = 0;
+
+uint64_t sfj_arm_dit_enter(void) {
+    __CPROVER_assert(dit_depth == 0, "p256_field_ct DIT enter non-nested");
+    dit_depth = 1;
+    return 1ULL;
+}
+
+void sfj_arm_dit_leave(uint64_t saved_dit) {
+    __CPROVER_assert(saved_dit == 1ULL, "p256_field_ct DIT leave token");
+    __CPROVER_assert(dit_depth == 1, "p256_field_ct DIT leave balanced");
+    dit_depth = 0;
+}
 
 static uint64_t cbmc_nondet_u64(void) {
     uint64_t x;
@@ -31,9 +49,6 @@ static int64_t cbmc_nondet_i64(void) {
     int64_t x;
     return x;
 }
-
-extern void __CPROVER_assume(_Bool);
-extern void __CPROVER_assert(_Bool, const char *);
 
 static _Bool u256_lt_p(const uint64_t x[4]) {
     if (x[3] != SFJ_P256_P3) return x[3] < SFJ_P256_P3;

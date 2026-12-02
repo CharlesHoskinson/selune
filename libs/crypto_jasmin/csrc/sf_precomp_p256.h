@@ -106,6 +106,18 @@ SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(uint64_t out_r[4],
                                              const uint64_t k[4],
                                              const uint64_t d[4],
                                              const uint64_t z[4]);
+
+/* Internal no-nested-DIT leaf helpers invoked strictly inside the outer
+ * verified PSTATE.DIT frame in sf_jasmin_ct_bridge.c (V032-H-022).
+ * Direct callers outside the vault frame MUST call the wrappers above. */
+SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm_in_dit(uint64_t out_x[4],
+                                                       uint64_t out_y[4],
+                                                       const uint64_t k[4]);
+SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm_in_dit(uint64_t out_r[4],
+                                                    uint64_t out_s[4],
+                                                    const uint64_t k[4],
+                                                    const uint64_t d[4],
+                                                    const uint64_t z[4]);
 #endif /* SFJ_P256_PUB_ONLY */
 
 #ifdef __cplusplus

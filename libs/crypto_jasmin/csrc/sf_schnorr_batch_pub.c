@@ -208,6 +208,20 @@ SFB_INLINE uint64_t sfb_subc(uint64_t a, uint64_t b, uint64_t bi, uint64_t *bo)
 
 static int sfb_os_rng_bytes(uint8_t *buf, size_t len)
 {
+#if defined(__CPROVER__) || defined(__CPROVER)
+    extern uint8_t sfb_cbmc_nondet_u8(void);
+    extern int sfb_cbmc_nondet_int(void);
+    if (buf == NULL && len > 0U) {
+        return -1;
+    }
+    if (sfb_cbmc_nondet_int() == 0) {
+        return -1;
+    }
+    for (size_t i = 0U; i < len; ++i) {
+        buf[i] = sfb_cbmc_nondet_u8();
+    }
+    return 0;
+#else
     size_t off = 0U;
 #if defined(__linux__)
     int use_urandom = 0;
@@ -245,6 +259,7 @@ static int sfb_os_rng_bytes(uint8_t *buf, size_t len)
     }
     close(fd);
     return 0;
+#endif
 }
 
 /* =========================================================================
@@ -392,7 +407,7 @@ static inline int64_t sfb_sg_divsteps_62(int64_t eta,
     uint64_t f = f0, g = g0;
     int i = 62;
 
-    for (;;) {
+    for (int iter = 0; iter < 63; ++iter) {
         int zeros = (g == 0ULL) ? i : __builtin_ctzll(g);
         if (zeros > i) zeros = i;
         g >>= zeros;
@@ -529,7 +544,7 @@ static void sfb_modinv62_var(uint64_t out[4],
     e.v[0] = 1; e.v[1] = 0; e.v[2] = 0; e.v[3] = 0; e.v[4] = 0;
     int64_t eta = -1;
 
-    for (;;) {
+    for (int outer = 0; outer < 14; ++outer) {
         sfb_sg_trans_t t;
         eta = sfb_sg_divsteps_62(eta, (uint64_t)f.v[0], (uint64_t)g.v[0], &t);
         sfb_sg_update_de(&d, &e, &t, mod, modinv62);
@@ -584,7 +599,7 @@ typedef struct {
 static int sfb_parse_triple(const uint8_t *item, size_t item_len, sfb_triple_t *out)
 {
     size_t pos = 0U;
-    if (item_len < 4U) return 0;
+    if (item_len < 12U) return 0;
     uint32_t l0 = sfb_load_le32(item + pos); pos += 4U;
     if ((size_t)l0 > item_len - pos) return 0;
     out->pk = item + pos; out->pk_len = (size_t)l0; pos += (size_t)l0;
@@ -1173,8 +1188,8 @@ static void sfb_k1_fn_mul(uint64_t out[4], const uint64_t a[4], const uint64_t b
     acc += (sfb_u128_t)t[6];
     u[4] = (uint64_t)acc;
 
-    /* Fold 3: fold u[4] (<= 2) * C_N into u[0..3]. */
-    while (u[4] != 0ULL) {
+    /* Fold 3: fold u[4] (<= 2) * C_N into u[0..3] (converges in <= 2 folds). */
+    for (int fold = 0; fold < 4 && u[4] != 0ULL; ++fold) {
         uint64_t k = u[4];
         u[4] = 0ULL;
         acc = (sfb_u128_t)u[0] + (sfb_u128_t)k * SFB_K1_CN0;
@@ -1605,7 +1620,7 @@ static int sfb_k1_wnaf_128(const uint64_t k[2], int w, int16_t out[132])
     const uint64_t mask_w = (uint64_t)(two_w - 1);
     int i = 0;
 
-    while ((k0 | k1 | k2) != 0ULL) {
+    while ((k0 | k1 | k2) != 0ULL && i < 132) {
         if ((k0 & 1ULL) != 0ULL) {
             int d_u = (int)(k0 & mask_w);
             if (d_u >= half) {
@@ -1699,18 +1714,72 @@ typedef struct {
     int valid_tbl;
     uint64_t qx[4];
     uint64_t qy[4];
-    uint64_t tbl_x[8][4];
-    uint64_t tbl_y[8][4];
-    uint64_t phiq_x[8][4];
+    uint64_t tbl_x[32];
+    uint64_t tbl_y[32];
+    uint64_t phiq_x[32];
     uint64_t z_global[4];
 } sfb_k1_qcache_entry_t;
 
+#ifdef SFJ_TEST_HOOKS
+static int g_sfb_test_qtable_write_fail_at = -1;
+
+SFJ_HIDDEN void sfj_test_sfb_set_qtable_write_fail_at(int countdown);
+SFJ_HIDDEN void sfj_test_sfb_set_qtable_write_fail_at(int countdown)
+{
+    g_sfb_test_qtable_write_fail_at = countdown;
+}
+#endif
+
+/* Checked bounded precomputation table slot write (V032-H-012).
+ * dst holds cap 256-bit (4-limb) slots (cap * 4 uint64_t elements).
+ * Returns 1 on success, or 0 without writing on NULL, OOB index, or injected fault. */
+static int sfb_qtable_write_u256_checked(uint64_t *dst,
+                                         size_t cap,
+                                         size_t idx,
+                                         const uint64_t src[4])
+{
+    if (dst == NULL || src == NULL || idx >= cap) {
+        return 0;
+    }
+#ifdef SFJ_TEST_HOOKS
+    if (g_sfb_test_qtable_write_fail_at == 0) {
+        g_sfb_test_qtable_write_fail_at = -1;
+        return 0;
+    }
+    if (g_sfb_test_qtable_write_fail_at > 0) {
+        --g_sfb_test_qtable_write_fail_at;
+    }
+#endif
+    sfb_u256_copy(dst + (idx * 4U), src);
+    return 1;
+}
+
+static void sfb_k1_qtable_invalidate(sfb_k1_qcache_entry_t *e)
+{
+    if (e == NULL) return;
+    e->valid_tbl = 0;
+    for (size_t i = 0U; i < 32U; ++i) {
+        e->tbl_x[i] = 0ULL;
+        e->tbl_y[i] = 0ULL;
+        e->phiq_x[i] = 0ULL;
+    }
+    for (size_t k = 0U; k < 4U; ++k) {
+        e->z_global[k] = 0ULL;
+    }
+}
+
 static int sfb_k1_build_globalz_qtable(sfb_k1_qcache_entry_t *e)
 {
+    if (e == NULL) return 0;
+    sfb_k1_qtable_invalidate(e);
+
     uint64_t qx[4], qy[4];
     sfb_u256_copy(qx, e->qx);
     sfb_u256_copy(qy, e->qy);
-    if (sfb_k1_fp_is_zero(qy)) return 0;
+    if (sfb_k1_fp_is_zero(qy)) {
+        sfb_k1_qtable_invalidate(e);
+        return 0;
+    }
 
     /* 2Q in Jacobian (Z=1 -> Z_2Q = 2*qy) */
     uint64_t xx[4], m[4], yy[4], s[4], x2[4], y2[4], z2[4], t[4];
@@ -1734,11 +1803,16 @@ static int sfb_k1_build_globalz_qtable(sfb_k1_qcache_entry_t *e)
     sfb_k1_fp_dbl(z2, qy);
 
     /* Rescale Q to Z = z2 so Q and 2Q share Z = z2 */
-    uint64_t z2_2[4], z2_3[4];
+    uint64_t z2_2[4], z2_3[4], qx_sc[4], qy_sc[4];
     sfb_k1_fp_sqr(z2_2, z2);
     sfb_k1_fp_mul(z2_3, z2_2, z2);
-    sfb_k1_fp_mul(e->tbl_x[0], qx, z2_2);
-    sfb_k1_fp_mul(e->tbl_y[0], qy, z2_3);
+    sfb_k1_fp_mul(qx_sc, qx, z2_2);
+    sfb_k1_fp_mul(qy_sc, qy, z2_3);
+    if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, 0U, qx_sc) ||
+        !sfb_qtable_write_u256_checked(e->tbl_y, 8U, 0U, qy_sc)) {
+        sfb_k1_qtable_invalidate(e);
+        return 0;
+    }
 
     uint64_t dx[4], dy[4], zr[8][4], z_acc[4];
     sfb_u256_copy(dx, x2);
@@ -1746,13 +1820,16 @@ static int sfb_k1_build_globalz_qtable(sfb_k1_qcache_entry_t *e)
     sfb_u256_copy(z_acc, z2);
 
     uint64_t px[4], py[4];
-    sfb_u256_copy(px, e->tbl_x[0]);
-    sfb_u256_copy(py, e->tbl_y[0]);
+    sfb_u256_copy(px, e->tbl_x);
+    sfb_u256_copy(py, e->tbl_y);
 
-    for (int i = 1; i < 8; ++i) {
+    for (size_t i = 1U; i < 8U; ++i) {
         uint64_t h[4], r[4], hh[4], ud[4], up[4], hhh[4], sd[4], xn[4], yn[4], t1[4], t2[4];
         sfb_k1_fp_sub(h, px, dx);
-        if (sfb_k1_fp_is_zero(h)) return 0;
+        if (sfb_k1_fp_is_zero(h)) {
+            sfb_k1_qtable_invalidate(e);
+            return 0;
+        }
         sfb_u256_copy(zr[i], h);
         sfb_k1_fp_sub(r, py, dy);
         sfb_k1_fp_sqr(hh, h);
@@ -1767,8 +1844,11 @@ static int sfb_k1_build_globalz_qtable(sfb_k1_qcache_entry_t *e)
         sfb_k1_fp_mul(t2, r, t1);
         sfb_k1_fp_sub(yn, t2, sd);
 
-        sfb_u256_copy(e->tbl_x[i], xn);
-        sfb_u256_copy(e->tbl_y[i], yn);
+        if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, i, xn) ||
+            !sfb_qtable_write_u256_checked(e->tbl_y, 8U, i, yn)) {
+            sfb_k1_qtable_invalidate(e);
+            return 0;
+        }
         sfb_u256_copy(dx, ud);
         sfb_u256_copy(dy, sd);
         sfb_u256_copy(px, xn);
@@ -1776,24 +1856,37 @@ static int sfb_k1_build_globalz_qtable(sfb_k1_qcache_entry_t *e)
         sfb_k1_fp_mul(z_acc, z_acc, h);
     }
 
-    if (sfb_k1_fp_is_zero(z_acc)) return 0;
+    if (sfb_k1_fp_is_zero(z_acc)) {
+        sfb_k1_qtable_invalidate(e);
+        return 0;
+    }
 
     /* Rescale tbl[6..0] up to common z_global = z_acc with ZERO field inversions! */
     uint64_t zs[4];
     sfb_u256_copy(zs, zr[7]);
     for (int i = 6; i >= 0; --i) {
-        uint64_t zs2[4], zs3[4];
+        uint64_t zs2[4], zs3[4], rx_i[4], ry_i[4];
         sfb_k1_fp_sqr(zs2, zs);
         sfb_k1_fp_mul(zs3, zs2, zs);
-        sfb_k1_fp_mul(e->tbl_x[i], e->tbl_x[i], zs2);
-        sfb_k1_fp_mul(e->tbl_y[i], e->tbl_y[i], zs3);
+        sfb_k1_fp_mul(rx_i, e->tbl_x + ((size_t)i * 4U), zs2);
+        sfb_k1_fp_mul(ry_i, e->tbl_y + ((size_t)i * 4U), zs3);
+        if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, (size_t)i, rx_i) ||
+            !sfb_qtable_write_u256_checked(e->tbl_y, 8U, (size_t)i, ry_i)) {
+            sfb_k1_qtable_invalidate(e);
+            return 0;
+        }
         if (i > 0) {
             sfb_k1_fp_mul(zs, zs, zr[i]);
         }
     }
     sfb_u256_copy(e->z_global, z_acc);
-    for (int i = 0; i < 8; ++i) {
-        sfb_k1_fp_mul(e->phiq_x[i], e->tbl_x[i], SFB_K1_BETA);
+    for (size_t i = 0U; i < 8U; ++i) {
+        uint64_t bx[4];
+        sfb_k1_fp_mul(bx, e->tbl_x + (i * 4U), SFB_K1_BETA);
+        if (!sfb_qtable_write_u256_checked(e->phiq_x, 8U, i, bx)) {
+            sfb_k1_qtable_invalidate(e);
+            return 0;
+        }
     }
     e->valid_tbl = 1;
     return 1;
@@ -1829,9 +1922,8 @@ static int sfb_k1_verify_u1u2_cached(const uint64_t u1[4],
 
     if (!qc->valid_tbl && (l3 > 0 || l4 > 0)) {
         if (!sfb_k1_build_globalz_qtable(qc)) {
-            /* Degenerate small-order Q fallback (impossible on prime-order secp256k1
-             * unless Q = O which is already rejected; still handle safely). */
-            return 0;
+            /* Explicit precomputation table error (V032-H-012): table remains unavailable. */
+            return -1;
         }
     }
 
@@ -1868,17 +1960,17 @@ static int sfb_k1_verify_u1u2_cached(const uint64_t u1[4],
         if (d3 != 0) {
             int eff_neg = (d3 < 0) ? !neg3 : neg3;
             size_t idx = (size_t)(((d3 < 0 ? -d3 : d3) - 1) >> 1);
-            const uint64_t *py = qc->tbl_y[idx];
+            const uint64_t *py = qc->tbl_y + (idx * 4U);
             if (eff_neg) { sfb_k1_fp_neg(py_buf, py); py = py_buf; }
-            sfb_k1_jac_madd(&res, qc->tbl_x[idx], py);
+            sfb_k1_jac_madd(&res, qc->tbl_x + (idx * 4U), py);
         }
         int d4 = w4[bit];
         if (d4 != 0) {
             int eff_neg = (d4 < 0) ? !neg4 : neg4;
             size_t idx = (size_t)(((d4 < 0 ? -d4 : d4) - 1) >> 1);
-            const uint64_t *py = qc->tbl_y[idx];
+            const uint64_t *py = qc->tbl_y + (idx * 4U);
             if (eff_neg) { sfb_k1_fp_neg(py_buf, py); py = py_buf; }
-            sfb_k1_jac_madd(&res, qc->phiq_x[idx], py);
+            sfb_k1_jac_madd(&res, qc->phiq_x + (idx * 4U), py);
         }
         if (bit == 0) break;
         int dbls = 0;
@@ -1942,6 +2034,9 @@ static int sfb_k1_lookup_or_parse_pk(const uint8_t *pk,
         if (!sfb_k1_point_is_on_curve(xy, xy + 4U)) return -1;
     }
 
+    if (n >= SFB_MAX_CHUNK) {
+        return -1;
+    }
     size_t idx = n;
     memcpy(cache[idx].raw_pk, pk, pk_len);
     cache[idx].raw_len = (uint8_t)pk_len;
@@ -2083,27 +2178,31 @@ SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_k1_chunk(
     uint64_t s_inv[SFB_MAX_CHUNK][4];
 
     sfb_u256_copy(prefix[0], active[0].s);
-    for (int j = 1; j < active_cnt; ++j) {
+    for (int j = 1; j < item_count && j < active_cnt; ++j) {
         sfb_k1_fn_mul(prefix[j], prefix[j - 1], active[j].s);
     }
 
     uint64_t inv_acc[4];
     sfb_k1_fn_inv(inv_acc, prefix[active_cnt - 1]);
 
-    for (int j = active_cnt - 1; j >= 1; --j) {
+    for (int step = 0; step < item_count && step < active_cnt - 1; ++step) {
+        int j = active_cnt - 1 - step;
         sfb_k1_fn_mul(s_inv[j], inv_acc, prefix[j - 1]);
         sfb_k1_fn_mul(inv_acc, inv_acc, active[j].s);
     }
     sfb_u256_copy(s_inv[0], inv_acc);
 
     /* Phase 3: Direct (u1_j, u2_j) per-lane verification with cached Q-tables. */
-    for (int j = 0; j < active_cnt; ++j) {
+    for (int j = 0; j < item_count && j < active_cnt; ++j) {
         uint64_t u1[4], u2[4];
         sfb_k1_fn_mul(u1, active[j].z, s_inv[j]);
         sfb_k1_fn_mul(u2, active[j].r, s_inv[j]);
         int ok = sfb_k1_verify_u1u2_cached(u1, u2, active[j].r, &qcache[active[j].qcache_idx]);
-        out_status[active[j].orig_idx] = ok ? (uint8_t)SFJ_BATCH_OK
-                                            : (uint8_t)SFJ_BATCH_INVALID_SIG;
+        if (ok < 0) {
+            return SFJ_ERROR;
+        }
+        out_status[active[j].orig_idx] = (ok != 0) ? (uint8_t)SFJ_BATCH_OK
+                                                   : (uint8_t)SFJ_BATCH_INVALID_SIG;
     }
 
     return SFJ_OK;
@@ -2558,10 +2657,12 @@ static int sfb_p256_wnaf(int16_t out[257], const uint64_t u[4], int w)
     const int64_t half = 1LL << (w - 1);
     const int64_t modw = 1LL << w;
     int top = 0;
-    memset(out, 0, 257U * sizeof(int16_t));
+    for (int z = 0; z < 257; ++z) {
+        out[z] = 0;
+    }
 
     int i = 0;
-    while ((t[0] | t[1] | t[2] | t[3] | t[4]) != 0ULL) {
+    for (int step = 0; step < 257 && i < 257 && (t[0] | t[1] | t[2] | t[3] | t[4]) != 0ULL; ++step) {
         if ((t[0] & 1ULL) != 0ULL) {
             int64_t d = (int64_t)(t[0] & mask);
             if (d >= half) {
@@ -2606,12 +2707,26 @@ typedef struct {
     uint8_t raw_len;
     uint64_t qxm[4];
     uint64_t qym[4];
-    uint64_t tbl_x[8][4];
-    uint64_t tbl_y[8][4];
-    uint64_t zr[8][4];
+    uint64_t tbl_x[32];
+    uint64_t tbl_y[32];
+    uint64_t zr[32];
     uint64_t z_acc[4];
     int tbl_ready;
 } sfb_p256_qcache_entry_t;
+
+static void sfb_p256_qtable_invalidate(sfb_p256_qcache_entry_t *e)
+{
+    if (e == NULL) return;
+    e->tbl_ready = 0;
+    for (size_t i = 0U; i < 32U; ++i) {
+        e->tbl_x[i] = 0ULL;
+        e->tbl_y[i] = 0ULL;
+        e->zr[i] = 0ULL;
+    }
+    for (size_t k = 0U; k < 4U; ++k) {
+        e->z_acc[k] = 0ULL;
+    }
+}
 
 /* Step 1 of P-256 Co-Z Q-table: build projective multiples & accumulate z_acc
  * so ALL unique keys in the chunk share ONE single Montgomery batch Fp inversion! */
@@ -2620,8 +2735,14 @@ static int sfb_p256_qtable_stage1(sfb_p256_qcache_entry_t *e)
     static const uint64_t r_mont[4] = {
         SFJ_P256_R_MONT_0, SFJ_P256_R_MONT_1, SFJ_P256_R_MONT_2, SFJ_P256_R_MONT_3
     };
-    sfb_u256_copy(e->tbl_x[0], e->qxm);
-    sfb_u256_copy(e->tbl_y[0], e->qym);
+    if (e == NULL) return 0;
+    sfb_p256_qtable_invalidate(e);
+
+    if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, 0U, e->qxm) ||
+        !sfb_qtable_write_u256_checked(e->tbl_y, 8U, 0U, e->qym)) {
+        sfb_p256_qtable_invalidate(e);
+        return 0;
+    }
 
     uint64_t gamma[4], beta[4], x2[4], alpha[4], zd[4], b4[4], b8[4], xd[4], yd[4], t1[4], g2[4];
     sfb_p256_fp_sqr(gamma, e->qym);
@@ -2631,7 +2752,10 @@ static int sfb_p256_qtable_stage1(sfb_p256_qcache_entry_t *e)
     sfb_p256_fp_add(t1, alpha, alpha);
     sfb_p256_fp_add(alpha, t1, alpha);
     sfb_p256_fp_add(zd, e->qym, e->qym);
-    if (sfb_u256_is_zero(zd)) return 0;
+    if (sfb_u256_is_zero(zd)) {
+        sfb_p256_qtable_invalidate(e);
+        return 0;
+    }
 
     sfb_p256_fp_add(b4, beta, beta);
     sfb_p256_fp_add(b4, b4, b4);
@@ -2653,11 +2777,17 @@ static int sfb_p256_qtable_stage1(sfb_p256_qcache_entry_t *e)
     sfb_p256_fp_mul(yp, e->qym, zd3);
     sfb_u256_copy(e->z_acc, zd);
 
-    for (int i = 1; i < 8; ++i) {
+    for (size_t i = 1U; i < 8U; ++i) {
         uint64_t h[4], r[4], hh[4], ud[4], up[4], hhh[4], sd[4], xn[4], yn[4], t2[4];
         sfb_p256_fp_sub(h, xp, xd);
-        if (sfb_u256_is_zero(h)) return 0;
-        sfb_u256_copy(e->zr[i], h);
+        if (sfb_u256_is_zero(h)) {
+            sfb_p256_qtable_invalidate(e);
+            return 0;
+        }
+        if (!sfb_qtable_write_u256_checked(e->zr, 8U, i, h)) {
+            sfb_p256_qtable_invalidate(e);
+            return 0;
+        }
         sfb_p256_fp_sub(r, yp, yd);
         sfb_p256_fp_sqr(hh, h);
         sfb_p256_fp_mul(ud, xd, hh);
@@ -2671,30 +2801,49 @@ static int sfb_p256_qtable_stage1(sfb_p256_qcache_entry_t *e)
         sfb_p256_fp_mul(t2, r, t1);
         sfb_p256_fp_sub(yn, t2, sd);
 
-        sfb_u256_copy(e->tbl_x[i], xn);
-        sfb_u256_copy(e->tbl_y[i], yn);
+        if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, i, xn) ||
+            !sfb_qtable_write_u256_checked(e->tbl_y, 8U, i, yn)) {
+            sfb_p256_qtable_invalidate(e);
+            return 0;
+        }
         sfb_u256_copy(xd, ud); sfb_u256_copy(yd, sd);
         sfb_u256_copy(xp, xn); sfb_u256_copy(yp, yn);
         sfb_p256_fp_mul(e->z_acc, e->z_acc, h);
     }
-    return !sfb_u256_is_zero(e->z_acc);
+    if (sfb_u256_is_zero(e->z_acc)) {
+        sfb_p256_qtable_invalidate(e);
+        return 0;
+    }
+    return 1;
 }
 
-static void sfb_p256_qtable_stage2(sfb_p256_qcache_entry_t *e, const uint64_t z_inv_mont[4])
+static int sfb_p256_qtable_stage2(sfb_p256_qcache_entry_t *e, const uint64_t z_inv_mont[4])
 {
+    if (e == NULL || z_inv_mont == NULL || sfb_u256_is_zero(z_inv_mont)) {
+        sfb_p256_qtable_invalidate(e);
+        return 0;
+    }
+    e->tbl_ready = 0;
+
     uint64_t z_inv[4];
     sfb_u256_copy(z_inv, z_inv_mont);
     for (int i = 7; i >= 1; --i) {
-        uint64_t inv2[4], inv3[4];
+        uint64_t inv2[4], inv3[4], rx_i[4], ry_i[4];
         sfb_p256_fp_sqr(inv2, z_inv);
         sfb_p256_fp_mul(inv3, inv2, z_inv);
-        sfb_p256_fp_mul(e->tbl_x[i], e->tbl_x[i], inv2);
-        sfb_p256_fp_mul(e->tbl_y[i], e->tbl_y[i], inv3);
+        sfb_p256_fp_mul(rx_i, e->tbl_x + ((size_t)i * 4U), inv2);
+        sfb_p256_fp_mul(ry_i, e->tbl_y + ((size_t)i * 4U), inv3);
+        if (!sfb_qtable_write_u256_checked(e->tbl_x, 8U, (size_t)i, rx_i) ||
+            !sfb_qtable_write_u256_checked(e->tbl_y, 8U, (size_t)i, ry_i)) {
+            sfb_p256_qtable_invalidate(e);
+            return 0;
+        }
         if (i > 1) {
-            sfb_p256_fp_mul(z_inv, z_inv, e->zr[i]);
+            sfb_p256_fp_mul(z_inv, z_inv, e->zr + ((size_t)i * 4U));
         }
     }
     e->tbl_ready = 1;
+    return 1;
 }
 
 static int sfb_p256_decompress_xy(uint64_t out_x[4], uint64_t out_y[4], const uint8_t comp33[33])
@@ -2778,6 +2927,9 @@ static int sfb_p256_lookup_or_parse_pk(const uint8_t *pk,
         if (!sfb_p256_is_on_curve_mont(qxm, qym)) return -1;
     }
 
+    if (n >= SFB_MAX_CHUNK) {
+        return -1;
+    }
     size_t idx = n;
     memcpy(cache[idx].raw_pk, pk, pk_len);
     cache[idx].raw_len = (uint8_t)pk_len;
@@ -2824,10 +2976,10 @@ static int sfb_p256_verify_u1u2_cached(const uint64_t u1[4],
             uint32_t idx = (uint32_t)((neg ? -d2 : d2) - 1) >> 1;
             if (neg) {
                 uint64_t ny[4];
-                sfb_p256_fp_neg(ny, qc->tbl_y[idx]);
-                sfb_p256_jac_madd(&acc, qc->tbl_x[idx], ny);
+                sfb_p256_fp_neg(ny, qc->tbl_y + ((size_t)idx * 4U));
+                sfb_p256_jac_madd(&acc, qc->tbl_x + ((size_t)idx * 4U), ny);
             } else {
-                sfb_p256_jac_madd(&acc, qc->tbl_x[idx], qc->tbl_y[idx]);
+                sfb_p256_jac_madd(&acc, qc->tbl_x + ((size_t)idx * 4U), qc->tbl_y + ((size_t)idx * 4U));
             }
         }
     }
@@ -2950,11 +3102,11 @@ SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_p256_chunk(
     uint64_t prefix[SFB_MAX_CHUNK][4];
     uint64_t s_inv[SFB_MAX_CHUNK][4];
 
-    for (int j = 0; j < active_cnt; ++j) {
+    for (int j = 0; j < item_count && j < active_cnt; ++j) {
         sfb_p256_fn_mont_mul(s_mont[j], active[j].s, SFB_P256_FN_R2);
     }
     sfb_u256_copy(prefix[0], s_mont[0]);
-    for (int j = 1; j < active_cnt; ++j) {
+    for (int j = 1; j < item_count && j < active_cnt; ++j) {
         sfb_p256_fn_mont_mul(prefix[j], prefix[j - 1], s_mont[j]);
     }
     /* Convert product out of Montgomery, invert once via SafeGCD62, convert back. */
@@ -2964,7 +3116,8 @@ SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_p256_chunk(
     sfb_modinv62_var(inv_std, prod_std, SFB_P256_NM62, SFB_P256_N_INV62);
     sfb_p256_fn_mont_mul(inv_acc, inv_std, SFB_P256_FN_R2);
 
-    for (int j = active_cnt - 1; j >= 1; --j) {
+    for (int step = 0; step < item_count && step < active_cnt - 1; ++step) {
+        int j = active_cnt - 1 - step;
         uint64_t inv_m[4];
         sfb_p256_fn_mont_mul(inv_m, inv_acc, prefix[j - 1]);
         sfb_p256_fn_mont_mul(s_inv[j], inv_m, one);
@@ -2972,41 +3125,49 @@ SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_p256_chunk(
     }
     sfb_p256_fn_mont_mul(s_inv[0], inv_acc, one);
 
-    /* Phase 3: Build P-256 Q-tables for all unique keys sharing ONE batch Fp Z^-1! */
+    /* Phase 3: Build P-256 Q-tables for all unique keys sharing ONE batch Fp Z^-1!
+     * Fail closed with explicit SFJ_ERROR on any precomputation table write error (V032-H-012). */
     int q_ok_idx[SFB_MAX_CHUNK];
     size_t q_ok_cnt = 0U;
     uint64_t qz_pref[SFB_MAX_CHUNK][4];
-    for (size_t u = 0U; u < qcache_cnt; ++u) {
-        if (sfb_p256_qtable_stage1(&qcache[u])) {
-            if (q_ok_cnt == 0U) {
-                sfb_u256_copy(qz_pref[0], qcache[u].z_acc);
-            } else {
-                sfb_p256_fp_mul(qz_pref[q_ok_cnt], qz_pref[q_ok_cnt - 1U], qcache[u].z_acc);
-            }
-            q_ok_idx[q_ok_cnt++] = (int)u;
+    for (size_t u = 0U; u < (size_t)item_count && u < qcache_cnt; ++u) {
+        if (!sfb_p256_qtable_stage1(&qcache[u])) {
+            return SFJ_ERROR;
         }
+        if (q_ok_cnt == 0U) {
+            sfb_u256_copy(qz_pref[0], qcache[u].z_acc);
+        } else {
+            sfb_p256_fp_mul(qz_pref[q_ok_cnt], qz_pref[q_ok_cnt - 1U], qcache[u].z_acc);
+        }
+        q_ok_idx[q_ok_cnt++] = (int)u;
     }
     if (q_ok_cnt > 0U) {
         uint64_t z_std[4], z_inv_std[4], z_inv_acc[4];
         sfb_p256_fp_from_mont(z_std, qz_pref[q_ok_cnt - 1U]);
         sfb_modinv62_var(z_inv_std, z_std, SFB_P256_PM62, SFB_P256_P_INV62);
+        if (sfb_u256_is_zero(z_inv_std)) {
+            return SFJ_ERROR;
+        }
         sfb_p256_fp_to_mont(z_inv_acc, z_inv_std);
-        for (size_t k = q_ok_cnt; k > 1U; --k) {
-            size_t idx_k = k - 1U;
+        for (size_t step = 0U; step < (size_t)item_count && step + 1U < q_ok_cnt; ++step) {
+            size_t idx_k = q_ok_cnt - 1U - step;
             uint64_t zi[4];
             sfb_p256_fp_mul(zi, z_inv_acc, qz_pref[idx_k - 1U]);
-            sfb_p256_qtable_stage2(&qcache[q_ok_idx[idx_k]], zi);
+            if (!sfb_p256_qtable_stage2(&qcache[q_ok_idx[idx_k]], zi)) {
+                return SFJ_ERROR;
+            }
             sfb_p256_fp_mul(z_inv_acc, z_inv_acc, qcache[q_ok_idx[idx_k]].z_acc);
         }
-        sfb_p256_qtable_stage2(&qcache[q_ok_idx[0]], z_inv_acc);
+        if (!sfb_p256_qtable_stage2(&qcache[q_ok_idx[0]], z_inv_acc)) {
+            return SFJ_ERROR;
+        }
     }
 
     /* Phase 4: Direct (u1_j, u2_j) per-lane verification. */
-    for (int j = 0; j < active_cnt; ++j) {
+    for (int j = 0; j < item_count && j < active_cnt; ++j) {
         const sfb_p256_qcache_entry_t *qc = &qcache[active[j].qcache_idx];
         if (!qc->tbl_ready) {
-            out_status[active[j].orig_idx] = (uint8_t)SFJ_BATCH_INVALID_SIG;
-            continue;
+            return SFJ_ERROR;
         }
         uint64_t u1[4], u2[4];
         sfb_p256_fn_mul(u1, active[j].z, s_inv[j]);
@@ -3229,7 +3390,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
 
         /* Lookup or lift_x(pk32) once per distinct x-only pubkey in chunk. */
         int pk_idx = -1;
-        for (int u = 0; u < pk_cnt; ++u) {
+        for (int u = 0; u < i && u < pk_cnt; ++u) {
             if (memcmp(pk_tbl[u].pk32, tr.pk, 32U) == 0) {
                 pk_idx = u;
                 break;
@@ -3302,7 +3463,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
         if (sfb_os_rng_bytes(rnd_buf, need) != 0) {
             use_batch = 0;
         } else {
-            for (int j = 1; j < active_cnt; ++j) {
+            for (int j = 1; j < item_count && j < active_cnt; ++j) {
                 const uint8_t *rp = rnd_buf + (size_t)(j - 1) * 16U;
                 uint64_t lo = sfb_load_le64(rp);
                 uint64_t hi = sfb_load_le64(rp + 8U);
@@ -3335,7 +3496,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
         uint64_t msm_sc[SFB_MAX_CHUNK * 3U][2];
         int msm_cnt = 0;
 
-        for (int j = 0; j < active_cnt; ++j) {
+        for (int j = 0; j < item_count && j < active_cnt; ++j) {
             uint64_t a4[4] = { weights[j][0], weights[j][1], 0ULL, 0ULL };
             uint64_t term_s[4], term_e[4];
             if (j == 0) {
@@ -3358,7 +3519,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
         }
 
         /* Add GLV-split (-(acc_e[u]) mod n) * P_u terms for each unique pubkey. */
-        for (int u = 0; u < pk_cnt; ++u) {
+        for (int u = 0; u < item_count && u < pk_cnt; ++u) {
             if (sfb_u256_is_zero(pk_tbl[u].acc_e)) continue;
             uint64_t neg_c[4];
             sfb_k1_fn_neg(neg_c, pk_tbl[u].acc_e);
@@ -3391,7 +3552,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
         sfb_xyzz_add(&msm_acc, &msm_acc, &sg_acc);
 
         if (msm_acc.inf != 0) {
-            for (int j = 0; j < active_cnt; ++j) {
+            for (int j = 0; j < item_count && j < active_cnt; ++j) {
                 out_status[active[j].orig_idx] = (uint8_t)SFJ_BATCH_OK;
             }
             return SFJ_OK;
@@ -3400,7 +3561,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
     }
 
     /* Phase 4: Exact per-index serial verification fallback (100% W-invariant). */
-    for (int j = 0; j < active_cnt; ++j) {
+    for (int j = 0; j < item_count && j < active_cnt; ++j) {
         int ok = sfb_k1_verify_bip340_single(
             active[j].e, active[j].rx, active[j].s, pk_tbl[active[j].pk_idx].pxy);
         out_status[active[j].orig_idx] = ok ? (uint8_t)SFJ_BATCH_OK
@@ -3477,6 +3638,86 @@ SFJ_HIDDEN int32_t sfj_test_sfb_xyzz_add_self(
     sfb_k1_fp_neg_canon(neg_scaled.y, scaled.y);
     sfb_xyzz_add(&out4, &out, &neg_scaled);
     if (out4.inf == 0) return -11;
+
+    return 0;
+}
+
+SFJ_HIDDEN int32_t sfj_test_sfb_qtable_error_controls(
+    const uint64_t k1_qx[4],
+    const uint64_t k1_qy[4]);
+
+SFJ_HIDDEN int32_t sfj_test_sfb_qtable_error_controls(
+    const uint64_t k1_qx[4],
+    const uint64_t k1_qy[4])
+{
+    /* 1. Direct bounded table writer rejects NULL and idx >= cap without writing OOB. */
+    uint64_t dummy_tbl[32];
+    memset(dummy_tbl, 0, sizeof(dummy_tbl));
+    if (sfb_qtable_write_u256_checked(NULL, 8U, 0U, k1_qx) != 0) return -1;
+    if (sfb_qtable_write_u256_checked(dummy_tbl, 8U, 0U, NULL) != 0) return -2;
+    if (sfb_qtable_write_u256_checked(dummy_tbl, 8U, 8U, k1_qx) != 0) return -3;
+    if (sfb_qtable_write_u256_checked(dummy_tbl, 8U, 99U, k1_qx) != 0) return -4;
+
+    /* 2. secp256k1 Global-Z Q-table positive control + failed bounded write & invalid input controls. */
+    sfb_k1_qcache_entry_t k1e;
+    memset(&k1e, 0, sizeof(k1e));
+    sfb_u256_copy(k1e.qx, k1_qx);
+    sfb_u256_copy(k1e.qy, k1_qy);
+    if (sfb_k1_build_globalz_qtable(&k1e) != 1 || k1e.valid_tbl != 1) return -5;
+
+    /* Degenerate qy == 0 leaves table unavailable (valid_tbl == 0) and returns error 0. */
+    memset(k1e.qy, 0, sizeof(k1e.qy));
+    if (sfb_k1_build_globalz_qtable(&k1e) != 0 || k1e.valid_tbl != 0) return -6;
+    if (!sfb_u256_is_zero(k1e.z_global)) return -7;
+
+    /* Injected failed bounded writes at multiple slots must fail and leave table unavailable & zeroed. */
+    sfb_u256_copy(k1e.qy, k1_qy);
+    const int k1_fault_slots[4] = { 0, 5, 16, 25 };
+    for (size_t f = 0U; f < 4U; ++f) {
+        k1e.valid_tbl = 1; /* stale ready flag must be cleared on failure */
+        sfj_test_sfb_set_qtable_write_fail_at(k1_fault_slots[f]);
+        if (sfb_k1_build_globalz_qtable(&k1e) != 0) return -8;
+        if (k1e.valid_tbl != 0) return -9;
+        if (!sfb_u256_is_zero(k1e.z_global) || !sfb_u256_is_zero(k1e.tbl_x)) return -10;
+    }
+    sfj_test_sfb_set_qtable_write_fail_at(-1);
+
+    /* 3. P-256 Co-Z Q-table positive control + failed bounded write & invalid input controls. */
+    sfb_p256_qcache_entry_t p256e;
+    memset(&p256e, 0, sizeof(p256e));
+    /* Standard P-256 generator G in Montgomery form from pinned table entry 0 */
+    sfb_u256_copy(p256e.qxm, sfj_p256_precomp_pub_table);
+    sfb_u256_copy(p256e.qym, sfj_p256_precomp_pub_table + 4U);
+    if (sfb_p256_qtable_stage1(&p256e) != 1 || p256e.tbl_ready != 0) return -11;
+    uint64_t z_std[4], z_inv_std[4], z_inv_m[4];
+    sfb_p256_fp_from_mont(z_std, p256e.z_acc);
+    sfb_modinv62_var(z_inv_std, z_std, SFB_P256_PM62, SFB_P256_P_INV62);
+    sfb_p256_fp_to_mont(z_inv_m, z_inv_std);
+    if (sfb_p256_qtable_stage2(&p256e, z_inv_m) != 1 || p256e.tbl_ready != 1) return -12;
+
+    /* Invalid z_inv_mont == 0 in stage2 must fail and leave table unavailable. */
+    uint64_t zero4[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    if (sfb_p256_qtable_stage2(&p256e, zero4) != 0 || p256e.tbl_ready != 0) return -13;
+
+    /* Degenerate qym == 0 in stage1 must fail and leave table unavailable. */
+    memset(p256e.qym, 0, sizeof(p256e.qym));
+    if (sfb_p256_qtable_stage1(&p256e) != 0 || p256e.tbl_ready != 0) return -14;
+
+    /* Injected failed bounded write in stage1 and stage2 must return 0 & leave tbl_ready == 0. */
+    sfb_u256_copy(p256e.qym, sfj_p256_precomp_pub_table + 4U);
+    sfj_test_sfb_set_qtable_write_fail_at(3);
+    if (sfb_p256_qtable_stage1(&p256e) != 0 || p256e.tbl_ready != 0) return -15;
+    if (!sfb_u256_is_zero(p256e.tbl_x)) return -16;
+
+    sfj_test_sfb_set_qtable_write_fail_at(-1);
+    if (sfb_p256_qtable_stage1(&p256e) != 1) return -17;
+    sfb_p256_fp_from_mont(z_std, p256e.z_acc);
+    sfb_modinv62_var(z_inv_std, z_std, SFB_P256_PM62, SFB_P256_P_INV62);
+    sfb_p256_fp_to_mont(z_inv_m, z_inv_std);
+    sfj_test_sfb_set_qtable_write_fail_at(4);
+    if (sfb_p256_qtable_stage2(&p256e, z_inv_m) != 0 || p256e.tbl_ready != 0) return -18;
+    if (!sfb_u256_is_zero(p256e.tbl_x + 28U)) return -19;
+    sfj_test_sfb_set_qtable_write_fail_at(-1);
 
     return 0;
 }

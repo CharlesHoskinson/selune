@@ -8,6 +8,7 @@
  */
 
 #include "p256_field.h"
+#include "sf_jasmin_abi.h"
 
 typedef __int128 sfj_i128_t;
 
@@ -397,6 +398,7 @@ static inline void sfj_p256_safegcd62_modinv_core(
 #undef SFJ_LO62
 
 void sfj_p256_fp_inv_ct(uint64_t out[4], const uint64_t a[4]) {
+    uint64_t dit = sfj_arm_dit_enter();
     sfj_p256_safegcd62_modinv_core(
         out, a,
         (int64_t)SFJ_P256_PM62_0,
@@ -405,9 +407,11 @@ void sfj_p256_fp_inv_ct(uint64_t out[4], const uint64_t a[4]) {
         (int64_t)SFJ_P256_PM62_3,
         (int64_t)SFJ_P256_PM62_4,
         SFJ_P256_P_INV62);
+    sfj_arm_dit_leave(dit);
 }
 
 void sfj_p256_fn_inv_ct(uint64_t out[4], const uint64_t a[4]) {
+    uint64_t dit = sfj_arm_dit_enter();
     sfj_p256_safegcd62_modinv_core(
         out, a,
         (int64_t)SFJ_P256_NM62_0,
@@ -416,4 +420,5 @@ void sfj_p256_fn_inv_ct(uint64_t out[4], const uint64_t a[4]) {
         (int64_t)SFJ_P256_NM62_3,
         (int64_t)SFJ_P256_NM62_4,
         SFJ_P256_N_INV62);
+    sfj_arm_dit_leave(dit);
 }

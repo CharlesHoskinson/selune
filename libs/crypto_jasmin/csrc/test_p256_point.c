@@ -721,6 +721,9 @@ extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
     const uint64_t k[4]);
 #ifdef SFJ_TEST_HOOKS
 extern SFJ_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+extern SFJ_HIDDEN void sfj_test_reset_dit_counters(void);
+extern SFJ_HIDDEN uint64_t sfj_test_get_dit_enter_count(void);
+extern SFJ_HIDDEN uint64_t sfj_test_get_dit_leave_count(void);
 #endif
 
 static void test_vault_dit_and_fallback(void) {
@@ -756,7 +759,11 @@ static void test_vault_dit_and_fallback(void) {
     check_cond(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE, "P-256 posture restored after leave");
 #endif
 
-    /* Vault bridge calls: verify parity, DIT readback enforcement, and cleanup. */
+    /* Vault bridge calls: verify parity, single-outer DIT transition count,
+     * readback enforcement, and caller prior-state restoration on OK/RETRY/ERROR exits. */
+#if defined(__aarch64__) && defined(SFJ_TEST_HOOKS)
+    sfj_test_reset_dit_counters();
+#endif
     check_cond(sfj_vault_scalar_mul_base_ct(SFJ_P256_ECDSA, vx, vy, k) == SFJ_OK,
                "P-256 vault scalar_mul_base_ct");
     check_cond(memcmp(vx, ref_x, 32U) == 0 && memcmp(vy, ref_y, 32U) == 0,
@@ -766,6 +773,12 @@ static void test_vault_dit_and_fallback(void) {
                "P-256 vault scalar_mul_base_ct DIT readback ENFORCED");
     check_cond(sfj_arm_dit_is_active() == 0,
                "P-256 vault scalar_mul_base_ct restored DIT");
+#ifdef SFJ_TEST_HOOKS
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 vault scalar_mul_base_ct single-outer DIT (1 enter, 1 leave)");
+    sfj_test_reset_dit_counters();
+#endif
 #endif
 
     check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, k, z) == SFJ_OK,
@@ -779,6 +792,59 @@ static void test_vault_dit_and_fallback(void) {
                "P-256 vault sign_core_ct restored DIT");
 
 #ifdef SFJ_TEST_HOOKS
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 vault sign_core_ct single-outer DIT (1 enter, 1 leave)");
+
+    /* Unsuccessful signing exit (k == 0 -> SFJ_RETRY): single outer DIT, restored to 0. */
+    const uint64_t zero4[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    sfj_test_reset_dit_counters();
+    check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, zero4, z) == SFJ_RETRY,
+               "P-256 vault sign_core_ct k==0 returns SFJ_RETRY");
+    check_cond((vr[0] | vr[1] | vr[2] | vr[3] | vs[0] | vs[1] | vs[2] | vs[3]) == 0ULL,
+               "P-256 vault sign_core_ct SFJ_RETRY zeroes outputs");
+    check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED,
+               "P-256 vault SFJ_RETRY DIT posture ENFORCED");
+    check_cond(sfj_arm_dit_is_active() == 0,
+               "P-256 vault SFJ_RETRY restored DIT=0");
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 vault SFJ_RETRY single-outer DIT (1 enter, 1 leave)");
+
+    /* Caller already had PSTATE.DIT == 1: preserved on OK and RETRY exits. */
+    uint64_t caller_dit = sfj_arm_dit_enter();
+    check_cond((caller_dit & 1ULL) == 1ULL && sfj_arm_dit_is_active() == 1,
+               "P-256 caller prior DIT=1 set");
+    sfj_test_reset_dit_counters();
+    check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, k, z) == SFJ_OK,
+               "P-256 vault sign_core_ct under caller DIT=1");
+    check_cond(sfj_arm_dit_is_active() == 1,
+               "P-256 vault sign_core_ct preserved caller DIT=1");
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 vault sign_core_ct under caller DIT=1 single-outer (1, 1)");
+    sfj_test_reset_dit_counters();
+    check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, zero4, z) == SFJ_RETRY,
+               "P-256 vault sign_core_ct SFJ_RETRY under caller DIT=1");
+    check_cond(sfj_arm_dit_is_active() == 1,
+               "P-256 vault SFJ_RETRY preserved caller DIT=1");
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 vault SFJ_RETRY under caller DIT=1 single-outer (1, 1)");
+    sfj_arm_dit_leave(caller_dit);
+    check_cond(sfj_arm_dit_is_active() == 0,
+               "P-256 caller DIT=1 released back to 0");
+
+    /* Standalone direct leaf entrypoint retains its own single DIT guard. */
+    sfj_test_reset_dit_counters();
+    check_cond(kern_sign_core_ct(vr, vs, k, d, z) == SFJ_OK,
+               "P-256 direct leaf sign_core_ct");
+    check_cond(sfj_arm_dit_is_active() == 0,
+               "P-256 direct leaf restored DIT=0");
+    check_cond(sfj_test_get_dit_enter_count() == 1ULL &&
+               sfj_test_get_dit_leave_count() == 1ULL,
+               "P-256 direct leaf guarded (1 enter, 1 leave)");
+
     /* Simulated HWCAP_DIT == 0 must disable ARM64 CT accelerator (return -1 fallback). */
     sfj_test_set_arm_dit_override(0);
     check_cond(sfj_cpu_has_arm_dit() == 0, "P-256 HWCAP_DIT=0 override active");

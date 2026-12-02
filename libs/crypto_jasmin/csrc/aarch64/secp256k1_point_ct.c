@@ -881,14 +881,25 @@ static inline void ct_comb_mul_hom(ct_hom_t *acc,
 
 /* =========================================================================
  * Exported Constant-Time Signing Entrypoints (AArch64)
+ *
+ * Single-outer PSTATE.DIT ownership (V032-H-022):
+ * - *_in_dit helpers execute ZERO DIT enter/leave transitions and are called
+ *   strictly from the verified single outer DIT scope in sf_jasmin_ct_bridge.c.
+ * - Direct standalone entrypoints retain their own sfj_arm_dit_enter/leave
+ *   bracket so callers outside the vault bridge remain protected.
  * ========================================================================= */
 
-SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(uint64_t out_xy[8],
-                                                  const uint64_t k_in[4],
-                                                  const uint64_t *comb_tbl)
-{
-    uint64_t dit = sfj_arm_dit_enter();
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#else
+#define SFJ_K1_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
 
+SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(
+    uint64_t out_xy[8],
+    const uint64_t k_in[4],
+    const uint64_t *comb_tbl)
+{
     ct_hom_t acc;
     uint64_t z_inv[4], ax[4], ay[4];
 
@@ -917,18 +928,26 @@ SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(uint64_t out_xy[8],
     ct_wipe4(ax);
     ct_wipe4(ay);
 
+    return is_finite;
+}
+
+SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(uint64_t out_xy[8],
+                                                  const uint64_t k_in[4],
+                                                  const uint64_t *comb_tbl)
+{
+    uint64_t dit = sfj_arm_dit_enter();
+    uint64_t is_finite = sfj_k1_scalar_mul_base_ct_arm_in_dit(out_xy, k_in, comb_tbl);
     sfj_arm_dit_leave(dit);
     return is_finite;
 }
 
-SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
-                                            const uint64_t d_in[4],
-                                            const uint64_t k_in[4],
-                                            const uint64_t z_in[4],
-                                            const uint64_t *comb_tbl)
+SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
+    uint64_t out_rs[8],
+    const uint64_t d_in[4],
+    const uint64_t k_in[4],
+    const uint64_t z_in[4],
+    const uint64_t *comb_tbl)
 {
-    uint64_t dit = sfj_arm_dit_enter();
-
     ct_hom_t acc;
     uint64_t z_inv[4], rx[4], r_sc[4], k_inv[4], rd[4], zrd[4], s_sc[4];
     uint64_t d_c[4] = { d_in[0], d_in[1], d_in[2], d_in[3] };
@@ -982,6 +1001,17 @@ SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
     ct_wipe4(k_c);
     ct_wipe4(z_c);
 
+    return status;
+}
+
+SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
+                                            const uint64_t d_in[4],
+                                            const uint64_t k_in[4],
+                                            const uint64_t z_in[4],
+                                            const uint64_t *comb_tbl)
+{
+    uint64_t dit = sfj_arm_dit_enter();
+    uint64_t status = sfj_k1_sign_core_ct_arm_in_dit(out_rs, d_in, k_in, z_in, comb_tbl);
     sfj_arm_dit_leave(dit);
     return status;
 }
