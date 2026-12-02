@@ -67,13 +67,6 @@ extern "c" fn ffi_custody_check_lock_owner(
 
 ///|
 #borrow(path)
-extern "c" fn ffi_custody_clean_stale_temps(
-  path : Bytes,
-  path_len : Int32,
-) -> Int32 = "custody_fs_clean_stale_temps"
-
-///|
-#borrow(path)
 extern "c" fn ffi_custody_clean_stale_temps_for_target(
   path : Bytes,
   path_len : Int32,
@@ -116,33 +109,116 @@ extern "c" fn ffi_custody_verify_cache_stat(
 ) -> Int32 = "custody_fs_verify_cache_stat"
 
 ///|
-#borrow(wal_path, out_wal_stat)
-extern "c" fn ffi_custody_wal_open(
-  wal_path : Bytes,
-  wal_path_len : Int32,
-  out_wal_stat : FixedArray[Int64],
-) -> Int32 = "custody_fs_wal_open"
-
-///|
-#borrow(wal_path, data, out_wal_stat)
-extern "c" fn ffi_custody_wal_append(
-  wal_fd : Int32,
-  wal_path : Bytes,
-  wal_path_len : Int32,
-  data : Bytes,
-  data_len : Int32,
-  out_wal_stat : FixedArray[Int64],
-) -> Int32 = "custody_fs_wal_append"
-
-///|
 extern "c" fn ffi_custody_wal_close(wal_fd : Int32) -> Int32 = "custody_fs_wal_close"
 
 ///|
-#borrow(wal_path)
-extern "c" fn ffi_custody_wal_unlink(
-  wal_path : Bytes,
-  wal_path_len : Int32,
-) -> Int32 = "custody_fs_wal_unlink"
+#borrow(anchor_dir)
+extern "c" fn ffi_custody_pin_anchor_dir(
+  lock_fd : Int32,
+  anchor_dir : Bytes,
+  anchor_dir_len : Int32,
+  same_dir : Int32,
+) -> Int32 = "custody_fs_pin_anchor_dir"
+
+///|
+#borrow(lock_path, dir_path, rel_name, full_path, anchor_dir, data)
+extern "c" fn ffi_custody_atomic_write_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  rel_name : Bytes,
+  rel_name_len : Int32,
+  full_path : Bytes,
+  full_path_len : Int32,
+  is_anchor_target : Int32,
+  anchor_dir : Bytes,
+  anchor_dir_len : Int32,
+  data : Bytes,
+  data_len : Int32,
+) -> Int32 = "custody_fs_atomic_write_at"
+
+///|
+#borrow(lock_path, dir_path, wal_full_path, out_wal_stat)
+extern "c" fn ffi_custody_wal_open_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  wal_full_path : Bytes,
+  wal_full_path_len : Int32,
+  out_wal_stat : FixedArray[Int64],
+) -> Int32 = "custody_fs_wal_open_at"
+
+///|
+#borrow(lock_path, dir_path, wal_full_path, data, out_wal_stat)
+extern "c" fn ffi_custody_wal_append_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  wal_fd : Int32,
+  wal_full_path : Bytes,
+  wal_full_path_len : Int32,
+  data : Bytes,
+  data_len : Int32,
+  out_wal_stat : FixedArray[Int64],
+) -> Int32 = "custody_fs_wal_append_at"
+
+///|
+#borrow(lock_path, dir_path)
+extern "c" fn ffi_custody_wal_unlink_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+) -> Int32 = "custody_fs_wal_unlink_at"
+
+///|
+#borrow(lock_path, dir_path, rel_name, anchor_dir)
+extern "c" fn ffi_custody_file_size_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  rel_name : Bytes,
+  rel_name_len : Int32,
+  is_anchor_target : Int32,
+  anchor_dir : Bytes,
+  anchor_dir_len : Int32,
+) -> Int32 = "custody_fs_file_size_at"
+
+///|
+#borrow(lock_path, dir_path, rel_name, anchor_dir, out_buf)
+extern "c" fn ffi_custody_read_file_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+  rel_name : Bytes,
+  rel_name_len : Int32,
+  is_anchor_target : Int32,
+  anchor_dir : Bytes,
+  anchor_dir_len : Int32,
+  out_buf : FixedArray[Byte],
+  cap : Int32,
+) -> Int32 = "custody_fs_read_file_at"
+
+///|
+#borrow(lock_path, dir_path)
+extern "c" fn ffi_custody_clean_stale_temps_at(
+  lock_fd : Int32,
+  lock_path : Bytes,
+  lock_path_len : Int32,
+  dir_path : Bytes,
+  dir_path_len : Int32,
+) -> Int32 = "custody_fs_clean_stale_temps_at"
 
 ///|
 /// Cryptographic 32-byte random key material from OS CSPRNG (`getrandom(2)`).
@@ -192,6 +268,173 @@ fn platform_entropy_32(counter : UInt64) -> Bytes {
 }
 
 ///|
+fn native_read_all_opt_at(
+  lock_fd : Int32,
+  lock_path_bytes : Bytes,
+  dir_path_bytes : Bytes,
+  rel_name_bytes : Bytes,
+  is_anchor_target : Bool,
+  anchor_dir_bytes : Bytes,
+  display_path : String,
+) -> Bytes? raise CustodyError {
+  let is_anc = if is_anchor_target { 1 } else { 0 }
+  let sz = ffi_custody_file_size_at(
+    lock_fd,
+    lock_path_bytes,
+    lock_path_bytes.length(),
+    dir_path_bytes,
+    dir_path_bytes.length(),
+    rel_name_bytes,
+    rel_name_bytes.length(),
+    is_anc,
+    anchor_dir_bytes,
+    anchor_dir_bytes.length(),
+  )
+  if sz == -3 {
+    return None
+  }
+  if sz == -5 {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_forked_child_rejected",
+    )
+  }
+  if sz == -4 {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_dir_identity_changed",
+    )
+  }
+  if sz < 0 {
+    raise CustodyError::sink_failure("file_size_failed_or_symlink:" + display_path)
+  }
+  if sz == 0 {
+    return Some(b"")
+  }
+  let buf : FixedArray[Byte] = FixedArray::make(sz, b'\x00')
+  let n = ffi_custody_read_file_at(
+    lock_fd,
+    lock_path_bytes,
+    lock_path_bytes.length(),
+    dir_path_bytes,
+    dir_path_bytes.length(),
+    rel_name_bytes,
+    rel_name_bytes.length(),
+    is_anc,
+    anchor_dir_bytes,
+    anchor_dir_bytes.length(),
+    buf,
+    sz,
+  )
+  if n == -5 {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_forked_child_rejected",
+    )
+  }
+  if n == -4 {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_dir_identity_changed",
+    )
+  }
+  if n != sz {
+    raise CustodyError::sink_failure("file_read_short_or_failed:" + display_path)
+  }
+  Some(Bytes::from_array(buf))
+}
+
+///|
+fn native_atomic_write_at(
+  lock_fd : Int32,
+  lock_path_bytes : Bytes,
+  dir_path_bytes : Bytes,
+  rel_name_bytes : Bytes,
+  full_path_bytes : Bytes,
+  is_anchor_target : Bool,
+  anchor_dir_bytes : Bytes,
+  display_path : String,
+  data : Bytes,
+) -> Unit raise CustodyError {
+  let is_anc = if is_anchor_target { 1 } else { 0 }
+  let rc = ffi_custody_atomic_write_at(
+    lock_fd,
+    lock_path_bytes,
+    lock_path_bytes.length(),
+    dir_path_bytes,
+    dir_path_bytes.length(),
+    rel_name_bytes,
+    rel_name_bytes.length(),
+    full_path_bytes,
+    full_path_bytes.length(),
+    is_anc,
+    anchor_dir_bytes,
+    anchor_dir_bytes.length(),
+    data,
+    data.length(),
+  )
+  if rc == -4 {
+    raise CustodyRejected(
+      code=@crypto_types.ForbiddenCapability,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_forked_child_rejected",
+    )
+  }
+  if rc == -3 {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_dir_identity_changed",
+    )
+  }
+  if rc == -2 {
+    raise CustodyError::sink_failure(
+      "ambiguous_post_rename_sync_failure:" + display_path,
+    )
+  }
+  if rc != 0 {
+    raise CustodyError::sink_failure(
+      "atomic_write_pre_rename_failed:" + display_path,
+    )
+  }
+}
+
+///|
+fn basename_of_path(path : String) -> String {
+  let mut last_slash = -1
+  let mut idx = 0
+  for ch in path {
+    if ch == '/' {
+      last_slash = idx
+    }
+    idx = idx + 1
+  }
+  if last_slash < 0 {
+    return path
+  }
+  let sb = StringBuilder(capacity=path.length() - last_slash)
+  let mut pos = 0
+  for ch in path {
+    if pos > last_slash {
+      sb.write_char(ch)
+    }
+    pos = pos + 1
+  }
+  sb.to_string()
+}
+
+///|
+#warnings("-unused_value")
 fn native_read_all_opt(path : String) -> Bytes? raise CustodyError {
   let pbytes = @utf8.encode(path)
   let sz = ffi_custody_file_size(pbytes, pbytes.length())
@@ -213,6 +456,7 @@ fn native_read_all_opt(path : String) -> Bytes? raise CustodyError {
 }
 
 ///|
+#warnings("-unused_value")
 fn native_atomic_write(path : String, data : Bytes) -> Unit raise CustodyError {
   let pbytes = @utf8.encode(path)
   let rc = ffi_custody_atomic_write(
@@ -678,78 +922,153 @@ fn find_ancestor_by_digest(
 }
 
 ///|
+/// Validates a superseded `wal.v3` left on disk after compaction/checkpoint against the
+/// replacement `journal.v3`'s authenticated `WALSUPER` binding (`V032-H-027`).
+/// Accepts valid histories of any length (including 31, 32, >31, and multi-compaction
+/// windows) ONLY when the full superseded WAL matches the replacement's HMAC-authenticated
+/// `WALSUPER` digest, record count, byte length, lineage, start/end chain anchors, and
+/// per-record integrity checks; rejects any forged, tampered, or unlinked superseded WAL.
 fn verify_superseded_wal_strict(
   wal_raw : Bytes,
   lineage_id : String,
   journal_seq : UInt64,
   journal_rev_count : Int32,
   journal_ancestors : Array[ChainAnchorRecord],
+  superseded_wal_opt : SupersededWalBinding?,
 ) -> Bool raise CustodyError {
   if wal_raw.length() == 0 {
     return false
   }
-  let first = parse_and_verify_wal_record_at(wal_raw, 0)
-  if first.lineage_id != lineage_id || first.seq_no >= journal_seq {
-    return false
-  }
-  let start_anc = match
-    find_ancestor_by_digest(journal_ancestors, first.prev_chain_hash) {
-    Some(a) => a
+  let binding = match superseded_wal_opt {
+    Some(b) => b
     None => return false
   }
-  if first.seq_no <= start_anc.seq {
+  if wal_raw.length() != binding.byte_len ||
+    binding.record_count <= 0 ||
+    binding.start_seq >= binding.end_seq ||
+    binding.end_seq >= journal_seq {
+    return false
+  }
+  // Confirm both start and end anchors of the superseded WAL exist in `journal.v3`'s CHAIN history.
+  let start_digest = match digest32_from_hex(binding.start_digest_hex) {
+    Some(d) => d
+    None => return false
+  }
+  let end_digest = match digest32_from_hex(binding.end_digest_hex) {
+    Some(d) => d
+    None => return false
+  }
+  let start_anc = match find_ancestor_by_digest(journal_ancestors, start_digest) {
+    Some(a) if a.seq == binding.start_seq => a
+    _ => return false
+  }
+  if !chain_ancestors_contain(journal_ancestors, binding.end_seq, end_digest) {
+    return false
+  }
+  // Constant-time full-WAL digest check against the replacement journal's HMAC-covered `WALSUPER`.
+  let actual_wal_sha = compute_superseded_wal_sha256(wal_raw)
+  let expected_wal_sha = match digest32_from_hex(binding.raw_sha256_hex) {
+    Some(d) => d
+    None => return false
+  }
+  if !ct_equal_bytes_internal(
+      actual_wal_sha.to_bytes(),
+      expected_wal_sha.to_bytes(),
+    ) {
+    return false
+  }
+  let first = parse_and_verify_wal_record_at(wal_raw, 0)
+  if first.lineage_id != lineage_id ||
+    first.seq_no <= start_anc.seq ||
+    first.seq_no >= journal_seq ||
+    !ct_equal_bytes_internal(
+      first.prev_chain_hash.to_bytes(),
+      start_digest.to_bytes(),
+    ) {
     return false
   }
   let mut offset = 0
   let mut prev_seq = start_anc.seq
   let mut last_seq = start_anc.seq
+  let mut rec_count = 0
   let wlen = wal_raw.length()
   while offset < wlen {
     let rec = parse_and_verify_wal_record_at(wal_raw, offset)
     if rec.lineage_id != lineage_id ||
       rec.seq_no <= prev_seq ||
+      rec.seq_no > binding.end_seq ||
       rec.seq_no >= journal_seq ||
       rec.revocation_count > journal_rev_count {
       return false
     }
     if offset > 0 {
-      // Every subsequent superseded record must chain from an ancestor recorded in journal.v3
-      // (or from the immediate preceding superseded WAL sequence).
-      let mut linked = false
+      // Cross-check every retained ancestor still present in `journal_ancestors`
+      // (records older than the 31-entry tail window are cryptographically authenticated
+      // end-to-end by `binding.raw_sha256_hex` inside the replacement journal's HMAC).
+      let mut found_prev_seq = false
+      let mut digest_matched = false
       for anc in journal_ancestors {
-        if anc.seq == prev_seq &&
-          anc.snapshot_digest_hex == rec.prev_chain_hash.to_hex() {
-          linked = true
-          break
+        if anc.seq == prev_seq {
+          found_prev_seq = true
+          if anc.snapshot_digest_hex == rec.prev_chain_hash.to_hex() {
+            digest_matched = true
+            break
+          }
         }
       }
-      if !linked {
+      if found_prev_seq && !digest_matched {
         return false
       }
     }
     prev_seq = rec.seq_no
     last_seq = rec.seq_no
+    rec_count = rec_count + 1
     offset = offset + rec.total_len
   }
-  // Confirm the tip of the superseded WAL is strictly recorded in journal.v3's CHAIN ancestors
-  for anc in journal_ancestors {
-    if anc.seq == last_seq {
-      return true
-    }
-  }
-  false
+  rec_count == binding.record_count && last_seq == binding.end_seq
 }
 
 ///|
 fn load_verified_disk_state(
+  lock_fd : Int32,
+  lock_path_bytes : Bytes,
+  dir_path_bytes : Bytes,
+  anchor_dir_bytes : Bytes,
+  anchor_rel_bytes : Bytes,
   journal_file_path : String,
   anchor_file_path : String,
   wal_file_path : String,
   allow_unlink_superseded_wal : Bool,
 ) -> VerifiedDiskState? raise CustodyError {
-  let anchor_opt = native_read_all_opt(anchor_file_path)
-  let journal_opt = native_read_all_opt(journal_file_path)
-  let wal_opt = native_read_all_opt(wal_file_path)
+  let journal_rel_bytes = @utf8.encode("journal.v3")
+  let wal_rel_bytes = @utf8.encode("wal.v3")
+  let anchor_opt = native_read_all_opt_at(
+    lock_fd,
+    lock_path_bytes,
+    dir_path_bytes,
+    anchor_rel_bytes,
+    true,
+    anchor_dir_bytes,
+    anchor_file_path,
+  )
+  let journal_opt = native_read_all_opt_at(
+    lock_fd,
+    lock_path_bytes,
+    dir_path_bytes,
+    journal_rel_bytes,
+    false,
+    anchor_dir_bytes,
+    journal_file_path,
+  )
+  let wal_opt = native_read_all_opt_at(
+    lock_fd,
+    lock_path_bytes,
+    dir_path_bytes,
+    wal_rel_bytes,
+    false,
+    anchor_dir_bytes,
+    wal_file_path,
+  )
   match (anchor_opt, journal_opt) {
     (None, None) => {
       if wal_opt is Some(_) {
@@ -806,10 +1125,16 @@ fn load_verified_disk_state(
               jmeta.anchor.high_water_seq,
               jmeta.revocation_count,
               jmeta.chain_ancestors,
+              jmeta.superseded_wal,
             ) {
             if allow_unlink_superseded_wal {
-              let wp = @utf8.encode(wal_file_path)
-              let _ = ffi_custody_wal_unlink(wp, wp.length())
+              let _ = ffi_custody_wal_unlink_at(
+                lock_fd,
+                lock_path_bytes,
+                lock_path_bytes.length(),
+                dir_path_bytes,
+                dir_path_bytes.length(),
+              )
             }
           } else {
             raise CustodyRejected(
@@ -893,6 +1218,10 @@ pub struct FileJournalSink {
   priv journal_file_path_bytes : Bytes
   priv anchor_file_path_bytes : Bytes
   priv wal_file_path_bytes : Bytes
+  priv anchor_dir_bytes : Bytes
+  priv anchor_rel_bytes : Bytes
+  priv journal_rel_bytes : Bytes
+  priv wal_rel_bytes : Bytes
   priv mut lock_fd : Int32
   priv mut wal_fd : Int32
   priv owner_pid : Int32
@@ -985,15 +1314,44 @@ pub fn FileJournalSink::open_with_anchor_path(
     raise CustodyError::sink_failure("acquire_flock_failed:" + lock_path)
   }
 
+  // Pin the anchor directory identity onto the lock slot before any file I/O (`V032-H-029`).
+  let anchor_parent_str = match parent_dir_of_path(anchor_file_path) {
+    Some(p) => p
+    None => "."
+  }
+  let anchor_same_dir = anchor_parent_str == dir_path
+  let anchor_dir_bytes = @utf8.encode(anchor_parent_str)
+  let anchor_rel_bytes = @utf8.encode(basename_of_path(anchor_file_path))
+  let journal_rel_bytes = @utf8.encode("journal.v3")
+  let wal_rel_bytes = @utf8.encode("wal.v3")
+  let pin_rc = ffi_custody_pin_anchor_dir(
+    lfd,
+    anchor_dir_bytes,
+    anchor_dir_bytes.length(),
+    if anchor_same_dir { 1 } else { 0 },
+  )
+  if pin_rc != 0 {
+    let _ = ffi_custody_release_flock(lfd)
+    raise CustodyError::sink_failure("pin_anchor_dir_failed:" + anchor_parent_str)
+  }
+
   // Clean up any stale crash-interrupted `.tmp.*` files while holding exclusive flock
-  if ffi_custody_clean_stale_temps(dir_bytes, dir_bytes.length()) < 0 {
+  if ffi_custody_clean_stale_temps_at(
+      lfd,
+      lock_bytes,
+      lock_bytes.length(),
+      dir_bytes,
+      dir_bytes.length(),
+    ) <
+    0 {
     let _ = ffi_custody_release_flock(lfd)
     raise CustodyError::sink_failure(
       "clean_stale_temp_files_failed:" + dir_path,
     )
   }
   let anchor_path_bytes = @utf8.encode(anchor_file_path)
-  if ffi_custody_clean_stale_temps_for_target(
+  if !anchor_same_dir &&
+    ffi_custody_clean_stale_temps_for_target(
       anchor_path_bytes,
       anchor_path_bytes.length(),
     ) <
@@ -1007,7 +1365,15 @@ pub fn FileJournalSink::open_with_anchor_path(
   let verify_res : Result[VerifiedDiskState?, CustodyError] = try {
     Ok(
       load_verified_disk_state(
-        journal_file_path, anchor_file_path, wal_file_path, true,
+        lfd,
+        lock_bytes,
+        dir_bytes,
+        anchor_dir_bytes,
+        anchor_rel_bytes,
+        journal_file_path,
+        anchor_file_path,
+        wal_file_path,
+        true,
       ),
     )
   } catch {
@@ -1052,6 +1418,10 @@ pub fn FileJournalSink::open_with_anchor_path(
     journal_file_path_bytes: journal_path_bytes,
     anchor_file_path_bytes: anchor_path_bytes,
     wal_file_path_bytes: wal_path_bytes,
+    anchor_dir_bytes,
+    anchor_rel_bytes,
+    journal_rel_bytes,
+    wal_rel_bytes,
     lock_fd: lfd,
     wal_fd: -1,
     owner_pid: ffi_custody_getpid(),
@@ -1212,12 +1582,36 @@ fn FileJournalSink::get_verified_state(
   } else {
     self.ensure_open_and_owner_bound()
   }
-  let reloaded = load_verified_disk_state(
-    self.journal_file_path,
-    self.anchor_file_path,
-    self.wal_file_path,
-    false,
-  )
+  let reload_res : Result[VerifiedDiskState?, CustodyError] = try {
+    Ok(
+      load_verified_disk_state(
+        self.lock_fd,
+        self.lock_file_path_bytes,
+        self.dir_path_bytes,
+        self.anchor_dir_bytes,
+        self.anchor_rel_bytes,
+        self.journal_file_path,
+        self.anchor_file_path,
+        self.wal_file_path,
+        false,
+      ),
+    )
+  } catch {
+    err => Err(err)
+  }
+  let reloaded = match reload_res {
+    Ok(r) => r
+    Err(err) => {
+      match err {
+        CustodyRejected(reason="wal_chain_head_diverges_from_journal", ..) => {
+          self.fenced_reason = Some("superseded_wal_verification_failed")
+          self.invalidate_cache_and_close_wal()
+        }
+        _ => ()
+      }
+      raise err
+    }
+  }
   match (self.last_accepted_anchor, reloaded) {
     (Some(_), None) =>
       raise CustodyError::rollback_rejected("journal_deleted_while_sink_open")
@@ -1306,6 +1700,11 @@ pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
           let reload_res : Result[VerifiedDiskState?, CustodyError] = try {
             Ok(
               load_verified_disk_state(
+                self.lock_fd,
+                self.lock_file_path_bytes,
+                self.dir_path_bytes,
+                self.anchor_dir_bytes,
+                self.anchor_rel_bytes,
                 self.journal_file_path,
                 self.anchor_file_path,
                 self.wal_file_path,
@@ -1338,7 +1737,17 @@ pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
                   }
                   let anchor_bytes = format_external_anchor_v1(new_ext)
                   let sync_res : Result[Unit, CustodyError] = try {
-                    native_atomic_write(self.anchor_file_path, anchor_bytes)
+                    native_atomic_write_at(
+                      self.lock_fd,
+                      self.lock_file_path_bytes,
+                      self.dir_path_bytes,
+                      self.anchor_rel_bytes,
+                      self.anchor_file_path_bytes,
+                      true,
+                      self.anchor_dir_bytes,
+                      self.anchor_file_path,
+                      anchor_bytes,
+                    )
                     Ok(())
                   } catch {
                     err => Err(err)
@@ -1431,7 +1840,16 @@ pub fn FileJournalSink::high_water_sequence(self : FileJournalSink) -> UInt64 {
         return 0UL
       }
       try {
-        match native_read_all_opt(self.anchor_file_path) {
+        match
+          native_read_all_opt_at(
+            self.lock_fd,
+            self.lock_file_path_bytes,
+            self.dir_path_bytes,
+            self.anchor_rel_bytes,
+            true,
+            self.anchor_dir_bytes,
+            self.anchor_file_path,
+          ) {
           Some(raw) => parse_external_anchor_v1(raw).seq_no
           None => 0UL
         }
@@ -1450,7 +1868,16 @@ fn FileJournalSink::materialize_combined_snapshot(
   if state.wal_record_count == 0 {
     return state.base_snapshot_bytes
   }
-  let wal_raw = match native_read_all_opt(self.wal_file_path) {
+  let wal_raw = match
+    native_read_all_opt_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.dir_path_bytes,
+      self.wal_rel_bytes,
+      false,
+      self.anchor_dir_bytes,
+      self.wal_file_path,
+    ) {
     Some(b) if b.length() > 0 => b
     _ => raise CustodyError::rollback_rejected("wal_missing_during_snapshot_read")
   }
@@ -1633,11 +2060,37 @@ fn FileJournalSink::persist_wal_record(
   let wal_stat : FixedArray[Int64] = FixedArray::make(8, 0L)
   let mut created_wal_now = false
   if self.wal_fd < 0 {
-    let fd = ffi_custody_wal_open(
+    let fd = ffi_custody_wal_open_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.lock_file_path_bytes.length(),
+      self.dir_path_bytes,
+      self.dir_path_bytes.length(),
       self.wal_file_path_bytes,
       self.wal_file_path_bytes.length(),
       wal_stat,
     )
+    if fd == -4 {
+      return Err(
+        CustodyRejected(
+          code=@crypto_types.ForbiddenCapability,
+          key_id="",
+          request_id="",
+          reason="file_journal_sink_forked_child_rejected",
+        ),
+      )
+    }
+    if fd == -3 {
+      self.invalidate_cache_and_close_wal()
+      return Err(
+        CustodyRejected(
+          code=@crypto_types.ConflictDetected,
+          key_id="",
+          request_id="",
+          reason="file_journal_sink_dir_identity_changed",
+        ),
+      )
+    }
     if fd < 0 {
       return Err(
         CustodyError::sink_failure(
@@ -1648,7 +2101,12 @@ fn FileJournalSink::persist_wal_record(
     self.wal_fd = fd
     created_wal_now = wal_stat[3] == 0L
   }
-  let app_rc = ffi_custody_wal_append(
+  let app_rc = ffi_custody_wal_append_at(
+    self.lock_fd,
+    self.lock_file_path_bytes,
+    self.lock_file_path_bytes.length(),
+    self.dir_path_bytes,
+    self.dir_path_bytes.length(),
     self.wal_fd,
     self.wal_file_path_bytes,
     self.wal_file_path_bytes.length(),
@@ -1656,13 +2114,37 @@ fn FileJournalSink::persist_wal_record(
     wal_bytes.length(),
     wal_stat,
   )
+  if app_rc == -4 {
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.ForbiddenCapability,
+        key_id="",
+        request_id="",
+        reason="file_journal_sink_forked_child_rejected",
+      ),
+    )
+  }
+  if app_rc == -3 {
+    self.invalidate_cache_and_close_wal()
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="file_journal_sink_dir_identity_changed",
+      ),
+    )
+  }
   if app_rc == -1 {
     if created_wal_now {
       let _ = ffi_custody_wal_close(self.wal_fd)
       self.wal_fd = -1
-      let unlink_rc = ffi_custody_wal_unlink(
-        self.wal_file_path_bytes,
-        self.wal_file_path_bytes.length(),
+      let unlink_rc = ffi_custody_wal_unlink_at(
+        self.lock_fd,
+        self.lock_file_path_bytes,
+        self.lock_file_path_bytes.length(),
+        self.dir_path_bytes,
+        self.dir_path_bytes.length(),
       )
       if unlink_rc != 0 {
         self.fenced_reason = Some("wal_rollback_unlink_failed")
@@ -1709,7 +2191,17 @@ fn FileJournalSink::persist_wal_record(
   }
   let anchor_bytes = format_external_anchor_v1(next_ext)
   let awrite_res : Result[Unit, CustodyError] = try {
-    native_atomic_write(self.anchor_file_path, anchor_bytes)
+    native_atomic_write_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.dir_path_bytes,
+      self.anchor_rel_bytes,
+      self.anchor_file_path_bytes,
+      true,
+      self.anchor_dir_bytes,
+      self.anchor_file_path,
+      anchor_bytes,
+    )
     Ok(())
   } catch {
     err => Err(err)
@@ -2006,7 +2498,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
         prev_st.tip_anchor.last_snapshot_digest.to_bytes(),
       ) => {
       let awrite_res : Result[Unit, CustodyError] = try {
-        native_atomic_write(self.anchor_file_path, anchor_bytes)
+        native_atomic_write_at(
+          self.lock_fd,
+          self.lock_file_path_bytes,
+          self.dir_path_bytes,
+          self.anchor_rel_bytes,
+          self.anchor_file_path_bytes,
+          true,
+          self.anchor_dir_bytes,
+          self.anchor_file_path,
+          anchor_bytes,
+        )
         Ok(())
       } catch {
         err => Err(err)
@@ -2052,7 +2554,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
     }
     let container = format_journal_file_v3(base_meta.anchor, base_part)
     let jwrite_res : Result[Unit, CustodyError] = try {
-      native_atomic_write(self.journal_file_path, container)
+      native_atomic_write_at(
+        self.lock_fd,
+        self.lock_file_path_bytes,
+        self.dir_path_bytes,
+        self.journal_rel_bytes,
+        self.journal_file_path_bytes,
+        false,
+        self.anchor_dir_bytes,
+        self.journal_file_path,
+        container,
+      )
       Ok(())
     } catch {
       err => Err(err)
@@ -2072,7 +2584,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
       self.wal_fd = -1
     }
     let wwrite_res : Result[Unit, CustodyError] = try {
-      native_atomic_write(self.wal_file_path, wal_part)
+      native_atomic_write_at(
+        self.lock_fd,
+        self.lock_file_path_bytes,
+        self.dir_path_bytes,
+        self.wal_rel_bytes,
+        self.wal_file_path_bytes,
+        false,
+        self.anchor_dir_bytes,
+        self.wal_file_path,
+        wal_part,
+      )
       Ok(())
     } catch {
       err => Err(err)
@@ -2091,7 +2613,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
       Ok(_) => ()
     }
     let awrite_res : Result[Unit, CustodyError] = try {
-      native_atomic_write(self.anchor_file_path, anchor_bytes)
+      native_atomic_write_at(
+        self.lock_fd,
+        self.lock_file_path_bytes,
+        self.dir_path_bytes,
+        self.anchor_rel_bytes,
+        self.anchor_file_path_bytes,
+        true,
+        self.anchor_dir_bytes,
+        self.anchor_file_path,
+        anchor_bytes,
+      )
       Ok(())
     } catch {
       err => Err(err)
@@ -2144,7 +2676,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
 
   let container = format_journal_file_v3(candidate_anchor, snapshot_bytes)
   let jwrite_res : Result[Unit, CustodyError] = try {
-    native_atomic_write(self.journal_file_path, container)
+    native_atomic_write_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.dir_path_bytes,
+      self.journal_rel_bytes,
+      self.journal_file_path_bytes,
+      false,
+      self.anchor_dir_bytes,
+      self.journal_file_path,
+      container,
+    )
     Ok(())
   } catch {
     err => Err(err)
@@ -2160,7 +2702,17 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
     Ok(_) => ()
   }
   let awrite_res : Result[Unit, CustodyError] = try {
-    native_atomic_write(self.anchor_file_path, anchor_bytes)
+    native_atomic_write_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.dir_path_bytes,
+      self.anchor_rel_bytes,
+      self.anchor_file_path_bytes,
+      true,
+      self.anchor_dir_bytes,
+      self.anchor_file_path,
+      anchor_bytes,
+    )
     Ok(())
   } catch {
     err => Err(err)
@@ -2183,9 +2735,12 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
       let _ = ffi_custody_wal_close(self.wal_fd)
       self.wal_fd = -1
     }
-    let _ = ffi_custody_wal_unlink(
-      self.wal_file_path_bytes,
-      self.wal_file_path_bytes.length(),
+    let _ = ffi_custody_wal_unlink_at(
+      self.lock_fd,
+      self.lock_file_path_bytes,
+      self.lock_file_path_bytes.length(),
+      self.dir_path_bytes,
+      self.dir_path_bytes.length(),
     )
   }
   let base_sha = match candidate_base_sha {

@@ -29,11 +29,70 @@
 #define SFMT_MAX_POLL_FDS 64
 #define SFMT_WORKER_FD 3
 #define SFMT_EXEC_STAGE_FD 4
+#define SFMT_WIRE_MAGIC 0x53464D54U
+#define SFMT_WIRE_VERSION 1U
+#define SFMT_WIRE_MAX_FRAME_BYTES 4194304U
+#define SFMT_WIRE_READY_PAYLOAD_BYTES 72U
 #if defined(__GNUC__) || defined(__clang__)
 #define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
 #else
 #define SFMT_PARENT_SEC
 #endif
+
+static int32_t sfmt_validate_bootstrap_identity(
+    int32_t expected_ppid, int32_t actual_ppid, int32_t sock_domain,
+    int32_t sock_type, int32_t has_peercred, int32_t peer_pid,
+    int32_t peer_uid, int32_t self_uid) {
+  if (expected_ppid <= 0 || actual_ppid <= 0) return -EINVAL;
+  if (actual_ppid != expected_ppid) return -EPERM;
+  if (sock_domain != AF_UNIX || sock_type != SOCK_STREAM) return -ENOTSOCK;
+  if (has_peercred) {
+    if (peer_pid <= 0 || peer_pid != expected_ppid) return -EPERM;
+    if (peer_uid < 0 || self_uid < 0 || peer_uid != self_uid) return -EACCES;
+  }
+  return 0;
+}
+
+static int32_t sfmt_validate_owned_fd_state(
+    int32_t fd, int32_t fd_flags, int32_t sock_domain, int32_t sock_type,
+    int32_t has_peercred, int32_t peer_pid, int32_t self_pid,
+    int32_t peer_uid, int32_t self_uid) {
+  if (fd < 0) return -EBADF;
+  if (fd_flags < 0 || (fd_flags & FD_CLOEXEC) == 0) return -EPERM;
+  if (sock_domain != AF_UNIX || sock_type != SOCK_STREAM) return -ENOTSOCK;
+  if (has_peercred) {
+    if (self_pid <= 0 || peer_pid <= 0 || peer_pid != self_pid) return -EPERM;
+    if (peer_uid < 0 || self_uid < 0 || peer_uid != self_uid) return -EACCES;
+  }
+  return 0;
+}
+
+static int32_t sfmt_validate_reap_summary(
+    int32_t expected_live, int32_t reaped, int32_t echild_seen,
+    int32_t err_seen) {
+  if (expected_live < 0 || reaped < 0) return -EINVAL;
+  if (err_seen < 0) return err_seen;
+  if (echild_seen != 0 || reaped != expected_live) return -ECHILD;
+  return reaped;
+}
+
+static int32_t sfmt_validate_nb_span(
+    int32_t fd, const void *buf, int32_t off, int32_t len) {
+  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+  if (off > INT32_MAX - len) return -1;
+  return 0;
+}
+
+static inline int32_t sfmt_validate_ipc_header_bounds(
+    uint32_t magic, uint16_t version, uint16_t msg_type,
+    uint32_t item_count, uint32_t payload_len, uint32_t max_frame_bytes) {
+  if (magic != SFMT_WIRE_MAGIC || version != SFMT_WIRE_VERSION) return -1;
+  if (msg_type < 1U || msg_type > 5U) return -1;
+  if (payload_len > max_frame_bytes || payload_len > SFMT_WIRE_MAX_FRAME_BYTES) return -1;
+  if (msg_type == 1U && payload_len != SFMT_WIRE_READY_PAYLOAD_BYTES) return -1;
+  if (msg_type == 4U && (payload_len != 0U || item_count != 0U)) return -1;
+  return 0;
+}
 
 static volatile sig_atomic_t g_sfmt_eintr_hits = 0;
 SFMT_PARENT_SEC static void sfmt_eintr_handler(int sig) { (void)sig; g_sfmt_eintr_hits++; }
@@ -85,10 +144,72 @@ int32_t sfmt_worker_bootstrap(int32_t expected_ppid) {
    * *thread* exits rather than when the parent process exits, killing live
    * workers owned by a multithreaded host after an opening thread terminates.
    * Worker lifetime relies on SOCK_CLOEXEC AF_UNIX socketpair EOF when the
-   * parent process exits (or closes the pool) plus the startup getppid()
-   * orphan check below (which tracks the parent process TGID, not TID). */
-  if (expected_ppid > 0 && (int32_t)getppid() != expected_ppid) _exit(1);
+   * parent process exits (or closes the pool) plus strict startup parent
+   * identity & SO_PEERCRED verification on FD 3 (tracking parent TGID, not TID). */
+  int sock_type = -1;
+  socklen_t sock_type_len = sizeof(sock_type);
+  if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_TYPE, &sock_type, &sock_type_len) != 0) {
+    _exit(1);
+  }
+  int sock_domain = AF_UNIX;
+#if defined(__linux__) && defined(SO_DOMAIN)
+  socklen_t sock_domain_len = sizeof(sock_domain);
+  if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_DOMAIN, &sock_domain, &sock_domain_len) != 0) {
+    _exit(1);
+  }
+#endif
+  int32_t has_peercred = 0, peer_pid = -1, peer_uid = -1;
+#if defined(__linux__) && defined(SO_PEERCRED)
+  struct { pid_t pid; uid_t uid; gid_t gid; } cred;
+  socklen_t cred_len = sizeof(cred);
+  if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
+      cred_len != sizeof(cred)) {
+    _exit(1);
+  }
+  has_peercred = 1;
+  peer_pid = (int32_t)cred.pid;
+  peer_uid = (int32_t)cred.uid;
+#endif
+  if (sfmt_validate_bootstrap_identity(
+          expected_ppid, (int32_t)getppid(), (int32_t)sock_domain,
+          (int32_t)sock_type, has_peercred, peer_pid, peer_uid,
+          (int32_t)geteuid()) != 0) {
+    _exit(1);
+  }
   return (int32_t)getpid();
+}
+
+SFMT_PARENT_SEC int32_t sfmt_validate_owned_liveness_fd(int32_t fd) {
+  if (fd < 0) return -EBADF;
+  int fd_flags = fcntl(fd, F_GETFD);
+  if (fd_flags < 0) return -(errno ? errno : EBADF);
+  int sock_type = -1;
+  socklen_t sock_type_len = sizeof(sock_type);
+  if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &sock_type, &sock_type_len) != 0) {
+    return -(errno ? errno : ENOTSOCK);
+  }
+  int sock_domain = AF_UNIX;
+#if defined(__linux__) && defined(SO_DOMAIN)
+  socklen_t sock_domain_len = sizeof(sock_domain);
+  if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &sock_domain, &sock_domain_len) != 0) {
+    return -(errno ? errno : ENOTSOCK);
+  }
+#endif
+  int32_t has_peercred = 0, peer_pid = -1, peer_uid = -1;
+#if defined(__linux__) && defined(SO_PEERCRED)
+  struct { pid_t pid; uid_t uid; gid_t gid; } cred;
+  socklen_t cred_len = sizeof(cred);
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
+      cred_len != sizeof(cred)) {
+    return -(errno ? errno : EPERM);
+  }
+  has_peercred = 1;
+  peer_pid = (int32_t)cred.pid;
+  peer_uid = (int32_t)cred.uid;
+#endif
+  return sfmt_validate_owned_fd_state(
+      fd, (int32_t)fd_flags, (int32_t)sock_domain, (int32_t)sock_type,
+      has_peercred, peer_pid, (int32_t)getpid(), peer_uid, (int32_t)geteuid());
 }
 
 static int sfmt_copy_abs_path(const uint8_t *buf, int32_t len, char out[SFMT_MAX_PATH]) {
@@ -320,7 +441,7 @@ int32_t sfmt_worker_wait_fd(int32_t fd, int32_t want_mask) {
 }
 
 int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t off, int32_t len) {
-  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+  if (sfmt_validate_nb_span(fd, buf, off, len) != 0) return -1;
   for (;;) {
     ssize_t n = send(fd, buf + off, (size_t)len, MSG_NOSIGNAL);
     if (n > 0) return (int32_t)n;
@@ -331,7 +452,7 @@ int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t off, int32_t len) 
 }
 
 int32_t sfmt_nb_read(int32_t fd, uint8_t *buf, int32_t off, int32_t len) {
-  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+  if (sfmt_validate_nb_span(fd, buf, off, len) != 0) return -1;
   for (;;) {
     ssize_t n = recv(fd, buf + off, (size_t)len, 0);
     if (n > 0) return (int32_t)n;
@@ -366,12 +487,13 @@ SFMT_PARENT_SEC static void sfmt_reap_nonblock_pass(
 SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
     const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms) {
   int done[SFMT_MAX_POLL_FDS], echild_seen = 0, err_seen = 0;
-  int32_t remaining = 0, reaped = 0;
+  int32_t remaining = 0, reaped = 0, expected_live = 0;
   if (!pids || count <= 0 || count > SFMT_MAX_POLL_FDS) return -EINVAL;
   for (int32_t i = 0; i < count; i++) {
     done[i] = (pids[i] <= 0);
     if (!done[i]) remaining++;
   }
+  expected_live = remaining;
   if (remaining == 0) return 0;
   sfmt_reap_nonblock_pass(pids, done, count, &remaining, &reaped, &echild_seen, &err_seen);
   if (remaining > 0) {
@@ -398,8 +520,7 @@ SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
       }
     }
   }
-  if (err_seen < 0) return err_seen;
-  return echild_seen ? -ECHILD : reaped;
+  return sfmt_validate_reap_summary(expected_live, reaped, echild_seen, err_seen);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_count_open_fds(void) {
@@ -421,9 +542,4 @@ SFMT_PARENT_SEC int32_t sfmt_getenv_worker_bin(uint8_t *out, int32_t cap) {
   if (len == 0 || len > (size_t)cap) return 0;
   memcpy(out, v, len);
   return (int32_t)len;
-}
-
-SFMT_PARENT_SEC int32_t sfmt_wb_system(const uint8_t *cmd) {
-  if (!cmd) return -1;
-  return (int32_t)system((const char *)cmd);
 }

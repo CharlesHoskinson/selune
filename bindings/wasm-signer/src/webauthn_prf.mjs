@@ -18,6 +18,58 @@ const TEXT_DECODER = new TextDecoder();
 export const WEBAUTHN_FLAG_UP = 0x01;
 export const WEBAUTHN_FLAG_UV = 0x04;
 
+export const WebAuthnPrfRouteScope = Object.freeze({
+  Physical: "physical",
+  SimulatedTestBoundary: "simulated_test_boundary",
+  Unsupported: "unsupported",
+});
+
+// Explicitly separates physical, simulated_test_boundary, and unsupported WebAuthn PRF
+// routes so a simulated CI/Playwright run or unverified WAT call graph can NEVER admit a
+// physical-PRF hardened profile release claim (`V032-H-038`).
+export function evaluateProfilePrfQualification({
+  prfRouteScope,
+  requirePhysicalPrf = true,
+  liveEnrollmentVerified = false,
+  liveReopenVerified = false,
+  livePostureStrict = false,
+  watReachabilityVerified = false,
+} = {}) {
+  const validScopes = Object.values(WebAuthnPrfRouteScope);
+  const reasons = [];
+  if (!validScopes.includes(prfRouteScope)) {
+    reasons.push(`invalid_prf_route_scope:${String(prfRouteScope)}`);
+  }
+  if (!watReachabilityVerified) {
+    reasons.push("wat_reachability_unverified");
+  }
+  if (!liveEnrollmentVerified) {
+    reasons.push("live_enrollment_unverified");
+  }
+  if (!liveReopenVerified) {
+    reasons.push("live_reopen_unverified");
+  }
+  if (!livePostureStrict) {
+    reasons.push("strict_posture_unverified");
+  }
+  if (prfRouteScope === WebAuthnPrfRouteScope.Unsupported) {
+    reasons.push("prf_route_unsupported");
+  } else if (requirePhysicalPrf && prfRouteScope !== WebAuthnPrfRouteScope.Physical) {
+    reasons.push("physical_prf_not_exercised");
+  }
+
+  return Object.freeze({
+    qualified: reasons.length === 0,
+    prfRouteScope: validScopes.includes(prfRouteScope) ? prfRouteScope : WebAuthnPrfRouteScope.Unsupported,
+    requirePhysicalPrf: Boolean(requirePhysicalPrf),
+    physicalPrfExercised: prfRouteScope === WebAuthnPrfRouteScope.Physical,
+    simulatedOnly: prfRouteScope === WebAuthnPrfRouteScope.SimulatedTestBoundary,
+    unsupported: prfRouteScope === WebAuthnPrfRouteScope.Unsupported || !validScopes.includes(prfRouteScope),
+    evidenceLevel: "L0",
+    reasons: Object.freeze(reasons),
+  });
+}
+
 export function toBase64Url(bytes) {
   const u8 = toUint8Array(bytes, "base64url input");
   let bin = "";

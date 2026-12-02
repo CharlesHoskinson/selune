@@ -27,6 +27,7 @@ export const WORKER_CLOSURE_ASSETS = Object.freeze([
   "src/framing.mjs",
   "src/opfs_wal.mjs",
   "src/p256_custody.mjs",
+  "src/p256_enrollment_worker.mjs",
   "src/signing_core.mjs",
   "src/signing_worker.mjs",
   "src/types.mjs",
@@ -35,6 +36,45 @@ export const WORKER_CLOSURE_ASSETS = Object.freeze([
   "dist/wasm_bytes.mjs",
   "dist/crypto_wasm_signer.wasm",
 ]);
+
+const STATIC_IMPORT_RE = /(?:^|\n)\s*import\s+(?:[^'"]*?\s+from\s+)?["']([^"']+)["']/g;
+
+export function verifyWorkerClosureCompleteness(closureAssets = WORKER_CLOSURE_ASSETS, rootDir = PKG_ROOT) {
+  const allowed = new Set(closureAssets);
+  const missingImports = [];
+  const missingFiles = [];
+  const checkedEdges = [];
+
+  for (const rel of closureAssets) {
+    const full = path.join(rootDir, rel);
+    if (!fs.existsSync(full)) {
+      missingFiles.push(rel);
+      continue;
+    }
+    if (!rel.endsWith(".mjs")) continue;
+    const src = fs.readFileSync(full, "utf8");
+    for (const match of src.matchAll(STATIC_IMPORT_RE)) {
+      const spec = match[1];
+      if (!spec.startsWith(".")) {
+        missingImports.push({ from: rel, specifier: spec, reason: "non_relative_worker_import" });
+        continue;
+      }
+      const resolved = path.relative(rootDir, path.resolve(path.dirname(full), spec)).replace(/\\/g, "/");
+      checkedEdges.push({ from: rel, to: resolved });
+      if (!allowed.has(resolved)) {
+        missingImports.push({ from: rel, specifier: spec, resolved, reason: "outside_pinned_closure" });
+      }
+    }
+  }
+
+  return {
+    complete: missingFiles.length === 0 && missingImports.length === 0,
+    assetCount: closureAssets.length,
+    checkedEdgesCount: checkedEdges.length,
+    missingFiles,
+    missingImports,
+  };
+}
 
 const fileHashCache = new Map();
 

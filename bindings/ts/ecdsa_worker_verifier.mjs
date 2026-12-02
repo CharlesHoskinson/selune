@@ -28,9 +28,49 @@ function expectedProfileCodeForOp(opKind) {
   return null;
 }
 
+let lastWarmupStatus = Object.freeze({
+  ok: false,
+  warmed: false,
+  status: "NotWarmed",
+  error: null,
+});
+
+export function getWarmupStatus() {
+  return lastWarmupStatus;
+}
+
 export async function warmup() {
-  // Warm MoonBit ECDSA JS kernel tables once per worker.
-  ecdsa_verify_profile("Secp256k1Cip49", "", "", "");
+  // Warm MoonBit ECDSA JS kernel tables once per worker, catching any kernel
+  // exception or malformed JSON fail-closed and keeping warmup status strictly
+  // separate from per-item signature verification verdicts (`V032-H-036`).
+  try {
+    const rawText = ecdsa_verify_profile("Secp256k1Cip49", "", "", "");
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || parsed.outcome === "Valid") {
+      lastWarmupStatus = Object.freeze({
+        ok: false,
+        warmed: false,
+        status: "WarmupFailed",
+        error: "UnexpectedWarmupResponse",
+      });
+      return lastWarmupStatus;
+    }
+    lastWarmupStatus = Object.freeze({
+      ok: true,
+      warmed: true,
+      status: "WarmupOk",
+      error: null,
+    });
+    return lastWarmupStatus;
+  } catch (err) {
+    lastWarmupStatus = Object.freeze({
+      ok: false,
+      warmed: false,
+      status: "WarmupFailed",
+      error: String(err?.message ?? "WarmupException"),
+    });
+    return lastWarmupStatus;
+  }
 }
 
 /**

@@ -429,6 +429,106 @@ int main(int argc, char **argv) {
     printf("C_THREAD_EXIT_LIFETIME_PASS (worker survived spawning thread exit, exited cleanly on socket EOF)\n");
   }
 
+  /* V032-H-032 Negative Controls:
+   *  (a) Owned liveness FD validator accepts current-process SOCK_CLOEXEC
+   *      AF_UNIX/SOCK_STREAM socketpair and rejects: non-CLOEXEC socket,
+   *      pipe (non-socket), and inherited socketpair from a parent process.
+   *  (b) Worker bootstrap fails closed when expected_ppid <= 0, mismatched
+   *      expected_ppid, or FD 3 is an inherited socketpair from a grandparent. */
+  {
+    int sv[2] = {-1, -1};
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) == 0);
+    assert(sfmt_validate_owned_liveness_fd(sv[0]) == 0);
+    assert(sfmt_validate_owned_liveness_fd(sv[1]) == 0);
+
+    /* Non-CLOEXEC socketpair must be rejected (-EPERM). */
+    int fl = fcntl(sv[0], F_GETFD);
+    assert(fl >= 0 && (fl & FD_CLOEXEC) != 0);
+    assert(fcntl(sv[0], F_SETFD, fl & ~FD_CLOEXEC) == 0);
+    assert(sfmt_validate_owned_liveness_fd(sv[0]) == -EPERM);
+    assert(fcntl(sv[0], F_SETFD, fl | FD_CLOEXEC) == 0);
+    assert(sfmt_validate_owned_liveness_fd(sv[0]) == 0);
+
+    /* Non-socket pipe must be rejected (-ENOTSOCK). */
+    int pfd[2] = {-1, -1};
+    assert(pipe2(pfd, O_CLOEXEC) == 0);
+    assert(sfmt_validate_owned_liveness_fd(pfd[0]) < 0);
+    close(pfd[0]);
+    close(pfd[1]);
+
+    /* Inherited socketpair from parent process must fail SO_PEERCRED in child
+     * (owned liveness check rejects inherited endpoint, and worker bootstrap
+     * rejects expected_ppid <= 0, mismatched ppid, and non-socket FD 3). */
+    assert(fcntl(sv[1], F_SETFD, 0) == 0); /* Keep sv[1] open across fork */
+    pid_t probe_child = fork();
+    assert(probe_child >= 0);
+    if (probe_child == 0) {
+      /* Child re-enables FD_CLOEXEC on inherited sv[1]; SO_PEERCRED still names parent! */
+      if (fcntl(sv[1], F_SETFD, FD_CLOEXEC) != 0) _exit(21);
+      if (sfmt_validate_owned_liveness_fd(sv[1]) >= 0) _exit(22);
+
+      /* Spawned grandchild inheriting grandparent sv[1] on FD 3 must fail bootstrap
+       * because grandparent SO_PEERCRED != getppid() (child)! */
+      pid_t grand = fork();
+      if (grand < 0) _exit(23);
+      if (grand == 0) {
+        if (dup2(sv[1], SFMT_WORKER_FD) != SFMT_WORKER_FD) _exit(24);
+        /* Pass child's PID as expected_ppid: getppid() matches, but SO_PEERCRED
+         * names grandparent -> sfmt_worker_bootstrap MUST _exit(1)! */
+        (void)sfmt_worker_bootstrap((int32_t)getppid());
+        _exit(25);
+      }
+      int gst = 0;
+      if (waitpid(grand, &gst, 0) != grand) _exit(26);
+      if (!WIFEXITED(gst) || WEXITSTATUS(gst) != 1) _exit(27);
+
+      /* Negative control: expected_ppid == 0 with valid parent socket on FD 3 MUST _exit(1). */
+      pid_t zero_ppid = fork();
+      if (zero_ppid < 0) _exit(28);
+      if (zero_ppid == 0) {
+        int csv[2] = {-1, -1};
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, csv) != 0) _exit(29);
+        if (dup2(csv[1], SFMT_WORKER_FD) != SFMT_WORKER_FD) _exit(30);
+        (void)sfmt_worker_bootstrap(0);
+        _exit(31);
+      }
+      int zst = 0;
+      if (waitpid(zero_ppid, &zst, 0) != zero_ppid) _exit(32);
+      if (!WIFEXITED(zst) || WEXITSTATUS(zst) != 1) _exit(33);
+
+      /* Negative control: mismatched expected_ppid (getppid()+1) MUST _exit(1). */
+      pid_t bad_ppid = fork();
+      if (bad_ppid < 0) _exit(34);
+      if (bad_ppid == 0) {
+        if (dup2(sv[1], SFMT_WORKER_FD) != SFMT_WORKER_FD) _exit(35);
+        (void)sfmt_worker_bootstrap((int32_t)getppid() + 1);
+        _exit(36);
+      }
+      int bst = 0;
+      if (waitpid(bad_ppid, &bst, 0) != bad_ppid) _exit(37);
+      if (!WIFEXITED(bst) || WEXITSTATUS(bst) != 1) _exit(38);
+
+      _exit(0);
+    }
+    int pst = 0;
+    assert(waitpid(probe_child, &pst, 0) == probe_child);
+    assert(WIFEXITED(pst) && WEXITSTATUS(pst) == 0);
+    close(sv[0]);
+    close(sv[1]);
+
+    /* Unconfirmed reap summary & IPC header bounds negative controls. */
+    assert(sfmt_validate_reap_summary(2, 1, 0, 0) == -ECHILD);
+    assert(sfmt_validate_reap_summary(1, 1, 1, 0) == -ECHILD);
+    assert(sfmt_validate_reap_summary(1, 1, 0, -EIO) == -EIO);
+    assert(sfmt_validate_reap_summary(2, 2, 0, 0) == 2);
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 72U, SFMT_WIRE_MAX_FRAME_BYTES) == 0);
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 71U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    assert(sfmt_validate_ipc_header_bounds(0U, 1U, 2U, 1U, 64U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_V032_H032_IDENTITY_AND_OWNED_FD_PASS (SO_PEERCRED, inherited FD, ppid<=0, reap summary verified)\n");
+  }
+
   printf("ALL_C_ASAN_UBSAN_TRAPS_PASS\n");
   return 0;
 }

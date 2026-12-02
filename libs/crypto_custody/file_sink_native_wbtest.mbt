@@ -758,6 +758,15 @@ extern "c" fn ffi_custody_test_fork_child_release_keeps_parent_lock(
 ) -> Int32 = "custody_fs_test_fork_child_release_keeps_parent_lock"
 
 ///|
+#borrow(old_path, new_path)
+extern "c" fn ffi_custody_test_rename_path(
+  old_path : Bytes,
+  old_path_len : Int32,
+  new_path : Bytes,
+  new_path_len : Int32,
+) -> Int32 = "custody_fs_test_rename_path"
+
+///|
 /// 07-04: New journal directory creation fsyncs EVERY newly created parent directory
 /// and propagates any parent-dir fsync failure fail-closed before accepting the directory.
 test "07-04 native POSIX: mkdir_p fsyncs parent directory for every newly created component" {
@@ -862,7 +871,7 @@ test "07-05 native POSIX: ambiguous post-rename sync failure fences FileJournalS
   ).to_hex()
   j.upsert_key_meta("k-ambig", phys, 1L, false)
   j.flush_to_sink(sink)
-  let saved_pre_revoke = j.clone_snapshot()
+  let saved_pre_revoke = j.fork_detached_copy_for_test()
   assert_false(sink.is_fenced())
 
   // Same-sequence write with identical bytes is idempotent; same-sequence with DIFFERENT bytes is rejected.
@@ -984,7 +993,7 @@ test "A9 native POSIX: failure-injecting sink covers writePending, fsyncFile, fs
   assert_true(seq_after_k2 > seq_base)
 
   // Crash Point 3: `fsyncDir` (ambiguous post-rename parent-directory fsync failure)
-  let saved3 = j.clone_snapshot()
+  let saved3 = j.fork_detached_copy_for_test()
   j.revoke_physical_key(phys1)
   ffi_custody_test_set_fail_post_rename_fsync(1)
   let mut fsync_dir_failed = false
@@ -1019,7 +1028,7 @@ test "A9 native POSIX: failure-injecting sink covers writePending, fsyncFile, fs
   assert_eq(j2.revocation_count(), 1)
 
   // Crash Point 4: `anchorWrite` (`.anchor` commit fails AFTER `journal.v3` already renamed!)
-  let saved4 = j2.clone_snapshot()
+  let saved4 = j2.fork_detached_copy_for_test()
   j2.revoke_physical_key(phys2)
   ffi_custody_test_set_fail_anchor_write(1)
   let mut anchor_write_failed = false
@@ -1426,7 +1435,7 @@ test "R8 native POSIX WAL: tamper, truncation, rollback, forged HMAC, live cache
   // Restore valid WAL, then test Fault 3: ambiguous post-sync failure on WAL -> sink FENCED!
   native_atomic_write(dir + "/wal.v3", good_wal)
   assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_after_ok)
-  let saved_f3 = j1.clone_snapshot()
+  let saved_f3 = j1.fork_detached_copy_for_test()
   j1.record_pending(
     {
       request_id: "f3-req",
@@ -1833,7 +1842,7 @@ test "R1-H1 native POSIX WAL: anchor write failure during persist_wal_record fen
   assert_eq(sink1.read_external_anchor().unwrap().unwrap().seq_no, seq_before)
 
   // Inject anchor write failure during reservation `persist_wal_record`
-  let saved_pre_fail = j1.clone_snapshot()
+  let saved_pre_fail = j1.fork_detached_copy_for_test()
   let mut sig_released = false
   let mut fail_code : @crypto_types.ProtocolErrorCode? = None
   let mut fail_reason = ""
@@ -2085,7 +2094,7 @@ test "R1-M1 native POSIX WAL: short write rollback ftruncate/fdatasync/fstat fen
   j2.flush_to_sink(sink2)
   let wal_size_s2 = native_read_all_opt(dir2 + "/wal.v3").unwrap().length()
   let seq_s2 = j2.sequence_u64()
-  let saved_s2 = j2.clone_snapshot()
+  let saved_s2 = j2.fork_detached_copy_for_test()
 
   j2.record_pending(
     {
@@ -2182,7 +2191,7 @@ test "R1-M1 native POSIX WAL: short write rollback ftruncate/fdatasync/fstat fen
   j3.flush_to_sink(sink3)
   let seq_s3 = j3.sequence_u64()
   let wal_size_s3 = native_read_all_opt(dir3 + "/wal.v3").unwrap().length()
-  let saved_s3 = j3.clone_snapshot()
+  let saved_s3 = j3.fork_detached_copy_for_test()
 
   j3.record_pending(
     {
@@ -2314,4 +2323,618 @@ test "R1-M1 native POSIX WAL: short write rollback ftruncate/fdatasync/fstat fen
   assert_true(j5_rec.lookup_request("m1-s5-fail") is None)
   sink5_rec.close()
   cleanup_test_custody_dir(dir3)
+}
+
+///|
+/// Rebuilds a tampered WAL frame with flipped HMAC byte and valid unkeyed `record_sha256`
+/// to verify that authenticated `WALSUPER` lineage rejects forged superseded WALs.
+fn wb_tamper_wal_first_hmac_recompute_sha(raw : Bytes) -> Bytes {
+  let rec = parse_and_verify_wal_record_at(raw, 0) catch { _ => abort("valid wal expected") }
+  let arr : FixedArray[Byte] = FixedArray::make(raw.length(), b'\x00')
+  for i = 0; i < raw.length(); i = i + 1 {
+    arr[i] = raw[i]
+  }
+  // Flip one bit inside `hmac_tag` (`[rec.total_len - 64, rec.total_len - 32)`).
+  let hmac_idx = rec.total_len - 64
+  arr[hmac_idx] = (arr[hmac_idx].to_int() ^ 0x01).to_byte()
+  // Recompute unkeyed `record_sha256` over `"selune:custody:wal-rec:v3:" || frame[0..total_len-32)`
+  let st = Sha256StreamState::new()
+  st.update_bytes(@utf8.encode("selune:custody:wal-rec:v3:"))
+  st.update_fixed_slice(arr, 0, rec.total_len - 32)
+  let dig = st.finalize_digest().to_bytes()
+  for i = 0; i < 32; i = i + 1 {
+    arr[rec.total_len - 32 + i] = dig[i]
+  }
+  Bytes::from_array(arr)
+}
+
+///|
+/// V032-H-027: Authenticated compaction recovery across 31, 32 (>31), and multi-compaction
+/// windows, plus negative controls rejecting forged, tampered, or unlinked superseded WALs.
+test "V032-H-027: authenticated compaction recovery at 31, 32, and multi-compaction windows with negative controls" {
+  let dir = "/tmp/selune-v030-custody-v032-h027-compaction"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x91')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("V032_H027_COMPACTION_KEY_MATERIAL"),
+  ).to_hex()
+
+  // Window 1: exactly 31 WAL records (15 complete pending+resolved pairs = 30, plus 1 pending = 31)
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta("h027-k1", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  let mut req_idx = 0
+  for i = 0; i < 15; i = i + 1 {
+    req_idx = req_idx + 1
+    let rid = "h027-w1-r-" + req_idx.to_string()
+    j1.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("w1", req_idx),
+        key_id: "h027-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "h027-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(1000 + req_idx) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j1.flush_to_sink(sink1)
+    let _ = j1.mark_resolved(rid, wb_wal_digest("w1-out", req_idx))
+    j1.flush_to_sink(sink1)
+  }
+  // 31st WAL record (pending -> resolved in same record? No, one pending record makes 31)
+  req_idx = req_idx + 1
+  let rid31 = "h027-w1-r-" + req_idx.to_string()
+  j1.record_pending(
+    {
+      request_id: rid31,
+      intent_digest: wb_wal_digest("w1", req_idx),
+      key_id: "h027-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "h027-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(1000 + req_idx) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(sink1)
+  let wal_31 = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let _ = j1.compact()
+  j1.flush_to_sink(sink1)
+  let seq_after_31 = j1.sequence_u64()
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  sink1.close()
+
+  // Simulate crash right after compaction rename, before unlink(wal.v3) at exactly 31 records
+  native_atomic_write(dir + "/wal.v3", wal_31)
+  let sink_r31 = FileJournalSink::open(dir)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  let j_r31 = CustodyJournal::restore_from_sink(sink_r31, seed)
+  assert_eq(j_r31.sequence_u64(), seq_after_31 + 1UL) // 1 Pending promoted to Unresolved
+  assert_eq(j_r31.unresolved_count(), 1)
+  assert_eq(j_r31.compaction_count(), 1)
+
+  // Window 2: 32 WAL records (16 complete pending+resolved pairs = 32 -> crosses >31 boundary!)
+  for i = 0; i < 16; i = i + 1 {
+    req_idx = req_idx + 1
+    let rid = "h027-w2-r-" + req_idx.to_string()
+    j_r31.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("w2", req_idx),
+        key_id: "h027-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "h027-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(2000 + req_idx) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j_r31.flush_to_sink(sink_r31)
+    let _ = j_r31.mark_resolved(rid, wb_wal_digest("w2-out", req_idx))
+    j_r31.flush_to_sink(sink_r31)
+  }
+  let wal_32 = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let _ = j_r31.compact()
+  j_r31.flush_to_sink(sink_r31)
+  let seq_after_32 = j_r31.sequence_u64()
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  sink_r31.close()
+
+  // Acceptance at 32 (>31): drop superseded 32-record WAL back on disk and reopen
+  native_atomic_write(dir + "/wal.v3", wal_32)
+  let sink_r32 = FileJournalSink::open(dir)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  let j_r32 = CustodyJournal::restore_from_sink(sink_r32, seed)
+  assert_eq(j_r32.sequence_u64(), seq_after_32)
+  assert_eq(j_r32.compaction_count(), 2)
+  assert_true(
+    j_r32.is_nonce_reserved(
+      phys,
+      { key_id: "h027-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(2000 + req_idx) },
+    ),
+  )
+
+  // Window 3 (multi-compaction >31): 40 more WAL records -> compact -> drop superseded wal_40
+  for i = 0; i < 20; i = i + 1 {
+    req_idx = req_idx + 1
+    let rid = "h027-w3-r-" + req_idx.to_string()
+    j_r32.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("w3", req_idx),
+        key_id: "h027-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "h027-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(3000 + req_idx) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j_r32.flush_to_sink(sink_r32)
+    let _ = j_r32.mark_resolved(rid, wb_wal_digest("w3-out", req_idx))
+    j_r32.flush_to_sink(sink_r32)
+  }
+  let wal_40 = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let _ = j_r32.compact()
+  j_r32.flush_to_sink(sink_r32)
+  let seq_after_40 = j_r32.sequence_u64()
+  sink_r32.close()
+
+  // Negative Control 1: unlinked superseded WAL from Window 1 dropped next to Window 3 replacement
+  native_atomic_write(dir + "/wal.v3", wal_31)
+  let mut nc1_rejected = false
+  try {
+    let bad = FileJournalSink::open(dir)
+    bad.close()
+  } catch {
+    err => nc1_rejected = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(nc1_rejected)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
+
+  // Negative Control 2: forged HMAC in superseded WAL (even with recomputed valid unkeyed record_sha256!)
+  let tampered_hmac_wal = wb_tamper_wal_first_hmac_recompute_sha(wal_40)
+  native_atomic_write(dir + "/wal.v3", tampered_hmac_wal)
+  let mut nc2_rejected = false
+  try {
+    let bad = FileJournalSink::open(dir)
+    bad.close()
+  } catch {
+    err => nc2_rejected = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(nc2_rejected)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
+
+  // Negative Control 3: truncated superseded WAL (dropping trailing records)
+  let first_rec_40 = parse_and_verify_wal_record_at(wal_40, 0)
+  let trunc_wal = bytes_slice_copy(wal_40, 0, first_rec_40.total_len)
+  native_atomic_write(dir + "/wal.v3", trunc_wal)
+  let mut nc3_rejected = false
+  try {
+    let bad = FileJournalSink::open(dir)
+    bad.close()
+  } catch {
+    err => nc3_rejected = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(nc3_rejected)
+
+  // Acceptance on genuine Window 3 40-record superseded WAL
+  native_atomic_write(dir + "/wal.v3", wal_40)
+  let sink_r40 = FileJournalSink::open(dir)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  let j_r40 = CustodyJournal::restore_from_sink(sink_r40, seed)
+  assert_eq(j_r40.sequence_u64(), seq_after_40)
+  assert_eq(j_r40.compaction_count(), 3)
+
+  // Negative Control 4: unlinked superseded WAL injected while sink is LIVE -> fences sink
+  native_atomic_write(dir + "/wal.v3", wal_32)
+  let live_res = sink_r40.read_anchor()
+  assert_true(live_res is Err(_))
+  assert_true(sink_r40.is_fenced())
+  sink_r40.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// V032-H-028: Bounded O(1) per-attempt undo records, indexed lookup, zero `auth_key` copies,
+/// and fail-closed fencing on ambiguous I/O with zero unauthenticated rollback.
+test "V032-H-028: bounded O(1) undo hot path, indexed lookup, zero auth_key copies, and ambiguous I/O fence" {
+  let dir = "/tmp/selune-v030-custody-v032-h028-hotpath"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x92')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("V032_H028_HOTPATH_KEY_MATERIAL32"),
+  ).to_hex()
+
+  let sink = FileJournalSink::open(dir)
+  let j = CustodyJournal::new_with_seed(seed)
+  j.upsert_key_meta("h028-k1", phys, 1L, false)
+  j.flush_to_sink(sink)
+
+  // Populate a long journal (120 complete attempts = 240 WAL records) using clone_snapshot hot path
+  for i = 1; i <= 120; i = i + 1 {
+    let rid = "h028-req-" + i.to_string()
+    let nhex = wb_wal_nonce_hex(4000 + i)
+    let saved1 = j.clone_snapshot()
+    j.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("h028", i),
+        key_id: "h028-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "h028-k1", key_epoch: 1L, nonce_hex: nhex }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j.flush_to_sink(sink)
+    ignore(saved1)
+    let saved2 = j.clone_snapshot()
+    let _ = j.mark_resolved(rid, wb_wal_digest("h028-sig", i))
+    j.flush_to_sink(sink)
+    ignore(saved2)
+  }
+
+  let (undo_snaps, full_clones, auth_copies) = j.hot_path_stats_for_test()
+  assert_eq(undo_snaps, 240)
+  assert_eq(full_clones, 0)
+  assert_eq(auth_copies, 0)
+
+  // Verify O(1) indexed lookups match exact entries and nonces
+  assert_true(j.lookup_request("h028-req-1") is Some(_))
+  assert_true(j.lookup_request("h028-req-120") is Some(_))
+  assert_true(j.lookup_request("h028-missing") is None)
+  assert_true(
+    j.is_nonce_reserved(
+      phys,
+      { key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(4120) },
+    ),
+  )
+  assert_false(
+    j.is_nonce_reserved(
+      phys,
+      { key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(9999) },
+    ),
+  )
+
+  // Verify definite pre-commit rollback restores both arrays and O(1) maps cleanly
+  let seq_before_rb = j.sequence_u64()
+  let saved_rb = j.clone_snapshot()
+  j.record_pending(
+    {
+      request_id: "h028-rollback-req",
+      intent_digest: wb_wal_digest("h028-rb", 1),
+      key_id: "h028-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(4999) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  ffi_custody_test_set_fail_pre_rename_write(1)
+  let mut pre_err = false
+  try {
+    j.flush_to_sink(sink)
+  } catch {
+    _ => pre_err = true
+  }
+  ffi_custody_test_set_fail_pre_rename_write(0)
+  assert_true(pre_err)
+  assert_false(j.is_ambiguous_io_fenced())
+  j.restore_snapshot(saved_rb)
+  assert_eq(j.sequence_u64(), seq_before_rb)
+  assert_true(j.lookup_request("h028-rollback-req") is None)
+  assert_false(
+    j.is_nonce_reserved(
+      phys,
+      { key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(4999) },
+    ),
+  )
+  let (_, full_clones_after_rb, auth_copies_after_rb) = j.hot_path_stats_for_test()
+  assert_eq(full_clones_after_rb, 0)
+  assert_eq(auth_copies_after_rb, 0)
+
+  // Negative Control: ambiguous I/O fault fences the journal and blocks unauthenticated rollback!
+  let saved_ambig = j.clone_snapshot()
+  j.record_pending(
+    {
+      request_id: "h028-ambig-req",
+      intent_digest: wb_wal_digest("h028-ambig", 1),
+      key_id: "h028-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(5001) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  ffi_custody_test_set_fail_anchor_write(1)
+  let mut ambig_failed = false
+  try {
+    j.flush_to_sink(sink)
+  } catch {
+    err => ambig_failed = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_anchor_write(0)
+  assert_true(ambig_failed)
+  assert_true(sink.is_fenced())
+  assert_true(j.is_ambiguous_io_fenced())
+  // Attempting restore_snapshot after ambiguous I/O MUST NOT roll back the reserved nonce/entry!
+  j.restore_snapshot(saved_ambig)
+  assert_true(j.lookup_request("h028-ambig-req") is Some(_))
+  assert_true(
+    j.is_nonce_reserved(
+      phys,
+      { key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(5001) },
+    ),
+  )
+  // Follow-up mutations on fenced journal MUST fail closed
+  let mut follow_fenced = false
+  try {
+    j.record_pending(
+      {
+        request_id: "h028-after-fence",
+        intent_digest: wb_wal_digest("h028-after", 1),
+        key_id: "h028-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "h028-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(5002) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+  } catch {
+    err => follow_fenced = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(follow_fenced)
+  sink.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// V032-H-029: Filesystem `KeyProvider` routes mutations through qualified O(1) WAL path,
+/// guards ambiguous I/O without unauthenticated rollback, and binds all file operations to
+/// lock-pinned directory identity (`dirfd` / `dev+ino`), failing closed on directory swap.
+test "V032-H-029: KeyProvider WAL path, ambiguous fence, and lock-pinned dirfd identity negative controls" {
+  let dir = "/tmp/selune-v030-custody-v032-h029-prov"
+  let dir_moved = "/tmp/selune-v030-custody-v032-h029-prov-moved"
+  let anc_dir = "/tmp/selune-v030-custody-v032-h029-anc"
+  let anc_moved = "/tmp/selune-v030-custody-v032-h029-anc-moved"
+  cleanup_test_custody_dir(dir)
+  cleanup_test_custody_dir(dir_moved)
+  cleanup_test_custody_dir(anc_dir)
+  cleanup_test_custody_dir(anc_moved)
+
+  let seed = wb_seed(b'\x93')
+  let sink = FileJournalSink::open(dir)
+  let prov = KeyProvider::new_software(
+    "prov-h029",
+    "signer-1",
+    sink,
+    auth_seed=Some(seed),
+  )
+  let auth = ProviderImportAuthority::issue("prov-h029", "boot")
+  let kp_policy : KeyCustodyPolicy = {
+    policy: {
+      key_id: "h029-key-1",
+      suite: @crypto_types.ChaCha20Poly1305,
+      key_epoch: 1L,
+      exportable: false,
+      revoked: false,
+      allowed_ops: [@crypto_types.Seal],
+    },
+    purpose: NodeIdentitySign,
+    key_version: 1,
+    required_capability: AnyAuthorized,
+    recovery_policy: RefuseAutomaticRedispatch,
+    exclusive_share_epoch: false,
+  }
+  let handle = prov.import_key_material(
+    auth,
+    KeyImportEnvelope::seal_for_import(
+      kp_policy,
+      @utf8.encode("V032_H029_PROV_KEY_ENTROPY_32B!!"),
+    ),
+  )
+  // Execute 6 provider mutations and confirm `wal.v3` is used on the O(1) WAL path!
+  for i = 1; i <= 6; i = i + 1 {
+    let rid = "h029-op-" + i.to_string()
+    let payload = @utf8.encode("v032-h029-payload-" + i.to_string())
+    let nonce : @crypto_types.NonceIdentity = {
+      key_id: handle.key_id,
+      key_epoch: handle.key_epoch,
+      nonce_hex: wb_wal_nonce_hex(6000 + i),
+    }
+    let req : @crypto_types.RequestIdentity = {
+      request_id: rid,
+      intent_digest: compute_operation_intent_digest(
+        @crypto_types.Seal,
+        handle.key_id,
+        handle.key_epoch,
+        Some(nonce),
+        payload,
+      ),
+      key_id: handle.key_id,
+      key_epoch: handle.key_epoch,
+    }
+    let _ = prov.execute_operation(
+      handle,
+      req,
+      @crypto_types.Seal,
+      payload,
+      SoftwareKeyUse,
+      nonce=Some(nonce),
+    )
+  }
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
+  let seq_after_ops = prov.journal.sequence_u64()
+  sink.close()
+
+  // Cold restart via KeyProvider::import_journal_snapshot replays WAL cleanly
+  let sink_re = FileJournalSink::open(dir)
+  let snap_bytes = sink_re.latest_snapshot().unwrap()
+  let prov_re = KeyProvider::import_journal_snapshot(
+    "prov-h029",
+    "signer-1",
+    SoftwareSimulated,
+    snap_bytes,
+    sink_re,
+    auth_seed=Some(seed),
+  )
+  assert_eq(prov_re.journal.sequence_u64(), seq_after_ops)
+  assert_true(
+    prov_re.journal.lookup_request("h029-op-6") is Some(_),
+  )
+
+  // Negative Control A: swap journal directory under live FileJournalSink -> fail closed!
+  let old_b = @utf8.encode(dir)
+  let mov_b = @utf8.encode(dir_moved)
+  assert_eq(
+    ffi_custody_test_rename_path(old_b, old_b.length(), mov_b, mov_b.length()),
+    0,
+  )
+  assert_eq(ffi_custody_mkdir_p(old_b, old_b.length(), 0o700), 0)
+  let read_after_swap = sink_re.read_anchor()
+  assert_true(read_after_swap is Err(_))
+  match read_after_swap {
+    Err(err) => assert_eq(err.error_code(), @crypto_types.ConflictDetected)
+    Ok(_) => abort("expected ConflictDetected after dir swap")
+  }
+  // Attempting a KeyProvider mutation against the swapped directory MUST fail closed
+  // and write ZERO files into the replacement directory!
+  let mut swap_blocked = false
+  try {
+    let _ = prov_re.import_key_material(
+      auth,
+      KeyImportEnvelope::seal_for_import(
+        {
+          ..kp_policy,
+          policy: { ..kp_policy.policy, key_id: "h029-key-blocked" },
+        },
+        @utf8.encode("V032_H029_PROV_KEY_BLOCKED_32B!!"),
+      ),
+    )
+  } catch {
+    err => swap_blocked = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(swap_blocked)
+  assert_true(native_read_all_opt(dir + "/journal.v3") is None)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  sink_re.close()
+  cleanup_test_custody_dir(dir)
+  cleanup_test_custody_dir(dir_moved)
+
+  // Negative Control A2: KeyProvider ambiguous pre-dispatch I/O fault fences provider & blocks rollback!
+  let sink_amb = FileJournalSink::open(dir)
+  let prov_amb = KeyProvider::new_software(
+    "prov-h029-amb",
+    "signer-amb",
+    sink_amb,
+    auth_seed=Some(seed),
+  )
+  let auth_amb = ProviderImportAuthority::issue("prov-h029-amb", "boot")
+  let h_amb = prov_amb.import_key_material(
+    auth_amb,
+    KeyImportEnvelope::seal_for_import(
+      kp_policy,
+      @utf8.encode("V032_H029_PROV_AMB_KEY_MAT_32B!!"),
+    ),
+  )
+  let amb_payload = @utf8.encode("v032-h029-amb-payload")
+  let amb_nonce : @crypto_types.NonceIdentity = {
+    key_id: h_amb.key_id,
+    key_epoch: h_amb.key_epoch,
+    nonce_hex: wb_wal_nonce_hex(6201),
+  }
+  let amb_req : @crypto_types.RequestIdentity = {
+    request_id: "h029-amb-op",
+    intent_digest: compute_operation_intent_digest(
+      @crypto_types.Seal,
+      h_amb.key_id,
+      h_amb.key_epoch,
+      Some(amb_nonce),
+      amb_payload,
+    ),
+    key_id: h_amb.key_id,
+    key_epoch: h_amb.key_epoch,
+  }
+  ffi_custody_test_set_fail_anchor_write(1)
+  let mut amb_op_err = false
+  try {
+    let _ = prov_amb.execute_operation(
+      h_amb,
+      amb_req,
+      @crypto_types.Seal,
+      amb_payload,
+      SoftwareKeyUse,
+      nonce=Some(amb_nonce),
+    )
+  } catch {
+    err => amb_op_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_anchor_write(0)
+  assert_true(amb_op_err)
+  assert_true(sink_amb.is_fenced())
+  assert_true(prov_amb.journal.is_ambiguous_io_fenced())
+  // In-memory state was NOT silently rolled back!
+  assert_true(prov_amb.journal.lookup_request("h029-amb-op") is Some(_))
+  sink_amb.close()
+  cleanup_test_custody_dir(dir)
+
+  // Negative Control B: separate external anchor directory swap fails closed!
+  let sink_sep = FileJournalSink::open_with_anchor_path(
+    dir,
+    anc_dir + "/ext.anchor",
+  )
+  let j_sep = CustodyJournal::new_with_seed(seed)
+  let phys_sep = compute_key_material_fingerprint(
+    @utf8.encode("V032_H029_SEP_ANCHOR_KEY_MAT32!!"),
+  ).to_hex()
+  j_sep.upsert_key_meta("h029-sep-k", phys_sep, 1L, false)
+  j_sep.flush_to_sink(sink_sep)
+  let aold_b = @utf8.encode(anc_dir)
+  let amov_b = @utf8.encode(anc_moved)
+  assert_eq(
+    ffi_custody_test_rename_path(aold_b, aold_b.length(), amov_b, amov_b.length()),
+    0,
+  )
+  assert_eq(ffi_custody_mkdir_p(aold_b, aold_b.length(), 0o700), 0)
+  j_sep.record_pending(
+    {
+      request_id: "h029-sep-req",
+      intent_digest: wb_wal_digest("h029-sep", 1),
+      key_id: "h029-sep-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "h029-sep-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(6501) }),
+    phys_sep,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  let mut sep_swap_blocked = false
+  try {
+    j_sep.flush_to_sink(sink_sep)
+  } catch {
+    err => sep_swap_blocked = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(sep_swap_blocked)
+  assert_true(native_read_all_opt(anc_dir + "/ext.anchor") is None)
+  sink_sep.close()
+  cleanup_test_custody_dir(dir)
+  cleanup_test_custody_dir(anc_dir)
+  cleanup_test_custody_dir(anc_moved)
 }

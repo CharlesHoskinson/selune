@@ -157,6 +157,7 @@ export const ErrorCode = Object.freeze({
   ERR_VERIFY_FAILED: "ERR_VERIFY_FAILED",
   ERR_ENCODING_FAILED: "ERR_ENCODING_FAILED",
   ERR_SINGLE_ATTEMPT_VIOLATION: "ERR_SINGLE_ATTEMPT_VIOLATION",
+  ERR_INVALID_STATE: "ERR_INVALID_STATE",
   ERR_OMITTED_WIPE_DETECTED: "ERR_OMITTED_WIPE_DETECTED",
   ERR_CLEANUP_VERIFICATION_FAILED: "ERR_CLEANUP_VERIFICATION_FAILED",
   ERR_WORKER_DIED: "ERR_WORKER_DIED",
@@ -207,7 +208,7 @@ export function wasmCodeToSigningError(abiCode, context = "") {
     case WasmAbiErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION:
       return new SigningError(ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION, `${prefix}single-attempt violation (${abiCode})`);
     case WasmAbiErrorCode.ERR_INVALID_STATE:
-      return new SigningError(ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION, `${prefix}invalid wasm lifecycle state (${abiCode})`);
+      return new SigningError(ErrorCode.ERR_INVALID_STATE, `${prefix}invalid wasm lifecycle state (${abiCode})`);
     case WasmAbiErrorCode.ERR_UNSUPPORTED_PROFILE:
       return new SigningError(ErrorCode.ERR_UNSUPPORTED_PROFILE, `${prefix}unsupported signing profile (${abiCode})`);
     case WasmAbiErrorCode.ERR_INVALID_REQUEST:

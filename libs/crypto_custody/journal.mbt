@@ -363,10 +363,87 @@ priv struct ChainAnchorRecord {
 }
 
 ///|
+priv struct SupersededWalBinding {
+  start_seq : UInt64
+  start_digest_hex : String
+  end_seq : UInt64
+  end_digest_hex : String
+  record_count : Int32
+  byte_len : Int32
+  raw_sha256_hex : String
+}
+
+///|
 priv struct SnapshotAnchorMeta {
   anchor : DurableAnchor
   revocation_count : Int32
   chain_ancestors : Array[ChainAnchorRecord]
+  superseded_wal : SupersededWalBinding?
+}
+
+///|
+priv struct ColdUndoBackup {
+  entries : Array[JournalRecord]
+  reserved_nonces : Array[ReservedNonceRecord]
+  key_meta : Array[PersistedKeyBinding]
+  revoked_physical_keys : Array[String]
+  chain_history : Array[ChainAnchorRecord]
+  wal_records : Array[Bytes]
+  pending_wal_ops : Array[WalDeltaOp]
+  wal_sha_state : Sha256StreamState?
+}
+
+///|
+priv enum JournalUndoOp {
+  UndoTruncateEntries(Int32)
+  UndoReplaceEntry(Int32, JournalRecord)
+  UndoTruncateNonces(Int32)
+  UndoTruncatePendingWal(Int32)
+  UndoColdBackup(ColdUndoBackup)
+}
+
+///|
+#warnings("-unused_value")
+fn compute_superseded_wal_sha256(raw : Bytes) -> @crypto_types.Digest32 {
+  let st = Sha256StreamState::new()
+  st.update_bytes(@utf8.encode("selune:custody:superseded-wal:v3:"))
+  st.update_bytes(raw)
+  st.finalize_digest()
+}
+
+///|
+fn compute_superseded_wal_binding_from_records(
+  pin : ChainAnchorRecord,
+  end_digest : @crypto_types.Digest32,
+  records : Array[Bytes],
+) -> SupersededWalBinding? {
+  if records.is_empty() {
+    return None
+  }
+  let last_rec = records[records.length() - 1]
+  if last_rec.length() < WAL_MIN_RECORD_SIZE {
+    return None
+  }
+  let end_seq = wal_read_u64_be(last_rec, 8)
+  if end_seq <= pin.seq {
+    return None
+  }
+  let st = Sha256StreamState::new()
+  st.update_bytes(@utf8.encode("selune:custody:superseded-wal:v3:"))
+  let mut total_bytes = 0
+  for w in records {
+    st.update_bytes(w)
+    total_bytes = total_bytes + w.length()
+  }
+  Some({
+    start_seq: pin.seq,
+    start_digest_hex: pin.snapshot_digest_hex,
+    end_seq,
+    end_digest_hex: end_digest.to_hex(),
+    record_count: records.length(),
+    byte_len: total_bytes,
+    raw_sha256_hex: st.finalize_digest().to_hex(),
+  })
 }
 
 ///|
@@ -1885,6 +1962,8 @@ pub struct CustodyJournal {
   priv key_meta : Array[PersistedKeyBinding]
   priv revoked_physical_keys : Array[String]
   priv chain_history : Array[ChainAnchorRecord]
+  priv entry_index : Map[String, Int32]
+  priv nonce_by_hex : Map[String, Array[Int32]]
   priv mut prev_snapshot_digest : @crypto_types.Digest32
   priv mut last_persisted_snapshot : Bytes?
   priv mut journal_seq : UInt64
@@ -1907,6 +1986,19 @@ pub struct CustodyJournal {
   priv lineage_id_bytes : Bytes
   priv wal_hmac_inner_base : Sha256StreamState
   priv wal_hmac_outer_base : Sha256StreamState
+  priv mut undo_epoch : UInt64
+  priv mut undo_active_epoch : UInt64?
+  priv mut undo_has_cold_backup : Bool
+  priv undo_ops : Array[JournalUndoOp]
+  priv mut ambiguous_io_fenced : Bool
+  priv mut ambiguous_io_reason : String?
+  priv is_undo_token : Bool
+  priv undo_token_epoch : UInt64
+  priv undo_saved_wal_len : Int32
+  priv undo_owner : CustodyJournal?
+  priv mut stat_undo_snapshots : Int32
+  priv mut stat_full_clones : Int32
+  priv stat_auth_key_copies : Int32
 }
 
 ///|
@@ -1934,6 +2026,8 @@ fn CustodyJournal::new_authenticated(
     key_meta: [],
     revoked_physical_keys: [],
     chain_history: [],
+    entry_index: {},
+    nonce_by_hex: {},
     prev_snapshot_digest: @crypto_types.Digest32::zero(),
     last_persisted_snapshot: None,
     journal_seq: 0UL,
@@ -1956,6 +2050,19 @@ fn CustodyJournal::new_authenticated(
     lineage_id_bytes,
     wal_hmac_inner_base,
     wal_hmac_outer_base,
+    undo_epoch: 0UL,
+    undo_active_epoch: None,
+    undo_has_cold_backup: false,
+    undo_ops: [],
+    ambiguous_io_fenced: false,
+    ambiguous_io_reason: None,
+    is_undo_token: false,
+    undo_token_epoch: 0UL,
+    undo_saved_wal_len: 0,
+    undo_owner: None,
+    stat_undo_snapshots: 0,
+    stat_full_clones: 0,
+    stat_auth_key_copies: 0,
   }
 }
 
@@ -2005,7 +2112,148 @@ pub fn CustodyJournal::entries(self : CustodyJournal) -> Array[JournalRecord] {
 }
 
 ///|
+fn CustodyJournal::rebuild_hot_indices(self : CustodyJournal) -> Unit {
+  self.entry_index.clear()
+  for i = 0; i < self.entries.length(); i = i + 1 {
+    self.entry_index.set(self.entries[i].identity.request_id, i)
+  }
+  self.nonce_by_hex.clear()
+  for i = 0; i < self.reserved_nonces.length(); i = i + 1 {
+    let hex = self.reserved_nonces[i].nonce_hex
+    match self.nonce_by_hex.get(hex) {
+      Some(bucket) => bucket.push(i)
+      None => self.nonce_by_hex.set(hex, [i])
+    }
+  }
+}
+
+///|
+fn CustodyJournal::index_entry_at(self : CustodyJournal, idx : Int32) -> Unit {
+  self.entry_index.set(self.entries[idx].identity.request_id, idx)
+}
+
+///|
+fn CustodyJournal::index_nonce_at(self : CustodyJournal, idx : Int32) -> Unit {
+  let hex = self.reserved_nonces[idx].nonce_hex
+  match self.nonce_by_hex.get(hex) {
+    Some(bucket) => bucket.push(idx)
+    None => self.nonce_by_hex.set(hex, [idx])
+  }
+}
+
+///|
+fn CustodyJournal::truncate_entries_to(
+  self : CustodyJournal,
+  target_len : Int32,
+) -> Unit {
+  while self.entries.length() > target_len {
+    match self.entries.pop() {
+      Some(removed) => {
+        let rid = removed.identity.request_id
+        self.entry_index.remove(rid)
+      }
+      None => break
+    }
+  }
+}
+
+///|
+fn CustodyJournal::truncate_nonces_to(
+  self : CustodyJournal,
+  target_len : Int32,
+) -> Unit {
+  while self.reserved_nonces.length() > target_len {
+    let popped_idx = self.reserved_nonces.length() - 1
+    match self.reserved_nonces.pop() {
+      Some(removed) =>
+        match self.nonce_by_hex.get(removed.nonce_hex) {
+          Some(bucket) => {
+            if !bucket.is_empty() &&
+              bucket[bucket.length() - 1] == popped_idx {
+              let _ = bucket.pop()
+            } else {
+              let kept : Array[Int32] = []
+              for b in bucket {
+                if b != popped_idx {
+                  kept.push(b)
+                }
+              }
+              bucket.clear()
+              for b in kept {
+                bucket.push(b)
+              }
+            }
+            if bucket.is_empty() {
+              self.nonce_by_hex.remove(removed.nonce_hex)
+            }
+          }
+          None => ()
+        }
+      None => break
+    }
+  }
+}
+
+///|
+fn CustodyJournal::record_cold_undo_backup_if_active(
+  self : CustodyJournal,
+) -> Unit {
+  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+    let sha_copy : Sha256StreamState? = match self.wal_sha_state {
+      Some(st) => Some(st.clone())
+      None => None
+    }
+    self.undo_ops.push(
+      UndoColdBackup({
+        entries: self.entries.copy(),
+        reserved_nonces: self.reserved_nonces.copy(),
+        key_meta: self.key_meta.copy(),
+        revoked_physical_keys: self.revoked_physical_keys.copy(),
+        chain_history: self.chain_history.copy(),
+        wal_records: self.wal_records.copy(),
+        pending_wal_ops: self.pending_wal_ops.copy(),
+        wal_sha_state: sha_copy,
+      }),
+    )
+    self.undo_has_cold_backup = true
+  }
+}
+
+///|
+fn CustodyJournal::clear_undo_mark(self : CustodyJournal) -> Unit {
+  self.undo_active_epoch = None
+  self.undo_has_cold_backup = false
+  self.undo_ops.clear()
+}
+
+///|
+fn CustodyJournal::ensure_not_ambiguous_fenced(
+  self : CustodyJournal,
+  key_id : String,
+  request_id : String,
+) -> Unit raise CustodyError {
+  if self.ambiguous_io_fenced {
+    let detail = match self.ambiguous_io_reason {
+      Some(r) => r
+      None => "ambiguous_io"
+    }
+    raise CustodyRejected(
+      code=@crypto_types.UnresolvedProviderOutcome,
+      key_id~,
+      request_id~,
+      reason="journal_fenced_after_ambiguous_io:" + detail,
+    )
+  }
+}
+
+///|
+fn CustodyJournal::is_ambiguous_io_fenced(self : CustodyJournal) -> Bool {
+  self.ambiguous_io_fenced
+}
+
+///|
 fn CustodyJournal::invalidate_cached_snapshot(self : CustodyJournal) -> Unit {
+  self.record_cold_undo_backup_if_active()
   self.last_persisted_snapshot = None
   self.wal_clean = false
   self.wal_force_checkpoint = true
@@ -2018,52 +2266,13 @@ fn CustodyJournal::record_wal_delta(
   op : WalDeltaOp,
   est_bytes : Int32,
 ) -> Unit {
+  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+    self.undo_ops.push(UndoTruncatePendingWal(self.pending_wal_ops.length()))
+  }
   self.last_persisted_snapshot = None
   self.wal_clean = false
   self.pending_wal_ops.push(op)
   self.wal_estimated_bytes = self.wal_estimated_bytes + est_bytes
-}
-
-///|
-fn CustodyJournal::commit_persisted_snapshot(
-  self : CustodyJournal,
-  bytes : Bytes,
-  digest : @crypto_types.Digest32,
-) -> Unit {
-  let hex = digest.to_hex()
-  let mut already_recorded = false
-  if !self.chain_history.is_empty() {
-    let last = self.chain_history[self.chain_history.length() - 1]
-    if last.seq == self.journal_seq && last.snapshot_digest_hex == hex {
-      already_recorded = true
-    }
-  }
-  if !already_recorded {
-    for rec in self.chain_history {
-      if rec.seq == self.journal_seq && rec.snapshot_digest_hex == hex {
-        already_recorded = true
-        break
-      }
-    }
-  }
-  if !already_recorded {
-    self.chain_history.push({ seq: self.journal_seq, snapshot_digest_hex: hex, })
-  }
-  self.prev_snapshot_digest = digest
-  self.last_persisted_snapshot = Some(bytes)
-  self.wal_clean = true
-  self.wal_force_checkpoint = false
-  self.pending_wal_ops.clear()
-  if self.wal_base_snapshot is None {
-    self.wal_base_snapshot = Some(bytes)
-    self.wal_records.clear()
-    self.wal_sha_state = Some(Sha256StreamState::from_bytes(bytes))
-    self.wal_estimated_bytes = bytes.length()
-    self.pinned_checkpoint_anchor = Some({
-      seq: self.journal_seq,
-      snapshot_digest_hex: hex,
-    })
-  }
 }
 
 ///|
@@ -2115,26 +2324,24 @@ fn CustodyJournal::chain_contains(
 }
 
 ///|
+/// Deep detached copy sharing immutable `auth_key` reference (zero unzeroized key copies).
+/// Used only on cold compaction fallback or explicit detached-writer tests, never on the hot path.
 fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
-  let key_copy : FixedArray[Byte] = FixedArray::make(
-    self.auth_key.length(),
-    b'\x00',
-  )
-  for i = 0; i < self.auth_key.length(); i = i + 1 {
-    key_copy[i] = self.auth_key[i]
-  }
+  self.stat_full_clones = self.stat_full_clones + 1
   let sha_copy : Sha256StreamState? = match self.wal_sha_state {
     Some(st) => Some(st.clone())
     None => None
   }
-  {
+  let cloned : CustodyJournal = {
     lineage_id: self.lineage_id,
-    auth_key: key_copy,
+    auth_key: self.auth_key,
     entries: self.entries.copy(),
     reserved_nonces: self.reserved_nonces.copy(),
     key_meta: self.key_meta.copy(),
     revoked_physical_keys: self.revoked_physical_keys.copy(),
     chain_history: self.chain_history.copy(),
+    entry_index: {},
+    nonce_by_hex: {},
     prev_snapshot_digest: self.prev_snapshot_digest,
     last_persisted_snapshot: self.last_persisted_snapshot,
     journal_seq: self.journal_seq,
@@ -2157,6 +2364,97 @@ fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
     lineage_id_bytes: self.lineage_id_bytes,
     wal_hmac_inner_base: self.wal_hmac_inner_base,
     wal_hmac_outer_base: self.wal_hmac_outer_base,
+    undo_epoch: 0UL,
+    undo_active_epoch: None,
+    undo_has_cold_backup: false,
+    undo_ops: [],
+    ambiguous_io_fenced: self.ambiguous_io_fenced,
+    ambiguous_io_reason: self.ambiguous_io_reason,
+    is_undo_token: false,
+    undo_token_epoch: 0UL,
+    undo_saved_wal_len: self.wal_records.length(),
+    undo_owner: None,
+    stat_undo_snapshots: 0,
+    stat_full_clones: 0,
+    stat_auth_key_copies: 0,
+  }
+  cloned.rebuild_hot_indices()
+  cloned
+}
+
+///|
+#warnings("-unused_value")
+fn CustodyJournal::fork_detached_copy_for_test(
+  self : CustodyJournal,
+) -> CustodyJournal {
+  self.clone_state()
+}
+
+///|
+#warnings("-unused_value")
+fn CustodyJournal::hot_path_stats_for_test(
+  self : CustodyJournal,
+) -> (Int32, Int32, Int32) {
+  (self.stat_undo_snapshots, self.stat_full_clones, self.stat_auth_key_copies)
+}
+
+///|
+/// Bounded O(1) rollback checkpoint token: captures scalar state and starts a per-attempt
+/// bounded undo log on `self` with zero O(N) array clones and zero `auth_key` copies (`V032-H-028`).
+fn CustodyJournal::capture_bounded_undo_token(
+  self : CustodyJournal,
+) -> CustodyJournal {
+  self.stat_undo_snapshots = self.stat_undo_snapshots + 1
+  self.undo_epoch = self.undo_epoch + 1UL
+  let epoch = self.undo_epoch
+  self.undo_active_epoch = Some(epoch)
+  self.undo_has_cold_backup = false
+  self.undo_ops.clear()
+  {
+    lineage_id: self.lineage_id,
+    auth_key: self.auth_key,
+    entries: [],
+    reserved_nonces: [],
+    key_meta: [],
+    revoked_physical_keys: [],
+    chain_history: [],
+    entry_index: {},
+    nonce_by_hex: {},
+    prev_snapshot_digest: self.prev_snapshot_digest,
+    last_persisted_snapshot: self.last_persisted_snapshot,
+    journal_seq: self.journal_seq,
+    compaction_count: self.compaction_count,
+    checkpoint_seq: self.checkpoint_seq,
+    compacted_entry_count: self.compacted_entry_count,
+    compacted_nonce_count: self.compacted_nonce_count,
+    compacted_chain_count: self.compacted_chain_count,
+    checkpoint_digest: self.checkpoint_digest,
+    compaction_threshold_bytes: self.compaction_threshold_bytes,
+    holder_transfer_epoch: self.holder_transfer_epoch,
+    wal_base_snapshot: self.wal_base_snapshot,
+    wal_records: [],
+    wal_sha_state: None,
+    wal_clean: self.wal_clean,
+    wal_force_checkpoint: self.wal_force_checkpoint,
+    wal_estimated_bytes: self.wal_estimated_bytes,
+    pending_wal_ops: [],
+    pinned_checkpoint_anchor: self.pinned_checkpoint_anchor,
+    lineage_id_bytes: self.lineage_id_bytes,
+    wal_hmac_inner_base: self.wal_hmac_inner_base,
+    wal_hmac_outer_base: self.wal_hmac_outer_base,
+    undo_epoch: 0UL,
+    undo_active_epoch: None,
+    undo_has_cold_backup: false,
+    undo_ops: [],
+    ambiguous_io_fenced: self.ambiguous_io_fenced,
+    ambiguous_io_reason: self.ambiguous_io_reason,
+    is_undo_token: true,
+    undo_token_epoch: epoch,
+    undo_saved_wal_len: self.wal_records.length(),
+    undo_owner: Some(self),
+    stat_undo_snapshots: 0,
+    stat_full_clones: 0,
+    stat_auth_key_copies: 0,
   }
 }
 
@@ -2165,6 +2463,92 @@ fn CustodyJournal::restore_state(
   self : CustodyJournal,
   saved : CustodyJournal,
 ) -> Unit {
+  if self.ambiguous_io_fenced {
+    // Fail-closed: never perform unauthenticated rollback after an ambiguous I/O fault.
+    return
+  }
+  if saved.is_undo_token {
+    match self.undo_active_epoch {
+      Some(active_ep) if active_ep == saved.undo_token_epoch => ()
+      _ => {
+        // Stale or mismatched undo token: fence route rather than performing unauthenticated rollback.
+        self.ambiguous_io_fenced = true
+        self.ambiguous_io_reason = Some("stale_or_unauthenticated_undo_token")
+        self.clear_undo_mark()
+        return
+      }
+    }
+    let mut i = self.undo_ops.length() - 1
+    while i >= 0 {
+      match self.undo_ops[i] {
+        UndoTruncateEntries(old_len) => self.truncate_entries_to(old_len)
+        UndoReplaceEntry(idx, old_rec) =>
+          if idx >= 0 && idx < self.entries.length() {
+            self.entries[idx] = old_rec
+            self.entry_index.set(old_rec.identity.request_id, idx)
+          }
+        UndoTruncateNonces(old_len) => self.truncate_nonces_to(old_len)
+        UndoTruncatePendingWal(old_len) =>
+          while self.pending_wal_ops.length() > old_len {
+            let _ = self.pending_wal_ops.pop()
+          }
+        UndoColdBackup(backup) => {
+          self.entries.clear()
+          for e in backup.entries {
+            self.entries.push(e)
+          }
+          self.reserved_nonces.clear()
+          for n in backup.reserved_nonces {
+            self.reserved_nonces.push(n)
+          }
+          self.key_meta.clear()
+          for m in backup.key_meta {
+            self.key_meta.push(m)
+          }
+          self.revoked_physical_keys.clear()
+          for r in backup.revoked_physical_keys {
+            self.revoked_physical_keys.push(r)
+          }
+          self.chain_history.clear()
+          for c in backup.chain_history {
+            self.chain_history.push(c)
+          }
+          self.wal_records.clear()
+          for w in backup.wal_records {
+            self.wal_records.push(w)
+          }
+          self.pending_wal_ops.clear()
+          for op in backup.pending_wal_ops {
+            self.pending_wal_ops.push(op)
+          }
+          self.wal_sha_state = match backup.wal_sha_state {
+            Some(st) => Some(st.clone())
+            None => None
+          }
+          self.rebuild_hot_indices()
+        }
+      }
+      i = i - 1
+    }
+    self.prev_snapshot_digest = saved.prev_snapshot_digest
+    self.last_persisted_snapshot = saved.last_persisted_snapshot
+    self.journal_seq = saved.journal_seq
+    self.compaction_count = saved.compaction_count
+    self.checkpoint_seq = saved.checkpoint_seq
+    self.compacted_entry_count = saved.compacted_entry_count
+    self.compacted_nonce_count = saved.compacted_nonce_count
+    self.compacted_chain_count = saved.compacted_chain_count
+    self.checkpoint_digest = saved.checkpoint_digest
+    self.compaction_threshold_bytes = saved.compaction_threshold_bytes
+    self.holder_transfer_epoch = saved.holder_transfer_epoch
+    self.wal_base_snapshot = saved.wal_base_snapshot
+    self.wal_clean = saved.wal_clean
+    self.wal_force_checkpoint = saved.wal_force_checkpoint
+    self.wal_estimated_bytes = saved.wal_estimated_bytes
+    self.pinned_checkpoint_anchor = saved.pinned_checkpoint_anchor
+    self.clear_undo_mark()
+    return
+  }
   self.entries.clear()
   for e in saved.entries {
     self.entries.push(e)
@@ -2213,6 +2597,8 @@ fn CustodyJournal::restore_state(
     self.pending_wal_ops.push(op)
   }
   self.pinned_checkpoint_anchor = saved.pinned_checkpoint_anchor
+  self.clear_undo_mark()
+  self.rebuild_hot_indices()
 }
 
 ///|
@@ -2220,12 +2606,20 @@ pub fn CustodyJournal::lookup_request(
   self : CustodyJournal,
   request_id : String,
 ) -> JournalRecord? {
-  for i = self.entries.length() - 1; i >= 0; i = i - 1 {
-    if self.entries[i].identity.request_id == request_id {
-      return Some(self.entries[i])
-    }
+  match self.entry_index.get(request_id) {
+    Some(idx) if idx >= 0 && idx < self.entries.length() =>
+      if self.entries[idx].identity.request_id == request_id {
+        Some(self.entries[idx])
+      } else {
+        for i = self.entries.length() - 1; i >= 0; i = i - 1 {
+          if self.entries[i].identity.request_id == request_id {
+            return Some(self.entries[i])
+          }
+        }
+        None
+      }
+    _ => None
   }
-  None
 }
 
 ///|
@@ -2465,13 +2859,15 @@ pub fn CustodyJournal::reserved_nonces(
 }
 
 ///|
-/// Capture an in-memory rollback checkpoint before attempting a durable sink flush.
+/// Capture an O(1) bounded per-attempt undo checkpoint before attempting a durable sink flush
+/// (zero O(N) array clones and zero `auth_key` copies, `V032-H-028`).
 pub fn CustodyJournal::clone_snapshot(self : CustodyJournal) -> CustodyJournal {
-  self.clone_state()
+  self.capture_bounded_undo_token()
 }
 
 ///|
-/// Roll back in-memory journal state to a previously captured checkpoint on sink failure.
+/// Roll back in-memory journal state to a previously captured checkpoint on definite
+/// pre-commit sink failure. Refuses unauthenticated rollback after an ambiguous I/O fault.
 pub fn CustodyJournal::restore_snapshot(
   self : CustodyJournal,
   saved : CustodyJournal,
@@ -2716,6 +3112,7 @@ fn CustodyJournal::compact_internal(
     }
   }
 
+  self.record_cold_undo_backup_if_active()
   self.entries.clear()
   for e in kept_entries {
     self.entries.push(e)
@@ -2728,6 +3125,7 @@ fn CustodyJournal::compact_internal(
   for c in kept_chain {
     self.chain_history.push(c)
   }
+  self.rebuild_hot_indices()
   self.compacted_entry_count = self.compacted_entry_count + pruned_entries
   self.compacted_nonce_count = self.compacted_nonce_count + pruned_nonces
   self.compacted_chain_count = self.compacted_chain_count + pruned_chains
@@ -2786,6 +3184,7 @@ pub fn CustodyJournal::flush_to_sink(
   key_id~ : String = "",
   request_id~ : String = "",
 ) -> Unit raise CustodyError {
+  self.ensure_not_ambiguous_fenced(key_id, request_id)
   let can_wal = sink.is_persistent_storage() &&
     !self.wal_force_checkpoint &&
     self.wal_base_snapshot is Some(_) &&
@@ -2813,7 +3212,14 @@ pub fn CustodyJournal::flush_to_sink(
       Ok(_) => ()
       Err(CustodyRejected(reason="wal_append_requires_base_snapshot", ..)) =>
         fallback_to_checkpoint = true
-      Err(err) => raise err
+      Err(err) => {
+        if is_ambiguous_journal_sink_error(err) {
+          self.ambiguous_io_fenced = true
+          self.ambiguous_io_reason = Some(err.safe_summary())
+          self.clear_undo_mark()
+        }
+        raise err
+      }
     }
     if !fallback_to_checkpoint {
       let expected_anchor : DurableAnchor = {
@@ -2823,14 +3229,25 @@ pub fn CustodyJournal::flush_to_sink(
       }
       match sink.read_anchor() {
         Ok(Some(actual)) if actual == expected_anchor => ()
-        Ok(_) =>
+        Ok(_) => {
+          self.ambiguous_io_fenced = true
+          self.ambiguous_io_reason = Some("sink_readback_anchor_mismatch")
+          self.clear_undo_mark()
           raise CustodyRejected(
             code=@crypto_types.UnresolvedProviderOutcome,
             key_id~,
             request_id~,
             reason="sink_readback_anchor_mismatch",
           )
-        Err(err) => raise err
+        }
+        Err(err) => {
+          if is_ambiguous_journal_sink_error(err) {
+            self.ambiguous_io_fenced = true
+            self.ambiguous_io_reason = Some(err.safe_summary())
+            self.clear_undo_mark()
+          }
+          raise err
+        }
       }
       let hex = next_digest.to_hex()
       let push_chain = if self.chain_history.is_empty() {
@@ -2848,6 +3265,7 @@ pub fn CustodyJournal::flush_to_sink(
       self.pending_wal_ops.clear()
       self.wal_clean = true
       self.last_persisted_snapshot = None
+      self.clear_undo_mark()
       return
     }
   }
@@ -2876,7 +3294,11 @@ pub fn CustodyJournal::flush_to_sink(
   match sink.persist_snapshot(bytes, seq) {
     Ok(_) => ()
     Err(err) => {
-      if !is_ambiguous_journal_sink_error(err) {
+      if is_ambiguous_journal_sink_error(err) {
+        self.ambiguous_io_fenced = true
+        self.ambiguous_io_reason = Some(err.safe_summary())
+        self.clear_undo_mark()
+      } else {
         match pre_compact {
           Some(saved_state) => self.restore_state(saved_state)
           None => ()
@@ -2892,16 +3314,28 @@ pub fn CustodyJournal::flush_to_sink(
   }
   match sink.read_anchor() {
     Ok(Some(actual)) if actual == expected_anchor => ()
-    Ok(_) =>
+    Ok(_) => {
+      self.ambiguous_io_fenced = true
+      self.ambiguous_io_reason = Some("sink_readback_anchor_mismatch")
+      self.clear_undo_mark()
       raise CustodyRejected(
         code=@crypto_types.UnresolvedProviderOutcome,
         key_id~,
         request_id~,
         reason="sink_readback_anchor_mismatch",
       )
-    Err(err) => raise err
+    }
+    Err(err) => {
+      if is_ambiguous_journal_sink_error(err) {
+        self.ambiguous_io_fenced = true
+        self.ambiguous_io_reason = Some(err.safe_summary())
+        self.clear_undo_mark()
+      }
+      raise err
+    }
   }
   self.commit_checkpoint_snapshot(bytes, base_sha, digest)
+  self.clear_undo_mark()
 }
 
 ///|
@@ -3480,24 +3914,33 @@ pub fn CustodyJournal::unresolved_count(self : CustodyJournal) -> Int32 {
 ///|
 /// Checks whether a canonicalized nonce is already reserved under either the logical key ID
 /// OR the physical key fingerprint (survives key reimport, case changes, and restart).
+/// Uses O(1) indexed lookup by canonical nonce hex (`V032-H-028`).
 pub fn CustodyJournal::is_nonce_reserved(
   self : CustodyJournal,
   physical_key_hex : String,
   nonce : @crypto_types.NonceIdentity,
 ) -> Bool raise CustodyError {
   let canon_hex = canonicalize_nonce_hex(nonce.nonce_hex)
-  for rec in self.reserved_nonces {
-    if rec.nonce_hex == canon_hex {
-      if rec.key_id == nonce.key_id && rec.key_epoch == nonce.key_epoch {
-        return true
+  match self.nonce_by_hex.get(canon_hex) {
+    Some(bucket) => {
+      for idx in bucket {
+        if idx >= 0 && idx < self.reserved_nonces.length() {
+          let rec = self.reserved_nonces[idx]
+          if rec.nonce_hex == canon_hex {
+            if rec.key_id == nonce.key_id && rec.key_epoch == nonce.key_epoch {
+              return true
+            }
+            // Physical key match protects against reimporting the same key material under a new key_id.
+            if rec.physical_key_hex == physical_key_hex {
+              return true
+            }
+          }
+        }
       }
-      // Physical key match protects against reimporting the same key material under a new key_id.
-      if rec.physical_key_hex == physical_key_hex {
-        return true
-      }
+      false
     }
+    None => false
   }
-  false
 }
 
 ///|
@@ -3557,8 +4000,12 @@ fn CustodyJournal::reserve_nonce(
       reason="nonce_already_reserved",
     )
   }
+  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+    self.undo_ops.push(UndoTruncateNonces(self.reserved_nonces.length()))
+  }
   self.last_persisted_snapshot = None
   self.wal_clean = false
+  let idx = self.reserved_nonces.length()
   self.reserved_nonces.push({
     key_id: nonce.key_id,
     physical_key_hex,
@@ -3566,6 +4013,7 @@ fn CustodyJournal::reserve_nonce(
     nonce_hex: canon_hex,
     request_id,
   })
+  self.index_nonce_at(idx)
   self.journal_seq = self.journal_seq + 1UL
   canon_nonce
 }
@@ -3582,6 +4030,7 @@ pub fn CustodyJournal::record_pending(
   holder_epoch : Int64,
   provider_id : String,
 ) -> Unit raise CustodyError {
+  self.ensure_not_ambiguous_fenced(identity.key_id, identity.request_id)
   if identity.request_id.length() == 0 ||
     contains_wire_delimiter(identity.request_id) ||
     contains_wire_delimiter(identity.key_id) {
@@ -3644,6 +4093,10 @@ pub fn CustodyJournal::record_pending(
     None => None
   }
 
+  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+    self.undo_ops.push(UndoTruncateEntries(self.entries.length()))
+  }
+  let entry_idx = self.entries.length()
   self.entries.push({
     identity,
     op,
@@ -3655,6 +4108,7 @@ pub fn CustodyJournal::record_pending(
     dispatched: false,
     reconciliation: None,
   })
+  self.index_entry_at(entry_idx)
   self.journal_seq = self.journal_seq + 1UL
   self.record_wal_delta(
     WalOpRecordPending(
@@ -3687,27 +4141,35 @@ fn CustodyJournal::update_entry(
   dispatched : Bool,
   reconciliation~ : ReconciliationAttribution? = None,
 ) -> JournalRecord raise CustodyError {
-  for i = self.entries.length() - 1; i >= 0; i = i - 1 {
-    if self.entries[i].identity.request_id == request_id {
-      let cur = self.entries[i]
-      let next_rec = match reconciliation {
-        Some(attr) => Some(attr)
-        None => cur.reconciliation
-      }
-      let updated : JournalRecord = {
-        ..cur,
-        outcome,
-        dispatched: cur.dispatched || dispatched,
-        reconciliation: next_rec,
-      }
-      self.entries[i] = updated
-      self.journal_seq = self.journal_seq + 1UL
-      self.record_wal_delta(
-        WalOpUpdateEntry(request_id, outcome, updated.dispatched, next_rec),
-        240,
-      )
-      return updated
+  self.ensure_not_ambiguous_fenced("", request_id)
+  let found_idx = match self.entry_index.get(request_id) {
+    Some(idx) if idx >= 0 &&
+      idx < self.entries.length() &&
+      self.entries[idx].identity.request_id == request_id => idx
+    _ => -1
+  }
+  if found_idx >= 0 {
+    let cur = self.entries[found_idx]
+    if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+      self.undo_ops.push(UndoReplaceEntry(found_idx, cur))
     }
+    let next_rec = match reconciliation {
+      Some(attr) => Some(attr)
+      None => cur.reconciliation
+    }
+    let updated : JournalRecord = {
+      ..cur,
+      outcome,
+      dispatched: cur.dispatched || dispatched,
+      reconciliation: next_rec,
+    }
+    self.entries[found_idx] = updated
+    self.journal_seq = self.journal_seq + 1UL
+    self.record_wal_delta(
+      WalOpUpdateEntry(request_id, outcome, updated.dispatched, next_rec),
+      240,
+    )
+    return updated
   }
   raise CustodyRejected(
     code=@crypto_types.BoundaryMismatch,
@@ -4117,6 +4579,51 @@ fn parse_count_strict(s : String) -> Int32? {
 }
 
 ///|
+fn parse_walsuper_parts(parts : Array[String]) -> SupersededWalBinding? {
+  if parts.length() != 8 || parts[0] != "WALSUPER" {
+    return None
+  }
+  let start_seq = match parse_uint64_strict(parts[1]) {
+    Some(v) => v
+    None => return None
+  }
+  let start_digest_hex = match canonicalize_physical_hex_opt(parts[2]) {
+    Some(h) => h
+    None => return None
+  }
+  let end_seq = match parse_uint64_strict(parts[3]) {
+    Some(v) if v > start_seq => v
+    _ => return None
+  }
+  let end_digest_hex = match canonicalize_physical_hex_opt(parts[4]) {
+    Some(h) => h
+    None => return None
+  }
+  let record_count = match parse_count_strict(parts[5]) {
+    Some(v) if v > 0 => v
+    _ => return None
+  }
+  let byte_len = match parse_uint64_strict(parts[6]) {
+    Some(v) if v >= WAL_MIN_RECORD_SIZE.to_uint64() && v <= 16777216UL =>
+      v.to_int()
+    _ => return None
+  }
+  let raw_sha256_hex = match canonicalize_physical_hex_opt(parts[7]) {
+    Some(h) => h
+    None => return None
+  }
+  Some({
+    start_seq,
+    start_digest_hex,
+    end_seq,
+    end_digest_hex,
+    record_count,
+    byte_len,
+    raw_sha256_hex,
+  })
+}
+
+///|
 fn extract_v3_base_meta_with_sha(
   base : Bytes,
 ) -> (SnapshotAnchorMeta, Sha256StreamState)? {
@@ -4126,7 +4633,10 @@ fn extract_v3_base_meta_with_sha(
     return None
   }
   let hdr = split_by_char(lines[0], '|')
-  if (hdr.length() != 10 && hdr.length() != 11 && hdr.length() != 12) ||
+  if (hdr.length() != 10 &&
+      hdr.length() != 11 &&
+      hdr.length() != 12 &&
+      hdr.length() != 13) ||
     hdr[0] != "SELUNE_CUSTODY_JOURNAL_V3" ||
     hdr[1] != "3" {
     return None
@@ -4140,6 +4650,7 @@ fn extract_v3_base_meta_with_sha(
   }
   let revoked_phys : Array[String] = []
   let chain_ancestors : Array[ChainAnchorRecord] = []
+  let mut superseded_wal : SupersededWalBinding? = None
   for i = 1; i < lines.length(); i = i + 1 {
     let line = lines[i]
     if line.length() == 0 {
@@ -4194,6 +4705,15 @@ fn extract_v3_base_meta_with_sha(
           }
           chain_ancestors.push({ seq: c_seq, snapshot_digest_hex: c_hex, })
         }
+      "WALSUPER" => {
+        if superseded_wal is Some(_) {
+          return None
+        }
+        match parse_walsuper_parts(parts) {
+          Some(b) if b.end_seq < seq => superseded_wal = Some(b)
+          _ => return None
+        }
+      }
       _ => ()
     }
   }
@@ -4209,6 +4729,7 @@ fn extract_v3_base_meta_with_sha(
         },
         revocation_count: revoked_phys.length(),
         chain_ancestors,
+        superseded_wal,
       },
       base_sha,
     ),
@@ -4247,6 +4768,7 @@ fn extract_snapshot_anchor_meta(raw : Bytes) -> SnapshotAnchorMeta? {
         anchor: tip_anchor,
         revocation_count: base_meta.revocation_count,
         chain_ancestors: ancestors,
+        superseded_wal: base_meta.superseded_wal,
       })
     Err(_) => None
   }
@@ -4287,12 +4809,28 @@ fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
   let chain_count = self.chain_history.length()
   let revkey_count = self.revoked_physical_keys.length()
   let checkpoint_count = if self.compaction_count > 0 { 1 } else { 0 }
+  let superseded_wal_opt : SupersededWalBinding? = match
+    self.pinned_checkpoint_anchor {
+    Some(pin) if !self.wal_records.is_empty() =>
+      match
+        compute_superseded_wal_binding_from_records(
+          pin,
+          self.prev_snapshot_digest,
+          self.wal_records,
+        ) {
+        Some(b) if b.end_seq < self.journal_seq => Some(b)
+        _ => None
+      }
+    _ => None
+  }
+  let walsuper_count = if superseded_wal_opt is Some(_) { 1 } else { 0 }
   let total_entries = key_count +
     nonce_count +
     req_count +
     chain_count +
     revkey_count +
-    checkpoint_count
+    checkpoint_count +
+    walsuper_count
 
   let body = StringBuilder(capacity=512)
   body.write_string("SELUNE_CUSTODY_JOURNAL_V3|3|")
@@ -4309,7 +4847,14 @@ fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
   body.write_string(req_count.to_string())
   body.write_char('|')
   body.write_string(chain_count.to_string())
-  if checkpoint_count > 0 {
+  if walsuper_count > 0 {
+    body.write_char('|')
+    body.write_string(revkey_count.to_string())
+    body.write_char('|')
+    body.write_string(checkpoint_count.to_string())
+    body.write_char('|')
+    body.write_string(walsuper_count.to_string())
+  } else if checkpoint_count > 0 {
     body.write_char('|')
     body.write_string(revkey_count.to_string())
     body.write_char('|')
@@ -4446,6 +4991,26 @@ fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
     body.write_string(self.checkpoint_digest.to_hex())
     body.write_char('\n')
   }
+  match superseded_wal_opt {
+    Some(sw) => {
+      body.write_string("WALSUPER|")
+      body.write_string(sw.start_seq.to_string())
+      body.write_char('|')
+      body.write_string(sw.start_digest_hex)
+      body.write_char('|')
+      body.write_string(sw.end_seq.to_string())
+      body.write_char('|')
+      body.write_string(sw.end_digest_hex)
+      body.write_char('|')
+      body.write_string(sw.record_count.to_string())
+      body.write_char('|')
+      body.write_string(sw.byte_len.to_string())
+      body.write_char('|')
+      body.write_string(sw.raw_sha256_hex)
+      body.write_char('\n')
+    }
+    None => ()
+  }
 
   let body_str = body.to_string()
   let hmac_hex = compute_journal_hmac(self.auth_key, body_str).to_hex()
@@ -4471,7 +5036,29 @@ pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
   match self.last_persisted_snapshot {
     Some(cached) => cached
     None =>
-      if self.wal_clean {
+      if self.is_undo_token {
+        if self.wal_clean {
+          match (self.wal_base_snapshot, self.undo_owner) {
+            (Some(base), Some(owner)) if owner.wal_records.length() >=
+              self.undo_saved_wal_len => {
+              let chunks : Array[Bytes] = Array(
+                capacity=1 + self.undo_saved_wal_len,
+              )
+              chunks.push(base)
+              for i = 0; i < self.undo_saved_wal_len; i = i + 1 {
+                chunks.push(owner.wal_records[i])
+              }
+              let combined = concat_chunks(chunks)
+              self.last_persisted_snapshot = Some(combined)
+              combined
+            }
+            (Some(base), _) => base
+            _ => b""
+          }
+        } else {
+          b""
+        }
+      } else if self.wal_clean {
         match self.wal_base_snapshot {
           Some(base) => {
             let chunks : Array[Bytes] = Array(
@@ -4595,7 +5182,10 @@ fn CustodyJournal::import_framed_bytes_authenticated(
   }
 
   let hdr = split_by_char(lines[0], '|')
-  if (hdr.length() != 10 && hdr.length() != 11 && hdr.length() != 12) ||
+  if (hdr.length() != 10 &&
+      hdr.length() != 11 &&
+      hdr.length() != 12 &&
+      hdr.length() != 13) ||
     hdr[0] != "SELUNE_CUSTODY_JOURNAL_V3" ||
     hdr[1] != "3" {
     raise CustodyRejected(
@@ -4674,11 +5264,54 @@ fn CustodyJournal::import_framed_bytes_authenticated(
         reason="invalid_header_chain_count",
       )
   }
-  let (expected_revkeys, expected_checkpoints, expected_total) : (
+  let (expected_revkeys, expected_checkpoints, expected_walsuper, expected_total) : (
     Int32,
     Int32,
     Int32,
-  ) = if hdr.length() == 12 {
+    Int32,
+  ) = if hdr.length() == 13 {
+    let rk = match parse_count_strict(hdr[9]) {
+      Some(v) => v
+      None =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="invalid_header_revoked_key_count",
+        )
+    }
+    let cp = match parse_count_strict(hdr[10]) {
+      Some(v) if v <= 1 => v
+      _ =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="invalid_header_checkpoint_count",
+        )
+    }
+    let ws = match parse_count_strict(hdr[11]) {
+      Some(v) if v <= 1 => v
+      _ =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="invalid_header_walsuper_count",
+        )
+    }
+    let tot = match parse_count_strict(hdr[12]) {
+      Some(v) => v
+      None =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="invalid_header_total_count",
+        )
+    }
+    (rk, cp, ws, tot)
+  } else if hdr.length() == 12 {
     let rk = match parse_count_strict(hdr[9]) {
       Some(v) => v
       None =>
@@ -4709,7 +5342,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           reason="invalid_header_total_count",
         )
     }
-    (rk, cp, tot)
+    (rk, cp, 0, tot)
   } else if hdr.length() == 11 {
     let rk = match parse_count_strict(hdr[9]) {
       Some(v) => v
@@ -4731,7 +5364,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           reason="invalid_header_total_count",
         )
     }
-    (rk, 0, tot)
+    (rk, 0, 0, tot)
   } else {
     let tot = match parse_count_strict(hdr[9]) {
       Some(v) => v
@@ -4743,14 +5376,15 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           reason="invalid_header_total_count",
         )
     }
-    (0, 0, tot)
+    (0, 0, 0, tot)
   }
   if expected_keys +
     expected_nonces +
     expected_reqs +
     expected_chain +
     expected_revkeys +
-    expected_checkpoints !=
+    expected_checkpoints +
+    expected_walsuper !=
     expected_total {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -4852,6 +5486,8 @@ fn CustodyJournal::import_framed_bytes_authenticated(
   let mut has_chain = false
   let mut parsed_revkeys = 0
   let mut parsed_checkpoints = 0
+  let mut parsed_walsuper = 0
+  let mut parsed_walsuper_binding : SupersededWalBinding? = None
   for i = 1; i < mac_line_idx; i = i + 1 {
     let parts = split_by_char(lines[i], '|')
     if parts.is_empty() {
@@ -5006,6 +5642,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
             reason="duplicate_nonce_in_snapshot",
           )
         }
+        let n_idx = j.reserved_nonces.length()
         j.reserved_nonces.push({
           key_id: parts[1],
           physical_key_hex: parts[2],
@@ -5013,6 +5650,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           nonce_hex: canon_hex,
           request_id: parts[5],
         })
+        j.index_nonce_at(n_idx)
       }
       "REQ" => {
         if parts.length() != 13 && parts.length() != 16 {
@@ -5192,6 +5830,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
         } else {
           None
         }
+        let e_idx = j.entries.length()
         j.entries.push({
           identity: {
             request_id: req_id,
@@ -5208,6 +5847,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           dispatched,
           reconciliation,
         })
+        j.index_entry_at(e_idx)
       }
       "CHAIN" => {
         if parts.length() != 3 {
@@ -5365,6 +6005,29 @@ fn CustodyJournal::import_framed_bytes_authenticated(
         j.checkpoint_digest = cp_digest
         parsed_checkpoints = parsed_checkpoints + 1
       }
+      "WALSUPER" => {
+        if parsed_walsuper >= 1 {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id="",
+            request_id="",
+            reason="duplicate_walsuper_record_in_snapshot",
+          )
+        }
+        match parse_walsuper_parts(parts) {
+          Some(b) if b.end_seq < seq => {
+            parsed_walsuper_binding = Some(b)
+            parsed_walsuper = parsed_walsuper + 1
+          }
+          _ =>
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="malformed_walsuper_record",
+            )
+        }
+      }
       _ =>
         raise CustodyRejected(
           code=@crypto_types.InvalidEncoding,
@@ -5380,7 +6043,8 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     j.entries.length() != expected_reqs ||
     j.chain_history.length() != expected_chain ||
     parsed_revkeys != expected_revkeys ||
-    parsed_checkpoints != expected_checkpoints {
+    parsed_checkpoints != expected_checkpoints ||
+    parsed_walsuper != expected_walsuper {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -5388,6 +6052,39 @@ fn CustodyJournal::import_framed_bytes_authenticated(
       reason="journal_snapshot_typed_count_mismatch",
     )
   }
+  match parsed_walsuper_binding {
+    Some(sw) => {
+      if !ct_equal_bytes_internal(
+          @utf8.encode(sw.end_digest_hex),
+          @utf8.encode(prev_digest.to_hex()),
+        ) {
+        raise CustodyRejected(
+          code=@crypto_types.InvalidProof,
+          key_id="",
+          request_id="",
+          reason="walsuper_end_digest_mismatch",
+        )
+      }
+      let start_ok = match digest32_from_hex(sw.start_digest_hex) {
+        Some(sd) => j.chain_contains(sw.start_seq, sd)
+        None => false
+      }
+      let end_ok = match digest32_from_hex(sw.end_digest_hex) {
+        Some(ed) => j.chain_contains(sw.end_seq, ed)
+        None => false
+      }
+      if !start_ok || !end_ok {
+        raise CustodyRejected(
+          code=@crypto_types.InvalidProof,
+          key_id="",
+          request_id="",
+          reason="walsuper_ancestors_missing_from_chain",
+        )
+      }
+    }
+    None => ()
+  }
+  j.rebuild_hot_indices()
 
   // Seed revoked physical-key set from any revoked KEY record (backwards compatible
   // with legacy 10-field snapshots) and propagate revocation across matching aliases.

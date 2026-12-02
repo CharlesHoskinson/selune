@@ -1,0 +1,102 @@
+{
+  "schema": "selune.custody-crash-replay.v1",
+  "requirement_id": "V032-H-031",
+  "closure_target": "openspec/changes/selune-jasmin-silverfire/obligations.mars#JasminSf016",
+  "evidence_level": "L0",
+  "evidence_ceiling": "L0",
+  "model_evidence_level": "L1",
+  "promotes_model_to_implementation": false,
+  "captured_at_utc": "2026-12-02T20:09:25Z",
+  "system": {
+    "os": "Linux",
+    "kernel": "7.3.0-3.1-omarchy",
+    "arch": "aarch64",
+    "compiler": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "quint_version": "0.35.0"
+  },
+  "bound_sources": {
+    "libs/crypto_custody/journal.mbt": "83416252681c575033f9318a4ccc9c547e183554c66957fcb00b1f0e7f4ad491",
+    "libs/crypto_custody/file_sink_native.mbt": "c0c6e99837f8ca12146a254f1fe3e30ed36dde1740c3ba9277a6e39b8dc51627",
+    "libs/crypto_custody/provider.mbt": "87392af5c0071bc5eaa8cad7df6bb119fc12a9237d9a7d3fbad5391e43b278b6",
+    "libs/crypto_custody/custody_fs_stub.c": "4fb24aa58ddbe73d0c2cbfdf141612aa6865a28b1256030627d15fbaba83064f",
+    "libs/crypto_ecdsa/sign.mbt": "bc4fd50e4e09340e30260a345de62827098541757ce77c04e101ea1ff8124978",
+    "spec/CustodyWalAnchor.qnt": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
+    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "9d589d9bc8a2ff4d7a6caef0b1fd2f91f5e210beaed8658a49e38a2290cf3043"
+  },
+  "candidate_binary_sha256": "ddd0a1499f93c25488c2ee397ea9d0b242bebe966cda74ace977afdd8897f647",
+  "model_exploration": {
+    "spec_path": "spec/CustodyWalAnchor.qnt",
+    "spec_sha256": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
+    "evidence_tier": "L1",
+    "quint_tests": {
+      "CustodyWalAnchorSafe": {"passed": 3, "failed": 0},
+      "CustodyWalAnchorBuggyLag": {"passed": 1, "failed": 0, "refutes": ["AnchorDominatesAck", "NoSilentRollback"]},
+      "CustodyWalAnchorBuggyTruncate": {"passed": 1, "failed": 0, "refutes": ["NoTornAppendAfterFault"]}
+    },
+    "bounded_simulation": {
+      "main": "CustodyWalAnchorSafe",
+      "invariant": "SafetyInv",
+      "max_samples": 2000,
+      "max_steps": 25,
+      "seed": 67,
+      "violations": 0,
+      "elapsed_ms": 186
+    }
+  },
+  "implementation_fault_replay": {
+    "evidence_tier": "L0",
+    "all_passed": true,
+    "required_boundaries": [
+      "reserve_sign_stored_q_terminal_flush_restart",
+      "pre_commit_write_fault_retry",
+      "reserve_wal_fdatasync_pre_anchor_crash_fence",
+      "wal_short_write_rollback_fail_fence",
+      "terminal_flush_post_sign_pre_anchor_crash_withhold_and_heal",
+      "offline_journal_only_rollback_rejected",
+      "compaction_gt31_superseded_wal_recovery_and_tamper_reject"
+    ],
+    "curves": {
+      "secp256k1": {
+        "profile": "Secp256k1BitcoinDer",
+        "all_passed": true,
+        "boundaries": {
+          "reserve_sign_stored_q_terminal_flush_restart": true,
+          "pre_commit_write_fault_retry": true,
+          "reserve_wal_fdatasync_pre_anchor_crash_fence": true,
+          "wal_short_write_rollback_fail_fence": true,
+          "terminal_flush_post_sign_pre_anchor_crash_withhold_and_heal": true,
+          "offline_journal_only_rollback_rejected": true,
+          "compaction_gt31_superseded_wal_recovery_and_tamper_reject": true
+        }
+      },
+      "p256": {
+        "profile": "P256Der",
+        "all_passed": true,
+        "boundaries": {
+          "reserve_sign_stored_q_terminal_flush_restart": true,
+          "pre_commit_write_fault_retry": true,
+          "reserve_wal_fdatasync_pre_anchor_crash_fence": true,
+          "wal_short_write_rollback_fail_fence": true,
+          "terminal_flush_post_sign_pre_anchor_crash_withhold_and_heal": true,
+          "offline_journal_only_rollback_rejected": true,
+          "compaction_gt31_superseded_wal_recovery_and_tamper_reject": true
+        }
+      }
+    },
+    "custody_unit_tests": {
+      "native_passed": 40,
+      "native_failed": 0,
+      "wasm_passed": 24,
+      "wasm_gc_passed": 24,
+      "js_passed": 24,
+      "ecdsa_native_passed": 213,
+      "ecdsa_native_failed": 0
+    },
+    "negative_controls": {
+      "model_only_receipt_insufficient": true,
+      "omitting_any_crash_boundary_keeps_obligation_open": true,
+      "tampered_superseded_wal_rejected": true,
+      "offline_journal_only_rollback_rejected": true
+    }
+  }
+}

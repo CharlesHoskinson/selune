@@ -1,0 +1,170 @@
+{
+  "schema": "selune.custody-storage-bench.v1",
+  "requirement_id": "V032-H-030",
+  "evidence_level": "L0",
+  "evidence_ceiling": "L0",
+  "promotes_to_formal_proof": false,
+  "captured_at_utc": "2026-12-02T20:09:25Z",
+  "system": {
+    "os": "Linux",
+    "kernel": "7.3.0-3.1-omarchy",
+    "arch": "aarch64",
+    "host_class": "arm64_20core_nvme_luks_btrfs",
+    "compiler": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "build_profile": "native --release --deny-warn"
+  },
+  "bound_sources": {
+    "libs/crypto_custody/journal.mbt": "83416252681c575033f9318a4ccc9c547e183554c66957fcb00b1f0e7f4ad491",
+    "libs/crypto_custody/file_sink_native.mbt": "c0c6e99837f8ca12146a254f1fe3e30ed36dde1740c3ba9277a6e39b8dc51627",
+    "libs/crypto_custody/provider.mbt": "87392af5c0071bc5eaa8cad7df6bb119fc12a9237d9a7d3fbad5391e43b278b6",
+    "libs/crypto_custody/custody_fs_stub.c": "4fb24aa58ddbe73d0c2cbfdf141612aa6865a28b1256030627d15fbaba83064f",
+    "libs/crypto_ecdsa/sign.mbt": "bc4fd50e4e09340e30260a345de62827098541757ce77c04e101ea1ff8124978",
+    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "9d589d9bc8a2ff4d7a6caef0b1fd2f91f5e210beaed8658a49e38a2290cf3043"
+  },
+  "candidate_binary_sha256": "ddd0a1499f93c25488c2ee397ea9d0b242bebe966cda74ace977afdd8897f647",
+  "fixture_shape": {
+    "curves": ["secp256k1", "p256"],
+    "profiles": {
+      "secp256k1": "Secp256k1BitcoinDer",
+      "p256": "P256Der"
+    },
+    "batches": 25,
+    "distribution_metrics": ["median_us", "p95_us", "ops_per_sec"],
+    "durable_path": "reserve_pending -> wal_v3_fdatasync -> anchor_atomic_fsync_dirfsync -> guarded_vault_sign_ct -> stored_q_self_verify -> mark_resolved -> wal_v3_fdatasync -> anchor_atomic_fsync_dirfsync",
+    "flush_policy": "wal_v3_fdatasync_plus_atomic_anchor_fsync_dirfsync",
+    "anchor_semantics": "immediate_monotonic_external_rollback_anchor_v1",
+    "steady_state_sync_barriers_per_sign": 6
+  },
+  "comparison_policy": {
+    "comparable_only_under_equivalent_flush_and_anchor_semantics": true,
+    "ram_tmpfs_vs_physical_ssd_separated": true,
+    "negative_controls": {
+      "unidentified_storage_blocked": true,
+      "unidentified_reason": "blocked_unidentified_storage_medium",
+      "weaker_flush_policy_blocked": true,
+      "weaker_flush_reason": "blocked_weaker_or_mismatched_flush_policy"
+    }
+  },
+  "runs": {
+    "ram_tmpfs": {
+      "status": "ok",
+      "journal_dir_scope": "tmpfs_ram_volatile",
+      "storage_provenance": {
+        "mount_point": "/tmp",
+        "filesystem": "tmpfs",
+        "storage_medium": "ram_tmpfs",
+        "mount_source": "tmpfs",
+        "mount_mode": "rw",
+        "mount_options": "rw,nosuid,nodev,rw,size=63060476k,nr_inodes=1048576,inode64,usrquota",
+        "flush_policy": "wal_v3_fdatasync_plus_atomic_anchor_fsync_dirfsync",
+        "anchor_semantics": "immediate_monotonic_external_rollback_anchor_v1",
+        "steady_state_sync_barriers_per_sign": 6,
+        "identified": true
+      },
+      "ops": {
+        "secp256k1_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 210,
+          "median_us": 19.24154761904762,
+          "p95_us": 33.00334285714286,
+          "ops_per_sec": 51970.87156389014,
+          "checksum": 151
+        },
+        "p256_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 480,
+          "median_us": 21.48300833333333,
+          "p95_us": 21.496375,
+          "ops_per_sec": 46548.41558890922,
+          "checksum": 163
+        },
+        "secp256k1_sign_ct_custody_durable": {
+          "status": "ok",
+          "includes_self_verify_and_journal": true,
+          "batches": 25,
+          "iters_per_batch": 60,
+          "median_us": 108.88185,
+          "p95_us": 110.73623333333333,
+          "ops_per_sec": 9184.267166658172,
+          "checksum": 30
+        },
+        "p256_sign_ct_custody_durable": {
+          "status": "ok",
+          "includes_self_verify_and_journal": true,
+          "batches": 25,
+          "iters_per_batch": 60,
+          "median_us": 126.0818,
+          "p95_us": 126.94871666666667,
+          "ops_per_sec": 7931.35884798599,
+          "checksum": 23
+        }
+      }
+    },
+    "physical_nvme_ssd": {
+      "status": "ok",
+      "journal_dir_scope": "physical_nvme_ssd_btrfs_luks_home",
+      "storage_provenance": {
+        "mount_point": "/home",
+        "filesystem": "btrfs",
+        "storage_medium": "physical_nvme_ssd",
+        "mount_source": "/dev/mapper/root",
+        "mount_mode": "rw",
+        "mount_options": "rw,relatime,rw,compress=zstd:3,ssd,discard=async,space_cache=v2,subvolid=259,subvol=/@home",
+        "flush_policy": "wal_v3_fdatasync_plus_atomic_anchor_fsync_dirfsync",
+        "anchor_semantics": "immediate_monotonic_external_rollback_anchor_v1",
+        "steady_state_sync_barriers_per_sign": 6,
+        "identified": true
+      },
+      "ops": {
+        "secp256k1_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 210,
+          "median_us": 19.228366666666666,
+          "p95_us": 32.43472857142857,
+          "ops_per_sec": 52006.49734506831,
+          "checksum": 151
+        },
+        "p256_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 480,
+          "median_us": 21.462608333333332,
+          "p95_us": 21.500375000000002,
+          "ops_per_sec": 46592.65940416531,
+          "checksum": 163
+        },
+        "secp256k1_sign_ct_custody_durable": {
+          "status": "ok",
+          "includes_self_verify_and_journal": true,
+          "batches": 25,
+          "iters_per_batch": 15,
+          "median_us": 24641.182266666667,
+          "p95_us": 29934.6228,
+          "ops_per_sec": 40.58246837258085,
+          "checksum": 68
+        },
+        "p256_sign_ct_custody_durable": {
+          "status": "ok",
+          "includes_self_verify_and_journal": true,
+          "batches": 25,
+          "iters_per_batch": 15,
+          "median_us": 27510.479933333336,
+          "p95_us": 29505.570066666663,
+          "ops_per_sec": 36.349783879573124,
+          "checksum": 183
+        }
+      }
+    }
+  }
+}

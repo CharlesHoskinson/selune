@@ -13,6 +13,7 @@ import {
   hexToBytes,
 } from "./types.mjs";
 import { executeSingleSigningAttempt } from "./signing_core.mjs";
+import { generateRandomId128 } from "./framing.mjs";
 import { compilePinnedWasmModule } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import {
@@ -23,7 +24,9 @@ import {
 import { IndexedDbP256HandleStore } from "./p256_custody.mjs";
 
 let attemptConsumed = false;
-let workerId = `worker-${Math.random().toString(16).slice(2, 10)}`;
+// Worker identifier uses CSPRNG (`self.crypto.getRandomValues` via generateRandomId128,
+// rejecting all-zero/all-ff), kept strictly separate from request/attempt tokens (`W-04`).
+let workerId = `worker-${generateRandomId128(self.crypto).slice(0, 16)}`;
 // Zero-secret standby cache: holds ONLY the immutable compiled WebAssembly.Module
 // (zero linear memory, zero WebAssembly.Instance, zero key material or secret state).
 let preloadedWasmModule = null;

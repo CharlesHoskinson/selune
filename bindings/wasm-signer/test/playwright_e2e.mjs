@@ -12,8 +12,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   CustodyMode,
@@ -24,17 +25,26 @@ import {
   SigningProfile,
   WASM_ARTIFACT_KIND,
   WASM_SHA256,
+  WORKER_ASSET_BUNDLE_SHA256,
+  WORKER_ASSET_BUNDLE_TAG,
+  WORKER_CLOSURE_ASSETS,
+  WebAuthnPrfRouteScope,
   WrappingMethod,
   buildCanonicalTranscript,
   bytesToHex,
   encodePublicHandoffRequest,
+  evaluateProfilePrfQualification,
   generateRandomId128,
   hexToBytes,
   sha256,
   validateFramePolicyHeaders,
   validateTopLevelPolicyHeaders,
 } from "../index.mjs";
-import { startSignerTestCluster } from "../server/signer_server.mjs";
+import {
+  computeWorkerAssetBundleSha256,
+  startSignerTestCluster,
+  verifyWorkerClosureCompleteness,
+} from "../server/signer_server.mjs";
 import {
   deriveBip340PubkeyXOnly,
   deriveSecp256k1PubkeyCompressed,
@@ -124,10 +134,13 @@ function rawHttpGetStatus(host, port, rawPath) {
 }
 
 async function loadPlaywright() {
+  const miseCandidate = pathToFileURL(
+    path.join(os.homedir(), ".local/share/mise/installs/playwright/latest/node_modules/playwright/index.mjs")
+  ).href;
   const candidates = [
     process.env.PLAYWRIGHT_MODULE,
     "playwright",
-    "file:///home/hoskinson/.local/share/mise/installs/playwright/latest/node_modules/playwright/index.mjs",
+    miseCandidate,
   ].filter(Boolean);
   for (const spec of candidates) {
     try {
@@ -538,6 +551,12 @@ async function main() {
       const context = await browser.newContext();
       try {
         const page = await context.newPage();
+        const enrollWorkerUrls = [];
+        page.on("request", (req) => {
+          if (req.url().includes("p256_enrollment_worker.mjs")) {
+            enrollWorkerUrls.push(new URL(req.url()).pathname);
+          }
+        });
         await page.goto(`${cluster.signerOrigin}/web/signer.html`, { waitUntil: "networkidle" });
         await page.evaluate(() => window.__SELUNE_SIGNER__.ready);
 
@@ -547,6 +566,14 @@ async function main() {
           ({ v, k }) => window.__SELUNE_SIGNER__.enrollPersistentP256({ vaultId: v, keyId: k, epoch: 1 }),
           { v: vaultId, k: keyId }
         );
+        assert.ok(enrollWorkerUrls.length >= 1, "expected pinned p256_enrollment_worker.mjs fetch");
+        for (const p of enrollWorkerUrls) {
+          assert.equal(
+            p,
+            `/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`,
+            `p256_enrollment_worker.mjs MUST load from pinned content-addressed URL, got ${p}`
+          );
+        }
         assert.equal(enrolled.nonExtractableCheck.exportRejected, true);
         assert.equal(enrolled.nonExtractableCheck.wrapRejected, true);
         assert.equal(enrolled.reopenResult.verified, true);
@@ -1573,9 +1600,34 @@ async function main() {
       }
     });
 
+    const manifestData = JSON.parse(
+      fs.readFileSync(path.join(PKG_ROOT, "dist/wasm_manifest.json"), "utf8")
+    );
+    const closureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT);
+    const liveBundleSha256 = computeWorkerAssetBundleSha256();
+    assert.equal(closureCheck.complete, true);
+    assert.equal(liveBundleSha256, WORKER_ASSET_BUNDLE_SHA256);
+
+    const prfPhysicalQualification = evaluateProfilePrfQualification({
+      prfRouteScope: WebAuthnPrfRouteScope.SimulatedTestBoundary,
+      requirePhysicalPrf: true,
+      liveEnrollmentVerified: true,
+      liveReopenVerified: true,
+      livePostureStrict: true,
+      watReachabilityVerified: manifestData.watReachability?.verified === true,
+    });
+    const prfSimulatedQualification = evaluateProfilePrfQualification({
+      prfRouteScope: WebAuthnPrfRouteScope.SimulatedTestBoundary,
+      requirePhysicalPrf: false,
+      liveEnrollmentVerified: true,
+      liveReopenVerified: true,
+      livePostureStrict: true,
+      watReachabilityVerified: manifestData.watReachability?.verified === true,
+    });
+
     const receipt = {
       schema: "selune.wasm_signer.playwright_e2e_receipt.v1",
-      evidenceLevel: "L1",
+      evidenceLevel: "L0",
       generatedAt: new Date().toISOString(),
       toolchain: {
         node: process.version,
@@ -1585,6 +1637,20 @@ async function main() {
         artifactKind: WASM_ARTIFACT_KIND,
         wasmSha256: WASM_SHA256,
         realMoonBitWasmTested: WASM_ARTIFACT_KIND === "moonbit_production_wasm",
+        watReachabilityVerified: manifestData.watReachability?.verified === true,
+      },
+      workerClosure: {
+        assetCount: WORKER_CLOSURE_ASSETS.length,
+        bundleSha256: liveBundleSha256,
+        bundleTag: WORKER_ASSET_BUNDLE_TAG,
+        p256EnrollmentWorkerPinned: true,
+        closureComplete: closureCheck.complete,
+      },
+      prfRouteSeparation: {
+        observedRoute: WebAuthnPrfRouteScope.SimulatedTestBoundary,
+        physicalPrfExercised: false,
+        physicalPrfReleaseClaimQualification: prfPhysicalQualification,
+        simulatedBoundaryQualification: prfSimulatedQualification,
       },
       origins: {
         signerOrigin: cluster.signerOrigin,
