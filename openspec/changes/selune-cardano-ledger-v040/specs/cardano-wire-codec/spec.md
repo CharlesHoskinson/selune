@@ -131,3 +131,19 @@ The conformance runner shall compare acceptance, output bytes and hash preimages
 - **GIVEN** the same pinned acceptance case and a separately identified test control
 - **WHEN** an entire era/version branch is omitted from an otherwise green report
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-018: Protocol-valid decoder envelope
+
+The codec shall accept every object that is valid under the pinned protocol limits of the claimed scope.
+
+#### Scenario: Qualified case
+
+- **GIVEN** valid wire objects exercising boundary sizes, nesting depths, collection counts and work budgets admitted by the pinned protocol limits
+- **WHEN** the production codec decodes each object under its declared era and protocol version
+- **THEN** every protocol-valid object in the claimed scope is accepted without spurious local resource exhaustion
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** a configured decoder limit rejects a wire object that upstream accepts under the pinned protocol limits
+- **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit

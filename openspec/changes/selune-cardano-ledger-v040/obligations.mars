@@ -20,6 +20,7 @@ policy NoCustomAxioms:
   x-policy.audit-artifact "spec/ProofAudit.lean"
   x-policy.allowlist "propext, Classical.choice, Quot.sound"
   x-policy.admission "Require the pinned lane audit to reject theorem dependencies outside the recorded allowlist."
+  x-policy.compiler-trust "Review compiler-trust dependencies separately before assigning kernel-level L3 credit."
 end
 
 constants CardanoLedgerV040Numerals:
@@ -137,6 +138,59 @@ requirement ClReq006:
   intent "When an upstream pin changes, the conformance tool shall regenerate derived inputs directly from the verified sources and report semantic differences."
   note "Acceptance: the byte digests repeat and the rule, version or encoding changes are reported for review."
   covers "0c603073-a481-41b4-9e8c-2f1806fb6ac7" digest "sha256-ears-utf8-v1:a4e5748dd20fba431450fc704b3c5455a9ca2716fc4393d603e30009671d448d"
+end
+
+requirement ClReq007:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger conformance"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-007"
+  x-release.milestone "M1"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "native-test"
+  trace "specs/upstream-conformance-pins/spec.md#requirement-cl-req-007-runtime-and-crypto-source-closure"
+  intent "The conformance tool shall pin the Plutus, node, Cardano base cryptography and native library sources consumed by any parity check."
+  note "Acceptance: every consumed Plutus, cardano-node, Cardano base cryptography and native library input has a verified repository, full commit ID, path and SHA-256 record."
+  covers "6bb28a35-a575-4a4a-8f41-8004382519c7" digest "sha256-ears-utf8-v1:f7b000446e3d2cbe4d86c33efaa06079f41a4595805ecf5fded26a4dda90f65f"
+end
+
+requirement ClReq008:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger conformance"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-008"
+  x-release.milestone "M1"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "native-test"
+  trace "specs/upstream-conformance-pins/spec.md#requirement-cl-req-008-source-disagreement-blocking"
+  intent "If pinned executable, formal and wire sources disagree, then the conformance tool shall block the affected scope until a recorded ruling names the governing source."
+  note "Acceptance: any detected disagreement among pinned executable, Agda formal and CDDL wire sources blocks the affected scope until a recorded ruling names the governing source."
+  covers "8dbdbb89-83c1-47ee-adb9-1b86b2e5979a" digest "sha256-ears-utf8-v1:179685dc495dd5210be4075c67e779666b68c9119e2063d4d844bb6f63ace54a"
+end
+
+requirement ClReq009:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger release"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-009"
+  x-release.milestone "M4"
+  x-release.regate "M6"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "native-test"
+  x-handoff.manifest "factory-activation-manifest/v1"
+  trace "specs/upstream-conformance-pins/spec.md#requirement-cl-req-009-factory-receipt-blocking"
+  intent "If a consumed factory receipt is missing, stale or mismatched, then the release gate shall block each dependent Cardano claim."
+  note "Acceptance: missing, stale or digest-mismatched CFP-021 factory handoff receipts block every dependent Cardano claim at M4 and M6."
+  covers "07c74402-d69a-4029-9d86-96bc0c646629" digest "sha256-ears-utf8-v1:1c5774ac015d4ac5f9bd6d8e10945dead2b92cfbfcc4143d0d52436430bc921b"
 end
 
 requirement ClReq010:
@@ -273,6 +327,23 @@ requirement ClReq017:
   intent "The conformance runner shall compare acceptance, output bytes and hash preimages against upstream across every supported era and version branch."
   note "Acceptance: each expected row records both results and exact relevant bytes and preimages."
   covers "0abcaf7d-1677-4bd6-a9a0-9720fe82b228" digest "sha256-ears-utf8-v1:8e4912946e0c180582615f3ccfa41f088354287a038846860e3d1f1a47ed81dd"
+end
+
+requirement ClReq018:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger wire codec"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-018"
+  x-release.milestone "M2"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "oracle-replay"
+  trace "specs/cardano-wire-codec/spec.md#requirement-cl-req-018-protocol-valid-decoder-envelope"
+  intent "The codec shall accept every object that is valid under the pinned protocol limits of the claimed scope."
+  note "Acceptance: every valid wire object within pinned protocol limits of the claimed scope decodes without spurious local resource exhaustion."
+  covers "665dab6f-c755-48b3-aaa3-7668efb83a6c" digest "sha256-ears-utf8-v1:75840cb1d0e17c3886f7343a034c9a16bb5030f5ad346eebc0493729e23f880f"
 end
 
 requirement ClReq020:
@@ -443,10 +514,10 @@ requirement ClReq029:
   x-release.milestone "M3"
   x-evidence.ceiling "L0"
   x-evidence.lane "oracle-replay"
-  trace "specs/serial-ledger-rewards/spec.md#requirement-cl-req-029-era-translation-and-block-rules"
-  intent "When crossing an era boundary or applying a block, the ledger shall execute every active translation and block predicate in the pinned rule set."
-  note "Acceptance: the active translations, block limits, rule ordering and post-state match upstream."
-  covers "4c06b7ef-b48b-4b07-a7aa-e97ff7e7449e" digest "sha256-ears-utf8-v1:e06418a0c4483ea4d20888de848e4c152bb0be750108e911eb9d1b536e97df6e"
+  trace "specs/serial-ledger-rewards/spec.md#requirement-cl-req-029-era-boundary-translation"
+  intent "When crossing an era boundary, the ledger shall execute every active era translation in the pinned rule set."
+  note "Acceptance: every active era translation rule executes at the declared boundary and the translated post-state matches upstream."
+  covers "4c06b7ef-b48b-4b07-a7aa-e97ff7e7449e" digest "sha256-ears-utf8-v1:2f0b34b6fb92a346efdfe6b437d37f916c84ca421b5b47c5db68fcf2d4909dd0"
 end
 
 requirement ClReq030:
@@ -589,9 +660,9 @@ requirement ClReq037:
   x-evidence.ceiling "L0"
   x-evidence.lane "oracle-replay"
   trace "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-037-failed-or-stale-worker-verdicts"
-  intent "If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and retain the uncommitted state."
-  note "Acceptance compares discarded verdicts and the retained state to the canonical replay fixture. Model bound for the draft is up to three worker slots, four transactions per block and 20 transitions per trace. The implementation replay covers worker counts 1 through 16 where workers apply. Design constraints require complete worker exit before resource reuse."
-  covers "49144754-09ad-4d38-884d-5e32a0fda553" digest "sha256-ears-utf8-v1:e539f3db24ad95ed1eeb17dc70f6cd522df8e2ff884d2006e0118868d188bde9"
+  intent "If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and leave the canonical pre-state unchanged."
+  note "Acceptance compares discarded verdicts and the unchanged canonical pre-state to the canonical replay fixture. Model bound for the draft is up to three worker slots, four transactions per block and 20 transitions per trace. The implementation replay covers worker counts 1 through 16 where workers apply. Design constraints require owned-endpoint EOF, parent-identity verification and confirmed teardown within a manifest deadline before resource reuse."
+  covers "49144754-09ad-4d38-884d-5e32a0fda553" digest "sha256-ears-utf8-v1:8f0f1ab2e7b308bfe09341ad3a1003141f6ffa124ef3ca9d01f576cf1a3d6f54"
   x-evidence.impl-lane "oracle-replay"
   x-evidence.impl-ceiling "L0"
   x-evidence.model-lane "quint"
@@ -613,6 +684,27 @@ requirement ClReq038:
   intent "The conformance runner shall compare serialized contexts, evaluator outcomes and ExUnits against pinned upstream Plutus for each active language and protocol version."
   note "Acceptance: serialized context, result and exact ExUnits are present and equal for every cell."
   covers "f561d7a0-1cba-4562-bb7a-2fc35fb0252d" digest "sha256-ears-utf8-v1:94f47b6e9d98a950af75f4ed00938d449716f596d6ab2b8d686ab7578e80db01"
+end
+
+requirement ClReq039:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Plutus and Safe Multicore"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-039"
+  x-release.milestone "M4"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "oracle-replay"
+  trace "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-039-serial-recovery-and-cancellation"
+  intent "If a worker verdict is discarded, then the ledger shall preserve the canonical pre-state, obtain that verdict by serial evaluation when the caller still authorizes the work, return a typed cancellation when the caller withdraws the work, and shall not treat a worker fault as a script failure."
+  note "Acceptance: mandatory serial recovery runs only for work the caller still authorizes, withdrawn work returns a typed cancellation, canonical pre-state is preserved for both outcomes, and worker faults stay distinct from phase-2 script failures. Model bound for the draft is up to three worker slots, four transactions per block and 20 transitions per trace; implementation replay covers worker counts 1 through 16."
+  covers "3e6e2d10-b0f4-433e-8a45-4f8e9e42d3be" digest "sha256-ears-utf8-v1:068ec4195ef5ddbf734fb9f3cad15e81ecf619d19a62f14d551b85e60dd2a84e"
+  x-evidence.impl-lane "oracle-replay"
+  x-evidence.impl-ceiling "L0"
+  x-evidence.model-lane "quint"
+  x-evidence.model-ceiling "L1"
 end
 
 requirement ClReq040:
@@ -707,9 +799,9 @@ requirement ClReq044:
   x-evidence.ceiling "L0"
   x-evidence.lane "oracle-replay"
   trace "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-044-praos-vrf-profile"
-  intent "When proving or verifying Praos VRF outputs, Silverfire shall implement the pinned Cardano `ECVRF-ED25519-SHA512-Elligator2` profile."
-  note "Acceptance: proof encoding, verification and derived output agree with the reference and the scoped implementation proof applies. Primitive ceiling belongs to the owning implementation and factory receipts. This row qualifies Cardano integration only."
-  covers "af820fe0-64c0-4c0f-82d7-97ceb87a4244" digest "sha256-ears-utf8-v1:428f435d85c8b44aeef934ddacb7b8fe8ff357f396b060d0149e2c6653e9ed3c"
+  intent "When proving or verifying Praos VRF outputs, Silverfire shall implement the Cardano `ECVRF-ED25519-SHA512-Elligator2` construction version, proof encoding and exact proof length fixed at M1 from the pinned Cardano base implementation and vectors."
+  note "Acceptance: M1 reads the pinned Cardano base implementation and vectors before recording the numeric proof length and standard or batch-compatible profile selection; proof encoding, verification and derived output agree with the reference and the scoped implementation proof applies. Primitive ceiling belongs to the owning implementation and factory receipts. This row qualifies Cardano integration only."
+  covers "af820fe0-64c0-4c0f-82d7-97ceb87a4244" digest "sha256-ears-utf8-v1:203bce6fa3e177992ac286665da4e57e66b55a7cb640e79b4cee9d342c438598"
   x-handoff.operation "Praos.ECVRF"
   x-handoff.receipt "factory-activation-manifest/v1#Praos.ECVRF"
   x-handoff.proof-lane "saw"
@@ -774,9 +866,9 @@ requirement ClReq047:
   x-evidence.ceiling "L0"
   x-evidence.lane "native-test"
   trace "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-047-guarded-native-custody"
-  intent "Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena with `MADV_DONTFORK` and verified zeroization."
-  note "Acceptance: guarding, absence of inherited secret pages and verified zeroization hold within their separate declared checks. Primitive ceiling belongs to the owning implementation and factory receipts. This row qualifies Cardano integration only."
-  covers "9cf2736f-ff26-4342-87a0-f3f3968dd2e7" digest "sha256-ears-utf8-v1:4bc1fcd1935895a530e972ca91e565afc05bf2beb5a5ce4daad16a31157c620e"
+  intent "Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena whose pages no child process inherits and verified zeroization, qualified per advertised target or returning a typed unsupported result."
+  note "Acceptance: Linux targets retain MADV_DONTFORK and wipe verification on the actual execution path; other advertised targets supply equivalent process-inheritance and wipe evidence for their actual path or return a typed unsupported result; administrative backend substitution grants no qualification credit. Primitive ceiling belongs to the owning implementation and factory receipts. This row qualifies Cardano integration only."
+  covers "9cf2736f-ff26-4342-87a0-f3f3968dd2e7" digest "sha256-ears-utf8-v1:b25e4b71d23a814b8011387baa8845772edb964f0ad4756d007d6c4f5b4890e7"
   x-handoff.operation "Custody.GuardedNative"
   x-handoff.receipt "factory-activation-manifest/v1#Custody.GuardedNative"
   x-handoff.binary-lane "binsec_rel"
@@ -876,9 +968,9 @@ requirement ClReq052:
   x-evidence.ceiling "L0"
   x-evidence.lane "oracle-replay"
   trace "specs/differential-node-replay/spec.md#requirement-cl-req-052-contiguous-network-intervals"
-  intent "The replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet."
-  note "Acceptance: each block is contiguous and attributed to its network, configuration and era activation."
-  covers "96349c64-268f-4df2-a3ce-33cbf4917dd3" digest "sha256-ears-utf8-v1:8623104c29a545b589fa551711dc9bc57ed57443df1011c3b7843f0c9b9e22d8"
+  intent "Where an eligible live interval exists for a network and era cell in the nonempty M1 scope, the replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet and record any fixture-only or missing live eligibility at M1."
+  note "Acceptance: each block in an eligible live interval inside the nonempty M1 scope is contiguous and attributed to its network, configuration and era activation, and any fixture-only or missing live eligibility is recorded at M1."
+  covers "96349c64-268f-4df2-a3ce-33cbf4917dd3" digest "sha256-ears-utf8-v1:7fac40ea80b0e2e1d6954ddef98d7f7fe1f536e840dd7217d9966a426dc329df"
 end
 
 requirement ClReq053:
@@ -964,6 +1056,41 @@ requirement ClReq057:
   intent "When a production parity claim is evaluated, the release gate shall require complete coverage of its pinned era, version, network and target matrix."
   note "Acceptance: all required exact cells pass and live network claims have eligible live intervals."
   covers "2db7a165-e7df-4dfe-b9a4-ea003bb001c1" digest "sha256-ears-utf8-v1:c8a3802b6637936a4d343d9ad8d45ad83f08d238d379dd52bc10195b42657c97"
+end
+
+requirement ClReq058:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger replay"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-058"
+  x-release.milestone "M5"
+  x-release.regate "M6"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "native-test"
+  trace "specs/differential-node-replay/spec.md#requirement-cl-req-058-nonempty-m1-parity-matrix"
+  intent "The release gate shall evaluate a nonempty parity matrix pinned at M1 per advertised claim, fail any advertised era, version, network or target that has no admissible cell, require live interval evidence for each advertised live cell, and admit fixture-only Dijkstra evidence only within its separately declared pre-activation scope."
+  note "Acceptance: every advertised claim has a nonempty M1 scope, every advertised era, version, network and target has at least one admissible cell, live cells carry live interval evidence, and fixture-only Dijkstra stays within its separately declared pre-activation scope."
+  covers "ed398b1d-7f99-488a-973a-757956da839d" digest "sha256-ears-utf8-v1:964a90984072aa999d8e5a5efea639243dadbf7f9be8f684479fcee7c43476d1"
+end
+
+requirement ClReq059:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger replay"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-059"
+  x-release.milestone "M5"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "oracle-replay"
+  trace "specs/differential-node-replay/spec.md#requirement-cl-req-059-field-sensitive-state-projection"
+  intent "The replay runner shall define its state projection over the consensus ledger state fields admitted by the pinned upstream serializer, ensure that a change to any field in that scope changes the projected bytes, record each excluded derived, index or cache field with its rationale, and pass field-sensitivity controls before any byte-parity claim."
+  note "Acceptance: every consensus state field admitted by the pinned upstream serializer affects projected bytes under field-perturbation controls, and every excluded derived, index or cache field carries a recorded rationale before any byte-parity claim."
+  covers "f9e1d3ab-756e-4165-9238-e9cce530859b" digest "sha256-ears-utf8-v1:63eed6726c7a565829d26c843f6df3ea7e173ba32fb02d236679422ff24431e5"
 end
 
 requirement ClReq060:
@@ -1109,6 +1236,23 @@ requirement ClReq067:
   intent "When a production release candidate enters review, the release gate shall apply three-family Tier `T3` bounded audit to the pinned candidate."
   note "Acceptance: it verifies independent discovery and reserved arbitration, the three-round cap, and no open hard blocks."
   covers "280789e4-9f9b-4c7e-951f-8ded65241276" digest "sha256-ears-utf8-v1:fe58c9a39dbe2e56256593d7f9234788f0a81100f7e4292a5669cdf8364a48b5"
+end
+
+requirement ClReq068:
+  status blocked "Candidate artifacts and acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Ledger transitions"
+  due unset
+  role gap
+  x-release.requirement "CL-REQ-068"
+  x-release.milestone "M3"
+  x-evidence.ceiling "L0"
+  x-evidence.lane "oracle-replay"
+  trace "specs/serial-ledger-rewards/spec.md#requirement-cl-req-068-block-predicate-application"
+  intent "When applying a block, the ledger shall execute every active block predicate in the pinned rule set."
+  note "Acceptance: active block predicates, block limits, failure precedence and post-state match upstream."
+  covers "e6bbfa6d-8dc7-411a-ad24-774cb32cb185" digest "sha256-ears-utf8-v1:bb089e2324bfe0641eccca1099de40296f03a1b4986cdc255296e5b2bf89bb38"
 end
 
 -- ============================================================================

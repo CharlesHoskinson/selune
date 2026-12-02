@@ -99,3 +99,51 @@ When an upstream pin changes, the conformance tool shall regenerate derived inpu
 - **GIVEN** the same pinned acceptance case and a separately identified test control
 - **WHEN** a generated file was edited by hand or a semantic change was left unreported
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-007: Runtime and crypto source closure
+
+The conformance tool shall pin the Plutus, node, Cardano base cryptography and native library sources consumed by any parity check.
+
+#### Scenario: Qualified case
+
+- **GIVEN** a conformance manifest covering Plutus, `cardano-node`, Cardano base cryptography and every consumed native library
+- **WHEN** the pin verifier checks all inputs consumed by a parity run
+- **THEN** every consumed source has a verified repository, full commit ID, path and SHA-256 record
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** a parity check consumes an unpinned Plutus, node, Cardano base cryptography or native library artifact
+- **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-008: Source disagreement blocking
+
+If pinned executable, formal and wire sources disagree, then the conformance tool shall block the affected scope until a recorded ruling names the governing source.
+
+#### Scenario: Qualified case
+
+- **GIVEN** a detected semantic disagreement among pinned executable, Agda formal and CDDL wire sources
+- **WHEN** the conformance tool evaluates the affected scope without a recorded ruling
+- **THEN** the tool blocks the affected scope until a recorded ruling names the governing source and updates the pin manifest
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** an unresolved disagreement between executable, formal and wire sources is silently overridden to report parity
+- **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-009: Factory receipt blocking
+
+If a consumed factory receipt is missing, stale or mismatched, then the release gate shall block each dependent Cardano claim.
+
+#### Scenario: Qualified case
+
+- **GIVEN** a Cardano release candidate consuming CFP-021 `factory-activation-manifest/v1` receipts by operation ID, profile version and exact digest
+- **WHEN** the release gate validates each consumed factory receipt against the pinned manifest and candidate artifacts
+- **THEN** only claims whose consumed receipts are present, fresh and digest-matched advance
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** a consumed factory receipt is absent, bound to an older artifact or carries a mismatched digest
+- **THEN** the release gate blocks every dependent Cardano claim and withholds release credit

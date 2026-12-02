@@ -148,18 +148,34 @@ When a governance action enters, expires or takes effect, the ledger shall apply
 - **WHEN** an expired proposal is enacted or returns its deposit twice
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-029: Era translation and block rules
+### Requirement CL-REQ-029: Era boundary translation
 
-When crossing an era boundary or applying a block, the ledger shall execute every active translation and block predicate in the pinned rule set.
+When crossing an era boundary, the ledger shall execute every active era translation in the pinned rule set.
 
 #### Scenario: Qualified case
 
-- **GIVEN** Babbage to Conway and Conway to Dijkstra fixtures and a block with ordered transactions
-- **WHEN** the ledger crosses the era or applies the block
-- **THEN** the active translations, block limits, rule ordering and post-state match upstream
+- **GIVEN** Babbage-to-Conway and Conway-to-Dijkstra boundary fixtures with pinned pre-states and protocol parameters
+- **WHEN** the ledger crosses each declared era boundary
+- **THEN** every active era translation rule executes and the translated post-state matches upstream
 
 #### Scenario: Negative control
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
-- **WHEN** a block uses the wrong era parameters at the boundary
+- **WHEN** an active era translation step is skipped or uses the wrong target era parameters at the boundary
+- **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-068: Block predicate application
+
+When applying a block, the ledger shall execute every active block predicate in the pinned rule set.
+
+#### Scenario: Qualified case
+
+- **GIVEN** pinned blocks with ordered transactions, execution limits, header checks and active era parameters
+- **WHEN** the ledger applies each block
+- **THEN** every active block predicate, limit check, failure precedence and post-state matches upstream
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** an active block predicate is omitted, reordered or evaluated under the wrong era parameters
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit

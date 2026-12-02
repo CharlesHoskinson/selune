@@ -38,18 +38,18 @@ When importing a node snapshot, the replay runner shall verify network, genesis,
 
 ### Requirement CL-REQ-052: Contiguous network intervals
 
-The replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet.
+Where an eligible live interval exists for a network and era cell in the nonempty M1 scope, the replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet and record any fixture-only or missing live eligibility at M1.
 
 #### Scenario: Qualified case
 
-- **GIVEN** manifest-led preview, preprod and mainnet inputs with start and end chain points
-- **WHEN** the runner processes the qualified intervals
-- **THEN** each block is contiguous and attributed to its network, configuration and era activation
+- **GIVEN** manifest-led preview, preprod and mainnet inputs with start and end chain points inside the nonempty M1 scope
+- **WHEN** the runner processes the qualified live intervals
+- **THEN** each block is contiguous and attributed to its network, configuration and era activation, and any missing live eligibility or fixture-only scope is recorded at M1
 
 #### Scenario: Negative control
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
-- **WHEN** a block is missing, an interval crosses networks or fixture-only coverage is labeled live
+- **WHEN** a block is missing, an interval crosses networks, an advertised scope is empty, or fixture-only coverage is labeled live
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
 ### Requirement CL-REQ-053: Complete state projection
@@ -137,4 +137,36 @@ When a production parity claim is evaluated, the release gate shall require comp
 - **GIVEN** the digest-pinned M1 inventory and one missing required result or an advertised group with zero cells
 - **WHEN** the release gate evaluates the claimed matrix
 - **THEN** the gate refuses to advertise parity for the incomplete scope
+
+### Requirement CL-REQ-058: Nonempty M1 parity matrix
+
+The release gate shall evaluate a nonempty parity matrix pinned at M1 per advertised claim, fail any advertised era, version, network or target that has no admissible cell, require live interval evidence for each advertised live cell, and admit fixture-only Dijkstra evidence only within its separately declared pre-activation scope.
+
+#### Scenario: Qualified case
+
+- **GIVEN** a nonempty parity matrix pinned at M1 with admissible live interval receipts for every advertised live cell and a separately declared pre-activation scope for fixture-only Dijkstra vectors
+- **WHEN** the release gate evaluates the candidate parity claims
+- **THEN** every advertised era, version, network and target has at least one admissible cell matching its declared live or pre-activation scope
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** an advertised claim has an empty scope, an advertised era, version, network or target has zero admissible cells, or fixture-only Dijkstra evidence is presented for an advertised live cell
+- **THEN** the release gate fails the affected claim and withholds release credit
+
+### Requirement CL-REQ-059: Field-sensitive state projection
+
+The replay runner shall define its state projection over the consensus ledger state fields admitted by the pinned upstream serializer, ensure that a change to any field in that scope changes the projected bytes, record each excluded derived, index or cache field with its rationale, and pass field-sensitivity controls before any byte-parity claim.
+
+#### Scenario: Qualified case
+
+- **GIVEN** the pinned upstream state serialization schema, the recorded exclusion table for derived, index and cache fields, and single-field perturbation fixtures covering every consensus field in scope
+- **WHEN** the replay runner executes field-sensitivity controls and replays accepted blocks
+- **THEN** perturbing any consensus field in scope produces distinct projected bytes and every excluded non-consensus field carries a recorded rationale before byte-parity credit is admitted
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** a consensus state field admitted by the upstream serializer is omitted from projected bytes or an unrecorded field exclusion is present
+- **THEN** the field-sensitivity control fails and byte-parity credit is withheld
 
