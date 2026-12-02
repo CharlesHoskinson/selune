@@ -714,6 +714,15 @@ extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
     const uint64_t d[4],
     const uint64_t k[4],
     const uint64_t z[4]);
+extern SFJ_HIDDEN int32_t sfj_vault_sign_s_checked_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4],
+    const uint64_t expected_r[4],
+    int verify_r_from_k);
 extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
     uint32_t curve_id,
     uint64_t out_x[4],
@@ -865,7 +874,102 @@ static void test_vault_dit_and_fallback(void) {
 #endif
 #endif
 
-    printf("PASS [p256 vault DIT guard & HWCAP_DIT=0 fallback]\n");
+    /* Explicit RFC 6979 Appendix A.2.5 KATs through vault bridge for BOTH curves (A2-02)
+     * plus verify_r_from_k == 0 negative control and A2-14 not_run/zeroing checks. */
+    {
+        static const uint64_t kat_d[4] = {
+            0x7b8a622b120f6721ULL, 0x4e50c3db36e89b12ULL,
+            0x6b5c215767b1d693ULL, 0xc9afa9d845ba7516ULL
+        };
+        static const uint64_t kat_z[4] = {
+            0x62113d8a62add1bfULL, 0x1a831d0268e98915ULL,
+            0xe2ade1d694f41fc7ULL, 0xaf2bdbe1aa9b6ec1ULL
+        };
+        static const uint64_t kat_k[4] = {
+            0x4d6129493d8aad60ULL, 0x3b17aa873382b0f2ULL,
+            0x086538398355dd4cULL, 0xa6e3c57dd01abe90ULL
+        };
+        static const uint64_t kat_k1_r[4] = {
+            0x6d970889fcd7a6c8ULL, 0x783b870845fb8aadULL,
+            0x503a26ce83cc165cULL, 0x432310e32cb80eb6ULL
+        };
+        static const uint64_t kat_k1_s[4] = {
+            0x056ce89b02bfab69ULL, 0xa6e05074d85863d4ULL,
+            0x74a6305d93ed071cULL, 0x530128b6b81c5488ULL
+        };
+        static const uint64_t kat_p256_r[4] = {
+            0xc34d0ea84eaf3716ULL, 0x9d2c877b56aaf991ULL,
+            0x1140dd9cd45e81d6ULL, 0xefd48b2aacb6a8fdULL
+        };
+        static const uint64_t kat_p256_s[4] = {
+            0x4dc4ab2f843acda8ULL, 0xf3e900dbb9aff406ULL,
+            0xd436c7a1b6e29f65ULL, 0xf7cb1c942d657c41ULL
+        };
+
+        uint64_t pr[4], ps[4], kr[4], ks[4], swr[4], sws[4];
+        check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z) == SFJ_OK,
+                   "RFC 6979 A.2.5 P-256 KAT through vault bridge");
+        check_cond(memcmp(pr, kat_p256_r, 32U) == 0 && memcmp(ps, kat_p256_s, 32U) == 0,
+                   "RFC 6979 A.2.5 P-256 KAT exact (r, s) match");
+        check_cond(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, kr, ks, kat_d, kat_k, kat_z) == SFJ_OK,
+                   "RFC 6979 secp256k1 KAT through vault bridge");
+        check_cond(memcmp(kr, kat_k1_r, 32U) == 0 && memcmp(ks, kat_k1_s, 32U) == 0,
+                   "RFC 6979 secp256k1 KAT exact (r, s) match");
+
+        /* Guard against (d,k,z) vs (k,d,z) swap on P-256 */
+        check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, swr, sws, kat_k, kat_d, kat_z) == SFJ_OK,
+                   "P-256 swapped (k,d) call executes");
+        check_cond(memcmp(swr, kat_p256_r, 32U) != 0 && memcmp(sws, kat_p256_s, 32U) != 0,
+                   "P-256 KAT rejects (d,k) swap");
+
+        /* A2-02 negative control: verify_r_from_k == 0 rejects with zeroed outputs & not_run */
+        for (int i = 0; i < 4; ++i) {
+            pr[i] = 0xfeedface55555555ULL ^ (uint64_t)i;
+            ps[i] = 0xdeadbeef66666666ULL ^ (uint64_t)i;
+        }
+        check_cond(sfj_vault_sign_s_checked_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z, kat_p256_r, 0) == SFJ_ERROR,
+                   "A2-02 verify_r_from_k==0 returns SFJ_ERROR");
+        check_cond((pr[0] | pr[1] | pr[2] | pr[3] | ps[0] | ps[1] | ps[2] | ps[3]) == 0ULL,
+                   "A2-02 verify_r_from_k==0 zeroes outputs");
+        check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN,
+                   "A2-02 verify_r_from_k==0 stores SFJ_DIT_NOT_RUN");
+
+        /* A2-02 mismatched expected_r rejects with zeroed outputs; matched succeeds */
+        uint64_t bad_r[4] = { kat_p256_r[0] ^ 1ULL, kat_p256_r[1], kat_p256_r[2], kat_p256_r[3] };
+        check_cond(sfj_vault_sign_s_checked_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z, bad_r, 1) == SFJ_ERROR,
+                   "A2-02 mismatched expected_r returns SFJ_ERROR");
+        check_cond((pr[0] | pr[1] | pr[2] | pr[3] | ps[0] | ps[1] | ps[2] | ps[3]) == 0ULL,
+                   "A2-02 mismatched expected_r zeroes outputs");
+        check_cond(sfj_vault_sign_s_checked_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z, kat_p256_r, 1) == SFJ_OK,
+                   "A2-02 verify_r_from_k==1 exact expected_r succeeds");
+        check_cond(memcmp(pr, kat_p256_r, 32U) == 0 && memcmp(ps, kat_p256_s, 32U) == 0,
+                   "A2-02 checked sign exact KAT match");
+
+        /* A2-14 early curve-error return stores not_run and zeroes outputs */
+        for (int i = 0; i < 4; ++i) {
+            pr[i] = 0xaaaa555511112222ULL;
+            ps[i] = 0xbbbb666633334444ULL;
+        }
+        check_cond(sfj_vault_sign_core_ct(99U, pr, ps, kat_d, kat_k, kat_z) == SFJ_ERROR,
+                   "A2-14 invalid curve_id sign returns SFJ_ERROR");
+        check_cond((pr[0] | pr[1] | pr[2] | pr[3] | ps[0] | ps[1] | ps[2] | ps[3]) == 0ULL,
+                   "A2-14 invalid curve_id sign zeroes outputs");
+        check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN &&
+                   strcmp(sfj_dit_posture_name(sfj_vault_last_dit_posture()), "not_run") == 0,
+                   "A2-14 invalid curve_id sign sets not_run posture");
+        for (int i = 0; i < 4; ++i) {
+            pr[i] = 0xcccc777711112222ULL;
+            ps[i] = 0xdddd888833334444ULL;
+        }
+        check_cond(sfj_vault_scalar_mul_base_ct(99U, pr, ps, kat_k) == SFJ_ERROR,
+                   "A2-14 invalid curve_id scalar_mul returns SFJ_ERROR");
+        check_cond((pr[0] | pr[1] | pr[2] | pr[3] | ps[0] | ps[1] | ps[2] | ps[3]) == 0ULL,
+                   "A2-14 invalid curve_id scalar_mul zeroes outputs");
+        check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN,
+                   "A2-14 invalid curve_id scalar_mul sets not_run posture");
+    }
+
+    printf("PASS [p256 vault DIT guard, RFC 6979 KATs (p256+k1), A2-02/A2-14 & HWCAP_DIT=0 fallback]\n");
 }
 
 int main(void) {

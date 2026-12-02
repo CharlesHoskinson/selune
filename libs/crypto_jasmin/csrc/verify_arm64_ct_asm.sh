@@ -577,57 +577,104 @@ EOF
     echo "PASS [3-lane ARM64 CT negative control] secret if (k[0] & 1) rejected (exit 1 on C, GCC .s, Clang .s, Clang .ll)"
 }
 
-# Parse ARM64 assembly (.s) OR objdump -d output and enforce single-outer
-# PSTATE.DIT ownership invariants (V032-H-022):
-#   - dispatch primitives emit real MRS/MSR DIT (s3_3_c4_c2_5 / dit), ISB, and bit-24 readback
-#   - outer vault bridge frames enter DIT once, read back bit 24 before & after,
-#     call *_in_dit helpers, never call nested DIT-wrapped outer point kernels,
-#     and restore prior DIT state via sfj_arm_dit_leave
-#   - inner *_in_dit leaf helpers contain 0 DIT calls, 0 DIT MSRs, and 0 ISBs
-#   - standalone public leaf wrappers retain 1 enter + 1 leave around *_in_dit
+# Pathwise CFG Verifier for ARM64 Single-Outer PSTATE.DIT Ownership (V032-H-022 / R1-19)
+#
+# Parses ARM64 assembly (.s from GCC/Clang) OR final linked ELF disassembly (`objdump -d`)
+# into per-function control-flow graphs (stitching compiler `.part`/`.cold` splits) and
+# runs finite-state fixed-point reachability proving:
+#   (a) DIT enter + live MRS bit-24 readback (`sfj_arm_dit_is_active`) strictly dominate
+#       every `*_in_dit` secret kernel call on EVERY reachable entry path;
+#   (b) `sfj_arm_dit_leave` executes on EVERY reachable exit after DIT guard acquisition
+#       (including `!dit_before` and `!dit_after` error exits, `SFJ_RETRY`, and `SFJ_OK`),
+#       and post-secret bit-24 readback executes before leaving after secret work;
+#   (c) `total_isb_per_sign` is computed DYNAMICALLY from the CFG traversal of linked
+#       `sfj_arm_dit_enter`, `sfj_arm_dit_leave`, `sfj_vault_sign_core_ct`, and `*_in_dit`
+#       leaves (never hardcoded text);
+#   (d) Inner `*_in_dit` helpers contain 0 reachable DIT calls, 0 DIT MSRs, and 0 ISBs,
+#       while standalone `*_ct_arm` wrappers guard their `*_in_dit` target on every path.
 audit_dit_stream() {
     local label="$1"
     awk -v label="$label" '
+    function trim(s) {
+        sub(/^[[:space:]]+/, "", s)
+        sub(/[[:space:]]+$/, "", s)
+        return s
+    }
+    function norm_hex(h) {
+        h = tolower(h)
+        sub(/^0x/, "", h)
+        sub(/^0+/, "", h)
+        return (h == "" ? "0" : h)
+    }
     function base_fn(name,    b) {
         b = name
+        sub(/@.*$/, "", b)
+        sub(/\+.*$/, "", b)
         sub(/\.(part|cold|isra|constprop)\..*$/, "", b)
         sub(/\.(cold)$/, "", b)
         return b
     }
-    function record_insn(fn, insn,    low, tok, n, tgt) {
-        if (fn == "") return
-        seen_fn[fn] = 1
-        low = tolower(insn)
-        if (low ~ /^[[:space:]]*mrs[[:space:]]+[^,]+,[[:space:]]*(s3_3_c4_c2_5|dit)([[:space:]]|$)/) {
-            dit_mrs[fn]++
+    function is_cond_branch_op(op) {
+        return (op ~ /^b\.(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al|nv)$/ ||
+                op ~ /^b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)$/ ||
+                op ~ /^bc\.[a-z]+$/ ||
+                op == "cbz" || op == "cbnz" || op == "tbz" || op == "tbnz")
+    }
+    function flush_pending_labels(idx,    p) {
+        for (p = 1; p <= pending_n; p++) {
+            lbl_to_idx[cur_file SUBSEP pending_lbl[p]] = idx
         }
-        if (low ~ /^[[:space:]]*msr[[:space:]]+(s3_3_c4_c2_5|dit)[[:space:]]*,/) {
-            dit_msr[fn]++
+        pending_n = 0
+    }
+    function add_insn(is_obj, hex_addr, raw_insn,    low, k) {
+        if (cur_sym == "") return
+        total_insns++
+        k = total_insns
+        insn_sym[k] = cur_sym
+        insn_base[k] = cur_base
+        insn_file[k] = cur_file
+        insn_obj[k] = is_obj
+        insn_addr[k] = hex_addr
+        insn_raw[k] = trim(raw_insn)
+        if (!(cur_sym in sym_first_idx)) {
+            sym_first_idx[cur_sym] = k
         }
-        if (low ~ /^[[:space:]]*isb([[:space:]]|$)/) {
-            isb_cnt[fn]++
+        sym_last_idx[cur_sym] = k
+        if (is_obj && hex_addr != "") {
+            addr_to_idx[hex_addr] = k
+        }
+        flush_pending_labels(k)
+
+        low = tolower(insn_raw[k])
+        if (low ~ /^mrs[[:space:]]+[^,]+,[[:space:]]*(s3_3_c4_c2_5|dit)([[:space:]]|$)/) {
+            is_mrs_dit[k] = 1
+            dit_mrs[cur_base]++
+        }
+        if (low ~ /^msr[[:space:]]+(s3_3_c4_c2_5|dit)[[:space:]]*,/) {
+            is_msr_dit[k] = 1
+            dit_msr[cur_base]++
+        }
+        if (low ~ /^isb([[:space:]]|$)/) {
+            is_isb[k] = 1
+            isb_cnt[cur_base]++
         }
         if (low ~ /#(24|0x18)\b|ubfx[[:space:]].*,[[:space:]]*#?(24|0x18)[[:space:]]*,|lsr[[:space:]].*,[[:space:]]*#?(24|0x18)\b|tb[n]?z[[:space:]].*,[[:space:]]*#?(24|0x18)[[:space:]]*,|tst[[:space:]].*#?(0x1000000|16777216)\b/) {
-            bit24_chk[fn]++
+            bit24_chk[cur_base]++
         }
-        # Match call/tail-call in .s (`bl sym` / `b sym`) or objdump (`bl addr <sym>` / `b addr <sym>`)
-        if (insn ~ /^[[:space:]]*(bl|b)[[:space:]]+/) {
-            tgt = ""
-            if (insn ~ /<[^>]+>/) {
-                tgt = insn
-                sub(/^.*</, "", tgt)
-                sub(/>.*$/, "", tgt)
-                sub(/\+.*$/, "", tgt)
-                sub(/@.*$/, "", tgt)
-            } else {
-                n = split(insn, tok, /[[:space:]]+/)
-                tgt = tok[2]
-                sub(/@.*$/, "", tgt)
-            }
-            if (tgt != "" && tgt !~ /^\./) {
-                call_cnt[fn SUBSEP tgt]++
-            }
-        }
+    }
+    BEGIN {
+        cur_file = 1
+        cur_sym = ""
+        cur_base = ""
+        total_insns = 0
+        pending_n = 0
+    }
+    /^#__SFJ_FILE_BOUNDARY__[[:space:]]+/ {
+        cur_file++
+        cur_sym = ""
+        cur_base = ""
+        pending_n = 0
+        next
     }
     {
         line = $0
@@ -636,50 +683,619 @@ audit_dit_stream() {
             fn = line
             sub(/^.*</, "", fn)
             sub(/>:.*$/, "", fn)
-            cur_fn = base_fn(fn)
-            seen_fn[cur_fn] = 1
+            cur_sym = fn
+            cur_base = base_fn(fn)
+            seen_base[cur_base] = 1
+            seen_sym[cur_sym] = 1
+            pending_n = 0
             next
         }
         # Objdump instruction line: `  1234:  d5033fdf   isb`
         if (line ~ /^[[:space:]]*[0-9a-fA-F]+:[[:space:]]+[0-9a-fA-F]+[[:space:]]+/) {
+            addr = line
+            sub(/^[[:space:]]*/, "", addr)
+            sub(/:.*$/, "", addr)
             insn = line
             sub(/^[[:space:]]*[0-9a-fA-F]+:[[:space:]]+[0-9a-fA-F]+[[:space:]]+/, "", insn)
             sub(/\/\/.*$/, "", insn)
-            record_insn(cur_fn, insn)
+            add_insn(1, norm_hex(addr), insn)
             next
         }
-        # Assembly function label: `sfj_foo:` (non-local label)
+        # Skip preprocessor/inline-asm comments like #APP / #NO_APP
+        if (line ~ /^[[:space:]]*(#|\/\/)/) next
+
+        # Assembly non-local function label: `sfj_foo:`
         if (line ~ /^[A-Za-z_][A-Za-z0-9_.$]*:/) {
             fn = line
             sub(/:.*$/, "", fn)
-            cur_fn = base_fn(fn)
-            seen_fn[cur_fn] = 1
+            cur_sym = fn
+            cur_base = base_fn(fn)
+            seen_base[cur_base] = 1
+            seen_sym[cur_sym] = 1
+            pending_n = 0
+            next
+        }
+        # Assembly local label: `.L29:` or `.LBB0_1:`
+        if (cur_sym != "" && line ~ /^\.[A-Za-z0-9_.$]+:/) {
+            lbl = line
+            sub(/:.*$/, "", lbl)
+            pending_n++
+            pending_lbl[pending_n] = lbl
             next
         }
         # Assembly instruction line
-        if (cur_fn != "" && line ~ /^[[:space:]]+[A-Za-z]/) {
+        if (cur_sym != "" && line ~ /^[[:space:]]+[A-Za-z]/) {
             insn = line
             sub(/\/\/.*$/, "", insn)
-            sub(/^[[:space:]]+/, "", insn)
-            if (insn !~ /^\./) {
-                record_insn(cur_fn, insn)
+            insn = trim(insn)
+            if (insn != "" && insn !~ /^\./) {
+                add_insn(0, "", insn)
             }
         }
     }
+
+    function build_cfg(    k, raw, op, rest, n, tok, tgt_sym, tgt_has_off, tgt_hex, tgt_lbl, tbase, idx) {
+        for (k = 1; k <= total_insns; k++) {
+            fall[k] = (k < total_insns && insn_sym[k + 1] == insn_sym[k]) ? (k + 1) : 0
+            raw = insn_raw[k]
+            n = split(raw, tok, /[[:space:]]+/)
+            op = tolower(tok[1])
+            rest = raw
+            sub(/^[^[:space:]]+[[:space:]]*/, "", rest)
+
+            kind[k] = "SEQ"
+            jmp_tgt[k] = 0
+            call_tgt[k] = ""
+
+            if (op == "ret" || op == "retaa" || op == "retab") {
+                kind[k] = "RET"
+                continue
+            }
+            if (op == "brk" || op == "udf" || op == "hlt") {
+                kind[k] = "ABORT"
+                continue
+            }
+            if (op == "br" || op == "braa" || op == "brab" || op == "braaz" || op == "brabz") {
+                kind[k] = "INDIRECT_BR"
+                continue
+            }
+            if (op == "blr" || op == "blraa" || op == "blrab" || op == "blraaz" || op == "blrabz") {
+                kind[k] = "INDIRECT_CALL"
+                continue
+            }
+            if (op == "bl") {
+                tgt_sym = ""
+                if (rest ~ /<[^>]+>/) {
+                    tgt_sym = rest
+                    sub(/^.*</, "", tgt_sym)
+                    sub(/>.*$/, "", tgt_sym)
+                } else {
+                    tgt_sym = tok[2]
+                }
+                tgt_sym = base_fn(tgt_sym)
+                if (tgt_sym == "__stack_chk_fail" || tgt_sym == "abort") {
+                    kind[k] = "ABORT"
+                } else {
+                    kind[k] = "CALL"
+                    call_tgt[k] = tgt_sym
+                }
+                continue
+            }
+            if (op == "b") {
+                if (insn_obj[k]) {
+                    tgt_sym = ""
+                    tgt_has_off = 0
+                    if (rest ~ /<[^>]+>/) {
+                        tgt_sym = rest
+                        sub(/^.*</, "", tgt_sym)
+                        sub(/>.*$/, "", tgt_sym)
+                        if (tgt_sym ~ /\+/) tgt_has_off = 1
+                    }
+                    tgt_hex = rest
+                    sub(/[[:space:]].*$/, "", tgt_hex)
+                    tgt_hex = norm_hex(tgt_hex)
+                    tbase = base_fn(tgt_sym)
+                    if (tgt_sym != "" && !tgt_has_off && tbase != insn_base[k]) {
+                        if (tbase == "__stack_chk_fail" || tbase == "abort") {
+                            kind[k] = "ABORT"
+                        } else {
+                            kind[k] = "TAILCALL"
+                            call_tgt[k] = tbase
+                        }
+                    } else if (tgt_hex in addr_to_idx) {
+                        kind[k] = "JMP"
+                        jmp_tgt[k] = addr_to_idx[tgt_hex]
+                    } else if (tgt_sym != "" && (tgt_sym in sym_first_idx)) {
+                        kind[k] = "JMP"
+                        jmp_tgt[k] = sym_first_idx[tgt_sym]
+                    } else {
+                        kind[k] = "UNRESOLVED"
+                    }
+                } else {
+                    tgt_lbl = tok[2]
+                    if (tgt_lbl ~ /^\./) {
+                        idx = lbl_to_idx[insn_file[k] SUBSEP tgt_lbl] + 0
+                        if (idx > 0) {
+                            kind[k] = "JMP"
+                            jmp_tgt[k] = idx
+                        } else {
+                            kind[k] = "UNRESOLVED"
+                        }
+                    } else {
+                        tbase = base_fn(tgt_lbl)
+                        if (tbase == insn_base[k] && (tgt_lbl in sym_first_idx)) {
+                            kind[k] = "JMP"
+                            jmp_tgt[k] = sym_first_idx[tgt_lbl]
+                        } else if (tbase == "__stack_chk_fail" || tbase == "abort") {
+                            kind[k] = "ABORT"
+                        } else {
+                            kind[k] = "TAILCALL"
+                            call_tgt[k] = tbase
+                        }
+                    }
+                }
+                continue
+            }
+            if (is_cond_branch_op(op)) {
+                kind[k] = "CBR"
+                if (insn_obj[k]) {
+                    # Last operand before `<...>` is the target hex address
+                    tmp = rest
+                    sub(/<.*$/, "", tmp)
+                    tmp = trim(tmp)
+                    m = split(tmp, btok, /[[:space:],]+/)
+                    tgt_hex = norm_hex(btok[m])
+                    if (tgt_hex in addr_to_idx) {
+                        jmp_tgt[k] = addr_to_idx[tgt_hex]
+                    } else {
+                        kind[k] = "UNRESOLVED"
+                    }
+                } else {
+                    m = split(rest, btok, /[[:space:],]+/)
+                    tgt_lbl = btok[m]
+                    if (tgt_lbl ~ /^\./) {
+                        idx = lbl_to_idx[insn_file[k] SUBSEP tgt_lbl] + 0
+                        if (idx > 0) jmp_tgt[k] = idx
+                        else kind[k] = "UNRESOLVED"
+                    } else if (tgt_lbl in sym_first_idx) {
+                        jmp_tgt[k] = sym_first_idx[tgt_lbl]
+                    } else {
+                        kind[k] = "UNRESOLVED"
+                    }
+                }
+                continue
+            }
+        }
+    }
+
     function req_fn(fn) {
-        if (!(fn in seen_fn)) {
+        if (!(fn in sym_first_idx)) {
             printf("FAIL [arm64-dit:%s] missing required function %s\n", label, fn) > "/dev/stderr"
             err++
             return 0
         }
         return 1
     }
-    function c(fn, tgt) {
-        return ( (fn SUBSEP tgt) in call_cnt ) ? call_cnt[fn SUBSEP tgt] : 0
+
+    # Pathwise CFG analysis of sfj_arm_dit_enter:
+    # proves MRS/MSR/ISB ordering, trailing ISB after every MSR DIT, and dynamically
+    # computes enter_isb_min (normal acquired path ISB count) from actual instructions.
+    function verify_dit_enter(    entry, head, tail, q, vis, st, parts, idx, smrs, smsr, sisb, srb, icnt,
+                                  nsmrs, nsmsr, nsisb, nsrb, nicnt, nxt, succs, sn, s, key) {
+        enter_isb_min = 999
+        enter_isb_max = 0
+        enter_ok_paths = 0
+        entry = sym_first_idx["sfj_arm_dit_enter"]
+        delete q; delete vis
+        head = 1; tail = 1
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0
+        q[1] = st; vis[st] = 1
+        while (head <= tail) {
+            st = q[head++]
+            split(st, parts, SUBSEP)
+            idx = parts[1] + 0; smrs = parts[2] + 0; smsr = parts[3] + 0
+            sisb = parts[4] + 0; srb = parts[5] + 0; icnt = parts[6] + 0
+
+            nsmrs = smrs; nsmsr = smsr; nsisb = sisb; nsrb = srb; nicnt = icnt
+            if (is_mrs_dit[idx]) {
+                if (nsmsr && nsisb) nsrb = 1
+                nsmrs = 1
+            }
+            if (is_msr_dit[idx]) {
+                nsmsr = 1
+                nsisb = 0
+            }
+            if (is_isb[idx]) {
+                if (nsmsr) nsisb = 1
+                if (nicnt < 8) nicnt++
+            }
+            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
+                if (call_tgt[idx] == "sfj_arm_dit_is_active" && nsmsr && nsisb) {
+                    nsrb = 1
+                }
+            }
+            if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter has unanalyzable CFG edge at %s (%s)\n",
+                       label, insn_addr[idx], insn_raw[idx]) > "/dev/stderr"
+                err++
+                continue
+            }
+            if (kind[idx] == "ABORT") continue
+            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                if (nsmsr && !nsisb) {
+                    printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter exits without ISB after MSR DIT\n", label) > "/dev/stderr"
+                    err++
+                }
+                if (nsmrs && nsmsr && nsisb && nsrb) {
+                    enter_ok_paths++
+                    if (nicnt < enter_isb_min) enter_isb_min = nicnt
+                    if (nicnt > enter_isb_max) enter_isb_max = nicnt
+                }
+                continue
+            }
+            sn = 0
+            if (kind[idx] == "JMP") {
+                succs[++sn] = jmp_tgt[idx]
+            } else if (kind[idx] == "CBR") {
+                succs[++sn] = jmp_tgt[idx]
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            } else {
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            }
+            for (s = 1; s <= sn; s++) {
+                nxt = succs[s]
+                key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP nsrb SUBSEP nicnt
+                if (!(key in vis)) {
+                    vis[key] = 1
+                    q[++tail] = key
+                }
+            }
+        }
+        if (enter_ok_paths < 1 || enter_isb_min >= 999 || enter_isb_min < 1) {
+            printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter lacks valid MRS->MSR->ISB->readback acquire path (ok_paths=%d min_isb=%d)\n",
+                   label, enter_ok_paths, enter_isb_min) > "/dev/stderr"
+            err++
+            enter_isb_min = 0
+        }
     }
+
+    # Pathwise CFG analysis of sfj_arm_dit_leave:
+    # proves trailing ISB after every MSR DIT and dynamically computes leave_isb_min.
+    function verify_dit_leave(    entry, head, tail, q, vis, st, parts, idx, smsr, sisb, icnt,
+                                  nsmsr, nsisb, nicnt, nxt, succs, sn, s, key) {
+        leave_isb_min = 999
+        leave_isb_max = 0
+        leave_ok_paths = 0
+        entry = sym_first_idx["sfj_arm_dit_leave"]
+        delete q; delete vis
+        head = 1; tail = 1
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0
+        q[1] = st; vis[st] = 1
+        while (head <= tail) {
+            st = q[head++]
+            split(st, parts, SUBSEP)
+            idx = parts[1] + 0; smsr = parts[2] + 0; sisb = parts[3] + 0; icnt = parts[4] + 0
+            nsmsr = smsr; nsisb = sisb; nicnt = icnt
+            if (is_msr_dit[idx]) { nsmsr = 1; nsisb = 0 }
+            if (is_isb[idx]) { if (nsmsr) nsisb = 1; if (nicnt < 8) nicnt++ }
+            if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave has unanalyzable CFG edge (%s)\n", label, insn_raw[idx]) > "/dev/stderr"
+                err++
+                continue
+            }
+            if (kind[idx] == "ABORT") continue
+            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                if (nsmsr && !nsisb) {
+                    printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave exits without ISB after MSR DIT\n", label) > "/dev/stderr"
+                    err++
+                }
+                if (nsmsr && nsisb) {
+                    leave_ok_paths++
+                    if (nicnt < leave_isb_min) leave_isb_min = nicnt
+                    if (nicnt > leave_isb_max) leave_isb_max = nicnt
+                }
+                continue
+            }
+            sn = 0
+            if (kind[idx] == "JMP") {
+                succs[++sn] = jmp_tgt[idx]
+            } else if (kind[idx] == "CBR") {
+                succs[++sn] = jmp_tgt[idx]
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            } else {
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            }
+            for (s = 1; s <= sn; s++) {
+                nxt = succs[s]
+                key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
+                if (!(key in vis)) {
+                    vis[key] = 1
+                    q[++tail] = key
+                }
+            }
+        }
+        if (leave_ok_paths < 1 || leave_isb_min >= 999 || leave_isb_min < 1) {
+            printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave lacks valid MSR->ISB restore path\n", label) > "/dev/stderr"
+            err++
+            leave_isb_min = 0
+        }
+    }
+
+    # Pathwise reachability check on inner *_in_dit helpers: 0 DIT calls, 0 MSR DIT, 0 ISBs.
+    function verify_in_dit_leaf(fn,    entry, head, tail, q, vis, idx, succs, sn, s, nxt,
+                                enters, leaves, msrs, isbs) {
+        entry = sym_first_idx[fn]
+        delete q; delete vis
+        head = 1; tail = 1
+        q[1] = entry; vis[entry] = 1
+        enters = 0; leaves = 0; msrs = 0; isbs = 0
+        while (head <= tail) {
+            idx = q[head++]
+            if (is_msr_dit[idx]) msrs++
+            if (is_isb[idx]) isbs++
+            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
+                if (call_tgt[idx] == "sfj_arm_dit_enter") enters++
+                if (call_tgt[idx] == "sfj_arm_dit_leave") leaves++
+            }
+            if (kind[idx] == "ABORT" || kind[idx] == "RET" || kind[idx] == "TAILCALL") continue
+            sn = 0
+            if (kind[idx] == "JMP") {
+                succs[++sn] = jmp_tgt[idx]
+            } else if (kind[idx] == "CBR") {
+                succs[++sn] = jmp_tgt[idx]
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            } else {
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            }
+            for (s = 1; s <= sn; s++) {
+                nxt = succs[s]
+                if (nxt > 0 && !(nxt in vis)) {
+                    vis[nxt] = 1
+                    q[++tail] = nxt
+                }
+            }
+        }
+        in_dit_isb[fn] = isbs + enters * enter_isb_min + leaves * leave_isb_min
+        if (enters != 0 || leaves != 0 || msrs != 0 || isbs != 0) {
+            printf("FAIL [arm64-dit:%s] nested DIT transition inside %s (enter=%d leave=%d msr=%d isb=%d)\n",
+                   label, fn, enters, leaves, msrs, isbs) > "/dev/stderr"
+            err++
+        }
+    }
+
+    # Full Pathwise CFG Verification of Outer Vault Bridge Entrypoint:
+    # Proves:
+    #   (a) DIT enter + bit-24 readback strictly dominate every secret *_in_dit call on ALL paths
+    #   (b) sfj_arm_dit_leave executes on EVERY acquired-guard exit (including every error exit!)
+    #   (c) post-secret bit-24 readback executes before sfj_arm_dit_leave on every secret path
+    #   (d) dynamic ISB count per signing path is computed strictly from actual CFG disassembly
+    function verify_outer_bridge_cfg(fn, k1_in_dit, p256_in_dit, k1_outer, p256_outer,
+                                     entry, head, tail, q, vis, st, parts, idx,
+                                     g, rbb, sec, rba, pisb,
+                                     ng, nrbb, nsec, nrba, npisb, tgt,
+                                     succs, sn, s, nxt, key,
+                                     seen_k1, seen_p256, secret_exits, early_restore_exits,
+                                     min_isb, max_isb, leaked_reported, dom_reported, post_rb_reported) {
+        entry = sym_first_idx[fn]
+        delete q; delete vis
+        head = 1; tail = 1
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0
+        q[1] = st; vis[st] = 1
+        seen_k1 = 0; seen_p256 = 0
+        secret_exits = 0; early_restore_exits = 0
+        min_isb = 999; max_isb = 0
+        leaked_reported = 0; dom_reported = 0; post_rb_reported = 0
+
+        while (head <= tail) {
+            st = q[head++]
+            split(st, parts, SUBSEP)
+            idx = parts[1] + 0; g = parts[2] + 0; rbb = parts[3] + 0
+            sec = parts[4] + 0; rba = parts[5] + 0; pisb = parts[6] + 0
+
+            ng = g; nrbb = rbb; nsec = sec; nrba = rba; npisb = pisb
+            if (is_isb[idx] && npisb < 16) npisb++
+
+            if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
+                printf("FAIL [arm64-dit:%s] %s has unanalyzable CFG edge at %s (%s)\n",
+                       label, fn, insn_sym[idx], insn_raw[idx]) > "/dev/stderr"
+                err++
+                continue
+            }
+            if (kind[idx] == "ABORT") continue
+
+            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
+                tgt = call_tgt[idx]
+                if (tgt == "sfj_arm_dit_enter") {
+                    if (ng != 0) {
+                        printf("FAIL [arm64-dit:%s] %s re-enters DIT on path where guard=%d\n", label, fn, ng) > "/dev/stderr"
+                        err++
+                    }
+                    ng = 1; nrbb = 0; nsec = 0; nrba = 0
+                    npisb += enter_isb_min
+                    if (npisb > 16) npisb = 16
+                } else if (tgt == "sfj_arm_dit_is_active") {
+                    if (ng == 1 && nsec == 0) nrbb = 1
+                    else if (ng == 1 && nsec == 1) nrba = 1
+                } else if (tgt == k1_in_dit || tgt == p256_in_dit) {
+                    if (ng != 1 || nrbb != 1) {
+                        if (!dom_reported) {
+                            printf("FAIL [arm64-dit:%s] %s reaches secret kernel %s without dominating DIT enter+readback (guard=%d rb_before=%d)\n",
+                                   label, fn, tgt, ng, nrbb) > "/dev/stderr"
+                            dom_reported = 1
+                        }
+                        err++
+                    }
+                    if (tgt == k1_in_dit) seen_k1 = 1
+                    if (tgt == p256_in_dit) seen_p256 = 1
+                    nsec = 1; nrba = 0
+                    npisb += (tgt in in_dit_isb ? in_dit_isb[tgt] : 0)
+                    if (npisb > 16) npisb = 16
+                } else if (tgt == k1_outer || tgt == p256_outer) {
+                    printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped kernel %s on reachable path\n",
+                           label, fn, tgt) > "/dev/stderr"
+                    err++
+                    nsec = 1
+                    npisb += enter_isb_min + leave_isb_min
+                    if (npisb > 16) npisb = 16
+                } else if (tgt == "sfj_arm_dit_leave") {
+                    if (ng != 1) {
+                        printf("FAIL [arm64-dit:%s] %s calls sfj_arm_dit_leave without active acquired DIT guard (guard=%d)\n",
+                               label, fn, ng) > "/dev/stderr"
+                        err++
+                    }
+                    if (nsec == 1 && nrba != 1) {
+                        if (!post_rb_reported) {
+                            printf("FAIL [arm64-dit:%s] %s leaves DIT after secret call without post-secret bit-24 readback\n",
+                                   label, fn) > "/dev/stderr"
+                            post_rb_reported = 1
+                        }
+                        err++
+                    }
+                    ng = 2
+                    npisb += leave_isb_min
+                    if (npisb > 16) npisb = 16
+                }
+            }
+
+            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                if (ng == 1) {
+                    if (!leaked_reported) {
+                        printf("FAIL [arm64-dit:%s] %s exits at %s (%s) with acquired DIT guard NOT restored by sfj_arm_dit_leave (secret_done=%d)\n",
+                               label, fn, insn_sym[idx], insn_raw[idx], nsec) > "/dev/stderr"
+                        leaked_reported = 1
+                    }
+                    err++
+                } else if (ng == 2 && nsec == 1) {
+                    secret_exits++
+                    if (npisb < min_isb) min_isb = npisb
+                    if (npisb > max_isb) max_isb = npisb
+                } else if (ng == 2 && nsec == 0) {
+                    early_restore_exits++
+                }
+                continue
+            }
+
+            sn = 0
+            if (kind[idx] == "JMP") {
+                succs[++sn] = jmp_tgt[idx]
+            } else if (kind[idx] == "CBR") {
+                succs[++sn] = jmp_tgt[idx]
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            } else {
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            }
+            for (s = 1; s <= sn; s++) {
+                nxt = succs[s]
+                key = nxt SUBSEP ng SUBSEP nrbb SUBSEP nsec SUBSEP nrba SUBSEP npisb
+                if (!(key in vis)) {
+                    vis[key] = 1
+                    q[++tail] = key
+                }
+            }
+        }
+
+        if (!seen_k1 || !seen_p256) {
+            printf("FAIL [arm64-dit:%s] %s CFG missing reachable *_in_dit secret call (k1=%d p256=%d)\n",
+                   label, fn, seen_k1, seen_p256) > "/dev/stderr"
+            err++
+        }
+        if (secret_exits < 1 || min_isb >= 999) {
+            printf("FAIL [arm64-dit:%s] %s CFG has no complete enter->readback->secret->readback->leave->ret path\n",
+                   label, fn) > "/dev/stderr"
+            err++
+        } else {
+            bridge_isb_min[fn] = min_isb
+            bridge_isb_max[fn] = max_isb
+            if (min_isb != max_isb || max_isb != (enter_isb_min + leave_isb_min)) {
+                printf("FAIL [arm64-dit:%s] %s dynamic ISB per path inconsistent (min=%d max=%d want=%d)\n",
+                       label, fn, min_isb, max_isb, enter_isb_min + leave_isb_min) > "/dev/stderr"
+                err++
+            }
+        }
+    }
+
+    # Pathwise CFG verification of standalone leaf wrappers (*_ct_arm):
+    # every path to *_in_dit is dominated by sfj_arm_dit_enter and every acquired exit leaves.
+    function verify_standalone_wrapper_cfg(fn, inner,
+                                           entry, head, tail, q, vis, st, parts, idx,
+                                           g, done, ng, ndone, tgt, succs, sn, s, nxt, key, seen_inner) {
+        entry = sym_first_idx[fn]
+        delete q; delete vis
+        head = 1; tail = 1
+        st = entry SUBSEP 0 SUBSEP 0
+        q[1] = st; vis[st] = 1
+        seen_inner = 0
+        while (head <= tail) {
+            st = q[head++]
+            split(st, parts, SUBSEP)
+            idx = parts[1] + 0; g = parts[2] + 0; done = parts[3] + 0
+            ng = g; ndone = done
+            if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
+                printf("FAIL [arm64-dit:%s] standalone wrapper %s has unanalyzable CFG edge\n", label, fn) > "/dev/stderr"
+                err++
+                continue
+            }
+            if (kind[idx] == "ABORT") continue
+            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
+                tgt = call_tgt[idx]
+                if (tgt == "sfj_arm_dit_enter") {
+                    if (ng != 0) {
+                        printf("FAIL [arm64-dit:%s] standalone wrapper %s double-enters DIT\n", label, fn) > "/dev/stderr"
+                        err++
+                    }
+                    ng = 1
+                } else if (tgt == inner) {
+                    if (ng != 1) {
+                        printf("FAIL [arm64-dit:%s] standalone wrapper %s calls %s without dominating sfj_arm_dit_enter\n",
+                               label, fn, inner) > "/dev/stderr"
+                        err++
+                    }
+                    seen_inner = 1
+                    ndone = 1
+                } else if (tgt == "sfj_arm_dit_leave") {
+                    if (ng != 1) {
+                        printf("FAIL [arm64-dit:%s] standalone wrapper %s leaves DIT without active guard\n", label, fn) > "/dev/stderr"
+                        err++
+                    }
+                    ng = 2
+                }
+            }
+            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                if (ng == 1) {
+                    printf("FAIL [arm64-dit:%s] standalone wrapper %s exits without sfj_arm_dit_leave\n", label, fn) > "/dev/stderr"
+                    err++
+                }
+                continue
+            }
+            sn = 0
+            if (kind[idx] == "JMP") {
+                succs[++sn] = jmp_tgt[idx]
+            } else if (kind[idx] == "CBR") {
+                succs[++sn] = jmp_tgt[idx]
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            } else {
+                if (fall[idx] > 0) succs[++sn] = fall[idx]
+            }
+            for (s = 1; s <= sn; s++) {
+                nxt = succs[s]
+                key = nxt SUBSEP ng SUBSEP ndone
+                if (!(key in vis)) {
+                    vis[key] = 1
+                    q[++tail] = key
+                }
+            }
+        }
+        if (!seen_inner) {
+            printf("FAIL [arm64-dit:%s] standalone wrapper %s never reaches %s\n", label, fn, inner) > "/dev/stderr"
+            err++
+        }
+    }
+
     END {
         err = 0
-        # 1. Dispatch DIT primitives
+        build_cfg()
+
+        # 1. Dispatch DIT primitives (CFG + instruction verification + dynamic ISB counts)
         if (req_fn("sfj_arm_dit_is_active")) {
             if ((dit_mrs["sfj_arm_dit_is_active"] + 0) < 1) {
                 printf("FAIL [arm64-dit:%s] sfj_arm_dit_is_active missing MRS DIT readback\n", label) > "/dev/stderr"; err++
@@ -688,103 +1304,71 @@ audit_dit_stream() {
                 printf("FAIL [arm64-dit:%s] sfj_arm_dit_is_active missing bit-24 mask/shift check\n", label) > "/dev/stderr"; err++
             }
         }
+        enter_isb_min = 0
+        leave_isb_min = 0
         if (req_fn("sfj_arm_dit_enter")) {
-            if ((dit_mrs["sfj_arm_dit_enter"] + 0) < 1 || (dit_msr["sfj_arm_dit_enter"] + 0) < 1 || (isb_cnt["sfj_arm_dit_enter"] + 0) < 1) {
-                printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter missing MRS/MSR/ISB (mrs=%d msr=%d isb=%d)\n",
-                       label, dit_mrs["sfj_arm_dit_enter"]+0, dit_msr["sfj_arm_dit_enter"]+0, isb_cnt["sfj_arm_dit_enter"]+0) > "/dev/stderr"; err++
-            }
-            if (c("sfj_arm_dit_enter", "sfj_arm_dit_is_active") < 1 && (dit_mrs["sfj_arm_dit_enter"] + 0) < 2) {
-                printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter omits bit-24 readback verification\n", label) > "/dev/stderr"; err++
-            }
+            verify_dit_enter()
         }
         if (req_fn("sfj_arm_dit_leave")) {
-            if ((dit_msr["sfj_arm_dit_leave"] + 0) < 1 || (isb_cnt["sfj_arm_dit_leave"] + 0) < 1) {
-                printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave missing MSR/ISB restoration\n", label) > "/dev/stderr"; err++
-            }
+            verify_dit_leave()
         }
 
-        # 2. Outer vault signing & scalar-mul frames: exactly 1 outer enter, >=2 readbacks, >=1 leave, *_in_dit targets only
-        if (req_fn("sfj_vault_sign_core_ct")) {
-            fn = "sfj_vault_sign_core_ct"
-            if (c(fn, "sfj_arm_dit_enter") != 1) {
-                printf("FAIL [arm64-dit:%s] %s enter count=%d (must be 1)\n", label, fn, c(fn, "sfj_arm_dit_enter")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_arm_dit_is_active") < 2) {
-                printf("FAIL [arm64-dit:%s] %s readback sfj_arm_dit_is_active count=%d (must be >=2: before & after)\n", label, fn, c(fn, "sfj_arm_dit_is_active")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_arm_dit_leave") < 1) {
-                printf("FAIL [arm64-dit:%s] %s omits sfj_arm_dit_leave restoration\n", label, fn) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_k1_sign_core_ct_arm") != 0 || c(fn, "sfj_p256_sign_core_ct_arm") != 0) {
-                printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped outer leaf (k1=%d p256=%d)\n",
-                       label, fn, c(fn, "sfj_k1_sign_core_ct_arm"), c(fn, "sfj_p256_sign_core_ct_arm")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_k1_sign_core_ct_arm_in_dit") < 1 || c(fn, "sfj_p256_sign_core_ct_arm_in_dit") < 1) {
-                printf("FAIL [arm64-dit:%s] %s missing *_in_dit kernel call (k1=%d p256=%d)\n",
-                       label, fn, c(fn, "sfj_k1_sign_core_ct_arm_in_dit"), c(fn, "sfj_p256_sign_core_ct_arm_in_dit")) > "/dev/stderr"; err++
-            }
-        }
-        if (req_fn("sfj_vault_scalar_mul_base_ct")) {
-            fn = "sfj_vault_scalar_mul_base_ct"
-            if (c(fn, "sfj_arm_dit_enter") != 1) {
-                printf("FAIL [arm64-dit:%s] %s enter count=%d (must be 1)\n", label, fn, c(fn, "sfj_arm_dit_enter")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_arm_dit_is_active") < 2) {
-                printf("FAIL [arm64-dit:%s] %s readback sfj_arm_dit_is_active count=%d (must be >=2: before & after)\n", label, fn, c(fn, "sfj_arm_dit_is_active")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_arm_dit_leave") < 1) {
-                printf("FAIL [arm64-dit:%s] %s omits sfj_arm_dit_leave restoration\n", label, fn) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_k1_scalar_mul_base_ct_arm") != 0 || c(fn, "sfj_p256_scalar_mul_base_ct_arm") != 0) {
-                printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped outer leaf (k1=%d p256=%d)\n",
-                       label, fn, c(fn, "sfj_k1_scalar_mul_base_ct_arm"), c(fn, "sfj_p256_scalar_mul_base_ct_arm")) > "/dev/stderr"; err++
-            }
-            if (c(fn, "sfj_k1_scalar_mul_base_ct_arm_in_dit") < 1 || c(fn, "sfj_p256_scalar_mul_base_ct_arm_in_dit") < 1) {
-                printf("FAIL [arm64-dit:%s] %s missing *_in_dit kernel call (k1=%d p256=%d)\n",
-                       label, fn, c(fn, "sfj_k1_scalar_mul_base_ct_arm_in_dit"), c(fn, "sfj_p256_scalar_mul_base_ct_arm_in_dit")) > "/dev/stderr"; err++
-            }
-        }
-
-        # 3. Inner *_in_dit helpers: ZERO DIT transitions, ZERO DIT MSRs, ZERO ISBs
+        # 2. Inner *_in_dit helpers: ZERO reachable DIT transitions, ZERO DIT MSRs, ZERO ISBs
         split("sfj_k1_sign_core_ct_arm_in_dit sfj_k1_scalar_mul_base_ct_arm_in_dit sfj_p256_sign_core_ct_arm_in_dit sfj_p256_scalar_mul_base_ct_arm_in_dit", in_dit_fns, " ")
         for (i = 1; i <= 4; i++) {
             fn = in_dit_fns[i]
             if (req_fn(fn)) {
-                if (c(fn, "sfj_arm_dit_enter") != 0 || c(fn, "sfj_arm_dit_leave") != 0 || (dit_msr[fn]+0) != 0 || (isb_cnt[fn]+0) != 0) {
-                    printf("FAIL [arm64-dit:%s] nested DIT transition inside %s (enter=%d leave=%d msr=%d isb=%d)\n",
-                           label, fn, c(fn, "sfj_arm_dit_enter"), c(fn, "sfj_arm_dit_leave"), dit_msr[fn]+0, isb_cnt[fn]+0) > "/dev/stderr"
-                    err++
-                }
+                verify_in_dit_leaf(fn)
             }
         }
 
-        # 4. Standalone public leaf wrappers: retain 1 enter + 1 leave around *_in_dit
+        # 3. Outer vault signing & scalar-mul frames: pathwise CFG verification
+        if (req_fn("sfj_vault_sign_core_ct")) {
+            verify_outer_bridge_cfg("sfj_vault_sign_core_ct",
+                                    "sfj_k1_sign_core_ct_arm_in_dit",
+                                    "sfj_p256_sign_core_ct_arm_in_dit",
+                                    "sfj_k1_sign_core_ct_arm",
+                                    "sfj_p256_sign_core_ct_arm")
+        }
+        if (req_fn("sfj_vault_scalar_mul_base_ct")) {
+            verify_outer_bridge_cfg("sfj_vault_scalar_mul_base_ct",
+                                    "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+                                    "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+                                    "sfj_k1_scalar_mul_base_ct_arm",
+                                    "sfj_p256_scalar_mul_base_ct_arm")
+        }
+
+        # 4. Standalone public leaf wrappers: pathwise CFG guard around *_in_dit
         split("sfj_k1_sign_core_ct_arm sfj_k1_scalar_mul_base_ct_arm sfj_p256_sign_core_ct_arm sfj_p256_scalar_mul_base_ct_arm", pub_fns, " ")
         for (i = 1; i <= 4; i++) {
             fn = pub_fns[i]
-            inner = fn "_in_dit"
             if (req_fn(fn)) {
-                if (c(fn, "sfj_arm_dit_enter") != 1 || c(fn, "sfj_arm_dit_leave") != 1 || c(fn, inner) < 1) {
-                    printf("FAIL [arm64-dit:%s] standalone leaf wrapper %s missing enter/leave/%s (enter=%d leave=%d inner=%d)\n",
-                           label, fn, inner, c(fn, "sfj_arm_dit_enter"), c(fn, "sfj_arm_dit_leave"), c(fn, inner)) > "/dev/stderr"
-                    err++
-                }
+                verify_standalone_wrapper_cfg(fn, fn "_in_dit")
             }
         }
 
         if (err > 0) exit 1
-        printf("PASS [ARM64 single-outer DIT ownership:%s] outer_enter=1 outer_readbacks>=2 outer_leave>=1 inner_dit_ops=0 standalone_leaves_guarded=4/4 total_isb_per_sign=2\n", label)
+        total_isb_per_sign = bridge_isb_max["sfj_vault_sign_core_ct"] + 0
+        total_isb_per_mul  = bridge_isb_max["sfj_vault_scalar_mul_base_ct"] + 0
+        printf("PASS [ARM64 single-outer DIT pathwise-CFG:%s] cfg_readback_dominates_secret=true cfg_all_acquired_exits_restore=true inner_dit_ops=0 standalone_leaves_guarded=4/4 enter_isb=%d leave_isb=%d total_isb_per_sign=%d total_isb_per_mul=%d\n",
+               label, enter_isb_min, leave_isb_min, total_isb_per_sign, total_isb_per_mul)
     }
     '
 }
 
 audit_dit_ownership() {
     local dispatch_s="$1" bridge_s="$2" k1_s="$3" p256_s="$4"
-    local f
+    local f idx=0
     for f in "$dispatch_s" "$bridge_s" "$k1_s" "$p256_s"; do
         test -s "$f" || fail "missing or empty DIT asm input: $f"
     done
-    cat "$dispatch_s" "$bridge_s" "$k1_s" "$p256_s" | audit_dit_stream "asm"
+    {
+        for f in "$dispatch_s" "$bridge_s" "$k1_s" "$p256_s"; do
+            idx=$((idx + 1))
+            printf '#__SFJ_FILE_BOUNDARY__ %d\n' "$idx"
+            cat "$f"
+        done
+    } | audit_dit_stream "asm"
 }
 
 audit_dit_linked() {
@@ -806,6 +1390,8 @@ run_dit_neg_control() {
     local bridge_c="${script_dir}/sf_jasmin_ct_bridge.c"
     local k1_c="${script_dir}/aarch64/secp256k1_point_ct.c"
     local p256_c="${script_dir}/aarch64/p256_point_ct.c"
+    local precomp_k1_c="${script_dir}/sf_precomp_secp_ct.c"
+    local precomp_p256_c="${script_dir}/sf_precomp_p256_ct.c"
 
     local cc_name cc_bin
     for cc_pair in "gcc:${gcc_bin}" "clang:${clang_bin}"; do
@@ -859,17 +1445,28 @@ run_dit_neg_control() {
         ( audit_dit_ownership "$d_s" "$b_s" "$k_s" "$neg2_s" ) >/dev/null 2>&1 || rc=$?
         [ "$rc" -eq 1 ] || fail "DIT neg-control 2 (nested leaf DIT, $cc_name) did not fail with exit 1 (rc=$rc)"
 
-        # Negative Control 3: outer bridge omits bit-24 readback (sfj_arm_dit_is_active)
-        local neg3_c="${neg_dir}/neg3_no_readback_${cc_name}.c"
-        local neg3_s="${neg_dir}/neg3_no_readback_${cc_name}.s"
-        sed 's/sfj_arm_dit_is_active()/1/g' "$bridge_c" > "$neg3_c"
+        # Negative Control 3: outer bridge omits pre-secret readback while keeping >=2 post-secret readbacks
+        # (defeats naive static call-count checks; caught strictly by pathwise CFG dominance)
+        local neg3_c="${neg_dir}/neg3_nondom_readback_${cc_name}.c"
+        local neg3_s="${neg_dir}/neg3_nondom_readback_${cc_name}.s"
+        awk '
+        /int dit_before = sfj_arm_dit_is_active\(\);/ {
+            print "    int dit_before = 1;"
+            next
+        }
+        /int dit_after = sfj_arm_dit_is_active\(\);/ {
+            print "    int dit_after = sfj_arm_dit_is_active() & sfj_arm_dit_is_active();"
+            next
+        }
+        { print }
+        ' "$bridge_c" > "$neg3_c"
         # shellcheck disable=SC2086
         "$cc_bin" $cflags_common -S "$neg3_c" -o "$neg3_s"
         rc=0
         ( audit_dit_ownership "$d_s" "$neg3_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
-        [ "$rc" -eq 1 ] || fail "DIT neg-control 3 (omitted readback, $cc_name) did not fail with exit 1 (rc=$rc)"
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 3 (non-dominating readback, $cc_name) did not fail with exit 1 (rc=$rc)"
 
-        # Negative Control 4: outer bridge omits DIT restoration (sfj_arm_dit_leave)
+        # Negative Control 4: outer bridge omits DIT restoration everywhere
         local neg4_c="${neg_dir}/neg4_no_restore_${cc_name}.c"
         local neg4_s="${neg_dir}/neg4_no_restore_${cc_name}.s"
         sed 's/sfj_arm_dit_leave(saved_dit);/(void)saved_dit;/g' "$bridge_c" > "$neg4_c"
@@ -877,11 +1474,110 @@ run_dit_neg_control() {
         "$cc_bin" $cflags_common -S "$neg4_c" -o "$neg4_s"
         rc=0
         ( audit_dit_ownership "$d_s" "$neg4_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
-        [ "$rc" -eq 1 ] || fail "DIT neg-control 4 (omitted restore, $cc_name) did not fail with exit 1 (rc=$rc)"
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 4 (omitted restore everywhere, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 5 (R1-19): outer bridge omits sfj_arm_dit_leave ONLY on the !dit_before error exit
+        # (happy path STILL calls sfj_arm_dit_leave; defeats static counts, caught by pathwise CFG!)
+        local neg5_c="${neg_dir}/neg5_omit_error_exit_restore_${cc_name}.c"
+        local neg5_s="${neg_dir}/neg5_omit_error_exit_restore_${cc_name}.s"
+        awk '
+        /if \(\(saved_dit & 1ULL\) == 0ULL \|\| !dit_before\)/ { in_err = 1 }
+        in_err && /sfj_arm_dit_leave\(saved_dit\);/ {
+            print "        /* R1-19 neg control: omitted sfj_arm_dit_leave on error exit */"
+            in_err = 0
+            next
+        }
+        { print }
+        ' "$bridge_c" > "$neg5_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg5_c" -o "$neg5_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg5_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 5 (omitted !dit_before error-exit restore, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 6 (R1-19): outer bridge omits sfj_arm_dit_leave ONLY on the !dit_after error exit
+        # (returns early inside `if (!dit_after)` while normal path still calls sfj_arm_dit_leave)
+        local neg6_c="${neg_dir}/neg6_omit_post_error_exit_restore_${cc_name}.c"
+        local neg6_s="${neg_dir}/neg6_omit_post_error_exit_restore_${cc_name}.s"
+        awk '
+        /if \(!dit_after\)/ { in_post = 1 }
+        in_post && /ret = SFJ_ERROR;/ {
+            print "        return SFJ_ERROR; /* R1-19 neg control: leaked DIT on !dit_after error exit */"
+            in_post = 0
+            next
+        }
+        { print }
+        ' "$bridge_c" > "$neg6_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg6_c" -o "$neg6_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg6_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 6 (omitted !dit_after error-exit restore, $cc_name) did not fail with exit 1 (rc=$rc)"
     done
 
+    # Linked-ELF Negative Control (R1-19): link Neg 5 (omitted error-exit restore) into a real ARM64 ELF
+    # and verify `audit_dit_linked` rejects the final linked binary!
+    local driver_c="${neg_dir}/neg5_driver.c"
+    cat <<'EOF' > "$driver_c"
+#include <stdint.h>
+#include "sf_jasmin_abi.h"
+extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
+    uint32_t, uint64_t[4], uint64_t[4], const uint64_t[4], const uint64_t[4], const uint64_t[4]);
+extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t, uint64_t[4], uint64_t[4], const uint64_t[4]);
+extern SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(
+    uint64_t[8], const uint64_t[4], const uint64_t[4], const uint64_t[4], const uint64_t *);
+extern SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(
+    uint64_t[8], const uint64_t[4], const uint64_t *);
+extern SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
+    uint64_t[4], uint64_t[4], const uint64_t[4], const uint64_t[4], const uint64_t[4]);
+extern SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
+    uint64_t[4], uint64_t[4], const uint64_t[4]);
+extern const uint64_t sfj_k1_ct_comb_table[];
+int main(void) {
+    uint64_t r[4]={0}, s[4]={0}, rs[8]={0}, d[4]={1,0,0,0}, k[4]={2,0,0,0}, z[4]={3,0,0,0};
+    int32_t rc = sfj_vault_sign_core_ct(SFJ_K1_ECDSA, r, s, d, k, z);
+    rc += sfj_vault_scalar_mul_base_ct(SFJ_P256_ECDSA, r, s, k);
+    rc += (int32_t)sfj_k1_sign_core_ct_arm(rs, d, k, z, sfj_k1_ct_comb_table);
+    rc += (int32_t)sfj_k1_scalar_mul_base_ct_arm(rs, k, sfj_k1_ct_comb_table);
+    rc += sfj_p256_sign_core_ct_arm(r, s, k, d, z);
+    sfj_p256_scalar_mul_base_ct_arm(r, s, k);
+    return (rc == 9999) ? 1 : 0;
+}
+EOF
+    local neg5_elf="${neg_dir}/neg5_linked_omit_err_restore"
+    local pos_elf="${neg_dir}/pos_linked_clean"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "$dispatch_c" -o "${neg_dir}/d.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "$bridge_c" -o "${neg_dir}/b_pos.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "${neg_dir}/neg5_omit_error_exit_restore_clang.c" -o "${neg_dir}/b_neg5.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_arm_ct -c "$k1_c" -o "${neg_dir}/k1.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_arm_ct -c "$p256_c" -o "${neg_dir}/p256.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "$precomp_k1_c" -o "${neg_dir}/pk1.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "$precomp_p256_c" -o "${neg_dir}/pp256.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "$driver_c" -o "${neg_dir}/drv.o"
+
+    "$clang_bin" -Wl,-z,noexecstack "${neg_dir}/drv.o" "${neg_dir}/d.o" "${neg_dir}/b_pos.o" \
+        "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$pos_elf"
+    "$clang_bin" -Wl,-z,noexecstack "${neg_dir}/drv.o" "${neg_dir}/d.o" "${neg_dir}/b_neg5.o" \
+        "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$neg5_elf"
+
+    # Positive linked ELF must pass first
+    audit_dit_linked "$pos_elf" >/dev/null
+    # Mutated linked ELF omitting DIT restore on !dit_before error exit MUST fail with exit 1
+    local lrc=0
+    ( audit_dit_linked "$neg5_elf" ) >/dev/null 2>&1 || lrc=$?
+    [ "$lrc" -eq 1 ] || fail "DIT linked-ELF neg-control (omitted error-exit restore) did not fail with exit 1 (rc=$lrc)"
+
     rm -rf "${neg_dir:?}"
-    echo "PASS [ARM64 DIT negative controls] 4/4 defects (nested bridge, nested leaf, omitted readback, omitted restore) rejected exit 1 on GCC and Clang"
+    echo "PASS [ARM64 DIT pathwise-CFG negative controls] 6/6 defects x2 compilers + linked-ELF omitted-error-exit-restore control rejected exit 1"
 }
 
 mode="${1:-}"

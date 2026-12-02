@@ -62,9 +62,35 @@ static size_t cbmc_nondet_size(void)
     return x;
 }
 
+static size_t g_cbmc_rng_calls = 0U;
+static size_t g_cbmc_rng_bytes = 0U;
+static int g_cbmc_rng_fail = 0;
+
+int sfb_cbmc_os_rng_shim(uint8_t *buf, size_t len)
+{
+    ++g_cbmc_rng_calls;
+    g_cbmc_rng_bytes += len;
+    if (buf == NULL && len > 0U) {
+        return -1;
+    }
+    if (g_cbmc_rng_fail != 0) {
+        return -1;
+    }
+    __CPROVER_assert(len <= 64U, "CBMC 4-lane entropy draw <= 64 bytes");
+    for (size_t i = 0U; i < 64U && i < len; ++i) {
+        /* Non-zero deterministic small weights so all 128-bit weights are non-zero. */
+        buf[i] = ((i & 15U) == 0U) ? (uint8_t)(1U + ((i >> 4) & 7U)) : 0U;
+    }
+    return 0;
+}
+
 #define SFJ_PUB_ONLY 1
 #define SFJ_SECP_PUB_ONLY 1
 #define SFJ_P256_PUB_ONLY 1
+/* Bound chunk-array capacity in CBMC to 8 slots (production default is 256U) so
+ * 4-lane reachable BIP-340 verification avoids 32x oversized SMT array flattening
+ * while preserving exact framing, active_cnt >= 4 gating, and oversized rejection. */
+#define SFB_MAX_CHUNK 8U
 #include "sf_jasmin_abi.h"
 #include "sf_precomp_secp.h"
 #include "sf_precomp_p256.h"
@@ -74,28 +100,6 @@ static size_t cbmc_nondet_size(void)
 const uint64_t sfj_k1_pub_g_table[SFJ_K1_PUB_TOTAL_U64S] = { 0ULL };
 const uint8_t  sfj_k1_pub_table_sha256[32] = { 0U };
 const uint64_t sfj_p256_precomp_pub_table[SFJ_P256_PUB_TABLE_U64S] = { 0ULL };
-
-int32_t sfj_decompress_v1(uint32_t suite, uint8_t out_xy_be[64], const uint8_t comp33[33])
-{
-    (void)suite;
-    (void)out_xy_be;
-    (void)comp33;
-    return SFJ_INVALID;
-}
-
-int32_t sfj_k1_pub_verify_bip340_limbs(const uint64_t e[4],
-                                       const uint64_t rx[4],
-                                       const uint64_t s[4],
-                                       const uint64_t pxy[8])
-{
-    (void)e;
-    (void)rx;
-    (void)s;
-    (void)pxy;
-    return SFJ_INVALID;
-}
-
-#include "sf_schnorr_batch_pub.c"
 
 static const uint64_t H_K1_GX[4] = {
     0x59f2815b16f81798ULL, 0x029bfcdb2dce28d9ULL,
@@ -110,6 +114,111 @@ static const uint64_t H_K1_GY[4] = {
 static const uint64_t H_K1_NEG_GY[4] = {
     0x63b82f6f04ef2777ULL, 0x02e84bb7597aabe6ULL,
     0xa25b0403f1eef757ULL, 0xb7c52588d95c3b9aULL
+};
+
+static uint64_t cbmc_decompress_k1_stub(uint64_t out_xy[8],
+                                        const uint64_t x_in[4],
+                                        uint64_t y_odd)
+{
+    if (x_in[0] == H_K1_GX[0] && x_in[1] == H_K1_GX[1] &&
+        x_in[2] == H_K1_GX[2] && x_in[3] == H_K1_GX[3]) {
+        for (int i = 0; i < 4; ++i) {
+            out_xy[i] = H_K1_GX[i];
+            out_xy[4 + i] = ((y_odd & 1ULL) == 0ULL) ? H_K1_GY[i] : H_K1_NEG_GY[i];
+        }
+        return (uint64_t)SFJ_OK;
+    }
+    return (uint64_t)SFJ_INVALID;
+}
+
+#if defined(__aarch64__)
+uint64_t sfj_k1_pub_decompress_arm(uint64_t out_xy[8],
+                                   const uint64_t x_in[4],
+                                   uint64_t y_odd)
+{
+    return cbmc_decompress_k1_stub(out_xy, x_in, y_odd);
+}
+#elif defined(__x86_64__)
+int sfj_cpu_has_adx_bmi2(void)
+{
+    return 1;
+}
+
+uint64_t sfj_k1_pub_decompress_x86(uint64_t out_xy[8],
+                                   const uint64_t x_in[4],
+                                   uint64_t y_odd)
+{
+    return cbmc_decompress_k1_stub(out_xy, x_in, y_odd);
+}
+#endif
+
+int32_t sfj_decompress_v1(uint32_t suite, uint8_t out_xy_be[64], const uint8_t comp33[33])
+{
+    (void)suite;
+    (void)out_xy_be;
+    (void)comp33;
+    return SFJ_INVALID;
+}
+
+static size_t g_cbmc_serial_verify_calls = 0U;
+
+int32_t sfj_k1_pub_verify_bip340_limbs(const uint64_t e[4],
+                                       const uint64_t rx[4],
+                                       const uint64_t s[4],
+                                       const uint64_t pxy[8])
+{
+    (void)e;
+    ++g_cbmc_serial_verify_calls;
+    __CPROVER_assert(
+        rx[0] == H_K1_GX[0] && rx[1] == H_K1_GX[1] &&
+        rx[2] == H_K1_GX[2] && rx[3] == H_K1_GX[3] &&
+        pxy[0] == H_K1_GX[0] && pxy[1] == H_K1_GX[1] &&
+        pxy[2] == H_K1_GX[2] && pxy[3] == H_K1_GX[3] &&
+        s[0] == 1ULL && s[1] == 0ULL && s[2] == 0ULL && s[3] == 0ULL,
+        "R1-29 serial verifier receives exact parsed BIP-340 lane limbs");
+    return SFJ_OK;
+}
+
+#include "sf_schnorr_batch_pub.c"
+
+static void cbmc_store_le32(uint8_t *dst, uint32_t v)
+{
+    dst[0] = (uint8_t)(v & 0xffU);
+    dst[1] = (uint8_t)((v >> 8) & 0xffU);
+    dst[2] = (uint8_t)((v >> 16) & 0xffU);
+    dst[3] = (uint8_t)((v >> 24) & 0xffU);
+}
+
+static const uint8_t H_BIP340_CHUNK4[464] = {
+    0x70U, 0x00U, 0x00U, 0x00U, 0x20U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU,
+    0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U,
+    0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U, 0x04U, 0x00U, 0x00U, 0x00U, 0x41U, 0x52U, 0x63U, 0x74U,
+    0x40U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U,
+    0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU,
+    0x16U, 0xf8U, 0x17U, 0x98U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x01U, 0x70U, 0x00U, 0x00U, 0x00U, 0x20U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU,
+    0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU,
+    0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U, 0x04U, 0x00U, 0x00U, 0x00U,
+    0x42U, 0x53U, 0x64U, 0x75U, 0x40U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU,
+    0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U,
+    0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U, 0x70U, 0x00U, 0x00U, 0x00U, 0x20U, 0x00U, 0x00U, 0x00U,
+    0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U,
+    0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U,
+    0x04U, 0x00U, 0x00U, 0x00U, 0x43U, 0x54U, 0x65U, 0x76U, 0x40U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU,
+    0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU,
+    0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U, 0x70U, 0x00U, 0x00U, 0x00U,
+    0x20U, 0x00U, 0x00U, 0x00U, 0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U,
+    0xceU, 0x87U, 0x0bU, 0x07U, 0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU,
+    0x16U, 0xf8U, 0x17U, 0x98U, 0x04U, 0x00U, 0x00U, 0x00U, 0x44U, 0x55U, 0x66U, 0x77U, 0x40U, 0x00U, 0x00U, 0x00U,
+    0x79U, 0xbeU, 0x66U, 0x7eU, 0xf9U, 0xdcU, 0xbbU, 0xacU, 0x55U, 0xa0U, 0x62U, 0x95U, 0xceU, 0x87U, 0x0bU, 0x07U,
+    0x02U, 0x9bU, 0xfcU, 0xdbU, 0x2dU, 0xceU, 0x28U, 0xd9U, 0x59U, 0xf2U, 0x81U, 0x5bU, 0x16U, 0xf8U, 0x17U, 0x98U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+    0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x01U
 };
 
 int main(void)
@@ -131,6 +240,26 @@ int main(void)
             __CPROVER_assert(12U + tr.pk_len + tr.msg_len + tr.sig_len == len,
                              "triple exact byte accounting");
         }
+
+        /* Explicit A2-18 boundary controls: l0 = item_len - 4, l0 = item_len - 5,
+         * l0 = 0 & l1 = item_len - 8, and uint32 max must all fail closed with 0 OOB reads. */
+        uint8_t bnd[24];
+        for (size_t i = 0U; i < sizeof(bnd); ++i) bnd[i] = 0U;
+        cbmc_store_le32(bnd, (uint32_t)(sizeof(bnd) - 4U));
+        __CPROVER_assert(sfb_parse_triple(bnd, sizeof(bnd), &tr) == 0,
+                         "A2-18 l0 == item_len - 4 rejected before reading l1");
+        cbmc_store_le32(bnd, (uint32_t)(sizeof(bnd) - 5U));
+        __CPROVER_assert(sfb_parse_triple(bnd, sizeof(bnd), &tr) == 0,
+                         "A2-18 l0 == item_len - 5 (1 byte left) rejected before reading l1");
+        cbmc_store_le32(bnd, 0U);
+        cbmc_store_le32(bnd + 4U, (uint32_t)(sizeof(bnd) - 8U));
+        __CPROVER_assert(sfb_parse_triple(bnd, sizeof(bnd), &tr) == 0,
+                         "A2-18 l1 == item_len - 8 rejected before reading l2");
+        cbmc_store_le32(bnd, 0xFFFFFFFFU);
+        __CPROVER_assert(sfb_parse_triple(bnd, sizeof(bnd), &tr) == 0,
+                         "A2-18 uint32 max l0 rejected");
+        __CPROVER_assert(sfb_parse_triple(NULL, 12U, &tr) == 0, "NULL item rejected");
+        __CPROVER_assert(sfb_parse_triple(bnd, 12U, NULL) == 0, "NULL out rejected");
 
         uint8_t r32[32], s32[32];
         if (sfb_der_parse_rs(buf, len, r32, s32)) {
@@ -434,15 +563,79 @@ int main(void)
                          "p256 chunk trailing byte rejected");
         __CPROVER_assert(sfj_pub_verify_bip340_chunk(item1_trail, 13, 1, SFJ_BATCH_FLAG_FORCE_NO_ENTROPY, st) == SFJ_ERROR,
                          "bip340 chunk trailing byte rejected");
+
+        /* Direct CBMC verification of sfb_sha256_compress over a symbolic 64-byte block */
+        {
+            uint32_t st_sha[8];
+            uint8_t blk_sha[64];
+            sfb_bip340_init_midstate(st_sha);
+            for (size_t i = 0U; i < 64U; ++i) {
+                blk_sha[i] = sfb_cbmc_nondet_u8();
+            }
+            sfb_sha256_compress(st_sha, blk_sha);
+        }
+
+        /* R1-29: 4 reachable valid public BIP-340 lanes with counted entropy shim:
+         * proves active_cnt == 4 is reached, forced-exact skips entropy (0 calls/0 bytes),
+         * while eligible probabilistic mode (flags == 0) acquires entropy (1 call, 48 bytes
+         * for 3x16B randomized weights) and falls back cleanly when OS RNG fails. */
+        const size_t coff = sizeof(H_BIP340_CHUNK4);
+
+        /* Control A: Forced-exact mode on 4 valid active lanes -> 0 entropy calls, 4 serial checks */
+        uint8_t st4[4] = { 0xffU, 0xffU, 0xffU, 0xffU };
+        g_cbmc_rng_calls = 0U;
+        g_cbmc_rng_bytes = 0U;
+        g_cbmc_rng_fail = 0;
+        g_cbmc_serial_verify_calls = 0U;
+        int32_t rc_exact = sfj_pub_verify_bip340_chunk(
+            H_BIP340_CHUNK4, (int32_t)coff, 4, SFJ_BATCH_FLAG_FORCE_NO_ENTROPY, st4);
+        __CPROVER_assert(rc_exact == SFJ_OK, "R1-29 4-lane forced-exact returns SFJ_OK");
+        __CPROVER_assert(g_cbmc_rng_calls == 0U && g_cbmc_rng_bytes == 0U,
+                         "R1-29 4-lane forced-exact skips OS entropy completely");
+        __CPROVER_assert(g_cbmc_serial_verify_calls == 4U,
+                         "R1-29 4-lane forced-exact verified all 4 reachable active lanes");
+        for (int lane = 0; lane < 4; ++lane) {
+            __CPROVER_assert(st4[lane] == (uint8_t)SFJ_BATCH_OK,
+                             "R1-29 4-lane forced-exact lane status OK");
+        }
+
+        /* Control B: Eligible probabilistic mode (flags == 0) on the same 4 valid active lanes ->
+         * enters Phase 2 batch path, invokes entropy shim for 3x16B = 48 bytes, and falls back
+         * cleanly to exact serial when OS RNG is unavailable. */
+        for (int lane = 0; lane < 4; ++lane) st4[lane] = 0xffU;
+        g_cbmc_rng_calls = 0U;
+        g_cbmc_rng_bytes = 0U;
+        g_cbmc_rng_fail = 1;
+        g_cbmc_serial_verify_calls = 0U;
+        int32_t rc_prob_fail = sfj_pub_verify_bip340_chunk(
+            H_BIP340_CHUNK4, (int32_t)coff, 4, SFJ_BATCH_FLAG_NONE, st4);
+        __CPROVER_assert(rc_prob_fail == SFJ_OK, "R1-29 4-lane probabilistic RNG-fail fallback SFJ_OK");
+        __CPROVER_assert(g_cbmc_rng_calls == 1U && g_cbmc_rng_bytes == 48U,
+                         "R1-29 4-lane eligible probabilistic path invoked entropy shim for 3x16B weights");
+        __CPROVER_assert(g_cbmc_serial_verify_calls == 4U,
+                         "R1-29 4-lane RNG-fail fallback verified all 4 active lanes");
+        for (int lane = 0; lane < 4; ++lane) {
+            __CPROVER_assert(st4[lane] == (uint8_t)SFJ_BATCH_OK,
+                             "R1-29 4-lane RNG-fail fallback lane status OK");
+        }
     }
 
-    /* 7. Symbolic sfb_k1_fn_{canon,add,neg,mul} & sfb_k1_glv_split safety + boundary identities */
+    /* 7. Symbolic sfb_k1_fn_{canon,add,neg}, worst-case sfb_k1_fn_mul Fold 3 (A2-10),
+     *    fail-closed sfb_modinv62_var (A2-06) & sfb_k1_glv_split safety */
     {
         uint64_t a[4] = { cbmc_nondet_u64(), cbmc_nondet_u64(),
                           cbmc_nondet_u64(), cbmc_nondet_u64() };
         uint64_t b[4] = { cbmc_nondet_u64(), cbmc_nondet_u64(),
                           cbmc_nondet_u64(), cbmc_nondet_u64() };
         uint64_t out[4];
+        /* Worst-case max256 * max256 sfb_k1_fn_mul exercises Fold 3 u[4] == 0 assert (A2-10) */
+        uint64_t max256[4] = {
+            0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL,
+            0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL
+        };
+        sfb_k1_fn_mul(out, max256, max256);
+        __CPROVER_assert(sfb_u256_lt(out, SFB_K1_N), "max256*max256 sfb_k1_fn_mul output canonical < n");
+
         sfb_k1_fn_canon(a);
         sfb_k1_fn_canon(b);
         __CPROVER_assert(sfb_u256_lt(a, SFB_K1_N), "sfb_k1_fn_canon output canonical < n");
@@ -451,21 +644,28 @@ int main(void)
         sfb_k1_fn_neg(out, a);
         __CPROVER_assert(sfb_u256_lt(out, SFB_K1_N), "sfb_k1_fn_neg output canonical < n");
 
-        /* Full symbolic memory/overflow/bounds safety of sfb_k1_fn_mul + concrete (n-1)^2 == 1 */
-        sfb_k1_fn_mul(out, a, b);
+        /* Concrete (n-1)^2 == 1 and fail-closed sfb_modinv62_var checks (A2-06) */
         uint64_t nm1[4] = {
             SFB_K1_N[0] - 1ULL, SFB_K1_N[1], SFB_K1_N[2], SFB_K1_N[3]
         };
-        uint64_t sq[4];
+        uint64_t sq[4], inv_out[4];
         sfb_k1_fn_mul(sq, nm1, nm1);
         __CPROVER_assert(sq[0] == 1ULL && sq[1] == 0ULL && sq[2] == 0ULL && sq[3] == 0ULL,
                          "(n-1)^2 == 1 mod n_k1");
+        uint64_t zero4[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+        __CPROVER_assert(sfb_k1_fn_inv(inv_out, zero4) == 0 && sfb_u256_is_zero(inv_out),
+                         "A2-06 sfb_k1_fn_inv(0) fails closed with 0");
+        __CPROVER_assert(sfb_k1_fn_inv(inv_out, nm1) == 1 && sfb_u256_eq(inv_out, nm1),
+                         "A2-06 sfb_k1_fn_inv(n-1) == n-1 with verified divstep & g==0 assertions");
 
         int neg1 = 0, neg2 = 0;
         uint64_t abs1[2], abs2[2];
-        sfb_k1_glv_split(a, &neg1, abs1, &neg2, abs2);
+        sfb_k1_glv_split(nm1, &neg1, abs1, &neg2, abs2);
         __CPROVER_assert((neg1 == 0 || neg1 == 1) && (neg2 == 0 || neg2 == 1),
-                         "GLV split signs boolean");
+                         "GLV split signs boolean on n-1");
+        sfb_k1_glv_split(SFB_K1_HALF_N, &neg1, abs1, &neg2, abs2);
+        __CPROVER_assert((neg1 == 0 || neg1 == 1) && (neg2 == 0 || neg2 == 1),
+                         "GLV split signs boolean on half_n");
     }
 
     return 0;

@@ -425,13 +425,23 @@ nm-check: $(K1_PT_PUB_ASM) $(P256_PT_PUB_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_
 	nm_out="$$(nm -a "$$nm_dir"/*.o)"; \
 	test -n "$$nm_out" || { echo "FAIL: empty nm output" >&2; exit 1; }; \
 	rc=0; \
-	printf '%s\n' "$$nm_out" | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979)' || rc=$$?; \
+	printf '%s\n' "$$nm_out" | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979|sfj_test_)' || rc=$$?; \
 	if [ "$$rc" -eq 0 ]; then \
-		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT symbol in public verify objects" >&2; exit 1; \
+		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT/test-hook symbol in public verify objects" >&2; exit 1; \
 	elif [ "$$rc" -ne 1 ]; then \
 		echo "FAIL: grep error (rc=$$rc) during nm-check" >&2; exit 1; \
 	fi; \
-	echo "PASS: nm-check x86_64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT symbols"
+	$(CC) $(CFLAGS_DISPATCH_X86) -c csrc/sf_jasmin_dispatch.c -o "$$nm_dir/sf_jasmin_dispatch_rel.o"; \
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_jasmin_ct_bridge.c -o "$$nm_dir/sf_jasmin_ct_bridge_rel.o"; \
+	rel_nm="$$(nm -a "$$nm_dir/sf_schnorr_batch_pub.o" "$$nm_dir/sf_jasmin_dispatch_rel.o" "$$nm_dir/sf_jasmin_ct_bridge_rel.o")"; \
+	rc=0; \
+	printf '%s\n' "$$rel_nm" | grep -E 'sfj_test_' || rc=$$?; \
+	if [ "$$rc" -eq 0 ]; then \
+		echo "FAIL: sfj_test_ hook symbol leaked into x86_64 release objects" >&2; exit 1; \
+	elif [ "$$rc" -ne 1 ]; then \
+		echo "FAIL: grep error (rc=$$rc) during release sfj_test_ nm-check" >&2; exit 1; \
+	fi; \
+	echo "PASS: nm-check x86_64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT/sfj_test_ symbols and release objects have ZERO sfj_test_ symbols"
 
 else ifeq ($(HOST_ARCH),aarch64)
 $(BUILD_DIR)/test_secp256k1_field: $(ARM_LEAVES_ASM) csrc/sf_jasmin_dispatch.c csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/secp256k1_field_pub.c csrc/aarch64/secp256k1_field.h csrc/test_secp256k1_field.c csrc/sf_jasmin_abi.h
@@ -501,13 +511,23 @@ nm-check: csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_schnorr_
 	nm_out="$$(nm -a "$$nm_dir"/*.o)"; \
 	test -n "$$nm_out" || { echo "FAIL: empty nm output" >&2; exit 1; }; \
 	rc=0; \
-	printf '%s\n' "$$nm_out" | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979)' || rc=$$?; \
+	printf '%s\n' "$$nm_out" | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979|sfj_test_)' || rc=$$?; \
 	if [ "$$rc" -eq 0 ]; then \
-		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT symbol in public verify objects" >&2; exit 1; \
+		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT/test-hook symbol in public verify objects" >&2; exit 1; \
 	elif [ "$$rc" -ne 1 ]; then \
 		echo "FAIL: grep error (rc=$$rc) during nm-check" >&2; exit 1; \
 	fi; \
-	echo "PASS: nm-check aarch64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT symbols"
+	$(CC) $(CFLAGS_DISPATCH_ARM) -c csrc/sf_jasmin_dispatch.c -o "$$nm_dir/sf_jasmin_dispatch_rel.o"; \
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_jasmin_ct_bridge.c -o "$$nm_dir/sf_jasmin_ct_bridge_rel.o"; \
+	rel_nm="$$(nm -a "$$nm_dir/sf_schnorr_batch_pub.o" "$$nm_dir/sf_jasmin_dispatch_rel.o" "$$nm_dir/sf_jasmin_ct_bridge_rel.o")"; \
+	rc=0; \
+	printf '%s\n' "$$rel_nm" | grep -E 'sfj_test_' || rc=$$?; \
+	if [ "$$rc" -eq 0 ]; then \
+		echo "FAIL: sfj_test_ hook symbol leaked into aarch64 release objects" >&2; exit 1; \
+	elif [ "$$rc" -ne 1 ]; then \
+		echo "FAIL: grep error (rc=$$rc) during release sfj_test_ nm-check" >&2; exit 1; \
+	fi; \
+	echo "PASS: nm-check aarch64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT/sfj_test_ symbols and release objects have ZERO sfj_test_ symbols"
 endif
 
 check-elf: $(BUILD_DIR)/test_secp256k1_field $(BUILD_DIR)/test_p256_field $(BUILD_DIR)/test_secp256k1_point $(BUILD_DIR)/test_p256_point

@@ -46,7 +46,8 @@ enum {
 enum sfj_dit_posture_e {
     SFJ_DIT_UNAVAILABLE = 0,
     SFJ_DIT_ASSUMED = 1,
-    SFJ_DIT_ENFORCED = 2
+    SFJ_DIT_ENFORCED = 2,
+    SFJ_DIT_NOT_RUN = 3
 };
 
 struct sfj_verify_v1 {

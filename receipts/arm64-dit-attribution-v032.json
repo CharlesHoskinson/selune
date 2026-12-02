@@ -674,7 +674,13 @@
     "guard_regression_rejected": true,
     "guard_regression_rejection_reasons": [
       "candidate_guard_regression"
-    ]
+    ],
+    "pathwise_cfg_readback_dominance_verified": true,
+    "pathwise_cfg_all_acquired_exits_restore_verified": true,
+    "omitted_error_exit_dit_restore_rejected_by_pathwise_cfg_gate": true,
+    "linked_elf_omitted_error_exit_dit_restore_rejected": true,
+    "dynamic_isb_computed_from_linked_cfg": true,
+    "pathwise_cfg_negative_controls_passed": "6/6 defects x2 compilers + linked-ELF omitted-error-exit-restore control rejected exit 1"
   },
   "permanent_trust_boundaries": [
     "A4 (JasminSf023: silicon PSTATE.DIT microarchitectural compliance is not software-provable)",

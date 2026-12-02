@@ -839,6 +839,15 @@ extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
     const uint64_t d[4],
     const uint64_t k[4],
     const uint64_t z[4]);
+extern SFJ_HIDDEN int32_t sfj_vault_sign_s_checked_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4],
+    const uint64_t expected_r[4],
+    int verify_r_from_k);
 extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
     uint32_t curve_id,
     uint64_t out_x[4],
@@ -971,10 +980,26 @@ static void test_vault_dit_and_fallback(void)
     assert(sfj_test_get_dit_enter_count() == 1ULL);
     assert(sfj_test_get_dit_leave_count() == 1ULL);
 
-    /* Invalid curve_id error exit: rejected before entering DIT, prior state preserved. */
+    /* Invalid curve_id error exit (A2-14): rejected before entering DIT,
+     * sets SFJ_DIT_NOT_RUN ("not_run") posture and zeroes outputs. */
+    for (int i = 0; i < 4; ++i) {
+        vr[i] = 0xdeadbeefcafebabeULL ^ (uint64_t)i;
+        vs[i] = 0x0badc0defeedfaceULL ^ (uint64_t)i;
+        vx[i] = 0x1122334455667788ULL ^ (uint64_t)i;
+        vy[i] = 0x99aabbccddeeff00ULL ^ (uint64_t)i;
+    }
     sfj_test_reset_dit_counters();
     assert(sfj_vault_sign_core_ct(99U, vr, vs, d, k, z) == SFJ_ERROR);
+    assert((vr[0] | vr[1] | vr[2] | vr[3] | vs[0] | vs[1] | vs[2] | vs[3]) == 0ULL);
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN);
+    assert(strcmp(sfj_dit_posture_name(sfj_vault_last_dit_posture()), "not_run") == 0);
     assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_test_get_dit_enter_count() == 0ULL);
+    assert(sfj_test_get_dit_leave_count() == 0ULL);
+
+    assert(sfj_vault_scalar_mul_base_ct(99U, vx, vy, k) == SFJ_ERROR);
+    assert((vx[0] | vx[1] | vx[2] | vx[3] | vy[0] | vy[1] | vy[2] | vy[3]) == 0ULL);
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN);
     assert(sfj_test_get_dit_enter_count() == 0ULL);
     assert(sfj_test_get_dit_leave_count() == 0ULL);
 
@@ -1018,7 +1043,91 @@ static void test_vault_dit_and_fallback(void)
 #endif
 #endif
 
-    printf("PASS [k1 vault DIT guard & HWCAP_DIT=0 fallback]\n");
+    /* Explicit RFC 6979 KAT tests through sfj_vault_sign_core_ct for BOTH curves (A2-02)
+     * plus verify_r_from_k == 0 negative control & argument-order swap guard. */
+    {
+        /* RFC 6979 Appendix A.2.5 key & SHA-256("sample") digest (d != k) */
+        static const uint64_t kat_d[4] = {
+            0x7b8a622b120f6721ULL, 0x4e50c3db36e89b12ULL,
+            0x6b5c215767b1d693ULL, 0xc9afa9d845ba7516ULL
+        };
+        static const uint64_t kat_z[4] = {
+            0x62113d8a62add1bfULL, 0x1a831d0268e98915ULL,
+            0xe2ade1d694f41fc7ULL, 0xaf2bdbe1aa9b6ec1ULL
+        };
+        static const uint64_t kat_k[4] = {
+            0x4d6129493d8aad60ULL, 0x3b17aa873382b0f2ULL,
+            0x086538398355dd4cULL, 0xa6e3c57dd01abe90ULL
+        };
+        static const uint64_t kat_k1_r[4] = {
+            0x6d970889fcd7a6c8ULL, 0x783b870845fb8aadULL,
+            0x503a26ce83cc165cULL, 0x432310e32cb80eb6ULL
+        };
+        static const uint64_t kat_k1_s[4] = {
+            0x056ce89b02bfab69ULL, 0xa6e05074d85863d4ULL,
+            0x74a6305d93ed071cULL, 0x530128b6b81c5488ULL
+        };
+        static const uint64_t kat_p256_r[4] = {
+            0xc34d0ea84eaf3716ULL, 0x9d2c877b56aaf991ULL,
+            0x1140dd9cd45e81d6ULL, 0xefd48b2aacb6a8fdULL
+        };
+        static const uint64_t kat_p256_s[4] = {
+            0x4dc4ab2f843acda8ULL, 0xf3e900dbb9aff406ULL,
+            0xd436c7a1b6e29f65ULL, 0xf7cb1c942d657c41ULL
+        };
+
+        uint64_t kr[4], ks[4], pr[4], ps[4], swap_r[4], swap_s[4];
+        assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, kr, ks, kat_d, kat_k, kat_z) == SFJ_OK);
+        assert(memcmp(kr, kat_k1_r, 32U) == 0 && memcmp(ks, kat_k1_s, 32U) == 0);
+        assert(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z) == SFJ_OK);
+        assert(memcmp(pr, kat_p256_r, 32U) == 0 && memcmp(ps, kat_p256_s, 32U) == 0);
+
+        /* Swapping (d, k) must yield different (r, s) on both curves (guards k1 vs P-256 order). */
+        assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, swap_r, swap_s, kat_k, kat_d, kat_z) == SFJ_OK);
+        assert(memcmp(swap_r, kat_k1_r, 32U) != 0 && memcmp(swap_s, kat_k1_s, 32U) != 0);
+        assert(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, swap_r, swap_s, kat_k, kat_d, kat_z) == SFJ_OK);
+        assert(memcmp(swap_r, kat_p256_r, 32U) != 0 && memcmp(swap_s, kat_p256_s, 32U) != 0);
+
+        /* Negative control (A2-02): verify_r_from_k == 0 MUST return SFJ_ERROR with zeroed outputs. */
+        for (int i = 0; i < 4; ++i) {
+            kr[i] = 0xfeedface11111111ULL ^ (uint64_t)i;
+            ks[i] = 0xdeadbeef22222222ULL ^ (uint64_t)i;
+        }
+        assert(sfj_vault_sign_s_checked_ct(SFJ_K1_ECDSA, kr, ks, kat_d, kat_k, kat_z, kat_k1_r, 0) == SFJ_ERROR);
+        assert((kr[0] | kr[1] | kr[2] | kr[3] | ks[0] | ks[1] | ks[2] | ks[3]) == 0ULL);
+        assert(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN);
+
+        for (int i = 0; i < 4; ++i) {
+            pr[i] = 0xfeedface33333333ULL ^ (uint64_t)i;
+            ps[i] = 0xdeadbeef44444444ULL ^ (uint64_t)i;
+        }
+        assert(sfj_vault_sign_s_checked_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z, kat_p256_r, 0) == SFJ_ERROR);
+        assert((pr[0] | pr[1] | pr[2] | pr[3] | ps[0] | ps[1] | ps[2] | ps[3]) == 0ULL);
+        assert(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN);
+
+        /* Mismatched expected_r with verify_r_from_k == 1 MUST return SFJ_ERROR with zeroed outputs. */
+        uint64_t bad_r[4] = { kat_k1_r[0] ^ 1ULL, kat_k1_r[1], kat_k1_r[2], kat_k1_r[3] };
+        assert(sfj_vault_sign_s_checked_ct(SFJ_K1_ECDSA, kr, ks, kat_d, kat_k, kat_z, bad_r, 1) == SFJ_ERROR);
+        assert((kr[0] | kr[1] | kr[2] | kr[3] | ks[0] | ks[1] | ks[2] | ks[3]) == 0ULL);
+
+        /* Positive control: verify_r_from_k == 1 with exact expected_r succeeds for both curves. */
+        assert(sfj_vault_sign_s_checked_ct(SFJ_K1_ECDSA, kr, ks, kat_d, kat_k, kat_z, kat_k1_r, 1) == SFJ_OK);
+        assert(memcmp(kr, kat_k1_r, 32U) == 0 && memcmp(ks, kat_k1_s, 32U) == 0);
+        assert(sfj_vault_sign_s_checked_ct(SFJ_P256_ECDSA, pr, ps, kat_d, kat_k, kat_z, kat_p256_r, 1) == SFJ_OK);
+        assert(memcmp(pr, kat_p256_r, 32U) == 0 && memcmp(ps, kat_p256_s, 32U) == 0);
+
+        /* Early curve-error return on x86_64 and aarch64 sets SFJ_DIT_NOT_RUN & zeroes outputs (A2-14). */
+        for (int i = 0; i < 4; ++i) {
+            kr[i] = 0xaaaa555511112222ULL;
+            ks[i] = 0xbbbb666633334444ULL;
+        }
+        assert(sfj_vault_sign_core_ct(99U, kr, ks, kat_d, kat_k, kat_z) == SFJ_ERROR);
+        assert((kr[0] | kr[1] | kr[2] | kr[3] | ks[0] | ks[1] | ks[2] | ks[3]) == 0ULL);
+        assert(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN);
+        assert(strcmp(sfj_dit_posture_name(sfj_vault_last_dit_posture()), "not_run") == 0);
+    }
+
+    printf("PASS [k1 vault DIT guard, RFC 6979 KATs (k1+p256), A2-02/A2-14 & HWCAP_DIT=0 fallback]\n");
 }
 
 static void test_schnorr_xyzz_and_negated_batch(secp256k1_context *ctx)

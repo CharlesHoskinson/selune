@@ -354,13 +354,12 @@ static int64_t p256_ct_divsteps62_half(
     ((ACC) + (sfj_i128_t)(A) * (sfj_i128_t)(X) + (sfj_i128_t)(B) * (sfj_i128_t)(Y) + (sfj_i128_t)(C) * (sfj_i128_t)(Z))
 #define P256_CT_LO62(X) ((int64_t)((uint64_t)(X) & SFJ_SG62_M62))
 
-static void p256_ct_safegcd62_modinv(
+static void p256_ct_safegcd62_modinv_limbs(
     uint64_t out[4],
-    const uint64_t x[4],
+    uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     int64_t mod0, int64_t mod1, int64_t mod2, int64_t mod3, int64_t mod4,
     uint64_t m_inv62)
 {
-    uint64_t x0 = x[0], x1 = x[1], x2 = x[2], x3 = x[3];
     int64_t g0 = (int64_t)(x0 & SFJ_SG62_M62);
     int64_t g1 = (int64_t)(((x0 >> 62) | (x1 << 2)) & SFJ_SG62_M62);
     int64_t g2 = (int64_t)(((x1 >> 60) | (x2 << 4)) & SFJ_SG62_M62);
@@ -539,6 +538,17 @@ static void p256_ct_safegcd62_modinv(
     out[3] = (l3 >> 6) | (l4 << 56);
 
     p256_ct_scrub_mem((uint64_t *)uvqr, 4U);
+}
+
+static inline void p256_ct_safegcd62_modinv(
+    uint64_t out[4],
+    const uint64_t x[4],
+    int64_t mod0, int64_t mod1, int64_t mod2, int64_t mod3, int64_t mod4,
+    uint64_t m_inv62)
+{
+    p256_ct_safegcd62_modinv_limbs(
+        out, x[0], x[1], x[2], x[3],
+        mod0, mod1, mod2, mod3, mod4, m_inv62);
 }
 
 #undef P256_CT_LIN2
@@ -833,6 +843,26 @@ SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
     sfj_arm_dit_leave(saved_dit);
 }
 
+SFJ_ALWAYS_INLINE sfj_u256_t p256_ct_fn_mul_val(sfj_u256_t a, sfj_u256_t b)
+{
+    sfj_u512_t t1 = sfj_mul_4x4(a.v0, a.v1, a.v2, a.v3, b.v0, b.v1, b.v2, b.v3);
+    sfj_u256_t mid = sfj_p256_fn_mont_reduce512_val(t1);
+    sfj_u512_t t2 = sfj_mul_4x4(mid.v0, mid.v1, mid.v2, mid.v3,
+                                SFJ_P256_FN_R2_0, SFJ_P256_FN_R2_1,
+                                SFJ_P256_FN_R2_2, SFJ_P256_FN_R2_3);
+    return sfj_p256_fn_mont_reduce512_val(t2);
+}
+
+SFJ_ALWAYS_INLINE sfj_u256_t p256_ct_fn_add_val(sfj_u256_t a, sfj_u256_t b)
+{
+    uint64_t c = 0ULL;
+    uint64_t u0 = sfj_addc64(a.v0, b.v0, 0ULL, &c);
+    uint64_t u1 = sfj_addc64(a.v1, b.v1, c, &c);
+    uint64_t u2 = sfj_addc64(a.v2, b.v2, c, &c);
+    uint64_t u3 = sfj_addc64(a.v3, b.v3, c, &c);
+    return sfj_p256_fn_sub_n_if_ge_val(u0, u1, u2, u3, c);
+}
+
 SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     uint64_t out_r[4],
     uint64_t out_s[4],
@@ -840,79 +870,88 @@ SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     const uint64_t d[4],
     const uint64_t z[4])
 {
-    uint64_t kv[4] = { k[0], k[1], k[2], k[3] };
-    uint64_t dv[4] = { d[0], d[1], d[2], d[3] };
-    uint64_t zv[4] = { z[0], z[1], z[2], z[3] };
-
-    /* Check k in [1, n_256 - 1] branchlessly */
-    p256_ct_carry_t bor = 0;
-    (void)P256_CT_SUBB64(kv[0], SFJ_P256_N0, 0, &bor);
-    (void)P256_CT_SUBB64(kv[1], SFJ_P256_N1, bor, &bor);
-    (void)P256_CT_SUBB64(kv[2], SFJ_P256_N2, bor, &bor);
-    (void)P256_CT_SUBB64(kv[3], SFJ_P256_N3, bor, &bor);
-    uint64_t k_lt_n = sfj_p256_ct_bit_mask((uint64_t)bor);
-    uint64_t k_nz   = sfj_p256_ct_nonzero_mask(kv[0] | kv[1] | kv[2] | kv[3]);
-    uint64_t k_ok   = k_lt_n & k_nz;
-
-    /* Reduce z, d, k mod n_256 branchlessly */
-    sfj_u256_t zr = sfj_p256_fn_sub_n_if_ge_val(zv[0], zv[1], zv[2], zv[3], 0ULL);
-    sfj_u256_t dr = sfj_p256_fn_sub_n_if_ge_val(dv[0], dv[1], dv[2], dv[3], 0ULL);
-    sfj_u256_t kr = sfj_p256_fn_sub_n_if_ge_val(kv[0], kv[1], kv[2], kv[3], 0ULL);
-    uint64_t z_red[4] = { zr.v0, zr.v1, zr.v2, zr.v3 };
-    uint64_t d_red[4] = { dr.v0, dr.v1, dr.v2, dr.v3 };
-    uint64_t k_red[4] = { kr.v0, kr.v1, kr.v2, kr.v3 };
+    /* Read secret k and d directly from caller-provided mlocked buffers into
+     * registers on demand (zero local kv[]/dv[]/k_red[]/d_red[] stack copies; R1-02). */
 
     /* [k]G via L1-resident w=6 Booth comb + RCB complete addition + SafeGCD62 Z^-1 */
     uint64_t rx[4], ry[4];
-    p256_ct_scalar_mul_base_core(rx, ry, kv);
+    p256_ct_scalar_mul_base_core(rx, ry, k);
 
-    /* r = rx mod n_256 */
-    sfj_u256_t rr = sfj_p256_fn_sub_n_if_ge_val(rx[0], rx[1], rx[2], rx[3], 0ULL);
-    uint64_t r_val[4] = { rr.v0, rr.v1, rr.v2, rr.v3 };
-
-    /* k_inv = k^-1 mod n_256 */
+    /* k_inv = (k mod n_256)^-1 mod n_256 directly from register-reduced k */
     uint64_t k_inv[4];
-    p256_ct_safegcd62_modinv(
-        k_inv, k_red,
-        (int64_t)SFJ_P256_NM62_0, (int64_t)SFJ_P256_NM62_1,
-        (int64_t)SFJ_P256_NM62_2, (int64_t)SFJ_P256_NM62_3,
-        (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62);
+    {
+        sfj_u256_t kr = sfj_p256_fn_sub_n_if_ge_val(k[0], k[1], k[2], k[3], 0ULL);
+        p256_ct_safegcd62_modinv_limbs(
+            k_inv, kr.v0, kr.v1, kr.v2, kr.v3,
+            (int64_t)SFJ_P256_NM62_0, (int64_t)SFJ_P256_NM62_1,
+            (int64_t)SFJ_P256_NM62_2, (int64_t)SFJ_P256_NM62_3,
+            (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62);
+        kr.v0 = sfj_p256_ct_barrier_u64(0ULL);
+        kr.v1 = sfj_p256_ct_barrier_u64(0ULL);
+        kr.v2 = sfj_p256_ct_barrier_u64(0ULL);
+        kr.v3 = sfj_p256_ct_barrier_u64(0ULL);
+        (void)kr;
+    }
 
-    /* s = k^-1 * (z + r * d) mod n_256 */
-    uint64_t rd[4], z_rd[4], s_val[4];
-    sfj_p256_fn_mul_inline(rd, r_val, d_red);
-    sfj_p256_fn_add_inline(z_rd, z_red, rd);
-    sfj_p256_fn_mul_inline(s_val, k_inv, z_rd);
+    /* Check k in [1, n_256 - 1] branchlessly directly from caller mlocked buffer k */
+    uint64_t k_ok;
+    {
+        uint64_t k0 = k[0], k1 = k[1], k2 = k[2], k3 = k[3];
+        p256_ct_carry_t bor = 0;
+        (void)P256_CT_SUBB64(k0, SFJ_P256_N0, 0, &bor);
+        (void)P256_CT_SUBB64(k1, SFJ_P256_N1, bor, &bor);
+        (void)P256_CT_SUBB64(k2, SFJ_P256_N2, bor, &bor);
+        (void)P256_CT_SUBB64(k3, SFJ_P256_N3, bor, &bor);
+        uint64_t k_lt_n = sfj_p256_ct_bit_mask((uint64_t)bor);
+        uint64_t k_nz   = sfj_p256_ct_nonzero_mask(k0 | k1 | k2 | k3);
+        k_ok = k_lt_n & k_nz;
+        k0 = sfj_p256_ct_barrier_u64(0ULL); k1 = sfj_p256_ct_barrier_u64(0ULL);
+        k2 = sfj_p256_ct_barrier_u64(0ULL); k3 = sfj_p256_ct_barrier_u64(0ULL);
+        (void)k0; (void)k1; (void)k2; (void)k3;
+    }
 
-    uint64_t r_nz = sfj_p256_ct_nonzero_mask(r_val[0] | r_val[1] | r_val[2] | r_val[3]);
-    uint64_t s_nz = sfj_p256_ct_nonzero_mask(s_val[0] | s_val[1] | s_val[2] | s_val[3]);
+    /* r = rx mod n_256, and s = k^-1 * (z + r * d) mod n_256 strictly in registers
+     * AFTER all subcalls complete so neither d nor k spills onto the thread stack. */
+    sfj_u256_t rr = sfj_p256_fn_sub_n_if_ge_val(rx[0], rx[1], rx[2], rx[3], 0ULL);
+    sfj_u256_t dr = sfj_p256_fn_sub_n_if_ge_val(d[0], d[1], d[2], d[3], 0ULL);
+    sfj_u256_t rd = p256_ct_fn_mul_val(rr, dr);
+    dr.v0 = sfj_p256_ct_barrier_u64(0ULL);
+    dr.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    dr.v2 = sfj_p256_ct_barrier_u64(0ULL);
+    dr.v3 = sfj_p256_ct_barrier_u64(0ULL);
+    (void)dr;
+
+    sfj_u256_t zr = sfj_p256_fn_sub_n_if_ge_val(z[0], z[1], z[2], z[3], 0ULL);
+    sfj_u256_t z_rd = p256_ct_fn_add_val(zr, rd);
+    sfj_u256_t kinv_v = { k_inv[0], k_inv[1], k_inv[2], k_inv[3] };
+    sfj_u256_t sv = p256_ct_fn_mul_val(kinv_v, z_rd);
+
+    uint64_t r_nz = sfj_p256_ct_nonzero_mask(rr.v0 | rr.v1 | rr.v2 | rr.v3);
+    uint64_t s_nz = sfj_p256_ct_nonzero_mask(sv.v0 | sv.v1 | sv.v2 | sv.v3);
     uint64_t ok_mask = k_ok & r_nz & s_nz;
 
-    out_r[0] = r_val[0] & ok_mask;
-    out_r[1] = r_val[1] & ok_mask;
-    out_r[2] = r_val[2] & ok_mask;
-    out_r[3] = r_val[3] & ok_mask;
+    out_r[0] = rr.v0 & ok_mask;
+    out_r[1] = rr.v1 & ok_mask;
+    out_r[2] = rr.v2 & ok_mask;
+    out_r[3] = rr.v3 & ok_mask;
 
-    out_s[0] = s_val[0] & ok_mask;
-    out_s[1] = s_val[1] & ok_mask;
-    out_s[2] = s_val[2] & ok_mask;
-    out_s[3] = s_val[3] & ok_mask;
+    out_s[0] = sv.v0 & ok_mask;
+    out_s[1] = sv.v1 & ok_mask;
+    out_s[2] = sv.v2 & ok_mask;
+    out_s[3] = sv.v3 & ok_mask;
 
     int32_t status = (int32_t)((1ULL - (ok_mask & 1ULL)) << 1);
 
-    p256_ct_scrub_mem(kv, 4U);
-    p256_ct_scrub_mem(dv, 4U);
-    p256_ct_scrub_mem(zv, 4U);
-    p256_ct_scrub_mem(z_red, 4U);
-    p256_ct_scrub_mem(d_red, 4U);
-    p256_ct_scrub_mem(k_red, 4U);
     p256_ct_scrub_mem(rx, 4U);
     p256_ct_scrub_mem(ry, 4U);
-    p256_ct_scrub_mem(r_val, 4U);
     p256_ct_scrub_mem(k_inv, 4U);
-    p256_ct_scrub_mem(rd, 4U);
-    p256_ct_scrub_mem(z_rd, 4U);
-    p256_ct_scrub_mem(s_val, 4U);
+    rd.v0 = sfj_p256_ct_barrier_u64(0ULL); rd.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    rd.v2 = sfj_p256_ct_barrier_u64(0ULL); rd.v3 = sfj_p256_ct_barrier_u64(0ULL);
+    z_rd.v0 = sfj_p256_ct_barrier_u64(0ULL); z_rd.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    z_rd.v2 = sfj_p256_ct_barrier_u64(0ULL); z_rd.v3 = sfj_p256_ct_barrier_u64(0ULL);
+    kinv_v.v0 = sfj_p256_ct_barrier_u64(0ULL); kinv_v.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    kinv_v.v2 = sfj_p256_ct_barrier_u64(0ULL); kinv_v.v3 = sfj_p256_ct_barrier_u64(0ULL);
+    (void)rd; (void)z_rd; (void)kinv_v;
 
     return status;
 }
