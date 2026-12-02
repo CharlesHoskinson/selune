@@ -308,7 +308,7 @@
     {
       "source_id": "PROD-CRYPTO-FE9",
       "target_path": "libs/crypto_field/fe9.mbt",
-      "expected_sha256": "9181bdc7e37b5a419c270304c35b8b9f2e2c3cde5e3fcbbbb9d844d3773196f7",
+      "expected_sha256": "a33d7ea859a0028680a230ac966db993da85c54c82cbce43e1c953ab979bec80",
       "covered_by_obligations": ["SF-BV-FE9-LIMB29-BOUND", "SF-CT-FE9-EQ-MASK-Z3", "SF-CT-FE9-EQ-MASK-CVC5"],
       "description": "Production Silverfire 9x29-bit nominal Fe9Secp256k1/Fe9P256 field arithmetic and CT lookup/mask primitives"
     },
@@ -322,21 +322,21 @@
     {
       "source_id": "PROD-CRYPTO-VERIFY",
       "target_path": "libs/crypto_ecdsa/verify.mbt",
-      "expected_sha256": "792df6b554dc14177cb03059dcb0cd63a1078b7e49fd4cb115d3f8a766f9a12f",
+      "expected_sha256": "d50f38d511411e6ee7df30131c48a4974f00431b18aa28b83f7b0cf6f2ee790e",
       "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "GEN-BV-CT-SELECT-U256"],
       "description": "Production ECDSA verification pipeline (secp256k1 & P-256)"
     },
     {
       "source_id": "PROD-CRYPTO-SIGN",
       "target_path": "libs/crypto_ecdsa/sign.mbt",
-      "expected_sha256": "a7d9be347f36ee76580bd2bb4674384bf8ad6e3c9d9cb8eccb35f4d9ce1cfe36",
+      "expected_sha256": "d3cab44cf38de5aef3ce7f70db0f4b59c509245a503a6d91428eb040fbc19abd",
       "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production ECDSA signing pipeline with custody journal and RFC 6979 retry loop"
     },
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "adc07ade193b2121d663707f33d19daffefb857e3e5427c8e2c65ef88259b54c",
+      "expected_sha256": "a3702c7df176c70ee28b7ac5cb54b19b491c74dd49386d3b2992c9a40f543ff1",
       "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }

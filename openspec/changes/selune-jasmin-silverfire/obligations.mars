@@ -774,7 +774,7 @@ evidence EvJasminManifestAndAssembly:
   kind test
   label derived
   tool jasminc
-  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "421ed6aa787550d53daaf34d2996cf662403c2614b442d813bab9deee1f7561f"
+  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "79e199cc764f7385ffa76e7f36526f5ea029224ac85fc9037d7576b6836d1ce1"
   x-receipt.k1-fp-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fp.s"
   x-receipt.k1-fp-asm-sha256 "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f"
   x-receipt.k1-fn-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fn.s"

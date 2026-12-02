@@ -59,9 +59,17 @@ pub fn default_ct_symbol_substrings() -> Array[String] {
     "mbcrypto_hmac_sha256",
     "mbcrypto_sha256",
     "mbcrypto_ct_equal",
+    "mbcrypto_ct_modinv_u256",
+    "mbcrypto_safegcd62_divsteps_ct",
     "mbcrypto_secure_zero",
     "mbcrypto_vault_handle_",
     "sf_ecdsa_",
+    "sfj_k1_sign_core_ct_",
+    "sfj_p256_sign_core_ct_",
+    "sfj_k1_scalar_mul_base_ct_",
+    "sfj_p256_scalar_mul_base_ct_",
+    "sfj_vault_sign_core_ct",
+    "sfj_vault_scalar_mul_base_ct",
     "moonbit_ecdsa_vault_",
   ]
 }
@@ -96,7 +104,10 @@ pub fn default_required_ecdsa_symbol_families() -> Array[
       ],
     ),
     ("hmac", ["hmac", "mbcrypto_hmac"]),
-    ("field_inversion", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
+    (
+      "field_inversion",
+      ["ct__inv", "inv__ct", "ct_inv", "inv_ct", "mbcrypto_ct_modinv_u256"],
+    ),
     ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
     ("rfc6979_select_ct", ["mbcrypto_rfc6979_select_candidate_ct"]),
   ]
@@ -122,7 +133,10 @@ pub fn default_required_shipped_signer_symbol_families() -> Array[
       ],
     ),
     ("hmac", ["hmac", "mbcrypto_hmac"]),
-    ("ct_inv", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
+    (
+      "ct_inv",
+      ["ct__inv", "inv__ct", "ct_inv", "inv_ct", "mbcrypto_ct_modinv_u256"],
+    ),
     ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
     ("rfc6979_select_ct", ["mbcrypto_rfc6979_select_candidate_ct"]),
   ]
@@ -208,6 +222,8 @@ pub fn default_strict_branchless_substrings() -> Array[String] {
     "adc__u64",
     "mul__wide__u64",
     "mbcrypto_rfc6979_select_candidate_ct",
+    "mbcrypto_ct_modinv_u256",
+    "mbcrypto_safegcd62_divsteps_ct",
   ]
 }
 
@@ -228,6 +244,10 @@ pub fn default_no_zero_bit_branch_substrings() -> Array[String] {
     "mont__mul__u256",
     "scalar__mul__base__comb__ct",
     "normalize__low__s",
+    "sfj_k1_sign_core_ct_",
+    "sfj_p256_sign_core_ct_",
+    "sfj_k1_scalar_mul_base_ct_",
+    "sfj_p256_scalar_mul_base_ct_",
   ]
 }
 

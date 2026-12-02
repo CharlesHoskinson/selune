@@ -449,7 +449,7 @@ requirement Clg007Cip49CtSelectBvProof:
   subject if_false : `BitVec 64`
   WHERE hc : `c = 0#64 ∨ c = 1#64`
   THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
-  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "6534701862eac0696746ed210ab2dc0125719369d1688de7185d8a93d931d739"
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "4f14caa22cceb68db7785c943a6a331707641ae96de5a3fa4591934c402e6a99"
   witness `SF-BV-CT-SELECT-U64`
   drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
   covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"

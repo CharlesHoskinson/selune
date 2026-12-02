@@ -360,9 +360,10 @@
   },
   "c11_sources": {
     "Makefile": "2b34dfb792a44a603d89522e9d39613161b7ae14913d635b4d289d525f318678",
-    "csrc/sf_jasmin_abi.h": "d75f235b32b874fa3ff9414beec67bee228b7ea1ba7c5a0c5243297e98ae6abe",
+    "csrc/sf_jasmin_abi.h": "7501bb0d2a89efd25d8c07bcc5ebb7cb7df8ee87e7483eebba6479da5b21604b",
     "csrc/sf_jasmin_dispatch.c": "84f4aefd013441fb5758dbeb985f303a60b52df91085d1768f2fbfd785b84aae",
     "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
+    "csrc/sf_schnorr_batch_pub.c": "3459a682b5739a5220ecea9efa07040259ff3403ce9772b8eceec948cfd2928f",
     "csrc/sf_jasmin_ct_bridge.c": "3092f6c00fe4fb2914e9820380d5c1c7477493fb07d991f2f9cd7617ca523386",
     "csrc/sf_precomp_secp.h": "900cba9bed9c952679e8743c95d06256118257155f6ae9caf7ddfa8e2a372827",
     "csrc/sf_precomp_secp_pub.c": "965ea5bff741b954ddcf0f2b768385e9665f8b140819b88cf5e36ce519c0db7a",
