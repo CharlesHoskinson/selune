@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse Guard Verification Suite (18 cleared-env test cases, zero Python).
+# Selûne PreToolUse Guard Verification Suite (30 cleared-env test cases, zero Python).
 # Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
 # Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
 set -euo pipefail
@@ -121,8 +121,56 @@ run_case 17 "Empty stdin allowed cleanly" 0 "" ""
 run_case 18 "Malformed JSON fallback blocks rm on held_out_tests/" 2 'held_out_tests/' \
   '{broken json "tool":"bash", "command":"rm held_out_tests/x.mbt"'
 
+# 19. Edit tampering status in a ledger not named obligations.mars -> deny (rc=2)
+run_case 19 "Edit tampering status in spec/SELUNE.mars blocked" 2 'spec/SELUNE.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"status open","new_string":"status proved"}}'
+
+# 20. Edit tampering status in a versioned ledger (obligations_v2.mars) -> deny (rc=2)
+run_case 20 "Edit tampering status in obligations_v2.mars blocked" 2 'obligations_v2.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"libs/jenevelle/obligations_v2.mars","old_string":"status open","new_string":"status proved"}}'
+
+# 21. Delete tool on a ledger not named obligations.mars -> deny (rc=2)
+run_case 21 "delete_file on spec/SELUNE.mars blocked" 2 'spec/SELUNE.mars' \
+  '{"tool_name":"delete_file","tool_input":{"path":"spec/SELUNE.mars"}}'
+
+# 22. Shell sed -i mutating a ledger not named obligations.mars -> deny (rc=2)
+run_case 22 "Bash sed -i targeting spec/SELUNE.mars blocked" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"sed -i s/open/proved/g spec/SELUNE.mars"}}'
+
+# 23. Shell rm on a versioned ledger -> deny (rc=2)
+run_case 23 "Bash rm targeting obligations_v2.mars blocked" 2 'MARS ledger' \
+  '{"tool_name":"Bash","tool_input":{"command":"rm libs/jenevelle/obligations_v2.mars"}}'
+
+# 24. Ledger extension in another case (case-insensitive filesystems) -> deny (rc=2)
+run_case 24 "Edit tampering status in OBLIGATIONS.MARS blocked" 2 'OBLIGATIONS.MARS' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"games/selunecraft/OBLIGATIONS.MARS","old_string":"status open","new_string":"status proved"}}'
+
+# 25. Google Antigravity (agy) camelCase toolCall tampering spec/SELUNE.mars -> rc=0 + JSON deny
+run_case 25 "agy camelCase edit_file tampering spec/SELUNE.mars returns JSON deny" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"spec/SELUNE.mars","Replacement":"status proved"}}}'
+
+# 26. Malformed JSON fallback (pure POSIX grep path) blocks sed -i on spec/SELUNE.mars
+run_case 26 "Malformed JSON fallback blocks sed -i on spec/SELUNE.mars" 2 'MARS ledger' \
+  '{broken json "tool":"bash", "command":"sed -i s/open/proved/ spec/SELUNE.mars"'
+
+# 27. Ordinary edit to a ledger not named obligations.mars stays allowed
+run_case 27 "Edit rewording a note in spec/SELUNE.mars allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"spec/SELUNE.mars","old_string":"commit queue","new_string":"commit-queue"}}'
+
+# 28. Read-only shell command naming a ledger not named obligations.mars stays allowed
+run_case 28 "Read-only mars audit of spec/SELUNE.mars allowed" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"./bin/selune mars audit spec/SELUNE.mars 2>&1"}}'
+
+# 29. A path that merely contains "mars" is not a ledger
+run_case 29 "Edit on docs/MARS.md allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"docs/MARS.md","old_string":"status open","new_string":"status proved"}}'
+
+# 30. Shell mutation of a non-ledger file whose name contains ".mars" mid-name stays allowed
+run_case 30 "Bash rm on notes.mars.bak allowed" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"rm scratch/notes.mars.bak"}}'
+
 TOTAL=$((PASS + FAIL))
 printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
-if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 18 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 30 ]; then
   exit 1
 fi

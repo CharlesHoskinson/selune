@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selûne PreToolUse safety guard — protects held_out_tests/ and obligations.mars
+# Selûne PreToolUse safety guard — protects held_out_tests/ and MARS ledgers (*.mars)
 # Portable across Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI,
 # and Google Antigravity CLI (agy, camelCase toolCall.args payloads).
 #
@@ -13,7 +13,8 @@
 #     direct file writes/edits/patches/deletes and common mutating shell/git
 #     commands targeting:
 #       1. held_out_tests/ (immutable held-out evaluation suite)
-#       2. obligations.mars status/verdict/evidence tampering or deletion
+#       2. status/verdict/evidence tampering or deletion in any MARS ledger
+#          (obligations.mars, obligations_v2.mars, spec/SELUNE.mars, ...)
 #   - Cleanly allows safe edits (e.g. src/world/blocks.mbt) and read-only checks
 #     (including harmless fd redirections such as 2>&1).
 
@@ -53,8 +54,8 @@ if command -v jq >/dev/null 2>&1; then
     def is_held_out:
       norm_path | split("/") | any(. == "held_out_tests");
 
-    def is_obligations_mars:
-      norm_path | split("/") | (length > 0 and last == "obligations.mars");
+    def is_mars_ledger:
+      norm_path | split("/") | (length > 0 and (last | test("\\.mars$"; "i")));
 
     def collect_by_keys($keys):
       [ .. | objects | to_entries[]
@@ -134,12 +135,12 @@ if command -v jq >/dev/null 2>&1; then
           | (($contents + $cmds) | map(patch_targets) | add // []) as $ptargets
           | ($paths + $ptargets) as $all_paths
           | ($all_paths | map(select(is_held_out)) | first // null) as $held_hit
-          | ($all_paths | map(select(is_obligations_mars)) | first // null) as $mars_hit
+          | ($all_paths | map(select(is_mars_ledger)) | first // null) as $mars_hit
           | if ($sh_tools | index($tool)) then
               if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
-                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting obligations.mars is forbidden; use `./bin/selune mars check --fresh`."}
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*\\.mars($|[\\s\"'\'';)&|])"; "i")) and ($all_cmd_clean | test(shell_mut_re)) then
+                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting a MARS ledger (obligations.mars or any other *.mars file) is forbidden; use `./bin/selune mars check --fresh`."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
               end
@@ -164,8 +165,8 @@ if command -v jq >/dev/null 2>&1; then
             else
               if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
-                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command mutating obligations.mars is forbidden."}
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*\\.mars($|[\\s\"'\'';)&|])"; "i")) and ($all_cmd_clean | test(shell_mut_re)) then
+                {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command mutating a MARS ledger (obligations.mars or any other *.mars file) is forbidden."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
               end
@@ -212,9 +213,9 @@ if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:sp
   exit 2
 fi
 
-if printf '%s' "${PAYLOAD}" | grep -Eq 'obligations\.mars' \
+if printf '%s' "${PAYLOAD}" | grep -Eiq '\.mars(["[:space:]\;)&|]|$)' \
    && printf '%s' "${PAYLOAD}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|>>?|tee|sed[[:space:]]+-i|rm[[:space:]])'; then
-  MSG="Blocked by selune-guard-held-out: obligations.mars status tampering is forbidden."
+  MSG="Blocked by selune-guard-held-out: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
     printf '%s\n' "${MSG}" >&2
