@@ -188,10 +188,24 @@ pub(all) enum ChainOp {
 
 ///|
 /// Explicit fixed addition-chain schedule (`slots[0]` = input `x`, result in `out_slot`).
+/// Private fields prevent external callers from mutating cached schedules in place.
 #derive(Eq, Debug)
-pub(all) struct AdditionChain {
-  ops : Array[ChainOp]
-  out_slot : Int
+pub struct AdditionChain {
+  priv ops : Array[ChainOp]
+  priv out_slot : Int
+}
+
+///|
+/// Return a detached defensive copy of the addition-chain operations so caller
+/// mutations cannot corrupt either this `AdditionChain` or cached schedules.
+pub fn AdditionChain::ops(self : AdditionChain) -> Array[ChainOp] {
+  self.ops.copy()
+}
+
+///|
+/// Return the output register slot index for this addition-chain schedule.
+pub fn AdditionChain::out_slot(self : AdditionChain) -> Int {
+  self.out_slot
 }
 
 ///|

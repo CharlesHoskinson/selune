@@ -22,9 +22,13 @@ pub fn check_checklist_receipt_presence(Array[ChecklistReceiptRef], Map[String, 
 
 pub fn check_collection_integrity(CollectionStatus) -> Array[Finding]
 
+pub fn check_coordinator_fence_mirror_parity(String, String) -> Array[Finding]
+
 pub fn check_crypto_checklist(Bool, Bool, String) -> Array[Finding]
 
 pub fn check_crypto_unsafe_api(String, String) -> Array[Finding]
+
+pub fn check_error_discard_and_shell_loops(String, String) -> Array[Finding]
 
 pub fn check_host_safety(HostSnapshot, PolicyConfig) -> Array[Finding]
 
@@ -32,15 +36,21 @@ pub fn check_mirror_digest_parity(Array[MirrorDigestPair]) -> Array[Finding]
 
 pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
 
+pub fn check_negative_crypto_api(String, String) -> Array[Finding]
+
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
 pub fn check_rfc6979_ct_hygiene(String, String) -> Array[Finding]
+
+pub fn check_secret_workspace_stack_escape(String, String) -> Array[Finding]
 
 pub fn check_stale_branches(Array[String], Array[String]) -> Array[Finding]
 
 pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
 
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
+
+pub fn compute_coordinator_fence_guard_digests(String, String) -> (String, String)
 
 pub fn count_checklist_valid_ids(String) -> Int32
 
@@ -51,6 +61,8 @@ pub fn count_verified_mars_pins(MarsFileSummary, Map[String, String]) -> Int32
 pub fn count_verified_mirror_digests(Array[MirrorDigestPair]) -> Int32
 
 pub fn decode_ascii_codes(Array[Int32]) -> String
+
+pub fn default_mirror_registry() -> Array[(String, String)]
 
 pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
 

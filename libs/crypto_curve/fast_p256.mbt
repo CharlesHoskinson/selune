@@ -289,40 +289,68 @@ fn p256_batch_jac_to_affine(
   let px = ws.t6
   let py = ws.t7
 
-  let _ = jz.load_into(0, cur)
-  let _ = prods.store_from(0, cur)
+  if !jz.load_into(0, cur) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !prods.store_from(0, cur) {
+    abort("fe9_table_index_out_of_bounds")
+  }
   for i = 1; i < count; i = i + 1 {
-    let _ = jz.load_into(i, zi)
+    if !jz.load_into(i, zi) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(cur, cur, zi)
-    let _ = prods.store_from(i, cur)
+    if !prods.store_from(i, cur) {
+      abort("fe9_table_index_out_of_bounds")
+    }
   }
 
   @field.fe9_p256_inv_public(inv, cur)
 
   for i = count - 1; i >= 1; i = i - 1 {
-    let _ = prods.load_into(i - 1, cur)
+    if !prods.load_into(i - 1, cur) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(zinv, inv, cur)
-    let _ = jz.load_into(i, zi)
+    if !jz.load_into(i, zi) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(inv, inv, zi)
 
     @field.fe9_p256_sqr(z2, zinv)
     @field.fe9_p256_mul(z3, z2, zinv)
-    let _ = jx.load_into(i, px)
-    let _ = jy.load_into(i, py)
+    if !jx.load_into(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !jy.load_into(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(px, px, z2)
     @field.fe9_p256_mul(py, py, z3)
-    let _ = ax.store_from(i, px)
-    let _ = ay.store_from(i, py)
+    if !ax.store_from(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !ay.store_from(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
   }
 
   @field.fe9_p256_sqr(z2, inv)
   @field.fe9_p256_mul(z3, z2, inv)
-  let _ = jx.load_into(0, px)
-  let _ = jy.load_into(0, py)
+  if !jx.load_into(0, px) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !jy.load_into(0, py) {
+    abort("fe9_table_index_out_of_bounds")
+  }
   @field.fe9_p256_mul(px, px, z2)
   @field.fe9_p256_mul(py, py, z3)
-  let _ = ax.store_from(0, px)
-  let _ = ay.store_from(0, py)
+  if !ax.store_from(0, px) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !ay.store_from(0, py) {
+    abort("fe9_table_index_out_of_bounds")
+  }
 }
 
 // ============================================================================
@@ -384,13 +412,25 @@ fn build_p256_comb_table_for_gen(
     if @field.fe9_p256_is_zero(dz) {
       any_inf = true
       is_inf[g_base] = true
-      let _ = comb_jx.store_from(g_base, @field.fe9_p256_zero())
-      let _ = comb_jy.store_from(g_base, @field.fe9_p256_zero())
-      let _ = comb_jz.store_from(g_base, one_fe)
+      if !comb_jx.store_from(g_base, @field.fe9_p256_zero()) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jy.store_from(g_base, @field.fe9_p256_zero()) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jz.store_from(g_base, one_fe) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     } else {
-      let _ = comb_jx.store_from(g_base, dx)
-      let _ = comb_jy.store_from(g_base, dy)
-      let _ = comb_jz.store_from(g_base, dz)
+      if !comb_jx.store_from(g_base, dx) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jy.store_from(g_base, dy) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jz.store_from(g_base, dz) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     }
     for d = 1; d < 15; d = d + 1 {
       p256_jac_add(dx, dy, dz, base_x, base_y, base_z, ws)
@@ -398,13 +438,25 @@ fn build_p256_comb_table_for_gen(
       if @field.fe9_p256_is_zero(dz) {
         any_inf = true
         is_inf[idx] = true
-        let _ = comb_jx.store_from(idx, @field.fe9_p256_zero())
-        let _ = comb_jy.store_from(idx, @field.fe9_p256_zero())
-        let _ = comb_jz.store_from(idx, one_fe)
+        if !comb_jx.store_from(idx, @field.fe9_p256_zero()) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jy.store_from(idx, @field.fe9_p256_zero()) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jz.store_from(idx, one_fe) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       } else {
-        let _ = comb_jx.store_from(idx, dx)
-        let _ = comb_jy.store_from(idx, dy)
-        let _ = comb_jz.store_from(idx, dz)
+        if !comb_jx.store_from(idx, dx) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jy.store_from(idx, dy) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jz.store_from(idx, dz) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       }
     }
   }
@@ -415,8 +467,12 @@ fn build_p256_comb_table_for_gen(
     let z = @field.fe9_p256_zero()
     for i = 0; i < 240; i = i + 1 {
       if is_inf[i] {
-        let _ = comb_x.store_from(i, z)
-        let _ = comb_y.store_from(i, z)
+        if !comb_x.store_from(i, z) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_y.store_from(i, z) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       }
     }
   }
@@ -442,8 +498,12 @@ fn p256_build_odd_multiples_affine(
   if count < 2 || @field.fe9_p256_is_zero(q0y) {
     return false
   }
-  let _ = out_x.store_from(0, q0x)
-  let _ = out_y.store_from(0, q0y)
+  if !out_x.store_from(0, q0x) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !out_y.store_from(0, q0y) {
+    abort("fe9_table_index_out_of_bounds")
+  }
 
   let px = @field.fe9_p256_zero()
   let py = @field.fe9_p256_zero()
@@ -514,9 +574,15 @@ fn p256_build_odd_multiples_affine(
     @field.fe9_p256_sub(t6, u1, px)
     @field.fe9_p256_mul(t7, r, t6)
     @field.fe9_p256_sub(py, t7, s1)
-    let _ = out_x.store_from(i, px)
-    let _ = out_y.store_from(i, py)
-    let _ = rzr.store_from(i, h)
+    if !out_x.store_from(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.store_from(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !rzr.store_from(i, h) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(z_prod, z_prod, h)
     if i + 1 < count {
       @field.fe9_p256_add(dx, u1, hhh)
@@ -533,14 +599,24 @@ fn p256_build_odd_multiples_affine(
   for k = count - 1; k >= 1; k = k - 1 {
     @field.fe9_p256_sqr(iz2, inv_z)
     @field.fe9_p256_mul(iz3, iz2, inv_z)
-    let _ = out_x.load_into(k, px)
-    let _ = out_y.load_into(k, py)
+    if !out_x.load_into(k, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.load_into(k, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_p256_mul(px, px, iz2)
     @field.fe9_p256_mul(py, py, iz3)
-    let _ = out_x.store_from(k, px)
-    let _ = out_y.store_from(k, py)
+    if !out_x.store_from(k, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.store_from(k, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     if k > 1 {
-      let _ = rzr.load_into(k, hk)
+      if !rzr.load_into(k, hk) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       @field.fe9_p256_mul(inv_z, inv_z, hk)
     }
   }
@@ -607,11 +683,15 @@ fn p256_verify_linear_comb_jac(
       if !@field.fe9_p256_is_zero(rz) {
         p256_jac_dbl(rx, ry, rz, ws)
       }
-      let d1 = w1.unsafe_get(bit)
+      let d1 = w1[bit]
       if d1 != 0 {
         let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-        let _ = tbl.g_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.g_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if d1 < 0 {
           @field.fe9_p256_neg(py, py)
         }
@@ -629,28 +709,40 @@ fn p256_verify_linear_comb_jac(
   let ok = p256_build_odd_multiples_affine(px, py, 8, q_x, q_y, ws)
   if !ok {
     // Defensive fallback (unreachable for prime-order P-256 points)
-    let _ = q_x.store_from(0, px)
-    let _ = q_y.store_from(0, py)
+    if !q_x.store_from(0, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !q_y.store_from(0, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     let l2_1 = wnaf_encode_u256(u2.to_u256(), 2, w2)
     let ml = if l1 > l2_1 { l1 } else { l2_1 }
     for bit = ml - 1; bit >= 0; bit = bit - 1 {
       if !@field.fe9_p256_is_zero(rz) {
         p256_jac_dbl(rx, ry, rz, ws)
       }
-      let d1 = w1.unsafe_get(bit)
+      let d1 = w1[bit]
       if d1 != 0 {
         let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-        let _ = tbl.g_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.g_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if d1 < 0 {
           @field.fe9_p256_neg(py, py)
         }
         p256_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
-      let d2 = w2.unsafe_get(bit)
+      let d2 = w2[bit]
       if d2 != 0 {
-        let _ = q_x.load_into(0, px)
-        let _ = q_y.load_into(0, py)
+        if !q_x.load_into(0, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !q_y.load_into(0, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if d2 < 0 {
           @field.fe9_p256_neg(py, py)
         }
@@ -664,21 +756,29 @@ fn p256_verify_linear_comb_jac(
     if bit < max_len - 1 {
       p256_jac_dbl(rx, ry, rz, ws)
     }
-    let d1 = w1.unsafe_get(bit)
+    let d1 = w1[bit]
     if d1 != 0 {
       let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-      let _ = tbl.g_x.load_into(idx, px)
-      let _ = tbl.g_y.load_into(idx, py)
+      if !tbl.g_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !tbl.g_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if d1 < 0 {
         @field.fe9_p256_neg(py, py)
       }
       p256_jac_add_mixed(rx, ry, rz, px, py, ws)
     }
-    let d2 = w2.unsafe_get(bit)
+    let d2 = w2[bit]
     if d2 != 0 {
       let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
-      let _ = q_x.load_into(idx, px)
-      let _ = q_y.load_into(idx, py)
+      if !q_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !q_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if d2 < 0 {
         @field.fe9_p256_neg(py, py)
       }
@@ -1017,8 +1117,12 @@ fn p256_scalar_mul_base_public_with(
       let nib = ((limb >> shift) & 0xFUL).to_int()
       if nib != 0 {
         let idx = g * 15 + (nib - 1)
-        let _ = comb_x.load_into(idx, px)
-        let _ = comb_y.load_into(idx, py)
+        if !comb_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         p256_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
     }

@@ -156,5 +156,17 @@
     "reason": "Measured by libs/crypto_ffi/csrc/check_ct_asm.sh (gcc/clang -O2 -S and clang -emit-llvm br i1 checks on mbcrypto_rfc6979_select_candidate_ct), libs/warden WD-CAG-006 static hygiene guard across C11/MoonBit/WASM RFC 6979 paths, and live idle/saturated dudect receipts including p256_sf01_natural_reject",
     "unit": "count",
     "description": "Count of secret-dependent RFC 6979 candidate-loop early-break branches or unallowlisted caller-supplied group-order oracles across native C11, MoonBit native, and WASM signer implementations"
+  },
+  "negative_api_and_secret_residency_violations": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden tick (WD-API-001 secret-escape and mutable-global checks, WD-ERR-001 fail-closed wipe/load_into/ftruncate/Makefile error-discard checks, WD-ARENA-001 768B mlocked workspace stack-escape check) plus libs/crypto_ffi, libs/crypto_field, libs/crypto_curve, and bindings/ts unit tests",
+    "unit": "count",
+    "description": "Count of negative API-surface secret escapes, unredacted scalar Debug derives, mutable cached addition chains, silent wipe or bounds error discards, or thread-stack secret copies outside the 768B mlocked sf_sign_workspace_t arena"
+  },
+  "adversarial_glue_and_mirror_wiring_gaps": {
+    "collector": null,
+    "reason": "Measured by expanded Warden WD-DRIFT-001 mirror parity (libs/crypto_execution/coordinator.mbt vs proofs/crypto/crypto_kernels.mbt), libs/crypto_execution saturation tests, dual-prelude moon prove proofs/crypto, and executable positive/negative Quint runs on spec/CustodyWalAnchor.qnt and spec/VaultSplitFfiProtocol.qnt",
+    "unit": "count",
+    "description": "Count of unwired proof mirrors in production coordinator counters or unmodeled POSIX WAL/anchor crash-rollback and split-FFI handle-binding glue boundaries lacking executable Quint safety and negative-control checks"
   }
 }

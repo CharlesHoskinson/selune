@@ -517,10 +517,17 @@ fn run_live_tick(
             failed_reads,
           ) {
           None => ()
-          Some(src) =>
+          Some(src) => {
             for f in @warden.check_crypto_unsafe_api(rel, src) {
               findings.push(f)
             }
+            for f in @warden.check_negative_crypto_api(rel, src) {
+              findings.push(f)
+            }
+            for f in @warden.check_error_discard_and_shell_loops(rel, src) {
+              findings.push(f)
+            }
+          }
         }
       }
     } else if !crypto_only &&
@@ -724,11 +731,7 @@ fn run_live_tick(
     Map([])
   }
 
-  let mirror_checks : Array[(String, String)] = [
-    ("libs/crypto_field/mont.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
-    ("libs/crypto_field/fe9.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
-    ("libs/cardano_ledger/bbody_exec.mbt", "proofs/cardano/conway_kernels.mbt"),
-  ]
+  let mirror_checks = @warden.default_mirror_registry()
   let mirror_pairs : Array[@warden.MirrorDigestPair] = []
   for mc in mirror_checks {
     let (src_rel, mir_rel) = mc
@@ -736,17 +739,42 @@ fn run_live_tick(
     if !file_exists(src_full) {
       continue
     }
+    let is_coord_fence_pair = src_rel ==
+      "libs/crypto_execution/coordinator.mbt" &&
+      mir_rel == "proofs/crypto/crypto_kernels.mbt"
+    let mut src_content = ""
     let src_sha = match hash_cache.get(src_rel) {
-      Some(h) => h
+      Some(h) => {
+        if is_coord_fence_pair {
+          match
+            read_file_text_checked(
+              src_full,
+              src_rel,
+              max_read_bytes,
+              truncated_reads,
+              failed_reads,
+            ) {
+            Some(s) => src_content = s
+            None => ()
+          }
+        }
+        h
+      }
       None =>
         match read_file_outcome(src_full, max_read_bytes) {
           ReadOk(raw_bytes) => {
+            if is_coord_fence_pair {
+              src_content = @utf8.decode_lossy(raw_bytes[:])
+            }
             let h = @warden.sha256_hex(raw_bytes)
             hash_cache[src_rel] = h
             h
           }
           ReadTruncated(raw_bytes) => {
             truncated_reads.push(src_rel)
+            if is_coord_fence_pair {
+              src_content = @utf8.decode_lossy(raw_bytes[:])
+            }
             let h = @warden.sha256_hex(raw_bytes)
             hash_cache[src_rel] = h
             h
@@ -787,14 +815,46 @@ fn run_live_tick(
             }
         }
     }
-    mirror_pairs.push({
-      source_path: src_rel,
-      source_sha256: src_sha,
-      mirror_path: mir_rel,
-      mirror_exists: mir_exists,
-      expected_source_sha256: exp_sha,
-      pin_origin: origin,
-    })
+    if is_coord_fence_pair && mir_exists {
+      if origin == "unpinned" {
+        let (guard_prod_sha, guard_proof_sha) = @warden.compute_coordinator_fence_guard_digests(
+          src_content,
+          mir_content,
+        )
+        mirror_pairs.push({
+          source_path: src_rel,
+          source_sha256: guard_prod_sha,
+          mirror_path: mir_rel,
+          mirror_exists: mir_exists,
+          expected_source_sha256: guard_proof_sha,
+          pin_origin: "extracted-guard-body",
+        })
+      } else {
+        mirror_pairs.push({
+          source_path: src_rel,
+          source_sha256: src_sha,
+          mirror_path: mir_rel,
+          mirror_exists: mir_exists,
+          expected_source_sha256: exp_sha,
+          pin_origin: origin,
+        })
+        for f in @warden.check_coordinator_fence_mirror_parity(
+          src_content,
+          mir_content,
+        ) {
+          findings.push(f)
+        }
+      }
+    } else {
+      mirror_pairs.push({
+        source_path: src_rel,
+        source_sha256: src_sha,
+        mirror_path: mir_rel,
+        mirror_exists: mir_exists,
+        expected_source_sha256: exp_sha,
+        pin_origin: origin,
+      })
+    }
   }
   let mirror_digests_total = mirror_pairs.length()
   let mirror_digests_verified = @warden.count_verified_mirror_digests(
@@ -887,7 +947,7 @@ fn run_live_tick(
     findings.push(f)
   }
 
-  // 5b. SF-01 (`WD-CAG-006`): RFC 6979 CT branchless selection & curve-order allowlist guard
+  // 5b. SF-01 (`WD-CAG-006`) + `WD-ARENA-001` on RFC 6979 CT & guarded workspace sources
   let rfc6979_ct_targets : Array[String] = [
     "libs/crypto_ffi/csrc/mbcrypto.c",
     "libs/crypto_field/secret_rfc6979.mbt",
@@ -905,11 +965,84 @@ fn run_live_tick(
           failed_reads,
         ) {
         None => ()
-        Some(ct_src) =>
+        Some(ct_src) => {
           for f in @warden.check_rfc6979_ct_hygiene(ct_rel, ct_src) {
             findings.push(f)
           }
+          if ct_rel == "libs/crypto_ffi/csrc/mbcrypto.c" {
+            for f in @warden.check_secret_workspace_stack_escape(ct_rel, ct_src) {
+              findings.push(f)
+            }
+          }
+        }
       }
+    }
+  }
+
+  // 5c. Permanent formalism-hardening gates (`WD-API-001`, `WD-ERR-001`, `WD-ARENA-001`)
+  //     for non-`.mbt` surfaces (`.mbti`, C stubs/headers, Makefiles)
+  let neg_mbti_rel = "libs/crypto_ffi/pkg.generated.mbti"
+  let neg_mbti_full = join_path(root, neg_mbti_rel)
+  if file_exists(neg_mbti_full) {
+    match
+      read_file_text_checked(
+        neg_mbti_full,
+        neg_mbti_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      None => ()
+      Some(mbti_src) =>
+        for f in @warden.check_negative_crypto_api(neg_mbti_rel, mbti_src) {
+          findings.push(f)
+        }
+    }
+  }
+
+  let err_extra_targets : Array[String] = [
+    "libs/crypto_custody/custody_fs_stub.c",
+    "libs/crypto_jasmin/Makefile",
+  ]
+  for err_rel in err_extra_targets {
+    let err_full = join_path(root, err_rel)
+    if file_exists(err_full) {
+      match
+        read_file_text_checked(
+          err_full,
+          err_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(err_src) =>
+          for f in @warden.check_error_discard_and_shell_loops(err_rel, err_src) {
+            findings.push(f)
+          }
+      }
+    }
+  }
+
+  let mbcrypto_h_rel = "libs/crypto_ffi/csrc/mbcrypto.h"
+  let mbcrypto_h_full = join_path(root, mbcrypto_h_rel)
+  if file_exists(mbcrypto_h_full) {
+    match
+      read_file_text_checked(
+        mbcrypto_h_full,
+        mbcrypto_h_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      None => ()
+      Some(hdr_src) =>
+        for f in @warden.check_secret_workspace_stack_escape(
+          mbcrypto_h_rel,
+          hdr_src,
+        ) {
+          findings.push(f)
+        }
     }
   }
 

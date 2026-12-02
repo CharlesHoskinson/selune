@@ -26,6 +26,8 @@ pub const MBCRYPTO_CURVE_P256 : UInt32 = 2
 
 pub const MBCRYPTO_CURVE_SECP256K1 : UInt32 = 1
 
+pub const MBCRYPTO_DETAIL_ARENA_INIT_FAILED : UInt32 = 21
+
 pub const MBCRYPTO_DETAIL_DOMAIN_MISMATCH : UInt32 = 28
 
 pub const MBCRYPTO_DETAIL_ENTROPY_FAILED : UInt32 = 29
@@ -47,6 +49,8 @@ pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt32 = 25
 pub const MBCRYPTO_DETAIL_SHUTTING_DOWN : UInt32 = 30
 
 pub const MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH : UInt32 = 33
+
+pub const MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED : UInt32 = 20
 
 pub const MBCRYPTO_DETAIL_ZERO_SCALAR : UInt32 = 32
 
@@ -123,6 +127,8 @@ pub fn secret_arena_wipe_count() -> UInt64
 pub fn sf_mbcrypto_build_fingerprint() -> String
 
 pub fn verify_mbcrypto_source_sha256(String) -> String raise CryptoError
+
+pub fn wipe_byte_array(FixedArray[Byte]) -> Unit
 
 pub fn wipe_u64_array(FixedArray[UInt64]) -> Unit
 
@@ -203,7 +209,6 @@ pub fn ScopedSecretBuffer::is_mlocked(Self) -> Bool
 pub fn ScopedSecretBuffer::len(Self) -> Int32
 pub fn ScopedSecretBuffer::load(Self, Bytes) -> Unit raise CryptoError
 pub fn ScopedSecretBuffer::read(Self) -> FixedArray[Byte] raise CryptoError
-pub fn ScopedSecretBuffer::read_bytes(Self) -> Bytes raise CryptoError
 pub fn ScopedSecretBuffer::read_u64_le4(Self, FixedArray[UInt64]) -> Unit raise CryptoError
 pub fn ScopedSecretBuffer::wipe_free(Self) -> Unit raise CryptoError
 

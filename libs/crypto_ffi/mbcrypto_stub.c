@@ -134,6 +134,11 @@ void moonbit_mbcrypto_wipe_u64_array(uint64_t *buf, int32_t len) {
 }
 
 MOONBIT_FFI_EXPORT
+void moonbit_mbcrypto_wipe_byte_array(uint8_t *buf, int32_t len) {
+    mbcrypto_mbt_wipe_byte_array(buf, len);
+}
+
+MOONBIT_FFI_EXPORT
 uint64_t moonbit_mbcrypto_rfc6979_sha256_derive_k(
     uint64_t secret_handle,
     const uint8_t *digest32,

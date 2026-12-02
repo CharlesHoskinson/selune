@@ -76,9 +76,17 @@ export function verifyItem(opKind, itemBytes) {
     return { code: 2, payload: UTF8_ENCODER.encode("MalformedBatchItemSpan") };
   }
 
-  const raw = JSON.parse(
-    ecdsa_verify_profile(profileId, toHex(pub), toHex(digest), toHex(sig)),
-  );
+  let raw;
+  try {
+    raw = JSON.parse(
+      ecdsa_verify_profile(profileId, toHex(pub), toHex(digest), toHex(sig)),
+    );
+    if (!raw || typeof raw !== "object") {
+      return { code: 2, payload: UTF8_ENCODER.encode("VerifierInternalError") };
+    }
+  } catch {
+    return { code: 2, payload: UTF8_ENCODER.encode("VerifierInternalError") };
+  }
   const code =
     raw.outcome === "Valid"
       ? 0

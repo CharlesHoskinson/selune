@@ -211,6 +211,9 @@ MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_secret_read_u64_le4(
 /* Deterministically wipe a caller uint64_t limb buffer via explicit_bzero +
  * volatile uint64_t sweep and readback barrier so the compiler cannot elide it. */
 MBCRYPTO_LINKAGE void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len);
+/* Deterministically wipe a caller uint8_t byte buffer via explicit_bzero +
+ * volatile uint8_t sweep and readback barrier so the compiler cannot elide it. */
+MBCRYPTO_LINKAGE void mbcrypto_wipe_byte_array(uint8_t *buf, uint32_t len);
 /* Constant-time, zero-division RFC 6979 Sec 3.2 HMAC-SHA-256 DRBG nonce
  * derivation for 256-bit curve orders (secp256k1, P-256). Reads the 32-byte
  * private key directly from secret_handle, derives the retry_idx-th valid
@@ -418,6 +421,7 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_read(
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_wipe_all(void);
 MBCRYPTO_LINKAGE int32_t mbcrypto_mbt_secret_slot_is_wiped(mbcrypto_handle_t h);
 MBCRYPTO_LINKAGE void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len);
+MBCRYPTO_LINKAGE void mbcrypto_mbt_wipe_byte_array(uint8_t *buf, int32_t len);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_mbt_key_arena_policy_flags(void);
 /* Explicit domain-parameterized flat shims */
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_secret_alloc_domain(

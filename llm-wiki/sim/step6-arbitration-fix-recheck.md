@@ -19,3 +19,5 @@ Post-arbitration Step-6 FixThenGateRecheck receipts pinned in llm-wiki/sim/obser
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@adff2f993200e46b8bd8ea23ec1e44ff9d9320ce57c7ed908b86a4ccc1de5d27
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@4088820de337243e9085915950e08453f9070ee9853566604bf877fe4f3e9186
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@816130a5b6b17527c4958356d345ab351399aaef51aa1449d04c6e7435a23feb
+- evidence: path:libs/formal_bridge/fixtures/release-manifest.json@dd80300fa69d72c28d15a1982614bc419e9e972a4f3898e8c5eb9a2bb7a242e6
+- evidence: path:libs/formal_bridge/fixtures/release-manifest.json@cbcc1335298865822feddcfc21761d816771e8756ab45efd605a2fdf0d53ea7a

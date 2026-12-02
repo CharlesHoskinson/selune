@@ -191,3 +191,160 @@ test "wb: A7/D6 VaultHandle generation tampering and cross-curve forgery fail cl
   assert_eq(live_k1.is_live(), false)
   assert_eq(secret_arena_domain_active_count(MBCRYPTO_DOMAIN_ECDSA_VAULT), 0U)
 }
+
+///|
+priv suberror WbCallbackBoom {
+  CallbackFailed
+}
+
+///|
+test "wb: ScopedSecretBuffer::wipe_free preserves live on non-terminal errors and clears only on terminal statuses" {
+  // 1. Non-terminal statuses MUST preserve live == true so caller can retry
+  let non_terminal : Array[CryptoStatus] = [
+    { code: MBCRYPTO_ERR_INTERNAL, detail: MBCRYPTO_DETAIL_FORKED_CHILD },
+    { code: MBCRYPTO_ERR_INTERNAL, detail: MBCRYPTO_DETAIL_ARENA_INIT_FAILED },
+    { code: MBCRYPTO_ERR_INTERNAL, detail: MBCRYPTO_DETAIL_SHUTTING_DOWN },
+    { code: MBCRYPTO_ERR_INVALID_HANDLE, detail: MBCRYPTO_DETAIL_DOMAIN_MISMATCH },
+  ]
+  for st in non_terminal {
+    let b : ScopedSecretBuffer = { raw: 0UL, len: 32, mlocked: false, live: true }
+    let mut caught_code = 0U
+    let mut caught_detail = 0U
+    try {
+      b.wipe_free_with_status(st)
+    } catch {
+      StatusError(code~, detail~) => {
+        caught_code = code
+        caught_detail = detail
+      }
+    }
+    assert_eq(caught_code, st.code)
+    assert_eq(caught_detail, st.detail)
+    assert_true(b.is_live())
+  }
+
+  // End-to-end C FFI check: invalid/forged handle returns INVALID_HANDLE (non-terminal) -> live preserved
+  let forged_buf : ScopedSecretBuffer = {
+    raw: 0x100000001UL,
+    len: 32,
+    mlocked: false,
+    live: true,
+  }
+  let mut forged_code = 0U
+  try {
+    forged_buf.wipe_free()
+  } catch {
+    StatusError(code~, ..) => forged_code = code
+  }
+  assert_eq(forged_code, MBCRYPTO_ERR_INVALID_HANDLE)
+  assert_true(forged_buf.is_live())
+
+  // 2. Terminal statuses MUST clear live == false
+  let b_ok : ScopedSecretBuffer = { raw: 0UL, len: 32, mlocked: false, live: true }
+  b_ok.wipe_free_with_status({ code: MBCRYPTO_OK, detail: 0U })
+  assert_false(b_ok.is_live())
+
+  let b_stale : ScopedSecretBuffer = {
+    raw: 0UL,
+    len: 32,
+    mlocked: false,
+    live: true,
+  }
+  let mut stale_code = 0U
+  try {
+    b_stale.wipe_free_with_status({ code: MBCRYPTO_ERR_STALE_HANDLE, detail: 6U })
+  } catch {
+    StatusError(code~, ..) => stale_code = code
+  }
+  assert_eq(stale_code, MBCRYPTO_ERR_STALE_HANDLE)
+  assert_false(b_stale.is_live())
+
+  let b_wvf : ScopedSecretBuffer = {
+    raw: 0UL,
+    len: 32,
+    mlocked: false,
+    live: true,
+  }
+  let mut wvf_code = 0U
+  let mut wvf_detail = 0U
+  try {
+    b_wvf.wipe_free_with_status({
+      code: MBCRYPTO_ERR_INTERNAL,
+      detail: MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED,
+    })
+  } catch {
+    StatusError(code~, detail~) => {
+      wvf_code = code
+      wvf_detail = detail
+    }
+  }
+  assert_eq(wvf_code, MBCRYPTO_ERR_INTERNAL)
+  assert_eq(wvf_detail, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED)
+  assert_false(b_wvf.is_live())
+}
+
+///|
+test "wb: WIPE_VERIFY_FAILED is never silently swallowed on Ok or Err paths" {
+  let wvf : CryptoError = StatusError(
+    code=MBCRYPTO_ERR_INTERNAL,
+    detail=MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED,
+  )
+  let other_wipe : CryptoError = StatusError(
+    code=MBCRYPTO_ERR_INTERNAL,
+    detail=MBCRYPTO_DETAIL_FORKED_CHILD,
+  )
+  let load_err : CryptoError = StatusError(
+    code=MBCRYPTO_ERR_INVALID_LEN,
+    detail=19U,
+  )
+
+  // 1. resolve_scoped_outcome on Err(callback_err) + Some(WIPE_VERIFY_FAILED) raises WIPE_VERIFY_FAILED
+  let mut saw_wvf_on_err = false
+  try {
+    let _ : Int = resolve_scoped_outcome(Err(CallbackFailed), Some(wvf))
+  } catch {
+    StatusError(code~, detail~) =>
+      saw_wvf_on_err = code == MBCRYPTO_ERR_INTERNAL &&
+        detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED
+    _ => fail("expected StatusError(WIPE_VERIFY_FAILED)")
+  }
+  assert_true(saw_wvf_on_err)
+
+  // 2. resolve_scoped_outcome on Ok(val) + Some(WIPE_VERIFY_FAILED) raises WIPE_VERIFY_FAILED
+  let mut saw_wvf_on_ok = false
+  try {
+    let _ : Int = resolve_scoped_outcome(Ok(42), Some(wvf))
+  } catch {
+    StatusError(code~, detail~) =>
+      saw_wvf_on_ok = code == MBCRYPTO_ERR_INTERNAL &&
+        detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED
+    _ => fail("expected StatusError(WIPE_VERIFY_FAILED)")
+  }
+  assert_true(saw_wvf_on_ok)
+
+  // 3. resolve_scoped_outcome on Err(callback_err) + non-wipe-verify error preserves callback_err
+  let mut saw_cb_err = false
+  try {
+    let _ : Int = resolve_scoped_outcome(Err(CallbackFailed), Some(other_wipe))
+  } catch {
+    CallbackFailed => saw_cb_err = true
+    _ => fail("expected CallbackFailed")
+  }
+  assert_true(saw_cb_err)
+
+  // 4. resolve_scoped_crypto_outcome on Err(load_err) + Some(WIPE_VERIFY_FAILED) raises WIPE_VERIFY_FAILED
+  let mut saw_crypto_wvf = false
+  try {
+    let _ : Int = resolve_scoped_crypto_outcome(Err(load_err), Some(wvf))
+  } catch {
+    StatusError(code~, detail~) =>
+      saw_crypto_wvf = code == MBCRYPTO_ERR_INTERNAL &&
+        detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED
+  }
+  assert_true(saw_crypto_wvf)
+
+  // 5. resolve_load_and_wipe_error surfaces WIPE_VERIFY_FAILED over load_err
+  assert_eq(resolve_load_and_wipe_error(load_err, Some(wvf)), wvf)
+  assert_eq(resolve_load_and_wipe_error(load_err, Some(other_wipe)), load_err)
+  assert_eq(resolve_load_and_wipe_error(load_err, None), load_err)
+}

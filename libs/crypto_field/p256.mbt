@@ -18,7 +18,7 @@ pub struct FpP256 {
 
 ///|
 /// Scalar-field element of `P-256` in encapsulated CIOS Montgomery form.
-/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
+/// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
 pub struct FnP256 {
   priv mont : @core.U256
 }
@@ -29,8 +29,13 @@ pub impl @debug.Debug for FnP256 with to_repr(_self) {
 }
 
 ///|
+pub impl Show for FnP256 with output(_self, logger) {
+  logger.write_string("<redacted>")
+}
+
+///|
 /// Guaranteed non-zero `P-256` scalar (`1 <= x < n`).
-/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
+/// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
 pub struct NonZeroScalarP256 {
   priv inner : FnP256
 }
@@ -40,6 +45,11 @@ pub impl @debug.Debug for NonZeroScalarP256 with to_repr(_self) {
   @debug.Repr::ctor("NonZeroScalarP256", [
     (None, @debug.Repr::string("<redacted>")),
   ])
+}
+
+///|
+pub impl Show for NonZeroScalarP256 with output(_self, logger) {
+  logger.write_string("<redacted>")
 }
 
 ///|

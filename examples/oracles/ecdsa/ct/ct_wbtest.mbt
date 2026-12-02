@@ -642,6 +642,13 @@ test "C9 + B6.6 + R1-H3: 10 M07 vartime inv_public positive control triggers |t|
   assert_true(acc_p256 != 0UL)
   assert_true(acc_att_secp != 0UL)
   assert_true(acc_att_p256 != 0UL)
+  assert_true(sfj_vault_ct_available())
+  assert_false(set_force_sw_fallback(true))
+  assert_false(sfj_vault_ct_available())
+  assert_eq(ecdsa_vault_sign_attempt_rfc6979_ct(1, h_ev, dig_bytes, true), 0UL)
+  assert_eq(ecdsa_vault_sign_attempt_rfc6979_ct(2, h_ev, dig_bytes, false), 0UL)
+  assert_true(set_force_sw_fallback(false))
+  assert_true(sfj_vault_ct_available())
   assert_true(ecdsa_vault_free_secret(h_ev))
   let (fb_tok_k1, fb_gen_k1) = ecdsa_vault_handle_alloc(1, d_bytes)
   let (fb_tok_p256, fb_gen_p256) = ecdsa_vault_handle_alloc(2, d_bytes)
@@ -650,11 +657,22 @@ test "C9 + B6.6 + R1-H3: 10 M07 vartime inv_public positive control triggers |t|
   let acc_fb_secp = ecdsa_vault_sign_attempt_fallback_ct(
     1, fb_tok_k1, fb_gen_k1, dig_bytes, true,
   )
+  assert_true(sfj_vault_ct_available())
   let acc_fb_p256 = ecdsa_vault_sign_attempt_fallback_ct(
     2, fb_tok_p256, fb_gen_p256, dig_bytes, false,
   )
-  assert_true(acc_fb_secp != 0UL)
-  assert_true(acc_fb_p256 != 0UL)
+  assert_true(sfj_vault_ct_available())
+  assert_eq(acc_fb_secp, acc_att_secp)
+  assert_eq(acc_fb_p256, acc_att_p256)
+  let acc_fb_c11_secp = ecdsa_vault_sign_attempt_fallback_c11_ct(
+    1, fb_tok_k1, fb_gen_k1, dig_bytes, true,
+  )
+  let acc_fb_c11_p256 = ecdsa_vault_sign_attempt_fallback_c11_ct(
+    2, fb_tok_p256, fb_gen_p256, dig_bytes, false,
+  )
+  assert_true(sfj_vault_ct_available())
+  assert_eq(acc_fb_c11_secp, acc_att_secp)
+  assert_eq(acc_fb_c11_p256, acc_att_p256)
   assert_true(ecdsa_vault_handle_free(1, fb_tok_k1, fb_gen_k1))
   assert_true(ecdsa_vault_handle_free(2, fb_tok_p256, fb_gen_p256))
 

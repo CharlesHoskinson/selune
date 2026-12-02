@@ -270,8 +270,23 @@ pub fn U256::square_wide(self : U256) -> U512 {
 }
 
 ///|
-/// Constant-time modular addition `(self + other) mod modulus`
-/// for canonical inputs `self < modulus` and `other < modulus`.
+/// Constant-time modular addition `(self + other) mod modulus`.
+///
+/// Precondition (caller-enforced canonical inputs):
+/// - `modulus > 0`
+/// - `self < modulus` and `other < modulus`
+///
+/// Guarantee under precondition:
+/// Because `0 <= self + other < 2 * modulus`, a single constant-time conditional
+/// subtraction of `modulus` always produces the exact canonical residue in
+/// `[0, modulus)`, including when `self + other >= 2^256`.
+///
+/// Out-of-contract non-canonical inputs (`self >= modulus` or `other >= modulus`):
+/// This primitive intentionally performs at most one subtraction of `modulus`
+/// (no multi-step reduction). Unreduced inputs may return a non-canonical value
+/// `>= modulus` (e.g., `add_mod(m, m, m) == m`) or, when `self + other >= 2^256 + modulus`,
+/// a value in a different residue class modulo `modulus`. Callers must reduce inputs
+/// into `[0, modulus)` before calling `add_mod`.
 pub fn U256::add_mod(self : U256, other : U256, modulus : U256) -> U256 {
   let sum = self.adc(other, 0UL)
   let reduced = sum.value.sbb(modulus, 0UL)
@@ -283,8 +298,23 @@ pub fn U256::add_mod(self : U256, other : U256, modulus : U256) -> U256 {
 }
 
 ///|
-/// Constant-time modular subtraction `(self - other) mod modulus`
-/// for canonical inputs `self < modulus` and `other < modulus`.
+/// Constant-time modular subtraction `(self - other) mod modulus`.
+///
+/// Precondition (caller-enforced canonical inputs):
+/// - `modulus > 0`
+/// - `self < modulus` and `other < modulus`
+///
+/// Guarantee under precondition:
+/// Because `-modulus < self - other < modulus`, a single constant-time conditional
+/// addition of `modulus` on borrow always produces the exact canonical residue in
+/// `[0, modulus)`.
+///
+/// Out-of-contract non-canonical inputs (`self >= modulus` or `other >= modulus`):
+/// This primitive intentionally performs at most one conditional addition of `modulus`
+/// (no pre-reduction of operands). Unreduced inputs may return a non-canonical value
+/// `>= modulus` (e.g., `sub_mod(m, 0, m) == m`) or, when `other - self > modulus`,
+/// a value in a different residue class modulo `modulus`. Callers must reduce inputs
+/// into `[0, modulus)` before calling `sub_mod`.
 pub fn U256::sub_mod(self : U256, other : U256, modulus : U256) -> U256 {
   let diff = self.sbb(other, 0UL)
   let adjusted = diff.value.adc(modulus, 0UL)

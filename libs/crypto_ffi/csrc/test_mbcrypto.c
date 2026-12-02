@@ -1469,6 +1469,33 @@ static void test_r2_rfc6979_and_u64_limbs(void) {
     mbcrypto_wipe_u64_array(out4, 0U);
     CHECK(1, "R2: mbcrypto_wipe_u64_array NULL/zero-len no-op safe");
 
+    /* Verify mbcrypto_wipe_byte_array & mbcrypto_mbt_wipe_byte_array */
+    uint8_t raw_bytes[32];
+    for (size_t i = 0; i < sizeof(raw_bytes); ++i) {
+        raw_bytes[i] = (uint8_t)(0xA5U ^ (uint8_t)i);
+    }
+    mbcrypto_wipe_byte_array(raw_bytes, (uint32_t)sizeof(raw_bytes));
+    uint8_t byte_acc = 0U;
+    for (size_t i = 0; i < sizeof(raw_bytes); ++i) {
+        byte_acc |= raw_bytes[i];
+    }
+    CHECK(byte_acc == 0U, "R2: mbcrypto_wipe_byte_array clears 32 bytes");
+    for (size_t i = 0; i < sizeof(raw_bytes); ++i) {
+        raw_bytes[i] = (uint8_t)(0x5AU ^ (uint8_t)i);
+    }
+    mbcrypto_mbt_wipe_byte_array(raw_bytes, (int32_t)sizeof(raw_bytes));
+    byte_acc = 0U;
+    for (size_t i = 0; i < sizeof(raw_bytes); ++i) {
+        byte_acc |= raw_bytes[i];
+    }
+    CHECK(byte_acc == 0U, "R2: mbcrypto_mbt_wipe_byte_array clears 32 bytes");
+    mbcrypto_wipe_byte_array(NULL, 32U);
+    mbcrypto_wipe_byte_array(raw_bytes, 0U);
+    mbcrypto_mbt_wipe_byte_array(NULL, 32);
+    mbcrypto_mbt_wipe_byte_array(raw_bytes, 0);
+    mbcrypto_mbt_wipe_byte_array(raw_bytes, -5);
+    CHECK(1, "R2: mbcrypto_wipe_byte_array NULL/zero/negative-len no-op safe");
+
     /* Wrong slot length (16B) rejected by secret_read_u64_le4 and out4 cleared */
     mbcrypto_handle_t h16 = 0ULL;
     st = mbcrypto_secret_alloc_with_flags(16U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h16, NULL);

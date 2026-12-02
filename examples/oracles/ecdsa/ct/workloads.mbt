@@ -1436,10 +1436,13 @@ pub fn run_full_ct_suite(
     ignore(ecdsa_vault_free_secret(hb))
   }
 
-  // 16g, 16h & 16i. Forced-fallback shipped C11 scalar + [k]G route (F-03):
-  // Exercises mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw +
-  // mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct when hardware
-  // acceleration is absent, on secp256k1, P-256, and P-256 SF-01 natural rejection!
+  // 16g, 16h & 16i. Forced-fallback shipped production guarded route (F-03):
+  // Disables native hardware acceleration in ct_sfj_dispatch.c so the single-call
+  // accelerator fails closed with BACKEND_UNAVAILABLE, then executes the exact
+  // shipped fallback path (mbcrypto_vault_handle_derive_rfc6979_k + pure-MoonBit CT
+  // [k]G + bound single-use mbcrypto_vault_handle_sign_scalar_ct running pure C11 CT
+  // sf_vault_scalar_mul_base_ct_sw + deterministic wipe/free) across secp256k1, P-256,
+  // and P-256 SF-01 natural rejection!
   let alloc_typed_vault_handle = fn(curve_id : Int, b : Bytes) -> (UInt64, UInt64) {
     let pair = ecdsa_vault_handle_alloc(curve_id, b)
     if pair.0 == 0UL || pair.1 == 0UL {
@@ -1465,8 +1468,8 @@ pub fn run_full_ct_suite(
     measure_workload_shared(
       "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[secp256k1]",
       "shipped_ct",
-      "fixed ECDSA-vault secret key d = 1 via forced C11 [k]G + bound vault scalar fallback (mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw + mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct)",
-      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] via forced C11 [k]G + bound vault scalar fallback",
+      "fixed ECDSA-vault secret key d = 1 via accelerator-disabled production fallback (mbcrypto_vault_handle_derive_rfc6979_k + MoonBit CT [k]G + bound mbcrypto_vault_handle_sign_scalar_ct via pure C11 sf_vault_scalar_mul_base_ct_sw)",
+      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] via accelerator-disabled production fallback",
       warmup_samples,
       measured_samples,
       1,
@@ -1508,8 +1511,8 @@ pub fn run_full_ct_suite(
     measure_workload_shared(
       "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[p256]",
       "shipped_ct",
-      "fixed ECDSA-vault secret key d = 1 via forced C11 [k]G + bound vault scalar fallback (mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw + mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct)",
-      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] via forced C11 [k]G + bound vault scalar fallback",
+      "fixed ECDSA-vault secret key d = 1 via accelerator-disabled production fallback (mbcrypto_vault_handle_derive_rfc6979_k + MoonBit CT [k]G + bound mbcrypto_vault_handle_sign_scalar_ct via pure C11 sf_vault_scalar_mul_base_ct_sw)",
+      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] via accelerator-disabled production fallback",
       warmup_samples,
       measured_samples,
       1,
@@ -1556,8 +1559,8 @@ pub fn run_full_ct_suite(
     measure_workload_shared(
       "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[p256_sf01_natural_reject]",
       "shipped_ct",
-      "SF-01 Class A (accepted first P-256 candidate) through forced C11 [k]G + bound vault scalar fallback",
-      "SF-01 Class B (natural rejected first P-256 candidate) through forced C11 [k]G + bound vault scalar fallback",
+      "SF-01 Class A (accepted first P-256 candidate) through accelerator-disabled production fallback",
+      "SF-01 Class B (natural rejected first P-256 candidate) through accelerator-disabled production fallback",
       warmup_samples,
       measured_samples,
       1,

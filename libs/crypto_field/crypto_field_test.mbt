@@ -277,38 +277,53 @@ test "public API: mutating returned addition-chain copies cannot corrupt schedul
   let orig_p2_p = @agentic_crypto_field.p256_p_inv_chain()
   let orig_p2_sq = @agentic_crypto_field.p256_sqrt_chain()
 
-  // Aggressively corrupt detached copies from every getter (out-of-bounds slots,
-  // extra ops, and full clearing)
+  // Aggressively corrupt detached ops arrays from every getter (out-of-bounds slots,
+  // extra ops, and full clearing): neither the returned AdditionChain nor cached schedules change
   let poison_op = @agentic_crypto_field.ChainOp::Sqr(999, 999, 999)
   let poison_mul = @agentic_crypto_field.ChainOp::Mul(999, 999, 999)
 
   let m_k1_n = @agentic_crypto_field.secp256k1_n_inv_chain()
-  m_k1_n.ops[0] = poison_op
-  m_k1_n.ops.push(poison_mul)
-  let m_k1_n_clear = @agentic_crypto_field.secp256k1_n_inv_chain()
-  m_k1_n_clear.ops.clear()
+  let m_k1_n_ops = m_k1_n.ops()
+  m_k1_n_ops[0] = poison_op
+  m_k1_n_ops.push(poison_mul)
+  let m_k1_n_clear = m_k1_n.ops()
+  m_k1_n_clear.clear()
+  assert_eq(m_k1_n, orig_k1_n)
+  assert_eq(m_k1_n.ops(), orig_k1_n.ops())
+  assert_eq(m_k1_n.out_slot(), orig_k1_n.out_slot())
 
   let m_p2_n = @agentic_crypto_field.p256_n_inv_chain()
-  m_p2_n.ops[0] = poison_op
-  m_p2_n.ops.push(poison_mul)
-  let m_p2_n_clear = @agentic_crypto_field.p256_n_inv_chain()
-  m_p2_n_clear.ops.clear()
+  let m_p2_n_ops = m_p2_n.ops()
+  m_p2_n_ops[0] = poison_op
+  m_p2_n_ops.push(poison_mul)
+  let m_p2_n_clear = m_p2_n.ops()
+  m_p2_n_clear.clear()
+  assert_eq(m_p2_n, orig_p2_n)
+  assert_eq(m_p2_n.out_slot(), orig_p2_n.out_slot())
 
   let m_k1_p = @agentic_crypto_field.secp256k1_p_inv_chain()
-  m_k1_p.ops[0] = poison_op
-  m_k1_p.ops.clear()
+  let m_k1_p_ops = m_k1_p.ops()
+  m_k1_p_ops[0] = poison_op
+  m_k1_p_ops.clear()
+  assert_eq(m_k1_p, orig_k1_p)
 
   let m_k1_sq = @agentic_crypto_field.secp256k1_sqrt_chain()
-  m_k1_sq.ops[0] = poison_op
-  m_k1_sq.ops.clear()
+  let m_k1_sq_ops = m_k1_sq.ops()
+  m_k1_sq_ops[0] = poison_op
+  m_k1_sq_ops.clear()
+  assert_eq(m_k1_sq, orig_k1_sq)
 
   let m_p2_p = @agentic_crypto_field.p256_p_inv_chain()
-  m_p2_p.ops[0] = poison_op
-  m_p2_p.ops.clear()
+  let m_p2_p_ops = m_p2_p.ops()
+  m_p2_p_ops[0] = poison_op
+  m_p2_p_ops.clear()
+  assert_eq(m_p2_p, orig_p2_p)
 
   let m_p2_sq = @agentic_crypto_field.p256_sqrt_chain()
-  m_p2_sq.ops[0] = poison_op
-  m_p2_sq.ops.clear()
+  let m_p2_sq_ops = m_p2_sq.ops()
+  m_p2_sq_ops[0] = poison_op
+  m_p2_sq_ops.clear()
+  assert_eq(m_p2_sq, orig_p2_sq)
 
   // Fresh getter calls remain identical to the original schedules
   assert_eq(@agentic_crypto_field.secp256k1_n_inv_chain(), orig_k1_n)

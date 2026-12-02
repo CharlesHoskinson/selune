@@ -43,9 +43,16 @@ test "secret_arena: alloc, load, read, wipe_free, volatile zero verify, stale & 
   // mlocked is best-effort boolean; reading it must not fail regardless of RLIMIT_MEMLOCK
   let _mlocked = buf.is_mlocked()
 
-  // Exact readback
-  let roundtrip = buf.read_bytes()
-  assert_eq(roundtrip, scalar32)
+  // Exact readback into mutable caller buffer + explicit wipe_byte_array
+  let roundtrip = buf.read()
+  assert_eq(roundtrip.length(), scalar32.length())
+  for i = 0; i < scalar32.length(); i = i + 1 {
+    assert_eq(roundtrip[i], scalar32[i])
+  }
+  @agentic_crypto_ffi.wipe_byte_array(roundtrip)
+  for i = 0; i < roundtrip.length(); i = i + 1 {
+    assert_eq(roundtrip[i], b'\x00')
+  }
 
   // Length mismatch / overflow fail closed on load
   let too_long = make_secret_bytes(33, b'\x11')
@@ -78,7 +85,7 @@ test "secret_arena: alloc, load, read, wipe_free, volatile zero verify, stale & 
   // Stale handle read rejected
   let mut stale_read = false
   try {
-    let _ = buf.read_bytes()
+    let _ = buf.read()
   } catch {
     @agentic_crypto_ffi.StatusError(code~, ..) =>
       stale_read = code == @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE
@@ -127,12 +134,25 @@ test "secret_arena: with_scoped_secret wipes deterministically on normal return 
 
   // 1. Normal return path: escaped handle must be dead & backing slot verified all-zero
   let mut escaped_ok : @agentic_crypto_ffi.ScopedSecretBuffer? = None
-  let seen = @agentic_crypto_ffi.with_scoped_secret(secret64, buf => {
+  let matched = @agentic_crypto_ffi.with_scoped_secret(secret64, buf => {
     escaped_ok = Some(buf)
     assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 1U)
-    buf.read_bytes()
+    let out = buf.read()
+    let mut eq = out.length() == secret64.length()
+    if eq {
+      for i = 0; i < secret64.length(); i = i + 1 {
+        if out[i] != secret64[i] {
+          eq = false
+        }
+      }
+    }
+    @agentic_crypto_ffi.wipe_byte_array(out)
+    for i = 0; i < out.length(); i = i + 1 {
+      assert_eq(out[i], b'\x00')
+    }
+    eq
   })
-  assert_eq(seen, secret64)
+  assert_true(matched)
   assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 0U)
   assert_eq(@agentic_crypto_ffi.secret_arena_wipe_count(), wipes0 + 1UL)
   match escaped_ok {
@@ -141,7 +161,7 @@ test "secret_arena: with_scoped_secret wipes deterministically on normal return 
       assert_true(b.is_backing_wiped())
       let mut escaped_rejected = false
       try {
-        let _ = b.read_bytes()
+        let _ = b.read()
       } catch {
         @agentic_crypto_ffi.StatusError(code~, ..) =>
           escaped_rejected = code == @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE
@@ -183,11 +203,20 @@ test "secret_arena: with_scoped_secret_crypto RAII & multiple scoped slots wipe 
   let s2 = make_secret_bytes(64, b'\x77')
 
   // Typed CryptoError RAII path
-  let len_seen = @agentic_crypto_ffi.with_scoped_secret_crypto(s1, buf => {
+  let (len_seen, wiped_ok) = @agentic_crypto_ffi.with_scoped_secret_crypto(s1, buf => {
     let data = buf.read()
-    data.length()
+    let n = data.length()
+    @agentic_crypto_ffi.wipe_byte_array(data)
+    let mut all_zero = true
+    for i = 0; i < n; i = i + 1 {
+      if data[i] != b'\x00' {
+        all_zero = false
+      }
+    }
+    (n, all_zero)
   })
   assert_eq(len_seen, 32)
+  assert_true(wiped_ok)
   assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 0U)
 
   // Multiple live slots wiped individually through opaque ScopedSecretBuffer capabilities
@@ -202,7 +231,7 @@ test "secret_arena: with_scoped_secret_crypto RAII & multiple scoped slots wipe 
 
   let mut b1_stale = false
   try {
-    let _ = b1.read_bytes()
+    let _ = b1.read()
   } catch {
     @agentic_crypto_ffi.StatusError(code~, ..) =>
       b1_stale = code == @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE
@@ -248,12 +277,28 @@ test "secret_arena: guarded HMAC key arena policy (D1-F5) & strict guarded alloc
 
   let secret32 = make_secret_bytes(32, b'\x9C')
   let mut escaped : @agentic_crypto_ffi.ScopedSecretBuffer? = None
-  let roundtrip = @agentic_crypto_ffi.with_scoped_secret_strict(secret32, buf => {
-    escaped = Some(buf)
-    assert_true(buf.is_mlocked())
-    buf.read_bytes()
-  })
-  assert_eq(roundtrip, secret32)
+  let strict_matched = @agentic_crypto_ffi.with_scoped_secret_strict(
+    secret32,
+    buf => {
+      escaped = Some(buf)
+      assert_true(buf.is_mlocked())
+      let out = buf.read()
+      let mut eq = out.length() == secret32.length()
+      if eq {
+        for i = 0; i < secret32.length(); i = i + 1 {
+          if out[i] != secret32[i] {
+            eq = false
+          }
+        }
+      }
+      @agentic_crypto_ffi.wipe_byte_array(out)
+      for i = 0; i < out.length(); i = i + 1 {
+        assert_eq(out[i], b'\x00')
+      }
+      eq
+    },
+  )
+  assert_true(strict_matched)
   match escaped {
     Some(b) => {
       assert_false(b.is_live())
@@ -744,4 +789,21 @@ test "guarded C11 vault SafeGCD62: extreme nonces k=1, k=2, k=n-1 on secp256k1 &
   })
 
   assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 0U)
+}
+
+///|
+test "secret_arena: wipe_byte_array zeroes mutable byte buffers and tolerates empty arrays" {
+  let empty : FixedArray[Byte] = FixedArray::make(0, b'\x00')
+  @agentic_crypto_ffi.wipe_byte_array(empty)
+
+  let buf : FixedArray[Byte] = FixedArray::make(48, b'\x00')
+  for i = 0; i < buf.length(); i = i + 1 {
+    buf[i] = ((i * 29 + 0xA5) & 0xFF).to_byte()
+  }
+  @agentic_crypto_ffi.wipe_byte_array(buf)
+  for i = 0; i < buf.length(); i = i + 1 {
+    assert_eq(buf[i], b'\x00')
+  }
+  assert_eq(@agentic_crypto_ffi.MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED, 20U)
+  assert_eq(@agentic_crypto_ffi.MBCRYPTO_DETAIL_ARENA_INIT_FAILED, 21U)
 }

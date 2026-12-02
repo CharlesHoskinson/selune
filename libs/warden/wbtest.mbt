@@ -1443,4 +1443,543 @@ test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order
   assert_eq(filter_findings_by_scope(fc1, "crypto").length(), 1)
   let brief = render_session_brief("/repo", "docs/warden/WARDEN-LOG.md", 5)
   assert_true(brief.contains("WD-CAG-001..006"))
+  assert_true(brief.contains("WD-API-001"))
+  assert_true(brief.contains("WD-ERR-001"))
+  assert_true(brief.contains("WD-ARENA-001"))
+}
+
+///|
+test "WD-API-001 flags secret Bytes escapes, unredacted scalar Debug, and mutable AdditionChain" {
+  // 1. Clean .mbti without secret->Bytes escape => 0 findings
+  let clean_mbti =
+    #|pub fn[T] with_scoped_secret(Bytes, (ScopedSecretBuffer) -> T raise) -> T raise
+    #|pub fn BorrowedByteSlice::to_owned_bytes(Self) -> Bytes raise BorrowedViewError
+    #|pub fn ScopedSecretBuffer::from_bytes(Bytes) -> Self raise CryptoError
+    #|pub fn ScopedSecretBuffer::read(Self) -> FixedArray[Byte] raise CryptoError
+    #|pub fn ScopedSecretBuffer::ecdsa_sign_s_secp256k1(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+    #|pub fn VaultHandleP256::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+    #|pub fn VaultHandleSecp256k1::wipe_and_free(Self) -> Unit raise CryptoError
+    #|
+  assert_eq(
+    check_negative_crypto_api("libs/crypto_ffi/pkg.generated.mbti", clean_mbti).length(),
+    0,
+  )
+
+  // 2. ScopedSecretBuffer::read_bytes(Self) -> Bytes => HIGH WD-API-001
+  let bad_mbti_scoped = clean_mbti +
+    "pub fn ScopedSecretBuffer::read_bytes(Self) -> Bytes raise CryptoError\n"
+  let fa1 = check_negative_crypto_api(
+    "libs/crypto_ffi/pkg.generated.mbti",
+    bad_mbti_scoped,
+  )
+  assert_eq(fa1.length(), 1)
+  assert_eq(fa1[0].id, "WD-API-001")
+  assert_eq(fa1[0].severity, Severity::High)
+  assert_true(fa1[0].evidence.contains("read_bytes"))
+
+  // 3. VaultHandle method or free function returning Bytes => HIGH WD-API-001
+  let bad_mbti_vault =
+    #|pub fn VaultHandleP256::export_raw(Self) -> Bytes raise CryptoError
+    #|pub fn dump_vault(VaultHandleSecp256k1) -> Bytes
+    #|
+  let fa2 = check_negative_crypto_api(
+    "libs/crypto_ffi/pkg.generated.mbti",
+    bad_mbti_vault,
+  )
+  assert_eq(fa2.length(), 1)
+  assert_eq(fa2[0].id, "WD-API-001")
+  assert_true(fa2[0].evidence.contains("2 violation(s)"))
+
+  // 4. Clean redacted scalar structs (comments mentioning Debug + Fp/LowS #derive(Debug)) => 0 findings
+  let clean_secp =
+    #|#derive(Debug)
+    #|pub struct FpSecp256k1 {
+    #|  priv inner : @core.U256
+    #|}
+    #|///|
+    #|/// Implements redacted Debug so scalar material cannot leak.
+    #|pub struct FnSecp256k1 {
+    #|  priv inner : @core.U256
+    #|}
+    #|///|
+    #|/// Implements redacted Debug.
+    #|pub struct NonZeroScalarSecp256k1 {
+    #|  priv inner : FnSecp256k1
+    #|}
+    #|#derive(Debug)
+    #|pub struct LowSScalarSecp256k1 {
+    #|  priv inner : NonZeroScalarSecp256k1
+    #|}
+    #|
+  assert_eq(
+    check_negative_crypto_api("libs/crypto_field/secp256k1.mbt", clean_secp).length(),
+    0,
+  )
+
+  // 5. #derive(Eq, Debug) on FnSecp256k1 / NonZeroScalarP256 => HIGH WD-API-001
+  let bad_secp_dbg =
+    #|#derive(Eq, Debug)
+    #|pub struct FnSecp256k1 {
+    #|  priv inner : @core.U256
+    #|}
+    #|
+  let fa3 = check_negative_crypto_api(
+    "libs/crypto_field/secp256k1.mbt",
+    bad_secp_dbg,
+  )
+  assert_eq(fa3.length(), 1)
+  assert_eq(fa3[0].id, "WD-API-001")
+  assert_true(fa3[0].evidence.contains("FnSecp256k1"))
+
+  let bad_p256_dbg =
+    #|#derive(Debug)
+    #|pub struct FnP256 {
+    #|  priv mont : @core.U256
+    #|}
+    #|pub struct NonZeroScalarP256 {
+    #|  priv inner : FnP256
+    #|} derive(Debug)
+    #|
+  let fa4 = check_negative_crypto_api(
+    "libs/crypto_field/p256.mbt",
+    bad_p256_dbg,
+  )
+  assert_eq(fa4.length(), 1)
+  assert_eq(fa4[0].id, "WD-API-001")
+  assert_true(fa4[0].evidence.contains("FnP256"))
+  assert_true(fa4[0].evidence.contains("NonZeroScalarP256"))
+
+  // 6. AdditionChain: private ops or ReadOnlyArray passes; pub(all) Array[ChainOp] fails HIGH
+  let clean_params_priv =
+    #|pub struct AdditionChain {
+    #|  priv ops : Array[ChainOp]
+    #|  out_slot : Int
+    #|}
+    #|
+  assert_eq(
+    check_negative_crypto_api("libs/crypto_field/params.mbt", clean_params_priv).length(),
+    0,
+  )
+  let clean_params_ro =
+    #|pub(all) struct AdditionChain {
+    #|  ops : ReadOnlyArray[ChainOp]
+    #|  out_slot : Int
+    #|}
+    #|
+  assert_eq(
+    check_negative_crypto_api("libs/crypto_field/params.mbt", clean_params_ro).length(),
+    0,
+  )
+  let bad_params =
+    #|#derive(Eq, Debug)
+    #|pub(all) struct AdditionChain {
+    #|  ops : Array[ChainOp]
+    #|  out_slot : Int
+    #|}
+    #|
+  let fa5 = check_negative_crypto_api("libs/crypto_field/params.mbt", bad_params)
+  assert_eq(fa5.length(), 1)
+  assert_eq(fa5[0].id, "WD-API-001")
+  assert_eq(fa5[0].severity, Severity::High)
+  assert_true(fa5[0].evidence.contains("AdditionChain"))
+
+  // Included in --scope crypto
+  assert_eq(filter_findings_by_scope(fa1, "crypto").length(), 1)
+}
+
+///|
+test "WD-ERR-001 flags discarded wipe/load_into/ftruncate statuses and unchecked Makefile loops" {
+  // 1. secret_arena.mbt: checked status passes; let _ / ignore discards fail HIGH
+  let clean_arena =
+    #|pub fn wipe_free(self : ScopedSecretBuffer) -> Unit raise CryptoError {
+    #|  // let _ = ffi_secret_wipe_free(buf.raw)
+    #|  let st = unpack_status(ffi_secret_wipe_free(self.raw))
+    #|  if st.code != 0U { raise StatusError(code=st.code, detail=st.detail) }
+    #|}
+    #|
+  assert_eq(
+    check_error_discard_and_shell_loops(
+      "libs/crypto_ffi/secret_arena.mbt",
+      clean_arena,
+    ).length(),
+    0,
+  )
+  let bad_arena =
+    #|pub fn from_bytes(secret : Bytes) -> ScopedSecretBuffer raise CryptoError {
+    #|  let buf = alloc(secret.length())
+    #|  errdefer {
+    #|    let _ = ffi_secret_wipe_free(buf.raw)
+    #|  }
+    #|  buf
+    #|}
+    #|
+  let fe1 = check_error_discard_and_shell_loops(
+    "libs/crypto_ffi/secret_arena.mbt",
+    bad_arena,
+  )
+  assert_eq(fe1.length(), 1)
+  assert_eq(fe1[0].id, "WD-ERR-001")
+  assert_eq(fe1[0].severity, Severity::High)
+  assert_true(fe1[0].evidence.contains("ffi_secret_wipe"))
+
+  // 2. fast_*.mbt: fail-closed load_into passes; let _ = *.load_into( fails HIGH; wbtest exempt
+  let clean_fast =
+    #|fn load_pt() -> Unit {
+    #|  if !jz.load_into(0, cur) { abort("fe9_table_index_out_of_bounds") }
+    #|}
+    #|
+  assert_eq(
+    check_error_discard_and_shell_loops(
+      "libs/crypto_curve/fast_secp256k1.mbt",
+      clean_fast,
+    ).length(),
+    0,
+  )
+  let bad_fast =
+    #|fn load_pt() -> Unit {
+    #|  let _ = tbl.g_x.load_into(idx, px)
+    #|}
+    #|
+  let fe2 = check_error_discard_and_shell_loops(
+    "libs/crypto_curve/fast_p256.mbt",
+    bad_fast,
+  )
+  assert_eq(fe2.length(), 1)
+  assert_eq(fe2[0].id, "WD-ERR-001")
+  assert_true(fe2[0].evidence.contains(".load_into("))
+  assert_eq(
+    check_error_discard_and_shell_loops(
+      "libs/crypto_curve/fast_p256_wbtest.mbt",
+      bad_fast,
+    ).length(),
+    0,
+  )
+
+  // 3. custody_fs_stub.c: checked while(ftruncate(...) != 0) passes; (void)_tr / ignored fails HIGH
+  let clean_custody =
+    #|/* ftruncate rollback must verify status */
+    #|static int32_t wal_rollback(int32_t fd, off_t old_size) {
+    #|  while (ftruncate(fd, old_size) != 0) {
+    #|    if (errno == EINTR) continue;
+    #|    return -2;
+    #|  }
+    #|  return -1;
+    #|}
+    #|
+  assert_eq(
+    check_error_discard_and_shell_loops(
+      "libs/crypto_custody/custody_fs_stub.c",
+      clean_custody,
+    ).length(),
+    0,
+  )
+  let bad_custody_tr =
+    #|static int32_t wal_rollback(int32_t fd, off_t old_size) {
+    #|  int _tr = ftruncate(fd, old_size);
+    #|  (void)_tr;
+    #|  return -1;
+    #|}
+    #|
+  let fe3 = check_error_discard_and_shell_loops(
+    "libs/crypto_custody/custody_fs_stub.c",
+    bad_custody_tr,
+  )
+  assert_eq(fe3.length(), 1)
+  assert_eq(fe3[0].id, "WD-ERR-001")
+  assert_true(fe3[0].evidence.contains("(void)_tr"))
+
+  let bad_custody_bare =
+    #|static int32_t wal_rollback(int32_t fd, off_t old_size) {
+    #|  ftruncate(fd, old_size);
+    #|  return -1;
+    #|}
+    #|
+  let fe4 = check_error_discard_and_shell_loops(
+    "libs/crypto_custody/custody_fs_stub.c",
+    bad_custody_bare,
+  )
+  assert_eq(fe4.length(), 1)
+  assert_eq(fe4[0].id, "WD-ERR-001")
+  assert_true(fe4[0].evidence.contains("ftruncate"))
+
+  // 4. libs/crypto_jasmin/Makefile: set -euo pipefail or || exit 1 passes; unchecked loop fails HIGH
+  let clean_mk =
+    "check-jasmin-x86: a.jazz\n" +
+    "\t@set -euo pipefail; \\\n" +
+    "\tfor s in f1 f2; do \\\n" +
+    "\t\t$(JASMIN_CT) --doit --slice=\"$$s\" a.jazz; \\\n" +
+    "\t\t$(JASMIN_CT) --sct --slice=\"$$s\" a.jazz; \\\n" +
+    "\tdone\n" +
+    "check-jasmin-arm: b.jazz\n" +
+    "\tfor s in g1 g2; do \\\n" +
+    "\t\t$(JASMIN_CT) --doit --slice=\"$$s\" b.jazz || exit 1; \\\n" +
+    "\t\t$(JASMIN_CT) --sct --slice=\"$$s\" b.jazz || exit 1; \\\n" +
+    "\tdone\n"
+  assert_eq(
+    check_error_discard_and_shell_loops("libs/crypto_jasmin/Makefile", clean_mk).length(),
+    0,
+  )
+
+  let bad_mk_unchecked =
+    "check-jasmin-x86: a.jazz\n" +
+    "\tfor s in f1 f2; do \\\n" +
+    "\t\t$(JASMIN_CT) --doit --slice=\"$$s\" a.jazz; \\\n" +
+    "\t\t$(JASMIN_CT) --sct --slice=\"$$s\" a.jazz; \\\n" +
+    "\tdone\n"
+  let fe5 = check_error_discard_and_shell_loops(
+    "libs/crypto_jasmin/Makefile",
+    bad_mk_unchecked,
+  )
+  assert_eq(fe5.length(), 1)
+  assert_eq(fe5[0].id, "WD-ERR-001")
+  assert_eq(fe5[0].severity, Severity::High)
+  assert_true(fe5[0].evidence.contains("check-jasmin-x86"))
+
+  // Partial || exit 1 (first command unchecked) ALSO fails HIGH
+  let bad_mk_partial =
+    "check-jasmin-x86: a.jazz\n" +
+    "\tfor s in f1 f2; do \\\n" +
+    "\t\t$(JASMIN_CT) --doit --slice=\"$$s\" a.jazz; \\\n" +
+    "\t\t$(JASMIN_CT) --sct --slice=\"$$s\" a.jazz || exit 1; \\\n" +
+    "\tdone\n"
+  let fe6 = check_error_discard_and_shell_loops(
+    "libs/crypto_jasmin/Makefile",
+    bad_mk_partial,
+  )
+  assert_eq(fe6.length(), 1)
+  assert_eq(fe6[0].id, "WD-ERR-001")
+
+  // Included in --scope crypto
+  assert_eq(filter_findings_by_scope(fe5, "crypto").length(), 1)
+}
+
+///|
+test "WD-ARENA-001 enforces 768U workspace slot floor and zero stack secret arrays in mbcrypto" {
+  // 1. Header floor >= 768U passes; < 768U or missing fails HIGH
+  assert_eq(
+    check_secret_workspace_stack_escape(
+      "libs/crypto_ffi/csrc/mbcrypto.h",
+      "#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES 768U\n",
+    ).length(),
+    0,
+  )
+  let fh_small = check_secret_workspace_stack_escape(
+    "libs/crypto_ffi/csrc/mbcrypto.h",
+    "#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES 512U\n",
+  )
+  assert_eq(fh_small.length(), 1)
+  assert_eq(fh_small[0].id, "WD-ARENA-001")
+  assert_eq(fh_small[0].severity, Severity::High)
+
+  let fh_missing = check_secret_workspace_stack_escape(
+    "libs/crypto_ffi/csrc/mbcrypto.h",
+    "#define MBCRYPTO_ABI_VERSION 1U\n",
+  )
+  assert_eq(fh_missing.length(), 1)
+  assert_eq(fh_missing[0].id, "WD-ARENA-001")
+
+  // 2. Clean guarded workspace C functions (including public uint64_t order[4]) => 0 findings
+  let clean_c =
+    #|static void mbcrypto_hmac_sha256_k32_ws(
+    #|    sf_hmac_k32_scratch_t *hs, uint32_t sha_w[64], const uint8_t key32[32],
+    #|    const uint8_t *m1, size_t l1, uint8_t out32[32])
+    #|{
+    #|    sha256_init(&hs->ctx);
+    #|    sha256_update_ws(&hs->ctx, hs->pad, 64U, sha_w);
+    #|    sha256_final_ws(&hs->ctx, hs->tmp_out, sha_w);
+    #|    memcpy(out32, hs->tmp_out, 32U);
+    #|}
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32])
+    #|{
+    #|    uint64_t order[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    #|    sf_sign_workspace_t *ws = NULL;
+    #|    mbcrypto_hmac_sha256_k32_ws(&ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K, ws->phase.drbg.V, 32U, ws->phase.drbg.V);
+    #|    return make_status(0U, 0U);
+    #|}
+    #|static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
+    #|    uint32_t domain, uint32_t curve_id)
+    #|{
+    #|    sf_sign_workspace_t *ws = NULL;
+    #|    const uint8_t marker0 = 0x00U;
+    #|    if (domain == curve_id) {
+    #|        mbcrypto_hmac_sha256_k32_ws(&ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K, &marker0, 1U, ws->phase.drbg.K);
+    #|    }
+    #|    return make_status(0U, 0U);
+    #|}
+    #|
+  assert_eq(
+    check_secret_workspace_stack_escape(
+      "libs/crypto_ffi/csrc/mbcrypto.c",
+      clean_c,
+    ).length(),
+    0,
+  )
+
+  // 3. Re-introducing local stack secret arrays (x[32], K[32], V[32], k_out[32]) inside if (a == b) block => HIGH WD-ARENA-001
+  let bad_c_sign =
+    #|static void mbcrypto_hmac_sha256_k32_ws(
+    #|    sf_hmac_k32_scratch_t *hs, uint32_t sha_w[64])
+    #|{
+    #|    sha256_update_ws(&hs->ctx, hs->pad, 64U, sha_w);
+    #|    sha256_final_ws(&hs->ctx, hs->tmp_out, sha_w);
+    #|}
+    #|static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
+    #|    uint32_t domain, uint32_t curve_id)
+    #|{
+    #|    uint8_t x[32];
+    #|    if (domain == curve_id) {
+    #|        uint8_t K[32], V[32];
+    #|        uint8_t k_out[32] = { 0 };
+    #|        mbcrypto_hmac_sha256_k32_ws(NULL, NULL);
+    #|    }
+    #|    return make_status(0U, 0U);
+    #|}
+    #|
+  let fr1 = check_secret_workspace_stack_escape(
+    "libs/crypto_ffi/csrc/mbcrypto.c",
+    bad_c_sign,
+  )
+  assert_eq(fr1.length(), 1)
+  assert_eq(fr1[0].id, "WD-ARENA-001")
+  assert_eq(fr1[0].severity, Severity::High)
+  assert_true(fr1[0].evidence.contains("uint8_t x[...]"))
+  assert_true(fr1[0].evidence.contains("uint8_t K[...]"))
+  assert_true(fr1[0].evidence.contains("uint8_t V[...]"))
+  assert_true(fr1[0].evidence.contains("uint8_t k_out[...]"))
+
+  // 4. Re-introducing local stack uint32_t w[64] or sha256_ctx_t in mbcrypto_hmac_sha256_k32_ws => HIGH WD-ARENA-001
+  let bad_c_hmac =
+    #|static void mbcrypto_hmac_sha256_k32_ws(
+    #|    sf_hmac_k32_scratch_t *hs, uint32_t sha_w[64])
+    #|{
+    #|    uint32_t w[64];
+    #|    sha256_ctx_t ctx;
+    #|    sha256_update(&ctx, hs->pad, 64U);
+    #|    sha256_final(&ctx, hs->tmp_out);
+    #|}
+    #|static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(void)
+    #|{
+    #|    mbcrypto_hmac_sha256_k32_ws(NULL, NULL);
+    #|    return make_status(0U, 0U);
+    #|}
+    #|
+  let fr2 = check_secret_workspace_stack_escape(
+    "libs/crypto_ffi/csrc/mbcrypto.c",
+    bad_c_hmac,
+  )
+  assert_eq(fr2.length(), 1)
+  assert_eq(fr2[0].id, "WD-ARENA-001")
+  assert_true(fr2[0].evidence.contains("uint32_t w[...]"))
+  assert_true(fr2[0].evidence.contains("sha256_ctx_t"))
+
+  // Included in --scope crypto
+  assert_eq(filter_findings_by_scope(fr1, "crypto").length(), 1)
+}
+
+///|
+test "WD-DRIFT-001 expanded mirror registry locks coordinator advance_monotonic_counter_checked to advance_ticket_fence" {
+  // 1. Canonical registry includes coordinator.mbt <-> crypto_kernels.mbt
+  let reg = default_mirror_registry()
+  let mut has_coord = false
+  for pair in reg {
+    if pair.0 == "libs/crypto_execution/coordinator.mbt" &&
+      pair.1 == "proofs/crypto/crypto_kernels.mbt" {
+      has_coord = true
+    }
+  }
+  assert_true(has_coord)
+
+  let proof_kernels =
+    #|pub fn advance_ticket_fence(current_fence : Int64) -> (Bool, Int64) where {
+    #|  proof_ensure: res => match res {
+    #|    (advanced, next_fence) =>
+    #|      if current_fence < 0L || current_fence == 9223372036854775807L {
+    #|        !advanced && next_fence == current_fence
+    #|      } else {
+    #|        advanced && next_fence == current_fence + 1L
+    #|      }
+    #|  },
+    #|} {
+    #|  if current_fence < 0L || current_fence == 9223372036854775807L {
+    #|    (false, current_fence)
+    #|  } else {
+    #|    (true, current_fence + 1L)
+    #|  }
+    #|}
+    #|
+
+  // 2. Exact matching production guard passes with identical 64-hex normalized digest
+  let matching_coord =
+    #|fn advance_monotonic_counter_checked(current : Int64) -> (Bool, Int64) {
+    #|  if current < 0L || current == 9223372036854775807L {
+    #|    (false, current)
+    #|  } else {
+    #|    (true, current + 1L)
+    #|  }
+    #|}
+    #|
+  let (d_prod, d_proof) = compute_coordinator_fence_guard_digests(
+    matching_coord,
+    proof_kernels,
+  )
+  assert_true(is_exact_sha256_lower_hex(d_prod))
+  assert_eq(d_prod, d_proof)
+  assert_eq(
+    check_coordinator_fence_mirror_parity(matching_coord, proof_kernels).length(),
+    0,
+  )
+  let ok_pair : Array[MirrorDigestPair] = [
+    {
+      source_path: "libs/crypto_execution/coordinator.mbt",
+      source_sha256: d_prod,
+      mirror_path: "proofs/crypto/crypto_kernels.mbt",
+      mirror_exists: true,
+      expected_source_sha256: d_proof,
+      pin_origin: "extracted-guard-body",
+    },
+  ]
+  assert_eq(check_mirror_digest_parity(ok_pair).length(), 0)
+  assert_eq(count_verified_mirror_digests(ok_pair), 1)
+
+  // 3. Missing advance_monotonic_counter_checked => HIGH WD-DRIFT-001
+  let missing_coord = "pub fn dummy() -> Int { 0 }\n"
+  let fd1 = check_coordinator_fence_mirror_parity(missing_coord, proof_kernels)
+  assert_eq(fd1.length(), 1)
+  assert_eq(fd1[0].id, "WD-DRIFT-001")
+  assert_eq(fd1[0].severity, Severity::High)
+  let (d_miss, d_proof2) = compute_coordinator_fence_guard_digests(
+    missing_coord,
+    proof_kernels,
+  )
+  assert_eq(d_miss, "")
+  let miss_pair : Array[MirrorDigestPair] = [
+    {
+      source_path: "libs/crypto_execution/coordinator.mbt",
+      source_sha256: d_miss,
+      mirror_path: "proofs/crypto/crypto_kernels.mbt",
+      mirror_exists: true,
+      expected_source_sha256: d_proof2,
+      pin_origin: "extracted-guard-body",
+    },
+  ]
+  let fd_miss = check_mirror_digest_parity(miss_pair)
+  assert_eq(fd_miss.length(), 1)
+  assert_eq(fd_miss[0].id, "WD-DRIFT-001")
+
+  // 4. Drifted guard body (omitting Int64.max_value saturation check) => HIGH WD-DRIFT-001
+  let drifted_coord =
+    #|fn advance_monotonic_counter_checked(current : Int64) -> (Bool, Int64) {
+    #|  if current < 0L {
+    #|    (false, current)
+    #|  } else {
+    #|    (true, current + 1L)
+    #|  }
+    #|}
+    #|
+  let fd2 = check_coordinator_fence_mirror_parity(drifted_coord, proof_kernels)
+  assert_eq(fd2.length(), 1)
+  assert_eq(fd2[0].id, "WD-DRIFT-001")
+  assert_eq(fd2[0].severity, Severity::High)
+  assert_eq(filter_findings_by_scope(fd2, "crypto").length(), 1)
 }

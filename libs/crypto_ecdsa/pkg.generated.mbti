@@ -142,6 +142,7 @@ pub fn EcdsaCustodySigner::new(@agentic_crypto_types.TargetArch, Bytes, vault? :
 pub fn EcdsaCustodySigner::new_durable(String, Bytes, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::new_durable_with_prehash_authority(String, Bytes, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::new_with_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, String, vault? : GuardedSecretVault?) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::prune_settled_reservations(Self, max_retained? : Int32) -> Result[Int32, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reconcile_unresolved(Self, String, @agentic_crypto_custody.ReconciliationDecision, @agentic_crypto_custody.ReconciliationAuthority) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::record_holder_transfer(Self, Int64) -> Result[@agentic_crypto_custody.HolderTransferRecord, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::recover_from_journal(String, Bytes, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
@@ -154,7 +155,9 @@ pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(Self, String, Stri
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(Self, String, String, Int64, VaultHandleSecp256k1, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reservation_state(Self, String) -> EcdsaReservationState?
+pub fn EcdsaCustodySigner::retained_reservation_count(Self) -> Int32
 pub fn EcdsaCustodySigner::revoke_key(Self, EcdsaKeyHandle) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::set_max_retained_settled_reservations(Self, Int32?) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_prehashed(Self, EcdsaKeyHandle, String, @agentic_crypto_types.Digest32, PrehashedSignCap, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_prehashed_typed(Self, EcdsaKeyHandle, EcdsaProfile, @agentic_crypto_types.Digest32, PrehashedSignCap, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_transcript(Self, EcdsaKeyHandle, String, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]

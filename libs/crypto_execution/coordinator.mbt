@@ -9,7 +9,24 @@
 ///   `declared_writes`, and (c) `effect.gas` is within deterministic non-negative
 ///   `[min_tx_base_gas, tx_gas_limit]` bounds with consistent non-negative steps
 /// - Checked Int64 arithmetic on block gas and work reservations
+/// - Checked monotonic Int64 counter advancement (`advance_monotonic_counter_checked`)
+///   matching `proofs/crypto/crypto_kernels.mbt::advance_ticket_fence`
 /// - Real observed evaluation / read / write counters for the speculation gate
+
+///|
+/// Monotonic Int64 counter advancement guard (`SCR-025`, `SCR-027`, `SCR-028`).
+/// Matches `proofs/crypto/crypto_kernels.mbt::advance_ticket_fence` statement-for-statement:
+/// total over all `Int64` values, refuses negative counters and `Int64.max_value`
+/// saturation (`9223372036854775807L`, never wraps), and otherwise strictly advances
+/// `next == current + 1L > current`.
+/// MIRROR_PROOF_SYMBOL proofs/crypto/crypto_kernels.mbt::advance_ticket_fence
+pub fn advance_monotonic_counter_checked(current : Int64) -> (Bool, Int64) {
+  if current < 0L || current == 9223372036854775807L {
+    (false, current)
+  } else {
+    (true, current + 1L)
+  }
+}
 
 ///|
 priv struct TicketReservation {
@@ -263,7 +280,10 @@ fn[P] Coordinator::record_op_event(
   detail : String,
 ) -> Unit {
   let seq = self.next_event_seq
-  self.next_event_seq = seq + 1L
+  let (seq_ok, next_seq) = advance_monotonic_counter_checked(seq)
+  if seq_ok {
+    self.next_event_seq = next_seq
+  }
   self.operational_events.push({ seq, slot, ticket_id, kind, detail })
 }
 
@@ -647,11 +667,24 @@ pub fn[P] Coordinator::dispatch_speculation(
     return Err(AdmissionDenial::PerPeerByteLimit)
   }
   let ticket_id = self.next_ticket_id
-  self.next_ticket_id = ticket_id + 1L
+  let (ticket_ok, next_ticket) = advance_monotonic_counter_checked(ticket_id)
+  if !ticket_ok {
+    return Err(AdmissionDenial::CounterSaturated)
+  }
   let snapshot_id = self.next_snapshot_id
-  self.next_snapshot_id = snapshot_id + 1L
+  let (snapshot_ok, next_snapshot) = advance_monotonic_counter_checked(
+    snapshot_id,
+  )
+  if !snapshot_ok {
+    return Err(AdmissionDenial::CounterSaturated)
+  }
   let prev_attempt = self.slot_attempt_seq.get(slot).unwrap_or(0L)
-  let attempt_id = prev_attempt + 1L
+  let (attempt_ok, attempt_id) = advance_monotonic_counter_checked(prev_attempt)
+  if !attempt_ok {
+    return Err(AdmissionDenial::CounterSaturated)
+  }
+  self.next_ticket_id = next_ticket
+  self.next_snapshot_id = next_snapshot
   self.slot_attempt_seq[slot] = attempt_id
   let ticket : WorkerTicket = {
     ticket_id,
@@ -1212,14 +1245,27 @@ pub fn[P] Coordinator::crash_restart(self : Coordinator[P]) -> Unit {
   self.cursor = 0
   self.staged_gas = 0L
   self.receipts = []
-  self.phase = CoordinatorPhase::Applying
-  self.epoch = self.epoch + 1L
   for tid, res in self.running {
     self.draining[tid] = res
   }
   self.running.clear()
   self.running_by_slot.clear()
   self.ready.clear()
+  let (epoch_ok, next_epoch) = advance_monotonic_counter_checked(self.epoch)
+  if !epoch_ok {
+    // Fail closed on Int64.max_value epoch saturation: permanently halt/fence
+    // the coordinator instead of wrapping epoch to Int64.min_value.
+    self.phase = CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::StaleTicket)
+    self.record_op_event(
+      -1,
+      0L,
+      OperationalEventKind::CoordinatorRestart,
+      "epoch_saturated_halted=" + self.epoch.to_string(),
+    )
+    return
+  }
+  self.phase = CoordinatorPhase::Applying
+  self.epoch = next_epoch
   self.record_op_event(
     -1,
     0L,
@@ -1245,7 +1291,13 @@ pub fn[P] Coordinator::seal(
     return Err(@ct.ProtocolErrorCode::OutOfGas)
   }
   let seal_id = self.next_seal_id
-  self.next_seal_id = seal_id + 1L
+  let (seal_ok, next_seal) = advance_monotonic_counter_checked(seal_id)
+  if !seal_ok {
+    self.phase = CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::StaleTicket)
+    self.ready.clear()
+    return Err(@ct.ProtocolErrorCode::StaleTicket)
+  }
+  self.next_seal_id = next_seal
   let state_root = self.staged_store.state_root()
   let receipt_root = compute_receipt_root(self.receipts)
   let seal_mac = compute_seal_mac(

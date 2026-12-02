@@ -1268,8 +1268,8 @@ test "R2 Global-Z effective-affine Q-table, Co-Z w=12 G-table, zscaled madd, and
     let tx = @field.fe9_secp_zero()
     let ty = @field.fe9_secp_zero()
     for i = 0; i < 8; i = i + 1 {
-      let _ = q_x.load_into(i, tx)
-      let _ = q_y.load_into(i, ty)
+      assert_true(q_x.load_into(i, tx))
+      assert_true(q_y.load_into(i, ty))
       @field.fe9_secp_mul(tx, tx, z2_inv)
       @field.fe9_secp_mul(ty, ty, z3_inv)
       let odd_k = @field.FnSecp256k1::from_u64((2 * i + 1).to_uint64())
@@ -1290,9 +1290,9 @@ test "R2 Global-Z effective-affine Q-table, Co-Z w=12 G-table, zscaled madd, and
   for idx in spot_indices {
     let odd_k = @field.FnSecp256k1::from_u64((2 * idx + 1).to_uint64())
     let expected = scalar_mul_base_public_secp256k1(odd_k).to_affine().unwrap()
-    let _ = k_secp_tables.g_x.load_into(idx, tx_k1)
-    let _ = k_secp_tables.g_y.load_into(idx, ty_k1)
-    let _ = k_secp_tables.phig_x.load_into(idx, tp_k1)
+    assert_true(k_secp_tables.g_x.load_into(idx, tx_k1))
+    assert_true(k_secp_tables.g_y.load_into(idx, ty_k1))
+    assert_true(k_secp_tables.phig_x.load_into(idx, tp_k1))
     assert_eq(@field.fe9_secp_to_fp(tx_k1), expected.x())
     assert_eq(@field.fe9_secp_to_fp(ty_k1), expected.y())
     assert_eq(@field.fe9_secp_to_fp(tp_k1), expected.x().mul(beta_fp))
@@ -1303,8 +1303,8 @@ test "R2 Global-Z effective-affine Q-table, Co-Z w=12 G-table, zscaled madd, and
   for idx in spot_indices {
     let odd_k = @field.FnP256::from_u64((2 * idx + 1).to_uint64())
     let expected = scalar_mul_base_public_p256(odd_k).to_affine().unwrap()
-    let _ = k_p256_tables.g_x.load_into(idx, tx_p2)
-    let _ = k_p256_tables.g_y.load_into(idx, ty_p2)
+    assert_true(k_p256_tables.g_x.load_into(idx, tx_p2))
+    assert_true(k_p256_tables.g_y.load_into(idx, ty_p2))
     assert_eq(@field.fe9_p256_to_fp(tx_p2), expected.x())
     assert_eq(@field.fe9_p256_to_fp(ty_p2), expected.y())
   }
@@ -1463,4 +1463,57 @@ test "R2 Global-Z effective-affine Q-table, Co-Z w=12 G-table, zscaled madd, and
     }
   }
   let _ = g_p2
+}
+
+///|
+test "wb: bounds-checked wnaf_encode_u256 and Fe9Table OOB checks" {
+  let scalars : Array[@core.U256] = [
+    @core.U256::zero(),
+    @core.U256::one(),
+    @core.U256::from_u64(0xFFFF_FFFF_FFFF_FFFFUL),
+    @core.U256::from_limbs(
+      0xFFFF_FFFF_FFFF_FFFFUL,
+      0xFFFF_FFFF_FFFF_FFFFUL,
+      0UL,
+      0UL,
+    ),
+    @field.secp256k1_n().sbb(@core.U256::one(), 0UL).value,
+    @field.p256_n().sbb(@core.U256::one(), 0UL).value,
+  ]
+  let widths : Array[Int] = [2, 5, 11, 12]
+  for w in widths {
+    let half = 1 << (w - 1)
+    for k in scalars {
+      let out = FixedArray::make(258, 0)
+      let len = wnaf_encode_u256(k, w, out)
+      assert_true(len >= 0 && len <= 257)
+      // Reconstruct scalar from wNAF digits in Fn/BigInt-free exact U256-safe check via secp256k1 scalar field
+      let mut acc = @field.FnSecp256k1::zero()
+      let two = @field.FnSecp256k1::from_u64(2UL)
+      let mut i = len - 1
+      while i >= 0 {
+        acc = acc.mul(two)
+        let d = out[i]
+        if d != 0 {
+          let abs_d = if d < 0 { -d } else { d }
+          assert_true((abs_d & 1) == 1 && abs_d < half)
+          let df = @field.FnSecp256k1::from_u64(abs_d.to_uint64())
+          acc = if d < 0 { acc.sub(df) } else { acc.add(df) }
+        }
+        i = i - 1
+      }
+      let expected = @field.reduce_u512_mod_n_secp256k1({
+        lo: k,
+        hi: @core.U256::zero(),
+      })
+      assert_eq(acc, expected)
+    }
+  }
+  // Confirm Fe9Table OOB indices return false so callers fail closed
+  let tx_k1 = @field.fe9_secp_zero()
+  assert_false(k_secp_tables.g_x.load_into(-1, tx_k1))
+  assert_false(k_secp_tables.g_x.load_into(SECP_G_TABLE_SIZE, tx_k1))
+  let tx_p2 = @field.fe9_p256_zero()
+  assert_false(k_p256_tables.g_x.load_into(-1, tx_p2))
+  assert_false(k_p256_tables.g_x.load_into(P256_G_TABLE_SIZE, tx_p2))
 }

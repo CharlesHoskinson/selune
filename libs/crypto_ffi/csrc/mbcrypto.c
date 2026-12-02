@@ -2921,6 +2921,27 @@ void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len) {
 #endif
 }
 
+void mbcrypto_wipe_byte_array(uint8_t *buf, uint32_t len) {
+    if (buf == NULL || len == 0U) {
+        return;
+    }
+    mbcrypto_secure_zero(buf, (size_t)len);
+    volatile uint8_t *vp = (volatile uint8_t *)buf;
+    for (uint32_t i = 0U; i < len; ++i) {
+        vp[i] = 0U;
+    }
+    const volatile uint8_t *rvp = (const volatile uint8_t *)buf;
+    uint32_t acc = 0U;
+    for (uint32_t i = 0U; i < len; ++i) {
+        acc |= (uint32_t)rvp[i];
+    }
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : "+r"(acc) : "r"(buf) : "memory");
+#else
+    (void)acc;
+#endif
+}
+
 _Static_assert(
     MBCRYPTO_RFC6979_MAX_RETRY_IDX == MBCRYPTO_RFC6979_MAX_RETRIES &&
     MBCRYPTO_RFC6979_MAX_RETRY_IDX <= (UINT32_MAX - 1U - MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS) &&
@@ -5045,6 +5066,13 @@ void mbcrypto_mbt_wipe_u64_array(uint64_t *buf, int32_t len) {
         return;
     }
     mbcrypto_wipe_u64_array(buf, (uint32_t)len);
+}
+
+void mbcrypto_mbt_wipe_byte_array(uint8_t *buf, int32_t len) {
+    if (buf == NULL || len <= 0) {
+        return;
+    }
+    mbcrypto_wipe_byte_array(buf, (uint32_t)len);
 }
 
 uint64_t mbcrypto_mbt_secret_wipe_all(void) {

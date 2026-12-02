@@ -329,14 +329,14 @@
     {
       "source_id": "PROD-CRYPTO-SIGN",
       "target_path": "libs/crypto_ecdsa/sign.mbt",
-      "expected_sha256": "725b8eb48cef7cc1996820232b10d02aa7f0e8b40ccb74f91b56d6c761390d94",
+      "expected_sha256": "bc4fd50e4e09340e30260a345de62827098541757ce77c04e101ea1ff8124978",
       "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production ECDSA signing pipeline with custody journal and RFC 6979 retry loop"
     },
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89",
+      "expected_sha256": "ec3888971d5baf74f51998656dbf95234fb4419035d56b9d84d23cd4b0fe7561",
       "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }

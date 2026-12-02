@@ -60,6 +60,12 @@ pub const MBCRYPTO_ALLOC_REQUIRE_MLOCK : UInt = 1U
 pub const MBCRYPTO_ALLOC_STRICT_GUARDED : UInt = 3U
 
 ///|
+pub const MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED : UInt = 20U
+
+///|
+pub const MBCRYPTO_DETAIL_ARENA_INIT_FAILED : UInt = 21U
+
+///|
 pub const MBCRYPTO_DETAIL_FORKED_CHILD : UInt = 22U
 
 ///|
@@ -174,6 +180,13 @@ extern "c" fn ffi_wipe_u64_array(
   buf : FixedArray[UInt64],
   len : Int,
 ) -> Unit = "moonbit_mbcrypto_wipe_u64_array"
+
+///|
+#borrow(buf)
+extern "c" fn ffi_wipe_byte_array(
+  buf : FixedArray[Byte],
+  len : Int,
+) -> Unit = "moonbit_mbcrypto_wipe_byte_array"
 
 ///|
 #borrow(digest32, order_be32, out_status)
@@ -324,6 +337,75 @@ pub fn wipe_u64_array(buf : FixedArray[UInt64]) -> Unit {
 }
 
 ///|
+/// Deterministically wipe a transient MoonBit `FixedArray[Byte]` secret buffer
+/// using `explicit_bzero` + volatile byte sweep/readback barrier in C.
+pub fn wipe_byte_array(buf : FixedArray[Byte]) -> Unit {
+  if buf.length() > 0 {
+    ffi_wipe_byte_array(buf, buf.length())
+  }
+}
+
+///|
+fn is_wipe_verify_failed_status(st : CryptoStatus) -> Bool {
+  st.code == MBCRYPTO_ERR_INTERNAL &&
+  st.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED
+}
+
+///|
+fn is_wipe_verify_failed_error(err : CryptoError) -> Bool {
+  match err {
+    StatusError(code~, detail~) =>
+      code == MBCRYPTO_ERR_INTERNAL &&
+      detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED
+  }
+}
+
+///|
+fn is_terminal_wipe_status(st : CryptoStatus) -> Bool {
+  st.code == MBCRYPTO_OK ||
+  st.code == MBCRYPTO_ERR_STALE_HANDLE ||
+  is_wipe_verify_failed_status(st)
+}
+
+///|
+fn resolve_load_and_wipe_error(
+  load_err : CryptoError,
+  wipe_err : CryptoError?,
+) -> CryptoError {
+  match wipe_err {
+    Some(we) => if is_wipe_verify_failed_error(we) { we } else { load_err }
+    None => load_err
+  }
+}
+
+///|
+fn finish_load_or_wipe(
+  buf : ScopedSecretBuffer,
+  secret : Bytes,
+) -> ScopedSecretBuffer raise CryptoError {
+  let load_res : Result[Unit, CryptoError] = try {
+    buf.load(secret)
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match load_res {
+    Ok(_) => buf
+    Err(load_err) => {
+      let mut wipe_err : CryptoError? = None
+      if buf.live {
+        try {
+          buf.wipe_free()
+        } catch {
+          we => wipe_err = Some(we)
+        }
+      }
+      raise resolve_load_and_wipe_error(load_err, wipe_err)
+    }
+  }
+}
+
+///|
 /// Allocate a zero-initialized CSPRNG-capability secret slot of `len` bytes (`1..=256`)
 /// in `MBCRYPTO_DOMAIN_GENERAL`.
 pub fn ScopedSecretBuffer::alloc(
@@ -368,31 +450,24 @@ pub fn ScopedSecretBuffer::alloc_strict(
 
 ///|
 /// Allocate a secret slot and immediately copy `secret` into it.
-/// Fails closed and wipes the slot if loading fails.
+/// Fails closed and wipes the slot if loading fails, surfacing
+/// `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED` if wipe verification fails.
 pub fn ScopedSecretBuffer::from_bytes(
   secret : Bytes,
 ) -> ScopedSecretBuffer raise CryptoError {
   let buf = ScopedSecretBuffer::alloc(secret.length())
-  errdefer {
-    let _ = ffi_secret_wipe_free(buf.raw)
-    buf.live = false
-  }
-  buf.load(secret)
-  buf
+  finish_load_or_wipe(buf, secret)
 }
 
 ///|
 /// Allocate a strict guarded secret slot (`MBCRYPTO_ALLOC_STRICT_GUARDED`) and load `secret`.
+/// Fails closed and wipes the slot if loading fails, surfacing
+/// `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED` if wipe verification fails.
 pub fn ScopedSecretBuffer::from_bytes_strict(
   secret : Bytes,
 ) -> ScopedSecretBuffer raise CryptoError {
   let buf = ScopedSecretBuffer::alloc_strict(secret.length())
-  errdefer {
-    let _ = ffi_secret_wipe_free(buf.raw)
-    buf.live = false
-  }
-  buf.load(secret)
-  buf
+  finish_load_or_wipe(buf, secret)
 }
 
 ///|
@@ -433,8 +508,11 @@ pub fn ScopedSecretBuffer::load(
 }
 
 ///|
-/// Copy the secret bytes out of the native slot into a caller-allocated buffer.
-/// Fails closed if the handle was wiped, freed, or stale.
+/// Copy the secret bytes out of the native slot into a caller-owned mutable
+/// `FixedArray[Byte]` buffer. Fails closed if the handle was wiped, freed, or stale.
+///
+/// Security requirement: the caller MUST call `wipe_byte_array(out)` immediately
+/// after use so transient secret bytes do not remain on the managed heap.
 pub fn ScopedSecretBuffer::read(
   self : ScopedSecretBuffer,
 ) -> FixedArray[Byte] raise CryptoError {
@@ -447,14 +525,6 @@ pub fn ScopedSecretBuffer::read(
     raise StatusError(code=st.code, detail=st.detail)
   }
   out
-}
-
-///|
-/// Copy the secret bytes out as an immutable `Bytes` snapshot when needed.
-pub fn ScopedSecretBuffer::read_bytes(
-  self : ScopedSecretBuffer,
-) -> Bytes raise CryptoError {
-  Bytes::from_array(self.read())
 }
 
 ///|
@@ -637,15 +707,75 @@ pub fn ScopedSecretBuffer::ecdsa_sign_s_rfc6979_p256(
 }
 
 ///|
+fn ScopedSecretBuffer::wipe_free_with_status(
+  self : ScopedSecretBuffer,
+  st : CryptoStatus,
+) -> Unit raise CryptoError {
+  if is_terminal_wipe_status(st) {
+    self.live = false
+  }
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+}
+
+///|
 /// Deterministically wipe (`explicit_bzero` + volatile readback), unlock, and
 /// release the native slot. Double-free and stale handles fail closed.
+/// Clears `self.live` only on terminal wipe statuses (`MBCRYPTO_OK`,
+/// `MBCRYPTO_ERR_STALE_HANDLE`, or `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED`),
+/// preserving `self.live == true` on non-terminal errors for retry.
 pub fn ScopedSecretBuffer::wipe_free(
   self : ScopedSecretBuffer,
 ) -> Unit raise CryptoError {
-  self.live = false
-  let st = unpack_status(ffi_secret_wipe_free(self.raw))
-  if st.code != MBCRYPTO_OK {
-    raise StatusError(code=st.code, detail=st.detail)
+  self.wipe_free_with_status(unpack_status(ffi_secret_wipe_free(self.raw)))
+}
+
+///|
+fn[T] resolve_scoped_outcome(
+  outcome : Result[T, Error],
+  wipe_err : CryptoError?,
+) -> T raise {
+  match outcome {
+    Ok(val) =>
+      match wipe_err {
+        Some(e) => raise e
+        None => val
+      }
+    Err(err) =>
+      match wipe_err {
+        Some(we) =>
+          if is_wipe_verify_failed_error(we) {
+            raise we
+          } else {
+            raise err
+          }
+        None => raise err
+      }
+  }
+}
+
+///|
+fn[T] resolve_scoped_crypto_outcome(
+  outcome : Result[T, CryptoError],
+  wipe_err : CryptoError?,
+) -> T raise CryptoError {
+  match outcome {
+    Ok(val) =>
+      match wipe_err {
+        Some(e) => raise e
+        None => val
+      }
+    Err(err) =>
+      match wipe_err {
+        Some(we) =>
+          if is_wipe_verify_failed_error(we) {
+            raise we
+          } else {
+            raise err
+          }
+        None => raise err
+      }
   }
 }
 
@@ -653,6 +783,7 @@ pub fn ScopedSecretBuffer::wipe_free(
 /// RAII-style scoped secret helper supporting arbitrary error types (`raise`).
 /// Allocates a native secret slot, loads `secret`, runs `f(buf)`, and
 /// UNCONDITIONALLY wipes & frees the native slot on both normal return and error.
+/// Never silently swallows `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED`.
 pub fn[T] with_scoped_secret(
   secret : Bytes,
   f : (ScopedSecretBuffer) -> T raise,
@@ -671,18 +802,12 @@ pub fn[T] with_scoped_secret(
       e => wipe_err = Some(e)
     }
   }
-  match outcome {
-    Ok(val) =>
-      match wipe_err {
-        Some(e) => raise e
-        None => val
-      }
-    Err(err) => raise err
-  }
+  resolve_scoped_outcome(outcome, wipe_err)
 }
 
 ///|
 /// RAII-style scoped secret helper strictly enforcing `MBCRYPTO_ALLOC_STRICT_GUARDED` (`SOL-03`).
+/// Never silently swallows `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED`.
 pub fn[T] with_scoped_secret_strict(
   secret : Bytes,
   f : (ScopedSecretBuffer) -> T raise,
@@ -701,18 +826,12 @@ pub fn[T] with_scoped_secret_strict(
       e => wipe_err = Some(e)
     }
   }
-  match outcome {
-    Ok(val) =>
-      match wipe_err {
-        Some(e) => raise e
-        None => val
-      }
-    Err(err) => raise err
-  }
+  resolve_scoped_outcome(outcome, wipe_err)
 }
 
 ///|
 /// RAII-style scoped secret helper strictly typed to `CryptoError`.
+/// Never silently swallows `MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED`.
 pub fn[T] with_scoped_secret_crypto(
   secret : Bytes,
   f : (ScopedSecretBuffer) -> T raise CryptoError,
@@ -731,12 +850,5 @@ pub fn[T] with_scoped_secret_crypto(
       e => wipe_err = Some(e)
     }
   }
-  match outcome {
-    Ok(val) =>
-      match wipe_err {
-        Some(e) => raise e
-        None => val
-      }
-    Err(err) => raise err
-  }
+  resolve_scoped_crypto_outcome(outcome, wipe_err)
 }

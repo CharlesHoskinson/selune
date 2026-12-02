@@ -715,4 +715,62 @@ await check("E2/A8: typed direction-indexed channel decoders & verdict normaliza
   }
 });
 
+await check("ecdsa_worker_verifier catches kernel throw/malformed JSON and fails closed as VerifierInternalError", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const pathMod = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+
+  const scratchDir = await mkdtemp(pathMod.join(tmpdir(), "sf-ts-verifier-catch-"));
+  try {
+    await mkdir(pathMod.join(scratchDir, "runtime"), { recursive: true });
+    await copyFile(
+      new URL("../ecdsa_worker_verifier.mjs", import.meta.url),
+      pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs"),
+    );
+    await writeFile(
+      pathMod.join(scratchDir, "runtime", "ecdsa_mbt.mjs"),
+      `export function ecdsa_verify_profile(_profile, pubHex) {\n` +
+        `  if (pubHex === "aa") throw new Error("simulated kernel fault");\n` +
+        `  if (pubHex === "bb") return "{not-valid-json";\n` +
+        `  if (pubHex === "cc") return "null";\n` +
+        `  return JSON.stringify({ outcome: "InvalidSignature", reason: "BadSig" });\n` +
+        `}\n`,
+    );
+
+    const mod = await import(
+      pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href
+    );
+    const dec = new TextDecoder();
+
+    for (const pubByte of [0xaa, 0xbb, 0xcc]) {
+      const item = sf.encodeEcdsaBatchItem(
+        sf.SfProfile.SECP256K1_CIP49,
+        new Uint8Array([pubByte]),
+        new Uint8Array(32),
+        new Uint8Array(64),
+      );
+      const res = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, item);
+      assert.equal(res.code, 2, `fault pubByte=0x${pubByte.toString(16)} must return code=2`);
+      assert.equal(
+        dec.decode(res.payload),
+        "VerifierInternalError",
+        `fault pubByte=0x${pubByte.toString(16)} must fail closed with VerifierInternalError`,
+      );
+    }
+
+    const okFallbackItem = sf.encodeEcdsaBatchItem(
+      sf.SfProfile.SECP256K1_CIP49,
+      new Uint8Array([0xdd]),
+      new Uint8Array(32),
+      new Uint8Array(64),
+    );
+    const okRes = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, okFallbackItem);
+    assert.equal(okRes.code, 1);
+    assert.equal(dec.decode(okRes.payload), "BadSig");
+  } finally {
+    await rm(scratchDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`\nALL ${passed} @silverfire/crypto TS/ESM CONFORMANCE TESTS PASSED (0 failures).`);

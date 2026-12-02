@@ -978,6 +978,12 @@ priv struct FailedPendingCommitRecord {
 }
 
 ///|
+/// Default automatic cap on terminal (`Resolved`) in-memory reservation cache entries.
+/// Active (`Pending` / `Unresolved`) fences are never pruned, and durable nonce
+/// deduplication remains enforced by `CustodyJournal::is_nonce_reserved`.
+const DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS : Int = 4096
+
+///|
 /// Custody-confined ECDSA signer enforcing compile-time native-only signing, mandatory
 /// durable `CustodyJournal` sink (`SOL-02`), strict `GuardedSecretVault` (`SOL-03`),
 /// single-curve binding, cryptographic key-material revocation (`Finding #2`),
@@ -985,6 +991,7 @@ priv struct FailedPendingCommitRecord {
 /// `PrehashAuthority`, profile-independent pre-derivation nonce reservation per retry
 /// index (`Finding #16`), crash-unresolved retention, ambiguous-commit fencing (`07-05`),
 /// live reconciliation of failed commits (`07-06`), stored-`Q` `self_verify`,
+/// bounded terminal reservation cache pruning,
 /// and guarded-vault free + wipe on revocation and close.
 pub struct EcdsaCustodySigner {
   priv target : @crypto_types.TargetArch
@@ -999,6 +1006,9 @@ pub struct EcdsaCustodySigner {
   priv reservations : Map[String, EcdsaReservationState]
   priv reservation_aliases : Map[String, String]
   priv req_id_by_nonce : Map[String, String]
+  priv settled_seq_by_nonce : Map[String, UInt64]
+  priv mut settled_order : Array[String]
+  priv mut max_retained_settled_reservations : Int?
   priv failed_pending_requests : Map[String, FailedPendingCommitRecord]
   priv mut fenced_ambiguous_commit : String?
   priv mut last_flush_error : @custody.CustodyError?
@@ -1221,6 +1231,8 @@ fn EcdsaCustodySigner::flush_sink_if_present(
 /// Deterministically compacts settled journal history into an authenticated `CHECKPOINT`
 /// and flushes it fail-closed to the durable sink (`07-07`), preserving all `REVKEY`
 /// revocations, key metadata bindings, unresolved/pending fences, and lineage continuity.
+/// After the durable checkpoint flush succeeds, also prunes durably settled in-memory
+/// reservation cache entries (preserving active/unresolved fences and durable nonce deduplication).
 pub fn EcdsaCustodySigner::compact_journal(
   self : EcdsaCustodySigner,
 ) -> Result[@custody.CompactionSummary, @crypto_types.ProtocolErrorCode] {
@@ -1231,12 +1243,208 @@ pub fn EcdsaCustodySigner::compact_journal(
   let saved = self.journal.clone_snapshot()
   let summary = self.journal.compact()
   match self.flush_sink_if_present("", "") {
-    Ok(_) => Ok(summary)
+    Ok(_) => {
+      let _ = self.prune_settled_reservations(max_retained=0)
+      Ok(summary)
+    }
     Err(e) => {
       let _ = self.handle_flush_failure(saved, "compact_journal")
       Err(e)
     }
   }
+}
+
+///|
+fn EcdsaCustodySigner::durable_high_water_seq(
+  self : EcdsaCustodySigner,
+) -> UInt64? {
+  match self.sink {
+    Some(s) =>
+      if s.is_persistent_storage() {
+        Some(s.high_water_sequence())
+      } else {
+        None
+      }
+    None => None
+  }
+}
+
+///|
+/// Return the number of currently retained in-memory reservation entries
+/// (both active `Pending`/`Unresolved` fences and cached terminal `Resolved` entries).
+pub fn EcdsaCustodySigner::retained_reservation_count(
+  self : EcdsaCustodySigner,
+) -> Int {
+  self.reservations.length()
+}
+
+///|
+/// Configure the automatic retention cap for terminal (`Resolved`) in-memory reservation
+/// cache entries (`Some(limit)` with `limit >= 0`, or `None` to disable automatic eviction).
+/// Active (`Pending` / `Unresolved`) entries are never evicted, and durable nonce deduplication
+/// continues to be enforced by `CustodyJournal::is_nonce_reserved`.
+pub fn EcdsaCustodySigner::set_max_retained_settled_reservations(
+  self : EcdsaCustodySigner,
+  max_retained : Int?,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match max_retained {
+    Some(cap) => {
+      if cap < 0 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      self.max_retained_settled_reservations = Some(cap)
+      if self.settled_order.length() > cap {
+        let _ = self.prune_settled_reservations(max_retained=cap)
+      }
+      Ok(())
+    }
+    None => {
+      self.max_retained_settled_reservations = None
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Safely prune oldest terminal (`Resolved`) in-memory reservation cache entries whose
+/// settlement sequence is durably persisted at or below the durable sink high-water mark,
+/// retaining at most `max_retained` most-recently-settled entries (FIFO eviction).
+///
+/// Safety guarantees:
+/// - Fails closed if the signer is fenced (`UnresolvedProviderOutcome`) or `max_retained < 0`.
+/// - Never prunes `Pending`, `Unresolved(_)`, or `failed_pending_requests` entries.
+/// - Never prunes entries whose settlement sequence exceeds the durable sink high-water mark
+///   (or when no persistent durable sink is attached).
+/// - Never removes nonces from `CustodyJournal`; replay protection for pruned active-epoch
+///   nonces continues via `CustodyJournal::is_nonce_reserved` before nonce derivation.
+/// - Keeps `reservations`, `req_id_by_nonce`, `reservation_aliases`, and `settled_seq_by_nonce`
+///   strictly synchronized and bounded.
+pub fn EcdsaCustodySigner::prune_settled_reservations(
+  self : EcdsaCustodySigner,
+  max_retained? : Int = 0,
+) -> Result[Int, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if max_retained < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  let durable_hwm = match self.durable_high_water_seq() {
+    Some(hwm) => hwm
+    None => return Ok(0)
+  }
+  self.prune_settled_reservations_at_hwm(durable_hwm, max_retained)
+}
+
+///|
+fn EcdsaCustodySigner::prune_settled_reservations_at_hwm(
+  self : EcdsaCustodySigner,
+  durable_hwm : UInt64,
+  max_retained : Int,
+) -> Result[Int, @crypto_types.ProtocolErrorCode] {
+  match self.check_not_fenced() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if max_retained < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  let eligible : Array[String] = []
+  let kept_ineligible : Array[String] = []
+  for nonce_hex in self.settled_order {
+    match self.reservations.get(nonce_hex) {
+      Some(Resolved(_)) =>
+        if self.failed_pending_requests.get(nonce_hex) is Some(_) {
+          kept_ineligible.push(nonce_hex)
+        } else {
+          match self.settled_seq_by_nonce.get(nonce_hex) {
+            Some(seq) =>
+              if seq <= durable_hwm {
+                eligible.push(nonce_hex)
+              } else {
+                kept_ineligible.push(nonce_hex)
+              }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  let drop_count = if eligible.length() > max_retained {
+    eligible.length() - max_retained
+  } else {
+    0
+  }
+  let pruned_set : Map[String, Bool] = Map([])
+  for i = 0; i < drop_count; i = i + 1 {
+    let nonce_hex = eligible[i]
+    pruned_set.set(nonce_hex, true)
+    self.reservations.remove(nonce_hex)
+    self.req_id_by_nonce.remove(nonce_hex)
+    self.settled_seq_by_nonce.remove(nonce_hex)
+  }
+  let next_order : Array[String] = Array(
+    capacity=eligible.length() - drop_count + kept_ineligible.length(),
+  )
+  for i = drop_count; i < eligible.length(); i = i + 1 {
+    next_order.push(eligible[i])
+  }
+  for nonce_hex in kept_ineligible {
+    next_order.push(nonce_hex)
+  }
+  self.settled_order = next_order
+  if drop_count > 0 {
+    let stale_aliases : Array[String] = []
+    self.reservation_aliases.each(fn(alias_hex, target_hex) {
+      if pruned_set.get(target_hex) is Some(true) ||
+        self.reservations.get(target_hex) is None {
+        stale_aliases.push(alias_hex)
+      }
+    })
+    for alias_hex in stale_aliases {
+      self.reservation_aliases.remove(alias_hex)
+    }
+  }
+  Ok(drop_count)
+}
+
+///|
+fn EcdsaCustodySigner::record_settled_nonce_at_hwm(
+  self : EcdsaCustodySigner,
+  nonce_hex : String,
+  settled_seq : UInt64,
+  durable_hwm : UInt64?,
+) -> Unit {
+  let already_tracked = self.settled_seq_by_nonce.get(nonce_hex) is Some(_)
+  self.settled_seq_by_nonce.set(nonce_hex, settled_seq)
+  if !already_tracked {
+    self.settled_order.push(nonce_hex)
+  }
+  match (self.max_retained_settled_reservations, durable_hwm) {
+    (Some(cap), Some(hwm)) =>
+      if self.settled_order.length() > cap {
+        let _ = self.prune_settled_reservations_at_hwm(hwm, cap)
+      }
+    _ => ()
+  }
+}
+
+///|
+fn EcdsaCustodySigner::record_settled_nonce(
+  self : EcdsaCustodySigner,
+  nonce_hex : String,
+  settled_seq : UInt64,
+) -> Unit {
+  self.record_settled_nonce_at_hwm(
+    nonce_hex,
+    settled_seq,
+    self.durable_high_water_seq(),
+  )
 }
 
 ///|
@@ -1506,6 +1714,9 @@ fn EcdsaCustodySigner::from_recovered_journal(
 
   let reservations : Map[String, EcdsaReservationState] = Map([])
   let req_id_by_nonce : Map[String, String] = Map([])
+  let settled_seq_by_nonce : Map[String, UInt64] = Map([])
+  let settled_order : Array[String] = []
+  let recovered_seq = journal.sequence_u64()
   let entries = journal.entries()
   for entry in entries {
     match entry.nonce {
@@ -1516,9 +1727,20 @@ fn EcdsaCustodySigner::from_recovered_journal(
             reservations.set(n.nonce_hex, Unresolved("recovered-pending-promoted"))
           @crypto_types.Unresolved(reason) =>
             reservations.set(n.nonce_hex, Unresolved(reason))
-          @crypto_types.Resolved(dig) => reservations.set(n.nonce_hex, Resolved(dig))
-          @crypto_types.Rejected(_) =>
+          @crypto_types.Resolved(dig) => {
+            reservations.set(n.nonce_hex, Resolved(dig))
+            if settled_seq_by_nonce.get(n.nonce_hex) is None {
+              settled_order.push(n.nonce_hex)
+            }
+            settled_seq_by_nonce.set(n.nonce_hex, recovered_seq)
+          }
+          @crypto_types.Rejected(_) => {
             reservations.set(n.nonce_hex, Resolved(entry.identity.intent_digest))
+            if settled_seq_by_nonce.get(n.nonce_hex) is None {
+              settled_order.push(n.nonce_hex)
+            }
+            settled_seq_by_nonce.set(n.nonce_hex, recovered_seq)
+          }
         }
       }
       None => ()
@@ -1532,6 +1754,10 @@ fn EcdsaCustodySigner::from_recovered_journal(
           Bytes::make(32, b'\x00'),
         ).unwrap()
         reservations.set(nr.nonce_hex, Resolved(zero_dig))
+        if settled_seq_by_nonce.get(nr.nonce_hex) is None {
+          settled_order.push(nr.nonce_hex)
+        }
+        settled_seq_by_nonce.set(nr.nonce_hex, recovered_seq)
       }
       Some(_) => ()
     }
@@ -1540,7 +1766,7 @@ fn EcdsaCustodySigner::from_recovered_journal(
   let next_seq = entries.length().to_int64() +
     journal.sequence_u64().reinterpret_as_int64() +
     1L
-  {
+  let signer : EcdsaCustodySigner = {
     target,
     journal,
     sink,
@@ -1553,12 +1779,23 @@ fn EcdsaCustodySigner::from_recovered_journal(
     reservations,
     reservation_aliases: Map([]),
     req_id_by_nonce,
+    settled_seq_by_nonce,
+    settled_order,
+    max_retained_settled_reservations: Some(
+      DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS,
+    ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
     last_flush_error: None,
     next_req_seq: next_seq,
     trace_sink: None,
   }
+  if signer.settled_order.length() > DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS {
+    let _ = signer.prune_settled_reservations(
+      max_retained=DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS,
+    )
+  }
+  signer
 }
 
 ///|
@@ -1588,6 +1825,11 @@ pub fn EcdsaCustodySigner::new(
     reservations: Map([]),
     reservation_aliases: Map([]),
     req_id_by_nonce: Map([]),
+    settled_seq_by_nonce: Map([]),
+    settled_order: [],
+    max_retained_settled_reservations: Some(
+      DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS,
+    ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
     last_flush_error: None,
@@ -1656,6 +1898,11 @@ pub fn EcdsaCustodySigner::with_journal_sink(
     reservations: Map([]),
     reservation_aliases: Map([]),
     req_id_by_nonce: Map([]),
+    settled_seq_by_nonce: Map([]),
+    settled_order: [],
+    max_retained_settled_reservations: Some(
+      DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS,
+    ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
     last_flush_error: None,
@@ -1804,6 +2051,11 @@ pub fn EcdsaCustodySigner::new_durable(
     reservations: Map([]),
     reservation_aliases: Map([]),
     req_id_by_nonce: Map([]),
+    settled_seq_by_nonce: Map([]),
+    settled_order: [],
+    max_retained_settled_reservations: Some(
+      DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS,
+    ),
     failed_pending_requests: Map([]),
     fenced_ambiguous_commit: None,
     last_flush_error: None,
@@ -3427,6 +3679,7 @@ pub fn EcdsaCustodySigner::reconcile_unresolved(
     ConfirmAborted(_) =>
       self.reservations.set(nonce_hex, Resolved(updated.identity.intent_digest))
   }
+  self.record_settled_nonce(nonce_hex, self.journal.sequence_u64())
   Ok(())
 }
 
@@ -3461,7 +3714,6 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
     digest,
     retry_idx,
   ).to_nonce_identity().nonce_hex
-  self.reservation_aliases.set(legacy_nonce_hex, nonce_hex)
   match self.reservations.get(nonce_hex) {
     Some(Unresolved(_)) =>
       return Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome)
@@ -3470,6 +3722,16 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
     Some(Resolved(_)) =>
       return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
     None => ()
+  }
+  // Authoritative durable nonce deduplication: catches replays of terminal settled
+  // entries pruned from the bounded in-memory cache without mutating maps or sequence.
+  let reserved_durably = try {
+    self.journal.is_nonce_reserved(rec.physical_key_hex, nonce_ident)
+  } catch {
+    e => return Err(e.error_code())
+  }
+  if reserved_durably {
+    return Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
   }
 
   let req_id = "ecdsa-req-" + self.next_req_seq.to_string()
@@ -3502,6 +3764,7 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
     Ok(_) => ()
     Err(e) => {
       let became_fenced = self.handle_flush_failure(saved, "reserve_pending")
+      self.reservation_aliases.set(legacy_nonce_hex, nonce_hex)
       self.req_id_by_nonce.set(nonce_hex, req_id)
       if !became_fenced {
         self.failed_pending_requests.set(nonce_hex, {
@@ -3516,6 +3779,7 @@ fn EcdsaCustodySigner::reserve_attempt_before_derivation(
       return Err(e)
     }
   }
+  self.reservation_aliases.set(legacy_nonce_hex, nonce_hex)
   self.req_id_by_nonce.set(nonce_hex, req_id)
   self.reservations.set(nonce_hex, Pending)
   Ok((req_id, rkey_str, nonce_hex))
@@ -3556,6 +3820,7 @@ fn EcdsaCustodySigner::finalize_journal_resolved(
     }
   }
   self.reservations.set(nonce_hex, Resolved(out_digest))
+  self.record_settled_nonce(nonce_hex, self.journal.sequence_u64())
   Ok(())
 }
 
@@ -3595,6 +3860,7 @@ fn EcdsaCustodySigner::finalize_journal_rejected(
     }
   }
   self.reservations.set(nonce_hex, Resolved(intent_digest))
+  self.record_settled_nonce(nonce_hex, self.journal.sequence_u64())
   Ok(())
 }
 

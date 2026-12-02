@@ -2334,3 +2334,102 @@ test "R2 Fe9 fused parallel reduction, direct sub/neg, and single-pass p256 mul3
     )
   }
 }
+
+///|
+test "CAG-22: Show and Debug formatting on scalar types are strictly redacted and leak zero hex digits" {
+  let secret_u256 = @core.U256::from_limbs(
+    0x1357_9BDF_2468_ACE0UL,
+    0xCAFE_BABE_DEAD_BEEFUL,
+    0x0123_4567_89AB_CDEFUL,
+    0x0F1E_2D3C_4B5A_6978UL,
+  )
+  let k1_fn = FnSecp256k1::from_u256_checked(secret_u256).unwrap()
+  let k1_nz = NonZeroScalarSecp256k1::from_fn(k1_fn).unwrap()
+  let p2_fn = FnP256::from_u256_checked(secret_u256).unwrap()
+  let p2_nz = NonZeroScalarP256::from_fn(p2_fn).unwrap()
+
+  // Show outputs exact "<redacted>"
+  let show_k1_fn = Show::to_string(k1_fn)
+  let show_k1_nz = Show::to_string(k1_nz)
+  let show_p2_fn = Show::to_string(p2_fn)
+  let show_p2_nz = Show::to_string(p2_nz)
+  assert_eq(show_k1_fn, "<redacted>")
+  assert_eq(show_k1_nz, "<redacted>")
+  assert_eq(show_p2_fn, "<redacted>")
+  assert_eq(show_p2_nz, "<redacted>")
+  assert_eq("\{k1_fn}", "<redacted>")
+  assert_eq("\{k1_nz}", "<redacted>")
+  assert_eq("\{p2_fn}", "<redacted>")
+  assert_eq("\{p2_nz}", "<redacted>")
+
+  // Debug outputs redacted ctor representation
+  let dbg_k1_fn = @debug.to_string(k1_fn)
+  let dbg_k1_nz = @debug.to_string(k1_nz)
+  let dbg_p2_fn = @debug.to_string(p2_fn)
+  let dbg_p2_nz = @debug.to_string(p2_nz)
+  assert_eq(dbg_k1_fn, "FnSecp256k1(\"<redacted>\")")
+  assert_eq(dbg_k1_nz, "NonZeroScalarSecp256k1(\"<redacted>\")")
+  assert_eq(dbg_p2_fn, "FnP256(\"<redacted>\")")
+  assert_eq(dbg_p2_nz, "NonZeroScalarP256(\"<redacted>\")")
+
+  // Verify zero hex substrings or decimal limb representations appear in Show or Debug
+  let k1_hex = k1_fn.to_hex_be()
+  let p2_hex = p2_fn.to_hex_be()
+  let leak_tokens : Array[String] = [
+    k1_hex,
+    p2_hex,
+    secret_u256.l0.to_string(),
+    secret_u256.l1.to_string(),
+    secret_u256.l2.to_string(),
+    secret_u256.l3.to_string(),
+    "1357",
+    "9bdf",
+    "2468",
+    "ace0",
+    "cafe",
+    "babe",
+    "dead",
+    "beef",
+    "0123",
+    "4567",
+    "89ab",
+    "cdef",
+    "0f1e",
+    "2d3c",
+    "4b5a",
+    "6978",
+  ]
+  for out in [
+    show_k1_fn,
+    show_k1_nz,
+    show_p2_fn,
+    show_p2_nz,
+    dbg_k1_fn,
+    dbg_k1_nz,
+    dbg_p2_fn,
+    dbg_p2_nz,
+  ] {
+    assert_true(out.contains("<redacted>"))
+    for tok in leak_tokens {
+      assert_false(out.contains(tok))
+    }
+  }
+
+  // Verify Show contains zero ASCII digits 0..9
+  for out in [show_k1_fn, show_k1_nz, show_p2_fn, show_p2_nz] {
+    for d in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] {
+      assert_false(out.contains(d))
+    }
+  }
+}
+
+///|
+test "AdditionChain immutability: ops() returns detached copy and cannot mutate schedule" {
+  let c = secp256k1_p_inv_chain()
+  let before_len = c.ops().length()
+  let copy_ops = c.ops()
+  copy_ops.clear()
+  assert_eq(c.ops().length(), before_len)
+  assert_eq(secp256k1_p_inv_chain().ops().length(), before_len)
+  assert_eq(c.out_slot(), 10)
+}

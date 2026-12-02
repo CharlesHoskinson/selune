@@ -15,7 +15,7 @@ pub struct FpSecp256k1 {
 
 ///|
 /// Scalar-field element of `secp256k1` (`0 <= inner < n`).
-/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
+/// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
 pub struct FnSecp256k1 {
   priv inner : @core.U256
 }
@@ -26,8 +26,13 @@ pub impl @debug.Debug for FnSecp256k1 with to_repr(_self) {
 }
 
 ///|
+pub impl Show for FnSecp256k1 with output(_self, logger) {
+  logger.write_string("<redacted>")
+}
+
+///|
 /// Guaranteed non-zero `secp256k1` scalar (`1 <= inner < n`).
-/// Implements redacted `Debug` (`CAG-22` / `D5`) so scalar material cannot leak via debug formatting.
+/// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
 pub struct NonZeroScalarSecp256k1 {
   priv inner : FnSecp256k1
 }
@@ -37,6 +42,11 @@ pub impl @debug.Debug for NonZeroScalarSecp256k1 with to_repr(_self) {
   @debug.Repr::ctor("NonZeroScalarSecp256k1", [
     (None, @debug.Repr::string("<redacted>")),
   ])
+}
+
+///|
+pub impl Show for NonZeroScalarSecp256k1 with output(_self, logger) {
+  logger.write_string("<redacted>")
 }
 
 ///|

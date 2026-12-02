@@ -1568,3 +1568,546 @@ test "A6/B1/D9 4-target: unified inclusive retry fence at MAX and MAX+1, Volatil
   vol.set_test_trace_sink(None)
   vol.close()
 }
+
+///|
+fn wb_p256_point_for_x(x_u : @core.U256) -> @curve.AffinePointP256? {
+  let x_fp = match @field.FpP256::from_u256_checked(x_u) {
+    Ok(v) => v
+    Err(_) => return None
+  }
+  let p_b = @field.FpP256::from_u256_checked(
+    @core.U256::from_limbs(
+      0x3BCE_3C3E_27D2_604BUL,
+      0x651D_06B0_CC53_B0F6UL,
+      0xB3EB_BD55_7698_86BCUL,
+      0x5AC6_35D8_AA3A_93E7UL,
+    ),
+  ).unwrap()
+  let rhs = x_fp.sqr().mul(x_fp).sub(x_fp.add(x_fp).add(x_fp)).add(p_b)
+  match rhs.sqrt_opt() {
+    Some(y_fp) => @curve.AffinePointP256::from_coords_checked(x_fp, y_fp).to_option()
+    None => None
+  }
+}
+
+///|
+fn wb_craft_p256_pubkey_for_target(
+  target_pt : @curve.AffinePointP256,
+  r_nz : @field.NonZeroScalarP256,
+) -> @curve.AffinePointP256 {
+  let p_three = @field.FnP256::from_u64(3UL)
+  let r_minus_3g = @curve.ProjectivePointP256::from_affine(target_pt).add(
+    @curve.scalar_mul_base_public_p256(p_three).neg(),
+  )
+  @curve.scalar_mul_point_p256(
+    r_nz.inv().to_fn(),
+    r_minus_3g.to_affine().unwrap(),
+  ).to_affine().unwrap()
+}
+
+///|
+fn wb_concat_bytes(a : Bytes, b : Bytes) -> Bytes {
+  let out = FixedArray::make(a.length() + b.length(), b'\x00')
+  for i = 0; i < a.length(); i = i + 1 {
+    out[i] = a[i]
+  }
+  for i = 0; i < b.length(); i = i + 1 {
+    out[a.length() + i] = b[i]
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn wb_assert_p256_verify_both_paths(
+  q : @curve.AffinePointP256,
+  dig : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarP256,
+  expected : EcdsaVerifyOutcome,
+) -> Unit raise {
+  let s_one = @field.FnP256::one()
+  let s_one_nz = s_one.to_nonzero().unwrap()
+  assert_eq(verify_core_p256(q, dig, r_nz.to_fn(), s_one, AllowHighS), expected)
+  assert_eq(verify_core_p256_portable(q, dig, r_nz, s_one_nz), expected)
+  let pub_comp = q.to_sec1_compressed()
+  let sig_p1363 = wb_concat_bytes(
+    r_nz.to_u256().to_be_bytes(),
+    s_one.to_u256().to_be_bytes(),
+  )
+  let profile_res = verify_profile_typed(
+    P1363P256,
+    pub_comp,
+    dig.to_bytes(),
+    sig_p1363,
+  )
+  assert_eq(profile_res.is_valid(), expected == Valid)
+}
+
+///|
+test "P-256 r + n < p acceptance boundary KAT: r = p-n-1, p-n, p-n+1, n-1 and crafted r+n<p valid points" {
+  // Digest = 3, s = 1 => u1 = 3, u2 = r, so R = 3*G + r*Q.
+  let dig_3 = @crypto_types.Digest32::from_bytes(
+    @core.U256::from_u64(3UL).to_be_bytes(),
+  ).unwrap()
+  let pp = @field.p256_p()
+  let pn = @field.p256_n()
+  let p_minus_n = pp.sbb(pn, 0UL).value
+  let one_u = @core.U256::one()
+  let reject_eq : EcdsaVerifyOutcome = Invalid(
+    EcdsaRejectReason::VerifyEquationFailed,
+  )
+
+  // 1. Positive controls strictly exercising the `r + n < p` acceptance branch:
+  //    - Bottom valid curve point in (n, p): x_R = n + 3 -> r = 3 (r + n = n + 3 < p)
+  //    - Top valid curve point in (n, p): x_R = p - 3 -> r = p - n - 3 (r + n = p - 3 < p)
+  let r_low_u = @core.U256::from_u64(3UL)
+  let x_low_u = r_low_u.adc(pn, 0UL)
+  assert_eq(x_low_u.carry, 0UL)
+  assert_true(@core.ct_lt_u256(x_low_u.value, pp).to_bool())
+  let pt_low = wb_p256_point_for_x(x_low_u.value).unwrap()
+  let r_low_nz = @field.NonZeroScalarP256::from_u256_checked(r_low_u).unwrap()
+  let q_low = wb_craft_p256_pubkey_for_target(pt_low, r_low_nz)
+  wb_assert_p256_verify_both_paths(q_low, dig_3, r_low_nz, Valid)
+  // Perturbing r to r + 1 MUST fail cleanly on the same public key.
+  let r_low_bad = @field.NonZeroScalarP256::from_u256_checked(
+    @core.U256::from_u64(4UL),
+  ).unwrap()
+  wb_assert_p256_verify_both_paths(q_low, dig_3, r_low_bad, reject_eq)
+
+  let r_high_u = p_minus_n.sbb(@core.U256::from_u64(3UL), 0UL).value
+  let x_high_u = r_high_u.adc(pn, 0UL)
+  assert_eq(x_high_u.carry, 0UL)
+  assert_eq(x_high_u.value, pp.sbb(@core.U256::from_u64(3UL), 0UL).value)
+  assert_true(@core.ct_lt_u256(x_high_u.value, pp).to_bool())
+  let pt_high = wb_p256_point_for_x(x_high_u.value).unwrap()
+  let r_high_nz = @field.NonZeroScalarP256::from_u256_checked(r_high_u).unwrap()
+  let q_high = wb_craft_p256_pubkey_for_target(pt_high, r_high_nz)
+  wb_assert_p256_verify_both_paths(q_high, dig_3, r_high_nz, Valid)
+
+  // 2. Exact upper acceptance boundary `r = p - n - 1`: `r + n = p - 1 < p`.
+  //    Neither `p - n - 1` nor `p - 1` is an x-coordinate on P-256, so verification
+  //    enters the `r + n < p` branch cleanly and rejects without overflow or panic.
+  let r_bm1_u = p_minus_n.sbb(one_u, 0UL).value
+  let sum_bm1 = r_bm1_u.adc(pn, 0UL)
+  assert_eq(sum_bm1.carry, 0UL)
+  assert_eq(sum_bm1.value, pp.sbb(one_u, 0UL).value)
+  assert_true(@core.ct_lt_u256(sum_bm1.value, pp).to_bool())
+  assert_true(wb_p256_point_for_x(r_bm1_u) is None)
+  assert_true(wb_p256_point_for_x(sum_bm1.value) is None)
+  let r_bm1_nz = @field.NonZeroScalarP256::from_u256_checked(r_bm1_u).unwrap()
+  wb_assert_p256_verify_both_paths(
+    @curve.generator_p256(),
+    dig_3,
+    r_bm1_nz,
+    reject_eq,
+  )
+
+  // 3. Exact rejection threshold `r = p - n`: `r + n == p` (NOT `< p`).
+  //    Both `x = 0 == (r + n) mod p` and `x = p - n == r` lie on P-256!
+  //    - Crafted `x_R = 0` MUST REJECT (pins strict `r + n < p`, forbids mod-p wraparound).
+  //    - Crafted `x_R = p - n` MUST ACCEPT via the direct `X == r * Z^2` branch.
+  let sum_b0 = p_minus_n.adc(pn, 0UL)
+  assert_eq(sum_b0.carry, 0UL)
+  assert_eq(sum_b0.value, pp)
+  assert_false(@core.ct_lt_u256(sum_b0.value, pp).to_bool())
+  let r_b0_nz = @field.NonZeroScalarP256::from_u256_checked(p_minus_n).unwrap()
+  let pt_zero_x = wb_p256_point_for_x(@core.U256::zero()).unwrap()
+  let q_b0_wrap = wb_craft_p256_pubkey_for_target(pt_zero_x, r_b0_nz)
+  wb_assert_p256_verify_both_paths(q_b0_wrap, dig_3, r_b0_nz, reject_eq)
+  let pt_b0_direct = wb_p256_point_for_x(p_minus_n).unwrap()
+  let q_b0_direct = wb_craft_p256_pubkey_for_target(pt_b0_direct, r_b0_nz)
+  wb_assert_p256_verify_both_paths(q_b0_direct, dig_3, r_b0_nz, Valid)
+
+  // 4. One past threshold `r = p - n + 1`: `r + n = p + 1 > p` (`carry == 0`).
+  //    - Direct `x_R = p - n + 1` is on P-256 and MUST ACCEPT.
+  //    - Non-matching point MUST REJECT.
+  //    - Also pin `r = p - n + 5` where `(r + n) mod p = 5` is on P-256 (`carry == 0`): MUST REJECT.
+  let r_bp1_u = p_minus_n.adc(one_u, 0UL).value
+  let sum_bp1 = r_bp1_u.adc(pn, 0UL)
+  assert_eq(sum_bp1.carry, 0UL)
+  assert_false(@core.ct_lt_u256(sum_bp1.value, pp).to_bool())
+  let r_bp1_nz = @field.NonZeroScalarP256::from_u256_checked(r_bp1_u).unwrap()
+  let pt_bp1_direct = wb_p256_point_for_x(r_bp1_u).unwrap()
+  let q_bp1_direct = wb_craft_p256_pubkey_for_target(pt_bp1_direct, r_bp1_nz)
+  wb_assert_p256_verify_both_paths(q_bp1_direct, dig_3, r_bp1_nz, Valid)
+  wb_assert_p256_verify_both_paths(q_b0_wrap, dig_3, r_bp1_nz, reject_eq)
+  let r_bp5_u = p_minus_n.adc(@core.U256::from_u64(5UL), 0UL).value
+  let sum_bp5 = r_bp5_u.adc(pn, 0UL)
+  assert_eq(sum_bp5.carry, 0UL)
+  assert_false(@core.ct_lt_u256(sum_bp5.value, pp).to_bool())
+  let r_bp5_nz = @field.NonZeroScalarP256::from_u256_checked(r_bp5_u).unwrap()
+  let pt_x5 = wb_p256_point_for_x(@core.U256::from_u64(5UL)).unwrap()
+  let q_bp5_wrap = wb_craft_p256_pubkey_for_target(pt_x5, r_bp5_nz)
+  wb_assert_p256_verify_both_paths(q_bp5_wrap, dig_3, r_bp5_nz, reject_eq)
+
+  // 5. Maximum scalar `r = n - 1`: `r + n = 2n - 1 >= 2^256` (`carry == 1`),
+  //    AND `(2n - 1) mod 2^256 < p` IS a valid x-coordinate on P-256!
+  //    Crafting `x_R = (2n - 1) mod 2^256` directly pins the `carry == 0UL` guard
+  //    (omitting the carry check would falsely accept this forged signature!).
+  let r_nm1_u = pn.sbb(one_u, 0UL).value
+  let sum_nm1 = r_nm1_u.adc(pn, 0UL)
+  assert_eq(sum_nm1.carry, 1UL)
+  assert_true(@core.ct_lt_u256(sum_nm1.value, pp).to_bool())
+  let r_nm1_nz = @field.NonZeroScalarP256::from_u256_checked(r_nm1_u).unwrap()
+  let pt_nm1_carry_wrap = wb_p256_point_for_x(sum_nm1.value).unwrap()
+  let q_nm1_carry_wrap = wb_craft_p256_pubkey_for_target(
+    pt_nm1_carry_wrap,
+    r_nm1_nz,
+  )
+  wb_assert_p256_verify_both_paths(
+    q_nm1_carry_wrap,
+    dig_3,
+    r_nm1_nz,
+    reject_eq,
+  )
+  // Also pin `r = n - 2`: direct `x_R = n - 2` accepts cleanly.
+  let r_nm2_u = pn.sbb(@core.U256::from_u64(2UL), 0UL).value
+  let r_nm2_nz = @field.NonZeroScalarP256::from_u256_checked(r_nm2_u).unwrap()
+  let pt_nm2_direct = wb_p256_point_for_x(r_nm2_u).unwrap()
+  let q_nm2_direct = wb_craft_p256_pubkey_for_target(pt_nm2_direct, r_nm2_nz)
+  wb_assert_p256_verify_both_paths(q_nm2_direct, dig_3, r_nm2_nz, Valid)
+}
+
+///|
+test "EcdsaCustodySigner bounded settled reservation pruning preserves active/unresolved fences and durable replay protection" {
+  let seed = journal_seed_32()
+
+  // 1. Fail-closed argument validation and non-durable signer safety (`sink: None`):
+  let vol = EcdsaCustodySigner::new(compile_time_target_arch(), seed).unwrap()
+  assert_eq(
+    vol.prune_settled_reservations(max_retained=-1),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    vol.set_max_retained_settled_reservations(Some(-1)),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  // Without a persistent sink, pruning refuses to drop unpersisted entries (`Ok(0)`).
+  let vol_dig = @codec.sha256_digest(b"vol-settled-entry")
+  let vol_nonce = @codec.bytes_to_hex(vol_dig.to_bytes())
+  vol.reservations.set(vol_nonce, Resolved(vol_dig))
+  vol.req_id_by_nonce.set(vol_nonce, "vol-req-1")
+  vol.settled_seq_by_nonce.set(vol_nonce, 1UL)
+  vol.settled_order.push(vol_nonce)
+  assert_eq(vol.prune_settled_reservations(max_retained=0), Ok(0))
+  assert_eq(vol.retained_reservation_count(), 1)
+  vol.close()
+
+  // 2. Deterministic bounded pruning + durable HWM gating + active/unresolved preservation
+  //    + replay protection via CustodyJournal across all 4 targets.
+  let mem_sink = @custody.MemoryJournalSink::new()
+  let mem_sink_obj : &@custody.DurableJournalSink = mem_sink
+  let j = try! @custody.CustodyJournal::new_with_seed(seed)
+  try! j.flush_to_sink(mem_sink_obj)
+  let phys_fp = @codec.bytes_to_hex(
+    @codec.sha256_digest(b"wb-prune-phys-key").to_bytes(),
+  )
+  let signer : EcdsaCustodySigner = {
+    target: compile_time_target_arch(),
+    journal: j,
+    sink: Some(mem_sink_obj),
+    file_sink: None,
+    vault: None,
+    persisted_keys: Map([]),
+    persisted_materials: Map([]),
+    keys: Map([]),
+    aliases: Map([]),
+    reservations: Map([]),
+    reservation_aliases: Map([]),
+    req_id_by_nonce: Map([]),
+    settled_seq_by_nonce: Map([]),
+    settled_order: [],
+    max_retained_settled_reservations: None,
+    failed_pending_requests: Map([]),
+    fenced_ambiguous_commit: None,
+    last_flush_error: None,
+    next_req_seq: 1L,
+    trace_sink: None,
+  }
+  let label_hex = @codec.bytes_to_hex(
+    @codec.sha256_digest(b"wb-prune-label").to_bytes(),
+  )
+  let handle : EcdsaKeyHandle = {
+    key_id: "k-prune",
+    physical_key_id: "phys-prune",
+    label_hex,
+    physical_key_hex: phys_fp,
+    key_epoch: 1L,
+    curve: @vocab.Secp256k1,
+  }
+  let fake_rec : StoredKeyRecord = {
+    physical_key_id: "phys-prune",
+    label_hex,
+    physical_key_hex: phys_fp,
+    key_epoch: 1L,
+    curve: @vocab.Secp256k1,
+    vault_handle: Secp256k1Slot({ raw_token: 0UL, generation: 0UL }),
+    stored_public_key: EcdsaStoredPublicKey::Secp256k1(
+      @curve.generator_secp256k1(),
+    ),
+    allow_prehashed: false,
+  }
+
+  // Non-persistent MemoryJournalSink MUST return Ok(0) on public prune_settled_reservations!
+  assert_eq(signer.prune_settled_reservations(max_retained=0), Ok(0))
+
+  // Add 1 Pending and 1 Unresolved fence that MUST NEVER be pruned.
+  let pend_dig = @codec.sha256_digest(b"wb-prune-pending")
+  let pend_rkey = build_reservation_key(
+    @vocab.Secp256k1,
+    phys_fp,
+    1L,
+    pend_dig,
+    0,
+  )
+  let pend_nonce = pend_rkey.to_nonce_identity().nonce_hex
+  let pend_alias = build_legacy_profile_reservation_key(
+    @vocab.Secp256k1,
+    "Secp256k1Cip49",
+    "phys-prune",
+    1L,
+    pend_dig,
+    0,
+  ).to_nonce_identity().nonce_hex
+  signer.reservations.set(pend_nonce, Pending)
+  signer.req_id_by_nonce.set(pend_nonce, "req-pending")
+  signer.reservation_aliases.set(pend_alias, pend_nonce)
+
+  let unres_dig = @codec.sha256_digest(b"wb-prune-unresolved")
+  let unres_rkey = build_reservation_key(
+    @vocab.Secp256k1,
+    phys_fp,
+    1L,
+    unres_dig,
+    0,
+  )
+  let unres_nonce = unres_rkey.to_nonce_identity().nonce_hex
+  let unres_alias = build_legacy_profile_reservation_key(
+    @vocab.Secp256k1,
+    "Secp256k1Cip49",
+    "phys-prune",
+    1L,
+    unres_dig,
+    0,
+  ).to_nonce_identity().nonce_hex
+  signer.reservations.set(unres_nonce, Unresolved("simulated-crash"))
+  signer.req_id_by_nonce.set(unres_nonce, "req-unresolved")
+  signer.reservation_aliases.set(unres_alias, unres_nonce)
+
+  // Record 24 durably settled reservations in CustodyJournal + signer maps and flush sink.
+  let settled_digests : Array[@crypto_types.Digest32] = []
+  let settled_nonces : Array[String] = []
+  let settled_idents : Array[@crypto_types.NonceIdentity] = []
+  for i = 0; i < 24; i = i + 1 {
+    let msg_dig = @codec.sha256_digest(
+      ascii_bytes("wb-prune-settled-msg-" + i.to_string()),
+    )
+    let rkey = build_reservation_key(@vocab.Secp256k1, phys_fp, 1L, msg_dig, 0)
+    let nonce_ident = rkey.to_nonce_identity()
+    let nonce_hex = nonce_ident.nonce_hex
+    let alias_hex = build_legacy_profile_reservation_key(
+      @vocab.Secp256k1,
+      "Secp256k1Cip49",
+      "phys-prune",
+      1L,
+      msg_dig,
+      0,
+    ).to_nonce_identity().nonce_hex
+    let req_id = "req-settled-" + i.to_string()
+    let req_ident : @crypto_types.RequestIdentity = {
+      request_id: req_id,
+      intent_digest: msg_dig,
+      key_id: "k-prune",
+      key_epoch: 1L,
+    }
+    try! signer.journal.record_pending(
+      req_ident,
+      @crypto_types.KeyOperation::Sign,
+      Some(nonce_ident),
+      phys_fp,
+      1L,
+      ECDSA_PROVIDER_ID,
+    )
+    let _ = try! signer.journal.mark_resolved(req_id, msg_dig)
+    try! signer.journal.flush_to_sink(mem_sink_obj)
+    signer.reservations.set(nonce_hex, Resolved(msg_dig))
+    signer.req_id_by_nonce.set(nonce_hex, req_id)
+    signer.reservation_aliases.set(alias_hex, nonce_hex)
+    signer.record_settled_nonce_at_hwm(
+      nonce_hex,
+      signer.journal.sequence_u64(),
+      None,
+    )
+    settled_digests.push(msg_dig)
+    settled_nonces.push(nonce_hex)
+    settled_idents.push(nonce_ident)
+  }
+
+  let hwm = mem_sink.high_water_sequence()
+  // Add 1 settled entry ABOVE durable high-water mark (unflushed seq): MUST NOT be pruned!
+  let unflushed_dig = @codec.sha256_digest(b"wb-prune-above-hwm")
+  let unflushed_rkey = build_reservation_key(
+    @vocab.Secp256k1,
+    phys_fp,
+    1L,
+    unflushed_dig,
+    0,
+  )
+  let unflushed_nonce = unflushed_rkey.to_nonce_identity().nonce_hex
+  let unflushed_alias = build_legacy_profile_reservation_key(
+    @vocab.Secp256k1,
+    "Secp256k1Cip49",
+    "phys-prune",
+    1L,
+    unflushed_dig,
+    0,
+  ).to_nonce_identity().nonce_hex
+  signer.reservations.set(unflushed_nonce, Resolved(unflushed_dig))
+  signer.req_id_by_nonce.set(unflushed_nonce, "req-unflushed")
+  signer.reservation_aliases.set(unflushed_alias, unflushed_nonce)
+  signer.record_settled_nonce_at_hwm(unflushed_nonce, hwm + 10UL, None)
+
+  assert_eq(signer.retained_reservation_count(), 27) // 2 active + 24 durable + 1 above-HWM
+  assert_eq(signer.prune_settled_reservations_at_hwm(hwm, 4), Ok(20))
+  // Retained: 1 Pending + 1 Unresolved + 1 above-HWM + 4 newest durable = 7
+  assert_eq(signer.retained_reservation_count(), 7)
+  assert_eq(signer.req_id_by_nonce.length(), 7)
+  assert_eq(signer.reservation_aliases.length(), 7)
+  assert_eq(signer.settled_seq_by_nonce.length(), 5)
+  assert_eq(signer.reservations.get(pend_nonce), Some(Pending))
+  assert_eq(
+    signer.reservations.get(unres_nonce),
+    Some(Unresolved("simulated-crash")),
+  )
+  assert_true(signer.reservations.get(unflushed_nonce) is Some(Resolved(_)))
+
+  // Oldest 20 evicted (FIFO); newest 4 (indices 20..23) retained.
+  // For EVERY evicted nonce, durable CustodyJournal + reserve_attempt_before_derivation MUST
+  // still reject replay under BOTH same and cross-profile WITHOUT growing any in-memory map!
+  let seq_before_replay = signer.next_req_seq
+  for i = 0; i < 20; i = i + 1 {
+    assert_true(signer.reservations.get(settled_nonces[i]) is None)
+    assert_true(signer.req_id_by_nonce.get(settled_nonces[i]) is None)
+    assert_true(
+      try! signer.journal.is_nonce_reserved(phys_fp, settled_idents[i]),
+    )
+    assert_eq(
+      signer.reserve_attempt_before_derivation(
+        handle,
+        fake_rec,
+        "Secp256k1Cip49",
+        settled_digests[i],
+        settled_digests[i],
+        0,
+      ),
+      Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+    )
+    assert_eq(
+      signer.reserve_attempt_before_derivation(
+        handle,
+        fake_rec,
+        "Secp256k1Der",
+        settled_digests[i],
+        settled_digests[i],
+        0,
+      ),
+      Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+    )
+  }
+  assert_eq(signer.next_req_seq, seq_before_replay)
+  assert_eq(signer.retained_reservation_count(), 7)
+  assert_eq(signer.reservation_aliases.length(), 7)
+  for i = 20; i < 24; i = i + 1 {
+    assert_true(signer.reservations.get(settled_nonces[i]) is Some(Resolved(_)))
+  }
+
+  // Fenced signer refuses pruning fail-closed.
+  signer.fenced_ambiguous_commit = Some("test-fence")
+  assert_eq(
+    signer.prune_settled_reservations_at_hwm(hwm, 0),
+    Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
+  )
+  signer.fenced_ambiguous_commit = None
+
+  // Pruning remaining eligible down to 0 leaves Pending, Unresolved, and above-HWM intact.
+  assert_eq(signer.prune_settled_reservations_at_hwm(hwm, 0), Ok(4))
+  assert_eq(signer.retained_reservation_count(), 3)
+  assert_eq(signer.req_id_by_nonce.length(), 3)
+  assert_eq(signer.reservation_aliases.length(), 3)
+
+  // 3. Automatic bounded growth test: enable cap = 4 and settle 32 more durable entries;
+  //    every map MUST stay strictly bounded (`<= 2 active + 1 above-HWM + 4 capped = 7`)
+  //    at every single step!
+  signer.set_max_retained_settled_reservations(Some(4)).unwrap()
+  for i = 24; i < 56; i = i + 1 {
+    let msg_dig = @codec.sha256_digest(
+      ascii_bytes("wb-prune-settled-msg-" + i.to_string()),
+    )
+    let rkey = build_reservation_key(@vocab.Secp256k1, phys_fp, 1L, msg_dig, 0)
+    let nonce_ident = rkey.to_nonce_identity()
+    let nonce_hex = nonce_ident.nonce_hex
+    let alias_hex = build_legacy_profile_reservation_key(
+      @vocab.Secp256k1,
+      "Secp256k1Cip49",
+      "phys-prune",
+      1L,
+      msg_dig,
+      0,
+    ).to_nonce_identity().nonce_hex
+    let req_id = "req-settled-" + i.to_string()
+    let req_ident : @crypto_types.RequestIdentity = {
+      request_id: req_id,
+      intent_digest: msg_dig,
+      key_id: "k-prune",
+      key_epoch: 1L,
+    }
+    try! signer.journal.record_pending(
+      req_ident,
+      @crypto_types.KeyOperation::Sign,
+      Some(nonce_ident),
+      phys_fp,
+      1L,
+      ECDSA_PROVIDER_ID,
+    )
+    let _ = try! signer.journal.mark_resolved(req_id, msg_dig)
+    try! signer.journal.flush_to_sink(mem_sink_obj)
+    signer.reservations.set(nonce_hex, Resolved(msg_dig))
+    signer.req_id_by_nonce.set(nonce_hex, req_id)
+    signer.reservation_aliases.set(alias_hex, nonce_hex)
+    let cur_hwm = mem_sink.high_water_sequence()
+    signer.record_settled_nonce_at_hwm(
+      nonce_hex,
+      signer.journal.sequence_u64(),
+      Some(cur_hwm),
+    )
+    // Strict O(1) bound across all maps at every single step:
+    // 2 active fences (Pending + Unresolved) + at most 1 above-HWM (until cur_hwm catches up) + 4 capped
+    assert_true(signer.retained_reservation_count() <= 7)
+    assert_true(signer.req_id_by_nonce.length() <= 7)
+    assert_true(signer.reservation_aliases.length() <= 7)
+    assert_true(signer.settled_seq_by_nonce.length() <= 5)
+  }
+  // Once cur_hwm has surpassed hwm + 10, even the earlier above-HWM entry has been pruned,
+  // leaving exactly 2 active + 4 newest settled = 6!
+  assert_eq(signer.retained_reservation_count(), 6)
+  assert_eq(signer.req_id_by_nonce.length(), 6)
+  assert_eq(signer.reservation_aliases.length(), 6)
+  assert_eq(signer.settled_seq_by_nonce.length(), 4)
+  assert_eq(signer.reservations.get(pend_nonce), Some(Pending))
+  assert_eq(
+    signer.reservations.get(unres_nonce),
+    Some(Unresolved("simulated-crash")),
+  )
+  // Replay of msg-0 (from 56 settlements ago!) STILL rejected fail-closed!
+  assert_eq(
+    signer.reserve_attempt_before_derivation(
+      handle,
+      fake_rec,
+      "Secp256k1Cip49",
+      settled_digests[0],
+      settled_digests[0],
+      0,
+    ),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  signer.close()
+}

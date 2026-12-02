@@ -165,6 +165,40 @@ extern "c" fn ffi_ecdsa_vault_handle_free(
 ) -> Int = "ct_stub_ecdsa_vault_handle_free"
 
 ///|
+extern "c" fn ffi_set_force_sw_fallback(force : Int) -> Int = "ct_stub_set_force_sw_fallback"
+
+///|
+#borrow(digest32, out_k_tok_gen, out_k_le4)
+extern "c" fn ffi_ecdsa_vault_fallback_begin_k(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+  digest32 : Bytes,
+  out_k_tok_gen : FixedArray[UInt64],
+  out_k_le4 : FixedArray[UInt64],
+) -> Int = "ct_stub_ecdsa_vault_fallback_begin_k"
+
+///|
+#borrow(r_be32, digest32)
+extern "c" fn ffi_ecdsa_vault_fallback_finish_sign(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+  k_token : UInt64,
+  k_gen : UInt64,
+  r_be32 : Bytes,
+  digest32 : Bytes,
+  normalize_low_s : Int,
+) -> UInt64 = "ct_stub_ecdsa_vault_fallback_finish_sign"
+
+///|
+extern "c" fn ffi_ecdsa_vault_fallback_abort(
+  curve_id : Int,
+  k_token : UInt64,
+  k_gen : UInt64,
+) -> Unit = "ct_stub_ecdsa_vault_fallback_abort"
+
+///|
 #borrow(digest32)
 extern "c" fn ffi_ecdsa_vault_sign_attempt_fallback_ct(
   curve_id : Int,
@@ -275,7 +309,111 @@ pub fn ecdsa_vault_handle_free(
 }
 
 ///|
+pub fn set_force_sw_fallback(force : Bool) -> Bool {
+  ffi_set_force_sw_fallback(if force { 1 } else { 0 }) == 1
+}
+
+///|
 pub fn ecdsa_vault_sign_attempt_fallback_ct(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+  digest32 : Bytes,
+  normalize_low_s : Bool,
+) -> UInt64 {
+  // Exact production guarded fallback route matching libs/crypto_ecdsa/sign.mbt:
+  // 1. Disable native hardware acceleration + verify BACKEND_UNAVAILABLE probe +
+  //    mbcrypto_vault_handle_derive_rfc6979_k + read k limbs once.
+  // 2. Pure-MoonBit CT [k]G (@curve.scalar_mul_base_ct_{secp256k1,p256} + to_affine_ct)
+  //    -> r_be32 (immediately zeroing local k limbs).
+  // 3. Bound single-use mbcrypto_vault_handle_sign_scalar_ct with native hardware
+  //    acceleration STILL disabled (executing pure C11 CT sf_vault_scalar_mul_base_ct_sw
+  //    inside mbcrypto.c to verify r == ([k]G).x mod n), wipe/free k, restore accel.
+  let k_tok_gen = FixedArray::make(2, 0UL)
+  let k_limbs = FixedArray::make(4, 0UL)
+  if ffi_ecdsa_vault_fallback_begin_k(
+      curve_id, d_token, d_gen, digest32, k_tok_gen, k_limbs,
+    ) !=
+    0 {
+    k_limbs[0] = 0UL
+    k_limbs[1] = 0UL
+    k_limbs[2] = 0UL
+    k_limbs[3] = 0UL
+    return 0UL
+  }
+  let k_tok = k_tok_gen[0]
+  let k_gen = k_tok_gen[1]
+  let k_u = @core.U256::from_limbs(
+    k_limbs[0],
+    k_limbs[1],
+    k_limbs[2],
+    k_limbs[3],
+  )
+  k_limbs[0] = 0UL
+  k_limbs[1] = 0UL
+  k_limbs[2] = 0UL
+  k_limbs[3] = 0UL
+
+  let r_be32_opt : Bytes? = if curve_id == 1 {
+    match @field.NonZeroScalarSecp256k1::from_u256_checked(k_u) {
+      Err(_) => None
+      Ok(k_nz) => {
+        let k_sec = @field.SecretScalarSecp256k1::from_nonzero(k_nz)
+        let big_r = @curve.scalar_mul_base_ct_secp256k1(k_sec)
+        let r_aff_opt = big_r.to_affine_ct()
+        let r_pt = r_aff_opt.unwrap_or(@curve.generator_secp256k1())
+        let r_fn = @field.FnSecp256k1::ct_select(
+          r_aff_opt.is_some_choice(),
+          @field.fp_to_fn_secp256k1(r_pt.x()),
+          @field.FnSecp256k1::zero(),
+        )
+        match r_fn.to_nonzero() {
+          Some(r_nz) => Some(r_nz.to_be_bytes())
+          None => None
+        }
+      }
+    }
+  } else {
+    match @field.NonZeroScalarP256::from_u256_checked(k_u) {
+      Err(_) => None
+      Ok(k_nz) => {
+        let k_sec = @field.SecretScalarP256::from_nonzero(k_nz)
+        let big_r = @curve.scalar_mul_base_ct_p256(k_sec)
+        let r_aff_opt = big_r.to_affine_ct()
+        let r_pt = r_aff_opt.unwrap_or(@curve.generator_p256())
+        let r_fn = @field.FnP256::ct_select(
+          r_aff_opt.is_some_choice(),
+          @field.fp_to_fn_p256(r_pt.x()),
+          @field.FnP256::zero(),
+        )
+        match r_fn.to_nonzero() {
+          Some(r_nz) => Some(r_nz.to_be_bytes())
+          None => None
+        }
+      }
+    }
+  }
+  match r_be32_opt {
+    None => {
+      ffi_ecdsa_vault_fallback_abort(curve_id, k_tok, k_gen)
+      0UL
+    }
+    Some(r_be32) =>
+      ffi_ecdsa_vault_fallback_finish_sign(
+        curve_id,
+        d_token,
+        d_gen,
+        k_tok,
+        k_gen,
+        r_be32,
+        digest32,
+        if normalize_low_s { 1 } else { 0 },
+      )
+  }
+}
+
+///|
+pub fn ecdsa_vault_sign_attempt_fallback_c11_ct(
   curve_id : Int,
   d_token : UInt64,
   d_gen : UInt64,
@@ -316,11 +454,15 @@ pub fn c_vault_derive_rfc6979_bytes(
 
 ///|
 fn read_cstr_helper(fill : (FixedArray[Byte], Int) -> Int, cap : Int) -> String {
-  let buf = FixedArray::make(cap, b'\x00')
-  let n = fill(buf, cap)
-  if n <= 0 {
+  if cap <= 0 {
     return ""
   }
+  let buf = FixedArray::make(cap, b'\x00')
+  let raw_n = fill(buf, cap)
+  if raw_n <= 0 {
+    return ""
+  }
+  let n = if raw_n > buf.length() { buf.length() } else { raw_n }
   let out : Array[Byte] = Array(capacity=n)
   for i = 0; i < n; i = i + 1 {
     out.push(buf[i])

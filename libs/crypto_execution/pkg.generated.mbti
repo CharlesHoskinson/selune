@@ -21,6 +21,8 @@ pub const MT_MAX_WORKERS : Int32 = 32
 
 pub fn account_key(String) -> String
 
+pub fn advance_monotonic_counter_checked(Int64) -> (Bool, Int64)
+
 pub fn bps_ratio(Int64, Int64) -> Int32
 
 pub fn build_precheck_chunk_leases(Array[RawTx], Int32, Int32, UInt64) -> Result[Array[PrecheckChunkLease], MulticoreInfraError]
@@ -196,6 +198,7 @@ pub(all) enum AdmissionDenial {
   WorkUnitLimit
   PerPeerItemLimit
   PerPeerByteLimit
+  CounterSaturated
 }
 
 #derive(Eq, @debug.Debug)

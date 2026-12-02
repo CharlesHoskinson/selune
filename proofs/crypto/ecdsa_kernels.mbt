@@ -1,17 +1,28 @@
 ///|
-/// ECDSA formal verification kernels for Selune (`SCR-010`, `FM-Q1`).
+/// ECDSA formal arithmetic & guard kernels for Selune (`SCR-010`, `FM-Q1`).
+///
+/// SCOPE & PROOF BOUNDARY (honest assurance boundary):
+///   - What this file proves (`moon prove`, 13 SMT goals under both default and
+///     `--machine-int` preludes + CT bitwise mirrors):
+///     **limb arithmetic, fold-carry bounds, and guard totality** — specifically
+///     radix-2^32 carry/borrow/MAC recombination (ZERO `/` and ZERO `%`),
+///     `secp256k1` Fold-2 carry bound (`t1 * (2^32 + 977)`), scalar low-S selection
+///     bound (`1 <= s_norm <= half_n`), strict BIP-66 DER length cursor guard,
+///     4-bit comb window/flat-index bounds + branchless arithmetic mask selection
+///     (ZERO secret branches), and RFC 6979 inclusive retry-index ceiling fence
+///     (`0 <= retry_idx <= max_retries`, matching `libs/crypto_ecdsa/sign.mbt`).
+///   - What this file does NOT prove:
+///     Full end-to-end ECDSA signing/verification, elliptic-curve group laws,
+///     RFC 6979 HMAC-DRBG determinism/security, cryptographic low-S malleability
+///     resistance, or Jasmin SafeGCD/comb assembly correctness. Those algebraic,
+///     curve-group, RFC 6979, low-S, and Jasmin SafeGCD/comb theorems live in
+///     Lean 4: `spec/EcdsaProofAudit.lean` and `spec/JasminSilverfireProofAudit.lean`.
 ///
 /// Category: CRYPTOGRAPHIC_ECDSA_KERNELS (13 `moon prove` goals + CT bitwise mirrors;
 /// standalone formal mirror package `hoskinson/selune_crypto_proofs` — NOT imported by
 /// `libs/crypto_*`; in-place `proof_enabled` production guards live in
 /// `libs/crypto_proof_kernels/`, and non-cryptographic gas/ticket-fence/reference kernels
 /// live in `crypto_kernels.mbt`).
-///
-/// Covers exact radix-2^32 carry/borrow/MAC recombination (ZERO `/` and ZERO `%`),
-/// secp256k1 Fold-2 carry bound, low-S selection bound, BIP-66 DER cursor guard,
-/// branchless constant-time 4-bit window lookup + mask selection (ZERO secret branches),
-/// and RFC 6979 inclusive retry-index ceiling fence (`0 <= retry_idx <= max_retries`,
-/// matching `libs/crypto_ecdsa/sign.mbt`).
 ///
 /// Note on MoonBit 1.0 RC1 `moonc-prove` dogfooding:
 /// `moonc-prove` currently rejects `&` / `>>` trait calls inside contracted bodies

@@ -337,40 +337,68 @@ fn secp_batch_jac_to_affine(
   let px = ws.t6
   let py = ws.t7
 
-  let _ = jz.load_into(0, cur)
-  let _ = prods.store_from(0, cur)
+  if !jz.load_into(0, cur) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !prods.store_from(0, cur) {
+    abort("fe9_table_index_out_of_bounds")
+  }
   for i = 1; i < count; i = i + 1 {
-    let _ = jz.load_into(i, zi)
+    if !jz.load_into(i, zi) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(cur, cur, zi)
-    let _ = prods.store_from(i, cur)
+    if !prods.store_from(i, cur) {
+      abort("fe9_table_index_out_of_bounds")
+    }
   }
 
   @field.fe9_secp_inv_public(inv, cur)
 
   for i = count - 1; i >= 1; i = i - 1 {
-    let _ = prods.load_into(i - 1, cur)
+    if !prods.load_into(i - 1, cur) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(zinv, inv, cur)
-    let _ = jz.load_into(i, zi)
+    if !jz.load_into(i, zi) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(inv, inv, zi)
 
     @field.fe9_secp_sqr(z2, zinv)
     @field.fe9_secp_mul(z3, z2, zinv)
-    let _ = jx.load_into(i, px)
-    let _ = jy.load_into(i, py)
+    if !jx.load_into(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !jy.load_into(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(px, px, z2)
     @field.fe9_secp_mul(py, py, z3)
-    let _ = ax.store_from(i, px)
-    let _ = ay.store_from(i, py)
+    if !ax.store_from(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !ay.store_from(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
   }
 
   @field.fe9_secp_sqr(z2, inv)
   @field.fe9_secp_mul(z3, z2, inv)
-  let _ = jx.load_into(0, px)
-  let _ = jy.load_into(0, py)
+  if !jx.load_into(0, px) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !jy.load_into(0, py) {
+    abort("fe9_table_index_out_of_bounds")
+  }
   @field.fe9_secp_mul(px, px, z2)
   @field.fe9_secp_mul(py, py, z3)
-  let _ = ax.store_from(0, px)
-  let _ = ay.store_from(0, py)
+  if !ax.store_from(0, px) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !ay.store_from(0, py) {
+    abort("fe9_table_index_out_of_bounds")
+  }
 }
 
 // ============================================================================
@@ -742,7 +770,7 @@ fn wnaf_encode_u256(
       let d_u = (k0 & mask_w).to_int()
       if d_u >= half {
         let d = d_u - two_w
-        out.unsafe_set(i, d)
+        out[i] = d
         // k += (-d)
         let add_v = (-d).to_uint64()
         let s0 = k0 + add_v
@@ -759,11 +787,11 @@ fn wnaf_encode_u256(
         }
         k0 = s0
       } else {
-        out.unsafe_set(i, d_u)
+        out[i] = d_u
         k0 = k0 - d_u.to_uint64()
       }
     } else {
-      out.unsafe_set(i, 0)
+      out[i] = 0
     }
     k0 = (k0 >> 1) | (k1 << 63)
     k1 = (k1 >> 1) | (k2 << 63)
@@ -837,13 +865,25 @@ fn build_secp_comb_table_for_gen(
     if @field.fe9_secp_is_zero(dz) {
       any_inf = true
       is_inf[g_base] = true
-      let _ = comb_jx.store_from(g_base, @field.fe9_secp_zero())
-      let _ = comb_jy.store_from(g_base, @field.fe9_secp_zero())
-      let _ = comb_jz.store_from(g_base, one_fe)
+      if !comb_jx.store_from(g_base, @field.fe9_secp_zero()) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jy.store_from(g_base, @field.fe9_secp_zero()) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jz.store_from(g_base, one_fe) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     } else {
-      let _ = comb_jx.store_from(g_base, dx)
-      let _ = comb_jy.store_from(g_base, dy)
-      let _ = comb_jz.store_from(g_base, dz)
+      if !comb_jx.store_from(g_base, dx) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jy.store_from(g_base, dy) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !comb_jz.store_from(g_base, dz) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     }
     for d = 1; d < 15; d = d + 1 {
       secp_jac_add(dx, dy, dz, base_x, base_y, base_z, ws)
@@ -851,13 +891,25 @@ fn build_secp_comb_table_for_gen(
       if @field.fe9_secp_is_zero(dz) {
         any_inf = true
         is_inf[idx] = true
-        let _ = comb_jx.store_from(idx, @field.fe9_secp_zero())
-        let _ = comb_jy.store_from(idx, @field.fe9_secp_zero())
-        let _ = comb_jz.store_from(idx, one_fe)
+        if !comb_jx.store_from(idx, @field.fe9_secp_zero()) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jy.store_from(idx, @field.fe9_secp_zero()) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jz.store_from(idx, one_fe) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       } else {
-        let _ = comb_jx.store_from(idx, dx)
-        let _ = comb_jy.store_from(idx, dy)
-        let _ = comb_jz.store_from(idx, dz)
+        if !comb_jx.store_from(idx, dx) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jy.store_from(idx, dy) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_jz.store_from(idx, dz) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       }
     }
   }
@@ -868,8 +920,12 @@ fn build_secp_comb_table_for_gen(
     let z = @field.fe9_secp_zero()
     for i = 0; i < 240; i = i + 1 {
       if is_inf[i] {
-        let _ = comb_x.store_from(i, z)
-        let _ = comb_y.store_from(i, z)
+        if !comb_x.store_from(i, z) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_y.store_from(i, z) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       }
     }
   }
@@ -967,8 +1023,12 @@ fn secp_build_odd_multiples_globalz(
     @field.fe9_secp_mul(s1, py, hhh)
     if i == 1 {
       // (u1, s1) is 1Q already scaled to Z_1 = z2q * h_1 (shares Z_1 with 3Q!)
-      let _ = out_x.store_from(0, u1)
-      let _ = out_y.store_from(0, s1)
+      if !out_x.store_from(0, u1) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !out_y.store_from(0, s1) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     }
     @field.fe9_secp_sqr(t6, r)
     @field.fe9_secp_sub(t6, t6, hhh)
@@ -977,9 +1037,15 @@ fn secp_build_odd_multiples_globalz(
     @field.fe9_secp_sub(t6, u1, px)
     @field.fe9_secp_mul(t7, r, t6)
     @field.fe9_secp_sub(py, t7, s1)
-    let _ = out_x.store_from(i, px)
-    let _ = out_y.store_from(i, py)
-    let _ = rzr.store_from(i, h)
+    if !out_x.store_from(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.store_from(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !rzr.store_from(i, h) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     if i + 1 < count {
       // dx * hh == u1 + hhh (zero-mul update of 2Q's x-coordinate!)
       @field.fe9_secp_add(dx, u1, hhh)
@@ -993,33 +1059,57 @@ fn secp_build_odd_multiples_globalz(
   let zs3 = ws.t2
   let hk = ws.t3
   if count == 2 {
-    let _ = rzr.load_into(1, hk)
+    if !rzr.load_into(1, hk) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(z_global, z_global, hk)
   } else {
-    let _ = rzr.load_into(count - 1, zs)
+    if !rzr.load_into(count - 1, zs) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     for k = count - 2; k >= 1; k = k - 1 {
       @field.fe9_secp_sqr(zs2, zs)
       @field.fe9_secp_mul(zs3, zs2, zs)
-      let _ = out_x.load_into(k, px)
-      let _ = out_y.load_into(k, py)
+      if !out_x.load_into(k, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !out_y.load_into(k, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       @field.fe9_secp_mul(px, px, zs2)
       @field.fe9_secp_mul(py, py, zs3)
-      let _ = out_x.store_from(k, px)
-      let _ = out_y.store_from(k, py)
+      if !out_x.store_from(k, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !out_y.store_from(k, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if k == 1 {
         // out[0] shares Z_1 with out[1] -> reuse zs2, zs3 directly!
-        let _ = out_x.load_into(0, px)
-        let _ = out_y.load_into(0, py)
+        if !out_x.load_into(0, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !out_y.load_into(0, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         @field.fe9_secp_mul(px, px, zs2)
         @field.fe9_secp_mul(py, py, zs3)
-        let _ = out_x.store_from(0, px)
-        let _ = out_y.store_from(0, py)
+        if !out_x.store_from(0, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !out_y.store_from(0, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
       } else {
-        let _ = rzr.load_into(k, hk)
+        if !rzr.load_into(k, hk) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         @field.fe9_secp_mul(zs, zs, hk)
       }
     }
-    let _ = rzr.load_into(1, hk)
+    if !rzr.load_into(1, hk) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(zs, zs, hk)
     @field.fe9_secp_mul(z_global, z_global, zs)
   }
@@ -1037,8 +1127,12 @@ fn secp_build_odd_multiples_affine(
   out_y : @field.Fe9TableSecp256k1,
   ws : SecpWs,
 ) -> Unit {
-  let _ = out_x.store_from(0, q0x)
-  let _ = out_y.store_from(0, q0y)
+  if !out_x.store_from(0, q0x) {
+    abort("fe9_table_index_out_of_bounds")
+  }
+  if !out_y.store_from(0, q0y) {
+    abort("fe9_table_index_out_of_bounds")
+  }
   if count < 2 {
     return
   }
@@ -1081,9 +1175,15 @@ fn secp_build_odd_multiples_affine(
     @field.fe9_secp_sub(t6, u1, px)
     @field.fe9_secp_mul(t7, r, t6)
     @field.fe9_secp_sub(py, t7, s1)
-    let _ = out_x.store_from(i, px)
-    let _ = out_y.store_from(i, py)
-    let _ = rzr.store_from(i, h)
+    if !out_x.store_from(i, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.store_from(i, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !rzr.store_from(i, h) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(z_prod, z_prod, h)
     if i + 1 < count {
       @field.fe9_secp_add(dx, u1, hhh)
@@ -1099,14 +1199,24 @@ fn secp_build_odd_multiples_affine(
   for k = count - 1; k >= 1; k = k - 1 {
     @field.fe9_secp_sqr(iz2, inv_z)
     @field.fe9_secp_mul(iz3, iz2, inv_z)
-    let _ = out_x.load_into(k, px)
-    let _ = out_y.load_into(k, py)
+    if !out_x.load_into(k, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.load_into(k, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(px, px, iz2)
     @field.fe9_secp_mul(py, py, iz3)
-    let _ = out_x.store_from(k, px)
-    let _ = out_y.store_from(k, py)
+    if !out_x.store_from(k, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !out_y.store_from(k, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     if k > 1 {
-      let _ = rzr.load_into(k, hk)
+      if !rzr.load_into(k, hk) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       @field.fe9_secp_mul(inv_z, inv_z, hk)
     }
   }
@@ -1129,9 +1239,13 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
   let phig_x = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
   let tmp = @field.fe9_secp_zero()
   for i = 0; i < SECP_G_TABLE_SIZE; i = i + 1 {
-    let _ = g_x.load_into(i, tmp)
+    if !g_x.load_into(i, tmp) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_mul(tmp, tmp, k_secp_beta_fe9)
-    let _ = phig_x.store_from(i, tmp)
+    if !phig_x.store_from(i, tmp) {
+      abort("fe9_table_index_out_of_bounds")
+    }
   }
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
@@ -1201,23 +1315,31 @@ fn secp_verify_linear_comb_jac(
       if !@field.fe9_secp_is_zero(rz) {
         secp_jac_dbl(rx, ry, rz, ws)
       }
-      let d1 = w1.unsafe_get(bit)
+      let d1 = w1[bit]
       if d1 != 0 {
         let eff_neg = if d1 < 0 { !neg1 } else { neg1 }
         let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-        let _ = tbl.g_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.g_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
         secp_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
-      let d2 = w2.unsafe_get(bit)
+      let d2 = w2[bit]
       if d2 != 0 {
         let eff_neg = if d2 < 0 { !neg2 } else { neg2 }
         let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
-        let _ = tbl.phig_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.phig_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
@@ -1239,8 +1361,12 @@ fn secp_verify_linear_comb_jac(
   )
   if !use_globalz {
     // Defensive fallback (unreachable for prime-order secp256k1 points)
-    let _ = q_x.store_from(0, px)
-    let _ = q_y.store_from(0, py)
+    if !q_x.store_from(0, px) {
+      abort("fe9_table_index_out_of_bounds")
+    }
+    if !q_y.store_from(0, py) {
+      abort("fe9_table_index_out_of_bounds")
+    }
     @field.fe9_secp_set_u64(z_global, 1UL)
     let l3_1 = wnaf_encode_u256(abs3, 2, w3)
     let l4_1 = wnaf_encode_u256(abs4, 2, w4)
@@ -1258,44 +1384,60 @@ fn secp_verify_linear_comb_jac(
       if !@field.fe9_secp_is_zero(rz) {
         secp_jac_dbl(rx, ry, rz, ws)
       }
-      let d1 = w1.unsafe_get(bit)
+      let d1 = w1[bit]
       if d1 != 0 {
         let eff_neg = if d1 < 0 { !neg1 } else { neg1 }
         let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-        let _ = tbl.g_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.g_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
         secp_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
-      let d2 = w2.unsafe_get(bit)
+      let d2 = w2[bit]
       if d2 != 0 {
         let eff_neg = if d2 < 0 { !neg2 } else { neg2 }
         let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
-        let _ = tbl.phig_x.load_into(idx, px)
-        let _ = tbl.g_y.load_into(idx, py)
+        if !tbl.phig_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !tbl.g_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
         secp_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
-      let d3 = w3.unsafe_get(bit)
+      let d3 = w3[bit]
       if d3 != 0 {
         let eff_neg = if d3 < 0 { !neg3 } else { neg3 }
-        let _ = q_x.load_into(0, px)
-        let _ = q_y.load_into(0, py)
+        if !q_x.load_into(0, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !q_y.load_into(0, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
         secp_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
-      let d4 = w4.unsafe_get(bit)
+      let d4 = w4[bit]
       if d4 != 0 {
         let eff_neg = if d4 < 0 { !neg4 } else { neg4 }
-        let _ = q_x.load_into(0, px)
+        if !q_x.load_into(0, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         @field.fe9_secp_mul(px, px, k_secp_beta_fe9)
-        let _ = q_y.load_into(0, py)
+        if !q_y.load_into(0, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         if eff_neg {
           @field.fe9_secp_neg(py, py)
         }
@@ -1309,9 +1451,13 @@ fn secp_verify_linear_comb_jac(
   let phiq_x = @field.Fe9TableSecp256k1::new(8)
   if l4 > 0 {
     for i = 0; i < 8; i = i + 1 {
-      let _ = q_x.load_into(i, px)
+      if !q_x.load_into(i, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       @field.fe9_secp_mul(px, px, k_secp_beta_fe9)
-      let _ = phiq_x.store_from(i, px)
+      if !phiq_x.store_from(i, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
     }
   }
 
@@ -1319,45 +1465,61 @@ fn secp_verify_linear_comb_jac(
     if bit < max_len - 1 {
       secp_jac_dbl(rx, ry, rz, ws)
     }
-    let d1 = w1.unsafe_get(bit)
+    let d1 = w1[bit]
     if d1 != 0 {
       let eff_neg = if d1 < 0 { !neg1 } else { neg1 }
       let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
-      let _ = tbl.g_x.load_into(idx, px)
-      let _ = tbl.g_y.load_into(idx, py)
+      if !tbl.g_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !tbl.g_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
       secp_jac_add_mixed_zscaled(rx, ry, rz, px, py, z_global, ws)
     }
-    let d2 = w2.unsafe_get(bit)
+    let d2 = w2[bit]
     if d2 != 0 {
       let eff_neg = if d2 < 0 { !neg2 } else { neg2 }
       let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
-      let _ = tbl.phig_x.load_into(idx, px)
-      let _ = tbl.g_y.load_into(idx, py)
+      if !tbl.phig_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !tbl.g_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
       secp_jac_add_mixed_zscaled(rx, ry, rz, px, py, z_global, ws)
     }
-    let d3 = w3.unsafe_get(bit)
+    let d3 = w3[bit]
     if d3 != 0 {
       let eff_neg = if d3 < 0 { !neg3 } else { neg3 }
       let idx = ((if d3 < 0 { -d3 } else { d3 }) - 1) >> 1
-      let _ = q_x.load_into(idx, px)
-      let _ = q_y.load_into(idx, py)
+      if !q_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !q_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
       secp_jac_add_mixed(rx, ry, rz, px, py, ws)
     }
-    let d4 = w4.unsafe_get(bit)
+    let d4 = w4[bit]
     if d4 != 0 {
       let eff_neg = if d4 < 0 { !neg4 } else { neg4 }
       let idx = ((if d4 < 0 { -d4 } else { d4 }) - 1) >> 1
-      let _ = phiq_x.load_into(idx, px)
-      let _ = q_y.load_into(idx, py)
+      if !phiq_x.load_into(idx, px) {
+        abort("fe9_table_index_out_of_bounds")
+      }
+      if !q_y.load_into(idx, py) {
+        abort("fe9_table_index_out_of_bounds")
+      }
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
@@ -1710,8 +1872,12 @@ fn secp_scalar_mul_base_public_with(
       let nib = ((limb >> shift) & 0xFUL).to_int()
       if nib != 0 {
         let idx = g * 15 + (nib - 1)
-        let _ = comb_x.load_into(idx, px)
-        let _ = comb_y.load_into(idx, py)
+        if !comb_x.load_into(idx, px) {
+          abort("fe9_table_index_out_of_bounds")
+        }
+        if !comb_y.load_into(idx, py) {
+          abort("fe9_table_index_out_of_bounds")
+        }
         secp_jac_add_mixed(rx, ry, rz, px, py, ws)
       }
     }

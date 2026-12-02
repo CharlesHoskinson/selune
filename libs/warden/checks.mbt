@@ -1867,15 +1867,28 @@ pub fn check_mirror_digest_parity(
         remediation: "Regenerate proof mirrors (e.g. ./scripts/gen-crypto-mirrors.sh) and refresh pinned digests.",
       })
     } else if !is_exact_sha256_lower_hex(pair.source_sha256) {
+      let title = if pair.pin_origin == "extracted-guard-body" {
+        "Production guard function missing for formal proof mirror parity"
+      } else {
+        "Production source for formal proof mirror could not be hashed"
+      }
+      let ev = if pair.pin_origin == "extracted-guard-body" {
+        pair.source_path +
+        " missing advance_monotonic_counter_checked for mirror " +
+        pair.mirror_path +
+        " (origin=extracted-guard-body)"
+      } else {
+        pair.source_path +
+        " missing/unreadable for mirror " +
+        pair.mirror_path
+      }
       findings.push({
         id: "WD-DRIFT-001",
         category: "formal-mirror-drift",
         severity: Severity::High,
-        title: "Production source for formal proof mirror could not be hashed",
-        evidence: pair.source_path +
-        " missing/unreadable for mirror " +
-        pair.mirror_path,
-        remediation: "Restore the production source file and verify mirror SHA-256 parity.",
+        title,
+        evidence: ev,
+        remediation: "Restore the production source/guard implementation and verify mirror SHA-256 parity.",
       })
     } else if !is_exact_sha256_lower_hex(pair.expected_source_sha256) {
       findings.push({
@@ -2861,11 +2874,18 @@ pub fn is_crypto_scope_finding(f : Finding) -> Bool {
   f.category == "formal-mirror-drift" ||
   f.category == "crypto-checklist" ||
   f.category == "crypto-api-safety" ||
+  f.category == "crypto-negative-api" ||
+  f.category == "crypto-error-discard" ||
+  f.category == "crypto-arena-hygiene" ||
+  f.category == "crypto-ct-hygiene" ||
   f.category == "receipt-integrity" ||
   f.category == "abi-parity" ||
   f.id.has_prefix("WD-MARS-") ||
   f.id.has_prefix("WD-DRIFT-") ||
   f.id.has_prefix("WD-CAG-") ||
+  f.id.has_prefix("WD-API-") ||
+  f.id.has_prefix("WD-ERR-") ||
+  f.id.has_prefix("WD-ARENA-") ||
   f.id.has_prefix("WD-RCPT-") ||
   f.id.has_prefix("WD-ABI-") ||
   f.id == "WD-COLLECT-001" ||
@@ -4663,6 +4683,1747 @@ pub fn check_rfc6979_ct_hygiene(
       title: "RFC 6979 constant-time candidate selection or curve-order allowlist regression",
       evidence: sb.to_string(),
       remediation: "Enforce branchless fixed-window RFC 6979 selection (mbcrypto_rfc6979_select_candidate_ct / FIXED_EXTRA_ROUNDS) and strict supported-curve order allowlist validation (secp256k1, P-256).",
+    },
+  ]
+}
+
+// ============================================================================
+// 13. Formal Proof-Mirror Registry & Coordinator Fence Guard Parity (WD-DRIFT-001)
+// ============================================================================
+
+///| Canonical production-to-proof mirror pairs checked by `WD-DRIFT-001`.
+pub fn default_mirror_registry() -> Array[(String, String)] {
+  [
+    ("libs/crypto_field/mont.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
+    ("libs/crypto_field/fe9.mbt", "proofs/crypto/mont_fe9_kernels.mbt"),
+    ("libs/cardano_ledger/bbody_exec.mbt", "proofs/cardano/conway_kernels.mbt"),
+    ("libs/crypto_execution/coordinator.mbt", "proofs/crypto/crypto_kernels.mbt"),
+  ]
+}
+
+///| Replace all whole-word occurrences of `ident` in `src` with `replacement`.
+fn replace_word_ident(
+  src : String,
+  ident : String,
+  replacement : String,
+) -> String {
+  if ident == "" {
+    return src
+  }
+  let raw = to_fixed_bytes(src)
+  let needle = to_fixed_bytes(ident)
+  let rep = to_fixed_bytes(replacement)
+  let len = raw.length()
+  let nlen = needle.length()
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < len {
+    if i + nlen <= len &&
+      bytes_match_at(raw, i, needle) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + nlen == len || !is_word_byte(raw[i + nlen])) {
+      for k = 0; k < rep.length(); k = k + 1 {
+        out.push(rep[k])
+      }
+      i = i + nlen
+    } else {
+      out.push(raw[i])
+      i = i + 1
+    }
+  }
+  bytes_array_to_string(out)
+}
+
+///| Replace all literal occurrences of `needle` in `src` with `replacement`.
+fn replace_ascii_substr(
+  src : String,
+  needle : String,
+  replacement : String,
+) -> String {
+  if needle == "" {
+    return src
+  }
+  let raw = to_fixed_bytes(src)
+  let nb = to_fixed_bytes(needle)
+  let rb = to_fixed_bytes(replacement)
+  let len = raw.length()
+  let nlen = nb.length()
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < len {
+    if i + nlen <= len && bytes_match_at(raw, i, nb) {
+      for k = 0; k < rb.length(); k = k + 1 {
+        out.push(rb[k])
+      }
+      i = i + nlen
+    } else {
+      out.push(raw[i])
+      i = i + 1
+    }
+  }
+  bytes_array_to_string(out)
+}
+
+///| Extract the first parameter name and implementation body of a top-level MoonBit
+/// function `fn_name` from comment/literal-stripped lines, skipping any `where { ... }`
+/// `moon prove` contract block before the implementation `{ ... }`.
+fn extract_mbt_fn_param_and_impl_body(
+  lines : Array[String],
+  fn_name : String,
+) -> (String, String)? {
+  let target = to_fixed_bytes(fn_name)
+  let tlen = target.length()
+  if tlen == 0 {
+    return None
+  }
+  let kw_where = to_fixed_bytes("where")
+  let mut top_depth = 0
+  // 0=search, 1=wait '(', 2=collect params until ')', 3=wait '{' (or skip where {}),
+  // 4=skip where { ... }, 5=capture impl body
+  let mut state = 0
+  let mut paren_depth = 0
+  let mut where_depth = 0
+  let mut cap_depth = 0
+  let mut saw_where = false
+  let param_bytes : Array[Byte] = []
+  let cap_bytes : Array[Byte] = []
+
+  for line in lines {
+    let raw = to_fixed_bytes(line)
+    let len = raw.length()
+    let mut i = 0
+    if state == 0 && top_depth == 0 && code_has_word(line, "fn") {
+      let mut found_pos = -1
+      for k = 0; k + tlen <= len; k = k + 1 {
+        if bytes_match_at(raw, k, target) &&
+          (k == 0 || !is_word_byte(raw[k - 1])) &&
+          (k + tlen == len || !is_word_byte(raw[k + tlen])) {
+          let mut p = k + tlen
+          while p < len && is_ascii_ws_byte(raw[p]) {
+            p = p + 1
+          }
+          if p < len && (raw[p] == b'(' || raw[p] == b'[') {
+            found_pos = p
+            break
+          }
+        }
+      }
+      if found_pos >= 0 {
+        state = 1
+        i = found_pos
+      }
+    }
+
+    while i < len {
+      let b = raw[i]
+      if state == 0 {
+        if b == b'{' {
+          top_depth = top_depth + 1
+        } else if b == b'}' && top_depth > 0 {
+          top_depth = top_depth - 1
+        }
+      } else if state == 1 {
+        if b == b'(' {
+          state = 2
+          paren_depth = 1
+        }
+      } else if state == 2 {
+        if b == b'(' {
+          paren_depth = paren_depth + 1
+          param_bytes.push(b)
+        } else if b == b')' {
+          paren_depth = paren_depth - 1
+          if paren_depth == 0 {
+            state = 3
+            saw_where = false
+          } else {
+            param_bytes.push(b)
+          }
+        } else {
+          param_bytes.push(b)
+        }
+      } else if state == 3 {
+        if i + 5 <= len &&
+          bytes_match_at(raw, i, kw_where) &&
+          (i == 0 || !is_word_byte(raw[i - 1])) &&
+          (i + 5 == len || !is_word_byte(raw[i + 5])) {
+          saw_where = true
+          i = i + 5
+          continue
+        }
+        if b == b'{' {
+          if saw_where {
+            state = 4
+            where_depth = 1
+          } else {
+            state = 5
+            cap_depth = 1
+          }
+        }
+      } else if state == 4 {
+        if b == b'{' {
+          where_depth = where_depth + 1
+        } else if b == b'}' {
+          where_depth = where_depth - 1
+          if where_depth == 0 {
+            state = 3
+            saw_where = false
+          }
+        }
+      } else if state == 5 {
+        if b == b'{' {
+          cap_depth = cap_depth + 1
+          cap_bytes.push(b)
+        } else if b == b'}' {
+          cap_depth = cap_depth - 1
+          if cap_depth == 0 {
+            let ptxt = trim_ascii(bytes_array_to_string(param_bytes))
+            let pb = to_fixed_bytes(ptxt)
+            let mut pi = 0
+            while pi < pb.length() && !is_word_byte(pb[pi]) {
+              pi = pi + 1
+            }
+            let pstart = pi
+            while pi < pb.length() && is_word_byte(pb[pi]) {
+              pi = pi + 1
+            }
+            let first_param = if pi > pstart {
+              slice_ascii(ptxt, pstart, pi)
+            } else {
+              ""
+            }
+            return Some((first_param, bytes_array_to_string(cap_bytes)))
+          }
+          cap_bytes.push(b)
+        } else {
+          cap_bytes.push(b)
+        }
+      }
+      i = i + 1
+    }
+    if state == 5 {
+      cap_bytes.push(b'\n')
+    }
+  }
+  None
+}
+
+///| Normalize a monotonic-counter / ticket-fence guard body for digest comparison.
+fn normalize_fence_guard_body(param_name : String, body : String) -> String {
+  let renamed = replace_word_ident(body, param_name, "$ARG")
+  let mut norm = compact_ascii_ws(renamed)
+  norm = replace_ascii_substr(norm, "0x7FFF_FFFF_FFFF_FFFFL", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, "0x7fffffffffffffffL", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, "0x7FFFFFFFFFFFFFFFL", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, "@int64.max_value", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, "Int64::max_value()", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, "Int64::max_value", "9223372036854775807L")
+  norm = replace_ascii_substr(norm, ">=9223372036854775807L", "==9223372036854775807L")
+  norm
+}
+
+///| Compute normalized SHA-256 digests of `advance_monotonic_counter_checked` in
+/// `coordinator_src` and `advance_ticket_fence` in `kernels_src`.
+/// Returns `(prod_digest, proof_digest)`, with `""` if a function is missing.
+pub fn compute_coordinator_fence_guard_digests(
+  coordinator_src : String,
+  kernels_src : String,
+) -> (String, String) {
+  let coord_lines : Array[String] = []
+  for line in split_lines(coordinator_src) {
+    coord_lines.push(strip_mbt_literals_and_comments(line))
+  }
+  let kernel_lines : Array[String] = []
+  for line in split_lines(kernels_src) {
+    kernel_lines.push(strip_mbt_literals_and_comments(line))
+  }
+  let prod_sha = match
+    extract_mbt_fn_param_and_impl_body(
+      coord_lines,
+      "advance_monotonic_counter_checked",
+    ) {
+    None => ""
+    Some((param_name, body)) =>
+      sha256_utf8_hex(normalize_fence_guard_body(param_name, body))
+  }
+  let proof_sha = match
+    extract_mbt_fn_param_and_impl_body(kernel_lines, "advance_ticket_fence") {
+    None => ""
+    Some((param_name, body)) =>
+      sha256_utf8_hex(normalize_fence_guard_body(param_name, body))
+  }
+  (prod_sha, proof_sha)
+}
+
+///| Verify extracted guard-body parity between `advance_monotonic_counter_checked`
+/// (`libs/crypto_execution/coordinator.mbt`) and `advance_ticket_fence`
+/// (`proofs/crypto/crypto_kernels.mbt`). Emits HIGH `WD-DRIFT-001` if either
+/// function is absent or their normalized guard bodies diverge.
+pub fn check_coordinator_fence_mirror_parity(
+  coordinator_src : String,
+  kernels_src : String,
+) -> Array[Finding] {
+  let (prod_sha, proof_sha) = compute_coordinator_fence_guard_digests(
+    coordinator_src,
+    kernels_src,
+  )
+  let findings : Array[Finding] = []
+  if proof_sha == "" {
+    findings.push({
+      id: "WD-DRIFT-001",
+      category: "formal-mirror-drift",
+      severity: Severity::High,
+      title: "Formal ticket-fence guard missing from proofs/crypto/crypto_kernels.mbt",
+      evidence: "proofs/crypto/crypto_kernels.mbt missing advance_ticket_fence definition",
+      remediation: "Restore advance_ticket_fence in proofs/crypto/crypto_kernels.mbt and keep libs/crypto_execution/coordinator.mbt synchronized.",
+    })
+  } else if prod_sha == "" {
+    findings.push({
+      id: "WD-DRIFT-001",
+      category: "formal-mirror-drift",
+      severity: Severity::High,
+      title: "Production monotonic-counter guard missing from libs/crypto_execution/coordinator.mbt",
+      evidence: "libs/crypto_execution/coordinator.mbt missing advance_monotonic_counter_checked matching proofs/crypto/crypto_kernels.mbt::advance_ticket_fence",
+      remediation: "Implement advance_monotonic_counter_checked in libs/crypto_execution/coordinator.mbt matching advance_ticket_fence statement-for-statement.",
+    })
+  } else if prod_sha != proof_sha {
+    findings.push({
+      id: "WD-DRIFT-001",
+      category: "formal-mirror-drift",
+      severity: Severity::High,
+      title: "Coordinator monotonic-counter guard drifted from proved advance_ticket_fence",
+      evidence: "libs/crypto_execution/coordinator.mbt::advance_monotonic_counter_checked digest=" +
+      slice_ascii(prod_sha, 0, 12) +
+      " != proofs/crypto/crypto_kernels.mbt::advance_ticket_fence digest=" +
+      slice_ascii(proof_sha, 0, 12),
+      remediation: "Align advance_monotonic_counter_checked in libs/crypto_execution/coordinator.mbt with advance_ticket_fence in proofs/crypto/crypto_kernels.mbt and refresh mirror pins.",
+    })
+  }
+  findings
+}
+
+// ============================================================================
+// 14. Negative .mbti Secret-Escape, Scalar Debug & Mutable-Global Gate (WD-API-001)
+// ============================================================================
+
+///| Return true if `s` contains identifier `ScopedSecretBuffer` or any identifier
+/// with prefix `VaultHandle` (e.g. `VaultHandle`, `VaultHandleP256`, `VaultHandleSecp256k1`).
+fn has_secret_handle_ident(s : String) -> Bool {
+  let raw = to_fixed_bytes(s)
+  let len = raw.length()
+  let mut i = 0
+  while i < len {
+    if is_word_byte(raw[i]) && !is_ascii_digit(raw[i]) {
+      let start = i
+      while i < len && is_word_byte(raw[i]) {
+        i = i + 1
+      }
+      let ident = slice_ascii(s, start, i)
+      if ident == "ScopedSecretBuffer" || ident.has_prefix("VaultHandle") {
+        return true
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///| Extract the type receiver immediately preceding `::` in a `pub fn` header, if any.
+fn extract_mbti_receiver_type(head : String) -> String {
+  let raw = to_fixed_bytes(head)
+  let len = raw.length()
+  let mut i = 0
+  while i + 1 < len {
+    if raw[i] == b':' && raw[i + 1] == b':' {
+      let mut end = i
+      while end > 0 && is_ascii_ws_byte(raw[end - 1]) {
+        end = end - 1
+      }
+      let mut start = end
+      while start > 0 && is_word_byte(raw[start - 1]) {
+        start = start - 1
+      }
+      if end > start {
+        return slice_ascii(head, start, end)
+      }
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///| Return true if a comment-stripped `.mbti` `pub fn` signature takes
+/// `ScopedSecretBuffer` or `VaultHandle*` and returns `-> Bytes` (including `Bytes?`
+/// / `Bytes raise ...` / container types holding `Bytes`).
+fn mbti_fn_leaks_secret_to_bytes(line : String) -> Bool {
+  let t = trim_ascii(line)
+  if !(t.has_prefix("pub fn ") || t.has_prefix("pub fn[")) {
+    return false
+  }
+  let raw = to_fixed_bytes(t)
+  let len = raw.length()
+  // Locate the opening '(' of the parameter list at bracket depth 0
+  let mut i = 6
+  let mut br_depth = 0
+  let mut open_paren = -1
+  while i < len {
+    let b = raw[i]
+    if b == b'[' {
+      br_depth = br_depth + 1
+    } else if b == b']' && br_depth > 0 {
+      br_depth = br_depth - 1
+    } else if b == b'(' && br_depth == 0 {
+      open_paren = i
+      break
+    }
+    i = i + 1
+  }
+  if open_paren < 0 {
+    return false
+  }
+  let head = slice_ascii(t, 0, open_paren)
+  let mut p_depth = 1
+  let mut j = open_paren + 1
+  while j < len && p_depth > 0 {
+    if raw[j] == b'(' {
+      p_depth = p_depth + 1
+    } else if raw[j] == b')' {
+      p_depth = p_depth - 1
+    }
+    j = j + 1
+  }
+  if p_depth != 0 {
+    return false
+  }
+  let close_paren = j - 1
+  let params = slice_ascii(t, open_paren + 1, close_paren)
+  // Find top-level `->` after the parameter list
+  let mut arrow_pos = -1
+  let mut k = close_paren + 1
+  while k + 1 < len {
+    if raw[k] == b'-' && raw[k + 1] == b'>' {
+      arrow_pos = k
+      break
+    }
+    k = k + 1
+  }
+  if arrow_pos < 0 {
+    return false
+  }
+  let ret_part = trim_ascii(slice_bytes_from(t, arrow_pos + 2))
+  if !code_has_word(ret_part, "Bytes") {
+    return false
+  }
+  let recv = extract_mbti_receiver_type(head)
+  let recv_is_secret = recv == "ScopedSecretBuffer" ||
+    recv.has_prefix("VaultHandle")
+  let takes_secret = (recv_is_secret && code_has_word(params, "Self")) ||
+    has_secret_handle_ident(params)
+  takes_secret
+}
+
+///| Return true if a comment-stripped MoonBit line contains `derive(...Debug...)`
+/// (covering `#derive(Debug)`, `#derive(Eq, Debug)`, `#derive(Eq, @debug.Debug)`,
+/// and trailing `derive(Debug)`).
+fn mbt_line_has_derive_debug(code : String) -> Bool {
+  let raw = to_fixed_bytes(code)
+  let len = raw.length()
+  let kw = to_fixed_bytes("derive")
+  let mut i = 0
+  while i + 6 <= len {
+    if bytes_match_at(raw, i, kw) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 6 == len || !is_word_byte(raw[i + 6])) {
+      let mut p = i + 6
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      if p < len && raw[p] == b'(' {
+        let arg_start = p + 1
+        let mut depth = 1
+        let mut q = arg_start
+        while q < len && depth > 0 {
+          if raw[q] == b'(' {
+            depth = depth + 1
+          } else if raw[q] == b')' {
+            depth = depth - 1
+          }
+          q = q + 1
+        }
+        let inner = slice_ascii(code, arg_start, if depth == 0 { q - 1 } else { q })
+        if code_has_word(inner, "Debug") {
+          return true
+        }
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Extract the struct identifier immediately following the keyword `struct`, if any.
+fn extract_mbt_struct_name(code : String) -> String {
+  let raw = to_fixed_bytes(code)
+  let len = raw.length()
+  let kw = to_fixed_bytes("struct")
+  let mut i = 0
+  while i + 6 <= len {
+    if bytes_match_at(raw, i, kw) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 6 == len || !is_word_byte(raw[i + 6])) {
+      let mut p = i + 6
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      let start = p
+      while p < len && is_word_byte(raw[p]) {
+        p = p + 1
+      }
+      if p > start {
+        return slice_ascii(code, start, p)
+      }
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///| Return true if `name` is one of the scalar types requiring redacted `Debug`.
+fn is_redacted_scalar_struct(name : String) -> Bool {
+  name == "FnSecp256k1" ||
+  name == "NonZeroScalarSecp256k1" ||
+  name == "FnP256" ||
+  name == "NonZeroScalarP256"
+}
+
+///| Check a single MoonBit struct field line for a publicly exposed mutable
+/// `Array[ChainOp]` or `FixedArray[ChainOp]` (not `priv`, not `ReadOnlyArray`).
+fn field_exposes_mutable_chain_ops(field_stmt : String) -> Bool {
+  let t = trim_ascii(field_stmt)
+  if t == "" {
+    return false
+  }
+  if first_ws_token(t) == "priv" {
+    return false
+  }
+  // Find ':' separating field name and field type
+  let raw = to_fixed_bytes(t)
+  let mut colon = -1
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b':' {
+      colon = i
+      break
+    }
+  }
+  if colon < 0 {
+    return false
+  }
+  let ty = trim_ascii(slice_bytes_from(t, colon + 1))
+  let has_mut_array = code_has_word(ty, "Array") ||
+    code_has_word(ty, "FixedArray")
+  has_mut_array && code_has_word(ty, "ChainOp")
+}
+
+///| 14. Negative `.mbti` Secret-Escape, Scalar Debug & Mutable-Global Gate (`WD-API-001`, HIGH):
+/// - `libs/crypto_ffi/pkg.generated.mbti`: rejects any public function taking
+///   `ScopedSecretBuffer` or `VaultHandle*` and returning `-> Bytes` (catches `read_bytes`).
+/// - `libs/crypto_field/{secp256k1,p256}.mbt`: rejects `#derive(...Debug...)` on
+///   `FnSecp256k1`, `NonZeroScalarSecp256k1`, `FnP256`, `NonZeroScalarP256`.
+/// - `libs/crypto_field/params.mbt`: rejects publicly exposed mutable `Array[ChainOp]`
+///   on `pub(all) struct AdditionChain` / `pub struct AdditionChain`.
+pub fn check_negative_crypto_api(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  let norm = normalize_rel_path(path)
+  let violations : Array[String] = []
+
+  if norm == "libs/crypto_ffi/pkg.generated.mbti" {
+    let lines = split_lines(content)
+    for idx = 0; idx < lines.length(); idx = idx + 1 {
+      let clean = strip_mbt_literals_and_comments(lines[idx])
+      if mbti_fn_leaks_secret_to_bytes(clean) {
+        violations.push(
+          "line " +
+          (idx + 1).to_string() +
+          ": public secret handle API returns immutable Bytes (" +
+          trim_ascii(clean) +
+          ")",
+        )
+      }
+    }
+  } else if norm == "libs/crypto_field/secp256k1.mbt" ||
+    norm == "libs/crypto_field/p256.mbt" {
+    let lines = split_lines(content)
+    let mut pending_derive_debug = false
+    let mut i = 0
+    while i < lines.length() {
+      let code = trim_ascii(strip_mbt_literals_and_comments(lines[i]))
+      if code == "" {
+        i = i + 1
+        continue
+      }
+      if code.has_prefix("#") && !code_has_word(code, "struct") {
+        if mbt_line_has_derive_debug(code) {
+          pending_derive_debug = true
+        }
+        i = i + 1
+        continue
+      }
+      if code_has_word(code, "struct") {
+        let sname = extract_mbt_struct_name(code)
+        if is_redacted_scalar_struct(sname) {
+          if pending_derive_debug || mbt_line_has_derive_debug(code) {
+            violations.push(
+              "line " +
+              (i + 1).to_string() +
+              ": " +
+              sname +
+              " uses #derive(...Debug...) instead of redacted Debug",
+            )
+          }
+          // Also inspect the struct's closing '}' line for trailing `derive(Debug)`
+          let mut depth = 0
+          let mut started = false
+          let mut k = i
+          while k < lines.length() {
+            let sc = trim_ascii(strip_mbt_literals_and_comments(lines[k]))
+            let sb_raw = to_fixed_bytes(sc)
+            for p = 0; p < sb_raw.length(); p = p + 1 {
+              if sb_raw[p] == b'{' {
+                depth = depth + 1
+                started = true
+              } else if sb_raw[p] == b'}' {
+                depth = depth - 1
+              }
+            }
+            if started && depth <= 0 {
+              if k > i && mbt_line_has_derive_debug(sc) {
+                violations.push(
+                  "line " +
+                  (k + 1).to_string() +
+                  ": " +
+                  sname +
+                  " uses trailing derive(...Debug...) instead of redacted Debug",
+                )
+              }
+              break
+            }
+            k = k + 1
+          }
+        }
+        pending_derive_debug = false
+        i = i + 1
+        continue
+      }
+      pending_derive_debug = false
+      i = i + 1
+    }
+  } else if norm == "libs/crypto_field/params.mbt" {
+    let lines = split_lines(content)
+    let mut i = 0
+    while i < lines.length() {
+      let code = trim_ascii(strip_mbt_literals_and_comments(lines[i]))
+      if code_has_word(code, "struct") &&
+        extract_mbt_struct_name(code) == "AdditionChain" {
+        let compact = compact_ascii_ws(code)
+        let is_pub_exposed = compact.contains("pub(all)") ||
+          code_has_word(code, "pub")
+        if is_pub_exposed {
+          // Collect struct body between matching '{' and '}'
+          let body_bytes : Array[Byte] = []
+          let mut depth = 0
+          let mut started = false
+          let mut k = i
+          while k < lines.length() {
+            let sc = strip_mbt_literals_and_comments(lines[k])
+            let raw = to_fixed_bytes(sc)
+            for p = 0; p < raw.length(); p = p + 1 {
+              let b = raw[p]
+              if !started {
+                if b == b'{' {
+                  started = true
+                  depth = 1
+                }
+              } else if b == b'{' {
+                depth = depth + 1
+                body_bytes.push(b)
+              } else if b == b'}' {
+                depth = depth - 1
+                if depth == 0 {
+                  break
+                }
+                body_bytes.push(b)
+              } else {
+                body_bytes.push(b)
+              }
+            }
+            if started && depth == 0 {
+              break
+            }
+            if started {
+              body_bytes.push(b'\n')
+            }
+            k = k + 1
+          }
+          // Split collected body on '\n' and ';'
+          let body_str = bytes_array_to_string(body_bytes)
+          let b_raw = to_fixed_bytes(body_str)
+          let mut seg_start = 0
+          for p = 0; p <= b_raw.length(); p = p + 1 {
+            if p == b_raw.length() || b_raw[p] == b'\n' || b_raw[p] == b';' {
+              let seg = slice_ascii(body_str, seg_start, p)
+              if field_exposes_mutable_chain_ops(seg) {
+                violations.push(
+                  "line " +
+                  (i + 1).to_string() +
+                  ": public struct AdditionChain exposes mutable Array[ChainOp] (" +
+                  trim_ascii(seg) +
+                  ")",
+                )
+              }
+              seg_start = p + 1
+            }
+          }
+        }
+      }
+      i = i + 1
+    }
+  } else {
+    return []
+  }
+
+  if violations.length() == 0 {
+    return []
+  }
+  let sb = StringBuilder()
+  sb.write_string(norm)
+  sb.write_string(": ")
+  sb.write_string(violations.length().to_string())
+  sb.write_string(" violation(s); ")
+  let lim = if violations.length() > 6 { 6 } else { violations.length() }
+  for idx = 0; idx < lim; idx = idx + 1 {
+    if idx > 0 {
+      sb.write_string("; ")
+    }
+    sb.write_string(violations[idx])
+  }
+  if violations.length() > lim {
+    sb.write_string(" (+")
+    sb.write_string((violations.length() - lim).to_string())
+    sb.write_string(" more)")
+  }
+  [
+    {
+      id: "WD-API-001",
+      category: "crypto-negative-api",
+      severity: Severity::High,
+      title: "Negative crypto API regression (secret Bytes escape, unredacted scalar Debug, or mutable AdditionChain)",
+      evidence: sb.to_string(),
+      remediation: "Keep guarded secret handles free of `-> Bytes` escape APIs, implement redacted `Debug` on secp256k1/P-256 scalar types, and keep `AdditionChain.ops` private or read-only.",
+    },
+  ]
+}
+
+// ============================================================================
+// 15. Fail-Closed Error-Discard & Shell-Loop Gate (WD-ERR-001)
+// ============================================================================
+
+///| Return true if a comment-stripped MoonBit statement discards a call matching
+/// `needle` via `let _ = ...` (including `let _ : T = ...` and line-wrapped `=`)
+/// or `ignore(...)`.
+fn mbt_discards_call(
+  clean_line : String,
+  next_clean_line : String,
+  needle : String,
+) -> Bool {
+  let t = trim_ascii(clean_line)
+  if t == "" {
+    return false
+  }
+  let combined = if t.has_suffix("=") {
+    t + " " + trim_ascii(next_clean_line)
+  } else {
+    t
+  }
+  if !combined.contains(needle) {
+    return false
+  }
+  // Check `let _ = ...` / `let _ : Type = ...`
+  let raw = to_fixed_bytes(combined)
+  let len = raw.length()
+  let kw_let = to_fixed_bytes("let")
+  let kw_ignore = to_fixed_bytes("ignore")
+  let mut i = 0
+  while i < len {
+    if i + 3 <= len &&
+      bytes_match_at(raw, i, kw_let) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 3 == len || !is_word_byte(raw[i + 3])) {
+      let mut p = i + 3
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      if p < len &&
+        raw[p] == b'_' &&
+        (p + 1 == len || !is_word_byte(raw[p + 1])) {
+        // Optional type annotation `: Type` before `=`
+        let mut q = p + 1
+        while q < len && raw[q] != b'=' && raw[q] != b';' {
+          q = q + 1
+        }
+        if q < len &&
+          raw[q] == b'=' &&
+          (q + 1 == len || raw[q + 1] != b'=') {
+          let rhs = slice_bytes_from(combined, q + 1)
+          if rhs.contains(needle) {
+            return true
+          }
+        }
+      }
+    }
+    if i + 6 <= len &&
+      bytes_match_at(raw, i, kw_ignore) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 6 == len || !is_word_byte(raw[i + 6])) {
+      let mut p = i + 6
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      if p < len && raw[p] == b'(' {
+        let mut depth = 1
+        let mut q = p + 1
+        while q < len && depth > 0 {
+          if raw[q] == b'(' {
+            depth = depth + 1
+          } else if raw[q] == b')' {
+            depth = depth - 1
+          }
+          q = q + 1
+        }
+        let args = slice_ascii(combined, p + 1, if depth == 0 { q - 1 } else { q })
+        if args.contains(needle) {
+          return true
+        }
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Check if `compact` (whitespace-free C line) contains `(void)<ident>` with a
+/// word boundary immediately after `<ident>`.
+fn compact_c_has_void_cast(compact : String, ident : String) -> Bool {
+  let needle = "(void)" + ident
+  let raw = to_fixed_bytes(compact)
+  let nb = to_fixed_bytes(needle)
+  let len = raw.length()
+  let nlen = nb.length()
+  let mut i = 0
+  while i + nlen <= len {
+    if bytes_match_at(raw, i, nb) {
+      let next_ok = i + nlen == len || !is_word_byte(raw[i + nlen])
+      if next_ok {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Extract the LHS variable identifier if a C line assigns `ftruncate(...)` to a variable.
+fn extract_c_ftruncate_assigned_var(line : String) -> String {
+  if !code_has_word(line, "ftruncate") {
+    return ""
+  }
+  let eq_pos = find_single_assign_eq(line)
+  if eq_pos <= 0 {
+    return ""
+  }
+  let rhs = trim_ascii(slice_bytes_from(line, eq_pos + 1))
+  if !rhs.has_prefix("ftruncate") {
+    return ""
+  }
+  let rhs_raw = to_fixed_bytes(rhs)
+  let mut p = 9
+  while p < rhs_raw.length() && is_ascii_ws_byte(rhs_raw[p]) {
+    p = p + 1
+  }
+  if p >= rhs_raw.length() || rhs_raw[p] != b'(' {
+    return ""
+  }
+  let lhs = trim_ascii(slice_ascii(line, 0, eq_pos))
+  let lb = to_fixed_bytes(lhs)
+  let mut end = lb.length()
+  while end > 0 && is_ascii_ws_byte(lb[end - 1]) {
+    end = end - 1
+  }
+  let mut start = end
+  while start > 0 && is_word_byte(lb[start - 1]) {
+    start = start - 1
+  }
+  if end > start {
+    slice_ascii(lhs, start, end)
+  } else {
+    ""
+  }
+}
+
+///| Return true if a comment-stripped C line is a bare unchecked `ftruncate(...)`
+/// call statement (neither assigned, compared, nor nested inside `if`/`while`/`return`).
+fn is_bare_unchecked_ftruncate_line(
+  line : String,
+  prev_nonempty_line : String,
+) -> Bool {
+  let t = trim_ascii(line)
+  if !t.has_prefix("ftruncate") {
+    return false
+  }
+  let raw = to_fixed_bytes(t)
+  let mut p = 9
+  while p < raw.length() && is_ascii_ws_byte(raw[p]) {
+    p = p + 1
+  }
+  if p >= raw.length() || raw[p] != b'(' {
+    return false
+  }
+  // If previous line ended with an unfinished condition/assignment, not a bare statement
+  let prev = trim_ascii(prev_nonempty_line)
+  if prev.has_suffix("(") ||
+    prev.has_suffix("&&") ||
+    prev.has_suffix("||") ||
+    prev.has_suffix("=") ||
+    prev.has_suffix("!") ||
+    prev.has_suffix("?") {
+    return false
+  }
+  // Find matching ')' for `ftruncate(...)`
+  let mut depth = 1
+  let mut q = p + 1
+  while q < raw.length() && depth > 0 {
+    if raw[q] == b'(' {
+      depth = depth + 1
+    } else if raw[q] == b')' {
+      depth = depth - 1
+    }
+    q = q + 1
+  }
+  if depth != 0 {
+    return false
+  }
+  let tail = trim_ascii(slice_bytes_from(t, q))
+  tail == ";" || tail == ""
+}
+
+///| Find the byte index of the first standalone word `word` in `s` at or after `from`, or -1.
+fn find_word_from(s : String, word : String, from : Int) -> Int {
+  let raw = to_fixed_bytes(s)
+  let nb = to_fixed_bytes(word)
+  let len = raw.length()
+  let nlen = nb.length()
+  if nlen == 0 || from < 0 {
+    return -1
+  }
+  let mut i = from
+  let mut in_sq = false
+  let mut in_dq = false
+  let mut esc = false
+  while i < len {
+    let b = raw[i]
+    if in_sq {
+      if b == b'\'' {
+        in_sq = false
+      }
+      i = i + 1
+      continue
+    }
+    if in_dq {
+      if esc {
+        esc = false
+      } else if b == b'\\' {
+        esc = true
+      } else if b == b'"' {
+        in_dq = false
+      }
+      i = i + 1
+      continue
+    }
+    if b == b'\'' {
+      in_sq = true
+      i = i + 1
+      continue
+    }
+    if b == b'"' {
+      in_dq = true
+      i = i + 1
+      continue
+    }
+    if i + nlen <= len &&
+      bytes_match_at(raw, i, nb) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + nlen == len || !is_word_byte(raw[i + nlen])) {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///| Check whether a Makefile target header defines at least one `check-*` target.
+fn extract_check_target_name(line : String) -> String {
+  let t = trim_ascii(line)
+  if t == "" || t.has_prefix("#") || t.has_prefix(".") {
+    return ""
+  }
+  let raw = to_fixed_bytes(t)
+  let len = raw.length()
+  let mut colon = -1
+  for i = 0; i < len; i = i + 1 {
+    if raw[i] == b'=' {
+      return ""
+    }
+    if raw[i] == b':' {
+      if i + 1 < len && raw[i + 1] == b'=' {
+        return ""
+      }
+      colon = i
+      break
+    }
+  }
+  if colon <= 0 {
+    return ""
+  }
+  let lhs = trim_ascii(slice_ascii(t, 0, colon))
+  // Split target list on whitespace; return the first `check-*` target name if any
+  let lb = to_fixed_bytes(lhs)
+  let mut i = 0
+  while i < lb.length() {
+    while i < lb.length() && is_ascii_ws_byte(lb[i]) {
+      i = i + 1
+    }
+    let start = i
+    while i < lb.length() && !is_ascii_ws_byte(lb[i]) {
+      i = i + 1
+    }
+    if i > start {
+      let tok = slice_ascii(lhs, start, i)
+      if tok.has_prefix("check-") {
+        return tok
+      }
+    }
+  }
+  ""
+}
+
+///| Return true if a shell statement is purely a variable assignment `VAR=...`.
+fn is_shell_var_assign_only(stmt : String) -> Bool {
+  let t = trim_ascii(stmt)
+  let raw = to_fixed_bytes(t)
+  if raw.length() == 0 || !is_word_byte(raw[0]) || is_ascii_digit(raw[0]) {
+    return false
+  }
+  let mut i = 0
+  while i < raw.length() && is_word_byte(raw[i]) {
+    i = i + 1
+  }
+  if i >= raw.length() || raw[i] != b'=' {
+    return false
+  }
+  // Ensure there is no unquoted space after the assignment (which would mean `VAR=val cmd`)
+  let mut in_sq = false
+  let mut in_dq = false
+  let mut esc = false
+  for k = i + 1; k < raw.length(); k = k + 1 {
+    let b = raw[k]
+    if in_sq {
+      if b == b'\'' {
+        in_sq = false
+      }
+    } else if in_dq {
+      if esc {
+        esc = false
+      } else if b == b'\\' {
+        esc = true
+      } else if b == b'"' {
+        in_dq = false
+      }
+    } else if b == b'\'' {
+      in_sq = true
+    } else if b == b'"' {
+      in_dq = true
+    } else if b == b' ' || b == b'\t' {
+      return false
+    }
+  }
+  true
+}
+
+///| Return true if a shell statement guards failures with `|| exit 1` or `|| { ... exit 1`.
+fn shell_stmt_has_or_exit(stmt : String) -> Bool {
+  let raw = to_fixed_bytes(stmt)
+  let len = raw.length()
+  let mut i = 0
+  while i + 1 < len {
+    if raw[i] == b'|' && raw[i + 1] == b'|' {
+      let tail = slice_bytes_from(stmt, i + 2)
+      if code_has_word(tail, "exit") {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Inspect a joined Makefile shell recipe invocation inside a `check-*` target.
+/// Returns true if it contains a `for ... in ... do ... done` loop that lacks
+/// `set -euo pipefail` before the loop AND has at least one command inside the
+/// loop body lacking `|| exit 1`.
+fn check_makefile_recipe_unchecked_for_loop(cmd : String) -> Bool {
+  let for_pos = find_word_from(cmd, "for", 0)
+  if for_pos < 0 {
+    return false
+  }
+  let do_pos = find_word_from(cmd, "do", for_pos + 3)
+  if do_pos < 0 {
+    return false
+  }
+  let done_pos = find_word_from(cmd, "done", do_pos + 2)
+  if done_pos < 0 {
+    return false
+  }
+  // Check whether `set -euo pipefail` is active before the first `for` loop
+  let prefix = slice_ascii(cmd, 0, for_pos)
+  if prefix.contains("set -euo pipefail") {
+    return false
+  }
+  // Inspect every `for ... do ... done` loop in this recipe invocation
+  let mut search_pos = for_pos
+  while search_pos >= 0 {
+    let cur_do = find_word_from(cmd, "do", search_pos + 3)
+    if cur_do < 0 {
+      break
+    }
+    let cur_done = find_word_from(cmd, "done", cur_do + 2)
+    if cur_done < 0 {
+      break
+    }
+    let body = slice_ascii(cmd, cur_do + 2, cur_done)
+    let raw = to_fixed_bytes(body)
+    let mut seg_start = 0
+    let mut in_sq = false
+    let mut in_dq = false
+    let mut esc = false
+    let mut brace_depth = 0
+    for i = 0; i <= raw.length(); i = i + 1 {
+      let at_end = i == raw.length()
+      if !at_end {
+        let b = raw[i]
+        if in_sq {
+          if b == b'\'' {
+            in_sq = false
+          }
+          continue
+        }
+        if in_dq {
+          if esc {
+            esc = false
+          } else if b == b'\\' {
+            esc = true
+          } else if b == b'"' {
+            in_dq = false
+          }
+          continue
+        }
+        if b == b'\'' {
+          in_sq = true
+          continue
+        }
+        if b == b'"' {
+          in_dq = true
+          continue
+        }
+        if b == b'{' {
+          brace_depth = brace_depth + 1
+          continue
+        }
+        if b == b'}' && brace_depth > 0 {
+          brace_depth = brace_depth - 1
+          continue
+        }
+        if b != b';' || brace_depth > 0 {
+          continue
+        }
+      }
+      let stmt = trim_ascii(slice_ascii(body, seg_start, i))
+      seg_start = i + 1
+      if stmt == "" || is_shell_var_assign_only(stmt) {
+        continue
+      }
+      if !shell_stmt_has_or_exit(stmt) {
+        return true
+      }
+    }
+    search_pos = find_word_from(cmd, "for", cur_done + 4)
+  }
+  false
+}
+
+///| 15. Fail-Closed Error-Discard & Shell-Loop Gate (`WD-ERR-001`, HIGH):
+/// - `libs/crypto_ffi/secret_arena.mbt`: rejects silent discards (`let _ = ffi_secret_wipe*`
+///   or `ignore(ffi_secret_wipe*)`).
+/// - `libs/crypto_curve/fast_*.mbt` (non-test): rejects silent discards (`let _ = *.load_into(`
+///   or `ignore(*.load_into()`).
+/// - `libs/crypto_custody/custody_fs_stub.c`: rejects `(void)_tr`, `(void)ftruncate(`,
+///   assigned-then-void-cast `ftruncate`, and bare unchecked `ftruncate(...)` calls.
+/// - `libs/crypto_jasmin/Makefile`: rejects `for` loops in `check-*` targets lacking
+///   `set -euo pipefail` or `|| exit 1` on loop commands.
+pub fn check_error_discard_and_shell_loops(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  let norm = normalize_rel_path(path)
+  let violations : Array[String] = []
+
+  if norm == "libs/crypto_ffi/secret_arena.mbt" {
+    let lines = split_lines(content)
+    let clean : Array[String] = []
+    for line in lines {
+      clean.push(strip_mbt_literals_and_comments(line))
+    }
+    for i = 0; i < clean.length(); i = i + 1 {
+      let nxt = if i + 1 < clean.length() { clean[i + 1] } else { "" }
+      if mbt_discards_call(clean[i], nxt, "ffi_secret_wipe") {
+        violations.push(
+          "line " +
+          (i + 1).to_string() +
+          ": silent discard of ffi_secret_wipe* return status",
+        )
+      }
+    }
+  } else if norm.has_prefix("libs/crypto_curve/fast_") &&
+    norm.has_suffix(".mbt") &&
+    !norm.has_suffix("_test.mbt") &&
+    !norm.has_suffix("_wbtest.mbt") {
+    let lines = split_lines(content)
+    let clean : Array[String] = []
+    for line in lines {
+      clean.push(strip_mbt_literals_and_comments(line))
+    }
+    for i = 0; i < clean.length(); i = i + 1 {
+      let nxt = if i + 1 < clean.length() { clean[i + 1] } else { "" }
+      if mbt_discards_call(clean[i], nxt, ".load_into(") {
+        violations.push(
+          "line " +
+          (i + 1).to_string() +
+          ": silent discard of .load_into(...) boolean bounds status",
+        )
+      }
+    }
+  } else if norm == "libs/crypto_custody/custody_fs_stub.c" {
+    let c_lines = strip_abi_comments(content)
+    let assigned_vars : Array[(String, Int)] = []
+    let mut prev_nonempty = ""
+    for i = 0; i < c_lines.length(); i = i + 1 {
+      let line = c_lines[i]
+      let compact = compact_ascii_ws(line)
+      if compact_c_has_void_cast(compact, "_tr") {
+        violations.push(
+          "line " + (i + 1).to_string() + ": discarded ftruncate status via (void)_tr",
+        )
+      }
+      if compact.contains("(void)ftruncate(") {
+        violations.push(
+          "line " + (i + 1).to_string() + ": discarded ftruncate status via (void)ftruncate(...)",
+        )
+      }
+      if is_bare_unchecked_ftruncate_line(line, prev_nonempty) {
+        violations.push(
+          "line " + (i + 1).to_string() + ": bare unchecked ftruncate(...) return value",
+        )
+      }
+      let av = extract_c_ftruncate_assigned_var(line)
+      if av != "" && av != "_tr" {
+        assigned_vars.push((av, i + 1))
+      }
+      if trim_ascii(line) != "" {
+        prev_nonempty = line
+      }
+    }
+    for pair in assigned_vars {
+      let (vname, def_line) = pair
+      for i = 0; i < c_lines.length(); i = i + 1 {
+        let compact = compact_ascii_ws(c_lines[i])
+        if compact_c_has_void_cast(compact, vname) {
+          violations.push(
+            "line " +
+            (i + 1).to_string() +
+            ": ftruncate result '" +
+            vname +
+            "' (line " +
+            def_line.to_string() +
+            ") discarded via (void)" +
+            vname,
+          )
+          break
+        }
+      }
+    }
+  } else if norm == "libs/crypto_jasmin/Makefile" {
+    let lines = split_lines(content)
+    let mut current_check_target = ""
+    let mut i = 0
+    while i < lines.length() {
+      let line = lines[i]
+      if line.has_prefix("\t") {
+        let start_line = i + 1
+        let sb_cmd = StringBuilder()
+        let mut cur = line
+        while true {
+          let trimmed_end = trim_ascii(cur)
+          if trimmed_end.has_suffix("\\") && i + 1 < lines.length() {
+            // Strip trailing backslash and append next continuation line
+            let rb = to_fixed_bytes(trimmed_end)
+            sb_cmd.write_string(slice_ascii(trimmed_end, 0, rb.length() - 1))
+            sb_cmd.write_char(' ')
+            i = i + 1
+            cur = lines[i]
+          } else {
+            sb_cmd.write_string(trimmed_end)
+            break
+          }
+        }
+        if current_check_target != "" {
+          let cmd = sb_cmd.to_string()
+          if check_makefile_recipe_unchecked_for_loop(cmd) {
+            violations.push(
+              "line " +
+              start_line.to_string() +
+              ": target '" +
+              current_check_target +
+              "' has for loop lacking 'set -euo pipefail' or '|| exit 1'",
+            )
+          }
+        }
+        i = i + 1
+        continue
+      }
+      let t = trim_ascii(line)
+      if t == "" ||
+        t.has_prefix("#") ||
+        t.has_prefix("ifeq") ||
+        t.has_prefix("ifneq") ||
+        t.has_prefix("ifdef") ||
+        t.has_prefix("ifndef") ||
+        t.has_prefix("else") ||
+        t.has_prefix("endif") {
+        i = i + 1
+        continue
+      }
+      current_check_target = extract_check_target_name(line)
+      i = i + 1
+    }
+  } else {
+    return []
+  }
+
+  if violations.length() == 0 {
+    return []
+  }
+  let sb = StringBuilder()
+  sb.write_string(norm)
+  sb.write_string(": ")
+  sb.write_string(violations.length().to_string())
+  sb.write_string(" violation(s); ")
+  let lim = if violations.length() > 6 { 6 } else { violations.length() }
+  for idx = 0; idx < lim; idx = idx + 1 {
+    if idx > 0 {
+      sb.write_string("; ")
+    }
+    sb.write_string(violations[idx])
+  }
+  if violations.length() > lim {
+    sb.write_string(" (+")
+    sb.write_string((violations.length() - lim).to_string())
+    sb.write_string(" more)")
+  }
+  [
+    {
+      id: "WD-ERR-001",
+      category: "crypto-error-discard",
+      severity: Severity::High,
+      title: "Fail-closed error-status discard or unchecked Makefile check-* shell loop detected",
+      evidence: sb.to_string(),
+      remediation: "Check and propagate every ffi_secret_wipe*, load_into, and ftruncate status fail-closed, and guard all Makefile check-* for loops with `set -euo pipefail` or `|| exit 1`.",
+    },
+  ]
+}
+
+// ============================================================================
+// 16. Secret-Workspace Stack-Escape Static Check (WD-ARENA-001)
+// ============================================================================
+
+///| Return true if C code calls `fn_name(...)` (exact word followed by optional space and `(`).
+fn c_code_has_call(body : String, fn_name : String) -> Bool {
+  let raw = to_fixed_bytes(body)
+  let nb = to_fixed_bytes(fn_name)
+  let len = raw.length()
+  let nlen = nb.length()
+  let mut i = 0
+  while i + nlen <= len {
+    if bytes_match_at(raw, i, nb) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + nlen == len || !is_word_byte(raw[i + nlen])) {
+      let mut p = i + nlen
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      if p < len && raw[p] == b'(' {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Strip leading C storage/type qualifiers (`const`, `static`, `volatile`, `register`)
+/// and return the remaining statement text.
+fn strip_c_decl_qualifiers(stmt : String) -> String {
+  let mut cur = trim_ascii(stmt)
+  while true {
+    let tok = first_ws_token(cur)
+    if tok == "const" ||
+      tok == "static" ||
+      tok == "volatile" ||
+      tok == "register" {
+      cur = trim_ascii(slice_bytes_from(cur, tok.length()))
+    } else {
+      break
+    }
+  }
+  cur
+}
+
+///| Scan a guarded C workspace function body for local stack-allocated secret arrays
+/// (`uint8_t x[32]`, `K[32]`, `V[32]`, `k_out[32]`, `uint32_t w[64]`, `uint64_t d[4]`, etc.)
+/// or local stack workspace structs (`sha256_ctx_t`, `sf_hmac_k32_scratch_t`, `sf_sign_workspace_t`).
+fn scan_c_workspace_fn_stack_escapes(
+  fn_name : String,
+  body : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  let raw = to_fixed_bytes(body)
+  let len = raw.length()
+  let mut stmt_start = 0
+  let mut brace_init_depth = 0
+  let mut paren_depth = 0
+
+  for i = 0; i <= len; i = i + 1 {
+    let at_end = i == len
+    if !at_end {
+      let b = raw[i]
+      if b == b'(' {
+        paren_depth = paren_depth + 1
+        continue
+      }
+      if b == b')' && paren_depth > 0 {
+        paren_depth = paren_depth - 1
+        continue
+      }
+      if b == b'{' {
+        // Initializer brace iff already inside an initializer or immediately preceded by '='
+        if brace_init_depth > 0 {
+          brace_init_depth = brace_init_depth + 1
+          continue
+        }
+        let mut prev_pos = i - 1
+        while prev_pos >= stmt_start && is_ascii_ws_byte(raw[prev_pos]) {
+          prev_pos = prev_pos - 1
+        }
+        if prev_pos >= stmt_start && raw[prev_pos] == b'=' {
+          brace_init_depth = 1
+          continue
+        }
+        stmt_start = i + 1
+        continue
+      }
+      if b == b'}' {
+        if brace_init_depth > 0 {
+          brace_init_depth = brace_init_depth - 1
+          continue
+        }
+        stmt_start = i + 1
+        continue
+      }
+      if b != b';' || paren_depth > 0 || brace_init_depth > 0 {
+        continue
+      }
+    }
+    let stmt = trim_ascii(slice_ascii(body, stmt_start, i))
+    stmt_start = i + 1
+    if stmt == "" || stmt.has_prefix("#") {
+      continue
+    }
+    // Strip leading labels or control keywords if any preceded a declaration on same segment
+    let clean_stmt = strip_c_decl_qualifiers(stmt)
+    let first = first_ws_token(clean_stmt)
+    if first == "sha256_ctx_t" ||
+      first == "sf_hmac_k32_scratch_t" ||
+      first == "sf_sign_workspace_t" {
+      let rest = trim_ascii(slice_bytes_from(clean_stmt, first.length()))
+      if rest != "" && !rest.has_prefix("*") {
+        out.push(
+          fn_name +
+          " declares stack workspace struct '" +
+          first +
+          "' instead of mlocked sf_sign_workspace_t pointer",
+        )
+      }
+      continue
+    }
+    if first == "uint8_t" || first == "uint32_t" || first == "uint64_t" {
+      let rest = trim_ascii(slice_bytes_from(clean_stmt, first.length()))
+      let rb = to_fixed_bytes(rest)
+      let rlen = rb.length()
+      let mut d_start = 0
+      let mut pd = 0
+      let mut bd = 0
+      for k = 0; k <= rlen; k = k + 1 {
+        let d_end = k == rlen
+        if !d_end {
+          if rb[k] == b'(' {
+            pd = pd + 1
+            continue
+          }
+          if rb[k] == b')' && pd > 0 {
+            pd = pd - 1
+            continue
+          }
+          if rb[k] == b'{' {
+            bd = bd + 1
+            continue
+          }
+          if rb[k] == b'}' && bd > 0 {
+            bd = bd - 1
+            continue
+          }
+          if rb[k] != b',' || pd > 0 || bd > 0 {
+            continue
+          }
+        }
+        let decl = trim_ascii(slice_ascii(rest, d_start, k))
+        d_start = k + 1
+        let db = to_fixed_bytes(decl)
+        let mut p = 0
+        let mut is_ptr = false
+        while p < db.length() {
+          if db[p] == b'*' {
+            is_ptr = true
+            p = p + 1
+          } else if is_ascii_ws_byte(db[p]) {
+            p = p + 1
+          } else {
+            break
+          }
+        }
+        let id_start = p
+        while p < db.length() && is_word_byte(db[p]) {
+          p = p + 1
+        }
+        if p > id_start {
+          let ident = slice_ascii(decl, id_start, p)
+          while p < db.length() && is_ascii_ws_byte(db[p]) {
+            p = p + 1
+          }
+          if !is_ptr && p < db.length() && db[p] == b'[' {
+            // Allow only public curve order `uint64_t order[4]`
+            let is_public_order = first == "uint64_t" && ident == "order"
+            if !is_public_order {
+              out.push(
+                fn_name +
+                " declares stack secret array '" +
+                first +
+                " " +
+                ident +
+                "[...]'",
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+  out
+}
+
+///| 16. Secret-Workspace Stack-Escape Static Check (`WD-ARENA-001`, HIGH):
+/// - `libs/crypto_ffi/csrc/mbcrypto.h`: requires `MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES >= 768U`.
+/// - `libs/crypto_ffi/csrc/mbcrypto.c`: verifies guarded workspace functions
+///   (`sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl`, `mbcrypto_hmac_sha256_k32_ws`,
+///   and when present `mbcrypto_rfc6979_sha256_derive_k_domain_impl` and
+///   `sha256_compress_sw_ws`) have ZERO local stack secret arrays
+///   (`uint8_t x[32]`/`K[32]`/`V[32]`/`k_out[32]`, `uint32_t w[64]`, etc.),
+///   ZERO local stack workspace structs (`sha256_ctx_t`, `sf_hmac_k32_scratch_t`,
+///   `sf_sign_workspace_t`), and use only workspace-backed `*_ws` SHA/HMAC helpers.
+pub fn check_secret_workspace_stack_escape(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  let norm = normalize_rel_path(path)
+  let violations : Array[String] = []
+
+  if norm == "libs/crypto_ffi/csrc/mbcrypto.h" {
+    let h_lines = strip_abi_comments(content)
+    match
+      extract_named_uint_def(h_lines, ["MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES"]) {
+      None =>
+        violations.push(
+          "missing #define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES (>= 768U)",
+        )
+      Some(v) =>
+        if v < 768U {
+          violations.push(
+            "MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES=" +
+            v.to_string() +
+            "U is below required 768U guarded workspace floor",
+          )
+        }
+    }
+  } else if norm == "libs/crypto_ffi/csrc/mbcrypto.c" {
+    let c_lines = strip_abi_comments(content)
+    match
+      extract_named_uint_def(c_lines, ["MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES"]) {
+      Some(v) =>
+        if v < 768U {
+          violations.push(
+            "MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES=" +
+            v.to_string() +
+            "U is below required 768U guarded workspace floor",
+          )
+        }
+      None => ()
+    }
+    match
+      extract_c_fn_body(c_lines, "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl") {
+      None =>
+        violations.push(
+          "missing sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl definition",
+        )
+      Some(body) => {
+        for v in scan_c_workspace_fn_stack_escapes(
+          "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl",
+          body,
+        ) {
+          violations.push(v)
+        }
+        if !c_code_has_call(body, "mbcrypto_hmac_sha256_k32_ws") {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl omits workspace-backed mbcrypto_hmac_sha256_k32_ws",
+          )
+        }
+        if c_code_has_call(body, "mbcrypto_hmac_sha256_k32") ||
+          c_code_has_call(body, "sha256_update") ||
+          c_code_has_call(body, "sha256_final") {
+          violations.push(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl calls non-workspace stack SHA/HMAC helper",
+          )
+        }
+      }
+    }
+    match extract_c_fn_body(c_lines, "mbcrypto_hmac_sha256_k32_ws") {
+      None => violations.push("missing mbcrypto_hmac_sha256_k32_ws definition")
+      Some(body) => {
+        for v in scan_c_workspace_fn_stack_escapes(
+          "mbcrypto_hmac_sha256_k32_ws",
+          body,
+        ) {
+          violations.push(v)
+        }
+        if !c_code_has_call(body, "sha256_update_ws") ||
+          !c_code_has_call(body, "sha256_final_ws") {
+          violations.push(
+            "mbcrypto_hmac_sha256_k32_ws omits sha256_update_ws/sha256_final_ws",
+          )
+        }
+        if c_code_has_call(body, "sha256_update") ||
+          c_code_has_call(body, "sha256_final") ||
+          c_code_has_call(body, "sha256_compress_sw") {
+          violations.push(
+            "mbcrypto_hmac_sha256_k32_ws calls non-workspace stack SHA-256 helper",
+          )
+        }
+      }
+    }
+    match
+      extract_c_fn_body(c_lines, "mbcrypto_rfc6979_sha256_derive_k_domain_impl") {
+      None => ()
+      Some(body) => {
+        for v in scan_c_workspace_fn_stack_escapes(
+          "mbcrypto_rfc6979_sha256_derive_k_domain_impl",
+          body,
+        ) {
+          violations.push(v)
+        }
+        if !c_code_has_call(body, "mbcrypto_hmac_sha256_k32_ws") {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl omits workspace-backed mbcrypto_hmac_sha256_k32_ws",
+          )
+        }
+        if c_code_has_call(body, "mbcrypto_hmac_sha256_k32") ||
+          c_code_has_call(body, "sha256_update") ||
+          c_code_has_call(body, "sha256_final") {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl calls non-workspace stack SHA/HMAC helper",
+          )
+        }
+      }
+    }
+    match extract_c_fn_body(c_lines, "sha256_compress_sw_ws") {
+      None => ()
+      Some(body) =>
+        for v in scan_c_workspace_fn_stack_escapes(
+          "sha256_compress_sw_ws",
+          body,
+        ) {
+          violations.push(v)
+        }
+    }
+  } else {
+    return []
+  }
+
+  if violations.length() == 0 {
+    return []
+  }
+  let sb = StringBuilder()
+  sb.write_string(norm)
+  sb.write_string(": ")
+  sb.write_string(violations.length().to_string())
+  sb.write_string(" violation(s); ")
+  let lim = if violations.length() > 6 { 6 } else { violations.length() }
+  for idx = 0; idx < lim; idx = idx + 1 {
+    if idx > 0 {
+      sb.write_string("; ")
+    }
+    sb.write_string(violations[idx])
+  }
+  if violations.length() > lim {
+    sb.write_string(" (+")
+    sb.write_string((violations.length() - lim).to_string())
+    sb.write_string(" more)")
+  }
+  [
+    {
+      id: "WD-ARENA-001",
+      category: "crypto-arena-hygiene",
+      severity: Severity::High,
+      title: "Guarded secret-workspace stack-escape or scratch-slot floor regression",
+      evidence: sb.to_string(),
+      remediation: "Keep MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES >= 768U and store all signing/DRBG/HMAC/SHA-256 secret intermediates strictly in mlocked sf_sign_workspace_t.",
     },
   ]
 }
