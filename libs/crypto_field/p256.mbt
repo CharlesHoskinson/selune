@@ -366,33 +366,13 @@ pub fn FnP256::sqr(self : FnP256) -> FnP256 {
 }
 
 ///|
-fn eval_chain_fn_p256(x : FnP256, chain : AdditionChain) -> FnP256 {
-  let slots = FixedArray::make(18, FnP256::zero())
-  slots[0] = x
-  for op in chain.ops {
-    match op {
-      Sqr(dst, src, count) => {
-        let mut acc = slots[src]
-        for _i = 0; _i < count; _i = _i + 1 {
-          acc = acc.sqr()
-        }
-        slots[dst] = acc
-      }
-      Mul(dst, lhs, rhs) => slots[dst] = slots[lhs].mul(slots[rhs])
-    }
-  }
-  let res = slots[chain.out_slot]
-  for i = 0; i < slots.length(); i = i + 1 {
-    slots[i] = FnP256::zero()
-  }
-  res
-}
-
-///|
-/// Constant-time Fermat modular inverse `x^(n - 2) mod n` (`ECDSA-004`, `ALG-Q4`).
+/// Constant-time modular inverse `x^{-1} mod n` via 30-bit Bernstein-Yang SafeGCD
+/// (`divsteps_30`, fixed 600 steps, zero secret branches/indexing, `ECDSA-004`).
+/// Exploits `(x * R)^{-1} * R^3 * R^{-1} = x^{-1} * R mod n` (single Montgomery mul!).
 /// Returns `0` when `self == 0` in constant time.
 pub fn FnP256::inv_ct(self : FnP256) -> FnP256 {
-  eval_chain_fn_p256(self, k_p256_n_inv_chain)
+  let inv_xr = safegcd30_p256_n_inv_ct(self.mont)
+  { mont: mont_mul_u256(inv_xr, k_p256_n_mont_r3, k_p256_n, P256_N_M0INV) }
 }
 
 ///|
@@ -499,23 +479,17 @@ pub fn NonZeroScalarP256::inv(self : NonZeroScalarP256) -> NonZeroScalarP256 {
 }
 
 ///|
-/// Fast public modular inverse `x^{-1} mod n` via pure-portable Binary Extended GCD
-/// (zero `/` or `%`, zero intermediate allocations).
+/// Fast public modular inverse `x^{-1} mod n` via pure-portable 30-bit Bernstein-Yang SafeGCD
+/// (zero `/` or `%`, single Montgomery mul via `R^3 mod n`).
 /// SECURITY: Public verification inputs ONLY (e.g. ECDSA signature `s`), NEVER secret `k` or `d`.
 #internal(vartime, "variable-time inversion; allowed only for public verification")
 pub fn NonZeroScalarP256::inv_public(
   self : NonZeroScalarP256,
 ) -> NonZeroScalarP256 {
-  let norm = mont_to_normal(self.inner.mont, k_p256_n, P256_N_M0INV)
-  let inv_norm = inv_mod_odd_u256_public(norm, k_p256_n)
+  let inv_xr = safegcd30_p256_n_inv_public(self.inner.mont)
   {
     inner: {
-      mont: mont_from_normal(
-        inv_norm,
-        k_p256_n_mont_r2,
-        k_p256_n,
-        P256_N_M0INV,
-      ),
+      mont: mont_mul_u256(inv_xr, k_p256_n_mont_r3, k_p256_n, P256_N_M0INV),
     },
   }
 }
@@ -540,23 +514,10 @@ pub fn SecretScalarP256::from_nonzero(
 }
 
 ///|
-fn SecretScalarP256::to_mont_internal(self : SecretScalarP256) -> FnP256 {
-  {
-    mont: mont_from_normal(
-      self.inner,
-      k_p256_n_mont_r2,
-      k_p256_n,
-      P256_N_M0INV,
-    ),
-  }
-}
-
-///|
 /// Constant-time modular inverse `self^{-1} mod n` directly on `SecretScalarP256` (Bone 5a).
-/// Uses the pinned constant-time Fermat addition chain ONLY — NEVER `inv_public`.
+/// Uses constant-time 30-bit Bernstein-Yang SafeGCD ONLY — NEVER `inv_public`.
 pub fn SecretScalarP256::ct_inv(self : SecretScalarP256) -> SecretScalarP256 {
-  let inv_fn = eval_chain_fn_p256(self.to_mont_internal(), k_p256_n_inv_chain)
-  { inner: mont_to_normal(inv_fn.mont, k_p256_n, P256_N_M0INV) }
+  { inner: safegcd30_p256_n_inv_ct(self.inner) }
 }
 
 ///|

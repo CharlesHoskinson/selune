@@ -2,12 +2,17 @@
 set -euo pipefail
 
 # Multi-compiler -O2 -S assembly + LLVM-IR constant-time gate for
-# mbcrypto_rfc6979_select_candidate_ct (CAG-17 / CAG-19 / SF-01).
+# mbcrypto_rfc6979_select_candidate_ct, mbcrypto_safegcd62_divsteps_ct,
+# and mbcrypto_ct_modinv_u256 (CAG-17 / CAG-19 / SF-01).
 # Portable, fail-closed, zero-Python (POSIX bash + awk).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE_PATH="${SCRIPT_DIR}/mbcrypto.c"
-TARGET_SYM="mbcrypto_rfc6979_select_candidate_ct"
+TARGET_SYMS=(
+  "mbcrypto_rfc6979_select_candidate_ct"
+  "mbcrypto_safegcd62_divsteps_ct"
+  "mbcrypto_ct_modinv_u256"
+)
 ALLOW_SINGLE_COMPILER=0
 
 usage() {
@@ -272,15 +277,20 @@ for cc in gcc clang; do
     failed=1
     continue
   fi
-  if check_asm_file "${cc}" "${asm_out}" "${TARGET_SYM}"; then
+  cc_asm_ok=1
+  for sym in "${TARGET_SYMS[@]}"; do
+    if ! check_asm_file "${cc}" "${asm_out}" "${sym}"; then
+      cc_asm_ok=0
+      failed=1
+    fi
+  done
+  if [ "${cc_asm_ok}" -eq 1 ]; then
     checked_lanes=$((checked_lanes + 1))
     if [ "${cc}" = "gcc" ]; then
       checked_gcc=1
     else
       checked_clang=1
     fi
-  else
-    failed=1
   fi
 
   if [ "${cc}" = "clang" ]; then
@@ -290,11 +300,16 @@ for cc in gcc clang; do
       failed=1
       continue
     fi
-    if check_llvm_ir_file "${ir_out}" "${TARGET_SYM}"; then
+    ir_ok=1
+    for sym in "${TARGET_SYMS[@]}"; do
+      if ! check_llvm_ir_file "${ir_out}" "${sym}"; then
+        ir_ok=0
+        failed=1
+      fi
+    done
+    if [ "${ir_ok}" -eq 1 ]; then
       checked_lanes=$((checked_lanes + 1))
       checked_llvm_ir=1
-    else
-      failed=1
     fi
   fi
 done

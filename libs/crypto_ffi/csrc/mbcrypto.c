@@ -28,6 +28,18 @@
 #include <unistd.h>
 #if defined(__linux__)
 #include <sys/random.h>
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#include <sys/auxv.h>
+#ifndef HWCAP_SHA2
+#define HWCAP_SHA2 (1UL << 6)
+#endif
+#endif
+#endif
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#include <arm_neon.h>
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#include <cpuid.h>
+#include <immintrin.h>
 #endif
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #define MAP_ANONYMOUS MAP_ANON
@@ -129,7 +141,7 @@ static inline void store_be32(uint8_t p[4], uint32_t v) {
     p[3] = (uint8_t)(v & 0xFFU);
 }
 
-static void sha256_compress(sha256_ctx_t *ctx, const uint8_t block[64]) {
+static void sha256_compress_sw(uint32_t state[8], const uint8_t block[64]) {
     uint32_t w[64];
     for (int i = 0; i < 16; ++i) {
         w[i] = load_be32(block + (size_t)i * 4U);
@@ -140,14 +152,14 @@ static void sha256_compress(sha256_ctx_t *ctx, const uint8_t block[64]) {
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
 
-    uint32_t a = ctx->state[0];
-    uint32_t b = ctx->state[1];
-    uint32_t c = ctx->state[2];
-    uint32_t d = ctx->state[3];
-    uint32_t e = ctx->state[4];
-    uint32_t f = ctx->state[5];
-    uint32_t g = ctx->state[6];
-    uint32_t h = ctx->state[7];
+    uint32_t a = state[0];
+    uint32_t b = state[1];
+    uint32_t c = state[2];
+    uint32_t d = state[3];
+    uint32_t e = state[4];
+    uint32_t f = state[5];
+    uint32_t g = state[6];
+    uint32_t h = state[7];
 
     for (int i = 0; i < 64; ++i) {
         uint32_t S1 = rotr32(e, 6U) ^ rotr32(e, 11U) ^ rotr32(e, 25U);
@@ -167,16 +179,246 @@ static void sha256_compress(sha256_ctx_t *ctx, const uint8_t block[64]) {
         a = temp1 + temp2;
     }
 
-    ctx->state[0] += a;
-    ctx->state[1] += b;
-    ctx->state[2] += c;
-    ctx->state[3] += d;
-    ctx->state[4] += e;
-    ctx->state[5] += f;
-    ctx->state[6] += g;
-    ctx->state[7] += h;
+    state[0] += a;
+    state[1] += b;
+    state[2] += c;
+    state[3] += d;
+    state[4] += e;
+    state[5] += f;
+    state[6] += g;
+    state[7] += h;
 
     mbcrypto_secure_zero(w, sizeof(w));
+}
+
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((target("+crypto")))
+static void sha256_compress_blocks_armv8(
+    uint32_t state[8], const uint8_t *blocks, size_t nblocks)
+{
+    uint32x4_t abcd = vld1q_u32(state);
+    uint32x4_t efgh = vld1q_u32(state + 4);
+
+    /* Hoist all 16 round-constant vectors into NEON registers across blocks (27/32 regs). */
+    const uint32x4_t k0  = vld1q_u32(&SHA256_K[ 0]);
+    const uint32x4_t k1  = vld1q_u32(&SHA256_K[ 4]);
+    const uint32x4_t k2  = vld1q_u32(&SHA256_K[ 8]);
+    const uint32x4_t k3  = vld1q_u32(&SHA256_K[12]);
+    const uint32x4_t k4  = vld1q_u32(&SHA256_K[16]);
+    const uint32x4_t k5  = vld1q_u32(&SHA256_K[20]);
+    const uint32x4_t k6  = vld1q_u32(&SHA256_K[24]);
+    const uint32x4_t k7  = vld1q_u32(&SHA256_K[28]);
+    const uint32x4_t k8  = vld1q_u32(&SHA256_K[32]);
+    const uint32x4_t k9  = vld1q_u32(&SHA256_K[36]);
+    const uint32x4_t k10 = vld1q_u32(&SHA256_K[40]);
+    const uint32x4_t k11 = vld1q_u32(&SHA256_K[44]);
+    const uint32x4_t k12 = vld1q_u32(&SHA256_K[48]);
+    const uint32x4_t k13 = vld1q_u32(&SHA256_K[52]);
+    const uint32x4_t k14 = vld1q_u32(&SHA256_K[56]);
+    const uint32x4_t k15 = vld1q_u32(&SHA256_K[60]);
+
+    for (size_t blk = 0U; blk < nblocks; ++blk) {
+        const uint8_t *p = blocks + blk * 64U;
+        uint32x4_t abcd_orig = abcd;
+        uint32x4_t efgh_orig = efgh;
+
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+        uint32x4_t m0 = vreinterpretq_u32_u8(vld1q_u8(p + 0U));
+        uint32x4_t m1 = vreinterpretq_u32_u8(vld1q_u8(p + 16U));
+        uint32x4_t m2 = vreinterpretq_u32_u8(vld1q_u8(p + 32U));
+        uint32x4_t m3 = vreinterpretq_u32_u8(vld1q_u8(p + 48U));
+#else
+        uint32x4_t m0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 0U)));
+        uint32x4_t m1 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 16U)));
+        uint32x4_t m2 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 32U)));
+        uint32x4_t m3 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 48U)));
+#endif
+        uint32x4_t t0 = vaddq_u32(m0, k0);
+        uint32x4_t t1 = vaddq_u32(m1, k1);
+        uint32x4_t abcd_prev;
+
+#define MB_ARMV8_STEP(TCUR, TNEXT, MNEXT, KNEXT, M0, M1, M2, M3)     \
+        do {                                                         \
+            abcd_prev = abcd;                                        \
+            abcd = vsha256hq_u32(abcd, efgh, (TCUR));                \
+            (M0) = vsha256su0q_u32((M0), (M1));                      \
+            efgh = vsha256h2q_u32(efgh, abcd_prev, (TCUR));          \
+            (M0) = vsha256su1q_u32((M0), (M2), (M3));                \
+            (TNEXT) = vaddq_u32((MNEXT), (KNEXT));                   \
+        } while (0)
+
+#define MB_ARMV8_TAIL(TCUR)                                          \
+        do {                                                         \
+            abcd_prev = abcd;                                        \
+            abcd = vsha256hq_u32(abcd, efgh, (TCUR));                \
+            efgh = vsha256h2q_u32(efgh, abcd_prev, (TCUR));          \
+        } while (0)
+
+        MB_ARMV8_STEP(t0, t0, m2, k2,  m0, m1, m2, m3);
+        MB_ARMV8_STEP(t1, t1, m3, k3,  m1, m2, m3, m0);
+        MB_ARMV8_STEP(t0, t0, m0, k4,  m2, m3, m0, m1);
+        MB_ARMV8_STEP(t1, t1, m1, k5,  m3, m0, m1, m2);
+
+        MB_ARMV8_STEP(t0, t0, m2, k6,  m0, m1, m2, m3);
+        MB_ARMV8_STEP(t1, t1, m3, k7,  m1, m2, m3, m0);
+        MB_ARMV8_STEP(t0, t0, m0, k8,  m2, m3, m0, m1);
+        MB_ARMV8_STEP(t1, t1, m1, k9,  m3, m0, m1, m2);
+
+        MB_ARMV8_STEP(t0, t0, m2, k10, m0, m1, m2, m3);
+        MB_ARMV8_STEP(t1, t1, m3, k11, m1, m2, m3, m0);
+        MB_ARMV8_STEP(t0, t0, m0, k12, m2, m3, m0, m1);
+        MB_ARMV8_STEP(t1, t1, m1, k13, m3, m0, m1, m2);
+
+        MB_ARMV8_TAIL(t0); t0 = vaddq_u32(m2, k14);
+        MB_ARMV8_TAIL(t1); t1 = vaddq_u32(m3, k15);
+        MB_ARMV8_TAIL(t0);
+        MB_ARMV8_TAIL(t1);
+
+#undef MB_ARMV8_STEP
+#undef MB_ARMV8_TAIL
+
+        abcd = vaddq_u32(abcd, abcd_orig);
+        efgh = vaddq_u32(efgh, efgh_orig);
+    }
+
+    vst1q_u32(state, abcd);
+    vst1q_u32(state + 4, efgh);
+}
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((target("sha,sse4.1")))
+static void sha256_compress_blocks_x86_shani(
+    uint32_t state[8], const uint8_t *blocks, size_t nblocks)
+{
+    const __m128i shuf_mask = _mm_set_epi64x(
+        (long long)0x0c0d0e0f08090a0bULL, (long long)0x0405060700010203ULL);
+    __m128i tmp = _mm_shuffle_epi32(
+        _mm_loadu_si128((const __m128i *)(const void *)state), 0xB1);
+    __m128i s1 = _mm_shuffle_epi32(
+        _mm_loadu_si128((const __m128i *)(const void *)(state + 4)), 0x1B);
+    __m128i state0 = _mm_alignr_epi8(tmp, s1, 8);
+    __m128i state1 = _mm_blend_epi16(s1, tmp, 0xF0);
+
+    for (size_t blk = 0U; blk < nblocks; ++blk) {
+        const uint8_t *p = blocks + blk * 64U;
+        __m128i state0_orig = state0;
+        __m128i state1_orig = state1;
+
+        __m128i m0 = _mm_shuffle_epi8(
+            _mm_loadu_si128((const __m128i *)(const void *)(p + 0U)), shuf_mask);
+        __m128i m1 = _mm_shuffle_epi8(
+            _mm_loadu_si128((const __m128i *)(const void *)(p + 16U)), shuf_mask);
+        __m128i m2 = _mm_shuffle_epi8(
+            _mm_loadu_si128((const __m128i *)(const void *)(p + 32U)), shuf_mask);
+        __m128i m3 = _mm_shuffle_epi8(
+            _mm_loadu_si128((const __m128i *)(const void *)(p + 48U)), shuf_mask);
+        __m128i msg;
+
+#define MB_X86_SHA256_4ROUNDS(M, KOFF)                                                      \
+        do {                                                                                \
+            msg = _mm_add_epi32((M), _mm_loadu_si128((const __m128i *)(const void *)&SHA256_K[(KOFF)])); \
+            state1 = _mm_sha256rnds2_epu32(state1, state0, msg);                            \
+            msg = _mm_shuffle_epi32(msg, 0x0E);                                             \
+            state0 = _mm_sha256rnds2_epu32(state0, state1, msg);                            \
+        } while (0)
+
+#define MB_X86_SHA256_SCHED(M0, M1, M2, M3)                                                 \
+        do {                                                                                \
+            (M0) = _mm_sha256msg1_epu32((M0), (M1));                                        \
+            (M0) = _mm_add_epi32((M0), _mm_alignr_epi8((M3), (M2), 4));                     \
+            (M0) = _mm_sha256msg2_epu32((M0), (M3));                                        \
+        } while (0)
+
+        MB_X86_SHA256_4ROUNDS(m0,  0); MB_X86_SHA256_SCHED(m0, m1, m2, m3);
+        MB_X86_SHA256_4ROUNDS(m1,  4); MB_X86_SHA256_SCHED(m1, m2, m3, m0);
+        MB_X86_SHA256_4ROUNDS(m2,  8); MB_X86_SHA256_SCHED(m2, m3, m0, m1);
+        MB_X86_SHA256_4ROUNDS(m3, 12); MB_X86_SHA256_SCHED(m3, m0, m1, m2);
+
+        MB_X86_SHA256_4ROUNDS(m0, 16); MB_X86_SHA256_SCHED(m0, m1, m2, m3);
+        MB_X86_SHA256_4ROUNDS(m1, 20); MB_X86_SHA256_SCHED(m1, m2, m3, m0);
+        MB_X86_SHA256_4ROUNDS(m2, 24); MB_X86_SHA256_SCHED(m2, m3, m0, m1);
+        MB_X86_SHA256_4ROUNDS(m3, 28); MB_X86_SHA256_SCHED(m3, m0, m1, m2);
+
+        MB_X86_SHA256_4ROUNDS(m0, 32); MB_X86_SHA256_SCHED(m0, m1, m2, m3);
+        MB_X86_SHA256_4ROUNDS(m1, 36); MB_X86_SHA256_SCHED(m1, m2, m3, m0);
+        MB_X86_SHA256_4ROUNDS(m2, 40); MB_X86_SHA256_SCHED(m2, m3, m0, m1);
+        MB_X86_SHA256_4ROUNDS(m3, 44); MB_X86_SHA256_SCHED(m3, m0, m1, m2);
+
+        MB_X86_SHA256_4ROUNDS(m0, 48);
+        MB_X86_SHA256_4ROUNDS(m1, 52);
+        MB_X86_SHA256_4ROUNDS(m2, 56);
+        MB_X86_SHA256_4ROUNDS(m3, 60);
+
+#undef MB_X86_SHA256_4ROUNDS
+#undef MB_X86_SHA256_SCHED
+
+        state0 = _mm_add_epi32(state0, state0_orig);
+        state1 = _mm_add_epi32(state1, state1_orig);
+    }
+
+    tmp = _mm_shuffle_epi32(state0, 0x1B);
+    s1 = _mm_shuffle_epi32(state1, 0xB1);
+    _mm_storeu_si128((__m128i *)(void *)state, _mm_blend_epi16(tmp, s1, 0xF0));
+    _mm_storeu_si128((__m128i *)(void *)(state + 4), _mm_alignr_epi8(s1, tmp, 8));
+}
+#endif
+
+static _Atomic int g_sha256_hw_state = 0; /* 0 = unknown, 1 = sw, 2 = hw */
+
+static int mbcrypto_sha256_hw_detect(void) {
+    int cached = atomic_load_explicit(&g_sha256_hw_state, memory_order_relaxed);
+    if (cached != 0) {
+        return cached == 2 ? 1 : 0;
+    }
+    int has_hw = 0;
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#if defined(__linux__)
+    unsigned long hwcap = getauxval(AT_HWCAP);
+    has_hw = ((hwcap & HWCAP_SHA2) != 0UL) ? 1 : 0;
+#elif defined(__APPLE__)
+    has_hw = 1;
+#endif
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+    unsigned int max_leaf = __get_cpuid_max(0U, NULL);
+    if (max_leaf >= 7U) {
+        unsigned int eax = 0U, ebx = 0U, ecx = 0U, edx = 0U;
+        if (__get_cpuid(1U, &eax, &ebx, &ecx, &edx) != 0) {
+            int has_ssse3 = ((ecx & (1U << 9)) != 0U) ? 1 : 0;
+            int has_sse41 = ((ecx & (1U << 19)) != 0U) ? 1 : 0;
+            if (has_ssse3 && has_sse41 &&
+                __get_cpuid_count(7U, 0U, &eax, &ebx, &ecx, &edx) != 0) {
+                has_hw = ((ebx & (1U << 29)) != 0U) ? 1 : 0;
+            }
+        }
+    }
+#endif
+    atomic_store_explicit(&g_sha256_hw_state, has_hw ? 2 : 1, memory_order_relaxed);
+    return has_hw;
+}
+
+MBCRYPTO_LINKAGE int mbcrypto_sha256_hw_enabled(void) {
+    return mbcrypto_sha256_hw_detect();
+}
+
+static void sha256_compress_blocks(
+    uint32_t state[8], const uint8_t *blocks, size_t nblocks)
+{
+    if (nblocks == 0U) {
+        return;
+    }
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    if (mbcrypto_sha256_hw_detect()) {
+        sha256_compress_blocks_armv8(state, blocks, nblocks);
+        return;
+    }
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+    if (mbcrypto_sha256_hw_detect()) {
+        sha256_compress_blocks_x86_shani(state, blocks, nblocks);
+        return;
+    }
+#endif
+    for (size_t i = 0U; i < nblocks; ++i) {
+        sha256_compress_sw(state, blocks + i * 64U);
+    }
 }
 
 static void sha256_init(sha256_ctx_t *ctx) {
@@ -206,14 +448,16 @@ static void sha256_update(sha256_ctx_t *ctx, const uint8_t *data, size_t len) {
         ctx->buf_len += take;
         offset += take;
         if (ctx->buf_len == 64U) {
-            sha256_compress(ctx, ctx->buf);
+            sha256_compress_blocks(ctx->state, ctx->buf, 1U);
             ctx->buf_len = 0U;
         }
     }
 
-    while (offset + 64U <= len) {
-        sha256_compress(ctx, data + offset);
-        offset += 64U;
+    size_t rem_after_head = len - offset;
+    size_t full_blocks = rem_after_head >> 6;
+    if (full_blocks > 0U) {
+        sha256_compress_blocks(ctx->state, data + offset, full_blocks);
+        offset += full_blocks << 6;
     }
 
     if (offset < len) {
@@ -230,7 +474,7 @@ static void sha256_final(sha256_ctx_t *ctx, uint8_t out[32]) {
 
     if (ctx->buf_len > 56U) {
         memset(ctx->buf + ctx->buf_len, 0, 64U - ctx->buf_len);
-        sha256_compress(ctx, ctx->buf);
+        sha256_compress_blocks(ctx->state, ctx->buf, 1U);
         ctx->buf_len = 0U;
     }
 
@@ -238,13 +482,55 @@ static void sha256_final(sha256_ctx_t *ctx, uint8_t out[32]) {
     for (int i = 0; i < 8; ++i) {
         ctx->buf[56 + i] = (uint8_t)((total_bits >> (56 - i * 8)) & 0xFFU);
     }
-    sha256_compress(ctx, ctx->buf);
+    sha256_compress_blocks(ctx->state, ctx->buf, 1U);
 
     for (int i = 0; i < 8; ++i) {
         store_be32(out + (size_t)i * 4U, ctx->state[i]);
     }
 
     mbcrypto_secure_zero(ctx, sizeof(*ctx));
+}
+
+MBCRYPTO_LINKAGE void mbcrypto_sha256_bytes(
+    const uint8_t *msg, size_t len, uint8_t out32[32])
+{
+    if (out32 == NULL) {
+        return;
+    }
+    if (msg == NULL && len > 0U) {
+        memset(out32, 0, 32U);
+        return;
+    }
+    uint32_t state[8] = {
+        0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
+        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
+    };
+    size_t full_blocks = len >> 6;
+    if (full_blocks > 0U) {
+        sha256_compress_blocks(state, msg, full_blocks);
+    }
+    size_t offset = full_blocks << 6;
+    size_t rem = len - offset;
+    uint8_t tail[64];
+    if (rem > 0U) {
+        memcpy(tail, msg + offset, rem);
+    }
+    tail[rem] = 0x80U;
+    size_t tail_pos = rem + 1U;
+    if (tail_pos > 56U) {
+        memset(tail + tail_pos, 0, 64U - tail_pos);
+        sha256_compress_blocks(state, tail, 1U);
+        tail_pos = 0U;
+    }
+    memset(tail + tail_pos, 0, 56U - tail_pos);
+    uint64_t total_bits = (uint64_t)len * 8ULL;
+    for (int i = 0; i < 8; ++i) {
+        tail[56 + i] = (uint8_t)((total_bits >> (56 - i * 8)) & 0xFFU);
+    }
+    sha256_compress_blocks(state, tail, 1U);
+    for (int i = 0; i < 8; ++i) {
+        store_be32(out32 + (size_t)i * 4U, state[i]);
+    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2922,6 +3208,463 @@ static void ct_mont_mul_u256(
     mbcrypto_secure_zero(diff, sizeof(diff));
 }
 
+/* -------------------------------------------------------------------------- */
+/* Constant-Time 62-Bit Bernstein-Yang SafeGCD Modular Inversion (U256 mod n) */
+/* Zero branches, zero divisions, zero local stack arrays, compiler-barriered */
+/* -------------------------------------------------------------------------- */
+
+#define SG62_M62 0x3FFFFFFFFFFFFFFFULL
+
+_Static_assert(
+    ((0xBFD25E8CD0364141ULL * (0ULL - 0x4B0DFF665588B13FULL)) & SG62_M62) == 1ULL,
+    "secp256k1 order n * (-n0_prime) must equal 1 mod 2^62");
+_Static_assert(
+    ((0xF3B9CAC2FC632551ULL * (0ULL - 0xCCD1C8AAEE00BC4FULL)) & SG62_M62) == 1ULL,
+    "p256 order n * (-n0_prime) must equal 1 mod 2^62");
+
+#if defined(__SIZEOF_INT128__)
+__extension__ typedef __int128 sg62_i128_t;
+#else
+typedef struct {
+    uint64_t lo;
+    int64_t  hi;
+} sg62_i128_t;
+
+static inline sg62_i128_t sg62_i128_add(sg62_i128_t a, sg62_i128_t b) {
+    uint64_t lo = a.lo + b.lo;
+    uint64_t carry = (lo < a.lo) ? 1ULL : 0ULL;
+    sg62_i128_t r;
+    r.lo = lo;
+    r.hi = (int64_t)((uint64_t)a.hi + (uint64_t)b.hi + carry);
+    return r;
+}
+
+static inline sg62_i128_t sg62_i128_mul(int64_t a, int64_t b) {
+    uint64_t ua = (uint64_t)a;
+    uint64_t ub = (uint64_t)b;
+    uint64_t hi = 0ULL, lo = 0ULL;
+    ct_mul64_full(ua, ub, &hi, &lo);
+    uint64_t a_neg = 0ULL - (ua >> 63);
+    uint64_t b_neg = 0ULL - (ub >> 63);
+    hi -= (ub & a_neg);
+    hi -= (ua & b_neg);
+    sg62_i128_t r;
+    r.lo = lo;
+    r.hi = (int64_t)hi;
+    return r;
+}
+
+static inline int64_t sg62_i128_lo62(sg62_i128_t x) {
+    return (int64_t)(x.lo & SG62_M62);
+}
+
+static inline sg62_i128_t sg62_i128_shr62(sg62_i128_t x) {
+    uint64_t uhi = (uint64_t)x.hi;
+    uint64_t sign_ext = 0ULL - (uhi >> 63);
+    sg62_i128_t r;
+    r.lo = (x.lo >> 62) | (uhi << 2);
+    r.hi = (int64_t)((uhi >> 62) | (sign_ext << 2));
+    return r;
+}
+
+static inline int64_t sg62_i128_to_i64(sg62_i128_t x) {
+    return (int64_t)x.lo;
+}
+#endif
+
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE int64_t mbcrypto_safegcd62_divsteps_ct(
+    int64_t delta,
+    uint64_t f0,
+    uint64_t g0,
+    uint64_t out_uvqr[4])
+{
+    uint64_t f = f0;
+    uint64_t g = g0;
+    uint64_t u = 1ULL;
+    uint64_t v = 0ULL;
+    uint64_t q = 0ULL;
+    uint64_t r = 1ULL;
+
+#define SG62_DIVSTEP_1()                                                      \
+    do {                                                                      \
+        uint64_t g_odd = g & 1ULL;                                            \
+        uint64_t delta_pos = ((uint64_t)(0LL - delta)) >> 63;                 \
+        uint64_t c1_m = mbcrypto_ct_value_barrier_u64(                        \
+            0ULL - (delta_pos & g_odd));                                      \
+        uint64_t g_m = mbcrypto_ct_value_barrier_u64(0ULL - g_odd);           \
+        uint64_t nc1_m = ~c1_m;                                               \
+        uint64_t m_add = g_m & nc1_m;                                         \
+        uint64_t f_old = f;                                                   \
+        uint64_t g_old = g;                                                   \
+        uint64_t u_old = u;                                                   \
+        uint64_t v_old = v;                                                   \
+        uint64_t q_old = q;                                                   \
+        uint64_t r_old = r;                                                   \
+        delta = (int64_t)(((uint64_t)delta ^ c1_m) - c1_m) + 1LL;             \
+        f = (f_old & nc1_m) | (g_old & c1_m);                                 \
+        g = (g_old + (f_old & m_add) - (f_old & c1_m)) >> 1;                  \
+        q = q_old + (u_old & m_add) - (u_old & c1_m);                         \
+        r = r_old + (v_old & m_add) - (v_old & c1_m);                         \
+        u = ((u_old & nc1_m) | (q_old & c1_m)) << 1;                          \
+        v = ((v_old & nc1_m) | (r_old & c1_m)) << 1;                          \
+    } while (0)
+
+#define SG62_DIVSTEP_8()                                                      \
+    do {                                                                      \
+        SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); \
+        SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); SG62_DIVSTEP_1(); \
+    } while (0)
+
+    /* 62 straight-line constant-time divsteps (7*8 + 6 = 62): zero loops, zero branches. */
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_8();
+    SG62_DIVSTEP_1();
+    SG62_DIVSTEP_1();
+    SG62_DIVSTEP_1();
+    SG62_DIVSTEP_1();
+    SG62_DIVSTEP_1();
+    SG62_DIVSTEP_1();
+
+#undef SG62_DIVSTEP_8
+#undef SG62_DIVSTEP_1
+
+    out_uvqr[0] = u;
+    out_uvqr[1] = v;
+    out_uvqr[2] = q;
+    out_uvqr[3] = r;
+    return delta;
+}
+
+#if defined(__SIZEOF_INT128__)
+#define SG62_LIN2_STEP(ACC, A, X, B, Y) \
+    ((ACC) + (sg62_i128_t)(A) * (sg62_i128_t)(X) + (sg62_i128_t)(B) * (sg62_i128_t)(Y))
+#define SG62_LIN3_STEP(ACC, A, X, B, Y, C, Z) \
+    ((ACC) + (sg62_i128_t)(A) * (sg62_i128_t)(X) + (sg62_i128_t)(B) * (sg62_i128_t)(Y) + (sg62_i128_t)(C) * (sg62_i128_t)(Z))
+#define SG62_ZERO128() ((sg62_i128_t)0)
+#define SG62_LO62(X) ((int64_t)((uint64_t)(X) & SG62_M62))
+#define SG62_SHR62(X) ((X) >> 62)
+#define SG62_TO64(X) ((int64_t)(X))
+#else
+#define SG62_LIN2_STEP(ACC, A, X, B, Y) \
+    sg62_i128_add(sg62_i128_add((ACC), sg62_i128_mul((A), (X))), sg62_i128_mul((B), (Y)))
+#define SG62_LIN3_STEP(ACC, A, X, B, Y, C, Z) \
+    sg62_i128_add(SG62_LIN2_STEP((ACC), (A), (X), (B), (Y)), sg62_i128_mul((C), (Z)))
+#define SG62_ZERO128() ((sg62_i128_t){ 0ULL, 0LL })
+#define SG62_LO62(X) sg62_i128_lo62(X)
+#define SG62_SHR62(X) sg62_i128_shr62(X)
+#define SG62_TO64(X) sg62_i128_to_i64(X)
+#endif
+
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE void mbcrypto_ct_modinv_u256(
+    uint64_t out[4],
+    const uint64_t x[4],
+    uint32_t curve_id)
+{
+    /* Branchlessly select modulus n and m_inv62 = (-n0_prime) mod 2^62 from curve_id. */
+    uint64_t p256_diff = (uint64_t)(curve_id ^ MBCRYPTO_CURVE_P256);
+    uint64_t is_p256 = mbcrypto_ct_value_barrier_u64(
+        1ULL ^ (((p256_diff | (0ULL - p256_diff)) >> 63) & 1ULL));
+    uint64_t p256_m = mbcrypto_ct_value_barrier_u64(0ULL - is_p256);
+    uint64_t k1_m = mbcrypto_ct_value_barrier_u64(~p256_m);
+
+    uint64_t n0 = (CURVE_ORDER_SECP256K1.n[0] & k1_m) | (CURVE_ORDER_P256.n[0] & p256_m);
+    uint64_t n1 = (CURVE_ORDER_SECP256K1.n[1] & k1_m) | (CURVE_ORDER_P256.n[1] & p256_m);
+    uint64_t n2 = (CURVE_ORDER_SECP256K1.n[2] & k1_m) | (CURVE_ORDER_P256.n[2] & p256_m);
+    uint64_t n3 = (CURVE_ORDER_SECP256K1.n[3] & k1_m) | (CURVE_ORDER_P256.n[3] & p256_m);
+    uint64_t n0p = (CURVE_ORDER_SECP256K1.n0_prime & k1_m) | (CURVE_ORDER_P256.n0_prime & p256_m);
+    uint64_t m_inv62 = (0ULL - n0p) & SG62_M62;
+
+    /* Unpack modulus M into 5 signed 62-bit limbs (mod0..mod3 in [0, 2^62), mod4 in [0, 255]). */
+    int64_t mod0 = (int64_t)(n0 & SG62_M62);
+    int64_t mod1 = (int64_t)(((n0 >> 62) | (n1 << 2)) & SG62_M62);
+    int64_t mod2 = (int64_t)(((n1 >> 60) | (n2 << 4)) & SG62_M62);
+    int64_t mod3 = (int64_t)(((n2 >> 58) | (n3 << 6)) & SG62_M62);
+    int64_t mod4 = (int64_t)(n3 >> 56);
+
+    /* Load x[0..3] before writing scratch transition matrix into out[0..3] (aliasing-safe). */
+    uint64_t x0 = x[0];
+    uint64_t x1 = x[1];
+    uint64_t x2 = x[2];
+    uint64_t x3 = x[3];
+
+    int64_t g0 = (int64_t)(x0 & SG62_M62);
+    int64_t g1 = (int64_t)(((x0 >> 62) | (x1 << 2)) & SG62_M62);
+    int64_t g2 = (int64_t)(((x1 >> 60) | (x2 << 4)) & SG62_M62);
+    int64_t g3 = (int64_t)(((x2 >> 58) | (x3 << 6)) & SG62_M62);
+    int64_t g4 = (int64_t)(x3 >> 56);
+
+    int64_t f0 = mod0, f1 = mod1, f2 = mod2, f3 = mod3, f4 = mod4;
+    int64_t d0 = 0LL,  d1 = 0LL,  d2 = 0LL,  d3 = 0LL,  d4 = 0LL;
+    int64_t e0 = 1LL,  e1 = 0LL,  e2 = 0LL,  e3 = 0LL,  e4 = 0LL;
+    int64_t delta = 1LL;
+
+#define SG62_BATCH_FULL()                                                     \
+    do {                                                                      \
+        delta = mbcrypto_safegcd62_divsteps_ct(                               \
+            delta, (uint64_t)f0, (uint64_t)g0, out);                          \
+        int64_t u = (int64_t)out[0];                                          \
+        int64_t v = (int64_t)out[1];                                          \
+        int64_t q = (int64_t)out[2];                                          \
+        int64_t r = (int64_t)out[3];                                          \
+                                                                              \
+        /* Update (d, e) mod M keeping d, e in (-2M, M). */                   \
+        uint64_t sd_b = mbcrypto_ct_value_barrier_u64(((uint64_t)d4) >> 63);  \
+        uint64_t sd_m = mbcrypto_ct_value_barrier_u64(0ULL - sd_b);           \
+        uint64_t se_b = mbcrypto_ct_value_barrier_u64(((uint64_t)e4) >> 63);  \
+        uint64_t se_m = mbcrypto_ct_value_barrier_u64(0ULL - se_b);           \
+                                                                              \
+        int64_t md_init = (int64_t)((uint64_t)u & sd_m) +                     \
+                          (int64_t)((uint64_t)v & se_m);                      \
+        int64_t me_init = (int64_t)((uint64_t)q & sd_m) +                     \
+                          (int64_t)((uint64_t)r & se_m);                      \
+                                                                              \
+        uint64_t d_delta = ((((uint64_t)u * (uint64_t)d0 +                    \
+                              (uint64_t)v * (uint64_t)e0) * m_inv62) +        \
+                            (uint64_t)md_init) & SG62_M62;                    \
+        uint64_t e_delta = ((((uint64_t)q * (uint64_t)d0 +                    \
+                              (uint64_t)r * (uint64_t)e0) * m_inv62) +        \
+                            (uint64_t)me_init) & SG62_M62;                    \
+        int64_t md = md_init - (int64_t)d_delta;                              \
+        int64_t me = me_init - (int64_t)e_delta;                              \
+                                                                              \
+        sg62_i128_t cd = SG62_LIN3_STEP(SG62_ZERO128(), u, d0, v, e0, md, mod0); \
+        cd = SG62_SHR62(cd);                                                  \
+        cd = SG62_LIN3_STEP(cd, u, d1, v, e1, md, mod1);                      \
+        int64_t nd0 = SG62_LO62(cd); cd = SG62_SHR62(cd);                     \
+        cd = SG62_LIN3_STEP(cd, u, d2, v, e2, md, mod2);                      \
+        int64_t nd1 = SG62_LO62(cd); cd = SG62_SHR62(cd);                     \
+        cd = SG62_LIN3_STEP(cd, u, d3, v, e3, md, mod3);                      \
+        int64_t nd2 = SG62_LO62(cd); cd = SG62_SHR62(cd);                     \
+        cd = SG62_LIN3_STEP(cd, u, d4, v, e4, md, mod4);                      \
+        int64_t nd3 = SG62_LO62(cd); cd = SG62_SHR62(cd);                     \
+        int64_t nd4 = SG62_TO64(cd);                                          \
+                                                                              \
+        sg62_i128_t ce = SG62_LIN3_STEP(SG62_ZERO128(), q, d0, r, e0, me, mod0); \
+        ce = SG62_SHR62(ce);                                                  \
+        ce = SG62_LIN3_STEP(ce, q, d1, r, e1, me, mod1);                      \
+        int64_t ne0 = SG62_LO62(ce); ce = SG62_SHR62(ce);                     \
+        ce = SG62_LIN3_STEP(ce, q, d2, r, e2, me, mod2);                      \
+        int64_t ne1 = SG62_LO62(ce); ce = SG62_SHR62(ce);                     \
+        ce = SG62_LIN3_STEP(ce, q, d3, r, e3, me, mod3);                      \
+        int64_t ne2 = SG62_LO62(ce); ce = SG62_SHR62(ce);                     \
+        ce = SG62_LIN3_STEP(ce, q, d4, r, e4, me, mod4);                      \
+        int64_t ne3 = SG62_LO62(ce); ce = SG62_SHR62(ce);                     \
+        int64_t ne4 = SG62_TO64(ce);                                          \
+                                                                              \
+        d0 = nd0; d1 = nd1; d2 = nd2; d3 = nd3; d4 = nd4;                     \
+        e0 = ne0; e1 = ne1; e2 = ne2; e3 = ne3; e4 = ne4;                     \
+                                                                              \
+        /* Update (f, g) = ((u*f + v*g)/2^62, (q*f + r*g)/2^62). */           \
+        sg62_i128_t cf = SG62_LIN2_STEP(SG62_ZERO128(), u, f0, v, g0);        \
+        cf = SG62_SHR62(cf);                                                  \
+        cf = SG62_LIN2_STEP(cf, u, f1, v, g1);                                \
+        int64_t nf0 = SG62_LO62(cf); cf = SG62_SHR62(cf);                     \
+        cf = SG62_LIN2_STEP(cf, u, f2, v, g2);                                \
+        int64_t nf1 = SG62_LO62(cf); cf = SG62_SHR62(cf);                     \
+        cf = SG62_LIN2_STEP(cf, u, f3, v, g3);                                \
+        int64_t nf2 = SG62_LO62(cf); cf = SG62_SHR62(cf);                     \
+        cf = SG62_LIN2_STEP(cf, u, f4, v, g4);                                \
+        int64_t nf3 = SG62_LO62(cf); cf = SG62_SHR62(cf);                     \
+        int64_t nf4 = SG62_TO64(cf);                                          \
+                                                                              \
+        sg62_i128_t cg = SG62_LIN2_STEP(SG62_ZERO128(), q, f0, r, g0);        \
+        cg = SG62_SHR62(cg);                                                  \
+        cg = SG62_LIN2_STEP(cg, q, f1, r, g1);                                \
+        int64_t ng0 = SG62_LO62(cg); cg = SG62_SHR62(cg);                     \
+        cg = SG62_LIN2_STEP(cg, q, f2, r, g2);                                \
+        int64_t ng1 = SG62_LO62(cg); cg = SG62_SHR62(cg);                     \
+        cg = SG62_LIN2_STEP(cg, q, f3, r, g3);                                \
+        int64_t ng2 = SG62_LO62(cg); cg = SG62_SHR62(cg);                     \
+        cg = SG62_LIN2_STEP(cg, q, f4, r, g4);                                \
+        int64_t ng3 = SG62_LO62(cg); cg = SG62_SHR62(cg);                     \
+        int64_t ng4 = SG62_TO64(cg);                                          \
+                                                                              \
+        f0 = nf0; f1 = nf1; f2 = nf2; f3 = nf3; f4 = nf4;                     \
+        g0 = ng0; g1 = ng1; g2 = ng2; g3 = ng3; g4 = ng4;                     \
+    } while (0)
+
+    /* 11 full batches (682 divsteps) + 1 final batch (62 divsteps) = 744 >= 741 proven bound. */
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+    SG62_BATCH_FULL();
+
+    /* Final 12th batch: only d and f are needed (g is guaranteed 0 after 741 divsteps). */
+    {
+        delta = mbcrypto_safegcd62_divsteps_ct(
+            delta, (uint64_t)f0, (uint64_t)g0, out);
+        int64_t u = (int64_t)out[0];
+        int64_t v = (int64_t)out[1];
+
+        uint64_t sd_b = mbcrypto_ct_value_barrier_u64(((uint64_t)d4) >> 63);
+        uint64_t sd_m = mbcrypto_ct_value_barrier_u64(0ULL - sd_b);
+        uint64_t se_b = mbcrypto_ct_value_barrier_u64(((uint64_t)e4) >> 63);
+        uint64_t se_m = mbcrypto_ct_value_barrier_u64(0ULL - se_b);
+
+        int64_t md_init = (int64_t)((uint64_t)u & sd_m) +
+                          (int64_t)((uint64_t)v & se_m);
+        uint64_t d_delta = ((((uint64_t)u * (uint64_t)d0 +
+                              (uint64_t)v * (uint64_t)e0) * m_inv62) +
+                            (uint64_t)md_init) & SG62_M62;
+        int64_t md = md_init - (int64_t)d_delta;
+
+        sg62_i128_t cd = SG62_LIN3_STEP(SG62_ZERO128(), u, d0, v, e0, md, mod0);
+        cd = SG62_SHR62(cd);
+        cd = SG62_LIN3_STEP(cd, u, d1, v, e1, md, mod1);
+        int64_t nd0 = SG62_LO62(cd); cd = SG62_SHR62(cd);
+        cd = SG62_LIN3_STEP(cd, u, d2, v, e2, md, mod2);
+        int64_t nd1 = SG62_LO62(cd); cd = SG62_SHR62(cd);
+        cd = SG62_LIN3_STEP(cd, u, d3, v, e3, md, mod3);
+        int64_t nd2 = SG62_LO62(cd); cd = SG62_SHR62(cd);
+        cd = SG62_LIN3_STEP(cd, u, d4, v, e4, md, mod4);
+        int64_t nd3 = SG62_LO62(cd); cd = SG62_SHR62(cd);
+        int64_t nd4 = SG62_TO64(cd);
+
+        sg62_i128_t cf = SG62_LIN2_STEP(SG62_ZERO128(), u, f0, v, g0);
+        cf = SG62_SHR62(cf);
+        cf = SG62_LIN2_STEP(cf, u, f1, v, g1);
+        cf = SG62_SHR62(cf);
+        cf = SG62_LIN2_STEP(cf, u, f2, v, g2);
+        cf = SG62_SHR62(cf);
+        cf = SG62_LIN2_STEP(cf, u, f3, v, g3);
+        cf = SG62_SHR62(cf);
+        cf = SG62_LIN2_STEP(cf, u, f4, v, g4);
+        cf = SG62_SHR62(cf);
+        f4 = SG62_TO64(cf);
+
+        d0 = nd0; d1 = nd1; d2 = nd2; d3 = nd3; d4 = nd4;
+    }
+
+#undef SG62_BATCH_FULL
+#undef SG62_LIN2_STEP
+#undef SG62_LIN3_STEP
+#undef SG62_ZERO128
+#undef SG62_LO62
+#undef SG62_SHR62
+#undef SG62_TO64
+
+    /* Normalize d in (-2M, M) with sign of f in {-1, +1} into canonical [0, M):
+     *   1. If d < 0: d += M          => d in (-M, M)
+     *   2. If f < 0: d = -d          => d in (-M, M) with d * x == +1 mod M
+     *   3. If d < 0: d += M          => d in [0, M)
+     */
+    {
+        uint64_t m1 = mbcrypto_ct_value_barrier_u64(
+            0ULL - mbcrypto_ct_value_barrier_u64(((uint64_t)d4) >> 63));
+        uint64_t c = (uint64_t)d0 + ((uint64_t)mod0 & m1);
+        d0 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d1 + ((uint64_t)mod1 & m1);
+        d1 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d2 + ((uint64_t)mod2 & m1);
+        d2 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d3 + ((uint64_t)mod3 & m1);
+        d3 = (int64_t)(c & SG62_M62); c >>= 62;
+        d4 = d4 + (int64_t)c + (int64_t)((uint64_t)mod4 & m1);
+    }
+
+    {
+        uint64_t fm = mbcrypto_ct_value_barrier_u64(
+            0ULL - mbcrypto_ct_value_barrier_u64(((uint64_t)f4) >> 63));
+        uint64_t nfm = mbcrypto_ct_value_barrier_u64(~fm);
+
+        int64_t c = 0LL - d0;
+        int64_t ng0 = (int64_t)((uint64_t)c & SG62_M62);
+        c = -(int64_t)(((uint64_t)c) >> 63);
+        c -= d1;
+        int64_t ng1 = (int64_t)((uint64_t)c & SG62_M62);
+        c = -(int64_t)(((uint64_t)c) >> 63);
+        c -= d2;
+        int64_t ng2 = (int64_t)((uint64_t)c & SG62_M62);
+        c = -(int64_t)(((uint64_t)c) >> 63);
+        c -= d3;
+        int64_t ng3 = (int64_t)((uint64_t)c & SG62_M62);
+        c = -(int64_t)(((uint64_t)c) >> 63);
+        int64_t ng4 = c - d4;
+
+        d0 = (int64_t)(((uint64_t)d0 & nfm) | ((uint64_t)ng0 & fm));
+        d1 = (int64_t)(((uint64_t)d1 & nfm) | ((uint64_t)ng1 & fm));
+        d2 = (int64_t)(((uint64_t)d2 & nfm) | ((uint64_t)ng2 & fm));
+        d3 = (int64_t)(((uint64_t)d3 & nfm) | ((uint64_t)ng3 & fm));
+        d4 = (int64_t)(((uint64_t)d4 & nfm) | ((uint64_t)ng4 & fm));
+    }
+
+    {
+        uint64_t m2 = mbcrypto_ct_value_barrier_u64(
+            0ULL - mbcrypto_ct_value_barrier_u64(((uint64_t)d4) >> 63));
+        uint64_t c = (uint64_t)d0 + ((uint64_t)mod0 & m2);
+        d0 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d1 + ((uint64_t)mod1 & m2);
+        d1 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d2 + ((uint64_t)mod2 & m2);
+        d2 = (int64_t)(c & SG62_M62); c >>= 62;
+        c += (uint64_t)d3 + ((uint64_t)mod3 & m2);
+        d3 = (int64_t)(c & SG62_M62); c >>= 62;
+        d4 = d4 + (int64_t)c + (int64_t)((uint64_t)mod4 & m2);
+    }
+
+    /* Pack canonical 5x62 result [0, M) into 4x64 little-endian limbs. */
+    {
+        uint64_t l0 = (uint64_t)d0;
+        uint64_t l1 = (uint64_t)d1;
+        uint64_t l2 = (uint64_t)d2;
+        uint64_t l3 = (uint64_t)d3;
+        uint64_t l4 = (uint64_t)d4;
+        out[0] = l0 | (l1 << 62);
+        out[1] = (l1 >> 2) | (l2 << 60);
+        out[2] = (l2 >> 4) | (l3 << 58);
+        out[3] = (l3 >> 6) | (l4 << 56);
+    }
+
+    /* Compiler-barriered register scrub of scalar intermediates (zero loops/arrays). */
+    f0 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    f1 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    f2 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    f3 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    f4 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    g0 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    g1 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    g2 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    g3 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    g4 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    d0 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    d1 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    d2 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    d3 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    d4 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    e0 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    e1 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    e2 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    e3 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    e4 = (int64_t)mbcrypto_ct_value_barrier_u64(0ULL);
+    (void)delta;
+    (void)f0; (void)f1; (void)f2; (void)f3; (void)f4;
+    (void)g0; (void)g1; (void)g2; (void)g3; (void)g4;
+    (void)d0; (void)d1; (void)d2; (void)d3; (void)d4;
+    (void)e0; (void)e1; (void)e2; (void)e3; (void)e4;
+}
+
 static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
     uint32_t domain,
     uint32_t curve_id,
@@ -3029,9 +3772,8 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
         }
     }
 
-    /* Enter Montgomery domain: x_m = x * R mod n. */
+    /* Enter Montgomery domain: x_m = x * R mod n (keep ws->k unscaled for SafeGCD). */
     ct_mont_mul_u256(ws->d, ws->d, curve->r2_mod_n, curve);
-    ct_mont_mul_u256(ws->k, ws->k, curve->r2_mod_n, curve);
     ct_mont_mul_u256(ws->r_m, ws->r_m, curve->r2_mod_n, curve);
     ct_mont_mul_u256(ws->z_m, ws->z_m, curve->r2_mod_n, curve);
 
@@ -3039,25 +3781,12 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
     ct_mont_mul_u256(ws->acc, ws->r_m, ws->d, curve);
     ct_mod_add_u256(ws->acc, ws->acc, ws->z_m, curve->n);
 
-    /* Constant-time Fermat inversion: k_inv = k^(n - 2) * R mod n.
-     * Exponent n - 2 is a fixed public curve constant: ZERO secret-dependent branches! */
-    for (size_t i = 0U; i < 4U; ++i) {
-        ws->k_inv[i] = curve->r_mod_n[i];
-    }
-    for (int bit = 255; bit >= 0; --bit) {
-        ct_mont_mul_u256(ws->k_inv, ws->k_inv, ws->k_inv, curve);
-        uint64_t exp_bit = (curve->n_minus_2[(size_t)bit >> 6] >> ((unsigned int)bit & 63U)) & 1ULL;
-        if (exp_bit != 0ULL) {
-            ct_mont_mul_u256(ws->k_inv, ws->k_inv, ws->k, curve);
-        }
-    }
+    /* Constant-time 62-bit Bernstein-Yang SafeGCD inversion: k_inv = k^(-1) mod n
+     * (branchless, zero-division, compiler-barriered, scratch inside mlocked ws->k_inv). */
+    mbcrypto_ct_modinv_u256(ws->k_inv, ws->k, curve_id);
 
-    /* s = k^(-1) * (z + r * d) mod n, then exit Montgomery domain. */
-    ct_mont_mul_u256(ws->acc, ws->k_inv, ws->acc, curve);
-    {
-        const uint64_t mont_one[4] = { 1ULL, 0ULL, 0ULL, 0ULL };
-        ct_mont_mul_u256(ws->s_out, ws->acc, mont_one, curve);
-    }
+    /* s = MontMul((z + r * d) * R, k^(-1)) = k^(-1) * (z + r * d) mod n (exits Montgomery directly). */
+    ct_mont_mul_u256(ws->s_out, ws->acc, ws->k_inv, curve);
 
     if (ct_u256_is_nonzero(ws->s_out) == 0ULL) {
         ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);

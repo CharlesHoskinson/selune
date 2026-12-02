@@ -183,6 +183,12 @@ MBCRYPTO_LINKAGE int mbcrypto_ct_equal32(const uint8_t a[32], const uint8_t b[32
 MBCRYPTO_LINKAGE uint32_t mbcrypto_active_slots_count(void);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_key_arena_policy_flags(void);
 
+/* One-shot FIPS 180-4 SHA-256 with runtime-detected hardware acceleration
+ * (ARMv8 Crypto sha2 / x86_64 SHA-NI, falling back seamlessly to portable C11). */
+MBCRYPTO_LINKAGE void mbcrypto_sha256_bytes(
+    const uint8_t *msg, size_t len, uint8_t out32[32]);
+MBCRYPTO_LINKAGE int mbcrypto_sha256_hw_enabled(void);
+
 /* Scoped native secret arena (generation-tagged, explicit_bzero + guarded mmap + mlock):
  * Holds bounded ephemeral secret scalars / nonces (1..256 bytes) off the MoonBit GC heap
  * with deterministic compiler-barriered zeroization and volatile all-zero readback. */
@@ -269,12 +275,38 @@ MBCRYPTO_LINKAGE void mbcrypto_rfc6979_select_candidate_ct(
     uint32_t *accepted,
     uint64_t *found_mask);
 
+/* Constant-time 62-bit Bernstein-Yang SafeGCD modular inversion kernels.
+ * Non-inlined, externally visible for multi-compiler -O2 -S & LLVM-IR CT auditing
+ * (zero conditional branches, zero division instructions, compiler-barriered masks).
+ * Computes out = x^(-1) mod n for curve_id in {MBCRYPTO_CURVE_SECP256K1, MBCRYPTO_CURVE_P256}
+ * (returning 0 for x == 0). Safe when out aliases x. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE int64_t mbcrypto_safegcd62_divsteps_ct(
+    int64_t delta,
+    uint64_t f0,
+    uint64_t g0,
+    uint64_t out_uvqr[4]);
+
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE void mbcrypto_ct_modinv_u256(
+    uint64_t out[4],
+    const uint64_t x[4],
+    uint32_t curve_id);
+
 /* Constant-time C11 guarded arena ECDSA signing scalar primitives:
  * Compute s = k^(-1) * (z + r * d) mod n using constant-time 256-bit Montgomery
- * arithmetic and Fermat inversion (k^(n-2) mod n) strictly inside an mlocked,
- * guard-paged, MADV_DONTFORK|MADV_DONTDUMP workspace. Wipes every intermediate
- * scalar & stack scratch via explicit_bzero + volatile readback verification
- * before returning ONLY the public 32-byte big-endian scalar s. */
+ * arithmetic and 62-bit Bernstein-Yang SafeGCD inversion (mbcrypto_ct_modinv_u256)
+ * strictly inside an mlocked, guard-paged, MADV_DONTFORK|MADV_DONTDUMP workspace.
+ * Wipes every intermediate scalar & stack scratch via explicit_bzero + volatile
+ * readback verification before returning ONLY the public 32-byte big-endian scalar s. */
 MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
     uint32_t domain,
     uint32_t curve_id,

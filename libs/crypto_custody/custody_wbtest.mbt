@@ -1566,3 +1566,140 @@ test "A2: revoking key material unloads every live label holding that material a
   }
   assert_true(reimport_c_blocked)
 }
+
+///|
+/// R8 Portable Test: Incremental `Sha256StreamState` bit-for-bit parity with `sha256_digest32`
+/// across boundary block sizes and chunked splits, plus portable `B || W_1 || W_2` WAL frame
+/// encode/decode/HMAC/checksum verification across native, wasm, wasm-gc, and js targets.
+test "R8 portable: streaming SHA-256 parity and authenticated binary WAL tail round-trip & tamper rejection" {
+  // 1) Streaming SHA-256 parity across 0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 300, 1024 bytes
+  for n in [0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 300, 1024] {
+    let arr : FixedArray[Byte] = FixedArray::make(n, b'\x00')
+    for i = 0; i < n; i = i + 1 {
+      arr[i] = ((i * 37 + n * 13 + 7) & 0xFF).to_byte()
+    }
+    let msg = Bytes::from_array(arr)
+    let expected = sha256_digest32(msg)
+    let st_whole = Sha256StreamState::from_bytes(msg)
+    assert_eq(st_whole.finalize_digest(), expected)
+    // Chunked split (7-byte steps) + clone non-interference check
+    let st_chunk = Sha256StreamState::new()
+    let mut off = 0
+    while off < n {
+      let take = if n - off < 7 { n - off } else { 7 }
+      st_chunk.update_slice(msg, off, take)
+      let _ = st_chunk.finalize_digest()
+      off = off + take
+    }
+    assert_eq(st_chunk.finalize_digest(), expected)
+  }
+
+  // 2) Portable B || W_1 || W_2 authenticated WAL tail round-trip (including reconciliation)
+  let seed = wb_seed(b'\x88')
+  let wrong_seed = wb_seed(b'\x99')
+  let sink = MemoryJournalSink::new()
+  let j = CustodyJournal::new_with_seed(seed)
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("PORTABLE_WAL_KEY_MATERIAL_32BYTE"),
+  ).to_hex()
+  j.upsert_key_meta("p-k1", phys, 1L, false)
+  j.flush_to_sink(sink)
+  let base_bytes = j.export_framed_bytes()
+  let base_sha = Sha256StreamState::from_bytes(base_bytes)
+  let h0 = base_sha.finalize_digest()
+  let idig = sha256_digest32(@utf8.encode("p-wal-intent-1"))
+  let odig = sha256_digest32(@utf8.encode("p-wal-out-1"))
+  let nhex = sha256_digest32(@utf8.encode("p-wal-nonce-1")).to_hex()
+
+  let w1 = encode_wal_record_fast(
+    j.lineage_id_bytes,
+    j.wal_hmac_inner_base,
+    j.wal_hmac_outer_base,
+    j.sequence_u64() + 2UL,
+    j.revocation_count(),
+    h0,
+    [
+      WalOpRecordPending(
+        {
+          request_id: "p-req-1",
+          intent_digest: idig,
+          key_id: "p-k1",
+          key_epoch: 1L,
+        },
+        @crypto_types.Sign,
+        Some({ key_id: "p-k1", key_epoch: 1L, nonce_hex: nhex }),
+        phys,
+        1L,
+        "ecdsa-custody-signer",
+      ),
+    ],
+  )
+  let s1 = base_sha.clone()
+  s1.update_bytes(w1)
+  let h1 = s1.finalize_digest()
+
+  let w2 = encode_wal_record_fast(
+    j.lineage_id_bytes,
+    j.wal_hmac_inner_base,
+    j.wal_hmac_outer_base,
+    j.sequence_u64() + 3UL,
+    j.revocation_count(),
+    h1,
+    [
+      WalOpUpdateEntry(
+        "p-req-1",
+        @crypto_types.Resolved(odig),
+        true,
+        Some({
+          operator_id: "ops-portable",
+          fresh_recall_epoch: 2L,
+          reason: "verified-wal-reconcile",
+        }),
+      ),
+    ],
+  )
+  let s2 = s1.clone()
+  s2.update_bytes(w2)
+  let h2 = s2.finalize_digest()
+
+  let combined = concat_chunks([base_bytes, w1, w2])
+  assert_eq(sha256_digest32(combined), h2)
+  let meta = extract_snapshot_anchor_meta(combined).unwrap()
+  assert_eq(meta.anchor.high_water_seq, j.sequence_u64() + 3UL)
+  assert_eq(meta.anchor.last_snapshot_digest, h2)
+
+  let restored = CustodyJournal::import_framed_bytes(combined, seed)
+  assert_eq(restored.sequence_u64(), j.sequence_u64() + 3UL)
+  assert_eq(restored.entry_count(), 1)
+  assert_eq(restored.reserved_nonce_count(), 1)
+  let rec = restored.lookup_request("p-req-1").unwrap()
+  assert_eq(rec.outcome, @crypto_types.Resolved(odig))
+  assert_eq(
+    rec.reconciliation,
+    Some({
+      operator_id: "ops-portable",
+      fresh_recall_epoch: 2L,
+      reason: "verified-wal-reconcile",
+    }),
+  )
+
+  // Wrong seed MUST fail closed with InvalidProof
+  let mut wrong_seed_denied = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(combined, wrong_seed)
+  } catch {
+    err => wrong_seed_denied = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(wrong_seed_denied)
+
+  // Single-bit flip in WAL record MUST fail closed
+  let bad = bytes_to_fixed(combined)
+  bad[bad.length() - 10] = (bad[bad.length() - 10].to_int() ^ 0x01).to_byte()
+  let mut bitflip_denied = false
+  try {
+    let _ = CustodyJournal::import_framed_bytes(Bytes::from_array(bad), seed)
+  } catch {
+    err => bitflip_denied = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(bitflip_denied)
+}

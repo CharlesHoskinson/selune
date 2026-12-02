@@ -1041,3 +1041,564 @@ test "A9 native POSIX: failure-injecting sink covers writePending, fsyncFile, fs
   sink3.close()
   cleanup_test_custody_dir(dir)
 }
+
+///|
+fn wb_wal_nonce_hex(idx : Int) -> String {
+  sha256_digest32(@utf8.encode("r8-wal-nonce-" + idx.to_string())).to_hex()
+}
+
+///|
+fn wb_wal_digest(label : String, idx : Int) -> @crypto_types.Digest32 {
+  sha256_digest32(@utf8.encode(label + "-" + idx.to_string()))
+}
+
+///|
+/// R8-WAL-01: O(1) append-only binary WAL (`wal.v3`) durability, verified anchor cache,
+/// live snapshot decode parity, clean shutdown `.anchor` pinning, and automatic periodic
+/// compaction across `WAL_COMPACT_INTERVAL` (256 records).
+test "R8 native POSIX WAL: append durability, live decode parity, clean close anchor pin, and 256-record periodic compaction" {
+  let dir = "/tmp/selune-v030-custody-r8-wal-compact"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x81')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R8_WAL_COMPACTION_KEY_MATERIAL32"),
+  ).to_hex()
+  let pub_hex = "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta_with_binding(
+    "wal-k1",
+    phys,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pub_hex),
+    allow_prehashed=Some(true),
+  )
+  j1.flush_to_sink(sink1)
+  // Initial checkpoint creates journal.v3 + .anchor with no wal.v3 yet
+  assert_true(native_read_all_opt(dir + "/journal.v3") is Some(_))
+  assert_true(native_read_all_opt(dir + "/journal.v3.anchor") is Some(_))
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+
+  // Run 40 signing cycles (80 WAL flushes: record_pending + mark_resolved)
+  for i = 0; i < 40; i = i + 1 {
+    let rid = "wal-req-" + i.to_string()
+    let idig = wb_wal_digest("wal-intent", i)
+    let odig = wb_wal_digest("wal-out", i)
+    let nhex = wb_wal_nonce_hex(i)
+    j1.record_pending(
+      { request_id: rid, intent_digest: idig, key_id: "wal-k1", key_epoch: 1L },
+      @crypto_types.Sign,
+      Some({ key_id: "wal-k1", key_epoch: 1L, nonce_hex: nhex }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j1.flush_to_sink(sink1, key_id="wal-k1", request_id=rid)
+    let _ = j1.mark_resolved(rid, odig)
+    j1.flush_to_sink(sink1, key_id="wal-k1", request_id=rid)
+  }
+  // wal.v3 MUST be present and non-empty; live snapshot MUST decode with all 40 entries
+  let wal_raw_40 = native_read_all_opt(dir + "/wal.v3").unwrap()
+  assert_true(wal_raw_40.length() > 0)
+  let live_snap = sink1.latest_snapshot().unwrap()
+  let live_anchor = sink1.read_anchor().unwrap().unwrap()
+  assert_eq(live_anchor.high_water_seq, j1.sequence_u64())
+  assert_eq(live_anchor.last_snapshot_digest, sha256_digest32(live_snap))
+  assert_eq(live_anchor.last_snapshot_digest, sha256_digest32(j1.export_framed_bytes()))
+  let live_dec = CustodyJournal::import_framed_bytes(live_snap, seed)
+  assert_eq(live_dec.entry_count(), 40)
+  assert_eq(live_dec.sequence_u64(), j1.sequence_u64())
+
+  // Clean close pins `.anchor` to exact WAL tip
+  sink1.close()
+  let sink2 = FileJournalSink::open(dir)
+  let ext_after_close = sink2.read_external_anchor().unwrap().unwrap()
+  assert_eq(ext_after_close.seq_no, j1.sequence_u64())
+  assert_eq(ext_after_close.chain_head_sha256, live_anchor.last_snapshot_digest)
+
+  let j2 = CustodyJournal::restore_from_sink(sink2, seed)
+  assert_eq(j2.entry_count(), 40)
+  assert_eq(j2.sequence_u64(), j1.sequence_u64())
+  // Duplicate nonce reuse from WAL-recovered history MUST fail closed
+  let mut dup_denied = false
+  try {
+    j2.record_pending(
+      {
+        request_id: "wal-dup-0",
+        intent_digest: wb_wal_digest("wal-dup", 0),
+        key_id: "wal-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "wal-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(0) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+  } catch {
+    err => dup_denied = err.error_code() == @crypto_types.NonceAlreadyReserved
+  }
+  assert_true(dup_denied)
+
+  // Continue for 110 more signing cycles (220 flushes -> total 300 > 256 WAL_COMPACT_INTERVAL)
+  for i = 40; i < 150; i = i + 1 {
+    let rid = "wal-req-" + i.to_string()
+    let idig = wb_wal_digest("wal-intent", i)
+    let odig = wb_wal_digest("wal-out", i)
+    let nhex = wb_wal_nonce_hex(i)
+    j2.record_pending(
+      { request_id: rid, intent_digest: idig, key_id: "wal-k1", key_epoch: 1L },
+      @crypto_types.Sign,
+      Some({ key_id: "wal-k1", key_epoch: 1L, nonce_hex: nhex }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j2.flush_to_sink(sink2, key_id="wal-k1", request_id=rid)
+    let _ = j2.mark_resolved(rid, odig)
+    j2.flush_to_sink(sink2, key_id="wal-k1", request_id=rid)
+  }
+  // Compaction at record 256 rotated journal.v3 + .anchor forward (well above seq 1)
+  let ext_post_compact = sink2.read_external_anchor().unwrap().unwrap()
+  assert_true(ext_post_compact.seq_no > live_anchor.high_water_seq)
+  let expected_final_seq = j2.sequence_u64()
+  sink2.close()
+
+  // Cold reopen after periodic compaction recovers all 150 records + nonces bit-for-bit
+  let sink3 = FileJournalSink::open(dir)
+  let j3 = CustodyJournal::restore_from_sink(sink3, seed)
+  assert_eq(j3.entry_count(), 150)
+  assert_eq(j3.reserved_nonce_count(), 150)
+  assert_eq(j3.sequence_u64(), expected_final_seq)
+  let r149 = j3.lookup_request("wal-req-149").unwrap()
+  assert_eq(r149.outcome, @crypto_types.Resolved(wb_wal_digest("wal-out", 149)))
+  sink3.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// R8-WAL-02: Crash recovery on WAL (`Pending` promoted to `Unresolved`), crash before `.anchor`
+/// sync (healed after HMAC verification), and crash between compaction rename and `unlink(wal.v3)`.
+test "R8 native POSIX WAL: mid-sign crash recovery, unpinned-anchor heal, and superseded wal.v3 cleanup" {
+  let dir = "/tmp/selune-v030-custody-r8-wal-crash"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x82')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R8_WAL_CRASH_RECOVER_KEY_MAT_32B"),
+  ).to_hex()
+
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta("crash-k1", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  let base_journal_file = native_read_all_opt(dir + "/journal.v3").unwrap()
+  let base_anchor_file = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+
+  // Commit 2 resolved cycles to WAL
+  for i = 0; i < 2; i = i + 1 {
+    let rid = "cr-req-" + i.to_string()
+    j1.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("cr-int", i),
+        key_id: "crash-k1",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "crash-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(100 + i) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j1.flush_to_sink(sink1)
+    let _ = j1.mark_resolved(rid, wb_wal_digest("cr-out", i))
+    j1.flush_to_sink(sink1)
+  }
+  let wal_resolved_only = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let seq_after_resolved = j1.sequence_u64()
+
+  // Now commit a Pending reservation to WAL (simulate SIGKILL before mark_resolved!)
+  j1.record_pending(
+    {
+      request_id: "cr-req-inflight",
+      intent_digest: wb_wal_digest("cr-int", 99),
+      key_id: "crash-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "crash-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(199) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(sink1)
+  let wal_with_pending = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let seq_with_pending = j1.sequence_u64()
+  sink1.close()
+
+  // Case A: Simulate abrupt crash right after WAL Pending flush (anchor still at base_anchor_file)
+  native_atomic_write(dir + "/journal.v3", base_journal_file)
+  native_atomic_write(dir + "/journal.v3.anchor", base_anchor_file)
+  native_atomic_write(dir + "/wal.v3", wal_with_pending)
+  let sink_a = FileJournalSink::open(dir)
+  assert_eq(sink_a.read_anchor().unwrap().unwrap().high_water_seq, seq_with_pending)
+  assert_eq(sink_a.read_external_anchor().unwrap().unwrap().seq_no, 1UL)
+  let j_a = CustodyJournal::restore_from_sink(sink_a, seed)
+  assert_eq(j_a.unresolved_count(), 1)
+  let inflight_rec = j_a.lookup_request("cr-req-inflight").unwrap()
+  assert_eq(
+    inflight_rec.outcome,
+    @crypto_types.Unresolved("crash_recovered_pending"),
+  )
+  // Promoting pending flushed a full checkpoint -> wal.v3 unlinked & `.anchor` synced!
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_eq(sink_a.read_external_anchor().unwrap().unwrap().seq_no, j_a.sequence_u64())
+  sink_a.close()
+
+  // Case B: Simulate crash after WAL resolved flushes (zero pending, anchor still at base)
+  native_atomic_write(dir + "/journal.v3", base_journal_file)
+  native_atomic_write(dir + "/journal.v3.anchor", base_anchor_file)
+  native_atomic_write(dir + "/wal.v3", wal_resolved_only)
+  let sink_b = FileJournalSink::open(dir)
+  assert_eq(sink_b.read_external_anchor().unwrap().unwrap().seq_no, 1UL)
+  let j_b = CustodyJournal::restore_from_sink(sink_b, seed)
+  assert_eq(j_b.sequence_u64(), seq_after_resolved)
+  assert_eq(j_b.unresolved_count(), 0)
+  // Authenticated restore healed external `.anchor` forward to seq_after_resolved!
+  assert_eq(
+    sink_b.read_external_anchor().unwrap().unwrap().seq_no,
+    seq_after_resolved,
+  )
+
+  // Case C: Revoke key (triggers immediate full checkpoint + unlink of wal.v3), then
+  //         drop the superseded `wal_resolved_only` back on disk to simulate crash
+  //         between compaction rename and unlink(wal.v3).
+  j_b.revoke_physical_key(phys)
+  j_b.flush_to_sink(sink_b)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  let post_revoke_seq = j_b.sequence_u64()
+  sink_b.close()
+
+  native_atomic_write(dir + "/wal.v3", wal_resolved_only)
+  let sink_c = FileJournalSink::open(dir)
+  // Superseded WAL was cryptographically verified and unlinked on open!
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  let j_c = CustodyJournal::restore_from_sink(sink_c, seed)
+  assert_eq(j_c.sequence_u64(), post_revoke_seq)
+  assert_true(j_c.is_physical_key_revoked(phys))
+  sink_c.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// R8-WAL-03: Adversarial WAL tampering, truncation, deletion, live stat-cache invalidation,
+/// forged-HMAC rejection, orphan WAL rejection, and WAL fault-injection crash matrix.
+test "R8 native POSIX WAL: tamper, truncation, rollback, forged HMAC, live cache invalidation, and WAL crash faults" {
+  let dir = "/tmp/selune-v030-custody-r8-wal-tamper"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x83')
+  let wrong_seed = wb_seed(b'\xEE')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R8_WAL_TAMPER_TEST_KEY_MATERIAL3"),
+  ).to_hex()
+
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta("tamp-k1", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  let seq_base = j1.sequence_u64()
+
+  // Fault 1: pre-commit write failure on 1st WAL append -> sink NOT fenced, no empty wal.v3!
+  let saved_f1 = j1.clone_snapshot()
+  j1.record_pending(
+    {
+      request_id: "f1-req",
+      intent_digest: wb_wal_digest("f1", 1),
+      key_id: "tamp-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "tamp-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(301) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  ffi_custody_test_set_fail_pre_rename_write(1)
+  let mut f1_err = false
+  try {
+    j1.flush_to_sink(sink1)
+  } catch {
+    err => f1_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_pre_rename_write(0)
+  assert_true(f1_err)
+  assert_false(sink1.is_fenced())
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_base)
+  j1.restore_snapshot(saved_f1)
+
+  // Fault 2: file fsync failure on 1st WAL append -> ftruncate + unlink, sink NOT fenced!
+  let saved_f2 = j1.clone_snapshot()
+  j1.record_pending(
+    {
+      request_id: "f2-req",
+      intent_digest: wb_wal_digest("f2", 2),
+      key_id: "tamp-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "tamp-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(302) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  ffi_custody_test_set_fail_file_fsync(1)
+  let mut f2_err = false
+  try {
+    j1.flush_to_sink(sink1)
+  } catch {
+    err => f2_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_file_fsync(0)
+  assert_true(f2_err)
+  assert_false(sink1.is_fenced())
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_base)
+  j1.restore_snapshot(saved_f2)
+
+  // Normal WAL append succeeds cleanly!
+  j1.record_pending(
+    {
+      request_id: "ok-req-1",
+      intent_digest: wb_wal_digest("ok", 1),
+      key_id: "tamp-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "tamp-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(303) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(sink1)
+  let _ = j1.mark_resolved("ok-req-1", wb_wal_digest("ok-out", 1))
+  j1.flush_to_sink(sink1)
+  let good_wal = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let good_journal = native_read_all_opt(dir + "/journal.v3").unwrap()
+  let seq_after_ok = j1.sequence_u64()
+
+  // Live attack A: bit-flip in `wal.v3` while sink1 is LIVE -> stat cache invalidates & fails closed!
+  let flipped_arr : FixedArray[Byte] = bytes_to_fixed(good_wal)
+  flipped_arr[flipped_arr.length() - 1] = (flipped_arr[flipped_arr.length() - 1].to_int() ^ 0xFF).to_byte()
+  native_atomic_write(dir + "/wal.v3", Bytes::from_array(flipped_arr))
+  assert_true(sink1.read_anchor() is Err(_))
+
+  // Live attack B: delete `wal.v3` while sink1 is LIVE (`.anchor` still at seq_base) -> rejected!
+  remove_test_custody_file(dir + "/wal.v3")
+  let mut live_del_rejected = false
+  match sink1.read_anchor() {
+    Err(err) => live_del_rejected = err.error_code() == @crypto_types.StaleTicket
+    _ => ()
+  }
+  assert_true(live_del_rejected)
+
+  // Restore valid WAL, then test Fault 3: ambiguous post-sync failure on WAL -> sink FENCED!
+  native_atomic_write(dir + "/wal.v3", good_wal)
+  assert_eq(sink1.read_anchor().unwrap().unwrap().high_water_seq, seq_after_ok)
+  let saved_f3 = j1.clone_snapshot()
+  j1.record_pending(
+    {
+      request_id: "f3-req",
+      intent_digest: wb_wal_digest("f3", 3),
+      key_id: "tamp-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "tamp-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(304) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  ffi_custody_test_set_fail_post_rename_fsync(1)
+  let mut f3_err = false
+  try {
+    j1.flush_to_sink(sink1)
+  } catch {
+    err => f3_err = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  ffi_custody_test_set_fail_post_rename_fsync(0)
+  assert_true(f3_err)
+  assert_true(sink1.is_fenced())
+  // Stale write blocked while fenced
+  let mut fenced_blocked = false
+  try {
+    saved_f3.flush_to_sink(sink1)
+  } catch {
+    err =>
+      fenced_blocked = err.error_code() == @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(fenced_blocked)
+  sink1.close()
+
+  // Cold reopen recovers the fdatasync-committed WAL record (`f3-req` promoted to Unresolved)!
+  let sink2 = FileJournalSink::open(dir)
+  let j2 = CustodyJournal::restore_from_sink(sink2, seed)
+  assert_eq(j2.unresolved_count(), 1)
+  assert_true(j2.lookup_request("f3-req") is Some(_))
+  // Add one more WAL record and close cleanly so `.anchor` pins the WAL tip!
+  j2.record_pending(
+    {
+      request_id: "ok-req-2",
+      intent_digest: wb_wal_digest("ok", 2),
+      key_id: "tamp-k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "tamp-k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(305) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j2.flush_to_sink(sink2)
+  let pinned_wal = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let pinned_anchor = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+  sink2.close()
+  let pinned_anchor_after_close = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+  let _ = pinned_anchor
+
+  // Cold attack 1: delete `wal.v3` after clean close -> rollback detected against `.anchor`!
+  remove_test_custody_file(dir + "/wal.v3")
+  let mut post_close_del_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    err => post_close_del_rejected = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(post_close_del_rejected)
+
+  // Cold attack 2: 0-byte truncated `wal.v3` -> rejected fail-closed!
+  native_atomic_write(dir + "/wal.v3", b"")
+  let mut empty_wal_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    err => empty_wal_rejected = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(empty_wal_rejected)
+
+  // Cold attack 3: mid-record truncated `wal.v3` -> rejected fail-closed!
+  let half_wal = bytes_slice_copy(pinned_wal, 0, pinned_wal.length() / 2)
+  native_atomic_write(dir + "/wal.v3", half_wal)
+  let mut trunc_wal_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    err => trunc_wal_rejected = err.error_code() == @crypto_types.InvalidEncoding
+  }
+  assert_true(trunc_wal_rejected)
+
+  // Cold attack 4: trailing garbage appended to valid `wal.v3` -> rejected fail-closed!
+  native_atomic_write(
+    dir + "/wal.v3",
+    concat_chunks([pinned_wal, b"trailing-garbage"]),
+  )
+  let mut trail_wal_rejected = false
+  try {
+    let _ = FileJournalSink::open(dir)
+  } catch {
+    err => trail_wal_rejected = err.error_code() == @crypto_types.InvalidEncoding
+  }
+  assert_true(trail_wal_rejected)
+
+  // Cold attack 5: forged WAL record (valid SHA-256 & chain link, WRONG HMAC key!) ->
+  //                restore_from_sink MUST reject with `InvalidProof: wal_record_hmac_mismatch`!
+  let base_snap_j = CustodyJournal::import_framed_bytes(
+    parse_journal_file_v3_internal(good_journal, true).snapshot_bytes,
+    seed,
+  )
+  let base_snap_bytes = base_snap_j.export_framed_bytes()
+  let base_dig = sha256_digest32(base_snap_bytes)
+  let wrong_key = derive_standalone_journal_auth_key(wrong_seed)
+  let (w_in, w_out) = build_hmac_base_states(
+    wrong_key,
+    @utf8.encode("selune:custody:wal-mac:v3:"),
+  )
+  let forged_wal = encode_wal_record_fast(
+    digest32_from_hex(base_snap_j.lineage_id()).unwrap().to_bytes(),
+    w_in,
+    w_out,
+    base_snap_j.sequence_u64() + 1UL,
+    base_snap_j.revocation_count(),
+    base_dig,
+    [
+      WalOpRecordPending(
+        {
+          request_id: "forged-req",
+          intent_digest: wb_wal_digest("forged", 1),
+          key_id: "tamp-k1",
+          key_epoch: 1L,
+        },
+        @crypto_types.Sign,
+        None,
+        phys,
+        1L,
+        "ecdsa-custody-signer",
+      ),
+    ],
+  )
+  zeroize_fixed(wrong_key)
+  let forged_dir = "/tmp/selune-v030-custody-r8-wal-forged"
+  cleanup_test_custody_dir(forged_dir)
+  let fs0 = FileJournalSink::open(forged_dir)
+  assert_true(
+    DurableJournalSink::persist_snapshot(
+      fs0,
+      base_snap_bytes,
+      base_snap_j.sequence_u64(),
+    )
+      is Ok(_),
+  )
+  fs0.close()
+  native_atomic_write(forged_dir + "/wal.v3", forged_wal)
+  let fs1 = FileJournalSink::open(forged_dir)
+  let mut forged_hmac_rejected = false
+  try {
+    let _ = CustodyJournal::restore_from_sink(fs1, seed)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      forged_hmac_rejected = code == @crypto_types.InvalidProof &&
+        reason == "wal_record_hmac_mismatch"
+    _ => ()
+  }
+  assert_true(forged_hmac_rejected)
+  fs1.close()
+
+  // Cold attack 6: orphan `wal.v3` in empty directory -> fails closed!
+  let orphan_dir = "/tmp/selune-v030-custody-r8-wal-orphan"
+  cleanup_test_custody_dir(orphan_dir)
+  let os0 = FileJournalSink::open(orphan_dir)
+  os0.close()
+  native_atomic_write(orphan_dir + "/wal.v3", pinned_wal)
+  let mut orphan_rejected = false
+  try {
+    let _ = FileJournalSink::open(orphan_dir)
+  } catch {
+    err => orphan_rejected = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(orphan_rejected)
+
+  // Restore valid state in `dir` and confirm recovery still passes cleanly
+  native_atomic_write(dir + "/journal.v3.anchor", pinned_anchor_after_close)
+  native_atomic_write(dir + "/wal.v3", pinned_wal)
+  let sink_ok = FileJournalSink::open(dir)
+  let j_ok = CustodyJournal::restore_from_sink(sink_ok, seed)
+  assert_true(j_ok.lookup_request("ok-req-2") is Some(_))
+  sink_ok.close()
+
+  cleanup_test_custody_dir(orphan_dir)
+  cleanup_test_custody_dir(forged_dir)
+  cleanup_test_custody_dir(dir)
+}

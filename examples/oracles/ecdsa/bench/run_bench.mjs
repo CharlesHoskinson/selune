@@ -142,8 +142,32 @@ function first4LeInt32(buf) {
   return buf.readInt32LE(0);
 }
 
-function benchOp(warmup, initIters, fn) {
+function benchOp(warmup, initIters, fn, { steadyTierUp = false } = {}) {
   let acc = fn(warmup) | 0;
+  if (steadyTierUp) {
+    // Allow V8 Liftoff -> Turboshaft/TurboFan tier-up and GC steady-state before calibration
+    // so calibration never locks iters_per_batch onto unoptimized Liftoff latency.
+    const warmStart = process.hrtime.bigint();
+    let prevUs = Infinity;
+    let stableCount = 0;
+    while (true) {
+      const t0 = process.hrtime.bigint();
+      acc = (acc ^ fn(warmup)) | 0;
+      const dt = process.hrtime.bigint() - t0;
+      const us = Number(dt) / 1000.0 / warmup;
+      const elapsedMs = Number(process.hrtime.bigint() - warmStart) / 1e6;
+      if (elapsedMs >= 150) {
+        if (Math.abs(us - prevUs) / Math.max(prevUs, 1e-9) < 0.08) {
+          stableCount++;
+          if (stableCount >= 2) break;
+        } else {
+          stableCount = 0;
+        }
+      }
+      if (elapsedMs >= 600) break;
+      prevUs = us;
+    }
+  }
   let iters = initIters;
   for (let c = 0; c < 10; c++) {
     const t0 = process.hrtime.bigint();
@@ -178,9 +202,17 @@ function benchOp(warmup, initIters, fn) {
   };
 }
 
-function benchCorpus(vectors, fn) {
+function benchCorpus(vectors, fn, { steadyTierUp = false } = {}) {
   const strict_matched = fn(1);
   let acc = strict_matched | 0;
+  if (steadyTierUp) {
+    const warmStart = process.hrtime.bigint();
+    for (let w = 0; w < 6; w++) {
+      acc = (acc ^ fn(1)) | 0;
+      const elapsedMs = Number(process.hrtime.bigint() - warmStart) / 1e6;
+      if (elapsedMs >= 150 && w >= 1) break;
+    }
+  }
   let reps = 1;
   for (let c = 0; c < 6; c++) {
     const t0 = process.hrtime.bigint();
@@ -383,24 +415,27 @@ async function main() {
     if (info.exp.bench_sign_supported(info.tag) !== 0) {
       throw new Error(`${name} MUST report sign_supported=0 (custody policy)`);
     }
+    const tierOpts = { steadyTierUp: true };
     mbtTargetResults[name] = {
       runtime: info.runtime,
       self_check_checksum: chk,
       ops: {
-        sha256_32b: benchOp(200, 1000, (n) => info.exp.bench_sha256_32b(n)),
-        sha256_1kib: benchOp(200, 500, (n) => info.exp.bench_sha256_1kib(n)),
-        hmac_sha256_32b: benchOp(200, 500, (n) => info.exp.bench_hmac_sha256_32b(n)),
-        secp256k1_verify: benchOp(20, 10, (n) => info.exp.bench_secp256k1_verify(n)),
-        p256_verify: benchOp(20, 10, (n) => info.exp.bench_p256_verify(n)),
+        sha256_32b: benchOp(200, 1000, (n) => info.exp.bench_sha256_32b(n), tierOpts),
+        sha256_1kib: benchOp(200, 500, (n) => info.exp.bench_sha256_1kib(n), tierOpts),
+        hmac_sha256_32b: benchOp(200, 500, (n) => info.exp.bench_hmac_sha256_32b(n), tierOpts),
+        secp256k1_verify: benchOp(20, 10, (n) => info.exp.bench_secp256k1_verify(n), tierOpts),
+        p256_verify: benchOp(20, 10, (n) => info.exp.bench_p256_verify(n), tierOpts),
         secp256k1_sign_ct: { status: "unsupported_custody_policy" },
         p256_sign_ct: { status: "unsupported_custody_policy" },
-        rfc6979_a25_p256_verify: benchOp(20, 10, (n) => info.exp.bench_rfc6979_a25_p256_verify(n)),
+        secp256k1_sign_ct_custody_durable: { status: "unsupported_custody_policy" },
+        p256_sign_ct_custody_durable: { status: "unsupported_custody_policy" },
+        rfc6979_a25_p256_verify: benchOp(20, 10, (n) => info.exp.bench_rfc6979_a25_p256_verify(n), tierOpts),
       },
       corpora: {
-        wycheproof_k1_valid: benchCorpus(162, (r) => info.exp.bench_wycheproof_k1_valid(r)),
-        wycheproof_k1_all: benchCorpus(464, (r) => info.exp.bench_wycheproof_k1_all(r)),
-        wycheproof_p256_valid: benchCorpus(174, (r) => info.exp.bench_wycheproof_p256_valid(r)),
-        wycheproof_p256_all: benchCorpus(484, (r) => info.exp.bench_wycheproof_p256_all(r)),
+        wycheproof_k1_valid: benchCorpus(162, (r) => info.exp.bench_wycheproof_k1_valid(r), tierOpts),
+        wycheproof_k1_all: benchCorpus(464, (r) => info.exp.bench_wycheproof_k1_all(r), tierOpts),
+        wycheproof_p256_valid: benchCorpus(174, (r) => info.exp.bench_wycheproof_p256_valid(r), tierOpts),
+        wycheproof_p256_all: benchCorpus(484, (r) => info.exp.bench_wycheproof_p256_all(r), tierOpts),
       },
     };
   }
@@ -617,19 +652,27 @@ async function main() {
     "p256_verify",
     "secp256k1_sign_ct",
     "p256_sign_ct",
+    "secp256k1_sign_ct_custody_durable",
+    "p256_sign_ct_custody_durable",
     "rfc6979_a25_p256_verify",
   ];
   for (const op of OP_NAMES) {
-    const sfMed = engines.silverfire_native.ops[op]?.median_us;
-    const osslMed = engines.openssl.ops[op]?.median_us;
+    const sfMed = engines.silverfire_native.ops[op]?.median_us ?? null;
+    const osslMed = engines.openssl.ops[op]?.status === "ok"
+      ? engines.openssl.ops[op].median_us
+      : null;
     const secpMed = hasLibsecp256k1 && engines.libsecp256k1.ops[op]?.status === "ok"
       ? engines.libsecp256k1.ops[op].median_us
       : null;
     for (const eng of Object.values(engines)) {
       const entry = eng.ops[op];
       if (entry && entry.status === "ok") {
-        entry.ratio_vs_silverfire_native = Number((entry.median_us / sfMed).toFixed(3));
-        entry.ratio_vs_openssl = Number((entry.median_us / osslMed).toFixed(3));
+        if (sfMed !== null) {
+          entry.ratio_vs_silverfire_native = Number((entry.median_us / sfMed).toFixed(3));
+        }
+        if (osslMed !== null) {
+          entry.ratio_vs_openssl = Number((entry.median_us / osslMed).toFixed(3));
+        }
         if (secpMed !== null) {
           entry.ratio_vs_libsecp256k1 = Number((entry.median_us / secpMed).toFixed(3));
         }
@@ -936,11 +979,11 @@ async function main() {
       },
     },
     honest_notes: [
-      "Silverfire is 100% portable constant-time pure MoonBit with zero ARM64/x86_64 assembly, zero NEON/SVE SIMD, and zero hardware SHA-2 instructions.",
+      "Silverfire wasm-gc, wasm, and js are 100% pure MoonBit with zero C/ASM; Silverfire native uses runtime-detected hardware SHA-256 (ARMv8 Crypto sha2 / x86_64 SHA-NI with automatic portable C11 fallback) and constant-time 62-bit Bernstein-Yang SafeGCD scalar inversion inside the mlocked C11 guarded vault arena while keeping bit-identical 4-target parity.",
       "OpenSSL 3.6.5, Nettle 4.0, libgcrypt 1.12.4, and Node.js node:crypto (OpenSSL backend) use hand-tuned platform crypto assembly (e.g. sha256-armv8, ecp_nistz256-armv8 on ARM64; AVX2/SHA-NI/x86_64 ASM on x86_64); Bitcoin Core libsecp256k1 uses 86 KiB precomputed comb tables, GLV endomorphism + wNAF verification (window=15), C + __int128 5x52-bit field math on ARM64 (and x86_64 ASM on x86_64), and context blinding via secp256k1_context_randomize.",
       "Silverfire verify_secp256k1_bitcoin_der and verify_p256_der decompress the 33-byte SEC 1 compressed public key and strictly validate DER on every call, whereas Bitcoin Core libsecp256k1, OpenSSL, libgcrypt, Nettle, and node:crypto steady-state harnesses reuse pre-parsed public key handles (with libsecp256k1 and OpenSSL parsing DER signatures on every call).",
-      "Silverfire native secp256k1_sign_ct and p256_sign_ct measure full custody-confined EcdsaCustodySigner::sign_prehashed, which includes RFC 6979 CT signing PLUS mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and durable 6-tuple custody journal recording; Bitcoin Core libsecp256k1, OpenSSL, libgcrypt, Nettle, and node:crypto sign without mandatory post-sign self_verify or custody journal.",
-      "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js.",
+      "Silverfire native splits signing into two explicit measurements: secp256k1_sign_ct / p256_sign_ct measure the raw guarded C11 vault CT signing kernel (mlocked RFC 6979 DRBG + CT [k]G + SafeGCD62 scalar sign + strict DER, apples-to-apples vs libsecp256k1 and OpenSSL), while secp256k1_sign_ct_custody_durable / p256_sign_ct_custody_durable measure full custody-confined EcdsaCustodySigner::sign_prehashed including mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and 2-phase durable FileJournalSink persistence.",
+      "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js (timed after steady-state V8 Liftoff -> Turboshaft/TurboFan tier-up warmup).",
       "Bitcoin Core libsecp256k1 is specialized for secp256k1 only (no P-256 or standalone SHA-256/HMAC APIs). Nettle/Hogweed 4.0 does not ship secp256k1 upstream and takes a PRNG callback for P-256 signing (benchmarked with a deterministic SHA-256 counter PRNG); Node.js node:crypto uses OpenSSL randomized ECDSA signing and hashes the message via crypto.verify/sign('sha256', ...).",
       "On the full Wycheproof v1 valid+invalid DER suites, OpenSSL 3.6.5 and Node.js node:crypto leniently accept high-S / BER-malleable signatures in ecdsa_secp256k1_sha256_bitcoin_test.json (strict_matched < 464), whereas both Silverfire (all 4 targets) and Bitcoin Core libsecp256k1 enforce strict BIP-66 DER + low-S and achieve 464/464 on secp256k1_bitcoin (and Silverfire achieves 484/484 on secp256r1).",
     ],

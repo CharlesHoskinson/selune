@@ -284,7 +284,408 @@ fn mint_prehashed_caps(
 }
 
 ///|
-fn bench_sign_k1() -> String {
+/// Raw guarded C11 vault CT signing kernel for secp256k1 (apples-to-apples vs
+/// libsecp256k1 and OpenSSL: RFC 6979 DRBG in mlocked C11 vault -> CT `[k]G` +
+/// `to_affine_ct` -> C11 SafeGCD62 `s = k^-1 (z + r*d) mod n` + low-S + strict
+/// BIP-66 DER, without durable disk journal I/O or post-sign self-verify).
+fn sign_k1_vault_kernel_once(
+  d_buf : @ffi.ScopedSecretBuffer,
+  order_be32 : Bytes,
+  digest_bytes : Bytes,
+  k_limbs : FixedArray[UInt64],
+) -> (Bytes, Bytes, Bytes) {
+  let k_buf = try {
+    d_buf.derive_rfc6979_k_strict(digest_bytes, order_be32)
+  } catch {
+    _ => abort("secp256k1_sign_ct kernel: derive_rfc6979_k_strict failed")
+  }
+  try {
+    k_buf.read_u64_le4(k_limbs)
+  } catch {
+    _ => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("secp256k1_sign_ct kernel: read_u64_le4 failed")
+    }
+  }
+  let k_u = @core.U256::from_limbs(
+    k_limbs[0],
+    k_limbs[1],
+    k_limbs[2],
+    k_limbs[3],
+  )
+  @ffi.wipe_u64_array(k_limbs)
+  let k_nz = match @field.NonZeroScalarSecp256k1::from_u256_checked(k_u) {
+    Ok(v) => v
+    Err(_) => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("secp256k1_sign_ct kernel: zero k")
+    }
+  }
+  let big_r = @curve.scalar_mul_base_ct_secp256k1(
+    @field.SecretScalarSecp256k1::from_nonzero(k_nz),
+  )
+  let r_aff_opt = big_r.to_affine_ct()
+  let r_pt = r_aff_opt.unwrap_or(@curve.generator_secp256k1())
+  let r_fn = @field.FnSecp256k1::ct_select(
+    r_aff_opt.is_some_choice(),
+    @field.fp_to_fn_secp256k1(r_pt.x()),
+    @field.FnSecp256k1::zero(),
+  )
+  let r_nz = match r_fn.to_nonzero() {
+    Some(v) => v
+    None => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("secp256k1_sign_ct kernel: zero r")
+    }
+  }
+  let r_be = r_nz.to_be_bytes()
+  let s_res = try {
+    d_buf.ecdsa_sign_s_secp256k1(k_buf, r_be, digest_bytes, normalize_low_s=true)
+  } catch {
+    _ => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("secp256k1_sign_ct kernel: ecdsa_sign_s_secp256k1 failed")
+    }
+  }
+  try {
+    k_buf.wipe_free()
+  } catch {
+    _ => abort("secp256k1_sign_ct kernel: k wipe_free failed")
+  }
+  let der = try {
+    @codec.encode_ecdsa_der({ r: r_be, s: s_res.s_bytes })
+  } catch {
+    _ => abort("secp256k1_sign_ct kernel: encode_ecdsa_der failed")
+  }
+  (r_be, s_res.s_bytes, der)
+}
+
+///|
+fn bench_sign_k1_kernel() -> String {
+  let secret = @bench.k1_priv_bytes
+  let digests = make_sign_digests(@bench.k1_digest, 600)
+  let digest_bytes : Array[Bytes] = []
+  for d in digests {
+    digest_bytes.push(d.to_bytes())
+  }
+  let order_be32 = @field.secp256k1_n().to_be_bytes()
+  let d_buf = try {
+    @ffi.ScopedSecretBuffer::from_bytes_strict(secret)
+  } catch {
+    _ => abort("secp256k1_sign_ct kernel: failed to open strict guarded secret")
+  }
+  let k_limbs = FixedArray::make(4, 0UL)
+
+  let (r0, s0, der0) = sign_k1_vault_kernel_once(
+    d_buf,
+    order_be32,
+    digest_bytes[0],
+    k_limbs,
+  )
+  if @codec.bytes_to_hex(r0) != @bench.k1_expected_r_hex ||
+    @codec.bytes_to_hex(s0) != @bench.k1_expected_s_low_hex ||
+    der0 != @bench.k1_der_sig {
+    try {
+      d_buf.wipe_free()
+    } catch {
+      _ => ()
+    }
+    abort("secp256k1_sign_ct kernel frozen vector mismatch")
+  }
+
+  let mut acc = 0
+  for i = 0; i < 20; i = i + 1 {
+    let (r, s, der) = sign_k1_vault_kernel_once(
+      d_buf,
+      order_be32,
+      digest_bytes[i % digest_bytes.length()],
+      k_limbs,
+    )
+    acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+  }
+
+  let mut iters = 30
+  for _c = 0; _c < 10; _c = _c + 1 {
+    let t0 = now_ns()
+    for i = 0; i < iters; i = i + 1 {
+      let (r, s, der) = sign_k1_vault_kernel_once(
+        d_buf,
+        order_be32,
+        digest_bytes[i % digest_bytes.length()],
+        k_limbs,
+      )
+      acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+    }
+    let dt = now_ns() - t0
+    if dt >= TARGET_BATCH_NS || iters >= 2000 {
+      break
+    }
+    let scale = if dt <= 0L {
+      4
+    } else {
+      let sc = (TARGET_BATCH_NS / dt).to_int() + 1
+      if sc < 2 { 2 } else if sc > 8 { 8 } else { sc }
+    }
+    let next = iters * scale
+    iters = if next > 2000 { 2000 } else { next }
+  }
+
+  let samples_us : Array[Double] = []
+  for _b = 0; _b < NUM_BATCHES; _b = _b + 1 {
+    let t0 = now_ns()
+    for i = 0; i < iters; i = i + 1 {
+      let (r, s, der) = sign_k1_vault_kernel_once(
+        d_buf,
+        order_be32,
+        digest_bytes[i % digest_bytes.length()],
+        k_limbs,
+      )
+      acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+    }
+    let dt_ns = now_ns() - t0
+    samples_us.push(dt_ns.to_double() / 1000.0 / iters.to_double())
+  }
+  try {
+    d_buf.wipe_free()
+  } catch {
+    _ => abort("secp256k1_sign_ct kernel: d wipe_free failed")
+  }
+  sort_doubles(samples_us)
+  let median_us = samples_us[NUM_BATCHES / 2]
+  let p95_us = samples_us[23]
+  let ops_per_sec = 1000000.0 / median_us
+  "    \"secp256k1_sign_ct\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": false, \"guarded_c11_vault\": true, \"batches\": " +
+  NUM_BATCHES.to_string() +
+  ", \"iters_per_batch\": " +
+  iters.to_string() +
+  ", \"median_us\": " +
+  median_us.to_string() +
+  ", \"p95_us\": " +
+  p95_us.to_string() +
+  ", \"ops_per_sec\": " +
+  ops_per_sec.to_string() +
+  ", \"checksum\": " +
+  acc.to_string() +
+  "}"
+}
+
+///|
+/// Raw guarded C11 vault CT signing kernel for P-256 (apples-to-apples vs OpenSSL).
+fn sign_p256_vault_kernel_once(
+  d_buf : @ffi.ScopedSecretBuffer,
+  order_be32 : Bytes,
+  digest_bytes : Bytes,
+  k_limbs : FixedArray[UInt64],
+) -> (Bytes, Bytes, Bytes) {
+  let k_buf = try {
+    d_buf.derive_rfc6979_k_strict(digest_bytes, order_be32)
+  } catch {
+    _ => abort("p256_sign_ct kernel: derive_rfc6979_k_strict failed")
+  }
+  try {
+    k_buf.read_u64_le4(k_limbs)
+  } catch {
+    _ => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("p256_sign_ct kernel: read_u64_le4 failed")
+    }
+  }
+  let k_u = @core.U256::from_limbs(
+    k_limbs[0],
+    k_limbs[1],
+    k_limbs[2],
+    k_limbs[3],
+  )
+  @ffi.wipe_u64_array(k_limbs)
+  let k_nz = match @field.NonZeroScalarP256::from_u256_checked(k_u) {
+    Ok(v) => v
+    Err(_) => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("p256_sign_ct kernel: zero k")
+    }
+  }
+  let big_r = @curve.scalar_mul_base_ct_p256(
+    @field.SecretScalarP256::from_nonzero(k_nz),
+  )
+  let r_aff_opt = big_r.to_affine_ct()
+  let r_pt = r_aff_opt.unwrap_or(@curve.generator_p256())
+  let r_fn = @field.FnP256::ct_select(
+    r_aff_opt.is_some_choice(),
+    @field.fp_to_fn_p256(r_pt.x()),
+    @field.FnP256::zero(),
+  )
+  let r_nz = match r_fn.to_nonzero() {
+    Some(v) => v
+    None => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("p256_sign_ct kernel: zero r")
+    }
+  }
+  let r_be = r_nz.to_be_bytes()
+  let s_res = try {
+    d_buf.ecdsa_sign_s_p256(k_buf, r_be, digest_bytes, normalize_low_s=false)
+  } catch {
+    _ => {
+      try {
+        k_buf.wipe_free()
+      } catch {
+        _ => ()
+      }
+      abort("p256_sign_ct kernel: ecdsa_sign_s_p256 failed")
+    }
+  }
+  try {
+    k_buf.wipe_free()
+  } catch {
+    _ => abort("p256_sign_ct kernel: k wipe_free failed")
+  }
+  let der = try {
+    @codec.encode_ecdsa_der({ r: r_be, s: s_res.s_bytes })
+  } catch {
+    _ => abort("p256_sign_ct kernel: encode_ecdsa_der failed")
+  }
+  (r_be, s_res.s_bytes, der)
+}
+
+///|
+fn bench_sign_p256_kernel() -> String {
+  let secret = @bench.p256_priv_bytes
+  let digests = make_sign_digests(@bench.p256_digest, 600)
+  let digest_bytes : Array[Bytes] = []
+  for d in digests {
+    digest_bytes.push(d.to_bytes())
+  }
+  let order_be32 = @field.p256_n().to_be_bytes()
+  let d_buf = try {
+    @ffi.ScopedSecretBuffer::from_bytes_strict(secret)
+  } catch {
+    _ => abort("p256_sign_ct kernel: failed to open strict guarded secret")
+  }
+  let k_limbs = FixedArray::make(4, 0UL)
+
+  let (r0, s0, der0) = sign_p256_vault_kernel_once(
+    d_buf,
+    order_be32,
+    digest_bytes[0],
+    k_limbs,
+  )
+  if @codec.bytes_to_hex(r0) != @bench.p256_expected_r_hex ||
+    @codec.bytes_to_hex(s0) != @bench.p256_expected_s_low_hex ||
+    der0 != @bench.p256_der_sig {
+    try {
+      d_buf.wipe_free()
+    } catch {
+      _ => ()
+    }
+    abort("p256_sign_ct kernel frozen vector mismatch")
+  }
+
+  let mut acc = 0
+  for i = 0; i < 20; i = i + 1 {
+    let (r, s, der) = sign_p256_vault_kernel_once(
+      d_buf,
+      order_be32,
+      digest_bytes[i % digest_bytes.length()],
+      k_limbs,
+    )
+    acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+  }
+
+  let mut iters = 30
+  for _c = 0; _c < 10; _c = _c + 1 {
+    let t0 = now_ns()
+    for i = 0; i < iters; i = i + 1 {
+      let (r, s, der) = sign_p256_vault_kernel_once(
+        d_buf,
+        order_be32,
+        digest_bytes[i % digest_bytes.length()],
+        k_limbs,
+      )
+      acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+    }
+    let dt = now_ns() - t0
+    if dt >= TARGET_BATCH_NS || iters >= 2000 {
+      break
+    }
+    let scale = if dt <= 0L {
+      4
+    } else {
+      let sc = (TARGET_BATCH_NS / dt).to_int() + 1
+      if sc < 2 { 2 } else if sc > 8 { 8 } else { sc }
+    }
+    let next = iters * scale
+    iters = if next > 2000 { 2000 } else { next }
+  }
+
+  let samples_us : Array[Double] = []
+  for _b = 0; _b < NUM_BATCHES; _b = _b + 1 {
+    let t0 = now_ns()
+    for i = 0; i < iters; i = i + 1 {
+      let (r, s, der) = sign_p256_vault_kernel_once(
+        d_buf,
+        order_be32,
+        digest_bytes[i % digest_bytes.length()],
+        k_limbs,
+      )
+      acc = acc ^ r[0].to_int() ^ s[0].to_int() ^ der.length()
+    }
+    let dt_ns = now_ns() - t0
+    samples_us.push(dt_ns.to_double() / 1000.0 / iters.to_double())
+  }
+  try {
+    d_buf.wipe_free()
+  } catch {
+    _ => abort("p256_sign_ct kernel: d wipe_free failed")
+  }
+  sort_doubles(samples_us)
+  let median_us = samples_us[NUM_BATCHES / 2]
+  let p95_us = samples_us[23]
+  let ops_per_sec = 1000000.0 / median_us
+  "    \"p256_sign_ct\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": false, \"guarded_c11_vault\": true, \"batches\": " +
+  NUM_BATCHES.to_string() +
+  ", \"iters_per_batch\": " +
+  iters.to_string() +
+  ", \"median_us\": " +
+  median_us.to_string() +
+  ", \"p95_us\": " +
+  p95_us.to_string() +
+  ", \"ops_per_sec\": " +
+  ops_per_sec.to_string() +
+  ", \"checksum\": " +
+  acc.to_string() +
+  "}"
+}
+
+///|
+fn bench_sign_k1_custody_durable() -> String {
   let secret = @bench.k1_priv_bytes
   let digests = make_sign_digests(@bench.k1_digest, 600)
 
@@ -398,7 +799,7 @@ fn bench_sign_k1() -> String {
   let median_us = samples_us[NUM_BATCHES / 2]
   let p95_us = samples_us[23]
   let ops_per_sec = 1000000.0 / median_us
-  "    \"secp256k1_sign_ct\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": true, \"batches\": " +
+  "    \"secp256k1_sign_ct_custody_durable\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": true, \"batches\": " +
   NUM_BATCHES.to_string() +
   ", \"iters_per_batch\": " +
   iters.to_string() +
@@ -414,7 +815,7 @@ fn bench_sign_k1() -> String {
 }
 
 ///|
-fn bench_sign_p256() -> String {
+fn bench_sign_p256_custody_durable() -> String {
   let secret = @bench.p256_priv_bytes
   let digests = make_sign_digests(@bench.p256_digest, 600)
 
@@ -523,7 +924,7 @@ fn bench_sign_p256() -> String {
   let median_us = samples_us[NUM_BATCHES / 2]
   let p95_us = samples_us[23]
   let ops_per_sec = 1000000.0 / median_us
-  "    \"p256_sign_ct\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": true, \"batches\": " +
+  "    \"p256_sign_ct_custody_durable\": {\"status\": \"ok\", \"includes_self_verify_and_journal\": true, \"batches\": " +
   NUM_BATCHES.to_string() +
   ", \"iters_per_batch\": " +
   iters.to_string() +
@@ -644,8 +1045,10 @@ fn main {
     @bench.run_secp256k1_verify,
   )
   let j5 = bench_op_json("p256_verify", 20, 40, @bench.run_p256_verify)
-  let j6 = bench_sign_k1()
-  let j7 = bench_sign_p256()
+  let j6 = bench_sign_k1_kernel()
+  let j7 = bench_sign_p256_kernel()
+  let j6_dur = bench_sign_k1_custody_durable()
+  let j7_dur = bench_sign_p256_custody_durable()
   let j_a25 = bench_op_json(
     "rfc6979_a25_p256_verify",
     20,
@@ -689,6 +1092,8 @@ fn main {
   println(j5 + ",")
   println(j6 + ",")
   println(j7 + ",")
+  println(j6_dur + ",")
+  println(j7_dur + ",")
   println(j_a25)
   println("  },")
   println("  \"corpora\": {")

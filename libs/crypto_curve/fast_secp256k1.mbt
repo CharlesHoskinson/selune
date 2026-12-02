@@ -1,10 +1,10 @@
 ///|
 /// High-speed zero-allocation flat `Fe9` (`9×29-bit`) elliptic curve engine for `secp256k1`:
-/// - Public verification: Jacobian `dbl-2009-l` (`2M+5S`) + `madd-2007-bl` (`7M+4S`),
+/// - Public verification: Jacobian `dbl-2009-l` (`2M+5S`) + `madd-2004-hmv` (`8M+3S`),
 ///   GLV endomorphism (`lambda`, `beta`) splitting 256-bit scalars into 128-bit halves,
-///   precomputed `w=6` affine tables for `G` & `phi(G)`, online Montgomery-batch-inverted
-///   `w=5` affine tables for `Q` & `phi(Q)`, 4-way Joint Straus wNAF (`<= 129` doublings),
-///   and inversion-free `verify_x_matches_r_secp256k1` (`X == r*Z^2` or `(r+n)*Z^2`).
+///   precomputed `w=11` affine tables for `G` & `phi(G)`, inversion-free Global-Z
+///   effective-affine `w=5` online tables for `Q` & pre-multiplied `phi(Q)`, 4-way Joint
+///   Straus wNAF (`<= 129` doublings), and inversion-free `verify_x_matches_r_secp256k1`.
 /// - Constant-time signing: L1-resident 16×16 affine Comb (`34.5 KiB`) with `12` complete
 ///   flat-`Fe9` RCB Alg 9 doublings + `64` unconditional CT linear scans + `64` complete
 ///   flat-`Fe9` RCB Alg 8 mixed additions (zero secret branches, zero secret indexing, zero `/` or `%`).
@@ -106,7 +106,8 @@ fn secp_jac_dbl(
 }
 
 ///|
-/// Mixed Jacobian + Affine addition (`madd-2007-bl`: `7M + 4S`) with exact edge-case handling.
+/// Mixed Jacobian + Affine addition (`madd-2004-hmv`: `8M + 3S`, only 7 linear ops)
+/// with exact edge-case handling.
 fn secp_jac_add_mixed(
   rx : @field.Fe9Secp256k1,
   ry : @field.Fe9Secp256k1,
@@ -125,9 +126,9 @@ fn secp_jac_add_mixed(
   let u2 = ws.t1
   let s2 = ws.t2
   let h = ws.t3
-  let r_half = ws.t4
+  let r = ws.t4
   let hh = ws.t5
-  let i_val = ws.t6
+  let hhh = ws.t6
   let tmp = ws.t7
 
   @field.fe9_secp_sqr(z1z1, rz)
@@ -135,10 +136,10 @@ fn secp_jac_add_mixed(
   @field.fe9_secp_mul(tmp, rz, z1z1)
   @field.fe9_secp_mul(s2, qy, tmp)
   @field.fe9_secp_sub(h, u2, rx)
-  @field.fe9_secp_sub(r_half, s2, ry)
+  @field.fe9_secp_sub(r, s2, ry)
 
   if @field.fe9_secp_is_zero(h) {
-    if @field.fe9_secp_is_zero(r_half) {
+    if @field.fe9_secp_is_zero(r) {
       secp_jac_dbl(rx, ry, rz, ws)
     } else {
       @field.fe9_secp_set_u64(rx, 0UL)
@@ -149,30 +150,87 @@ fn secp_jac_add_mixed(
   }
 
   @field.fe9_secp_sqr(hh, h)
-  @field.fe9_secp_mul_small(i_val, hh, 4UL)
-  // j_val in u2 (no longer needed), r in r_half (doubled), v in s2 (no longer needed)
-  @field.fe9_secp_mul(u2, h, i_val) // u2 = J = H * I
-  @field.fe9_secp_dbl(r_half, r_half) // r_half = r = 2*(S2 - Y1)
-  @field.fe9_secp_mul(s2, rx, i_val) // s2 = V = X1 * I
-
-  // Z3 = (Z1 + H)^2 - Z1Z1 - HH
-  @field.fe9_secp_add(tmp, rz, h)
-  @field.fe9_secp_sqr(tmp, tmp)
-  @field.fe9_secp_sub(tmp, tmp, z1z1)
-  @field.fe9_secp_sub(rz, tmp, hh)
-
-  // X3 = r^2 - J - 2*V
-  @field.fe9_secp_sqr(tmp, r_half)
-  @field.fe9_secp_sub(tmp, tmp, u2)
-  @field.fe9_secp_dbl(i_val, s2)
-  @field.fe9_secp_sub(rx, tmp, i_val)
-
-  // Y3 = r * (V - X3) - 2 * Y1 * J
-  @field.fe9_secp_sub(tmp, s2, rx)
-  @field.fe9_secp_mul(s2, r_half, tmp)
-  @field.fe9_secp_mul(tmp, ry, u2)
-  @field.fe9_secp_dbl(tmp, tmp)
+  @field.fe9_secp_mul(hhh, h, hh)
+  // Reuse u2 as V = X1 * HH
+  @field.fe9_secp_mul(u2, rx, hh)
+  // Z3 = Z1 * H
+  @field.fe9_secp_mul(rz, rz, h)
+  // X3 = r^2 - HHH - 2*V
+  @field.fe9_secp_sqr(tmp, r)
+  @field.fe9_secp_sub(tmp, tmp, hhh)
+  @field.fe9_secp_dbl(z1z1, u2)
+  @field.fe9_secp_sub(rx, tmp, z1z1)
+  // Y3 = r * (V - X3) - Y1 * HHH
+  @field.fe9_secp_sub(tmp, u2, rx)
+  @field.fe9_secp_mul(s2, r, tmp)
+  @field.fe9_secp_mul(tmp, ry, hhh)
   @field.fe9_secp_sub(ry, s2, tmp)
+}
+
+///|
+/// Global-Z scaled mixed addition (`9M + 3S`): adds true-affine `(gx, gy)` (`Z = 1`)
+/// to `(rx, ry, rz)` living on the `Z_global`-isomorphic curve (`Z_true = rz * zg`),
+/// keeping the output on the same `Z_global`-isomorphic curve (ZERO field inversions).
+fn secp_jac_add_mixed_zscaled(
+  rx : @field.Fe9Secp256k1,
+  ry : @field.Fe9Secp256k1,
+  rz : @field.Fe9Secp256k1,
+  gx : @field.Fe9Secp256k1,
+  gy : @field.Fe9Secp256k1,
+  zg : @field.Fe9Secp256k1,
+  ws : SecpWs,
+) -> Unit {
+  if @field.fe9_secp_is_zero(rz) {
+    let z2 = ws.t0
+    let z3 = ws.t1
+    @field.fe9_secp_sqr(z2, zg)
+    @field.fe9_secp_mul(z3, z2, zg)
+    @field.fe9_secp_mul(rx, gx, z2)
+    @field.fe9_secp_mul(ry, gy, z3)
+    @field.fe9_secp_set_u64(rz, 1UL)
+    return
+  }
+  let az = ws.t0
+  let az2 = ws.t1
+  let u2 = ws.t2
+  let s2 = ws.t3
+  let h = ws.t4
+  let r = ws.t5
+  let hh = ws.t6
+  let hhh = ws.t7
+
+  @field.fe9_secp_mul(az, rz, zg)
+  @field.fe9_secp_sqr(az2, az)
+  @field.fe9_secp_mul(u2, gx, az2)
+  @field.fe9_secp_mul(s2, az, az2)
+  @field.fe9_secp_mul(s2, gy, s2)
+  @field.fe9_secp_sub(h, u2, rx)
+  @field.fe9_secp_sub(r, s2, ry)
+
+  if @field.fe9_secp_is_zero(h) {
+    if @field.fe9_secp_is_zero(r) {
+      secp_jac_dbl(rx, ry, rz, ws)
+    } else {
+      @field.fe9_secp_set_u64(rx, 0UL)
+      @field.fe9_secp_set_u64(ry, 1UL)
+      @field.fe9_secp_set_u64(rz, 0UL)
+    }
+    return
+  }
+
+  @field.fe9_secp_sqr(hh, h)
+  @field.fe9_secp_mul(hhh, h, hh)
+  // Reuse u2 as V = X1 * HH, az as tmp
+  @field.fe9_secp_mul(u2, rx, hh)
+  @field.fe9_secp_mul(rz, rz, h)
+  @field.fe9_secp_sqr(az, r)
+  @field.fe9_secp_sub(az, az, hhh)
+  @field.fe9_secp_dbl(az2, u2)
+  @field.fe9_secp_sub(rx, az, az2)
+  @field.fe9_secp_sub(az, u2, rx)
+  @field.fe9_secp_mul(s2, r, az)
+  @field.fe9_secp_mul(az, ry, hhh)
+  @field.fe9_secp_sub(ry, s2, az)
 }
 
 ///|
@@ -384,7 +442,7 @@ let k_secp_glv_g2 : @core.U256 = @core.U256::from_limbs(
 )
 
 ///|
-/// Exact rounded `((a * b) + 2^383) >> 384` for 256-bit `a, b` (zero `/` or `%`, zero allocations).
+/// Exact rounded `((a * b) + 2^383) >> 384` for 256-bit `a, b` (zero `/` or `%`, ZERO heap allocations).
 fn mul_shift_384(a : @core.U256, b : @core.U256) -> @core.U256 {
   let m32 = 0xFFFF_FFFFUL
   let a0 = a.l0 & m32
@@ -405,52 +463,227 @@ fn mul_shift_384(a : @core.U256, b : @core.U256) -> @core.U256 {
   let b6 = b.l3 & m32
   let b7 = b.l3 >> 32
 
-  // Compute exact 16-word 32-bit product p0..p15 using 32-bit schoolbook passes
-  let p = FixedArray::make(16, 0UL)
-  for pass = 0; pass < 8; pass = pass + 1 {
-    let ai = match pass {
-      0 => a0
-      1 => a1
-      2 => a2
-      3 => a3
-      4 => a4
-      5 => a5
-      6 => a6
-      _ => a7
-    }
-    let mut c = 0UL
-    let s0 = p.unsafe_get(pass) + ai * b0 + c
-    p.unsafe_set(pass, s0 & m32)
-    c = s0 >> 32
-    let s1 = p.unsafe_get(pass + 1) + ai * b1 + c
-    p.unsafe_set(pass + 1, s1 & m32)
-    c = s1 >> 32
-    let s2 = p.unsafe_get(pass + 2) + ai * b2 + c
-    p.unsafe_set(pass + 2, s2 & m32)
-    c = s2 >> 32
-    let s3 = p.unsafe_get(pass + 3) + ai * b3 + c
-    p.unsafe_set(pass + 3, s3 & m32)
-    c = s3 >> 32
-    let s4 = p.unsafe_get(pass + 4) + ai * b4 + c
-    p.unsafe_set(pass + 4, s4 & m32)
-    c = s4 >> 32
-    let s5 = p.unsafe_get(pass + 5) + ai * b5 + c
-    p.unsafe_set(pass + 5, s5 & m32)
-    c = s5 >> 32
-    let s6 = p.unsafe_get(pass + 6) + ai * b6 + c
-    p.unsafe_set(pass + 6, s6 & m32)
-    c = s6 >> 32
-    let s7 = p.unsafe_get(pass + 7) + ai * b7 + c
-    p.unsafe_set(pass + 7, s7 & m32)
-    p.unsafe_set(pass + 8, s7 >> 32)
-  }
+  // Column-wise 32-bit schoolbook accumulation: each column splits products into
+  // lo (< 2^37) and hi (< 2^35) so carries stay strictly < 2^36 with zero overflow.
+  let mut carry = 0UL
 
-  // Round bit is bit 383 = bit 31 of p[11]
-  let rbit = (p.unsafe_get(11) >> 31) & 1UL
-  let w0 = p.unsafe_get(12) + rbit
-  let w1 = p.unsafe_get(13) + (w0 >> 32)
-  let w2 = p.unsafe_get(14) + (w1 >> 32)
-  let w3 = p.unsafe_get(15) + (w2 >> 32)
+  // col 0
+  let p00 = a0 * b0
+  carry = (p00 >> 32) + ((p00 & m32) >> 32)
+
+  // col 1
+  let p01 = a0 * b1
+  let p10 = a1 * b0
+  let lo1 = carry + (p01 & m32) + (p10 & m32)
+  carry = (p01 >> 32) + (p10 >> 32) + (lo1 >> 32)
+
+  // col 2
+  let p02 = a0 * b2
+  let p11 = a1 * b1
+  let p20 = a2 * b0
+  let lo2 = carry + (p02 & m32) + (p11 & m32) + (p20 & m32)
+  carry = (p02 >> 32) + (p11 >> 32) + (p20 >> 32) + (lo2 >> 32)
+
+  // col 3
+  let p03 = a0 * b3
+  let p12 = a1 * b2
+  let p21 = a2 * b1
+  let p30 = a3 * b0
+  let lo3 = carry + (p03 & m32) + (p12 & m32) + (p21 & m32) + (p30 & m32)
+  carry = (p03 >> 32) + (p12 >> 32) + (p21 >> 32) + (p30 >> 32) + (lo3 >> 32)
+
+  // col 4
+  let p04 = a0 * b4
+  let p13 = a1 * b3
+  let p22 = a2 * b2
+  let p31 = a3 * b1
+  let p40 = a4 * b0
+  let lo4 = carry +
+    (p04 & m32) +
+    (p13 & m32) +
+    (p22 & m32) +
+    (p31 & m32) +
+    (p40 & m32)
+  carry = (p04 >> 32) +
+    (p13 >> 32) +
+    (p22 >> 32) +
+    (p31 >> 32) +
+    (p40 >> 32) +
+    (lo4 >> 32)
+
+  // col 5
+  let p05 = a0 * b5
+  let p14 = a1 * b4
+  let p23 = a2 * b3
+  let p32 = a3 * b2
+  let p41 = a4 * b1
+  let p50 = a5 * b0
+  let lo5 = carry +
+    (p05 & m32) +
+    (p14 & m32) +
+    (p23 & m32) +
+    (p32 & m32) +
+    (p41 & m32) +
+    (p50 & m32)
+  carry = (p05 >> 32) +
+    (p14 >> 32) +
+    (p23 >> 32) +
+    (p32 >> 32) +
+    (p41 >> 32) +
+    (p50 >> 32) +
+    (lo5 >> 32)
+
+  // col 6
+  let p06 = a0 * b6
+  let p15 = a1 * b5
+  let p24 = a2 * b4
+  let p33 = a3 * b3
+  let p42 = a4 * b2
+  let p51 = a5 * b1
+  let p60 = a6 * b0
+  let lo6 = carry +
+    (p06 & m32) +
+    (p15 & m32) +
+    (p24 & m32) +
+    (p33 & m32) +
+    (p42 & m32) +
+    (p51 & m32) +
+    (p60 & m32)
+  carry = (p06 >> 32) +
+    (p15 >> 32) +
+    (p24 >> 32) +
+    (p33 >> 32) +
+    (p42 >> 32) +
+    (p51 >> 32) +
+    (p60 >> 32) +
+    (lo6 >> 32)
+
+  // col 7
+  let p07 = a0 * b7
+  let p16 = a1 * b6
+  let p25 = a2 * b5
+  let p34 = a3 * b4
+  let p43 = a4 * b3
+  let p52 = a5 * b2
+  let p61 = a6 * b1
+  let p70 = a7 * b0
+  let lo7 = carry +
+    (p07 & m32) +
+    (p16 & m32) +
+    (p25 & m32) +
+    (p34 & m32) +
+    (p43 & m32) +
+    (p52 & m32) +
+    (p61 & m32) +
+    (p70 & m32)
+  carry = (p07 >> 32) +
+    (p16 >> 32) +
+    (p25 >> 32) +
+    (p34 >> 32) +
+    (p43 >> 32) +
+    (p52 >> 32) +
+    (p61 >> 32) +
+    (p70 >> 32) +
+    (lo7 >> 32)
+
+  // col 8
+  let p17 = a1 * b7
+  let p26 = a2 * b6
+  let p35 = a3 * b5
+  let p44 = a4 * b4
+  let p53 = a5 * b3
+  let p62 = a6 * b2
+  let p71 = a7 * b1
+  let lo8 = carry +
+    (p17 & m32) +
+    (p26 & m32) +
+    (p35 & m32) +
+    (p44 & m32) +
+    (p53 & m32) +
+    (p62 & m32) +
+    (p71 & m32)
+  carry = (p17 >> 32) +
+    (p26 >> 32) +
+    (p35 >> 32) +
+    (p44 >> 32) +
+    (p53 >> 32) +
+    (p62 >> 32) +
+    (p71 >> 32) +
+    (lo8 >> 32)
+
+  // col 9
+  let p27 = a2 * b7
+  let p36 = a3 * b6
+  let p45 = a4 * b5
+  let p54 = a5 * b4
+  let p63 = a6 * b3
+  let p72 = a7 * b2
+  let lo9 = carry +
+    (p27 & m32) +
+    (p36 & m32) +
+    (p45 & m32) +
+    (p54 & m32) +
+    (p63 & m32) +
+    (p72 & m32)
+  carry = (p27 >> 32) +
+    (p36 >> 32) +
+    (p45 >> 32) +
+    (p54 >> 32) +
+    (p63 >> 32) +
+    (p72 >> 32) +
+    (lo9 >> 32)
+
+  // col 10
+  let p37 = a3 * b7
+  let p46 = a4 * b6
+  let p55 = a5 * b5
+  let p64 = a6 * b4
+  let p73 = a7 * b3
+  let lo10 = carry +
+    (p37 & m32) +
+    (p46 & m32) +
+    (p55 & m32) +
+    (p64 & m32) +
+    (p73 & m32)
+  carry = (p37 >> 32) +
+    (p46 >> 32) +
+    (p55 >> 32) +
+    (p64 >> 32) +
+    (p73 >> 32) +
+    (lo10 >> 32)
+
+  // col 11 (round bit is bit 31)
+  let p47 = a4 * b7
+  let p56 = a5 * b6
+  let p65 = a6 * b5
+  let p74 = a7 * b4
+  let lo11 = carry + (p47 & m32) + (p56 & m32) + (p65 & m32) + (p74 & m32)
+  let rbit = (lo11 >> 31) & 1UL
+  carry = (p47 >> 32) + (p56 >> 32) + (p65 >> 32) + (p74 >> 32) + (lo11 >> 32)
+
+  // col 12
+  let p57 = a5 * b7
+  let p66 = a6 * b6
+  let p75 = a7 * b5
+  let lo12 = carry + (p57 & m32) + (p66 & m32) + (p75 & m32)
+  let w0 = (lo12 & m32) + rbit
+  carry = (p57 >> 32) + (p66 >> 32) + (p75 >> 32) + (lo12 >> 32)
+
+  // col 13
+  let p67 = a6 * b7
+  let p76 = a7 * b6
+  let lo13 = carry + (p67 & m32) + (p76 & m32)
+  let w1 = (lo13 & m32) + (w0 >> 32)
+  carry = (p67 >> 32) + (p76 >> 32) + (lo13 >> 32)
+
+  // col 14
+  let p77 = a7 * b7
+  let lo14 = carry + (p77 & m32)
+  let w2 = (lo14 & m32) + (w1 >> 32)
+  carry = (p77 >> 32) + (lo14 >> 32)
+
+  // col 15
+  let w3 = carry + (w2 >> 32)
   let l0 = (w0 & m32) | ((w1 & m32) << 32)
   let l1 = (w2 & m32) | ((w3 & m32) << 32)
   let l2 = w3 >> 32
@@ -546,11 +779,18 @@ fn wnaf_encode_u256(
 // ============================================================================
 
 ///|
+/// Window width for precomputed `G` & `phi(G)` affine odd-multiples tables (`2^(w-2) = 1024` points).
+const SECP_G_WNAF_W : Int = 12
+
+///|
+const SECP_G_TABLE_SIZE : Int = 1024
+
+///|
 priv struct SecpPrecompTables {
-  /// w=8 odd multiples of G: [G, 3G, ..., 127G] (64 affine points, 9 KiB)
+  /// w=12 odd multiples of G: [G, 3G, ..., 2047G] (1024 affine points, built lazily at init)
   g_x : @field.Fe9TableSecp256k1
   g_y : @field.Fe9TableSecp256k1
-  /// w=8 odd multiples of phi(G) = (beta*Gx, Gy) (shares g_y!)
+  /// w=12 odd multiples of phi(G) = (beta*Gx, Gy) (shares g_y!)
   phig_x : @field.Fe9TableSecp256k1
   /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points, 34.5 KiB total)
   comb_x : @field.Fe9TableSecp256k1
@@ -637,6 +877,242 @@ fn build_secp_comb_table_for_gen(
 }
 
 ///|
+/// Compute Jacobian `2Q = (dx, dy, dz)` from affine `Q = (q0x, q0y, 1)` (`a = 0, Z = 1`: `1M + 5S`).
+fn secp_dbl_affine(
+  dx : @field.Fe9Secp256k1,
+  dy : @field.Fe9Secp256k1,
+  dz : @field.Fe9Secp256k1,
+  q0x : @field.Fe9Secp256k1,
+  q0y : @field.Fe9Secp256k1,
+  ws : SecpWs,
+) -> Unit {
+  let a = ws.t0
+  let b = ws.t1
+  let c = ws.t2
+  let d = ws.t3
+  let e = ws.t4
+  let f = ws.t5
+  let tmp = ws.t6
+  @field.fe9_secp_sqr(a, q0x)
+  @field.fe9_secp_sqr(b, q0y)
+  @field.fe9_secp_sqr(c, b)
+  @field.fe9_secp_add(tmp, q0x, b)
+  @field.fe9_secp_sqr(tmp, tmp)
+  @field.fe9_secp_sub(tmp, tmp, a)
+  @field.fe9_secp_sub(tmp, tmp, c)
+  @field.fe9_secp_dbl(d, tmp)
+  @field.fe9_secp_mul3(e, a)
+  @field.fe9_secp_sqr(f, e)
+  @field.fe9_secp_dbl(dz, q0y)
+  @field.fe9_secp_dbl(tmp, d)
+  @field.fe9_secp_sub(dx, f, tmp)
+  @field.fe9_secp_sub(tmp, d, dx)
+  @field.fe9_secp_mul(dy, e, tmp)
+  @field.fe9_secp_mul8(tmp, c)
+  @field.fe9_secp_sub(dy, dy, tmp)
+}
+
+///|
+/// Build `count >= 2` effective-affine odd multiples `[Q, 3Q, ..., (2*count - 1)Q]`
+/// sharing ONE common `z_global` via Co-Z forward steps (`5M + 2S` per point) and
+/// suffix-product rescaling — ZERO field inversions!
+/// Returns `false` only if a degenerate `Z == 0` occurs (impossible on prime-order `secp256k1`).
+fn secp_build_odd_multiples_globalz(
+  q0x : @field.Fe9Secp256k1,
+  q0y : @field.Fe9Secp256k1,
+  count : Int,
+  out_x : @field.Fe9TableSecp256k1,
+  out_y : @field.Fe9TableSecp256k1,
+  z_global : @field.Fe9Secp256k1,
+  ws : SecpWs,
+) -> Bool {
+  if count < 2 || @field.fe9_secp_is_zero(q0y) {
+    return false
+  }
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
+  let dx = @field.fe9_secp_zero()
+  let dy = @field.fe9_secp_zero()
+  let rzr = @field.Fe9TableSecp256k1::new(count)
+
+  // 1. Compute 2Q = (dx, dy, z2q) from affine Q = (q0x, q0y, 1)
+  secp_dbl_affine(dx, dy, z_global, q0x, q0y, ws)
+
+  // 2. Rescale Q to share z2q: P = (q0x * z2q^2, q0y * z2q^3)
+  let z2 = ws.t0
+  let z3 = ws.t1
+  @field.fe9_secp_sqr(z2, z_global)
+  @field.fe9_secp_mul(z3, z2, z_global)
+  @field.fe9_secp_mul(px, q0x, z2)
+  @field.fe9_secp_mul(py, q0y, z3)
+
+  // 3. Co-Z forward steps: P_i = (2i+1)Q, D = 2Q updated to share Z_i = Z_{i-1} * h_i
+  let h = ws.t0
+  let r = ws.t1
+  let hh = ws.t2
+  let hhh = ws.t3
+  let u1 = ws.t4
+  let s1 = ws.t5
+  let t6 = ws.t6
+  let t7 = ws.t7
+  for i = 1; i < count; i = i + 1 {
+    @field.fe9_secp_sub(h, dx, px)
+    if @field.fe9_secp_is_zero(h) {
+      return false
+    }
+    @field.fe9_secp_sub(r, dy, py)
+    @field.fe9_secp_sqr(hh, h)
+    @field.fe9_secp_mul(hhh, h, hh)
+    @field.fe9_secp_mul(u1, px, hh)
+    @field.fe9_secp_mul(s1, py, hhh)
+    if i == 1 {
+      // (u1, s1) is 1Q already scaled to Z_1 = z2q * h_1 (shares Z_1 with 3Q!)
+      let _ = out_x.store_from(0, u1)
+      let _ = out_y.store_from(0, s1)
+    }
+    @field.fe9_secp_sqr(t6, r)
+    @field.fe9_secp_sub(t6, t6, hhh)
+    @field.fe9_secp_dbl(t7, u1)
+    @field.fe9_secp_sub(px, t6, t7)
+    @field.fe9_secp_sub(t6, u1, px)
+    @field.fe9_secp_mul(t7, r, t6)
+    @field.fe9_secp_sub(py, t7, s1)
+    let _ = out_x.store_from(i, px)
+    let _ = out_y.store_from(i, py)
+    let _ = rzr.store_from(i, h)
+    if i + 1 < count {
+      // dx * hh == u1 + hhh (zero-mul update of 2Q's x-coordinate!)
+      @field.fe9_secp_add(dx, u1, hhh)
+      @field.fe9_secp_mul(dy, dy, hhh)
+    }
+  }
+
+  // 4. Backward suffix-product scaling bringing out[0..count-2] to common Z_global
+  let zs = ws.t0
+  let zs2 = ws.t1
+  let zs3 = ws.t2
+  let hk = ws.t3
+  if count == 2 {
+    let _ = rzr.load_into(1, hk)
+    @field.fe9_secp_mul(z_global, z_global, hk)
+  } else {
+    let _ = rzr.load_into(count - 1, zs)
+    for k = count - 2; k >= 1; k = k - 1 {
+      @field.fe9_secp_sqr(zs2, zs)
+      @field.fe9_secp_mul(zs3, zs2, zs)
+      let _ = out_x.load_into(k, px)
+      let _ = out_y.load_into(k, py)
+      @field.fe9_secp_mul(px, px, zs2)
+      @field.fe9_secp_mul(py, py, zs3)
+      let _ = out_x.store_from(k, px)
+      let _ = out_y.store_from(k, py)
+      if k == 1 {
+        // out[0] shares Z_1 with out[1] -> reuse zs2, zs3 directly!
+        let _ = out_x.load_into(0, px)
+        let _ = out_y.load_into(0, py)
+        @field.fe9_secp_mul(px, px, zs2)
+        @field.fe9_secp_mul(py, py, zs3)
+        let _ = out_x.store_from(0, px)
+        let _ = out_y.store_from(0, py)
+      } else {
+        let _ = rzr.load_into(k, hk)
+        @field.fe9_secp_mul(zs, zs, hk)
+      }
+    }
+    let _ = rzr.load_into(1, hk)
+    @field.fe9_secp_mul(zs, zs, hk)
+    @field.fe9_secp_mul(z_global, z_global, zs)
+  }
+  true
+}
+
+///|
+/// Build `count >= 2` true-affine odd multiples `[G, 3G, ..., (2*count - 1)G]`
+/// via Co-Z forward steps + ONE SafeGCD30 inversion folded into the backward pass.
+fn secp_build_odd_multiples_affine(
+  q0x : @field.Fe9Secp256k1,
+  q0y : @field.Fe9Secp256k1,
+  count : Int,
+  out_x : @field.Fe9TableSecp256k1,
+  out_y : @field.Fe9TableSecp256k1,
+  ws : SecpWs,
+) -> Unit {
+  let _ = out_x.store_from(0, q0x)
+  let _ = out_y.store_from(0, q0y)
+  if count < 2 {
+    return
+  }
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
+  let dx = @field.fe9_secp_zero()
+  let dy = @field.fe9_secp_zero()
+  let z_prod = @field.fe9_secp_zero()
+  let rzr = @field.Fe9TableSecp256k1::new(count)
+
+  // 2Q from affine Q (Z = 1)
+  secp_dbl_affine(dx, dy, z_prod, q0x, q0y, ws)
+
+  let z2 = ws.t0
+  let z3 = ws.t1
+  @field.fe9_secp_sqr(z2, z_prod)
+  @field.fe9_secp_mul(z3, z2, z_prod)
+  @field.fe9_secp_mul(px, q0x, z2)
+  @field.fe9_secp_mul(py, q0y, z3)
+
+  let h = ws.t0
+  let r = ws.t1
+  let hh = ws.t2
+  let hhh = ws.t3
+  let u1 = ws.t4
+  let s1 = ws.t5
+  let t6 = ws.t6
+  let t7 = ws.t7
+  for i = 1; i < count; i = i + 1 {
+    @field.fe9_secp_sub(h, dx, px)
+    @field.fe9_secp_sub(r, dy, py)
+    @field.fe9_secp_sqr(hh, h)
+    @field.fe9_secp_mul(hhh, h, hh)
+    @field.fe9_secp_mul(u1, px, hh)
+    @field.fe9_secp_mul(s1, py, hhh)
+    @field.fe9_secp_sqr(t6, r)
+    @field.fe9_secp_sub(t6, t6, hhh)
+    @field.fe9_secp_dbl(t7, u1)
+    @field.fe9_secp_sub(px, t6, t7)
+    @field.fe9_secp_sub(t6, u1, px)
+    @field.fe9_secp_mul(t7, r, t6)
+    @field.fe9_secp_sub(py, t7, s1)
+    let _ = out_x.store_from(i, px)
+    let _ = out_y.store_from(i, py)
+    let _ = rzr.store_from(i, h)
+    @field.fe9_secp_mul(z_prod, z_prod, h)
+    if i + 1 < count {
+      @field.fe9_secp_add(dx, u1, hhh)
+      @field.fe9_secp_mul(dy, dy, hhh)
+    }
+  }
+
+  let inv_z = ws.t0
+  let iz2 = ws.t1
+  let iz3 = ws.t2
+  let hk = ws.t3
+  @field.fe9_secp_inv_public(inv_z, z_prod)
+  for k = count - 1; k >= 1; k = k - 1 {
+    @field.fe9_secp_sqr(iz2, inv_z)
+    @field.fe9_secp_mul(iz3, iz2, inv_z)
+    let _ = out_x.load_into(k, px)
+    let _ = out_y.load_into(k, py)
+    @field.fe9_secp_mul(px, px, iz2)
+    @field.fe9_secp_mul(py, py, iz3)
+    let _ = out_x.store_from(k, px)
+    let _ = out_y.store_from(k, py)
+    if k > 1 {
+      let _ = rzr.load_into(k, hk)
+      @field.fe9_secp_mul(inv_z, inv_z, hk)
+    }
+  }
+}
+
+///|
 fn build_secp_precomp_tables() -> SecpPrecompTables {
   let ws = SecpWs::new()
   let gx = @field.fe9_secp_zero()
@@ -644,43 +1120,15 @@ fn build_secp_precomp_tables() -> SecpPrecompTables {
   @field.fe9_secp_from_fp(gx, k_secp256k1_params.g.x)
   @field.fe9_secp_from_fp(gy, k_secp256k1_params.g.y)
 
-  // 1. Build 64 odd multiples of G: [G, 3G, ..., 127G] (w=8)
-  let g_jx = @field.Fe9TableSecp256k1::new(64)
-  let g_jy = @field.Fe9TableSecp256k1::new(64)
-  let g_jz = @field.Fe9TableSecp256k1::new(64)
-  let dx = @field.fe9_secp_zero()
-  let dy = @field.fe9_secp_zero()
-  let dz = @field.fe9_secp_zero()
-  @field.fe9_secp_copy(dx, gx)
-  @field.fe9_secp_copy(dy, gy)
-  @field.fe9_secp_set_u64(dz, 1UL)
-  let _ = g_jx.store_from(0, dx)
-  let _ = g_jy.store_from(0, dy)
-  let _ = g_jz.store_from(0, dz)
-
-  // Compute 2G in (two_x, two_y, two_z)
-  let two_x = @field.fe9_secp_zero()
-  let two_y = @field.fe9_secp_zero()
-  let two_z = @field.fe9_secp_zero()
-  @field.fe9_secp_copy(two_x, gx)
-  @field.fe9_secp_copy(two_y, gy)
-  @field.fe9_secp_set_u64(two_z, 1UL)
-  secp_jac_dbl(two_x, two_y, two_z, ws)
-
-  for i = 1; i < 64; i = i + 1 {
-    secp_jac_add(dx, dy, dz, two_x, two_y, two_z, ws)
-    let _ = g_jx.store_from(i, dx)
-    let _ = g_jy.store_from(i, dy)
-    let _ = g_jz.store_from(i, dz)
-  }
-  let g_x = @field.Fe9TableSecp256k1::new(64)
-  let g_y = @field.Fe9TableSecp256k1::new(64)
-  secp_batch_jac_to_affine(64, g_jx, g_jy, g_jz, g_x, g_y, ws)
+  // 1. Build 512 odd multiples of G: [G, 3G, ..., 1023G] (w=11) via Co-Z + 1 SafeGCD30 inv
+  let g_x = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
+  let g_y = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
+  secp_build_odd_multiples_affine(gx, gy, SECP_G_TABLE_SIZE, g_x, g_y, ws)
 
   // phi(G) odd multiples = (beta * x_i, y_i) (shares g_y!)
-  let phig_x = @field.Fe9TableSecp256k1::new(64)
+  let phig_x = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
   let tmp = @field.fe9_secp_zero()
-  for i = 0; i < 64; i = i + 1 {
+  for i = 0; i < SECP_G_TABLE_SIZE; i = i + 1 {
     let _ = g_x.load_into(i, tmp)
     @field.fe9_secp_mul(tmp, tmp, k_secp_beta_fe9)
     let _ = phig_x.store_from(i, tmp)
@@ -701,7 +1149,8 @@ let k_secp_tables : SecpPrecompTables = build_secp_precomp_tables()
 
 ///|
 /// Compute Jacobian `R = u1 * G + u2 * Q` using GLV 4-way Joint Straus wNAF
-/// (`<= 129` doublings) in flat `Fe9` scratch (stores into `rx, ry, rz`).
+/// (`<= 129` doublings, `w=11` for G/phi(G), inversion-free Global-Z `w=5` for Q/phi(Q))
+/// in flat `Fe9` scratch (stores into `rx, ry, rz`).
 fn secp_verify_linear_comb_jac(
   u1 : @field.FnSecp256k1,
   u2 : @field.FnSecp256k1,
@@ -714,13 +1163,13 @@ fn secp_verify_linear_comb_jac(
   let (neg1, abs1, neg2, abs2) = glv_split_secp256k1(u1)
   let (neg3, abs3, neg4, abs4) = glv_split_secp256k1(u2)
 
-  // Encode all 4 128-bit scalars into wNAF (w=8 for G/phi(G), w=5 for Q/phi(Q))
+  // Encode all 4 128-bit scalars into wNAF (w=11 for G/phi(G), w=5 for Q/phi(Q))
   let w1 = FixedArray::make(132, 0)
   let w2 = FixedArray::make(132, 0)
   let w3 = FixedArray::make(132, 0)
   let w4 = FixedArray::make(132, 0)
-  let l1 = wnaf_encode_u256(abs1, 8, w1)
-  let l2 = wnaf_encode_u256(abs2, 8, w2)
+  let l1 = wnaf_encode_u256(abs1, SECP_G_WNAF_W, w1)
+  let l2 = wnaf_encode_u256(abs2, SECP_G_WNAF_W, w2)
   let l3 = wnaf_encode_u256(abs3, 5, w3)
   let l4 = wnaf_encode_u256(abs4, 5, w4)
 
@@ -742,60 +1191,132 @@ fn secp_verify_linear_comb_jac(
     return
   }
 
-  // Online w=5 affine odd-multiples table for Q ([Q, 3Q, ..., 15Q], 8 points) via 1 batch inversion
-  let q_x = @field.Fe9TableSecp256k1::new(8)
-  let q_y = @field.Fe9TableSecp256k1::new(8)
-  let has_q = l3 > 0 || l4 > 0
-  if has_q {
-    let q0x = @field.fe9_secp_zero()
-    let q0y = @field.fe9_secp_zero()
-    @field.fe9_secp_from_fp(q0x, q.x)
-    @field.fe9_secp_from_fp(q0y, q.y)
-    let _ = q_x.store_from(0, q0x)
-    let _ = q_y.store_from(0, q0y)
-
-    // 2Q in Jacobian
-    let two_x = @field.fe9_secp_zero()
-    let two_y = @field.fe9_secp_zero()
-    let two_z = @field.fe9_secp_zero()
-    @field.fe9_secp_copy(two_x, q0x)
-    @field.fe9_secp_copy(two_y, q0y)
-    @field.fe9_secp_set_u64(two_z, 1UL)
-    secp_jac_dbl(two_x, two_y, two_z, ws)
-
-    // 3Q, 5Q, ..., 15Q (7 points to batch invert)
-    let jx = @field.Fe9TableSecp256k1::new(7)
-    let jy = @field.Fe9TableSecp256k1::new(7)
-    let jz = @field.Fe9TableSecp256k1::new(7)
-    let cx = @field.fe9_secp_zero()
-    let cy = @field.fe9_secp_zero()
-    let cz = @field.fe9_secp_zero()
-    @field.fe9_secp_copy(cx, two_x)
-    @field.fe9_secp_copy(cy, two_y)
-    @field.fe9_secp_copy(cz, two_z)
-    secp_jac_add_mixed(cx, cy, cz, q0x, q0y, ws)
-    let _ = jx.store_from(0, cx)
-    let _ = jy.store_from(0, cy)
-    let _ = jz.store_from(0, cz)
-    for idx = 1; idx < 7; idx = idx + 1 {
-      secp_jac_add(cx, cy, cz, two_x, two_y, two_z, ws)
-      let _ = jx.store_from(idx, cx)
-      let _ = jy.store_from(idx, cy)
-      let _ = jz.store_from(idx, cz)
-    }
-    let ax7 = @field.Fe9TableSecp256k1::new(7)
-    let ay7 = @field.Fe9TableSecp256k1::new(7)
-    secp_batch_jac_to_affine(7, jx, jy, jz, ax7, ay7, ws)
-    let _ = q_x.copy_range_from(1, ax7, 0, 7)
-    let _ = q_y.copy_range_from(1, ay7, 0, 7)
-  }
-
   let tbl = k_secp_tables
   let px = @field.fe9_secp_zero()
   let py = @field.fe9_secp_zero()
+  let has_q = l3 > 0 || l4 > 0
+
+  if !has_q {
+    for bit = max_len - 1; bit >= 0; bit = bit - 1 {
+      if !@field.fe9_secp_is_zero(rz) {
+        secp_jac_dbl(rx, ry, rz, ws)
+      }
+      let d1 = w1.unsafe_get(bit)
+      if d1 != 0 {
+        let eff_neg = if d1 < 0 { !neg1 } else { neg1 }
+        let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
+        let _ = tbl.g_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+      let d2 = w2.unsafe_get(bit)
+      if d2 != 0 {
+        let eff_neg = if d2 < 0 { !neg2 } else { neg2 }
+        let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
+        let _ = tbl.phig_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+    }
+    return
+  }
+
+  // Build online w=5 effective-affine odd-multiples table for Q ([Q, 3Q, ..., 15Q])
+  // sharing ONE common z_global with ZERO field inversions!
+  let q_x = @field.Fe9TableSecp256k1::new(8)
+  let q_y = @field.Fe9TableSecp256k1::new(8)
+  let z_global = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(px, q.x)
+  @field.fe9_secp_from_fp(py, q.y)
+  let use_globalz = secp_build_odd_multiples_globalz(
+    px, py, 8, q_x, q_y, z_global, ws,
+  )
+  if !use_globalz {
+    // Defensive fallback (unreachable for prime-order secp256k1 points)
+    let _ = q_x.store_from(0, px)
+    let _ = q_y.store_from(0, py)
+    @field.fe9_secp_set_u64(z_global, 1UL)
+    let l3_1 = wnaf_encode_u256(abs3, 2, w3)
+    let l4_1 = wnaf_encode_u256(abs4, 2, w4)
+    let mut ml = l1
+    if l2 > ml {
+      ml = l2
+    }
+    if l3_1 > ml {
+      ml = l3_1
+    }
+    if l4_1 > ml {
+      ml = l4_1
+    }
+    for bit = ml - 1; bit >= 0; bit = bit - 1 {
+      if !@field.fe9_secp_is_zero(rz) {
+        secp_jac_dbl(rx, ry, rz, ws)
+      }
+      let d1 = w1.unsafe_get(bit)
+      if d1 != 0 {
+        let eff_neg = if d1 < 0 { !neg1 } else { neg1 }
+        let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
+        let _ = tbl.g_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+      let d2 = w2.unsafe_get(bit)
+      if d2 != 0 {
+        let eff_neg = if d2 < 0 { !neg2 } else { neg2 }
+        let idx = ((if d2 < 0 { -d2 } else { d2 }) - 1) >> 1
+        let _ = tbl.phig_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+      let d3 = w3.unsafe_get(bit)
+      if d3 != 0 {
+        let eff_neg = if d3 < 0 { !neg3 } else { neg3 }
+        let _ = q_x.load_into(0, px)
+        let _ = q_y.load_into(0, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+      let d4 = w4.unsafe_get(bit)
+      if d4 != 0 {
+        let eff_neg = if d4 < 0 { !neg4 } else { neg4 }
+        let _ = q_x.load_into(0, px)
+        @field.fe9_secp_mul(px, px, k_secp_beta_fe9)
+        let _ = q_y.load_into(0, py)
+        if eff_neg {
+          @field.fe9_secp_neg(py, py)
+        }
+        secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+    }
+    return
+  }
+
+  // Pre-multiply phi(Q) x-coordinates ONCE (8 muls instead of ~21 muls in loop!)
+  let phiq_x = @field.Fe9TableSecp256k1::new(8)
+  if l4 > 0 {
+    for i = 0; i < 8; i = i + 1 {
+      let _ = q_x.load_into(i, px)
+      @field.fe9_secp_mul(px, px, k_secp_beta_fe9)
+      let _ = phiq_x.store_from(i, px)
+    }
+  }
 
   for bit = max_len - 1; bit >= 0; bit = bit - 1 {
-    if !@field.fe9_secp_is_zero(rz) {
+    if bit < max_len - 1 {
       secp_jac_dbl(rx, ry, rz, ws)
     }
     let d1 = w1.unsafe_get(bit)
@@ -807,7 +1328,7 @@ fn secp_verify_linear_comb_jac(
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
-      secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      secp_jac_add_mixed_zscaled(rx, ry, rz, px, py, z_global, ws)
     }
     let d2 = w2.unsafe_get(bit)
     if d2 != 0 {
@@ -818,7 +1339,7 @@ fn secp_verify_linear_comb_jac(
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
-      secp_jac_add_mixed(rx, ry, rz, px, py, ws)
+      secp_jac_add_mixed_zscaled(rx, ry, rz, px, py, z_global, ws)
     }
     let d3 = w3.unsafe_get(bit)
     if d3 != 0 {
@@ -835,14 +1356,17 @@ fn secp_verify_linear_comb_jac(
     if d4 != 0 {
       let eff_neg = if d4 < 0 { !neg4 } else { neg4 }
       let idx = ((if d4 < 0 { -d4 } else { d4 }) - 1) >> 1
-      let _ = q_x.load_into(idx, px)
-      @field.fe9_secp_mul(px, px, k_secp_beta_fe9)
+      let _ = phiq_x.load_into(idx, px)
       let _ = q_y.load_into(idx, py)
       if eff_neg {
         @field.fe9_secp_neg(py, py)
       }
       secp_jac_add_mixed(rx, ry, rz, px, py, ws)
     }
+  }
+  // Apply final Z_global factor to return true Jacobian coordinates on secp256k1
+  if !@field.fe9_secp_is_zero(rz) {
+    @field.fe9_secp_mul(rz, rz, z_global)
   }
 }
 

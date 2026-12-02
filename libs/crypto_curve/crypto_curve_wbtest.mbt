@@ -1236,3 +1236,231 @@ test "secp256k1 x-only lift_x, from_x_with_parity, and verify_schnorr_r_secp256k
     InfinityResult,
   )
 }
+
+///|
+test "R2 Global-Z effective-affine Q-table, Co-Z w=12 G-table, zscaled madd, and edge-case verify parity" {
+  let ws_k1 = SecpWs::new()
+  let g_k1 = generator_secp256k1()
+  let g_p2 = generator_p256()
+
+  // 1. Direct verification of Global-Z effective-affine Q-table [Q, 3Q, ..., 15Q] (ZERO inversions!)
+  let d_vals : Array[UInt64] = [1UL, 2UL, 7UL, 123456789UL]
+  for dv in d_vals {
+    let d_sc = @field.FnSecp256k1::from_u64(dv)
+    let q_aff = scalar_mul_base_public_secp256k1(d_sc).to_affine().unwrap()
+    let q_x = @field.Fe9TableSecp256k1::new(8)
+    let q_y = @field.Fe9TableSecp256k1::new(8)
+    let z_global = @field.fe9_secp_zero()
+    let q0x = @field.fe9_secp_zero()
+    let q0y = @field.fe9_secp_zero()
+    @field.fe9_secp_from_fp(q0x, q_aff.x())
+    @field.fe9_secp_from_fp(q0y, q_aff.y())
+    assert_true(
+      secp_build_odd_multiples_globalz(q0x, q0y, 8, q_x, q_y, z_global, ws_k1),
+    )
+    assert_false(@field.fe9_secp_is_zero(z_global))
+    let z_inv = @field.fe9_secp_zero()
+    let z2_inv = @field.fe9_secp_zero()
+    let z3_inv = @field.fe9_secp_zero()
+    @field.fe9_secp_inv_public(z_inv, z_global)
+    @field.fe9_secp_sqr(z2_inv, z_inv)
+    @field.fe9_secp_mul(z3_inv, z2_inv, z_inv)
+    let tx = @field.fe9_secp_zero()
+    let ty = @field.fe9_secp_zero()
+    for i = 0; i < 8; i = i + 1 {
+      let _ = q_x.load_into(i, tx)
+      let _ = q_y.load_into(i, ty)
+      @field.fe9_secp_mul(tx, tx, z2_inv)
+      @field.fe9_secp_mul(ty, ty, z3_inv)
+      let odd_k = @field.FnSecp256k1::from_u64((2 * i + 1).to_uint64())
+      let expected = scalar_mul_base_public_secp256k1(d_sc.mul(odd_k))
+        .to_affine()
+        .unwrap()
+      assert_eq(@field.fe9_secp_to_fp(tx), expected.x())
+      assert_eq(@field.fe9_secp_to_fp(ty), expected.y())
+    }
+  }
+
+  // 2. Spot-check w=12 precomputed G & phi(G) tables (1024 entries: [G, 3G, ..., 2047G])
+  let spot_indices : Array[Int] = [0, 1, 7, 63, 255, 511, 1023]
+  let tx_k1 = @field.fe9_secp_zero()
+  let ty_k1 = @field.fe9_secp_zero()
+  let tp_k1 = @field.fe9_secp_zero()
+  let beta_fp = @field.fe9_secp_to_fp(k_secp_beta_fe9)
+  for idx in spot_indices {
+    let odd_k = @field.FnSecp256k1::from_u64((2 * idx + 1).to_uint64())
+    let expected = scalar_mul_base_public_secp256k1(odd_k).to_affine().unwrap()
+    let _ = k_secp_tables.g_x.load_into(idx, tx_k1)
+    let _ = k_secp_tables.g_y.load_into(idx, ty_k1)
+    let _ = k_secp_tables.phig_x.load_into(idx, tp_k1)
+    assert_eq(@field.fe9_secp_to_fp(tx_k1), expected.x())
+    assert_eq(@field.fe9_secp_to_fp(ty_k1), expected.y())
+    assert_eq(@field.fe9_secp_to_fp(tp_k1), expected.x().mul(beta_fp))
+  }
+
+  let tx_p2 = @field.fe9_p256_zero()
+  let ty_p2 = @field.fe9_p256_zero()
+  for idx in spot_indices {
+    let odd_k = @field.FnP256::from_u64((2 * idx + 1).to_uint64())
+    let expected = scalar_mul_base_public_p256(odd_k).to_affine().unwrap()
+    let _ = k_p256_tables.g_x.load_into(idx, tx_p2)
+    let _ = k_p256_tables.g_y.load_into(idx, ty_p2)
+    assert_eq(@field.fe9_p256_to_fp(tx_p2), expected.x())
+    assert_eq(@field.fe9_p256_to_fp(ty_p2), expected.y())
+  }
+
+  // 3. Direct edge-case tests of secp_jac_add_mixed_zscaled (O + G, G + G, G + (-G), 2G + G)
+  let zg = @field.fe9_secp_zero()
+  @field.fe9_secp_set_u64(zg, 0x1234_5678_9ABCUL)
+  let rx = @field.fe9_secp_zero()
+  let ry = @field.fe9_secp_zero()
+  let rz = @field.fe9_secp_zero()
+  @field.fe9_secp_set_u64(ry, 1UL)
+  let gx_fe = @field.fe9_secp_zero()
+  let gy_fe = @field.fe9_secp_zero()
+  let ngy_fe = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(gx_fe, g_k1.x())
+  @field.fe9_secp_from_fp(gy_fe, g_k1.y())
+  @field.fe9_secp_neg(ngy_fe, gy_fe)
+  // O + G = G (on Z_global curve)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, gy_fe, zg, ws_k1)
+  // G + G = 2G (triggers doubling branch!)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, gy_fe, zg, ws_k1)
+  // 2G + G = 3G (general addition)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, gy_fe, zg, ws_k1)
+  // Apply Z_global and compare with 3G
+  let rz_true = @field.fe9_secp_zero()
+  @field.fe9_secp_mul(rz_true, rz, zg)
+  assert_eq(
+    secp_jac_to_projective(rx, ry, rz_true, ws_k1).to_affine(),
+    scalar_mul_base_public_secp256k1(@field.FnSecp256k1::from_u64(3UL)).to_affine(),
+  )
+  // 3G + (-G) + (-G) + (-G) = O (triggers cancellation branch!)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, ngy_fe, zg, ws_k1)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, ngy_fe, zg, ws_k1)
+  secp_jac_add_mixed_zscaled(rx, ry, rz, gx_fe, ngy_fe, zg, ws_k1)
+  assert_true(@field.fe9_secp_is_zero(rz))
+
+  // 4. Exhaustive edge cases + 80 PRNG pairs for verify_linear_comb & verify_x_matches_r on both curves
+  let mut st = 0x2026_1202_BEEF_CAFEUL
+  fn next_u64() -> UInt64 {
+    st = st + 0x9E37_79B9_7F4A_7C15UL
+    let mut z = st
+    z = (z ^ (z >> 30)) * 0xBF58_476D_1CE4_E5B9UL
+    z = (z ^ (z >> 27)) * 0x94D0_49BB_1331_11EBUL
+    z ^ (z >> 31)
+  }
+  fn rand_k1() -> @field.FnSecp256k1 {
+    let raw = @core.U256::from_limbs(
+      next_u64(),
+      next_u64(),
+      next_u64(),
+      next_u64() & 0x7FFF_FFFF_FFFF_FFFFUL,
+    )
+    @field.FnSecp256k1::from_u256_checked(raw).unwrap()
+  }
+  fn rand_p2() -> @field.FnP256 {
+    let raw = @core.U256::from_limbs(
+      next_u64(),
+      next_u64(),
+      next_u64(),
+      next_u64() & 0x7FFF_FFFF_FFFF_FFFFUL,
+    )
+    @field.FnP256::from_u256_checked(raw).unwrap()
+  }
+
+  // Degenerate Q and scalar combinations on secp256k1 (including l4 == 0, l3 == 0, Q == ±G, Q == phi(G))
+  let phi_g_k1 = scalar_mul_base_public_secp256k1(k_secp_glv_lam)
+    .to_affine()
+    .unwrap()
+  let edge_q_k1 : Array[(AffinePointSecp256k1, @field.FnSecp256k1)] = [
+    (g_k1, @field.FnSecp256k1::one()),
+    (g_k1.neg(), @field.FnSecp256k1::one().neg()),
+    (phi_g_k1, k_secp_glv_lam),
+    (phi_g_k1.neg(), k_secp_glv_lam.neg()),
+  ]
+  let edge_u_k1 : Array[(@field.FnSecp256k1, @field.FnSecp256k1)] = [
+    (@field.FnSecp256k1::zero(), @field.FnSecp256k1::zero()),
+    (@field.FnSecp256k1::zero(), @field.FnSecp256k1::from_u64(17UL)),
+    (@field.FnSecp256k1::from_u64(17UL), @field.FnSecp256k1::zero()),
+    (@field.FnSecp256k1::from_u64(5UL), k_secp_glv_lam),
+    (k_secp_glv_lam, @field.FnSecp256k1::from_u64(1UL)),
+    (@field.FnSecp256k1::one(), @field.FnSecp256k1::one()),
+    (@field.FnSecp256k1::one(), @field.FnSecp256k1::one().neg()),
+  ]
+  for qp in edge_q_k1 {
+    let (q, dq) = qp
+    for up in edge_u_k1 {
+      let (u1, u2) = up
+      let got = verify_linear_comb_secp256k1(u1, u2, q)
+      let exp_sc = u1.add(u2.mul(dq))
+      let expected = scalar_mul_base_public_secp256k1(exp_sc)
+      assert_eq(got, expected)
+      match expected.to_affine() {
+        None =>
+          assert_eq(
+            verify_x_matches_r_secp256k1(
+              u1,
+              u2,
+              q,
+              @field.NonZeroScalarSecp256k1::from_u256_checked(@core.U256::one()).unwrap(),
+            ),
+            InfinityResult,
+          )
+        Some(aff) =>
+          match @field.fp_to_fn_secp256k1(aff.x()).to_nonzero() {
+            Some(r_nz) => {
+              assert_eq(verify_x_matches_r_secp256k1(u1, u2, q, r_nz), Matches)
+              let expected_schnorr = if aff.y().is_odd_choice().to_bool() {
+                Mismatch
+              } else {
+                Matches
+              }
+              assert_eq(
+                verify_schnorr_r_secp256k1(u1, u2, q, aff.x()),
+                expected_schnorr,
+              )
+            }
+            None => ()
+          }
+      }
+    }
+  }
+
+  for _i = 0; _i < 80; _i = _i + 1 {
+    let d1 = rand_k1()
+    let u1 = rand_k1()
+    let u2 = rand_k1()
+    let q1 = scalar_mul_base_public_secp256k1(d1).to_affine().unwrap()
+    let got1 = verify_linear_comb_secp256k1(u1, u2, q1)
+    let exp1 = scalar_mul_base_public_secp256k1(u1.add(u2.mul(d1)))
+    assert_eq(got1, exp1)
+    match exp1.to_affine() {
+      Some(aff) =>
+        match @field.fp_to_fn_secp256k1(aff.x()).to_nonzero() {
+          Some(r_nz) =>
+            assert_eq(verify_x_matches_r_secp256k1(u1, u2, q1, r_nz), Matches)
+          None => ()
+        }
+      None => ()
+    }
+
+    let d2 = rand_p2()
+    let v1 = rand_p2()
+    let v2 = rand_p2()
+    let q2 = scalar_mul_base_public_p256(d2).to_affine().unwrap()
+    let got2 = verify_linear_comb_p256(v1, v2, q2)
+    let exp2 = scalar_mul_base_public_p256(v1.add(v2.mul(d2)))
+    assert_eq(got2, exp2)
+    match exp2.to_affine() {
+      Some(aff) =>
+        match @field.fp_to_fn_p256(aff.x()).to_nonzero() {
+          Some(r_nz) =>
+            assert_eq(verify_x_matches_r_p256(v1, v2, q2, r_nz), Matches)
+          None => ()
+        }
+      None => ()
+    }
+  }
+  let _ = g_p2
+}

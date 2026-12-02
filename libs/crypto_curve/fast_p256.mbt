@@ -1,10 +1,10 @@
 ///|
 /// High-speed zero-allocation flat `Fe9` (`9×29-bit` + zero-mul Solinas) elliptic curve
 /// engine for `P-256` (`secp256r1`, `a = -3`):
-/// - Public verification: Jacobian `dbl-2001-b` (`3M+5S`) + `madd-2007-bl` (`7M+4S`),
-///   precomputed `w=6` affine table for `G`, online Montgomery-batch-inverted `w=5`
-///   affine table for `Q`, 2-way Joint Straus wNAF (`<= 256` doublings), and
-///   inversion-free `verify_x_matches_r_p256` (`X == r*Z^2` or `(r+n)*Z^2`).
+/// - Public verification: Jacobian `dbl-2001-b` (`3M+5S`) + `madd-2004-hmv` (`8M+3S`),
+///   precomputed `w=11` affine table for `G`, online Co-Z effective-affine `w=5` table for `Q`
+///   with single SafeGCD30 inversion folded into the backward pass, 2-way Joint Straus wNAF
+///   (`<= 256` doublings), and inversion-free `verify_x_matches_r_p256` (`X == r*Z^2` or `(r+n)*Z^2`).
 /// - Constant-time signing: L1-resident 16×16 affine Comb (`34.5 KiB`) with `12` complete
 ///   flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6) doublings + `64` unconditional
 ///   CT linear scans + `64` complete flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6)
@@ -128,7 +128,8 @@ fn p256_jac_dbl(
 }
 
 ///|
-/// Mixed Jacobian + Affine addition (`madd-2007-bl`: `7M + 4S`) for `P-256` with exact edge cases.
+/// Mixed Jacobian + Affine addition (`madd-2004-hmv`: `8M + 3S`, only 7 linear ops)
+/// for `P-256` with exact edge cases.
 fn p256_jac_add_mixed(
   rx : @field.Fe9P256,
   ry : @field.Fe9P256,
@@ -147,9 +148,9 @@ fn p256_jac_add_mixed(
   let u2 = ws.t1
   let s2 = ws.t2
   let h = ws.t3
-  let r_half = ws.t4
+  let r = ws.t4
   let hh = ws.t5
-  let i_val = ws.t6
+  let hhh = ws.t6
   let tmp = ws.t7
 
   @field.fe9_p256_sqr(z1z1, rz)
@@ -157,10 +158,10 @@ fn p256_jac_add_mixed(
   @field.fe9_p256_mul(tmp, rz, z1z1)
   @field.fe9_p256_mul(s2, qy, tmp)
   @field.fe9_p256_sub(h, u2, rx)
-  @field.fe9_p256_sub(r_half, s2, ry)
+  @field.fe9_p256_sub(r, s2, ry)
 
   if @field.fe9_p256_is_zero(h) {
-    if @field.fe9_p256_is_zero(r_half) {
+    if @field.fe9_p256_is_zero(r) {
       p256_jac_dbl(rx, ry, rz, ws)
     } else {
       @field.fe9_p256_set_u64(rx, 0UL)
@@ -171,29 +172,20 @@ fn p256_jac_add_mixed(
   }
 
   @field.fe9_p256_sqr(hh, h)
-  @field.fe9_p256_dbl(i_val, hh)
-  @field.fe9_p256_dbl(i_val, i_val) // 4*HH
-  @field.fe9_p256_mul(u2, h, i_val) // u2 = J
-  @field.fe9_p256_dbl(r_half, r_half) // r_half = r
-  @field.fe9_p256_mul(s2, rx, i_val) // s2 = V
-
-  // Z3 = (Z1 + H)^2 - Z1Z1 - HH
-  @field.fe9_p256_add(tmp, rz, h)
-  @field.fe9_p256_sqr(tmp, tmp)
-  @field.fe9_p256_sub(tmp, tmp, z1z1)
-  @field.fe9_p256_sub(rz, tmp, hh)
-
-  // X3 = r^2 - J - 2*V
-  @field.fe9_p256_sqr(tmp, r_half)
-  @field.fe9_p256_sub(tmp, tmp, u2)
-  @field.fe9_p256_dbl(i_val, s2)
-  @field.fe9_p256_sub(rx, tmp, i_val)
-
-  // Y3 = r * (V - X3) - 2 * Y1 * J
-  @field.fe9_p256_sub(tmp, s2, rx)
-  @field.fe9_p256_mul(s2, r_half, tmp)
-  @field.fe9_p256_mul(tmp, ry, u2)
-  @field.fe9_p256_dbl(tmp, tmp)
+  @field.fe9_p256_mul(hhh, h, hh)
+  // Reuse u2 as V = X1 * HH
+  @field.fe9_p256_mul(u2, rx, hh)
+  // Z3 = Z1 * H
+  @field.fe9_p256_mul(rz, rz, h)
+  // X3 = r^2 - HHH - 2*V
+  @field.fe9_p256_sqr(tmp, r)
+  @field.fe9_p256_sub(tmp, tmp, hhh)
+  @field.fe9_p256_dbl(z1z1, u2)
+  @field.fe9_p256_sub(rx, tmp, z1z1)
+  // Y3 = r * (V - X3) - Y1 * HHH
+  @field.fe9_p256_sub(tmp, u2, rx)
+  @field.fe9_p256_mul(s2, r, tmp)
+  @field.fe9_p256_mul(tmp, ry, hhh)
   @field.fe9_p256_sub(ry, s2, tmp)
 }
 
@@ -338,8 +330,15 @@ fn p256_batch_jac_to_affine(
 // ============================================================================
 
 ///|
+/// Window width for precomputed `P-256` `G` affine odd-multiples table (`2^(w-2) = 1024` points).
+const P256_G_WNAF_W : Int = 12
+
+///|
+const P256_G_TABLE_SIZE : Int = 1024
+
+///|
 priv struct P256PrecompTables {
-  /// w=8 odd multiples of G: [G, 3G, ..., 127G] (64 affine points, 9 KiB)
+  /// w=12 odd multiples of G: [G, 3G, ..., 2047G] (1024 affine points, built lazily at init)
   g_x : @field.Fe9TableP256
   g_y : @field.Fe9TableP256
   /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points = 34.5 KiB total)
@@ -425,6 +424,130 @@ fn build_p256_comb_table_for_gen(
 }
 
 ///|
+/// Build `count >= 2` true-affine odd multiples `[Q, 3Q, ..., (2*count - 1)Q]` for `P-256`
+/// via Co-Z forward steps (`5M + 2S` per point, zero intermediate `Fe9Table` churn) plus
+/// ONE SafeGCD30 inversion folded directly into the backward pass.
+/// Note: Unlike `secp256k1` (`a = 0`), P-256 has `a = -3 != 0`, so leaving points in
+/// un-inverted `Z_global` would break the `a = -3` doubling shortcut (`+128M` loop overhead vs
+/// `~15M` for one SafeGCD30 inversion). Folding 1 SafeGCD30 inversion into Co-Z achieves both
+/// zero `batch_jac_to_affine` overhead and zero loop overhead (`3M+5S` doublings preserved!).
+fn p256_build_odd_multiples_affine(
+  q0x : @field.Fe9P256,
+  q0y : @field.Fe9P256,
+  count : Int,
+  out_x : @field.Fe9TableP256,
+  out_y : @field.Fe9TableP256,
+  ws : P256Ws,
+) -> Bool {
+  if count < 2 || @field.fe9_p256_is_zero(q0y) {
+    return false
+  }
+  let _ = out_x.store_from(0, q0x)
+  let _ = out_y.store_from(0, q0y)
+
+  let px = @field.fe9_p256_zero()
+  let py = @field.fe9_p256_zero()
+  let dx = @field.fe9_p256_zero()
+  let dy = @field.fe9_p256_zero()
+  let z_prod = @field.fe9_p256_zero()
+  let rzr = @field.Fe9TableP256::new(count)
+
+  // 1. Compute 2Q = (dx, dy, z2q) from affine Q = (q0x, q0y, 1) (`a = -3, Z = 1`: 3M + 3S)
+  let gamma = ws.t0
+  let beta = ws.t1
+  let alpha = ws.t2
+  let t4 = ws.t3
+  let t5 = ws.t4
+  let one_fe = ws.t5
+  @field.fe9_p256_set_u64(one_fe, 1UL)
+  @field.fe9_p256_sqr(gamma, q0y)
+  @field.fe9_p256_mul(beta, q0x, gamma)
+  @field.fe9_p256_sub(t4, q0x, one_fe)
+  @field.fe9_p256_add(t5, q0x, one_fe)
+  @field.fe9_p256_mul(alpha, t4, t5)
+  @field.fe9_p256_mul3(alpha, alpha)
+  @field.fe9_p256_dbl(z_prod, q0y) // z2q = 2 * q0y
+  @field.fe9_p256_dbl(t4, beta)
+  @field.fe9_p256_dbl(t4, t4) // 4*beta
+  @field.fe9_p256_dbl(t5, t4) // 8*beta
+  @field.fe9_p256_sqr(dx, alpha)
+  @field.fe9_p256_sub(dx, dx, t5)
+  @field.fe9_p256_sub(t4, t4, dx)
+  @field.fe9_p256_mul(dy, alpha, t4)
+  @field.fe9_p256_sqr(t5, gamma)
+  @field.fe9_p256_dbl(t5, t5)
+  @field.fe9_p256_dbl(t5, t5)
+  @field.fe9_p256_dbl(t5, t5)
+  @field.fe9_p256_sub(dy, dy, t5)
+
+  // 2. Rescale Q to share z2q: P = (q0x * z2q^2, q0y * z2q^3)
+  let z2 = ws.t0
+  let z3 = ws.t1
+  @field.fe9_p256_sqr(z2, z_prod)
+  @field.fe9_p256_mul(z3, z2, z_prod)
+  @field.fe9_p256_mul(px, q0x, z2)
+  @field.fe9_p256_mul(py, q0y, z3)
+
+  // 3. Co-Z forward steps: P_i = (2i+1)Q, D = 2Q updated to share Z_i = Z_{i-1} * h_i
+  let h = ws.t0
+  let r = ws.t1
+  let hh = ws.t2
+  let hhh = ws.t3
+  let u1 = ws.t4
+  let s1 = ws.t5
+  let t6 = ws.t6
+  let t7 = ws.t7
+  for i = 1; i < count; i = i + 1 {
+    @field.fe9_p256_sub(h, dx, px)
+    if @field.fe9_p256_is_zero(h) {
+      return false
+    }
+    @field.fe9_p256_sub(r, dy, py)
+    @field.fe9_p256_sqr(hh, h)
+    @field.fe9_p256_mul(hhh, h, hh)
+    @field.fe9_p256_mul(u1, px, hh)
+    @field.fe9_p256_mul(s1, py, hhh)
+    @field.fe9_p256_sqr(t6, r)
+    @field.fe9_p256_sub(t6, t6, hhh)
+    @field.fe9_p256_dbl(t7, u1)
+    @field.fe9_p256_sub(px, t6, t7)
+    @field.fe9_p256_sub(t6, u1, px)
+    @field.fe9_p256_mul(t7, r, t6)
+    @field.fe9_p256_sub(py, t7, s1)
+    let _ = out_x.store_from(i, px)
+    let _ = out_y.store_from(i, py)
+    let _ = rzr.store_from(i, h)
+    @field.fe9_p256_mul(z_prod, z_prod, h)
+    if i + 1 < count {
+      @field.fe9_p256_add(dx, u1, hhh)
+      @field.fe9_p256_mul(dy, dy, hhh)
+    }
+  }
+
+  // 4. Single SafeGCD30 inversion of Z_global folded directly into the backward pass
+  let inv_z = ws.t0
+  let iz2 = ws.t1
+  let iz3 = ws.t2
+  let hk = ws.t3
+  @field.fe9_p256_inv_public(inv_z, z_prod)
+  for k = count - 1; k >= 1; k = k - 1 {
+    @field.fe9_p256_sqr(iz2, inv_z)
+    @field.fe9_p256_mul(iz3, iz2, inv_z)
+    let _ = out_x.load_into(k, px)
+    let _ = out_y.load_into(k, py)
+    @field.fe9_p256_mul(px, px, iz2)
+    @field.fe9_p256_mul(py, py, iz3)
+    let _ = out_x.store_from(k, px)
+    let _ = out_y.store_from(k, py)
+    if k > 1 {
+      let _ = rzr.load_into(k, hk)
+      @field.fe9_p256_mul(inv_z, inv_z, hk)
+    }
+  }
+  true
+}
+
+///|
 fn build_p256_precomp_tables() -> P256PrecompTables {
   let ws = P256Ws::new()
   let gx = @field.fe9_p256_zero()
@@ -432,37 +555,10 @@ fn build_p256_precomp_tables() -> P256PrecompTables {
   @field.fe9_p256_from_fp(gx, k_p256_params.g.x)
   @field.fe9_p256_from_fp(gy, k_p256_params.g.y)
 
-  // 1. Build 64 odd multiples of G: [G, 3G, ..., 127G] (w=8)
-  let g_jx = @field.Fe9TableP256::new(64)
-  let g_jy = @field.Fe9TableP256::new(64)
-  let g_jz = @field.Fe9TableP256::new(64)
-  let dx = @field.fe9_p256_zero()
-  let dy = @field.fe9_p256_zero()
-  let dz = @field.fe9_p256_zero()
-  @field.fe9_p256_copy(dx, gx)
-  @field.fe9_p256_copy(dy, gy)
-  @field.fe9_p256_set_u64(dz, 1UL)
-  let _ = g_jx.store_from(0, dx)
-  let _ = g_jy.store_from(0, dy)
-  let _ = g_jz.store_from(0, dz)
-
-  let two_x = @field.fe9_p256_zero()
-  let two_y = @field.fe9_p256_zero()
-  let two_z = @field.fe9_p256_zero()
-  @field.fe9_p256_copy(two_x, gx)
-  @field.fe9_p256_copy(two_y, gy)
-  @field.fe9_p256_set_u64(two_z, 1UL)
-  p256_jac_dbl(two_x, two_y, two_z, ws)
-
-  for i = 1; i < 64; i = i + 1 {
-    p256_jac_add(dx, dy, dz, two_x, two_y, two_z, ws)
-    let _ = g_jx.store_from(i, dx)
-    let _ = g_jy.store_from(i, dy)
-    let _ = g_jz.store_from(i, dz)
-  }
-  let g_x = @field.Fe9TableP256::new(64)
-  let g_y = @field.Fe9TableP256::new(64)
-  p256_batch_jac_to_affine(64, g_jx, g_jy, g_jz, g_x, g_y, ws)
+  // 1. Build 512 odd multiples of G: [G, 3G, ..., 1023G] (w=11) via Co-Z + 1 SafeGCD30 inv
+  let g_x = @field.Fe9TableP256::new(P256_G_TABLE_SIZE)
+  let g_y = @field.Fe9TableP256::new(P256_G_TABLE_SIZE)
+  let _ = p256_build_odd_multiples_affine(gx, gy, P256_G_TABLE_SIZE, g_x, g_y, ws)
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
   let (comb_x, comb_y) = build_p256_comb_table_for_gen(gx, gy, ws)
@@ -478,8 +574,8 @@ let k_p256_tables : P256PrecompTables = build_p256_precomp_tables()
 // ============================================================================
 
 ///|
-/// Compute Jacobian `R = u1 * G + u2 * Q` using Joint Straus wNAF (`w=8` for G, `w=5` for Q)
-/// in flat `Fe9` scratch (stores into `rx, ry, rz`).
+/// Compute Jacobian `R = u1 * G + u2 * Q` using Joint Straus wNAF (`w=11` for G,
+/// Co-Z `w=5` for Q) in flat `Fe9` scratch (stores into `rx, ry, rz`).
 fn p256_verify_linear_comb_jac(
   u1 : @field.FnP256,
   u2 : @field.FnP256,
@@ -491,7 +587,7 @@ fn p256_verify_linear_comb_jac(
 ) -> Unit {
   let w1 = FixedArray::make(258, 0)
   let w2 = FixedArray::make(258, 0)
-  let l1 = wnaf_encode_u256(u1.to_u256(), 8, w1)
+  let l1 = wnaf_encode_u256(u1.to_u256(), P256_G_WNAF_W, w1)
   let l2 = wnaf_encode_u256(u2.to_u256(), 5, w2)
   let max_len = if l1 > l2 { l1 } else { l2 }
 
@@ -502,57 +598,70 @@ fn p256_verify_linear_comb_jac(
     return
   }
 
-  // Online w=5 affine odd-multiples table for Q ([Q, 3Q, ..., 15Q], 8 points) via 1 batch inversion
-  let q_x = @field.Fe9TableP256::new(8)
-  let q_y = @field.Fe9TableP256::new(8)
-  if l2 > 0 {
-    let q0x = @field.fe9_p256_zero()
-    let q0y = @field.fe9_p256_zero()
-    @field.fe9_p256_from_fp(q0x, q.x)
-    @field.fe9_p256_from_fp(q0y, q.y)
-    let _ = q_x.store_from(0, q0x)
-    let _ = q_y.store_from(0, q0y)
-
-    let two_x = @field.fe9_p256_zero()
-    let two_y = @field.fe9_p256_zero()
-    let two_z = @field.fe9_p256_zero()
-    @field.fe9_p256_copy(two_x, q0x)
-    @field.fe9_p256_copy(two_y, q0y)
-    @field.fe9_p256_set_u64(two_z, 1UL)
-    p256_jac_dbl(two_x, two_y, two_z, ws)
-
-    let jx = @field.Fe9TableP256::new(7)
-    let jy = @field.Fe9TableP256::new(7)
-    let jz = @field.Fe9TableP256::new(7)
-    let cx = @field.fe9_p256_zero()
-    let cy = @field.fe9_p256_zero()
-    let cz = @field.fe9_p256_zero()
-    @field.fe9_p256_copy(cx, two_x)
-    @field.fe9_p256_copy(cy, two_y)
-    @field.fe9_p256_copy(cz, two_z)
-    p256_jac_add_mixed(cx, cy, cz, q0x, q0y, ws)
-    let _ = jx.store_from(0, cx)
-    let _ = jy.store_from(0, cy)
-    let _ = jz.store_from(0, cz)
-    for idx = 1; idx < 7; idx = idx + 1 {
-      p256_jac_add(cx, cy, cz, two_x, two_y, two_z, ws)
-      let _ = jx.store_from(idx, cx)
-      let _ = jy.store_from(idx, cy)
-      let _ = jz.store_from(idx, cz)
-    }
-    let ax7 = @field.Fe9TableP256::new(7)
-    let ay7 = @field.Fe9TableP256::new(7)
-    p256_batch_jac_to_affine(7, jx, jy, jz, ax7, ay7, ws)
-    let _ = q_x.copy_range_from(1, ax7, 0, 7)
-    let _ = q_y.copy_range_from(1, ay7, 0, 7)
-  }
-
   let tbl = k_p256_tables
   let px = @field.fe9_p256_zero()
   let py = @field.fe9_p256_zero()
 
+  if l2 == 0 {
+    for bit = max_len - 1; bit >= 0; bit = bit - 1 {
+      if !@field.fe9_p256_is_zero(rz) {
+        p256_jac_dbl(rx, ry, rz, ws)
+      }
+      let d1 = w1.unsafe_get(bit)
+      if d1 != 0 {
+        let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
+        let _ = tbl.g_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if d1 < 0 {
+          @field.fe9_p256_neg(py, py)
+        }
+        p256_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+    }
+    return
+  }
+
+  // Online w=5 affine odd-multiples table for Q ([Q, 3Q, ..., 15Q], 8 points) via Co-Z + SafeGCD30
+  let q_x = @field.Fe9TableP256::new(8)
+  let q_y = @field.Fe9TableP256::new(8)
+  @field.fe9_p256_from_fp(px, q.x)
+  @field.fe9_p256_from_fp(py, q.y)
+  let ok = p256_build_odd_multiples_affine(px, py, 8, q_x, q_y, ws)
+  if !ok {
+    // Defensive fallback (unreachable for prime-order P-256 points)
+    let _ = q_x.store_from(0, px)
+    let _ = q_y.store_from(0, py)
+    let l2_1 = wnaf_encode_u256(u2.to_u256(), 2, w2)
+    let ml = if l1 > l2_1 { l1 } else { l2_1 }
+    for bit = ml - 1; bit >= 0; bit = bit - 1 {
+      if !@field.fe9_p256_is_zero(rz) {
+        p256_jac_dbl(rx, ry, rz, ws)
+      }
+      let d1 = w1.unsafe_get(bit)
+      if d1 != 0 {
+        let idx = ((if d1 < 0 { -d1 } else { d1 }) - 1) >> 1
+        let _ = tbl.g_x.load_into(idx, px)
+        let _ = tbl.g_y.load_into(idx, py)
+        if d1 < 0 {
+          @field.fe9_p256_neg(py, py)
+        }
+        p256_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+      let d2 = w2.unsafe_get(bit)
+      if d2 != 0 {
+        let _ = q_x.load_into(0, px)
+        let _ = q_y.load_into(0, py)
+        if d2 < 0 {
+          @field.fe9_p256_neg(py, py)
+        }
+        p256_jac_add_mixed(rx, ry, rz, px, py, ws)
+      }
+    }
+    return
+  }
+
   for bit = max_len - 1; bit >= 0; bit = bit - 1 {
-    if !@field.fe9_p256_is_zero(rz) {
+    if bit < max_len - 1 {
       p256_jac_dbl(rx, ry, rz, ws)
     }
     let d1 = w1.unsafe_get(bit)

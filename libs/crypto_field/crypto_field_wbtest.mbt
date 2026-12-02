@@ -2016,3 +2016,321 @@ test "SF-01: RFC 6979 branchless fixed window skips natural P-256 first-candidat
     )
   }
 }
+
+///|
+test "R2 SafeGCD30: 1000+ random & boundary inversions across Fp/Fn secp256k1 and P-256 (CT == public, 0 -> 0, aliasing)" {
+  let sp = secp256k1_p()
+  let sn = secp256k1_n()
+  let pp = p256_p()
+  let pn = p256_n()
+  let zero_u = @core.U256::zero()
+  let one_u = @core.U256::one()
+
+  // 1. Fail-closed 0 -> 0 across all CT and public entrypoints
+  let z_k1 = fe9_secp_zero()
+  let o_k1 = fe9_secp_zero()
+  fe9_secp_set_u64(o_k1, 42UL)
+  fe9_secp_inv_ct(o_k1, z_k1)
+  assert_true(fe9_secp_is_zero(o_k1))
+  fe9_secp_set_u64(o_k1, 42UL)
+  fe9_secp_inv_public(o_k1, z_k1)
+  assert_true(fe9_secp_is_zero(o_k1))
+
+  let z_p2 = fe9_p256_zero()
+  let o_p2 = fe9_p256_zero()
+  fe9_p256_set_u64(o_p2, 42UL)
+  fe9_p256_inv_ct(o_p2, z_p2)
+  assert_true(fe9_p256_is_zero(o_p2))
+  fe9_p256_set_u64(o_p2, 42UL)
+  fe9_p256_inv_public(o_p2, z_p2)
+  assert_true(fe9_p256_is_zero(o_p2))
+
+  assert_eq(FnSecp256k1::zero().inv_ct(), FnSecp256k1::zero())
+  assert_eq(FnP256::zero().inv_ct(), FnP256::zero())
+
+  // Helper: deterministic edge + power-of-two + alternating + 1,000 PRNG candidates < m
+  fn build_cands(m : @core.U256, seed : UInt64) -> Array[@core.U256] {
+    let rng : Ref[UInt64] = { val: seed }
+    let half_m = @core.U256::from_limbs(
+      (m.l0 >> 1) | (m.l1 << 63),
+      (m.l1 >> 1) | (m.l2 << 63),
+      (m.l2 >> 1) | (m.l3 << 63),
+      m.l3 >> 1,
+    )
+    let out : Array[@core.U256] = [
+      one_u,
+      @core.U256::from_u64(2UL),
+      @core.U256::from_u64(3UL),
+      @core.U256::from_u64(4UL),
+      @core.U256::from_u64(0x1FFF_FFFFUL),
+      @core.U256::from_u64(0x2000_0000UL),
+      @core.U256::from_u64(0x3FFF_FFFFUL),
+      @core.U256::from_u64(0x4000_0000UL),
+      @core.U256::from_u64(0xFFFF_FFFF_FFFF_FFFFUL),
+      @core.U256::from_limbs(0UL, 1UL, 0UL, 0UL),
+      @core.U256::from_limbs(0UL, 0UL, 1UL, 0UL),
+      @core.U256::from_limbs(0UL, 0UL, 0UL, 1UL),
+      @core.U256::from_limbs(0UL, 0UL, 0UL, 0x8000_0000_0000_0000UL),
+      @core.U256::from_limbs(
+        0x5555_5555_5555_5555UL,
+        0x5555_5555_5555_5555UL,
+        0x5555_5555_5555_5555UL,
+        0x5555_5555_5555_5555UL,
+      ),
+      @core.U256::from_limbs(
+        0xAAAA_AAAA_AAAA_AAAAUL,
+        0xAAAA_AAAA_AAAA_AAAAUL,
+        0xAAAA_AAAA_AAAA_AAAAUL,
+        0xAAAA_AAAA_AAAA_AAAAUL,
+      ),
+      half_m,
+      half_m.wrapping_add(one_u),
+      m.sbb(one_u, 0UL).value,
+      m.sbb(@core.U256::from_u64(2UL), 0UL).value,
+      m.sbb(@core.U256::from_u64(3UL), 0UL).value,
+    ]
+    // Powers of 2 (2^k and m - 2^k) across every 8th bit + 29/30/64 boundaries
+    for bit = 0; bit < 256; bit = bit + 7 {
+      let limb_idx = bit / 64
+      let shift = bit % 64
+      let bit_val = 1UL << shift
+      let pow2 = match limb_idx {
+        0 => @core.U256::from_limbs(bit_val, 0UL, 0UL, 0UL)
+        1 => @core.U256::from_limbs(0UL, bit_val, 0UL, 0UL)
+        2 => @core.U256::from_limbs(0UL, 0UL, bit_val, 0UL)
+        _ => @core.U256::from_limbs(0UL, 0UL, 0UL, bit_val)
+      }
+      if @core.ct_lt_u256(pow2, m).to_bool() {
+        out.push(pow2)
+        let neg_pow2 = m.sbb(pow2, 0UL).value
+        if !@core.ct_is_zero_u256(neg_pow2).to_bool() {
+          out.push(neg_pow2)
+        }
+      }
+    }
+    // 1,000 deterministic PRNG values
+    for _i = 0; _i < 1000; _i = _i + 1 {
+      let v = hc_rand_u256_below(rng, m)
+      if !@core.ct_is_zero_u256(v).to_bool() {
+        out.push(v)
+      }
+    }
+    out
+  }
+
+  // 2. FpSecp256k1 (fe9_secp_inv_ct, fe9_secp_inv_public, aliasing, a * inv == 1)
+  let fa_k1 = fe9_secp_zero()
+  let ic_k1 = fe9_secp_zero()
+  let ip_k1 = fe9_secp_zero()
+  let prod_k1 = fe9_secp_zero()
+  let k1_p_cands = build_cands(sp, 0xA11CE_2026_0001UL)
+  assert_true(k1_p_cands.length() > 1050)
+  for idx = 0; idx < k1_p_cands.length(); idx = idx + 1 {
+    let v = k1_p_cands[idx]
+    fe9_secp_from_u256(fa_k1, v)
+    fe9_secp_inv_ct(ic_k1, fa_k1)
+    fe9_secp_inv_public(ip_k1, fa_k1)
+    let u_ct = fe9_secp_to_u256(ic_k1)
+    let u_pub = fe9_secp_to_u256(ip_k1)
+    assert_eq(u_ct, u_pub)
+    assert_true(@core.ct_lt_u256(u_ct, sp).to_bool())
+    fe9_secp_mul(prod_k1, fa_k1, ic_k1)
+    assert_eq(fe9_secp_to_u256(prod_k1), one_u)
+    // Check in-place aliasing on first 16 edge cases
+    if idx < 16 {
+      fe9_secp_copy(prod_k1, fa_k1)
+      fe9_secp_inv_ct(prod_k1, prod_k1)
+      assert_eq(fe9_secp_to_u256(prod_k1), u_ct)
+      fe9_secp_copy(prod_k1, fa_k1)
+      fe9_secp_inv_public(prod_k1, prod_k1)
+      assert_eq(fe9_secp_to_u256(prod_k1), u_pub)
+    }
+  }
+
+  // 3. FpP256 (fe9_p256_inv_ct, fe9_p256_inv_public, aliasing, a * inv == 1)
+  let fa_p2 = fe9_p256_zero()
+  let ic_p2 = fe9_p256_zero()
+  let ip_p2 = fe9_p256_zero()
+  let prod_p2 = fe9_p256_zero()
+  let p2_p_cands = build_cands(pp, 0xA11CE_2026_0002UL)
+  assert_true(p2_p_cands.length() > 1050)
+  for idx = 0; idx < p2_p_cands.length(); idx = idx + 1 {
+    let v = p2_p_cands[idx]
+    fe9_p256_from_u256(fa_p2, v)
+    fe9_p256_inv_ct(ic_p2, fa_p2)
+    fe9_p256_inv_public(ip_p2, fa_p2)
+    let u_ct = fe9_p256_to_u256(ic_p2)
+    let u_pub = fe9_p256_to_u256(ip_p2)
+    assert_eq(u_ct, u_pub)
+    assert_true(@core.ct_lt_u256(u_ct, pp).to_bool())
+    fe9_p256_mul(prod_p2, fa_p2, ic_p2)
+    assert_eq(fe9_p256_to_u256(prod_p2), one_u)
+    if idx < 16 {
+      fe9_p256_copy(prod_p2, fa_p2)
+      fe9_p256_inv_ct(prod_p2, prod_p2)
+      assert_eq(fe9_p256_to_u256(prod_p2), u_ct)
+      fe9_p256_copy(prod_p2, fa_p2)
+      fe9_p256_inv_public(prod_p2, prod_p2)
+      assert_eq(fe9_p256_to_u256(prod_p2), u_pub)
+    }
+  }
+
+  // 4. FnSecp256k1 & SecretScalarSecp256k1 (1000+ values)
+  let k1_n_cands = build_cands(sn, 0xA11CE_2026_0003UL)
+  assert_true(k1_n_cands.length() > 1050)
+  let sec_one_k1 = SecretScalarSecp256k1::from_nonzero(
+    NonZeroScalarSecp256k1::from_u256_checked(one_u).unwrap(),
+  )
+  for idx = 0; idx < k1_n_cands.length(); idx = idx + 1 {
+    let v = k1_n_cands[idx]
+    let f = FnSecp256k1::from_u256_checked(v).unwrap()
+    let nz = f.to_nonzero().unwrap()
+    let ic = f.inv_ct()
+    let ip = nz.inv_public().to_fn()
+    assert_eq(ic, ip)
+    assert_eq(f.mul(ic), FnSecp256k1::one())
+    if idx < 64 {
+      let s = SecretScalarSecp256k1::from_nonzero(nz)
+      let sinv = s.ct_inv()
+      assert_eq(sinv.inner, ic.to_u256())
+      assert_true(s.ct_mul_secret(sinv).ct_eq(sec_one_k1).to_bool())
+    }
+  }
+
+  // 5. FnP256 & SecretScalarP256 (1000+ values)
+  let p2_n_cands = build_cands(pn, 0xA11CE_2026_0004UL)
+  assert_true(p2_n_cands.length() > 1050)
+  let sec_one_p2 = SecretScalarP256::from_nonzero(
+    NonZeroScalarP256::from_u256_checked(one_u).unwrap(),
+  )
+  for idx = 0; idx < p2_n_cands.length(); idx = idx + 1 {
+    let v = p2_n_cands[idx]
+    let f = FnP256::from_u256_checked(v).unwrap()
+    let nz = f.to_nonzero().unwrap()
+    let ic = f.inv_ct()
+    let ip = nz.inv_public().to_fn()
+    assert_eq(ic, ip)
+    assert_eq(f.mul(ic), FnP256::one())
+    if idx < 64 {
+      let s = SecretScalarP256::from_nonzero(nz)
+      let sinv = s.ct_inv()
+      assert_eq(sinv.inner, ic.to_u256())
+      assert_true(s.ct_mul_secret(sinv).ct_eq(sec_one_p2).to_bool())
+    }
+  }
+  let _ = zero_u
+}
+
+///|
+test "R2 Fe9 fused parallel reduction, direct sub/neg, and single-pass p256 mul3 vs BigInt oracle" {
+  let sp = secp256k1_p()
+  let pp = p256_p()
+  let sp_bi = u256_to_bi(sp)
+  let pp_bi = u256_to_bi(pp)
+  let rng : Ref[UInt64] = { val: 0xF00D_CAFE_2026_0005UL }
+
+  let k1_vals : Array[@core.U256] = [
+    @core.U256::zero(),
+    @core.U256::one(),
+    @core.U256::from_u64(0x1FFF_FFFFUL),
+    @core.U256::from_u64(0x2000_0000UL),
+    @core.U256::from_u64(0x1_0000_03D1UL),
+    sp.sbb(@core.U256::one(), 0UL).value,
+    sp.sbb(@core.U256::from_u64(2UL), 0UL).value,
+    sp.sbb(@core.U256::from_u64(0x1FFF_FFFFUL), 0UL).value,
+    sp.sbb(@core.U256::from_u64(0x2000_0000UL), 0UL).value,
+  ]
+  for _i = 0; _i < 128; _i = _i + 1 {
+    k1_vals.push(hc_rand_u256_below(rng, sp))
+  }
+  let fa = fe9_secp_zero()
+  let fb = fe9_secp_zero()
+  let fo = fe9_secp_zero()
+  for i = 0; i < k1_vals.length(); i = i + 1 {
+    let a = k1_vals[i]
+    let b = k1_vals[(i * 7 + 3) % k1_vals.length()]
+    let a_bi = u256_to_bi(a)
+    let b_bi = u256_to_bi(b)
+    fe9_secp_from_u256(fa, a)
+    fe9_secp_from_u256(fb, b)
+    // mul
+    fe9_secp_mul(fo, fa, fb)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (a_bi * b_bi) % sp_bi)
+    assert_true(@core.ct_lt_u256(fe9_secp_to_u256(fo), sp).to_bool())
+    // sqr
+    fe9_secp_sqr(fo, fa)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (a_bi * a_bi) % sp_bi)
+    // sub (both directions + aliasing)
+    fe9_secp_sub(fo, fa, fb)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (a_bi - b_bi + sp_bi) % sp_bi)
+    fe9_secp_sub(fo, fb, fa)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (b_bi - a_bi + sp_bi) % sp_bi)
+    // neg (including 0 and aliasing)
+    fe9_secp_neg(fo, fa)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (sp_bi - a_bi) % sp_bi)
+    fe9_secp_copy(fo, fa)
+    fe9_secp_neg(fo, fo)
+    assert_eq(u256_to_bi(fe9_secp_to_u256(fo)), (sp_bi - a_bi) % sp_bi)
+  }
+
+  let p2_vals : Array[@core.U256] = [
+    @core.U256::zero(),
+    @core.U256::one(),
+    @core.U256::from_u64(0x1FFF_FFFFUL),
+    @core.U256::from_u64(0x2000_0000UL),
+    @core.U256::from_limbs(0UL, 0x1_0000_0000UL, 0UL, 0UL),
+    @core.U256::from_limbs(
+      0xFFFF_FFFF_FFFF_FFFFUL,
+      0x0000_0000_FFFF_FFFFUL,
+      0UL,
+      0UL,
+    ),
+    pp.sbb(@core.U256::one(), 0UL).value,
+    pp.sbb(@core.U256::from_u64(2UL), 0UL).value,
+    pp.sbb(@core.U256::from_u64(0x1FFF_FFFFUL), 0UL).value,
+  ]
+  for _i = 0; _i < 128; _i = _i + 1 {
+    p2_vals.push(hc_rand_u256_below(rng, pp))
+  }
+  let pa = fe9_p256_zero()
+  let pb = fe9_p256_zero()
+  let po = fe9_p256_zero()
+  for i = 0; i < p2_vals.length(); i = i + 1 {
+    let a = p2_vals[i]
+    let b = p2_vals[(i * 7 + 3) % p2_vals.length()]
+    let a_bi = u256_to_bi(a)
+    let b_bi = u256_to_bi(b)
+    fe9_p256_from_u256(pa, a)
+    fe9_p256_from_u256(pb, b)
+    // mul (fused Stage 4+5A Solinas!)
+    fe9_p256_mul(po, pa, pb)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (a_bi * b_bi) % pp_bi)
+    assert_true(@core.ct_lt_u256(fe9_p256_to_u256(po), pp).to_bool())
+    // sqr
+    fe9_p256_sqr(po, pa)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (a_bi * a_bi) % pp_bi)
+    // sub
+    fe9_p256_sub(po, pa, pb)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (a_bi - b_bi + pp_bi) % pp_bi)
+    fe9_p256_sub(po, pb, pa)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (b_bi - a_bi + pp_bi) % pp_bi)
+    // neg (including 0 and aliasing)
+    fe9_p256_neg(po, pa)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (pp_bi - a_bi) % pp_bi)
+    fe9_p256_copy(po, pa)
+    fe9_p256_neg(po, po)
+    assert_eq(u256_to_bi(fe9_p256_to_u256(po)), (pp_bi - a_bi) % pp_bi)
+    // mul3 (single-pass < 3p -> < 2p -> < p + aliasing)
+    fe9_p256_mul3(po, pa)
+    assert_eq(
+      u256_to_bi(fe9_p256_to_u256(po)),
+      (a_bi * @bigint.BigInt::from_int(3)) % pp_bi,
+    )
+    fe9_p256_copy(po, pa)
+    fe9_p256_mul3(po, po)
+    assert_eq(
+      u256_to_bi(fe9_p256_to_u256(po)),
+      (a_bi * @bigint.BigInt::from_int(3)) % pp_bi,
+    )
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "jasmin-ontology.json": {
+    "mtime": 1796191182.3980668,
+    "seen": 1796191318.083228,
+    "ast_hash": "d19523b69f2f9799d625d1706654462f",
+    "semantic_hash": "d19523b69f2f9799d625d1706654462f"
+  },
+  "README.md": {
+    "mtime": 1796191211.8909602,
+    "seen": 1796191318.0832307,
+    "ast_hash": "5af4c0bba4c8a8f123ecd24c80829824",
+    "semantic_hash": "5af4c0bba4c8a8f123ecd24c80829824"
+  },
+  "sources/05-jasmin-2026-09-compiler-and-armv8a.md": {
+    "mtime": 1796191070.2674773,
+    "seen": 1796191318.083232,
+    "ast_hash": "ffcd81edcf8bf256a5b421cdb1b57718",
+    "semantic_hash": "ffcd81edcf8bf256a5b421cdb1b57718"
+  },
+  "sources/06-formosa-libjade-and-ecc-implementations.md": {
+    "mtime": 1796191029.553629,
+    "seen": 1796191318.0832334,
+    "ast_hash": "f3cb0ebe966c2f850c4553b6134feed9",
+    "semantic_hash": "f3cb0ebe966c2f850c4553b6134feed9"
+  },
+  "sources/01-jasmin-ccs2017.md": {
+    "mtime": 1796190885.3641794,
+    "seen": 1796191318.0832338,
+    "ast_hash": "a09590e17d7287b4523283d14780fc91",
+    "semantic_hash": "a09590e17d7287b4523283d14780fc91"
+  },
+  "sources/02-the-last-mile-sp2019.md": {
+    "mtime": 1796190886.1271763,
+    "seen": 1796191318.0832345,
+    "ast_hash": "fa0da1b3e0cb566805e13de42ba6dba1",
+    "semantic_hash": "fa0da1b3e0cb566805e13de42ba6dba1"
+  },
+  "sources/03-jazzline-ccs2025.md": {
+    "mtime": 1796190886.8861735,
+    "seen": 1796191318.0832355,
+    "ast_hash": "473ecc995eaea0e7de9469ad96498c36",
+    "semantic_hash": "473ecc995eaea0e7de9469ad96498c36"
+  },
+  "sources/04-lets-doit-and-speculative-ct-2025.md": {
+    "mtime": 1796191027.8286355,
+    "seen": 1796191318.0832365,
+    "ast_hash": "e99f143bc90ef93662a9d1141b349dd8",
+    "semantic_hash": "e99f143bc90ef93662a9d1141b349dd8"
+  }
+}

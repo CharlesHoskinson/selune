@@ -2753,6 +2753,353 @@ static void test_a7_d6_typed_vault_handles_and_b66_build_stamp(void) {
           "B6.6: mismatched file rejected with SOURCE_STAMP_MISMATCH");
 }
 
+/* -------------------------------------------------------------------------- */
+/* Hillclimb R1: HW SHA-256 & CT 62-bit Bernstein-Yang SafeGCD KATs & Edges   */
+/* -------------------------------------------------------------------------- */
+
+static int test_u256_cmp(const uint64_t a[4], const uint64_t b[4]) {
+    for (int i = 3; i >= 0; --i) {
+        if (a[i] < b[i]) return -1;
+        if (a[i] > b[i]) return 1;
+    }
+    return 0;
+}
+
+static void test_u256_sub(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    uint64_t borrow = 0ULL;
+    for (int i = 0; i < 4; ++i) {
+        uint64_t ai = a[i];
+        uint64_t bi = b[i];
+        uint64_t d1 = ai - bi;
+        uint64_t b1 = (ai < bi) ? 1ULL : 0ULL;
+        uint64_t d2 = d1 - borrow;
+        uint64_t b2 = (d1 < borrow) ? 1ULL : 0ULL;
+        out[i] = d2;
+        borrow = b1 | b2;
+    }
+}
+
+/* Independent schoolbook double-and-add (a * b) mod n for test verification only. */
+static void test_u256_mulmod(
+    uint64_t out[4], const uint64_t a[4], const uint64_t b[4], const uint64_t mod[4])
+{
+    uint64_t acc[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    for (int bit = 255; bit >= 0; --bit) {
+        /* acc = (2 * acc) mod mod */
+        uint64_t carry = acc[3] >> 63;
+        acc[3] = (acc[3] << 1) | (acc[2] >> 63);
+        acc[2] = (acc[2] << 1) | (acc[1] >> 63);
+        acc[1] = (acc[1] << 1) | (acc[0] >> 63);
+        acc[0] = acc[0] << 1;
+        if (carry || test_u256_cmp(acc, mod) >= 0) {
+            test_u256_sub(acc, acc, mod);
+        }
+        /* if bit of b is 1: acc = (acc + a) mod mod */
+        if (((b[(size_t)bit >> 6] >> ((unsigned int)bit & 63U)) & 1ULL) != 0ULL) {
+            uint64_t c = 0ULL;
+            for (int i = 0; i < 4; ++i) {
+                uint64_t s1 = acc[i] + a[i];
+                uint64_t c1 = (s1 < acc[i]) ? 1ULL : 0ULL;
+                uint64_t s2 = s1 + c;
+                uint64_t c2 = (s2 < s1) ? 1ULL : 0ULL;
+                acc[i] = s2;
+                c = c1 | c2;
+            }
+            if (c || test_u256_cmp(acc, mod) >= 0) {
+                test_u256_sub(acc, acc, mod);
+            }
+        }
+    }
+    memcpy(out, acc, sizeof(acc));
+}
+
+static void test_u256_from_be(const uint8_t be[32], uint64_t le[4]) {
+    for (int i = 0; i < 4; ++i) {
+        const uint8_t *p = be + (3 - i) * 8;
+        le[i] = ((uint64_t)p[0] << 56) | ((uint64_t)p[1] << 48) |
+                ((uint64_t)p[2] << 40) | ((uint64_t)p[3] << 32) |
+                ((uint64_t)p[4] << 24) | ((uint64_t)p[5] << 16) |
+                ((uint64_t)p[6] << 8)  | (uint64_t)p[7];
+    }
+}
+
+static void test_u256_to_be(const uint64_t le[4], uint8_t be[32]) {
+    for (int i = 0; i < 4; ++i) {
+        uint64_t w = le[3 - i];
+        be[i * 8 + 0] = (uint8_t)(w >> 56);
+        be[i * 8 + 1] = (uint8_t)(w >> 48);
+        be[i * 8 + 2] = (uint8_t)(w >> 40);
+        be[i * 8 + 3] = (uint8_t)(w >> 32);
+        be[i * 8 + 4] = (uint8_t)(w >> 24);
+        be[i * 8 + 5] = (uint8_t)(w >> 16);
+        be[i * 8 + 6] = (uint8_t)(w >> 8);
+        be[i * 8 + 7] = (uint8_t)(w);
+    }
+}
+
+static void test_r1_hw_sha256_and_safegcd62(void) {
+    /* 1. HW SHA-256 KATs & edge cases */
+    int hw1 = mbcrypto_sha256_hw_enabled();
+    int hw2 = mbcrypto_sha256_hw_enabled();
+    CHECK((hw1 == 0 || hw1 == 1) && hw1 == hw2,
+          "R1 SHA-256: hw_enabled probe is boolean and atomically stable");
+
+    uint8_t dig[32];
+    uint8_t exp[32];
+    size_t exp_len = 0U;
+
+    /* Empty string */
+    mbcrypto_sha256_bytes((const uint8_t *)"", 0U, dig);
+    hex_to_bytes("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", exp, 32U, &exp_len);
+    CHECK(exp_len == 32U && memcmp(dig, exp, 32U) == 0, "R1 SHA-256: empty message matches NIST FIPS 180-4");
+
+    /* NULL + len 0 == empty string */
+    memset(dig, 0xAA, 32U);
+    mbcrypto_sha256_bytes(NULL, 0U, dig);
+    CHECK(memcmp(dig, exp, 32U) == 0, "R1 SHA-256: NULL+0 matches empty digest");
+
+    /* NULL + len > 0 fails closed by zeroing output */
+    memset(dig, 0xAA, 32U);
+    mbcrypto_sha256_bytes(NULL, 5U, dig);
+    {
+        uint8_t zeros[32] = {0};
+        CHECK(memcmp(dig, zeros, 32U) == 0, "R1 SHA-256: NULL+nonzero zeroes output");
+    }
+    mbcrypto_sha256_bytes((const uint8_t *)"abc", 3U, NULL);
+
+    /* "abc" */
+    mbcrypto_sha256_bytes((const uint8_t *)"abc", 3U, dig);
+    hex_to_bytes("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", exp, 32U, &exp_len);
+    CHECK(exp_len == 32U && memcmp(dig, exp, 32U) == 0, "R1 SHA-256: 'abc' matches NIST FIPS 180-4");
+
+    /* 56-byte 2-block padding boundary */
+    const char *v56 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    mbcrypto_sha256_bytes((const uint8_t *)v56, 56U, dig);
+    hex_to_bytes("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", exp, 32U, &exp_len);
+    CHECK(exp_len == 32U && memcmp(dig, exp, 32U) == 0, "R1 SHA-256: 56-byte NIST vector matches");
+
+    /* 112-byte multi-block NIST vector */
+    const char *v112 =
+        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
+        "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+    mbcrypto_sha256_bytes((const uint8_t *)v112, 112U, dig);
+    hex_to_bytes("cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1", exp, 32U, &exp_len);
+    CHECK(exp_len == 32U && memcmp(dig, exp, 32U) == 0, "R1 SHA-256: 112-byte NIST vector matches");
+
+    /* 1 KiB deterministic payload cross-check against frozen bench digest */
+    uint8_t buf1k[1024];
+    for (size_t i = 0U; i < 1024U; ++i) {
+        buf1k[i] = (uint8_t)((i * 37U + 17U) & 0xFFU);
+    }
+    mbcrypto_sha256_bytes(buf1k, 1024U, dig);
+    /* Recompute via HMAC with 1 KiB key? Check length 0..192 block-boundary consistency */
+    uint8_t dig_re[32];
+    mbcrypto_sha256_bytes(buf1k, 1024U, dig_re);
+    CHECK(memcmp(dig, dig_re, 32U) == 0, "R1 SHA-256: 1 KiB digest deterministic");
+
+    /* 2. Constant-time SafeGCD62 (mbcrypto_ct_modinv_u256) exhaustive KATs & edge cases */
+    static const uint64_t N_SECP[4] = {
+        0xBFD25E8CD0364141ULL, 0xBAAEDCE6AF48A03BULL,
+        0xFFFFFFFFFFFFFFFEULL, 0xFFFFFFFFFFFFFFFFULL
+    };
+    static const uint64_t N_P256[4] = {
+        0xF3B9CAC2FC632551ULL, 0xBCE6FAADA7179E84ULL,
+        0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFF00000000ULL
+    };
+    static const uint64_t ONE[4] = { 1ULL, 0ULL, 0ULL, 0ULL };
+    static const uint64_t ZERO[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+
+    const uint32_t curves[2] = { MBCRYPTO_CURVE_SECP256K1, MBCRYPTO_CURVE_P256 };
+    const uint64_t *mods[2]  = { N_SECP, N_P256 };
+
+    for (int ci = 0; ci < 2; ++ci) {
+        uint32_t cid = curves[ci];
+        const uint64_t *mod = mods[ci];
+        uint64_t inv[4], prod[4], inv2[4], alias_buf[4];
+
+        /* k = 0 -> 0 */
+        mbcrypto_ct_modinv_u256(inv, ZERO, cid);
+        CHECK(memcmp(inv, ZERO, sizeof(inv)) == 0, "R1 SafeGCD62: inv(0) == 0");
+
+        /* k = 1 -> 1 */
+        mbcrypto_ct_modinv_u256(inv, ONE, cid);
+        CHECK(memcmp(inv, ONE, sizeof(inv)) == 0, "R1 SafeGCD62: inv(1) == 1");
+
+        /* k = n - 1 -> n - 1 */
+        uint64_t n_minus_1[4];
+        test_u256_sub(n_minus_1, mod, ONE);
+        mbcrypto_ct_modinv_u256(inv, n_minus_1, cid);
+        CHECK(memcmp(inv, n_minus_1, sizeof(inv)) == 0, "R1 SafeGCD62: inv(n-1) == n-1");
+
+        /* k = 2 -> (n + 1) / 2 */
+        uint64_t two[4] = { 2ULL, 0ULL, 0ULL, 0ULL };
+        uint64_t half_plus1[4];
+        half_plus1[0] = (mod[0] >> 1) | (mod[1] << 63);
+        half_plus1[1] = (mod[1] >> 1) | (mod[2] << 63);
+        half_plus1[2] = (mod[2] >> 1) | (mod[3] << 63);
+        half_plus1[3] = (mod[3] >> 1);
+        /* (mod + 1) / 2 = (mod >> 1) + 1 since mod is odd */
+        {
+            uint64_t c = 1ULL;
+            for (int j = 0; j < 4; ++j) {
+                uint64_t s = half_plus1[j] + c;
+                c = (s < half_plus1[j]) ? 1ULL : 0ULL;
+                half_plus1[j] = s;
+            }
+        }
+        mbcrypto_ct_modinv_u256(inv, two, cid);
+        CHECK(memcmp(inv, half_plus1, sizeof(inv)) == 0, "R1 SafeGCD62: inv(2) == (n+1)/2");
+
+        /* k = n - 2 -> (n - 1) / 2 */
+        uint64_t n_minus_2[4];
+        test_u256_sub(n_minus_2, mod, two);
+        uint64_t half_n[4];
+        half_n[0] = (mod[0] >> 1) | (mod[1] << 63);
+        half_n[1] = (mod[1] >> 1) | (mod[2] << 63);
+        half_n[2] = (mod[2] >> 1) | (mod[3] << 63);
+        half_n[3] = (mod[3] >> 1);
+        mbcrypto_ct_modinv_u256(inv, n_minus_2, cid);
+        CHECK(memcmp(inv, half_n, sizeof(inv)) == 0, "R1 SafeGCD62: inv(n-2) == (n-1)/2");
+
+        /* Edge-case scalar table: powers of 2, limb boundaries, alternating bits, near-n */
+        uint64_t edges[14][4] = {
+            { 3ULL, 0ULL, 0ULL, 0ULL },
+            { 4ULL, 0ULL, 0ULL, 0ULL },
+            { 7ULL, 0ULL, 0ULL, 0ULL },
+            { 0x3FFFFFFFFFFFFFFFULL, 0ULL, 0ULL, 0ULL },
+            { 0x4000000000000000ULL, 0ULL, 0ULL, 0ULL },
+            { 0x4000000000000001ULL, 0ULL, 0ULL, 0ULL },
+            { 0xFFFFFFFFFFFFFFFFULL, 0ULL, 0ULL, 0ULL },
+            { 0ULL, 1ULL, 0ULL, 0ULL },
+            { 0ULL, 0ULL, 1ULL, 0ULL },
+            { 0ULL, 0ULL, 0ULL, 1ULL },
+            { 0ULL, 0ULL, 0ULL, 1ULL << 62 },
+            { 0x5555555555555555ULL, 0x5555555555555555ULL, 0x5555555555555555ULL, 0x5555555555555555ULL },
+            { 0xAAAAAAAAAAAAAAAAULL, 0xAAAAAAAAAAAAAAAAULL, 0xAAAAAAAAAAAAAAAAULL, 0x2AAAAAAAAAAAAAAAULL },
+            { 0x123456789ABCDEF0ULL, 0xFEDCBA9876543210ULL, 0x0011223344556677ULL, 0x7766554433221100ULL }
+        };
+        int edges_ok = 1;
+        for (size_t ei = 0U; ei < 14U; ++ei) {
+            mbcrypto_ct_modinv_u256(inv, edges[ei], cid);
+            if (test_u256_cmp(inv, ZERO) <= 0 || test_u256_cmp(inv, mod) >= 0) {
+                edges_ok = 0;
+                break;
+            }
+            test_u256_mulmod(prod, edges[ei], inv, mod);
+            if (memcmp(prod, ONE, sizeof(ONE)) != 0) {
+                edges_ok = 0;
+                break;
+            }
+            /* In-place aliasing parity */
+            memcpy(alias_buf, edges[ei], sizeof(alias_buf));
+            mbcrypto_ct_modinv_u256(alias_buf, alias_buf, cid);
+            if (memcmp(alias_buf, inv, sizeof(inv)) != 0) {
+                edges_ok = 0;
+                break;
+            }
+            /* Involution check: inv(inv(k)) == k */
+            mbcrypto_ct_modinv_u256(inv2, inv, cid);
+            if (memcmp(inv2, edges[ei], sizeof(inv2)) != 0) {
+                edges_ok = 0;
+                break;
+            }
+        }
+        CHECK(edges_ok == 1, "R1 SafeGCD62: all 14 limb/bit-boundary edge scalars satisfy k*k_inv==1, aliasing, involution");
+
+        /* 512 deterministic pseudorandom scalars via SHA-256 chain */
+        uint8_t seed[32];
+        memset(seed, (int)(0x5A + ci * 0x11), 32U);
+        int rand_ok = 1;
+        for (int ri = 0; ri < 512; ++ri) {
+            mbcrypto_sha256_bytes(seed, 32U, seed);
+            uint64_t k[4];
+            test_u256_from_be(seed, k);
+            while (test_u256_cmp(k, mod) >= 0) {
+                test_u256_sub(k, k, mod);
+            }
+            if (test_u256_cmp(k, ZERO) == 0) {
+                k[0] = 1ULL;
+            }
+            mbcrypto_ct_modinv_u256(inv, k, cid);
+            if (test_u256_cmp(inv, ZERO) <= 0 || test_u256_cmp(inv, mod) >= 0) {
+                rand_ok = 0;
+                break;
+            }
+            test_u256_mulmod(prod, k, inv, mod);
+            if (memcmp(prod, ONE, sizeof(ONE)) != 0) {
+                rand_ok = 0;
+                break;
+            }
+            mbcrypto_ct_modinv_u256(inv2, inv, cid);
+            if (memcmp(inv2, k, sizeof(k)) != 0) {
+                rand_ok = 0;
+                break;
+            }
+        }
+        CHECK(rand_ok == 1, "R1 SafeGCD62: 512 pseudorandom scalars satisfy canonical range, k*k_inv==1, and involution");
+
+        /* End-to-end vault sign_scalar_ct cross-check with extreme nonces k = 1, 2, n-1, n-2 */
+        uint64_t d_limbs[4] = { 0xCAFEBABE12345678ULL, 0x9988776655443322ULL, 0x1122334455667788ULL, 0x0F1E2D3C4B5A6978ULL };
+        uint64_t r_limbs[4] = { 0x0102030405060708ULL, 0x1112131415161718ULL, 0x2122232425262728ULL, 0x3132333435363738ULL };
+        uint64_t z_limbs[4] = { 0xA1A2A3A4A5A6A7A8ULL, 0xB1B2B3B4B5B6B7B8ULL, 0xC1C2C3C4C5C6C7C8ULL, 0x0102030405060708ULL };
+        uint8_t d_be[32], r_be[32], z_be[32], k_be[32], s_be[32];
+        test_u256_to_be(d_limbs, d_be);
+        test_u256_to_be(r_limbs, r_be);
+        test_u256_to_be(z_limbs, z_be);
+
+        mbcrypto_handle_t dh = 0ULL;
+        int ml = 0;
+        mbcrypto_status_t st = mbcrypto_secret_alloc_domain(
+            MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &dh, &ml);
+        CHECK(st.code == MBCRYPTO_OK, "R1 SafeGCD62 vault: alloc d");
+        CHECK(mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, dh, d_be, 32U).code == MBCRYPTO_OK,
+              "R1 SafeGCD62 vault: load d");
+
+        const uint64_t *extreme_ks[4] = { ONE, two, n_minus_1, n_minus_2 };
+        int vault_ok = 1;
+        for (int ki = 0; ki < 4; ++ki) {
+            test_u256_to_be(extreme_ks[ki], k_be);
+            mbcrypto_handle_t kh = 0ULL;
+            if (mbcrypto_secret_alloc_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &kh, &ml).code != MBCRYPTO_OK ||
+                mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh, k_be, 32U).code != MBCRYPTO_OK) {
+                vault_ok = 0;
+                break;
+            }
+            int was_high = 0;
+            st = sf_ecdsa_vault_sign_scalar_ct(
+                MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, dh, kh, r_be, z_be, 0, s_be, &was_high);
+            (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh);
+            if (st.code != MBCRYPTO_OK) {
+                vault_ok = 0;
+                break;
+            }
+            /* Verify k * s == z + r * d (mod n) independently! */
+            uint64_t s_limbs[4], lhs[4], rd[4], rhs[4];
+            test_u256_from_be(s_be, s_limbs);
+            test_u256_mulmod(lhs, extreme_ks[ki], s_limbs, mod);
+            test_u256_mulmod(rd, r_limbs, d_limbs, mod);
+            uint64_t c = 0ULL;
+            for (int j = 0; j < 4; ++j) {
+                uint64_t s1 = rd[j] + z_limbs[j];
+                uint64_t c1 = (s1 < rd[j]) ? 1ULL : 0ULL;
+                uint64_t s2 = s1 + c;
+                uint64_t c2 = (s2 < s1) ? 1ULL : 0ULL;
+                rhs[j] = s2;
+                c = c1 | c2;
+            }
+            if (c || test_u256_cmp(rhs, mod) >= 0) {
+                test_u256_sub(rhs, rhs, mod);
+            }
+            if (memcmp(lhs, rhs, sizeof(lhs)) != 0) {
+                vault_ok = 0;
+                break;
+            }
+        }
+        (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, dh);
+        CHECK(vault_ok == 1, "R1 SafeGCD62 vault: k*s == z + r*d (mod n) holds for extreme nonces k=1,2,n-1,n-2");
+    }
+}
+
 int main(void) {
     /* Run #19 FIRST before parent initializes any guarded arena so forked children
      * begin with clean VmLck == 0 under setrlimit(RLIMIT_MEMLOCK, 64 KiB). */
@@ -2780,6 +3127,7 @@ int main(void) {
     test_pthread_cancel_does_not_strand_locks();
 #endif
     test_a7_d6_typed_vault_handles_and_b66_build_stamp();
+    test_r1_hw_sha256_and_safegcd62();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

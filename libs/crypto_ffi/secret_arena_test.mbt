@@ -669,3 +669,79 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
 
   assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 0U)
 }
+
+///|
+test "guarded C11 vault SafeGCD62: extreme nonces k=1, k=2, k=n-1 on secp256k1 & P-256" {
+  // With d = 1, r = 1, z = 1 => z + r*d = 2:
+  //   k = 1     => s = 2
+  //   k = 2     => s = 1
+  //   k = n - 1 => s = n - 2 (high-S; normalized low-S => 2)
+  let one32 = decode_hex_bytes(
+    "0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  let two32 = decode_hex_bytes(
+    "0000000000000000000000000000000000000000000000000000000000000002",
+  )
+  let secp_nm1 = decode_hex_bytes(
+    "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+  )
+  let secp_nm2_hex = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f"
+  let p256_nm1 = decode_hex_bytes(
+    "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+  )
+  let p256_nm2_hex = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f"
+  let one_hex = "0000000000000000000000000000000000000000000000000000000000000001"
+  let two_hex = "0000000000000000000000000000000000000000000000000000000000000002"
+
+  let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, d_buf => {
+    // secp256k1 k=1 => s=2
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, k1 => {
+      let r1 = d_buf.ecdsa_sign_s_secp256k1(k1, one32, one32, normalize_low_s=false)
+      assert_false(r1.was_high_s)
+      assert_eq(bytes_to_hex_str(r1.s_bytes), two_hex)
+      ()
+    })
+    // secp256k1 k=2 => s=1
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(two32, k2 => {
+      let r2 = d_buf.ecdsa_sign_s_secp256k1(k2, one32, one32, normalize_low_s=false)
+      assert_false(r2.was_high_s)
+      assert_eq(bytes_to_hex_str(r2.s_bytes), one_hex)
+      ()
+    })
+    // secp256k1 k=n-1 => raw s=n-2 (high-S), normalized low-S => s=2
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(secp_nm1, knm1 => {
+      let raw = d_buf.ecdsa_sign_s_secp256k1(knm1, one32, one32, normalize_low_s=false)
+      assert_true(raw.was_high_s)
+      assert_eq(bytes_to_hex_str(raw.s_bytes), secp_nm2_hex)
+      let low = d_buf.ecdsa_sign_s_secp256k1(knm1, one32, one32, normalize_low_s=true)
+      assert_true(low.was_high_s)
+      assert_eq(bytes_to_hex_str(low.s_bytes), two_hex)
+      ()
+    })
+    // P-256 k=1 => s=2, k=2 => s=1, k=n-1 => raw s=n-2 / low-S s=2
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, k1 => {
+      let r1 = d_buf.ecdsa_sign_s_p256(k1, one32, one32, normalize_low_s=false)
+      assert_false(r1.was_high_s)
+      assert_eq(bytes_to_hex_str(r1.s_bytes), two_hex)
+      ()
+    })
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(two32, k2 => {
+      let r2 = d_buf.ecdsa_sign_s_p256(k2, one32, one32, normalize_low_s=false)
+      assert_false(r2.was_high_s)
+      assert_eq(bytes_to_hex_str(r2.s_bytes), one_hex)
+      ()
+    })
+    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(p256_nm1, knm1 => {
+      let raw = d_buf.ecdsa_sign_s_p256(knm1, one32, one32, normalize_low_s=false)
+      assert_true(raw.was_high_s)
+      assert_eq(bytes_to_hex_str(raw.s_bytes), p256_nm2_hex)
+      let low = d_buf.ecdsa_sign_s_p256(knm1, one32, one32, normalize_low_s=true)
+      assert_true(low.was_high_s)
+      assert_eq(bytes_to_hex_str(low.s_bytes), two_hex)
+      ()
+    })
+    ()
+  })
+
+  assert_eq(@agentic_crypto_ffi.secret_arena_active_count(), 0U)
+}

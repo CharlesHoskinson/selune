@@ -596,6 +596,1286 @@ fn derive_standalone_journal_auth_key(
 }
 
 ///|
+const WAL_COMPACT_INTERVAL : Int32 = 256
+
+///|
+const WAL_MAX_OPS_PER_RECORD : Int32 = 32
+
+///|
+const WAL_HEADER_SIZE : Int32 = 88
+
+///|
+const WAL_TRAILER_SIZE : Int32 = 64
+
+///|
+const WAL_MIN_RECORD_SIZE : Int32 = 152
+
+///|
+const WAL_MAX_PAYLOAD_LEN : Int32 = 1048576
+
+///|
+/// Incremental SHA-256 streaming state allowing O(1) rolling `SHA-256(B || W_1 || ... || W_k)`
+/// updates per WAL append without re-hashing the base snapshot `B` or prior WAL records.
+priv struct Sha256StreamState {
+  h : FixedArray[UInt32]
+  buf : FixedArray[Byte]
+  mut buf_len : Int32
+  mut total_bytes : UInt64
+}
+
+///|
+fn Sha256StreamState::new() -> Sha256StreamState {
+  {
+    h: [
+      0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
+      0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U,
+    ],
+    buf: FixedArray::make(64, b'\x00'),
+    buf_len: 0,
+    total_bytes: 0UL,
+  }
+}
+
+///|
+fn Sha256StreamState::clone(self : Sha256StreamState) -> Sha256StreamState {
+  let h_copy : FixedArray[UInt32] = FixedArray::make(8, 0U)
+  for i = 0; i < 8; i = i + 1 {
+    h_copy[i] = self.h[i]
+  }
+  let b_copy : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  for i = 0; i < self.buf_len; i = i + 1 {
+    b_copy[i] = self.buf[i]
+  }
+  {
+    h: h_copy,
+    buf: b_copy,
+    buf_len: self.buf_len,
+    total_bytes: self.total_bytes,
+  }
+}
+
+///|
+fn sha256_compress_fixed_block(
+  h : FixedArray[UInt32],
+  block : FixedArray[Byte],
+  off : Int32,
+  w : FixedArray[UInt32],
+) -> Unit {
+  for i = 0; i < 16; i = i + 1 {
+    let idx = off + i * 4
+    w[i] = (block[idx].to_uint() << 24) |
+      (block[idx + 1].to_uint() << 16) |
+      (block[idx + 2].to_uint() << 8) |
+      block[idx + 3].to_uint()
+  }
+  for i = 16; i < 64; i = i + 1 {
+    let s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3)
+    let s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10)
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1
+  }
+  let mut a = h[0]
+  let mut b = h[1]
+  let mut c = h[2]
+  let mut d = h[3]
+  let mut e = h[4]
+  let mut f = h[5]
+  let mut g = h[6]
+  let mut hh = h[7]
+  for i = 0; i < 64; i = i + 1 {
+    let s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+    let ch = (e & f) ^ (e.lnot() & g)
+    let temp1 = hh + s1 + ch + sha256_k[i] + w[i]
+    let s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+    let maj = (a & b) ^ (a & c) ^ (b & c)
+    let temp2 = s0 + maj
+    hh = g
+    g = f
+    f = e
+    e = d + temp1
+    d = c
+    c = b
+    b = a
+    a = temp1 + temp2
+  }
+  h[0] = h[0] + a
+  h[1] = h[1] + b
+  h[2] = h[2] + c
+  h[3] = h[3] + d
+  h[4] = h[4] + e
+  h[5] = h[5] + f
+  h[6] = h[6] + g
+  h[7] = h[7] + hh
+}
+
+///|
+fn sha256_compress_bytes_block(
+  h : FixedArray[UInt32],
+  src : Bytes,
+  off : Int32,
+  w : FixedArray[UInt32],
+) -> Unit {
+  for i = 0; i < 16; i = i + 1 {
+    let idx = off + i * 4
+    w[i] = (src[idx].to_uint() << 24) |
+      (src[idx + 1].to_uint() << 16) |
+      (src[idx + 2].to_uint() << 8) |
+      src[idx + 3].to_uint()
+  }
+  for i = 16; i < 64; i = i + 1 {
+    let s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3)
+    let s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10)
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1
+  }
+  let mut a = h[0]
+  let mut b = h[1]
+  let mut c = h[2]
+  let mut d = h[3]
+  let mut e = h[4]
+  let mut f = h[5]
+  let mut g = h[6]
+  let mut hh = h[7]
+  for i = 0; i < 64; i = i + 1 {
+    let s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+    let ch = (e & f) ^ (e.lnot() & g)
+    let temp1 = hh + s1 + ch + sha256_k[i] + w[i]
+    let s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+    let maj = (a & b) ^ (a & c) ^ (b & c)
+    let temp2 = s0 + maj
+    hh = g
+    g = f
+    f = e
+    e = d + temp1
+    d = c
+    c = b
+    b = a
+    a = temp1 + temp2
+  }
+  h[0] = h[0] + a
+  h[1] = h[1] + b
+  h[2] = h[2] + c
+  h[3] = h[3] + d
+  h[4] = h[4] + e
+  h[5] = h[5] + f
+  h[6] = h[6] + g
+  h[7] = h[7] + hh
+}
+
+///|
+fn zeroize_u32_64(w : FixedArray[UInt32]) -> Unit {
+  for i = 0; i < 64; i = i + 1 {
+    w[i] = 0U
+  }
+}
+
+///|
+fn Sha256StreamState::update_slice(
+  self : Sha256StreamState,
+  data : Bytes,
+  start : Int32,
+  len : Int32,
+) -> Unit {
+  if len <= 0 {
+    return
+  }
+  self.total_bytes = self.total_bytes + len.to_uint64()
+  let mut pos = start
+  let end = start + len
+  let w : FixedArray[UInt32] = FixedArray::make(64, 0U)
+  let mut compressed = false
+  if self.buf_len > 0 {
+    let need = 64 - self.buf_len
+    let take = if end - pos < need { end - pos } else { need }
+    for i = 0; i < take; i = i + 1 {
+      self.buf[self.buf_len + i] = data[pos + i]
+    }
+    self.buf_len = self.buf_len + take
+    pos = pos + take
+    if self.buf_len == 64 {
+      sha256_compress_fixed_block(self.h, self.buf, 0, w)
+      compressed = true
+      self.buf_len = 0
+    }
+  }
+  while end - pos >= 64 {
+    sha256_compress_bytes_block(self.h, data, pos, w)
+    compressed = true
+    pos = pos + 64
+  }
+  while pos < end {
+    self.buf[self.buf_len] = data[pos]
+    self.buf_len = self.buf_len + 1
+    pos = pos + 1
+  }
+  if compressed {
+    zeroize_u32_64(w)
+  }
+}
+
+///|
+fn Sha256StreamState::update_fixed_slice(
+  self : Sha256StreamState,
+  data : FixedArray[Byte],
+  start : Int32,
+  len : Int32,
+) -> Unit {
+  if len <= 0 {
+    return
+  }
+  self.total_bytes = self.total_bytes + len.to_uint64()
+  let mut pos = start
+  let end = start + len
+  let w : FixedArray[UInt32] = FixedArray::make(64, 0U)
+  let mut compressed = false
+  if self.buf_len > 0 {
+    let need = 64 - self.buf_len
+    let take = if end - pos < need { end - pos } else { need }
+    for i = 0; i < take; i = i + 1 {
+      self.buf[self.buf_len + i] = data[pos + i]
+    }
+    self.buf_len = self.buf_len + take
+    pos = pos + take
+    if self.buf_len == 64 {
+      sha256_compress_fixed_block(self.h, self.buf, 0, w)
+      compressed = true
+      self.buf_len = 0
+    }
+  }
+  while end - pos >= 64 {
+    sha256_compress_fixed_block(self.h, data, pos, w)
+    compressed = true
+    pos = pos + 64
+  }
+  while pos < end {
+    self.buf[self.buf_len] = data[pos]
+    self.buf_len = self.buf_len + 1
+    pos = pos + 1
+  }
+  if compressed {
+    zeroize_u32_64(w)
+  }
+}
+
+///|
+fn Sha256StreamState::update_bytes(
+  self : Sha256StreamState,
+  data : Bytes,
+) -> Unit {
+  self.update_slice(data, 0, data.length())
+}
+
+///|
+fn Sha256StreamState::from_bytes(data : Bytes) -> Sha256StreamState {
+  let st = Sha256StreamState::new()
+  st.update_bytes(data)
+  st
+}
+
+///|
+fn Sha256StreamState::finalize_into_fixed(
+  self : Sha256StreamState,
+  out : FixedArray[Byte],
+  out_off : Int32,
+) -> Unit {
+  let h : FixedArray[UInt32] = [
+    self.h[0], self.h[1], self.h[2], self.h[3],
+    self.h[4], self.h[5], self.h[6], self.h[7],
+  ]
+  let blen = self.buf_len
+  let pad_blocks = if blen + 9 <= 64 { 64 } else { 128 }
+  let pad : FixedArray[Byte] = FixedArray::make(pad_blocks, b'\x00')
+  for i = 0; i < blen; i = i + 1 {
+    pad[i] = self.buf[i]
+  }
+  pad[blen] = b'\x80'
+  let bit_len = self.total_bytes * 8UL
+  for i = 0; i < 8; i = i + 1 {
+    let shift = (7 - i) * 8
+    pad[pad_blocks - 8 + i] = ((bit_len >> shift) & 0xFFUL).to_byte()
+  }
+  let w : FixedArray[UInt32] = FixedArray::make(64, 0U)
+  sha256_compress_fixed_block(h, pad, 0, w)
+  if pad_blocks == 128 {
+    sha256_compress_fixed_block(h, pad, 64, w)
+  }
+  for i = 0; i < 8; i = i + 1 {
+    let v = h[i]
+    out[out_off + i * 4] = ((v >> 24) & 0xFFU).to_byte()
+    out[out_off + i * 4 + 1] = ((v >> 16) & 0xFFU).to_byte()
+    out[out_off + i * 4 + 2] = ((v >> 8) & 0xFFU).to_byte()
+    out[out_off + i * 4 + 3] = (v & 0xFFU).to_byte()
+    h[i] = 0U
+  }
+  zeroize_u32_64(w)
+  zeroize_fixed(pad)
+}
+
+///|
+fn Sha256StreamState::finalize_digest(
+  self : Sha256StreamState,
+) -> @crypto_types.Digest32 {
+  let out : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  self.finalize_into_fixed(out, 0)
+  let dig = @crypto_types.Digest32::from_fixed(out).unwrap()
+  zeroize_fixed(out)
+  dig
+}
+
+///|
+let wal_rec_domain_sha_base : Sha256StreamState = Sha256StreamState::from_bytes(
+  @utf8.encode("selune:custody:wal-rec:v3:"),
+)
+
+///|
+fn build_hmac_base_states(
+  auth_key : FixedArray[Byte],
+  domain_prefix : Bytes,
+) -> (Sha256StreamState, Sha256StreamState) {
+  let k0 : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  if auth_key.length() > 64 {
+    let hk = sha256_fixed(auth_key)
+    for i = 0; i < 32; i = i + 1 {
+      k0[i] = hk[i]
+    }
+    zeroize_fixed(hk)
+  } else {
+    for i = 0; i < auth_key.length(); i = i + 1 {
+      k0[i] = auth_key[i]
+    }
+  }
+  let ipad : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  let opad : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  for i = 0; i < 64; i = i + 1 {
+    ipad[i] = (k0[i].to_int() ^ 0x36).to_byte()
+    opad[i] = (k0[i].to_int() ^ 0x5c).to_byte()
+  }
+  let inner = Sha256StreamState::new()
+  inner.update_fixed_slice(ipad, 0, 64)
+  inner.update_bytes(domain_prefix)
+  let outer = Sha256StreamState::new()
+  outer.update_fixed_slice(opad, 0, 64)
+  zeroize_fixed(k0)
+  zeroize_fixed(ipad)
+  zeroize_fixed(opad)
+  (inner, outer)
+}
+
+///|
+priv enum WalDeltaOp {
+  WalOpRecordPending(
+    @crypto_types.RequestIdentity,
+    @crypto_types.KeyOperation,
+    @crypto_types.NonceIdentity?,
+    String,
+    Int64,
+    String,
+  )
+  WalOpUpdateEntry(
+    String,
+    @crypto_types.ProviderOutcome,
+    Bool,
+    ReconciliationAttribution?,
+  )
+}
+
+///|
+priv struct ParsedWalRecord {
+  seq_no : UInt64
+  revocation_count : Int32
+  lineage_id : String
+  prev_chain_hash : @crypto_types.Digest32
+  op_count : Int32
+  payload_start : Int32
+  payload_len : Int32
+  hmac_tag : @crypto_types.Digest32
+  total_len : Int32
+}
+
+///|
+fn is_wal_record_prefix(raw : Bytes, offset : Int32) -> Bool {
+  raw.length() - offset >= 6 &&
+  raw[offset] == b'S' &&
+  raw[offset + 1] == b'W' &&
+  raw[offset + 2] == b'A' &&
+  raw[offset + 3] == b'L' &&
+  raw[offset + 4] == b'\x00' &&
+  raw[offset + 5] == b'\x03'
+}
+
+///|
+fn bytes_slice_copy(raw : Bytes, start : Int32, len : Int32) -> Bytes {
+  let arr : FixedArray[Byte] = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    arr[i] = raw[start + i]
+  }
+  Bytes::from_array(arr)
+}
+
+///|
+fn op_to_wal_byte(op : @crypto_types.KeyOperation) -> Byte {
+  match op {
+    @crypto_types.Sign => b'\x01'
+    @crypto_types.Verify => b'\x02'
+    @crypto_types.Seal => b'\x03'
+    @crypto_types.Open => b'\x04'
+    @crypto_types.Wrap => b'\x05'
+    @crypto_types.Unwrap => b'\x06'
+    @crypto_types.Derive => b'\x07'
+    @crypto_types.ThresholdCommit => b'\x08'
+    @crypto_types.ThresholdSign => b'\x09'
+  }
+}
+
+///|
+fn op_from_wal_byte(b : Byte) -> @crypto_types.KeyOperation? {
+  match b {
+    b'\x01' => Some(@crypto_types.Sign)
+    b'\x02' => Some(@crypto_types.Verify)
+    b'\x03' => Some(@crypto_types.Seal)
+    b'\x04' => Some(@crypto_types.Open)
+    b'\x05' => Some(@crypto_types.Wrap)
+    b'\x06' => Some(@crypto_types.Unwrap)
+    b'\x07' => Some(@crypto_types.Derive)
+    b'\x08' => Some(@crypto_types.ThresholdCommit)
+    b'\x09' => Some(@crypto_types.ThresholdSign)
+    _ => None
+  }
+}
+
+///|
+fn wal_push_u16_be(out : Array[Byte], v : Int32) -> Unit {
+  out.push(((v >> 8) & 0xFF).to_byte())
+  out.push((v & 0xFF).to_byte())
+}
+
+///|
+fn wal_push_u32_be(out : Array[Byte], v : Int32) -> Unit {
+  let u = v.reinterpret_as_uint()
+  out.push(((u >> 24) & 0xFFU).to_byte())
+  out.push(((u >> 16) & 0xFFU).to_byte())
+  out.push(((u >> 8) & 0xFFU).to_byte())
+  out.push((u & 0xFFU).to_byte())
+}
+
+///|
+fn wal_push_u64_be(out : Array[Byte], u : UInt64) -> Unit {
+  for i = 0; i < 8; i = i + 1 {
+    let shift = (7 - i) * 8
+    out.push(((u >> shift) & 0xFFUL).to_byte())
+  }
+}
+
+///|
+fn wal_push_bytes(out : Array[Byte], src : Bytes) -> Unit {
+  for i = 0; i < src.length(); i = i + 1 {
+    out.push(src[i])
+  }
+}
+
+///|
+fn wal_push_str(out : Array[Byte], s : String) -> Unit raise CustodyError {
+  let slen = s.length()
+  let mut all_ascii = true
+  for i = 0; i < slen; i = i + 1 {
+    if s.code_unit_at(i).to_int() >= 0x80 {
+      all_ascii = false
+      break
+    }
+  }
+  if all_ascii {
+    if slen > 65535 {
+      raise CustodyRejected(
+        code=@crypto_types.SizeLimitExceeded,
+        key_id="",
+        request_id="",
+        reason="wal_string_field_too_large",
+      )
+    }
+    wal_push_u16_be(out, slen)
+    for i = 0; i < slen; i = i + 1 {
+      out.push(s.code_unit_at(i).to_int().to_byte())
+    }
+    return
+  }
+  let b = @utf8.encode(s)
+  if b.length() > 65535 {
+    raise CustodyRejected(
+      code=@crypto_types.SizeLimitExceeded,
+      key_id="",
+      request_id="",
+      reason="wal_string_field_too_large",
+    )
+  }
+  wal_push_u16_be(out, b.length())
+  wal_push_bytes(out, b)
+}
+
+///|
+fn wal_read_u16_be(buf : Bytes, pos : Int32) -> Int32 {
+  (buf[pos].to_int() << 8) | buf[pos + 1].to_int()
+}
+
+///|
+fn wal_read_u32_be(buf : Bytes, pos : Int32) -> UInt32 {
+  (buf[pos].to_uint() << 24) |
+  (buf[pos + 1].to_uint() << 16) |
+  (buf[pos + 2].to_uint() << 8) |
+  buf[pos + 3].to_uint()
+}
+
+///|
+fn wal_read_u64_be(buf : Bytes, pos : Int32) -> UInt64 {
+  let mut u = 0UL
+  for i = 0; i < 8; i = i + 1 {
+    u = (u << 8) | buf[pos + i].to_uint64()
+  }
+  u
+}
+
+///|
+fn wal_read_digest32(buf : Bytes, pos : Int32) -> @crypto_types.Digest32 {
+  let arr : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    arr[i] = buf[pos + i]
+  }
+  @crypto_types.Digest32::from_fixed(arr).unwrap()
+}
+
+///|
+fn wal_read_str(
+  buf : Bytes,
+  pos : Int32,
+  end : Int32,
+) -> (String, Int32) raise CustodyError {
+  if pos + 2 > end {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_truncated_string_len",
+    )
+  }
+  let slen = wal_read_u16_be(buf, pos)
+  let next_pos = pos + 2 + slen
+  if next_pos > end {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_truncated_string_body",
+    )
+  }
+  let raw_s = bytes_slice_copy(buf, pos + 2, slen)
+  let s = @utf8.decode(raw_s) catch {
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="wal_invalid_utf8_string",
+      )
+  }
+  (s, next_pos)
+}
+
+///|
+fn compute_wal_record_sha256(
+  buf : Bytes,
+  start : Int32,
+  len_without_sha : Int32,
+) -> @crypto_types.Digest32 {
+  let st = wal_rec_domain_sha_base.clone()
+  st.update_slice(buf, start, len_without_sha)
+  st.finalize_digest()
+}
+
+///|
+fn compute_wal_record_hmac(
+  auth_key : FixedArray[Byte],
+  buf : Bytes,
+  start : Int32,
+  len_without_mac : Int32,
+) -> @crypto_types.Digest32 {
+  let (inner, outer) = build_hmac_base_states(
+    auth_key,
+    @utf8.encode("selune:custody:wal-mac:v3:"),
+  )
+  inner.update_slice(buf, start, len_without_mac)
+  let inner_dig : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  inner.finalize_into_fixed(inner_dig, 0)
+  outer.update_fixed_slice(inner_dig, 0, 32)
+  zeroize_fixed(inner_dig)
+  outer.finalize_digest()
+}
+
+///|
+fn encode_wal_record_fast(
+  lineage_id_bytes : Bytes,
+  hmac_inner_base : Sha256StreamState,
+  hmac_outer_base : Sha256StreamState,
+  seq_no : UInt64,
+  revocation_count : Int32,
+  prev_chain_hash : @crypto_types.Digest32,
+  ops : Array[WalDeltaOp],
+) -> Bytes raise CustodyError {
+  if ops.is_empty() || ops.length() > WAL_MAX_OPS_PER_RECORD {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_invalid_op_count",
+    )
+  }
+  if lineage_id_bytes.length() != 32 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_invalid_lineage_id",
+    )
+  }
+  let payload : Array[Byte] = Array(capacity=256)
+  for op in ops {
+    match op {
+      WalOpRecordPending(
+        identity,
+        key_op,
+        nonce_opt,
+        physical_key_hex,
+        holder_epoch,
+        provider_id
+      ) => {
+        payload.push(b'\x01')
+        wal_push_str(payload, identity.request_id)
+        wal_push_bytes(payload, identity.intent_digest.to_bytes())
+        wal_push_str(payload, identity.key_id)
+        wal_push_u64_be(payload, identity.key_epoch.reinterpret_as_uint64())
+        payload.push(op_to_wal_byte(key_op))
+        match nonce_opt {
+          Some(n) => {
+            payload.push(b'\x01')
+            wal_push_str(payload, n.key_id)
+            wal_push_u64_be(payload, n.key_epoch.reinterpret_as_uint64())
+            wal_push_str(payload, n.nonce_hex)
+          }
+          None => payload.push(b'\x00')
+        }
+        wal_push_str(payload, physical_key_hex)
+        wal_push_u64_be(payload, holder_epoch.reinterpret_as_uint64())
+        wal_push_str(payload, provider_id)
+      }
+      WalOpUpdateEntry(request_id, outcome, dispatched, reconciliation_opt) => {
+        payload.push(b'\x02')
+        wal_push_str(payload, request_id)
+        payload.push(if dispatched { b'\x01' } else { b'\x00' })
+        match outcome {
+          @crypto_types.Pending => payload.push(b'\x00')
+          @crypto_types.Resolved(d) => {
+            payload.push(b'\x01')
+            wal_push_bytes(payload, d.to_bytes())
+          }
+          @crypto_types.Rejected(code) => {
+            payload.push(b'\x02')
+            wal_push_u32_be(payload, code.code())
+          }
+          @crypto_types.Unresolved(reason) => {
+            payload.push(b'\x03')
+            wal_push_str(payload, reason)
+          }
+        }
+        match reconciliation_opt {
+          Some(attr) => {
+            payload.push(b'\x01')
+            wal_push_str(payload, attr.operator_id)
+            wal_push_u64_be(
+              payload,
+              attr.fresh_recall_epoch.reinterpret_as_uint64(),
+            )
+            wal_push_str(payload, attr.reason)
+          }
+          None => payload.push(b'\x00')
+        }
+      }
+    }
+  }
+  let payload_len = payload.length()
+  if payload_len <= 0 || payload_len > WAL_MAX_PAYLOAD_LEN {
+    raise CustodyRejected(
+      code=@crypto_types.SizeLimitExceeded,
+      key_id="",
+      request_id="",
+      reason="wal_payload_length_out_of_bounds",
+    )
+  }
+  let total_len = WAL_HEADER_SIZE + payload_len + WAL_TRAILER_SIZE
+  let frame : FixedArray[Byte] = FixedArray::make(total_len, b'\x00')
+  frame[0] = b'S'
+  frame[1] = b'W'
+  frame[2] = b'A'
+  frame[3] = b'L'
+  frame[4] = b'\x00'
+  frame[5] = b'\x03'
+  frame[6] = ops.length().to_byte()
+  frame[7] = b'\x00'
+  for i = 0; i < 8; i = i + 1 {
+    frame[8 + i] = ((seq_no >> ((7 - i) * 8)) & 0xFFUL).to_byte()
+  }
+  let rev_u = revocation_count.reinterpret_as_uint()
+  frame[16] = ((rev_u >> 24) & 0xFFU).to_byte()
+  frame[17] = ((rev_u >> 16) & 0xFFU).to_byte()
+  frame[18] = ((rev_u >> 8) & 0xFFU).to_byte()
+  frame[19] = (rev_u & 0xFFU).to_byte()
+  for i = 0; i < 32; i = i + 1 {
+    frame[20 + i] = lineage_id_bytes[i]
+  }
+  let prev_b = prev_chain_hash.to_bytes()
+  for i = 0; i < 32; i = i + 1 {
+    frame[52 + i] = prev_b[i]
+  }
+  let plen_u = payload_len.reinterpret_as_uint()
+  frame[84] = ((plen_u >> 24) & 0xFFU).to_byte()
+  frame[85] = ((plen_u >> 16) & 0xFFU).to_byte()
+  frame[86] = ((plen_u >> 8) & 0xFFU).to_byte()
+  frame[87] = (plen_u & 0xFFU).to_byte()
+  for i = 0; i < payload_len; i = i + 1 {
+    frame[88 + i] = payload[i]
+  }
+  let mac_off = WAL_HEADER_SIZE + payload_len
+  let inner = hmac_inner_base.clone()
+  inner.update_fixed_slice(frame, 0, mac_off)
+  let inner_dig : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  inner.finalize_into_fixed(inner_dig, 0)
+  let outer = hmac_outer_base.clone()
+  outer.update_fixed_slice(inner_dig, 0, 32)
+  zeroize_fixed(inner_dig)
+  outer.finalize_into_fixed(frame, mac_off)
+
+  let sha_off = mac_off + 32
+  let rec_sha = wal_rec_domain_sha_base.clone()
+  rec_sha.update_fixed_slice(frame, 0, sha_off)
+  rec_sha.finalize_into_fixed(frame, sha_off)
+  Bytes::from_array(frame)
+}
+
+///|
+fn parse_and_verify_wal_record_at(
+  buf : Bytes,
+  offset : Int32,
+) -> ParsedWalRecord raise CustodyError {
+  let rem = buf.length() - offset
+  if rem < WAL_MIN_RECORD_SIZE {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_truncated_header",
+    )
+  }
+  if !is_wal_record_prefix(buf, offset) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_invalid_magic_or_version",
+    )
+  }
+  let op_count = buf[offset + 6].to_int()
+  let flags = buf[offset + 7].to_int()
+  if op_count <= 0 || op_count > WAL_MAX_OPS_PER_RECORD || flags != 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_invalid_op_count_or_flags",
+    )
+  }
+  let seq_no = wal_read_u64_be(buf, offset + 8)
+  let rev_u = wal_read_u32_be(buf, offset + 16)
+  let revocation_count = rev_u.reinterpret_as_int()
+  if revocation_count < 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_negative_revocation_count",
+    )
+  }
+  let lineage_id = wal_read_digest32(buf, offset + 20).to_hex()
+  let prev_chain_hash = wal_read_digest32(buf, offset + 52)
+  let plen_u = wal_read_u32_be(buf, offset + 84)
+  if plen_u == 0U || plen_u > WAL_MAX_PAYLOAD_LEN.reinterpret_as_uint() {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_invalid_payload_len",
+    )
+  }
+  let payload_len = plen_u.reinterpret_as_int()
+  let total_len = WAL_HEADER_SIZE + payload_len + WAL_TRAILER_SIZE
+  if total_len > rem {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_record_truncated_payload",
+    )
+  }
+  let mac_off = offset + WAL_HEADER_SIZE + payload_len
+  let sha_off = mac_off + 32
+  let declared_sha = wal_read_digest32(buf, sha_off)
+  let computed_sha = compute_wal_record_sha256(
+    buf,
+    offset,
+    WAL_HEADER_SIZE + payload_len + 32,
+  )
+  if !ct_equal_bytes_internal(
+      computed_sha.to_bytes(),
+      declared_sha.to_bytes(),
+    ) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="wal_record_checksum_mismatch",
+    )
+  }
+  let hmac_tag = wal_read_digest32(buf, mac_off)
+  {
+    seq_no,
+    revocation_count,
+    lineage_id,
+    prev_chain_hash,
+    op_count,
+    payload_start: offset + WAL_HEADER_SIZE,
+    payload_len,
+    hmac_tag,
+    total_len,
+  }
+}
+
+///|
+fn decode_and_apply_wal_ops(
+  j : CustodyJournal,
+  buf : Bytes,
+  offset : Int32,
+  rec : ParsedWalRecord,
+  auth_key : FixedArray[Byte],
+) -> Unit raise CustodyError {
+  let computed_mac = compute_wal_record_hmac(
+    auth_key,
+    buf,
+    offset,
+    WAL_HEADER_SIZE + rec.payload_len,
+  )
+  if !ct_equal_bytes_internal(
+      computed_mac.to_bytes(),
+      rec.hmac_tag.to_bytes(),
+    ) {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="wal_record_hmac_mismatch",
+    )
+  }
+  let mut cur = rec.payload_start
+  let end = rec.payload_start + rec.payload_len
+  for _i = 0; _i < rec.op_count; _i = _i + 1 {
+    if cur >= end {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="wal_payload_truncated_op",
+      )
+    }
+    let tag = buf[cur]
+    cur = cur + 1
+    match tag {
+      b'\x01' => {
+        let (request_id, p1) = wal_read_str(buf, cur, end)
+        if p1 + 32 > end {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_truncated_intent_digest",
+          )
+        }
+        let intent_digest = wal_read_digest32(buf, p1)
+        let (key_id, p2) = wal_read_str(buf, p1 + 32, end)
+        if p2 + 10 > end {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_truncated_pending_fields",
+          )
+        }
+        let key_epoch = wal_read_u64_be(buf, p2).reinterpret_as_int64()
+        let op = match op_from_wal_byte(buf[p2 + 8]) {
+          Some(v) => v
+          None =>
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="wal_invalid_key_operation",
+            )
+        }
+        let has_nonce = buf[p2 + 9]
+        let mut p3 = p2 + 10
+        let nonce_opt : @crypto_types.NonceIdentity? = if has_nonce == b'\x01' {
+          let (n_kid, np1) = wal_read_str(buf, p3, end)
+          if np1 + 8 > end {
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="wal_truncated_nonce_epoch",
+            )
+          }
+          let n_ep = wal_read_u64_be(buf, np1).reinterpret_as_int64()
+          let (n_hex, np2) = wal_read_str(buf, np1 + 8, end)
+          p3 = np2
+          Some({ key_id: n_kid, key_epoch: n_ep, nonce_hex: n_hex, })
+        } else if has_nonce == b'\x00' {
+          None
+        } else {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_invalid_has_nonce_flag",
+          )
+        }
+        let (phys_hex, p4) = wal_read_str(buf, p3, end)
+        if p4 + 8 > end {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_truncated_holder_epoch",
+          )
+        }
+        let holder_epoch = wal_read_u64_be(buf, p4).reinterpret_as_int64()
+        let (provider_id, p5) = wal_read_str(buf, p4 + 8, end)
+        if contains_wire_delimiter(phys_hex) ||
+          contains_wire_delimiter(provider_id) {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_invalid_pending_wire_chars",
+          )
+        }
+        cur = p5
+        j.record_pending(
+          { request_id, intent_digest, key_id, key_epoch, },
+          op,
+          nonce_opt,
+          phys_hex,
+          holder_epoch,
+          provider_id,
+        )
+      }
+      b'\x02' => {
+        let (request_id, p1) = wal_read_str(buf, cur, end)
+        if p1 + 2 > end {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_truncated_update_flags",
+          )
+        }
+        let disp_b = buf[p1]
+        if disp_b != b'\x00' && disp_b != b'\x01' {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_invalid_dispatched_flag",
+          )
+        }
+        let dispatched = disp_b == b'\x01'
+        let out_tag = buf[p1 + 1]
+        let mut p2 = p1 + 2
+        let outcome : @crypto_types.ProviderOutcome = match out_tag {
+          b'\x00' => @crypto_types.Pending
+          b'\x01' => {
+            if p2 + 32 > end {
+              raise CustodyRejected(
+                code=@crypto_types.InvalidEncoding,
+                key_id="",
+                request_id="",
+                reason="wal_truncated_resolved_digest",
+              )
+            }
+            let d = wal_read_digest32(buf, p2)
+            p2 = p2 + 32
+            @crypto_types.Resolved(d)
+          }
+          b'\x02' => {
+            if p2 + 4 > end {
+              raise CustodyRejected(
+                code=@crypto_types.InvalidEncoding,
+                key_id="",
+                request_id="",
+                reason="wal_truncated_rejected_code",
+              )
+            }
+            let code_int = wal_read_u32_be(buf, p2).reinterpret_as_int()
+            p2 = p2 + 4
+            match err_code_from_int(code_int) {
+              Some(c) => @crypto_types.Rejected(c)
+              None =>
+                raise CustodyRejected(
+                  code=@crypto_types.InvalidEncoding,
+                  key_id="",
+                  request_id="",
+                  reason="wal_invalid_rejected_code",
+                )
+            }
+          }
+          b'\x03' => {
+            let (reason_s, np) = wal_read_str(buf, p2, end)
+            if contains_wire_delimiter(reason_s) {
+              raise CustodyRejected(
+                code=@crypto_types.InvalidEncoding,
+                key_id="",
+                request_id="",
+                reason="wal_invalid_unresolved_reason",
+              )
+            }
+            p2 = np
+            @crypto_types.Unresolved(reason_s)
+          }
+          _ =>
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="wal_invalid_outcome_tag",
+            )
+        }
+        if p2 >= end {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_truncated_reconciliation_flag",
+          )
+        }
+        let has_recon = buf[p2]
+        p2 = p2 + 1
+        let recon_opt : ReconciliationAttribution? = if has_recon == b'\x01' {
+          let (op_id, rp1) = wal_read_str(buf, p2, end)
+          if rp1 + 8 > end {
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="wal_truncated_reconciliation_epoch",
+            )
+          }
+          let r_ep = wal_read_u64_be(buf, rp1).reinterpret_as_int64()
+          let (r_reason, rp2) = wal_read_str(buf, rp1 + 8, end)
+          if !has_non_whitespace_text(op_id) ||
+            contains_wire_delimiter(op_id) ||
+            !has_non_whitespace_text(r_reason) ||
+            contains_wire_delimiter(r_reason) ||
+            r_ep <= 0L {
+            raise CustodyRejected(
+              code=@crypto_types.InvalidEncoding,
+              key_id="",
+              request_id="",
+              reason="wal_invalid_reconciliation_attribution",
+            )
+          }
+          p2 = rp2
+          Some({
+            operator_id: op_id,
+            fresh_recall_epoch: r_ep,
+            reason: r_reason,
+          })
+        } else if has_recon == b'\x00' {
+          None
+        } else {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id="",
+            request_id="",
+            reason="wal_invalid_reconciliation_flag",
+          )
+        }
+        cur = p2
+        let _ = j.update_entry(
+          request_id,
+          outcome,
+          dispatched,
+          reconciliation=recon_opt,
+        )
+      }
+      _ =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="wal_unknown_op_tag",
+        )
+    }
+  }
+  if cur != end {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="wal_payload_trailing_bytes",
+    )
+  }
+  if j.journal_seq != rec.seq_no {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="wal_record_sequence_mismatch_after_apply",
+    )
+  }
+  if j.revocation_count() != rec.revocation_count {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="wal_record_revocation_count_mismatch",
+    )
+  }
+}
+
+///|
+fn split_v3_snapshot_and_wal(raw : Bytes) -> (Bytes, Bytes) {
+  let needle = @utf8.encode("\nEND_SELUNE_CUSTODY_JOURNAL_V3|")
+  let nlen = needle.length()
+  let rlen = raw.length()
+  if rlen <= nlen {
+    return (raw, b"")
+  }
+  let mut found = -1
+  let limit = rlen - nlen
+  for i = 0; i <= limit; i = i + 1 {
+    if raw[i] == needle[0] {
+      let mut ok = true
+      for j = 1; j < nlen; j = j + 1 {
+        if raw[i + j] != needle[j] {
+          ok = false
+          break
+        }
+      }
+      if ok {
+        found = i
+        break
+      }
+    }
+  }
+  if found < 0 {
+    return (raw, b"")
+  }
+  let mut end_nl = -1
+  for i = found + nlen; i < rlen; i = i + 1 {
+    if raw[i] == b'\n' {
+      end_nl = i
+      break
+    }
+  }
+  if end_nl < 0 || end_nl + 1 >= rlen {
+    return (raw, b"")
+  }
+  let split_pos = end_nl + 1
+  if !is_wal_record_prefix(raw, split_pos) {
+    return (raw, b"")
+  }
+  (
+    bytes_slice_copy(raw, 0, split_pos),
+    bytes_slice_copy(raw, split_pos, rlen - split_pos),
+  )
+}
+
+///|
+fn verify_wal_tail_meta(
+  base_lineage : String,
+  base_seq : UInt64,
+  base_rev_count : Int32,
+  base_sha : Sha256StreamState,
+  base_digest : @crypto_types.Digest32,
+  wal_bytes : Bytes,
+  ancestors : Array[ChainAnchorRecord],
+) -> (DurableAnchor, Sha256StreamState, Int32) raise CustodyError {
+  let sha_state = base_sha.clone()
+  let mut cur_seq = base_seq
+  let mut cur_digest = base_digest
+  let mut offset = 0
+  let mut count = 0
+  let wlen = wal_bytes.length()
+  while offset < wlen {
+    let rec = parse_and_verify_wal_record_at(wal_bytes, offset)
+    if rec.lineage_id != base_lineage {
+      raise CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="wal_record_lineage_mismatch",
+      )
+    }
+    if rec.seq_no <= cur_seq {
+      raise CustodyError::rollback_rejected("wal_record_sequence_not_monotonic")
+    }
+    if rec.revocation_count != base_rev_count {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidProof,
+        key_id="",
+        request_id="",
+        reason="wal_record_revocation_count_mismatch",
+      )
+    }
+    if !ct_equal_bytes_internal(
+        rec.prev_chain_hash.to_bytes(),
+        cur_digest.to_bytes(),
+      ) {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidProof,
+        key_id="",
+        request_id="",
+        reason="wal_record_chain_hash_break",
+      )
+    }
+    let cur_hex = cur_digest.to_hex()
+    let push_anc = if ancestors.is_empty() {
+      true
+    } else {
+      let last = ancestors[ancestors.length() - 1]
+      last.seq != cur_seq || last.snapshot_digest_hex != cur_hex
+    }
+    if push_anc {
+      ancestors.push({ seq: cur_seq, snapshot_digest_hex: cur_hex, })
+    }
+    sha_state.update_slice(wal_bytes, offset, rec.total_len)
+    cur_digest = sha_state.finalize_digest()
+    cur_seq = rec.seq_no
+    offset = offset + rec.total_len
+    count = count + 1
+  }
+  (
+    {
+      lineage_id: base_lineage,
+      high_water_seq: cur_seq,
+      last_snapshot_digest: cur_digest,
+    },
+    sha_state,
+    count,
+  )
+}
+
+///|
 /// Durable zero-secret, lineage-bound, keyed hash-chained journal (`RB-17`).
 pub struct CustodyJournal {
   priv lineage_id : String
@@ -616,6 +1896,17 @@ pub struct CustodyJournal {
   priv mut checkpoint_digest : @crypto_types.Digest32
   priv mut compaction_threshold_bytes : Int32
   priv mut holder_transfer_epoch : Int64
+  priv mut wal_base_snapshot : Bytes?
+  priv wal_records : Array[Bytes]
+  priv mut wal_sha_state : Sha256StreamState?
+  priv mut wal_clean : Bool
+  priv mut wal_force_checkpoint : Bool
+  priv mut wal_estimated_bytes : Int32
+  priv pending_wal_ops : Array[WalDeltaOp]
+  priv mut pinned_checkpoint_anchor : ChainAnchorRecord?
+  priv lineage_id_bytes : Bytes
+  priv wal_hmac_inner_base : Sha256StreamState
+  priv wal_hmac_outer_base : Sha256StreamState
 }
 
 ///|
@@ -627,6 +1918,14 @@ fn CustodyJournal::new_authenticated(
   for i = 0; i < auth_key.length(); i = i + 1 {
     key_copy[i] = auth_key[i]
   }
+  let lineage_id_bytes = match digest32_from_hex(lineage_id) {
+    Some(d) => d.to_bytes()
+    None => b""
+  }
+  let (wal_hmac_inner_base, wal_hmac_outer_base) = build_hmac_base_states(
+    key_copy,
+    @utf8.encode("selune:custody:wal-mac:v3:"),
+  )
   {
     lineage_id,
     auth_key: key_copy,
@@ -646,6 +1945,17 @@ fn CustodyJournal::new_authenticated(
     checkpoint_digest: @crypto_types.Digest32::zero(),
     compaction_threshold_bytes: JOURNAL_AUTO_COMPACT_THRESHOLD_BYTES,
     holder_transfer_epoch: 0L,
+    wal_base_snapshot: None,
+    wal_records: [],
+    wal_sha_state: None,
+    wal_clean: false,
+    wal_force_checkpoint: true,
+    wal_estimated_bytes: 0,
+    pending_wal_ops: [],
+    pinned_checkpoint_anchor: None,
+    lineage_id_bytes,
+    wal_hmac_inner_base,
+    wal_hmac_outer_base,
   }
 }
 
@@ -697,6 +2007,21 @@ pub fn CustodyJournal::entries(self : CustodyJournal) -> Array[JournalRecord] {
 ///|
 fn CustodyJournal::invalidate_cached_snapshot(self : CustodyJournal) -> Unit {
   self.last_persisted_snapshot = None
+  self.wal_clean = false
+  self.wal_force_checkpoint = true
+  self.pending_wal_ops.clear()
+}
+
+///|
+fn CustodyJournal::record_wal_delta(
+  self : CustodyJournal,
+  op : WalDeltaOp,
+  est_bytes : Int32,
+) -> Unit {
+  self.last_persisted_snapshot = None
+  self.wal_clean = false
+  self.pending_wal_ops.push(op)
+  self.wal_estimated_bytes = self.wal_estimated_bytes + est_bytes
 }
 
 ///|
@@ -707,10 +2032,18 @@ fn CustodyJournal::commit_persisted_snapshot(
 ) -> Unit {
   let hex = digest.to_hex()
   let mut already_recorded = false
-  for rec in self.chain_history {
-    if rec.seq == self.journal_seq && rec.snapshot_digest_hex == hex {
+  if !self.chain_history.is_empty() {
+    let last = self.chain_history[self.chain_history.length() - 1]
+    if last.seq == self.journal_seq && last.snapshot_digest_hex == hex {
       already_recorded = true
-      break
+    }
+  }
+  if !already_recorded {
+    for rec in self.chain_history {
+      if rec.seq == self.journal_seq && rec.snapshot_digest_hex == hex {
+        already_recorded = true
+        break
+      }
     }
   }
   if !already_recorded {
@@ -718,6 +2051,52 @@ fn CustodyJournal::commit_persisted_snapshot(
   }
   self.prev_snapshot_digest = digest
   self.last_persisted_snapshot = Some(bytes)
+  self.wal_clean = true
+  self.wal_force_checkpoint = false
+  self.pending_wal_ops.clear()
+  if self.wal_base_snapshot is None {
+    self.wal_base_snapshot = Some(bytes)
+    self.wal_records.clear()
+    self.wal_sha_state = Some(Sha256StreamState::from_bytes(bytes))
+    self.wal_estimated_bytes = bytes.length()
+    self.pinned_checkpoint_anchor = Some({
+      seq: self.journal_seq,
+      snapshot_digest_hex: hex,
+    })
+  }
+}
+
+///|
+fn CustodyJournal::commit_checkpoint_snapshot(
+  self : CustodyJournal,
+  bytes : Bytes,
+  sha_state : Sha256StreamState,
+  digest : @crypto_types.Digest32,
+) -> Unit {
+  let hex = digest.to_hex()
+  let mut already_recorded = false
+  if !self.chain_history.is_empty() {
+    let last = self.chain_history[self.chain_history.length() - 1]
+    if last.seq == self.journal_seq && last.snapshot_digest_hex == hex {
+      already_recorded = true
+    }
+  }
+  if !already_recorded {
+    self.chain_history.push({ seq: self.journal_seq, snapshot_digest_hex: hex, })
+  }
+  self.prev_snapshot_digest = digest
+  self.last_persisted_snapshot = Some(bytes)
+  self.wal_base_snapshot = Some(bytes)
+  self.wal_records.clear()
+  self.wal_sha_state = Some(sha_state)
+  self.wal_clean = true
+  self.wal_force_checkpoint = false
+  self.wal_estimated_bytes = bytes.length()
+  self.pending_wal_ops.clear()
+  self.pinned_checkpoint_anchor = Some({
+    seq: self.journal_seq,
+    snapshot_digest_hex: hex,
+  })
 }
 
 ///|
@@ -744,6 +2123,10 @@ fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
   for i = 0; i < self.auth_key.length(); i = i + 1 {
     key_copy[i] = self.auth_key[i]
   }
+  let sha_copy : Sha256StreamState? = match self.wal_sha_state {
+    Some(st) => Some(st.clone())
+    None => None
+  }
   {
     lineage_id: self.lineage_id,
     auth_key: key_copy,
@@ -763,6 +2146,17 @@ fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
     checkpoint_digest: self.checkpoint_digest,
     compaction_threshold_bytes: self.compaction_threshold_bytes,
     holder_transfer_epoch: self.holder_transfer_epoch,
+    wal_base_snapshot: self.wal_base_snapshot,
+    wal_records: self.wal_records.copy(),
+    wal_sha_state: sha_copy,
+    wal_clean: self.wal_clean,
+    wal_force_checkpoint: self.wal_force_checkpoint,
+    wal_estimated_bytes: self.wal_estimated_bytes,
+    pending_wal_ops: self.pending_wal_ops.copy(),
+    pinned_checkpoint_anchor: self.pinned_checkpoint_anchor,
+    lineage_id_bytes: self.lineage_id_bytes,
+    wal_hmac_inner_base: self.wal_hmac_inner_base,
+    wal_hmac_outer_base: self.wal_hmac_outer_base,
   }
 }
 
@@ -802,6 +2196,23 @@ fn CustodyJournal::restore_state(
   self.checkpoint_digest = saved.checkpoint_digest
   self.compaction_threshold_bytes = saved.compaction_threshold_bytes
   self.holder_transfer_epoch = saved.holder_transfer_epoch
+  self.wal_base_snapshot = saved.wal_base_snapshot
+  self.wal_records.clear()
+  for w in saved.wal_records {
+    self.wal_records.push(w)
+  }
+  self.wal_sha_state = match saved.wal_sha_state {
+    Some(st) => Some(st.clone())
+    None => None
+  }
+  self.wal_clean = saved.wal_clean
+  self.wal_force_checkpoint = saved.wal_force_checkpoint
+  self.wal_estimated_bytes = saved.wal_estimated_bytes
+  self.pending_wal_ops.clear()
+  for op in saved.pending_wal_ops {
+    self.pending_wal_ops.push(op)
+  }
+  self.pinned_checkpoint_anchor = saved.pinned_checkpoint_anchor
 }
 
 ///|
@@ -809,9 +2220,9 @@ pub fn CustodyJournal::lookup_request(
   self : CustodyJournal,
   request_id : String,
 ) -> JournalRecord? {
-  for entry in self.entries {
-    if entry.identity.request_id == request_id {
-      return Some(entry)
+  for i = self.entries.length() - 1; i >= 0; i = i - 1 {
+    if self.entries[i].identity.request_id == request_id {
+      return Some(self.entries[i])
     }
   }
   None
@@ -1262,18 +2673,38 @@ fn CustodyJournal::compact_internal(
     }
   }
 
-  // 3. Bound chain_history to the latest `JOURNAL_MAX_CHAIN_HISTORY` records (ALWAYS preserving tip).
+  // 3. Bound chain_history to the latest `JOURNAL_MAX_CHAIN_HISTORY` records (ALWAYS preserving tip
+  //    AND any pinned external-anchor checkpoint ancestor so crash recovery can never orphan `.anchor`).
   let kept_chain : Array[ChainAnchorRecord] = []
   let mut pruned_chains = 0
-  let drop_chain_count = if self.chain_history.length() >
-    JOURNAL_MAX_CHAIN_HISTORY {
-    self.chain_history.length() - JOURNAL_MAX_CHAIN_HISTORY
+  let chain_len = self.chain_history.length()
+  let mut pinned_idx = -1
+  match self.pinned_checkpoint_anchor {
+    Some(pin) =>
+      for i = 0; i < chain_len; i = i + 1 {
+        if self.chain_history[i].seq == pin.seq &&
+          self.chain_history[i].snapshot_digest_hex == pin.snapshot_digest_hex {
+          pinned_idx = i
+          break
+        }
+      }
+    None => ()
+  }
+  let keep_tail_budget = if pinned_idx >= 0 &&
+    chain_len - JOURNAL_MAX_CHAIN_HISTORY > pinned_idx {
+    JOURNAL_MAX_CHAIN_HISTORY - 1
+  } else {
+    JOURNAL_MAX_CHAIN_HISTORY
+  }
+  let drop_chain_count = if chain_len > keep_tail_budget {
+    chain_len - keep_tail_budget
   } else {
     0
   }
-  for i = 0; i < self.chain_history.length(); i = i + 1 {
+  for i = 0; i < chain_len; i = i + 1 {
     let c = self.chain_history[i]
-    if i < drop_chain_count {
+    let is_pinned_before_tail = pinned_idx == i && i < drop_chain_count
+    if i < drop_chain_count && !is_pinned_before_tail {
       pruned_chains = pruned_chains + 1
       fold.write_string("PRUNE_CHAIN|")
       fold.write_string(c.seq.to_string())
@@ -1345,14 +2776,82 @@ fn is_ambiguous_journal_sink_error(err : CustodyError) -> Bool {
 
 ///|
 /// Persist the current journal state to `sink` fail-closed and verify read-back anchor continuity.
-/// Automatically compacts settled history well before the 16 MiB native file cap when the
-/// serialized snapshot reaches `compaction_threshold_bytes`.
+/// Uses O(1) authenticated chained binary WAL records when appending request/nonce/outcome deltas
+/// to a persistent sink, and automatically checkpoints/compacts into a full V3 snapshot every
+/// `WAL_COMPACT_INTERVAL` records, on key/revocation/compaction transitions, or before the
+/// `compaction_threshold_bytes` cap.
 pub fn CustodyJournal::flush_to_sink(
   self : CustodyJournal,
   sink : &DurableJournalSink,
   key_id~ : String = "",
   request_id~ : String = "",
 ) -> Unit raise CustodyError {
+  let can_wal = sink.is_persistent_storage() &&
+    !self.wal_force_checkpoint &&
+    self.wal_base_snapshot is Some(_) &&
+    self.wal_sha_state is Some(_) &&
+    !self.pending_wal_ops.is_empty() &&
+    self.pending_wal_ops.length() <= WAL_MAX_OPS_PER_RECORD &&
+    self.wal_records.length() < WAL_COMPACT_INTERVAL &&
+    self.wal_estimated_bytes < self.compaction_threshold_bytes
+  if can_wal {
+    let seq = self.sequence_u64()
+    let wal_bytes = encode_wal_record_fast(
+      self.lineage_id_bytes,
+      self.wal_hmac_inner_base,
+      self.wal_hmac_outer_base,
+      seq,
+      self.revocation_count(),
+      self.prev_snapshot_digest,
+      self.pending_wal_ops,
+    )
+    let next_sha = self.wal_sha_state.unwrap().clone()
+    next_sha.update_bytes(wal_bytes)
+    let next_digest = next_sha.finalize_digest()
+    let mut fallback_to_checkpoint = false
+    match sink.persist_snapshot(wal_bytes, seq) {
+      Ok(_) => ()
+      Err(CustodyRejected(reason="wal_append_requires_base_snapshot", ..)) =>
+        fallback_to_checkpoint = true
+      Err(err) => raise err
+    }
+    if !fallback_to_checkpoint {
+      let expected_anchor : DurableAnchor = {
+        lineage_id: self.lineage_id(),
+        high_water_seq: seq,
+        last_snapshot_digest: next_digest,
+      }
+      match sink.read_anchor() {
+        Ok(Some(actual)) if actual == expected_anchor => ()
+        Ok(_) =>
+          raise CustodyRejected(
+            code=@crypto_types.UnresolvedProviderOutcome,
+            key_id~,
+            request_id~,
+            reason="sink_readback_anchor_mismatch",
+          )
+        Err(err) => raise err
+      }
+      let hex = next_digest.to_hex()
+      let push_chain = if self.chain_history.is_empty() {
+        true
+      } else {
+        let last = self.chain_history[self.chain_history.length() - 1]
+        last.seq != seq || last.snapshot_digest_hex != hex
+      }
+      if push_chain {
+        self.chain_history.push({ seq, snapshot_digest_hex: hex, })
+      }
+      self.prev_snapshot_digest = next_digest
+      self.wal_sha_state = Some(next_sha)
+      self.wal_records.push(wal_bytes)
+      self.pending_wal_ops.clear()
+      self.wal_clean = true
+      self.last_persisted_snapshot = None
+      return
+    }
+  }
+
   let mut bytes = @utf8.encode(self.build_next_snapshot_text())
   let mut pre_compact : CustodyJournal? = None
   if bytes.length() >= self.compaction_threshold_bytes {
@@ -1372,7 +2871,8 @@ pub fn CustodyJournal::flush_to_sink(
     }
   }
   let seq = self.sequence_u64()
-  let digest = sha256_digest32(bytes)
+  let base_sha = Sha256StreamState::from_bytes(bytes)
+  let digest = base_sha.finalize_digest()
   match sink.persist_snapshot(bytes, seq) {
     Ok(_) => ()
     Err(err) => {
@@ -1401,7 +2901,7 @@ pub fn CustodyJournal::flush_to_sink(
       )
     Err(err) => raise err
   }
-  self.commit_persisted_snapshot(bytes, digest)
+  self.commit_checkpoint_snapshot(bytes, base_sha, digest)
 }
 
 ///|
@@ -1455,7 +2955,9 @@ pub fn CustodyJournal::restore_from_sink(
     journal.flush_to_sink(sink)
   } else {
     let need_anchor_sync = match anchor {
-      Some(a) => journal.sequence_u64() > a.high_water_seq
+      Some(a) =>
+        journal.sequence_u64() > a.high_water_seq ||
+        (sink.is_persistent_storage() && !journal.wal_records.is_empty())
       None => false
     }
     if need_anchor_sync {
@@ -2055,7 +3557,8 @@ fn CustodyJournal::reserve_nonce(
       reason="nonce_already_reserved",
     )
   }
-  self.invalidate_cached_snapshot()
+  self.last_persisted_snapshot = None
+  self.wal_clean = false
   self.reserved_nonces.push({
     key_id: nonce.key_id,
     physical_key_hex,
@@ -2141,7 +3644,6 @@ pub fn CustodyJournal::record_pending(
     None => None
   }
 
-  self.invalidate_cached_snapshot()
   self.entries.push({
     identity,
     op,
@@ -2154,6 +3656,17 @@ pub fn CustodyJournal::record_pending(
     reconciliation: None,
   })
   self.journal_seq = self.journal_seq + 1UL
+  self.record_wal_delta(
+    WalOpRecordPending(
+      identity,
+      op,
+      stored_nonce,
+      physical_key_hex,
+      holder_epoch,
+      provider_id,
+    ),
+    420,
+  )
 }
 
 ///|
@@ -2174,7 +3687,7 @@ fn CustodyJournal::update_entry(
   dispatched : Bool,
   reconciliation~ : ReconciliationAttribution? = None,
 ) -> JournalRecord raise CustodyError {
-  for i = 0; i < self.entries.length(); i = i + 1 {
+  for i = self.entries.length() - 1; i >= 0; i = i - 1 {
     if self.entries[i].identity.request_id == request_id {
       let cur = self.entries[i]
       let next_rec = match reconciliation {
@@ -2187,9 +3700,12 @@ fn CustodyJournal::update_entry(
         dispatched: cur.dispatched || dispatched,
         reconciliation: next_rec,
       }
-      self.invalidate_cached_snapshot()
       self.entries[i] = updated
       self.journal_seq = self.journal_seq + 1UL
+      self.record_wal_delta(
+        WalOpUpdateEntry(request_id, outcome, updated.dispatched, next_rec),
+        240,
+      )
       return updated
     }
   }
@@ -2601,8 +4117,10 @@ fn parse_count_strict(s : String) -> Int32? {
 }
 
 ///|
-fn extract_snapshot_anchor_meta(raw : Bytes) -> SnapshotAnchorMeta? {
-  let decoded = @utf8.decode(raw) catch { _ => return None }
+fn extract_v3_base_meta_with_sha(
+  base : Bytes,
+) -> (SnapshotAnchorMeta, Sha256StreamState)? {
+  let decoded = @utf8.decode(base) catch { _ => return None }
   let lines = split_by_char(decoded, '\n')
   if lines.length() < 3 {
     return None
@@ -2679,15 +4197,59 @@ fn extract_snapshot_anchor_meta(raw : Bytes) -> SnapshotAnchorMeta? {
       _ => ()
     }
   }
-  Some({
-    anchor: {
-      lineage_id: hdr[2],
-      high_water_seq: seq,
-      last_snapshot_digest: sha256_digest32(raw),
-    },
-    revocation_count: revoked_phys.length(),
-    chain_ancestors,
-  })
+  let base_sha = Sha256StreamState::from_bytes(base)
+  let base_digest = base_sha.finalize_digest()
+  Some(
+    (
+      {
+        anchor: {
+          lineage_id: hdr[2],
+          high_water_seq: seq,
+          last_snapshot_digest: base_digest,
+        },
+        revocation_count: revoked_phys.length(),
+        chain_ancestors,
+      },
+      base_sha,
+    ),
+  )
+}
+
+///|
+fn extract_snapshot_anchor_meta(raw : Bytes) -> SnapshotAnchorMeta? {
+  let (base_bytes, wal_bytes) = split_v3_snapshot_and_wal(raw)
+  let (base_meta, base_sha) = match extract_v3_base_meta_with_sha(base_bytes) {
+    Some(pair) => pair
+    None => return None
+  }
+  if wal_bytes.length() == 0 {
+    return Some(base_meta)
+  }
+  let ancestors = base_meta.chain_ancestors.copy()
+  let wal_res : Result[(DurableAnchor, Sha256StreamState, Int32), CustodyError] = try {
+    Ok(
+      verify_wal_tail_meta(
+        base_meta.anchor.lineage_id,
+        base_meta.anchor.high_water_seq,
+        base_meta.revocation_count,
+        base_sha,
+        base_meta.anchor.last_snapshot_digest,
+        wal_bytes,
+        ancestors,
+      ),
+    )
+  } catch {
+    err => Err(err)
+  }
+  match wal_res {
+    Ok((tip_anchor, _, _)) =>
+      Some({
+        anchor: tip_anchor,
+        revocation_count: base_meta.revocation_count,
+        chain_ancestors: ancestors,
+      })
+    Err(_) => None
+  }
 }
 
 ///|
@@ -2703,14 +4265,16 @@ fn compute_journal_hmac(
   auth_key : FixedArray[Byte],
   body_str : String,
 ) -> @crypto_types.Digest32 {
-  let mac_input = concat_chunks([
+  let (inner, outer) = build_hmac_base_states(
+    auth_key,
     @utf8.encode("selune:custody:journal-mac:v3:"),
-    @utf8.encode(body_str),
-  ])
-  let mac_fixed = hmac_sha256_internal(auth_key, mac_input)
-  let digest = @crypto_types.Digest32::from_fixed(mac_fixed).unwrap()
-  zeroize_fixed(mac_fixed)
-  digest
+  )
+  inner.update_bytes(@utf8.encode(body_str))
+  let inner_dig : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  inner.finalize_into_fixed(inner_dig, 0)
+  outer.update_fixed_slice(inner_dig, 0, 32)
+  zeroize_fixed(inner_dig)
+  outer.finalize_digest()
 }
 
 ///|
@@ -2900,17 +4464,40 @@ fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
 
 ///|
 /// Serializes the durable journal into a V3 keyed hash-chained, zero-secret snapshot (`RB-17`).
-/// Returns the exact last-persisted bytes when no unpersisted mutations occurred so exported
-/// snapshot digests match `DurableAnchor.last_snapshot_digest` bit-for-bit.
+/// Returns the exact last-persisted bytes (or lazily materialized base + chained WAL tail) when
+/// no unpersisted mutations occurred so exported snapshot digests match
+/// `DurableAnchor.last_snapshot_digest` bit-for-bit.
 pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
   match self.last_persisted_snapshot {
     Some(cached) => cached
-    None => @utf8.encode(self.build_next_snapshot_text())
+    None =>
+      if self.wal_clean {
+        match self.wal_base_snapshot {
+          Some(base) => {
+            let chunks : Array[Bytes] = Array(
+              capacity=1 + self.wal_records.length(),
+            )
+            chunks.push(base)
+            for w in self.wal_records {
+              chunks.push(w)
+            }
+            let combined = concat_chunks(chunks)
+            self.last_persisted_snapshot = Some(combined)
+            combined
+          }
+          None => @utf8.encode(self.build_next_snapshot_text())
+        }
+      } else {
+        @utf8.encode(self.build_next_snapshot_text())
+      }
   }
 }
 
 ///|
 pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
+  if !self.wal_records.is_empty() {
+    return self.build_next_snapshot_text()
+  }
   let bytes = self.export_framed_bytes()
   @utf8.decode(bytes) catch {
     _ => self.build_next_snapshot_text()
@@ -2963,7 +4550,8 @@ fn CustodyJournal::import_framed_bytes_authenticated(
   expected_anchor~ : DurableAnchor? = None,
   min_high_water_seq~ : UInt64 = 0UL,
 ) -> CustodyJournal raise CustodyError {
-  let decoded = @utf8.decode(raw) catch {
+  let (base_raw, wal_tail) = split_v3_snapshot_and_wal(raw)
+  let decoded = @utf8.decode(base_raw) catch {
     _ =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
@@ -3885,9 +5473,68 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     }
   }
 
+  // Replay and authenticate any trailing chained binary WAL records (`B || W_1 || ... || W_k`)
+  let sha_state = Sha256StreamState::from_bytes(base_raw)
+  let base_digest = sha_state.finalize_digest()
+  let mut final_seq = seq
+  let mut final_digest = base_digest
+  if wal_tail.length() > 0 {
+    let base_hex = base_digest.to_hex()
+    let push_base = if j.chain_history.is_empty() {
+      true
+    } else {
+      let last = j.chain_history[j.chain_history.length() - 1]
+      last.seq != seq || last.snapshot_digest_hex != base_hex
+    }
+    if push_base {
+      j.chain_history.push({ seq, snapshot_digest_hex: base_hex, })
+    }
+    j.prev_snapshot_digest = base_digest
+    j.wal_base_snapshot = Some(base_raw)
+    j.pinned_checkpoint_anchor = Some({ seq, snapshot_digest_hex: base_hex, })
+    let mut w_off = 0
+    let w_len = wal_tail.length()
+    while w_off < w_len {
+      let rec = parse_and_verify_wal_record_at(wal_tail, w_off)
+      if rec.lineage_id != lineage_id {
+        raise CustodyRejected(
+          code=@crypto_types.ConflictDetected,
+          key_id="",
+          request_id="",
+          reason="wal_record_lineage_mismatch",
+        )
+      }
+      if rec.seq_no <= final_seq {
+        raise CustodyError::rollback_rejected(
+          "wal_record_sequence_not_monotonic",
+        )
+      }
+      if !ct_equal_bytes_internal(
+          rec.prev_chain_hash.to_bytes(),
+          final_digest.to_bytes(),
+        ) {
+        raise CustodyRejected(
+          code=@crypto_types.InvalidProof,
+          key_id="",
+          request_id="",
+          reason="wal_record_chain_hash_break",
+        )
+      }
+      decode_and_apply_wal_ops(j, wal_tail, w_off, rec, auth_key)
+      sha_state.update_slice(wal_tail, w_off, rec.total_len)
+      final_digest = sha_state.finalize_digest()
+      final_seq = rec.seq_no
+      j.wal_records.push(bytes_slice_copy(wal_tail, w_off, rec.total_len))
+      let tip_hex = final_digest.to_hex()
+      j.chain_history.push({ seq: final_seq, snapshot_digest_hex: tip_hex, })
+      j.prev_snapshot_digest = final_digest
+      w_off = w_off + rec.total_len
+    }
+  }
+
   // Enforce anti-rollback & fork-resistant hash-chain descent against DurableAnchor
-  let snap_digest = sha256_digest32(raw)
-  if seq < min_high_water_seq {
+  let snap_digest = final_digest
+  if final_seq < min_high_water_seq {
     raise CustodyRejected(
       code=@crypto_types.StaleTicket,
       key_id="",
@@ -3905,7 +5552,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           reason="snapshot_lineage_mismatch",
         )
       }
-      if seq < anchor.high_water_seq {
+      if final_seq < anchor.high_water_seq {
         raise CustodyRejected(
           code=@crypto_types.StaleTicket,
           key_id="",
@@ -3913,7 +5560,7 @@ fn CustodyJournal::import_framed_bytes_authenticated(
           reason="snapshot_sequence_below_high_water_mark",
         )
       }
-      if seq == anchor.high_water_seq {
+      if final_seq == anchor.high_water_seq {
         if !ct_equal_bytes_internal(
             snap_digest.to_bytes(),
             anchor.last_snapshot_digest.to_bytes(),
@@ -3940,6 +5587,16 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     None => ()
   }
 
-  j.commit_persisted_snapshot(raw, snap_digest)
+  if wal_tail.length() == 0 {
+    j.commit_checkpoint_snapshot(base_raw, sha_state, snap_digest)
+  } else {
+    j.prev_snapshot_digest = snap_digest
+    j.last_persisted_snapshot = Some(raw)
+    j.wal_sha_state = Some(sha_state)
+    j.wal_clean = true
+    j.wal_force_checkpoint = false
+    j.wal_estimated_bytes = raw.length()
+    j.pending_wal_ops.clear()
+  }
   j
 }
