@@ -128,6 +128,16 @@ priv enum VaultSignScalarOutcome {
 }
 
 ///|
+/// Package-private outcome of full single-call guarded vault CT ECDSA signing attempt
+/// (SF-01 `retry_idx + 5` RFC 6979 DRBG + `[k]G` + `r` + `s` strictly inside mlocked C vault).
+#warnings("-unused_constructor")
+priv enum VaultSignAttemptOutcome {
+  VaultAttemptSigned(Bytes, Bytes, Bool)
+  VaultAttemptRetry
+  VaultAttemptUnsupported
+}
+
+///|
 /// Sealed 4-target adapter to the native guarded secret arena (`F-02`, `SOL-03`, `CAG-23/24`, `D6`).
 /// All fields are strictly `priv` so external callers CANNOT forge `policy_flags`,
 /// `wipe_u64_array`, `derive_k_rfc6979`, or `sign_scalar_ct` callbacks, and all handles are
@@ -165,6 +175,13 @@ pub struct GuardedSecretVault {
     Bytes,
     Bool,
   ) -> Result[VaultSignScalarOutcome, @crypto_types.ProtocolErrorCode])?
+  priv sign_attempt_rfc6979_ct : ((
+    @vocab.EcdsaCurve,
+    VaultSlotHandle,
+    Bytes,
+    UInt,
+    Bool,
+  ) -> Result[VaultSignAttemptOutcome, @crypto_types.ProtocolErrorCode])?
 }
 
 ///|
@@ -3801,6 +3818,60 @@ fn sign_guarded_secp256k1_attempt(
   retry_idx : Int,
   on_step? : ((@vocab.SignStep) -> Unit)? = None,
 ) -> Result[RawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
+  match vault.sign_attempt_rfc6979_ct {
+    Some(c_sign_attempt) =>
+      match
+        c_sign_attempt(
+          @vocab.EcdsaCurve::Secp256k1,
+          vault_handle,
+          digest.to_bytes(),
+          retry_idx.reinterpret_as_uint(),
+          false,
+        ) {
+        Ok(VaultAttemptSigned(r_be32, s_be32, c_was_high)) => {
+          match on_step {
+            Some(cb) => cb(@vocab.SignStep::DeriveK)
+            None => ()
+          }
+          match (@core.U256::from_be_bytes(r_be32), @core.U256::from_be_bytes(s_be32)) {
+            (Ok(r_u), Ok(s_u)) =>
+              match
+                (
+                  @field.NonZeroScalarSecp256k1::from_u256_checked(r_u),
+                  @field.NonZeroScalarSecp256k1::from_u256_checked(s_u),
+                ) {
+                (Ok(r_nz), Ok(s_nz)) => {
+                  let signed = RawSignedSecp256k1::from_raw_components(
+                    r_nz, s_nz, low_s_policy, retry_idx,
+                  )
+                  if signed.was_high_s() != c_was_high {
+                    return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+                  }
+                  match on_step {
+                    Some(cb) => cb(@vocab.SignStep::SignCore)
+                    None => ()
+                  }
+                  return Ok(Signed(signed))
+                }
+                (Err(e), _) => return Err(e)
+                (_, Err(e)) => return Err(e)
+              }
+            (Err(e), _) => return Err(e)
+            (_, Err(e)) => return Err(e)
+          }
+        }
+        Ok(VaultAttemptRetry) => {
+          match on_step {
+            Some(cb) => cb(@vocab.SignStep::DeriveK)
+            None => ()
+          }
+          return Ok(ZeroS)
+        }
+        Ok(VaultAttemptUnsupported) => ()
+        Err(e) => return Err(e)
+      }
+    None => ()
+  }
   let order_be32 = @field.secp256k1_n().to_be_bytes()
   let k_handle = match
     (vault.derive_k_rfc6979)(
@@ -4006,6 +4077,60 @@ fn sign_guarded_p256_attempt(
   retry_idx : Int,
   on_step? : ((@vocab.SignStep) -> Unit)? = None,
 ) -> Result[RawAttemptP256, @crypto_types.ProtocolErrorCode] {
+  match vault.sign_attempt_rfc6979_ct {
+    Some(c_sign_attempt) =>
+      match
+        c_sign_attempt(
+          @vocab.EcdsaCurve::P256,
+          vault_handle,
+          digest.to_bytes(),
+          retry_idx.reinterpret_as_uint(),
+          false,
+        ) {
+        Ok(VaultAttemptSigned(r_be32, s_be32, c_was_high)) => {
+          match on_step {
+            Some(cb) => cb(@vocab.SignStep::DeriveK)
+            None => ()
+          }
+          match (@core.U256::from_be_bytes(r_be32), @core.U256::from_be_bytes(s_be32)) {
+            (Ok(r_u), Ok(s_u)) =>
+              match
+                (
+                  @field.NonZeroScalarP256::from_u256_checked(r_u),
+                  @field.NonZeroScalarP256::from_u256_checked(s_u),
+                ) {
+                (Ok(r_nz), Ok(s_nz)) => {
+                  let signed = RawSignedP256::from_raw_components(
+                    r_nz, s_nz, low_s_policy, retry_idx,
+                  )
+                  if signed.was_high_s() != c_was_high {
+                    return Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+                  }
+                  match on_step {
+                    Some(cb) => cb(@vocab.SignStep::SignCore)
+                    None => ()
+                  }
+                  return Ok(Signed(signed))
+                }
+                (Err(e), _) => return Err(e)
+                (_, Err(e)) => return Err(e)
+              }
+            (Err(e), _) => return Err(e)
+            (_, Err(e)) => return Err(e)
+          }
+        }
+        Ok(VaultAttemptRetry) => {
+          match on_step {
+            Some(cb) => cb(@vocab.SignStep::DeriveK)
+            None => ()
+          }
+          return Ok(ZeroS)
+        }
+        Ok(VaultAttemptUnsupported) => ()
+        Err(e) => return Err(e)
+      }
+    None => ()
+  }
   let order_be32 = @field.p256_n().to_be_bytes()
   let k_handle = match
     (vault.derive_k_rfc6979)(

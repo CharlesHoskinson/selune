@@ -712,10 +712,7 @@ fn p256_jac_to_projective(
 }
 
 ///|
-/// Fast inversion-free `P-256` ECDSA verification check (`Rung 4`):
-/// computes `R = u1 * G + u2 * Q` in flat `Fe9` Jacobian coordinates and checks
-/// `X == r * Z^2 (mod p)` OR (`r + n < p` AND `X == (r + n) * Z^2 (mod p)`).
-pub fn verify_x_matches_r_p256(
+fn verify_x_matches_r_p256_portable(
   u1 : @field.FnP256,
   u2 : @field.FnP256,
   q : AffinePointP256,
@@ -749,6 +746,20 @@ pub fn verify_x_matches_r_p256(
     }
   }
   Mismatch
+}
+
+///|
+/// Fast inversion-free `P-256` ECDSA verification check (`Rung 4`):
+/// computes `R = u1 * G + u2 * Q` in flat `Fe9` Jacobian coordinates (or native
+/// verify-only Jasmin/AArch64 kernel on `native`) and checks
+/// `X == r * Z^2 (mod p)` OR (`r + n < p` AND `X == (r + n) * Z^2 (mod p)`).
+pub fn verify_x_matches_r_p256(
+  u1 : @field.FnP256,
+  u2 : @field.FnP256,
+  q : AffinePointP256,
+  r : @field.NonZeroScalarP256,
+) -> VerifyXOutcome {
+  verify_x_matches_r_p256_fast(u1, u2, q, r)
 }
 
 // ============================================================================

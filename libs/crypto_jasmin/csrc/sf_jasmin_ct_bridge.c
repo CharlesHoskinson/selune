@@ -1,0 +1,236 @@
+/*
+ * Silverfire Jasmin Secret Constant-Time Signing Bridge (Guarded Vault Only)
+ *
+ * Strictly separated from sf_jasmin_pub_bridge.c: linked ONLY into guarded
+ * native vault signing targets (libs/crypto_ffi and libs/crypto_ecdsa vault stub,
+ * completely garbage-collected out of verify-only workers like selune_mcw).
+ */
+
+#include <stdint.h>
+#include <string.h>
+
+#include "sf_jasmin_abi.h"
+#include "sf_precomp_secp.h"
+#include "sf_precomp_p256.h"
+
+#ifndef SFJ_CT_BRIDGE_LINKAGE
+#define SFJ_CT_BRIDGE_LINKAGE SFJ_HIDDEN
+#endif
+
+static void sfj_ct_bridge_scrub_u64(uint64_t *p, size_t n)
+{
+    volatile uint64_t *vp = (volatile uint64_t *)p;
+    for (size_t i = 0U; i < n; ++i) {
+        vp[i] = 0ULL;
+    }
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" :: "r"(vp) : "memory");
+#endif
+}
+
+static inline uint64_t sfj_ct_load_be64(const uint8_t p[8])
+{
+    return ((uint64_t)p[0] << 56) |
+           ((uint64_t)p[1] << 48) |
+           ((uint64_t)p[2] << 40) |
+           ((uint64_t)p[3] << 32) |
+           ((uint64_t)p[4] << 24) |
+           ((uint64_t)p[5] << 16) |
+           ((uint64_t)p[6] <<  8) |
+           ((uint64_t)p[7]);
+}
+
+static inline void sfj_ct_store_be64(uint8_t p[8], uint64_t v)
+{
+    p[0] = (uint8_t)(v >> 56);
+    p[1] = (uint8_t)(v >> 48);
+    p[2] = (uint8_t)(v >> 40);
+    p[3] = (uint8_t)(v >> 32);
+    p[4] = (uint8_t)(v >> 24);
+    p[5] = (uint8_t)(v >> 16);
+    p[6] = (uint8_t)(v >>  8);
+    p[7] = (uint8_t)(v);
+}
+
+static inline void sfj_ct_be32_to_le4(const uint8_t in[32], uint64_t out[4])
+{
+    out[3] = sfj_ct_load_be64(in +  0U);
+    out[2] = sfj_ct_load_be64(in +  8U);
+    out[1] = sfj_ct_load_be64(in + 16U);
+    out[0] = sfj_ct_load_be64(in + 24U);
+}
+
+static inline void sfj_ct_le4_to_be32(const uint64_t in[4], uint8_t out[32])
+{
+    sfj_ct_store_be64(out +  0U, in[3]);
+    sfj_ct_store_be64(out +  8U, in[2]);
+    sfj_ct_store_be64(out + 16U, in[1]);
+    sfj_ct_store_be64(out + 24U, in[0]);
+}
+
+struct sfj_vault_frame {
+    uint64_t d_le[4];
+    uint64_t k_le[4];
+    uint8_t  out_r_be[32];
+    uint8_t  out_s_be[32];
+};
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_ct_available(void)
+{
+#if defined(__x86_64__)
+    return sfj_cpu_has_adx_bmi2() ? 1 : 0;
+#elif defined(__aarch64__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+/*
+ * Executes one constant-time ECDSA signing attempt ([k]G + r + s) strictly on
+ * caller-supplied mlocked vault limb buffers:
+ *   curve_id == 1 (secp256k1): calls sfj_k1_sign_core_ct_{x86,arm}(out_rs, d, k, z, comb_tbl)
+ *   curve_id == 2 (P-256):     calls sfj_p256_sign_core_ct_{x86,arm}(out_r, out_s, k, d, z[, comb_tbl])
+ *
+ * Returns SFJ_OK (0), SFJ_RETRY (2), SFJ_ERROR (3), or -1 if CPU lacks required ISA.
+ */
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4])
+{
+    if (out_r == NULL || out_s == NULL || d == NULL || k == NULL || z == NULL) {
+        return SFJ_ERROR;
+    }
+    if (!sfj_vault_ct_available()) {
+        return -1;
+    }
+
+#if defined(__x86_64__)
+    if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
+        uint64_t out_rs[8];
+        /* Note secp256k1 kernel argument order: (out_rs, d, k, z, comb_tbl). */
+        uint64_t rc = sfj_k1_sign_core_ct_x86(out_rs, d, k, z, sfj_k1_ct_comb_table);
+        for (size_t i = 0U; i < 4U; ++i) {
+            out_r[i] = out_rs[i];
+            out_s[i] = out_rs[4U + i];
+        }
+        sfj_ct_bridge_scrub_u64(out_rs, 8U);
+        return (int32_t)rc;
+    }
+    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        /* Note P-256 kernel argument order: (out_r, out_s, k, d, z, comb_tbl). */
+        return sfj_p256_sign_core_ct_x86(out_r, out_s, k, d, z, sfj_p256_precomp_ct_table);
+    }
+    return SFJ_ERROR;
+#elif defined(__aarch64__)
+    if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
+        uint64_t out_rs[8];
+        uint64_t rc = sfj_k1_sign_core_ct_arm(out_rs, d, k, z, sfj_k1_ct_comb_table);
+        for (size_t i = 0U; i < 4U; ++i) {
+            out_r[i] = out_rs[i];
+            out_s[i] = out_rs[4U + i];
+        }
+        sfj_ct_bridge_scrub_u64(out_rs, 8U);
+        return (int32_t)rc;
+    }
+    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        return sfj_p256_sign_core_ct_arm(out_r, out_s, k, d, z);
+    }
+    return SFJ_ERROR;
+#else
+    (void)curve_id;
+    return -1;
+#endif
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4])
+{
+    if (out_x == NULL || out_y == NULL || k == NULL) {
+        return SFJ_ERROR;
+    }
+    if (!sfj_vault_ct_available()) {
+        return -1;
+    }
+
+#if defined(__x86_64__)
+    if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
+        uint64_t out_xy[8];
+        uint64_t finite = sfj_k1_scalar_mul_base_ct_x86(out_xy, k, sfj_k1_ct_comb_table);
+        for (size_t i = 0U; i < 4U; ++i) {
+            out_x[i] = out_xy[i];
+            out_y[i] = out_xy[4U + i];
+        }
+        sfj_ct_bridge_scrub_u64(out_xy, 8U);
+        return (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
+    }
+    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        sfj_p256_scalar_mul_base_ct_x86(out_x, out_y, k, sfj_p256_precomp_ct_table);
+        uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
+                      out_y[0] | out_y[1] | out_y[2] | out_y[3];
+        return (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
+    }
+    return SFJ_ERROR;
+#elif defined(__aarch64__)
+    if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
+        uint64_t out_xy[8];
+        uint64_t finite = sfj_k1_scalar_mul_base_ct_arm(out_xy, k, sfj_k1_ct_comb_table);
+        for (size_t i = 0U; i < 4U; ++i) {
+            out_x[i] = out_xy[i];
+            out_y[i] = out_xy[4U + i];
+        }
+        sfj_ct_bridge_scrub_u64(out_xy, 8U);
+        return (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
+    }
+    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        sfj_p256_scalar_mul_base_ct_arm(out_x, out_y, k);
+        uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
+                      out_y[0] | out_y[1] | out_y[2] | out_y[3];
+        return (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
+    }
+    return SFJ_ERROR;
+#else
+    (void)curve_id;
+    return -1;
+#endif
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
+    struct sfj_vault_frame *frame,
+    const struct sfj_attempt_v1 *in)
+{
+    if (frame == NULL || in == NULL) {
+        return SFJ_ERROR;
+    }
+    if ((((uintptr_t)in) & 7U) != 0U || (((uintptr_t)frame) & 15U) != 0U) {
+        return SFJ_ERROR;
+    }
+    if (in->abi != SFJ_ABI_V1) {
+        return SFJ_ERROR;
+    }
+    if (in->suite != SFJ_K1_ECDSA && in->suite != SFJ_P256_ECDSA) {
+        return SFJ_ERROR;
+    }
+    memset(frame->out_r_be, 0, 32U);
+    memset(frame->out_s_be, 0, 32U);
+
+    uint64_t z_le[4], r_le[4], s_le[4];
+    sfj_ct_be32_to_le4(in->digest, z_le);
+    int32_t rc = sfj_vault_sign_core_ct(
+        in->suite, r_le, s_le, frame->d_le, frame->k_le, z_le);
+    if (rc == SFJ_OK) {
+        sfj_ct_le4_to_be32(r_le, frame->out_r_be);
+        sfj_ct_le4_to_be32(s_le, frame->out_s_be);
+    }
+    sfj_ct_bridge_scrub_u64(z_le, 4U);
+    sfj_ct_bridge_scrub_u64(r_le, 4U);
+    sfj_ct_bridge_scrub_u64(s_le, 4U);
+    return (rc < 0) ? SFJ_ERROR : rc;
+}

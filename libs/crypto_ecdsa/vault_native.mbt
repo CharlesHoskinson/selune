@@ -61,6 +61,23 @@ extern "c" fn ffi_ecdsa_vault_handle_derive_rfc6979_k(
 ) -> UInt64 = "moonbit_ecdsa_vault_handle_derive_rfc6979_k"
 
 ///|
+#borrow(digest32, out_r_be32, out_s_be32, out_was_high_s)
+extern "c" fn ffi_ecdsa_vault_handle_sign_attempt_rfc6979_ct(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
+  digest32 : Bytes,
+  digest_len : Int,
+  retry_idx : UInt,
+  normalize_low_s : Int,
+  out_r_be32 : FixedArray[Byte],
+  out_r_len : Int,
+  out_s_be32 : FixedArray[Byte],
+  out_s_len : Int,
+  out_was_high_s : FixedArray[Int],
+) -> UInt64 = "moonbit_ecdsa_vault_handle_sign_attempt_rfc6979_ct"
+
+///|
 #borrow(r_be32, digest32, out_s_be32, out_was_high_s)
 extern "c" fn ffi_ecdsa_vault_handle_sign_scalar_ct(
   curve_id : UInt,
@@ -265,6 +282,61 @@ pub fn GuardedSecretVault::open_native_strict() -> Result[
         if code == 6U && detail == 32U {
           // MBCRYPTO_ERR_INTERNAL + MBCRYPTO_DETAIL_ZERO_SCALAR
           Ok(VaultZeroS)
+        } else {
+          Err(map_native_vault_status(st))
+        }
+      }
+    }),
+    sign_attempt_rfc6979_ct: Some(fn(
+      curve : @vocab.EcdsaCurve,
+      d_handle : VaultSlotHandle,
+      digest32 : Bytes,
+      retry_idx : UInt,
+      normalize_low_s : Bool,
+    ) {
+      if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+        @proof_kernels.rfc6979_retry_exhausted(
+          retry_idx.reinterpret_as_int(),
+          MAX_RFC6979_RETRIES,
+        ) {
+        return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+      }
+      if d_handle.curve() != curve {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
+      let (cid, d_tok, d_gen) = unwrap_slot_parts(d_handle)
+      let out_r : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+      let out_s : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+      let was_high : FixedArray[Int] = FixedArray::make(1, 0)
+      let st = ffi_ecdsa_vault_handle_sign_attempt_rfc6979_ct(
+        cid,
+        d_tok,
+        d_gen,
+        digest32,
+        digest32.length(),
+        retry_idx,
+        if normalize_low_s { 1 } else { 0 },
+        out_r,
+        32,
+        out_s,
+        32,
+        was_high,
+      )
+      if st == 0UL {
+        Ok(
+          VaultAttemptSigned(
+            Bytes::from_array(out_r),
+            Bytes::from_array(out_s),
+            was_high[0] != 0,
+          ),
+        )
+      } else {
+        let code = (st >> 32).to_uint()
+        let detail = (st & 0xFFFF_FFFFUL).to_uint()
+        if code == 6U && detail == 32U {
+          Ok(VaultAttemptRetry)
+        } else if code == 6U && detail == 34U {
+          Ok(VaultAttemptUnsupported)
         } else {
           Err(map_native_vault_status(st))
         }

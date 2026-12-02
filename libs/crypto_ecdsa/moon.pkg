@@ -29,9 +29,20 @@ import {
 
 options(
   "alert-list": "-vartime",
-  "native-stub": [ "ecdsa_vault_stub.c" ],
+  "native-stub": [
+    "ecdsa_vault_stub.c",
+    "ecdsa_sfj_ct_dispatch.c",
+    "ecdsa_sfj_ct_tables.c",
+    "ecdsa_sfj_ct_k1_asm.S",
+    "ecdsa_sfj_ct_p256_asm.S",
+    "ecdsa_sfj_ct_arm_k1.c",
+    "ecdsa_sfj_ct_arm_p256.c",
+    "ecdsa_sfj_ct_bridge.c",
+  ],
   "link": {
     "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
       "cc-flags": "-O2 -ffunction-sections -fdata-sections",
       "cc-link-flags": "-pthread",
     },
@@ -41,6 +52,8 @@ options(
     "target_posture_managed.mbt": [ "wasm", "wasm-gc", "js" ],
     "vault_native.mbt": [ "native" ],
     "vault_managed.mbt": [ "wasm", "wasm-gc", "js" ],
+    "verify_native.mbt": [ "native" ],
+    "verify_portable.mbt": [ "wasm", "wasm-gc", "js" ],
     "rfc6979.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "schnorr.mbt": [ "native", "wasm", "wasm-gc", "js" ],

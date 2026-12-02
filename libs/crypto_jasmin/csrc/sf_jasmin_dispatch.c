@@ -8,7 +8,7 @@
 
 #include "sf_jasmin_abi.h"
 
-#if defined(__linux__) && defined(__aarch64__)
+#if !defined(SFJ_PUB_ONLY) && defined(__linux__) && defined(__aarch64__)
 #include <sys/auxv.h>
 #ifndef HWCAP_DIT
 #define HWCAP_DIT (1UL << 24)
@@ -60,6 +60,7 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
     return ok;
 }
 
+#ifndef SFJ_PUB_ONLY
 SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
 {
     return 0;
@@ -80,15 +81,17 @@ SFJ_HIDDEN int sfj_dit_posture(void)
     /* Never claim "enforced" on x86-64 without platform DOITM attestation. */
     return SFJ_DIT_ASSUMED;
 }
+#endif /* !SFJ_PUB_ONLY */
 
 #elif defined(__aarch64__)
-
-static int g_sfj_arm_dit_state = -1;
 
 SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 {
     return 0;
 }
+
+#ifndef SFJ_PUB_ONLY
+static int g_sfj_arm_dit_state = -1;
 
 SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
 {
@@ -136,6 +139,7 @@ SFJ_HIDDEN int sfj_dit_posture(void)
 {
     return sfj_cpu_has_arm_dit() ? SFJ_DIT_ENFORCED : SFJ_DIT_UNAVAILABLE;
 }
+#endif /* !SFJ_PUB_ONLY */
 
 #else
 
@@ -144,6 +148,7 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
     return 0;
 }
 
+#ifndef SFJ_PUB_ONLY
 SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
 {
     return 0;
@@ -163,9 +168,11 @@ SFJ_HIDDEN int sfj_dit_posture(void)
 {
     return SFJ_DIT_UNAVAILABLE;
 }
+#endif /* !SFJ_PUB_ONLY */
 
 #endif
 
+#ifndef SFJ_PUB_ONLY
 SFJ_HIDDEN const char *sfj_dit_posture_name(int posture)
 {
     switch (posture) {
@@ -177,3 +184,4 @@ SFJ_HIDDEN const char *sfj_dit_posture_name(int posture)
         return "unavailable";
     }
 }
+#endif /* !SFJ_PUB_ONLY */

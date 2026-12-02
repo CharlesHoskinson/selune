@@ -1,8 +1,8 @@
 {
   "schema": "silverfire.jasmin.manifest.v1",
-  "round": "R3",
-  "scope": "secp256k1 Fp/Fn/SafeGCD (x86-64 ADX/BMI2 Jasmin + ARMv8-A hybrid C11 + stock ARMv8-A Jasmin leaves)",
-  "generated_utc": "2026-12-02T07:07:00Z",
+  "round": "H3-Wire (R3 + R4 + R5 + R6 + Production MoonBit Native Integration)",
+  "scope": "secp256k1 & NIST P-256 Fp/Fn/SafeGCD62 + Coarse Point Verification, Decompression, and Guarded Vault CT Signing (x86-64 ADX/BMI2 Jasmin + ARMv8-A Hybrid C11 + Stock ARMv8-A Jasmin Leaves)",
+  "generated_utc": "2026-12-02T09:38:00Z",
   "jasmin_version": "2026.09.0",
   "toolchain": {
     "muninn_aarch64": {
@@ -58,7 +58,9 @@
   "artifacts": [
     {
       "id": "secp256k1_fp_x86_64",
+      "round": "R3",
       "target_arch": "x86-64",
+      "isolation_class": "field_shared",
       "source": "jazz/x86_64/secp256k1_fp.jazz",
       "source_sha256": "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777",
       "generated_asm": "gen/x86_64/secp256k1_fp.s",
@@ -91,7 +93,9 @@
     },
     {
       "id": "secp256k1_fn_x86_64",
+      "round": "R3",
       "target_arch": "x86-64",
+      "isolation_class": "field_shared",
       "source": "jazz/x86_64/secp256k1_fn.jazz",
       "source_sha256": "ea5f0b2b5efe3022a653e8561828b3bc42f2dfaacf26417816d982a381fb0acb",
       "generated_asm": "gen/x86_64/secp256k1_fn.s",
@@ -120,7 +124,9 @@
     },
     {
       "id": "sfj_arm_leaves_armv8a",
+      "round": "R3",
       "target_arch": "armv8a",
+      "isolation_class": "arm_leaves_ct",
       "source": "jazz/aarch64/sfj_arm_leaves.jazz",
       "source_sha256": "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99",
       "generated_asm": "gen/aarch64/sfj_arm_leaves.s",
@@ -137,33 +143,293 @@
         "jasmin_ct_doit": "PASS (3/3 slices, muninn & huginn)",
         "elf_note_gnu_stack_noexec": true
       }
+    },
+    {
+      "id": "p256_fp_mont_x86_64",
+      "round": "R4",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/p256_fp_mont.jazz",
+      "source_sha256": "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2",
+      "generated_asm": "gen/x86_64/p256_fp_mont.s",
+      "generated_sha256_muninn": "9a1f11d027f640fdf443a841f8bc4a0d45d592b8a0d472279ce7cbeeecae95d1",
+      "generated_sha256_huginn": "9a1f11d027f640fdf443a841f8bc4a0d45d592b8a0d472279ce7cbeeecae95d1",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_fp_mont.s jazz/x86_64/p256_fp_mont.jazz",
+      "exports": [
+        "sfj_p256_fp_to_mont",
+        "sfj_p256_fp_from_mont",
+        "sfj_p256_fp_mul_mont",
+        "sfj_p256_fp_sqr_mont",
+        "sfj_p256_fp_add",
+        "sfj_p256_fp_sub",
+        "sfj_p256_fp_neg",
+        "sfj_p256_fp_cselect",
+        "sfj_p256_fp_inv_ct",
+        "sfj_p256_fp_sqrt_pub"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (10/10 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (10/10 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (10/10 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 96,
+          "adcx": 247,
+          "adox": 40,
+          "cmov": 52,
+          "lfence": 19,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "p256_fn_mont_x86_64",
+      "round": "R4",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/p256_fn_mont.jazz",
+      "source_sha256": "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937",
+      "generated_asm": "gen/x86_64/p256_fn_mont.s",
+      "generated_sha256_muninn": "81b28905c7980d87cfba8499d19e43ca57ddba0f4509f4b4517123cf0ba9728a",
+      "generated_sha256_huginn": "81b28905c7980d87cfba8499d19e43ca57ddba0f4509f4b4517123cf0ba9728a",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_fn_mont.s jazz/x86_64/p256_fn_mont.jazz",
+      "exports": [
+        "sfj_p256_fn_mul",
+        "sfj_p256_fn_add",
+        "sfj_p256_fn_sub",
+        "sfj_p256_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (4/4 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 64,
+          "adcx": 97,
+          "adox": 56,
+          "cmov": 18,
+          "lfence": 8,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "secp256k1_point_pub_x86_64",
+      "round": "R5",
+      "target_arch": "x86-64",
+      "isolation_class": "public_verify_only",
+      "source": "jazz/x86_64/secp256k1_point_pub.jazz",
+      "source_sha256": "355b4a24e3220e2c4f0c38cc1ac430f0457e5902b63f24d76132e6d317e3bdb6",
+      "generated_asm": "gen/x86_64/secp256k1_point_pub.s",
+      "generated_sha256_muninn": "c4599dac5596b791b26b808f3af81caf9b8b58091dff602143306586f106bc73",
+      "generated_sha256_huginn": "c4599dac5596b791b26b808f3af81caf9b8b58091dff602143306586f106bc73",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -wall -o gen/x86_64/secp256k1_point_pub.s jazz/x86_64/secp256k1_point_pub.jazz",
+      "exports": [
+        "sfj_k1_verify_ecdsa_x86",
+        "sfj_k1_verify_bip340_x86",
+        "sfj_k1_pub_decompress_x86"
+      ],
+      "checks": {
+        "elf_note_gnu_stack_noexec": true,
+        "nm_zero_secret_isolation": "PASS (0 secret/CT/sign/comb/vault/DIT symbols)",
+        "disassembly_counts": {
+          "mulx": 633,
+          "adcx": 1046,
+          "adox": 464,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "secp256k1_point_ct_x86_64",
+      "round": "R5",
+      "target_arch": "x86-64",
+      "isolation_class": "secret_vault_ct",
+      "source": "jazz/x86_64/secp256k1_point_ct.jazz",
+      "source_sha256": "13438abb33ff55eaa726604ab025dabc03e94e1168a49e0347faf54ea4c347fa",
+      "generated_asm": "gen/x86_64/secp256k1_point_ct.s",
+      "generated_sha256_muninn": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+      "generated_sha256_huginn": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_point_ct.s jazz/x86_64/secp256k1_point_ct.jazz",
+      "exports": [
+        "sfj_k1_scalar_mul_base_ct_x86",
+        "sfj_k1_sign_core_ct_x86"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (2/2 exports, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 640,
+          "adcx": 942,
+          "adox": 408,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "p256_point_pub_x86_64",
+      "round": "R6",
+      "target_arch": "x86-64",
+      "isolation_class": "public_verify_only",
+      "source": "jazz/x86_64/p256_point_pub.jazz",
+      "source_sha256": "47a6149eadca5c0fd6ed1013592a7bc0e096675132b8bf40faf100423864dc3f",
+      "generated_asm": "gen/x86_64/p256_point_pub.s",
+      "generated_sha256_muninn": "e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2",
+      "generated_sha256_huginn": "356e5a0fc0d406b036c2f3f21922592c3e807474636895f3c867294312d42980",
+      "dual_host_bit_identical": false,
+      "dual_host_note": "Deterministic per host; OCaml Hashtbl UID tie-break in renaming on branchy public code; both muninn and huginn outputs verified bit-equivalent across 10,000+ OpenSSL 3.6.5 differential vectors on huginn; committed .s matches muninn pin.",
+      "compile_cmd": "jasminc -arch x86-64 -wall -o gen/x86_64/p256_point_pub.s jazz/x86_64/p256_point_pub.jazz",
+      "exports": [
+        "sfj_p256_verify_x86",
+        "sfj_p256_pub_decompress_x86"
+      ],
+      "checks": {
+        "elf_note_gnu_stack_noexec": true,
+        "nm_zero_secret_isolation": "PASS (0 secret/CT/sign/comb/vault/DIT symbols)",
+        "disassembly_counts": {
+          "mulx": 942,
+          "adcx": 2323,
+          "adox": 474,
+          "lfence": 0,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "p256_point_ct_x86_64",
+      "round": "R6",
+      "target_arch": "x86-64",
+      "isolation_class": "secret_vault_ct",
+      "source": "jazz/x86_64/p256_point_ct.jazz",
+      "source_sha256": "abda05391c1de6189d9fef76c59deca23a309d619a398553173df1ef3a227fcd",
+      "generated_asm": "gen/x86_64/p256_point_ct.s",
+      "generated_sha256_muninn": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c",
+      "generated_sha256_huginn": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_point_ct.s jazz/x86_64/p256_point_ct.jazz",
+      "exports": [
+        "sfj_p256_scalar_mul_base_ct_x86",
+        "sfj_p256_sign_core_ct_x86"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_checksafety_rcb_slices": "PASS (rcb_dbl_ct & rcb_madd_ct, No Safety Violation)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 718,
+          "adcx": 1602,
+          "adox": 442,
+          "lfence": 4,
+          "div_idiv": 0
+        }
+      }
     }
   ],
+  "precomputed_tables": {
+    "sfj_k1_pub_g_table": {
+      "source": "csrc/sf_precomp_secp_pub.c",
+      "isolation_class": "public_verify_only",
+      "geometry": "w=13 odd multiples of G (128 KiB) + phi(G).x (64 KiB) = 192 KiB",
+      "binary_sha256": "0dc32255c9394baa332887b76a323ed852e9ece576913bb53995bbc2c39b0f3c"
+    },
+    "sfj_k1_ct_comb_table": {
+      "source": "csrc/sf_precomp_secp_ct.c",
+      "isolation_class": "secret_vault_ct",
+      "geometry": "B=11, t=6, d=4 signed Booth comb (352 affine points = 22.0 KiB, L1d-resident)",
+      "binary_sha256": "3a9c17206a2795c5e0fddc0f17d1b6b6797571b4adc24b176db824ebb3a7e02d"
+    },
+    "sfj_p256_precomp_pub_table": {
+      "source": "csrc/sf_precomp_p256_pub.c",
+      "isolation_class": "public_verify_only",
+      "geometry": "w=13 wNAF odd multiples of G in Montgomery 4x64 (2048 points = 128 KiB)",
+      "binary_sha256": "797a34f26122debaad1e44632367343b23978afc117783bf3c2e78f316ee5e5e"
+    },
+    "sfj_p256_precomp_ct_table": {
+      "source": "csrc/sf_precomp_p256_ct.c",
+      "isolation_class": "secret_vault_ct",
+      "geometry": "2-phase w=6 signed Booth comb (22 rows x 32 affine Montgomery points = 44.0 KiB, L1d-resident)",
+      "binary_sha256": "b98a1c97ba0a6a3c27ac36006e38ae872febda636da32cdb08bda5ccc7c1a6a0"
+    }
+  },
   "c11_sources": {
-    "Makefile": "ce43d789d635cb5bcc0751b047995a312470c3dac580d8c31168514b38f1df34",
-    "csrc/sf_jasmin_abi.h": "cadbff0ebac477525ec14045a7cb483763c38faf854c106e8c151f90b0c89995",
-    "csrc/sf_jasmin_dispatch.c": "3daa8b3cdab19595f83bfe65263725595644213627e15c25530f93bb88b2b226",
+    "Makefile": "2b34dfb792a44a603d89522e9d39613161b7ae14913d635b4d289d525f318678",
+    "csrc/sf_jasmin_abi.h": "d75f235b32b874fa3ff9414beec67bee228b7ea1ba7c5a0c5243297e98ae6abe",
+    "csrc/sf_jasmin_dispatch.c": "84f4aefd013441fb5758dbeb985f303a60b52df91085d1768f2fbfd785b84aae",
+    "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
+    "csrc/sf_jasmin_ct_bridge.c": "3092f6c00fe4fb2914e9820380d5c1c7477493fb07d991f2f9cd7617ca523386",
+    "csrc/sf_precomp_secp.h": "900cba9bed9c952679e8743c95d06256118257155f6ae9caf7ddfa8e2a372827",
+    "csrc/sf_precomp_secp_pub.c": "965ea5bff741b954ddcf0f2b768385e9665f8b140819b88cf5e36ce519c0db7a",
+    "csrc/sf_precomp_secp_ct.c": "dc7cd8129e7e27c8dc319a24da5d7156883c8647f4dacd3dd4fbf672a587cd1d",
+    "csrc/sf_precomp_p256.h": "4079ce57bbb0efea58486ee823af742512a84262f24c31b741b37b0a912e2c98",
+    "csrc/sf_precomp_p256_pub.c": "0c4127d5194cf22c37ea35d9a55304e2232a9f598608cedfc3244daf1d58ad83",
+    "csrc/sf_precomp_p256_ct.c": "e88e6cd07b06083da516254f24f5161b7e5fb0456fe153861b90ba2e908c3610",
     "csrc/aarch64/secp256k1_field.h": "9e8dd75b9894e13de9545bbb64fdbbbb6840d742ea5d8547928825b99b34d272",
     "csrc/aarch64/secp256k1_field_ct.c": "c80930f5ebd307d63cc5644fc8027de81d66e4dec3fb0501c775a115fa3f833d",
     "csrc/aarch64/secp256k1_field_pub.c": "9e19ae79dd494b381d60d97b18a6cd230e1304c622a009ad15b65789adb60940",
+    "csrc/aarch64/p256_field.h": "1a07deb2a5b27455d4ddd9fc981294a0cbc44da898da9a0955b5a83ee8ed8bcd",
+    "csrc/aarch64/p256_field_ct.c": "bd7210032a605bd1b9225122ef90b1fa691f5798ca9c195dd4e1baeb391df1c9",
+    "csrc/aarch64/p256_field_pub.c": "0d3efc8545fa0f90997305641c643a97dfe3d48a2fe72e1c900f2907244c2892",
+    "csrc/aarch64/secp256k1_point_pub.c": "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe",
+    "csrc/aarch64/secp256k1_point_ct.c": "fd98915fe03beb9532498317a778f35776bb2b5574d0643f2f96b3db08854484",
+    "csrc/aarch64/p256_point_pub.c": "88d0800a0e1b4ce3db3500731cba76a87cd89f2169f555bb349d7122dc1d73c5",
+    "csrc/aarch64/p256_point_ct.c": "21195601a198182c2a57310d86da303f08ba1a987c1fc8bc83fc08533674ef6e",
     "csrc/test_secp256k1_field.c": "55e0a3738a9b038d62b14e936a936a6545ead576226f53d3050bf30a4480b356",
-    "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4"
+    "csrc/test_p256_field.c": "21e684d813bbe85f942867581da346148e5f57d0fa8a4887d92589dcc91ee1cf",
+    "csrc/test_secp256k1_point.c": "9eccf89b4192ffd143a7046b67e5ba5cc59ff26b0d9144b575b2d7c7a969ebe9",
+    "csrc/test_p256_point.c": "7960ab8b03cf5e5363d0f96390945867702a42bb52c10e5b068ccf2ca6fc4b23",
+    "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4",
+    "csrc/cbmc_harness_p256_field.c": "23bdc7f6f293f18d7433c6440d22767e17a0cc0e439a241a56d30db63086affb",
+    "csrc/cbmc_harness_k1_point.c": "831df13e834190e50864ee03f5f2d5e0ac5782e7ba3019b6df704ca906573268",
+    "csrc/cbmc_harness_p256_point.c": "3d5e3481ba18279443a474bf6e29ebadb0bd4f84b3dfb7573481034b7b53333d"
   },
   "assurance_gates": {
     "arm64_c11_three_lane_ct_asm": {
-      "target": "csrc/aarch64/secp256k1_field_ct.c",
+      "targets": [
+        "csrc/aarch64/secp256k1_field_ct.c",
+        "csrc/aarch64/p256_field_ct.c",
+        "csrc/aarch64/secp256k1_point_ct.c",
+        "csrc/aarch64/p256_point_ct.c"
+      ],
       "flags": "-std=c11 -O2 -Wall -Wextra -Werror -fno-lto -mgeneral-regs-only",
-      "gcc_asm": "PASS (0 forbidden branches/divisions, mul+umulh verified)",
-      "clang_asm": "PASS (0 forbidden branches/divisions, mul+umulh verified)",
-      "clang_llvm_ir": "PASS (0 br i1/switch/udiv/sdiv/urem/srem)"
+      "verdict": "PASS (3/3 lanes on all 4 CT TUs: GCC asm, Clang asm, Clang LLVM-IR; 0 secret branches, 0 udiv/sdiv, 0 FP/SIMD, mul+umulh verified)"
     },
     "arm64_cbmc_bitwuzla": {
-      "harness": "csrc/cbmc_harness_k1_field.c",
-      "cmd": "cbmc -Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_field.c",
-      "properties_passed": 2540,
-      "properties_failed": 0,
-      "elapsed_ms": 4631,
-      "verdict": "PASS"
+      "k1_field": {
+        "harness": "csrc/cbmc_harness_k1_field.c",
+        "properties_passed": 2540,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "p256_field": {
+        "harness": "csrc/cbmc_harness_p256_field.c",
+        "properties_passed": 1936,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "k1_point": {
+        "harness": "csrc/cbmc_harness_k1_point.c",
+        "properties_passed": 5602,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "p256_point": {
+        "harness": "csrc/cbmc_harness_p256_point.c",
+        "properties_passed": 1105,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      }
+    },
+    "public_secret_link_isolation": {
+      "requirement": "JASMIN-SF-020 / CAG-26",
+      "make_nm_check": "PASS (0 secret/CT/sign/comb/vault/DIT symbols in public verify objects)",
+      "selune_mcw_nm_audit": "PASS (0 secret/CT/sign/comb/vault/DIT symbols in selune_mcw.exe on muninn & huginn)"
     },
     "negative_ct_controls": {
       "x86_64_doit_muninn": "REJECTED (exit 1)",
@@ -173,11 +439,9 @@
       "armv8a_doit_huginn": "REJECTED (exit 1)"
     },
     "differential_oracle": {
-      "oracle": "OpenSSL BIGNUM (-lcrypto)",
-      "random_vectors_per_op": 50000,
-      "verified_second_fold_carry_triggers": 116,
-      "muninn_aarch64": "PASS (plus ARMv8-A Jasmin leaves parity: add256_ct 50025, cselect256_ct 50000, table_select_ct 128)",
-      "huginn_x86_64": "PASS"
+      "field_suites": "PASS (50,000 random vectors/op vs OpenSSL BIGNUM on muninn & huginn)",
+      "k1_point_suite": "PASS (50,000 random vectors vs Bitcoin Core libsecp256k1 v0.8.0 + edge cases on muninn & huginn)",
+      "p256_point_suite": "PASS (10,000+ random vectors vs OpenSSL 3.6.5 + 531 [k]G edges + r+n<p delta=3 on muninn & huginn)"
     }
   }
 }

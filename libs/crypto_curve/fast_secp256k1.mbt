@@ -1396,11 +1396,7 @@ fn secp_jac_to_projective(
 }
 
 ///|
-/// Fast inversion-free `secp256k1` ECDSA verification check (`Rung 4`):
-/// computes `R = u1 * G + u2 * Q` in flat `Fe9` Jacobian coordinates and checks
-/// `X == r * Z^2 (mod p)` OR (`r + n < p` AND `X == (r + n) * Z^2 (mod p)`).
-/// 100% mathematically equivalent to `fp_to_fn(R.to_affine().x) == r` without `Z^{-1}`!
-pub fn verify_x_matches_r_secp256k1(
+fn verify_x_matches_r_secp256k1_portable(
   u1 : @field.FnSecp256k1,
   u2 : @field.FnSecp256k1,
   q : AffinePointSecp256k1,
@@ -1437,11 +1433,22 @@ pub fn verify_x_matches_r_secp256k1(
 }
 
 ///|
-/// Fast BIP-340 Schnorr `secp256k1` verification check:
-/// computes `R = [s]G + [neg_e]P` in flat `Fe9` Jacobian coordinates, checks
-/// `Z != 0`, checks `X == r_fp * Z^2 (mod p)` inversion-free first, and only
-/// then recovers `y_R = Y * Z^{-3} mod p` to enforce `has_even_y(R)`.
-pub fn verify_schnorr_r_secp256k1(
+/// Fast inversion-free `secp256k1` ECDSA verification check (`Rung 4`):
+/// computes `R = u1 * G + u2 * Q` in flat `Fe9` Jacobian coordinates (or native
+/// verify-only Jasmin/AArch64 kernel on `native`) and checks
+/// `X == r * Z^2 (mod p)` OR (`r + n < p` AND `X == (r + n) * Z^2 (mod p)`).
+/// 100% mathematically equivalent to `fp_to_fn(R.to_affine().x) == r` without `Z^{-1}`!
+pub fn verify_x_matches_r_secp256k1(
+  u1 : @field.FnSecp256k1,
+  u2 : @field.FnSecp256k1,
+  q : AffinePointSecp256k1,
+  r : @field.NonZeroScalarSecp256k1,
+) -> VerifyXOutcome {
+  verify_x_matches_r_secp256k1_fast(u1, u2, q, r)
+}
+
+///|
+fn verify_schnorr_r_secp256k1_portable(
   s : @field.FnSecp256k1,
   neg_e : @field.FnSecp256k1,
   p : AffinePointSecp256k1,
@@ -1477,6 +1484,21 @@ pub fn verify_schnorr_r_secp256k1(
   } else {
     Matches
   }
+}
+
+///|
+/// Fast BIP-340 Schnorr `secp256k1` verification check:
+/// computes `R = [s]G + [neg_e]P` in flat `Fe9` Jacobian coordinates (or native
+/// verify-only Jasmin/AArch64 kernel on `native`), checks `Z != 0`, checks
+/// `X == r_fp * Z^2 (mod p)` inversion-free first, and only then recovers
+/// `y_R = Y * Z^{-3} mod p` to enforce `has_even_y(R)`.
+pub fn verify_schnorr_r_secp256k1(
+  s : @field.FnSecp256k1,
+  neg_e : @field.FnSecp256k1,
+  p : AffinePointSecp256k1,
+  r_fp : @field.FpSecp256k1,
+) -> VerifyXOutcome {
+  verify_schnorr_r_secp256k1_fast(s, neg_e, p, r_fp)
 }
 
 // ============================================================================

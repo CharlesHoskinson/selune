@@ -2771,6 +2771,14 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
         })
       None => None
     },
+    sign_attempt_rfc6979_ct: match raw_vault.sign_attempt_rfc6979_ct {
+      Some(c_fn) =>
+        Some(fn(curve, d_h, dig, ridx, norm_low) {
+          c_scalar_sign_calls = c_scalar_sign_calls + 1
+          c_fn(curve, d_h, dig, ridx, norm_low)
+        })
+      None => None
+    },
   }
 
   let seed = ascii_bytes("c11-arena-sign-zero-d-export-001")

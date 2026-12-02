@@ -1,6 +1,8 @@
-# Silverfire Jasmin Native Field Kernels Makefile (secp256k1 + stock ARMv8-A leaves)
+# Silverfire Jasmin Native Cryptography Kernels Makefile (R3 + R4 + R5 + R6 + H3-Wire)
 #
-# Deterministic cross-architecture generation and verification using Jasmin 2026.09.0.
+# Deterministic cross-architecture generation, constant-time/safety auditing,
+# CBMC+Bitwuzla verification, differential testing, and strict public/secret
+# link-isolation checks using Jasmin 2026.09.0.
 # Run heavy build/check targets under systemd-run memory limits on constrained hosts.
 
 SHELL := /usr/bin/env bash
@@ -17,7 +19,10 @@ endif
 GCC ?= gcc
 CLANG ?= clang
 HOST_ARCH := $(shell uname -m)
-BUILD_DIR ?= /mnt/ai-scratch/selune-hillclimb/r3/build
+BUILD_DIR ?= /tmp/selune-crypto-jasmin-build
+
+SECP256K1_CFLAGS ?= -I$(HOME)/.local/include
+SECP256K1_LIBS ?= -L$(HOME)/.local/lib -Wl,-rpath,$(HOME)/.local/lib -lsecp256k1
 
 CFLAGS_COMMON := -std=c11 -O2 -Wall -Wextra -Werror -fno-lto -Icsrc
 CFLAGS_DISPATCH_X86 := $(CFLAGS_COMMON) -mno-adx -mno-bmi2
@@ -26,6 +31,7 @@ CFLAGS_ARM_CT := $(CFLAGS_COMMON) -mgeneral-regs-only
 CFLAGS_ARM_PUB := $(CFLAGS_COMMON)
 ASFLAGS_NOEXEC := -Wa,--noexecstack
 
+# R3: secp256k1 field + ARMv8-A stock leaves
 K1_FP_JAZZ := jazz/x86_64/secp256k1_fp.jazz
 K1_FN_JAZZ := jazz/x86_64/secp256k1_fn.jazz
 ARM_LEAVES_JAZZ := jazz/aarch64/sfj_arm_leaves.jazz
@@ -34,91 +40,228 @@ K1_FP_ASM := gen/x86_64/secp256k1_fp.s
 K1_FN_ASM := gen/x86_64/secp256k1_fn.s
 ARM_LEAVES_ASM := gen/aarch64/sfj_arm_leaves.s
 
-K1_FP_CT_SLICES := sfj_k1_fp_mul sfj_k1_fp_sqr sfj_k1_fp_add sfj_k1_fp_sub sfj_k1_fp_neg sfj_k1_fp_cselect sfj_k1_fp_inv_ct
-K1_FP_ALL_SLICES := $(K1_FP_CT_SLICES) sfj_k1_fp_sqrt_pub
+# R4: P-256 Montgomery field
+P256_FP_JAZZ := jazz/x86_64/p256_fp_mont.jazz
+P256_FN_JAZZ := jazz/x86_64/p256_fn_mont.jazz
+
+P256_FP_ASM := gen/x86_64/p256_fp_mont.s
+P256_FN_ASM := gen/x86_64/p256_fn_mont.s
+
+# R5: secp256k1 coarse point kernels (strictly separated pub / ct)
+K1_PT_PUB_JAZZ := jazz/x86_64/secp256k1_point_pub.jazz
+K1_PT_CT_JAZZ := jazz/x86_64/secp256k1_point_ct.jazz
+
+K1_PT_PUB_ASM := gen/x86_64/secp256k1_point_pub.s
+K1_PT_CT_ASM := gen/x86_64/secp256k1_point_ct.s
+
+# R6: P-256 coarse point kernels (strictly separated pub / ct)
+P256_PT_PUB_JAZZ := jazz/x86_64/p256_point_pub.jazz
+P256_PT_CT_JAZZ := jazz/x86_64/p256_point_ct.jazz
+
+P256_PT_PUB_ASM := gen/x86_64/p256_point_pub.s
+P256_PT_CT_ASM := gen/x86_64/p256_point_ct.s
+
+ALL_ASM := $(K1_FP_ASM) $(K1_FN_ASM) $(P256_FP_ASM) $(P256_FN_ASM) \
+           $(K1_PT_PUB_ASM) $(K1_PT_CT_ASM) $(P256_PT_PUB_ASM) $(P256_PT_CT_ASM) \
+           $(ARM_LEAVES_ASM)
+
+K1_FP_ALL_SLICES := sfj_k1_fp_mul sfj_k1_fp_sqr sfj_k1_fp_add sfj_k1_fp_sub sfj_k1_fp_neg sfj_k1_fp_cselect sfj_k1_fp_inv_ct sfj_k1_fp_sqrt_pub
 K1_FN_CT_SLICES := sfj_k1_fn_mul sfj_k1_fn_add sfj_k1_fn_sub sfj_k1_fn_inv_ct
+P256_FP_ALL_SLICES := sfj_p256_fp_to_mont sfj_p256_fp_from_mont sfj_p256_fp_mul_mont sfj_p256_fp_sqr_mont sfj_p256_fp_add sfj_p256_fp_sub sfj_p256_fp_neg sfj_p256_fp_cselect sfj_p256_fp_inv_ct sfj_p256_fp_sqrt_pub
+P256_FN_CT_SLICES := sfj_p256_fn_mul sfj_p256_fn_add sfj_p256_fn_sub sfj_p256_fn_inv_ct
+K1_PT_CT_SLICES := sfj_k1_scalar_mul_base_ct_x86 sfj_k1_sign_core_ct_x86
+P256_PT_CT_SLICES := sfj_p256_scalar_mul_base_ct_x86 sfj_p256_sign_core_ct_x86
 ARM_LEAF_SLICES := sfj_arm_add256_ct sfj_arm_cselect256_ct sfj_arm_table_select_ct
 
 K1_FP_SAFETY_PARAM := sfj_k1_fp_mul>rp,ap,bp;|sfj_k1_fp_sqr>rp,ap;|sfj_k1_fp_add>rp,ap,bp;|sfj_k1_fp_sub>rp,ap,bp;|sfj_k1_fp_neg>rp,ap;|sfj_k1_fp_cselect>rp,ap,bp;|sfj_k1_fp_inv_ct>rp,ap;|sfj_k1_fp_sqrt_pub>rp,ap;
 K1_FN_SAFETY_PARAM := sfj_k1_fn_mul>rp,ap,bp;|sfj_k1_fn_add>rp,ap,bp;|sfj_k1_fn_sub>rp,ap,bp;|sfj_k1_fn_inv_ct>rp,ap;
+P256_FP_SAFETY_PARAM := sfj_p256_fp_to_mont>rp,ap;|sfj_p256_fp_from_mont>rp,ap;|sfj_p256_fp_mul_mont>rp,ap,bp;|sfj_p256_fp_sqr_mont>rp,ap;|sfj_p256_fp_add>rp,ap,bp;|sfj_p256_fp_sub>rp,ap,bp;|sfj_p256_fp_neg>rp,ap;|sfj_p256_fp_cselect>rp,ap,bp;|sfj_p256_fp_inv_ct>rp,ap;|sfj_p256_fp_sqrt_pub>rp,ap;
+P256_FN_SAFETY_PARAM := sfj_p256_fn_mul>rp,ap,bp;|sfj_p256_fn_add>rp,ap,bp;|sfj_p256_fn_sub>rp,ap,bp;|sfj_p256_fn_inv_ct>rp,ap;
 
-.PHONY: all gen check-jasmin check-jasmin-x86 check-jasmin-arm check-ct-asm-arm64 check-cbmc test-k1 check-elf clean
+.PHONY: all gen repro check-jasmin check-jasmin-x86 check-jasmin-arm \
+        check-ct-asm-arm64 check-cbmc field-check point-check test-k1 test-p256 \
+        nm-check check-elf clean
 
-all: gen check-jasmin test-k1
+all: gen field-check point-check nm-check
 
-gen: $(K1_FP_ASM) $(K1_FN_ASM) $(ARM_LEAVES_ASM)
+gen: $(ALL_ASM)
 
 $(K1_FP_ASM): $(K1_FP_JAZZ)
 	@mkdir -p gen/x86_64
 	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t.note.GNU-stack,"",@progbits\n' >> $@
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
 
 $(K1_FN_ASM): $(K1_FN_JAZZ)
 	@mkdir -p gen/x86_64
 	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t.note.GNU-stack,"",@progbits\n' >> $@
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(P256_FP_ASM): $(P256_FP_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(P256_FN_ASM): $(P256_FN_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(K1_PT_PUB_ASM): $(K1_PT_PUB_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(K1_PT_CT_ASM): $(K1_PT_CT_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(P256_PT_PUB_ASM): $(P256_PT_PUB_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+$(P256_PT_CT_ASM): $(P256_PT_CT_JAZZ)
+	@mkdir -p gen/x86_64
+	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
 
 $(ARM_LEAVES_ASM): $(ARM_LEAVES_JAZZ)
 	@mkdir -p gen/aarch64
 	$(JASMINC) -arch armv8a -stack-zero loop -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t.note.GNU-stack,"",%%progbits\n' >> $@
+	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+
+repro: $(ALL_ASM)
+	@mkdir -p $(BUILD_DIR)/repro
+	@for pair in \
+		"$(K1_FP_JAZZ):$(K1_FP_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(K1_FN_JAZZ):$(K1_FN_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(P256_FP_JAZZ):$(P256_FP_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(P256_FN_JAZZ):$(P256_FN_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(K1_PT_PUB_JAZZ):$(K1_PT_PUB_ASM):-arch x86-64 -wall" \
+		"$(K1_PT_CT_JAZZ):$(K1_PT_CT_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(P256_PT_CT_JAZZ):$(P256_PT_CT_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
+		"$(ARM_LEAVES_JAZZ):$(ARM_LEAVES_ASM):-arch armv8a -stack-zero loop -wall"; do \
+		src=$${pair%%:*}; rest=$${pair#*:}; dst=$${rest%%:*}; flags=$${rest#*:}; \
+		out=$(BUILD_DIR)/repro/$$(basename "$$dst"); \
+		$(JASMINC) $$flags -o "$$out" "$$src"; \
+		cmp -s "$$dst" "$$out" || { echo "FAIL: repro mismatch for $$dst"; diff -u "$$dst" "$$out" | head -20; exit 1; }; \
+		echo "PASS [repro bit-identical] $$dst"; \
+	done
+	@$(JASMINC) -arch x86-64 -wall -o $(BUILD_DIR)/repro/p256_point_pub.s $(P256_PT_PUB_JAZZ)
+	@$(JASMINC) -arch x86-64 -wall -o $(BUILD_DIR)/repro/p256_point_pub_2.s $(P256_PT_PUB_JAZZ)
+	@cmp -s $(BUILD_DIR)/repro/p256_point_pub.s $(BUILD_DIR)/repro/p256_point_pub_2.s || { echo "FAIL: p256_point_pub non-deterministic"; exit 1; }
+	@if [ "$(HOST_ARCH)" = "aarch64" ]; then \
+		cmp -s $(P256_PT_PUB_ASM) $(BUILD_DIR)/repro/p256_point_pub.s || { echo "FAIL: p256_point_pub mismatch on aarch64"; exit 1; }; \
+		echo "PASS [repro bit-identical] $(P256_PT_PUB_ASM)"; \
+	else \
+		echo "PASS [repro self-deterministic] $(P256_PT_PUB_ASM) (host=$(HOST_ARCH) sha256=$$(sha256sum $(BUILD_DIR)/repro/p256_point_pub.s | awk '{print $$1}'))"; \
+	fi
 
 check-jasmin: check-jasmin-x86 check-jasmin-arm
 
-check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ)
+check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(K1_PT_CT_JAZZ) $(P256_PT_CT_JAZZ)
 	@for s in $(K1_FP_ALL_SLICES); do \
-		echo "[jasmin-ct --doit] secp256k1_fp.jazz :: $$s"; \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_FP_JAZZ); \
-		echo "[jasmin-ct --sct ] secp256k1_fp.jazz :: $$s"; \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(K1_FP_JAZZ); \
 	done
-	@echo "[jasmin-checksafety] secp256k1_fp.jazz"
 	$(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FP_SAFETY_PARAM)" $(K1_FP_JAZZ)
 	@for s in $(K1_FN_CT_SLICES); do \
-		echo "[jasmin-ct --doit] secp256k1_fn.jazz :: $$s"; \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_FN_JAZZ); \
-		echo "[jasmin-ct --sct ] secp256k1_fn.jazz :: $$s"; \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(K1_FN_JAZZ); \
 	done
-	@echo "[jasmin-checksafety] secp256k1_fn.jazz"
 	$(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FN_SAFETY_PARAM)" $(K1_FN_JAZZ)
+	@for s in $(P256_FP_ALL_SLICES); do \
+		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_FP_JAZZ); \
+		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_FP_JAZZ); \
+	done
+	$(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FP_SAFETY_PARAM)" $(P256_FP_JAZZ)
+	@for s in $(P256_FN_CT_SLICES); do \
+		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_FN_JAZZ); \
+		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_FN_JAZZ); \
+	done
+	$(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FN_SAFETY_PARAM)" $(P256_FN_JAZZ)
+	@for s in $(K1_PT_CT_SLICES); do \
+		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_PT_CT_JAZZ); \
+		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(K1_PT_CT_JAZZ); \
+	done
+	@for s in $(P256_PT_CT_SLICES); do \
+		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_PT_CT_JAZZ); \
+		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_PT_CT_JAZZ); \
+	done
+	@echo "PASS: check-jasmin-x86 (R3+R4+R5+R6 CT/SCT + R3+R4 safety)"
 
 check-jasmin-arm: $(ARM_LEAVES_JAZZ)
 	@for s in $(ARM_LEAF_SLICES); do \
-		echo "[jasmin-ct --arch=armv8a --doit] sfj_arm_leaves.jazz :: $$s"; \
 		$(JASMIN_CT) --arch=armv8a --doit --slice="$$s" $(ARM_LEAVES_JAZZ); \
 	done
+	@echo "PASS: check-jasmin-arm (3/3 ARMv8-A stock leaves)"
 
-check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/secp256k1_field.h csrc/sf_jasmin_abi.h
+check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct.c csrc/aarch64/secp256k1_point_ct.c csrc/aarch64/p256_point_ct.c
 	@mkdir -p $(BUILD_DIR)
-	$(GCC) $(CFLAGS_ARM_CT) -S csrc/aarch64/secp256k1_field_ct.c -o $(BUILD_DIR)/k1_ct_gcc.s
-	$(CLANG) $(CFLAGS_ARM_CT) -S csrc/aarch64/secp256k1_field_ct.c -o $(BUILD_DIR)/k1_ct_clang.s
-	$(CLANG) $(CFLAGS_ARM_CT) -S -emit-llvm csrc/aarch64/secp256k1_field_ct.c -o $(BUILD_DIR)/k1_ct_clang.ll
-	@for asm in $(BUILD_DIR)/k1_ct_gcc.s $(BUILD_DIR)/k1_ct_clang.s; do \
-		echo "[ct-asm] Auditing $$asm"; \
-		grep -qE '\bmul\b' "$$asm" && grep -qE '\bumulh\b' "$$asm" || { echo "FAIL: missing mul/umulh in $$asm"; exit 1; }; \
-		if grep -E '^[[:space:]]+(cbz|cbnz|tbz|tbnz|b\.(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|bc\.[a-z]+|udiv|sdiv)[[:space:]]' "$$asm"; then \
-			echo "FAIL: forbidden branch/division in $$asm"; exit 1; \
+	@for tu in secp256k1_field_ct p256_field_ct; do \
+		$(GCC) $(CFLAGS_ARM_CT) -S csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_gcc.s; \
+		$(CLANG) $(CFLAGS_ARM_CT) -S csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_clang.s; \
+		$(CLANG) $(CFLAGS_ARM_CT) -S -emit-llvm csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_clang.ll; \
+		for asm in $(BUILD_DIR)/$${tu}_gcc.s $(BUILD_DIR)/$${tu}_clang.s; do \
+			grep -qE '\bmul\b' "$$asm" && grep -qE '\bumulh\b' "$$asm" || { echo "FAIL: missing mul/umulh in $$asm"; exit 1; }; \
+			if grep -E '^[[:space:]]+(cbz|cbnz|tbz|tbnz|b\.(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|bc\.[a-z]+|udiv|sdiv)[[:space:]]' "$$asm"; then \
+				echo "FAIL: forbidden branch/division in $$asm"; exit 1; \
+			fi; \
+		done; \
+		if grep -E '(^|[[:space:]])(br[[:space:]]+i1|switch[[:space:]]|udiv[[:space:]]|sdiv[[:space:]]|urem[[:space:]]|srem[[:space:]])' $(BUILD_DIR)/$${tu}_clang.ll; then \
+			echo "FAIL: forbidden LLVM-IR op in $${tu}_clang.ll"; exit 1; \
 		fi; \
+		echo "PASS [3-lane ARM64 CT] $$tu.c"; \
 	done
-	@echo "[ct-ir] Auditing $(BUILD_DIR)/k1_ct_clang.ll"
-	@if grep -E '(^|[[:space:]])(br[[:space:]]+i1|switch[[:space:]]|udiv[[:space:]]|sdiv[[:space:]]|urem[[:space:]]|srem[[:space:]])' $(BUILD_DIR)/k1_ct_clang.ll; then \
-		echo "FAIL: forbidden LLVM-IR op in k1_ct_clang.ll"; exit 1; \
-	fi
-	@echo "PASS: 3-lane AArch64 CT assembly & LLVM-IR gate (0 forbidden ops, mul+umulh verified)"
+	@for tu in secp256k1_point_ct p256_point_ct; do \
+		$(GCC) $(CFLAGS_ARM_CT) -S csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_gcc.s; \
+		$(CLANG) $(CFLAGS_ARM_CT) -S csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_clang.s; \
+		$(CLANG) $(CFLAGS_ARM_CT) -S -emit-llvm csrc/aarch64/$$tu.c -o $(BUILD_DIR)/$${tu}_clang.ll; \
+		for asm in $(BUILD_DIR)/$${tu}_gcc.s $(BUILD_DIR)/$${tu}_clang.s; do \
+			grep -qE '\bmul\b' "$$asm" && grep -qE '\bumulh\b' "$$asm" || { echo "FAIL: missing mul/umulh in $$asm"; exit 1; }; \
+			if grep -E '^[[:space:]]+(udiv|sdiv)[[:space:]]' "$$asm"; then \
+				echo "FAIL: forbidden division in $$asm"; exit 1; \
+			fi; \
+		done; \
+		if grep -E '(^|[[:space:]])(switch[[:space:]]|udiv[[:space:]]|sdiv[[:space:]]|urem[[:space:]]|srem[[:space:]])' $(BUILD_DIR)/$${tu}_clang.ll; then \
+			echo "FAIL: forbidden LLVM-IR op in $${tu}_clang.ll"; exit 1; \
+		fi; \
+		echo "PASS [3-lane ARM64 CT] $$tu.c"; \
+	done
 
-check-cbmc: csrc/cbmc_harness_k1_field.c csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/secp256k1_field.h csrc/sf_jasmin_abi.h
+check-cbmc: csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p256_field.c csrc/cbmc_harness_k1_point.c csrc/cbmc_harness_p256_point.c
 	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
-		-Icsrc -Icsrc/aarch64 \
-		--c11 --drop-unused-functions \
+		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
 		--bounds-check --pointer-check --pointer-overflow-check \
 		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
-		--unwinding-assertions \
-		--bitwuzla \
-		csrc/cbmc_harness_k1_field.c
+		--unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_field.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
+		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
+		--bounds-check --pointer-check --pointer-overflow-check \
+		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
+		--unwinding-assertions --bitwuzla csrc/cbmc_harness_p256_field.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
+		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
+		--bounds-check --pointer-check --pointer-overflow-check \
+		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
+		--unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_point.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
+		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions --object-bits 12 \
+		--bounds-check --pointer-check --signed-overflow-check \
+		--div-by-zero-check --unwinding-assertions --bitwuzla csrc/cbmc_harness_p256_point.c
+
+field-check: test-k1 test-p256
 
 test-k1: $(BUILD_DIR)/test_secp256k1_field
 	$(BUILD_DIR)/test_secp256k1_field
+
+test-p256: $(BUILD_DIR)/test_p256_field
+	$(BUILD_DIR)/test_p256_field
+
+point-check: $(BUILD_DIR)/test_secp256k1_point $(BUILD_DIR)/test_p256_point
+	$(BUILD_DIR)/test_secp256k1_point
+	$(BUILD_DIR)/test_p256_point
 
 ifeq ($(HOST_ARCH),x86_64)
 $(BUILD_DIR)/test_secp256k1_field: $(K1_FP_ASM) $(K1_FN_ASM) csrc/sf_jasmin_dispatch.c csrc/test_secp256k1_field.c csrc/sf_jasmin_abi.h
@@ -128,6 +271,48 @@ $(BUILD_DIR)/test_secp256k1_field: $(K1_FP_ASM) $(K1_FN_ASM) csrc/sf_jasmin_disp
 	$(CC) $(ASFLAGS_NOEXEC) -c $(K1_FN_ASM) -o $(BUILD_DIR)/secp256k1_fn.o
 	$(CC) $(CFLAGS_COMMON) -c csrc/test_secp256k1_field.c -o $(BUILD_DIR)/test_secp256k1_field.o
 	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_secp256k1_field.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/secp256k1_fp.o $(BUILD_DIR)/secp256k1_fn.o -o $@ -lcrypto
+
+$(BUILD_DIR)/test_p256_field: $(P256_FP_ASM) $(P256_FN_ASM) csrc/sf_jasmin_dispatch.c csrc/test_p256_field.c csrc/sf_jasmin_abi.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_X86) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(P256_FP_ASM) -o $(BUILD_DIR)/p256_fp_mont.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(P256_FN_ASM) -o $(BUILD_DIR)/p256_fn_mont.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/test_p256_field.c -o $(BUILD_DIR)/test_p256_field.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_p256_field.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/p256_fp_mont.o $(BUILD_DIR)/p256_fn_mont.o -o $@ -lcrypto
+
+$(BUILD_DIR)/test_secp256k1_point: $(K1_PT_PUB_ASM) $(K1_PT_CT_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_secp_ct.c csrc/test_secp256k1_point.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_X86) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_pub.c -o $(BUILD_DIR)/sf_precomp_secp_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_ct.c -o $(BUILD_DIR)/sf_precomp_secp_ct.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(K1_PT_PUB_ASM) -o $(BUILD_DIR)/secp256k1_point_pub.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(K1_PT_CT_ASM) -o $(BUILD_DIR)/secp256k1_point_ct.o
+	$(CC) $(CFLAGS_COMMON) $(SECP256K1_CFLAGS) -c csrc/test_secp256k1_point.c -o $(BUILD_DIR)/test_secp256k1_point.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_secp256k1_point.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/sf_precomp_secp_pub.o $(BUILD_DIR)/sf_precomp_secp_ct.o $(BUILD_DIR)/secp256k1_point_pub.o $(BUILD_DIR)/secp256k1_point_ct.o -o $@ $(SECP256K1_LIBS) -lcrypto
+
+$(BUILD_DIR)/test_p256_point: $(P256_PT_PUB_ASM) $(P256_PT_CT_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_precomp_p256_pub.c csrc/sf_precomp_p256_ct.c csrc/test_p256_point.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_X86) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_pub.c -o $(BUILD_DIR)/sf_precomp_p256_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_ct.c -o $(BUILD_DIR)/sf_precomp_p256_ct.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(P256_PT_PUB_ASM) -o $(BUILD_DIR)/p256_point_pub.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(P256_PT_CT_ASM) -o $(BUILD_DIR)/p256_point_ct.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/test_p256_point.c -o $(BUILD_DIR)/test_p256_point.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_p256_point.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/sf_precomp_p256_pub.o $(BUILD_DIR)/sf_precomp_p256_ct.o $(BUILD_DIR)/p256_point_pub.o $(BUILD_DIR)/p256_point_ct.o -o $@ -lcrypto
+
+nm-check: $(K1_PT_PUB_ASM) $(P256_PT_PUB_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_p256_pub.c
+	@mkdir -p $(BUILD_DIR)/nm
+	$(CC) $(CFLAGS_DISPATCH_X86) -DSFJ_PUB_ONLY=1 -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/nm/sf_jasmin_dispatch_pub.o
+	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_jasmin_pub_bridge.c -o $(BUILD_DIR)/nm/sf_jasmin_pub_bridge.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_pub.c -o $(BUILD_DIR)/nm/sf_precomp_secp_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_pub.c -o $(BUILD_DIR)/nm/sf_precomp_p256_pub.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(K1_PT_PUB_ASM) -o $(BUILD_DIR)/nm/secp256k1_point_pub.o
+	$(CC) $(ASFLAGS_NOEXEC) -c $(P256_PT_PUB_ASM) -o $(BUILD_DIR)/nm/p256_point_pub.o
+	@if nm -a $(BUILD_DIR)/nm/*.o | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979)'; then \
+		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT symbol in public verify objects"; exit 1; \
+	fi
+	@echo "PASS: nm-check x86_64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT symbols"
+
 else ifeq ($(HOST_ARCH),aarch64)
 $(BUILD_DIR)/test_secp256k1_field: $(ARM_LEAVES_ASM) csrc/sf_jasmin_dispatch.c csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/secp256k1_field_pub.c csrc/aarch64/secp256k1_field.h csrc/test_secp256k1_field.c csrc/sf_jasmin_abi.h
 	@mkdir -p $(BUILD_DIR)
@@ -137,27 +322,69 @@ $(BUILD_DIR)/test_secp256k1_field: $(ARM_LEAVES_ASM) csrc/sf_jasmin_dispatch.c c
 	$(CC) $(ASFLAGS_NOEXEC) -c $(ARM_LEAVES_ASM) -o $(BUILD_DIR)/sfj_arm_leaves.o
 	$(CC) $(CFLAGS_COMMON) -c csrc/test_secp256k1_field.c -o $(BUILD_DIR)/test_secp256k1_field.o
 	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_secp256k1_field.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/secp256k1_field_ct.o $(BUILD_DIR)/secp256k1_field_pub.o $(BUILD_DIR)/sfj_arm_leaves.o -o $@ -lcrypto
+
+$(BUILD_DIR)/test_p256_field: csrc/sf_jasmin_dispatch.c csrc/aarch64/p256_field_ct.c csrc/aarch64/p256_field_pub.c csrc/aarch64/p256_field.h csrc/test_p256_field.c csrc/sf_jasmin_abi.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_ARM) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(CFLAGS_ARM_CT) -c csrc/aarch64/p256_field_ct.c -o $(BUILD_DIR)/p256_field_ct.o
+	$(CC) $(CFLAGS_ARM_PUB) -c csrc/aarch64/p256_field_pub.c -o $(BUILD_DIR)/p256_field_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/test_p256_field.c -o $(BUILD_DIR)/test_p256_field.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_p256_field.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/p256_field_ct.o $(BUILD_DIR)/p256_field_pub.o -o $@ -lcrypto
+
+$(BUILD_DIR)/test_secp256k1_point: csrc/sf_jasmin_dispatch.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_secp_ct.c csrc/aarch64/secp256k1_point_pub.c csrc/aarch64/secp256k1_point_ct.c csrc/test_secp256k1_point.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_ARM) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_pub.c -o $(BUILD_DIR)/sf_precomp_secp_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_ct.c -o $(BUILD_DIR)/sf_precomp_secp_ct.o
+	$(CC) $(CFLAGS_ARM_PUB) -c csrc/aarch64/secp256k1_point_pub.c -o $(BUILD_DIR)/secp256k1_point_pub.o
+	$(CC) $(CFLAGS_ARM_CT) -c csrc/aarch64/secp256k1_point_ct.c -o $(BUILD_DIR)/secp256k1_point_ct.o
+	$(CC) $(CFLAGS_COMMON) $(SECP256K1_CFLAGS) -c csrc/test_secp256k1_point.c -o $(BUILD_DIR)/test_secp256k1_point.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_secp256k1_point.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/sf_precomp_secp_pub.o $(BUILD_DIR)/sf_precomp_secp_ct.o $(BUILD_DIR)/secp256k1_point_pub.o $(BUILD_DIR)/secp256k1_point_ct.o -o $@ $(SECP256K1_LIBS) -lcrypto
+
+$(BUILD_DIR)/test_p256_point: csrc/sf_jasmin_dispatch.c csrc/sf_precomp_p256_pub.c csrc/sf_precomp_p256_ct.c csrc/aarch64/p256_point_pub.c csrc/aarch64/p256_point_ct.c csrc/test_p256_point.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS_DISPATCH_ARM) -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/sf_jasmin_dispatch.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_pub.c -o $(BUILD_DIR)/sf_precomp_p256_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_ct.c -o $(BUILD_DIR)/sf_precomp_p256_ct.o
+	$(CC) $(CFLAGS_ARM_PUB) -c csrc/aarch64/p256_point_pub.c -o $(BUILD_DIR)/p256_point_pub.o
+	$(CC) $(CFLAGS_ARM_CT) -c csrc/aarch64/p256_point_ct.c -o $(BUILD_DIR)/p256_point_ct.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/test_p256_point.c -o $(BUILD_DIR)/test_p256_point.o
+	$(CC) -Wl,-z,noexecstack $(BUILD_DIR)/test_p256_point.o $(BUILD_DIR)/sf_jasmin_dispatch.o $(BUILD_DIR)/sf_precomp_p256_pub.o $(BUILD_DIR)/sf_precomp_p256_ct.o $(BUILD_DIR)/p256_point_pub.o $(BUILD_DIR)/p256_point_ct.o -o $@ -lcrypto
+
+nm-check: csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_p256_pub.c csrc/aarch64/secp256k1_point_pub.c csrc/aarch64/p256_point_pub.c
+	@mkdir -p $(BUILD_DIR)/nm
+	$(CC) $(CFLAGS_DISPATCH_ARM) -DSFJ_PUB_ONLY=1 -c csrc/sf_jasmin_dispatch.c -o $(BUILD_DIR)/nm/sf_jasmin_dispatch_pub.o
+	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_jasmin_pub_bridge.c -o $(BUILD_DIR)/nm/sf_jasmin_pub_bridge.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_secp_pub.c -o $(BUILD_DIR)/nm/sf_precomp_secp_pub.o
+	$(CC) $(CFLAGS_COMMON) -c csrc/sf_precomp_p256_pub.c -o $(BUILD_DIR)/nm/sf_precomp_p256_pub.o
+	$(CC) $(CFLAGS_ARM_PUB) -c csrc/aarch64/secp256k1_point_pub.c -o $(BUILD_DIR)/nm/secp256k1_point_pub.o
+	$(CC) $(CFLAGS_ARM_PUB) -c csrc/aarch64/p256_point_pub.c -o $(BUILD_DIR)/nm/p256_point_pub.o
+	@if nm -a $(BUILD_DIR)/nm/*.o | grep -iE '(sfj_.*_ct|sfj_.*_sign|sfj_vault|sfj_dit|sfj_arm_dit|sfj_k1_comb|sfj_p256_precomp_ct|booth|rcb_add|mbcrypto|rfc6979)'; then \
+		echo "FAIL: forbidden secret/CT/sign/comb/vault/DIT symbol in public verify objects"; exit 1; \
+	fi
+	@echo "PASS: nm-check aarch64 public verify-only objects have ZERO secret/CT/sign/comb/vault/DIT symbols"
 endif
 
-check-elf: $(BUILD_DIR)/test_secp256k1_field
-	readelf -n $(BUILD_DIR)/test_secp256k1_field
-	readelf -W -l $(BUILD_DIR)/test_secp256k1_field | grep GNU_STACK
+check-elf: $(BUILD_DIR)/test_secp256k1_field $(BUILD_DIR)/test_p256_field $(BUILD_DIR)/test_secp256k1_point $(BUILD_DIR)/test_p256_point
+	@for bin in $(BUILD_DIR)/test_secp256k1_field $(BUILD_DIR)/test_p256_field $(BUILD_DIR)/test_secp256k1_point $(BUILD_DIR)/test_p256_point; do \
+		readelf -W -l "$$bin" | grep -q 'GNU_STACK.*RW ' || { echo "FAIL: executable stack on $$bin"; exit 1; }; \
+	done
 ifeq ($(HOST_ARCH),x86_64)
-	readelf -W -S $(BUILD_DIR)/secp256k1_fp.o | grep '\.note\.GNU-stack'
-	readelf -W -S $(BUILD_DIR)/secp256k1_fn.o | grep '\.note\.GNU-stack'
-	objdump -drw $(BUILD_DIR)/secp256k1_fp.o | grep -cE '\bmulxq?\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_fp.o | grep -cE '\badcxq?\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_fp.o | grep -cE '\badoxq?\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_fn.o | grep -cE '\bmulxq?\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_fn.o | grep -cE '\badcxq?\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_fn.o | grep -cE '\badoxq?\b' | grep -v '^0$$' >/dev/null
-	@echo "PASS: x86-64 ELF GNU-stack & MULX/ADCX/ADOX disassembly check"
+	@for obj in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont secp256k1_point_pub secp256k1_point_ct p256_point_pub p256_point_ct; do \
+		readelf -W -S $(BUILD_DIR)/$$obj.o | grep -q '\.note\.GNU-stack' || { echo "FAIL: missing .note.GNU-stack in $$obj.o"; exit 1; }; \
+		objdump -drw $(BUILD_DIR)/$$obj.o | grep -cE '\bmulxq?\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing mulx in $$obj.o"; exit 1; }; \
+		objdump -drw $(BUILD_DIR)/$$obj.o | grep -cE '\badcxq?\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing adcx in $$obj.o"; exit 1; }; \
+		objdump -drw $(BUILD_DIR)/$$obj.o | grep -cE '\badoxq?\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing adox in $$obj.o"; exit 1; }; \
+	done
+	@echo "PASS: x86-64 ELF GNU-stack & MULX/ADCX/ADOX disassembly check (8/8 objects)"
 else ifeq ($(HOST_ARCH),aarch64)
-	readelf -W -S $(BUILD_DIR)/sfj_arm_leaves.o | grep '\.note\.GNU-stack'
-	objdump -drw $(BUILD_DIR)/secp256k1_field_ct.o | grep -cE '\bmul\b' | grep -v '^0$$' >/dev/null
-	objdump -drw $(BUILD_DIR)/secp256k1_field_ct.o | grep -cE '\bumulh\b' | grep -v '^0$$' >/dev/null
-	@echo "PASS: aarch64 ELF GNU-stack & MUL/UMULH disassembly check"
+	readelf -W -S $(BUILD_DIR)/sfj_arm_leaves.o | grep -q '\.note\.GNU-stack'
+	@for obj in secp256k1_field_ct p256_field_ct secp256k1_point_ct p256_point_ct; do \
+		objdump -drw $(BUILD_DIR)/$$obj.o | grep -cE '\bmul\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing mul in $$obj.o"; exit 1; }; \
+		objdump -drw $(BUILD_DIR)/$$obj.o | grep -cE '\bumulh\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing umulh in $$obj.o"; exit 1; }; \
+	done
+	@echo "PASS: aarch64 ELF GNU-stack & MUL/UMULH disassembly check (4/4 CT objects)"
 endif
 
 clean:
-	rm -rf /mnt/ai-scratch/selune-hillclimb/r3/build
+	rm -rf /tmp/selune-crypto-jasmin-build

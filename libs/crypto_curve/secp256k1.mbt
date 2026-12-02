@@ -168,11 +168,10 @@ pub impl Eq for AffinePointSecp256k1 with equal(self, other) {
 }
 
 ///|
-/// Recover a validated finite `secp256k1` affine point from its x-coordinate and y-parity.
-pub fn AffinePointSecp256k1::from_x_with_parity(
+fn k1_decompress_y_portable(
   x : @field.FpSecp256k1,
   y_is_odd : Bool,
-) -> AffinePointSecp256k1? {
+) -> @field.FpSecp256k1? {
   let alpha = secp256k1_rhs(x)
   let y_cand = match alpha.sqrt_opt() {
     Some(y) => y
@@ -180,7 +179,19 @@ pub fn AffinePointSecp256k1::from_x_with_parity(
   }
   let want_odd = @core.Choice::from_bit(if y_is_odd { 1UL } else { 0UL })
   let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
-  let y = @field.FpSecp256k1::ct_select(need_neg, y_cand.neg(), y_cand)
+  Some(@field.FpSecp256k1::ct_select(need_neg, y_cand.neg(), y_cand))
+}
+
+///|
+/// Recover a validated finite `secp256k1` affine point from its x-coordinate and y-parity.
+pub fn AffinePointSecp256k1::from_x_with_parity(
+  x : @field.FpSecp256k1,
+  y_is_odd : Bool,
+) -> AffinePointSecp256k1? {
+  let y = match k1_decompress_y_fast(x, y_is_odd) {
+    Some(v) => v
+    None => return None
+  }
   match AffinePointSecp256k1::from_coords_checked(x, y) {
     Ok(pt) => Some(pt)
     Err(_) => None

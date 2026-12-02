@@ -4,6 +4,7 @@
  */
 
 #include <moonbit.h>
+#define MBCRYPTO_ENABLE_SFJ_CT 1
 #include "csrc/mbcrypto.c"
 
 MOONBIT_FFI_EXPORT
@@ -274,6 +275,27 @@ uint64_t moonbit_mbcrypto_vault_handle_alloc_from_bytes(
 {
     return mbcrypto_mbt_vault_handle_alloc_from_bytes(
         curve_id, secret32, secret_len, alloc_flags, out_token, out_generation);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_r_be32,
+    int32_t out_r_len,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s)
+{
+    return mbcrypto_mbt_vault_handle_sign_attempt_rfc6979_ct(
+        curve_id, token, expected_generation, digest32, digest_len,
+        retry_idx, normalize_low_s, out_r_be32, out_r_len,
+        out_s_be32, out_s_len, out_was_high_s);
 }
 
 MOONBIT_FFI_EXPORT

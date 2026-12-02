@@ -991,6 +991,7 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       }
     },
     sign_scalar_ct: None,
+    sign_attempt_rfc6979_ct: None,
   }
 }
 

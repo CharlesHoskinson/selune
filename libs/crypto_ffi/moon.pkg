@@ -8,9 +8,20 @@ import {
 } for "test"
 
 options(
-  "native-stub": [ "mbcrypto_stub.c" ],
+  "native-stub": [
+    "mbcrypto_stub.c",
+    "sfj_ct_dispatch.c",
+    "sfj_ct_tables.c",
+    "sfj_ct_k1_asm.S",
+    "sfj_ct_p256_asm.S",
+    "sfj_ct_arm_k1.c",
+    "sfj_ct_arm_p256.c",
+    "sfj_ct_bridge.c",
+  ],
   "link": {
     "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
       "cc-flags": "-O2 -ffunction-sections -fdata-sections",
       "cc-link-flags": "-pthread",
     },

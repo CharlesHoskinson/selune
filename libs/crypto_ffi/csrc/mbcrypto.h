@@ -110,7 +110,8 @@ enum {
     MBCRYPTO_DETAIL_SHUTTING_DOWN        = 30U,
     MBCRYPTO_DETAIL_INVALID_CURVE        = 31U,
     MBCRYPTO_DETAIL_ZERO_SCALAR          = 32U,
-    MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH = 33U
+    MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH = 33U,
+    MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE  = 34U
 };
 
 /* Isolated secret-arena namespace domains */
@@ -350,6 +351,21 @@ MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_s_rfc6979_ct(
     uint8_t out_s_be32[32],
     int *out_was_high_s);
 
+/* Full single-call guarded vault CT ECDSA signing attempt:
+ * SF-01 retry_idx+5 RFC 6979 DRBG + [k]G + r + s + optional low-S normalization
+ * executed strictly inside the mlocked guarded vault arena (neither d nor k
+ * ever leaves native guarded memory). */
+MBCRYPTO_LINKAGE mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+    uint32_t domain,
+    uint32_t curve_id,
+    mbcrypto_handle_t d_handle,
+    const uint8_t digest32[32],
+    uint32_t retry_idx,
+    int normalize_low_s,
+    uint8_t out_r_be32[32],
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
 /* Flat-return C shims for MoonBit native FFI (which prefers scalar returns) */
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_key_new(const uint8_t *key, int32_t key_len, uint64_t *out_status);
 MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_hmac_sha256(mbcrypto_handle_t h, const uint8_t *msg, int32_t msg_len, uint8_t *out32);
@@ -475,6 +491,17 @@ MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_sign_s_rfc6979_ct(
     uint8_t out_s_be32[32],
     int *out_was_high_s);
 
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t digest32[32],
+    uint32_t retry_idx,
+    int normalize_low_s,
+    uint8_t out_r_be32[32],
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
+
 MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
     uint32_t curve_id,
     uint64_t d_token,
@@ -532,6 +559,20 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_s_rfc6979_ct(
     int32_t digest_len,
     uint32_t retry_idx,
     int32_t normalize_low_s,
+    uint8_t *out_s_be32,
+    int32_t out_s_len,
+    int32_t *out_was_high_s);
+
+MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_vault_handle_sign_attempt_rfc6979_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *digest32,
+    int32_t digest_len,
+    uint32_t retry_idx,
+    int32_t normalize_low_s,
+    uint8_t *out_r_be32,
+    int32_t out_r_len,
     uint8_t *out_s_be32,
     int32_t out_s_len,
     int32_t *out_was_high_s);

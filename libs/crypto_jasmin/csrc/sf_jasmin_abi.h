@@ -78,8 +78,11 @@ _Static_assert(offsetof(struct sfj_attempt_v1, digest) == 8U,
                "sfj_attempt_v1.digest offset must be 8");
 #endif
 
-/* Public/guarded bridge entrypoints (implemented in curve integration rounds). */
+/* Public/guarded bridge entrypoints (verify-only bridge vs guarded vault CT bridge). */
 SFJ_HIDDEN int32_t sfj_verify_v1(const struct sfj_verify_v1 *in);
+SFJ_HIDDEN int32_t sfj_decompress_v1(uint32_t suite,
+                                     uint8_t out_xy_be[64],
+                                     const uint8_t comp33[33]);
 SFJ_HIDDEN int32_t sfj_sign_attempt_v1(struct sfj_vault_frame *frame,
                                        const struct sfj_attempt_v1 *in);
 

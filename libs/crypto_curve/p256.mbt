@@ -165,6 +165,21 @@ pub impl Eq for AffinePointP256 with equal(self, other) {
 }
 
 ///|
+fn p256_decompress_y_portable(
+  x : @field.FpP256,
+  y_is_odd : Bool,
+) -> @field.FpP256? {
+  let alpha = p256_rhs(x)
+  let y_cand = match alpha.sqrt_opt() {
+    Some(y) => y
+    None => return None
+  }
+  let want_odd = @core.Choice::from_bit(if y_is_odd { 1UL } else { 0UL })
+  let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
+  Some(@field.FpP256::ct_select(need_neg, y_cand.neg(), y_cand))
+}
+
+///|
 /// Strict SEC 1 v2.0 §2.3.4 public key decoder for `P-256`.
 /// Accepts 33-byte compressed (`0x02`/`0x03`) and 65-byte uncompressed (`0x04`) points only.
 /// Strictly rejects `0x00` infinity, hybrid `0x06`/`0x07`, coordinates `>= p`,
@@ -187,14 +202,10 @@ pub fn AffinePointP256::from_sec1_bytes(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let alpha = p256_rhs(x)
-    let y_cand = match alpha.sqrt_opt() {
-      Some(y) => y
+    let y = match p256_decompress_y_fast(x, tag == b'\x03') {
+      Some(v) => v
       None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
     }
-    let want_odd = @core.ct_eq_byte(tag, b'\x03')
-    let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
-    let y = @field.FpP256::ct_select(need_neg, y_cand.neg(), y_cand)
     AffinePointP256::from_coords_checked(x, y)
   } else if tag == b'\x04' {
     if src.length() < 65 {

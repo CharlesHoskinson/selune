@@ -495,6 +495,24 @@ fn slice_bytes_ecdsa(src : Bytes, offset : Int, len : Int) -> Bytes {
 }
 
 ///|
+fn verify_core_secp256k1_portable(
+  q : @curve.AffinePointSecp256k1,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarSecp256k1,
+  s_nz : @field.NonZeroScalarSecp256k1,
+) -> EcdsaVerifyOutcome {
+  let z = @field.bits2int_mod_n_secp256k1(digest)
+  let w = s_nz.inv_public().to_fn()
+  let u1 = z.mul(w)
+  let u2 = r_nz.to_fn().mul(w)
+  match @curve.verify_x_matches_r_secp256k1(u1, u2, q, r_nz) {
+    InfinityResult => Invalid(InfinityResult)
+    Matches => Valid
+    Mismatch => Invalid(VerifyEquationFailed)
+  }
+}
+
+///|
 /// Pure core `secp256k1` ECDSA verification (`ECDSA-013`, `Bone 3`).
 pub fn verify_core_secp256k1(
   q : @curve.AffinePointSecp256k1,
@@ -518,11 +536,21 @@ pub fn verify_core_secp256k1(
       }
     AllowHighS => ()
   }
-  let z = @field.bits2int_mod_n_secp256k1(digest)
+  verify_core_secp256k1_fast(q, digest, r_nz, s_nz)
+}
+
+///|
+fn verify_core_p256_portable(
+  q : @curve.AffinePointP256,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarP256,
+  s_nz : @field.NonZeroScalarP256,
+) -> EcdsaVerifyOutcome {
+  let z = @field.bits2int_mod_n_p256(digest)
   let w = s_nz.inv_public().to_fn()
   let u1 = z.mul(w)
   let u2 = r_nz.to_fn().mul(w)
-  match @curve.verify_x_matches_r_secp256k1(u1, u2, q, r_nz) {
+  match @curve.verify_x_matches_r_p256(u1, u2, q, r_nz) {
     InfinityResult => Invalid(InfinityResult)
     Matches => Valid
     Mismatch => Invalid(VerifyEquationFailed)
@@ -553,15 +581,7 @@ pub fn verify_core_p256(
       }
     AllowHighS => ()
   }
-  let z = @field.bits2int_mod_n_p256(digest)
-  let w = s_nz.inv_public().to_fn()
-  let u1 = z.mul(w)
-  let u2 = r_nz.to_fn().mul(w)
-  match @curve.verify_x_matches_r_p256(u1, u2, q, r_nz) {
-    InfinityResult => Invalid(InfinityResult)
-    Matches => Valid
-    Mismatch => Invalid(VerifyEquationFailed)
-  }
+  verify_core_p256_fast(q, digest, r_nz, s_nz)
 }
 
 ///|
