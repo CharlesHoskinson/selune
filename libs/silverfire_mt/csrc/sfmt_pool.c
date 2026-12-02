@@ -422,3 +422,8 @@ SFMT_PARENT_SEC int32_t sfmt_getenv_worker_bin(uint8_t *out, int32_t cap) {
   memcpy(out, v, len);
   return (int32_t)len;
 }
+
+SFMT_PARENT_SEC int32_t sfmt_wb_system(const uint8_t *cmd) {
+  if (!cmd) return -1;
+  return (int32_t)system((const char *)cmd);
+}

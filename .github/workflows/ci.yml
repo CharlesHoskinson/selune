@@ -16,9 +16,6 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GIT_NO_LAZY_FETCH: "1"
-
 jobs:
   core-tests-and-mars:
     name: Toolchain, Unit/Integration Tests, Warden & MARS Release Audit
@@ -103,6 +100,17 @@ jobs:
           fi
           test -x "${MCW_BIN}"
           echo "SELUNE_MCW_BIN=${MCW_BIN}" >> "${GITHUB_ENV}"
+
+      - name: Build selune adapter runner binary
+        run: |
+          set -euo pipefail
+          (cd libs/adapter && moon build --target native --release --deny-warn cmd)
+          ADAPTER_BIN="${GITHUB_WORKSPACE}/libs/adapter/_build/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe"
+          if [ ! -x "${ADAPTER_BIN}" ]; then
+            ADAPTER_BIN="${GITHUB_WORKSPACE}/libs/adapter/_build/native/release/build/cmd/cmd.exe"
+          fi
+          test -x "${ADAPTER_BIN}"
+          echo "SELUNE_ADAPTER_BIN=${ADAPTER_BIN}" >> "${GITHUB_ENV}"
 
       - name: CLI exit-code propagation regression suite
         run: ./scripts/test-selune-exit-propagation.sh
@@ -246,10 +254,20 @@ jobs:
           git config --global user.name "Selune CI"
           git config --global user.email "selune-ci@example.invalid"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap clang jq sqlite3 unzip
+
+      - name: Install pinned Quint CLI (0.35.0)
+        run: |
+          npm install -g @informalsystems/quint@0.35.0
+          quint --version
 
       - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
         run: |

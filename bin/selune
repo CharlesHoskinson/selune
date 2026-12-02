@@ -30,7 +30,11 @@ done
 export PATH
 export LC_ALL="${LC_ALL:-C}"
 export TZ="${TZ:-UTC}"
-export GIT_NO_LAZY_FETCH=1
+# Protect local fleet hosts from git partial-clone fork storms while allowing
+# Lake/Veil dependency materialization on clean GitHub Actions runners.
+if [ -z "${GITHUB_ACTIONS:-}" ]; then
+  export GIT_NO_LAZY_FETCH="${GIT_NO_LAZY_FETCH:-1}"
+fi
 
 # ---------------------------------------------------------------------------
 # Helpers

@@ -42,7 +42,7 @@ extern "c" fn wb_libc_access(path : Bytes, mode : Int) -> Int = "access"
 
 ///|
 #borrow(cmd)
-extern "c" fn wb_libc_system(cmd : Bytes) -> Int = "system"
+extern "c" fn wb_libc_system(cmd : Bytes) -> Int = "sfmt_wb_system"
 
 ///|
 let wb_resolved_worker_bin_cache : Ref[String] = { val: "" }
