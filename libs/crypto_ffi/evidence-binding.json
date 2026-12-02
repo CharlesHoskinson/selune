@@ -12,7 +12,7 @@
     "manifest_digest": "sha256:8ccde6888e3f40b58c8c26a46af2cbebbde4404f9ea486329a379502cb04ff64",
     "manifest_path": "libs/crypto_ffi/moon.pkg",
     "note": "MoonBit compiles and links mbcrypto_stub.c (which defines SELUNE_RELEASE_BUILD=1 and #includes csrc/mbcrypto.c) via clang pinned by \"stub-cc\": \"clang\" in libs/crypto_ffi/moon.pkg.",
-    "secret_arena_digest": "sha256:273930e7f2a9e54d884d43e91a99bb8347b8dc4b575fde8b29e23ff5acc678cb",
+    "secret_arena_digest": "sha256:4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917",
     "secret_arena_path": "libs/crypto_ffi/secret_arena.mbt",
     "stub_cc_flags": [
       "-O2",
@@ -22,7 +22,7 @@
     ],
     "stub_digest": "sha256:8e14ae80c43e2b48df362612cd1692b3d27908f10a5cab79aacadb06e20b770d",
     "stub_path": "libs/crypto_ffi/mbcrypto_stub.c",
-    "vault_handle_digest": "sha256:72f079af2cd4ca9fb3dd3ad20c390faa968e0e1ca125d8f753cd764fb49e9eec",
+    "vault_handle_digest": "sha256:5b1eefaa9e6abd9e3a3a168fb97be9bfdf15fc2713c72b3dd6647ad789427d40",
     "vault_handle_path": "libs/crypto_ffi/vault_handle.mbt",
     "verification_command": "cd libs/crypto_ffi && moon test --frozen --deny-warn --target native"
   },
@@ -135,7 +135,7 @@
     "c_unit_assertions_passed": 2241,
     "differential_cases_vs_moonbitlang_x_crypto": 368,
     "independent_sha256_rfc2104_cross_check": true,
-    "moonbit_native_tests_passed": 264,
+    "moonbit_native_tests_passed": 273,
     "rfc4231_cases": 7,
     "scoped_view_native_tests": 3,
     "seed": 20261128,

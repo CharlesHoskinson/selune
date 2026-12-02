@@ -132,8 +132,8 @@ requirement WasmSign002ExistingTargetBoundaries:
   priority MUST
   owner "target"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "102bf0fd8ca4b4e18e6f23fba43795d127639a363b75f81c5bde37cc45324e9a" symbol "target_ecdsa_capability"
-  code_pin "../../../libs/crypto_ecdsa/vault_native.mbt" sha256 "52f2ffbf27f5d106e88f87cc140e11e1b5cc898326c5e96cb18fb8c2c11b7eb1" symbol "GuardedSecretVault::open_native_strict"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/vault_native.mbt" sha256 "3de97cd746f82313425b66508bdad1a762077a0642a0a9e13d2f668d556c61b3" symbol "GuardedSecretVault::open_native_strict"
   code_pin "../../../libs/crypto_ecdsa/vault_managed.mbt" sha256 "995d682044b839b58002a9274d3850f0d637bdfbbb40e2d8c5ed0308c9d8b964" symbol "GuardedSecretVault::open_native_strict"
   x-evidence.lane "adt-compile-fail"
   x-evidence.control "Native GuardedSecretVault and managed target_ecdsa_capability remain unchanged; wasm-gc and js packages remain verification-only."

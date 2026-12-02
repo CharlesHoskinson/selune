@@ -4,7 +4,7 @@
   "evidence_level": "L0",
   "evidence_ceiling": "L0",
   "promotes_to_formal_proof": false,
-  "captured_at_utc": "2026-12-02T20:09:25Z",
+  "captured_at_utc": "2026-12-02T23:36:34Z",
   "system": {
     "os": "Linux",
     "kernel": "7.3.0-3.1-omarchy",
@@ -14,14 +14,14 @@
     "build_profile": "native --release --deny-warn"
   },
   "bound_sources": {
-    "libs/crypto_custody/journal.mbt": "83416252681c575033f9318a4ccc9c547e183554c66957fcb00b1f0e7f4ad491",
-    "libs/crypto_custody/file_sink_native.mbt": "c0c6e99837f8ca12146a254f1fe3e30ed36dde1740c3ba9277a6e39b8dc51627",
+    "libs/crypto_custody/journal.mbt": "78c5db6400437bdb09051ca564f65dd724983f709dc9ec6c00dee7393cf1c000",
+    "libs/crypto_custody/file_sink_native.mbt": "6ae6e6d96adeedbc6c51fb2fb73f1b4a296e6a7abfe8a8c227a86f1ab957240c",
     "libs/crypto_custody/provider.mbt": "87392af5c0071bc5eaa8cad7df6bb119fc12a9237d9a7d3fbad5391e43b278b6",
-    "libs/crypto_custody/custody_fs_stub.c": "4fb24aa58ddbe73d0c2cbfdf141612aa6865a28b1256030627d15fbaba83064f",
-    "libs/crypto_ecdsa/sign.mbt": "bc4fd50e4e09340e30260a345de62827098541757ce77c04e101ea1ff8124978",
-    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "9d589d9bc8a2ff4d7a6caef0b1fd2f91f5e210beaed8658a49e38a2290cf3043"
+    "libs/crypto_custody/custody_fs_stub.c": "02317b03ff5c52bc6b8ab6e710f6a43ca778aae4a8d836643d7c9869a43e3b65",
+    "libs/crypto_ecdsa/sign.mbt": "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e",
+    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "c8602c2a413a6f0b314a3323089b602a5d581fb0c1da6923fec1607aaad5e244"
   },
-  "candidate_binary_sha256": "ddd0a1499f93c25488c2ee397ea9d0b242bebe966cda74ace977afdd8897f647",
+  "candidate_binary_sha256": "ec1f32be81bfd21b0475d3f02a5d59e46059354dab49a8825d3e303eb2fbc221",
   "fixture_shape": {
     "curves": ["secp256k1", "p256"],
     "profiles": {
@@ -67,11 +67,11 @@
           "includes_self_verify_and_journal": false,
           "guarded_c11_vault": true,
           "batches": 25,
-          "iters_per_batch": 210,
-          "median_us": 19.24154761904762,
-          "p95_us": 33.00334285714286,
-          "ops_per_sec": 51970.87156389014,
-          "checksum": 151
+          "iters_per_batch": 480,
+          "median_us": 19.217335416666668,
+          "p95_us": 19.2929,
+          "ops_per_sec": 52036.35042622649,
+          "checksum": 188
         },
         "p256_sign_ct": {
           "status": "ok",
@@ -79,9 +79,9 @@
           "guarded_c11_vault": true,
           "batches": 25,
           "iters_per_batch": 480,
-          "median_us": 21.48300833333333,
-          "p95_us": 21.496375,
-          "ops_per_sec": 46548.41558890922,
+          "median_us": 21.450227083333335,
+          "p95_us": 21.478993749999997,
+          "ops_per_sec": 46619.55307582699,
           "checksum": 163
         },
         "secp256k1_sign_ct_custody_durable": {
@@ -89,9 +89,9 @@
           "includes_self_verify_and_journal": true,
           "batches": 25,
           "iters_per_batch": 60,
-          "median_us": 108.88185,
-          "p95_us": 110.73623333333333,
-          "ops_per_sec": 9184.267166658172,
+          "median_us": 110.59615000000001,
+          "p95_us": 113.00495,
+          "ops_per_sec": 9041.906069967172,
           "checksum": 30
         },
         "p256_sign_ct_custody_durable": {
@@ -99,9 +99,9 @@
           "includes_self_verify_and_journal": true,
           "batches": 25,
           "iters_per_batch": 60,
-          "median_us": 126.0818,
-          "p95_us": 126.94871666666667,
-          "ops_per_sec": 7931.35884798599,
+          "median_us": 128.1849,
+          "p95_us": 128.96381666666667,
+          "ops_per_sec": 7801.2308782079635,
           "checksum": 23
         }
       }
@@ -128,9 +128,9 @@
           "guarded_c11_vault": true,
           "batches": 25,
           "iters_per_batch": 210,
-          "median_us": 19.228366666666666,
-          "p95_us": 32.43472857142857,
-          "ops_per_sec": 52006.49734506831,
+          "median_us": 19.175861904761906,
+          "p95_us": 32.35592857142857,
+          "ops_per_sec": 52148.89453035078,
           "checksum": 151
         },
         "p256_sign_ct": {
@@ -139,9 +139,9 @@
           "guarded_c11_vault": true,
           "batches": 25,
           "iters_per_batch": 480,
-          "median_us": 21.462608333333332,
-          "p95_us": 21.500375000000002,
-          "ops_per_sec": 46592.65940416531,
+          "median_us": 21.454260416666667,
+          "p95_us": 21.469127083333333,
+          "ops_per_sec": 46610.78874679611,
           "checksum": 163
         },
         "secp256k1_sign_ct_custody_durable": {
@@ -149,9 +149,9 @@
           "includes_self_verify_and_journal": true,
           "batches": 25,
           "iters_per_batch": 15,
-          "median_us": 24641.182266666667,
-          "p95_us": 29934.6228,
-          "ops_per_sec": 40.58246837258085,
+          "median_us": 25389.807866666666,
+          "p95_us": 29514.828533333333,
+          "ops_per_sec": 39.385882920085535,
           "checksum": 68
         },
         "p256_sign_ct_custody_durable": {
@@ -159,9 +159,9 @@
           "includes_self_verify_and_journal": true,
           "batches": 25,
           "iters_per_batch": 15,
-          "median_us": 27510.479933333336,
-          "p95_us": 29505.570066666663,
-          "ops_per_sec": 36.349783879573124,
+          "median_us": 24707.065599999998,
+          "p95_us": 28140.663466666665,
+          "ops_per_sec": 40.47425202934662,
           "checksum": 183
         }
       }

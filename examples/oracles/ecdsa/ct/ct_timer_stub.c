@@ -991,6 +991,38 @@ uint64_t ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct(
   return acc | 1ULL;
 }
 
+/* Pre-measurement setup helper for SF-02 compliant `sf_ecdsa_vault_sign_s_rfc6979_ct`
+ * timing workloads: derives the exact public `r = ([k]G).x mod n` matching
+ * `(d_handle, digest32, retry_idx=0)` inside the mlocked vault so every timed call
+ * satisfies C04-R01 in-vault `r` verification without exposing `k` or `d`. */
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_ecdsa_vault_derive_r_rfc6979(
+  int32_t curve_id,
+  uint64_t d_handle,
+  const uint8_t *digest32,
+  uint8_t *out_r32
+) {
+  if (d_handle == 0ULL || !digest32 || !out_r32) {
+    return -1;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  uint8_t tmp_s[32];
+  int was_high = 0;
+  mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    cid,
+    d_handle,
+    digest32,
+    0U,
+    0,
+    out_r32,
+    tmp_s,
+    &was_high
+  );
+  mbcrypto_secure_zero(tmp_s, sizeof(tmp_s));
+  return st.code == MBCRYPTO_OK ? 0 : -1;
+}
+
 MOONBIT_FFI_EXPORT
 int32_t ct_stub_ecdsa_vault_handle_alloc(
   int32_t curve_id,
@@ -1041,12 +1073,12 @@ int32_t ct_stub_set_force_sw_fallback(int32_t force) {
   return sfj_vault_ct_available();
 }
 
-/* Forced-fallback Step 1 (F-03):
- * Disables native hardware acceleration in ct_sfj_dispatch.c, confirms the
- * single-call accelerated entry fails closed with BACKEND_UNAVAILABLE (exact
- * production sign.mbt dispatch probe), derives the bound single-use RFC 6979
- * nonce handle, and reads k_le4 once for pure-MoonBit CT [k]G. Leaves native
- * acceleration disabled until finish/abort restores it. */
+/* Forced-fallback Step 1 (F-03 / V032-H-017 / A1-01):
+ * Disables native hardware acceleration in ct_sfj_dispatch.c, verifies the
+ * production in-vault pure-C11 CT fallback (`mbcrypto_vault_handle_sign_attempt_rfc6979_ct`
+ * -> `sf_vault_scalar_mul_base_ct_ws`) succeeds cleanly with zero heap egress,
+ * then derives the bound single-use RFC 6979 nonce handle for pure-MoonBit CT [k]G
+ * differential coverage. Leaves native acceleration disabled until finish/abort restores it. */
 MOONBIT_FFI_EXPORT
 int32_t ct_stub_ecdsa_vault_fallback_begin_k(
   int32_t curve_id,
@@ -1071,11 +1103,10 @@ int32_t ct_stub_ecdsa_vault_fallback_begin_k(
   uint8_t probe_r[32];
   uint8_t probe_s[32];
   int probe_high = 0;
-  mbcrypto_status_t probe_st = sf_ecdsa_vault_sign_attempt_rfc6979_ct(
-    MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, d_token, digest32, 0U, 0,
+  mbcrypto_status_t probe_st = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+    cid, d_token, d_gen, digest32, 0U, 0,
     probe_r, probe_s, &probe_high);
-  if (probe_st.code != MBCRYPTO_ERR_INTERNAL ||
-      probe_st.detail != MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE) {
+  if (probe_st.code != MBCRYPTO_OK) {
     ct_harness_set_force_sw_fallback(0);
     return -3;
   }
@@ -1181,10 +1212,11 @@ void ct_stub_ecdsa_vault_fallback_abort(
   ct_harness_set_force_sw_fallback(0);
 }
 
-/* Pure-C forced-fallback entry (F-03):
- * Disables native hardware acceleration throughout the call so
- * `mbcrypto_vault_handle_sign_scalar_ct` executes pure C11 CT
- * `sf_vault_scalar_mul_base_ct_sw` (no redundant raw scalar call). */
+/* Pure-C forced-fallback entry (F-03 / V032-H-017 / A1-01):
+ * Disables native hardware acceleration throughout the call so the production
+ * `mbcrypto_vault_handle_sign_attempt_rfc6979_ct` executes pure C11 CT
+ * `sf_vault_scalar_mul_base_ct_ws` strictly inside the mlocked vault workspace
+ * with zero stack or heap secret copies. */
 MOONBIT_FFI_EXPORT
 uint64_t ct_stub_ecdsa_vault_sign_attempt_fallback_ct(
   int32_t curve_id,
@@ -1193,44 +1225,39 @@ uint64_t ct_stub_ecdsa_vault_sign_attempt_fallback_ct(
   const uint8_t *digest32,
   int32_t normalize_low_s
 ) {
-  uint64_t k_tok_gen[2] = { 0ULL, 0ULL };
-  uint64_t k_le[4]      = { 0ULL, 0ULL, 0ULL, 0ULL };
-  uint64_t rx_le[4]     = { 0ULL, 0ULL, 0ULL, 0ULL };
-  uint64_t ry_le[4]     = { 0ULL, 0ULL, 0ULL, 0ULL };
-  uint64_t tmp_le[4]    = { 0ULL, 0ULL, 0ULL, 0ULL };
-  uint8_t  r_be32[32];
+  if (d_token == 0ULL || d_gen == 0ULL || !digest32) {
+    return 0ULL;
+  }
   uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
-  const mbcrypto_curve_order_t *curve = mbcrypto_curve_order_for_id(cid);
-  if (curve == NULL) {
+  uint8_t out_r[32];
+  uint8_t out_s[32];
+  int was_high = 0;
+  ct_harness_set_force_sw_fallback(1);
+  if (sfj_vault_ct_available() != 0) {
+    ct_harness_set_force_sw_fallback(0);
     return 0ULL;
   }
-  if (ct_stub_ecdsa_vault_fallback_begin_k(
-        curve_id, d_token, d_gen, digest32, k_tok_gen, k_le) != 0) {
+  mbcrypto_status_t st = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+    cid,
+    d_token,
+    d_gen,
+    digest32,
+    0U,
+    normalize_low_s ? 1 : 0,
+    out_r,
+    out_s,
+    &was_high
+  );
+  ct_harness_set_force_sw_fallback(0);
+  if (st.code != MBCRYPTO_OK) {
     return 0ULL;
   }
-  if (sf_vault_scalar_mul_base_ct_sw(cid, rx_le, ry_le, k_le) != 0) {
-    mbcrypto_secure_zero(k_le, sizeof(k_le));
-    mbcrypto_secure_zero(rx_le, sizeof(rx_le));
-    mbcrypto_secure_zero(ry_le, sizeof(ry_le));
-    ct_stub_ecdsa_vault_fallback_abort(curve_id, k_tok_gen[0], k_tok_gen[1]);
-    return 0ULL;
+  uint64_t acc = (uint64_t)(was_high ? 1ULL : 2ULL);
+  for (int i = 0; i < 8; i++) {
+    acc ^= ((uint64_t)out_r[i] << (i * 8));
+    acc ^= ((uint64_t)out_s[24 + i] << (i * 8));
   }
-  {
-    uint64_t r_borrow = ct_sub_u256(tmp_le, rx_le, curve->n);
-    uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - r_borrow));
-    uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
-    for (size_t i = 0U; i < 4U; ++i) {
-      rx_le[i] = (rx_le[i] & keep_sub) | (tmp_le[i] & use_sub);
-    }
-    store_u256_le4_to_be(rx_le, r_be32);
-  }
-  mbcrypto_secure_zero(k_le, sizeof(k_le));
-  mbcrypto_secure_zero(rx_le, sizeof(rx_le));
-  mbcrypto_secure_zero(ry_le, sizeof(ry_le));
-  mbcrypto_secure_zero(tmp_le, sizeof(tmp_le));
-  return ct_stub_ecdsa_vault_fallback_finish_sign(
-    curve_id, d_token, d_gen, k_tok_gen[0], k_tok_gen[1],
-    r_be32, digest32, normalize_low_s);
+  return acc | 1ULL;
 }
 
 MOONBIT_FFI_EXPORT

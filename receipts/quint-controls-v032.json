@@ -3,9 +3,9 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-02T21:53:46Z",
-  "git_head": "38b5eb848c783b2320a1f3d9f74f9fc8674914ba",
-  "git_tree_sha": "8b1300cc25530babf2cc30afee13e64bfebc88cf",
+  "generated_at_utc": "2026-12-02T23:36:25Z",
+  "git_head": "110a039b03766b23ba1b85368fa19d1733f593f5",
+  "git_tree_sha": "cc49a3f662b04c126d7ae73b3925a03fd6c9a5a3",
   "base_ref": "v0.3.1",
   "checked_affected_paths": [
     {
@@ -27,6 +27,14 @@
     {
       "path": "libs/crypto_custody/provider.mbt",
       "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/check_ct_asm.sh",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/Makefile",
+      "model_id": "VaultSplitFfiProtocol"
     },
     {
       "path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
@@ -53,11 +61,23 @@
       "model_id": "VaultSplitFfiProtocol"
     },
     {
+      "path": "libs/crypto_ffi/mbcrypto_stub.c",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/pkg.generated.mbti",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
       "path": "libs/crypto_ffi/secret_arena.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
       "path": "libs/crypto_ffi/secret_arena_test.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/vault_handle.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {

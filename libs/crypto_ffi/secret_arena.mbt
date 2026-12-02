@@ -126,6 +126,24 @@ pub(all) struct GuardedSignScalarResult {
 }
 
 ///|
+/// Public result of handle-only constant-time C11 BIP-340 Schnorr signing (`R1-01`).
+/// Only the public 64-byte signature `(R.x || s)` leaves the mlocked C11 workspace.
+#derive(Eq, Debug)
+pub(all) struct GuardedSchnorrSigResult {
+  sig64 : Bytes
+}
+
+///|
+/// Public result of handle-only in-vault public key and key-material fingerprint
+/// derivation (`A1-02`). Only the public 33-byte compressed SEC1 public key `Q = [d]G`
+/// and 32-byte domain-separated SHA-256 material fingerprint leave the C11 vault.
+#derive(Eq, Debug)
+pub(all) struct GuardedPubkeyFingerprintResult {
+  pubkey : Bytes
+  fingerprint : Bytes
+}
+
+///|
 /// Opaque CSPRNG-capability handle to a native C general-domain secret-arena slot.
 /// Intentionally omits `Eq`, `Debug`, `Show`, `ToJson`, `Clone`, and raw handle
 /// extraction so callers cannot forge, serialize, log, or clone secret handles.
@@ -740,7 +758,7 @@ pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(
   msg : Bytes,
   aux32 : Bytes,
   expected_pub_xonly32 : Bytes,
-) -> Bytes raise CryptoError {
+) -> GuardedSchnorrSigResult raise CryptoError {
   let out_sig : FixedArray[Byte] = FixedArray::make(64, b'\x00')
   let st = unpack_status(
     ffi_schnorr_sign_bip340_ct(
@@ -761,7 +779,7 @@ pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(
     }
     raise StatusError(code=st.code, detail=st.detail)
   }
-  Bytes::from_array(out_sig)
+  { sig64: Bytes::from_array(out_sig) }
 }
 
 ///|

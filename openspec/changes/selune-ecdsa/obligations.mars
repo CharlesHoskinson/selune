@@ -892,7 +892,7 @@ requirement Ecdsa010ProfileLowSAdjudication:
   owner "ecdsa library"
   role gap
   code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "fae4048ab5c1b770e98b63566ad16ea755f132e0cfbd432835db09f76904b83b" symbol "is_low_s_secp256k1"
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_profile"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-08"
   x-evidence.control "High-S valid signatures accepted under AllowHighS profiles (and OpenSSL/Nettle oracles) are deterministically rejected with HighSRejected under Secp256k1Cip49 and Secp256k1BitcoinDer"
@@ -927,7 +927,7 @@ requirement Ecdsa012ZeroComponentSeamReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "102bf0fd8ca4b4e18e6f23fba43795d127639a363b75f81c5bde37cc45324e9a" symbol "EcdsaCustodySigner::sign_transcript"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "EcdsaCustodySigner::sign_transcript"
   code_pin "../../../libs/protocol_vocab/ecdsa_pipeline.mbt" sha256 "ee5cc8a6ed7cdaafc262af8b19aa9d71b9ba1bd7e5bc718b651c204aa4fa3e98" symbol "ecdsa_signing_protocol_term"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-12"
@@ -944,8 +944,8 @@ requirement Ecdsa013PureVerifyReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_core_secp256k1"
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_core_p256"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_core_secp256k1"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_core_p256"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-06"
   x-evidence.control "Adversarial toy vectors (x_R=75>=67, u1=0 with Q=G, R=inf with Q=-G) and 1,938 Wycheproof vectors exercise pure zero-I/O verify_core"
@@ -961,7 +961,7 @@ requirement Ecdsa014FourTargetDeterminism:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_profile_hex_json"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile_hex_json"
   code_pin "../../../libs/silverfire_cat/vocab_bridge.mbt" sha256 "abf422753f08b2a5bcfcb59666da0f2bd23ee0248bdcc69758ac0a06625e246e" symbol "string_diagram_from_checked"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-30"
@@ -980,8 +980,8 @@ requirement Ecdsa017FaultInjectionReplay:
   priority MUST
   owner "custody library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "102bf0fd8ca4b4e18e6f23fba43795d127639a363b75f81c5bde37cc45324e9a" symbol "EcdsaCustodySigner::sign_prehashed"
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "102bf0fd8ca4b4e18e6f23fba43795d127639a363b75f81c5bde37cc45324e9a" symbol "EcdsaCustodySigner::stored_public_key"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "EcdsaCustodySigner::sign_prehashed"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "EcdsaCustodySigner::stored_public_key"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-14"
   x-evidence.control "Four CRYPTO-Q4 fault mutants: faulted [k]G withheld; faulted d vs stored Q withheld; buggy recomputed-Q control releases; constant-k control demonstrates A5 boundary"
@@ -997,7 +997,7 @@ requirement Ecdsa020Cip49ProfileReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_secp256k1_cip49"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_secp256k1_cip49"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-08"
   x-evidence.control "Typed Cip49VerifyOutcome separates Valid, InvalidSignature(HighSRejected/EquationFailed) -> Plutus False, and MalformedInputError -> Plutus builtin error"
@@ -1013,7 +1013,7 @@ requirement Ecdsa024MultiOracleCorpusReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_profile"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-11"
   x-evidence.control "Frozen corpus SHA-256 fa95f0a8... pins OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle/Hogweed 4.0 (16 vectors + high-S divergence counts) plus 1,938 pinned Wycheproof v1 vectors across 4 targets"
@@ -1090,8 +1090,8 @@ requirement Ecdsa015NativeFfiSecretArenaZeroization:
   priority MUST
   owner "crypto_ffi maintainers"
   role gap
-  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "6bbd786769efe057b23d5886526d5c8a436a0a639b3417ab5e3532ee50799ad7" symbol "ScopedSecretBuffer::wipe_free"
-  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "6bbd786769efe057b23d5886526d5c8a436a0a639b3417ab5e3532ee50799ad7" symbol "ScopedSecretBuffer::is_backing_wiped"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "ScopedSecretBuffer::wipe_free"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "ScopedSecretBuffer::is_backing_wiped"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-23"
   x-evidence.control "Native C FFI ScopedSecretBuffer arena (libs/crypto_ffi/secret_arena.mbt) verified under C11 -O2 + ASan/UBSan + MoonBit native tests with explicit_bzero and volatile readback checks"
@@ -1109,7 +1109,7 @@ requirement Ecdsa019NativeSigningCtPosture:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "102bf0fd8ca4b4e18e6f23fba43795d127639a363b75f81c5bde37cc45324e9a" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "target_ecdsa_capability"
   code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "80a51b86da58e624f9f7bccde5a72ce00b4a1847523630f297ab58fb2b4b4353" symbol "check_target_ct_supported"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-21"
@@ -1247,7 +1247,7 @@ requirement Cag16BiasedNonceAndMinervaImmunity:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "85e7a54ddf40a5f87d3624f5a46018aed938faea18d65e565392deee08732177" symbol "derive_k_secp256k1"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "cfecd4d7dee85417cfdc96f6353c2145f70a9f6d00b87d97853414cf3ffb7c8c" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-16"
   x-release.requirement "CAG-16"
@@ -1300,8 +1300,8 @@ requirement Cag24CompilerSafeExplicitBzeroZeroization:
   priority MUST
   owner "crypto_ffi maintainers"
   role gap
-  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "6bbd786769efe057b23d5886526d5c8a436a0a639b3417ab5e3532ee50799ad7" symbol "secret_arena_wipe_count"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "secret_arena_wipe_count"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "cfecd4d7dee85417cfdc96f6353c2145f70a9f6d00b87d97853414cf3ffb7c8c" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-24"
   x-release.requirement "CAG-24"
@@ -1372,7 +1372,7 @@ requirement Cag31MultiOracleCrossSignVerifyInterop:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "91beed3f2cc117ab3e5038b4c4f1d2946728de3a5f0b70016743b799e826010e" symbol "verify_profile"
+  code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-31"
   x-release.requirement "CAG-31"

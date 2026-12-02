@@ -182,9 +182,6 @@ extern "c" fn bench_custody_test_set_fail_pre_rename_write(count : Int) -> Unit 
 extern "c" fn bench_custody_test_set_fail_anchor_write(count : Int) -> Unit = "custody_fs_test_set_fail_anchor_write"
 
 ///|
-extern "c" fn bench_custody_test_set_fail_anchor_write_on_nth(nth : Int) -> Unit = "custody_fs_test_set_fail_anchor_write_on_nth"
-
-///|
 extern "c" fn bench_custody_test_set_fail_wal_short_write(count : Int) -> Unit = "custody_fs_test_set_fail_wal_short_write"
 
 ///|
@@ -1468,84 +1465,166 @@ fn run_curve_crash_replay_json(curve_name : String, is_p256 : Bool) -> (Bool, St
   let b4_ok = b4_fenced && b4_reopen_rejected
   cleanup_bench_journal_dir(dir4)
 
-  // Boundary 5: Phase 2 terminal flush crash (Phase 1 reserve + vault sign + stored-Q check +
-  // Phase 2 WAL fdatasync ALL succeed; Phase 2 `.anchor` write #2 fails!).
-  // Signature MUST be withheld and signer permanently fenced; cold restart heals `.anchor` forward!
+  // Boundary 5: Phase 2 terminal flush crash (Phase 1 reserve + WAL fdatasync + `.anchor` #1
+  // + real C11 guarded vault sign ALL succeed; Phase 2 WAL fdatasync succeeds while Phase 2
+  // `.anchor` write #2 fails!). Signature MUST be withheld and sink/journal permanently fenced;
+  // cold restart heals `.anchor` forward and keeps the spent nonce reserved (`B-19` keeps
+  // `custody_fs_test_set_fail_anchor_write_on_nth` compiled out of production `crypto_custody`).
   let dir5 = dir_base + "-b5"
   cleanup_bench_journal_dir(dir5)
-  let (s5, a5) = @ecdsa_vault.new_durable_signer_with_prehash_authority(
-    dir5, seed, "js016-auth",
-  ).unwrap()
-  let h5 = if is_p256 {
-    s5.import_p256_key_with_policy(
+  let b5_phase2_ok = try {
+    let sink5 = @custody.FileJournalSink::open(dir5)
+    let j5 = @custody.CustodyJournal::new_with_seed(seed)
+    j5.flush_to_sink(sink5)
+    let b5_req_id = "js016-b5-" + curve_name
+    let b5_nonce : @crypto_types.NonceIdentity = {
       key_id,
-      phys_id,
-      1L,
-      secret,
-      @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
-    ).unwrap()
-  } else {
-    s5.import_secp256k1_key_with_policy(
+      key_epoch: 1L,
+      nonce_hex: @codec.bytes_to_hex(digests[7].to_bytes()),
+    }
+    let b5_req : @crypto_types.RequestIdentity = {
+      request_id: b5_req_id,
+      intent_digest: digests[7],
       key_id,
-      phys_id,
+      key_epoch: 1L,
+    }
+    // Phase 1: durable reservation WAL + `.anchor` #1
+    j5.record_pending(
+      b5_req,
+      @crypto_types.KeyOperation::Sign,
+      Some(b5_nonce),
+      key_id,
       1L,
+      "ecdsa-custody-signer",
+    )
+    j5.flush_to_sink(sink5, key_id~, request_id=b5_req_id)
+    // Real C11 mlocked guarded vault signing inside Phase 1..2 window
+    let cid : UInt = if is_p256 { 2U } else { 1U }
+    let tok_out : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+    let gen_out : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+    let alloc_st = bench_vault_handle_alloc_strict(
+      cid,
       secret,
-      @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+      secret.length(),
+      tok_out,
+      gen_out,
+    )
+    let r_out : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+    let s_out : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+    let high_out : FixedArray[Int] = FixedArray::make(1, 0)
+    let sign_st = bench_vault_handle_sign_attempt_rfc6979_ct(
+      cid,
+      tok_out[0],
+      gen_out[0],
+      digests[7].to_bytes(),
+      32,
+      0U,
+      if is_p256 { 0 } else { 1 },
+      r_out,
+      32,
+      s_out,
+      32,
+      high_out,
+    )
+    ignore(bench_vault_handle_free(cid, tok_out[0], gen_out[0]))
+    let sig_buf : Array[Byte] = []
+    for i = 0; i < 32; i = i + 1 {
+      sig_buf.push(r_out[i])
+    }
+    for i = 0; i < 32; i = i + 1 {
+      sig_buf.push(s_out[i])
+    }
+    let out_dig = @crypto_types.Digest32::from_bytes(
+      @codec.sha256_bytes(Bytes::from_array(sig_buf)),
     ).unwrap()
-  }
-  let cap5_p2 = s5.authorize_prehashed_cap(a5, h5, "js016").unwrap()
-  bench_custody_test_set_fail_anchor_write_on_nth(2)
-  let p2_res = s5.sign_prehashed(h5, profile, digests[7], cap5_p2)
-  bench_custody_test_set_fail_anchor_write_on_nth(0)
-  let b5_p2_withheld_fenced = match p2_res {
-    Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome) => s5.is_fenced()
+    let signed_ok = (alloc_st >> 32) == 0UL && (sign_st >> 32) == 0UL
+    // Phase 2: mark_resolved -> WAL fdatasync succeeds, `.anchor` write #2 fails -> withhold + fence!
+    let _ = j5.mark_resolved(b5_req_id, out_dig)
+    let seq_before_p2_crash = j5.sequence_u64()
+    bench_custody_test_set_fail_anchor_write(1)
+    let p2_withheld_fenced = try {
+      j5.flush_to_sink(sink5, key_id~, request_id=b5_req_id)
+      false
+    } catch {
+      e =>
+        e.error_code() == @crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome &&
+        sink5.is_fenced()
+    }
+    bench_custody_test_set_fail_anchor_write(0)
+    sink5.close()
+    // Cold restart heals `.anchor` forward to seq_before_p2_crash and keeps spent nonce reserved
+    let sink5_re = @custody.FileJournalSink::open(dir5)
+    let j5_re = @custody.CustodyJournal::restore_from_sink(sink5_re, seed)
+    let anchor_healed = match sink5_re.read_anchor() {
+      Ok(Some(anc)) => anc.high_water_seq == seq_before_p2_crash
+      _ => false
+    }
+    let nonce_still_held = j5_re.is_nonce_reserved(key_id, b5_nonce)
+    let dup_rejected = try {
+      j5_re.record_pending(
+        {
+          request_id: b5_req_id + "-dup",
+          intent_digest: digests[7],
+          key_id,
+          key_epoch: 1L,
+        },
+        @crypto_types.KeyOperation::Sign,
+        Some(b5_nonce),
+        key_id,
+        1L,
+        "ecdsa-custody-signer",
+      )
+      false
+    } catch {
+      e => e.error_code() == @crypto_types.ProtocolErrorCode::NonceAlreadyReserved
+    }
+    sink5_re.close()
+    signed_ok && p2_withheld_fenced && anchor_healed && nonce_still_held && dup_rejected
+  } catch {
     _ => false
   }
-  s5.close().unwrap()
-  let (s5_re, a5_re) = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
-    dir5, seed, "js016-auth",
-  ).unwrap()
-  let h5_re = if is_p256 {
-    s5_re.reload_recovered_p256_key(
-      key_id,
-      phys_id,
-      1L,
-      secret,
-      policy=@ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
-    ).unwrap()
-  } else {
-    s5_re.reload_recovered_secp256k1_key(
-      key_id,
-      phys_id,
-      1L,
-      secret,
-      policy=@ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
-    ).unwrap()
-  }
-  // Confirm spent digest[7] stays reserved after Phase 2 anchor heal
-  let cap5_dup = s5_re.authorize_prehashed_cap(a5_re, h5_re, "js016").unwrap()
-  let b5_p2_nonce_held = match s5_re.sign_prehashed(h5_re, profile, digests[7], cap5_dup) {
-    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved) => true
-    _ => false
-  }
-  let b5_phase2_ok = b5_p2_withheld_fenced && b5_p2_nonce_held
+  cleanup_bench_journal_dir(dir5)
 
   // Boundary 6: Offline journal-only rollback (restore old journal.v3 + wal.v3 while `.anchor` stays at sign #2)
-  let j_pre = @fs.read_file_to_bytes(dir5 + "/journal.v3") catch { _ => b"" }
-  let w_pre = @fs.read_file_to_bytes(dir5 + "/wal.v3") catch { _ => b"" }
-  let cap5b = s5_re.authorize_prehashed_cap(a5_re, h5_re, "js016").unwrap()
-  let _ = s5_re.sign_prehashed(h5_re, profile, digests[8], cap5b).unwrap()
-  s5_re.close().unwrap()
+  let dir6 = dir_base + "-b6"
+  cleanup_bench_journal_dir(dir6)
+  let (s6, a6) = @ecdsa_vault.new_durable_signer_with_prehash_authority(
+    dir6, seed, "js016-auth",
+  ).unwrap()
+  let h6 = if is_p256 {
+    s6.import_p256_key_with_policy(
+      key_id,
+      phys_id,
+      1L,
+      secret,
+      @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+    ).unwrap()
+  } else {
+    s6.import_secp256k1_key_with_policy(
+      key_id,
+      phys_id,
+      1L,
+      secret,
+      @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+    ).unwrap()
+  }
+  let cap6a = s6.authorize_prehashed_cap(a6, h6, "js016").unwrap()
+  let _ = s6.sign_prehashed(h6, profile, digests[7], cap6a).unwrap()
+  let j_pre = @fs.read_file_to_bytes(dir6 + "/journal.v3") catch { _ => b"" }
+  let w_pre = @fs.read_file_to_bytes(dir6 + "/wal.v3") catch { _ => b"" }
+  let cap6b = s6.authorize_prehashed_cap(a6, h6, "js016").unwrap()
+  let _ = s6.sign_prehashed(h6, profile, digests[8], cap6b).unwrap()
+  s6.close().unwrap()
   let _ = try {
-    @fs.write_bytes_to_file(dir5 + "/journal.v3", j_pre)
-    @fs.write_bytes_to_file(dir5 + "/wal.v3", w_pre)
+    @fs.write_bytes_to_file(dir6 + "/journal.v3", j_pre)
+    @fs.write_bytes_to_file(dir6 + "/wal.v3", w_pre)
   } catch {
     _ => ()
   }
   let b6_rollback_rejected = @ecdsa_vault.recover_durable_signer_with_prehash_authority(
-    dir5, seed, "js016-auth",
+    dir6, seed, "js016-auth",
   ) is Err(_)
-  cleanup_bench_journal_dir(dir5)
+  cleanup_bench_journal_dir(dir6)
 
   // Boundary 7: >31 WAL compaction recovery (18 full signs = 36 WAL records -> compact -> crash before wal unlink)
   let dir7 = dir_base + "-b7"

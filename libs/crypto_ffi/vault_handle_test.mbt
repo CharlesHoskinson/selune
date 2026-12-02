@@ -224,7 +224,9 @@ test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault
   )
 
   let h = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d0)
-  let (pub_comp, fp) = h.derive_pub_and_fp_ct()
+  let pub_fp = h.derive_pub_and_fp_ct()
+  let pub_comp = pub_fp.pubkey
+  let fp = pub_fp.fingerprint
   assert_eq(pub_comp.length(), 33)
   assert_eq(fp.length(), 32)
   // x-coordinate of compressed SEC1 pubkey matches BIP-340 Vector 0 x-only pk
@@ -232,7 +234,8 @@ test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault
     assert_eq(pub_comp[1 + i], want_pk0[i])
   }
 
-  let sig0 = h.sign_schnorr_bip340_ct(msg0, aux0, want_pk0)
+  let sig0_res = h.sign_schnorr_bip340_ct(msg0, aux0, want_pk0)
+  let sig0 = sig0_res.sig64
   assert_eq(sig0.length(), 64)
   for i = 0; i < 32; i = i + 1 {
     assert_eq(sig0[i], want_r0[i])
@@ -255,11 +258,80 @@ test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault
 
   // P-256 in-vault derive_pub_and_fp_ct
   let hp = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(vh_test_scalar(b'\x11'))
-  let (p2_pub, p2_fp) = hp.derive_pub_and_fp_ct()
+  let p2_pub_fp = hp.derive_pub_and_fp_ct()
+  let p2_pub = p2_pub_fp.pubkey
+  let p2_fp = p2_pub_fp.fingerprint
   assert_eq(p2_pub.length(), 33)
   assert_true(p2_pub[0] == b'\x02' || p2_pub[0] == b'\x03')
   assert_eq(p2_fp.length(), 32)
   hp.wipe_and_free()
+  assert_eq(
+    @agentic_crypto_ffi.secret_arena_domain_active_count(
+      @agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    ),
+    0U,
+  )
+}
+
+///|
+test "sf02_regression: two-call chosen-r (r=1, r=2, same z & retry_idx) rejected on both VaultHandleSecp256k1 and VaultHandleP256 while valid r passes" {
+  let r_one = vh_test_scalar(b'\x01')
+  let r_two = vh_test_scalar(b'\x02')
+
+  // 1. secp256k1: d = 7, z = 0x5a*32, retry_idx = 0
+  let k1_d = vh_test_scalar(b'\x07')
+  let k1_z = Bytes::make(32, b'\x5a')
+  let k1_valid_r = vh_test_hex32(
+    "84225b41c3b82a775528ac7bea626cbe33e57eb4fe498a9b7400682757273450",
+  )
+  let hk1 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(k1_d)
+  let k1_call1 = try {
+    let _ = hk1.sign_s_rfc6979_ct(r_one, k1_z, retry_idx=0U)
+    (0U, 0U)
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => (code, detail)
+  }
+  assert_eq(k1_call1.0, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  assert_eq(k1_call1.1, @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET)
+  let k1_call2 = try {
+    let _ = hk1.sign_s_rfc6979_ct(r_two, k1_z, retry_idx=0U)
+    (0U, 0U)
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => (code, detail)
+  }
+  assert_eq(k1_call2.0, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  assert_eq(k1_call2.1, @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET)
+  let k1_ok = hk1.sign_s_rfc6979_ct(k1_valid_r, k1_z, retry_idx=0U)
+  assert_eq(k1_ok.s_bytes.length(), 32)
+  hk1.wipe_and_free()
+
+  // 2. P-256: d = 0x11, z = 0xa5*32, retry_idx = 0
+  let p2_d = vh_test_scalar(b'\x11')
+  let p2_z = Bytes::make(32, b'\xa5')
+  let p2_valid_r = vh_test_hex32(
+    "32b50c346ac0361b703fef24165155f133e73590eb8497b3dbc1cf107bae2a08",
+  )
+  let hp2 = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(p2_d)
+  let p2_call1 = try {
+    let _ = hp2.sign_s_rfc6979_ct(r_one, p2_z, retry_idx=0U)
+    (0U, 0U)
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => (code, detail)
+  }
+  assert_eq(p2_call1.0, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  assert_eq(p2_call1.1, @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET)
+  let p2_call2 = try {
+    let _ = hp2.sign_s_rfc6979_ct(r_two, p2_z, retry_idx=0U)
+    (0U, 0U)
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => (code, detail)
+  }
+  assert_eq(p2_call2.0, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  assert_eq(p2_call2.1, @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET)
+  let p2_ok = hp2.sign_s_rfc6979_ct(p2_valid_r, p2_z, retry_idx=0U)
+  assert_eq(p2_ok.s_bytes.length(), 32)
+  hp2.wipe_and_free()
+
   assert_eq(
     @agentic_crypto_ffi.secret_arena_domain_active_count(
       @agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT,

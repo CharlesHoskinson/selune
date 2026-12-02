@@ -149,6 +149,15 @@ extern "c" fn ffi_ecdsa_vault_sign_attempt_rfc6979_ct(
 ) -> UInt64 = "ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct"
 
 ///|
+#borrow(digest32, out_r32)
+extern "c" fn ffi_ecdsa_vault_derive_r_rfc6979(
+  curve_id : Int,
+  d_handle : UInt64,
+  digest32 : Bytes,
+  out_r32 : FixedArray[Byte],
+) -> Int = "ct_stub_ecdsa_vault_derive_r_rfc6979"
+
+///|
 #borrow(secret_bytes, out_tok_gen)
 extern "c" fn ffi_ecdsa_vault_handle_alloc(
   curve_id : Int,
@@ -279,6 +288,19 @@ pub fn ecdsa_vault_sign_attempt_rfc6979_ct(
     digest32,
     if normalize_low_s { 1 } else { 0 },
   )
+}
+
+///|
+pub fn ecdsa_vault_derive_r_rfc6979(
+  curve_id : Int,
+  d_handle : UInt64,
+  digest32 : Bytes,
+) -> Bytes {
+  let out = FixedArray::make(32, b'\x00')
+  if ffi_ecdsa_vault_derive_r_rfc6979(curve_id, d_handle, digest32, out) != 0 {
+    abort("ct_stub_ecdsa_vault_derive_r_rfc6979 failed during CT harness setup")
+  }
+  Bytes::from_array(out)
 }
 
 ///|

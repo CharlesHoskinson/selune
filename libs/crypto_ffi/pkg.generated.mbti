@@ -44,6 +44,8 @@ pub const MBCRYPTO_DETAIL_MLOCK_REQUIRED : UInt32 = 23
 
 pub const MBCRYPTO_DETAIL_POLICY_REQUIRED : UInt32 = 24
 
+pub const MBCRYPTO_DETAIL_PUBKEY_MISMATCH : UInt32 = 37
+
 pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt32 = 25
 
 pub const MBCRYPTO_DETAIL_SHUTTING_DOWN : UInt32 = 30
@@ -176,6 +178,17 @@ pub struct CryptoStatus {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct GuardedPubkeyFingerprintResult {
+  pubkey : Bytes
+  fingerprint : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GuardedSchnorrSigResult {
+  sig64 : Bytes
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct GuardedSignScalarResult {
   s_bytes : Bytes
   was_high_s : Bool
@@ -210,6 +223,7 @@ pub fn ScopedSecretBuffer::len(Self) -> Int32
 pub fn ScopedSecretBuffer::load(Self, Bytes) -> Unit raise CryptoError
 pub fn ScopedSecretBuffer::read(Self) -> FixedArray[Byte] raise CryptoError
 pub fn ScopedSecretBuffer::read_u64_le4(Self, FixedArray[UInt64]) -> Unit raise CryptoError
+pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> GuardedSchnorrSigResult raise CryptoError
 pub fn ScopedSecretBuffer::wipe_free(Self) -> Unit raise CryptoError
 
 #derive(Eq, @debug.Debug)
@@ -225,6 +239,7 @@ pub struct VaultHandleP256 {
   // private fields
 }
 pub fn VaultHandleP256::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
 pub fn VaultHandleP256::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
 pub fn VaultHandleP256::generation(Self) -> UInt64
 pub fn VaultHandleP256::is_live(Self) -> Bool
@@ -236,11 +251,13 @@ pub struct VaultHandleSecp256k1 {
   // private fields
 }
 pub fn VaultHandleSecp256k1::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
 pub fn VaultHandleSecp256k1::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
 pub fn VaultHandleSecp256k1::generation(Self) -> UInt64
 pub fn VaultHandleSecp256k1::is_live(Self) -> Bool
 pub fn VaultHandleSecp256k1::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
 pub fn VaultHandleSecp256k1::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> GuardedSchnorrSigResult raise CryptoError
 pub fn VaultHandleSecp256k1::wipe_and_free(Self) -> Unit raise CryptoError
 
 // Type aliases

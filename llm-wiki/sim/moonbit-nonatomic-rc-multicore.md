@@ -13,6 +13,7 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - why: Process-isolated verify-only helpers eliminate cross-thread non-atomic RC races and prevent custody secret pages from ever mapping into multicore workers
 - predict: multicore_isolation_gate_failures == 0
 - observed: 2026-11-30T23:35 | met | multicore_isolation_gate_failures=0 | Multicore MARS 24 rows 0 diagnostics, silverfire_multicore.qnt 6/6 invariants and 6/6 mutants killed, live fork SIGSEGV secret-canary and PROT_NONE guard-page tests pass, and 4-epoch Conway SMT final_root matches across W=1..16 | written_at=2026-12-01T06:44 | backfilled=true | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-11-30-v030-milestones.txt
+- recheck: 2026-12-02T23:46 | met | multicore_isolation_gate_failures=0 | window 2026-11-30T23:35..2026-12-02T23:46 Wave 2 integrated master: silverfire_mt 411/411, multicore MARS 32/32 (0 diagnostics), silverfire_multicore.qnt 8/8 mutants refuted, crypto_ffi 273/273 + C 2241/2241 | streak=2 | written_at=2026-12-02T23:46 | src llm-wiki/sim/observations/2026-12-02-v032-w2-recheck.txt
 - window: 24h
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@8d407781d0a8f4619744d82904b17276606f7dec1167abffcb69abe45af8ef21
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@47ba782fc35934e16122ff53aaf05d3265e53ab239b9e61409518c8795cb70f7
@@ -25,3 +26,4 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@182a95175071e3c8f3ee21a9964f1d7a54b53599a22f80d1c34212dbc1ea0e27
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@cccc271b5a6fc0db13642c266398725ae2551797730e60f99bac610a88d6b4df
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@0493360010db8df6e5ca97927c3309416902891f1d1a698a39b46d757a66233b
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@25e12417aff5bd39ccd5675119a12f4a3496136958199d1a207123a3e7ff6a41

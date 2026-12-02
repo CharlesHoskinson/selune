@@ -1835,7 +1835,7 @@ let k_fast_reject_required_matrix : Array[(String, String, String, String, Strin
 ///|
 /// Independent code-side pin of the canonical `receipt_payload_sha256` of
 /// `receipts/wycheproof-fast-reject-v032.json` (`R1-26`).
-let k_pinned_fast_reject_payload_sha256 : String = "6e3f98afb23a10e6019ed3b27fa9e0bf2d724ba4720e8c83da87e4c7be40a657"
+let k_pinned_fast_reject_payload_sha256 : String = "81e58e7a9ff23078732d542d19788c8cdae239842f121bc6159860e7e034f4bd"
 
 ///|
 fn wp_compute_fast_reject_payload_sha256(
@@ -2637,8 +2637,8 @@ test "V032-H-013: wycheproof-fast-reject-v032.json provenance, unique matrix, li
   }
   // Negative control 11: mutated binary pin / timing field MUST fail payload self-pin gate
   let bad_bin = raw.replace(
-    old="\"native_runner_bytes\": 2411312",
-    new="\"native_runner_bytes\": 2411313",
+    old="\"native_runner_bytes\": 2413456",
+    new="\"native_runner_bytes\": 2413457",
   )
   match
     check_fast_reject_benchmark_gate(

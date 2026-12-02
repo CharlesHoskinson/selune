@@ -1181,8 +1181,10 @@ pub fn run_full_ct_suite(
 
   // 16b & 16c. C guarded-vault one-shot RFC 6979 + scalar signing (`sf_ecdsa_vault_sign_s_rfc6979_ct`)
   // Links and measures the real C vault signer in `MBCRYPTO_DOMAIN_ECDSA_VAULT` for both curves!
-  let pub_r_secp_bytes = pub_r_secp.to_u256().to_be_bytes()
-  let pub_r_p256_bytes = pub_r_p256.to_u256().to_be_bytes()
+  // Each slot pairs `(d_handle, valid_r)` derived before timing so C04-R01 / SF-02 in-vault
+  // `r == ([k]G).x mod n` verification succeeds cleanly on every measured sample.
+  let _ = pub_r_secp
+  let _ = pub_r_p256
   let alloc_ecdsa_vault_handle = fn(b : Bytes) -> UInt64 {
     let h = ecdsa_vault_alloc_secret(b)
     if h == 0UL {
@@ -1190,23 +1192,33 @@ pub fn run_full_ct_suite(
     }
     h
   }
-  let fixed_ev_secp = FixedArray::make(vault_pool_size, 0UL)
-  let rand_ev_secp = FixedArray::make(vault_pool_size, 0UL)
+  let fixed_ev_secp : FixedArray[(UInt64, Bytes)] = FixedArray::make(
+    vault_pool_size,
+    (0UL, Bytes::make(32, b'\x00')),
+  )
+  let rand_ev_secp : FixedArray[(UInt64, Bytes)] = FixedArray::make(
+    vault_pool_size,
+    (0UL, Bytes::make(32, b'\x00')),
+  )
   for i = 0; i < vault_pool_size; i = i + 1 {
     if (i & 1) == 0 {
-      fixed_ev_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
-      rand_ev_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+      let hf = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      fixed_ev_secp[i] = (hf, ecdsa_vault_derive_r_rfc6979(1, hf, pub_digest_bytes))
+      let hr = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+      rand_ev_secp[i] = (hr, ecdsa_vault_derive_r_rfc6979(1, hr, pub_digest_bytes))
     } else {
-      rand_ev_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
-      fixed_ev_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      let hr = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+      rand_ev_secp[i] = (hr, ecdsa_vault_derive_r_rfc6979(1, hr, pub_digest_bytes))
+      let hf = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      fixed_ev_secp[i] = (hf, ecdsa_vault_derive_r_rfc6979(1, hf, pub_digest_bytes))
     }
   }
   shipped.push(
     measure_workload_shared(
       "crypto_ffi.sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1]",
       "shipped_ct",
-      "fixed ECDSA-vault secret key d = 1 with fixed public (r, digest)",
-      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] with fixed public (r, digest)",
+      "fixed ECDSA-vault secret key d = 1 with matching public (r, digest)",
+      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] with matching public (r, digest)",
       warmup_samples,
       measured_samples,
       1,
@@ -1214,9 +1226,10 @@ pub fn run_full_ct_suite(
       timer_step_ticks,
       fixed_ev_secp,
       rand_ev_secp,
-      fn(d_handle) {
+      fn(pair) {
+        let (d_handle, r_bytes) = pair
         let acc = ecdsa_vault_sign_s_rfc6979_ct(
-          1, d_handle, pub_r_secp_bytes, pub_digest_bytes, true,
+          1, d_handle, r_bytes, pub_digest_bytes, true,
         )
         if acc == 0UL {
           abort("sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1] failed in CT harness")
@@ -1226,27 +1239,37 @@ pub fn run_full_ct_suite(
     ),
   )
   for i = 0; i < vault_pool_size; i = i + 1 {
-    ignore(ecdsa_vault_free_secret(fixed_ev_secp[i]))
-    ignore(ecdsa_vault_free_secret(rand_ev_secp[i]))
+    ignore(ecdsa_vault_free_secret(fixed_ev_secp[i].0))
+    ignore(ecdsa_vault_free_secret(rand_ev_secp[i].0))
   }
 
-  let fixed_ev_p256 = FixedArray::make(vault_pool_size, 0UL)
-  let rand_ev_p256 = FixedArray::make(vault_pool_size, 0UL)
+  let fixed_ev_p256 : FixedArray[(UInt64, Bytes)] = FixedArray::make(
+    vault_pool_size,
+    (0UL, Bytes::make(32, b'\x00')),
+  )
+  let rand_ev_p256 : FixedArray[(UInt64, Bytes)] = FixedArray::make(
+    vault_pool_size,
+    (0UL, Bytes::make(32, b'\x00')),
+  )
   for i = 0; i < vault_pool_size; i = i + 1 {
     if (i & 1) == 0 {
-      fixed_ev_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
-      rand_ev_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+      let hf = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      fixed_ev_p256[i] = (hf, ecdsa_vault_derive_r_rfc6979(2, hf, pub_digest_bytes))
+      let hr = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+      rand_ev_p256[i] = (hr, ecdsa_vault_derive_r_rfc6979(2, hr, pub_digest_bytes))
     } else {
-      rand_ev_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
-      fixed_ev_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      let hr = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+      rand_ev_p256[i] = (hr, ecdsa_vault_derive_r_rfc6979(2, hr, pub_digest_bytes))
+      let hf = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      fixed_ev_p256[i] = (hf, ecdsa_vault_derive_r_rfc6979(2, hf, pub_digest_bytes))
     }
   }
   shipped.push(
     measure_workload_shared(
       "crypto_ffi.sf_ecdsa_vault_sign_s_rfc6979_ct[p256]",
       "shipped_ct",
-      "fixed ECDSA-vault secret key d = 1 with fixed public (r, digest)",
-      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] with fixed public (r, digest)",
+      "fixed ECDSA-vault secret key d = 1 with matching public (r, digest)",
+      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] with matching public (r, digest)",
       warmup_samples,
       measured_samples,
       1,
@@ -1254,9 +1277,10 @@ pub fn run_full_ct_suite(
       timer_step_ticks,
       fixed_ev_p256,
       rand_ev_p256,
-      fn(d_handle) {
+      fn(pair) {
+        let (d_handle, r_bytes) = pair
         let acc = ecdsa_vault_sign_s_rfc6979_ct(
-          2, d_handle, pub_r_p256_bytes, pub_digest_bytes, false,
+          2, d_handle, r_bytes, pub_digest_bytes, false,
         )
         if acc == 0UL {
           abort("sf_ecdsa_vault_sign_s_rfc6979_ct[p256] failed in CT harness")
@@ -1266,8 +1290,8 @@ pub fn run_full_ct_suite(
     ),
   )
   for i = 0; i < vault_pool_size; i = i + 1 {
-    ignore(ecdsa_vault_free_secret(fixed_ev_p256[i]))
-    ignore(ecdsa_vault_free_secret(rand_ev_p256[i]))
+    ignore(ecdsa_vault_free_secret(fixed_ev_p256[i].0))
+    ignore(ecdsa_vault_free_secret(rand_ev_p256[i].0))
   }
 
   // 16d, 16e & 16f. Actual shipped native accelerator route (`R1-H3` / `S:F-03`):

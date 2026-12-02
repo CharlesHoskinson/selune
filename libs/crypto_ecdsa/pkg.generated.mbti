@@ -88,6 +88,10 @@ pub fn verify_secp256k1_p1363(Bytes, Bytes, Bytes) -> ProfileVerifyResult
 
 pub fn verify_secp256k1_schnorr_cip49(Bytes, Bytes, Bytes) -> Cip49VerifyOutcome
 
+pub fn verify_stage_counters_reset() -> Unit
+
+pub fn verify_stage_counters_snapshot() -> VerifyStageSnapshot
+
 // Errors
 
 // Types and methods
@@ -118,12 +122,17 @@ pub fn DurableSigner::close(Self) -> Result[Unit, @agentic_crypto_types.Protocol
 pub fn DurableSigner::compact_journal(Self) -> Result[@agentic_crypto_custody.CompactionSummary, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::fenced_reason(Self) -> String?
 pub fn DurableSigner::import_p256_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::import_p256_key_wipeable(Self, String, String, Int64, FixedArray[Byte]) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::import_p256_key_wipeable_with_policy(Self, String, String, Int64, FixedArray[Byte], EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::import_p256_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::import_p256_vault_handle(Self, String, String, Int64, VaultHandleP256, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::import_secp256k1_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::import_secp256k1_key_wipeable(Self, String, String, Int64, FixedArray[Byte]) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::import_secp256k1_key_wipeable_with_policy(Self, String, String, Int64, FixedArray[Byte], EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::import_secp256k1_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::import_secp256k1_vault_handle(Self, String, String, Int64, VaultHandleSecp256k1, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::is_fenced(Self) -> Bool
+pub fn DurableSigner::is_fenced_wipe_failure(Self) -> Bool
 pub fn DurableSigner::issue_reconciliation_credential(Self, String) -> Result[@agentic_crypto_custody.ReconciliationCredential, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::journal_entry_count(Self) -> Int32
 pub fn DurableSigner::lookup_reservation_record(Self, String) -> @agentic_crypto_custody.JournalRecord?
@@ -137,8 +146,10 @@ pub fn DurableSigner::recover_from_sink(@agentic_crypto_types.TargetArch, Bytes,
 pub fn DurableSigner::recover_from_sink_with_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::register_alias(Self, String, EcdsaKeyHandle) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::reload_recovered_p256_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::reload_recovered_p256_key_wipeable(Self, String, String, Int64, FixedArray[Byte], policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::reload_recovered_p256_vault_handle(Self, String, String, Int64, VaultHandleP256, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::reload_recovered_secp256k1_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::reload_recovered_secp256k1_key_wipeable(Self, String, String, Int64, FixedArray[Byte], policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::reload_recovered_secp256k1_vault_handle(Self, String, String, Int64, VaultHandleSecp256k1, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::reservation_state(Self, String) -> EcdsaReservationState?
 pub fn DurableSigner::revoke_key(Self, EcdsaKeyHandle) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
@@ -148,6 +159,7 @@ pub fn DurableSigner::sign_schnorr_bip340(Self, EcdsaKeyHandle, Bytes, aux_polic
 pub fn DurableSigner::sign_transcript(Self, EcdsaKeyHandle, String, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::sign_transcript_typed(Self, EcdsaKeyHandle, EcdsaProfile, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::stored_public_key(Self, EcdsaKeyHandle) -> Result[EcdsaStoredPublicKey, @agentic_crypto_types.ProtocolErrorCode]
+pub fn DurableSigner::wipe_failure_fence_reason(Self) -> String?
 pub fn DurableSigner::with_journal_sink(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn DurableSigner::with_journal_sink_and_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 
@@ -160,12 +172,17 @@ pub fn EcdsaCustodySigner::compact_journal(Self) -> Result[@agentic_crypto_custo
 pub fn EcdsaCustodySigner::fenced_reason(Self) -> String?
 pub fn EcdsaCustodySigner::finalize_recorded_release(Self, RecordedStage) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_p256_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_p256_key_wipeable(Self, String, String, Int64, FixedArray[Byte]) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_p256_key_wipeable_with_policy(Self, String, String, Int64, FixedArray[Byte], EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_p256_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_p256_vault_handle(Self, String, String, Int64, VaultHandleP256, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_secp256k1_key(Self, String, String, Int64, Bytes) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_secp256k1_key_wipeable(Self, String, String, Int64, FixedArray[Byte]) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::import_secp256k1_key_wipeable_with_policy(Self, String, String, Int64, FixedArray[Byte], EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_secp256k1_key_with_policy(Self, String, String, Int64, Bytes, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::import_secp256k1_vault_handle(Self, String, String, Int64, VaultHandleSecp256k1, EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::is_fenced(Self) -> Bool
+pub fn EcdsaCustodySigner::is_fenced_wipe_failure(Self) -> Bool
 pub fn EcdsaCustodySigner::issue_reconciliation_credential(Self, String) -> Result[@agentic_crypto_custody.ReconciliationCredential, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::journal_entry_count(Self) -> Int32
 pub fn EcdsaCustodySigner::lookup_reservation_record(Self, String) -> @agentic_crypto_custody.JournalRecord?
@@ -182,8 +199,10 @@ pub fn EcdsaCustodySigner::recover_from_sink(@agentic_crypto_types.TargetArch, B
 pub fn EcdsaCustodySigner::recover_from_sink_with_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::register_alias(Self, String, EcdsaKeyHandle) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_p256_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::reload_recovered_p256_key_wipeable(Self, String, String, Int64, FixedArray[Byte], policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_p256_vault_handle(Self, String, String, Int64, VaultHandleP256, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key(Self, String, String, Int64, Bytes, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::reload_recovered_secp256k1_key_wipeable(Self, String, String, Int64, FixedArray[Byte], policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reload_recovered_secp256k1_vault_handle(Self, String, String, Int64, VaultHandleSecp256k1, policy? : EcdsaKeyImportPolicy) -> Result[EcdsaKeyHandle, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::reservation_state(Self, String) -> EcdsaReservationState?
 pub fn EcdsaCustodySigner::retained_reservation_count(Self) -> Int32
@@ -195,6 +214,7 @@ pub fn EcdsaCustodySigner::sign_schnorr_bip340(Self, EcdsaKeyHandle, Bytes, aux_
 pub fn EcdsaCustodySigner::sign_transcript(Self, EcdsaKeyHandle, String, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::sign_transcript_typed(Self, EcdsaKeyHandle, EcdsaProfile, @agentic_crypto_codec.Transcript, zero_policy? : ZeroComponentPolicy?) -> Result[EcdsaSignedOutput, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::stored_public_key(Self, EcdsaKeyHandle) -> Result[EcdsaStoredPublicKey, @agentic_crypto_types.ProtocolErrorCode]
+pub fn EcdsaCustodySigner::wipe_failure_fence_reason(Self) -> String?
 pub fn EcdsaCustodySigner::with_journal_sink(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, vault~ : GuardedSecretVault) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn EcdsaCustodySigner::with_journal_sink_and_prehash_authority(@agentic_crypto_types.TargetArch, Bytes, &@agentic_crypto_custody.DurableJournalSink, String, vault~ : GuardedSecretVault) -> Result[(Self, PrehashAuthority), @agentic_crypto_types.ProtocolErrorCode]
 
@@ -316,10 +336,13 @@ pub struct GuardedSecretVault {
   // private fields
 }
 pub fn GuardedSecretVault::alloc_p256(Self, Bytes) -> Result[VaultHandleP256, @agentic_crypto_types.ProtocolErrorCode]
+pub fn GuardedSecretVault::alloc_p256_wipeable(Self, FixedArray[Byte]) -> Result[VaultHandleP256, @agentic_crypto_types.ProtocolErrorCode]
 pub fn GuardedSecretVault::alloc_secp256k1(Self, Bytes) -> Result[VaultHandleSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
+pub fn GuardedSecretVault::alloc_secp256k1_wipeable(Self, FixedArray[Byte]) -> Result[VaultHandleSecp256k1, @agentic_crypto_types.ProtocolErrorCode]
 pub fn GuardedSecretVault::free_p256(Self, VaultHandleP256) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
 pub fn GuardedSecretVault::free_secp256k1(Self, VaultHandleSecp256k1) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
 pub fn GuardedSecretVault::has_c11_scalar_signer(Self) -> Bool
+pub fn GuardedSecretVault::has_c11_schnorr_signer(Self) -> Bool
 pub fn GuardedSecretVault::has_strict_policy(Self) -> Bool
 pub fn GuardedSecretVault::is_p256_live(Self, VaultHandleP256) -> Bool
 pub fn GuardedSecretVault::is_secp256k1_live(Self, VaultHandleSecp256k1) -> Bool
@@ -489,7 +512,7 @@ pub(all) enum SchnorrSignError {
 pub fn SchnorrSignError::to_protocol_error(Self) -> @agentic_crypto_types.ProtocolErrorCode
 
 #derive(Eq, @debug.Debug)
-pub(all) struct SchnorrSignedOutput {
+pub struct SchnorrSignedOutput {
   profile_id : String
   pubkey_xonly_32 : Bytes
   sig_64 : Bytes
@@ -497,9 +520,15 @@ pub(all) struct SchnorrSignedOutput {
   s_bytes : Bytes
   reservation_key : String
 }
+pub fn SchnorrSignedOutput::profile_id(Self) -> String
+pub fn SchnorrSignedOutput::pubkey_xonly_32(Self) -> Bytes
+pub fn SchnorrSignedOutput::r_bytes(Self) -> Bytes
+pub fn SchnorrSignedOutput::reservation_key(Self) -> String
+pub fn SchnorrSignedOutput::s_bytes(Self) -> Bytes
+pub fn SchnorrSignedOutput::sig_64(Self) -> Bytes
 
 #derive(Eq, @debug.Debug)
-pub(all) struct SchnorrSigningCapability {
+pub struct SchnorrSigningCapability {
   surface_id : String
   surface_class : SchnorrSigningSurfaceClass
   guarded_vault_required : Bool
@@ -507,6 +536,12 @@ pub(all) struct SchnorrSigningCapability {
   stored_pubkey_self_verify_required : Bool
   production_custody_allowed : Bool
 }
+pub fn SchnorrSigningCapability::durable_reservation_required(Self) -> Bool
+pub fn SchnorrSigningCapability::guarded_vault_required(Self) -> Bool
+pub fn SchnorrSigningCapability::production_custody_allowed(Self) -> Bool
+pub fn SchnorrSigningCapability::stored_pubkey_self_verify_required(Self) -> Bool
+pub fn SchnorrSigningCapability::surface_class(Self) -> SchnorrSigningSurfaceClass
+pub fn SchnorrSigningCapability::surface_id(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SchnorrSigningSurfaceClass {
@@ -542,6 +577,17 @@ pub struct VerifiedStage {
   // private fields
 }
 pub fn VerifiedStage::is_consumed(Self) -> Bool
+
+#derive(Eq)
+pub(all) struct VerifyStageSnapshot {
+  decompress_calls : Int32
+  native_verify_calls : Int32
+  native_valid_calls : Int32
+  native_reject_calls : Int32
+  portable_fallback_calls : Int32
+  portable_reverify_calls : Int32
+  infinity_disambig_calls : Int32
+}
 
 pub struct VolatileVerifierSigner {
   // private fields

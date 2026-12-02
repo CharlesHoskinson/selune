@@ -428,7 +428,7 @@ pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
   msg : Bytes,
   aux32 : Bytes,
   expected_pub_xonly32 : Bytes,
-) -> Bytes raise CryptoError {
+) -> GuardedSchnorrSigResult raise CryptoError {
   let out_sig : FixedArray[Byte] = FixedArray::make(64, b'\x00')
   let st = unpack_status(
     ffi_vault_handle_sign_schnorr_bip340_ct(
@@ -447,7 +447,7 @@ pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
   if st.code != MBCRYPTO_OK {
     raise StatusError(code=st.code, detail=st.detail)
   }
-  Bytes::from_array(out_sig)
+  { sig64: Bytes::from_array(out_sig) }
 }
 
 ///|
@@ -455,7 +455,7 @@ pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
 /// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
 pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(
   self : VaultHandleSecp256k1,
-) -> (Bytes, Bytes) raise CryptoError {
+) -> GuardedPubkeyFingerprintResult raise CryptoError {
   let out_pub : FixedArray[Byte] = FixedArray::make(33, b'\x00')
   let out_fp : FixedArray[Byte] = FixedArray::make(32, b'\x00')
   let st = unpack_status(
@@ -472,7 +472,7 @@ pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(
   if st.code != MBCRYPTO_OK {
     raise StatusError(code=st.code, detail=st.detail)
   }
-  (Bytes::from_array(out_pub), Bytes::from_array(out_fp))
+  { pubkey: Bytes::from_array(out_pub), fingerprint: Bytes::from_array(out_fp) }
 }
 
 // ============================================================================
@@ -591,7 +591,7 @@ pub fn VaultHandleP256::is_live(self : VaultHandleP256) -> Bool {
 /// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
 pub fn VaultHandleP256::derive_pub_and_fp_ct(
   self : VaultHandleP256,
-) -> (Bytes, Bytes) raise CryptoError {
+) -> GuardedPubkeyFingerprintResult raise CryptoError {
   let out_pub : FixedArray[Byte] = FixedArray::make(33, b'\x00')
   let out_fp : FixedArray[Byte] = FixedArray::make(32, b'\x00')
   let st = unpack_status(
@@ -608,7 +608,7 @@ pub fn VaultHandleP256::derive_pub_and_fp_ct(
   if st.code != MBCRYPTO_OK {
     raise StatusError(code=st.code, detail=st.detail)
   }
-  (Bytes::from_array(out_pub), Bytes::from_array(out_fp))
+  { pubkey: Bytes::from_array(out_pub), fingerprint: Bytes::from_array(out_fp) }
 }
 
 // ============================================================================

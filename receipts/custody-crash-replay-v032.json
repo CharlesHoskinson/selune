@@ -6,7 +6,7 @@
   "evidence_ceiling": "L0",
   "model_evidence_level": "L1",
   "promotes_model_to_implementation": false,
-  "captured_at_utc": "2026-12-02T20:09:25Z",
+  "captured_at_utc": "2026-12-02T23:36:34Z",
   "system": {
     "os": "Linux",
     "kernel": "7.3.0-3.1-omarchy",
@@ -15,21 +15,21 @@
     "quint_version": "0.35.0"
   },
   "bound_sources": {
-    "libs/crypto_custody/journal.mbt": "83416252681c575033f9318a4ccc9c547e183554c66957fcb00b1f0e7f4ad491",
-    "libs/crypto_custody/file_sink_native.mbt": "c0c6e99837f8ca12146a254f1fe3e30ed36dde1740c3ba9277a6e39b8dc51627",
+    "libs/crypto_custody/journal.mbt": "78c5db6400437bdb09051ca564f65dd724983f709dc9ec6c00dee7393cf1c000",
+    "libs/crypto_custody/file_sink_native.mbt": "6ae6e6d96adeedbc6c51fb2fb73f1b4a296e6a7abfe8a8c227a86f1ab957240c",
     "libs/crypto_custody/provider.mbt": "87392af5c0071bc5eaa8cad7df6bb119fc12a9237d9a7d3fbad5391e43b278b6",
-    "libs/crypto_custody/custody_fs_stub.c": "4fb24aa58ddbe73d0c2cbfdf141612aa6865a28b1256030627d15fbaba83064f",
-    "libs/crypto_ecdsa/sign.mbt": "bc4fd50e4e09340e30260a345de62827098541757ce77c04e101ea1ff8124978",
-    "spec/CustodyWalAnchor.qnt": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
-    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "9d589d9bc8a2ff4d7a6caef0b1fd2f91f5e210beaed8658a49e38a2290cf3043"
+    "libs/crypto_custody/custody_fs_stub.c": "02317b03ff5c52bc6b8ab6e710f6a43ca778aae4a8d836643d7c9869a43e3b65",
+    "libs/crypto_ecdsa/sign.mbt": "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e",
+    "spec/CustodyWalAnchor.qnt": "6d834ae579b2251a60a2b9d4a5cfa87afc943e6f00ebc91f0af05560857db7f8",
+    "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "c8602c2a413a6f0b314a3323089b602a5d581fb0c1da6923fec1607aaad5e244"
   },
-  "candidate_binary_sha256": "ddd0a1499f93c25488c2ee397ea9d0b242bebe966cda74ace977afdd8897f647",
+  "candidate_binary_sha256": "ec1f32be81bfd21b0475d3f02a5d59e46059354dab49a8825d3e303eb2fbc221",
   "model_exploration": {
     "spec_path": "spec/CustodyWalAnchor.qnt",
-    "spec_sha256": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
+    "spec_sha256": "6d834ae579b2251a60a2b9d4a5cfa87afc943e6f00ebc91f0af05560857db7f8",
     "evidence_tier": "L1",
     "quint_tests": {
-      "CustodyWalAnchorSafe": {"passed": 3, "failed": 0},
+      "CustodyWalAnchorSafe": {"passed": 4, "failed": 0},
       "CustodyWalAnchorBuggyLag": {"passed": 1, "failed": 0, "refutes": ["AnchorDominatesAck", "NoSilentRollback"]},
       "CustodyWalAnchorBuggyTruncate": {"passed": 1, "failed": 0, "refutes": ["NoTornAppendAfterFault"]}
     },
@@ -37,10 +37,9 @@
       "main": "CustodyWalAnchorSafe",
       "invariant": "SafetyInv",
       "max_samples": 2000,
-      "max_steps": 25,
-      "seed": 67,
-      "violations": 0,
-      "elapsed_ms": 186
+      "max_steps": 20,
+      "seed": "0x53454c01",
+      "violations": 0
     }
   },
   "implementation_fault_replay": {
@@ -84,12 +83,12 @@
       }
     },
     "custody_unit_tests": {
-      "native_passed": 40,
+      "native_passed": 45,
       "native_failed": 0,
       "wasm_passed": 24,
       "wasm_gc_passed": 24,
       "js_passed": 24,
-      "ecdsa_native_passed": 213,
+      "ecdsa_native_passed": 237,
       "ecdsa_native_failed": 0
     },
     "negative_controls": {

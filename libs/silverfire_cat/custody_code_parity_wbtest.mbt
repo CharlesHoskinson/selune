@@ -764,14 +764,19 @@ fn verify_custody_diagram_and_code_parity(
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  if parity_find_sub(secp_fp_body, "(vault.read_u64_le4)(", 0) is Some(_) {
+    return Err(
+      "derive_pub_and_material_fp_secp256k1_from_vault regressed to managed-heap secret read (A1-02)",
+    )
+  }
   match
     verify_strict_anchor_order(
       "derive_pub_and_material_fp_secp256k1_from_vault",
       secp_fp_body,
       [
-        ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
-        ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_secp256k1("]),
-        ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
+        ("in_vault_pub_fp_derive", ["(vault.derive_pub_and_fp)(@vocab.EcdsaCurve::Secp256k1, vault_handle)"]),
+        ("sec1_pubkey_decode", ["@curve.AffinePointSecp256k1::from_sec1_bytes("]),
+        ("fp_hex_encode", ["@codec.bytes_to_hex(fp32)"]),
       ],
     ) {
     Err(e) => return Err(e)
@@ -786,14 +791,19 @@ fn verify_custody_diagram_and_code_parity(
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  if parity_find_sub(p256_fp_body, "(vault.read_u64_le4)(", 0) is Some(_) {
+    return Err(
+      "derive_pub_and_material_fp_p256_from_vault regressed to managed-heap secret read (A1-02)",
+    )
+  }
   match
     verify_strict_anchor_order(
       "derive_pub_and_material_fp_p256_from_vault",
       p256_fp_body,
       [
-        ("guarded_d_read", ["(vault.read_u64_le4)(vault_handle"]),
-        ("ct_scalar_mul", ["@curve.scalar_mul_base_ct_p256("]),
-        ("zeroize_d_limbs", ["(vault.wipe_u64_array)(d_limbs)"]),
+        ("in_vault_pub_fp_derive", ["(vault.derive_pub_and_fp)(@vocab.EcdsaCurve::P256, vault_handle)"]),
+        ("sec1_pubkey_decode", ["@curve.AffinePointP256::from_sec1_bytes("]),
+        ("fp_hex_encode", ["@codec.bytes_to_hex(fp32)"]),
       ],
     ) {
     Err(e) => return Err(e)
@@ -1521,16 +1531,32 @@ test "Bone 5c negative controls: reordered stages, missing journal reserve, miss
       is Err(_),
   )
 
-  // 8. Missing zeroize cleanup `(vault.wipe_u64_array)(d_limbs)` fails parity!
-  let mut_no_wipe = parity_replace_first(
+  // 8. Missing in-vault `derive_pub_and_fp` OR re-introducing managed-heap secret read in
+  // `derive_pub_and_material_fp_secp256k1_from_vault` fails parity (`A1-02`)!
+  let mut_no_invault_fp = parity_replace_first(
     sign_src,
-    "(vault.wipe_u64_array)(d_limbs)",
-    "()",
+    "(vault.derive_pub_and_fp)(@vocab.EcdsaCurve::Secp256k1, vault_handle)",
+    "Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)",
   )
   assert_true(
     verify_custody_diagram_and_code_parity(
       smc,
-      mut_no_wipe,
+      mut_no_invault_fp,
+      rfc6979_src,
+      "secp256k1",
+      false,
+    )
+      is Err(_),
+  )
+  let mut_heap_fp_read = parity_replace_first(
+    sign_src,
+    "(vault.derive_pub_and_fp)(@vocab.EcdsaCurve::Secp256k1, vault_handle)",
+    "let _ = (vault.read_u64_le4)(vault_handle, d_limbs); (vault.derive_pub_and_fp)(@vocab.EcdsaCurve::Secp256k1, vault_handle)",
+  )
+  assert_true(
+    verify_custody_diagram_and_code_parity(
+      smc,
+      mut_heap_fp_read,
       rfc6979_src,
       "secp256k1",
       false,
