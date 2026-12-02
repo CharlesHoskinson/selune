@@ -1,0 +1,1353 @@
+// Silverfire secp256k1 Constant-Time Signing & Signed Booth Comb Kernel
+// Target: x86-64 with BMI2 (MULX) + ADX (ADCX/ADOX), Jasmin 2026.09.0
+//
+// Strictly separate from secp256k1_point_pub.jazz: linked ONLY into secret
+// signing targets (never linked into verify-only workers).
+//
+// Properties:
+// - Every 64x64->128 multiply issues through single reviewed mulx_u64() wrapper.
+// - L1d-resident signed Booth comb (B=11, t=6, d=4, 264-bit coverage, 22 KiB):
+//   3 complete RCB Alg 9 doublings (6M+2S) + 44 unconditional 32-entry full-row
+//   branchless CT scans + 43 complete RCB Alg 8 mixed additions (11M).
+// - Lazy [0, 2^256) internal Fp arithmetic with canonical [0, p) / [0, n) ABI exits.
+// - Fixed-step 10x59 = 590 Bernstein-Yang SafeGCD (delta=1/2, fail-closed inv(0)=0).
+// - Verified with jasmin-ct --doit, jasmin-ct --sct, jasmin-checksafety,
+//   and compiled with -stack-zero loopSCT.
+
+param int K1_P_C    = 0x1000003d1;
+param int K1_P0     = 0xfffffffefffffc2f;
+param int K1_P123   = 0xffffffffffffffff;
+
+param int K1_N0     = 0xbfd25e8cd0364141;
+param int K1_N1     = 0xbaaedce6af48a03b;
+param int K1_N2     = 0xfffffffffffffffe;
+param int K1_N3     = 0xffffffffffffffff;
+
+param int K1_CN0    = 0x402da1732fc9bebf;
+param int K1_CN1    = 0x4551231950b75fc4;
+param int K1_CN2    = 1;
+
+param int K1_PM0    = 0x3ffffffefffffc2f;
+param int K1_PM123  = 0x3fffffffffffffff;
+param int K1_PM4    = 0xff;
+param int K1_PINV62 = 0x27c7f6e22ddacacf;
+
+param int K1_NM0    = 0x3fd25e8cd0364141;
+param int K1_NM1    = 0x2abb739abd2280ee;
+param int K1_NM2    = 0x3fffffffffffffeb;
+param int K1_NM3    = 0x3fffffffffffffff;
+param int K1_NM4    = 0xff;
+param int K1_NINV62 = 0x34f20099aa774ec1;
+
+param int SG_M62    = 0x3fffffffffffffff;
+
+// Single reviewed 64x64->128 BMI2 MULX wrapper fixing RDX placement & (hi, lo).
+inline fn mulx_u64(reg u64 m_rdx, reg u64 x) -> reg u64, reg u64 {
+  reg u64 rdx_val hi lo;
+  rdx_val = m_rdx;
+  hi, lo = #MULX(rdx_val, x);
+  return hi, lo;
+}
+
+// ============================================================================
+// Constant-Time 4x64 Fp Arithmetic (Lazy [0, 2^256) Internal + Canonicalizer)
+// ============================================================================
+
+inline fn fp_canon(reg u64[4] a) -> reg u64[4] {
+  reg u64 t0 t1 t2 t3 c zero;
+  reg bool cf;
+
+  t0 = a[0]; t1 = a[1]; t2 = a[2]; t3 = a[3];
+  c = K1_P_C;
+  _, cf, _, _, _, zero = #set0();
+  cf, t0 = #ADCX(t0, c, cf);
+  cf, t1 = #ADCX(t1, zero, cf);
+  cf, t2 = #ADCX(t2, zero, cf);
+  cf, t3 = #ADCX(t3, zero, cf);
+
+  a[0] = t0 if cf;
+  a[1] = t1 if cf;
+  a[2] = t2 if cf;
+  a[3] = t3 if cf;
+  return a;
+}
+
+inline fn fp_reduce512_lazy(reg u64[8] r) -> reg u64[4] {
+  reg u64 r0 r1 r2 r3 r4 r5 r6 r7;
+  reg u64 m hi lo zero mask;
+  reg u64[4] out;
+  reg bool cf of;
+
+  r0 = r[0]; r1 = r[1]; r2 = r[2]; r3 = r[3];
+  r4 = r[4]; r5 = r[5]; r6 = r[6]; r7 = r[7];
+
+  m = K1_P_C;
+  of, cf, _, _, _, zero = #set0();
+
+  hi, lo = mulx_u64(m, r4);
+  cf, r0 = #ADCX(r0, lo, cf);
+  of, r1 = #ADOX(r1, hi, of);
+
+  hi, lo = mulx_u64(m, r5);
+  cf, r1 = #ADCX(r1, lo, cf);
+  of, r2 = #ADOX(r2, hi, of);
+
+  hi, lo = mulx_u64(m, r6);
+  cf, r2 = #ADCX(r2, lo, cf);
+  of, r3 = #ADOX(r3, hi, of);
+
+  hi, lo = mulx_u64(m, r7);
+  cf, r3 = #ADCX(r3, lo, cf);
+  r4 = 0;
+  _, r4 = #ADOX(r4, hi, of);
+  _, r4 = #ADCX(r4, zero, cf);
+
+  hi, lo = mulx_u64(m, r4);
+  _, cf, _, _, _, zero = #set0();
+  cf, r0 = #ADCX(r0, lo, cf);
+  cf, r1 = #ADCX(r1, hi, cf);
+  cf, r2 = #ADCX(r2, zero, cf);
+  cf, r3 = #ADCX(r3, zero, cf);
+
+  mask = 0;
+  mask = m if cf;
+  cf, r0 = r0 + mask;
+  _, r1 = r1 + zero + cf;
+
+  out[0] = r0; out[1] = r1; out[2] = r2; out[3] = r3;
+  return out;
+}
+
+inline fn fp_mul_s(reg u64[4] a, stack u64[4] b) -> reg u64[4] {
+  reg u64[8] r;
+  reg u64 m hi lo zero bj;
+  reg u64 a0 a1 a2 a3;
+  reg bool cf of;
+
+  a0 = a[0]; a1 = a[1]; a2 = a[2]; a3 = a[3];
+
+  m = a0;
+  _, cf, _, _, _, zero = #set0();
+  bj = b[0]; r[1], r[0] = mulx_u64(m, bj);
+  bj = b[1]; r[2], lo   = mulx_u64(m, bj); cf, r[1] = #ADCX(r[1], lo, cf);
+  bj = b[2]; r[3], lo   = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf);
+  bj = b[3]; r[4], lo   = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf);
+  _, r[4] = #ADCX(r[4], zero, cf);
+
+  m = a1;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[1] = #ADCX(r[1], lo, cf); of, r[2] = #ADOX(r[2], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf); of, r[3] = #ADOX(r[3], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf);
+  r[5] = 0; _, r[5] = #ADOX(r[5], hi, of); _, r[5] = #ADCX(r[5], zero, cf);
+
+  m = a2;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf); of, r[3] = #ADOX(r[3], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf); of, r[5] = #ADOX(r[5], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[5] = #ADCX(r[5], lo, cf);
+  r[6] = 0; _, r[6] = #ADOX(r[6], hi, of); _, r[6] = #ADCX(r[6], zero, cf);
+
+  m = a3;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf); of, r[5] = #ADOX(r[5], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[5] = #ADCX(r[5], lo, cf); of, r[6] = #ADOX(r[6], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[6] = #ADCX(r[6], lo, cf);
+  r[7] = 0; _, r[7] = #ADOX(r[7], hi, of); _, r[7] = #ADCX(r[7], zero, cf);
+
+  reg u64[4] out;
+  out = fp_reduce512_lazy(r);
+  return out;
+}
+
+inline fn fp_sqr_lazy(reg u64[4] a) -> reg u64[4] {
+  reg u64[8] r;
+  reg u64 a0 a1 a2 a3 m hi lo zero;
+  reg bool cf of;
+
+  a0 = a[0]; a1 = a[1]; a2 = a[2]; a3 = a[3];
+
+  m = a0;
+  _, cf, _, _, _, zero = #set0();
+  r[2], r[1] = mulx_u64(m, a1);
+  r[3], lo   = mulx_u64(m, a2); cf, r[2] = #ADCX(r[2], lo, cf);
+  r[4], lo   = mulx_u64(m, a3); cf, r[3] = #ADCX(r[3], lo, cf);
+  _, r[4]    = #ADCX(r[4], zero, cf);
+
+  m = a1;
+  of, cf, _, _, _, zero = #set0();
+  hi, lo   = mulx_u64(m, a2); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  hi, lo   = mulx_u64(m, a3); cf, r[4] = #ADCX(r[4], lo, cf);
+  r[5]     = 0; _, r[5] = #ADOX(r[5], hi, of); _, r[5] = #ADCX(r[5], zero, cf);
+
+  m = a2;
+  _, cf, _, _, _, _ = #set0();
+  hi, lo   = mulx_u64(m, a3); cf, r[5] = #ADCX(r[5], lo, cf);
+  r[6]     = 0; _, r[6] = #ADCX(r[6], hi, cf);
+
+  of, cf, _, _, _, zero = #set0();
+  r[7] = 0;
+  of, r[1] = #ADOX(r[1], r[1], of);
+  of, r[2] = #ADOX(r[2], r[2], of);
+  of, r[3] = #ADOX(r[3], r[3], of);
+  of, r[4] = #ADOX(r[4], r[4], of);
+  of, r[5] = #ADOX(r[5], r[5], of);
+  of, r[6] = #ADOX(r[6], r[6], of);
+  _,  r[7] = #ADOX(r[7], zero, of);
+
+  m = a0; hi, r[0] = mulx_u64(m, a0); cf, r[1] = #ADCX(r[1], hi, cf);
+  m = a1; hi, lo   = mulx_u64(m, a1); cf, r[2] = #ADCX(r[2], lo, cf); cf, r[3] = #ADCX(r[3], hi, cf);
+  m = a2; hi, lo   = mulx_u64(m, a2); cf, r[4] = #ADCX(r[4], lo, cf); cf, r[5] = #ADCX(r[5], hi, cf);
+  m = a3; hi, lo   = mulx_u64(m, a3); cf, r[6] = #ADCX(r[6], lo, cf); _,  r[7] = #ADCX(r[7], hi, cf);
+
+  reg u64[4] out;
+  out = fp_reduce512_lazy(r);
+  return out;
+}
+
+inline fn fp_add_lazy(reg u64[4] a, reg u64[4] b) -> reg u64[4] {
+  reg u64 c_const mask zero;
+  reg bool cf;
+
+  c_const = K1_P_C;
+  _, cf, _, _, _, _ = #set0();
+  cf, a[0] = #ADCX(a[0], b[0], cf);
+  cf, a[1] = #ADCX(a[1], b[1], cf);
+  cf, a[2] = #ADCX(a[2], b[2], cf);
+  cf, a[3] = #ADCX(a[3], b[3], cf);
+
+  mask = 0;
+  mask = c_const if cf;
+  _, cf, _, _, _, zero = #set0();
+  cf, a[0] = #ADCX(a[0], mask, cf);
+  cf, a[1] = #ADCX(a[1], zero, cf);
+  cf, a[2] = #ADCX(a[2], zero, cf);
+  cf, a[3] = #ADCX(a[3], zero, cf);
+
+  mask = 0;
+  mask = c_const if cf;
+  a[0] += mask;
+  return a;
+}
+
+inline fn fp_sub_lazy(reg u64[4] a, reg u64[4] b) -> reg u64[4] {
+  reg u64 c_const mask zero;
+  reg bool cf;
+
+  c_const = K1_P_C;
+  zero = 0;
+
+  cf, a[0] = a[0] - b[0];
+  cf, a[1] = a[1] - b[1] - cf;
+  cf, a[2] = a[2] - b[2] - cf;
+  cf, a[3] = a[3] - b[3] - cf;
+
+  mask = 0;
+  mask = c_const if cf;
+  cf, a[0] = a[0] - mask;
+  cf, a[1] = a[1] - zero - cf;
+  cf, a[2] = a[2] - zero - cf;
+  cf, a[3] = a[3] - zero - cf;
+
+  mask = 0;
+  mask = c_const if cf;
+  a[0] -= mask;
+  return a;
+}
+
+inline fn fp_dbl_lazy(reg u64[4] a) -> reg u64[4] {
+  reg u64 c_const mask zero;
+  reg bool cf;
+
+  c_const = K1_P_C;
+  _, cf, _, _, _, _ = #set0();
+  cf, a[0] = #ADCX(a[0], a[0], cf);
+  cf, a[1] = #ADCX(a[1], a[1], cf);
+  cf, a[2] = #ADCX(a[2], a[2], cf);
+  cf, a[3] = #ADCX(a[3], a[3], cf);
+
+  mask = 0;
+  mask = c_const if cf;
+  _, cf, _, _, _, zero = #set0();
+  cf, a[0] = #ADCX(a[0], mask, cf);
+  cf, a[1] = #ADCX(a[1], zero, cf);
+  cf, a[2] = #ADCX(a[2], zero, cf);
+  cf, a[3] = #ADCX(a[3], zero, cf);
+
+  mask = 0;
+  mask = c_const if cf;
+  a[0] += mask;
+  return a;
+}
+
+// Multiply 4x64 a by compile-time small constant K <= 63 mod p (lazy [0, 2^256)).
+inline fn fp_mul_small_lazy(reg u64[4] a, inline int K) -> reg u64[4] {
+  reg u64 m hi lo c_const mask zero r0 r1 r2 r3;
+  reg u64[4] out;
+  reg bool cf;
+
+  m = K;
+  _, cf, _, _, _, zero = #set0();
+  r1, r0 = mulx_u64(m, a[0]);
+  r2, lo = mulx_u64(m, a[1]); cf, r1 = #ADCX(r1, lo, cf);
+  r3, lo = mulx_u64(m, a[2]); cf, r2 = #ADCX(r2, lo, cf);
+  hi, lo = mulx_u64(m, a[3]); cf, r3 = #ADCX(r3, lo, cf);
+  _,  hi = #ADCX(hi, zero, cf);
+
+  // hi <= K < 64 => hi * K1_P_C < 2^39 (fits cleanly in low 64-bit word lo).
+  c_const = K1_P_C;
+  _, lo = mulx_u64(c_const, hi);
+  _, cf, _, _, _, zero = #set0();
+  cf, r0 = #ADCX(r0, lo, cf);
+  cf, r1 = #ADCX(r1, zero, cf);
+  cf, r2 = #ADCX(r2, zero, cf);
+  cf, r3 = #ADCX(r3, zero, cf);
+
+  mask = 0;
+  mask = c_const if cf;
+  r0 += mask;
+
+  out[0] = r0; out[1] = r1; out[2] = r2; out[3] = r3;
+  return out;
+}
+
+// ============================================================================
+// Constant-Time 4x64 Fn Arithmetic (n = 2^256 - C_n)
+// ============================================================================
+
+inline fn fn_canon(reg u64[4] a) -> reg u64[4] {
+  reg u64 t0 t1 t2 t3 c0 c1 c2 zero;
+  reg bool cf;
+
+  t0 = a[0]; t1 = a[1]; t2 = a[2]; t3 = a[3];
+  c0 = K1_CN0; c1 = K1_CN1; c2 = K1_CN2;
+
+  _, cf, _, _, _, zero = #set0();
+  cf, t0 = #ADCX(t0, c0, cf);
+  cf, t1 = #ADCX(t1, c1, cf);
+  cf, t2 = #ADCX(t2, c2, cf);
+  cf, t3 = #ADCX(t3, zero, cf);
+
+  a[0] = t0 if cf;
+  a[1] = t1 if cf;
+  a[2] = t2 if cf;
+  a[3] = t3 if cf;
+  return a;
+}
+
+inline fn fn_reduce512(reg u64[8] r) -> reg u64[4] {
+  stack u64[4] s_hi;
+  reg u64 t0 t1 t2 t3 t4 t5 t6;
+  reg u64 h0 h1 h2 u4 c3;
+  reg u64 m hi lo zero hj mask;
+  reg u64[4] out;
+  reg bool cf of;
+
+  t0 = r[0]; t1 = r[1]; t2 = r[2]; t3 = r[3];
+  s_hi[0] = r[4]; s_hi[1] = r[5]; s_hi[2] = r[6]; s_hi[3] = r[7];
+
+  m = K1_CN0;
+  of, cf, _, _, _, zero = #set0();
+  hj = s_hi[0]; hi, lo = mulx_u64(m, hj); cf, t0 = #ADCX(t0, lo, cf); of, t1 = #ADOX(t1, hi, of);
+  hj = s_hi[1]; hi, lo = mulx_u64(m, hj); cf, t1 = #ADCX(t1, lo, cf); of, t2 = #ADOX(t2, hi, of);
+  hj = s_hi[2]; hi, lo = mulx_u64(m, hj); cf, t2 = #ADCX(t2, lo, cf); of, t3 = #ADOX(t3, hi, of);
+  hj = s_hi[3]; hi, lo = mulx_u64(m, hj); cf, t3 = #ADCX(t3, lo, cf);
+  t4 = 0; _, t4 = #ADOX(t4, hi, of); _, t4 = #ADCX(t4, zero, cf);
+
+  m = K1_CN1;
+  of, cf, _, _, _, zero = #set0();
+  hj = s_hi[0]; hi, lo = mulx_u64(m, hj); cf, t1 = #ADCX(t1, lo, cf); of, t2 = #ADOX(t2, hi, of);
+  hj = s_hi[1]; hi, lo = mulx_u64(m, hj); cf, t2 = #ADCX(t2, lo, cf); of, t3 = #ADOX(t3, hi, of);
+  hj = s_hi[2]; hi, lo = mulx_u64(m, hj); cf, t3 = #ADCX(t3, lo, cf); of, t4 = #ADOX(t4, hi, of);
+  hj = s_hi[3]; hi, lo = mulx_u64(m, hj); cf, t4 = #ADCX(t4, lo, cf);
+  t5 = 0; _, t5 = #ADOX(t5, hi, of); _, t5 = #ADCX(t5, zero, cf);
+
+  _, cf, _, _, _, zero = #set0();
+  hj = s_hi[0]; cf, t2 = #ADCX(t2, hj, cf);
+  hj = s_hi[1]; cf, t3 = #ADCX(t3, hj, cf);
+  hj = s_hi[2]; cf, t4 = #ADCX(t4, hj, cf);
+  hj = s_hi[3]; cf, t5 = #ADCX(t5, hj, cf);
+  t6 = 0; _, t6 = #ADCX(t6, zero, cf);
+
+  h0 = t4; h1 = t5; h2 = t6; u4 = 0;
+
+  m = K1_CN0;
+  of, cf, _, _, _, zero = #set0();
+  hi, lo = mulx_u64(m, h0); cf, t0 = #ADCX(t0, lo, cf); of, t1 = #ADOX(t1, hi, of);
+  hi, lo = mulx_u64(m, h1); cf, t1 = #ADCX(t1, lo, cf); of, t2 = #ADOX(t2, hi, of);
+  cf, t2 = #ADCX(t2, zero, cf); of, t3 = #ADOX(t3, zero, of);
+  cf, t3 = #ADCX(t3, zero, cf); _, u4 = #ADOX(u4, zero, of); _, u4 = #ADCX(u4, zero, cf);
+
+  m = K1_CN1;
+  of, cf, _, _, _, zero = #set0();
+  hi, lo = mulx_u64(m, h0); cf, t1 = #ADCX(t1, lo, cf); of, t2 = #ADOX(t2, hi, of);
+  hi, lo = mulx_u64(m, h1); cf, t2 = #ADCX(t2, lo, cf); of, t3 = #ADOX(t3, hi, of);
+  cf, t3 = #ADCX(t3, zero, cf);
+  _, u4 = #ADOX(u4, zero, of);
+  _, u4 = #ADCX(u4, zero, cf);
+
+  _, cf, _, _, _, zero = #set0();
+  cf, t2 = #ADCX(t2, h0, cf);
+  cf, t3 = #ADCX(t3, h1, cf);
+  _, u4  = #ADCX(u4, zero, cf);
+
+  mask = h2; mask = -mask;
+  lo = K1_CN0; lo &= mask;
+  hi = K1_CN1; hi &= mask;
+  _, cf, _, _, _, _ = #set0();
+  cf, t2 = #ADCX(t2, lo, cf);
+  cf, t3 = #ADCX(t3, hi, cf);
+  _, u4  = #ADCX(u4, h2, cf);
+
+  of, cf, _, _, _, zero = #set0();
+  m = K1_CN0; hi, lo = mulx_u64(u4, m);
+  cf, t0 = #ADCX(t0, lo, cf); of, t1 = #ADOX(t1, hi, of);
+  m = K1_CN1; hi, lo = mulx_u64(u4, m);
+  cf, t1 = #ADCX(t1, lo, cf); of, t2 = #ADOX(t2, hi, of);
+  cf, t2 = #ADCX(t2, u4, cf); of, t3 = #ADOX(t3, zero, of);
+  cf, t3 = #ADCX(t3, zero, cf);
+  c3 = 0; _, c3 = #ADOX(c3, zero, of); _, c3 = #ADCX(c3, zero, cf);
+
+  mask = c3; mask = -mask;
+  lo = K1_CN0; lo &= mask;
+  hi = K1_CN1; hi &= mask;
+  _, cf, _, _, _, zero = #set0();
+  cf, t0 = #ADCX(t0, lo, cf);
+  cf, t1 = #ADCX(t1, hi, cf);
+  cf, t2 = #ADCX(t2, c3, cf);
+  _,  t3 = #ADCX(t3, zero, cf);
+
+  out[0] = t0; out[1] = t1; out[2] = t2; out[3] = t3;
+  out = fn_canon(out);
+  return out;
+}
+
+inline fn fn_mul_s(reg u64[4] a, stack u64[4] b) -> reg u64[4] {
+  reg u64[8] r;
+  reg u64 a0 a1 a2 a3 m hi lo zero bj;
+  reg bool cf of;
+
+  a0 = a[0]; a1 = a[1]; a2 = a[2]; a3 = a[3];
+
+  m = a0;
+  _, cf, _, _, _, zero = #set0();
+  bj = b[0]; r[1], r[0] = mulx_u64(m, bj);
+  bj = b[1]; r[2], lo   = mulx_u64(m, bj); cf, r[1] = #ADCX(r[1], lo, cf);
+  bj = b[2]; r[3], lo   = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf);
+  bj = b[3]; r[4], lo   = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf);
+  _, r[4] = #ADCX(r[4], zero, cf);
+
+  m = a1;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[1] = #ADCX(r[1], lo, cf); of, r[2] = #ADOX(r[2], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf); of, r[3] = #ADOX(r[3], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf);
+  r[5] = 0; _, r[5] = #ADOX(r[5], hi, of); _, r[5] = #ADCX(r[5], zero, cf);
+
+  m = a2;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[2] = #ADCX(r[2], lo, cf); of, r[3] = #ADOX(r[3], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf); of, r[5] = #ADOX(r[5], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[5] = #ADCX(r[5], lo, cf);
+  r[6] = 0; _, r[6] = #ADOX(r[6], hi, of); _, r[6] = #ADCX(r[6], zero, cf);
+
+  m = a3;
+  of, cf, _, _, _, zero = #set0();
+  bj = b[0]; hi, lo = mulx_u64(m, bj); cf, r[3] = #ADCX(r[3], lo, cf); of, r[4] = #ADOX(r[4], hi, of);
+  bj = b[1]; hi, lo = mulx_u64(m, bj); cf, r[4] = #ADCX(r[4], lo, cf); of, r[5] = #ADOX(r[5], hi, of);
+  bj = b[2]; hi, lo = mulx_u64(m, bj); cf, r[5] = #ADCX(r[5], lo, cf); of, r[6] = #ADOX(r[6], hi, of);
+  bj = b[3]; hi, lo = mulx_u64(m, bj); cf, r[6] = #ADCX(r[6], lo, cf);
+  r[7] = 0; _, r[7] = #ADOX(r[7], hi, of); _, r[7] = #ADCX(r[7], zero, cf);
+
+  reg u64[4] out;
+  out = fn_reduce512(r);
+  return out;
+}
+
+inline fn fn_add_inner(reg u64[4] a, reg u64[4] b) -> reg u64[4] {
+  reg u64 c0 c1 c2 m0 m1 m2 zero;
+  reg bool cf;
+
+  _, cf, _, _, _, _ = #set0();
+  cf, a[0] = #ADCX(a[0], b[0], cf);
+  cf, a[1] = #ADCX(a[1], b[1], cf);
+  cf, a[2] = #ADCX(a[2], b[2], cf);
+  cf, a[3] = #ADCX(a[3], b[3], cf);
+
+  c0 = K1_CN0; c1 = K1_CN1; c2 = K1_CN2;
+  m0 = 0; m0 = c0 if cf;
+  m1 = 0; m1 = c1 if cf;
+  m2 = 0; m2 = c2 if cf;
+
+  _, cf, _, _, _, zero = #set0();
+  cf, a[0] = #ADCX(a[0], m0, cf);
+  cf, a[1] = #ADCX(a[1], m1, cf);
+  cf, a[2] = #ADCX(a[2], m2, cf);
+  cf, a[3] = #ADCX(a[3], zero, cf);
+
+  m0 = 0; m0 = c0 if cf;
+  m1 = 0; m1 = c1 if cf;
+  m2 = 0; m2 = c2 if cf;
+  _, cf, _, _, _, zero = #set0();
+  cf, a[0] = #ADCX(a[0], m0, cf);
+  cf, a[1] = #ADCX(a[1], m1, cf);
+  cf, a[2] = #ADCX(a[2], m2, cf);
+  _,  a[3] = #ADCX(a[3], zero, cf);
+
+  a = fn_canon(a);
+  return a;
+}
+
+// ============================================================================
+// Complete Constant-Time Homogeneous Projective RCB Formulas (a=0, b3=21)
+// Non-inline internal functions keeping .text L1i-resident (< 16 KiB)
+// ============================================================================
+
+// Complete RCB Alg 9 doubling on p[0..11] = (X[0..3], Y[4..7], Z[8..11]): 6M + 2S.
+fn rcb_dbl(reg ptr u64[12] p) -> reg ptr u64[12] {
+  stack u64[4] sx sy sz st0 st1 st2 sx3 sy3 sz3;
+  reg u64[4] a b;
+  inline int j;
+
+  for j = 0 to 4 {
+    sx[j] = p[j];
+    sy[j] = p[4 + j];
+    sz[j] = p[8 + j];
+  }
+
+  // t0 = Y^2 (S), z3 = 8*t0
+  for j = 0 to 4 { a[j] = sy[j]; }
+  a = fp_sqr_lazy(a);
+  for j = 0 to 4 { st0[j] = a[j]; }
+  a = fp_mul_small_lazy(a, 8);
+  for j = 0 to 4 { sz3[j] = a[j]; }
+
+  // t1 = Y * Z (M)
+  for j = 0 to 4 { a[j] = sy[j]; }
+  a = fp_mul_s(a, sz);
+  for j = 0 to 4 { st1[j] = a[j]; }
+
+  // t2 = 21 * Z^2 (S)
+  for j = 0 to 4 { a[j] = sz[j]; }
+  a = fp_sqr_lazy(a);
+  a = fp_mul_small_lazy(a, 21);
+  for j = 0 to 4 { st2[j] = a[j]; }
+
+  // x3 = t2 * z3 (M)
+  a = fp_mul_s(a, sz3);
+  for j = 0 to 4 { sx3[j] = a[j]; }
+
+  // y3 = t0 + t2
+  for j = 0 to 4 { a[j] = st0[j]; b[j] = st2[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { sy3[j] = a[j]; }
+
+  // z3 = t1 * z3 (M)
+  for j = 0 to 4 { a[j] = st1[j]; }
+  a = fp_mul_s(a, sz3);
+  for j = 0 to 4 { sz3[j] = a[j]; }
+
+  // t2 = 3 * t2; t0 = t0 - t2
+  for j = 0 to 4 { b[j] = st2[j]; }
+  b = fp_mul_small_lazy(b, 3);
+  for j = 0 to 4 { a[j] = st0[j]; }
+  a = fp_sub_lazy(a, b);
+  for j = 0 to 4 { st0[j] = a[j]; }
+
+  // y3 = x3 + t0 * y3 (M)
+  a = fp_mul_s(a, sy3);
+  for j = 0 to 4 { b[j] = sx3[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { p[4 + j] = a[j]; }
+
+  // t1 = X * Y (M); x3 = 2 * (t0 * t1) (M)
+  for j = 0 to 4 { a[j] = sx[j]; }
+  a = fp_mul_s(a, sy);
+  a = fp_mul_s(a, st0);
+  a = fp_dbl_lazy(a);
+  for j = 0 to 4 {
+    p[j] = a[j];
+    p[8 + j] = sz3[j];
+  }
+
+  return p;
+}
+
+// Complete RCB Alg 8 mixed addition p[0..11] += q[0..7] (affine Z2=1): 11M.
+fn rcb_add_mixed(reg ptr u64[12] p, reg ptr u64[8] q) -> reg ptr u64[12] {
+  stack u64[4] sx1 sy1 sz1 sx2 sy2 st0 st1 st2 st3 st4 sx3 sy3 sz3;
+  reg u64[4] a b;
+  inline int j;
+
+  for j = 0 to 4 {
+    sx1[j] = p[j];
+    sy1[j] = p[4 + j];
+    sz1[j] = p[8 + j];
+    sx2[j] = q[j];
+    sy2[j] = q[4 + j];
+  }
+
+  // 1: t0 = X1 * X2
+  for j = 0 to 4 { a[j] = sx1[j]; }
+  a = fp_mul_s(a, sx2);
+  for j = 0 to 4 { st0[j] = a[j]; }
+
+  // 2: t1 = Y1 * Y2
+  for j = 0 to 4 { a[j] = sy1[j]; }
+  a = fp_mul_s(a, sy2);
+  for j = 0 to 4 { st1[j] = a[j]; }
+
+  // 3: t3 = (X2 + Y2) * (X1 + Y1) - (t0 + t1)
+  for j = 0 to 4 { a[j] = sx2[j]; b[j] = sy2[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { st3[j] = a[j]; }
+  for j = 0 to 4 { a[j] = sx1[j]; b[j] = sy1[j]; }
+  a = fp_add_lazy(a, b);
+  a = fp_mul_s(a, st3);
+  for j = 0 to 4 { st3[j] = a[j]; }
+  for j = 0 to 4 { a[j] = st0[j]; b[j] = st1[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { b[j] = a[j]; a[j] = st3[j]; }
+  a = fp_sub_lazy(a, b);
+  for j = 0 to 4 { st3[j] = a[j]; }
+
+  // 4: t4 = Y2 * Z1 + Y1
+  for j = 0 to 4 { a[j] = sy2[j]; }
+  a = fp_mul_s(a, sz1);
+  for j = 0 to 4 { b[j] = sy1[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { st4[j] = a[j]; }
+
+  // 5: y3 = 21 * (X2 * Z1 + X1)
+  for j = 0 to 4 { a[j] = sx2[j]; }
+  a = fp_mul_s(a, sz1);
+  for j = 0 to 4 { b[j] = sx1[j]; }
+  a = fp_add_lazy(a, b);
+  a = fp_mul_small_lazy(a, 21);
+  for j = 0 to 4 { sy3[j] = a[j]; }
+
+  // t0 = 3 * t0; t2 = 21 * Z1; z3 = t1 + t2; t1 = t1 - t2
+  for j = 0 to 4 { a[j] = st0[j]; }
+  a = fp_mul_small_lazy(a, 3);
+  for j = 0 to 4 { st0[j] = a[j]; }
+
+  for j = 0 to 4 { a[j] = sz1[j]; }
+  a = fp_mul_small_lazy(a, 21);
+  for j = 0 to 4 { st2[j] = a[j]; }
+
+  for j = 0 to 4 { a[j] = st1[j]; b[j] = st2[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { sz3[j] = a[j]; }
+
+  for j = 0 to 4 { a[j] = st1[j]; b[j] = st2[j]; }
+  a = fp_sub_lazy(a, b);
+  for j = 0 to 4 { st1[j] = a[j]; }
+
+  // 6 & 7: X3 = t3 * t1 - t4 * y3
+  for j = 0 to 4 { a[j] = st4[j]; }
+  a = fp_mul_s(a, sy3);
+  for j = 0 to 4 { sx3[j] = a[j]; }
+  for j = 0 to 4 { a[j] = st3[j]; }
+  a = fp_mul_s(a, st1);
+  for j = 0 to 4 { b[j] = sx3[j]; }
+  a = fp_sub_lazy(a, b);
+  for j = 0 to 4 { p[j] = a[j]; }
+
+  // 8 & 9: Y3 = t1 * z3 + y3 * t0
+  for j = 0 to 4 { a[j] = sy3[j]; }
+  a = fp_mul_s(a, st0);
+  for j = 0 to 4 { sy3[j] = a[j]; }
+  for j = 0 to 4 { a[j] = st1[j]; }
+  a = fp_mul_s(a, sz3);
+  for j = 0 to 4 { b[j] = sy3[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { p[4 + j] = a[j]; }
+
+  // 10 & 11: Z3 = z3 * t4 + t0 * t3
+  for j = 0 to 4 { a[j] = st0[j]; }
+  a = fp_mul_s(a, st3);
+  for j = 0 to 4 { st0[j] = a[j]; }
+  for j = 0 to 4 { a[j] = sz3[j]; }
+  a = fp_mul_s(a, st4);
+  for j = 0 to 4 { b[j] = st0[j]; }
+  a = fp_add_lazy(a, b);
+  for j = 0 to 4 { p[8 + j] = a[j]; }
+
+  return p;
+}
+
+// ============================================================================
+// Constant-Time Full-Row 32-Entry Signed Comb Table Scan (Fixed Addresses!)
+// ============================================================================
+
+fn comb_select_row32(
+  reg ptr u64[8] out_xy,
+  reg u64 row_ptr,
+  reg u64 idx,
+  reg u64 neg_flag
+) -> reg ptr u64[8] {
+  stack u64 s_neg;
+  reg u64 x0 x1 x2 x3 y0 y1 y2 y3;
+  reg u64 t ci p0 p1 p2 p3;
+  reg bool zf cf;
+  inline int i;
+
+  s_neg = neg_flag;
+  x0 = 0; x1 = 0; x2 = 0; x3 = 0;
+  y0 = 0; y1 = 0; y2 = 0; y3 = 0;
+
+  for i = 0 to 32 {
+    ci = i;
+    _, _, _, _, zf = #CMP_64(idx, ci);
+    t = [row_ptr + 64*i + 0];  x0 = t if zf;
+    t = [row_ptr + 64*i + 8];  x1 = t if zf;
+    t = [row_ptr + 64*i + 16]; x2 = t if zf;
+    t = [row_ptr + 64*i + 24]; x3 = t if zf;
+    t = [row_ptr + 64*i + 32]; y0 = t if zf;
+    t = [row_ptr + 64*i + 40]; y1 = t if zf;
+    t = [row_ptr + 64*i + 48]; y2 = t if zf;
+    t = [row_ptr + 64*i + 56]; y3 = t if zf;
+  }
+
+  out_xy[0] = x0; out_xy[1] = x1; out_xy[2] = x2; out_xy[3] = x3;
+
+  // Canonical y in (0, p): -y mod p = p - y; branchlessly select if neg_flag != 0.
+  p0 = K1_P0;
+  p1 = K1_P123;
+  p2 = K1_P123;
+  p3 = K1_P123;
+  cf, p0 = p0 - y0;
+  cf, p1 = p1 - y1 - cf;
+  cf, p2 = p2 - y2 - cf;
+  _,  p3 = p3 - y3 - cf;
+
+  t = s_neg;
+  _, _, _, _, zf = #TEST(t, t);
+  y0 = p0 if !zf;
+  y1 = p1 if !zf;
+  y2 = p2 if !zf;
+  y3 = p3 if !zf;
+
+  out_xy[4] = y0; out_xy[5] = y1; out_xy[6] = y2; out_xy[7] = y3;
+  return out_xy;
+}
+
+// ============================================================================
+// Constant-Time SafeGCD Modular Inversion (10 x 59 = 590 divsteps, delta = 1/2)
+// ============================================================================
+
+inline fn sg_madd_sn(reg u64 acc_hi, reg u64 acc_lo, reg u64 a, reg u64 b) -> reg u64, reg u64 {
+  reg u64 hi lo sa corr;
+  reg bool cf;
+  hi, lo = mulx_u64(a, b);
+  sa = a; sa = sa >>s 63;
+  corr = b; corr &= sa; hi -= corr;
+  cf, acc_lo = acc_lo + lo;
+  _, acc_hi = acc_hi + hi + cf;
+  return acc_hi, acc_lo;
+}
+
+inline fn sg_madd_ss(reg u64 acc_hi, reg u64 acc_lo, reg u64 a, reg u64 b) -> reg u64, reg u64 {
+  reg u64 hi lo sa sb corr;
+  reg bool cf;
+  hi, lo = mulx_u64(a, b);
+  sa = a; sa = sa >>s 63; corr = b; corr &= sa; hi -= corr;
+  sb = b; sb = sb >>s 63; corr = a; corr &= sb; hi -= corr;
+  cf, acc_lo = acc_lo + lo;
+  _, acc_hi = acc_hi + hi + cf;
+  return acc_hi, acc_lo;
+}
+
+inline fn sg_asr62(reg u64 hi, reg u64 lo) -> reg u64, reg u64 {
+  _, _, _, _, _, lo = #SHRD(lo, hi, 62);
+  hi = hi >>s 62;
+  return hi, lo;
+}
+
+inline fn sg59_divsteps(
+  reg u64 zeta, reg u64 f0, reg u64 g0, reg u64 msf
+) -> reg u64, reg u64, reg u64, reg u64, reg u64, reg u64 {
+  reg u64 f g u v q r i mask1 mask2 m t;
+  reg bool cont;
+
+  f = f0; g = g0;
+  u = 8; v = 0; q = 0; r = 8;
+  i = 59;
+  while {
+    mask1 = zeta; mask1 = mask1 >>s 63;
+    mask2 = g; mask2 &= 1; mask2 = -mask2;
+
+    t = f; t ^= mask1; t -= mask1; t &= mask2; g += t;
+    t = u; t ^= mask1; t -= mask1; t &= mask2; q += t;
+    t = v; t ^= mask1; t -= mask1; t &= mask2; r += t;
+
+    m = mask1; m &= mask2;
+    zeta ^= m; zeta -= 1;
+
+    t = g; t &= m; f += t;
+    t = q; t &= m; u += t;
+    t = r; t &= m; v += t;
+
+    g >>= 1; u <<= 1; v <<= 1;
+    i -= 1;
+    cont = i > 0;
+  } (cont) {
+    msf = #update_msf(cont, msf);
+  }
+  msf = #update_msf(!cont, msf);
+  return zeta, u, v, q, r, msf;
+}
+
+inline fn sg62_update_de_one(
+  stack u64[5] d, stack u64[5] e, reg u64 u, reg u64 v,
+  inline int M0, inline int M1, inline int M2, inline int M3, inline int M4, inline int INV62
+) -> stack u64[5] {
+  stack u64[5] nd;
+  reg u64 sd_m se_m md_init md d_delta tmp c_hi c_lo m62 mod_l;
+
+  sd_m = d[4]; sd_m = sd_m >>s 63;
+  se_m = e[4]; se_m = se_m >>s 63;
+  md_init = u; md_init &= sd_m;
+  tmp = v; tmp &= se_m; md_init += tmp;
+
+  d_delta = d[0]; d_delta *= u;
+  tmp = e[0]; tmp *= v; d_delta += tmp;
+  tmp = INV62; d_delta *= tmp;
+  d_delta += md_init;
+  m62 = SG_M62; d_delta &= m62;
+  md = md_init; md -= d_delta;
+
+  c_hi = 0; c_lo = 0;
+  tmp = d[0]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = e[0]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  mod_l = M0; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, md, mod_l);
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = d[1]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = e[1]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  mod_l = M1; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, md, mod_l);
+  tmp = c_lo; tmp &= m62; nd[0] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = d[2]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = e[2]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  mod_l = M2; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, md, mod_l);
+  tmp = c_lo; tmp &= m62; nd[1] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = d[3]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = e[3]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  mod_l = M3; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, md, mod_l);
+  tmp = c_lo; tmp &= m62; nd[2] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = d[4]; c_hi, c_lo = sg_madd_ss(c_hi, c_lo, u, tmp);
+  tmp = e[4]; c_hi, c_lo = sg_madd_ss(c_hi, c_lo, v, tmp);
+  mod_l = M4; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, md, mod_l);
+  tmp = c_lo; tmp &= m62; nd[3] = tmp;
+  _, c_lo = sg_asr62(c_hi, c_lo); nd[4] = c_lo;
+  return nd;
+}
+
+inline fn sg62_update_fg_one(
+  stack u64[5] f, stack u64[5] g, reg u64 u, reg u64 v
+) -> stack u64[5] {
+  stack u64[5] nf;
+  reg u64 c_hi c_lo m62 tmp;
+
+  m62 = SG_M62;
+  c_hi = 0; c_lo = 0;
+  tmp = f[0]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = g[0]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = f[1]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = g[1]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  tmp = c_lo; tmp &= m62; nf[0] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = f[2]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = g[2]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  tmp = c_lo; tmp &= m62; nf[1] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = f[3]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, u, tmp);
+  tmp = g[3]; c_hi, c_lo = sg_madd_sn(c_hi, c_lo, v, tmp);
+  tmp = c_lo; tmp &= m62; nf[2] = tmp;
+  c_hi, c_lo = sg_asr62(c_hi, c_lo);
+
+  tmp = f[4]; c_hi, c_lo = sg_madd_ss(c_hi, c_lo, u, tmp);
+  tmp = g[4]; c_hi, c_lo = sg_madd_ss(c_hi, c_lo, v, tmp);
+  tmp = c_lo; tmp &= m62; nf[3] = tmp;
+  _, c_lo = sg_asr62(c_hi, c_lo); nf[4] = c_lo;
+  return nf;
+}
+
+inline fn sg59_inv_generic(
+  reg u64[4] x,
+  reg u64 msf,
+  inline int M0, inline int M1, inline int M2, inline int M3, inline int M4, inline int INV62
+) -> reg u64[4], reg u64 {
+  stack u64[5] d e f g nd ne nf ng;
+  stack u64 s_zeta s_iter s_q s_r;
+  reg u64[4] out;
+  reg u64 zeta u v q r iter;
+  reg u64 m62 t0 t1 t2 t3 t4 c mask nmask;
+  reg u64 l0 l1 l2 l3 l4 negv;
+  reg bool cont;
+  inline int j;
+
+  m62 = SG_M62;
+  t0 = x[0]; t0 &= m62; g[0] = t0;
+  t0 = x[0]; t0 >>= 62; t1 = x[1]; t1 <<= 2; t0 |= t1; t0 &= m62; g[1] = t0;
+  t0 = x[1]; t0 >>= 60; t1 = x[2]; t1 <<= 4; t0 |= t1; t0 &= m62; g[2] = t0;
+  t0 = x[2]; t0 >>= 58; t1 = x[3]; t1 <<= 6; t0 |= t1; t0 &= m62; g[3] = t0;
+  t0 = x[3]; t0 >>= 56; g[4] = t0;
+
+  f[0] = M0; f[1] = M1; f[2] = M2; f[3] = M3; f[4] = M4;
+  d[0] = 0; d[1] = 0; d[2] = 0; d[3] = 0; d[4] = 0;
+  e[0] = 1; e[1] = 0; e[2] = 0; e[3] = 0; e[4] = 0;
+
+  zeta = -1; s_zeta = zeta;
+  iter = 10; s_iter = iter;
+
+  while {
+    zeta = s_zeta;
+    t0 = f[0]; t1 = g[0];
+    zeta, u, v, q, r, msf = sg59_divsteps(zeta, t0, t1, msf);
+    s_zeta = zeta; s_q = q; s_r = r;
+
+    nd = sg62_update_de_one(d, e, u, v, M0, M1, M2, M3, M4, INV62);
+    nf = sg62_update_fg_one(f, g, u, v);
+
+    q = s_q; r = s_r;
+    ne = sg62_update_de_one(d, e, q, r, M0, M1, M2, M3, M4, INV62);
+    ng = sg62_update_fg_one(f, g, q, r);
+
+    for j = 0 to 5 {
+      t0 = nd[j]; d[j] = t0;
+      t0 = ne[j]; e[j] = t0;
+      t0 = nf[j]; f[j] = t0;
+      t0 = ng[j]; g[j] = t0;
+    }
+
+    iter = s_iter;
+    iter = #protect(iter, msf);
+    iter -= 1;
+    s_iter = iter;
+    cont = iter > 0;
+  } (cont) {
+    msf = #update_msf(cont, msf);
+  }
+  msf = #update_msf(!cont, msf);
+
+  l0 = d[0]; l1 = d[1]; l2 = d[2]; l3 = d[3]; l4 = d[4];
+  m62 = SG_M62;
+
+  mask = l4; mask = mask >>s 63;
+  t0 = M0; t0 &= mask; c = l0; c += t0; l0 = c; l0 &= m62; c >>= 62;
+  t1 = M1; t1 &= mask; c += l1; c += t1; l1 = c; l1 &= m62; c >>= 62;
+  t2 = M2; t2 &= mask; c += l2; c += t2; l2 = c; l2 &= m62; c >>= 62;
+  t3 = M3; t3 &= mask; c += l3; c += t3; l3 = c; l3 &= m62; c >>= 62;
+  t4 = M4; t4 &= mask; l4 += c; l4 += t4;
+
+  mask = f[4]; mask = mask >>s 63;
+  nmask = mask; nmask = !nmask;
+  c = 0; c -= l0; negv = c; negv &= m62; c = c >>s 63; l0 &= nmask; negv &= mask; l0 |= negv;
+  c -= l1;        negv = c; negv &= m62; c = c >>s 63; l1 &= nmask; negv &= mask; l1 |= negv;
+  c -= l2;        negv = c; negv &= m62; c = c >>s 63; l2 &= nmask; negv &= mask; l2 |= negv;
+  c -= l3;        negv = c; negv &= m62; c = c >>s 63; l3 &= nmask; negv &= mask; l3 |= negv;
+  negv = c; negv -= l4;                                l4 &= nmask; negv &= mask; l4 |= negv;
+
+  mask = l4; mask = mask >>s 63;
+  t0 = M0; t0 &= mask; c = l0; c += t0; l0 = c; l0 &= m62; c >>= 62;
+  t1 = M1; t1 &= mask; c += l1; c += t1; l1 = c; l1 &= m62; c >>= 62;
+  t2 = M2; t2 &= mask; c += l2; c += t2; l2 = c; l2 &= m62; c >>= 62;
+  t3 = M3; t3 &= mask; c += l3; c += t3; l3 = c; l3 &= m62; c >>= 62;
+  t4 = M4; t4 &= mask; l4 += c; l4 += t4;
+
+  t0 = l1; t0 <<= 62; t0 |= l0;
+  t1 = l1; t1 >>= 2;  t4 = l2; t4 <<= 60; t1 |= t4;
+  t2 = l2; t2 >>= 4;  t4 = l3; t4 <<= 58; t2 |= t4;
+  t3 = l3; t3 >>= 6;  t4 = l4; t4 <<= 56; t3 |= t4;
+
+  out[0] = t0; out[1] = t1; out[2] = t2; out[3] = t3;
+  return out, msf;
+}
+
+#[sct = "{ ptr: public, val: secret } * { ptr: public, val: secret } * msf -> { ptr: public, val: secret } * msf"]
+fn fp_inv_ct_fn(reg ptr u64[4] out_p, reg ptr u64[4] in_p, reg u64 msf) -> reg ptr u64[4], reg u64 {
+  reg u64[4] x;
+  inline int j;
+  for j = 0 to 4 { x[j] = in_p[j]; }
+  x = fp_canon(x);
+  x, msf = sg59_inv_generic(x, msf, K1_PM0, K1_PM123, K1_PM123, K1_PM123, K1_PM4, K1_PINV62);
+  for j = 0 to 4 { out_p[j] = x[j]; }
+  return out_p, msf;
+}
+
+#[sct = "{ ptr: public, val: secret } * { ptr: public, val: secret } * msf -> { ptr: public, val: secret } * msf"]
+fn fn_inv_ct_fn(reg ptr u64[4] out_p, reg ptr u64[4] in_p, reg u64 msf) -> reg ptr u64[4], reg u64 {
+  reg u64[4] x;
+  inline int j;
+  for j = 0 to 4 { x[j] = in_p[j]; }
+  x = fn_canon(x);
+  x, msf = sg59_inv_generic(x, msf, K1_NM0, K1_NM1, K1_NM2, K1_NM3, K1_NM4, K1_NINV62);
+  for j = 0 to 4 { out_p[j] = x[j]; }
+  return out_p, msf;
+}
+
+// ============================================================================
+// Constant-Time Signed-Binary 264-bit Recoding & Comb Multiplication Core
+// ============================================================================
+
+inline fn ct_extract_digit_shifted(reg u64 v) -> reg u64, reg u64 {
+  reg u64 b5 t c5 neg_flag neg_mask idx;
+
+  b5 = v; b5 &= 1;
+  t = v; t >>= 3;  t &= 2;  b5 |= t;
+  t = v; t >>= 6;  t &= 4;  b5 |= t;
+  t = v; t >>= 9;  t &= 8;  b5 |= t;
+  t = v; t >>= 12; t &= 16; b5 |= t;
+
+  c5 = v; c5 >>= 20; c5 &= 1;
+  neg_flag = 1;
+  neg_flag -= c5; // 1 if c5==0 (negate), 0 if c5==1
+  neg_mask = neg_flag;
+  neg_mask = -neg_mask;
+
+  idx = b5;
+  idx ^= neg_mask;
+  idx &= 31;
+  return idx, neg_flag;
+}
+
+#[sct = "{ ptr: public, val: secret } * { ptr: public, val: secret } * public * public * public * msf -> { ptr: public, val: secret } * msf"]
+fn ct_comb_phase_fn(
+  reg ptr u64[12] acc,
+  reg ptr u64[11] w_p,
+  reg u64 comb_tbl,
+  reg u64 sh,
+  reg u64 start_blk,
+  reg u64 msf
+) -> reg ptr u64[12], reg u64 {
+  stack u64[8] q_buf;
+  stack u64 s_tbl s_sh s_blk;
+  reg ptr u64[8] pq;
+  reg u64 blk v idx neg_flag row_ptr sh64;
+  reg u8 sh8;
+  reg bool cont;
+
+  s_tbl = comb_tbl;
+  s_sh  = sh;
+  blk   = start_blk;
+  s_blk = blk;
+
+  while {
+    blk = s_blk;
+    blk = #protect(blk, msf);
+    v = w_p[blk];
+    sh64 = s_sh;
+    sh64 = #protect(sh64, msf);
+    sh8 = (8u)sh64;
+    v >>= (sh8 & 63);
+    idx, neg_flag = ct_extract_digit_shifted(v);
+
+    row_ptr = blk;
+    row_ptr <<= 11;
+    row_ptr += s_tbl;
+    row_ptr = #protect(row_ptr, msf);
+
+    pq = q_buf;
+    pq = comb_select_row32(pq, row_ptr, idx, neg_flag);
+    acc = rcb_add_mixed(acc, pq);
+    q_buf = pq;
+
+    blk = s_blk;
+    blk = #protect(blk, msf);
+    blk += 1;
+    s_blk = blk;
+    cont = blk < 11;
+  } (cont) {
+    msf = #update_msf(cont, msf);
+  }
+  msf = #update_msf(!cont, msf);
+  return acc, msf;
+}
+
+inline fn ct_comb_mul_hom(
+  reg ptr u64[12] acc,
+  reg u64[4] k_canon,
+  reg u64 comb_tbl,
+  reg u64 msf
+) -> reg ptr u64[12], reg u64 {
+  stack u64[11] w;
+  stack u64[8] q_buf;
+  stack u64 s_tbl;
+  reg ptr u64[11] pw;
+  reg ptr u64[8] pq;
+  reg u64 even_mask m0 m1 m2 m3 m4 n0 n1 n2 n3 zero;
+  reg u64 b0 b1 b2 b3 b4 t u idx neg_flag row_ptr sh start_blk;
+  reg bool cf;
+  inline int j;
+
+  s_tbl = comb_tbl;
+
+  // M = k_canon + (even ? n : 0) is ALWAYS odd in [1, 2n - 2] < 2^257.
+  even_mask = k_canon[0];
+  even_mask &= 1;
+  even_mask -= 1; // all-1s if k_canon is even, 0 if odd
+
+  n0 = K1_N0; n0 &= even_mask;
+  n1 = K1_N1; n1 &= even_mask;
+  n2 = K1_N2; n2 &= even_mask;
+  n3 = K1_N3; n3 &= even_mask;
+
+  _, cf, _, _, _, zero = #set0();
+  m0 = k_canon[0]; cf, m0 = #ADCX(m0, n0, cf);
+  m1 = k_canon[1]; cf, m1 = #ADCX(m1, n1, cf);
+  m2 = k_canon[2]; cf, m2 = #ADCX(m2, n2, cf);
+  m3 = k_canon[3]; cf, m3 = #ADCX(m3, n3, cf);
+  m4 = 0;          _,  m4 = #ADCX(m4, zero, cf);
+
+  // 264-bit B_val = 2^263 + (M >> 1)
+  b0 = m0; b0 >>= 1; t = m1; t <<= 63; b0 |= t;
+  b1 = m1; b1 >>= 1; t = m2; t <<= 63; b1 |= t;
+  b2 = m2; b2 >>= 1; t = m3; t <<= 63; b2 |= t;
+  b3 = m3; b3 >>= 1; t = m4; t <<= 63; b3 |= t;
+  b4 = 0x80;
+
+  // Split 264-bit B_val into eleven 24-bit block words w[0..10]
+  t = b0; t &= 0xffffff; w[0] = t;
+  t = b0; t >>= 24; t &= 0xffffff; w[1] = t;
+  t = b0; t >>= 48; u = b1; u <<= 16; t |= u; t &= 0xffffff; w[2] = t;
+  t = b1; t >>= 8;  t &= 0xffffff; w[3] = t;
+  t = b1; t >>= 32; t &= 0xffffff; w[4] = t;
+  t = b1; t >>= 56; u = b2; u <<= 8;  t |= u; t &= 0xffffff; w[5] = t;
+  t = b2; t >>= 16; t &= 0xffffff; w[6] = t;
+  t = b2; t >>= 40; t &= 0xffffff; w[7] = t;
+  t = b3; t &= 0xffffff; w[8] = t;
+  t = b3; t >>= 24; t &= 0xffffff; w[9] = t;
+  t = b3; t >>= 48; u = b4; u <<= 16; t |= u; t &= 0xffffff; w[10] = t;
+
+  // Phase 3, block 0: initialize accumulator directly from non-zero table point
+  t = w[0]; t >>= 3;
+  idx, neg_flag = ct_extract_digit_shifted(t);
+  row_ptr = s_tbl;
+  row_ptr = #protect(row_ptr, msf);
+  pq = q_buf;
+  pq = comb_select_row32(pq, row_ptr, idx, neg_flag);
+  for j = 0 to 4 {
+    t = pq[j];     acc[j] = t;
+    t = pq[4 + j]; acc[4 + j] = t;
+  }
+  acc[8] = 1; acc[9] = 0; acc[10] = 0; acc[11] = 0;
+
+  // Phase 3, blocks 1..10
+  pw = w; row_ptr = s_tbl; row_ptr = #protect(row_ptr, msf);
+  sh = 3; start_blk = 1;
+  acc, msf = ct_comb_phase_fn(acc, pw, row_ptr, sh, start_blk, msf);
+
+  // Phase 2, blocks 0..10
+  acc = rcb_dbl(acc);
+  pw = w; row_ptr = s_tbl; row_ptr = #protect(row_ptr, msf);
+  sh = 2; start_blk = 0;
+  acc, msf = ct_comb_phase_fn(acc, pw, row_ptr, sh, start_blk, msf);
+
+  // Phase 1, blocks 0..10
+  acc = rcb_dbl(acc);
+  pw = w; row_ptr = s_tbl; row_ptr = #protect(row_ptr, msf);
+  sh = 1; start_blk = 0;
+  acc, msf = ct_comb_phase_fn(acc, pw, row_ptr, sh, start_blk, msf);
+
+  // Phase 0, blocks 0..10
+  acc = rcb_dbl(acc);
+  pw = w; row_ptr = s_tbl; row_ptr = #protect(row_ptr, msf);
+  sh = 0; start_blk = 0;
+  acc, msf = ct_comb_phase_fn(acc, pw, row_ptr, sh, start_blk, msf);
+
+  return acc, msf;
+}
+
+// ============================================================================
+// Exported Constant-Time Signing Entrypoints (x86-64 ADX/BMI2)
+// ============================================================================
+
+#[ct = "public * public * public -> secret", sct = "transient * transient * transient -> secret"]
+export fn sfj_k1_scalar_mul_base_ct_x86(
+  reg u64 out_xy_p,
+  reg u64 k_p,
+  reg u64 comb_tbl
+) -> reg u64 {
+  stack u64[12] acc_buf;
+  stack u64[4] s_z s_zinv s_ax s_ay;
+  stack u64 s_outp s_fin s_fmask;
+  reg ptr u64[12] pacc;
+  reg ptr u64[4] pz pzinv;
+  reg u64[4] k_c ax ay z_c;
+  reg u64 msf z_or is_fin fin_mask t;
+  inline int j;
+
+  msf = #init_msf();
+  out_xy_p = #protect(out_xy_p, msf);
+  k_p      = #protect(k_p, msf);
+  comb_tbl = #protect(comb_tbl, msf);
+  s_outp = out_xy_p;
+
+  for j = 0 to 4 { k_c[j] = [k_p + 8*j]; }
+  k_c = fn_canon(k_c);
+
+  pacc = acc_buf;
+  pacc, msf = ct_comb_mul_hom(pacc, k_c, comb_tbl, msf);
+
+  for j = 0 to 4 { z_c[j] = pacc[8 + j]; }
+  z_c = fp_canon(z_c);
+  z_or = z_c[0]; z_or |= z_c[1]; z_or |= z_c[2]; z_or |= z_c[3];
+  t = z_or; t = -t; z_or |= t;
+  is_fin = z_or; is_fin >>= 63; // 1 if Z != 0, else 0
+  fin_mask = is_fin; fin_mask = -fin_mask;
+  s_fin = is_fin;
+  s_fmask = fin_mask;
+
+  for j = 0 to 4 { s_z[j] = z_c[j]; }
+  pz = s_z;
+  pzinv = s_zinv;
+  pzinv, msf = fp_inv_ct_fn(pzinv, pz, msf);
+  s_zinv = pzinv;
+
+  for j = 0 to 4 { ax[j] = pacc[j]; }
+  ax = fp_mul_s(ax, s_zinv);
+  ax = fp_canon(ax);
+  for j = 0 to 4 { s_ax[j] = ax[j]; }
+
+  for j = 0 to 4 { ay[j] = pacc[4 + j]; }
+  ay = fp_mul_s(ay, s_zinv);
+  ay = fp_canon(ay);
+  for j = 0 to 4 { s_ay[j] = ay[j]; }
+
+  out_xy_p = s_outp;
+  out_xy_p = #protect(out_xy_p, msf);
+  fin_mask = s_fmask;
+  for j = 0 to 4 {
+    t = s_ax[j]; t &= fin_mask; [out_xy_p + 8*j]      = t;
+    t = s_ay[j]; t &= fin_mask; [out_xy_p + 32 + 8*j] = t;
+  }
+
+  is_fin = s_fin;
+  return is_fin;
+}
+
+#[ct = "public * public * public * public * public -> secret", sct = "transient * transient * transient * transient * transient -> secret"]
+export fn sfj_k1_sign_core_ct_x86(
+  reg u64 out_rs_p,
+  reg u64 d_p,
+  reg u64 k_p,
+  reg u64 z_p,
+  reg u64 comb_tbl
+) -> reg u64 {
+  stack u64[12] acc_buf;
+  stack u64[4] s_d s_k s_z s_zfp s_zinv s_kinv s_r s_s;
+  stack u64 s_outp s_kp s_zp s_tbl;
+  reg ptr u64[12] pacc;
+  reg ptr u64[4] p_in p_out;
+  reg u64[4] d_c k_c z_c rx rd s_sc;
+  reg u64 msf z_or k_or r_or s_or ok_mask status t;
+  inline int j;
+
+  msf = #init_msf();
+  out_rs_p = #protect(out_rs_p, msf);
+  d_p      = #protect(d_p, msf);
+  k_p      = #protect(k_p, msf);
+  z_p      = #protect(z_p, msf);
+  comb_tbl = #protect(comb_tbl, msf);
+  s_outp = out_rs_p;
+  s_kp   = k_p;
+  s_zp   = z_p;
+  s_tbl  = comb_tbl;
+
+  for j = 0 to 4 { d_c[j] = [d_p + 8*j]; }
+  d_c = fn_canon(d_c);
+  for j = 0 to 4 { s_d[j] = d_c[j]; }
+
+  z_p = s_zp;
+  z_p = #protect(z_p, msf);
+  for j = 0 to 4 { z_c[j] = [z_p + 8*j]; }
+  z_c = fn_canon(z_c);
+  for j = 0 to 4 { s_z[j] = z_c[j]; }
+
+  k_p = s_kp;
+  k_p = #protect(k_p, msf);
+  for j = 0 to 4 { k_c[j] = [k_p + 8*j]; }
+  k_c = fn_canon(k_c);
+  for j = 0 to 4 { s_k[j] = k_c[j]; }
+
+  comb_tbl = s_tbl;
+  comb_tbl = #protect(comb_tbl, msf);
+  pacc = acc_buf;
+  pacc, msf = ct_comb_mul_hom(pacc, k_c, comb_tbl, msf);
+
+  // Normalize R.x = X * Z^-1 mod p, then r = R.x mod n
+  for j = 0 to 4 { rx[j] = pacc[8 + j]; }
+  rx = fp_canon(rx);
+  for j = 0 to 4 { s_zfp[j] = rx[j]; }
+
+  p_in = s_zfp;
+  p_out = s_zinv;
+  p_out, msf = fp_inv_ct_fn(p_out, p_in, msf);
+  s_zinv = p_out;
+
+  for j = 0 to 4 { rx[j] = pacc[j]; }
+  rx = fp_mul_s(rx, s_zinv);
+  rx = fp_canon(rx);
+  rx = fn_canon(rx);
+  for j = 0 to 4 { s_r[j] = rx[j]; }
+
+  // k_inv = k^-1 mod n
+  p_in = s_k;
+  p_out = s_kinv;
+  p_out, msf = fn_inv_ct_fn(p_out, p_in, msf);
+  s_kinv = p_out;
+
+  // s = k_inv * (z + r * d) mod n
+  for j = 0 to 4 { rd[j] = s_r[j]; }
+  rd = fn_mul_s(rd, s_d);
+  for j = 0 to 4 { z_c[j] = s_z[j]; }
+  rd = fn_add_inner(z_c, rd);
+  s_sc = fn_mul_s(rd, s_kinv);
+  for j = 0 to 4 { s_s[j] = s_sc[j]; }
+
+  // Branchless non-zero check on Z, k, r, s -> ok_mask in {0, -1}
+  z_or = s_zfp[0]; z_or |= s_zfp[1]; z_or |= s_zfp[2]; z_or |= s_zfp[3];
+  t = z_or; t = -t; z_or |= t; z_or = z_or >>s 63;
+
+  k_or = s_k[0]; k_or |= s_k[1]; k_or |= s_k[2]; k_or |= s_k[3];
+  t = k_or; t = -t; k_or |= t; k_or = k_or >>s 63;
+
+  r_or = s_r[0]; r_or |= s_r[1]; r_or |= s_r[2]; r_or |= s_r[3];
+  t = r_or; t = -t; r_or |= t; r_or = r_or >>s 63;
+
+  s_or = s_s[0]; s_or |= s_s[1]; s_or |= s_s[2]; s_or |= s_s[3];
+  t = s_or; t = -t; s_or |= t; s_or = s_or >>s 63;
+
+  ok_mask = z_or; ok_mask &= k_or; ok_mask &= r_or; ok_mask &= s_or;
+
+  out_rs_p = s_outp;
+  out_rs_p = #protect(out_rs_p, msf);
+  for j = 0 to 4 {
+    t = s_r[j]; t &= ok_mask; [out_rs_p + 8*j]      = t;
+    t = s_s[j]; t &= ok_mask; [out_rs_p + 32 + 8*j] = t;
+  }
+
+  // status = ok ? SFJ_OK (0) : SFJ_RETRY (2)
+  t = ok_mask;
+  t &= 2;
+  status = 2;
+  status -= t;
+
+  return status;
+}

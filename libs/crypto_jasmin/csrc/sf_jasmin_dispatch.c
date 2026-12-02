@@ -1,0 +1,179 @@
+/*
+ * Silverfire Jasmin Runtime CPU Capability Dispatch & PSTATE.DIT Guard
+ *
+ * IMPORTANT: Compile this translation unit WITHOUT target extensions
+ * (-mno-adx -mno-bmi2 on x86-64; baseline -march=armv8-a on aarch64)
+ * and WITHOUT dispatch-crossing LTO (-fno-lto).
+ */
+
+#include "sf_jasmin_abi.h"
+
+#if defined(__linux__) && defined(__aarch64__)
+#include <sys/auxv.h>
+#ifndef HWCAP_DIT
+#define HWCAP_DIT (1UL << 24)
+#endif
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
+
+static int g_sfj_adx_bmi2_state = -1;
+
+static void sfj_cpuid_query(uint32_t leaf,
+                            uint32_t subleaf,
+                            uint32_t *eax,
+                            uint32_t *ebx,
+                            uint32_t *ecx,
+                            uint32_t *edx)
+{
+    uint32_t a = 0U, b = 0U, c = 0U, d = 0U;
+    __asm__ __volatile__(
+        "cpuid"
+        : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
+        : "a"(leaf), "c"(subleaf));
+    *eax = a;
+    *ebx = b;
+    *ecx = c;
+    *edx = d;
+}
+
+SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
+{
+    int cached = __atomic_load_n(&g_sfj_adx_bmi2_state, __ATOMIC_ACQUIRE);
+    if (cached >= 0) {
+        return cached;
+    }
+
+    uint32_t max_leaf = 0U, b0 = 0U, c0 = 0U, d0 = 0U;
+    sfj_cpuid_query(0U, 0U, &max_leaf, &b0, &c0, &d0);
+
+    int ok = 0;
+    if (max_leaf >= 7U) {
+        uint32_t a7 = 0U, b7 = 0U, c7 = 0U, d7 = 0U;
+        sfj_cpuid_query(7U, 0U, &a7, &b7, &c7, &d7);
+        /* Leaf 7 subleaf 0 EBX: bit 8 = BMI2, bit 19 = ADX. */
+        const uint32_t want = (1U << 8) | (1U << 19);
+        ok = ((b7 & want) == want) ? 1 : 0;
+    }
+
+    __atomic_store_n(&g_sfj_adx_bmi2_state, ok, __ATOMIC_RELEASE);
+    return ok;
+}
+
+SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+{
+    return 0;
+}
+
+SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
+{
+    return 0ULL;
+}
+
+SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
+{
+    (void)saved_dit;
+}
+
+SFJ_HIDDEN int sfj_dit_posture(void)
+{
+    /* Never claim "enforced" on x86-64 without platform DOITM attestation. */
+    return SFJ_DIT_ASSUMED;
+}
+
+#elif defined(__aarch64__)
+
+static int g_sfj_arm_dit_state = -1;
+
+SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
+{
+    return 0;
+}
+
+SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+{
+    int cached = __atomic_load_n(&g_sfj_arm_dit_state, __ATOMIC_ACQUIRE);
+    if (cached >= 0) {
+        return cached;
+    }
+
+    int ok = 0;
+#if defined(__linux__)
+    unsigned long hwcap = getauxval(AT_HWCAP);
+    ok = ((hwcap & HWCAP_DIT) != 0UL) ? 1 : 0;
+#endif
+    __atomic_store_n(&g_sfj_arm_dit_state, ok, __ATOMIC_RELEASE);
+    return ok;
+}
+
+/*
+ * Enable PSTATE.DIT (bit 24 of system register DIT = s3_3_c4_c2_5) when
+ * HWCAP_DIT is supported. Returns previous DIT register value ORed with bit 0
+ * so sfj_arm_dit_leave restores the exact prior state.
+ */
+SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
+{
+    if (!sfj_cpu_has_arm_dit()) {
+        return 0ULL;
+    }
+    uint64_t prev = 0ULL;
+    const uint64_t enable_dit = (1ULL << 24);
+    __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(prev) :: "memory");
+    __asm__ __volatile__("msr s3_3_c4_c2_5, %0" :: "r"(enable_dit) : "memory");
+    return (prev & ~1ULL) | 1ULL;
+}
+
+SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
+{
+    if ((saved_dit & 1ULL) == 0ULL) {
+        return;
+    }
+    uint64_t restore = saved_dit & ~1ULL;
+    __asm__ __volatile__("msr s3_3_c4_c2_5, %0" :: "r"(restore) : "memory");
+}
+
+SFJ_HIDDEN int sfj_dit_posture(void)
+{
+    return sfj_cpu_has_arm_dit() ? SFJ_DIT_ENFORCED : SFJ_DIT_UNAVAILABLE;
+}
+
+#else
+
+SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
+{
+    return 0;
+}
+
+SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+{
+    return 0;
+}
+
+SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
+{
+    return 0ULL;
+}
+
+SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
+{
+    (void)saved_dit;
+}
+
+SFJ_HIDDEN int sfj_dit_posture(void)
+{
+    return SFJ_DIT_UNAVAILABLE;
+}
+
+#endif
+
+SFJ_HIDDEN const char *sfj_dit_posture_name(int posture)
+{
+    switch (posture) {
+    case SFJ_DIT_ENFORCED:
+        return "enforced";
+    case SFJ_DIT_ASSUMED:
+        return "assumed";
+    default:
+        return "unavailable";
+    }
+}

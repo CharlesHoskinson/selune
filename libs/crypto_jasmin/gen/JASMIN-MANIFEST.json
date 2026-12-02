@@ -1,0 +1,183 @@
+{
+  "schema": "silverfire.jasmin.manifest.v1",
+  "round": "R3",
+  "scope": "secp256k1 Fp/Fn/SafeGCD (x86-64 ADX/BMI2 Jasmin + ARMv8-A hybrid C11 + stock ARMv8-A Jasmin leaves)",
+  "generated_utc": "2026-12-02T07:07:00Z",
+  "jasmin_version": "2026.09.0",
+  "toolchain": {
+    "muninn_aarch64": {
+      "os": "Omarchy Arch Linux ARM (aarch64)",
+      "cpu": "Cortex-X925 / Cortex-A725 (20 cores, HWCAP_DIT present)",
+      "clang": "clang version 23.1.3",
+      "gcc": "gcc (GCC) 16.1.1 20260430",
+      "binaries": {
+        "jasminc": {
+          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "sha256": "b4ad46491ef006e5916fb2d40070f4c189fa38cc9fcc6e0ab8d41bc78a923b96"
+        },
+        "jasmin-ct": {
+          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "sha256": "19f0358db3a36437b3c6ad0e9b5d2e1b9165b0594b0f5aa115bfdf7641a5905d"
+        },
+        "jasmin-checksafety": {
+          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "sha256": "626435f2ccc52f868d1271eb91b9fdcc33bd1968a2b6eadca7103cdadb3c737d"
+        },
+        "cbmc": {
+          "version": "6.11.0",
+          "path": "/home/hoskinson/.local/bin/cbmc",
+          "sha256": "497c8a37237b90efd05f09f8729159de11280a28bba1c3486677fe875de7f00f"
+        },
+        "bitwuzla": {
+          "path": "/home/hoskinson/.local/bin/bitwuzla",
+          "sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef"
+        }
+      }
+    },
+    "huginn_x86_64": {
+      "os": "Omarchy Arch Linux (x86_64)",
+      "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus (24 cores, ADX + BMI2 present)",
+      "clang": "clang version 23.1.3",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "binaries": {
+        "jasminc": {
+          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4"
+        },
+        "jasmin-ct": {
+          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "sha256": "46bfa92b185db53e4fa62dcc6bd42546b23e87c1c3daf61e6d4afd9455edec3d"
+        },
+        "jasmin-checksafety": {
+          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "sha256": "3db6c6edbc5191f3ef99802f53bff38d6fb1252dae9d72ce242c9c0e4eb09fe9"
+        }
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "id": "secp256k1_fp_x86_64",
+      "target_arch": "x86-64",
+      "source": "jazz/x86_64/secp256k1_fp.jazz",
+      "source_sha256": "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777",
+      "generated_asm": "gen/x86_64/secp256k1_fp.s",
+      "generated_sha256_muninn": "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f",
+      "generated_sha256_huginn": "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_fp.s jazz/x86_64/secp256k1_fp.jazz",
+      "exports": [
+        "sfj_k1_fp_mul",
+        "sfj_k1_fp_sqr",
+        "sfj_k1_fp_add",
+        "sfj_k1_fp_sub",
+        "sfj_k1_fp_neg",
+        "sfj_k1_fp_cselect",
+        "sfj_k1_fp_inv_ct",
+        "sfj_k1_fp_sqrt_pub"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (8/8 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (8/8 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (8/8 slices, mem_rp/ap/bp in [0; 32], muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 599,
+          "adcx": 956,
+          "adox": 445,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "secp256k1_fn_x86_64",
+      "target_arch": "x86-64",
+      "source": "jazz/x86_64/secp256k1_fn.jazz",
+      "source_sha256": "ea5f0b2b5efe3022a653e8561828b3bc42f2dfaacf26417816d982a381fb0acb",
+      "generated_asm": "gen/x86_64/secp256k1_fn.s",
+      "generated_sha256_muninn": "30851ca77dde017cd34d6a8301b4eb3230c3e615c86200c2407684a901592923",
+      "generated_sha256_huginn": "30851ca77dde017cd34d6a8301b4eb3230c3e615c86200c2407684a901592923",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_fn.s jazz/x86_64/secp256k1_fn.jazz",
+      "exports": [
+        "sfj_k1_fn_mul",
+        "sfj_k1_fn_add",
+        "sfj_k1_fn_sub",
+        "sfj_k1_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (4/4 slices, mem_rp/ap/bp in [0; 32], muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 80,
+          "adcx": 86,
+          "adox": 31,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "sfj_arm_leaves_armv8a",
+      "target_arch": "armv8a",
+      "source": "jazz/aarch64/sfj_arm_leaves.jazz",
+      "source_sha256": "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99",
+      "generated_asm": "gen/aarch64/sfj_arm_leaves.s",
+      "generated_sha256_muninn": "a23445d3891c0cdc7b6db93a8f5c0e26e8904b1fe872aef45848dbcda64dc625",
+      "generated_sha256_huginn": "a23445d3891c0cdc7b6db93a8f5c0e26e8904b1fe872aef45848dbcda64dc625",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/sfj_arm_leaves.s jazz/aarch64/sfj_arm_leaves.jazz",
+      "exports": [
+        "sfj_arm_add256_ct",
+        "sfj_arm_cselect256_ct",
+        "sfj_arm_table_select_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (3/3 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true
+      }
+    }
+  ],
+  "c11_sources": {
+    "Makefile": "ce43d789d635cb5bcc0751b047995a312470c3dac580d8c31168514b38f1df34",
+    "csrc/sf_jasmin_abi.h": "cadbff0ebac477525ec14045a7cb483763c38faf854c106e8c151f90b0c89995",
+    "csrc/sf_jasmin_dispatch.c": "3daa8b3cdab19595f83bfe65263725595644213627e15c25530f93bb88b2b226",
+    "csrc/aarch64/secp256k1_field.h": "9e8dd75b9894e13de9545bbb64fdbbbb6840d742ea5d8547928825b99b34d272",
+    "csrc/aarch64/secp256k1_field_ct.c": "c80930f5ebd307d63cc5644fc8027de81d66e4dec3fb0501c775a115fa3f833d",
+    "csrc/aarch64/secp256k1_field_pub.c": "9e19ae79dd494b381d60d97b18a6cd230e1304c622a009ad15b65789adb60940",
+    "csrc/test_secp256k1_field.c": "55e0a3738a9b038d62b14e936a936a6545ead576226f53d3050bf30a4480b356",
+    "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4"
+  },
+  "assurance_gates": {
+    "arm64_c11_three_lane_ct_asm": {
+      "target": "csrc/aarch64/secp256k1_field_ct.c",
+      "flags": "-std=c11 -O2 -Wall -Wextra -Werror -fno-lto -mgeneral-regs-only",
+      "gcc_asm": "PASS (0 forbidden branches/divisions, mul+umulh verified)",
+      "clang_asm": "PASS (0 forbidden branches/divisions, mul+umulh verified)",
+      "clang_llvm_ir": "PASS (0 br i1/switch/udiv/sdiv/urem/srem)"
+    },
+    "arm64_cbmc_bitwuzla": {
+      "harness": "csrc/cbmc_harness_k1_field.c",
+      "cmd": "cbmc -Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_field.c",
+      "properties_passed": 2540,
+      "properties_failed": 0,
+      "elapsed_ms": 4631,
+      "verdict": "PASS"
+    },
+    "negative_ct_controls": {
+      "x86_64_doit_muninn": "REJECTED (exit 1)",
+      "x86_64_sct_muninn": "REJECTED (exit 1)",
+      "armv8a_doit_muninn": "REJECTED (exit 1)",
+      "x86_64_doit_huginn": "REJECTED (exit 1)",
+      "armv8a_doit_huginn": "REJECTED (exit 1)"
+    },
+    "differential_oracle": {
+      "oracle": "OpenSSL BIGNUM (-lcrypto)",
+      "random_vectors_per_op": 50000,
+      "verified_second_fold_carry_triggers": 116,
+      "muninn_aarch64": "PASS (plus ARMv8-A Jasmin leaves parity: add256_ct 50025, cselect256_ct 50000, table_select_ct 128)",
+      "huginn_x86_64": "PASS"
+    }
+  }
+}
