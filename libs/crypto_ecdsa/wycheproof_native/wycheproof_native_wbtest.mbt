@@ -615,12 +615,342 @@ fn wp_outcome_label(o : @ecdsa.ProfileVerifyOutcome) -> String {
 }
 
 ///|
-fn wp_c_abi_from_outcome(o : @ecdsa.ProfileVerifyOutcome) -> Int {
-  match o {
-    Valid => 0
-    InvalidSignature => 1
-    MalformedInputError => 2
+/// Real Silverfire C11 ABI FFI bindings (`ffi/c/src/silverfire_client.c` via
+/// `sf_c_abi_bridge.c`) used by the `V032-H-009` / `R1-16` precedence gate.
+/// Zero outcome inference: every C ABI row is verified against live
+/// `sf_ecdsa_verify` (and `sf_ecdsa_verify_cip49` on 33/32/64 CIP-49 rows)
+/// over real SFMT v1 AF_UNIX socketpairs to a freshly built `selune_mcw.exe`.
+extern "c" fn ffi_wp_sf_c_abi_version() -> Int = "wp_sf_c_abi_version"
+
+///|
+extern "c" fn ffi_wp_sf_c_abi_layout_ok() -> Int = "wp_sf_c_abi_layout_ok"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_wp_sf_c_abi_resolve_or_build_worker(
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "wp_sf_c_abi_resolve_or_build_worker"
+
+///|
+#borrow(worker_path)
+extern "c" fn ffi_wp_sf_c_abi_open(
+  worker_path : Bytes,
+  worker_path_len : Int,
+) -> Int = "wp_sf_c_abi_open"
+
+///|
+extern "c" fn ffi_wp_sf_c_abi_close() -> Int = "wp_sf_c_abi_close"
+
+///|
+#borrow(pk, dig, sig)
+extern "c" fn ffi_wp_sf_c_abi_verify(
+  profile_id : Int,
+  pk : Bytes,
+  pk_len : Int,
+  dig : Bytes,
+  dig_len : Int,
+  sig : Bytes,
+  sig_len : Int,
+) -> Int = "wp_sf_c_abi_verify"
+
+///|
+let wp_c_abi_worker_path_cache : Ref[Bytes] = { val: b"" }
+
+///|
+fn wp_c_abi_open_live_context() -> Result[Unit, String] {
+  let abi_ver = ffi_wp_sf_c_abi_version()
+  if abi_ver != 0x00010000 {
+    return Err(
+      "Unexpected Silverfire C ABI version: " + abi_ver.to_string(),
+    )
   }
+  if ffi_wp_sf_c_abi_layout_ok() != 1 {
+    return Err("Silverfire C ABI layout check failed")
+  }
+  if wp_c_abi_worker_path_cache.val.length() == 0 {
+    let buf : FixedArray[Byte] = FixedArray::make(4096, b'\x00')
+    let n = ffi_wp_sf_c_abi_resolve_or_build_worker(buf, 4096)
+    if n <= 0 {
+      return Err(
+        "Failed to resolve or build selune_mcw worker binary (rc=" +
+        n.to_string() +
+        ")",
+      )
+    }
+    let out = FixedArray::make(n, b'\x00')
+    for i = 0; i < n; i = i + 1 {
+      out[i] = buf[i]
+    }
+    wp_c_abi_worker_path_cache.val = Bytes::from_array(out)
+  }
+  let p = wp_c_abi_worker_path_cache.val
+  let st = ffi_wp_sf_c_abi_open(p, p.length())
+  if st != 0 {
+    return Err("sf_context_open failed with sf_status_t=" + st.to_string())
+  }
+  Ok(())
+}
+
+///|
+fn wp_c_abi_profile_code(profile_name : String) -> Result[Int, String] {
+  match profile_name {
+    "none" => Ok(0)
+    "SF_PROFILE_SECP256K1_CIP49" => Ok(1)
+    "SF_PROFILE_SECP256K1_BITCOIN_DER" => Ok(2)
+    "SF_PROFILE_P256_DER" => Ok(3)
+    _ => Err("Unknown c_abi_profile: " + profile_name)
+  }
+}
+
+///|
+fn wp_write_canon_field(sb : StringBuilder, s : String) -> Unit {
+  sb.write_string(s.length().to_string())
+  sb.write_string(":")
+  sb.write_string(s)
+  sb.write_string("|")
+}
+
+///|
+fn wp_write_canon_str_list(
+  sb : StringBuilder,
+  arr : Array[Json],
+  ctx : String,
+) -> Result[Unit, String] {
+  sb.write_string("[")
+  sb.write_string(arr.length().to_string())
+  sb.write_string(":")
+  for i = 0; i < arr.length(); i = i + 1 {
+    match arr[i] {
+      String(s) => wp_write_canon_field(sb, s)
+      _ => return Err("Expected string array element at " + ctx)
+    }
+  }
+  sb.write_string("]|")
+  Ok(())
+}
+
+///|
+fn wp_write_canon_int_list(
+  sb : StringBuilder,
+  arr : Array[Json],
+  ctx : String,
+) -> Result[Unit, String] {
+  sb.write_string("[")
+  sb.write_string(arr.length().to_string())
+  sb.write_string(":")
+  for i = 0; i < arr.length(); i = i + 1 {
+    match arr[i] {
+      Number(n, ..) => wp_write_canon_field(sb, n.to_int().to_string())
+      _ => return Err("Expected int array element at " + ctx)
+    }
+  }
+  sb.write_string("]|")
+  Ok(())
+}
+
+///|
+fn wp_compute_precedence_canonical_sha256(
+  root : Map[String, Json],
+) -> Result[String, String] {
+  let schema_ver = json_str(root, "schema_version", "precedence")
+  let req_id = json_str(root, "requirement_id", "precedence")
+  let base_head = json_str(root, "baseline_git_head", "precedence")
+  let pub_pol = json_str(root, "public_precedence_policy", "precedence")
+  let declared_count = json_int(root, "row_count", "precedence")
+  let abi_pol = json_obj(
+    match root.get("internal_native_abi_policy") {
+      Some(v) => v
+      None => return Err("Missing internal_native_abi_policy")
+    },
+    "precedence.internal_native_abi_policy",
+  )
+  let preserved_codes = json_arr(
+    match abi_pol.get("preserved_codes") {
+      Some(v) => v
+      None => return Err("Missing preserved_codes")
+    },
+    "abi_pol.preserved_codes",
+  )
+  let c_abi_table = json_obj(
+    match root.get("c_abi_outcome_table") {
+      Some(v) => v
+      None => return Err("Missing c_abi_outcome_table")
+    },
+    "precedence.c_abi_outcome_table",
+  )
+  let dispatch = json_arr(
+    match root.get("native_abi_dispatch") {
+      Some(v) => v
+      None => return Err("Missing native_abi_dispatch")
+    },
+    "precedence.native_abi_dispatch",
+  )
+  let rows = json_arr(
+    match root.get("rows") {
+      Some(v) => v
+      None => return Err("Missing rows")
+    },
+    "precedence.rows",
+  )
+  if rows.length() != declared_count {
+    return Err("row_count mismatch")
+  }
+  let canon = StringBuilder(capacity=32768)
+  canon.write_string("HEADER:")
+  wp_write_canon_field(canon, schema_ver)
+  wp_write_canon_field(canon, req_id)
+  wp_write_canon_field(canon, base_head)
+  wp_write_canon_field(canon, pub_pol)
+  wp_write_canon_field(canon, declared_count.to_string())
+  canon.write_string("\n")
+
+  canon.write_string("POLICY:")
+  match wp_write_canon_int_list(canon, preserved_codes, "preserved_codes") {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  wp_write_canon_field(
+    canon,
+    json_int(abi_pol, "backend_unavailable_code", "abi_pol").to_string(),
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(abi_pol, "sfj_infinity_allocated", "abi_pol") {
+      "1"
+    } else {
+      "0"
+    },
+  )
+  canon.write_string("\n")
+
+  canon.write_string("C_ABI_TABLE:")
+  wp_write_canon_field(canon, json_str(c_abi_table, "0", "c_abi_table"))
+  wp_write_canon_field(canon, json_str(c_abi_table, "1", "c_abi_table"))
+  wp_write_canon_field(canon, json_str(c_abi_table, "2", "c_abi_table"))
+  canon.write_string("\n")
+
+  for i = 0; i < dispatch.length(); i = i + 1 {
+    let e = json_obj(dispatch[i], "dispatch")
+    canon.write_string("NATIVE:")
+    wp_write_canon_field(canon, json_int(e, "code", "dispatch").to_string())
+    wp_write_canon_field(canon, json_str(e, "name", "dispatch"))
+    wp_write_canon_field(canon, json_str(e, "classification", "dispatch"))
+    wp_write_canon_field(
+      canon,
+      json_int(e, "max_fallbacks", "dispatch").to_string(),
+    )
+    wp_write_canon_field(canon, json_str(e, "action", "dispatch"))
+    canon.write_string("\n")
+  }
+
+  for i = 0; i < rows.length(); i = i + 1 {
+    let r = json_obj(rows[i], "row")
+    let targets = json_arr(
+      match r.get("targets") {
+        Some(v) => v
+        None => return Err("Missing targets on row")
+      },
+      "row.targets",
+    )
+    let violated = json_arr(
+      match r.get("violated_checks") {
+        Some(v) => v
+        None => return Err("Missing violated_checks on row")
+      },
+      "row.violated_checks",
+    )
+    let stages = json_obj(
+      match r.get("expected_stages") {
+        Some(v) => v
+        None => return Err("Missing expected_stages on row")
+      },
+      "row.expected_stages",
+    )
+    let fix = json_obj(r.get("fixture").unwrap(), "row.fixture")
+    let exp = json_obj(r.get("expected").unwrap(), "row.expected")
+
+    canon.write_string("ROW:")
+    wp_write_canon_field(canon, json_str(r, "id", "row"))
+    wp_write_canon_field(canon, json_str(r, "api", "row"))
+    match wp_write_canon_str_list(canon, targets, "row.targets") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    wp_write_canon_field(canon, json_str(r, "curve", "row"))
+    wp_write_canon_field(canon, json_str(r, "profile", "row"))
+    wp_write_canon_field(canon, json_str(r, "stage", "row"))
+    match wp_write_canon_str_list(canon, violated, "row.violated_checks") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    wp_write_canon_field(
+      canon,
+      if json_bool(r, "decided_before_key_use", "row") { "1" } else { "0" },
+    )
+    wp_write_canon_field(
+      canon,
+      if json_bool(r, "requires_key_check_first", "row") { "1" } else { "0" },
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(r, "max_decompressions", "row").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(r, "max_native_verify_calls", "row").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(r, "max_portable_reverify_calls", "row").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "decompress_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "native_verify_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "native_valid_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "native_reject_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "portable_fallback_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "portable_reverify_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(stages, "infinity_disambig_calls", "stages").to_string(),
+    )
+    wp_write_canon_field(canon, json_str(fix, "profile_id", "fixture"))
+    wp_write_canon_field(canon, json_str(fix, "pubkey_hex", "fixture"))
+    wp_write_canon_field(canon, json_str(fix, "digest_hex", "fixture"))
+    wp_write_canon_field(canon, json_str(fix, "sig_hex", "fixture"))
+    wp_write_canon_field(canon, json_str(exp, "outcome", "expected"))
+    wp_write_canon_field(
+      canon,
+      json_int(exp, "protocol_code", "expected").to_string(),
+    )
+    wp_write_canon_field(canon, json_str(exp, "reason_code", "expected"))
+    wp_write_canon_field(canon, json_str(exp, "c_abi_profile", "expected"))
+    wp_write_canon_field(
+      canon,
+      json_int(exp, "c_abi_outcome", "expected").to_string(),
+    )
+    wp_write_canon_field(canon, json_str(exp, "c_abi_outcome_name", "expected"))
+    canon.write_string("\n")
+  }
+  Ok(@codec.sha256_hex(ascii_bytes_wp(canon.to_string())))
 }
 
 ///|
@@ -632,11 +962,13 @@ fn eval_precedence_matrix_row(
   digest_hex : String,
   sig_hex : String,
   c_abi_profile : String,
-) -> (String, Int, String, Int) {
+) -> (String, Int, String, Int, @ecdsa.VerifyStageSnapshot) {
   if api == "verify_profile_hex_json" {
+    @ecdsa.verify_stage_counters_reset()
     let jstr = @ecdsa.verify_profile_hex_json(
       profile_id, pubkey_hex, digest_hex, sig_hex,
     )
+    let snap = @ecdsa.verify_stage_counters_snapshot()
     let jmap = json_obj(
       @json.parse(jstr) catch {
         _ => abort("Invalid JSON from verify_profile_hex_json")
@@ -648,6 +980,7 @@ fn eval_precedence_matrix_row(
       json_int(jmap, "code", "hex_json"),
       json_str(jmap, "reason", "hex_json"),
       -1,
+      snap,
     )
   }
   let pk = @codec.hex_to_bytes(pubkey_hex) catch {
@@ -659,19 +992,43 @@ fn eval_precedence_matrix_row(
   let sig = @codec.hex_to_bytes(sig_hex) catch {
     _ => abort("Bad fixture sig hex")
   }
+  // Execute the REAL exported Silverfire C11 ABI (`sf_ecdsa_verify` and
+  // `sf_ecdsa_verify_cip49`) whenever this row declares a C ABI profile.
+  let c_abi = match wp_c_abi_profile_code(c_abi_profile) {
+    Ok(0) => -1
+    Ok(prof_code) =>
+      ffi_wp_sf_c_abi_verify(
+        prof_code,
+        pk,
+        pk.length(),
+        dig,
+        dig.length(),
+        sig,
+        sig.length(),
+      )
+    Err(e) => abort(e)
+  }
   if api == "verify_schnorr_secp256k1" {
-    match @ecdsa.verify_schnorr_secp256k1(pk, dig, sig) {
-      Valid => return ("Valid", 0, "Valid", -1)
-      InvalidSignature(r) => return ("InvalidSignature", 4003, r.reason_code(), -1)
+    @ecdsa.verify_stage_counters_reset()
+    let out = @ecdsa.verify_schnorr_secp256k1(pk, dig, sig)
+    let snap = @ecdsa.verify_stage_counters_snapshot()
+    match out {
+      Valid => return ("Valid", 0, "Valid", c_abi, snap)
+      InvalidSignature(r) =>
+        return ("InvalidSignature", 4003, r.reason_code(), c_abi, snap)
       MalformedInputError(d) =>
-        return ("MalformedInputError", d.code().code(), d.reason_code(), -1)
+        return ("MalformedInputError", d.code().code(), d.reason_code(), c_abi, snap)
     }
   }
   if api == "verify_schnorr_secp256k1_bip340" {
-    match @ecdsa.verify_schnorr_secp256k1_bip340(pk, dig, sig) {
-      Valid => return ("Valid", 0, "Valid", -1)
-      InvalidSignature(r) => return ("InvalidSignature", 4003, r, -1)
-      MalformedInputError(c, r) => return ("MalformedInputError", c.code(), r, -1)
+    @ecdsa.verify_stage_counters_reset()
+    let out = @ecdsa.verify_schnorr_secp256k1_bip340(pk, dig, sig)
+    let snap = @ecdsa.verify_stage_counters_snapshot()
+    match out {
+      Valid => return ("Valid", 0, "Valid", c_abi, snap)
+      InvalidSignature(r) => return ("InvalidSignature", 4003, r, c_abi, snap)
+      MalformedInputError(c, r) =>
+        return ("MalformedInputError", c.code(), r, c_abi, snap)
     }
   }
   if api == "verify_core_secp256k1" {
@@ -689,9 +1046,13 @@ fn eval_precedence_matrix_row(
     } else {
       AllowHighS
     }
-    match @ecdsa.verify_core_secp256k1(q, d32, r, s, pol) {
-      Valid => return ("Valid", 0, "Valid", -1)
-      Invalid(reason) => return ("InvalidSignature", 4003, reason.reason_code(), -1)
+    @ecdsa.verify_stage_counters_reset()
+    let out = @ecdsa.verify_core_secp256k1(q, d32, r, s, pol)
+    let snap = @ecdsa.verify_stage_counters_snapshot()
+    match out {
+      Valid => return ("Valid", 0, "Valid", c_abi, snap)
+      Invalid(reason) =>
+        return ("InvalidSignature", 4003, reason.reason_code(), c_abi, snap)
     }
   }
   if api == "verify_core_p256" {
@@ -709,18 +1070,27 @@ fn eval_precedence_matrix_row(
     } else {
       AllowHighS
     }
-    match @ecdsa.verify_core_p256(q, d32, r, s, pol) {
-      Valid => return ("Valid", 0, "Valid", -1)
-      Invalid(reason) => return ("InvalidSignature", 4003, reason.reason_code(), -1)
+    @ecdsa.verify_stage_counters_reset()
+    let out = @ecdsa.verify_core_p256(q, d32, r, s, pol)
+    let snap = @ecdsa.verify_stage_counters_snapshot()
+    match out {
+      Valid => return ("Valid", 0, "Valid", c_abi, snap)
+      Invalid(reason) =>
+        return ("InvalidSignature", 4003, reason.reason_code(), c_abi, snap)
     }
   }
   if api == "verify_secp256k1_cip49" {
-    match @ecdsa.verify_secp256k1_cip49(pk, dig, sig) {
-      Valid => return ("Valid", 0, "Valid", 0)
-      InvalidSignature(r) => return ("InvalidSignature", 4003, r, 1)
-      MalformedInputError(c, r) => return ("MalformedInputError", c.code(), r, 2)
+    @ecdsa.verify_stage_counters_reset()
+    let out = @ecdsa.verify_secp256k1_cip49(pk, dig, sig)
+    let snap = @ecdsa.verify_stage_counters_snapshot()
+    match out {
+      Valid => return ("Valid", 0, "Valid", c_abi, snap)
+      InvalidSignature(r) => return ("InvalidSignature", 4003, r, c_abi, snap)
+      MalformedInputError(c, r) =>
+        return ("MalformedInputError", c.code(), r, c_abi, snap)
     }
   }
+  @ecdsa.verify_stage_counters_reset()
   let res : @ecdsa.ProfileVerifyResult = match api {
     "verify_secp256k1_cip49_typed" =>
       @ecdsa.verify_secp256k1_cip49_typed(pk, dig, sig).to_profile_result()
@@ -741,19 +1111,21 @@ fn eval_precedence_matrix_row(
     }
     _ => abort("Unknown API in precedence matrix: " + api)
   }
-  let c_abi = if c_abi_profile == "none" {
-    -1
-  } else {
-    wp_c_abi_from_outcome(res.outcome())
-  }
-  (wp_outcome_label(res.outcome()), res.code().code(), res.reason_code(), c_abi)
+  let snap = @ecdsa.verify_stage_counters_snapshot()
+  (wp_outcome_label(res.outcome()), res.code().code(), res.reason_code(), c_abi, snap)
 }
 
 ///|
-fn check_precedence_gate_against_matrix(
+/// Independent code-side pin of the complete v2 canonical SHA-256 of
+/// `receipts/verification-precedence-v032.json` so co-mutating the receipt
+/// payload and its JSON `matrix_payload_sha256` field simultaneously is caught.
+let k_pinned_precedence_matrix_sha256 : String = "564cc743fc9148bdf0a28201513f09496b877c11c342cef3757bcb4ad57b9b30"
+
+///|
+fn check_precedence_digest_only(
   raw_json : String,
-  flip_key_sig_order_on_id : String,
-) -> Result[Int, String] {
+  expected_independent_sha : String,
+) -> Result[String, String] {
   let root = json_obj(
     @json.parse(raw_json) catch {
       _ => return Err("Failed to parse verification-precedence-v032.json")
@@ -761,13 +1133,65 @@ fn check_precedence_gate_against_matrix(
     "precedence",
   )
   let pinned_sha = json_str(root, "matrix_payload_sha256", "precedence")
-  let dispatch = json_arr(
-    match root.get("native_abi_dispatch") {
-      Some(v) => v
-      None => return Err("Missing native_abi_dispatch")
+  let live_sha = match wp_compute_precedence_canonical_sha256(root) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  if live_sha != pinned_sha {
+    return Err(
+      "Matrix SHA-256 self-pin mismatch: expected=" +
+      pinned_sha +
+      " actual=" +
+      live_sha,
+    )
+  }
+  if expected_independent_sha != "" && live_sha != expected_independent_sha {
+    return Err(
+      "Matrix independent SHA-256 pin mismatch: pinned_const=" +
+      expected_independent_sha +
+      " actual=" +
+      live_sha,
+    )
+  }
+  Ok(live_sha)
+}
+
+///|
+fn check_precedence_gate_against_matrix(
+  raw_json : String,
+  flip_key_sig_order_on_id : String,
+  inject_c_abi_mismatch_on_id : String,
+  inject_extra_decomp_on_id : String,
+  inject_extra_fallback_on_id : String,
+  expected_independent_sha : String,
+) -> Result[(Int, Int), String] {
+  let root = json_obj(
+    @json.parse(raw_json) catch {
+      _ => return Err("Failed to parse verification-precedence-v032.json")
     },
-    "precedence.native_abi_dispatch",
+    "precedence",
   )
+  let pinned_sha = json_str(root, "matrix_payload_sha256", "precedence")
+  let live_sha = match wp_compute_precedence_canonical_sha256(root) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  if live_sha != pinned_sha {
+    return Err(
+      "Matrix SHA-256 self-pin mismatch: expected=" +
+      pinned_sha +
+      " actual=" +
+      live_sha,
+    )
+  }
+  if expected_independent_sha != "" && live_sha != expected_independent_sha {
+    return Err(
+      "Matrix independent SHA-256 pin mismatch: pinned_const=" +
+      expected_independent_sha +
+      " actual=" +
+      live_sha,
+    )
+  }
   let rows = json_arr(
     match root.get("rows") {
       Some(v) => v
@@ -779,32 +1203,35 @@ fn check_precedence_gate_against_matrix(
   if rows.length() != declared_count {
     return Err("row_count mismatch")
   }
-  // Recompute canonical SHA-256 self-pin
-  let canon = StringBuilder(capacity=8192)
-  for i = 0; i < dispatch.length(); i = i + 1 {
-    let e = json_obj(dispatch[i], "dispatch")
-    canon.write_string("NATIVE:")
-    canon.write_string(json_int(e, "code", "dispatch").to_string())
-    canon.write_string("|")
-    canon.write_string(json_str(e, "name", "dispatch"))
-    canon.write_string("|")
-    canon.write_string(json_str(e, "classification", "dispatch"))
-    canon.write_string("|")
-    canon.write_string(json_int(e, "max_fallbacks", "dispatch").to_string())
-    canon.write_string("\n")
+  match wp_c_abi_open_live_context() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
-  for i = 0; i < rows.length(); i = i + 1 {
+  let seen_ids : Map[String, Bool] = Map([])
+  let mut c_abi_live_calls = 0
+  let mut gate_err : String? = None
+  for i = 0; i < rows.length() && gate_err is None; i = i + 1 {
     let r = json_obj(rows[i], "row")
     let id = json_str(r, "id", "row")
+    if seen_ids.contains(id) {
+      gate_err = Some("Duplicate precedence row id: " + id)
+      continue
+    }
+    seen_ids.set(id, true)
     let api = json_str(r, "api", "row")
-    let curve = json_str(r, "curve", "row")
     let profile = json_str(r, "profile", "row")
-    let stage = json_str(r, "stage", "row")
     let before_key = json_bool(r, "decided_before_key_use", "row")
-    let req_key = json_bool(r, "requires_key_check_first", "row")
     let max_dec = json_int(r, "max_decompressions", "row")
     let max_nat = json_int(r, "max_native_verify_calls", "row")
     let max_port = json_int(r, "max_portable_reverify_calls", "row")
+    let exp_st = json_obj(r.get("expected_stages").unwrap(), "row.expected_stages")
+    let exp_dec = json_int(exp_st, "decompress_calls", "stages")
+    let exp_nat = json_int(exp_st, "native_verify_calls", "stages")
+    let exp_nval = json_int(exp_st, "native_valid_calls", "stages")
+    let exp_nrej = json_int(exp_st, "native_reject_calls", "stages")
+    let exp_pfb = json_int(exp_st, "portable_fallback_calls", "stages")
+    let exp_prv = json_int(exp_st, "portable_reverify_calls", "stages")
+    let exp_inf = json_int(exp_st, "infinity_disambig_calls", "stages")
     let fix = json_obj(r.get("fixture").unwrap(), "row.fixture")
     let exp = json_obj(r.get("expected").unwrap(), "row.expected")
     let pk_hex = json_str(fix, "pubkey_hex", "fixture")
@@ -816,55 +1243,49 @@ fn check_precedence_gate_against_matrix(
     let exp_reason = json_str(exp, "reason_code", "expected")
     let exp_c_abi_prof = json_str(exp, "c_abi_profile", "expected")
     let exp_c_abi = json_int(exp, "c_abi_outcome", "expected")
-    canon.write_string(id)
-    canon.write_string("|")
-    canon.write_string(api)
-    canon.write_string("|")
-    canon.write_string(curve)
-    canon.write_string("|")
-    canon.write_string(profile)
-    canon.write_string("|")
-    canon.write_string(stage)
-    canon.write_string("|")
-    canon.write_string(if before_key { "1" } else { "0" })
-    canon.write_string("|")
-    canon.write_string(if req_key { "1" } else { "0" })
-    canon.write_string("|")
-    canon.write_string(max_dec.to_string())
-    canon.write_string("|")
-    canon.write_string(max_nat.to_string())
-    canon.write_string("|")
-    canon.write_string(max_port.to_string())
-    canon.write_string("|")
-    canon.write_string(pk_hex)
-    canon.write_string("|")
-    canon.write_string(dig_hex)
-    canon.write_string("|")
-    canon.write_string(sig_hex)
-    canon.write_string("|")
-    canon.write_string(exp_outcome)
-    canon.write_string("|")
-    canon.write_string(exp_code.to_string())
-    canon.write_string("|")
-    canon.write_string(exp_reason)
-    canon.write_string("|")
-    canon.write_string(exp_c_abi.to_string())
-    canon.write_string("\n")
 
-    let (act_outcome, act_code, act_reason, act_c_abi) = if id ==
+    let (act_outcome, act_code, act_reason, raw_c_abi, raw_snap) = if id ==
       flip_key_sig_order_on_id {
-      // Negative control: simulate an implementation that checks DER signature before pubkey
-      ("MalformedInputError", 1002, "MalformedDerSignature", 2)
+      (
+        "MalformedInputError",
+        1002,
+        "MalformedDerSignature",
+        2,
+        @ecdsa.VerifyStageSnapshot::{
+          decompress_calls: exp_dec,
+          native_verify_calls: exp_nat,
+          native_valid_calls: exp_nval,
+          native_reject_calls: exp_nrej,
+          portable_fallback_calls: exp_pfb,
+          portable_reverify_calls: exp_prv,
+          infinity_disambig_calls: exp_inf,
+        },
+      )
     } else {
       eval_precedence_matrix_row(
         api, profile, prof_id, pk_hex, dig_hex, sig_hex, exp_c_abi_prof,
       )
     }
+    if exp_c_abi_prof != "none" {
+      c_abi_live_calls = c_abi_live_calls + 1
+    }
+    let act_c_abi = if id == inject_c_abi_mismatch_on_id {
+      (raw_c_abi + 1) % 3
+    } else {
+      raw_c_abi
+    }
+    let act_dec = raw_snap.decompress_calls +
+      (if id == inject_extra_decomp_on_id { 1 } else { 0 })
+    let act_pfb = raw_snap.portable_fallback_calls +
+      (if id == inject_extra_fallback_on_id { 1 } else { 0 })
+    let act_prv = raw_snap.portable_reverify_calls +
+      (if id == inject_extra_fallback_on_id { 1 } else { 0 })
+
     if act_outcome != exp_outcome ||
       act_code != exp_code ||
       act_reason != exp_reason ||
       act_c_abi != exp_c_abi {
-      return Err(
+      gate_err = Some(
         "Precedence mismatch on row " +
         id +
         ": expected=(" +
@@ -885,51 +1306,181 @@ fn check_precedence_gate_against_matrix(
         act_c_abi.to_string() +
         ")",
       )
+      continue
+    }
+    if act_dec != exp_dec ||
+      act_dec > max_dec ||
+      raw_snap.native_verify_calls != exp_nat ||
+      raw_snap.native_verify_calls > max_nat ||
+      raw_snap.native_valid_calls != exp_nval ||
+      raw_snap.native_reject_calls != exp_nrej ||
+      raw_snap.native_valid_calls + raw_snap.native_reject_calls !=
+      raw_snap.native_verify_calls ||
+      act_pfb != exp_pfb ||
+      act_prv != exp_prv ||
+      act_prv > max_port ||
+      raw_snap.infinity_disambig_calls != exp_inf ||
+      (before_key &&
+        (act_dec != 0 ||
+          raw_snap.native_verify_calls != 0 ||
+          act_pfb != 0 ||
+          act_prv != 0)) {
+      gate_err = Some(
+        "Live stage counter mismatch on row " +
+        id +
+        ": expected=(dec=" +
+        exp_dec.to_string() +
+        ",nat=" +
+        exp_nat.to_string() +
+        ",nval=" +
+        exp_nval.to_string() +
+        ",nrej=" +
+        exp_nrej.to_string() +
+        ",pfb=" +
+        exp_pfb.to_string() +
+        ",prv=" +
+        exp_prv.to_string() +
+        ",inf=" +
+        exp_inf.to_string() +
+        ") actual=(dec=" +
+        act_dec.to_string() +
+        ",nat=" +
+        raw_snap.native_verify_calls.to_string() +
+        ",nval=" +
+        raw_snap.native_valid_calls.to_string() +
+        ",nrej=" +
+        raw_snap.native_reject_calls.to_string() +
+        ",pfb=" +
+        act_pfb.to_string() +
+        ",prv=" +
+        act_prv.to_string() +
+        ",inf=" +
+        raw_snap.infinity_disambig_calls.to_string() +
+        ")",
+      )
+      continue
     }
   }
-  let live_sha = @codec.sha256_hex(ascii_bytes_wp(canon.to_string()))
-  if live_sha != pinned_sha {
-    return Err(
-      "Matrix SHA-256 self-pin mismatch: expected=" +
-      pinned_sha +
-      " actual=" +
-      live_sha,
-    )
+  let close_st = ffi_wp_sf_c_abi_close()
+  if close_st != 0 {
+    return Err("sf_context_close failed with sf_status_t=" + close_st.to_string())
   }
-  Ok(rows.length())
+  match gate_err {
+    Some(e) => Err(e)
+    None => Ok((rows.length(), c_abi_live_calls))
+  }
 }
 
 ///|
-test "V032-H-009: verification-precedence-v032.json SHA-256 pin, all 65 compound-invalid rows, and negative-control flip gate" {
+test "V032-H-009: verification-precedence-v032.json real C11 ABI, live per-case stage counters, complete digest, and negative controls" {
   let raw = read_receipt_file("verification-precedence-v032.json")
-  match check_precedence_gate_against_matrix(raw, "") {
-    Ok(n) => assert_eq(n, 65)
-    Err(e) => abort(e)
-  }
-  // Negative control 1: flipping key-vs-DER precedence on a compound-invalid fixture MUST fail the gate
   match
     check_precedence_gate_against_matrix(
-      raw, "btc_der_offcurve_pk_and_bad_der",
+      raw, "", "", "", "", k_pinned_precedence_matrix_sha256,
+    ) {
+    Ok((n, c_abi_n)) => {
+      assert_eq(n, 65)
+      assert_eq(c_abi_n, 41)
+    }
+    Err(e) => abort(e)
+  }
+  // Negative control 1: flipping key-vs-DER precedence on a compound-invalid fixture MUST fail
+  match
+    check_precedence_gate_against_matrix(
+      raw, "btc_der_offcurve_pk_and_bad_der", "", "", "", k_pinned_precedence_matrix_sha256,
     ) {
     Err(msg) => assert_true(msg.contains("btc_der_offcurve_pk_and_bad_der"))
     Ok(_) => abort("Negative control failed: flipped key/DER precedence was not rejected")
   }
-  // Negative control 2: flipping a key+r>=n compound-invalid row on P-256 MUST fail the gate
+  // Negative control 2: flipping a key+r>=n compound-invalid row on P-256 MUST fail
   match
     check_precedence_gate_against_matrix(
-      raw, "p256_der_offcurve_pk_and_r_ge_n",
+      raw, "p256_der_offcurve_pk_and_r_ge_n", "", "", "", k_pinned_precedence_matrix_sha256,
     ) {
     Err(msg) => assert_true(msg.contains("p256_der_offcurve_pk_and_r_ge_n"))
     Ok(_) => abort("Negative control failed: flipped P-256 key/range precedence was not rejected")
   }
-  // Negative control 3: mutating the pinned SHA-256 digest MUST fail the gate
-  let tampered = raw.replace(
-    old="\"matrix_payload_sha256\": \"",
-    new="\"matrix_payload_sha256\": \"0",
-  )
-  match check_precedence_gate_against_matrix(tampered, "") {
-    Err(msg) => assert_true(msg.contains("SHA-256 self-pin mismatch"))
-    Ok(_) => abort("Negative control failed: tampered matrix digest was accepted")
+  // Negative control 3: real C ABI divergence on a row MUST fail
+  match
+    check_precedence_gate_against_matrix(
+      raw, "", "btc_der_zero_r_and_high_s", "", "", k_pinned_precedence_matrix_sha256,
+    ) {
+    Err(msg) => assert_true(msg.contains("btc_der_zero_r_and_high_s"))
+    Ok(_) => abort("Negative control failed: C ABI divergence was not rejected")
+  }
+  // Negative control 4: live stage-counter violation (extra decompression on pre-key row) MUST fail
+  match
+    check_precedence_gate_against_matrix(
+      raw, "", "", "cip49_x_ge_p_and_bad_dig_sig", "", k_pinned_precedence_matrix_sha256,
+    ) {
+    Err(msg) => assert_true(msg.contains("Live stage counter mismatch"))
+    Ok(_) => abort("Negative control failed: extra pre-key decompression was not rejected")
+  }
+  // Negative control 5: live stage-counter violation (portable fallback on valid native row) MUST fail
+  match
+    check_precedence_gate_against_matrix(
+      raw, "", "", "", "btc_der_valid", k_pinned_precedence_matrix_sha256,
+    ) {
+    Err(msg) => assert_true(msg.contains("Live stage counter mismatch"))
+    Ok(_) => abort("Negative control failed: portable fallback on native row was not rejected")
+  }
+  // Negative control 6: co-mutating the JSON matrix_payload_sha256 against independent code pin MUST fail
+  match check_precedence_digest_only(raw, "0000000000000000000000000000000000000000000000000000000000000000") {
+    Err(msg) => assert_true(msg.contains("independent SHA-256 pin mismatch"))
+    Ok(_) => abort("Negative control failed: independent SHA-256 pin mismatch accepted")
+  }
+  // Negative control 7: mutating ANY executable or policy field MUST fail the canonical SHA-256 digest gate!
+  let mutations : Array[(String, String, String)] = [
+    ("matrix_payload_sha256", "\"matrix_payload_sha256\": \"", "\"matrix_payload_sha256\": \"f"),
+    ("schema_version", "\"schema_version\": \"selune.verification-precedence.v1\"", "\"schema_version\": \"selune.verification-precedence.v9\""),
+    ("public_precedence_policy", "\"preserve_v031_typed_and_c_abi_unchanged\"", "\"preserve_v031_typed_and_c_abi_changed\""),
+    ("internal_native_abi_policy", "\"sfj_infinity_allocated\": false", "\"sfj_infinity_allocated\": true"),
+    ("c_abi_outcome_table", "\"0\": \"SF_VERIFY_VALID\"", "\"0\": \"SF_VERIFY_MUTATED\""),
+    ("native_abi_dispatch.max_fallbacks", "\"max_fallbacks\": 0", "\"max_fallbacks\": 2"),
+    ("native_abi_dispatch.classification", "\"classification\": \"terminal\"", "\"classification\": \"ambiguous\""),
+    ("row.id", "\"id\": \"hex_bad_pk_beats_profile_dig_sig\"", "\"id\": \"hex_bad_pk_mutated\""),
+    ("row.api", "\"api\": \"verify_profile_hex_json\"", "\"api\": \"verify_profile\""),
+    ("row.targets", "\"js\"\n      ]", "\"js-mutated\"\n      ]"),
+    ("row.curve", "\"curve\": \"P-256\"", "\"curve\": \"P-384\""),
+    ("row.profile", "\"profile\": \"Secp256k1Cip49\"", "\"profile\": \"Secp256k1Der\""),
+    ("row.stage", "\"stage\": \"hex_decode_pubkey\"", "\"stage\": \"hex_decode_digest\""),
+    ("row.violated_checks", "\"invalid_pubkey_hex\"", "\"invalid_pubkey_mutated\""),
+    ("row.decided_before_key_use", "\"decided_before_key_use\": true", "\"decided_before_key_use\": false"),
+    ("row.requires_key_check_first", "\"requires_key_check_first\": true", "\"requires_key_check_first\": false"),
+    ("row.max_decompressions", "\"max_decompressions\": 1", "\"max_decompressions\": 2"),
+    ("row.max_native_verify_calls", "\"max_native_verify_calls\": 1", "\"max_native_verify_calls\": 2"),
+    ("row.max_portable_reverify_calls", "\"max_portable_reverify_calls\": 0", "\"max_portable_reverify_calls\": 1"),
+    ("row.expected_stages.decompress_calls", "\"decompress_calls\": 1", "\"decompress_calls\": 2"),
+    ("row.expected_stages.native_verify_calls", "\"native_verify_calls\": 1", "\"native_verify_calls\": 2"),
+    ("row.expected_stages.native_valid_calls", "\"native_valid_calls\": 1", "\"native_valid_calls\": 2"),
+    ("row.expected_stages.native_reject_calls", "\"native_reject_calls\": 1", "\"native_reject_calls\": 2"),
+    ("row.expected_stages.portable_fallback_calls", "\"portable_fallback_calls\": 0", "\"portable_fallback_calls\": 1"),
+    ("row.expected_stages.portable_reverify_calls", "\"portable_reverify_calls\": 0", "\"portable_reverify_calls\": 1"),
+    ("row.expected_stages.infinity_disambig_calls", "\"infinity_disambig_calls\": 1", "\"infinity_disambig_calls\": 0"),
+    ("fixture.profile_id", "\"profile_id\": \"NoSuchProfile\"", "\"profile_id\": \"Secp256k1Der\""),
+    ("fixture.pubkey_hex", "\"pubkey_hex\": \"zz\"", "\"pubkey_hex\": \"yy\""),
+    ("fixture.digest_hex", "\"digest_hex\": \"zz\"", "\"digest_hex\": \"yy\""),
+    ("fixture.sig_hex", "\"sig_hex\": \"zz\"", "\"sig_hex\": \"yy\""),
+    ("expected.outcome", "\"outcome\": \"MalformedInputError\"", "\"outcome\": \"InvalidSignature\""),
+    ("expected.protocol_code", "\"protocol_code\": 1001", "\"protocol_code\": 4003"),
+    ("expected.reason_code", "\"reason_code\": \"MalformedPubkeyHex\"", "\"reason_code\": \"MalformedDigestHex\""),
+    ("expected.c_abi_profile", "\"c_abi_profile\": \"SF_PROFILE_SECP256K1_CIP49\"", "\"c_abi_profile\": \"SF_PROFILE_P256_DER\""),
+    ("expected.c_abi_outcome", "\"c_abi_outcome\": 2", "\"c_abi_outcome\": 1"),
+    ("expected.c_abi_outcome_name", "\"c_abi_outcome_name\": \"SF_VERIFY_MALFORMED_INPUT\"", "\"c_abi_outcome_name\": \"SF_VERIFY_INVALID_SIGNATURE\""),
+  ]
+  for m in mutations {
+    let (label, needle, repl) = m
+    assert_true(raw.contains(needle))
+    let mutated = raw.replace(old=needle, new=repl)
+    assert_true(mutated != raw)
+    match check_precedence_digest_only(mutated, k_pinned_precedence_matrix_sha256) {
+      Err(msg) =>
+        assert_true(
+          msg.contains("SHA-256 self-pin mismatch") ||
+          msg.contains("independent SHA-256 pin mismatch"),
+        )
+      Ok(_) => abort("Mutation control FAILED to trip digest gate for field: " + label)
+    }
   }
 }
 
@@ -960,7 +1511,700 @@ fn json_double(m : Map[String, Json], key : String, ctx : String) -> Double {
 }
 
 ///|
-fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
+fn wp_is_lower_hex_of_len(s : String, expected_len : Int) -> Bool {
+  if s.length() != expected_len {
+    return false
+  }
+  for i = 0; i < s.length(); i = i + 1 {
+    let c = s.code_unit_at(i).to_int()
+    let is_digit = c >= 48 && c <= 57
+    let is_hex = c >= 97 && c <= 102
+    if !(is_digit || is_hex) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+priv struct WpSliceVec {
+  tc_id : Int
+  pub_comp : Bytes
+  digest : Bytes
+  sig : Bytes
+  expected_valid : Bool
+}
+
+///|
+priv struct WpSliceLiveResult {
+  vectors : Int
+  valid : Int
+  invalid_signature : Int
+  malformed_input : Int
+  transcript_sha256 : String
+  stages : @ecdsa.VerifyStageSnapshot
+}
+
+///|
+fn wp_load_corpus_vectors(
+  corpus_file : String,
+  curve : String,
+  cache : Map[String, Array[WpSliceVec]],
+) -> Array[WpSliceVec] {
+  let cache_key = curve + "|" + corpus_file
+  match cache.get(cache_key) {
+    Some(v) => return v
+    None => ()
+  }
+  let raw_bytes = read_repo_file_bytes(corpus_file)
+  let raw = @codec.utf8_decode_strict(raw_bytes) catch {
+    _ => abort("Invalid UTF-8 in Wycheproof corpus: " + corpus_file)
+  }
+  let root = json_obj(
+    @json.parse(raw) catch {
+      _ => abort("Failed to parse Wycheproof corpus JSON: " + corpus_file)
+    },
+    corpus_file,
+  )
+  let groups = json_arr(
+    match root.get("testGroups") {
+      Some(v) => v
+      None => abort("Missing testGroups in " + corpus_file)
+    },
+    corpus_file + ".testGroups",
+  )
+  let out : Array[WpSliceVec] = []
+  for g_idx = 0; g_idx < groups.length(); g_idx = g_idx + 1 {
+    let grp = json_obj(groups[g_idx], corpus_file + ".group")
+    let pub_obj = json_obj(
+      match grp.get("publicKey") {
+        Some(v) => v
+        None => abort("Missing publicKey in " + corpus_file)
+      },
+      corpus_file + ".publicKey",
+    )
+    let uncomp_bytes = @codec.hex_to_bytes(
+      json_str(pub_obj, "uncompressed", corpus_file),
+    ) catch {
+      _ => abort("Bad uncompressed pubkey hex in " + corpus_file)
+    }
+    let pub_comp = if curve == "secp256k1" {
+      match @curve.AffinePointSecp256k1::from_sec1_bytes(uncomp_bytes) {
+        Ok(pt) => pt.to_sec1_compressed()
+        Err(_) => abort("Bad secp256k1 pubkey in " + corpus_file)
+      }
+    } else if curve == "p256" {
+      match @curve.AffinePointP256::from_sec1_bytes(uncomp_bytes) {
+        Ok(pt) => pt.to_sec1_compressed()
+        Err(_) => abort("Bad p256 pubkey in " + corpus_file)
+      }
+    } else {
+      abort("Unknown curve in slice: " + curve)
+    }
+    let tests = json_arr(
+      match grp.get("tests") {
+        Some(v) => v
+        None => abort("Missing tests in " + corpus_file)
+      },
+      corpus_file + ".tests",
+    )
+    for t_idx = 0; t_idx < tests.length(); t_idx = t_idx + 1 {
+      let tc = json_obj(tests[t_idx], corpus_file + ".tc")
+      let tc_id = json_int(tc, "tcId", corpus_file)
+      let msg_bytes = @codec.hex_to_bytes(json_str(tc, "msg", corpus_file)) catch {
+        _ => abort("Bad msg hex in " + corpus_file)
+      }
+      let digest = @codec.sha256_digest(msg_bytes).to_bytes()
+      let sig = @codec.hex_to_bytes(json_str(tc, "sig", corpus_file)) catch {
+        _ => abort("Bad sig hex in " + corpus_file)
+      }
+      let res_str = json_str(tc, "result", corpus_file)
+      out.push({
+        tc_id,
+        pub_comp,
+        digest,
+        sig,
+        expected_valid: res_str == "valid",
+      })
+    }
+  }
+  cache.set(cache_key, out)
+  out
+}
+
+///|
+fn wp_filter_slice_vectors(
+  all_vecs : Array[WpSliceVec],
+  slice_kind : String,
+) -> Array[WpSliceVec] {
+  if slice_kind == "full_corpus" {
+    return all_vecs
+  }
+  let out : Array[WpSliceVec] = []
+  for v in all_vecs {
+    if slice_kind == "valid_only" && v.expected_valid {
+      out.push(v)
+    } else if slice_kind == "invalid_only" && !v.expected_valid {
+      out.push(v)
+    }
+  }
+  out
+}
+
+///|
+fn wp_run_slice_live(
+  profile : String,
+  vecs : Array[WpSliceVec],
+) -> WpSliceLiveResult {
+  let tx = StringBuilder(capacity=16384)
+  let mut valid = 0
+  let mut invalid_signature = 0
+  let mut malformed_input = 0
+  @ecdsa.verify_stage_counters_reset()
+  for v in vecs {
+    let r = @ecdsa.verify_profile(profile, v.pub_comp, v.digest, v.sig)
+    let o_label = wp_outcome_label(r.outcome())
+    match r.outcome() {
+      Valid => valid = valid + 1
+      InvalidSignature => invalid_signature = invalid_signature + 1
+      MalformedInputError => malformed_input = malformed_input + 1
+    }
+    tx.write_string(v.tc_id.to_string())
+    tx.write_string(":")
+    tx.write_string(o_label)
+    tx.write_string(":")
+    tx.write_string(r.code().code().to_string())
+    tx.write_string(":")
+    tx.write_string(r.reason_code())
+    tx.write_string("\n")
+  }
+  let stages = @ecdsa.verify_stage_counters_snapshot()
+  let transcript_sha256 = @codec.sha256_hex(ascii_bytes_wp(tx.to_string()))
+  {
+    vectors: vecs.length(),
+    valid,
+    invalid_signature,
+    malformed_input,
+    transcript_sha256,
+    stages,
+  }
+}
+
+///|
+let k_fast_reject_required_sources : Array[String] = [
+  "examples/oracles/ecdsa/bench/mbt/bench_core.mbt",
+  "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt",
+  "ffi/c/include/silverfire.h",
+  "ffi/c/src/silverfire_client.c",
+  "libs/crypto_codec/ecdsa_sig.mbt",
+  "libs/crypto_curve/fast_p256.mbt",
+  "libs/crypto_curve/fast_p256_native.mbt",
+  "libs/crypto_curve/fast_secp256k1.mbt",
+  "libs/crypto_curve/fast_secp256k1_native.mbt",
+  "libs/crypto_curve/sfj_pub_stub.c",
+  "libs/crypto_ecdsa/verify.mbt",
+  "libs/crypto_ecdsa/verify_native.mbt",
+  "libs/crypto_ecdsa/verify_portable.mbt",
+]
+
+///|
+let k_fast_reject_required_corpora : Array[String] = [
+  "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+  "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+  "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+  "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+  "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+]
+
+///|
+let k_fast_reject_required_matrix : Array[(String, String, String, String, String)] = [
+  (
+    "secp256k1_bitcoin_valid",
+    "Secp256k1BitcoinDer",
+    "secp256k1",
+    "valid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+  ),
+  (
+    "secp256k1_bitcoin_invalid",
+    "Secp256k1BitcoinDer",
+    "secp256k1",
+    "invalid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+  ),
+  (
+    "secp256k1_bitcoin_full",
+    "Secp256k1BitcoinDer",
+    "secp256k1",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+  ),
+  (
+    "p256_der_valid",
+    "P256Der",
+    "p256",
+    "valid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+  ),
+  (
+    "p256_der_invalid",
+    "P256Der",
+    "p256",
+    "invalid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+  ),
+  (
+    "p256_der_full",
+    "P256Der",
+    "p256",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+  ),
+  (
+    "secp256k1_der_valid",
+    "Secp256k1Der",
+    "secp256k1",
+    "valid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+  ),
+  (
+    "secp256k1_der_invalid",
+    "Secp256k1Der",
+    "secp256k1",
+    "invalid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+  ),
+  (
+    "secp256k1_der_full",
+    "Secp256k1Der",
+    "secp256k1",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+  ),
+  (
+    "secp256k1_p1363_valid",
+    "Secp256k1P1363",
+    "secp256k1",
+    "valid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+  ),
+  (
+    "secp256k1_p1363_invalid",
+    "Secp256k1P1363",
+    "secp256k1",
+    "invalid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+  ),
+  (
+    "secp256k1_p1363_full",
+    "Secp256k1P1363",
+    "secp256k1",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+  ),
+  (
+    "p256_p1363_valid",
+    "P256P1363",
+    "p256",
+    "valid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+  ),
+  (
+    "p256_p1363_invalid",
+    "P256P1363",
+    "p256",
+    "invalid_only",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+  ),
+  (
+    "p256_p1363_full",
+    "P256P1363",
+    "p256",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+  ),
+  (
+    "secp256k1_cip49_full",
+    "Secp256k1Cip49",
+    "secp256k1",
+    "full_corpus",
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+  ),
+]
+
+///|
+/// Independent code-side pin of the canonical `receipt_payload_sha256` of
+/// `receipts/wycheproof-fast-reject-v032.json` (`R1-26`).
+let k_pinned_fast_reject_payload_sha256 : String = "6e3f98afb23a10e6019ed3b27fa9e0bf2d724ba4720e8c83da87e4c7be40a657"
+
+///|
+fn wp_compute_fast_reject_payload_sha256(
+  root : Map[String, Json],
+) -> Result[String, String] {
+  let canon = StringBuilder(capacity=32768)
+  canon.write_string("FR_HEADER:")
+  wp_write_canon_field(canon, json_str(root, "schema_version", "fr"))
+  wp_write_canon_field(canon, json_str(root, "evidence_level", "fr"))
+  wp_write_canon_field(canon, json_str(root, "baseline_commit", "fr"))
+  wp_write_canon_field(canon, json_str(root, "baseline_tag", "fr"))
+  wp_write_canon_field(canon, json_str(root, "candidate_branch", "fr"))
+  canon.write_string("\n")
+
+  let prov = json_obj(
+    match root.get("candidate_provenance") {
+      Some(v) => v
+      None => return Err("Missing candidate_provenance")
+    },
+    "candidate_provenance",
+  )
+  let cand_src = json_obj(
+    match prov.get("candidate_source_sha256") {
+      Some(v) => v
+      None => return Err("Missing candidate_source_sha256")
+    },
+    "candidate_source_sha256",
+  )
+  let comp = json_obj(
+    match prov.get("compiler_identity") {
+      Some(v) => v
+      None => return Err("Missing compiler_identity")
+    },
+    "compiler_identity",
+  )
+  let bin = json_obj(
+    match prov.get("candidate_binary_identity") {
+      Some(v) => v
+      None => return Err("Missing candidate_binary_identity")
+    },
+    "candidate_binary_identity",
+  )
+  canon.write_string("PROV:")
+  wp_write_canon_field(canon, json_str(prov, "candidate_branch", "prov"))
+  wp_write_canon_field(canon, json_str(prov, "candidate_base_commit", "prov"))
+  wp_write_canon_field(
+    canon,
+    json_str(prov, "candidate_source_tree_sha256", "prov"),
+  )
+  for p in k_fast_reject_required_sources {
+    wp_write_canon_field(canon, p)
+    wp_write_canon_field(canon, json_str(cand_src, p, "candidate_source_sha256"))
+  }
+  wp_write_canon_field(canon, json_str(comp, "moon_version", "comp"))
+  wp_write_canon_field(canon, json_str(comp, "moonc_version", "comp"))
+  wp_write_canon_field(canon, json_str(comp, "moon_binary_sha256", "comp"))
+  wp_write_canon_field(canon, json_str(comp, "clang_version", "comp"))
+  wp_write_canon_field(canon, json_str(comp, "clang_binary_sha256", "comp"))
+  wp_write_canon_field(canon, json_str(bin, "native_runner_relpath", "bin"))
+  wp_write_canon_field(canon, json_str(bin, "native_runner_sha256", "bin"))
+  wp_write_canon_field(
+    canon,
+    json_int(bin, "native_runner_bytes", "bin").to_string(),
+  )
+  wp_write_canon_field(canon, json_str(bin, "selune_mcw_relpath", "bin"))
+  wp_write_canon_field(canon, json_str(bin, "selune_mcw_sha256", "bin"))
+  wp_write_canon_field(
+    canon,
+    json_int(bin, "selune_mcw_bytes", "bin").to_string(),
+  )
+  wp_write_canon_field(canon, json_str(bin, "build_mode", "bin"))
+  wp_write_canon_field(canon, json_str(bin, "cc_flags", "bin"))
+  wp_write_canon_field(canon, json_str(bin, "stub_cc_flags", "bin"))
+  canon.write_string("\n")
+
+  let prec = json_obj(
+    match root.get("precedence_matrix_receipt") {
+      Some(v) => v
+      None => return Err("Missing precedence_matrix_receipt")
+    },
+    "precedence_matrix_receipt",
+  )
+  canon.write_string("PREC:")
+  wp_write_canon_field(canon, json_str(prec, "path", "prec"))
+  wp_write_canon_field(canon, json_str(prec, "file_sha256", "prec"))
+  wp_write_canon_field(canon, json_str(prec, "matrix_payload_sha256", "prec"))
+  wp_write_canon_field(canon, json_int(prec, "row_count", "prec").to_string())
+  wp_write_canon_field(
+    canon,
+    json_int(prec, "c_abi_rows_verified_live", "prec").to_string(),
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(prec, "all_precedence_probes_identical", "prec") {
+      "1"
+    } else {
+      "0"
+    },
+  )
+  canon.write_string("\n")
+
+  let pinned_corpora = json_obj(
+    match root.get("pinned_corpora") {
+      Some(v) => v
+      None => return Err("Missing pinned_corpora")
+    },
+    "pinned_corpora",
+  )
+  for cp in k_fast_reject_required_corpora {
+    let co = json_obj(
+      match pinned_corpora.get(cp) {
+        Some(v) => v
+        None => return Err("Missing pinned corpus: " + cp)
+      },
+      cp,
+    )
+    canon.write_string("CORPUS:")
+    wp_write_canon_field(canon, cp)
+    wp_write_canon_field(canon, json_str(co, "sha256", cp))
+    wp_write_canon_field(canon, json_int(co, "bytes", cp).to_string())
+    canon.write_string("\n")
+  }
+
+  let nr = json_obj(
+    match root.get("native_runner_matched") {
+      Some(v) => v
+      None => return Err("Missing native_runner_matched")
+    },
+    "native_runner_matched",
+  )
+  canon.write_string("NR:")
+  wp_write_canon_field(canon, json_str(nr, "runner", "nr"))
+  wp_write_canon_field(
+    canon,
+    json_int(nr, "self_check_checksum_baseline", "nr").to_string(),
+  )
+  wp_write_canon_field(
+    canon,
+    json_int(nr, "self_check_checksum_candidate", "nr").to_string(),
+  )
+  let nr_corpora = json_obj(
+    match nr.get("corpora") {
+      Some(v) => v
+      None => return Err("Missing native_runner_matched.corpora")
+    },
+    "nr.corpora",
+  )
+  let nr_keys : Array[String] = [
+    "wycheproof_k1_valid",
+    "wycheproof_k1_all",
+    "wycheproof_p256_valid",
+    "wycheproof_p256_all",
+  ]
+  for nk in nr_keys {
+    let c = json_obj(
+      match nr_corpora.get(nk) {
+        Some(v) => v
+        None => return Err("Missing native_runner corpus: " + nk)
+      },
+      nk,
+    )
+    wp_write_canon_field(canon, nk)
+    wp_write_canon_field(canon, json_int(c, "vectors", nk).to_string())
+    wp_write_canon_field(
+      canon,
+      json_int(c, "strict_matched_baseline", nk).to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(c, "strict_matched_candidate", nk).to_string(),
+    )
+    wp_write_canon_field(canon, json_int(c, "batches", nk).to_string())
+    wp_write_canon_field(
+      canon,
+      json_double(c, "baseline_median_ms", nk).to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(c, "baseline_p95_ms", nk).to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(c, "candidate_median_ms", nk).to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(c, "candidate_p95_ms", nk).to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(c, "speedup_ratio", nk).to_string(),
+    )
+  }
+  canon.write_string("\n")
+
+  let slices = json_arr(
+    match root.get("slices") {
+      Some(v) => v
+      None => return Err("Missing slices")
+    },
+    "slices",
+  )
+  for i = 0; i < slices.length(); i = i + 1 {
+    let s = json_obj(slices[i], "slice")
+    let base_o = json_obj(s.get("baseline").unwrap(), "slice.baseline")
+    let cand_o = json_obj(s.get("candidate").unwrap(), "slice.candidate")
+    let base_st = json_obj(base_o.get("stage_call_counts").unwrap(), "base.st")
+    let cand_st = json_obj(cand_o.get("stage_call_counts").unwrap(), "cand.st")
+    let delta_o = json_obj(s.get("delta").unwrap(), "slice.delta")
+    canon.write_string("SLICE:")
+    wp_write_canon_field(canon, json_str(s, "slice_id", "slice"))
+    wp_write_canon_field(canon, json_str(s, "profile", "slice"))
+    wp_write_canon_field(canon, json_str(s, "curve", "slice"))
+    wp_write_canon_field(canon, json_str(s, "slice_kind", "slice"))
+    wp_write_canon_field(canon, json_str(s, "corpus_file", "slice"))
+    wp_write_canon_field(canon, json_str(s, "corpus_sha256", "slice"))
+    wp_write_canon_field(canon, json_int(s, "vectors", "slice").to_string())
+    wp_write_canon_field(canon, json_int(s, "valid", "slice").to_string())
+    wp_write_canon_field(
+      canon,
+      json_int(s, "invalid_signature", "slice").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(s, "malformed_input", "slice").to_string(),
+    )
+    wp_write_canon_field(canon, json_int(s, "batches", "slice").to_string())
+    wp_write_canon_field(
+      canon,
+      json_int(s, "warmup_batches", "slice").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      if json_bool(s, "per_vector_results_identical", "slice") {
+        "1"
+      } else {
+        "0"
+      },
+    )
+    wp_write_canon_field(
+      canon,
+      json_str(s, "transcript_sha256_baseline", "slice"),
+    )
+    wp_write_canon_field(
+      canon,
+      json_str(s, "transcript_sha256_candidate", "slice"),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(base_o, "median_ms", "base").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(base_o, "p95_ms", "base").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(base_st, "decompress_calls", "base.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(base_st, "native_verify_ffi_calls", "base.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(base_st, "portable_reverify_calls", "base.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(base_st, "infinity_disambig_calls", "base.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(cand_o, "median_ms", "cand").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(cand_o, "p95_ms", "cand").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "decompress_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "native_verify_ffi_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "native_valid_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "native_reject_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "portable_fallback_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "portable_reverify_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_int(cand_st, "infinity_disambig_calls", "cand.st").to_string(),
+    )
+    wp_write_canon_field(
+      canon,
+      json_double(delta_o, "speedup_ratio", "delta").to_string(),
+    )
+    canon.write_string("\n")
+  }
+
+  let gate = json_obj(
+    match root.get("comparative_claim_gate") {
+      Some(v) => v
+      None => return Err("Missing comparative_claim_gate")
+    },
+    "gate",
+  )
+  canon.write_string("GATE:")
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "all_transcripts_identical", "gate") { "1" } else { "0" },
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "all_corpora_matched", "gate") { "1" } else { "0" },
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "all_precedence_probes_identical", "gate") {
+      "1"
+    } else {
+      "0"
+    },
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "native_abi_codes_preserved_0_to_3", "gate") {
+      "1"
+    } else {
+      "0"
+    },
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "sfj_infinity_code_allocated", "gate") {
+      "1"
+    } else {
+      "0"
+    },
+  )
+  wp_write_canon_field(
+    canon,
+    if json_bool(gate, "comparative_claim_allowed", "gate") { "1" } else { "0" },
+  )
+  canon.write_string("\n")
+  Ok(@codec.sha256_hex(ascii_bytes_wp(canon.to_string())))
+}
+
+///|
+fn check_fast_reject_benchmark_gate(
+  raw_json : String,
+  run_live_replay : Bool,
+  verify_payload_pin : Bool,
+  expected_independent_sha : String,
+) -> Result[Int, String] {
   let root = json_obj(
     @json.parse(raw_json) catch {
       _ => return Err("Failed to parse wycheproof-fast-reject-v032.json")
@@ -977,11 +2221,96 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
   if !json_bool(gate, "comparative_claim_allowed", "gate") ||
     !json_bool(gate, "all_transcripts_identical", "gate") ||
     !json_bool(gate, "all_corpora_matched", "gate") ||
+    !json_bool(gate, "all_precedence_probes_identical", "gate") ||
     !json_bool(gate, "native_abi_codes_preserved_0_to_3", "gate") ||
     json_bool(gate, "sfj_infinity_code_allocated", "gate") {
     return Err("comparative_claim_gate blocked comparative claim")
   }
-  // Verify pinned precedence matrix file SHA-256 matches live disk artifact
+
+  // 1. Verify immutable candidate provenance: live source SHA-256s, tree digest, compiler & binary pins
+  let prov = json_obj(
+    match root.get("candidate_provenance") {
+      Some(v) => v
+      None => return Err("Missing candidate_provenance")
+    },
+    "candidate_provenance",
+  )
+  if json_str(prov, "candidate_branch", "prov") !=
+    json_str(root, "candidate_branch", "fast_reject") {
+    return Err("candidate_branch mismatch between root and candidate_provenance")
+  }
+  if !wp_is_lower_hex_of_len(
+      json_str(prov, "candidate_base_commit", "prov"),
+      40,
+    ) {
+    return Err("Invalid candidate_base_commit SHA")
+  }
+  let cand_src = json_obj(
+    match prov.get("candidate_source_sha256") {
+      Some(v) => v
+      None => return Err("Missing candidate_source_sha256")
+    },
+    "candidate_source_sha256",
+  )
+  if cand_src.length() != k_fast_reject_required_sources.length() {
+    return Err("candidate_source_sha256 cardinality mismatch")
+  }
+  let tree_manifest = StringBuilder(capacity=2048)
+  for p in k_fast_reject_required_sources {
+    let rec_sha = match cand_src.get(p) {
+      Some(String(s)) => s
+      _ => return Err("Missing required candidate source pin: " + p)
+    }
+    let live_sha = @codec.sha256_hex(read_repo_file_bytes(p))
+    if rec_sha != live_sha {
+      return Err("Candidate source SHA-256 mismatch on " + p)
+    }
+    tree_manifest.write_string(p)
+    tree_manifest.write_string(":")
+    tree_manifest.write_string(live_sha)
+    tree_manifest.write_string("\n")
+  }
+  let live_tree_sha = @codec.sha256_hex(ascii_bytes_wp(tree_manifest.to_string()))
+  let rec_tree_sha = json_str(prov, "candidate_source_tree_sha256", "prov")
+  if live_tree_sha != rec_tree_sha {
+    return Err(
+      "Candidate source tree SHA-256 mismatch: expected=" +
+      rec_tree_sha +
+      " actual=" +
+      live_tree_sha,
+    )
+  }
+  let comp = json_obj(
+    match prov.get("compiler_identity") {
+      Some(v) => v
+      None => return Err("Missing compiler_identity")
+    },
+    "compiler_identity",
+  )
+  if json_str(comp, "moon_version", "comp").length() == 0 ||
+    json_str(comp, "moonc_version", "comp").length() == 0 ||
+    json_str(comp, "clang_version", "comp").length() == 0 ||
+    !wp_is_lower_hex_of_len(json_str(comp, "moon_binary_sha256", "comp"), 64) ||
+    !wp_is_lower_hex_of_len(json_str(comp, "clang_binary_sha256", "comp"), 64) {
+    return Err("Invalid or incomplete compiler_identity pin")
+  }
+  let bin = json_obj(
+    match prov.get("candidate_binary_identity") {
+      Some(v) => v
+      None => return Err("Missing candidate_binary_identity")
+    },
+    "candidate_binary_identity",
+  )
+  if json_str(bin, "native_runner_relpath", "bin").length() == 0 ||
+    json_str(bin, "selune_mcw_relpath", "bin").length() == 0 ||
+    !wp_is_lower_hex_of_len(json_str(bin, "native_runner_sha256", "bin"), 64) ||
+    !wp_is_lower_hex_of_len(json_str(bin, "selune_mcw_sha256", "bin"), 64) ||
+    json_int(bin, "native_runner_bytes", "bin") <= 0 ||
+    json_int(bin, "selune_mcw_bytes", "bin") <= 0 {
+    return Err("Invalid or incomplete candidate_binary_identity pin")
+  }
+
+  // 2. Verify pinned precedence matrix file SHA-256 AND v2 canonical payload SHA-256
   let prec_rec = json_obj(
     match root.get("precedence_matrix_receipt") {
       Some(v) => v
@@ -995,7 +2324,16 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
   if prec_live_sha != prec_expected_sha {
     return Err("Precedence receipt file SHA-256 mismatch")
   }
-  // Verify native_runner matched self-check checksum
+  if json_str(prec_rec, "matrix_payload_sha256", "prec_rec") !=
+    k_pinned_precedence_matrix_sha256 {
+    return Err("Precedence receipt matrix_payload_sha256 mismatch")
+  }
+  if json_int(prec_rec, "row_count", "prec_rec") != 65 ||
+    json_int(prec_rec, "c_abi_rows_verified_live", "prec_rec") != 41 {
+    return Err("Precedence receipt row/C-ABI count mismatch")
+  }
+
+  // 3. Verify native_runner matched self-check checksum & 4 corpora
   let nr = json_obj(
     match root.get("native_runner_matched") {
       Some(v) => v
@@ -1004,10 +2342,12 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
     "native_runner_matched",
   )
   if json_int(nr, "self_check_checksum_baseline", "nr") !=
-    json_int(nr, "self_check_checksum_candidate", "nr") {
+    json_int(nr, "self_check_checksum_candidate", "nr") ||
+    !json_bool(nr, "self_check_checksum_identical", "nr") {
     return Err("native_runner self_check_checksum mismatch")
   }
-  // Verify every slice has matching transcripts, live corpus SHA-256, medians/tails, and stage call counts
+
+  // 4. Verify exact unique 16-entry profile-by-slice matrix + live transcripts + live 7-counter artifact bounds
   let slices = json_arr(
     match root.get("slices") {
       Some(v) => v
@@ -1015,23 +2355,45 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
     },
     "slices",
   )
-  let mut saw_valid = false
-  let mut saw_invalid = false
-  let mut saw_full = false
-  let corpus_cache : Map[String, String] = Map([])
+  let required_by_id : Map[String, (String, String, String, String)] = Map([])
+  for req in k_fast_reject_required_matrix {
+    let (sid, prof, crv, kind, cfile) = req
+    required_by_id.set(sid, (prof, crv, kind, cfile))
+  }
+  let seen_ids : Map[String, Bool] = Map([])
+  let seen_prof_kind : Map[String, Bool] = Map([])
+  let corpus_sha_cache : Map[String, String] = Map([])
+  let corpus_vec_cache : Map[String, Array[WpSliceVec]] = Map([])
+
   for i = 0; i < slices.length(); i = i + 1 {
     let s = json_obj(slices[i], "slice")
     let sid = json_str(s, "slice_id", "slice")
+    let profile = json_str(s, "profile", "slice")
+    let curve = json_str(s, "curve", "slice")
     let kind = json_str(s, "slice_kind", "slice")
-    if kind == "valid_only" {
-      saw_valid = true
-    } else if kind == "invalid_only" {
-      saw_invalid = true
-    } else if kind == "full_corpus" {
-      saw_full = true
-    } else {
-      return Err("Unknown slice_kind on " + sid)
+    let cfile = json_str(s, "corpus_file", "slice")
+
+    if seen_ids.contains(sid) {
+      return Err("Duplicate slice_id in matrix: " + sid)
     }
+    seen_ids.set(sid, true)
+    let pk_key = profile + ":" + kind
+    if seen_prof_kind.contains(pk_key) {
+      return Err("Duplicate (profile, slice_kind) pair in matrix: " + pk_key)
+    }
+    seen_prof_kind.set(pk_key, true)
+
+    match required_by_id.get(sid) {
+      None => return Err("Unexpected slice_id not in required matrix: " + sid)
+      Some((req_prof, req_curve, req_kind, req_cfile)) =>
+        if profile != req_prof ||
+          curve != req_curve ||
+          kind != req_kind ||
+          cfile != req_cfile {
+          return Err("Matrix metadata mismatch on slice " + sid)
+        }
+    }
+
     let batches = json_int(s, "batches", "slice")
     if batches < 25 {
       return Err("Insufficient sample count on " + sid)
@@ -1041,16 +2403,15 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
     }
     let tx_b = json_str(s, "transcript_sha256_baseline", "slice")
     let tx_c = json_str(s, "transcript_sha256_candidate", "slice")
-    if tx_b.length() != 64 || tx_b != tx_c {
+    if !wp_is_lower_hex_of_len(tx_b, 64) || tx_b != tx_c {
       return Err("Transcript mismatch on slice " + sid)
     }
-    let cfile = json_str(s, "corpus_file", "slice")
     let csha_rec = json_str(s, "corpus_sha256", "slice")
-    let csha_live = match corpus_cache.get(cfile) {
+    let csha_live = match corpus_sha_cache.get(cfile) {
       Some(h) => h
       None => {
         let h = @codec.sha256_hex(read_repo_file_bytes(cfile))
-        corpus_cache.set(cfile, h)
+        corpus_sha_cache.set(cfile, h)
         h
       }
     }
@@ -1070,32 +2431,100 @@ fn check_fast_reject_benchmark_gate(raw_json : String) -> Result[Int, String] {
     let _ = json_int(base_st, "decompress_calls", "base.stages")
     let _ = json_int(base_st, "native_verify_ffi_calls", "base.stages")
     let _ = json_int(base_st, "portable_reverify_calls", "base.stages")
-    let _ = json_int(cand_st, "decompress_calls", "cand.stages")
-    let _ = json_int(cand_st, "native_verify_ffi_calls", "cand.stages")
+    let cand_dec = json_int(cand_st, "decompress_calls", "cand.stages")
+    let cand_nat = json_int(cand_st, "native_verify_ffi_calls", "cand.stages")
+    let cand_nval = json_int(cand_st, "native_valid_calls", "cand.stages")
+    let cand_nrej = json_int(cand_st, "native_reject_calls", "cand.stages")
+    let cand_pfb = json_int(cand_st, "portable_fallback_calls", "cand.stages")
     let cand_port = json_int(cand_st, "portable_reverify_calls", "cand.stages")
-    if cand_port != 0 {
-      return Err("Candidate portable_reverify_calls != 0 on " + sid)
+    let cand_inf = json_int(cand_st, "infinity_disambig_calls", "cand.stages")
+    if cand_pfb != 0 || cand_port != 0 {
+      return Err("Candidate portable fallback/reverify != 0 on " + sid)
+    }
+    if cand_nval + cand_nrej != cand_nat {
+      return Err("Candidate native_valid + native_reject != native_verify_ffi on " + sid)
+    }
+
+    if run_live_replay {
+      let all_vecs = wp_load_corpus_vectors(cfile, curve, corpus_vec_cache)
+      let slice_vecs = wp_filter_slice_vectors(all_vecs, kind)
+      let live = wp_run_slice_live(profile, slice_vecs)
+      if live.vectors != json_int(s, "vectors", "slice") ||
+        live.valid != json_int(s, "valid", "slice") ||
+        live.invalid_signature != json_int(s, "invalid_signature", "slice") ||
+        live.malformed_input != json_int(s, "malformed_input", "slice") {
+        return Err("Live verdict count mismatch on slice " + sid)
+      }
+      if live.transcript_sha256 != tx_c {
+        return Err(
+          "Live candidate transcript mismatch on slice " +
+          sid +
+          ": receipt=" +
+          tx_c +
+          " live=" +
+          live.transcript_sha256,
+        )
+      }
+      if live.stages.decompress_calls != cand_dec ||
+        live.stages.native_verify_calls != cand_nat ||
+        live.stages.native_valid_calls != cand_nval ||
+        live.stages.native_reject_calls != cand_nrej ||
+        live.stages.portable_fallback_calls != 0 ||
+        live.stages.portable_reverify_calls != 0 ||
+        live.stages.infinity_disambig_calls != cand_inf {
+        return Err("Live artifact-bound stage counter mismatch on slice " + sid)
+      }
     }
   }
-  if !(saw_valid && saw_invalid && saw_full) {
-    return Err("Missing required valid_only / invalid_only / full_corpus slice coverage")
+  if seen_ids.length() != k_fast_reject_required_matrix.length() ||
+    slices.length() != k_fast_reject_required_matrix.length() {
+    return Err("Missing required profile-by-slice matrix entry")
+  }
+
+  // 5. Recompute & verify canonical receipt_payload_sha256 + independent code pin
+  if verify_payload_pin {
+    let pinned_payload_sha = json_str(root, "receipt_payload_sha256", "fast_reject")
+    let live_payload_sha = match wp_compute_fast_reject_payload_sha256(root) {
+      Ok(h) => h
+      Err(e) => return Err(e)
+    }
+    if live_payload_sha != pinned_payload_sha {
+      return Err(
+        "Fast-reject receipt_payload_sha256 mismatch: expected=" +
+        pinned_payload_sha +
+        " actual=" +
+        live_payload_sha,
+      )
+    }
+    if expected_independent_sha != "" &&
+      live_payload_sha != expected_independent_sha {
+      return Err(
+        "Fast-reject independent payload SHA-256 pin mismatch: pinned_const=" +
+        expected_independent_sha +
+        " actual=" +
+        live_payload_sha,
+      )
+    }
   }
   Ok(slices.length())
 }
 
 ///|
-test "V032-H-013: wycheproof-fast-reject-v032.json matched slices, live corpus pins, and negative controls" {
+test "V032-H-013: wycheproof-fast-reject-v032.json provenance, unique matrix, live counters, payload pin, and negative controls" {
   let raw = read_receipt_file("wycheproof-fast-reject-v032.json")
-  match check_fast_reject_benchmark_gate(raw) {
+  match
+    check_fast_reject_benchmark_gate(
+      raw, true, true, k_pinned_fast_reject_payload_sha256,
+    ) {
     Ok(n) => assert_eq(n, 16)
     Err(e) => abort(e)
   }
-  // Negative control 1: candidate per-vector result mismatch MUST block comparative claim
+  // Negative control 1: candidate per-vector transcript mismatch MUST block comparative claim
   let bad_tx = raw.replace(
     old="\"transcript_sha256_candidate\": \"a2003fd2",
     new="\"transcript_sha256_candidate\": \"00000000",
   )
-  match check_fast_reject_benchmark_gate(bad_tx) {
+  match check_fast_reject_benchmark_gate(bad_tx, false, false, "") {
     Err(msg) => assert_true(msg.contains("Transcript mismatch"))
     Ok(_) => abort("Negative control failed: transcript mismatch did not block comparative claim")
   }
@@ -1104,7 +2533,7 @@ test "V032-H-013: wycheproof-fast-reject-v032.json matched slices, live corpus p
     old="\"corpus_sha256\": \"d3729ce8",
     new="\"corpus_sha256\": \"ffffffff",
   )
-  match check_fast_reject_benchmark_gate(bad_corpus) {
+  match check_fast_reject_benchmark_gate(bad_corpus, false, false, "") {
     Err(msg) => assert_true(msg.contains("Corpus SHA-256 mismatch"))
     Ok(_) => abort("Negative control failed: mismatched corpus did not block comparative claim")
   }
@@ -1113,8 +2542,120 @@ test "V032-H-013: wycheproof-fast-reject-v032.json matched slices, live corpus p
     old="\"self_check_checksum_candidate\": 1305428567",
     new="\"self_check_checksum_candidate\": 1305428568",
   )
-  match check_fast_reject_benchmark_gate(bad_ck) {
+  match check_fast_reject_benchmark_gate(bad_ck, false, false, "") {
     Err(msg) => assert_true(msg.contains("self_check_checksum mismatch"))
     Ok(_) => abort("Negative control failed: checksum mismatch did not block comparative claim")
+  }
+  // Negative control 4: drifted candidate source SHA-256 MUST fail
+  let bad_src = raw.replace(
+    old="\"libs/crypto_ecdsa/verify.mbt\": \"",
+    new="\"libs/crypto_ecdsa/verify.mbt\": \"0",
+  )
+  match check_fast_reject_benchmark_gate(bad_src, false, false, "") {
+    Err(msg) => assert_true(msg.contains("Candidate source SHA-256 mismatch"))
+    Ok(_) => abort("Negative control failed: drifted candidate source hash accepted")
+  }
+  // Negative control 5: drifted candidate_source_tree_sha256 MUST fail
+  let bad_tree = raw.replace(
+    old="\"candidate_source_tree_sha256\": \"",
+    new="\"candidate_source_tree_sha256\": \"f",
+  )
+  match check_fast_reject_benchmark_gate(bad_tree, false, false, "") {
+    Err(msg) => assert_true(msg.contains("Candidate source tree SHA-256 mismatch"))
+    Ok(_) => abort("Negative control failed: drifted candidate source tree digest accepted")
+  }
+  // Negative control 6: duplicate slice_id MUST fail unique matrix check
+  let dup_slice = raw.replace(
+    old="\"slice_id\": \"secp256k1_bitcoin_invalid\"",
+    new="\"slice_id\": \"secp256k1_bitcoin_valid\"",
+  )
+  match check_fast_reject_benchmark_gate(dup_slice, false, false, "") {
+    Err(msg) => assert_true(msg.contains("Duplicate slice_id"))
+    Ok(_) => abort("Negative control failed: duplicate slice_id accepted")
+  }
+  // Negative control 7: swapped (profile, slice_kind) MUST fail unique matrix check
+  let bad_pair = raw.replace(
+    old="\"slice_kind\": \"invalid_only\"",
+    new="\"slice_kind\": \"valid_only\"",
+  )
+  match check_fast_reject_benchmark_gate(bad_pair, false, false, "") {
+    Err(msg) => assert_true(msg.contains("Duplicate (profile, slice_kind)"))
+    Ok(_) => abort("Negative control failed: duplicate (profile, slice_kind) accepted")
+  }
+  // Negative control 8: non-zero candidate portable_fallback_calls MUST fail
+  let bad_pfb = raw.replace(
+    old="\"portable_fallback_calls\": 0",
+    new="\"portable_fallback_calls\": 1",
+  )
+  match check_fast_reject_benchmark_gate(bad_pfb, false, false, "") {
+    Err(msg) => assert_true(msg.contains("portable fallback/reverify != 0"))
+    Ok(_) => abort("Negative control failed: non-zero portable_fallback_calls accepted")
+  }
+  // Negative control 9: forged artifact-bound stage counter MUST fail live replay
+  let bad_stage = raw.replace(
+    old="\"native_valid_calls\": 162",
+    new="\"native_valid_calls\": 161",
+  )
+  match check_fast_reject_benchmark_gate(bad_stage, true, false, "") {
+    Err(msg) =>
+      assert_true(
+        msg.contains("native_valid + native_reject") ||
+        msg.contains("Live artifact-bound stage counter mismatch"),
+      )
+    Ok(_) => abort("Negative control failed: forged stage counter accepted")
+  }
+  // Negative control 9b: forged candidate decompress_calls (passing static sum check) MUST fail live artifact replay
+  let bad_decomp = raw.replace(
+    old="\"decompress_calls\": 162,\n          \"native_verify_ffi_calls\": 162,\n          \"native_valid_calls\": 162",
+    new="\"decompress_calls\": 161,\n          \"native_verify_ffi_calls\": 162,\n          \"native_valid_calls\": 162",
+  )
+  assert_true(bad_decomp != raw)
+  match check_fast_reject_benchmark_gate(bad_decomp, true, false, "") {
+    Err(msg) => assert_true(msg.contains("Live artifact-bound stage counter mismatch"))
+    Ok(_) => abort("Negative control failed: forged candidate decompress_calls passed live replay")
+  }
+  // Negative control 9c: missing required slice in matrix MUST fail exact 16-entry cardinality check
+  let bad_missing = raw.replace(
+    old="\"slice_id\": \"secp256k1_cip49_full\"",
+    new="\"slice_id\": \"secp256k1_bogus_slice\"",
+  )
+  match check_fast_reject_benchmark_gate(bad_missing, false, false, "") {
+    Err(msg) => assert_true(msg.contains("Unexpected slice_id not in required matrix"))
+    Ok(_) => abort("Negative control failed: unexpected/missing matrix slice accepted")
+  }
+  // Negative control 10: mutated receipt_payload_sha256 MUST fail payload self-pin gate
+  let bad_pin = raw.replace(
+    old="\"receipt_payload_sha256\": \"",
+    new="\"receipt_payload_sha256\": \"0",
+  )
+  match
+    check_fast_reject_benchmark_gate(
+      bad_pin, false, true, k_pinned_fast_reject_payload_sha256,
+    ) {
+    Err(msg) => assert_true(msg.contains("receipt_payload_sha256 mismatch"))
+    Ok(_) => abort("Negative control failed: mutated receipt_payload_sha256 accepted")
+  }
+  // Negative control 11: mutated binary pin / timing field MUST fail payload self-pin gate
+  let bad_bin = raw.replace(
+    old="\"native_runner_bytes\": 2411312",
+    new="\"native_runner_bytes\": 2411313",
+  )
+  match
+    check_fast_reject_benchmark_gate(
+      bad_bin, false, true, k_pinned_fast_reject_payload_sha256,
+    ) {
+    Err(msg) => assert_true(msg.contains("receipt_payload_sha256 mismatch"))
+    Ok(_) => abort("Negative control failed: mutated candidate binary size accepted")
+  }
+  // Negative control 12: independent code pin rejects co-mutated JSON
+  match
+    check_fast_reject_benchmark_gate(
+      raw,
+      false,
+      true,
+      "0000000000000000000000000000000000000000000000000000000000000000",
+    ) {
+    Err(msg) => assert_true(msg.contains("independent payload SHA-256 pin mismatch"))
+    Ok(_) => abort("Negative control failed: independent payload pin mismatch accepted")
   }
 }
