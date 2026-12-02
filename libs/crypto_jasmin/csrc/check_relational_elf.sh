@@ -42,6 +42,88 @@ require_tool objdump
 PINNED_BINSEC_VERSION="0.11"
 DEFAULT_TIMEOUT_S=300
 
+expected_subject_symbols_json() {
+    local arch="$1"
+    case "$arch" in
+        aarch64)
+            jq -n '[
+                "sfj_vault_sign_core_ct",
+                "sfj_vault_scalar_mul_base_ct",
+                "sfj_k1_sign_core_ct_arm_in_dit",
+                "sfj_p256_sign_core_ct_arm_in_dit",
+                "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+                "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+                "sfj_k1_sign_core_ct_arm",
+                "sfj_p256_sign_core_ct_arm",
+                "sfj_arm_dit_enter",
+                "sfj_arm_dit_is_active",
+                "sfj_arm_dit_leave"
+            ]'
+            ;;
+        x86_64)
+            jq -n '[
+                "sfj_vault_sign_core_ct",
+                "sfj_vault_scalar_mul_base_ct",
+                "sfj_k1_sign_core_ct_x86",
+                "sfj_p256_sign_core_ct_x86",
+                "sfj_k1_scalar_mul_base_ct_x86",
+                "sfj_p256_scalar_mul_base_ct_x86"
+            ]'
+            ;;
+        *)
+            fail "unsupported architecture for expected subject symbols: $arch"
+            ;;
+    esac
+}
+
+expected_code_pin_keys_json() {
+    jq -n '[
+        "libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c",
+        "libs/crypto_jasmin/csrc/sf_jasmin_dispatch.c",
+        "libs/crypto_jasmin/csrc/sf_jasmin_abi.h",
+        "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c",
+        "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c",
+        "libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh",
+        "libs/crypto_jasmin/csrc/check_relational_elf.sh",
+        "libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s",
+        "libs/crypto_jasmin/gen/x86_64/p256_point_ct.s"
+    ]'
+}
+
+expected_declared_properties_json() {
+    jq -n '[
+        "control_flow_constant_time",
+        "memory_address_constant_time",
+        "machine_code_secret_erasure"
+    ]'
+}
+
+expected_secret_high_json() {
+    jq -n '[
+        "private_scalar_d_256b",
+        "ephemeral_nonce_k_256b",
+        "stack_secret_limbs_and_comb_indices"
+    ]'
+}
+
+expected_public_low_json() {
+    jq -n '[
+        "curve_id",
+        "message_digest_z_256b",
+        "precomputed_comb_table_base_address",
+        "output_buffer_addresses"
+    ]'
+}
+
+expected_covered_exits_json() {
+    jq -n '[
+        "SFJ_OK (0)",
+        "SFJ_RETRY (2, zero r or s, outputs zeroed)",
+        "SFJ_ERROR (3, invalid args or DIT readback failure)",
+        "UNAVAILABLE (-1, HWCAP_DIT == 0 or ADX/BMI2 absent)"
+    ]'
+}
+
 extract_elf_metadata_json() {
     local elf="$1"
     test -s "$elf" || fail "missing or empty ELF binary: $elf"
@@ -61,35 +143,17 @@ extract_elf_metadata_json() {
     case "$elf_machine" in
         *AArch64*)
             arch_key="aarch64"
-            target_syms=(
-                "sfj_vault_sign_core_ct"
-                "sfj_vault_scalar_mul_base_ct"
-                "sfj_k1_sign_core_ct_arm_in_dit"
-                "sfj_p256_sign_core_ct_arm_in_dit"
-                "sfj_k1_scalar_mul_base_ct_arm_in_dit"
-                "sfj_p256_scalar_mul_base_ct_arm_in_dit"
-                "sfj_k1_sign_core_ct_arm"
-                "sfj_p256_sign_core_ct_arm"
-                "sfj_arm_dit_enter"
-                "sfj_arm_dit_is_active"
-                "sfj_arm_dit_leave"
-            )
             ;;
         *X86-64*|*x86-64*)
             arch_key="x86_64"
-            target_syms=(
-                "sfj_vault_sign_core_ct"
-                "sfj_vault_scalar_mul_base_ct"
-                "sfj_k1_sign_core_ct_x86"
-                "sfj_p256_sign_core_ct_x86"
-                "sfj_k1_scalar_mul_base_ct_x86"
-                "sfj_p256_scalar_mul_base_ct_x86"
-            )
             ;;
         *)
             arch_key="unsupported"
             ;;
     esac
+    if [ "$arch_key" = "aarch64" ] || [ "$arch_key" = "x86_64" ]; then
+        mapfile -t target_syms < <(expected_subject_symbols_json "$arch_key" | jq -r '.[]')
+    fi
 
     local disasm_tmp
     disasm_tmp="$(mktemp)"
@@ -107,7 +171,7 @@ extract_elf_metadata_json() {
             return s
         }
         BEGIN {
-            found = 0; addr = ""; insns = 0; rets = 0; unres = 0; callees = ""
+            found = 0; addr = ""; insns = 0; rets = 0; tails = 0; unres = 0; callees = ""
         }
         /^[0-9a-fA-F]+[[:space:]]+<[^>]+>:[[:space:]]*$/ {
             fn = $2
@@ -135,15 +199,33 @@ extract_elf_metadata_json() {
                 } else {
                     unres++
                 }
+            } else if (line ~ /[[:space:]](b|jmp|jmpq)[[:space:]]+/) {
+                if (line ~ /<[^>]+>/) {
+                    raw_c = line; sub(/^.*</, "", raw_c); sub(/>.*$/, "", raw_c)
+                    if (raw_c !~ /\+/) {
+                        c = raw_c
+                        if (base_fn(c) != target) {
+                            if (c ~ /@plt$/) {
+                                unres++
+                            } else {
+                                tails++
+                            }
+                            if (!(c in seen_c)) {
+                                seen_c[c] = 1
+                                callees = (callees == "" ? c : callees "," c)
+                            }
+                        }
+                    }
+                }
             }
         }
         END {
-            printf("%d|%s|%d|%d|%d|%s\n", found, addr, insns, rets, unres, callees)
+            printf("%d|%s|%d|%d|%d|%d|%s\n", found, addr, insns, rets, tails, unres, callees)
         }
         ' "$disasm_tmp")"
 
-        local found addr insns rets unres callees
-        IFS='|' read -r found addr insns rets unres callees <<< "$info"
+        local found addr insns rets tails unres callees
+        IFS='|' read -r found addr insns rets tails unres callees <<< "$info"
         local callees_json="[]"
         if [ -n "$callees" ]; then
             callees_json="$(printf '%s' "$callees" | jq -Rc 'split(",")')"
@@ -155,6 +237,7 @@ extract_elf_metadata_json() {
             --arg addr "$addr" \
             --argjson insn_count "$insns" \
             --argjson ret_count "$rets" \
+            --argjson tail_count "$tails" \
             --argjson unresolved_calls "$unres" \
             --argjson callees "$callees_json" \
             '$arr + [{
@@ -163,8 +246,11 @@ extract_elf_metadata_json() {
                 entry_address: $addr,
                 instruction_count: $insn_count,
                 ret_exit_count: $ret_count,
+                resolved_tail_exit_count: $tail_count,
                 unresolved_plt_or_indirect_calls: $unresolved_calls,
-                direct_callees: $callees
+                direct_callees: $callees,
+                relational_ct_status: "not_executed",
+                erasure_status: "not_executed"
             }]')"
     done
 
@@ -188,25 +274,17 @@ extract_elf_metadata_json() {
 }
 
 collect_code_pins_json() {
-    local -a pin_files=(
-        "csrc/sf_jasmin_ct_bridge.c"
-        "csrc/sf_jasmin_dispatch.c"
-        "csrc/sf_jasmin_abi.h"
-        "csrc/aarch64/secp256k1_point_ct.c"
-        "csrc/aarch64/p256_point_ct.c"
-        "csrc/verify_arm64_ct_asm.sh"
-        "csrc/check_relational_elf.sh"
-        "gen/x86_64/secp256k1_point_ct.s"
-        "gen/x86_64/p256_point_ct.s"
-    )
+    local -a pin_keys=()
+    mapfile -t pin_keys < <(expected_code_pin_keys_json | jq -r '.[]')
     local out="{}"
-    local rel
-    for rel in "${pin_files[@]}"; do
+    local key
+    for key in "${pin_keys[@]}"; do
+        local rel="${key#libs/crypto_jasmin/}"
         local full="${PKG_ROOT}/${rel}"
         test -s "$full" || fail "missing code_pin input: $rel"
         local h
         h="$(sha256sum "$full" | awk '{print $1}')"
-        out="$(jq -n --argjson obj "$out" --arg k "libs/crypto_jasmin/${rel}" --arg v "$h" '$obj + {($k): $v}')"
+        out="$(jq -n --argjson obj "$out" --arg k "$key" --arg v "$h" '$obj + {($k): $v}')"
     done
     printf '%s\n' "$out"
 }
@@ -236,9 +314,13 @@ run_probe() {
     test -n "$elf" || fail "--probe requires --elf <path>"
     test -s "$elf" || fail "missing or empty ELF: $elf"
 
-    local elf_meta code_pins
+    local elf_meta code_pins props_json secret_high_json public_low_json exits_json
     elf_meta="$(extract_elf_metadata_json "$elf")"
     code_pins="$(collect_code_pins_json)"
+    props_json="$(expected_declared_properties_json)"
+    secret_high_json="$(expected_secret_high_json)"
+    public_low_json="$(expected_public_low_json)"
+    exits_json="$(expected_covered_exits_json)"
 
     local host_arch host_kernel measured_utc
     host_arch="$(uname -m)"
@@ -278,10 +360,10 @@ run_probe() {
             status_reason="Installed binsec binary lacks -checkct relational constant-time plugin; failing closed."
             exit_rc=3
         else
-            # Real linked relational execution requires core-dump snapshot + DBA script
-            # covering both input classes, all exits, and seeded positive control.
+            # Real linked relational execution requires a core-dump snapshot + DBA script
+            # covering both input classes, all exits, independent erasure check, and seeded leaky control.
             status="unknown"
-            status_reason="BINSEC/Rel binary present (${binsec_version}) but no verified linked coredump relational trace completed; failing closed."
+            status_reason="BINSEC/Rel binary present (${binsec_version}) but no executed linked coredump relational trace + independent erasure run completed; failing closed."
             exit_rc=5
         fi
     fi
@@ -310,6 +392,10 @@ run_probe() {
         --argjson missing_syms_cnt "$missing_syms_cnt" \
         --argjson elf_meta "$elf_meta" \
         --argjson code_pins "$code_pins" \
+        --argjson props "$props_json" \
+        --argjson secret_high "$secret_high_json" \
+        --argjson public_low "$public_low_json" \
+        --argjson covered_exits "$exits_json" \
         '{
             schema: $schema,
             requirement: $requirement,
@@ -320,7 +406,8 @@ run_probe() {
             admitted: false,
             status: $status,
             status_reason: $status_reason,
-            fail_closed_statuses: ["missing_tool", "unsupported", "timeout", "unknown", "failed"],
+            fail_closed_statuses: ["missing_tool", "unsupported", "timeout", "unknown", "failed", "passed"],
+            required_admitted_status: "proved",
             measured_at_utc: $measured_utc,
             host: {
                 arch: $host_arch,
@@ -334,30 +421,26 @@ run_probe() {
                 binary_sha256: $binsec_sha256,
                 timeout_seconds: $timeout_s,
                 required_flags: ["-sse", "-checkct"],
-                declared_properties: [
-                    "control_flow_constant_time",
-                    "memory_address_constant_time",
-                    "machine_code_secret_erasure"
-                ],
+                declared_properties: $props,
                 input_classes: {
-                    secret_high: [
-                        "private_scalar_d_256b",
-                        "ephemeral_nonce_k_256b",
-                        "stack_secret_limbs_and_comb_indices"
-                    ],
-                    public_low: [
-                        "curve_id",
-                        "message_digest_z_256b",
-                        "precomputed_comb_table_base_address",
-                        "output_buffer_addresses"
-                    ]
+                    secret_high: $secret_high,
+                    public_low: $public_low
                 },
-                covered_exits: [
-                    "SFJ_OK (0)",
-                    "SFJ_RETRY (2, zero r or s, outputs zeroed)",
-                    "SFJ_ERROR (3, invalid args or DIT readback failure)",
-                    "UNAVAILABLE (-1, HWCAP_DIT == 0 or ADX/BMI2 absent)"
-                ]
+                covered_exits: $covered_exits,
+                execution: {
+                    executed: false,
+                    ct_result: $status,
+                    coredump_sha256: "unavailable",
+                    dba_script_sha256: "unavailable",
+                    positive_control_leaky_rejected: false
+                }
+            },
+            erasure_check: {
+                executed: false,
+                status: $status,
+                independent_of_ct_check: true,
+                verified_buffers: [],
+                dead_store_control_rejected: false
             },
             linked_artifact: $elf_meta,
             missing_subject_symbols: $missing_syms_cnt,
@@ -372,8 +455,16 @@ run_probe() {
                 unsupported_rejected: true,
                 timeout_rejected: true,
                 unknown_rejected: true,
+                passed_without_proved_rejected: true,
                 stale_elf_digest_rejected: true,
-                missing_exit_or_unresolved_call_rejected: true
+                missing_exit_or_unresolved_call_rejected: true,
+                empty_or_partial_subjects_rejected: true,
+                empty_or_partial_code_pins_rejected: true,
+                stale_code_pin_rejected: true,
+                missing_input_class_rejected: true,
+                unexecuted_analyzer_rejected: true,
+                missing_independent_erasure_rejected: true,
+                missing_peer_arch_rejected: true
             }
         }')"
 
@@ -400,43 +491,146 @@ verify_receipt() {
     test -s "$live_elf" || fail "missing or empty live ELF: $live_elf"
     jq empty "$receipt_path" 2>/dev/null || fail "invalid JSON receipt: $receipt_path"
 
-    local status admitted ob_status ceiling
+    # 1. Top-level schema, obligation, evidence ceiling, and strict status == "proved" (R1-23)
+    local schema obligation status admitted ob_status ceiling
+    schema="$(jq -r '.schema // ""' "$receipt_path")"
+    obligation="$(jq -r '.obligation // ""' "$receipt_path")"
     status="$(jq -r '.status // "unknown"' "$receipt_path")"
     admitted="$(jq -r '.admitted // false' "$receipt_path")"
     ob_status="$(jq -r '.obligation_status // "open"' "$receipt_path")"
     ceiling="$(jq -r '.evidence_ceiling // ""' "$receipt_path")"
 
+    [ "$schema" = "silverfire.jasmin.sf018.relational-probe.v1" ] || fail "invalid schema (got=$schema)"
+    [ "$obligation" = "JasminSf018" ] || fail "invalid obligation (got=$obligation want=JasminSf018)"
     [ "$ceiling" = "L2" ] || fail "invalid evidence_ceiling (got=$ceiling want=L2)"
 
-    # Reject any non-passing status immediately (fail-closed on missing_tool/unsupported/timeout/unknown/failed)
-    if [ "$status" != "passed" ] || [ "$admitted" != "true" ] || [ "$ob_status" = "open" ]; then
-        fail "receipt does not qualify for JasminSf018 admission (status=$status admitted=$admitted obligation_status=$ob_status)"
+    # Reject any status other than strictly "proved" (fail-closed on missing_tool/unsupported/timeout/unknown/failed/passed)
+    if [ "$status" != "proved" ] || [ "$admitted" != "true" ] || [ "$ob_status" != "closed" ]; then
+        fail "receipt does not qualify for JasminSf018 admission (status=$status want=proved admitted=$admitted want=true obligation_status=$ob_status want=closed)"
     fi
 
-    # Verify live ELF SHA-256 matches bound digest
-    local live_sha bound_sha
-    live_sha="$(sha256sum "$live_elf" | awk '{print $1}')"
-    bound_sha="$(jq -r '.linked_artifact.elf_sha256 // ""' "$receipt_path")"
-    [ "$live_sha" = "$bound_sha" ] || fail "stale ELF digest (receipt=$bound_sha live=$live_sha)"
+    # 2. Analyzer identity, pinned version, exact required flags, exact non-empty input classes & properties,
+    #    and executed analyzer outcome with seeded leaky positive control (R1-23)
+    local props_json secret_high_json public_low_json exits_json
+    props_json="$(expected_declared_properties_json)"
+    secret_high_json="$(expected_secret_high_json)"
+    public_low_json="$(expected_public_low_json)"
+    exits_json="$(expected_covered_exits_json)"
 
-    # Verify both input classes are declared and non-empty
-    local high_n low_n exits_n
-    high_n="$(jq -r '.analyzer.input_classes.secret_high | length // 0' "$receipt_path")"
-    low_n="$(jq -r '.analyzer.input_classes.public_low | length // 0' "$receipt_path")"
-    exits_n="$(jq -r '.analyzer.covered_exits | length // 0' "$receipt_path")"
-    [ "$high_n" -ge 1 ] && [ "$low_n" -ge 1 ] || fail "missing required secret_high or public_low input classes"
-    [ "$exits_n" -ge 4 ] || fail "incomplete covered_exits count ($exits_n < 4)"
+    jq -e \
+        --arg pinned_ver "$PINNED_BINSEC_VERSION" \
+        --argjson want_props "$props_json" \
+        --argjson want_high "$secret_high_json" \
+        --argjson want_low "$public_low_json" \
+        --argjson want_exits "$exits_json" \
+        '
+        (.analyzer | type == "object") and
+        (.analyzer.tool == "BINSEC/Rel") and
+        (.analyzer.pinned_version_prefix == $pinned_ver) and
+        (.analyzer.observed_version | type == "string" and length > 0 and (. != "unavailable") and contains($pinned_ver)) and
+        (.analyzer.binary_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
+        ((.analyzer.required_flags | type == "array") and ((.analyzer.required_flags | sort) == ["-checkct", "-sse"])) and
+        ((.analyzer.declared_properties | type == "array") and ((.analyzer.declared_properties | sort) == ($want_props | sort))) and
+        ((.analyzer.input_classes.secret_high | type == "array") and ((.analyzer.input_classes.secret_high | sort) == ($want_high | sort))) and
+        ((.analyzer.input_classes.public_low | type == "array") and ((.analyzer.input_classes.public_low | sort) == ($want_low | sort))) and
+        ((.analyzer.covered_exits | type == "array") and ((.analyzer.covered_exits | sort) == ($want_exits | sort))) and
+        (.analyzer.execution | type == "object") and
+        (.analyzer.execution.executed == true) and
+        (.analyzer.execution.ct_result == "proved") and
+        (.analyzer.execution.coredump_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
+        (.analyzer.execution.dba_script_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
+        (.analyzer.execution.positive_control_leaky_rejected == true)
+        ' "$receipt_path" >/dev/null || fail "analyzer identity, exact input-class/exit sets, or executed relational CT proof missing/invalid"
 
-    # Verify all subject symbols present, zero missing exits, zero unresolved calls
-    local missing_syms zero_ret_syms unresolved_syms
-    missing_syms="$(jq -r '[.linked_artifact.subject_symbols[] | select(.present_in_elf != true)] | length' "$receipt_path")"
-    zero_ret_syms="$(jq -r '[.linked_artifact.subject_symbols[] | select(.ret_exit_count < 1)] | length' "$receipt_path")"
-    unresolved_syms="$(jq -r '[.linked_artifact.subject_symbols[] | select(.unresolved_plt_or_indirect_calls > 0)] | length' "$receipt_path")"
-    [ "$missing_syms" -eq 0 ] || fail "missing subject symbols in linked ELF ($missing_syms)"
-    [ "$zero_ret_syms" -eq 0 ] || fail "subject symbol missing ret exit coverage ($zero_ret_syms)"
-    [ "$unresolved_syms" -eq 0 ] || fail "subject symbol contains unresolved PLT/indirect call ($unresolved_syms)"
+    # 3. Independent machine-code secret erasure check (R1-23)
+    jq -e '
+        (.erasure_check | type == "object") and
+        (.erasure_check.executed == true) and
+        (.erasure_check.status == "proved") and
+        (.erasure_check.independent_of_ct_check == true) and
+        (.erasure_check.verified_buffers | type == "array" and length >= 1 and all(type == "string" and length > 0)) and
+        (.erasure_check.dead_store_control_rejected == true)
+    ' "$receipt_path" >/dev/null || fail "independent machine-code secret erasure check missing or not proved"
 
-    # Verify all pinned source digests match live files
+    # 4. Live ELF SHA-256 binding & exact non-empty expected subject set for live architecture (R1-23)
+    local live_meta live_sha live_arch want_syms
+    live_meta="$(extract_elf_metadata_json "$live_elf")"
+    live_sha="$(printf '%s' "$live_meta" | jq -r '.elf_sha256')"
+    live_arch="$(printf '%s' "$live_meta" | jq -r '.arch')"
+    [ "$live_arch" = "aarch64" ] || [ "$live_arch" = "x86_64" ] || fail "unsupported live ELF arch: $live_arch"
+    want_syms="$(expected_subject_symbols_json "$live_arch")"
+
+    jq -e \
+        --arg live_sha "$live_sha" \
+        --arg live_arch "$live_arch" \
+        --argjson want_syms "$want_syms" \
+        --argjson live_meta "$live_meta" \
+        '
+        (.linked_artifact | type == "object") and
+        (.linked_artifact.elf_sha256 == $live_sha) and
+        (.linked_artifact.arch == $live_arch) and
+        (.linked_artifact.gnu_stack == "RW_noexec") and
+        (.linked_artifact.subject_symbols | type == "array" and length == ($want_syms | length)) and
+        (([.linked_artifact.subject_symbols[].symbol] | sort) == ($want_syms | sort)) and
+        all(.linked_artifact.subject_symbols[];
+            .present_in_elf == true and
+            (.instruction_count | type == "number" and . >= 1) and
+            (((.ret_exit_count // 0) + (.resolved_tail_exit_count // 0)) >= 1) and
+            ((.unresolved_plt_or_indirect_calls // 1) == 0) and
+            (.relational_ct_status == "proved") and
+            (.erasure_status == "proved")
+        ) and
+        # Outer vault bridge entrypoints must have explicit ret_exit_count >= 1
+        all(.linked_artifact.subject_symbols[] | select(.symbol == "sfj_vault_sign_core_ct" or .symbol == "sfj_vault_scalar_mul_base_ct");
+            (.ret_exit_count // 0) >= 1
+        ) and
+        # Every subject entry_address must match the live linked ELF
+        (
+            ($live_meta.subject_symbols | map({(.symbol): .entry_address}) | add) as $live_addrs |
+            all(.linked_artifact.subject_symbols[]; .entry_address == $live_addrs[.symbol])
+        )
+        ' "$receipt_path" >/dev/null || fail "live ELF digest, exact subject symbol set, entry addresses, exits, unresolved calls, or per-subject proof status failed"
+
+    # 5. Peer-architecture bound relational artifact completeness (aarch64 <-> x86_64; R1-23)
+    local peer_field peer_arch peer_syms
+    if [ "$live_arch" = "aarch64" ]; then
+        peer_field="peer_linked_artifact_x86_64"
+        peer_arch="x86_64"
+    else
+        peer_field="peer_linked_artifact_aarch64"
+        peer_arch="aarch64"
+    fi
+    peer_syms="$(expected_subject_symbols_json "$peer_arch")"
+
+    jq -e \
+        --arg pf "$peer_field" \
+        --arg pa "$peer_arch" \
+        --argjson ps "$peer_syms" \
+        '
+        (.[$pf] | type == "object") and
+        (.[$pf].arch == $pa) and
+        (.[$pf].elf_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
+        (.[$pf].gnu_stack == "RW_noexec") and
+        (.[$pf].subject_symbols | type == "array" and length == ($ps | length)) and
+        (([.[$pf].subject_symbols[].symbol] | sort) == ($ps | sort)) and
+        all(.[$pf].subject_symbols[];
+            .present_in_elf == true and
+            (.instruction_count | type == "number" and . >= 1) and
+            (((.ret_exit_count // 0) + (.resolved_tail_exit_count // 0)) >= 1) and
+            ((.unresolved_plt_or_indirect_calls // 1) == 0) and
+            (.relational_ct_status == "proved") and
+            (.erasure_status == "proved")
+        )
+        ' "$receipt_path" >/dev/null || fail "peer-architecture bound relational proof ($peer_field) missing or incomplete"
+
+    # 6. Exact non-empty code_pins key set + live SHA-256 verification (R1-23)
+    local want_pin_keys
+    want_pin_keys="$(expected_code_pin_keys_json)"
+    jq -e --argjson want_keys "$want_pin_keys" '
+        (.code_pins | type == "object") and
+        ((.code_pins | keys | sort) == ($want_keys | sort))
+    ' "$receipt_path" >/dev/null || fail "code_pins missing required files or does not match exact expected pin set"
+
     local pin_k pin_v live_pin
     while IFS=$'\t' read -r pin_k pin_v; do
         local rel="${pin_k#libs/crypto_jasmin/}"
@@ -446,7 +640,26 @@ verify_receipt() {
         [ "$live_pin" = "$pin_v" ] || fail "stale code_pin for $pin_k (receipt=$pin_v live=$live_pin)"
     done < <(jq -r '.code_pins | to_entries[] | "\(.key)\t\(.value)"' "$receipt_path")
 
-    echo "PASS [JasminSf018 relational receipt verified] elf_sha256=$live_sha"
+    # 7. Required negative controls attested true
+    jq -e '
+        (.negative_controls | type == "object") and
+        (.negative_controls.missing_tool_rejected == true) and
+        (.negative_controls.unsupported_rejected == true) and
+        (.negative_controls.timeout_rejected == true) and
+        (.negative_controls.unknown_rejected == true) and
+        (.negative_controls.passed_without_proved_rejected == true) and
+        (.negative_controls.stale_elf_digest_rejected == true) and
+        (.negative_controls.missing_exit_or_unresolved_call_rejected == true) and
+        (.negative_controls.empty_or_partial_subjects_rejected == true) and
+        (.negative_controls.empty_or_partial_code_pins_rejected == true) and
+        (.negative_controls.stale_code_pin_rejected == true) and
+        (.negative_controls.missing_input_class_rejected == true) and
+        (.negative_controls.unexecuted_analyzer_rejected == true) and
+        (.negative_controls.missing_independent_erasure_rejected == true) and
+        (.negative_controls.missing_peer_arch_rejected == true)
+    ' "$receipt_path" >/dev/null || fail "receipt missing required negative_controls attestations"
+
+    echo "PASS [JasminSf018 relational receipt verified] arch=${live_arch} elf_sha256=${live_sha} subjects=$(printf '%s' "$want_syms" | jq 'length') pins=$(printf '%s' "$want_pin_keys" | jq 'length')"
 }
 
 run_neg_control() {
@@ -467,41 +680,144 @@ run_neg_control() {
     [ "$(jq -r '.status' "$probe_json")" = "missing_tool" ] || fail "neg-control 1 receipt status != missing_tool"
     [ "$(jq -r '.admitted' "$probe_json")" = "false" ] || fail "neg-control 1 admitted != false"
 
-    # 2. Verify-receipt MUST reject missing_tool / unsupported / timeout / unknown receipts
+    # Build a synthetic COMPLETE "proved" fixture bound to the live ELF to verify
+    # positive acceptance first, then mutate one invariant at a time for strict negative controls.
+    local live_arch peer_field peer_arch peer_syms_json valid_json
+    live_arch="$(jq -r '.linked_artifact.arch' "$probe_json")"
+    if [ "$live_arch" = "aarch64" ]; then
+        peer_field="peer_linked_artifact_x86_64"
+        peer_arch="x86_64"
+    else
+        peer_field="peer_linked_artifact_aarch64"
+        peer_arch="aarch64"
+    fi
+    peer_syms_json="$(expected_subject_symbols_json "$peer_arch" | jq '[.[] | {
+        symbol: .,
+        present_in_elf: true,
+        entry_address: "0x0000000000001000",
+        instruction_count: 64,
+        ret_exit_count: 1,
+        resolved_tail_exit_count: 0,
+        unresolved_plt_or_indirect_calls: 0,
+        direct_callees: [],
+        relational_ct_status: "proved",
+        erasure_status: "proved"
+    }]')"
+    valid_json="${neg_dir}/synthetic_proved_control.json"
+    jq --arg pf "$peer_field" --arg pa "$peer_arch" --argjson ps "$peer_syms_json" '
+        .status = "proved" |
+        .admitted = true |
+        .obligation_status = "closed" |
+        .analyzer.observed_version = "binsec 0.11.0-synthetic-test" |
+        .analyzer.binary_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        .analyzer.execution = {
+            executed: true,
+            ct_result: "proved",
+            coredump_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            dba_script_sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            positive_control_leaky_rejected: true
+        } |
+        .erasure_check = {
+            executed: true,
+            status: "proved",
+            independent_of_ct_check: true,
+            verified_buffers: ["vault_stack_frame", "out_rs_scratch"],
+            dead_store_control_rejected: true
+        } |
+        .linked_artifact.subject_symbols |= map(
+            .unresolved_plt_or_indirect_calls = 0 |
+            .relational_ct_status = "proved" |
+            .erasure_status = "proved"
+        ) |
+        .[$pf] = {
+            elf_basename: "peer_test_elf",
+            elf_sha256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            arch: $pa,
+            elf_machine: $pa,
+            elf_class: "ELF64",
+            gnu_stack: "RW_noexec",
+            subject_symbols: $ps
+        }
+    ' "$probe_json" > "$valid_json"
+
+    # Positive control: complete bound synthetic proved receipt MUST pass verify_receipt
+    verify_receipt "$valid_json" "$live_elf" >/dev/null
+
+    assert_rejected() {
+        local label="$1"
+        local mut_path="$2"
+        local mrc=0
+        ( verify_receipt "$mut_path" "$live_elf" ) >/dev/null 2>&1 || mrc=$?
+        [ "$mrc" -ne 0 ] || fail "neg-control (${label}) was NOT rejected by verify_receipt"
+    }
+
+    # 2. Verify-receipt MUST reject missing_tool / unsupported / timeout / unknown / failed / passed
     local st
-    for st in missing_tool unsupported timeout unknown; do
+    for st in missing_tool unsupported timeout unknown failed passed; do
         local mut_json="${neg_dir}/mut_${st}.json"
-        jq --arg st "$st" '.status = $st | .admitted = false' "$probe_json" > "$mut_json"
-        rc=0
-        ( verify_receipt "$mut_json" "$live_elf" ) >/dev/null 2>&1 || rc=$?
-        [ "$rc" -ne 0 ] || fail "neg-control 2 (status=${st}) was not rejected by verify_receipt"
+        jq --arg st "$st" '.status = $st' "$valid_json" > "$mut_json"
+        assert_rejected "status=${st}" "$mut_json"
     done
 
-    # 3. Synthetic passing receipt bound to a STALE ELF SHA-256 MUST be rejected
-    local stale_json="${neg_dir}/stale_elf.json"
-    jq '.status = "passed" | .admitted = true | .obligation_status = "closed" | .linked_artifact.elf_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"' \
-        "$probe_json" > "$stale_json"
-    rc=0
-    ( verify_receipt "$stale_json" "$live_elf" ) >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || fail "neg-control 3 (stale ELF digest) was not rejected"
+    # 3. Stale ELF SHA-256 MUST be rejected
+    jq '.linked_artifact.elf_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"' \
+        "$valid_json" > "${neg_dir}/stale_elf.json"
+    assert_rejected "stale_elf_digest" "${neg_dir}/stale_elf.json"
 
-    # 4. Synthetic passing receipt with missing exit coverage (ret_exit_count == 0) MUST be rejected
-    local noexit_json="${neg_dir}/missing_exit.json"
-    jq '.status = "passed" | .admitted = true | .obligation_status = "closed" | .linked_artifact.subject_symbols[0].ret_exit_count = 0' \
-        "$probe_json" > "$noexit_json"
-    rc=0
-    ( verify_receipt "$noexit_json" "$live_elf" ) >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || fail "neg-control 4 (missing exit coverage) was not rejected"
+    # 4. Missing exit coverage (ret_exit_count == 0 and resolved_tail_exit_count == 0) MUST be rejected
+    jq '.linked_artifact.subject_symbols[0].ret_exit_count = 0 | .linked_artifact.subject_symbols[0].resolved_tail_exit_count = 0' \
+        "$valid_json" > "${neg_dir}/missing_exit.json"
+    assert_rejected "missing_exit_coverage" "${neg_dir}/missing_exit.json"
 
-    # 5. Synthetic passing receipt with unresolved call MUST be rejected
-    local unres_json="${neg_dir}/unresolved_call.json"
-    jq '.status = "passed" | .admitted = true | .obligation_status = "closed" | .linked_artifact.subject_symbols[0].unresolved_plt_or_indirect_calls = 1' \
-        "$probe_json" > "$unres_json"
-    rc=0
-    ( verify_receipt "$unres_json" "$live_elf" ) >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || fail "neg-control 5 (unresolved call) was not rejected"
+    # 5. Unresolved PLT/indirect call MUST be rejected
+    jq '.linked_artifact.subject_symbols[0].unresolved_plt_or_indirect_calls = 1' \
+        "$valid_json" > "${neg_dir}/unresolved_call.json"
+    assert_rejected "unresolved_call" "${neg_dir}/unresolved_call.json"
 
-    # 6. Fake wrong-version binsec binary MUST produce status=unsupported and fail closed (rc == 3)
+    # 6. Empty or partial subject_symbols MUST be rejected (R1-23)
+    jq '.linked_artifact.subject_symbols = []' "$valid_json" > "${neg_dir}/empty_subjects.json"
+    assert_rejected "empty_subject_symbols" "${neg_dir}/empty_subjects.json"
+    jq '.linked_artifact.subject_symbols |= .[1:]' "$valid_json" > "${neg_dir}/partial_subjects.json"
+    assert_rejected "partial_subject_symbols" "${neg_dir}/partial_subjects.json"
+
+    # 7. Empty, partial, or stale code_pins MUST be rejected (R1-23)
+    jq '.code_pins = {}' "$valid_json" > "${neg_dir}/empty_pins.json"
+    assert_rejected "empty_code_pins" "${neg_dir}/empty_pins.json"
+    jq 'del(.code_pins["libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c"])' "$valid_json" > "${neg_dir}/partial_pins.json"
+    assert_rejected "partial_code_pins" "${neg_dir}/partial_pins.json"
+    jq '.code_pins["libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c"] = "0000000000000000000000000000000000000000000000000000000000000000"' \
+        "$valid_json" > "${neg_dir}/stale_pin.json"
+    assert_rejected "stale_code_pin" "${neg_dir}/stale_pin.json"
+
+    # 8. Missing required secret_high or public_low input class MUST be rejected (R1-23)
+    jq '.analyzer.input_classes.secret_high |= .[1:]' "$valid_json" > "${neg_dir}/missing_high.json"
+    assert_rejected "missing_secret_high_class" "${neg_dir}/missing_high.json"
+    jq '.analyzer.input_classes.public_low |= .[1:]' "$valid_json" > "${neg_dir}/missing_low.json"
+    assert_rejected "missing_public_low_class" "${neg_dir}/missing_low.json"
+
+    # 9. Unexecuted or non-proved analyzer outcome MUST be rejected (R1-23)
+    jq '.analyzer.execution.executed = false' "$valid_json" > "${neg_dir}/unexec_analyzer.json"
+    assert_rejected "unexecuted_analyzer" "${neg_dir}/unexec_analyzer.json"
+    jq '.analyzer.execution.ct_result = "unknown"' "$valid_json" > "${neg_dir}/unknown_ct_result.json"
+    assert_rejected "unknown_ct_result" "${neg_dir}/unknown_ct_result.json"
+    jq '.analyzer.execution.positive_control_leaky_rejected = false' "$valid_json" > "${neg_dir}/no_leaky_ctrl.json"
+    assert_rejected "missing_leaky_positive_control" "${neg_dir}/no_leaky_ctrl.json"
+
+    # 10. Missing / non-proved / non-independent erasure check MUST be rejected (R1-23)
+    jq 'del(.erasure_check)' "$valid_json" > "${neg_dir}/no_erasure.json"
+    assert_rejected "missing_erasure_check" "${neg_dir}/no_erasure.json"
+    jq '.erasure_check.status = "unknown"' "$valid_json" > "${neg_dir}/unknown_erasure.json"
+    assert_rejected "unknown_erasure_status" "${neg_dir}/unknown_erasure.json"
+    jq '.erasure_check.independent_of_ct_check = false' "$valid_json" > "${neg_dir}/non_indep_erasure.json"
+    assert_rejected "non_independent_erasure" "${neg_dir}/non_indep_erasure.json"
+    jq '.erasure_check.dead_store_control_rejected = false' "$valid_json" > "${neg_dir}/no_dse_ctrl.json"
+    assert_rejected "missing_dead_store_control" "${neg_dir}/no_dse_ctrl.json"
+
+    # 11. Missing peer-architecture bound result MUST be rejected (R1-23)
+    jq --arg pf "$peer_field" 'del(.[$pf])' "$valid_json" > "${neg_dir}/missing_peer.json"
+    assert_rejected "missing_peer_arch" "${neg_dir}/missing_peer.json"
+
+    # 12. Fake wrong-version binsec binary MUST produce status=unsupported and fail closed (rc == 3)
     local fake_bin="${neg_dir}/fake_binsec.sh"
     cat <<'EOF' > "$fake_bin"
 #!/usr/bin/env bash
@@ -511,11 +827,11 @@ EOF
     local unsup_json="${neg_dir}/unsup_ver.json"
     rc=0
     ( run_probe --elf "$live_elf" --out "$unsup_json" --binsec-bin "$fake_bin" ) >/dev/null 2>&1 || rc=$?
-    [ "$rc" -eq 3 ] || fail "neg-control 6 (wrong binsec version) expected rc=3, got rc=$rc"
-    [ "$(jq -r '.status' "$unsup_json")" = "unsupported" ] || fail "neg-control 6 status != unsupported"
+    [ "$rc" -eq 3 ] || fail "neg-control 12 (wrong binsec version) expected rc=3, got rc=$rc"
+    [ "$(jq -r '.status' "$unsup_json")" = "unsupported" ] || fail "neg-control 12 status != unsupported"
 
     rm -rf "${neg_dir:?}"
-    echo "PASS [JasminSf018 relational negative controls] 6/6 fail-closed controls rejected (missing_tool, unsupported, timeout, unknown, stale ELF, missing exit/unresolved call)"
+    echo "PASS [JasminSf018 relational negative controls] 12/12 strict R1-23 fail-closed controls rejected (missing_tool, unsupported, timeout, unknown, passed!=proved, stale ELF, missing exit, unresolved call, empty/partial subjects, empty/partial/stale pins, missing input classes, unexecuted analyzer, missing/non-independent erasure, missing peer arch)"
 }
 
 mode="${1:-}"

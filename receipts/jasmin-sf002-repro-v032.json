@@ -176,11 +176,16 @@
     "p256_differential_vectors_huginn": "PASS (>= 10,000 OpenSSL 3.6.5 vectors + 531 [k]G edge cases + r+n<p delta=3)",
     "huginn_p256_verify_reference_baseline": {
       "source_receipt": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "baseline_boundary": "full_wire_moonbit_ffi_verify",
       "full_wire_median_us": 29.0912,
       "full_wire_p95_us": 29.5201,
+      "standalone_measurement_boundary": "c_preparsed_limbs_only",
       "standalone_preparsed_measured_us": 25.76,
       "openssl_3_6_5_preparsed_measured_us": 37.45,
-      "regression_detected": false
+      "wire_boundary_comparison": "unmeasured_different_boundary",
+      "regression_status": "unmeasured_different_boundary",
+      "byte_identity_verdict": "open_8_of_9_dual_host_1_of_9_host_pinned",
+      "verdict_independence_note": "Byte-identity reproducibility (JasminSf002, open at 8/9) and latency comparison are strictly independent. The 29.0912 us full-wire baseline and 25.76 us standalone preparsed measurement cross different API/wire boundaries and are NOT compared for regression."
     }
   },
   "negative_controls": {

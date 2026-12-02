@@ -476,21 +476,136 @@ CT_NOINLINE void ct_rcb_add_mixed(ct_hom_t *p,
  * Signed-Binary 264-bit Recoding & Full-Row 32-Entry Branchless CT Table Scan
  * ========================================================================= */
 
+/* Canonicalize 4x64 limbs mod n_k1 strictly in registers (zero stack copy). */
+CT_INLINE void ct_k1_fn_canon_regs(uint64_t *r0,
+                                   uint64_t *r1,
+                                   uint64_t *r2,
+                                   uint64_t *r3)
+{
+    sfj_u128_t c = (sfj_u128_t)(*r0) + SFJ_K1_CN0;
+    uint64_t t0 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r1) + SFJ_K1_CN1;
+    uint64_t t1 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r2) + SFJ_K1_CN2;
+    uint64_t t2 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r3);
+    uint64_t t3 = (uint64_t)c;
+    uint64_t m = sfj_ct_bit_mask((uint64_t)(c >> 64));
+    *r0 = sfj_ct_select_u64(*r0, t0, m);
+    *r1 = sfj_ct_select_u64(*r1, t1, m);
+    *r2 = sfj_ct_select_u64(*r2, t2, m);
+    *r3 = sfj_ct_select_u64(*r3, t3, m);
+}
+
+/* Canonicalize 4x64 limbs mod p_k1 strictly in registers (zero stack copy). */
+CT_INLINE void ct_k1_fp_canon_regs(uint64_t *r0,
+                                   uint64_t *r1,
+                                   uint64_t *r2,
+                                   uint64_t *r3)
+{
+    sfj_u128_t c = (sfj_u128_t)(*r0) + SFJ_K1_P_C;
+    uint64_t t0 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r1);
+    uint64_t t1 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r2);
+    uint64_t t2 = (uint64_t)c; c >>= 64;
+    c += (sfj_u128_t)(*r3);
+    uint64_t t3 = (uint64_t)c;
+    uint64_t m = sfj_ct_bit_mask((uint64_t)(c >> 64));
+    *r0 = sfj_ct_select_u64(*r0, t0, m);
+    *r1 = sfj_ct_select_u64(*r1, t1, m);
+    *r2 = sfj_ct_select_u64(*r2, t2, m);
+    *r3 = sfj_ct_select_u64(*r3, t3, m);
+}
+
+/* Multiply a[4] by register-resident scalar (b0..b3) mod n_k1 without copying b to stack. */
+CT_INLINE void ct_k1_fn_mul_rhs_regs(uint64_t out[4],
+                                     const uint64_t a[4],
+                                     uint64_t b0,
+                                     uint64_t b1,
+                                     uint64_t b2,
+                                     uint64_t b3)
+{
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    uint64_t r[8];
+    sfj_u128_t acc;
+
+    acc = (sfj_u128_t)a0 * b0; r[0] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a0 * b1; r[1] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a0 * b2; r[2] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a0 * b3; r[3] = (uint64_t)acc; r[4] = (uint64_t)(acc >> 64);
+
+    acc = (sfj_u128_t)r[1] + (sfj_u128_t)a1 * b0; r[1] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[2] + (sfj_u128_t)a1 * b1; r[2] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[3] + (sfj_u128_t)a1 * b2; r[3] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[4] + (sfj_u128_t)a1 * b3; r[4] = (uint64_t)acc; r[5] = (uint64_t)(acc >> 64);
+
+    acc = (sfj_u128_t)r[2] + (sfj_u128_t)a2 * b0; r[2] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[3] + (sfj_u128_t)a2 * b1; r[3] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[4] + (sfj_u128_t)a2 * b2; r[4] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[5] + (sfj_u128_t)a2 * b3; r[5] = (uint64_t)acc; r[6] = (uint64_t)(acc >> 64);
+
+    acc = (sfj_u128_t)r[3] + (sfj_u128_t)a3 * b0; r[3] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[4] + (sfj_u128_t)a3 * b1; r[4] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[5] + (sfj_u128_t)a3 * b2; r[5] = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)r[6] + (sfj_u128_t)a3 * b3; r[6] = (uint64_t)acc; r[7] = (uint64_t)(acc >> 64);
+
+    sfj_k1_fn_reduce512_inline(out, r);
+    ct_wipe4(r);
+    ct_wipe4(r + 4);
+}
+
+/* Add register-resident (a0..a3) and b[4] mod n_k1 without copying a to stack. */
+CT_INLINE void ct_k1_fn_add_lhs_regs(uint64_t out[4],
+                                     uint64_t a0,
+                                     uint64_t a1,
+                                     uint64_t a2,
+                                     uint64_t a3,
+                                     const uint64_t b[4])
+{
+    sfj_u128_t acc = (sfj_u128_t)a0 + b[0];
+    uint64_t s0 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a1 + b[1];
+    uint64_t s1 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a2 + b[2];
+    uint64_t s2 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)a3 + b[3];
+    uint64_t s3 = (uint64_t)acc;
+    uint64_t c0 = (uint64_t)(acc >> 64);
+
+    uint64_t m0 = sfj_ct_bit_mask(c0);
+    acc = (sfj_u128_t)s0 + (SFJ_K1_CN0 & m0); s0 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)s1 + (SFJ_K1_CN1 & m0); s1 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)s2 + (SFJ_K1_CN2 & m0); s2 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)s3; s3 = (uint64_t)acc;
+    uint64_t c1 = (uint64_t)(acc >> 64);
+
+    uint64_t m1 = sfj_ct_bit_mask(c1);
+    acc = (sfj_u128_t)s0 + (SFJ_K1_CN0 & m1); s0 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)s1 + (SFJ_K1_CN1 & m1); s1 = (uint64_t)acc; acc >>= 64;
+    acc += (sfj_u128_t)s2 + (SFJ_K1_CN2 & m1); s2 = (uint64_t)acc; acc >>= 64;
+    s3 += (uint64_t)acc;
+
+    out[0] = s0; out[1] = s1; out[2] = s2; out[3] = s3;
+    sfj_k1_fn_canon_limbs(out);
+}
+
 /* Recode any 256-bit scalar k_in into eleven 24-bit words w[0..10] encoding
- * B_val = 2^263 + (M >> 1) where M = canon(k_in) + (even ? n : 0) is odd in [1, 2n-2]. */
+ * B_val = 2^263 + (M >> 1) where M = canon(k_in) + (even ? n : 0) is odd in [1, 2n-2].
+ * Reads directly from caller-provided mlocked k_in into registers (zero local kc[] copy). */
 static inline void ct_recode_264(uint32_t w[11], const uint64_t k_in[4])
 {
-    uint64_t kc[4] = { k_in[0], k_in[1], k_in[2], k_in[3] };
-    sfj_k1_fn_canon_limbs(kc);
+    uint64_t k0 = k_in[0], k1 = k_in[1], k2 = k_in[2], k3 = k_in[3];
+    ct_k1_fn_canon_regs(&k0, &k1, &k2, &k3);
 
-    uint64_t even_mask = sfj_ct_bit_mask(1ULL - (kc[0] & 1ULL));
-    sfj_u128_t acc = (sfj_u128_t)kc[0] + (CT_K1_N0 & even_mask);
+    uint64_t even_mask = sfj_ct_bit_mask(1ULL - (k0 & 1ULL));
+    sfj_u128_t acc = (sfj_u128_t)k0 + (CT_K1_N0 & even_mask);
     uint64_t m0 = (uint64_t)acc; acc >>= 64;
-    acc += (sfj_u128_t)kc[1] + (CT_K1_N1 & even_mask);
+    acc += (sfj_u128_t)k1 + (CT_K1_N1 & even_mask);
     uint64_t m1 = (uint64_t)acc; acc >>= 64;
-    acc += (sfj_u128_t)kc[2] + (CT_K1_N2 & even_mask);
+    acc += (sfj_u128_t)k2 + (CT_K1_N2 & even_mask);
     uint64_t m2 = (uint64_t)acc; acc >>= 64;
-    acc += (sfj_u128_t)kc[3] + (CT_K1_N3 & even_mask);
+    acc += (sfj_u128_t)k3 + (CT_K1_N3 & even_mask);
     uint64_t m3 = (uint64_t)acc;
     uint64_t m4 = (uint64_t)(acc >> 64);
 
@@ -511,6 +626,17 @@ static inline void ct_recode_264(uint32_t w[11], const uint64_t k_in[4])
     w[8]  = (uint32_t)( b3        & 0xFFFFFFULL);
     w[9]  = (uint32_t)((b3 >> 24) & 0xFFFFFFULL);
     w[10] = (uint32_t)(((b3 >> 48) | (b4 << 16)) & 0xFFFFFFULL);
+
+    k0 = sfj_ct_barrier_u64(0ULL); k1 = sfj_ct_barrier_u64(0ULL);
+    k2 = sfj_ct_barrier_u64(0ULL); k3 = sfj_ct_barrier_u64(0ULL);
+    m0 = sfj_ct_barrier_u64(0ULL); m1 = sfj_ct_barrier_u64(0ULL);
+    m2 = sfj_ct_barrier_u64(0ULL); m3 = sfj_ct_barrier_u64(0ULL);
+    m4 = sfj_ct_barrier_u64(0ULL);
+    b0 = sfj_ct_barrier_u64(0ULL); b1 = sfj_ct_barrier_u64(0ULL);
+    b2 = sfj_ct_barrier_u64(0ULL); b3 = sfj_ct_barrier_u64(0ULL);
+    (void)k0; (void)k1; (void)k2; (void)k3;
+    (void)m0; (void)m1; (void)m2; (void)m3; (void)m4;
+    (void)b0; (void)b1; (void)b2; (void)b3;
 }
 
 /* Scan all 32 entries of one comb block unconditionally with fixed addresses
@@ -782,20 +908,26 @@ static void ct_sg59_inv_core(uint64_t out[4],
 
 static inline void ct_fp_inv(uint64_t out[4], const uint64_t a[4])
 {
-    uint64_t ac[4] = { a[0], a[1], a[2], a[3] };
-    sfj_k1_fp_canon_limbs(ac);
-    ct_sg59_inv_core(out, ac[0], ac[1], ac[2], ac[3],
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    ct_k1_fp_canon_regs(&a0, &a1, &a2, &a3);
+    ct_sg59_inv_core(out, a0, a1, a2, a3,
                      SFJ_K1_PM0, SFJ_K1_PM123, SFJ_K1_PM123,
                      SFJ_K1_PM123, SFJ_K1_PM4, SFJ_K1_PINV62);
+    a0 = sfj_ct_barrier_u64(0ULL); a1 = sfj_ct_barrier_u64(0ULL);
+    a2 = sfj_ct_barrier_u64(0ULL); a3 = sfj_ct_barrier_u64(0ULL);
+    (void)a0; (void)a1; (void)a2; (void)a3;
 }
 
 static inline void ct_fn_inv(uint64_t out[4], const uint64_t a[4])
 {
-    uint64_t ac[4] = { a[0], a[1], a[2], a[3] };
-    sfj_k1_fn_canon_limbs(ac);
-    ct_sg59_inv_core(out, ac[0], ac[1], ac[2], ac[3],
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    ct_k1_fn_canon_regs(&a0, &a1, &a2, &a3);
+    ct_sg59_inv_core(out, a0, a1, a2, a3,
                      SFJ_K1_NM0, SFJ_K1_NM1, SFJ_K1_NM2,
                      SFJ_K1_NM3, SFJ_K1_NM4, SFJ_K1_NINV62);
+    a0 = sfj_ct_barrier_u64(0ULL); a1 = sfj_ct_barrier_u64(0ULL);
+    a2 = sfj_ct_barrier_u64(0ULL); a3 = sfj_ct_barrier_u64(0ULL);
+    (void)a0; (void)a1; (void)a2; (void)a3;
 }
 
 /* =========================================================================
@@ -948,16 +1080,12 @@ SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
     const uint64_t z_in[4],
     const uint64_t *comb_tbl)
 {
+    /* Read secret d_in and k_in directly from caller-provided mlocked buffers
+     * into registers on demand (zero local d_c[]/k_c[] thread-stack copies; R1-02). */
     ct_hom_t acc;
     uint64_t z_inv[4], rx[4], r_sc[4], k_inv[4], rd[4], zrd[4], s_sc[4];
-    uint64_t d_c[4] = { d_in[0], d_in[1], d_in[2], d_in[3] };
-    uint64_t k_c[4] = { k_in[0], k_in[1], k_in[2], k_in[3] };
-    uint64_t z_c[4] = { z_in[0], z_in[1], z_in[2], z_in[3] };
-    sfj_k1_fn_canon_limbs(d_c);
-    sfj_k1_fn_canon_limbs(k_c);
-    sfj_k1_fn_canon_limbs(z_c);
 
-    ct_comb_mul_hom(&acc, k_c, comb_tbl);
+    ct_comb_mul_hom(&acc, k_in, comb_tbl);
 
     sfj_k1_fp_canon_limbs(acc.z);
     uint64_t z_nz = sfj_ct_nonzero_mask(acc.z[0] | acc.z[1] | acc.z[2] | acc.z[3]);
@@ -969,13 +1097,33 @@ SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
     r_sc[0] = rx[0]; r_sc[1] = rx[1]; r_sc[2] = rx[2]; r_sc[3] = rx[3];
     sfj_k1_fn_canon_limbs(r_sc);
 
-    /* s = k^-1 * (z + r * d) mod n */
-    ct_fn_inv(k_inv, k_c);
-    sfj_k1_fn_mul_inline(rd, r_sc, d_c);
-    sfj_k1_fn_add_inline(zrd, z_c, rd);
+    /* s = k^-1 * (z + r * d) mod n; load d_in/z_in/k_in directly into registers
+     * AFTER all subcalls complete so neither d nor k spills onto the thread stack. */
+    ct_fn_inv(k_inv, k_in);
+    {
+        uint64_t d0 = d_in[0], d1 = d_in[1], d2 = d_in[2], d3 = d_in[3];
+        ct_k1_fn_canon_regs(&d0, &d1, &d2, &d3);
+        ct_k1_fn_mul_rhs_regs(rd, r_sc, d0, d1, d2, d3);
+        d0 = sfj_ct_barrier_u64(0ULL); d1 = sfj_ct_barrier_u64(0ULL);
+        d2 = sfj_ct_barrier_u64(0ULL); d3 = sfj_ct_barrier_u64(0ULL);
+        (void)d0; (void)d1; (void)d2; (void)d3;
+    }
+    {
+        uint64_t z0 = z_in[0], z1 = z_in[1], z2 = z_in[2], z3 = z_in[3];
+        ct_k1_fn_canon_regs(&z0, &z1, &z2, &z3);
+        ct_k1_fn_add_lhs_regs(zrd, z0, z1, z2, z3, rd);
+    }
     sfj_k1_fn_mul_inline(s_sc, k_inv, zrd);
 
-    uint64_t k_nz = sfj_ct_nonzero_mask(k_c[0] | k_c[1] | k_c[2] | k_c[3]);
+    uint64_t k_nz;
+    {
+        uint64_t k0 = k_in[0], k1 = k_in[1], k2 = k_in[2], k3 = k_in[3];
+        ct_k1_fn_canon_regs(&k0, &k1, &k2, &k3);
+        k_nz = sfj_ct_nonzero_mask(k0 | k1 | k2 | k3);
+        k0 = sfj_ct_barrier_u64(0ULL); k1 = sfj_ct_barrier_u64(0ULL);
+        k2 = sfj_ct_barrier_u64(0ULL); k3 = sfj_ct_barrier_u64(0ULL);
+        (void)k0; (void)k1; (void)k2; (void)k3;
+    }
     uint64_t r_nz = sfj_ct_nonzero_mask(r_sc[0] | r_sc[1] | r_sc[2] | r_sc[3]);
     uint64_t s_nz = sfj_ct_nonzero_mask(s_sc[0] | s_sc[1] | s_sc[2] | s_sc[3]);
     uint64_t ok_mask = z_nz & k_nz & r_nz & s_nz;
@@ -997,9 +1145,6 @@ SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
     ct_wipe4(rd);
     ct_wipe4(zrd);
     ct_wipe4(s_sc);
-    ct_wipe4(d_c);
-    ct_wipe4(k_c);
-    ct_wipe4(z_c);
 
     return status;
 }

@@ -315,6 +315,8 @@ SFJ_HIDDEN const char *sfj_dit_posture_name(int posture)
         return "enforced";
     case SFJ_DIT_ASSUMED:
         return "assumed";
+    case SFJ_DIT_NOT_RUN:
+        return "not_run";
     default:
         return "unavailable";
     }
