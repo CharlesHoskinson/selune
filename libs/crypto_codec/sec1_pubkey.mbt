@@ -60,8 +60,33 @@ pub struct DecodedSec1Pubkey {
 }
 
 ///|
+let k_sec1_zero : @bigint.BigInt = @bigint.BigInt::from_int(0)
+
+///|
+let k_sec1_one : @bigint.BigInt = @bigint.BigInt::from_int(1)
+
+///|
+let k_sec1_three : @bigint.BigInt = @bigint.BigInt::from_int(3)
+
+///|
+let k_sec1_byte_mask : @bigint.BigInt = @bigint.BigInt::from_int(0xFF)
+
+///|
+/// Immutable validated curve parameters cached once at module load so repeated
+/// SEC 1 decodes perform zero curve-parameter re-parsing or re-allocation (`V032-H-008`).
+priv struct Sec1CurveParams {
+  p : @bigint.BigInt
+  a : @bigint.BigInt
+  b : @bigint.BigInt
+  sqrt_exp : @bigint.BigInt
+}
+
+///|
+let k_sec1_param_init_count : Ref[Int] = Ref(0)
+
+///|
 fn sec1_bytes_to_bigint_be(src : Bytes, start : Int32, len : Int32) -> @bigint.BigInt {
-  let mut acc = @bigint.BigInt::from_int(0)
+  let mut acc = k_sec1_zero
   for i = 0; i < len; i = i + 1 {
     acc = (acc << 8) + @bigint.BigInt::from_int(src[start + i].to_int())
   }
@@ -71,10 +96,9 @@ fn sec1_bytes_to_bigint_be(src : Bytes, start : Int32, len : Int32) -> @bigint.B
 ///|
 fn sec1_bigint_to_bytes32_be(v : @bigint.BigInt) -> Bytes {
   let out = FixedArray::make(SEC1_COORD_BYTES, b'\x00')
-  let mask = @bigint.BigInt::from_int(0xFF)
   let mut cur = v
   for i = SEC1_COORD_BYTES - 1; i >= 0; i = i - 1 {
-    let byte_val = (cur & mask).to_int()
+    let byte_val = (cur & k_sec1_byte_mask).to_int()
     out[i] = byte_val.to_byte()
     cur = cur >> 8
   }
@@ -83,7 +107,7 @@ fn sec1_bigint_to_bytes32_be(v : @bigint.BigInt) -> Bytes {
 
 ///|
 fn sec1_hex_to_bigint(hex : String) -> @bigint.BigInt {
-  let mut acc = @bigint.BigInt::from_int(0)
+  let mut acc = k_sec1_zero
   let n = hex.length()
   for i = 0; i < n; i = i + 1 {
     let ch = hex.code_unit_at(i).to_int()
@@ -102,35 +126,61 @@ fn sec1_hex_to_bigint(hex : String) -> @bigint.BigInt {
 }
 
 ///|
+fn build_validated_sec1_curve_params(
+  p_hex : String,
+  a_val : @bigint.BigInt,
+  b_val : @bigint.BigInt,
+) -> Sec1CurveParams {
+  let p = sec1_hex_to_bigint(p_hex)
+  if p <= k_sec1_three || (p & k_sec1_three) != k_sec1_three {
+    abort("invalid SEC1 curve prime modulus (expected p == 3 mod 4)")
+  }
+  let sqrt_exp = (p + k_sec1_one) >> 2
+  k_sec1_param_init_count.val = k_sec1_param_init_count.val + 1
+  { p, a: a_val, b: b_val, sqrt_exp }
+}
+
+///|
+let k_sec1_secp256k1_params : Sec1CurveParams = build_validated_sec1_curve_params(
+  "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+  k_sec1_zero,
+  @bigint.BigInt::from_int(7),
+)
+
+///|
+let k_sec1_p256_params : Sec1CurveParams = {
+  let p = sec1_hex_to_bigint(
+    "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+  )
+  build_validated_sec1_curve_params(
+    "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+    p - k_sec1_three,
+    sec1_hex_to_bigint(
+      "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+    ),
+  )
+}
+
+///|
+fn sec1_cached_curve_params(curve : Sec1Curve) -> Sec1CurveParams {
+  match curve {
+    Secp256k1 => k_sec1_secp256k1_params
+    P256 => k_sec1_p256_params
+  }
+}
+
+///|
 fn sec1_curve_params(
   curve : Sec1Curve,
 ) -> (@bigint.BigInt, @bigint.BigInt, @bigint.BigInt) {
-  match curve {
-    Secp256k1 => {
-      let p = sec1_hex_to_bigint(
-        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
-      )
-      let a = @bigint.BigInt::from_int(0)
-      let b = @bigint.BigInt::from_int(7)
-      (p, a, b)
-    }
-    P256 => {
-      let p = sec1_hex_to_bigint(
-        "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
-      )
-      let a = p - @bigint.BigInt::from_int(3)
-      let b = sec1_hex_to_bigint(
-        "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
-      )
-      (p, a, b)
-    }
-  }
+  let params = sec1_cached_curve_params(curve)
+  (params.p, params.a, params.b)
 }
 
 ///|
 fn sec1_mod_pos(v : @bigint.BigInt, p : @bigint.BigInt) -> @bigint.BigInt {
   let r = v % p
-  if r < @bigint.BigInt::from_int(0) {
+  if r < k_sec1_zero {
     r + p
   } else {
     r
@@ -143,13 +193,11 @@ fn sec1_mod_pow(
   exp : @bigint.BigInt,
   modulus : @bigint.BigInt,
 ) -> @bigint.BigInt {
-  let zero = @bigint.BigInt::from_int(0)
-  let one = @bigint.BigInt::from_int(1)
-  let mut res = one
+  let mut res = k_sec1_one
   let mut b = sec1_mod_pos(base, modulus)
   let mut e = exp
-  while e > zero {
-    if (e & one) == one {
+  while e > k_sec1_zero {
+    if (e & k_sec1_one) == k_sec1_one {
       res = (res * b) % modulus
     }
     b = (b * b) % modulus
@@ -200,8 +248,6 @@ pub fn classify_sec1_pubkey_strict(
     return Err(Sec1RejectClass::HybridEncodingUnsupported)
   }
   let (p, a, b) = sec1_curve_params(curve)
-  let zero = @bigint.BigInt::from_int(0)
-  let one = @bigint.BigInt::from_int(1)
   if tag == b'\x02' || tag == b'\x03' {
     if n < SEC1_COMPRESSED_BYTES {
       return Err(Sec1RejectClass::TruncatedCompressed)
@@ -214,17 +260,16 @@ pub fn classify_sec1_pubkey_strict(
       return Err(Sec1RejectClass::CoordinateXOutOfRange)
     }
     let rhs = sec1_curve_rhs(x, p, a, b)
-    // Both secp256k1 and P-256 satisfy p ≡ 3 (mod 4), so sqrt(rhs) = rhs^((p+1)/4) mod p.
-    let exp = (p + one) >> 2
-    let y_cand = sec1_mod_pow(rhs, exp, p)
+    // Both secp256k1 and P-256 satisfy p ≡ 3 (mod 4), using cached sqrt_exp = (p + 1) / 4.
+    let y_cand = sec1_mod_pow(rhs, sec1_cached_curve_params(curve).sqrt_exp, p)
     if (y_cand * y_cand) % p != rhs {
       return Err(Sec1RejectClass::CompressedNonResidue)
     }
     let want_odd = tag == b'\x03'
-    let cand_odd = (y_cand & one) == one
+    let cand_odd = (y_cand & k_sec1_one) == k_sec1_one
     let y = if cand_odd == want_odd {
       y_cand
-    } else if y_cand == zero {
+    } else if y_cand == k_sec1_zero {
       // Unreachable on prime-order curves, fail closed regardless.
       return Err(Sec1RejectClass::CompressedNonResidue)
     } else {

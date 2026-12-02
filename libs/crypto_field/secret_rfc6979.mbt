@@ -18,6 +18,31 @@ const SECRET_RFC6979_MAX_RETRIES : Int = 16
 const SECRET_RFC6979_FIXED_EXTRA_ROUNDS : Int = 4
 
 ///|
+/// Shared upper bound matching native `MBCRYPTO_RFC6979_MAX_DRBG_STEPS` (`V032-H-005`).
+const SECRET_RFC6979_MAX_DRBG_STEPS : Int = 128
+
+///|
+/// Shared portable RFC 6979 retry-window schedule check (`V032-H-005`):
+/// enforces `0 <= retry_idx <= SECRET_RFC6979_MAX_RETRIES` (`16`) and
+/// `fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS <= SECRET_RFC6979_MAX_DRBG_STEPS` (`128`),
+/// matching native `mbcrypto.h` (`MBCRYPTO_RFC6979_MAX_RETRY_IDX == 16`, `FIXED_EXTRA_ROUNDS == 4`).
+fn secret_rfc6979_fixed_window_steps(
+  retry_idx : Int,
+) -> Result[Int, @crypto_types.ProtocolErrorCode] {
+  if retry_idx < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  if retry_idx > SECRET_RFC6979_MAX_RETRIES {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+  if steps <= 0 || steps > SECRET_RFC6979_MAX_DRBG_STEPS {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  Ok(steps)
+}
+
+///|
 let k_secret_sha256_k : FixedArray[UInt] = [
   0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U,
   0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU,
@@ -271,16 +296,20 @@ fn secret_derive_rfc6979_u256(
   order : @core.U256,
   retry_idx : Int,
 ) -> Result[@core.U256, @crypto_types.ProtocolErrorCode] {
-  if retry_idx < 0 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  if retry_idx > SECRET_RFC6979_MAX_RETRIES {
-    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  let scheduled_steps = match secret_rfc6979_fixed_window_steps(retry_idx) {
+    Ok(s) => s
+    Err(e) => return Err(e)
   }
   let is_supported_order = @core.ct_eq_u256(order, k_secp256k1_n).bit_or(
     @core.ct_eq_u256(order, k_p256_n),
   )
   if !is_supported_order.to_bool() {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  }
+  let secret_valid = @core.ct_is_zero_u256(secret).not().bit_and(
+    @core.ct_lt_u256(secret, order),
+  )
+  if !secret_valid.to_bool() {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
 
@@ -316,10 +345,16 @@ fn secret_derive_rfc6979_u256(
   secret_wipe_bytes(seed)
 
   // Step h: pure public fixed schedule (`fixed_steps = retry_idx + 5`) with zero
-  // secret-dependent loop entry or early break (`SF-01`; exhaustion probability
+  // secret-dependent loop entry or early break (`SF-01`, `V032-H-005`; exhaustion probability
   // `<= 2^-160` P-256 at `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`,
   // `<= 2^-638` secp256k1; fails closed with `SizeLimitExceeded`).
   let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+  if fixed_steps != scheduled_steps ||
+    fixed_steps > SECRET_RFC6979_MAX_DRBG_STEPS {
+    secret_wipe_bytes(k)
+    secret_wipe_bytes(v)
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
   let target_retry = retry_idx.to_uint64()
   let v_zero = FixedArray::make(33, b'\x00')
   let mut accepted = 0

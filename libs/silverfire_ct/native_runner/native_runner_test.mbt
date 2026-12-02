@@ -345,3 +345,42 @@ test "live_native_dudect_suite_rejects_leaky_candidate_fail_closed" {
   let json = @native_runner.suite_report_to_json(report)
   assert_true(json.contains("\"verdict\":\"Rejected\""))
 }
+
+///|
+test "V032-H-006: atomic receipt publication rejects colliding temp name (O_EXCL) and invalid target without modifying existing file" {
+  let self_path = @native_runner.resolve_self_binary_path()
+  assert_true(self_path.length() > 0)
+  let sha_before = @native_runner.sha256_file_hex(self_path)
+  assert_true(sha_before is Some(_))
+
+  // Negative control 1: colliding temporary path (`self_path` already exists) ->
+  // O_CREAT | O_EXCL MUST fail closed without clobbering `self_path` or creating destination.
+  let dest_unused = self_path + ".v032_never_created_dest"
+  assert_false(
+    @native_runner.write_receipt_file_atomic_with_tmp(
+      dest_unused,
+      self_path,
+      "{\"should_not_publish\":true}",
+    ),
+  )
+  assert_eq(@native_runner.sha256_file_hex(self_path), sha_before)
+  assert_true(@native_runner.sha256_file_hex(dest_unused) is None)
+
+  // Negative control 2: destination == tmp_path MUST fail closed
+  assert_false(
+    @native_runner.write_receipt_file_atomic_with_tmp(
+      self_path,
+      self_path,
+      "{\"same_path\":true}",
+    ),
+  )
+  assert_eq(@native_runner.sha256_file_hex(self_path), sha_before)
+
+  // Negative control 3: non-existent parent directory MUST fail closed
+  assert_false(
+    @native_runner.write_receipt_file_atomic(
+      "/nonexistent_v032_ct_dir_check/receipt.json",
+      "{\"missing_parent\":true}",
+    ),
+  )
+}

@@ -2433,3 +2433,127 @@ test "AdditionChain immutability: ops() returns detached copy and cannot mutate 
   assert_eq(secp256k1_p_inv_chain().ops().length(), before_len)
   assert_eq(c.out_slot(), 10)
 }
+
+///|
+test "V032-H-005: shared portable RFC 6979 retry bounds, endpoint indices, and out-of-range / short-circuit negative controls" {
+  // 1. Shared retry schedule constants match native C mbcrypto.h (MAX_RETRIES=16, EXTRA=4, MAX_STEPS=128)
+  assert_eq(SECRET_RFC6979_MAX_RETRIES, 16)
+  assert_eq(SECRET_RFC6979_FIXED_EXTRA_ROUNDS, 4)
+  assert_eq(SECRET_RFC6979_MAX_DRBG_STEPS, 128)
+  assert_eq(secret_rfc6979_fixed_window_steps(0), Ok(5))
+  assert_eq(
+    secret_rfc6979_fixed_window_steps(SECRET_RFC6979_MAX_RETRIES),
+    Ok(21),
+  )
+
+  // 2. Endpoint retry indices (0..=16) succeed deterministically on both secp256k1 and P-256
+  let x_one = @core.U256::one()
+  let d_k1 = SecretScalarSecp256k1::from_be_bytes(x_one.to_be_bytes()).unwrap()
+  let d_p2 = SecretScalarP256::from_be_bytes(x_one.to_be_bytes()).unwrap()
+  let dig_rej = wb_digest_from_hex(
+    "0000000000000000000000000000000000000000000000000000000094695db3",
+  )
+
+  let seen_k1 : Array[String] = []
+  let seen_p2 : Array[String] = []
+  for r = 0; r <= SECRET_RFC6979_MAX_RETRIES; r = r + 1 {
+    let k1_a = d_k1.derive_rfc6979_k(dig_rej, retry_idx=r).unwrap()
+    let k1_b = d_k1.derive_rfc6979_k(dig_rej, retry_idx=r).unwrap()
+    assert_eq(k1_a.inner, k1_b.inner)
+    assert_true(@core.ct_is_zero_u256(k1_a.inner).not().to_bool())
+    assert_true(@core.ct_lt_u256(k1_a.inner, k_secp256k1_n).to_bool())
+    let h1 = k1_a.inner.to_hex_be()
+    assert_false(seen_k1.contains(h1))
+    seen_k1.push(h1)
+
+    let p2_a = d_p2.derive_rfc6979_k(dig_rej, retry_idx=r).unwrap()
+    let p2_b = d_p2.derive_rfc6979_k(dig_rej, retry_idx=r).unwrap()
+    assert_eq(p2_a.inner, p2_b.inner)
+    assert_true(@core.ct_is_zero_u256(p2_a.inner).not().to_bool())
+    assert_true(@core.ct_lt_u256(p2_a.inner, k_p256_n).to_bool())
+    let h2 = p2_a.inner.to_hex_be()
+    assert_false(seen_p2.contains(h2))
+    seen_p2.push(h2)
+  }
+  assert_eq(seen_k1.length(), 17)
+  assert_eq(seen_p2.length(), 17)
+  // Pinned P-256 natural-rejection step-1 candidate at retry_idx=0
+  assert_eq(
+    seen_p2[0],
+    "3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988",
+  )
+
+  // 3. Negative control: out-of-range retry indices (> 16 and < 0) fail closed on both curves
+  for bad_hi in [SECRET_RFC6979_MAX_RETRIES + 1, 32, 128, 0x7FFF_FFFF] {
+    assert_eq(
+      secret_rfc6979_fixed_window_steps(bad_hi),
+      Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    )
+    assert_true(
+      d_k1.derive_rfc6979_k(dig_rej, retry_idx=bad_hi)
+      is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    )
+    assert_true(
+      d_p2.derive_rfc6979_k(dig_rej, retry_idx=bad_hi)
+      is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    )
+    assert_eq(
+      secret_derive_rfc6979_u256(x_one, dig_rej, k_p256_n, bad_hi),
+      Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    )
+  }
+  for bad_lo in [-1, -16, -2147483648] {
+    assert_eq(
+      secret_rfc6979_fixed_window_steps(bad_lo),
+      Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+    assert_true(
+      d_k1.derive_rfc6979_k(dig_rej, retry_idx=bad_lo)
+      is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+    assert_true(
+      d_p2.derive_rfc6979_k(dig_rej, retry_idx=bad_lo)
+      is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+  }
+
+  // 4. Negative control: invalid secret scalar (0 or >= order) fails closed
+  assert_eq(
+    secret_derive_rfc6979_u256(@core.U256::zero(), dig_rej, k_p256_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(k_p256_n, dig_rej, k_p256_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(k_secp256k1_n, dig_rej, k_secp256k1_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+
+  // 5. Negative control: mutated short-circuit window (1 draw only, extra_rounds=0)
+  //    on the pinned P-256 natural rejection fixture fails to select a valid candidate.
+  let v = FixedArray::make(32, b'\x01')
+  let k = FixedArray::make(32, b'\x00')
+  let seed = FixedArray::make(97, b'\x00')
+  secret_u256_to_be_fixed(x_one, seed, 33)
+  secret_u256_to_be_fixed(@core.U256::from_digest32_be(dig_rej), seed, 65)
+  for i = 0; i < 32; i = i + 1 {
+    seed[i] = v[i]
+  }
+  seed[32] = b'\x00'
+  secret_hmac_sha256_k32(k, seed, 97, k)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  for i = 0; i < 32; i = i + 1 {
+    seed[i] = v[i]
+  }
+  seed[32] = b'\x01'
+  secret_hmac_sha256_k32(k, seed, 97, k)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  let first_draw = secret_u256_from_be_fixed(v)
+  let first_valid = @core.ct_is_zero_u256(first_draw)
+    .not()
+    .bit_and(@core.ct_lt_u256(first_draw, k_p256_n))
+  assert_false(first_valid.to_bool())
+}

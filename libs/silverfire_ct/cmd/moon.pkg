@@ -1,0 +1,9 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/silverfire_ct" @sfct,
+  "hoskinson/silverfire_ct/native_runner" @native_runner,
+  "moonbitlang/core/env",
+}

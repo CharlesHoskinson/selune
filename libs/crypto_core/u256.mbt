@@ -441,8 +441,7 @@ pub fn U256::to_hex_be(self : U256) -> String {
 }
 
 ///|
-fn parse_lower_hex_nibble(b : Byte) -> Int {
-  let c = b.to_int()
+fn parse_lower_hex_code_unit(c : Int) -> Int {
   if c >= 48 && c <= 57 {
     c - 48
   } else if c >= 97 && c <= 102 {
@@ -453,21 +452,27 @@ fn parse_lower_hex_nibble(b : Byte) -> Int {
 }
 
 ///|
-/// Decode a strict canonical 64-character lowercase big-endian hex string into `U256`.
-/// Rejects uppercase, non-hex characters, short inputs (`InvalidEncoding`), and
-/// overlong inputs (`TrailingBytes`) identically across all 4 targets (`SCR-008`).
+/// Decode a strict canonical 64-character lowercase big-endian hex string into `U256`
+/// (`SCR-008`, `V032-H-008`).
+///
+/// Documented case policy:
+/// - Accepts ONLY lowercase ASCII `[0-9a-f]` of exact length 64.
+/// - Rejects uppercase `[A-F]`, mixed case, non-hex or non-ASCII characters, and short
+///   inputs (`< 64` code units) with `Err(ProtocolErrorCode::InvalidEncoding)`.
+/// - Rejects overlong inputs (`> 64` code units) with `Err(ProtocolErrorCode::TrailingBytes)`.
+/// - Identical across all 4 targets (`native`, `wasm`, `wasm-gc`, `js`).
 pub fn U256::from_hex_be(hex : String) -> Result[U256, @ct.ProtocolErrorCode] {
-  let raw = @utf8.encode(hex)
-  if raw.length() < 64 {
+  let units = hex.code_units()
+  if units.length() < 64 {
     return Err(@ct.ProtocolErrorCode::InvalidEncoding)
   }
-  if raw.length() > 64 {
+  if units.length() > 64 {
     return Err(@ct.ProtocolErrorCode::TrailingBytes)
   }
   let buf = FixedArray::make(32, b'\x00')
   for i = 0; i < 32; i = i + 1 {
-    let hi = parse_lower_hex_nibble(raw[i * 2])
-    let lo = parse_lower_hex_nibble(raw[i * 2 + 1])
+    let hi = parse_lower_hex_code_unit(units[i * 2].to_int())
+    let lo = parse_lower_hex_code_unit(units[i * 2 + 1].to_int())
     if hi < 0 || lo < 0 {
       return Err(@ct.ProtocolErrorCode::InvalidEncoding)
     }

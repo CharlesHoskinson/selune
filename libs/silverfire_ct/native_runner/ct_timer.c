@@ -6,12 +6,17 @@
  * execution (fork+execvp, no shell), and atomic receipt writer for
  * hoskinson/silverfire_ct/native_runner (`native` target only).
  */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include <moonbit.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +31,7 @@
 #if defined(__linux__)
 #include <sched.h>
 #include <sys/auxv.h>
+#include <sys/syscall.h>
 #if defined(__aarch64__)
 #include <asm/hwcap.h>
 #ifndef HWCAP_DIT
@@ -285,8 +291,13 @@ int32_t sf_ct_cpuinfo_features(uint8_t *out_buf, int32_t cap) {
   if (!out_buf || cap <= 0) {
     return -1;
   }
-  FILE *fp = fopen("/proc/cpuinfo", "r");
+  int cpuinfo_fd = open("/proc/cpuinfo", O_RDONLY | O_CLOEXEC);
+  if (cpuinfo_fd < 0) {
+    return 0;
+  }
+  FILE *fp = fdopen(cpuinfo_fd, "r");
   if (!fp) {
+    close(cpuinfo_fd);
     return 0;
   }
   char line[1024];
@@ -543,9 +554,43 @@ int32_t sf_ct_sha256_file(
   return 64;
 }
 
+static int sf_pipe_cloexec(int pipefd[2]) {
+#if defined(__linux__) && defined(O_CLOEXEC)
+  return pipe2(pipefd, O_CLOEXEC);
+#else
+  if (pipe(pipefd) != 0) {
+    return -1;
+  }
+  if (fcntl(pipefd[0], F_SETFD, FD_CLOEXEC) != 0 ||
+      fcntl(pipefd[1], F_SETFD, FD_CLOEXEC) != 0) {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    return -1;
+  }
+  return 0;
+#endif
+}
+
+static void sf_close_extra_fds(void) {
+#if defined(__linux__) && defined(SYS_close_range)
+  if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0) {
+    return;
+  }
+#endif
+  long max_fd = sysconf(_SC_OPEN_MAX);
+  if (max_fd < 3 || max_fd > 65536L) {
+    max_fd = 4096L;
+  }
+  for (int fd = 3; fd < (int)max_fd; fd++) {
+    (void)close(fd);
+  }
+}
+
 /*
  * Safely execute `objdump -d <binary_path>` via fork()+execvp() (no shell)
- * and return the captured disassembly bytes as an owned MoonBit `Bytes`.
+ * with strict O_CLOEXEC pipe creation and child FD hygiene (closing all
+ * unintended descriptors >= 3 before execvp), returning the captured
+ * disassembly bytes as an owned MoonBit `Bytes` (`V032-H-006`).
  * Returns empty `Bytes` if the target file is invalid or `objdump` fails.
  */
 MOONBIT_FFI_EXPORT
@@ -562,7 +607,7 @@ moonbit_bytes_t sf_ct_run_objdump_disasm(
     return moonbit_make_bytes(0, 0);
   }
   int pipefd[2];
-  if (pipe(pipefd) != 0) {
+  if (sf_pipe_cloexec(pipefd) != 0) {
     return moonbit_make_bytes(0, 0);
   }
   pid_t pid = fork();
@@ -576,12 +621,20 @@ moonbit_bytes_t sf_ct_run_objdump_disasm(
     if (dup2(pipefd[1], STDOUT_FILENO) < 0) {
       _exit(126);
     }
-    close(pipefd[1]);
-    int devnull = open("/dev/null", O_WRONLY);
-    if (devnull >= 0) {
-      dup2(devnull, STDERR_FILENO);
+    if (pipefd[1] != STDOUT_FILENO) {
+      close(pipefd[1]);
+    }
+    int devnull = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (devnull < 0) {
+      _exit(126);
+    }
+    if (dup2(devnull, STDIN_FILENO) < 0 || dup2(devnull, STDERR_FILENO) < 0) {
+      _exit(126);
+    }
+    if (devnull > STDERR_FILENO) {
       close(devnull);
     }
+    sf_close_extra_fds();
     char *const argv[] = { (char *)"objdump", (char *)"-d", path, NULL };
     execvp("objdump", argv);
     _exit(127);
@@ -640,26 +693,60 @@ moonbit_bytes_t sf_ct_run_objdump_disasm(
   return out;
 }
 
-MOONBIT_FFI_EXPORT
-int32_t sf_ct_write_file_atomic(
-  const uint8_t *path_buf,
-  int32_t path_len,
+static int sf_fsync_parent_dir(const char *path) {
+  char dir[SF_CT_MAX_PATH];
+  const char *slash = strrchr(path, '/');
+  if (!slash) {
+    dir[0] = '.';
+    dir[1] = '\0';
+  } else if (slash == path) {
+    dir[0] = '/';
+    dir[1] = '\0';
+  } else {
+    size_t dlen = (size_t)(slash - path);
+    if (dlen >= sizeof(dir)) {
+      return -1;
+    }
+    memcpy(dir, path, dlen);
+    dir[dlen] = '\0';
+  }
+  int dfd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (dfd < 0) {
+    return -1;
+  }
+  int rc = fsync(dfd);
+  int saved = errno;
+  int crc = close(dfd);
+  if (rc != 0 && saved != EINVAL && saved != EROFS && saved != EBADF) {
+    return -1;
+  }
+  if (crc != 0) {
+    return -1;
+  }
+  return 0;
+}
+
+static int32_t sf_ct_write_file_atomic_at_tmp_c(
+  const char *path,
+  const char *tmp_path,
   const uint8_t *data_buf,
   int32_t data_len
 ) {
-  char path[SF_CT_MAX_PATH];
-  if (sf_copy_cpath(path_buf, path_len, path) != 0 || data_len < 0) {
+  if (!path || path[0] == '\0' || !tmp_path || tmp_path[0] == '\0' ||
+      strcmp(path, tmp_path) == 0 || data_len < 0) {
     return -1;
   }
   if (data_len > 0 && !data_buf) {
     return -1;
   }
-  char tmp_path[SF_CT_MAX_PATH];
-  int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", path, (long)getpid());
-  if (n <= 0 || (size_t)n >= sizeof(tmp_path)) {
-    return -1;
-  }
-  int fd = open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+  /* Strictly exclusive creation (O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC):
+   * any colliding temporary name or symlink fails closed without modifying
+   * either the colliding temp entry or the destination receipt (`V032-H-006`). */
+  int fd = open(
+    tmp_path,
+    O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+    0644
+  );
   if (fd < 0) {
     return -1;
   }
@@ -670,6 +757,11 @@ int32_t sf_ct_write_file_atomic(
       if (errno == EINTR) {
         continue;
       }
+      close(fd);
+      unlink(tmp_path);
+      return -1;
+    }
+    if (w == 0) {
       close(fd);
       unlink(tmp_path);
       return -1;
@@ -689,5 +781,60 @@ int32_t sf_ct_write_file_atomic(
     unlink(tmp_path);
     return -1;
   }
+  if (sf_fsync_parent_dir(path) != 0) {
+    return -1;
+  }
   return 0;
+}
+
+static _Atomic uint64_t g_sf_ct_tmp_seq = 0ULL;
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_write_file_atomic_with_tmp(
+  const uint8_t *path_buf,
+  int32_t path_len,
+  const uint8_t *tmp_buf,
+  int32_t tmp_len,
+  const uint8_t *data_buf,
+  int32_t data_len
+) {
+  char path[SF_CT_MAX_PATH];
+  char tmp_path[SF_CT_MAX_PATH];
+  if (sf_copy_cpath(path_buf, path_len, path) != 0 ||
+      sf_copy_cpath(tmp_buf, tmp_len, tmp_path) != 0) {
+    return -1;
+  }
+  return sf_ct_write_file_atomic_at_tmp_c(path, tmp_path, data_buf, data_len);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_write_file_atomic(
+  const uint8_t *path_buf,
+  int32_t path_len,
+  const uint8_t *data_buf,
+  int32_t data_len
+) {
+  char path[SF_CT_MAX_PATH];
+  if (sf_copy_cpath(path_buf, path_len, path) != 0 || data_len < 0) {
+    return -1;
+  }
+  if (data_len > 0 && !data_buf) {
+    return -1;
+  }
+  uint64_t seq = atomic_fetch_add_explicit(&g_sf_ct_tmp_seq, 1ULL, memory_order_relaxed) + 1ULL;
+  uint64_t ts = sf_ct_now_ns();
+  char tmp_path[SF_CT_MAX_PATH];
+  int n = snprintf(
+    tmp_path,
+    sizeof(tmp_path),
+    "%s.tmp.%ld.%llu.%llu",
+    path,
+    (long)getpid(),
+    (unsigned long long)seq,
+    (unsigned long long)ts
+  );
+  if (n <= 0 || (size_t)n >= sizeof(tmp_path)) {
+    return -1;
+  }
+  return sf_ct_write_file_atomic_at_tmp_c(path, tmp_path, data_buf, data_len);
 }

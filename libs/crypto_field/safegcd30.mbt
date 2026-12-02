@@ -8,9 +8,13 @@
 /// - All helpers and structs are strictly package-private (`fn`, `priv struct`):
 ///   zero new public API surface (`WD-CAG-004 == 0`).
 /// - Constant-time entrypoints (`safegcd30_*_inv_ct`): fixed 20 batches x 30 divsteps = 600
-///   divsteps (proven worst-case bound is 590 for all 256-bit inputs `0 <= x < M < 2^256`),
-///   zero secret-dependent branches, zero secret-dependent indexing, zero per-iteration heap
-///   allocations, fail-closed `0 -> 0`, and explicit zeroization of transient state (`CAG-24/25`).
+///   divsteps (Bernstein-Yang worst-case literature bound is 590 for 256-bit `M`; executed
+///   schedule is fixed 600 steps. Evidence boundary: implementation replay/timing is `L0`,
+///   compiled disassembly coverage is `L2` (`V032-H-002`), and `V032-H-003` mathematical
+///   convergence/limb-bound theorems remain explicitly model-open with NO SafeGCD30 `L3`
+///   claim in v0.3.2), zero secret-dependent branches, zero secret-dependent indexing,
+///   zero per-iteration heap allocations, fail-closed `0 -> 0`, and best-effort managed-heap
+///   zeroization of transient state (`CAG-25`, `V032-H-007`).
 /// - Public verification entrypoints (`safegcd30_*_inv_public`): variable-time `divsteps_30_var`
 ///   with `ctz` jump-ahead, 8-bit modular inverse table, active-limb length shrinking, zero
 ///   per-iteration heap allocations, and early exit on `g == 0` with deterministic cap (`<= 30`).
@@ -661,7 +665,8 @@ fn sg30_invert_ct_core(g : Signed30, m : ModInfo30) -> Signed30 {
     v8: m.m8,
   }
   let mut zeta = -1
-  // 20 batches x 30 divsteps = 600 divsteps (proven worst-case bound is 590 for 256-bit M).
+  // 20 batches x 30 divsteps = 600 executed divsteps (literature bound 590 for 256-bit M;
+  // V032-H-003 kernel convergence/limb-bound proof remains explicitly model-open).
   for _iter = 0; _iter < 20; _iter = _iter + 1 {
     let mut fl = f.v0.reinterpret_as_uint()
     let mut gl = g.v0.reinterpret_as_uint()

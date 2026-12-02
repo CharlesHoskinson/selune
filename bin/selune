@@ -297,6 +297,8 @@ Testing, Hygiene & Formal Verification:
                                 Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) + CBMC formal bridge CLI
   tribble [args...]             Run multi-layer Tribble fuzzing stack (C11, MoonBit, WASM; alias: fuzz)
   check-ct-digest [RECEIPT]     Recompute & verify canonical SHA-256 over all 46 CT-scope sources (+ mbcrypto.c + crypto_jasmin CT)
+  ct-gate [--manifest FILE] [--binary PATH] [--receipt FILE] [--json] [--neg-control]
+                                Unified 4-stage compiled CT gate (GCC asm, Clang asm, LLVM IR, exact linked objdump)
   tag-check [--workflow W] [SHA]
                                 Verify CI concluded success with zero skipped critical jobs before tagging
   spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
@@ -1813,6 +1815,1001 @@ EOF
   return 0
 }
 
+# V032-H-042: Unified 4-stage compiled constant-time gate:
+#   Stage 1 (gcc_asm):        GCC -O2 -S per-symbol / ARM64 CT assembly audit
+#   Stage 2 (clang_asm):      Clang -O2 -S per-symbol / ARM64 CT assembly audit
+#   Stage 3 (clang_llvm_ir):  Clang -O2 -S -emit-llvm IR branch/div/secret-alloca audit
+#   Stage 4 (linked_objdump): Exact linked-binary objdump_audit (libs/silverfire_ct/cmd)
+# Fail-closed on any missing tool, skipped stage, forbidden instruction, secret stack
+# alloca, symbol resolution conflict, or missing required symbol/family. Zero Python.
+ct_gate_check_asm_symbol() {
+  local cc_name="$1"
+  local asm_file="$2"
+  local sym="$3"
+  local policy="$4"
+
+  awk -v cc="${cc_name}" -v sym="${sym}" -v policy="${policy}" '
+    BEGIN {
+      in_fn = 0
+      found = 0
+      insn_count = 0
+      violations = 0
+
+      # Variable-time division opcodes (always forbidden)
+      forbid_div["udiv"] = 1;  forbid_div["sdiv"] = 1
+      forbid_div["div"] = 1;   forbid_div["idiv"] = 1
+      forbid_div["divq"] = 1;  forbid_div["idivq"] = 1
+      forbid_div["divl"] = 1;  forbid_div["idivl"] = 1
+      forbid_div["divw"] = 1;  forbid_div["idivw"] = 1
+      forbid_div["divb"] = 1;  forbid_div["idivb"] = 1
+
+      # Secret zero/bit test branches (forbidden in both zero_branch and public_counted_loop)
+      forbid_zb["cbz"] = 1; forbid_zb["cbnz"] = 1
+      forbid_zb["tbz"] = 1; forbid_zb["tbnz"] = 1
+
+      # Conditional branches (forbidden in zero_branch)
+      forbid_br["b.eq"] = 1; forbid_br["b.ne"] = 1; forbid_br["beq"] = 1; forbid_br["bne"] = 1
+      forbid_br["b.cs"] = 1; forbid_br["b.hs"] = 1; forbid_br["bcs"] = 1; forbid_br["bhs"] = 1
+      forbid_br["b.cc"] = 1; forbid_br["b.lo"] = 1; forbid_br["bcc"] = 1; forbid_br["blo"] = 1
+      forbid_br["b.mi"] = 1; forbid_br["b.pl"] = 1; forbid_br["bmi"] = 1; forbid_br["bpl"] = 1
+      forbid_br["b.vs"] = 1; forbid_br["b.vc"] = 1; forbid_br["bvs"] = 1; forbid_br["bvc"] = 1
+      forbid_br["b.hi"] = 1; forbid_br["b.ls"] = 1; forbid_br["bhi"] = 1; forbid_br["bls"] = 1
+      forbid_br["b.ge"] = 1; forbid_br["b.lt"] = 1; forbid_br["bge"] = 1; forbid_br["blt"] = 1
+      forbid_br["b.gt"] = 1; forbid_br["b.le"] = 1; forbid_br["bgt"] = 1; forbid_br["ble"] = 1
+      forbid_br["je"] = 1;   forbid_br["jne"] = 1;  forbid_br["jz"] = 1;   forbid_br["jnz"] = 1
+      forbid_br["ja"] = 1;   forbid_br["jae"] = 1;  forbid_br["jb"] = 1;   forbid_br["jbe"] = 1
+      forbid_br["jc"] = 1;   forbid_br["jnc"] = 1;  forbid_br["jg"] = 1;   forbid_br["jge"] = 1
+      forbid_br["jl"] = 1;   forbid_br["jle"] = 1;  forbid_br["js"] = 1;   forbid_br["jns"] = 1
+      forbid_br["jo"] = 1;   forbid_br["jno"] = 1;  forbid_br["jp"] = 1;   forbid_br["jnp"] = 1
+      forbid_br["jpe"] = 1;  forbid_br["jpo"] = 1;  forbid_br["jna"] = 1;  forbid_br["jnae"] = 1
+      forbid_br["jnb"] = 1;  forbid_br["jnbe"] = 1; forbid_br["jng"] = 1;  forbid_br["jnge"] = 1
+      forbid_br["jnl"] = 1;  forbid_br["jnle"] = 1; forbid_br["jcxz"] = 1; forbid_br["jecxz"] = 1
+      forbid_br["jrcxz"] = 1
+
+      start_re = "^[[:space:]]*_?" sym ":[[:space:]]*((//|#|;).*)?$"
+      size_re  = "^[[:space:]]*\\.size[[:space:]]+_?" sym "([[:space:]]*,|$)"
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!in_fn) {
+        if (line ~ start_re) {
+          in_fn = 1
+          found = 1
+        }
+        next
+      }
+      if (line ~ size_re || line ~ /^[[:space:]]*\.cfi_endproc([[:space:]]|$)/) {
+        in_fn = 0
+        next
+      }
+      if (line ~ /^[[:space:]]*\.(section|text|data|rodata|bss|ident|addrsig|globl|global|type)[[:space:]]/) {
+        in_fn = 0
+        next
+      }
+      if (line ~ /^[A-Za-z_][A-Za-z0-9_$.]*:/ && line !~ /^L(BB|tmp|func_end|CFI|set)[0-9_]*/) {
+        in_fn = 0
+        next
+      }
+      s = line
+      sub(/^[[:space:]]+/, "", s)
+      if (s ~ /^[A-Za-z0-9_.$-]+:/) {
+        sub(/^[A-Za-z0-9_.$-]+:[[:space:]]*/, "", s)
+      }
+      if (s == "" || s ~ /^(\/\/|#|;|@)/ || s ~ /^\./) {
+        next
+      }
+      tok = s
+      sub(/[[:space:]].*$/, "", tok)
+      mnem = tolower(tok)
+      if (mnem == "") {
+        next
+      }
+      insn_count++
+      if (mnem in forbid_div) {
+        printf "FAIL [%s] %s line %d: forbidden division opcode %s\n", cc, sym, NR, mnem > "/dev/stderr"
+        violations++
+      } else if (mnem in forbid_zb) {
+        printf "FAIL [%s] %s line %d: forbidden zero/bit branch opcode %s\n", cc, sym, NR, mnem > "/dev/stderr"
+        violations++
+      } else if (policy == "zero_branch" && ((mnem in forbid_br) || mnem ~ /^bc\.[a-z]+$/ || mnem ~ /^loop(e|ne|z|nz)?[wlq]?$/)) {
+        printf "FAIL [%s] %s line %d: forbidden conditional branch %s\n", cc, sym, NR, mnem > "/dev/stderr"
+        violations++
+      }
+    }
+    END {
+      if (!found) {
+        printf "FAIL [%s] symbol %s missing from assembly\n", cc, sym > "/dev/stderr"
+        exit 1
+      }
+      if (insn_count == 0) {
+        printf "FAIL [%s] symbol %s has empty instruction body\n", cc, sym > "/dev/stderr"
+        exit 1
+      }
+      if (violations > 0) {
+        printf "FAIL [%s] %s: %d forbidden opcode(s) across %d instructions\n", cc, sym, violations, insn_count > "/dev/stderr"
+        exit 1
+      }
+      printf "%d\n", insn_count
+    }
+  ' "${asm_file}"
+}
+
+ct_gate_check_llvm_ir_symbol() {
+  local ir_file="$1"
+  local sym="$2"
+  local policy="$3"
+  local forbid_alloca="$4"
+
+  awk -v sym="${sym}" -v policy="${policy}" -v forbid_alloca="${forbid_alloca}" '
+    BEGIN {
+      in_fn = 0
+      found = 0
+      body_lines = 0
+      violations = 0
+      def_re = "^define[[:space:]].*@" sym "\\("
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!in_fn) {
+        if (line ~ def_re) {
+          in_fn = 1
+          found = 1
+        }
+        next
+      }
+      if (line ~ /^}[[:space:]]*$/) {
+        in_fn = 0
+        next
+      }
+      code = line
+      sub(/;.*$/, "", code)
+      trimmed = code
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", trimmed)
+      if (trimmed == "") {
+        next
+      }
+      body_lines++
+      if (code ~ /(^|[[:space:]])(switch|indirectbr|udiv|sdiv|urem|srem)[[:space:]]/) {
+        printf "FAIL [clang_llvm_ir] @%s line %d: forbidden IR op | %s\n", sym, NR, trimmed > "/dev/stderr"
+        violations++
+      } else if (policy == "zero_branch" && (code ~ /(^|[[:space:]])(br|condbr)[[:space:]]+i1([[:space:]]|,|$)/)) {
+        printf "FAIL [clang_llvm_ir] @%s line %d: forbidden conditional IR branch | %s\n", sym, NR, trimmed > "/dev/stderr"
+        violations++
+      }
+      if (forbid_alloca == "true" && (code ~ /(^|[[:space:]])alloca[[:space:]]/)) {
+        printf "FAIL [clang_llvm_ir] @%s line %d: forbidden secret workspace stack alloca | %s\n", sym, NR, trimmed > "/dev/stderr"
+        violations++
+      }
+    }
+    END {
+      if (!found) {
+        printf "FAIL [clang_llvm_ir] symbol @%s missing from LLVM IR\n", sym > "/dev/stderr"
+        exit 1
+      }
+      if (body_lines == 0) {
+        printf "FAIL [clang_llvm_ir] symbol @%s has empty IR body\n", sym > "/dev/stderr"
+        exit 1
+      }
+      if (violations > 0) {
+        printf "FAIL [clang_llvm_ir] @%s: %d forbidden IR op(s) across %d lines\n", sym, violations, body_lines > "/dev/stderr"
+        exit 1
+      }
+      printf "%d\n", body_lines
+    }
+  ' "${ir_file}"
+}
+
+ct_gate_check_arm64_field_asm() {
+  local cc_name="$1"
+  local asm_file="$2"
+  if ! grep -qE '\bmul\b' "$asm_file" || ! grep -qE '\bumulh\b' "$asm_file"; then
+    echo "FAIL [${cc_name}] missing required mul/umulh instructions in ${asm_file}" >&2
+    return 1
+  fi
+  if grep -nE '^[[:space:]]+(cbz|cbnz|tbz|tbnz|b\.(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|bc\.[a-z]+|br|udiv|sdiv)[[:space:]]' "$asm_file" >&2; then
+    echo "FAIL [${cc_name}] forbidden branch or division in ARM64 field asm ${asm_file}" >&2
+    return 1
+  fi
+  return 0
+}
+
+ct_gate_check_arm64_field_ir() {
+  local ir_file="$1"
+  if grep -nE '(^|[[:space:]])(br[[:space:]]+i1|condbr[[:space:]]+i1|switch[[:space:]]|indirectbr[[:space:]]|udiv[[:space:]]|sdiv[[:space:]]|urem[[:space:]]|srem[[:space:]])' "$ir_file" >&2; then
+    echo "FAIL [clang_llvm_ir] forbidden branch/div in ARM64 field IR ${ir_file}" >&2
+    return 1
+  fi
+  return 0
+}
+
+ct_gate_run_neg_controls() {
+  local neg_work=""
+  neg_work="$(mktemp -d "${TMPDIR:-/tmp}/selune-ct-gate-neg.XXXXXX")"
+  local neg_rc=0
+  ct_gate_run_neg_controls_inner "$neg_work" || neg_rc=$?
+  rm -rf "${neg_work:?}"
+  return "$neg_rc"
+}
+
+ct_gate_run_neg_controls_inner() {
+  local neg_work="$1"
+
+  # Control 1: Seeded conditional branch `if (secret & 1)` calling an external sink
+  # (cannot be if-converted to csel) must fail GCC asm, Clang asm, LLVM IR, AND linked objdump
+  local leaky_c="${neg_work}/leaky_branch.c"
+  local leaky_sink_c="${neg_work}/leaky_sink.c"
+  cat >"$leaky_sink_c" <<'EOF'
+#include <stdint.h>
+volatile uint64_t g_ct_neg_sink_acc = 0ULL;
+void ct_neg_branch_sink(uint64_t v) { g_ct_neg_sink_acc ^= v; }
+EOF
+  cat >"$leaky_c" <<'EOF'
+#include <stdint.h>
+extern void ct_neg_branch_sink(uint64_t v);
+__attribute__((noinline))
+uint64_t ct_neg_leaky_branch_ct(uint64_t secret, uint64_t a, uint64_t b) {
+  if (secret & 1ULL) {
+    ct_neg_branch_sink(a ^ 0x9e3779b97f4a7c15ULL);
+  }
+  return b + 1ULL;
+}
+int main(void) {
+  volatile uint64_t s = 1ULL, a = 2ULL, b = 3ULL;
+  return (int)(ct_neg_leaky_branch_ct(s, a, b) & 1ULL);
+}
+EOF
+  local leaky_bin="${neg_work}/leaky_branch.exe"
+  gcc -std=c11 -O2 "$leaky_c" "$leaky_sink_c" -o "$leaky_bin"
+  local leaky_manifest="${neg_work}/leaky_manifest.json"
+  cat >"$leaky_manifest" <<EOF
+{
+  "schema": "selune.ct-gate.manifest.v1",
+  "schema_version": 1,
+  "primitive_family": "neg-control-leaky-branch",
+  "evidence_ceiling": "L2",
+  "required_tools": ["gcc", "clang", "objdump", "jq", "sha256sum"],
+  "required_stages": ["gcc_asm", "clang_asm", "clang_llvm_ir", "linked_objdump"],
+  "c_units": [
+    {
+      "id": "neg_leaky_branch",
+      "source": "${leaky_c}",
+      "arch": "all",
+      "policy_mode": "symbol_table",
+      "cflags": ["-std=c11", "-O2"],
+      "include_dirs": [],
+      "symbols": [
+        { "name": "ct_neg_leaky_branch_ct", "policy": "zero_branch", "forbid_secret_alloca": true }
+      ]
+    }
+  ],
+  "linked_objdump": {
+    "binary_abs_path": "${leaky_bin}",
+    "profile": "generic",
+    "extra_symbol_substrings": ["ct_neg_leaky_branch_ct"],
+    "extra_strict_branchless": ["ct_neg_leaky_branch_ct"],
+    "extra_required_families": [
+      { "name": "ct_neg_leaky_branch_ct", "patterns": ["ct_neg_leaky_branch_ct"] }
+    ],
+    "require_safegcd30": false,
+    "require_fe9_small": false
+  }
+}
+EOF
+  local c1_out="" c1_rc=0 c1_rcpt="${neg_work}/c1-receipt.json"
+  c1_out="$(cmd_ct_gate --manifest "$leaky_manifest" --receipt "$c1_rcpt" --json 2>&1)" || c1_rc=$?
+  if [ "$c1_rc" -eq 0 ] || [ -f "$c1_rcpt" ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 1 FAILED: leaky branch was not rejected or emitted receipt" >&2
+    return 1
+  fi
+  if ! printf '%s' "$c1_out" | jq -e '.stages.gcc_asm.passed == false and .stages.clang_asm.passed == false and .stages.clang_llvm_ir.passed == false and .stages.linked_objdump.passed == false' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 1 FAILED: expected all 4 stages to reject leaky branch; got:" >&2
+    printf '%s\n' "$c1_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 1 PASS: seeded conditional branch rejected by gcc_asm, clang_asm, clang_llvm_ir, and linked_objdump (no passing receipt)"
+
+  # Control 2: Seeded secret workspace stack alloca `[64 x i32]` must fail clang_llvm_ir
+  local alloca_c="${neg_work}/secret_alloca.c"
+  local alloca_sink_c="${neg_work}/secret_alloca_sink.c"
+  cat >"$alloca_sink_c" <<'EOF'
+#include <stdint.h>
+uint32_t ct_neg_buf_sink(uint32_t *w) { return w[0] ^ w[63]; }
+EOF
+  cat >"$alloca_c" <<'EOF'
+#include <stdint.h>
+extern uint32_t ct_neg_buf_sink(uint32_t *w);
+__attribute__((noinline))
+uint32_t ct_neg_secret_alloca_ct(uint32_t x) {
+  uint32_t w[64];
+  w[0] = x ^ 0x12345678U;
+  w[63] = x + 1U;
+  return ct_neg_buf_sink(w);
+}
+int main(void) { return (int)(ct_neg_secret_alloca_ct(7U) & 1U); }
+EOF
+  local alloca_bin="${neg_work}/secret_alloca.exe"
+  gcc -std=c11 -O2 "$alloca_c" "$alloca_sink_c" -o "$alloca_bin"
+  local alloca_manifest="${neg_work}/alloca_manifest.json"
+  cat >"$alloca_manifest" <<EOF
+{
+  "schema": "selune.ct-gate.manifest.v1",
+  "schema_version": 1,
+  "primitive_family": "neg-control-secret-alloca",
+  "evidence_ceiling": "L2",
+  "required_tools": ["gcc", "clang", "objdump", "jq", "sha256sum"],
+  "required_stages": ["gcc_asm", "clang_asm", "clang_llvm_ir", "linked_objdump"],
+  "c_units": [
+    {
+      "id": "neg_secret_alloca",
+      "source": "${alloca_c}",
+      "arch": "all",
+      "policy_mode": "symbol_table",
+      "cflags": ["-std=c11", "-O2"],
+      "include_dirs": [],
+      "symbols": [
+        { "name": "ct_neg_secret_alloca_ct", "policy": "zero_branch", "forbid_secret_alloca": true }
+      ]
+    }
+  ],
+  "linked_objdump": {
+    "binary_abs_path": "${alloca_bin}",
+    "profile": "generic",
+    "extra_symbol_substrings": ["ct_neg_secret_alloca_ct"],
+    "extra_strict_branchless": ["ct_neg_secret_alloca_ct"],
+    "extra_required_families": [
+      { "name": "ct_neg_secret_alloca_ct", "patterns": ["ct_neg_secret_alloca_ct"] }
+    ],
+    "require_safegcd30": false,
+    "require_fe9_small": false
+  }
+}
+EOF
+  local c2_out="" c2_rc=0 c2_rcpt="${neg_work}/c2-receipt.json"
+  c2_out="$(cmd_ct_gate --manifest "$alloca_manifest" --receipt "$c2_rcpt" --json 2>&1)" || c2_rc=$?
+  if [ "$c2_rc" -eq 0 ] || [ -f "$c2_rcpt" ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 2 FAILED: secret stack alloca was not rejected" >&2
+    return 1
+  fi
+  if ! printf '%s' "$c2_out" | jq -e '.stages.clang_llvm_ir.passed == false' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 2 FAILED: clang_llvm_ir did not fail on secret stack alloca" >&2
+    printf '%s\n' "$c2_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 2 PASS: seeded secret workspace stack alloca [64 x i32] rejected by clang_llvm_ir (no passing receipt)"
+
+  # Control 3: Missing required symbol in linked binary must fail linked_objdump
+  local clean_c="${neg_work}/clean_missing_sym.c"
+  cat >"$clean_c" <<'EOF'
+#include <stdint.h>
+__attribute__((noinline))
+uint64_t ct_neg_clean_ct(uint64_t a, uint64_t b) { return (a ^ b) + 1ULL; }
+int main(void) { return (int)(ct_neg_clean_ct(1ULL, 2ULL) & 1ULL); }
+EOF
+  local clean_bin="${neg_work}/clean_missing_sym.exe"
+  gcc -std=c11 -O2 "$clean_c" -o "$clean_bin"
+  local missing_sym_manifest="${neg_work}/missing_sym_manifest.json"
+  cat >"$missing_sym_manifest" <<EOF
+{
+  "schema": "selune.ct-gate.manifest.v1",
+  "schema_version": 1,
+  "primitive_family": "neg-control-missing-symbol",
+  "evidence_ceiling": "L2",
+  "required_tools": ["gcc", "clang", "objdump", "jq", "sha256sum"],
+  "required_stages": ["gcc_asm", "clang_asm", "clang_llvm_ir", "linked_objdump"],
+  "c_units": [
+    {
+      "id": "neg_clean",
+      "source": "${clean_c}",
+      "arch": "all",
+      "policy_mode": "symbol_table",
+      "cflags": ["-std=c11", "-O2"],
+      "include_dirs": [],
+      "symbols": [
+        { "name": "ct_neg_clean_ct", "policy": "zero_branch", "forbid_secret_alloca": true }
+      ]
+    }
+  ],
+  "linked_objdump": {
+    "binary_abs_path": "${clean_bin}",
+    "profile": "generic",
+    "extra_symbol_substrings": ["ct_neg_clean_ct"],
+    "extra_strict_branchless": ["ct_neg_clean_ct"],
+    "extra_required_families": [
+      { "name": "ct_neg_clean_ct", "patterns": ["ct_neg_clean_ct"] },
+      { "name": "absent_required_kernel", "patterns": ["absent_required_kernel"] }
+    ],
+    "require_safegcd30": false,
+    "require_fe9_small": false
+  }
+}
+EOF
+  local c3_out="" c3_rc=0 c3_rcpt="${neg_work}/c3-receipt.json"
+  c3_out="$(cmd_ct_gate --manifest "$missing_sym_manifest" --receipt "$c3_rcpt" --json 2>&1)" || c3_rc=$?
+  if [ "$c3_rc" -eq 0 ] || [ -f "$c3_rcpt" ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 3 FAILED: missing linked symbol was not rejected" >&2
+    return 1
+  fi
+  if ! printf '%s' "$c3_out" | jq -e '.stages.gcc_asm.passed == true and .stages.clang_asm.passed == true and .stages.clang_llvm_ir.passed == true and .stages.linked_objdump.passed == false' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 3 FAILED: expected stages 1-3 pass and stage 4 fail" >&2
+    printf '%s\n' "$c3_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 3 PASS: missing required linked symbol rejected by linked_objdump while stages 1-3 remain distinct"
+
+  # Control 4: Missing required tool fails closed with nonzero exit and no passing receipt
+  local c4_rc=0 c4_rcpt="${neg_work}/c4-receipt.json"
+  SELUNE_CT_GATE_CLANG="selune_nonexistent_clang_binary_v032" \
+    cmd_ct_gate --manifest "$missing_sym_manifest" --receipt "$c4_rcpt" >/dev/null 2>&1 || c4_rc=$?
+  if [ "$c4_rc" -eq 0 ] || [ -f "$c4_rcpt" ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 4 FAILED: missing required tool did not fail closed" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 4 PASS: missing required tool fails closed with nonzero exit and no passing receipt"
+
+  # Control 5: Omitted / skipped declared stage in manifest fails closed with no passing receipt
+  local skipped_stage_manifest="${neg_work}/skipped_stage_manifest.json"
+  jq '.required_stages = ["gcc_asm", "clang_asm", "clang_llvm_ir"]' "$missing_sym_manifest" >"$skipped_stage_manifest"
+  local c5_rc=0 c5_rcpt="${neg_work}/c5-receipt.json"
+  cmd_ct_gate --manifest "$skipped_stage_manifest" --receipt "$c5_rcpt" >/dev/null 2>&1 || c5_rc=$?
+  if [ "$c5_rc" -eq 0 ] || [ -f "$c5_rcpt" ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 5 FAILED: omitted required stage did not fail closed" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 5 PASS: omitted/skipped declared stage fails closed with nonzero exit and no passing receipt"
+  return 0
+}
+
+cmd_ct_gate() {
+  local manifest_path="$REPO_ROOT/docs/crypto-assurance/ct-gate-manifest.json"
+  local binary_override=""
+  local receipt_path=""
+  local json_out=0
+  local run_neg=0
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune ct-gate [--manifest FILE] [--binary PATH] [--receipt FILE] [--json] [--neg-control]
+
+Runs the unified 4-stage compiled constant-time gate (`V032-H-042`):
+  1. gcc_asm        — GCC -O2 -S assembly policy verification
+  2. clang_asm      — Clang -O2 -S assembly policy verification
+  3. clang_llvm_ir  — Clang -O2 -S -emit-llvm IR branch/div/secret-alloca verification
+  4. linked_objdump — Exact linked-binary `objdump -d` verification (`libs/silverfire_ct`)
+
+Fails closed (exit 1, zero passing receipt) on any missing tool, skipped stage,
+forbidden instruction, secret stack alloca, symbol resolution error, or missing symbol.
+Pass `--neg-control` to also run built-in seeded branch, secret-alloca, missing-symbol,
+missing-tool, and skipped-stage negative controls.
+EOF
+        return 0
+        ;;
+      --manifest)
+        [ $# -ge 2 ] || die "--manifest requires a JSON file path"
+        manifest_path="$2"
+        shift 2
+        ;;
+      --binary)
+        [ $# -ge 2 ] || die "--binary requires an executable path"
+        binary_override="$2"
+        shift 2
+        ;;
+      --receipt)
+        [ $# -ge 2 ] || die "--receipt requires an output file path"
+        receipt_path="$2"
+        shift 2
+        ;;
+      --json)
+        json_out=1
+        shift
+        ;;
+      --neg-control)
+        run_neg=1
+        shift
+        ;;
+      *)
+        die "Unknown option for ct-gate: $1 (run './bin/selune ct-gate --help')"
+        ;;
+    esac
+  done
+
+  if [ "$run_neg" -eq 1 ]; then
+    ct_gate_run_neg_controls
+    return $?
+  fi
+
+  local gcc_bin="${SELUNE_CT_GATE_GCC:-gcc}"
+  local clang_bin="${SELUNE_CT_GATE_CLANG:-clang}"
+  local objdump_bin="${SELUNE_CT_GATE_OBJDUMP:-objdump}"
+  local jq_bin="${SELUNE_CT_GATE_JQ:-jq}"
+  local sha256_bin="${SELUNE_CT_GATE_SHA256:-sha256sum}"
+
+  local missing_tools=()
+  local t_var
+  for t_var in "$gcc_bin" "$clang_bin" "$objdump_bin" "$jq_bin" "$sha256_bin"; do
+    if ! command -v "$t_var" >/dev/null 2>&1; then
+      missing_tools+=("$t_var")
+    fi
+  done
+  if [ "${#missing_tools[@]}" -gt 0 ]; then
+    echo "[selune] CT_GATE FAIL: missing required tool(s): ${missing_tools[*]}" >&2
+    return 1
+  fi
+
+  if [ ! -f "$manifest_path" ]; then
+    echo "[selune] CT_GATE FAIL: manifest not found: ${manifest_path}" >&2
+    return 1
+  fi
+  if ! "$jq_bin" empty "$manifest_path" >/dev/null 2>&1; then
+    echo "[selune] CT_GATE FAIL: invalid JSON manifest: ${manifest_path}" >&2
+    return 1
+  fi
+
+  # Verify manifest declares all 4 required stages (fail closed on skipped/omitted stage).
+  local req_stage=""
+  for req_stage in gcc_asm clang_asm clang_llvm_ir linked_objdump; do
+    if ! "$jq_bin" -e --arg st "$req_stage" '(.required_stages // []) | index($st) != null' "$manifest_path" >/dev/null 2>&1; then
+      echo "[selune] CT_GATE FAIL: manifest omits required stage '${req_stage}' (all 4 stages are mandatory)" >&2
+      return 1
+    fi
+  done
+
+  # Verify every manifest-declared required tool is available on PATH.
+  local mtool=""
+  while IFS= read -r mtool; do
+    [ -n "$mtool" ] || continue
+    local resolved_tool="$mtool"
+    case "$mtool" in
+      gcc) resolved_tool="$gcc_bin" ;;
+      clang) resolved_tool="$clang_bin" ;;
+      objdump) resolved_tool="$objdump_bin" ;;
+      jq) resolved_tool="$jq_bin" ;;
+      sha256sum) resolved_tool="$sha256_bin" ;;
+    esac
+    if ! command -v "$resolved_tool" >/dev/null 2>&1; then
+      echo "[selune] CT_GATE FAIL: manifest required tool '${mtool}' (${resolved_tool}) not found" >&2
+      return 1
+    fi
+  done < <("$jq_bin" -r '(.required_tools // [])[]' "$manifest_path")
+
+  local host_arch=""
+  host_arch="$(uname -m)"
+  local gcc_ver="" clang_ver="" objdump_ver=""
+  gcc_ver="$("$gcc_bin" --version | head -n 1)"
+  clang_ver="$("$clang_bin" --version | head -n 1)"
+  objdump_ver="$("$objdump_bin" --version | head -n 1)"
+  local manifest_sha=""
+  manifest_sha="sha256:$("$sha256_bin" "$manifest_path" | awk '{print $1}')"
+  local git_head=""
+  git_head="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  local evidence_ceiling=""
+  evidence_ceiling="$("$jq_bin" -r '.evidence_ceiling // "L2"' "$manifest_path")"
+
+  local work_dir=""
+  work_dir="$(mktemp -d "${TMPDIR:-/tmp}/selune-ct-gate.XXXXXX")"
+
+  local gcc_executed=true gcc_passed=true gcc_units=0 gcc_syms=0
+  local clang_executed=true clang_passed=true clang_units=0 clang_syms=0
+  local ir_executed=true ir_passed=true ir_units=0 ir_syms=0
+  local obj_executed=false obj_passed=false
+  local gcc_errs_file="${work_dir}/gcc_errs.txt"
+  local clang_errs_file="${work_dir}/clang_errs.txt"
+  local ir_errs_file="${work_dir}/ir_errs.txt"
+  local obj_json_file="${work_dir}/objdump_stage.json"
+  local src_digests_file="${work_dir}/src_digests.jsonl"
+  : >"$gcc_errs_file"
+  : >"$clang_errs_file"
+  : >"$ir_errs_file"
+  : >"$src_digests_file"
+
+  local unit_count=0
+  unit_count="$("$jq_bin" '(.c_units // []) | length' "$manifest_path")"
+  local applicable_units=0
+  local arm64_verify_sh="$REPO_ROOT/libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh"
+
+  local idx=0
+  while [ "$idx" -lt "$unit_count" ]; do
+    local u_arch="" u_id="" u_src="" u_mode=""
+    u_arch="$("$jq_bin" -r ".c_units[$idx].arch // \"all\"" "$manifest_path")"
+    if [ "$u_arch" != "all" ] && [ "$u_arch" != "$host_arch" ]; then
+      idx=$((idx + 1))
+      continue
+    fi
+    applicable_units=$((applicable_units + 1))
+    u_id="$("$jq_bin" -r ".c_units[$idx].id" "$manifest_path")"
+    u_src="$("$jq_bin" -r ".c_units[$idx].source" "$manifest_path")"
+    u_mode="$("$jq_bin" -r ".c_units[$idx].policy_mode" "$manifest_path")"
+
+    local src_abs="$u_src"
+    if [[ "$src_abs" != /* ]]; then
+      src_abs="$REPO_ROOT/$u_src"
+    fi
+    if [ ! -f "$src_abs" ]; then
+      printf 'missing source file: %s\n' "$u_src" >>"$gcc_errs_file"
+      printf 'missing source file: %s\n' "$u_src" >>"$clang_errs_file"
+      printf 'missing source file: %s\n' "$u_src" >>"$ir_errs_file"
+      gcc_passed=false
+      clang_passed=false
+      ir_passed=false
+      idx=$((idx + 1))
+      continue
+    fi
+
+    local src_sha=""
+    src_sha="sha256:$("$sha256_bin" "$src_abs" | awk '{print $1}')"
+    "$jq_bin" -nc --arg id "$u_id" --arg path "$u_src" --arg digest "$src_sha" --arg mode "$u_mode" \
+      '{id:$id, path:$path, sha256:$digest, policy_mode:$mode}' >>"$src_digests_file"
+
+    local cflags=()
+    local f=""
+    while IFS= read -r f; do
+      [ -n "$f" ] && cflags+=("$f")
+    done < <("$jq_bin" -r "(.c_units[$idx].cflags // [])[]" "$manifest_path")
+    local inc_flags=()
+    local inc=""
+    while IFS= read -r inc; do
+      [ -n "$inc" ] || continue
+      if [[ "$inc" != /* ]]; then
+        inc="$REPO_ROOT/$inc"
+      fi
+      inc_flags+=("-I" "$inc")
+    done < <("$jq_bin" -r "(.c_units[$idx].include_dirs // [])[]" "$manifest_path")
+
+    # Stage 1: GCC assembly
+    local gcc_s="${work_dir}/${u_id}_gcc.s"
+    gcc_units=$((gcc_units + 1))
+    if ! "$gcc_bin" "${cflags[@]}" "${inc_flags[@]}" -S "$src_abs" -o "$gcc_s" 2>>"$gcc_errs_file"; then
+      printf 'gcc -S compile failed for %s\n' "$u_id" >>"$gcc_errs_file"
+      gcc_passed=false
+    else
+      case "$u_mode" in
+        symbol_table)
+          local sym_cnt=0 sidx=0
+          sym_cnt="$("$jq_bin" "(.c_units[$idx].symbols // []) | length" "$manifest_path")"
+          if [ "$sym_cnt" -eq 0 ]; then
+            printf 'empty symbol table for %s\n' "$u_id" >>"$gcc_errs_file"
+            gcc_passed=false
+          fi
+          while [ "$sidx" -lt "$sym_cnt" ]; do
+            local sname="" spolicy=""
+            sname="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].name" "$manifest_path")"
+            spolicy="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].policy // \"zero_branch\"" "$manifest_path")"
+            gcc_syms=$((gcc_syms + 1))
+            if ! ct_gate_check_asm_symbol "gcc_asm" "$gcc_s" "$sname" "$spolicy" >/dev/null 2>>"$gcc_errs_file"; then
+              gcc_passed=false
+            fi
+            sidx=$((sidx + 1))
+          done
+          ;;
+        arm64_field)
+          gcc_syms=$((gcc_syms + 1))
+          if ! ct_gate_check_arm64_field_asm "gcc_asm" "$gcc_s" 2>>"$gcc_errs_file"; then
+            gcc_passed=false
+          fi
+          ;;
+        arm64_point)
+          gcc_syms=$((gcc_syms + 1))
+          if [ ! -f "$arm64_verify_sh" ] || ! bash "$arm64_verify_sh" --point-c "$src_abs" >/dev/null 2>>"$gcc_errs_file" || ! bash "$arm64_verify_sh" --point-asm "$gcc_s" >/dev/null 2>>"$gcc_errs_file"; then
+            gcc_passed=false
+          fi
+          ;;
+        *)
+          printf 'unknown policy_mode %s for %s\n' "$u_mode" "$u_id" >>"$gcc_errs_file"
+          gcc_passed=false
+          ;;
+      esac
+    fi
+
+    # Stage 2: Clang assembly
+    local clang_s="${work_dir}/${u_id}_clang.s"
+    clang_units=$((clang_units + 1))
+    if ! "$clang_bin" "${cflags[@]}" "${inc_flags[@]}" -S "$src_abs" -o "$clang_s" 2>>"$clang_errs_file"; then
+      printf 'clang -S compile failed for %s\n' "$u_id" >>"$clang_errs_file"
+      clang_passed=false
+    else
+      case "$u_mode" in
+        symbol_table)
+          local sym_cnt=0 sidx=0
+          sym_cnt="$("$jq_bin" "(.c_units[$idx].symbols // []) | length" "$manifest_path")"
+          if [ "$sym_cnt" -eq 0 ]; then
+            printf 'empty symbol table for %s\n' "$u_id" >>"$clang_errs_file"
+            clang_passed=false
+          fi
+          while [ "$sidx" -lt "$sym_cnt" ]; do
+            local sname="" spolicy=""
+            sname="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].name" "$manifest_path")"
+            spolicy="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].policy // \"zero_branch\"" "$manifest_path")"
+            clang_syms=$((clang_syms + 1))
+            if ! ct_gate_check_asm_symbol "clang_asm" "$clang_s" "$sname" "$spolicy" >/dev/null 2>>"$clang_errs_file"; then
+              clang_passed=false
+            fi
+            sidx=$((sidx + 1))
+          done
+          ;;
+        arm64_field)
+          clang_syms=$((clang_syms + 1))
+          if ! ct_gate_check_arm64_field_asm "clang_asm" "$clang_s" 2>>"$clang_errs_file"; then
+            clang_passed=false
+          fi
+          ;;
+        arm64_point)
+          clang_syms=$((clang_syms + 1))
+          if [ ! -f "$arm64_verify_sh" ] || ! bash "$arm64_verify_sh" --point-asm "$clang_s" >/dev/null 2>>"$clang_errs_file"; then
+            clang_passed=false
+          fi
+          ;;
+        *)
+          printf 'unknown policy_mode %s for %s\n' "$u_mode" "$u_id" >>"$clang_errs_file"
+          clang_passed=false
+          ;;
+      esac
+    fi
+
+    # Stage 3: Clang LLVM IR
+    local clang_ll="${work_dir}/${u_id}_clang.ll"
+    ir_units=$((ir_units + 1))
+    if ! "$clang_bin" "${cflags[@]}" "${inc_flags[@]}" -S -emit-llvm "$src_abs" -o "$clang_ll" 2>>"$ir_errs_file"; then
+      printf 'clang -S -emit-llvm compile failed for %s\n' "$u_id" >>"$ir_errs_file"
+      ir_passed=false
+    else
+      case "$u_mode" in
+        symbol_table)
+          local sym_cnt=0 sidx=0
+          sym_cnt="$("$jq_bin" "(.c_units[$idx].symbols // []) | length" "$manifest_path")"
+          if [ "$sym_cnt" -eq 0 ]; then
+            printf 'empty symbol table for %s\n' "$u_id" >>"$ir_errs_file"
+            ir_passed=false
+          fi
+          while [ "$sidx" -lt "$sym_cnt" ]; do
+            local sname="" spolicy="" salloca=""
+            sname="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].name" "$manifest_path")"
+            spolicy="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].policy // \"zero_branch\"" "$manifest_path")"
+            salloca="$("$jq_bin" -r ".c_units[$idx].symbols[$sidx].forbid_secret_alloca // false" "$manifest_path")"
+            ir_syms=$((ir_syms + 1))
+            if ! ct_gate_check_llvm_ir_symbol "$clang_ll" "$sname" "$spolicy" "$salloca" >/dev/null 2>>"$ir_errs_file"; then
+              ir_passed=false
+            fi
+            sidx=$((sidx + 1))
+          done
+          ;;
+        arm64_field)
+          ir_syms=$((ir_syms + 1))
+          if ! ct_gate_check_arm64_field_ir "$clang_ll" 2>>"$ir_errs_file"; then
+            ir_passed=false
+          fi
+          ;;
+        arm64_point)
+          ir_syms=$((ir_syms + 1))
+          if [ ! -f "$arm64_verify_sh" ] || ! bash "$arm64_verify_sh" --point-ll "$clang_ll" >/dev/null 2>>"$ir_errs_file"; then
+            ir_passed=false
+          fi
+          ;;
+        *)
+          printf 'unknown policy_mode %s for %s\n' "$u_mode" "$u_id" >>"$ir_errs_file"
+          ir_passed=false
+          ;;
+      esac
+    fi
+
+    idx=$((idx + 1))
+  done
+
+  if [ "$applicable_units" -eq 0 ]; then
+    printf 'no applicable C units for host arch %s\n' "$host_arch" >>"$gcc_errs_file"
+    printf 'no applicable C units for host arch %s\n' "$host_arch" >>"$clang_errs_file"
+    printf 'no applicable C units for host arch %s\n' "$host_arch" >>"$ir_errs_file"
+    gcc_passed=false
+    clang_passed=false
+    ir_passed=false
+  fi
+
+  # Stage 4: Exact linked-binary disassembly audit via pure-MoonBit libs/silverfire_ct/cmd
+  local sfct_mod_dir="$REPO_ROOT/libs/silverfire_ct"
+  local sfct_bin="$sfct_mod_dir/_build/native/release/build/hoskinson/silverfire_ct/cmd/cmd.exe"
+  ensure_mbt_native_bin "$sfct_mod_dir" "$sfct_bin" "cmd" "${SELUNE_REBUILD_SILVERFIRE_CT:-0}"
+  sfct_bin="$RESOLVED_MBT_BIN"
+
+  local target_bin="$binary_override"
+  if [ -z "$target_bin" ]; then
+    local abs_cfg="" rel_cfg="" bmod="" bpkg=""
+    abs_cfg="$("$jq_bin" -r '.linked_objdump.binary_abs_path // empty' "$manifest_path")"
+    rel_cfg="$("$jq_bin" -r '.linked_objdump.binary_rel_path // empty' "$manifest_path")"
+    bmod="$("$jq_bin" -r '.linked_objdump.build_module_dir // empty' "$manifest_path")"
+    bpkg="$("$jq_bin" -r '.linked_objdump.build_pkg // "."' "$manifest_path")"
+    if [ -n "$abs_cfg" ]; then
+      target_bin="$abs_cfg"
+    elif [ -n "$rel_cfg" ]; then
+      target_bin="$REPO_ROOT/$rel_cfg"
+      if [ ! -x "$target_bin" ] && [ -n "$bmod" ] && [ -d "$REPO_ROOT/$bmod" ]; then
+        info "Building linked CT target binary (${bmod}) ..." >&2
+        (
+          cd "$REPO_ROOT/$bmod" || exit 1
+          run_scoped moon build --target native --release "$bpkg"
+        ) >&2 || true
+      fi
+    fi
+  fi
+
+  local obj_profile=""
+  obj_profile="$("$jq_bin" -r '.linked_objdump.profile // "generic"' "$manifest_path")"
+  local obj_args=(--binary "$target_bin" --profile "$obj_profile")
+  local fam_line=""
+  while IFS= read -r fam_line; do
+    [ -n "$fam_line" ] && obj_args+=(--require-family "$fam_line")
+  done < <("$jq_bin" -r '(.linked_objdump.extra_required_families // [])[] | "\(.name)=\(.patterns | join(","))"' "$manifest_path")
+  local extra_pat=""
+  while IFS= read -r extra_pat; do
+    [ -n "$extra_pat" ] && obj_args+=(--symbol-substr "$extra_pat")
+  done < <("$jq_bin" -r '(.linked_objdump.extra_symbol_substrings // [])[]' "$manifest_path")
+  while IFS= read -r extra_pat; do
+    [ -n "$extra_pat" ] && obj_args+=(--strict-branchless "$extra_pat")
+  done < <("$jq_bin" -r '(.linked_objdump.extra_strict_branchless // [])[]' "$manifest_path")
+  while IFS= read -r extra_pat; do
+    [ -n "$extra_pat" ] && obj_args+=(--no-zero-bit "$extra_pat")
+  done < <("$jq_bin" -r '(.linked_objdump.extra_no_zero_bit // [])[]' "$manifest_path")
+  if [ "$("$jq_bin" -r '.linked_objdump.require_safegcd30 // false' "$manifest_path")" = "true" ]; then
+    obj_args+=(--require-safegcd30)
+    local bind_line=""
+    while IFS= read -r bind_line; do
+      [ -n "$bind_line" ] && obj_args+=(--inlined-binding "$bind_line")
+    done < <("$jq_bin" -r '(.linked_objdump.safegcd30_inlined_bindings // [])[] | "\(.routine)=\(.host)"' "$manifest_path")
+  fi
+  if [ "$("$jq_bin" -r '.linked_objdump.require_fe9_small // false' "$manifest_path")" = "true" ]; then
+    obj_args+=(--require-fe9-small)
+  fi
+
+  local obj_rc=0
+  if [ -n "$target_bin" ] && [ -x "$target_bin" ]; then
+    obj_executed=true
+    "$sfct_bin" "${obj_args[@]}" >"$obj_json_file" 2>&1 || obj_rc=$?
+    if [ "$obj_rc" -eq 0 ] && "$jq_bin" -e '.passed == true and .scan_executed == true' "$obj_json_file" >/dev/null 2>&1; then
+      obj_passed=true
+    else
+      obj_passed=false
+    fi
+  else
+    obj_executed=true
+    obj_passed=false
+    "$jq_bin" -nc --arg bin "$target_bin" \
+      '{passed:false, scan_executed:false, gate_errors:["linked target binary missing or not executable: " + $bin]}' >"$obj_json_file"
+  fi
+  if ! "$jq_bin" empty "$obj_json_file" >/dev/null 2>&1; then
+    local raw_err=""
+    raw_err="$(cat "$obj_json_file")"
+    "$jq_bin" -nc --arg err "$raw_err" \
+      '{passed:false, scan_executed:false, gate_errors:[$err]}' >"$obj_json_file"
+    obj_passed=false
+  fi
+
+  local all_passed=false
+  if [ "$gcc_executed" = "true" ] && [ "$gcc_passed" = "true" ] \
+    && [ "$clang_executed" = "true" ] && [ "$clang_passed" = "true" ] \
+    && [ "$ir_executed" = "true" ] && [ "$ir_passed" = "true" ] \
+    && [ "$obj_executed" = "true" ] && [ "$obj_passed" = "true" ]; then
+    all_passed=true
+  fi
+
+  local gcc_errs_json="" clang_errs_json="" ir_errs_json="" src_digests_json="" obj_stage_json=""
+  gcc_errs_json="$("$jq_bin" -Rsc 'split("\n") | map(select(length > 0))' "$gcc_errs_file")"
+  clang_errs_json="$("$jq_bin" -Rsc 'split("\n") | map(select(length > 0))' "$clang_errs_file")"
+  ir_errs_json="$("$jq_bin" -Rsc 'split("\n") | map(select(length > 0))' "$ir_errs_file")"
+  src_digests_json="$("$jq_bin" -sc '.' "$src_digests_file")"
+  obj_stage_json="$("$jq_bin" -c --argjson exec "$obj_executed" --argjson ok "$obj_passed" --arg ver "$objdump_ver" \
+    '. + {executed:$exec, passed:$ok, tool:"objdump -d (libs/silverfire_ct)", tool_version:$ver}' "$obj_json_file")"
+
+  local receipt_json=""
+  receipt_json="$("$jq_bin" -n \
+    --arg schema "selune.ct-gate.v1" \
+    --arg verdict "$([ "$all_passed" = "true" ] && echo PASS || echo FAIL)" \
+    --arg ceiling "$evidence_ceiling" \
+    --arg manifest "$manifest_path" \
+    --arg manifest_sha "$manifest_sha" \
+    --arg git_head "$git_head" \
+    --arg host_arch "$host_arch" \
+    --arg tc_lock "$(toolchain_lock_digest)" \
+    --arg gcc_ver "$gcc_ver" \
+    --arg clang_ver "$clang_ver" \
+    --argjson gcc_exec "$gcc_executed" \
+    --argjson gcc_ok "$gcc_passed" \
+    --argjson gcc_u "$gcc_units" \
+    --argjson gcc_s "$gcc_syms" \
+    --argjson gcc_errs "$gcc_errs_json" \
+    --argjson clang_exec "$clang_executed" \
+    --argjson clang_ok "$clang_passed" \
+    --argjson clang_u "$clang_units" \
+    --argjson clang_s "$clang_syms" \
+    --argjson clang_errs "$clang_errs_json" \
+    --argjson ir_exec "$ir_executed" \
+    --argjson ir_ok "$ir_passed" \
+    --argjson ir_u "$ir_units" \
+    --argjson ir_s "$ir_syms" \
+    --argjson ir_errs "$ir_errs_json" \
+    --argjson obj_stage "$obj_stage_json" \
+    --argjson src_digests "$src_digests_json" \
+    '{
+      schema_version: $schema,
+      verdict: $verdict,
+      evidence_ceiling: $ceiling,
+      manifest_path: $manifest,
+      manifest_sha256: $manifest_sha,
+      git_head: $git_head,
+      host_arch: $host_arch,
+      toolchain_lock: $tc_lock,
+      source_digests: $src_digests,
+      stages: {
+        gcc_asm: {
+          executed: $gcc_exec,
+          passed: $gcc_ok,
+          tool: "gcc -O2 -S",
+          tool_version: $gcc_ver,
+          units_checked: $gcc_u,
+          symbols_checked: $gcc_s,
+          errors: $gcc_errs
+        },
+        clang_asm: {
+          executed: $clang_exec,
+          passed: $clang_ok,
+          tool: "clang -O2 -S",
+          tool_version: $clang_ver,
+          units_checked: $clang_u,
+          symbols_checked: $clang_s,
+          errors: $clang_errs
+        },
+        clang_llvm_ir: {
+          executed: $ir_exec,
+          passed: $ir_ok,
+          tool: "clang -O2 -S -emit-llvm",
+          tool_version: $clang_ver,
+          units_checked: $ir_u,
+          symbols_checked: $ir_s,
+          errors: $ir_errs
+        },
+        linked_objdump: $obj_stage
+      }
+    }')"
+
+  if [ "$all_passed" = "true" ]; then
+    if [ -n "$receipt_path" ]; then
+      local r_dir=""
+      r_dir="$(dirname "$receipt_path")"
+      mkdir -p "$r_dir"
+      local r_tmp=""
+      r_tmp="$(mktemp "${receipt_path}.tmp.XXXXXX")"
+      printf '%s\n' "$receipt_json" >"$r_tmp"
+      mv -f "$r_tmp" "$receipt_path"
+    fi
+    if [ "$json_out" -eq 1 ]; then
+      printf '%s\n' "$receipt_json"
+    else
+      info "CT_GATE PASS [4/4 stages] arch=${host_arch} ceiling=${evidence_ceiling}"
+      info "  stage 1 gcc_asm:        PASS (units=${gcc_units}, symbols=${gcc_syms})"
+      info "  stage 2 clang_asm:      PASS (units=${clang_units}, symbols=${clang_syms})"
+      info "  stage 3 clang_llvm_ir:  PASS (units=${ir_units}, symbols=${ir_syms})"
+      info "  stage 4 linked_objdump: PASS (symbols=$(printf '%s' "$obj_stage_json" | "$jq_bin" -r '.scanned_symbol_count'), branchless=$(printf '%s' "$obj_stage_json" | "$jq_bin" -r '.branchless_kernel_count'), leaks=0)"
+    fi
+    rm -rf "${work_dir:?}"
+    return 0
+  fi
+
+  # Fail closed: NEVER emit a passing receipt on any stage failure.
+  if [ "$json_out" -eq 1 ]; then
+    printf '%s\n' "$receipt_json"
+  else
+    echo "[selune] CT_GATE FAIL (no passing receipt emitted): gcc_asm=${gcc_passed} clang_asm=${clang_passed} clang_llvm_ir=${ir_passed} linked_objdump=${obj_passed}" >&2
+    [ -s "$gcc_errs_file" ] && sed 's/^/  [gcc_asm] /' "$gcc_errs_file" >&2
+    [ -s "$clang_errs_file" ] && sed 's/^/  [clang_asm] /' "$clang_errs_file" >&2
+    [ -s "$ir_errs_file" ] && sed 's/^/  [clang_llvm_ir] /' "$ir_errs_file" >&2
+    if [ "$obj_passed" != "true" ]; then
+      printf '%s\n' "$obj_stage_json" | "$jq_bin" -r '(.gate_errors // [])[] | "  [linked_objdump] " + .' >&2
+    fi
+  fi
+  rm -rf "${work_dir:?}"
+  return 1
+}
+
 # F1: Tag Release Guard — verify via `gh run list --commit <sha>` that the CI workflow
 # concluded `success` with ZERO skipped/failed critical jobs (`Lean`, `MARS`, `Warden`, `Test`).
 cmd_tag_check() {
@@ -1966,6 +2963,7 @@ case "$SUBCMD" in
   tribble|fuzz)        cmd_tribble "$@" ;;
   prove)               cmd_prove "$@" ;;
   check-ct-digest)     cmd_check_ct_digest "$@" ;;
+  ct-gate)             cmd_ct_gate "$@" ;;
   tag-check)           cmd_tag_check "$@" ;;
   docs)                cmd_docs "$@" ;;
   play)                cmd_play "$@" ;;
