@@ -495,9 +495,12 @@ fn slice_bytes_ecdsa(src : Bytes, offset : Int, len : Int) -> Bytes {
 }
 
 ///|
-/// Package-private verification stage counters (`V032-H-010`, `V032-H-013`).
-/// Track compressed-key `sqrt` decompressions, native verify FFI calls,
-/// full portable re-verifications, and single-pass infinity disambiguations.
+/// Package-private verification stage counters (`V032-H-010`, `V032-H-013`, `A2-03`).
+/// Track compressed-key `sqrt` decompressions, terminal native verify outcomes
+/// (`native_valid_calls`, `native_reject_calls`, and their sum `native_verify_calls`),
+/// dispatcher fallback dispatches (`portable_fallback_calls`), full portable
+/// re-verifications (`portable_reverify_calls`), and single-pass infinity
+/// disambiguations (`infinity_disambig_calls`).
 #warnings("-unused_value")
 let ecdsa_stage_decompress_calls : Ref[Int] = { val: 0 }
 
@@ -507,11 +510,62 @@ let ecdsa_stage_native_verify_calls : Ref[Int] = { val: 0 }
 
 ///|
 #warnings("-unused_value")
+let ecdsa_stage_native_valid_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let ecdsa_stage_native_reject_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let ecdsa_stage_portable_fallback_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
 let ecdsa_stage_portable_reverify_calls : Ref[Int] = { val: 0 }
 
 ///|
 #warnings("-unused_value")
 let ecdsa_stage_infinity_disambig_calls : Ref[Int] = { val: 0 }
+
+///|
+/// Read-only snapshot of public ECDSA verification stage counters (`V032-H-010`, `A2-03`).
+#derive(Eq)
+pub(all) struct VerifyStageSnapshot {
+  decompress_calls : Int
+  native_verify_calls : Int
+  native_valid_calls : Int
+  native_reject_calls : Int
+  portable_fallback_calls : Int
+  portable_reverify_calls : Int
+  infinity_disambig_calls : Int
+}
+
+///|
+/// Reset public ECDSA verification stage telemetry counters to zero.
+pub fn verify_stage_counters_reset() -> Unit {
+  ecdsa_stage_decompress_calls.val = 0
+  ecdsa_stage_native_verify_calls.val = 0
+  ecdsa_stage_native_valid_calls.val = 0
+  ecdsa_stage_native_reject_calls.val = 0
+  ecdsa_stage_portable_fallback_calls.val = 0
+  ecdsa_stage_portable_reverify_calls.val = 0
+  ecdsa_stage_infinity_disambig_calls.val = 0
+}
+
+///|
+/// Snapshot current public ECDSA verification stage telemetry counters.
+pub fn verify_stage_counters_snapshot() -> VerifyStageSnapshot {
+  {
+    decompress_calls: ecdsa_stage_decompress_calls.val,
+    native_verify_calls: ecdsa_stage_native_verify_calls.val,
+    native_valid_calls: ecdsa_stage_native_valid_calls.val,
+    native_reject_calls: ecdsa_stage_native_reject_calls.val,
+    portable_fallback_calls: ecdsa_stage_portable_fallback_calls.val,
+    portable_reverify_calls: ecdsa_stage_portable_reverify_calls.val,
+    infinity_disambig_calls: ecdsa_stage_infinity_disambig_calls.val,
+  }
+}
 
 ///|
 let k_verify_p256_p_be : Bytes = @field.p256_p().to_be_bytes()
@@ -603,13 +657,20 @@ fn verify_core_secp256k1_portable_no_ffi(
 ///|
 /// Dispatch a native 4-code ECDSA status (`0 = SFJ_OK`, `1 = SFJ_INVALID`,
 /// `2 = SFJ_RETRY`, `3 = SFJ_ERROR`, `-1 = backend unavailable`) per
-/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`).
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`,
+/// `A2-01`, `A2-03`).
 /// Preserves internal native ABI codes `0..3` without allocating any new code:
-/// - `rc == 0`: terminal `Valid` (`0` fallback passes)
-/// - `rc == 1`: terminal `VerifyEquationFailed` when `z == 0` (`0` fallback passes);
-///   otherwise at most ONE single-point comb infinity disambiguation
-///   `[-z * r^-1 mod n]G == Q` (ZERO second native call, ZERO full portable re-verify)
-/// - `rc == -1 | 2 | 3 | _`: single direct portable fallback (ZERO second native call).
+/// - `rc == 0`: terminal `Valid` (`native_valid_calls += 1`, `native_verify_calls += 1`,
+///   `0` fallback passes). ONLY `rc == 0` is accepted natively as `Valid`.
+/// - `rc == 1`: terminal native reject (`native_reject_calls += 1`, `native_verify_calls += 1`,
+///   NEVER `Valid`). Returns `VerifyEquationFailed` immediately when `z == 0` (`0` fallback
+///   and `0` disambig passes); otherwise executes at most ONE single-point comb infinity
+///   disambiguation `[-z * r^-1 mod n]G == Q` (ZERO second native call, ZERO portable fallback).
+/// - `rc == -1 | 2 | 3`: documented ambiguous/unavailable/retry/error status; increments
+///   `portable_fallback_calls += 1` (NEVER `native_verify_calls`) and runs ONE direct portable
+///   fallback without re-entering native FFI.
+/// - `_` (unknown/out-of-range status): increments `portable_fallback_calls += 1`, classifies
+///   reject reason via portable check, and ALWAYS fails closed (NEVER returns `Valid`).
 /// Kept pure-MoonBit for 4-target whitebox verification.
 #warnings("-unused_value")
 fn dispatch_native_ecdsa_status_secp256k1(
@@ -619,24 +680,45 @@ fn dispatch_native_ecdsa_status_secp256k1(
   r_nz : @field.NonZeroScalarSecp256k1,
   s_nz : @field.NonZeroScalarSecp256k1,
 ) -> EcdsaVerifyOutcome {
-  if rc == 0 {
-    Valid
-  } else if rc == 1 {
-    let z = @field.bits2int_mod_n_secp256k1(digest)
-    if z.to_nonzero() is None {
-      return Invalid(VerifyEquationFailed)
+  match rc {
+    0 => {
+      ecdsa_stage_native_valid_calls.val = ecdsa_stage_native_valid_calls.val + 1
+      ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val +
+        1
+      Valid
     }
-    ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
-      1
-    let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
-    if @curve.scalar_mul_base_public_secp256k1(k_inf) ==
-      @curve.ProjectivePointSecp256k1::from_affine(q) {
-      Invalid(InfinityResult)
-    } else {
-      Invalid(VerifyEquationFailed)
+    1 => {
+      ecdsa_stage_native_reject_calls.val = ecdsa_stage_native_reject_calls.val +
+        1
+      ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val +
+        1
+      let z = @field.bits2int_mod_n_secp256k1(digest)
+      if z.to_nonzero() is None {
+        return Invalid(VerifyEquationFailed)
+      }
+      ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
+        1
+      let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
+      if @curve.scalar_mul_base_public_secp256k1(k_inf) ==
+        @curve.ProjectivePointSecp256k1::from_affine(q) {
+        Invalid(InfinityResult)
+      } else {
+        Invalid(VerifyEquationFailed)
+      }
     }
-  } else {
-    verify_core_secp256k1_portable_no_ffi(q, digest, r_nz, s_nz)
+    -1 | 2 | 3 => {
+      ecdsa_stage_portable_fallback_calls.val = ecdsa_stage_portable_fallback_calls.val +
+        1
+      verify_core_secp256k1_portable_no_ffi(q, digest, r_nz, s_nz)
+    }
+    _ => {
+      ecdsa_stage_portable_fallback_calls.val = ecdsa_stage_portable_fallback_calls.val +
+        1
+      match verify_core_secp256k1_portable_no_ffi(q, digest, r_nz, s_nz) {
+        Invalid(reason) => Invalid(reason)
+        Valid => Invalid(VerifyEquationFailed)
+      }
+    }
   }
 }
 
@@ -719,7 +801,13 @@ fn verify_core_p256_portable_no_ffi(
 
 ///|
 /// Dispatch a native 4-code P-256 ECDSA status (`0..3`, `-1`) per
-/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`).
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`,
+/// `A2-01`, `A2-03`).
+/// Mirrors `dispatch_native_ecdsa_status_secp256k1`: ONLY `rc == 0` yields native
+/// `Valid`, `rc == 1` disambiguates `InfinityResult` vs `VerifyEquationFailed`
+/// without portable fallback, `rc in {-1, 2, 3}` performs ONE direct portable
+/// fallback (`portable_fallback_calls += 1`, `native_verify_calls` unchanged), and
+/// any unknown/out-of-range `rc` fails closed (NEVER returns `Valid`).
 /// Kept pure-MoonBit for 4-target whitebox verification.
 #warnings("-unused_value")
 fn dispatch_native_ecdsa_status_p256(
@@ -729,24 +817,45 @@ fn dispatch_native_ecdsa_status_p256(
   r_nz : @field.NonZeroScalarP256,
   s_nz : @field.NonZeroScalarP256,
 ) -> EcdsaVerifyOutcome {
-  if rc == 0 {
-    Valid
-  } else if rc == 1 {
-    let z = @field.bits2int_mod_n_p256(digest)
-    if z.to_nonzero() is None {
-      return Invalid(VerifyEquationFailed)
+  match rc {
+    0 => {
+      ecdsa_stage_native_valid_calls.val = ecdsa_stage_native_valid_calls.val + 1
+      ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val +
+        1
+      Valid
     }
-    ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
-      1
-    let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
-    if @curve.scalar_mul_base_public_p256(k_inf) ==
-      @curve.ProjectivePointP256::from_affine(q) {
-      Invalid(InfinityResult)
-    } else {
-      Invalid(VerifyEquationFailed)
+    1 => {
+      ecdsa_stage_native_reject_calls.val = ecdsa_stage_native_reject_calls.val +
+        1
+      ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val +
+        1
+      let z = @field.bits2int_mod_n_p256(digest)
+      if z.to_nonzero() is None {
+        return Invalid(VerifyEquationFailed)
+      }
+      ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
+        1
+      let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
+      if @curve.scalar_mul_base_public_p256(k_inf) ==
+        @curve.ProjectivePointP256::from_affine(q) {
+        Invalid(InfinityResult)
+      } else {
+        Invalid(VerifyEquationFailed)
+      }
     }
-  } else {
-    verify_core_p256_portable_no_ffi(q, digest, r_nz, s_nz)
+    -1 | 2 | 3 => {
+      ecdsa_stage_portable_fallback_calls.val = ecdsa_stage_portable_fallback_calls.val +
+        1
+      verify_core_p256_portable_no_ffi(q, digest, r_nz, s_nz)
+    }
+    _ => {
+      ecdsa_stage_portable_fallback_calls.val = ecdsa_stage_portable_fallback_calls.val +
+        1
+      match verify_core_p256_portable_no_ffi(q, digest, r_nz, s_nz) {
+        Invalid(reason) => Invalid(reason)
+        Valid => Invalid(VerifyEquationFailed)
+      }
+    }
   }
 }
 

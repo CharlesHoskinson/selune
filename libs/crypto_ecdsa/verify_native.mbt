@@ -1,7 +1,11 @@
 ///|
-/// Native-target single-call ECDSA verification fast path (`JASMIN-SF-020`).
+/// Native-target single-call ECDSA verification fast path (`JASMIN-SF-020`, `A2-01`, `A2-03`).
 /// Calls strictly public verify-only symbols defined in `libs/crypto_curve/sfj_pub_stub.c`
 /// (ZERO signing, secret, comb, vault, or DIT symbols referenced or linked).
+/// Per-outcome stage counters (`native_valid_calls`, `native_reject_calls`,
+/// `portable_fallback_calls`, and `native_verify_calls = native_valid + native_reject`)
+/// are incremented ONLY inside `dispatch_native_ecdsa_status_*` after FFI returns,
+/// never prior to the FFI call.
 
 ///|
 extern "c" fn ffi_ecdsa_sfj_k1_verify(
@@ -63,7 +67,6 @@ fn verify_core_secp256k1_fast(
   let su = s_nz.to_u256()
   let qxu = q.x().to_u256()
   let qyu = q.y().to_u256()
-  ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val + 1
   let rc = ffi_ecdsa_sfj_k1_verify(
     zu.l0,
     zu.l1,
@@ -101,7 +104,6 @@ fn verify_core_p256_fast(
   let su = s_nz.to_u256()
   let qxu = q.x().to_u256()
   let qyu = q.y().to_u256()
-  ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val + 1
   let rc = ffi_ecdsa_sfj_p256_verify(
     zu.l0,
     zu.l1,

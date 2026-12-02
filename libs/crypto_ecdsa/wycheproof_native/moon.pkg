@@ -10,3 +10,14 @@ import {
   "moonbitlang/core/json" @json,
   "moonbitlang/x/fs" @fs,
 } for "wbtest"
+
+options(
+  "native-stub": [ "sf_c_abi_bridge.c" ],
+  "link": {
+    "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-std=c11 -O2 -Wall -Wextra -Iffi/c/include -I../../ffi/c/include -I../../../ffi/c/include",
+      "cc-link-flags": "-pthread",
+    },
+  },
+)
