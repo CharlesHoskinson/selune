@@ -3905,3 +3905,96 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 - **Zero-Tolerance, Interface & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/002/003=0`, `WD-MBTI-001=0`.
 - **Remaining Finding (1 non-project MEDIUM):** `WD-HOST-TMP` (`/tmp used=1144 MiB`, limit `1024 MiB`, pre-existing non-project files).
 - **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.38%`, global reserve `0`), `MemAvailable=65.1 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=206 MiB`.
+
+## 2026-12-02T19:06:53Z — Tick 230 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`0`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`218 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`606/606`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:10:08Z — Tick 231 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`218 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`606/606`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:15:06Z — Tick 232 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`4`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`218 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`606/606`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`3`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** openspec/changes/selune-v032-hardening/obligations.mars: requirements=46, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+2. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** openspec/changes/selune-cardano-ledger-v040/obligations.mars: requirements=59, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+3. **[HIGH] WD-MARS-003: MARS ledger lacks drop negative-control vacuity checks (drop=0)**
+   - **Evidence:** openspec/changes/selune-v040-crypto-factory/obligations.mars: requirements=32, witnesses=0, drop=0
+   - **Fix:** Add explicit drop negative-control theorems to guard against vacuous requirement hypotheses.
+4. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:20:07Z — Tick 233 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`8`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`218 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:25:07Z — Tick 234 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`8`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`218 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:30:05Z — Tick 235 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b9f1905`, dirty=`12`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`219 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.

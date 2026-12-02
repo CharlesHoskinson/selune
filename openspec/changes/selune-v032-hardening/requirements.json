@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "V032-H-001",
+      "uid": "a4c1a241-8f13-47a3-b0e6-368984c81334",
+      "statement": "When scanning a linked release binary, the CT scanner SHALL resolve every required Fe9 small-multiplication export to its own audited symbol and apply that symbol's declared instruction policy.",
+      "statement_digest": "sha256-ears-utf8-v1:d5423cba6f2eafedd187315c5453bf6619e451d6760ac7dca62652f0bb53cfff",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-001-exact-disassembly-symbol-identity"
+    },
+    {
+      "id": "V032-H-002",
+      "uid": "44df46e6-ce48-4cc9-90c2-26afde5f4886",
+      "statement": "When qualifying native SafeGCD30, Silverfire SHALL inspect the compiled update, normalization and inversion routines against per-symbol branch and division policies.",
+      "statement_digest": "sha256-ears-utf8-v1:25579ba706fb58ac1facdbf84389fa71a15f3ac48f159458ad0f35688c5459b5",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-002-safegcd30-compiled-coverage"
+    },
+    {
+      "id": "V032-H-003",
+      "uid": "f1585035-e4e7-48de-9fd2-d6d7734f8d50",
+      "statement": "When claiming a SafeGCD30 mathematical result, the assurance ledger SHALL bind its limb bounds and convergence claims to separate kernel-checked propositions with explicit domain and schedule assumptions.",
+      "statement_digest": "sha256-ears-utf8-v1:dddf0a669bfbc7ec01291ac24f1bedc884b6eff32ce5834b31b5cde7705e1fe1",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-003-safegcd30-mathematical-bounds"
+    },
+    {
+      "id": "V032-H-004",
+      "uid": "5298d807-ed2f-4bb5-bab6-99043ce377c6",
+      "statement": "When admitting an ECDSA or shipped-signer CT receipt, the gate SHALL enforce the selected profile's required symbol families on the measured binary.",
+      "statement_digest": "sha256-ears-utf8-v1:c669e8ee9d3eaaa5e16df793edac319484a9bb6ec863807f69d62dbdb09c8a0c",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-004-mandatory-symbol-families"
+    },
+    {
+      "id": "V032-H-005",
+      "uid": "1dfb1526-ba8d-4cd2-b1aa-01d34652060d",
+      "statement": "When native or portable RFC 6979 signing starts an attempt, the signer SHALL enforce the shared retry bounds and fixed-window candidate selection for the declared curve.",
+      "statement_digest": "sha256-ears-utf8-v1:315fc68a5447139a22a3d9989a030f16e498379208c09883dd30d79ebae50fa6",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-005-retry-schedule-wiring"
+    },
+    {
+      "id": "V032-H-006",
+      "uid": "60477fce-9263-4223-9692-0a3f60bc4e4d",
+      "statement": "When the CT runner creates a subprocess or receipt, it SHALL prevent unintended descriptor inheritance and publish the receipt by exclusive temporary creation and atomic replacement.",
+      "statement_digest": "sha256-ears-utf8-v1:9b1022d828da07f2a9031772b5bbbd091cd79b601e70ac689f3ecb95fda64eb2",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-006-receipt-artifact-io"
+    },
+    {
+      "id": "V032-H-007",
+      "uid": "ba406370-50f8-4b3c-93b4-1525f965472e",
+      "statement": "When publishing field assurance metadata, Silverfire SHALL derive proof and scan counts from the pinned receipts and identify the actual inversion, SHA-256 and wipe routes for each target.",
+      "statement_digest": "sha256-ears-utf8-v1:ecdafd97152d6ea5dcfc9f79d83bcb52269d8a615a35fdb8674bbbbddffdb923",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-007-field-evidence-and-utility-contracts"
+    },
+    {
+      "id": "V032-H-008",
+      "uid": "23fa5ba4-23c2-4199-85ae-22bd3e1a63b2",
+      "statement": "When decoding a supported textual or SEC 1 input, the codec SHALL apply the entry point's documented case policy and reuse validated immutable curve parameters.",
+      "statement_digest": "sha256-ears-utf8-v1:408e01770a8d53e2fc79039b5770f24000f4c1096230bd0d7a855d9a5ac6f56c",
+      "specification": "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-008-codec-utility-contracts"
+    },
+    {
+      "id": "V032-H-009",
+      "uid": "8f55155e-0867-4c03-98fe-5fdcd0b8216e",
+      "statement": "When a wire verification input violates multiple checks, Silverfire SHALL return the typed error and C ABI status of the first failing check in the digest-pinned precedence matrix.",
+      "statement_digest": "sha256-ears-utf8-v1:ce1b62c5773564a8ad6b73dfcff0df11ad55d69c6070362648aa064ffcd9ec60",
+      "specification": "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-009-compound-invalid-error-precedence"
+    },
+    {
+      "id": "V032-H-010",
+      "uid": "025846e2-d1d4-4f6f-aa10-7a07971b0ee3",
+      "statement": "When the digest-pinned precedence matrix decides a wire verification result before key use, Silverfire SHALL skip public-key decompression and portable re-verification.",
+      "statement_digest": "sha256-ears-utf8-v1:a0e32abae64f76bbe105f48ee7bf7253e008550232a283e9dfd04ad7e9dc538e",
+      "specification": "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-010-early-parser-and-native-terminal-statuses"
+    },
+    {
+      "id": "V032-H-011",
+      "uid": "d35d9c9f-0f59-4514-bc14-421e31566fd6",
+      "statement": "When parsing DER signatures, Silverfire SHALL use the shared proof-enabled framing kernel and apply each profile's scalar-range, encoding and low-S policy at its defined boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:f1969d6728b1595408e71da157731c34810fe40da50422b2e85f73a43e0bcf0e",
+      "specification": "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-011-shared-der-framing-kernel"
+    },
+    {
+      "id": "V032-H-012",
+      "uid": "2c632cf1-2afc-479f-bd8f-c3cb946b6814",
+      "statement": "When qualifying public curve optimizations, Silverfire SHALL check exceptional group cases, scalar decomposition bounds and precomputation construction against their declared independent reference and fail on a rejected table write.",
+      "statement_digest": "sha256-ears-utf8-v1:c13c12827fd68e7b89f5d0cb997a6ccdae34bda91016cd594036386e9b6ce9d9",
+      "specification": "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-012-public-curve-evidence-and-table-errors"
+    },
+    {
+      "id": "V032-H-013",
+      "uid": "21fe2531-e216-47ec-8148-c8005e9a1872",
+      "statement": "When reporting a verification speed change, the release SHALL publish valid-only, invalid-only and full-corpus timings against a pinned baseline with unchanged per-vector results.",
+      "statement_digest": "sha256-ears-utf8-v1:b45e3813a5cb3c67ecb169180a6a511f042003699e4056c27a73e8eac170ea88",
+      "specification": "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-013-invalid-input-benchmark"
+    },
+    {
+      "id": "V032-H-014",
+      "uid": "58c88b79-68d4-4d7a-a261-5efb65a8f964",
+      "statement": "When a native FFI request reaches a signing boundary, the vault SHALL enforce live key and attempt binding, obtain signature inputs through the internally bound path and reject every request with verify_r_from_k = 0 or with the consistency check between r and the bound nonce skipped.",
+      "statement_digest": "sha256-ears-utf8-v1:9d6c8bf4f469eb3bb7ed704475eda3fe2a0faad145031c3f40a99f39ff61ed50",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-014-native-signing-input-and-attempt-binding"
+    },
+    {
+      "id": "V032-H-015",
+      "uid": "6598af08-7b6b-4c88-a61a-43c2e71d6f59",
+      "statement": "While a supported BIP-340 custody signing request is active, the signer SHALL keep key and nonce material in qualified guarded storage, honor one-use reservation and verify the candidate against the stored public key before release.",
+      "statement_digest": "sha256-ears-utf8-v1:75f486004374840e4a21de72407b6c98f5426b5e4c1b226ca99f27ba3ea2e808",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-015-guarded-schnorr-custody"
+    },
+    {
+      "id": "V032-H-016",
+      "uid": "e1785c4a-e293-4b29-92c6-5a5a3fbd17c1",
+      "statement": "When wipe readback or teardown fails, secret storage SHALL quarantine the affected allocation, invalidate its handle and propagate the failure to its owning boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:6de2d96878a64735ba793a8423b208cf3f96a6f96216a4aea41a50df4f6694fa",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-016-wipe-verification-and-quarantine"
+    },
+    {
+      "id": "V032-H-017",
+      "uid": "ba2918fe-ec74-40ca-953d-7fcb21d85d60",
+      "statement": "When production imports keys or executes a secret native fallback, Silverfire SHALL use qualified guarded secret workspaces and exclude test-only implementations from the production dispatch surface.",
+      "statement_digest": "sha256-ears-utf8-v1:81e038530ffaa6202ae828bde63916574d5eb34d470f8bf88bf3733272460f5c",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-017-guarded-fallback-and-import-residency"
+    },
+    {
+      "id": "V032-H-018",
+      "uid": "8c218739-1548-4d25-b02c-baaae8e3a563",
+      "statement": "When software computes a guarded keyed HMAC, the FFI SHALL keep key-dependent HMAC intermediates and the software SHA schedule within the inventoried workspace.",
+      "statement_digest": "sha256-ears-utf8-v1:4fd0e9abf2b4db677114364f8e5f59ea2dbb5f8da710864de5bcfae946e9a3fb",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-018-keyed-hmac-workspace"
+    },
+    {
+      "id": "V032-H-019",
+      "uid": "0d176ae8-ae71-4f18-8f19-3881616d0950",
+      "statement": "When opening guarded secret storage, the runtime SHALL require verified lifecycle-hook registration and sufficient lock capacity for the host page size before admitting secret operations.",
+      "statement_digest": "sha256-ears-utf8-v1:c53184942890c8aa93fc61bc29c61064815d6acb71cb62fa6a386df5503392b0",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-019-arena-setup-and-host-geometry"
+    },
+    {
+      "id": "V032-H-020",
+      "uid": "f0e072dd-346e-4a26-9667-08943f7b5595",
+      "statement": "When a durable ECDSA client uses either supported curve, the public facade SHALL expose equivalent custody operations and withhold signatures on stored-key self-verification failure.",
+      "statement_digest": "sha256-ears-utf8-v1:2b687947da82a6963cb4cd880db13b84a0af92cf13bb20174911bee5a3e5957b",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-020-curve-facade-and-stored-key-check"
+    },
+    {
+      "id": "V032-H-021",
+      "uid": "6c6dbed2-ea8f-4c15-9963-911ffa9903de",
+      "statement": "When distributing vault capability metadata, Silverfire SHALL bind each evidence record to the current compiler, code, link target and declared guard scope.",
+      "statement_digest": "sha256-ears-utf8-v1:5410222a5433e5fb977187d7db639616787c4b75878a317c74e9cb9fca6a883d",
+      "specification": "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-021-vault-evidence-binding"
+    },
+    {
+      "id": "V032-H-022",
+      "uid": "2f2bbe2e-7735-4ce0-a796-423e60b6d819",
+      "statement": "When qualifying the ARM64 accelerated signing route, Silverfire SHALL enter one verified DIT scope at the outer signing frame, hold it for the full declared secret region and restore the caller's prior DIT state on every exit.",
+      "statement_digest": "sha256-ears-utf8-v1:05816903acee8d57ce24b9da3daa9c7c6f0cc75fcd70d6e394e1aa066d544474",
+      "specification": "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-022-arm64-dit-ownership"
+    },
+    {
+      "id": "V032-H-023",
+      "uid": "3854b7c9-f51c-48eb-bfa5-3cde2fa60065",
+      "statement": "When regenerating the native manifest, the release SHALL pin all transitive build inputs, confirm the shipped link closure and run the declared ARM64 and x86-64 safety checks with complete scoped flags.",
+      "statement_digest": "sha256-ears-utf8-v1:d92b730f6efd9c4d870ff2f09326982bcee69ed6b6f69a48ad0b71fa66c45c84",
+      "specification": "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-023-generated-manifest-and-build-flags"
+    },
+    {
+      "id": "V032-H-024",
+      "uid": "73ef0854-9900-4108-9051-2e7542442326",
+      "statement": "When both qualification hosts rebuild from identical pinned inputs, the build SHALL produce byte-identical output for every declared Jasmin assembly target.",
+      "statement_digest": "sha256-ears-utf8-v1:349b87c5c82a946b12fe43d0a65c65719c09e64205de4ac4c8afce329abdbc45",
+      "specification": "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-024-jasminsf002-cross-host-reproducibility"
+    },
+    {
+      "id": "V032-H-025",
+      "uid": "d4366110-7d76-408b-acbf-6ba8374dc4ba",
+      "statement": "When admitting a native release candidate under the scoped relational gate, the release SHALL require passing control-flow, address and erasure results bound to the shipped linked artifacts and reject unsupported, timeout and unknown outcomes.",
+      "statement_digest": "sha256-ears-utf8-v1:a520bf30e506a3b54519df23f3b05f3356624c7074bea05c91c66a9b31f09c72",
+      "specification": "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-025-jasminsf018-linked-relational-checks"
+    },
+    {
+      "id": "V032-H-026",
+      "uid": "d5e378f6-85c5-4a0f-8ceb-20289aed09c1",
+      "statement": "When reporting a latency change from DIT scope consolidation, the benchmark SHALL isolate the scope change under matching build, dispatch and workload conditions.",
+      "statement_digest": "sha256-ears-utf8-v1:95d643eba1ec11ae8471f12462831aa6cf1ba21465e2516bf20f10dcef1a49af",
+      "specification": "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-026-arm64-performance-attribution"
+    },
+    {
+      "id": "V032-H-027",
+      "uid": "263695be-fcb7-4e43-8437-9aede0e537f6",
+      "statement": "When reopening after journal compaction leaves a superseded WAL, custody SHALL validate its authenticated relation to the replacement, accept a valid history crossing the 31-record boundary and reject any other history.",
+      "statement_digest": "sha256-ears-utf8-v1:376f0c240b3ca6ece55626a0dc9bae25eff5ef96896d6f3507eb7698a7df01a7",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-027-authenticated-compaction-recovery"
+    },
+    {
+      "id": "V032-H-028",
+      "uid": "f9be695a-51f5-48f1-a275-09e837c527a1",
+      "statement": "While reserving or settling a native custody attempt, custody SHALL track rollback state with bounded per-attempt work and avoid unmanaged copies of authentication keys.",
+      "statement_digest": "sha256-ears-utf8-v1:32a656df4884d25d32af7aa0774aa862538aeb0c556198799f5137357a1b5a36",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-028-bounded-custody-hot-path"
+    },
+    {
+      "id": "V032-H-029",
+      "uid": "75d7eb20-38df-4d54-8cbf-b64e9a67ab86",
+      "statement": "When the filesystem provider changes durable key state, it SHALL use the qualified WAL path and keep file operations bound to the locked directory identity.",
+      "statement_digest": "sha256-ears-utf8-v1:1241646c9ccb5138cc93cc18ff2ad0c9c615319f29d8ccf5b9f03d78a018ffda",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-029-provider-wal-and-directory-identity"
+    },
+    {
+      "id": "V032-H-030",
+      "uid": "ee010f13-1de3-45bc-b15b-49d629daffed",
+      "statement": "When reporting durable custody latency, the release SHALL record storage medium, filesystem and mount mode and compare only equivalent flush and anchor semantics.",
+      "statement_digest": "sha256-ears-utf8-v1:544baed6e1a328f033f8a84d0cad16161b4e28e294f316b23fd9a00786d7b59e",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-030-storage-specific-custody-measurements"
+    },
+    {
+      "id": "V032-H-031",
+      "uid": "7eaf1504-3024-40cd-8022-a0e9d2175dd8",
+      "statement": "When qualifying native durable signing, the release SHALL bind modeled one-use reservation, terminal flush and crash-fence checks to implementation fault-replay receipts for the exact candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:5ad8cada878726eda5cef7024767c53cbf3df6c8cfde05cf9ad13580156602bd",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-031-jasminsf016-custody-crash-replay"
+    },
+    {
+      "id": "V032-H-032",
+      "uid": "66a55140-83db-429c-93c4-8d84dfe51d28",
+      "statement": "When a native worker pool starts, the runtime SHALL verify parent identity at bootstrap, use an owned endpoint for lifetime supervision and confirm worker exit on teardown.",
+      "statement_digest": "sha256-ears-utf8-v1:a446130a2ae9770bce3dfbf1c95166ff26fdb44c9c2fd6f118ece831c7f7332e",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-032-mt-001-worker-lifetime-and-isolation"
+    },
+    {
+      "id": "V032-H-033",
+      "uid": "1474bd3a-12dd-4ee2-ae1d-df59cff51785",
+      "statement": "When qualifying the native verification pool, the release SHALL check bounded pool and Schnorr batch properties, exclude test-only command execution from the release TCB and attest the declared public table scope.",
+      "statement_digest": "sha256-ears-utf8-v1:b868bd52bff3b3c697dbf49ca3087511cfdb7b876ade8beb56618ad537e242c0",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-033-multicore-bounded-and-release-link-checks"
+    },
+    {
+      "id": "V032-H-034",
+      "uid": "24f2e839-98b2-4be5-baf2-5b0944f93e32",
+      "statement": "When changing multicore scheduling or IPC depth, the release SHALL preserve exact operation results and worker isolation while measuring scheduling changes under matched workload shapes.",
+      "statement_digest": "sha256-ears-utf8-v1:08cf4b94143b28556da33233020c55794de9c2095edabfeaa6c4527baccc169c",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-034-multicore-scheduling-qualification"
+    },
+    {
+      "id": "V032-H-035",
+      "uid": "42798a6d-2826-429d-99ef-d06b2a9b6b8e",
+      "statement": "When a signing or P-256 enrollment worker starts under the hardened profile, the controller SHALL require its complete content-addressed dependency closure and refuse an unpinned worker URL.",
+      "statement_digest": "sha256-ears-utf8-v1:9cdc6f2ca542a4bb20ec04438717bcc819605c7611743185b9e45f135a8ccce3",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-035-pinned-browser-worker-closure"
+    },
+    {
+      "id": "V032-H-036",
+      "uid": "c68bef14-7bd6-4c54-b802-e62eea44f19f",
+      "statement": "When unwrapping a persistent secp256k1 key, the hardened signer SHALL confine plaintext key material to the qualified Wasm memory boundary and finish authenticated unwrap before any signing use.",
+      "statement_digest": "sha256-ears-utf8-v1:d4d9939bb8f932ebaea581fea8f3540405a42894497da19f8edcac7ca0a0094a",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-036-browser-envelope-and-wipe-scope"
+    },
+    {
+      "id": "V032-H-037",
+      "uid": "67f7990d-061d-439d-9e61-71b026254434",
+      "statement": "When admitting a browser timing record, the release SHALL bind the measurement to the exact Wasm and worker digests, browser profile, workload, sampling policy and detected control.",
+      "statement_digest": "sha256-ears-utf8-v1:f129164e06b7e8efc0f11090fd9dcbcc42674ff2f69726b89e60bc57859faaed",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-037-wasmsign051-scoped-timing-validation"
+    },
+    {
+      "id": "V032-H-038",
+      "uid": "54c181f5-4eb2-4478-938c-d7c49e77a983",
+      "statement": "When qualifying a hardened browser profile, the release SHALL verify scoped Wasm instruction reachability, demonstrate the selected deployment can exercise required physical authentication controls and synchronize receipt-derived metadata.",
+      "statement_digest": "sha256-ears-utf8-v1:a8fc6df23dbc6e0310894a15da79043db2c34d4dab3c5de3023deec531e94223",
+      "specification": "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-038-reachability-and-physical-authentication-scope"
+    },
+    {
+      "id": "V032-H-039",
+      "uid": "cee2b644-7d41-4f44-9eb6-c522fb470471",
+      "statement": "When checking a proof-enabled module, Warden SHALL fail on a missing scope declaration or on a production mirror whose normalized body digest differs.",
+      "statement_digest": "sha256-ears-utf8-v1:73df3a26f61e196de9b4ebdff27eaddde419a93f8032c28b64e2afcc475654de",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-039-proof-mirror-auto-registration"
+    },
+    {
+      "id": "V032-H-040",
+      "uid": "63e964c8-902b-4ca7-a451-abc25c56cc16",
+      "statement": "When qualifying a cryptographic package, Warden SHALL enforce its versioned manifest for secret API exposure, error propagation, workspace residency, retry behavior and bounds-safe public types.",
+      "statement_digest": "sha256-ears-utf8-v1:f6fea848fbd281975600da325f842db07637bc968f01b2a4dd56f3dd2bda6684",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-040-manifest-driven-negative-invariants"
+    },
+    {
+      "id": "V032-H-041",
+      "uid": "adf00113-baeb-41f3-8769-3bebbf8d99aa",
+      "statement": "When a change affects stateful FFI, durable custody or worker ownership, the formal gate SHALL run its pinned safe model and demonstrate a deterministic control counterexample within five transitions with reachable action witnesses.",
+      "statement_digest": "sha256-ears-utf8-v1:1adebda1ec1b95d6de270caad64f003c314e6dd1c07aace4e37fdef079c4df55",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-041-bounded-protocol-controls"
+    },
+    {
+      "id": "V032-H-042",
+      "uid": "12c40168-e17b-42e4-868b-d3b9e597691e",
+      "statement": "When qualifying a native secret path, the release SHALL apply a manifest-selected policy to GCC assembly, Clang assembly, LLVM IR and the exact linked disassembly with distinct stage results.",
+      "statement_digest": "sha256-ears-utf8-v1:255541b3513efb9a94a62fa539d2de358b3c274f5c6da1a8612ea5f185651cc9",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-042-unified-compiled-ct-checks"
+    },
+    {
+      "id": "V032-H-043",
+      "uid": "b46e5785-7ae0-4dd5-81e3-08d5fa6766e3",
+      "statement": "When cutting a release candidate, the benchmark gate SHALL require clean execution-tree identity, pinned executable inputs and library digests, compiler and linker flags, and explicit dispatch and blinding posture.",
+      "statement_digest": "sha256-ears-utf8-v1:e37cf8399a8366124c71af09291c2c0036dd4aa7d57a539df5b7b657c2a1d2e5",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-043-pre-cut-benchmark-provenance"
+    },
+    {
+      "id": "V032-H-044",
+      "uid": "74bb0aa3-edb5-4c25-b957-d696076d117b",
+      "statement": "When publishing release evidence, the release gate SHALL compare tagged metrics and receipt digests in every declared consumer with the canonical artifact-derived lock.",
+      "statement_digest": "sha256-ears-utf8-v1:c7b59409af88beb205b6f8d8d511f818925c2421b415c56351fc93523713c4a7",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-044-receipt-derived-values-and-digests"
+    },
+    {
+      "id": "V032-H-045",
+      "uid": "e88ffa73-7f47-4c0f-9d05-0630565126fe",
+      "statement": "When assembling a release, Warden SHALL check tracked document links, graph and ontology coverage, source freshness and the Diátaxis rules for published manuals.",
+      "statement_digest": "sha256-ears-utf8-v1:d24e7b6241b564a5870a210229e256a3a34e029608ad67bf0e07d52396751cbd",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-045-release-graph-and-documentation-integrity"
+    },
+    {
+      "id": "V032-H-046",
+      "uid": "82b8e327-4b54-40e9-98dc-7f81a68fbe65",
+      "statement": "When a release evidence ledger changes, the release gate SHALL reject changes to the status, scope or owner of a permanent NonUpgradableEvidence row and reject native implementation claims above L2.",
+      "statement_digest": "sha256-ears-utf8-v1:8e7c433870b278efbb2b63fae6e28578b51f1b9edc05a2d6f270c4515aa53663",
+      "specification": "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-046-evidence-ceiling-and-permanent-scope"
+    }
+  ]
+}

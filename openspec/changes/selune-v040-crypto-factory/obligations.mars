@@ -1,0 +1,655 @@
+mars 1.0
+module SeluneCryptoFactory version 0.4.0
+source drwatt "requirements.json"
+lean-import V040CryptoFactoryProofs from "../../../spec/V040CryptoFactoryProofs.lean" sha256 "f6616f4795f2642286a47470b4e2b3946f21a022d0d9c0ee4e3d4f5368f41731"
+
+-- A row ceiling does not exceed the evidence class of its primary lane.
+-- Planned lane metadata supplies no checker or proof credit.
+
+-- Proposed obligations. All rows await candidate evidence. No draft row carries release credit.
+-- L0 is empirical, L1 is bounded or abstract, and the native implementation cap is L2.
+-- L3 applies only to a separately admitted, kernel-audited theorem and its exact scope.
+-- Permanent source-ledger boundaries retain their original status and admission policy.
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+constants V040CryptoFactoryNumerals:
+  math 0, 1, 2, 3
+end
+
+trust LeanCoreStdlib:
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.pred`
+  note "Minimal Lean 4.35.0 core runtime tags referenced by kernel-checked model proofs in spec/V040CryptoFactoryProofs.lean (zero sorryAx, zero custom axioms)."
+end
+
+requirement NativeSecretStorage:
+  status blocked "Candidate evidence pending for verified wipe, reuse and failure controls."
+  scope implementation
+  priority MUST
+  owner "guarded native boundary"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-003"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/runtime-and-compiler/spec.md#requirement-scr-003-native-secret-storage"
+  intent "When a secret allocation closes, its native storage owner SHALL erase it before reuse or release."
+  note "Control fixture: a wipe readback failure in a test-only allocation. Check: the owner handles close. Expected: the region is neither reused nor returned to the allocator and the caller receives the documented failure status. Native guarded boundary owns the region until verified wipe or explicit quarantine."
+  covers "5ef6380f-cee8-4035-9ce3-ce126dc9380e" digest "sha256-ears-utf8-v1:ee34ce4f875e77aa607492a3e8b1c50c153ae0de5318af18a83b57603cff1b8d"
+  x-source.finding "SCR-003"
+end
+
+requirement FixedLimbLayout:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "MoonBit code generation"
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-005"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/runtime-and-compiler/spec.md#requirement-scr-005-fixed-limb-layout"
+  intent "The compiler SHALL preserve the specified unboxed layout of fixed-length limb values on supported targets."
+  note "Control fixture: an emitted wrapper with unexpected boxing or padding. Check: the layout checker compares the linked wrapper with its manifest. Expected: qualification rejects the target. Re-run evidence on each pinned compiler version. Keep linker layout observations at L0."
+  covers "da90a0aa-9d06-481c-9a15-d428174e3bdf" digest "sha256-ears-utf8-v1:5616afcf949d0983055d6fb9f13e154d4e1f4e57e8a1f5c891d6a4446fbe6124"
+  x-source.finding "SCR-005"
+end
+
+requirement ScalarVectorParity:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "arithmetic library"
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-006"
+  x-evidence.lane "oracle-replay"
+  x-evidence.ceiling "L0"
+  trace "specs/runtime-and-compiler/spec.md#requirement-scr-006-scalar-and-vector-parity"
+  intent "Every enabled SIMD kernel SHALL return the same result as the scalar implementation for identical inputs."
+  note "Control fixture: a vector lane swaps or drops a carry. Check: the differential test exercises cross-lane boundary inputs. Expected: the parity gate rejects the backend."
+  covers "1036eac9-ec87-4054-9273-25d27e8b0ee2" digest "sha256-ears-utf8-v1:d13cb47075919effeb49e5ea4e3894f73f7ea55685e4c4aaedd430cbd3a6dcc7"
+  x-source.finding "SCR-006"
+end
+
+requirement MachineArithmeticConditions:
+  status blocked "Upstream compiler support and candidate evidence pending."
+  scope implementation
+  priority MUST
+  owner "MoonBit prover"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-011"
+  x-evidence.lane "moon-prove"
+  x-evidence.ceiling "L2"
+  trace "specs/runtime-and-compiler/spec.md#requirement-scr-011-machine-arithmetic-conditions"
+  intent "The compiler SHALL generate verification conditions for the specified machine arithmetic operations."
+  note "Control fixture: a missing, unproved, timed-out or tool-errored goal or a changed goal set. Check: the release evaluates the compiler claims. Expected: the release rejects the candidate for that scope. Re-run on every compiler change. Credit a bitwise mirror only for the mirror and its checked mapping."
+  covers "6cdb6a2d-7f36-478f-9c05-af5ac8b06bf2" digest "sha256-ears-utf8-v1:ad3bf6b87f8e48f244d9adcbf035ba9d73df7151522f18c4775199bfc655b4c3"
+  x-source.finding "SCR-011"
+end
+
+requirement BoundedParserConditions:
+  status blocked "Upstream compiler support and candidate evidence pending."
+  scope implementation
+  priority MUST
+  owner "MoonBit prover"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-012"
+  x-evidence.lane "moon-prove"
+  x-evidence.ceiling "L2"
+  trace "specs/runtime-and-compiler/spec.md#requirement-scr-012-bounded-parser-conditions"
+  intent "The compiler SHALL expose slice, endian and loop semantics needed to verify bounded byte parsers."
+  note "Control fixture: a missing, unproved, timed-out or tool-errored goal or a changed goal set. Check: the release evaluates the compiler claims. Expected: the release rejects the candidate for that scope. Re-run on every compiler change. Credit a bitwise mirror only for the mirror and its checked mapping."
+  covers "ccc1a743-ea6d-42e1-bd42-81ed3856509a" digest "sha256-ears-utf8-v1:18bf753d7d57ebce7e7b3bbd1200f0e47a5910a471d0fe45d5306d6d87d85954"
+  x-source.finding "SCR-012"
+end
+
+requirement PinnedLeanRefinement:
+  status blocked "Candidate evidence pending for audited refinement and exact implementation binding."
+  scope implementation
+  priority MUST
+  owner "Selune proof tooling"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-013"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/proof-and-protocol/spec.md#requirement-scr-013-pinned-lean-refinement"
+  intent "When Selûne claims Lean proof credit, the release gate SHALL require a kernel-audited refinement for the pinned implementation."
+  note "Control fixture: a stale code pin, unreviewed axiom, model-only theorem or vacuous premise. Check: the gate verifies the submitted result. Expected: the gate refuses implementation proof credit. This row checks admission behavior at L0. Only a separate admitted exact theorem earns L3. Native evidence remains at or below L2."
+  covers "ca9170e6-de7d-4f3e-9597-ec120406bdd3" digest "sha256-ears-utf8-v1:1bba1592fd0f442cf3cdf5233fd2e4b1ae395d209be892ff5b6c9c9b62814730"
+  x-source.finding "SCR-013"
+end
+
+requirement BoundedPublicVerifier:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "public ZK verification"
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-019"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/proof-and-protocol/spec.md#requirement-scr-019-bounded-public-verifier"
+  intent "When a verifier receives a proof, it SHALL enforce the registered proof profile and resource bounds before accepting it."
+  note "Control fixture: an unknown, oversized or malformed proof profile. Check: the verifier accepts input for processing. Expected: it returns the profile error before any over-budget operation."
+  covers "2907e68b-b260-45ff-a0e7-f2b661ad92c4" digest "sha256-ears-utf8-v1:14513403b25dc846243c5d2d3412b4eede21f140d3581071b5b03f1ce3c5be64"
+  x-source.finding "SCR-019"
+end
+
+requirement SessionBoundNonce:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "threshold signing"
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-020"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/proof-and-protocol/spec.md#requirement-scr-020-session-bound-nonce"
+  intent "The threshold signer SHALL enforce session-bound single use of each signing nonce."
+  note "Control fixture: a repeated or differently bound reservation. Check: the signer receives a second authorization request. Expected: it rejects the request and releases no second output. Quint is supporting model evidence at L1. A separate runtime receipt checks rollback and restart."
+  covers "d5eff8fe-8c37-49c2-b9c2-969b64e5a0f5" digest "sha256-ears-utf8-v1:723950bd23c1a60807500911f67bef250d9a02d28a1522ffc85cc3a2464ee7af"
+  x-evidence.model-lane "quint"
+  x-evidence.model-ceiling "L1"
+  x-source.finding "SCR-020"
+end
+
+requirement AuthenticatedSuitePolicy:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "protocol suite registry"
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "SCR-021"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/proof-and-protocol/spec.md#requirement-scr-021-authenticated-suite-policy"
+  intent "When peers negotiate a cryptographic suite, the protocol SHALL authenticate the negotiation and enforce its suite policy."
+  note "Control fixture: a changed suite identifier or unsupported policy version. Check: a peer validates the transcript. Expected: it aborts before enabling the suite."
+  covers "d78458da-5325-4297-b30a-e54210a1fe65" digest "sha256-ears-utf8-v1:9542042b43f57f4e2584c4f56fe66a797f276bf2fe0564b24108360ce3f842c4"
+  x-source.finding "SCR-021"
+end
+
+requirement CryptoFactory001:
+  status blocked "Candidate evidence pending for the acquired matched-mode comparison runs."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-001"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/benchmark-provenance/spec.md#requirement-cfp-001-matched-benchmark-modes"
+  intent "When comparing signing performance, the benchmark runner SHALL pair rows only where the recorded blinding posture, nonce derivation and measurement boundary of both engines match in the registered mode."
+  note "Control fixture: an engine has no attainable posture or uses a different timed interval or nonce derivation. Check: the runner prepares a matched table. Expected: the runner omits that pair from the mode and reports the reason."
+  covers "47af11fc-98b7-463a-b157-83855fa09294" digest "sha256-ears-utf8-v1:5a742199439811001494ab84162b586932037128a9c17c7fb2c4fc18d1f1eeaf"
+  x-source.finding "REC-P1-03"
+end
+
+requirement CryptoFactory002:
+  status blocked "Candidate evidence pending for observed dispatch, mapped-library digest and run provenance."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-002"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/benchmark-provenance/spec.md#requirement-cfp-002-reference-dispatch-and-library-identity"
+  intent "When publishing an OpenSSL comparison, the receipt generator SHALL bind the observed provider modules, active backend and SHA-256 of every mapped cryptographic library image, or of the executable when statically linked, to the compared process."
+  note "Control fixture: a target with a known distinct backend under a supported capability mask, or a changed image digest. Check: the observer checks the controlled configuration and binds the exact run. Expected: the dispatch control detects the backend change and a mismatched digest blocks a qualified comparison."
+  covers "8da0da24-e9d7-4806-a364-379f7a6ad7e7" digest "sha256-ears-utf8-v1:a0bb171277f814f129fd3872e4618c37b2639c93c2b688a49a1b5404763912d3"
+  x-source.finding "REC-P1-03"
+end
+
+requirement CryptoFactory003:
+  status blocked "Candidate evidence pending for guarded workspace, entropy failure and wipe qualification."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-003"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/benchmark-provenance/spec.md#requirement-cfp-003-blinded-native-custody-qualification"
+  intent "Where a native signing profile enables blinding, the signer SHALL keep its secret state within the qualified guarded workspace and withhold the signature on entropy or wipe failure."
+  note "Control fixture: a failed entropy request or wipe readback. Check: the signer attempts completion. Expected: it withholds output and fences the affected state."
+  covers "cfac0385-e3c0-4398-88cb-426d075bf566" digest "sha256-ears-utf8-v1:3105aee70b59bdcad4cdbf213124b21150167050be5fe4c1329d3d4d768b00d7"
+  x-source.finding "REC-P1-03"
+end
+
+requirement CryptoFactory004:
+  status blocked "Candidate evidence pending for all four blinded timing receipts and sensitive controls."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-004"
+  x-evidence.lane "dudect"
+  x-evidence.ceiling "L0"
+  trace "specs/benchmark-provenance/spec.md#requirement-cfp-004-blinded-timing-matrix"
+  intent "When enabling a candidate blinded profile or publishing hardened signing measurements, the release gate SHALL require an artifact-bound timing receipt for each registered architecture and load condition of that profile."
+  note "Control fixture: a receipt is missing, stale, undersampled or its sensitive control survives. Check: the release evaluates activation or publication. Expected: the gate rejects activation and withholds the hardened claim."
+  covers "18c9fbf5-4855-4e11-852c-2ce5ebf0d872" digest "sha256-ears-utf8-v1:ce67fa07beba52ec74fe250dc85c6a064ebee800657339ad460eb212f2b5f6da"
+  x-source.finding "REC-P1-03"
+end
+
+requirement CryptoFactory005:
+  status blocked "Candidate evidence pending for the versioned manifest and profile-boundary controls."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-005"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-005-primitive-manifest-and-workspaces"
+  intent "When registering a primitive, the factory SHALL declare its nominal types, release profiles, qualified targets, workspace classes, trust boundaries and consumed hash or extendable-output profiles in its versioned primitive manifest."
+  note "Control fixture: a registered pack omits a manifest field or leaves a consumed dependency unbound. Check: validation runs. Expected: the manifest is rejected."
+  covers "ff4603db-85fe-4641-aaac-6f66b2b1da47" digest "sha256-ears-utf8-v1:f6d6eced5ee69f484ace463457909256db2616b777b7e166351aaf96448e6a48"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory006:
+  status blocked "Candidate evidence pending for the applicable factory stage receipts."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-006"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-006-primitive-qualification-stages"
+  intent "Before activating a primitive profile, the release gate SHALL require recorded results for all applicable factory stages and a recorded rationale for every stage the applicability manifest marks inapplicable."
+  note "Control fixture: a missing primary receipt, stale pin, omitted control or unsupported downgrade. Check: the gate reads the inventory. Expected: it leaves the profile disabled."
+  covers "61a4b8ee-15a4-4095-ac5b-b45f665cf1f5" digest "sha256-ears-utf8-v1:36ff2cadb5bc6e4a2219b5f6b6664ce36deee1266e100bb4dee4314c69a74648"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory007:
+  status blocked "Candidate evidence pending for profile-specific Ed25519 oracle cases."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-007"
+  x-evidence.lane "oracle-replay"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-007-ed25519-family-pack"
+  intent "When qualifying an Ed25519 profile, the factory SHALL preserve the registered verification profile's acceptance set across its supported single and batch paths."
+  note "Control fixture: a torsion-component fixture where the proposed batch equation differs from the profile single-result conjunction. Check: the factory compares purported batch and exact profile results. Expected: the profile disables that batch route or supplies checked semantic equivalence and exact differential results across the declared scope."
+  covers "29b57904-0a5e-4b54-96dd-69e82ad3f18d" digest "sha256-ears-utf8-v1:f3c5700920ac6a94c98b8b07e7c42e98fe72344dc62b0b11aff34bf6d344329f"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory008:
+  status blocked "Candidate evidence pending for BLS12-381 operation and encoding conformance."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-008"
+  x-evidence.lane "oracle-replay"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-008-bls12-381-family-pack"
+  intent "When qualifying a BLS12-381 profile, the factory SHALL verify the result and input policy of each registered field, group, hash-to-curve, pairing and MSM operation."
+  note "Control fixture: a tested operation is omitted or its encoding, subgroup or infinity policy differs from the declared reference. Check: the release checks the family receipts. Expected: the release refuses the affected profile."
+  covers "9dcffe94-7855-46ae-907e-49be110e1791" digest "sha256-ears-utf8-v1:03e00d1c6312ba181ac1d1332628b91e6ff822ea165033c8578f581213afec4d"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory009:
+  status blocked "Pack definition and seeded-defect refusal pending. The profile stays disabled until separately qualified."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-009"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-009-ml-dsa-family-pack"
+  intent "When registering an ML-DSA pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile."
+  note "Control fixture: a mislabeled mode, an out-of-policy sampling result or an undersized guarded workspace. Check: the pack tests its conformance and control policies. Expected: the affected profile stays disabled and reports the failed gate."
+  covers "8e731130-2f07-4aec-94e7-4a4795070f51" digest "sha256-ears-utf8-v1:31ad3c2a9d7536a4423dfe2f0ff114456b8d442041d1702e8aa606eb577ff3e6"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory010:
+  status blocked "Pack definition and seeded-defect refusal pending. The profile stays disabled until separately qualified."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-010"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-010-ml-kem-family-pack"
+  intent "When registering an ML-KEM pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile."
+  note "Control fixture: an invalid FIPS 203 key or ciphertext input, a synthetic secret-dependent division or variable-time reduction, or an undersized workspace. Check: the pack tests its conformance and control policies. Expected: the affected profile stays disabled and reports the failed gate."
+  covers "2548247d-5fd0-43bd-9e75-af853a9e025c" digest "sha256-ears-utf8-v1:ab1e42616634a336047cac0da75c044aaeb68d4149d37ea058610c1d44f3b560"
+  x-source.finding "REC-P1-04"
+end
+
+requirement CryptoFactory011:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "Silverfire"
+  role gap
+  x-release.target "v0.4.0+"
+  x-release.requirement "CFP-011"
+  x-evidence.ceiling "L2"
+  trace "specs/supplementary-evidence/spec.md#requirement-cfp-011-point-loop-safety"
+  intent "Where the pinned Jasmin toolchain supports the target safety analysis, the supplementary lane SHALL bind full-loop safety results to each qualified point export and record the checked bounds."
+  note "Control fixture: a missed point export, unchecked bound or unsupported target. Check: the lane generates its receipt. Expected: it retains the gap and declares any narrower C11 safety backstop separately. The planned static lane needs a pinned jasmin-checksafety adapter. The current checker has no lane by that name."
+  covers "8da7fffd-ec48-425d-83fb-9b9120003e45" digest "sha256-ears-utf8-v1:abe7b39959b82dca96b33b56cb6105a9362ca490fcd8f48060efd19f33ddb904"
+  x-evidence.planned-lane "jasmin-checksafety"
+  x-source.finding "REC-P2-01"
+end
+
+requirement CryptoFactory012:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "Silverfire"
+  role gap
+  x-release.target "v0.4.0+"
+  x-release.requirement "CFP-012"
+  x-evidence.lane "cryptoline"
+  x-evidence.ceiling "L2"
+  trace "specs/supplementary-evidence/spec.md#requirement-cfp-012-machine-equivalence-bindings"
+  intent "When evaluating a machine equivalence bridge, the supplementary lane SHALL bind its proposition, source and emitted artifact to the exact pinned toolchain."
+  note "Control fixture: a stale emitted artifact or an arithmetic mutant with a dropped carry. Check: the checker audits the binding and evaluates the control. Expected: it refuses evidence for the altered artifact."
+  covers "0ed98286-c3de-4f97-8c2b-3d9fced559cf" digest "sha256-ears-utf8-v1:b113596d2e3a55775d58733ffcce1c09218c84ac6573ffbfa29c154a756bde1d"
+  x-source.finding "REC-P2-02"
+end
+
+requirement CryptoFactory013:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "Silverfire"
+  role gap
+  x-release.target "v0.4.0+"
+  x-release.requirement "CFP-013"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/supplementary-evidence/spec.md#requirement-cfp-013-compiler-preservation-proposition"
+  intent "When a future compiler release supplies a machine-checked constant-time preservation proof linked to its extraction build, the supplementary lane SHALL record each admitted result under a new compiler-pinned proposition."
+  note "Control fixture: an unlinked theorem or omitted proof dependency. Check: the lane evaluates admission. Expected: it publishes no evidence gain. The compiler kernel recheck is a distinct future artifact and proof result. The present L0 row checks admission behavior."
+  covers "a7ddcbcf-6d81-47d7-8427-e103dbe51277" digest "sha256-ears-utf8-v1:c983f6a8ba0fd944cf771e8c63928b7a2d21251e94fbe9b43f38223e03381b65"
+  x-evidence.proof-lane "compiler-kernel-recheck"
+  x-source.finding "REC-P2-03"
+end
+
+requirement CryptoFactory014:
+  status open
+  scope implementation
+  priority SHOULD
+  owner "Silverfire"
+  role gap
+  x-release.target "v0.4.0+"
+  x-release.requirement "CFP-014"
+  x-evidence.ceiling "L1"
+  trace "specs/supplementary-evidence/spec.md#requirement-cfp-014-linear-wasm-symbolic-analysis"
+  intent "Where a profile enables supplementary linear Wasm analysis, the lane SHALL record the checked export set, module digest and trap and memory safety scope."
+  note "Control fixture: an unmodeled export or a synthetic out-of-bounds control. Check: the engine evaluates the fixture. Expected: it rejects admission or produces the expected counterexample. The planned bounded linear Wasm symbolic lane requires its own pinned adapter and environment bounds."
+  covers "07a50eed-15bb-46e6-9dec-1e4ffadde746" digest "sha256-ears-utf8-v1:609e649583cc361676f954f6a85953d4a23af74766604d8c02336fb619d3317d"
+  x-evidence.planned-lane "linear-wasm-symbolic-analysis"
+  x-source.finding "REC-P2-03"
+end
+
+requirement CryptoFactory015:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-015"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-015-queue-implementation-refinement"
+  intent "When preparing the candidate's queue assurance record, the release gate SHALL publish either exact audited production-transition refinement or an OWED record that excludes implementation refinement credit."
+  note "Control fixture: model-only evidence or an unapproved decision on gate timing. Check: the release record is prepared. Expected: implementation refinement remains OWED with the decision pending. This is an L0 refusal and disclosure gate. An admitted exact theorem can earn L3 separately. Native artifacts stay at L2."
+  covers "18ecdef0-c8f6-4c59-845c-8ec231decd16" digest "sha256-ears-utf8-v1:43b08205b5e90b9931830d4b03df6225df21750930c39b31e51f4b775f355d25"
+  x-source.finding "OWED-COMMIT-QUEUE"
+end
+
+requirement CryptoFactory016:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-016"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-016-escrow-journal-obligations"
+  intent "When preparing the candidate's token escrow assurance record, the release gate SHALL list each journal obligation separately and withhold closure for each obligation that lacks admitted evidence."
+  note "Control fixture: an omitted journal obligation or evidence for the debit theorem alone. Check: the gate calculates closure. Expected: the missing journal obligations remain OWED. Track JournalMonotone, JournalReplay and JournalReorder individually. This gate is L0. An accepted exact theorem may earn L3 separately. Native artifacts stay at L2."
+  covers "cbd7e943-24b7-43bd-93a2-657d010949f4" digest "sha256-ears-utf8-v1:27b8d5629f22551b78937a8a66fa57561982d960bad411f2d2af0ea0cb7c4684"
+  x-source.finding "OWED-TOKEN-ESCROW"
+end
+
+requirement CryptoFactory017:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-017"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-017-ledgerflow-posting-arithmetic"
+  intent "When preparing the candidate's LedgerFlow assurance record, the release gate SHALL identify every public posting path and disclose each unresolved machine-integer overflow obligation as OWED."
+  note "Control fixture: a reachable raw arithmetic path or a timed-out goal. Check: the gate evaluates closure. Expected: it retains the outstanding obligation and blocks the closure claim. Track both P0-16 machine-integer goals by their exact IDs from the candidate proof manifest. The audit synthesis does not enumerate those IDs."
+  covers "6a03e912-5e8d-4639-beac-f5e3de6e4033" digest "sha256-ears-utf8-v1:419e730d5a050b9f4dce975d3c95cb108c4ff56fd6c50603f3f4687af12397ed"
+  x-source.finding "OWED-LEDGERFLOW"
+end
+
+requirement CryptoFactory018:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-018"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-018-live-fleet-benchmarks"
+  intent "When preparing the fleet benchmark release record, the benchmark publisher SHALL bind each measured throughput or operating-cost claim to a live multi-host receipt or mark the unmeasured claim OWED."
+  note "Control fixture: only the virtual deterministic schedule receipt is available. Check: the publisher builds the measurements table. Expected: the table retains the measured-fleet claim as OWED and labels simulation results separately."
+  covers "f1244982-676a-4858-9b74-ad5d484f6e72" digest "sha256-ears-utf8-v1:25ccaba504a61272be9ce86c8f16989fb57a9be4c001769c454d40449c6eed25"
+  x-source.finding "OWED-LIVE-FLEET"
+end
+
+requirement CryptoFactory019:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  due unset
+  role gap
+  x-release.target "v0.4.0"
+  x-release.requirement "CFP-019"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-019-sandbox-and-external-mcp-qualification"
+  intent "When preparing the sandbox release record, the release gate SHALL require independent adversarial sandbox coverage for a sandbox coverage claim and disclose the missing scope as OWED."
+  note "Control fixture: only benign isolation observations. Check: the gate prepares the candidate sandbox record. Expected: the gate withholds the adversarial coverage claim and publishes the missing scope as OWED."
+  covers "52758e7a-506e-4e27-b9b0-a9ae8fe14abd" digest "sha256-ears-utf8-v1:7cf5d87e58800d63958d65900f206a838a3d728198f4eb826e951400275d3666"
+  x-source.finding "OWED-SANDBOX"
+end
+
+requirement CryptoFactory020:
+  status blocked "Candidate control and evidence inventory pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-release.requirement "CFP-020"
+  x-release.target "v0.4.0"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-source.finding "REC-P1-03"
+  trace "specs/benchmark-provenance/spec.md#requirement-cfp-020-production-benchmark-switch-isolation"
+  intent "The production signing artifact SHALL exclude every benchmark-only posture switch."
+  note "Control fixture: a test artifact links a benchmark-only posture switch or can select its configuration. Check: the release checks the linked-symbol and configuration receipt. Expected: the release rejects the artifact."
+  covers "1f4476f6-5457-420e-b516-66333986846e" digest "sha256-ears-utf8-v1:bfc994021c490d1a9f6a5beb94d38d3f0ba6d2d8463a0fb86ab116c5bbc3968e"
+end
+
+requirement CryptoFactory021:
+  status blocked "Candidate control and evidence inventory pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-release.requirement "CFP-021"
+  x-release.target "v0.4.0"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-source.finding "REC-P1-04"
+  trace "specs/primitive-factory-packs/spec.md#requirement-cfp-021-factory-activation-export"
+  intent "When exporting a primitive profile to an activation manifest, the factory SHALL bind its profile version, artifact hashes and qualification receipts to one release candidate."
+  note "Control fixture: an unqualified profile, stale receipt pin or different candidate artifact. Check: the factory attempts export. Expected: the factory refuses to export that activation entry."
+  covers "21b10e04-4b30-4e49-a2ed-3274929292d3" digest "sha256-ears-utf8-v1:d45d68f1ad0437bd993e23d605dc54770521ca91c4ff0a751b28c71c0f8e2413"
+end
+
+requirement CryptoFactory022:
+  status blocked "Candidate control and evidence inventory pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-release.requirement "CFP-022"
+  x-release.target "v0.4.0"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-source.finding "REC-P2-03"
+  trace "specs/supplementary-evidence/spec.md#requirement-cfp-022-permanent-boundary-guard"
+  intent "When admitting supplementary evidence, the release gate SHALL keep the status, statement digest and admission policy of every registered permanent boundary row unchanged."
+  note "Control fixture: a candidate upgrades, narrows, omits or moves a registered boundary or raises the native cap. Check: the release compares the rule and candidate inventories. Expected: the release rejects the candidate."
+  covers "7d8a086b-cae6-4df9-807e-87b97952fc9d" digest "sha256-ears-utf8-v1:8b2c0f2243607ba1b4ac25d873248293220b407c8f9bc6ef5d7fa456e892a526"
+end
+
+requirement CryptoFactory023:
+  status blocked "Refusal control and published OWED record pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-release.requirement "CFP-023"
+  x-release.target "v0.4.0"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-source.finding "OWED-MCP-CLIENT"
+  trace "specs/owed-carryovers/spec.md#requirement-cfp-023-independent-mcp-client-conformance"
+  intent "When preparing the MCP release record, the release gate SHALL require an independent client conformance receipt for the pinned protocol revision or disclose the missing coverage as OWED."
+  note "Control fixture: only the two-replica lookup test or a receipt for a different protocol revision. Check: the gate prepares the candidate conformance record. Expected: the gate withholds independent-client credit and publishes the missing coverage as OWED."
+  covers "7d98c15f-4b00-40f7-a646-fcfd6f759537" digest "sha256-ears-utf8-v1:b304d8c73c051a73ec16835db8df3b1b354591d76ac1b07ee7bea15478bb2419"
+end
+
+-- ============================================================================
+-- Kernel-Checked Lean 4.35.0 Model-Scope Obligations (`spec/V040CryptoFactoryProofs.lean`)
+-- (Model scope ONLY — never promotes blocked/open implementation rows above L2)
+-- ============================================================================
+
+requirement CryptoFactoryModelCeilingCapMonotonicity:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_ceiling_cap_monotonicity_witness witnesses L0 row capped at L2 under L3 supplementary evidence; mars_ceiling_cap_drop_base_within_cap and mars_ceiling_cap_drop_cap_le_l2 refute weakened hypotheses."
+  trace "../../../spec/V040CryptoFactoryProofs.lean#mars_ceiling_cap_monotonicity"
+  subject baseLevel : `Nat`
+  subject suppLevel : `Nat`
+  subject cap : `Nat`
+  WHERE base_within_cap : `baseLevel ≤ cap`
+  WHERE cap_le_l2 : `cap ≤ V040CryptoFactoryProofs.L2`
+  THE `V040CryptoFactoryProofs.admitSupplementary` SHALL PROVE `baseLevel ≤ V040CryptoFactoryProofs.admitSupplementary baseLevel suppLevel cap ∧ V040CryptoFactoryProofs.admitSupplementary baseLevel suppLevel cap ≤ cap ∧ V040CryptoFactoryProofs.admitSupplementary baseLevel suppLevel cap ≤ V040CryptoFactoryProofs.L2`
+  proof lean `V040CryptoFactoryProofs.mars_ceiling_cap_monotonicity`
+  witness `V040CryptoFactoryProofs.mars_ceiling_cap_monotonicity_witness`
+  drop base_within_cap `V040CryptoFactoryProofs.mars_ceiling_cap_drop_base_within_cap`
+  drop cap_le_l2 `V040CryptoFactoryProofs.mars_ceiling_cap_drop_cap_le_l2`
+  fidelity exact
+  note "Model-scope non-upgradable ceiling cap monotonicity: cap <= L2 is preserved under supplementary evidence admission; dropping cap_le_l2 breaks preservation. Does not promote implementation rows."
+end
+
+requirement CryptoFactoryModelPermanentBoundaryGuard:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_permanent_boundary_no_upgrade_witness witnesses an L2 permanent boundary facing an L3 upgrade proposal; mars_permanent_boundary_drop_old_cap and mars_permanent_boundary_drop_guard refute weakened hypotheses."
+  trace "../../../spec/V040CryptoFactoryProofs.lean#mars_permanent_boundary_no_upgrade"
+  subject oldCap : `Nat`
+  subject proposedCap : `Nat`
+  subject guardEnforced : `Bool`
+  WHERE old_cap_le_l2 : `oldCap ≤ V040CryptoFactoryProofs.L2`
+  WHERE guard_enforced : `guardEnforced = true`
+  THE `V040CryptoFactoryProofs.boundaryEffectiveCap` SHALL PROVE `V040CryptoFactoryProofs.boundaryEffectiveCap oldCap proposedCap guardEnforced = oldCap ∧ V040CryptoFactoryProofs.boundaryEffectiveCap oldCap proposedCap guardEnforced ≤ V040CryptoFactoryProofs.L2`
+  proof lean `V040CryptoFactoryProofs.mars_permanent_boundary_no_upgrade`
+  witness `V040CryptoFactoryProofs.mars_permanent_boundary_no_upgrade_witness`
+  drop old_cap_le_l2 `V040CryptoFactoryProofs.mars_permanent_boundary_drop_old_cap`
+  drop guard_enforced `V040CryptoFactoryProofs.mars_permanent_boundary_drop_guard`
+  fidelity exact
+  note "Model-scope CFP-022 permanent boundary immutability invariant; does not promote CryptoFactory022."
+end

@@ -1,0 +1,821 @@
+mars 1.0
+module SeluneV032Hardening version 0.3.2
+source drwatt "requirements.json"
+lean-import V032HardeningProofs from "../../../spec/V032HardeningProofs.lean" sha256 "fedd9f3e0fb7457cb13d9bbefc3dbe45d688a150fa06df18131e13cbe189f523"
+
+-- Draft scope. Implementation rows are blocked pending candidate evidence. Model obligations are open.
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+constants V032HardeningNumerals:
+  math 0
+end
+
+trust LeanCoreStdlib:
+  flag extern `Nat.beq`
+  flag extern `Nat.decEq`
+  note "Minimal Lean 4.35.0 core runtime tags referenced by kernel-checked model proofs in spec/V032HardeningProofs.lean (zero sorryAx, zero custom axioms)."
+end
+
+requirement DisassemblyIdentity:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-001"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-001-exact-disassembly-symbol-identity"
+  intent "When scanning a linked release binary, the CT scanner SHALL resolve every required Fe9 small-multiplication export to its own audited symbol and apply that symbol's declared instruction policy."
+  note "Audit 01 items 1 and 5. libs/silverfire_ct/objdump_audit.mbt:179,207,606. Acceptance requires the scoped positive scenario and rejected control. Resolve fe9__secp__mul__small by complete symbol name. Reject prefix shadowing of any required bounded or CT export."
+  covers "a4c1a241-8f13-47a3-b0e6-368984c81334" digest "sha256-ears-utf8-v1:d5423cba6f2eafedd187315c5453bf6619e451d6760ac7dca62652f0bb53cfff"
+end
+
+requirement SafeGcdDisassembly:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-002"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-002-safegcd30-compiled-coverage"
+  intent "When qualifying native SafeGCD30, Silverfire SHALL inspect the compiled update, normalization and inversion routines against per-symbol branch and division policies."
+  note "Audit 01 items 2–3. libs/crypto_field/safegcd30.mbt:295,408,536,629. Acceptance requires the scoped positive scenario and rejected control."
+  covers "44df46e6-ce48-4cc9-90c2-26afde5f4886" digest "sha256-ears-utf8-v1:25579ba706fb58ac1facdbf84389fa71a15f3ac48f159458ad0f35688c5459b5"
+end
+
+requirement SafeGcdModel:
+  status open
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  role gap
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  x-release.requirement "V032-H-003"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-003-safegcd30-mathematical-bounds"
+  intent "When claiming a SafeGCD30 mathematical result, the assurance ledger SHALL bind its limb bounds and convergence claims to separate kernel-checked propositions with explicit domain and schedule assumptions."
+  note "Audit 01 item 3. Current implementation replay and timing evidence remains L0. Distinguish any mathematical convergence bound from the executed round schedule. Acceptance requires the scoped positive scenario and rejected control. No SafeGCD30 L3 claim is offered for v0.3.2. This model row gates a future scoped theorem claim."
+  covers "f1585035-e4e7-48de-9fd2-d6d7734f8d50" digest "sha256-ears-utf8-v1:dddf0a669bfbc7ec01291ac24f1bedc884b6eff32ce5834b31b5cde7705e1fe1"
+  due unset
+end
+
+requirement CtReceiptCoverage:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-004"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-004-mandatory-symbol-families"
+  intent "When admitting an ECDSA or shipped-signer CT receipt, the gate SHALL enforce the selected profile's required symbol families on the measured binary."
+  note "Audit 01 item 5. libs/silverfire_ct/receipt.mbt:242,365. Acceptance requires the scoped positive scenario and rejected control."
+  covers "5298d807-ed2f-4bb5-bab6-99043ce377c6" digest "sha256-ears-utf8-v1:c669e8ee9d3eaaa5e16df793edac319484a9bb6ec863807f69d62dbdb09c8a0c"
+end
+
+requirement Rfc6979Retry:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-005"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-005-retry-schedule-wiring"
+  intent "When native or portable RFC 6979 signing starts an attempt, the signer SHALL enforce the shared retry bounds and fixed-window candidate selection for the declared curve."
+  note "Audit 01 item 5 and C03-R4. libs/crypto_field/secret_rfc6979.mbt:274; libs/crypto_ffi/csrc/mbcrypto.c:5249. Acceptance requires the scoped positive scenario and rejected control."
+  covers "1dfb1526-ba8d-4cd2-b1aa-01d34652060d" digest "sha256-ears-utf8-v1:315fc68a5447139a22a3d9989a030f16e498379208c09883dd30d79ebae50fa6"
+end
+
+requirement CtArtifactIo:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-006"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-006-receipt-artifact-io"
+  intent "When the CT runner creates a subprocess or receipt, it SHALL prevent unintended descriptor inheritance and publish the receipt by exclusive temporary creation and atomic replacement."
+  note "Audit 01 item 7. libs/silverfire_ct/native_runner/ct_timer.c:565,658. Acceptance requires the scoped positive scenario and rejected control."
+  covers "60477fce-9263-4223-9692-0a3f60bc4e4d" digest "sha256-ears-utf8-v1:9b1022d828da07f2a9031772b5bbbd091cd79b601e70ac689f3ecb95fda64eb2"
+end
+
+requirement FieldEvidenceInventory:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-007"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-007-field-evidence-and-utility-contracts"
+  intent "When publishing field assurance metadata, Silverfire SHALL derive proof and scan counts from the pinned receipts and identify the actual inversion, SHA-256 and wipe routes for each target."
+  note "Audit 01 items 6–7. openspec/changes/selune-ecdsa/obligations.mars:513,1030,1273,1478; libs/crypto_codec/moon.pkg:14,32. Acceptance requires the scoped positive scenario and rejected control."
+  covers "ba406370-50f8-4b3c-93b4-1525f965472e" digest "sha256-ears-utf8-v1:ecdafd97152d6ea5dcfc9f79d83bcb52269d8a615a35fdb8674bbbbddffdb923"
+end
+
+requirement CodecUtilities:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-008"
+  trace "specs/ct-disassembly-and-safegcd/spec.md#requirement-v032-h-008-codec-utility-contracts"
+  intent "When decoding a supported textual or SEC 1 input, the codec SHALL apply the entry point's documented case policy and reuse validated immutable curve parameters."
+  note "Audit 01 item 7. libs/crypto_codec/sec1_pubkey.mbt:105; libs/crypto_codec/utf8_strict.mbt:250; libs/crypto_core/u256.mbt:459. Acceptance requires the scoped positive scenario and rejected control."
+  covers "23fa5ba4-23c2-4199-85ae-22bd3e1a63b2" digest "sha256-ears-utf8-v1:408e01770a8d53e2fc79039b5770f24000f4c1096230bd0d7a855d9a5ac6f56c"
+end
+
+requirement CompoundInvalidPrecedence:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-009"
+  trace "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-009-compound-invalid-error-precedence"
+  intent "When a wire verification input violates multiple checks, Silverfire SHALL return the typed error and C ABI status of the first failing check in the digest-pinned precedence matrix."
+  note "C02-F01/F02 and C03-R8. libs/crypto_ecdsa/verify.mbt:853,912,952; libs/crypto_ecdsa/verify_native.mbt:55,97. Acceptance requires the scoped positive scenario and rejected control. Pin receipts/verification-precedence-v032.json. Preserve public precedence in v0.3.2."
+  covers "8f55155e-0867-4c03-98fe-5fdcd0b8216e" digest "sha256-ears-utf8-v1:ce1b62c5773564a8ad6b73dfcff0df11ad55d69c6070362648aa064ffcd9ec60"
+end
+
+requirement FastRejectDispatch:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-010"
+  trace "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-010-early-parser-and-native-terminal-statuses"
+  intent "When the digest-pinned precedence matrix decides a wire verification result before key use, Silverfire SHALL skip public-key decompression and portable re-verification."
+  note "C02-F01/F02 and C03-R8. libs/crypto_ecdsa/verify_native.mbt:55,97; libs/crypto_curve/fast_secp256k1_native.mbt:134; libs/crypto_curve/fast_p256_native.mbt:110. Acceptance requires the scoped positive scenario and rejected control. Keep the existing 0–3 internal native codes. Do not allocate SFJ_INFINITY = 4 in v0.3.2. A terminal status admits zero additional verification passes."
+  covers "025846e2-d1d4-4f6f-aa10-7a07971b0ee3" digest "sha256-ears-utf8-v1:a0e32abae64f76bbe105f48ee7bf7253e008550232a283e9dfd04ad7e9dc538e"
+end
+
+requirement DerKernelProfile:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "moon-prove"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-011"
+  trace "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-011-shared-der-framing-kernel"
+  intent "When parsing DER signatures, Silverfire SHALL use the shared proof-enabled framing kernel and apply each profile's scalar-range, encoding and low-S policy at its defined boundary."
+  note "C02-F03. libs/crypto_ecdsa/verify.mbt:762,813; libs/crypto_codec/ecdsa_sig.mbt:108. Acceptance requires the scoped positive scenario and rejected control."
+  covers "d35d9c9f-0f59-4514-bc14-421e31566fd6" digest "sha256-ears-utf8-v1:f1969d6728b1595408e71da157731c34810fe40da50422b2e85f73a43e0bcf0e"
+end
+
+requirement PublicCurveScope:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-012"
+  trace "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-012-public-curve-evidence-and-table-errors"
+  intent "When qualifying public curve optimizations, Silverfire SHALL check exceptional group cases, scalar decomposition bounds and precomputation construction against their declared independent reference and fail on a rejected table write."
+  note "C02-F04/F05. libs/crypto_curve/fast_secp256k1.mbt:724; libs/crypto_curve/fast_p256.mbt:637; libs/crypto_jasmin/csrc/sf_schnorr_batch_pub.c:1290. Acceptance requires the scoped positive scenario and rejected control."
+  covers "2c632cf1-2afc-479f-bd8f-c3cb946b6814" digest "sha256-ears-utf8-v1:c13c12827fd68e7b89f5d0cb997a6ccdae34bda91016cd594036386e9b6ce9d9"
+end
+
+requirement WycheproofBenchmark:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-013"
+  trace "specs/wycheproof-fast-reject/spec.md#requirement-v032-h-013-invalid-input-benchmark"
+  intent "When reporting a verification speed change, the release SHALL publish valid-only, invalid-only and full-corpus timings against a pinned baseline with unchanged per-vector results."
+  note "Audit 02 section 3. openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json. Acceptance requires the scoped positive scenario and rejected control."
+  covers "21fe2531-e216-47ec-8148-c8005e9a1872" digest "sha256-ears-utf8-v1:b45e3813a5cb3c67ecb169180a6a511f042003699e4056c27a73e8eac170ea88"
+end
+
+requirement SigningBinding:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-014"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-014-native-signing-input-and-attempt-binding"
+  intent "When a native FFI request reaches a signing boundary, the vault SHALL enforce live key and attempt binding, obtain signature inputs through the internally bound path and reject every request with verify_r_from_k = 0 or with the consistency check between r and the bound nonce skipped."
+  note "C04-R01, C03-R4. libs/crypto_ffi/pkg.generated.mbti:200; libs/crypto_ffi/csrc/mbcrypto.c:4371,4451,5537,5575. Acceptance requires the scoped positive scenario and rejected control. C04-R01 HIGH. Reject verify_r_from_k = 0 at all reachable production signing boundaries."
+  covers "58c88b79-68d4-4d7a-a261-5efb65a8f964" digest "sha256-ears-utf8-v1:9d6c8bf4f469eb3bb7ed704475eda3fe2a0faad145031c3f40a99f39ff61ed50"
+end
+
+requirement SchnorrCustody:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-015"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-015-guarded-schnorr-custody"
+  intent "While a supported BIP-340 custody signing request is active, the signer SHALL keep key and nonce material in qualified guarded storage, honor one-use reservation and verify the candidate against the stored public key before release."
+  note "C03-R3. libs/crypto_ecdsa/schnorr.mbt:603,771; libs/crypto_ecdsa/sign.mbt:3894. Existing raw signing and proposed custody APIs are distinct. Acceptance requires the scoped positive scenario and rejected control. GuardedSecretVault owns the qualified BIP-340 custody path. The standalone raw API is a separate non-custody capability."
+  covers "6598af08-7b6b-4c88-a61a-43c2e71d6f59" digest "sha256-ears-utf8-v1:75f486004374840e4a21de72407b6c98f5426b5e4c1b226ca99f27ba3ea2e808"
+end
+
+requirement SecretWipeQuarantine:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-016"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-016-wipe-verification-and-quarantine"
+  intent "When wipe readback or teardown fails, secret storage SHALL quarantine the affected allocation, invalidate its handle and propagate the failure to its owning boundary."
+  note "C03-R5 and C04-R02. libs/crypto_ecdsa/sign.mbt:2156; libs/crypto_ffi/csrc/mbcrypto.c:1724,2751,4625,5888. Acceptance requires the scoped positive scenario and rejected control."
+  covers "e1785c4a-e293-4b29-92c6-5a5a3fbd17c1" digest "sha256-ears-utf8-v1:6de2d96878a64735ba793a8423b208cf3f96a6f96216a4aea41a50df4f6694fa"
+end
+
+requirement GuardedResidency:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-017"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-017-guarded-fallback-and-import-residency"
+  intent "When production imports keys or executes a secret native fallback, Silverfire SHALL use qualified guarded secret workspaces and exclude test-only implementations from the production dispatch surface."
+  note "C03-R6/R7 and C04-R03. libs/crypto_ecdsa/sign.mbt:2175,4197,4243,4456,4501; libs/crypto_ffi/csrc/mbcrypto.c:3990,5190. Acceptance requires the scoped positive scenario and rejected control. WD-CAG-006 covers the accelerated sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl path as well as baseline and fallback. Require a candidate guard inventory and a seeded omission control."
+  covers "ba2918fe-ec74-40ca-953d-7fcb21d85d60" digest "sha256-ears-utf8-v1:81e038530ffaa6202ae828bde63916574d5eb34d470f8bf88bf3733272460f5c"
+end
+
+requirement KeyedHashWorkspace:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-018"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-018-keyed-hmac-workspace"
+  intent "When software computes a guarded keyed HMAC, the FFI SHALL keep key-dependent HMAC intermediates and the software SHA schedule within the inventoried workspace."
+  note "C04-R07. libs/crypto_ffi/csrc/mbcrypto.c:1506,1602,1657. Acceptance requires the scoped positive scenario and rejected control."
+  covers "8c218739-1548-4d25-b02c-baaae8e3a563" digest "sha256-ears-utf8-v1:4fd0e9abf2b4db677114364f8e5f59ea2dbb5f8da710864de5bcfae946e9a3fb"
+end
+
+requirement ArenaPrerequisites:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-019"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-019-arena-setup-and-host-geometry"
+  intent "When opening guarded secret storage, the runtime SHALL require verified lifecycle-hook registration and sufficient lock capacity for the host page size before admitting secret operations."
+  note "C04-R05. libs/crypto_ffi/csrc/mbcrypto.c:1159,1161,1203; libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c:144. Acceptance requires the scoped positive scenario and rejected control. Qualify 4K/16K/64K host page geometry independently. A profile without a qualifying host or sufficient lock budget stays unavailable."
+  covers "0d176ae8-ae71-4f18-8f19-3881616d0950" digest "sha256-ears-utf8-v1:c53184942890c8aa93fc61bc29c61064815d6acb71cb62fa6a386df5503392b0"
+end
+
+requirement FacadeAndQ4:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-020"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-020-curve-facade-and-stored-key-check"
+  intent "When a durable ECDSA client uses either supported curve, the public facade SHALL expose equivalent custody operations and withhold signatures on stored-key self-verification failure."
+  note "C03-R2, C03-R5 and facade asymmetry. libs/crypto_ecdsa/sign.mbt:3894; openspec/changes/selune-ecdsa/obligations.mars:178. A5 remains permanent. Acceptance requires the scoped positive scenario and rejected control."
+  covers "f0e072dd-346e-4a26-9667-08943f7b5595" digest "sha256-ears-utf8-v1:2b687947da82a6963cb4cd880db13b84a0af92cf13bb20174911bee5a3e5957b"
+end
+
+requirement VaultEvidenceBinding:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-021"
+  trace "specs/vault-ffi-and-schnorr-custody/spec.md#requirement-v032-h-021-vault-evidence-binding"
+  intent "When distributing vault capability metadata, Silverfire SHALL bind each evidence record to the current compiler, code, link target and declared guard scope."
+  note "C04-R06. libs/crypto_ffi/evidence-binding.json; libs/crypto_ffi/moon.pkg; libs/crypto_ffi/secret_arena.mbt:646. Acceptance requires the scoped positive scenario and rejected control."
+  covers "6c6dbed2-ea8f-4c15-9963-911ffa9903de" digest "sha256-ears-utf8-v1:5410222a5433e5fb977187d7db639616787c4b75878a317c74e9cb9fca6a883d"
+end
+
+requirement ArmDitScope:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-022"
+  trace "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-022-arm64-dit-ownership"
+  intent "When qualifying the ARM64 accelerated signing route, Silverfire SHALL enter one verified DIT scope at the outer signing frame, hold it for the full declared secret region and restore the caller's prior DIT state on every exit."
+  note "F-J03. libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c:144,172,222,253. A4 hardware timing remains permanent. Acceptance requires the scoped positive scenario and rejected control. The nested 4x isb observation motivates the single outer guard. Qualify instruction and timing effects separately."
+  covers "2f2bbe2e-7735-4ce0-a796-423e60b6d819" digest "sha256-ears-utf8-v1:05816903acee8d57ce24b9da3daa9c7c6f0cc75fcd70d6e394e1aa066d544474"
+end
+
+requirement JasminManifest:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-023"
+  trace "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-023-generated-manifest-and-build-flags"
+  intent "When regenerating the native manifest, the release SHALL pin all transitive build inputs, confirm the shipped link closure and run the declared ARM64 and x86-64 safety checks with complete scoped flags."
+  note "F-J01/F02/F04/F05/F06/F07. libs/crypto_jasmin/gen/JASMIN-MANIFEST.json:362,454; libs/crypto_jasmin/Makefile:200,293; openspec/changes/selune-jasmin-silverfire/specs/jasmin-silverfire/spec.md:37. Acceptance requires the scoped positive scenario and rejected control. Compound gate uses the lowest component ceiling, L0 for pinning and link inventory. Record separate bounded safety results under their own scoped receipts."
+  covers "3854b7c9-f51c-48eb-bfa5-3cde2fa60065" digest "sha256-ears-utf8-v1:d92b730f6efd9c4d870ff2f09326982bcee69ed6b6f69a48ad0b71fa66c45c84"
+end
+
+requirement JasminSf002Closure:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-024"
+  trace "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-024-jasminsf002-cross-host-reproducibility"
+  intent "When both qualification hosts rebuild from identical pinned inputs, the build SHALL produce byte-identical output for every declared Jasmin assembly target."
+  note "REC-P1-01. openspec/changes/selune-jasmin-silverfire/obligations.mars#JasminSf002; libs/crypto_jasmin/gen/JASMIN-MANIFEST.json:276,394. Acceptance requires the scoped positive scenario and rejected control. 29.09 µs baseline: openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json, SHA-256 c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442. The reproducibility row earns L0 byte-comparison evidence."
+  covers "73ef0854-9900-4108-9051-2e7542442326" digest "sha256-ears-utf8-v1:349b87c5c82a946b12fe43d0a65c65719c09e64205de4ac4c8afce329abdbc45"
+  x-closes.obligation "JasminSf002"
+  x-closes.ledger "openspec/changes/selune-jasmin-silverfire/obligations.mars"
+end
+
+requirement JasminSf018Closure:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "binsec_rel"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-025"
+  trace "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-025-jasminsf018-linked-relational-checks"
+  intent "When admitting a native release candidate under the scoped relational gate, the release SHALL require passing control-flow, address and erasure results bound to the shipped linked artifacts and reject unsupported, timeout and unknown outcomes."
+  note "REC-P1-02 and C04-R04. openspec/changes/selune-jasmin-silverfire/obligations.mars#JasminSf018. Static scans and empirical timing retain their independent scopes. Acceptance requires the scoped positive scenario and rejected control. JasminSf023/024 remain unchanged. Check both declared input classes, complete linked entry/exit scope and seeded controls. Unsupported, timeout and unknown never qualify."
+  covers "d4366110-7d76-408b-acbf-6ba8374dc4ba" digest "sha256-ears-utf8-v1:a520bf30e506a3b54519df23f3b05f3356624c7074bea05c91c66a9b31f09c72"
+  x-closes.obligation "JasminSf018"
+  x-closes.ledger "openspec/changes/selune-jasmin-silverfire/obligations.mars"
+end
+
+requirement DitLatencyReceipt:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-026"
+  trace "specs/arm64-dit-and-jasmin-closure/spec.md#requirement-v032-h-026-arm64-performance-attribution"
+  intent "When reporting a latency change from DIT scope consolidation, the benchmark SHALL isolate the scope change under matching build, dispatch and workload conditions."
+  note "F-J03 and C03-R1. examples/oracles/ecdsa/bench/run_bench.mjs; matched blinding belongs to v0.4.0. Acceptance requires the scoped positive scenario and rejected control. Hand off benchmark posture and reference dispatch to CFP-001 and CFP-002."
+  covers "d5e378f6-85c5-4a0f-8ceb-20289aed09c1" digest "sha256-ears-utf8-v1:95d643eba1ec11ae8471f12462831aa6cf1ba21465e2516bf20f10dcef1a49af"
+end
+
+requirement WalCompaction:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-027"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-027-authenticated-compaction-recovery"
+  intent "When reopening after journal compaction leaves a superseded WAL, custody SHALL validate its authenticated relation to the replacement, accept a valid history crossing the 31-record boundary and reject any other history."
+  note "C06-F1. libs/crypto_custody/journal.mbt:2676; libs/crypto_custody/file_sink_native.mbt:681,803. Acceptance requires the scoped positive scenario and rejected control. C06-F1 and the >31 WAL compaction boundary. Check 31, 32 and multi-compaction histories. Acceptance covers strict replay at 31, 32 and multi-compaction lengths."
+  covers "263695be-fcb7-4e43-8437-9aede0e537f6" digest "sha256-ears-utf8-v1:376f0c240b3ca6ece55626a0dc9bae25eff5ef96896d6f3507eb7698a7df01a7"
+end
+
+requirement WalUndo:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-028"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-028-bounded-custody-hot-path"
+  intent "While reserving or settling a native custody attempt, custody SHALL track rollback state with bounded per-attempt work and avoid unmanaged copies of authentication keys."
+  note "C06-F2. libs/crypto_custody/journal.mbt:2118,2469; libs/crypto_ecdsa/sign.mbt:3745,3797. Acceptance requires the scoped positive scenario and rejected control."
+  covers "f9be695a-51f5-48f1-a275-09e837c527a1" digest "sha256-ears-utf8-v1:32a656df4884d25d32af7aa0774aa862538aeb0c556198799f5137357a1b5a36"
+end
+
+requirement KeyProviderDurability:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-029"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-029-provider-wal-and-directory-identity"
+  intent "When the filesystem provider changes durable key state, it SHALL use the qualified WAL path and keep file operations bound to the locked directory identity."
+  note "C06-F3/F5. libs/crypto_custody/provider.mbt:481; libs/crypto_custody/custody_fs_stub.c:345,378,884. Acceptance requires the scoped positive scenario and rejected control."
+  covers "75d7eb20-38df-4d54-8cbf-b64e9a67ab86" digest "sha256-ears-utf8-v1:1241646c9ccb5138cc93cc18ff2ad0c9c615319f29d8ccf5b9f03d78a018ffda"
+end
+
+requirement DurabilityBench:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-030"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-030-storage-specific-custody-measurements"
+  intent "When reporting durable custody latency, the release SHALL record storage medium, filesystem and mount mode and compare only equivalent flush and anchor semantics."
+  note "C06-F4. examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt:182. Dual-slot anchors, io_uring and group commit are design follow-ups. Acceptance requires the scoped positive scenario and rejected control."
+  covers "ee010f13-1de3-45bc-b15b-49d629daffed" digest "sha256-ears-utf8-v1:544baed6e1a328f033f8a84d0cad16161b4e28e294f316b23fd9a00786d7b59e"
+end
+
+requirement JasminSf016Closure:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-031"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-031-jasminsf016-custody-crash-replay"
+  intent "When qualifying native durable signing, the release SHALL bind modeled one-use reservation, terminal flush and crash-fence checks to implementation fault-replay receipts for the exact candidate."
+  note "C06-F6. openspec/changes/selune-jasmin-silverfire/obligations.mars#JasminSf016; spec/CustodyWalAnchor.qnt. Acceptance requires the scoped positive scenario and rejected control."
+  covers "7eaf1504-3024-40cd-8022-a0e9d2175dd8" digest "sha256-ears-utf8-v1:5ad8cada878726eda5cef7024767c53cbf3df6c8cfde05cf9ad13580156602bd"
+  x-closes.obligation "JasminSf016"
+  x-closes.ledger "openspec/changes/selune-jasmin-silverfire/obligations.mars"
+end
+
+requirement Mt001Closure:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-032"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-032-mt-001-worker-lifetime-and-isolation"
+  intent "When a native worker pool starts, the runtime SHALL verify parent identity at bootstrap, use an owned endpoint for lifetime supervision and confirm worker exit on teardown."
+  note "M-01. libs/silverfire_mt/csrc/sfmt_pool.c:76,84; openspec/changes/selune-v030/verification/multicore/obligations.mars#Mt001PosixSpawnProcessIsolationImpl. Update original requirement and binding by approved change. Acceptance requires the scoped positive scenario and rejected control. PR_SET_PDEATHSIG is a source-contract discrepancy. Qualify the owned-endpoint EOF contract in the selune-v030 owning change. The selune-v030 owner reviews and lands a separate MT-001 delta. The Linux parent-death signal tracks a spawning thread and is no closure prerequisite."
+  covers "66a55140-83db-429c-93c4-8d84dfe51d28" digest "sha256-ears-utf8-v1:a446130a2ae9770bce3dfbf1c95166ff26fdb44c9c2fd6f118ece831c7f7332e"
+  x-closes.obligation "Mt001PosixSpawnProcessIsolationImpl"
+  x-closes.ledger "openspec/changes/selune-v030/verification/multicore/obligations.mars"
+end
+
+requirement MtPoolAssurance:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "cbmc"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-033"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-033-multicore-bounded-and-release-link-checks"
+  intent "When qualifying the native verification pool, the release SHALL check bounded pool and Schnorr batch properties, exclude test-only command execution from the release TCB and attest the declared public table scope."
+  note "M-02 through M-05. libs/silverfire_mt/csrc/sfmt_pool.c:426; libs/silverfire_mt/ops.mbt:35; libs/crypto_jasmin/csrc/sf_schnorr_batch_pub.c. Pool lifecycle runtime checks remain empirical. Acceptance requires the scoped positive scenario and rejected control."
+  covers "1474bd3a-12dd-4ee2-ae1d-df59cff51785" digest "sha256-ears-utf8-v1:b868bd52bff3b3c697dbf49ca3087511cfdb7b876ade8beb56618ad537e242c0"
+end
+
+requirement MtPerfBoundaries:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-034"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-034-multicore-scheduling-qualification"
+  intent "When changing multicore scheduling or IPC depth, the release SHALL preserve exact operation results and worker isolation while measuring scheduling changes under matched workload shapes."
+  note "M-06 and depth-one IPC follow-up. libs/silverfire_mt/mt_native.mbt:1559; openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json. Acceptance requires the scoped positive scenario and rejected control."
+  covers "24f2e839-98b2-4be5-baf2-5b0944f93e32" digest "sha256-ears-utf8-v1:08cf4b94143b28556da33233020c55794de9c2095edabfeaa6c4527baccc169c"
+end
+
+requirement BrowserWorkerIntegrity:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-035"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-035-pinned-browser-worker-closure"
+  intent "When a signing or P-256 enrollment worker starts under the hardened profile, the controller SHALL require its complete content-addressed dependency closure and refuse an unpinned worker URL."
+  note "W-02 through W-04. bindings/wasm-signer/src/worker_controller.mjs:31,153,329,353; bindings/wasm-signer/src/signing_worker.mjs:26; bindings/wasm-signer/server/signer_server.mjs:24. Acceptance requires the scoped positive scenario and rejected control. Include p256_enrollment_worker.mjs and its imports in the digest-pinned worker closure."
+  covers "42798a6d-2826-429d-99ef-d06b2a9b6b8e" digest "sha256-ears-utf8-v1:9cdc6f2ca542a4bb20ec04438717bcc819605c7611743185b9e45f135a8ccce3"
+end
+
+requirement BrowserSecretBoundary:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-036"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-036-browser-envelope-and-wipe-scope"
+  intent "When unwrapping a persistent secp256k1 key, the hardened signer SHALL confine plaintext key material to the qualified Wasm memory boundary and finish authenticated unwrap before any signing use."
+  note "W-01 and status/warm-up follow-ups. bindings/wasm-signer/src/signing_core.mjs:296; bindings/wasm-signer/src/types.mjs:209; bindings/wasm-signer/src/ecdsa_worker_verifier.mjs:31. Host behavior remains outside the module scope. Acceptance requires the scoped positive scenario and rejected control. WasmSign030/047/048/049 remain permanent. This row has no closure or narrowing effect on those host boundaries."
+  covers "c68bef14-7bd6-4c54-b802-e62eea44f19f" digest "sha256-ears-utf8-v1:d4d9939bb8f932ebaea581fea8f3540405a42894497da19f8edcac7ca0a0094a"
+end
+
+requirement WasmSign051Closure:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "ct-receipt"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-037"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-037-wasmsign051-scoped-timing-validation"
+  intent "When admitting a browser timing record, the release SHALL bind the measurement to the exact Wasm and worker digests, browser profile, workload, sampling policy and detected control."
+  note "openspec/changes/selune-wasm-signing/obligations.mars#WasmSign051ScopedBrowserTiming; bindings/wasm-signer/test/scoped_timing.mjs. Timing is empirical. Acceptance requires the scoped positive scenario and rejected control."
+  covers "67f7990d-061d-439d-9e61-71b026254434" digest "sha256-ears-utf8-v1:f129164e06b7e8efc0f11090fd9dcbcc42674ff2f69726b89e60bc57859faaed"
+  x-closes.obligation "WasmSign051ScopedBrowserTiming"
+  x-closes.ledger "openspec/changes/selune-wasm-signing/obligations.mars"
+end
+
+requirement BrowserQualification:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-038"
+  trace "specs/custody-multicore-browser-polish/spec.md#requirement-v032-h-038-reachability-and-physical-authentication-scope"
+  intent "When qualifying a hardened browser profile, the release SHALL verify scoped Wasm instruction reachability, demonstrate the selected deployment can exercise required physical authentication controls and synchronize receipt-derived metadata."
+  note "Audit 08 sections 4.2–4.3. bindings/wasm-signer/scripts/sync_wasm.mjs:7; openspec/changes/selune-wasm-signing/design.md:93. Physical and browser observations remain L0. Acceptance requires the scoped positive scenario and rejected control. WasmSign030/047/048/049 remain permanent. This row has no closure or narrowing effect on those host boundaries. Compound browser qualification is L0 at its lowest component. Record Wasm reachability separately and retain physical authentication and metadata-sync results as L0."
+  covers "54c181f5-4eb2-4478-938c-d7c49e77a983" digest "sha256-ears-utf8-v1:a8fc6df23dbc6e0310894a15da79043db2c34d4dab3c5de3023deec531e94223"
+end
+
+requirement MirrorAutoRegistration:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-039"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-039-proof-mirror-auto-registration"
+  intent "When checking a proof-enabled module, Warden SHALL fail on a missing scope declaration or on a production mirror whose normalized body digest differs."
+  note "REC-P0-01 and M-05. libs/warden/checks.mbt:4695; libs/cardano_ledger/kernels/moon.pkg. Acceptance requires the scoped positive scenario and rejected control. WD-DRIFT-001 fails for missing scope or a changed normalized body."
+  covers "cee2b644-7d41-4f44-9eb6-c522fb470471" digest "sha256-ears-utf8-v1:73df3a26f61e196de9b4ebdff27eaddde419a93f8032c28b64e2afcc475654de"
+end
+
+requirement PrimitiveNegativeGates:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-040"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-040-manifest-driven-negative-invariants"
+  intent "When qualifying a cryptographic package, Warden SHALL enforce its versioned manifest for secret API exposure, error propagation, workspace residency, retry behavior and bounds-safe public types."
+  note "REC-P0-02, Audit 01 item 5 and C03-R4. libs/warden/checks.mbt:4496,5235,5884,6272. Acceptance requires the scoped positive scenario and rejected control. Schema path is a planned artifact. Require one seeded violating fixture per invariant."
+  covers "63e964c8-902b-4ca7-a451-abc25c56cc16" digest "sha256-ears-utf8-v1:f6fea848fbd281975600da325f842db07637bc968f01b2a4dd56f3dd2bda6684"
+end
+
+requirement QuintControls:
+  status open
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  role gap
+  x-evidence.lane "quint"
+  x-evidence.ceiling "L1"
+  x-release.requirement "V032-H-041"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-041-bounded-protocol-controls"
+  intent "When a change affects stateful FFI, durable custody or worker ownership, the formal gate SHALL run its pinned safe model and demonstrate a deterministic control counterexample within five transitions with reachable action witnesses."
+  note "REC-P0-03. spec/CustodyWalAnchor.qnt; spec/VaultSplitFfiProtocol.qnt; models/quint/silverfire_multicore.qnt. Sampling limits remain explicit. Acceptance requires the scoped positive scenario and rejected control. H-041 blocks the cut. Use 2,000 traces of at most 20 transitions with a pinned seed and five-transition deterministic controls."
+  covers "adf00113-baeb-41f3-8769-3bebbf8d99aa" digest "sha256-ears-utf8-v1:1adebda1ec1b95d6de270caad64f003c314e6dd1c07aace4e37fdef079c4df55"
+  due unset
+end
+
+requirement UnifiedCtGate:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-evidence.ceiling "L2"
+  x-release.requirement "V032-H-042"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-042-unified-compiled-ct-checks"
+  intent "When qualifying a native secret path, the release SHALL apply a manifest-selected policy to GCC assembly, Clang assembly, LLVM IR and the exact linked disassembly with distinct stage results."
+  note "REC-P0-04. libs/crypto_ffi/csrc/check_ct_asm.sh; libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh; libs/silverfire_ct/objdump_audit.mbt. Acceptance requires the scoped positive scenario and rejected control. selune ct-gate runs all four declared lanes. A missing tool or result fails the gate."
+  covers "12c40168-e17b-42e4-868b-d3b9e597691e" digest "sha256-ears-utf8-v1:255541b3513efb9a94a62fa539d2de358b3c274f5c6da1a8612ea5f185651cc9"
+end
+
+requirement ReceiptProvenance:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-043"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-043-pre-cut-benchmark-provenance"
+  intent "When cutting a release candidate, the benchmark gate SHALL require clean execution-tree identity, pinned executable inputs and library digests, compiler and linker flags, and explicit dispatch and blinding posture."
+  note "REC-P0-05. examples/oracles/ecdsa/bench/c_bench.c; examples/oracles/ecdsa/bench/run_bench.mjs. v0.4.0 owns matched blinding experiments. Acceptance requires the scoped positive scenario and rejected control. WD-BENCH-001 enforces receipt provenance together with H-044 fanout checks. CFP-001 and CFP-002 extend provenance in v0.4.0. Declare mandatory probes before execution."
+  covers "b46e5785-7ae0-4dd5-81e3-08d5fa6766e3" digest "sha256-ears-utf8-v1:e37cf8399a8366124c71af09291c2c0036dd4aa7d57a539df5b7b657c2a1d2e5"
+end
+
+requirement ReceiptConsumerParity:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-044"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-044-receipt-derived-values-and-digests"
+  intent "When publishing release evidence, the release gate SHALL compare tagged metrics and receipt digests in every declared consumer with the canonical artifact-derived lock."
+  note "REC-P0-05. libs/warden/checks.mbt:3424; libs/silverfire_cat/errors_evidence.mbt; libs/silverfire_cat/presets.mbt. Acceptance requires the scoped positive scenario and rejected control."
+  covers "74bb0aa3-edb5-4c25-b957-d696076d117b" digest "sha256-ears-utf8-v1:c7b59409af88beb205b6f8d8d511f818925c2421b415c56351fc93523713c4a7"
+end
+
+requirement KnowledgeAndDocs:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-045"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-045-release-graph-and-documentation-integrity"
+  intent "When assembling a release, Warden SHALL check tracked document links, graph and ontology coverage, source freshness and the Diátaxis rules for published manuals."
+  note "REC-P0-06. docs/architecture/selune-ontology.json; docs/diataxis-framework/DIATAXIS-RUBRIC.md; docs/silverfire-manual/README.md. Acceptance requires the scoped positive scenario and rejected control."
+  covers "e88ffa73-7f47-4c0f-9d05-0630565126fe" digest "sha256-ears-utf8-v1:d24e7b6241b564a5870a210229e256a3a34e029608ad67bf0e07d52396751cbd"
+end
+
+requirement PermanentBoundaryPolicy:
+  status blocked "Candidate implementation and scoped acceptance evidence are pending."
+  scope implementation
+  priority MUST
+  owner "Silverfire release"
+  due unset
+  role gap
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  x-release.requirement "V032-H-046"
+  trace "specs/formalism-pipeline-automation/spec.md#requirement-v032-h-046-evidence-ceiling-and-permanent-scope"
+  intent "When a release evidence ledger changes, the release gate SHALL reject changes to the status, scope or owner of a permanent NonUpgradableEvidence row and reject native implementation claims above L2."
+  note "A1–A5, JasminSf023/024 and WasmSign030/047/048/049. Keep separate aspirational L3 mathematical rows independent. Acceptance requires the scoped positive scenario and rejected control. Pin the baseline inventory digest in the release manifest. Missing inventory fails admission."
+  covers "82b8e327-4b54-40e9-98dc-7f81a68fbe65" digest "sha256-ears-utf8-v1:8e7c433870b278efbb2b63fae6e28578b51f1b9edc05a2d6f270c4515aa53663"
+end
+
+-- ============================================================================
+-- Kernel-Checked Lean 4.35.0 Model-Scope Obligations (`spec/V032HardeningProofs.lean`)
+-- (Model scope ONLY — never promotes blocked/open implementation rows)
+-- ============================================================================
+
+requirement V032ModelBoundNonceConsistency:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_c04_r01_forged_r_rejected_witness witnesses verify_r_from_k=1 with r_supplied!=r_bound; mars_c04_r01_drop_verify_enforced refutes rejection when verify_r_from_k=0; mars_c04_r01_drop_forged_r witnesses honest acceptance."
+  trace "../../../spec/V032HardeningProofs.lean#mars_c04_r01_forged_r_rejected"
+  subject verify_r_from_k : `Nat`
+  subject r_bound : `Nat`
+  subject r_supplied : `Nat`
+  WHERE verify_enforced : `verify_r_from_k ≠ 0`
+  WHERE forged_r : `r_supplied ≠ r_bound`
+  THE `V032HardeningProofs.signBoundaryAccepts` SHALL PROVE `¬ V032HardeningProofs.signBoundaryAccepts verify_r_from_k r_bound r_supplied`
+  proof lean `V032HardeningProofs.mars_c04_r01_forged_r_rejected`
+  witness `V032HardeningProofs.mars_c04_r01_forged_r_rejected_witness`
+  drop verify_enforced `V032HardeningProofs.mars_c04_r01_drop_verify_enforced`
+  drop forged_r `V032HardeningProofs.mars_c04_r01_drop_forged_r`
+  fidelity exact
+  note "Model-scope C04-R01 bound-nonce consistency invariant: enforcing verify_r_from_k rejects forged r; dropping verify_r_from_k permits forgery. Does not promote SigningBinding."
+end
+
+requirement V032ModelObjdumpExactNonShadowing:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_objdump_exact_non_shadowing_witness witnesses fe9__secp__mul__small vs fe9__secp__mul__small__bounded; mars_objdump_drop_exact_mode reproduces prefix shadowing under useExact=false; mars_objdump_drop_distinct_symbols witnesses identical-symbol match."
+  trace "../../../spec/V032HardeningProofs.lean#mars_objdump_exact_non_shadowing"
+  subject useExact : `Bool`
+  subject allowSym : `V032HardeningProofs.SymbolName`
+  subject strictSym : `V032HardeningProofs.SymbolName`
+  WHERE exact_mode : `useExact = true`
+  WHERE distinct_symbols : `allowSym ≠ strictSym`
+  THE `V032HardeningProofs.symbolShadowed` SHALL PROVE `¬ V032HardeningProofs.symbolShadowed useExact allowSym strictSym`
+  proof lean `V032HardeningProofs.mars_objdump_exact_non_shadowing`
+  witness `V032HardeningProofs.mars_objdump_exact_non_shadowing_witness`
+  drop exact_mode `V032HardeningProofs.mars_objdump_drop_exact_mode`
+  drop distinct_symbols `V032HardeningProofs.mars_objdump_drop_distinct_symbols`
+  fidelity exact
+  note "Model-scope V032-H-001 exact symbol-identity non-shadowing invariant matching libs/silverfire_ct/objdump_audit.mbt; does not promote DisassemblyIdentity."
+end

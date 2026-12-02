@@ -1,7 +1,7 @@
 {
-  "ontology_version": 7,
-  "source_id": "selune://v0.3.1/platform-ontology",
-  "source_rev": "v031-unified-ontology-v7-5b90d0172312",
+  "ontology_version": 8,
+  "source_id": "selune://v0.3.2-foundation/platform-ontology",
+  "source_rev": "v032-foundation-ontology-v8-b9f1905da7d2",
   "classes": [
     {
       "class_id": "ReleaseProgram",
@@ -204,28 +204,31 @@
     {
       "id": "prog:selune-v031",
       "class_id": "ReleaseProgram",
-      "label": "Selûne v0.3.1 (Silverfire Crucible): Verified Cryptographic Platform, Jasmin & ARMv8-A Hybrid Kernels, Guarded Custody, Safe Multicore, Browser WASM Signer & Cardano Conway Ledger",
+      "label": "Selûne v0.3.1 (Silverfire Crucible) & v0.3.2/v0.4.0 Foundation: Verified Cryptographic Platform, Jasmin & ARMv8-A Hybrid Kernels, Guarded Custody, Safe Multicore, Browser WASM Signer, Silverfire Diataxis Manual & Cardano Conway/v0.4.0 Ledger",
       "props": {
-        "version": "0.3.1",
+        "version": "0.3.2-foundation",
         "codename": "Silverfire Crucible",
-        "supersedes": "selune://v0.3.0/unified-plan (ontology_version=5)",
-        "git_head": "5b90d0172312",
+        "supersedes": "selune://v0.3.1/platform-ontology (ontology_version=7)",
+        "git_head": "b9f1905da7d2",
         "file_path": "README.md",
         "libraries_count": 48,
         "native_tests_verified": "1,174/1,174",
-        "mars_ledgers_count": 7,
-        "mars_pins_verified": "606/606 (HEAD 5b90d0172312)",
+        "mars_ledgers_count": 10,
+        "mars_pins_verified": "609/609 (10 active MARS ledgers)",
         "warden_mirrors_verified": "4/4",
         "cag_hard_gates": "36/36",
         "dudect_ct_receipts": "4/4 dual-host Admitted (bf99c7a7, idle + 16-worker saturated on ARMv9 & x86-64)",
         "cbmc_properties_proved": 14289,
         "tribble_executions": 2797493,
-        "lean_theorems_audited": "215+38",
+        "lean_theorems_audited": "215+38+25 (278 total, 0 sorry)",
         "moon_prove_crypto_goals": 48,
         "diataxis_pages_indexed": 18,
-        "graphify_nodes": 14010,
-        "graphify_edges": 21738,
-        "graphify_communities": 679
+        "graphify_nodes": 14117,
+        "graphify_edges": 21947,
+        "graphify_communities": 730,
+        "release_tag": "v0.3.1 (14a7922; execution c4ebcfd)",
+        "cbmc_breakdown": "11,753 ARM64 crypto_jasmin (2,540 k1_field + 2,836 p256_field + 5,602 k1_point + 775 p256_point) + 2,536 C11 TCB tools/cbmc (1,811 mbcrypto.c + 725 sfmt_pool)",
+        "silverfire_manual_files": 21
       }
     },
     {
@@ -1172,18 +1175,20 @@
         "file_path": "libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c",
         "arch": "aarch64",
         "flags": "-mgeneral-regs-only -O2 -fno-lto",
-        "evidence_cap": "L2"
+        "evidence_cap": "L2",
+        "cbmc_properties": 2540
       }
     },
     {
       "id": "jk:arm64_p256_field_ct",
       "class_id": "JasminKernel",
-      "label": "ARMv8-A Hybrid C11 CT Kernel: P-256 Montgomery Field & SafeGCD62 (CBMC 1,936/1,936)",
+      "label": "ARMv8-A Hybrid C11 CT Kernel: P-256 Montgomery Field & SafeGCD62 (CBMC 2,836/2,836)",
       "props": {
         "file_path": "libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c",
         "arch": "aarch64",
         "flags": "-mgeneral-regs-only -O2 -fno-lto",
-        "evidence_cap": "L2"
+        "evidence_cap": "L2",
+        "cbmc_properties": 2836
       }
     },
     {
@@ -1194,18 +1199,20 @@
         "file_path": "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c",
         "arch": "aarch64",
         "flags": "-mgeneral-regs-only -O2 -fno-lto",
-        "evidence_cap": "L2"
+        "evidence_cap": "L2",
+        "cbmc_properties": 5602
       }
     },
     {
       "id": "jk:arm64_p256_point_ct",
       "class_id": "JasminKernel",
-      "label": "ARMv8-A Hybrid C11 CT Kernel: P-256 L1 w=6 Booth Comb Sign (CBMC 1,105/1,105)",
+      "label": "ARMv8-A Hybrid C11 CT Kernel: P-256 L1 w=6 Booth Comb Sign (CBMC 775/775)",
       "props": {
         "file_path": "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c",
         "arch": "aarch64",
         "flags": "-mgeneral-regs-only -O2 -fno-lto",
-        "evidence_cap": "L2"
+        "evidence_cap": "L2",
+        "cbmc_properties": 775
       }
     },
     {
@@ -1259,7 +1266,7 @@
     {
       "id": "sub:jasmin-x86-64-adx",
       "class_id": "Subsystem",
-      "label": "Silverfire Jasmin v2026.09.0 x86-64 ADX/BMI2 L2 Kernels (secp256k1 16.18 us verify / 11.61 us CT sign; P-256 29.12 / 14.07 us)",
+      "label": "Silverfire Jasmin v2026.09.0 x86-64 ADX/BMI2 L2 Kernels (secp256k1 16.13 us verify / 12.99 us guarded CT sign; P-256 29.09 us verify / 15.73 us guarded CT sign)",
       "props": {
         "file_path": "libs/crypto_jasmin/Makefile"
       }
@@ -1267,7 +1274,7 @@
     {
       "id": "sub:jasmin-arm64-hybrid",
       "class_id": "Subsystem",
-      "label": "Silverfire ARMv8-A Hybrid C11 + Readback-Verified PSTATE.DIT + Stock Jasmin Leaves (verify_arm64_ct_asm.sh)",
+      "label": "Silverfire ARMv8-A Hybrid C11 + Readback-Verified PSTATE.DIT + Stock Jasmin Leaves (secp256k1 18.09 us verify / 19.24 us guarded CT sign; P-256 33.84 us verify / 21.54 us guarded CT sign; CBMC 11,753/11,753)",
       "props": {
         "file_path": "libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh"
       }
@@ -1307,7 +1314,7 @@
     {
       "id": "sub:silverfire-multicore-web-ffi",
       "class_id": "Subsystem",
-      "label": "Zero-SAB wasm-gc Multicore Pool (119.4k/s) & 5-Language ABI-Checked FFI (libsilverfire.so.1: C, C++20, Rust, TS, Haskell)",
+      "label": "Zero-SAB wasm-gc Multicore Pool (99.4k/s secp256k1) & 5-Language ABI-Checked FFI (libsilverfire.so.1: C, C++20, Rust, TS, Haskell)",
       "props": {
         "file_path": "ffi/c/include/silverfire.h"
       }
@@ -1323,7 +1330,7 @@
     {
       "id": "sub:cardano-conway-ledger",
       "class_id": "Subsystem",
-      "label": "Cardano Conway-Era Formal Ledger STS (UTXO/CERTS/GOV/RATIFY/ENACT/EPOCH, Zero-Drift kernels/, 8,997 tx/s 4k-tx Block)",
+      "label": "Cardano Conway-Era Formal Ledger STS (UTXO/CERTS/GOV/RATIFY/ENACT/EPOCH, Zero-Drift kernels/, 8,828 tx/s x86-64 / 3,715 tx/s ARM64 4k-tx Block)",
       "props": {
         "file_path": "libs/cardano_ledger/moon.mod"
       }
@@ -1339,7 +1346,7 @@
     {
       "id": "sub:formal-verification-bridge",
       "class_id": "Subsystem",
-      "label": "Formal Verification Bridge, MARS 1.0 Native Compiler (7 Ledgers, 606/606 Pins) & Multi-Layer Proof Stack",
+      "label": "Formal Verification Bridge, MARS 1.0 Native Compiler (10 Active Ledgers, 609/609 Pins) & Multi-Layer Proof Stack",
       "props": {
         "file_path": "libs/formal_bridge/moon.mod"
       }
@@ -1651,9 +1658,12 @@
     {
       "id": "tool:cbmc-bitwuzla",
       "class_id": "VerificationTool",
-      "label": "CBMC 6.11.0 + Bitwuzla 0.11.0 Unmodified C11 Bounded Model Checker (14,289/14,289 Properties Proved + Negative Control Refuted)",
+      "label": "CBMC 6.11.0 + Bitwuzla 0.11.0 Unmodified C11 Bounded Model Checker (14,289/14,289 Properties: 11,753 ARM64 crypto_jasmin + 2,536 C11 TCB tools/cbmc + Negative Control Refuted)",
       "props": {
-        "file_path": "tools/cbmc/run_cbmc.sh"
+        "file_path": "tools/cbmc/run_cbmc.sh",
+        "cbmc_total_properties": 14289,
+        "cbmc_arm64_jasmin_properties": 11753,
+        "cbmc_c11_tcb_properties": 2536
       }
     },
     {
@@ -1691,7 +1701,7 @@
     {
       "id": "tool:mars-1-0",
       "class_id": "VerificationTool",
-      "label": "Pure-MoonBit MARS 1.0 Obligation Compiler (./bin/selune mars check --fresh, 0 Diagnostics Across 7 Ledgers)",
+      "label": "Pure-MoonBit MARS 1.0 Obligation Compiler (./bin/selune mars check --fresh, 0 Diagnostics Across 10 Active Ledgers)",
       "props": {
         "file_path": "libs/mars/moon.mod"
       }
@@ -1699,7 +1709,7 @@
     {
       "id": "tool:selune-warden",
       "class_id": "VerificationTool",
-      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate: 0C/0H, 606/606 MARS Pins, 36/36 CAG, 4/4 Mirrors, WD-API/ERR/ARENA-001)",
+      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate: 0C/0H, 609/609 MARS Pins, 36/36 CAG, 4/4 Mirrors, WD-API/ERR/ARENA-001)",
       "props": {
         "file_path": "libs/warden/moon.mod"
       }
@@ -1802,7 +1812,7 @@
     {
       "id": "rcpt:bench-arm64",
       "class_id": "AssuranceReceipt",
-      "label": "9-Engine Benchmark Receipt: muninn ARMv9 (k1 verify 18.08 us, k1 CT sign 14.98 us, P-256 verify 33.89 us, checksum 1305428567)",
+      "label": "9-Engine Benchmark Receipt: muninn ARMv9 Final RC (k1 verify 18.09 us / guarded sign 19.24 us, P-256 verify 33.84 us / guarded sign 21.54 us, durable custody 103.81 / 121.30 us, checksum 1305428567)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
       }
@@ -1810,7 +1820,7 @@
     {
       "id": "rcpt:bench-x86",
       "class_id": "AssuranceReceipt",
-      "label": "9-Engine Benchmark Receipt: huginn x86-64 (k1 verify 16.18 us, k1 CT sign 11.61 us, P-256 verify 29.12 us, P-256 CT sign 14.07 us)",
+      "label": "9-Engine Benchmark Receipt: huginn x86-64 Final RC (k1 verify 16.13 us / guarded sign 12.99 us, P-256 verify 29.09 us / guarded sign 15.73 us, durable custody 71.99 / 89.40 us)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
       }
@@ -1818,7 +1828,7 @@
     {
       "id": "rcpt:mt-arm64",
       "class_id": "AssuranceReceipt",
-      "label": "Multicore Scaling Receipt: muninn 16W ARMv9 (k1 517k/s, P-256 270k/s, BIP-340 exact 7U 470k/s, prob 8U 1.30M/s)",
+      "label": "Multicore Scaling Receipt: muninn 16W ARMv9 Final RC (k1 518,153/s, P-256 268,942/s, BIP-340 exact 7U 485,020/s, prob 8U 1,239,709/s, Conway 3,715 tx/s)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json"
       }
@@ -1826,7 +1836,7 @@
     {
       "id": "rcpt:mt-x86",
       "class_id": "AssuranceReceipt",
-      "label": "Multicore Scaling Receipt: huginn 24W x86-64 (k1 537k/s, P-256 289k/s, BIP-340 exact 7U 546k/s, prob 8U 1.58M/s)",
+      "label": "Multicore Scaling Receipt: huginn 24W x86-64 Final RC (k1 516,649/s, P-256 286,854/s, BIP-340 exact 7U 553,812/s, prob 8U 1,671,495/s, Conway 8,828 tx/s)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"
       }
@@ -1834,7 +1844,7 @@
     {
       "id": "rcpt:mt-web",
       "class_id": "AssuranceReceipt",
-      "label": "Zero-SAB Web Multicore Receipt (wasm-gc 119,359 sigs/s, W-invariant canonical parity)",
+      "label": "Zero-SAB Web Multicore Receipt (wasm-gc 99,372 sigs/s secp256k1 / 48,032 sigs/s P-256, W-invariant canonical parity)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
       }
@@ -1906,7 +1916,7 @@
     {
       "id": "gate:selune-warden",
       "class_id": "GovernanceGate",
-      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors, WD-MARS-003, 606/606 MARS Pins)",
+      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors, WD-MARS-003, 609/609 MARS Pins)",
       "props": {
         "file_path": "libs/warden/checks.mbt"
       }
@@ -1922,16 +1932,17 @@
     {
       "id": "kg:graphify-codebase",
       "class_id": "KnowledgeArtifact",
-      "label": "Selune v0.3.1 Full Codebase Knowledge Graph (graphify-out/graph.json: 14010 nodes, 21738 edges, 679 communities, 0 dangling)",
+      "label": "Selune v0.3.2-Foundation Full Codebase Knowledge Graph (graphify-out/graph.json: 14,117 nodes, 21,947 edges, 730 communities, 0 dangling)",
       "props": {
         "file_path": "graphify-out/graph.json",
         "report_path": "graphify-out/GRAPH_REPORT.md",
         "html_path": "graphify-out/graph.html",
-        "nodes_count": 14010,
-        "edges_count": 21738,
-        "communities_count": 679,
+        "nodes_count": 14117,
+        "edges_count": 21947,
+        "communities_count": 730,
         "dangling_edges": 0,
-        "git_head": "5b90d0172312"
+        "git_head": "b9f1905da7d2",
+        "total_mib": 11.5
       }
     },
     {
@@ -2087,6 +2098,168 @@
       "label": "Diataxis Editorial Rubric (Compass Decision Matrix, Quadrant & Anti-Collapse Rules, Quality Gates)",
       "props": {
         "file_path": "docs/diataxis-framework/DIATAXIS-RUBRIC.md"
+      }
+    },
+    {
+      "id": "kg:silverfire-manual",
+      "class_id": "KnowledgeArtifact",
+      "label": "Silverfire ECDSA Audit & 15-Cell Diataxis Developer Manual + 3 Orthogonal Pipelines (21 Files, 8 Component Audits, 20-Tool Accounting, 3 Pipeline SVGs, 4-Quadrant Diataxis Manual & v0.3.2+ Roadmap)",
+      "props": {
+        "file_path": "docs/silverfire-manual/README.md",
+        "files_count": 21,
+        "audit_chapters": 8,
+        "tool_accounting_path": "docs/silverfire-manual/tools/09-silverfire-assurance-tools-accounting.md",
+        "orthogonal_pipelines": 3,
+        "diataxis_quadrants": 4,
+        "release_baseline": "v0.3.1 (c4ebcfd / 14a7922)"
+      }
+    },
+    {
+      "id": "doc:silverfire-manual-readme",
+      "class_id": "ArchitectureDoc",
+      "label": "Silverfire ECDSA Audit & 15-Cell Diataxis Developer Manual Master Index",
+      "props": {
+        "file_path": "docs/silverfire-manual/README.md",
+        "tutorials_path": "docs/silverfire-manual/manual/tutorials.md",
+        "how_to_path": "docs/silverfire-manual/manual/how-to-guides.md",
+        "reference_path": "docs/silverfire-manual/manual/reference.md",
+        "explanation_path": "docs/silverfire-manual/manual/explanation.md"
+      }
+    },
+    {
+      "id": "doc:silverfire-pipelines",
+      "class_id": "ArchitectureDoc",
+      "label": "Silverfire Three Orthogonal Pipelines (10-Assurance, 11-Environments, 12-Performance + Companion SVGs)",
+      "props": {
+        "file_path": "docs/silverfire-manual/pipelines/10-assurance-pipeline.md",
+        "environments_path": "docs/silverfire-manual/pipelines/11-environments-pipeline.md",
+        "performance_path": "docs/silverfire-manual/pipelines/12-performance-pipeline.md",
+        "assurance_svg": "docs/silverfire-manual/pipelines/diagrams/assurance-pipeline.svg",
+        "environments_svg": "docs/silverfire-manual/pipelines/diagrams/environments-pipeline.svg",
+        "performance_svg": "docs/silverfire-manual/pipelines/diagrams/performance-pipeline.svg"
+      }
+    },
+    {
+      "id": "doc:silverfire-formalism-roadmap",
+      "class_id": "ArchitectureDoc",
+      "label": "Silverfire v0.3.2+ Formalism Pipeline Recommendations & Repeatable Primitive Factory Blueprint",
+      "props": {
+        "file_path": "docs/silverfire-manual/manual/formalism-pipeline-recommendations.md",
+        "tools_accounting_path": "docs/silverfire-manual/tools/09-silverfire-assurance-tools-accounting.md"
+      }
+    },
+    {
+      "id": "mars:selune-v032-hardening",
+      "class_id": "MarsLedger",
+      "label": "openspec/changes/selune-v032-hardening/obligations.mars (SeluneV032Hardening v0.3.2: 52 Rows, 4 Model + 44 Implementation, 0 Diagnostics)",
+      "props": {
+        "file_path": "openspec/changes/selune-v032-hardening/obligations.mars",
+        "module": "SeluneV032Hardening",
+        "version": "0.3.2",
+        "total_rows": 52,
+        "model_rows": 4,
+        "implementation_rows": 44,
+        "lean_import": "spec/V032HardeningProofs.lean",
+        "mars_check": "PASS (0 diagnostics)"
+      }
+    },
+    {
+      "id": "mars:selune-v040-crypto-factory",
+      "class_id": "MarsLedger",
+      "label": "openspec/changes/selune-v040-crypto-factory/obligations.mars (SeluneCryptoFactory v0.4.0: 38 Rows, 2 Model + 32 Implementation, 0 Diagnostics)",
+      "props": {
+        "file_path": "openspec/changes/selune-v040-crypto-factory/obligations.mars",
+        "module": "SeluneCryptoFactory",
+        "version": "0.4.0",
+        "total_rows": 38,
+        "model_rows": 2,
+        "implementation_rows": 32,
+        "lean_import": "spec/V040CryptoFactoryProofs.lean",
+        "mars_check": "PASS (0 diagnostics)"
+      }
+    },
+    {
+      "id": "mars:selune-cardano-ledger-v040",
+      "class_id": "MarsLedger",
+      "label": "openspec/changes/selune-cardano-ledger-v040/obligations.mars (SeluneCardanoLedgerV040 v0.4.0: 64 Rows, 1 Model + 59 Implementation, 0 Diagnostics)",
+      "props": {
+        "file_path": "openspec/changes/selune-cardano-ledger-v040/obligations.mars",
+        "module": "SeluneCardanoLedgerV040",
+        "version": "0.4.0",
+        "total_rows": 64,
+        "model_rows": 1,
+        "implementation_rows": 59,
+        "lean_import": "spec/CardanoLedgerV040Proofs.lean",
+        "mars_check": "PASS (0 diagnostics)"
+      }
+    },
+    {
+      "id": "proof:lean-v032-hardening",
+      "class_id": "FormalProofSuite",
+      "label": "Lean 4.35.0 V032HardeningProofs (11 Audited Theorems: C04-R01 Forged-r Boundary & Exact Objdump Non-Shadowing, 0 sorry)",
+      "props": {
+        "file_path": "spec/V032HardeningProofs.lean",
+        "theorems_audited": 11,
+        "sorry_count": 0,
+        "evidence_scope": "L3 kernel-checked model proofs (native implementation rows remain capped at L2)"
+      }
+    },
+    {
+      "id": "proof:lean-v040-crypto-factory",
+      "class_id": "FormalProofSuite",
+      "label": "Lean 4.35.0 V040CryptoFactoryProofs (9 Audited Theorems: Evidence Ceiling Monotonicity & Permanent Boundary No-Upgrade, 0 sorry)",
+      "props": {
+        "file_path": "spec/V040CryptoFactoryProofs.lean",
+        "theorems_audited": 9,
+        "sorry_count": 0,
+        "evidence_scope": "L3 kernel-checked model proofs (native implementation rows remain capped at L2)"
+      }
+    },
+    {
+      "id": "proof:lean-cardano-ledger-v040",
+      "class_id": "FormalProofSuite",
+      "label": "Lean 4.35.0 CardanoLedgerV040Proofs (5 Audited Theorems: Multi-Pot Lovelace Conservation & Treasury Donation, 0 sorry)",
+      "props": {
+        "file_path": "spec/CardanoLedgerV040Proofs.lean",
+        "theorems_audited": 5,
+        "sorry_count": 0,
+        "evidence_scope": "L3 kernel-checked model proofs (implementation rows await production pins)"
+      }
+    },
+    {
+      "id": "doc:change-selune-v032-hardening",
+      "class_id": "ArchitectureDoc",
+      "label": "OpenSpec Change Package: selune-v032-hardening (Audit Remediation, Exact CT Disassembly, Guarded Vault, ARM64 DIT & Formalism Automation)",
+      "props": {
+        "file_path": "openspec/changes/selune-v032-hardening/design.md",
+        "proposal_path": "openspec/changes/selune-v032-hardening/proposal.md",
+        "tasks_path": "openspec/changes/selune-v032-hardening/tasks.md",
+        "requirements_path": "openspec/changes/selune-v032-hardening/requirements.json",
+        "capability_specs_count": 6
+      }
+    },
+    {
+      "id": "doc:change-selune-v040-crypto-factory",
+      "class_id": "ArchitectureDoc",
+      "label": "OpenSpec Change Package: selune-v040-crypto-factory (REC-P1-04 8-Stage Primitive Factory, Ed25519/BLS12-381/ML-DSA/ML-KEM & Benchmark Provenance)",
+      "props": {
+        "file_path": "openspec/changes/selune-v040-crypto-factory/design.md",
+        "proposal_path": "openspec/changes/selune-v040-crypto-factory/proposal.md",
+        "tasks_path": "openspec/changes/selune-v040-crypto-factory/tasks.md",
+        "requirements_path": "openspec/changes/selune-v040-crypto-factory/requirements.json",
+        "capability_specs_count": 6
+      }
+    },
+    {
+      "id": "doc:change-selune-cardano-ledger-v040",
+      "class_id": "ArchitectureDoc",
+      "label": "OpenSpec Change Package: selune-cardano-ledger-v040 (Production Cardano Conway/Dijkstra Ledger, Wire Codec, Plutus V1-V3 & Node Replay)",
+      "props": {
+        "file_path": "openspec/changes/selune-cardano-ledger-v040/design.md",
+        "proposal_path": "openspec/changes/selune-cardano-ledger-v040/proposal.md",
+        "tasks_path": "openspec/changes/selune-cardano-ledger-v040/tasks.md",
+        "requirements_path": "openspec/changes/selune-cardano-ledger-v040/requirements.json",
+        "capability_specs_count": 7
       }
     }
   ],
@@ -5190,6 +5363,266 @@
       "src": "plane:agentic-core",
       "dst": "doc:diataxis-rubric",
       "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-crypto",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:silverfire-jasmin",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:guarded-vault-custody",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:silverfire-multicore",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:browser-wasm-signer",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "kg:silverfire-manual",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:silverfire-crypto",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:silverfire-jasmin",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:guarded-vault-custody",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:silverfire-multicore",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:browser-wasm-signer",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:silverfire-manual",
+      "dst": "plane:formal-assurance",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "plane:silverfire-crypto",
+      "dst": "doc:silverfire-manual-readme",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-jasmin",
+      "dst": "doc:silverfire-manual-readme",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:silverfire-pipelines",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-multicore",
+      "dst": "doc:silverfire-pipelines",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:silverfire-formalism-roadmap",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-crypto",
+      "dst": "doc:change-selune-v032-hardening",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-jasmin",
+      "dst": "doc:change-selune-v032-hardening",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:guarded-vault-custody",
+      "dst": "doc:change-selune-v032-hardening",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:change-selune-v032-hardening",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-crypto",
+      "dst": "doc:change-selune-v040-crypto-factory",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:change-selune-v040-crypto-factory",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:cardano-conway",
+      "dst": "doc:change-selune-cardano-ledger-v040",
+      "rel": "documented_in"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "mars:selune-v032-hardening",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "mars:selune-v032-hardening",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:durable-custody-engine",
+      "dst": "mars:selune-v032-hardening",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "mars:selune-v032-hardening",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "mars:selune-v032-hardening",
+      "dst": "pkg:libs/crypto_field",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-v032-hardening",
+      "dst": "pkg:libs/crypto_ffi",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-v032-hardening",
+      "dst": "pkg:libs/crypto_jasmin",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-v032-hardening",
+      "dst": "pkg:libs/warden",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "gate:selune-warden",
+      "dst": "mars:selune-v032-hardening",
+      "rel": "gate_checks_ledger"
+    },
+    {
+      "src": "sub:formal-verification-bridge",
+      "dst": "mars:selune-v040-crypto-factory",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:jasmin-x86-64-adx",
+      "dst": "mars:selune-v040-crypto-factory",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "mars:selune-v040-crypto-factory",
+      "dst": "pkg:libs/formal_bridge",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-v040-crypto-factory",
+      "dst": "pkg:libs/mars",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-v040-crypto-factory",
+      "dst": "pkg:libs/crypto_ecdsa",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "gate:selune-warden",
+      "dst": "mars:selune-v040-crypto-factory",
+      "rel": "gate_checks_ledger"
+    },
+    {
+      "src": "sub:cardano-conway-ledger",
+      "dst": "mars:selune-cardano-ledger-v040",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:cardano-plutus-v3-cek",
+      "dst": "mars:selune-cardano-ledger-v040",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "mars:selune-cardano-ledger-v040",
+      "dst": "pkg:libs/cardano_ledger",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-cardano-ledger-v040",
+      "dst": "pkg:libs/cardano_ledger/kernels",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "mars:selune-cardano-ledger-v040",
+      "dst": "pkg:libs/cardano_cek",
+      "rel": "ledger_pins_package"
+    },
+    {
+      "src": "gate:selune-warden",
+      "dst": "mars:selune-cardano-ledger-v040",
+      "rel": "gate_checks_ledger"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "proof:lean-v032-hardening",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "proof:lean-v032-hardening",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "proof:lean-v032-hardening",
+      "dst": "rank:L3",
+      "rel": "qualifies_rank"
+    },
+    {
+      "src": "sub:formal-verification-bridge",
+      "dst": "proof:lean-v040-crypto-factory",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "proof:lean-v040-crypto-factory",
+      "dst": "rank:L3",
+      "rel": "qualifies_rank"
+    },
+    {
+      "src": "sub:cardano-conway-ledger",
+      "dst": "proof:lean-cardano-ledger-v040",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "proof:lean-cardano-ledger-v040",
+      "dst": "rank:L3",
+      "rel": "qualifies_rank"
     }
   ]
 }

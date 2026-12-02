@@ -22,6 +22,9 @@ defaultTargets = [
   "SilverfireFieldBVStatements",
   "EcdsaProofAudit",
   "JasminSilverfireProofAudit",
+  "V032HardeningProofs",
+  "V040CryptoFactoryProofs",
+  "CardanoLedgerV040Proofs",
   "cardano_conway_proofs",
   "ProofAudit"
 ]
@@ -70,6 +73,15 @@ name = "EcdsaProofAudit"
 
 [[lean_lib]]
 name = "JasminSilverfireProofAudit"
+
+[[lean_lib]]
+name = "V032HardeningProofs"
+
+[[lean_lib]]
+name = "V040CryptoFactoryProofs"
+
+[[lean_lib]]
+name = "CardanoLedgerV040Proofs"
 
 [[lean_lib]]
 name = "cardano_conway_proofs"
