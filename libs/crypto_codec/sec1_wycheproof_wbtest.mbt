@@ -747,3 +747,96 @@ test "sec1_c13_wycheproof_ecdh_invalid_point_corpus_p256" {
     trail,
   )
 }
+
+///|
+test "V032-H-008: SEC 1 curve parameters are initialized once (request-count independent) and hex/UTF-8 case policies are preserved" {
+  // 1. Curve parameter initialization count is strictly constant (2: secp256k1 + P-256)
+  //    regardless of how many SEC 1 decodes are executed.
+  let init_before = k_sec1_param_init_count.val
+  assert_eq(init_before, 2)
+
+  let k1_gx = sec1_test_hex(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  )
+  let k1_gy = sec1_test_hex(
+    "483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+  )
+  let p2_gx = sec1_test_hex(
+    "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+  )
+  let p2_gy = sec1_test_hex(
+    "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+  )
+  let k1_comp = sec1_test_concat([b"\x02", k1_gx])
+  let k1_uncomp = sec1_test_concat([b"\x04", k1_gx, k1_gy])
+  let p2_comp = sec1_test_concat([b"\x03", p2_gx])
+  let p2_uncomp = sec1_test_concat([b"\x04", p2_gx, p2_gy])
+
+  for _i = 0; _i < 50; _i = _i + 1 {
+    let dk1c = classify_sec1_pubkey_strict(Sec1Curve::Secp256k1, k1_comp).unwrap()
+    assert_eq(dk1c.y, k1_gy)
+    let dk1u = classify_sec1_pubkey_strict(Sec1Curve::Secp256k1, k1_uncomp).unwrap()
+    assert_eq(dk1u.x, k1_gx)
+    let dp2c = classify_sec1_pubkey_strict(Sec1Curve::P256, p2_comp).unwrap()
+    assert_eq(dp2c.y, p2_gy)
+    let dp2u = classify_sec1_pubkey_strict(Sec1Curve::P256, p2_uncomp).unwrap()
+    assert_eq(dp2u.x, p2_gx)
+    // Malformed point negative controls inside repeated loop
+    assert_eq(
+      classify_sec1_pubkey_strict(Sec1Curve::Secp256k1, b"\x00"),
+      Err(Sec1RejectClass::PointAtInfinity),
+    )
+    assert_eq(
+      classify_sec1_pubkey_strict(Sec1Curve::P256, b"\x06"),
+      Err(Sec1RejectClass::HybridEncodingUnsupported),
+    )
+  }
+  assert_eq(k_sec1_param_init_count.val, init_before)
+
+  // 2. Documented hex_to_bytes case policy: accepts lower, upper, mixed; bytes_to_hex emits lowercase
+  let lower_b = hex_to_bytes("0123456789abcdef")
+  let upper_b = hex_to_bytes("0123456789ABCDEF")
+  let mixed_b = hex_to_bytes("0123456789AbCdEf")
+  assert_eq(lower_b, upper_b)
+  assert_eq(lower_b, mixed_b)
+  assert_eq(bytes_to_hex(upper_b), "0123456789abcdef")
+  assert_eq(hex_to_bytes(""), b"")
+
+  // 3. Negative controls for hex_to_bytes: odd length, 0x prefix, whitespace, invalid char, non-ASCII
+  let bad_hex_inputs : Array[String] = [
+    "a", "abc", "0x1234", " 00", "00 ", "0g", "0G", "é0",
+  ]
+  for bad in bad_hex_inputs {
+    let mut rejected = false
+    try {
+      ignore(hex_to_bytes(bad))
+    } catch {
+      e => {
+        assert_eq(e.code(), @ct.ProtocolErrorCode::InvalidEncoding)
+        rejected = true
+      }
+    }
+    assert_true(rejected)
+  }
+
+  // 4. Negative controls for strict RFC 3629 UTF-8 decoder: overlong, surrogate, >U+10FFFF, truncated
+  let bad_utf8_inputs : Array[Bytes] = [
+    b"\xC0\xAF", // overlong '/'
+    b"\xE0\x80\xAF", // overlong 3-byte
+    b"\xED\xA0\x80", // UTF-16 high surrogate U+D800
+    b"\xF4\x90\x80\x80", // U+110000 (> U+10FFFF)
+    b"\xE2\x82", // truncated 3-byte
+  ]
+  for bad_u in bad_utf8_inputs {
+    let mut rejected = false
+    try {
+      ignore(utf8_decode_strict(bad_u))
+    } catch {
+      e => {
+        assert_eq(e.code(), @ct.ProtocolErrorCode::InvalidEncoding)
+        rejected = true
+      }
+    }
+    assert_true(rejected)
+  }
+}

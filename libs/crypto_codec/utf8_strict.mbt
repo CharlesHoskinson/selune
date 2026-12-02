@@ -246,7 +246,15 @@ fn hex_nibble(code_unit : Int32, offset : Int32) -> Int32 raise CodecError {
 }
 
 ///|
-/// Decode even-length hexadecimal string into `Bytes`.
+/// Decode even-length ASCII hexadecimal string into `Bytes` (`V032-H-008`).
+///
+/// Documented case policy:
+/// - Accepts lowercase (`0-9`, `a-f`), uppercase (`0-9`, `A-F`), and mixed-case
+///   ASCII hex digits identically across all 4 targets.
+/// - Rejects odd-length strings, prefixes (`0x`), whitespace, non-ASCII characters,
+///   and any non-hex character with `CodecError::invalid_encoding`.
+/// - For strict canonical lowercase-only 64-char scalar/field parsing, callers use
+///   `@core.U256::from_hex_be` instead.
 pub fn hex_to_bytes(hex : String) -> Bytes raise CodecError {
   let units = hex.code_units()
   let n = units.length()

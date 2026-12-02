@@ -98,6 +98,50 @@ pub(all) struct CtHardwareMetadata {
 }
 
 ///|
+/// Profile selecting mandatory linked-binary symbol families for `build_ct_receipt`
+/// (`V032-H-004`). Omitting any required family fails receipt admission even if all
+/// reported symbols pass instruction checks.
+#derive(Eq, Debug)
+pub(all) enum CtReceiptProfile {
+  GenericPrimitive
+  EcdsaHarness
+  ShippedSigner
+  SafeGcd30
+  Custom(Array[(String, Array[String])])
+}
+
+///|
+/// Return the mandatory `(family_name, candidate_patterns)` table for a receipt profile.
+pub fn required_symbol_families_for_profile(
+  profile : CtReceiptProfile,
+) -> Array[(String, Array[String])] {
+  match profile {
+    GenericPrimitive => []
+    EcdsaHarness => default_required_ecdsa_symbol_families()
+    ShippedSigner => default_required_shipped_signer_symbol_families()
+    SafeGcd30 => default_required_safegcd30_symbol_families()
+    Custom(fams) => fams
+  }
+}
+
+///|
+/// Infer a default `CtReceiptProfile` from `primitive_id` when the caller omits
+/// an explicit `profile` argument so ECDSA / shipped-signer / SafeGCD30 receipts
+/// fail closed on missing required symbol families (`V032-H-004`).
+pub fn infer_ct_receipt_profile(primitive_id : String) -> CtReceiptProfile {
+  let lower = ascii_lower(primitive_id)
+  if lower.contains("shipped_signer") || lower.contains("shipped-signer") {
+    ShippedSigner
+  } else if lower.contains("ecdsa") {
+    EcdsaHarness
+  } else if lower.contains("safegcd30") || lower.contains("sg30") {
+    SafeGcd30
+  } else {
+    GenericPrimitive
+  }
+}
+
+///|
 /// Non-timing binary/source audit inputs bound into `@core.ConstantTimeEvidenceReceipt`.
 /// `objdump_scan` MUST represent a real executed `objdump -d` scan bound to the
 /// target binary's live SHA-256 — unexecuted scans never promote to `TargetVerified`.
@@ -248,6 +292,8 @@ pub fn build_ct_receipt(
   leaky_control : CtMeasurementReport,
   workloads : Array[CtMeasurementReport],
   policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
+  profile? : CtReceiptProfile? = None,
+  required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> CtSuiteReport {
   let target_supported = is_target_ct_supported(audit.tuple.target)
   let step_ticks = hardware.timer_tick_step_ticks
@@ -362,10 +408,35 @@ pub fn build_ct_receipt(
     clean_passed &&
     leaky_detected
 
-  let objdump_gate_ok = match
-    verify_objdump_scan_gate(audit.objdump_scan, audit.tuple.binary_digest) {
-    Ok(_) => true
-    Err(_) => false
+  let resolved_profile = match profile {
+    Some(p) => p
+    None => infer_ct_receipt_profile(audit.tuple.primitive_id)
+  }
+  let effective_required_families : Array[(String, Array[String])] = []
+  let seen_family_names : Array[String] = []
+  for fam in required_symbol_families_for_profile(resolved_profile) {
+    let (fname, _) = fam
+    if !array_contains_str(seen_family_names, fname) {
+      seen_family_names.push(fname)
+      effective_required_families.push(fam)
+    }
+  }
+  for fam in required_symbol_families {
+    let (fname, _) = fam
+    if !array_contains_str(seen_family_names, fname) {
+      seen_family_names.push(fname)
+      effective_required_families.push(fam)
+    }
+  }
+
+  let (objdump_gate_ok, objdump_gate_error) = match
+    verify_objdump_scan_gate(
+      audit.objdump_scan,
+      audit.tuple.binary_digest,
+      required_symbol_families=effective_required_families,
+    ) {
+    Ok(_) => (true, "")
+    Err(msg) => (false, msg)
   }
   let scan_ran = audit.objdump_scan.scan_executed &&
     audit.objdump_scan.scanned_symbol_count > 0
@@ -382,6 +453,11 @@ pub fn build_ct_receipt(
     @core.EvidenceCheckStatus::Passed
   } else {
     @core.EvidenceCheckStatus::Failed
+  }
+  let branch_notes = if objdump_gate_error.length() > 0 {
+    audit.objdump_scan.notes + " | gate_error: " + objdump_gate_error
+  } else {
+    audit.objdump_scan.notes
   }
 
   let all_passed = target_supported && timing_passed && objdump_gate_ok
@@ -409,7 +485,7 @@ pub fn build_ct_receipt(
       status: branch_status,
       tool_name: audit.objdump_scan.tool_name,
       leak_count: audit.objdump_scan.branch_leak_count,
-      notes: audit.objdump_scan.notes,
+      notes: branch_notes,
     },
     operand_check: {
       status: operand_status,
@@ -633,6 +709,39 @@ fn measurement_to_json(m : CtMeasurementReport) -> String {
 }
 
 ///|
+fn symbol_ct_policy_label(p : SymbolCtPolicy) -> String {
+  match p {
+    StrictBranchless => "StrictBranchless"
+    PublicCountedLoop => "PublicCountedLoop"
+    DivisionFreeCt => "DivisionFreeCt"
+    Excluded => "Excluded"
+  }
+}
+
+///|
+fn audited_range_to_json(r : AuditedSymbolRange) -> String {
+  let sb = StringBuilder(capacity=192)
+  sb.write_string("{\"symbol\":")
+  sb.write_string(json_str_quoted(r.symbol))
+  sb.write_string(",\"canonical_name\":")
+  sb.write_string(json_str_quoted(r.canonical_name))
+  sb.write_string(",\"start_addr\":\"0x")
+  sb.write_string(format_hex_u64(r.start_addr))
+  sb.write_string("\",\"end_addr\":\"0x")
+  sb.write_string(format_hex_u64(r.end_addr))
+  sb.write_string("\",\"instruction_count\":")
+  sb.write_string(r.instruction_count.to_string())
+  sb.write_string(",\"policy\":")
+  sb.write_string(json_str_quoted(symbol_ct_policy_label(r.policy)))
+  sb.write_string(",\"passed\":")
+  sb.write_string(if r.passed { "true" } else { "false" })
+  sb.write_string(",\"inlined_into\":")
+  sb.write_string(json_str_quoted(r.inlined_into))
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
 /// Serialize a complete `CtSuiteReport` into canonical JSON suitable for
 /// persistence as a Silverfire constant-time evidence artifact.
 pub fn suite_report_to_json(report : CtSuiteReport) -> String {
@@ -699,9 +808,18 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(json_str_array(report.objdump_scan.flagged_instructions))
   sb.write_string(",\"flagged_findings\":")
   sb.write_string(json_str_array(report.objdump_scan.flagged_findings))
+  sb.write_string(",\"resolution_errors\":")
+  sb.write_string(json_str_array(report.objdump_scan.resolution_errors))
   sb.write_string(",\"inspected_symbols\":")
   sb.write_string(json_str_array(report.objdump_scan.inspected_symbols))
-  sb.write_string("}")
+  sb.write_string(",\"audited_ranges\":[")
+  for i = 0; i < report.objdump_scan.audited_ranges.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(audited_range_to_json(report.objdump_scan.audited_ranges[i]))
+  }
+  sb.write_string("]}")
   sb.write_string(",\"hardware\":{\"hostname\":")
   sb.write_string(json_str_quoted(report.hardware.hostname))
   sb.write_string(",\"arch\":")

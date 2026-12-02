@@ -79,6 +79,17 @@ extern "c" fn ffi_write_file_atomic(
 ) -> Int = "sf_ct_write_file_atomic"
 
 ///|
+#borrow(path, tmp_path, data)
+extern "c" fn ffi_write_file_atomic_with_tmp(
+  path : Bytes,
+  path_len : Int,
+  tmp_path : Bytes,
+  tmp_len : Int,
+  data : Bytes,
+  data_len : Int,
+) -> Int = "sf_ct_write_file_atomic_with_tmp"
+
+///|
 pub fn now_ns() -> UInt64 {
   ffi_now_ns()
 }
@@ -131,6 +142,29 @@ pub fn write_receipt_file_atomic(path : String, content : String) -> Bool {
   ffi_write_file_atomic(
     path_bytes,
     path_bytes.length(),
+    data_bytes,
+    data_bytes.length(),
+  ) ==
+  0
+}
+
+///|
+/// Publish a receipt atomically via an explicit caller-supplied temporary path
+/// using `O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC` + `fsync` + `rename` (`V032-H-006`).
+/// Fails closed (`false`) if `tmp_path` already exists or on any write/rename error.
+pub fn write_receipt_file_atomic_with_tmp(
+  path : String,
+  tmp_path : String,
+  content : String,
+) -> Bool {
+  let path_bytes = @utf8.encode(path)
+  let tmp_bytes = @utf8.encode(tmp_path)
+  let data_bytes = @utf8.encode(content)
+  ffi_write_file_atomic_with_tmp(
+    path_bytes,
+    path_bytes.length(),
+    tmp_bytes,
+    tmp_bytes.length(),
     data_bytes,
     data_bytes.length(),
   ) ==
@@ -700,6 +734,8 @@ pub fn run_dudect_suite(
   expected_tuple : @core.ConstantTimeTuple,
   workloads : Array[CtRunnerWorkload],
   policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
+  profile? : @sfct.CtReceiptProfile? = None,
+  required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> @sfct.CtSuiteReport {
   let mut pinned_cpu = -1
   if cfg.pin_to_current_cpu {
@@ -744,6 +780,8 @@ pub fn run_dudect_suite(
     leaky_control,
     results,
     policy~,
+    profile~,
+    required_symbol_families~,
   )
 }
 
