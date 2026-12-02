@@ -68,6 +68,7 @@ fn k1_decompress_y_fast(
   x : @field.FpSecp256k1,
   y_is_odd : Bool,
 ) -> @field.FpSecp256k1? {
+  k1_stage_decompress_calls.val = k1_stage_decompress_calls.val + 1
   let xu = x.to_u256()
   let out_y : FixedArray[UInt64] = FixedArray::make(4, 0UL)
   let rc = ffi_sfj_k1_pub_decompress(
@@ -109,6 +110,7 @@ fn verify_x_matches_r_secp256k1_fast(
       let su = s_fn.to_u256()
       let qxu = q.x.to_u256()
       let qyu = q.y.to_u256()
+      k1_stage_native_verify_calls.val = k1_stage_native_verify_calls.val + 1
       let rc = ffi_sfj_k1_verify_ecdsa(
         zu.l0,
         zu.l1,
@@ -131,12 +133,7 @@ fn verify_x_matches_r_secp256k1_fast(
         qyu.l2,
         qyu.l3,
       )
-      if rc == 0 {
-        Matches
-      } else {
-        // Preserves exact InfinityResult vs Mismatch distinction and non-ADX fallback.
-        verify_x_matches_r_secp256k1_portable(u1, u2, q, r)
-      }
+      dispatch_k1_verify_x_native_rc(rc, u1, u2, u2_inv, q, r)
     }
   }
 }
@@ -157,6 +154,7 @@ fn verify_schnorr_r_secp256k1_fast(
   let su = s.to_u256()
   let pxu = p.x.to_u256()
   let pyu = p.y.to_u256()
+  k1_stage_native_verify_calls.val = k1_stage_native_verify_calls.val + 1
   let rc = ffi_sfj_k1_verify_bip340(
     eu.l0,
     eu.l1,
@@ -179,10 +177,5 @@ fn verify_schnorr_r_secp256k1_fast(
     pyu.l2,
     pyu.l3,
   )
-  if rc == 0 {
-    Matches
-  } else {
-    // Preserves exact InfinityResult vs Mismatch distinction and non-ADX fallback.
-    verify_schnorr_r_secp256k1_portable(s, neg_e, p, r_fp)
-  }
+  dispatch_k1_schnorr_native_rc(rc, s, e, neg_e, p, r_fp)
 }

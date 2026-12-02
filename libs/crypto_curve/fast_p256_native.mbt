@@ -44,6 +44,7 @@ fn p256_decompress_y_fast(
   x : @field.FpP256,
   y_is_odd : Bool,
 ) -> @field.FpP256? {
+  p256_stage_decompress_calls.val = p256_stage_decompress_calls.val + 1
   let xu = x.to_u256()
   let out_y : FixedArray[UInt64] = FixedArray::make(4, 0UL)
   let rc = ffi_sfj_p256_pub_decompress(
@@ -85,6 +86,7 @@ fn verify_x_matches_r_p256_fast(
       let su = s_fn.to_u256()
       let qxu = q.x.to_u256()
       let qyu = q.y.to_u256()
+      p256_stage_native_verify_calls.val = p256_stage_native_verify_calls.val + 1
       let rc = ffi_sfj_p256_verify_ecdsa(
         zu.l0,
         zu.l1,
@@ -107,12 +109,7 @@ fn verify_x_matches_r_p256_fast(
         qyu.l2,
         qyu.l3,
       )
-      if rc == 0 {
-        Matches
-      } else {
-        // Preserves exact InfinityResult vs Mismatch distinction and non-ADX fallback.
-        verify_x_matches_r_p256_portable(u1, u2, q, r)
-      }
+      dispatch_p256_verify_x_native_rc(rc, u1, u2, u2_inv, q, r)
     }
   }
 }

@@ -495,12 +495,161 @@ fn slice_bytes_ecdsa(src : Bytes, offset : Int, len : Int) -> Bytes {
 }
 
 ///|
+/// Package-private verification stage counters (`V032-H-010`, `V032-H-013`).
+/// Track compressed-key `sqrt` decompressions, native verify FFI calls,
+/// full portable re-verifications, and single-pass infinity disambiguations.
+#warnings("-unused_value")
+let ecdsa_stage_decompress_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let ecdsa_stage_native_verify_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let ecdsa_stage_portable_reverify_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let ecdsa_stage_infinity_disambig_calls : Ref[Int] = { val: 0 }
+
+///|
+let k_verify_p256_p_be : Bytes = @field.p256_p().to_be_bytes()
+
+///|
+fn compressed_x_is_lt_modulus_be(pub_33 : Bytes, mod_be : Bytes) -> Bool {
+  for i = 0; i < 32; i = i + 1 {
+    let a = pub_33[1 + i].to_int()
+    let b = mod_be[i].to_int()
+    if a < b {
+      return true
+    }
+    if a > b {
+      return false
+    }
+  }
+  false
+}
+
+///|
+fn decode_sec1_secp256k1_counted(
+  pub_bytes : Bytes,
+) -> Result[@curve.AffinePointSecp256k1, @crypto_types.ProtocolErrorCode] {
+  if pub_bytes.length() == 33 &&
+    (pub_bytes[0] == b'\x02' || pub_bytes[0] == b'\x03') {
+    let x = match
+      @field.FpSecp256k1::from_be_bytes(slice_bytes_ecdsa(pub_bytes, 1, 32)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    ecdsa_stage_decompress_calls.val = ecdsa_stage_decompress_calls.val + 1
+    match
+      @curve.AffinePointSecp256k1::from_x_with_parity(
+        x,
+        pub_bytes[0] == b'\x03',
+      ) {
+      Some(pt) => Ok(pt)
+      None => Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+    }
+  } else {
+    @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes)
+  }
+}
+
+///|
+fn decode_sec1_p256_counted(
+  pub_bytes : Bytes,
+) -> Result[@curve.AffinePointP256, @crypto_types.ProtocolErrorCode] {
+  if pub_bytes.length() == 33 &&
+    (pub_bytes[0] == b'\x02' || pub_bytes[0] == b'\x03') {
+    if !compressed_x_is_lt_modulus_be(pub_bytes, k_verify_p256_p_be) {
+      return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+    }
+    ecdsa_stage_decompress_calls.val = ecdsa_stage_decompress_calls.val + 1
+  }
+  @curve.AffinePointP256::from_sec1_bytes(pub_bytes)
+}
+
+///|
+/// Direct pure-MoonBit fallback used ONLY when the native verify backend is
+/// unavailable or returns an error/retry code (`rc` outside `{0, 1}`).
+/// Calls `@curve.verify_linear_comb_secp256k1` directly so it NEVER re-enters
+/// native FFI (eliminating the 3-pass native -> portable -> native -> portable loop).
+#warnings("-unused_value")
+fn verify_core_secp256k1_portable_no_ffi(
+  q : @curve.AffinePointSecp256k1,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarSecp256k1,
+  s_nz : @field.NonZeroScalarSecp256k1,
+) -> EcdsaVerifyOutcome {
+  ecdsa_stage_portable_reverify_calls.val = ecdsa_stage_portable_reverify_calls.val +
+    1
+  let z = @field.bits2int_mod_n_secp256k1(digest)
+  let w = s_nz.inv_public().to_fn()
+  let u1 = z.mul(w)
+  let u2 = r_nz.to_fn().mul(w)
+  let r_proj = @curve.verify_linear_comb_secp256k1(u1, u2, q)
+  match r_proj.to_affine() {
+    None => Invalid(InfinityResult)
+    Some(pt) =>
+      if @field.fp_to_fn_secp256k1(pt.x()) == r_nz.to_fn() {
+        Valid
+      } else {
+        Invalid(VerifyEquationFailed)
+      }
+  }
+}
+
+///|
+/// Dispatch a native 4-code ECDSA status (`0 = SFJ_OK`, `1 = SFJ_INVALID`,
+/// `2 = SFJ_RETRY`, `3 = SFJ_ERROR`, `-1 = backend unavailable`) per
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`).
+/// Preserves internal native ABI codes `0..3` without allocating any new code:
+/// - `rc == 0`: terminal `Valid` (`0` fallback passes)
+/// - `rc == 1`: terminal `VerifyEquationFailed` when `z == 0` (`0` fallback passes);
+///   otherwise at most ONE single-point comb infinity disambiguation
+///   `[-z * r^-1 mod n]G == Q` (ZERO second native call, ZERO full portable re-verify)
+/// - `rc == -1 | 2 | 3 | _`: single direct portable fallback (ZERO second native call).
+/// Kept pure-MoonBit for 4-target whitebox verification.
+#warnings("-unused_value")
+fn dispatch_native_ecdsa_status_secp256k1(
+  rc : Int,
+  q : @curve.AffinePointSecp256k1,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarSecp256k1,
+  s_nz : @field.NonZeroScalarSecp256k1,
+) -> EcdsaVerifyOutcome {
+  if rc == 0 {
+    Valid
+  } else if rc == 1 {
+    let z = @field.bits2int_mod_n_secp256k1(digest)
+    if z.to_nonzero() is None {
+      return Invalid(VerifyEquationFailed)
+    }
+    ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
+      1
+    let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
+    if @curve.scalar_mul_base_public_secp256k1(k_inf) ==
+      @curve.ProjectivePointSecp256k1::from_affine(q) {
+      Invalid(InfinityResult)
+    } else {
+      Invalid(VerifyEquationFailed)
+    }
+  } else {
+    verify_core_secp256k1_portable_no_ffi(q, digest, r_nz, s_nz)
+  }
+}
+
+///|
+#warnings("-unused_value")
 fn verify_core_secp256k1_portable(
   q : @curve.AffinePointSecp256k1,
   digest : @crypto_types.Digest32,
   r_nz : @field.NonZeroScalarSecp256k1,
   s_nz : @field.NonZeroScalarSecp256k1,
 ) -> EcdsaVerifyOutcome {
+  ecdsa_stage_portable_reverify_calls.val = ecdsa_stage_portable_reverify_calls.val +
+    1
   let z = @field.bits2int_mod_n_secp256k1(digest)
   let w = s_nz.inv_public().to_fn()
   let u1 = z.mul(w)
@@ -540,12 +689,77 @@ pub fn verify_core_secp256k1(
 }
 
 ///|
+/// Direct pure-MoonBit P-256 fallback used ONLY when the native verify backend is
+/// unavailable or returns an error/retry code (`rc` outside `{0, 1}`).
+/// Never re-enters native FFI.
+#warnings("-unused_value")
+fn verify_core_p256_portable_no_ffi(
+  q : @curve.AffinePointP256,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarP256,
+  s_nz : @field.NonZeroScalarP256,
+) -> EcdsaVerifyOutcome {
+  ecdsa_stage_portable_reverify_calls.val = ecdsa_stage_portable_reverify_calls.val +
+    1
+  let z = @field.bits2int_mod_n_p256(digest)
+  let w = s_nz.inv_public().to_fn()
+  let u1 = z.mul(w)
+  let u2 = r_nz.to_fn().mul(w)
+  let r_proj = @curve.verify_linear_comb_p256(u1, u2, q)
+  match r_proj.to_affine() {
+    None => Invalid(InfinityResult)
+    Some(pt) =>
+      if @field.fp_to_fn_p256(pt.x()) == r_nz.to_fn() {
+        Valid
+      } else {
+        Invalid(VerifyEquationFailed)
+      }
+  }
+}
+
+///|
+/// Dispatch a native 4-code P-256 ECDSA status (`0..3`, `-1`) per
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`, `C03-R8`).
+/// Kept pure-MoonBit for 4-target whitebox verification.
+#warnings("-unused_value")
+fn dispatch_native_ecdsa_status_p256(
+  rc : Int,
+  q : @curve.AffinePointP256,
+  digest : @crypto_types.Digest32,
+  r_nz : @field.NonZeroScalarP256,
+  s_nz : @field.NonZeroScalarP256,
+) -> EcdsaVerifyOutcome {
+  if rc == 0 {
+    Valid
+  } else if rc == 1 {
+    let z = @field.bits2int_mod_n_p256(digest)
+    if z.to_nonzero() is None {
+      return Invalid(VerifyEquationFailed)
+    }
+    ecdsa_stage_infinity_disambig_calls.val = ecdsa_stage_infinity_disambig_calls.val +
+      1
+    let k_inf = z.mul(r_nz.inv_public().to_fn()).neg()
+    if @curve.scalar_mul_base_public_p256(k_inf) ==
+      @curve.ProjectivePointP256::from_affine(q) {
+      Invalid(InfinityResult)
+    } else {
+      Invalid(VerifyEquationFailed)
+    }
+  } else {
+    verify_core_p256_portable_no_ffi(q, digest, r_nz, s_nz)
+  }
+}
+
+///|
+#warnings("-unused_value")
 fn verify_core_p256_portable(
   q : @curve.AffinePointP256,
   digest : @crypto_types.Digest32,
   r_nz : @field.NonZeroScalarP256,
   s_nz : @field.NonZeroScalarP256,
 ) -> EcdsaVerifyOutcome {
+  ecdsa_stage_portable_reverify_calls.val = ecdsa_stage_portable_reverify_calls.val +
+    1
   let z = @field.bits2int_mod_n_p256(digest)
   let w = s_nz.inv_public().to_fn()
   let u1 = z.mul(w)
@@ -623,7 +837,7 @@ pub fn verify_secp256k1_cip49_typed(
       ),
     )
   }
-  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pubkey_33) {
+  let q = match decode_sec1_secp256k1_counted(pubkey_33) {
     Ok(pt) => pt
     Err(e) =>
       return MalformedInputError(
@@ -754,94 +968,18 @@ fn decode_digest_32_typed(
 }
 
 ///|
-/// Decode a single BIP-66 DER INTEGER component into a 32-byte big-endian unsigned scalar.
-/// Matches Bitcoin Core `IsValidSignatureEncoding`: rejects zero-length, long-form length,
-/// negative MSB, redundant leading `0x00`, and >32 unsigned bytes, while ACCEPTING the
-/// canonical zero encoding `02 01 00` so zero components fall through to ECDSA verification
-/// (`InvalidSignature(ZeroComponent)`, Bitcoin Core CHECKSIG `false`).
-fn decode_bitcoin_bip66_der_uint256_at(
-  der : Bytes,
-  pos : Int,
-  end : Int,
-) -> Result[(Bytes, Int), @crypto_types.ProtocolErrorCode] {
-  if pos + 2 > end || der[pos] != b'\x02' {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  let int_len = der[pos + 1].to_int()
-  if int_len >= 0x80 {
-    return Err(@crypto_types.ProtocolErrorCode::NonMinimalLength)
-  }
-  if int_len == 0 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  let val_start = pos + 2
-  if int_len > end - val_start {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  let b0 = der[val_start].to_int()
-  if (b0 & 0x80) != 0 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  let next_pos = val_start + int_len
-  if b0 == 0 && int_len == 1 {
-    // Canonical BIP-66 zero integer (`02 01 00`): structurally valid DER, zero scalar.
-    return Ok((Bytes::make(32, b'\x00'), next_pos))
-  }
-  let unsigned_start = if b0 == 0 {
-    let b1 = der[val_start + 1].to_int()
-    if (b1 & 0x80) == 0 {
-      return Err(@crypto_types.ProtocolErrorCode::NonMinimalLength)
-    }
-    val_start + 1
-  } else {
-    val_start
-  }
-  let unsigned_len = next_pos - unsigned_start
-  if unsigned_len > 32 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  let out = FixedArray::make(32, b'\x00')
-  let dst_offset = 32 - unsigned_len
-  for i = 0; i < unsigned_len; i = i + 1 {
-    out[dst_offset + i] = der[unsigned_start + i]
-  }
-  Ok((Bytes::from_array(out), next_pos))
-}
-
-///|
-/// Decode a BIP-66 ASN.1 DER ECDSA signature matching Bitcoin Core `IsValidSignatureEncoding`.
+/// Decode a BIP-66 ASN.1 DER ECDSA signature matching Bitcoin Core `IsValidSignatureEncoding`
+/// via the shared `@proof_kernels`-verified framing kernel in `@codec.decode_ecdsa_der_bip66`
+/// (`V032-H-011`, `C02-F03`). Accepts canonical zero integers `02 01 00` so scalar range,
+/// BIP-146 high-S, and `ZeroComponent` policies apply at the `BitcoinDerSecp256k1` boundary.
 fn decode_bitcoin_bip66_der(
   der : Bytes,
 ) -> Result[@codec.RawEcdsaSignature, @crypto_types.ProtocolErrorCode] {
-  let total = der.length()
-  if total < 2 || der[0] != b'\x30' {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+  try {
+    Ok(@codec.decode_ecdsa_der_bip66(der))
+  } catch {
+    e => Err(e.code())
   }
-  let seq_len = der[1].to_int()
-  if seq_len >= 0x80 {
-    return Err(@crypto_types.ProtocolErrorCode::NonMinimalLength)
-  }
-  let expected_total = 2 + seq_len
-  if expected_total > total {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  if expected_total < total {
-    return Err(@crypto_types.ProtocolErrorCode::TrailingBytes)
-  }
-  let (r, pos_after_r) = match
-    decode_bitcoin_bip66_der_uint256_at(der, 2, expected_total) {
-    Ok(v) => v
-    Err(code) => return Err(code)
-  }
-  let (s, pos_after_s) = match
-    decode_bitcoin_bip66_der_uint256_at(der, pos_after_r, expected_total) {
-    Ok(v) => v
-    Err(code) => return Err(code)
-  }
-  if pos_after_s != expected_total {
-    return Err(@crypto_types.ProtocolErrorCode::TrailingBytes)
-  }
-  Ok({ r, s })
 }
 
 ///|
@@ -855,7 +993,7 @@ fn verify_secp256k1_bitcoin_der_typed(
   digest_32 : Bytes,
   der_sig : Bytes,
 ) -> ProfileVerifyTyped {
-  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes) {
+  let q = match decode_sec1_secp256k1_counted(pub_bytes) {
     Ok(pt) => pt
     Err(code) =>
       return MalformedInputError(
@@ -909,7 +1047,7 @@ fn verify_secp256k1_der_typed(
   der_sig : Bytes,
   low_s : LowSPolicy,
 ) -> ProfileVerifyTyped {
-  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes) {
+  let q = match decode_sec1_secp256k1_counted(pub_bytes) {
     Ok(pt) => pt
     Err(code) =>
       return MalformedInputError(
@@ -949,7 +1087,7 @@ fn verify_p256_der_typed(
   der_sig : Bytes,
   low_s : LowSPolicy,
 ) -> ProfileVerifyTyped {
-  let q = match @curve.AffinePointP256::from_sec1_bytes(pub_bytes) {
+  let q = match decode_sec1_p256_counted(pub_bytes) {
     Ok(pt) => pt
     Err(code) =>
       return MalformedInputError(
@@ -988,7 +1126,7 @@ fn verify_secp256k1_p1363_typed(
   digest_32 : Bytes,
   sig_64 : Bytes,
 ) -> ProfileVerifyTyped {
-  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes) {
+  let q = match decode_sec1_secp256k1_counted(pub_bytes) {
     Ok(pt) => pt
     Err(code) =>
       return MalformedInputError(
@@ -1027,7 +1165,7 @@ fn verify_p256_p1363_typed(
   digest_32 : Bytes,
   sig_64 : Bytes,
 ) -> ProfileVerifyTyped {
-  let q = match @curve.AffinePointP256::from_sec1_bytes(pub_bytes) {
+  let q = match decode_sec1_p256_counted(pub_bytes) {
     Ok(pt) => pt
     Err(code) =>
       return MalformedInputError(

@@ -2,10 +2,10 @@
 /// High-speed zero-allocation flat `Fe9` (`9×29-bit`) elliptic curve engine for `secp256k1`:
 /// - Public verification: Jacobian `dbl-2009-l` (`2M+5S`) + `madd-2004-hmv` (`8M+3S`),
 ///   GLV endomorphism (`lambda`, `beta`) splitting 256-bit scalars into 128-bit halves,
-///   precomputed `w=11` affine tables for `G` & `phi(G)`, inversion-free Global-Z
+///   precomputed `w=12` (`1,024` affine odd multiples) tables for `G` & `phi(G)`, inversion-free Global-Z
 ///   effective-affine `w=5` online tables for `Q` & pre-multiplied `phi(Q)`, 4-way Joint
 ///   Straus wNAF (`<= 129` doublings), and inversion-free `verify_x_matches_r_secp256k1`.
-/// - Constant-time signing: L1-resident 16×16 affine Comb (`34.5 KiB`) with `12` complete
+/// - Constant-time signing: 16×15 affine Comb (`240` points, `33.75 KiB` / `34,560 B`) with `12` complete
 ///   flat-`Fe9` RCB Alg 9 doublings + `64` unconditional CT linear scans + `64` complete
 ///   flat-`Fe9` RCB Alg 8 mixed additions (zero secret branches, zero secret indexing, zero `/` or `%`).
 
@@ -17,6 +17,23 @@ pub(all) enum VerifyXOutcome {
   Matches
   Mismatch
 }
+
+///|
+/// Package-private stage instrumentation counters for `V032-H-010` / `V032-H-013`.
+/// Count `secp256k1` compressed-key decompressions, native verify FFI calls,
+/// full portable re-verifications, and single-pass infinity disambiguations.
+#warnings("-unused_value")
+let k1_stage_decompress_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let k1_stage_native_verify_calls : Ref[Int] = { val: 0 }
+
+///|
+let k1_stage_portable_reverify_calls : Ref[Int] = { val: 0 }
+
+///|
+let k1_stage_infinity_disambig_calls : Ref[Int] = { val: 0 }
 
 ///|
 /// Preallocated opaque `Fe9` scratch workspace for zero-allocation Jacobian & RCB ops.
@@ -820,7 +837,7 @@ priv struct SecpPrecompTables {
   g_y : @field.Fe9TableSecp256k1
   /// w=12 odd multiples of phi(G) = (beta*Gx, Gy) (shares g_y!)
   phig_x : @field.Fe9TableSecp256k1
-  /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points, 34.5 KiB total)
+  /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points, 33.75 KiB / 34,560 B)
   comb_x : @field.Fe9TableSecp256k1
   comb_y : @field.Fe9TableSecp256k1
 }
@@ -1023,11 +1040,8 @@ fn secp_build_odd_multiples_globalz(
     @field.fe9_secp_mul(s1, py, hhh)
     if i == 1 {
       // (u1, s1) is 1Q already scaled to Z_1 = z2q * h_1 (shares Z_1 with 3Q!)
-      if !out_x.store_from(0, u1) {
-        abort("fe9_table_index_out_of_bounds")
-      }
-      if !out_y.store_from(0, s1) {
-        abort("fe9_table_index_out_of_bounds")
+      if !out_x.store_from(0, u1) || !out_y.store_from(0, s1) {
+        return false
       }
     }
     @field.fe9_secp_sqr(t6, r)
@@ -1037,14 +1051,10 @@ fn secp_build_odd_multiples_globalz(
     @field.fe9_secp_sub(t6, u1, px)
     @field.fe9_secp_mul(t7, r, t6)
     @field.fe9_secp_sub(py, t7, s1)
-    if !out_x.store_from(i, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.store_from(i, py) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !rzr.store_from(i, h) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.store_from(i, px) ||
+      !out_y.store_from(i, py) ||
+      !rzr.store_from(i, h) {
+      return false
     }
     if i + 1 < count {
       // dx * hh == u1 + hhh (zero-mul update of 2Q's x-coordinate!)
@@ -1060,55 +1070,43 @@ fn secp_build_odd_multiples_globalz(
   let hk = ws.t3
   if count == 2 {
     if !rzr.load_into(1, hk) {
-      abort("fe9_table_index_out_of_bounds")
+      return false
     }
     @field.fe9_secp_mul(z_global, z_global, hk)
   } else {
     if !rzr.load_into(count - 1, zs) {
-      abort("fe9_table_index_out_of_bounds")
+      return false
     }
     for k = count - 2; k >= 1; k = k - 1 {
       @field.fe9_secp_sqr(zs2, zs)
       @field.fe9_secp_mul(zs3, zs2, zs)
-      if !out_x.load_into(k, px) {
-        abort("fe9_table_index_out_of_bounds")
-      }
-      if !out_y.load_into(k, py) {
-        abort("fe9_table_index_out_of_bounds")
+      if !out_x.load_into(k, px) || !out_y.load_into(k, py) {
+        return false
       }
       @field.fe9_secp_mul(px, px, zs2)
       @field.fe9_secp_mul(py, py, zs3)
-      if !out_x.store_from(k, px) {
-        abort("fe9_table_index_out_of_bounds")
-      }
-      if !out_y.store_from(k, py) {
-        abort("fe9_table_index_out_of_bounds")
+      if !out_x.store_from(k, px) || !out_y.store_from(k, py) {
+        return false
       }
       if k == 1 {
         // out[0] shares Z_1 with out[1] -> reuse zs2, zs3 directly!
-        if !out_x.load_into(0, px) {
-          abort("fe9_table_index_out_of_bounds")
-        }
-        if !out_y.load_into(0, py) {
-          abort("fe9_table_index_out_of_bounds")
+        if !out_x.load_into(0, px) || !out_y.load_into(0, py) {
+          return false
         }
         @field.fe9_secp_mul(px, px, zs2)
         @field.fe9_secp_mul(py, py, zs3)
-        if !out_x.store_from(0, px) {
-          abort("fe9_table_index_out_of_bounds")
-        }
-        if !out_y.store_from(0, py) {
-          abort("fe9_table_index_out_of_bounds")
+        if !out_x.store_from(0, px) || !out_y.store_from(0, py) {
+          return false
         }
       } else {
         if !rzr.load_into(k, hk) {
-          abort("fe9_table_index_out_of_bounds")
+          return false
         }
         @field.fe9_secp_mul(zs, zs, hk)
       }
     }
     if !rzr.load_into(1, hk) {
-      abort("fe9_table_index_out_of_bounds")
+      return false
     }
     @field.fe9_secp_mul(zs, zs, hk)
     @field.fe9_secp_mul(z_global, z_global, zs)
@@ -1119,6 +1117,8 @@ fn secp_build_odd_multiples_globalz(
 ///|
 /// Build `count >= 2` true-affine odd multiples `[G, 3G, ..., (2*count - 1)G]`
 /// via Co-Z forward steps + ONE SafeGCD30 inversion folded into the backward pass.
+/// Returns `false` on any rejected bounded table read/write or degenerate `y == 0` / `h == 0`
+/// input fault (`V032-H-012`, `C02-F05`).
 fn secp_build_odd_multiples_affine(
   q0x : @field.Fe9Secp256k1,
   q0y : @field.Fe9Secp256k1,
@@ -1126,15 +1126,12 @@ fn secp_build_odd_multiples_affine(
   out_x : @field.Fe9TableSecp256k1,
   out_y : @field.Fe9TableSecp256k1,
   ws : SecpWs,
-) -> Unit {
-  if !out_x.store_from(0, q0x) {
-    abort("fe9_table_index_out_of_bounds")
+) -> Bool {
+  if count < 2 || @field.fe9_secp_is_zero(q0y) {
+    return false
   }
-  if !out_y.store_from(0, q0y) {
-    abort("fe9_table_index_out_of_bounds")
-  }
-  if count < 2 {
-    return
+  if !out_x.store_from(0, q0x) || !out_y.store_from(0, q0y) {
+    return false
   }
   let px = @field.fe9_secp_zero()
   let py = @field.fe9_secp_zero()
@@ -1163,6 +1160,9 @@ fn secp_build_odd_multiples_affine(
   let t7 = ws.t7
   for i = 1; i < count; i = i + 1 {
     @field.fe9_secp_sub(h, dx, px)
+    if @field.fe9_secp_is_zero(h) {
+      return false
+    }
     @field.fe9_secp_sub(r, dy, py)
     @field.fe9_secp_sqr(hh, h)
     @field.fe9_secp_mul(hhh, h, hh)
@@ -1175,14 +1175,10 @@ fn secp_build_odd_multiples_affine(
     @field.fe9_secp_sub(t6, u1, px)
     @field.fe9_secp_mul(t7, r, t6)
     @field.fe9_secp_sub(py, t7, s1)
-    if !out_x.store_from(i, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.store_from(i, py) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !rzr.store_from(i, h) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.store_from(i, px) ||
+      !out_y.store_from(i, py) ||
+      !rzr.store_from(i, h) {
+      return false
     }
     @field.fe9_secp_mul(z_prod, z_prod, h)
     if i + 1 < count {
@@ -1199,59 +1195,75 @@ fn secp_build_odd_multiples_affine(
   for k = count - 1; k >= 1; k = k - 1 {
     @field.fe9_secp_sqr(iz2, inv_z)
     @field.fe9_secp_mul(iz3, iz2, inv_z)
-    if !out_x.load_into(k, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.load_into(k, py) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.load_into(k, px) || !out_y.load_into(k, py) {
+      return false
     }
     @field.fe9_secp_mul(px, px, iz2)
     @field.fe9_secp_mul(py, py, iz3)
-    if !out_x.store_from(k, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.store_from(k, py) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.store_from(k, px) || !out_y.store_from(k, py) {
+      return false
     }
     if k > 1 {
       if !rzr.load_into(k, hk) {
-        abort("fe9_table_index_out_of_bounds")
+        return false
       }
       @field.fe9_secp_mul(inv_z, inv_z, hk)
     }
   }
+  true
 }
 
 ///|
-fn build_secp_precomp_tables() -> SecpPrecompTables {
+/// Checked `secp256k1` precomputation table builder (`V032-H-012`, `C02-F05`).
+/// Fails closed with `Err(...)` and leaves tables unavailable on any rejected
+/// bounded table write (`g_cap < g_table_size`) or invalid generator fault.
+fn try_build_secp_precomp_tables(
+  gx : @field.Fe9Secp256k1,
+  gy : @field.Fe9Secp256k1,
+  g_table_size : Int,
+  g_cap : Int,
+) -> Result[SecpPrecompTables, String] {
+  if g_table_size < 2 || g_cap < 0 {
+    return Err("secp256k1_precomp_invalid_bounds")
+  }
   let ws = SecpWs::new()
-  let gx = @field.fe9_secp_zero()
-  let gy = @field.fe9_secp_zero()
-  @field.fe9_secp_from_fp(gx, k_secp256k1_params.g.x)
-  @field.fe9_secp_from_fp(gy, k_secp256k1_params.g.y)
-
-  // 1. Build 512 odd multiples of G: [G, 3G, ..., 1023G] (w=11) via Co-Z + 1 SafeGCD30 inv
-  let g_x = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
-  let g_y = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
-  secp_build_odd_multiples_affine(gx, gy, SECP_G_TABLE_SIZE, g_x, g_y, ws)
+  // 1. Build 1,024 odd multiples of G: [G, 3G, ..., 2047G] (w=12) via Co-Z + 1 SafeGCD30 inv
+  let g_x = @field.Fe9TableSecp256k1::new(g_cap)
+  let g_y = @field.Fe9TableSecp256k1::new(g_cap)
+  if !secp_build_odd_multiples_affine(gx, gy, g_table_size, g_x, g_y, ws) {
+    return Err("secp256k1_g_table_write_or_input_fault")
+  }
 
   // phi(G) odd multiples = (beta * x_i, y_i) (shares g_y!)
-  let phig_x = @field.Fe9TableSecp256k1::new(SECP_G_TABLE_SIZE)
+  let phig_x = @field.Fe9TableSecp256k1::new(g_cap)
   let tmp = @field.fe9_secp_zero()
-  for i = 0; i < SECP_G_TABLE_SIZE; i = i + 1 {
+  for i = 0; i < g_table_size; i = i + 1 {
     if !g_x.load_into(i, tmp) {
-      abort("fe9_table_index_out_of_bounds")
+      return Err("secp256k1_g_table_read_fault")
     }
     @field.fe9_secp_mul(tmp, tmp, k_secp_beta_fe9)
     if !phig_x.store_from(i, tmp) {
-      abort("fe9_table_index_out_of_bounds")
+      return Err("secp256k1_phig_table_write_fault")
     }
   }
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
   let (comb_x, comb_y) = build_secp_comb_table_for_gen(gx, gy, ws)
 
-  { g_x, g_y, phig_x, comb_x, comb_y }
+  Ok({ g_x, g_y, phig_x, comb_x, comb_y })
+}
+
+///|
+fn build_secp_precomp_tables() -> SecpPrecompTables {
+  let gx = @field.fe9_secp_zero()
+  let gy = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(gx, k_secp256k1_params.g.x)
+  @field.fe9_secp_from_fp(gy, k_secp256k1_params.g.y)
+  match
+    try_build_secp_precomp_tables(gx, gy, SECP_G_TABLE_SIZE, SECP_G_TABLE_SIZE) {
+    Ok(tbls) => tbls
+    Err(msg) => abort(msg)
+  }
 }
 
 ///|
@@ -1263,7 +1275,7 @@ let k_secp_tables : SecpPrecompTables = build_secp_precomp_tables()
 
 ///|
 /// Compute Jacobian `R = u1 * G + u2 * Q` using GLV 4-way Joint Straus wNAF
-/// (`<= 129` doublings, `w=11` for G/phi(G), inversion-free Global-Z `w=5` for Q/phi(Q))
+/// (`<= 129` doublings, `w=12` for G/phi(G), inversion-free Global-Z `w=5` for Q/phi(Q))
 /// in flat `Fe9` scratch (stores into `rx, ry, rz`).
 fn secp_verify_linear_comb_jac(
   u1 : @field.FnSecp256k1,
@@ -1277,7 +1289,7 @@ fn secp_verify_linear_comb_jac(
   let (neg1, abs1, neg2, abs2) = glv_split_secp256k1(u1)
   let (neg3, abs3, neg4, abs4) = glv_split_secp256k1(u2)
 
-  // Encode all 4 128-bit scalars into wNAF (w=11 for G/phi(G), w=5 for Q/phi(Q))
+  // Encode all 4 128-bit scalars into wNAF (w=12 for G/phi(G), w=5 for Q/phi(Q))
   let w1 = FixedArray::make(132, 0)
   let w2 = FixedArray::make(132, 0)
   let w3 = FixedArray::make(132, 0)
@@ -1564,6 +1576,7 @@ fn verify_x_matches_r_secp256k1_portable(
   q : AffinePointSecp256k1,
   r : @field.NonZeroScalarSecp256k1,
 ) -> VerifyXOutcome {
+  k1_stage_portable_reverify_calls.val = k1_stage_portable_reverify_calls.val + 1
   let ws = SecpWs::new()
   let rx = @field.fe9_secp_zero()
   let ry = @field.fe9_secp_zero()
@@ -1616,6 +1629,7 @@ fn verify_schnorr_r_secp256k1_portable(
   p : AffinePointSecp256k1,
   r_fp : @field.FpSecp256k1,
 ) -> VerifyXOutcome {
+  k1_stage_portable_reverify_calls.val = k1_stage_portable_reverify_calls.val + 1
   let ws = SecpWs::new()
   let rx = @field.fe9_secp_zero()
   let ry = @field.fe9_secp_zero()
@@ -1645,6 +1659,79 @@ fn verify_schnorr_r_secp256k1_portable(
     Mismatch
   } else {
     Matches
+  }
+}
+
+///|
+/// Dispatch a native 4-code ECDSA status (`0 = SFJ_OK`, `1 = SFJ_INVALID`,
+/// `2 = SFJ_RETRY`, `3 = SFJ_ERROR`, `-1 = backend unavailable`) per
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`).
+/// Terminal statuses return immediately with zero fallback passes; ambiguous
+/// statuses take at most the single matrix-specified fallback (zero re-entry
+/// into native FFI). Kept pure-MoonBit for 4-target whitebox verification.
+#warnings("-unused_value")
+fn dispatch_k1_verify_x_native_rc(
+  rc : Int,
+  u1 : @field.FnSecp256k1,
+  u2 : @field.FnSecp256k1,
+  u2_inv : @field.FnSecp256k1,
+  q : AffinePointSecp256k1,
+  r : @field.NonZeroScalarSecp256k1,
+) -> VerifyXOutcome {
+  if rc == 0 {
+    Matches
+  } else if rc == 1 {
+    if u1.to_nonzero() is None {
+      return Mismatch
+    }
+    k1_stage_infinity_disambig_calls.val = k1_stage_infinity_disambig_calls.val +
+      1
+    let k_inf = u1.mul(u2_inv).neg()
+    if secp_scalar_mul_base_public_fast(k_inf) ==
+      ProjectivePointSecp256k1::from_affine(q) {
+      InfinityResult
+    } else {
+      Mismatch
+    }
+  } else {
+    verify_x_matches_r_secp256k1_portable(u1, u2, q, r)
+  }
+}
+
+///|
+/// Dispatch a native 4-code BIP-340 Schnorr status (`0..3`, `-1`) per
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`).
+#warnings("-unused_value")
+fn dispatch_k1_schnorr_native_rc(
+  rc : Int,
+  s : @field.FnSecp256k1,
+  e : @field.FnSecp256k1,
+  neg_e : @field.FnSecp256k1,
+  p : AffinePointSecp256k1,
+  r_fp : @field.FpSecp256k1,
+) -> VerifyXOutcome {
+  if rc == 0 {
+    Matches
+  } else if rc == 1 {
+    match e.to_nonzero() {
+      None => if s.to_nonzero() is None { InfinityResult } else { Mismatch }
+      Some(e_nz) => {
+        if s.to_nonzero() is None {
+          return Mismatch
+        }
+        k1_stage_infinity_disambig_calls.val = k1_stage_infinity_disambig_calls.val +
+          1
+        let k_inf = s.mul(e_nz.inv_public().to_fn())
+        if secp_scalar_mul_base_public_fast(k_inf) ==
+          ProjectivePointSecp256k1::from_affine(p) {
+          InfinityResult
+        } else {
+          Mismatch
+        }
+      }
+    }
+  } else {
+    verify_schnorr_r_secp256k1_portable(s, neg_e, p, r_fp)
   }
 }
 
@@ -1757,8 +1844,8 @@ fn secp_rcb_add_mixed_ct(
 }
 
 ///|
-/// Parameterized constant-time 16×16 L1-resident affine Comb base-point scalar multiplication
-/// for `y^2 = x^3 + b mod p_secp256k1` (`a = 0, b3 = 3*b <= 63`):
+/// Parameterized constant-time 16×15 L1-resident affine Comb base-point scalar multiplication
+/// (`240` points, `33.75 KiB` / `34,560 B`) for `y^2 = x^3 + b mod p_secp256k1` (`a = 0, b3 = 3*b <= 63`):
 /// Consumes `SecretScalarSecp256k1` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// `12` complete RCB Alg 9 doublings + `64` unconditional 15-entry CT linear scans +
 /// `64` complete RCB Alg 8 mixed additions + branchless `fe9_secp_ct_select(nib != 0)`.
@@ -1819,7 +1906,7 @@ fn secp_scalar_mul_base_comb_ct_with(
 }
 
 ///|
-/// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `secp256k1`.
+/// Constant-time 16×15 L1-resident affine Comb base-point scalar multiplication for `secp256k1`.
 fn secp_scalar_mul_base_comb_ct(
   k : @field.SecretScalarSecp256k1,
 ) -> ProjectivePointSecp256k1 {
