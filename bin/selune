@@ -1651,46 +1651,21 @@ cmd_tribble() {
 }
 
 # B6.2: Recompute canonical SHA-256 across all CT-scope source files listed in
-# `openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json` (plus `mbcrypto.c`)
-# and exit 1 on any mismatch (catches 07 M1 / 07 M3').
-cmd_check_ct_digest() {
-  local receipt_path="$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
-  local root_dir="$REPO_ROOT"
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      -h|--help)
-        cat <<'EOF'
-Usage: selune check-ct-digest [--root DIR] [RECEIPT_JSON]
-
-Recomputes the canonical SHA-256 source digest across all CT-scope source files
-listed in `digest_provenance.canonical_source_files` (verifying `libs/crypto_ffi/csrc/mbcrypto.c`
-is covered) and compares against `tuple.source_digest` and `digest_provenance.source_digest`.
-Exits 0 on exact match, 1 on any mismatch or missing file.
-EOF
-        return 0
-        ;;
-      --root)
-        [ $# -ge 2 ] || die "--root requires a directory"
-        root_dir="$2"
-        shift 2
-        ;;
-      -*)
-        die "Unknown option for check-ct-digest: $1"
-        ;;
-      *)
-        receipt_path="$1"
-        shift
-        ;;
-    esac
-  done
+# the dual-host CT receipts (ARM64 idle, ARM64 16w saturated, x86-64 idle,
+# x86-64 16w saturated — plus `mbcrypto.c`) and exit 1 on any mismatch.
+cmd_check_ct_digest_single() {
+  local root_dir="$1"
+  local receipt_path="$2"
 
   [ -f "$receipt_path" ] || die "CT receipt not found: $receipt_path"
 
-  local tuple_digest="" prov_digest="" files_list=""
+  local tuple_digest="" prov_digest="" files_list="" verdict="" objdump_leaks=""
   if command -v jq >/dev/null 2>&1; then
     tuple_digest="$(jq -r '.tuple.source_digest // empty' "$receipt_path")"
     prov_digest="$(jq -r '.digest_provenance.source_digest // empty' "$receipt_path")"
     files_list="$(jq -r '(.digest_provenance.canonical_source_files // [])[]' "$receipt_path")"
+    verdict="$(jq -r '.gate_validation.verdict // empty' "$receipt_path")"
+    objdump_leaks="$(jq -r '.objdump_scan.branch_leak_count // empty' "$receipt_path")"
   else
     tuple_digest="$(awk -F'"' '/"tuple"/ { in_t=1 } in_t && /"source_digest"/ { print $4; exit }' "$receipt_path")"
     prov_digest="$(awk -F'"' '/"digest_provenance"/ { in_p=1 } in_p && /"source_digest"/ { print $4; exit }' "$receipt_path")"
@@ -1711,6 +1686,14 @@ EOF
   fi
   if [ -n "$prov_digest" ] && [ "$prov_digest" != "$tuple_digest" ]; then
     echo "[selune] CT_DIGEST FAIL: tuple.source_digest (${tuple_digest}) != digest_provenance.source_digest (${prov_digest})" >&2
+    return 1
+  fi
+  if [ -n "$verdict" ] && [ "$verdict" != "Admitted" ]; then
+    echo "[selune] CT_DIGEST FAIL: receipt verdict is '${verdict}' (expected Admitted) in $receipt_path" >&2
+    return 1
+  fi
+  if [ -n "$objdump_leaks" ] && [ "$objdump_leaks" != "0" ]; then
+    echo "[selune] CT_DIGEST FAIL: receipt reports ${objdump_leaks} objdump leaks in $receipt_path" >&2
     return 1
   fi
   if [ -z "$files_list" ]; then
@@ -1757,14 +1740,63 @@ EOF
   local computed_digest="sha256:${computed_hex}"
 
   if [ "$computed_digest" != "$tuple_digest" ]; then
-    echo "[selune] CT_DIGEST FAIL: source_digest mismatch (${file_count} files hashed, mbcrypto.c covered)" >&2
+    echo "[selune] CT_DIGEST FAIL: source_digest mismatch (${file_count} files hashed, mbcrypto.c covered) in $receipt_path" >&2
     echo "  recorded: ${tuple_digest}" >&2
     echo "  computed: ${computed_digest}" >&2
     echo "  remediation: regenerate CT receipt after modifying CT-scope sources." >&2
     return 1
   fi
 
-  info "CT_DIGEST PASS: ${computed_digest} (${file_count} CT-scope files including libs/crypto_ffi/csrc/mbcrypto.c)"
+  info "CT_DIGEST PASS: ${computed_digest} (${file_count} CT-scope files including libs/crypto_ffi/csrc/mbcrypto.c; $(basename "$receipt_path"))"
+  return 0
+}
+
+cmd_check_ct_digest() {
+  local root_dir="$REPO_ROOT"
+  local -a receipt_paths=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune check-ct-digest [--root DIR] [RECEIPT_JSON ...]
+
+Recomputes the canonical SHA-256 source digest across all CT-scope source files
+listed in `digest_provenance.canonical_source_files` (verifying `libs/crypto_ffi/csrc/mbcrypto.c`
+is covered) and compares against `tuple.source_digest` and `digest_provenance.source_digest`.
+When no RECEIPT_JSON is supplied, verifies all 4 dual-host CT receipts
+(ARM64 idle, ARM64 16w saturated, x86-64 idle, x86-64 16w saturated).
+Exits 0 on exact match, 1 on any mismatch or missing file.
+EOF
+        return 0
+        ;;
+      --root)
+        [ $# -ge 2 ] || die "--root requires a directory"
+        root_dir="$2"
+        shift 2
+        ;;
+      -*)
+        die "Unknown option for check-ct-digest: $1"
+        ;;
+      *)
+        receipt_paths+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  if [ "${#receipt_paths[@]}" -eq 0 ]; then
+    receipt_paths=(
+      "$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
+      "$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"
+      "$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json"
+      "$REPO_ROOT/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
+    )
+  fi
+
+  local rp=""
+  for rp in "${receipt_paths[@]}"; do
+    cmd_check_ct_digest_single "$root_dir" "$rp" || return 1
+  done
 
   local ct_asm_script="$REPO_ROOT/libs/crypto_ffi/csrc/check_ct_asm.sh"
   if [ ! -x "$ct_asm_script" ]; then

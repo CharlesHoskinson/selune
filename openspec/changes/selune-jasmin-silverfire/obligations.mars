@@ -198,7 +198,7 @@ requirement JasminSf010:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a7da8c9428b7c55e8676ea277f5e4b6b062f3e3ef6fefb023f3b30cb93777c59" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
   code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b" symbol "VaultHandleSecp256k1::wipe_and_free"
   x-evidence.lane "binsec"
   x-release.requirement "JASMIN-SF-010"
@@ -468,7 +468,7 @@ requirement JasminSf027:
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz" sha256 "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777" symbol "sfj_k1_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz" sha256 "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2" symbol "sfj_p256_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fn_mont.jazz" sha256 "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937" symbol "sfj_p256_fn_inv_ct"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_safegcd62_divsteps_ct"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a7da8c9428b7c55e8676ea277f5e4b6b062f3e3ef6fefb023f3b30cb93777c59" symbol "mbcrypto_safegcd62_divsteps_ct"
   x-evidence.lane "cryptoline"
   x-release.requirement "JASMIN-SF-027"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-027-field-domain-correctness"

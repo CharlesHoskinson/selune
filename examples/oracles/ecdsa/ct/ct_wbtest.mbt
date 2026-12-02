@@ -44,7 +44,16 @@ fn wb_clean_disasm() -> String {
   "   1e804:\td65f03c0 \tret\n" +
   "000000000001e850 <sfj_p256_sign_core_ct_arm>:\n" +
   "   1e850:\t9b017c00 \tmul\tx0, x0, x1\n" +
-  "   1e854:\td65f03c0 \tret\n"
+  "   1e854:\td65f03c0 \tret\n" +
+  "000000000001e900 <mbcrypto_vault_handle_derive_rfc6979_k>:\n" +
+  "   1e900:\taa0003e1 \tmov\tx1, x0\n" +
+  "   1e904:\td65f03c0 \tret\n" +
+  "000000000001e950 <mbcrypto_vault_handle_sign_scalar_ct>:\n" +
+  "   1e950:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e954:\td65f03c0 \tret\n" +
+  "000000000001ea00 <sf_ecdsa_vault_sign_scalar_ct>:\n" +
+  "   1ea00:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1ea04:\td65f03c0 \tret\n"
 }
 
 ///|
@@ -634,6 +643,20 @@ test "C9 + B6.6 + R1-H3: 10 M07 vartime inv_public positive control triggers |t|
   assert_true(acc_att_secp != 0UL)
   assert_true(acc_att_p256 != 0UL)
   assert_true(ecdsa_vault_free_secret(h_ev))
+  let (fb_tok_k1, fb_gen_k1) = ecdsa_vault_handle_alloc(1, d_bytes)
+  let (fb_tok_p256, fb_gen_p256) = ecdsa_vault_handle_alloc(2, d_bytes)
+  assert_true(fb_tok_k1 != 0UL && fb_gen_k1 != 0UL)
+  assert_true(fb_tok_p256 != 0UL && fb_gen_p256 != 0UL)
+  let acc_fb_secp = ecdsa_vault_sign_attempt_fallback_ct(
+    1, fb_tok_k1, fb_gen_k1, dig_bytes, true,
+  )
+  let acc_fb_p256 = ecdsa_vault_sign_attempt_fallback_ct(
+    2, fb_tok_p256, fb_gen_p256, dig_bytes, false,
+  )
+  assert_true(acc_fb_secp != 0UL)
+  assert_true(acc_fb_p256 != 0UL)
+  assert_true(ecdsa_vault_handle_free(1, fb_tok_k1, fb_gen_k1))
+  assert_true(ecdsa_vault_handle_free(2, fb_tok_p256, fb_gen_p256))
 
   // 3. B6.6 + R1-H3: mbcrypto_c_sha256 + 46-file canonical source digest covering ct.mbt, mbcrypto.c & crypto_jasmin CT sources
   let root = resolve_repo_root("").unwrap()
@@ -659,6 +682,9 @@ test "C9 + B6.6 + R1-H3: 10 M07 vartime inv_public positive control triggers |t|
   req_families.push(("sfj_vault_sign_core_ct", ["sfj_vault_sign_core_ct"]))
   req_families.push(("sfj_k1_sign_core_ct", ["sfj_k1_sign_core_ct_arm", "sfj_k1_sign_core_ct_x86"]))
   req_families.push(("sfj_p256_sign_core_ct", ["sfj_p256_sign_core_ct_arm", "sfj_p256_sign_core_ct_x86"]))
+  req_families.push(("mbcrypto_vault_handle_derive_rfc6979_k", ["mbcrypto_vault_handle_derive_rfc6979_k"]))
+  req_families.push(("mbcrypto_vault_handle_sign_scalar_ct", ["mbcrypto_vault_handle_sign_scalar_ct"]))
+  req_families.push(("sf_ecdsa_vault_sign_scalar_ct", ["sf_ecdsa_vault_sign_scalar_ct"]))
   match
     @sfct.verify_objdump_scan_gate(
       live_scan,

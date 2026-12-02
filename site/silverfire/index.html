@@ -101,7 +101,7 @@
           <div class="sf-stat">
             <p class="sf-stat-value">3/3 Admitted</p>
             <p class="sf-stat-label">dual-host <code>dudect</code> + 604/604 MARS pins</p>
-            <p class="sf-stat-detail">All 25 shipped CT primitives (28 workloads, incl. shipped Jasmin/ARMv8-A vault accelerator and SF-01 RFC 6979) pass ARMv9 idle (max |t| 2.787), ARMv9 16-worker saturated (2.859 across 3.39M sigs @ 254k/s) and x86-64 shipped CT binary (2.100). CBMC proves 2,536/2,536 C11 TCB properties (14,289/14,289 total); Tribble logs 2.79M execs with 0 crashes.</p>
+            <p class="sf-stat-detail">All 28 shipped CT primitives (31 workloads, incl. shipped Jasmin/ARMv8-A vault accelerator, forced C11 scalar + [k]G fallback, and SF-01 RFC 6979) pass all 4/4 dual-host receipts: ARMv9 idle (max |t| 2.374), ARMv9 16-worker saturated (2.568 across 25.88M sigs @ 256k/s), x86-64 idle (4.255), and x86-64 16-worker saturated (1.838 across 11.50M sigs @ 244k/s). CBMC proves 2,536/2,536 C11 TCB properties (14,289/14,289 total); Tribble logs 2.79M execs with 0 crashes.</p>
           </div>
         </div>
       </section>
@@ -329,7 +329,7 @@
         </div>
 
         <div class="sf-badges" aria-label="Security under load">
-          <p class="sf-badge"><span class="sf-badge-k">dudect under load</span> 25/25 shipped CT primitives pass with |t| ≤ 2.859 while 16 workers verify 3,394,048 signatures at 253,629/s, with 0 parity failures and 0 orphaned workers</p>
+          <p class="sf-badge"><span class="sf-badge-k">dudect under load</span> 28/28 shipped CT primitives pass on both hosts under 16-worker saturation: ARMv9 |t| ≤ 2.568 (25,876,480 sigs @ 256,309/s) &amp; x86-64 |t| ≤ 1.838 (11,503,616 sigs @ 243,658/s), 0 parity failures and 0 orphaned workers</p>
           <p class="sf-badge"><span class="sf-badge-k">Zero CT leaks</span> 0 leaks across 111 ARM64 CT symbols (26,726 insns) and 111 x86-64 CT symbols (44,817 insns) on the shipped CT binary, plus 3-lane <code>check_ct_asm.sh</code> (<code>gcc</code>, <code>clang</code>, LLVM-IR)</p>
           <p class="sf-badge"><span class="sf-badge-k">Isolation</span> <code>posix_spawn</code> + <code>exec</code>, <code>MADV_DONTFORK</code>, 0 secret symbols in <code>selune_mcw.exe</code> on both architectures</p>
         </div>
@@ -371,9 +371,10 @@
             <li>Scaling on x86-64: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"><code>silverfire-mt-huginn-scaling.json</code></a> (<code>20e2f350…</code>)</li>
             <li>Scaling on ARMv9: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json"><code>silverfire-mt-muninn-scaling.json</code></a> (<code>f506c9f0…</code>)</li>
             <li>Scaling in <code>wasm-gc</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json"><code>silverfire-mt-web-scaling.json</code></a> (<code>0f27be6a…</code>)</li>
-            <li>ARMv9 idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"><code>ecdsa-native-ct-receipt.json</code></a> (<code>e5729e5b…</code>)</li>
-            <li>ARMv9 16-worker saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"><code>ecdsa-native-ct-saturated-receipt.json</code></a> (<code>7bb3f7e1…</code>)</li>
-            <li>x86-64 shipped binary <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json"><code>ecdsa-native-ct-huginn-receipt.json</code></a> (<code>e849dfc9…</code>)</li>
+            <li>ARMv9 idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"><code>ecdsa-native-ct-receipt.json</code></a> (<code>a8ff4a7d…</code>)</li>
+            <li>ARMv9 16-worker saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"><code>ecdsa-native-ct-saturated-receipt.json</code></a> (<code>f8f66151…</code>)</li>
+            <li>x86-64 idle <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json"><code>ecdsa-native-ct-huginn-receipt.json</code></a> (<code>baa66bef…</code>)</li>
+            <li>x86-64 16-worker saturated <code>dudect</code>: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json"><code>ecdsa-native-ct-huginn-saturated-receipt.json</code></a> (<code>8f5a5ba0…</code>)</li>
             <li>Implementation proofs: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json"><code>formal-bridge-impl-receipt.json</code></a> (<code>9cca012d…</code>)</li>
             <li>BrowserStack 6/6 Wasm signing: <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json"><code>browserstack-wasm-signing-benchmarks.json</code></a> (<code>9c726c3a…</code>)</li>
           </ul>
@@ -383,40 +384,43 @@
       <!-- Constant time detail -->
       <section id="constant-time" aria-labelledby="ct-title">
         <h2 id="ct-title">Constant time, measured on both architectures</h2>
-        <p>All RFC 6979 and BIP-340 nonce paths enforce the <strong>SF-01</strong> fixed-window schedule (<code>FIXED_EXTRA_ROUNDS=4</code>, supported-curve allowlist, non-inlined <code>mbcrypto_rfc6979_select_candidate_ct</code>, permanent Warden guard <code>WD-CAG-006</code>) and pass the 3-lane compiler/IR gate <code>libs/crypto_ffi/csrc/check_ct_asm.sh</code> (<code>gcc -O2 -S</code>, <code>clang -O2 -S</code>, LLVM-IR <code>br i1</code>). The <code>dudect</code> harness runs a Welch two-sample <var>t</var>-test (20,000 samples/workload) across all 25 shipped CT primitives (28 workloads total, including the shipped native vault accelerator route <code>sf_ecdsa_vault_sign_attempt_rfc6979_ct</code> → <code>sfj_vault_sign_core_ct</code>) and admits a binary only when every shipped |<var>t</var>| stays below 4.5 while two deliberately leaky controls score above 90. All 3/3 dual-host receipts pass <code>./bin/selune check-ct-digest</code> (canonical 46-file source digest <code>107a2a47…</code>, covering both C11 and shipped <code>libs/crypto_jasmin/</code> CT sources) with 0 <code>objdump</code> leaks directly on the timed CT binary across 111 ARM64 CT symbols and 111 x86-64 CT symbols (31 strict branchless kernels including <code>sfj_{k1,p256}_sign_core_ct_{arm,x86}</code> and <code>mbcrypto_ct_modinv_u256</code>).</p>
+        <p>All RFC 6979 and BIP-340 nonce paths enforce the <strong>SF-01</strong> fixed-window schedule (<code>FIXED_EXTRA_ROUNDS=4</code>, supported-curve allowlist, non-inlined <code>mbcrypto_rfc6979_select_candidate_ct</code>, permanent Warden guard <code>WD-CAG-006</code>) and pass the 3-lane compiler/IR gate <code>libs/crypto_ffi/csrc/check_ct_asm.sh</code> (<code>gcc -O2 -S</code>, <code>clang -O2 -S</code>, LLVM-IR <code>br i1</code>). Guarded HMAC-SHA-256 stores its software message schedule <code>uint32_t sha_w[64]</code> directly inside the 768 B mlocked <code>sf_sign_workspace_t</code> (<code>60 KiB ≤ 64 KiB RLIMIT_MEMLOCK</code>, zero <code>alloca [64 x i32]</code> in Clang <code>-O2 -emit-llvm</code> IR). The <code>dudect</code> harness runs a Welch two-sample <var>t</var>-test (20,000 samples/workload) across all 28 shipped CT primitives (31 workloads total, including both the shipped native vault accelerator route <code>sf_ecdsa_vault_sign_attempt_rfc6979_ct</code> → <code>sfj_vault_sign_core_ct</code> and the forced C11 scalar + <code>[k]G</code> fallback route <code>sf_ecdsa_vault_sign_attempt_fallback_ct</code> → <code>mbcrypto_vault_handle_derive_rfc6979_k</code> + <code>sf_vault_scalar_mul_base_ct_sw</code> + <code>mbcrypto_vault_handle_sign_scalar_ct</code> + <code>sf_ecdsa_vault_sign_scalar_ct</code>) and admits a binary only when every shipped |<var>t</var>| stays below 4.5 while two deliberately leaky controls score above 88. All 4/4 dual-host receipts pass <code>./bin/selune check-ct-digest</code> (canonical 46-file source digest <code>4538b8d8…</code>, covering both C11 and shipped <code>libs/crypto_jasmin/</code> CT sources) with 0 <code>objdump</code> leaks directly on the timed CT binary across 111 ARM64 CT symbols and 111 x86-64 CT symbols (31 strict branchless kernels including <code>sfj_{k1,p256}_sign_core_ct_{arm,x86}</code> and <code>mbcrypto_ct_modinv_u256</code>).</p>
         <div class="table-wrap">
           <table class="sf-table">
-            <caption>Welch |t| across all 28 dual-host <code>dudect</code> workloads (threshold |t| &lt; 4.5; positive controls &gt; 10)</caption>
-            <thead><tr><th scope="col">Workload</th><th scope="col">ARMv9 Idle (<code>cntvct_el0</code>)</th><th scope="col">ARMv9 16-worker sat</th><th scope="col">x86-64 Shipped CT (<code>rdtsc</code>)</th></tr></thead>
+            <caption>Welch |t| across all 31 dual-host <code>dudect</code> workloads (threshold |t| &lt; 4.5; positive controls &gt; 10)</caption>
+            <thead><tr><th scope="col">Workload</th><th scope="col">ARMv9 Idle (<code>cntvct_el0</code>)</th><th scope="col">ARMv9 16-worker sat</th><th scope="col">x86-64 Idle (<code>rdtsc</code>)</th><th scope="col">x86-64 16-worker sat</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>scalar_mul_base_ct_secp256k1</code></th><td>0.124</td><td>0.001</td><td>0.192</td></tr>
-              <tr><th scope="row"><code>scalar_mul_base_ct_p256</code></th><td>0.652</td><td>0.127</td><td>0.426</td></tr>
-              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_inv</code></th><td>2.127</td><td>0.038</td><td>1.322</td></tr>
-              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_sign_s</code></th><td>0.234</td><td>0.781</td><td>0.870</td></tr>
-              <tr><th scope="row"><code>SecretScalarP256::ct_inv</code></th><td>0.445</td><td>1.303</td><td>0.437</td></tr>
-              <tr><th scope="row"><code>SecretScalarP256::ct_sign_s</code></th><td>0.291</td><td>2.326</td><td>0.330</td></tr>
-              <tr><th scope="row"><code>ProjectivePointSecp256k1::to_affine</code></th><td>0.224</td><td>0.968</td><td>0.294</td></tr>
-              <tr><th scope="row"><code>ProjectivePointP256::to_affine</code></th><td>1.005</td><td>0.507</td><td>0.803</td></tr>
-              <tr><th scope="row"><code>FpSecp256k1::inv_ct</code></th><td>2.787</td><td>1.550</td><td>0.799</td></tr>
-              <tr><th scope="row"><code>FpP256::inv_ct</code></th><td>1.961</td><td>0.124</td><td>1.904</td></tr>
-              <tr><th scope="row"><code>normalize_low_s_secp256k1</code></th><td>0.624</td><td>0.526</td><td>0.903</td></tr>
-              <tr><th scope="row"><code>normalize_low_s_typed_p256</code></th><td>1.978</td><td>2.859</td><td>0.430</td></tr>
-              <tr><th scope="row"><code>SecretScalarSecp256k1::derive_rfc6979_k</code></th><td>2.186</td><td>1.009</td><td>1.525</td></tr>
-              <tr><th scope="row"><code>SecretScalarP256::derive_rfc6979_k</code></th><td>0.389</td><td>0.912</td><td>0.590</td></tr>
-              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[secp256k1]</code></th><td>0.787</td><td>1.827</td><td>1.577</td></tr>
-              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[p256]</code></th><td>1.690</td><td>0.708</td><td>0.901</td></tr>
-              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[p256_sf01_natural_reject]</code></th><td class="win">1.417</td><td class="win">2.548</td><td class="win">1.002</td></tr>
-              <tr><th scope="row"><code>sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1]</code></th><td>2.459</td><td>1.380</td><td>2.100</td></tr>
-              <tr><th scope="row"><code>sf_ecdsa_vault_sign_s_rfc6979_ct[p256]</code></th><td>0.951</td><td>0.655</td><td>0.667</td></tr>
-              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[secp256k1]</code></th><td class="win">0.820</td><td class="win">0.712</td><td class="win">0.215</td></tr>
-              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256]</code></th><td class="win">0.557</td><td class="win">0.195</td><td class="win">1.288</td></tr>
-              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256_sf01_natural_reject]</code></th><td class="win">1.668</td><td class="win">0.382</td><td class="win">1.023</td></tr>
-              <tr><th scope="row"><code>ct_lookup_u256</code></th><td>0.432</td><td>0.414</td><td>0.902</td></tr>
-              <tr><th scope="row"><code>ct_lt_u256</code></th><td>0.995</td><td>0.618</td><td>1.370</td></tr>
-              <tr><th scope="row"><code>reduce_u512_mod_p_secp256k1</code></th><td>1.243</td><td>1.391</td><td>0.287</td></tr>
-              <tr><th scope="row">Clean baseline (fixed against fixed)</th><td>2.402</td><td>3.850</td><td>0.780</td></tr>
-              <tr><th scope="row">Positive control: leaky secret-bit branch</th><td>2,073.065, detected</td><td>2,083.843, detected</td><td>1,560.214, detected</td></tr>
-              <tr><th scope="row">Positive control: vartime inversion on secret <var>k</var></th><td>97.250, detected</td><td>106.793, detected</td><td>118.458, detected</td></tr>
+              <tr><th scope="row"><code>scalar_mul_base_ct_secp256k1</code></th><td>0.209</td><td>0.269</td><td>1.136</td><td>0.192</td></tr>
+              <tr><th scope="row"><code>scalar_mul_base_ct_p256</code></th><td>0.620</td><td>1.868</td><td>0.738</td><td>0.464</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_inv</code></th><td>2.090</td><td>0.332</td><td>1.320</td><td>0.191</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::ct_sign_s</code></th><td>0.806</td><td>0.352</td><td>3.215</td><td>1.208</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::ct_inv</code></th><td>2.374</td><td>0.434</td><td>1.128</td><td>0.171</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::ct_sign_s</code></th><td>0.155</td><td>0.814</td><td>0.402</td><td>0.120</td></tr>
+              <tr><th scope="row"><code>ProjectivePointSecp256k1::to_affine</code></th><td>1.249</td><td>0.661</td><td>0.298</td><td>0.222</td></tr>
+              <tr><th scope="row"><code>ProjectivePointP256::to_affine</code></th><td>0.756</td><td>0.360</td><td>0.493</td><td>0.960</td></tr>
+              <tr><th scope="row"><code>FpSecp256k1::inv_ct</code></th><td>0.286</td><td>0.175</td><td>1.768</td><td>0.162</td></tr>
+              <tr><th scope="row"><code>FpP256::inv_ct</code></th><td>0.550</td><td>0.758</td><td>0.011</td><td>0.418</td></tr>
+              <tr><th scope="row"><code>normalize_low_s_secp256k1</code></th><td>0.269</td><td>1.848</td><td>0.218</td><td>0.291</td></tr>
+              <tr><th scope="row"><code>normalize_low_s_typed_p256</code></th><td>1.252</td><td>1.657</td><td>1.963</td><td>0.212</td></tr>
+              <tr><th scope="row"><code>SecretScalarSecp256k1::derive_rfc6979_k</code></th><td>1.062</td><td>0.678</td><td>3.349</td><td>0.392</td></tr>
+              <tr><th scope="row"><code>SecretScalarP256::derive_rfc6979_k</code></th><td>0.169</td><td>1.434</td><td>4.255</td><td>0.615</td></tr>
+              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[secp256k1]</code></th><td>0.363</td><td>2.568</td><td>0.249</td><td>0.585</td></tr>
+              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[p256]</code></th><td>0.272</td><td>1.112</td><td>0.806</td><td>0.223</td></tr>
+              <tr><th scope="row"><code>mbcrypto_rfc6979_sha256_derive_k[p256_sf01_natural_reject]</code></th><td class="win">0.884</td><td class="win">2.028</td><td class="win">0.167</td><td class="win">0.505</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_s_rfc6979_ct[secp256k1]</code></th><td>0.871</td><td>0.634</td><td>0.088</td><td>0.400</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_s_rfc6979_ct[p256]</code></th><td>1.117</td><td>0.564</td><td>0.473</td><td>0.051</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[secp256k1]</code></th><td class="win">1.698</td><td class="win">1.752</td><td class="win">1.440</td><td class="win">0.369</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256]</code></th><td class="win">0.328</td><td class="win">0.574</td><td class="win">0.325</td><td class="win">0.020</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256_sf01_natural_reject]</code></th><td class="win">0.682</td><td class="win">1.132</td><td class="win">0.284</td><td class="win">0.360</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_fallback_ct[secp256k1]</code></th><td class="win">0.358</td><td class="win">0.242</td><td class="win">0.728</td><td class="win">0.739</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_fallback_ct[p256]</code></th><td class="win">0.827</td><td class="win">1.301</td><td class="win">0.852</td><td class="win">0.355</td></tr>
+              <tr><th scope="row"><code>sf_ecdsa_vault_sign_attempt_fallback_ct[p256_sf01_natural_reject]</code></th><td class="win">0.456</td><td class="win">1.170</td><td class="win">2.042</td><td class="win">0.327</td></tr>
+              <tr><th scope="row"><code>ct_lookup_u256</code></th><td>2.247</td><td>1.105</td><td>0.086</td><td>0.268</td></tr>
+              <tr><th scope="row"><code>ct_lt_u256</code></th><td>0.607</td><td>1.277</td><td>2.320</td><td>1.838</td></tr>
+              <tr><th scope="row"><code>reduce_u512_mod_p_secp256k1</code></th><td>0.405</td><td>2.066</td><td>0.466</td><td>0.963</td></tr>
+              <tr><th scope="row">Clean baseline (fixed against fixed)</th><td>3.328</td><td>0.879</td><td>0.434</td><td>1.151</td></tr>
+              <tr><th scope="row">Positive control: leaky secret-bit branch</th><td>2,089.700, detected</td><td>2,074.451, detected</td><td>1,550.839, detected</td><td>1,152.574, detected</td></tr>
+              <tr><th scope="row">Positive control: vartime inversion on secret <var>k</var></th><td>99.903, detected</td><td>103.445, detected</td><td>125.770, detected</td><td>88.265, detected</td></tr>
             </tbody>
           </table>
         </div>
@@ -571,7 +575,7 @@ withContext (defaultContextConfig workerBin) $ \ctx -&gt; do
             <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-17</span><span class="cag-title">Secret-Branch-Free &amp; Secret-Memory-Index-Free Execution</span><span class="cag-method">inspection</span><span class="cag-flag">Hardened: SF-01 fixed-window selection + Jasmin/C11 CT &amp; LLVM-IR SMT fixtures stay at L2.</span></li>
             <li class="cag-gate"><span class="cag-id">CAG-18</span><span class="cag-title">Zero Variable-Time Division/Modulo Instructions in Shipped Disassembly</span><span class="cag-method">disassembly</span></li>
             <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-19</span><span class="cag-title">Compiler-Barrier &amp; Optimization Leakage Resistance</span><span class="cag-method">disassembly</span><span class="cag-flag">Hardened: 3-lane check_ct_asm.sh (gcc, clang, LLVM-IR) + verify_arm64_ct_asm.sh + objdump across 111 ARM64 / 111 x86-64 CT symbols on the shipped CT binary.</span></li>
-            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-20</span><span class="cag-title">Statistical Timing Verification (dudect |t| &lt; 4.5) Idle &amp; Under 16-Worker Saturation</span><span class="cag-method">measurement</span><span class="cag-flag">Verified: 3/3 dual-host receipts Admitted across 25 shipped CT primitives (ARMv9 idle 2.787, 16-worker sat 2.859, x86-64 shipped CT binary 2.100).</span></li>
+            <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-20</span><span class="cag-title">Statistical Timing Verification (dudect |t| &lt; 4.5) Idle &amp; Under 16-Worker Saturation</span><span class="cag-method">measurement</span><span class="cag-flag">Verified: 4/4 dual-host receipts Admitted across 28 shipped CT primitives (ARMv9 idle 2.374, ARMv9 16-worker sat 2.568, x86-64 idle 4.255, x86-64 16-worker sat 1.838; incl. forced C11 fallback).</span></li>
             <li class="cag-gate cag-gate-note"><span class="cag-id">CAG-21</span><span class="cag-title">Explicit Hardware Timing Caveats (PSTATE.DIT / x86 DOITM) &amp; Target Capability Honesty</span><span class="cag-method">measurement</span><span class="cag-flag">Disclosed: ARMv8-A C11 kernels toggle PSTATE.DIT with live readback when HWCAP_DIT is present; idle host starts at DIT=0; A4 (JasminSf023) remains NonUpgradable.</span></li>
           </ul>
         </details>

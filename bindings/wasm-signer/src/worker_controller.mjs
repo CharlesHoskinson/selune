@@ -25,7 +25,7 @@ import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 
 export const WORKER_ASSET_BUNDLE_SHA256 =
-  "fcf9fd2e8692292b8afa2859d3bcd100c540b9ed3b1cafe306d195fe6fb91ae4";
+  "9555b74d3dbec5e3a5635f4d022e34280769c4cf70e12d47c00deb003dd3a093";
 export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256.slice(0, 16);
 
 const PLAIN_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);

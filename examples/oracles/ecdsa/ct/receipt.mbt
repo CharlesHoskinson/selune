@@ -9,7 +9,7 @@ pub const POSITIVE_CONTROL_MIN_T_MILLI : Int64 = 10000L
 pub const ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
 
 ///|
-pub const ECDSA_PRIMITIVE_ID : String = "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,ct_inv,ct_sign_s,to_affine,inv_ct,normalize_low_s,rfc6979_moonbit,rfc6979_c_vault,sf_ecdsa_vault_sign_attempt_rfc6979_ct}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512"
+pub const ECDSA_PRIMITIVE_ID : String = "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,ct_inv,ct_sign_s,to_affine,inv_ct,normalize_low_s,rfc6979_moonbit,rfc6979_c_vault,sf_ecdsa_vault_sign_attempt_rfc6979_ct,sf_ecdsa_vault_sign_attempt_fallback_ct}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512"
 
 ///|
 pub struct BinaryAuditInput {
@@ -264,6 +264,21 @@ pub fn build_and_validate_receipt(
       "sfj_p256_sign_core_ct",
       ["sfj_p256_sign_core_ct_arm", "sfj_p256_sign_core_ct_x86"],
     ),
+  )
+  required_families.push(
+    (
+      "mbcrypto_vault_handle_derive_rfc6979_k",
+      ["mbcrypto_vault_handle_derive_rfc6979_k"],
+    ),
+  )
+  required_families.push(
+    (
+      "mbcrypto_vault_handle_sign_scalar_ct",
+      ["mbcrypto_vault_handle_sign_scalar_ct"],
+    ),
+  )
+  required_families.push(
+    ("sf_ecdsa_vault_sign_scalar_ct", ["sf_ecdsa_vault_sign_scalar_ct"]),
   )
   let (objdump_gate_passed, objdump_gate_error) = match
     @sfct.verify_objdump_scan_gate(

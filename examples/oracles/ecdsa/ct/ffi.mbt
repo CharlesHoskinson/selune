@@ -149,6 +149,32 @@ extern "c" fn ffi_ecdsa_vault_sign_attempt_rfc6979_ct(
 ) -> UInt64 = "ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct"
 
 ///|
+#borrow(secret_bytes, out_tok_gen)
+extern "c" fn ffi_ecdsa_vault_handle_alloc(
+  curve_id : Int,
+  secret_bytes : Bytes,
+  len : Int,
+  out_tok_gen : FixedArray[UInt64],
+) -> Int = "ct_stub_ecdsa_vault_handle_alloc"
+
+///|
+extern "c" fn ffi_ecdsa_vault_handle_free(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+) -> Int = "ct_stub_ecdsa_vault_handle_free"
+
+///|
+#borrow(digest32)
+extern "c" fn ffi_ecdsa_vault_sign_attempt_fallback_ct(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+  digest32 : Bytes,
+  normalize_low_s : Int,
+) -> UInt64 = "ct_stub_ecdsa_vault_sign_attempt_fallback_ct"
+
+///|
 extern "c" fn ffi_ecdsa_vault_free_secret(secret_handle : UInt64) -> Int = "ct_stub_ecdsa_vault_free_secret"
 
 ///|
@@ -216,6 +242,50 @@ pub fn ecdsa_vault_sign_attempt_rfc6979_ct(
   ffi_ecdsa_vault_sign_attempt_rfc6979_ct(
     curve_id,
     d_handle,
+    digest32,
+    if normalize_low_s { 1 } else { 0 },
+  )
+}
+
+///|
+pub fn ecdsa_vault_handle_alloc(
+  curve_id : Int,
+  secret_bytes : Bytes,
+) -> (UInt64, UInt64) {
+  let out = FixedArray::make(2, 0UL)
+  if ffi_ecdsa_vault_handle_alloc(
+      curve_id,
+      secret_bytes,
+      secret_bytes.length(),
+      out,
+    ) !=
+    0 {
+    return (0UL, 0UL)
+  }
+  (out[0], out[1])
+}
+
+///|
+pub fn ecdsa_vault_handle_free(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+) -> Bool {
+  ffi_ecdsa_vault_handle_free(curve_id, d_token, d_gen) == 0
+}
+
+///|
+pub fn ecdsa_vault_sign_attempt_fallback_ct(
+  curve_id : Int,
+  d_token : UInt64,
+  d_gen : UInt64,
+  digest32 : Bytes,
+  normalize_low_s : Bool,
+) -> UInt64 {
+  ffi_ecdsa_vault_sign_attempt_fallback_ct(
+    curve_id,
+    d_token,
+    d_gen,
     digest32,
     if normalize_low_s { 1 } else { 0 },
   )

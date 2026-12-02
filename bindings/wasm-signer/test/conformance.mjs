@@ -1908,12 +1908,31 @@ await test("r1_m2_compiled_module_provenance_and_worker_byte_binding: reject sam
     ErrorCode.ERR_WASM_MANIFEST_MISMATCH
   );
 
-  // 4. compilePinnedWasmModule({ wasmBytes }) rejects forged bytes and admits exact pinned bytes
+  // 4. compilePinnedWasmModule({ wasmBytes }) rejects forged bytes, ignores untrusted
+  //    caller cryptoObj overrides (D-07), clones wasmBytes privately, and admits pinned bytes
+  const spoofedCrypto = {
+    subtle: {
+      async digest() {
+        const out = new Uint8Array(32);
+        for (let i = 0; i < 32; i += 1) {
+          out[i] = parseInt(WASM_SHA256.slice(i * 2, i * 2 + 2), 16);
+        }
+        return out.buffer;
+      },
+    },
+  };
   await expectErrorCode(
     () => compilePinnedWasmModule({ wasmBytes: forgedBytes }),
     ErrorCode.ERR_WASM_MANIFEST_MISMATCH
   );
-  const compiledFromBytes = await compilePinnedWasmModule({ wasmBytes: pinnedBytes });
+  await expectErrorCode(
+    () => compilePinnedWasmModule({ wasmBytes: forgedBytes, cryptoObj: spoofedCrypto }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  const mutablePinnedCopy = new Uint8Array(pinnedBytes);
+  const compilePromise = compilePinnedWasmModule({ wasmBytes: mutablePinnedCopy });
+  mutablePinnedCopy.fill(0);
+  const compiledFromBytes = await compilePromise;
   assert.equal(compiledFromBytes.wasmSha256, WASM_SHA256);
   const instFromBytes = await instantiatePinnedWasmSigner({
     compiledModule: compiledFromBytes.module,

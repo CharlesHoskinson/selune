@@ -13,7 +13,7 @@
  * - Domain-isolated guarded arenas: ECDSA custody vault slots live in a dedicated
  *   guarded mmap region (MBCRYPTO_DOMAIN_ECDSA_VAULT), strictly isolated from general
  *   crypto_ffi secret slots (MBCRYPTO_DOMAIN_GENERAL) and HMAC key slots, packed within
- *   a 64 KiB RLIMIT_MEMLOCK budget (16 KiB HMAC + 16 KiB general + 20 KiB vault/scratch).
+ *   a 64 KiB RLIMIT_MEMLOCK budget (16 KiB HMAC + 16 KiB general + 28 KiB vault/scratch).
  * - Secrets remain inside the foreign library guarded arenas; callers only hold handles.
  * - Zero unwinding/panics across the ABI boundary; every entry point returns mbcrypto_status_t.
  * - Deterministic explicit_bzero + volatile readback verification on key/secret/scratch release.
@@ -37,13 +37,13 @@ extern "C" {
 /* Packed within a 64 KiB RLIMIT_MEMLOCK budget across all three guarded regions:
  *   HMAC keys:   256 * 64B  = 16 KiB
  *   General sec:  64 * 256B = 16 KiB
- *   ECDSA vault:  64 * 256B + 16 * 512B signing scratch = 24 KiB
- *   Total mlocked = 56 KiB <= 64 KiB (order-independent under ulimit -l 64). */
+ *   ECDSA vault:  64 * 256B + 16 * 768B signing scratch = 28 KiB
+ *   Total mlocked = 60 KiB <= 64 KiB (order-independent under ulimit -l 64). */
 #define MBCRYPTO_MAX_SLOTS                      256U
 #define MBCRYPTO_MAX_SCOPES                     256U
 #define MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS        64U
 #define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS      16U
-#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES 512U
+#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES 768U
 #define MBCRYPTO_SECRET_ARENA_MAX_SLOTS         128U
 #define MBCRYPTO_SECRET_ARENA_MIN_LEN           1U
 #define MBCRYPTO_SECRET_ARENA_MAX_LEN           256U

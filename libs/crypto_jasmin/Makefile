@@ -140,7 +140,8 @@ $(ARM_LEAVES_ASM): $(ARM_LEAVES_JAZZ)
 
 repro: $(ALL_ASM)
 	@set -euo pipefail; \
-	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/"; \
+	test -n "$(BUILD_DIR)" || exit 1; \
+	test "$(BUILD_DIR)" != "/" || exit 1; \
 	repro_dir="$(BUILD_DIR)/repro"; \
 	rm -rf "$${repro_dir:?}"; \
 	mkdir -p "$$repro_dir"; \
@@ -242,7 +243,8 @@ check-jasmin-arm: $(ARM_LEAVES_JAZZ)
 
 check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct.c csrc/aarch64/secp256k1_point_ct.c csrc/aarch64/p256_point_ct.c csrc/verify_arm64_ct_asm.sh
 	@set -euo pipefail; \
-	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/"; \
+	test -n "$(BUILD_DIR)" || exit 1; \
+	test "$(BUILD_DIR)" != "/" || exit 1; \
 	ct_dir="$(BUILD_DIR)/ct-arm64"; \
 	rm -rf "$${ct_dir:?}"; \
 	mkdir -p "$$ct_dir"; \
@@ -354,7 +356,8 @@ $(BUILD_DIR)/test_p256_point: $(P256_PT_PUB_ASM) $(P256_PT_CT_ASM) $(K1_PT_CT_AS
 
 nm-check: $(K1_PT_PUB_ASM) $(P256_PT_PUB_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_schnorr_batch_pub.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_p256_pub.c
 	@set -euo pipefail; \
-	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/"; \
+	test -n "$(BUILD_DIR)" || exit 1; \
+	test "$(BUILD_DIR)" != "/" || exit 1; \
 	nm_dir="$(BUILD_DIR)/nm"; \
 	rm -rf "$${nm_dir:?}"; \
 	mkdir -p "$$nm_dir"; \
@@ -429,7 +432,8 @@ $(BUILD_DIR)/test_p256_point: csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_ct_bridge
 
 nm-check: csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_schnorr_batch_pub.c csrc/sf_precomp_secp_pub.c csrc/sf_precomp_p256_pub.c csrc/aarch64/secp256k1_point_pub.c csrc/aarch64/p256_point_pub.c
 	@set -euo pipefail; \
-	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/"; \
+	test -n "$(BUILD_DIR)" || exit 1; \
+	test "$(BUILD_DIR)" != "/" || exit 1; \
 	nm_dir="$(BUILD_DIR)/nm"; \
 	rm -rf "$${nm_dir:?}"; \
 	mkdir -p "$$nm_dir"; \

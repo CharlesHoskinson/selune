@@ -1247,7 +1247,7 @@ requirement Cag16BiasedNonceAndMinervaImmunity:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "85e7a54ddf40a5f87d3624f5a46018aed938faea18d65e565392deee08732177" symbol "derive_k_secp256k1"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a7da8c9428b7c55e8676ea277f5e4b6b062f3e3ef6fefb023f3b30cb93777c59" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-16"
   x-release.requirement "CAG-16"
@@ -1301,7 +1301,7 @@ requirement Cag24CompilerSafeExplicitBzeroZeroization:
   owner "crypto_ffi maintainers"
   role gap
   code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "1d0eed94e1fdb79e8dac4b29f2fe77d52e9ed7d0fa3e243fb91e0964fd6806e8" symbol "secret_arena_wipe_count"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a7da8c9428b7c55e8676ea277f5e4b6b062f3e3ef6fefb023f3b30cb93777c59" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-24"
   x-release.requirement "CAG-24"
@@ -1541,15 +1541,19 @@ evidence EvNativeCtReceipt:
   kind x-ecdsa.ct-receipt
   label derived
   tool crypto-core-ct
-  file "receipts/ecdsa-native-ct-receipt.json" sha256 "e5729e5bce1793bf0461a28a551451ce226ce7dc81217a5d092f8dab71b3109d"
+  file "receipts/ecdsa-native-ct-receipt.json" sha256 "a8ff4a7d3e17d097790f3f480d1c4438e8807c1fc1b8a2deec1f20651928c50d"
   trace "receipts/ecdsa-native-ct-receipt.json"
-  x-receipt.sha256 "e5729e5bce1793bf0461a28a551451ce226ce7dc81217a5d092f8dab71b3109d"
+  x-receipt.sha256 "a8ff4a7d3e17d097790f3f480d1c4438e8807c1fc1b8a2deec1f20651928c50d"
   x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.saturated-sha256 "7bb3f7e11c4b9523dafe17e73241c158af59243eb00fc0c42a0d86363d1112a8"
+  x-receipt.saturated-sha256 "f8f6615190593a54575f092a83fccf3e6471c5f22eb2519450fb8764eeaf9bfd"
+  x-receipt.huginn-receipt "receipts/ecdsa-native-ct-huginn-receipt.json"
+  x-receipt.huginn-sha256 "baa66bef0918a906a4a38cd04bea68a7a2d6b4eb569675c91ffc9092424eca92"
+  x-receipt.huginn-saturated-receipt "receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
+  x-receipt.huginn-saturated-sha256 "8f5a5ba0a5dde72352dee8ee8093ad7b609990976eb2c38d2a39f7bdb9686a6c"
   x-receipt.verdict "Admitted"
   x-receipt.tier "TargetVerified"
   backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt, Cag16BiasedNonceAndMinervaImmunity, Cag18ZeroVarTimeDivModDisassembly, Cag19CompilerBarrierOptimizationResistance, Cag24CompilerSafeExplicitBzeroZeroization
-  note "Native aarch64 ConstantTimeEvidenceReceipt Admitted (TargetVerified, 22/22 shipped signing, field and RFC 6979 workloads including p256_sf01_natural_reject, 94 objdump symbols with 0 leaks, tool-computed canonical source_digest and /proc/self/exe binary_digest) in both idle and 16-worker saturated runs, plus native C FFI guarded mmap + PROT_NONE + mlock + MADV_DONTFORK + explicit_bzero secret arena in libs/crypto_ffi/secret_arena.mbt. Pure-MoonBit GC heap zeroization (Ecdsa015PureMoonBitMemoryZeroization) and wasm/wasm-gc/js signing (Ecdsa019NonNativeSigningUnsupported) remain explicitly unsupported."
+  note "Dual-host ARM64 (muninn) and x86-64 (huginn) ConstantTimeEvidenceReceipts Admitted (4/4 TargetVerified: ARM64 idle, ARM64 16-worker saturated, x86-64 idle, x86-64 16-worker saturated; 28/28 shipped CT primitives / 31 timed workloads including shipped native accelerator sf_ecdsa_vault_sign_attempt_rfc6979_ct, forced C11 scalar + [k]G fallback sf_ecdsa_vault_sign_attempt_fallback_ct, and p256_sf01_natural_reject; 111 objdump CT symbols with 0 leaks on both hosts; identical 46-file canonical source_digest sha256:4538b8d8... and /proc/self/exe binary_digest), plus native C FFI guarded mmap + PROT_NONE + mlock + MADV_DONTFORK + explicit_bzero secret arena (768 B sf_sign_workspace_t with in-workspace sha_w[64], 60 KiB <= 64 KiB RLIMIT_MEMLOCK) in libs/crypto_ffi/secret_arena.mbt. Pure-MoonBit GC heap zeroization (Ecdsa015PureMoonBitMemoryZeroization) and wasm/wasm-gc/js signing (Ecdsa019NonNativeSigningUnsupported) remain explicitly unsupported."
 end
 
 -- ============================================================================

@@ -1436,6 +1436,156 @@ pub fn run_full_ct_suite(
     ignore(ecdsa_vault_free_secret(hb))
   }
 
+  // 16g, 16h & 16i. Forced-fallback shipped C11 scalar + [k]G route (F-03):
+  // Exercises mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw +
+  // mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct when hardware
+  // acceleration is absent, on secp256k1, P-256, and P-256 SF-01 natural rejection!
+  let alloc_typed_vault_handle = fn(curve_id : Int, b : Bytes) -> (UInt64, UInt64) {
+    let pair = ecdsa_vault_handle_alloc(curve_id, b)
+    if pair.0 == 0UL || pair.1 == 0UL {
+      abort(
+        "failed to allocate typed ECDSA vault handle for sf_ecdsa_vault_sign_attempt_fallback_ct",
+      )
+    }
+    pair
+  }
+  let init_vh_pair : (UInt64, UInt64) = (0UL, 0UL)
+  let fixed_fb_secp = FixedArray::make(vault_pool_size, init_vh_pair)
+  let rand_fb_secp = FixedArray::make(vault_pool_size, init_vh_pair)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_fb_secp[i] = alloc_typed_vault_handle(1, heap_u256_one().to_be_bytes())
+      rand_fb_secp[i] = alloc_typed_vault_handle(1, rand_secp_k_bytes[i])
+    } else {
+      rand_fb_secp[i] = alloc_typed_vault_handle(1, rand_secp_k_bytes[i])
+      fixed_fb_secp[i] = alloc_typed_vault_handle(1, heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[secp256k1]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 via forced C11 [k]G + bound vault scalar fallback (mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw + mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct)",
+      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] via forced C11 [k]G + bound vault scalar fallback",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4464UL,
+      timer_step_ticks,
+      fixed_fb_secp,
+      rand_fb_secp,
+      fn(pair) {
+        let (d_tok, d_gen) = pair
+        let acc = ecdsa_vault_sign_attempt_fallback_ct(
+          1, d_tok, d_gen, pub_digest_bytes, true,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_fallback_ct[secp256k1] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_handle_free(1, fixed_fb_secp[i].0, fixed_fb_secp[i].1))
+    ignore(ecdsa_vault_handle_free(1, rand_fb_secp[i].0, rand_fb_secp[i].1))
+  }
+
+  let fixed_fb_p256 = FixedArray::make(vault_pool_size, init_vh_pair)
+  let rand_fb_p256 = FixedArray::make(vault_pool_size, init_vh_pair)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_fb_p256[i] = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+      rand_fb_p256[i] = alloc_typed_vault_handle(2, rand_p256_k_bytes[i])
+    } else {
+      rand_fb_p256[i] = alloc_typed_vault_handle(2, rand_p256_k_bytes[i])
+      fixed_fb_p256[i] = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[p256]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 via forced C11 [k]G + bound vault scalar fallback (mbcrypto_vault_handle_derive_rfc6979_k + sf_vault_scalar_mul_base_ct_sw + mbcrypto_vault_handle_sign_scalar_ct + sf_ecdsa_vault_sign_scalar_ct)",
+      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] via forced C11 [k]G + bound vault scalar fallback",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4465UL,
+      timer_step_ticks,
+      fixed_fb_p256,
+      rand_fb_p256,
+      fn(pair) {
+        let (d_tok, d_gen) = pair
+        let acc = ecdsa_vault_sign_attempt_fallback_ct(
+          2, d_tok, d_gen, pub_digest_bytes, false,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_fallback_ct[p256] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_handle_free(2, fixed_fb_p256[i].0, fixed_fb_p256[i].1))
+    ignore(ecdsa_vault_handle_free(2, rand_fb_p256[i].0, rand_fb_p256[i].1))
+  }
+
+  let init_fb_rej_triple : (UInt64, UInt64, Bytes) = (0UL, 0UL, mk_att_digest_a())
+  let fb_rej_a = FixedArray::make(vault_pool_size, init_fb_rej_triple)
+  let fb_rej_b = FixedArray::make(vault_pool_size, init_fb_rej_triple)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      let pa = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+      let pb = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+      fb_rej_a[i] = (pa.0, pa.1, mk_att_digest_a())
+      fb_rej_b[i] = (pb.0, pb.1, mk_att_digest_b())
+    } else {
+      let pb = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+      let pa = alloc_typed_vault_handle(2, heap_u256_one().to_be_bytes())
+      fb_rej_b[i] = (pb.0, pb.1, mk_att_digest_b())
+      fb_rej_a[i] = (pa.0, pa.1, mk_att_digest_a())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_fallback_ct[p256_sf01_natural_reject]",
+      "shipped_ct",
+      "SF-01 Class A (accepted first P-256 candidate) through forced C11 [k]G + bound vault scalar fallback",
+      "SF-01 Class B (natural rejected first P-256 candidate) through forced C11 [k]G + bound vault scalar fallback",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4466UL,
+      timer_step_ticks,
+      fb_rej_a,
+      fb_rej_b,
+      fn(triple) {
+        let (d_tok, d_gen, digest_bytes) = triple
+        let acc = ecdsa_vault_sign_attempt_fallback_ct(
+          2, d_tok, d_gen, digest_bytes, false,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_fallback_ct[p256_sf01_natural_reject] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    let (ta, ga, _) = fb_rej_a[i]
+    let (tb, gb, _) = fb_rej_b[i]
+    ignore(ecdsa_vault_handle_free(2, ta, ga))
+    ignore(ecdsa_vault_handle_free(2, tb, gb))
+  }
+
   // 17. crypto_core.ct_lookup_u256
   shipped.push(
     measure_workload_shared(

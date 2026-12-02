@@ -67,6 +67,15 @@ export function assertExactWasmSurface(module, { allowedExports = EXACT_PRODUCTI
 }
 
 let cachedPinnedModulePromise = null;
+// Capture realm SubtleCrypto at module load so untrusted caller `cryptoObj`
+// overrides or post-load global tampering cannot spoof SHA-256 verification
+// when registering a module in `VERIFIED_PINNED_MODULES` (D-07).
+const REALM_SUBTLE = globalThis.crypto?.subtle ?? null;
+const REALM_SUBTLE_DIGEST =
+  REALM_SUBTLE && typeof REALM_SUBTLE.digest === "function"
+    ? REALM_SUBTLE.digest.bind(REALM_SUBTLE)
+    : null;
+
 // Module-private provenance registry binding ONLY WebAssembly.Module instances
 // compiled inside this realm after SHA-256 verification against WASM_SHA256.
 // Prevents any foreign/unverified WebAssembly.Module (even with an identical
@@ -74,19 +83,33 @@ let cachedPinnedModulePromise = null;
 // byte-bound manifest verification.
 const VERIFIED_PINNED_MODULES = new WeakMap();
 
-async function verifyAndCompilePinnedWasmBytes(wasmBytes, cryptoObj) {
-  let bytes;
+function clonePrivateWasmBytes(wasmBytes) {
   if (wasmBytes instanceof Uint8Array) {
-    bytes = wasmBytes;
-  } else if (wasmBytes instanceof ArrayBuffer) {
-    bytes = new Uint8Array(wasmBytes);
-  } else {
+    return new Uint8Array(wasmBytes);
+  }
+  if (wasmBytes instanceof ArrayBuffer) {
+    return new Uint8Array(new Uint8Array(wasmBytes));
+  }
+  throw new SigningError(
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+    "Expected Uint8Array or ArrayBuffer for pinned Wasm bytes"
+  );
+}
+
+async function digestWithRealmSubtle(privateBytes) {
+  if (!REALM_SUBTLE || !REALM_SUBTLE_DIGEST) {
     throw new SigningError(
-      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-      "Expected Uint8Array or ArrayBuffer for pinned Wasm bytes"
+      ErrorCode.ERR_UNSUPPORTED_TARGET,
+      "Realm WebCrypto SHA-256 unavailable for pinned Wasm verification"
     );
   }
-  const actualSha256 = bytesToHex(await sha256(bytes, cryptoObj));
+  const digestBuf = await REALM_SUBTLE_DIGEST("SHA-256", privateBytes);
+  return bytesToHex(new Uint8Array(digestBuf));
+}
+
+async function verifyAndCompilePinnedWasmBytes(wasmBytes) {
+  const bytes = clonePrivateWasmBytes(wasmBytes);
+  const actualSha256 = await digestWithRealmSubtle(bytes);
   if (actualSha256 !== WASM_SHA256) {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
@@ -112,7 +135,7 @@ async function verifyAndCompilePinnedWasmBytes(wasmBytes, cryptoObj) {
 
 export async function compilePinnedWasmModule({
   wasmBytes = null,
-  cryptoObj = globalThis.crypto,
+  cryptoObj: _ignoredCryptoObj = null,
 } = {}) {
   if (WASM_ARTIFACT_KIND !== PRODUCTION_ARTIFACT_KIND) {
     throw new SigningError(
@@ -121,20 +144,17 @@ export async function compilePinnedWasmModule({
     );
   }
   if (wasmBytes !== null && wasmBytes !== undefined) {
-    return verifyAndCompilePinnedWasmBytes(wasmBytes, cryptoObj);
+    return verifyAndCompilePinnedWasmBytes(wasmBytes);
   }
-  if (cachedPinnedModulePromise && cryptoObj === globalThis.crypto) {
+  if (cachedPinnedModulePromise) {
     return cachedPinnedModulePromise;
   }
-  const promise = verifyAndCompilePinnedWasmBytes(decodeEmbeddedWasmBytes(), cryptoObj);
-  if (cryptoObj === globalThis.crypto) {
-    cachedPinnedModulePromise = promise.catch((err) => {
-      cachedPinnedModulePromise = null;
-      throw err;
-    });
-    return cachedPinnedModulePromise;
-  }
-  return promise;
+  const promise = verifyAndCompilePinnedWasmBytes(decodeEmbeddedWasmBytes());
+  cachedPinnedModulePromise = promise.catch((err) => {
+    cachedPinnedModulePromise = null;
+    throw err;
+  });
+  return cachedPinnedModulePromise;
 }
 
 export async function instantiateVerifiedWasmModule({
@@ -240,9 +260,13 @@ export async function instantiateVerifiedWasmBytes({
   expectedSha256,
   artifactKind,
   allowedExports = EXACT_PRODUCTION_EXPORTS,
-  cryptoObj = globalThis.crypto,
+  cryptoObj = null,
 }) {
-  const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
+  const privateBytes = clonePrivateWasmBytes(wasmBytes);
+  const actualSha256 =
+    cryptoObj && cryptoObj !== globalThis.crypto
+      ? bytesToHex(await sha256(privateBytes, cryptoObj))
+      : await digestWithRealmSubtle(privateBytes);
   if (actualSha256 !== expectedSha256) {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
@@ -250,7 +274,7 @@ export async function instantiateVerifiedWasmBytes({
     );
   }
 
-  const module = await WebAssembly.compile(wasmBytes);
+  const module = await WebAssembly.compile(privateBytes);
   return instantiateVerifiedWasmModule({
     module,
     expectedSha256: actualSha256,

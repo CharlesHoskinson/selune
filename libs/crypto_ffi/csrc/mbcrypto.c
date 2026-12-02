@@ -141,8 +141,9 @@ static inline void store_be32(uint8_t p[4], uint32_t v) {
     p[3] = (uint8_t)(v & 0xFFU);
 }
 
-static void sha256_compress_sw(uint32_t state[8], const uint8_t block[64]) {
-    uint32_t w[64];
+static void sha256_compress_sw_ws(
+    uint32_t state[8], const uint8_t block[64], uint32_t w[64])
+{
     for (int i = 0; i < 16; ++i) {
         w[i] = load_be32(block + (size_t)i * 4U);
     }
@@ -188,7 +189,12 @@ static void sha256_compress_sw(uint32_t state[8], const uint8_t block[64]) {
     state[6] += g;
     state[7] += h;
 
-    mbcrypto_secure_zero(w, sizeof(w));
+    mbcrypto_secure_zero(w, 64U * sizeof(uint32_t));
+}
+
+static void sha256_compress_sw(uint32_t state[8], const uint8_t block[64]) {
+    uint32_t w[64];
+    sha256_compress_sw_ws(state, block, w);
 }
 
 #if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
@@ -399,6 +405,28 @@ MBCRYPTO_LINKAGE int mbcrypto_sha256_hw_enabled(void) {
     return mbcrypto_sha256_hw_detect();
 }
 
+static void sha256_compress_blocks_ws(
+    uint32_t state[8], const uint8_t *blocks, size_t nblocks, uint32_t w[64])
+{
+    if (nblocks == 0U) {
+        return;
+    }
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    if (mbcrypto_sha256_hw_detect()) {
+        sha256_compress_blocks_armv8(state, blocks, nblocks);
+        return;
+    }
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+    if (mbcrypto_sha256_hw_detect()) {
+        sha256_compress_blocks_x86_shani(state, blocks, nblocks);
+        return;
+    }
+#endif
+    for (size_t i = 0U; i < nblocks; ++i) {
+        sha256_compress_sw_ws(state, blocks + i * 64U, w);
+    }
+}
+
 static void sha256_compress_blocks(
     uint32_t state[8], const uint8_t *blocks, size_t nblocks)
 {
@@ -432,6 +460,68 @@ static void sha256_init(sha256_ctx_t *ctx) {
     ctx->state[7] = 0x5be0cd19U;
     ctx->bit_len  = 0U;
     ctx->buf_len  = 0U;
+}
+
+static void sha256_update_ws(
+    sha256_ctx_t *ctx, const uint8_t *data, size_t len, uint32_t w[64])
+{
+    if (len == 0U || data == NULL) {
+        return;
+    }
+    ctx->bit_len += (uint64_t)len * 8ULL;
+
+    size_t offset = 0U;
+    if (ctx->buf_len > 0U) {
+        size_t need = 64U - ctx->buf_len;
+        size_t take = (len < need) ? len : need;
+        memcpy(ctx->buf + ctx->buf_len, data, take);
+        ctx->buf_len += take;
+        offset += take;
+        if (ctx->buf_len == 64U) {
+            sha256_compress_blocks_ws(ctx->state, ctx->buf, 1U, w);
+            ctx->buf_len = 0U;
+        }
+    }
+
+    size_t rem_after_head = len - offset;
+    size_t full_blocks = rem_after_head >> 6;
+    if (full_blocks > 0U) {
+        sha256_compress_blocks_ws(ctx->state, data + offset, full_blocks, w);
+        offset += full_blocks << 6;
+    }
+
+    if (offset < len) {
+        size_t rem = len - offset;
+        memcpy(ctx->buf, data + offset, rem);
+        ctx->buf_len = rem;
+    }
+}
+
+static void sha256_final_ws(
+    sha256_ctx_t *ctx, uint8_t out[32], uint32_t w[64])
+{
+    uint64_t total_bits = ctx->bit_len;
+    uint8_t pad = 0x80U;
+    ctx->buf[ctx->buf_len++] = pad;
+
+    if (ctx->buf_len > 56U) {
+        memset(ctx->buf + ctx->buf_len, 0, 64U - ctx->buf_len);
+        sha256_compress_blocks_ws(ctx->state, ctx->buf, 1U, w);
+        ctx->buf_len = 0U;
+    }
+
+    memset(ctx->buf + ctx->buf_len, 0, 56U - ctx->buf_len);
+    for (int i = 0; i < 8; ++i) {
+        ctx->buf[56 + i] = (uint8_t)((total_bits >> (56 - i * 8)) & 0xFFU);
+    }
+    sha256_compress_blocks_ws(ctx->state, ctx->buf, 1U, w);
+
+    for (int i = 0; i < 8; ++i) {
+        store_be32(out + (size_t)i * 4U, ctx->state[i]);
+    }
+
+    mbcrypto_secure_zero(ctx, sizeof(*ctx));
+    mbcrypto_secure_zero(w, 64U * sizeof(uint32_t));
 }
 
 static void sha256_update(sha256_ctx_t *ctx, const uint8_t *data, size_t len) {
@@ -2598,10 +2688,11 @@ typedef struct {
     uint8_t      tmp_out[32];/*  32 B */
 } sf_hmac_k32_scratch_t;
 
-/* Exactly 512 bytes, placed directly inside a dedicated mlocked, guard-paged,
+/* Exactly 768 bytes, placed directly inside a dedicated mlocked, guard-paged,
  * MADV_DONTFORK|MADV_DONTDUMP slot in g_vault_region (R1-H5 / F-05).
- * Phase 1 (drbg) holds x_be, h1, K, V, k_be, and HMAC working state; wiped
- * completely before entering Phase 2 (sign). */
+ * Phase 1 (drbg) holds x_be, h1, K, V, k_be, HMAC working state, and the
+ * software SHA-256 message schedule sha_w[64] (zero thread-stack schedule
+ * allocation); wiped completely before entering Phase 2 (sign). */
 typedef struct {
     uint64_t d[4];
     uint64_t k[4];
@@ -2614,6 +2705,7 @@ typedef struct {
             uint8_t               V[32];
             uint8_t               k_be[32];
             sf_hmac_k32_scratch_t hmac;
+            uint32_t              sha_w[64];
             uint64_t              found_mask;
             uint32_t              accepted;
             uint32_t              pad0;
@@ -2626,13 +2718,13 @@ typedef struct {
             uint64_t s_out[4];
             uint64_t r_y[4];
             uint8_t  r_calc_be[32];
-            uint8_t  pad_sign[192];
+            uint8_t  pad_sign[448];
         } sign;
     } phase;
 } sf_sign_workspace_t;
 
 _Static_assert(sizeof(sf_sign_workspace_t) == MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES,
-               "sf_sign_workspace_t must fit exactly in one 512-byte mlocked vault scratch slot");
+               "sf_sign_workspace_t must fit exactly in one 768-byte mlocked vault scratch slot");
 
 /* Acquire a free (state == MBCRYPTO_SCRATCH_FREE) mlocked vault scratch slot
  * under g_secret_mu. Quarantined slots (state == 2U) are NEVER reissued (F-14). */
@@ -2687,10 +2779,12 @@ static int mbcrypto_vault_scratch_wipe_and_release(
 }
 
 /* Guarded-arena HMAC-SHA-256 with a 32-byte key and up to 4 scatter segments.
- * All working state lives strictly in hs (inside mlocked sf_sign_workspace_t).
+ * All working state (ctx/pad/inner/tmp_out and software SHA-256 schedule sha_w)
+ * lives strictly in mlocked sf_sign_workspace_t (zero thread-stack secrets).
  * Alias-safe: out32 may overlap key32 or any msg segment. */
 static void mbcrypto_hmac_sha256_k32_ws(
     sf_hmac_k32_scratch_t *hs,
+    uint32_t sha_w[64],
     const uint8_t key32[32],
     const uint8_t *m1, size_t l1,
     const uint8_t *m2, size_t l2,
@@ -2706,20 +2800,20 @@ static void mbcrypto_hmac_sha256_k32_ws(
     }
 
     sha256_init(&hs->ctx);
-    sha256_update(&hs->ctx, hs->pad, sizeof(hs->pad));
+    sha256_update_ws(&hs->ctx, hs->pad, sizeof(hs->pad), sha_w);
     if (m1 != NULL && l1 > 0U) {
-        sha256_update(&hs->ctx, m1, l1);
+        sha256_update_ws(&hs->ctx, m1, l1, sha_w);
     }
     if (m2 != NULL && l2 > 0U) {
-        sha256_update(&hs->ctx, m2, l2);
+        sha256_update_ws(&hs->ctx, m2, l2, sha_w);
     }
     if (m3 != NULL && l3 > 0U) {
-        sha256_update(&hs->ctx, m3, l3);
+        sha256_update_ws(&hs->ctx, m3, l3, sha_w);
     }
     if (m4 != NULL && l4 > 0U) {
-        sha256_update(&hs->ctx, m4, l4);
+        sha256_update_ws(&hs->ctx, m4, l4, sha_w);
     }
-    sha256_final(&hs->ctx, hs->inner);
+    sha256_final_ws(&hs->ctx, hs->inner, sha_w);
 
     for (size_t i = 0U; i < 32U; ++i) {
         hs->pad[i] = (uint8_t)(key32[i] ^ 0x5cU);
@@ -2729,12 +2823,13 @@ static void mbcrypto_hmac_sha256_k32_ws(
     }
 
     sha256_init(&hs->ctx);
-    sha256_update(&hs->ctx, hs->pad, sizeof(hs->pad));
-    sha256_update(&hs->ctx, hs->inner, sizeof(hs->inner));
-    sha256_final(&hs->ctx, hs->tmp_out);
+    sha256_update_ws(&hs->ctx, hs->pad, sizeof(hs->pad), sha_w);
+    sha256_update_ws(&hs->ctx, hs->inner, sizeof(hs->inner), sha_w);
+    sha256_final_ws(&hs->ctx, hs->tmp_out, sha_w);
 
     memcpy(out32, hs->tmp_out, 32U);
     mbcrypto_secure_zero(hs, sizeof(*hs));
+    mbcrypto_secure_zero(sha_w, 64U * sizeof(uint32_t));
 }
 
 mbcrypto_status_t mbcrypto_secret_read_u64_le4_domain(
@@ -3004,23 +3099,23 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
 
         /* Step d & e */
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, &marker0, 1U,
             ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
             ws->phase.drbg.K);
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
             ws->phase.drbg.V);
 
         /* Step f & g */
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, &marker1, 1U,
             ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
             ws->phase.drbg.K);
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
             ws->phase.drbg.V);
 
@@ -3032,7 +3127,7 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
 
         for (uint32_t step = 0U; step < fixed_steps; ++step) {
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.V);
             mbcrypto_rfc6979_select_candidate_ct(
@@ -3040,11 +3135,11 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
                 &ws->phase.drbg.accepted, &ws->phase.drbg.found_mask);
             /* Step h.3: K = HMAC(K, V || 0x00); V = HMAC(K, V) */
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.K);
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.V);
         }
@@ -5242,21 +5337,21 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         const uint8_t marker0 = 0x00U;
         const uint8_t marker1 = 0x01U;
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, &marker0, 1U,
             ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
             ws->phase.drbg.K);
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
             ws->phase.drbg.V);
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, &marker1, 1U,
             ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
             ws->phase.drbg.K);
         mbcrypto_hmac_sha256_k32_ws(
-            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
             ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
             ws->phase.drbg.V);
 
@@ -5267,18 +5362,18 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
 
         for (uint32_t step = 0U; step < fixed_steps; ++step) {
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.V);
             mbcrypto_rfc6979_select_candidate_ct(
                 ws->phase.drbg.k_be, ws->phase.drbg.V, curve->n, retry_idx,
                 &ws->phase.drbg.accepted, &ws->phase.drbg.found_mask);
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.K);
             mbcrypto_hmac_sha256_k32_ws(
-                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                &ws->phase.drbg.hmac, ws->phase.drbg.sha_w, ws->phase.drbg.K,
                 ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
                 ws->phase.drbg.V);
         }

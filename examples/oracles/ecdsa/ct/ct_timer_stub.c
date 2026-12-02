@@ -992,6 +992,170 @@ uint64_t ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct(
 }
 
 MOONBIT_FFI_EXPORT
+int32_t ct_stub_ecdsa_vault_handle_alloc(
+  int32_t curve_id,
+  const uint8_t *secret_bytes,
+  int32_t len,
+  uint64_t *out_tok_gen
+) {
+  if (!secret_bytes || len != 32 || !out_tok_gen) {
+    return -1;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  uint64_t tok = 0ULL;
+  uint64_t gen = 0ULL;
+  mbcrypto_status_t st = mbcrypto_vault_handle_alloc_from_bytes(
+    cid, secret_bytes, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tok, &gen);
+  if (st.code != MBCRYPTO_OK) {
+    st = mbcrypto_vault_handle_alloc_from_bytes(
+      cid, secret_bytes, 32U, MBCRYPTO_ALLOC_BEST_EFFORT, &tok, &gen);
+    if (st.code != MBCRYPTO_OK) {
+      return -1;
+    }
+  }
+  out_tok_gen[0] = tok;
+  out_tok_gen[1] = gen;
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_ecdsa_vault_handle_free(
+  int32_t curve_id,
+  uint64_t d_token,
+  uint64_t d_gen
+) {
+  if (d_token == 0ULL || d_gen == 0ULL) {
+    return -1;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  mbcrypto_status_t st = mbcrypto_vault_handle_wipe_and_free(cid, d_token, d_gen);
+  return st.code == MBCRYPTO_OK ? 0 : -1;
+}
+
+/* Forced-fallback shipped C11 scalar + [k]G route (F-03):
+ * Exercises the exact fallback signing path used when native hardware
+ * acceleration is absent:
+ *   1. mbcrypto_vault_handle_derive_rfc6979_k (bound single-use nonce slot)
+ *   2. sf_vault_scalar_mul_base_ct_sw (pure C11 CT RCB [k]G fallback)
+ *   3. mbcrypto_vault_handle_sign_scalar_ct (bound typed-handle CT s + r check)
+ *   4. sf_ecdsa_vault_sign_scalar_ct (raw vault-domain CT scalar s parity)
+ *   5. mbcrypto_vault_handle_wipe_and_free (deterministic nonce erasure) */
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_ecdsa_vault_sign_attempt_fallback_ct(
+  int32_t curve_id,
+  uint64_t d_token,
+  uint64_t d_gen,
+  const uint8_t *digest32,
+  int32_t normalize_low_s
+) {
+  if (d_token == 0ULL || d_gen == 0ULL || !digest32) {
+    return 0ULL;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  const mbcrypto_curve_order_t *curve = mbcrypto_curve_order_for_id(cid);
+  if (curve == NULL) {
+    return 0ULL;
+  }
+
+  uint64_t k_tok = 0ULL;
+  uint64_t k_gen = 0ULL;
+  mbcrypto_status_t st = mbcrypto_vault_handle_derive_rfc6979_k(
+    cid, d_token, d_gen, digest32, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_tok, &k_gen);
+  if (st.code != MBCRYPTO_OK) {
+    st = mbcrypto_vault_handle_derive_rfc6979_k(
+      cid, d_token, d_gen, digest32, 0U, MBCRYPTO_ALLOC_BEST_EFFORT, &k_tok, &k_gen);
+    if (st.code != MBCRYPTO_OK) {
+      return 0ULL;
+    }
+  }
+
+  uint64_t k_le[4]   = { 0ULL, 0ULL, 0ULL, 0ULL };
+  uint64_t rx_le[4]  = { 0ULL, 0ULL, 0ULL, 0ULL };
+  uint64_t ry_le[4]  = { 0ULL, 0ULL, 0ULL, 0ULL };
+  uint64_t tmp_le[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+  uint8_t  r_be32[32];
+  uint8_t  out_s_vh[32];
+  uint8_t  out_s_raw[32];
+  int was_high_vh  = 0;
+  int was_high_raw = 0;
+  uint64_t ret = 0ULL;
+
+  st = mbcrypto_vault_handle_read_u64_le4(cid, k_tok, k_gen, k_le);
+  if (st.code != MBCRYPTO_OK) {
+    goto cleanup;
+  }
+
+  if (sf_vault_scalar_mul_base_ct_sw(cid, rx_le, ry_le, k_le) != 0) {
+    goto cleanup;
+  }
+
+  {
+    uint64_t r_borrow = ct_sub_u256(tmp_le, rx_le, curve->n);
+    uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - r_borrow));
+    uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
+    for (size_t i = 0U; i < 4U; ++i) {
+      rx_le[i] = (rx_le[i] & keep_sub) | (tmp_le[i] & use_sub);
+    }
+    store_u256_le4_to_be(rx_le, r_be32);
+  }
+
+  mbcrypto_secure_zero(k_le, sizeof(k_le));
+  mbcrypto_secure_zero(rx_le, sizeof(rx_le));
+  mbcrypto_secure_zero(ry_le, sizeof(ry_le));
+  mbcrypto_secure_zero(tmp_le, sizeof(tmp_le));
+
+  st = mbcrypto_vault_handle_sign_scalar_ct(
+    cid,
+    d_token,
+    d_gen,
+    k_tok,
+    k_gen,
+    r_be32,
+    digest32,
+    normalize_low_s ? 1 : 0,
+    out_s_vh,
+    &was_high_vh
+  );
+  if (st.code != MBCRYPTO_OK) {
+    goto cleanup;
+  }
+
+  st = sf_ecdsa_vault_sign_scalar_ct(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    cid,
+    d_token,
+    k_tok,
+    r_be32,
+    digest32,
+    normalize_low_s ? 1 : 0,
+    out_s_raw,
+    &was_high_raw
+  );
+  if (st.code != MBCRYPTO_OK ||
+      mbcrypto_ct_equal32(out_s_vh, out_s_raw) != 1 ||
+      was_high_vh != was_high_raw) {
+    goto cleanup;
+  }
+
+  {
+    uint64_t acc = (uint64_t)(was_high_vh ? 1ULL : 2ULL);
+    for (int i = 0; i < 8; i++) {
+      acc ^= ((uint64_t)r_be32[i] << (i * 8));
+      acc ^= ((uint64_t)out_s_vh[24 + i] << (i * 8));
+    }
+    ret = acc | 1ULL;
+  }
+
+cleanup:
+  mbcrypto_secure_zero(k_le, sizeof(k_le));
+  mbcrypto_secure_zero(rx_le, sizeof(rx_le));
+  mbcrypto_secure_zero(ry_le, sizeof(ry_le));
+  mbcrypto_secure_zero(tmp_le, sizeof(tmp_le));
+  (void)mbcrypto_vault_handle_wipe_and_free(cid, k_tok, k_gen);
+  return ret;
+}
+
+MOONBIT_FFI_EXPORT
 int32_t ct_stub_ecdsa_vault_free_secret(uint64_t secret_handle) {
   if (secret_handle == 0ULL) {
     return -1;

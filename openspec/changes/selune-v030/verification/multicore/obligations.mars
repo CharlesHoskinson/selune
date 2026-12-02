@@ -208,7 +208,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a7da8c9428b7c55e8676ea277f5e4b6b062f3e3ef6fefb023f3b30cb93777c59" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"
@@ -398,7 +398,7 @@ evidence EvMulticoreDualHostScalingAndCtSat:
   x-receipt.web-scaling "../../../selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   x-receipt.ct-saturated "../../../selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.ct-saturated-sha256 "7bb3f7e11c4b9523dafe17e73241c158af59243eb00fc0c42a0d86363d1112a8"
+  x-receipt.ct-saturated-sha256 "f8f6615190593a54575f092a83fccf3e6471c5f22eb2519450fb8764eeaf9bfd"
   backs Mt008DualHostScalingAndCtSaturationImpl
   note "Dual-host native scaling receipts on muninn (ARMv9 20-core) and huginn (x86_64 24-core), web multi-worker scaling receipt, and 16-worker saturated dudect ConstantTimeEvidenceReceipt (|t| < 4.5 across shipped CT operations)."
 end
