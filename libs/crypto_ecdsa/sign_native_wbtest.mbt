@@ -19,6 +19,145 @@ extern "c" fn ffi_ecdsa_vault_read_count() -> UInt64 = "moonbit_ecdsa_vault_read
 extern "c" fn ffi_ecdsa_vault_wipe_count() -> UInt64 = "moonbit_ecdsa_vault_wipe_count"
 
 ///|
+#borrow(out4)
+extern "c" fn wb_ffi_ecdsa_vault_handle_read_u64_le4(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
+  out4 : FixedArray[UInt64],
+  out4_len : Int,
+) -> UInt64 = "moonbit_ecdsa_vault_handle_read_u64_le4"
+
+///|
+#borrow(buf)
+extern "c" fn wb_ffi_ecdsa_vault_wipe_u64_array(
+  buf : FixedArray[UInt64],
+  len : Int,
+) -> Unit = "moonbit_ecdsa_vault_wipe_u64_array"
+
+///|
+#borrow(digest32, out_k_token, out_k_generation)
+extern "c" fn wb_ffi_ecdsa_vault_handle_derive_rfc6979_k(
+  curve_id : UInt,
+  d_token : UInt64,
+  d_expected_generation : UInt64,
+  digest32 : Bytes,
+  digest_len : Int,
+  retry_idx : UInt,
+  out_k_token : FixedArray[UInt64],
+  out_k_generation : FixedArray[UInt64],
+) -> UInt64 = "moonbit_ecdsa_vault_handle_derive_rfc6979_k"
+
+///|
+fn wb_native_derive_k_rfc6979(
+  d_handle : VaultSlotHandle,
+  digest32 : Bytes,
+  retry_idx : UInt,
+) -> Result[VaultSlotHandle, @crypto_types.ProtocolErrorCode] {
+  if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+    @proof_kernels.rfc6979_retry_exhausted(
+      retry_idx.reinterpret_as_int(),
+      MAX_RFC6979_RETRIES,
+    ) {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let (cid, d_tok, d_gen) = unwrap_slot_parts(d_handle)
+  let out_k_tok : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+  let out_k_gen : FixedArray[UInt64] = FixedArray::make(1, 0UL)
+  let st = wb_ffi_ecdsa_vault_handle_derive_rfc6979_k(
+    cid,
+    d_tok,
+    d_gen,
+    digest32,
+    digest32.length(),
+    retry_idx,
+    out_k_tok,
+    out_k_gen,
+  )
+  if st != 0UL || out_k_tok[0] == 0UL || out_k_gen[0] == 0UL {
+    Err(map_native_vault_status(st))
+  } else {
+    Ok(wrap_slot_parts(d_handle.curve(), out_k_tok[0], out_k_gen[0]))
+  }
+}
+
+///|
+fn wb_native_read_u64_le4(
+  handle : VaultSlotHandle,
+  out4 : FixedArray[UInt64],
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  let (cid, tok, gen) = unwrap_slot_parts(handle)
+  let st = wb_ffi_ecdsa_vault_handle_read_u64_le4(
+    cid,
+    tok,
+    gen,
+    out4,
+    out4.length(),
+  )
+  if st != 0UL {
+    Err(map_native_vault_status(st))
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn wb_native_wipe_u64_array(buf : FixedArray[UInt64]) -> Unit {
+  wb_ffi_ecdsa_vault_wipe_u64_array(buf, buf.length())
+}
+
+///|
+/// Whitebox-only single-use nonce lease test helper (production signing executes
+/// entirely inside the mlocked C11 vault workspace without exposing nonce limbs).
+priv struct WbGuardedVaultNonceLease {
+  mv : MockGuardedVault
+  handle : VaultSlotHandle
+  reservation_key : String
+  mut consumed : Bool
+  mut released : Bool
+}
+
+///|
+fn WbGuardedVaultNonceLease::issue(
+  mv : MockGuardedVault,
+  handle : VaultSlotHandle,
+  reservation_key : String,
+) -> WbGuardedVaultNonceLease {
+  { mv, handle, reservation_key, consumed: false, released: false }
+}
+
+///|
+fn WbGuardedVaultNonceLease::read_once_into(
+  self : WbGuardedVaultNonceLease,
+  expected_reservation_key : String,
+  dst : FixedArray[UInt64],
+) -> Result[Unit, NonceLeaseError] {
+  if self.reservation_key != expected_reservation_key {
+    return Err(DerivationFailed(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+  }
+  if self.consumed || self.released {
+    return Err(NonceAlreadyConsumed)
+  }
+  self.consumed = true
+  match self.mv.wb_read_u64_le4(self.handle, dst) {
+    Ok(_) => Ok(())
+    Err(e) => Err(DerivationFailed(e))
+  }
+}
+
+///|
+fn WbGuardedVaultNonceLease::release(
+  self : WbGuardedVaultNonceLease,
+) -> Result[Unit, @crypto_types.ProtocolErrorCode] {
+  self.consumed = true
+  if self.released {
+    return Ok(())
+  }
+  self.released = true
+  self.mv.wb_free_secret(self.handle)
+}
+
+///|
 fn wb_cleanup_dir(dir : String) -> Unit {
   let b = ascii_bytes(dir)
   let _ = ffi_wb_cleanup_dir(b, b.length())
@@ -51,7 +190,7 @@ priv enum WbRawAttemptP256 {
 
 ///|
 fn wb_sign_guarded_secp256k1_attempt_with_fault(
-  vault : GuardedSecretVault,
+  mv : MockGuardedVault,
   vault_handle : VaultSlotHandle,
   reservation_key : String,
   digest : @crypto_types.Digest32,
@@ -62,7 +201,7 @@ fn wb_sign_guarded_secp256k1_attempt_with_fault(
 ) -> Result[WbRawAttemptSecp256k1, @crypto_types.ProtocolErrorCode] {
   let order_be32 = @field.secp256k1_n().to_be_bytes()
   let k_handle = match
-    (vault.derive_k_rfc6979)(
+    mv.wb_derive_k_rfc6979(
       vault_handle,
       digest.to_bytes(),
       order_be32,
@@ -71,8 +210,8 @@ fn wb_sign_guarded_secp256k1_attempt_with_fault(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let k_vault_lease = GuardedVaultNonceLease::issue(
-    vault,
+  let k_vault_lease = WbGuardedVaultNonceLease::issue(
+    mv,
     k_handle,
     reservation_key,
   )
@@ -88,7 +227,7 @@ fn wb_sign_guarded_secp256k1_attempt_with_fault(
       Err(@crypto_types.ProtocolErrorCode::InvalidProof)
     Err(DerivationFailed(e)) => Err(e)
     Ok(_) =>
-      match (vault.read_u64_le4)(vault_handle, d_limbs) {
+      match mv.wb_read_u64_le4(vault_handle, d_limbs) {
         Err(e) => Err(e)
         Ok(_) => {
           let k_u = match fault {
@@ -220,8 +359,8 @@ fn wb_sign_guarded_secp256k1_attempt_with_fault(
       }
   }
 
-  (vault.wipe_u64_array)(k_limbs)
-  (vault.wipe_u64_array)(d_limbs)
+  mv.wb_wipe_u64_array(k_limbs)
+  mv.wb_wipe_u64_array(d_limbs)
   let free_res = k_vault_lease.release()
   match (attempt_res, free_res) {
     (Ok(v), Ok(_)) => Ok(v)
@@ -232,7 +371,7 @@ fn wb_sign_guarded_secp256k1_attempt_with_fault(
 
 ///|
 fn wb_sign_guarded_p256_attempt_with_fault(
-  vault : GuardedSecretVault,
+  mv : MockGuardedVault,
   vault_handle : VaultSlotHandle,
   reservation_key : String,
   digest : @crypto_types.Digest32,
@@ -243,7 +382,7 @@ fn wb_sign_guarded_p256_attempt_with_fault(
 ) -> Result[WbRawAttemptP256, @crypto_types.ProtocolErrorCode] {
   let order_be32 = @field.p256_n().to_be_bytes()
   let k_handle = match
-    (vault.derive_k_rfc6979)(
+    mv.wb_derive_k_rfc6979(
       vault_handle,
       digest.to_bytes(),
       order_be32,
@@ -252,8 +391,8 @@ fn wb_sign_guarded_p256_attempt_with_fault(
     Ok(h) => h
     Err(e) => return Err(e)
   }
-  let k_vault_lease = GuardedVaultNonceLease::issue(
-    vault,
+  let k_vault_lease = WbGuardedVaultNonceLease::issue(
+    mv,
     k_handle,
     reservation_key,
   )
@@ -269,7 +408,7 @@ fn wb_sign_guarded_p256_attempt_with_fault(
       Err(@crypto_types.ProtocolErrorCode::InvalidProof)
     Err(DerivationFailed(e)) => Err(e)
     Ok(_) =>
-      match (vault.read_u64_le4)(vault_handle, d_limbs) {
+      match mv.wb_read_u64_le4(vault_handle, d_limbs) {
         Err(e) => Err(e)
         Ok(_) => {
           let k_u = match fault {
@@ -401,8 +540,8 @@ fn wb_sign_guarded_p256_attempt_with_fault(
       }
   }
 
-  (vault.wipe_u64_array)(k_limbs)
-  (vault.wipe_u64_array)(d_limbs)
+  mv.wb_wipe_u64_array(k_limbs)
+  mv.wb_wipe_u64_array(d_limbs)
   let free_res = k_vault_lease.release()
   match (attempt_res, free_res) {
     (Ok(v), Ok(_)) => Ok(v)
@@ -422,6 +561,7 @@ fn wb_sign_digest_with_fault_and_seam(
   zero_policy : ZeroComponentPolicy,
   fault : WbEcdsaSignFaultMode,
   seam : ZeroInjectionSeam,
+  mv? : MockGuardedVault? = None,
 ) -> Result[EcdsaSignedOutput, @crypto_types.ProtocolErrorCode] {
   if !compile_time_signing_allowed() ||
     !target_ecdsa_capability(signer.target).sign_supported {
@@ -476,11 +616,32 @@ fn wb_sign_digest_with_fault_and_seam(
     }
     match rec.stored_public_key {
       Secp256k1(stored_q) => {
-        let (signed, buggy_q_opt) = match
-          wb_sign_guarded_secp256k1_attempt_with_fault(
-            vault, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx, fault,
-            seam,
-          ) {
+        let attempt_res : Result[
+          WbRawAttemptSecp256k1,
+          @crypto_types.ProtocolErrorCode,
+        ] = match mv {
+          Some(mock_v) =>
+            wb_sign_guarded_secp256k1_attempt_with_fault(
+              mock_v, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx,
+              fault, seam,
+            )
+          None =>
+            match seam {
+              ForceZeroRAtRetry(t) if t == retry_idx => Ok(WbZeroR)
+              ForceZeroSAtRetry(t) if t == retry_idx => Ok(WbZeroS)
+              _ =>
+                match
+                  sign_guarded_secp256k1_attempt(
+                    vault, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx,
+                  ) {
+                  Ok(Signed(s)) => Ok(WbSigned(s, None))
+                  Ok(ZeroR) => Ok(WbZeroR)
+                  Ok(ZeroS) => Ok(WbZeroS)
+                  Err(e) => Err(e)
+                }
+            }
+        }
+        let (signed, buggy_q_opt) = match attempt_res {
           Ok(WbSigned(s, bq)) => (s, bq)
           Ok(WbZeroR | WbZeroS) => {
             match
@@ -542,11 +703,32 @@ fn wb_sign_digest_with_fault_and_seam(
         )
       }
       P256(stored_q) => {
-        let (signed, buggy_q_opt) = match
-          wb_sign_guarded_p256_attempt_with_fault(
-            vault, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx, fault,
-            seam,
-          ) {
+        let attempt_res : Result[
+          WbRawAttemptP256,
+          @crypto_types.ProtocolErrorCode,
+        ] = match mv {
+          Some(mock_v) =>
+            wb_sign_guarded_p256_attempt_with_fault(
+              mock_v, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx,
+              fault, seam,
+            )
+          None =>
+            match seam {
+              ForceZeroRAtRetry(t) if t == retry_idx => Ok(WbZeroR)
+              ForceZeroSAtRetry(t) if t == retry_idx => Ok(WbZeroS)
+              _ =>
+                match
+                  sign_guarded_p256_attempt(
+                    vault, rec.vault_handle, rkey_str, digest, low_s_policy, retry_idx,
+                  ) {
+                  Ok(Signed(s)) => Ok(WbSigned(s, None))
+                  Ok(ZeroR) => Ok(WbZeroR)
+                  Ok(ZeroS) => Ok(WbZeroS)
+                  Err(e) => Err(e)
+                }
+            }
+        }
+        let (signed, buggy_q_opt) = match attempt_res {
           Ok(WbSigned(s, bq)) => (s, bq)
           Ok(WbZeroR | WbZeroS) => {
             match
@@ -938,21 +1120,21 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
   let d_f4 = must_digest("4444444444444444444444444444444444444444444444444444444444444444")
 
   // Fault 1: FlipRPointLimb -> caught by stored-Q self_verify (InvalidProof)
-  match wb_sign_digest_with_fault_and_seam(signer, h_k1, "Secp256k1Cip49", d_f1, Rfc6979Retry(16), FlipRPointLimb, None) {
+  match wb_sign_digest_with_fault_and_seam(signer, h_k1, "Secp256k1Cip49", d_f1, Rfc6979Retry(16), FlipRPointLimb, None, mv=Some(mv)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("Fault 1 (FlipRPointLimb secp256k1) must be caught")
   }
-  match wb_sign_digest_with_fault_and_seam(signer, h_p256, "P256FipsCustody", d_f1, FipsFailClosed, FlipRPointLimb, None) {
+  match wb_sign_digest_with_fault_and_seam(signer, h_p256, "P256FipsCustody", d_f1, FipsFailClosed, FlipRPointLimb, None, mv=Some(mv)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("Fault 1 (FlipRPointLimb P-256) must be caught")
   }
 
   // Fault 2: FlipSecretDWithStoredQ -> caught by stored-Q self_verify (InvalidProof)
-  match wb_sign_digest_with_fault_and_seam(signer, h_k1, "Secp256k1Cip49", d_f2, Rfc6979Retry(16), FlipSecretDWithStoredQ, None) {
+  match wb_sign_digest_with_fault_and_seam(signer, h_k1, "Secp256k1Cip49", d_f2, Rfc6979Retry(16), FlipSecretDWithStoredQ, None, mv=Some(mv)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("Fault 2 (FlipSecretDWithStoredQ secp256k1) must be caught")
   }
-  match wb_sign_digest_with_fault_and_seam(signer, h_p256, "P256FipsCustody", d_f2, FipsFailClosed, FlipSecretDWithStoredQ, None) {
+  match wb_sign_digest_with_fault_and_seam(signer, h_p256, "P256FipsCustody", d_f2, FipsFailClosed, FlipSecretDWithStoredQ, None, mv=Some(mv)) {
     Err(@crypto_types.ProtocolErrorCode::InvalidProof) => ()
     _ => abort("Fault 2 (FlipSecretDWithStoredQ P-256) must be caught")
   }
@@ -966,6 +1148,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
     Rfc6979Retry(16),
     FlipSecretDBuggyRecomputeQ,
     None,
+    mv=Some(mv),
   ).unwrap()
   match verify_secp256k1_cip49(stored_q_k1.to_sec1_compressed(), d_f3.to_bytes(), bad_k1.p1363_bytes) {
     InvalidSignature(_) => ()
@@ -979,6 +1162,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
     FipsFailClosed,
     FlipSecretDBuggyRecomputeQ,
     None,
+    mv=Some(mv),
   ).unwrap()
   assert_false(
     verify_p256_fips_custody(stored_q_p256.to_sec1_compressed(), d_f3.to_bytes(), bad_p256.der_bytes).is_valid(),
@@ -993,6 +1177,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
     Rfc6979Retry(16),
     ForceConstantNonceK,
     None,
+    mv=Some(mv),
   ).unwrap()
   assert_eq(
     verify_secp256k1_cip49(stored_q_k1.to_sec1_compressed(), d_f4.to_bytes(), constk_k1.p1363_bytes),
@@ -1006,6 +1191,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
     FipsFailClosed,
     ForceConstantNonceK,
     None,
+    mv=Some(mv),
   ).unwrap()
   assert_true(
     verify_p256_fips_custody(stored_q_p256.to_sec1_compressed(), d_f4.to_bytes(), constk_p256.der_bytes).is_valid(),
@@ -1173,6 +1359,7 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
     Rfc6979Retry(4),
     NoFault,
     ForceZeroRAtRetry(0),
+    mv=Some(mv),
   ).unwrap()
   assert_eq(out_retry.retry_idx, 1)
   let k1_rot_mat_fp = @codec.bytes_to_hex(
@@ -1218,6 +1405,7 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
       Rfc6979Retry(4),
       NoFault,
       ForceZeroRAtRetry(0),
+      mv=Some(mv),
     ),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
@@ -1234,6 +1422,7 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
     Rfc6979Retry(4),
     NoFault,
     ForceZeroRAtRetry(0),
+    mv=Some(mv),
   ).unwrap()
   assert_eq(out_p2_retry.retry_idx, 1)
   let dig_p2_fence = @codec.sha256_digest(ascii_bytes("p03-retry-fence-p256"))
@@ -1253,6 +1442,7 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
       Rfc6979Retry(4),
       NoFault,
       ForceZeroRAtRetry(0),
+      mv=Some(mv),
     ),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
@@ -1806,7 +1996,7 @@ test "bone4b_bone5b_vault_nonce_lease_alias_custody_and_high_s_policy_native" {
     @core.U256::from_u64(77UL).to_be_bytes(),
   ).unwrap()
   let rkey = "secp256k1|Secp256k1Cip49|phys-lease|1|abcd|0"
-  let vlease = GuardedVaultNonceLease::issue(vault, h_tmp, rkey)
+  let vlease = WbGuardedVaultNonceLease::issue(mv, h_tmp, rkey)
   let vlease_alias = vlease
   let limbs = FixedArray::make(4, 0UL)
   assert_eq(
@@ -2739,40 +2929,16 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
   assert_true(raw_vault.has_c11_scalar_signer())
 
   let active_before = ffi_ecdsa_vault_active_count()
-  let d_handles : Map[UInt64, Bool] = Map([])
-  let mut d_read_during_sign = 0
   let mut c_scalar_sign_calls = 0
-  let mut signing_phase = false
 
   let instrumented_vault : GuardedSecretVault = {
     policy_flags: raw_vault.policy_flags,
-    alloc_secret: fn(curve, secret) {
-      match (raw_vault.alloc_secret)(curve, secret) {
-        Ok(h) => {
-          d_handles.set(mock_slot_token(h), true)
-          Ok(h)
-        }
-        Err(e) => Err(e)
-      }
-    },
+    alloc_secret: raw_vault.alloc_secret,
+    alloc_secret_wipeable: raw_vault.alloc_secret_wipeable,
+    wipe_byte_array: raw_vault.wipe_byte_array,
     free_secret: raw_vault.free_secret,
     is_live: raw_vault.is_live,
-    read_u64_le4: fn(handle, out4) {
-      if signing_phase && d_handles.get(mock_slot_token(handle)) == Some(true) {
-        d_read_during_sign = d_read_during_sign + 1
-      }
-      (raw_vault.read_u64_le4)(handle, out4)
-    },
-    wipe_u64_array: raw_vault.wipe_u64_array,
-    derive_k_rfc6979: raw_vault.derive_k_rfc6979,
-    sign_scalar_ct: match raw_vault.sign_scalar_ct {
-      Some(c_fn) =>
-        Some(fn(curve, d_h, k_h, r_be, dig, norm_low) {
-          c_scalar_sign_calls = c_scalar_sign_calls + 1
-          c_fn(curve, d_h, k_h, r_be, dig, norm_low)
-        })
-      None => None
-    },
+    derive_pub_and_fp: raw_vault.derive_pub_and_fp,
     sign_attempt_rfc6979_ct: match raw_vault.sign_attempt_rfc6979_ct {
       Some(c_fn) =>
         Some(fn(curve, d_h, dig, ridx, norm_low) {
@@ -2781,6 +2947,7 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
         })
       None => None
     },
+    sign_schnorr_bip340_ct: raw_vault.sign_schnorr_bip340_ct,
   }
 
   let seed = ascii_bytes("c11-arena-sign-zero-d-export-001")
@@ -2813,8 +2980,7 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
   let cap_p2 = signer.authorize_prehashed_cap(auth, h_p2, "c11-a25").unwrap()
   let cap_k1 = signer.authorize_prehashed_cap(auth, h_k1, "c11-k1").unwrap()
 
-  // Start signing phase: private key `d` MUST NEVER be read via `read_u64_le4`!
-  signing_phase = true
+  // Start signing phase: GuardedSecretVault exposes ZERO `read_u64_le4` callback!
   let dig_sample = @codec.sha256_digest(ascii_bytes("sample"))
   let sig_p2_fips = signer.sign_prehashed(
     h_p2,
@@ -2858,9 +3024,8 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
     verify_secp256k1_cip49(pk_k1, dig_k1.to_bytes(), sig_k1.p1363_bytes) is Valid,
   )
 
-  // Key assertions: ALL 3 signatures used C11 arena scalar signing with ZERO `d` reads out of vault!
+  // Key assertions: ALL 3 signatures used C11 arena scalar signing with ZERO `d` egress!
   assert_eq(c_scalar_sign_calls, 3)
-  assert_eq(d_read_during_sign, 0)
 
   assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir)
@@ -2884,33 +3049,30 @@ test "w10 witness A (10 M06) + A6/B1: native C DRBG retry_idx 0 vs 1 distinct no
   assert_true(v.is_secp256k1_live(h_k1))
   assert_true(h_k1.generation() > 0UL)
   let slot_k1 : VaultSlotHandle = Secp256k1Slot(h_k1)
-  let order_k1 = @field.secp256k1_n().to_be_bytes()
-  let k0_k1 = (v.derive_k_rfc6979)(slot_k1, dig_bytes, order_k1, 0U).unwrap()
-  let k1_k1 = (v.derive_k_rfc6979)(slot_k1, dig_bytes, order_k1, 1U).unwrap()
-  let kmax_k1 = (v.derive_k_rfc6979)(
+  let k0_k1 = wb_native_derive_k_rfc6979(slot_k1, dig_bytes, 0U).unwrap()
+  let k1_k1 = wb_native_derive_k_rfc6979(slot_k1, dig_bytes, 1U).unwrap()
+  let kmax_k1 = wb_native_derive_k_rfc6979(
     slot_k1,
     dig_bytes,
-    order_k1,
     MAX_RFC6979_RETRIES.reinterpret_as_uint(),
   ).unwrap()
   // Unified A6/B1 boundary: MAX + 1 (17) MUST fail closed with SizeLimitExceeded!
   assert_true(
-    (v.derive_k_rfc6979)(
+    wb_native_derive_k_rfc6979(
       slot_k1,
       dig_bytes,
-      order_k1,
       (MAX_RFC6979_RETRIES + 1).reinterpret_as_uint(),
     )
       is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
   )
   let a : FixedArray[UInt64] = FixedArray::make(4, 0UL)
   let b : FixedArray[UInt64] = FixedArray::make(4, 0UL)
-  (v.read_u64_le4)(k0_k1, a).unwrap()
-  (v.read_u64_le4)(k1_k1, b).unwrap()
+  wb_native_read_u64_le4(k0_k1, a).unwrap()
+  wb_native_read_u64_le4(k1_k1, b).unwrap()
   let same_k1 = a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
   assert_false(same_k1)
-  (v.wipe_u64_array)(a)
-  (v.wipe_u64_array)(b)
+  wb_native_wipe_u64_array(a)
+  wb_native_wipe_u64_array(b)
   (v.free_secret)(k0_k1).unwrap()
   (v.free_secret)(k1_k1).unwrap()
   (v.free_secret)(kmax_k1).unwrap()
@@ -2923,24 +3085,22 @@ test "w10 witness A (10 M06) + A6/B1: native C DRBG retry_idx 0 vs 1 distinct no
   let h_p2 = v.alloc_p256(d_bytes).unwrap()
   assert_true(v.is_p256_live(h_p2))
   let slot_p2 : VaultSlotHandle = P256Slot(h_p2)
-  let order_p2 = @field.p256_n().to_be_bytes()
-  let k0_p2 = (v.derive_k_rfc6979)(slot_p2, dig_bytes, order_p2, 0U).unwrap()
-  let k1_p2 = (v.derive_k_rfc6979)(slot_p2, dig_bytes, order_p2, 1U).unwrap()
+  let k0_p2 = wb_native_derive_k_rfc6979(slot_p2, dig_bytes, 0U).unwrap()
+  let k1_p2 = wb_native_derive_k_rfc6979(slot_p2, dig_bytes, 1U).unwrap()
   assert_true(
-    (v.derive_k_rfc6979)(
+    wb_native_derive_k_rfc6979(
       slot_p2,
       dig_bytes,
-      order_p2,
       (MAX_RFC6979_RETRIES + 1).reinterpret_as_uint(),
     )
       is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
   )
-  (v.read_u64_le4)(k0_p2, a).unwrap()
-  (v.read_u64_le4)(k1_p2, b).unwrap()
+  wb_native_read_u64_le4(k0_p2, a).unwrap()
+  wb_native_read_u64_le4(k1_p2, b).unwrap()
   let same_p2 = a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
   assert_false(same_p2)
-  (v.wipe_u64_array)(a)
-  (v.wipe_u64_array)(b)
+  wb_native_wipe_u64_array(a)
+  wb_native_wipe_u64_array(b)
   (v.free_secret)(k0_p2).unwrap()
   (v.free_secret)(k1_p2).unwrap()
   v.free_p256(h_p2).unwrap()
@@ -2964,19 +3124,14 @@ test "w10 witness B (10 M12): native C DRBG reduces digest >= n mod n identicall
 
   // secp256k1: digest 0xFF..FF >= n_secp256k1
   let h_k1 = v.alloc_secp256k1(d_bytes).unwrap()
-  let kh_k1 = (v.derive_k_rfc6979)(
-    Secp256k1Slot(h_k1),
-    ff_bytes,
-    @field.secp256k1_n().to_be_bytes(),
-    0U,
-  ).unwrap()
-  (v.read_u64_le4)(kh_k1, limbs).unwrap()
+  let kh_k1 = wb_native_derive_k_rfc6979(Secp256k1Slot(h_k1), ff_bytes, 0U).unwrap()
+  wb_native_read_u64_le4(kh_k1, limbs).unwrap()
   let k_vault_k1 = @field.SecretScalarSecp256k1::from_nonzero(
     @field.NonZeroScalarSecp256k1::from_u256_checked(
       @core.U256::from_limbs(limbs[0], limbs[1], limbs[2], limbs[3]),
     ).unwrap(),
   )
-  (v.wipe_u64_array)(limbs)
+  wb_native_wipe_u64_array(limbs)
   let d_ref_k1 = @field.SecretScalarSecp256k1::from_be_bytes(d_bytes).unwrap()
   let k_ref_k1 = derive_k_secp256k1(d_ref_k1, dg).unwrap()
   assert_true(k_vault_k1.ct_eq(k_ref_k1).to_bool())
@@ -2985,19 +3140,14 @@ test "w10 witness B (10 M12): native C DRBG reduces digest >= n mod n identicall
 
   // P-256: digest 0xFF..FF >= n_p256
   let h_p2 = v.alloc_p256(d_bytes).unwrap()
-  let kh_p2 = (v.derive_k_rfc6979)(
-    P256Slot(h_p2),
-    ff_bytes,
-    @field.p256_n().to_be_bytes(),
-    0U,
-  ).unwrap()
-  (v.read_u64_le4)(kh_p2, limbs).unwrap()
+  let kh_p2 = wb_native_derive_k_rfc6979(P256Slot(h_p2), ff_bytes, 0U).unwrap()
+  wb_native_read_u64_le4(kh_p2, limbs).unwrap()
   let k_vault_p2 = @field.SecretScalarP256::from_nonzero(
     @field.NonZeroScalarP256::from_u256_checked(
       @core.U256::from_limbs(limbs[0], limbs[1], limbs[2], limbs[3]),
     ).unwrap(),
   )
-  (v.wipe_u64_array)(limbs)
+  wb_native_wipe_u64_array(limbs)
   let d_ref_p2 = @field.SecretScalarP256::from_be_bytes(d_bytes).unwrap()
   let k_ref_p2 = derive_k_p256(d_ref_p2, dg).unwrap()
   assert_true(k_vault_p2.ct_eq(k_ref_p2).to_bool())
@@ -3179,12 +3329,11 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
     let fault_vault : GuardedSecretVault = {
       policy_flags: raw_vault.policy_flags,
       alloc_secret: raw_vault.alloc_secret,
+      alloc_secret_wipeable: raw_vault.alloc_secret_wipeable,
+      wipe_byte_array: raw_vault.wipe_byte_array,
       free_secret: raw_vault.free_secret,
       is_live: raw_vault.is_live,
-      read_u64_le4: raw_vault.read_u64_le4,
-      wipe_u64_array: raw_vault.wipe_u64_array,
-      derive_k_rfc6979: raw_vault.derive_k_rfc6979,
-      sign_scalar_ct: raw_vault.sign_scalar_ct,
+      derive_pub_and_fp: raw_vault.derive_pub_and_fp,
       sign_attempt_rfc6979_ct: match raw_vault.sign_attempt_rfc6979_ct {
         Some(c_fn) =>
           Some(fn(curve, d_h, dig, ridx, norm_low) {
@@ -3203,6 +3352,7 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
           })
         None => None
       },
+      sign_schnorr_bip340_ct: raw_vault.sign_schnorr_bip340_ct,
     }
 
     let seed = @codec.sha256_digest(ascii_bytes("q4-accel-fault-seed-" + tag)).to_bytes()
@@ -3267,13 +3417,13 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
   let no_ws_vault : GuardedSecretVault = {
     policy_flags: raw_vault.policy_flags,
     alloc_secret: raw_vault.alloc_secret,
+    alloc_secret_wipeable: raw_vault.alloc_secret_wipeable,
+    wipe_byte_array: raw_vault.wipe_byte_array,
     free_secret: raw_vault.free_secret,
     is_live: raw_vault.is_live,
-    read_u64_le4: raw_vault.read_u64_le4,
-    wipe_u64_array: raw_vault.wipe_u64_array,
-    derive_k_rfc6979: raw_vault.derive_k_rfc6979,
-    sign_scalar_ct: raw_vault.sign_scalar_ct,
+    derive_pub_and_fp: raw_vault.derive_pub_and_fp,
     sign_attempt_rfc6979_ct: None,
+    sign_schnorr_bip340_ct: None,
   }
   let seed_fb = ascii_bytes("v032-h017-no-heap-fallback-00001")
   let (dir_fb, signer_fb, auth_fb) = fresh_durable_signer_with_prehash(
@@ -3306,6 +3456,11 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
     signer_fb.sign_prehashed(h_fb_p2, "P256FipsCustody", dig_sample, cap_fb_p2),
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
+  // R1-01: Missing sign_schnorr_bip340_ct (`None`) ALSO fails closed with ForbiddenCapability!
+  assert_eq(
+    signer_fb.sign_schnorr_bip340(h_fb_k1, ascii_bytes("r1-01-no-schnorr-ws")),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
   assert_eq(signer_fb.close(), Ok(()))
   wb_cleanup_dir(dir_fb)
 
@@ -3313,15 +3468,15 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
   let unsup_vault : GuardedSecretVault = {
     policy_flags: raw_vault.policy_flags,
     alloc_secret: raw_vault.alloc_secret,
+    alloc_secret_wipeable: raw_vault.alloc_secret_wipeable,
+    wipe_byte_array: raw_vault.wipe_byte_array,
     free_secret: raw_vault.free_secret,
     is_live: raw_vault.is_live,
-    read_u64_le4: raw_vault.read_u64_le4,
-    wipe_u64_array: raw_vault.wipe_u64_array,
-    derive_k_rfc6979: raw_vault.derive_k_rfc6979,
-    sign_scalar_ct: raw_vault.sign_scalar_ct,
+    derive_pub_and_fp: raw_vault.derive_pub_and_fp,
     sign_attempt_rfc6979_ct: Some(fn(_curve, _dh, _dig, _ridx, _norm) {
       Ok(VaultAttemptUnsupported)
     }),
+    sign_schnorr_bip340_ct: raw_vault.sign_schnorr_bip340_ct,
   }
   let seed_unsup = ascii_bytes("v032-h017-unsup-fail-closed-0002")
   let (dir_un, signer_un, auth_un) = fresh_durable_signer_with_prehash(
@@ -3415,9 +3570,9 @@ fn wb_fresh_dir(tag : String) -> String {
 /// V032-H-015: Guarded BIP-340 Schnorr custody signing positive vectors, stored-P mismatch,
 /// ambiguous commit fencing, nonce wipe fault propagation, aux-rand policy, and raw-route exclusion.
 test "V032-H-015: guarded BIP-340 Schnorr custody signing, stored-P mismatch, ambiguous commit, and raw-route exclusion" {
-  // 1. Raw-route exclusion & capability metadata check
+  // 1. Raw-route exclusion & capability metadata check (`V032-H-015`, `A1-08`, `A1-09`)
   let all_caps = schnorr_signing_capabilities()
-  assert_eq(all_caps.length(), 3)
+  assert_eq(all_caps.length(), 4)
   let guarded_caps = guarded_schnorr_custody_capabilities()
   assert_eq(guarded_caps.length(), 1)
   assert_eq(guarded_caps[0].surface_id, SCHNORR_BIP340_CUSTODY_PROFILE_ID)
@@ -3428,6 +3583,10 @@ test "V032-H-015: guarded BIP-340 Schnorr custody signing, stored-P mismatch, am
   assert_true(guarded_caps[0].production_custody_allowed)
   assert_true(
     validate_guarded_schnorr_surface(SCHNORR_BIP340_CUSTODY_PROFILE_ID) is Ok(_),
+  )
+  assert_eq(
+    validate_guarded_schnorr_surface("raw:bip340_xonly_pubkey_from_seckey"),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
   assert_eq(
     validate_guarded_schnorr_surface("raw:sign_schnorr_secp256k1_typed"),
@@ -3619,7 +3778,15 @@ test "V032-H-016: EcdsaCustodySigner/DurableSigner close, rollback, rotation, an
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
   )
   assert_true(s2.is_fenced())
-  assert_eq(s2.fenced_reason(), Some("vault-wipe-rollback-failed"))
+  assert_true(s2.is_fenced_wipe_failure())
+  assert_eq(
+    s2.fenced_reason(),
+    Some("vault-wipe-rollback-failed:orig=ConflictDetected"),
+  )
+  assert_eq(
+    s2.wipe_failure_fence_reason(),
+    Some("vault-wipe-rollback-failed:orig=ConflictDetected"),
+  )
   assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir2)
 
@@ -3820,6 +3987,254 @@ test "V032-H-020: DurableSigner P-256 & secp256k1 facade parity and stored-Q mis
     assert_eq(dq_rec.close(), Ok(()))
     wb_cleanup_dir(q_dir)
   }
+
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before)
+}
+
+///|
+fn wb_bytes_to_fixed(src : Bytes) -> FixedArray[Byte] {
+  FixedArray::makei(src.length(), fn(i) { src[i] })
+}
+
+///|
+fn wb_fixed_is_all_zero(buf : FixedArray[Byte]) -> Bool {
+  for i = 0; i < buf.length(); i = i + 1 {
+    if buf[i] != b'\x00' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// R1-01 + A1-01..A1-09 comprehensive native custody remediation gate.
+test "R1-01 + A1-01..A1-09: handle-only Schnorr, rotation atomicity, in-vault fp, wipeable import, and sticky wipe fence" {
+  let active_before = ffi_ecdsa_vault_active_count()
+  let vault = GuardedSecretVault::open_native_strict().unwrap()
+  assert_true(vault.has_strict_policy())
+  assert_true(vault.has_c11_scalar_signer())
+  assert_true(vault.has_c11_schnorr_signer())
+
+  // BIP-340 Vector 1 (d has odd P.y -> exercises branchless d negation inside C vault)
+  let d_vec1 = must_hex(
+    "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+  )
+  let msg_vec1 = must_hex(
+    "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+  )
+  let aux_vec1 = must_hex(
+    "0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  let want_pk1 = "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659"
+  let want_sig1 = "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a"
+
+  // BIP-340 Vector 2 (exercises odd R.y -> branchless k negation inside C vault)
+  let d_vec2 = must_hex(
+    "c90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b14e5c9",
+  )
+  let msg_vec2 = must_hex(
+    "7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c",
+  )
+  let aux_vec2 = must_hex(
+    "c87aa53824b4d7ae2eb035a2b5bbbccc080e76cdc6d1692c4b0b62d798e6d906",
+  )
+  let want_pk2 = "dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8"
+  let want_sig2 = "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7"
+
+  // 1. R1-01 + A1-04: Wipeable import + handle-only BIP-340 Vector 1 & 2 on real native vault
+  let dir1 = wb_fresh_dir("r1-01-a1-04-native")
+  let seed1 = ascii_bytes("r1-01-a1-04-native-vault-seed001")
+  let ds1 = DurableSigner::new_durable(dir1, seed1, vault~).unwrap()
+
+  let d1_buf = wb_bytes_to_fixed(d_vec1)
+  let h1 = ds1.import_secp256k1_key_wipeable("k-vec1", "phys-vec1", 1L, d1_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(d1_buf))
+
+  let d2_buf = wb_bytes_to_fixed(d_vec2)
+  let h2 = ds1.import_secp256k1_key_wipeable("k-vec2", "phys-vec2", 1L, d2_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(d2_buf))
+
+  let out1 = ds1.sign_schnorr_bip340(h1, msg_vec1, aux_policy=ExplicitAux32(aux_vec1)).unwrap()
+  assert_eq(out1.profile_id(), SCHNORR_BIP340_CUSTODY_PROFILE_ID)
+  assert_eq(@codec.bytes_to_hex(out1.pubkey_xonly_32()), want_pk1)
+  assert_eq(@codec.bytes_to_hex(out1.sig_64()), want_sig1)
+  assert_eq(out1.r_bytes().length(), 32)
+  assert_eq(out1.s_bytes().length(), 32)
+  assert_true(out1.reservation_key().length() > 0)
+
+  let out2 = ds1.sign_schnorr_bip340(h2, msg_vec2, aux_policy=ExplicitAux32(aux_vec2)).unwrap()
+  assert_eq(@codec.bytes_to_hex(out2.pubkey_xonly_32()), want_pk2)
+  assert_eq(@codec.bytes_to_hex(out2.sig_64()), want_sig2)
+
+  // 2. A1-02 + A1-03 + A1-04: Duplicate material rejected via in-vault fingerprint on BOTH curves,
+  //    AND wipeable buffer is unconditionally zeroized on EVERY error path!
+  let d1_dup_buf = wb_bytes_to_fixed(d_vec1)
+  assert_eq(
+    ds1.import_secp256k1_key_wipeable("k-dup", "phys-vec1-other", 1L, d1_dup_buf),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
+  )
+  assert_true(wb_fixed_is_all_zero(d1_dup_buf))
+
+  // A1-03 error precedence: invalid preconditions (blank key_id / epoch <= 0) -> InvalidEncoding
+  let bad_pre_buf = wb_bytes_to_fixed(d_vec1)
+  assert_eq(
+    ds1.import_secp256k1_key_wipeable("   ", "phys-bad-pre", 1L, bad_pre_buf),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_true(wb_fixed_is_all_zero(bad_pre_buf))
+
+  // A1-03 error precedence: invalid scalar (d = 0, d = n, wrong len) -> InvalidEncoding from vault alloc
+  let zero_buf = FixedArray::make(32, b'\x00')
+  assert_eq(
+    ds1.import_secp256k1_key_wipeable("k-zero", "phys-zero", 1L, zero_buf),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  let n_k1_buf = wb_bytes_to_fixed(@field.secp256k1_n().to_be_bytes())
+  assert_eq(
+    ds1.import_secp256k1_key_wipeable("k-n", "phys-n", 1L, n_k1_buf),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_true(wb_fixed_is_all_zero(n_k1_buf))
+
+  // P-256 wipeable import + duplicate material rejection + restart reload wipeable
+  let d_p2 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let p2_buf = wb_bytes_to_fixed(d_p2)
+  let _ = ds1.import_p256_key_wipeable("p2-w", "phys-p2-w", 1L, p2_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(p2_buf))
+
+  let p2_dup_buf = wb_bytes_to_fixed(d_p2)
+  assert_eq(
+    ds1.import_p256_key_wipeable("p2-w-dup", "phys-p2-w-other", 1L, p2_dup_buf),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
+  )
+  assert_true(wb_fixed_is_all_zero(p2_dup_buf))
+  assert_eq(ds1.close(), Ok(()))
+
+  // Reload recovered keys via wipeable FixedArray[Byte] on BOTH curves
+  let ds1_rec = DurableSigner::recover_from_journal(dir1, seed1, vault~).unwrap()
+  let d1_rel = wb_bytes_to_fixed(d_vec1)
+  let _ = ds1_rec.reload_recovered_secp256k1_key_wipeable("k-vec1", "phys-vec1", 1L, d1_rel).unwrap()
+  assert_true(wb_fixed_is_all_zero(d1_rel))
+  let p2_rel = wb_bytes_to_fixed(d_p2)
+  let _ = ds1_rec.reload_recovered_p256_key_wipeable("p2-w", "phys-p2-w", 1L, p2_rel).unwrap()
+  assert_true(wb_fixed_is_all_zero(p2_rel))
+  assert_eq(ds1_rec.close(), Ok(()))
+  wb_cleanup_dir(dir1)
+
+  // 3. A1-01 + A1-05: Rotation old-slot wipe failure leaves persisted_keys / persisted_materials
+  //    UNMUTATED, leaves no stale handle in `keys`, and sets dedicated sticky `fenced_wipe_failure`
+  //    independently of `fenced_ambiguous_commit` on BOTH secp256k1 and P-256!
+  let d_k1_a = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_k1_b = must_hex(
+    "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  )
+  let d_p2_b = must_hex(
+    "223344556677889900aabbccddeeff0011223344556677889900aabbccddeeff",
+  )
+  for is_p256 in [false, true] {
+    let mv_rot = MockGuardedVault::new()
+    let dir_rot = wb_fresh_dir(if is_p256 { "a1-01-rot-p256" } else { "a1-01-rot-k1" })
+    let seed_rot = ascii_bytes(if is_p256 { "a1-01-rot-p256-seed-000000000001" } else { "a1-01-rot-k1-seed-00000000000002" })
+    let ds_rot = DurableSigner::new_durable(dir_rot, seed_rot, vault=mv_rot.as_vault()).unwrap()
+    let h_old = if is_p256 {
+      ds_rot.import_p256_key("rot-k", "phys-a101-rot", 1L, d_p2).unwrap()
+    } else {
+      ds_rot.import_secp256k1_key("rot-k", "phys-a101-rot", 1L, d_k1_a).unwrap()
+    }
+    let old_fp = h_old.physical_key_hex
+    let lbl_hex = h_old.label_hex
+    let new_fp = if is_p256 {
+      @codec.bytes_to_hex(
+        @field.SecretScalarP256::from_be_bytes(d_p2_b).unwrap().key_material_fingerprint(),
+      )
+    } else {
+      @codec.bytes_to_hex(
+        @field.SecretScalarSecp256k1::from_be_bytes(d_k1_b).unwrap().key_material_fingerprint(),
+      )
+    }
+    mv_rot.fail_next_free = true
+    let rot_res = if is_p256 {
+      ds_rot.import_p256_key("rot-k", "phys-a101-rot", 2L, d_p2_b)
+    } else {
+      ds_rot.import_secp256k1_key("rot-k", "phys-a101-rot", 2L, d_k1_b)
+    }
+    assert_eq(rot_res, Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+    let inner = ds_rot.as_custody_signer()
+    // A1-01: persisted_keys stays at epoch 1 / old_fp; new_fp NOT inserted into persisted_materials; keys has no stale handle!
+    let pk_meta = inner.persisted_keys.get(lbl_hex).unwrap()
+    assert_eq(pk_meta.current_epoch, 1L)
+    assert_eq(pk_meta.current_material_fp, Some(old_fp))
+    assert_true(inner.persisted_materials.get(new_fp) is None)
+    assert_true(inner.keys.get(lbl_hex) is None)
+    // A1-05: dedicated wipe-failure fence is completely independent of fenced_ambiguous_commit!
+    assert_true(inner.fenced_ambiguous_commit is None)
+    assert_true(ds_rot.is_fenced())
+    assert_true(ds_rot.is_fenced_wipe_failure())
+    assert_eq(ds_rot.wipe_failure_fence_reason(), Some("vault-wipe-rotation-failed"))
+    assert_eq(ds_rot.fenced_reason(), Some("vault-wipe-rotation-failed"))
+    // Even if fenced_ambiguous_commit is explicitly cleared, wipe-failure fence stays sticky!
+    inner.fenced_ambiguous_commit = None
+    assert_true(ds_rot.is_fenced())
+    assert_true(ds_rot.is_fenced_wipe_failure())
+    assert_eq(ds_rot.close(), Ok(()))
+    wb_cleanup_dir(dir_rot)
+  }
+
+  // 4. A1-06: Rollback wipe failure on wrong-key reload preserves orig=BoundaryMismatch
+  let mv_rl = MockGuardedVault::new()
+  let dir_rl = wb_fresh_dir("a1-06-reload-rollback")
+  let seed_rl = ascii_bytes("a1-06-reload-rollback-seed-00001")
+  let ds_rl0 = DurableSigner::new_durable(dir_rl, seed_rl, vault=mv_rl.as_vault()).unwrap()
+  let _ = ds_rl0.import_secp256k1_key("k-rl", "phys-rl", 1L, d_k1_a).unwrap()
+  assert_eq(ds_rl0.close(), Ok(()))
+  let ds_rl1 = DurableSigner::recover_from_journal(dir_rl, seed_rl, vault=mv_rl.as_vault()).unwrap()
+  mv_rl.fail_next_free = true
+  // Wrong secret key triggers BoundaryMismatch -> rollback free fails -> orig=BoundaryMismatch preserved!
+  assert_eq(
+    ds_rl1.reload_recovered_secp256k1_key("k-rl", "phys-rl", 1L, d_k1_b),
+    Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
+  )
+  assert_true(ds_rl1.is_fenced_wipe_failure())
+  assert_eq(
+    ds_rl1.fenced_reason(),
+    Some("vault-wipe-rollback-failed:orig=BoundaryMismatch"),
+  )
+  assert_eq(ds_rl1.close(), Ok(()))
+  wb_cleanup_dir(dir_rl)
+
+  // 5. A1-08 + A1-09: Verify capability getters and complete inventory of raw secret-bearing APIs
+  let caps = schnorr_signing_capabilities()
+  let mut saw_guarded = false
+  let mut saw_raw_pk = false
+  let mut saw_raw_typed = false
+  let mut saw_raw_aux = false
+  for cap in caps {
+    if cap.surface_id() == SCHNORR_BIP340_CUSTODY_PROFILE_ID {
+      saw_guarded = true
+      assert_eq(cap.surface_class(), GuardedCustody)
+      assert_true(cap.guarded_vault_required())
+      assert_true(cap.durable_reservation_required())
+      assert_true(cap.stored_pubkey_self_verify_required())
+      assert_true(cap.production_custody_allowed())
+    } else if cap.surface_id() == "raw:bip340_xonly_pubkey_from_seckey" {
+      saw_raw_pk = true
+      assert_eq(cap.surface_class(), RawNonCustody)
+      assert_false(cap.production_custody_allowed())
+    } else if cap.surface_id() == "raw:sign_schnorr_secp256k1_typed" {
+      saw_raw_typed = true
+      assert_eq(cap.surface_class(), RawNonCustody)
+      assert_false(cap.production_custody_allowed())
+    } else if cap.surface_id() == "raw:sign_schnorr_secp256k1_bip340_with_aux" {
+      saw_raw_aux = true
+      assert_eq(cap.surface_class(), RawNonCustody)
+      assert_false(cap.production_custody_allowed())
+    }
+  }
+  assert_true(saw_guarded && saw_raw_pk && saw_raw_typed && saw_raw_aux)
 
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }

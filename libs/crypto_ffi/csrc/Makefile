@@ -20,7 +20,7 @@ stamp:
 all: libmbcrypto.a libmbcrypto.so
 
 mbcrypto.o: mbcrypto.c mbcrypto.h
-	$(CC) $(CFLAGS_COMMON) -c mbcrypto.c -o mbcrypto.o
+	$(CC) $(CFLAGS_COMMON) -DSELUNE_RELEASE_BUILD -c mbcrypto.c -o mbcrypto.o
 
 libmbcrypto.a: mbcrypto.o
 	ar rcs libmbcrypto.a mbcrypto.o

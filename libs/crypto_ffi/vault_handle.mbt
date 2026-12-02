@@ -103,6 +103,33 @@ extern "c" fn ffi_vault_handle_is_live(
 ) -> Int = "moonbit_mbcrypto_vault_handle_is_live"
 
 ///|
+#borrow(msg, aux32, expected_pub_xonly32, out_sig64)
+extern "c" fn ffi_vault_handle_sign_schnorr_bip340_ct(
+  token : UInt64,
+  expected_generation : UInt64,
+  msg : Bytes,
+  msg_len : Int,
+  aux32 : Bytes,
+  aux_len : Int,
+  expected_pub_xonly32 : Bytes,
+  pub_len : Int,
+  out_sig64 : FixedArray[Byte],
+  out_sig_len : Int,
+) -> UInt64 = "moonbit_mbcrypto_vault_handle_sign_schnorr_bip340_ct"
+
+///|
+#borrow(out_pub_sec1_33, out_fp32)
+extern "c" fn ffi_vault_handle_derive_pub_and_fp_ct(
+  curve_id : UInt,
+  token : UInt64,
+  expected_generation : UInt64,
+  out_pub_sec1_33 : FixedArray[Byte],
+  out_pub_len : Int,
+  out_fp32 : FixedArray[Byte],
+  out_fp_len : Int,
+) -> UInt64 = "moonbit_mbcrypto_vault_handle_derive_pub_and_fp_ct"
+
+///|
 #borrow(out_buf)
 extern "c" fn ffi_mbcrypto_c_source_sha256(
   out_buf : FixedArray[Byte],
@@ -393,6 +420,61 @@ pub fn VaultHandleSecp256k1::is_live(self : VaultHandleSecp256k1) -> Bool {
   0
 }
 
+///|
+/// Handle-only constant-time C11 BIP-340 Schnorr signing (`R1-01`) inside the
+/// mlocked `MBCRYPTO_DOMAIN_ECDSA_VAULT` workspace (zero secret egress).
+pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
+  self : VaultHandleSecp256k1,
+  msg : Bytes,
+  aux32 : Bytes,
+  expected_pub_xonly32 : Bytes,
+) -> Bytes raise CryptoError {
+  let out_sig : FixedArray[Byte] = FixedArray::make(64, b'\x00')
+  let st = unpack_status(
+    ffi_vault_handle_sign_schnorr_bip340_ct(
+      self.raw_token,
+      self.generation,
+      msg,
+      msg.length(),
+      aux32,
+      aux32.length(),
+      expected_pub_xonly32,
+      expected_pub_xonly32.length(),
+      out_sig,
+      out_sig.length(),
+    ),
+  )
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+  Bytes::from_array(out_sig)
+}
+
+///|
+/// Derive compressed 33-byte SEC1 public key `Q = [d]G` and 32-byte
+/// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
+pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(
+  self : VaultHandleSecp256k1,
+) -> (Bytes, Bytes) raise CryptoError {
+  let out_pub : FixedArray[Byte] = FixedArray::make(33, b'\x00')
+  let out_fp : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  let st = unpack_status(
+    ffi_vault_handle_derive_pub_and_fp_ct(
+      MBCRYPTO_CURVE_SECP256K1,
+      self.raw_token,
+      self.generation,
+      out_pub,
+      33,
+      out_fp,
+      32,
+    ),
+  )
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+  (Bytes::from_array(out_pub), Bytes::from_array(out_fp))
+}
+
 // ============================================================================
 // VaultHandleP256
 // ============================================================================
@@ -502,6 +584,31 @@ pub fn VaultHandleP256::is_live(self : VaultHandleP256) -> Bool {
     self.generation,
   ) !=
   0
+}
+
+///|
+/// Derive compressed 33-byte SEC1 public key `Q = [d]G` and 32-byte
+/// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
+pub fn VaultHandleP256::derive_pub_and_fp_ct(
+  self : VaultHandleP256,
+) -> (Bytes, Bytes) raise CryptoError {
+  let out_pub : FixedArray[Byte] = FixedArray::make(33, b'\x00')
+  let out_fp : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  let st = unpack_status(
+    ffi_vault_handle_derive_pub_and_fp_ct(
+      MBCRYPTO_CURVE_P256,
+      self.raw_token,
+      self.generation,
+      out_pub,
+      33,
+      out_fp,
+      32,
+    ),
+  )
+  if st.code != MBCRYPTO_OK {
+    raise StatusError(code=st.code, detail=st.detail)
+  }
+  (Bytes::from_array(out_pub), Bytes::from_array(out_fp))
 }
 
 // ============================================================================

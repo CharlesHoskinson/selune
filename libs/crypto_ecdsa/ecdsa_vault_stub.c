@@ -28,6 +28,9 @@
 #define MBCRYPTO_LINKAGE __attribute__((weak))
 #endif
 
+#ifndef SELUNE_RELEASE_BUILD
+#define SELUNE_RELEASE_BUILD 1
+#endif
 #define MBCRYPTO_ENABLE_SFJ_CT 1
 #include "../crypto_ffi/csrc/mbcrypto.c"
 #include <moonbit.h>
@@ -52,6 +55,76 @@ uint64_t moonbit_ecdsa_vault_handle_alloc_strict(
         MBCRYPTO_ALLOC_STRICT_GUARDED,
         out_token,
         out_generation);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_handle_alloc_strict_wipeable(
+    uint32_t curve_id,
+    uint8_t *src,
+    int32_t len,
+    uint64_t *out_token,
+    uint64_t *out_generation)
+{
+    uint64_t st = mbcrypto_mbt_vault_handle_alloc_from_bytes(
+        curve_id,
+        src,
+        len,
+        MBCRYPTO_ALLOC_STRICT_GUARDED,
+        out_token,
+        out_generation);
+    mbcrypto_mbt_wipe_byte_array(src, len);
+    return st;
+}
+
+MOONBIT_FFI_EXPORT
+void moonbit_ecdsa_vault_wipe_byte_array(uint8_t *buf, int32_t len) {
+    mbcrypto_mbt_wipe_byte_array(buf, len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_handle_derive_pub_and_fp_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint8_t *out_pub_comp33,
+    int32_t out_pub_len,
+    uint8_t *out_fp32,
+    int32_t out_fp_len)
+{
+    return mbcrypto_mbt_vault_handle_derive_pub_and_fp_ct(
+        curve_id,
+        token,
+        expected_generation,
+        out_pub_comp33,
+        out_pub_len,
+        out_fp32,
+        out_fp_len);
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t moonbit_ecdsa_vault_handle_sign_schnorr_bip340_ct(
+    uint64_t token,
+    uint64_t expected_generation,
+    const uint8_t *expected_pub_xonly32,
+    int32_t expected_pub_len,
+    const uint8_t *msg,
+    int32_t msg_len,
+    const uint8_t *aux32,
+    int32_t aux_len,
+    uint8_t *out_sig64,
+    int32_t out_sig_len)
+{
+    return mbcrypto_mbt_vault_handle_sign_schnorr_bip340_ct(
+        token,
+        expected_generation,
+        msg,
+        msg_len,
+        aux32,
+        aux_len,
+        expected_pub_xonly32,
+        expected_pub_len,
+        out_sig64,
+        out_sig_len);
 }
 
 MOONBIT_FFI_EXPORT

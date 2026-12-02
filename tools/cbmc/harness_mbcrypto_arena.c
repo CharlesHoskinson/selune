@@ -25,6 +25,35 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/resource.h>
+
+extern int nondet_int(void);
+extern uint8_t nondet_u8(void);
+extern uint32_t nondet_u32(void);
+extern uint64_t nondet_u64(void);
+
+/* Symbolic POSIX getrlimit stub so CBMC models RLIMIT_MEMLOCK enforcement
+ * in mbcrypto_check_rlimit_memlock_budget without bypassing the check (A1-17). */
+static const rlim_t CBMC_RLIM_INF = (rlim_t)(~(rlim_t)0U);
+static int g_cbmc_getrlimit_rc = 0;
+static rlim_t g_cbmc_rlim_cur = (rlim_t)(~(rlim_t)0U);
+
+int getrlimit(int resource, struct rlimit *rlim) {
+    if (rlim == NULL) {
+        return -1;
+    }
+    if (resource == RLIMIT_MEMLOCK) {
+        if (g_cbmc_getrlimit_rc != 0) {
+            return -1;
+        }
+        rlim->rlim_cur = g_cbmc_rlim_cur;
+        rlim->rlim_max = g_cbmc_rlim_cur;
+        return 0;
+    }
+    rlim->rlim_cur = CBMC_RLIM_INF;
+    rlim->rlim_max = CBMC_RLIM_INF;
+    return 0;
+}
 
 #include "mbcrypto.c"
 
@@ -34,10 +63,6 @@ void explicit_bzero(void *s, size_t n) {
         p[i] = 0U;
     }
 }
-
-extern uint8_t nondet_u8(void);
-extern uint32_t nondet_u32(void);
-extern uint64_t nondet_u64(void);
 
 /* Exact-sized backing storage matching view.raw_bytes for both domains so CBMC
  * verifies pointer/object bounds for every slot (0..63) and scratch slot (0..15). */
@@ -71,12 +96,90 @@ static void init_arena_views(
         "general and vault domains use disjoint metadata, regions, and retired rings");
 
     gen_view->region->state = 1;
+    gen_view->region->mlocked = 1;
+    gen_view->region->policy_flags = MBCRYPTO_REQUIRED_GUARDED_FLAGS;
     gen_view->region->data_base = g_cbmc_general_backing;
     gen_view->region->data_bytes = sizeof(g_cbmc_general_backing);
 
     vault_view->region->state = 1;
+    vault_view->region->mlocked = 1;
+    vault_view->region->policy_flags = MBCRYPTO_REQUIRED_GUARDED_FLAGS;
     vault_view->region->data_base = g_cbmc_vault_backing;
     vault_view->region->data_bytes = sizeof(g_cbmc_vault_backing);
+}
+
+static void check_arena_geometry_and_admission(
+    const secret_domain_view_t *gen_view,
+    const secret_domain_view_t *vault_view)
+{
+    /* A1-16: reject raw_bytes == 0 and arbitrary undeclared sizes fail-closed. */
+    mbcrypto_arena_geometry_t geom;
+    __CPROVER_assert(
+        mbcrypto_compute_arena_geometry(4096U, 0U, &geom) == 0,
+        "compute_arena_geometry rejects raw_bytes == 0");
+
+    size_t bad_raw = (size_t)nondet_u32();
+    __CPROVER_assume(
+        bad_raw != MBCRYPTO_KEY_REGION_RAW_BYTES &&
+        bad_raw != MBCRYPTO_SECRET_REGION_RAW_BYTES &&
+        bad_raw != MBCRYPTO_VAULT_REGION_RAW_BYTES);
+    __CPROVER_assert(
+        mbcrypto_compute_arena_geometry(4096U, bad_raw, &geom) == 0,
+        "compute_arena_geometry rejects undeclared raw_bytes");
+
+    /* Exact page-size budgets for 4 KiB, 16 KiB, and 64 KiB hosts. */
+    uint32_t ps_sel = nondet_u32() % 3U;
+    size_t ps = (ps_sel == 0U) ? 4096U : ((ps_sel == 1U) ? 16384U : 65536U);
+    __CPROVER_assert(
+        mbcrypto_compute_arena_geometry(ps, MBCRYPTO_VAULT_REGION_RAW_BYTES, &geom) == 1 &&
+        geom.region_data_bytes >= MBCRYPTO_VAULT_REGION_RAW_BYTES &&
+        geom.region_total_bytes == geom.region_data_bytes + 2U * ps &&
+        (geom.region_data_bytes % ps) == 0U,
+        "compute_arena_geometry produces exact aligned guard+data layout for vault arena");
+
+    /* R1-03: admission check requires active state, mlocked==1, and all mandatory flags. */
+    __CPROVER_assert(
+        mbcrypto_region_is_admitted_locked(gen_view->region) == 1 &&
+        mbcrypto_region_is_admitted_locked(vault_view->region) == 1,
+        "admitted regions pass mbcrypto_region_is_admitted_locked");
+
+    mbcrypto_guarded_region_t probe = *vault_view->region;
+    probe.mlocked = 0;
+    __CPROVER_assert(
+        mbcrypto_region_is_admitted_locked(&probe) == 0,
+        "mlocked==0 region rejected by mbcrypto_region_is_admitted_locked");
+
+    probe = *vault_view->region;
+    probe.state = 0;
+    __CPROVER_assert(
+        mbcrypto_region_is_admitted_locked(&probe) == 0,
+        "inactive region rejected by mbcrypto_region_is_admitted_locked");
+
+    probe = *vault_view->region;
+    probe.policy_flags = MBCRYPTO_REQUIRED_GUARDED_FLAGS & ~MBCRYPTO_ARENA_FLAG_DONTFORK;
+    __CPROVER_assert(
+        mbcrypto_region_is_admitted_locked(&probe) == 0,
+        "region missing mandatory guard/dontfork/dontdump/mlock flags rejected");
+
+    /* A1-17: RLIMIT_MEMLOCK budget check executes directly under CBMC with symbolic getrlimit. */
+    g_cbmc_getrlimit_rc = 0;
+    uint64_t sym_lim = nondet_u64();
+    size_t req = geom.total_lock_bytes;
+    __CPROVER_assume(sym_lim < (uint64_t)req);
+    g_cbmc_rlim_cur = (rlim_t)sym_lim;
+    __CPROVER_assert(
+        mbcrypto_check_rlimit_memlock_budget(req) == 0,
+        "RLIMIT_MEMLOCK below required budget rejected fail-closed");
+
+    g_cbmc_rlim_cur = (rlim_t)req;
+    __CPROVER_assert(
+        mbcrypto_check_rlimit_memlock_budget(req) == 1,
+        "RLIMIT_MEMLOCK equal to required budget admitted");
+
+    g_cbmc_rlim_cur = CBMC_RLIM_INF;
+    __CPROVER_assert(
+        mbcrypto_check_rlimit_memlock_budget(req) == 1,
+        "RLIM_INFINITY admitted");
 }
 
 static void check_invalid_domain_views(void) {
@@ -114,7 +217,7 @@ static void check_slot_and_scratch_pointer_bounds(
     uint8_t *sp = mbcrypto_vault_scratch_ptr_locked(sc_idx);
     __CPROVER_assert(
         __CPROVER_w_ok(sp, MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES),
-        "vault scratch pointer has full 512B writable bounds for all 0 <= sc_idx < 16");
+        "vault scratch pointer has full 768B writable bounds for all 0 <= sc_idx < 16");
     __CPROVER_assert(
         sp >= g_cbmc_vault_backing +
             ((size_t)MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN),
@@ -371,6 +474,7 @@ int main(void) {
 
     check_invalid_domain_views();
     init_arena_views(&gen_view, &vault_view);
+    check_arena_geometry_and_admission(&gen_view, &vault_view);
     check_slot_and_scratch_pointer_bounds(&gen_view, &vault_view);
     check_slot_wipe_and_readback();
     check_retired_ring_wraparound();

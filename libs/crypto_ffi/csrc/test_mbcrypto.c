@@ -1325,14 +1325,15 @@ static void test_r1_fork_safety_map_fixed_and_guarded_hmac(void) {
           h_denied == 0ULL && mbcrypto_secret_arena_active_count() == 0U,
           "SOL-03: MBCRYPTO_ALLOC_STRICT_GUARDED fails closed when mlock denied");
 
-    /* Best-effort alloc still works when mlock denied, reporting mlocked=0 honestly */
+    /* R1-03: Even default mbcrypto_secret_alloc MUST fail closed when mlock is denied,
+     * leaving the arena inactive (state != 1, mlocked == 0) with zero live handles. */
     mbcrypto_handle_t h_be = 0ULL;
     int ml_be = -1;
     st = mbcrypto_secret_alloc(32U, &h_be, &ml_be);
-    CHECK(st.code == MBCRYPTO_OK && h_be != 0ULL && ml_be == 0,
-          "SOL-03: best-effort alloc records mlocked=0 honestly when mlock denied");
-    st = mbcrypto_secret_wipe_free(h_be);
-    CHECK(st.code == MBCRYPTO_OK, "SOL-03: wipe_free best-effort handle");
+    CHECK(st.code == MBCRYPTO_ERR_INTERNAL && st.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+          h_be == 0ULL && ml_be == 0 && mbcrypto_secret_arena_active_count() == 0U &&
+          mbcrypto_test_region_state(1U) != 1 && mbcrypto_test_region_mlocked(1U) == 0,
+          "R1-03: mbcrypto_secret_alloc fails closed and leaves arena inactive when mlock denied");
 
     /* Restore mlock and confirm strict allocation succeeds again */
     mbcrypto_test_set_force_mlock_fail(0);
@@ -4072,6 +4073,475 @@ static void test_v032_h019_preinit_under_budget_fork(void) {
     }
 }
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_MBCRYPTO_UNDER_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) && !defined(TEST_MBCRYPTO_UNDER_ASAN)
+#define TEST_MBCRYPTO_UNDER_ASAN 1
+#endif
+
+/* A1-18: Pre-init real forked child where RLIMIT_MEMLOCK is strictly ABOVE host_req
+ * (so getrlimit pre-check passes) while pre-locked pages exhaust the kernel mlock quota
+ * -> actual mlock() MUST remain the binding fail-closed authority with zero scratch writes! */
+static void test_a1_18_preinit_prelocked_mlock_binding_fork(void) {
+    if (geteuid() == 0) {
+        return;
+    }
+    long host_pg = sysconf(_SC_PAGESIZE);
+    size_t host_req = 0U;
+    CHECK(host_pg > 0 &&
+          mbcrypto_validate_arena_geometry((size_t)host_pg, UINT64_MAX, &host_req).code == MBCRYPTO_OK,
+          "A1-18 preinit: host page size is supported");
+    pid_t pid = fork();
+    CHECK(pid >= 0, "A1-18 preinit: fork child for pre-locked mlock binding test");
+    if (pid == 0) {
+        size_t pg = (size_t)host_pg;
+        size_t lim = host_req + pg;
+        struct rlimit rl;
+        rl.rlim_cur = (rlim_t)lim;
+        rl.rlim_max = rl.rlim_cur;
+        if (setrlimit(RLIMIT_MEMLOCK, &rl) != 0) {
+            _exit(2);
+        }
+        size_t pre_sz = lim;
+        void *pre = mmap(NULL, pre_sz, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (pre == MAP_FAILED) {
+            _exit(3);
+        }
+        if (mlock(pre, pre_sz) != 0) {
+            /* If a few pages were already locked, lock host_req so remaining < vault arena. */
+            munmap(pre, pre_sz);
+            pre_sz = host_req;
+            pre = mmap(NULL, pre_sz, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (pre == MAP_FAILED) {
+                _exit(4);
+            }
+            (void)mlock(pre, pre_sz);
+        }
+#ifdef TEST_MBCRYPTO_UNDER_ASAN
+        /* Clang ASan's ___interceptor_mlock stubs mlock() to return 0 without calling SYS_mlock;
+         * force mlock denial under ASan so the same RLIMIT>budget -> mlock-failed path runs. */
+        mbcrypto_test_set_force_mlock_fail(1);
+#endif
+
+        uint64_t sc_before = mbcrypto_test_vault_scratch_acquire_count();
+        uint64_t hm_before = mbcrypto_test_hmac_ws_acquire_count();
+        uint8_t d_vec0[32];
+        memset(d_vec0, 0, sizeof(d_vec0));
+        d_vec0[31] = 3U;
+        uint64_t tok = 99ULL, gen = 99ULL;
+        mbcrypto_status_t st_v = mbcrypto_vault_handle_alloc_from_bytes(
+            MBCRYPTO_CURVE_SECP256K1, d_vec0, sizeof(d_vec0),
+            MBCRYPTO_ALLOC_STRICT_GUARDED, &tok, &gen);
+
+        mbcrypto_handle_t hk = 99ULL;
+        uint8_t key_bytes[16] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 };
+        mbcrypto_status_t st_k = mbcrypto_hmac_sha256_key_new(
+            key_bytes, sizeof(key_bytes), &hk);
+
+        int ok = (st_v.code == MBCRYPTO_ERR_INTERNAL &&
+                  st_v.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+                  tok == 0ULL && gen == 0ULL &&
+                  mbcrypto_test_region_state(2U) != 1 &&
+                  mbcrypto_test_region_mlocked(2U) == 0 &&
+                  st_k.code == MBCRYPTO_ERR_INTERNAL &&
+                  st_k.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+                  hk == 0ULL &&
+                  mbcrypto_test_region_state(0U) != 1 &&
+                  mbcrypto_test_region_mlocked(0U) == 0 &&
+                  mbcrypto_test_vault_scratch_acquire_count() == sc_before &&
+                  mbcrypto_test_hmac_ws_acquire_count() == hm_before);
+        (void)munlock(pre, pre_sz);
+        (void)munmap(pre, pre_sz);
+        _exit(ok ? 0 : 5);
+    } else if (pid > 0) {
+        int wstatus = 0;
+        CHECK(waitpid(pid, &wstatus, 0) == pid &&
+              WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0,
+              "A1-18 preinit: mlock() remains binding authority when RLIMIT_MEMLOCK > budget but quota is pre-locked");
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* R1-01..R1-03 + A1-02 + A1-10..A1-19 Comprehensive Remediation Suite        */
+/* -------------------------------------------------------------------------- */
+
+typedef struct {
+    pthread_mutex_t mu;
+    pthread_cond_t  cv;
+    uint32_t        entered;
+    int             release;
+} a1_13_barrier_t;
+
+static void a1_13_hold_hook(void *ctx) {
+    a1_13_barrier_t *b = (a1_13_barrier_t *)ctx;
+    pthread_mutex_lock(&b->mu);
+    b->entered += 1U;
+    pthread_cond_broadcast(&b->cv);
+    while (!b->release) {
+        pthread_cond_wait(&b->cv, &b->mu);
+    }
+    pthread_mutex_unlock(&b->mu);
+}
+
+typedef struct {
+    mbcrypto_handle_t hkey;
+    mbcrypto_status_t st;
+    uint8_t           mac[32];
+} a1_13_worker_arg_t;
+
+static void *a1_13_hmac_worker(void *arg) {
+    a1_13_worker_arg_t *w = (a1_13_worker_arg_t *)arg;
+    memset(w->mac, 0xCC, sizeof(w->mac));
+    w->st = mbcrypto_hmac_sha256(w->hkey, (const uint8_t *)"a1-13-wait", 10U, w->mac);
+    return NULL;
+}
+
+static void test_r1_and_a1_remediation_suite(void) {
+    const uint8_t zero64[64] = { 0 };
+    const uint8_t zero32[32] = { 0 };
+
+    /* 1. R1-01 + A1-02: Handle-only BIP-340 Schnorr (Vectors 0, 1, 2, empty/long msg,
+     *    SFJ + software fallback parity, PUBKEY_MISMATCH, scratch wipe fault) AND
+     *    in-vault derive_pub_and_fp_ct (secp256k1 + P-256). */
+    {
+        uint8_t d0[32], msg0[32], aux0[32], pk0[32], want_sig0[64], want_fp0[32];
+        uint8_t d1[32], msg1[32], aux1[32], pk1[32], want_sig1[64];
+        uint8_t d2[32], msg2[32], aux2[32], pk2[32], want_sig2[64];
+        CHECK(hex_decode("0000000000000000000000000000000000000000000000000000000000000003", d0, 32U) == 32, "R1-01: decode d0");
+        memset(msg0, 0, 32U);
+        memset(aux0, 0, 32U);
+        CHECK(hex_decode("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", pk0, 32U) == 32, "R1-01: decode pk0");
+        CHECK(hex_decode("e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0", want_sig0, 64U) == 64, "R1-01: decode sig0");
+        CHECK(hex_decode("5902e8474b4e46ee6d31dfd2063c8bfa51204c258eee86a30a2828f0c067d5aa", want_fp0, 32U) == 32, "A1-02: decode want_fp0");
+
+        CHECK(hex_decode("b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef", d1, 32U) == 32, "R1-01: decode d1");
+        CHECK(hex_decode("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89", msg1, 32U) == 32, "R1-01: decode msg1");
+        CHECK(hex_decode("0000000000000000000000000000000000000000000000000000000000000001", aux1, 32U) == 32, "R1-01: decode aux1");
+        CHECK(hex_decode("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659", pk1, 32U) == 32, "R1-01: decode pk1");
+        CHECK(hex_decode("6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a", want_sig1, 64U) == 64, "R1-01: decode sig1");
+
+        CHECK(hex_decode("c90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b14e5c9", d2, 32U) == 32, "R1-01: decode d2");
+        CHECK(hex_decode("7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c", msg2, 32U) == 32, "R1-01: decode msg2");
+        CHECK(hex_decode("c87aa53824b4d7ae2eb035a2b5bbbccc080e76cdc6d1692c4b0b62d798e6d906", aux2, 32U) == 32, "R1-01: decode aux2");
+        CHECK(hex_decode("dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8", pk2, 32U) == 32, "R1-01: decode pk2");
+        CHECK(hex_decode("5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7", want_sig2, 64U) == 64, "R1-01: decode sig2");
+
+        uint64_t t0 = 0ULL, g0 = 0ULL, t1 = 0ULL, g1 = 0ULL, t2 = 0ULL, g2 = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t0, &g0).code == MBCRYPTO_OK, "R1-01: alloc d0");
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t1, &g1).code == MBCRYPTO_OK, "R1-01: alloc d1");
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d2, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t2, &g2).code == MBCRYPTO_OK, "R1-01: alloc d2");
+
+        /* Test BOTH normal path (SFJ/HW SHA256) and forced pure-C software fallback (sw SHA256 + RCB) */
+        for (int sw_mode = 0; sw_mode < 2; ++sw_mode) {
+            mbcrypto_test_set_force_sfj_unavailable(sw_mode);
+            mbcrypto_test_set_force_sha256_sw(sw_mode);
+
+            uint8_t sig[64];
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t0, g0, msg0, 32U, aux0, pk0, sig).code == MBCRYPTO_OK &&
+                  memcmp(sig, want_sig0, 64U) == 0,
+                  "R1-01: BIP-340 Vector 0 exact match inside mlocked C vault");
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t1, g1, msg1, 32U, aux1, pk1, sig).code == MBCRYPTO_OK &&
+                  memcmp(sig, want_sig1, 64U) == 0,
+                  "R1-01: BIP-340 Vector 1 (odd P.y) exact match inside mlocked C vault");
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t2, g2, msg2, 32U, aux2, pk2, sig).code == MBCRYPTO_OK &&
+                  memcmp(sig, want_sig2, 64U) == 0,
+                  "R1-01: BIP-340 Vector 2 (odd R.y, explicit aux) exact match inside mlocked C vault");
+
+            /* Empty and multi-block 200-byte message */
+            uint8_t sig_empty[64], sig_long[64], long_msg[200];
+            memset(long_msg, 0x5A, sizeof(long_msg));
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t0, g0, NULL, 0U, aux0, pk0, sig_empty).code == MBCRYPTO_OK &&
+                  memcmp(sig_empty, zero64, 64U) != 0,
+                  "R1-01: BIP-340 empty message succeeds");
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t0, g0, long_msg, sizeof(long_msg), aux0, pk0, sig_long).code == MBCRYPTO_OK &&
+                  memcmp(sig_long, zero64, 64U) != 0,
+                  "R1-01: BIP-340 200-byte multi-block message succeeds");
+
+            /* A1-02: In-vault pubkey + fingerprint derivation (secp256k1) */
+            uint8_t pub33[33], fp32[32];
+            CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(
+                      MBCRYPTO_CURVE_SECP256K1, t0, g0, pub33, fp32).code == MBCRYPTO_OK &&
+                  pub33[0] == 0x02U &&
+                  memcmp(pub33 + 1U, pk0, 32U) == 0 &&
+                  memcmp(fp32, want_fp0, 32U) == 0,
+                  "A1-02: secp256k1 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact SHA-256 fp");
+        }
+        mbcrypto_test_set_force_sfj_unavailable(0);
+        mbcrypto_test_set_force_sha256_sw(0);
+
+        /* Wrong expected_pub_xonly32 MUST fail closed with PUBKEY_MISMATCH and zero output */
+        uint8_t bad_sig[64];
+        memset(bad_sig, 0xEE, sizeof(bad_sig));
+        mbcrypto_status_t st_pm = mbcrypto_schnorr_vault_sign_bip340_ct(
+            t0, g0, msg0, 32U, aux0, pk1, bad_sig);
+        CHECK(st_pm.code == MBCRYPTO_ERR_INTERNAL &&
+              st_pm.detail == MBCRYPTO_DETAIL_PUBKEY_MISMATCH &&
+              memcmp(bad_sig, zero64, 64U) == 0,
+              "R1-01: mismatched expected_pub_xonly32 fails closed with PUBKEY_MISMATCH & zeroes output");
+
+        /* A1-02: P-256 in-vault pubkey + fingerprint derivation */
+        uint8_t d_p2[32], want_p2_pub[33], want_p2_fp[32], got_p2_pub[33], got_p2_fp[32];
+        CHECK(hex_decode("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721", d_p2, 32U) == 32, "A1-02: decode d_p2");
+        CHECK(hex_decode("0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6", want_p2_pub, 33U) == 33, "A1-02: decode want_p2_pub");
+        CHECK(hex_decode("cb17f84fc6e347458bb5ea1801f8d6f3d09e3b0abde6567d0890593132d00238", want_p2_fp, 32U) == 32, "A1-02: decode want_p2_fp");
+        uint64_t tp2 = 0ULL, gp2 = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_P256, d_p2, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tp2, &gp2).code == MBCRYPTO_OK, "A1-02: alloc d_p2");
+        CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(MBCRYPTO_CURVE_P256, tp2, gp2, got_p2_pub, got_p2_fp).code == MBCRYPTO_OK &&
+              memcmp(got_p2_pub, want_p2_pub, 33U) == 0 &&
+              memcmp(got_p2_fp, want_p2_fp, 32U) == 0,
+              "A1-02: P-256 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact SHA-256 fp");
+
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, tp2, gp2).code == MBCRYPTO_OK, "A1-02: free tp2");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t0, g0).code == MBCRYPTO_OK, "R1-01: free t0");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t1, g1).code == MBCRYPTO_OK, "R1-01: free t1");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t2, g2).code == MBCRYPTO_OK, "R1-01: free t2");
+        CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1, "R1-01: all vault scratch slots verified wiped");
+    }
+
+    /* 2. R1-03 + A1-10: Negative control proving mlock-first admission leaves zero active
+     *    regions, zero scratch/workspace acquisitions, zero outputs, and per-region last_detail isolation. */
+    {
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_key_arena_teardown();
+        mbcrypto_test_set_force_mlock_fail(1);
+
+        uint64_t sc_before = mbcrypto_test_vault_scratch_acquire_count();
+        uint64_t hm_before = mbcrypto_test_hmac_ws_acquire_count();
+        uint8_t d0[32];
+        memset(d0, 0, sizeof(d0));
+        d0[31] = 3U;
+        uint64_t tok = 123ULL, gen = 456ULL;
+        mbcrypto_status_t st_v = mbcrypto_vault_handle_alloc_from_bytes(
+            MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tok, &gen);
+        CHECK(st_v.code == MBCRYPTO_ERR_INTERNAL && st_v.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              tok == 0ULL && gen == 0ULL &&
+              mbcrypto_test_region_state(2U) != 1 && mbcrypto_test_region_mlocked(2U) == 0 &&
+              mbcrypto_test_region_last_detail(2U) == MBCRYPTO_DETAIL_MLOCK_REQUIRED,
+              "R1-03: vault alloc fails closed with inactive unmlocked region when mlock denied");
+
+        mbcrypto_handle_t hk = 789ULL;
+        uint8_t kbytes[8] = { 1,2,3,4,5,6,7,8 };
+        mbcrypto_status_t st_k = mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hk);
+        CHECK(st_k.code == MBCRYPTO_ERR_INTERNAL && st_k.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              hk == 0ULL &&
+              mbcrypto_test_region_state(0U) != 1 && mbcrypto_test_region_mlocked(0U) == 0 &&
+              mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_MLOCK_REQUIRED,
+              "R1-03: HMAC key alloc fails closed with inactive unmlocked region when mlock denied");
+
+        mbcrypto_handle_t hs = 321ULL;
+        int ml_out = -1;
+        mbcrypto_status_t st_s = mbcrypto_secret_alloc(32U, &hs, &ml_out);
+        CHECK(st_s.code == MBCRYPTO_ERR_INTERNAL && st_s.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              hs == 0ULL && ml_out == 0 &&
+              mbcrypto_test_region_state(1U) != 1 && mbcrypto_test_region_mlocked(1U) == 0 &&
+              mbcrypto_test_region_last_detail(1U) == MBCRYPTO_DETAIL_MLOCK_REQUIRED,
+              "R1-03: general secret alloc fails closed with inactive unmlocked region when mlock denied");
+
+        CHECK(mbcrypto_test_vault_scratch_acquire_count() == sc_before &&
+              mbcrypto_test_hmac_ws_acquire_count() == hm_before,
+              "R1-03: ZERO scratch or HMAC workspace acquisitions occurred when mlock denied");
+
+        /* A1-10: Per-region last_detail isolation (key region success does not get clobbered by vault fail) */
+        mbcrypto_test_set_force_mlock_fail(0);
+        mbcrypto_test_key_arena_teardown();
+        mbcrypto_test_secret_arena_teardown();
+        CHECK(mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hk).code == MBCRYPTO_OK,
+              "A1-10: initialize key region with mlock enabled");
+        CHECK(mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_NONE,
+              "A1-10: key region last_detail is NONE after successful init");
+        mbcrypto_test_set_force_mlock_fail(1);
+        st_v = mbcrypto_vault_handle_alloc_from_bytes(
+            MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tok, &gen);
+        CHECK(st_v.code == MBCRYPTO_ERR_INTERNAL && st_v.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              mbcrypto_test_region_last_detail(2U) == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_NONE,
+              "A1-10: vault region failure records detail on vault region only without clobbering key region");
+        mbcrypto_test_set_force_mlock_fail(0);
+        CHECK(mbcrypto_key_free(hk).code == MBCRYPTO_OK, "A1-10: free hk");
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_key_arena_teardown();
+    }
+
+    /* 3. A1-14 + A1-15: Genuine residual non-zero byte quarantine via mbcrypto_test_set_skip_wipe_mask
+     *    (NOT synthetic readback fault) + verify quarantined slot is NEVER reissued across >64 allocs. */
+    {
+        uint8_t d0[32], msg0[32], aux0[32], pk0[32];
+        memset(d0, 0, sizeof(d0));
+        d0[31] = 7U;
+        memset(msg0, 0x33, sizeof(msg0));
+        memset(aux0, 0x44, sizeof(aux0));
+
+        uint64_t t_q = 0ULL, g_q = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t_q, &g_q).code == MBCRYPTO_OK,
+              "A1-15: alloc vault slot for genuine skip-wipe quarantine test");
+        const volatile uint8_t *q_addr = mbcrypto_test_vault_slot_addr(t_q);
+        CHECK(q_addr != NULL, "A1-15: resolve quarantined candidate vault slot address");
+
+        /* Skip mbcrypto_secure_zero (leave genuine non-zero secret bytes!) without setting fault mask */
+        mbcrypto_test_set_skip_wipe_mask(MBCRYPTO_WIPE_FAULT_VAULT_SECRET);
+        mbcrypto_status_t st_qf = mbcrypto_vault_handle_wipe_and_free(
+            MBCRYPTO_CURVE_SECP256K1, t_q, g_q);
+        mbcrypto_test_set_skip_wipe_mask(0U);
+        CHECK(st_qf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_qf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              mbcrypto_test_secret_domain_quarantined_count(MBCRYPTO_DOMAIN_ECDSA_VAULT) == 1U,
+              "A1-15: genuine non-zero residual bytes trigger WIPE_VERIFY_FAILED & permanent quarantine");
+
+        /* Allocate & free 80 times (> 64 slots) and verify quarantined address is NEVER reissued */
+        int reused_quarantined = 0;
+        for (uint32_t i = 0U; i < 80U; ++i) {
+            uint64_t ti = 0ULL, gi = 0ULL;
+            CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                      MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &ti, &gi).code == MBCRYPTO_OK,
+                  "A1-14: alloc during >64-cycle quarantine non-reuse check");
+            if (mbcrypto_test_vault_slot_addr(ti) == q_addr) {
+                reused_quarantined = 1;
+            }
+            CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, ti, gi).code == MBCRYPTO_OK,
+                  "A1-14: free during >64-cycle quarantine non-reuse check");
+        }
+        CHECK(reused_quarantined == 0 &&
+              mbcrypto_test_secret_domain_quarantined_count(MBCRYPTO_DOMAIN_ECDSA_VAULT) == 1U,
+              "A1-14: quarantined vault slot address NEVER reissued across 80 alloc cycles");
+
+        /* Genuine skip-wipe quarantine on vault scratch during Schnorr signing */
+        uint64_t ts = 0ULL, gs = 0ULL;
+        uint8_t pub33[33], fp32[32], sig_q[64];
+        memset(sig_q, 0xAA, sizeof(sig_q));
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &ts, &gs).code == MBCRYPTO_OK,
+              "A1-15: alloc ts for scratch skip-wipe");
+        CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(
+                  MBCRYPTO_CURVE_SECP256K1, ts, gs, pub33, fp32).code == MBCRYPTO_OK,
+              "A1-15: derive pub for ts");
+        memcpy(pk0, pub33 + 1U, 32U);
+
+        mbcrypto_test_set_skip_wipe_mask(MBCRYPTO_WIPE_FAULT_SCRATCH);
+        mbcrypto_status_t st_sq = mbcrypto_schnorr_vault_sign_bip340_ct(
+            ts, gs, msg0, 32U, aux0, pk0, sig_q);
+        mbcrypto_test_set_skip_wipe_mask(0U);
+        CHECK(st_sq.code == MBCRYPTO_ERR_INTERNAL &&
+              st_sq.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              memcmp(sig_q, zero64, 64U) == 0 &&
+              mbcrypto_test_vault_scratch_quarantined_count() == 1U,
+              "A1-15: genuine non-zero residual in Schnorr scratch zeroes sig & quarantines scratch slot");
+
+        /* 32 subsequent Schnorr signs succeed using remaining 15 scratch slots without reusing quarantined slot */
+        for (uint32_t i = 0U; i < 32U; ++i) {
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(
+                      ts, gs, msg0, 32U, aux0, pk0, sig_q).code == MBCRYPTO_OK,
+                  "A1-14: subsequent Schnorr signs bypass quarantined scratch slot cleanly");
+        }
+        CHECK(mbcrypto_test_vault_scratch_quarantined_count() == 1U,
+              "A1-14: quarantined scratch count stays pinned at 1");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, ts, gs).code == MBCRYPTO_OK,
+              "A1-15: free ts");
+        mbcrypto_test_secret_arena_teardown();
+    }
+
+    /* 4. A1-13: Concurrent waiter on g_hmac_ws_cv wakes & fails closed (no deadlock!)
+     *    when all 8 HMAC workspaces transition to QUARANTINED; plus atexit workspace tail wipe. */
+    {
+        mbcrypto_test_key_arena_teardown();
+        mbcrypto_test_secret_arena_teardown();
+        uint8_t kbytes[16] = { 9,8,7,6,5,4,3,2,1,2,3,4,5,6,7,8 };
+        mbcrypto_handle_t hkey = 0ULL;
+        CHECK(mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hkey).code == MBCRYPTO_OK,
+              "A1-13: alloc HMAC key for cv-wakeup test");
+
+        a1_13_barrier_t bar;
+        pthread_mutex_init(&bar.mu, NULL);
+        pthread_cond_init(&bar.cv, NULL);
+        bar.entered = 0U;
+        bar.release = 0;
+
+        mbcrypto_test_set_in_flight_hook(a1_13_hold_hook, &bar);
+        pthread_t holders[MBCRYPTO_HMAC_WORKSPACE_SLOTS];
+        a1_13_worker_arg_t hargs[MBCRYPTO_HMAC_WORKSPACE_SLOTS];
+        for (uint32_t i = 0U; i < MBCRYPTO_HMAC_WORKSPACE_SLOTS; ++i) {
+            hargs[i].hkey = hkey;
+            CHECK(pthread_create(&holders[i], NULL, a1_13_hmac_worker, &hargs[i]) == 0,
+                  "A1-13: spawn HMAC workspace holder");
+        }
+        pthread_mutex_lock(&bar.mu);
+        while (bar.entered < MBCRYPTO_HMAC_WORKSPACE_SLOTS) {
+            pthread_cond_wait(&bar.cv, &bar.mu);
+        }
+        pthread_mutex_unlock(&bar.mu);
+
+        /* Spawn 9th waiter thread: it blocks on g_hmac_ws_cv because all 8 slots are IN_USE */
+        pthread_t waiter;
+        a1_13_worker_arg_t warg;
+        warg.hkey = hkey;
+        CHECK(pthread_create(&waiter, NULL, a1_13_hmac_worker, &warg) == 0,
+              "A1-13: spawn 9th HMAC workspace waiter");
+        struct timespec ts_sleep = { 0, 15000000L }; /* 15 ms so waiter enters cond_wait */
+        nanosleep(&ts_sleep, NULL);
+
+        /* Arm HMAC workspace wipe fault so all 8 holders quarantine their slots on release */
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_HMAC_WORKSPACE);
+        pthread_mutex_lock(&bar.mu);
+        bar.release = 1;
+        pthread_cond_broadcast(&bar.cv);
+        pthread_mutex_unlock(&bar.mu);
+
+        for (uint32_t i = 0U; i < MBCRYPTO_HMAC_WORKSPACE_SLOTS; ++i) {
+            pthread_join(holders[i], NULL);
+            CHECK(hargs[i].st.code == MBCRYPTO_ERR_INTERNAL &&
+                  hargs[i].st.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+                  memcmp(hargs[i].mac, zero32, 32U) == 0,
+                  "A1-13: holder quarantined workspace on wipe fault");
+        }
+        /* Waiter MUST wake promptly and fail closed with CAPACITY / SLOT_EXHAUSTED (zero hang!) */
+        pthread_join(waiter, NULL);
+        mbcrypto_test_set_in_flight_hook(NULL, NULL);
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(warg.st.code == MBCRYPTO_ERR_CAPACITY &&
+              warg.st.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED &&
+              memcmp(warg.mac, zero32, 32U) == 0 &&
+              mbcrypto_test_hmac_ws_quarantined_count() == MBCRYPTO_HMAC_WORKSPACE_SLOTS,
+              "A1-13: waiter on g_hmac_ws_cv woke without deadlock and failed closed when all slots quarantined");
+        pthread_cond_destroy(&bar.cv);
+        pthread_mutex_destroy(&bar.mu);
+
+        /* Test atexit full workspace tail wipe & quarantine preservation */
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_SCRATCH);
+        mbcrypto_test_run_atexit_cleanup();
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(mbcrypto_test_hmac_ws_quarantined_count() == MBCRYPTO_HMAC_WORKSPACE_SLOTS,
+              "A1-13: atexit preserves existing HMAC workspace quarantine");
+        mbcrypto_test_reset_shutdown_for_test();
+        mbcrypto_test_key_arena_teardown();
+        mbcrypto_test_secret_arena_teardown();
+    }
+
+    /* 5. A1-16 + A1-19: Reject raw_bytes == 0 & undeclared sizes in compute_arena_geometry,
+     *    and verify lifecycle reset test hook. */
+    {
+        size_t db = 1U, tb = 1U;
+        CHECK(mbcrypto_test_compute_arena_geometry(4096U, 0U, &db, &tb) == 0,
+              "A1-16: compute_arena_geometry rejects raw_bytes == 0");
+        CHECK(mbcrypto_test_compute_arena_geometry(4096U, 1024U, &db, &tb) == 0,
+              "A1-16: compute_arena_geometry rejects undeclared raw_bytes 1024");
+        CHECK(mbcrypto_test_compute_arena_geometry(4096U, 4096U, &db, &tb) == 0,
+              "A1-16: compute_arena_geometry rejects undeclared raw_bytes 4096");
+        CHECK(mbcrypto_test_compute_arena_geometry(4096U, SIZE_MAX, &db, &tb) == 0,
+              "A1-16: compute_arena_geometry rejects SIZE_MAX");
+
+        mbcrypto_test_reset_lifecycle_for_test();
+        mbcrypto_handle_t h_ok = 0ULL;
+        CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_ok, NULL).code == MBCRYPTO_OK,
+              "A1-19: strict alloc succeeds after lifecycle reset");
+        CHECK(mbcrypto_secret_wipe_free(h_ok).code == MBCRYPTO_OK, "A1-19: free h_ok");
+    }
+}
+
 /* -------------------------------------------------------------------------- */
 /* V032-H-021: Evidence binding verification & stale-digest negative controls */
 /* -------------------------------------------------------------------------- */
@@ -4289,10 +4759,11 @@ static void test_v032_h021_evidence_binding(void) {
 }
 
 int main(void) {
-    /* Run #19 and V032-H-019 under-budget fork FIRST before parent initializes any
-     * guarded arena so forked children begin with clean VmLck == 0 and g_owner_pid == 0. */
+    /* Run #19, V032-H-019, and A1-18 under-budget/pre-locked forks FIRST before parent initializes
+     * any guarded arena so forked children begin with clean VmLck == 0 and g_owner_pid == 0. */
     test_mlock_64kib_order_independence();
     test_v032_h019_preinit_under_budget_fork();
+    test_a1_18_preinit_prelocked_mlock_binding_fork();
 
     test_rfc4231();
     test_wycheproof_edges();
@@ -4319,6 +4790,7 @@ int main(void) {
     test_r1_hw_sha256_and_safegcd62();
     test_r1_audit_fixes_h5_f13_f14_h7a();
     test_v032_hardening_c04_r01_and_h014_h019();
+    test_r1_and_a1_remediation_suite();
     test_v032_h021_evidence_binding();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
