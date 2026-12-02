@@ -16,3 +16,4 @@ Internal CAG-01 to CAG-36 pass caught fe9 unsafe raw array boundary (fixed via o
 - window: 24h
 - evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@9100ac5ef19239e1e11979262365ecdd70d130f091bd618d38553679b91eeb6f
 - evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@585a9708db567630404c0e0ab1d82d544c1c0bab4580983499d4f3f81f3137d0
+- evidence: path:docs/crypto-assurance/crypto-hard-gate-checklist.json@3e5b2d6f02de0db5e4982d510da3efda02ff0f16740e4f2fc9d7f473aee93096

@@ -1571,6 +1571,70 @@ static void test_r2_rfc6979_and_u64_limbs(void) {
         "5ef6c90e521ded31fae9a687d3fbbf9039816c6e77ed053290477c28547750c6",
         "secp256k1 RFC6979 hi_digest (0xff..ff >= n) retry=2");
 
+    /* SF-01 regression: natural P-256 first-candidate rejection fixture
+     * (d=1, digest=0x00..0094695db3). First HMAC candidate T0 is
+     * ffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4 >= p256_n,
+     * so retry_idx=0 must skip T0 and select T1 = 3568cf63...b5ada988 in CT. */
+    uint8_t dig_p256_rej[32], rej_cand_t0[32];
+    CHECK(hex_decode("0000000000000000000000000000000000000000000000000000000094695db3",
+                     dig_p256_rej, 32U) == 32,
+          "SF-01: decode natural P-256 rejection digest");
+    CHECK(hex_decode("ffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4",
+                     rej_cand_t0, 32U) == 32,
+          "SF-01: decode rejected first candidate T0");
+    check_rfc6979_kat(h_xone, dig_p256_rej, p256_n, 0U,
+        "3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988",
+        "SF-01 P-256 natural first-candidate rejection retry=0 -> second candidate T1");
+    check_rfc6979_kat(h_xone, dig_p256_rej, p256_n, 1U,
+        "848559d3ade62332edff8132394d0ee85fa9388675b91a19a6936cad1015806e",
+        "SF-01 P-256 natural first-candidate rejection retry=1 -> third candidate T2");
+    {
+        mbcrypto_handle_t k_sf01 = 0ULL;
+        uint64_t sf01_limbs[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+        uint8_t sf01_k[32];
+        st = mbcrypto_rfc6979_sha256_derive_k(
+            h_xone, dig_p256_rej, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_sf01);
+        CHECK(st.code == MBCRYPTO_OK && k_sf01 != 0ULL, "SF-01: derive natural P-256 rejection nonce");
+        st = mbcrypto_secret_read_u64_le4(k_sf01, sf01_limbs);
+        CHECK(st.code == MBCRYPTO_OK, "SF-01: read natural P-256 rejection nonce");
+        u64_le4_to_be32_test(sf01_limbs, sf01_k);
+        mbcrypto_wipe_u64_array(sf01_limbs, 4U);
+        CHECK(memcmp(sf01_k, rej_cand_t0, 32U) != 0,
+              "SF-01: derived P-256 nonce is NOT rejected first candidate T0");
+        CHECK(mbcrypto_secret_wipe_free(k_sf01).code == MBCRYPTO_OK, "SF-01: wipe_free k_sf01");
+    }
+
+    /* Direct unit test of strictly branchless mbcrypto_rfc6979_select_candidate_ct */
+    {
+        uint64_t p256_limbs[4] = {
+            0xF3B9CAC2FC632551ULL, 0xBCE6FAADA7179E84ULL,
+            0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFF00000000ULL
+        };
+        uint8_t cand_zero[32];
+        uint8_t cand_valid1[32], cand_valid2[32], k_sel[32];
+        memset(cand_zero, 0, sizeof(cand_zero));
+        CHECK(hex_decode("3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988",
+                         cand_valid1, 32U) == 32, "SF-01 kernel: decode cand_valid1");
+        CHECK(hex_decode("848559d3ade62332edff8132394d0ee85fa9388675b91a19a6936cad1015806e",
+                         cand_valid2, 32U) == 32, "SF-01 kernel: decode cand_valid2");
+
+        memset(k_sel, 0, sizeof(k_sel));
+        uint32_t acc = 0U;
+        uint64_t fmask = 0ULL;
+        mbcrypto_rfc6979_select_candidate_ct(k_sel, cand_zero, p256_limbs, 0U, &acc, &fmask);
+        CHECK(acc == 0U && fmask == 0ULL, "SF-01 kernel: zero candidate rejected");
+        mbcrypto_rfc6979_select_candidate_ct(k_sel, p256_n, p256_limbs, 0U, &acc, &fmask);
+        CHECK(acc == 0U && fmask == 0ULL, "SF-01 kernel: cand == order rejected");
+        mbcrypto_rfc6979_select_candidate_ct(k_sel, rej_cand_t0, p256_limbs, 0U, &acc, &fmask);
+        CHECK(acc == 0U && fmask == 0ULL, "SF-01 kernel: cand > order rejected");
+        mbcrypto_rfc6979_select_candidate_ct(k_sel, cand_valid1, p256_limbs, 0U, &acc, &fmask);
+        CHECK(acc == 1U && fmask == 1ULL && memcmp(k_sel, cand_valid1, 32U) == 0,
+              "SF-01 kernel: first valid candidate selected for retry_idx=0");
+        mbcrypto_rfc6979_select_candidate_ct(k_sel, cand_valid2, p256_limbs, 0U, &acc, &fmask);
+        CHECK(acc == 2U && fmask == 1ULL && memcmp(k_sel, cand_valid1, 32U) == 0,
+              "SF-01 kernel: subsequent valid candidate does not overwrite k_out");
+    }
+
     /* 3. Negative & edge-case fail-closed checks */
     mbcrypto_handle_t k_bad = 0ULL;
     st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, p256_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, NULL);
@@ -1589,12 +1653,30 @@ static void test_r2_rfc6979_and_u64_limbs(void) {
     CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH && k_bad == 0ULL,
           "RFC6979: reject non-32B secret slot");
 
-    /* Invalid order (MSB == 0) rejected */
+    /* Invalid order (MSB == 0 and synthetic chosen-order oracle candidates) rejected (SF-01) */
     uint8_t bad_ord[32];
     memset(bad_ord, 0x7f, 32U);
     st = mbcrypto_rfc6979_sha256_derive_k(h_xrfc, dig_sample, bad_ord, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
     CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_ORDER && k_bad == 0ULL,
           "RFC6979: reject order with MSB == 0");
+
+    uint8_t synth_ord_half[32], synth_ord_ff[32], synth_ord_p256_m1[32];
+    memset(synth_ord_half, 0, sizeof(synth_ord_half));
+    synth_ord_half[0] = 0x80U;
+    synth_ord_half[31] = 0x01U;
+    memset(synth_ord_ff, 0xff, sizeof(synth_ord_ff));
+    memcpy(synth_ord_p256_m1, p256_n, sizeof(synth_ord_p256_m1));
+    synth_ord_p256_m1[31] = (uint8_t)(synth_ord_p256_m1[31] - 1U);
+
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xone, dig_sample, synth_ord_half, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_ORDER && k_bad == 0ULL,
+          "SF-01: reject synthetic order 8000...0001");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xone, dig_sample, synth_ord_ff, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_ORDER && k_bad == 0ULL,
+          "SF-01: reject synthetic order ffff...ffff");
+    st = mbcrypto_rfc6979_sha256_derive_k(h_xone, dig_sample, synth_ord_p256_m1, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k_bad);
+    CHECK(st.code == MBCRYPTO_ERR_INVALID_LEN && st.detail == MBCRYPTO_DETAIL_INVALID_ORDER && k_bad == 0ULL,
+          "SF-01: reject synthetic order p256_n - 1");
 
     /* Invalid private key (x == 0 and x == order) rejected */
     uint8_t zero32[32];

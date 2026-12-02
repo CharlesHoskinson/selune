@@ -6,7 +6,7 @@ CFLAGS_ASAN = -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fno-exceptions -
 LDFLAGS = -pthread
 MOON_TARGET_DIR ?= _build
 
-.PHONY: all test asan stamp clean
+.PHONY: all test asan ct-asm-check stamp clean
 
 stamp:
 	@printf '/* Auto-stamped SHA-256 of libs/crypto_ffi/csrc/mbcrypto.c (B6.6).\n' > mbcrypto_build_stamp.h
@@ -31,7 +31,10 @@ libmbcrypto.so: mbcrypto.o
 test_mbcrypto: mbcrypto.c mbcrypto.h test_mbcrypto.c
 	$(CC) $(CFLAGS_COMMON) -DMBCRYPTO_TEST_HOOKS mbcrypto.c test_mbcrypto.c -o test_mbcrypto $(LDFLAGS)
 
-test: all test_mbcrypto
+ct-asm-check: mbcrypto.c mbcrypto.h check_ct_asm.sh
+	./check_ct_asm.sh
+
+test: all test_mbcrypto ct-asm-check
 	./test_mbcrypto
 	rm -f test_mbcrypto
 	cd .. && moon test --frozen --target native --deny-warn --target-dir "$(MOON_TARGET_DIR)"

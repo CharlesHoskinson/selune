@@ -68,9 +68,10 @@ pub fn default_ct_symbol_substrings() -> Array[String] {
 
 ///|
 /// Required symbol families for ECDSA CT harness `objdump -d` verification (`C9`):
-/// verifies signing, RFC 6979, HMAC, field/scalar inversion, and the guarded-vault
-/// C one-shot RFC 6979 signer (`sf_ecdsa_vault_sign_s_rfc6979_ct`) are all present
-/// in `inspected_symbols`. Fails closed if any family is absent.
+/// verifies signing, RFC 6979, HMAC, field/scalar inversion, the guarded-vault
+/// C one-shot RFC 6979 signer (`sf_ecdsa_vault_sign_s_rfc6979_ct`), and the
+/// strict branchless RFC 6979 candidate selector (`mbcrypto_rfc6979_select_candidate_ct`)
+/// are all present in `inspected_symbols`. Fails closed if any family is absent.
 pub fn default_required_ecdsa_symbol_families() -> Array[
   (String, Array[String]),
 ] {
@@ -85,26 +86,45 @@ pub fn default_required_ecdsa_symbol_families() -> Array[
         "sf_ecdsa_sign_s_ct",
       ],
     ),
-    ("rfc6979", ["derive__rfc6979", "rfc6979__derive", "mbcrypto_rfc6979"]),
+    (
+      "rfc6979",
+      [
+        "derive__rfc6979",
+        "rfc6979__derive",
+        "mbcrypto_rfc6979_sha256_derive_k",
+        "mbcrypto_mbt_rfc6979_sha256_derive_k",
+      ],
+    ),
     ("hmac", ["hmac", "mbcrypto_hmac"]),
     ("field_inversion", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
     ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
+    ("rfc6979_select_ct", ["mbcrypto_rfc6979_select_candidate_ct"]),
   ]
 }
 
 ///|
 /// Strict required symbol families for a shipped-signer native binary (`C9`):
-/// explicitly requires `sign_guarded`, `rfc6979`, `hmac`, `ct_inv`, and
-/// `sf_ecdsa_vault_sign_s_rfc6979_ct` in `inspected_symbols`.
+/// explicitly requires `sign_guarded`, `rfc6979`, `hmac`, `ct_inv`,
+/// `sf_ecdsa_vault_sign_s_rfc6979_ct`, and `rfc6979_select_ct`
+/// (`mbcrypto_rfc6979_select_candidate_ct`) in `inspected_symbols`.
 pub fn default_required_shipped_signer_symbol_families() -> Array[
   (String, Array[String]),
 ] {
   [
     ("sign_guarded", ["sign__guarded", "sign_guarded"]),
-    ("rfc6979", ["derive__rfc6979", "rfc6979__derive", "mbcrypto_rfc6979"]),
+    (
+      "rfc6979",
+      [
+        "derive__rfc6979",
+        "rfc6979__derive",
+        "mbcrypto_rfc6979_sha256_derive_k",
+        "mbcrypto_mbt_rfc6979_sha256_derive_k",
+      ],
+    ),
     ("hmac", ["hmac", "mbcrypto_hmac"]),
     ("ct_inv", ["ct__inv", "inv__ct", "ct_inv", "inv_ct"]),
     ("sf_ecdsa_vault_sign_s_rfc6979_ct", ["sf_ecdsa_vault_sign_s_rfc6979_ct"]),
+    ("rfc6979_select_ct", ["mbcrypto_rfc6979_select_candidate_ct"]),
   ]
 }
 
@@ -187,6 +207,7 @@ pub fn default_strict_branchless_substrings() -> Array[String] {
     "sbb__u64",
     "adc__u64",
     "mul__wide__u64",
+    "mbcrypto_rfc6979_select_candidate_ct",
   ]
 }
 
@@ -260,7 +281,9 @@ fn is_zero_or_bit_branch_opcode(op : String) -> Bool {
 
 ///|
 fn is_conditional_branch_opcode(op : String) -> Bool {
-  if op.has_prefix("b.") || is_zero_or_bit_branch_opcode(op) {
+  if op.has_prefix("b.") ||
+    op.has_prefix("bc.") ||
+    is_zero_or_bit_branch_opcode(op) {
     return true
   }
   op == "je" ||
@@ -284,7 +307,23 @@ fn is_conditional_branch_opcode(op : String) -> Bool {
   op == "jp" ||
   op == "jnp" ||
   op == "jpe" ||
-  op == "jpo"
+  op == "jpo" ||
+  op == "jna" ||
+  op == "jnae" ||
+  op == "jnb" ||
+  op == "jnbe" ||
+  op == "jng" ||
+  op == "jnge" ||
+  op == "jnl" ||
+  op == "jnle" ||
+  op == "jcxz" ||
+  op == "jecxz" ||
+  op == "jrcxz" ||
+  op == "loop" ||
+  op == "loope" ||
+  op == "loopne" ||
+  op == "loopz" ||
+  op == "loopnz"
 }
 
 ///|
@@ -759,7 +798,8 @@ pub fn verify_objdump_scan_gate(
 ///|
 /// Fail-closed ECDSA CT harness disassembly gate (`C9`): enforces all checks of
 /// `verify_objdump_scan_gate` plus presence of signing, RFC 6979, HMAC,
-/// field/scalar inversion, and `sf_ecdsa_vault_sign_s_rfc6979_ct` symbols.
+/// field/scalar inversion, `sf_ecdsa_vault_sign_s_rfc6979_ct`, and
+/// `mbcrypto_rfc6979_select_candidate_ct` (`rfc6979_select_ct`) symbols.
 pub fn verify_ecdsa_objdump_scan_gate(
   scan : ObjdumpScanResult,
   expected_binary_digest : String,
@@ -772,9 +812,10 @@ pub fn verify_ecdsa_objdump_scan_gate(
 }
 
 ///|
-/// Fail-closed shipped-signer disassembly gate (`C9`): strictly requires all five
-/// families (`sign_guarded`, `rfc6979`, `hmac`, `ct_inv`, and
-/// `sf_ecdsa_vault_sign_s_rfc6979_ct`) in `inspected_symbols`.
+/// Fail-closed shipped-signer disassembly gate (`C9`): strictly requires all six
+/// families (`sign_guarded`, `rfc6979`, `hmac`, `ct_inv`,
+/// `sf_ecdsa_vault_sign_s_rfc6979_ct`, and `rfc6979_select_ct`) in
+/// `inspected_symbols`.
 pub fn verify_shipped_signer_objdump_scan_gate(
   scan : ObjdumpScanResult,
   expected_binary_digest : String,

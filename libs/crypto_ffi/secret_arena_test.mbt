@@ -398,6 +398,9 @@ test "secret_arena: guarded native RFC 6979 KATs for P-256 A.2.5 and secp256k1 (
   let dig_ff = decode_hex_bytes(
     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
   )
+  let dig_p256_rej = decode_hex_bytes(
+    "0000000000000000000000000000000000000000000000000000000094695db3",
+  )
 
   let b_rfc = @agentic_crypto_ffi.ScopedSecretBuffer::from_bytes_strict(x_rfc)
   let b_one = @agentic_crypto_ffi.ScopedSecretBuffer::from_bytes_strict(x_one)
@@ -424,6 +427,9 @@ test "secret_arena: guarded native RFC 6979 KATs for P-256 A.2.5 and secp256k1 (
     (b_one, dig_ff, secp_n, 0U, "71139aac71b52f7d5961915af1b30f94baf35e39b0043c33d41a57d476a8905c"),
     (b_one, dig_ff, secp_n, 1U, "19cc9347ed732f3767db0ada1223abd6e4aa4a164499f28b9f373eb957054dc9"),
     (b_one, dig_ff, secp_n, 2U, "5ef6c90e521ded31fae9a687d3fbbf9039816c6e77ed053290477c28547750c6"),
+    // SF-01: natural P-256 first-candidate rejection fixture (d=1, digest=0x00..0094695db3)
+    (b_one, dig_p256_rej, p256_n, 0U, "3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988"),
+    (b_one, dig_p256_rej, p256_n, 1U, "848559d3ade62332edff8132394d0ee85fa9388675b91a19a6936cad1015806e"),
   ]
 
   let limbs : FixedArray[UInt64] = FixedArray::make(4, 0UL)
@@ -438,6 +444,10 @@ test "secret_arena: guarded native RFC 6979 KATs for P-256 A.2.5 and secp256k1 (
     assert_eq(limbs[2], 0UL)
     assert_eq(limbs[3], 0UL)
     assert_eq(got_hex, want_hex)
+    assert_true(
+      got_hex !=
+      "ffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4",
+    )
     kbuf.wipe_free()
     assert_true(kbuf.is_backing_wiped())
   }
@@ -457,18 +467,31 @@ test "secret_arena: guarded native RFC 6979 KATs for P-256 A.2.5 and secp256k1 (
   }
   assert_true(retry_err)
 
-  let bad_ord = decode_hex_bytes(
-    "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  )
-  let mut ord_err = false
-  try {
-    let _ = b_rfc.derive_rfc6979_k_strict(dig_sample, bad_ord, retry_idx=0U)
-  } catch {
-    @agentic_crypto_ffi.StatusError(code~, detail~) =>
-      ord_err = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN &&
-        detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_ORDER
+  let bad_orders : Array[Bytes] = [
+    decode_hex_bytes(
+      "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    ),
+    decode_hex_bytes(
+      "8000000000000000000000000000000000000000000000000000000000000001",
+    ),
+    decode_hex_bytes(
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    ),
+    decode_hex_bytes(
+      "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+    ),
+  ]
+  for bad_ord in bad_orders {
+    let mut ord_err = false
+    try {
+      let _ = b_rfc.derive_rfc6979_k_strict(dig_sample, bad_ord, retry_idx=0U)
+    } catch {
+      @agentic_crypto_ffi.StatusError(code~, detail~) =>
+        ord_err = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN &&
+          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_ORDER
+    }
+    assert_true(ord_err)
   }
-  assert_true(ord_err)
 
   let mut short_dig_err = false
   try {

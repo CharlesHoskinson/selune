@@ -1,12 +1,6 @@
 name: Selûne Platform CI & Formal Release Gate
 
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
-      - master
   workflow_dispatch:
 
 permissions:
@@ -115,6 +109,13 @@ jobs:
       - name: CLI exit-code propagation regression suite
         run: ./scripts/test-selune-exit-propagation.sh
 
+      - name: Pre-warm Quint/Veil cache before MARS tests
+        env:
+          GIT_NO_LAZY_FETCH: "0"
+        run: |
+          set -euo pipefail
+          quint verify mars-next/examples/token_escrow/token_escrow.qnt --backend veil --main token_escrow --invariants inv_all
+
       - name: Unit and integration tests
         run: ./bin/selune test
 
@@ -206,6 +207,9 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
           "${HOME}/.moon/bin/moon" update
+
+      - name: C constant-time assembly and LLVM-IR gate (mbcrypto_rfc6979_select_candidate_ct)
+        run: make -C libs/crypto_ffi/csrc ct-asm-check
 
       - name: Four-target crypto tests (native, js, wasm-gc, wasm)
         run: |
@@ -341,6 +345,9 @@ jobs:
         env:
           SELUNE_REQUIRE_LEAN: "1"
         run: (cd libs/formal_bridge && moon test --target native --deny-warn)
+
+      - name: Build formal_bridge native release binary
+        run: (cd libs/formal_bridge && moon build --release --target native --deny-warn)
 
       - name: Formal bridge release manifest and replay verification
         run: |

@@ -15,7 +15,7 @@
 const SECRET_RFC6979_MAX_RETRIES : Int = 16
 
 ///|
-const SECRET_RFC6979_MAX_DRBG_STEPS : Int = 128
+const SECRET_RFC6979_FIXED_EXTRA_ROUNDS : Int = 4
 
 ///|
 let k_secret_sha256_k : FixedArray[UInt] = [
@@ -258,9 +258,13 @@ fn secret_hmac_sha256_k32(
 }
 
 ///|
-/// Core RFC 6979 §3.2 HMAC-SHA-256 deterministic nonce derivation for 256-bit prime
-/// subgroup orders (`order > 2^255`, `qlen = hlen = 256`, `rlen = 32`), returning
-/// the `retry_idx`-th valid candidate `1 <= k < order`.
+/// Core RFC 6979 §3.2 HMAC-SHA-256 deterministic nonce derivation for supported
+/// 256-bit prime subgroup orders (`k_secp256k1_n` or `k_p256_n`; `qlen = hlen = 256`,
+/// `rlen = 32`), returning the `retry_idx`-th valid candidate `1 <= k < order`.
+/// Uses a pure public fixed schedule (`retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS`,
+/// i.e. `retry_idx + 5`) with zero secret-dependent tail loop or early break (`SF-01`),
+/// failing closed with `SizeLimitExceeded` if exhausted (`<= 2^-160` P-256 at `retry_idx=0`,
+/// `<= 2^-145.6` at max `retry_idx=16`; `<= 2^-638` secp256k1).
 fn secret_derive_rfc6979_u256(
   secret : @core.U256,
   digest : @crypto_types.Digest32,
@@ -272,6 +276,12 @@ fn secret_derive_rfc6979_u256(
   }
   if retry_idx > SECRET_RFC6979_MAX_RETRIES {
     return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let is_supported_order = @core.ct_eq_u256(order, k_secp256k1_n).bit_or(
+    @core.ct_eq_u256(order, k_p256_n),
+  )
+  if !is_supported_order.to_bool() {
+    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
 
   let z = @core.U256::from_digest32_be(digest)
@@ -305,23 +315,28 @@ fn secret_derive_rfc6979_u256(
   // Secret x_octets and h_octets are no longer needed past step g; wipe immediately.
   secret_wipe_bytes(seed)
 
-  // Step h: generate candidates until `retry_idx`-th valid `1 <= cand < order`
+  // Step h: pure public fixed schedule (`fixed_steps = retry_idx + 5`) with zero
+  // secret-dependent loop entry or early break (`SF-01`; exhaustion probability
+  // `<= 2^-160` P-256 at `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`,
+  // `<= 2^-638` secp256k1; fails closed with `SizeLimitExceeded`).
+  let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+  let target_retry = retry_idx.to_uint64()
   let v_zero = FixedArray::make(33, b'\x00')
   let mut accepted = 0
-  let mut found : @core.U256? = None
-  for _step = 0; _step < SECRET_RFC6979_MAX_DRBG_STEPS; _step = _step + 1 {
+  let mut selected = @core.U256::zero()
+  let mut found_choice = @core.Choice::false_()
+  for _step = 0; _step < fixed_steps; _step = _step + 1 {
     secret_hmac_sha256_k32(k, v, 32, v)
     let cand = secret_u256_from_be_fixed(v)
     let is_nonzero = @core.ct_is_zero_u256(cand).not()
     let is_lt_order = @core.ct_lt_u256(cand, order)
-    if is_nonzero.bit_and(is_lt_order).to_bool() {
-      if accepted == retry_idx {
-        found = Some(cand)
-        break
-      }
-      accepted = accepted + 1
-    }
-    // Step h.3: K = HMAC_K(V || 0x00), V = HMAC_K(V)
+    let valid = is_nonzero.bit_and(is_lt_order)
+    let eq_retry = @core.ct_eq_u64(accepted.to_uint64(), target_retry)
+    let take = valid.bit_and(eq_retry).bit_and(found_choice.not())
+    selected = @core.ct_select_u256(take, cand, selected)
+    found_choice = found_choice.bit_or(take)
+    accepted = accepted + (valid.to_u32().reinterpret_as_int() & 1)
+    // Step h.3: K = HMAC_K(V || 0x00), V = HMAC_K(V) — always executed in fixed schedule.
     for i = 0; i < 32; i = i + 1 {
       v_zero[i] = v[i]
     }
@@ -334,9 +349,10 @@ fn secret_derive_rfc6979_u256(
   secret_wipe_bytes(v)
   secret_wipe_bytes(v_zero)
 
-  match found {
-    Some(res) => Ok(res)
-    None => Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  if found_choice.to_bool() {
+    Ok(selected)
+  } else {
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
   }
 }
 

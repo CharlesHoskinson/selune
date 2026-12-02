@@ -1137,3 +1137,89 @@ test "WasmSignerEngine P-256 profiles 1 and 2 run end-to-end with entropy_len=0"
     assert_eq(eng.clear(), WS_OK)
   }
 }
+
+///|
+test "SF-01: WASM RFC 6979 branchless fixed window skips natural P-256 first-candidate rejection and rejects arbitrary orders" {
+  assert_eq(HEDGED_RFC6979_FIXED_EXTRA_ROUNDS, 4)
+
+  let x_one = @core.U256::one()
+  let dig_u = @core.U256::from_hex_be(
+    "0000000000000000000000000000000000000000000000000000000094695db3",
+  ).unwrap()
+  let digest32 = FixedArray::make(32, b'\x00')
+  u256_to_be_fixed(dig_u, digest32, 0)
+
+  // Independently confirm DRBG step 0 produces the rejected candidate >= p256_n.
+  let v = FixedArray::make(32, b'\x01')
+  let k = FixedArray::make(32, b'\x00')
+  let seed = FixedArray::make(97, b'\x00')
+  u256_to_be_fixed(x_one, seed, 33)
+  u256_to_be_fixed(dig_u, seed, 65)
+  copy_fixed_slice(seed, 0, v, 0, 32)
+  seed[32] = b'\x00'
+  ws_hmac_sha256_k32(k, seed, 97, k)
+  ws_hmac_sha256_k32(k, v, 32, v)
+  copy_fixed_slice(seed, 0, v, 0, 32)
+  seed[32] = b'\x01'
+  ws_hmac_sha256_k32(k, seed, 97, k)
+  ws_hmac_sha256_k32(k, v, 32, v)
+  ws_hmac_sha256_k32(k, v, 32, v)
+  let rejected_cand0 = u256_from_be_fixed(v, 0)
+  assert_eq(
+    rejected_cand0.to_hex_be(),
+    "ffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4",
+  )
+  assert_false(@core.ct_lt_u256(rejected_cand0, @field.p256_n()).to_bool())
+
+  // Branchless fixed-window derivation must skip rejected_cand0 and emit exact step-1 candidate.
+  let k0 = rfc6979_sha256_core_internal(
+    x_one,
+    digest32,
+    @field.p256_n(),
+    None,
+    0,
+  ).unwrap()
+  assert_not_eq(k0.to_hex_be(), rejected_cand0.to_hex_be())
+  assert_eq(
+    k0.to_hex_be(),
+    "3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988",
+  )
+  // retry_idx=1 and retry_idx=2 confirm `accepted` did not increment on rejected step 0.
+  let k1 = rfc6979_sha256_core_internal(
+    x_one,
+    digest32,
+    @field.p256_n(),
+    None,
+    1,
+  ).unwrap()
+  assert_eq(
+    k1.to_hex_be(),
+    "848559d3ade62332edff8132394d0ee85fa9388675b91a19a6936cad1015806e",
+  )
+  let k2 = rfc6979_sha256_core_internal(
+    x_one,
+    digest32,
+    @field.p256_n(),
+    None,
+    2,
+  ).unwrap()
+  assert_eq(
+    k2.to_hex_be(),
+    "155805b6d358e1a2786cb568eadc9acb05eeb15a0e973f0b964c7984590fc7b4",
+  )
+
+  // Arbitrary / unsupported orders MUST be rejected with ERR_INVALID_REQUEST.
+  let bad_orders : Array[@core.U256] = [
+    @core.U256::zero(),
+    @core.U256::one(),
+    @core.U256::from_u64(0x12345UL),
+    @field.p256_n().sbb(@core.U256::one(), 0UL).value,
+    @field.secp256k1_n().sbb(@core.U256::one(), 0UL).value,
+  ]
+  for bad_order in bad_orders {
+    assert_eq(
+      rfc6979_sha256_core_internal(x_one, digest32, bad_order, None, 0),
+      Err(ERR_INVALID_REQUEST),
+    )
+  }
+}

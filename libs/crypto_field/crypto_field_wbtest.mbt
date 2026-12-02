@@ -1941,3 +1941,78 @@ test "Audit 01 F4 & Audit 02 INFO-1: Fe9Table overlapping forward/backward memmo
     assert_eq(fe9_p256_to_u256(fe_p), vals_k1[want_left[i]])
   }
 }
+
+///|
+test "SF-01: RFC 6979 branchless fixed window skips natural P-256 first-candidate rejection and rejects arbitrary orders" {
+  assert_eq(SECRET_RFC6979_FIXED_EXTRA_ROUNDS, 4)
+
+  // Natural P-256 first-candidate rejection fixture:
+  // d = 1, digest = 0x...94695db3, retry_idx = 0
+  // Step 0 produces 0xffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4 >= p256_n (rejected),
+  // Step 1 produces 0x3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988 (accepted).
+  let x_one = @core.U256::one()
+  let d_p2_one = SecretScalarP256::from_be_bytes(x_one.to_be_bytes()).unwrap()
+  let dig_rej = wb_digest_from_hex(
+    "0000000000000000000000000000000000000000000000000000000094695db3",
+  )
+
+  // Independently confirm DRBG step 0 produces the rejected candidate >= p256_n.
+  let v = FixedArray::make(32, b'\x01')
+  let k = FixedArray::make(32, b'\x00')
+  let seed = FixedArray::make(97, b'\x00')
+  secret_u256_to_be_fixed(x_one, seed, 33)
+  secret_u256_to_be_fixed(@core.U256::from_digest32_be(dig_rej), seed, 65)
+  for i = 0; i < 32; i = i + 1 {
+    seed[i] = v[i]
+  }
+  seed[32] = b'\x00'
+  secret_hmac_sha256_k32(k, seed, 97, k)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  for i = 0; i < 32; i = i + 1 {
+    seed[i] = v[i]
+  }
+  seed[32] = b'\x01'
+  secret_hmac_sha256_k32(k, seed, 97, k)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  secret_hmac_sha256_k32(k, v, 32, v)
+  let rejected_cand0 = secret_u256_from_be_fixed(v)
+  assert_eq(
+    rejected_cand0.to_hex_be(),
+    "ffffffff9ce94cb75a9d00b77d5e9bfb28c75875e806fcd298a4c856499489c4",
+  )
+  assert_false(@core.ct_lt_u256(rejected_cand0, k_p256_n).to_bool())
+
+  // Branchless fixed-window derivation must skip rejected_cand0 and emit exact step-1 candidate.
+  let k0 = d_p2_one.derive_rfc6979_k(dig_rej, retry_idx=0).unwrap()
+  assert_not_eq(k0.inner.to_hex_be(), rejected_cand0.to_hex_be())
+  assert_eq(
+    k0.inner.to_hex_be(),
+    "3568cf63ebe2ada21805fe18189ea4b7212d1fe8cf877a7375b97154b5ada988",
+  )
+  // retry_idx=1 and retry_idx=2 confirm `accepted` did not increment on rejected step 0.
+  let k1 = d_p2_one.derive_rfc6979_k(dig_rej, retry_idx=1).unwrap()
+  assert_eq(
+    k1.inner.to_hex_be(),
+    "848559d3ade62332edff8132394d0ee85fa9388675b91a19a6936cad1015806e",
+  )
+  let k2 = d_p2_one.derive_rfc6979_k(dig_rej, retry_idx=2).unwrap()
+  assert_eq(
+    k2.inner.to_hex_be(),
+    "155805b6d358e1a2786cb568eadc9acb05eeb15a0e973f0b964c7984590fc7b4",
+  )
+
+  // Unsupported / arbitrary orders MUST be rejected with InvalidEncoding.
+  let bad_orders : Array[@core.U256] = [
+    @core.U256::zero(),
+    @core.U256::one(),
+    @core.U256::from_u64(0x12345UL),
+    k_p256_n.sbb(@core.U256::one(), 0UL).value,
+    k_secp256k1_n.sbb(@core.U256::one(), 0UL).value,
+  ]
+  for bad_order in bad_orders {
+    assert_true(
+      secret_derive_rfc6979_u256(x_one, dig_rej, bad_order, 0)
+      is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    )
+  }
+}

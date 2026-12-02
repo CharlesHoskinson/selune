@@ -47,6 +47,7 @@ extern "C" {
 #define MBCRYPTO_SECRET_ARENA_MIN_LEN       1U
 #define MBCRYPTO_SECRET_ARENA_MAX_LEN       256U
 #define MBCRYPTO_RFC6979_MAX_RETRIES        16U
+#define MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS 4U
 #define MBCRYPTO_RFC6979_MAX_DRBG_STEPS     128U
 #define MBCRYPTO_MAX_KEY_LEN                (16U * 1024U * 1024U)   /* 16 MiB */
 #define MBCRYPTO_MAX_MSG_LEN                (256U * 1024U * 1024U)  /* 256 MiB */
@@ -252,6 +253,21 @@ MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
     uint32_t retry_idx,
     uint32_t alloc_flags,
     mbcrypto_handle_t *out_k_handle);
+/* Internal constant-time RFC 6979 candidate selection kernel (SF-01).
+ * Non-inlined, externally visible for objdump -d branchless CT auditing;
+ * never exposes secret arena handles or key material. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+MBCRYPTO_LINKAGE void mbcrypto_rfc6979_select_candidate_ct(
+    uint8_t k_out[32],
+    const uint8_t cand_v[32],
+    const uint64_t order[4],
+    uint32_t retry_idx,
+    uint32_t *accepted,
+    uint64_t *found_mask);
 
 /* Constant-time C11 guarded arena ECDSA signing scalar primitives:
  * Compute s = k^(-1) * (z + r * d) mod n using constant-time 256-bit Montgomery

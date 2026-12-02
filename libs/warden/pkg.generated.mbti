@@ -34,6 +34,8 @@ pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
 
 pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
 
+pub fn check_rfc6979_ct_hygiene(String, String) -> Array[Finding]
+
 pub fn check_stale_branches(Array[String], Array[String]) -> Array[Finding]
 
 pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]

@@ -4073,3 +4073,596 @@ pub fn check_stale_branches_from_git_outputs(
     parse_worktree_branches(worktree_porcelain),
   )
 }
+
+///|
+fn is_ascii_ws_byte(b : Byte) -> Bool {
+  b == b' ' || b == b'\t' || b == b'\r' || b == b'\n'
+}
+
+///| Extract the brace-delimited body of a top-level C function definition `fn_name`
+/// from comment-stripped lines (`strip_abi_comments`), ignoring forward declarations.
+fn extract_c_fn_body(lines : Array[String], fn_name : String) -> String? {
+  let target = to_fixed_bytes(fn_name)
+  let tlen = target.length()
+  if tlen == 0 {
+    return None
+  }
+  let mut top_depth = 0
+  let mut state = 0 // 0=search, 1=expect '(', 2=in params, 3=expect '{', 4=capture
+  let mut paren_depth = 0
+  let mut cap_depth = 0
+  let cap_bytes : Array[Byte] = []
+  for line in lines {
+    let trimmed = trim_ascii(line)
+    if state == 0 && trimmed.has_prefix("#") {
+      continue
+    }
+    let raw = to_fixed_bytes(line)
+    let len = raw.length()
+    let mut i = 0
+    let mut in_str = false
+    let mut in_chr = false
+    let mut esc = false
+    while i < len {
+      let b = raw[i]
+      if state == 4 {
+        if in_str || in_chr {
+          cap_bytes.push(b)
+          if esc {
+            esc = false
+          } else if b == b'\\' {
+            esc = true
+          } else if in_str && b == b'"' {
+            in_str = false
+          } else if in_chr && b == b'\'' {
+            in_chr = false
+          }
+          i = i + 1
+          continue
+        }
+        if b == b'"' {
+          in_str = true
+          cap_bytes.push(b)
+          i = i + 1
+          continue
+        }
+        if b == b'\'' {
+          in_chr = true
+          cap_bytes.push(b)
+          i = i + 1
+          continue
+        }
+        if b == b'{' {
+          cap_depth = cap_depth + 1
+          cap_bytes.push(b)
+          i = i + 1
+          continue
+        }
+        if b == b'}' {
+          cap_depth = cap_depth - 1
+          if cap_depth == 0 {
+            return Some(bytes_array_to_string(cap_bytes))
+          }
+          cap_bytes.push(b)
+          i = i + 1
+          continue
+        }
+        cap_bytes.push(b)
+        i = i + 1
+        continue
+      }
+
+      if in_str || in_chr {
+        if esc {
+          esc = false
+        } else if b == b'\\' {
+          esc = true
+        } else if in_str && b == b'"' {
+          in_str = false
+        } else if in_chr && b == b'\'' {
+          in_chr = false
+        }
+        i = i + 1
+        continue
+      }
+      if b == b'"' {
+        in_str = true
+        i = i + 1
+        continue
+      }
+      if b == b'\'' {
+        in_chr = true
+        i = i + 1
+        continue
+      }
+
+      if state == 0 {
+        if top_depth == 0 &&
+          i + tlen <= len &&
+          bytes_match_at(raw, i, target) &&
+          (i == 0 || !is_word_byte(raw[i - 1])) &&
+          (i + tlen == len || !is_word_byte(raw[i + tlen])) {
+          state = 1
+          i = i + tlen
+          continue
+        }
+        if b == b'{' {
+          top_depth = top_depth + 1
+        } else if b == b'}' && top_depth > 0 {
+          top_depth = top_depth - 1
+        }
+        i = i + 1
+      } else if state == 1 {
+        if is_ascii_ws_byte(b) {
+          i = i + 1
+        } else if b == b'(' {
+          state = 2
+          paren_depth = 1
+          i = i + 1
+        } else {
+          state = 0
+        }
+      } else if state == 2 {
+        if b == b'(' {
+          paren_depth = paren_depth + 1
+        } else if b == b')' {
+          paren_depth = paren_depth - 1
+          if paren_depth == 0 {
+            state = 3
+          }
+        }
+        i = i + 1
+      } else if state == 3 {
+        if is_ascii_ws_byte(b) {
+          i = i + 1
+        } else if b == b'{' {
+          state = 4
+          cap_depth = 1
+          i = i + 1
+        } else {
+          state = 0
+        }
+      } else {
+        i = i + 1
+      }
+    }
+    if state == 4 {
+      cap_bytes.push(b'\n')
+    }
+  }
+  None
+}
+
+///| Extract the brace-delimited body of a top-level MoonBit function `fn_name`
+/// from literal/comment-stripped lines (`strip_mbt_literals_and_comments`).
+fn extract_mbt_fn_body(lines : Array[String], fn_name : String) -> String? {
+  let target = to_fixed_bytes(fn_name)
+  let tlen = target.length()
+  if tlen == 0 {
+    return None
+  }
+  let mut top_depth = 0
+  let mut state = 0 // 0=search, 1=wait for opening '{' at paren_depth==0, 2=capture
+  let mut paren_depth = 0
+  let mut cap_depth = 0
+  let cap_bytes : Array[Byte] = []
+  for line in lines {
+    let raw = to_fixed_bytes(line)
+    let len = raw.length()
+    let mut i = 0
+    if state == 0 && top_depth == 0 && code_has_word(line, "fn") {
+      // Locate `fn_name` followed by `(` or `[`
+      let mut found_pos = -1
+      for k = 0; k + tlen <= len; k = k + 1 {
+        if bytes_match_at(raw, k, target) &&
+          (k == 0 || !is_word_byte(raw[k - 1])) &&
+          (k + tlen == len || !is_word_byte(raw[k + tlen])) {
+          let mut p = k + tlen
+          while p < len && is_ascii_ws_byte(raw[p]) {
+            p = p + 1
+          }
+          if p < len && (raw[p] == b'(' || raw[p] == b'[') {
+            found_pos = p
+            break
+          }
+        }
+      }
+      if found_pos >= 0 {
+        state = 1
+        paren_depth = 0
+        i = found_pos
+      }
+    }
+    while i < len {
+      let b = raw[i]
+      if state == 0 {
+        if b == b'{' {
+          top_depth = top_depth + 1
+        } else if b == b'}' && top_depth > 0 {
+          top_depth = top_depth - 1
+        }
+      } else if state == 1 {
+        if b == b'(' {
+          paren_depth = paren_depth + 1
+        } else if b == b')' && paren_depth > 0 {
+          paren_depth = paren_depth - 1
+        } else if b == b'{' && paren_depth == 0 {
+          state = 2
+          cap_depth = 1
+        }
+      } else if state == 2 {
+        if b == b'{' {
+          cap_depth = cap_depth + 1
+          cap_bytes.push(b)
+        } else if b == b'}' {
+          cap_depth = cap_depth - 1
+          if cap_depth == 0 {
+            return Some(bytes_array_to_string(cap_bytes))
+          }
+          cap_bytes.push(b)
+        } else {
+          cap_bytes.push(b)
+        }
+      }
+      i = i + 1
+    }
+    if state == 2 {
+      cap_bytes.push(b'\n')
+    }
+  }
+  None
+}
+
+///| Detect a C conditional branch on `valid`, e.g. `if (valid == 1ULL)` or `if (valid)`.
+fn has_c_if_valid_branch(body : String) -> Bool {
+  let raw = to_fixed_bytes(body)
+  let len = raw.length()
+  let kw_if = to_fixed_bytes("if")
+  let kw_valid = to_fixed_bytes("valid")
+  let mut i = 0
+  while i + 2 <= len {
+    if bytes_match_at(raw, i, kw_if) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 2 == len || !is_word_byte(raw[i + 2])) {
+      let mut p = i + 2
+      while p < len && is_ascii_ws_byte(raw[p]) {
+        p = p + 1
+      }
+      if p < len && raw[p] == b'(' {
+        p = p + 1
+        while p < len && is_ascii_ws_byte(raw[p]) {
+          p = p + 1
+        }
+        if p + 5 <= len &&
+          bytes_match_at(raw, p, kw_valid) &&
+          (p + 5 == len || !is_word_byte(raw[p + 5])) {
+          return true
+        }
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Collect function names called in `body` whose balanced argument list references `arg_word`.
+fn extract_callees_with_arg(body : String, arg_word : String) -> Array[String] {
+  let raw = @utf8.encode(body)
+  let len = raw.length()
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut i = 0
+  while i < len {
+    if is_word_byte(raw[i]) && !is_ascii_digit(raw[i]) {
+      let start = i
+      while i < len && is_word_byte(raw[i]) {
+        i = i + 1
+      }
+      let ident = slice_ascii(body, start, i)
+      if ident == "if" ||
+        ident == "for" ||
+        ident == "while" ||
+        ident == "switch" ||
+        ident == "sizeof" ||
+        ident == "return" {
+        continue
+      }
+      let mut p = i
+      while p < len && (raw[p] == b' ' || raw[p] == b'\t') {
+        p = p + 1
+      }
+      if p < len && raw[p] == b'(' {
+        let arg_start = p + 1
+        let mut depth = 1
+        let mut q = arg_start
+        while q < len && depth > 0 {
+          if raw[q] == b'(' {
+            depth = depth + 1
+          } else if raw[q] == b')' {
+            depth = depth - 1
+          }
+          q = q + 1
+        }
+        if depth == 0 {
+          let args_str = slice_ascii(body, arg_start, q - 1)
+          if code_has_word(args_str, arg_word) && seen.get(ident) is None {
+            seen[ident] = true
+            out.push(ident)
+          }
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  out
+}
+
+///| Detect a secret-candidate early branch in MoonBit RFC 6979 loops
+/// (e.g., `if is_nonzero.bit_and(is_lt_order).to_bool()` or `if valid.to_bool()`).
+fn has_mbt_secret_candidate_branch(body : String) -> Bool {
+  let raw = to_fixed_bytes(body)
+  let len = raw.length()
+  let kw_if = to_fixed_bytes("if")
+  let mut i = 0
+  while i + 2 <= len {
+    if bytes_match_at(raw, i, kw_if) &&
+      (i == 0 || !is_word_byte(raw[i - 1])) &&
+      (i + 2 == len || !is_word_byte(raw[i + 2])) {
+      let cond_bytes : Array[Byte] = []
+      let mut p = i + 2
+      while p < len && raw[p] != b'{' && cond_bytes.length() < 96 {
+        let b = raw[p]
+        if !is_ascii_ws_byte(b) {
+          cond_bytes.push(b)
+        }
+        p = p + 1
+      }
+      let cond = bytes_array_to_string(cond_bytes)
+      if cond.has_prefix("is_nonzero.bit_and(is_lt_order).to_bool()") ||
+        cond.has_prefix("(is_nonzero.bit_and(is_lt_order).to_bool())") ||
+        cond.has_prefix("valid.to_bool()") ||
+        cond.has_prefix("(valid.to_bool())") {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///| Detect a post-window secret-dependent RFC 6979 tail loop (e.g.,
+/// `for (uint32_t step = fixed_steps; ...)`, `for _step = fixed_steps`,
+/// `*_MAX_DRBG_STEPS` inside the Step h body, or secret-gated `if (...) { for ... }`).
+fn has_rfc6979_post_window_tail_loop(body : String) -> Bool {
+  if code_has_word(body, "MBCRYPTO_RFC6979_MAX_DRBG_STEPS") ||
+    code_has_word(body, "SECRET_RFC6979_MAX_DRBG_STEPS") ||
+    code_has_word(body, "HEDGED_RFC6979_MAX_DRBG_STEPS") {
+    return true
+  }
+  let compact_bytes : Array[Byte] = []
+  let raw = to_fixed_bytes(body)
+  let len = raw.length()
+  for i = 0; i < len; i = i + 1 {
+    let b = raw[i]
+    if !is_ascii_ws_byte(b) {
+      compact_bytes.push(b)
+    }
+  }
+  let compact = bytes_array_to_string(compact_bytes)
+  let c_raw = to_fixed_bytes(compact)
+  let n_raw = to_fixed_bytes("=fixed_steps")
+  let c_len = c_raw.length()
+  let n_len = n_raw.length()
+  let mut i = 0
+  while i + n_len <= c_len {
+    if bytes_match_at(c_raw, i, n_raw) {
+      let prev_ok = i > 0 && is_word_byte(c_raw[i - 1])
+      let next_ok = i + n_len == c_len || !is_word_byte(c_raw[i + n_len])
+      if prev_ok && next_ok {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  compact.contains("if(!found_choice.to_bool()){for") ||
+  compact.contains("if!found_choice.to_bool(){for") ||
+  compact.contains("found_mask)==0ULL){for") ||
+  compact.contains("found_mask)==0){for") ||
+  compact.contains("found_mask==0ULL){for") ||
+  compact.contains("found_mask==0){for")
+}
+
+///| 12. SF-01 (`WD-CAG-006`, HIGH): Fast static source-hygiene guard on RFC 6979 CT
+/// invariants across C11 (`libs/crypto_ffi/csrc/mbcrypto.c`), MoonBit
+/// (`libs/crypto_field/secret_rfc6979.mbt`), and WASM (`libs/crypto_wasm_signer/hedged_nonce.mbt`).
+/// Scope: fast syntactic/structural regression hygiene ONLY — complements (and never
+/// replaces) compiled multi-compiler assembly & LLVM-IR verification (`check_ct_asm.sh`),
+/// linked binary `objdump` scanning (`libs/silverfire_ct`), empirical `dudect` timing
+/// receipts, bounded model checking (`CBMC`), and differential fuzzing (`Tribble`).
+/// Fails closed on secret-dependent candidate branches (`if (valid`,
+/// `if is_nonzero.bit_and(is_lt_order).to_bool()`), post-window secret-dependent tail
+/// loops (`step = fixed_steps` / `_step = fixed_steps`), omission of fixed-window CT
+/// selection (`mbcrypto_rfc6979_select_candidate_ct` / `FIXED_EXTRA_ROUNDS`), or removal
+/// of supported-curve order allowlist validation (secp256k1 & P-256).
+pub fn check_rfc6979_ct_hygiene(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  let norm = normalize_rel_path(path)
+  let violations : Array[String] = []
+
+  if norm == "libs/crypto_ffi/csrc/mbcrypto.c" {
+    let c_lines = strip_abi_comments(content)
+    match
+      extract_c_fn_body(c_lines, "mbcrypto_rfc6979_sha256_derive_k_domain_impl") {
+      None =>
+        violations.push(
+          "missing mbcrypto_rfc6979_sha256_derive_k_domain_impl definition",
+        )
+      Some(impl_body) => {
+        if has_c_if_valid_branch(impl_body) {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl contains secret-dependent `if (valid` branch",
+          )
+        }
+        if has_rfc6979_post_window_tail_loop(impl_body) {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl contains forbidden post-window secret-dependent tail loop (step = fixed_steps)",
+          )
+        }
+        if !code_has_word(impl_body, "mbcrypto_rfc6979_select_candidate_ct") {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl omits mbcrypto_rfc6979_select_candidate_ct",
+          )
+        }
+        let has_inline_allowlist = code_has_word(impl_body, "order_be32") &&
+          code_has_word(impl_body, "CURVE_ORDER_SECP256K1") &&
+          code_has_word(impl_body, "CURVE_ORDER_P256")
+        let mut has_helper_allowlist = false
+        if !has_inline_allowlist {
+          let callees = extract_callees_with_arg(impl_body, "order_be32")
+          for callee in callees {
+            match extract_c_fn_body(c_lines, callee) {
+              Some(helper_body) =>
+                if code_has_word(helper_body, "CURVE_ORDER_SECP256K1") &&
+                  code_has_word(helper_body, "CURVE_ORDER_P256") {
+                  has_helper_allowlist = true
+                  break
+                }
+              None => ()
+            }
+          }
+        }
+        if !has_inline_allowlist && !has_helper_allowlist {
+          violations.push(
+            "mbcrypto_rfc6979_sha256_derive_k_domain_impl omits supported-curve allowlist check (CURVE_ORDER_SECP256K1 and CURVE_ORDER_P256) on order_be32",
+          )
+        }
+      }
+    }
+  } else if norm == "libs/crypto_field/secret_rfc6979.mbt" {
+    let raw_lines = split_lines(content)
+    let mbt_lines : Array[String] = []
+    for line in raw_lines {
+      mbt_lines.push(strip_mbt_literals_and_comments(line))
+    }
+    match extract_mbt_fn_body(mbt_lines, "secret_derive_rfc6979_u256") {
+      None => violations.push("missing secret_derive_rfc6979_u256 definition")
+      Some(fn_body) => {
+        if has_mbt_secret_candidate_branch(fn_body) {
+          violations.push(
+            "secret_derive_rfc6979_u256 contains secret-candidate early branch `if is_nonzero.bit_and(is_lt_order).to_bool()`",
+          )
+        }
+        if has_rfc6979_post_window_tail_loop(fn_body) {
+          violations.push(
+            "secret_derive_rfc6979_u256 contains forbidden post-window secret-dependent tail loop (_step = fixed_steps)",
+          )
+        }
+        if !fn_body.contains("FIXED_EXTRA_ROUNDS") {
+          violations.push(
+            "secret_derive_rfc6979_u256 omits FIXED_EXTRA_ROUNDS fixed-window constant",
+          )
+        }
+        let has_inline_order = code_has_word(fn_body, "k_secp256k1_n") &&
+          code_has_word(fn_body, "k_p256_n")
+        let mut has_helper_order = false
+        if !has_inline_order {
+          let callees = extract_callees_with_arg(fn_body, "order")
+          for callee in callees {
+            match extract_mbt_fn_body(mbt_lines, callee) {
+              Some(helper_body) =>
+                if code_has_word(helper_body, "k_secp256k1_n") &&
+                  code_has_word(helper_body, "k_p256_n") {
+                  has_helper_order = true
+                  break
+                }
+              None => ()
+            }
+          }
+        }
+        if !has_inline_order && !has_helper_order {
+          violations.push(
+            "secret_derive_rfc6979_u256 omits supported-curve order validation (k_secp256k1_n and k_p256_n)",
+          )
+        }
+      }
+    }
+  } else if norm == "libs/crypto_wasm_signer/hedged_nonce.mbt" {
+    let raw_lines = split_lines(content)
+    let mbt_lines : Array[String] = []
+    for line in raw_lines {
+      mbt_lines.push(strip_mbt_literals_and_comments(line))
+    }
+    match extract_mbt_fn_body(mbt_lines, "rfc6979_sha256_core_internal") {
+      None => violations.push("missing rfc6979_sha256_core_internal definition")
+      Some(fn_body) => {
+        if has_mbt_secret_candidate_branch(fn_body) {
+          violations.push(
+            "rfc6979_sha256_core_internal contains secret-candidate early branch `if is_nonzero.bit_and(is_lt_order).to_bool()`",
+          )
+        }
+        if has_rfc6979_post_window_tail_loop(fn_body) {
+          violations.push(
+            "rfc6979_sha256_core_internal contains forbidden post-window secret-dependent tail loop (_step = fixed_steps)",
+          )
+        }
+        if !fn_body.contains("FIXED_EXTRA_ROUNDS") {
+          violations.push(
+            "rfc6979_sha256_core_internal omits FIXED_EXTRA_ROUNDS fixed-window constant",
+          )
+        }
+        let has_inline_order = code_has_word(fn_body, "secp256k1_n") &&
+          code_has_word(fn_body, "p256_n")
+        let mut has_helper_order = false
+        if !has_inline_order {
+          let callees = extract_callees_with_arg(fn_body, "order")
+          for callee in callees {
+            match extract_mbt_fn_body(mbt_lines, callee) {
+              Some(helper_body) =>
+                if code_has_word(helper_body, "secp256k1_n") &&
+                  code_has_word(helper_body, "p256_n") {
+                  has_helper_order = true
+                  break
+                }
+              None => ()
+            }
+          }
+        }
+        if !has_inline_order && !has_helper_order {
+          violations.push(
+            "rfc6979_sha256_core_internal omits supported-curve order validation (secp256k1_n and p256_n)",
+          )
+        }
+      }
+    }
+  } else {
+    return []
+  }
+
+  if violations.length() == 0 {
+    return []
+  }
+  let sb = StringBuilder()
+  sb.write_string(norm)
+  sb.write_string(": ")
+  sb.write_string(violations.length().to_string())
+  sb.write_string(" violation(s); ")
+  for idx = 0; idx < violations.length(); idx = idx + 1 {
+    if idx > 0 {
+      sb.write_string("; ")
+    }
+    sb.write_string(violations[idx])
+  }
+  [
+    {
+      id: "WD-CAG-006",
+      category: "crypto-ct-hygiene",
+      severity: Severity::High,
+      title: "RFC 6979 constant-time candidate selection or curve-order allowlist regression",
+      evidence: sb.to_string(),
+      remediation: "Enforce branchless fixed-window RFC 6979 selection (mbcrypto_rfc6979_select_candidate_ct / FIXED_EXTRA_ROUNDS) and strict supported-curve order allowlist validation (secp256k1, P-256).",
+    },
+  ]
+}

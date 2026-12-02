@@ -301,6 +301,104 @@ pub fn run_vartime_inv_positive_control(
 }
 
 ///|
+/// Dedicated SF-01 regression dudect workload for natural P-256 first-candidate
+/// RFC 6979 rejection (`T >= n_p256` on first DRBG draw):
+/// - Class A (accepted first candidate): `d = 0000...0001`, `digest = 0000...0002`,
+///   `order = p256_n`, `retry_idx = 0`.
+/// - Class B (natural rejected first candidate): `d = 0000...0001`,
+///   `digest = 0000000000000000000000000000000000000000000000000000000094695db3`,
+///   `order = p256_n`, `retry_idx = 0`.
+pub fn run_sf01_p256_natural_reject_dudect(
+  warmup_samples : Int,
+  measured_samples : Int,
+  timer_step_ticks? : UInt64 = 0UL,
+) -> WorkloadMeasurement {
+  let vault_pool_size = 16
+  let p256_n_bytes = @field.p256_n().to_be_bytes()
+  let alloc_vault_handle = fn(b : Bytes) -> UInt64 {
+    let h = c_vault_alloc_secret(b)
+    if h == 0UL {
+      abort(
+        "failed to allocate C guarded secret arena slot for SF-01 P-256 RFC 6979 CT workload",
+      )
+    }
+    h
+  }
+  let mk_digest_a = fn() -> Bytes {
+    @core.U256::from_limbs(
+      black_box_u64(2UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+    ).to_be_bytes()
+  }
+  let mk_digest_b = fn() -> Bytes {
+    @core.U256::from_limbs(
+      black_box_u64(0x9469_5db3UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+    ).to_be_bytes()
+  }
+  let init_pair : (UInt64, Bytes) = (0UL, mk_digest_a())
+  let pool_a = FixedArray::make(vault_pool_size, init_pair)
+  let pool_b = FixedArray::make(vault_pool_size, init_pair)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      pool_a[i] = (
+        alloc_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_digest_a(),
+      )
+      pool_b[i] = (
+        alloc_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_digest_b(),
+      )
+    } else {
+      pool_b[i] = (
+        alloc_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_digest_b(),
+      )
+      pool_a[i] = (
+        alloc_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_digest_a(),
+      )
+    }
+  }
+  let res = measure_workload_shared(
+    "crypto_ffi.mbcrypto_rfc6979_sha256_derive_k[p256_sf01_natural_reject]",
+    "shipped_ct",
+    "SF-01 Class A (accepted first P-256 candidate): d=0000..0001, digest=0000..0002, order=p256_n, retry_idx=0",
+    "SF-01 Class B (natural rejected first P-256 candidate): d=0000..0001, digest=0000..94695db3, order=p256_n, retry_idx=0",
+    warmup_samples,
+    measured_samples,
+    1,
+    0x1111_2222_3333_445FUL,
+    timer_step_ticks,
+    pool_a,
+    pool_b,
+    fn(pair) {
+      let (d_handle, digest_bytes) = pair
+      let kh = c_vault_derive_rfc6979_and_free(
+        d_handle, digest_bytes, p256_n_bytes,
+      )
+      if kh == 0UL {
+        abort(
+          "C mbcrypto_rfc6979_sha256_derive_k[p256_sf01_natural_reject] failed in CT harness",
+        )
+      }
+      kh
+    },
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    let (ha, _) = pool_a[i]
+    let (hb, _) = pool_b[i]
+    ignore(c_vault_free_secret(ha))
+    ignore(c_vault_free_secret(hb))
+  }
+  res
+}
+
+///|
 /// Run the full empirical dudect timing suite covering every secret signing
 /// arithmetic primitive (secp256k1 & P-256), projective `R.to_affine` `Z^-1`,
 /// pure-MoonBit & C guarded-arena RFC 6979 HMAC-DRBG, clean baseline, and
@@ -1055,6 +1153,15 @@ pub fn run_full_ct_suite(
     ignore(c_vault_free_secret(fixed_vault_p256[i]))
     ignore(c_vault_free_secret(rand_vault_p256[i]))
   }
+
+  // 16a. SF-01 natural P-256 first-candidate rejection regression dudect
+  shipped.push(
+    run_sf01_p256_natural_reject_dudect(
+      warmup_samples,
+      measured_samples,
+      timer_step_ticks~,
+    ),
+  )
 
   // 16b & 16c. C guarded-vault one-shot RFC 6979 + scalar signing (`sf_ecdsa_vault_sign_s_rfc6979_ct`)
   // Links and measures the real C vault signer in `MBCRYPTO_DOMAIN_ECDSA_VAULT` for both curves!

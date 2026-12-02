@@ -3581,3 +3581,51 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
    - **Evidence:** /tmp used=1136 MiB (limit=1024 MiB)
    - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T04:59:40Z — Tick 177 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9e25bf3`, dirty=`56`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`35%`, `/tmp`=`1135 MiB`, `/dev/shm`=`188 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`558/558`, mirror SHA-256 parity=`3/3`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1135 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+### Selûne Improvements Backlog (Overnight v0.3.1 Running Seed — initialized Tick 177)
+
+- **IMP-01 (Build / MoonBit C-Header Incremental Tracking):** Incremental `moon` builds do not automatically invalidate `libs/crypto_ffi/csrc/mbcrypto.c` objects when `#include`d headers (`mbcrypto.h`, `mbcrypto_build_stamp.h`) change; enforce `-MMD`/header-stamp invalidation in `libs/crypto_ffi/csrc/Makefile` and `bin/selune`, and track an upstream `moon` C-dep tracking fix.
+- **IMP-02 (CI / Ubuntu x86-64 Cold Runner Hardening):** Cold Ubuntu x86-64 CI runs surfaced five recurring gaps — Veil cold setup lock races, `GIT_NO_LAZY_FETCH` interference with Lake/Veil fetches, `bwrap` `/lib64` binds, GCC 15 wrapper flags, and 16 GiB runner OOM on unbounded Lean 4 builds; consolidate into a deterministic CI preflight + serialized Veil cache + bounded Lean parallelism.
+- **IMP-03 (Tooling / `vault` ARM64 Keyring Syscalls):** Linux `aarch64` keyring syscall support in `vault` is needed so secret-backed verification lanes (e.g., cross-browser / cloud test providers) execute non-interactively under `vault run`.
+- **IMP-04 (Cross-Browser / BrowserStack & Safari Wasm Signer Matrix):** Capture Safari/WebKit and BrowserStack quirks around OPFS WAL persistence, Worker isolation, COOP/COEP headers, WebAuthn PRF fallbacks, and Wasm linear-memory timing variance as repeatable conformance checks.
+- **IMP-05 (Performance / Hillclimb & Verification Bottlenecks):** Profile wall-clock bottlenecks across CBMC + Bitwuzla, CT assembly/dudect checks, Tribble fuzzing, `quint` mutant campaigns (20k vs 2k sample budgets), Playwright E2E, and `mars check --fresh --exercise` to tighten overnight hillclimb turnaround without weakening gates.
+- **IMP-06 (Workflow / Atomic Receipt-Regen + MARS Re-Pin Guard):** Regenerating JSON receipts (`quint_custody_receipt.json`, `playwright_e2e_receipt.json`, `scoped_timing_receipt.json`) after editing `obligations.mars` repeatedly caused 1-pin `WD-MARS-002` drift; add a single atomic `bin/selune` verify-and-pin target that updates receipts, refreshes pins, and runs `warden gate`.
+
+## 2026-12-02T05:04:19Z — Tick 178 (Overnight Delta)
+
+- **State:** `HEAD=9e25bf3`, `dirty=62` (+6: `examples/oracles/ecdsa/bench/*`), `WT=1`, `gate_pass=true` (`0C/0H/1M`, `558/558` MARS, `36/36` CAG, `31/31` receipts, `3/3` mirrors; only `[MEDIUM] WD-HOST-TMP` `/tmp 1135 MiB`). Active: `cbmc --sat-solver cadical` on `tools/cbmc/harness_mbcrypto_arena.c`; `selune-libsecp-bench`, `sf01-sol-audit`, `selune-browserstack`, `selune-cbmc` active in `/mnt/ai-scratch` (`39%`, `13G/32G`).
+- **Backlog Delta (`IMP-07` — Multi-Round Tmpfs Scratch Retention Cap):** `/mnt/ai-scratch` rose `36% -> 39%` (`13G/32G`) across 9 concurrent scratch dirs (`selune-v031-*`, `selune-cbmc`, `selune-browserstack`, `sf01-*`, `selune-libsecp-bench`); add automated round-end scratch archival/pruning in `bin/selune` so overnight hillclimb runs stay well below the 80% tmpfs fallback threshold.
+
+## 2026-12-02T05:14:25Z — Tick 179 (Overnight Delta)
+
+- **State:** `HEAD=9e25bf3`, `dirty=62`, `WT=1`, `gate_pass=true` (`0C/0H/1M`, `558/558` MARS, `36/36` CAG, `31/31` receipts, `3/3` mirrors; ALL zero-tolerance `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1135 MiB`). Active edit: `libs/crypto_ffi/csrc/mbcrypto.h` (`22:14:23`, Cell 10 closing CT R1 findings). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.8 GiB`, `/mnt/ai-scratch 36%`).
+- **Backlog Delta (CT R1 Hardening):**
+  - **`IMP-08` (CT / Ban Secret-Dependent Post-Window Fallback Loops):** Enforce static + review gates forbidding secret-dependent fallback or retry loops after fixed-iteration constant-time windows across `libs/crypto_*` and `libs/crypto_ffi/csrc/`.
+  - **`IMP-09` (CT / Require All 3 Compiler & IR Lowering Lanes):** Gate CT release sign-off on all three independent lowering lanes (LLVM-IR CT, native `objdump` audit, and Wasm/WAT CT) rather than accepting any single-lane pass.
+  - **`IMP-10` (CT / Expand Disassembly Audit for `bc.*` & `loop*` Opcodes):** Extend `libs/silverfire_ct/objdump_audit.mbt` and `libs/crypto_ffi/csrc/check_ct_asm.sh` to flag ARM64 `bc.*` hinted conditional branches and x86-64 `loop`/`loope`/`loopne` branch instructions.
+
+## 2026-12-02T05:24:27Z — Tick 180 (Overnight Delta)
+
+- **State:** `HEAD=9e25bf3`, `dirty=63`, `WT=1`, `gate_pass=false` (`0C/3H/4M`, ALL transient mid-edit from Cell 10; ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`). Transient findings: `545/558` MARS (`WD-MARS-002`: `selune-ecdsa` 4/126, `selune-wasm-signing` 8/133, `multicore` 1/26), `WD-MBTI-001` (3 pkgs: `warden`, `crypto_field`, `silverfire_ct` pending `moon info`), `[MEDIUM] WD-HOST-TMP` (`/tmp 1135 MiB`). Active: Cell 10 rebuilding `sfmt_bench` saturated CT driver (`moon build --frozen --release --target native`). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.3 GiB`, `/mnt/ai-scratch 36%`).
+- **Backlog Delta (BrowserStack Safari/iOS WebKit):**
+  - **`IMP-11` (Cross-Browser / Safari & iOS `window.originAgentCluster` Null/Undefined):** Safari/iOS WebKit returns `null`/`undefined` for `window.originAgentCluster`; guard origin-isolation diagnostics in `bindings/wasm-signer` so WebKit browsers degrade cleanly using `crossOriginIsolated` + Worker isolation checks without false-negative failures.
+  - **`IMP-12` (Performance / Eliminate `Cache-Control: no-store` Worker Refetch Penalty):** Serving Worker JS/Wasm modules with `Cache-Control: no-store` incurs `180-460 ms` extra RTT on remote BrowserStack E2E runs; ship content-hashed immutable static code assets + transfer pre-compiled `WebAssembly.Module` handles to workers while keeping dynamic state/nonces uncached.
+
+## 2026-12-02T05:34:25Z — Tick 181 (Overnight Delta — Escalation)
+
+- **State:** `HEAD=9e25bf3`, `dirty=63`, `WT=1`, `gate_pass=false` (`0C/1H/5M`, ALL zero-tolerance `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`). MARS pins `557/558` (up from `545/558`).
+- **Open Escalation (`[HIGH] WD-MARS-002`):** `openspec/changes/selune-wasm-signing/obligations.mars:1038` missed re-pin for `libs/crypto_wasm_signer/dist/compile_fail_receipt.json` (`expected=1ad04f51035d`, `actual=5e17cd86a1a4`); also `4x [MEDIUM] WD-MBTI-001` (`libs/{warden,crypto_field,silverfire_ct,silverfire_cat}`) need `moon info` + `[MEDIUM] WD-HOST-TMP` (`/tmp 1135 MiB`). Reinforces `IMP-06` (second single-receipt pin miss tonight). Host PASS (`STOP=absent`, btrfs `3385 GiB` free, `MemAvail 67.8 GiB`, `/mnt/ai-scratch 36%`).

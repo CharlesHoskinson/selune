@@ -464,7 +464,7 @@ pub fn render_session_brief(
   sb.write_string(log_path)
   sb.write_string(" --json` (or `--append` to append a structured tick block to `" + log_path + "`).\n")
   sb.write_string(
-    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS 64-hex pin equality (`code_pin`, `lean-import`, `file`, `x-input`, `x-receipt`, `proof receipt`) and `drop=0` vacuity, SHA-256 content-digest formal proof-mirror parity and `.mbti` staleness, cryptographic checklist (`WD-CAG-001..005` including cited receipt presence and public API safety), `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, `/mnt/ai-scratch`, `/tmp`, `/dev/shm`, worktrees), and active stream liveness (or pass `--scope crypto` for crypto/MARS/receipt scope).\n",
+    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS 64-hex pin equality (`code_pin`, `lean-import`, `file`, `x-input`, `x-receipt`, `proof receipt`) and `drop=0` vacuity, SHA-256 content-digest formal proof-mirror parity and `.mbti` staleness, cryptographic checklist (`WD-CAG-001..006` including cited receipt presence, public API safety, and RFC 6979 CT hygiene), `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, `/mnt/ai-scratch`, `/tmp`, `/dev/shm`, worktrees), and active stream liveness (or pass `--scope crypto` for crypto/MARS/receipt scope).\n",
   )
   sb.write_string(
     "3. **Immediate escalation:** Message the coordinator immediately whenever any `CRITICAL` or `HIGH` finding appears; log `MEDIUM` and `IMPROVEMENT` items cleanly in `" +

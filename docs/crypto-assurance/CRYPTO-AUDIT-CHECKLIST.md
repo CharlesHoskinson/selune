@@ -464,7 +464,7 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
 
 - **Severity:** `HardBlock`
 - **Verification Method:** `inspection` (secondary: `disassembly`, `proof`, `measurement`)
-- **Requirement:** All secret-dependent routines (signing, CT scalar mul [k]G, RFC 6979 scalar handling, low-S normalization on signing, Fermat inversion, CT equality/select) MUST execute zero secret-dependent conditional branches and zero secret-dependent memory-index lookups, using linear full-table scans with constant-time bitmask selection.
+- **Requirement:** All secret-dependent routines (signing, CT scalar mul [k]G, RFC 6979 scalar handling, low-S normalization on signing, Fermat inversion, CT equality/select) MUST execute zero secret-dependent conditional branches and zero secret-dependent memory-index lookups, using linear full-table scans with constant-time bitmask selection. Rejection-sampling and DRBG candidate loops (RFC 6979, hedged RFC 6979, BIP-340) MUST NEVER early-break on candidate validity (`if (valid)` or `if is_nonzero.bit_and(is_lt_order).to_bool()`); they MUST execute a fixed constant-iteration window (leaving `<= 2^-128` completeness-tail probability via `FIXED_EXTRA_ROUNDS`) with branchless masked selection (`mbcrypto_rfc6979_select_candidate_ct` / `@core.ct_select_u256`), and secret-handle APIs MUST ban arbitrary caller-supplied group orders or comparison thresholds by validating every order parameter in constant time against the supported curve allowlist (`CURVE_ORDER_SECP256K1`, `CURVE_ORDER_P256`) to close chosen-order binary-search oracles.
 - **Primary Sources:**
   - `https://www.bearssl.org/constanttime.html`
   - `https://safecurves.cr.yp.to/ladder.html`
@@ -475,13 +475,18 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
   - `libs/crypto_core/ct.mbt`
   - `libs/crypto_core/ct_evidence.mbt`
   - `libs/crypto_field/fe9.mbt`
+  - `libs/crypto_field/secret_rfc6979.mbt`
+  - `libs/crypto_ffi/csrc/mbcrypto.c`
+  - `libs/crypto_wasm_signer/hedged_nonce.mbt`
   - `libs/crypto_curve/fast_secp256k1.mbt`
   - `libs/crypto_curve/fast_p256.mbt`
   - `libs/crypto_ecdsa/sign.mbt`
+  - `libs/warden/checks.mbt`
   - `proofs/crypto/ecdsa_kernels.mbt`
 - **Adversarial Audit Attack Prompts:**
   1. Inspect every line of p256_scalar_mul_base_comb_ct, secp256k1 CT scalar mul, fe9_secp_inv_ct, fe9_p256_inv_ct, and signing low-S selection for hidden branches (`if`, `match`, `&&`, `||`, early `return`, bounds-check panics) or array indexing `arr[secret_digit]` instead of full-table linear masked scan.
   2. Check whether MoonBit array bounds checks or `unsafe_get` indices in comb tables ever depend on a secret nibble/digit; verify that zero-digit handling uses constant-time point/mask blending rather than `if digit != 0`.
+  3. Inspect RFC 6979, hedged RFC 6979, and BIP-340 candidate loops across C11 (`libs/crypto_ffi/csrc/mbcrypto.c`), MoonBit (`libs/crypto_field/secret_rfc6979.mbt`), and WASM (`libs/crypto_wasm_signer/hedged_nonce.mbt`) for early-break `if (valid)` branches or missing fixed-iteration windows (`<= 2^-128` tail); attempt to pass arbitrary synthetic group orders (`0x8000...0001`, `0xffff...ffff`, `p256_n - 1`) to secret-handle nonce-derivation APIs and confirm fail-closed allowlist rejection (`WD-CAG-006`).
 
 <a id="cag-18"></a>
 #### `CAG-18` — Zero Variable-Time Division/Modulo Instructions in Shipped Disassembly
@@ -508,7 +513,7 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
 
 - **Severity:** `HardBlock`
 - **Verification Method:** `disassembly` (secondary: `measurement`, `inspection`)
-- **Requirement:** Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`b.eq`/`je`/`jne`) on secret masks.
+- **Requirement:** Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`tbz`/`tbnz`/`b.eq`/`beq`/`je`/`jne`) on secret masks. Non-inlined `*_ct` C helpers — specifically `mbcrypto_rfc6979_select_candidate_ct` — MUST pass automated multi-compiler `-O2 -S` assembly checks under BOTH `gcc -std=c11 -O2 -S` AND `clang -std=c11 -O2 -S` plus optimized LLVM IR inspection (`clang -std=c11 -O2 -S -emit-llvm`) via `libs/crypto_ffi/csrc/check_ct_asm.sh`, failing closed if the symbol is absent or emits ANY conditional branch, variable-time division opcode, or LLVM IR `br i1`/`switch`/`udiv`/`sdiv`/`urem`/`srem`.
 - **Primary Sources:**
   - `https://www.bearssl.org/constanttime.html`
   - `https://appsec.guide/docs/crypto/constant_time_tool/`
@@ -518,10 +523,13 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
   - `libs/crypto_core/ct.mbt`
   - `libs/crypto_field/fe9.mbt`
   - `libs/silverfire_ct/native_runner/ct_timer.c`
+  - `libs/silverfire_ct/objdump_audit.mbt`
   - `libs/crypto_ffi/csrc/mbcrypto.c`
+  - `libs/crypto_ffi/csrc/check_ct_asm.sh`
 - **Adversarial Audit Attack Prompts:**
   1. Inspect the MoonBit-emitted C (`_build/native/release/.../*.c`) and compiled machine code (`objdump -d`) for `ct_eq_u64`, `ct_lt_u256`, `fe9_ct_select`, and `comb_ct` lookup loops on both Clang/ARM64 and GCC/x86_64; search specifically for LLVM/GCC turning `mask & (a ^ b)` or `0 - bit` back into `cmp + b.ne` / `test + jz` branches.
   2. Run Valgrind/Timecop taint analysis (secret bytes marked UNDEFINED via `VALGRIND_MAKE_MEM_UNDEFINED`) on a native C harness calling signing/CT primitives to catch any compiler-introduced secret-dependent jump or address calculation.
+  3. Execute `libs/crypto_ffi/csrc/check_ct_asm.sh` against `libs/crypto_ffi/csrc/mbcrypto.c` under BOTH `gcc -std=c11 -O2 -S` and `clang -std=c11 -O2 -S` plus `clang -std=c11 -O2 -S -emit-llvm`, confirming `mbcrypto_rfc6979_select_candidate_ct` is non-inlined and contains zero conditional branches (`cbz`/`cbnz`/`tbz`/`tbnz`/`b.*`/`b<cc>`/`jcc`), zero division opcodes, and zero LLVM IR `br i1`/`switch`/`udiv`/`sdiv`/`urem`/`srem`; validate fail-closed detection against a leaky `if (valid)` control.
 
 <a id="cag-20"></a>
 #### `CAG-20` — Statistical Timing Verification (dudect |t| < 4.5) Idle & Under 16-Worker Saturation
@@ -529,7 +537,7 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
 - **Severity:** `HardBlock`
 - **Lattice Floor:** `L0`
 - **Verification Method:** `measurement` (secondary: `test`)
-- **Requirement:** Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10. `ConstantTimeGatePolicy` MUST enforce three mandatory preconditions before admitting any receipt: (1) a verified timer-resolution floor showing counter granularity resolves the timed operation without quantization collapse, (2) a post-crop per-class sample floor of `>= 100` samples per class after every percentile crop, and (3) explicit zero-variance handling that fails closed rather than reporting `t = 0` as a pass.
+- **Requirement:** Statistical timing analysis (`libs/silverfire_ct` implementing dudect Welch's t-test with randomized interleaved fixed-vs-random classes and percentile cropping) MUST achieve |t| < 4.5 on native signing, CT scalar mul, and Fermat inversion BOTH idle AND under 16-worker multicore saturation, accompanied by a leaky positive-control benchmark that reliably triggers |t| > 10. Random `dudect` suites MUST be paired with pre-mined rare-event boundary-path rejection fixtures (e.g. natural P-256 first-candidate rejection `d = 1`, `digest = 0000000000000000000000000000000000000000000000000000000094695db3` where `T_0 >= n`, contrasted against an accepted first-candidate fixture) so `~2^-32` rejection-sampling branches are tested deterministically rather than hidden behind uniform random sampling. `ConstantTimeGatePolicy` MUST enforce three mandatory preconditions before admitting any receipt: (1) a verified timer-resolution floor showing counter granularity resolves the timed operation without quantization collapse, (2) a post-crop per-class sample floor of `>= 100` samples per class after every percentile crop, and (3) explicit zero-variance handling that fails closed rather than reporting `t = 0` as a pass.
 - **Primary Sources:**
   - `https://github.com/oreparaz/dudect/blob/master/README.md`
   - `https://github.com/oreparaz/dudect/blob/master/src/dudect.h`
@@ -546,6 +554,7 @@ Branch-free and secret-index-free execution, zero variable-time hardware divisio
 - **Adversarial Audit Attack Prompts:**
   1. Audit `libs/silverfire_ct/native_runner/runner.mbt` and `stats.mbt` for statistical gaming: verify sample count N is sufficiently large (not artificially tiny), cropping does not discard genuine bimodal leaks (check BOTH uncropped and p95/multi-percentile cropped Welch |t|), classes are freshly interleaved per trial, and the leaky positive control breaks |t| > 10 under the exact same timer and saturation load.
   2. Re-run the dudect suite while saturating 16 background worker processes (`selune_mcw` / verify pool) to check whether cache contention or frequency scaling reveals a secret-dependent cache-line footprint in `k_p256_tables` / `comb_x`.
+  3. Execute the pre-mined natural P-256 first-candidate rejection `dudect` fixture (`d = 1`, `digest = 0000000000000000000000000000000000000000000000000000000094695db3` where `T_0 >= n`, vs. accepted first-candidate `d = 1`, `digest = ...0002`, `retry_idx = 0`) in `libs/silverfire_ct/native_runner/runner.mbt` and confirm Welch's `|t| < 4.5` both uncropped and cropped so `2^-32` rejection-loop branches are verified deterministically.
 
 <a id="cag-21"></a>
 #### `CAG-21` — Explicit Hardware Timing Caveats (PSTATE.DIT / x86 DOITM) & Target Capability Honesty

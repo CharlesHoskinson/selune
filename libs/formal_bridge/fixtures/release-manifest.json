@@ -336,7 +336,7 @@
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "f5b3a67c78e4adcffc90188256164ab25f9646a1134da495b4e95f1230a59256",
+      "expected_sha256": "adc07ade193b2121d663707f33d19daffefb857e3e5427c8e2c65ef88259b54c",
       "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
       "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }

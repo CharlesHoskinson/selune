@@ -71,5 +71,14 @@ mars-site/_verify/
 .env.*
 libs/syntax/bridge/mbt-ts-bridge-asan
 
+# Fuzzing / Tribble ephemeral artifacts & coverage profiles
+crash-*
+leak-*
+timeout-*
+oom-*
+*.profraw
+*.profdata
+tools/tribble/mbt/_build/
+
 # Optional local external Plutus conformance suites (never committed)
 libs/cardano_cek/conformance/

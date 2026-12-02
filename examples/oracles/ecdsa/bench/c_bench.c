@@ -22,6 +22,13 @@
 #include <nettle/version.h>
 #include <gmp.h>
 
+#ifdef HAVE_LIBSECP256K1
+#include <secp256k1.h>
+#ifndef LIBSECP256K1_VERSION
+#define LIBSECP256K1_VERSION "unknown"
+#endif
+#endif
+
 #include "wycheproof_corpus.h"
 
 #define TARGET_BATCH_NS 6000000LL
@@ -738,9 +745,132 @@ static int nettle_sign_p256_exact(
     return encode_rs_to_der(r_out, s_out, der_out, der_len_out);
 }
 
+#ifdef HAVE_LIBSECP256K1
+/* ============================================================================
+ * Bitcoin Core libsecp256k1 helpers & kernels
+ * ============================================================================ */
+
+static void secp_fill_rand32(uint8_t out[32]) {
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (f) {
+        size_t n = fread(out, 1, 32, f);
+        fclose(f);
+        if (n == 32) return;
+    }
+    for (int i = 0; i < 32; i++) {
+        out[i] = (uint8_t)(INPUT_32B[i] ^ (uint8_t)(0xa5u ^ (uint8_t)i));
+    }
+}
+
+typedef struct {
+    const secp256k1_context *ctx;
+    const secp256k1_pubkey *pub;
+    const uint8_t *digest;
+    const uint8_t *der;
+    size_t der_len;
+} SecpVerifyCtx;
+
+static int32_t secp_verify_bench(void *vctx, int iters) {
+    SecpVerifyCtx *c = (SecpVerifyCtx *)vctx;
+    int32_t ok_cnt = 0;
+    for (int i = 0; i < iters; i++) {
+        secp256k1_ecdsa_signature sig;
+        if (!secp256k1_ecdsa_signature_parse_der(c->ctx, &sig, c->der, c->der_len) ||
+            !secp256k1_ecdsa_verify(c->ctx, &sig, c->digest, c->pub)) {
+            fprintf(stderr, "libsecp256k1 verify failed!\n");
+            exit(1);
+        }
+        ok_cnt++;
+    }
+    return ok_cnt;
+}
+
+typedef struct {
+    const secp256k1_context *ctx;
+    const uint8_t *priv;
+    const uint8_t *digest;
+} SecpSignCtx;
+
+static int32_t secp_sign_bench(void *vctx, int iters) {
+    SecpSignCtx *c = (SecpSignCtx *)vctx;
+    uint8_t der[128];
+    int32_t acc = 0;
+    for (int i = 0; i < iters; i++) {
+        secp256k1_ecdsa_signature sig;
+        size_t dlen = sizeof(der);
+        if (!secp256k1_ecdsa_sign(c->ctx, &sig, c->digest, c->priv,
+                                  secp256k1_nonce_function_rfc6979, NULL) ||
+            !secp256k1_ecdsa_signature_serialize_der(c->ctx, der, &dlen, &sig)) {
+            fprintf(stderr, "libsecp256k1 RFC 6979 sign failed!\n");
+            exit(1);
+        }
+        acc ^= (int32_t)der[4] ^ (int32_t)der[dlen - 1] ^ i;
+    }
+    return acc;
+}
+
+typedef struct {
+    const secp256k1_context *ctx;
+    const secp256k1_pubkey *keys;
+    const WpCaseMeta *meta;
+    const uint8_t *digests;
+    const uint8_t *ders;
+    int case_count;
+    int valid_only;
+} SecpWpCtx;
+
+static int32_t secp_wp_run(void *vctx) {
+    SecpWpCtx *c = (SecpWpCtx *)vctx;
+    int32_t matched = 0;
+    for (int i = 0; i < c->case_count; i++) {
+        if (c->valid_only && !c->meta[i].expected_valid) continue;
+        secp256k1_ecdsa_signature sig;
+        int ok = 0;
+        if (secp256k1_ecdsa_signature_parse_der(
+                c->ctx, &sig, c->ders + c->meta[i].der_off, (size_t)c->meta[i].der_len)) {
+            ok = secp256k1_ecdsa_verify(
+                c->ctx, &sig, c->digests + i * 32, &c->keys[c->meta[i].key_idx]) ? 1 : 0;
+        }
+        if (c->valid_only) {
+            if (!ok) {
+                fprintf(stderr, "libsecp256k1 wycheproof valid tc=%d failed!\n", c->meta[i].tc_id);
+                exit(1);
+            }
+            matched++;
+        } else {
+            if (ok == c->meta[i].expected_valid) matched++;
+        }
+    }
+    return matched;
+}
+
+static int secp_sign_exact_rfc6979_low_s(
+    const secp256k1_context *ctx,
+    const uint8_t priv[32],
+    const uint8_t digest[32],
+    uint8_t r_out[32],
+    uint8_t s_out[32],
+    uint8_t *der_out,
+    size_t *der_len_out
+) {
+    secp256k1_ecdsa_signature sig;
+    uint8_t compact[64];
+    if (!secp256k1_ecdsa_sign(ctx, &sig, digest, priv,
+                              secp256k1_nonce_function_rfc6979, NULL)) {
+        return 0;
+    }
+    if (!secp256k1_ecdsa_signature_serialize_compact(ctx, compact, &sig)) {
+        return 0;
+    }
+    memcpy(r_out, compact, 32);
+    memcpy(s_out, compact + 32, 32);
+    return secp256k1_ecdsa_signature_serialize_der(ctx, der_out, der_len_out, &sig) ? 1 : 0;
+}
+#endif
+
 /* ============================================================================
  * Cross-verify CLI mode:
- *   ./c_bench --xverify <openssl|libgcrypt|nettle> <secp256k1|p256> <pub_uncomp_hex> <dig_hex> <der_hex> <r_hex> <s_hex>
+ *   ./c_bench --xverify <openssl|libgcrypt|nettle|libsecp256k1> <secp256k1|p256> <pub_uncomp_hex> <dig_hex> <der_hex> <r_hex> <s_hex>
  * ============================================================================ */
 
 static int run_xverify_cli(int argc, char **argv) {
@@ -793,6 +923,18 @@ static int run_xverify_cli(int argc, char **argv) {
         ecc_point_clear(&pub);
         mpz_clear(x);
         mpz_clear(y);
+#ifdef HAVE_LIBSECP256K1
+    } else if (strcmp(engine, "libsecp256k1") == 0 && strcmp(curve, "secp256k1") == 0) {
+        secp256k1_context *ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+        secp256k1_pubkey pub;
+        secp256k1_ecdsa_signature sig;
+        if (ctx &&
+            secp256k1_ec_pubkey_parse(ctx, &pub, pub_uncomp, 65) &&
+            secp256k1_ecdsa_signature_parse_der(ctx, &sig, der, (size_t)der_len)) {
+            ok = secp256k1_ecdsa_verify(ctx, &sig, dig, &pub) ? 1 : 0;
+        }
+        if (ctx) secp256k1_context_destroy(ctx);
+#endif
     }
     printf("%d\n", ok);
     return 0;
@@ -1061,6 +1203,94 @@ int main(int argc, char **argv) {
     for (int k = 0; k < WP_P256_KEY_COUNT; k++) ecc_point_clear(&nwp_pubs[k]);
     for (int i = 0; i < np; i++) dsa_signature_clear(&nwp_sigs[i]);
 
+#ifdef HAVE_LIBSECP256K1
+    /* ---- 3b. Bitcoin Core libsecp256k1 ---- */
+    secp256k1_context *secp_ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+    if (!secp_ctx) {
+        fprintf(stderr, "libsecp256k1 context create failed\n");
+        return 1;
+    }
+    {
+        uint8_t secp_seed[32];
+        secp_fill_rand32(secp_seed);
+        if (!secp256k1_context_randomize(secp_ctx, secp_seed)) {
+            fprintf(stderr, "libsecp256k1 context_randomize failed\n");
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+    }
+
+    secp256k1_pubkey secp_k1_pub;
+    if (!secp256k1_ec_pubkey_parse(secp_ctx, &secp_k1_pub, K1_PUB_UNCOMP, 65)) {
+        fprintf(stderr, "libsecp256k1 K1 pubkey parse failed\n");
+        secp256k1_context_destroy(secp_ctx);
+        return 1;
+    }
+
+    /* Self-check: sign pinned frozen vector, assert exact DER parity with Silverfire, and cross-verify */
+    {
+        secp256k1_ecdsa_signature sig_gen, sig_chk;
+        uint8_t der_gen[128];
+        size_t der_gen_len = sizeof(der_gen);
+        if (!secp256k1_ecdsa_sign(secp_ctx, &sig_gen, K1_DIGEST, PRIV_32B,
+                                  secp256k1_nonce_function_rfc6979, NULL) ||
+            !secp256k1_ecdsa_signature_serialize_der(secp_ctx, der_gen, &der_gen_len, &sig_gen)) {
+            fprintf(stderr, "libsecp256k1 frozen sign self-check failed\n");
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+        if (der_gen_len != K1_DER_LEN || memcmp(der_gen, K1_DER, K1_DER_LEN) != 0) {
+            fprintf(stderr, "libsecp256k1 frozen sign DER parity mismatch vs Silverfire!\n");
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+        if (!secp256k1_ecdsa_signature_parse_der(secp_ctx, &sig_chk, der_gen, der_gen_len) ||
+            !secp256k1_ecdsa_verify(secp_ctx, &sig_chk, K1_DIGEST, &secp_k1_pub)) {
+            fprintf(stderr, "libsecp256k1 frozen sign cross-verify failed!\n");
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+    }
+
+    SecpVerifyCtx sv_k1 = { secp_ctx, &secp_k1_pub, K1_DIGEST, K1_DER, K1_DER_LEN };
+    SecpSignCtx ss_k1 = { secp_ctx, PRIV_32B, K1_DIGEST };
+    BenchResult secp_r_vk1 = run_bench_op(&sv_k1, secp_verify_bench, 20, 200);
+    BenchResult secp_r_sk1 = run_bench_op(&ss_k1, secp_sign_bench, 20, 200);
+
+    secp256k1_pubkey swp_k1_keys[WP_K1_KEY_COUNT];
+    for (int k = 0; k < WP_K1_KEY_COUNT; k++) {
+        if (!secp256k1_ec_pubkey_parse(secp_ctx, &swp_k1_keys[k], WP_K1_KEYS_UNCOMP + k * 65, 65)) {
+            fprintf(stderr, "libsecp256k1 wycheproof pubkey %d parse failed\n", k);
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+    }
+    SecpWpCtx swp_k1_valid_ctx = { secp_ctx, swp_k1_keys, WP_K1_META, WP_K1_DIGESTS, WP_K1_DERS, WP_K1_CASE_COUNT, 1 };
+    SecpWpCtx swp_k1_all_ctx = { secp_ctx, swp_k1_keys, WP_K1_META, WP_K1_DIGESTS, WP_K1_DERS, WP_K1_CASE_COUNT, 0 };
+    CorpusResult secp_wp_k1_valid = run_bench_corpus(&swp_k1_valid_ctx, secp_wp_run, WP_K1_VALID_COUNT);
+    CorpusResult secp_wp_k1_all = run_bench_corpus(&swp_k1_all_ctx, secp_wp_run, WP_K1_CASE_COUNT);
+
+    uint8_t sk1_r[32], sk1_s[32], sk1_der[128]; size_t sk1_dlen = 128;
+    if (!secp_sign_exact_rfc6979_low_s(secp_ctx, PRIV_32B, MATT_DIGEST, sk1_r, sk1_s, sk1_der, &sk1_dlen)) {
+        fprintf(stderr, "libsecp256k1 Matt Corallo sign failed\n");
+        secp256k1_context_destroy(secp_ctx);
+        return 1;
+    }
+    {
+        secp256k1_ecdsa_signature matt_chk;
+        if (!secp256k1_ecdsa_signature_parse_der(secp_ctx, &matt_chk, sk1_der, sk1_dlen) ||
+            !secp256k1_ecdsa_verify(secp_ctx, &matt_chk, MATT_DIGEST, &secp_k1_pub)) {
+            fprintf(stderr, "libsecp256k1 Matt Corallo cross-verify failed\n");
+            secp256k1_context_destroy(secp_ctx);
+            return 1;
+        }
+    }
+    char h_sk1_r[65], h_sk1_s[65], h_sk1_der[257];
+    hex_encode(sk1_r, 32, h_sk1_r); hex_encode(sk1_s, 32, h_sk1_s); hex_encode(sk1_der, sk1_dlen, h_sk1_der);
+
+    secp256k1_context_destroy(secp_ctx);
+#endif
+
     /* ---- 4. Matt Corallo 51-byte cross-implementation signatures ---- */
     uint8_t ok1_r[32], ok1_s[32], ok1_der[128]; size_t ok1_dlen = 128;
     uint8_t op2_r[32], op2_s[32], op2_der[128]; size_t op2_dlen = 128;
@@ -1094,7 +1324,13 @@ int main(int argc, char **argv) {
     printf("  \"versions\": {\n");
     printf("    \"openssl\": \"%s\",\n", OpenSSL_version(OPENSSL_VERSION));
     printf("    \"libgcrypt\": \"%s\",\n", gcry_check_version(NULL));
-    printf("    \"nettle\": \"%d.%d\"\n", nettle_version_major(), nettle_version_minor());
+#ifdef HAVE_LIBSECP256K1
+    printf("    \"nettle\": \"%d.%d\",\n", nettle_version_major(), nettle_version_minor());
+    printf("    \"libsecp256k1\": \"%s\"\n", LIBSECP256K1_VERSION);
+#else
+    printf("    \"nettle\": \"%d.%d\",\n", nettle_version_major(), nettle_version_minor());
+    printf("    \"libsecp256k1\": null\n");
+#endif
     printf("  },\n");
     printf("  \"engines\": {\n");
 
@@ -1139,7 +1375,25 @@ int main(int argc, char **argv) {
     print_op_json("rfc6979_a25_p256_verify", nettle_r_a25, 0);
     printf("      },\n      \"corpora\": {\n");
     print_corpus_json("wycheproof_p256_valid", nettle_wp_p256_valid, 0);
+#ifdef HAVE_LIBSECP256K1
+    printf("      }\n    },\n");
+
+    printf("    \"libsecp256k1\": {\n      \"ops\": {\n");
+    printf("      \"sha256_32b\": {\"status\": \"unsupported_op_upstream\"},\n");
+    printf("      \"sha256_1kib\": {\"status\": \"unsupported_op_upstream\"},\n");
+    printf("      \"hmac_sha256_32b\": {\"status\": \"unsupported_op_upstream\"},\n");
+    print_op_json("secp256k1_verify", secp_r_vk1, 1);
+    printf("      \"p256_verify\": {\"status\": \"unsupported_curve_upstream\"},\n");
+    print_op_json("secp256k1_sign_ct", secp_r_sk1, 1);
+    printf("      \"p256_sign_ct\": {\"status\": \"unsupported_curve_upstream\"},\n");
+    printf("      \"rfc6979_a25_p256_verify\": {\"status\": \"unsupported_curve_upstream\"}\n");
+    printf("      },\n      \"corpora\": {\n");
+    print_corpus_json("wycheproof_k1_valid", secp_wp_k1_valid, 1);
+    print_corpus_json("wycheproof_k1_all", secp_wp_k1_all, 0);
     printf("      }\n    }\n");
+#else
+    printf("      }\n    }\n");
+#endif
 
     printf("  },\n");
     printf("  \"matt_corallo\": {\n");
@@ -1148,7 +1402,12 @@ int main(int argc, char **argv) {
     printf("    \"openssl_p256\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"},\n", h_op2_r, h_op2_s, h_op2_der);
     printf("    \"libgcrypt_secp256k1\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"},\n", h_gk1_r, h_gk1_s, h_gk1_der);
     printf("    \"libgcrypt_p256\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"},\n", h_gp2_r, h_gp2_s, h_gp2_der);
+#ifdef HAVE_LIBSECP256K1
+    printf("    \"nettle_p256\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"},\n", h_np2_r, h_np2_s, h_np2_der);
+    printf("    \"libsecp256k1_secp256k1\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"}\n", h_sk1_r, h_sk1_s, h_sk1_der);
+#else
     printf("    \"nettle_p256\": {\"r_hex\": \"%s\", \"s_hex\": \"%s\", \"der_hex\": \"%s\"}\n", h_np2_r, h_np2_s, h_np2_der);
+#endif
     printf("  }\n");
     printf("}\n");
     return 0;

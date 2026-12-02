@@ -1,0 +1,16 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_core" @ccore,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/silverfire_mt" @sfmt,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+options(
+  "native-stub": [ "tribble_io_stub.c" ],
+)

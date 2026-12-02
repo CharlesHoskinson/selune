@@ -881,7 +881,7 @@ test "post_crop_degenerate_and_under_floor_classes_rejected_as_unknown" {
 }
 
 ///|
-test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_inv, and sf_ecdsa_vault_sign_s_rfc6979_ct fail-closed" {
+test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_inv, sf_ecdsa_vault_sign_s_rfc6979_ct, and rfc6979_select_ct fail-closed" {
   let sym_sign_guarded = "0000000000010000 <_M0FP29hoskinson22agentic__crypto__ecdsa30sign__guarded__secp256k1__attempt>:\n" +
     "   10000:\taa0003e1 \tmov\tx1, x0\n" +
     "   10004:\td65f03c0 \tret\n"
@@ -897,16 +897,24 @@ test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_i
   let sym_vault_sign = "0000000000010400 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
     "   10400:\t9b017c00 \tmul\tx0, x0, x1\n" +
     "   10404:\td65f03c0 \tret\n"
+  let sym_rfc6979_select_ct = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\tcb0003e3 \tneg\tx3, x0\n" +
+    "   10504:\tca020024 \teor\tx4, x1, x2\n" +
+    "   10508:\t8a030084 \tand\tx4, x4, x3\n" +
+    "   1050c:\tca040040 \teor\tx0, x2, x4\n" +
+    "   10510:\td65f03c0 \tret\n"
 
   let full_disasm = sym_sign_guarded +
     sym_rfc6979 +
     sym_hmac +
     sym_ct_inv +
-    sym_vault_sign
+    sym_vault_sign +
+    sym_rfc6979_select_ct
   let full_scan = @silverfire_ct.parse_objdump_disassembly(
     full_disasm, "/tmp/shipped_signer.exe", SYNTH_BIN_HEX,
   )
-  assert_eq(full_scan.scanned_symbol_count, 5)
+  assert_eq(full_scan.scanned_symbol_count, 6)
+  assert_eq(full_scan.branchless_kernel_count, 1)
   assert_eq(full_scan.branch_leak_count, 0)
   assert_eq(
     @silverfire_ct.verify_ecdsa_objdump_scan_gate(
@@ -925,13 +933,29 @@ test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_i
 
   // Drop each required symbol family one at a time -> shipped-signer gate MUST fail closed!
   let drop_cases : Array[(String, String)] = [
-    ("sign_guarded", sym_rfc6979 + sym_hmac + sym_ct_inv + sym_vault_sign),
-    ("rfc6979", sym_sign_guarded + sym_hmac + sym_ct_inv + sym_vault_sign),
-    ("hmac", sym_sign_guarded + sym_rfc6979 + sym_ct_inv + sym_vault_sign),
-    ("ct_inv", sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_vault_sign),
+    (
+      "sign_guarded",
+      sym_rfc6979 + sym_hmac + sym_ct_inv + sym_vault_sign + sym_rfc6979_select_ct,
+    ),
+    (
+      "rfc6979",
+      sym_sign_guarded + sym_hmac + sym_ct_inv + sym_vault_sign + sym_rfc6979_select_ct,
+    ),
+    (
+      "hmac",
+      sym_sign_guarded + sym_rfc6979 + sym_ct_inv + sym_vault_sign + sym_rfc6979_select_ct,
+    ),
+    (
+      "ct_inv",
+      sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_vault_sign + sym_rfc6979_select_ct,
+    ),
     (
       "sf_ecdsa_vault_sign_s_rfc6979_ct",
-      sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_ct_inv,
+      sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_ct_inv + sym_rfc6979_select_ct,
+    ),
+    (
+      "rfc6979_select_ct",
+      sym_sign_guarded + sym_rfc6979 + sym_hmac + sym_ct_inv + sym_vault_sign,
     ),
   ]
   for pair in drop_cases {
@@ -964,7 +988,8 @@ test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_i
     sym_ct_inv +
     "0000000000010400 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
     "   10400:\t9ac10800 \tudiv\tx0, x0, x1\n" +
-    "   10404:\td65f03c0 \tret\n"
+    "   10404:\td65f03c0 \tret\n" +
+    sym_rfc6979_select_ct
   let bad_scan = @silverfire_ct.parse_objdump_disassembly(
     bad_vault, "/tmp/bad_vault_signer.exe", SYNTH_BIN_HEX,
   )
@@ -973,6 +998,180 @@ test "C9 objdump_required_symbol_families: enforces signing, rfc6979, hmac, ct_i
   assert_true(
     @silverfire_ct.verify_ecdsa_objdump_scan_gate(
       bad_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "SF-01 objdump strict_branchless_gate: rejects ARM64 cbz and x86_64 je inside mbcrypto_rfc6979_select_candidate_ct" {
+  // 1. Clean branchless selector passes verify_objdump_scan_gate
+  let clean_selector = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\tcb0003e3 \tneg\tx3, x0\n" +
+    "   10504:\tca020024 \teor\tx4, x1, x2\n" +
+    "   10508:\t8a030084 \tand\tx4, x4, x3\n" +
+    "   1050c:\tca040040 \teor\tx0, x2, x4\n" +
+    "   10510:\td65f03c0 \tret\n"
+  let clean_scan = @silverfire_ct.parse_objdump_disassembly(
+    clean_selector, "/tmp/sf01_clean_selector.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(clean_scan.scanned_symbol_count, 1)
+  assert_eq(clean_scan.branchless_kernel_count, 1)
+  assert_eq(clean_scan.branch_leak_count, 0)
+  assert_eq(
+    @silverfire_ct.verify_objdump_scan_gate(
+      clean_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    ),
+    Ok(()),
+  )
+
+  // 2. ARM64 conditional jump `cbz` inside mbcrypto_rfc6979_select_candidate_ct -> FAIL CLOSED
+  let arm64_cbz_disasm = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\tb4000040 \tcbz\tx0, 10508\n" +
+    "   10504:\taa0103e0 \tmov\tx0, x1\n" +
+    "   10508:\td65f03c0 \tret\n"
+  let arm64_scan = @silverfire_ct.parse_objdump_disassembly(
+    arm64_cbz_disasm, "/tmp/sf01_arm64_cbz.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(arm64_scan.scanned_symbol_count, 1)
+  assert_eq(arm64_scan.branchless_kernel_count, 1)
+  assert_true(arm64_scan.branch_leak_count > 0)
+  assert_true(arm64_scan.flagged_instructions.contains("cbz"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      arm64_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 3. x86_64 conditional jump `je` inside mbcrypto_rfc6979_select_candidate_ct -> FAIL CLOSED
+  let x86_je_disasm = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\t48 85 ff             \ttest   %rdi,%rdi\n" +
+    "   10503:\t74 03                \tje     10508\n" +
+    "   10505:\t48 89 f0             \tmov    %rsi,%rax\n" +
+    "   10508:\tc3                   \tret\n"
+  let x86_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_je_disasm, "/tmp/sf01_x86_je.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(x86_scan.scanned_symbol_count, 1)
+  assert_eq(x86_scan.branchless_kernel_count, 1)
+  assert_true(x86_scan.branch_leak_count > 0)
+  assert_true(x86_scan.flagged_instructions.contains("je"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      x86_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 4. ARM64 hinted conditional branch `bc.eq` inside mbcrypto_rfc6979_select_candidate_ct -> FAIL CLOSED
+  let arm64_bceq_disasm = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\tf100001f \tcmp\tx0, #0x0\n" +
+    "   10504:\t54000050 \tbc.eq\t1050c\n" +
+    "   10508:\taa0103e0 \tmov\tx0, x1\n" +
+    "   1050c:\td65f03c0 \tret\n"
+  let arm64_bceq_scan = @silverfire_ct.parse_objdump_disassembly(
+    arm64_bceq_disasm, "/tmp/sf01_arm64_bceq.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(arm64_bceq_scan.scanned_symbol_count, 1)
+  assert_eq(arm64_bceq_scan.branchless_kernel_count, 1)
+  assert_true(arm64_bceq_scan.branch_leak_count > 0)
+  assert_true(arm64_bceq_scan.flagged_instructions.contains("bc.eq"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      arm64_bceq_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 5. x86_64 loop-family conditional transfer `loopne` inside mbcrypto_rfc6979_select_candidate_ct -> FAIL CLOSED
+  let x86_loopne_disasm = "0000000000010500 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   10500:\t48 85 ff             \ttest   %rdi,%rdi\n" +
+    "   10503:\te0 fb                \tloopne 10500\n" +
+    "   10505:\tc3                   \tret\n"
+  let x86_loopne_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_loopne_disasm, "/tmp/sf01_x86_loopne.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(x86_loopne_scan.scanned_symbol_count, 1)
+  assert_eq(x86_loopne_scan.branchless_kernel_count, 1)
+  assert_true(x86_loopne_scan.branch_leak_count > 0)
+  assert_true(x86_loopne_scan.flagged_instructions.contains("loopne"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      x86_loopne_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "SF-01 objdump required_symbol_families: omitting mbcrypto_rfc6979_select_candidate_ct fails closed" {
+  let missing_selector_disasm = "0000000000010000 <_M0FP29hoskinson22agentic__crypto__ecdsa30sign__guarded__secp256k1__attempt>:\n" +
+    "   10000:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10004:\td65f03c0 \tret\n" +
+    "0000000000010100 <mbcrypto_rfc6979_sha256_derive_k>:\n" +
+    "   10100:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10104:\td65f03c0 \tret\n" +
+    "0000000000010200 <mbcrypto_hmac_sha256_core>:\n" +
+    "   10200:\taa0003e1 \tmov\tx1, x0\n" +
+    "   10204:\td65f03c0 \tret\n" +
+    "0000000000010300 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k17ct__inv.isra.0>:\n" +
+    "   10300:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   10304:\td65f03c0 \tret\n" +
+    "0000000000010400 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
+    "   10400:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   10404:\td65f03c0 \tret\n"
+  let scan = @silverfire_ct.parse_objdump_disassembly(
+    missing_selector_disasm, "/tmp/sf01_missing_selector.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(scan.scanned_symbol_count, 5)
+  assert_eq(scan.branch_leak_count, 0)
+  match
+    @silverfire_ct.verify_objdump_scan_gate(
+      scan,
+      "sha256:" + SYNTH_BIN_HEX,
+      required_symbol_families=@silverfire_ct.default_required_ecdsa_symbol_families(),
+    ) {
+    Err(msg) => {
+      assert_true(msg.contains("missing required symbol families"))
+      assert_true(msg.contains("rfc6979_select_ct"))
+    }
+    Ok(_) =>
+      fail(
+        "verify_objdump_scan_gate MUST fail closed when mbcrypto_rfc6979_select_candidate_ct is omitted (ECDSA families)",
+      )
+  }
+  match
+    @silverfire_ct.verify_objdump_scan_gate(
+      scan,
+      "sha256:" + SYNTH_BIN_HEX,
+      required_symbol_families=@silverfire_ct.default_required_shipped_signer_symbol_families(),
+    ) {
+    Err(msg) => {
+      assert_true(msg.contains("missing required symbol families"))
+      assert_true(msg.contains("rfc6979_select_ct"))
+    }
+    Ok(_) =>
+      fail(
+        "verify_objdump_scan_gate MUST fail closed when mbcrypto_rfc6979_select_candidate_ct is omitted (shipped-signer families)",
+      )
+  }
+  assert_true(
+    @silverfire_ct.verify_ecdsa_objdump_scan_gate(
+      scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+  assert_true(
+    @silverfire_ct.verify_shipped_signer_objdump_scan_gate(
+      scan,
       "sha256:" + SYNTH_BIN_HEX,
     )
     is Err(_),

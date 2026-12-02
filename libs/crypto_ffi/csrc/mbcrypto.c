@@ -2403,6 +2403,89 @@ void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len) {
 #endif
 }
 
+_Static_assert(
+    (MBCRYPTO_RFC6979_MAX_RETRIES + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS) <=
+        MBCRYPTO_RFC6979_MAX_DRBG_STEPS,
+    "RFC 6979 fixed CT window must fit within MBCRYPTO_RFC6979_MAX_DRBG_STEPS");
+
+static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]);
+
+static inline uint64_t mbcrypto_ct_value_barrier_u64(uint64_t v) {
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : "+r"(v));
+    return v;
+#else
+    volatile uint64_t tmp = v;
+    return tmp;
+#endif
+}
+
+static inline uint64_t ct_sbb_u64_borrow_only(
+    uint64_t a, uint64_t b, uint64_t borrow_in)
+{
+    uint64_t d1 = a - b;
+    uint64_t b1 = ((~a & b) | ((~(a ^ b)) & d1)) >> 63;
+    uint64_t d2 = d1 - borrow_in;
+    uint64_t b2 = ((~d1 & borrow_in) | ((~(d1 ^ borrow_in)) & d2)) >> 63;
+    return b1 | b2;
+}
+
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline, noipa))
+#elif defined(__clang__)
+__attribute__((noinline))
+#endif
+void mbcrypto_rfc6979_select_candidate_ct(
+    uint8_t k_out[32],
+    const uint8_t cand_v[32],
+    const uint64_t order[4],
+    uint32_t retry_idx,
+    uint32_t *accepted,
+    uint64_t *found_mask)
+{
+    /* Load 32-byte big-endian candidate V into 4 little-endian U256 limbs in
+     * scalar registers (no local stack arrays -> zero stack-canary branches and
+     * zero stack spills of secret candidate limbs). */
+    uint64_t c0 = load_be64(cand_v + 24U);
+    uint64_t c1 = load_be64(cand_v + 16U);
+    uint64_t c2 = load_be64(cand_v +  8U);
+    uint64_t c3 = load_be64(cand_v +  0U);
+
+    uint64_t nz_acc = c0 | c1 | c2 | c3;
+    uint64_t is_nz = (nz_acc | (0ULL - nz_acc)) >> 63;
+
+    uint64_t borrow = 0ULL;
+    borrow = ct_sbb_u64_borrow_only(c0, order[0], borrow);
+    borrow = ct_sbb_u64_borrow_only(c1, order[1], borrow);
+    borrow = ct_sbb_u64_borrow_only(c2, order[2], borrow);
+    borrow = ct_sbb_u64_borrow_only(c3, order[3], borrow);
+
+    uint64_t valid = mbcrypto_ct_value_barrier_u64(is_nz & borrow);
+
+    uint64_t acc_xor = (uint64_t)(*accepted) ^ (uint64_t)retry_idx;
+    uint64_t eq_retry = mbcrypto_ct_value_barrier_u64(
+        1ULL ^ (((acc_xor | (0ULL - acc_xor)) >> 63) & 1ULL));
+    uint64_t not_found = mbcrypto_ct_value_barrier_u64(
+        1ULL ^ (*found_mask & 1ULL));
+    uint64_t take = mbcrypto_ct_value_barrier_u64(valid & eq_retry & not_found);
+    uint64_t take_mask = mbcrypto_ct_value_barrier_u64(0ULL - take);
+    uint64_t keep_mask = mbcrypto_ct_value_barrier_u64(~take_mask);
+
+    /* Straight-line 4 x 8-byte masked selection into k_out (zero loops, zero branches). */
+    uint64_t k3 = load_be64(k_out +  0U);
+    uint64_t k2 = load_be64(k_out +  8U);
+    uint64_t k1 = load_be64(k_out + 16U);
+    uint64_t k0 = load_be64(k_out + 24U);
+
+    store_be64(k_out +  0U, (k3 & keep_mask) | (c3 & take_mask));
+    store_be64(k_out +  8U, (k2 & keep_mask) | (c2 & take_mask));
+    store_be64(k_out + 16U, (k1 & keep_mask) | (c1 & take_mask));
+    store_be64(k_out + 24U, (k0 & keep_mask) | (c0 & take_mask));
+
+    *found_mask |= take;
+    *accepted += (uint32_t)valid;
+}
+
 static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
     uint32_t domain,
     mbcrypto_handle_t secret_handle,
@@ -2438,7 +2521,6 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
 
     uint64_t order[4]   = { 0ULL, 0ULL, 0ULL, 0ULL };
     uint64_t x_limbs[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
-    uint64_t cand[4]    = { 0ULL, 0ULL, 0ULL, 0ULL };
     uint64_t diff[4]    = { 0ULL, 0ULL, 0ULL, 0ULL };
     uint8_t  x[32];
     uint8_t  h1[32];
@@ -2454,12 +2536,14 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
     memset(V, 0, sizeof(V));
     memset(k_out, 0, sizeof(k_out));
 
-    load_u256_be_to_le4(order_be32, order);
-    /* Require a 256-bit curve order (> 2^255) so bits2octets needs at most 1 sub. */
-    if ((order[3] >> 63) == 0ULL) {
+    /* Restrict order_be32 strictly to the supported 256-bit curve orders
+     * (secp256k1 and P-256) to close arbitrary chosen-order oracles (SF-01).
+     * Both orders satisfy order > 2^255 so bits2octets needs at most 1 sub. */
+    if (!mbcrypto_is_supported_curve_order_be32(order_be32)) {
         ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_ORDER);
         goto cleanup;
     }
+    load_u256_be_to_le4(order_be32, order);
 
     /* Read 32-byte private key directly from guarded secret/vault arena slot. */
     pthread_mutex_lock(&g_secret_mu);
@@ -2521,25 +2605,30 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
         mbcrypto_hmac_sha256_k32(K, V, 32U, &marker1, 1U, x, 32U, h1, 32U, K);
         mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
 
-        /* Step h: generate candidates until retry_idx-th valid 1 <= T < order */
+        /* Step h: pure public fixed-iteration constant-time DRBG schedule (SF-01).
+         * Always execute fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS
+         * (retry_idx + 5U) public HMAC-DRBG rounds with strictly branchless candidate selection
+         * (mbcrypto_rfc6979_select_candidate_ct) and ZERO secret-dependent tail loop or early
+         * break. Exhaustion probability is <= 2^-160 at retry_idx=0 (<= 2^-145.6 at max
+         * retry_idx=16) on P-256 and <= 2^-638 on secp256k1; fail closed with
+         * MBCRYPTO_ERR_OUT_OF_BOUNDS / MBCRYPTO_DETAIL_RETRY_LIMIT if exhausted. */
         uint32_t accepted = 0U;
-        int found = 0;
-        for (uint32_t step = 0U; step < MBCRYPTO_RFC6979_MAX_DRBG_STEPS; ++step) {
+        uint64_t found_mask = 0ULL;
+        const uint32_t fixed_steps =
+            retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
+
+        for (uint32_t step = 0U; step < fixed_steps; ++step) {
             mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
-            load_u256_be_to_le4(V, cand);
-            uint64_t valid = ct_u256_is_nonzero(cand) & ct_sub_u256(diff, cand, order);
-            if (valid == 1ULL) {
-                if (accepted == retry_idx) {
-                    memcpy(k_out, V, 32U);
-                    found = 1;
-                    break;
-                }
-                accepted += 1U;
-            }
+            mbcrypto_rfc6979_select_candidate_ct(
+                k_out, V, order, retry_idx, &accepted, &found_mask);
             /* Step h.3: K = HMAC(K, V || 0x00); V = HMAC(K, V) */
             mbcrypto_hmac_sha256_k32(K, V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U, K);
             mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
         }
+
+        int found = (mbcrypto_ct_value_barrier_u64(found_mask) != 0ULL) ? 1 : 0;
+        mbcrypto_secure_zero(&accepted, sizeof(accepted));
+        mbcrypto_secure_zero(&found_mask, sizeof(found_mask));
 
         if (!found) {
             ret = make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
@@ -2603,7 +2692,6 @@ cleanup:
     mbcrypto_secure_zero(V, sizeof(V));
     mbcrypto_secure_zero(k_out, sizeof(k_out));
     mbcrypto_wipe_u64_array(x_limbs, 4U);
-    mbcrypto_wipe_u64_array(cand, 4U);
     mbcrypto_wipe_u64_array(diff, 4U);
     mbcrypto_wipe_u64_array(order, 4U);
     (void)mbcrypto_volatile_is_all_zero(x, sizeof(x));
@@ -2707,6 +2795,15 @@ typedef struct {
 
 _Static_assert(sizeof(sf_sign_workspace_t) == MBCRYPTO_SECRET_ARENA_MAX_LEN,
                "sf_sign_workspace_t must fit exactly in one 256-byte mlocked vault scratch slot");
+
+static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]) {
+    if (order_be32 == NULL) {
+        return 0;
+    }
+    int eq_secp = mbcrypto_ct_equal32(order_be32, CURVE_ORDER_SECP256K1.order_be32);
+    int eq_p256 = mbcrypto_ct_equal32(order_be32, CURVE_ORDER_P256.order_be32);
+    return (eq_secp | eq_p256) != 0 ? 1 : 0;
+}
 
 static const mbcrypto_curve_order_t *mbcrypto_curve_order_for_id(uint32_t curve_id) {
     if (curve_id == MBCRYPTO_CURVE_SECP256K1) {

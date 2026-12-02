@@ -6,7 +6,7 @@
 /// Compiles ONLY on `["wasm", "native"]`. Zero deterministic fallback exported.
 
 ///|
-const HEDGED_RFC6979_MAX_DRBG_STEPS : Int = 128
+const HEDGED_RFC6979_FIXED_EXTRA_ROUNDS : Int = 4
 
 ///|
 let k_ws_sha256_k : FixedArray[UInt] = [
@@ -198,10 +198,15 @@ fn ws_hmac_sha256_k32(
 }
 
 ///|
-/// Core RFC 6979 §3.2 / §3.6 HMAC-SHA-256 DRBG over 256-bit prime order `n`.
+/// Core RFC 6979 §3.2 / §3.6 HMAC-SHA-256 DRBG over supported 256-bit prime
+/// subgroup orders (`@field.secp256k1_n()` or `@field.p256_n()`).
 /// When `extra_a` is `Some(a32)` (`a32.length() == 32`), appends `a32` in BOTH
 /// initial HMAC updates (`V || 0x00 || x || h1 || a` and `V || 0x01 || x || h1 || a`)
 /// per `HedgedRfc6979Sha256V1` (`WASM-SIGN-013`).
+/// Uses a pure public fixed schedule (`retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS`,
+/// i.e. `retry_idx + 5`) with zero secret-dependent tail loop or early break (`SF-01`),
+/// failing closed with `ERR_ZERO_COMPONENT` if exhausted (`<= 2^-160` P-256 at `retry_idx=0`,
+/// `<= 2^-145.6` at max `retry_idx=16`; `<= 2^-638` secp256k1).
 /// Package-private: production callers MUST call `derive_hedged_rfc6979_sha256_v1`
 /// which enforces mandatory non-zero 32-byte `a`.
 fn rfc6979_sha256_core_internal(
@@ -212,6 +217,12 @@ fn rfc6979_sha256_core_internal(
   retry_idx : Int,
 ) -> Result[@core.U256, Int] {
   if digest32.length() != 32 || retry_idx < 0 || retry_idx > 16 {
+    return Err(ERR_INVALID_REQUEST)
+  }
+  let is_supported_order = @core.ct_eq_u256(order, @field.secp256k1_n()).bit_or(
+    @core.ct_eq_u256(order, @field.p256_n()),
+  )
+  if !is_supported_order.to_bool() {
     return Err(ERR_INVALID_REQUEST)
   }
   let seed_len = match extra_a {
@@ -250,22 +261,28 @@ fn rfc6979_sha256_core_internal(
 
   wipe_bytes(seed)
 
-  // Step h: draw candidates until retry_idx-th valid `1 <= cand < order`.
+  // Step h: pure public fixed schedule (`fixed_steps = retry_idx + 5`) with zero
+  // secret-dependent loop entry or early break (`SF-01`; exhaustion probability
+  // `<= 2^-160` P-256 at `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`,
+  // `<= 2^-638` secp256k1; fails closed with `ERR_ZERO_COMPONENT`).
+  let fixed_steps = retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS
+  let target_retry = retry_idx.to_uint64()
   let v_zero = FixedArray::make(33, b'\x00')
   let mut accepted = 0
-  let mut found : @core.U256? = None
-  for _step = 0; _step < HEDGED_RFC6979_MAX_DRBG_STEPS; _step = _step + 1 {
+  let mut selected = @core.U256::zero()
+  let mut found_choice = @core.Choice::false_()
+  for _step = 0; _step < fixed_steps; _step = _step + 1 {
     ws_hmac_sha256_k32(k, v, 32, v)
     let cand = u256_from_be_fixed(v, 0)
     let is_nonzero = @core.ct_is_zero_u256(cand).not()
     let is_lt_order = @core.ct_lt_u256(cand, order)
-    if is_nonzero.bit_and(is_lt_order).to_bool() {
-      if accepted == retry_idx {
-        found = Some(cand)
-        break
-      }
-      accepted = accepted + 1
-    }
+    let valid = is_nonzero.bit_and(is_lt_order)
+    let eq_retry = @core.ct_eq_u64(accepted.to_uint64(), target_retry)
+    let take = valid.bit_and(eq_retry).bit_and(found_choice.not())
+    selected = @core.ct_select_u256(take, cand, selected)
+    found_choice = found_choice.bit_or(take)
+    accepted = accepted + (valid.to_u32().reinterpret_as_int() & 1)
+    // Step h.3: K = HMAC_K(V || 0x00), V = HMAC_K(V) — always executed in fixed schedule.
     copy_fixed_slice(v_zero, 0, v, 0, 32)
     v_zero[32] = b'\x00'
     ws_hmac_sha256_k32(k, v_zero, 33, k)
@@ -276,9 +293,10 @@ fn rfc6979_sha256_core_internal(
   wipe_bytes(v)
   wipe_bytes(v_zero)
 
-  match found {
-    Some(res) => Ok(res)
-    None => Err(ERR_ZERO_COMPONENT)
+  if found_choice.to_bool() {
+    Ok(selected)
+  } else {
+    Err(ERR_ZERO_COMPONENT)
   }
 }
 

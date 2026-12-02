@@ -1,0 +1,6 @@
+id	tier	engine	harness	seed_dir	max_len	smoke_runs
+c_mbcrypto_stateful	1	libfuzzer	tools/tribble/c/fuzz_mbcrypto_stateful.c	tools/tribble/seeds/c_mbcrypto_stateful	4096	4000
+c_mbcrypto_rfc6979	1	libfuzzer	tools/tribble/c/fuzz_mbcrypto_rfc6979.c	tools/tribble/seeds/c_mbcrypto_rfc6979	512	2000
+c_sfmt_wire	1	libfuzzer	tools/tribble/c/fuzz_sfmt_wire_c.c	tools/tribble/seeds/c_sfmt_wire	4096	4000
+mbt_crypto_codec	1	moonbit	tools/tribble/mbt/main.mbt	tools/tribble/seeds/mbt_crypto_codec	4096	2000
+wasm_signer_abi	1	node-wasm	tools/tribble/wasm/fuzz_wasm_abi.mjs	tools/tribble/seeds/wasm_signer_abi	4096	30

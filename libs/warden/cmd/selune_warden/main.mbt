@@ -887,6 +887,32 @@ fn run_live_tick(
     findings.push(f)
   }
 
+  // 5b. SF-01 (`WD-CAG-006`): RFC 6979 CT branchless selection & curve-order allowlist guard
+  let rfc6979_ct_targets : Array[String] = [
+    "libs/crypto_ffi/csrc/mbcrypto.c",
+    "libs/crypto_field/secret_rfc6979.mbt",
+    "libs/crypto_wasm_signer/hedged_nonce.mbt",
+  ]
+  for ct_rel in rfc6979_ct_targets {
+    let ct_full = join_path(root, ct_rel)
+    if file_exists(ct_full) {
+      match
+        read_file_text_checked(
+          ct_full,
+          ct_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(ct_src) =>
+          for f in @warden.check_rfc6979_ct_hygiene(ct_rel, ct_src) {
+            findings.push(f)
+          }
+      }
+    }
+  }
+
   // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check
   for f in @warden.check_receipt_integrity(receipt_entries) {
     findings.push(f)

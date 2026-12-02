@@ -26,7 +26,13 @@ fn wb_clean_disasm() -> String {
   "   1e554:\td65f03c0 \tret\n" +
   "000000000001e600 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
   "   1e600:\t9b017c00 \tmul\tx0, x0, x1\n" +
-  "   1e604:\td65f03c0 \tret\n"
+  "   1e604:\td65f03c0 \tret\n" +
+  "000000000001e650 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+  "   1e650:\tcb0003e3 \tneg\tx3, x0\n" +
+  "   1e654:\tca020024 \teor\tx4, x1, x2\n" +
+  "   1e658:\t8a030084 \tand\tx4, x4, x3\n" +
+  "   1e65c:\tca040040 \teor\tx0, x2, x4\n" +
+  "   1e660:\td65f03c0 \tret\n"
 }
 
 ///|
@@ -660,4 +666,84 @@ test "C9 / CAG-16 nonce distribution: >= 1,000 RFC 6979 signatures on secp256k1 
   assert_true(rep.p256.passed)
 
   assert_true(rep.passed)
+}
+
+///|
+test "SF-01: natural P-256 first-candidate rejection dudect passes |t| < 4.5 and objdump gate enforces branchless mbcrypto_rfc6979_select_candidate_ct" {
+  // 1. Live SF-01 natural P-256 first-candidate rejection dudect regression
+  let hw = probe_hardware()
+  let mut sf01 = run_sf01_p256_natural_reject_dudect(
+    500,
+    12000,
+    timer_step_ticks=hw.timer_tick_step_ticks,
+  )
+  let mut attempt = 1
+  while sf01.outcome != @sfct.CtTimingOutcome::Pass && attempt < 3 {
+    sf01 = run_sf01_p256_natural_reject_dudect(
+      500,
+      12000,
+      timer_step_ticks=hw.timer_tick_step_ticks,
+    )
+    attempt = attempt + 1
+  }
+  assert_eq(
+    sf01.name,
+    "crypto_ffi.mbcrypto_rfc6979_sha256_derive_k[p256_sf01_natural_reject]",
+  )
+  assert_eq(sf01.role, "shipped_ct")
+  assert_eq(sf01.outcome, @sfct.CtTimingOutcome::Pass)
+  assert_true(sf01.stats.abs_t_milli_ceil < 4500L)
+  assert_true(sf01.stats.cropped_samples >= 10000L)
+
+  // 2. Negative objdump control: conditional branch `cbz` inside mbcrypto_rfc6979_select_candidate_ct fails closed
+  let base_without_selector = "000000000001e350 <_M0FP29hoskinson21agentic__crypto__core16ct__select__u256.isra.0>:\n" +
+    "   1e350:\tcb0003e3 \tneg\tx3, x0\n" +
+    "   1e354:\td65f03c0 \tret\n" +
+    "000000000001e400 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k19ct__sign__s>:\n" +
+    "   1e400:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   1e404:\td65f03c0 \tret\n" +
+    "000000000001e450 <_M0MP29hoskinson22agentic__crypto__field21SecretScalarSecp256k17ct__inv.isra.0>:\n" +
+    "   1e450:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   1e454:\td65f03c0 \tret\n" +
+    "000000000001e500 <mbcrypto_rfc6979_sha256_derive_k>:\n" +
+    "   1e500:\taa0003e1 \tmov\tx1, x0\n" +
+    "   1e504:\td65f03c0 \tret\n" +
+    "000000000001e550 <mbcrypto_hmac_sha256_core>:\n" +
+    "   1e550:\taa0003e1 \tmov\tx1, x0\n" +
+    "   1e554:\td65f03c0 \tret\n" +
+    "000000000001e600 <sf_ecdsa_vault_sign_s_rfc6979_ct>:\n" +
+    "   1e600:\t9b017c00 \tmul\tx0, x0, x1\n" +
+    "   1e604:\td65f03c0 \tret\n"
+  let missing_scan = @sfct.parse_objdump_disassembly(
+    base_without_selector, "/tmp/sf01_missing.exe", WB_SYNTH_BIN_HEX,
+  )
+  match
+    @sfct.verify_ecdsa_objdump_scan_gate(
+      missing_scan,
+      "sha256:" + WB_SYNTH_BIN_HEX,
+    ) {
+    Err(msg) => assert_true(msg.contains("rfc6979_select_ct"))
+    Ok(_) =>
+      fail(
+        "verify_ecdsa_objdump_scan_gate MUST fail closed when mbcrypto_rfc6979_select_candidate_ct is absent",
+      )
+  }
+
+  let leaky_selector_disasm = base_without_selector +
+    "000000000001e650 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   1e650:\tb4000040 \tcbz\tx0, 1e658\n" +
+    "   1e654:\taa0103e0 \tmov\tx0, x1\n" +
+    "   1e658:\td65f03c0 \tret\n"
+  let leaky_scan = @sfct.parse_objdump_disassembly(
+    leaky_selector_disasm, "/tmp/sf01_leaky.exe", WB_SYNTH_BIN_HEX,
+  )
+  assert_true(leaky_scan.branch_leak_count > 0)
+  assert_true(leaky_scan.flagged_instructions.contains("cbz"))
+  assert_true(
+    @sfct.verify_ecdsa_objdump_scan_gate(
+      leaky_scan,
+      "sha256:" + WB_SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
 }

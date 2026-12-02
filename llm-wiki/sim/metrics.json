@@ -150,5 +150,11 @@
     "reason": "Measured by deterministic receipt publisher check-only mode and libs/warden cross-repo digest check verifying MARS evidence pins, libs/silverfire_cat registry and presets, and site/silverfire-cat exports against live receipts",
     "unit": "count",
     "description": "Count of stale downstream MARS evidence pins, silverfire_cat registry or preset hashes, and generated site export digests diverging from live produced verification receipts"
+  },
+  "rfc6979_secret_branch_or_order_oracle_count": {
+    "collector": null,
+    "reason": "Measured by libs/crypto_ffi/csrc/check_ct_asm.sh (gcc/clang -O2 -S and clang -emit-llvm br i1 checks on mbcrypto_rfc6979_select_candidate_ct), libs/warden WD-CAG-006 static hygiene guard across C11/MoonBit/WASM RFC 6979 paths, and live idle/saturated dudect receipts including p256_sf01_natural_reject",
+    "unit": "count",
+    "description": "Count of secret-dependent RFC 6979 candidate-loop early-break branches or unallowlisted caller-supplied group-order oracles across native C11, MoonBit native, and WASM signer implementations"
   }
 }

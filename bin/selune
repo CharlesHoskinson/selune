@@ -293,7 +293,9 @@ Testing, Hygiene & Formal Verification:
                                 Pure-MoonBit Halmos prose & diagram-label linter (skills/halmos/lint_mbt)
   prove [--machine-int] [--jobs N] [--timeout SEC] [pkg|all]
                                 Run `moon prove` on crypto/cardano/queue/ledgerflow/selunecraft/all or a pkg
-  formal <probe|dogfood|verify> Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) bridge CLI (libs/formal_bridge)
+  formal <probe|dogfood|verify|cbmc>
+                                Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) + CBMC formal bridge CLI
+  tribble [args...]             Run multi-layer Tribble fuzzing stack (C11, MoonBit, WASM; alias: fuzz)
   check-ct-digest [RECEIPT]     Recompute & verify canonical SHA-256 over all 34 CT-scope sources (+ mbcrypto.c)
   tag-check [--workflow W] [SHA]
                                 Verify CI concluded success with zero skipped critical jobs before tagging
@@ -337,6 +339,8 @@ Examples:
   ./bin/selune mars self-test
   ./bin/selune prove --machine-int --jobs 4 --timeout 15 selunecraft
   ./bin/selune formal probe --json
+  ./bin/selune formal cbmc
+  ./bin/selune tribble smoke
   ./bin/selune wiki lint
   ./bin/selune warden tick --json
   ./bin/selune e2e
@@ -1626,14 +1630,24 @@ cmd_warden() {
 }
 
 cmd_formal() {
+  if [ $# -gt 0 ] && [ "$1" = "cbmc" ]; then
+    shift
+    [ -x "$REPO_ROOT/tools/cbmc/run_cbmc.sh" ] || die "tools/cbmc/run_cbmc.sh not found"
+    exec "$REPO_ROOT/tools/cbmc/run_cbmc.sh" "$@"
+  fi
   local mod_dir="$REPO_ROOT/libs/formal_bridge"
   local bin="$mod_dir/_build/native/release/build/cmd/selune_formal/selune_formal.exe"
-  ensure_mbt_native_bin "$mod_dir" "$bin" "" "${SELUNE_REBUILD_FORMAL:-0}"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/selune_formal" "${SELUNE_REBUILD_FORMAL:-0}"
   bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
     exec "$bin" --help
   fi
   exec "$bin" "$@"
+}
+
+cmd_tribble() {
+  [ -x "$REPO_ROOT/tools/tribble/run_tribble.sh" ] || die "tools/tribble/run_tribble.sh not found"
+  exec "$REPO_ROOT/tools/tribble/run_tribble.sh" "$@"
 }
 
 # B6.2: Recompute canonical SHA-256 across all CT-scope source files listed in
@@ -1751,6 +1765,19 @@ EOF
   fi
 
   info "CT_DIGEST PASS: ${computed_digest} (${file_count} CT-scope files including libs/crypto_ffi/csrc/mbcrypto.c)"
+
+  local ct_asm_script="$REPO_ROOT/libs/crypto_ffi/csrc/check_ct_asm.sh"
+  if [ ! -x "$ct_asm_script" ]; then
+    echo "[selune] CT_ASM FAIL: missing executable ${ct_asm_script}" >&2
+    return 1
+  fi
+  local ct_asm_out=""
+  if ! ct_asm_out="$("$ct_asm_script" --source "${root_dir}/libs/crypto_ffi/csrc/mbcrypto.c" 2>&1)"; then
+    echo "[selune] CT_ASM FAIL: multi-compiler CT assembly / LLVM-IR gate failed for ${root_dir}/libs/crypto_ffi/csrc/mbcrypto.c" >&2
+    printf '%s\n' "$ct_asm_out" >&2
+    return 1
+  fi
+  info "CT_ASM PASS: mbcrypto_rfc6979_select_candidate_ct branch/div-free (${ct_asm_out##*$'\n'})"
   return 0
 }
 
@@ -1904,6 +1931,7 @@ case "$SUBCMD" in
   wiki)                cmd_wiki "$@" ;;
   warden|watch)        cmd_warden "$@" ;;
   formal)              cmd_formal "$@" ;;
+  tribble|fuzz)        cmd_tribble "$@" ;;
   prove)               cmd_prove "$@" ;;
   check-ct-digest)     cmd_check_ct_digest "$@" ;;
   tag-check)           cmd_tag_check "$@" ;;

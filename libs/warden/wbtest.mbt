@@ -1160,3 +1160,287 @@ test "parse_mars_file skips keywords inside quoted mutant labels before matching
     "1476869204b755f98d8add9f2d2c07b114d19f4f42061b98ba12e4c7f805f956",
   )
 }
+
+///|
+test "SF-01 WD-CAG-006 enforces branchless fixed-window RFC 6979 and curve-order allowlists across C11, MoonBit, and WASM" {
+  // 1. Clean helper-based C11 mbcrypto.c => 0 findings
+  let clean_c_helper =
+    #|static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]);
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    if (!mbcrypto_is_supported_curve_order_be32(order_be32)) {
+    #|        return err;
+    #|    }
+    #|    uint32_t fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
+    #|    for (uint32_t step = 0U; step < fixed_steps; ++step) {
+    #|        mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    }
+    #|    return ok;
+    #|}
+    #|static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]) {
+    #|    return mbcrypto_ct_equal32(order_be32, CURVE_ORDER_SECP256K1.order_be32) |
+    #|           mbcrypto_ct_equal32(order_be32, CURVE_ORDER_P256.order_be32);
+    #|}
+    #|
+  assert_eq(
+    check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", clean_c_helper).length(),
+    0,
+  )
+
+  // Clean inline-allowlist C11 mbcrypto.c => 0 findings
+  let clean_c_inline =
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    if (!(ct_eq32(order_be32, CURVE_ORDER_SECP256K1.order_be32) |
+    #|          ct_eq32(order_be32, CURVE_ORDER_P256.order_be32))) {
+    #|        return err;
+    #|    }
+    #|    mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    return ok;
+    #|}
+    #|
+  assert_eq(
+    check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", clean_c_inline).length(),
+    0,
+  )
+
+  // Clean MoonBit secret_rfc6979.mbt => 0 findings
+  let clean_mbt =
+    #|const SECRET_RFC6979_FIXED_EXTRA_ROUNDS : Int = 3
+    #|fn secret_derive_rfc6979_u256(
+    #|  secret : @core.U256,
+    #|  digest : @crypto_types.Digest32,
+    #|  order : @core.U256,
+    #|  retry_idx : Int,
+    #|) -> Result[@core.U256, @crypto_types.ProtocolErrorCode] {
+    #|  let is_supported = @core.ct_eq_u256(order, k_secp256k1_n).bit_or(@core.ct_eq_u256(order, k_p256_n))
+    #|  if !is_supported.to_bool() { return Err(InvalidEncoding) }
+    #|  let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  for _step = 0; _step < fixed_steps; _step = _step + 1 {
+    #|    let valid = is_nonzero.bit_and(is_lt_order)
+    #|    selected = @core.ct_select_u256(take, cand, selected)
+    #|  }
+    #|  Ok(selected)
+    #|}
+    #|
+  assert_eq(
+    check_rfc6979_ct_hygiene("libs/crypto_field/secret_rfc6979.mbt", clean_mbt).length(),
+    0,
+  )
+
+  // Clean WASM hedged_nonce.mbt => 0 findings
+  let clean_wasm =
+    #|const HEDGED_RFC6979_FIXED_EXTRA_ROUNDS : Int = 3
+    #|fn rfc6979_sha256_core_internal(
+    #|  secret_d : @core.U256,
+    #|  digest32 : FixedArray[Byte],
+    #|  order : @core.U256,
+    #|  extra_a : FixedArray[Byte]?,
+    #|  retry_idx : Int,
+    #|) -> Result[@core.U256, Int] {
+    #|  let ok_order = @core.ct_eq_u256(order, @field.secp256k1_n()).bit_or(@core.ct_eq_u256(order, @field.p256_n()))
+    #|  if !ok_order.to_bool() { return Err(ERR_INVALID_REQUEST) }
+    #|  let fixed_steps = retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  for _step = 0; _step < fixed_steps; _step = _step + 1 {
+    #|    let valid = is_nonzero.bit_and(is_lt_order)
+    #|    selected = @core.ct_select_u256(take, cand, selected)
+    #|  }
+    #|  Ok(selected)
+    #|}
+    #|
+  assert_eq(
+    check_rfc6979_ct_hygiene("libs/crypto_wasm_signer/hedged_nonce.mbt", clean_wasm).length(),
+    0,
+  )
+
+  // Unrelated path ignored
+  assert_eq(
+    check_rfc6979_ct_hygiene("libs/other/foo.mbt", "if is_nonzero.bit_and(is_lt_order).to_bool() {}").length(),
+    0,
+  )
+
+  // 2. Re-introducing `if (valid == 1ULL)` in mbcrypto.c => HIGH WD-CAG-006
+  let bad_c_branch =
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    if (!(ct_eq32(order_be32, CURVE_ORDER_SECP256K1.order_be32) |
+    #|          ct_eq32(order_be32, CURVE_ORDER_P256.order_be32))) {
+    #|        return err;
+    #|    }
+    #|    mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    if (valid == 1ULL) { break; }
+    #|    return ok;
+    #|}
+    #|
+  let fc1 = check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", bad_c_branch)
+  assert_eq(fc1.length(), 1)
+  assert_eq(fc1[0].id, "WD-CAG-006")
+  assert_eq(fc1[0].severity, Severity::High)
+  assert_true(fc1[0].evidence.contains("if (valid"))
+
+  // 3. Removing curve-order allowlist validation in mbcrypto.c (even if constants exist elsewhere) => HIGH WD-CAG-006
+  let bad_c_no_allowlist =
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    load_u256_be_to_le4(order_be32, order);
+    #|    if ((order[3] >> 63) == 0ULL) { return err; }
+    #|    mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    return ok;
+    #|}
+    #|static const int CURVE_ORDER_SECP256K1 = 1;
+    #|static const int CURVE_ORDER_P256 = 2;
+    #|
+  let fc2 = check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", bad_c_no_allowlist)
+  assert_eq(fc2.length(), 1)
+  assert_eq(fc2[0].id, "WD-CAG-006")
+  assert_eq(fc2[0].severity, Severity::High)
+  assert_true(fc2[0].evidence.contains("allowlist"))
+
+  // 4. Omitting mbcrypto_rfc6979_select_candidate_ct in mbcrypto.c => HIGH WD-CAG-006
+  let bad_c_no_sel =
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    if (!(ct_eq32(order_be32, CURVE_ORDER_SECP256K1.order_be32) |
+    #|          ct_eq32(order_be32, CURVE_ORDER_P256.order_be32))) {
+    #|        return err;
+    #|    }
+    #|    return ok;
+    #|}
+    #|
+  let fc3 = check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", bad_c_no_sel)
+  assert_eq(fc3.length(), 1)
+  assert_eq(fc3[0].id, "WD-CAG-006")
+  assert_eq(fc3[0].severity, Severity::High)
+  assert_true(fc3[0].evidence.contains("mbcrypto_rfc6979_select_candidate_ct"))
+
+  // 5. Re-introducing early break in secret_rfc6979.mbt => HIGH WD-CAG-006
+  let bad_mbt_branch =
+    #|fn secret_derive_rfc6979_u256(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let ok_ord = @core.ct_eq_u256(order, k_secp256k1_n).bit_or(@core.ct_eq_u256(order, k_p256_n))
+    #|  let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  if is_nonzero.bit_and(is_lt_order).to_bool() {
+    #|    break
+    #|  }
+    #|  Ok(order)
+    #|}
+    #|
+  let fm1 = check_rfc6979_ct_hygiene("libs/crypto_field/secret_rfc6979.mbt", bad_mbt_branch)
+  assert_eq(fm1.length(), 1)
+  assert_eq(fm1[0].id, "WD-CAG-006")
+  assert_eq(fm1[0].severity, Severity::High)
+  assert_true(fm1[0].evidence.contains("is_nonzero.bit_and(is_lt_order).to_bool()"))
+
+  // 6. Removing order allowlist or FIXED_EXTRA_ROUNDS in secret_rfc6979.mbt => HIGH WD-CAG-006
+  let bad_mbt_missing =
+    #|fn secret_derive_rfc6979_u256(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let _ = retry_idx
+    #|  Ok(order)
+    #|}
+    #|
+  let fm2 = check_rfc6979_ct_hygiene("libs/crypto_field/secret_rfc6979.mbt", bad_mbt_missing)
+  assert_eq(fm2.length(), 1)
+  assert_eq(fm2[0].id, "WD-CAG-006")
+  assert_true(fm2[0].evidence.contains("FIXED_EXTRA_ROUNDS"))
+  assert_true(fm2[0].evidence.contains("k_secp256k1_n"))
+
+  // 7. Re-introducing early break in hedged_nonce.mbt => HIGH WD-CAG-006
+  let bad_wasm_branch =
+    #|fn rfc6979_sha256_core_internal(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let ok_ord = @core.ct_eq_u256(order, @field.secp256k1_n()).bit_or(@core.ct_eq_u256(order, @field.p256_n()))
+    #|  let fixed_steps = retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  if is_nonzero.bit_and(is_lt_order).to_bool() {
+    #|    break
+    #|  }
+    #|  Ok(order)
+    #|}
+    #|
+  let fw1 = check_rfc6979_ct_hygiene("libs/crypto_wasm_signer/hedged_nonce.mbt", bad_wasm_branch)
+  assert_eq(fw1.length(), 1)
+  assert_eq(fw1[0].id, "WD-CAG-006")
+  assert_eq(fw1[0].severity, Severity::High)
+
+  // 8. Removing curve-order allowlist in hedged_nonce.mbt => HIGH WD-CAG-006
+  let bad_wasm_no_order =
+    #|fn rfc6979_sha256_core_internal(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let fixed_steps = retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  Ok(order)
+    #|}
+    #|
+  let fw2 = check_rfc6979_ct_hygiene("libs/crypto_wasm_signer/hedged_nonce.mbt", bad_wasm_no_order)
+  assert_eq(fw2.length(), 1)
+  assert_eq(fw2[0].id, "WD-CAG-006")
+  assert_true(fw2[0].evidence.contains("secp256k1_n"))
+
+  // 8b. Re-introducing post-window secret-dependent tail loop across C11, MoonBit, and WASM => HIGH WD-CAG-006
+  let bad_c_tail =
+    #|static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
+    #|    const uint8_t order_be32[32], uint32_t retry_idx)
+    #|{
+    #|    if (!(ct_eq32(order_be32, CURVE_ORDER_SECP256K1.order_be32) |
+    #|          ct_eq32(order_be32, CURVE_ORDER_P256.order_be32))) {
+    #|        return err;
+    #|    }
+    #|    uint32_t fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
+    #|    for (uint32_t step = 0U; step < fixed_steps; ++step) {
+    #|        mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|    }
+    #|    if (mbcrypto_ct_value_barrier_u64(found_mask) == 0ULL) {
+    #|        for (uint32_t step = fixed_steps; step < 128U; ++step) {
+    #|            mbcrypto_rfc6979_select_candidate_ct(k_out, V, order, retry_idx, &accepted, &found_mask);
+    #|        }
+    #|    }
+    #|    return ok;
+    #|}
+    #|
+  let fc_tail = check_rfc6979_ct_hygiene("libs/crypto_ffi/csrc/mbcrypto.c", bad_c_tail)
+  assert_eq(fc_tail.length(), 1)
+  assert_eq(fc_tail[0].id, "WD-CAG-006")
+  assert_eq(fc_tail[0].severity, Severity::High)
+  assert_true(fc_tail[0].evidence.contains("tail loop"))
+
+  let bad_mbt_tail =
+    #|fn secret_derive_rfc6979_u256(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let ok_ord = @core.ct_eq_u256(order, k_secp256k1_n).bit_or(@core.ct_eq_u256(order, k_p256_n))
+    #|  let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  if !found_choice.to_bool() {
+    #|    for _step = fixed_steps; _step < 128; _step = _step + 1 {
+    #|      ()
+    #|    }
+    #|  }
+    #|  Ok(order)
+    #|}
+    #|
+  let fm_tail = check_rfc6979_ct_hygiene("libs/crypto_field/secret_rfc6979.mbt", bad_mbt_tail)
+  assert_eq(fm_tail.length(), 1)
+  assert_eq(fm_tail[0].id, "WD-CAG-006")
+  assert_eq(fm_tail[0].severity, Severity::High)
+  assert_true(fm_tail[0].evidence.contains("tail loop"))
+
+  let bad_wasm_tail =
+    #|fn rfc6979_sha256_core_internal(order : @core.U256, retry_idx : Int) -> Result[@core.U256, Int] {
+    #|  let ok_ord = @core.ct_eq_u256(order, @field.secp256k1_n()).bit_or(@core.ct_eq_u256(order, @field.p256_n()))
+    #|  let fixed_steps = retry_idx + 1 + HEDGED_RFC6979_FIXED_EXTRA_ROUNDS
+    #|  if !found_choice.to_bool() {
+    #|    for _step = fixed_steps; _step < 128; _step = _step + 1 {
+    #|      ()
+    #|    }
+    #|  }
+    #|  Ok(order)
+    #|}
+    #|
+  let fw_tail = check_rfc6979_ct_hygiene("libs/crypto_wasm_signer/hedged_nonce.mbt", bad_wasm_tail)
+  assert_eq(fw_tail.length(), 1)
+  assert_eq(fw_tail[0].id, "WD-CAG-006")
+  assert_eq(fw_tail[0].severity, Severity::High)
+  assert_true(fw_tail[0].evidence.contains("tail loop"))
+
+  // 9. Included in `--scope crypto` and referenced in session brief
+  assert_eq(filter_findings_by_scope(fc1, "crypto").length(), 1)
+  let brief = render_session_brief("/repo", "docs/warden/WARDEN-LOG.md", 5)
+  assert_true(brief.contains("WD-CAG-001..006"))
+}
