@@ -959,70 +959,144 @@ Silverfire pairs the skeleton with a layered verification stack, the evidence wa
 
 ### Speed
 
-On an Intel Core Ultra 9 290HX Plus (Linux x86-64 with Jasmin `v2026.09.0` ADX/BMI2 kernels), Silverfire verifies a `secp256k1` signature in **16.18 µs** (`61,810/s`), **8.5% faster** than Bitcoin Core `libsecp256k1 v0.8.0` (`17.56 µs`) and **9.8× faster** than OpenSSL `3.6.5` (`157.86 µs`). Guarded constant-time `secp256k1` signing (`secp256k1_sign_ct`, inside the `mlock`ed 768 B guarded workspace with SF-01 RFC 6979 and strict DER) runs in **11.61 µs** (`86,155/s`), **6.5% faster** than `libsecp256k1 v0.8.0` (`12.36 µs`) and **14.2× faster** than OpenSSL (`164.77 µs`). On `P-256`, Silverfire verifies in **29.12 µs** (**29.4% faster** than OpenSSL `3.6.5` `ecp_nistz256` at `37.68 µs`) and signs in **14.07 µs** (**3.7% faster** than OpenSSL at `14.58 µs`). On a 20-core ARMv9 host (Linux ARMv8-A hybrid C11 + readback-verified `PSTATE.DIT` + stock ARMv8-A Jasmin leaves), Silverfire verifies `secp256k1` in **18.08 µs** (**2.9% faster** than `libsecp256k1` at `18.62 µs`), signs `secp256k1` in **14.98 µs** (versus `libsecp256k1` at `14.18 µs`), and verifies `P-256` in **33.89 µs** (**12.4% faster** than OpenSSL `38.09 µs`). Full durable custody (`*_sign_ct_custody_durable`, adding `O(1)` authenticated binary `wal.v3` journaling with immediate durable external rollback anchor commit and mandatory `CRYPTO-Q4` stored-`Q` post-sign self-verification) runs in **68.90 µs** (`secp256k1`) and **86.17 µs** (`P-256`) on x86-64, and **98.76 µs** / **114.66 µs** on ARMv9.
+The first public production Jasmin ECDSA verifies `secp256k1` in **16.13 µs** and `P-256` in **29.09 µs** — faster than `libsecp256k1 v0.8.0` (`17.65 µs`) and OpenSSL `3.6.5` (`37.98 µs`) on both x86-64 and ARM64.
 
-Each per-operation latency below is the median of 25 strictly sequential timed batches on quiet hosts after warm-up. All nine engines (`native`, `wasm-gc`, `wasm`, `js`, Bitcoin Core `libsecp256k1 0.8.0`, OpenSSL `3.6.5`, `libgcrypt 1.12.4`, Nettle `4.0`, and `node:crypto`) agree on the cross-engine checksum `1305428567` and produce bit-identical Matt Corallo RFC 6979 low-S signatures. Across 24 x86-64 worker processes, `silverfire_mt` verifies **537,109 `secp256k1` ECDSA signatures per second**, **288,959 `P-256` signatures per second**, **545,842 exact per-index BIP-340 Schnorr signatures per second** (default wire tag `7U`, unconditional serial equivalence), and **1,579,637 BIP-340 Schnorr signatures per second** via the opt-in probabilistic 128-bit batch API (wire tag `8U`, `<= 2^-128` error bound with automatic exact serial fallback) (**517,106/s**, **269,899/s**, **469,967/s** exact `7U`, and **1,297,845/s** opt-in probabilistic `8U` on 16 ARMv9 workers); the zero-`SharedArrayBuffer` `wasm-gc` engine reaches **119,359/s**, and the Cardano Conway ledger checks a 4,000-transaction block at **8,997 tx/s** (`20.81×` serial).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/silverfire-bench-hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/silverfire-bench-hero-light.svg">
+    <img src="docs/assets/silverfire-bench-hero-dark.svg" alt="Silverfire ECDSA speedup ratios against libsecp256k1 v0.8.0 and OpenSSL 3.6.5 on x86-64 and ARM64: secp256k1 verify 1.09x / 1.03x, P-256 verify 1.31x / 1.13x, secp256k1 guarded sign 0.95x / 0.74x, P-256 guarded sign 0.94x / 0.68x." width="840">
+  </picture>
+</p>
 
-| Workload | Silverfire native (x86_64 Jasmin) | Silverfire native (ARMv9 Hybrid) | Silverfire `wasm-gc` (x86_64) | `libsecp256k1 0.8.0` (x86_64 / ARMv9) | OpenSSL 3.6.5 (x86_64 / ARMv9) | `libgcrypt 1.12.4` (x86_64 / ARMv9) | Result |
-|---|---:|---:|---:|---:|---:|---:|---|
-| `secp256k1` verify† | **16.18 µs** (`61.8k/s`) | **18.08 µs** (`55.3k/s`) | 55.90 µs | 17.56 / 18.62 µs | 157.86 / 158.42 µs | 366.95 / 461.57 µs | **8.5% faster** than `libsecp256k1` on x86_64; faster on both hosts; 9.8× / 8.8× OpenSSL |
-| `secp256k1` guarded vault CT sign* | **11.61 µs** (`86.2k/s`) | **14.98 µs** (`66.7k/s`) | unsupported (`ForbiddenCapability`) | 12.36 / 14.18 µs | 164.77 / 172.72 µs | 227.97 / 283.39 µs | **6.5% faster** than `libsecp256k1` on x86_64; zero-stack `mlock`ed 768 B workspace + SF-01 |
-| `secp256k1` durable custody sign* | **68.90 µs** (`14.5k/s`) | **98.76 µs** (`10.1k/s`) | unsupported (`ForbiddenCapability`) | — | — | — | Full `wal.v3` + immediate durable external rollback anchor + `CRYPTO-Q4` stored-`Q` `self_verify` |
-| `P-256` verify† | **29.12 µs** (`34.3k/s`) | **33.89 µs** (`29.5k/s`) | 109.70 µs | — | 37.68 / 38.09 µs | 319.40 / 388.24 µs | **29.4% faster** (x86_64) & **12.4% faster** (ARMv9) than OpenSSL `ecp_nistz256` |
-| `P-256` guarded vault CT sign* | **14.07 µs** (`71.1k/s`) | 17.25 µs (`58.0k/s`) | unsupported (`ForbiddenCapability`) | — | 14.58 / 14.68 µs | 198.91 / 243.02 µs | **3.7% faster** than OpenSSL `ecp_nistz256` on x86_64; zero-stack `mlock`ed 768 B workspace + SF-01 |
-| `P-256` durable custody sign* | **86.17 µs** (`11.6k/s`) | **114.66 µs** (`8.7k/s`) | unsupported (`ForbiddenCapability`) | — | — | — | Full `wal.v3` + immediate durable external rollback anchor + `CRYPTO-Q4` stored-`Q` `self_verify` |
-| Wycheproof `secp256k1` Bitcoin (464) | **4.66 ms, 464/464** | **5.08 ms, 464/464** | 11.11 ms, 464/464 | 3.21 / 3.22 ms, 464/464 | 28.03 / 28.14 ms, 462/464 | — | `464/464` strict BIP-66 + low-S (`wycheproof_k1_valid`: **2.70 / 2.90 ms** vs `2.89 / 2.93 ms`) |
-| Wycheproof `P-256` (484) | **9.49 ms, 484/484** | **11.00 ms, 484/484** | 23.20 ms, 484/484 | — | 7.55 / 7.69 ms, 484/484 | — | `484/484` on all 4 targets (`wycheproof_p256_valid`: **5.31 / 5.84 ms** vs `6.55 / 6.63 ms`) |
+| Workload | x86-64 Jasmin / ref (µs) | x86-64 Ratio | ARM64 hybrid / ref (µs) | ARM64 Ratio | Reference |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `secp256k1` verify | **16.13** / 17.65 | **1.09×** | **18.09** / 18.60 | **1.03×** | `libsecp256k1 v0.8.0` |
+| `P-256` verify | **29.09** / 37.98 | **1.31×** | **33.84** / 38.10 | **1.13×** | OpenSSL `3.6.5` |
+| `secp256k1` guarded sign* | 12.99 / **12.40** | 0.95× | 19.24 / **14.19** | 0.74× | `libsecp256k1 v0.8.0` |
+| `P-256` guarded sign | 15.73 / **14.81** | 0.94× | 21.54 / **14.72** | 0.68× | OpenSSL `3.6.5` |
 
-\* **Benchmark scope separation:** `secp256k1_sign_ct` and `p256_sign_ct` measure guarded vault constant-time signing (zero-stack `mlock`ed 768 B C11 workspace with in-workspace software SHA-256 schedule `sha_w[64]`, SF-01 fixed-window RFC 6979, L1-resident `w=6` fixed-base signed Booth comb with complete CT linear table scans and no runtime scalar blinding on the native route, strict DER). `*_sign_ct_custody_durable` adds `O(1)` authenticated binary `wal.v3` durable journaling with immediate durable external rollback anchor persistence on every commit and mandatory `CRYPTO-Q4` stored-`Q` post-sign self-verification. Bitcoin Core `libsecp256k1` (`secp256k1`-only) and OpenSSL `ecp_nistz256` perform neither `CRYPTO-Q4` stored-`Q` self-verification nor durable custody journaling. Signing in `libs/crypto_ecdsa` on `wasm`, `wasm-gc` and `js` fails closed with `ForbiddenCapability`; browser signing uses the separate opt-in linear-memory Wasm stack below.
+Ratio = reference µs ÷ Silverfire µs. Above 1.00×, Silverfire is faster.
 
-† **Verification and target backend scope:** Full `verify` decompresses the 33-byte SEC 1 key and validates strict DER on every call, while the C harnesses reuse parsed key handles; every latency in the table maps 1-to-1 to the checked-in `ecdsa-benchmarks*.json` receipts. On Linux x86-64, native builds use Jasmin `v2026.09.0` ADX/BMI2 (`MULX`/`ADCX`/`ADOX`) `4×64` kernels (`L2`) and runtime-detected `SHA-NI`; on Linux ARMv8-A, native builds pair single-TU C11 `__uint128_t` `4×64` (`MUL`/`UMULH`, `-mgeneral-regs-only`, readback-verified runtime `PSTATE.DIT`, `sha2`) with stock ARMv8-A Jasmin `v2026.09.0` verified leaves (`L2`); managed targets (`wasm`, `wasm-gc`, `js`) remain 100% pure portable MoonBit.
+> 1. **Run.** Medians of 25 warmed sequential batch means, one fixed key and digest per row, on frozen `HEAD` `c4ebcfd` across a 24-core Intel Core Ultra 9 290HX Plus (x86-64) and a 20-core ARM64 host. Clang `23.1.3`, `libsecp256k1 v0.8.0` at its defaults (window 15, `1 MiB` verify table, `86 KiB` signing table), OpenSSL `3.6.5` through EVP. Silverfire uses a `192 KiB` verify table and a `22 KiB` signing comb.
+> 2. **Verify.** All three check DER on every call. Silverfire also decompresses a 33-byte SEC 1 key on every call. `libsecp256k1` reuses one parsed key and a prepared context; OpenSSL imports the key before timing.
+> 3. **Sign\*.** 32-byte digest in, SF-01 RFC 6979 nonces inside an `mlock`ed `768 B` workspace (`0` stack `alloca`). `libsecp256k1` runs with a randomized context; Silverfire's native comb runs without scalar blinding. Durable custody (`wal.v3` + immediate monotonic rollback anchor + `CRYPTO-Q4` stored-`Q` self-verify) is a separate measurement: `71.99` and `89.40 µs` on x86-64, `103.81` and `121.30 µs` on ARM64.
+> 4. **Limits.** On the full Wycheproof suites, `libsecp256k1` (**3.18** / **3.22 ms** vs `4.66` / `5.08 ms`, `464/464`) and OpenSSL `3.6.5` (**7.64** / **7.69 ms** vs `9.47` / `10.99 ms`, `484/484`) finish first on both hosts (Silverfire leads on the valid-only suites: `secp256k1` **2.69** / **2.90 ms** vs `2.87` / `2.92 ms`; `P-256` **5.30** / **5.83 ms** vs `6.61` / `6.63 ms`). AWS-LC, BoringSSL, AVX-512 IFMA multi-buffer and GPU batch engines are outside this harness.
 
-Throughput scales across verify-only worker processes on both architectures. All eleven canonical cross-architecture digests—from `table_digest` through the `secp256k1`, `P-256`, exact `7U` BIP-340, and opt-in probabilistic `8U` BIP-340 batches to the Conway four-epoch root—are bit-identical between ARM64 and x86-64 at every worker count from `W=1` to `W=24`.
-
-| Workload and host | 1 worker | 4 workers | 16 workers | 24 workers | Speedup |
-|---|---:|---:|---:|---:|---:|
-| `BIP-340` Schnorr **exact per-index (`7U`, default)** (8,192 grouped), native, x86_64 | 58,283/s | 207,402/s | 445,774/s | **545,842/s** | 9.36× |
-| `BIP-340` Schnorr **exact per-index (`7U`, default)** (8,192 grouped), native, ARMv9 | 53,113/s | 166,629/s | **469,967/s** | — | 8.84× |
-| `BIP-340` Schnorr **exact per-index (`7U`, default)** (4,096 distinct), native, x86_64 | 51,653/s | 187,846/s | 385,869/s | **403,348/s** | 7.79× |
-| `BIP-340` Schnorr **exact per-index (`7U`, default)** (4,096 distinct), native, ARMv9 | 46,995/s | 143,820/s | **370,176/s** | — | 7.87× |
-| `BIP-340` Schnorr **opt-in probabilistic 128-bit batch (`8U`)** (8,192 grouped), native, x86_64 | 188,209/s | 590,201/s | 1,286,836/s | **1,579,637/s** | 8.37× |
-| `BIP-340` Schnorr **opt-in probabilistic 128-bit batch (`8U`)** (8,192 grouped), native, ARMv9 | 170,446/s | 471,807/s | **1,297,845/s** | — | 7.61× |
-| `BIP-340` Schnorr **opt-in probabilistic 128-bit batch (`8U`)** (4,096 distinct), native, x86_64 | 90,439/s | 311,317/s | 687,709/s | **742,971/s** | 8.23× |
-| `BIP-340` Schnorr **opt-in probabilistic 128-bit batch (`8U`)** (4,096 distinct), native, ARMv9 | 82,310/s | 260,245/s | **626,012/s** | — | 7.60× |
-| `secp256k1` CIP-49 (4,096 batch), native, x86_64 | 63,428/s | 207,140/s | 416,683/s | **537,109/s** | 8.47× |
-| `secp256k1` CIP-49 (4,096 batch), native, ARMv9 | 63,773/s | 179,806/s | **517,106/s** | — | 8.12× |
-| `P-256` DER (4,096 batch), native, x86_64 | 27,048/s | 98,727/s | 230,903/s | **288,959/s** | 10.68× |
-| `P-256` DER (4,096 batch), native, ARMv9 | 28,262/s | 87,616/s | **269,899/s** | — | 9.54× |
-| `secp256k1` DER (1,000), `wasm-gc`, x86_64 (no `SharedArrayBuffer`) | 11,120/s | 44,304/s | 105,555/s | **119,359/s** | 10.73× |
-| Conway 4,000 tx, x86_64 | 437 tx/s | 1,710 tx/s | 6,217 tx/s | **8,997 tx/s** | 20.81× |
-| Conway 4,000 tx, ARMv9 | 343 tx/s | 1,373 tx/s | **3,750 tx/s** | — | 10.92× |
+- **Jasmin `v2026.09.0`.** First public production Jasmin ECDSA engine for `secp256k1` and `P-256`. The x86-64 curve hot paths compile without LLVM (`30/30` DOIT+SCT, `26/26` field `jasmin-checksafety`). On the ARM64 hybrid C11 + stock ARMv8-A Jasmin leaf path, Clang 23 lowered branchless `neg_mask` into a secret-dependent branch; a value barrier and a fail-closed disassembly gate close it.
+- **11-stage formal pipeline.** EARS → MARS `606/606` verified pins → adversarial Quint (`32/32` mutants killed + POSIX/FFI glue models) → Lean 4 `253` audited theorems → `moon prove` `48/48` → Jasmin DOIT/SCT → CBMC+Bitwuzla `14,289/14,289` → Tribble `2.79M` executions (`0` crashes) → dual-host `dudect` `4/4` (`bf99c7a7`, `max |t| = 4.284 < 4.5`) → `objdump` `0` leaks (`114` CT symbols / `31` zero-branch kernels) → permanent Warden negative-invariant gates. Ceiling: `L2`. `NonUpgradableEvidence` marks silicon DOITM/DIT (`JasminSf023`), unlinked Coq CT preservation (`JasminSf024`) and browser/OS wipe (`WasmSign030/047/048/049`) `upgradable = false`.
+- **Zero-GC linear-memory Wasm signer.** `231,718 B` fixed 64-page (`4 MiB`) unshared linear memory (`crypto_wasm_signer.wasm`, `f487f959`), constant-time 384-bit blinded comb, complete RCB Alg 8/9, SafeGCD30, `4 MiB` wipe verified by readback (`OR = 0`, tail tamper `0x40`), worker-owned `WeakMap` provenance, and immutable COOP/COEP standby worker (`9555b74d`). Passes `6/6` real BrowserStack desktop and mobile devices (`90/90` outputs locally oracle-verified): `0.20–0.26 ms` on macOS Safari 27.0, `0.28–0.44 ms` on a real iPhone 16 Pro Max (iOS 27 Safari) and `0.39–0.52 ms` on a real Samsung Galaxy S24 (Android Chrome).
 
 <details>
-<summary>Full dual-host 9-engine telemetry and JSON receipts</summary>
+<summary>Methods and full benchmark data</summary>
 
-| Operation | Host | native | wasm-gc | wasm | js | `libsecp256k1 0.8.0` | OpenSSL 3.6.5 | `libgcrypt 1.12.4` | Nettle 4.0 | `node:crypto` |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `secp256k1` verify | ARMv9 | **18.08 µs** | 62.71 µs | 77.36 µs | 1,932.61 µs | 18.62 µs | 158.42 µs | 461.57 µs | — | 155.64 µs |
-| `secp256k1` verify | x86_64 | **16.18 µs** | 55.90 µs | 62.39 µs | 2,572.02 µs | 17.56 µs | 157.86 µs | 366.95 µs | — | 159.86 µs |
-| `secp256k1` CT sign | ARMv9 | **14.98 µs** | — | — | — | 14.18 µs | 172.72 µs | 283.39 µs | — | 191.57 µs |
-| `secp256k1` CT sign | x86_64 | **11.61 µs** | — | — | — | 12.36 µs | 164.77 µs | 227.97 µs | — | 173.02 µs |
-| `secp256k1` durable custody | ARMv9 | **98.76 µs** | — | — | — | — | — | — | — | — |
-| `secp256k1` durable custody | x86_64 | **68.90 µs** | — | — | — | — | — | — | — | — |
-| `P-256` verify | ARMv9 | **33.89 µs** | 131.72 µs | 144.30 µs | 4,491.39 µs | — | 38.09 µs | 388.24 µs | 120.05 µs | 40.00 µs |
-| `P-256` verify | x86_64 | **29.12 µs** | 109.70 µs | 115.13 µs | 6,153.44 µs | — | 37.68 µs | 319.40 µs | 89.59 µs | 39.01 µs |
-| `P-256` CT sign | ARMv9 | 17.25 µs | — | — | — | — | 14.68 µs | 243.02 µs | 31.11 µs | 14.78 µs |
-| `P-256` CT sign | x86_64 | **14.07 µs** | — | — | — | — | 14.58 µs | 198.91 µs | 26.10 µs | 15.16 µs |
-| `P-256` durable custody | ARMv9 | **114.66 µs** | — | — | — | — | — | — | — | — |
-| `P-256` durable custody | x86_64 | **86.17 µs** | — | — | — | — | — | — | — | — |
-| SHA-256, 32 B | ARMv9 | 0.05 µs | 0.14 µs | 0.16 µs | 0.16 µs | — | 0.05 µs | 0.04 µs | 0.04 µs | 0.62 µs |
-| SHA-256, 32 B | x86_64 | 0.04 µs | 0.12 µs | 0.13 µs | 0.15 µs | — | 0.04 µs | 0.04 µs | 0.03 µs | 0.42 µs |
-| SHA-256, 1 KiB | ARMv9 | 0.54 µs | 2.39 µs | 2.36 µs | 2.74 µs | — | 0.45 µs | 0.43 µs | 0.43 µs | 1.01 µs |
-| SHA-256, 1 KiB | x86_64 | 0.24 µs | 2.12 µs | 2.15 µs | 2.52 µs | — | 0.23 µs | 0.22 µs | 0.22 µs | 0.62 µs |
-| HMAC-SHA256, 32 B | ARMv9 | **0.17 µs** | 0.55 µs | 0.59 µs | 0.64 µs | — | 0.29 µs | 0.09 µs | 0.13 µs | 1.34 µs |
-| HMAC-SHA256, 32 B | x86_64 | **0.11 µs** | 0.48 µs | 0.52 µs | 0.59 µs | — | 0.22 µs | 0.08 µs | 0.11 µs | 0.96 µs |
+All nine engines (`native`, `wasm-gc`, `wasm`, `js`, Bitcoin Core `libsecp256k1 0.8.0`, OpenSSL `3.6.5`, `libgcrypt 1.12.4`, Nettle `4.0`, and `node:crypto`) agree on cross-engine self-check checksum `1305428567` on both hosts and produce bit-identical Matt Corallo RFC 6979 low-S signatures. `silverfire_mt` keeps `nm -a` = `0` secret symbols in `selune_mcw`, `parity_all_w = true` across every worker count, and bit-identical cross-architecture `table_digest` `aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974`.
 
-The ARMv9 host is a 20-core Cortex-X925 and Cortex-A725 machine. The x86_64 host is a 24-core Intel Core Ultra 9 290HX Plus. Receipts live in [openspec/changes/selune-ecdsa/receipts/](openspec/changes/selune-ecdsa/receipts/) (`ecdsa-benchmarks.json`, `ecdsa-benchmarks-huginn.json`, `silverfire-mt-muninn-scaling.json`, `silverfire-mt-huginn-scaling.json`, `silverfire-mt-web-scaling.json`, `ecdsa-native-ct-receipt.json`, `ecdsa-native-ct-saturated-receipt.json`, `ecdsa-native-ct-huginn-receipt.json`, `ecdsa-native-ct-huginn-saturated-receipt.json`, `formal-bridge-impl-receipt.json`) and [openspec/changes/selune-wasm-signing/receipts/](openspec/changes/selune-wasm-signing/receipts/) (`browserstack-wasm-signing-benchmarks.json`).
+#### Durable custody breakdown (`*_sign_ct_custody_durable`)
+
+Adds `O(1)` authenticated binary `wal.v3` journaling, immediate durable external rollback anchor sync, and mandatory `CRYPTO-Q4` stored-`Q` post-sign self-verification. Neither `libsecp256k1` nor OpenSSL `3.6.5` includes a custody journal or stored-`Q` self-verification.
+
+| Workload | Host | Guarded kernel (µs) | Custody + self-verify (µs) | Durable total (µs) | Throughput |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `secp256k1` durable custody | x86-64 | 12.99 | 59.00 | **71.99** | 13,891/s |
+| `secp256k1` durable custody | ARM64 | 19.24 | 84.57 | **103.81** | 9,633/s |
+| `P-256` durable custody | x86-64 | 15.73 | 73.67 | **89.40** | 11,185/s |
+| `P-256` durable custody | ARM64 | 21.54 | 99.76 | **121.30** | 8,244/s |
+
+#### Multicore `silverfire_mt` scaling
+
+| Workload and host | 1 worker (serial) | 4 workers | 16 workers | 24 workers | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `secp256k1` CIP-49 exact (`3U`, 4,096 items), native, x86-64 | 63,367/s | 214,877/s | 449,467/s | **516,649/s** | 8.15× |
+| `secp256k1` CIP-49 exact (`3U`, 4,096 items), native, ARM64 | 63,561/s | 205,963/s | **518,153/s** | — | 8.15× |
+| `secp256k1` CIP-49 exact (`3U`, 1,000 items), native, x86-64 | 63,407/s | 196,232/s | 393,391/s | **385,802/s** | 6.08× |
+| `secp256k1` CIP-49 exact (`3U`, 1,000 items), native, ARM64 | 63,471/s | 169,692/s | **340,599/s** | — | 5.36× |
+| `P-256` DER exact (`5U`, 4,096 items), native, x86-64 | 27,538/s | 98,298/s | 234,929/s | **286,854/s** | 10.41× |
+| `P-256` DER exact (`5U`, 4,096 items), native, ARM64 | 28,255/s | 88,796/s | **268,942/s** | — | 9.51× |
+| `P-256` DER exact (`5U`, 1,000 items), native, x86-64 | 27,232/s | 93,887/s | 222,717/s | **208,029/s** | 7.63× |
+| `P-256` DER exact (`5U`, 1,000 items), native, ARM64 | 28,209/s | 87,115/s | **215,100/s** | — | 7.62× |
+| `BIP-340` Schnorr exact (`7U`, default, 8,192 grouped), native, x86-64 | 57,636/s | 208,649/s | 471,427/s | **553,812/s** | 9.60× |
+| `BIP-340` Schnorr exact (`7U`, default, 8,192 grouped), native, ARM64 | 53,202/s | 168,037/s | **485,020/s** | — | 9.11× |
+| `BIP-340` Schnorr exact (`7U`, default, 4,096 distinct), native, x86-64 | 51,240/s | 184,454/s | 355,493/s | **401,332/s** | 7.83× |
+| `BIP-340` Schnorr exact (`7U`, default, 4,096 distinct), native, ARM64 | 47,022/s | 149,538/s | **327,182/s** | — | 6.95× |
+| `BIP-340` Schnorr opt-in probabilistic 128-bit (`8U`, 8,192 grouped), native, x86-64 | 187,425/s | 621,783/s | 1,239,521/s | **1,671,495/s** | 8.91× |
+| `BIP-340` Schnorr opt-in probabilistic 128-bit (`8U`, 8,192 grouped), native, ARM64 | 170,638/s | 498,509/s | **1,239,709/s** | — | 7.26× |
+| `BIP-340` Schnorr opt-in probabilistic 128-bit (`8U`, 4,096 distinct), native, x86-64 | 89,871/s | 306,082/s | 674,127/s | **721,126/s** | 8.02× |
+| `BIP-340` Schnorr opt-in probabilistic 128-bit (`8U`, 4,096 distinct), native, ARM64 | 82,316/s | 231,242/s | **645,445/s** | — | 7.84× |
+| `secp256k1` DER (1,000 items), `wasm-gc`, ARM64 (no `SharedArrayBuffer`) | 10,982/s | 32,776/s | **99,372/s** | — | 9.05× |
+| Cardano Conway 4,000-tx block, x86-64 (`21.11×` precheck) | 436 tx/s | 1,661 tx/s | 6,124 tx/s | **8,828 tx/s** | 20.24× |
+| Cardano Conway 4,000-tx block, ARM64 (`11.31×` precheck) | 343 tx/s | 1,371 tx/s | **3,715 tx/s** | — | 10.82× |
+
+#### Full dual-host 9-engine single-core telemetry (median µs/op)
+
+| Operation | Host | native | `wasm-gc` | `wasm` | `js` | `libsecp256k1 0.8.0` | OpenSSL `3.6.5` | `libgcrypt 1.12.4` | Nettle `4.0` | `node:crypto` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `secp256k1` verify | x86-64 | **16.13** | 55.50 | 62.79 | 2,640.35 | 17.65 | 157.95 | 366.36 | — | 159.58 |
+| `secp256k1` verify | ARM64 | **18.09** | 63.06 | 77.43 | 1,903.72 | 18.60 | 158.53 | 461.48 | — | 156.28 |
+| `P-256` verify | x86-64 | **29.09** | 109.27 | 115.50 | 6,069.00 | — | 37.98 | 318.28 | 90.64 | 39.21 |
+| `P-256` verify | ARM64 | **33.84** | 130.17 | 144.01 | 4,481.12 | — | 38.10 | 387.14 | 126.56 | 39.93 |
+| `BIP-340` Schnorr verify | x86-64 | **16.58** | — | — | — | — | — | — | — | — |
+| `BIP-340` Schnorr verify | ARM64 | **18.71** | — | — | — | — | — | — | — | — |
+| `secp256k1` guarded sign* | x86-64 | 12.99 | — | — | — | **12.40** | 164.71 | 225.57 | — | 172.25 |
+| `secp256k1` guarded sign* | ARM64 | 19.24 | — | — | — | **14.19** | 172.43 | 283.26 | — | 191.99 |
+| `P-256` guarded sign | x86-64 | 15.73 | — | — | — | — | **14.81** | 196.86 | 26.27 | 15.10 |
+| `P-256` guarded sign | ARM64 | 21.54 | — | — | — | — | **14.72** | 243.13 | 31.11 | 14.80 |
+| `secp256k1` durable custody | x86-64 | 71.99 | — | — | — | — | — | — | — | — |
+| `secp256k1` durable custody | ARM64 | 103.81 | — | — | — | — | — | — | — | — |
+| `P-256` durable custody | x86-64 | 89.40 | — | — | — | — | — | — | — | — |
+| `P-256` durable custody | ARM64 | 121.30 | — | — | — | — | — | — | — | — |
+| SHA-256, 32 B | x86-64 | 0.04 | 0.12 | 0.13 | 0.15 | — | 0.04 | 0.04 | **0.03** | 0.42 |
+| SHA-256, 32 B | ARM64 | 0.05 | 0.14 | 0.16 | 0.16 | — | 0.05 | **0.04** | **0.04** | 0.59 |
+| SHA-256, 1 KiB | x86-64 | 0.24 | 2.11 | 2.15 | 2.58 | — | 0.24 | 0.23 | **0.22** | 0.62 |
+| SHA-256, 1 KiB | ARM64 | 0.54 | 2.39 | 2.36 | 2.72 | — | 0.45 | 0.43 | **0.42** | 0.98 |
+| HMAC-SHA256, 32 B | x86-64 | 0.11 | 0.48 | 0.52 | 0.59 | — | 0.23 | **0.08** | 0.11 | 0.97 |
+| HMAC-SHA256, 32 B | ARM64 | 0.16 | 0.55 | 0.59 | 0.64 | — | 0.30 | **0.08** | 0.13 | 1.33 |
+
+Signing in `libs/crypto_ecdsa` on `wasm-gc`, `wasm`, and `js` fails closed with `ForbiddenCapability`; browser signing uses the separate opt-in linear-memory Wasm stack below.
+
+#### Wycheproof v1 valid and full suites (median ms/suite)
+
+| Corpus | Host | Silverfire native | `wasm-gc` | `wasm` | `libsecp256k1 0.8.0` | OpenSSL `3.6.5` | `node:crypto` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `secp256k1` valid (`162/162`) | x86-64 | **2.69 ms** | 8.72 ms | 9.90 ms | 2.87 ms | 24.94 ms | 25.23 ms |
+| `secp256k1` valid (`162/162`) | ARM64 | **2.90 ms** | 9.88 ms | 12.12 ms | 2.92 ms | 25.01 ms | 24.67 ms |
+| `secp256k1` full (`464/464`) | x86-64 | 4.66 ms | 11.28 ms | 12.94 ms | **3.18 ms** | 27.97 ms (`462/464`) | 29.64 ms (`462/464`) |
+| `secp256k1` full (`464/464`) | ARM64 | 5.08 ms | 12.72 ms | 15.86 ms | **3.22 ms** | 28.16 ms (`462/464`) | 29.14 ms (`462/464`) |
+| `P-256` valid (`174/174`) | x86-64 | **5.30 ms** | 18.76 ms | 19.76 ms | — | 6.61 ms | 6.83 ms |
+| `P-256` valid (`174/174`) | ARM64 | **5.83 ms** | 22.25 ms | 24.56 ms | — | 6.63 ms | 6.97 ms |
+| `P-256` full (`484/484`) | x86-64 | 9.47 ms | 23.13 ms | 25.02 ms | — | **7.64 ms** | 8.78 ms |
+| `P-256` full (`484/484`) | ARM64 | 10.99 ms | 27.40 ms | 31.01 ms | — | **7.69 ms** | 9.06 ms |
+
+#### BrowserStack 6/6 real desktop and mobile Wasm signer matrix
+
+`crypto_wasm_signer.wasm` (`231,718 B`, SHA-256 `f487f9590a2e9937`), immutable worker bundle (`9555b74d3dbec5e3`), `6/6 PASS`, `90/90` locally oracle-verified, COI `Y/Y`, `4 MiB` wipe `OR = 0` (tail `0x40`), `1` immutable worker fetch. Local Linux Chromium `159.0.8154.6`: Playwright E2E `6/6 PASS`, Node conformance `16/16 PASS`. Browser P-256 uses WebCrypto with Wasm framing; `WasmSign030/047/048/049` remain permanently open host boundaries (`upgradable = false`).
+
+| Device | `BIP-340` p50 | `CIP-49` p50 | `P1363` / `DER` p50 | `P-256` p50 | 4 MiB Wipe p50 | Warm / Cold E2E (`CIP-49`; `BIP-340`) | OPFS WAL p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS Safari 27.0 | 0.26 ms (`3,846/s`) | 0.24 ms (`4,167/s`) | 0.20 / 0.20 ms (`5,000/s`) | 0.22 ms | 6.46 ms | 15.7 / 19.4 ms; 15.3 / 19.6 ms | 27.4 ms |
+| Real iPhone 16 Pro Max (iOS 27 Safari) | 0.44 ms (`2,273/s`) | 0.34 ms (`2,941/s`) | 0.28 / 0.28 ms (`3,571/s`) | 0.28 ms | 8.60 ms | 21.9 / 28.4 ms; 21.9 / 28.1 ms | 32.6 ms |
+| Real Samsung Galaxy S24 (Android Chrome) | 0.52 ms (`1,942/s`) | 0.51 ms (`1,961/s`) | 0.47 / 0.39 ms (`2,564/s`) | 0.30 ms | 2.39 ms | 13.6 / 48.9 ms; 14.2 / 45.4 ms | 100.3 ms |
+| Windows 11 Chrome 158 | 0.52 ms (`1,923/s`) | 0.56 ms (`1,802/s`) | 0.51 / 0.48 ms (`2,083/s`) | 0.36 ms | 0.58 ms | 13.0 / 44.8 ms; 12.5 / 66.9 ms | 83.1 ms |
+| Windows 11 Edge 158 | 0.52 ms (`1,923/s`) | 0.57 ms (`1,754/s`) | 0.53 / 0.47 ms (`2,128/s`) | 0.37 ms | 0.59 ms | 10.8 / 31.0 ms; 13.2 / 34.6 ms | 55.8 ms |
+| macOS Firefox 161 | 0.58 ms (`1,724/s`) | 0.80 ms (`1,250/s`) | 0.80 / 0.82 ms (`1,220/s`) | 0.76 ms | 0.18 ms | 9.5 / 16.6 ms; 9.2 / 17.0 ms | 18.7 ms |
+
+#### Checked-in receipts and SHA-256 digests (`HEAD = c4ebcfd`)
+
+| Receipt | SHA-256 |
+| --- | --- |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json) | `c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442` |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json) | `6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c` |
+| [`openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json`](openspec/changes/selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json) | `d97fb2e2d0498881cd5ba649e014e3354e3b3af06fc6b6e8ef364256f0f2561a` |
+| [`openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json`](openspec/changes/selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json) | `645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715` |
+| [`openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json`](openspec/changes/selune-ecdsa/receipts/silverfire-mt-web-scaling.json) | `0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54` |
+| [`bindings/wasm-signer/dist/playwright_e2e_receipt.json`](bindings/wasm-signer/dist/playwright_e2e_receipt.json) | `268fc6104288a781b9bc49a6b61e0037c8294b19f0100207bdbad2d37932b410` |
+| [`openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json`](openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json) | `0070bc69d3ddbeffae9df8c505c17f9272ef69180112b2da035e22bac35b8b55` |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json) | `0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e` |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json) | `06eaf8f6787d2ff17faf5c600c4019c74a273913dbd352e20da6c36961a199f8` |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json) | `0a2992560957dac747afc11ebd53eb6c77a7131eb5876ec74342739564f5dbfa` |
+| [`openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json`](openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json) | `7b58805c4a81204cffc89f035e6962621f3076c811f65ac1bcd200f2494a9bf0` |
+
+Binary pins: `selune_mcw` x86-64 `0c0cc2708a00c78c8cd7a501705baa6e2afff9ad0d4caf15ab159af827cdd75a`, `selune_mcw` ARM64 `b53d5e0504412b737fcde4c8bab54475fac8cc591252797c34874a0d12b398ac`, `crypto_wasm_signer.wasm` `f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4` (`231,718 B`), Wasm worker bundle `9555b74d3dbec5e3a5635f4d022e34280769c4cf70e12d47c00deb003dd3a093`.
 
 </details>
 
@@ -1032,8 +1106,8 @@ All RFC 6979 and BIP-340 nonce paths (`libs/crypto_ffi/csrc/mbcrypto.c`, `libs/c
 
 The `dudect` harness compares fixed and random input classes with the Welch two-sample statistic $t$ across **28 shipped CT primitives** (`31` timed workloads including the actual shipped native accelerator route `sf_ecdsa_vault_sign_attempt_rfc6979_ct` -> `sfj_vault_sign_core_ct` -> `sfj_{k1,p256}_sign_core_ct_{arm,x86}` AND the accelerator-disabled production fallback route `sf_ecdsa_vault_sign_attempt_fallback_ct` -> `mbcrypto_vault_handle_derive_rfc6979_k` + pure-MoonBit CT `[k]G` + bound single-use `mbcrypto_vault_handle_sign_scalar_ct` executing pure C11 CT `sf_vault_scalar_mul_base_ct_sw` + deterministic wipe/free on both curves and on `p256_sf01_natural_reject`, the one-shot scalar signer `sf_ecdsa_vault_sign_s_rfc6979_ct`, a fixed-vs-fixed baseline, and two deliberately leaky controls). All **4 of 4 dual-host receipts** pass `./bin/selune check-ct-digest` (covering all **46** canonical CT-scope source files including `mbcrypto.c` and 12 `libs/crypto_jasmin/` CT sources & `.s`, `sha256:bf99c7a7…`) and earn verdict `Admitted` (`|t| < 4.5` on every shipped primitive, leaky controls caught above `|t| > 89`, `0` `objdump` leaks):
 
-- **ARMv9 idle (`ecdsa-native-ct-receipt.json`, `cntvct_el0`):** `max |t| = 3.194`, shipped accelerator `sf_ecdsa_vault_sign_attempt_rfc6979_ct` `[k1=1.127, p256=0.358, p256_sf01_natural_reject=0.208]`, accelerator-disabled fallback `sf_ecdsa_vault_sign_attempt_fallback_ct` `[k1=0.620, p256=0.676, p256_sf01_natural_reject=0.151]`, DRBG `p256_sf01_natural_reject` `|t| = 0.484`, leaky control `2,094.073`; `objdump` audits `114` CT symbols (`31` strict branchless, `26,333` instructions, `0` leaks, including `sfj_{k1,p256}_sign_core_ct_arm`, `mbcrypto_vault_handle_derive_rfc6979_k`, `mbcrypto_vault_handle_sign_scalar_ct`, and `sf_ecdsa_vault_sign_scalar_ct`).
-- **ARMv9 16-worker saturated (`ecdsa-native-ct-saturated-receipt.json`):** `max |t| = 4.284`, shipped accelerator `[k1=0.836, p256=0.655, p256_sf01_natural_reject=0.229]`, accelerator-disabled fallback `[k1=0.610, p256=0.859, p256_sf01_natural_reject=0.339]`, DRBG `p256_sf01_natural_reject` `|t| = 0.461`, leaky control `2,105.400`, while 16 live `selune_mcw` workers verify `29,760,512` signatures at `285,352/s` (`0` orphans, `0` `nm` secret hits, `0` parity failures).
+- **ARM64 idle (`ecdsa-native-ct-receipt.json`, `cntvct_el0`):** `max |t| = 3.194`, shipped accelerator `sf_ecdsa_vault_sign_attempt_rfc6979_ct` `[k1=1.127, p256=0.358, p256_sf01_natural_reject=0.208]`, accelerator-disabled fallback `sf_ecdsa_vault_sign_attempt_fallback_ct` `[k1=0.620, p256=0.676, p256_sf01_natural_reject=0.151]`, DRBG `p256_sf01_natural_reject` `|t| = 0.484`, leaky control `2,094.073`; `objdump` audits `114` CT symbols (`31` strict branchless, `26,333` instructions, `0` leaks, including `sfj_{k1,p256}_sign_core_ct_arm`, `mbcrypto_vault_handle_derive_rfc6979_k`, `mbcrypto_vault_handle_sign_scalar_ct`, and `sf_ecdsa_vault_sign_scalar_ct`).
+- **ARM64 16-worker saturated (`ecdsa-native-ct-saturated-receipt.json`):** `max |t| = 4.284`, shipped accelerator `[k1=0.836, p256=0.655, p256_sf01_natural_reject=0.229]`, accelerator-disabled fallback `[k1=0.610, p256=0.859, p256_sf01_natural_reject=0.339]`, DRBG `p256_sf01_natural_reject` `|t| = 0.461`, leaky control `2,105.400`, while 16 live `selune_mcw` workers verify `29,760,512` signatures at `285,352/s` (`0` orphans, `0` `nm` secret hits, `0` parity failures).
 - **x86-64 idle (`ecdsa-native-ct-huginn-receipt.json`, `rdtsc`):** `max |t| = 3.607`, shipped accelerator `[k1=0.488, p256=0.024, p256_sf01_natural_reject=2.074]`, accelerator-disabled fallback `[k1=0.373, p256=0.694, p256_sf01_natural_reject=0.787]`, DRBG `p256_sf01_natural_reject` `|t| = 0.364`, leaky control `1,515.663`; `objdump` audits `114` CT symbols (`31` strict branchless, `44,392` instructions, `0` leaks) directly on the timed CT binary including `sfj_{k1,p256}_sign_core_ct_x86`, `sfj_vault_sign_core_ct`, `sf_ecdsa_vault_sign_attempt_rfc6979_ct`, `mbcrypto_vault_handle_derive_rfc6979_k`, `mbcrypto_vault_handle_sign_scalar_ct`, `sf_ecdsa_vault_sign_scalar_ct`, and `mbcrypto_ct_modinv_u256`.
 - **x86-64 16-worker saturated (`ecdsa-native-ct-huginn-saturated-receipt.json`, `rdtsc`):** `max |t| = 3.430`, shipped accelerator `[k1=0.154, p256=0.394, p256_sf01_natural_reject=0.094]`, accelerator-disabled fallback `[k1=0.380, p256=0.390, p256_sf01_natural_reject=2.042]`, DRBG `p256_sf01_natural_reject` `|t| = 0.630`, leaky control `1,141.909`, while 16 live `selune_mcw` workers verify `17,196,032` signatures at `338,998/s` (`0` orphans, `0` `nm` secret hits, `0` parity failures, identical source and binary digests).
 
@@ -1045,20 +1119,20 @@ Browser signing uses a separate, opt-in linear-memory Wasm stack rather than rel
 
 P-256 keys are generated inside a dedicated worker as non-extractable WebCrypto handles, stored in IndexedDB and activated only after a fresh worker reopens and verifies the public identity. `secp256k1` keys (ECDSA DER, P1363, CIP-49 and BIP-340 Schnorr) live in authenticated AES-256-GCM envelopes unlocked through verified WebAuthn PRF assertions or explicitly opted-in RFC 9106 Argon2id (64 MiB) or PBKDF2-SHA-256 recovery.
 
-Each approved attempt uses a zero-secret standby worker that verifies the pinned SHA-256 digest and compiles the `WebAssembly.Module` locally from pinned bytes (rejecting caller-supplied external modules) inside an immutable hashed worker bundle (`Cache-Control: public, max-age=31536000, immutable`, top-level HTML `no-store`) under an exclusive Web Lock and an authenticated dual-slot A/B OPFS write-ahead log (`wal_slot_a.bin` and `wal_slot_b.bin`) with synchronous `FileSystemSyncAccessHandle.flush()`. Arithmetic runs with a constant-time 384-bit `6×64` signed comb with 128-bit scalar blinding, complete RCB Alg 8/9 homogeneous projective coordinate randomization, SafeGCD30 (`20×30 = 600` steps, `0` divisions), multiplicative inversion blinding, zero-capable additive key shares and hedged RFC 6979 / BIP-340 nonces (`libs/crypto_wasm_signer/hedged_nonce.mbt`). After verifying the candidate against the stored public key, the worker executes `memory.fill` over the 8 KiB secret arena and an unrolled `BigUint64Array` OR-reduction zero readback over all 4 MiB of linear memory, flushes the terminal log record and terminates before release. Lean 4.35.0 proves the four blinding laws over fields and prime-order `ZMod n` (`WasmSigningAlgebra`, 28 audited theorems in `spec/wasm_signing_algebra_proofs.lean`), dual-prelude `moon prove` discharges `16/16` kernel contracts in `libs/crypto_wasm_signer/prove_kernels/`, and `models/quint/wasm_signing_custody.qnt` kills `8/8` live mutants.
+Each approved attempt uses a zero-secret standby worker that verifies the pinned SHA-256 digest and compiles the `WebAssembly.Module` locally from pinned bytes (rejecting caller-supplied external modules) inside an immutable hashed worker bundle (`9555b74d3dbec5e3`, `Cache-Control: public, max-age=31536000, immutable`, top-level HTML `no-store`) under an exclusive Web Lock and an authenticated dual-slot A/B OPFS write-ahead log (`wal_slot_a.bin` and `wal_slot_b.bin`) with synchronous `FileSystemSyncAccessHandle.flush()`. Arithmetic runs with a constant-time 384-bit `6×64` signed comb with 128-bit scalar blinding, complete RCB Alg 8/9 homogeneous projective coordinate randomization, SafeGCD30 (`20×30 = 600` steps, `0` divisions), multiplicative inversion blinding, zero-capable additive key shares and hedged RFC 6979 / BIP-340 nonces (`libs/crypto_wasm_signer/hedged_nonce.mbt`). After verifying the candidate against the stored public key, the worker executes `memory.fill` over the 8 KiB secret arena and an unrolled `BigUint64Array` OR-reduction zero readback over all 4 MiB of linear memory, flushes the terminal log record and terminates before release. Lean 4.35.0 proves the four blinding laws over fields and prime-order `ZMod n` (`WasmSigningAlgebra`, 28 audited theorems in `spec/wasm_signing_algebra_proofs.lean`), dual-prelude `moon prove` discharges `16/16` kernel contracts in `libs/crypto_wasm_signer/prove_kernels/`, and `models/quint/wasm_signing_custody.qnt` kills `8/8` live mutants.
 
 **Browser and real mobile hardware matrix (BrowserStack 6/6 PASS, `90/90` locally oracle-verified):** every desktop and real phone target below passed `StrictTopLevelSigner` (document/worker `crossOriginIsolated` `Y/Y`), `15/15` local Node OpenSSL + BIP-340 signature checks (`90/90` total), non-extractable WebCrypto P-256 + IndexedDB fresh-worker reload, synchronous OPFS `flush()`, exactly `1` immutable hashed worker fetch (`200:10, 304:0`) across 40+ worker spawns, and 4 MiB wipe `OR == 0` plus single-byte tail tamper detection (`0x40` at byte `4,194,303`). Receipt: [openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json](openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json).
 
 | Device | `BIP-340` p50 (sigs/s) | `CIP-49` p50 (sigs/s) | `P1363` / `DER` p50 | `P-256` p50 | 4 MiB Wipe p50 (`OR=0`) | One-Shot E2E Warm / Cold (`CIP-49`; `BIP-340` Warm) | OPFS A/B WAL `P-256` p50 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| macOS Safari 27.0 | **0.28 ms** (`3,571/s`) | **0.24 ms** (`4,167/s`) | **0.22** / **0.20 ms** (`5,000/s`) | 0.22 ms | 6.42 ms | **9.8** / 12.6 ms; **9.4 ms** | **20.7 ms** |
-| Real iPhone 16 Pro Max (iOS 27 Safari) | **0.36 ms** (`2,778/s`) | **0.34 ms** (`2,941/s`) | **0.30** / **0.28 ms** (`3,571/s`) | 0.32 ms | 8.38 ms | **14.0** / 17.5 ms; **13.6 ms** | **25.6 ms** |
-| Real Samsung Galaxy S24 (Android 16 Chrome) | **0.49 ms** (`2,020/s`) | **0.53 ms** (`1,905/s`) | **0.47** / **0.41 ms** (`2,410/s`) | 0.30 ms | 1.26 ms | **15.5** / 39.9 ms; **13.7 ms** | 116.9 ms |
-| Windows 11 Chrome 158 | **0.52 ms** (`1,923/s`) | **0.58 ms** (`1,724/s`) | **0.53** / **0.49 ms** (`2,041/s`) | 0.40 ms | 0.47 ms | **12.7** / 29.1 ms; **12.6 ms** | 58.5 ms |
-| Windows 11 Edge 158 | **0.51 ms** (`1,980/s`) | **0.58 ms** (`1,709/s`) | **0.52** / **0.47 ms** (`2,105/s`) | 0.41 ms | 0.73 ms | **16.1** / 41.6 ms; **16.3 ms** | 85.4 ms |
-| macOS Firefox 161 | 0.80 ms (`1,250/s`) | 1.10 ms (`909/s`) | 1.10 / 1.12 ms (`893/s`) | 1.04 ms | 0.46 ms | **11.0** / 16.8 ms; **10.7 ms** | **22.9 ms** |
+| macOS Safari 27.0 | **0.26 ms** (`3,846/s`) | **0.24 ms** (`4,167/s`) | **0.20** / **0.20 ms** (`5,000/s`) | 0.22 ms | 6.46 ms | **15.7** / 19.4 ms; **15.3 ms** | **27.4 ms** |
+| Real iPhone 16 Pro Max (iOS 27 Safari) | **0.44 ms** (`2,273/s`) | **0.34 ms** (`2,941/s`) | **0.28** / **0.28 ms** (`3,571/s`) | 0.28 ms | 8.60 ms | **21.9** / 28.4 ms; **21.9 ms** | **32.6 ms** |
+| Real Samsung Galaxy S24 (Android Chrome) | **0.52 ms** (`1,942/s`) | **0.51 ms** (`1,961/s`) | **0.47** / **0.39 ms** (`2,564/s`) | 0.30 ms | 2.39 ms | **13.6** / 48.9 ms; **14.2 ms** | 100.3 ms |
+| Windows 11 Chrome 158 | **0.52 ms** (`1,923/s`) | **0.56 ms** (`1,802/s`) | **0.51** / **0.48 ms** (`2,083/s`) | 0.36 ms | 0.58 ms | **13.0** / 44.8 ms; **12.5 ms** | 83.1 ms |
+| Windows 11 Edge 158 | **0.52 ms** (`1,923/s`) | **0.57 ms** (`1,754/s`) | **0.53** / **0.47 ms** (`2,128/s`) | 0.37 ms | 0.59 ms | **10.8** / 31.0 ms; **13.2 ms** | 55.8 ms |
+| macOS Firefox 161 | 0.58 ms (`1,724/s`) | 0.80 ms (`1,250/s`) | 0.80 / 0.82 ms (`1,220/s`) | 0.76 ms | 0.18 ms | **9.5** / 16.6 ms; **9.2 ms** | **18.7 ms** |
 
-WebKit operational notes: macOS Safari 27.0 and iOS 27 Safari do not expose `window.originAgentCluster`, yet both satisfy `StrictTopLevelSigner` (`crossOriginIsolated === true`), 1-fetch immutable worker caching, WebCrypto P-256 IDB reload, and synchronous OPFS `flush()`. WebKit JSC runs the 4 MiB `BigUint64Array` wipe check in `6.42–8.38 ms` (versus `0.46–1.26 ms` on V8/Gecko due to BigInt boxing) and requires CA-trusted HTTPS for `isSecureContext`.
+WebKit operational notes: macOS Safari 27.0 and iOS 27 Safari do not expose `window.originAgentCluster`, yet both satisfy `StrictTopLevelSigner` (`crossOriginIsolated === true`), 1-fetch immutable worker caching, WebCrypto P-256 IDB reload, and synchronous OPFS `flush()`. WebKit JSC runs the 4 MiB `BigUint64Array` wipe check in `6.46–8.60 ms` (versus `0.18–2.39 ms` on V8/Gecko due to BigInt boxing) and requires CA-trusted HTTPS for `isSecureContext`.
 
 Four browser trust boundaries remain permanently open and non-upgradable in `openspec/changes/selune-wasm-signing/obligations.mars` (`NonUpgradableEvidence`, `upgradable = false`):
 
@@ -1120,7 +1194,7 @@ Each claim has one lane of evidence. The `moon prove` checker discharges the che
 
 A bounded Quint model of governance and Phase-2 staging holds its invariants, reaches its witness states, and catches every mutant that breaks one rule. Lean 4 proves Ada conservation, exact ratification thresholds, delaying-action isolation and reference-input preservation. The audit file `ProofAudit.lean` checks at build time that each theorem uses the standard axioms only. The MARS ledger binds every clause to its rows with no diagnostics. The hand-ported `Imp` scenarios replay on `native`, `wasm`, `wasm-gc` and `js`.
 
-Five execution schedules, from `Serial` to `SpeculativeWithFaults`, reach the same state root. The canonical four-epoch trace ends at the same root on all four targets. On a 4,000-transaction block the ledger runs at 8,997 transactions per second on 24 x86_64 workers and 3,750 on 16 ARMv9 workers, and both machines reach the same final root and the same four-epoch root.
+Five execution schedules, from `Serial` to `SpeculativeWithFaults`, reach the same state root. The canonical four-epoch trace ends at the same root on all four targets. On a 4,000-transaction block the ledger runs at 8,828 transactions per second on 24 x86-64 workers and 3,715 on 16 ARM64 workers, and both machines reach the same final root and the same four-epoch root.
 
 The [Cardano lab](https://charleshoskinson.github.io/selune/cardano-lab/) runs the compiled ledger in the browser. It applies the UTxO, collateral and CIP-49 scenarios and checks conservation and the three-body ratification tally. It also replays the four-epoch trace and draws the ledger as string diagrams that `silverfire_cat` checks.
 
@@ -1156,13 +1230,13 @@ The guarded arena uses guard pages and `MADV_DONTFORK` and zeroes its secrets on
 
 Two empirical checks watch the boundary between the mathematics and the processor. On the pinned Wycheproof corpora of 464 `secp256k1` Bitcoin vectors and 484 `P-256` vectors, Silverfire returns the expected verdict on all four targets, matching Bitcoin Core `libsecp256k1 0.8.0` on strict `secp256k1` parity (`464/464`). The bidirectional `CAG-31` multi-oracle differential receipt passes 16,000 cross-verifications and 16,000 tamper checks across OpenSSL, libgcrypt, Nettle and Node crypto with zero mismatches, and Tribble adds `2,797,493` continuous multi-runtime differential fuzz executions with zero crashes.
 
-The `dudect` harness compares fixed and random inputs with the Welch statistic $t$, the difference of the two sample means divided by its standard error. Across all 25 shipped signing, accelerator, field and SF-01 RFC 6979 primitives (`28` timed workloads), all three dual-host receipts pass below the gate threshold of `4.5`: ARMv9 idle (`max |t| = 2.787`), ARMv9 saturated under 16 workers verifying `3,394,048` signatures at `253,629/s` (`max |t| = 2.859`), and x86-64 shipped CT binary (`max |t| = 2.100`), while the leaky controls exceed `|t| = 95`. Those receipts cover the 25 timed harness primitives (including `sf_ecdsa_vault_sign_attempt_rfc6979_ct` -> `sfj_vault_sign_core_ct`) and not end-to-end disk journal commits.
+The `dudect` harness compares fixed and random inputs with the Welch statistic $t$, the difference of the two sample means divided by its standard error. Across all 28 shipped signing, accelerator, field and SF-01 RFC 6979 primitives (`31` timed workloads), all four dual-host receipts pass below the gate threshold of `4.5` at canonical CT source digest `bf99c7a7`: ARM64 idle (`max |t| = 3.194`), ARM64 saturated under 16 workers verifying `29,760,512` signatures at `285,352/s` (`max |t| = 4.284`), x86-64 idle (`max |t| = 3.607`), and x86-64 saturated under 16 workers verifying `17,196,032` signatures at `338,998/s` (`max |t| = 3.430`), while the leaky controls are caught at `|t| = 89–2,105`. Those receipts cover the 28 timed harness primitives (including `sf_ecdsa_vault_sign_attempt_rfc6979_ct` -> `sfj_vault_sign_core_ct` and the forced C11 fallback) and not end-to-end disk journal commits.
 
 Agents keep editing the tree while all of this must hold, and each agent works in a sandboxed Git worktree cell. The typed commit queue lands a change only with the mandatory evidence `integrity_gate`, `whole_program_check` and `unit_tests` for the exact tree that lands. Dreamscape fills each agent's context from the SSD authority in tiers, within a default budget of 8,192 tokens. The wiki in `llm-wiki` and its Self-Improvement Memory keep the root causes of past failures and the measured result of each fix. A scheduled observer runs the Warden checks every five minutes. They look for a stale `code_pin`, a stray Python file, an SF-01 constant-time regression (`WD-CAG-006`) and a proof mirror that fell behind its code.
 
 Equal residues can come from different control paths. Let $p$ be an odd modulus, let $R$ be a radix coprime to $p$, and let $p' \equiv -p^{-1} \pmod R$. Given an input $0 \le t < Rp$, Montgomery reduction computes $m = t p' \bmod R$ and $u = (t + mp)/R < 2p$. A toy implementation that branches on $u \ge p$ subtracts $p$ only when that guard holds. Take $p = 7$ and $R = 8$, where $p' = 1$. For $t = 1$ it computes $m = 1$ and $u = 1$, and no subtraction runs. For $t = 15$ it computes $m = 7$ and $u = 8$, and one subtraction gives 1. Both inputs reach the residue 1, along different control paths.
 
-Algebra cannot tell those two paths apart, so layered binary and IR checks cover the gap. Relational proofs over LLVM IR check the constant-time properties of the C model fixture `silverfire_ct_kernels.c`, CBMC `6.11.0` + Bitwuzla `0.11.0` check unmodified C11 custody, pool and ARMv8-A field/point sources (`14,289/14,289` properties), Jasmin `v2026.09.0` checks `jasmin-ct --doit --sct` (30/30 slices) and `jasmin-checksafety` (4 field files / 26 slices + P-256 RCB sub-slices) on x86-64 (and `--arch=armv8a --doit` on ARMv8-A leaves), and the 3-lane `check_ct_asm.sh` and `verify_arm64_ct_asm.sh` gates inspect `gcc`, `clang` and LLVM-IR outputs with secret-branch negative controls while `JasminSf018` stays open. Live `objdump` disassembly directly on the timed CT binaries finds `0` leaks across `111` scanned ARM64 CT symbols (`31` strict branchless) and `111` scanned x86-64 CT symbols (`31` strict branchless, including `sfj_{k1,p256}_sign_core_ct_x86`).
+Algebra cannot tell those two paths apart, so layered binary and IR checks cover the gap. Relational proofs over LLVM IR check the constant-time properties of the C model fixture `silverfire_ct_kernels.c`, CBMC `6.11.0` + Bitwuzla `0.11.0` check unmodified C11 custody, pool and ARMv8-A field/point sources (`14,289/14,289` properties), Jasmin `v2026.09.0` checks `jasmin-ct --doit --sct` (30/30 slices) and `jasmin-checksafety` (4 field files / 26 slices + P-256 RCB sub-slices) on x86-64 (and `--arch=armv8a --doit` on ARMv8-A leaves), and the 3-lane `check_ct_asm.sh` and `verify_arm64_ct_asm.sh` gates inspect `gcc`, `clang` and LLVM-IR outputs with secret-branch negative controls while `JasminSf018` stays open. Live `objdump` disassembly directly on the timed CT binaries finds `0` leaks across `114` scanned ARM64 CT symbols (`31` strict branchless) and `114` scanned x86-64 CT symbols (`31` strict branchless, including `sfj_{k1,p256}_sign_core_ct_x86`).
 
 The evidence levels keep these results apart. The `dudect`, Tribble and Wycheproof results stay at `L0`, bounded Quint runs stay at `L1`, and Lean kernel proofs reach `L3`. Jasmin `v2026.09.0` verified assembly, ARMv8-A hybrid C11 + CBMC/Bitwuzla + Jasmin leaf kernels, and LLVM-IR relational proofs stay at `L2`. Hardware timing (`A4`: `PSTATE.DIT` / `DOITM`) and unlinked Coq CT preservation remain permanently open `NonUpgradableEvidence`.
 

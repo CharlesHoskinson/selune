@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" role="img" aria-labelledby="sf-dark-title sf-dark-desc">
+  <title id="sf-dark-title">Silverfire ECDSA speedup ratios against reference libraries on x86-64 and ARM64</title>
+  <desc id="sf-dark-desc">Horizontal ratio plot from 0.60x to 1.40x with reference vertical rule at 1.00x. secp256k1 verify: x86-64 1.09x (16.13 vs 17.65 microseconds, 192 KiB vs 1 MiB), ARM64 1.03x (18.09 vs 18.60 microseconds). P-256 verify: x86-64 1.31x (29.09 vs 37.98 microseconds), ARM64 1.13x (33.84 vs 38.10 microseconds). secp256k1 guarded sign: x86-64 0.95x (12.99 vs 12.40 microseconds, 22 KiB vs 86 KiB), ARM64 0.74x (19.24 vs 14.19 microseconds). P-256 guarded sign: x86-64 0.94x (15.73 vs 14.81 microseconds), ARM64 0.68x (21.54 vs 14.72 microseconds).</desc>
+  <style>
+    .bg { fill: #0B1020; }
+    .ink { fill: #EEF1F7; }
+    .ink-stroke { stroke: #EEF1F7; }
+    .sec { fill: #A9B4C9; }
+    .muted { fill: #8493AE; }
+    .rule { stroke: #8F9EB8; stroke-width: 1.25; }
+    .axis { stroke: #4A5773; stroke-width: 1; }
+    .stem { stroke: #EEF1F7; stroke-width: 1.25; stroke-opacity: 0.42; }
+    .diamond { fill: #0B1020; stroke: #EEF1F7; stroke-width: 2; }
+    .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  </style>
+
+  <rect class="bg" x="0" y="0" width="880" height="340" rx="8"/>
+
+  <!-- Header -->
+  <text class="sans ink" x="24" y="28" font-size="13.5" font-weight="600">Silverfire ECDSA vs reference libraries (median speedup ratio)</text>
+  <text class="sans sec" x="24" y="46" font-size="11">Ratio = reference µs ÷ Silverfire µs · above 1.00×, Silverfire is faster</text>
+
+  <!-- Vertical 1.00x reference rule -->
+  <text class="mono muted" x="440" y="69" font-size="10.5" text-anchor="middle">reference</text>
+  <line class="rule" x1="440" y1="76" x2="440" y2="286"/>
+
+  <!-- Row 1: secp256k1 verify (x86-64 1.09x, ARM64 1.03x) -->
+  <text class="sans ink" x="24" y="100" font-size="13" font-weight="600">secp256k1 verify</text>
+  <text class="sans sec" x="24" y="116" font-size="10.5">libsecp256k1 v0.8.0</text>
+  <text class="mono muted" x="431" y="100" font-size="10.5" text-anchor="end">x86-64</text>
+  <rect class="ink" x="440" y="91" width="40.5" height="10" rx="1"/>
+  <text class="mono sec" x="489" y="100" font-size="11"><tspan class="ink" font-weight="700">1.09×</tspan>  16.13 vs 17.65 µs · 192 KiB vs 1 MiB</text>
+  <text class="mono muted" x="431" y="118" font-size="10.5" text-anchor="end">ARM64</text>
+  <line class="stem" x1="440" y1="114" x2="448.5" y2="114"/>
+  <polygon class="diamond" points="453.5,109 458.5,114 453.5,119 448.5,114"/>
+  <text class="mono sec" x="466" y="118" font-size="11"><tspan class="ink" font-weight="700">1.03×</tspan>  18.09 vs 18.60 µs</text>
+
+  <!-- Row 2: P-256 verify (x86-64 1.31x, ARM64 1.13x) -->
+  <text class="sans ink" x="24" y="150" font-size="13" font-weight="600">P-256 verify</text>
+  <text class="sans sec" x="24" y="166" font-size="10.5">OpenSSL 3.6.5 (EVP)</text>
+  <rect class="ink" x="440" y="141" width="139.5" height="10" rx="1"/>
+  <text class="mono sec" x="588" y="150" font-size="11"><tspan class="ink" font-weight="700">1.31×</tspan>  29.09 vs 37.98 µs</text>
+  <line class="stem" x1="440" y1="164" x2="493.5" y2="164"/>
+  <polygon class="diamond" points="498.5,159 503.5,164 498.5,169 493.5,164"/>
+  <text class="mono sec" x="511" y="168" font-size="11"><tspan class="ink" font-weight="700">1.13×</tspan>  33.84 vs 38.10 µs</text>
+
+  <!-- Row 3: secp256k1 guarded sign* (x86-64 0.95x, ARM64 0.74x — same ink weight as wins) -->
+  <text class="sans ink" x="24" y="200" font-size="13" font-weight="600">secp256k1 guarded sign*</text>
+  <text class="sans sec" x="24" y="216" font-size="10.5">libsecp256k1 v0.8.0</text>
+  <rect class="ink" x="417.5" y="191" width="22.5" height="10" rx="1"/>
+  <text class="mono ink" x="410" y="200" font-size="11" font-weight="700" text-anchor="end">0.95×</text>
+  <text class="mono sec" x="450" y="200" font-size="11">12.99 vs 12.40 µs · 22 KiB vs 86 KiB</text>
+  <line class="stem" x1="328" y1="214" x2="440" y2="214"/>
+  <polygon class="diamond" points="323,209 328,214 323,219 318,214"/>
+  <text class="mono ink" x="311" y="218" font-size="11" font-weight="700" text-anchor="end">0.74×</text>
+  <text class="mono sec" x="450" y="218" font-size="11">19.24 vs 14.19 µs</text>
+
+  <!-- Row 4: P-256 guarded sign (x86-64 0.94x, ARM64 0.68x — same ink weight as wins) -->
+  <text class="sans ink" x="24" y="250" font-size="13" font-weight="600">P-256 guarded sign</text>
+  <text class="sans sec" x="24" y="266" font-size="10.5">OpenSSL 3.6.5 (EVP)</text>
+  <rect class="ink" x="413" y="241" width="27" height="10" rx="1"/>
+  <text class="mono ink" x="406" y="250" font-size="11" font-weight="700" text-anchor="end">0.94×</text>
+  <text class="mono sec" x="450" y="250" font-size="11">15.73 vs 14.81 µs</text>
+  <line class="stem" x1="301" y1="264" x2="440" y2="264"/>
+  <polygon class="diamond" points="296,259 301,264 296,269 291,264"/>
+  <text class="mono ink" x="284" y="268" font-size="11" font-weight="700" text-anchor="end">0.68×</text>
+  <text class="mono sec" x="450" y="268" font-size="11">21.54 vs 14.72 µs</text>
+
+  <!-- X-axis (0.60x to 1.40x) -->
+  <line class="axis" x1="260" y1="286" x2="620" y2="286"/>
+  <line class="axis" x1="260" y1="286" x2="260" y2="291"/>
+  <line class="axis" x1="350" y1="286" x2="350" y2="291"/>
+  <line class="rule" x1="440" y1="286" x2="440" y2="292"/>
+  <line class="axis" x1="530" y1="286" x2="530" y2="291"/>
+  <line class="axis" x1="620" y1="286" x2="620" y2="291"/>
+
+  <text class="mono muted" x="260" y="305" font-size="10.5" text-anchor="middle">0.60×</text>
+  <text class="mono muted" x="350" y="305" font-size="10.5" text-anchor="middle">0.80×</text>
+  <text class="mono ink" x="440" y="305" font-size="10.5" font-weight="600" text-anchor="middle">1.00×</text>
+  <text class="mono muted" x="530" y="305" font-size="10.5" text-anchor="middle">1.20×</text>
+  <text class="mono muted" x="620" y="305" font-size="10.5" text-anchor="middle">1.40×</text>
+
+  <!-- Footnote -->
+  <text class="sans muted" x="24" y="328" font-size="10">Medians of 25 warmed sequential batch means (HEAD c4ebcfd). * Native comb runs unblinded; libsecp256k1 context is randomized.</text>
+</svg>

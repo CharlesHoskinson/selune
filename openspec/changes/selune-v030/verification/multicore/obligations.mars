@@ -379,9 +379,9 @@ evidence EvMulticoreRuntimeGate:
   kind conformance
   label derived
   tool silverfire-mt
-  file "../../../selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json" sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
+  file "../../../selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json" sha256 "645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715"
   x-receipt.huginn-scaling "../../../selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-scaling-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
+  x-receipt.huginn-scaling-sha256 "d97fb2e2d0498881cd5ba649e014e3354e3b3af06fc6b6e8ef364256f0f2561a"
   x-receipt.web-scaling "../../../selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   backs Mt001PosixSpawnProcessIsolationImpl, Mt003ConfirmedQuiescenceImpl, Mt004StaleEpochWireFenceImpl, Mt005WorkerLossFailClosedImpl, Mt006CanonicalWParityImpl, Mt007WorkerBinarySymbolGateImpl
@@ -392,9 +392,9 @@ evidence EvMulticoreDualHostScalingAndCtSat:
   kind x-multicore.scaling
   label derived
   tool silverfire-mt
-  file "../../../selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json" sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
+  file "../../../selune-ecdsa/receipts/silverfire-mt-muninn-scaling.json" sha256 "645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715"
   x-receipt.huginn-scaling "../../../selune-ecdsa/receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-scaling-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
+  x-receipt.huginn-scaling-sha256 "d97fb2e2d0498881cd5ba649e014e3354e3b3af06fc6b6e8ef364256f0f2561a"
   x-receipt.web-scaling "../../../selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   x-receipt.ct-saturated "../../../selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"

@@ -67,13 +67,17 @@
       </section>
 
       <section id="silverfire" class="sf-home">
-        <h2>Silverfire, the cryptographic building library</h2>
+        <h2>Silverfire: verified ECDSA from Jasmin assembly to linear-memory WebAssembly</h2>
         <div class="sf-home-grid">
           <img src="assets/silverfire-icon.png" alt="Silverfire emblem: a faceted silver flame under a four-pointed star inside an octagonal frame" width="512" height="512" class="sf-home-icon">
           <div>
-            <p class="lead">Selûne v0.3.1 ships Silverfire: portable MoonBit cryptography paired on native with Jasmin v2026.09.0 (x86-64) and hybrid ARMv8-A constant-time kernels, safe verify-only multicore pools, a sealed native custody vault, an opt-in linear-memory Wasm browser signer and bindings for C11, C++20, Rust, TypeScript and Haskell. On 24 x86-64 cores, single-core <code>secp256k1</code> verify runs in 16.18 µs (8.5% faster than Bitcoin Core <code>libsecp256k1 v0.8.0</code>, 9.8× faster than OpenSSL 3.6.5), multicore ECDSA reaches 537,109 signatures per second, exact per-index BIP-340 Schnorr reaches 545,842 per second, and opt-in probabilistic 128-bit batch BIP-340 reaches 1.58 million per second.</p>
-            <p>Each layer of the library follows an algebraic law that the MoonBit type system enforces: distinct field types, curve points as an equalizer, fail-closed products and coproducts, low-S as a quotient section and linear custody wires.</p>
-            <p><a class="btn btn-primary" href="silverfire/index.html">Open the Silverfire page</a> <a class="btn btn-secondary" href="silverfire/curve/index.html">Explore the Curve (3D)</a> <a class="btn btn-secondary" href="silverfire-cat/index.html">Category Studio</a> <a class="btn btn-secondary" href="cardano-lab/index.html">Cardano Lab</a></p>
+            <p class="lead">Selûne v0.3.1 ships Silverfire, the first public production Jasmin <code>v2026.09.0</code> ECDSA engine for <code>secp256k1</code> and <code>P-256</code> on x86-64, paired with hybrid ARMv8-A kernels and a <code>231,718 B</code> zero-GC linear-memory WebAssembly signer. One 11-stage formal pipeline links EARS specs and <code>606/606</code> MARS 1.0 pins to Quint, <code>253</code> Lean 4 theorems, <code>moon prove</code>, CBMC, Tribble, <code>dudect</code>, and permanent Warden gates.</p>
+            <ul>
+              <li><strong>Single-core &amp; multicore verify:</strong> <code>16.13 µs</code> <code>secp256k1</code> verify on x86-64 (<code>libsecp256k1 v0.8.0</code>: <code>17.65 µs</code>; ARM64: <code>18.09</code> vs <code>18.60 µs</code>) and <code>29.09 µs</code> <code>P-256</code> verify (OpenSSL <code>3.6.5</code>: <code>37.98 µs</code>; ARM64: <code>33.84</code> vs <code>38.10 µs</code>). Process-isolated multicore CIP-49 reaches <code>516,649/s</code> on 24 x86-64 workers and <code>518,153/s</code> on 16 ARM64 workers.</li>
+              <li><strong>Zero-GC Wasm browser &amp; phone signer:</strong> <code>0.20–0.26 ms</code> on macOS Safari, <code>0.28–0.44 ms</code> on a real iPhone 16 Pro Max, and <code>0.39–0.52 ms</code> on a real Galaxy S24 in a <code>231,718 B</code> linear-memory module (<code>90/90</code> outputs locally oracle-verified across 6 BrowserStack targets).</li>
+              <li><strong>11-stage formal assurance:</strong> <code>606/606</code> MARS 1.0 pins, <code>253</code> zero-<code>sorry</code> Lean 4 theorems, <code>14,289/14,289</code> CBMC+Bitwuzla checks, and <code>4/4</code> dual-host <code>dudect</code> receipts (<code>max |t| = 4.284</code>). Native kernels stay capped at <code>L2</code>, with open silicon and browser boundaries.</li>
+            </ul>
+            <p><a class="btn btn-primary" href="silverfire/index.html">Open the Silverfire page</a> <a class="btn btn-secondary" href="ecdsa-lab/index.html">Launch ECDSA Lab</a> <a class="btn btn-secondary" href="silverfire/curve/index.html">Explore the 3D Curve</a> <a class="btn btn-secondary" href="silverfire-cat/index.html">Category Studio</a> <a class="btn btn-secondary" href="verification.html">Verification</a></p>
           </div>
         </div>
       </section>

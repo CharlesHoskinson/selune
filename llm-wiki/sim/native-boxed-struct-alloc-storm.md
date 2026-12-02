@@ -17,3 +17,4 @@ Measured in openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json; fixed 
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@a0d41064c44c85c2cf1278686d450ef4621132d50c9ad2f89e6dbce728fd3dbc
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@53e22c0b70050cab07ec3075b79e1eb55e163c8356a160b92d991bce47b72ea9
 - evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@ccaffbe700f670b6237c661b56028153417ee0af3502c51f753de5831dc3ebdd
+- evidence: path:openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json@6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c

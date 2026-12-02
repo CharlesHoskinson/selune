@@ -1513,9 +1513,9 @@ evidence EvMulticoreRuntimeAndScalingReceipts:
   kind conformance
   label derived
   tool silverfire-mt
-  file "receipts/silverfire-mt-muninn-scaling.json" sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
+  file "receipts/silverfire-mt-muninn-scaling.json" sha256 "645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715"
   x-receipt.huginn-scaling "receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-scaling-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
+  x-receipt.huginn-scaling-sha256 "d97fb2e2d0498881cd5ba649e014e3354e3b3af06fc6b6e8ef364256f0f2561a"
   x-receipt.web-scaling "receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   backs Cag26VerifyOnlyWorkerSymbolIsolation, Cag27ZeroRawForkAndZeroPthreadsOnRcHeap, Cag28ConfirmedWaitpidQuiescenceFailClosed, Cag29ScheduleInvariantWCanonicalMerge
@@ -1526,13 +1526,13 @@ evidence EvDualArchHardwareVerification:
   kind x-ecdsa.scaling
   label derived
   tool dual-arch-bench
-  file "receipts/ecdsa-benchmarks.json" sha256 "ccaffbe700f670b6237c661b56028153417ee0af3502c51f753de5831dc3ebdd"
+  file "receipts/ecdsa-benchmarks.json" sha256 "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c"
   x-receipt.huginn-benchmarks "receipts/ecdsa-benchmarks-huginn.json"
-  x-receipt.huginn-benchmarks-sha256 "729a4c12ed5f038799c68f42e79ca3712435358900726a70a573626c39bfa751"
+  x-receipt.huginn-benchmarks-sha256 "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442"
   x-receipt.muninn-mt "receipts/silverfire-mt-muninn-scaling.json"
-  x-receipt.muninn-mt-sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
+  x-receipt.muninn-mt-sha256 "645a140c619004b65423e51e6077f3ef744481d5fede6852a3943293252f1715"
   x-receipt.huginn-mt "receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-mt-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
+  x-receipt.huginn-mt-sha256 "d97fb2e2d0498881cd5ba649e014e3354e3b3af06fc6b6e8ef364256f0f2561a"
   backs Cag32DualArchitectureHardwareVerification
   note "Independent dual-architecture hardware verification receipts archived on both ARM64 (muninn) and Intel x86_64 (huginn) covering CAG-32."
 end
