@@ -15,9 +15,11 @@ const WP_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/wycheproof");
 const BUILD_DIR =
   process.env.BENCH_BUILD_DIR ||
   path.join(
-    fs.existsSync("/mnt/ai-scratch") ? "/mnt/ai-scratch" : os.tmpdir(),
+    process.env.TMPDIR || os.tmpdir(),
     "mbt-cells/bench-cell-09"
   );
+const RC_CUT_MODE =
+  process.argv.includes("--rc-cut") || process.env.BENCH_RC_CUT === "1";
 const RECEIPT_PATH =
   process.env.BENCH_RECEIPT_PATH ||
   path.join(
@@ -270,6 +272,54 @@ function loadWycheproofForNode(filename, curve) {
     }
   }
   return { all, valid };
+}
+
+function sha256FileHex(filePath) {
+  const bytes = fs.readFileSync(filePath);
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+function collectGitTreeProvenance() {
+  const treeSha = safeExecTrim("git", ["-C", REPO_ROOT, "rev-parse", "HEAD"]) || "unknown";
+  const porcelain = safeExecTrim("git", ["-C", REPO_ROOT, "status", "--porcelain"]);
+  const gitDirty = porcelain.length > 0;
+  return { tree_sha: treeSha, git_dirty: gitDirty };
+}
+
+function collectLoadedLibraryDigests(cBenchExe, nativeExe, cProv) {
+  const seen = new Map();
+  const addLibPath = (rawPath) => {
+    if (!rawPath || typeof rawPath !== "string") return;
+    let resolved = rawPath.trim();
+    if (!resolved || !fs.existsSync(resolved)) return;
+    try {
+      resolved = fs.realpathSync(resolved);
+    } catch {
+      // keep raw path if realpath fails
+    }
+    if (seen.has(resolved)) return;
+    seen.set(resolved, {
+      name: path.basename(resolved),
+      path: resolved,
+      sha256: sha256FileHex(resolved),
+    });
+  };
+  for (const p of cProv?.loaded_library_paths || []) {
+    addLibPath(p);
+  }
+  for (const bin of [cBenchExe, nativeExe]) {
+    const lddOut = safeExecTrim("ldd", [bin]);
+    for (const line of lddOut.split("\n")) {
+      const m = line.match(/=>\s+(\/\S+)\s+\(/);
+      if (m) {
+        const libPath = m[1];
+        if (/(libcrypto|libgcrypt|libhogweed|libnettle|libsecp256k1|libgmp)/.test(libPath)) {
+          addLibPath(libPath);
+        }
+      }
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function safeExecTrim(cmd, args) {
@@ -919,7 +969,14 @@ async function main() {
     p256Matrix[signerName] = row;
   }
 
-  // Provenance metadata
+  // V032-H-043: Pre-cut benchmark provenance metadata (clean tree, loaded library SHA-256s,
+  // compiler/linker flags, hardware/toolchain identity, dispatch & blinding posture)
+  const gitProv = collectGitTreeProvenance();
+  if (RC_CUT_MODE && gitProv.git_dirty) {
+    throw new Error(
+      `V032-H-043 RC cut aborted: working tree is dirty at ${gitProv.tree_sha}; commit or stash changes before cutting a benchmark receipt.`
+    );
+  }
   const moonVer = process.env.BENCH_MOON_VER || safeExecTrim("moon", ["version"]) || "unknown";
   const mooncVer = process.env.BENCH_MOONC_VER || safeExecTrim("moonc", ["-v"]) || "unknown";
   const clangVer =
@@ -930,10 +987,88 @@ async function main() {
   const unameStr = safeExecTrim("uname", ["-srmo"]) || `${os.type()} ${os.release()} ${os.arch()}`;
   const { cpuModel, hwCryptoFlags } = detectCpuInfo();
   const engineCount = Object.keys(engines).length;
+  const loadedLibraries = collectLoadedLibraryDigests(cBenchExe, nativeExe, cData.provenance);
+  if (RC_CUT_MODE && loadedLibraries.length === 0) {
+    throw new Error("V032-H-043 RC cut aborted: failed to observe any loaded reference library SHA-256 digests.");
+  }
+  const executableInputs = {
+    c_bench_sha256: sha256FileHex(cBenchExe),
+    native_runner_sha256: sha256FileHex(nativeExe),
+    wasm_sha256: sha256FileHex(wasmPath),
+    wasm_gc_sha256: sha256FileHex(wasmGcPath),
+    js_sha256: sha256FileHex(jsPath),
+    wycheproof_corpus_h_sha256: sha256FileHex(path.join(BENCH_DIR, "wycheproof_corpus.h")),
+    frozen_corpus_json_sha256: sha256FileHex(path.join(REPO_ROOT, "examples/oracles/ecdsa/frozen-corpus.json")),
+  };
+  const compilerFlags = {
+    cc: process.env.CC || cData.provenance?.compiler || clangVer,
+    cflags: process.env.CFLAGS || cData.provenance?.cflags || "-std=c11 -O3 -Wall -Wextra -Werror -Wpedantic",
+    ldflags: process.env.LDFLAGS || cData.provenance?.ldflags || "-lcrypto -lgcrypt -lhogweed -lnettle -lgmp",
+  };
+  const dispatchPosture = {
+    silverfire_native: {
+      observed: true,
+      arch: os.arch(),
+      posture: os.arch() === "arm64" ? "arm64_jasmin_hybrid_c11_ct_and_hw_sha2" : "x86_64_jasmin_v2026_09_0_and_shani",
+      hw_crypto_flags_present: hwCryptoFlags,
+    },
+    openssl: cData.provenance?.openssl_dispatch || {
+      observed: false,
+      status: "unavailable_predeclared_probe",
+      claim_excluded: true,
+    },
+    optional_probes: [
+      {
+        probe_id: "openssl_p256_asm_symbol",
+        status: cData.provenance?.openssl_dispatch?.p256_asm_symbol_probe?.status || "unavailable_predeclared_probe",
+        claim_excluded: true,
+      },
+    ],
+  };
+  const blindingPosture = {
+    silverfire_native: "unblinded_mlocked_comb_v032",
+    silverfire_wasm_gc: "verify_only_no_signing",
+    silverfire_wasm: "verify_only_no_signing",
+    silverfire_js: "verify_only_no_signing",
+    ...(cData.provenance?.blinding_posture || {
+      openssl: "openssl_default_ec_blinding",
+      libgcrypt: "libgcrypt_rfc6979_default",
+      nettle: "nettle_deterministic_sha256_prng_no_blinding",
+      ...(hasLibsecp256k1 ? { libsecp256k1: "context_randomized_secp256k1_context_randomize" } : {}),
+    }),
+    node_crypto: "openssl_randomized_ecdsa_default_blinding",
+  };
 
   const receipt = {
-    schema_version: 2,
+    schema_version: 3,
     measured_at_utc: new Date().toISOString(),
+    provenance: {
+      tree_sha: gitProv.tree_sha,
+      git_dirty: gitProv.git_dirty,
+      rc_cut_mode: RC_CUT_MODE,
+      executable_inputs: executableInputs,
+      loaded_libraries: loadedLibraries,
+      compiler_flags: compilerFlags,
+      hardware: {
+        host: os.hostname(),
+        arch: os.arch(),
+        uname: unameStr,
+        cpu_model: cpuModel,
+        hw_crypto_flags_present: hwCryptoFlags,
+      },
+      toolchain: {
+        moon: moonVer,
+        moonc: mooncVer,
+        clang: clangVer,
+        node: process.version,
+        ...(hasLibsecp256k1 ? { libsecp256k1: libsecpVer } : {}),
+        openssl: cData.versions.openssl,
+        libgcrypt: cData.versions.libgcrypt,
+        nettle: cData.versions.nettle,
+      },
+      dispatch: dispatchPosture,
+      blinding_posture: blindingPosture,
+    },
     hardware: {
       host: os.hostname(),
       arch: os.arch(),

@@ -1,9 +1,15 @@
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#ifdef __linux__
+#include <link.h>
+#endif
 
 #include <openssl/evp.h>
 #include <openssl/ec.h>
@@ -12,6 +18,8 @@
 #include <openssl/param_build.h>
 #include <openssl/core_names.h>
 #include <openssl/opensslv.h>
+#include <openssl/crypto.h>
+#include <openssl/provider.h>
 
 #include <gcrypt.h>
 
@@ -221,6 +229,139 @@ static CorpusResult run_bench_corpus(void *ctx, corpus_fn_t fn, int vectors) {
     out.vecs_per_sec = ((double)vectors * 1000.0) / out.median_suite_ms;
     out.checksum = acc;
     return out;
+}
+
+static void print_json_escaped(const char *s) {
+    if (s == NULL) {
+        fputs("null", stdout);
+        return;
+    }
+    putchar('"');
+    for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; ++p) {
+        if (*p == '"' || *p == '\\') {
+            putchar('\\');
+            putchar((int)*p);
+        } else if (*p == '\n') {
+            fputs("\\n", stdout);
+        } else if (*p == '\r') {
+            fputs("\\r", stdout);
+        } else if (*p == '\t') {
+            fputs("\\t", stdout);
+        } else if (*p >= 0x20U) {
+            putchar((int)*p);
+        }
+    }
+    putchar('"');
+}
+
+#ifdef __linux__
+typedef struct {
+    int count;
+} PhdrCollectCtx;
+
+static int collect_crypto_phdr_cb(struct dl_phdr_info *info, size_t size, void *data) {
+    (void)size;
+    PhdrCollectCtx *ctx = (PhdrCollectCtx *)data;
+    if (info == NULL || info->dlpi_name == NULL || info->dlpi_name[0] == '\0') {
+        return 0;
+    }
+    const char *name = info->dlpi_name;
+    if (strstr(name, "libcrypto") != NULL ||
+        strstr(name, "libgcrypt") != NULL ||
+        strstr(name, "libhogweed") != NULL ||
+        strstr(name, "libnettle") != NULL ||
+        strstr(name, "libsecp256k1") != NULL ||
+        strstr(name, "libgmp") != NULL) {
+        if (ctx->count > 0) {
+            fputs(", ", stdout);
+        }
+        print_json_escaped(name);
+        ctx->count += 1;
+    }
+    return 0;
+}
+#endif
+
+static void print_provenance_json(void) {
+    const char *ia32cap = getenv("OPENSSL_ia32cap");
+    const char *armcap = getenv("OPENSSL_armcap");
+    const OSSL_PROVIDER *sha_prov = EVP_MD_get0_provider(EVP_sha256());
+    const char *sha_prov_name = (sha_prov != NULL) ? OSSL_PROVIDER_get0_name(sha_prov) : "unavailable";
+    const char *cflags_str =
+#ifdef BENCH_CFLAGS_STR
+        BENCH_CFLAGS_STR;
+#elif defined(HAVE_LIBSECP256K1)
+        "-std=c11 -O3 -Wall -Wextra -Werror -Wpedantic -DHAVE_LIBSECP256K1=1";
+#else
+        "-std=c11 -O3 -Wall -Wextra -Werror -Wpedantic";
+#endif
+    const char *ldflags_str =
+#ifdef BENCH_LDFLAGS_STR
+        BENCH_LDFLAGS_STR;
+#elif defined(HAVE_LIBSECP256K1)
+        "-lcrypto -lgcrypt -lhogweed -lnettle -lgmp -lsecp256k1";
+#else
+        "-lcrypto -lgcrypt -lhogweed -lnettle -lgmp";
+#endif
+    printf("  \"provenance\": {\n");
+    printf("    \"compiler\": ");
+    print_json_escaped(
+#ifdef __clang__
+        "clang " __VERSION__
+#elif defined(__GNUC__)
+        "gcc " __VERSION__
+#else
+        "unknown-cc"
+#endif
+    );
+    printf(",\n");
+    printf("    \"cflags\": ");
+    print_json_escaped(cflags_str);
+    printf(",\n");
+    printf("    \"ldflags\": ");
+    print_json_escaped(ldflags_str);
+    printf(",\n");
+    printf("    \"loaded_library_paths\": [");
+#ifdef __linux__
+    {
+        PhdrCollectCtx pctx = { 0 };
+        dl_iterate_phdr(collect_crypto_phdr_cb, &pctx);
+    }
+#endif
+    printf("],\n");
+    printf("    \"openssl_dispatch\": {\n");
+    printf("      \"observed\": true,\n");
+    printf("      \"version\": ");
+    print_json_escaped(OpenSSL_version(OPENSSL_VERSION));
+    printf(",\n");
+    printf("      \"cflags\": ");
+    print_json_escaped(OpenSSL_version(OPENSSL_CFLAGS));
+    printf(",\n");
+    printf("      \"platform\": ");
+    print_json_escaped(OpenSSL_version(OPENSSL_PLATFORM));
+    printf(",\n");
+    printf("      \"active_sha256_provider\": ");
+    print_json_escaped(sha_prov_name);
+    printf(",\n");
+    printf("      \"env_openssl_ia32cap\": ");
+    print_json_escaped(ia32cap);
+    printf(",\n");
+    printf("      \"env_openssl_armcap\": ");
+    print_json_escaped(armcap);
+    printf(",\n");
+    printf("      \"p256_asm_symbol_probe\": {\"status\": \"unavailable_predeclared_probe\", \"claim_excluded\": true, \"reason\": \"OpenSSL 3 public EVP API does not expose internal EC_GROUP kernel symbol\"}\n");
+    printf("    },\n");
+    printf("    \"blinding_posture\": {\n");
+    printf("      \"openssl\": \"openssl_default_ec_blinding\",\n");
+    printf("      \"libgcrypt\": \"libgcrypt_rfc6979_default\",\n");
+#ifdef HAVE_LIBSECP256K1
+    printf("      \"nettle\": \"nettle_deterministic_sha256_prng_no_blinding\",\n");
+    printf("      \"libsecp256k1\": \"context_randomized_secp256k1_context_randomize\"\n");
+#else
+    printf("      \"nettle\": \"nettle_deterministic_sha256_prng_no_blinding\"\n");
+#endif
+    printf("    }\n");
+    printf("  },\n");
 }
 
 static void print_op_json(const char *name, BenchResult r, int trailing_comma) {
@@ -1321,6 +1462,7 @@ int main(int argc, char **argv) {
     /* Emit JSON */
     printf("{\n");
     printf("  \"self_check_checksum\": %d,\n", self_chk);
+    print_provenance_json();
     printf("  \"versions\": {\n");
     printf("    \"openssl\": \"%s\",\n", OpenSSL_version(OPENSSL_VERSION));
     printf("    \"libgcrypt\": \"%s\",\n", gcry_check_version(NULL));

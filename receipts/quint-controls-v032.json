@@ -1,0 +1,246 @@
+{
+  "schema_version": "selune.quint-controls.v1",
+  "requirement_id": "V032-H-041",
+  "evidence_ceiling": "L1",
+  "quint_version": "0.35.0",
+  "generated_at_utc": "2026-12-02T19:54:09Z",
+  "git_head": "b68491b799676dd2222e02fe2ded40cd0b3c9cb8",
+  "sampling_policy": {
+    "max_samples": 2000,
+    "max_steps": 20,
+    "control_max_steps": 5,
+    "sampling_limits_note": "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds) plus deterministic defect negative controls refuted within <=5 transitions; does not establish unbounded temporal proof or implementation equivalence."
+  },
+  "changed_path_map": [
+    {
+      "scope": "durable_custody",
+      "paths": [
+        "libs/crypto_custody/",
+        "spec/CustodyWalAnchor.qnt"
+      ],
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "scope": "stateful_ffi",
+      "paths": [
+        "libs/crypto_ffi/csrc/",
+        "ffi/c/",
+        "spec/VaultSplitFfiProtocol.qnt"
+      ],
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "scope": "worker_ownership",
+      "paths": [
+        "libs/silverfire_mt/",
+        "libs/silverfire_mt_web/",
+        "models/quint/silverfire_multicore.qnt"
+      ],
+      "model_id": "silverfire_multicore"
+    }
+  ],
+  "models": [
+    {
+      "model_id": "CustodyWalAnchor",
+      "file": "spec/CustodyWalAnchor.qnt",
+      "sha256": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
+      "safe_module": "CustodyWalAnchorSafe",
+      "invariant": "SafetyInv",
+      "seed": "0x53454c01",
+      "max_samples": 2000,
+      "max_steps": 20,
+      "safe_status": "passed",
+      "unit_tests_passed": 3,
+      "witnesses": [
+        {
+          "name": "WitCommitPair",
+          "observed_traces": 438
+        },
+        {
+          "name": "WitTruncateOk",
+          "observed_traces": 949
+        },
+        {
+          "name": "WitTruncateFailFenced",
+          "observed_traces": 1519
+        },
+        {
+          "name": "WitAnchorWriteFailFenced",
+          "observed_traces": 952
+        },
+        {
+          "name": "WitRollbackRejected",
+          "observed_traces": 985
+        },
+        {
+          "name": "WitCleanReopenAfterCrash",
+          "observed_traces": 713
+        }
+      ],
+      "controls": [
+        {
+          "module": "CustodyWalAnchorBuggyLag",
+          "invariant": "SafetyInv",
+          "seed": "0x53454c11",
+          "refuted": true,
+          "steps": 1,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 1
+        },
+        {
+          "module": "CustodyWalAnchorBuggyTruncate",
+          "invariant": "SafetyInv",
+          "seed": "0x53454c12",
+          "refuted": true,
+          "steps": 1,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 1
+        }
+      ]
+    },
+    {
+      "model_id": "VaultSplitFfiProtocol",
+      "file": "spec/VaultSplitFfiProtocol.qnt",
+      "sha256": "0a359f14cb73793b30ff4a8133239ceb3dda847581d31d90077bcdfd6d14f922",
+      "safe_module": "VaultSplitFfiSafe",
+      "invariant": "NoLinearKeyExtraction",
+      "seed": "0x53454c02",
+      "max_samples": 2000,
+      "max_steps": 20,
+      "safe_status": "passed",
+      "unit_tests_passed": 2,
+      "witnesses": [
+        {
+          "name": "WitHonestRelease",
+          "observed_traces": 1719
+        },
+        {
+          "name": "WitBlockedForgeDigest",
+          "observed_traces": 1961
+        },
+        {
+          "name": "WitBlockedForgeR",
+          "observed_traces": 1955
+        },
+        {
+          "name": "WitBlockedReplayK",
+          "observed_traces": 1830
+        },
+        {
+          "name": "WitBlockedWrongD",
+          "observed_traces": 1962
+        },
+        {
+          "name": "WitAllFourAttacksBlocked",
+          "observed_traces": 1714
+        }
+      ],
+      "controls": [
+        {
+          "module": "VaultSplitFfiBuggyUnbound",
+          "invariant": "NoLinearKeyExtraction",
+          "seed": "0x53454c13",
+          "refuted": true,
+          "steps": 4,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 2
+        }
+      ]
+    },
+    {
+      "model_id": "silverfire_multicore",
+      "file": "models/quint/silverfire_multicore.qnt",
+      "sha256": "a292368924f8c34b2aea371a7f1dac7fcc031867632ae68f32e1881aae73447c",
+      "safe_module": "silverfire_multicore",
+      "invariant": "invAll",
+      "seed": "0x53454c03",
+      "max_samples": 2000,
+      "max_steps": 20,
+      "safe_status": "passed",
+      "unit_tests_passed": 6,
+      "witnesses": [
+        {
+          "name": "witnessParallelCanonicalCommit",
+          "observed_traces": 252
+        },
+        {
+          "name": "witnessTimeoutQuiescenceAndStaleDrop",
+          "observed_traces": 1066
+        },
+        {
+          "name": "witnessWorkerCrashFailClosed",
+          "observed_traces": 337
+        },
+        {
+          "name": "witnessWarmPoolMultiBatch",
+          "observed_traces": 91
+        },
+        {
+          "name": "witnessLyingWorkerCaught",
+          "observed_traces": 42
+        },
+        {
+          "name": "witnessReapRetryRecovered",
+          "observed_traces": 425
+        }
+      ],
+      "controls": [
+        {
+          "module": "MTM1",
+          "invariant": "invAll",
+          "seed": "0x53454c21",
+          "refuted": true,
+          "steps": 2,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        },
+        {
+          "module": "MTM2",
+          "invariant": "invAll",
+          "seed": "0x53454c22",
+          "refuted": true,
+          "steps": 3,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        },
+        {
+          "module": "MTM3",
+          "invariant": "invAll",
+          "seed": "0x53454c23",
+          "refuted": true,
+          "steps": 5,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        },
+        {
+          "module": "MTM4",
+          "invariant": "invAll",
+          "seed": "0x53454c24",
+          "refuted": true,
+          "steps": 4,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        },
+        {
+          "module": "MTM6",
+          "invariant": "invAll",
+          "seed": "0x53454c26",
+          "refuted": true,
+          "steps": 3,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        },
+        {
+          "module": "MTM8",
+          "invariant": "invAll",
+          "seed": "0x53454c28",
+          "refuted": true,
+          "steps": 5,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 0
+        }
+      ]
+    }
+  ],
+  "all_passed": true
+}

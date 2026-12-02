@@ -434,6 +434,60 @@ int32_t warden_git_worktrees_porcelain(
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_git_ls_files(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *prefix_buf, int32_t prefix_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  char prefix[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(prefix_buf, prefix_len, prefix, sizeof(prefix));
+  char *argv[] = {
+    "git", "-C", root, "ls-files", "--", prefix, NULL
+  };
+  return (int32_t)run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_check_ignore(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *rel_buf, int32_t rel_len) {
+  char root[PATH_MAX];
+  char rel[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(rel_buf, rel_len, rel, sizeof(rel));
+  char tmp[64];
+  char *argv[] = {
+    "git", "-C", root, "check-ignore", "-q", "--", rel, NULL
+  };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  return (n >= 0) ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_structural_head(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return 0;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char tmp[128];
+  char *argv[] = {
+    "git", "-C", root, "log", "-1", "--format=%H", "--",
+    "libs/", "proofs/", "spec/", "ffi/", "bindings/", NULL
+  };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  if (n <= 0) return 0;
+  while (n > 0 && (tmp[n - 1] == '\n' || tmp[n - 1] == '\r' || tmp[n - 1] == ' ')) {
+    n--;
+  }
+  if (n > out_cap) n = out_cap;
+  memcpy(out_buf, tmp, (size_t)n);
+  return n;
+}
+
+MOONBIT_FFI_EXPORT
 void warden_exit(int32_t code) {
   exit(code);
 }

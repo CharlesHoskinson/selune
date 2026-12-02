@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://selune.dev/schemas/primitive-manifest.v1.schema.json",
+  "title": "Selune Cryptographic Primitive Negative-Invariant Manifest",
+  "description": "Versioned declarative manifest driving Warden negative-invariant gates (WD-MANIFEST-001, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-CAG-004, WD-CAG-006) across cryptographic packages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "manifest_id",
+    "version",
+    "primitive_family",
+    "evidence_ceiling",
+    "owned_packages",
+    "secret_api_rules",
+    "error_propagation_rules",
+    "workspace_residency_rules",
+    "ct_hygiene_rules",
+    "retry_rules",
+    "bounds_safe_public_types"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "selune.primitive-manifest.v1"
+    },
+    "manifest_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "primitive_family": {
+      "type": "string",
+      "enum": [
+        "weierstrass-ecdsa",
+        "edwards",
+        "pairing",
+        "lattice",
+        "wasm-linear-signer",
+        "multicore-verifier",
+        "crypto-platform"
+      ]
+    },
+    "evidence_ceiling": {
+      "type": "string",
+      "enum": ["L0", "L1", "L2"]
+    },
+    "owned_packages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^libs/[a-z0-9_/]+$"
+      }
+    },
+    "secret_api_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mbti_paths",
+        "secret_handle_prefixes",
+        "forbidden_return_types",
+        "redacted_scalar_files",
+        "redacted_scalar_types",
+        "immutable_precomp_files",
+        "immutable_precomp_structs",
+        "immutable_precomp_element_types"
+      ],
+      "properties": {
+        "mbti_paths": { "type": "array", "items": { "type": "string" } },
+        "secret_handle_prefixes": { "type": "array", "items": { "type": "string" } },
+        "forbidden_return_types": { "type": "array", "items": { "type": "string" } },
+        "redacted_scalar_files": { "type": "array", "items": { "type": "string" } },
+        "redacted_scalar_types": { "type": "array", "items": { "type": "string" } },
+        "immutable_precomp_files": { "type": "array", "items": { "type": "string" } },
+        "immutable_precomp_structs": { "type": "array", "items": { "type": "string" } },
+        "immutable_precomp_element_types": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "error_propagation_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mbt_no_discard",
+        "c_no_discard",
+        "makefile_checked_loops"
+      ],
+      "properties": {
+        "mbt_no_discard": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path_pattern", "call_needle", "label"],
+            "properties": {
+              "path_pattern": { "type": "string" },
+              "call_needle": { "type": "string" },
+              "label": { "type": "string" }
+            }
+          }
+        },
+        "c_no_discard": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "fn_name"],
+            "properties": {
+              "path": { "type": "string" },
+              "fn_name": { "type": "string" }
+            }
+          }
+        },
+        "makefile_checked_loops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "target_prefix"],
+            "properties": {
+              "path": { "type": "string" },
+              "target_prefix": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "workspace_residency_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "header_path",
+        "slot_bytes_macro",
+        "min_slot_bytes",
+        "source_path",
+        "guarded_c_fns",
+        "forbidden_stack_structs",
+        "allowed_public_arrays"
+      ],
+      "properties": {
+        "header_path": { "type": "string" },
+        "slot_bytes_macro": { "type": "string" },
+        "min_slot_bytes": { "type": "integer", "minimum": 0 },
+        "source_path": { "type": "string" },
+        "guarded_c_fns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fn_name", "required", "required_ws_calls", "forbidden_calls"],
+            "properties": {
+              "fn_name": { "type": "string" },
+              "required": { "type": "boolean" },
+              "required_ws_calls": { "type": "array", "items": { "type": "string" } },
+              "forbidden_calls": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "forbidden_stack_structs": { "type": "array", "items": { "type": "string" } },
+        "allowed_public_arrays": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ct_hygiene_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "language",
+          "path",
+          "fn_name",
+          "required_tokens",
+          "allowlist_tokens",
+          "allowlist_helper_arg"
+        ],
+        "properties": {
+          "language": { "type": "string", "enum": ["c11", "moonbit"] },
+          "path": { "type": "string" },
+          "fn_name": { "type": "string" },
+          "required_tokens": { "type": "array", "items": { "type": "string" } },
+          "allowlist_tokens": { "type": "array", "items": { "type": "string" } },
+          "allowlist_helper_arg": { "type": "string" }
+        }
+      }
+    },
+    "retry_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["language", "path", "fn_name", "bound_tokens"],
+        "properties": {
+          "language": { "type": "string", "enum": ["c11", "moonbit"] },
+          "path": { "type": "string" },
+          "fn_name": { "type": "string" },
+          "bound_tokens": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "bounds_safe_public_types": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scan_packages", "ban_pub_fixed_array", "ban_unsafe_indexing", "forbidden_pub_types"],
+      "properties": {
+        "scan_packages": { "type": "array", "items": { "type": "string" } },
+        "ban_pub_fixed_array": { "type": "boolean" },
+        "ban_unsafe_indexing": { "type": "boolean" },
+        "forbidden_pub_types": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
