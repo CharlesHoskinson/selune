@@ -86,6 +86,52 @@ SFJ_HIDDEN int32_t sfj_decompress_v1(uint32_t suite,
 SFJ_HIDDEN int32_t sfj_sign_attempt_v1(struct sfj_vault_frame *frame,
                                        const struct sfj_attempt_v1 *in);
 
+/* Public verify-only chunked batch status codes, profiles & flags (R9). */
+enum {
+    SFJ_BATCH_OK = 0,
+    SFJ_BATCH_INVALID_SIG = 1,
+    SFJ_BATCH_MALFORMED = 2,
+    SFJ_BATCH_INVALID_ITEM = 251,
+    SFJ_BATCH_FALLBACK_SERIAL = 254
+};
+
+enum {
+    SFJ_BATCH_PROFILE_K1_CIP49 = 1,
+    SFJ_BATCH_PROFILE_K1_BITCOIN_DER = 2,
+    SFJ_BATCH_PROFILE_P256_DER = 3
+};
+
+enum {
+    SFJ_BATCH_FLAG_NONE = 0U,
+    SFJ_BATCH_FLAG_FORCE_NO_ENTROPY = 1U
+};
+
+SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_k1_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    uint32_t profile,
+    uint8_t *out_status);
+
+SFJ_HIDDEN int32_t sfj_pub_verify_ecdsa_p256_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    uint8_t *out_status);
+
+SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    uint32_t flags,
+    uint8_t *out_status);
+
+SFJ_HIDDEN int32_t sfj_k1_pub_verify_bip340_limbs(
+    const uint64_t e[4],
+    const uint64_t rx[4],
+    const uint64_t s[4],
+    const uint64_t pxy[8]);
+
 /* Runtime capability detection & ARMv8.4-DIT hardware posture helpers. */
 SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void);
 SFJ_HIDDEN int sfj_cpu_has_arm_dit(void);

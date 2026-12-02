@@ -14,6 +14,7 @@
 #define SFJ_P256_PUB_ONLY 1
 
 #include "sfj_pub_deps/sf_jasmin_pub_bridge_c.h"
+#include "sfj_pub_deps/sf_schnorr_batch_pub_c.h"
 
 MOONBIT_FFI_EXPORT
 int32_t sfj_mbt_pub_backend_ready(void)
@@ -90,4 +91,51 @@ int32_t sfj_mbt_p256_verify_ecdsa(
     const uint64_t s[4] = { s0, s1, s2, s3 };
     const uint64_t qxy[8] = { qx0, qx1, qx2, qx3, qy0, qy1, qy2, qy3 };
     return sfj_p256_pub_verify_ecdsa_limbs(z, r, s, qxy);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sfj_mbt_pub_verify_ecdsa_k1_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    int32_t profile,
+    uint8_t *out_status)
+{
+    if (chunk_buf == NULL || out_status == NULL || chunk_len < 0 ||
+        item_count < 0 || profile <= 0) {
+        return SFJ_ERROR;
+    }
+    return sfj_pub_verify_ecdsa_k1_chunk(
+        chunk_buf, chunk_len, item_count, (uint32_t)profile, out_status);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sfj_mbt_pub_verify_ecdsa_p256_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    uint8_t *out_status)
+{
+    if (chunk_buf == NULL || out_status == NULL || chunk_len < 0 ||
+        item_count < 0) {
+        return SFJ_ERROR;
+    }
+    return sfj_pub_verify_ecdsa_p256_chunk(
+        chunk_buf, chunk_len, item_count, out_status);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sfj_mbt_pub_verify_bip340_chunk(
+    const uint8_t *chunk_buf,
+    int32_t chunk_len,
+    int32_t item_count,
+    int32_t flags,
+    uint8_t *out_status)
+{
+    if (chunk_buf == NULL || out_status == NULL || chunk_len < 0 ||
+        item_count < 0 || flags < 0) {
+        return SFJ_ERROR;
+    }
+    return sfj_pub_verify_bip340_chunk(
+        chunk_buf, chunk_len, item_count, (uint32_t)flags, out_status);
 }

@@ -1,7 +1,10 @@
 pkgtype(kind: "library")
 
 import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_codec" @crypto_codec,
+  "hoskinson/agentic_crypto_field" @crypto_field,
+  "hoskinson/agentic_crypto_curve" @crypto_curve,
   "hoskinson/agentic_crypto_ecdsa" @crypto_ecdsa,
   "hoskinson/agentic_crypto_execution" @crypto_exec,
   "hoskinson/selune_cardano_conway" @cardano_ledger,

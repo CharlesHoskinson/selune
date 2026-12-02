@@ -467,3 +467,299 @@ test "a8: verify_worker_ok_policy catches forged lying-worker OK verdict on inva
     is Err(ProtocolError(_)),
   )
 }
+
+///|
+fn wb_bip340_valid_items() -> Array[Bytes] {
+  // Official BIP-340 test vectors 0..4 (all 5 valid, distinct keys & messages).
+  let vecs : Array[(String, String, String)] = [
+    (
+      "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+    ),
+    (
+      "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+      "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+      "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a",
+    ),
+    (
+      "dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8",
+      "7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c",
+      "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7",
+    ),
+    (
+      "25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3",
+    ),
+    (
+      "d69c3509bb99e412e68b0fe8544e72837dfa30746d8be2aa65975f29d22dc7b9",
+      "4df3c3f68fcc83b27e9d42c90431a72499f17875c81a599b566c9889b9696703",
+      "00000000000000000000003b78ce563f89a0ed9414f5aa28ad0d96d6795f9c6376afb1548af603b3eb45c9f8207dee1060cb71c04e80f593060b07d28308d7f4",
+    ),
+  ]
+  let out : Array[Bytes] = []
+  for i = 0; i < vecs.length(); i = i + 1 {
+    let (pk, msg, sig) = vecs[i]
+    out.push(encode_verify_triple_item(hex_lit(pk), hex_lit(msg), hex_lit(sig)))
+  }
+  out
+}
+
+///|
+fn assert_chunk_matches_serial_itemwise(
+  op : MtOpKind,
+  items : Array[Bytes],
+) -> Unit raise {
+  let chunk_res = eval_op_chunk(op, items)
+  assert_eq(chunk_res.length(), items.length())
+  for i = 0; i < items.length(); i = i + 1 {
+    let expected = eval_op_item(op, items[i])
+    assert_eq(chunk_res[i], expected)
+  }
+}
+
+///|
+test "R9 wire tag 7U Bip340SchnorrVerify and default chunk sizes" {
+  assert_eq(MtOpKind::Bip340SchnorrVerify.wire_tag(), 7U)
+  assert_eq(MtOpKind::from_wire_tag(7U), Some(MtOpKind::Bip340SchnorrVerify))
+  assert_eq(MtOpKind::from_wire_tag(8U), None)
+  assert_eq(MtOpKind::EcdsaSecp256k1Cip49.default_chunk_size(), 64)
+  assert_eq(MtOpKind::EcdsaSecp256k1Der.default_chunk_size(), 64)
+  assert_eq(MtOpKind::EcdsaP256Der.default_chunk_size(), 64)
+  assert_eq(MtOpKind::Bip340SchnorrVerify.default_chunk_size(), 128)
+  assert_eq(MtOpKind::Sha256.default_chunk_size(), 16)
+  assert_eq(MtOpKind::ConwayUtxoPrecheck.default_chunk_size(), 16)
+  // Wire roundtrip of HostToWorker ChunkReq with Bip340SchnorrVerify.
+  let v = wb_bip340_valid_items()
+  let enc = encode_host_to_worker_msg(
+    HostToWorkerMsg::ChunkReq(
+      epoch=99UL,
+      op=Bip340SchnorrVerify,
+      start_slot=12,
+      items=[v[0], v[1]],
+    ),
+  ).unwrap()
+  match decode_host_to_worker_frame(enc) {
+    Ok(HostToWorkerMsg::ChunkReq(epoch~, op~, start_slot~, items~)) => {
+      assert_eq(epoch, 99UL)
+      assert_eq(op, Bip340SchnorrVerify)
+      assert_eq(start_slot, 12)
+      assert_eq(items.length(), 2)
+    }
+    _ => fail("unexpected decode for Bip340SchnorrVerify frame")
+  }
+}
+
+///|
+test "R9 ECDSA chunked Montgomery batch verify: all-valid, s=0, r=0, high-S, malformed, portable parity" {
+  let k1_pub = hex_lit(
+    "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  )
+  let k1_dig = hex_lit(
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  )
+  let k1_sig64 = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+  )
+  let k1_der = hex_lit(
+    "3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+  )
+  let k1_s_zero_64 = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65010000000000000000000000000000000000000000000000000000000000000000",
+  )
+  let k1_r_zero_64 = hex_lit(
+    "00000000000000000000000000000000000000000000000000000000000000003a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+  )
+  // High-S (n - s): valid equation on curve, rejected by strict low-S.
+  let k1_high_s_64 = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501c58718c2700754aab1ec3ef09c6f27e4327f4b5252462af28750072b5f8006ea",
+  )
+  let k1_high_s_der = hex_lit(
+    "3045022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501022100c58718c2700754aab1ec3ef09c6f27e4327f4b5252462af28750072b5f8006ea",
+  )
+  let k1_s_zero_der = hex_lit(
+    "3025022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501020100",
+  )
+  let k1_s_ge_n_64 = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+  )
+
+  let cip49_items : Array[Bytes] = [
+    encode_verify_triple_item(k1_pub, k1_dig, k1_sig64),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_s_zero_64),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_r_zero_64),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_high_s_64),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_s_ge_n_64),
+    encode_verify_triple_item(k1_pub, flip_first_byte(k1_dig), k1_sig64),
+    encode_verify_triple_item(b"\x02\x00", k1_dig, k1_sig64),
+    b"\xff\x00", // malformed verify triple
+    encode_verify_triple_item(k1_pub, k1_dig, k1_sig64),
+  ]
+  assert_chunk_matches_serial_itemwise(EcdsaSecp256k1Cip49, cip49_items)
+  assert_eq(
+    eval_chunk_crypto_portable(EcdsaSecp256k1Cip49, cip49_items),
+    eval_op_chunk(EcdsaSecp256k1Cip49, cip49_items),
+  )
+
+  let der_items : Array[Bytes] = [
+    encode_verify_triple_item(k1_pub, k1_dig, k1_der),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_s_zero_der),
+    encode_verify_triple_item(k1_pub, k1_dig, k1_high_s_der),
+    encode_verify_triple_item(k1_pub, flip_first_byte(k1_dig), k1_der),
+    encode_verify_triple_item(k1_pub, k1_dig, b"\x30\x00"),
+    b"\x01\x02",
+    encode_verify_triple_item(k1_pub, k1_dig, k1_der),
+  ]
+  assert_chunk_matches_serial_itemwise(EcdsaSecp256k1Der, der_items)
+
+  let p256_pub = hex_lit(
+    "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+  )
+  let p256_dig = hex_lit(
+    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  )
+  let p256_der = hex_lit(
+    "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+  )
+  let p256_s_zero_der = hex_lit(
+    "3026022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367020100",
+  )
+  let p256_items : Array[Bytes] = [
+    encode_verify_triple_item(p256_pub, p256_dig, p256_der),
+    encode_verify_triple_item(p256_pub, p256_dig, p256_s_zero_der),
+    encode_verify_triple_item(p256_pub, flip_first_byte(p256_dig), p256_der),
+    encode_verify_triple_item(p256_pub, p256_dig, b"\x30\x01\x00"),
+    encode_verify_triple_item(b"\x04\x00", p256_dig, p256_der),
+    b"\xaa",
+    encode_verify_triple_item(p256_pub, p256_dig, p256_der),
+  ]
+  assert_chunk_matches_serial_itemwise(EcdsaP256Der, p256_items)
+  assert_eq(
+    eval_chunk_crypto_portable(EcdsaP256Der, p256_items),
+    eval_op_chunk(EcdsaP256Der, p256_items),
+  )
+}
+
+///|
+test "R9 BIP-340 Schnorr batch MSM: all-valid, 1-bad localization, multi-bad, s=0/malformed, entropy-failure fallback" {
+  let base = wb_bip340_valid_items()
+
+  // 1. Small chunk (< 4 -> direct serial)
+  assert_chunk_matches_serial_itemwise(Bip340SchnorrVerify, [base[0], base[1], base[2]])
+
+  // 2. All-valid chunk of 32 items (exercises randomized 128-bit GLV Pippenger XYZZ MSM)
+  let valid32 : Array[Bytes] = []
+  for i = 0; i < 32; i = i + 1 {
+    valid32.push(base[i % base.length()])
+  }
+  let res_valid = eval_op_chunk(Bip340SchnorrVerify, valid32)
+  assert_eq(res_valid.length(), 32)
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(res_valid[i], (VERDICT_OK, b"valid"))
+  }
+
+  // 3. Entropy-failure fallback control (flags=1 forces unavailable-CSPRNG serial fallback)
+  let res_no_rng = eval_op_chunk_with_flags(Bip340SchnorrVerify, valid32, 1)
+  assert_eq(res_no_rng, res_valid)
+
+  // 4. 1-bad-sig-in-chunk exact index localization (index 0, middle 13, last 31)
+  let bad_tv0 = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    flip_first_byte(
+      hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    ),
+    hex_lit(
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+    ),
+  )
+  for bad_pos in [0, 13, 31] {
+    let one_bad : Array[Bytes] = []
+    for i = 0; i < 32; i = i + 1 {
+      if i == bad_pos {
+        one_bad.push(bad_tv0)
+      } else {
+        one_bad.push(base[i % base.length()])
+      }
+    }
+    let got = eval_op_chunk(Bip340SchnorrVerify, one_bad)
+    let got_no_rng = eval_op_chunk_with_flags(Bip340SchnorrVerify, one_bad, 1)
+    assert_eq(got, got_no_rng)
+    for i = 0; i < 32; i = i + 1 {
+      if i == bad_pos {
+        assert_eq(got[i], (VERDICT_INVALID_SIG, b"bip340_invalid"))
+      } else {
+        assert_eq(got[i], (VERDICT_OK, b"valid"))
+      }
+    }
+  }
+
+  // 5. Multi-bad + s=0 + odd R.y (TV06) + off-curve pk (TV05) + r>=p + s>=n + malformed framing
+  let tv05_offcurve = encode_verify_triple_item(
+    hex_lit("eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34"),
+    hex_lit("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
+    hex_lit(
+      "6cff5c3ba86c69ea4b7376f31a9bcb4f74c1976089b2d9963da2e5543e17776969e89b4c5564d00349106b8497785dd7d1d713a8ae82b32fa79d5f7fc407d39b",
+    ),
+  )
+  let tv06_odd_ry = encode_verify_triple_item(
+    hex_lit("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659"),
+    hex_lit("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
+    hex_lit(
+      "fff97bd5755eeea420453a14355235d382f6472f8568a18b2f057a14602975563cc27944640ac607cd107ae10923d9ef7a73c643e166be5ebeafa34b1ac553e2",
+    ),
+  )
+  let s_zero_item = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    hex_lit(
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca82150000000000000000000000000000000000000000000000000000000000000000",
+    ),
+  )
+  let r_ge_p_item = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    hex_lit(
+      "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f25f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+    ),
+  )
+  let s_ge_n_item = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    hex_lit(
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca8215fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+    ),
+  )
+  let bad_pk_len = encode_verify_triple_item(b"\x01\x02", b"hi", Bytes::make(64, b'\x01'))
+  let bad_sig_len = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    b"hi",
+    b"\x01\x02",
+  )
+
+  let mixed : Array[Bytes] = [
+    base[0],
+    tv05_offcurve,
+    base[1],
+    bad_tv0,
+    base[2],
+    tv06_odd_ry,
+    base[3],
+    s_zero_item,
+    base[4],
+    r_ge_p_item,
+    s_ge_n_item,
+    bad_pk_len,
+    bad_sig_len,
+    b"\xde\xad",
+    base[0],
+    base[1],
+    base[2],
+    base[3],
+  ]
+  assert_chunk_matches_serial_itemwise(Bip340SchnorrVerify, mixed)
+  assert_eq(
+    eval_op_chunk_with_flags(Bip340SchnorrVerify, mixed, 1),
+    eval_op_chunk(Bip340SchnorrVerify, mixed),
+  )
+}

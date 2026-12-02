@@ -40,6 +40,7 @@ options(
     "fast_p256.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "fast_p256_native.mbt": [ "native" ],
     "fast_p256_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "batch_verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "crypto_curve_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "crypto_curve_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "order13_exhaustive_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],

@@ -920,3 +920,165 @@ test "native A8/E2: parallel pool FullReverify and SpotCheckEvery match serial r
   pool.close()
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
+
+///|
+test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact localization, buffer reuse & worker-loss" {
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin = resolve_worker_bin()
+  let base_bip340 = wb_bip340_valid_items()
+
+  // Build 160-item all-valid BIP-340 batch, 1-bad-sig batch, and mixed malformed+bad batch.
+  let bip_valid : Array[Bytes] = Array(capacity=160)
+  for i = 0; i < 160; i = i + 1 {
+    bip_valid.push(base_bip340[i % base_bip340.length()])
+  }
+  let bad_tv0 = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    flip_first_byte(
+      hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    ),
+    hex_lit(
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+    ),
+  )
+  let bip_one_bad : Array[Bytes] = Array(capacity=160)
+  for i = 0; i < 160; i = i + 1 {
+    bip_one_bad.push(
+      if i == 77 { bad_tv0 } else { base_bip340[i % base_bip340.length()] },
+    )
+  }
+  let tv05_offcurve = encode_verify_triple_item(
+    hex_lit("eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34"),
+    hex_lit("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
+    hex_lit(
+      "6cff5c3ba86c69ea4b7376f31a9bcb4f74c1976089b2d9963da2e5543e17776969e89b4c5564d00349106b8497785dd7d1d713a8ae82b32fa79d5f7fc407d39b",
+    ),
+  )
+  let s_zero_bip = encode_verify_triple_item(
+    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
+    hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
+    hex_lit(
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca82150000000000000000000000000000000000000000000000000000000000000000",
+    ),
+  )
+  let bip_mixed : Array[Bytes] = Array(capacity=96)
+  for i = 0; i < 96; i = i + 1 {
+    if i == 5 {
+      bip_mixed.push(tv05_offcurve)
+    } else if i == 23 {
+      bip_mixed.push(bad_tv0)
+    } else if i == 41 {
+      bip_mixed.push(s_zero_bip)
+    } else if i == 67 {
+      bip_mixed.push(b"\x00\x01")
+    } else if i == 95 {
+      bip_mixed.push(bad_tv0)
+    } else {
+      bip_mixed.push(base_bip340[i % base_bip340.length()])
+    }
+  }
+
+  // Serial references computed via run_batch_serial AND verified item-by-item.
+  let ref_valid = run_batch_serial(Bip340SchnorrVerify, bip_valid).unwrap()
+  assert_eq(ref_valid.first_error_slot, -1)
+  let ref_one_bad = run_batch_serial(Bip340SchnorrVerify, bip_one_bad).unwrap()
+  assert_eq(ref_one_bad.first_error_slot, 77)
+  let ref_mixed = run_batch_serial(Bip340SchnorrVerify, bip_mixed).unwrap()
+  assert_eq(ref_mixed.first_error_slot, 5)
+  for i = 0; i < bip_mixed.length(); i = i + 1 {
+    let (ec, ep) = eval_op_item(Bip340SchnorrVerify, bip_mixed[i])
+    assert_eq(ref_mixed.verdicts[i].code, ec)
+    assert_eq(ref_mixed.verdicts[i].payload, ep)
+  }
+
+  // ECDSA mixed chunks (k1 CIP-49 + P-256 DER with s=0, bad sig, malformed).
+  let k1_pub = hex_lit(
+    "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  )
+  let k1_dig = hex_lit(
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  )
+  let k1_sig64 = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+  )
+  let k1_s_zero = hex_lit(
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65010000000000000000000000000000000000000000000000000000000000000000",
+  )
+  let ecdsa_k1_mix : Array[Bytes] = Array(capacity=140)
+  for i = 0; i < 140; i = i + 1 {
+    if i == 19 {
+      ecdsa_k1_mix.push(encode_verify_triple_item(k1_pub, k1_dig, k1_s_zero))
+    } else if i == 73 {
+      ecdsa_k1_mix.push(
+        encode_verify_triple_item(k1_pub, flip_first_byte(k1_dig), k1_sig64),
+      )
+    } else if i == 129 {
+      ecdsa_k1_mix.push(encode_verify_triple_item(b"\x02\x00", k1_dig, k1_sig64))
+    } else {
+      ecdsa_k1_mix.push(encode_verify_triple_item(k1_pub, k1_dig, k1_sig64))
+    }
+  }
+  let ref_k1 = run_batch_serial(EcdsaSecp256k1Cip49, ecdsa_k1_mix).unwrap()
+  assert_eq(ref_k1.first_error_slot, 19)
+
+  // Sweep W = 1, 2, 4, 8, 16 with auto-default chunk_size=0 (64 ECDSA / 128 Schnorr)
+  // and verify 100% W-invariant canonical digests + exact per-slot verdicts + buffer reuse!
+  for w in [1, 2, 4, 8, 16] {
+    let pool = MtPool::open(
+      MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
+    ).unwrap()
+
+    let r1 = pool.run_batch(Bip340SchnorrVerify, bip_valid).unwrap()
+    assert_eq(r1.chunk_size, 128)
+    assert_eq(r1.first_error_slot, -1)
+    assert_eq(r1.canonical_digest, ref_valid.canonical_digest)
+    assert_eq(r1.verdicts, ref_valid.verdicts)
+
+    let r2 = pool.run_batch(Bip340SchnorrVerify, bip_one_bad).unwrap()
+    assert_eq(r2.first_error_slot, 77)
+    assert_eq(r2.canonical_digest, ref_one_bad.canonical_digest)
+    assert_eq(r2.verdicts, ref_one_bad.verdicts)
+
+    let r3 = pool.run_batch(Bip340SchnorrVerify, bip_mixed).unwrap()
+    assert_eq(r3.first_error_slot, 5)
+    assert_eq(r3.canonical_digest, ref_mixed.canonical_digest)
+    assert_eq(r3.verdicts, ref_mixed.verdicts)
+
+    let r4 = pool.run_batch(EcdsaSecp256k1Cip49, ecdsa_k1_mix).unwrap()
+    assert_eq(r4.chunk_size, 64)
+    assert_eq(r4.first_error_slot, 19)
+    assert_eq(r4.canonical_digest, ref_k1.canonical_digest)
+    assert_eq(r4.verdicts, ref_k1.verdicts)
+
+    // FullReverify policy on BIP-340 on same persistent pool (buffer reuse).
+    let r5 = pool.run_batch(
+      Bip340SchnorrVerify,
+      bip_one_bad,
+      verify_ok_policy=FullReverify,
+    ).unwrap()
+    assert_eq(r5.canonical_digest, ref_one_bad.canonical_digest)
+
+    pool.close()
+  }
+
+  // Worker-loss handling on Bip340SchnorrVerify: SIGKILL worker 0 -> fail-closed WorkerLost.
+  let pool_kill = MtPool::open({
+    workers: 4,
+    chunk_size: 16,
+    deadline_ms: 10000,
+    worker_bin: bin,
+  }).unwrap()
+  let pids = pool_kill.worker_pids()
+  assert_eq(pids.length(), 4)
+  let _ = wb_sfmt_terminate_pid(pids[0], 9)
+  let kill_res = pool_kill.run_batch(Bip340SchnorrVerify, bip_valid)
+  match kill_res {
+    Err(WorkerLost(_, _, _)) => ()
+    Ok(_) => fail("expected WorkerLost after killing BIP-340 worker, got Ok")
+    Err(e) => fail("expected WorkerLost after killing BIP-340 worker, got \{e}")
+  }
+  assert_false(pool_kill.is_open())
+  assert_true(pool_kill.last_reap_rc() >= 0)
+  pool_kill.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}

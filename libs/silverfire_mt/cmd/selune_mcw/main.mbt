@@ -100,50 +100,16 @@ fn main {
     Err(_) => return
   }
 
-  // Serve typed Host -> Worker channel messages until Shutdown or parent EOF (E2).
+  // Serve typed Host -> Worker channel messages with pre-allocated reusable buffers
+  // and chunk-level batch verification until Shutdown or parent EOF (E2 / R9).
+  let session = @mt.WorkerIoSession::new()
   while true {
-    let frame = match @mt.worker_read_frame(sock_fd) {
-      Ok(None) => return
-      Ok(Some(f)) => f
-      Err(_) => {
-        send_error_best_effort(sock_fd, 0UL, b"malformed_request_frame")
+    match session.serve_once(sock_fd) {
+      Ok(true) => ()
+      Ok(false) => return
+      Err((epoch, _err)) => {
+        send_error_best_effort(sock_fd, epoch, b"invalid_host_to_worker_msg")
         return
-      }
-    }
-    let host_msg = match
-      @mt.decode_host_to_worker_parts(frame.header, frame.payload) {
-      Ok(m) => m
-      Err(_) => {
-        send_error_best_effort(
-          sock_fd,
-          frame.header.epoch,
-          b"invalid_host_to_worker_msg",
-        )
-        return
-      }
-    }
-    match host_msg {
-      Shutdown(..) => return
-      ChunkReq(epoch~, op~, start_slot~, items~) => {
-        let verdicts : Array[@mt.MtSlotVerdict] = Array(capacity=items.length())
-        for idx = 0; idx < items.length(); idx = idx + 1 {
-          let (code, payload) = @mt.eval_op_item(op, items[idx])
-          verdicts.push({ slot: start_slot + idx, code, payload })
-        }
-        let resp_frame = match
-          @mt.encode_worker_to_host_msg(
-            @mt.WorkerToHostMsg::ChunkResp(epoch~, op~, start_slot~, verdicts~),
-          ) {
-          Ok(f) => f
-          Err(_) => {
-            send_error_best_effort(sock_fd, epoch, b"encode_resp_failed")
-            return
-          }
-        }
-        match @mt.worker_write_all(sock_fd, resp_frame) {
-          Ok(_) => ()
-          Err(_) => return
-        }
       }
     }
   }

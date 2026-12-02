@@ -26,6 +26,12 @@ pub const MAX_WORKERS : Int = 32
 pub const DEFAULT_CHUNK_SIZE : Int = 16
 
 ///|
+pub const DEFAULT_ECDSA_CHUNK_SIZE : Int = 64
+
+///|
+pub const DEFAULT_SCHNORR_CHUNK_SIZE : Int = 128
+
+///|
 pub const MAX_CHUNK_SIZE : Int = 256
 
 ///|
@@ -70,6 +76,7 @@ pub(all) enum MtOpKind {
   EcdsaSecp256k1Der
   EcdsaP256Der
   ConwayUtxoPrecheck
+  Bip340SchnorrVerify
 }
 
 ///|
@@ -81,6 +88,7 @@ pub fn MtOpKind::wire_tag(self : MtOpKind) -> UInt {
     EcdsaSecp256k1Der => 4U
     EcdsaP256Der => 5U
     ConwayUtxoPrecheck => 6U
+    Bip340SchnorrVerify => 7U
   }
 }
 
@@ -93,7 +101,24 @@ pub fn MtOpKind::from_wire_tag(tag : UInt) -> MtOpKind? {
     4U => Some(EcdsaSecp256k1Der)
     5U => Some(EcdsaP256Der)
     6U => Some(ConwayUtxoPrecheck)
+    7U => Some(Bip340SchnorrVerify)
     _ => None
+  }
+}
+
+///|
+/// Recommended per-worker chunk size for each operation (`R9`).
+/// Uses 64 for ECDSA (`secp256k1`, `P-256`) and 128 for BIP-340 Schnorr
+/// batch MSM to amortize IPC and batch inversion across 16–24 cores.
+pub fn MtOpKind::default_chunk_size(self : MtOpKind) -> Int {
+  match self {
+    Sha256 => DEFAULT_CHUNK_SIZE
+    Ed25519Verify => 32
+    EcdsaSecp256k1Cip49 => DEFAULT_ECDSA_CHUNK_SIZE
+    EcdsaSecp256k1Der => DEFAULT_ECDSA_CHUNK_SIZE
+    EcdsaP256Der => DEFAULT_ECDSA_CHUNK_SIZE
+    ConwayUtxoPrecheck => DEFAULT_CHUNK_SIZE
+    Bip340SchnorrVerify => DEFAULT_SCHNORR_CHUNK_SIZE
   }
 }
 
@@ -109,7 +134,7 @@ pub(all) struct MtBatchConfig {
 ///|
 pub fn MtBatchConfig::default(
   workers? : Int = 1,
-  chunk_size? : Int = DEFAULT_CHUNK_SIZE,
+  chunk_size? : Int = 0,
   deadline_ms? : Int = DEFAULT_DEADLINE_MS,
   worker_bin? : String = "",
 ) -> MtBatchConfig {

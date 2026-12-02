@@ -65,6 +65,44 @@ extern "c" fn ffi_sfmt_nb_write(
 
 ///|
 #borrow(buf)
+extern "c" fn ffi_sfmt_nb_write_fixed(
+  fd : Int,
+  buf : FixedArray[Byte],
+  off : Int,
+  len : Int,
+) -> Int = "sfmt_nb_write"
+
+///|
+#borrow(chunk_buf, out_status)
+extern "c" fn ffi_sfj_pub_verify_ecdsa_k1_chunk(
+  chunk_buf : FixedArray[Byte],
+  chunk_len : Int,
+  item_count : Int,
+  profile : Int,
+  out_status : FixedArray[Byte],
+) -> Int = "sfj_mbt_pub_verify_ecdsa_k1_chunk"
+
+///|
+#borrow(chunk_buf, out_status)
+extern "c" fn ffi_sfj_pub_verify_ecdsa_p256_chunk(
+  chunk_buf : FixedArray[Byte],
+  chunk_len : Int,
+  item_count : Int,
+  out_status : FixedArray[Byte],
+) -> Int = "sfj_mbt_pub_verify_ecdsa_p256_chunk"
+
+///|
+#borrow(chunk_buf, out_status)
+extern "c" fn ffi_sfj_pub_verify_bip340_chunk(
+  chunk_buf : FixedArray[Byte],
+  chunk_len : Int,
+  item_count : Int,
+  flags : Int,
+  out_status : FixedArray[Byte],
+) -> Int = "sfj_mbt_pub_verify_bip340_chunk"
+
+///|
+#borrow(buf)
 extern "c" fn ffi_sfmt_nb_read(
   fd : Int,
   buf : FixedArray[Byte],
@@ -253,9 +291,712 @@ fn fixed_slice_to_bytes(buf : FixedArray[Byte], len : Int) -> Bytes {
 }
 
 ///|
+fn read_u16_le_fixed(b : FixedArray[Byte], off : Int) -> Int {
+  b[off].to_int() | (b[off + 1].to_int() << 8)
+}
+
+///|
+fn read_u32_le_fixed(b : FixedArray[Byte], off : Int) -> UInt {
+  b[off].to_uint() |
+  (b[off + 1].to_uint() << 8) |
+  (b[off + 2].to_uint() << 16) |
+  (b[off + 3].to_uint() << 24)
+}
+
+///|
+fn read_u64_le_fixed(b : FixedArray[Byte], off : Int) -> UInt64 {
+  let mut acc : UInt64 = 0UL
+  for i = 0; i < 8; i = i + 1 {
+    acc = acc | (b[off + i].to_uint64() << (i * 8))
+  }
+  acc
+}
+
+///|
+fn slice_fixed_to_bytes(b : FixedArray[Byte], start : Int, len : Int) -> Bytes {
+  if start < 0 || len <= 0 || start > b.length() || len > b.length() - start {
+    return b""
+  }
+  let out : FixedArray[Byte] = FixedArray::make(len, b'\x00')
+  b.blit_to(out, len=len, src_offset=start, dst_offset=0)
+  out.unsafe_reinterpret_as_bytes()
+}
+
+///|
+fn is_valid_ascii_at(b : FixedArray[Byte], pos : Int) -> Bool {
+  b[pos] == b'v' &&
+  b[pos + 1] == b'a' &&
+  b[pos + 2] == b'l' &&
+  b[pos + 3] == b'i' &&
+  b[pos + 4] == b'd'
+}
+
+///|
+fn map_batch_status_to_verdict(op : MtOpKind, status : Int) -> (Int, Bytes) {
+  if status == VERDICT_OK {
+    return (VERDICT_OK, k_interned_valid_bytes)
+  }
+  if status == VERDICT_INVALID_ITEM {
+    return (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+  }
+  match op {
+    EcdsaSecp256k1Cip49 =>
+      if status == VERDICT_MALFORMED_CRYPTO {
+        (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+      } else {
+        (VERDICT_INVALID_SIG, b"cip49_invalid")
+      }
+    EcdsaSecp256k1Der =>
+      if status == VERDICT_MALFORMED_CRYPTO {
+        (VERDICT_MALFORMED_CRYPTO, b"secp256k1_der_malformed")
+      } else {
+        (VERDICT_INVALID_SIG, b"secp256k1_der_invalid")
+      }
+    EcdsaP256Der =>
+      if status == VERDICT_MALFORMED_CRYPTO {
+        (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+      } else {
+        (VERDICT_INVALID_SIG, b"p256_der_invalid")
+      }
+    Bip340SchnorrVerify =>
+      if status == VERDICT_MALFORMED_CRYPTO {
+        (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
+      } else {
+        (VERDICT_INVALID_SIG, b"bip340_invalid")
+      }
+    _ => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+  }
+}
+
+///|
+fn decode_header_from_fixed(
+  raw : FixedArray[Byte],
+  len : Int,
+) -> Result[SfmtHeader, MtBatchError] {
+  if len < SFMT_HEADER_BYTES || raw.length() < SFMT_HEADER_BYTES {
+    return Err(ProtocolError("truncated SFMT header"))
+  }
+  let magic = read_u32_le_fixed(raw, 0)
+  if magic != SFMT_MAGIC {
+    return Err(ProtocolError("bad SFMT magic"))
+  }
+  let version = read_u16_le_fixed(raw, 4)
+  if version != SFMT_VERSION {
+    return Err(ProtocolError("unsupported SFMT version"))
+  }
+  let msg_type = read_u16_le_fixed(raw, 6)
+  if !is_valid_msg_type(msg_type) {
+    return Err(ProtocolError("unknown SFMT msg_type"))
+  }
+  let epoch = read_u64_le_fixed(raw, 8)
+  let op_kind = read_u32_le_fixed(raw, 16)
+  if msg_type == MSG_CHUNK_REQ || msg_type == MSG_CHUNK_RESP {
+    match MtOpKind::from_wire_tag(op_kind) {
+      None => return Err(ProtocolError("unknown SFMT op_kind"))
+      Some(_) => ()
+    }
+  }
+  let start_u = read_u32_le_fixed(raw, 20)
+  let count_u = read_u32_le_fixed(raw, 24)
+  let plen_u = read_u32_le_fixed(raw, 28)
+  if start_u > 0x7FFF_FFFFU || count_u > 0x7FFF_FFFFU {
+    return Err(ProtocolError("start_slot or item_count exceeds Int31 bound"))
+  }
+  if plen_u > MAX_FRAME_BYTES.reinterpret_as_uint() {
+    return Err(ProtocolError("SFMT payload_len exceeds MAX_FRAME_BYTES"))
+  }
+  Ok({
+    version,
+    msg_type,
+    epoch,
+    op_kind,
+    start_slot: start_u.reinterpret_as_int(),
+    item_count: count_u.reinterpret_as_int(),
+    payload_len: plen_u.reinterpret_as_int(),
+  })
+}
+
+///|
+fn encode_chunk_req_into_fixed(
+  buf : FixedArray[Byte],
+  epoch : UInt64,
+  op_kind : UInt,
+  items : Array[Bytes],
+  start_slot : Int,
+  item_count : Int,
+) -> Result[(FixedArray[Byte], Int), MtBatchError] {
+  if start_slot < 0 || item_count < 0 || start_slot + item_count > items.length() {
+    return Err(ProtocolError("chunk slice out of bounds"))
+  }
+  let mut plen = 0
+  for i = 0; i < item_count; i = i + 1 {
+    let ilen = items[start_slot + i].length()
+    if ilen > MAX_FRAME_BYTES - plen - 4 {
+      return Err(ProtocolError("chunk request exceeds MAX_FRAME_BYTES"))
+    }
+    plen = plen + 4 + ilen
+  }
+  let total = SFMT_HEADER_BYTES + plen
+  let dst = if buf.length() >= total {
+    buf
+  } else {
+    FixedArray::make(total, b'\x00')
+  }
+  write_header_into(
+    dst,
+    MSG_CHUNK_REQ,
+    epoch,
+    op_kind,
+    start_slot,
+    item_count,
+    plen,
+  )
+  let mut pos = SFMT_HEADER_BYTES
+  for i = 0; i < item_count; i = i + 1 {
+    let item = items[start_slot + i]
+    let ilen = item.length()
+    write_u32_le(dst, pos, ilen.reinterpret_as_uint())
+    pos = pos + 4
+    if ilen > 0 {
+      dst.blit_from_bytes(pos, item, 0, ilen)
+      pos = pos + ilen
+    }
+  }
+  Ok((dst, total))
+}
+
+///|
+fn encode_chunk_resp_pairs_into_fixed(
+  buf : FixedArray[Byte],
+  epoch : UInt64,
+  op_kind : UInt,
+  start_slot : Int,
+  verdicts : Array[(Int, Bytes)],
+) -> Result[(FixedArray[Byte], Int), MtBatchError] {
+  if start_slot < 0 {
+    return Err(ProtocolError("negative start_slot"))
+  }
+  let mut plen = 0
+  for i = 0; i < verdicts.length(); i = i + 1 {
+    let (code, payload) = verdicts[i]
+    if code < 0 || code > 255 {
+      return Err(ProtocolError("verdict code must fit in u8 (0..=255)"))
+    }
+    let dlen = payload.length()
+    if dlen > MAX_FRAME_BYTES - plen - 5 {
+      return Err(ProtocolError("chunk response exceeds MAX_FRAME_BYTES"))
+    }
+    plen = plen + 5 + dlen
+  }
+  let total = SFMT_HEADER_BYTES + plen
+  let dst = if buf.length() >= total {
+    buf
+  } else {
+    FixedArray::make(total, b'\x00')
+  }
+  write_header_into(
+    dst,
+    MSG_CHUNK_RESP,
+    epoch,
+    op_kind,
+    start_slot,
+    verdicts.length(),
+    plen,
+  )
+  let mut pos = SFMT_HEADER_BYTES
+  for i = 0; i < verdicts.length(); i = i + 1 {
+    let (code, payload) = verdicts[i]
+    let dlen = payload.length()
+    dst[pos] = code.to_byte()
+    write_u32_le(dst, pos + 1, dlen.reinterpret_as_uint())
+    pos = pos + 5
+    if dlen > 0 {
+      dst.blit_from_bytes(pos, payload, 0, dlen)
+      pos = pos + dlen
+    }
+  }
+  Ok((dst, total))
+}
+
+///|
+fn decode_chunk_req_from_fixed(
+  raw : FixedArray[Byte],
+  payload_len : Int,
+  expected_count : Int,
+) -> Result[Array[Bytes], MtBatchError] {
+  if expected_count < 0 ||
+    expected_count > MAX_CHUNK_SIZE ||
+    payload_len < 0 ||
+    payload_len > raw.length() {
+    return Err(ProtocolError("invalid chunk item_count"))
+  }
+  let items : Array[Bytes] = Array(capacity=expected_count)
+  let mut pos = 0
+  for _i = 0; _i < expected_count; _i = _i + 1 {
+    if payload_len - pos < 4 {
+      return Err(ProtocolError("truncated chunk item length"))
+    }
+    let len_u = read_u32_le_fixed(raw, pos)
+    pos = pos + 4
+    if len_u > (payload_len - pos).reinterpret_as_uint() {
+      return Err(ProtocolError("truncated chunk item body"))
+    }
+    let ilen = len_u.reinterpret_as_int()
+    items.push(slice_fixed_to_bytes(raw, pos, ilen))
+    pos = pos + ilen
+  }
+  if pos != payload_len {
+    return Err(ProtocolError("trailing bytes in chunk request payload"))
+  }
+  Ok(items)
+}
+
+///|
+fn decode_chunk_resp_from_fixed(
+  raw : FixedArray[Byte],
+  payload_len : Int,
+  start_slot : Int,
+  expected_count : Int,
+) -> Result[Array[MtSlotVerdict], MtBatchError] {
+  if start_slot < 0 ||
+    expected_count < 0 ||
+    expected_count > MAX_CHUNK_SIZE ||
+    payload_len < 0 ||
+    payload_len > raw.length() {
+    return Err(ProtocolError("invalid chunk response range"))
+  }
+  let out : Array[MtSlotVerdict] = Array(capacity=expected_count)
+  let mut pos = 0
+  for i = 0; i < expected_count; i = i + 1 {
+    if payload_len - pos < 5 {
+      return Err(ProtocolError("truncated chunk response entry header"))
+    }
+    let code = raw[pos].to_int()
+    let len_u = read_u32_le_fixed(raw, pos + 1)
+    pos = pos + 5
+    if len_u > (payload_len - pos).reinterpret_as_uint() {
+      return Err(ProtocolError("truncated chunk response detail bytes"))
+    }
+    let dlen = len_u.reinterpret_as_int()
+    let detail = if code == VERDICT_OK &&
+      dlen == 5 &&
+      is_valid_ascii_at(raw, pos) {
+      k_interned_valid_bytes
+    } else {
+      slice_fixed_to_bytes(raw, pos, dlen)
+    }
+    pos = pos + dlen
+    out.push({ slot: start_slot + i, code, payload: detail })
+  }
+  if pos != payload_len {
+    return Err(ProtocolError("trailing bytes in chunk response payload"))
+  }
+  Ok(out)
+}
+
+///|
+fn decode_worker_to_host_from_fixed(
+  hdr : SfmtHeader,
+  raw : FixedArray[Byte],
+  payload_len : Int,
+) -> Result[WorkerToHostMsg, MtBatchError] {
+  if payload_len != hdr.payload_len || payload_len < 0 || payload_len > raw.length() {
+    return Err(ProtocolError("WorkerToHost payload length mismatch"))
+  }
+  let tag = match WorkerToHostTag::from_wire_code(hdr.msg_type) {
+    Some(t) => t
+    None =>
+      return Err(
+        ProtocolError(
+          "unexpected or wrong-direction opcode on WorkerToHost channel: \{hdr.msg_type}",
+        ),
+      )
+  }
+  match tag {
+    Ready => {
+      if hdr.payload_len != SFMT_READY_PAYLOAD_BYTES ||
+        hdr.item_count != 0 ||
+        hdr.start_slot != 0 {
+        return Err(ProtocolError("malformed WorkerToHost Ready frame"))
+      }
+      let payload = slice_fixed_to_bytes(raw, 0, payload_len)
+      let ready = match decode_ready_payload(payload) {
+        Ok(r) => r
+        Err(e) => return Err(e)
+      }
+      Ok(WorkerToHostMsg::Ready(epoch=hdr.epoch, payload=ready))
+    }
+    ChunkResp => {
+      let op = match MtOpKind::from_wire_tag(hdr.op_kind) {
+        Some(o) => o
+        None =>
+          return Err(ProtocolError("unknown op_kind in WorkerToHost ChunkResp"))
+      }
+      let verdicts = match
+        decode_chunk_resp_from_fixed(raw, payload_len, hdr.start_slot, hdr.item_count) {
+        Ok(vs) => vs
+        Err(e) => return Err(e)
+      }
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        if !is_valid_verdict_code(verdicts[i].code) {
+          return Err(
+            ProtocolError(
+              "unknown verdict code \{verdicts[i].code} in WorkerToHost ChunkResp",
+            ),
+          )
+        }
+      }
+      Ok(
+        WorkerToHostMsg::ChunkResp(
+          epoch=hdr.epoch,
+          op~,
+          start_slot=hdr.start_slot,
+          verdicts~,
+        ),
+      )
+    }
+    Error => {
+      let payload = slice_fixed_to_bytes(raw, 0, payload_len)
+      let detail = @crypto_codec.utf8_decode_strict(payload) catch {
+        _ => ""
+      }
+      Ok(WorkerToHostMsg::Error(epoch=hdr.epoch, detail~))
+    }
+  }
+}
+
+///|
+/// Blocking-with-poll+EINTR write of a prefix `[0..len)` of a reusable `FixedArray[Byte]`.
+fn worker_write_fixed_all(
+  fd : Int,
+  data : FixedArray[Byte],
+  total : Int,
+) -> Result[Unit, MtBatchError] {
+  let mut off = 0
+  while off < total {
+    let n = ffi_sfmt_nb_write_fixed(fd, data, off, total - off)
+    if n > 0 {
+      off = off + n
+    } else if n == 0 {
+      let rev = ffi_sfmt_worker_wait_fd(fd, 2)
+      if rev < 0 {
+        return Err(ProtocolError("worker poll write failed (rc=\{rev})"))
+      }
+      if (rev & 4) != 0 && (rev & 2) == 0 {
+        return Err(ProtocolError("worker peer closed during write"))
+      }
+    } else {
+      return Err(ProtocolError("worker write error"))
+    }
+  }
+  Ok(())
+}
+
+///|
+let native_chunk_pack_buf : Ref[FixedArray[Byte]] = {
+  val: FixedArray::make(32768, b'\x00'),
+}
+
+///|
+let native_chunk_status_buf : FixedArray[Byte] = FixedArray::make(
+  MAX_CHUNK_SIZE,
+  b'\x00',
+)
+
+///|
+fn slice_raw_chunk_item_at(
+  raw_buf : FixedArray[Byte],
+  payload_len : Int,
+  target_idx : Int,
+) -> Bytes? {
+  let mut pos = 0
+  let mut cur = 0
+  while cur <= target_idx {
+    if payload_len - pos < 4 {
+      return None
+    }
+    let len_u = read_u32_le_fixed(raw_buf, pos)
+    pos = pos + 4
+    if len_u > (payload_len - pos).reinterpret_as_uint() {
+      return None
+    }
+    let ilen = len_u.reinterpret_as_int()
+    if cur == target_idx {
+      return Some(slice_fixed_to_bytes(raw_buf, pos, ilen))
+    }
+    pos = pos + ilen
+    cur = cur + 1
+  }
+  None
+}
+
+///|
+/// Native verify-only zero-copy chunk evaluator operating directly on raw
+/// length-prefixed SFMT chunk request payload bytes (`u32_le(len) || item`).
+/// Uses Montgomery batch inversion for ECDSA chunks and 128-bit randomized GLV
+/// Pippenger MSM with automatic exact serial fallback for BIP-340 Schnorr chunks.
+fn eval_chunk_crypto_raw(
+  op : MtOpKind,
+  raw_buf : FixedArray[Byte],
+  payload_len : Int,
+  item_count : Int,
+  flags : Int,
+  status_buf : FixedArray[Byte],
+) -> Array[(Int, Bytes)]? {
+  if item_count < 0 ||
+    item_count > MAX_CHUNK_SIZE ||
+    payload_len < 0 ||
+    payload_len > raw_buf.length() ||
+    status_buf.length() < item_count {
+    return None
+  }
+  if item_count == 0 {
+    return if payload_len == 0 { Some([]) } else { None }
+  }
+  let rc = match op {
+    EcdsaSecp256k1Cip49 =>
+      ffi_sfj_pub_verify_ecdsa_k1_chunk(
+        raw_buf, payload_len, item_count, 1, status_buf,
+      )
+    EcdsaSecp256k1Der =>
+      ffi_sfj_pub_verify_ecdsa_k1_chunk(
+        raw_buf, payload_len, item_count, 2, status_buf,
+      )
+    EcdsaP256Der =>
+      ffi_sfj_pub_verify_ecdsa_p256_chunk(
+        raw_buf, payload_len, item_count, status_buf,
+      )
+    Bip340SchnorrVerify =>
+      ffi_sfj_pub_verify_bip340_chunk(
+        raw_buf, payload_len, item_count, flags, status_buf,
+      )
+    _ => return None
+  }
+  if rc != 0 {
+    return None
+  }
+  let out : Array[(Int, Bytes)] = Array(capacity=item_count)
+  for i = 0; i < item_count; i = i + 1 {
+    let st = status_buf[i].to_int()
+    if st == 254 {
+      match slice_raw_chunk_item_at(raw_buf, payload_len, i) {
+        Some(item) => out.push(eval_op_item(op, item))
+        None => return None
+      }
+    } else {
+      out.push(map_batch_status_to_verdict(op, st))
+    }
+  }
+  Some(out)
+}
+
+///|
+/// Native target chunked crypto evaluator backing `eval_op_chunk` (`R9`).
+/// Reuses `native_chunk_pack_buf` across calls (zero per-chunk alloc once warmed).
+fn eval_chunk_crypto_accel(
+  op : MtOpKind,
+  items : Array[Bytes],
+  flags : Int,
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  if n == 0 {
+    return []
+  }
+  if n > MAX_CHUNK_SIZE {
+    let out : Array[(Int, Bytes)] = Array(capacity=n)
+    let mut start = 0
+    while start < n {
+      let rem = n - start
+      let cnt = if rem < MAX_CHUNK_SIZE { rem } else { MAX_CHUNK_SIZE }
+      let sub : Array[Bytes] = Array(capacity=cnt)
+      for j = 0; j < cnt; j = j + 1 {
+        sub.push(items[start + j])
+      }
+      let part = eval_chunk_crypto_accel(op, sub, flags)
+      for j = 0; j < part.length(); j = j + 1 {
+        out.push(part[j])
+      }
+      start = start + cnt
+    }
+    return out
+  }
+  let mut plen = 0
+  for i = 0; i < n; i = i + 1 {
+    let ilen = items[i].length()
+    if ilen > MAX_FRAME_BYTES - plen - 4 {
+      let fallback : Array[(Int, Bytes)] = Array(capacity=n)
+      for k = 0; k < n; k = k + 1 {
+        fallback.push(eval_op_item(op, items[k]))
+      }
+      return fallback
+    }
+    plen = plen + 4 + ilen
+  }
+  let mut pack = native_chunk_pack_buf.val
+  if pack.length() < plen {
+    pack = FixedArray::make(plen, b'\x00')
+    native_chunk_pack_buf.val = pack
+  }
+  let mut pos = 0
+  for i = 0; i < n; i = i + 1 {
+    let item = items[i]
+    let ilen = item.length()
+    write_u32_le(pack, pos, ilen.reinterpret_as_uint())
+    pos = pos + 4
+    if ilen > 0 {
+      pack.blit_from_bytes(pos, item, 0, ilen)
+      pos = pos + ilen
+    }
+  }
+  match eval_chunk_crypto_raw(op, pack, plen, n, flags, native_chunk_status_buf) {
+    Some(res) => res
+    None => eval_chunk_crypto_portable(op, items)
+  }
+}
+
+///|
+/// Reusable zero-churn worker I/O session for `selune_mcw` (`R9`).
+/// Pre-allocates RX header, RX payload, TX response, and status scratch buffers
+/// once at worker startup and evaluates ECDSA / BIP-340 chunks directly in-place.
+pub struct WorkerIoSession {
+  priv rx_hdr : FixedArray[Byte]
+  priv mut rx_body : FixedArray[Byte]
+  priv mut tx_buf : FixedArray[Byte]
+  priv status_buf : FixedArray[Byte]
+}
+
+///|
+pub fn WorkerIoSession::new() -> WorkerIoSession {
+  {
+    rx_hdr: FixedArray::make(SFMT_HEADER_BYTES, b'\x00'),
+    rx_body: FixedArray::make(32768, b'\x00'),
+    tx_buf: FixedArray::make(8192, b'\x00'),
+    status_buf: FixedArray::make(MAX_CHUNK_SIZE, b'\x00'),
+  }
+}
+
+///|
+/// Serve one SFMT host frame over `fd` using reusable scratch buffers.
+/// Returns `Ok(true)` to continue, `Ok(false)` on clean EOF or `Shutdown`,
+/// or `Err((epoch, error))` on protocol/framing failure.
+pub fn WorkerIoSession::serve_once(
+  self : WorkerIoSession,
+  fd : Int,
+) -> Result[Bool, (UInt64, MtBatchError)] {
+  match worker_read_exact(fd, self.rx_hdr, SFMT_HEADER_BYTES) {
+    Err(e) => return Err((0UL, e))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  let hdr = match decode_header_from_fixed(self.rx_hdr, SFMT_HEADER_BYTES) {
+    Ok(h) => h
+    Err(e) => return Err((0UL, e))
+  }
+  if hdr.payload_len > self.rx_body.length() {
+    self.rx_body = FixedArray::make(hdr.payload_len, b'\x00')
+  }
+  if hdr.payload_len > 0 {
+    match worker_read_exact(fd, self.rx_body, hdr.payload_len) {
+      Err(e) => return Err((hdr.epoch, e))
+      Ok(false) =>
+        return Err((hdr.epoch, ProtocolError("EOF inside SFMT payload")))
+      Ok(true) => ()
+    }
+  }
+  let tag = match HostToWorkerTag::from_wire_code(hdr.msg_type) {
+    Some(t) => t
+    None =>
+      return Err(
+        (
+          hdr.epoch,
+          ProtocolError(
+            "unexpected or wrong-direction opcode on HostToWorker channel: \{hdr.msg_type}",
+          ),
+        ),
+      )
+  }
+  match tag {
+    Shutdown => {
+      if hdr.payload_len != 0 || hdr.item_count != 0 || hdr.start_slot != 0 {
+        return Err(
+          (hdr.epoch, ProtocolError("malformed HostToWorker Shutdown frame")),
+        )
+      }
+      Ok(false)
+    }
+    ChunkReq => {
+      let op = match MtOpKind::from_wire_tag(hdr.op_kind) {
+        Some(o) => o
+        None =>
+          return Err(
+            (hdr.epoch, ProtocolError("unknown op_kind in HostToWorker ChunkReq")),
+          )
+      }
+      if hdr.item_count < 0 || hdr.item_count > MAX_CHUNK_SIZE {
+        return Err((hdr.epoch, ProtocolError("invalid chunk item_count")))
+      }
+      let pairs : Array[(Int, Bytes)] = match op {
+        EcdsaSecp256k1Cip49
+        | EcdsaSecp256k1Der
+        | EcdsaP256Der
+        | Bip340SchnorrVerify =>
+          match
+            eval_chunk_crypto_raw(
+              op,
+              self.rx_body,
+              hdr.payload_len,
+              hdr.item_count,
+              0,
+              self.status_buf,
+            ) {
+            Some(res) => res
+            None =>
+              match
+                decode_chunk_req_from_fixed(
+                  self.rx_body,
+                  hdr.payload_len,
+                  hdr.item_count,
+                ) {
+                Ok(items) => eval_op_chunk(op, items)
+                Err(e) => return Err((hdr.epoch, e))
+              }
+          }
+        Sha256 | Ed25519Verify | ConwayUtxoPrecheck =>
+          match
+            decode_chunk_req_from_fixed(
+              self.rx_body,
+              hdr.payload_len,
+              hdr.item_count,
+            ) {
+            Ok(items) => eval_op_chunk(op, items)
+            Err(e) => return Err((hdr.epoch, e))
+          }
+      }
+      let (tx_dst, tx_len) = match
+        encode_chunk_resp_pairs_into_fixed(
+          self.tx_buf,
+          hdr.epoch,
+          op.wire_tag(),
+          hdr.start_slot,
+          pairs,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err((hdr.epoch, e))
+      }
+      self.tx_buf = tx_dst
+      match worker_write_fixed_all(fd, self.tx_buf, tx_len) {
+        Ok(_) => Ok(true)
+        Err(e) => Err((hdr.epoch, e))
+      }
+    }
+  }
+}
+
+///|
 pub struct MtPool {
   priv workers : Int
   priv chunk_size : Int
+  priv mut auto_chunk : Bool
   priv deadline_ms : Int
   priv mut open : Bool
   priv mut cancelled : Bool
@@ -265,6 +1006,19 @@ pub struct MtPool {
   priv mut verify_ok_policy : WorkerOkVerifyPolicy
   priv fds : FixedArray[Int]
   priv pids : FixedArray[Int]
+  priv in_flight : FixedArray[Bool]
+  priv inflight_start : FixedArray[Int]
+  priv inflight_count : FixedArray[Int]
+  priv tx_bufs : Array[FixedArray[Byte]]
+  priv tx_lens : FixedArray[Int]
+  priv tx_offs : FixedArray[Int]
+  priv rx_hdrs : Array[FixedArray[Byte]]
+  priv rx_hdr_offs : FixedArray[Int]
+  priv rx_parsed : Array[SfmtHeader?]
+  priv rx_bodies : Array[FixedArray[Byte]]
+  priv rx_body_offs : FixedArray[Int]
+  priv want_mask : FixedArray[Int]
+  priv revents : FixedArray[Int]
 }
 
 ///|
@@ -491,6 +1245,7 @@ fn run_ready_handshake_on_fds(
   Ok({
     workers,
     chunk_size: eff_chunk,
+    auto_chunk: false,
     deadline_ms: eff_deadline,
     open: true,
     cancelled: false,
@@ -500,6 +1255,21 @@ fn run_ready_handshake_on_fds(
     verify_ok_policy: TrustWorker,
     fds,
     pids,
+    in_flight: FixedArray::make(workers, false),
+    inflight_start: FixedArray::make(workers, 0),
+    inflight_count: FixedArray::make(workers, 0),
+    tx_bufs: Array::makei(workers, fn(_i) { FixedArray::make(16384, b'\x00') }),
+    tx_lens: FixedArray::make(workers, 0),
+    tx_offs: FixedArray::make(workers, 0),
+    rx_hdrs: Array::makei(workers, fn(_i) {
+      FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+    }),
+    rx_hdr_offs: FixedArray::make(workers, 0),
+    rx_parsed: Array::make(workers, None),
+    rx_bodies: Array::makei(workers, fn(_i) { FixedArray::make(4096, b'\x00') }),
+    rx_body_offs: FixedArray::make(workers, 0),
+    want_mask: FixedArray::make(workers, 0),
+    revents: FixedArray::make(workers, 0),
   })
 }
 
@@ -536,6 +1306,7 @@ fn open_pool_internal(
     return Ok({
       workers: 1,
       chunk_size: eff_chunk,
+      auto_chunk: cfg.chunk_size == 0,
       deadline_ms: eff_deadline,
       open: true,
       cancelled: false,
@@ -545,6 +1316,19 @@ fn open_pool_internal(
       verify_ok_policy: TrustWorker,
       fds: [],
       pids: [],
+      in_flight: [],
+      inflight_start: [],
+      inflight_count: [],
+      tx_bufs: [],
+      tx_lens: [],
+      tx_offs: [],
+      rx_hdrs: [],
+      rx_hdr_offs: [],
+      rx_parsed: [],
+      rx_bodies: [],
+      rx_body_offs: [],
+      want_mask: [],
+      revents: [],
     })
   }
 
@@ -612,16 +1396,23 @@ fn open_pool_internal(
   }
   let _ = ffi_sfmt_close_fd(exec_fd)
 
-  run_ready_handshake_on_fds(
-    fds,
-    pids,
-    workers,
-    pgid,
-    eff_chunk,
-    eff_deadline,
-    expected_build_digest,
-    expected_table_digest,
-  )
+  match
+    run_ready_handshake_on_fds(
+      fds,
+      pids,
+      workers,
+      pgid,
+      eff_chunk,
+      eff_deadline,
+      expected_build_digest,
+      expected_table_digest,
+    ) {
+    Ok(pool) => {
+      pool.auto_chunk = cfg.chunk_size == 0
+      Ok(pool)
+    }
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -798,6 +1589,11 @@ pub fn MtPool::run_batch(
   self.epoch = self.epoch + 1UL
   let batch_epoch = self.epoch
   let n = items.length()
+  let eff_chunk = if self.auto_chunk {
+    op.default_chunk_size()
+  } else {
+    self.chunk_size
+  }
 
   let start_ms = ffi_sfmt_monotonic_ms()
   if start_ms <= 0L {
@@ -806,11 +1602,12 @@ pub fn MtPool::run_batch(
   }
   let abs_deadline_ms = start_ms + eff_deadline.to_int64()
 
-  // W=1 runs directly in-process with zero IPC tax while enforcing the exact
-  // same CLOCK_MONOTONIC deadline and cancellation controls as parallel pools.
+  // W=1 runs directly in-process with zero IPC tax using chunk-level evaluation
+  // while enforcing the exact same CLOCK_MONOTONIC deadline and cancellation controls.
   if self.workers == 1 || n == 0 {
     let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
-    for i = 0; i < n; i = i + 1 {
+    let mut start = 0
+    while start < n {
       if self.cancelled {
         teardown_and_reap(self, 20)
         return Err(Cancelled)
@@ -824,8 +1621,18 @@ pub fn MtPool::run_batch(
         teardown_and_reap(self, 20)
         return Err(DeadlineExceeded((now - start_ms).to_int()))
       }
-      let (code, payload) = eval_op_item(op, items[i])
-      verdicts.push({ slot: i, code, payload })
+      let rem = n - start
+      let cnt = if rem < eff_chunk { rem } else { eff_chunk }
+      let chunk : Array[Bytes] = Array(capacity=cnt)
+      for j = 0; j < cnt; j = j + 1 {
+        chunk.push(items[start + j])
+      }
+      let chunk_res = eval_op_chunk(op, chunk)
+      for j = 0; j < cnt; j = j + 1 {
+        let (code, payload) = chunk_res[j]
+        verdicts.push({ slot: start + j, code, payload })
+      }
+      start = start + cnt
     }
     if n > 0 {
       if self.cancelled {
@@ -843,7 +1650,7 @@ pub fn MtPool::run_batch(
       }
     }
     return Ok(
-      finalize_batch_receipt(op, 1, self.chunk_size, batch_epoch, verdicts),
+      finalize_batch_receipt(op, 1, eff_chunk, batch_epoch, verdicts),
     )
   }
 
@@ -856,22 +1663,33 @@ pub fn MtPool::run_batch(
     { slot: i, code: -1, payload: b"" }
   })
 
-  let in_flight : FixedArray[Bool] = FixedArray::make(wcount, false)
-  let inflight_start : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let inflight_count : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let tx_bufs : Array[Bytes] = Array::make(wcount, b"")
-  let tx_offs : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let rx_hdrs : Array[FixedArray[Byte]] = Array::makei(wcount, fn(_i) {
-    FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
-  })
-  let rx_hdr_offs : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let rx_parsed : Array[SfmtHeader?] = Array::make(wcount, None)
-  let rx_bodies : Array[FixedArray[Byte]] = Array::makei(wcount, fn(_i) {
-    FixedArray::make(4096, b'\x00')
-  })
-  let rx_body_offs : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let want_mask : FixedArray[Int] = FixedArray::make(wcount, 0)
-  let revents : FixedArray[Int] = FixedArray::make(wcount, 0)
+  // Reuse pre-allocated per-worker TX/RX buffers and state across batches (zero churn).
+  let in_flight = self.in_flight
+  let inflight_start = self.inflight_start
+  let inflight_count = self.inflight_count
+  let tx_bufs = self.tx_bufs
+  let tx_lens = self.tx_lens
+  let tx_offs = self.tx_offs
+  let rx_hdrs = self.rx_hdrs
+  let rx_hdr_offs = self.rx_hdr_offs
+  let rx_parsed = self.rx_parsed
+  let rx_bodies = self.rx_bodies
+  let rx_body_offs = self.rx_body_offs
+  let want_mask = self.want_mask
+  let revents = self.revents
+
+  for w = 0; w < wcount; w = w + 1 {
+    in_flight[w] = false
+    inflight_start[w] = 0
+    inflight_count[w] = 0
+    tx_lens[w] = 0
+    tx_offs[w] = 0
+    rx_hdr_offs[w] = 0
+    rx_parsed[w] = None
+    rx_body_offs[w] = 0
+    want_mask[w] = 0
+    revents[w] = 0
+  }
 
   let mut next_slot = 0
   let mut completed_slots = 0
@@ -896,16 +1714,23 @@ pub fn MtPool::run_batch(
       if in_flight[w] || next_slot >= n {
         continue
       }
-      let cnt = match next_bounded_chunk_len(items, next_slot, self.chunk_size) {
+      let cnt = match next_bounded_chunk_len(items, next_slot, eff_chunk) {
         Ok(c) => c
         Err(e) => {
           teardown_and_reap(self, 20)
           return Err(e)
         }
       }
-      let frame = match
-        encode_chunk_req_frame(batch_epoch, op_tag, items, next_slot, cnt) {
-        Ok(f) => f
+      let (tx_dst, tx_len) = match
+        encode_chunk_req_into_fixed(
+          tx_bufs[w],
+          batch_epoch,
+          op_tag,
+          items,
+          next_slot,
+          cnt,
+        ) {
+        Ok(v) => v
         Err(e) => {
           teardown_and_reap(self, 20)
           return Err(e)
@@ -914,17 +1739,18 @@ pub fn MtPool::run_batch(
       in_flight[w] = true
       inflight_start[w] = next_slot
       inflight_count[w] = cnt
-      tx_bufs[w] = frame
+      tx_bufs[w] = tx_dst
+      tx_lens[w] = tx_len
       tx_offs[w] = 0
       next_slot = next_slot + cnt
 
       // Immediately push nonblocking bytes so the worker starts without an extra poll tick.
-      while tx_offs[w] < tx_bufs[w].length() {
-        let nw = ffi_sfmt_nb_write(
+      while tx_offs[w] < tx_lens[w] {
+        let nw = ffi_sfmt_nb_write_fixed(
           self.fds[w],
           tx_bufs[w],
           tx_offs[w],
-          tx_bufs[w].length() - tx_offs[w],
+          tx_lens[w] - tx_offs[w],
         )
         if nw > 0 {
           tx_offs[w] = tx_offs[w] + nw
@@ -941,7 +1767,7 @@ pub fn MtPool::run_batch(
 
     for w = 0; w < wcount; w = w + 1 {
       let mut mask = 1 // Always watch POLLIN/POLLHUP to catch unexpected worker exit.
-      if tx_offs[w] < tx_bufs[w].length() {
+      if tx_offs[w] < tx_lens[w] {
         mask = mask | 2
       }
       want_mask[w] = mask
@@ -975,13 +1801,13 @@ pub fn MtPool::run_batch(
         continue
       }
       // Resume short nonblocking writes.
-      if (rev & 2) != 0 && tx_offs[w] < tx_bufs[w].length() {
-        while tx_offs[w] < tx_bufs[w].length() {
-          let nw = ffi_sfmt_nb_write(
+      if (rev & 2) != 0 && tx_offs[w] < tx_lens[w] {
+        while tx_offs[w] < tx_lens[w] {
+          let nw = ffi_sfmt_nb_write_fixed(
             self.fds[w],
             tx_bufs[w],
             tx_offs[w],
-            tx_bufs[w].length() - tx_offs[w],
+            tx_lens[w] - tx_offs[w],
           )
           if nw > 0 {
             tx_offs[w] = tx_offs[w] + nw
@@ -1032,7 +1858,7 @@ pub fn MtPool::run_batch(
           let hdr = match rx_parsed[w] {
             Some(h) => h
             None =>
-              match decode_header(Bytes::from_array(rx_hdrs[w])) {
+              match decode_header_from_fixed(rx_hdrs[w], SFMT_HEADER_BYTES) {
                 Err(e) => {
                   teardown_and_reap(self, 20)
                   return Err(e)
@@ -1075,21 +1901,19 @@ pub fn MtPool::run_batch(
             continue
           }
 
-          // Complete frame received.
-          let payload = fixed_slice_to_bytes(rx_bodies[w], hdr.payload_len)
-          rx_hdr_offs[w] = 0
-          rx_body_offs[w] = 0
-          rx_parsed[w] = None
-
-          // Exhaustively decode on the direction-indexed Worker -> Host channel (E2).
-          // Wrong-direction opcodes (CHUNK_REQ, SHUTDOWN) and unknown verdict codes fail closed.
-          let worker_msg = match decode_worker_to_host_parts(hdr, payload) {
+          // Complete frame received — decode directly from reusable RX buffer.
+          let worker_msg = match
+            decode_worker_to_host_from_fixed(hdr, rx_bodies[w], hdr.payload_len) {
             Ok(m) => m
             Err(e) => {
               teardown_and_reap(self, 20)
               return Err(e)
             }
           }
+          rx_hdr_offs[w] = 0
+          rx_body_offs[w] = 0
+          rx_parsed[w] = None
+
           match worker_msg {
             Error(epoch=err_epoch, detail~) => {
               teardown_and_reap(self, 20)
@@ -1192,6 +2016,6 @@ pub fn MtPool::run_batch(
   }
 
   Ok(
-    finalize_batch_receipt(op, wcount, self.chunk_size, batch_epoch, slot_verdicts),
+    finalize_batch_receipt(op, wcount, eff_chunk, batch_epoch, slot_verdicts),
   )
 }

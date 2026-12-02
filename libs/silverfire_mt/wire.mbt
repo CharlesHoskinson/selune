@@ -747,3 +747,6 @@ pub fn decode_worker_to_host_frame(
   }
   decode_worker_to_host_parts(frame.header, frame.payload)
 }
+
+///|
+let k_interned_valid_bytes : Bytes = b"valid"

@@ -10,6 +10,10 @@ pub const DEFAULT_CHUNK_SIZE : Int32 = 16
 
 pub const DEFAULT_DEADLINE_MS : Int32 = 30000
 
+pub const DEFAULT_ECDSA_CHUNK_SIZE : Int32 = 64
+
+pub const DEFAULT_SCHNORR_CHUNK_SIZE : Int32 = 128
+
 pub const MAX_CHUNK_SIZE : Int32 = 256
 
 pub const MAX_FRAME_BYTES : Int32 = 4194304
@@ -83,6 +87,8 @@ pub fn encode_ready_payload(Int32, Int32, Bytes, Bytes) -> Result[Bytes, MtBatch
 pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
 
 pub fn encode_worker_to_host_msg(WorkerToHostMsg) -> Result[Bytes, MtBatchError]
+
+pub fn eval_op_chunk(MtOpKind, Array[Bytes]) -> Array[(Int32, Bytes)]
 
 pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
 
@@ -159,7 +165,9 @@ pub(all) enum MtOpKind {
   EcdsaSecp256k1Der
   EcdsaP256Der
   ConwayUtxoPrecheck
+  Bip340SchnorrVerify
 }
+pub fn MtOpKind::default_chunk_size(Self) -> Int32
 pub fn MtOpKind::from_wire_tag(UInt32) -> Self?
 pub fn MtOpKind::wire_tag(Self) -> UInt32
 

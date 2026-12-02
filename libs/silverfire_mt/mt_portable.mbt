@@ -1,11 +1,22 @@
 ///|
 /// Portable (`wasm`, `wasm-gc`, `js`) deterministic serial backend for `hoskinson/silverfire_mt`.
-/// Shares the exact SFMT framing, operation evaluator, and canonical digest code.
+/// Shares the exact SFMT framing, operation evaluator, and canonical digest code,
+/// using portable Montgomery batch inversion (`@crypto_curve.batch_verify_*`) for ECDSA chunks.
+
+///|
+fn eval_chunk_crypto_accel(
+  op : MtOpKind,
+  items : Array[Bytes],
+  _flags : Int,
+) -> Array[(Int, Bytes)] {
+  eval_chunk_crypto_portable(op, items)
+}
 
 ///|
 pub struct MtPool {
   priv workers : Int
   priv chunk_size : Int
+  priv auto_chunk : Bool
   priv deadline_ms : Int
   priv mut open : Bool
   priv mut cancelled : Bool
@@ -23,6 +34,7 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
   Ok({
     workers,
     chunk_size: eff_chunk,
+    auto_chunk: cfg.chunk_size == 0,
     deadline_ms: eff_deadline,
     open: true,
     cancelled: false,
@@ -112,5 +124,10 @@ pub fn MtPool::run_batch(
   ignore(self.workers)
   ignore(self.deadline_ms)
   self.epoch = self.epoch + 1UL
-  run_batch_serial_with_meta(op, items, self.chunk_size, self.epoch)
+  let eff_chunk = if self.auto_chunk {
+    op.default_chunk_size()
+  } else {
+    self.chunk_size
+  }
+  run_batch_serial_with_meta(op, items, eff_chunk, self.epoch)
 }

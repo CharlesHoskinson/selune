@@ -110,6 +110,37 @@ pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
       )
   }
 
+  // Official BIP-340 test vector 0 (positive + 1-bit-flipped negative KAT).
+  let bip340_pub = hex_lit(
+    "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+  )
+  let bip340_msg = hex_lit(
+    "0000000000000000000000000000000000000000000000000000000000000000",
+  )
+  let bip340_sig = hex_lit(
+    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+  )
+  match @crypto_ecdsa.verify_schnorr_secp256k1(bip340_pub, bip340_msg, bip340_sig) {
+    Valid => ()
+    _ =>
+      return Err(
+        HandshakeMismatch("public-table self-check failed: bip340 positive KAT"),
+      )
+  }
+  let bip340_bad_msg = flip_first_byte(bip340_msg)
+  match
+    @crypto_ecdsa.verify_schnorr_secp256k1(
+      bip340_pub,
+      bip340_bad_msg,
+      bip340_sig,
+    ) {
+    InvalidSignature(_) => ()
+    _ =>
+      return Err(
+        HandshakeMismatch("public-table self-check failed: bip340 negative KAT"),
+      )
+  }
+
   let hasher = @crypto_codec.Sha256Hasher::new()
   hasher.update(b"silverfire_mt:public-tables:v3:k1+p256-kat-verified:")
   hasher.update(k1_pub)
@@ -269,7 +300,249 @@ pub fn eval_op_item(op : MtOpKind, item : Bytes) -> (Int, Bytes) {
       }
       (code, frame)
     }
+    Bip340SchnorrVerify =>
+      match decode_verify_triple_item(item) {
+        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+        Ok((pk, msg, sig)) =>
+          match @crypto_ecdsa.verify_schnorr_secp256k1(pk, msg, sig) {
+            Valid => (VERDICT_OK, b"valid")
+            InvalidSignature(_) => (VERDICT_INVALID_SIG, b"bip340_invalid")
+            MalformedInputError(_) =>
+              (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
+          }
+      }
   }
+}
+
+///|
+/// Portable 4-target chunked batch evaluator using Montgomery batch inversion
+/// (`@crypto_curve.batch_verify_ecdsa_*`) for ECDSA and exact per-index BIP-340 verification.
+fn eval_chunk_crypto_portable(
+  op : MtOpKind,
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  let out : Array[(Int, Bytes)] = Array::make(n, (VERDICT_INVALID_ITEM, b""))
+  match op {
+    EcdsaSecp256k1Cip49 => {
+      let active_idx : Array[Int] = Array(capacity=n)
+      let lanes : Array[
+        (
+          @crypto_curve.AffinePointSecp256k1,
+          @crypto_field.FnSecp256k1,
+          @crypto_field.NonZeroScalarSecp256k1,
+          @crypto_field.NonZeroScalarSecp256k1,
+        ),
+      ] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        let item = items[i]
+        match decode_verify_triple_item(item) {
+          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+          Ok((pk, dig, sig)) => {
+            if pk.length() != 33 ||
+              (pk[0] != b'\x02' && pk[0] != b'\x03') ||
+              dig.length() != 32 ||
+              sig.length() != 64 {
+              out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+              continue
+            }
+            let q = match @crypto_curve.AffinePointSecp256k1::from_sec1_bytes(pk) {
+              Ok(pt) => pt
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
+              Some(d) => d
+              None => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let r_fn = match
+              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 0, 32)) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let s_fn = match
+              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 32, 32)) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let r_nz = match r_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+                continue
+              }
+            }
+            let s_nz = match s_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+                continue
+              }
+            }
+            if !@crypto_field.is_low_s_secp256k1(s_nz) {
+              out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+              continue
+            }
+            let z_fn = @crypto_field.bits2int_mod_n_secp256k1(d32)
+            active_idx.push(i)
+            lanes.push((q, z_fn, r_nz, s_nz))
+          }
+        }
+      }
+      if lanes.length() > 0 {
+        let outcomes = @crypto_curve.batch_verify_ecdsa_secp256k1(lanes)
+        for j = 0; j < outcomes.length(); j = j + 1 {
+          let idx = active_idx[j]
+          out[idx] = match outcomes[j] {
+            Matches => (VERDICT_OK, k_interned_valid_bytes)
+            InfinityResult | Mismatch => (VERDICT_INVALID_SIG, b"cip49_invalid")
+          }
+        }
+      }
+      out
+    }
+    EcdsaP256Der => {
+      let active_idx : Array[Int] = Array(capacity=n)
+      let lanes : Array[
+        (
+          @crypto_curve.AffinePointP256,
+          @crypto_field.FnP256,
+          @crypto_field.NonZeroScalarP256,
+          @crypto_field.NonZeroScalarP256,
+        ),
+      ] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        let item = items[i]
+        match decode_verify_triple_item(item) {
+          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+          Ok((pk, dig, sig)) => {
+            let q = match @crypto_curve.AffinePointP256::from_sec1_bytes(pk) {
+              Ok(pt) => pt
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
+              Some(d) => d
+              None => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let raw = try {
+              @crypto_codec.decode_ecdsa_der_strict(sig)
+            } catch {
+              _ => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let r_fn = match @crypto_field.FnP256::from_be_bytes(raw.r) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let s_fn = match @crypto_field.FnP256::from_be_bytes(raw.s) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let r_nz = match r_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let s_nz = match s_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let z_fn = @crypto_field.bits2int_mod_n_p256(d32)
+            active_idx.push(i)
+            lanes.push((q, z_fn, r_nz, s_nz))
+          }
+        }
+      }
+      if lanes.length() > 0 {
+        let outcomes = @crypto_curve.batch_verify_ecdsa_p256(lanes)
+        for j = 0; j < outcomes.length(); j = j + 1 {
+          let idx = active_idx[j]
+          out[idx] = match outcomes[j] {
+            Matches => (VERDICT_OK, k_interned_valid_bytes)
+            InfinityResult | Mismatch =>
+              (VERDICT_INVALID_SIG, b"p256_der_invalid")
+          }
+        }
+      }
+      out
+    }
+    _ => {
+      for i = 0; i < n; i = i + 1 {
+        out[i] = eval_op_item(op, items[i])
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Package-internal chunk evaluator accepting optional BIP-340 control flags
+/// (`flags == 1` forces unavailable-CSPRNG exact serial fallback for testing).
+fn eval_op_chunk_with_flags(
+  op : MtOpKind,
+  items : Array[Bytes],
+  flags : Int,
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  if n == 0 {
+    return []
+  }
+  match op {
+    EcdsaSecp256k1Cip49
+    | EcdsaSecp256k1Der
+    | EcdsaP256Der
+    | Bip340SchnorrVerify => eval_chunk_crypto_accel(op, items, flags)
+    Sha256 | Ed25519Verify | ConwayUtxoPrecheck => {
+      let out : Array[(Int, Bytes)] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        out.push(eval_op_item(op, items[i]))
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Evaluate a bounded chunk of public verification items deterministically (`R9`).
+/// Uses Montgomery batch inversion (`s_i^-1 mod n`) for ECDSA chunks and
+/// 128-bit randomized GLV Pippenger MSM with automatic exact serial fallback
+/// for BIP-340 Schnorr chunks — returning 100% exact per-index canonical verdicts
+/// identical to serial `eval_op_item` evaluation across all `W`.
+pub fn eval_op_chunk(
+  op : MtOpKind,
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  eval_op_chunk_with_flags(op, items, 0)
 }
 
 ///|
@@ -326,6 +599,8 @@ pub fn finalize_batch_receipt(
 
 ///|
 /// Direct in-process serial reference implementation (zero IPC overhead).
+/// Evaluates in chunks via `eval_op_chunk` so serial and multicore paths share
+/// exact chunk-level batch verification semantics and canonical digests.
 pub fn run_batch_serial_with_meta(
   op : MtOpKind,
   items : Array[Bytes],
@@ -333,12 +608,30 @@ pub fn run_batch_serial_with_meta(
   epoch : UInt64,
 ) -> Result[MtBatchReceipt, MtBatchError] {
   let n = items.length()
-  let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
-  for i = 0; i < n; i = i + 1 {
-    let (code, payload) = eval_op_item(op, items[i])
-    verdicts.push({ slot: i, code, payload })
+  let eff_chunk = if chunk_size <= 0 {
+    op.default_chunk_size()
+  } else if chunk_size > MAX_CHUNK_SIZE {
+    MAX_CHUNK_SIZE
+  } else {
+    chunk_size
   }
-  Ok(finalize_batch_receipt(op, 1, chunk_size, epoch, verdicts))
+  let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
+  let mut start = 0
+  while start < n {
+    let rem = n - start
+    let cnt = if rem < eff_chunk { rem } else { eff_chunk }
+    let chunk : Array[Bytes] = Array(capacity=cnt)
+    for j = 0; j < cnt; j = j + 1 {
+      chunk.push(items[start + j])
+    }
+    let chunk_res = eval_op_chunk(op, chunk)
+    for j = 0; j < cnt; j = j + 1 {
+      let (code, payload) = chunk_res[j]
+      verdicts.push({ slot: start + j, code, payload })
+    }
+    start = start + cnt
+  }
+  Ok(finalize_batch_receipt(op, 1, eff_chunk, epoch, verdicts))
 }
 
 ///|
@@ -417,5 +710,5 @@ pub fn run_batch_serial(
   op : MtOpKind,
   items : Array[Bytes],
 ) -> Result[MtBatchReceipt, MtBatchError] {
-  run_batch_serial_with_meta(op, items, DEFAULT_CHUNK_SIZE, 1UL)
+  run_batch_serial_with_meta(op, items, op.default_chunk_size(), 1UL)
 }
