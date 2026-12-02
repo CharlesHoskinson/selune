@@ -105,7 +105,7 @@ test "ecdsa_vault: volatile EcdsaCustodySigner::new fails closed on signing even
     }
     Err(other) => fail("unexpected error on volatile signer: " + other.code().to_string())
   }
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 }
 
@@ -235,7 +235,7 @@ test "ecdsa_vault: end-to-end native guarded secp256k1 & P-256 signing, RFC 6979
 
   // 5. close() wipes & frees the remaining P-256 slot -> 0 live slots
   let wipes_before_close = @ffi.secret_arena_wipe_count()
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(@ffi.secret_arena_wipe_count(), wipes_before_close + 1UL)
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir)
@@ -285,7 +285,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
 
   let sig1_k1 = s1.sign_prehashed(h_k1, "Secp256k1Cip49", dig1, cap1_k1).unwrap()
   let sig1_p2 = s1.sign_prehashed(h_p2, "P256Der", dig1, cap1_p2).unwrap()
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 
   // Recover from the exact same on-disk POSIX journal directory
@@ -346,7 +346,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
     @ecdsa.verify_p256_der(pk_p2, dig2.to_bytes(), sig2_p2.der_bytes).is_valid(),
   )
 
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir)
 
@@ -369,7 +369,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
   let h_tr = s_tr.import_secp256k1_key("tr-k1", "phys-tr-k1", 1L, d_k1).unwrap()
   let tr1 = make_transcript("dur-tr-1", b"transcript-before-restart")
   let _ = s_tr.sign_transcript(h_tr, "Secp256k1BitcoinDer", tr1).unwrap()
-  s_tr.close()
+  assert_eq(s_tr.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 
   let s_tr2 = @ecdsa_vault.recover_durable_signer(dir2, seed).unwrap()
@@ -380,7 +380,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
   )
   let tr2 = make_transcript("dur-tr-2", b"transcript-after-restart")
   let _ = s_tr2.sign_transcript(h_tr2, "Secp256k1BitcoinDer", tr2).unwrap()
-  s_tr2.close()
+  assert_eq(s_tr2.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir2)
 }
@@ -458,7 +458,7 @@ test "ecdsa_vault: isolated ECDSA vault domain & HMAC-before-vault strict policy
     "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
   )
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   let _ = hk.free()
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir)

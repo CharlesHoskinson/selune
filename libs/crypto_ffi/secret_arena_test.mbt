@@ -591,7 +591,7 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
     "0000000000000000000000000000000000000000000000000000000000000002",
   )
 
-  // 1. P-256 RFC 6979 A.2.5 "sample" & "test" (explicit k_buf + one-shot RFC 6979)
+  // 1. P-256 RFC 6979 A.2.5 "sample" & "test" (explicit bound k_buf + single-use + one-shot RFC 6979)
   let _ = @agentic_crypto_ffi.with_scoped_secret_strict(d_p256, d_buf => {
     let k_buf = d_buf.derive_rfc6979_k_strict(dig_sample, p256_n)
     let raw_res = d_buf.ecdsa_sign_s_p256(
@@ -605,8 +605,27 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
       bytes_to_hex_str(raw_res.s_bytes),
       "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
     )
+    // V032-H-014 / C04-R01: second use of the same k_buf MUST fail closed
+    let mut got_reuse_err = false
+    try {
+      let _ = d_buf.ecdsa_sign_s_p256(
+        k_buf,
+        r_p2_sample,
+        dig_sample,
+        normalize_low_s=true,
+      )
+    } catch {
+      @agentic_crypto_ffi.StatusError(code~, detail~) =>
+        got_reuse_err = code == @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE &&
+          detail == 11U // MBCRYPTO_DETAIL_SLOT_EXHAUSTED
+    }
+    assert_true(got_reuse_err)
+    k_buf.wipe_free()
+    assert_true(k_buf.is_backing_wiped())
+
+    let k_buf_low = d_buf.derive_rfc6979_k_strict(dig_sample, p256_n)
     let low_res = d_buf.ecdsa_sign_s_p256(
-      k_buf,
+      k_buf_low,
       r_p2_sample,
       dig_sample,
       normalize_low_s=true,
@@ -616,8 +635,8 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
       bytes_to_hex_str(low_res.s_bytes),
       "0834e36ad29a83bf2bc9385e491d6099c8fdf9d1ed67aa7ea5f51f93782857a9",
     )
-    k_buf.wipe_free()
-    assert_true(k_buf.is_backing_wiped())
+    k_buf_low.wipe_free()
+    assert_true(k_buf_low.is_backing_wiped())
 
     let test_res = d_buf.ecdsa_sign_s_rfc6979_p256(r_p2_test, dig_test)
     assert_false(test_res.was_high_s)
@@ -626,31 +645,24 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
       "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
     )
 
-    // P-256 digest >= n reduction + high-S normalization
-    let ff_raw = d_buf.ecdsa_sign_s_rfc6979_p256(
-      r_two,
-      dig_ff,
-      normalize_low_s=false,
-    )
-    assert_true(ff_raw.was_high_s)
-    assert_eq(
-      bytes_to_hex_str(ff_raw.s_bytes),
-      "d310bf8e0631b8042591fb7de03ca0dfec2013a3ce4128abb372b707dbada761",
-    )
-    let ff_low = d_buf.ecdsa_sign_s_rfc6979_p256(
-      r_two,
-      dig_ff,
-      normalize_low_s=true,
-    )
-    assert_true(ff_low.was_high_s)
-    assert_eq(
-      bytes_to_hex_str(ff_low.s_bytes),
-      "2cef4070f9ce47fcda6e04821fc35f1fd0c6e709d8d675d9404713bb20b57df0",
-    )
+    // V032-H-014 / C04-R01: forged caller-supplied r_two MUST be rejected fail-closed
+    let mut got_p2_forged_r = false
+    try {
+      let _ = d_buf.ecdsa_sign_s_rfc6979_p256(
+        r_two,
+        dig_ff,
+        normalize_low_s=false,
+      )
+    } catch {
+      @agentic_crypto_ffi.StatusError(code~, detail~) =>
+        got_p2_forged_r = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN &&
+          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET
+    }
+    assert_true(got_p2_forged_r)
     ()
   })
 
-  // 2. secp256k1 d=1 "sample", digest >= n high-S/low-S, and zero-s / invalid-r rejection
+  // 2. secp256k1 d=1 "sample" + V032-H-014 forged-r / invalid-r rejection
   let _ = @agentic_crypto_ffi.with_scoped_secret_strict(d_k1, d_buf => {
     let k_buf = d_buf.derive_rfc6979_k_strict(dig_sample, secp_n)
     let res = d_buf.ecdsa_sign_s_secp256k1(k_buf, r_k1_sample, dig_sample)
@@ -661,43 +673,36 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
     )
     k_buf.wipe_free()
 
-    let ff_raw = d_buf.ecdsa_sign_s_rfc6979_secp256k1(
-      r_one,
-      dig_ff,
-      normalize_low_s=false,
-    )
-    assert_true(ff_raw.was_high_s)
-    assert_eq(
-      bytes_to_hex_str(ff_raw.s_bytes),
-      "adcf7691f81607111b1fe45d3d098f74a4e29ac1ad54a2f39659ec2dc53b2a38",
-    )
-    let ff_low = d_buf.ecdsa_sign_s_rfc6979_secp256k1(
-      r_one,
-      dig_ff,
-      normalize_low_s=true,
-    )
-    assert_true(ff_low.was_high_s)
-    assert_eq(
-      bytes_to_hex_str(ff_low.s_bytes),
-      "5230896e07e9f8eee4e01ba2c2f6708a15cc422501f3fd482978725f0afb1709",
-    )
+    // V032-H-014 / C04-R01: forged r_one and forged r_zero MUST be rejected fail-closed
+    let mut got_k1_forged_r = false
+    try {
+      let _ = d_buf.ecdsa_sign_s_rfc6979_secp256k1(
+        r_one,
+        dig_ff,
+        normalize_low_s=false,
+      )
+    } catch {
+      @agentic_crypto_ffi.StatusError(code~, detail~) =>
+        got_k1_forged_r = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN &&
+          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET
+    }
+    assert_true(got_k1_forged_r)
 
-    // Zero-s rejection: z + r*1 == 0 mod n_secp256k1
     let z_zero = decode_hex_bytes(
       "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0",
     )
     let r_zero = decode_hex_bytes(
       "edcba9876543210fedcba9876543210ea87a866e148bc14bad9e081435796251",
     )
-    let mut got_zero_s = false
+    let mut got_forged_r_zero = false
     try {
       let _ = d_buf.ecdsa_sign_s_rfc6979_secp256k1(r_zero, z_zero)
     } catch {
       @agentic_crypto_ffi.StatusError(code~, detail~) =>
-        got_zero_s = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INTERNAL &&
-          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_ZERO_SCALAR
+        got_forged_r_zero = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN &&
+          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET
     }
-    assert_true(got_zero_s)
+    assert_true(got_forged_r_zero)
 
     // r == 0 rejected fail-closed
     let zero32 = Bytes::make(32, b'\x00')
@@ -709,6 +714,21 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
         got_bad_r = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN
     }
     assert_true(got_bad_r)
+
+    // V032-H-005: retry_idx > 16 rejected with RETRY_LIMIT
+    let mut got_retry_over = false
+    try {
+      let _ = d_buf.ecdsa_sign_s_rfc6979_secp256k1(
+        r_k1_sample,
+        dig_sample,
+        retry_idx=17U,
+      )
+    } catch {
+      @agentic_crypto_ffi.StatusError(code~, detail~) =>
+        got_retry_over = code == @agentic_crypto_ffi.MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+          detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_RETRY_LIMIT
+    }
+    assert_true(got_retry_over)
     ()
   })
 
@@ -716,11 +736,7 @@ test "secret_arena: C11 guarded arena ECDSA scalar signing s = k^-1(z + r*d) mod
 }
 
 ///|
-test "guarded C11 vault SafeGCD62: extreme nonces k=1, k=2, k=n-1 on secp256k1 & P-256" {
-  // With d = 1, r = 1, z = 1 => z + r*d = 2:
-  //   k = 1     => s = 2
-  //   k = 2     => s = 1
-  //   k = n - 1 => s = n - 2 (high-S; normalized low-S => 2)
+test "V032-H-014 (C04-R01): unbound raw k handles and forged r rejected fail-closed on both curves" {
   let one32 = decode_hex_bytes(
     "0000000000000000000000000000000000000000000000000000000000000001",
   )
@@ -730,61 +746,51 @@ test "guarded C11 vault SafeGCD62: extreme nonces k=1, k=2, k=n-1 on secp256k1 &
   let secp_nm1 = decode_hex_bytes(
     "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
   )
-  let secp_nm2_hex = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f"
   let p256_nm1 = decode_hex_bytes(
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
   )
-  let p256_nm2_hex = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f"
-  let one_hex = "0000000000000000000000000000000000000000000000000000000000000001"
-  let two_hex = "0000000000000000000000000000000000000000000000000000000000000002"
 
   let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, d_buf => {
-    // secp256k1 k=1 => s=2
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, k1 => {
-      let r1 = d_buf.ecdsa_sign_s_secp256k1(k1, one32, one32, normalize_low_s=false)
-      assert_false(r1.was_high_s)
-      assert_eq(bytes_to_hex_str(r1.s_bytes), two_hex)
-      ()
-    })
-    // secp256k1 k=2 => s=1
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(two32, k2 => {
-      let r2 = d_buf.ecdsa_sign_s_secp256k1(k2, one32, one32, normalize_low_s=false)
-      assert_false(r2.was_high_s)
-      assert_eq(bytes_to_hex_str(r2.s_bytes), one_hex)
-      ()
-    })
-    // secp256k1 k=n-1 => raw s=n-2 (high-S), normalized low-S => s=2
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(secp_nm1, knm1 => {
-      let raw = d_buf.ecdsa_sign_s_secp256k1(knm1, one32, one32, normalize_low_s=false)
-      assert_true(raw.was_high_s)
-      assert_eq(bytes_to_hex_str(raw.s_bytes), secp_nm2_hex)
-      let low = d_buf.ecdsa_sign_s_secp256k1(knm1, one32, one32, normalize_low_s=true)
-      assert_true(low.was_high_s)
-      assert_eq(bytes_to_hex_str(low.s_bytes), two_hex)
-      ()
-    })
-    // P-256 k=1 => s=2, k=2 => s=1, k=n-1 => raw s=n-2 / low-S s=2
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(one32, k1 => {
-      let r1 = d_buf.ecdsa_sign_s_p256(k1, one32, one32, normalize_low_s=false)
-      assert_false(r1.was_high_s)
-      assert_eq(bytes_to_hex_str(r1.s_bytes), two_hex)
-      ()
-    })
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(two32, k2 => {
-      let r2 = d_buf.ecdsa_sign_s_p256(k2, one32, one32, normalize_low_s=false)
-      assert_false(r2.was_high_s)
-      assert_eq(bytes_to_hex_str(r2.s_bytes), one_hex)
-      ()
-    })
-    let _ = @agentic_crypto_ffi.with_scoped_secret_strict(p256_nm1, knm1 => {
-      let raw = d_buf.ecdsa_sign_s_p256(knm1, one32, one32, normalize_low_s=false)
-      assert_true(raw.was_high_s)
-      assert_eq(bytes_to_hex_str(raw.s_bytes), p256_nm2_hex)
-      let low = d_buf.ecdsa_sign_s_p256(knm1, one32, one32, normalize_low_s=true)
-      assert_true(low.was_high_s)
-      assert_eq(bytes_to_hex_str(low.s_bytes), two_hex)
-      ()
-    })
+    // Unbound k=1, k=2, k=n-1 MUST be rejected on secp256k1
+    for raw_k in [one32, two32, secp_nm1] {
+      let _ = @agentic_crypto_ffi.with_scoped_secret_strict(raw_k, k_unbound => {
+        let mut rejected = false
+        try {
+          let _ = d_buf.ecdsa_sign_s_secp256k1(
+            k_unbound,
+            one32,
+            one32,
+            normalize_low_s=false,
+          )
+        } catch {
+          @agentic_crypto_ffi.StatusError(code~, detail~) =>
+            rejected = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_HANDLE &&
+              detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET
+        }
+        assert_true(rejected)
+        ()
+      })
+    }
+    // Unbound k=1, k=2, k=n-1 MUST be rejected on P-256
+    for raw_k in [one32, two32, p256_nm1] {
+      let _ = @agentic_crypto_ffi.with_scoped_secret_strict(raw_k, k_unbound => {
+        let mut rejected = false
+        try {
+          let _ = d_buf.ecdsa_sign_s_p256(
+            k_unbound,
+            one32,
+            one32,
+            normalize_low_s=false,
+          )
+        } catch {
+          @agentic_crypto_ffi.StatusError(code~, detail~) =>
+            rejected = code == @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_HANDLE &&
+              detail == @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET
+        }
+        assert_true(rejected)
+        ()
+      })
+    }
     ()
   })
 

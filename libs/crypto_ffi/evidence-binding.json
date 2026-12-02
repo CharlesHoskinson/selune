@@ -1,25 +1,39 @@
 {
   "abi_version": 1,
   "moonbit_native_stub_build": {
-    "compiler": "cc (GCC) 16.1.1 20260430 (invoked by moon native backend)",
-    "included_source_digest": "sha256:be6437edd74665398d5fa9ae932cda495becfe14c2a06c0bddb6de5617cd8b46",
+    "build_stamp_digest": "sha256:17861d5b88dd4fa5d359ea3473762a322d33d045bd5d2f985be984212820e5c8",
+    "build_stamp_path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
+    "compiler": "clang version 23.1.3 (pinned via \"stub-cc\": \"clang\" in libs/crypto_ffi/moon.pkg)",
+    "included_source_digest": "sha256:1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f",
     "included_source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
     "link_flags": [
       "-pthread"
     ],
-    "manifest_digest": "sha256:4d5cc404376d334b3ab86f66e477a0ba25b88981ae19a3572be3b47eae2cfe16",
+    "manifest_digest": "sha256:8ccde6888e3f40b58c8c26a46af2cbebbde4404f9ea486329a379502cb04ff64",
     "manifest_path": "libs/crypto_ffi/moon.pkg",
-    "note": "MoonBit links mbcrypto_stub.c directly via system cc (not libmbcrypto.a/.so); mbcrypto_stub.c #includes csrc/mbcrypto.c.",
-    "stub_digest": "sha256:802aa7d8402e741a90b23df60589742ce76c78e2ac8ba3a41e0bc6943609fc13",
+    "note": "MoonBit compiles and links mbcrypto_stub.c (which #includes csrc/mbcrypto.c) via clang pinned by \"stub-cc\": \"clang\" in libs/crypto_ffi/moon.pkg.",
+    "secret_arena_digest": "sha256:6bbd786769efe057b23d5886526d5c8a436a0a639b3417ab5e3532ee50799ad7",
+    "secret_arena_path": "libs/crypto_ffi/secret_arena.mbt",
+    "stub_cc_flags": [
+      "-O2",
+      "-fno-lto",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "stub_digest": "sha256:248db74474913b45c69cc08f603b2ad14b1ea5d83ad37ab3a770d39e5630041f",
     "stub_path": "libs/crypto_ffi/mbcrypto_stub.c",
+    "vault_handle_digest": "sha256:f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b",
+    "vault_handle_path": "libs/crypto_ffi/vault_handle.mbt",
     "verification_command": "cd libs/crypto_ffi && moon test --frozen --deny-warn --target native"
   },
   "standalone_c_harness_build": {
     "artifacts": {
-      "libmbcrypto.a": "sha256:36ab736a8e4231a8c1d2b0614125a27766290f4fe62613b61322a13c872d4ec5",
-      "libmbcrypto.so": "sha256:d93fa3b1a39d91bfb2ddd4c3bac80737888be9000b7b49a983a9e342be36b9e2"
+      "libmbcrypto.a": "sha256:e798d552c7f26a2fc96e2a223b659a14aaa9f9d0eafe3953b6b68ac8134ec1b1",
+      "libmbcrypto.so": "sha256:94e88e7b45cbf322661f4e306cc734182ae7fe3ef58d808869298fccb57a904f"
     },
     "compiler": "clang version 23.1.3 (pinned via CC := clang in csrc/Makefile)",
+    "ct_asm_script_digest": "sha256:3c98b6afb587ba90097713ef10a93f2e69e1e0b31bb467d32d5ad87d402e6edb",
+    "ct_asm_script_path": "libs/crypto_ffi/csrc/check_ct_asm.sh",
     "flags": [
       "-std=c11",
       "-O2",
@@ -31,18 +45,18 @@
       "-fno-exceptions",
       "-pthread"
     ],
-    "header_digest": "sha256:44a6b748ec34566029c65cc8b59987a27b135122df3d795def9dc53a4f435030",
+    "header_digest": "sha256:243e288fb2930d35dcc7b1adf3eec1750e9e23dd05f29dcefa66b4f9abc1bb1f",
     "header_path": "libs/crypto_ffi/csrc/mbcrypto.h",
-    "makefile_digest": "sha256:8637490cb0b2020bbd567b331a7026079d9e084b39271f13c9302bace2ec9768",
+    "makefile_digest": "sha256:ceb161e9aa4e1876f9345953e2e780f658fb8704eed9dbafd0c35a7a4f84c5fb",
     "makefile_path": "libs/crypto_ffi/csrc/Makefile",
-    "note": "Standalone C static/shared libraries and 3,218-assertion C test suite compiled with clang via `CC := clang` in csrc/Makefile (separate object from MoonBit native stub built by system cc).",
-    "source_digest": "sha256:be6437edd74665398d5fa9ae932cda495becfe14c2a06c0bddb6de5617cd8b46",
+    "note": "Standalone C static/shared libraries and 1,964-assertion C test suite compiled with clang via CC := clang in csrc/Makefile, verified alongside the 3-lane CT assembly and LLVM-IR audit (check_ct_asm.sh).",
+    "source_digest": "sha256:1456a365cb6e94db8463f2ebbc9131c1bd37adb497b2e127b556360a476e6c8f",
     "source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-    "test_source_digest": "sha256:bcaa4a8d5ff39af3305a7b1b404be0302abbbfc2309a003569aff2de638fe118",
+    "test_source_digest": "sha256:5d160f029c06086c5a7044d883a44443f8e66a9a6bdd8301f6f5e2050d5f00ab",
     "test_source_path": "libs/crypto_ffi/csrc/test_mbcrypto.c"
   },
   "sanitizer_verification": {
-    "assertions_passed": 3218,
+    "assertions_passed": 1964,
     "command": "cd libs/crypto_ffi/csrc && make asan",
     "compiler": "clang version 23.1.3",
     "flags": [
@@ -65,12 +79,36 @@
       "undefined"
     ]
   },
+  "formal_and_ct_verification": {
+    "cbmc_command": "./tools/cbmc/run_cbmc.sh",
+    "cbmc_harnesses_proved": 3,
+    "cbmc_negative_controls_refuted": 1,
+    "cbmc_properties_proved": 2548,
+    "cbmc_unwinding_failures": 0,
+    "ct_asm_command": "cd libs/crypto_ffi/csrc && ./check_ct_asm.sh",
+    "ct_asm_functions": [
+      "mbcrypto_rfc6979_select_candidate_ct",
+      "mbcrypto_safegcd62_divsteps_ct",
+      "mbcrypto_ct_modinv_u256"
+    ],
+    "ct_asm_lanes": [
+      "gcc -O2 -S",
+      "clang -O2 -S",
+      "clang -O2 -emit-llvm"
+    ]
+  },
   "schema": "moonbit-crypto-ffi-evidence/2",
   "security_claims_scope": {
     "best_effort_overwrite_on_free": true,
+    "ct_asm_audit_verified": true,
     "in_flight_cancellation_drain": true,
+    "keyed_hmac_mlocked_workspace": true,
+    "lifecycle_hooks_fail_closed": true,
+    "mlocked_software_ecdsa_fallback_workspace": true,
     "no_unwinding_across_abi": true,
     "opaque_generation_handles": true,
+    "retry_schedule_bounds_enforced": true,
+    "rlimit_memlock_and_page_geometry_enforced": true,
     "scoped_foreign_byte_views": {
       "asan_ubsan_makefile_target_verified": true,
       "bounds_checked_without_overflow": true,
@@ -79,15 +117,17 @@
       "requirement": "SCR-016",
       "zero_copy_entrypoint_internal": true
     },
-    "slot_exhaustion_policy": "permanent_retirement_at_uint32_max",
-    "timing_side_channel_claim": "NOT_CLAIMED (requires independent constant-time audit per Sec 16 / SCR-002)"
+    "slot_exhaustion_policy": "permanent_retirement_at_uint32_max_and_quarantine_on_wipe_fault",
+    "timing_side_channel_claim": "CT assembly and LLVM-IR audit verified via check_ct_asm.sh (gcc -O2, clang -O2, clang LLVM-IR) on RFC 6979 selection and SafeGCD62 modular inversion; physical power/EM side-channel immunity remains outside the software threat model.",
+    "verify_r_from_k_enforced": true,
+    "wipe_readback_and_quarantine": true
   },
   "target": "linux-aarch64",
   "vector_corpus": {
-    "c_unit_assertions_passed": 3218,
+    "c_unit_assertions_passed": 1964,
     "differential_cases_vs_moonbitlang_x_crypto": 368,
     "independent_sha256_rfc2104_cross_check": true,
-    "moonbit_native_tests_passed": 11,
+    "moonbit_native_tests_passed": 247,
     "rfc4231_cases": 7,
     "scoped_view_native_tests": 3,
     "seed": 20261128,

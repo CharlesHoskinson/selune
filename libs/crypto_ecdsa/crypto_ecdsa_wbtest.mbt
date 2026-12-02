@@ -749,6 +749,7 @@ priv struct MockGuardedVault {
   mut wipe_count : Int
   mut derive_k_count : Int
   mut fail_next_read : Bool
+  mut fail_next_free : Bool
 }
 
 ///|
@@ -763,6 +764,7 @@ fn MockGuardedVault::new(flags? : UInt = VAULT_REQUIRED_POLICY_FLAGS) -> MockGua
     wipe_count: 0,
     derive_k_count: 0,
     fail_next_read: false,
+    fail_next_free: false,
   }
 }
 
@@ -899,6 +901,19 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       if secret_be32.length() != 32 {
         return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
       }
+      // Mirror C11 vault workspace validation (`1 <= d < n(curve)`) before allocating a slot
+      match curve {
+        @vocab.EcdsaCurve::Secp256k1 =>
+          match @field.SecretScalarSecp256k1::from_be_bytes(secret_be32) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        @vocab.EcdsaCurve::P256 =>
+          match @field.SecretScalarP256::from_be_bytes(secret_be32) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+      }
       let h = self.next_handle
       self.next_handle = self.next_handle + 1UL
       self.slots.set(h, secret_be32)
@@ -907,6 +922,11 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
     },
     free_secret: fn(handle) {
       let tok = mock_slot_token(handle)
+      if self.fail_next_free {
+        self.fail_next_free = false
+        self.slots.remove(tok)
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
       match self.slots.get(tok) {
         Some(_) => {
           self.slots.remove(tok)
@@ -991,7 +1011,143 @@ fn MockGuardedVault::as_vault(self : MockGuardedVault) -> GuardedSecretVault {
       }
     },
     sign_scalar_ct: None,
-    sign_attempt_rfc6979_ct: None,
+    sign_attempt_rfc6979_ct: Some(fn(
+      curve : @vocab.EcdsaCurve,
+      d_handle : VaultSlotHandle,
+      digest32 : Bytes,
+      retry_idx : UInt,
+      normalize_low_s : Bool,
+    ) {
+      if digest32.length() != 32 {
+        return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      if retry_idx > MAX_RFC6979_RETRIES.reinterpret_as_uint() ||
+        @proof_kernels.rfc6979_retry_exhausted(
+          retry_idx.reinterpret_as_int(),
+          MAX_RFC6979_RETRIES,
+        ) {
+        return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+      }
+      if d_handle.curve() != curve {
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
+      let x_octets = match self.slots.get(mock_slot_token(d_handle)) {
+        Some(b) => b
+        None => return Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle)
+      }
+      let dig = match @crypto_types.Digest32::from_bytes(digest32) {
+        Some(d) => d
+        None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+      let order = match curve {
+        @vocab.EcdsaCurve::Secp256k1 => @field.secp256k1_n()
+        @vocab.EcdsaCurve::P256 => @field.p256_n()
+      }
+      let k_bytes = match
+        mock_vault_rfc6979_derive_k_be32(
+          x_octets,
+          dig,
+          order,
+          retry_idx.reinterpret_as_int(),
+        ) {
+        Ok(kb) => kb
+        Err(e) => return Err(e)
+      }
+      self.derive_k_count = self.derive_k_count + 1
+      let kh = self.next_handle
+      self.next_handle = self.next_handle + 1UL
+      self.slots.set(kh, k_bytes)
+
+      let outcome : Result[VaultSignAttemptOutcome, @crypto_types.ProtocolErrorCode] = if self.fail_next_read {
+        self.fail_next_read = false
+        Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+      } else {
+        self.read_count = self.read_count + 2
+        match curve {
+          @vocab.EcdsaCurve::Secp256k1 => {
+            let k_sec = @field.SecretScalarSecp256k1::from_be_bytes(k_bytes).unwrap()
+            let d_sec = @field.SecretScalarSecp256k1::from_be_bytes(x_octets).unwrap()
+            let r_aff_opt = @curve.scalar_mul_base_ct_secp256k1(k_sec).to_affine_ct()
+            let r_pt = r_aff_opt.unwrap_or(@curve.generator_secp256k1())
+            let r_fn = @field.FnSecp256k1::ct_select(
+              r_aff_opt.is_some_choice(),
+              @field.fp_to_fn_secp256k1(r_pt.x()),
+              @field.FnSecp256k1::zero(),
+            )
+            match r_fn.to_nonzero() {
+              None => Ok(VaultAttemptRetry)
+              Some(r_nz) => {
+                let z = @field.bits2int_mod_n_secp256k1(dig)
+                match @field.SecretScalarSecp256k1::ct_sign_s(k_sec, r_nz, d_sec, z) {
+                  None => Ok(VaultAttemptRetry)
+                  Some(s_nz) => {
+                    let pol = if normalize_low_s { StrictLowS } else { AllowHighS }
+                    let raw = RawSignedSecp256k1::from_raw_components(
+                      r_nz,
+                      s_nz,
+                      pol,
+                      retry_idx.reinterpret_as_int(),
+                    )
+                    Ok(
+                      VaultAttemptSigned(
+                        raw.r().to_be_bytes(),
+                        raw.s().to_be_bytes(),
+                        raw.was_high_s(),
+                      ),
+                    )
+                  }
+                }
+              }
+            }
+          }
+          @vocab.EcdsaCurve::P256 => {
+            let k_sec = @field.SecretScalarP256::from_be_bytes(k_bytes).unwrap()
+            let d_sec = @field.SecretScalarP256::from_be_bytes(x_octets).unwrap()
+            let r_aff_opt = @curve.scalar_mul_base_ct_p256(k_sec).to_affine_ct()
+            let r_pt = r_aff_opt.unwrap_or(@curve.generator_p256())
+            let r_fn = @field.FnP256::ct_select(
+              r_aff_opt.is_some_choice(),
+              @field.fp_to_fn_p256(r_pt.x()),
+              @field.FnP256::zero(),
+            )
+            match r_fn.to_nonzero() {
+              None => Ok(VaultAttemptRetry)
+              Some(r_nz) => {
+                let z = @field.bits2int_mod_n_p256(dig)
+                match @field.SecretScalarP256::ct_sign_s(k_sec, r_nz, d_sec, z) {
+                  None => Ok(VaultAttemptRetry)
+                  Some(s_nz) => {
+                    let pol = if normalize_low_s { StrictLowS } else { AllowHighS }
+                    let raw = RawSignedP256::from_raw_components(
+                      r_nz,
+                      s_nz,
+                      pol,
+                      retry_idx.reinterpret_as_int(),
+                    )
+                    Ok(
+                      VaultAttemptSigned(
+                        raw.r().to_be_bytes(),
+                        raw.s().to_be_bytes(),
+                        raw.was_high_s(),
+                      ),
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      self.wipe_count = self.wipe_count + 2
+      if self.fail_next_free {
+        self.fail_next_free = false
+        self.slots.remove(kh)
+        return Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch)
+      }
+      self.slots.remove(kh)
+      self.free_count = self.free_count + 1
+      outcome
+    }),
   }
 }
 
@@ -1065,7 +1221,7 @@ test "custody_signer_target_capability_matrix_and_js_rejection" {
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability) => ()
     _ => abort("Non-native signer must reject signing with ForbiddenCapability")
   }
-  js_signer.close()
+  assert_eq(js_signer.close(), Ok(()))
   assert_eq(mv.slots.length(), 0)
 
   // Whitebox-only weak-policy & error-injection invariant checks (zero public weak-vault constructor!)
@@ -1566,7 +1722,7 @@ test "A6/B1/D9 4-target: unified inclusive retry fence at MAX and MAX+1, Volatil
   let seed = journal_seed_32()
   let vol = EcdsaCustodySigner::new(compile_time_target_arch(), seed).unwrap()
   vol.set_test_trace_sink(None)
-  vol.close()
+  assert_eq(vol.close(), Ok(()))
 }
 
 ///|
@@ -1790,7 +1946,7 @@ test "EcdsaCustodySigner bounded settled reservation pruning preserves active/un
   vol.settled_order.push(vol_nonce)
   assert_eq(vol.prune_settled_reservations(max_retained=0), Ok(0))
   assert_eq(vol.retained_reservation_count(), 1)
-  vol.close()
+  assert_eq(vol.close(), Ok(()))
 
   // 2. Deterministic bounded pruning + durable HWM gating + active/unresolved preservation
   //    + replay protection via CustodyJournal across all 4 targets.
@@ -2109,5 +2265,5 @@ test "EcdsaCustodySigner bounded settled reservation pruning preserves active/un
     ),
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
   )
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
 }

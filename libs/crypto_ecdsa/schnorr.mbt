@@ -565,9 +565,11 @@ pub fn verify_secp256k1_schnorr_cip49(
 }
 
 ///|
-/// Native-only derivation of the 32-byte BIP-340 x-only public key from a 32-byte
-/// secret key (`1 <= d < n`), routed strictly through `SecretScalarSecp256k1` and
-/// branchless `to_affine_ct()`.
+/// NON-CUSTODY RAW API (`V032-H-015`): Native-only derivation of the 32-byte BIP-340
+/// x-only public key from a raw 32-byte secret key (`1 <= d < n`).
+/// Excluded from guarded custody capability metadata and dispatch; production custody
+/// workflows MUST import keys into `GuardedSecretVault` via `EcdsaCustodySigner` /
+/// `DurableSigner` and read authenticated `stored_public_key`.
 /// Managed targets (`wasm`, `wasm-gc`, `js`) fail closed with `Err(ForbiddenCapability)`.
 pub fn bip340_xonly_pubkey_from_seckey(
   seckey_32 : Bytes,
@@ -587,8 +589,14 @@ pub fn bip340_xonly_pubkey_from_seckey(
 }
 
 ///|
-/// Native-only constant-time deterministic BIP-340 Schnorr signing with explicit
-/// 32-byte `aux_rand_32`, returning typed `SchnorrSignError`.
+/// NON-CUSTODY RAW API (`V032-H-015`): Native-only constant-time deterministic BIP-340
+/// Schnorr signing from raw caller-supplied secret bytes with explicit 32-byte
+/// `aux_rand_32`, returning typed `SchnorrSignError`.
+///
+/// Explicitly excluded from guarded custody capability metadata (`guarded_schnorr_custody_capabilities`)
+/// and custody dispatch (`validate_guarded_schnorr_surface`). Production custody-confined
+/// workflows MUST use `EcdsaCustodySigner::sign_schnorr_bip340` or
+/// `DurableSigner::sign_schnorr_bip340`.
 ///
 /// Hardening invariants (`CAG-17`, `CAG-22`, `CAG-24`, `CAG-25`):
 /// - Refuses execution on managed targets (`wasm`, `wasm-gc`, `js`) with `Err(UnsupportedTarget)`.
@@ -765,9 +773,12 @@ pub fn sign_schnorr_secp256k1_typed(
 }
 
 ///|
-/// Native-only deterministic BIP-340 Schnorr signing returning `ProtocolErrorCode`
+/// NON-CUSTODY RAW API (`V032-H-015`): Native-only deterministic BIP-340 Schnorr signing
+/// from raw caller-supplied secret bytes returning `ProtocolErrorCode`
 /// (`Err(ForbiddenCapability)` on managed targets `wasm`, `wasm-gc`, `js`).
-/// Production custody-confined workflows should route keys through `GuardedSecretVault`.
+/// Explicitly excluded from guarded custody capability metadata and dispatch; production
+/// custody-confined workflows MUST use `EcdsaCustodySigner::sign_schnorr_bip340` or
+/// `DurableSigner::sign_schnorr_bip340`.
 pub fn sign_schnorr_secp256k1_bip340_with_aux(
   seckey_32 : Bytes,
   msg : Bytes,
@@ -776,5 +787,386 @@ pub fn sign_schnorr_secp256k1_bip340_with_aux(
   match sign_schnorr_secp256k1_typed(seckey_32, msg, aux_rand_32) {
     Ok(sig) => Ok(sig)
     Err(err) => Err(err.to_protocol_error())
+  }
+}
+
+///|
+/// Canonical custody profile identifier for guarded BIP-340 Schnorr signing (`V032-H-015`).
+pub const SCHNORR_BIP340_CUSTODY_PROFILE_ID : String = "Secp256k1SchnorrBip340Custody"
+
+///|
+/// Explicit auxiliary randomness policy for guarded BIP-340 Schnorr custody signing (`V032-H-015`).
+/// - `DeterministicZero`: standard BIP-340 deterministic signing with 32 zero aux bytes.
+/// - `ExplicitAux32`: caller-approved 32-byte auxiliary randomness (any non-32 length fails closed).
+#derive(Eq, Debug)
+pub(all) enum SchnorrAuxRandPolicy {
+  DeterministicZero
+  ExplicitAux32(Bytes)
+}
+
+///|
+/// Security surface classification for BIP-340 Schnorr signing entry points (`V032-H-015`).
+#derive(Eq, Debug)
+pub(all) enum SchnorrSigningSurfaceClass {
+  GuardedCustody
+  RawNonCustody
+}
+
+///|
+/// Honest capability descriptor for BIP-340 Schnorr signing surfaces (`V032-H-015`).
+/// Standalone raw exports are explicitly tagged `RawNonCustody` (`production_custody_allowed = false`)
+/// and excluded from `guarded_schnorr_custody_capabilities()` and `validate_guarded_schnorr_surface()`.
+#derive(Eq, Debug)
+pub(all) struct SchnorrSigningCapability {
+  surface_id : String
+  surface_class : SchnorrSigningSurfaceClass
+  guarded_vault_required : Bool
+  durable_reservation_required : Bool
+  stored_pubkey_self_verify_required : Bool
+  production_custody_allowed : Bool
+}
+
+///|
+/// Authenticated output returned by guarded BIP-340 Schnorr custody signing (`V032-H-015`).
+#derive(Eq, Debug)
+pub(all) struct SchnorrSignedOutput {
+  profile_id : String
+  pubkey_xonly_32 : Bytes
+  sig_64 : Bytes
+  r_bytes : Bytes
+  s_bytes : Bytes
+  reservation_key : String
+}
+
+///|
+/// Complete inventory of BIP-340 Schnorr signing surfaces, explicitly separating the
+/// qualified guarded custody entry point from non-custody raw helpers (`V032-H-015`).
+pub fn schnorr_signing_capabilities() -> Array[SchnorrSigningCapability] {
+  [
+    {
+      surface_id: SCHNORR_BIP340_CUSTODY_PROFILE_ID,
+      surface_class: GuardedCustody,
+      guarded_vault_required: true,
+      durable_reservation_required: true,
+      stored_pubkey_self_verify_required: true,
+      production_custody_allowed: true,
+    },
+    {
+      surface_id: "raw:sign_schnorr_secp256k1_typed",
+      surface_class: RawNonCustody,
+      guarded_vault_required: false,
+      durable_reservation_required: false,
+      stored_pubkey_self_verify_required: false,
+      production_custody_allowed: false,
+    },
+    {
+      surface_id: "raw:sign_schnorr_secp256k1_bip340_with_aux",
+      surface_class: RawNonCustody,
+      guarded_vault_required: false,
+      durable_reservation_required: false,
+      stored_pubkey_self_verify_required: false,
+      production_custody_allowed: false,
+    },
+  ]
+}
+
+///|
+/// Return ONLY qualified guarded BIP-340 Schnorr custody surfaces (`V032-H-015`).
+/// Raw non-custody helpers are excluded.
+pub fn guarded_schnorr_custody_capabilities() -> Array[SchnorrSigningCapability] {
+  let out : Array[SchnorrSigningCapability] = []
+  for cap in schnorr_signing_capabilities() {
+    if cap.surface_class == GuardedCustody && cap.production_custody_allowed {
+      out.push(cap)
+    }
+  }
+  out
+}
+
+///|
+/// Validate that `surface_id` names an approved guarded Schnorr custody surface (`V032-H-015`).
+/// Rejects raw non-custody helpers and unknown identifiers fail-closed with `Err(ForbiddenCapability)`.
+pub fn validate_guarded_schnorr_surface(
+  surface_id : String,
+) -> Result[SchnorrSigningCapability, @crypto_types.ProtocolErrorCode] {
+  for cap in guarded_schnorr_custody_capabilities() {
+    if cap.surface_id == surface_id {
+      return Ok(cap)
+    }
+  }
+  Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability)
+}
+
+///|
+fn schnorr_resolve_aux_rand_policy(
+  policy : SchnorrAuxRandPolicy,
+) -> Result[Bytes, @crypto_types.ProtocolErrorCode] {
+  match policy {
+    DeterministicZero => Ok(Bytes::make(32, b'\x00'))
+    ExplicitAux32(aux) =>
+      if aux.length() == 32 {
+        Ok(aux)
+      } else {
+        Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
+      }
+  }
+}
+
+///|
+fn schnorr_store_u64_be_fixed(
+  dst : FixedArray[Byte],
+  off : Int,
+  v : UInt64,
+) -> Unit {
+  dst[off] = ((v >> 56) & 0xFFUL).to_byte()
+  dst[off + 1] = ((v >> 48) & 0xFFUL).to_byte()
+  dst[off + 2] = ((v >> 40) & 0xFFUL).to_byte()
+  dst[off + 3] = ((v >> 32) & 0xFFUL).to_byte()
+  dst[off + 4] = ((v >> 24) & 0xFFUL).to_byte()
+  dst[off + 5] = ((v >> 16) & 0xFFUL).to_byte()
+  dst[off + 6] = ((v >> 8) & 0xFFUL).to_byte()
+  dst[off + 7] = (v & 0xFFUL).to_byte()
+}
+
+///|
+fn schnorr_u64_le4_to_be_fixed(
+  limbs : FixedArray[UInt64],
+  out_32 : FixedArray[Byte],
+) -> Unit {
+  schnorr_store_u64_be_fixed(out_32, 0, limbs[3])
+  schnorr_store_u64_be_fixed(out_32, 8, limbs[2])
+  schnorr_store_u64_be_fixed(out_32, 16, limbs[1])
+  schnorr_store_u64_be_fixed(out_32, 24, limbs[0])
+}
+
+///|
+fn schnorr_sub_n_be_fixed_ct(
+  d_32 : FixedArray[Byte],
+  out_32 : FixedArray[Byte],
+) -> Unit {
+  let n_bytes = @field.secp256k1_n().to_be_bytes()
+  let mut borrow : UInt = 0U
+  for k = 0; k < 32; k = k + 1 {
+    let idx = 31 - k
+    let diff = n_bytes[idx].to_uint() - d_32[idx].to_uint() - borrow
+    out_32[idx] = (diff & 0xFFU).to_byte()
+    borrow = (diff >> 31) & 1U
+  }
+}
+
+///|
+/// Guarded BIP-340 Schnorr signing core routed through `GuardedSecretVault` (`V032-H-015`).
+/// - Reads the long-term `secp256k1` secret key `d` from the mlocked `vault_handle` slot.
+/// - Stores the derived BIP-340 nonce `k'` in a dedicated mlocked `GuardedSecretVault` nonce
+///   slot wrapped in a single-use `GuardedVaultNonceLease` bound to `reservation_key`.
+/// - Performs constant-time parity selection and scalar math (`ct_select`, `ct_inv`,
+///   `ct_mul_secret`, `ct_sign_s`) WITHOUT invoking standalone raw `sign_schnorr_secp256k1_*`.
+/// - Unconditionally wipes every transient limb/byte array via `vault.wipe_u64_array` /
+///   `schnorr_wipe_bytes` and releases the guarded nonce slot on EVERY exit path,
+///   propagating any wipe/free failure fail-closed.
+/// Returns `(sig_64, r_bytes, s_bytes, wipe_failed)`.
+fn schnorr_compute_guarded_attempt(
+  vault : GuardedSecretVault,
+  vault_handle : VaultSlotHandle,
+  reservation_key : String,
+  stored_q : @curve.AffinePointSecp256k1,
+  msg : Bytes,
+  aux_rand_32 : Bytes,
+) -> (Result[(Bytes, Bytes, Bytes), @crypto_types.ProtocolErrorCode], Bool) {
+  let d_limbs = FixedArray::make(4, 0UL)
+  let k_limbs = FixedArray::make(4, 0UL)
+  let d_be_buf = FixedArray::make(32, b'\x00')
+  let d_neg_buf = FixedArray::make(32, b'\x00')
+  let d_even_buf = FixedArray::make(32, b'\x00')
+  let t_buf = FixedArray::make(32, b'\x00')
+  let rand_buf = FixedArray::make(32, b'\x00')
+
+  fn wipe_local_scratch() -> Unit {
+    (vault.wipe_u64_array)(d_limbs)
+    (vault.wipe_u64_array)(k_limbs)
+    schnorr_wipe_bytes(d_be_buf)
+    schnorr_wipe_bytes(d_neg_buf)
+    schnorr_wipe_bytes(d_even_buf)
+    schnorr_wipe_bytes(t_buf)
+    schnorr_wipe_bytes(rand_buf)
+  }
+
+  match (vault.read_u64_le4)(vault_handle, d_limbs) {
+    Ok(_) => ()
+    Err(e) => {
+      wipe_local_scratch()
+      return (Err(e), false)
+    }
+  }
+  let d_u = @core.U256::from_limbs(
+    d_limbs[0],
+    d_limbs[1],
+    d_limbs[2],
+    d_limbs[3],
+  )
+  let d0_nz = match @field.NonZeroScalarSecp256k1::from_u256_checked(d_u) {
+    Ok(v) => v
+    Err(e) => {
+      wipe_local_scratch()
+      return (Err(e), false)
+    }
+  }
+  let d0_secret = @field.SecretScalarSecp256k1::from_nonzero(d0_nz)
+  let p_opt = @curve.scalar_mul_base_ct_secp256k1(d0_secret).to_affine_ct()
+  if !p_opt.is_some() {
+    wipe_local_scratch()
+    return (Err(@crypto_types.ProtocolErrorCode::InvalidProof), false)
+  }
+  let p_derived = p_opt.unwrap_or(@curve.generator_secp256k1())
+  let p_y_odd = p_derived.y().is_odd_choice()
+  let d_secret = @field.SecretScalarSecp256k1::ct_select(
+    p_y_odd,
+    schnorr_secret_neg_ct(d0_secret),
+    d0_secret,
+  )
+
+  schnorr_u64_le4_to_be_fixed(d_limbs, d_be_buf)
+  schnorr_sub_n_be_fixed_ct(d_be_buf, d_neg_buf)
+  let aux_hash = bip340_tagged_hash(k_bip340_tag_aux, [aux_rand_32])
+  for i = 0; i < 32; i = i + 1 {
+    d_even_buf[i] = @core.ct_select_byte(p_y_odd, d_neg_buf[i], d_be_buf[i])
+    t_buf[i] = (d_even_buf[i].to_int() ^ aux_hash[i].to_int()).to_byte()
+  }
+  schnorr_wipe_bytes(d_be_buf)
+  schnorr_wipe_bytes(d_neg_buf)
+  schnorr_wipe_bytes(d_even_buf)
+
+  // Bind nonce derivation to the authenticated stored public key P (`stored_q`).
+  let p_bytes = stored_q.to_xonly_bytes()
+  schnorr_tagged_nonce_hash_fixed(
+    k_bip340_tag_nonce,
+    t_buf,
+    p_bytes,
+    msg,
+    rand_buf,
+  )
+  schnorr_wipe_bytes(t_buf)
+
+  let rand_u256 = schnorr_u256_from_be_fixed(rand_buf)
+  schnorr_wipe_bytes(rand_buf)
+  let (k0_u256, is_zero_nonce) = schnorr_reduce_nonce_ct(rand_u256)
+  if is_zero_nonce.to_bool() {
+    wipe_local_scratch()
+    return (Err(@crypto_types.ProtocolErrorCode::InvalidProof), false)
+  }
+
+  // Park derived nonce k' inside a dedicated mlocked GuardedSecretVault slot
+  // wrapped in a reservation-bound single-use GuardedVaultNonceLease.
+  let k_vh = match vault.alloc_secp256k1(k0_u256.to_be_bytes()) {
+    Ok(h) => h
+    Err(e) => {
+      wipe_local_scratch()
+      return (Err(e), false)
+    }
+  }
+  let k_vault_lease = GuardedVaultNonceLease::issue(
+    vault,
+    Secp256k1Slot(k_vh),
+    reservation_key,
+  )
+
+  let sign_res : Result[(Bytes, Bytes, Bytes), @crypto_types.ProtocolErrorCode] = match
+    k_vault_lease.read_once_into(reservation_key, k_limbs) {
+    Err(NonceAlreadyConsumed) =>
+      Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+    Err(ZeroSignatureComponent) =>
+      Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+    Err(DerivationFailed(e)) => Err(e)
+    Ok(_) => {
+      let k_u = @core.U256::from_limbs(
+        k_limbs[0],
+        k_limbs[1],
+        k_limbs[2],
+        k_limbs[3],
+      )
+      match @field.NonZeroScalarSecp256k1::from_u256_checked(k_u) {
+        Err(e) => Err(e)
+        Ok(k0_nz) => {
+          let k_lease = NonceLeaseSecp256k1::issue(
+            @field.SecretScalarSecp256k1::from_nonzero(k0_nz),
+          )
+          match k_lease.consume_once() {
+            Err(_) => Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved)
+            Ok(k0_secret) => {
+              let r_opt = @curve.scalar_mul_base_ct_secp256k1(k0_secret).to_affine_ct()
+              if !r_opt.is_some() {
+                Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+              } else {
+                let r_pt = r_opt.unwrap_or(@curve.generator_secp256k1())
+                let r_y_odd = r_pt.y().is_odd_choice()
+                let k_secret = @field.SecretScalarSecp256k1::ct_select(
+                  r_y_odd,
+                  schnorr_secret_neg_ct(k0_secret),
+                  k0_secret,
+                )
+                let r_bytes = r_pt.to_xonly_bytes()
+                let e_bytes = bip340_tagged_hash(
+                  k_bip340_tag_challenge,
+                  [r_bytes, p_bytes, msg],
+                )
+                match @crypto_types.Digest32::from_bytes(e_bytes) {
+                  None => Err(@crypto_types.ProtocolErrorCode::InvalidProof)
+                  Some(e_digest) => {
+                    let e_fn = @field.bits2int_mod_n_secp256k1(e_digest)
+                    let s_fn = match e_fn.to_nonzero() {
+                      Some(e_nz) => {
+                        let k_inv = k_secret.ct_inv()
+                        let d_div_k = d_secret.ct_mul_secret(k_inv)
+                        match
+                          @field.SecretScalarSecp256k1::ct_sign_s(
+                            k_inv,
+                            e_nz,
+                            d_div_k,
+                            @field.FnSecp256k1::one(),
+                          ) {
+                          Some(s_nz) => s_nz.to_fn()
+                          None => @field.FnSecp256k1::zero()
+                        }
+                      }
+                      None => {
+                        let one_nz = @field.NonZeroScalarSecp256k1::from_u256_checked(
+                          @core.U256::from_u64(1UL),
+                        ).unwrap()
+                        let one_secret = @field.SecretScalarSecp256k1::from_nonzero(
+                          one_nz,
+                        )
+                        match
+                          @field.SecretScalarSecp256k1::ct_sign_s(
+                            one_secret,
+                            one_nz,
+                            k_secret,
+                            @field.FnSecp256k1::zero(),
+                          ) {
+                          Some(s_nz) => s_nz.to_fn()
+                          None => @field.FnSecp256k1::zero()
+                        }
+                      }
+                    }
+                    let s_bytes = s_fn.to_be_bytes()
+                    let sig_arr = FixedArray::make(64, b'\x00')
+                    for i = 0; i < 32; i = i + 1 {
+                      sig_arr[i] = r_bytes[i]
+                      sig_arr[32 + i] = s_bytes[i]
+                    }
+                    Ok((Bytes::from_array(sig_arr), r_bytes, s_bytes))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  wipe_local_scratch()
+  match k_vault_lease.release() {
+    Ok(_) => (sign_res, false)
+    Err(wipe_err) => (Err(wipe_err), true)
   }
 }

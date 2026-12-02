@@ -34,12 +34,15 @@ extern "C" {
 
 #define MBCRYPTO_ABI_VERSION                1U
 #define MBCRYPTO_HMAC_SHA256_LEN            32U
-/* Packed within a 64 KiB RLIMIT_MEMLOCK budget across all three guarded regions:
- *   HMAC keys:   256 * 64B  = 16 KiB
- *   General sec:  64 * 256B = 16 KiB
- *   ECDSA vault:  64 * 256B + 16 * 768B signing scratch = 28 KiB
- *   Total mlocked = 60 KiB <= 64 KiB (order-independent under ulimit -l 64). */
+/* Packed within a 64 KiB RLIMIT_MEMLOCK budget across all three guarded regions (4K pages):
+ *   HMAC keys+ws: 256 * 64B + 8 * 512B keyed workspaces = 20 KiB
+ *   General sec:   64 * 256B                            = 16 KiB
+ *   ECDSA vault:   64 * 256B + 16 * 768B sign scratch   = 28 KiB
+ *   Total mlocked = 64 KiB <= 64 KiB (order-independent under ulimit -l 64 on 4K hosts;
+ *   80 KiB on 16K hosts; 192 KiB on 64K hosts). */
 #define MBCRYPTO_MAX_SLOTS                      256U
+#define MBCRYPTO_HMAC_WORKSPACE_SLOTS           8U
+#define MBCRYPTO_HMAC_WORKSPACE_SLOT_BYTES      512U
 #define MBCRYPTO_MAX_SCOPES                     256U
 #define MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS        64U
 #define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS      16U
@@ -113,7 +116,9 @@ enum {
     MBCRYPTO_DETAIL_INVALID_CURVE        = 31U,
     MBCRYPTO_DETAIL_ZERO_SCALAR          = 32U,
     MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH = 33U,
-    MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE  = 34U
+    MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE  = 34U,
+    MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED = 35U,
+    MBCRYPTO_DETAIL_SLOT_QUARANTINED     = 36U
 };
 
 /* Isolated secret-arena namespace domains */
@@ -185,6 +190,12 @@ MBCRYPTO_LINKAGE uint32_t mbcrypto_abi_version(void);
 MBCRYPTO_LINKAGE int mbcrypto_ct_equal32(const uint8_t a[32], const uint8_t b[32]);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_active_slots_count(void);
 MBCRYPTO_LINKAGE uint32_t mbcrypto_key_arena_policy_flags(void);
+/* Validate host page-size profile (4K/16K/64K) and RLIMIT_MEMLOCK envelope
+ * before admitting guarded secret arenas (V032-H-019). */
+MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_validate_arena_geometry(
+    size_t page_size,
+    uint64_t rlim_memlock_cur,
+    size_t *out_required_lock_bytes);
 
 /* One-shot FIPS 180-4 SHA-256 with runtime-detected hardware acceleration
  * (ARMv8 Crypto sha2 / x86_64 SHA-NI, falling back seamlessly to portable C11). */
@@ -642,13 +653,24 @@ MBCRYPTO_LINKAGE uint64_t mbcrypto_mbt_verify_source_file_sha256(
     uint8_t *out_live_hex64,
     int32_t out_cap);
 
-#ifdef MBCRYPTO_TEST_HOOKS
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+#ifndef MBCRYPTO_TEST_HOOKS
+#define MBCRYPTO_TEST_HOOKS 1
+#endif
+enum {
+    MBCRYPTO_WIPE_FAULT_SCRATCH = (1U << 0),
+    MBCRYPTO_WIPE_FAULT_HMAC_KEY = (1U << 1),
+    MBCRYPTO_WIPE_FAULT_GENERAL_SECRET = (1U << 2),
+    MBCRYPTO_WIPE_FAULT_VAULT_SECRET = (1U << 3),
+    MBCRYPTO_WIPE_FAULT_HMAC_WORKSPACE = (1U << 4)
+};
 typedef void (*mbcrypto_hook_fn)(void *ctx);
 void mbcrypto_test_set_in_flight_hook(mbcrypto_hook_fn fn, void *ctx);
 int mbcrypto_test_slot_is_zeroed(mbcrypto_handle_t h);
 int mbcrypto_test_slot_is_exhausted(mbcrypto_handle_t h);
 mbcrypto_handle_t mbcrypto_test_set_slot_generation(mbcrypto_handle_t h, uint32_t gen);
 mbcrypto_status_t mbcrypto_test_trigger_panic_containment(void);
+void mbcrypto_test_fire_active_panic_trap(void);
 int mbcrypto_secret_verify_wiped_for_test(mbcrypto_handle_t h);
 mbcrypto_handle_t mbcrypto_test_set_secret_slot_generation(mbcrypto_handle_t h, uint32_t gen);
 int mbcrypto_test_secret_slot_is_exhausted(mbcrypto_handle_t h);
@@ -659,6 +681,14 @@ void mbcrypto_test_secret_arena_teardown(void);
 void mbcrypto_test_set_force_mlock_fail(int force_fail);
 void mbcrypto_test_set_force_entropy_fail(int force_fail);
 void mbcrypto_test_set_force_scratch_wipe_verify_fail(int force_fail);
+void mbcrypto_test_set_force_wipe_verify_fail_mask(uint32_t fault_mask);
+void mbcrypto_test_set_force_atfork_fail(int force_fail);
+void mbcrypto_test_set_force_atexit_fail(int force_fail);
+void mbcrypto_test_reset_lifecycle_for_test(void);
+void mbcrypto_test_set_override_page_size(size_t page_size);
+void mbcrypto_test_set_override_rlim_memlock(int active, uint64_t limit_bytes);
+void mbcrypto_test_set_force_sha256_sw(int force_sw);
+void mbcrypto_test_set_force_sfj_unavailable(int force_unavail);
 void mbcrypto_test_run_atexit_cleanup(void);
 void mbcrypto_test_reset_shutdown_for_test(void);
 uint32_t mbcrypto_test_key_in_flight_count(void);
@@ -666,6 +696,22 @@ uint32_t mbcrypto_test_secret_in_flight_count(void);
 int mbcrypto_test_vault_scratch_all_wiped(void);
 uint32_t mbcrypto_test_vault_scratch_quarantined_count(void);
 uint8_t mbcrypto_test_vault_scratch_state(uint32_t scratch_idx);
+int mbcrypto_test_hmac_ws_all_wiped(void);
+uint32_t mbcrypto_test_hmac_ws_quarantined_count(void);
+uint32_t mbcrypto_test_key_quarantined_count(void);
+uint32_t mbcrypto_test_secret_domain_quarantined_count(uint32_t domain);
+mbcrypto_status_t mbcrypto_test_sign_scalar_with_verify_r_flag(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int verify_r_from_k,
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s);
 const volatile uint8_t *mbcrypto_test_vault_slot_addr(mbcrypto_handle_t h);
 const volatile uint8_t *mbcrypto_test_vault_guard_before_addr(void);
 const volatile uint8_t *mbcrypto_test_vault_guard_after_addr(void);

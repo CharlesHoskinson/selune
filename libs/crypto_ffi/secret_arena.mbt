@@ -643,8 +643,11 @@ fn ecdsa_sign_s_rfc6979_ct_impl(
 ///|
 /// Constant-time C11 guarded arena `secp256k1` scalar signing:
 /// computes `s = k^-1 * (z + r * d) mod n` strictly inside the C11 mlocked
-/// workspace using constant-time 256-bit Montgomery + Fermat inversion, wipes
-/// every intermediate power & scratch buffer, and returns ONLY public `s`.
+/// workspace using constant-time 256-bit Montgomery + 62-bit Bernstein-Yang
+/// SafeGCD modular inversion (`mbcrypto_ct_modinv_u256`), enforces live-key
+/// and single-use RFC 6979 attempt binding on `k_buf`, unconditionally
+/// verifies `r == ([k]G).x mod n` inside the mlocked workspace, wipes every
+/// intermediate scratch slot, and returns ONLY public `s`.
 /// Neither `d` nor `k` ever leaves the guarded C11 arena.
 pub fn ScopedSecretBuffer::ecdsa_sign_s_secp256k1(
   self : ScopedSecretBuffer,
@@ -661,7 +664,9 @@ pub fn ScopedSecretBuffer::ecdsa_sign_s_secp256k1(
 ///|
 /// Constant-time C11 guarded arena NIST `P-256` scalar signing:
 /// computes `s = k^-1 * (z + r * d) mod n` strictly inside the C11 mlocked
-/// workspace with zero managed-heap copies of `d`, `k`, or inversion powers.
+/// workspace using 62-bit SafeGCD modular inversion (`mbcrypto_ct_modinv_u256`),
+/// enforces single-use RFC 6979 attempt binding on `k_buf`, and unconditionally
+/// verifies `r == ([k]G).x mod n` with zero managed-heap copies of `d` or `k`.
 pub fn ScopedSecretBuffer::ecdsa_sign_s_p256(
   self : ScopedSecretBuffer,
   k_buf : ScopedSecretBuffer,

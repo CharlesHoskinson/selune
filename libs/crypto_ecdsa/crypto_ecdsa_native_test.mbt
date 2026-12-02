@@ -114,7 +114,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
   tr_fs.append_bytes("payload", b"real-file-sink-sign")
   let sig_fs = s_fs1.sign_transcript(h_fs1, "Secp256k1Cip49", tr_fs).unwrap()
   assert_eq(sig_fs.retry_idx, 0)
-  s_fs1.close()
+  assert_eq(s_fs1.close(), Ok(()))
   fsink1.close()
 
   let fsink2 = try! @custody.FileJournalSink::open(dir_sink)
@@ -125,7 +125,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
     vault~,
   ).unwrap()
   assert_eq(s_fs2.journal_entry_count(), 1)
-  s_fs2.close()
+  assert_eq(s_fs2.close(), Ok(()))
   fsink2.close()
   bb_cleanup_dir(dir_sink)
 
@@ -179,7 +179,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
     vol_signer.sign_prehashed(h_vol_p2, "P256FipsCustody", dig, cap_vol_p2),
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
-  vol_signer.close()
+  assert_eq(vol_signer.close(), Ok(()))
 }
 
 ///|
@@ -344,8 +344,8 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
 
-  signer_a.close()
-  signer_b.close()
+  assert_eq(signer_a.close(), Ok(()))
+  assert_eq(signer_b.close(), Ok(()))
   bb_cleanup_dir(dir_a)
   bb_cleanup_dir(dir_b)
   bb_cleanup_dir(dir_blank)
@@ -419,6 +419,6 @@ test "Bone 5 Part C (D10, native): real EcdsaCustodySigner reservation reuse ret
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
   )
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   bb_cleanup_dir(dir)
 }
