@@ -197,6 +197,7 @@ async function main() {
         const topResp = await signerPage.goto(`${cluster.signerOrigin}/web/signer.html`, { waitUntil: "networkidle" });
         const topHeaders = topResp.headers();
         assert.equal(validateTopLevelPolicyHeaders(topHeaders).ok, true, "Top-level signer headers invalid");
+        assert.equal(topHeaders["cache-control"], "no-store", "Top-level signer HTML MUST have Cache-Control: no-store");
 
         await signerPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
         const topPosture = await signerPage.evaluate(() => window.__SELUNE_SIGNER__.probePosture());
@@ -209,6 +210,11 @@ async function main() {
         assert.ok(workerHeadersObserved.length > 0, "Expected worker JS response headers");
         assert.equal(workerHeadersObserved[0]["cross-origin-embedder-policy"], "require-corp");
         assert.equal(workerHeadersObserved[0]["cross-origin-resource-policy"], "same-origin");
+        assert.equal(
+          workerHeadersObserved[0]["cache-control"],
+          "public, max-age=31536000, immutable",
+          "Content-hashed worker JS MUST use immutable caching"
+        );
 
         // Verify connect-src 'none' blocks external AND same-origin fetch()
         const extFetch = await signerPage.evaluate((u) => window.__SELUNE_SIGNER__.testConnectSrcNoneFetch(u), `${cluster.dappOrigin}/web/dapp_harness.html`);
@@ -1350,6 +1356,217 @@ async function main() {
           omittedWipeCaughtPreFallback: omitRes.code,
           workerDeathWithheldAndFenced: { code: deathRes.code, walState: walAfterDeath.state },
           secondRequestWorkerReuseRejected: reuseRes.secondReply.code,
+        };
+      } finally {
+        await context.close();
+      }
+    });
+
+    // ==================== 6. R7 Standby Worker, Cold vs Warm Isolation, Cancellation & 4 MiB Wipe ====================
+    await runCheck("r7_standby_worker_cold_warm_cancel_and_4mib_wipe", ["WASM-SIGN-010", "WASM-SIGN-011", "WASM-SIGN-044"], async () => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cluster.signerOrigin}/web/signer.html`, { waitUntil: "networkidle" });
+        await page.evaluate(() => window.__SELUNE_SIGNER__.ready);
+
+        const tx = buildCanonicalTranscript({
+          algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+          profile: SigningProfile.Secp256k1TranscriptP1363,
+          relyingOrigin: cluster.dappOrigin,
+          purpose: "r7-standby-worker-e2e",
+          payload: new TextEncoder().encode("r7-cold-warm-cancel-verification-payload"),
+        });
+        const txHex = bytesToHex(tx);
+        const txDigestHex = bytesToHex(await sha256(tx));
+
+        const r7Res = await page.evaluate(
+          async ({ inputHex, digestHex }) => {
+            const H = await import("/index.mjs");
+            // 1. Cold worker (standby disabled)
+            const coldCtrl = new H.BrowserHardenedWasmSignerController({ enableStandbyWorker: false });
+            const coldPosture = await coldCtrl.probePosture({ custodyMode: "EphemeralSessionMode" });
+            const coldSign = await coldCtrl.executeSigningAttempt({
+              posture: coldPosture,
+              requestId: H.generateRandomId128(),
+              inputDigestHex: digestHex,
+              custodyMode: "EphemeralSessionMode",
+              profile: "Secp256k1TranscriptP1363",
+              canonicalInputBytes: inputHex,
+              keyId: "r7-cold",
+              keyEpoch: 1,
+            });
+            coldCtrl.dispose();
+
+            // 2. Warm zero-secret standby worker (pre-spawned -> 1 sign -> terminated -> replaced asynchronously!)
+            const warmCtrl = new H.BrowserHardenedWasmSignerController({ enableStandbyWorker: true });
+            const warmPosture = await warmCtrl.probePosture({ custodyMode: "EphemeralSessionMode" });
+            const warmOk1 = await warmCtrl.warmStandbyWorker();
+            const statusBefore = warmCtrl.getStandbyStatus();
+            const warmSign1 = await warmCtrl.executeSigningAttempt({
+              posture: warmPosture,
+              requestId: H.generateRandomId128(),
+              inputDigestHex: digestHex,
+              custodyMode: "EphemeralSessionMode",
+              profile: "Secp256k1TranscriptP1363",
+              canonicalInputBytes: inputHex,
+              keyId: "r7-warm-1",
+              keyEpoch: 1,
+            });
+            const warmOk2 = await warmCtrl.warmStandbyWorker();
+            const statusReplenished = warmCtrl.getStandbyStatus();
+            const warmSign2 = await warmCtrl.executeSigningAttempt({
+              posture: warmPosture,
+              requestId: H.generateRandomId128(),
+              inputDigestHex: digestHex,
+              custodyMode: "EphemeralSessionMode",
+              profile: "Secp256k1TranscriptP1363",
+              canonicalInputBytes: inputHex,
+              keyId: "r7-warm-2",
+              keyEpoch: 1,
+            });
+
+            // 3. Cancellation via AbortSignal withholds signature & fences requestId
+            const abortCtrl = new AbortController();
+            abortCtrl.abort();
+            const cancelReqId = H.generateRandomId128();
+            let cancelErrCode = null;
+            try {
+              await warmCtrl.executeSigningAttempt({
+                posture: warmPosture,
+                requestId: cancelReqId,
+                inputDigestHex: digestHex,
+                custodyMode: "EphemeralSessionMode",
+                profile: "Secp256k1TranscriptP1363",
+                canonicalInputBytes: inputHex,
+                keyId: "r7-cancel",
+                keyEpoch: 1,
+                signal: abortCtrl.signal,
+              });
+            } catch (err) {
+              cancelErrCode = err?.code ?? null;
+            }
+            let replayAfterCancelCode = null;
+            try {
+              await warmCtrl.executeSigningAttempt({
+                posture: warmPosture,
+                requestId: cancelReqId,
+                inputDigestHex: digestHex,
+                custodyMode: "EphemeralSessionMode",
+                profile: "Secp256k1TranscriptP1363",
+                canonicalInputBytes: inputHex,
+                keyId: "r7-cancel",
+                keyEpoch: 1,
+              });
+            } catch (err) {
+              replayAfterCancelCode = err?.code ?? null;
+            }
+            warmCtrl.dispose();
+
+            // 4. Raw worker refuses warmup after sign_once
+            const w = new Worker("/src/signing_worker.mjs", { type: "module" });
+            const sendMsg = (payload) =>
+              new Promise((resolve) => {
+                w.addEventListener("message", (ev) => resolve(ev.data), { once: true });
+                w.postMessage(payload);
+              });
+            let warmupAfterSignCode = null;
+            try {
+              const s1 = await sendMsg({
+                type: "sign_once",
+                requestId: H.generateRandomId128(),
+                inputDigestHex: digestHex,
+                custodyMode: "EphemeralSessionMode",
+                profile: "P256TranscriptP1363",
+                canonicalInputHex: inputHex,
+                keyId: "r7-warmup-after-sign",
+                keyEpoch: 1,
+              });
+              if (!s1.ok) throw new Error("expected first sign ok");
+              const wAfter = await sendMsg({ type: "warmup" });
+              warmupAfterSignCode = wAfter.ok ? "UNEXPECTED_OK" : wAfter.code;
+            } finally {
+              w.terminate();
+            }
+
+            return {
+              cold: {
+                usedStandby: coldSign.usedStandbyWorker,
+                terminated: coldSign.terminatedBeforeRelease,
+                fullMemoryOr: coldSign.cleanupReceipt.fullMemoryOr,
+                preFallbackOr: coldSign.cleanupReceipt.preFallbackSecretOr,
+                publicKeyHex: coldSign.publicKeyHex,
+                signatureHex: coldSign.signatureHex,
+              },
+              warmOk1,
+              warmOk2,
+              statusBefore,
+              statusReplenished,
+              warm1: {
+                usedStandby: warmSign1.usedStandbyWorker,
+                terminated: warmSign1.terminatedBeforeRelease,
+                workerId: warmSign1.cleanupReceipt.workerId,
+                fullMemoryOr: warmSign1.cleanupReceipt.fullMemoryOr,
+                publicKeyHex: warmSign1.publicKeyHex,
+                signatureHex: warmSign1.signatureHex,
+              },
+              warm2: {
+                usedStandby: warmSign2.usedStandbyWorker,
+                terminated: warmSign2.terminatedBeforeRelease,
+                workerId: warmSign2.cleanupReceipt.workerId,
+                fullMemoryOr: warmSign2.cleanupReceipt.fullMemoryOr,
+                publicKeyHex: warmSign2.publicKeyHex,
+                signatureHex: warmSign2.signatureHex,
+              },
+              cancelErrCode,
+              replayAfterCancelCode,
+              warmupAfterSignCode,
+            };
+          },
+          { inputHex: txHex, digestHex: txDigestHex }
+        );
+
+        assert.equal(r7Res.cold.usedStandby, false);
+        assert.equal(r7Res.cold.terminated, true);
+        assert.equal(r7Res.cold.fullMemoryOr, 0);
+        assert.equal(r7Res.cold.preFallbackOr, 0);
+        assert.equal(
+          verifySecp256k1LowSP1363(hexToBytes(r7Res.cold.publicKeyHex), tx, hexToBytes(r7Res.cold.signatureHex)).ok,
+          true
+        );
+
+        assert.equal(r7Res.warmOk1, true);
+        assert.equal(r7Res.warmOk2, true);
+        assert.equal(r7Res.statusBefore.ready, true);
+        assert.equal(r7Res.statusBefore.hasSecretState, false);
+        assert.equal(r7Res.statusReplenished.ready, true);
+        assert.equal(r7Res.statusReplenished.hasSecretState, false);
+        assert.equal(r7Res.warm1.usedStandby, true);
+        assert.equal(r7Res.warm1.terminated, true);
+        assert.equal(r7Res.warm1.fullMemoryOr, 0);
+        assert.equal(r7Res.warm2.usedStandby, true);
+        assert.equal(r7Res.warm2.terminated, true);
+        assert.equal(r7Res.warm2.fullMemoryOr, 0);
+        assert.notEqual(r7Res.warm1.workerId, r7Res.warm2.workerId);
+        assert.equal(
+          verifySecp256k1LowSP1363(hexToBytes(r7Res.warm1.publicKeyHex), tx, hexToBytes(r7Res.warm1.signatureHex)).ok,
+          true
+        );
+        assert.equal(
+          verifySecp256k1LowSP1363(hexToBytes(r7Res.warm2.publicKeyHex), tx, hexToBytes(r7Res.warm2.signatureHex)).ok,
+          true
+        );
+
+        assert.equal(r7Res.cancelErrCode, ErrorCode.ERR_WORKER_DIED);
+        assert.equal(r7Res.replayAfterCancelCode, ErrorCode.ERR_REPLAY_DETECTED);
+        assert.equal(r7Res.warmupAfterSignCode, ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION);
+
+        return {
+          coldVerified: true,
+          warmStandbyZeroSecretVerified: true,
+          standbyReplenishedDistinctWorker: true,
+          abortSignalWithheldAndFenced: r7Res.replayAfterCancelCode,
+          warmupAfterSignRejected: r7Res.warmupAfterSignCode,
         };
       } finally {
         await context.close();

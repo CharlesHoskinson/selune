@@ -1,8 +1,13 @@
 // Signer Window Worker Orchestrator:
-// - Spawns a FRESH Dedicated Worker per signing attempt (`new Worker(..., { type: "module" })`).
-// - Verifies pinned Wasm SHA-256 + production artifactKind CleanupReceipt & signature,
-//   ALWAYS calls `worker.terminate()` BEFORE releasing any signature!
-// - If worker dies or times out before cleanup acknowledgment: withholds signature & fences attempt!
+// - Pre-compiles and SHA-256-verifies the immutable production WebAssembly.Module ONCE
+//   on the main thread and transfers it via structured clone to each fresh ephemeral worker.
+// - Optionally maintains 1 pre-spawned zero-secret standby Dedicated Worker loaded from the
+//   content-hashed same-origin worker URL (/v/<sha256_prefix>/src/signing_worker.mjs, zero Blob: URLs).
+//   The standby worker holds strictly ZERO key material or secret state until an explicit sign command
+//   arrives, creates a fresh zero-state WebAssembly.Instance per attempt, is unconditionally
+//   terminated (`worker.terminate()`) BEFORE releasing any signature, and is replenished
+//   asynchronously by a fresh empty standby worker.
+// - If worker dies, aborts, or times out before cleanup acknowledgment: withholds signature & fences attempt!
 // - Orchestrates fresh-worker P-256 enrollment & revoke-before-delete.
 
 import {
@@ -16,47 +21,283 @@ import { verifyCleanupReceipt } from "./signing_core.mjs";
 import { verifyP256SignatureWithWebCrypto } from "./p256_custody.mjs";
 import { probeIsolationPosture, assertIsolatedSigningAdmitted } from "./posture.mjs";
 import { generateRandomId128 } from "./framing.mjs";
-import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
+import { PRODUCTION_ARTIFACT_KIND, compilePinnedWasmModule } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 
-const DEFAULT_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
+export const WORKER_ASSET_BUNDLE_SHA256 =
+  "fadf79562d9a1a30a8bd5ac5e6a5e0c12828511854b5b3369318a1834afe04d8";
+export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256.slice(0, 16);
+
+const PLAIN_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
 const DEFAULT_P256_ENROLL_WORKER_URL = new URL("./p256_enrollment_worker.mjs", import.meta.url);
+
+function resolveDefaultHashedWorkerUrl() {
+  try {
+    const base = new URL(import.meta.url);
+    if (base.protocol === "http:" || base.protocol === "https:") {
+      return new URL(`/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`, base.origin);
+    }
+  } catch {
+    // Fall back to relative URL outside HTTP origins
+  }
+  return PLAIN_SIGNING_WORKER_URL;
+}
+
+const DEFAULT_SIGNING_WORKER_URL = resolveDefaultHashedWorkerUrl();
 
 export class BrowserHardenedWasmSignerController {
   constructor(options = {}) {
-    this.signingWorkerUrl = options.signingWorkerUrl ?? DEFAULT_SIGNING_WORKER_URL;
+    this._customWorkerUrl = options.signingWorkerUrl ?? null;
+    this.useImmutableWorkerUrl = options.useImmutableWorkerUrl !== false;
+    this.signingWorkerUrl =
+      this._customWorkerUrl ??
+      (this.useImmutableWorkerUrl ? DEFAULT_SIGNING_WORKER_URL : PLAIN_SIGNING_WORKER_URL);
     this.p256EnrollWorkerUrl = options.p256EnrollWorkerUrl ?? DEFAULT_P256_ENROLL_WORKER_URL;
     this.workerTimeoutMs = options.workerTimeoutMs ?? 15000;
+    this.enableStandbyWorker = options.enableStandbyWorker !== false;
     this.expectedWasmSha256 = WASM_SHA256;
     this.expectedArtifactKind = PRODUCTION_ARTIFACT_KIND;
     this.fencedRequestIds = new Set();
     this.terminatedWorkerIds = new Set();
     this._lastPosture = null;
+    this._compiledModulePromise = null;
+    this._standby = null;
+    this._fallbackToPlainUrl = false;
+    this._disposed = false;
   }
 
-  _runOneShotWorker(workerUrl, payload, { timeoutMs = this.workerTimeoutMs } = {}) {
-    const worker = new Worker(workerUrl, { type: "module" });
+  _activeSigningWorkerUrl() {
+    if (this._customWorkerUrl) return this._customWorkerUrl;
+    if (this._fallbackToPlainUrl || !this.useImmutableWorkerUrl) {
+      return PLAIN_SIGNING_WORKER_URL;
+    }
+    return DEFAULT_SIGNING_WORKER_URL;
+  }
+
+  async _getCompiledModule() {
+    if (!this._compiledModulePromise) {
+      this._compiledModulePromise = compilePinnedWasmModule().catch((err) => {
+        this._compiledModulePromise = null;
+        throw err;
+      });
+    }
+    return this._compiledModulePromise;
+  }
+
+  getStandbyStatus() {
+    if (!this._standby) {
+      return { present: false, ready: false, hasSecretState: false };
+    }
+    return {
+      present: !this._standby.failed,
+      ready: Boolean(this._standby.ready && !this._standby.failed),
+      hasSecretState: false,
+    };
+  }
+
+  dispose() {
+    this._disposed = true;
+    if (this._standby) {
+      try {
+        this._standby.cleanup?.();
+        this._standby.worker.terminate();
+      } catch {
+        // Ignore termination errors on disposal
+      }
+      this._standby = null;
+    }
+  }
+
+  _spawnStandbyWorker() {
+    if (this._disposed || !this.enableStandbyWorker || typeof Worker !== "function") {
+      return null;
+    }
+    if (this._standby && !this._standby.failed) {
+      return this._standby;
+    }
+
+    const url = this._activeSigningWorkerUrl();
+    const worker = new Worker(url, { type: "module" });
+    const entry = {
+      worker,
+      ready: false,
+      failed: false,
+      hasSecretState: false,
+      readyPromise: null,
+      cleanup: null,
+    };
+
+    entry.readyPromise = new Promise((resolve) => {
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        entry.cleanup?.();
+        if (ok) {
+          entry.ready = true;
+          resolve(true);
+        } else {
+          entry.failed = true;
+          try {
+            worker.terminate();
+          } catch {
+            // Ignore
+          }
+          if (this._standby === entry) {
+            this._standby = null;
+          }
+          resolve(false);
+        }
+      };
+
+      const onMsg = (ev) => {
+        const res = ev.data;
+        if (res && res.type === "warmup_result") {
+          finish(res.ok === true && res.hasSecretState === false && res.attemptConsumed === false);
+        }
+      };
+      const onErr = () => {
+        if (!this._customWorkerUrl && !this._fallbackToPlainUrl) {
+          this._fallbackToPlainUrl = true;
+          this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
+        }
+        finish(false);
+      };
+
+      worker.addEventListener("message", onMsg);
+      worker.addEventListener("error", onErr);
+      entry.cleanup = () => {
+        worker.removeEventListener("message", onMsg);
+        worker.removeEventListener("error", onErr);
+      };
+
+      this._getCompiledModule()
+        .then((compiled) => {
+          if (done || entry.failed || this._disposed || this._standby !== entry) return;
+          worker.postMessage({
+            type: "warmup",
+            compiledModule: compiled.module,
+            compiledWasmSha256: compiled.wasmSha256,
+          });
+        })
+        .catch(() => finish(false));
+    });
+
+    this._standby = entry;
+    return entry;
+  }
+
+  async warmStandbyWorker() {
+    if (this._disposed || !this.enableStandbyWorker || typeof Worker !== "function") {
+      return false;
+    }
+    const entry = this._spawnStandbyWorker();
+    if (!entry) return false;
+    const ok = await entry.readyPromise;
+    if (!ok && this._fallbackToPlainUrl && !this._disposed && !this._standby) {
+      const retryEntry = this._spawnStandbyWorker();
+      if (retryEntry) return retryEntry.readyPromise;
+    }
+    return ok;
+  }
+
+  _scheduleStandbyReplenish() {
+    if (this._disposed || !this.enableStandbyWorker || typeof Worker !== "function") {
+      return;
+    }
+    if (this._standby && !this._standby.failed) {
+      return;
+    }
+    setTimeout(() => {
+      if (!this._disposed && this.enableStandbyWorker && (!this._standby || this._standby.failed)) {
+        this._spawnStandbyWorker();
+      }
+    }, 0);
+  }
+
+  _takeStandbyOrFreshWorker() {
+    if (this._standby && !this._standby.failed) {
+      const entry = this._standby;
+      this._standby = null;
+      entry.cleanup?.();
+      return {
+        worker: entry.worker,
+        fromStandby: true,
+        standbyWasReady: entry.ready,
+      };
+    }
+    const worker = new Worker(this._activeSigningWorkerUrl(), { type: "module" });
+    return {
+      worker,
+      fromStandby: false,
+      standbyWasReady: false,
+    };
+  }
+
+  _runOneShotWorker(
+    workerUrl,
+    payload,
+    { timeoutMs = this.workerTimeoutMs, existingWorker = null, expectedResultType = null, signal = null } = {}
+  ) {
+    if (signal?.aborted) {
+      if (existingWorker) {
+        try {
+          existingWorker.terminate();
+        } catch {
+          // Ignore
+        }
+      }
+      return Promise.reject(
+        new SigningError(ErrorCode.ERR_WORKER_DIED, "Signing attempt cancelled before worker dispatch", {
+          requestId: payload?.requestId ?? null,
+        })
+      );
+    }
+    const worker = existingWorker ?? new Worker(workerUrl, { type: "module" });
     return new Promise((resolve, reject) => {
       let settled = false;
+      const onAbort = () => {
+        finish(
+          new SigningError(ErrorCode.ERR_WORKER_DIED, "Signing attempt cancelled via AbortSignal before cleanup ack", {
+            requestId: payload?.requestId ?? null,
+          })
+        );
+      };
+
       const timer = setTimeout(() => {
         if (settled) return;
-        settled = true;
-        worker.terminate();
-        reject(new SigningError(ErrorCode.ERR_WORKER_TIMEOUT, `Worker timed out after ${timeoutMs}ms before cleanup ack`));
+        finish(
+          new SigningError(
+            ErrorCode.ERR_WORKER_TIMEOUT,
+            `Worker timed out after ${timeoutMs}ms before cleanup ack`,
+            { requestId: payload?.requestId ?? null }
+          )
+        );
       }, timeoutMs);
 
       const finish = (err, data) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (signal) {
+          signal.removeEventListener("abort", onAbort);
+        }
         // Unconditionally terminate the one-shot worker BEFORE resolving or releasing anything!
         worker.terminate();
         if (err) reject(err);
         else resolve({ data, terminatedBeforeRelease: true });
       };
 
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+
       worker.addEventListener("message", (ev) => {
         const res = ev.data;
+        // Ignore a trailing zero-secret warmup ack if a standby worker was dispatched before ack settled
+        if (expectedResultType && res?.type === "warmup_result") {
+          return;
+        }
         if (!res || res.ok !== true) {
           finish(
             new SigningError(
@@ -91,15 +332,32 @@ export class BrowserHardenedWasmSignerController {
     const posture = await probeIsolationPosture({
       ...options,
       runWorkerProbe: async () => {
-        const { data } = await this._runOneShotWorker(
-          this.signingWorkerUrl,
-          { type: "probe", skipOpfsProbe },
-          { timeoutMs: 8000 }
-        );
-        return data.probe;
+        try {
+          const { data } = await this._runOneShotWorker(
+            this._activeSigningWorkerUrl(),
+            { type: "probe", skipOpfsProbe },
+            { timeoutMs: 8000 }
+          );
+          return data.probe;
+        } catch (err) {
+          if (!this._customWorkerUrl && !this._fallbackToPlainUrl) {
+            this._fallbackToPlainUrl = true;
+            this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
+            const { data } = await this._runOneShotWorker(
+              PLAIN_SIGNING_WORKER_URL,
+              { type: "probe", skipOpfsProbe },
+              { timeoutMs: 8000 }
+            );
+            return data.probe;
+          }
+          throw err;
+        }
       },
     });
     this._lastPosture = posture;
+    if (this.enableStandbyWorker && posture.workerCrossOriginIsolated && !this._disposed) {
+      this._scheduleStandbyReplenish();
+    }
     return posture;
   }
 
@@ -175,6 +433,7 @@ export class BrowserHardenedWasmSignerController {
     secp256k1Envelope = null,
     wrappingKey = null,
     timeoutMs = this.workerTimeoutMs,
+    signal = null,
   }) {
     if (this.fencedRequestIds.has(requestId)) {
       throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Attempt ${requestId} was previously fenced`, { requestId });
@@ -196,37 +455,53 @@ export class BrowserHardenedWasmSignerController {
           ? canonicalInputBytes
           : bytesToHex(new Uint8Array(canonicalInputBytes));
 
+    // Pre-compile immutable WebAssembly.Module once on main thread and transfer via structured clone
+    const compiled = await this._getCompiledModule();
+    const { worker: assignedWorker, fromStandby, standbyWasReady } = this._takeStandbyOrFreshWorker();
+
     let res;
     let terminatedBeforeRelease = false;
     try {
-      const outcome = await this._runOneShotWorker(
-        this.signingWorkerUrl,
-        {
-          type: "sign_once",
-          workerId,
-          requestId,
-          inputDigestHex,
-          custodyMode,
-          profile,
-          canonicalInputHex: inputHex,
-          prehashAuthorized,
-          keyId,
-          keyEpoch,
-          vaultId,
-          publicKeyHex,
-          keyBindingDigest,
-          secp256k1Envelope,
-          wrappingKey,
-        },
-        { timeoutMs }
-      );
+      const payload = {
+        type: "sign_once",
+        workerId,
+        requestId,
+        inputDigestHex,
+        custodyMode,
+        profile,
+        canonicalInputHex: inputHex,
+        prehashAuthorized,
+        keyId,
+        keyEpoch,
+        vaultId,
+        publicKeyHex,
+        keyBindingDigest,
+        secp256k1Envelope,
+        wrappingKey,
+      };
+      // Always pass compiledModule unless standby already completed warmup with it
+      if (!standbyWasReady) {
+        payload.compiledModule = compiled.module;
+        payload.compiledWasmSha256 = compiled.wasmSha256;
+      }
+
+      const outcome = await this._runOneShotWorker(this._activeSigningWorkerUrl(), payload, {
+        timeoutMs,
+        existingWorker: assignedWorker,
+        expectedResultType: "sign_once_result",
+        signal,
+      });
       res = outcome.data;
       terminatedBeforeRelease = outcome.terminatedBeforeRelease === true;
     } catch (err) {
-      // Worker died, timed out, or failed cleanup -> withhold signature and fence attempt (WASM-SIGN-044)
+      // Worker died, timed out, cancelled, or failed cleanup -> withhold signature and fence attempt (WASM-SIGN-044)
       this.fencedRequestIds.add(requestId);
+      this._scheduleStandbyReplenish();
       throw err;
     }
+
+    // Asynchronously spawn 1 fresh empty zero-secret standby worker off the critical release path
+    this._scheduleStandbyReplenish();
 
     if (!terminatedBeforeRelease) {
       this.fencedRequestIds.add(requestId);
@@ -280,6 +555,7 @@ export class BrowserHardenedWasmSignerController {
       ephemeralReport: res.ephemeralReport,
       walCommit: res.walCommit,
       terminatedBeforeRelease: true,
+      usedStandbyWorker: fromStandby,
     };
   }
 }

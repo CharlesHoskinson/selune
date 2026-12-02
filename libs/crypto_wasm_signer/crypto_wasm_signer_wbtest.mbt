@@ -34,6 +34,78 @@ fn make_valid_test_entropy(seed : Int) -> FixedArray[Byte] {
 }
 
 ///|
+fn HomogPointSecp256k1::from_affine(
+  p : @curve.AffinePointSecp256k1,
+) -> HomogPointSecp256k1 {
+  let pt = HomogPointSecp256k1::zero_alloc()
+  @field.fe9_secp_from_fp(pt.x, p.x())
+  @field.fe9_secp_from_fp(pt.y, p.y())
+  @field.fe9_secp_set_u64(pt.z, 1UL)
+  pt
+}
+
+///|
+fn rcb_alg7_add_homog(
+  out : HomogPointSecp256k1,
+  p : HomogPointSecp256k1,
+  q : HomogPointSecp256k1,
+  ws : RcbHomogWs,
+) -> Unit {
+  let x1 = p.x
+  let y1 = p.y
+  let z1 = p.z
+  let x2 = q.x
+  let y2 = q.y
+  let z2 = q.z
+  let t0 = ws.t0
+  let t1 = ws.t1
+  let t2 = ws.t2
+  let t3 = ws.t3
+  let t4 = ws.t4
+  let x3 = ws.x3
+  let y3 = ws.y3
+  let z3 = ws.z3
+
+  @field.fe9_secp_mul(t0, x1, x2)
+  @field.fe9_secp_mul(t1, y1, y2)
+  @field.fe9_secp_mul(t2, z1, z2)
+  @field.fe9_secp_add(t3, x1, y1)
+  @field.fe9_secp_add(t4, x2, y2)
+  @field.fe9_secp_mul(t3, t3, t4)
+  @field.fe9_secp_add(t4, t0, t1)
+  @field.fe9_secp_sub(t3, t3, t4)
+  @field.fe9_secp_add(t4, y1, z1)
+  @field.fe9_secp_add(x3, y2, z2)
+  @field.fe9_secp_mul(t4, t4, x3)
+  @field.fe9_secp_add(x3, t1, t2)
+  @field.fe9_secp_sub(t4, t4, x3)
+  @field.fe9_secp_add(x3, x1, z1)
+  @field.fe9_secp_add(y3, x2, z2)
+  @field.fe9_secp_mul(x3, x3, y3)
+  @field.fe9_secp_add(y3, t0, t2)
+  @field.fe9_secp_sub(y3, x3, y3)
+  @field.fe9_secp_dbl(x3, t0)
+  @field.fe9_secp_add(t0, x3, t0)
+  @field.fe9_secp_mul21(t2, t2)
+  @field.fe9_secp_add(z3, t1, t2)
+  @field.fe9_secp_sub(t1, t1, t2)
+  @field.fe9_secp_mul21(y3, y3)
+  @field.fe9_secp_mul(x3, t4, y3)
+  @field.fe9_secp_mul(t2, t3, t1)
+  @field.fe9_secp_sub(x3, t2, x3)
+  @field.fe9_secp_mul(y3, y3, t0)
+  @field.fe9_secp_mul(t1, t1, z3)
+  @field.fe9_secp_add(y3, t1, y3)
+  @field.fe9_secp_mul(t0, t0, t3)
+  @field.fe9_secp_mul(z3, z3, t4)
+  @field.fe9_secp_add(z3, z3, t0)
+
+  @field.fe9_secp_copy(out.x, x3)
+  @field.fe9_secp_copy(out.y, y3)
+  @field.fe9_secp_copy(out.z, z3)
+}
+
+///|
 fn HomogPointSecp256k1::scale_homogeneous(
   self : HomogPointSecp256k1,
   lam : @field.FpSecp256k1,
@@ -1222,4 +1294,170 @@ test "SF-01: WASM RFC 6979 branchless fixed window skips natural P-256 first-can
       Err(ERR_INVALID_REQUEST),
     )
   }
+}
+
+///|
+test "R7: 384-bit signed all-bits comb table (256 affine points) matches independent curve arithmetic" {
+  assert_eq(k_comb6x64_subtables.length(), COMB6X64_SUBTABLES)
+  for j = 0; j < COMB6X64_SUBTABLES; j = j + 1 {
+    assert_eq(
+      k_comb6x64_subtables[j].length(),
+      COMB6X64_ENTRIES_PER_SUBTABLE * COMB6X64_POINT_BYTES,
+    )
+  }
+  // Compute 2^(64*r) mod n for r = 0..5 via repeated squaring in FnSecp256k1.
+  let two = @field.FnSecp256k1::from_u64(2UL)
+  let mut p64 = @field.FnSecp256k1::one()
+  for _i = 0; _i < 64; _i = _i + 1 {
+    p64 = p64.mul(two)
+  }
+  let mut p8 = @field.FnSecp256k1::one()
+  for _i = 0; _i < 8; _i = _i + 1 {
+    p8 = p8.mul(two)
+  }
+  let teeth : Array[@field.FnSecp256k1] = [
+    @field.FnSecp256k1::one(),
+    p64,
+    p64.mul(p64),
+    p64.mul(p64).mul(p64),
+    p64.mul(p64).mul(p64).mul(p64),
+    p64.mul(p64).mul(p64).mul(p64).mul(p64),
+  ]
+
+  let px = @field.fe9_secp_zero()
+  let py = @field.fe9_secp_zero()
+  let neg_y = @field.fe9_secp_zero()
+  let mut scale = @field.FnSecp256k1::one()
+  for j = 0; j < COMB6X64_SUBTABLES; j = j + 1 {
+    for e = 0; e < COMB6X64_ENTRIES_PER_SUBTABLE; e = e + 1 {
+      let mut s = teeth[5]
+      for r = 0; r < 5; r = r + 1 {
+        if ((e >> r) & 1) == 1 {
+          s = s.add(teeth[r])
+        } else {
+          s = s.sub(teeth[r])
+        }
+      }
+      s = s.mul(scale)
+      assert_false(s.is_zero_choice().to_bool())
+      let expected = @curve.scalar_mul_base_public_secp256k1(s)
+        .to_affine()
+        .unwrap()
+      // Positive lookup
+      comb6x64_ct_lookup_affine(j, e, 0UL, px, py, neg_y)
+      let got_pos = @curve.AffinePointSecp256k1::from_coords_checked(
+        @field.fe9_secp_to_fp(px),
+        @field.fe9_secp_to_fp(py),
+      ).unwrap()
+      assert_eq(got_pos, expected)
+      // Negative lookup (branchless y negation)
+      comb6x64_ct_lookup_affine(
+        j,
+        e,
+        0xFFFF_FFFF_FFFF_FFFFUL,
+        px,
+        py,
+        neg_y,
+      )
+      let got_neg = @curve.AffinePointSecp256k1::from_coords_checked(
+        @field.fe9_secp_to_fp(px),
+        @field.fe9_secp_to_fp(py),
+      ).unwrap()
+      assert_eq(got_neg, expected.neg())
+    }
+    scale = scale.mul(p8)
+  }
+  @field.fe9_secp_wipe(px)
+  @field.fe9_secp_wipe(py)
+  @field.fe9_secp_wipe(neg_y)
+}
+
+///|
+test "R7: complete RCB Alg 8 mixed addition handles O+Q, lam*Q+Q, lam*(-Q)+Q, and aliasing" {
+  let ws = RcbHomogWs::new()
+  let g_aff = @curve.generator_secp256k1()
+  let g_neg_aff = g_aff.neg()
+  let gx = @field.fe9_secp_zero()
+  let gy = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(gx, g_aff.x())
+  @field.fe9_secp_from_fp(gy, g_aff.y())
+  let lam1 = @field.FpSecp256k1::from_u64(0x1357_9BDF_2468_ACE0UL)
+  let lam2 = @field.FpSecp256k1::from_u64(0xFEDC_BA98_7654_3211UL)
+
+  // 1. Randomized O + G == G (including out aliasing p!)
+  let acc = HomogPointSecp256k1::identity()
+  assert_eq(acc.scale_homogeneous(lam1), Ok(()))
+  rcb_alg8_add_mixed_homog(acc, acc, gx, gy, ws)
+  assert_eq(acc.to_affine(), Ok(g_aff))
+
+  // 2. Randomized G + G == 2G (complete doubling case!)
+  assert_eq(acc.scale_homogeneous(lam2), Ok(()))
+  rcb_alg8_add_mixed_homog(acc, acc, gx, gy, ws)
+  let expected_2g = @curve.ProjectivePointSecp256k1::generator()
+    .double()
+    .to_affine()
+    .unwrap()
+  assert_eq(acc.to_affine(), Ok(expected_2g))
+
+  // 3. Randomized (-G) + G == O (complete inverse pair!)
+  let neg_pt = HomogPointSecp256k1::from_affine(g_neg_aff)
+  assert_eq(neg_pt.scale_homogeneous(lam1), Ok(()))
+  rcb_alg8_add_mixed_homog(neg_pt, neg_pt, gx, gy, ws)
+  assert_true(neg_pt.is_valid_point())
+  assert_true(neg_pt.proj_equiv(HomogPointSecp256k1::identity()))
+  assert_eq(neg_pt.to_affine(), Err(ERR_ZERO_COMPONENT))
+
+  // 4. Subsequent O + G recovers G cleanly
+  rcb_alg8_add_mixed_homog(neg_pt, neg_pt, gx, gy, ws)
+  assert_eq(neg_pt.to_affine(), Ok(g_aff))
+
+  acc.wipe()
+  neg_pt.wipe()
+  @field.fe9_secp_wipe(gx)
+  @field.fe9_secp_wipe(gy)
+  ws.wipe()
+}
+
+///|
+test "R7: 384-bit blinded comb parity across boundary k, even/odd K, max r1=2^128-1, and SafeGCD30 inv(0)=0" {
+  let n = @field.secp256k1_n()
+  let n_minus_1 = n.sbb(@core.U256::one(), 0UL).value
+  let n_minus_2 = n_minus_1.sbb(@core.U256::one(), 0UL).value
+  let k_cases : Array[@core.U256] = [
+    @core.U256::one(),
+    @core.U256::from_u64(2UL),
+    @core.U256::from_u64(3UL),
+    n_minus_2,
+    n_minus_1,
+    @core.U256::from_hex_be(
+      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    ).unwrap(),
+  ]
+  let r1_cases : Array[FixedArray[UInt]] = [
+    [1U, 0U, 0U, 0U],
+    [2U, 0U, 0U, 0U],
+    [0xFFFF_FFFFU, 0xFFFF_FFFFU, 0xFFFF_FFFFU, 0xFFFF_FFFFU],
+    [0xFFFF_FFFEU, 0xFFFF_FFFFU, 0xFFFF_FFFFU, 0xFFFF_FFFFU],
+  ]
+  let lam1 = @field.FpSecp256k1::from_u64(0x9E37_79B9_7F4A_7C15UL)
+  let lam2 = @field.FpSecp256k1::from_u64(0xBF58_476D_1CE4_E5B9UL)
+
+  for k in k_cases {
+    let k_fn = @field.FnSecp256k1::from_u256_checked(k).unwrap()
+    let expected = @curve.scalar_mul_base_public_secp256k1(k_fn)
+      .to_affine()
+      .unwrap()
+    for r1 in r1_cases {
+      let got = scalar_mul_base_widened_384_blinded(k, r1, lam1, lam2).unwrap()
+      assert_eq(got, expected)
+    }
+  }
+
+  // SafeGCD30 inv(0) == 0 fail-closed checks on both Fp (Fe9) and Fn.
+  let z_in = @field.fe9_secp_zero()
+  let z_out = @field.fe9_secp_zero()
+  @field.fe9_secp_set_u64(z_out, 12345UL)
+  @field.fe9_secp_inv_ct(z_out, z_in)
+  assert_true(@field.fe9_secp_is_zero(z_out))
+  assert_true(@field.FnSecp256k1::zero().inv_ct().is_zero_choice().to_bool())
 }

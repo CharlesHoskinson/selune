@@ -1,25 +1,25 @@
 {
   "schema": "selune.wasm_signer.playwright_e2e_receipt.v1",
   "evidenceLevel": "L1",
-  "generatedAt": "2026-12-02T05:27:28.924Z",
+  "generatedAt": "2026-12-02T07:16:37.423Z",
   "toolchain": {
     "node": "v26.13.1",
     "chromium": "159.0.8154.6"
   },
   "artifact": {
     "artifactKind": "moonbit_production_wasm",
-    "wasmSha256": "ecb44eb0fedbda1331f76688713d029e6344577128fff8b58f4398d1faa74f2e",
+    "wasmSha256": "f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4",
     "realMoonBitWasmTested": true
   },
   "origins": {
-    "signerOrigin": "http://localhost:40895",
-    "dappOrigin": "http://127.0.0.1:35495",
-    "unlistedOrigin": "http://127.0.0.1:33769",
-    "staticOrigin": "http://localhost:35279"
+    "signerOrigin": "http://localhost:34853",
+    "dappOrigin": "http://127.0.0.1:45705",
+    "unlistedOrigin": "http://127.0.0.1:38023",
+    "staticOrigin": "http://localhost:45809"
   },
   "summary": {
-    "totalChecks": 5,
-    "passedChecks": 5,
+    "totalChecks": 6,
+    "passedChecks": 6,
     "failedChecks": 0,
     "result": "PASS"
   },
@@ -35,7 +35,7 @@
         "WASM-SIGN-047"
       ],
       "status": "PASS",
-      "elapsedMs": 9117,
+      "elapsedMs": 9193,
       "details": {
         "topPosture": "StrictTopLevelSigner",
         "framePosture": "CrossOriginIsolatedFrame",
@@ -56,7 +56,7 @@
         "WASM-SIGN-046"
       ],
       "status": "PASS",
-      "elapsedMs": 1565,
+      "elapsedMs": 1281,
       "details": {
         "exportAndWrapRejected": true,
         "freshWorkerReopenVerified": true,
@@ -78,7 +78,7 @@
         "WASM-SIGN-049"
       ],
       "status": "PASS",
-      "elapsedMs": 2366,
+      "elapsedMs": 2336,
       "details": {
         "prodWorkerRejectedAllWalTamperOps": true,
         "exclusiveWebLockSerialized": true,
@@ -104,7 +104,7 @@
         "WASM-SIGN-043"
       ],
       "status": "PASS",
-      "elapsedMs": 1794,
+      "elapsedMs": 1688,
       "details": {
         "webAuthnBoundaryLabeledSimulated": true,
         "webAuthnNegativeControlsRejected": {
@@ -138,7 +138,7 @@
         "WASM-SIGN-044"
       ],
       "status": "PASS",
-      "elapsedMs": 1090,
+      "elapsedMs": 1106,
       "details": {
         "omittedWipeCaughtPreFallback": "ERR_OMITTED_WIPE_DETECTED",
         "workerDeathWithheldAndFenced": {
@@ -146,6 +146,23 @@
           "walState": "Reserved"
         },
         "secondRequestWorkerReuseRejected": "ERR_SINGLE_ATTEMPT_VIOLATION"
+      }
+    },
+    {
+      "id": "r7_standby_worker_cold_warm_cancel_and_4mib_wipe",
+      "obligations": [
+        "WASM-SIGN-010",
+        "WASM-SIGN-011",
+        "WASM-SIGN-044"
+      ],
+      "status": "PASS",
+      "elapsedMs": 849,
+      "details": {
+        "coldVerified": true,
+        "warmStandbyZeroSecretVerified": true,
+        "standbyReplenishedDistinctWorker": true,
+        "abortSignalWithheldAndFenced": "ERR_REPLAY_DETECTED",
+        "warmupAfterSignRejected": "ERR_SINGLE_ATTEMPT_VIOLATION"
       }
     }
   ],

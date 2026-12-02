@@ -12,6 +12,7 @@
 //   4. Headerless static client origin (default http://localhost:<staticPort>):
 //      - Serves /web/static_client.html WITHOUT isolation headers to verify StaticPublicClient downgrade & refusal
 
+import crypto from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +20,49 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, "..");
+
+export const WORKER_CLOSURE_ASSETS = Object.freeze([
+  "src/argon2id.mjs",
+  "src/envelope.mjs",
+  "src/framing.mjs",
+  "src/opfs_wal.mjs",
+  "src/p256_custody.mjs",
+  "src/signing_core.mjs",
+  "src/signing_worker.mjs",
+  "src/types.mjs",
+  "src/wasm_loader.mjs",
+  "src/webauthn_prf.mjs",
+  "dist/wasm_bytes.mjs",
+  "dist/crypto_wasm_signer.wasm",
+]);
+
+const fileHashCache = new Map();
+
+export function getStaticAssetSha256(fullPath) {
+  const st = fs.statSync(fullPath);
+  const cached = fileHashCache.get(fullPath);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+    return cached.sha256;
+  }
+  const sha256 = crypto.createHash("sha256").update(fs.readFileSync(fullPath)).digest("hex");
+  fileHashCache.set(fullPath, { mtimeMs: st.mtimeMs, size: st.size, sha256 });
+  return sha256;
+}
+
+export function computeWorkerAssetBundleSha256() {
+  const h = crypto.createHash("sha256");
+  for (const rel of WORKER_CLOSURE_ASSETS) {
+    const full = path.join(PKG_ROOT, rel);
+    const fsha = getStaticAssetSha256(full);
+    h.update(`${rel}\0${fsha}\n`);
+  }
+  return h.digest("hex");
+}
+
+const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const STATIC_HASHED_EXTS = new Set([".mjs", ".wasm"]);
+const HASHED_PATH_RE = /^\/v\/([0-9a-f]{16,64})(\/(?:src|dist)\/.+)$/;
+const HASH_PARAM_RE = /^[0-9a-f]{16,64}$/;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -56,13 +100,13 @@ export function buildFrameSignerHeaders(allowedFrameAncestors) {
   };
 }
 
-export function buildWorkerAndAssetHeaders() {
+export function buildWorkerAndAssetHeaders({ immutable = false } = {}) {
   return {
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "same-origin",
     "Content-Security-Policy":
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'",
-    "Cache-Control": "no-store",
+    "Cache-Control": immutable ? IMMUTABLE_CACHE_CONTROL : "no-store",
   };
 }
 
@@ -189,21 +233,58 @@ export async function startSignerTestCluster(options = {}) {
 
   // 4. Signer origin server (localhost) with exact Top-Level vs Frame vs Worker headers
   const signerServer = http.createServer((req, res) => {
-    const urlPath = (req.url ?? "/").split("?")[0];
+    const rawReqUrl = req.url ?? "/";
+    const qIdx = rawReqUrl.indexOf("?");
+    const urlPath = qIdx >= 0 ? rawReqUrl.slice(0, qIdx) : rawReqUrl;
     if (!isCanonicalUrlPath(urlPath)) {
       res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
       res.end("Not found");
       return;
     }
-    // Serve runtime frame allowlist ES module synchronized with HTTP CSP frame-ancestors
+    // Serve runtime frame allowlist ES module synchronized with HTTP CSP frame-ancestors (always no-store)
     if (urlPath === "/web/frame_allowlist.mjs") {
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[".mjs"],
-        ...buildWorkerAndAssetHeaders(),
+        ...buildWorkerAndAssetHeaders({ immutable: false }),
       });
       res.end(`export const SERVED_ALLOWED_FRAME_ANCESTORS = Object.freeze(${JSON.stringify(allowedFrameAncestors)});\n`);
       return;
     }
+
+    // Content-hashed immutable static asset path: /v/<sha256_prefix>/(src|dist)/*.{mjs,wasm}
+    // Strictly excludes HTML documents and dynamic modules; stale/mismatched hash fails closed (404 no-store).
+    const hashedPathMatch = urlPath.match(HASHED_PATH_RE);
+    if (hashedPathMatch) {
+      const requestedHash = hashedPathMatch[1];
+      const innerPath = hashedPathMatch[2];
+      const file = safeResolvePkgFile(innerPath);
+      if (!file) {
+        res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+        res.end("Not found");
+        return;
+      }
+      const ext = path.extname(file);
+      if (!STATIC_HASHED_EXTS.has(ext)) {
+        res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+        res.end("Not found");
+        return;
+      }
+      const fileSha256 = getStaticAssetSha256(file);
+      const bundleSha256 = computeWorkerAssetBundleSha256();
+      if (!bundleSha256.startsWith(requestedHash) && !fileSha256.startsWith(requestedHash)) {
+        res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+        res.end("Content hash mismatch");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream",
+        ETag: `"${fileSha256}"`,
+        ...buildWorkerAndAssetHeaders({ immutable: true }),
+      });
+      fs.createReadStream(file).pipe(res);
+      return;
+    }
+
     const file = safeResolvePkgFile(urlPath);
     if (!file) {
       res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
@@ -217,8 +298,25 @@ export async function startSignerTestCluster(options = {}) {
       headers = buildTopLevelSignerHeaders();
     } else if (file === FRAME_HTML_FILE) {
       headers = buildFrameSignerHeaders(allowedFrameAncestors);
+    } else if (STATIC_HASHED_EXTS.has(ext)) {
+      let immutable = false;
+      let etag = null;
+      if (qIdx >= 0) {
+        const vParam = new URLSearchParams(rawReqUrl.slice(qIdx + 1)).get("v");
+        if (vParam && HASH_PARAM_RE.test(vParam)) {
+          const fileSha256 = getStaticAssetSha256(file);
+          const bundleSha256 = computeWorkerAssetBundleSha256();
+          if (fileSha256.startsWith(vParam) || bundleSha256.startsWith(vParam)) {
+            immutable = true;
+            etag = `"${fileSha256}"`;
+          }
+        }
+      }
+      headers = etag
+        ? { ETag: etag, ...buildWorkerAndAssetHeaders({ immutable }) }
+        : buildWorkerAndAssetHeaders({ immutable });
     } else {
-      headers = buildWorkerAndAssetHeaders();
+      headers = buildWorkerAndAssetHeaders({ immutable: false });
     }
     res.writeHead(200, {
       "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream",

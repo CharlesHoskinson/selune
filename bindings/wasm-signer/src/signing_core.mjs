@@ -137,6 +137,9 @@ export async function executeSingleSigningAttempt({
   ephemeralCustody = null,
   // Injectable Wasm loader (defaults strictly to pinned production Wasm loader)
   wasmLoader = instantiatePinnedWasmSigner,
+  // Optional pre-compiled immutable WebAssembly.Module transferred from signer window
+  compiledModule = null,
+  compiledWasmSha256 = null,
   // Internal test-only hooks (NEVER exposed by production signing_worker.mjs or worker_controller.mjs)
   testFaultInjection = null,
   injectedEntropy256 = null,
@@ -180,7 +183,7 @@ export async function executeSingleSigningAttempt({
     throw new SigningError(ErrorCode.ERR_PAYLOAD_TOO_LARGE, "Transcript input exceeds 1 MiB cap", { requestId });
   }
 
-  const wasm = await wasmLoader({ cryptoObj });
+  const wasm = await wasmLoader({ cryptoObj, compiledModule, compiledWasmSha256 });
 
   // Inventoried secret bridge buffers that MUST be zeroed and OR-verified before CleanupReceipt
   const bridgeBuffers = [];

@@ -13,6 +13,8 @@ import {
   hexToBytes,
 } from "./types.mjs";
 import { executeSingleSigningAttempt } from "./signing_core.mjs";
+import { assertExactWasmSurface } from "./wasm_loader.mjs";
+import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import {
   IndexedDbJournalKeyStore,
   OpfsDualSlotWal,
@@ -22,6 +24,10 @@ import { IndexedDbP256HandleStore } from "./p256_custody.mjs";
 
 let attemptConsumed = false;
 let workerId = `worker-${Math.random().toString(16).slice(2, 10)}`;
+// Zero-secret standby cache: holds ONLY the immutable compiled WebAssembly.Module
+// (zero linear memory, zero WebAssembly.Instance, zero key material or secret state).
+let preloadedWasmModule = null;
+let preloadedWasmSha256 = null;
 
 async function runWorkerCapabilityProbe({ skipOpfsProbe = false } = {}) {
   let opfsSyncAccessHandle = false;
@@ -83,6 +89,41 @@ self.addEventListener("message", async (event) => {
   const msg = event.data ?? {};
 
   try {
+    if (msg.type === "warmup") {
+      if (attemptConsumed) {
+        throw new SigningError(
+          ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION,
+          "Dedicated signing worker refuses warmup after attempt consumption"
+        );
+      }
+      if (msg.compiledModule !== undefined && msg.compiledModule !== null) {
+        if (msg.compiledWasmSha256 !== WASM_SHA256) {
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            `Standby warmup Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`
+          );
+        }
+        if (!(msg.compiledModule instanceof WebAssembly.Module)) {
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            "Standby warmup expected a compiled WebAssembly.Module"
+          );
+        }
+        assertExactWasmSurface(msg.compiledModule);
+        preloadedWasmModule = msg.compiledModule;
+        preloadedWasmSha256 = WASM_SHA256;
+      }
+      self.postMessage({
+        ok: true,
+        type: "warmup_result",
+        ready: true,
+        hasSecretState: false,
+        attemptConsumed: false,
+        hasCompiledModule: preloadedWasmModule instanceof WebAssembly.Module,
+      });
+      return;
+    }
+
     if (msg.type === "probe") {
       const probe = await runWorkerCapabilityProbe({
         skipOpfsProbe: Boolean(msg.skipOpfsProbe || msg.custodyMode === CustodyMode.EphemeralSessionMode),
@@ -101,6 +142,13 @@ self.addEventListener("message", async (event) => {
       }
       attemptConsumed = true;
       if (msg.workerId) workerId = String(msg.workerId);
+
+      const compiledModule = msg.compiledModule ?? preloadedWasmModule;
+      const compiledWasmSha256 = msg.compiledModule
+        ? msg.compiledWasmSha256 ?? null
+        : preloadedWasmSha256;
+      preloadedWasmModule = null;
+      preloadedWasmSha256 = null;
 
       const custodyMode = msg.custodyMode ?? CustodyMode.PersistentOpfs;
       const isPersistent = custodyMode === CustodyMode.PersistentOpfs;
@@ -131,6 +179,8 @@ self.addEventListener("message", async (event) => {
         secp256k1Envelope: msg.secp256k1Envelope ?? null,
         wrappingKey: msg.wrappingKey ?? null,
         wal,
+        compiledModule,
+        compiledWasmSha256,
         cryptoObj: self.crypto,
       });
 

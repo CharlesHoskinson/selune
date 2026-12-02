@@ -1,0 +1,2173 @@
+{
+  "schema": "selune.wasm_signer.browserstack_benchmarks.v2",
+  "evidenceLevel": "L1",
+  "generatedAt": "2026-12-02T07:42:14.395Z",
+  "release": "v0.3.1-post-r7",
+  "artifacts": {
+    "baseline": {
+      "wasmSha256": "2a3cab5089e1f70ead89dbdb8294759f0e0fea19ef3609fe9b95e3aa7b209368",
+      "wasmByteLength": 198899,
+      "memoryPages": 64,
+      "memoryBytes": 4194304,
+      "sharedMemory": false,
+      "generatedAt": "2026-12-02T05:14:23.364Z"
+    },
+    "postR7": {
+      "path": "bindings/wasm-signer/dist/crypto_wasm_signer.wasm",
+      "artifactKind": "moonbit_production_wasm",
+      "abiContract": "selune-wasm-signer-abi-v1",
+      "wasmSha256": "f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4",
+      "wasmByteLength": 231718,
+      "memoryPages": 64,
+      "memoryBytes": 4194304,
+      "sharedMemory": false,
+      "workerAssetBundleSha256": "fadf79562d9a1a30a8bd5ac5e6a5e0c12828511854b5b3369318a1834afe04d8",
+      "workerAssetBundleTag": "fadf79562d9a1a30",
+      "optimizations": [
+        "ct_384bit_6x64_comb_secp256k1_g_mul",
+        "ct_safegcd30_modular_inversion",
+        "biguint64array_8x_unrolled_4mib_wipe_check",
+        "precompiled_wasm_module_structured_clone_transfer",
+        "zero_secret_standby_ephemeral_worker_with_pre_release_terminate",
+        "content_hashed_immutable_worker_asset_caching"
+      ]
+    }
+  },
+  "httpSecurityHeadersVerified": {
+    "htmlStatus": 200,
+    "htmlCoop": "same-origin",
+    "htmlCoep": "require-corp",
+    "htmlCorp": "same-origin",
+    "htmlOac": "?1",
+    "htmlCacheControl": "no-store",
+    "htmlCspPresent": true,
+    "hashedWorkerPath": "/v/fadf79562d9a1a30/src/signing_worker.mjs",
+    "hashedWorkerStatus": 200,
+    "hashedWorkerCacheControl": "public, max-age=31536000, immutable",
+    "hashedWorkerCoep": "require-corp",
+    "hashedWorkerCorp": "same-origin",
+    "hashedWorkerEtagPresent": true,
+    "badHashStatus": 404,
+    "badHashCacheControl": "no-store"
+  },
+  "summary": {
+    "targetsTotal": 6,
+    "targetsPassed": 6,
+    "allTargetsStrictTopLevelSigner": true,
+    "allTargets4MiBWipeZeroVerified": true,
+    "allTargetsImmutableHashedWorkerUsed": true,
+    "localOracleVerification": {
+      "oracle": "bindings/wasm-signer/test/verify_oracle.mjs (Node OpenSSL ECDSA + pure BIP-340 Schnorr)",
+      "allSignaturesVerified": true,
+      "passedCount": 90,
+      "totalCount": 90
+    }
+  },
+  "targets": [
+    {
+      "targetId": "macos_safari",
+      "label": "macOS — Safari 27.0",
+      "category": "desktop",
+      "overallPass": true,
+      "baselineSessionId": "7fc47ba32dea7b38ce160b3287bdb86e4d70077c",
+      "postR7SessionId": "ed52b6f026a6434ee84d08444576f7878fd380f8",
+      "environment": {
+        "os": "OS X",
+        "osVersion": "Golden Gate",
+        "browser": "safari",
+        "browserVersion": "27.0",
+        "device": null
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": null,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.02,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 0.06,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 66,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 1.48,
+        "wsKeygenSecp256k1Ms": 0.22,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 6.18,
+            "p50_ms": 6.42,
+            "p95_ms": 8.218,
+            "mean_ms": 6.7747
+          },
+          "fillAndOrReduce": {
+            "min_ms": 6.22,
+            "p50_ms": 6.38,
+            "p95_ms": 6.56,
+            "mean_ms": 6.3867
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.22,
+            "p50_ms": 0.28,
+            "p95_ms": 0.612,
+            "mean_ms": 0.332,
+            "sigs_per_sec": 3571.43,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.18,
+            "p50_ms": 0.24,
+            "p95_ms": 0.342,
+            "mean_ms": 0.2533,
+            "sigs_per_sec": 4166.67,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.2,
+            "p50_ms": 0.22,
+            "p95_ms": 0.246,
+            "mean_ms": 0.216,
+            "sigs_per_sec": 4545.45,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.18,
+            "p50_ms": 0.2,
+            "p95_ms": 0.26,
+            "mean_ms": 0.208,
+            "sigs_per_sec": 5000,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.2,
+            "p50_ms": 0.22,
+            "p95_ms": 0.316,
+            "mean_ms": 0.236,
+            "sigs_per_sec": 4545.45,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.08,
+                "p50_ms": 0.08,
+                "p95_ms": 0.126,
+                "mean_ms": 0.0933
+              },
+              "wasm_framing": {
+                "min_ms": 0.12,
+                "p50_ms": 0.12,
+                "p95_ms": 0.236,
+                "mean_ms": 0.1427
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 9.62,
+            "p50_ms": 9.76,
+            "p95_ms": 9.956,
+            "mean_ms": 9.804,
+            "sigs_per_sec": 102.46,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 9.32,
+            "p50_ms": 9.42,
+            "p95_ms": 9.556,
+            "mean_ms": 9.42,
+            "sigs_per_sec": 106.16,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 12.02,
+            "p50_ms": 12.62,
+            "p95_ms": 13.104,
+            "mean_ms": 12.588,
+            "sigs_per_sec": 79.24,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 11.74,
+            "p50_ms": 11.8,
+            "p95_ms": 11.872,
+            "mean_ms": 11.8,
+            "sigs_per_sec": 84.75,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 1035.38,
+          "min_ms": 20.34,
+          "p50_ms": 20.66,
+          "p95_ms": 21.356,
+          "mean_ms": 20.724,
+          "sigs_per_sec": 48.4,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 0.76,
+          "post_r7_p50_ms": 0.28,
+          "speedup_x": 2.71,
+          "latency_reduction_pct": 63.2
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 0.76,
+          "post_r7_p50_ms": 0.24,
+          "speedup_x": 3.17,
+          "latency_reduction_pct": 68.4
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 0.7,
+          "post_r7_p50_ms": 0.22,
+          "speedup_x": 3.18,
+          "latency_reduction_pct": 68.6
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 0.7,
+          "post_r7_p50_ms": 0.2,
+          "speedup_x": 3.5,
+          "latency_reduction_pct": 71.4
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.22,
+          "post_r7_p50_ms": 0.22,
+          "speedup_x": 1,
+          "latency_reduction_pct": 0
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 324.38,
+          "post_r7_p50_ms": 9.76,
+          "speedup_x": 33.24,
+          "latency_reduction_pct": 97
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 324.38,
+          "post_r7_p50_ms": 12.62,
+          "speedup_x": 25.7,
+          "latency_reduction_pct": 96.1
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 320.62,
+          "post_r7_p50_ms": 9.42,
+          "speedup_x": 34.04,
+          "latency_reduction_pct": 97.1
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 320.62,
+          "post_r7_p50_ms": 11.8,
+          "speedup_x": 27.17,
+          "latency_reduction_pct": 96.3
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 347.58,
+          "post_r7_p50_ms": 20.66,
+          "speedup_x": 16.82,
+          "latency_reduction_pct": 94.1
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "targetId": "win11_chrome",
+      "label": "Windows 11 — Chrome 158",
+      "category": "desktop",
+      "overallPass": true,
+      "baselineSessionId": "6ca31e6daf83ae326ce6db3f196b92f81b4d91d1",
+      "postR7SessionId": "f2b5358072c35b6395bff3715a56bb8b810eddeb",
+      "environment": {
+        "os": "Windows",
+        "osVersion": "11",
+        "browser": "chrome",
+        "browserVersion": "158.0",
+        "device": null
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": true,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.005,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 10.445,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 66,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 1.185,
+        "wsKeygenSecp256k1Ms": 0.195,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 0.405,
+            "p50_ms": 0.475,
+            "p95_ms": 0.605,
+            "mean_ms": 0.4853
+          },
+          "fillAndOrReduce": {
+            "min_ms": 0.545,
+            "p50_ms": 0.66,
+            "p95_ms": 0.736,
+            "mean_ms": 0.6573
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.46,
+            "p50_ms": 0.52,
+            "p95_ms": 0.727,
+            "mean_ms": 0.56,
+            "sigs_per_sec": 1923.08,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.54,
+            "p50_ms": 0.58,
+            "p95_ms": 0.8425,
+            "mean_ms": 0.6273,
+            "sigs_per_sec": 1724.14,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.5,
+            "p50_ms": 0.53,
+            "p95_ms": 0.7935,
+            "mean_ms": 0.5777,
+            "sigs_per_sec": 1886.79,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.455,
+            "p50_ms": 0.49,
+            "p95_ms": 0.582,
+            "mean_ms": 0.5017,
+            "sigs_per_sec": 2040.82,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.365,
+            "p50_ms": 0.4,
+            "p95_ms": 0.54,
+            "mean_ms": 0.416,
+            "sigs_per_sec": 2500,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.13,
+                "p50_ms": 0.16,
+                "p95_ms": 0.2345,
+                "mean_ms": 0.1687
+              },
+              "wasm_framing": {
+                "min_ms": 0.225,
+                "p50_ms": 0.24,
+                "p95_ms": 0.29,
+                "mean_ms": 0.2473
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 12.295,
+            "p50_ms": 12.675,
+            "p95_ms": 12.805,
+            "mean_ms": 12.596,
+            "sigs_per_sec": 78.9,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 11.21,
+            "p50_ms": 12.605,
+            "p95_ms": 14.2,
+            "mean_ms": 12.839,
+            "sigs_per_sec": 79.33,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 26.785,
+            "p50_ms": 29.135,
+            "p95_ms": 36.297,
+            "mean_ms": 30.913,
+            "sigs_per_sec": 34.32,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 35.715,
+            "p50_ms": 36.715,
+            "p95_ms": 38.959,
+            "mean_ms": 36.942,
+            "sigs_per_sec": 27.24,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 1041.72,
+          "min_ms": 56.19,
+          "p50_ms": 58.535,
+          "p95_ms": 102.739,
+          "mean_ms": 69.339,
+          "sigs_per_sec": 17.08,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 1.525,
+          "post_r7_p50_ms": 0.52,
+          "speedup_x": 2.93,
+          "latency_reduction_pct": 65.9
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 1.535,
+          "post_r7_p50_ms": 0.58,
+          "speedup_x": 2.65,
+          "latency_reduction_pct": 62.2
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 1.47,
+          "post_r7_p50_ms": 0.53,
+          "speedup_x": 2.77,
+          "latency_reduction_pct": 63.9
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 1.485,
+          "post_r7_p50_ms": 0.49,
+          "speedup_x": 3.03,
+          "latency_reduction_pct": 67
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.455,
+          "post_r7_p50_ms": 0.4,
+          "speedup_x": 1.14,
+          "latency_reduction_pct": 12.1
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 224.63,
+          "post_r7_p50_ms": 12.675,
+          "speedup_x": 17.72,
+          "latency_reduction_pct": 94.4
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 224.63,
+          "post_r7_p50_ms": 29.135,
+          "speedup_x": 7.71,
+          "latency_reduction_pct": 87
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 241.71,
+          "post_r7_p50_ms": 12.605,
+          "speedup_x": 19.18,
+          "latency_reduction_pct": 94.8
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 241.71,
+          "post_r7_p50_ms": 36.715,
+          "speedup_x": 6.58,
+          "latency_reduction_pct": 84.8
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 294.94,
+          "post_r7_p50_ms": 58.535,
+          "speedup_x": 5.04,
+          "latency_reduction_pct": 80.2
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "targetId": "win11_edge",
+      "label": "Windows 11 — Edge 158",
+      "category": "desktop",
+      "overallPass": true,
+      "baselineSessionId": "60626c279bd7fdc348af9b0635b412b893be2562",
+      "postR7SessionId": "53e7cc103762ddda133c4d351fda9bb7411f26e1",
+      "environment": {
+        "os": "Windows",
+        "osVersion": "11",
+        "browser": "edge",
+        "browserVersion": "158.0",
+        "device": null
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": true,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.005,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 20.145,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 66,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 0.94,
+        "wsKeygenSecp256k1Ms": 0.18,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 0.5,
+            "p50_ms": 0.735,
+            "p95_ms": 2.197,
+            "mean_ms": 1.0203
+          },
+          "fillAndOrReduce": {
+            "min_ms": 0.72,
+            "p50_ms": 1,
+            "p95_ms": 2.142,
+            "mean_ms": 1.1343
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.475,
+            "p50_ms": 0.505,
+            "p95_ms": 0.7105,
+            "mean_ms": 0.5403,
+            "sigs_per_sec": 1980.2,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.51,
+            "p50_ms": 0.585,
+            "p95_ms": 0.681,
+            "mean_ms": 0.5893,
+            "sigs_per_sec": 1709.4,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.475,
+            "p50_ms": 0.52,
+            "p95_ms": 1.195,
+            "mean_ms": 0.677,
+            "sigs_per_sec": 1923.08,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.425,
+            "p50_ms": 0.475,
+            "p95_ms": 1.022,
+            "mean_ms": 0.5587,
+            "sigs_per_sec": 2105.26,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.31,
+            "p50_ms": 0.405,
+            "p95_ms": 0.4825,
+            "mean_ms": 0.406,
+            "sigs_per_sec": 2469.14,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.1,
+                "p50_ms": 0.145,
+                "p95_ms": 0.2115,
+                "mean_ms": 0.1613
+              },
+              "wasm_framing": {
+                "min_ms": 0.21,
+                "p50_ms": 0.235,
+                "p95_ms": 0.284,
+                "mean_ms": 0.2447
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 14.715,
+            "p50_ms": 16.11,
+            "p95_ms": 16.563,
+            "mean_ms": 15.912,
+            "sigs_per_sec": 62.07,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 15.86,
+            "p50_ms": 16.275,
+            "p95_ms": 18.225,
+            "mean_ms": 16.912,
+            "sigs_per_sec": 61.44,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 39.635,
+            "p50_ms": 41.595,
+            "p95_ms": 48.226,
+            "mean_ms": 43.463,
+            "sigs_per_sec": 24.04,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 45.05,
+            "p50_ms": 46.305,
+            "p95_ms": 47.427,
+            "mean_ms": 46.161,
+            "sigs_per_sec": 21.6,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 923.345,
+          "min_ms": 80.095,
+          "p50_ms": 85.375,
+          "p95_ms": 220.893,
+          "mean_ms": 119.045,
+          "sigs_per_sec": 11.71,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 1.545,
+          "post_r7_p50_ms": 0.505,
+          "speedup_x": 3.06,
+          "latency_reduction_pct": 67.3
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 1.51,
+          "post_r7_p50_ms": 0.585,
+          "speedup_x": 2.58,
+          "latency_reduction_pct": 61.3
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 1.44,
+          "post_r7_p50_ms": 0.52,
+          "speedup_x": 2.77,
+          "latency_reduction_pct": 63.9
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 1.54,
+          "post_r7_p50_ms": 0.475,
+          "speedup_x": 3.24,
+          "latency_reduction_pct": 69.2
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.42,
+          "post_r7_p50_ms": 0.405,
+          "speedup_x": 1.04,
+          "latency_reduction_pct": 3.6
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 219.075,
+          "post_r7_p50_ms": 16.11,
+          "speedup_x": 13.6,
+          "latency_reduction_pct": 92.6
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 219.075,
+          "post_r7_p50_ms": 41.595,
+          "speedup_x": 5.27,
+          "latency_reduction_pct": 81
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 223.73,
+          "post_r7_p50_ms": 16.275,
+          "speedup_x": 13.75,
+          "latency_reduction_pct": 92.7
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 223.73,
+          "post_r7_p50_ms": 46.305,
+          "speedup_x": 4.83,
+          "latency_reduction_pct": 79.3
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 257.12,
+          "post_r7_p50_ms": 85.375,
+          "speedup_x": 3.01,
+          "latency_reduction_pct": 66.8
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "targetId": "macos_firefox",
+      "label": "macOS — Firefox 161",
+      "category": "desktop",
+      "overallPass": true,
+      "baselineSessionId": "af5ca86442da6bfca8a87d7064ee45d1b17634fe",
+      "postR7SessionId": "926caf53542d464575c65f5ad855a0536d3702ec",
+      "environment": {
+        "os": "OS X",
+        "osVersion": "Golden Gate",
+        "browser": "firefox",
+        "browserVersion": "161.0",
+        "device": null
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": true,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.02,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 0.06,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 66,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 2.52,
+        "wsKeygenSecp256k1Ms": 0.28,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 0.44,
+            "p50_ms": 0.46,
+            "p95_ms": 0.636,
+            "mean_ms": 0.492
+          },
+          "fillAndOrReduce": {
+            "min_ms": 0.38,
+            "p50_ms": 0.42,
+            "p95_ms": 0.44,
+            "mean_ms": 0.4147
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.78,
+            "p50_ms": 0.8,
+            "p95_ms": 0.892,
+            "mean_ms": 0.8133,
+            "sigs_per_sec": 1250,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 1.08,
+            "p50_ms": 1.1,
+            "p95_ms": 1.16,
+            "mean_ms": 1.1053,
+            "sigs_per_sec": 909.09,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 1.08,
+            "p50_ms": 1.1,
+            "p95_ms": 1.144,
+            "mean_ms": 1.108,
+            "sigs_per_sec": 909.09,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 1.1,
+            "p50_ms": 1.12,
+            "p95_ms": 1.292,
+            "mean_ms": 1.144,
+            "sigs_per_sec": 892.86,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.98,
+            "p50_ms": 1.04,
+            "p95_ms": 1.184,
+            "mean_ms": 1.06,
+            "sigs_per_sec": 961.54,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.06,
+                "p50_ms": 0.08,
+                "p95_ms": 0.112,
+                "mean_ms": 0.0813
+              },
+              "wasm_framing": {
+                "min_ms": 0.92,
+                "p50_ms": 0.94,
+                "p95_ms": 1.098,
+                "mean_ms": 0.9787
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 10.98,
+            "p50_ms": 11.02,
+            "p95_ms": 12.488,
+            "mean_ms": 11.4,
+            "sigs_per_sec": 90.74,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 10.58,
+            "p50_ms": 10.66,
+            "p95_ms": 10.7,
+            "mean_ms": 10.656,
+            "sigs_per_sec": 93.81,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 16.66,
+            "p50_ms": 16.8,
+            "p95_ms": 17.212,
+            "mean_ms": 16.884,
+            "sigs_per_sec": 59.52,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 17.82,
+            "p50_ms": 18.04,
+            "p95_ms": 18.404,
+            "mean_ms": 18.064,
+            "sigs_per_sec": 55.43,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 823.04,
+          "min_ms": 22.54,
+          "p50_ms": 22.9,
+          "p95_ms": 23.784,
+          "mean_ms": 23.008,
+          "sigs_per_sec": 43.67,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 1.54,
+          "post_r7_p50_ms": 0.8,
+          "speedup_x": 1.93,
+          "latency_reduction_pct": 48.1
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 1.84,
+          "post_r7_p50_ms": 1.1,
+          "speedup_x": 1.67,
+          "latency_reduction_pct": 40.2
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 1.88,
+          "post_r7_p50_ms": 1.1,
+          "speedup_x": 1.71,
+          "latency_reduction_pct": 41.5
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 1.86,
+          "post_r7_p50_ms": 1.12,
+          "speedup_x": 1.66,
+          "latency_reduction_pct": 39.8
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.86,
+          "post_r7_p50_ms": 1.04,
+          "speedup_x": 0.83,
+          "latency_reduction_pct": -20.9
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 183.18,
+          "post_r7_p50_ms": 11.02,
+          "speedup_x": 16.62,
+          "latency_reduction_pct": 94
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 183.18,
+          "post_r7_p50_ms": 16.8,
+          "speedup_x": 10.9,
+          "latency_reduction_pct": 90.8
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 178.04,
+          "post_r7_p50_ms": 10.66,
+          "speedup_x": 16.7,
+          "latency_reduction_pct": 94
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 178.04,
+          "post_r7_p50_ms": 18.04,
+          "speedup_x": 9.87,
+          "latency_reduction_pct": 89.9
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 192.88,
+          "post_r7_p50_ms": 22.9,
+          "speedup_x": 8.42,
+          "latency_reduction_pct": 88.1
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "targetId": "ios_iphone_safari",
+      "label": "Real Mobile iOS — iPhone 16 Pro Max (iOS 27 Safari)",
+      "category": "mobile",
+      "overallPass": true,
+      "baselineSessionId": "22f2297ef1e701a005efdd1e7d0821d288937f66",
+      "postR7SessionId": "74ea25ff8d0fef8de98f64c6c8067d8c8c7e4a6d",
+      "environment": {
+        "os": "ios",
+        "osVersion": "27.0",
+        "browser": "iphone",
+        "browserVersion": null,
+        "device": "iPhone 16 Pro Max"
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": null,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.02,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 0.08,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 65,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 1.94,
+        "wsKeygenSecp256k1Ms": 0.3,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 8.32,
+            "p50_ms": 8.38,
+            "p95_ms": 9.58,
+            "mean_ms": 8.6133
+          },
+          "fillAndOrReduce": {
+            "min_ms": 8.86,
+            "p50_ms": 9,
+            "p95_ms": 9.178,
+            "mean_ms": 9.008
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.28,
+            "p50_ms": 0.36,
+            "p95_ms": 0.732,
+            "mean_ms": 0.424,
+            "sigs_per_sec": 2777.78,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.26,
+            "p50_ms": 0.34,
+            "p95_ms": 0.386,
+            "mean_ms": 0.3267,
+            "sigs_per_sec": 2941.18,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.28,
+            "p50_ms": 0.3,
+            "p95_ms": 0.352,
+            "mean_ms": 0.3067,
+            "sigs_per_sec": 3333.33,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.26,
+            "p50_ms": 0.28,
+            "p95_ms": 0.312,
+            "mean_ms": 0.2813,
+            "sigs_per_sec": 3571.43,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.24,
+            "p50_ms": 0.32,
+            "p95_ms": 0.776,
+            "mean_ms": 0.4187,
+            "sigs_per_sec": 3125,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.1,
+                "p50_ms": 0.12,
+                "p95_ms": 0.552,
+                "mean_ms": 0.2107
+              },
+              "wasm_framing": {
+                "min_ms": 0.14,
+                "p50_ms": 0.18,
+                "p95_ms": 0.412,
+                "mean_ms": 0.208
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 13.54,
+            "p50_ms": 13.96,
+            "p95_ms": 14.148,
+            "mean_ms": 13.852,
+            "sigs_per_sec": 71.63,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 13.3,
+            "p50_ms": 13.64,
+            "p95_ms": 14.248,
+            "mean_ms": 13.704,
+            "sigs_per_sec": 73.31,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 17.1,
+            "p50_ms": 17.46,
+            "p95_ms": 17.808,
+            "mean_ms": 17.484,
+            "sigs_per_sec": 57.27,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 17.1,
+            "p50_ms": 17.56,
+            "p95_ms": 17.688,
+            "mean_ms": 17.508,
+            "sigs_per_sec": 56.95,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 1263.84,
+          "min_ms": 25.18,
+          "p50_ms": 25.56,
+          "p95_ms": 25.816,
+          "mean_ms": 25.552,
+          "sigs_per_sec": 39.12,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 0.88,
+          "post_r7_p50_ms": 0.36,
+          "speedup_x": 2.44,
+          "latency_reduction_pct": 59.1
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 0.92,
+          "post_r7_p50_ms": 0.34,
+          "speedup_x": 2.71,
+          "latency_reduction_pct": 63
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 0.88,
+          "post_r7_p50_ms": 0.3,
+          "speedup_x": 2.93,
+          "latency_reduction_pct": 65.9
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 0.86,
+          "post_r7_p50_ms": 0.28,
+          "speedup_x": 3.07,
+          "latency_reduction_pct": 67.4
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.32,
+          "post_r7_p50_ms": 0.32,
+          "speedup_x": 1,
+          "latency_reduction_pct": 0
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 378.1,
+          "post_r7_p50_ms": 13.96,
+          "speedup_x": 27.08,
+          "latency_reduction_pct": 96.3
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 378.1,
+          "post_r7_p50_ms": 17.46,
+          "speedup_x": 21.66,
+          "latency_reduction_pct": 95.4
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 396.44,
+          "post_r7_p50_ms": 13.64,
+          "speedup_x": 29.06,
+          "latency_reduction_pct": 96.6
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 396.44,
+          "post_r7_p50_ms": 17.56,
+          "speedup_x": 22.58,
+          "latency_reduction_pct": 95.6
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 394.08,
+          "post_r7_p50_ms": 25.56,
+          "speedup_x": 15.42,
+          "latency_reduction_pct": 93.5
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "targetId": "android_galaxy_s24_chrome",
+      "label": "Real Mobile Android — Samsung Galaxy S24 (Chrome)",
+      "category": "mobile",
+      "overallPass": true,
+      "baselineSessionId": "7871ac020681ac83285ca20df33bcd09f84844b3",
+      "postR7SessionId": "c0270da108d9a2c1bd8efdc4da66bd102451bb05",
+      "environment": {
+        "os": "android",
+        "osVersion": "16.0",
+        "browser": "chrome_android",
+        "browserVersion": null,
+        "device": "Samsung Galaxy S24"
+      },
+      "securityPosture": {
+        "isSecureContext": true,
+        "crossOriginIsolated": true,
+        "workerCrossOriginIsolated": true,
+        "originAgentCluster": true,
+        "isolationPosture": "StrictTopLevelSigner",
+        "strictTopLevelAdmitted": true,
+        "usedImmutableHashedWorkerUrl": true,
+        "hasBigUint64Array": true,
+        "timerResolutionMs": 0.005,
+        "p256NonExtractableIdbReloadOk": true,
+        "opfsSyncAccessHandleOk": true,
+        "opfsFlushReturnType": "undefined",
+        "opfsFlushMs": 3.145,
+        "pageErrorCount": 0
+      },
+      "httpCacheTelemetry": {
+        "totalOriginRequests": 65,
+        "hashedImmutable200": 10,
+        "hashedImmutable304": 0,
+        "hashedMismatch404": 0,
+        "signingWorkerHashedFetches": 1
+      },
+      "postR7Benchmarks": {
+        "wasmCompileMs": 2.185,
+        "wsKeygenSecp256k1Ms": 0.265,
+        "wipeCheck4MiB": {
+          "ok": true,
+          "memoryBytes": 4194304,
+          "usedBigUint64Array": true,
+          "allZeroVerified": true,
+          "tamperTailByteDetectedOr": 64,
+          "orReduceOnly": {
+            "min_ms": 0.51,
+            "p50_ms": 1.265,
+            "p95_ms": 1.6215,
+            "mean_ms": 1.099
+          },
+          "fillAndOrReduce": {
+            "min_ms": 0.55,
+            "p50_ms": 0.645,
+            "p95_ms": 0.84,
+            "mean_ms": 0.6473
+          }
+        },
+        "wasmKernel": {
+          "Bip340Message32": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.46,
+            "p50_ms": 0.495,
+            "p95_ms": 0.7145,
+            "mean_ms": 0.547,
+            "sigs_per_sec": 2020.2,
+            "allWipesZero": true
+          },
+          "Secp256k1Cip49Digest": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.47,
+            "p50_ms": 0.525,
+            "p95_ms": 0.5945,
+            "mean_ms": 0.527,
+            "sigs_per_sec": 1904.76,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.455,
+            "p50_ms": 0.475,
+            "p95_ms": 0.6,
+            "mean_ms": 0.501,
+            "sigs_per_sec": 2105.26,
+            "allWipesZero": true
+          },
+          "Secp256k1TranscriptStrictDer": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.395,
+            "p50_ms": 0.415,
+            "p95_ms": 0.453,
+            "mean_ms": 0.4203,
+            "sigs_per_sec": 2409.64,
+            "allWipesZero": true
+          },
+          "P256TranscriptP1363": {
+            "iterations": 15,
+            "warmup": 3,
+            "min_ms": 0.29,
+            "p50_ms": 0.3,
+            "p95_ms": 0.369,
+            "mean_ms": 0.313,
+            "sigs_per_sec": 3333.33,
+            "allWipesZero": true,
+            "split": {
+              "webcrypto": {
+                "min_ms": 0.06,
+                "p50_ms": 0.075,
+                "p95_ms": 0.129,
+                "mean_ms": 0.0827
+              },
+              "wasm_framing": {
+                "min_ms": 0.225,
+                "p50_ms": 0.23,
+                "p95_ms": 0.24,
+                "mean_ms": 0.2303
+              }
+            }
+          }
+        },
+        "e2eEphemeralStandbyWarm": {
+          "ok": true,
+          "finalReplenishOk": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 13.515,
+            "p50_ms": 15.46,
+            "p95_ms": 17.164,
+            "mean_ms": 15.522,
+            "sigs_per_sec": 64.68,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "standby_warm",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 12.425,
+            "p50_ms": 13.71,
+            "p95_ms": 15.679,
+            "mean_ms": 13.964,
+            "sigs_per_sec": 72.94,
+            "standbyUsedCount": 8,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": true,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "e2eEphemeralCold": {
+          "ok": true,
+          "usedImmutableHashedWorkerUrl": true,
+          "Secp256k1Cip49Digest": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 39.03,
+            "p50_ms": 39.935,
+            "p95_ms": 41.907,
+            "mean_ms": 40.264,
+            "sigs_per_sec": 25.04,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          },
+          "Bip340Message32": {
+            "ok": true,
+            "mode": "cold",
+            "iterations": 5,
+            "warmup": 3,
+            "min_ms": 47.705,
+            "p50_ms": 79.28,
+            "p95_ms": 92.776,
+            "mean_ms": 73.523,
+            "sigs_per_sec": 12.61,
+            "standbyUsedCount": 0,
+            "totalRuns": 8,
+            "standbyZeroSecretConfirmed": null,
+            "usedImmutableHashedWorkerUrl": true,
+            "allCleanupsZero": true,
+            "allTerminatedBeforeRelease": true
+          }
+        },
+        "persistentOpfsWal": {
+          "supported": true,
+          "profile": "P256TranscriptP1363",
+          "iterations": 5,
+          "warmup": 2,
+          "enroll_ms": 1157.19,
+          "min_ms": 74.6,
+          "p50_ms": 116.87,
+          "p95_ms": 189.918,
+          "mean_ms": 127.259,
+          "sigs_per_sec": 8.56,
+          "standbyUsedCount": 7,
+          "totalRuns": 7,
+          "usedImmutableHashedWorkerUrl": true,
+          "allCleanupsZero": true
+        }
+      },
+      "baselineVsPostR7Deltas": {
+        "kernel_Bip340Message32": {
+          "baseline_p50_ms": 1.55,
+          "post_r7_p50_ms": 0.495,
+          "speedup_x": 3.13,
+          "latency_reduction_pct": 68.1
+        },
+        "kernel_Secp256k1Cip49Digest": {
+          "baseline_p50_ms": 1.565,
+          "post_r7_p50_ms": 0.525,
+          "speedup_x": 2.98,
+          "latency_reduction_pct": 66.5
+        },
+        "kernel_Secp256k1TranscriptP1363": {
+          "baseline_p50_ms": 1.53,
+          "post_r7_p50_ms": 0.475,
+          "speedup_x": 3.22,
+          "latency_reduction_pct": 69
+        },
+        "kernel_Secp256k1TranscriptStrictDer": {
+          "baseline_p50_ms": 1.485,
+          "post_r7_p50_ms": 0.415,
+          "speedup_x": 3.58,
+          "latency_reduction_pct": 72.1
+        },
+        "kernel_P256TranscriptP1363": {
+          "baseline_p50_ms": 0.35,
+          "post_r7_p50_ms": 0.3,
+          "speedup_x": 1.17,
+          "latency_reduction_pct": 14.3
+        },
+        "e2e_Secp256k1Cip49Digest_standbyWarm": {
+          "baseline_p50_ms": 418.4,
+          "post_r7_p50_ms": 15.46,
+          "speedup_x": 27.06,
+          "latency_reduction_pct": 96.3
+        },
+        "e2e_Secp256k1Cip49Digest_cold": {
+          "baseline_p50_ms": 418.4,
+          "post_r7_p50_ms": 39.935,
+          "speedup_x": 10.48,
+          "latency_reduction_pct": 90.5
+        },
+        "e2e_Bip340Message32_standbyWarm": {
+          "baseline_p50_ms": 461.935,
+          "post_r7_p50_ms": 13.71,
+          "speedup_x": 33.69,
+          "latency_reduction_pct": 97
+        },
+        "e2e_Bip340Message32_cold": {
+          "baseline_p50_ms": 461.935,
+          "post_r7_p50_ms": 79.28,
+          "speedup_x": 5.83,
+          "latency_reduction_pct": 82.8
+        },
+        "persistentOpfsWal_P256TranscriptP1363": {
+          "baseline_p50_ms": 603.655,
+          "post_r7_p50_ms": 116.87,
+          "speedup_x": 5.17,
+          "latency_reduction_pct": 80.6
+        }
+      },
+      "localOracleVerification": {
+        "allPassed": true,
+        "passedCount": 15,
+        "totalCount": 15,
+        "verifiedLabels": [
+          {
+            "label": "checkB.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "checkB.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkC.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "checkD.ephemeralP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "checkD.indexedDbReloadP256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench1.Secp256k1TranscriptStrictDer",
+            "ok": true
+          },
+          {
+            "label": "bench1.P256TranscriptP1363",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_warm.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Secp256k1Cip49Digest",
+            "ok": true
+          },
+          {
+            "label": "bench2_cold.E2E_Bip340Message32",
+            "ok": true
+          },
+          {
+            "label": "bench3.PersistentOpfsWal_P256TranscriptP1363",
+            "ok": true
+          }
+        ]
+      }
+    }
+  ],
+  "nonUpgradableBoundaries": {
+    "process_placement": "NonUpgradableEvidence",
+    "erasure_beyond_observed_memory": "NonUpgradableEvidence",
+    "whole_store_freshness": "NonUpgradableEvidence",
+    "browser_os_integrity": "NonUpgradableEvidence",
+    "signer_origin_assets": "NonUpgradableEvidence",
+    "webcrypto_handle_protection": "NonUpgradableEvidence",
+    "authenticator_semantics": "NonUpgradableEvidence",
+    "entropy_quality": "NonUpgradableEvidence",
+    "microarchitectural_leakage": "NonUpgradableEvidence"
+  }
+}

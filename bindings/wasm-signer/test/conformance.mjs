@@ -42,6 +42,9 @@ import {
   decodeAndMatchPublicHandoffResponse,
   decodeEmbeddedWasmBytes,
   decodePublicHandoffRequest,
+  WORKER_ASSET_BUNDLE_SHA256,
+  WORKER_ASSET_BUNDLE_TAG,
+  compilePinnedWasmModule,
   deriveArgon2idKey,
   deriveNonExtractableAesKeyFromPrf,
   derivePassphraseWrappingKey,
@@ -59,6 +62,7 @@ import {
   isAllZero,
   launchTopLevelSignerHandoff,
   openSecp256k1Envelope,
+  orReduceRange,
   probeIsolationPosture,
   revokePersistentP256Identity,
   sealSecp256k1Envelope,
@@ -77,6 +81,8 @@ import {
 import {
   buildFrameSignerHeaders,
   buildTopLevelSignerHeaders,
+  computeWorkerAssetBundleSha256,
+  getStaticAssetSha256,
   isCanonicalUrlPath,
   startSignerTestCluster,
 } from "../server/signer_server.mjs";
@@ -1692,6 +1698,144 @@ await test("round1_regressions_wal_envelope_prf_server: WAL no-eviction fence, m
     assert.equal(rCanonicalSigner.headers["cross-origin-opener-policy"], "same-origin");
     assert.equal(rCanonicalFrame.status, 200);
     assert.ok(String(rCanonicalFrame.headers["content-security-policy"]).includes(`frame-ancestors ${srvCluster.dappOrigin}`));
+  } finally {
+    await srvCluster.close();
+  }
+});
+
+// ==================== 11. Hillclimb R7: BigUint64Array Wipe, Precompiled Module & Immutable Hashed Assets ====================
+
+await test("r7_orReduceRange_biguint64: exact alignment/head/tail handling across all offsets & 4 MiB wipe", async () => {
+  // Verify exact byte-OR equivalence across all 8 byteOffset alignments and tricky lengths
+  const backing = new Uint8Array(256);
+  for (let viewOff = 0; viewOff < 8; viewOff += 1) {
+    for (const len of [0, 1, 2, 7, 8, 9, 15, 16, 17, 63, 64, 65, 71, 72, 73, 129, 200]) {
+      backing.fill(0);
+      const view = backing.subarray(viewOff, viewOff + len);
+      assert.equal(orReduceRange(view, 0, len), 0, `expected 0 for off=${viewOff} len=${len}`);
+      if (len > 0) {
+        for (const pos of new Set([0, Math.min(7, len - 1), Math.floor(len / 2), len - 1])) {
+          backing.fill(0);
+          view[pos] = 0x81;
+          assert.equal(orReduceRange(view, 0, len), 0x81, `missed byte at pos=${pos} (off=${viewOff}, len=${len})`);
+        }
+      }
+    }
+  }
+  // 4 MiB full buffer wipe + single trailing/middle/leading non-zero byte detection
+  const mem4M = new Uint8Array(ABI_CONSTANTS.WASM_MEMORY_BYTES);
+  assert.equal(orReduceRange(mem4M, 0, mem4M.byteLength), 0);
+  for (const idx of [0, 7, 4096, 12287, 2097151, 4194303]) {
+    mem4M[idx] = 0x40;
+    assert.equal(orReduceRange(mem4M, 0, mem4M.byteLength), 0x40, `missed 4MiB non-zero at ${idx}`);
+    mem4M[idx] = 0;
+  }
+  assert.equal(orReduceRange(mem4M, 0, mem4M.byteLength), 0);
+});
+
+await test("r7_precompiled_module_and_immutable_asset_headers: module transfer isolation & exact cache-control policy", async () => {
+  // 1. Pre-compiled WebAssembly.Module creates fresh isolated unshared 4 MiB instances
+  const compiled = await compilePinnedWasmModule();
+  assert.equal(compiled.wasmSha256, WASM_SHA256);
+  assert.equal(compiled.artifactKind, PRODUCTION_ARTIFACT_KIND);
+  assert.ok(compiled.module instanceof WebAssembly.Module);
+
+  const instA = await instantiatePinnedWasmSigner({
+    compiledModule: compiled.module,
+    compiledWasmSha256: compiled.wasmSha256,
+  });
+  const instB = await instantiatePinnedWasmSigner({
+    compiledModule: compiled.module,
+    compiledWasmSha256: compiled.wasmSha256,
+  });
+  assert.notEqual(instA.memory.buffer, instB.memory.buffer, "precompiled instances must have distinct linear memories");
+  assert.equal(instA.memory.buffer.byteLength, ABI_CONSTANTS.WASM_MEMORY_BYTES);
+  assert.equal(instB.memory.buffer.byteLength, ABI_CONSTANTS.WASM_MEMORY_BYTES);
+
+  // Mismatched SHA-256 or non-Module fails closed
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: compiled.module, compiledWasmSha256: "0".repeat(64) }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: {}, compiledWasmSha256: WASM_SHA256 }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // 2. Worker asset bundle hash matches live disk closure (zero drift!)
+  const liveBundleSha = computeWorkerAssetBundleSha256();
+  assert.equal(
+    WORKER_ASSET_BUNDLE_SHA256,
+    liveBundleSha,
+    `WORKER_ASSET_BUNDLE_SHA256 drift: pinned=${WORKER_ASSET_BUNDLE_SHA256} live=${liveBundleSha}`
+  );
+
+  // 3. Server cache headers: HTML strictly no-store, content-hashed static .mjs/.wasm immutable, stale/HTML hashed rejected!
+  const srvCluster = await startSignerTestCluster();
+  try {
+    const rawGet = (host, port, rawPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host, port, path: rawPath, method: "GET" }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode, headers: res.headers });
+        });
+        req.on("error", reject);
+        req.end();
+      });
+
+    const rSignerHtml = await rawGet("localhost", srvCluster.signerPort, "/web/signer.html");
+    const rFrameHtml = await rawGet("localhost", srvCluster.signerPort, "/web/frame.html");
+    assert.equal(rSignerHtml.headers["cache-control"], "no-store");
+    assert.equal(rFrameHtml.headers["cache-control"], "no-store");
+
+    const rHashedWorker = await rawGet(
+      "localhost",
+      srvCluster.signerPort,
+      `/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`
+    );
+    assert.equal(rHashedWorker.status, 200);
+    assert.equal(rHashedWorker.headers["cache-control"], "public, max-age=31536000, immutable");
+    assert.equal(rHashedWorker.headers["cross-origin-embedder-policy"], "require-corp");
+    assert.equal(rHashedWorker.headers["cross-origin-resource-policy"], "same-origin");
+    assert.ok(String(rHashedWorker.headers["content-security-policy"]).includes("worker-src 'self'"));
+
+    const rHashedWasm = await rawGet(
+      "localhost",
+      srvCluster.signerPort,
+      `/v/${WORKER_ASSET_BUNDLE_TAG}/dist/crypto_wasm_signer.wasm`
+    );
+    assert.equal(rHashedWasm.status, 200);
+    assert.equal(rHashedWasm.headers["cache-control"], "public, max-age=31536000, immutable");
+
+    const workerFileSha16 = getStaticAssetSha256(path.join(PKG_ROOT, "src/signing_worker.mjs")).slice(0, 16);
+    const rQueryHashed = await rawGet(
+      "localhost",
+      srvCluster.signerPort,
+      `/src/signing_worker.mjs?v=${workerFileSha16}`
+    );
+    assert.equal(rQueryHashed.status, 200);
+    assert.equal(rQueryHashed.headers["cache-control"], "public, max-age=31536000, immutable");
+
+    // Unhashed, mismatched hash, dynamic allowlist, and HTML under /v/ NEVER get immutable!
+    const rUnhashedWorker = await rawGet("localhost", srvCluster.signerPort, "/src/signing_worker.mjs");
+    assert.equal(rUnhashedWorker.status, 200);
+    assert.equal(rUnhashedWorker.headers["cache-control"], "no-store");
+
+    const rBadQueryHash = await rawGet("localhost", srvCluster.signerPort, "/src/signing_worker.mjs?v=0000000000000000");
+    assert.equal(rBadQueryHash.status, 200);
+    assert.equal(rBadQueryHash.headers["cache-control"], "no-store");
+
+    const rBadPathHash = await rawGet("localhost", srvCluster.signerPort, "/v/0000000000000000/src/signing_worker.mjs");
+    assert.equal(rBadPathHash.status, 404);
+    assert.equal(rBadPathHash.headers["cache-control"], "no-store");
+
+    const rHashedHtml = await rawGet("localhost", srvCluster.signerPort, `/v/${WORKER_ASSET_BUNDLE_TAG}/web/signer.html`);
+    assert.equal(rHashedHtml.status, 404);
+    assert.equal(rHashedHtml.headers["cache-control"], "no-store");
+
+    const rDynamicAllowlist = await rawGet("localhost", srvCluster.signerPort, "/web/frame_allowlist.mjs");
+    assert.equal(rDynamicAllowlist.status, 200);
+    assert.equal(rDynamicAllowlist.headers["cache-control"], "no-store");
   } finally {
     await srvCluster.close();
   }

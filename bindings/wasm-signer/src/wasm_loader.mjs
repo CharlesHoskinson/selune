@@ -66,22 +66,57 @@ export function assertExactWasmSurface(module, { allowedExports = EXACT_PRODUCTI
   }
 }
 
-export async function instantiateVerifiedWasmBytes({
-  wasmBytes,
+let cachedPinnedModulePromise = null;
+
+export async function compilePinnedWasmModule({ cryptoObj = globalThis.crypto } = {}) {
+  if (WASM_ARTIFACT_KIND !== PRODUCTION_ARTIFACT_KIND) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Refusing non-production Wasm artifact kind: ${String(WASM_ARTIFACT_KIND)}`
+    );
+  }
+  if (cachedPinnedModulePromise && cryptoObj === globalThis.crypto) {
+    return cachedPinnedModulePromise;
+  }
+  const promise = (async () => {
+    const wasmBytes = decodeEmbeddedWasmBytes();
+    const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
+    if (actualSha256 !== WASM_SHA256) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        `Pinned Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${actualSha256}`
+      );
+    }
+    const module = await WebAssembly.compile(wasmBytes);
+    assertExactWasmSurface(module, { allowedExports: EXACT_PRODUCTION_EXPORTS });
+    return Object.freeze({
+      module,
+      wasmSha256: actualSha256,
+      artifactKind: PRODUCTION_ARTIFACT_KIND,
+    });
+  })();
+  if (cryptoObj === globalThis.crypto) {
+    cachedPinnedModulePromise = promise.catch((err) => {
+      cachedPinnedModulePromise = null;
+      throw err;
+    });
+    return cachedPinnedModulePromise;
+  }
+  return promise;
+}
+
+export async function instantiateVerifiedWasmModule({
+  module,
   expectedSha256,
   artifactKind,
   allowedExports = EXACT_PRODUCTION_EXPORTS,
-  cryptoObj = globalThis.crypto,
 }) {
-  const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
-  if (actualSha256 !== expectedSha256) {
+  if (!(module instanceof WebAssembly.Module)) {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-      `Pinned Wasm SHA-256 mismatch: expected ${expectedSha256}, got ${actualSha256}`
+      "Expected a compiled WebAssembly.Module instance"
     );
   }
-
-  const module = await WebAssembly.compile(wasmBytes);
   assertExactWasmSurface(module, { allowedExports });
 
   // Fixed-size unshared linear memory: initial === maximum === 64 pages (4,194,304 B)
@@ -150,7 +185,7 @@ export async function instantiateVerifiedWasmBytes({
     exports: exp,
     memory,
     initialBuffer,
-    wasmSha256: actualSha256,
+    wasmSha256: expectedSha256,
     artifactKind,
     secretBase,
     secretLen,
@@ -165,6 +200,30 @@ export async function instantiateVerifiedWasmBytes({
   };
 }
 
+export async function instantiateVerifiedWasmBytes({
+  wasmBytes,
+  expectedSha256,
+  artifactKind,
+  allowedExports = EXACT_PRODUCTION_EXPORTS,
+  cryptoObj = globalThis.crypto,
+}) {
+  const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
+  if (actualSha256 !== expectedSha256) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Pinned Wasm SHA-256 mismatch: expected ${expectedSha256}, got ${actualSha256}`
+    );
+  }
+
+  const module = await WebAssembly.compile(wasmBytes);
+  return instantiateVerifiedWasmModule({
+    module,
+    expectedSha256: actualSha256,
+    artifactKind,
+    allowedExports,
+  });
+}
+
 export async function instantiatePinnedWasmSigner(options = {}) {
   if (WASM_ARTIFACT_KIND !== PRODUCTION_ARTIFACT_KIND) {
     throw new SigningError(
@@ -172,11 +231,31 @@ export async function instantiatePinnedWasmSigner(options = {}) {
       `Refusing non-production Wasm artifact kind: ${String(WASM_ARTIFACT_KIND)}`
     );
   }
-  return instantiateVerifiedWasmBytes({
-    wasmBytes: decodeEmbeddedWasmBytes(),
-    expectedSha256: WASM_SHA256,
-    artifactKind: PRODUCTION_ARTIFACT_KIND,
-    allowedExports: EXACT_PRODUCTION_EXPORTS,
+  if (options.compiledModule !== undefined && options.compiledModule !== null) {
+    if (
+      options.compiledWasmSha256 !== undefined &&
+      options.compiledWasmSha256 !== null &&
+      options.compiledWasmSha256 !== WASM_SHA256
+    ) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        `Transferred compiled module SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(options.compiledWasmSha256)}`
+      );
+    }
+    return instantiateVerifiedWasmModule({
+      module: options.compiledModule,
+      expectedSha256: WASM_SHA256,
+      artifactKind: PRODUCTION_ARTIFACT_KIND,
+      allowedExports: EXACT_PRODUCTION_EXPORTS,
+    });
+  }
+  const compiled = await compilePinnedWasmModule({
     cryptoObj: options.cryptoObj ?? globalThis.crypto,
+  });
+  return instantiateVerifiedWasmModule({
+    module: compiled.module,
+    expectedSha256: compiled.wasmSha256,
+    artifactKind: compiled.artifactKind,
+    allowedExports: EXACT_PRODUCTION_EXPORTS,
   });
 }

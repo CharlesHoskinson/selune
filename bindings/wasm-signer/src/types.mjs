@@ -282,7 +282,9 @@ export function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-// Fixed-length OR reduction across the entire range [offset, offset + length)
+// Fixed-length OR reduction across the entire range [offset, offset + length).
+// Uses an 8x unrolled BigUint64Array 64-bit word reduction tree with exact head/tail
+// byte handling for non-8-byte-aligned views/lengths (zero short-circuiting).
 export function orReduceRange(u8, offset = 0, length = u8.byteLength - offset) {
   if (!(u8 instanceof Uint8Array)) {
     throw new SigningError(ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED, "orReduceRange requires Uint8Array");
@@ -290,10 +292,49 @@ export function orReduceRange(u8, offset = 0, length = u8.byteLength - offset) {
   if (offset < 0 || length < 0 || offset + length > u8.byteLength) {
     throw new SigningError(ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED, "orReduceRange out of bounds");
   }
-  let acc = 0;
   const end = offset + length;
-  for (let i = offset; i < end; i += 1) {
-    acc |= u8[i];
+  let pos = offset;
+  let acc = 0;
+
+  if (length >= 16 && typeof BigUint64Array === "function") {
+    // 1. Reduce unaligned leading head bytes until (byteOffset + pos) is 8-byte aligned.
+    const baseOff = u8.byteOffset;
+    while (pos < end && ((baseOff + pos) & 7) !== 0) {
+      acc |= u8[pos];
+      pos += 1;
+    }
+
+    // 2. 8x unrolled BigUint64Array 64-bit word OR reduction (BigInt.asUintN keeps V8 unboxed).
+    const qwords = (end - pos) >>> 3;
+    if (qwords > 0) {
+      const u64 = new BigUint64Array(u8.buffer, baseOff + pos, qwords);
+      let acc64 = 0n;
+      const unrollLimit = qwords & ~7;
+      let i = 0;
+      for (; i < unrollLimit; i += 8) {
+        const g0 = BigInt.asUintN(
+          64,
+          BigInt.asUintN(64, u64[i] | u64[i + 1]) | BigInt.asUintN(64, u64[i + 2] | u64[i + 3])
+        );
+        const g1 = BigInt.asUintN(
+          64,
+          BigInt.asUintN(64, u64[i + 4] | u64[i + 5]) | BigInt.asUintN(64, u64[i + 6] | u64[i + 7])
+        );
+        acc64 = BigInt.asUintN(64, acc64 | BigInt.asUintN(64, g0 | g1));
+      }
+      for (; i < qwords; i += 1) {
+        acc64 = BigInt.asUintN(64, acc64 | u64[i]);
+      }
+      const w32 = Number(acc64 & 0xffffffffn) | Number((acc64 >> 32n) & 0xffffffffn);
+      acc |= (w32 | (w32 >>> 8) | (w32 >>> 16) | (w32 >>> 24)) & 0xff;
+      pos += qwords << 3;
+    }
+  }
+
+  // 3. Reduce any remaining trailing bytes (< 8 bytes, or short ranges < 16 bytes).
+  while (pos < end) {
+    acc |= u8[pos];
+    pos += 1;
   }
   return acc;
 }
