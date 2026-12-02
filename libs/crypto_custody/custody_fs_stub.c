@@ -31,11 +31,15 @@ typedef struct {
   int in_use;
   int32_t fd;
   int32_t dir_fd;
+  int32_t anchor_dir_fd;
+  int anchor_same_dir;
   pid_t owner_pid;
   dev_t lock_dev;
   ino_t lock_ino;
   dev_t dir_dev;
   ino_t dir_ino;
+  dev_t anchor_dir_dev;
+  ino_t anchor_dir_ino;
 } custody_lock_entry_t;
 
 static uint64_t g_custody_tmp_seq = 0;
@@ -49,6 +53,7 @@ static int32_t g_custody_test_fail_pre_rename_write = 0;
 static int32_t g_custody_test_fail_mkdir_parent_fsync = 0;
 static int32_t g_custody_test_fail_file_fsync = 0;
 static int32_t g_custody_test_fail_anchor_write = 0;
+static int32_t g_custody_test_fail_anchor_write_nth = 0;
 static int32_t g_custody_test_fail_wal_short_write = 0;
 static int32_t g_custody_test_fail_wal_rollback_ftruncate = 0;
 static int32_t g_custody_test_fail_wal_rollback_fdatasync = 0;
@@ -166,6 +171,11 @@ void custody_fs_test_set_fail_file_fsync(int32_t count) {
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_anchor_write(int32_t count) {
   g_custody_test_fail_anchor_write = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_anchor_write_on_nth(int32_t nth) {
+  g_custody_test_fail_anchor_write_nth = nth > 0 ? nth : 0;
 }
 
 MOONBIT_FFI_EXPORT
@@ -535,11 +545,15 @@ int32_t custody_fs_acquire_flock(const uint8_t *path_buf, int32_t path_len) {
     g_custody_locks[slot].in_use = 1;
     g_custody_locks[slot].fd = fd;
     g_custody_locks[slot].dir_fd = dir_fd;
+    g_custody_locks[slot].anchor_dir_fd = -1;
+    g_custody_locks[slot].anchor_same_dir = 1;
     g_custody_locks[slot].owner_pid = owner_pid;
     g_custody_locks[slot].lock_dev = lock_st.st_dev;
     g_custody_locks[slot].lock_ino = lock_st.st_ino;
     g_custody_locks[slot].dir_dev = dir_st.st_dev;
     g_custody_locks[slot].dir_ino = dir_st.st_ino;
+    g_custody_locks[slot].anchor_dir_dev = dir_st.st_dev;
+    g_custody_locks[slot].anchor_dir_ino = dir_st.st_ino;
   }
   locks_spin_unlock();
   if (slot < 0) {
@@ -549,6 +563,95 @@ int32_t custody_fs_acquire_flock(const uint8_t *path_buf, int32_t path_len) {
     return -1;
   }
   return fd;
+}
+
+/*
+ * Pins an external anchor directory (`anchor_dir_fd`, `st_dev`, `st_ino`) onto an
+ * already-acquired lock slot when `.anchor` lives outside the journal directory.
+ * When `same_dir != 0`, binds anchor operations directly to the lock's `dir_fd`.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_pin_anchor_dir(
+    int32_t lock_fd,
+    const uint8_t *anchor_dir_buf,
+    int32_t anchor_dir_len,
+    int32_t same_dir) {
+  if (lock_fd < 0) {
+    return -1;
+  }
+  if (same_dir != 0) {
+    int ok = 0;
+    int32_t old_afd = -1;
+    locks_spin_lock();
+    for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
+      if (g_custody_locks[i].in_use && g_custody_locks[i].fd == lock_fd) {
+        if (getpid() != g_custody_locks[i].owner_pid) {
+          locks_spin_unlock();
+          return -2;
+        }
+        old_afd = g_custody_locks[i].anchor_dir_fd;
+        g_custody_locks[i].anchor_dir_fd = -1;
+        g_custody_locks[i].anchor_same_dir = 1;
+        g_custody_locks[i].anchor_dir_dev = g_custody_locks[i].dir_dev;
+        g_custody_locks[i].anchor_dir_ino = g_custody_locks[i].dir_ino;
+        ok = 1;
+        break;
+      }
+    }
+    locks_spin_unlock();
+    if (old_afd >= 0) {
+      close(old_afd);
+    }
+    return ok ? 0 : -1;
+  }
+  char adir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(anchor_dir_buf, anchor_dir_len, adir) != 0) {
+    return -1;
+  }
+  struct stat path_st;
+  if (lstat(adir, &path_st) != 0 || !S_ISDIR(path_st.st_mode)) {
+    return -1;
+  }
+  int afd = open(adir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (afd < 0) {
+    return -1;
+  }
+  struct stat fd_st;
+  if (fstat(afd, &fd_st) != 0 ||
+      !S_ISDIR(fd_st.st_mode) ||
+      fd_st.st_dev != path_st.st_dev ||
+      fd_st.st_ino != path_st.st_ino) {
+    close(afd);
+    return -1;
+  }
+  int ok = 0;
+  int32_t old_afd = -1;
+  locks_spin_lock();
+  for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
+    if (g_custody_locks[i].in_use && g_custody_locks[i].fd == lock_fd) {
+      if (getpid() != g_custody_locks[i].owner_pid) {
+        locks_spin_unlock();
+        close(afd);
+        return -2;
+      }
+      old_afd = g_custody_locks[i].anchor_dir_fd;
+      g_custody_locks[i].anchor_dir_fd = afd;
+      g_custody_locks[i].anchor_same_dir = 0;
+      g_custody_locks[i].anchor_dir_dev = fd_st.st_dev;
+      g_custody_locks[i].anchor_dir_ino = fd_st.st_ino;
+      ok = 1;
+      break;
+    }
+  }
+  locks_spin_unlock();
+  if (old_afd >= 0) {
+    close(old_afd);
+  }
+  if (!ok) {
+    close(afd);
+    return -1;
+  }
+  return 0;
 }
 
 /*
@@ -565,18 +668,24 @@ int32_t custody_fs_release_flock(int32_t fd) {
   int found = 0;
   pid_t owner_pid = 0;
   int32_t dir_fd = -1;
+  int32_t anchor_dir_fd = -1;
   locks_spin_lock();
   for (int i = 0; i < CUSTODY_FS_MAX_LOCKS; i++) {
     if (g_custody_locks[i].in_use && g_custody_locks[i].fd == fd) {
       found = 1;
       owner_pid = g_custody_locks[i].owner_pid;
       dir_fd = g_custody_locks[i].dir_fd;
+      anchor_dir_fd = g_custody_locks[i].anchor_dir_fd;
       g_custody_locks[i].in_use = 0;
       g_custody_locks[i].dir_fd = -1;
+      g_custody_locks[i].anchor_dir_fd = -1;
       break;
     }
   }
   locks_spin_unlock();
+  if (anchor_dir_fd >= 0) {
+    close(anchor_dir_fd);
+  }
   if (dir_fd >= 0) {
     close(dir_fd);
   }
@@ -600,11 +709,11 @@ int32_t custody_fs_release_flock(int32_t fd) {
  *  -2  called from a forked child process (`getpid() != owner_pid`)
  *  -3  lock file or journal directory inode/device changed or unlinked
  */
-static int32_t check_lock_owner_c(
+static int32_t check_lock_owner_entry_c(
     int32_t fd,
     const char *lock_path,
     const char *dir_path,
-    int32_t *out_dir_fd) {
+    custody_lock_entry_t *out_entry) {
   if (fd < 0) {
     return -1;
   }
@@ -619,7 +728,7 @@ static int32_t check_lock_owner_c(
     }
   }
   locks_spin_unlock();
-  if (!found) {
+  if (!found || entry.dir_fd < 0) {
     return -1;
   }
   if (getpid() != entry.owner_pid) {
@@ -627,6 +736,7 @@ static int32_t check_lock_owner_c(
   }
   struct stat fd_st;
   struct stat lp_st;
+  struct stat dfd_st;
   struct stat dp_st;
   if (fstat(fd, &fd_st) != 0 ||
       !S_ISREG(fd_st.st_mode) ||
@@ -634,9 +744,13 @@ static int32_t check_lock_owner_c(
       fd_st.st_ino != entry.lock_ino) {
     return -3;
   }
-  int lp_rc = entry.dir_fd >= 0
-                  ? fstatat(entry.dir_fd, "custody.lock", &lp_st, AT_SYMLINK_NOFOLLOW)
-                  : lstat(lock_path, &lp_st);
+  if (fstat(entry.dir_fd, &dfd_st) != 0 ||
+      !S_ISDIR(dfd_st.st_mode) ||
+      dfd_st.st_dev != entry.dir_dev ||
+      dfd_st.st_ino != entry.dir_ino) {
+    return -3;
+  }
+  int lp_rc = fstatat(entry.dir_fd, "custody.lock", &lp_st, AT_SYMLINK_NOFOLLOW);
   if (lp_rc != 0 ||
       !S_ISREG(lp_st.st_mode) ||
       lp_st.st_dev != entry.lock_dev ||
@@ -649,9 +763,84 @@ static int32_t check_lock_owner_c(
       dp_st.st_ino != entry.dir_ino) {
     return -3;
   }
-  if (out_dir_fd) {
+  (void)lock_path;
+  if (out_entry) {
+    *out_entry = entry;
+  }
+  return 0;
+}
+
+static int32_t check_lock_owner_c(
+    int32_t fd,
+    const char *lock_path,
+    const char *dir_path,
+    int32_t *out_dir_fd) {
+  custody_lock_entry_t entry;
+  int32_t rc = check_lock_owner_entry_c(fd, lock_path, dir_path, &entry);
+  if (rc == 0 && out_dir_fd) {
     *out_dir_fd = entry.dir_fd;
   }
+  return rc;
+}
+
+static int is_safe_rel_filename(const char *name) {
+  if (!name || name[0] == '\0') {
+    return 0;
+  }
+  if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+    return 0;
+  }
+  for (const char *p = name; *p != '\0'; p++) {
+    if (*p == '/') {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static int32_t resolve_target_dir_fd_c(
+    int32_t lock_fd,
+    const char *lock_path,
+    const char *dir_path,
+    int32_t is_anchor_target,
+    const char *anchor_dir_path,
+    int32_t *out_target_dir_fd,
+    const char **out_target_dir_path,
+    dev_t *out_target_dev,
+    ino_t *out_target_ino) {
+  custody_lock_entry_t entry;
+  int32_t chk = check_lock_owner_entry_c(lock_fd, lock_path, dir_path, &entry);
+  if (chk != 0) {
+    return chk;
+  }
+  if (is_anchor_target && !entry.anchor_same_dir) {
+    if (entry.anchor_dir_fd < 0 || !anchor_dir_path || anchor_dir_path[0] == '\0') {
+      return -3;
+    }
+    struct stat afd_st;
+    struct stat ap_st;
+    if (fstat(entry.anchor_dir_fd, &afd_st) != 0 ||
+        !S_ISDIR(afd_st.st_mode) ||
+        afd_st.st_dev != entry.anchor_dir_dev ||
+        afd_st.st_ino != entry.anchor_dir_ino) {
+      return -3;
+    }
+    if (lstat(anchor_dir_path, &ap_st) != 0 ||
+        !S_ISDIR(ap_st.st_mode) ||
+        ap_st.st_dev != entry.anchor_dir_dev ||
+        ap_st.st_ino != entry.anchor_dir_ino) {
+      return -3;
+    }
+    *out_target_dir_fd = entry.anchor_dir_fd;
+    *out_target_dir_path = anchor_dir_path;
+    *out_target_dev = entry.anchor_dir_dev;
+    *out_target_ino = entry.anchor_dir_ino;
+    return 0;
+  }
+  *out_target_dir_fd = entry.dir_fd;
+  *out_target_dir_path = dir_path;
+  *out_target_dev = entry.dir_dev;
+  *out_target_ino = entry.dir_ino;
   return 0;
 }
 
@@ -755,33 +944,48 @@ int32_t custody_fs_stat_bundle(
       copy_cpath(anchor_path_buf, anchor_path_len, anchor_path) != 0) {
     return -1;
   }
-  int32_t dir_fd = -1;
-  int32_t chk = check_lock_owner_c(lock_fd, lock_path, dir_path, &dir_fd);
+  custody_lock_entry_t entry;
+  int32_t chk = check_lock_owner_entry_c(lock_fd, lock_path, dir_path, &entry);
   if (chk != 0) {
     return chk;
   }
-  int jrc;
-  int wrc;
-  if (dir_fd >= 0) {
-    jrc = fill_stat_fp_at(dir_fd, "journal.v3", out_stats);
-    wrc = fill_stat_fp_at(dir_fd, "wal.v3", out_stats + 16);
-  } else {
-    char journal_path[CUSTODY_FS_MAX_PATH];
-    char wal_path[CUSTODY_FS_MAX_PATH];
-    if (copy_cpath(journal_path_buf, journal_path_len, journal_path) != 0 ||
-        copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0) {
-      return -1;
-    }
-    jrc = fill_stat_fp(journal_path, out_stats);
-    wrc = fill_stat_fp(wal_path, out_stats + 16);
-  }
+  int32_t dir_fd = entry.dir_fd;
+  int jrc = fill_stat_fp_at(dir_fd, "journal.v3", out_stats);
+  int wrc = fill_stat_fp_at(dir_fd, "wal.v3", out_stats + 16);
+  (void)journal_path_buf;
+  (void)journal_path_len;
+  (void)wal_path_buf;
+  (void)wal_path_len;
   int arc;
   size_t dlen = strlen(dir_path);
-  if (dir_fd >= 0 &&
+  if (entry.anchor_same_dir &&
       strncmp(anchor_path, dir_path, dlen) == 0 &&
       anchor_path[dlen] == '/' &&
       strchr(anchor_path + dlen + 1, '/') == NULL) {
     arc = fill_stat_fp_at(dir_fd, anchor_path + dlen + 1, out_stats + 8);
+  } else if (!entry.anchor_same_dir && entry.anchor_dir_fd >= 0) {
+    char adir[CUSTODY_FS_MAX_PATH];
+    if (extract_parent_dir(anchor_path, adir) != 0) {
+      return -1;
+    }
+    struct stat afd_st;
+    struct stat ap_st;
+    if (fstat(entry.anchor_dir_fd, &afd_st) != 0 ||
+        !S_ISDIR(afd_st.st_mode) ||
+        afd_st.st_dev != entry.anchor_dir_dev ||
+        afd_st.st_ino != entry.anchor_dir_ino ||
+        lstat(adir, &ap_st) != 0 ||
+        !S_ISDIR(ap_st.st_mode) ||
+        ap_st.st_dev != entry.anchor_dir_dev ||
+        ap_st.st_ino != entry.anchor_dir_ino) {
+      return -3;
+    }
+    const char *slash = strrchr(anchor_path, '/');
+    const char *abase = slash ? slash + 1 : anchor_path;
+    if (!is_safe_rel_filename(abase)) {
+      return -1;
+    }
+    arc = fill_stat_fp_at(entry.anchor_dir_fd, abase, out_stats + 8);
   } else {
     arc = fill_stat_fp(anchor_path, out_stats + 8);
   }
@@ -1322,4 +1526,744 @@ int32_t custody_fs_cleanup_test_dir(const uint8_t *path_buf, int32_t path_len) {
   }
   closedir(d);
   return rmdir(path) == 0 ? 0 : -1;
+}
+
+/*
+ * Lock-pinned `dirfd`-anchored atomic write (`openat` -> `write` -> `fsync` -> `close`
+ * -> `lstat` identity recheck -> `renameat` -> `fsync(dir_fd)`).
+ * Returns:
+ *   0  committed durably
+ *  -1  definite pre-rename I/O failure (target untouched)
+ *  -2  ambiguous post-rename `fsync(dir_fd)` failure (caller MUST fence!)
+ *  -3  lock-pinned directory/lock `(st_dev, st_ino)` identity changed (fail closed!)
+ *  -4  forked child process (`getpid() != owner_pid`)
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_atomic_write_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    const uint8_t *rel_name_buf,
+    int32_t rel_name_len,
+    const uint8_t *full_path_buf,
+    int32_t full_path_len,
+    int32_t is_anchor_target,
+    const uint8_t *anchor_dir_buf,
+    int32_t anchor_dir_len,
+    const uint8_t *data,
+    int32_t data_len) {
+  if (!data && data_len != 0) {
+    return -1;
+  }
+  if (data_len < 0 || data_len > CUSTODY_FS_MAX_FILE) {
+    return -1;
+  }
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  char rel_name[CUSTODY_FS_MAX_PATH];
+  char full_path[CUSTODY_FS_MAX_PATH];
+  char anchor_dir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0 ||
+      copy_cpath(rel_name_buf, rel_name_len, rel_name) != 0 ||
+      copy_cpath(full_path_buf, full_path_len, full_path) != 0) {
+    return -1;
+  }
+  if (!is_safe_rel_filename(rel_name)) {
+    return -1;
+  }
+  anchor_dir[0] = '\0';
+  if (anchor_dir_len > 0) {
+    if (copy_cpath(anchor_dir_buf, anchor_dir_len, anchor_dir) != 0) {
+      return -1;
+    }
+  }
+  int32_t target_dir_fd = -1;
+  const char *target_dir_path = NULL;
+  dev_t target_dev = 0;
+  ino_t target_ino = 0;
+  int32_t rrc = resolve_target_dir_fd_c(
+      lock_fd,
+      lock_path,
+      dir_path,
+      is_anchor_target,
+      anchor_dir,
+      &target_dir_fd,
+      &target_dir_path,
+      &target_dev,
+      &target_ino);
+  if (rrc == -2) {
+    return -4;
+  }
+  if (rrc == -3) {
+    return -3;
+  }
+  if (rrc != 0 || target_dir_fd < 0) {
+    return -1;
+  }
+  if (is_scoped_test_path(full_path) && has_anchor_suffix(full_path)) {
+    if (g_custody_test_fail_anchor_write_nth > 0) {
+      g_custody_test_fail_anchor_write_nth--;
+      if (g_custody_test_fail_anchor_write_nth == 0) {
+        return -1;
+      }
+    }
+    if (g_custody_test_fail_anchor_write > 0) {
+      g_custody_test_fail_anchor_write--;
+      return -1;
+    }
+  }
+  if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(full_path) &&
+      !has_anchor_suffix(full_path)) {
+    g_custody_test_fail_pre_rename_write--;
+    return -1;
+  }
+  struct stat st;
+  if (fstatat(target_dir_fd, rel_name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
+      S_ISLNK(st.st_mode)) {
+    return -1;
+  }
+  char tmp_rel[CUSTODY_FS_MAX_PATH];
+  g_custody_tmp_seq++;
+  int written_name = snprintf(
+      tmp_rel,
+      sizeof(tmp_rel),
+      "%s.tmp.%ld.%llu",
+      rel_name,
+      (long)getpid(),
+      (unsigned long long)g_custody_tmp_seq);
+  if (written_name <= 0 || (size_t)written_name >= sizeof(tmp_rel)) {
+    return -1;
+  }
+  int fd = openat(
+      target_dir_fd,
+      tmp_rel,
+      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+      0600);
+  if (fd < 0) {
+    return -1;
+  }
+  int32_t off = 0;
+  while (off < data_len) {
+    ssize_t w = write(fd, data + off, (size_t)(data_len - off));
+    if (w < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      close(fd);
+      unlinkat(target_dir_fd, tmp_rel, 0);
+      return -1;
+    }
+    off += (int32_t)w;
+  }
+  if (g_custody_test_fail_file_fsync > 0 && is_scoped_test_path(full_path) &&
+      !has_anchor_suffix(full_path)) {
+    g_custody_test_fail_file_fsync--;
+    close(fd);
+    unlinkat(target_dir_fd, tmp_rel, 0);
+    return -1;
+  }
+  if (fsync(fd) != 0) {
+    close(fd);
+    unlinkat(target_dir_fd, tmp_rel, 0);
+    return -1;
+  }
+  if (close(fd) != 0) {
+    unlinkat(target_dir_fd, tmp_rel, 0);
+    return -1;
+  }
+  /* Re-verify directory identity immediately before renameat. */
+  struct stat dp_recheck;
+  if (lstat(target_dir_path, &dp_recheck) != 0 ||
+      !S_ISDIR(dp_recheck.st_mode) ||
+      dp_recheck.st_dev != target_dev ||
+      dp_recheck.st_ino != target_ino) {
+    unlinkat(target_dir_fd, tmp_rel, 0);
+    return -3;
+  }
+  if (renameat(target_dir_fd, tmp_rel, target_dir_fd, rel_name) != 0) {
+    unlinkat(target_dir_fd, tmp_rel, 0);
+    return -1;
+  }
+  if (g_custody_test_fail_post_rename_fsync > 0 && is_scoped_test_path(full_path)) {
+    g_custody_test_fail_post_rename_fsync--;
+    return -2;
+  }
+  if (fsync(target_dir_fd) != 0) {
+    return -2;
+  }
+  return 0;
+}
+
+/*
+ * Lock-pinned `dirfd`-anchored `wal.v3` open/create (`openat` + `fsync(dir_fd)` on create).
+ * Returns fd >= 0 on success, -1 on pre-commit error, -3 on dir/lock identity mismatch, -4 on fork.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_wal_open_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    const uint8_t *wal_full_path_buf,
+    int32_t wal_full_path_len,
+    int64_t *out_wal_stat) {
+  if (!out_wal_stat) {
+    return -1;
+  }
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  char wal_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0 ||
+      copy_cpath(wal_full_path_buf, wal_full_path_len, wal_path) != 0) {
+    return -1;
+  }
+  int32_t dir_fd = -1;
+  int32_t chk = check_lock_owner_c(lock_fd, lock_path, dir_path, &dir_fd);
+  if (chk == -2) {
+    return -4;
+  }
+  if (chk == -3) {
+    return -3;
+  }
+  if (chk != 0 || dir_fd < 0) {
+    return -1;
+  }
+  if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(wal_path)) {
+    g_custody_test_fail_pre_rename_write--;
+    return -1;
+  }
+  int created = 0;
+  int fd = openat(dir_fd, "wal.v3", O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0 && errno == ENOENT) {
+    fd = openat(
+        dir_fd,
+        "wal.v3",
+        O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+        0600);
+    if (fd < 0) {
+      return -1;
+    }
+    created = 1;
+    if (fsync(dir_fd) != 0) {
+      close(fd);
+      unlinkat(dir_fd, "wal.v3", 0);
+      return -1;
+    }
+  } else if (fd < 0) {
+    return -1;
+  }
+  int64_t path_st[8];
+  if (fill_fstat_fp(fd, out_wal_stat) != 0 ||
+      fill_stat_fp_at(dir_fd, "wal.v3", path_st) != 0 ||
+      path_st[0] != 1 ||
+      out_wal_stat[1] != path_st[1] ||
+      out_wal_stat[2] != path_st[2] ||
+      out_wal_stat[3] < 0 ||
+      out_wal_stat[3] > (int64_t)CUSTODY_FS_MAX_FILE) {
+    close(fd);
+    if (created) {
+      unlinkat(dir_fd, "wal.v3", 0);
+    }
+    return -1;
+  }
+  return (int32_t)fd;
+}
+
+/*
+ * Lock-pinned `dirfd`-checked `wal.v3` append: verifies lock owner, directory `(dev, ino)`,
+ * and `fstatat(dir_fd, "wal.v3") == fstat(wal_fd)` before calling `pwrite` + `fdatasync`.
+ * Returns: 0 ok, -1 definite pre-commit rollback, -2 ambiguous sync/rollback failure,
+ *          -3 directory/lock/wal inode mismatch, -4 forked child.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_wal_append_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    int32_t wal_fd,
+    const uint8_t *wal_full_path_buf,
+    int32_t wal_full_path_len,
+    const uint8_t *data,
+    int32_t data_len,
+    int64_t *out_wal_stat) {
+  if (wal_fd < 0 || !data || data_len <= 0 || data_len > CUSTODY_FS_MAX_FILE ||
+      !out_wal_stat) {
+    return -1;
+  }
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0) {
+    return -1;
+  }
+  int32_t dir_fd = -1;
+  int32_t chk = check_lock_owner_c(lock_fd, lock_path, dir_path, &dir_fd);
+  if (chk == -2) {
+    return -4;
+  }
+  if (chk == -3) {
+    return -3;
+  }
+  if (chk != 0 || dir_fd < 0) {
+    return -1;
+  }
+  int64_t dir_wal_st[8];
+  int64_t fd_wal_st[8];
+  if (fill_stat_fp_at(dir_fd, "wal.v3", dir_wal_st) != 0 ||
+      fill_fstat_fp(wal_fd, fd_wal_st) != 0 ||
+      dir_wal_st[0] != 1 ||
+      dir_wal_st[1] != fd_wal_st[1] ||
+      dir_wal_st[2] != fd_wal_st[2]) {
+    return -3;
+  }
+  return custody_fs_wal_append(
+      wal_fd, wal_full_path_buf, wal_full_path_len, data, data_len, out_wal_stat);
+}
+
+/* Lock-pinned `dirfd`-anchored `wal.v3` unlink (`unlinkat` + `fsync(dir_fd)`). */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_wal_unlink_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len) {
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0) {
+    return -1;
+  }
+  int32_t dir_fd = -1;
+  int32_t chk = check_lock_owner_c(lock_fd, lock_path, dir_path, &dir_fd);
+  if (chk == -2) {
+    return -4;
+  }
+  if (chk == -3) {
+    return -3;
+  }
+  if (chk != 0 || dir_fd < 0) {
+    return -1;
+  }
+  struct stat st;
+  if (fstatat(dir_fd, "wal.v3", &st, AT_SYMLINK_NOFOLLOW) == 0) {
+    if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
+      return -1;
+    }
+  } else if (errno == ENOENT) {
+    return 0;
+  } else {
+    return -1;
+  }
+  if (unlinkat(dir_fd, "wal.v3", 0) != 0 && errno != ENOENT) {
+    return -1;
+  }
+  return fsync(dir_fd) == 0 ? 0 : -1;
+}
+
+/* Lock-pinned `dirfd`-anchored file size query (`fstatat`). */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_file_size_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    const uint8_t *rel_name_buf,
+    int32_t rel_name_len,
+    int32_t is_anchor_target,
+    const uint8_t *anchor_dir_buf,
+    int32_t anchor_dir_len) {
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  char rel_name[CUSTODY_FS_MAX_PATH];
+  char anchor_dir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0 ||
+      copy_cpath(rel_name_buf, rel_name_len, rel_name) != 0) {
+    return -1;
+  }
+  if (!is_safe_rel_filename(rel_name)) {
+    return -1;
+  }
+  anchor_dir[0] = '\0';
+  if (anchor_dir_len > 0) {
+    if (copy_cpath(anchor_dir_buf, anchor_dir_len, anchor_dir) != 0) {
+      return -1;
+    }
+  }
+  int32_t target_dir_fd = -1;
+  const char *target_dir_path = NULL;
+  dev_t target_dev = 0;
+  ino_t target_ino = 0;
+  int32_t rrc = resolve_target_dir_fd_c(
+      lock_fd,
+      lock_path,
+      dir_path,
+      is_anchor_target,
+      anchor_dir,
+      &target_dir_fd,
+      &target_dir_path,
+      &target_dev,
+      &target_ino);
+  if (rrc == -2) {
+    return -5;
+  }
+  if (rrc == -3) {
+    return -4;
+  }
+  if (rrc != 0 || target_dir_fd < 0) {
+    return -1;
+  }
+  struct stat st;
+  if (fstatat(target_dir_fd, rel_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    if (errno == ENOENT) {
+      return -3;
+    }
+    return -1;
+  }
+  if (!S_ISREG(st.st_mode)) {
+    return -1;
+  }
+  if (st.st_size < 0 || st.st_size > (off_t)CUSTODY_FS_MAX_FILE) {
+    return -2;
+  }
+  return (int32_t)st.st_size;
+}
+
+/* Lock-pinned `dirfd`-anchored file read (`openat(O_NOFOLLOW | O_CLOEXEC)`). */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_read_file_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len,
+    const uint8_t *rel_name_buf,
+    int32_t rel_name_len,
+    int32_t is_anchor_target,
+    const uint8_t *anchor_dir_buf,
+    int32_t anchor_dir_len,
+    uint8_t *out_buf,
+    int32_t cap) {
+  if (!out_buf && cap != 0) {
+    return -1;
+  }
+  if (cap < 0 || cap > CUSTODY_FS_MAX_FILE) {
+    return -1;
+  }
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  char rel_name[CUSTODY_FS_MAX_PATH];
+  char anchor_dir[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0 ||
+      copy_cpath(rel_name_buf, rel_name_len, rel_name) != 0) {
+    return -1;
+  }
+  if (!is_safe_rel_filename(rel_name)) {
+    return -1;
+  }
+  anchor_dir[0] = '\0';
+  if (anchor_dir_len > 0) {
+    if (copy_cpath(anchor_dir_buf, anchor_dir_len, anchor_dir) != 0) {
+      return -1;
+    }
+  }
+  int32_t target_dir_fd = -1;
+  const char *target_dir_path = NULL;
+  dev_t target_dev = 0;
+  ino_t target_ino = 0;
+  int32_t rrc = resolve_target_dir_fd_c(
+      lock_fd,
+      lock_path,
+      dir_path,
+      is_anchor_target,
+      anchor_dir,
+      &target_dir_fd,
+      &target_dir_path,
+      &target_dev,
+      &target_ino);
+  if (rrc == -2) {
+    return -5;
+  }
+  if (rrc == -3) {
+    return -4;
+  }
+  if (rrc != 0 || target_dir_fd < 0) {
+    return -1;
+  }
+  int fd = openat(target_dir_fd, rel_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) {
+    if (errno == ENOENT) {
+      return -3;
+    }
+    return -1;
+  }
+  struct stat st;
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+    close(fd);
+    return -1;
+  }
+  if (st.st_size < 0 || st.st_size > (off_t)CUSTODY_FS_MAX_FILE || st.st_size > (off_t)cap) {
+    close(fd);
+    return -2;
+  }
+  int32_t target_len = (int32_t)st.st_size;
+  int32_t off = 0;
+  while (off < target_len) {
+    ssize_t r = read(fd, out_buf + off, (size_t)(target_len - off));
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      close(fd);
+      return -1;
+    }
+    if (r == 0) {
+      break;
+    }
+    off += (int32_t)r;
+  }
+  close(fd);
+  if (off != target_len) {
+    return -1;
+  }
+  return off;
+}
+
+/* Lock-pinned `dirfd`-anchored stale temp cleanup (`dup(dir_fd)` + `fdopendir` + `unlinkat`). */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_clean_stale_temps_at(
+    int32_t lock_fd,
+    const uint8_t *lock_path_buf,
+    int32_t lock_path_len,
+    const uint8_t *dir_path_buf,
+    int32_t dir_path_len) {
+  char lock_path[CUSTODY_FS_MAX_PATH];
+  char dir_path[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(lock_path_buf, lock_path_len, lock_path) != 0 ||
+      copy_cpath(dir_path_buf, dir_path_len, dir_path) != 0) {
+    return -1;
+  }
+  int32_t dir_fd = -1;
+  int32_t chk = check_lock_owner_c(lock_fd, lock_path, dir_path, &dir_fd);
+  if (chk != 0 || dir_fd < 0) {
+    return chk == 0 ? -1 : chk;
+  }
+  int dup_fd = dup(dir_fd);
+  if (dup_fd < 0) {
+    return -1;
+  }
+  DIR *d = fdopendir(dup_fd);
+  if (!d) {
+    close(dup_fd);
+    return -1;
+  }
+  rewinddir(d);
+  const char *prefixes[3] = {
+      "journal.v3.tmp.", "journal.v3.anchor.tmp.", "wal.v3.tmp."};
+  int removed = 0;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != NULL) {
+    int matched = 0;
+    for (size_t i = 0; i < 3; i++) {
+      if (strncmp(ent->d_name, prefixes[i], strlen(prefixes[i])) == 0) {
+        matched = 1;
+        break;
+      }
+    }
+    if (!matched) {
+      continue;
+    }
+    struct stat st;
+    if (fstatat(dir_fd, ent->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+      if (errno == ENOENT) {
+        continue;
+      }
+      closedir(d);
+      return -1;
+    }
+    if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
+      closedir(d);
+      return -1;
+    }
+    if (unlinkat(dir_fd, ent->d_name, 0) != 0 && errno != ENOENT) {
+      closedir(d);
+      return -1;
+    }
+    removed++;
+  }
+  closedir(d);
+  if (removed > 0) {
+    if (fsync(dir_fd) != 0) {
+      return -1;
+    }
+  }
+  return removed;
+}
+
+/* Strictly `/tmp/selune-v030-custody-`-scoped rename helper for directory-identity negative controls. */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_test_rename_path(
+    const uint8_t *old_buf,
+    int32_t old_len,
+    const uint8_t *new_buf,
+    int32_t new_len) {
+  char old_p[CUSTODY_FS_MAX_PATH];
+  char new_p[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(old_buf, old_len, old_p) != 0 ||
+      copy_cpath(new_buf, new_len, new_p) != 0) {
+    return -1;
+  }
+  if (!is_scoped_test_path(old_p) || !is_scoped_test_path(new_p)) {
+    return -1;
+  }
+  return rename(old_p, new_p) == 0 ? 0 : -1;
+}
+
+/*
+ * Reads `/proc/self/mountinfo` via a streaming POSIX `read()` loop (since `/proc`
+ * files report `st_size == 0`) and returns `mount_point|filesystem|mount_source|mount_options`
+ * for the longest matching mount prefix of `path_buf` (`V032-H-030`).
+ * Returns written byte length (>0) on success, -1 on error/unidentified.
+ */
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_probe_mount_info(
+    const uint8_t *path_buf,
+    int32_t path_len,
+    uint8_t *out_buf,
+    int32_t cap) {
+  if (!path_buf || path_len <= 0 || !out_buf || cap <= 0) {
+    return -1;
+  }
+  char target[CUSTODY_FS_MAX_PATH];
+  if (copy_cpath(path_buf, path_len, target) != 0) {
+    return -1;
+  }
+  int fd = open("/proc/self/mountinfo", O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return -1;
+  }
+  size_t buf_cap = 65536;
+  char *mi = (char *)malloc(buf_cap);
+  if (!mi) {
+    close(fd);
+    return -1;
+  }
+  size_t total = 0;
+  for (;;) {
+    if (total + 4096 >= buf_cap) {
+      if (buf_cap >= 1048576) {
+        break;
+      }
+      size_t new_cap = buf_cap * 2;
+      char *grown = (char *)realloc(mi, new_cap);
+      if (!grown) {
+        free(mi);
+        close(fd);
+        return -1;
+      }
+      mi = grown;
+      buf_cap = new_cap;
+    }
+    ssize_t r = read(fd, mi + total, buf_cap - total - 1);
+    if (r < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      free(mi);
+      close(fd);
+      return -1;
+    }
+    if (r == 0) {
+      break;
+    }
+    total += (size_t)r;
+  }
+  close(fd);
+  mi[total] = '\0';
+
+  char best_mp[CUSTODY_FS_MAX_PATH] = "";
+  char best_fs[128] = "";
+  char best_src[CUSTODY_FS_MAX_PATH] = "";
+  char best_opts[CUSTODY_FS_MAX_PATH] = "";
+  size_t best_mp_len = 0;
+
+  char *line = mi;
+  while (line && *line) {
+    char *nl = strchr(line, '\n');
+    if (nl) {
+      *nl = '\0';
+    }
+    /* mountinfo fields: id parent major:minor root mount_point mount_opts [opt...] - fstype source super_opts */
+    char *toks[64];
+    int ntoks = 0;
+    char *p = line;
+    while (*p && ntoks < 64) {
+      while (*p == ' ') p++;
+      if (!*p) break;
+      toks[ntoks++] = p;
+      while (*p && *p != ' ') p++;
+      if (*p) *p++ = '\0';
+    }
+    if (ntoks >= 10) {
+      const char *mp = toks[4];
+      const char *mopts = toks[5];
+      int sep = -1;
+      for (int i = 6; i < ntoks; i++) {
+        if (strcmp(toks[i], "-") == 0) {
+          sep = i;
+          break;
+        }
+      }
+      if (sep > 0 && sep + 3 < ntoks) {
+        const char *fstype = toks[sep + 1];
+        const char *msrc = toks[sep + 2];
+        const char *sopts = toks[sep + 3];
+        size_t mplen = strlen(mp);
+        int match = 0;
+        if (mplen == 1 && mp[0] == '/') {
+          match = (target[0] == '/');
+        } else if (strncmp(target, mp, mplen) == 0 &&
+                   (target[mplen] == '\0' || target[mplen] == '/')) {
+          match = 1;
+        }
+        if (match && mplen > best_mp_len) {
+          best_mp_len = mplen;
+          snprintf(best_mp, sizeof(best_mp), "%s", mp);
+          snprintf(best_fs, sizeof(best_fs), "%s", fstype);
+          snprintf(best_src, sizeof(best_src), "%s", msrc);
+          snprintf(best_opts, sizeof(best_opts), "%s,%s", mopts, sopts);
+        }
+      }
+    }
+    if (!nl) {
+      break;
+    }
+    line = nl + 1;
+  }
+  free(mi);
+  if (best_mp_len == 0) {
+    return -1;
+  }
+  int n = snprintf(
+      (char *)out_buf,
+      (size_t)cap,
+      "%s|%s|%s|%s",
+      best_mp,
+      best_fs,
+      best_src,
+      best_opts);
+  if (n <= 0 || n >= cap) {
+    return -1;
+  }
+  return (int32_t)n;
 }

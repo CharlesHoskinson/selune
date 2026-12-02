@@ -1,7 +1,7 @@
 {
   "schema": "selune.wasm_signer.playwright_e2e_receipt.v1",
-  "evidenceLevel": "L1",
-  "generatedAt": "2026-12-02T15:37:40.536Z",
+  "evidenceLevel": "L0",
+  "generatedAt": "2026-12-02T20:34:30.914Z",
   "toolchain": {
     "node": "v26.13.1",
     "chromium": "159.0.8154.6"
@@ -9,13 +9,47 @@
   "artifact": {
     "artifactKind": "moonbit_production_wasm",
     "wasmSha256": "f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4",
-    "realMoonBitWasmTested": true
+    "realMoonBitWasmTested": true,
+    "watReachabilityVerified": true
+  },
+  "workerClosure": {
+    "assetCount": 13,
+    "bundleSha256": "03c894e6b59aa493d81007976cebc8f3cc8b89c1ca251a694269f9b32342eba7",
+    "bundleTag": "03c894e6b59aa493",
+    "p256EnrollmentWorkerPinned": true,
+    "closureComplete": true
+  },
+  "prfRouteSeparation": {
+    "observedRoute": "simulated_test_boundary",
+    "physicalPrfExercised": false,
+    "physicalPrfReleaseClaimQualification": {
+      "qualified": false,
+      "prfRouteScope": "simulated_test_boundary",
+      "requirePhysicalPrf": true,
+      "physicalPrfExercised": false,
+      "simulatedOnly": true,
+      "unsupported": false,
+      "evidenceLevel": "L0",
+      "reasons": [
+        "physical_prf_not_exercised"
+      ]
+    },
+    "simulatedBoundaryQualification": {
+      "qualified": true,
+      "prfRouteScope": "simulated_test_boundary",
+      "requirePhysicalPrf": false,
+      "physicalPrfExercised": false,
+      "simulatedOnly": true,
+      "unsupported": false,
+      "evidenceLevel": "L0",
+      "reasons": []
+    }
   },
   "origins": {
-    "signerOrigin": "http://localhost:43721",
-    "dappOrigin": "http://127.0.0.1:41183",
-    "unlistedOrigin": "http://127.0.0.1:46457",
-    "staticOrigin": "http://localhost:38079"
+    "signerOrigin": "http://localhost:34233",
+    "dappOrigin": "http://127.0.0.1:45031",
+    "unlistedOrigin": "http://127.0.0.1:44273",
+    "staticOrigin": "http://localhost:36773"
   },
   "summary": {
     "totalChecks": 6,
@@ -35,7 +69,7 @@
         "WASM-SIGN-047"
       ],
       "status": "PASS",
-      "elapsedMs": 9185,
+      "elapsedMs": 9212,
       "details": {
         "topPosture": "StrictTopLevelSigner",
         "framePosture": "CrossOriginIsolatedFrame",
@@ -56,7 +90,7 @@
         "WASM-SIGN-046"
       ],
       "status": "PASS",
-      "elapsedMs": 1216,
+      "elapsedMs": 1322,
       "details": {
         "exportAndWrapRejected": true,
         "freshWorkerReopenVerified": true,
@@ -78,7 +112,7 @@
         "WASM-SIGN-049"
       ],
       "status": "PASS",
-      "elapsedMs": 2412,
+      "elapsedMs": 2315,
       "details": {
         "prodWorkerRejectedAllWalTamperOps": true,
         "exclusiveWebLockSerialized": true,
@@ -104,7 +138,7 @@
         "WASM-SIGN-043"
       ],
       "status": "PASS",
-      "elapsedMs": 1665,
+      "elapsedMs": 1476,
       "details": {
         "webAuthnBoundaryLabeledSimulated": true,
         "webAuthnNegativeControlsRejected": {
@@ -138,7 +172,7 @@
         "WASM-SIGN-044"
       ],
       "status": "PASS",
-      "elapsedMs": 1273,
+      "elapsedMs": 1130,
       "details": {
         "omittedWipeCaughtPreFallback": "ERR_OMITTED_WIPE_DETECTED",
         "workerDeathWithheldAndFenced": {

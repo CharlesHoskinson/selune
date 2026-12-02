@@ -27,14 +27,29 @@ fn flip_first_byte(b : Bytes) -> Bytes {
 }
 
 ///|
-/// Warm up AND strictly self-verify the `secp256k1` and `P-256` public `G`
-/// verification tables ONCE per process by asserting BOTH positive (Valid) AND
-/// negative (InvalidSignature on 1-bit-flipped digest) known-answer vectors on
-/// every ECDSA verifier. Fails closed (`Err(HandshakeMismatch)`) if ANY KAT
-/// disagrees with its expected verdict, rather than hashing failed verdicts.
-pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
-  match cached_table_digest.val {
-    Some(d) => return Ok(d)
+/// Package-internal metadata describing the exact scope of `READY.table_digest`
+/// (`M-04`): distinguishes the 8-KAT pass attestation (`v3` ABI digest retained
+/// for `ffi/c/tests/test_silverfire_c.c` compatibility, plus `v4` extended digest
+/// incorporating `bip340_pub` and all 8 KAT verdict bits) from a raw `192 KiB`
+/// precomputed table image hash.
+priv struct PublicTableIdentityRecord {
+  attestation_scope : String
+  covers_raw_table_image : Bool
+  kat_count : Int
+  v3_wire_digest : Bytes
+  v4_extended_kat_digest : Bytes
+}
+
+///|
+let cached_table_identity : Ref[PublicTableIdentityRecord?] = { val: None }
+
+///|
+fn compute_public_table_identity_record() -> Result[
+  PublicTableIdentityRecord,
+  MtBatchError,
+] {
+  match cached_table_identity.val {
+    Some(rec) => return Ok(rec)
     None => ()
   }
   // Frozen corpus k1-priv1-sample (low-S secp256k1).
@@ -146,9 +161,63 @@ pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
   hasher.update(k1_pub)
   hasher.update(p256_pub)
   hasher.update(b"\x01\x01\x01\x00\x00\x00")
-  let dig = hasher.finalize_bytes()
-  cached_table_digest.val = Some(dig)
-  Ok(dig)
+  let v3_dig = hasher.finalize_bytes()
+
+  // Extended v4 attestation binds all 8 KAT inputs/verdicts including BIP-340
+  // while explicitly labeling scope as 8-KAT attestation (not raw 192 KiB table hash).
+  let h4 = @crypto_codec.Sha256Hasher::new()
+  h4.update(b"silverfire_mt:public-tables:v4:8-kat-attestation-non-image:")
+  h4.update(k1_pub)
+  h4.update(p256_pub)
+  h4.update(bip340_pub)
+  h4.update(b"\x01\x01\x01\x01\x00\x00\x00\x00")
+  let v4_dig = h4.finalize_bytes()
+
+  let rec : PublicTableIdentityRecord = {
+    attestation_scope: "8-kat-self-check-non-raw-table-image",
+    covers_raw_table_image: false,
+    kat_count: 8,
+    v3_wire_digest: v3_dig,
+    v4_extended_kat_digest: v4_dig,
+  }
+  cached_table_identity.val = Some(rec)
+  cached_table_digest.val = Some(v3_dig)
+  Ok(rec)
+}
+
+///|
+/// Warm up AND strictly self-verify the `secp256k1`, `P-256`, and `BIP-340`
+/// public verification routes ONCE per process by asserting BOTH positive
+/// (Valid) AND negative (InvalidSignature on 1-bit-flipped digest) known-answer
+/// vectors (8 KATs total). Fails closed (`Err(HandshakeMismatch)`) if ANY KAT
+/// disagrees with its expected verdict.
+///
+/// Scope (`M-04`): the returned 32-byte `v3` wire digest (`aa6136bd...`) attests
+/// that all 8 selected KATs passed in this process (preserved for C FFI ABI
+/// compatibility); it is an 8-KAT pass attestation rather than a hash of raw
+/// `192 KiB` precomputed table bytes.
+pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
+  match cached_table_digest.val {
+    Some(d) => return Ok(d)
+    None => ()
+  }
+  match compute_public_table_identity_record() {
+    Ok(rec) => {
+      if rec.kat_count != 8 ||
+        rec.covers_raw_table_image ||
+        rec.attestation_scope.length() == 0 ||
+        rec.v3_wire_digest.length() != 32 ||
+        rec.v4_extended_kat_digest.length() != 32 {
+        return Err(
+          HandshakeMismatch(
+            "public-table identity record invariant mismatch",
+          ),
+        )
+      }
+      Ok(rec.v3_wire_digest)
+    }
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -561,8 +630,8 @@ fn eval_op_chunk_with_flags(
 ///   `eval_op_item` across all `W` and chunk partitions (`JASMIN-SF-032`).
 /// - `Bip340SchnorrBatchProbabilistic` (opt-in probabilistic API): 128-bit OS-CSPRNG
 ///   randomized GLV Pippenger XYZZ MSM batch check (false-accept error bound
-///   `<= 2^-128` per chunk) with automatic exact per-index serial fallback on
-///   aggregate failure or unavailable OS entropy.
+///   `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk) with automatic exact
+///   per-index serial fallback on aggregate failure or unavailable OS entropy.
 pub fn eval_op_chunk(
   op : MtOpKind,
   items : Array[Bytes],
@@ -574,10 +643,11 @@ pub fn eval_op_chunk(
 /// Explicitly opt-in probabilistic BIP-340 Schnorr chunk verifier.
 /// Uses 128-bit non-zero OS CSPRNG weights drawn after fixing the chunk to verify
 /// the randomized GLV Pippenger XYZZ MSM batch equation (false-accept soundness
-/// error bound `<= 2^-128` under the OS CSPRNG assumption), with automatic exact
-/// per-index serial fallback whenever the aggregate equation fails or OS entropy
-/// is unavailable. For 100% unconditional exact per-index BIP-340 verification
-/// without any probabilistic assumption, use `eval_op_chunk(Bip340SchnorrVerify, items)`.
+/// error bound `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk under the OS
+/// CSPRNG assumption), with automatic exact per-index serial fallback whenever
+/// the aggregate equation fails or OS entropy is unavailable. For 100%
+/// unconditional exact per-index BIP-340 verification without any probabilistic
+/// assumption, use `eval_op_chunk(Bip340SchnorrVerify, items)`.
 pub fn eval_op_chunk_probabilistic_bip340(
   items : Array[Bytes],
 ) -> Array[(Int, Bytes)] {

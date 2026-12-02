@@ -166,6 +166,19 @@ export interface CleanupReceipt {
     orReduction: number;
     cleared: boolean;
   }[];
+  readonly memoryBoundaryInventory: Readonly<{
+    wasmLinearMemoryRange: Readonly<{ base: number; length: number }>;
+    wasmSecretArenaRange: Readonly<{ base: number; length: number }>;
+    wasmSecretKeyRange: Readonly<{ base: number; length: number }>;
+    wasmEntropyRange: Readonly<{ base: number; length: number }>;
+    envelopeUnwrapMode: string;
+    authenticatedUnwrapCompletedBeforeUse: boolean;
+    outputGatePassed: boolean;
+    preFallbackSecretOr: 0;
+    fullMemoryOr: 0;
+    observedBridgeBufferCount: number;
+    hostBoundaryNote: string;
+  }>;
   readonly erasureBoundary: "NonUpgradableEvidence";
 }
 
@@ -389,8 +402,52 @@ export function executeSingleSigningAttempt(args: Record<string, unknown>): Prom
   custodyMode: CustodyModeValue;
 }>;
 
+export const WebAuthnPrfRouteScope: Readonly<{
+  Physical: "physical";
+  SimulatedTestBoundary: "simulated_test_boundary";
+  Unsupported: "unsupported";
+}>;
+export function evaluateProfilePrfQualification(options?: {
+  prfRouteScope?: string;
+  requirePhysicalPrf?: boolean;
+  liveEnrollmentVerified?: boolean;
+  liveReopenVerified?: boolean;
+  livePostureStrict?: boolean;
+  watReachabilityVerified?: boolean;
+}): Readonly<{
+  qualified: boolean;
+  prfRouteScope: string;
+  requirePhysicalPrf: boolean;
+  physicalPrfExercised: boolean;
+  simulatedOnly: boolean;
+  unsupported: boolean;
+  evidenceLevel: "L0";
+  reasons: readonly string[];
+}>;
+
+export const WORKER_CLOSURE_ASSETS: readonly string[];
+export const WORKER_ASSET_BUNDLE_SHA256: string;
+export const WORKER_ASSET_BUNDLE_TAG: string;
+export function validatePinnedWorkerUrl(
+  url: URL | string,
+  expectedRelPath: string,
+  options?: {
+    requirePinned?: boolean;
+    expectedBundleTag?: string;
+    baseOrigin?: string | null;
+    explicitCallerUrl?: boolean;
+  }
+): URL;
+
 export class BrowserHardenedWasmSignerController {
-  constructor(options?: { signingWorkerUrl?: URL; p256EnrollWorkerUrl?: URL; workerTimeoutMs?: number });
+  constructor(options?: {
+    signingWorkerUrl?: URL | string;
+    p256EnrollWorkerUrl?: URL | string;
+    workerTimeoutMs?: number;
+    enableStandbyWorker?: boolean;
+    useImmutableWorkerUrl?: boolean;
+    requirePinnedWorkerUrls?: boolean;
+  });
   probePosture(options?: Record<string, unknown>): Promise<ObservedPosture>;
   enrollPersistentP256(args: { vaultId: string; keyId: string; epoch?: number }): Promise<Record<string, unknown>>;
   revokePersistentP256(args: {

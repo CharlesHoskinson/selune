@@ -5,7 +5,12 @@ import { BrowserHardenedWasmSignerController } from "../src/worker_controller.mj
 import { assertIsolatedSigningAdmitted } from "../src/posture.mjs";
 import { CustodyMode } from "../src/types.mjs";
 
-const controller = new BrowserHardenedWasmSignerController();
+// Non-hardened static public client: explicitly opts out of pinned hardened worker URLs
+// solely to probe headerless StaticPublicClient downgrade (hardened signing stays refused).
+const controller = new BrowserHardenedWasmSignerController({
+  requirePinnedWorkerUrls: false,
+  useImmutableWorkerUrl: false,
+});
 const statusEl = document.getElementById("static-status");
 
 let cachedPosture = null;

@@ -9,6 +9,7 @@ import {
   hexToBytes,
 } from "../src/types.mjs";
 import { executeSingleSigningAttempt } from "../src/signing_core.mjs";
+import { generateRandomId128 } from "../src/framing.mjs";
 import {
   IndexedDbJournalKeyStore,
   OpfsDualSlotWal,
@@ -20,7 +21,7 @@ import { IndexedDbP256HandleStore } from "../src/p256_custody.mjs";
 import { instantiateTestWasmSigner } from "./test_wasm_loader.mjs";
 
 let attemptConsumed = false;
-let workerId = `test-worker-${Math.random().toString(16).slice(2, 10)}`;
+let workerId = `test-worker-${generateRandomId128(self.crypto).slice(0, 16)}`;
 
 function makeBrowserWal(vaultId, lockTimeoutMs = 5000) {
   return new OpfsDualSlotWal({

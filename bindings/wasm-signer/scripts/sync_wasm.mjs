@@ -1,24 +1,30 @@
 #!/usr/bin/env node
 // Syncs ../../libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm into
-// bindings/wasm-signer/dist/crypto_wasm_signer.wasm, pins its SHA-256 in
+// bindings/wasm-signer/dist/crypto_wasm_signer.wasm, pins its SHA-256 and
+// automated WAT call-graph instruction reachability analysis (`V032-H-038`) in
 // dist/wasm_manifest.json, and generates inline base64 module dist/wasm_bytes.mjs
 // so the Dedicated Worker runs under strict `connect-src 'none'` with zero network fetches.
 //
-// Also emits a strict-ABI omitted-wipe negative-control mutant Wasm binary in wasm_bytes.mjs
-// (ONLY usable in explicit negative-control tests) to prove pre-fallback wipe detection.
-// When the MoonBit production Wasm binary is not yet present on disk, emits a clearly labeled
-// `abi_harness_wasm` linear-memory Wasm artifact conforming to selune-wasm-signer-abi-v1 so
-// custody/OPFS/WebCrypto/isolation/mutant E2E verification can run immediately.
+// Emits the strict-ABI omitted-wipe negative-control mutant Wasm binary ONLY into
+// test/test_mutant_bytes.mjs (strictly excluded from production dist/wasm_bytes.mjs)
+// to prove pre-fallback wipe detection. Fails closed if the pinned MoonBit production
+// Wasm/WAT artifact or worker asset closure is missing or drifts.
 
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  WORKER_CLOSURE_ASSETS,
+  computeWorkerAssetBundleSha256,
+  verifyWorkerClosureCompleteness,
+} from "../server/signer_server.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, "..");
 const REPO_ROOT = path.resolve(PKG_ROOT, "../..");
 const SOURCE_WASM = path.join(REPO_ROOT, "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm");
+const SOURCE_WAT = path.join(REPO_ROOT, "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat");
 const DIST_DIR = path.join(PKG_ROOT, "dist");
 const TEST_DIR = path.join(PKG_ROOT, "test");
 const TARGET_WASM = path.join(DIST_DIR, "crypto_wasm_signer.wasm");
@@ -420,24 +426,218 @@ async function validateWasmBinary(wasmBytes, { requireMemoryExport = true } = {}
   return { imports, exports: exportsList };
 }
 
+const DIV_REM_I64_OPS = ["i64.div_s", "i64.div_u", "i64.rem_s", "i64.rem_u"];
+const DIV_REM_I32_OPS = ["i32.div_s", "i32.div_u", "i32.rem_s", "i32.rem_u"];
+const BUILTIN_FORMAT_FN_RE = /^\$_M0FPB(?:12hex__count32|14radix__count32|20int__to__string__hex|20int__to__string__dec|24int__to__string__generic)$/;
+
+export function analyzeWatCallGraphReachability(watText, requiredExports = REQUIRED_EXPORTS) {
+  if (typeof watText !== "string" || watText.length === 0) {
+    return {
+      verified: false,
+      graphComplete: false,
+      reasons: ["missing_wat_text"],
+      unresolvedEdges: [],
+    };
+  }
+  const lines = watText.split(/\r?\n/);
+  const exportsMap = new Map();
+  for (const m of watText.matchAll(/\(export\s+"([^"]+)"\s+\(func\s+(\$[^\s)]+)\)\)/g)) {
+    exportsMap.set(m[1], m[2]);
+  }
+  const funcs = new Map();
+  let cur = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const m = line.match(/^\(func\s+(\$[^\s(]+)/);
+    if (m) {
+      if (cur) funcs.set(cur.name, cur);
+      cur = { name: m[1], body: [line] };
+      const em = line.match(/\(export\s+"([^"]+)"\)/);
+      if (em) exportsMap.set(em[1], m[1]);
+    } else if (cur) {
+      cur.body.push(line);
+      if (/^\((?:export|global|elem|data|table|memory|type)\s/.test(line)) {
+        funcs.set(cur.name, cur);
+        cur = null;
+      }
+    }
+  }
+  if (cur) funcs.set(cur.name, cur);
+
+  // Extract fixed funcref table entries from (elem ... (ref.func $fn) ...) to soundly over-approximate call_indirect.
+  const elemTargets = [];
+  for (const m of watText.matchAll(/\(ref\.func\s+(\$[^\s)]+)\)/g)) {
+    elemTargets.push(m[1]);
+  }
+
+  // Check fixed memory import (64 64, unshared).
+  const memImportMatch = watText.match(
+    /\(import\s+"([^"]+)"\s+"([^"]+)"\s*\n?\s*\(memory\s+\$[^\s)]+\s+(\d+)\s+(\d+)(\s+shared)?\)\)/
+  );
+  const fixedMemoryOk =
+    memImportMatch !== null &&
+    memImportMatch[1] === "env" &&
+    memImportMatch[2] === "memory" &&
+    Number(memImportMatch[3]) === 64 &&
+    Number(memImportMatch[4]) === 64 &&
+    !memImportMatch[5];
+
+  const unresolvedEdges = [];
+  const reasons = [];
+  if (!fixedMemoryOk) {
+    reasons.push("memory_import_not_fixed_64_64_unshared");
+  }
+  for (const target of elemTargets) {
+    if (!funcs.has(target)) {
+      unresolvedEdges.push({ from: "<elem_table>", to: target, kind: "elem_ref" });
+    }
+  }
+
+  const perExport = {};
+  const cryptoDivRemSites = new Set();
+  const builtinFormatDivRemSites = new Set();
+  const i64DivRemSites = new Set();
+  const nonTlsfMemoryGrowSites = new Set();
+  const tlsfMemoryGrowSites = new Set();
+  let wsClearMemoryFillReachable = false;
+
+  for (const expName of requiredExports) {
+    const rootFn = exportsMap.get(expName);
+    if (!rootFn || !funcs.has(rootFn)) {
+      unresolvedEdges.push({ from: `<export:${expName}>`, to: rootFn ?? null, kind: "export_root" });
+      continue;
+    }
+    const visited = new Set();
+    const stack = [rootFn];
+    let indirectCallsSeen = 0;
+    let memFillCount = 0;
+    let memGrowCount = 0;
+    while (stack.length > 0) {
+      const fnName = stack.pop();
+      if (visited.has(fnName)) continue;
+      const node = funcs.get(fnName);
+      if (!node) {
+        unresolvedEdges.push({ from: `<export:${expName}>`, to: fnName, kind: "direct_call" });
+        continue;
+      }
+      visited.add(fnName);
+      const bodyText = node.body.join("\n");
+
+      if (/\bmemory\.fill\b/.test(bodyText)) {
+        memFillCount += 1;
+        if (expName === "ws_clear") wsClearMemoryFillReachable = true;
+      }
+      if (/\bmemory\.grow\b/.test(bodyText)) {
+        memGrowCount += 1;
+        if (fnName.startsWith("$tlsf/")) {
+          tlsfMemoryGrowSites.add(fnName);
+        } else {
+          nonTlsfMemoryGrowSites.add(fnName);
+        }
+      }
+      for (const op of DIV_REM_I64_OPS) {
+        if (new RegExp(`\\b${op.replace(".", "\\.")}\\b`).test(bodyText)) {
+          i64DivRemSites.add(`${fnName}:${op}`);
+        }
+      }
+      for (const op of DIV_REM_I32_OPS) {
+        if (new RegExp(`\\b${op.replace(".", "\\.")}\\b`).test(bodyText)) {
+          if (BUILTIN_FORMAT_FN_RE.test(fnName)) {
+            builtinFormatDivRemSites.add(`${fnName}:${op}`);
+          } else {
+            cryptoDivRemSites.add(`${fnName}:${op}`);
+          }
+        }
+      }
+      for (const cm of bodyText.matchAll(/\(call\s+(\$[^\s)]+)/g)) {
+        const callee = cm[1];
+        if (!funcs.has(callee)) {
+          unresolvedEdges.push({ from: fnName, to: callee, kind: "direct_call" });
+        } else if (!visited.has(callee)) {
+          stack.push(callee);
+        }
+      }
+      if (/\bcall_indirect\b/.test(bodyText)) {
+        indirectCallsSeen += 1;
+        if (elemTargets.length === 0) {
+          unresolvedEdges.push({ from: fnName, to: "<empty_elem_table>", kind: "call_indirect" });
+        } else {
+          for (const target of elemTargets) {
+            if (!visited.has(target)) stack.push(target);
+          }
+        }
+      }
+    }
+    perExport[expName] = {
+      rootFunction: rootFn,
+      reachableFunctions: visited.size,
+      indirectCallSites: indirectCallsSeen,
+      memoryFillSites: memFillCount,
+      memoryGrowSites: memGrowCount,
+    };
+  }
+
+  if (unresolvedEdges.length > 0) reasons.push("unresolved_call_graph_edges");
+  if (!wsClearMemoryFillReachable) reasons.push("ws_clear_missing_memory_fill");
+  if (i64DivRemSites.size > 0) reasons.push("reachable_i64_div_rem_forbidden");
+  if (cryptoDivRemSites.size > 0) reasons.push("reachable_crypto_i32_div_rem_forbidden");
+  if (nonTlsfMemoryGrowSites.size > 0) reasons.push("reachable_non_tlsf_memory_grow_forbidden");
+
+  return {
+    verified: reasons.length === 0,
+    graphComplete: unresolvedEdges.length === 0,
+    reasons,
+    totalFunctions: funcs.size,
+    elemTableEntriesCount: elemTargets.length,
+    unresolvedEdges,
+    fixedMemoryImport64PagesUnshared: fixedMemoryOk,
+    wsClearMemoryFillReachable,
+    i64DivRemSites: [...i64DivRemSites].sort(),
+    cryptoDivRemSites: [...cryptoDivRemSites].sort(),
+    builtinFormattingDivRemSites: [...builtinFormatDivRemSites].sort(),
+    nonTlsfMemoryGrowSites: [...nonTlsfMemoryGrowSites].sort(),
+    tlsfMemoryGrowSites: [...tlsfMemoryGrowSites].sort(),
+    perExport,
+  };
+}
+
 async function main() {
   const checkOnly = process.argv.includes("--check");
   fs.mkdirSync(DIST_DIR, { recursive: true });
 
-  if (!fs.existsSync(SOURCE_WASM)) {
+  if (!fs.existsSync(SOURCE_WASM) || !fs.existsSync(SOURCE_WAT)) {
     console.error(
-      `ERROR: Missing MoonBit production Wasm binary at ${SOURCE_WASM}. Build wasm_export and run inspect_wasm_artifact.mjs --write first.`
+      `ERROR: Missing MoonBit production Wasm/WAT artifact at ${SOURCE_WASM} / ${SOURCE_WAT}. Build wasm_export and run inspect_wasm_artifact.mjs --write first.`
     );
     process.exit(1);
   }
 
   const wasmBytes = new Uint8Array(fs.readFileSync(SOURCE_WASM));
+  const watText = fs.readFileSync(SOURCE_WAT, "utf8");
+  const watSha256 = crypto.createHash("sha256").update(watText).digest("hex");
   const artifactKind = "moonbit_production_wasm";
   const sourcePath = path.relative(REPO_ROOT, SOURCE_WASM);
 
   const mutantBytes = assembleAbiHarnessWasm({ omitWipe: true });
   const inspection = await validateWasmBinary(wasmBytes, { requireMemoryExport: true });
   await validateWasmBinary(mutantBytes, { requireMemoryExport: false });
+
+  const watReachability = analyzeWatCallGraphReachability(watText, REQUIRED_EXPORTS);
+  if (!watReachability.verified) {
+    console.error(
+      `ERROR: WAT call-graph instruction reachability check FAILED: ${JSON.stringify(watReachability.reasons)} unresolved=${JSON.stringify(watReachability.unresolvedEdges)}`
+    );
+    process.exit(1);
+  }
+
+  const workerClosureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT);
+  if (!workerClosureCheck.complete) {
+    console.error(
+      `ERROR: Worker asset closure check FAILED: ${JSON.stringify(workerClosureCheck)}`
+    );
+    process.exit(1);
+  }
+  const workerClosureSha256 = computeWorkerAssetBundleSha256();
 
   const wasmSha256 = crypto.createHash("sha256").update(wasmBytes).digest("hex");
   const mutantSha256 = crypto.createHash("sha256").update(mutantBytes).digest("hex");
@@ -466,12 +666,19 @@ async function main() {
     if (
       manifest.artifactKind !== "moonbit_production_wasm" ||
       manifest.wasmSha256 !== wasmSha256 ||
-      existingSha !== wasmSha256
+      existingSha !== wasmSha256 ||
+      manifest.watSha256 !== watSha256 ||
+      manifest.watReachability?.verified !== true ||
+      manifest.watReachability?.graphComplete !== true ||
+      manifest.workerClosure?.bundleSha256 !== workerClosureSha256 ||
+      manifest.workerClosure?.assetCount !== WORKER_CLOSURE_ASSETS.length
     ) {
-      console.error("ERROR: Wasm manifest SHA-256 or artifactKind drift detected!");
+      console.error("ERROR: Wasm manifest, WAT reachability, or worker closure SHA-256 drift detected!");
       process.exit(1);
     }
-    console.log(`OK: pinned Wasm matches (${manifest.artifactKind}, sha256=${wasmSha256}, mutant_in_dist=false)`);
+    console.log(
+      `OK: pinned Wasm, WAT call-graph reachability (${watReachability.totalFunctions} funcs, 0 crypto div/rem, 0 unresolved edges), and 13-file worker closure (${workerClosureSha256.slice(0, 16)}) match!`
+    );
     return;
   }
 
@@ -483,6 +690,8 @@ async function main() {
     abiVersion: 1,
     artifactKind,
     sourcePath,
+    watSourcePath: path.relative(REPO_ROOT, SOURCE_WAT),
+    watSha256,
     syncedAt: new Date().toISOString(),
     wasmFile: "dist/crypto_wasm_signer.wasm",
     wasmByteLength: wasmBytes.byteLength,
@@ -492,6 +701,15 @@ async function main() {
     sharedMemory: false,
     imports: inspection.imports,
     exports: inspection.exports,
+    watReachability,
+    workerClosure: {
+      assetCount: WORKER_CLOSURE_ASSETS.length,
+      assets: [...WORKER_CLOSURE_ASSETS],
+      bundleSha256: workerClosureSha256,
+      bundleTag: workerClosureSha256.slice(0, 16),
+      checkedEdgesCount: workerClosureCheck.checkedEdgesCount,
+      complete: workerClosureCheck.complete,
+    },
   };
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
@@ -544,10 +762,14 @@ export function decodeOmittedWipeMutantWasmBytes() {
 }
 `;
   fs.writeFileSync(TEST_MUTANT_MODULE_PATH, mutantModuleSrc, "utf8");
-  console.log(`Synced Wasm (${artifactKind}, ${wasmBytes.byteLength} B, sha256=${wasmSha256})`);
+  console.log(
+    `Synced Wasm (${artifactKind}, ${wasmBytes.byteLength} B, sha256=${wasmSha256}, watReachability=verified, workerClosure=${workerClosureSha256.slice(0, 16)})`
+  );
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

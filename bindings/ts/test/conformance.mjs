@@ -773,4 +773,65 @@ await check("ecdsa_worker_verifier catches kernel throw/malformed JSON and fails
   }
 });
 
+await check("ecdsa_worker_verifier guards warmup() fail-closed and separates warmup status from verifyItem verdicts (V032-H-036)", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const pathMod = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+
+  // 1. Real verifier warmup succeeds cleanly and reports WarmupOk separately.
+  const realVerifier = await import("../ecdsa_worker_verifier.mjs");
+  const realStatus = await realVerifier.warmup();
+  assert.equal(realStatus.ok, true);
+  assert.equal(realStatus.warmed, true);
+  assert.equal(realStatus.status, "WarmupOk");
+  assert.equal(realStatus.error, null);
+  assert.deepEqual(realVerifier.getWarmupStatus(), realStatus);
+
+  // 2. Fault-injected warmup (throw, bad JSON, or bogus Valid on empty input) fails closed without unhandled throw.
+  const cases = [
+    { name: "throw", body: `throw new Error("warmup boom");` },
+    { name: "bad_json", body: `return "{broken";` },
+    { name: "bogus_valid", body: `return JSON.stringify({ outcome: "Valid", reason: "Forged" });` },
+  ];
+  for (const tc of cases) {
+    const scratchDir = await mkdtemp(pathMod.join(tmpdir(), `sf-ts-warmup-${tc.name}-`));
+    try {
+      await mkdir(pathMod.join(scratchDir, "runtime"), { recursive: true });
+      await copyFile(
+        new URL("../ecdsa_worker_verifier.mjs", import.meta.url),
+        pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs"),
+      );
+      await writeFile(
+        pathMod.join(scratchDir, "runtime", "ecdsa_mbt.mjs"),
+        `export function ecdsa_verify_profile(_p, pubHex) {\n` +
+          `  if (pubHex === "") { ${tc.body} }\n` +
+          `  return JSON.stringify({ outcome: "InvalidSignature", reason: "BadSig" });\n` +
+          `}\n`,
+      );
+      const mod = await import(
+        pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href
+      );
+      const st = await mod.warmup();
+      assert.equal(st.ok, false, `warmup(${tc.name}) must report ok=false`);
+      assert.equal(st.warmed, false, `warmup(${tc.name}) must report warmed=false`);
+      assert.equal(st.status, "WarmupFailed");
+      assert.equal(typeof st.error, "string");
+      assert.deepEqual(mod.getWarmupStatus(), st);
+
+      // Verification verdict path stays independent and deterministic.
+      const item = sf.encodeEcdsaBatchItem(
+        sf.SfProfile.SECP256K1_CIP49,
+        new Uint8Array([0xdd]),
+        new Uint8Array(32),
+        new Uint8Array(64),
+      );
+      const vres = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, item);
+      assert.equal(vres.code, 1);
+    } finally {
+      await rm(scratchDir, { recursive: true, force: true });
+    }
+  }
+});
+
 console.log(`\nALL ${passed} @silverfire/crypto TS/ESM CONFORMANCE TESTS PASSED (0 failures).`);

@@ -91,9 +91,9 @@ pub(all) enum MtOpKind {
   /// Explicitly opt-in probabilistic 128-bit OS-CSPRNG randomized GLV Pippenger
   /// XYZZ MSM batch BIP-340 Schnorr verification (wire tag `8U`).
   /// Soundness assumption: fresh 128-bit non-zero OS CSPRNG weights drawn after
-  /// fixing the chunk (false-accept error bound `<= 2^-128` per chunk), with
-  /// automatic exact per-index serial fallback whenever the aggregate equation
-  /// fails or OS entropy is unavailable.
+  /// fixing the chunk (false-accept error bound `<= 1 / (2^128 - 1)`, strictly
+  /// `< 2^-127` per chunk), with automatic exact per-index serial fallback
+  /// whenever the aggregate equation fails or OS entropy is unavailable.
   Bip340SchnorrBatchProbabilistic
 }
 

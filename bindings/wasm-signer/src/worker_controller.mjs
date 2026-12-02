@@ -24,39 +24,148 @@ import { generateRandomId128 } from "./framing.mjs";
 import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 
+export const WORKER_CLOSURE_ASSETS = Object.freeze([
+  "src/argon2id.mjs",
+  "src/envelope.mjs",
+  "src/framing.mjs",
+  "src/opfs_wal.mjs",
+  "src/p256_custody.mjs",
+  "src/p256_enrollment_worker.mjs",
+  "src/signing_core.mjs",
+  "src/signing_worker.mjs",
+  "src/types.mjs",
+  "src/wasm_loader.mjs",
+  "src/webauthn_prf.mjs",
+  "dist/wasm_bytes.mjs",
+  "dist/crypto_wasm_signer.wasm",
+]);
+
 export const WORKER_ASSET_BUNDLE_SHA256 =
-  "9555b74d3dbec5e3a5635f4d022e34280769c4cf70e12d47c00deb003dd3a093";
+  "03c894e6b59aa493d81007976cebc8f3cc8b89c1ca251a694269f9b32342eba7";
 export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256.slice(0, 16);
 
 const PLAIN_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
-const DEFAULT_P256_ENROLL_WORKER_URL = new URL("./p256_enrollment_worker.mjs", import.meta.url);
+const PLAIN_P256_ENROLL_WORKER_URL = new URL("./p256_enrollment_worker.mjs", import.meta.url);
 
-function resolveDefaultHashedWorkerUrl() {
+function resolveDefaultHashedWorkerUrl(relPath, fallbackUrl) {
   try {
     const base = new URL(import.meta.url);
     if (base.protocol === "http:" || base.protocol === "https:") {
-      return new URL(`/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`, base.origin);
+      return new URL(`/v/${WORKER_ASSET_BUNDLE_TAG}/${relPath}`, base.origin);
     }
   } catch {
-    // Fall back to relative URL outside HTTP origins
+    // Non-HTTP context (e.g. Node file:// import)
   }
-  return PLAIN_SIGNING_WORKER_URL;
+  return fallbackUrl;
 }
 
-const DEFAULT_SIGNING_WORKER_URL = resolveDefaultHashedWorkerUrl();
+const DEFAULT_SIGNING_WORKER_URL = resolveDefaultHashedWorkerUrl(
+  "src/signing_worker.mjs",
+  PLAIN_SIGNING_WORKER_URL
+);
+const DEFAULT_P256_ENROLL_WORKER_URL = resolveDefaultHashedWorkerUrl(
+  "src/p256_enrollment_worker.mjs",
+  PLAIN_P256_ENROLL_WORKER_URL
+);
+
+export function validatePinnedWorkerUrl(
+  url,
+  expectedRelPath,
+  {
+    requirePinned = true,
+    expectedBundleTag = WORKER_ASSET_BUNDLE_TAG,
+    baseOrigin = null,
+    explicitCallerUrl = false,
+  } = {}
+) {
+  if (!WORKER_CLOSURE_ASSETS.includes(expectedRelPath)) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker asset '${String(expectedRelPath)}' is outside declared WORKER_CLOSURE_ASSETS`
+    );
+  }
+  let parsed;
+  try {
+    parsed = url instanceof URL ? url : new URL(String(url), import.meta.url);
+  } catch {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Invalid worker URL for ${expectedRelPath}: ${String(url)}`
+    );
+  }
+  if (parsed.protocol === "blob:" || parsed.protocol === "data:") {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker URL protocol '${parsed.protocol}' is forbidden for ${expectedRelPath}`
+    );
+  }
+  if (!requirePinned) {
+    return parsed;
+  }
+  const expectedPath = `/v/${expectedBundleTag}/${expectedRelPath}`;
+  if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+    if (baseOrigin && parsed.origin !== baseOrigin) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        `Cross-origin worker URL refused: expected ${baseOrigin}, got ${parsed.origin}`
+      );
+    }
+    if (parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        `Hardened profile refuses unpinned worker URL '${parsed.pathname}${parsed.search}': expected '${expectedPath}'`
+      );
+    }
+    return parsed;
+  }
+  if (explicitCallerUrl || typeof Worker === "function") {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Hardened profile requires content-addressed HTTP(S) worker URL '${expectedPath}', got '${parsed.href}'`
+    );
+  }
+  return parsed;
+}
 
 export class BrowserHardenedWasmSignerController {
   constructor(options = {}) {
-    this._customWorkerUrl = options.signingWorkerUrl ?? null;
+    this.requirePinnedWorkerUrls = options.requirePinnedWorkerUrls !== false;
     this.useImmutableWorkerUrl = options.useImmutableWorkerUrl !== false;
-    this.signingWorkerUrl =
+    if (this.requirePinnedWorkerUrls && !this.useImmutableWorkerUrl) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        "Hardened signer profile refuses useImmutableWorkerUrl=false (unpinned worker fallback forbidden)"
+      );
+    }
+    const base = new URL(import.meta.url);
+    this._baseOrigin = base.protocol === "http:" || base.protocol === "https:" ? base.origin : null;
+    this._customWorkerUrl = options.signingWorkerUrl ?? null;
+    this._customP256EnrollWorkerUrl = options.p256EnrollWorkerUrl ?? null;
+    this.signingWorkerUrl = validatePinnedWorkerUrl(
       this._customWorkerUrl ??
-      (this.useImmutableWorkerUrl ? DEFAULT_SIGNING_WORKER_URL : PLAIN_SIGNING_WORKER_URL);
-    this.p256EnrollWorkerUrl = options.p256EnrollWorkerUrl ?? DEFAULT_P256_ENROLL_WORKER_URL;
+        (this.useImmutableWorkerUrl ? DEFAULT_SIGNING_WORKER_URL : PLAIN_SIGNING_WORKER_URL),
+      "src/signing_worker.mjs",
+      {
+        requirePinned: this.requirePinnedWorkerUrls,
+        baseOrigin: this._baseOrigin,
+        explicitCallerUrl: this._customWorkerUrl !== null,
+      }
+    );
+    this.p256EnrollWorkerUrl = validatePinnedWorkerUrl(
+      this._customP256EnrollWorkerUrl ??
+        (this.useImmutableWorkerUrl ? DEFAULT_P256_ENROLL_WORKER_URL : PLAIN_P256_ENROLL_WORKER_URL),
+      "src/p256_enrollment_worker.mjs",
+      {
+        requirePinned: this.requirePinnedWorkerUrls,
+        baseOrigin: this._baseOrigin,
+        explicitCallerUrl: this._customP256EnrollWorkerUrl !== null,
+      }
+    );
     this.workerTimeoutMs = options.workerTimeoutMs ?? 15000;
     this.enableStandbyWorker = options.enableStandbyWorker !== false;
     this.expectedWasmSha256 = WASM_SHA256;
     this.expectedArtifactKind = PRODUCTION_ARTIFACT_KIND;
+    this.expectedWorkerBundleSha256 = WORKER_ASSET_BUNDLE_SHA256;
     this.fencedRequestIds = new Set();
     this.terminatedWorkerIds = new Set();
     this._lastPosture = null;
@@ -66,11 +175,29 @@ export class BrowserHardenedWasmSignerController {
   }
 
   _activeSigningWorkerUrl() {
-    if (this._customWorkerUrl) return this._customWorkerUrl;
-    if (this._fallbackToPlainUrl || !this.useImmutableWorkerUrl) {
-      return PLAIN_SIGNING_WORKER_URL;
-    }
-    return DEFAULT_SIGNING_WORKER_URL;
+    const candidate = this._customWorkerUrl
+      ? this._customWorkerUrl
+      : !this.requirePinnedWorkerUrls && (this._fallbackToPlainUrl || !this.useImmutableWorkerUrl)
+        ? PLAIN_SIGNING_WORKER_URL
+        : DEFAULT_SIGNING_WORKER_URL;
+    return validatePinnedWorkerUrl(candidate, "src/signing_worker.mjs", {
+      requirePinned: this.requirePinnedWorkerUrls,
+      baseOrigin: this._baseOrigin,
+      explicitCallerUrl: this._customWorkerUrl !== null,
+    });
+  }
+
+  _activeP256EnrollWorkerUrl() {
+    const candidate = this._customP256EnrollWorkerUrl
+      ? this._customP256EnrollWorkerUrl
+      : !this.requirePinnedWorkerUrls && !this.useImmutableWorkerUrl
+        ? PLAIN_P256_ENROLL_WORKER_URL
+        : DEFAULT_P256_ENROLL_WORKER_URL;
+    return validatePinnedWorkerUrl(candidate, "src/p256_enrollment_worker.mjs", {
+      requirePinned: this.requirePinnedWorkerUrls,
+      baseOrigin: this._baseOrigin,
+      explicitCallerUrl: this._customP256EnrollWorkerUrl !== null,
+    });
   }
 
   getStandbyStatus() {
@@ -151,7 +278,7 @@ export class BrowserHardenedWasmSignerController {
         }
       };
       const onErr = () => {
-        if (!this._customWorkerUrl && !this._fallbackToPlainUrl) {
+        if (!this.requirePinnedWorkerUrls && !this._customWorkerUrl && !this._fallbackToPlainUrl) {
           this._fallbackToPlainUrl = true;
           this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
         }
@@ -327,7 +454,7 @@ export class BrowserHardenedWasmSignerController {
           );
           return data.probe;
         } catch (err) {
-          if (!this._customWorkerUrl && !this._fallbackToPlainUrl) {
+          if (!this.requirePinnedWorkerUrls && !this._customWorkerUrl && !this._fallbackToPlainUrl) {
             this._fallbackToPlainUrl = true;
             this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
             const { data } = await this._runOneShotWorker(
@@ -348,16 +475,17 @@ export class BrowserHardenedWasmSignerController {
     return posture;
   }
 
-  // Persistent P-256 enrollment using THREE separate fresh dedicated workers (WASM-SIGN-003, 004)
+  // Persistent P-256 enrollment using THREE separate fresh dedicated workers (WASM-SIGN-003, 004, V032-H-035)
   async enrollPersistentP256({ vaultId, keyId, epoch = 1 }) {
-    const { data: genRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
+    const enrollUrl = this._activeP256EnrollWorkerUrl();
+    const { data: genRes } = await this._runOneShotWorker(enrollUrl, {
       action: "generate_and_persist_inactive",
       vaultId,
       keyId,
       epoch,
     });
 
-    const { data: reopenRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
+    const { data: reopenRes } = await this._runOneShotWorker(enrollUrl, {
       action: "reopen_and_verify_challenge",
       vaultId,
       keyId,
@@ -370,7 +498,7 @@ export class BrowserHardenedWasmSignerController {
       throw new SigningError(ErrorCode.ERR_KEY_NOT_ACTIVE, "Fresh worker reopen challenge failed");
     }
 
-    const { data: actRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
+    const { data: actRes } = await this._runOneShotWorker(enrollUrl, {
       action: "activate_enrollment",
       vaultId,
       keyId,
@@ -392,7 +520,8 @@ export class BrowserHardenedWasmSignerController {
 
   // Revoke persistent P-256 identity: flush journal revocation BEFORE deleting IDB handle (WASM-SIGN-046)
   async revokePersistentP256({ vaultId, keyId, epoch = 1, simulateCrashAfterJournalFlush = false }) {
-    const { data } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
+    const enrollUrl = this._activeP256EnrollWorkerUrl();
+    const { data } = await this._runOneShotWorker(enrollUrl, {
       action: "revoke_before_delete",
       vaultId,
       keyId,

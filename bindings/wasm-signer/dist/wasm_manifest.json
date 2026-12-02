@@ -4,7 +4,9 @@
   "abiVersion": 1,
   "artifactKind": "moonbit_production_wasm",
   "sourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
-  "syncedAt": "2026-12-02T07:06:18.433Z",
+  "watSourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
+  "watSha256": "3cc3a8d916ac6ba5c5e8964e1d963e471b5260f8e239184fd207e37d0c8dc90f",
+  "syncedAt": "2026-12-02T20:30:15.406Z",
   "wasmFile": "dist/crypto_wasm_signer.wasm",
   "wasmByteLength": 231718,
   "wasmSha256": "f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4",
@@ -33,5 +35,148 @@
     "ws_sign_once",
     "ws_state",
     "ws_verify_candidate"
-  ]
+  ],
+  "watReachability": {
+    "verified": true,
+    "graphComplete": true,
+    "reasons": [],
+    "totalFunctions": 487,
+    "elemTableEntriesCount": 8,
+    "unresolvedEdges": [],
+    "fixedMemoryImport64PagesUnshared": true,
+    "wsClearMemoryFillReachable": true,
+    "i64DivRemSites": [],
+    "cryptoDivRemSites": [],
+    "builtinFormattingDivRemSites": [
+      "$_M0FPB12hex__count32:i32.div_s",
+      "$_M0FPB14radix__count32:i32.div_u",
+      "$_M0FPB20int__to__string__dec:i32.div_s",
+      "$_M0FPB20int__to__string__dec:i32.div_u",
+      "$_M0FPB20int__to__string__dec:i32.rem_s",
+      "$_M0FPB20int__to__string__dec:i32.rem_u",
+      "$_M0FPB20int__to__string__hex:i32.div_s",
+      "$_M0FPB20int__to__string__hex:i32.rem_s",
+      "$_M0FPB24int__to__string__generic:i32.div_u"
+    ],
+    "nonTlsfMemoryGrowSites": [],
+    "tlsfMemoryGrowSites": [
+      "$tlsf/growMemory",
+      "$tlsf/initialize"
+    ],
+    "perExport": {
+      "ws_abi_version": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export16ws__abi__version",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_expected_memory_bytes": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export27ws__expected__memory__bytes",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_secret_base": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export16ws__secret__base",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_secret_len": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export15ws__secret__len",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_state": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__state",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_last_sig_len": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export18ws__last__sig__len",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_last_pubkey_len": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__last__pubkey__len",
+        "reachableFunctions": 1,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 0
+      },
+      "ws_begin": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__begin",
+        "reachableFunctions": 21,
+        "indirectCallSites": 0,
+        "memoryFillSites": 0,
+        "memoryGrowSites": 1
+      },
+      "ws_sign_once": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export14ws__sign__once",
+        "reachableFunctions": 439,
+        "indirectCallSites": 4,
+        "memoryFillSites": 5,
+        "memoryGrowSites": 2
+      },
+      "ws_verify_candidate": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__verify__candidate",
+        "reachableFunctions": 323,
+        "indirectCallSites": 4,
+        "memoryFillSites": 4,
+        "memoryGrowSites": 2
+      },
+      "ws_derive_pubkey": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export18ws__derive__pubkey",
+        "reachableFunctions": 198,
+        "indirectCallSites": 4,
+        "memoryFillSites": 5,
+        "memoryGrowSites": 2
+      },
+      "ws_keygen_secp256k1": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__keygen__secp256k1",
+        "reachableFunctions": 202,
+        "indirectCallSites": 4,
+        "memoryFillSites": 5,
+        "memoryGrowSites": 2
+      },
+      "ws_clear": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear",
+        "reachableFunctions": 8,
+        "indirectCallSites": 0,
+        "memoryFillSites": 1,
+        "memoryGrowSites": 0
+      }
+    }
+  },
+  "workerClosure": {
+    "assetCount": 13,
+    "assets": [
+      "src/argon2id.mjs",
+      "src/envelope.mjs",
+      "src/framing.mjs",
+      "src/opfs_wal.mjs",
+      "src/p256_custody.mjs",
+      "src/p256_enrollment_worker.mjs",
+      "src/signing_core.mjs",
+      "src/signing_worker.mjs",
+      "src/types.mjs",
+      "src/wasm_loader.mjs",
+      "src/webauthn_prf.mjs",
+      "dist/wasm_bytes.mjs",
+      "dist/crypto_wasm_signer.wasm"
+    ],
+    "bundleSha256": "03c894e6b59aa493d81007976cebc8f3cc8b89c1ca251a694269f9b32342eba7",
+    "bundleTag": "03c894e6b59aa493",
+    "checkedEdgesCount": 30,
+    "complete": true
+  }
 }

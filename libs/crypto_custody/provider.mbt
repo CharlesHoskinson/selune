@@ -29,6 +29,7 @@ pub struct KeyProvider {
   priv journal : CustodyJournal
   priv sink : &DurableJournalSink?
   priv audit_events : Array[AuditEvent]
+  priv mut fenced_ambiguous_reason : String?
 }
 
 ///|
@@ -227,6 +228,7 @@ pub fn KeyProvider::new_software(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
 }
 
@@ -271,6 +273,7 @@ pub fn KeyProvider::new_simulated_token(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
 }
 
@@ -354,6 +357,7 @@ pub fn KeyProvider::import_journal_snapshot(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
   let promoted = prov.journal.promote_pending_to_unresolved()
   if promoted > 0 {
@@ -361,7 +365,9 @@ pub fn KeyProvider::import_journal_snapshot(
   } else {
     let need_anchor_sync = match sink_anchor {
       None => true
-      Some(a) => prov.journal.sequence_u64() > a.high_water_seq
+      Some(a) =>
+        prov.journal.sequence_u64() > a.high_water_seq ||
+        (sink.is_persistent_storage() && !prov.journal.wal_records.is_empty())
     }
     if need_anchor_sync {
       let snap_digest = sha256_digest32(snapshot_bytes)
@@ -476,13 +482,24 @@ pub fn KeyProvider::audit_log(self : KeyProvider) -> Array[AuditEvent] {
 }
 
 ///|
-/// Persists the next keyed hash-chained snapshot to the mandatory `DurableJournalSink`
-/// and IMMEDIATELY verifies read-back via `sink.read_anchor()` to defeat no-op/lying sinks (`RB-17`).
+/// Persists the next keyed hash-chained WAL delta or checkpoint snapshot through
+/// `CustodyJournal::flush_to_sink` (qualified O(1) WAL path + automatic compaction +
+/// immediate read-back anchor verification, `RB-17`, `V032-H-029`).
 fn KeyProvider::flush_journal_fail_closed(
   self : KeyProvider,
   key_id : String,
   request_id : String,
 ) -> Unit raise CustodyError {
+  match self.fenced_ambiguous_reason {
+    Some(reason) =>
+      raise CustodyRejected(
+        code=@crypto_types.UnresolvedProviderOutcome,
+        key_id~,
+        request_id~,
+        reason="provider_fenced_after_ambiguous_commit:" + reason,
+      )
+    None => ()
+  }
   match self.sink {
     None =>
       raise CustodyRejected(
@@ -492,30 +509,22 @@ fn KeyProvider::flush_journal_fail_closed(
         reason="missing_durable_journal_sink",
       )
     Some(s) => {
-      let bytes = @utf8.encode(self.journal.build_next_snapshot_text())
-      let seq = self.journal.sequence_u64()
-      let digest = sha256_digest32(bytes)
-      match s.persist_snapshot(bytes, seq) {
+      let flush_res : Result[Unit, CustodyError] = try {
+        self.journal.flush_to_sink(s, key_id~, request_id~)
+        Ok(())
+      } catch {
+        err => Err(err)
+      }
+      match flush_res {
         Ok(_) => ()
-        Err(err) => raise err
+        Err(err) => {
+          if is_ambiguous_journal_sink_error(err) ||
+            self.journal.is_ambiguous_io_fenced() {
+            self.fenced_ambiguous_reason = Some(err.safe_summary())
+          }
+          raise err
+        }
       }
-      let expected_anchor : DurableAnchor = {
-        lineage_id: self.journal.lineage_id(),
-        high_water_seq: seq,
-        last_snapshot_digest: digest,
-      }
-      match s.read_anchor() {
-        Ok(Some(actual)) if actual == expected_anchor => ()
-        Ok(_) =>
-          raise CustodyRejected(
-            code=@crypto_types.UnresolvedProviderOutcome,
-            key_id~,
-            request_id~,
-            reason="sink_readback_anchor_mismatch",
-          )
-        Err(err) => raise err
-      }
-      self.journal.commit_persisted_snapshot(bytes, digest)
     }
   }
 }
@@ -819,7 +828,7 @@ fn KeyProvider::install_slot(
       reason="key_material_revoked_in_durable_journal",
     )
   }
-  let saved_journal = self.journal.clone_state()
+  let saved_journal = self.journal.clone_snapshot()
   self.journal.upsert_key_meta(
     custody_policy.policy.key_id,
     physical_key_hex,
@@ -834,7 +843,10 @@ fn KeyProvider::install_slot(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved_journal)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_snapshot(saved_journal)
+      }
       zeroize_fixed(secret)
       raise err
     }
@@ -1147,7 +1159,7 @@ pub fn KeyProvider::revoke_key(
   let idx = self.resolve_slot_index(handle, "")
   let slot = self.slots[idx]
   let revoked_phys = slot.physical_key_hex
-  let saved_journal = self.journal.clone_state()
+  let saved_journal = self.journal.clone_snapshot()
   for prior in self.slots {
     if prior.custody_policy.policy.key_id == handle.key_id &&
       prior.physical_key_hex != revoked_phys {
@@ -1177,7 +1189,10 @@ pub fn KeyProvider::revoke_key(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved_journal)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_snapshot(saved_journal)
+      }
       raise err
     }
     Ok(_) => ()
@@ -1631,7 +1646,7 @@ pub fn KeyProvider::execute_operation(
 
   // 6. RB-17 FAIL-CLOSED pre-dispatch durable journal write + mandatory sink persist
   //    + read-back anchor check BEFORE executing any secret operation.
-  let saved_pre_pending = self.journal.clone_state()
+  let saved_pre_pending = self.journal.clone_snapshot()
   let pre_dispatch_res : Result[Unit, CustodyError] = try {
     self.journal.record_pending(
       request,
@@ -1648,10 +1663,20 @@ pub fn KeyProvider::execute_operation(
   }
   match pre_dispatch_res {
     Err(err) => {
-      self.journal.restore_state(saved_pre_pending)
-      match scheduler {
-        Some(sched) => sched.release_secret_slot()
-        None => ()
+      let ambiguous = is_ambiguous_journal_sink_error(err) ||
+        self.journal.is_ambiguous_io_fenced()
+      if ambiguous {
+        self.fenced_ambiguous_reason = Some(err.safe_summary())
+        match scheduler {
+          Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
+          None => ()
+        }
+      } else {
+        self.journal.restore_snapshot(saved_pre_pending)
+        match scheduler {
+          Some(sched) => sched.release_secret_slot()
+          None => ()
+        }
       }
       self.record_audit(
         "pre_dispatch_persist_failed",
@@ -1659,7 +1684,11 @@ pub fn KeyProvider::execute_operation(
         handle.key_epoch,
         request.request_id,
         err.error_code(),
-        "durable_sink_refused_pre_dispatch_commit",
+        if ambiguous {
+          "durable_sink_ambiguous_pre_dispatch_fenced"
+        } else {
+          "durable_sink_refused_pre_dispatch_commit"
+        },
       )
       raise err
     }
@@ -1683,13 +1712,18 @@ pub fn KeyProvider::execute_operation(
     err => Err(err)
   }
   match post_outcome_res {
-    Err(_) => {
+    Err(err) => {
       // Fail-closed: secret op already executed so keep nonce reserved and entry Unresolved;
       // emit ZERO cryptographic output.
-      let _ = self.journal.mark_unresolved(
-        request.request_id,
-        "post_outcome_persist_failed",
-      )
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        let _ = self.journal.mark_unresolved(
+          request.request_id,
+          "post_outcome_persist_failed",
+        )
+      } else {
+        self.fenced_ambiguous_reason = Some(err.safe_summary())
+      }
       match scheduler {
         Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
         None => ()
@@ -1804,7 +1838,7 @@ pub fn KeyProvider::reconcile_unresolved(
   authority : ReconciliationAuthority,
   scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> JournalRecord raise CustodyError {
-  let saved = self.journal.clone_state()
+  let saved = self.journal.clone_snapshot()
   let updated = self.journal.reconcile_unresolved(
     request_id, decision, authority,
   )
@@ -1816,7 +1850,10 @@ pub fn KeyProvider::reconcile_unresolved(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_snapshot(saved)
+      }
       raise err
     }
     Ok(_) => ()

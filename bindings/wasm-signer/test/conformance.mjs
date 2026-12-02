@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   ABI_CONSTANTS,
   ApprovalRegistry,
+  BrowserHardenedWasmSignerController,
   CustodyMode,
   EphemeralSessionCustody,
   ErrorCode,
@@ -34,8 +35,11 @@ import {
   StrictCrossOriginChannel,
   WASM_ARTIFACT_KIND,
   WASM_SHA256,
+  WasmAbiErrorCode,
   WalRecordState,
+  WebAuthnPrfRouteScope,
   WrappingMethod,
+  WORKER_CLOSURE_ASSETS,
   assertExactWasmSurface,
   assertIsolatedSigningAdmitted,
   buildCanonicalTranscript,
@@ -53,6 +57,7 @@ import {
   encodePublicHandoffRequest,
   encodePublicHandoffResponse,
   enrollPersistentP256Identity,
+  evaluateProfilePrfQualification,
   evaluateWebAuthnPolicy,
   executeSingleSigningAttempt,
   generateNonExtractableP256KeyPair,
@@ -75,9 +80,11 @@ import {
   validateId128,
   validateOrigin,
   validatePbkdf2Params,
+  validatePinnedWorkerUrl,
   validateTopLevelPolicyHeaders,
   verifyCleanupReceipt,
   verifyWebAuthnPrfAssertion,
+  wasmCodeToSigningError,
 } from "../index.mjs";
 import {
   buildFrameSignerHeaders,
@@ -86,7 +93,9 @@ import {
   getStaticAssetSha256,
   isCanonicalUrlPath,
   startSignerTestCluster,
+  verifyWorkerClosureCompleteness,
 } from "../server/signer_server.mjs";
+import { analyzeWatCallGraphReachability } from "../scripts/sync_wasm.mjs";
 import {
   deriveBip340PubkeyXOnly,
   deriveSecp256k1PubkeyCompressed,
@@ -2049,6 +2058,276 @@ await test("r1_m2_compiled_module_provenance_and_worker_byte_binding: reject sam
     assert.equal(res.attemptConsumed, false);
     assert.equal(res.hasCompiledModule, true);
   }
+});
+
+await test("v032_h035_h036_h038: pinned 13-file worker closure, hardened URL gate, envelope/status routing, WAT reachability & PRF scope separation", async () => {
+  // === V032-H-035: Pinned 13-file closure including p256_enrollment_worker.mjs ===
+  assert.equal(WORKER_CLOSURE_ASSETS.length, 13);
+  assert.ok(WORKER_CLOSURE_ASSETS.includes("src/p256_enrollment_worker.mjs"));
+  const closureRes = verifyWorkerClosureCompleteness();
+  assert.equal(closureRes.complete, true);
+  assert.equal(closureRes.assetCount, 13);
+  assert.equal(closureRes.missingFiles.length, 0);
+  assert.equal(closureRes.missingImports.length, 0);
+
+  // Negative control (V032-H-035): omitting an enrollment dependency fails closure check!
+  const truncatedClosure = WORKER_CLOSURE_ASSETS.filter((a) => a !== "src/p256_custody.mjs");
+  const badClosureRes = verifyWorkerClosureCompleteness(truncatedClosure);
+  assert.equal(badClosureRes.complete, false);
+  assert.ok(
+    badClosureRes.missingImports.some(
+      (e) => e.from === "src/p256_enrollment_worker.mjs" && e.resolved === "src/p256_custody.mjs"
+    ),
+    "omitted p256_enrollment_worker dependency MUST be flagged"
+  );
+
+  // Hardened controller accepts pinned /v/<tag>/... URLs and refuses unpinned / wrong-tag / blob / fallback URLs!
+  const pinnedSignUrl = `https://signer.example/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`;
+  const pinnedEnrollUrl = `https://signer.example/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`;
+  const hardenedCtrl = new BrowserHardenedWasmSignerController({
+    signingWorkerUrl: pinnedSignUrl,
+    p256EnrollWorkerUrl: pinnedEnrollUrl,
+  });
+  assert.equal(hardenedCtrl.signingWorkerUrl.href, pinnedSignUrl);
+  assert.equal(hardenedCtrl.p256EnrollWorkerUrl.href, pinnedEnrollUrl);
+  hardenedCtrl.dispose();
+
+  for (const badOpts of [
+    { useImmutableWorkerUrl: false },
+    { signingWorkerUrl: "https://signer.example/src/signing_worker.mjs" },
+    { p256EnrollWorkerUrl: "https://signer.example/src/p256_enrollment_worker.mjs" },
+    { signingWorkerUrl: "https://signer.example/v/0000000000000000/src/signing_worker.mjs" },
+    { p256EnrollWorkerUrl: "https://signer.example/v/0000000000000000/src/p256_enrollment_worker.mjs" },
+    { signingWorkerUrl: "blob:https://signer.example/1234" },
+  ]) {
+    await expectErrorCode(
+      async () => new BrowserHardenedWasmSignerController(badOpts),
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+    );
+  }
+  await expectErrorCode(
+    async () => validatePinnedWorkerUrl("https://signer.example/src/other.mjs", "src/other.mjs"),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // Server serves /v/<tag>/src/p256_enrollment_worker.mjs with immutable headers and rejects bad hash (404).
+  const srvCluster = await startSignerTestCluster();
+  try {
+    const rawGet = (host, port, rawPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host, port, path: rawPath, method: "GET" }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode, headers: res.headers });
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    const rPinnedEnroll = await rawGet(
+      "localhost",
+      srvCluster.signerPort,
+      `/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`
+    );
+    assert.equal(rPinnedEnroll.status, 200);
+    assert.equal(rPinnedEnroll.headers["cache-control"], "public, max-age=31536000, immutable");
+    assert.equal(rPinnedEnroll.headers["cross-origin-embedder-policy"], "require-corp");
+    assert.equal(rPinnedEnroll.headers["cross-origin-resource-policy"], "same-origin");
+
+    const rBadEnroll = await rawGet(
+      "localhost",
+      srvCluster.signerPort,
+      "/v/0000000000000000/src/p256_enrollment_worker.mjs"
+    );
+    assert.equal(rBadEnroll.status, 404);
+  } finally {
+    await srvCluster.close();
+  }
+
+  // W-04: production signing_worker.mjs MUST NOT use Math.random().
+  const signingWorkerSrc = fs.readFileSync(path.join(PKG_ROOT, "src/signing_worker.mjs"), "utf8");
+  assert.equal(signingWorkerSrc.includes("Math.random"), false, "signing_worker.mjs must use CSPRNG, not Math.random");
+
+  // === V032-H-036: Distinct ERR_INVALID_STATE routing & hardened secp256k1 envelope wipe gate ===
+  const eSingle = wasmCodeToSigningError(WasmAbiErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION, "ws_begin");
+  const eInvalid = wasmCodeToSigningError(WasmAbiErrorCode.ERR_INVALID_STATE, "ws_sign_once");
+  assert.equal(eSingle.code, ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION);
+  assert.equal(eInvalid.code, ErrorCode.ERR_INVALID_STATE);
+
+  const secret32 = new Uint8Array(32);
+  secret32[31] = 0x29;
+  const pubHex = bytesToHex(deriveSecp256k1PubkeyCompressed(secret32));
+  const pubDigestHex = bytesToHex(await sha256(hexToBytes(pubHex)));
+  const prfRaw = new Uint8Array(32).fill(0x55);
+  const salt16 = new Uint8Array(16).fill(0x33);
+  const { wrappingKey } = await deriveNonExtractableAesKeyFromPrf({
+    prfOutput: prfRaw,
+    salt: salt16,
+    vaultId: "v-h036",
+    keyId: "k-h036",
+    epoch: 1,
+  });
+  const env = await sealSecp256k1Envelope({
+    secretScalar32: secret32,
+    wrappingKey,
+    wrappingMethod: WrappingMethod.WebAuthnPrfV1,
+    vaultId: "v-h036",
+    keyId: "k-h036",
+    epoch: 1,
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    publicKeyHex: pubHex,
+    retainedSalts: new Set(),
+    retainedIvs: new Set(),
+  });
+  const wal = new OpfsDualSlotWal({
+    vaultId: "v-h036",
+    slotBackend: new InMemorySlotBackend(),
+    keyStore: new InMemoryJournalKeyStore(),
+    locksManager: new InMemoryExclusiveLockManager(),
+  });
+  await wal.initializeVault({
+    keyId: "k-h036",
+    epoch: 1,
+    keyBindingDigest: pubDigestHex,
+    initialState: WalRecordState.Active,
+  });
+
+  // Positive control: persistent secp256k1 signing produces verified memoryBoundaryInventory.
+  const input32 = new Uint8Array(32).fill(0x44);
+  const inputDigestHex = bytesToHex(await sha256(input32));
+  const reqOk = generateRandomId128();
+  const signOk = await executeSingleSigningAttempt({
+    workerId: "w-h036-ok",
+    requestId: reqOk,
+    inputDigestHex,
+    custodyMode: CustodyMode.PersistentOpfs,
+    profile: SigningProfile.Secp256k1Cip49Digest,
+    canonicalInputBytes: input32,
+    prehashAuthorized: true,
+    keyId: "k-h036",
+    keyEpoch: 1,
+    vaultId: "v-h036",
+    publicKeyHex: pubHex,
+    keyBindingDigest: pubDigestHex,
+    secp256k1Envelope: env,
+    wrappingKey,
+    wal,
+  });
+  assert.equal(signOk.ok, true);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.outputGatePassed, true);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.authenticatedUnwrapCompletedBeforeUse, true);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode, "webcrypto_aes_gcm_immediate_wasm_ingress");
+  assert.equal(verifyCleanupReceipt(signOk.cleanupReceipt, { requestId: reqOk, wasmSha256: WASM_SHA256 }), true);
+
+  // Negative control: corrupted memoryBoundaryInventory fails verifyCleanupReceipt.
+  await expectErrorCode(
+    async () =>
+      verifyCleanupReceipt({
+        ...signOk.cleanupReceipt,
+        memoryBoundaryInventory: { ...signOk.cleanupReceipt.memoryBoundaryInventory, outputGatePassed: false },
+      }),
+    ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED
+  );
+
+  // Negative control: failed bridge zeroization before ws_begin withholds output and leaves WAL Reserved/fenced.
+  const reqBadWipe = generateRandomId128();
+  await expectErrorCode(
+    () =>
+      executeSingleSigningAttempt({
+        workerId: "w-h036-wipe-fail",
+        requestId: reqBadWipe,
+        inputDigestHex,
+        custodyMode: CustodyMode.PersistentOpfs,
+        profile: SigningProfile.Secp256k1Cip49Digest,
+        canonicalInputBytes: input32,
+        prehashAuthorized: true,
+        keyId: "k-h036",
+        keyEpoch: 1,
+        vaultId: "v-h036",
+        publicKeyHex: pubHex,
+        keyBindingDigest: pubDigestHex,
+        secp256k1Envelope: env,
+        wrappingKey,
+        wal,
+        testFaultInjection: "fail_envelope_bridge_wipe",
+      }),
+    ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED
+  );
+  const recAfterFail = await wal.recover();
+  assert.equal(recAfterFail.unresolvedReserved, true);
+  assert.equal(recAfterFail.unresolvedRequestId, reqBadWipe);
+
+  // Permanent non-upgradable boundaries (WasmSign030/047/048/049) stay strictly preserved.
+  assert.equal(NON_UPGRADABLE_BOUNDARIES.process_placement, "NonUpgradableEvidence");
+  assert.equal(NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory, "NonUpgradableEvidence");
+  assert.equal(NON_UPGRADABLE_BOUNDARIES.whole_store_freshness, "NonUpgradableEvidence");
+  assert.equal(NON_UPGRADABLE_BOUNDARIES.authenticator_semantics, "NonUpgradableEvidence");
+
+  // === V032-H-038: Automated WAT call-graph instruction reachability & PRF route scope separation ===
+  const watPath = path.resolve(PKG_ROOT, "../../libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat");
+  const watText = fs.readFileSync(watPath, "utf8");
+  const reachOk = analyzeWatCallGraphReachability(watText);
+  assert.equal(reachOk.verified, true, `WAT reachability failed: ${JSON.stringify(reachOk.reasons)}`);
+  assert.equal(reachOk.graphComplete, true);
+  assert.equal(reachOk.unresolvedEdges.length, 0);
+  assert.equal(reachOk.i64DivRemSites.length, 0);
+  assert.equal(reachOk.cryptoDivRemSites.length, 0);
+  assert.equal(reachOk.nonTlsfMemoryGrowSites.length, 0);
+  assert.equal(reachOk.wsClearMemoryFillReachable, true);
+  assert.equal(reachOk.fixedMemoryImport64PagesUnshared, true);
+
+  // Negative controls (V032-H-038): missing graph edge & disallowed crypto div instruction fail closed.
+  const watMissingEdge = watText.replace(
+    '(export "ws_clear" (func $_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear))',
+    '(export "ws_clear" (func $missing_fn_edge))'
+  );
+  const reachMissing = analyzeWatCallGraphReachability(watMissingEdge);
+  assert.equal(reachMissing.verified, false);
+  assert.equal(reachMissing.graphComplete, false);
+  assert.ok(reachMissing.reasons.includes("unresolved_call_graph_edges"));
+
+  const watWithCryptoDiv = watText.replace(
+    "(func $_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear",
+    "(func $_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear\n (i32.div_u)"
+  );
+  const reachDiv = analyzeWatCallGraphReachability(watWithCryptoDiv);
+  assert.equal(reachDiv.verified, false);
+  assert.ok(reachDiv.reasons.includes("reachable_crypto_i32_div_rem_forbidden"));
+
+  // PRF scope separation: physical admitted; simulated & unsupported blocked for physical-PRF claims!
+  const prfPhysical = evaluateProfilePrfQualification({
+    prfRouteScope: WebAuthnPrfRouteScope.Physical,
+    requirePhysicalPrf: true,
+    liveEnrollmentVerified: true,
+    liveReopenVerified: true,
+    livePostureStrict: true,
+    watReachabilityVerified: true,
+  });
+  assert.equal(prfPhysical.qualified, true);
+  assert.equal(prfPhysical.physicalPrfExercised, true);
+  assert.equal(prfPhysical.evidenceLevel, "L0");
+
+  const prfSimBlocked = evaluateProfilePrfQualification({
+    prfRouteScope: WebAuthnPrfRouteScope.SimulatedTestBoundary,
+    requirePhysicalPrf: true,
+    liveEnrollmentVerified: true,
+    liveReopenVerified: true,
+    livePostureStrict: true,
+    watReachabilityVerified: true,
+  });
+  assert.equal(prfSimBlocked.qualified, false);
+  assert.equal(prfSimBlocked.simulatedOnly, true);
+  assert.ok(prfSimBlocked.reasons.includes("physical_prf_not_exercised"));
+
+  const prfUnsupBlocked = evaluateProfilePrfQualification({
+    prfRouteScope: WebAuthnPrfRouteScope.Unsupported,
+    requirePhysicalPrf: false,
+    liveEnrollmentVerified: true,
+    liveReopenVerified: true,
+    livePostureStrict: true,
+    watReachabilityVerified: true,
+  });
+  assert.equal(prfUnsupBlocked.qualified, false);
+  assert.equal(prfUnsupBlocked.unsupported, true);
+  assert.ok(prfUnsupBlocked.reasons.includes("prf_route_unsupported"));
 });
 
 console.log(`==> ALL ${passed} Node conformance checks PASSED (0 failures)!`);

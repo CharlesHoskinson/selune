@@ -67,6 +67,9 @@ fn main {
     }
   }
 
+  if sock_fd != 3 || expected_ppid <= 0 {
+    return
+  }
   let pid = @mt.worker_bootstrap(expected_ppid)
 
   // Compute live SHA-256 of this running executable (/proc/self/exe) and assert

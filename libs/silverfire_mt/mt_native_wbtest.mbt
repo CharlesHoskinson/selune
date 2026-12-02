@@ -42,7 +42,7 @@ extern "c" fn wb_libc_access(path : Bytes, mode : Int) -> Int = "access"
 
 ///|
 #borrow(cmd)
-extern "c" fn wb_libc_system(cmd : Bytes) -> Int = "sfmt_wb_system"
+extern "c" fn wb_libc_system(cmd : Bytes) -> Int = "system"
 
 ///|
 let wb_resolved_worker_bin_cache : Ref[String] = { val: "" }
@@ -1048,7 +1048,10 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
     ).unwrap()
 
     let r1 = pool.run_batch(Bip340SchnorrVerify, bip_valid).unwrap()
-    assert_eq(r1.chunk_size, 128)
+    assert_eq(
+      r1.chunk_size,
+      adaptive_auto_chunk_size(Bip340SchnorrVerify, bip_valid.length(), w),
+    )
     assert_eq(r1.first_error_slot, -1)
     assert_eq(r1.canonical_digest, ref_valid.canonical_digest)
     assert_eq(r1.verdicts, ref_valid.verdicts)
@@ -1064,7 +1067,10 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
     assert_eq(r3.verdicts, ref_mixed.verdicts)
 
     let r4 = pool.run_batch(EcdsaSecp256k1Cip49, ecdsa_k1_mix).unwrap()
-    assert_eq(r4.chunk_size, 64)
+    assert_eq(
+      r4.chunk_size,
+      adaptive_auto_chunk_size(EcdsaSecp256k1Cip49, ecdsa_k1_mix.length(), w),
+    )
     assert_eq(r4.first_error_slot, 19)
     assert_eq(r4.canonical_digest, ref_k1.canonical_digest)
     assert_eq(r4.verdicts, ref_k1.verdicts)
@@ -1079,7 +1085,14 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
 
     // Opt-in probabilistic 128-bit batch BIP-340 across W=1..16 (all-valid + fallback + W-invariance).
     let rp1 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_valid).unwrap()
-    assert_eq(rp1.chunk_size, 128)
+    assert_eq(
+      rp1.chunk_size,
+      adaptive_auto_chunk_size(
+        Bip340SchnorrBatchProbabilistic,
+        bip_valid.length(),
+        w,
+      ),
+    )
     assert_eq(rp1.first_error_slot, -1)
     assert_eq(rp1.canonical_digest, ref_prob_valid.canonical_digest)
     assert_eq(rp1.verdicts, ref_valid.verdicts)
@@ -1123,5 +1136,95 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
   assert_false(pool_kill.is_open())
   assert_true(pool_kill.last_reap_rc() >= 0)
   pool_kill.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chunking & exact vs probabilistic scheduling parity" {
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin = resolve_worker_bin()
+
+  // V032-H-033: Public table identity record distinguishes 8-KAT attestation from raw 192 KiB image.
+  let rec = compute_public_table_identity_record().unwrap()
+  assert_eq(rec.attestation_scope, "8-kat-self-check-non-raw-table-image")
+  assert_false(rec.covers_raw_table_image)
+  assert_eq(rec.kat_count, 8)
+  assert_eq(rec.v3_wire_digest, verify_public_tables_and_digest().unwrap())
+  assert_eq(
+    @crypto_codec.bytes_to_hex(rec.v3_wire_digest),
+    "aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974",
+  )
+  assert_eq(rec.v4_extended_kat_digest.length(), 32)
+  assert_true(rec.v4_extended_kat_digest != rec.v3_wire_digest)
+
+  // V032-H-032 negative control: invalid / non-owned FD rejected fail-closed at startup.
+  let bad_fds : FixedArray[Int] = [-1]
+  let bad_pids : FixedArray[Int] = [-1]
+  let build_dig = sfmt_file_sha256(bin).unwrap()
+  match
+    run_ready_handshake_on_fds(
+      bad_fds,
+      bad_pids,
+      1,
+      0,
+      16,
+      5000,
+      build_dig,
+      rec.v3_wire_digest,
+    ) {
+    Err(SpawnFailed(_)) => ()
+    Ok(_) => fail("expected SpawnFailed on invalid liveness FD, got Ok")
+    Err(e) => fail("expected SpawnFailed on invalid liveness FD, got \{e}")
+  }
+
+  // V032-H-034: adaptive chunking formula bounds + exact (7U) vs probabilistic (8U) scheduling parity.
+  assert_eq(adaptive_auto_chunk_size(Bip340SchnorrVerify, 4096, 24), 43)
+  assert_eq(adaptive_auto_chunk_size(EcdsaSecp256k1Cip49, 1000, 24), 16)
+  assert_eq(adaptive_auto_chunk_size(Bip340SchnorrVerify, 8192, 1), 128)
+  assert_eq(adaptive_auto_chunk_size(ConwayUtxoPrecheck, 4000, 16), 16)
+
+  let base = wb_bip340_valid_items()
+  // Grouped fixture (repeated key/vector) + distinct-vector cycling fixture.
+  let grouped : Array[Bytes] = Array(capacity=192)
+  let distinct : Array[Bytes] = Array(capacity=192)
+  for i = 0; i < 192; i = i + 1 {
+    grouped.push(base[0])
+    distinct.push(base[i % base.length()])
+  }
+  let ref_grp_exact = run_batch_serial(Bip340SchnorrVerify, grouped).unwrap()
+  let ref_grp_prob = run_batch_serial(Bip340SchnorrBatchProbabilistic, grouped).unwrap()
+  let ref_dst_exact = run_batch_serial(Bip340SchnorrVerify, distinct).unwrap()
+  let ref_dst_prob = run_batch_serial(Bip340SchnorrBatchProbabilistic, distinct).unwrap()
+  assert_true(ref_grp_exact.canonical_digest != ref_grp_prob.canonical_digest)
+  assert_true(ref_dst_exact.canonical_digest != ref_dst_prob.canonical_digest)
+
+  for w in [1, 2, 4] {
+    let pool = MtPool::open(
+      MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
+    ).unwrap()
+    let ge = pool.run_batch(Bip340SchnorrVerify, grouped).unwrap()
+    let gp = pool.run_batch(Bip340SchnorrBatchProbabilistic, grouped).unwrap()
+    let de = pool.run_batch(Bip340SchnorrVerify, distinct).unwrap()
+    let dp = pool.run_batch(Bip340SchnorrBatchProbabilistic, distinct).unwrap()
+    assert_eq(ge.canonical_digest, ref_grp_exact.canonical_digest)
+    assert_eq(gp.canonical_digest, ref_grp_prob.canonical_digest)
+    assert_eq(de.canonical_digest, ref_dst_exact.canonical_digest)
+    assert_eq(dp.canonical_digest, ref_dst_prob.canonical_digest)
+    assert_eq(ge.verdicts, gp.verdicts)
+    assert_eq(de.verdicts, dp.verdicts)
+    pool.close()
+  }
+
+  // Epoch saturation fails closed without wrapping.
+  let sat_pool = MtPool::open(
+    MtBatchConfig::default(workers=1, chunk_size=16, deadline_ms=5000, worker_bin=bin),
+  ).unwrap()
+  sat_pool.epoch = 0xFFFF_FFFF_FFFF_FFFFUL
+  match sat_pool.run_batch(Sha256, [b"abc"]) {
+    Err(ProtocolError(_)) => ()
+    Ok(_) => fail("expected ProtocolError on saturated epoch, got Ok")
+    Err(e) => fail("expected ProtocolError on saturated epoch, got \{e}")
+  }
+  assert_false(sat_pool.is_open())
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }

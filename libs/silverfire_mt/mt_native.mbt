@@ -114,6 +114,9 @@ extern "c" fn ffi_sfmt_nb_read(
 extern "c" fn ffi_sfmt_close_fd(fd : Int) -> Int = "sfmt_close_fd"
 
 ///|
+extern "c" fn ffi_sfmt_validate_owned_liveness_fd(fd : Int) -> Int = "sfmt_validate_owned_liveness_fd"
+
+///|
 #borrow(pids)
 extern "c" fn ffi_sfmt_kill_and_reap_group(
   pids : FixedArray[Int],
@@ -1040,12 +1043,24 @@ fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
     }
   }
   if pool.pids.length() > 0 {
-    pool.last_reap_rc = ffi_sfmt_kill_and_reap_group(
+    let mut expected_live = 0
+    for i = 0; i < pool.pids.length(); i = i + 1 {
+      if pool.pids[i] > 0 {
+        expected_live = expected_live + 1
+      }
+    }
+    let reap_rc = ffi_sfmt_kill_and_reap_group(
       pool.pids,
       pool.pids.length(),
       pool.pgid,
       grace_ms,
     )
+    if reap_rc < 0 || reap_rc != expected_live {
+      pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
+      pool.cancelled = true
+    } else {
+      pool.last_reap_rc = reap_rc
+    }
     for i = 0; i < pool.pids.length(); i = i + 1 {
       pool.pids[i] = -1
     }
@@ -1090,6 +1105,17 @@ fn run_ready_handshake_on_fds(
   expected_build_digest : Bytes,
   expected_table_digest : Bytes,
 ) -> Result[MtPool, MtBatchError] {
+  for w = 0; w < workers; w = w + 1 {
+    let vrc = ffi_sfmt_validate_owned_liveness_fd(fds[w])
+    if vrc != 0 {
+      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
+      return Err(
+        SpawnFailed(
+          "owned liveness endpoint check failed for worker \{w} (rc=\{vrc})",
+        ),
+      )
+    }
+  }
   let start_ms = ffi_sfmt_monotonic_ms()
   if start_ms <= 0L {
     let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
@@ -1395,6 +1421,16 @@ fn open_pool_internal(
         SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
       )
     }
+    let vrc = ffi_sfmt_validate_owned_liveness_fd(out_fd[0])
+    if vrc != 0 {
+      let _ = ffi_sfmt_close_fd(exec_fd)
+      fds[w] = out_fd[0]
+      pids[w] = out_pid[0]
+      let _ = close_and_reap_raw(fds, pids, w + 1, if pgid > 0 { pgid } else { out_pid[0] }, 20)
+      return Err(
+        SpawnFailed("liveness endpoint ownership rejected for worker \{w} (rc=\{vrc})"),
+      )
+    }
     fds[w] = out_fd[0]
     pids[w] = out_pid[0]
     if w == 0 {
@@ -1555,6 +1591,27 @@ fn next_bounded_chunk_len(
 }
 
 ///|
+/// Adaptive auto-chunk sizing when `cfg.chunk_size == 0` (`V032-H-034`):
+/// targets ~4 waves across active workers (`ceil(n / (wcount * 4))`) clamped to
+/// `[16, op.default_chunk_size()]`, avoiding idle workers on medium batches
+/// while preserving `op.default_chunk_size()` for `W == 1` or large batches.
+fn adaptive_auto_chunk_size(op : MtOpKind, n : Int, wcount : Int) -> Int {
+  let max_c = op.default_chunk_size()
+  if wcount <= 1 || n <= 0 {
+    return max_c
+  }
+  let denom = wcount * 4
+  let target = (n + denom - 1) / denom
+  if target < 16 {
+    if max_c < 16 { max_c } else { 16 }
+  } else if target > max_c {
+    max_c
+  } else {
+    target
+  }
+}
+
+///|
 /// Run a deterministic verification batch across the persistent isolated worker pool.
 pub fn MtPool::run_batch(
   self : MtPool,
@@ -1593,11 +1650,15 @@ pub fn MtPool::run_batch(
     None => self.deadline_ms
   }
 
+  if self.epoch == 0xFFFF_FFFF_FFFF_FFFFUL {
+    teardown_and_reap(self, 20)
+    return Err(ProtocolError("batch epoch counter saturated"))
+  }
   self.epoch = self.epoch + 1UL
   let batch_epoch = self.epoch
   let n = items.length()
   let eff_chunk = if self.auto_chunk {
-    op.default_chunk_size()
+    adaptive_auto_chunk_size(op, n, self.workers)
   } else {
     self.chunk_size
   }
@@ -2006,6 +2067,58 @@ pub fn MtPool::run_batch(
               in_flight[w] = false
               inflight_start[w] = 0
               inflight_count[w] = 0
+              // Immediate chunk re-dispatch (`V032-H-034`): keep worker `w`
+              // busy without waiting for the outer poll-loop sweep across `w+1..W-1`.
+              if !self.cancelled && next_slot < n {
+                let cnt = match
+                  next_bounded_chunk_len(items, next_slot, eff_chunk) {
+                  Ok(c) => c
+                  Err(e) => {
+                    teardown_and_reap(self, 20)
+                    return Err(e)
+                  }
+                }
+                let (tx_dst, tx_len) = match
+                  encode_chunk_req_into_fixed(
+                    tx_bufs[w],
+                    batch_epoch,
+                    op_tag,
+                    items,
+                    next_slot,
+                    cnt,
+                  ) {
+                  Ok(v) => v
+                  Err(e) => {
+                    teardown_and_reap(self, 20)
+                    return Err(e)
+                  }
+                }
+                in_flight[w] = true
+                inflight_start[w] = next_slot
+                inflight_count[w] = cnt
+                tx_bufs[w] = tx_dst
+                tx_lens[w] = tx_len
+                tx_offs[w] = 0
+                next_slot = next_slot + cnt
+                while tx_offs[w] < tx_lens[w] {
+                  let nw = ffi_sfmt_nb_write_fixed(
+                    self.fds[w],
+                    tx_bufs[w],
+                    tx_offs[w],
+                    tx_lens[w] - tx_offs[w],
+                  )
+                  if nw > 0 {
+                    tx_offs[w] = tx_offs[w] + nw
+                  } else if nw == 0 {
+                    break
+                  } else {
+                    let ss = inflight_start[w]
+                    let sc = inflight_count[w]
+                    teardown_and_reap(self, 20)
+                    return Err(WorkerLost(w, ss, sc))
+                  }
+                }
+              }
               keep_reading = false
             }
           }

@@ -94,6 +94,24 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
   if (receipt.erasureBoundary !== NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory) {
     throw new SigningError(ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED, "CleanupReceipt missing NonUpgradableEvidence erasureBoundary");
   }
+  const inv = receipt.memoryBoundaryInventory;
+  if (
+    !inv ||
+    typeof inv !== "object" ||
+    inv.outputGatePassed !== true ||
+    inv.preFallbackSecretOr !== 0 ||
+    inv.fullMemoryOr !== 0 ||
+    inv.authenticatedUnwrapCompletedBeforeUse !== true ||
+    inv.wasmLinearMemoryRange?.base !== 0 ||
+    inv.wasmLinearMemoryRange?.length !== ABI_CONSTANTS.WASM_MEMORY_BYTES ||
+    inv.wasmSecretArenaRange?.base !== ABI_CONSTANTS.SECRET_ARENA_PTR ||
+    inv.wasmSecretArenaRange?.length !== ABI_CONSTANTS.SECRET_ARENA_LEN
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+      "CleanupReceipt missing or invalid memoryBoundaryInventory"
+    );
+  }
   if (expected.requestId && receipt.requestId !== expected.requestId) {
     throw new SigningError(ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED, "CleanupReceipt requestId mismatch");
   }
@@ -243,6 +261,8 @@ export async function executeSingleSigningAttempt({
       let entropyLen = 0;
       let attemptFlags = 0;
       let pubKeyBytes;
+      let envelopeUnwrapMode = "webcrypto_non_extractable_p256";
+      let authenticatedUnwrapCompletedBeforeUse = true;
 
       if (algorithm === KeyAlgorithm.P256Ecdsa) {
         let privateKey;
@@ -293,28 +313,72 @@ export async function executeSingleSigningAttempt({
           // Independent fresh 256-byte signing entropy draw
           writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing", injectedEntropy256);
 
-          const secretBridge = await openSecp256k1Envelope({
-            envelope: secp256k1Envelope,
-            wrappingKey,
-            expected: {
-              vaultId,
-              keyId,
-              epoch: keyEpoch,
-              algorithm,
-              publicKeyHex: effectivePublicKeyHex ?? undefined,
-            },
-            cryptoObj,
-          });
-          bridgeBuffers.push({ buf: secretBridge, label: "unwrapped_secp256k1_scalar_bridge" });
-          const viewSecret = wasm.assertActive();
-          viewSecret.set(secretBridge, ABI_CONSTANTS.SECRET_KEY_PTR);
-          // Immediately clear and OR-verify unwrapped plaintext bridge buffer BEFORE calling ws_begin
-          const secEntry = bridgeBuffers.pop();
-          bridgeReceipts.push(zeroAndVerifyBuffer(secEntry.buf, secEntry.label));
+          // Authenticated unwrap MUST complete and authenticate BEFORE any secret ingress or signing use;
+          // transient decrypted bytes are immediately confined to linear-memory SECRET_KEY_PTR and
+          // zeroed + OR-verified in finally before ws_begin is ever invoked (`V032-H-036`).
+          envelopeUnwrapMode = "webcrypto_aes_gcm_immediate_wasm_ingress";
+          authenticatedUnwrapCompletedBeforeUse = false;
+          let secretBridge = null;
+          let secretWipeReceipt = null;
+          try {
+            secretBridge = await openSecp256k1Envelope({
+              envelope: secp256k1Envelope,
+              wrappingKey,
+              expected: {
+                vaultId,
+                keyId,
+                epoch: keyEpoch,
+                algorithm,
+                publicKeyHex: effectivePublicKeyHex ?? undefined,
+              },
+              cryptoObj,
+            });
+            authenticatedUnwrapCompletedBeforeUse = true;
+            const viewSecret = wasm.assertActive();
+            viewSecret.set(secretBridge, ABI_CONSTANTS.SECRET_KEY_PTR);
+          } finally {
+            if (secretBridge instanceof Uint8Array) {
+              if (testFaultInjection === "fail_envelope_bridge_wipe") {
+                // Negative control: leave a non-zero sentinel in the transient bridge
+                // so bridge wipe verification fails closed before ws_begin!
+                secretBridge.fill(0);
+                secretBridge[0] = 0x5a;
+                const residualOr = orReduceRange(secretBridge, 0, secretBridge.byteLength);
+                secretBridge.fill(0);
+                secretWipeReceipt = Object.freeze({
+                  label: "unwrapped_secp256k1_scalar_bridge",
+                  byteLength: secretBridge.byteLength,
+                  orReduction: residualOr,
+                  cleared: false,
+                });
+              } else {
+                secretWipeReceipt = zeroAndVerifyBuffer(
+                  secretBridge,
+                  "unwrapped_secp256k1_scalar_bridge"
+                );
+              }
+              bridgeReceipts.push(secretWipeReceipt);
+              secretBridge = null;
+            }
+          }
+          if (
+            !authenticatedUnwrapCompletedBeforeUse ||
+            !secretWipeReceipt ||
+            secretWipeReceipt.orReduction !== 0 ||
+            secretWipeReceipt.cleared !== true
+          ) {
+            throw new SigningError(
+              ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+              "Envelope unwrap bridge zeroization check failed before signing use",
+              { requestId, details: { secretWipeReceipt } }
+            );
+          }
           effectivePublicKeyHex = secp256k1Envelope.publicKeyHex;
           pubKeyBytes = hexToBytes(effectivePublicKeyHex, "publicKeyHex");
         } else {
-          // Ephemeral secp256k1:
+          // Ephemeral secp256k1: key material generated strictly inside linear-memory Wasm.
+          envelopeUnwrapMode = "wasm_ephemeral_keygen";
+          authenticatedUnwrapCompletedBeforeUse = true;
           // Draw #1: independent 256-byte entropy strictly for ws_keygen_secp256k1.
           // Inside Wasm, ws_keygen_secp256k1 consumes AND wipes ENTROPY_PTR[0..256) to zero!
           writeFreshEntropyIntoWasm("keygen_entropy_256_bridge", "keygen", injectedKeygenEntropy256);
@@ -433,6 +497,26 @@ export async function executeSingleSigningAttempt({
       }
 
       // Step 6: Mint bound CleanupReceipt ONLY after pre-fallback and full-memory OR checks are 0
+      const memoryBoundaryInventory = Object.freeze({
+        wasmLinearMemoryRange: Object.freeze({ base: 0, length: ABI_CONSTANTS.WASM_MEMORY_BYTES }),
+        wasmSecretArenaRange: Object.freeze({ base: wasm.secretBase, length: wasm.secretLen }),
+        wasmSecretKeyRange: Object.freeze({
+          base: ABI_CONSTANTS.SECRET_KEY_PTR,
+          length: ABI_CONSTANTS.SECRET_KEY_LEN,
+        }),
+        wasmEntropyRange: Object.freeze({
+          base: ABI_CONSTANTS.ENTROPY_PTR,
+          length: ABI_CONSTANTS.ENTROPY_LEN,
+        }),
+        envelopeUnwrapMode,
+        authenticatedUnwrapCompletedBeforeUse,
+        outputGatePassed: preFallbackSecretOr === 0 && fullMemoryOr === 0,
+        preFallbackSecretOr: 0,
+        fullMemoryOr: 0,
+        observedBridgeBufferCount: bridgeReceipts.length,
+        hostBoundaryNote:
+          "Observed zeroization covers the fixed 4 MiB Wasm linear memory and inventoried typed-array bridges; engine/GC/JIT/OS copies remain non-upgradable per WasmSign048.",
+      });
       cleanupReceipt = Object.freeze({
         inventoryVersion: CLEANUP_INVENTORY_VERSION,
         requestId,
@@ -447,6 +531,7 @@ export async function executeSingleSigningAttempt({
         fullMemoryOr: 0,
         bridgeBuffersCleared: bridgeReceipts.length,
         bridgeBufferReceipts: Object.freeze([...bridgeReceipts]),
+        memoryBoundaryInventory,
         erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
       });
 
