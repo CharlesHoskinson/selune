@@ -18,8 +18,7 @@ export const MAX_ARGON2ID_MEMORY_KIB = 65536;
 export const MAX_ARGON2ID_PASSES = 3;
 export const MAX_ARGON2ID_LANES = 4;
 
-export function validateArgon2idParams(params, options = {}) {
-  const allowTestReduced = Boolean(options.allowTestReduced);
+export function validateArgon2idParams(params) {
   if (!params || typeof params !== "object") {
     throw new SigningError(ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED, "Missing Argon2id parameters");
   }
@@ -40,29 +39,14 @@ export function validateArgon2idParams(params, options = {}) {
     );
   }
   if (
-    memoryKiB > MAX_ARGON2ID_MEMORY_KIB ||
-    passes > MAX_ARGON2ID_PASSES ||
-    lanes > MAX_ARGON2ID_LANES ||
-    lanes < 1 ||
-    passes < 1 ||
-    memoryKiB < 8 * lanes
+    memoryKiB !== PINNED_ARGON2ID_PARAMS.memoryKiB ||
+    passes !== PINNED_ARGON2ID_PARAMS.passes ||
+    lanes !== PINNED_ARGON2ID_PARAMS.lanes
   ) {
     throw new SigningError(
       ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED,
-      `Argon2id parameters out of admitted bounds: m=${memoryKiB} KiB, t=${passes}, p=${lanes}`
+      `Production Argon2id requires pinned (65536 KiB, 3 passes, 4 lanes), got (${memoryKiB}, ${passes}, ${lanes})`
     );
-  }
-  if (!allowTestReduced) {
-    if (
-      memoryKiB !== PINNED_ARGON2ID_PARAMS.memoryKiB ||
-      passes !== PINNED_ARGON2ID_PARAMS.passes ||
-      lanes !== PINNED_ARGON2ID_PARAMS.lanes
-    ) {
-      throw new SigningError(
-        ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED,
-        `Production Argon2id requires pinned (65536 KiB, 3 passes, 4 lanes), got (${memoryKiB}, ${passes}, ${lanes})`
-      );
-    }
   }
   return Object.freeze({ memoryKiB, passes, lanes, saltBytes, keyBytes });
 }
@@ -430,8 +414,8 @@ function indexAlpha(pass, slice, index, laneLen, segLen, sameLane, j1) {
   return (startPos + Number(relPos)) % laneLen;
 }
 
-export function deriveArgon2idKey(passphraseBytes, saltBytes, params = PINNED_ARGON2ID_PARAMS, options = {}) {
-  const validated = validateArgon2idParams(params, options);
+export function deriveArgon2idKey(passphraseBytes, saltBytes, params = PINNED_ARGON2ID_PARAMS) {
+  const validated = validateArgon2idParams(params);
   const pwd = toUint8Array(passphraseBytes, "passphraseBytes");
   const salt = toUint8Array(saltBytes, "saltBytes");
   if (salt.byteLength !== validated.saltBytes) {

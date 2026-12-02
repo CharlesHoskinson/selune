@@ -20,8 +20,9 @@ import {
   wasmCodeToSigningError,
   zeroAndVerifyBuffer,
 } from "./types.mjs";
-import { instantiatePinnedWasmSigner } from "./wasm_loader.mjs";
-import { openSecp256k1Envelope } from "./envelope.mjs";
+import { sha256 } from "./framing.mjs";
+import { PRODUCTION_ARTIFACT_KIND, instantiatePinnedWasmSigner } from "./wasm_loader.mjs";
+import { openSecp256k1Envelope, validateEnvelopeStructure } from "./envelope.mjs";
 import {
   generateNonExtractableP256KeyPair,
   signP256PreimageWithWebCrypto,
@@ -39,18 +40,31 @@ function fillGuaranteedNonZeroSentinel(destView, offset, len, cryptoObj) {
   tmp.fill(0);
 }
 
-function validateFreshEntropy256(entropyBuf) {
+function validateFreshEntropy256(entropyBuf, mode = "signing") {
   if (!(entropyBuf instanceof Uint8Array) || entropyBuf.byteLength !== ABI_CONSTANTS.ENTROPY_LEN) {
     throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Expected 256 bytes of fresh signing entropy");
   }
-  // Check required independent slices: hedging/aux [0..32), r1 [32..48), lambda [48..80), inv mask [112..144), share [144..176)
-  const requiredSlices = [
-    [0, 32],
-    [32, 48],
-    [48, 80],
-    [112, 144],
-    [144, 176],
-  ];
+  // All 9 non-overlapping slices for signing (independent [d]G vs [k]G blinds),
+  // or keygen slices [0..32), [32..48), [48..80), [80..112).
+  const requiredSlices =
+    mode === "keygen"
+      ? [
+          [0, 32],
+          [32, 48],
+          [48, 80],
+          [80, 112],
+        ]
+      : [
+          [0, 32],
+          [32, 48],
+          [48, 64],
+          [64, 96],
+          [96, 128],
+          [128, 160],
+          [160, 192],
+          [192, 224],
+          [224, 256],
+        ];
   for (const [start, end] of requiredSlices) {
     if (isAllZero(entropyBuf.subarray(start, end))) {
       throw new SigningError(
@@ -86,6 +100,12 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
   if (expected.wasmSha256 && receipt.wasmSha256 !== expected.wasmSha256) {
     throw new SigningError(ErrorCode.ERR_WASM_MANIFEST_MISMATCH, "CleanupReceipt wasmSha256 mismatch");
   }
+  if (expected.artifactKind && receipt.artifactKind !== expected.artifactKind) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `CleanupReceipt artifactKind mismatch: expected ${expected.artifactKind}, got ${String(receipt.artifactKind)}`
+    );
+  }
   if (expected.workerId && receipt.workerId !== expected.workerId) {
     throw new SigningError(ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED, "CleanupReceipt workerId mismatch");
   }
@@ -115,9 +135,12 @@ export async function executeSingleSigningAttempt({
   wal = null,
   // Ephemeral session tracker
   ephemeralCustody = null,
-  // Test / fault controls (opt-in negative controls only)
+  // Injectable Wasm loader (defaults strictly to pinned production Wasm loader)
+  wasmLoader = instantiatePinnedWasmSigner,
+  // Internal test-only hooks (NEVER exposed by production signing_worker.mjs or worker_controller.mjs)
   testFaultInjection = null,
   injectedEntropy256 = null,
+  injectedKeygenEntropy256 = null,
   onSimulateDeath = null,
   cryptoObj = globalThis.crypto,
 }) {
@@ -157,8 +180,7 @@ export async function executeSingleSigningAttempt({
     throw new SigningError(ErrorCode.ERR_PAYLOAD_TOO_LARGE, "Transcript input exceeds 1 MiB cap", { requestId });
   }
 
-  const useOmittedWipeMutant = testFaultInjection === "omitted_wipe_mutant";
-  const wasm = await instantiatePinnedWasmSigner({ useOmittedWipeMutant, cryptoObj });
+  const wasm = await wasmLoader({ cryptoObj });
 
   // Inventoried secret bridge buffers that MUST be zeroed and OR-verified before CleanupReceipt
   const bridgeBuffers = [];
@@ -180,7 +202,29 @@ export async function executeSingleSigningAttempt({
     return fullMemoryOr;
   };
 
-  const runCoreAttemptLocked = async (reservedCounter, ephemeralReport) => {
+  const writeFreshEntropyIntoWasm = (label, mode, injectedBytes = null) => {
+    const entropyBuf = new Uint8Array(ABI_CONSTANTS.ENTROPY_LEN);
+    bridgeBuffers.push({ buf: entropyBuf, label });
+    if (injectedBytes !== null) {
+      const inj = toUint8Array(injectedBytes, label);
+      if (inj.byteLength !== ABI_CONSTANTS.ENTROPY_LEN) {
+        throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, `${label} length != 256`, { requestId });
+      }
+      entropyBuf.set(inj);
+    } else {
+      cryptoObj.getRandomValues(entropyBuf);
+    }
+    if (testFaultInjection !== "allow_zero_entropy_into_wasm") {
+      validateFreshEntropy256(entropyBuf, mode);
+    }
+    const viewNow = wasm.assertActive();
+    viewNow.set(entropyBuf, ABI_CONSTANTS.ENTROPY_PTR);
+    // Zero and OR-verify JS entropy bridge immediately after copying into Wasm linear memory
+    const entEntry = bridgeBuffers.pop();
+    bridgeReceipts.push(zeroAndVerifyBuffer(entEntry.buf, entEntry.label));
+  };
+
+  const runCoreAttemptLocked = async (reservedCounter, ephemeralReport, preloadedP256Identity = null) => {
     let publicSignature = null;
     let effectivePublicKeyHex = publicKeyHex;
     let preFallbackSecretOr = -1;
@@ -200,10 +244,7 @@ export async function executeSingleSigningAttempt({
       if (algorithm === KeyAlgorithm.P256Ecdsa) {
         let privateKey;
         if (custodyMode === CustodyMode.PersistentOpfs) {
-          if (!p256HandleStore) {
-            throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, "Missing P-256 IndexedDB handle store", { requestId });
-          }
-          const stored = await p256HandleStore.getIdentity(vaultId, keyId);
+          const stored = preloadedP256Identity;
           if (!stored || stored.epoch !== keyEpoch) {
             throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Stored P-256 handle missing or epoch mismatch", {
               requestId,
@@ -236,26 +277,6 @@ export async function executeSingleSigningAttempt({
         rawP1363.fill(0);
       } else {
         // secp256k1 (ECDSA or BIP-340)
-        const entropyBuf = new Uint8Array(ABI_CONSTANTS.ENTROPY_LEN);
-        bridgeBuffers.push({ buf: entropyBuf, label: "entropy_256_bridge" });
-        if (injectedEntropy256 !== null) {
-          const inj = toUint8Array(injectedEntropy256, "injectedEntropy256");
-          if (inj.byteLength !== ABI_CONSTANTS.ENTROPY_LEN) {
-            throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Injected entropy length != 256", { requestId });
-          }
-          entropyBuf.set(inj);
-        } else {
-          cryptoObj.getRandomValues(entropyBuf);
-        }
-        if (testFaultInjection !== "allow_zero_entropy_into_wasm") {
-          validateFreshEntropy256(entropyBuf);
-        }
-
-        const viewNow = wasm.assertActive();
-        viewNow.set(entropyBuf, ABI_CONSTANTS.ENTROPY_PTR);
-        // Zero entropy bridge immediately after copying into Wasm linear memory
-        const entEntry = bridgeBuffers.pop();
-        bridgeReceipts.push(zeroAndVerifyBuffer(entEntry.buf, entEntry.label));
         entropyLen = ABI_CONSTANTS.ENTROPY_LEN;
 
         if (custodyMode === CustodyMode.PersistentOpfs) {
@@ -266,6 +287,9 @@ export async function executeSingleSigningAttempt({
               { requestId }
             );
           }
+          // Independent fresh 256-byte signing entropy draw
+          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing", injectedEntropy256);
+
           const secretBridge = await openSecp256k1Envelope({
             envelope: secp256k1Envelope,
             wrappingKey,
@@ -287,15 +311,25 @@ export async function executeSingleSigningAttempt({
           effectivePublicKeyHex = secp256k1Envelope.publicKeyHex;
           pubKeyBytes = hexToBytes(effectivePublicKeyHex, "publicKeyHex");
         } else {
-          // Ephemeral secp256k1 keygen directly inside linear memory (zero storage touch)
+          // Ephemeral secp256k1:
+          // Draw #1: independent 256-byte entropy strictly for ws_keygen_secp256k1.
+          // Inside Wasm, ws_keygen_secp256k1 consumes AND wipes ENTROPY_PTR[0..256) to zero!
+          writeFreshEntropyIntoWasm("keygen_entropy_256_bridge", "keygen", injectedKeygenEntropy256);
+
           const kgRc = wasm.exports.ws_keygen_secp256k1(profileId);
           if (kgRc !== 0) {
             throw wasmCodeToSigningError(kgRc, "ws_keygen_secp256k1");
           }
           const derivedLen = wasm.exports.ws_last_pubkey_len();
           const viewPub = wasm.assertActive();
-          pubKeyBytes = new Uint8Array(viewPub.subarray(ABI_CONSTANTS.PUBKEY_OUT_PTR, ABI_CONSTANTS.PUBKEY_OUT_PTR + derivedLen));
+          pubKeyBytes = new Uint8Array(
+            viewPub.subarray(ABI_CONSTANTS.PUBKEY_OUT_PTR, ABI_CONSTANTS.PUBKEY_OUT_PTR + derivedLen)
+          );
           effectivePublicKeyHex = bytesToHex(pubKeyBytes);
+
+          // Draw #2: independent fresh 256-byte signing entropy refilled AFTER ws_keygen_secp256k1
+          // and BEFORE ws_begin / ws_sign_once (never reuses keygen bytes for hedging/blinds!).
+          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing", injectedEntropy256);
         }
 
         const viewIn = wasm.assertActive();
@@ -470,21 +504,74 @@ export async function executeSingleSigningAttempt({
         requestId,
       });
     }
-    // Hold exclusive Web Lock across Reserve -> Secret Ingress -> Sign -> Clear -> Receipt -> Completed Flush -> Handle Close
+    // Hold exclusive Web Lock across Key Binding Check -> Reserve -> Secret Ingress -> Sign -> Clear -> Receipt -> Completed Flush -> Handle Close
     return wal.withExclusiveVaultLock(async () => {
+      let preloadedP256Identity = null;
+      let actualKeyBindingDigest = null;
+
+      if (algorithm === KeyAlgorithm.P256Ecdsa) {
+        if (!p256HandleStore) {
+          throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, "Missing P-256 IndexedDB handle store", { requestId });
+        }
+        const stored = await p256HandleStore.getIdentity(vaultId, keyId);
+        if (!stored || stored.epoch !== keyEpoch) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Stored P-256 handle missing or epoch mismatch", {
+            requestId,
+          });
+        }
+        // Compute actual key binding digest from the actual stored public key material!
+        const actualPubBytes = hexToBytes(stored.publicKeyHex, "stored.publicKeyHex");
+        actualKeyBindingDigest = bytesToHex(await sha256(actualPubBytes, cryptoObj));
+        if (stored.publicKeyDigestHex && stored.publicKeyDigestHex !== actualKeyBindingDigest) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Stored P-256 publicKeyDigestHex inconsistent with publicKeyHex", {
+            requestId,
+          });
+        }
+        if (keyBindingDigest && keyBindingDigest !== actualKeyBindingDigest) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Caller keyBindingDigest does not match actual stored P-256 key", {
+            requestId,
+          });
+        }
+        preloadedP256Identity = stored;
+      } else {
+        if (!secp256k1Envelope || !wrappingKey) {
+          throw new SigningError(
+            ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+            "Persistent secp256k1 signing requires authenticated envelope and non-extractable wrappingKey",
+            { requestId }
+          );
+        }
+        validateEnvelopeStructure(secp256k1Envelope, {
+          vaultId,
+          keyId,
+          epoch: keyEpoch,
+          algorithm,
+          publicKeyHex: publicKeyHex ?? undefined,
+        });
+        const actualPubBytes = hexToBytes(secp256k1Envelope.publicKeyHex, "secp256k1Envelope.publicKeyHex");
+        actualKeyBindingDigest = bytesToHex(await sha256(actualPubBytes, cryptoObj));
+        if (keyBindingDigest && keyBindingDigest !== actualKeyBindingDigest) {
+          throw new SigningError(
+            ErrorCode.ERR_KEY_MISMATCH,
+            "Caller keyBindingDigest does not match actual secp256k1 envelope public key",
+            { requestId }
+          );
+        }
+      }
+
       const reserved = await wal.reserveAttemptLocked({
         requestId,
         inputDigest: inputDigestHex,
         keyId,
         epoch: keyEpoch,
-        keyBindingDigest,
+        keyBindingDigest: actualKeyBindingDigest,
       });
-      return runCoreAttemptLocked(reserved.record.attemptCounter, null);
+      return runCoreAttemptLocked(reserved.record.attemptCounter, null, preloadedP256Identity);
     });
   }
 
   // Explicit EphemeralSessionMode: strictly zero OPFS/IndexedDB touch
   const eph = ephemeralCustody ?? new EphemeralSessionCustody(`eph-${workerId}`);
   const ephemeralReport = eph.consumeSingleAttempt(requestId);
-  return runCoreAttemptLocked(null, ephemeralReport);
+  return runCoreAttemptLocked(null, ephemeralReport, null);
 }

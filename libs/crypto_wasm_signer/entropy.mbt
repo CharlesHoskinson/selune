@@ -60,6 +60,37 @@ fn FallbackCursor::new() -> FallbackCursor {
 }
 
 ///|
+fn FallbackCursor::exhausted() -> FallbackCursor {
+  { pos: WS_ENTROPY_LEN }
+}
+
+///|
+fn u256_to_limbs_fixed(u : @core.U256) -> FixedArray[UInt64] {
+  [u.l0, u.l1, u.l2, u.l3]
+}
+
+///|
+fn u256_from_limbs_fixed(limbs : FixedArray[UInt64]) -> @core.U256 {
+  @core.U256::from_limbs(limbs[0], limbs[1], limbs[2], limbs[3])
+}
+
+///|
+fn sample_nonzero_fe9_secp256k1(
+  entropy : FixedArray[Byte],
+  primary_off : Int,
+  cursor : FallbackCursor,
+) -> Result[@field.Fe9Secp256k1, Int] {
+  match sample_nonzero_fp_secp256k1(entropy, primary_off, cursor) {
+    Ok(fp) => {
+      let fe = @field.fe9_secp_zero()
+      @field.fe9_secp_from_fp(fe, fp)
+      Ok(fe)
+    }
+    Err(e) => Err(e)
+  }
+}
+
+///|
 fn draw_fallback_32(
   entropy : FixedArray[Byte],
   cursor : FallbackCursor,
@@ -190,26 +221,74 @@ fn sample_zero_share_secp256k1(
 }
 
 ///|
-/// Validated per-attempt blinding draws extracted from `ENTROPY_PTR[0..256)`.
-/// All secret slices live in mutable arrays wiped immediately at attempt end.
+/// Validated per-attempt blinding draws extracted from non-overlapping slices of
+/// `ENTROPY_PTR[0..256)`. Pubkey verification `[d]G` and nonce multiplication `[k]G`
+/// receive strictly independent `(r1, lambda1, lambda2)` draws.
+/// All secret slices and scalar/field limbs live in mutable arrays wiped immediately
+/// at attempt end (`SigningBlindingDraws::wipe`).
 priv struct SigningBlindingDraws {
   hedging_a : FixedArray[Byte]
-  r1_limbs : FixedArray[UInt]
-  lambda1 : @field.FpSecp256k1
-  lambda2 : @field.FpSecp256k1
-  inv_mask_b : @field.NonZeroScalarSecp256k1
-  share_d0 : ZeroShareScalar
+  r1_nonce_limbs : FixedArray[UInt]
+  r1_pub_limbs : FixedArray[UInt]
+  lambda1_nonce : @field.Fe9Secp256k1
+  lambda2_nonce : @field.Fe9Secp256k1
+  lambda1_pub : @field.Fe9Secp256k1
+  lambda2_pub : @field.Fe9Secp256k1
+  inv_mask_b_limbs : FixedArray[UInt64]
+  share_d0_limbs : FixedArray[UInt64]
 }
 
 ///|
 fn SigningBlindingDraws::wipe(self : SigningBlindingDraws) -> Unit {
   wipe_bytes(self.hedging_a)
-  wipe_u32s(self.r1_limbs)
+  wipe_u32s(self.r1_nonce_limbs)
+  wipe_u32s(self.r1_pub_limbs)
+  @field.fe9_secp_wipe(self.lambda1_nonce)
+  @field.fe9_secp_wipe(self.lambda2_nonce)
+  @field.fe9_secp_wipe(self.lambda1_pub)
+  @field.fe9_secp_wipe(self.lambda2_pub)
+  wipe_u64s(self.inv_mask_b_limbs)
+  wipe_u64s(self.share_d0_limbs)
 }
 
 ///|
-/// Validate the 256-byte entropy block and draw all independent blinding factors
-/// for one secp256k1 ECDSA or BIP-340 signing attempt (`ABI-CONTRACT.md` §2).
+fn SigningBlindingDraws::load_inv_mask_b(
+  self : SigningBlindingDraws,
+) -> Result[@field.NonZeroScalarSecp256k1, Int] {
+  match
+    @field.NonZeroScalarSecp256k1::from_u256_checked(
+      u256_from_limbs_fixed(self.inv_mask_b_limbs),
+    ) {
+    Ok(v) => Ok(v)
+    Err(_) => Err(ERR_ENTROPY_INVALID)
+  }
+}
+
+///|
+fn SigningBlindingDraws::load_share_d0(
+  self : SigningBlindingDraws,
+) -> Result[ZeroShareScalar, Int] {
+  match
+    @field.FnSecp256k1::from_u256_checked(
+      u256_from_limbs_fixed(self.share_d0_limbs),
+    ) {
+    Ok(v) => Ok(ZeroShareScalar::from_fn(v))
+    Err(_) => Err(ERR_ENTROPY_INVALID)
+  }
+}
+
+///|
+/// Validate the 256-byte entropy block and draw all 9 non-overlapping independent
+/// blinding factors for one secp256k1 ECDSA or BIP-340 signing attempt:
+/// - `[0..32)`   : `hedging_a` / BIP-340 `aux_rand`
+/// - `[32..48)`  : `r1_nonce` (`[k]G` scalar blind, 1 <= r1 < 2^128)
+/// - `[48..64)`  : `r1_pub` (`[d]G` scalar blind, 1 <= r1 < 2^128)
+/// - `[64..96)`  : `lambda1_nonce` (`[k]G` entry projective blind in F_p*)
+/// - `[96..128)` : `lambda2_nonce` (`[k]G` exit projective blind in F_p*)
+/// - `[128..160)`: `inv_mask_b` (multiplicative inversion mask in F_n*)
+/// - `[160..192)`: `share_d0` (1-based uniform additive share in F_n, admitting 0)
+/// - `[192..224)`: `lambda1_pub` (`[d]G` entry projective blind in F_p*)
+/// - `[224..256)`: `lambda2_pub` (`[d]G` exit projective blind in F_p*)
 fn draw_signing_blinding(
   entropy : FixedArray[Byte],
 ) -> Result[SigningBlindingDraws, Int] {
@@ -222,52 +301,112 @@ fn draw_signing_blinding(
   }
   let hedging_a = FixedArray::make(32, b'\x00')
   copy_fixed_slice(hedging_a, 0, entropy, 0, 32)
-  let cursor = FallbackCursor::new()
-  // [32..48): 16-byte r1 in [1, 2^128).
-  let r1_limbs = match parse_r1_16_be(entropy, 32) {
+  // Strict 1-attempt bounded rejection cursor: every 256-bit slot is disjoint
+  // and fails closed with ERR_ENTROPY_INVALID on out-of-range (prob < 2^-127).
+  let cursor = FallbackCursor::exhausted()
+  // [32..48): 16-byte r1_nonce in [1, 2^128).
+  let r1_nonce_limbs = match parse_r1_16_be(entropy, 32) {
     Ok(v) => v
     Err(e) => {
       wipe_bytes(hedging_a)
       return Err(e)
     }
   }
-  // [48..80): primary lambda1 in F_p*.
-  let lambda1 = match sample_nonzero_fp_secp256k1(entropy, 48, cursor) {
+  // [48..64): 16-byte r1_pub in [1, 2^128) (independent from r1_nonce).
+  let r1_pub_limbs = match parse_r1_16_be(entropy, 48) {
     Ok(v) => v
     Err(e) => {
       wipe_bytes(hedging_a)
-      wipe_u32s(r1_limbs)
+      wipe_u32s(r1_nonce_limbs)
       return Err(e)
     }
   }
-  // [80..112): independent lambda2 in F_p* before affine conversion.
-  let lambda2 = match sample_nonzero_fp_secp256k1(entropy, 80, cursor) {
+  // [64..96): lambda1_nonce in F_p*.
+  let lambda1_nonce = match sample_nonzero_fe9_secp256k1(entropy, 64, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_bytes(hedging_a)
-      wipe_u32s(r1_limbs)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
       return Err(e)
     }
   }
-  // [112..144): multiplicative inversion mask b in F_n*.
-  let inv_mask_b = match sample_nonzero_fn_secp256k1(entropy, 112, cursor) {
+  // [96..128): lambda2_nonce in F_p*.
+  let lambda2_nonce = match sample_nonzero_fe9_secp256k1(entropy, 96, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_bytes(hedging_a)
-      wipe_u32s(r1_limbs)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
+      @field.fe9_secp_wipe(lambda1_nonce)
       return Err(e)
     }
   }
-  // [144..176): uniform additive private-key share d0 in F_n (including 0!).
-  let share_d0 = match sample_zero_share_secp256k1(entropy, 144, cursor) {
+  // [128..160): multiplicative inversion mask b in F_n*.
+  let inv_mask_b_limbs = match sample_nonzero_fn_secp256k1(entropy, 128, cursor) {
+    Ok(v) => u256_to_limbs_fixed(v.to_u256())
+    Err(e) => {
+      wipe_bytes(hedging_a)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
+      @field.fe9_secp_wipe(lambda1_nonce)
+      @field.fe9_secp_wipe(lambda2_nonce)
+      return Err(e)
+    }
+  }
+  // [160..192): uniform additive private-key share d0 in F_n (including 0!).
+  let share_d0_limbs = match sample_zero_share_secp256k1(entropy, 160, cursor) {
+    Ok(v) => u256_to_limbs_fixed(v.to_fn_internal().to_u256())
+    Err(e) => {
+      wipe_bytes(hedging_a)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
+      @field.fe9_secp_wipe(lambda1_nonce)
+      @field.fe9_secp_wipe(lambda2_nonce)
+      wipe_u64s(inv_mask_b_limbs)
+      return Err(e)
+    }
+  }
+  // [192..224): lambda1_pub in F_p* (independent from lambda1_nonce).
+  let lambda1_pub = match sample_nonzero_fe9_secp256k1(entropy, 192, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_bytes(hedging_a)
-      wipe_u32s(r1_limbs)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
+      @field.fe9_secp_wipe(lambda1_nonce)
+      @field.fe9_secp_wipe(lambda2_nonce)
+      wipe_u64s(inv_mask_b_limbs)
+      wipe_u64s(share_d0_limbs)
       return Err(e)
     }
   }
-  Ok({ hedging_a, r1_limbs, lambda1, lambda2, inv_mask_b, share_d0 })
+  // [224..256): lambda2_pub in F_p* (independent from lambda2_nonce).
+  let lambda2_pub = match sample_nonzero_fe9_secp256k1(entropy, 224, cursor) {
+    Ok(v) => v
+    Err(e) => {
+      wipe_bytes(hedging_a)
+      wipe_u32s(r1_nonce_limbs)
+      wipe_u32s(r1_pub_limbs)
+      @field.fe9_secp_wipe(lambda1_nonce)
+      @field.fe9_secp_wipe(lambda2_nonce)
+      wipe_u64s(inv_mask_b_limbs)
+      wipe_u64s(share_d0_limbs)
+      @field.fe9_secp_wipe(lambda1_pub)
+      return Err(e)
+    }
+  }
+  Ok({
+    hedging_a,
+    r1_nonce_limbs,
+    r1_pub_limbs,
+    lambda1_nonce,
+    lambda2_nonce,
+    lambda1_pub,
+    lambda2_pub,
+    inv_mask_b_limbs,
+    share_d0_limbs,
+  })
 }
 
 ///|
@@ -275,13 +414,15 @@ fn draw_signing_blinding(
 /// blinding + homogeneous RCB projective randomization).
 priv struct PubkeyBlindingDraws {
   r1_limbs : FixedArray[UInt]
-  lambda1 : @field.FpSecp256k1
-  lambda2 : @field.FpSecp256k1
+  lambda1 : @field.Fe9Secp256k1
+  lambda2 : @field.Fe9Secp256k1
 }
 
 ///|
 fn PubkeyBlindingDraws::wipe(self : PubkeyBlindingDraws) -> Unit {
   wipe_u32s(self.r1_limbs)
+  @field.fe9_secp_wipe(self.lambda1)
+  @field.fe9_secp_wipe(self.lambda2)
 }
 
 ///|
@@ -299,17 +440,18 @@ fn draw_pubkey_blinding(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let lambda1 = match sample_nonzero_fp_secp256k1(entropy, 48, cursor) {
+  let lambda1 = match sample_nonzero_fe9_secp256k1(entropy, 48, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_u32s(r1_limbs)
       return Err(e)
     }
   }
-  let lambda2 = match sample_nonzero_fp_secp256k1(entropy, 80, cursor) {
+  let lambda2 = match sample_nonzero_fe9_secp256k1(entropy, 80, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_u32s(r1_limbs)
+      @field.fe9_secp_wipe(lambda1)
       return Err(e)
     }
   }
@@ -334,17 +476,18 @@ fn draw_keygen_scalar_and_blinding(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let lambda1 = match sample_nonzero_fp_secp256k1(entropy, 48, cursor) {
+  let lambda1 = match sample_nonzero_fe9_secp256k1(entropy, 48, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_u32s(r1_limbs)
       return Err(e)
     }
   }
-  let lambda2 = match sample_nonzero_fp_secp256k1(entropy, 80, cursor) {
+  let lambda2 = match sample_nonzero_fe9_secp256k1(entropy, 80, cursor) {
     Ok(v) => v
     Err(e) => {
       wipe_u32s(r1_limbs)
+      @field.fe9_secp_wipe(lambda1)
       return Err(e)
     }
   }

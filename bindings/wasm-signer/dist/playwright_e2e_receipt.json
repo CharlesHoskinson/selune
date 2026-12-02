@@ -1,21 +1,21 @@
 {
   "schema": "selune.wasm_signer.playwright_e2e_receipt.v1",
   "evidenceLevel": "L1",
-  "generatedAt": "2026-12-02T00:13:11.662Z",
+  "generatedAt": "2026-12-02T02:03:59.069Z",
   "toolchain": {
     "node": "v26.13.1",
     "chromium": "159.0.8154.6"
   },
   "artifact": {
     "artifactKind": "moonbit_production_wasm",
-    "wasmSha256": "f86995b071bfb20a637160746007b56b388046ff6baec37521a7ffc9adb8866b",
+    "wasmSha256": "b6d91daf29a3c089c7689456477910bad9e0ea45eed57abc661b3bad60aac43f",
     "realMoonBitWasmTested": true
   },
   "origins": {
-    "signerOrigin": "http://localhost:33131",
-    "dappOrigin": "http://127.0.0.1:45337",
-    "unlistedOrigin": "http://127.0.0.1:46281",
-    "staticOrigin": "http://localhost:37975"
+    "signerOrigin": "http://localhost:42391",
+    "dappOrigin": "http://127.0.0.1:36669",
+    "unlistedOrigin": "http://127.0.0.1:36145",
+    "staticOrigin": "http://localhost:39849"
   },
   "summary": {
     "totalChecks": 5,
@@ -35,7 +35,7 @@
         "WASM-SIGN-047"
       ],
       "status": "PASS",
-      "elapsedMs": 5223,
+      "elapsedMs": 9153,
       "details": {
         "topPosture": "StrictTopLevelSigner",
         "framePosture": "CrossOriginIsolatedFrame",
@@ -56,7 +56,7 @@
         "WASM-SIGN-046"
       ],
       "status": "PASS",
-      "elapsedMs": 1513,
+      "elapsedMs": 1385,
       "details": {
         "exportAndWrapRejected": true,
         "freshWorkerReopenVerified": true,
@@ -78,8 +78,9 @@
         "WASM-SIGN-049"
       ],
       "status": "PASS",
-      "elapsedMs": 1535,
+      "elapsedMs": 2435,
       "details": {
+        "prodWorkerRejectedAllWalTamperOps": true,
         "exclusiveWebLockSerialized": true,
         "tornInactiveSlotRecovered": true,
         "divergentEqualGenRefused": "ERR_WAL_DIVERGENT",
@@ -103,7 +104,7 @@
         "WASM-SIGN-043"
       ],
       "status": "PASS",
-      "elapsedMs": 1660,
+      "elapsedMs": 1757,
       "details": {
         "webAuthnBoundaryLabeledSimulated": true,
         "webAuthnNegativeControlsRejected": {
@@ -137,7 +138,7 @@
         "WASM-SIGN-044"
       ],
       "status": "PASS",
-      "elapsedMs": 1199,
+      "elapsedMs": 1211,
       "details": {
         "omittedWipeCaughtPreFallback": "ERR_OMITTED_WIPE_DETECTED",
         "workerDeathWithheldAndFenced": {

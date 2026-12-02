@@ -2,10 +2,15 @@
 /// Dual-prelude `moon prove` verified bounds kernels for `libs/crypto_wasm_signer/`
 /// (`hoskinson/agentic_crypto_wasm_prove_kernels@0.3.1`).
 ///
-/// Directly imported and invoked by the production linear-memory Wasm signing core
-/// (zero mirror files). Every proved function is bitwise-free, division-free, and
-/// modulo-free so every verification condition discharges under BOTH the default
-/// `prelude_proof` AND exact finite-width `prelude_proof_machine_int` with ZERO
+/// Directly imported by the production linear-memory Wasm signing core
+/// (zero mirror files): 13 bounds/layout/lifecycle/sampling guards are invoked
+/// directly at runtime, and 3 scale-invariant 64-bit arithmetic model kernels
+/// (`widened_scalar_range_bounds_u64`, `widened_384_top_carry_zero`,
+/// `zero_share_from_one_based_u64`) provide companion bounded-integer proofs
+/// alongside the full-width Lean 4 `WasmSigningAlgebra` theorems. Every proved
+/// function is bitwise-free, division-free, and modulo-free so every
+/// verification condition discharges under BOTH the default `prelude_proof`
+/// AND exact finite-width `prelude_proof_machine_int` with ZERO
 /// `proof_axiomatized` assumptions.
 
 // ============================================================================
@@ -494,13 +499,16 @@ pub fn zero_share_from_one_based_u64(
 ///|
 /// Single-attempt `ws_begin` transition guard:
 /// admits ONLY `STATE_IDLE (0)` transitioning to `STATE_BEGUN (1)`.
-/// Any other state (`BEGUN`, `SIGNED_VERIFIED`, `CLEARED`, `FAILED`, or out-of-range)
+/// `STATE_CLEARED (3)` is permanently terminal (remains `STATE_CLEARED`).
+/// Any other state (`BEGUN`, `SIGNED_VERIFIED`, `FAILED`, or out-of-range)
 /// fails closed to `STATE_FAILED (4)`.
 pub fn lifecycle_begin_transition(state : Int) -> (Bool, Int) where {
   proof_ensure: res => match res {
     (ok, next_state) =>
       if state == 0 {
         ok && next_state == 1
+      } else if state == 3 {
+        !ok && next_state == 3
       } else {
         !ok && next_state == 4
       }
@@ -508,6 +516,8 @@ pub fn lifecycle_begin_transition(state : Int) -> (Bool, Int) where {
 } {
   if state == STATE_IDLE {
     (true, STATE_BEGUN)
+  } else if state == STATE_CLEARED {
+    (false, STATE_CLEARED)
   } else {
     (false, STATE_FAILED)
   }

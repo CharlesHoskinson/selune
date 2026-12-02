@@ -20,7 +20,6 @@ import {
 } for "test"
 
 options(
-  "alert-list": "-vartime",
   targets: {
     "types.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "wipe.mbt": [ "wasm", "native" ],

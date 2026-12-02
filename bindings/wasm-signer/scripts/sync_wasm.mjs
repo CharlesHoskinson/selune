@@ -20,9 +20,11 @@ const PKG_ROOT = path.resolve(__dirname, "..");
 const REPO_ROOT = path.resolve(PKG_ROOT, "../..");
 const SOURCE_WASM = path.join(REPO_ROOT, "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm");
 const DIST_DIR = path.join(PKG_ROOT, "dist");
+const TEST_DIR = path.join(PKG_ROOT, "test");
 const TARGET_WASM = path.join(DIST_DIR, "crypto_wasm_signer.wasm");
 const MANIFEST_PATH = path.join(DIST_DIR, "wasm_manifest.json");
 const BYTES_MODULE_PATH = path.join(DIST_DIR, "wasm_bytes.mjs");
+const TEST_MUTANT_MODULE_PATH = path.join(TEST_DIR, "test_mutant_bytes.mjs");
 
 const REQUIRED_EXPORTS = [
   "ws_abi_version",
@@ -388,17 +390,21 @@ function assembleAbiHarnessWasm({ omitWipe = false } = {}) {
   return new Uint8Array(moduleBytes);
 }
 
-async function validateWasmBinary(wasmBytes) {
+async function validateWasmBinary(wasmBytes, { requireMemoryExport = true } = {}) {
   const mod = await WebAssembly.compile(wasmBytes);
   const imports = WebAssembly.Module.imports(mod);
   if (imports.length !== 1 || imports[0].module !== "env" || imports[0].name !== "memory" || imports[0].kind !== "memory") {
     throw new Error(`Invalid Wasm import closure: expected ONLY env.memory, got ${JSON.stringify(imports)}`);
   }
-  const exportsList = WebAssembly.Module.exports(mod).map((e) => e.name);
-  for (const req of REQUIRED_EXPORTS) {
-    if (!exportsList.includes(req)) {
-      throw new Error(`Wasm binary missing required ABI export: ${req}`);
-    }
+  const exportsList = WebAssembly.Module.exports(mod).map((e) => e.name).sort();
+  const expectedExports = (requireMemoryExport ? ["memory", ...REQUIRED_EXPORTS] : [...REQUIRED_EXPORTS]).sort();
+  if (
+    exportsList.length !== expectedExports.length ||
+    exportsList.some((name, idx) => name !== expectedExports[idx])
+  ) {
+    throw new Error(
+      `Wasm binary export set mismatch:\n  expected=${JSON.stringify(expectedExports)}\n  got=${JSON.stringify(exportsList)}`
+    );
   }
   const memory = new WebAssembly.Memory({ initial: 64, maximum: 64, shared: false });
   const inst = await WebAssembly.instantiate(mod, { env: { memory } });
@@ -418,39 +424,54 @@ async function main() {
   const checkOnly = process.argv.includes("--check");
   fs.mkdirSync(DIST_DIR, { recursive: true });
 
-  let wasmBytes;
-  let artifactKind;
-  let sourcePath;
-
-  if (fs.existsSync(SOURCE_WASM)) {
-    wasmBytes = new Uint8Array(fs.readFileSync(SOURCE_WASM));
-    artifactKind = "moonbit_production_wasm";
-    sourcePath = path.relative(REPO_ROOT, SOURCE_WASM);
-  } else {
-    wasmBytes = assembleAbiHarnessWasm({ omitWipe: false });
-    artifactKind = "abi_harness_wasm";
-    sourcePath = "generated:selune-wasm-signer-abi-v1-harness";
+  if (!fs.existsSync(SOURCE_WASM)) {
+    console.error(
+      `ERROR: Missing MoonBit production Wasm binary at ${SOURCE_WASM}. Build wasm_export and run inspect_wasm_artifact.mjs --write first.`
+    );
+    process.exit(1);
   }
 
+  const wasmBytes = new Uint8Array(fs.readFileSync(SOURCE_WASM));
+  const artifactKind = "moonbit_production_wasm";
+  const sourcePath = path.relative(REPO_ROOT, SOURCE_WASM);
+
   const mutantBytes = assembleAbiHarnessWasm({ omitWipe: true });
-  const inspection = await validateWasmBinary(wasmBytes);
-  await validateWasmBinary(mutantBytes);
+  const inspection = await validateWasmBinary(wasmBytes, { requireMemoryExport: true });
+  await validateWasmBinary(mutantBytes, { requireMemoryExport: false });
 
   const wasmSha256 = crypto.createHash("sha256").update(wasmBytes).digest("hex");
   const mutantSha256 = crypto.createHash("sha256").update(mutantBytes).digest("hex");
 
   if (checkOnly) {
-    if (!fs.existsSync(MANIFEST_PATH) || !fs.existsSync(TARGET_WASM) || !fs.existsSync(BYTES_MODULE_PATH)) {
-      console.error("ERROR: dist Wasm artifacts or manifest missing. Run sync_wasm.mjs.");
+    if (
+      !fs.existsSync(MANIFEST_PATH) ||
+      !fs.existsSync(TARGET_WASM) ||
+      !fs.existsSync(BYTES_MODULE_PATH) ||
+      !fs.existsSync(TEST_MUTANT_MODULE_PATH)
+    ) {
+      console.error("ERROR: dist Wasm artifacts, manifest, or test mutant module missing. Run sync_wasm.mjs.");
       process.exit(1);
     }
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const existingSha = crypto.createHash("sha256").update(fs.readFileSync(TARGET_WASM)).digest("hex");
-    if (manifest.wasmSha256 !== wasmSha256 || existingSha !== wasmSha256) {
-      console.error("ERROR: Wasm manifest SHA-256 drift detected!");
+    const bytesModuleText = fs.readFileSync(BYTES_MODULE_PATH, "utf8");
+    if (/OMITTED_WIPE_MUTANT|decodeOmittedWipeMutantWasmBytes/.test(bytesModuleText)) {
+      console.error("ERROR: Production dist/wasm_bytes.mjs MUST NOT contain omitted-wipe mutant bytes!");
       process.exit(1);
     }
-    console.log(`OK: pinned Wasm matches (${manifest.artifactKind}, sha256=${wasmSha256})`);
+    if (!bytesModuleText.includes(wasmSha256)) {
+      console.error("ERROR: dist/wasm_bytes.mjs SHA-256 drift detected!");
+      process.exit(1);
+    }
+    if (
+      manifest.artifactKind !== "moonbit_production_wasm" ||
+      manifest.wasmSha256 !== wasmSha256 ||
+      existingSha !== wasmSha256
+    ) {
+      console.error("ERROR: Wasm manifest SHA-256 or artifactKind drift detected!");
+      process.exit(1);
+    }
+    console.log(`OK: pinned Wasm matches (${manifest.artifactKind}, sha256=${wasmSha256}, mutant_in_dist=false)`);
     return;
   }
 
@@ -471,24 +492,19 @@ async function main() {
     sharedMemory: false,
     imports: inspection.imports,
     exports: inspection.exports,
-    negativeControlMutantSha256: mutantSha256,
   };
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
   const wasmB64 = Buffer.from(wasmBytes).toString("base64");
-  const mutantB64 = Buffer.from(mutantBytes).toString("base64");
-  const bytesModuleSrc = `// Auto-generated by scripts/sync_wasm.mjs — pinned inline Wasm bytes so the
-// Dedicated Worker instantiates under strict \`connect-src 'none'\` with zero network fetches.
+  const bytesModuleSrc = `// Auto-generated by scripts/sync_wasm.mjs — pinned production inline Wasm bytes
+// so the Dedicated Worker instantiates under strict \`connect-src 'none'\` with zero network fetches.
+// Contains ONLY the verified MoonBit production linear-memory Wasm artifact (zero test mutants).
 
 export const WASM_ABI_CONTRACT = "selune-wasm-signer-abi-v1";
 export const WASM_ARTIFACT_KIND = ${JSON.stringify(artifactKind)};
 export const WASM_SHA256 = ${JSON.stringify(wasmSha256)};
 export const WASM_BYTE_LENGTH = ${wasmBytes.byteLength};
 export const WASM_BASE64 = ${JSON.stringify(wasmB64)};
-
-// Negative-control mutant artifact (ws_clear omits memory.fill) for pre-fallback detection tests only.
-export const OMITTED_WIPE_MUTANT_SHA256 = ${JSON.stringify(mutantSha256)};
-export const OMITTED_WIPE_MUTANT_BASE64 = ${JSON.stringify(mutantB64)};
 
 function decodeBase64(b64) {
   const bin = atob(b64);
@@ -502,12 +518,32 @@ function decodeBase64(b64) {
 export function decodeEmbeddedWasmBytes() {
   return decodeBase64(WASM_BASE64);
 }
+`;
+  fs.writeFileSync(BYTES_MODULE_PATH, bytesModuleSrc, "utf8");
+
+  const mutantB64 = Buffer.from(mutantBytes).toString("base64");
+  const mutantModuleSrc = `// Auto-generated by scripts/sync_wasm.mjs — TEST-ONLY negative-control mutant artifact
+// (ws_clear omits memory.fill) for pre-fallback detection tests in test/ ONLY.
+// Strictly excluded from production dist/ and src/ runtime modules.
+
+export const OMITTED_WIPE_MUTANT_ARTIFACT_KIND = "negative_control_omitted_wipe_mutant";
+export const OMITTED_WIPE_MUTANT_SHA256 = ${JSON.stringify(mutantSha256)};
+export const OMITTED_WIPE_MUTANT_BASE64 = ${JSON.stringify(mutantB64)};
+
+function decodeBase64(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
 
 export function decodeOmittedWipeMutantWasmBytes() {
   return decodeBase64(OMITTED_WIPE_MUTANT_BASE64);
 }
 `;
-  fs.writeFileSync(BYTES_MODULE_PATH, bytesModuleSrc, "utf8");
+  fs.writeFileSync(TEST_MUTANT_MODULE_PATH, mutantModuleSrc, "utf8");
   console.log(`Synced Wasm (${artifactKind}, ${wasmBytes.byteLength} B, sha256=${wasmSha256})`);
 }
 

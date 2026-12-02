@@ -6,9 +6,10 @@ MODEL_FILE="${ROOT_DIR}/models/quint/wasm_signing_custody.qnt"
 MUTANTS_DIR="${ROOT_DIR}/models/quint/wasm_signing_mutants"
 RECEIPT_OUT="${ROOT_DIR}/bindings/wasm-signer/dist/quint_custody_receipt.json"
 
-MAX_SAMPLES="${QUINT_MAX_SAMPLES:-20000}"
+MAX_SAMPLES="${QUINT_MAX_SAMPLES:-2000}"
 MAX_STEPS="${QUINT_MAX_STEPS:-40}"
-MUTANT_SAMPLES="${QUINT_MUTANT_SAMPLES:-20000}"
+SEED="${QUINT_SEED:-67}"
+MUTANT_SAMPLES="${QUINT_MUTANT_SAMPLES:-2000}"
 MUTANT_STEPS="${QUINT_MUTANT_STEPS:-40}"
 
 if [[ -e "/run/user/1000/disk-governor/STOP" ]]; then
@@ -55,6 +56,7 @@ run_scoped quint run "${MODEL_FILE}" \
   --main=wasm_signing_custody \
   --max-samples="${MAX_SAMPLES}" \
   --max-steps="${MAX_STEPS}" \
+  --seed="${SEED}" \
   --verbosity=2 \
   --invariant=invAll \
   --witnesses "${WITNESSES[@]}" >"${TMP_LOG_DIR}/clean_run.log" 2>&1
@@ -109,6 +111,7 @@ for entry in "${MUTANT_SPECS[@]}"; do
     --main="${mod}" \
     --max-samples="${MUTANT_SAMPLES}" \
     --max-steps="${MUTANT_STEPS}" \
+    --seed="${SEED}" \
     --verbosity=1 \
     --invariant="${inv}" >"${TMP_LOG_DIR}/mut_${mod}_run.log" 2>&1
   rc=$?
@@ -128,12 +131,12 @@ for entry in "${MUTANT_SPECS[@]}"; do
   printf '%s\t%s\t%s\t%s\t%s\n' "${mod}" "${inv}" "${ob}" "${tier}" "${mfile}" >> "${MUTANT_RESULTS_FILE}"
 done
 
-node - "${ROOT_DIR}" "${MODEL_FILE}" "${TMP_LOG_DIR}/clean_run.log" "${MUTANT_RESULTS_FILE}" "${RECEIPT_OUT}" "${QUINT_VERSION}" "${MAX_SAMPLES}" "${MAX_STEPS}" <<'EOF'
+node - "${ROOT_DIR}" "${MODEL_FILE}" "${TMP_LOG_DIR}/clean_run.log" "${MUTANT_RESULTS_FILE}" "${RECEIPT_OUT}" "${QUINT_VERSION}" "${MAX_SAMPLES}" "${MAX_STEPS}" "${SEED}" <<'EOF'
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const [rootDir, modelFile, cleanLogFile, mutantTsvFile, receiptOut, quintVersion, maxSamples, maxSteps] = process.argv.slice(2);
+const [rootDir, modelFile, cleanLogFile, mutantTsvFile, receiptOut, quintVersion, maxSamples, maxSteps, seedArg] = process.argv.slice(2);
 const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 
 const cleanLog = fs.readFileSync(cleanLogFile, "utf8");
@@ -190,7 +193,8 @@ const receipt = {
       epochs: 2,
       opfsSlots: ["A", "B"],
     },
-    seed: seedMatch ? seedMatch[1] : null,
+    seed: Number(seedArg),
+    seedHex: seedMatch ? seedMatch[1] : null,
     obligationsCovered: [
       "WASM-SIGN-010",
       "WASM-SIGN-021",

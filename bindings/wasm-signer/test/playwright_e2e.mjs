@@ -11,6 +11,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +27,7 @@ import {
   WrappingMethod,
   buildCanonicalTranscript,
   bytesToHex,
+  encodePublicHandoffRequest,
   generateRandomId128,
   hexToBytes,
   sha256,
@@ -46,6 +48,80 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, "..");
 const RECEIPT_PATH = path.join(PKG_ROOT, "dist/playwright_e2e_receipt.json");
+
+function runWorkerOpInPage(page, workerPath, payload, timeoutMs = 15000) {
+  return page.evaluate(
+    ({ wp, pl, tMs }) =>
+      new Promise((resolve, reject) => {
+        const w = new Worker(wp, { type: "module" });
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          w.terminate();
+          resolve({ ok: false, code: "ERR_WORKER_TIMEOUT", message: `Test worker timed out after ${tMs}ms` });
+        }, tMs);
+        w.addEventListener("message", (ev) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          w.terminate();
+          resolve(ev.data);
+        });
+        w.addEventListener("error", (ev) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          w.terminate();
+          resolve({ ok: false, code: "ERR_WORKER_DIED", message: String(ev?.message ?? "worker error") });
+        });
+        w.postMessage(pl);
+      }),
+    { wp: workerPath, pl: payload, tMs: timeoutMs }
+  );
+}
+
+async function runTestWorkerOp(page, payload, timeoutMs = 15000) {
+  const res = await runWorkerOpInPage(page, "/test/test_signing_worker.mjs", payload, timeoutMs);
+  if (!res || res.ok !== true) {
+    const err = new Error(res?.message ?? "test worker failed");
+    err.code = res?.code ?? ErrorCode.ERR_WORKER_DIED;
+    err.details = res?.details ?? null;
+    throw err;
+  }
+  return res;
+}
+
+function runTestWalContention(page, vaultId, holdMs = 100) {
+  return page.evaluate(
+    async ({ v, h }) => {
+      const runOne = (tag) =>
+        new Promise((resolve, reject) => {
+          const w = new Worker("/test/test_signing_worker.mjs", { type: "module" });
+          w.addEventListener("message", (ev) => {
+            w.terminate();
+            if (ev.data?.ok) resolve(ev.data.result);
+            else reject(new Error(ev.data?.message ?? "contention worker failed"));
+          });
+          w.postMessage({ type: "wal_hold_lock_contention", vaultId: v, holdMs: h, tag });
+        });
+      const [w1, w2] = await Promise.all([runOne("worker-1"), runOne("worker-2")]);
+      return { w1, w2 };
+    },
+    { v: vaultId, h: holdMs }
+  );
+}
+
+function rawHttpGetStatus(host, port, rawPath) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host, port, path: rawPath, method: "GET" }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode, headers: res.headers });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
 
 async function loadPlaywright() {
   const candidates = [
@@ -229,10 +305,30 @@ async function main() {
         assert.equal(frameHandoff.ok, true);
         assert.ok(frameHandoff.handoffUrl.startsWith(`${cluster.signerOrigin}/web/signer.html#selune_req=`));
 
-        // Navigate top-level page directly (same flow as popup-blocked direct-navigation fallback) and approve
+        // Navigate top-level page directly (same flow as popup-blocked direct-navigation fallback):
+        // 1. Unknown keyId WITHOUT explicit ephemeral checkbox MUST be rejected with ERR_KEY_MISMATCH (no silent key replacement!)
+        const handoffRejectUnknown = await context.newPage();
+        await handoffRejectUnknown.goto(frameHandoff.handoffUrl, { waitUntil: "networkidle" });
+        await handoffRejectUnknown.evaluate(() => window.__SELUNE_SIGNER__.ready);
+        await Promise.all([
+          handoffRejectUnknown.waitForURL((u) => u.origin === cluster.dappOrigin && u.hash.includes("selune_res=")),
+          handoffRejectUnknown.click("#approve-handoff-btn"),
+        ]);
+        const unknownHash = await handoffRejectUnknown.evaluate(() => window.location.hash);
+        const unknownMatched = await handoffRejectUnknown.evaluate(
+          ({ h, pending }) => window.__SELUNE_DAPP__.decodeAndMatchPublicHandoffResponse(h, pending),
+          { h: unknownHash, pending: { sessionId, requestId: reqId2, inputDigestHex: digestHex } }
+        );
+        assert.equal(unknownMatched.ok, false, "Unknown keyId without explicit ephemeral opt-in must be rejected!");
+        assert.equal(unknownMatched.errorCode, ErrorCode.ERR_KEY_MISMATCH);
+        assert.equal(unknownMatched.signatureHex, null);
+        await handoffRejectUnknown.close();
+
+        // 2. With explicit user opt-in (#ephemeral-mode-checkbox checked), approval succeeds & returns publicKeyHex!
         const handoffPage = await context.newPage();
         await handoffPage.goto(frameHandoff.handoffUrl, { waitUntil: "networkidle" });
         await handoffPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
+        await handoffPage.check("#ephemeral-mode-checkbox");
         await Promise.all([
           handoffPage.waitForURL((u) => u.origin === cluster.dappOrigin && u.hash.includes("selune_res=")),
           handoffPage.click("#approve-handoff-btn"),
@@ -243,10 +339,131 @@ async function main() {
           { h: returnedHash, pending: { sessionId, requestId: reqId2, inputDigestHex: digestHex } }
         );
         assert.equal(matchedHandoff.ok, true);
+        assert.equal(typeof matchedHandoff.publicKeyHex, "string");
+        assert.ok(matchedHandoff.publicKeyHex.length === 130, "Handoff response must return derived P-256 publicKeyHex");
         assert.equal(matchedHandoff.isolation_posture, IsolationPosture.StrictTopLevelSigner);
         assert.equal(matchedHandoff.cleanupReceipt.preFallbackSecretOr, 0);
         assert.equal(matchedHandoff.cleanupReceipt.fullMemoryOr, 0);
         await handoffPage.close();
+
+        // 3. Reloading and approving the EXACT SAME #selune_req= fragment MUST be rejected with ERR_APPROVAL_CONSUMED!
+        const replayPage = await context.newPage();
+        await replayPage.goto(frameHandoff.handoffUrl, { waitUntil: "networkidle" });
+        await replayPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
+        await replayPage.check("#ephemeral-mode-checkbox");
+        await Promise.all([
+          replayPage.waitForURL((u) => u.origin === cluster.dappOrigin && u.hash.includes("selune_res=")),
+          replayPage.click("#approve-handoff-btn"),
+        ]);
+        const replayHash = await replayPage.evaluate(() => window.location.hash);
+        const replayMatched = await replayPage.evaluate(
+          ({ h, pending }) => window.__SELUNE_DAPP__.decodeAndMatchPublicHandoffResponse(h, pending),
+          { h: replayHash, pending: { sessionId, requestId: reqId2, inputDigestHex: digestHex } }
+        );
+        assert.equal(replayMatched.ok, false);
+        assert.equal(replayMatched.errorCode, ErrorCode.ERR_APPROVAL_CONSUMED);
+        await replayPage.close();
+
+        // 4. Expired deadlineMs handoff MUST be rejected with ERR_APPROVAL_EXPIRED!
+        const expiredReqId = generateRandomId128();
+        const expiredFrag = encodePublicHandoffRequest({
+          sessionId,
+          requestId: expiredReqId,
+          relyingOrigin: cluster.dappOrigin,
+          returnUrl: `${cluster.dappOrigin}/web/dapp_harness.html`,
+          keyId: "eph-expired-key",
+          keyEpoch: 1,
+          algorithm: KeyAlgorithm.P256Ecdsa,
+          profile: SigningProfile.P256TranscriptP1363,
+          purpose: "e2e-handoff",
+          inputDigestHex: digestHex,
+          payloadHex: bytesToHex(handoffPayload),
+          prehashAuthorized: false,
+          deadlineMs: Date.now() - 5000,
+        });
+        const expPage = await context.newPage();
+        await expPage.goto(`${cluster.signerOrigin}/web/signer.html#${expiredFrag}`, { waitUntil: "networkidle" });
+        await expPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
+        await expPage.check("#ephemeral-mode-checkbox");
+        await Promise.all([
+          expPage.waitForURL((u) => u.origin === cluster.dappOrigin && u.hash.includes("selune_res=")),
+          expPage.click("#approve-handoff-btn"),
+        ]);
+        const expHash = await expPage.evaluate(() => window.location.hash);
+        const expMatched = await expPage.evaluate(
+          ({ h, pending }) => window.__SELUNE_DAPP__.decodeAndMatchPublicHandoffResponse(h, pending),
+          { h: expHash, pending: { sessionId, requestId: expiredReqId, inputDigestHex: digestHex } }
+        );
+        assert.equal(expMatched.ok, false);
+        assert.equal(expMatched.errorCode, ErrorCode.ERR_APPROVAL_EXPIRED);
+        await expPage.close();
+
+        // 5. Requester-forged prehashAuthorized:true in URL fragment for a key without prehash policy MUST be rejected!
+        const cip49Dig = await sha256(new TextEncoder().encode("forged-prehash-digest"));
+        const cip49BindPre = buildCanonicalTranscript({
+          algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          relyingOrigin: cluster.dappOrigin,
+          purpose: "forged-prehash-check",
+          payload: cip49Dig,
+        });
+        const cip49BindHex = bytesToHex(await sha256(cip49BindPre));
+        const forgedPrehashReqId = generateRandomId128();
+        const forgedPrehashFrag = encodePublicHandoffRequest({
+          sessionId,
+          requestId: forgedPrehashReqId,
+          relyingOrigin: cluster.dappOrigin,
+          returnUrl: `${cluster.dappOrigin}/web/dapp_harness.html`,
+          keyId: "key-no-prehash-policy",
+          keyEpoch: 1,
+          algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          purpose: "forged-prehash-check",
+          inputDigestHex: cip49BindHex,
+          digest32Hex: bytesToHex(cip49Dig),
+          prehashAuthorized: true, // untrusted requester claim MUST be ignored!
+          deadlineMs: Date.now() + 60000,
+        });
+        const prehashPage = await context.newPage();
+        await prehashPage.goto(`${cluster.signerOrigin}/web/signer.html#${forgedPrehashFrag}`, { waitUntil: "networkidle" });
+        await prehashPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
+        await prehashPage.check("#ephemeral-mode-checkbox");
+        await prehashPage.check("#prehash-confirm-checkbox");
+        await Promise.all([
+          prehashPage.waitForURL((u) => u.origin === cluster.dappOrigin && u.hash.includes("selune_res=")),
+          prehashPage.click("#approve-handoff-btn"),
+        ]);
+        const prehashHash = await prehashPage.evaluate(() => window.location.hash);
+        const prehashMatched = await prehashPage.evaluate(
+          ({ h, pending }) => window.__SELUNE_DAPP__.decodeAndMatchPublicHandoffResponse(h, pending),
+          { h: prehashHash, pending: { sessionId, requestId: forgedPrehashReqId, inputDigestHex: cip49BindHex } }
+        );
+        assert.equal(prehashMatched.ok, false);
+        assert.equal(prehashMatched.errorCode, ErrorCode.ERR_UNAUTHORIZED_PREHASH);
+        await prehashPage.close();
+
+        // 6. Frame loaded with unlisted parentOrigin query param MUST refuse channel binding (ERR_INVALID_ORIGIN)!
+        const badFramePage = await context.newPage();
+        await badFramePage.goto(
+          `${cluster.signerOrigin}/web/frame.html?parentOrigin=${encodeURIComponent("https://evil.example")}&sessionId=${sessionId}`,
+          { waitUntil: "networkidle" }
+        );
+        await badFramePage.evaluate(() => window.__SELUNE_FRAME__.ready);
+        const badFrameCheck = await badFramePage.evaluate(() => ({
+          rejectionCode: window.__SELUNE_FRAME__.getOriginRejectionCode(),
+          channelNull: window.__SELUNE_FRAME__.getChannel() === null,
+          allowlist: window.__SELUNE_FRAME__.getAllowedParentOrigins(),
+        }));
+        assert.equal(badFrameCheck.rejectionCode, ErrorCode.ERR_INVALID_ORIGIN);
+        assert.equal(badFrameCheck.channelNull, true);
+        assert.ok(badFrameCheck.allowlist.includes(cluster.dappOrigin));
+        await badFramePage.close();
+
+        // 7. Non-canonical alias paths (/web//signer.html, /web/frame%2Ehtml) MUST return HTTP 404!
+        const aliasSigner = await rawHttpGetStatus("localhost", cluster.signerPort, "/web//signer.html");
+        const aliasFrame = await rawHttpGetStatus("localhost", cluster.signerPort, "/web/frame%2Ehtml");
+        assert.equal(aliasSigner.status, 404, "/web//signer.html MUST return 404");
+        assert.equal(aliasFrame.status, 404, "/web/frame%2Ehtml MUST return 404");
 
         // Verify CSP frame-ancestors blocks unlisted direct parent AND blocks unlisted intermediate ancestor!
         const unlistedPage = await context.newPage();
@@ -499,8 +716,25 @@ async function main() {
         await page.goto(`${cluster.signerOrigin}/web/signer.html`, { waitUntil: "networkidle" });
         await page.evaluate(() => window.__SELUNE_SIGNER__.ready);
 
-        // 1. Real navigator.locks exclusive contention across two concurrent Dedicated Workers
-        const contention = await page.evaluate(() => window.__SELUNE_SIGNER__.runWalContention("e2e-lock-vault", 100));
+        // 0. Assert production /src/signing_worker.mjs REJECTS every wal_* tamper/admin message!
+        for (const badType of [
+          "wal_init",
+          "wal_recover",
+          "wal_dump_raw_slots",
+          "wal_write_raw_slot",
+          "wal_inject_divergent_equal_gen",
+          "wal_hold_lock_contention",
+        ]) {
+          const prodReject = await runWorkerOpInPage(page, "/src/signing_worker.mjs", {
+            type: badType,
+            vaultId: "tamper-probe",
+          });
+          assert.equal(prodReject.ok, false, `Production signing_worker.mjs MUST reject ${badType}`);
+          assert.equal(prodReject.code, ErrorCode.ERR_INVALID_REQUEST);
+        }
+
+        // 1. Real navigator.locks exclusive contention across two concurrent Dedicated Workers (via test worker)
+        const contention = await runTestWalContention(page, "e2e-lock-vault", 100);
         const nonOverlapping =
           contention.w2.acquiredAt >= contention.w1.releasedAt - 2 ||
           contention.w1.acquiredAt >= contention.w2.releasedAt - 2;
@@ -508,19 +742,13 @@ async function main() {
 
         // 2. Initialize OPFS WAL, snapshot valid slots, inject torn inactive slot -> recovers cleanly!
         const walVault = "e2e-wal-faults";
-        await page.evaluate(
-          (v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_init", vaultId: v, keyId: "k-wal", epoch: 1, keyBindingDigest: "a".repeat(64) }),
-          walVault
-        );
-        const snap1 = await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_dump_raw_slots", vaultId: v }), walVault);
+        await runTestWorkerOp(page, { type: "wal_init", vaultId: walVault, keyId: "k-wal", epoch: 1, keyBindingDigest: "a".repeat(64) });
+        const snap1 = await runTestWorkerOp(page, { type: "wal_dump_raw_slots", vaultId: walVault });
         assert.ok(snap1.slotA.length > 52);
 
         // Write truncated torn inactive slot B -> recovery succeeds & flags recoveredFromTornInactiveSlot
-        await page.evaluate(
-          ({ v, torn }) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_write_raw_slot", vaultId: v, slotName: "B", bytes: torn }),
-          { v: walVault, torn: snap1.slotA.slice(0, 20) }
-        );
-        const recTorn = await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v }), walVault);
+        await runTestWorkerOp(page, { type: "wal_write_raw_slot", vaultId: walVault, slotName: "B", bytes: snap1.slotA.slice(0, 20) });
+        const recTorn = await runTestWorkerOp(page, { type: "wal_recover", vaultId: walVault });
         assert.equal(recTorn.activeSlot, "A");
         assert.equal(recTorn.recoveredFromTornInactiveSlot, true);
         assert.equal(recTorn.wholeStoreFreshness, "NonUpgradableEvidence");
@@ -528,81 +756,84 @@ async function main() {
         // Corrupt MAC on active slot A (while B is torn) -> ERR_WAL_CORRUPT
         const badSlotA = [...snap1.slotA];
         badSlotA[badSlotA.length - 1] ^= 0xff;
-        await page.evaluate(
-          ({ v, bad }) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_write_raw_slot", vaultId: v, slotName: "A", bytes: bad }),
-          { v: walVault, bad: badSlotA }
-        );
-        const corruptMacRes = await page.evaluate(async (v) => {
-          try {
-            await window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v });
-            return { failed: false };
-          } catch (err) {
-            return { failed: true, code: err.code };
-          }
-        }, walVault);
-        assert.equal(corruptMacRes.failed, true);
-        assert.equal(corruptMacRes.code, ErrorCode.ERR_WAL_CORRUPT);
+        await runTestWorkerOp(page, { type: "wal_write_raw_slot", vaultId: walVault, slotName: "A", bytes: badSlotA });
+        let corruptMacCode = null;
+        try {
+          await runTestWorkerOp(page, { type: "wal_recover", vaultId: walVault });
+        } catch (err) {
+          corruptMacCode = err.code;
+        }
+        assert.equal(corruptMacCode, ErrorCode.ERR_WAL_CORRUPT);
 
         // Divergent equal-generation slots in real Chromium OPFS -> ERR_WAL_DIVERGENT
         const divVault = "e2e-wal-divergent";
-        await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_inject_divergent_equal_gen", vaultId: v }), divVault);
-        const divRes = await page.evaluate(async (v) => {
-          try {
-            await window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v });
-            return { failed: false };
-          } catch (err) {
-            return { failed: true, code: err.code };
-          }
-        }, divVault);
-        assert.equal(divRes.failed, true);
-        assert.equal(divRes.code, ErrorCode.ERR_WAL_DIVERGENT);
+        await runTestWorkerOp(page, { type: "wal_inject_divergent_equal_gen", vaultId: divVault });
+        let divCode = null;
+        try {
+          await runTestWorkerOp(page, { type: "wal_recover", vaultId: divVault });
+        } catch (err) {
+          divCode = err.code;
+        }
+        assert.equal(divCode, ErrorCode.ERR_WAL_DIVERGENT);
 
         // Restore valid older slot snapshot into walVault to explicitly document whole-store rollback as NonUpgradableEvidence
-        await page.evaluate(
-          ({ v, good }) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_write_raw_slot", vaultId: v, slotName: "A", bytes: good }),
-          { v: walVault, good: snap1.slotA }
-        );
-        await page.evaluate(
-          ({ v }) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_write_raw_slot", vaultId: v, slotName: "B", bytes: [] }),
-          { v: walVault }
-        );
+        await runTestWorkerOp(page, { type: "wal_write_raw_slot", vaultId: walVault, slotName: "A", bytes: snap1.slotA });
+        await runTestWorkerOp(page, { type: "wal_write_raw_slot", vaultId: walVault, slotName: "B", bytes: [] });
 
-        // EphemeralSessionMode signing: strictly zero OPFS/IDB touch & leaves vault slots untouched!
-        const ephMsg = buildCanonicalTranscript({
-          algorithm: KeyAlgorithm.P256Ecdsa,
-          profile: SigningProfile.P256TranscriptP1363,
-          relyingOrigin: cluster.dappOrigin,
-          purpose: "e2e-ephemeral",
-          payload: new TextEncoder().encode("ephemeral-only-msg"),
-        });
-        const ephRes = await page.evaluate(
-          async ({ msgHex, digest, reqId }) =>
-            window.__SELUNE_SIGNER__.executeAttempt({
-              requestId: reqId,
-              inputDigestHex: digest,
-              custodyMode: "EphemeralSessionMode",
-              profile: "P256TranscriptP1363",
-              canonicalInputBytes: msgHex,
-              keyId: "eph-only",
-              keyEpoch: 1,
-            }),
-          { msgHex: bytesToHex(ephMsg), digest: bytesToHex(await sha256(ephMsg)), reqId: generateRandomId128() }
-        );
+        // EphemeralSessionMode in a FRESH BrowserContext leaves OPFS completely EMPTY (zero sync_probe.bin touch!)
+        const ephContext = await browser.newContext();
+        let ephRes;
+        let freshOpfsEntries = -1;
+        try {
+          const ephPage = await ephContext.newPage();
+          await ephPage.goto(`${cluster.signerOrigin}/web/signer.html?mode=ephemeral`, { waitUntil: "networkidle" });
+          await ephPage.evaluate(() => window.__SELUNE_SIGNER__.ready);
+          const ephMsg = buildCanonicalTranscript({
+            algorithm: KeyAlgorithm.P256Ecdsa,
+            profile: SigningProfile.P256TranscriptP1363,
+            relyingOrigin: cluster.dappOrigin,
+            purpose: "e2e-ephemeral",
+            payload: new TextEncoder().encode("ephemeral-only-msg"),
+          });
+          ephRes = await ephPage.evaluate(
+            async ({ msgHex, digest, reqId }) =>
+              window.__SELUNE_SIGNER__.executeAttempt({
+                requestId: reqId,
+                inputDigestHex: digest,
+                custodyMode: "EphemeralSessionMode",
+                profile: "P256TranscriptP1363",
+                canonicalInputBytes: msgHex,
+                keyId: "eph-only",
+                keyEpoch: 1,
+              }),
+            { msgHex: bytesToHex(ephMsg), digest: bytesToHex(await sha256(ephMsg)), reqId: generateRandomId128() }
+          );
+          freshOpfsEntries = await ephPage.evaluate(async () => {
+            const root = await navigator.storage.getDirectory();
+            let count = 0;
+            for await (const _entry of root.entries()) count += 1;
+            return count;
+          });
+        } finally {
+          await ephContext.close();
+        }
         assert.equal(ephRes.ok, true);
         assert.equal(ephRes.ephemeralReport.opfsTouched, false);
         assert.equal(ephRes.ephemeralReport.indexedDbTouched, false);
         assert.equal(ephRes.ephemeralReport.transientScope, true);
+        assert.equal(freshOpfsEntries, 0, "EphemeralSessionMode MUST leave OPFS completely empty (no sync_probe.bin)!");
 
         // Simulated restoration of two valid older slots explicitly reported as NonUpgradableEvidence (WASM-SIGN-049)
-        const recWholeStoreNote = await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v }), walVault);
+        const recWholeStoreNote = await runTestWorkerOp(page, { type: "wal_recover", vaultId: walVault });
         assert.equal(recWholeStoreNote.wholeStoreFreshness, "NonUpgradableEvidence");
 
         return {
+          prodWorkerRejectedAllWalTamperOps: true,
           exclusiveWebLockSerialized: nonOverlapping,
           tornInactiveSlotRecovered: recTorn.recoveredFromTornInactiveSlot,
-          divergentEqualGenRefused: divRes.code,
-          corruptedMacRefused: corruptMacRes.code,
-          ephemeralZeroOpfsConfirmed: !ephRes.ephemeralReport.opfsTouched && !ephRes.ephemeralReport.indexedDbTouched,
+          divergentEqualGenRefused: divCode,
+          corruptedMacRefused: corruptMacCode,
+          ephemeralZeroOpfsConfirmed: freshOpfsEntries === 0 && !ephRes.ephemeralReport.opfsTouched && !ephRes.ephemeralReport.indexedDbTouched,
           wholeStoreRollbackBoundary: recWholeStoreNote.wholeStoreFreshness,
         };
       } finally {
@@ -759,6 +990,18 @@ async function main() {
               passphraseRecoveryOptIn: true,
               managedDomInputExceptionApproved: true,
             });
+            const runTestWalInit = (payload) =>
+              new Promise((resolve, reject) => {
+                const w = new Worker("/test/test_signing_worker.mjs", { type: "module" });
+                w.addEventListener("message", (ev) => {
+                  w.terminate();
+                  if (ev.data?.ok) resolve(ev.data);
+                  else reject(new Error(ev.data?.message ?? "wal_init failed"));
+                });
+                w.postMessage(payload);
+              });
+            const passSalts = new Set();
+            const passIvs = new Set();
             const passEnv = await H.sealSecp256k1Envelope({
               secretScalar32: H.hexToBytes(secretEcdsaHex),
               wrappingKey: passKey,
@@ -770,6 +1013,8 @@ async function main() {
               kdfParams,
               publicKeyHex: pubEcdsaHex,
               salt: saltEcdsa,
+              retainedSalts: passSalts,
+              retainedIvs: passIvs,
             });
             const { wrappingKey: wrongPassKey } = await H.derivePassphraseWrappingKey({
               passphraseBytes: new TextEncoder().encode("wrong-passphrase-999"),
@@ -795,6 +1040,8 @@ async function main() {
             }
 
             // Seal real secp256k1 ECDSA envelope with PRF wrappingKey + init OPFS WAL + sign all 3 ECDSA profiles inside Chromium Dedicated Workers!
+            const prfSalts = new Set();
+            const prfIvs = new Set();
             const ecdsaEnv = await H.sealSecp256k1Envelope({
               secretScalar32: H.hexToBytes(secretEcdsaHex),
               wrappingKey: ecdsaWrapKey,
@@ -806,9 +1053,11 @@ async function main() {
               kdfParams: { hkdf: "SHA-256" },
               publicKeyHex: pubEcdsaHex,
               salt: saltEcdsa,
+              retainedSalts: prfSalts,
+              retainedIvs: prfIvs,
             });
             const ecdsaBind = H.bytesToHex(await H.sha256(H.hexToBytes(pubEcdsaHex)));
-            await window.__SELUNE_SIGNER__.runWalWorkerOp({
+            await runTestWalInit({
               type: "wal_init",
               vaultId: "e2e-secp-ecdsa",
               keyId: "secp-k1",
@@ -885,9 +1134,11 @@ async function main() {
               kdfParams: { hkdf: "SHA-256" },
               publicKeyHex: pubBip340Hex,
               salt: saltBip,
+              retainedSalts: prfSalts,
+              retainedIvs: prfIvs,
             });
             const bipBind = H.bytesToHex(await H.sha256(H.hexToBytes(pubBip340Hex)));
-            await window.__SELUNE_SIGNER__.runWalWorkerOp({
+            await runTestWalInit({
               type: "wal_init",
               vaultId: "e2e-secp-bip340",
               keyId: "bip340-k1",
@@ -1001,90 +1252,95 @@ async function main() {
         const msgHex = bytesToHex(msg);
         const digestHex = bytesToHex(await sha256(msg));
 
-        // 1. Omitted-wipe mutant MUST be caught BEFORE host fallback!
+        // 1. Omitted-wipe mutant (via test-only /test/test_signing_worker.mjs) MUST be caught BEFORE host fallback!
         const reqOmit = generateRandomId128();
-        const omitRes = await page.evaluate(
-          async ({ v, k, pub, mHex, dHex, reqId }) => {
-            try {
-              await window.__SELUNE_SIGNER__.executeAttempt({
-                requestId: reqId,
-                inputDigestHex: dHex,
-                custodyMode: "PersistentOpfs",
-                profile: "P256TranscriptP1363",
-                canonicalInputBytes: mHex,
-                keyId: k,
-                keyEpoch: 1,
-                vaultId: v,
-                publicKeyHex: pub,
-                testFaultInjection: "omitted_wipe_mutant",
-              });
-              return { caught: false };
-            } catch (err) {
-              return { caught: true, code: err.code, details: err.details };
-            }
-          },
-          { v: vaultId, k: keyId, pub: enrolled.publicKeyHex, mHex: msgHex, dHex: digestHex, reqId: reqOmit }
-        );
-        assert.equal(omitRes.caught, true);
+        const omitRes = await runWorkerOpInPage(page, "/test/test_signing_worker.mjs", {
+          type: "sign_once_fault",
+          requestId: reqOmit,
+          inputDigestHex: digestHex,
+          custodyMode: "PersistentOpfs",
+          profile: "P256TranscriptP1363",
+          canonicalInputHex: msgHex,
+          keyId,
+          keyEpoch: 1,
+          vaultId,
+          publicKeyHex: enrolled.publicKeyHex,
+          keyBindingDigest: enrolled.publicKeyDigestHex,
+          testFaultInjection: "omitted_wipe_mutant",
+        });
+        assert.equal(omitRes.ok, false);
         assert.equal(omitRes.code, ErrorCode.ERR_OMITTED_WIPE_DETECTED);
         assert.ok(omitRes.details.preFallbackSecretOr !== 0);
         assert.equal(omitRes.details.fullMemoryOr, 0);
 
-        const walAfterOmit = await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v }), vaultId);
+        const walAfterOmit = await runTestWorkerOp(page, { type: "wal_recover", vaultId });
         assert.equal(walAfterOmit.state, "Reserved", "Omitted-wipe mutant must NEVER commit Completed!");
         assert.equal(walAfterOmit.unresolvedRequestId, reqOmit);
 
-        // 2. Worker dies before cleanup ack -> withholds signature & fences interrupted attempt!
+        // 2. Worker dies before cleanup ack (via test-only worker) -> withholds signature & fences interrupted attempt in WAL!
         const reqDeath = generateRandomId128();
-        const deathRes = await page.evaluate(
-          async ({ v, k, pub, mHex, dHex, reqId }) => {
-            try {
-              await window.__SELUNE_SIGNER__.executeAttempt({
-                requestId: reqId,
-                inputDigestHex: dHex,
-                custodyMode: "PersistentOpfs",
-                profile: "P256TranscriptP1363",
-                canonicalInputBytes: mHex,
-                keyId: k,
-                keyEpoch: 1,
-                vaultId: v,
-                publicKeyHex: pub,
-                testFaultInjection: "die_before_cleanup",
-                timeoutMs: 900,
-              });
-              return { withheld: false };
-            } catch (err) {
-              return {
-                withheld: true,
-                code: err.code,
-                fencedInController: window.__SELUNE_SIGNER__.controller.fencedRequestIds.has(reqId),
-              };
-            }
+        const deathRes = await runWorkerOpInPage(
+          page,
+          "/test/test_signing_worker.mjs",
+          {
+            type: "sign_once_fault",
+            requestId: reqDeath,
+            inputDigestHex: digestHex,
+            custodyMode: "PersistentOpfs",
+            profile: "P256TranscriptP1363",
+            canonicalInputHex: msgHex,
+            keyId,
+            keyEpoch: 1,
+            vaultId,
+            publicKeyHex: enrolled.publicKeyHex,
+            keyBindingDigest: enrolled.publicKeyDigestHex,
+            testFaultInjection: "die_before_cleanup",
           },
-          { v: vaultId, k: keyId, pub: enrolled.publicKeyHex, mHex: msgHex, dHex: digestHex, reqId: reqDeath }
+          900
         );
-        assert.equal(deathRes.withheld, true);
+        assert.equal(deathRes.ok, false);
         assert.ok(deathRes.code === ErrorCode.ERR_WORKER_TIMEOUT || deathRes.code === ErrorCode.ERR_WORKER_DIED);
-        assert.equal(deathRes.fencedInController, true);
 
-        const walAfterDeath = await page.evaluate((v) => window.__SELUNE_SIGNER__.runWalWorkerOp({ type: "wal_recover", vaultId: v }), vaultId);
+        const walAfterDeath = await runTestWorkerOp(page, { type: "wal_recover", vaultId });
         assert.equal(walAfterDeath.state, "Reserved");
         assert.equal(walAfterDeath.unresolvedRequestId, reqDeath);
 
-        // 3. Second-request worker reuse REJECTED with ERR_SINGLE_ATTEMPT_VIOLATION!
+        // 3. Production worker single-attempt reuse REJECTED with ERR_SINGLE_ATTEMPT_VIOLATION (testing raw /src/signing_worker.mjs directly)!
         const reuseRes = await page.evaluate(
-          ({ mHex, dHex, reqId }) =>
-            window.__SELUNE_SIGNER__.testSecondRequestWorkerReuse({
-              requestId: reqId,
-              inputDigestHex: dHex,
-              custodyMode: "EphemeralSessionMode",
-              profile: "P256TranscriptP1363",
-              canonicalInputBytes: mHex,
-              canonicalInputHex: mHex,
-              keyId: "eph-reuse-test",
-              keyEpoch: 1,
-            }),
-          { mHex: msgHex, dHex: digestHex, reqId: generateRandomId128() }
+          async ({ mHex, dHex, reqId1, reqId2 }) => {
+            const w = new Worker("/src/signing_worker.mjs", { type: "module" });
+            const sendOnce = (payload) =>
+              new Promise((resolve) => {
+                w.addEventListener("message", (ev) => resolve(ev.data), { once: true });
+                w.postMessage(payload);
+              });
+            try {
+              const firstReply = await sendOnce({
+                type: "sign_once",
+                requestId: reqId1,
+                inputDigestHex: dHex,
+                custodyMode: "EphemeralSessionMode",
+                profile: "P256TranscriptP1363",
+                canonicalInputHex: mHex,
+                keyId: "eph-reuse-test",
+                keyEpoch: 1,
+              });
+              const secondReply = await sendOnce({
+                type: "sign_once",
+                requestId: reqId2,
+                inputDigestHex: dHex,
+                custodyMode: "EphemeralSessionMode",
+                profile: "P256TranscriptP1363",
+                canonicalInputHex: mHex,
+                keyId: "eph-reuse-test",
+                keyEpoch: 1,
+              });
+              return { firstOk: firstReply.ok === true, secondReply };
+            } finally {
+              w.terminate();
+            }
+          },
+          { mHex: msgHex, dHex: digestHex, reqId1: generateRandomId128(), reqId2: generateRandomId128() }
         );
         assert.equal(reuseRes.firstOk, true);
         assert.equal(reuseRes.secondReply.ok, false);

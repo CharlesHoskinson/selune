@@ -1,6 +1,7 @@
 // Signer Window Worker Orchestrator:
 // - Spawns a FRESH Dedicated Worker per signing attempt (`new Worker(..., { type: "module" })`).
-// - Verifies CleanupReceipt & signature, calls `worker.terminate()`, and ONLY THEN releases signature!
+// - Verifies pinned Wasm SHA-256 + production artifactKind CleanupReceipt & signature,
+//   ALWAYS calls `worker.terminate()` BEFORE releasing any signature!
 // - If worker dies or times out before cleanup acknowledgment: withholds signature & fences attempt!
 // - Orchestrates fresh-worker P-256 enrollment & revoke-before-delete.
 
@@ -15,6 +16,8 @@ import { verifyCleanupReceipt } from "./signing_core.mjs";
 import { verifyP256SignatureWithWebCrypto } from "./p256_custody.mjs";
 import { probeIsolationPosture, assertIsolatedSigningAdmitted } from "./posture.mjs";
 import { generateRandomId128 } from "./framing.mjs";
+import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
+import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 
 const DEFAULT_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
 const DEFAULT_P256_ENROLL_WORKER_URL = new URL("./p256_enrollment_worker.mjs", import.meta.url);
@@ -24,12 +27,14 @@ export class BrowserHardenedWasmSignerController {
     this.signingWorkerUrl = options.signingWorkerUrl ?? DEFAULT_SIGNING_WORKER_URL;
     this.p256EnrollWorkerUrl = options.p256EnrollWorkerUrl ?? DEFAULT_P256_ENROLL_WORKER_URL;
     this.workerTimeoutMs = options.workerTimeoutMs ?? 15000;
+    this.expectedWasmSha256 = WASM_SHA256;
+    this.expectedArtifactKind = PRODUCTION_ARTIFACT_KIND;
     this.fencedRequestIds = new Set();
     this.terminatedWorkerIds = new Set();
     this._lastPosture = null;
   }
 
-  _runOneShotWorker(workerUrl, payload, { timeoutMs = this.workerTimeoutMs, keepAliveForReuseTest = false } = {}) {
+  _runOneShotWorker(workerUrl, payload, { timeoutMs = this.workerTimeoutMs } = {}) {
     const worker = new Worker(workerUrl, { type: "module" });
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -44,11 +49,10 @@ export class BrowserHardenedWasmSignerController {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        if (!keepAliveForReuseTest) {
-          worker.terminate();
-        }
+        // Unconditionally terminate the one-shot worker BEFORE resolving or releasing anything!
+        worker.terminate();
         if (err) reject(err);
-        else resolve({ data, worker: keepAliveForReuseTest ? worker : null });
+        else resolve({ data, terminatedBeforeRelease: true });
       };
 
       worker.addEventListener("message", (ev) => {
@@ -81,10 +85,17 @@ export class BrowserHardenedWasmSignerController {
   }
 
   async probePosture(options = {}) {
+    const skipOpfsProbe = Boolean(
+      options.skipOpfsProbe || options.custodyMode === CustodyMode.EphemeralSessionMode
+    );
     const posture = await probeIsolationPosture({
       ...options,
       runWorkerProbe: async () => {
-        const { data } = await this._runOneShotWorker(this.signingWorkerUrl, { type: "probe" }, { timeoutMs: 8000 });
+        const { data } = await this._runOneShotWorker(
+          this.signingWorkerUrl,
+          { type: "probe", skipOpfsProbe },
+          { timeoutMs: 8000 }
+        );
         return data.probe;
       },
     });
@@ -92,9 +103,8 @@ export class BrowserHardenedWasmSignerController {
     return posture;
   }
 
-  // Persistent P-256 enrollment using TWO separate fresh dedicated workers (WASM-SIGN-003, 004)
+  // Persistent P-256 enrollment using THREE separate fresh dedicated workers (WASM-SIGN-003, 004)
   async enrollPersistentP256({ vaultId, keyId, epoch = 1 }) {
-    // Fresh worker 1: generate non-extractable P-256 key pair, write InactiveEnrollment WAL, store IDB handle
     const { data: genRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
       action: "generate_and_persist_inactive",
       vaultId,
@@ -102,7 +112,6 @@ export class BrowserHardenedWasmSignerController {
       epoch,
     });
 
-    // Fresh worker 2 (distinct dedicated worker in same storage bucket): reopen handle, validate, challenge sign+verify
     const { data: reopenRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
       action: "reopen_and_verify_challenge",
       vaultId,
@@ -116,7 +125,6 @@ export class BrowserHardenedWasmSignerController {
       throw new SigningError(ErrorCode.ERR_KEY_NOT_ACTIVE, "Fresh worker reopen challenge failed");
     }
 
-    // Fresh worker 3: activate identity in OPFS WAL ONLY after reopen worker passed & terminated
     const { data: actRes } = await this._runOneShotWorker(this.p256EnrollWorkerUrl, {
       action: "activate_enrollment",
       vaultId,
@@ -149,7 +157,7 @@ export class BrowserHardenedWasmSignerController {
     return data;
   }
 
-  // Execute one-shot signing in a fresh dedicated worker; verify receipt & terminate BEFORE releasing signature!
+  // Execute one-shot signing in a fresh dedicated worker; verify pinned receipt & terminate BEFORE releasing signature!
   async executeSigningAttempt({
     posture = null,
     requireStrictTopLevel = true,
@@ -166,16 +174,13 @@ export class BrowserHardenedWasmSignerController {
     keyBindingDigest = null,
     secp256k1Envelope = null,
     wrappingKey = null,
-    testFaultInjection = null,
-    injectedEntropy256 = null,
     timeoutMs = this.workerTimeoutMs,
-    keepAliveForReuseTest = false,
   }) {
     if (this.fencedRequestIds.has(requestId)) {
       throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Attempt ${requestId} was previously fenced`, { requestId });
     }
 
-    const activePosture = posture ?? (await this.probePosture());
+    const activePosture = posture ?? (await this.probePosture({ custodyMode }));
     if (requireStrictTopLevel) {
       assertIsolatedSigningAdmitted(activePosture, {
         allowFramedPublicOnly: false,
@@ -191,8 +196,8 @@ export class BrowserHardenedWasmSignerController {
           ? canonicalInputBytes
           : bytesToHex(new Uint8Array(canonicalInputBytes));
 
-    let worker = null;
     let res;
+    let terminatedBeforeRelease = false;
     try {
       const outcome = await this._runOneShotWorker(
         this.signingWorkerUrl,
@@ -212,37 +217,38 @@ export class BrowserHardenedWasmSignerController {
           keyBindingDigest,
           secp256k1Envelope,
           wrappingKey,
-          testFaultInjection,
-          injectedEntropy256: injectedEntropy256 ? Array.from(injectedEntropy256) : null,
         },
-        { timeoutMs, keepAliveForReuseTest }
+        { timeoutMs }
       );
       res = outcome.data;
-      worker = outcome.worker;
+      terminatedBeforeRelease = outcome.terminatedBeforeRelease === true;
     } catch (err) {
       // Worker died, timed out, or failed cleanup -> withhold signature and fence attempt (WASM-SIGN-044)
       this.fencedRequestIds.add(requestId);
       throw err;
     }
 
-    // Verify bound CleanupReceipt before releasing signature!
+    if (!terminatedBeforeRelease) {
+      this.fencedRequestIds.add(requestId);
+      throw new SigningError(
+        ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+        "Worker was not terminated before signature release",
+        { requestId }
+      );
+    }
+    this.terminatedWorkerIds.add(workerId);
+
+    // Verify bound CleanupReceipt against pinned production WASM_SHA256 & artifactKind BEFORE releasing signature!
     try {
       verifyCleanupReceipt(res.cleanupReceipt, {
         requestId,
         workerId,
+        wasmSha256: this.expectedWasmSha256,
+        artifactKind: this.expectedArtifactKind,
       });
     } catch (err) {
-      if (worker) worker.terminate();
       this.fencedRequestIds.add(requestId);
       throw err;
-    }
-
-    // Terminate worker BEFORE publishing signature (unless explicit reuse-rejection test holds reference)
-    let terminatedBeforeRelease = false;
-    if (!keepAliveForReuseTest) {
-      // _runOneShotWorker already called worker.terminate() in finish()
-      this.terminatedWorkerIds.add(workerId);
-      terminatedBeforeRelease = true;
     }
 
     const sigBytes = new Uint8Array(res.signature);
@@ -253,7 +259,6 @@ export class BrowserHardenedWasmSignerController {
         canonicalTranscriptBytes: hexToBytes(inputHex, "canonicalInputHex"),
       });
       if (!ok) {
-        if (worker) worker.terminate();
         this.fencedRequestIds.add(requestId);
         throw new SigningError(ErrorCode.ERR_VERIFY_FAILED, "Window post-release verification of P-256 signature failed", {
           requestId,
@@ -274,8 +279,7 @@ export class BrowserHardenedWasmSignerController {
       custodyMode: res.custodyMode,
       ephemeralReport: res.ephemeralReport,
       walCommit: res.walCommit,
-      terminatedBeforeRelease,
-      _testWorkerRef: worker,
+      terminatedBeforeRelease: true,
     };
   }
 }

@@ -4,10 +4,10 @@
   "evidenceLevel": "L1",
   "promotesToConstantTimeProof": false,
   "constantTimeClaimDisallowedReason": "Empirical browser/Wasm Welch t-test timing telemetry cannot establish constant-time execution or exclude microarchitectural/JIT leakage (WASM-SIGN-030, WASM-SIGN-051).",
-  "generatedAt": "2026-12-02T00:13:12.655Z",
+  "generatedAt": "2026-12-02T02:04:00.060Z",
   "artifact": {
     "artifactKind": "moonbit_production_wasm",
-    "wasmSha256": "f86995b071bfb20a637160746007b56b388046ff6baec37521a7ffc9adb8866b",
+    "wasmSha256": "b6d91daf29a3c089c7689456477910bad9e0ea45eed57abc661b3bad60aac43f",
     "abiContract": "selune-wasm-signer-abi-v1"
   },
   "runtime": {
@@ -30,23 +30,23 @@
     "detected": true,
     "nA": 400,
     "nB": 400,
-    "meanA_ns": 818,
-    "meanB_ns": 13093,
-    "stdA_ns": 5510,
-    "stdB_ns": 9316,
-    "welchT": -22.6831,
-    "absT": 22.6831
+    "meanA_ns": 387,
+    "meanB_ns": 13595,
+    "stdA_ns": 239,
+    "stdB_ns": 10421,
+    "welchT": -25.3426,
+    "absT": 25.3426
   },
   "targetObservation": {
     "withinThresholdAtObservedSampleSize": true,
     "nA": 80,
     "nB": 80,
-    "meanA_ns": 1049626,
-    "meanB_ns": 1075745,
-    "stdA_ns": 59841,
-    "stdB_ns": 86529,
-    "welchT": -2.2205,
-    "absT": 2.2205
+    "meanA_ns": 1106539,
+    "meanB_ns": 1071784,
+    "stdA_ns": 99846,
+    "stdB_ns": 64514,
+    "welchT": 2.615,
+    "absT": 2.615
   },
   "nonUpgradableBoundaries": {
     "process_placement": "NonUpgradableEvidence",

@@ -125,6 +125,9 @@ jobs:
           ./bin/selune mars check openspec/changes/selune-cardano-ledger/obligations.mars --fresh
           ./bin/selune mars check openspec/changes/selune-wasm-signing/obligations.mars --fresh --exercise
 
+      - name: Lean 4 formal specification build (required before MARS audit)
+        run: ./bin/selune spec-build
+
       - name: Fail-closed MARS formal release audit
         run: |
           set -euo pipefail
@@ -136,10 +139,12 @@ jobs:
           ./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars
           ./bin/selune mars audit mars-next/examples/selune_commit_queue/obligations.mars
 
-      - name: Linear-memory WASM signer tests, artifact inspection & browser conformance
+      - name: Linear-memory WASM signer source rebuild, tests, artifact inspection & browser conformance
         run: |
           set -euo pipefail
+          (cd libs/crypto_wasm_signer/prove_kernels && moon test --target native --deny-warn)
           (cd libs/crypto_wasm_signer && moon test --target native --deny-warn && moon test --target wasm --deny-warn)
+          (cd libs/crypto_wasm_signer/wasm_export && moon build --target wasm --release --deny-warn && moon build --target wasm --release --output-wat --deny-warn)
           node libs/crypto_wasm_signer/scripts/inspect_wasm_artifact.mjs
           node bindings/wasm-signer/scripts/sync_wasm.mjs --check
           node bindings/wasm-signer/test/conformance.mjs
@@ -277,12 +282,15 @@ jobs:
       - name: MoonBit formal proofs (moon prove default prelude)
         run: ./bin/selune prove --jobs 2 --timeout 30 all
 
-      - name: MoonBit machine-integer formal proofs (crypto, crypto_proof_kernels & selunecraft)
+      - name: MoonBit machine-integer formal proofs (crypto, crypto_proof_kernels, crypto_wasm_signer & selunecraft)
         run: |
           set -euo pipefail
           ./bin/selune prove --machine-int --jobs 2 --timeout 30 proofs/crypto
           if [ -d libs/crypto_proof_kernels ]; then
             ./bin/selune prove --machine-int --jobs 2 --timeout 30 libs/crypto_proof_kernels
+          fi
+          if [ -d libs/crypto_wasm_signer/prove_kernels ]; then
+            ./bin/selune prove --machine-int --jobs 2 --timeout 30 libs/crypto_wasm_signer/prove_kernels
           fi
           ./bin/selune prove --machine-int --jobs 2 --timeout 30 selunecraft
 

@@ -181,21 +181,19 @@ fn homog_ct_select(
 
 ///|
 /// Homogeneous projective coordinate randomization `(X, Y, Z) -> (lam*X, lam*Y, lam*Z)`
-/// (`WASM-SIGN-016`). Strictly rejects `lam == 0` (`ERR_ZERO_COMPONENT`).
+/// directly from a wipeable `Fe9Secp256k1` mask (`WASM-SIGN-016`).
+/// Strictly rejects `lam == 0` (`ERR_ZERO_COMPONENT`).
 /// Preserves both finite points `(X/Z, Y/Z)` AND the valid infinity class `(0 : Y : 0)`.
-fn HomogPointSecp256k1::scale_homogeneous(
+fn HomogPointSecp256k1::scale_homogeneous_fe9(
   self : HomogPointSecp256k1,
-  lam : @field.FpSecp256k1,
+  lam_fe : @field.Fe9Secp256k1,
 ) -> Result[Unit, Int] {
-  if lam.is_zero_choice().to_bool() {
+  if @field.fe9_secp_is_zero_mask(lam_fe) != 0UL {
     return Err(ERR_ZERO_COMPONENT)
   }
-  let lam_fe = @field.fe9_secp_zero()
-  @field.fe9_secp_from_fp(lam_fe, lam)
   @field.fe9_secp_mul(self.x, self.x, lam_fe)
   @field.fe9_secp_mul(self.y, self.y, lam_fe)
   @field.fe9_secp_mul(self.z, self.z, lam_fe)
-  @field.fe9_secp_wipe(lam_fe)
   Ok(())
 }
 
@@ -372,19 +370,13 @@ fn rcb_alg9_double_homog(
 
 ///|
 /// Fixed 384-bit double-and-add scalar multiplication `[k + r1*n]G` using
-/// homogeneous RCB Alg 7 & Alg 9 on projectively randomized points (`WASM-SIGN-015`, `016`).
-///
-/// - Computes exact unreduced 384-bit `K = k + r1 * n` (`1 <= r1 < 2^128`), never truncating
-///   or reducing `K` to 256 bits before multiplication.
-/// - Randomizes BOTH base point `G` and working accumulator by `lambda1 in F_p*`.
-/// - Processes all 384 bits (383 down to 0, including leading zeros) unconditionally.
-/// - Applies an independent fresh `lambda2 in F_p*` before constant-time affine conversion.
-/// - Wipes all secret scalar limbs and `Fe9` workspace registers before returning.
-fn scalar_mul_base_widened_384_blinded(
+/// homogeneous RCB Alg 7 & Alg 9 on projectively randomized points (`WASM-SIGN-015`, `016`),
+/// taking wipeable `Fe9Secp256k1` randomization masks directly.
+fn scalar_mul_base_widened_384_blinded_fe9(
   k : @core.U256,
   r1_limbs : FixedArray[UInt],
-  lambda1 : @field.FpSecp256k1,
-  lambda2 : @field.FpSecp256k1,
+  lambda1 : @field.Fe9Secp256k1,
+  lambda2 : @field.Fe9Secp256k1,
 ) -> Result[@curve.AffinePointSecp256k1, Int] {
   let widened = match WidenedScalar384::from_k_and_r1(k, r1_limbs) {
     Ok(v) => v
@@ -396,7 +388,7 @@ fn scalar_mul_base_widened_384_blinded(
   let sum_pt = HomogPointSecp256k1::zero_alloc()
   let ws = RcbHomogWs::new()
 
-  match base_g.scale_homogeneous(lambda1) {
+  match base_g.scale_homogeneous_fe9(lambda1) {
     Ok(_) => ()
     Err(e) => {
       widened.wipe()
@@ -408,7 +400,7 @@ fn scalar_mul_base_widened_384_blinded(
       return Err(e)
     }
   }
-  match acc.scale_homogeneous(lambda1) {
+  match acc.scale_homogeneous_fe9(lambda1) {
     Ok(_) => ()
     Err(e) => {
       widened.wipe()
@@ -443,7 +435,7 @@ fn scalar_mul_base_widened_384_blinded(
   }
 
   // Independent fresh projective randomization before affine inversion.
-  let res = match acc.scale_homogeneous(lambda2) {
+  let res = match acc.scale_homogeneous_fe9(lambda2) {
     Ok(_) => acc.to_affine()
     Err(e) => Err(e)
   }

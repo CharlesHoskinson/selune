@@ -66,10 +66,35 @@ export function buildWorkerAndAssetHeaders() {
   };
 }
 
+const SIGNER_HTML_FILE = path.resolve(PKG_ROOT, "web/signer.html");
+const FRAME_HTML_FILE = path.resolve(PKG_ROOT, "web/frame.html");
+
+export function isCanonicalUrlPath(rawUrlPath) {
+  if (typeof rawUrlPath !== "string" || !rawUrlPath.startsWith("/")) return false;
+  if (rawUrlPath.includes("\0") || rawUrlPath.includes("\\")) return false;
+  // Reject double slashes, dot segments, and percent-encoded dots/slashes/backslashes/nulls
+  if (/\/\/|%2e|%2f|%5c|%00/i.test(rawUrlPath)) return false;
+  const segments = rawUrlPath.split("/");
+  for (const seg of segments) {
+    if (seg === "." || seg === "..") return false;
+  }
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawUrlPath);
+  } catch {
+    return false;
+  }
+  if (decoded !== rawUrlPath) return false;
+  if (decoded.includes("\0") || decoded.includes("\\") || decoded.includes("..") || decoded.includes("//")) {
+    return false;
+  }
+  return true;
+}
+
 function safeResolvePkgFile(urlPathname) {
-  const clean = decodeURIComponent(urlPathname.split("?")[0]);
-  if (clean.includes("\0") || clean.includes("..")) return null;
-  const rel = clean === "/" ? "web/signer.html" : clean.replace(/^\/+/, "");
+  const rawPath = String(urlPathname ?? "").split("?")[0];
+  if (!isCanonicalUrlPath(rawPath)) return null;
+  const rel = rawPath === "/" ? "web/signer.html" : rawPath.slice(1);
   const full = path.resolve(PKG_ROOT, rel);
   if (!full.startsWith(PKG_ROOT + path.sep) && full !== PKG_ROOT) return null;
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
@@ -165,17 +190,32 @@ export async function startSignerTestCluster(options = {}) {
   // 4. Signer origin server (localhost) with exact Top-Level vs Frame vs Worker headers
   const signerServer = http.createServer((req, res) => {
     const urlPath = (req.url ?? "/").split("?")[0];
+    if (!isCanonicalUrlPath(urlPath)) {
+      res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+      res.end("Not found");
+      return;
+    }
+    // Serve runtime frame allowlist ES module synchronized with HTTP CSP frame-ancestors
+    if (urlPath === "/web/frame_allowlist.mjs") {
+      res.writeHead(200, {
+        "Content-Type": MIME_TYPES[".mjs"],
+        ...buildWorkerAndAssetHeaders(),
+      });
+      res.end(`export const SERVED_ALLOWED_FRAME_ANCESTORS = Object.freeze(${JSON.stringify(allowedFrameAncestors)});\n`);
+      return;
+    }
     const file = safeResolvePkgFile(urlPath);
     if (!file) {
-      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
       res.end("Not found");
       return;
     }
     const ext = path.extname(file);
+    // Select security headers strictly from the normalized resolved file path, NEVER raw urlPath
     let headers;
-    if (urlPath === "/" || urlPath === "/web/signer.html") {
+    if (file === SIGNER_HTML_FILE) {
       headers = buildTopLevelSignerHeaders();
-    } else if (urlPath === "/web/frame.html") {
+    } else if (file === FRAME_HTML_FILE) {
       headers = buildFrameSignerHeaders(allowedFrameAncestors);
     } else {
       headers = buildWorkerAndAssetHeaders();

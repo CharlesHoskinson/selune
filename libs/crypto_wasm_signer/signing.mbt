@@ -260,14 +260,14 @@ pub fn sign_secp256k1_ecdsa_blinded(
     Err(e) => return Err(e)
   }
 
-  // Recompute Q = [d]G using blinded 384-bit scalar mul + homogeneous RCB randomization
+  // Recompute Q = [d]G using independent pubkey blinds (r1_pub, lambda1_pub, lambda2_pub)
   // and reject pubkey mismatch BEFORE any nonce derivation or signing.
   let q_pt = match
-    scalar_mul_base_widened_384_blinded(
+    scalar_mul_base_widened_384_blinded_fe9(
       d_u,
-      draws.r1_limbs,
-      draws.lambda1,
-      draws.lambda2,
+      draws.r1_pub_limbs,
+      draws.lambda1_pub,
+      draws.lambda2_pub,
     ) {
     Ok(pt) => pt
     Err(e) => {
@@ -320,13 +320,13 @@ pub fn sign_secp256k1_ecdsa_blinded(
     }
   }
 
-  // R = [k + r1*n]G on fixed 384-bit double-and-add + homogeneous RCB randomization.
+  // R = [k + r1_nonce*n]G using independent nonce blinds (r1_nonce, lambda1_nonce, lambda2_nonce).
   let r_pt = match
-    scalar_mul_base_widened_384_blinded(
+    scalar_mul_base_widened_384_blinded_fe9(
       k_u,
-      draws.r1_limbs,
-      draws.lambda1,
-      draws.lambda2,
+      draws.r1_nonce_limbs,
+      draws.lambda1_nonce,
+      draws.lambda2_nonce,
     ) {
     Ok(pt) => pt
     Err(e) => {
@@ -345,15 +345,22 @@ pub fn sign_secp256k1_ecdsa_blinded(
   // Multiplicative inversion blinding + additive private-key sharing:
   // s = b * (v * (z + r * d0) + (v * r) * d1) mod n where v = (b * k mod n)^(-1).
   let z = @field.bits2int_mod_n_secp256k1(digest_obj)
+  let inv_mask_b = match draws.load_inv_mask_b() {
+    Ok(v) => v
+    Err(e) => {
+      draws.wipe()
+      return Err(e)
+    }
+  }
+  let share_d0 = match draws.load_share_d0() {
+    Ok(v) => v
+    Err(e) => {
+      draws.wipe()
+      return Err(e)
+    }
+  }
   let s_nz = match
-    compute_masked_ecdsa_s(
-      k_nz,
-      d_nz,
-      z,
-      r_nz,
-      draws.inv_mask_b,
-      draws.share_d0,
-    ) {
+    compute_masked_ecdsa_s(k_nz, d_nz, z, r_nz, inv_mask_b, share_d0) {
     Ok(v) => v
     Err(e) => {
       draws.wipe()
@@ -384,18 +391,22 @@ pub fn sign_secp256k1_ecdsa_blinded(
 }
 
 ///|
-/// Internal BIP-340 blinded signing core accepting explicit blinding factors and
-/// `aux_rand32` (separated so `wbtest` can verify official BIP-340 vectors including
-/// vector 0 with `aux_rand = 00..00`, while production `sign_bip340_blinded` strictly
-/// enforces the 256-byte fresh non-zero entropy gate `WASM-SIGN-012`).
+/// Internal BIP-340 blinded signing core accepting independent pubkey and nonce
+/// blinding factors plus `aux_rand32` (separated so `wbtest` can verify official
+/// BIP-340 vectors including vector 0 with `aux_rand = 00..00`, while production
+/// `sign_bip340_blinded` strictly enforces the 256-byte fresh non-zero entropy
+/// gate `WASM-SIGN-012`).
 fn sign_bip340_with_draws_internal(
   secret_key32 : FixedArray[Byte],
   expected_pubkey32 : Bytes,
   msg32_bytes : Bytes,
   aux_rand32 : FixedArray[Byte],
-  r1_limbs : FixedArray[UInt],
-  lambda1 : @field.FpSecp256k1,
-  lambda2 : @field.FpSecp256k1,
+  r1_pub_limbs : FixedArray[UInt],
+  lambda1_pub : @field.Fe9Secp256k1,
+  lambda2_pub : @field.Fe9Secp256k1,
+  r1_nonce_limbs : FixedArray[UInt],
+  lambda1_nonce : @field.Fe9Secp256k1,
+  lambda2_nonce : @field.Fe9Secp256k1,
   share_d0 : ZeroShareScalar,
 ) -> Result[Bytes, Int] {
   if secret_key32.length() != WS_SECRET_KEY_LEN {
@@ -411,9 +422,14 @@ fn sign_bip340_with_draws_internal(
     Err(_) => return Err(ERR_KEY_MISMATCH)
   }
 
-  // Compute P = [d']G using widened 384-bit scalar mul + homogeneous RCB randomization.
+  // Compute P = [d']G using independent pubkey blinds (r1_pub, lambda1_pub, lambda2_pub).
   let p_pt = match
-    scalar_mul_base_widened_384_blinded(d_prime_u, r1_limbs, lambda1, lambda2) {
+    scalar_mul_base_widened_384_blinded_fe9(
+      d_prime_u,
+      r1_pub_limbs,
+      lambda1_pub,
+      lambda2_pub,
+    ) {
     Ok(pt) => pt
     Err(e) => return Err(e)
   }
@@ -459,9 +475,14 @@ fn sign_bip340_with_draws_internal(
     Err(_) => return Err(ERR_ZERO_COMPONENT)
   }
 
-  // Compute R = [k' + r1*n]G via widened 384-bit scalar mul + homogeneous RCB randomization.
+  // Compute R = [k' + r1_nonce*n]G using independent nonce blinds (r1_nonce, lambda1_nonce, lambda2_nonce).
   let r_pt = match
-    scalar_mul_base_widened_384_blinded(k_prime_u, r1_limbs, lambda1, lambda2) {
+    scalar_mul_base_widened_384_blinded_fe9(
+      k_prime_u,
+      r1_nonce_limbs,
+      lambda1_nonce,
+      lambda2_nonce,
+    ) {
     Ok(pt) => pt
     Err(e) => return Err(e)
   }
@@ -512,15 +533,25 @@ pub fn sign_bip340_blinded(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let share_d0 = match draws.load_share_d0() {
+    Ok(v) => v
+    Err(e) => {
+      draws.wipe()
+      return Err(e)
+    }
+  }
   let res = sign_bip340_with_draws_internal(
     secret_key32,
     expected_pubkey32,
     msg32,
     draws.hedging_a,
-    draws.r1_limbs,
-    draws.lambda1,
-    draws.lambda2,
-    draws.share_d0,
+    draws.r1_pub_limbs,
+    draws.lambda1_pub,
+    draws.lambda2_pub,
+    draws.r1_nonce_limbs,
+    draws.lambda1_nonce,
+    draws.lambda2_nonce,
+    share_d0,
   )
   draws.wipe()
   res
@@ -551,7 +582,7 @@ pub fn derive_pubkey_secp256k1_blinded(
     Err(e) => return Err(e)
   }
   let pt = match
-    scalar_mul_base_widened_384_blinded(
+    scalar_mul_base_widened_384_blinded_fe9(
       d_u,
       draws.r1_limbs,
       draws.lambda1,
@@ -590,7 +621,7 @@ pub fn keygen_secp256k1_blinded(
   }
   let d_u = d_nz.to_u256()
   let pt = match
-    scalar_mul_base_widened_384_blinded(
+    scalar_mul_base_widened_384_blinded_fe9(
       d_u,
       draws.r1_limbs,
       draws.lambda1,

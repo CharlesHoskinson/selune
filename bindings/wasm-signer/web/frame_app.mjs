@@ -1,24 +1,40 @@
 // External ES module for delegated cross-origin frame.html (CSP script-src 'self' compliant).
 // Accepts PUBLIC requests only; never approves signatures inside an iframe;
-// pins parent WindowProxy + exact allowlisted origin + sessionId + MessagePort lifetime.
+// validates parentOrigin against the server-served allowlist constant (SERVED_ALLOWED_FRAME_ANCESTORS),
+// pins parent WindowProxy + sessionId + MessagePort lifetime, and never forwards untrusted
+// requester-claimed prehashAuthorized capability grants.
 
 import { BrowserHardenedWasmSignerController } from "../src/worker_controller.mjs";
 import { StrictCrossOriginChannel, encodePublicHandoffRequest } from "../src/channel.mjs";
 import { ErrorCode, PROTOCOL_VERSION } from "../src/types.mjs";
 import { evaluateWebAuthnPolicy } from "../src/webauthn_prf.mjs";
+import { SERVED_ALLOWED_FRAME_ANCESTORS } from "./frame_allowlist.mjs";
 
 const controller = new BrowserHardenedWasmSignerController();
 const statusEl = document.getElementById("frame-status");
 
 const params = new URLSearchParams(window.location.search);
-const expectedParentOrigin = params.get("parentOrigin");
+const requestedParentOrigin = params.get("parentOrigin");
 const sessionId = params.get("sessionId");
+
+const isAllowedParentOrigin =
+  typeof requestedParentOrigin === "string" &&
+  SERVED_ALLOWED_FRAME_ANCESTORS.includes(requestedParentOrigin);
+const expectedParentOrigin = isAllowedParentOrigin ? requestedParentOrigin : null;
 
 let channel = null;
 let framePosture = null;
+let originRejectionCode = isAllowedParentOrigin ? null : ErrorCode.ERR_INVALID_ORIGIN;
 
 async function initFrame() {
   framePosture = await controller.probePosture();
+  if (!isAllowedParentOrigin) {
+    if (statusEl) {
+      statusEl.textContent = `Frame refused unlisted parentOrigin (${originRejectionCode})`;
+    }
+    return;
+  }
+
   if (statusEl) {
     statusEl.textContent = `Frame posture: ${framePosture.isolation_posture} | docCOI=${framePosture.documentCrossOriginIsolated} | workerCOI=${framePosture.workerCrossOriginIsolated}`;
   }
@@ -43,6 +59,8 @@ async function initFrame() {
           return;
         }
         if (msg.type === "public_request") {
+          // Never forward requester-claimed prehashAuthorized capability; top-level signer derives
+          // prehash authorization solely from registered key policy + explicit signer-UI confirmation.
           const handoffFragment = encodePublicHandoffRequest({
             sessionId,
             requestId: msg.requestId,
@@ -56,7 +74,7 @@ async function initFrame() {
             inputDigestHex: msg.inputDigestHex,
             payloadHex: msg.payloadHex ?? null,
             digest32Hex: msg.digest32Hex ?? null,
-            prehashAuthorized: Boolean(msg.prehashAuthorized),
+            prehashAuthorized: false,
             deadlineMs: msg.deadlineMs,
           });
           channel.postToPort({
@@ -108,7 +126,7 @@ async function initFrame() {
       }
     });
 
-    // Notify parent that frame is booted on exact expectedParentOrigin (never "*")
+    // Notify parent that frame is booted on exact allowlisted expectedParentOrigin (never "*")
     window.parent.postMessage(
       {
         version: PROTOCOL_VERSION,
@@ -125,4 +143,6 @@ window.__SELUNE_FRAME__ = {
   ready: initFrame(),
   getPosture: () => framePosture,
   getChannel: () => channel,
+  getAllowedParentOrigins: () => SERVED_ALLOWED_FRAME_ANCESTORS,
+  getOriginRejectionCode: () => originRejectionCode,
 };

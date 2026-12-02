@@ -89,6 +89,13 @@ export function buildEnvelopeCanonicalAad(header) {
   if (!Number.isSafeInteger(header.epoch) || header.epoch < 1) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope epoch");
   }
+  const rawRoutes = Array.isArray(header.recoveryRoutes) ? header.recoveryRoutes : [method];
+  if (rawRoutes.length === 0 || rawRoutes.length > 8) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope recoveryRoutes must contain 1..8 valid wrapping methods");
+  }
+  const normalizedRoutes = rawRoutes.map((route) =>
+    assertEnumValue(WrappingMethod, route, "recoveryRoutes[]", ErrorCode.ERR_ENVELOPE_MALFORMED)
+  );
   const canonicalObj = {
     domain: "SELUNE-ENVELOPE-AAD-V1",
     schemaVersion: header.schemaVersion,
@@ -99,12 +106,12 @@ export function buildEnvelopeCanonicalAad(header) {
     algorithm: alg,
     kdfParams: header.kdfParams ?? null,
     publicKeyHex: pubHex,
+    recoveryRoutes: normalizedRoutes,
   };
   return TEXT_ENCODER.encode(JSON.stringify(canonicalObj));
 }
 
-export function validatePbkdf2Params(params, options = {}) {
-  const allowTestReduced = Boolean(options.allowTestReduced);
+export function validatePbkdf2Params(params) {
   if (!params || typeof params !== "object") {
     throw new SigningError(ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED, "Missing PBKDF2 parameters");
   }
@@ -112,10 +119,7 @@ export function validatePbkdf2Params(params, options = {}) {
   if (hash !== "SHA-256" || saltBytes !== 16 || keyBits !== 256 || !Number.isSafeInteger(iterations)) {
     throw new SigningError(ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED, "Unsupported PBKDF2-SHA256 parameters");
   }
-  if (iterations > PINNED_PBKDF2_PARAMS.iterations || iterations < 1000) {
-    throw new SigningError(ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED, `PBKDF2 iterations out of admitted range: ${iterations}`);
-  }
-  if (!allowTestReduced && iterations !== PINNED_PBKDF2_PARAMS.iterations) {
+  if (iterations !== PINNED_PBKDF2_PARAMS.iterations) {
     throw new SigningError(
       ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED,
       `Production PBKDF2 requires pinned 600000 iterations, got ${iterations}`
@@ -153,7 +157,6 @@ export async function derivePassphraseWrappingKey({
   passphraseRecoveryOptIn,
   managedDomInputExceptionApproved,
   prfFailedAutoFallback = false,
-  allowTestReduced = false,
   cryptoObj = globalThis.crypto,
 }) {
   assertExplicitPassphraseConsent({
@@ -172,7 +175,7 @@ export async function derivePassphraseWrappingKey({
   }
 
   if (wrappingMethod === WrappingMethod.Pbkdf2Sha256V1) {
-    const validated = validatePbkdf2Params(kdfParams ?? PINNED_PBKDF2_PARAMS, { allowTestReduced });
+    const validated = validatePbkdf2Params(kdfParams ?? PINNED_PBKDF2_PARAMS);
     const baseKey = await cryptoObj.subtle.importKey("raw", pwd, "PBKDF2", false, ["deriveKey"]);
     const aesKey = await cryptoObj.subtle.deriveKey(
       {
@@ -190,8 +193,8 @@ export async function derivePassphraseWrappingKey({
   }
 
   if (wrappingMethod === WrappingMethod.Argon2idV1) {
-    const validated = validateArgon2idParams(kdfParams ?? PINNED_ARGON2ID_PARAMS, { allowTestReduced });
-    const rawKey = deriveArgon2idKey(pwd, saltU8, validated, { allowTestReduced });
+    const validated = validateArgon2idParams(kdfParams ?? PINNED_ARGON2ID_PARAMS);
+    const rawKey = deriveArgon2idKey(pwd, saltU8, validated);
     try {
       const aesKey = await cryptoObj.subtle.importKey(
         "raw",
@@ -213,12 +216,18 @@ export async function derivePassphraseWrappingKey({
 }
 
 function drawUniqueFreshBytes(byteLen, retainedHexSet, label, cryptoObj) {
+  if (!(retainedHexSet instanceof Set)) {
+    throw new SigningError(
+      ErrorCode.ERR_INVALID_REQUEST,
+      `Missing mandatory retained ${label} Set for collision checking`
+    );
+  }
   const buf = new Uint8Array(byteLen);
   for (let attempt = 0; attempt < 16; attempt += 1) {
     cryptoObj.getRandomValues(buf);
     if (isAllZero(buf)) continue;
     const hex = bytesToHex(buf);
-    if (!retainedHexSet || !retainedHexSet.has(hex)) {
+    if (!retainedHexSet.has(hex)) {
       return { bytes: buf, hex };
     }
   }
@@ -239,13 +248,19 @@ export async function sealSecp256k1Envelope({
   kdfParams,
   publicKeyHex,
   salt = null,
-  retainedSalts = null,
-  retainedIvs = null,
+  retainedSalts,
+  retainedIvs,
   recoveryRoutes = null,
   cryptoObj = globalThis.crypto,
 }) {
   assertSecp256k1Algorithm(algorithm);
   assertEnumValue(WrappingMethod, wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
+  if (!(retainedSalts instanceof Set) || !(retainedIvs instanceof Set)) {
+    throw new SigningError(
+      ErrorCode.ERR_INVALID_REQUEST,
+      "sealSecp256k1Envelope requires retainedSalts and retainedIvs Set instances for collision prevention"
+    );
+  }
   const scalar = toUint8Array(secretScalar32, "secretScalar32");
   if (scalar.byteLength !== 32 || isAllZero(scalar)) {
     throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "secp256k1 secret scalar must be 32 non-zero bytes");
@@ -262,7 +277,7 @@ export async function sealSecp256k1Envelope({
       throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Envelope salt must be 16 non-zero bytes");
     }
     saltHex = bytesToHex(saltBytes);
-    if (retainedSalts && retainedSalts.has(saltHex)) {
+    if (retainedSalts.has(saltHex)) {
       throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Salt collision against retained envelope metadata");
     }
   } else {
@@ -273,6 +288,7 @@ export async function sealSecp256k1Envelope({
 
   const { bytes: ivBytes, hex: ivHex } = drawUniqueFreshBytes(12, retainedIvs, "iv", cryptoObj);
 
+  const normalizedRoutes = Array.isArray(recoveryRoutes) ? [...recoveryRoutes] : [wrappingMethod];
   const header = {
     schemaVersion: ENVELOPE_SCHEMA_VERSION,
     wrappingMethod,
@@ -282,6 +298,7 @@ export async function sealSecp256k1Envelope({
     algorithm,
     kdfParams: kdfParams ?? null,
     publicKeyHex: validatePublicKeyForAlgorithm(algorithm, publicKeyHex),
+    recoveryRoutes: normalizedRoutes,
   };
   const aad = buildEnvelopeCanonicalAad(header);
 
@@ -301,7 +318,7 @@ export async function sealSecp256k1Envelope({
     saltHex,
     ivHex,
     ciphertextHex: bytesToHex(ciphertext),
-    recoveryRoutes: Array.isArray(recoveryRoutes) ? [...recoveryRoutes] : [wrappingMethod],
+    recoveryRoutes: normalizedRoutes,
   });
 
   const encodedSize = TEXT_ENCODER.encode(JSON.stringify(envelope)).byteLength;
@@ -312,8 +329,8 @@ export async function sealSecp256k1Envelope({
     );
   }
 
-  if (retainedSalts) retainedSalts.add(saltHex);
-  if (retainedIvs) retainedIvs.add(ivHex);
+  retainedSalts.add(saltHex);
+  retainedIvs.add(ivHex);
 
   return envelope;
 }
@@ -340,6 +357,12 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
   assertSecp256k1Algorithm(envelope.algorithm);
   assertEnumValue(WrappingMethod, envelope.wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
   validatePublicKeyForAlgorithm(envelope.algorithm, envelope.publicKeyHex);
+  if (!Array.isArray(envelope.recoveryRoutes) || envelope.recoveryRoutes.length === 0 || envelope.recoveryRoutes.length > 8) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope recoveryRoutes must be a non-empty array of valid wrapping methods");
+  }
+  for (const route of envelope.recoveryRoutes) {
+    assertEnumValue(WrappingMethod, route, "recoveryRoutes[]", ErrorCode.ERR_ENVELOPE_MALFORMED);
+  }
 
   const salt = hexToBytes(envelope.saltHex, "saltHex");
   const iv = hexToBytes(envelope.ivHex, "ivHex");

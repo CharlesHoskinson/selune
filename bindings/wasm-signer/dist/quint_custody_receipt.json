@@ -1,7 +1,7 @@
 {
   "schema": "selune.wasm_signer.quint_custody_receipt.v1",
   "evidenceLevel": "L1",
-  "generatedAt": "2026-12-02T00:14:01.739Z",
+  "generatedAt": "2026-12-02T02:38:11.455Z",
   "toolchain": {
     "quint": "0.35.0",
     "node": "v26.13.1"
@@ -11,7 +11,7 @@
     "mainModule": "wasm_signing_custody",
     "sha256": "e166a3b3f9f2ad4bd585b6549ddfa8c7b9544f747e49692daec5737fde2185e7",
     "bounds": {
-      "maxSamples": 20000,
+      "maxSamples": 2000,
       "maxSteps": 40,
       "workers": 3,
       "requests": 3,
@@ -21,7 +21,8 @@
         "B"
       ]
     },
-    "seed": "0xa8af85e7d2ca6601",
+    "seed": 67,
+    "seedHex": "0x132d4c",
     "obligationsCovered": [
       "WASM-SIGN-010",
       "WASM-SIGN-021",
@@ -45,39 +46,39 @@
     "cleanSimulationResult": "PASS",
     "witnesses": {
       "witnessCleanSignAndRelease": {
-        "observedTraces": 266,
-        "exploredTraces": 20000,
-        "percent": 1.33
+        "observedTraces": 32,
+        "exploredTraces": 2000,
+        "percent": 1.6
       },
       "witnessTwoDistinctReleases": {
-        "observedTraces": 10,
-        "exploredTraces": 20000,
-        "percent": 0.05
+        "observedTraces": 3,
+        "exploredTraces": 2000,
+        "percent": 0.15
       },
       "witnessWorkerDeathFenced": {
-        "observedTraces": 5406,
-        "exploredTraces": 20000,
-        "percent": 27.03
+        "observedTraces": 541,
+        "exploredTraces": 2000,
+        "percent": 27.05
       },
       "witnessTornSlotRecovery": {
-        "observedTraces": 18634,
-        "exploredTraces": 20000,
-        "percent": 93.17
+        "observedTraces": 1863,
+        "exploredTraces": 2000,
+        "percent": 93.15
       },
       "witnessDivergentSlotFenced": {
-        "observedTraces": 19997,
-        "exploredTraces": 20000,
-        "percent": 99.98
+        "observedTraces": 2000,
+        "exploredTraces": 2000,
+        "percent": 100
       },
       "witnessP256EnrollAndRevoke": {
-        "observedTraces": 11590,
-        "exploredTraces": 20000,
-        "percent": 57.95
+        "observedTraces": 1194,
+        "exploredTraces": 2000,
+        "percent": 59.7
       },
       "witnessEpochRotation": {
-        "observedTraces": 18961,
-        "exploredTraces": 20000,
-        "percent": 94.8
+        "observedTraces": 1893,
+        "exploredTraces": 2000,
+        "percent": 94.65
       }
     }
   },

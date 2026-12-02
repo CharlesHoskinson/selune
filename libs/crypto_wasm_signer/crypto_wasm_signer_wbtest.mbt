@@ -34,6 +34,38 @@ fn make_valid_test_entropy(seed : Int) -> FixedArray[Byte] {
 }
 
 ///|
+fn HomogPointSecp256k1::scale_homogeneous(
+  self : HomogPointSecp256k1,
+  lam : @field.FpSecp256k1,
+) -> Result[Unit, Int] {
+  if lam.is_zero_choice().to_bool() {
+    return Err(ERR_ZERO_COMPONENT)
+  }
+  let lam_fe = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(lam_fe, lam)
+  let res = self.scale_homogeneous_fe9(lam_fe)
+  @field.fe9_secp_wipe(lam_fe)
+  res
+}
+
+///|
+fn scalar_mul_base_widened_384_blinded(
+  k : @core.U256,
+  r1_limbs : FixedArray[UInt],
+  lambda1 : @field.FpSecp256k1,
+  lambda2 : @field.FpSecp256k1,
+) -> Result[@curve.AffinePointSecp256k1, Int] {
+  let l1_fe = @field.fe9_secp_zero()
+  let l2_fe = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(l1_fe, lambda1)
+  @field.fe9_secp_from_fp(l2_fe, lambda2)
+  let res = scalar_mul_base_widened_384_blinded_fe9(k, r1_limbs, l1_fe, l2_fe)
+  @field.fe9_secp_wipe(l1_fe)
+  @field.fe9_secp_wipe(l2_fe)
+  res
+}
+
+///|
 /// Helper linear-memory mock matching exact ABI offsets below HEAP_START.
 priv struct MockLinearMem {
   buf : FixedArray[Byte]
@@ -284,9 +316,16 @@ test "BIP-340 official auxiliary-input test vectors 0..3 match bit-for-bit (and 
     ),
   ]
 
-  let r1 : FixedArray[UInt] = [0x12345678U, 0x9ABCDEF0U, 0x0F1E2D3CU, 0x77665544U]
-  let lam1 = @field.FpSecp256k1::from_u64(0x13579BDFUL)
-  let lam2 = @field.FpSecp256k1::from_u64(0x2468ACE1UL)
+  let r1_pub : FixedArray[UInt] = [0x12345678U, 0x9ABCDEF0U, 0x0F1E2D3CU, 0x77665544U]
+  let r1_nonce : FixedArray[UInt] = [0x87654321U, 0x0FEDCBA9U, 0x3C2D1E0FU, 0x44556677U]
+  let lam1_pub = @field.fe9_secp_zero()
+  let lam2_pub = @field.fe9_secp_zero()
+  let lam1_nonce = @field.fe9_secp_zero()
+  let lam2_nonce = @field.fe9_secp_zero()
+  @field.fe9_secp_from_fp(lam1_pub, @field.FpSecp256k1::from_u64(0x13579BDFUL))
+  @field.fe9_secp_from_fp(lam2_pub, @field.FpSecp256k1::from_u64(0x2468ACE1UL))
+  @field.fe9_secp_from_fp(lam1_nonce, @field.FpSecp256k1::from_u64(0x97531FDBUL))
+  @field.fe9_secp_from_fp(lam2_nonce, @field.FpSecp256k1::from_u64(0x86420ECAUL))
   let d0_zero = ZeroShareScalar::from_one_based_u256(@core.U256::one()).unwrap()
   assert_true(d0_zero.is_zero_choice().to_bool())
 
@@ -298,9 +337,10 @@ test "BIP-340 official auxiliary-input test vectors 0..3 match bit-for-bit (and 
     let msg = must_hex_bytes(msg_hex)
     let expected_sig = must_hex_bytes(sig_hex)
 
-    // Core blinded BIP-340 (with 384-bit K, RCB randomization, zero share d0 = 0) matches official vector bit-for-bit!
+    // Core blinded BIP-340 (with independent pub/nonce 384-bit K, RCB randomization, zero share d0 = 0) matches official vector bit-for-bit!
     let sig_core = sign_bip340_with_draws_internal(
-      sk, pk, msg, aux, r1, lam1, lam2, d0_zero,
+      sk, pk, msg, aux, r1_pub, lam1_pub, lam2_pub, r1_nonce, lam1_nonce, lam2_nonce,
+      d0_zero,
     ).unwrap()
     assert_eq(sig_core, expected_sig)
 
@@ -611,24 +651,44 @@ test "WasmSignerEngine full end-to-end lifecycle across profiles 1..6, keygen, d
   )
   assert_eq(rc_kg, WS_OK)
   assert_eq(eng_kg.last_pubkey_len(), 33)
+  // ENTROPY_PTR MUST be wiped to all-zero immediately after keygen consumes it!
+  assert_eq(ct_or_reduce_slice(mem.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
   let sk32 = mem.read_bytes(WS_SECRET_KEY_PTR, 32)
   let pk33 = mem.read_bytes(WS_PUBKEY_OUT_PTR, 33)
 
-  // Verify derive_pubkey reproduces identical 33B compressed pubkey and 32B x-only pubkey
+  // Calling derive_pubkey WITHOUT refilling ENTROPY_PTR MUST fail closed with ERR_ENTROPY_INVALID!
+  assert_eq(
+    eng_kg.derive_pubkey_with_mem(
+      3,
+      fn(a) { mem.buf[a] },
+      fn(a, b) { mem.buf[a] = b },
+    ),
+    ERR_ENTROPY_INVALID,
+  )
+
+  // Refill fresh entropy (with primary lambda1 [48..80) = 0xFF..FF to exercise fallback [176..208))
+  let ent_dp3 = make_valid_test_entropy(2)
+  for i = 48; i < 80; i = i + 1 {
+    ent_dp3[i] = b'\xFF'
+  }
+  mem.write_fixed(WS_ENTROPY_PTR, ent_dp3)
   let rc_dp3 = eng_kg.derive_pubkey_with_mem(
     3,
     fn(a) { mem.buf[a] },
     fn(a, b) { mem.buf[a] = b },
   )
   assert_eq(rc_dp3, WS_OK)
+  assert_eq(ct_or_reduce_slice(mem.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
   assert_eq(mem.read_bytes(WS_PUBKEY_OUT_PTR, 33), pk33)
 
+  mem.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(19))
   let rc_dp6 = eng_kg.derive_pubkey_with_mem(
     6,
     fn(a) { mem.buf[a] },
     fn(a, b) { mem.buf[a] = b },
   )
   assert_eq(rc_dp6, WS_OK)
+  assert_eq(ct_or_reduce_slice(mem.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
   assert_eq(eng_kg.last_pubkey_len(), 32)
   let pk32 = mem.read_bytes(WS_PUBKEY_OUT_PTR, 32)
 
@@ -662,26 +722,45 @@ test "WasmSignerEngine full end-to-end lifecycle across profiles 1..6, keygen, d
   )
   assert_eq(eng3.begin(3, 33, msg.length(), 256, 0), ERR_SINGLE_ATTEMPT_VIOLATION)
 
-  // Clear wipes secret arena & locks out further calls
+  // Clear wipes secret arena & locks out further calls; CLEARED (3) stays terminal!
   assert_eq(eng3.clear(), WS_OK)
   mem3.wipe_secret_arena()
   assert_eq(eng3.state(), WS_STATE_CLEARED)
   assert_eq(eng3.last_sig_len(), 0)
   assert_eq(ct_or_reduce_slice(mem3.buf, WS_SECRET_BASE, WS_SECRET_LEN), 0)
   assert_eq(eng3.begin(3, 33, msg.length(), 256, 0), ERR_SINGLE_ATTEMPT_VIOLATION)
+  assert_eq(eng3.state(), WS_STATE_CLEARED)
   assert_eq(
     eng3.sign_once_with_mem(fn(a) { mem3.buf[a] }, fn(a, b) { mem3.buf[a] = b }),
     ERR_SINGLE_ATTEMPT_VIOLATION,
   )
+  assert_eq(eng3.state(), WS_STATE_CLEARED)
 
-  // 3. Profile 4 (Secp256k1TranscriptStrictDer) with fallback rejection pool exercised!
+  // 3. Profile 4 (Secp256k1TranscriptStrictDer): out-of-range slot [64..96) fails closed
+  //    and valid fresh 256B entropy signs & round-trips strict DER!
+  let eng4_bad = WasmSignerEngine::new()
+  let mem4_bad = MockLinearMem::new()
+  let ent4_bad = make_valid_test_entropy(4)
+  for i = 64; i < 96; i = i + 1 {
+    ent4_bad[i] = b'\xFF'
+  }
+  mem4_bad.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem4_bad.write_fixed(WS_ENTROPY_PTR, ent4_bad)
+  mem4_bad.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem4_bad.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng4_bad.begin(4, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng4_bad.sign_once_with_mem(
+      fn(a) { mem4_bad.buf[a] },
+      fn(a, b) { mem4_bad.buf[a] = b },
+    ),
+    ERR_ENTROPY_INVALID,
+  )
+  assert_eq(ct_or_reduce_slice(mem4_bad.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
+
   let eng4 = WasmSignerEngine::new()
   let mem4 = MockLinearMem::new()
   let ent4 = make_valid_test_entropy(4)
-  // Force primary lambda1 [48..80) to 0xFF..FF (>= p) so fallback [176..208) is used!
-  for i = 48; i < 80; i = i + 1 {
-    ent4[i] = b'\xFF'
-  }
   mem4.write_bytes(WS_SECRET_KEY_PTR, sk32)
   mem4.write_fixed(WS_ENTROPY_PTR, ent4)
   mem4.write_bytes(WS_PUBKEY_IN_PTR, pk33)
@@ -691,6 +770,7 @@ test "WasmSignerEngine full end-to-end lifecycle across profiles 1..6, keygen, d
     eng4.sign_once_with_mem(fn(a) { mem4.buf[a] }, fn(a, b) { mem4.buf[a] = b }),
     WS_OK,
   )
+  assert_eq(ct_or_reduce_slice(mem4.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
   let der_len = eng4.last_sig_len()
   assert_true(der_len >= 68 && der_len <= 72)
   assert_eq(
@@ -857,15 +937,18 @@ test "BIP-340 wrong-parity mutant and entropy all-zero slice matrix fail closed"
     ERR_VERIFY_FAILED,
   )
 
-  // All-zero required entropy slice matrix: every required slice [0..32), [32..48),
-  // [48..80), [80..112), [112..144), [144..176) zeroed -> ERR_ENTROPY_INVALID!
+  // All-zero required entropy slice matrix: every disjoint slice covering [0..256)
+  // zeroed -> ERR_ENTROPY_INVALID!
   let slices : Array[(Int, Int)] = [
     (0, 32),
     (32, 16),
-    (48, 32),
-    (80, 32),
-    (112, 32),
-    (144, 32),
+    (48, 16),
+    (64, 32),
+    (96, 32),
+    (128, 32),
+    (160, 32),
+    (192, 32),
+    (224, 32),
   ]
   for pair in slices {
     let (off, len) = pair
@@ -873,6 +956,128 @@ test "BIP-340 wrong-parity mutant and entropy all-zero slice matrix fail closed"
     wipe_bytes_range(ent, off, len)
     assert_eq(sign_bip340_blinded(sk, ent, pk, msg), Err(ERR_ENTROPY_INVALID))
   }
+}
+
+///|
+test "Regression: ephemeral keygen consumes ENTROPY_PTR, independent [d]G/[k]G blinds, full draw wipe, and terminal CLEARED" {
+  // 1. Keygen followed by begin + sign_once WITHOUT refilling ENTROPY_PTR MUST return ERR_ENTROPY_INVALID (-16).
+  let mem = MockLinearMem::new()
+  let eng = WasmSignerEngine::new()
+  let ent_kg = make_valid_test_entropy(31)
+  mem.write_fixed(WS_ENTROPY_PTR, ent_kg)
+  assert_eq(
+    eng.keygen_secp256k1_with_mem(
+      3,
+      fn(a) { mem.buf[a] },
+      fn(a, b) { mem.buf[a] = b },
+    ),
+    WS_OK,
+  )
+  assert_eq(ct_or_reduce_slice(mem.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
+  let sk_ephem = mem.read_bytes(WS_SECRET_KEY_PTR, 32)
+  let pk_ephem = mem.read_bytes(WS_PUBKEY_OUT_PTR, 33)
+  let msg = b"ephemeral-refill-regression-msg"
+  mem.write_bytes(WS_PUBKEY_IN_PTR, pk_ephem)
+  mem.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng.begin(3, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng.sign_once_with_mem(fn(a) { mem.buf[a] }, fn(a, b) { mem.buf[a] = b }),
+    ERR_ENTROPY_INVALID,
+  )
+
+  // 2. With an independent fresh entropy refill after keygen, hedging_a != secret_key and signing succeeds!
+  let mem2 = MockLinearMem::new()
+  let eng2 = WasmSignerEngine::new()
+  let ent_kg2 = make_valid_test_entropy(37)
+  mem2.write_fixed(WS_ENTROPY_PTR, ent_kg2)
+  assert_eq(
+    eng2.keygen_secp256k1_with_mem(
+      3,
+      fn(a) { mem2.buf[a] },
+      fn(a, b) { mem2.buf[a] = b },
+    ),
+    WS_OK,
+  )
+  let sk2 = mem2.read_bytes(WS_SECRET_KEY_PTR, 32)
+  let pk2 = mem2.read_bytes(WS_PUBKEY_OUT_PTR, 33)
+  let ent_sign2 = make_valid_test_entropy(41)
+  // Confirm hedging_a [0..32) differs from secret key sk2!
+  assert_false(ct_eq_fixed_and_bytes(ent_sign2, 0, sk2, 32))
+  mem2.write_fixed(WS_ENTROPY_PTR, ent_sign2)
+  mem2.write_bytes(WS_PUBKEY_IN_PTR, pk2)
+  mem2.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng2.begin(3, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng2.sign_once_with_mem(fn(a) { mem2.buf[a] }, fn(a, b) { mem2.buf[a] = b }),
+    WS_OK,
+  )
+  assert_eq(ct_or_reduce_slice(mem2.buf, WS_ENTROPY_PTR, WS_ENTROPY_LEN), 0)
+
+  // 3. Independent [d]G vs [k]G blinding draws & complete mutable limb buffer wipe.
+  let draws = draw_signing_blinding(make_valid_test_entropy(59)).unwrap()
+  assert_true(
+    draws.r1_nonce_limbs[0] != draws.r1_pub_limbs[0] ||
+    draws.r1_nonce_limbs[1] != draws.r1_pub_limbs[1],
+  )
+  assert_false(@field.fe9_secp_eq(draws.lambda1_nonce, draws.lambda1_pub))
+  assert_false(@field.fe9_secp_eq(draws.lambda2_nonce, draws.lambda2_pub))
+  assert_false(@field.fe9_secp_is_zero(draws.lambda1_nonce))
+  assert_false(@field.fe9_secp_is_zero(draws.lambda2_nonce))
+  assert_false(@field.fe9_secp_is_zero(draws.lambda1_pub))
+  assert_false(@field.fe9_secp_is_zero(draws.lambda2_pub))
+  draws.wipe()
+  assert_eq(ct_or_reduce_slice(draws.hedging_a, 0, 32), 0)
+  assert_eq(
+    draws.r1_nonce_limbs[0] |
+    draws.r1_nonce_limbs[1] |
+    draws.r1_nonce_limbs[2] |
+    draws.r1_nonce_limbs[3],
+    0U,
+  )
+  assert_eq(
+    draws.r1_pub_limbs[0] |
+    draws.r1_pub_limbs[1] |
+    draws.r1_pub_limbs[2] |
+    draws.r1_pub_limbs[3],
+    0U,
+  )
+  assert_true(@field.fe9_secp_is_zero(draws.lambda1_nonce))
+  assert_true(@field.fe9_secp_is_zero(draws.lambda2_nonce))
+  assert_true(@field.fe9_secp_is_zero(draws.lambda1_pub))
+  assert_true(@field.fe9_secp_is_zero(draws.lambda2_pub))
+  assert_eq(
+    draws.inv_mask_b_limbs[0] |
+    draws.inv_mask_b_limbs[1] |
+    draws.inv_mask_b_limbs[2] |
+    draws.inv_mask_b_limbs[3],
+    0UL,
+  )
+  assert_eq(
+    draws.share_d0_limbs[0] |
+    draws.share_d0_limbs[1] |
+    draws.share_d0_limbs[2] |
+    draws.share_d0_limbs[3],
+    0UL,
+  )
+
+  let pdraws = draw_pubkey_blinding(make_valid_test_entropy(61)).unwrap()
+  assert_false(@field.fe9_secp_is_zero(pdraws.lambda1))
+  assert_false(@field.fe9_secp_is_zero(pdraws.lambda2))
+  pdraws.wipe()
+  assert_true(@field.fe9_secp_is_zero(pdraws.lambda1))
+  assert_true(@field.fe9_secp_is_zero(pdraws.lambda2))
+
+  // 4. CLEARED (3) stays terminal on clear(); begin(); state() == 3.
+  let eng_clear = WasmSignerEngine::new()
+  assert_eq(eng_clear.clear(), WS_OK)
+  assert_eq(eng_clear.state(), WS_STATE_CLEARED)
+  assert_eq(eng_clear.begin(3, 33, 10, 256, 0), ERR_SINGLE_ATTEMPT_VIOLATION)
+  assert_eq(eng_clear.state(), WS_STATE_CLEARED)
+
+  // 5. ABI secret wipe range matches WS_SECRET_BASE/WS_SECRET_LEN constants.
+  assert_true(@prove.abi_secret_wipe_range_ok(WS_SECRET_BASE, WS_SECRET_LEN))
+  assert_true(@prove.abi_layout_disjoint_and_bounded())
+  ignore(sk_ephem)
 }
 
 ///|

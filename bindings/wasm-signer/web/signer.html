@@ -12,6 +12,18 @@
       <section id="handoff-panel" hidden>
         <h2>Pending Public Handoff Request</h2>
         <pre id="handoff-details"></pre>
+        <div>
+          <label>
+            <input id="ephemeral-mode-checkbox" type="checkbox" />
+            Explicitly authorize one-shot EphemeralSessionMode (throwaway key, zero storage)
+          </label>
+        </div>
+        <div>
+          <label>
+            <input id="prehash-confirm-checkbox" type="checkbox" />
+            Explicitly confirm raw prehash/digest signing (requires key policy permission)
+          </label>
+        </div>
         <button id="approve-handoff-btn" type="button">Approve &amp; Return Signed Handoff</button>
         <button id="reject-handoff-btn" type="button">Reject Request</button>
       </section>

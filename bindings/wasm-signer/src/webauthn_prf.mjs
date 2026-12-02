@@ -259,6 +259,12 @@ export async function verifyWebAuthnPrfAssertion({
   signedData.set(clientDataHash, authData.byteLength);
 
   let signatureVerified = false;
+  if (authenticatorKind === "physical" && !assertionVerifyKey) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_FAILED,
+      "Physical WebAuthn assertion requires a bound assertionVerifyKey for signature verification"
+    );
+  }
   if (assertionVerifyKey) {
     const ok = await cryptoObj.subtle.verify(
       { name: "ECDSA", hash: "SHA-256" },

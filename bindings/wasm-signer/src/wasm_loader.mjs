@@ -1,7 +1,8 @@
-// Loads pinned embedded Wasm bytes (zero network requests, connect-src 'none' compatible),
-// verifies SHA-256 manifest pin, enforces fixed 64-page unshared WebAssembly.Memory,
-// validates import closure == [("env", "memory")], and enforces strict ABI invariants
-// (WASM-SIGN-001, 011, 029, 034).
+// Production Wasm loader: loads ONLY the pinned embedded MoonBit production
+// linear-memory Wasm bytes (zero network requests, connect-src 'none' compatible),
+// verifies exact SHA-256 manifest pin, enforces fixed 64-page unshared WebAssembly.Memory,
+// validates import closure == [("env", "memory")], and enforces EXACT export set equality
+// (memory + 13 ws_* functions) with ZERO extra/debug exports (WASM-SIGN-001, 011, 029, 034).
 
 import {
   ABI_CONSTANTS,
@@ -11,14 +12,14 @@ import {
 } from "./types.mjs";
 import { sha256 } from "./framing.mjs";
 import {
-  OMITTED_WIPE_MUTANT_SHA256,
   WASM_ARTIFACT_KIND,
   WASM_SHA256,
   decodeEmbeddedWasmBytes,
-  decodeOmittedWipeMutantWasmBytes,
 } from "../dist/wasm_bytes.mjs";
 
-const REQUIRED_ABI_EXPORTS = Object.freeze([
+export const PRODUCTION_ARTIFACT_KIND = "moonbit_production_wasm";
+
+export const REQUIRED_ABI_EXPORTS = Object.freeze([
   "ws_abi_version",
   "ws_expected_memory_bytes",
   "ws_secret_base",
@@ -34,27 +35,11 @@ const REQUIRED_ABI_EXPORTS = Object.freeze([
   "ws_clear",
 ]);
 
-export async function instantiatePinnedWasmSigner(options = {}) {
-  const useOmittedWipeMutant = Boolean(options.useOmittedWipeMutant);
-  const cryptoObj = options.cryptoObj ?? globalThis.crypto;
-  const wasmBytes =
-    options.customWasmBytes ??
-    (useOmittedWipeMutant ? decodeOmittedWipeMutantWasmBytes() : decodeEmbeddedWasmBytes());
-  const expectedSha256 =
-    options.expectedSha256 ?? (useOmittedWipeMutant ? OMITTED_WIPE_MUTANT_SHA256 : WASM_SHA256);
-  const artifactKind = useOmittedWipeMutant
-    ? "negative_control_omitted_wipe_mutant"
-    : options.artifactKind ?? WASM_ARTIFACT_KIND;
+export const EXACT_PRODUCTION_EXPORTS = Object.freeze(
+  ["memory", ...REQUIRED_ABI_EXPORTS].sort()
+);
 
-  const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
-  if (actualSha256 !== expectedSha256) {
-    throw new SigningError(
-      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-      `Pinned Wasm SHA-256 mismatch: expected ${expectedSha256}, got ${actualSha256}`
-    );
-  }
-
-  const module = await WebAssembly.compile(wasmBytes);
+export function assertExactWasmSurface(module, { allowedExports = EXACT_PRODUCTION_EXPORTS } = {}) {
   const imports = WebAssembly.Module.imports(module);
   if (
     imports.length !== 1 ||
@@ -68,12 +53,36 @@ export async function instantiatePinnedWasmSigner(options = {}) {
     );
   }
 
-  const exportNames = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
-  for (const name of REQUIRED_ABI_EXPORTS) {
-    if (!exportNames.has(name)) {
-      throw new SigningError(ErrorCode.ERR_WASM_MANIFEST_MISMATCH, `Wasm module missing required export: ${name}`);
-    }
+  const actualExports = WebAssembly.Module.exports(module).map((e) => e.name).sort();
+  const expectedExports = [...allowedExports].sort();
+  if (
+    actualExports.length !== expectedExports.length ||
+    actualExports.some((name, idx) => name !== expectedExports[idx])
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Wasm export allowlist mismatch: expected ${JSON.stringify(expectedExports)}, got ${JSON.stringify(actualExports)}`
+    );
   }
+}
+
+export async function instantiateVerifiedWasmBytes({
+  wasmBytes,
+  expectedSha256,
+  artifactKind,
+  allowedExports = EXACT_PRODUCTION_EXPORTS,
+  cryptoObj = globalThis.crypto,
+}) {
+  const actualSha256 = bytesToHex(await sha256(wasmBytes, cryptoObj));
+  if (actualSha256 !== expectedSha256) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Pinned Wasm SHA-256 mismatch: expected ${expectedSha256}, got ${actualSha256}`
+    );
+  }
+
+  const module = await WebAssembly.compile(wasmBytes);
+  assertExactWasmSurface(module, { allowedExports });
 
   // Fixed-size unshared linear memory: initial === maximum === 64 pages (4,194,304 B)
   const memory = new WebAssembly.Memory({
@@ -154,4 +163,20 @@ export async function instantiatePinnedWasmSigner(options = {}) {
       return disposed;
     },
   };
+}
+
+export async function instantiatePinnedWasmSigner(options = {}) {
+  if (WASM_ARTIFACT_KIND !== PRODUCTION_ARTIFACT_KIND) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Refusing non-production Wasm artifact kind: ${String(WASM_ARTIFACT_KIND)}`
+    );
+  }
+  return instantiateVerifiedWasmBytes({
+    wasmBytes: decodeEmbeddedWasmBytes(),
+    expectedSha256: WASM_SHA256,
+    artifactKind: PRODUCTION_ARTIFACT_KIND,
+    allowedExports: EXACT_PRODUCTION_EXPORTS,
+    cryptoObj: options.cryptoObj ?? globalThis.crypto,
+  });
 }

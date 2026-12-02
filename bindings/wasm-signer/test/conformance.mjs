@@ -6,6 +6,10 @@
 
 import assert from "node:assert/strict";
 import nodeCrypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ABI_CONSTANTS,
   ApprovalRegistry,
@@ -22,6 +26,7 @@ import {
   OpfsDualSlotWal,
   PINNED_ARGON2ID_PARAMS,
   PINNED_PBKDF2_PARAMS,
+  PRODUCTION_ARTIFACT_KIND,
   PROTOCOL_VERSION,
   SigningError,
   SigningProfile,
@@ -30,6 +35,7 @@ import {
   WASM_SHA256,
   WalRecordState,
   WrappingMethod,
+  assertExactWasmSurface,
   assertIsolatedSigningAdmitted,
   buildCanonicalTranscript,
   bytesToHex,
@@ -45,9 +51,11 @@ import {
   enrollPersistentP256Identity,
   evaluateWebAuthnPolicy,
   executeSingleSigningAttempt,
+  generateNonExtractableP256KeyPair,
   generateRandomId128,
   hexToBytes,
   instantiatePinnedWasmSigner,
+  instantiateVerifiedWasmBytes,
   isAllZero,
   launchTopLevelSignerHandoff,
   openSecp256k1Envelope,
@@ -61,6 +69,7 @@ import {
   validateFramePolicyHeaders,
   validateId128,
   validateOrigin,
+  validatePbkdf2Params,
   validateTopLevelPolicyHeaders,
   verifyCleanupReceipt,
   verifyWebAuthnPrfAssertion,
@@ -68,6 +77,8 @@ import {
 import {
   buildFrameSignerHeaders,
   buildTopLevelSignerHeaders,
+  isCanonicalUrlPath,
+  startSignerTestCluster,
 } from "../server/signer_server.mjs";
 import {
   deriveBip340PubkeyXOnly,
@@ -78,6 +89,11 @@ import {
   verifySecp256k1LowSP1363,
   verifySecp256k1StrictLowSDer,
 } from "./verify_oracle.mjs";
+import { instantiateTestWasmSigner } from "./test_wasm_loader.mjs";
+import { OMITTED_WIPE_MUTANT_ARTIFACT_KIND, OMITTED_WIPE_MUTANT_SHA256 } from "./test_mutant_bytes.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PKG_ROOT = path.resolve(__dirname, "..");
 
 let passed = 0;
 async function test(name, fn) {
@@ -960,7 +976,12 @@ await test("wasm_mutants: catches omitted_wipe BEFORE host fallback, fences work
   // 1. Manifest SHA-256 tamper rejected
   const rawWasm = decodeEmbeddedWasmBytes();
   await expectErrorCode(
-    () => instantiatePinnedWasmSigner({ customWasmBytes: rawWasm, expectedSha256: "0".repeat(64) }),
+    () =>
+      instantiateVerifiedWasmBytes({
+        wasmBytes: rawWasm,
+        expectedSha256: "0".repeat(64),
+        artifactKind: PRODUCTION_ARTIFACT_KIND,
+      }),
     ErrorCode.ERR_WASM_MANIFEST_MISMATCH
   );
 
@@ -999,7 +1020,7 @@ await test("wasm_mutants: catches omitted_wipe BEFORE host fallback, fences work
         keyBindingDigest: enrolled.registeredKey.publicKeyDigestHex,
         p256HandleStore: handleStore,
         wal,
-        testFaultInjection: "omitted_wipe_mutant",
+        wasmLoader: (opts) => instantiateTestWasmSigner({ ...opts, useOmittedWipeMutant: true }),
       }),
     ErrorCode.ERR_OMITTED_WIPE_DETECTED
   );
@@ -1123,6 +1144,8 @@ await test("all_six_profiles: real MoonBit Wasm signatures across P-256, secp256
     keyId: "secp-ecdsa-all6",
     epoch: 1,
   });
+  const retainedSaltsAll6 = new Set();
+  const retainedIvsAll6 = new Set();
   const ecdsaEnv = await sealSecp256k1Envelope({
     secretScalar32: secretEcdsa,
     wrappingKey,
@@ -1134,6 +1157,8 @@ await test("all_six_profiles: real MoonBit Wasm signatures across P-256, secp256
     kdfParams: { hkdf: "SHA-256" },
     publicKeyHex: pubEcdsaHex,
     salt: envSalt,
+    retainedSalts: retainedSaltsAll6,
+    retainedIvs: retainedIvsAll6,
   });
 
   const slots = new InMemorySlotBackend();
@@ -1263,6 +1288,8 @@ await test("all_six_profiles: real MoonBit Wasm signatures across P-256, secp256
     kdfParams: { hkdf: "SHA-256" },
     publicKeyHex: pubBip340Hex,
     salt: saltBip,
+    retainedSalts: retainedSaltsAll6,
+    retainedIvs: retainedIvsAll6,
   });
   const bipWal = new OpfsDualSlotWal({ vaultId: "vault-bip340-all6", slotBackend: new InMemorySlotBackend(), keyStore, locksManager: locks });
   const bipBind = bytesToHex(await sha256(pubBip340));
@@ -1284,6 +1311,390 @@ await test("all_six_profiles: real MoonBit Wasm signatures across P-256, secp256
     wal: bipWal,
   });
   assert.equal(verifyBip340Schnorr(pubBip340, msg32, resBipPersist.signature).ok, true);
+});
+
+// ==================== 10. Round-1 Audit Hardening Regressions ====================
+
+await test("round1_regressions_entropy_and_wasm_surface: keygen consumes entropy (-16 without refill), independent ephemeral bridges, exact export set equality, receipt pinning", async () => {
+  // 1. Calling ws_keygen_secp256k1 followed by ws_begin + ws_sign_once WITHOUT refilling ENTROPY_PTR MUST return -16!
+  const inst = await instantiatePinnedWasmSigner();
+  const u8 = new Uint8Array(inst.memory.buffer);
+  const kgEnt = new Uint8Array(256);
+  globalThis.crypto.getRandomValues(kgEnt);
+  for (let i = 0; i < 256; i += 16) kgEnt[i] = (kgEnt[i] & 0x7f) | 1;
+  u8.set(kgEnt, ABI_CONSTANTS.ENTROPY_PTR);
+  assert.equal(inst.exports.ws_keygen_secp256k1(3), 0);
+  // ENTROPY_PTR must now be completely zeroed inside linear memory
+  assert.equal(isAllZero(u8.subarray(ABI_CONSTANTS.ENTROPY_PTR, ABI_CONSTANTS.ENTROPY_PTR + 256)), true);
+  const pkLen = inst.exports.ws_last_pubkey_len();
+  assert.equal(pkLen, 33);
+  const pk33 = new Uint8Array(u8.subarray(ABI_CONSTANTS.PUBKEY_OUT_PTR, ABI_CONSTANTS.PUBKEY_OUT_PTR + 33));
+  const msg = new TextEncoder().encode("keygen-no-refill-regression");
+  u8.set(pk33, ABI_CONSTANTS.PUBKEY_IN_PTR);
+  u8.set(msg, ABI_CONSTANTS.TRANSCRIPT_PTR);
+  assert.equal(inst.exports.ws_begin(3, 33, msg.byteLength, 256, 0), 0);
+  assert.equal(inst.exports.ws_sign_once(), -16, "ws_sign_once without fresh entropy refill after keygen MUST return -16");
+  assert.equal(inst.exports.ws_clear(), 0);
+  // Terminal CLEARED state invariant (ws_begin after ws_clear stays state 3)
+  assert.equal(inst.exports.ws_begin(3, 33, msg.byteLength, 256, 0), -10);
+  assert.equal(inst.exports.ws_state(), 3);
+
+  // 2. Ephemeral secp256k1 executeSingleSigningAttempt draws TWO independent entropy bridges and clears both!
+  const ephemTx = buildCanonicalTranscript({
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    profile: SigningProfile.Secp256k1TranscriptP1363,
+    relyingOrigin: "https://dapp.example",
+    purpose: "ephemeral-dual-entropy-regression",
+    payload: new TextEncoder().encode("independent-keygen-and-sign-entropy"),
+  });
+  const ephemRes = await executeSingleSigningAttempt({
+    workerId: "w-ephem-dual",
+    requestId: generateRandomId128(),
+    inputDigestHex: bytesToHex(await sha256(ephemTx)),
+    custodyMode: CustodyMode.EphemeralSessionMode,
+    profile: SigningProfile.Secp256k1TranscriptP1363,
+    canonicalInputBytes: ephemTx,
+    keyId: "eph-secp-dual",
+    keyEpoch: 1,
+  });
+  const bridgeLabels = ephemRes.cleanupReceipt.bridgeBufferReceipts.map((r) => r.label);
+  assert.ok(bridgeLabels.includes("keygen_entropy_256_bridge"), "missing keygen_entropy_256_bridge receipt");
+  assert.ok(bridgeLabels.includes("signing_entropy_256_bridge"), "missing signing_entropy_256_bridge receipt");
+  assert.equal(
+    verifySecp256k1LowSP1363(hexToBytes(ephemRes.publicKeyHex), ephemTx, ephemRes.signature).ok,
+    true
+  );
+
+  // 3. Extra Wasm export rejected by assertExactWasmSurface
+  // Minimal valid Wasm module importing ("env","memory") 64..64 and exporting one extra symbol "ws_debug_leak"
+  const extraExportWasm = new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    // Type section: () -> i32
+    0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
+    // Import section: ("env","memory") min=64 max=64
+    0x02, 0x10, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x01, 0x40, 0x40,
+    // Function section: 1 func of type 0
+    0x03, 0x02, 0x01, 0x00,
+    // Export section: "ws_debug_leak" -> func 0
+    0x07, 0x11, 0x01, 0x0d, 0x77, 0x73, 0x5f, 0x64, 0x65, 0x62, 0x75, 0x67, 0x5f, 0x6c, 0x65, 0x61, 0x6b, 0x00, 0x00,
+    // Code section: i32.const 0; end
+    0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x00, 0x0b,
+  ]);
+  const extraMod = await WebAssembly.compile(extraExportWasm);
+  await expectErrorCode(() => assertExactWasmSurface(extraMod), ErrorCode.ERR_WASM_MANIFEST_MISMATCH);
+
+  // 4. verifyCleanupReceipt rejects mutant wasmSha256 and non-production artifactKind!
+  await expectErrorCode(
+    () =>
+      verifyCleanupReceipt(
+        { ...ephemRes.cleanupReceipt, wasmSha256: OMITTED_WIPE_MUTANT_SHA256 },
+        { wasmSha256: WASM_SHA256, artifactKind: PRODUCTION_ARTIFACT_KIND }
+      ),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () =>
+      verifyCleanupReceipt(
+        { ...ephemRes.cleanupReceipt, artifactKind: OMITTED_WIPE_MUTANT_ARTIFACT_KIND },
+        { wasmSha256: WASM_SHA256, artifactKind: PRODUCTION_ARTIFACT_KIND }
+      ),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // 5. Production worker, controller, loader, and dist/wasm_bytes.mjs strictly exclude test hooks & mutants
+  const prodWorkerSrc = fs.readFileSync(path.join(PKG_ROOT, "src/signing_worker.mjs"), "utf8");
+  for (const forbidden of [
+    "wal_write_raw_slot",
+    "wal_inject_divergent_equal_gen",
+    "wal_dump_raw_slots",
+    "wal_hold_lock_contention",
+    "testFaultInjection",
+    "injectedEntropy256",
+    "initialState",
+  ]) {
+    assert.equal(prodWorkerSrc.includes(forbidden), false, `Production signing_worker.mjs must not contain ${forbidden}`);
+  }
+  const prodControllerSrc = fs.readFileSync(path.join(PKG_ROOT, "src/worker_controller.mjs"), "utf8");
+  assert.equal(prodControllerSrc.includes("keepAliveForReuseTest"), false, "Production worker_controller.mjs must not contain keepAliveForReuseTest");
+  const distBytesSrc = fs.readFileSync(path.join(PKG_ROOT, "dist/wasm_bytes.mjs"), "utf8");
+  assert.equal(distBytesSrc.includes("OMITTED_WIPE_MUTANT"), false, "Production dist/wasm_bytes.mjs must not ship mutant bytes");
+});
+
+await test("round1_regressions_wal_envelope_prf_server: WAL no-eviction fence, mandatory keyBindingDigest & swap rejection, re-init refusal, commit consistency, envelope recoveryRoutes AAD, mandatory retained sets, KDF downgrade ban, physical WebAuthn key requirement, canonical server paths", async () => {
+  const keyStore = new InMemoryJournalKeyStore();
+  const locks = new InMemoryExclusiveLockManager();
+
+  // 1. WAL initializeVault refuses re-initialization when either slot is non-empty!
+  const reinitSlots = new InMemorySlotBackend();
+  const reinitWal = new OpfsDualSlotWal({ vaultId: "vault-reinit", slotBackend: reinitSlots, keyStore, locksManager: locks });
+  await reinitWal.initializeVault({ keyId: "k-reinit", epoch: 1, keyBindingDigest: "a".repeat(64) });
+  const slotABefore = new Uint8Array(reinitSlots.slots.A);
+  const slotBBefore = new Uint8Array(reinitSlots.slots.B);
+  await expectErrorCode(
+    () => reinitWal.initializeVault({ keyId: "k-reinit", epoch: 1, keyBindingDigest: "b".repeat(64) }),
+    ErrorCode.ERR_WAL_CORRUPT
+  );
+  assert.equal(bytesToHex(reinitSlots.slots.A), bytesToHex(slotABefore));
+  assert.equal(bytesToHex(reinitSlots.slots.B), bytesToHex(slotBBefore));
+
+  // 2. WAL replay fence never silently evicts: reserve ID X + 65 further reservations -> X still rejected!
+  const fenceSlots = new InMemorySlotBackend();
+  const fenceWal = new OpfsDualSlotWal({ vaultId: "vault-fence-65", slotBackend: fenceSlots, keyStore, locksManager: locks });
+  const bindDig = "c".repeat(64);
+  await fenceWal.initializeVault({ keyId: "k-fence", epoch: 1, keyBindingDigest: bindDig });
+  const firstReqId = generateRandomId128();
+  await fenceWal.withExclusiveVaultLock(() =>
+    fenceWal.reserveAttemptLocked({ requestId: firstReqId, inputDigest: "d".repeat(64), keyId: "k-fence", epoch: 1, keyBindingDigest: bindDig })
+  );
+  for (let i = 0; i < 65; i += 1) {
+    await fenceWal.withExclusiveVaultLock(() =>
+      fenceWal.reserveAttemptLocked({ requestId: generateRandomId128(), inputDigest: "e".repeat(64), keyId: "k-fence", epoch: 1, keyBindingDigest: bindDig })
+    );
+  }
+  await expectErrorCode(
+    () =>
+      fenceWal.withExclusiveVaultLock(() =>
+        fenceWal.reserveAttemptLocked({ requestId: firstReqId, inputDigest: "d".repeat(64), keyId: "k-fence", epoch: 1, keyBindingDigest: bindDig })
+      ),
+    ErrorCode.ERR_REPLAY_DETECTED
+  );
+
+  // Strict cap fail-closed: maxReplayFenceIds=64 refuses 65th with ERR_REPLAY_FENCE_FULL (no silent eviction!)
+  const capWal = new OpfsDualSlotWal({
+    vaultId: "vault-fence-cap",
+    slotBackend: new InMemorySlotBackend(),
+    keyStore,
+    locksManager: locks,
+    maxReplayFenceIds: 64,
+  });
+  await capWal.initializeVault({ keyId: "k-cap", epoch: 1, keyBindingDigest: bindDig });
+  const capFirst = generateRandomId128();
+  await capWal.withExclusiveVaultLock(() =>
+    capWal.reserveAttemptLocked({ requestId: capFirst, inputDigest: "1".repeat(64), keyId: "k-cap", epoch: 1, keyBindingDigest: bindDig })
+  );
+  for (let i = 1; i < 64; i += 1) {
+    await capWal.withExclusiveVaultLock(() =>
+      capWal.reserveAttemptLocked({ requestId: generateRandomId128(), inputDigest: "1".repeat(64), keyId: "k-cap", epoch: 1, keyBindingDigest: bindDig })
+    );
+  }
+  await expectErrorCode(
+    () =>
+      capWal.withExclusiveVaultLock(() =>
+        capWal.reserveAttemptLocked({ requestId: generateRandomId128(), inputDigest: "1".repeat(64), keyId: "k-cap", epoch: 1, keyBindingDigest: bindDig })
+      ),
+    ErrorCode.ERR_REPLAY_FENCE_FULL
+  );
+  await expectErrorCode(
+    () =>
+      capWal.withExclusiveVaultLock(() =>
+        capWal.reserveAttemptLocked({ requestId: capFirst, inputDigest: "1".repeat(64), keyId: "k-cap", epoch: 1, keyBindingDigest: bindDig })
+      ),
+    ErrorCode.ERR_REPLAY_DETECTED
+  );
+
+  // 3. Mandatory keyBindingDigest in reserveAttemptLocked & swapped P-256 handle detection before signing
+  await expectErrorCode(
+    () =>
+      reinitWal.withExclusiveVaultLock(() =>
+        reinitWal.reserveAttemptLocked({ requestId: generateRandomId128(), inputDigest: "1".repeat(64), keyId: "k-reinit", epoch: 1, keyBindingDigest: null })
+      ),
+    ErrorCode.ERR_KEY_MISMATCH
+  );
+
+  const swapWal = new OpfsDualSlotWal({ vaultId: "vault-swap", slotBackend: new InMemorySlotBackend(), keyStore, locksManager: locks });
+  const swapStore = new InMemoryP256HandleStore();
+  const enrolledOrig = await enrollPersistentP256Identity({ vaultId: "vault-swap", keyId: "k-swap", epoch: 1, wal: swapWal, handleStore: swapStore });
+  // Swap stored IndexedDB handle with a different P-256 keypair!
+  const imposter = await generateNonExtractableP256KeyPair();
+  await swapStore.putIdentity({
+    vaultId: "vault-swap",
+    keyId: "k-swap",
+    epoch: 1,
+    algorithm: KeyAlgorithm.P256Ecdsa,
+    privateKey: imposter.privateKey,
+    publicKey: imposter.publicKey,
+    publicKeyHex: imposter.publicKeyHex,
+    publicKeyDigestHex: imposter.publicKeyDigestHex,
+    createdAt: new Date().toISOString(),
+  });
+  const swapMsg = buildCanonicalTranscript({
+    algorithm: KeyAlgorithm.P256Ecdsa,
+    profile: SigningProfile.P256TranscriptP1363,
+    relyingOrigin: "https://dapp.example",
+    purpose: "swap-check",
+    payload: new TextEncoder().encode("must-fail-key-binding"),
+  });
+  const swapDigestHex = bytesToHex(await sha256(swapMsg));
+  await expectErrorCode(
+    () =>
+      executeSingleSigningAttempt({
+        workerId: "w-swap",
+        requestId: generateRandomId128(),
+        inputDigestHex: swapDigestHex,
+        custodyMode: CustodyMode.PersistentOpfs,
+        profile: SigningProfile.P256TranscriptP1363,
+        canonicalInputBytes: swapMsg,
+        keyId: "k-swap",
+        keyEpoch: 1,
+        vaultId: "vault-swap",
+        publicKeyHex: enrolledOrig.registeredKey.publicKeyHex,
+        p256HandleStore: swapStore,
+        wal: swapWal,
+      }),
+    ErrorCode.ERR_KEY_MISMATCH
+  );
+
+  // 4. commitCompletedLocked checks inputDigest and attemptCounter against reserved record!
+  const commitWal = new OpfsDualSlotWal({ vaultId: "vault-commit-chk", slotBackend: new InMemorySlotBackend(), keyStore, locksManager: locks });
+  await commitWal.initializeVault({ keyId: "k-chk", epoch: 1, keyBindingDigest: bindDig });
+  const reqChk = generateRandomId128();
+  const resv = await commitWal.withExclusiveVaultLock(() =>
+    commitWal.reserveAttemptLocked({ requestId: reqChk, inputDigest: "1".repeat(64), keyId: "k-chk", epoch: 1, keyBindingDigest: bindDig })
+  );
+  const fakeReceipt = { preFallbackSecretOr: 0, fullMemoryOr: 0 };
+  await expectErrorCode(
+    () =>
+      commitWal.withExclusiveVaultLock(() =>
+        commitWal.commitCompletedLocked({
+          requestId: reqChk,
+          inputDigest: "2".repeat(64), // mismatched inputDigest!
+          reservedAttemptCounter: resv.record.attemptCounter,
+          cleanupReceipt: fakeReceipt,
+        })
+      ),
+    ErrorCode.ERR_WAL_CORRUPT
+  );
+  await expectErrorCode(
+    () =>
+      commitWal.withExclusiveVaultLock(() =>
+        commitWal.commitCompletedLocked({
+          requestId: reqChk,
+          inputDigest: "1".repeat(64),
+          reservedAttemptCounter: resv.record.attemptCounter + 1n, // mismatched counter!
+          cleanupReceipt: fakeReceipt,
+        })
+      ),
+    ErrorCode.ERR_WAL_CORRUPT
+  );
+
+  // 5. Envelope: recoveryRoutes tampering fails AES-GCM AAD, missing retained sets throws, KDF downgrade rejected!
+  const saltEnv = new Uint8Array(16).fill(0x42);
+  const { wrappingKey: kdfKey, kdfParams } = await derivePassphraseWrappingKey({
+    passphraseBytes: new TextEncoder().encode("selune-envelope-hardening-pass"),
+    salt: saltEnv,
+    wrappingMethod: WrappingMethod.Pbkdf2Sha256V1,
+    kdfParams: PINNED_PBKDF2_PARAMS,
+    passphraseRecoveryOptIn: true,
+    managedDomInputExceptionApproved: true,
+  });
+  const pubHex = "02" + "44".repeat(32);
+  const rSalts = new Set();
+  const rIvs = new Set();
+  await expectErrorCode(
+    () =>
+      sealSecp256k1Envelope({
+        secretScalar32: new Uint8Array(32).fill(7),
+        wrappingKey: kdfKey,
+        wrappingMethod: WrappingMethod.Pbkdf2Sha256V1,
+        vaultId: "v-aad",
+        keyId: "k-aad",
+        epoch: 1,
+        algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+        kdfParams,
+        publicKeyHex: pubHex,
+        salt: saltEnv,
+      }),
+    ErrorCode.ERR_INVALID_REQUEST
+  );
+  const envRoutes = await sealSecp256k1Envelope({
+    secretScalar32: new Uint8Array(32).fill(7),
+    wrappingKey: kdfKey,
+    wrappingMethod: WrappingMethod.Pbkdf2Sha256V1,
+    vaultId: "v-aad",
+    keyId: "k-aad",
+    epoch: 1,
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    kdfParams,
+    publicKeyHex: pubHex,
+    salt: saltEnv,
+    retainedSalts: rSalts,
+    retainedIvs: rIvs,
+    recoveryRoutes: [WrappingMethod.Pbkdf2Sha256V1],
+  });
+  // Mutating recoveryRoutes MUST fail AES-GCM authentication!
+  await expectErrorCode(
+    () =>
+      openSecp256k1Envelope({
+        envelope: { ...envRoutes, recoveryRoutes: [WrappingMethod.Pbkdf2Sha256V1, WrappingMethod.WebAuthnPrfV1] },
+        wrappingKey: kdfKey,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  // Reduced KDF params rejected unconditionally (no allowTestReduced backdoor!)
+  await expectErrorCode(
+    () => validatePbkdf2Params({ hash: "SHA-256", iterations: 1000, saltBytes: 16, keyBits: 256 }, { allowTestReduced: true }),
+    ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED
+  );
+  await expectErrorCode(
+    () => validateArgon2idParams({ memoryKiB: 1024, passes: 1, lanes: 1, saltBytes: 16, keyBits: 32 }, { allowTestReduced: true }),
+    ErrorCode.ERR_KDF_PARAMS_UNSUPPORTED
+  );
+
+  // 6. Physical WebAuthn assertion without assertionVerifyKey throws ERR_WEBAUTHN_FAILED!
+  const phys = await buildSignedSimulatedWebAuthnAssertion({
+    rpId: "signer.example",
+    origin: "https://signer.example",
+    challenge: new Uint8Array(32).fill(9),
+    credentialId: new Uint8Array(16).fill(8),
+    flags: 0x05,
+    prfFirstBytes: new Uint8Array(32).fill(5),
+  });
+  await expectErrorCode(
+    () =>
+      verifyWebAuthnPrfAssertion({
+        assertion: phys.assertion,
+        expectedRpId: "signer.example",
+        expectedOrigin: "https://signer.example",
+        expectedChallenge: new Uint8Array(32).fill(9),
+        expectedCredentialId: new Uint8Array(16).fill(8),
+        assertionVerifyKey: null,
+        authenticatorKind: "physical",
+      }),
+    ErrorCode.ERR_WEBAUTHN_FAILED
+  );
+
+  // 7. Signer server rejects non-canonical URLs with 404 (no header downgrade via /web//signer.html or /web/frame%2Ehtml!)
+  assert.equal(isCanonicalUrlPath("/web/signer.html"), true);
+  assert.equal(isCanonicalUrlPath("/web//signer.html"), false);
+  assert.equal(isCanonicalUrlPath("/web/frame%2Ehtml"), false);
+  assert.equal(isCanonicalUrlPath("/web/..%2fweb/signer.html"), false);
+  const srvCluster = await startSignerTestCluster();
+  try {
+    const rawHttpGetStatus = (host, port, rawPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host, port, path: rawPath, method: "GET" }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode, headers: res.headers });
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    const rDoubleSlash = await rawHttpGetStatus("localhost", srvCluster.signerPort, "/web//signer.html");
+    const rEncodedDot = await rawHttpGetStatus("localhost", srvCluster.signerPort, "/web/frame%2Ehtml");
+    const rDotSeg = await rawHttpGetStatus("localhost", srvCluster.signerPort, "/web/./signer.html");
+    const rCanonicalSigner = await rawHttpGetStatus("localhost", srvCluster.signerPort, "/web/signer.html");
+    const rCanonicalFrame = await rawHttpGetStatus("localhost", srvCluster.signerPort, "/web/frame.html");
+    assert.equal(rDoubleSlash.status, 404, "/web//signer.html MUST return 404");
+    assert.equal(rEncodedDot.status, 404, "/web/frame%2Ehtml MUST return 404");
+    assert.equal(rDotSeg.status, 404, "/web/./signer.html MUST return 404");
+    assert.equal(rCanonicalSigner.status, 200);
+    assert.ok(String(rCanonicalSigner.headers["content-security-policy"]).includes("frame-ancestors 'none'"));
+    assert.equal(rCanonicalSigner.headers["cross-origin-opener-policy"], "same-origin");
+    assert.equal(rCanonicalFrame.status, 200);
+    assert.ok(String(rCanonicalFrame.headers["content-security-policy"]).includes(`frame-ancestors ${srvCluster.dappOrigin}`));
+  } finally {
+    await srvCluster.close();
+  }
 });
 
 console.log(`==> ALL ${passed} Node conformance checks PASSED (0 failures)!`);

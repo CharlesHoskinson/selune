@@ -1,6 +1,6 @@
 {
   "schema": "selune-moon-prove-dual-prelude-receipt-v1",
-  "timestamp_utc": "2026-12-02T00:13:30.234Z",
+  "timestamp_utc": "2026-12-02T01:49:44.528Z",
   "package": "hoskinson/agentic_crypto_wasm_prove_kernels",
   "toolchain": {
     "moon": "moon 0.1.20261126 (ccd306a 2026-11-26) ~/.moon/bin/moon\nmoonc v1.0.0-rc1+3c0520448 (2026-11-26) ~/.moon/bin/moonc\nmoonrun 0.1.20261126 (ccd306a 2026-11-26) ~/.moon/bin/moonrun",
@@ -10,7 +10,7 @@
   "source_sha256": {
     "libs/crypto_wasm_signer/prove_kernels/moon.mod": "e6229fd7b63d749d9e37bd21e1596fe311254a3f733a19fba8274c6fa8668203",
     "libs/crypto_wasm_signer/prove_kernels/moon.pkg": "d3d430dfd5a1b15f8c932c2405422998aa83889092b433ec5080992d664f539a",
-    "libs/crypto_wasm_signer/prove_kernels/kernels.mbt": "76a01e24b2cdb894378598cca7b3c7b3e2df0915cbb2a2e3d382825553c41981"
+    "libs/crypto_wasm_signer/prove_kernels/kernels.mbt": "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55"
   },
   "proof_axiomatized_count": 0,
   "doc_mentions_of_axiomatized": 1,

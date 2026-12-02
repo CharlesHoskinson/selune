@@ -301,14 +301,12 @@ export const PINNED_ARGON2ID_PARAMS: Readonly<{
   type: 2;
 }>;
 export function validateArgon2idParams(
-  params: Record<string, unknown>,
-  options?: { allowTestReduced?: boolean }
+  params: Record<string, unknown>
 ): Readonly<{ memoryKiB: number; passes: number; lanes: number; saltBytes: number; keyBytes: number }>;
 export function deriveArgon2idKey(
   passphraseBytes: Uint8Array,
   saltBytes: Uint8Array,
-  params?: Record<string, unknown>,
-  options?: { allowTestReduced?: boolean }
+  params?: Record<string, unknown>
 ): Uint8Array;
 
 export const PINNED_PBKDF2_PARAMS: Readonly<{
@@ -378,7 +376,7 @@ export class EphemeralSessionCustody {
 
 export function verifyCleanupReceipt(
   receipt: CleanupReceipt,
-  expected?: { requestId?: string; wasmSha256?: string; workerId?: string }
+  expected?: { requestId?: string; wasmSha256?: string; artifactKind?: string; workerId?: string }
 ): true;
 export function executeSingleSigningAttempt(args: Record<string, unknown>): Promise<{
   ok: true;

@@ -154,8 +154,20 @@ function inspectWat(watText) {
   const fnByName = new Map(funcs.map((f) => [f.name, f]));
   const wsClearFn = funcs.find((f) => /ws__clear$/.test(f.name));
   const memFillFn = funcs.find((f) => /wasm__mem__fill$/.test(f.name));
+  const wsSecretBaseFn = funcs.find((f) => /ws__secret__base$/.test(f.name));
+  const wsSecretLenFn = funcs.find((f) => /ws__secret__len$/.test(f.name));
   assert(wsClearFn !== undefined, "ws_clear function not found in WAT");
+  assert(wsSecretBaseFn !== undefined, "ws_secret_base function not found in WAT");
+  assert(wsSecretLenFn !== undefined, "ws_secret_len function not found in WAT");
   const wsClearBody = wsClearFn.body.join("\n");
+  assert(
+    wsSecretBaseFn.body.join("\n").includes(`(i32.const ${ABI.SECRET_BASE})`),
+    `ws_secret_base WAT does not match ${ABI.SECRET_BASE}`,
+  );
+  assert(
+    wsSecretLenFn.body.join("\n").includes(`(i32.const ${ABI.SECRET_LEN})`),
+    `ws_secret_len WAT does not match ${ABI.SECRET_LEN}`,
+  );
   const hasMemoryFill = (fn, depth = 0) => {
     if (!fn || depth > 3) return { found: false, target: null };
     const body = fn.body.join("\n");
@@ -170,19 +182,19 @@ function inspectWat(watText) {
   };
   const memFillInClearDirect =
     /\(memory\.fill\b/.test(wsClearBody) &&
-    wsClearBody.includes("(i32.const 4096)") &&
-    wsClearBody.includes("(i32.const 8192)");
+    wsClearBody.includes(`(i32.const ${ABI.SECRET_BASE})`) &&
+    wsClearBody.includes(`(i32.const ${ABI.SECRET_LEN})`);
   const helperFillCheck = hasMemoryFill(memFillFn);
   const memFillViaHelper =
     memFillFn !== undefined &&
     helperFillCheck.found &&
     wsClearBody.includes(memFillFn.name) &&
-    wsClearBody.includes("(i32.const 4096)") &&
+    wsClearBody.includes(`(i32.const ${ABI.SECRET_BASE})`) &&
     wsClearBody.includes("(i32.const 0)") &&
-    wsClearBody.includes("(i32.const 8192)");
+    wsClearBody.includes(`(i32.const ${ABI.SECRET_LEN})`);
   assert(
     memFillInClearDirect || memFillViaHelper,
-    "real Wasm memory.fill(4096, 0, 8192) not found in ws_clear call graph",
+    `real Wasm memory.fill(${ABI.SECRET_BASE}, 0, ${ABI.SECRET_LEN}) not found in ws_clear call graph`,
   );
 
   // 4. Audit every memory.grow occurrence in WAT
@@ -267,13 +279,28 @@ function runLiveWasmVerification(wasmMod) {
   u8Kg.set(freshEntropy256(), ABI.ENTROPY_PTR);
   assert(instKg.exports.ws_keygen_secp256k1(3) === 0, "ws_keygen_secp256k1(3) failed");
   assert(instKg.exports.ws_last_pubkey_len() === 33, "expected 33B compressed pubkey");
+  // Entropy MUST be consumed and wiped to 0 immediately after ws_keygen_secp256k1!
+  let entOrAfterKg = 0;
+  for (let i = ABI.ENTROPY_PTR; i < ABI.ENTROPY_PTR + ABI.ENTROPY_LEN; i += 1) {
+    entOrAfterKg |= u8Kg[i];
+  }
+  assert(entOrAfterKg === 0, "ws_keygen_secp256k1 failed to wipe ENTROPY_PTR after consuming it");
+  // Calling ws_derive_pubkey WITHOUT refilling ENTROPY_PTR MUST fail closed with -16!
+  assert(instKg.exports.ws_derive_pubkey(6) === -16, "ws_derive_pubkey without entropy refill MUST fail with -16");
   const sk32 = Uint8Array.from(u8Kg.subarray(ABI.SECRET_KEY_PTR, ABI.SECRET_KEY_PTR + 32));
   const pk33 = Uint8Array.from(u8Kg.subarray(ABI.PUBKEY_OUT_PTR, ABI.PUBKEY_OUT_PTR + 33));
+  // Refill fresh entropy before ws_derive_pubkey(6)
+  u8Kg.set(freshEntropy256(), ABI.ENTROPY_PTR);
   assert(instKg.exports.ws_derive_pubkey(6) === 0, "ws_derive_pubkey(6) failed");
+  let entOrAfterDp = 0;
+  for (let i = ABI.ENTROPY_PTR; i < ABI.ENTROPY_PTR + ABI.ENTROPY_LEN; i += 1) {
+    entOrAfterDp |= u8Kg[i];
+  }
+  assert(entOrAfterDp === 0, "ws_derive_pubkey failed to wipe ENTROPY_PTR after consuming it");
   assert(instKg.exports.ws_last_pubkey_len() === 32, "expected 32B x-only pubkey");
   const pk32 = Uint8Array.from(u8Kg.subarray(ABI.PUBKEY_OUT_PTR, ABI.PUBKEY_OUT_PTR + 32));
 
-  // Verify sentinel + secret wipe on ws_clear()
+  // Verify sentinel + secret wipe on ws_clear(), and CLEARED (3) remains terminal on ws_begin!
   u8Kg.fill(0xa5, ABI.SENTINEL_PTR, ABI.SENTINEL_PTR + ABI.SENTINEL_LEN);
   assert(instKg.exports.ws_clear() === 0, "ws_clear failed");
   assert(instKg.exports.ws_state() === 3, "ws_state after clear != CLEARED");
@@ -284,7 +311,21 @@ function runLiveWasmVerification(wasmMod) {
   assert(orRed === 0, "ws_clear left non-zero bytes in secret arena [0x1000, 0x3000)");
   assert(instKg.memory.buffer === instKg.initialBuffer, "memory.buffer identity changed during keygen");
   assert(instKg.exports.ws_begin(3, 33, 10, 256, 0) === -10, "post-clear ws_begin must return -10");
+  assert(instKg.exports.ws_state() === 3, "ws_state MUST stay terminal CLEARED (3) after post-clear ws_begin");
   assert(instKg.exports.ws_sign_once() === -10, "post-clear ws_sign_once must return -10");
+
+  // 2b. Verify keygen followed by ws_begin + ws_sign_once WITHOUT refilling ENTROPY_PTR fails closed (-16)
+  const instNoRefill = makeFreshInstance(wasmMod);
+  const u8Nr = new Uint8Array(instNoRefill.memory.buffer);
+  u8Nr.set(freshEntropy256(), ABI.ENTROPY_PTR);
+  assert(instNoRefill.exports.ws_keygen_secp256k1(3) === 0, "no-refill control keygen failed");
+  const nrPk33 = Uint8Array.from(u8Nr.subarray(ABI.PUBKEY_OUT_PTR, ABI.PUBKEY_OUT_PTR + 33));
+  const nrMsg = Buffer.from("entropy-consumption-negative-control");
+  u8Nr.set(nrPk33, ABI.PUBKEY_IN_PTR);
+  u8Nr.set(nrMsg, ABI.TRANSCRIPT_PTR);
+  assert(instNoRefill.exports.ws_begin(3, 33, nrMsg.length, 256, 0) === 0, "no-refill ws_begin failed");
+  assert(instNoRefill.exports.ws_sign_once() === -16, "ws_sign_once after keygen without entropy refill MUST fail with -16");
+  assert(instNoRefill.exports.ws_clear() === 0, "no-refill ws_clear failed");
 
   // 3. Profiles 3, 4, 5, 6 live signing + self-verify + ws_verify_candidate + wipe
   const transcript = Buffer.from("selune-live-wasm-signing-test-v0.3.1");
@@ -401,8 +442,8 @@ function runCompileFailFixtures() {
     const combined = `${stdout}\n${stderr}`.trim();
     assert(exitCode !== 0, `compile-fail fixture ${fx.name} unexpectedly succeeded on --target ${fx.target}!`);
     assert(
-      /WasmSignerEngine|not found|unbound|unknown/i.test(combined),
-      `compile-fail fixture ${fx.name} failed for unexpected reason (not unresolved secret symbol):\n${combined}`,
+      /\bWasmSignerEngine\b/.test(combined) && /\bis not found\b/i.test(combined),
+      `compile-fail fixture ${fx.name} failed for unexpected reason (must report WasmSignerEngine is not found):\n${combined}`,
     );
     results[fx.name] = {
       target: fx.target,
@@ -428,18 +469,22 @@ function main() {
   } else {
     assert(existsSync(distWasm), `missing shipped .wasm at ${distWasm}`);
     assert(existsSync(distWat), `missing shipped .wat at ${distWat}`);
-    if (existsSync(builtWasm)) {
-      assert(
-        sha256Hex(readFileSync(builtWasm)) === sha256Hex(readFileSync(distWasm)),
-        "built .wasm differs from shipped dist/crypto_wasm_signer.wasm; rerun with --write to sync",
-      );
-    }
-    if (existsSync(builtWat)) {
-      assert(
-        sha256Hex(readFileSync(builtWat)) === sha256Hex(readFileSync(distWat)),
-        "built .wat differs from shipped dist/crypto_wasm_signer.wat; rerun with --write to sync",
-      );
-    }
+    assert(
+      existsSync(builtWasm),
+      `missing freshly built .wasm at ${builtWasm}; build wasm_export (--target wasm --release --deny-warn) before running artifact inspection`,
+    );
+    assert(
+      existsSync(builtWat),
+      `missing freshly built .wat at ${builtWat}; build wasm_export (--target wasm --release --output-wat --deny-warn) before running artifact inspection`,
+    );
+    assert(
+      sha256Hex(readFileSync(builtWasm)) === sha256Hex(readFileSync(distWasm)),
+      "built .wasm differs from shipped dist/crypto_wasm_signer.wasm; rerun with --write to sync",
+    );
+    assert(
+      sha256Hex(readFileSync(builtWat)) === sha256Hex(readFileSync(distWat)),
+      "built .wat differs from shipped dist/crypto_wasm_signer.wat; rerun with --write to sync",
+    );
   }
 
   const wasmBytes = readFileSync(distWasm);

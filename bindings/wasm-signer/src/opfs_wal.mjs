@@ -30,6 +30,7 @@ const TEXT_DECODER = new TextDecoder();
 const WAL_MAGIC = new Uint8Array([0x53, 0x4c, 0x4e, 0x57, 0x41, 0x4c, 0x30, 0x31]); // "SLNWAL01"
 const MAX_U64 = 0xffffffffffffffffn;
 const MAX_WAL_RECORD_BYTES = 16384;
+export const DEFAULT_MAX_REPLAY_FENCE_IDS = 256;
 
 export const WAL_SLOT_FILES = Object.freeze({
   A: "wal_slot_a.bin",
@@ -496,9 +497,13 @@ export class OpfsDualSlotWal {
     locksManager = globalThis.navigator?.locks,
     cryptoObj = globalThis.crypto,
     lockTimeoutMs = 5000,
+    maxReplayFenceIds = DEFAULT_MAX_REPLAY_FENCE_IDS,
   }) {
     if (typeof vaultId !== "string" || vaultId.length === 0 || !/^[A-Za-z0-9._-]{1,64}$/.test(vaultId)) {
       throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, "vaultId must be 1..64 safe identifier characters");
+    }
+    if (!Number.isSafeInteger(maxReplayFenceIds) || maxReplayFenceIds < 1 || maxReplayFenceIds > 384) {
+      throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, "maxReplayFenceIds must be a safe integer in [1, 384]");
     }
     this.vaultId = vaultId;
     this.lockName = `selune-vault:${vaultId}`;
@@ -507,6 +512,7 @@ export class OpfsDualSlotWal {
     this._locks = locksManager;
     this._crypto = cryptoObj;
     this._lockTimeoutMs = lockTimeoutMs;
+    this._maxReplayFenceIds = maxReplayFenceIds;
     this._trustedMinGeneration = 0n;
     this._trustedMinCounter = 0n;
     this._fenced = false;
@@ -555,7 +561,19 @@ export class OpfsDualSlotWal {
   }
 
   async initializeVault({ keyId, epoch = 1, keyBindingDigest, initialState = WalRecordState.Active }) {
+    if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
+      throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "initializeVault requires a valid 64-hex SHA-256 keyBindingDigest");
+    }
     return this.withExclusiveVaultLock(async () => {
+      // Fail closed if either slot already contains data (refuse silent vault re-initialization).
+      const existingA = await this._slots.readSlot("A");
+      const existingB = await this._slots.readSlot("B");
+      if (existingA.byteLength > 0 || existingB.byteLength > 0) {
+        throw new SigningError(
+          ErrorCode.ERR_WAL_CORRUPT,
+          `Vault ${this.vaultId} already initialized (slot A=${existingA.byteLength}B, slot B=${existingB.byteLength}B); refusing overwrite`
+        );
+      }
       const macKey = await this._keyStore.provisionKey(this.vaultId);
       const encoded = await encodeAuthenticatedWalRecord(
         {
@@ -759,15 +777,25 @@ export class OpfsDualSlotWal {
       if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
         throw new SigningError(ErrorCode.ERR_EPOCH_MISMATCH, "Vault keyId or epoch mismatch during reservation");
       }
-      if (keyBindingDigest && state.latest.keyBindingDigest !== keyBindingDigest) {
+      if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
+        throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Mandatory 64-hex keyBindingDigest missing during reservation");
+      }
+      if (state.latest.keyBindingDigest !== keyBindingDigest) {
         throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Vault keyBindingDigest mismatch during reservation");
       }
       if (state.replayFenceIds.includes(requestId)) {
         throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Request ${requestId} is fenced/already consumed in WAL`);
       }
+      if (state.replayFenceIds.length >= this._maxReplayFenceIds) {
+        throw new SigningError(
+          ErrorCode.ERR_REPLAY_FENCE_FULL,
+          `WAL replay fence reached strict capacity (${this._maxReplayFenceIds}); refusing silent eviction`,
+          { requestId }
+        );
+      }
 
       const nextCounter = nextU64(state.latest.attemptCounter, "attemptCounter");
-      const nextFences = [...new Set([...state.replayFenceIds, requestId])].slice(-64);
+      const nextFences = [...state.replayFenceIds, requestId];
       return {
         state: WalRecordState.Reserved,
         attemptCounter: nextCounter,
@@ -793,10 +821,23 @@ export class OpfsDualSlotWal {
           `Cannot commit Completed record: latest WAL state is ${state.latest.state} for ${String(state.latest.requestId)}`
         );
       }
+      if (state.latest.inputDigest !== inputDigest) {
+        throw new SigningError(
+          ErrorCode.ERR_WAL_CORRUPT,
+          `Completed WAL inputDigest mismatch: reserved=${String(state.latest.inputDigest)}, commit=${String(inputDigest)}`
+        );
+      }
+      const parsedCompletedCtr = parseU64(reservedAttemptCounter, "reservedAttemptCounter");
+      if (parsedCompletedCtr !== state.latest.attemptCounter) {
+        throw new SigningError(
+          ErrorCode.ERR_WAL_CORRUPT,
+          `Completed WAL attemptCounter mismatch: reserved=${state.latest.attemptCounter}, commit=${parsedCompletedCtr}`
+        );
+      }
       return {
         state: WalRecordState.Completed,
         attemptCounter: state.latest.attemptCounter,
-        completedAttemptCounter: parseU64(reservedAttemptCounter, "reservedAttemptCounter"),
+        completedAttemptCounter: parsedCompletedCtr,
         requestId,
         inputDigest,
         replayFenceIds: state.replayFenceIds,

@@ -92,8 +92,8 @@ pub fn WasmSignerEngine::clear(self : WasmSignerEngine) -> Int {
 
 ///|
 /// Validate and begin one single-use signing attempt (`IDLE -> BEGUN`).
-/// Calling `begin` in any state other than `IDLE` transitions to `FAILED`
-/// and returns `ERR_SINGLE_ATTEMPT_VIOLATION` (`-10`).
+/// `CLEARED` (`3`) is permanently terminal; calling `begin` in any state other
+/// than `IDLE` returns `ERR_SINGLE_ATTEMPT_VIOLATION` (`-10`).
 pub fn WasmSignerEngine::begin(
   self : WasmSignerEngine,
   profile_id : Int,
@@ -102,11 +102,20 @@ pub fn WasmSignerEngine::begin(
   entropy_len : Int,
   attempt_flags : Int,
 ) -> Int {
+  if self.was_cleared {
+    self.state = WS_STATE_CLEARED
+    self.last_sig_len = 0
+    return ERR_SINGLE_ATTEMPT_VIOLATION
+  }
   let (admitted, next_state) = @prove.lifecycle_begin_transition(self.state)
   if !admitted {
     self.state = next_state
     self.last_sig_len = 0
     return ERR_SINGLE_ATTEMPT_VIOLATION
+  }
+  if !@prove.abi_layout_disjoint_and_bounded() {
+    self.state = WS_STATE_FAILED
+    return ERR_INVALID_STATE
   }
   let profile = match SigningProfile::from_id(profile_id) {
     Some(p) => p
@@ -267,6 +276,9 @@ pub fn WasmSignerEngine::sign_once_with_mem(
     }
     for i = 0; i < WS_ENTROPY_LEN; i = i + 1 {
       self.entropy_scratch[i] = read_byte(WS_ENTROPY_PTR + i)
+      // Immediately consume & wipe ENTROPY_PTR[0..256) in linear memory so no
+      // second consuming call can ever reuse stale entropy (fail closed -16).
+      write_byte(WS_ENTROPY_PTR + i, b'\x00')
     }
     let res = match profile {
       Bip340Message32 =>
@@ -391,6 +403,8 @@ pub fn WasmSignerEngine::derive_pubkey_with_mem(
   }
   for i = 0; i < WS_ENTROPY_LEN; i = i + 1 {
     self.entropy_scratch[i] = read_byte(WS_ENTROPY_PTR + i)
+    // Consume & zero ENTROPY_PTR[0..256) immediately on read.
+    write_byte(WS_ENTROPY_PTR + i, b'\x00')
   }
   let res = derive_pubkey_secp256k1_blinded(
     profile,
@@ -444,6 +458,9 @@ pub fn WasmSignerEngine::keygen_secp256k1_with_mem(
   }
   for i = 0; i < WS_ENTROPY_LEN; i = i + 1 {
     self.entropy_scratch[i] = read_byte(WS_ENTROPY_PTR + i)
+    // Consume & zero ENTROPY_PTR[0..256) immediately on read so subsequent
+    // ws_derive_pubkey or ws_sign_once calls MUST refill fresh entropy.
+    write_byte(WS_ENTROPY_PTR + i, b'\x00')
   }
   let res = keygen_secp256k1_blinded(
     profile,

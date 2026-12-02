@@ -97,7 +97,9 @@ pub fn ws_begin(
 ///|
 #export_name("ws_sign_once")
 pub fn ws_sign_once() -> Int {
-  g_engine.sign_once_with_mem(abi_read_byte, abi_write_byte)
+  let rc = g_engine.sign_once_with_mem(abi_read_byte, abi_write_byte)
+  wasm_mem_fill(@signer.WS_ENTROPY_PTR, 0, @signer.WS_ENTROPY_LEN)
+  rc
 }
 
 ///|
@@ -120,26 +122,37 @@ pub fn ws_verify_candidate(
 ///|
 #export_name("ws_derive_pubkey")
 pub fn ws_derive_pubkey(profile_id : Int) -> Int {
-  g_engine.derive_pubkey_with_mem(profile_id, abi_read_byte, abi_write_byte)
+  let rc = g_engine.derive_pubkey_with_mem(
+    profile_id,
+    abi_read_byte,
+    abi_write_byte,
+  )
+  wasm_mem_fill(@signer.WS_ENTROPY_PTR, 0, @signer.WS_ENTROPY_LEN)
+  rc
 }
 
 ///|
 #export_name("ws_keygen_secp256k1")
 pub fn ws_keygen_secp256k1(profile_id : Int) -> Int {
-  g_engine.keygen_secp256k1_with_mem(profile_id, abi_read_byte, abi_write_byte)
+  let rc = g_engine.keygen_secp256k1_with_mem(
+    profile_id,
+    abi_read_byte,
+    abi_write_byte,
+  )
+  wasm_mem_fill(@signer.WS_ENTROPY_PTR, 0, @signer.WS_ENTROPY_LEN)
+  rc
 }
 
 ///|
 #export_name("ws_clear")
 pub fn ws_clear() -> Int {
   let rc = g_engine.clear()
-  if @prove.abi_secret_wipe_range_ok(
-      @signer.WS_SECRET_BASE,
-      @signer.WS_SECRET_LEN,
-    ) {
-    wasm_mem_fill(4096, 0, 8192)
-  } else {
-    wasm_mem_fill(4096, 0, 8192)
+  let base = @signer.WS_SECRET_BASE
+  let len = @signer.WS_SECRET_LEN
+  if !@prove.abi_secret_wipe_range_ok(base, len) ||
+    !@prove.abi_layout_disjoint_and_bounded() {
+    return @signer.ERR_INVALID_STATE
   }
+  wasm_mem_fill(base, 0, len)
   rc
 }
