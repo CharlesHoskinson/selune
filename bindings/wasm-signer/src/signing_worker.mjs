@@ -17,6 +17,10 @@ import { generateRandomId128 } from "./framing.mjs";
 import { compilePinnedWasmModule } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import {
+  ATTESTED_WASM_SHA256,
+  ATTESTED_WORKER_BUNDLE_SHA256,
+} from "../dist/worker_bundle_pin.mjs";
+import {
   IndexedDbJournalKeyStore,
   OpfsDualSlotWal,
   OpfsSyncSlotBackend,
@@ -31,6 +35,20 @@ let workerId = `worker-${generateRandomId128(self.crypto).slice(0, 16)}`;
 // (zero linear memory, zero WebAssembly.Instance, zero key material or secret state).
 let preloadedWasmModule = null;
 let preloadedWasmSha256 = null;
+
+function buildWorkerAttestation() {
+  if (ATTESTED_WASM_SHA256 !== WASM_SHA256) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker bundle pin Wasm SHA-256 mismatch: pin=${ATTESTED_WASM_SHA256}, embedded=${WASM_SHA256}`
+    );
+  }
+  return Object.freeze({
+    workerBundleSha256: ATTESTED_WORKER_BUNDLE_SHA256,
+    wasmSha256: WASM_SHA256,
+    workerScriptUrl: String(self.location?.href ?? ""),
+  });
+}
 
 async function runWorkerCapabilityProbe({ skipOpfsProbe = false } = {}) {
   let opfsSyncAccessHandle = false;
@@ -132,6 +150,7 @@ self.addEventListener("message", async (event) => {
         hasSecretState: false,
         attemptConsumed,
         hasCompiledModule: preloadedWasmModule instanceof WebAssembly.Module,
+        workerAttestation: buildWorkerAttestation(),
       });
       return;
     }
@@ -140,7 +159,12 @@ self.addEventListener("message", async (event) => {
       const probe = await runWorkerCapabilityProbe({
         skipOpfsProbe: Boolean(msg.skipOpfsProbe || msg.custodyMode === CustodyMode.EphemeralSessionMode),
       });
-      self.postMessage({ ok: true, type: "probe_result", probe });
+      self.postMessage({
+        ok: true,
+        type: "probe_result",
+        probe,
+        workerAttestation: buildWorkerAttestation(),
+      });
       return;
     }
 
@@ -254,6 +278,7 @@ self.addEventListener("message", async (event) => {
         custodyMode: res.custodyMode,
         ephemeralReport: res.ephemeralReport,
         walCommit: res.walCommit,
+        workerAttestation: buildWorkerAttestation(),
       });
       return;
     }

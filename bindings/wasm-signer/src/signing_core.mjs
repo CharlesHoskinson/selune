@@ -22,7 +22,7 @@ import {
 } from "./types.mjs";
 import { sha256 } from "./framing.mjs";
 import { PRODUCTION_ARTIFACT_KIND, instantiatePinnedWasmSigner } from "./wasm_loader.mjs";
-import { openSecp256k1Envelope, validateEnvelopeStructure } from "./envelope.mjs";
+import { unwrapEnvelopeForWasm, validateEnvelopeStructure } from "./envelope.mjs";
 import {
   generateNonExtractableP256KeyPair,
   signP256PreimageWithWebCrypto,
@@ -102,6 +102,7 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
     inv.preFallbackSecretOr !== 0 ||
     inv.fullMemoryOr !== 0 ||
     inv.authenticatedUnwrapCompletedBeforeUse !== true ||
+    inv.plaintextSecretHeldInJs !== false ||
     inv.wasmLinearMemoryRange?.base !== 0 ||
     inv.wasmLinearMemoryRange?.length !== ABI_CONSTANTS.WASM_MEMORY_BYTES ||
     inv.wasmSecretArenaRange?.base !== ABI_CONSTANTS.SECRET_ARENA_PTR ||
@@ -155,14 +156,9 @@ export async function executeSingleSigningAttempt({
   ephemeralCustody = null,
   // Injectable Wasm loader (defaults strictly to pinned production Wasm loader)
   wasmLoader = instantiatePinnedWasmSigner,
-  // Optional pre-compiled immutable WebAssembly.Module transferred from signer window
+  // Optional pre-compiled immutable WebAssembly.Module verified locally inside worker
   compiledModule = null,
   compiledWasmSha256 = null,
-  // Internal test-only hooks (NEVER exposed by production signing_worker.mjs or worker_controller.mjs)
-  testFaultInjection = null,
-  injectedEntropy256 = null,
-  injectedKeygenEntropy256 = null,
-  onSimulateDeath = null,
   cryptoObj = globalThis.crypto,
 }) {
   const profileId = ProfileId[profile];
@@ -223,21 +219,11 @@ export async function executeSingleSigningAttempt({
     return fullMemoryOr;
   };
 
-  const writeFreshEntropyIntoWasm = (label, mode, injectedBytes = null) => {
+  const writeFreshEntropyIntoWasm = (label, mode) => {
     const entropyBuf = new Uint8Array(ABI_CONSTANTS.ENTROPY_LEN);
     bridgeBuffers.push({ buf: entropyBuf, label });
-    if (injectedBytes !== null) {
-      const inj = toUint8Array(injectedBytes, label);
-      if (inj.byteLength !== ABI_CONSTANTS.ENTROPY_LEN) {
-        throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, `${label} length != 256`, { requestId });
-      }
-      entropyBuf.set(inj);
-    } else {
-      cryptoObj.getRandomValues(entropyBuf);
-    }
-    if (testFaultInjection !== "allow_zero_entropy_into_wasm") {
-      validateFreshEntropy256(entropyBuf, mode);
-    }
+    cryptoObj.getRandomValues(entropyBuf);
+    validateFreshEntropy256(entropyBuf, mode);
     const viewNow = wasm.assertActive();
     viewNow.set(entropyBuf, ABI_CONSTANTS.ENTROPY_PTR);
     // Zero and OR-verify JS entropy bridge immediately after copying into Wasm linear memory
@@ -261,8 +247,8 @@ export async function executeSingleSigningAttempt({
       let entropyLen = 0;
       let attemptFlags = 0;
       let pubKeyBytes;
-      let envelopeUnwrapMode = "webcrypto_non_extractable_p256";
-      let authenticatedUnwrapCompletedBeforeUse = true;
+      let envelopeUnwrapMode = "uninitialized";
+      let authenticatedUnwrapCompletedBeforeUse = false;
 
       if (algorithm === KeyAlgorithm.P256Ecdsa) {
         let privateKey;
@@ -284,6 +270,16 @@ export async function executeSingleSigningAttempt({
             effectivePublicKeyHex = gen.publicKeyHex;
           }
         }
+
+        if (!privateKey || privateKey.extractable !== false) {
+          throw new SigningError(
+            ErrorCode.ERR_P256_EXTRACTABLE_KEY,
+            "P-256 signing requires a non-extractable WebCrypto privateKey handle",
+            { requestId }
+          );
+        }
+        envelopeUnwrapMode = "webcrypto_non_extractable_p256";
+        authenticatedUnwrapCompletedBeforeUse = true;
 
         pubKeyBytes = hexToBytes(effectivePublicKeyHex, "publicKeyHex");
         const rawP1363 = await signP256PreimageWithWebCrypto({
@@ -311,17 +307,21 @@ export async function executeSingleSigningAttempt({
             );
           }
           // Independent fresh 256-byte signing entropy draw
-          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing", injectedEntropy256);
+          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing");
 
-          // Authenticated unwrap MUST complete and authenticate BEFORE any secret ingress or signing use;
-          // transient decrypted bytes are immediately confined to linear-memory SECRET_KEY_PTR and
-          // zeroed + OR-verified in finally before ws_begin is ever invoked (`V032-H-036`).
-          envelopeUnwrapMode = "webcrypto_aes_gcm_immediate_wasm_ingress";
+          // In-WASM authenticated AES-256-GCM envelope unwrap (`R1-14`, `V032-H-036`):
+          // WebCrypto unwraps ONLY the 32-byte per-envelope DEK; ciphertext, IV, AAD,
+          // and DEK enter Wasm linear memory, the DEK JS bridge is zeroed & OR-verified
+          // BEFORE `ws_unwrap_secp256k1_envelope(aadLen)` authenticates the GCM tag and
+          // decrypts plaintext `d` SOLELY inside Wasm linear memory `SECRET_KEY_PTR`!
+          // Zero plaintext `d` ArrayBuffer ever exists in JavaScript or WebCrypto.
+          envelopeUnwrapMode = "wasm_in_module_aes256_gcm_unwrap";
           authenticatedUnwrapCompletedBeforeUse = false;
-          let secretBridge = null;
-          let secretWipeReceipt = null;
+          let dekBridge = null;
+          let dekWipeReceipt = null;
+          let aadLen = 0;
           try {
-            secretBridge = await openSecp256k1Envelope({
+            const unwrapped = await unwrapEnvelopeForWasm({
               envelope: secp256k1Envelope,
               wrappingKey,
               expected: {
@@ -333,60 +333,61 @@ export async function executeSingleSigningAttempt({
               },
               cryptoObj,
             });
-            authenticatedUnwrapCompletedBeforeUse = true;
-            const viewSecret = wasm.assertActive();
-            viewSecret.set(secretBridge, ABI_CONSTANTS.SECRET_KEY_PTR);
+            dekBridge = unwrapped.dek;
+            aadLen = unwrapped.aad.byteLength;
+            const viewEnv = wasm.assertActive();
+            viewEnv.set(dekBridge, ABI_CONSTANTS.ENVELOPE_KEY_PTR);
+            viewEnv.set(unwrapped.iv, ABI_CONSTANTS.ENVELOPE_IV_PTR);
+            viewEnv.set(unwrapped.ciphertext, ABI_CONSTANTS.ENVELOPE_CT_PTR);
+            viewEnv.set(unwrapped.aad, ABI_CONSTANTS.ENVELOPE_AAD_PTR);
           } finally {
-            if (secretBridge instanceof Uint8Array) {
-              if (testFaultInjection === "fail_envelope_bridge_wipe") {
-                // Negative control: leave a non-zero sentinel in the transient bridge
-                // so bridge wipe verification fails closed before ws_begin!
-                secretBridge.fill(0);
-                secretBridge[0] = 0x5a;
-                const residualOr = orReduceRange(secretBridge, 0, secretBridge.byteLength);
-                secretBridge.fill(0);
-                secretWipeReceipt = Object.freeze({
-                  label: "unwrapped_secp256k1_scalar_bridge",
-                  byteLength: secretBridge.byteLength,
-                  orReduction: residualOr,
-                  cleared: false,
-                });
-              } else {
-                secretWipeReceipt = zeroAndVerifyBuffer(
-                  secretBridge,
-                  "unwrapped_secp256k1_scalar_bridge"
-                );
-              }
-              bridgeReceipts.push(secretWipeReceipt);
-              secretBridge = null;
+            if (dekBridge instanceof Uint8Array) {
+              dekWipeReceipt = zeroAndVerifyBuffer(dekBridge, "envelope_dek_bridge");
+              bridgeReceipts.push(dekWipeReceipt);
+              dekBridge = null;
             }
           }
-          if (
-            !authenticatedUnwrapCompletedBeforeUse ||
-            !secretWipeReceipt ||
-            secretWipeReceipt.orReduction !== 0 ||
-            secretWipeReceipt.cleared !== true
-          ) {
+          if (!dekWipeReceipt || dekWipeReceipt.orReduction !== 0 || dekWipeReceipt.cleared !== true) {
             throw new SigningError(
               ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
-              "Envelope unwrap bridge zeroization check failed before signing use",
-              { requestId, details: { secretWipeReceipt } }
+              "Envelope DEK bridge zeroization check failed before in-Wasm unwrap",
+              { requestId, details: { dekWipeReceipt } }
             );
           }
+
+          wasm.assertActive();
+          const unwrapRc = wasm.exports.ws_unwrap_secp256k1_envelope(aadLen);
+          if (unwrapRc !== 0) {
+            throw wasmCodeToSigningError(unwrapRc, "ws_unwrap_secp256k1_envelope");
+          }
+          const viewAfterUnwrap = wasm.assertActive();
+          const envScratchOr = orReduceRange(
+            viewAfterUnwrap,
+            ABI_CONSTANTS.ENVELOPE_KEY_PTR,
+            ABI_CONSTANTS.ENVELOPE_SCRATCH_END - ABI_CONSTANTS.ENVELOPE_KEY_PTR
+          );
+          if (envScratchOr !== 0) {
+            throw new SigningError(
+              ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+              `In-Wasm envelope unwrap left non-zero scratch bytes (OR=0x${envScratchOr.toString(16)})`,
+              { requestId }
+            );
+          }
+          authenticatedUnwrapCompletedBeforeUse = true;
           effectivePublicKeyHex = secp256k1Envelope.publicKeyHex;
           pubKeyBytes = hexToBytes(effectivePublicKeyHex, "publicKeyHex");
         } else {
           // Ephemeral secp256k1: key material generated strictly inside linear-memory Wasm.
           envelopeUnwrapMode = "wasm_ephemeral_keygen";
-          authenticatedUnwrapCompletedBeforeUse = true;
           // Draw #1: independent 256-byte entropy strictly for ws_keygen_secp256k1.
           // Inside Wasm, ws_keygen_secp256k1 consumes AND wipes ENTROPY_PTR[0..256) to zero!
-          writeFreshEntropyIntoWasm("keygen_entropy_256_bridge", "keygen", injectedKeygenEntropy256);
+          writeFreshEntropyIntoWasm("keygen_entropy_256_bridge", "keygen");
 
           const kgRc = wasm.exports.ws_keygen_secp256k1(profileId);
           if (kgRc !== 0) {
             throw wasmCodeToSigningError(kgRc, "ws_keygen_secp256k1");
           }
+          authenticatedUnwrapCompletedBeforeUse = true;
           const derivedLen = wasm.exports.ws_last_pubkey_len();
           const viewPub = wasm.assertActive();
           pubKeyBytes = new Uint8Array(
@@ -396,7 +397,7 @@ export async function executeSingleSigningAttempt({
 
           // Draw #2: independent fresh 256-byte signing entropy refilled AFTER ws_keygen_secp256k1
           // and BEFORE ws_begin / ws_sign_once (never reuses keygen bytes for hedging/blinds!).
-          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing", injectedEntropy256);
+          writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing");
         }
 
         const viewIn = wasm.assertActive();
@@ -407,6 +408,14 @@ export async function executeSingleSigningAttempt({
           viewIn.set(inputBytes, ABI_CONSTANTS.TRANSCRIPT_PTR);
         }
         attemptFlags = profileId === 5 && prehashAuthorized ? ABI_CONSTANTS.ATTEMPT_FLAG_PREHASH_CAP : 0;
+      }
+
+      if (!authenticatedUnwrapCompletedBeforeUse) {
+        throw new SigningError(
+          ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+          "Authenticated unwrap or key provisioning did not complete before signing use",
+          { requestId }
+        );
       }
 
       // Invoke Wasm linear-memory signing core (single attempt)
@@ -450,17 +459,6 @@ export async function executeSingleSigningAttempt({
         }
       }
 
-      // Negative control: worker dies before cleanup acknowledgment
-      if (testFaultInjection === "die_before_cleanup") {
-        publicSignature = null;
-        if (typeof onSimulateDeath === "function") {
-          onSimulateDeath();
-        }
-        throw new SigningError(ErrorCode.ERR_WORKER_DIED, "Simulated worker death before cleanup acknowledgment", {
-          requestId,
-        });
-      }
-
       // Step 4: Run in-module ws_clear() AND inspect declared secret arena BEFORE host fallback!
       wasm.assertActive();
       const clearRc = wasm.exports.ws_clear();
@@ -469,6 +467,15 @@ export async function executeSingleSigningAttempt({
       }
 
       const preFallbackView = wasm.assertMemoryStable();
+      const observedMemoryBytes = preFallbackView.byteLength;
+      if (observedMemoryBytes !== ABI_CONSTANTS.WASM_MEMORY_BYTES) {
+        publicSignature = null;
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MEMORY_INVARIANT,
+          `Observed linear memory byteLength mismatch: expected ${ABI_CONSTANTS.WASM_MEMORY_BYTES}, got ${observedMemoryBytes}`,
+          { requestId }
+        );
+      }
       preFallbackSecretOr = orReduceRange(preFallbackView, wasm.secretBase, wasm.secretLen);
 
       // Step 5: Lock out Wasm re-entry & clear ALL 4,194,304 bytes + OR-verify + clear all bridge buffers
@@ -496,9 +503,10 @@ export async function executeSingleSigningAttempt({
         );
       }
 
-      // Step 6: Mint bound CleanupReceipt ONLY after pre-fallback and full-memory OR checks are 0
+      // Step 6: Mint bound CleanupReceipt ONLY after pre-fallback and full-memory OR checks are 0,
+      // recording the REAL measured OR reductions and actual observed memory.buffer.byteLength (`B-05`).
       const memoryBoundaryInventory = Object.freeze({
-        wasmLinearMemoryRange: Object.freeze({ base: 0, length: ABI_CONSTANTS.WASM_MEMORY_BYTES }),
+        wasmLinearMemoryRange: Object.freeze({ base: 0, length: observedMemoryBytes }),
         wasmSecretArenaRange: Object.freeze({ base: wasm.secretBase, length: wasm.secretLen }),
         wasmSecretKeyRange: Object.freeze({
           base: ABI_CONSTANTS.SECRET_KEY_PTR,
@@ -508,14 +516,22 @@ export async function executeSingleSigningAttempt({
           base: ABI_CONSTANTS.ENTROPY_PTR,
           length: ABI_CONSTANTS.ENTROPY_LEN,
         }),
+        wasmEnvelopeArenaRange: Object.freeze({
+          base: ABI_CONSTANTS.ENVELOPE_KEY_PTR,
+          length: ABI_CONSTANTS.ENVELOPE_SCRATCH_END - ABI_CONSTANTS.ENVELOPE_KEY_PTR,
+        }),
         envelopeUnwrapMode,
         authenticatedUnwrapCompletedBeforeUse,
-        outputGatePassed: preFallbackSecretOr === 0 && fullMemoryOr === 0,
-        preFallbackSecretOr: 0,
-        fullMemoryOr: 0,
+        plaintextSecretHeldInJs: false,
+        outputGatePassed:
+          preFallbackSecretOr === 0 &&
+          fullMemoryOr === 0 &&
+          observedMemoryBytes === ABI_CONSTANTS.WASM_MEMORY_BYTES,
+        preFallbackSecretOr,
+        fullMemoryOr,
         observedBridgeBufferCount: bridgeReceipts.length,
         hostBoundaryNote:
-          "Observed zeroization covers the fixed 4 MiB Wasm linear memory and inventoried typed-array bridges; engine/GC/JIT/OS copies remain non-upgradable per WasmSign048.",
+          "Observed zeroization covers the fixed 4 MiB Wasm linear memory (including in-Wasm AES-256-GCM envelope unwrap scratch) and inventoried typed-array bridges; engine/GC/JIT/OS copies remain non-upgradable per WasmSign048.",
       });
       cleanupReceipt = Object.freeze({
         inventoryVersion: CLEANUP_INVENTORY_VERSION,
@@ -526,9 +542,9 @@ export async function executeSingleSigningAttempt({
         wasmSha256: wasm.wasmSha256,
         artifactKind: wasm.artifactKind,
         glueId: "selune-signing-worker-v1",
-        memoryBytes: ABI_CONSTANTS.WASM_MEMORY_BYTES,
-        preFallbackSecretOr: 0,
-        fullMemoryOr: 0,
+        memoryBytes: observedMemoryBytes,
+        preFallbackSecretOr,
+        fullMemoryOr,
         bridgeBuffersCleared: bridgeReceipts.length,
         bridgeBufferReceipts: Object.freeze([...bridgeReceipts]),
         memoryBoundaryInventory,

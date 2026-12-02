@@ -59,6 +59,7 @@ extern "c" fn ffi_sfmt_worker_wait_fd(fd : Int, want_mask : Int) -> Int = "sfmt_
 extern "c" fn ffi_sfmt_nb_write(
   fd : Int,
   buf : Bytes,
+  cap : Int,
   off : Int,
   len : Int,
 ) -> Int = "sfmt_nb_write"
@@ -68,9 +69,18 @@ extern "c" fn ffi_sfmt_nb_write(
 extern "c" fn ffi_sfmt_nb_write_fixed(
   fd : Int,
   buf : FixedArray[Byte],
+  cap : Int,
   off : Int,
   len : Int,
 ) -> Int = "sfmt_nb_write"
+
+///|
+#borrow(hdr)
+extern "c" fn ffi_sfmt_validate_ipc_header_raw(
+  hdr : FixedArray[Byte],
+  len : Int,
+  max_frame_bytes : UInt,
+) -> Int = "sfmt_validate_ipc_header_raw"
 
 ///|
 #borrow(chunk_buf, out_status)
@@ -106,6 +116,7 @@ extern "c" fn ffi_sfj_pub_verify_bip340_chunk(
 extern "c" fn ffi_sfmt_nb_read(
   fd : Int,
   buf : FixedArray[Byte],
+  cap : Int,
   off : Int,
   len : Int,
 ) -> Int = "sfmt_nb_read"
@@ -117,6 +128,7 @@ extern "c" fn ffi_sfmt_close_fd(fd : Int) -> Int = "sfmt_close_fd"
 extern "c" fn ffi_sfmt_validate_owned_liveness_fd(fd : Int) -> Int = "sfmt_validate_owned_liveness_fd"
 
 ///|
+#warnings("-unused_value")
 #borrow(pids)
 extern "c" fn ffi_sfmt_kill_and_reap_group(
   pids : FixedArray[Int],
@@ -124,6 +136,16 @@ extern "c" fn ffi_sfmt_kill_and_reap_group(
   pgid : Int,
   grace_ms : Int,
 ) -> Int = "sfmt_kill_and_reap_group"
+
+///|
+#borrow(pids, out_confirmed)
+extern "c" fn ffi_sfmt_kill_and_reap_group_tracked(
+  pids : FixedArray[Int],
+  count : Int,
+  pgid : Int,
+  grace_ms : Int,
+  out_confirmed : FixedArray[Int],
+) -> Int = "sfmt_kill_and_reap_group_tracked"
 
 ///|
 /// Monotonic clock in milliseconds (native `CLOCK_MONOTONIC`).
@@ -207,7 +229,7 @@ pub fn worker_write_all(fd : Int, data : Bytes) -> Result[Unit, MtBatchError] {
   let mut off = 0
   let total = data.length()
   while off < total {
-    let n = ffi_sfmt_nb_write(fd, data, off, total - off)
+    let n = ffi_sfmt_nb_write(fd, data, total, off, total - off)
     if n > 0 {
       off = off + n
     } else if n == 0 {
@@ -232,8 +254,9 @@ fn worker_read_exact(
   len : Int,
 ) -> Result[Bool, MtBatchError] {
   let mut off = 0
+  let cap = buf.length()
   while off < len {
-    let n = ffi_sfmt_nb_read(fd, buf, off, len - off)
+    let n = ffi_sfmt_nb_read(fd, buf, cap, off, len - off)
     if n > 0 {
       off = off + n
     } else if n == 0 {
@@ -268,7 +291,7 @@ pub fn worker_read_frame(fd : Int) -> Result[SfmtFrame?, MtBatchError] {
     Ok(false) => return Ok(None)
     Ok(true) => ()
   }
-  let hdr = match decode_header(Bytes::from_array(hdr_buf)) {
+  let hdr = match decode_header_from_fixed(hdr_buf, SFMT_HEADER_BYTES) {
     Ok(h) => h
     Err(e) => return Err(e)
   }
@@ -378,6 +401,16 @@ fn decode_header_from_fixed(
 ) -> Result[SfmtHeader, MtBatchError] {
   if len < SFMT_HEADER_BYTES || raw.length() < SFMT_HEADER_BYTES {
     return Err(ProtocolError("truncated SFMT header"))
+  }
+  // B-06 & R1-28: Invoke the CBMC-verified C11 wire-header bounds validator directly
+  // on the live native frame-read path before parsing header fields.
+  if ffi_sfmt_validate_ipc_header_raw(
+      raw,
+      len,
+      MAX_FRAME_BYTES.reinterpret_as_uint(),
+    ) !=
+    0 {
+    return Err(ProtocolError("SFMT C11 wire header bounds check failed"))
   }
   let magic = read_u32_le_fixed(raw, 0)
   if magic != SFMT_MAGIC {
@@ -676,8 +709,9 @@ fn worker_write_fixed_all(
   total : Int,
 ) -> Result[Unit, MtBatchError] {
   let mut off = 0
+  let cap = data.length()
   while off < total {
-    let n = ffi_sfmt_nb_write_fixed(fd, data, off, total - off)
+    let n = ffi_sfmt_nb_write_fixed(fd, data, cap, off, total - off)
     if n > 0 {
       off = off + n
     } else if n == 0 {
@@ -1010,6 +1044,7 @@ pub struct MtPool {
   priv deadline_ms : Int
   priv mut open : Bool
   priv mut cancelled : Bool
+  priv mut quarantined : Bool
   priv mut epoch : UInt64
   priv mut pgid : Int
   priv mut last_reap_rc : Int
@@ -1032,8 +1067,84 @@ pub struct MtPool {
 }
 
 ///|
+/// Module-level startup quarantine holding any owned worker PIDs whose exit was
+/// not confirmed during a failed startup teardown (`R1-09`).
+let startup_quarantined_pids : Array[Int] = []
+
+///|
+fn count_unreaped_pids(pids : FixedArray[Int], count : Int) -> Int {
+  let mut n = 0
+  for i = 0; i < count; i = i + 1 {
+    if pids[i] > 0 {
+      n = n + 1
+    }
+  }
+  n
+}
+
+///|
+/// Package-internal helper: inspect whether `pool` is quarantined pending
+/// confirmed exit of retained worker PIDs (`R1-09`).
+#warnings("-unused_value")
+fn MtPool::is_quarantined(self : MtPool) -> Bool {
+  self.quarantined
+}
+
+///|
+/// Package-internal helper: retry reaping any retained unconfirmed worker PIDs
+/// and retire the pool ONLY once every owned worker exit is confirmed (`R1-09`).
+#warnings("-unused_value")
+fn MtPool::retry_reap_and_retire(
+  self : MtPool,
+  grace_ms : Int,
+) -> Result[Int, MtBatchError] {
+  teardown_and_reap(self, grace_ms)
+  if self.quarantined {
+    return Err(
+      ProtocolError(
+        "unconfirmed worker reap on teardown (rc=\{self.last_reap_rc}); pool remains quarantined with retained PIDs",
+      ),
+    )
+  }
+  Ok(self.last_reap_rc)
+}
+
+///|
+/// Retry reaping any PIDs held in the startup quarantine table (`R1-09`).
+fn retry_reap_startup_quarantine() -> Result[Int, MtBatchError] {
+  if startup_quarantined_pids.is_empty() {
+    return Ok(0)
+  }
+  let count = startup_quarantined_pids.length()
+  let arr : FixedArray[Int] = FixedArray::make(count, -1)
+  for i = 0; i < count; i = i + 1 {
+    arr[i] = startup_quarantined_pids[i]
+  }
+  let confirmed : FixedArray[Int] = FixedArray::make(count, 0)
+  let rc = ffi_sfmt_kill_and_reap_group_tracked(arr, count, 0, 0, confirmed)
+  let remaining : Array[Int] = []
+  for i = 0; i < count; i = i + 1 {
+    if arr[i] > 0 && confirmed[i] == 0 {
+      remaining.push(arr[i])
+    }
+  }
+  startup_quarantined_pids.clear()
+  for p in remaining {
+    startup_quarantined_pids.push(p)
+  }
+  if rc < 0 || !startup_quarantined_pids.is_empty() {
+    return Err(
+      SpawnFailed(
+        "startup quarantine retains \{startup_quarantined_pids.length()} unconfirmed worker PID(s) (rc=\{rc})",
+      ),
+    )
+  }
+  Ok(rc)
+}
+
+///|
 fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
-  if !pool.open && pool.pgid == 0 {
+  if !pool.open && !pool.quarantined && pool.pgid == 0 {
     return
   }
   for i = 0; i < pool.fds.length(); i = i + 1 {
@@ -1043,51 +1154,114 @@ fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
     }
   }
   if pool.pids.length() > 0 {
-    let mut expected_live = 0
-    for i = 0; i < pool.pids.length(); i = i + 1 {
-      if pool.pids[i] > 0 {
-        expected_live = expected_live + 1
+    let expected_live = count_unreaped_pids(pool.pids, pool.pids.length())
+    if expected_live > 0 {
+      let confirmed : FixedArray[Int] = FixedArray::make(pool.pids.length(), 0)
+      let reap_rc = ffi_sfmt_kill_and_reap_group_tracked(
+        pool.pids,
+        pool.pids.length(),
+        pool.pgid,
+        grace_ms,
+        confirmed,
+      )
+      // R1-09: Clear ONLY PIDs whose exit was confirmed by `waitpid`; RETAIN
+      // unconfirmed PIDs + `pgid` and quarantine the pool until retry confirms exit!
+      let mut unconfirmed_left = 0
+      for i = 0; i < pool.pids.length(); i = i + 1 {
+        if pool.pids[i] > 0 {
+          if confirmed[i] != 0 {
+            pool.pids[i] = -1
+          } else {
+            unconfirmed_left = unconfirmed_left + 1
+          }
+        }
       }
-    }
-    let reap_rc = ffi_sfmt_kill_and_reap_group(
-      pool.pids,
-      pool.pids.length(),
-      pool.pgid,
-      grace_ms,
-    )
-    if reap_rc < 0 || reap_rc != expected_live {
-      pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
-      pool.cancelled = true
-    } else {
+      if reap_rc < 0 || reap_rc != expected_live || unconfirmed_left > 0 {
+        pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
+        pool.cancelled = true
+        pool.quarantined = true
+        pool.open = false
+        return
+      }
       pool.last_reap_rc = reap_rc
     }
-    for i = 0; i < pool.pids.length(); i = i + 1 {
-      pool.pids[i] = -1
-    }
   }
+  pool.quarantined = false
   pool.pgid = 0
   pool.open = false
 }
 
 ///|
-fn close_and_reap_raw(
+fn close_and_reap_raw_tracked(
   fds : FixedArray[Int],
   pids : FixedArray[Int],
   count : Int,
   pgid : Int,
   grace_ms : Int,
-) -> Int {
+) -> (Int, Int) {
   for i = 0; i < count; i = i + 1 {
     if fds[i] >= 0 {
       let _ = ffi_sfmt_close_fd(fds[i])
       fds[i] = -1
     }
   }
-  if count > 0 {
-    ffi_sfmt_kill_and_reap_group(pids, count, pgid, grace_ms)
-  } else {
-    0
+  let expected_live = count_unreaped_pids(pids, count)
+  if expected_live == 0 {
+    return (0, 0)
   }
+  let confirmed : FixedArray[Int] = FixedArray::make(count, 0)
+  let rc = ffi_sfmt_kill_and_reap_group_tracked(
+    pids,
+    count,
+    pgid,
+    grace_ms,
+    confirmed,
+  )
+  let mut unconfirmed = 0
+  for i = 0; i < count; i = i + 1 {
+    if pids[i] > 0 {
+      if confirmed[i] != 0 {
+        pids[i] = -1
+      } else {
+        unconfirmed = unconfirmed + 1
+      }
+    }
+  }
+  if rc < 0 || rc != expected_live || unconfirmed > 0 {
+    let err_rc = if rc < 0 { rc } else { -10 }
+    return (err_rc, unconfirmed)
+  }
+  (rc, 0)
+}
+
+///|
+/// Reap spawned workers on startup failure; retry once if unconfirmed, quarantine
+/// any still-unconfirmed owned PIDs, and propagate the reap failure (`R1-09`).
+fn reap_startup_or_propagate(
+  fds : FixedArray[Int],
+  pids : FixedArray[Int],
+  count : Int,
+  pgid : Int,
+  grace_ms : Int,
+  primary_err : MtBatchError,
+) -> MtBatchError {
+  let (rc1, rem1) = close_and_reap_raw_tracked(fds, pids, count, pgid, grace_ms)
+  if rc1 >= 0 && rem1 == 0 {
+    return primary_err
+  }
+  // Immediate retry pass on remaining retained PIDs before quarantining
+  let (rc2, rem2) = close_and_reap_raw_tracked(fds, pids, count, pgid, 0)
+  if rc2 >= 0 && rem2 == 0 {
+    return primary_err
+  }
+  for i = 0; i < count; i = i + 1 {
+    if pids[i] > 0 {
+      startup_quarantined_pids.push(pids[i])
+    }
+  }
+  SpawnFailed(
+    "startup teardown unconfirmed reap (rc=\{rc2}, unconfirmed=\{rem2}, quarantined_total=\{startup_quarantined_pids.length()}); cause=\{primary_err}",
+  )
 }
 
 ///|
@@ -1108,18 +1282,32 @@ fn run_ready_handshake_on_fds(
   for w = 0; w < workers; w = w + 1 {
     let vrc = ffi_sfmt_validate_owned_liveness_fd(fds[w])
     if vrc != 0 {
-      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
       return Err(
-        SpawnFailed(
-          "owned liveness endpoint check failed for worker \{w} (rc=\{vrc})",
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          workers,
+          pgid,
+          20,
+          SpawnFailed(
+            "owned liveness endpoint check failed for worker \{w} (rc=\{vrc})",
+          ),
         ),
       )
     }
   }
   let start_ms = ffi_sfmt_monotonic_ms()
   if start_ms <= 0L {
-    let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-    return Err(ProtocolError("CLOCK_MONOTONIC failed during READY handshake"))
+    return Err(
+      reap_startup_or_propagate(
+        fds,
+        pids,
+        workers,
+        pgid,
+        20,
+        ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
+      ),
+    )
   }
   let abs_deadline_ms = start_ms + eff_deadline.to_int64()
   let ready_done : FixedArray[Bool] = FixedArray::make(workers, false)
@@ -1139,12 +1327,28 @@ fn run_ready_handshake_on_fds(
   while ready_count < workers {
     let now = ffi_sfmt_monotonic_ms()
     if now <= 0L {
-      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-      return Err(ProtocolError("CLOCK_MONOTONIC failed during READY handshake"))
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          workers,
+          pgid,
+          20,
+          ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
+        ),
+      )
     }
     if now >= abs_deadline_ms {
-      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-      return Err(DeadlineExceeded((now - start_ms).to_int()))
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          workers,
+          pgid,
+          20,
+          DeadlineExceeded((now - start_ms).to_int()),
+        ),
+      )
     }
     // Always watch POLLIN/POLLHUP/POLLERR on ALL workers (including already-ready
     // workers) so a ready-then-dead worker is detected immediately without busy-spin.
@@ -1159,20 +1363,44 @@ fn run_ready_handshake_on_fds(
       } else {
         eff_deadline
       }
-      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-      return Err(DeadlineExceeded(elapsed))
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          workers,
+          pgid,
+          20,
+          DeadlineExceeded(elapsed),
+        ),
+      )
     }
     if prc < 0 {
-      let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-      return Err(ProtocolError("poll error during READY handshake (rc=\{prc})"))
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          workers,
+          pgid,
+          20,
+          ProtocolError("poll error during READY handshake (rc=\{prc})"),
+        ),
+      )
     }
     for w = 0; w < workers; w = w + 1 {
       let rev = revents[w]
       if ready_done[w] {
         // Ready worker died or sent unsolicited traffic before handshake finished.
         if (rev & (1 | 4)) != 0 {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(WorkerLost(w, 0, 0))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              WorkerLost(w, 0, 0),
+            ),
+          )
         }
         continue
       }
@@ -1184,6 +1412,7 @@ fn run_ready_handshake_on_fds(
         let n = ffi_sfmt_nb_read(
           fds[w],
           hdr_bufs[w],
+          hdr_bufs[w].length(),
           hdr_offs[w],
           SFMT_HEADER_BYTES - hdr_offs[w],
         )
@@ -1192,31 +1421,53 @@ fn run_ready_handshake_on_fds(
         } else if n == 0 {
           break
         } else {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(WorkerLost(w, 0, 0))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              WorkerLost(w, 0, 0),
+            ),
+          )
         }
       }
       if hdr_offs[w] < SFMT_HEADER_BYTES {
         if (rev & 4) != 0 && (rev & 1) == 0 {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(WorkerLost(w, 0, 0))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              WorkerLost(w, 0, 0),
+            ),
+          )
         }
         continue
       }
       let hdr = match parsed_hdrs[w] {
         Some(h) => h
         None =>
-          match decode_header(Bytes::from_array(hdr_bufs[w])) {
-            Err(e) => {
-              let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-              return Err(e)
-            }
+          match decode_header_from_fixed(hdr_bufs[w], SFMT_HEADER_BYTES) {
+            Err(e) =>
+              return Err(
+                reap_startup_or_propagate(fds, pids, workers, pgid, 20, e),
+              )
             Ok(h) => {
               if h.msg_type != MSG_READY ||
                 h.payload_len != SFMT_READY_PAYLOAD_BYTES {
-                let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
                 return Err(
-                  HandshakeMismatch("worker \{w} sent non-READY handshake"),
+                  reap_startup_or_propagate(
+                    fds,
+                    pids,
+                    workers,
+                    pgid,
+                    20,
+                    HandshakeMismatch("worker \{w} sent non-READY handshake"),
+                  ),
                 )
               }
               parsed_hdrs[w] = Some(h)
@@ -1228,6 +1479,7 @@ fn run_ready_handshake_on_fds(
         let n = ffi_sfmt_nb_read(
           fds[w],
           body_bufs[w],
+          body_bufs[w].length(),
           body_offs[w],
           hdr.payload_len - body_offs[w],
         )
@@ -1236,38 +1488,76 @@ fn run_ready_handshake_on_fds(
         } else if n == 0 {
           break
         } else {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(WorkerLost(w, 0, 0))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              WorkerLost(w, 0, 0),
+            ),
+          )
         }
       }
       if body_offs[w] == hdr.payload_len {
         let ready = match decode_ready_payload(Bytes::from_array(body_bufs[w])) {
-          Err(e) => {
-            let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-            return Err(e)
-          }
+          Err(e) =>
+            return Err(
+              reap_startup_or_propagate(fds, pids, workers, pgid, 20, e),
+            )
           Ok(r) => r
         }
         if ready.worker_id != w || ready.pid != pids[w] {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
           return Err(
-            HandshakeMismatch(
-              "worker \{w} identity mismatch (got wid=\{ready.worker_id} pid=\{ready.pid})",
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              HandshakeMismatch(
+                "worker \{w} identity mismatch (got wid=\{ready.worker_id} pid=\{ready.pid})",
+              ),
             ),
           )
         }
         if ready.build_digest != expected_build_digest {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(HandshakeMismatch("worker \{w} build_digest mismatch"))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              HandshakeMismatch("worker \{w} build_digest mismatch"),
+            ),
+          )
         }
         if ready.table_digest != expected_table_digest {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(HandshakeMismatch("worker \{w} table_digest mismatch"))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              HandshakeMismatch("worker \{w} table_digest mismatch"),
+            ),
+          )
         }
         // Catch worker that died immediately after queuing READY on the same tick.
         if (rev & 4) != 0 {
-          let _ = close_and_reap_raw(fds, pids, workers, pgid, 20)
-          return Err(WorkerLost(w, 0, 0))
+          return Err(
+            reap_startup_or_propagate(
+              fds,
+              pids,
+              workers,
+              pgid,
+              20,
+              WorkerLost(w, 0, 0),
+            ),
+          )
         }
         ready_done[w] = true
         ready_count = ready_count + 1
@@ -1282,6 +1572,7 @@ fn run_ready_handshake_on_fds(
     deadline_ms: eff_deadline,
     open: true,
     cancelled: false,
+    quarantined: false,
     epoch: 0UL,
     pgid,
     last_reap_rc: 0,
@@ -1343,6 +1634,7 @@ fn open_pool_internal(
       deadline_ms: eff_deadline,
       open: true,
       cancelled: false,
+      quarantined: false,
       epoch: 0UL,
       pgid: 0,
       last_reap_rc: 0,
@@ -1363,6 +1655,11 @@ fn open_pool_internal(
       want_mask: [],
       revents: [],
     })
+  }
+  // R1-09: Refuse pool creation while prior unconfirmed startup PIDs remain quarantined.
+  match retry_reap_startup_quarantine() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
 
   let bin_bytes = @crypto_codec.utf8_encode_strict(cfg.worker_bin) catch {
@@ -1416,9 +1713,15 @@ fn open_pool_internal(
     )
     if rc != 0 {
       let _ = ffi_sfmt_close_fd(exec_fd)
-      let _ = close_and_reap_raw(fds, pids, w, pgid, 20)
       return Err(
-        SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          w,
+          pgid,
+          20,
+          SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
+        ),
       )
     }
     let vrc = ffi_sfmt_validate_owned_liveness_fd(out_fd[0])
@@ -1426,9 +1729,17 @@ fn open_pool_internal(
       let _ = ffi_sfmt_close_fd(exec_fd)
       fds[w] = out_fd[0]
       pids[w] = out_pid[0]
-      let _ = close_and_reap_raw(fds, pids, w + 1, if pgid > 0 { pgid } else { out_pid[0] }, 20)
       return Err(
-        SpawnFailed("liveness endpoint ownership rejected for worker \{w} (rc=\{vrc})"),
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          w + 1,
+          if pgid > 0 { pgid } else { out_pid[0] },
+          20,
+          SpawnFailed(
+            "liveness endpoint ownership rejected for worker \{w} (rc=\{vrc})",
+          ),
+        ),
       )
     }
     fds[w] = out_fd[0]
@@ -1530,10 +1841,11 @@ pub fn MtPool::cancel(self : MtPool) -> Unit {
 }
 
 ///|
-/// Return a copy of live worker PIDs (empty for `workers == 1` or closed pool).
+/// Return a copy of owned worker PIDs (including retained unconfirmed PIDs while
+/// quarantined pending confirmed reap, `R1-09`).
 pub fn MtPool::worker_pids(self : MtPool) -> Array[Int] {
   let out : Array[Int] = []
-  if !self.open {
+  if !self.open && !self.quarantined {
     return out
   }
   for i = 0; i < self.pids.length(); i = i + 1 {
@@ -1545,24 +1857,34 @@ pub fn MtPool::worker_pids(self : MtPool) -> Array[Int] {
 }
 
 ///|
-/// Gracefully shut down and reap every worker process (idempotent).
+/// Gracefully shut down and reap every worker process (idempotent; retries reaping
+/// retained unconfirmed PIDs when quarantined until exit is confirmed, `R1-09`).
 pub fn MtPool::close(self : MtPool) -> Unit {
-  if !self.open {
+  if !self.open && !self.quarantined {
     return
   }
   if self.workers > 1 {
-    match encode_frame(MSG_SHUTDOWN, self.epoch + 1UL, 0U, 0, 0, b"") {
-      Ok(frame) =>
-        for w = 0; w < self.fds.length(); w = w + 1 {
-          if self.fds[w] >= 0 {
-            let _ = ffi_sfmt_nb_write(self.fds[w], frame, 0, frame.length())
+    if self.open {
+      match encode_frame(MSG_SHUTDOWN, self.epoch + 1UL, 0U, 0, 0, b"") {
+        Ok(frame) =>
+          for w = 0; w < self.fds.length(); w = w + 1 {
+            if self.fds[w] >= 0 {
+              let _ = ffi_sfmt_nb_write(
+                self.fds[w],
+                frame,
+                frame.length(),
+                0,
+                frame.length(),
+              )
+            }
           }
-        }
-      Err(_) => ()
+        Err(_) => ()
+      }
     }
     teardown_and_reap(self, 50)
   } else {
     self.open = false
+    self.quarantined = false
   }
 }
 
@@ -1620,8 +1942,23 @@ pub fn MtPool::run_batch(
   deadline_ms? : Int,
   verify_ok_policy? : WorkerOkVerifyPolicy,
 ) -> Result[MtBatchReceipt, MtBatchError] {
+  if self.quarantined {
+    teardown_and_reap(self, 20)
+    return Err(
+      ProtocolError(
+        "MtPool is quarantined after unconfirmed worker reap (rc=\{self.last_reap_rc})",
+      ),
+    )
+  }
   if self.cancelled {
     teardown_and_reap(self, 20)
+    if self.quarantined {
+      return Err(
+        ProtocolError(
+          "MtPool cancel teardown failed to confirm worker exit (rc=\{self.last_reap_rc})",
+        ),
+      )
+    }
     return Err(Cancelled)
   }
   if !self.open {
@@ -1817,6 +2154,7 @@ pub fn MtPool::run_batch(
         let nw = ffi_sfmt_nb_write_fixed(
           self.fds[w],
           tx_bufs[w],
+          tx_bufs[w].length(),
           tx_offs[w],
           tx_lens[w] - tx_offs[w],
         )
@@ -1874,6 +2212,7 @@ pub fn MtPool::run_batch(
           let nw = ffi_sfmt_nb_write_fixed(
             self.fds[w],
             tx_bufs[w],
+            tx_bufs[w].length(),
             tx_offs[w],
             tx_lens[w] - tx_offs[w],
           )
@@ -1898,6 +2237,7 @@ pub fn MtPool::run_batch(
             let nr = ffi_sfmt_nb_read(
               self.fds[w],
               rx_hdrs[w],
+              rx_hdrs[w].length(),
               rx_hdr_offs[w],
               SFMT_HEADER_BYTES - rx_hdr_offs[w],
             )
@@ -1944,6 +2284,7 @@ pub fn MtPool::run_batch(
             let nr = ffi_sfmt_nb_read(
               self.fds[w],
               rx_bodies[w],
+              rx_bodies[w].length(),
               rx_body_offs[w],
               hdr.payload_len - rx_body_offs[w],
             )
@@ -2104,6 +2445,7 @@ pub fn MtPool::run_batch(
                   let nw = ffi_sfmt_nb_write_fixed(
                     self.fds[w],
                     tx_bufs[w],
+                    tx_bufs[w].length(),
                     tx_offs[w],
                     tx_lens[w] - tx_offs[w],
                   )

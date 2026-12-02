@@ -88,6 +88,15 @@ export const ABI_CONSTANTS = Object.freeze({
   ENTROPY_LEN: 256,
   SENTINEL_PTR: 4608,
   SENTINEL_LEN: 64,
+  ENVELOPE_KEY_PTR: 4736,
+  ENVELOPE_KEY_LEN: 32,
+  ENVELOPE_IV_PTR: 4800,
+  ENVELOPE_IV_LEN: 12,
+  ENVELOPE_CT_PTR: 4864,
+  ENVELOPE_CT_LEN: 48,
+  ENVELOPE_AAD_PTR: 5120,
+  ENVELOPE_AAD_MAX: 4096,
+  ENVELOPE_SCRATCH_END: 9216,
   PUBKEY_IN_PTR: 12288,
   PUBKEY_IN_MAX_LEN: 65,
   DIGEST_IN_PTR: 12416,
@@ -116,6 +125,7 @@ export const WasmAbiErrorCode = Object.freeze({
   ERR_ZERO_COMPONENT: -17,
   ERR_VERIFY_FAILED: -18,
   ERR_ENCODING_FAILED: -19,
+  ERR_ENVELOPE_AUTH_FAILED: -20,
 });
 
 export const ErrorCode = Object.freeze({
@@ -225,6 +235,8 @@ export function wasmCodeToSigningError(abiCode, context = "") {
       return new SigningError(ErrorCode.ERR_VERIFY_FAILED, `${prefix}post-sign verification failed (${abiCode})`);
     case WasmAbiErrorCode.ERR_ENCODING_FAILED:
       return new SigningError(ErrorCode.ERR_ENCODING_FAILED, `${prefix}strict DER encoding/round-trip failed (${abiCode})`);
+    case WasmAbiErrorCode.ERR_ENVELOPE_AUTH_FAILED:
+      return new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, `${prefix}in-Wasm AES-256-GCM envelope authentication failed (${abiCode})`);
     default:
       return new SigningError(ErrorCode.ERR_INVALID_REQUEST, `${prefix}unexpected wasm ABI error (${abiCode})`);
   }

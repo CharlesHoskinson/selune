@@ -1461,3 +1461,168 @@ test "R7: 384-bit blinded comb parity across boundary k, even/odd K, max r1=2^12
   assert_true(@field.fe9_secp_is_zero(z_out))
   assert_true(@field.FnSecp256k1::zero().inv_ct().is_zero_choice().to_bool())
 }
+
+///|
+test "R1-14: bitsliced Boyar-Peralta AES-256 FIPS-197 C.3 + AES-256-GCM in-WASM envelope unwrap KATs and negative controls" {
+  // 1. Spot-check Boyar-Peralta S-box corners + FIPS 197 Appendix C.3 AES-256 block vector
+  assert_eq(aes_sbox_byte(b'\x00'), b'\x63')
+  assert_eq(aes_sbox_byte(b'\x01'), b'\x7c')
+  assert_eq(aes_sbox_byte(b'\x53'), b'\xed')
+  assert_eq(aes_sbox_byte(b'\xFF'), b'\x16')
+
+  let fips_key = must_hex_fixed32(
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  )
+  let fips_pt_b = must_hex_bytes("00112233445566778899aabbccddeeff")
+  let fips_pt = FixedArray::make(16, b'\x00')
+  for i = 0; i < 16; i = i + 1 {
+    fips_pt[i] = fips_pt_b[i]
+  }
+  let rk = FixedArray::make(240, b'\x00')
+  let fips_ct = FixedArray::make(16, b'\x00')
+  aes256_expand_key(fips_key, rk)
+  aes256_encrypt_block(rk, fips_pt, fips_ct)
+  assert_eq(
+    wb_bytes_from_fixed_slice(fips_ct, 0, 16),
+    must_hex_bytes("8ea2b7ca516745bfeafc49904b496089"),
+  )
+
+  // 2. OpenSSL/NIST AES-256-GCM authenticated unwrap via linear-memory WasmSignerEngine
+  let key_b = must_hex_bytes(
+    "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+  )
+  let iv_b = must_hex_bytes("cafebabefacedbaddecaf888")
+  let aad_b = must_hex_bytes(
+    "7b22646f6d61696e223a2253454c554e452d454e56454c4f50452d4141442d5631222c2265706f6368223a312c226b65794964223a226b31227d",
+  )
+  let ct_valid = must_hex_bytes(
+    "8a3fb6b2e879b60d50057b010cdaa908e3be60e8237afafc5af7d7e726cf96375dd33ec423bfab64e0ed586681697434",
+  )
+  let expected_pt = must_hex_bytes(
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  )
+
+  let mem = MockLinearMem::new()
+  let eng = WasmSignerEngine::new()
+  mem.write_bytes(WS_ENVELOPE_KEY_PTR, key_b)
+  mem.write_bytes(WS_ENVELOPE_IV_PTR, iv_b)
+  mem.write_bytes(WS_ENVELOPE_CT_PTR, ct_valid)
+  mem.write_bytes(WS_ENVELOPE_AAD_PTR, aad_b)
+  let rc = eng.unwrap_secp256k1_envelope_with_mem(
+    aad_b.length(),
+    fn(a) { mem.buf[a] },
+    fn(a, b) { mem.buf[a] = b },
+  )
+  assert_eq(rc, WS_OK)
+  assert_eq(mem.read_bytes(WS_SECRET_KEY_PTR, 32), expected_pt)
+  // Envelope input slots MUST be zeroed immediately upon unwrap!
+  assert_eq(
+    ct_or_reduce_slice(
+      mem.buf,
+      WS_ENVELOPE_KEY_PTR,
+      WS_ENVELOPE_SCRATCH_END - WS_ENVELOPE_KEY_PTR,
+    ),
+    0,
+  )
+
+  // End-to-end sign using the unwrapped in-memory scalar directly (zero JS copy!)
+  let d_u = @core.U256::from_be_bytes(expected_pt).unwrap()
+  let pk33 = @curve.scalar_mul_base_public_secp256k1(
+      @field.FnSecp256k1::from_u256_checked(d_u).unwrap(),
+    )
+    .to_affine()
+    .unwrap()
+    .to_sec1_compressed()
+  let digest32 = @codec.sha256_bytes(b"r1-14-in-wasm-unwrap-sign-check")
+  mem.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(14))
+  mem.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem.write_bytes(WS_DIGEST_IN_PTR, digest32)
+  assert_eq(eng.begin(5, 33, 32, 256, WS_FLAG_PREHASH_CAP), WS_OK)
+  assert_eq(
+    eng.sign_once_with_mem(fn(a) { mem.buf[a] }, fn(a, b) { mem.buf[a] = b }),
+    WS_OK,
+  )
+  let sig64 = mem.read_bytes(WS_SIG_OUT_PTR, 64)
+  assert_true(@ecdsa.verify_secp256k1_cip49_typed(pk33, digest32, sig64).is_valid())
+  assert_eq(eng.clear(), WS_OK)
+  // Post-clear unwrap MUST fail closed with ERR_SINGLE_ATTEMPT_VIOLATION
+  assert_eq(
+    eng.unwrap_secp256k1_envelope_with_mem(
+      aad_b.length(),
+      fn(a) { mem.buf[a] },
+      fn(a, b) { mem.buf[a] = b },
+    ),
+    ERR_SINGLE_ATTEMPT_VIOLATION,
+  )
+
+  // 3. Negative control: tampered tag -> ERR_ENVELOPE_AUTH_FAILED & SECRET_KEY_PTR zeroed!
+  let bad_tag_arr = FixedArray::make(48, b'\x00')
+  for i = 0; i < 48; i = i + 1 {
+    bad_tag_arr[i] = ct_valid[i]
+  }
+  bad_tag_arr[47] = (bad_tag_arr[47].to_int() ^ 1).to_byte()
+  let mem_bt = MockLinearMem::new()
+  let eng_bt = WasmSignerEngine::new()
+  mem_bt.write_bytes(WS_SECRET_KEY_PTR, Bytes::make(32, b'\xAA'))
+  mem_bt.write_bytes(WS_ENVELOPE_KEY_PTR, key_b)
+  mem_bt.write_bytes(WS_ENVELOPE_IV_PTR, iv_b)
+  mem_bt.write_fixed(WS_ENVELOPE_CT_PTR, bad_tag_arr)
+  mem_bt.write_bytes(WS_ENVELOPE_AAD_PTR, aad_b)
+  assert_eq(
+    eng_bt.unwrap_secp256k1_envelope_with_mem(
+      aad_b.length(),
+      fn(a) { mem_bt.buf[a] },
+      fn(a, b) { mem_bt.buf[a] = b },
+    ),
+    ERR_ENVELOPE_AUTH_FAILED,
+  )
+  assert_eq(ct_or_reduce_slice(mem_bt.buf, WS_SECRET_KEY_PTR, 32), 0)
+  assert_eq(eng_bt.state(), WS_STATE_FAILED)
+
+  // 4. Negative control: tampered AAD -> ERR_ENVELOPE_AUTH_FAILED
+  let bad_aad_arr = FixedArray::make(aad_b.length(), b'\x00')
+  for i = 0; i < aad_b.length(); i = i + 1 {
+    bad_aad_arr[i] = aad_b[i]
+  }
+  bad_aad_arr[0] = (bad_aad_arr[0].to_int() ^ 1).to_byte()
+  let mem_ba = MockLinearMem::new()
+  let eng_ba = WasmSignerEngine::new()
+  mem_ba.write_bytes(WS_ENVELOPE_KEY_PTR, key_b)
+  mem_ba.write_bytes(WS_ENVELOPE_IV_PTR, iv_b)
+  mem_ba.write_bytes(WS_ENVELOPE_CT_PTR, ct_valid)
+  mem_ba.write_fixed(WS_ENVELOPE_AAD_PTR, bad_aad_arr)
+  assert_eq(
+    eng_ba.unwrap_secp256k1_envelope_with_mem(
+      aad_b.length(),
+      fn(a) { mem_ba.buf[a] },
+      fn(a, b) { mem_ba.buf[a] = b },
+    ),
+    ERR_ENVELOPE_AUTH_FAILED,
+  )
+
+  // 5. Negative control: authenticated ciphertext decrypting to 0 or secp256k1.n -> ERR_KEY_MISMATCH
+  for bad_scalar_ct in [
+    must_hex_bytes(
+      "8b1cf3d561d27be251263e66857164e7e29d258faad137135bd49280af645bd8f3bda06773e81058d6ef4adf6191ecf0",
+    ),
+    must_hex_bytes(
+      "74e30c2a9e2d841daed9c1997a8e9b195833f96905999728e406cc0c7f521a99e8da0455cf1655dd1322aac70b834cf5",
+    ),
+  ] {
+    let mem_bs = MockLinearMem::new()
+    let eng_bs = WasmSignerEngine::new()
+    mem_bs.write_bytes(WS_ENVELOPE_KEY_PTR, key_b)
+    mem_bs.write_bytes(WS_ENVELOPE_IV_PTR, iv_b)
+    mem_bs.write_bytes(WS_ENVELOPE_CT_PTR, bad_scalar_ct)
+    mem_bs.write_bytes(WS_ENVELOPE_AAD_PTR, aad_b)
+    assert_eq(
+      eng_bs.unwrap_secp256k1_envelope_with_mem(
+        aad_b.length(),
+        fn(a) { mem_bs.buf[a] },
+        fn(a, b) { mem_bs.buf[a] = b },
+      ),
+      ERR_KEY_MISMATCH,
+    )
+    assert_eq(ct_or_reduce_slice(mem_bs.buf, WS_SECRET_KEY_PTR, 32), 0)
+  }
+}

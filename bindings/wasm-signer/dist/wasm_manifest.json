@@ -5,11 +5,11 @@
   "artifactKind": "moonbit_production_wasm",
   "sourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
   "watSourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
-  "watSha256": "3cc3a8d916ac6ba5c5e8964e1d963e471b5260f8e239184fd207e37d0c8dc90f",
-  "syncedAt": "2026-12-02T20:30:15.406Z",
+  "watSha256": "19507eed7fc17fe3b21d7da2d245b2020759d11b8706d72dc51d20acbabcf2eb",
+  "syncedAt": "2026-12-02T22:33:56.171Z",
   "wasmFile": "dist/crypto_wasm_signer.wasm",
-  "wasmByteLength": 231718,
-  "wasmSha256": "f487f9590a2e9937022cd06f5ead7331c9a6128c829462abcf6236633d3bc1c4",
+  "wasmByteLength": 243415,
+  "wasmSha256": "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0",
   "memoryPages": 64,
   "memoryBytes": 4194304,
   "sharedMemory": false,
@@ -34,14 +34,18 @@
     "ws_secret_len",
     "ws_sign_once",
     "ws_state",
+    "ws_unwrap_secp256k1_envelope",
     "ws_verify_candidate"
   ],
   "watReachability": {
     "verified": true,
     "graphComplete": true,
+    "binaryDerived": true,
+    "binaryToWatVerified": true,
     "reasons": [],
-    "totalFunctions": 487,
+    "totalFunctions": 518,
     "elemTableEntriesCount": 8,
+    "startFuncIndex": 517,
     "unresolvedEdges": [],
     "fixedMemoryImport64PagesUnshared": true,
     "wsClearMemoryFillReachable": true,
@@ -66,6 +70,7 @@
     "perExport": {
       "ws_abi_version": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export16ws__abi__version",
+        "rootFuncIndex": 65,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -73,6 +78,7 @@
       },
       "ws_expected_memory_bytes": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export27ws__expected__memory__bytes",
+        "rootFuncIndex": 64,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -80,6 +86,7 @@
       },
       "ws_secret_base": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export16ws__secret__base",
+        "rootFuncIndex": 63,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -87,6 +94,7 @@
       },
       "ws_secret_len": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export15ws__secret__len",
+        "rootFuncIndex": 62,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -94,6 +102,7 @@
       },
       "ws_state": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__state",
+        "rootFuncIndex": 61,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -101,6 +110,7 @@
       },
       "ws_last_sig_len": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export18ws__last__sig__len",
+        "rootFuncIndex": 60,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -108,6 +118,7 @@
       },
       "ws_last_pubkey_len": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__last__pubkey__len",
+        "rootFuncIndex": 59,
         "reachableFunctions": 1,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -115,6 +126,7 @@
       },
       "ws_begin": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__begin",
+        "rootFuncIndex": 58,
         "reachableFunctions": 21,
         "indirectCallSites": 0,
         "memoryFillSites": 0,
@@ -122,34 +134,47 @@
       },
       "ws_sign_once": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export14ws__sign__once",
-        "reachableFunctions": 439,
-        "indirectCallSites": 4,
+        "rootFuncIndex": 57,
+        "reachableFunctions": 449,
+        "indirectCallSites": 10,
         "memoryFillSites": 5,
-        "memoryGrowSites": 2
+        "memoryGrowSites": 3
       },
       "ws_verify_candidate": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__verify__candidate",
-        "reachableFunctions": 323,
+        "rootFuncIndex": 56,
+        "reachableFunctions": 324,
         "indirectCallSites": 4,
         "memoryFillSites": 4,
-        "memoryGrowSites": 2
+        "memoryGrowSites": 3
       },
       "ws_derive_pubkey": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export18ws__derive__pubkey",
-        "reachableFunctions": 198,
-        "indirectCallSites": 4,
+        "rootFuncIndex": 55,
+        "reachableFunctions": 193,
+        "indirectCallSites": 7,
         "memoryFillSites": 5,
-        "memoryGrowSites": 2
+        "memoryGrowSites": 3
       },
       "ws_keygen_secp256k1": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__keygen__secp256k1",
-        "reachableFunctions": 202,
-        "indirectCallSites": 4,
+        "rootFuncIndex": 54,
+        "reachableFunctions": 197,
+        "indirectCallSites": 7,
         "memoryFillSites": 5,
-        "memoryGrowSites": 2
+        "memoryGrowSites": 3
+      },
+      "ws_unwrap_secp256k1_envelope": {
+        "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export31ws__unwrap__secp256k1__envelope",
+        "rootFuncIndex": 53,
+        "reachableFunctions": 107,
+        "indirectCallSites": 13,
+        "memoryFillSites": 3,
+        "memoryGrowSites": 3
       },
       "ws_clear": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear",
+        "rootFuncIndex": 52,
         "reachableFunctions": 8,
         "indirectCallSites": 0,
         "memoryFillSites": 1,
@@ -174,9 +199,10 @@
       "dist/wasm_bytes.mjs",
       "dist/crypto_wasm_signer.wasm"
     ],
-    "bundleSha256": "03c894e6b59aa493d81007976cebc8f3cc8b89c1ca251a694269f9b32342eba7",
-    "bundleTag": "03c894e6b59aa493",
-    "checkedEdgesCount": 30,
+    "bundlePinAsset": "dist/worker_bundle_pin.mjs",
+    "bundleSha256": "e40727126ed294b2448ae289120461c60bd0b9215f2f734e8bba0770851ab1db",
+    "bundleTag": "e40727126ed294b2448ae289120461c60bd0b9215f2f734e8bba0770851ab1db",
+    "checkedEdgesCount": 32,
     "complete": true
   }
 }

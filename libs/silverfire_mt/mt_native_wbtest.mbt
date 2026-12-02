@@ -675,7 +675,13 @@ test "R1 (D2-10): epoch-0 worker MSG_ERROR is forwarded as ProtocolError rather 
   let bad_hdr = Bytes::make(SFMT_HEADER_BYTES, b'\xEE')
   let mut off = 0
   while off < bad_hdr.length() {
-    let n = ffi_sfmt_nb_write(pool.fds[0], bad_hdr, off, bad_hdr.length() - off)
+    let n = ffi_sfmt_nb_write(
+      pool.fds[0],
+      bad_hdr,
+      bad_hdr.length(),
+      off,
+      bad_hdr.length() - off,
+    )
     assert_true(n >= 0)
     off = off + n
   }
@@ -1226,5 +1232,125 @@ test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chu
     Err(e) => fail("expected ProtocolError on saturated epoch, got \{e}")
   }
   assert_false(sat_pool.is_open())
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+/// R1-09 & B-06 & R1-28: Unconfirmed teardown reap retains owned PIDs and quarantines
+/// the pool (refusing reuse) until retry confirms exit; startup reap failure propagates;
+/// live native frame decoder invokes CBMC-verified `sfmt_validate_ipc_header_raw`.
+test "R1-09 & B-06 & R1-28: unconfirmed reap quarantines pool with retained PIDs, retry confirms exit, and live C11 header check" {
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin = resolve_worker_bin()
+
+  // 1. Live C11 wire-header bounds check in `decode_header_from_fixed` (`B-06`, `R1-28`).
+  let bad_ready = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+  write_header_into(bad_ready, MSG_READY, 0UL, 0U, 0, 0, 71) // READY payload_len must be 72!
+  match decode_header_from_fixed(bad_ready, SFMT_HEADER_BYTES) {
+    Err(ProtocolError(_)) => ()
+    Ok(_) => fail("expected C11 header check to reject READY payload_len=71")
+    Err(e) => fail("expected ProtocolError on READY payload_len=71, got \{e}")
+  }
+  let bad_op = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+  write_header_into(bad_op, MSG_CHUNK_REQ, 1UL, 99U, 0, 1, 16) // invalid op_kind=99
+  match decode_header_from_fixed(bad_op, SFMT_HEADER_BYTES) {
+    Err(ProtocolError(_)) => ()
+    Ok(_) => fail("expected C11 header check to reject invalid op_kind=99")
+    Err(e) => fail("expected ProtocolError on invalid op_kind=99, got \{e}")
+  }
+  let good_req = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+  write_header_into(good_req, MSG_CHUNK_REQ, 1UL, 1U, 0, 1, 16)
+  match decode_header_from_fixed(good_req, SFMT_HEADER_BYTES) {
+    Ok(h) => {
+      assert_eq(h.msg_type, MSG_CHUNK_REQ)
+      assert_eq(h.op_kind, 1U)
+      assert_eq(h.payload_len, 16)
+    }
+    Err(e) => fail("expected valid CHUNK_REQ header to pass live C11 check, got \{e}")
+  }
+
+  // 2. R1-09: Unconfirmed reap on teardown retains unconfirmed PIDs + quarantines pool!
+  let pool = MtPool::open(
+    MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
+  ).unwrap()
+  let real_pids = pool.worker_pids()
+  assert_eq(real_pids.length(), 2)
+  // Inject a ghost unowned PID slot alongside a real live child so waitpid returns -ECHILD
+  // on slot 1 while confirming exit of real slot 0!
+  let real_pid0 = pool.pids[0]
+  let real_pid1 = pool.pids[1]
+  // Swap slot 1 temporarily to an unowned PID (ghost), keeping real_pid1 so we reap it cleanly!
+  let ghost_pid = 2147483640
+  pool.pids[1] = ghost_pid
+  let reap_res1 = pool.retry_reap_and_retire(20)
+  match reap_res1 {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("quarantined"))
+    Ok(_) => fail("expected quarantine error on unconfirmed ghost PID reap")
+    Err(e) => fail("expected ProtocolError on unconfirmed reap, got \{e}")
+  }
+  assert_true(pool.is_quarantined())
+  assert_false(pool.is_open())
+  assert_true(pool.last_reap_rc() < 0)
+  // Real worker 0 was confirmed reaped (cleared to -1), while unconfirmed ghost_pid was RETAINED!
+  let retained = pool.worker_pids()
+  assert_eq(retained.length(), 1)
+  assert_eq(retained[0], ghost_pid)
+  assert_eq(wb_sfmt_pid_is_alive(real_pid0), 0)
+  // Quarantined pool MUST refuse any batch execution!
+  match pool.run_batch(Sha256, [b"quarantined"]) {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("quarantined"))
+    Ok(_) => fail("expected quarantined pool to refuse run_batch")
+    Err(e) => fail("expected ProtocolError from quarantined pool, got \{e}")
+  }
+  // Now replace the synthetic ghost slot with the real remaining worker PID and RETRY reap:
+  // retry MUST confirm exit and cleanly retire the pool!
+  pool.pids[1] = real_pid1
+  let reap_res2 = pool.retry_reap_and_retire(50)
+  match reap_res2 {
+    Ok(reaped) => assert_eq(reaped, 1)
+    Err(e) => fail("expected retry reap of real worker to confirm exit and retire pool, got \{e}")
+  }
+  assert_false(pool.is_quarantined())
+  assert_false(pool.is_open())
+  assert_eq(pool.worker_pids().length(), 0)
+  assert_eq(wb_sfmt_pid_is_alive(real_pid1), 0)
+
+  // 3. R1-09: Startup failure path propagates unconfirmed reap error and quarantines PID!
+  let s_fds : FixedArray[Int] = [-1]
+  let s_pids : FixedArray[Int] = [ghost_pid]
+  let prop_err = reap_startup_or_propagate(
+    s_fds,
+    s_pids,
+    1,
+    0,
+    10,
+    HandshakeMismatch("simulated_handshake_fail"),
+  )
+  match prop_err {
+    SpawnFailed(msg) => assert_true(msg.contains("unconfirmed reap"))
+    other => fail("expected SpawnFailed propagating unconfirmed startup reap, got \{other}")
+  }
+  assert_eq(startup_quarantined_pids.length(), 1)
+  assert_eq(startup_quarantined_pids[0], ghost_pid)
+  // While startup quarantine holds an unconfirmed PID, opening a new worker pool MUST fail closed!
+  match
+    MtPool::open(
+      MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=5000, worker_bin=bin),
+    ) {
+    Err(SpawnFailed(msg)) => assert_true(msg.contains("startup quarantine"))
+    Ok(p) => {
+      p.close()
+      fail("expected MtPool::open to fail while startup quarantine holds unconfirmed PID")
+    }
+    Err(e) => fail("expected SpawnFailed on active startup quarantine, got \{e}")
+  }
+  // Clear synthetic ghost PID from startup quarantine and confirm pool opens cleanly again.
+  startup_quarantined_pids.clear()
+  let pool_after = MtPool::open(
+    MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
+  ).unwrap()
+  let ok_res = pool_after.run_batch(Sha256, [b"hello", b"world"]).unwrap()
+  assert_eq(ok_res.item_count, 2)
+  pool_after.close()
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }

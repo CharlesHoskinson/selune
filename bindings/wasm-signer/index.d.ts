@@ -70,6 +70,15 @@ export const ABI_CONSTANTS: Readonly<{
   ENTROPY_LEN: 256;
   SENTINEL_PTR: 4608;
   SENTINEL_LEN: 64;
+  ENVELOPE_KEY_PTR: 4736;
+  ENVELOPE_KEY_LEN: 32;
+  ENVELOPE_IV_PTR: 4800;
+  ENVELOPE_IV_LEN: 12;
+  ENVELOPE_CT_PTR: 4864;
+  ENVELOPE_CT_LEN: 48;
+  ENVELOPE_AAD_PTR: 5120;
+  ENVELOPE_AAD_MAX: 4096;
+  ENVELOPE_SCRATCH_END: 9216;
   PUBKEY_IN_PTR: 12288;
   PUBKEY_IN_MAX_LEN: 65;
   DIGEST_IN_PTR: 12416;
@@ -171,8 +180,10 @@ export interface CleanupReceipt {
     wasmSecretArenaRange: Readonly<{ base: number; length: number }>;
     wasmSecretKeyRange: Readonly<{ base: number; length: number }>;
     wasmEntropyRange: Readonly<{ base: number; length: number }>;
+    wasmEnvelopeArenaRange: Readonly<{ base: number; length: number }>;
     envelopeUnwrapMode: string;
     authenticatedUnwrapCompletedBeforeUse: boolean;
+    plaintextSecretHeldInJs: false;
     outputGatePassed: boolean;
     preFallbackSecretOr: 0;
     fullMemoryOr: 0;
@@ -333,6 +344,12 @@ export function derivePassphraseWrappingKey(args: Record<string, unknown>): Prom
   kdfParams: Record<string, unknown>;
 }>;
 export function sealSecp256k1Envelope(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+export function unwrapEnvelopeForWasm(args: Record<string, unknown>): Promise<{
+  dek: Uint8Array;
+  iv: Uint8Array;
+  ciphertext: Uint8Array;
+  aad: Uint8Array;
+}>;
 export function openSecp256k1Envelope(args: Record<string, unknown>): Promise<Uint8Array>;
 
 export function evaluateWebAuthnPolicy(args: {
@@ -432,21 +449,33 @@ export function validatePinnedWorkerUrl(
   url: URL | string,
   expectedRelPath: string,
   options?: {
-    requirePinned?: boolean;
     expectedBundleTag?: string;
     baseOrigin?: string | null;
-    explicitCallerUrl?: boolean;
   }
 ): URL;
+
+export class BrowserStaticPostureProbe {
+  readonly probeOnly: true;
+  readonly probeWorkerUrl: URL;
+  constructor(options?: {
+    probeWorkerUrl?: URL | string;
+    expectedOrigin?: string;
+    workerTimeoutMs?: number;
+  });
+  dispose(): void;
+  probePosture(options?: Record<string, unknown>): Promise<ObservedPosture>;
+  enrollPersistentP256(): Promise<never>;
+  revokePersistentP256(): Promise<never>;
+  executeSigningAttempt(): Promise<never>;
+}
 
 export class BrowserHardenedWasmSignerController {
   constructor(options?: {
     signingWorkerUrl?: URL | string;
     p256EnrollWorkerUrl?: URL | string;
+    expectedOrigin?: string;
     workerTimeoutMs?: number;
     enableStandbyWorker?: boolean;
-    useImmutableWorkerUrl?: boolean;
-    requirePinnedWorkerUrls?: boolean;
   });
   probePosture(options?: Record<string, unknown>): Promise<ObservedPosture>;
   enrollPersistentP256(args: { vaultId: string; keyId: string; epoch?: number }): Promise<Record<string, unknown>>;

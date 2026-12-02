@@ -51,6 +51,32 @@ const THRESHOLD_T = 4.5;
 const CROP_LOW_PCT = 5;
 const CROP_HIGH_PCT = 95;
 
+// Externally pinned admission policy (`R1-15`): `validateScopedTimingReceipt`
+// MUST enforce these exact workload, profile, scope, threshold, and sample-count
+// requirements rather than trusting self-reported receipt policy fields or booleans.
+export const PINNED_SCOPED_TIMING_POLICY = Object.freeze({
+  evidenceLevel: "L0",
+  promotesToConstantTimeProof: false,
+  welchTThreshold: THRESHOLD_T,
+  cropPercentileRange: Object.freeze([CROP_LOW_PCT, CROP_HIGH_PCT]),
+  workload: Object.freeze({
+    profile: SigningProfile.Secp256k1Cip49Digest,
+    classA: "low_hamming_weight_scalar_0x01",
+    classB: "high_hamming_weight_scalar_0x7fff...ffff",
+    interleavedSampling: true,
+  }),
+  minNodeRawTargetSamplesPerClass: 100,
+  minNodeCroppedTargetSamplesPerClass: 80,
+  minNodeRawControlSamplesPerClass: 400,
+  minNodeCroppedControlSamplesPerClass: 300,
+  minBrowserRawTargetSamplesPerClass: 60,
+  minBrowserCroppedTargetSamplesPerClass: 48,
+  minBrowserRawControlSamplesPerClass: 200,
+  minBrowserCroppedControlSamplesPerClass: 160,
+  requiredBrowser: "chromium",
+  requiredBrowserExecutionScope: "dedicated_worker",
+});
+
 function welchTTest(samplesA, samplesB) {
   const nA = samplesA.length;
   const nB = samplesB.length;
@@ -250,101 +276,43 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
 
     const browserRaw = await page.evaluate(
       async ({ bundleTag, pubA, pubB, targetN, controlN }) => {
-        const modUrl = `/v/${bundleTag}/src/wasm_loader.mjs`;
-        const typesUrl = `/v/${bundleTag}/src/types.mjs`;
-        const { instantiatePinnedWasmSigner } = await import(modUrl);
-        const { ABI_CONSTANTS, ProfileId, SigningProfile } = await import(typesUrl);
-
-        const secA = new Uint8Array(32);
-        secA[31] = 1;
-        const secB = new Uint8Array(32).fill(0xff);
-        secB[0] = 0x7f;
-        const pkA = new Uint8Array(pubA);
-        const pkB = new Uint8Array(pubB);
-        const dig = new Uint8Array(32).fill(0x5a);
-        const profileId = ProfileId[SigningProfile.Secp256k1Cip49Digest];
-
-        const runSign = async (sec, pk) => {
-          const w = await instantiatePinnedWasmSigner();
-          const view = w.assertActive();
-          const ent = new Uint8Array(ABI_CONSTANTS.ENTROPY_LEN);
-          crypto.getRandomValues(ent);
-          for (let i = 0; i < 256; i += 32) ent[i] |= 1;
-          view.set(sec, ABI_CONSTANTS.SECRET_KEY_PTR);
-          view.set(ent, ABI_CONSTANTS.ENTROPY_PTR);
-          view.set(pk, ABI_CONSTANTS.PUBKEY_IN_PTR);
-          view.set(dig, ABI_CONSTANTS.DIGEST_IN_PTR);
-          const brc = w.exports.ws_begin(profileId, 33, 32, 256, ABI_CONSTANTS.ATTEMPT_FLAG_PREHASH_CAP);
-          if (brc !== 0) throw new Error(`ws_begin failed: ${brc}`);
-          const t0 = performance.now();
-          const src = w.exports.ws_sign_once();
-          const t1 = performance.now();
-          if (src !== 0) throw new Error(`ws_sign_once failed: ${src}`);
-          w.exports.ws_clear();
-          w.lockOutReentry();
-          view.fill(0);
-          return Math.round((t1 - t0) * 1e6); // ns
-        };
-
-        for (let i = 0; i < 8; i += 1) {
-          await runSign(i % 2 === 0 ? secA : secB, i % 2 === 0 ? pkA : pkB);
-        }
-        const targetA = [];
-        const targetB = [];
-        for (let i = 0; i < targetN; i += 1) {
-          if (i % 2 === 0) {
-            targetA.push(await runSign(secA, pkA));
-            targetB.push(await runSign(secB, pkB));
-          } else {
-            targetB.push(await runSign(secB, pkB));
-            targetA.push(await runSign(secA, pkA));
-          }
-        }
-
-        const leakyOp = (sec, d) => {
-          let acc = 0;
-          for (let i = 0; i < sec.length; i += 1) {
-            let b = sec[i];
-            for (let bit = 0; bit < 8; bit += 1) {
-              if ((b & 1) !== 0) {
-                for (let k = 0; k < 256; k += 1) {
-                  acc = (acc * 33 + d[(i + k) & 31] + k) | 0;
-                }
-              }
-              b >>>= 1;
+        const workerRes = await new Promise((resolve, reject) => {
+          const w = new Worker("/test/timing_worker.mjs", { type: "module" });
+          const timer = setTimeout(() => {
+            w.terminate();
+            reject(new Error("timing_worker timed out"));
+          }, 120000);
+          w.addEventListener("message", (ev) => {
+            clearTimeout(timer);
+            w.terminate();
+            if (!ev.data || ev.data.ok !== true) {
+              reject(new Error(ev.data?.error ?? "timing_worker failed"));
+              return;
             }
-          }
-          return acc;
-        };
-
-        let sink = 0;
-        for (let i = 0; i < 20; i += 1) {
-          sink ^= leakyOp(i % 2 === 0 ? secA : secB, dig);
-        }
-        const ctrlA = [];
-        const ctrlB = [];
-        for (let i = 0; i < controlN; i += 1) {
-          const t0 = performance.now();
-          sink ^= leakyOp(secA, dig);
-          const t1 = performance.now();
-          ctrlA.push(Math.round((t1 - t0) * 1e6));
-          const t2 = performance.now();
-          sink ^= leakyOp(secB, dig);
-          const t3 = performance.now();
-          ctrlB.push(Math.round((t3 - t2) * 1e6));
-        }
+            resolve(ev.data);
+          });
+          w.addEventListener("error", (ev) => {
+            clearTimeout(timer);
+            w.terminate();
+            reject(new Error(String(ev?.message ?? "timing_worker error")));
+          });
+          w.postMessage({ bundleTag, pubA, pubB, targetN, controlN });
+        });
 
         return {
-          crossOriginIsolated: Boolean(window.crossOriginIsolated),
-          isSecureContext: Boolean(window.isSecureContext),
+          executionScope: workerRes.executionScope,
+          pageCrossOriginIsolated: Boolean(window.crossOriginIsolated),
+          crossOriginIsolated: Boolean(window.crossOriginIsolated && workerRes.workerCrossOriginIsolated),
+          workerCrossOriginIsolated: Boolean(workerRes.workerCrossOriginIsolated),
+          isSecureContext: Boolean(window.isSecureContext && workerRes.workerIsSecureContext),
           originAgentCluster: typeof window.originAgentCluster === "boolean" ? window.originAgentCluster : null,
           userAgent: navigator.userAgent,
-          pinnedModuleUrl: modUrl,
-          targetA,
-          targetB,
-          ctrlA,
-          ctrlB,
-          sink,
+          pinnedModuleUrl: workerRes.pinnedModuleUrl,
+          targetA: workerRes.targetA,
+          targetB: workerRes.targetB,
+          ctrlA: workerRes.ctrlA,
+          ctrlB: workerRes.ctrlB,
+          sink: workerRes.sink,
         };
       },
       {
@@ -363,8 +331,11 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
     return {
       executed: true,
       browser: "chromium",
+      executionScope: browserRaw.executionScope,
       chromiumVersion,
       userAgent: browserRaw.userAgent,
+      pageCrossOriginIsolated: browserRaw.pageCrossOriginIsolated,
+      workerCrossOriginIsolated: browserRaw.workerCrossOriginIsolated,
       crossOriginIsolated: browserRaw.crossOriginIsolated,
       isSecureContext: browserRaw.isSecureContext,
       originAgentCluster: browserRaw.originAgentCluster,
@@ -386,12 +357,16 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
   }
 }
 
-export function validateScopedTimingReceipt(receipt, expected) {
+export function validateScopedTimingReceipt(
+  receipt,
+  expected,
+  policy = PINNED_SCOPED_TIMING_POLICY
+) {
   const reasons = [];
   if (!receipt || typeof receipt !== "object") {
     return { admitted: false, reasons: ["missing_receipt"] };
   }
-  if (receipt.evidenceLevel !== "L0") {
+  if (receipt.evidenceLevel !== policy.evidenceLevel) {
     reasons.push(`invalid_evidence_level:${String(receipt.evidenceLevel)}`);
   }
   if (receipt.promotesToConstantTimeProof !== false) {
@@ -408,35 +383,124 @@ export function validateScopedTimingReceipt(receipt, expected) {
   ) {
     reasons.push("worker_digest_mismatch");
   }
+  // Enforce externally pinned workload (NEVER trust receipt-chosen workload!)
+  const w = receipt.workload;
   if (
-    !receipt.samplingPolicy ||
-    typeof receipt.samplingPolicy.welchTThreshold !== "number" ||
-    receipt.samplingPolicy.rawTargetSamplesPerClass <= 0 ||
-    receipt.samplingPolicy.croppedTargetSamplesPerClass <= 0
+    !w ||
+    w.profile !== policy.workload.profile ||
+    w.classA !== policy.workload.classA ||
+    w.classB !== policy.workload.classB ||
+    w.interleavedSampling !== policy.workload.interleavedSampling
   ) {
-    reasons.push("missing_sampling_policy");
+    reasons.push("workload_mismatch");
   }
-  const threshold = receipt.samplingPolicy?.welchTThreshold ?? THRESHOLD_T;
-  if (!receipt.leakyControl?.detected || (receipt.leakyControl?.cropped?.absT ?? 0) < threshold) {
+  // Enforce externally pinned threshold, crop range, and minimum sample counts (`R1-15`)
+  const sp = receipt.samplingPolicy;
+  if (!sp || typeof sp !== "object") {
+    reasons.push("missing_sampling_policy");
+  } else {
+    if (sp.welchTThreshold !== policy.welchTThreshold) {
+      reasons.push("policy_threshold_mismatch");
+    }
+    if (
+      !Array.isArray(sp.cropPercentileRange) ||
+      sp.cropPercentileRange.length !== 2 ||
+      sp.cropPercentileRange[0] !== policy.cropPercentileRange[0] ||
+      sp.cropPercentileRange[1] !== policy.cropPercentileRange[1]
+    ) {
+      reasons.push("policy_crop_range_mismatch");
+    }
+    if (
+      typeof sp.rawTargetSamplesPerClass !== "number" ||
+      typeof sp.croppedTargetSamplesPerClass !== "number" ||
+      sp.rawTargetSamplesPerClass < policy.minNodeRawTargetSamplesPerClass ||
+      sp.croppedTargetSamplesPerClass < policy.minNodeCroppedTargetSamplesPerClass ||
+      typeof sp.rawControlSamplesPerClass !== "number" ||
+      typeof sp.croppedControlSamplesPerClass !== "number" ||
+      sp.rawControlSamplesPerClass < policy.minNodeRawControlSamplesPerClass ||
+      sp.croppedControlSamplesPerClass < policy.minNodeCroppedControlSamplesPerClass
+    ) {
+      reasons.push("insufficient_node_samples");
+    }
+    if (
+      typeof sp.browserRawTargetSamplesPerClass !== "number" ||
+      typeof sp.browserCroppedTargetSamplesPerClass !== "number" ||
+      sp.browserRawTargetSamplesPerClass < policy.minBrowserRawTargetSamplesPerClass ||
+      sp.browserCroppedTargetSamplesPerClass < policy.minBrowserCroppedTargetSamplesPerClass
+    ) {
+      reasons.push("insufficient_browser_samples");
+    }
+  }
+
+  // Evaluate numeric Welch |t| against the EXTERNALLY PINNED threshold (not receipt.samplingPolicy!)
+  const threshold = policy.welchTThreshold;
+  const nodeLeakyRaw = receipt.leakyControl?.raw?.absT;
+  const nodeLeakyCropped = receipt.leakyControl?.cropped?.absT;
+  if (
+    receipt.leakyControl?.detected !== true ||
+    typeof nodeLeakyRaw !== "number" ||
+    typeof nodeLeakyCropped !== "number" ||
+    nodeLeakyRaw < threshold ||
+    nodeLeakyCropped < threshold ||
+    (receipt.leakyControl?.rawCountPerClass ?? 0) < policy.minNodeRawControlSamplesPerClass ||
+    (receipt.leakyControl?.croppedCountPerClass ?? 0) < policy.minNodeCroppedControlSamplesPerClass
+  ) {
     reasons.push("leaky_control_not_detected");
   }
+  const nodeTargetCropped = receipt.targetObservation?.cropped?.absT;
   if (
-    !receipt.targetObservation?.withinThresholdCropped ||
-    (receipt.targetObservation?.cropped?.absT ?? Infinity) >= threshold
+    receipt.targetObservation?.withinThresholdCropped !== true ||
+    typeof nodeTargetCropped !== "number" ||
+    nodeTargetCropped >= threshold ||
+    (receipt.targetObservation?.rawCountPerClass ?? 0) < policy.minNodeRawTargetSamplesPerClass ||
+    (receipt.targetObservation?.croppedCountPerClass ?? 0) < policy.minNodeCroppedTargetSamplesPerClass
   ) {
     reasons.push("target_exceeds_threshold");
   }
-  if (receipt.browserProfile?.executed) {
-    if (!receipt.browserProfile.crossOriginIsolated) {
+
+  // Mandatory live browser execution check (`R1-15`): fail closed if missing or executed !== true!
+  const bp = receipt.browserProfile;
+  if (!bp || typeof bp !== "object" || bp.executed !== true) {
+    reasons.push("browser_profile_not_executed");
+  } else {
+    if (bp.browser !== policy.requiredBrowser || typeof bp.chromiumVersion !== "string" || bp.chromiumVersion.length === 0) {
+      reasons.push("browser_profile_identity_mismatch");
+    }
+    if (bp.executionScope !== policy.requiredBrowserExecutionScope) {
+      reasons.push("browser_execution_scope_mismatch");
+    }
+    const expectedPinnedUrl = `/v/${expected.workerClosureTag ?? expected.workerClosureSha256}/src/wasm_loader.mjs`;
+    if (bp.pinnedModuleUrl !== expectedPinnedUrl) {
+      reasons.push("browser_pinned_module_url_mismatch");
+    }
+    if (bp.crossOriginIsolated !== true || bp.workerCrossOriginIsolated !== true || bp.isSecureContext !== true) {
       reasons.push("browser_not_cross_origin_isolated");
     }
-    if (!receipt.browserProfile.leakyControl?.detected) {
+    const bLeakyRaw = bp.leakyControl?.raw?.absT;
+    const bLeakyCropped = bp.leakyControl?.cropped?.absT;
+    if (
+      bp.leakyControl?.detected !== true ||
+      typeof bLeakyRaw !== "number" ||
+      typeof bLeakyCropped !== "number" ||
+      bLeakyRaw < threshold ||
+      bLeakyCropped < threshold ||
+      (bp.leakyControl?.rawCountPerClass ?? 0) < policy.minBrowserRawControlSamplesPerClass ||
+      (bp.leakyControl?.croppedCountPerClass ?? 0) < policy.minBrowserCroppedControlSamplesPerClass
+    ) {
       reasons.push("browser_leaky_control_not_detected");
     }
-    if (!receipt.browserProfile.targetObservation?.withinThreshold) {
+    const bTargetCropped = bp.targetObservation?.cropped?.absT;
+    if (
+      bp.targetObservation?.withinThresholdCropped !== true ||
+      typeof bTargetCropped !== "number" ||
+      bTargetCropped >= threshold ||
+      (bp.targetObservation?.rawCountPerClass ?? 0) < policy.minBrowserRawTargetSamplesPerClass ||
+      (bp.targetObservation?.croppedCountPerClass ?? 0) < policy.minBrowserCroppedTargetSamplesPerClass
+    ) {
       reasons.push("browser_target_exceeds_threshold");
     }
   }
+
   const nb = receipt.nonUpgradableBoundaries;
   if (
     nb?.process_placement !== "NonUpgradableEvidence" ||
@@ -584,10 +648,11 @@ async function main() {
     ],
   };
 
-  // Validate positive admission AND run explicit negative controls (`V032-H-037`).
+  // Validate positive admission AND run explicit negative controls (`V032-H-037`, `R1-15`).
   const expected = {
     wasmSha256: WASM_SHA256,
     workerClosureSha256: liveBundleSha256,
+    workerClosureTag: WORKER_ASSET_BUNDLE_TAG,
     signingWorkerSha256: workerIdentity.signingWorkerSha256,
     p256EnrollmentWorkerSha256: workerIdentity.p256EnrollmentWorkerSha256,
   };
@@ -618,6 +683,34 @@ async function main() {
     },
     expected
   );
+  const negMissingBrowser = validateScopedTimingReceipt(
+    { ...receipt, browserProfile: null },
+    expected
+  );
+  const negBrowserNotExecuted = validateScopedTimingReceipt(
+    { ...receipt, browserProfile: { executed: false, reason: "skipped" } },
+    expected
+  );
+  const negWrongPolicyThreshold = validateScopedTimingReceipt(
+    { ...receipt, samplingPolicy: { ...receipt.samplingPolicy, welchTThreshold: 999 } },
+    expected
+  );
+  const negWrongWorkload = validateScopedTimingReceipt(
+    { ...receipt, workload: { ...receipt.workload, profile: "OtherProfile" } },
+    expected
+  );
+  const negInsufficientBrowserSamples = validateScopedTimingReceipt(
+    { ...receipt, samplingPolicy: { ...receipt.samplingPolicy, browserRawTargetSamplesPerClass: 5 } },
+    expected
+  );
+  const negPageScopeMismatch = validateScopedTimingReceipt(
+    { ...receipt, browserProfile: { ...receipt.browserProfile, executionScope: "page_evaluate" } },
+    expected
+  );
+  const negL1Evidence = validateScopedTimingReceipt(
+    { ...receipt, evidenceLevel: "L1" },
+    expected
+  );
 
   assert.equal(negWrongWorker.admitted, false);
   assert.ok(negWrongWorker.reasons.includes("worker_digest_mismatch"));
@@ -627,6 +720,20 @@ async function main() {
   assert.ok(negMissingWasm.reasons.includes("wasm_digest_mismatch"));
   assert.equal(negUnstableTarget.admitted, false);
   assert.ok(negUnstableTarget.reasons.includes("target_exceeds_threshold"));
+  assert.equal(negMissingBrowser.admitted, false);
+  assert.ok(negMissingBrowser.reasons.includes("browser_profile_not_executed"));
+  assert.equal(negBrowserNotExecuted.admitted, false);
+  assert.ok(negBrowserNotExecuted.reasons.includes("browser_profile_not_executed"));
+  assert.equal(negWrongPolicyThreshold.admitted, false);
+  assert.ok(negWrongPolicyThreshold.reasons.includes("policy_threshold_mismatch"));
+  assert.equal(negWrongWorkload.admitted, false);
+  assert.ok(negWrongWorkload.reasons.includes("workload_mismatch"));
+  assert.equal(negInsufficientBrowserSamples.admitted, false);
+  assert.ok(negInsufficientBrowserSamples.reasons.includes("insufficient_browser_samples"));
+  assert.equal(negPageScopeMismatch.admitted, false);
+  assert.ok(negPageScopeMismatch.reasons.includes("browser_execution_scope_mismatch"));
+  assert.equal(negL1Evidence.admitted, false);
+  assert.ok(negL1Evidence.reasons.includes("invalid_evidence_level:L1"));
 
   receipt.admissionCheck = {
     admitted: positiveAdmission.admitted,
@@ -636,6 +743,13 @@ async function main() {
       missedLeakyControlRejected: !negMissedLeaky.admitted && negMissedLeaky.reasons.includes("leaky_control_not_detected"),
       missingWasmIdentityRejected: !negMissingWasm.admitted && negMissingWasm.reasons.includes("wasm_digest_mismatch"),
       unstableTargetRejected: !negUnstableTarget.admitted && negUnstableTarget.reasons.includes("target_exceeds_threshold"),
+      missingBrowserProfileRejected: !negMissingBrowser.admitted && negMissingBrowser.reasons.includes("browser_profile_not_executed"),
+      browserNotExecutedRejected: !negBrowserNotExecuted.admitted && negBrowserNotExecuted.reasons.includes("browser_profile_not_executed"),
+      policyThresholdTamperRejected: !negWrongPolicyThreshold.admitted && negWrongPolicyThreshold.reasons.includes("policy_threshold_mismatch"),
+      workloadMismatchRejected: !negWrongWorkload.admitted && negWrongWorkload.reasons.includes("workload_mismatch"),
+      insufficientBrowserSamplesRejected: !negInsufficientBrowserSamples.admitted && negInsufficientBrowserSamples.reasons.includes("insufficient_browser_samples"),
+      pageScopeMismatchRejected: !negPageScopeMismatch.admitted && negPageScopeMismatch.reasons.includes("browser_execution_scope_mismatch"),
+      l1EvidenceLevelRejected: !negL1Evidence.admitted && negL1Evidence.reasons.includes("invalid_evidence_level:L1"),
     },
   };
 

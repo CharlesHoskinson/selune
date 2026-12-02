@@ -8,6 +8,78 @@
 
 ///|
 #borrow(path)
+extern "c" fn wb_ffi_custody_file_size(path : Bytes, path_len : Int32) -> Int32 = "custody_fs_file_size"
+
+///|
+#borrow(path, out_buf)
+extern "c" fn wb_ffi_custody_read_file(
+  path : Bytes,
+  path_len : Int32,
+  out_buf : FixedArray[Byte],
+  cap : Int32,
+) -> Int32 = "custody_fs_read_file"
+
+///|
+#borrow(path, data)
+extern "c" fn wb_ffi_custody_atomic_write(
+  path : Bytes,
+  path_len : Int32,
+  data : Bytes,
+  data_len : Int32,
+) -> Int32 = "custody_fs_atomic_write"
+
+///|
+#borrow(path)
+extern "c" fn wb_libc_chmod(path : Bytes, mode : UInt32) -> Int32 = "chmod"
+
+///|
+fn wbtest_chmod(path : String, mode : UInt32) -> Int32 {
+  let cstr = @utf8.encode(path + "\u{0000}")
+  wb_libc_chmod(cstr, mode)
+}
+
+///|
+fn native_read_all_opt(path : String) -> Bytes? raise CustodyError {
+  let pbytes = @utf8.encode(path)
+  let sz = wb_ffi_custody_file_size(pbytes, pbytes.length())
+  if sz == CUSTODY_FS_ERR_NOT_FOUND {
+    return None
+  }
+  if sz < 0 {
+    raise CustodyError::sink_failure("file_size_failed_or_symlink:" + path)
+  }
+  if sz == 0 {
+    return Some(b"")
+  }
+  let buf : FixedArray[Byte] = FixedArray::make(sz, b'\x00')
+  let n = wb_ffi_custody_read_file(pbytes, pbytes.length(), buf, sz)
+  if n != sz {
+    raise CustodyError::sink_failure("file_read_short_or_failed:" + path)
+  }
+  Some(Bytes::from_array(buf))
+}
+
+///|
+fn native_atomic_write(path : String, data : Bytes) -> Unit raise CustodyError {
+  let pbytes = @utf8.encode(path)
+  let rc = wb_ffi_custody_atomic_write(
+    pbytes,
+    pbytes.length(),
+    data,
+    data.length(),
+  )
+  if rc == CUSTODY_FS_ERR_AMBIGUOUS {
+    raise CustodyError::sink_failure(
+      "ambiguous_post_rename_sync_failure:" + path,
+    )
+  }
+  if rc != CUSTODY_FS_OK {
+    raise CustodyError::sink_failure("atomic_write_pre_rename_failed:" + path)
+  }
+}
+
+///|
+#borrow(path)
 extern "c" fn ffi_custody_cleanup_test_dir(
   path : Bytes,
   path_len : Int32,
@@ -1311,9 +1383,10 @@ test "R8 native POSIX WAL: mid-sign crash recovery, unpinned-anchor heal, and su
 
   native_atomic_write(dir + "/wal.v3", wal_resolved_only)
   let sink_c = FileJournalSink::open(dir)
-  // Superseded WAL was cryptographically verified and unlinked on open!
-  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  // R1-04: Superseded WAL stays on disk until AFTER keyed authentication in restore_from_sink!
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
   let j_c = CustodyJournal::restore_from_sink(sink_c, seed)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
   assert_eq(j_c.sequence_u64(), post_revoke_seq)
   assert_true(j_c.is_physical_key_revoked(phys))
   sink_c.close()
@@ -2410,10 +2483,13 @@ test "V032-H-027: authenticated compaction recovery at 31, 32, and multi-compact
   sink1.close()
 
   // Simulate crash right after compaction rename, before unlink(wal.v3) at exactly 31 records
+  // R1-04: Superseded WAL MUST remain on disk during `open()` and only be unlinked
+  // AFTER keyed HMAC + lineage authentication succeeds inside `restore_from_sink`.
   native_atomic_write(dir + "/wal.v3", wal_31)
   let sink_r31 = FileJournalSink::open(dir)
-  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
   let j_r31 = CustodyJournal::restore_from_sink(sink_r31, seed)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
   assert_eq(j_r31.sequence_u64(), seq_after_31 + 1UL) // 1 Pending promoted to Unresolved
   assert_eq(j_r31.unresolved_count(), 1)
   assert_eq(j_r31.compaction_count(), 1)
@@ -2449,8 +2525,9 @@ test "V032-H-027: authenticated compaction recovery at 31, 32, and multi-compact
   // Acceptance at 32 (>31): drop superseded 32-record WAL back on disk and reopen
   native_atomic_write(dir + "/wal.v3", wal_32)
   let sink_r32 = FileJournalSink::open(dir)
-  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
   let j_r32 = CustodyJournal::restore_from_sink(sink_r32, seed)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
   assert_eq(j_r32.sequence_u64(), seq_after_32)
   assert_eq(j_r32.compaction_count(), 2)
   assert_true(
@@ -2528,8 +2605,9 @@ test "V032-H-027: authenticated compaction recovery at 31, 32, and multi-compact
   // Acceptance on genuine Window 3 40-record superseded WAL
   native_atomic_write(dir + "/wal.v3", wal_40)
   let sink_r40 = FileJournalSink::open(dir)
-  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is Some(_))
   let j_r40 = CustodyJournal::restore_from_sink(sink_r40, seed)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
   assert_eq(j_r40.sequence_u64(), seq_after_40)
   assert_eq(j_r40.compaction_count(), 3)
 
@@ -2559,6 +2637,9 @@ test "V032-H-028: bounded O(1) undo hot path, indexed lookup, zero auth_key copi
   j.flush_to_sink(sink)
 
   // Populate a long journal (120 complete attempts = 240 WAL records) using clone_snapshot hot path
+  let (_, _, auth_copies_before_wal) = j.hot_path_stats_for_test()
+  // B-18 positive control: initial full checkpoint flush MUST have incremented real `stat_auth_key_copies`.
+  assert_true(auth_copies_before_wal >= 1)
   for i = 1; i <= 120; i = i + 1 {
     let rid = "h028-req-" + i.to_string()
     let nhex = wb_wal_nonce_hex(4000 + i)
@@ -2587,7 +2668,7 @@ test "V032-H-028: bounded O(1) undo hot path, indexed lookup, zero auth_key copi
   let (undo_snaps, full_clones, auth_copies) = j.hot_path_stats_for_test()
   assert_eq(undo_snaps, 240)
   assert_eq(full_clones, 0)
-  assert_eq(auth_copies, 0)
+  assert_eq(auth_copies - auth_copies_before_wal, 0)
 
   // Verify O(1) indexed lookups match exact entries and nonces
   assert_true(j.lookup_request("h028-req-1") is Some(_))
@@ -2643,7 +2724,7 @@ test "V032-H-028: bounded O(1) undo hot path, indexed lookup, zero auth_key copi
   )
   let (_, full_clones_after_rb, auth_copies_after_rb) = j.hot_path_stats_for_test()
   assert_eq(full_clones_after_rb, 0)
-  assert_eq(auth_copies_after_rb, 0)
+  assert_eq(auth_copies_after_rb - auth_copies_before_wal, 0)
 
   // Negative Control: ambiguous I/O fault fences the journal and blocks unauthenticated rollback!
   let saved_ambig = j.clone_snapshot()
@@ -2937,4 +3018,656 @@ test "V032-H-029: KeyProvider WAL path, ambiguous fence, and lock-pinned dirfd i
   cleanup_test_custody_dir(dir)
   cleanup_test_custody_dir(anc_dir)
   cleanup_test_custody_dir(anc_moved)
+}
+
+///|
+/// R1-04: Superseded WAL MUST NOT be unlinked until AFTER replacement + lineage pass
+/// keyed `restore_from_sink` authentication AND anchor continuity checks.
+/// Proves a rejected replacement preserves the prior superseded WAL byte-for-byte.
+test "R1-04: rejected replacement preserves prior superseded WAL byte-for-byte until keyed auth passes" {
+  let dir = "/tmp/selune-v030-custody-r1-04-deferred-unlink"
+  cleanup_test_custody_dir(dir)
+  let good_seed = wb_seed(b'\xA4')
+  let wrong_seed = wb_seed(b'\xB4')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R1_04_DEFERRED_UNLINK_KEY_MAT32!"),
+  ).to_hex()
+
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(good_seed)
+  j1.upsert_key_meta("r104-k", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  for i = 1; i <= 4; i = i + 1 {
+    let rid = "r104-req-" + i.to_string()
+    j1.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("r104", i),
+        key_id: "r104-k",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "r104-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7100 + i) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j1.flush_to_sink(sink1)
+    let _ = j1.mark_resolved(rid, wb_wal_digest("r104-out", i))
+    j1.flush_to_sink(sink1)
+  }
+  let prior_wal_bytes = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let _ = j1.compact()
+  j1.flush_to_sink(sink1)
+  let saved_good_journal = native_read_all_opt(dir + "/journal.v3").unwrap()
+  let saved_good_anchor = native_read_all_opt(dir + "/journal.v3.anchor").unwrap()
+  sink1.close()
+
+  // Drop the genuine superseded WAL back on disk (simulating crash before unlink)
+  native_atomic_write(dir + "/wal.v3", prior_wal_bytes)
+
+  // Case A: Anchor continuity fails (anchor seq bumped ahead of journal) -> open rejects
+  // AND prior superseded WAL MUST remain byte-for-byte untouched!
+  let bad_anchor = format_external_anchor_v1({
+    lineage_id: j1.lineage_id(),
+    seq_no: j1.sequence_u64() + 99UL,
+    chain_head_sha256: wb_wal_digest("r104-bad-anc", 1),
+    revocation_count: 0,
+  })
+  native_atomic_write(dir + "/journal.v3.anchor", bad_anchor)
+  let mut anc_rejected = false
+  try {
+    let bad_s = FileJournalSink::open(dir)
+    bad_s.close()
+  } catch {
+    _ => anc_rejected = true
+  }
+  assert_true(anc_rejected)
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(prior_wal_bytes))
+
+  // Restore genuine anchor, then test Case B: wrong auth_seed (keyed HMAC failure) in restore_from_sink
+  native_atomic_write(dir + "/journal.v3.anchor", saved_good_anchor)
+  let sink_wrong = FileJournalSink::open(dir)
+  // Still preserved after open (before keyed auth!)
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(prior_wal_bytes))
+  let mut hmac_rejected = false
+  try {
+    let _ = CustodyJournal::restore_from_sink(sink_wrong, wrong_seed)
+  } catch {
+    err => hmac_rejected = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(hmac_rejected)
+  // CRITICAL R1-04 invariant: rejected replacement MUST preserve prior WAL byte-for-byte!
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(prior_wal_bytes))
+  sink_wrong.close()
+
+  // Case C: Genuine replacement passes keyed authentication -> NOW superseded WAL is unlinked!
+  native_atomic_write(dir + "/journal.v3", saved_good_journal)
+  let sink_ok = FileJournalSink::open(dir)
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(prior_wal_bytes))
+  let j_ok = CustodyJournal::restore_from_sink(sink_ok, good_seed)
+  assert_eq(j_ok.sequence_u64(), j1.sequence_u64())
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  sink_ok.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// R1-05: Failed WAL unlink on cleanup fences sink, refuses subsequent append,
+/// validates prior WAL length against authenticated state, and recovers cleanly on reopen.
+test "R1-05: deterministic failed WAL unlink fences sink, refuses append, and validates prior WAL length" {
+  let dir = "/tmp/selune-v030-custody-r1-05-failed-unlink"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\xA5')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R1_05_FAILED_UNLINK_KEY_MAT_32!!"),
+  ).to_hex()
+
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta("r105-k", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  j1.record_pending(
+    {
+      request_id: "r105-r1",
+      intent_digest: wb_wal_digest("r105", 1),
+      key_id: "r105-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "r105-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7201) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(sink1)
+  let _ = j1.mark_resolved("r105-r1", wb_wal_digest("r105-out", 1))
+  j1.flush_to_sink(sink1)
+  let sup_wal = native_read_all_opt(dir + "/wal.v3").unwrap()
+  let _ = j1.compact()
+  j1.flush_to_sink(sink1)
+  sink1.close()
+
+  // Put superseded WAL back and make directory read-only (`0500`) so POSIX `unlinkat` fails with EACCES!
+  native_atomic_write(dir + "/wal.v3", sup_wal)
+  assert_eq(wbtest_chmod(dir, 0o500U), 0)
+
+  let sink_ro = FileJournalSink::open(dir)
+  let mut unlink_failed = false
+  try {
+    let _ = CustodyJournal::restore_from_sink(sink_ro, seed)
+  } catch {
+    _ => unlink_failed = true
+  }
+  assert_true(unlink_failed)
+  // Sink MUST be fenced after unlink failure!
+  assert_true(sink_ro.is_fenced())
+  // Restore dir permissions and prove fenced sink STILL refuses any subsequent append!
+  assert_eq(wbtest_chmod(dir, 0o700U), 0)
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(sup_wal))
+  let mut fenced_refused = false
+  try {
+    j1.record_pending(
+      {
+        request_id: "r105-after-fence",
+        intent_digest: wb_wal_digest("r105", 2),
+        key_id: "r105-k",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "r105-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7202) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j1.flush_to_sink(sink_ro)
+  } catch {
+    _ => fenced_refused = true
+  }
+  assert_true(fenced_refused)
+  sink_ro.close()
+
+  // Also test direct append refusal on an unfenced sink when superseded WAL was NOT cleaned yet:
+  let sink_uncleaned = FileJournalSink::open(dir)
+  let j_direct = CustodyJournal::import_framed_bytes(
+    sink_uncleaned.latest_snapshot().unwrap(),
+    seed,
+  )
+  j_direct.record_pending(
+    {
+      request_id: "r105-uncleaned-append",
+      intent_digest: wb_wal_digest("r105", 3),
+      key_id: "r105-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "r105-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7203) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  let mut direct_append_refused = false
+  try {
+    j_direct.flush_to_sink(sink_uncleaned)
+  } catch {
+    _ => direct_append_refused = true
+  }
+  assert_true(direct_append_refused)
+  assert_true(sink_uncleaned.is_fenced())
+  sink_uncleaned.close()
+
+  // Clean reopen after fixing permissions: `restore_from_sink` succeeds, unlinks `wal.v3`,
+  // and accepts fresh appends cleanly!
+  let sink_ok = FileJournalSink::open(dir)
+  let j_ok = CustodyJournal::restore_from_sink(sink_ok, seed)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+  j_ok.record_pending(
+    {
+      request_id: "r105-recovered-ok",
+      intent_digest: wb_wal_digest("r105", 4),
+      key_id: "r105-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "r105-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7204) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j_ok.flush_to_sink(sink_ok)
+  sink_ok.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// R1-06 & B-09 & B-18: Foreign undo token at equal epoch is rejected before mutation;
+/// public snapshot export stays immutable across subsequent appends and compactions;
+/// `truncate_entries_to` restores earlier `entry_index` entry for duplicate request_id.
+test "R1-06 & B-09 & B-18: owner-bound undo tokens, immutable export across compaction, and entry_index restore" {
+  let dir1 = "/tmp/selune-v030-custody-r1-06-j1"
+  let dir2 = "/tmp/selune-v030-custody-r1-06-j2"
+  cleanup_test_custody_dir(dir1)
+  cleanup_test_custody_dir(dir2)
+  let seed1 = wb_seed(b'\xA6')
+  let seed2 = wb_seed(b'\xB6')
+  let phys1 = compute_key_material_fingerprint(
+    @utf8.encode("R1_06_JOURNAL_ONE_KEY_MATERIAL32"),
+  ).to_hex()
+  let phys2 = compute_key_material_fingerprint(
+    @utf8.encode("R1_06_JOURNAL_TWO_KEY_MATERIAL32"),
+  ).to_hex()
+
+  let s1 = FileJournalSink::open(dir1)
+  let s2 = FileJournalSink::open(dir2)
+  let j1 = CustodyJournal::new_with_seed(seed1)
+  let j2 = CustodyJournal::new_with_seed(seed2)
+  j1.upsert_key_meta("k1", phys1, 1L, false)
+  j1.flush_to_sink(s1)
+  j2.upsert_key_meta("k2", phys2, 1L, false)
+  j2.flush_to_sink(s2)
+
+  // Append WAL records on j1, capture public snapshot `snap1` at epoch 1
+  j1.record_pending(
+    {
+      request_id: "r106-pre",
+      intent_digest: wb_wal_digest("r106", 1),
+      key_id: "k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7301) }),
+    phys1,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(s1)
+  let snap1_epoch1 = j1.clone_snapshot()
+  let exported_before_append = snap1_epoch1.export_framed_bytes()
+  let text_before_append = snap1_epoch1.export_framed_text()
+  assert_true(exported_before_append.length() > 0)
+  assert_true(text_before_append.length() > 0)
+
+  // Now append MORE records and COMPACT j1!
+  let _ = j1.mark_resolved("r106-pre", wb_wal_digest("r106-out", 1))
+  j1.flush_to_sink(s1)
+  j1.record_pending(
+    {
+      request_id: "r106-post",
+      intent_digest: wb_wal_digest("r106", 2),
+      key_id: "k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7302) }),
+    phys1,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(s1)
+  let _ = j1.compact()
+  j1.flush_to_sink(s1)
+
+  // R1-06: Public snapshot export MUST remain bit-for-bit immutable across append & compaction!
+  // Create a fresh token before compaction and verify `export_framed_bytes()` called ONLY AFTER compaction!
+  j1.record_pending(
+    {
+      request_id: "r106-lazy-check",
+      intent_digest: wb_wal_digest("r106", 3),
+      key_id: "k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7303) }),
+    phys1,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(s1)
+  let expected_lazy_bytes = j1.export_framed_bytes()
+  let lazy_snap = j1.clone_snapshot()
+  let _ = j1.mark_resolved("r106-lazy-check", wb_wal_digest("r106-out", 3))
+  j1.flush_to_sink(s1)
+  let _ = j1.compact()
+  j1.flush_to_sink(s1)
+  // Export lazy_snap ONLY AFTER compaction cleared j1's WAL records!
+  let exported_after_compaction = lazy_snap.export_framed_bytes()
+  assert_eq(exported_after_compaction, expected_lazy_bytes)
+  let reimported = CustodyJournal::import_framed_bytes(
+    exported_after_compaction,
+    seed1,
+  )
+  assert_true(reimported.lookup_request("r106-lazy-check") is Some(_))
+  assert_eq(snap1_epoch1.export_framed_bytes(), exported_before_append)
+  assert_eq(snap1_epoch1.export_framed_text(), text_before_append)
+
+  // R1-06: Foreign undo token at EQUAL epoch MUST be rejected BEFORE any mutation!
+  let j_a = CustodyJournal::new_with_seed(seed1)
+  let j_b = CustodyJournal::new_with_seed(seed2)
+  let snap_a = j_a.clone_snapshot() // epoch 1 on j_a
+  let snap_b = j_b.clone_snapshot() // epoch 1 on j_b (EQUAL epoch!)
+  ignore(snap_a)
+  j_a.record_pending(
+    {
+      request_id: "r106-ja-entry",
+      intent_digest: wb_wal_digest("r106-ja", 1),
+      key_id: "k1",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k1", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7310) }),
+    phys1,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  let seq_a_before = j_a.sequence_u64()
+  // Attempt foreign rollback using j_b's epoch-1 snapshot!
+  j_a.restore_snapshot(snap_b)
+  // MUST have fenced j_a and left j_a's entry, nonce, and seq COMPLETELY UNMUTATED!
+  assert_true(j_a.is_ambiguous_io_fenced())
+  assert_eq(j_a.sequence_u64(), seq_a_before)
+  assert_true(j_a.lookup_request("r106-ja-entry") is Some(_))
+
+  // B-09: `truncate_entries_to` restores previous `entry_index` when duplicate request_id popped
+  let j_dup = CustodyJournal::new_with_seed(seed1)
+  let rec0 : JournalRecord = {
+    identity: {
+      request_id: "dup-rid",
+      intent_digest: wb_wal_digest("dup", 0),
+      key_id: "k1",
+      key_epoch: 1L,
+    },
+    op: @crypto_types.Sign,
+    nonce: None,
+    physical_key_hex: phys1,
+    outcome: @crypto_types.Resolved(wb_wal_digest("dup-out", 0)),
+    holder_epoch: 1L,
+    provider_id: "p1",
+    dispatched: true,
+    reconciliation: None,
+  }
+  let rec1 : JournalRecord = {
+    ..rec0,
+    outcome: @crypto_types.Pending,
+    dispatched: false,
+  }
+  j_dup.entries.push(rec0)
+  j_dup.index_entry_at(0)
+  j_dup.entries.push(rec1)
+  j_dup.index_entry_at(1)
+  j_dup.truncate_entries_to(1)
+  match j_dup.lookup_request("dup-rid") {
+    Some(r) => assert_eq(r.outcome, rec0.outcome)
+    None => fail("B-09 failed: earlier entry with same request_id lost from entry_index")
+  }
+
+  s1.close()
+  s2.close()
+  cleanup_test_custody_dir(dir1)
+  cleanup_test_custody_dir(dir2)
+}
+
+///|
+/// R1-07: Pre-commit definite compaction persistence failure inside `flush_to_sink`
+/// preserves the outer undo transaction (nested savepoint) so caller's definite rollback
+/// restores original pre-pending nonce/request state and remains retryable!
+test "R1-07: nested savepoints preserve outer undo across definite pre-commit compaction failure" {
+  let dir = "/tmp/selune-v030-custody-r1-07-nested-savepoint"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\xA7')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R1_07_NESTED_SAVEPOINT_KEY_MAT32"),
+  ).to_hex()
+
+  let sink = FileJournalSink::open(dir)
+  let j = CustodyJournal::new_with_seed(seed)
+  j.upsert_key_meta("r107-k", phys, 1L, false)
+  j.flush_to_sink(sink)
+
+  // Add settled records so full snapshot text exceeds 512-byte compaction threshold
+  for i = 1; i <= 6; i = i + 1 {
+    let rid = "r107-seed-" + i.to_string()
+    j.record_pending(
+      {
+        request_id: rid,
+        intent_digest: wb_wal_digest("r107", i),
+        key_id: "r107-k",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      Some({ key_id: "r107-k", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(7400 + i) }),
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+    j.flush_to_sink(sink)
+    let _ = j.mark_resolved(rid, wb_wal_digest("r107-out", i))
+    j.flush_to_sink(sink)
+  }
+
+  // Configure tight threshold and force next flush onto checkpoint+compaction path
+  j.set_compaction_threshold(512)
+  let seq_before = j.sequence_u64()
+  let comp_before = j.compaction_count()
+  let retry_nonce : @crypto_types.NonceIdentity = {
+    key_id: "r107-k",
+    key_epoch: 1L,
+    nonce_hex: wb_wal_nonce_hex(7499),
+  }
+
+  // Outer caller captures undo snapshot, records pending + nonce, triggers checkpoint+compaction
+  let saved_outer = j.clone_snapshot()
+  j.wal_force_checkpoint = true
+  j.record_pending(
+    {
+      request_id: "r107-retry-req",
+      intent_digest: wb_wal_digest("r107-retry", 1),
+      key_id: "r107-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some(retry_nonce),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+
+  // Inject definite pre-rename failure during compacted checkpoint write!
+  ffi_custody_test_set_fail_pre_rename_write(1)
+  let mut flush_failed = false
+  try {
+    j.flush_to_sink(sink)
+  } catch {
+    _ => flush_failed = true
+  }
+  ffi_custody_test_set_fail_pre_rename_write(0)
+  assert_true(flush_failed)
+  assert_false(j.is_ambiguous_io_fenced())
+  assert_eq(j.compaction_count(), comp_before)
+
+  // Outer caller restores `saved_outer`: MUST restore pre-pending state cleanly WITHOUT fencing!
+  j.restore_snapshot(saved_outer)
+  assert_false(j.is_ambiguous_io_fenced())
+  assert_eq(j.sequence_u64(), seq_before)
+  assert_true(j.lookup_request("r107-retry-req") is None)
+  assert_false(j.is_nonce_reserved(phys, retry_nonce))
+
+  // Retry the exact same request + nonce -> MUST SUCCEED and compact durably!
+  j.wal_force_checkpoint = true
+  j.record_pending(
+    {
+      request_id: "r107-retry-req",
+      intent_digest: wb_wal_digest("r107-retry", 1),
+      key_id: "r107-k",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some(retry_nonce),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j.flush_to_sink(sink)
+  assert_true(j.compaction_count() > comp_before)
+  assert_true(j.lookup_request("r107-retry-req") is Some(_))
+  assert_true(j.is_nonce_reserved(phys, retry_nonce))
+  sink.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// B-03, B-11, B-12, R1-27: Unified C error enum (mid-read directory swap -> ConflictDetected,
+/// NEVER None), re-pin refusal on mismatched dev/ino, O_NOFOLLOW + owner/mode check on anchor dir,
+/// and dirfd-anchored external-anchor stale-temp cleanup with validated configured basename.
+test "B-03 & B-11 & B-12 & R1-27: dir swap mid-read ConflictDetected, re-pin refusal, mode check, and dirfd external temp cleanup" {
+  let dir = "/tmp/selune-v030-custody-b03-jdir"
+  let dir_moved = "/tmp/selune-v030-custody-b03-jdir-moved"
+  let adir = "/tmp/selune-v030-custody-b03-adir"
+  let adir_moved = "/tmp/selune-v030-custody-b03-adir-moved"
+  let adir_other = "/tmp/selune-v030-custody-b03-adir-other"
+  cleanup_test_custody_dir(dir)
+  cleanup_test_custody_dir(dir_moved)
+  cleanup_test_custody_dir(adir)
+  cleanup_test_custody_dir(adir_moved)
+  cleanup_test_custody_dir(adir_other)
+
+  let seed = wb_seed(b'\xA8')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("B03_R127_DIRFD_AUDIT_KEY_MAT_32!"),
+  ).to_hex()
+
+  // 1. B-12: Group/world-writable external anchor dir MUST be rejected!
+  let adir_b = @utf8.encode(adir)
+  assert_eq(ffi_custody_mkdir_p(adir_b, adir_b.length(), 0o700), 0)
+  assert_eq(wbtest_chmod(adir, 0o777U), 0)
+  let mut bad_mode_rejected = false
+  try {
+    let bad = FileJournalSink::open_with_anchor_path(dir, adir + "/custom.anchor")
+    bad.close()
+  } catch {
+    _ => bad_mode_rejected = true
+  }
+  assert_true(bad_mode_rejected)
+  assert_eq(wbtest_chmod(adir, 0o700U), 0)
+
+  // 2. R1-27: Stale-temp cleanup removes ONLY configured basename `<custom.anchor>.tmp.*`
+  //    in external anchor dir and leaves unrelated `other.anchor.tmp.*` untouched!
+  native_atomic_write(adir + "/custom.anchor.tmp.123.1", b"stale-custom-anchor-tmp")
+  native_atomic_write(adir + "/other.anchor.tmp.123.2", b"unrelated-other-tmp")
+  let sink = FileJournalSink::open_with_anchor_path(dir, adir + "/custom.anchor")
+  assert_true(native_read_all_opt(adir + "/custom.anchor.tmp.123.1") is None)
+  assert_true(native_read_all_opt(adir + "/other.anchor.tmp.123.2") is Some(_))
+
+  // 3. B-11: Re-pinning to the SAME `(dev, ino)` succeeds, re-pinning to a DIFFERENT dir
+  //    returns `CUSTODY_FS_ERR_IDENTITY` (-4)!
+  let adir_other_b = @utf8.encode(adir_other)
+  assert_eq(ffi_custody_mkdir_p(adir_other_b, adir_other_b.length(), 0o700), 0)
+  assert_eq(
+    ffi_custody_pin_anchor_dir(sink.lock_fd, adir_b, adir_b.length(), 0),
+    CUSTODY_FS_OK,
+  )
+  assert_eq(
+    ffi_custody_pin_anchor_dir(sink.lock_fd, adir_other_b, adir_other_b.length(), 0),
+    CUSTODY_FS_ERR_IDENTITY,
+  )
+  assert_eq(
+    ffi_custody_pin_anchor_dir(sink.lock_fd, adir_b, adir_b.length(), 1),
+    CUSTODY_FS_ERR_IDENTITY,
+  )
+
+  let j = CustodyJournal::new_with_seed(seed)
+  j.upsert_key_meta("b03-k", phys, 1L, false)
+  j.flush_to_sink(sink)
+
+  // 4. R1-27 + B-03: Swap external anchor dir -> mid-read MUST return ConflictDetected (NEVER None!)
+  //    AND `clean_stale_temps_at` MUST return `CUSTODY_FS_ERR_IDENTITY` (-4) without modifying either dir!
+  let amov_b = @utf8.encode(adir_moved)
+  assert_eq(ffi_custody_test_rename_path(adir_b, adir_b.length(), amov_b, amov_b.length()), 0)
+  assert_eq(ffi_custody_mkdir_p(adir_b, adir_b.length(), 0o700), 0)
+  native_atomic_write(adir + "/custom.anchor.tmp.999.1", b"replacement-dir-file")
+  native_atomic_write(adir_moved + "/custom.anchor.tmp.999.2", b"original-dir-file")
+
+  let mut read_anc_conflict = false
+  try {
+    let _ = native_read_all_opt_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.dir_path_bytes,
+      sink.anchor_rel_bytes,
+      true,
+      sink.anchor_dir_bytes,
+      sink.anchor_file_path,
+    )
+  } catch {
+    err => read_anc_conflict = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(read_anc_conflict)
+  let clean_anc_rc = ffi_custody_clean_stale_temps_at(
+    sink.lock_fd,
+    sink.lock_file_path_bytes,
+    sink.lock_file_path_bytes.length(),
+    sink.dir_path_bytes,
+    sink.dir_path_bytes.length(),
+    1,
+    sink.anchor_dir_bytes,
+    sink.anchor_dir_bytes.length(),
+    sink.anchor_rel_bytes,
+    sink.anchor_rel_bytes.length(),
+  )
+  assert_eq(clean_anc_rc, CUSTODY_FS_ERR_IDENTITY)
+  // Neither original nor replacement directory contents may be touched!
+  assert_true(native_read_all_opt(adir + "/custom.anchor.tmp.999.1") is Some(_))
+  assert_true(native_read_all_opt(adir_moved + "/custom.anchor.tmp.999.2") is Some(_))
+
+  // 5. B-03: Swap journal dir -> mid-read of `journal.v3` MUST raise ConflictDetected (NEVER None!),
+  //    AND WAL-open / WAL-unlink / stale-temp cleanup ALL return `CUSTODY_FS_ERR_IDENTITY` (-4)!
+  let dir_b = @utf8.encode(dir)
+  let dmov_b = @utf8.encode(dir_moved)
+  assert_eq(ffi_custody_test_rename_path(dir_b, dir_b.length(), dmov_b, dmov_b.length()), 0)
+  assert_eq(ffi_custody_mkdir_p(dir_b, dir_b.length(), 0o700), 0)
+  let mut read_j_conflict = false
+  try {
+    let _ = native_read_all_opt_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.dir_path_bytes,
+      sink.journal_rel_bytes,
+      false,
+      sink.anchor_dir_bytes,
+      sink.journal_file_path,
+    )
+  } catch {
+    err => read_j_conflict = err.error_code() == @crypto_types.ConflictDetected
+  }
+  assert_true(read_j_conflict)
+  let dummy_stat : FixedArray[Int64] = FixedArray::make(8, 0L)
+  assert_eq(
+    ffi_custody_wal_open_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.lock_file_path_bytes.length(),
+      sink.dir_path_bytes,
+      sink.dir_path_bytes.length(),
+      sink.wal_file_path_bytes,
+      sink.wal_file_path_bytes.length(),
+      dummy_stat,
+    ),
+    CUSTODY_FS_ERR_IDENTITY,
+  )
+  assert_eq(
+    ffi_custody_wal_unlink_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.lock_file_path_bytes.length(),
+      sink.dir_path_bytes,
+      sink.dir_path_bytes.length(),
+    ),
+    CUSTODY_FS_ERR_IDENTITY,
+  )
+
+  sink.close()
+  cleanup_test_custody_dir(dir)
+  cleanup_test_custody_dir(dir_moved)
+  cleanup_test_custody_dir(adir)
+  cleanup_test_custody_dir(adir_moved)
+  cleanup_test_custody_dir(adir_other)
 }
