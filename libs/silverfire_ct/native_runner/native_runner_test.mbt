@@ -384,3 +384,32 @@ test "V032-H-006: atomic receipt publication rejects colliding temp name (O_EXCL
     ),
   )
 }
+
+///|
+test "A2-09 / A2-05: pinned objdump absolute path, SHA-256, --version recorded in scan tool_name and failed scan populates resolution_errors" {
+  let od_path = @native_runner.resolve_objdump_path()
+  assert_true(od_path.length() > 1)
+  assert_true(od_path.has_prefix("/"))
+  let od_sha = match @native_runner.objdump_sha256_hex() {
+    Some(h) => h
+    None => fail("expected 64-hex SHA-256 for pinned objdump")
+  }
+  assert_eq(od_sha.length(), 64)
+  let od_ver = @native_runner.objdump_version()
+  assert_true(od_ver.length() > 0)
+
+  let self_path = @native_runner.resolve_self_binary_path()
+  let scan = @native_runner.run_objdump_scan_binary(self_path)
+  assert_true(scan.scan_executed)
+  assert_true(scan.tool_name.contains(od_path))
+  assert_true(scan.tool_name.contains("sha256:" + od_sha))
+  assert_true(scan.tool_name.contains(od_ver))
+  assert_true(scan.tool_name.contains("-d --"))
+
+  // Negative control: nonexistent target binary produces not_run with non-empty resolution_errors (A2-05)
+  let bad_scan = @native_runner.run_objdump_scan_binary(
+    "/nonexistent_v032_binary_a209",
+  )
+  assert_false(bad_scan.scan_executed)
+  assert_false(bad_scan.resolution_errors.is_empty())
+}

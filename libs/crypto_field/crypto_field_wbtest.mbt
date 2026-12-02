@@ -1752,9 +1752,9 @@ test "Gate 5A: SecretScalar* derive_rfc6979_k KATs (RFC 6979 A.2.5 P-256 & secp2
     .ct_eq(d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=0).unwrap())
     .to_bool(),
   )
-  // Retry bounds on P-256
+  // Retry bounds on P-256 (unified SizeLimitExceeded for < 0 and > max, A2-13)
   assert_eq(
-    d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    d_p2_rfc.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
     true,
   )
   assert_eq(
@@ -1785,9 +1785,9 @@ test "Gate 5A: SecretScalar* derive_rfc6979_k KATs (RFC 6979 A.2.5 P-256 & secp2
     .ct_eq(d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=0).unwrap())
     .to_bool(),
   )
-  // Retry bounds on secp256k1
+  // Retry bounds on secp256k1 (unified SizeLimitExceeded for < 0 and > max, A2-13)
   assert_eq(
-    d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+    d_k1_one.derive_rfc6979_k(dig_sample, retry_idx=-1) is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
     true,
   )
   assert_eq(
@@ -2505,21 +2505,52 @@ test "V032-H-005: shared portable RFC 6979 retry bounds, endpoint indices, and o
   for bad_lo in [-1, -16, -2147483648] {
     assert_eq(
       secret_rfc6979_fixed_window_steps(bad_lo),
-      Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+      Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
     )
     assert_true(
       d_k1.derive_rfc6979_k(dig_rej, retry_idx=bad_lo)
-      is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+      is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
     )
     assert_true(
       d_p2.derive_rfc6979_k(dig_rej, retry_idx=bad_lo)
-      is Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+      is Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+    )
+    assert_eq(
+      secret_derive_rfc6979_u256(x_one, dig_rej, k_p256_n, bad_lo),
+      Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
     )
   }
 
-  // 4. Negative control: invalid secret scalar (0 or >= order) fails closed
+  // 4. Negative control & precedence pin (`A2-12`, `A2-13`):
+  //    - `retry_idx` out-of-range (`< 0` or `> 16`) takes precedence over unsupported
+  //      order and invalid secret scalar, returning unified `SizeLimitExceeded`.
+  //    - Unsupported order takes precedence over invalid secret scalar (`InvalidEncoding`).
+  //    - Explicit public-error declassification for `d == 0` or `d >= order` returns
+  //      `InvalidEncoding` on both curves.
+  let bad_order = @core.U256::from_u64(0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(
+    secret_derive_rfc6979_u256(@core.U256::zero(), dig_rej, bad_order, -1),
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(
+      @core.U256::zero(),
+      dig_rej,
+      bad_order,
+      SECRET_RFC6979_MAX_RETRIES + 1,
+    ),
+    Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(@core.U256::zero(), dig_rej, bad_order, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
   assert_eq(
     secret_derive_rfc6979_u256(@core.U256::zero(), dig_rej, k_p256_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(@core.U256::zero(), dig_rej, k_secp256k1_n, 0),
     Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
   )
   assert_eq(
@@ -2530,6 +2561,38 @@ test "V032-H-005: shared portable RFC 6979 retry bounds, endpoint indices, and o
     secret_derive_rfc6979_u256(k_secp256k1_n, dig_rej, k_secp256k1_n, 0),
     Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
   )
+  let p256_n_plus_1 = @core.U256::from_limbs(
+    k_p256_n.l0 + 1UL,
+    k_p256_n.l1,
+    k_p256_n.l2,
+    k_p256_n.l3,
+  )
+  let secp_n_plus_1 = @core.U256::from_limbs(
+    k_secp256k1_n.l0 + 1UL,
+    k_secp256k1_n.l1,
+    k_secp256k1_n.l2,
+    k_secp256k1_n.l3,
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(p256_n_plus_1, dig_rej, k_p256_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    secret_derive_rfc6979_u256(secp_n_plus_1, dig_rej, k_secp256k1_n, 0),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  // Valid boundary keys `d = 1` and `d = n - 1` still succeed cleanly
+  let secp_nm1 = @core.U256::from_limbs(
+    k_secp256k1_n.l0 - 1UL,
+    k_secp256k1_n.l1,
+    k_secp256k1_n.l2,
+    k_secp256k1_n.l3,
+  )
+  assert_true(
+    secret_derive_rfc6979_u256(secp_nm1, dig_rej, k_secp256k1_n, 0) is Ok(_),
+  )
+  // Constant parity with proved kernel (`@proof_kernels.RFC6979_CANONICAL_MAX_RETRIES`)
+  assert_eq(SECRET_RFC6979_MAX_RETRIES, @proof_kernels.RFC6979_CANONICAL_MAX_RETRIES)
 
   // 5. Negative control: mutated short-circuit window (1 draw only, extra_rounds=0)
   //    on the pinned P-256 natural rejection fixture fails to select a valid candidate.

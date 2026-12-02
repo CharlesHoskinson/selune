@@ -12,7 +12,9 @@
 ///   before returning — never copied into immutable heap `Bytes`.
 
 ///|
-const SECRET_RFC6979_MAX_RETRIES : Int = 16
+/// Shared retry ceiling bound directly to `@proof_kernels.RFC6979_CANONICAL_MAX_RETRIES`
+/// (`16`), matching native `MBCRYPTO_RFC6979_MAX_RETRY_IDX` (`16`).
+const SECRET_RFC6979_MAX_RETRIES : Int = @proof_kernels.RFC6979_CANONICAL_MAX_RETRIES
 
 ///|
 const SECRET_RFC6979_FIXED_EXTRA_ROUNDS : Int = 4
@@ -22,20 +24,27 @@ const SECRET_RFC6979_FIXED_EXTRA_ROUNDS : Int = 4
 const SECRET_RFC6979_MAX_DRBG_STEPS : Int = 128
 
 ///|
-/// Shared portable RFC 6979 retry-window schedule check (`V032-H-005`):
+/// Shared portable RFC 6979 retry-window schedule check (`V032-H-005`, `A2-13`):
 /// enforces `0 <= retry_idx <= SECRET_RFC6979_MAX_RETRIES` (`16`) and
-/// `fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS <= SECRET_RFC6979_MAX_DRBG_STEPS` (`128`),
+/// `fixed_steps = retry_idx + 1 + extra_rounds <= SECRET_RFC6979_MAX_DRBG_STEPS` (`128`),
 /// matching native `mbcrypto.h` (`MBCRYPTO_RFC6979_MAX_RETRY_IDX == 16`, `FIXED_EXTRA_ROUNDS == 4`).
+/// Unified error code: ANY out-of-range `retry_idx` (`< 0` or `> SECRET_RFC6979_MAX_RETRIES`)
+/// returns `Err(ProtocolErrorCode::SizeLimitExceeded)`.
 fn secret_rfc6979_fixed_window_steps(
   retry_idx : Int,
+  max_retries? : Int = SECRET_RFC6979_MAX_RETRIES,
+  extra_rounds? : Int = SECRET_RFC6979_FIXED_EXTRA_ROUNDS,
 ) -> Result[Int, @crypto_types.ProtocolErrorCode] {
-  if retry_idx < 0 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  if retry_idx > SECRET_RFC6979_MAX_RETRIES {
+  if max_retries < 0 ||
+    max_retries > SECRET_RFC6979_MAX_RETRIES ||
+    retry_idx < 0 ||
+    retry_idx > max_retries {
     return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
   }
-  let steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
+  if extra_rounds < 0 {
+    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
+  }
+  let steps = retry_idx + 1 + extra_rounds
   if steps <= 0 || steps > SECRET_RFC6979_MAX_DRBG_STEPS {
     return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
   }
@@ -286,23 +295,32 @@ fn secret_hmac_sha256_k32(
 /// Core RFC 6979 §3.2 HMAC-SHA-256 deterministic nonce derivation for supported
 /// 256-bit prime subgroup orders (`k_secp256k1_n` or `k_p256_n`; `qlen = hlen = 256`,
 /// `rlen = 32`), returning the `retry_idx`-th valid candidate `1 <= k < order`.
-/// Uses a pure public fixed schedule (`retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS`,
-/// i.e. `retry_idx + 5`) with zero secret-dependent tail loop or early break (`SF-01`),
-/// failing closed with `SizeLimitExceeded` if exhausted (`<= 2^-160` P-256 at `retry_idx=0`,
-/// `<= 2^-145.6` at max `retry_idx=16`; `<= 2^-638` secp256k1).
+///
+/// Precondition validation precedence (pinned by whitebox tests, `A2-12`/`A2-13`):
+///   1. `retry_idx` outside `[0, SECRET_RFC6979_MAX_RETRIES]` -> `Err(SizeLimitExceeded)`.
+///   2. Unsupported `order` (neither `k_secp256k1_n` nor `k_p256_n`) -> `Err(InvalidEncoding)`.
+///   3. Invalid secret scalar (`secret == 0` or `secret >= order`) -> `Err(InvalidEncoding)`
+///      (EXPLICIT PUBLIC-ERROR DECLASSIFICATION, `A2-12`: public contract precondition;
+///      all checked `SecretScalar*` constructors already enforce `1 <= secret < order`).
+///   4. Fixed-window Step h exhaustion -> `Err(SizeLimitExceeded)` (`<= 2^-160` P-256 at
+///      `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`; `<= 2^-638` secp256k1).
+///
+/// Step h uses a pure public fixed schedule (`fixed_steps = retry_idx + 1 +
+/// SECRET_RFC6979_FIXED_EXTRA_ROUNDS`) with zero secret-dependent tail loop or early
+/// break (`SF-01`), and all paths after buffer allocation exit through one unified
+/// cleanup wiping `seed`, `k`, `v`, and `v_zero` (`A2-11`).
 fn secret_derive_rfc6979_u256(
   secret : @core.U256,
   digest : @crypto_types.Digest32,
   order : @core.U256,
   retry_idx : Int,
 ) -> Result[@core.U256, @crypto_types.ProtocolErrorCode] {
-  if retry_idx < 0 {
-    return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
-  }
-  if retry_idx > SECRET_RFC6979_MAX_RETRIES {
-    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
-  }
-  let scheduled_steps = match secret_rfc6979_fixed_window_steps(retry_idx) {
+  let fixed_steps = match
+    secret_rfc6979_fixed_window_steps(
+      retry_idx,
+      max_retries=SECRET_RFC6979_MAX_RETRIES,
+      extra_rounds=SECRET_RFC6979_FIXED_EXTRA_ROUNDS,
+    ) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -312,6 +330,11 @@ fn secret_derive_rfc6979_u256(
   if !is_supported_order.to_bool() {
     return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
   }
+  // CT-DECLASSIFY (`A2-12`): explicit public-error declassification of the 1-bit
+  // key-validity precondition (`1 <= secret < order`) prior to DRBG initialization.
+  // Public callers already enforce this invariant via `SecretScalar*::from_be_bytes`,
+  // and rejection produces the public `Err(InvalidEncoding)` outcome without touching
+  // any DRBG state. This is strictly separate from the constant-time Step h loop below.
   let secret_valid = @core.ct_is_zero_u256(secret).not().bit_and(
     @core.ct_lt_u256(secret, order),
   )
@@ -322,12 +345,15 @@ fn secret_derive_rfc6979_u256(
   let z = @core.U256::from_digest32_be(digest)
   let h_mod = ct_sub_if_ge(z, order)
 
+  // Allocate all transient secret buffers up front; zero early returns are permitted
+  // from this point until the single unified cleanup block below (`A2-11`).
   // Step b & c
   let v = FixedArray::make(32, b'\x01')
   let k = FixedArray::make(32, b'\x00')
-
   // Staging seed buffer: V (32) || marker (1) || int2octets(x) (32) || bits2octets(h1) (32)
   let seed = FixedArray::make(97, b'\x00')
+  let v_zero = FixedArray::make(33, b'\x00')
+
   secret_u256_to_be_fixed(secret, seed, 33)
   secret_u256_to_be_fixed(h_mod, seed, 65)
 
@@ -347,22 +373,15 @@ fn secret_derive_rfc6979_u256(
   secret_hmac_sha256_k32(k, seed, 97, k)
   secret_hmac_sha256_k32(k, v, 32, v)
 
-  // Secret x_octets and h_octets are no longer needed past step g; wipe immediately.
+  // Secret x_octets and h_octets are no longer needed past step g; wipe eagerly
+  // (and wipe again in the unified exit cleanup below).
   secret_wipe_bytes(seed)
 
-  // Step h: pure public fixed schedule (`fixed_steps = retry_idx + 5`) with zero
-  // secret-dependent loop entry or early break (`SF-01`, `V032-H-005`; exhaustion probability
-  // `<= 2^-160` P-256 at `retry_idx=0`, `<= 2^-145.6` at max `retry_idx=16`,
-  // `<= 2^-638` secp256k1; fails closed with `SizeLimitExceeded`).
-  let fixed_steps = retry_idx + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
-  let max_fixed_steps = SECRET_RFC6979_MAX_RETRIES + 1 + SECRET_RFC6979_FIXED_EXTRA_ROUNDS
-  if fixed_steps != scheduled_steps || fixed_steps <= 0 || fixed_steps > max_fixed_steps {
-    secret_wipe_bytes(k)
-    secret_wipe_bytes(v)
-    return Err(@crypto_types.ProtocolErrorCode::SizeLimitExceeded)
-  }
+  // Step h: pure public fixed schedule (`fixed_steps = retry_idx + 1 +
+  // SECRET_RFC6979_FIXED_EXTRA_ROUNDS`, sourced solely from
+  // `secret_rfc6979_fixed_window_steps`) with zero secret-dependent loop entry or
+  // early break (`SF-01`, `V032-H-005`, `A2-11`).
   let target_retry = retry_idx.to_uint64()
-  let v_zero = FixedArray::make(33, b'\x00')
   let mut accepted = 0
   let mut selected = @core.U256::zero()
   let mut found_choice = @core.Choice::false_()
@@ -386,6 +405,8 @@ fn secret_derive_rfc6979_u256(
     secret_hmac_sha256_k32(k, v, 32, v)
   }
 
+  // Unified single-exit cleanup wiping every transient secret buffer (`A2-11`).
+  secret_wipe_bytes(seed)
   secret_wipe_bytes(k)
   secret_wipe_bytes(v)
   secret_wipe_bytes(v_zero)

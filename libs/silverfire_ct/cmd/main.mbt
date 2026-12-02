@@ -153,7 +153,7 @@ fn ranges_to_json(ranges : Array[@sfct.AuditedSymbolRange]) -> String {
 ///|
 fn usage_cli() -> Unit {
   println(
-    "Usage: sf_ct_audit --binary <PATH> [--profile generic|ecdsa|shipped-signer|safegcd30] [--require-family NAME=p1,p2] [--require-safegcd30] [--inlined-binding ROUTINE=HOST] [--require-fe9-small] [--symbol-substr PAT] [--strict-branchless PAT] [--no-zero-bit PAT]",
+    "Usage: sf_ct_audit --binary <PATH> [--expected-sha256 sha256:<HEX>] [--profile generic|ecdsa|shipped-signer|safegcd30] [--require-family NAME=p1,p2] [--require-safegcd30] [--inlined-binding ROUTINE=HOST] [--require-fe9-small] [--symbol-substr PAT] [--strict-branchless PAT] [--no-zero-bit PAT]",
   )
 }
 
@@ -161,6 +161,7 @@ fn usage_cli() -> Unit {
 fn main {
   let args = @env.args()
   let mut binary_path = ""
+  let mut expected_sha256_arg = ""
   let mut profile = "generic"
   let mut require_safegcd30 = false
   let mut require_fe9_small = false
@@ -178,6 +179,9 @@ fn main {
       return
     } else if a == "--binary" && i + 1 < args.length() {
       binary_path = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-sha256" && i + 1 < args.length() {
+      expected_sha256_arg = args[i + 1]
       i = i + 2
     } else if a == "--profile" && i + 1 < args.length() {
       profile = args[i + 1]
@@ -248,15 +252,30 @@ fn main {
     no_zb_substrings.push(p)
   }
 
+  let objdump_path = @native_runner.resolve_objdump_path()
+  let objdump_sha256 = match @native_runner.objdump_sha256_hex() {
+    Some(h) => "sha256:" + h
+    None => ""
+  }
+  let objdump_version = @native_runner.objdump_version()
+
   let scan = @native_runner.run_objdump_scan_binary(
     binary_path,
     symbol_substrings=sym_substrings,
     strict_branchless_substrings=strict_substrings,
     no_zero_bit_branch_substrings=no_zb_substrings,
   )
-  let expected_digest = match @native_runner.sha256_file_hex(binary_path) {
-    Some(h) => "sha256:" + h
-    None => ""
+  let expected_digest = if expected_sha256_arg.length() > 0 {
+    if expected_sha256_arg.has_prefix("sha256:") {
+      expected_sha256_arg
+    } else {
+      "sha256:" + expected_sha256_arg
+    }
+  } else {
+    match @native_runner.sha256_file_hex(binary_path) {
+      Some(h) => "sha256:" + h
+      None => ""
+    }
   }
 
   let required_families : Array[(String, Array[String])] = if profile == "ecdsa" {
@@ -328,6 +347,16 @@ fn main {
   sb.write_string(json_q(scan.target_binary_path))
   sb.write_string(",\"target_binary_sha256\":")
   sb.write_string(json_q(scan.target_binary_sha256))
+  sb.write_string(",\"expected_binary_sha256\":")
+  sb.write_string(json_q(expected_digest))
+  sb.write_string(",\"tool_name\":")
+  sb.write_string(json_q(scan.tool_name))
+  sb.write_string(",\"objdump_path\":")
+  sb.write_string(json_q(objdump_path))
+  sb.write_string(",\"objdump_sha256\":")
+  sb.write_string(json_q(objdump_sha256))
+  sb.write_string(",\"objdump_version\":")
+  sb.write_string(json_q(objdump_version))
   sb.write_string(",\"scan_executed\":")
   sb.write_string(if scan.scan_executed { "true" } else { "false" })
   sb.write_string(",\"scanned_symbol_count\":")

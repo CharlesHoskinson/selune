@@ -4,6 +4,19 @@
   "primitive_family": "silverfire-ecdsa-v032",
   "evidence_ceiling": "L2",
   "honest_scope_note": "Observed compiled-code CT verification across GCC assembly, Clang assembly, Clang LLVM IR, and linked objdump disassembly under native L2 ceiling. Hardware timing assumptions (A1-A5) and SafeGCD30 mathematical bounds (V032-H-003) remain explicitly open.",
+  "target_pin": {
+    "target_id": "silverfire-ecdsa-v032-native",
+    "allowed_arches": [
+      "aarch64",
+      "x86_64"
+    ],
+    "compiler_pins": {
+      "gcc_version_prefix": "gcc",
+      "clang_version_prefix": "clang version",
+      "objdump_version_prefix": "GNU objdump",
+      "moon_version_prefix": "moon "
+    }
+  },
   "required_tools": [
     "gcc",
     "clang",
@@ -130,26 +143,44 @@
     }
   ],
   "linked_objdump": {
-    "build_module_dir": "examples/oracles/ecdsa/ct",
+    "target_id": "silverfire_ct_target",
+    "allowed_arches": [
+      "aarch64",
+      "x86_64"
+    ],
+    "build_module_dir": "libs/silverfire_ct/ct_target",
     "build_pkg": ".",
-    "binary_rel_path": "examples/oracles/ecdsa/ct/_build/native/release/build/hoskinson/ecdsa_ct_harness/ecdsa_ct_harness.exe",
-    "profile": "ecdsa",
+    "binary_rel_path": "libs/silverfire_ct/ct_target/_build/native/release/build/hoskinson/silverfire_ct_target/silverfire_ct_target.exe",
+    "always_rebuild": true,
+    "reject_alternate_binary": true,
+    "watched_source_dirs": [
+      "libs/crypto_field",
+      "libs/crypto_curve",
+      "libs/crypto_ffi/csrc",
+      "libs/crypto_ecdsa",
+      "libs/crypto_jasmin/csrc",
+      "libs/silverfire_ct/ct_target"
+    ],
+    "expected_binary_sha256": "",
+    "expected_binary_sha256_by_arch": {},
+    "profile": "shipped-signer",
     "extra_required_families": [
       {
         "name": "fe9_secp_mul_small_bounded",
         "patterns": [
           "fe9__secp__mul__small__bounded"
         ]
+      },
+      {
+        "name": "fe9_secp_mul_small_ct",
+        "patterns": [
+          "fe9__secp__mul__small__ct"
+        ]
       }
     ],
     "require_safegcd30": true,
-    "safegcd30_inlined_bindings": [
-      {
-        "routine": "sg30_update_fg_30_ct",
-        "host": "sg30__invert__ct__core"
-      }
-    ],
+    "safegcd30_inlined_bindings": [],
     "safegcd30_model_row_status": "open",
-    "require_fe9_small": false
+    "require_fe9_small": true
   }
 }

@@ -51,6 +51,17 @@ extern "c" fn ffi_cpuinfo_features(out_buf : FixedArray[Byte], cap : Int) -> Int
 extern "c" fn ffi_resolve_self_exe(out_buf : FixedArray[Byte], cap : Int) -> Int = "sf_ct_resolve_self_exe"
 
 ///|
+#borrow(out_buf)
+extern "c" fn ffi_resolve_objdump_path(
+  out_buf : FixedArray[Byte],
+  cap : Int,
+) -> Int = "sf_ct_resolve_objdump_path"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_objdump_version(out_buf : FixedArray[Byte], cap : Int) -> Int = "sf_ct_objdump_version"
+
+///|
 #borrow(path, out_hex)
 extern "c" fn ffi_sha256_file(
   path : Bytes,
@@ -209,8 +220,32 @@ pub fn sha256_file_hex(path : String) -> String? {
 }
 
 ///|
-/// Execute real `objdump -d` on `binary_path`, compute the binary's live SHA-256,
-/// and parse the disassembly through `@sfct.parse_objdump_disassembly`.
+/// Resolve the canonical absolute path of the pinned `objdump` executable (`A2-09`),
+/// never consulting `PATH`.
+pub fn resolve_objdump_path() -> String {
+  read_cstr(ffi_resolve_objdump_path, 1024)
+}
+
+///|
+/// Compute the live lowercase 64-hex SHA-256 digest of the pinned `objdump` executable (`A2-09`).
+pub fn objdump_sha256_hex() -> String? {
+  let p = resolve_objdump_path()
+  if p.length() == 0 {
+    return None
+  }
+  sha256_file_hex(p)
+}
+
+///|
+/// Query the first line of `<pinned_objdump> --version` (`A2-09`).
+pub fn objdump_version() -> String {
+  read_cstr(ffi_objdump_version, 512)
+}
+
+///|
+/// Execute real `<pinned_objdump> -d -- <binary_path>`, pin `objdump`'s canonical
+/// absolute path, SHA-256, and `--version` (`A2-09`), compute the target binary's
+/// live SHA-256, and parse the disassembly through `@sfct.parse_objdump_disassembly`.
 /// Returns `ObjdumpScanResult::not_run(...)` on any I/O or tool failure (failing closed).
 pub fn run_objdump_scan_binary(
   binary_path : String,
@@ -221,6 +256,25 @@ pub fn run_objdump_scan_binary(
 ) -> @sfct.ObjdumpScanResult {
   if binary_path.length() == 0 {
     return @sfct.ObjdumpScanResult::not_run("empty binary_path")
+  }
+  let objdump_path = resolve_objdump_path()
+  if objdump_path.length() == 0 || !objdump_path.has_prefix("/") {
+    return @sfct.ObjdumpScanResult::not_run(
+      "failed to resolve absolute pinned objdump executable",
+    )
+  }
+  let objdump_sha = match sha256_file_hex(objdump_path) {
+    Some(h) => h
+    None =>
+      return @sfct.ObjdumpScanResult::not_run(
+        "failed to compute SHA-256 of pinned objdump: " + objdump_path,
+      )
+  }
+  let objdump_ver = objdump_version()
+  if objdump_ver.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run(
+      "failed to query --version of pinned objdump: " + objdump_path,
+    )
   }
   let sha256_hex = match sha256_file_hex(binary_path) {
     Some(h) => h
@@ -233,10 +287,16 @@ pub fn run_objdump_scan_binary(
   let disasm_bytes = ffi_run_objdump_disasm(path_bytes, path_bytes.length())
   if disasm_bytes.length() == 0 {
     return @sfct.ObjdumpScanResult::not_run(
-      "objdump -d failed or produced empty output for: " + binary_path,
+      "objdump -d -- failed or produced empty output for: " + binary_path,
     )
   }
   let disasm = @utf8.decode_lossy(disasm_bytes)
+  let pinned_tool_name = objdump_path +
+    " -d -- (version=" +
+    objdump_ver +
+    "; sha256:" +
+    objdump_sha +
+    ")"
   @sfct.parse_objdump_disassembly(
     disasm,
     binary_path,
@@ -245,7 +305,7 @@ pub fn run_objdump_scan_binary(
     excluded_substrings~,
     strict_branchless_substrings~,
     no_zero_bit_branch_substrings~,
-    tool_name="objdump -d",
+    tool_name=pinned_tool_name,
   )
 }
 

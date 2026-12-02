@@ -1346,7 +1346,7 @@ test "V032-H-001: exact symbol identity prevents fe9__secp__mul__small prefix sh
 }
 
 ///|
-test "V032-H-002: SafeGCD30 compiled coverage verifies all 4 kernels, supports explicit inlined binding, and rejects any omitted or leaky kernel" {
+test "V032-H-002 / R1-18 / A2-04: SafeGCD30 verifies standalone 4 kernels, rejects inlined_into on StrictBranchless, and enforces exact 2 public counted-loop back-edges on sg30_invert_ct_core" {
   let sym_de = "000000000001edc0 <_M0FP29hoskinson22agentic__crypto__field20sg30__update__de__30.isra.0>:\n" +
     "   1edc0:\t9b017c02 \tmul\tx2, x0, x1\n" +
     "   1edc4:\td65f03c0 \tret\n"
@@ -1356,10 +1356,18 @@ test "V032-H-002: SafeGCD30 compiled coverage verifies all 4 kernels, supports e
   let sym_norm = "000000000001ec04 <_M0FP29hoskinson22agentic__crypto__field19sg30__normalize__30.isra.0>:\n" +
     "   1ec04:\t8a010000 \tand\tx0, x0, x1\n" +
     "   1ec08:\td65f03c0 \tret\n"
+  // Exact 2 nested public counted-loop back-edges (30 inner + 20 outer), both backward with immediate subs #0x1
   let sym_inv = "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
-    "   26200:\tf1000400 \tsubs\tx0, x0, #0x1\n" +
-    "   26204:\t54ffffe1 \tb.ne\t26200\n" +
-    "   26208:\td65f03c0 \tret\n"
+    "   26200:\t52800285 \tmov\tw5, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t54ffffe1 \tb.ne\t26208 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core+0x8>\n" +
+    "   26210:\t97fffec0 \tbl\t1edc0\n" +
+    "   26214:\t97ffff5b \tbl\t1ef00\n" +
+    "   26218:\t710004a5 \tsubs\tw5, w5, #0x1\n" +
+    "   2621c:\t54ffff41 \tb.ne\t26204 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core+0x4>\n" +
+    "   26220:\t97fffe44 \tbl\t1ec04\n" +
+    "   26224:\td65f03c0 \tret\n"
   let sym_public_var = "0000000000034040 <_M0FP29hoskinson22agentic__crypto__field25sg30__update__fg__30__var>:\n" +
     "   34040:\tb4000040 \tcbz\tx0, 34048\n" +
     "   34044:\td65f03c0 \tret\n"
@@ -1380,19 +1388,23 @@ test "V032-H-002: SafeGCD30 compiled coverage verifies all 4 kernels, supports e
     Ok(ranges) => {
       assert_eq(ranges.length(), 4)
       assert_eq(ranges[0].policy, @silverfire_ct.SymbolCtPolicy::StrictBranchless)
+      assert_eq(ranges[0].inlined_into, "")
       assert_eq(ranges[1].policy, @silverfire_ct.SymbolCtPolicy::StrictBranchless)
+      assert_eq(ranges[1].inlined_into, "")
       assert_eq(ranges[2].policy, @silverfire_ct.SymbolCtPolicy::StrictBranchless)
+      assert_eq(ranges[2].inlined_into, "")
       assert_eq(ranges[3].policy, @silverfire_ct.SymbolCtPolicy::PublicCountedLoop)
+      assert_eq(ranges[3].inlined_into, "")
     }
     Err(msg) => fail("SafeGCD30 standalone gate failed: " + msg)
   }
 
-  // 2. Explicit inlined-body binding (e.g. -O2 inlining sg30_update_fg_30_ct into sg30_invert_ct_core)
+  // 2. R1-18 / A2-04: NEVER allow StrictBranchless SafeGCD30 kernel to inherit
+  //    PublicCountedLoop host policy via `inlined_bindings` or non-empty `inlined_into`!
   let inlined_sg30 = sym_de + sym_norm + sym_inv
   let inlined_scan = @silverfire_ct.parse_objdump_disassembly(
     inlined_sg30, "/tmp/safegcd30_inlined.exe", SYNTH_BIN_HEX,
   )
-  // Without explicit binding -> MUST fail closed!
   assert_true(
     @silverfire_ct.verify_safegcd30_objdump_scan_gate(
       inlined_scan,
@@ -1400,19 +1412,55 @@ test "V032-H-002: SafeGCD30 compiled coverage verifies all 4 kernels, supports e
     )
     is Err(_),
   )
-  // With explicit valid host binding -> succeeds and records inlined_into range
   match
     @silverfire_ct.verify_safegcd30_objdump_scan_gate(
       inlined_scan,
       "sha256:" + SYNTH_BIN_HEX,
       inlined_bindings=[("sg30_update_fg_30_ct", "sg30__invert__ct__core")],
     ) {
-    Ok(ranges) => {
-      assert_eq(ranges.length(), 4)
-      assert_true(ranges[1].inlined_into.contains("sg30__invert__ct__core"))
-    }
-    Err(msg) => fail("SafeGCD30 explicit inlined binding failed: " + msg)
+    Err(msg) => assert_true(msg.contains("StrictBranchless"))
+    Ok(_) =>
+      fail(
+        "R1-18/A2-04: inlined_bindings on StrictBranchless sg30_update_fg_30_ct MUST fail closed",
+      )
   }
+  // Even if all 4 symbols exist, passing inlined_bindings for a StrictBranchless routine MUST fail closed
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      full_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+      inlined_bindings=[("sg30_update_de_30", "sg30__invert__ct__core")],
+    )
+    is Err(_),
+  )
+  // Direct non-empty `inlined_into` on a StrictBranchless AuditedSymbolRange MUST fail both gates
+  let forged_inlined_ranges = full_scan.audited_ranges.copy()
+  for i = 0; i < forged_inlined_ranges.length(); i = i + 1 {
+    if forged_inlined_ranges[i].canonical_name == "sg30__update__fg__30__ct" {
+      forged_inlined_ranges[i] = {
+        ..forged_inlined_ranges[i],
+        inlined_into: "sg30__invert__ct__core",
+      }
+    }
+  }
+  let forged_scan : @silverfire_ct.ObjdumpScanResult = {
+    ..full_scan,
+    audited_ranges: forged_inlined_ranges,
+  }
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      forged_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      forged_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
 
   // 3. Negative control: omitting ANY of the 4 SafeGCD30 routines fails admission
   let omit_cases : Array[(String, String)] = [
@@ -1450,6 +1498,76 @@ test "V032-H-002: SafeGCD30 compiled coverage verifies all 4 kernels, supports e
   assert_true(
     @silverfire_ct.verify_safegcd30_objdump_scan_gate(
       leaky_inv_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 5. Negative control (R1-18 / A2-04): extra secret cmp + b.lt inside sg30__invert__ct__core
+  //    (3 conditional branches instead of exact 2 public back-edges) MUST fail closed!
+  let extra_branch_inv = sym_de +
+    sym_fg +
+    sym_norm +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800285 \tmov\tw5, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t6b01001f \tcmp\tw0, w1\n" +
+    "   2620c:\t5400004b \tb.lt\t26214\n" +
+    "   26210:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   26214:\t54ffffe1 \tb.ne\t26210\n" +
+    "   26218:\t710004a5 \tsubs\tw5, w5, #0x1\n" +
+    "   2621c:\t54ffff41 \tb.ne\t26204\n" +
+    "   26220:\td65f03c0 \tret\n"
+  let extra_branch_scan = @silverfire_ct.parse_objdump_disassembly(
+    extra_branch_inv, "/tmp/sg30_extra_branch.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(extra_branch_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      extra_branch_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 6. Negative control (R1-18 / A2-04): 2 conditional branches where one uses a secret
+  //    register-vs-register `cmp w0, w1` (non-public controlling operand) MUST fail closed!
+  let secret_cmp_inv = sym_de +
+    sym_fg +
+    sym_norm +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t6b01001f \tcmp\tw0, w1\n" +
+    "   26204:\t54ffffe1 \tb.ne\t26200\n" +
+    "   26208:\t710004a5 \tsubs\tw5, w5, #0x1\n" +
+    "   2620c:\t54ffffa1 \tb.ne\t26200\n" +
+    "   26210:\td65f03c0 \tret\n"
+  let secret_cmp_scan = @silverfire_ct.parse_objdump_disassembly(
+    secret_cmp_inv, "/tmp/sg30_secret_cmp.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(secret_cmp_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      secret_cmp_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // 7. Negative control (A2-04): only 1 back-edge branch (wrong loop count) MUST fail closed!
+  let one_loop_inv = sym_de +
+    sym_fg +
+    sym_norm +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   26204:\t54ffffe1 \tb.ne\t26200\n" +
+    "   26208:\td65f03c0 \tret\n"
+  let one_loop_scan = @silverfire_ct.parse_objdump_disassembly(
+    one_loop_inv, "/tmp/sg30_one_loop.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(one_loop_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      one_loop_scan,
       "sha256:" + SYNTH_BIN_HEX,
     )
     is Err(_),
@@ -1579,5 +1697,157 @@ test "V032-H-004: build_ct_receipt enforces profile mandatory symbol families an
   assert_eq(
     rej_inferred.receipt.branch_trace.status,
     @core.EvidenceCheckStatus::Failed,
+  )
+}
+
+///|
+test "A2-05 / A2-08: not_run populates resolution_errors, audited_ranges non-empty enforced, and bc.eq/b.hs/loop/br/.cold/unclassified sg30 caught" {
+  // 1. A2-05: not_run() populates resolution_errors with explicit reason (never vacuous)
+  let nr = @silverfire_ct.ObjdumpScanResult::not_run("binary missing")
+  assert_false(nr.scan_executed)
+  assert_false(nr.resolution_errors.is_empty())
+  assert_true(nr.resolution_errors[0].contains("binary missing"))
+  let nr_empty = @silverfire_ct.ObjdumpScanResult::not_run("")
+  assert_false(nr_empty.resolution_errors.is_empty())
+
+  // 2. A2-05: empty audited_ranges or 0-instruction required family fails closed
+  let base_disasm = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct>:\n" +
+    "   1fb00:\t92401442 \tand\tx2, x2, #0x3f\n" +
+    "   1fb04:\td65f03c0 \tret\n"
+  let base_scan = @silverfire_ct.parse_objdump_disassembly(
+    base_disasm, "/tmp/a205.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      { ..base_scan, audited_ranges: [] },
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+  let zero_insn_ranges : Array[@silverfire_ct.AuditedSymbolRange] = [
+    { ..base_scan.audited_ranges[0], instruction_count: 0 },
+  ]
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      { ..base_scan, audited_ranges: zero_insn_ranges },
+      "sha256:" + SYNTH_BIN_HEX,
+      required_symbol_families=[
+        ("fe9_small_ct", ["fe9__secp__mul__small__ct"]),
+      ],
+    )
+    is Err(_),
+  )
+
+  // 3. A2-08: synthetic disassembly catching `bc.eq`, `b.hs`, `loop`, `br`, `jmp *%rax`
+  let bc_eq_disasm = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct>:\n" +
+    "   1fb00:\t54000050 \tbc.eq\t1fb08\n" +
+    "   1fb04:\td65f03c0 \tret\n"
+  let bc_eq_scan = @silverfire_ct.parse_objdump_disassembly(
+    bc_eq_disasm, "/tmp/bc_eq.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(bc_eq_scan.branch_leak_count > 0)
+  assert_true(bc_eq_scan.flagged_instructions.contains("bc.eq"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(bc_eq_scan, "sha256:" + SYNTH_BIN_HEX)
+    is Err(_),
+  )
+
+  let b_hs_disasm = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct>:\n" +
+    "   1fb00:\t54000042 \tb.hs\t1fb08\n" +
+    "   1fb04:\td65f03c0 \tret\n"
+  let b_hs_scan = @silverfire_ct.parse_objdump_disassembly(
+    b_hs_disasm, "/tmp/b_hs.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(b_hs_scan.branch_leak_count > 0)
+  assert_true(b_hs_scan.flagged_instructions.contains("b.hs"))
+
+  let loop_disasm = "000000000001fb00 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   1fb00:\te2 fe                \tloop   1fb00\n" +
+    "   1fb02:\tc3                   \tret\n"
+  let loop_scan = @silverfire_ct.parse_objdump_disassembly(
+    loop_disasm, "/tmp/x86_loop.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(loop_scan.branch_leak_count > 0)
+  assert_true(loop_scan.flagged_instructions.contains("loop"))
+
+  let br_disasm = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct>:\n" +
+    "   1fb00:\td61f0000 \tbr\tx0\n" +
+    "   1fb04:\td65f03c0 \tret\n"
+  let br_scan = @silverfire_ct.parse_objdump_disassembly(
+    br_disasm, "/tmp/arm_br.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(br_scan.branch_leak_count > 0)
+  assert_true(br_scan.flagged_instructions.contains("br"))
+
+  let jmp_ind_disasm = "000000000001fb00 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+    "   1fb00:\tff e0                \tjmp    *%rax\n" +
+    "   1fb02:\tc3                   \tret\n"
+  let jmp_ind_scan = @silverfire_ct.parse_objdump_disassembly(
+    jmp_ind_disasm, "/tmp/x86_jmp_ind.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(jmp_ind_scan.branch_leak_count > 0)
+  assert_true(jmp_ind_scan.flagged_instructions.contains("jmp"))
+
+  // 4. A2-08: `.cold` fragment with `cbz` in a strict symbol (including `fe9__secp__mul.cold`
+  //    matched via trailing `>` and `fe9__secp__mul__small__ct.cold`) MUST be scanned as
+  //    StrictBranchless and rejected!
+  let cold_disasm = "000000000001fa00 <_M0FP29hoskinson22agentic__crypto__field14fe9__secp__mul>:\n" +
+    "   1fa00:\t9b017c02 \tmul\tx2, x0, x1\n" +
+    "   1fa04:\td65f03c0 \tret\n" +
+    "000000000002fa00 <_M0FP29hoskinson22agentic__crypto__field14fe9__secp__mul.cold>:\n" +
+    "   2fa00:\tb4000040 \tcbz\tx0, 2fa08\n" +
+    "   2fa04:\td65f03c0 \tret\n"
+  let cold_scan = @silverfire_ct.parse_objdump_disassembly(
+    cold_disasm, "/tmp/cold_strict.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(cold_scan.branchless_kernel_count, 2)
+  assert_true(cold_scan.branch_leak_count > 0)
+  assert_true(cold_scan.flagged_instructions.contains("cbz"))
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(cold_scan, "sha256:" + SYNTH_BIN_HEX)
+    is Err(_),
+  )
+
+  // 5. A2-08: `fe9__secp__mul__small__ct` (bare and clone suffixes `.part.0`, `.lto_priv.0`)
+  //    is NEVER excluded by `fe9__secp__mul__small` exact exclusion.
+  let ct_clones = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct.part.0>:\n" +
+    "   1fb00:\t92401442 \tand\tx2, x2, #0x3f\n" +
+    "   1fb04:\td65f03c0 \tret\n" +
+    "000000000001fc00 <_M0FP29hoskinson22agentic__crypto__field21fe9__secp__mul__small.lto_priv.0>:\n" +
+    "   1fc00:\tf101005f \tcmp\tx2, #0x40\n" +
+    "   1fc04:\t54000088 \tb.hi\t1fc14\n" +
+    "   1fc08:\td65f03c0 \tret\n"
+  let ct_clones_scan = @silverfire_ct.parse_objdump_disassembly(
+    ct_clones, "/tmp/ct_clones.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(ct_clones_scan.scanned_symbol_count, 1)
+  assert_eq(ct_clones_scan.branchless_kernel_count, 1)
+  assert_eq(ct_clones_scan.branch_leak_count, 0)
+  assert_true(ct_clones_scan.resolution_errors.is_empty())
+  assert_true(
+    ct_clones_scan.inspected_symbols.contains(
+      "_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct.part.0",
+    ),
+  )
+  assert_true(
+    ct_clones_scan.excluded_symbols.contains(
+      "_M0FP29hoskinson22agentic__crypto__field21fe9__secp__mul__small.lto_priv.0",
+    ),
+  )
+
+  // 6. A2-08: Unclassified `sg30__*` symbol absent from both policy lists fails closed
+  let unclass_sg30 = "0000000000027000 <_M0FP29hoskinson22agentic__crypto__field17sg30__unknown__ct>:\n" +
+    "   27000:\t9b017c02 \tmul\tx2, x0, x1\n" +
+    "   27004:\td65f03c0 \tret\n"
+  let unclass_scan = @silverfire_ct.parse_objdump_disassembly(
+    unclass_sg30, "/tmp/unclass_sg30.exe", SYNTH_BIN_HEX,
+  )
+  assert_false(unclass_scan.resolution_errors.is_empty())
+  assert_true(
+    @silverfire_ct.verify_objdump_scan_gate(
+      unclass_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
   )
 }

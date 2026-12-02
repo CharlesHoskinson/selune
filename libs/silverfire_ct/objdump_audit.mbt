@@ -57,8 +57,14 @@ pub(all) struct ObjdumpScanResult {
 
 ///|
 /// Construct a fail-closed placeholder representing an unexecuted `objdump` scan.
-/// `verify_objdump_scan_gate` ALWAYS rejects this result.
+/// `verify_objdump_scan_gate` ALWAYS rejects this result, and `resolution_errors`
+/// is populated with the explicit failure reason so empty scans never pass vacuously (`A2-05`).
 pub fn ObjdumpScanResult::not_run(reason : String) -> ObjdumpScanResult {
+  let detail = if reason.length() > 0 {
+    "objdump scan not executed: " + reason
+  } else {
+    "objdump scan not executed"
+  }
   {
     scan_executed: false,
     tool_name: "",
@@ -72,11 +78,11 @@ pub fn ObjdumpScanResult::not_run(reason : String) -> ObjdumpScanResult {
     checked_instructions: [],
     flagged_instructions: [],
     branch_leak_count: 0,
-    flagged_findings: [reason],
-    notes: "objdump scan not executed: " + reason,
+    flagged_findings: [detail],
+    notes: detail,
     audited_ranges: [],
     excluded_symbols: [],
-    resolution_errors: [],
+    resolution_errors: [detail],
   }
 }
 
@@ -196,9 +202,10 @@ pub fn default_required_safegcd30_symbol_families() -> Array[
 
 ///|
 /// Exact complete canonical symbol names excluded from CT secret-path scanning
-/// (`V032-H-001`): matched strictly by complete canonical leaf name (ignoring
-/// only compiler clone suffixes `.isra.*`/`.constprop.*`/`.part.*`), NEVER by
-/// prefix or substring, so `"fe9__secp__mul__small"` NEVER shadows
+/// (`V032-H-001`, `A2-08`): matched strictly by complete canonical leaf name
+/// (stripping compiler clone/split suffixes `.isra.*`/`.constprop.*`/`.part.*`/
+/// `.cold`/`.lto_priv.*` starting at the first `.` via `strip_compiler_clone_suffix`),
+/// NEVER by prefix or substring, so `"fe9__secp__mul__small"` NEVER shadows
 /// `"fe9__secp__mul__small__bounded"` or `"fe9__secp__mul__small__ct"`.
 pub fn default_non_ct_excluded_exact_symbols() -> Array[String] {
   ["fe9__secp__mul__small", "sg30__update__fg__30__var"]
@@ -248,8 +255,10 @@ pub fn default_non_ct_excluded_substrings() -> Array[String] {
 
 ///|
 /// Default strict zero-branch constant-time kernel symbol substrings / exact names.
-/// Any conditional branch (`b.cond`, `bc.*`, `cbz`, `cbnz`, `tbz`, `tbnz`, `jcc`, `loop*`)
-/// lowered into any of these symbols is flagged immediately as a CT leak.
+/// Any conditional branch (`b.cond`, `bc.*`, `cbz`, `cbnz`, `tbz`, `tbnz`, `jcc`, `loop*`),
+/// indirect branch (`br`, `braa*`, `brab*`, x86 `jmp *`), or division opcode lowered into
+/// any of these symbols (including `.cold`/`.part.*`/`.isra.*`/`.constprop.*`/`.lto_priv.*`
+/// fragments) is flagged immediately as a CT leak (`A2-08`).
 pub fn default_strict_branchless_substrings() -> Array[String] {
   [
     "ct__select__",
@@ -366,12 +375,57 @@ fn is_zero_or_bit_branch_opcode(op : String) -> Bool {
 }
 
 ///|
+fn is_loop_opcode(op : String) -> Bool {
+  op == "loop" ||
+  op == "loope" ||
+  op == "loopne" ||
+  op == "loopz" ||
+  op == "loopnz" ||
+  op == "loopw" ||
+  op == "loopl" ||
+  op == "loopq" ||
+  op == "loopew" ||
+  op == "loopnew" ||
+  op == "loopzw" ||
+  op == "loopnzw"
+}
+
+///|
+fn is_indirect_branch_opcode(op : String, operands : String) -> Bool {
+  if op == "br" ||
+    op == "braa" ||
+    op == "brab" ||
+    op == "braaz" ||
+    op == "brabz" {
+    return true
+  }
+  (op == "jmp" || op == "jmpq") && operands.contains("*")
+}
+
+///|
 fn is_conditional_branch_opcode(op : String) -> Bool {
   if op.has_prefix("b.") ||
     op.has_prefix("bc.") ||
-    is_zero_or_bit_branch_opcode(op) {
+    is_zero_or_bit_branch_opcode(op) ||
+    is_loop_opcode(op) {
     return true
   }
+  op == "beq" ||
+  op == "bne" ||
+  op == "bcs" ||
+  op == "bhs" ||
+  op == "bcc" ||
+  op == "blo" ||
+  op == "bmi" ||
+  op == "bpl" ||
+  op == "bvs" ||
+  op == "bvc" ||
+  op == "bhi" ||
+  op == "bls" ||
+  op == "bge" ||
+  op == "blt" ||
+  op == "bgt" ||
+  op == "ble" ||
   op == "je" ||
   op == "jne" ||
   op == "jz" ||
@@ -404,12 +458,128 @@ fn is_conditional_branch_opcode(op : String) -> Bool {
   op == "jnle" ||
   op == "jcxz" ||
   op == "jecxz" ||
-  op == "jrcxz" ||
-  op == "loop" ||
-  op == "loope" ||
-  op == "loopne" ||
-  op == "loopz" ||
-  op == "loopnz"
+  op == "jrcxz"
+}
+
+///|
+/// Expected counted-loop back-edge predicate for `sg30_invert_ct_core` (`R1-18`, `A2-04`).
+fn is_sg30_counted_loop_branch_opcode(op : String) -> Bool {
+  op == "b.ne" ||
+  op == "bne" ||
+  op == "jne" ||
+  op == "jnz" ||
+  op == "b.lt" ||
+  op == "blt" ||
+  op == "jl" ||
+  op == "b.lo" ||
+  op == "blo" ||
+  op == "jb"
+}
+
+///|
+/// Return `Some(true)` if `(op, operands)` sets architectural flags from a public
+/// immediate induction-counter step or bound comparison (`subs/adds/cmp/cmn ... #imm`
+/// on ARM64; `sub/add/cmp ... $imm` or `dec/inc` on x86_64), `Some(false)` if it
+/// clobbers or sets flags from non-immediate/register operands or calls, and `None`
+/// if it does not modify flags (so previous flag provenance persists).
+fn classify_flag_setter_for_public_loop(
+  op : String,
+  operands : String,
+) -> Bool? {
+  // ARM64 immediate counter decrement/increment/compare
+  if op == "subs" || op == "adds" || op == "cmp" || op == "cmn" {
+    if operands.contains("#") || operands.contains("$") {
+      return Some(true)
+    }
+    return Some(false)
+  }
+  // x86_64 immediate counter step/compare or unary inc/dec
+  if op == "sub" ||
+    op == "subl" ||
+    op == "subq" ||
+    op == "add" ||
+    op == "addl" ||
+    op == "addq" ||
+    op == "cmpl" ||
+    op == "cmpq" {
+    if operands.contains("$") {
+      return Some(true)
+    }
+    // Note: ARM64 `sub`/`add` (without `s`) do NOT modify NZCV flags!
+    // Distinguish ARM64 `sub w18, w18, #0x1` (`#` or ARM registers) from x86 `sub %reg,%reg` (`%`).
+    if operands.contains("%") {
+      return Some(false)
+    }
+    return None
+  }
+  if op == "dec" ||
+    op == "decl" ||
+    op == "decq" ||
+    op == "inc" ||
+    op == "incl" ||
+    op == "incq" {
+    return Some(true)
+  }
+  // Non-public flag-setting / flag-clobbering instructions
+  if op == "ands" ||
+    op == "bics" ||
+    op == "adcs" ||
+    op == "sbcs" ||
+    op == "ngcs" ||
+    op == "tst" ||
+    op == "ccmp" ||
+    op == "ccmn" ||
+    op == "fcmp" ||
+    op == "fcmpe" ||
+    op == "bl" ||
+    op == "blr" ||
+    op == "call" ||
+    op == "callq" ||
+    op == "test" ||
+    op == "testl" ||
+    op == "testq" ||
+    op == "testb" ||
+    op == "msr" {
+    return Some(false)
+  }
+  None
+}
+
+///|
+/// Parse the first hexadecimal branch target address from an `objdump -d` operand string,
+/// e.g. `1f300 <_M0FP...sg30__invert__ct__core+0x54>` or `26200` or `0x26200`.
+fn parse_branch_target_addr(operands : String) -> UInt64? {
+  let chars = string_chars(operands)
+  let n = chars.length()
+  let mut i = 0
+  while i < n && (chars[i] == ' ' || chars[i] == '\t') {
+    i = i + 1
+  }
+  if i >= n {
+    return None
+  }
+  // Strip optional `0x` / `0X` prefix
+  if i + 2 <= n &&
+    chars[i] == '0' &&
+    (chars[i + 1] == 'x' || chars[i + 1] == 'X') {
+    i = i + 2
+  }
+  let start = i
+  while i < n && is_ascii_hex_char(chars[i]) {
+    i = i + 1
+  }
+  if i <= start {
+    return None
+  }
+  if i < n &&
+    chars[i] != ' ' &&
+    chars[i] != '\t' &&
+    chars[i] != '<' &&
+    chars[i] != ',' &&
+    chars[i] != '/' {
+    return None
+  }
+  parse_hex_u64(slice_chars_to_string(chars, start, i))
 }
 
 ///|
@@ -527,11 +697,26 @@ fn parse_mangled_leaf_from(chars : Array[Char], start : Int) -> String? {
 }
 
 ///|
+fn strip_mbt_dyncall_suffix(leaf : String) -> String {
+  if leaf.has_suffix("_2edyncall") {
+    let chars = string_chars(leaf)
+    let n = chars.length()
+    if n > 10 {
+      return slice_chars_to_string(chars, 0, n - 10)
+    }
+  }
+  leaf
+}
+
+///|
 /// Extract the complete canonical leaf symbol name from an emitted ELF symbol
-/// (`V032-H-001`):
-/// - Strips compiler clone suffixes (`.isra.*`, `.constprop.*`, `.part.*`, `.cold`).
+/// (`V032-H-001`, `A2-08`):
+/// - Strips compiler clone/split suffixes (`.isra.*`, `.constprop.*`, `.part.*`,
+///   `.cold`, `.lto_priv.*`, and any suffix starting at the first `.`) via
+///   `strip_compiler_clone_suffix`.
 /// - For MoonBit mangled names (`_M0FP...`, `_M0MP...`, `_M0FPC...`), decodes the
-///   length-prefixed path segments and returns the complete leaf function name
+///   length-prefixed path segments, strips MoonBit's `.dyncall` (`_2edyncall`) thunk
+///   suffix when present, and returns the complete leaf function name
 ///   (e.g. `fe9__secp__mul__small` vs `fe9__secp__mul__small__bounded` vs
 ///   `fe9__secp__mul__small__ct`).
 /// - For C / assembly symbols, returns the complete base symbol name verbatim.
@@ -551,12 +736,12 @@ pub fn extract_canonical_symbol_name(sym : String) -> String {
   // the single tag digit first, then direct segment list.
   if idx + 1 < n && chars[idx] >= '0' && chars[idx] <= '9' {
     match parse_mangled_leaf_from(chars, idx + 1) {
-      Some(leaf) => return leaf
+      Some(leaf) => return strip_mbt_dyncall_suffix(leaf)
       None => ()
     }
   }
   match parse_mangled_leaf_from(chars, idx) {
-    Some(leaf) => leaf
+    Some(leaf) => strip_mbt_dyncall_suffix(leaf)
     None => base
   }
 }
@@ -675,10 +860,10 @@ fn parse_objdump_symbol_header_with_addr(line : String) -> (UInt64, String)? {
 }
 
 ///|
-/// Extract `(insn_addr, lowercase_mnemonic)` from an `objdump -d` disassembly line:
+/// Extract `(insn_addr, lowercase_mnemonic, operands)` from an `objdump -d` disassembly line:
 /// - aarch64: `   1e350:\t52800001 \tmov\tw1, #0x0`
 /// - x86_64:  `   1234:\t48 89 f8             \tmov    %rdi,%rax`
-fn parse_objdump_instruction_with_addr(line : String) -> (UInt64, String)? {
+fn parse_objdump_instruction_detail(line : String) -> (UInt64, String, String)? {
   let chars = string_chars(line)
   let n = chars.length()
   let mut i = 0
@@ -749,7 +934,11 @@ fn parse_objdump_instruction_with_addr(line : String) -> (UInt64, String)? {
     op == ".byte" {
     return None
   }
-  Some((addr, op))
+  while i < n && (chars[i] == ' ' || chars[i] == '\t') {
+    i = i + 1
+  }
+  let operands = slice_chars_to_string(chars, i, n)
+  Some((addr, op, operands))
 }
 
 ///|
@@ -838,8 +1027,9 @@ pub fn parse_objdump_disassembly(
   let flagged_findings : Array[String] = []
   let resolution_errors : Array[String] = []
   let checked_instructions : Array[String] = [
-    "udiv", "sdiv", "div", "idiv", "b.cond", "cbz", "cbnz", "tbz", "tbnz",
-    "jcc", "mul", "umulh", "smulh", "madd", "msub", "csel",
+    "udiv", "sdiv", "div", "idiv", "b.cond", "bc.cond", "cbz", "cbnz", "tbz",
+    "tbnz", "jcc", "loop", "br", "jmp*", "mul", "umulh", "smulh", "madd",
+    "msub", "csel",
   ]
 
   let mut has_active_sym = false
@@ -854,6 +1044,9 @@ pub fn parse_objdump_disassembly(
   let mut in_scanned_sym = false
   let mut in_strict_branchless = false
   let mut in_no_zero_bit = false
+  let mut in_sg30_invert_core = false
+  let mut sg30_core_cond_branches = 0
+  let mut sg30_core_last_flag_is_public_counter = false
   let mut scanned_symbol_count = 0
   let mut scanned_instruction_count = 0
   let mut branchless_kernel_count = 0
@@ -862,6 +1055,20 @@ pub fn parse_objdump_disassembly(
 
   let flush_active = fn() {
     if has_active_sym && active_track_range {
+      // Exact public counted-loop back-edge count verification for `sg30_invert_ct_core`
+      // (`R1-18`, `A2-04`): must match the exact 2 public counted loops (20 outer batches
+      // x 30 inner divsteps), rejecting any extra secret branch or missing loop structure.
+      if in_sg30_invert_core && active_insn_count > 0 &&
+        sg30_core_cond_branches != 2 {
+        branch_leak_count = branch_leak_count + 1
+        active_sym_violations = active_sym_violations + 1
+        push_unique_str(flagged_instructions, "b.cond")
+        flagged_findings.push(
+          active_sym +
+          ": sg30_invert_ct_core expected exactly 2 public counted-loop back-edges, found " +
+          sg30_core_cond_branches.to_string(),
+        )
+      }
       let end_addr = if active_insn_count > 0 {
         active_max_addr + 1UL
       } else {
@@ -900,6 +1107,8 @@ pub fn parse_objdump_disassembly(
         active_max_addr = start_addr
         active_insn_count = 0
         active_sym_violations = 0
+        sg30_core_cond_branches = 0
+        sg30_core_last_flag_is_public_counter = false
 
         let in_ct_scope = matches_any_substring(sym, symbol_substrings)
         let exact_excluded = matches_exact_symbol_name(
@@ -907,13 +1116,16 @@ pub fn parse_objdump_disassembly(
         )
         let substr_excluded = matches_any_substring(sym, excluded_substrings)
         let sym_tagged = sym + ">"
+        let base_tagged = strip_compiler_clone_suffix(sym) + ">"
         let matches_strict = matches_any_substring(
             sym_tagged, strict_branchless_substrings,
           ) ||
+          matches_any_substring(base_tagged, strict_branchless_substrings) ||
           matches_exact_symbol_name(sym, strict_branchless_substrings)
         let matches_no_zb = matches_any_substring(
             sym_tagged, no_zero_bit_branch_substrings,
           ) ||
+          matches_any_substring(base_tagged, no_zero_bit_branch_substrings) ||
           matches_exact_symbol_name(sym, no_zero_bit_branch_substrings)
 
         if in_ct_scope {
@@ -974,9 +1186,30 @@ pub fn parse_objdump_disassembly(
             flagged_findings.push(err_msg)
             active_sym_violations = active_sym_violations + 1
           }
-          in_strict_branchless = matches_strict
-          in_no_zero_bit = !matches_strict && matches_no_zb
-          active_policy = if matches_strict {
+          // Fail closed on any non-excluded `sg30__*` / `sg30_*` symbol absent from
+          // both explicit policy lists (`A2-08`): never silently downgrade to DivisionFreeCt.
+          let is_unclassified_sg30 = !matches_strict &&
+            !matches_no_zb &&
+            (
+              active_canonical.has_prefix("sg30__") ||
+              active_canonical.has_prefix("sg30_")
+            )
+          if is_unclassified_sg30 {
+            let err_msg = "unclassified SafeGCD30 symbol `" +
+              sym +
+              "` lacks explicit StrictBranchless or PublicCountedLoop policy"
+            resolution_errors.push(err_msg)
+            flagged_findings.push(err_msg)
+            active_sym_violations = active_sym_violations + 1
+          }
+          in_strict_branchless = matches_strict || is_unclassified_sg30
+          in_no_zero_bit = !in_strict_branchless && matches_no_zb
+          in_sg30_invert_core = in_no_zero_bit &&
+            (
+              active_canonical == "sg30__invert__ct__core" ||
+              active_canonical == "sg30_invert_ct_core"
+            )
+          active_policy = if in_strict_branchless {
             SymbolCtPolicy::StrictBranchless
           } else if matches_no_zb {
             SymbolCtPolicy::PublicCountedLoop
@@ -992,13 +1225,14 @@ pub fn parse_objdump_disassembly(
           }
           in_strict_branchless = false
           in_no_zero_bit = false
+          in_sg30_invert_core = false
           active_policy = SymbolCtPolicy::Excluded
         }
       }
       None =>
         if has_active_sym && active_track_range {
-          match parse_objdump_instruction_with_addr(line) {
-            Some((insn_addr, op)) => {
+          match parse_objdump_instruction_detail(line) {
+            Some((insn_addr, op, operands)) => {
               if active_insn_count == 0 {
                 if insn_addr < active_start_addr {
                   let err_msg = active_sym +
@@ -1037,6 +1271,17 @@ pub fn parse_objdump_disassembly(
                   flagged_findings.push(
                     active_sym + ": forbidden variable-time division `" + op + "`",
                   )
+                } else if (in_strict_branchless || in_no_zero_bit) &&
+                  is_indirect_branch_opcode(op, operands) {
+                  branch_leak_count = branch_leak_count + 1
+                  active_sym_violations = active_sym_violations + 1
+                  push_unique_str(flagged_instructions, op)
+                  flagged_findings.push(
+                    active_sym +
+                    ": forbidden indirect branch `" +
+                    op +
+                    "` in CT kernel",
+                  )
                 } else if in_strict_branchless &&
                   is_conditional_branch_opcode(op) {
                   branch_leak_count = branch_leak_count + 1
@@ -1048,16 +1293,51 @@ pub fn parse_objdump_disassembly(
                     op +
                     "` in strict branchless CT kernel",
                   )
-                } else if in_no_zero_bit && is_zero_or_bit_branch_opcode(op) {
+                } else if in_no_zero_bit &&
+                  (
+                    is_zero_or_bit_branch_opcode(op) ||
+                    op.has_prefix("bc.") ||
+                    is_loop_opcode(op)
+                  ) {
                   branch_leak_count = branch_leak_count + 1
                   active_sym_violations = active_sym_violations + 1
                   push_unique_str(flagged_instructions, op)
                   flagged_findings.push(
                     active_sym +
-                    ": forbidden zero/bit test branch `" +
+                    ": forbidden zero/bit/hinted/loop branch `" +
                     op +
                     "` in CT arithmetic loop",
                   )
+                } else if in_sg30_invert_core &&
+                  is_conditional_branch_opcode(op) {
+                  sg30_core_cond_branches = sg30_core_cond_branches + 1
+                  let backward_intra = match parse_branch_target_addr(operands) {
+                    Some(target) =>
+                      target >= active_start_addr && target < insn_addr
+                    None => false
+                  }
+                  if !is_sg30_counted_loop_branch_opcode(op) ||
+                    !backward_intra ||
+                    !sg30_core_last_flag_is_public_counter {
+                    branch_leak_count = branch_leak_count + 1
+                    active_sym_violations = active_sym_violations + 1
+                    push_unique_str(flagged_instructions, op)
+                    flagged_findings.push(
+                      active_sym +
+                      ": forbidden non-counted-loop or unverified conditional branch `" +
+                      op +
+                      "` at 0x" +
+                      format_hex_u64(insn_addr) +
+                      " in sg30_invert_ct_core",
+                    )
+                  }
+                }
+                if in_sg30_invert_core {
+                  match classify_flag_setter_for_public_loop(op, operands) {
+                    Some(is_pub) =>
+                      sg30_core_last_flag_is_public_counter = is_pub
+                    None => ()
+                  }
                 }
               }
             }
@@ -1259,6 +1539,9 @@ pub fn verify_objdump_scan_gate(
   if scan.checked_instructions.is_empty() {
     return Err("objdump scan checked_instructions list is empty")
   }
+  if scan.audited_ranges.is_empty() {
+    return Err("objdump scan audited_ranges is empty")
+  }
   if !scan.resolution_errors.is_empty() {
     return Err(
       "objdump scan symbol resolution errors: " +
@@ -1271,6 +1554,35 @@ pub fn verify_objdump_scan_gate(
       scan.branch_leak_count.to_string() +
       " forbidden branch/division findings",
     )
+  }
+  let mut passing_ct_ranges = 0
+  for r in scan.audited_ranges {
+    if r.policy != SymbolCtPolicy::Excluded {
+      if r.instruction_count <= 0 {
+        return Err(
+          "audited CT symbol `" + r.symbol + "` has 0 scanned instructions",
+        )
+      }
+      if !r.passed {
+        return Err(
+          "audited CT symbol `" + r.symbol + "` failed constant-time policy",
+        )
+      }
+      if r.policy == SymbolCtPolicy::StrictBranchless &&
+        r.inlined_into.length() > 0 {
+        return Err(
+          "StrictBranchless symbol `" +
+          r.symbol +
+          "` must not have non-empty inlined_into (`" +
+          r.inlined_into +
+          "`)",
+        )
+      }
+      passing_ct_ranges = passing_ct_ranges + 1
+    }
+  }
+  if passing_ct_ranges <= 0 {
+    return Err("objdump scan contains 0 non-excluded passing audited ranges")
   }
   if !required_symbol_families.is_empty() {
     match
@@ -1317,15 +1629,51 @@ pub fn verify_objdump_scan_gate(
         )
       }
     }
+    // Enforce A2-05: every required family must also be backed by at least one
+    // passing non-excluded AuditedSymbolRange with `instruction_count > 0`.
+    let missing_backed : Array[String] = []
+    for fam in required_symbol_families {
+      let (fam_name, patterns) = fam
+      let mut backed = false
+      for r in scan.audited_ranges {
+        if r.policy == SymbolCtPolicy::Excluded ||
+          !r.passed ||
+          r.instruction_count <= 0 {
+          continue
+        }
+        let lsym = ascii_lower(r.symbol)
+        let lcan = ascii_lower(r.canonical_name)
+        for pat in patterns {
+          let lp = ascii_lower(pat)
+          if lp.length() > 0 && (lsym.contains(lp) || lcan.contains(lp)) {
+            backed = true
+            break
+          }
+        }
+        if backed {
+          break
+        }
+      }
+      if !backed {
+        missing_backed.push(fam_name)
+      }
+    }
+    if !missing_backed.is_empty() {
+      return Err(
+        "objdump scan required symbol families lack non-empty passing audited ranges: " +
+        join_csv_strings(missing_backed),
+      )
+    }
   }
   Ok(())
 }
 
 ///|
-/// Fail-closed Fe9 small-multiplication exact symbol identity gate (`V032-H-001`):
+/// Fail-closed Fe9 small-multiplication exact symbol identity gate (`V032-H-001`, `R1-17`):
 /// verifies `fe9__secp__mul__small__bounded` and `fe9__secp__mul__small__ct` both
-/// resolve independently as distinct `StrictBranchless` compiled ranges with
-/// non-zero instructions and zero policy shadowing by `fe9__secp__mul__small`.
+/// resolve independently as distinct standalone `StrictBranchless` compiled ranges
+/// with non-zero instructions, empty `inlined_into`, and zero policy shadowing by
+/// `fe9__secp__mul__small`.
 pub fn verify_fe9_mul_small_identity_gate(
   scan : ObjdumpScanResult,
   expected_binary_digest : String,
@@ -1360,6 +1708,15 @@ pub fn verify_fe9_mul_small_identity_gate(
             "` was suppressed or did not resolve under StrictBranchless policy",
           )
         }
+        if r.inlined_into.length() > 0 {
+          return Err(
+            "Fe9 small-mul StrictBranchless symbol `" +
+            req_name +
+            "` must not have non-empty inlined_into (`" +
+            r.inlined_into +
+            "`)",
+          )
+        }
         if !r.passed || r.instruction_count <= 0 {
           return Err(
             "Fe9 small-mul CT symbol `" +
@@ -1381,13 +1738,17 @@ pub fn verify_fe9_mul_small_identity_gate(
 }
 
 ///|
-/// Fail-closed native SafeGCD30 compiled disassembly coverage gate (`V032-H-002`):
+/// Fail-closed native SafeGCD30 compiled disassembly coverage gate (`V032-H-002`,
+/// `R1-18`, `A2-04`):
 /// resolves all four SafeGCD30 CT kernels (`sg30_update_de_30`, `sg30_update_fg_30_ct`,
-/// `sg30_normalize_30`, `sg30_invert_ct_core`) to compiled ranges under their declared
-/// branch/division/public-loop policies, supporting explicitly declared inlined-body
-/// bindings (`(routine_id, host_canonical_name)`) when `-O2` inlines a static helper
-/// into a passing audited host routine. Fails closed if any of the four routines is
-/// absent, unbound, excluded, or fails its policy.
+/// `sg30_normalize_30`, `sg30_invert_ct_core`) to independent standalone compiled
+/// ranges under their own declared policies:
+/// - `StrictBranchless` kernels (`sg30_update_de_30`, `sg30_update_fg_30_ct`,
+///   `sg30_normalize_30`) MUST NEVER inherit a `PublicCountedLoop` host policy via
+///   `inlined_into`; any `inlined_bindings` entry or non-empty `inlined_into` on a
+///   `StrictBranchless` routine fails closed immediately.
+/// - `sg30_invert_ct_core` (`PublicCountedLoop`) requires exact standalone compiled
+///   identity and exact counted-loop back-edge provenance (2 backward public counter loops).
 /// Evidence ceiling: `L2` (compiled disassembly). `V032-H-003` remains model-open.
 pub fn verify_safegcd30_objdump_scan_gate(
   scan : ObjdumpScanResult,
@@ -1420,6 +1781,39 @@ pub fn verify_safegcd30_objdump_scan_gate(
       SymbolCtPolicy::PublicCountedLoop,
     ),
   ]
+  // Reject ANY inlined_bindings entry targeting a StrictBranchless routine or attempting
+  // unbacked host-policy inheritance (`R1-18`, `A2-04`).
+  for b in inlined_bindings {
+    let (b_routine, b_host) = b
+    for item in required {
+      let (routine_id, names, expected_policy) = item
+      if b_routine == routine_id || array_contains_str(names, b_routine) {
+        if expected_policy == SymbolCtPolicy::StrictBranchless {
+          return Err(
+            "StrictBranchless SafeGCD30 routine `" +
+            routine_id +
+            "` cannot use inlined_into binding (`" +
+            b_host +
+            "`) or inherit a host policy; exact standalone compiled symbol is required",
+          )
+        }
+        return Err(
+          "SafeGCD30 routine `" +
+          routine_id +
+          "` rejects unbacked inlined_into binding (`" +
+          b_host +
+          "`); exact standalone compiled symbol is required",
+        )
+      }
+    }
+    return Err(
+      "unknown SafeGCD30 inlined_into binding `" +
+      b_routine +
+      "` -> `" +
+      b_host +
+      "` rejected fail-closed",
+    )
+  }
   let resolved : Array[AuditedSymbolRange] = []
   for item in required {
     let (routine_id, names, expected_policy) = item
@@ -1444,6 +1838,15 @@ pub fn verify_safegcd30_objdump_scan_gate(
             "` resolved under unexpected policy",
           )
         }
+        if r.inlined_into.length() > 0 {
+          return Err(
+            "SafeGCD30 routine `" +
+            routine_id +
+            "` has forbidden non-empty inlined_into (`" +
+            r.inlined_into +
+            "`)",
+          )
+        }
         if !r.passed || r.instruction_count <= 0 {
           return Err(
             "SafeGCD30 routine `" + routine_id + "` failed compiled CT audit",
@@ -1451,67 +1854,12 @@ pub fn verify_safegcd30_objdump_scan_gate(
         }
         resolved.push(r)
       }
-      None => {
-        // Check explicit declared inlined-body binding (fail closed if absent or unbound).
-        let mut bound_host : String? = None
-        for b in inlined_bindings {
-          let (b_routine, b_host) = b
-          if b_routine == routine_id || array_contains_str(names, b_routine) {
-            bound_host = Some(b_host)
-            break
-          }
-        }
-        match bound_host {
-          None =>
-            return Err(
-              "SafeGCD30 routine `" +
-              routine_id +
-              "` absent or unbound in compiled range manifest",
-            )
-          Some(host_name) => {
-            let mut host_range : AuditedSymbolRange? = None
-            for r in scan.audited_ranges {
-              if r.canonical_name == host_name || r.symbol == host_name {
-                host_range = Some(r)
-                break
-              }
-            }
-            match host_range {
-              None =>
-                return Err(
-                  "SafeGCD30 inlined routine `" +
-                  routine_id +
-                  "` references absent host `" +
-                  host_name +
-                  "`",
-                )
-              Some(hr) => {
-                if hr.policy == SymbolCtPolicy::Excluded ||
-                  !hr.passed ||
-                  hr.instruction_count <= 0 {
-                  return Err(
-                    "SafeGCD30 inlined routine `" +
-                    routine_id +
-                    "` host `" +
-                    hr.symbol +
-                    "` is excluded or failed compiled CT audit",
-                  )
-                }
-                resolved.push({
-                  symbol: routine_id,
-                  canonical_name: names[0],
-                  start_addr: hr.start_addr,
-                  end_addr: hr.end_addr,
-                  instruction_count: hr.instruction_count,
-                  policy: hr.policy,
-                  passed: true,
-                  inlined_into: hr.symbol,
-                })
-              }
-            }
-          }
-        }
-      }
+      None =>
+        return Err(
+          "SafeGCD30 routine `" +
+          routine_id +
+          "` absent as standalone compiled symbol (inlined host inheritance forbidden)",
+        )
     }
   }
   Ok(resolved)

@@ -296,6 +296,9 @@ fn signed30_to_u256(x : Signed30) -> @core.U256 {
 ///|
 /// Unrolled constant-time update `(d, e) <- (t / 2^30) * (d, e) mod M` keeping
 /// `d, e in (-2*M, M)` with limbs in `(-2^30, 2^30)`.
+/// Marked `#inline(never)` (`R1-18`, `A2-04`) so the compiled binary preserves
+/// its independent `StrictBranchless` ELF symbol and never inherits a loop host policy.
+#inline(never)
 fn sg30_update_de_30(
   d : Signed30,
   e : Signed30,
@@ -409,6 +412,9 @@ fn sg30_update_de_30(
 
 ///|
 /// Unrolled constant-time update `(f, g) <- (t / 2^30) * (f, g)`.
+/// Marked `#inline(never)` (`R1-18`, `A2-04`) so the compiled binary preserves
+/// its independent `StrictBranchless` ELF symbol and never inlines into `sg30_invert_ct_core`.
+#inline(never)
 fn sg30_update_fg_30_ct(
   f : Signed30,
   g : Signed30,
@@ -537,6 +543,9 @@ fn sg30_update_fg_30_var(
 ///|
 /// Branchless canonical normalization of `r in (-2*M, M)` (negating if `sign < 0`)
 /// into `[0, M)` with every limb in `[0, 2^30)`.
+/// Marked `#inline(never)` (`R1-18`, `A2-04`) so the compiled binary preserves
+/// its independent `StrictBranchless` ELF symbol.
+#inline(never)
 fn sg30_normalize_30(r : Signed30, sign : Int, m : ModInfo30) -> Unit {
   let mut r0 = r.v0
   let mut r1 = r.v1
@@ -627,43 +636,20 @@ fn sg30_normalize_30(r : Signed30, sign : Int, m : ModInfo30) -> Unit {
 }
 
 ///|
-/// Core constant-time Bernstein-Yang SafeGCD inversion mutating `g` in place (`0 <= g < M < 2^256`).
-/// Inlines `divsteps_30` directly so ZERO tuples or transition structs are allocated inside the loop.
-/// Returns `0` in constant time when `g == 0`. Wipes all intermediate secret state (`CAG-24/25`).
-fn sg30_invert_ct_core(g : Signed30, m : ModInfo30) -> Signed30 {
-  let d : Signed30 = {
-    v0: 0,
-    v1: 0,
-    v2: 0,
-    v3: 0,
-    v4: 0,
-    v5: 0,
-    v6: 0,
-    v7: 0,
-    v8: 0,
-  }
-  let e : Signed30 = {
-    v0: 1,
-    v1: 0,
-    v2: 0,
-    v3: 0,
-    v4: 0,
-    v5: 0,
-    v6: 0,
-    v7: 0,
-    v8: 0,
-  }
-  let f : Signed30 = {
-    v0: m.m0,
-    v1: m.m1,
-    v2: m.m2,
-    v3: m.m3,
-    v4: m.m4,
-    v5: m.m5,
-    v6: m.m6,
-    v7: m.m7,
-    v8: m.m8,
-  }
+/// Core constant-time Bernstein-Yang SafeGCD inversion operating strictly on
+/// caller-owned `Signed30` workspaces (`d`, `e`, `f`, `g`) with ZERO heap allocations
+/// and ZERO reference-count drop branches (`R1-18`, `A2-04`), so compiled disassembly
+/// contains ONLY the exact two public counted-loop back-edges (20 outer batches x 30
+/// inner divsteps = 600 divsteps). Returns `0` in `d` when `g == 0` and wipes `e`, `f`,
+/// `g` in place (`CAG-24/25`).
+#inline(never)
+fn sg30_invert_ct_core(
+  d : Signed30,
+  e : Signed30,
+  f : Signed30,
+  g : Signed30,
+  m : ModInfo30,
+) -> Unit {
   let mut zeta = -1
   // 20 batches x 30 divsteps = 600 executed divsteps (literature bound 590 for 256-bit M;
   // V032-H-003 kernel convergence/limb-bound proof remains explicitly model-open).
@@ -704,6 +690,46 @@ fn sg30_invert_ct_core(g : Signed30, m : ModInfo30) -> Signed30 {
   e.wipe()
   f.wipe()
   g.wipe()
+}
+
+///|
+/// Workspace allocator wrapper around `sg30_invert_ct_core` keeping all heap
+/// allocations and MoonBit RC drops outside the audited `sg30_invert_ct_core` kernel.
+fn safegcd30_invert_ct_alloc(g : Signed30, m : ModInfo30) -> Signed30 {
+  let d : Signed30 = {
+    v0: 0,
+    v1: 0,
+    v2: 0,
+    v3: 0,
+    v4: 0,
+    v5: 0,
+    v6: 0,
+    v7: 0,
+    v8: 0,
+  }
+  let e : Signed30 = {
+    v0: 1,
+    v1: 0,
+    v2: 0,
+    v3: 0,
+    v4: 0,
+    v5: 0,
+    v6: 0,
+    v7: 0,
+    v8: 0,
+  }
+  let f : Signed30 = {
+    v0: m.m0,
+    v1: m.m1,
+    v2: m.m2,
+    v3: m.m3,
+    v4: m.m4,
+    v5: m.m5,
+    v6: m.m6,
+    v7: m.m7,
+    v8: m.m8,
+  }
+  sg30_invert_ct_core(d, e, f, g, m)
   d
 }
 
@@ -880,7 +906,7 @@ fn safegcd30_fe9_secp_inv_ct(
   a : FixedArray[UInt64],
 ) -> Unit {
   let g = signed30_from_fe9_limbs(a)
-  let inv = sg30_invert_ct_core(g, k_modinfo30_secp_p)
+  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_p)
   signed30_store_fe9_limbs(out, inv)
   inv.wipe()
 }
@@ -891,7 +917,7 @@ fn safegcd30_fe9_p256_inv_ct(
   a : FixedArray[UInt64],
 ) -> Unit {
   let g = signed30_from_fe9_limbs(a)
-  let inv = sg30_invert_ct_core(g, k_modinfo30_p256_p)
+  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_p)
   signed30_store_fe9_limbs(out, inv)
   inv.wipe()
 }
@@ -919,7 +945,7 @@ fn safegcd30_fe9_p256_inv_public(
 ///|
 fn safegcd30_secp_n_inv_ct(a : @core.U256) -> @core.U256 {
   let g = signed30_from_u256(a)
-  let inv = sg30_invert_ct_core(g, k_modinfo30_secp_n)
+  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_n)
   let res = signed30_to_u256(inv)
   inv.wipe()
   res
@@ -935,7 +961,7 @@ fn safegcd30_secp_n_inv_public(a : @core.U256) -> @core.U256 {
 ///|
 fn safegcd30_p256_n_inv_ct(a : @core.U256) -> @core.U256 {
   let g = signed30_from_u256(a)
-  let inv = sg30_invert_ct_core(g, k_modinfo30_p256_n)
+  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_n)
   let res = signed30_to_u256(inv)
   inv.wipe()
   res
