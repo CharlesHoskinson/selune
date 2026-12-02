@@ -3130,3 +3130,199 @@ test "A4 + D9 native: detached reservation_state copy, single-use PrehashedSignC
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
+
+///|
+fn wb_flip_lsb_32(b : Bytes) -> Bytes {
+  let out = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    out[i] = b[i]
+  }
+  out[31] = (out[31].to_int() ^ 1).to_byte()
+  Bytes::from_array(out)
+}
+
+///|
+/// R1-H7b (F-02) CRYPTO-Q4 accelerated-route fault injection + R1-H7a bound split fallback:
+/// Flips 1 bit in `r` or `s` returned by the real C11/native `sign_attempt_rfc6979_ct` route
+/// on BOTH `secp256k1` and `P-256`, proving production `sign.mbt` unconditionally runs
+/// independent stored-`Q` `self_verify` BEFORE release, returns `Err(InvalidProof)` with zero
+/// faulted signature released, and fences the signer (`is_fenced() == true`).
+test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r or s caught by stored-Q self_verify and fences signer" {
+  let active_before = ffi_ecdsa_vault_active_count()
+  let raw_vault = GuardedSecretVault::open_native_strict().unwrap()
+  assert_true(raw_vault.sign_attempt_rfc6979_ct is Some(_))
+
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p2 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let dig_sample = @codec.sha256_digest(ascii_bytes("sample"))
+  let dig_test = @codec.sha256_digest(ascii_bytes("test"))
+  let tr_post_fence = make_test_transcript("selune.ecdsa.q4-post-fence")
+
+  // 4 fault cases: (curve_is_p256, flip_s_instead_of_r, tag)
+  let cases : Array[(Bool, Bool, String)] = [
+    (false, false, "accel-k1-flip-r"),
+    (false, true, "accel-k1-flip-s"),
+    (true, false, "accel-p2-flip-r"),
+    (true, true, "accel-p2-flip-s"),
+  ]
+
+  for idx = 0; idx < cases.length(); idx = idx + 1 {
+    let (is_p256, flip_s, tag) = cases[idx]
+    let mut accel_calls = 0
+    let mut fault_injected = false
+    let fault_vault : GuardedSecretVault = {
+      policy_flags: raw_vault.policy_flags,
+      alloc_secret: raw_vault.alloc_secret,
+      free_secret: raw_vault.free_secret,
+      is_live: raw_vault.is_live,
+      read_u64_le4: raw_vault.read_u64_le4,
+      wipe_u64_array: raw_vault.wipe_u64_array,
+      derive_k_rfc6979: raw_vault.derive_k_rfc6979,
+      sign_scalar_ct: raw_vault.sign_scalar_ct,
+      sign_attempt_rfc6979_ct: match raw_vault.sign_attempt_rfc6979_ct {
+        Some(c_fn) =>
+          Some(fn(curve, d_h, dig, ridx, norm_low) {
+            accel_calls = accel_calls + 1
+            match c_fn(curve, d_h, dig, ridx, norm_low) {
+              Ok(VaultAttemptSigned(r_be32, s_be32, was_high)) => {
+                fault_injected = true
+                if flip_s {
+                  Ok(VaultAttemptSigned(r_be32, wb_flip_lsb_32(s_be32), was_high))
+                } else {
+                  Ok(VaultAttemptSigned(wb_flip_lsb_32(r_be32), s_be32, was_high))
+                }
+              }
+              other => other
+            }
+          })
+        None => None
+      },
+    }
+
+    let seed = @codec.sha256_digest(ascii_bytes("q4-accel-fault-seed-" + tag)).to_bytes()
+    let (dir, signer, auth) = fresh_durable_signer_with_prehash(
+      tag,
+      seed,
+      "ops-q4-accel",
+      fault_vault,
+    )
+    let (h, profile_id) = if is_p256 {
+      (
+        signer.import_p256_key_with_policy(
+          "q4-p2-" + tag,
+          "phys-q4-p2-" + tag,
+          1L,
+          d_p2,
+          EcdsaKeyImportPolicy::with_prehashed(),
+        ).unwrap(),
+        "P256FipsCustody",
+      )
+    } else {
+      (
+        signer.import_secp256k1_key_with_policy(
+          "q4-k1-" + tag,
+          "phys-q4-k1-" + tag,
+          1L,
+          d_k1,
+          EcdsaKeyImportPolicy::with_prehashed(),
+        ).unwrap(),
+        "Secp256k1Cip49",
+      )
+    }
+    assert_false(signer.is_fenced())
+    let cap1 = signer.authorize_prehashed_cap(auth, h, "q4-fault-1").unwrap()
+    let res = signer.sign_prehashed(h, profile_id, dig_sample, cap1)
+
+    // 1. Accelerated route actually executed and injected the 1-bit fault
+    assert_eq(accel_calls, 1)
+    assert_true(fault_injected)
+    // 2. Stored-Q self_verify caught the fault: Err(InvalidProof), ZERO faulted sig returned!
+    assert_eq(res, Err(@crypto_types.ProtocolErrorCode::InvalidProof))
+    // 3. Signer MUST be fenced after CRYPTO-Q4 fault!
+    assert_true(signer.is_fenced())
+    assert_eq(signer.fenced_reason(), Some("self-verify-failed"))
+    // 4. Subsequent sign/authorize attempts on the fenced signer MUST fail closed!
+    let next_auth = signer.authorize_prehashed_cap(auth, h, "q4-post-fence")
+    assert_true(
+      next_auth is Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
+    )
+    let next_tx = signer.sign_transcript(h, profile_id, tr_post_fence)
+    assert_eq(
+      next_tx,
+      Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
+    )
+
+    signer.close()
+    wb_cleanup_dir(dir)
+  }
+
+  // Positive control + R1-H7a bound fallback split path (sign_attempt_rfc6979_ct: None)
+  let mut split_calls = 0
+  let fallback_vault : GuardedSecretVault = {
+    policy_flags: raw_vault.policy_flags,
+    alloc_secret: raw_vault.alloc_secret,
+    free_secret: raw_vault.free_secret,
+    is_live: raw_vault.is_live,
+    read_u64_le4: raw_vault.read_u64_le4,
+    wipe_u64_array: raw_vault.wipe_u64_array,
+    derive_k_rfc6979: raw_vault.derive_k_rfc6979,
+    sign_scalar_ct: match raw_vault.sign_scalar_ct {
+      Some(c_fn) =>
+        Some(fn(curve, d_h, k_h, r_be, dig, norm_low) {
+          split_calls = split_calls + 1
+          c_fn(curve, d_h, k_h, r_be, dig, norm_low)
+        })
+      None => None
+    },
+    sign_attempt_rfc6979_ct: None,
+  }
+  let seed_fb = ascii_bytes("r1-h7a-bound-split-fallback-0001")
+  let (dir_fb, signer_fb, auth_fb) = fresh_durable_signer_with_prehash(
+    "h7a-split-fallback",
+    seed_fb,
+    "ops-h7a-fb",
+    fallback_vault,
+  )
+  let h_fb_k1 = signer_fb.import_secp256k1_key_with_policy(
+    "fb-k1",
+    "phys-fb-k1",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let h_fb_p2 = signer_fb.import_p256_key_with_policy(
+    "fb-p2",
+    "phys-fb-p2",
+    1L,
+    d_p2,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let cap_fb_k1 = signer_fb.authorize_prehashed_cap(auth_fb, h_fb_k1, "fb-k1").unwrap()
+  let cap_fb_p2 = signer_fb.authorize_prehashed_cap(auth_fb, h_fb_p2, "fb-p2").unwrap()
+  let out_fb_k1 = signer_fb.sign_prehashed(h_fb_k1, "Secp256k1Cip49", dig_test, cap_fb_k1).unwrap()
+  let out_fb_p2 = signer_fb.sign_prehashed(h_fb_p2, "P256FipsCustody", dig_sample, cap_fb_p2).unwrap()
+  assert_eq(split_calls, 2)
+  assert_false(signer_fb.is_fenced())
+  assert_eq(
+    @codec.bytes_to_hex(out_fb_p2.r_bytes),
+    "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
+  )
+  assert_eq(
+    @codec.bytes_to_hex(out_fb_p2.s_bytes),
+    "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+  )
+  let pk_fb_k1 = match signer_fb.stored_public_key(h_fb_k1).unwrap() {
+    Secp256k1(pt) => pt.to_sec1_compressed()
+    _ => abort("expected secp256k1 pubkey")
+  }
+  assert_true(
+    verify_secp256k1_cip49(pk_fb_k1, dig_test.to_bytes(), out_fb_k1.p1363_bytes) is Valid,
+  )
+  signer_fb.close()
+  wb_cleanup_dir(dir_fb)
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before)
+}

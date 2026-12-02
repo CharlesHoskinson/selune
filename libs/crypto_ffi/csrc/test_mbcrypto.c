@@ -2626,7 +2626,14 @@ static void test_a7_d6_typed_vault_handles_and_b66_build_stamp(void) {
     memset(max32, 0xFF, sizeof(max32));
     d1[31] = 0x07U;
     d2[31] = 0x11U;
-    r_be[31] = 0x13U;
+    /* Exact ([k]G).x mod n for secp256k1 d1=7, digest=0x5A*32 (RFC 6979 retry 0). */
+    static const uint8_t k1_d7_5a_r[32] = {
+        0x84U, 0x22U, 0x5BU, 0x41U, 0xC3U, 0xB8U, 0x2AU, 0x77U,
+        0x55U, 0x28U, 0xACU, 0x7BU, 0xEAU, 0x62U, 0x6CU, 0xBEU,
+        0x33U, 0xE5U, 0x7EU, 0xB4U, 0xFEU, 0x49U, 0x8AU, 0x9BU,
+        0x74U, 0x00U, 0x68U, 0x27U, 0x57U, 0x27U, 0x34U, 0x50U
+    };
+    memcpy(r_be, k1_d7_5a_r, 32U);
 
     /* Invalid scalars rejected before slot allocation */
     uint64_t bad_tok = 99ULL;
@@ -3100,6 +3107,342 @@ static void test_r1_hw_sha256_and_safegcd62(void) {
     }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Round-1 Audit Closures: R1-H5, F-13, F-14, R1-H7a (F-03)                   */
+/* -------------------------------------------------------------------------- */
+
+static void test_r1_audit_fixes_h5_f13_f14_h7a(void) {
+    /* RFC 6979 Appendix A.2.5 (NIST P-256, SHA-256) exact KATs */
+    static const uint8_t p256_d[32] = {
+        0xC9U, 0xAFU, 0xA9U, 0xD8U, 0x45U, 0xBAU, 0x75U, 0x16U,
+        0x6BU, 0x5CU, 0x21U, 0x57U, 0x67U, 0xB1U, 0xD6U, 0x93U,
+        0x4EU, 0x50U, 0xC3U, 0xDBU, 0x36U, 0xE8U, 0x9BU, 0x12U,
+        0x7BU, 0x8AU, 0x62U, 0x2BU, 0x12U, 0x0FU, 0x67U, 0x21U
+    };
+    static const uint8_t p256_sample_r[32] = {
+        0xEFU, 0xD4U, 0x8BU, 0x2AU, 0xACU, 0xB6U, 0xA8U, 0xFDU,
+        0x11U, 0x40U, 0xDDU, 0x9CU, 0xD4U, 0x5EU, 0x81U, 0xD6U,
+        0x9DU, 0x2CU, 0x87U, 0x7BU, 0x56U, 0xAAU, 0xF9U, 0x91U,
+        0xC3U, 0x4DU, 0x0EU, 0xA8U, 0x4EU, 0xAFU, 0x37U, 0x16U
+    };
+    static const uint8_t p256_sample_s_raw[32] = {
+        0xF7U, 0xCBU, 0x1CU, 0x94U, 0x2DU, 0x65U, 0x7CU, 0x41U,
+        0xD4U, 0x36U, 0xC7U, 0xA1U, 0xB6U, 0xE2U, 0x9FU, 0x65U,
+        0xF3U, 0xE9U, 0x00U, 0xDBU, 0xB9U, 0xAFU, 0xF4U, 0x06U,
+        0x4DU, 0xC4U, 0xABU, 0x2FU, 0x84U, 0x3AU, 0xCDU, 0xA8U
+    };
+    static const uint8_t p256_test_r[32] = {
+        0xF1U, 0xABU, 0xB0U, 0x23U, 0x51U, 0x83U, 0x51U, 0xCDU,
+        0x71U, 0xD8U, 0x81U, 0x56U, 0x7BU, 0x1EU, 0xA6U, 0x63U,
+        0xEDU, 0x3EU, 0xFCU, 0xF6U, 0xC5U, 0x13U, 0x2BU, 0x35U,
+        0x4FU, 0x28U, 0xD3U, 0xB0U, 0xB7U, 0xD3U, 0x83U, 0x67U
+    };
+    static const uint8_t p256_test_s[32] = {
+        0x01U, 0x9FU, 0x41U, 0x13U, 0x74U, 0x2AU, 0x2BU, 0x14U,
+        0xBDU, 0x25U, 0x92U, 0x6BU, 0x49U, 0xC6U, 0x49U, 0x15U,
+        0x5FU, 0x26U, 0x7EU, 0x60U, 0xD3U, 0x81U, 0x4BU, 0x4CU,
+        0x0CU, 0xC8U, 0x42U, 0x50U, 0xE4U, 0x6FU, 0x00U, 0x83U
+    };
+    /* secp256k1 (d=7, digest=0x5A*32) exact r = ([k]G).x mod n */
+    static const uint8_t k1_r[32] = {
+        0x84U, 0x22U, 0x5BU, 0x41U, 0xC3U, 0xB8U, 0x2AU, 0x77U,
+        0x55U, 0x28U, 0xACU, 0x7BU, 0xEAU, 0x62U, 0x6CU, 0xBEU,
+        0x33U, 0xE5U, 0x7EU, 0xB4U, 0xFEU, 0x49U, 0x8AU, 0x9BU,
+        0x74U, 0x00U, 0x68U, 0x27U, 0x57U, 0x27U, 0x34U, 0x50U
+    };
+
+    uint8_t zero32[32];
+    uint8_t dig_sample[32];
+    uint8_t dig_test[32];
+    uint8_t dig_5a[32];
+    uint8_t k1_d[32];
+    uint8_t k1_d_other[32];
+    memset(zero32, 0, sizeof(zero32));
+    memset(dig_5a, 0x5A, sizeof(dig_5a));
+    memset(k1_d, 0, sizeof(k1_d));
+    memset(k1_d_other, 0, sizeof(k1_d_other));
+    k1_d[31] = 0x07U;
+    k1_d_other[31] = 0x09U;
+    mbcrypto_sha256_bytes((const uint8_t *)"sample", 6U, dig_sample);
+    mbcrypto_sha256_bytes((const uint8_t *)"test", 4U, dig_test);
+
+    uint64_t p_tok = 0ULL, p_gen = 0ULL;
+    uint64_t k1_tok = 0ULL, k1_gen = 0ULL;
+    uint64_t k1_other_tok = 0ULL, k1_other_gen = 0ULL;
+    CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+              MBCRYPTO_CURVE_P256, p256_d, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &p_tok, &p_gen).code == MBCRYPTO_OK,
+          "R1 audit: alloc P-256 vault handle");
+    CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+              MBCRYPTO_CURVE_SECP256K1, k1_d, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k1_tok, &k1_gen).code == MBCRYPTO_OK,
+          "R1 audit: alloc secp256k1 vault handle");
+    CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+              MBCRYPTO_CURVE_SECP256K1, k1_d_other, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k1_other_tok, &k1_other_gen).code == MBCRYPTO_OK,
+          "R1 audit: alloc second secp256k1 vault handle");
+
+    /* 1. F-13: retry_idx boundary checks at max, max+1, wraparound edge, and UINT32_MAX */
+    {
+        uint64_t km_tok = 0ULL, km_gen = 0ULL;
+        mbcrypto_status_t st_max = mbcrypto_vault_handle_derive_rfc6979_k(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            MBCRYPTO_RFC6979_MAX_RETRY_IDX, MBCRYPTO_ALLOC_STRICT_GUARDED, &km_tok, &km_gen);
+        CHECK(st_max.code == MBCRYPTO_OK && km_tok != 0ULL,
+              "F-13: derive_rfc6979_k accepts retry_idx == MBCRYPTO_RFC6979_MAX_RETRY_IDX");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, km_tok, km_gen).code == MBCRYPTO_OK,
+              "F-13: wipe k at max retry_idx");
+
+        uint64_t kb_tok = 0ULL, kb_gen = 0ULL;
+        mbcrypto_status_t st_over = mbcrypto_vault_handle_derive_rfc6979_k(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            MBCRYPTO_RFC6979_MAX_RETRY_IDX + 1U, MBCRYPTO_ALLOC_STRICT_GUARDED, &kb_tok, &kb_gen);
+        CHECK(st_over.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st_over.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: derive_rfc6979_k rejects retry_idx == max + 1 with RETRY_LIMIT");
+
+        mbcrypto_status_t st_umax = mbcrypto_vault_handle_derive_rfc6979_k(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            UINT32_MAX, MBCRYPTO_ALLOC_STRICT_GUARDED, &kb_tok, &kb_gen);
+        CHECK(st_umax.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st_umax.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: derive_rfc6979_k rejects retry_idx == UINT32_MAX with RETRY_LIMIT");
+
+        uint8_t out_r[32], out_s[32];
+        int wh = 0;
+        mbcrypto_status_t sa_max = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            MBCRYPTO_RFC6979_MAX_RETRY_IDX, 0, out_r, out_s, &wh);
+        CHECK(sa_max.detail != MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: sign_attempt_rfc6979_ct accepts retry_idx == max without RETRY_LIMIT");
+
+        mbcrypto_status_t sa_over = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            MBCRYPTO_RFC6979_MAX_RETRY_IDX + 1U, 0, out_r, out_s, &wh);
+        CHECK(sa_over.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && sa_over.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: sign_attempt_rfc6979_ct rejects retry_idx == max + 1 before lock");
+
+        mbcrypto_status_t sa_wrap = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            UINT32_MAX - MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS, 0, out_r, out_s, &wh);
+        CHECK(sa_wrap.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && sa_wrap.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: sign_attempt_rfc6979_ct rejects wraparound boundary retry_idx before lock");
+
+        mbcrypto_status_t sa_umax = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample,
+            UINT32_MAX, 0, out_r, out_s, &wh);
+        CHECK(sa_umax.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && sa_umax.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "F-13: sign_attempt_rfc6979_ct rejects retry_idx == UINT32_MAX before lock");
+    }
+
+    /* 2. R1-H7a / F-03: Split sign_scalar_ct nonce binding, r verification, and single-use */
+    {
+        uint8_t s_out[32];
+        int was_high = 0;
+
+        /* (a) Unbound k handle (directly allocated, NOT from derive_rfc6979_k) MUST be rejected */
+        mbcrypto_status_t st_unbound = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, k1_other_tok, k1_other_gen,
+            k1_r, dig_5a, 0, s_out, &was_high);
+        CHECK(st_unbound.code == MBCRYPTO_ERR_INVALID_HANDLE &&
+              st_unbound.detail == MBCRYPTO_DETAIL_INVALID_SECRET &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "R1-H7a: unbound VaultHandle passed as k rejected");
+
+        /* (b) Digest mismatch MUST be rejected */
+        uint64_t kp_tok = 0ULL, kp_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kp_tok, &kp_gen).code == MBCRYPTO_OK,
+              "R1-H7a: derive bound P-256 sample k");
+        mbcrypto_status_t st_dig_bad = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp_tok, kp_gen,
+            p256_sample_r, dig_test, 0, s_out, &was_high);
+        CHECK(st_dig_bad.code == MBCRYPTO_ERR_INVALID_LEN &&
+              st_dig_bad.detail == MBCRYPTO_DETAIL_INVALID_SECRET &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "R1-H7a: digest mismatch on bound k rejected");
+
+        /* (c) Valid bound fallback signing on P-256 "sample" succeeds and matches RFC 6979 A.2.5 */
+        mbcrypto_status_t st_ok_p2 = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp_tok, kp_gen,
+            p256_sample_r, dig_sample, 0, s_out, &was_high);
+        CHECK(st_ok_p2.code == MBCRYPTO_OK &&
+              memcmp(s_out, p256_sample_s_raw, 32U) == 0 &&
+              was_high == 1,
+              "R1-H7a: valid bound P-256 sample sign_scalar_ct matches RFC 6979 A.2.5 exact");
+
+        /* (d) Second use of the SAME k handle MUST ALWAYS be rejected */
+        mbcrypto_status_t st_reuse = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp_tok, kp_gen,
+            p256_sample_r, dig_sample, 0, s_out, &was_high);
+        CHECK(st_reuse.code == MBCRYPTO_ERR_STALE_HANDLE &&
+              st_reuse.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "R1-H7a: second use of bound k handle rejected");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, kp_tok, kp_gen).code == MBCRYPTO_OK,
+              "R1-H7a: wipe bound P-256 sample k");
+
+        /* (e) r mismatch (1-bit flip) MUST be rejected with INVALID_LEN / INVALID_SECRET */
+        uint64_t kp2_tok = 0ULL, kp2_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kp2_tok, &kp2_gen).code == MBCRYPTO_OK,
+              "R1-H7a: derive bound P-256 test k for r-mismatch check");
+        uint8_t bad_r[32];
+        memcpy(bad_r, p256_test_r, 32U);
+        bad_r[31] ^= 0x01U;
+        mbcrypto_status_t st_r_bad = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp2_tok, kp2_gen,
+            bad_r, dig_test, 0, s_out, &was_high);
+        CHECK(st_r_bad.code == MBCRYPTO_ERR_INVALID_LEN &&
+              st_r_bad.detail == MBCRYPTO_DETAIL_INVALID_SECRET &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "R1-H7a: mismatched r_be32 (1-bit flip) rejected on P-256");
+        /* Consumed on failed r-mismatch probe too so caller cannot oracle-probe r */
+        mbcrypto_status_t st_after_probe = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp2_tok, kp2_gen,
+            p256_test_r, dig_test, 0, s_out, &was_high);
+        CHECK(st_after_probe.code == MBCRYPTO_ERR_STALE_HANDLE &&
+              st_after_probe.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+              "R1-H7a: k slot burned after r-mismatch probe (no oracle retry)");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, kp2_tok, kp2_gen).code == MBCRYPTO_OK,
+              "R1-H7a: wipe burned P-256 k");
+
+        /* (f) Valid bound P-256 "test" low-S vector succeeds exact */
+        uint64_t kp3_tok = 0ULL, kp3_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kp3_tok, &kp3_gen).code == MBCRYPTO_OK,
+              "R1-H7a: derive fresh bound P-256 test k");
+        mbcrypto_status_t st_p2_test = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kp3_tok, kp3_gen,
+            p256_test_r, dig_test, 1, s_out, &was_high);
+        CHECK(st_p2_test.code == MBCRYPTO_OK &&
+              memcmp(s_out, p256_test_s, 32U) == 0 &&
+              was_high == 0,
+              "R1-H7a: valid bound P-256 test sign_scalar_ct matches RFC 6979 A.2.5 exact");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, kp3_tok, kp3_gen).code == MBCRYPTO_OK,
+              "R1-H7a: wipe P-256 test k");
+
+        /* (g) secp256k1 wrong d_token + r mismatch + valid bound sign */
+        uint64_t kk_tok = 0ULL, kk_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, dig_5a, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kk_tok, &kk_gen).code == MBCRYPTO_OK,
+              "R1-H7a: derive bound secp256k1 k");
+        mbcrypto_status_t st_wrong_d = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_SECP256K1, k1_other_tok, k1_other_gen, kk_tok, kk_gen,
+            k1_r, dig_5a, 1, s_out, &was_high);
+        CHECK(st_wrong_d.code == MBCRYPTO_ERR_INVALID_HANDLE &&
+              st_wrong_d.detail == MBCRYPTO_DETAIL_INVALID_SECRET,
+              "R1-H7a: bound secp256k1 k rejected when paired with different d handle");
+        uint8_t k1_bad_r[32];
+        memcpy(k1_bad_r, k1_r, 32U);
+        k1_bad_r[0] ^= 0x80U;
+        mbcrypto_status_t st_k1_bad_r = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, kk_tok, kk_gen,
+            k1_bad_r, dig_5a, 1, s_out, &was_high);
+        CHECK(st_k1_bad_r.code == MBCRYPTO_ERR_INVALID_LEN &&
+              st_k1_bad_r.detail == MBCRYPTO_DETAIL_INVALID_SECRET &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "R1-H7a: mismatched r_be32 rejected on secp256k1");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, kk_tok, kk_gen).code == MBCRYPTO_OK,
+              "R1-H7a: wipe burned secp256k1 k");
+
+        uint64_t kk2_tok = 0ULL, kk2_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, dig_5a, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kk2_tok, &kk2_gen).code == MBCRYPTO_OK,
+              "R1-H7a: derive fresh bound secp256k1 k");
+        mbcrypto_status_t st_k1_ok = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, kk2_tok, kk2_gen,
+            k1_r, dig_5a, 1, s_out, &was_high);
+        CHECK(st_k1_ok.code == MBCRYPTO_OK && memcmp(s_out, zero32, 32U) != 0,
+              "R1-H7a: valid bound secp256k1 sign_scalar_ct succeeds");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, kk2_tok, kk2_gen).code == MBCRYPTO_OK,
+              "R1-H7a: wipe secp256k1 k");
+        CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1,
+              "R1-H5: all 512B mlocked vault scratch slots 100% wiped after DRBG + sign");
+    }
+
+    /* 3. F-14: Scratch slot quarantine on failed wipe-verify (slot state == 2U, NEVER reissued) */
+    {
+        CHECK(mbcrypto_test_vault_scratch_quarantined_count() == 0U,
+              "F-14: zero quarantined scratch slots before fault injection");
+
+        uint8_t s_out[32];
+        int was_high = 1;
+        uint64_t kq_tok = 0ULL, kq_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kq_tok, &kq_gen).code == MBCRYPTO_OK,
+              "F-14: derive k before injected wipe-verify fault");
+
+        mbcrypto_test_set_force_scratch_wipe_verify_fail(1);
+        mbcrypto_status_t st_wf = mbcrypto_vault_handle_sign_scalar_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, kq_tok, kq_gen,
+            p256_sample_r, dig_sample, 0, s_out, &was_high);
+        mbcrypto_test_set_force_scratch_wipe_verify_fail(0);
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, kq_tok, kq_gen).code == MBCRYPTO_OK,
+              "F-14: wipe k after wipe-verify fault");
+
+        CHECK(st_wf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_wf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              memcmp(s_out, zero32, 32U) == 0 &&
+              was_high == 0,
+              "F-14: failed scratch wipe-verify returns WIPE_VERIFY_FAILED with zeroed output");
+        CHECK(mbcrypto_test_vault_scratch_state(0U) == 2U &&
+              mbcrypto_test_vault_scratch_quarantined_count() == 1U,
+              "F-14: slot 0 quarantined (state == 2) after failed wipe-verify");
+
+        /* Healthy sign succeeds on slot 1 while slot 0 remains permanently quarantined */
+        uint64_t kh_tok = 0ULL, kh_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &kh_tok, &kh_gen).code == MBCRYPTO_OK,
+              "F-14: healthy derive_k succeeds while slot 0 is quarantined");
+        CHECK(mbcrypto_vault_handle_sign_scalar_ct(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, kh_tok, kh_gen,
+                  p256_test_r, dig_test, 1, s_out, &was_high).code == MBCRYPTO_OK &&
+              memcmp(s_out, p256_test_s, 32U) == 0,
+              "F-14: healthy sign succeeds on non-quarantined slot");
+        CHECK(mbcrypto_test_vault_scratch_state(0U) == 2U &&
+              mbcrypto_test_vault_scratch_quarantined_count() == 1U,
+              "F-14: slot 0 stays quarantined (never reissued)");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, kh_tok, kh_gen).code == MBCRYPTO_OK,
+              "F-14: wipe healthy k");
+
+        /* Quarantine all remaining scratch slots -> confirm exhaustion proves ZERO reissue */
+        mbcrypto_test_set_force_scratch_wipe_verify_fail(1);
+        for (uint32_t i = 1U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
+            uint64_t kt = 0ULL, kg = 0ULL;
+            mbcrypto_status_t d_st = mbcrypto_vault_handle_derive_rfc6979_k(
+                MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U,
+                MBCRYPTO_ALLOC_STRICT_GUARDED, &kt, &kg);
+            CHECK(d_st.code == MBCRYPTO_ERR_INTERNAL &&
+                  d_st.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+                  kt == 0ULL,
+                  "F-14: derive_k quarantines scratch slot on failed wipe-verify");
+        }
+        mbcrypto_test_set_force_scratch_wipe_verify_fail(0);
+        CHECK(mbcrypto_test_vault_scratch_quarantined_count() == MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS,
+              "F-14: all 16 scratch slots quarantined");
+
+        uint64_t ke_tok = 0ULL, ke_gen = 0ULL;
+        mbcrypto_status_t st_exh = mbcrypto_vault_handle_derive_rfc6979_k(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U,
+            MBCRYPTO_ALLOC_STRICT_GUARDED, &ke_tok, &ke_gen);
+        CHECK(st_exh.code == MBCRYPTO_ERR_CAPACITY &&
+              st_exh.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+              "F-14: quarantined scratch slots are NEVER reissued once all 16 are quarantined");
+
+        /* Clean teardown resets test arena after intentional total quarantine */
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, p_tok, p_gen).code == MBCRYPTO_OK,
+              "F-14: wipe P-256 handle");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen).code == MBCRYPTO_OK,
+              "F-14: wipe secp256k1 handle");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, k1_other_tok, k1_other_gen).code == MBCRYPTO_OK,
+              "F-14: wipe second secp256k1 handle");
+        mbcrypto_test_secret_arena_teardown();
+    }
+}
+
 int main(void) {
     /* Run #19 FIRST before parent initializes any guarded arena so forked children
      * begin with clean VmLck == 0 under setrlimit(RLIMIT_MEMLOCK, 64 KiB). */
@@ -3128,6 +3471,7 @@ int main(void) {
 #endif
     test_a7_d6_typed_vault_handles_and_b66_build_stamp();
     test_r1_hw_sha256_and_safegcd62();
+    test_r1_audit_fixes_h5_f13_f14_h7a();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

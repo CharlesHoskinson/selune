@@ -598,15 +598,31 @@ pub fn run_full_ct_suite(
   let raw_rand_u256 = rand_u256
   let fixed_u256 = FixedArray::make(pool_size, init_u256)
   let rand_u256 = FixedArray::make(pool_size, init_u256)
+  let fixed_secp_k_bal = FixedArray::make(pool_size, init_secp_k)
+  let rand_secp_k_bal = FixedArray::make(pool_size, init_secp_k)
+  let fixed_p256_k_bal = FixedArray::make(pool_size, init_p256_k)
+  let rand_p256_k_bal = FixedArray::make(pool_size, init_p256_k)
   for i = 0; i < pool_size; i = i + 1 {
     if ((i >> 1) & 1) == 0 {
       fixed_u256[i] = heap_clone_u256(raw_fixed_u256[i])
       rand_u256[i] = heap_clone_u256(raw_rand_u256[i])
+      fixed_secp_k_bal[i] = must_secret_secp256k1(heap_u256_one().to_be_bytes())
+      rand_secp_k_bal[i] = must_secret_secp256k1(rand_secp_k_bytes[i])
+      fixed_p256_k_bal[i] = must_secret_p256(heap_u256_one().to_be_bytes())
+      rand_p256_k_bal[i] = must_secret_p256(rand_p256_k_bytes[i])
     } else {
       rand_u256[i] = heap_clone_u256(raw_rand_u256[i])
       fixed_u256[i] = heap_clone_u256(raw_fixed_u256[i])
+      rand_secp_k_bal[i] = must_secret_secp256k1(rand_secp_k_bytes[i])
+      fixed_secp_k_bal[i] = must_secret_secp256k1(heap_u256_one().to_be_bytes())
+      rand_p256_k_bal[i] = must_secret_p256(rand_p256_k_bytes[i])
+      fixed_p256_k_bal[i] = must_secret_p256(heap_u256_one().to_be_bytes())
     }
   }
+  let fixed_secp_k = fixed_secp_k_bal
+  let rand_secp_k = rand_secp_k_bal
+  let fixed_p256_k = fixed_p256_k_bal
+  let rand_p256_k = rand_p256_k_bal
 
   let raw_fixed_fp_secp = fixed_fp_secp
   let raw_rand_fp_secp = rand_fp_secp
@@ -1252,6 +1268,172 @@ pub fn run_full_ct_suite(
   for i = 0; i < vault_pool_size; i = i + 1 {
     ignore(ecdsa_vault_free_secret(fixed_ev_p256[i]))
     ignore(ecdsa_vault_free_secret(rand_ev_p256[i]))
+  }
+
+  // 16d, 16e & 16f. Actual shipped native accelerator route (`R1-H3` / `S:F-03`):
+  // `sf_ecdsa_vault_sign_attempt_rfc6979_ct` -> `sfj_vault_sign_core_ct` ->
+  // `sfj_{k1,p256}_sign_core_ct_{arm,x86}` inside the mlocked 512B guarded workspace!
+  if !sfj_vault_ct_available() {
+    abort(
+      "sfj_vault_ct_available() != 1: shipped native accelerator CT route unavailable in CT harness",
+    )
+  }
+  let fixed_att_secp = FixedArray::make(vault_pool_size, 0UL)
+  let rand_att_secp = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_att_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      rand_att_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+    } else {
+      rand_att_secp[i] = alloc_ecdsa_vault_handle(rand_secp_k_bytes[i])
+      fixed_att_secp[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_rfc6979_ct[secp256k1]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 via shipped native accelerator sfj_k1_sign_core_ct_{arm,x86}",
+      "random high-HW ECDSA-vault secret key d in [2, n_secp256k1 - 1] via shipped native accelerator sfj_k1_sign_core_ct_{arm,x86}",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4461UL,
+      timer_step_ticks,
+      fixed_att_secp,
+      rand_att_secp,
+      fn(d_handle) {
+        let acc = ecdsa_vault_sign_attempt_rfc6979_ct(
+          1, d_handle, pub_digest_bytes, true,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct[secp256k1] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_free_secret(fixed_att_secp[i]))
+    ignore(ecdsa_vault_free_secret(rand_att_secp[i]))
+  }
+
+  let fixed_att_p256 = FixedArray::make(vault_pool_size, 0UL)
+  let rand_att_p256 = FixedArray::make(vault_pool_size, 0UL)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      fixed_att_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+      rand_att_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+    } else {
+      rand_att_p256[i] = alloc_ecdsa_vault_handle(rand_p256_k_bytes[i])
+      fixed_att_p256[i] = alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes())
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256]",
+      "shipped_ct",
+      "fixed ECDSA-vault secret key d = 1 via shipped native accelerator sfj_p256_sign_core_ct_{arm,x86}",
+      "random high-HW ECDSA-vault secret key d in [2, n_p256 - 1] via shipped native accelerator sfj_p256_sign_core_ct_{arm,x86}",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4462UL,
+      timer_step_ticks,
+      fixed_att_p256,
+      rand_att_p256,
+      fn(d_handle) {
+        let acc = ecdsa_vault_sign_attempt_rfc6979_ct(
+          2, d_handle, pub_digest_bytes, false,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    ignore(ecdsa_vault_free_secret(fixed_att_p256[i]))
+    ignore(ecdsa_vault_free_secret(rand_att_p256[i]))
+  }
+
+  let mk_att_digest_a = fn() -> Bytes {
+    @core.U256::from_limbs(
+      black_box_u64(2UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+    ).to_be_bytes()
+  }
+  let mk_att_digest_b = fn() -> Bytes {
+    @core.U256::from_limbs(
+      black_box_u64(0x9469_5db3UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+      black_box_u64(0UL),
+    ).to_be_bytes()
+  }
+  let init_att_pair : (UInt64, Bytes) = (0UL, mk_att_digest_a())
+  let att_rej_a = FixedArray::make(vault_pool_size, init_att_pair)
+  let att_rej_b = FixedArray::make(vault_pool_size, init_att_pair)
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    if (i & 1) == 0 {
+      att_rej_a[i] = (
+        alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_att_digest_a(),
+      )
+      att_rej_b[i] = (
+        alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_att_digest_b(),
+      )
+    } else {
+      att_rej_b[i] = (
+        alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_att_digest_b(),
+      )
+      att_rej_a[i] = (
+        alloc_ecdsa_vault_handle(heap_u256_one().to_be_bytes()),
+        mk_att_digest_a(),
+      )
+    }
+  }
+  shipped.push(
+    measure_workload_shared(
+      "crypto_ffi.sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256_sf01_natural_reject]",
+      "shipped_ct",
+      "SF-01 Class A (accepted first P-256 candidate) through shipped native accelerator sfj_p256_sign_core_ct_{arm,x86}",
+      "SF-01 Class B (natural rejected first P-256 candidate) through shipped native accelerator sfj_p256_sign_core_ct_{arm,x86}",
+      warmup_samples,
+      measured_samples,
+      1,
+      0x1111_2222_3333_4463UL,
+      timer_step_ticks,
+      att_rej_a,
+      att_rej_b,
+      fn(pair) {
+        let (d_handle, digest_bytes) = pair
+        let acc = ecdsa_vault_sign_attempt_rfc6979_ct(
+          2, d_handle, digest_bytes, false,
+        )
+        if acc == 0UL {
+          abort(
+            "sf_ecdsa_vault_sign_attempt_rfc6979_ct[p256_sf01_natural_reject] failed in CT harness",
+          )
+        }
+        acc
+      },
+    ),
+  )
+  for i = 0; i < vault_pool_size; i = i + 1 {
+    let (ha, _) = att_rej_a[i]
+    let (hb, _) = att_rej_b[i]
+    ignore(ecdsa_vault_free_secret(ha))
+    ignore(ecdsa_vault_free_secret(hb))
   }
 
   // 17. crypto_core.ct_lookup_u256

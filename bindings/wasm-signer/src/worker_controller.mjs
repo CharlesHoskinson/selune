@@ -1,8 +1,8 @@
 // Signer Window Worker Orchestrator:
-// - Pre-compiles and SHA-256-verifies the immutable production WebAssembly.Module ONCE
-//   on the main thread and transfers it via structured clone to each fresh ephemeral worker.
 // - Optionally maintains 1 pre-spawned zero-secret standby Dedicated Worker loaded from the
 //   content-hashed same-origin worker URL (/v/<sha256_prefix>/src/signing_worker.mjs, zero Blob: URLs).
+//   During standby warmup, the worker independently SHA-256-verifies and compiles its own pinned
+//   production WebAssembly.Module locally inside the worker (zero externally transferred compiledModule).
 //   The standby worker holds strictly ZERO key material or secret state until an explicit sign command
 //   arrives, creates a fresh zero-state WebAssembly.Instance per attempt, is unconditionally
 //   terminated (`worker.terminate()`) BEFORE releasing any signature, and is replenished
@@ -21,11 +21,11 @@ import { verifyCleanupReceipt } from "./signing_core.mjs";
 import { verifyP256SignatureWithWebCrypto } from "./p256_custody.mjs";
 import { probeIsolationPosture, assertIsolatedSigningAdmitted } from "./posture.mjs";
 import { generateRandomId128 } from "./framing.mjs";
-import { PRODUCTION_ARTIFACT_KIND, compilePinnedWasmModule } from "./wasm_loader.mjs";
+import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 
 export const WORKER_ASSET_BUNDLE_SHA256 =
-  "fadf79562d9a1a30a8bd5ac5e6a5e0c12828511854b5b3369318a1834afe04d8";
+  "fcf9fd2e8692292b8afa2859d3bcd100c540b9ed3b1cafe306d195fe6fb91ae4";
 export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256.slice(0, 16);
 
 const PLAIN_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
@@ -60,7 +60,6 @@ export class BrowserHardenedWasmSignerController {
     this.fencedRequestIds = new Set();
     this.terminatedWorkerIds = new Set();
     this._lastPosture = null;
-    this._compiledModulePromise = null;
     this._standby = null;
     this._fallbackToPlainUrl = false;
     this._disposed = false;
@@ -72,16 +71,6 @@ export class BrowserHardenedWasmSignerController {
       return PLAIN_SIGNING_WORKER_URL;
     }
     return DEFAULT_SIGNING_WORKER_URL;
-  }
-
-  async _getCompiledModule() {
-    if (!this._compiledModulePromise) {
-      this._compiledModulePromise = compilePinnedWasmModule().catch((err) => {
-        this._compiledModulePromise = null;
-        throw err;
-      });
-    }
-    return this._compiledModulePromise;
   }
 
   getStandbyStatus() {
@@ -153,7 +142,12 @@ export class BrowserHardenedWasmSignerController {
       const onMsg = (ev) => {
         const res = ev.data;
         if (res && res.type === "warmup_result") {
-          finish(res.ok === true && res.hasSecretState === false && res.attemptConsumed === false);
+          finish(
+            res.ok === true &&
+              res.hasSecretState === false &&
+              res.attemptConsumed === false &&
+              res.hasCompiledModule === true
+          );
         }
       };
       const onErr = () => {
@@ -171,16 +165,9 @@ export class BrowserHardenedWasmSignerController {
         worker.removeEventListener("error", onErr);
       };
 
-      this._getCompiledModule()
-        .then((compiled) => {
-          if (done || entry.failed || this._disposed || this._standby !== entry) return;
-          worker.postMessage({
-            type: "warmup",
-            compiledModule: compiled.module,
-            compiledWasmSha256: compiled.wasmSha256,
-          });
-        })
-        .catch(() => finish(false));
+      // Trigger worker-local SHA-256 verification and WebAssembly.compile() of pinned bytes
+      // inside the standby worker itself (zero caller-supplied compiledModule trust).
+      worker.postMessage({ type: "warmup" });
     });
 
     this._standby = entry;
@@ -455,9 +442,9 @@ export class BrowserHardenedWasmSignerController {
           ? canonicalInputBytes
           : bytesToHex(new Uint8Array(canonicalInputBytes));
 
-    // Pre-compile immutable WebAssembly.Module once on main thread and transfer via structured clone
-    const compiled = await this._getCompiledModule();
-    const { worker: assignedWorker, fromStandby, standbyWasReady } = this._takeStandbyOrFreshWorker();
+    // Claim warm standby worker (already holding its own worker-verified compiled module)
+    // or spawn a fresh worker that verifies and compiles pinned bytes locally inside the worker.
+    const { worker: assignedWorker, fromStandby } = this._takeStandbyOrFreshWorker();
 
     let res;
     let terminatedBeforeRelease = false;
@@ -479,11 +466,6 @@ export class BrowserHardenedWasmSignerController {
         secp256k1Envelope,
         wrappingKey,
       };
-      // Always pass compiledModule unless standby already completed warmup with it
-      if (!standbyWasReady) {
-        payload.compiledModule = compiled.module;
-        payload.compiledWasmSha256 = compiled.wasmSha256;
-      }
 
       const outcome = await this._runOneShotWorker(this._activeSigningWorkerUrl(), payload, {
         timeoutMs,

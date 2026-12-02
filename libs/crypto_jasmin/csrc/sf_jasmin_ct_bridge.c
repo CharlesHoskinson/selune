@@ -17,6 +17,16 @@
 #define SFJ_CT_BRIDGE_LINKAGE SFJ_HIDDEN
 #endif
 
+extern SFJ_HIDDEN int sfj_arm_dit_is_active(void);
+
+static int g_sfj_vault_last_dit_posture = SFJ_DIT_UNAVAILABLE;
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_last_dit_posture(void);
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_last_dit_posture(void)
+{
+    return (int32_t)__atomic_load_n(&g_sfj_vault_last_dit_posture, __ATOMIC_ACQUIRE);
+}
+
 static void sfj_ct_bridge_scrub_u64(uint64_t *p, size_t n)
 {
     volatile uint64_t *vp = (volatile uint64_t *)p;
@@ -80,7 +90,7 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_ct_available(void)
 #if defined(__x86_64__)
     return sfj_cpu_has_adx_bmi2() ? 1 : 0;
 #elif defined(__aarch64__)
-    return 1;
+    return sfj_cpu_has_arm_dit() ? 1 : 0;
 #else
     return 0;
 #endif
@@ -92,7 +102,7 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_ct_available(void)
  *   curve_id == 1 (secp256k1): calls sfj_k1_sign_core_ct_{x86,arm}(out_rs, d, k, z, comb_tbl)
  *   curve_id == 2 (P-256):     calls sfj_p256_sign_core_ct_{x86,arm}(out_r, out_s, k, d, z[, comb_tbl])
  *
- * Returns SFJ_OK (0), SFJ_RETRY (2), SFJ_ERROR (3), or -1 if CPU lacks required ISA.
+ * Returns SFJ_OK (0), SFJ_RETRY (2), SFJ_ERROR (3), or -1 if CPU lacks required ISA/DIT.
  */
 SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
     uint32_t curve_id,
@@ -106,10 +116,14 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
         return SFJ_ERROR;
     }
     if (!sfj_vault_ct_available()) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
         return -1;
     }
 
 #if defined(__x86_64__)
+    __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                     sfj_dit_posture(), __ATOMIC_RELEASE);
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_rs[8];
         /* Note secp256k1 kernel argument order: (out_rs, d, k, z, comb_tbl). */
@@ -127,6 +141,16 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
     }
     return SFJ_ERROR;
 #elif defined(__aarch64__)
+    uint64_t saved_dit = sfj_arm_dit_enter();
+    int dit_before = sfj_arm_dit_is_active();
+    if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
+        sfj_arm_dit_leave(saved_dit);
+        return -1;
+    }
+
+    int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_rs[8];
         uint64_t rc = sfj_k1_sign_core_ct_arm(out_rs, d, k, z, sfj_k1_ct_comb_table);
@@ -135,12 +159,24 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
             out_s[i] = out_rs[4U + i];
         }
         sfj_ct_bridge_scrub_u64(out_rs, 8U);
-        return (int32_t)rc;
+        ret = (int32_t)rc;
+    } else if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        ret = sfj_p256_sign_core_ct_arm(out_r, out_s, k, d, z);
     }
-    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
-        return sfj_p256_sign_core_ct_arm(out_r, out_s, k, d, z);
+
+    int dit_after = sfj_arm_dit_is_active();
+    int verified_posture = (dit_before && dit_after) ? SFJ_DIT_ENFORCED
+                                                     : SFJ_DIT_UNAVAILABLE;
+    __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                     verified_posture, __ATOMIC_RELEASE);
+    sfj_arm_dit_leave(saved_dit);
+
+    if (!dit_after) {
+        sfj_ct_bridge_scrub_u64(out_r, 4U);
+        sfj_ct_bridge_scrub_u64(out_s, 4U);
+        return SFJ_ERROR;
     }
-    return SFJ_ERROR;
+    return ret;
 #else
     (void)curve_id;
     return -1;
@@ -157,10 +193,14 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
         return SFJ_ERROR;
     }
     if (!sfj_vault_ct_available()) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
         return -1;
     }
 
 #if defined(__x86_64__)
+    __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                     sfj_dit_posture(), __ATOMIC_RELEASE);
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_xy[8];
         uint64_t finite = sfj_k1_scalar_mul_base_ct_x86(out_xy, k, sfj_k1_ct_comb_table);
@@ -179,6 +219,16 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
     }
     return SFJ_ERROR;
 #elif defined(__aarch64__)
+    uint64_t saved_dit = sfj_arm_dit_enter();
+    int dit_before = sfj_arm_dit_is_active();
+    if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
+        sfj_arm_dit_leave(saved_dit);
+        return -1;
+    }
+
+    int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_xy[8];
         uint64_t finite = sfj_k1_scalar_mul_base_ct_arm(out_xy, k, sfj_k1_ct_comb_table);
@@ -187,15 +237,27 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
             out_y[i] = out_xy[4U + i];
         }
         sfj_ct_bridge_scrub_u64(out_xy, 8U);
-        return (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
-    }
-    if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
+        ret = (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
+    } else if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
         sfj_p256_scalar_mul_base_ct_arm(out_x, out_y, k);
         uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
                       out_y[0] | out_y[1] | out_y[2] | out_y[3];
-        return (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
+        ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
     }
-    return SFJ_ERROR;
+
+    int dit_after = sfj_arm_dit_is_active();
+    int verified_posture = (dit_before && dit_after) ? SFJ_DIT_ENFORCED
+                                                     : SFJ_DIT_UNAVAILABLE;
+    __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                     verified_posture, __ATOMIC_RELEASE);
+    sfj_arm_dit_leave(saved_dit);
+
+    if (!dit_after) {
+        sfj_ct_bridge_scrub_u64(out_x, 4U);
+        sfj_ct_bridge_scrub_u64(out_y, 4U);
+        return SFJ_ERROR;
+    }
+    return ret;
 #else
     (void)curve_id;
     return -1;

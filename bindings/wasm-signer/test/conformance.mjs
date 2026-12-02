@@ -5,6 +5,7 @@
 // linear-memory Wasm ABI, omitted-wipe mutant, and interrupted worker death fencing.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import nodeCrypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -1838,6 +1839,196 @@ await test("r7_precompiled_module_and_immutable_asset_headers: module transfer i
     assert.equal(rDynamicAllowlist.headers["cache-control"], "no-store");
   } finally {
     await srvCluster.close();
+  }
+});
+
+await test("r1_m2_compiled_module_provenance_and_worker_byte_binding: reject same-surface foreign modules, missing/null/mismatched/spoofed hashes, and external worker compiledModule", async () => {
+  // 1. Construct a valid same-surface foreign WebAssembly.Module (identical imports,
+  //    identical 14 exports, identical ABI constants, different SHA-256 via custom section).
+  const pinnedBytes = decodeEmbeddedWasmBytes();
+  const customSection = new Uint8Array([
+    0x00, // custom section id
+    0x07, // section byte length
+    0x06, // name length
+    0x66, 0x6f, 0x72, 0x67, 0x65, 0x64, // "forged"
+  ]);
+  const forgedBytes = new Uint8Array(pinnedBytes.byteLength + customSection.byteLength);
+  forgedBytes.set(pinnedBytes, 0);
+  forgedBytes.set(customSection, pinnedBytes.byteLength);
+  const forgedSha256 = bytesToHex(await sha256(forgedBytes));
+  assert.notEqual(forgedSha256, WASM_SHA256);
+
+  const foreignSameSurfaceMod = await WebAssembly.compile(forgedBytes);
+  // Prove the foreign module genuinely matches the exact production import/export surface!
+  assertExactWasmSurface(foreignSameSurfaceMod);
+
+  const compiled = await compilePinnedWasmModule();
+
+  // 2. instantiatePinnedWasmSigner MUST reject missing/null/empty/mismatched hashes even on legit module
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: compiled.module }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: compiled.module, compiledWasmSha256: null }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: compiled.module, compiledWasmSha256: "" }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: compiled.module, compiledWasmSha256: "f".repeat(64) }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // 3. instantiatePinnedWasmSigner MUST reject same-surface foreign module under ALL hash permutations
+  //    (missing, null, mismatched, AND spoofed matching WASM_SHA256!)
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: foreignSameSurfaceMod }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: foreignSameSurfaceMod, compiledWasmSha256: null }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: foreignSameSurfaceMod, compiledWasmSha256: forgedSha256 }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: foreignSameSurfaceMod, compiledWasmSha256: WASM_SHA256 }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // Even a module compiled outside compilePinnedWasmModule from real bytes lacks local WeakMap provenance!
+  const unverifiedExternalMod = await WebAssembly.compile(pinnedBytes);
+  await expectErrorCode(
+    () => instantiatePinnedWasmSigner({ compiledModule: unverifiedExternalMod, compiledWasmSha256: WASM_SHA256 }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+
+  // 4. compilePinnedWasmModule({ wasmBytes }) rejects forged bytes and admits exact pinned bytes
+  await expectErrorCode(
+    () => compilePinnedWasmModule({ wasmBytes: forgedBytes }),
+    ErrorCode.ERR_WASM_MANIFEST_MISMATCH
+  );
+  const compiledFromBytes = await compilePinnedWasmModule({ wasmBytes: pinnedBytes });
+  assert.equal(compiledFromBytes.wasmSha256, WASM_SHA256);
+  const instFromBytes = await instantiatePinnedWasmSigner({
+    compiledModule: compiledFromBytes.module,
+    compiledWasmSha256: compiledFromBytes.wasmSha256,
+  });
+  assert.equal(instFromBytes.wasmSha256, WASM_SHA256);
+
+  // 5. Production signing_worker.mjs message-level enforcement (isolated subprocess per scenario):
+  //    - rejects caller-supplied compiledModule on warmup (missing hash OR spoofed hash)
+  //    - rejects forged wasmBytes on warmup
+  //    - rejects caller-supplied compiledModule on sign_once (missing hash OR spoofed hash)
+  //    - admits worker-owned warmup (embedded pinned bytes OR verified wasmBytes)
+  const workerScriptUrl = new URL("../src/signing_worker.mjs", import.meta.url).href;
+  const wasmBytesUrl = new URL("../dist/wasm_bytes.mjs", import.meta.url).href;
+  const workerHarness = `
+    import { WASM_SHA256, decodeEmbeddedWasmBytes } from ${JSON.stringify(wasmBytesUrl)};
+    const scenario = process.argv[1];
+    let onMsg = null;
+    const replies = [];
+    let replyResolve = null;
+    globalThis.self = {
+      crypto: globalThis.crypto,
+      isSecureContext: true,
+      crossOriginIsolated: true,
+      addEventListener(type, fn) { if (type === "message") onMsg = fn; },
+      postMessage(data) {
+        replies.push(data);
+        if (replyResolve) { const r = replyResolve; replyResolve = null; r(data); }
+      },
+    };
+    await import(${JSON.stringify(workerScriptUrl)});
+    const send = (data) => new Promise((resolve) => {
+      replyResolve = resolve;
+      onMsg({ data });
+    });
+    const pinned = decodeEmbeddedWasmBytes();
+    const customSec = new Uint8Array([0x00, 0x07, 0x06, 0x66, 0x6f, 0x72, 0x67, 0x65, 0x64]);
+    const forged = new Uint8Array(pinned.byteLength + customSec.byteLength);
+    forged.set(pinned, 0);
+    forged.set(customSec, pinned.byteLength);
+    const foreignMod = await WebAssembly.compile(forged);
+
+    let out;
+    if (scenario === "warmup_foreign_no_hash") {
+      out = await send({ type: "warmup", compiledModule: foreignMod });
+    } else if (scenario === "warmup_foreign_spoofed_hash") {
+      out = await send({ type: "warmup", compiledModule: foreignMod, compiledWasmSha256: WASM_SHA256 });
+    } else if (scenario === "warmup_forged_bytes") {
+      out = await send({ type: "warmup", wasmBytes: forged });
+    } else if (scenario === "sign_once_foreign_no_hash") {
+      out = await send({
+        type: "sign_once",
+        requestId: "11".repeat(16),
+        inputDigestHex: "aa".repeat(32),
+        custodyMode: "EphemeralSessionMode",
+        profile: "Secp256k1TranscriptP1363",
+        canonicalInputHex: "01020304",
+        keyId: "k-neg",
+        keyEpoch: 1,
+        compiledModule: foreignMod,
+      });
+    } else if (scenario === "sign_once_foreign_spoofed_hash") {
+      out = await send({
+        type: "sign_once",
+        requestId: "22".repeat(16),
+        inputDigestHex: "bb".repeat(32),
+        custodyMode: "EphemeralSessionMode",
+        profile: "Secp256k1TranscriptP1363",
+        canonicalInputHex: "01020304",
+        keyId: "k-neg-2",
+        keyEpoch: 1,
+        compiledModule: foreignMod,
+        compiledWasmSha256: WASM_SHA256,
+      });
+    } else if (scenario === "warmup_worker_owned_embedded") {
+      out = await send({ type: "warmup" });
+    } else if (scenario === "warmup_worker_owned_pinned_bytes") {
+      out = await send({ type: "warmup", wasmBytes: pinned });
+    }
+    console.log(JSON.stringify(out));
+  `;
+
+  const runWorkerScenario = (scenario) => {
+    const raw = execFileSync(process.execPath, ["--input-type=module", "-e", workerHarness, scenario], {
+      encoding: "utf8",
+      timeout: 15000,
+    }).trim();
+    return JSON.parse(raw);
+  };
+
+  for (const negScenario of [
+    "warmup_foreign_no_hash",
+    "warmup_foreign_spoofed_hash",
+    "warmup_forged_bytes",
+    "sign_once_foreign_no_hash",
+    "sign_once_foreign_spoofed_hash",
+  ]) {
+    const res = runWorkerScenario(negScenario);
+    assert.equal(res.ok, false, `${negScenario} must fail closed`);
+    assert.equal(res.type, "worker_error");
+    assert.equal(
+      res.code,
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `${negScenario} expected ERR_WASM_MANIFEST_MISMATCH, got ${String(res.code)}`
+    );
+  }
+
+  for (const posScenario of ["warmup_worker_owned_embedded", "warmup_worker_owned_pinned_bytes"]) {
+    const res = runWorkerScenario(posScenario);
+    assert.equal(res.ok, true, `${posScenario} must succeed`);
+    assert.equal(res.type, "warmup_result");
+    assert.equal(res.ready, true);
+    assert.equal(res.hasSecretState, false);
+    assert.equal(res.attemptConsumed, false);
+    assert.equal(res.hasCompiledModule, true);
   }
 });
 

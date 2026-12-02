@@ -3783,3 +3783,83 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 ## 2026-12-02T11:13:34Z — Tick 215 (Overnight Checkpoint — R10 Committed `7dc3119`, ALL GATES GREEN)
 
 - **State:** `HEAD=7dc3119` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=12` (`llm-wiki/SIM.md`, `llm-wiki/sim/*`, `llm-wiki/wiki/*`, `WARDEN-LOG.md`; Docs Cell active on `README.md` & `site/silverfire/`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS**, `36/36` CAG, `31/31` receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:24:13Z — Tick 216 (Overnight Checkpoint — Docs/Wiki Committed `d103c16`, ALL GATES GREEN)
+
+- **State:** `HEAD=d103c16` (`Charles Hoskinson <charles.hoskinson@gmail.com>` verified), `dirty=0` (pre-log), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS** across 14 ledgers, `36/36` CAG, `31/31` valid JSON receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`: `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-MBTI-001=0`, `WD-DRIFT-001=0`, `WD-MARS-001/002/003=0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:33:28Z — Tick 217 (Overnight Heartbeat — Final Audit Active on `d103c16`)
+
+- **State:** `HEAD=d103c16`, `dirty=1` (only `WARDEN-LOG.md`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS**, `36/36` CAG, `31/31` receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Final bounded audit active in `/mnt/ai-scratch/selune-v031-audit`. Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.8 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:43:22Z — Tick 218 (Overnight Heartbeat — Final Audit on `d103c16`)
+
+- **State:** `HEAD=d103c16`, `dirty=1` (only `WARDEN-LOG.md`), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS**, `36/36` CAG, `31/31` receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Final bounded audit: Seat 1 findings landed (`18K`), Seat 2 in progress (`~8m`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T11:53:50Z — Tick 219 (Overnight Heartbeat — T3 R1 Fix Cells Launching)
+
+- **State:** `HEAD=d103c16`, `dirty=1` (only `WARDEN-LOG.md`; T3 R1 Fix Cells A-D ramping up), `WT=1`, **`gate_pass=true`** (`0C/0H/1M`, **`604/604` MARS**, `36/36` CAG, `31/31` receipts, **`3/3` mirrors**; ALL zero-tolerance + structural gates `0`; only `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.9 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T12:03:26Z — Tick 220 (Overnight Delta — T3 R1 Fix Cells A-D Active)
+
+- **State:** `HEAD=d103c16`, `dirty=22` (Fix Cell C done; Cells A/B/D actively editing `libs/crypto_{ffi,jasmin}/` & `bindings/wasm-signer/` through `05:03:26`), `WT=1`, `gate_pass=false` (`0C/4H/1M`, ALL transient `WD-MARS-002` pin drift: `593/604` across `ecdsa` 2, `jasmin-silverfire` 2, `multicore` 1, `wasm-signing` 6; ALL zero-tolerance + `WD-MBTI-001` + `WD-DRIFT-001` `3/3` + `WD-MARS-001/003` `0`; `[MEDIUM] WD-HOST-TMP` `/tmp 1139 MiB`). Host PASS (`STOP=absent`, btrfs `3384 GiB` free, `MemAvail 65.7 GiB`, `/mnt/ai-scratch 36%`).
+
+## 2026-12-02T12:13:18Z — Tick 221 (Read-Only Overnight Audit; Active T3 Round-1 Fix Cells A & B)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=31` (Fix Cells C & D complete; Cells A & B finishing local CBMC and remote `huginn` x86-64 verification).
+- **Warden Gate (`./bin/selune warden tick --json`):** `rc=0`, `gate_pass=false`, `counts={critical:0, high:4, medium:2, improvement:0, total:6}` (all transient mid-fix edits or pre-existing non-project `/tmp`).
+- **Metrics:** CAG IDs `36/36`, checklist JSON receipts `31/31`, mirror SHA-256 parity `3/3`, MARS 64-hex pins `588/604` across 14 ledgers.
+- **Zero-Tolerance & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`.
+- **Findings (6 total — transient/pre-existing):**
+  - `4x [HIGH] WD-MARS-002`: 16 stale pins across 4 ledgers pending post-fix re-pin (`selune-ecdsa` 6/126 & `selune-wasm-signing` 7/133 on `libs/crypto_ecdsa/sign.mbt`; `selune-jasmin-silverfire` 2/46 & `multicore` 1/26 on `libs/crypto_ffi/csrc/mbcrypto.c`).
+  - `1x [MEDIUM] WD-MBTI-001`: `libs/crypto_ecdsa/sign.mbt` newer than `libs/crypto_ecdsa/pkg.generated.mbti` (pending `moon info`).
+  - `1x [MEDIUM] WD-HOST-TMP`: `/tmp` used `1147 MiB` (limit `1024 MiB`, pre-existing non-project files).
+- **Active Verification (0 stalls):** local `make -C libs/crypto_jasmin check-jasmin-x86 check-cbmc` (`cbmc --bitwuzla csrc/cbmc_harness_p256_point.c`) and remote `huginn` `check-repro check-jasmin-x86 test` + x86-64 negative-control mutation check on `p256_point_pub.s`.
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66%`, global reserve `0`), `MemAvailable=65.2 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=200 MiB`.
+
+## 2026-12-02T12:23:38Z — Tick 222 (Read-Only Overnight Audit; Active Cell E Dual-Host Verification & Refresh)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=33` (Fix Cells A–D complete; Cell E running dual-host shipped-route constant-time, benchmark, MARS pin, and docs refresh).
+- **Warden Gate (`./bin/selune warden tick --json`):** `rc=0`, `gate_pass=false`, `counts={critical:0, high:4, medium:2, improvement:0, total:6}` (all transient mid-refresh edits or pre-existing non-project `/tmp`).
+- **Metrics:** CAG IDs `36/36`, checklist JSON receipts `31/31`, mirror SHA-256 parity `3/3`, MARS 64-hex pins `587/604` across 14 ledgers.
+- **Zero-Tolerance & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`.
+- **Findings (6 total — transient/pre-existing):**
+  - `4x [HIGH] WD-MARS-002`: 17 stale pins across 4 ledgers pending post-fix MARS re-pin (`587/604`, +1 vs Tick 221 during Cell E artifact updates).
+  - `1x [MEDIUM] WD-MBTI-001`: generated `.mbti` older than MoonBit source (pending `moon info`).
+  - `1x [MEDIUM] WD-HOST-TMP`: `/tmp` exceeds 1 GiB cap (`1.2 GiB`, pre-existing non-project files).
+- **Concurrency Guards:** `MUT_BUSY=0`, `WARDEN_BUSY=0`, `CT_BUSY=0` at tick start (no local timing run disturbed).
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.36%`, global reserve `0`), `MemAvailable=65.6 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=201 MiB`.
+
+## 2026-12-02T12:33:47Z — Tick 223 (Read-Only Overnight Audit; Active Cell E Dual-Host Verification & Refresh)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=47` (Cell E actively updating dual-host shipped-route constant-time receipts, benchmarks, and docs prior to MARS re-pin and `moon info`).
+- **Warden Gate (`./bin/selune warden tick --json`):** `rc=0`, `gate_pass=false`, `counts={critical:0, high:4, medium:2, improvement:0, total:6}` (all transient mid-refresh edits or pre-existing non-project `/tmp`).
+- **Metrics:** CAG IDs `36/36`, checklist JSON receipts `31/31`, mirror SHA-256 parity `3/3`, MARS 64-hex pins `585/604` across 14 ledgers.
+- **Zero-Tolerance & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/003=0`.
+- **Findings (6 total — transient/pre-existing):**
+  - `4x [HIGH] WD-MARS-002`: 19 stale pins across 4 ledgers pending post-refresh MARS re-pin (`585/604`, +2 vs Tick 222 as refreshed receipts land).
+  - `1x [MEDIUM] WD-MBTI-001`: generated `.mbti` older than MoonBit source (pending `moon info`).
+  - `1x [MEDIUM] WD-HOST-TMP`: `/tmp` exceeds 1 GiB cap (`1.2 GiB`, pre-existing non-project files).
+- **Concurrency Guards:** `MUT_BUSY=0`, `WARDEN_BUSY=0`, `CT_BUSY=0` at tick start.
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.36%`, global reserve `0`), `MemAvailable=65.7 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=201 MiB`.
+
+### 2026-12-02T12:43:29Z — Warden Tick Deferred (Active Local 16-Worker Multicore Benchmark)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=53`.
+- **Concurrency Guard (`CT_BUSY=1`):** Deferred `./bin/selune warden tick --json` to avoid perturbing active local benchmark `sfmt_bench.exe --runs 10 --max-w 16` (elapsed `04:36`) running alongside remote `huginn` verification (elapsed `05:30`). Next read-only tick resumes once `CT_BUSY=0`.
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.37%`, global reserve `0`), `MemAvailable=65.5 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=201 MiB`, `/tmp=1.2 GiB`.
+
+## 2026-12-02T12:53:18Z — Tick 224 (Read-Only Overnight Audit; Gate Restored Green Post-Refresh)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=60` (uncommitted post-fix refresh working tree; `MUT_BUSY=0`, `WARDEN_BUSY=0`, `CT_BUSY=0`).
+- **Warden Gate (`./bin/selune warden tick --json`):** `rc=0`, **`gate_pass=true`**, `counts={critical:0, high:0, medium:2, improvement:0, total:2}`.
+- **Metrics:** CAG IDs `36/36`, checklist JSON receipts `31/31`, mirror SHA-256 parity `3/3`, **MARS 64-hex pins `604/604`** across 14 ledgers (all 19 transient stale pins from Tick 223 cleared).
+- **Zero-Tolerance & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/002/003=0`.
+- **Findings (2 MEDIUM):**
+  - `1x [MEDIUM] WD-MBTI-001` (pre-commit action): `libs/crypto_ecdsa/sign.mbt` (mtime `1796213337`) newer than `libs/crypto_ecdsa/pkg.generated.mbti` (mtime `1796212598`); refresh with `moon info` before committing.
+  - `1x [MEDIUM] WD-HOST-TMP`: `/tmp used=1139 MiB (limit=1024 MiB)` (pre-existing non-project files).
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.37%`, global reserve `0`), `MemAvailable=65.3 GiB`, PSI `0.00/0.00/0.00`, `/mnt/ai-scratch=36%`, `/dev/shm=201 MiB`.
+
+## 2026-12-02T13:03:33Z — Tick 225 (Read-Only Overnight Audit; Zero Repo Findings — `WD-MBTI-001` Cleared)
+- **Repo / Scope:** `HEAD=d103c16` (`master`), `worktrees=1`, `dirty_count=66` (uncommitted post-fix working tree undergoing final pre-commit CBMC sweep; `MUT_BUSY=0`, `WARDEN_BUSY=0`, `CT_BUSY=0`).
+- **Warden Gate (`./bin/selune warden tick --json`):** `rc=0`, **`gate_pass=true`**, `counts={critical:0, high:0, medium:1, improvement:0, total:1}` — **0 project findings**.
+- **Metrics:** CAG IDs `36/36`, checklist JSON receipts `31/31`, mirror SHA-256 parity `3/3`, **MARS 64-hex pins `604/604`** across 14 ledgers.
+- **Zero-Tolerance, Interface & Non-Vacuity Checks:** `WD-CAG-004/005=0`, `WD-GIT-001=0`, `WD-PY-001=0`, `WD-ATTR-001/002=0`, `WD-DRIFT-001=0`, `WD-MARS-001/002/003=0`, `WD-MBTI-001=0` (closed since Tick 224).
+- **Remaining Finding (1 non-project MEDIUM):** `WD-HOST-TMP` (`/tmp used=1139 MiB`, limit `1024 MiB`, pre-existing non-project files).
+- **Active Verification (0 stalls):** `tools/cbmc/run_cbmc.sh` (`cbmc --sat-solver cadical tools/cbmc/harness_mbcrypto_arena.c`, elapsed `00:09`).
+- **Host Health (PASS):** `STOP=absent` (`level=ok`), btrfs `3,384 GiB` free (`3,288 GiB` unallocated, metadata `66.37%`, global reserve `0`), `MemAvailable=65.2 GiB`, PSI `0.00/0.07/0.06`, `/mnt/ai-scratch=36%`, `/dev/shm=201 MiB`.

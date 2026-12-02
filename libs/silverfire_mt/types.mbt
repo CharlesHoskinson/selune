@@ -68,6 +68,13 @@ pub const VERDICT_NOT_LINKED_YET : Int = 250
 pub const VERDICT_INVALID_ITEM : Int = 251
 
 ///|
+/// BIP-340 chunk evaluation flag forcing 100% exact per-index verification with
+/// zero probabilistic aggregate batch shortcut and zero OS CSPRNG draw.
+/// Matches bit 0 (`SFJ_BATCH_FLAG_FORCE_NO_ENTROPY = 1U`) of the C ABI flags word
+/// in `sfj_pub_verify_bip340_chunk`.
+pub const SFJ_BATCH_FLAG_EXACT_ONLY : Int = 1
+
+///|
 #derive(Eq, Debug)
 pub(all) enum MtOpKind {
   Sha256
@@ -76,7 +83,18 @@ pub(all) enum MtOpKind {
   EcdsaSecp256k1Der
   EcdsaP256Der
   ConwayUtxoPrecheck
+  /// Unconditionally exact per-index BIP-340 Schnorr verification (wire tag `7U`).
+  /// Always passes `SFJ_BATCH_FLAG_EXACT_ONLY`: evaluates every signature
+  /// independently with zero probabilistic aggregate shortcut and zero OS CSPRNG
+  /// assumption, satisfying `JASMIN-SF-032` across all `W` and chunk partitions.
   Bip340SchnorrVerify
+  /// Explicitly opt-in probabilistic 128-bit OS-CSPRNG randomized GLV Pippenger
+  /// XYZZ MSM batch BIP-340 Schnorr verification (wire tag `8U`).
+  /// Soundness assumption: fresh 128-bit non-zero OS CSPRNG weights drawn after
+  /// fixing the chunk (false-accept error bound `<= 2^-128` per chunk), with
+  /// automatic exact per-index serial fallback whenever the aggregate equation
+  /// fails or OS entropy is unavailable.
+  Bip340SchnorrBatchProbabilistic
 }
 
 ///|
@@ -89,6 +107,7 @@ pub fn MtOpKind::wire_tag(self : MtOpKind) -> UInt {
     EcdsaP256Der => 5U
     ConwayUtxoPrecheck => 6U
     Bip340SchnorrVerify => 7U
+    Bip340SchnorrBatchProbabilistic => 8U
   }
 }
 
@@ -102,6 +121,7 @@ pub fn MtOpKind::from_wire_tag(tag : UInt) -> MtOpKind? {
     5U => Some(EcdsaP256Der)
     6U => Some(ConwayUtxoPrecheck)
     7U => Some(Bip340SchnorrVerify)
+    8U => Some(Bip340SchnorrBatchProbabilistic)
     _ => None
   }
 }
@@ -109,7 +129,8 @@ pub fn MtOpKind::from_wire_tag(tag : UInt) -> MtOpKind? {
 ///|
 /// Recommended per-worker chunk size for each operation (`R9`).
 /// Uses 64 for ECDSA (`secp256k1`, `P-256`) and 128 for BIP-340 Schnorr
-/// batch MSM to amortize IPC and batch inversion across 16–24 cores.
+/// (exact per-index and opt-in probabilistic batch MSM) to amortize IPC and
+/// batch inversion across 16–24 cores.
 pub fn MtOpKind::default_chunk_size(self : MtOpKind) -> Int {
   match self {
     Sha256 => DEFAULT_CHUNK_SIZE
@@ -119,6 +140,7 @@ pub fn MtOpKind::default_chunk_size(self : MtOpKind) -> Int {
     EcdsaP256Der => DEFAULT_ECDSA_CHUNK_SIZE
     ConwayUtxoPrecheck => DEFAULT_CHUNK_SIZE
     Bip340SchnorrVerify => DEFAULT_SCHNORR_CHUNK_SIZE
+    Bip340SchnorrBatchProbabilistic => DEFAULT_SCHNORR_CHUNK_SIZE
   }
 }
 

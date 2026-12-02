@@ -32,7 +32,19 @@ fn wb_clean_disasm() -> String {
   "   1e654:\tca020024 \teor\tx4, x1, x2\n" +
   "   1e658:\t8a030084 \tand\tx4, x4, x3\n" +
   "   1e65c:\tca040040 \teor\tx0, x2, x4\n" +
-  "   1e660:\td65f03c0 \tret\n"
+  "   1e660:\td65f03c0 \tret\n" +
+  "000000000001e700 <sf_ecdsa_vault_sign_attempt_rfc6979_ct>:\n" +
+  "   1e700:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e704:\td65f03c0 \tret\n" +
+  "000000000001e750 <sfj_vault_sign_core_ct>:\n" +
+  "   1e750:\taa0003e1 \tmov\tx1, x0\n" +
+  "   1e754:\td65f03c0 \tret\n" +
+  "000000000001e800 <sfj_k1_sign_core_ct_arm>:\n" +
+  "   1e800:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e804:\td65f03c0 \tret\n" +
+  "000000000001e850 <sfj_p256_sign_core_ct_arm>:\n" +
+  "   1e850:\t9b017c00 \tmul\tx0, x0, x1\n" +
+  "   1e854:\td65f03c0 \tret\n"
 }
 
 ///|
@@ -460,7 +472,7 @@ test "tool-computed sha256, toolchain.lock, /proc/self/exe, real objdump scan, a
   assert_eq(src1, src2)
   assert_eq(src1.length(), 71)
   assert_true(src1.has_prefix("sha256:"))
-  assert_eq(files1.length(), 34)
+  assert_eq(files1.length(), 46)
   assert_true(
     match resolve_repo_root("/nonexistent-selune-root-check") {
       Err(_) => true
@@ -586,7 +598,7 @@ test "post_crop_degenerate_class_and_3_entry_pool_coverage" {
 }
 
 ///|
-test "C9 + B6.6: 10 M07 vartime inv_public positive control triggers |t| > 4.5, mbcrypto_c_sha256 & 34 CT files verified, and live objdump covers ECDSA signing/RFC6979/HMAC/inv symbols" {
+test "C9 + B6.6 + R1-H3: 10 M07 vartime inv_public positive control triggers |t| > 4.5, mbcrypto_c_sha256 & 46 CT files verified, and live objdump covers ECDSA signing/RFC6979/HMAC/inv/accelerator symbols" {
   let hw = probe_hardware()
 
   // 1. Deliberate variable-time inversion positive control (10 M07: inv_public swap on secret k)
@@ -599,7 +611,9 @@ test "C9 + B6.6: 10 M07 vartime inv_public positive control triggers |t| > 4.5, 
   assert_true(m07.stats.abs_t_milli_floor > 4500L)
   assert_true(m07.stats.abs_t_milli_floor > 10000L)
 
-  // 2. Verify live C vault one-shot RFC 6979 signer works on BOTH curves and stays linked
+  // 2. Verify live C vault signers (both scalar fallback and shipped native accelerator)
+  //    work on BOTH curves and stay linked
+  assert_true(sfj_vault_ct_available())
   let d_bytes = nd_hex_to_bytes32(
     "4b688df40bcedbe641ddb16ff0a1842d9c67ea1c3bf63f3e0471baa664531d1a",
   )
@@ -613,28 +627,46 @@ test "C9 + B6.6: 10 M07 vartime inv_public positive control triggers |t| > 4.5, 
   assert_true(h_ev != 0UL)
   let acc_secp = ecdsa_vault_sign_s_rfc6979_ct(1, h_ev, r_bytes, dig_bytes, true)
   let acc_p256 = ecdsa_vault_sign_s_rfc6979_ct(2, h_ev, r_bytes, dig_bytes, false)
+  let acc_att_secp = ecdsa_vault_sign_attempt_rfc6979_ct(1, h_ev, dig_bytes, true)
+  let acc_att_p256 = ecdsa_vault_sign_attempt_rfc6979_ct(2, h_ev, dig_bytes, false)
   assert_true(acc_secp != 0UL)
   assert_true(acc_p256 != 0UL)
+  assert_true(acc_att_secp != 0UL)
+  assert_true(acc_att_p256 != 0UL)
   assert_true(ecdsa_vault_free_secret(h_ev))
 
-  // 3. B6.6: mbcrypto_c_sha256 + 34-file canonical source digest covering ct.mbt & mbcrypto.c
+  // 3. B6.6 + R1-H3: mbcrypto_c_sha256 + 46-file canonical source digest covering ct.mbt, mbcrypto.c & crypto_jasmin CT sources
   let root = resolve_repo_root("").unwrap()
   let mbc_hex = compute_mbcrypto_c_sha256(root).unwrap()
   assert_eq(mbc_hex.length(), 64)
   let (_, files) = compute_canonical_source_digest(root).unwrap()
-  assert_eq(files.length(), 34)
+  assert_eq(files.length(), 46)
   assert_true(files.contains("libs/crypto_core/ct.mbt"))
   assert_true(files.contains("libs/crypto_ffi/csrc/mbcrypto.c"))
+  assert_true(files.contains("libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c"))
+  assert_true(files.contains("libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s"))
+  assert_true(files.contains("libs/crypto_jasmin/gen/x86_64/p256_point_ct.s"))
 
   // 4. Live objdump -d scan of this compiled binary covers signing, rfc6979, hmac,
-  //    field/scalar inversion, AND sf_ecdsa_vault_sign_s_rfc6979_ct with 0 leaks!
+  //    field/scalar inversion, sf_ecdsa_vault_sign_s_rfc6979_ct, AND shipped accelerator
+  //    sf_ecdsa_vault_sign_attempt_rfc6979_ct -> sfj_vault_sign_core_ct -> sfj_{k1,p256}_sign_core_ct_{arm,x86} with 0 leaks!
   let (self_path, self_bin_digest, _) = resolve_and_hash_target_binary("", "").unwrap()
   let live_scan = execute_real_objdump_scan(self_path)
   assert_true(live_scan.scan_executed)
   assert_eq(live_scan.branch_leak_count, 0)
-  match @sfct.verify_ecdsa_objdump_scan_gate(live_scan, self_bin_digest) {
+  let req_families = @sfct.default_required_ecdsa_symbol_families()
+  req_families.push(("sf_ecdsa_vault_sign_attempt_rfc6979_ct", ["sf_ecdsa_vault_sign_attempt_rfc6979_ct"]))
+  req_families.push(("sfj_vault_sign_core_ct", ["sfj_vault_sign_core_ct"]))
+  req_families.push(("sfj_k1_sign_core_ct", ["sfj_k1_sign_core_ct_arm", "sfj_k1_sign_core_ct_x86"]))
+  req_families.push(("sfj_p256_sign_core_ct", ["sfj_p256_sign_core_ct_arm", "sfj_p256_sign_core_ct_x86"]))
+  match
+    @sfct.verify_objdump_scan_gate(
+      live_scan,
+      self_bin_digest,
+      required_symbol_families=req_families,
+    ) {
     Ok(_) => ()
-    Err(msg) => fail("C9 live objdump ECDSA symbol gate failed: " + msg)
+    Err(msg) => fail("C9 + R1-H3 live objdump ECDSA/accelerator symbol gate failed: " + msg)
   }
 
   // 5. Missing required symbol family fails closed in verify_ecdsa_objdump_scan_gate

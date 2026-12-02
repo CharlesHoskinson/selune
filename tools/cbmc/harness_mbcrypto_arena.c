@@ -44,8 +44,8 @@ extern uint64_t nondet_u64(void);
 static uint8_t g_cbmc_general_backing[
     MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * MBCRYPTO_SECRET_ARENA_MAX_LEN];
 static uint8_t g_cbmc_vault_backing[
-    (MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS + MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS) *
-    MBCRYPTO_SECRET_ARENA_MAX_LEN];
+    (MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * MBCRYPTO_SECRET_ARENA_MAX_LEN) +
+    (MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS * MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES)];
 
 static void init_arena_views(
     secret_domain_view_t *gen_view,
@@ -113,8 +113,8 @@ static void check_slot_and_scratch_pointer_bounds(
     __CPROVER_assume(sc_idx < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS);
     uint8_t *sp = mbcrypto_vault_scratch_ptr_locked(sc_idx);
     __CPROVER_assert(
-        __CPROVER_w_ok(sp, MBCRYPTO_SECRET_ARENA_MAX_LEN),
-        "vault scratch pointer has full 256B writable bounds for all 0 <= sc_idx < 16");
+        __CPROVER_w_ok(sp, MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES),
+        "vault scratch pointer has full 512B writable bounds for all 0 <= sc_idx < 16");
     __CPROVER_assert(
         sp >= g_cbmc_vault_backing +
             ((size_t)MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN),
@@ -185,13 +185,28 @@ static void check_resolution_isolation_and_typing(
 
     /* One live symbolic-index slot in GENERAL and one in VAULT. */
     secret_arena_slot_t gen_live = {
-        tok_gen, 0ULL, gen_epoch, 1U, SLOT_LIVE, MBCRYPTO_DOMAIN_GENERAL, 0U, 32U, 0
+        .token = tok_gen,
+        .last_token = 0ULL,
+        .gen_epoch = gen_epoch,
+        .generation = 1U,
+        .state = SLOT_LIVE,
+        .domain = MBCRYPTO_DOMAIN_GENERAL,
+        .curve_id = 0U,
+        .len = 32U,
+        .mlocked = 0
     };
     gen_view->slots[idx_gen] = gen_live;
 
     secret_arena_slot_t vault_live = {
-        tok_vault, 0ULL, gen_epoch, 1U, SLOT_LIVE,
-        MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, 32U, 0
+        .token = tok_vault,
+        .last_token = 0ULL,
+        .gen_epoch = gen_epoch,
+        .generation = 1U,
+        .state = SLOT_LIVE,
+        .domain = MBCRYPTO_DOMAIN_ECDSA_VAULT,
+        .curve_id = MBCRYPTO_CURVE_SECP256K1,
+        .len = 32U,
+        .mlocked = 0
     };
     vault_view->slots[idx_vault] = vault_live;
 
@@ -288,6 +303,11 @@ static void check_teardown_retirement(void) {
     slots[0].generation = gen0;
     slots[0].curve_id = MBCRYPTO_CURVE_P256;
     slots[0].len = 32U;
+    slots[0].rfc6979_bound = 1U;
+    slots[0].rfc6979_consumed = 0U;
+    slots[0].bound_curve_id = MBCRYPTO_CURVE_P256;
+    slots[0].bound_d_token = tok0;
+    slots[0].bound_digest32[0] = 0xAAU;
 
     /* Slot 63: live with generation == UINT32_MAX (tests saturation without overflow). */
     uint64_t tok63 = nondet_u64();
@@ -306,8 +326,12 @@ static void check_teardown_retirement(void) {
         slots[0].state == SLOT_FREE &&
         slots[0].generation == gen0 + 1U &&
         slots[0].curve_id == 0U &&
-        slots[0].len == 0U,
-        "teardown retires live slot and increments generation monotonically");
+        slots[0].len == 0U &&
+        slots[0].rfc6979_bound == 0U &&
+        slots[0].rfc6979_consumed == 0U &&
+        slots[0].bound_d_token == 0ULL &&
+        slots[0].bound_digest32[0] == 0U,
+        "teardown retires live slot, clears RFC6979 binding, and increments generation monotonically");
 
     __CPROVER_assert(
         slots[MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS - 1U].token == 0ULL &&

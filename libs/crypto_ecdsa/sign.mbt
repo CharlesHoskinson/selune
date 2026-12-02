@@ -3645,6 +3645,9 @@ fn EcdsaCustodySigner::fence_self_verify_failure(
   }
   self.req_id_by_nonce.set(nonce_hex, req_id)
   self.reservations.set(nonce_hex, Unresolved("self-verify-failed"))
+  if self.fenced_ambiguous_commit is None {
+    self.fenced_ambiguous_commit = Some("self-verify-failed")
+  }
 }
 
 ///|

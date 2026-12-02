@@ -9,7 +9,7 @@ pub const POSITIVE_CONTROL_MIN_T_MILLI : Int64 = 10000L
 pub const ECDSA_SUITE_NAME : String = "SilverfireEcdsa"
 
 ///|
-pub const ECDSA_PRIMITIVE_ID : String = "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,ct_inv,ct_sign_s,to_affine,inv_ct,normalize_low_s,rfc6979_moonbit,rfc6979_c_vault}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512"
+pub const ECDSA_PRIMITIVE_ID : String = "ecdsa.{secp256k1,p256}.{scalar_mul_base_ct,ct_inv,ct_sign_s,to_affine,inv_ct,normalize_low_s,rfc6979_moonbit,rfc6979_c_vault,sf_ecdsa_vault_sign_attempt_rfc6979_ct}+crypto_core.{ct_lookup_u256,ct_lt_u256}+crypto_field.reduce_u512"
 
 ///|
 pub struct BinaryAuditInput {
@@ -241,18 +241,36 @@ pub fn build_and_validate_receipt(
     clean_passed &&
     pos_detected
 
+  let required_families = if audit.require_shipped_signer_symbols {
+    @sfct.default_required_shipped_signer_symbol_families()
+  } else {
+    @sfct.default_required_ecdsa_symbol_families()
+  }
+  required_families.push(
+    (
+      "sf_ecdsa_vault_sign_attempt_rfc6979_ct",
+      ["sf_ecdsa_vault_sign_attempt_rfc6979_ct"],
+    ),
+  )
+  required_families.push(("sfj_vault_sign_core_ct", ["sfj_vault_sign_core_ct"]))
+  required_families.push(
+    (
+      "sfj_k1_sign_core_ct",
+      ["sfj_k1_sign_core_ct_arm", "sfj_k1_sign_core_ct_x86"],
+    ),
+  )
+  required_families.push(
+    (
+      "sfj_p256_sign_core_ct",
+      ["sfj_p256_sign_core_ct_arm", "sfj_p256_sign_core_ct_x86"],
+    ),
+  )
   let (objdump_gate_passed, objdump_gate_error) = match
-    (if audit.require_shipped_signer_symbols {
-      @sfct.verify_shipped_signer_objdump_scan_gate(
-        audit.objdump_scan,
-        audit.binary_digest,
-      )
-    } else {
-      @sfct.verify_ecdsa_objdump_scan_gate(
-        audit.objdump_scan,
-        audit.binary_digest,
-      )
-    }) {
+    @sfct.verify_objdump_scan_gate(
+      audit.objdump_scan,
+      audit.binary_digest,
+      required_symbol_families=required_families,
+    ) {
     Ok(_) => (true, "")
     Err(msg) => (false, msg)
   }

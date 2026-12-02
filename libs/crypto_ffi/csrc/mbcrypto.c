@@ -615,7 +615,21 @@ typedef struct {
     uint32_t curve_id;    /* 0 = untyped/general; MBCRYPTO_CURVE_* = typed VaultHandle */
     uint32_t len;         /* 1..MBCRYPTO_SECRET_ARENA_MAX_LEN when live */
     int      mlocked;     /* 1 if arena backing page lock succeeded, else 0 */
+    /* R1-H7a / F-03: RFC 6979 nonce-slot binding to (d, gen, curve, digest, retry_idx) */
+    uint8_t  rfc6979_bound;
+    uint8_t  rfc6979_consumed;
+    uint32_t bound_curve_id;
+    uint32_t bound_retry_idx;
+    uint64_t bound_d_token;
+    uint64_t bound_d_gen;
+    uint8_t  bound_digest32[32];
 } secret_arena_slot_t;
+
+enum {
+    MBCRYPTO_SCRATCH_FREE        = 0U,
+    MBCRYPTO_SCRATCH_IN_USE      = 1U,
+    MBCRYPTO_SCRATCH_QUARANTINED = 2U
+};
 
 static pthread_once_t            g_lifecycle_once   = PTHREAD_ONCE_INIT;
 static _Atomic uint64_t          g_global_gen_epoch = 1ULL;
@@ -652,12 +666,23 @@ static mbcrypto_guarded_region_t g_secret_region         = { 0, 0, NULL, NULL, 0
 static mbcrypto_guarded_region_t g_vault_region          = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0 };
 
 #ifdef MBCRYPTO_TEST_HOOKS
-static pthread_mutex_t  g_hook_mu                 = PTHREAD_MUTEX_INITIALIZER;
-static mbcrypto_hook_fn g_hook_fn                 = NULL;
-static void            *g_hook_ctx                = NULL;
-static _Atomic int      g_test_force_mlock_fail   = 0;
-static _Atomic int      g_test_force_entropy_fail = 0;
+static pthread_mutex_t  g_hook_mu                            = PTHREAD_MUTEX_INITIALIZER;
+static mbcrypto_hook_fn g_hook_fn                            = NULL;
+static void            *g_hook_ctx                           = NULL;
+static _Atomic int      g_test_force_mlock_fail              = 0;
+static _Atomic int      g_test_force_entropy_fail            = 0;
+static _Atomic int      g_test_force_scratch_wipe_verify_fail = 0;
 #endif
+
+static void mbcrypto_secret_slot_clear_rfc6979_binding(secret_arena_slot_t *slot) {
+    slot->rfc6979_bound    = 0U;
+    slot->rfc6979_consumed = 0U;
+    slot->bound_curve_id   = 0U;
+    slot->bound_retry_idx  = 0U;
+    slot->bound_d_token    = 0ULL;
+    slot->bound_d_gen      = 0ULL;
+    mbcrypto_secure_zero(slot->bound_digest32, sizeof(slot->bound_digest32));
+}
 
 static inline uint64_t mbcrypto_advance_global_epoch(void) {
     return atomic_fetch_add_explicit(&g_global_gen_epoch, 1ULL, memory_order_acq_rel) + 1ULL;
@@ -876,6 +901,7 @@ static void mbcrypto_secret_retire_slots_on_teardown_locked(
         slot->curve_id = 0U;
         slot->len      = 0U;
         slot->mlocked  = 0;
+        mbcrypto_secret_slot_clear_rfc6979_binding(slot);
         if (slot->state != SLOT_EXHAUSTED) {
             if (slot->generation == UINT32_MAX) {
                 slot->state = SLOT_EXHAUSTED;
@@ -2041,8 +2067,9 @@ static int mbcrypto_secret_get_domain_view(uint32_t domain, secret_domain_view_t
         out->retired_ring = g_vault_retired_tokens;
         out->retired_head = &g_vault_retired_head;
         out->raw_bytes    =
-            (size_t)(MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS + MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS) *
-            (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN;
+            ((size_t)MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN) +
+            ((size_t)MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS *
+             (size_t)MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES);
         return 1;
     }
     return 0;
@@ -2062,6 +2089,7 @@ static void mbcrypto_secret_meta_init_once_locked(void) {
         g_secret_slots[i].curve_id   = 0U;
         g_secret_slots[i].len        = 0U;
         g_secret_slots[i].mlocked    = 0;
+        mbcrypto_secret_slot_clear_rfc6979_binding(&g_secret_slots[i]);
 
         g_vault_slots[i].token       = 0ULL;
         g_vault_slots[i].last_token  = 0ULL;
@@ -2072,6 +2100,7 @@ static void mbcrypto_secret_meta_init_once_locked(void) {
         g_vault_slots[i].curve_id    = 0U;
         g_vault_slots[i].len         = 0U;
         g_vault_slots[i].mlocked     = 0;
+        mbcrypto_secret_slot_clear_rfc6979_binding(&g_vault_slots[i]);
     }
     memset(g_vault_scratch_in_use, 0, sizeof(g_vault_scratch_in_use));
     g_secret_meta_init = 1;
@@ -2084,8 +2113,10 @@ static inline uint8_t *mbcrypto_secret_slot_ptr_from_view(
 }
 
 static inline uint8_t *mbcrypto_vault_scratch_ptr_locked(uint32_t scratch_idx) {
-    size_t slot_idx = (size_t)MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS + (size_t)scratch_idx;
-    return g_vault_region.data_base + (slot_idx * (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN);
+    size_t base_bytes =
+        (size_t)MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS * (size_t)MBCRYPTO_SECRET_ARENA_MAX_LEN;
+    return g_vault_region.data_base + base_bytes +
+           ((size_t)scratch_idx * (size_t)MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES);
 }
 
 static int mbcrypto_secret_domain_ensure_init_locked(
@@ -2117,6 +2148,7 @@ static int mbcrypto_secret_domain_ensure_init_locked(
                 view.slots[i].domain  = domain;
                 view.slots[i].len     = 0U;
                 view.slots[i].mlocked = 0;
+                mbcrypto_secret_slot_clear_rfc6979_binding(&view.slots[i]);
                 if (view.slots[i].generation == 0U) {
                     view.slots[i].generation = 1U;
                 }
@@ -2255,6 +2287,7 @@ static mbcrypto_status_t mbcrypto_secret_alloc_in_view_locked(
             slot->state     = SLOT_LIVE;
             slot->len       = (uint32_t)len;
             slot->mlocked   = locked;
+            mbcrypto_secret_slot_clear_rfc6979_binding(slot);
             *view->next_slot = (idx + 1U) % MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS;
             *out = tok;
             if (out_mlocked != NULL) {
@@ -2519,6 +2552,16 @@ static uint64_t ct_sub_u256(
 }
 
 /* Returns 1ULL iff a != 0, 0ULL iff a == 0, in constant time. */
+static inline uint64_t mbcrypto_ct_value_barrier_u64(uint64_t v) {
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : "+r"(v));
+    return v;
+#else
+    volatile uint64_t tmp = v;
+    return tmp;
+#endif
+}
+
 static uint64_t ct_u256_is_nonzero(const uint64_t a[4]) {
     uint64_t acc = a[0] | a[1] | a[2] | a[3];
     return (acc | (0ULL - acc)) >> 63;
@@ -2535,9 +2578,10 @@ static void ct_bits2octets_mod_order(
     load_u256_be_to_le4(digest32, z);
     uint64_t borrow = ct_sub_u256(diff, z, order);
     /* borrow == 0 => z >= order => select diff; borrow == 1 => z < order => select z */
-    uint64_t use_sub = 0ULL - (1ULL - borrow);
+    uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - borrow));
+    uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
     for (size_t i = 0U; i < 4U; ++i) {
-        res[i] = (z[i] & ~use_sub) | (diff[i] & use_sub);
+        res[i] = (z[i] & keep_sub) | (diff[i] & use_sub);
     }
     store_u256_le4_to_be(res, h1_be32);
     mbcrypto_secure_zero(z, sizeof(z));
@@ -2545,9 +2589,108 @@ static void ct_bits2octets_mod_order(
     mbcrypto_secure_zero(res, sizeof(res));
 }
 
-/* Pure stack-wiped HMAC-SHA-256 with a 32-byte key and up to 4 scatter segments.
+/* Guarded-arena HMAC-SHA-256 working state (240 B on LP64), embedded inside
+ * sf_sign_workspace_t so zero DRBG/HMAC secrets live on the thread stack. */
+typedef struct {
+    sha256_ctx_t ctx;        /* 112 B on LP64 */
+    uint8_t      pad[64];    /*  64 B (reused sequentially for ipad then opad) */
+    uint8_t      inner[32];  /*  32 B */
+    uint8_t      tmp_out[32];/*  32 B */
+} sf_hmac_k32_scratch_t;
+
+/* Exactly 512 bytes, placed directly inside a dedicated mlocked, guard-paged,
+ * MADV_DONTFORK|MADV_DONTDUMP slot in g_vault_region (R1-H5 / F-05).
+ * Phase 1 (drbg) holds x_be, h1, K, V, k_be, and HMAC working state; wiped
+ * completely before entering Phase 2 (sign). */
+typedef struct {
+    uint64_t d[4];
+    uint64_t k[4];
+    uint64_t tmp[4];
+    union {
+        struct {
+            uint8_t               x_be[32];
+            uint8_t               h1[32];
+            uint8_t               K[32];
+            uint8_t               V[32];
+            uint8_t               k_be[32];
+            sf_hmac_k32_scratch_t hmac;
+            uint64_t              found_mask;
+            uint32_t              accepted;
+            uint32_t              pad0;
+        } drbg;
+        struct {
+            uint64_t k_inv[4];
+            uint64_t r_m[4];
+            uint64_t z_m[4];
+            uint64_t acc[4];
+            uint64_t s_out[4];
+            uint64_t r_y[4];
+            uint8_t  r_calc_be[32];
+            uint8_t  pad_sign[192];
+        } sign;
+    } phase;
+} sf_sign_workspace_t;
+
+_Static_assert(sizeof(sf_sign_workspace_t) == MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES,
+               "sf_sign_workspace_t must fit exactly in one 512-byte mlocked vault scratch slot");
+
+/* Acquire a free (state == MBCRYPTO_SCRATCH_FREE) mlocked vault scratch slot
+ * under g_secret_mu. Quarantined slots (state == 2U) are NEVER reissued (F-14). */
+static int mbcrypto_vault_scratch_acquire_locked(
+    uint32_t *out_idx, sf_sign_workspace_t **out_ws)
+{
+    for (uint32_t i = 0U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
+        if (g_vault_scratch_in_use[i] == MBCRYPTO_SCRATCH_FREE) {
+            g_vault_scratch_in_use[i] = MBCRYPTO_SCRATCH_IN_USE;
+            sf_sign_workspace_t *ws =
+                (sf_sign_workspace_t *)(void *)mbcrypto_vault_scratch_ptr_locked(i);
+            mbcrypto_secure_zero(ws, sizeof(*ws));
+            *out_idx = i;
+            *out_ws  = ws;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Wipe and verify an mlocked vault scratch slot, then release under g_secret_mu.
+ * F-14: If wipe readback verification fails (wiped_ok == 0), quarantine the slot
+ * permanently (MBCRYPTO_SCRATCH_QUARANTINED = 2U) so it can NEVER be reissued. */
+static int mbcrypto_vault_scratch_wipe_and_release(
+    uint32_t ws_idx, sf_sign_workspace_t *ws, int count_wipe)
+{
+    mbcrypto_secure_zero(ws, sizeof(*ws));
+    int wiped_ok = mbcrypto_volatile_is_all_zero(ws, sizeof(*ws));
+#ifdef MBCRYPTO_TEST_HOOKS
+    if (atomic_load_explicit(
+            &g_test_force_scratch_wipe_verify_fail, memory_order_acquire) != 0) {
+        wiped_ok = 0;
+    }
+#endif
+    pthread_mutex_lock(&g_secret_mu);
+    if (wiped_ok) {
+        if (count_wipe != 0) {
+            g_secret_wipe_count += 1ULL;
+        }
+        g_vault_scratch_in_use[ws_idx] = MBCRYPTO_SCRATCH_FREE;
+    } else {
+        g_vault_scratch_in_use[ws_idx] = MBCRYPTO_SCRATCH_QUARANTINED;
+    }
+    if (g_secret_in_flight > 0U) {
+        g_secret_in_flight -= 1U;
+    }
+    if (g_secret_in_flight == 0U && g_secret_shutting_down != 0) {
+        pthread_cond_broadcast(&g_secret_drain_cv);
+    }
+    pthread_mutex_unlock(&g_secret_mu);
+    return wiped_ok;
+}
+
+/* Guarded-arena HMAC-SHA-256 with a 32-byte key and up to 4 scatter segments.
+ * All working state lives strictly in hs (inside mlocked sf_sign_workspace_t).
  * Alias-safe: out32 may overlap key32 or any msg segment. */
-static void mbcrypto_hmac_sha256_k32(
+static void mbcrypto_hmac_sha256_k32_ws(
+    sf_hmac_k32_scratch_t *hs,
     const uint8_t key32[32],
     const uint8_t *m1, size_t l1,
     const uint8_t *m2, size_t l2,
@@ -2555,49 +2698,43 @@ static void mbcrypto_hmac_sha256_k32(
     const uint8_t *m4, size_t l4,
     uint8_t out32[32])
 {
-    uint8_t ipad[64];
-    uint8_t opad[64];
-    uint8_t inner[32];
-    uint8_t tmp_out[32];
-    sha256_ctx_t ctx;
-
     for (size_t i = 0U; i < 32U; ++i) {
-        ipad[i] = (uint8_t)(key32[i] ^ 0x36U);
-        opad[i] = (uint8_t)(key32[i] ^ 0x5cU);
+        hs->pad[i] = (uint8_t)(key32[i] ^ 0x36U);
     }
     for (size_t i = 32U; i < 64U; ++i) {
-        ipad[i] = 0x36U;
-        opad[i] = 0x5cU;
+        hs->pad[i] = 0x36U;
     }
 
-    sha256_init(&ctx);
-    sha256_update(&ctx, ipad, sizeof(ipad));
+    sha256_init(&hs->ctx);
+    sha256_update(&hs->ctx, hs->pad, sizeof(hs->pad));
     if (m1 != NULL && l1 > 0U) {
-        sha256_update(&ctx, m1, l1);
+        sha256_update(&hs->ctx, m1, l1);
     }
     if (m2 != NULL && l2 > 0U) {
-        sha256_update(&ctx, m2, l2);
+        sha256_update(&hs->ctx, m2, l2);
     }
     if (m3 != NULL && l3 > 0U) {
-        sha256_update(&ctx, m3, l3);
+        sha256_update(&hs->ctx, m3, l3);
     }
     if (m4 != NULL && l4 > 0U) {
-        sha256_update(&ctx, m4, l4);
+        sha256_update(&hs->ctx, m4, l4);
     }
-    sha256_final(&ctx, inner);
+    sha256_final(&hs->ctx, hs->inner);
 
-    sha256_init(&ctx);
-    sha256_update(&ctx, opad, sizeof(opad));
-    sha256_update(&ctx, inner, sizeof(inner));
-    sha256_final(&ctx, tmp_out);
+    for (size_t i = 0U; i < 32U; ++i) {
+        hs->pad[i] = (uint8_t)(key32[i] ^ 0x5cU);
+    }
+    for (size_t i = 32U; i < 64U; ++i) {
+        hs->pad[i] = 0x5cU;
+    }
 
-    memcpy(out32, tmp_out, 32U);
+    sha256_init(&hs->ctx);
+    sha256_update(&hs->ctx, hs->pad, sizeof(hs->pad));
+    sha256_update(&hs->ctx, hs->inner, sizeof(hs->inner));
+    sha256_final(&hs->ctx, hs->tmp_out);
 
-    mbcrypto_secure_zero(ipad, sizeof(ipad));
-    mbcrypto_secure_zero(opad, sizeof(opad));
-    mbcrypto_secure_zero(inner, sizeof(inner));
-    mbcrypto_secure_zero(tmp_out, sizeof(tmp_out));
-    mbcrypto_secure_zero(&ctx, sizeof(ctx));
+    memcpy(out32, hs->tmp_out, 32U);
+    mbcrypto_secure_zero(hs, sizeof(*hs));
 }
 
 mbcrypto_status_t mbcrypto_secret_read_u64_le4_domain(
@@ -2690,21 +2827,13 @@ void mbcrypto_wipe_u64_array(uint64_t *buf, uint32_t len) {
 }
 
 _Static_assert(
-    (MBCRYPTO_RFC6979_MAX_RETRIES + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS) <=
+    MBCRYPTO_RFC6979_MAX_RETRY_IDX == MBCRYPTO_RFC6979_MAX_RETRIES &&
+    MBCRYPTO_RFC6979_MAX_RETRY_IDX <= (UINT32_MAX - 1U - MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS) &&
+    (MBCRYPTO_RFC6979_MAX_RETRY_IDX + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS) <=
         MBCRYPTO_RFC6979_MAX_DRBG_STEPS,
-    "RFC 6979 fixed CT window must fit within MBCRYPTO_RFC6979_MAX_DRBG_STEPS");
+    "RFC 6979 fixed CT window must not overflow uint32_t and must fit within MBCRYPTO_RFC6979_MAX_DRBG_STEPS");
 
 static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]);
-
-static inline uint64_t mbcrypto_ct_value_barrier_u64(uint64_t v) {
-#if defined(__GNUC__) || defined(__clang__)
-    __asm__ __volatile__("" : "+r"(v));
-    return v;
-#else
-    volatile uint64_t tmp = v;
-    return tmp;
-#endif
-}
 
 static inline uint64_t ct_sbb_u64_borrow_only(
     uint64_t a, uint64_t b, uint64_t borrow_in)
@@ -2798,131 +2927,136 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
     if ((alloc_flags & ~MBCRYPTO_ALLOC_STRICT_GUARDED) != 0U) {
         return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_POLICY_REQUIRED);
     }
-    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRIES) {
+    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) {
         return make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
     }
-    if (mbcrypto_region_is_forked(view.region)) {
+    if (mbcrypto_region_is_forked(view.region) || mbcrypto_region_is_forked(&g_vault_region)) {
         return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_FORKED_CHILD);
     }
-
-    uint64_t order[4]   = { 0ULL, 0ULL, 0ULL, 0ULL };
-    uint64_t x_limbs[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
-    uint64_t diff[4]    = { 0ULL, 0ULL, 0ULL, 0ULL };
-    uint8_t  x[32];
-    uint8_t  h1[32];
-    uint8_t  K[32];
-    uint8_t  V[32];
-    uint8_t  k_out[32];
-    int      in_flight_pinned = 0;
-    mbcrypto_status_t ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
-
-    memset(x, 0, sizeof(x));
-    memset(h1, 0, sizeof(h1));
-    memset(K, 0, sizeof(K));
-    memset(V, 0, sizeof(V));
-    memset(k_out, 0, sizeof(k_out));
 
     /* Restrict order_be32 strictly to the supported 256-bit curve orders
      * (secp256k1 and P-256) to close arbitrary chosen-order oracles (SF-01).
      * Both orders satisfy order > 2^255 so bits2octets needs at most 1 sub. */
     if (!mbcrypto_is_supported_curve_order_be32(order_be32)) {
-        ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_ORDER);
-        goto cleanup;
+        return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_ORDER);
     }
+
+    uint64_t order[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
     load_u256_be_to_le4(order_be32, order);
 
-    /* Read 32-byte private key directly from guarded secret/vault arena slot. */
+    uint32_t ws_idx = MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS;
+    sf_sign_workspace_t *ws = NULL;
+    mbcrypto_status_t ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+
+    /* Read 32-byte private key directly from guarded secret/vault arena into
+     * mlocked sf_sign_workspace_t (zero thread-stack copies of d/K/V/k). */
     pthread_mutex_lock(&g_secret_mu);
     if (g_secret_shutting_down != 0) {
         pthread_mutex_unlock(&g_secret_mu);
-        ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_SHUTTING_DOWN);
-        goto cleanup;
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_SHUTTING_DOWN);
     }
-    if (!mbcrypto_secret_domain_ensure_init_locked(domain, &view)) {
-        int forked = mbcrypto_region_is_forked(view.region);
+    if (!mbcrypto_secret_domain_ensure_init_locked(domain, &view) ||
+        !mbcrypto_secret_domain_ensure_init_locked(MBCRYPTO_DOMAIN_ECDSA_VAULT, NULL)) {
+        int forked = mbcrypto_region_is_forked(view.region) ||
+                     mbcrypto_region_is_forked(&g_vault_region);
         pthread_mutex_unlock(&g_secret_mu);
-        ret = make_status(
+        return make_status(
             MBCRYPTO_ERR_INTERNAL,
             forked ? MBCRYPTO_DETAIL_FORKED_CHILD : MBCRYPTO_DETAIL_ARENA_INIT_FAILED);
-        goto cleanup;
     }
     {
         uint32_t idx = 0U;
         mbcrypto_status_t st = mbcrypto_secret_resolve_live_locked(&view, domain, secret_handle, &idx);
         if (st.code != MBCRYPTO_OK) {
             pthread_mutex_unlock(&g_secret_mu);
-            ret = st;
-            goto cleanup;
+            return st;
         }
         if (view.slots[idx].len != 32U) {
             pthread_mutex_unlock(&g_secret_mu);
-            ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH);
-            goto cleanup;
+            return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH);
         }
-        memcpy(x, mbcrypto_secret_slot_ptr_from_view(&view, idx), 32U);
+        if (!mbcrypto_vault_scratch_acquire_locked(&ws_idx, &ws)) {
+            pthread_mutex_unlock(&g_secret_mu);
+            return make_status(MBCRYPTO_ERR_CAPACITY, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
+        }
+        memcpy(ws->phase.drbg.x_be, mbcrypto_secret_slot_ptr_from_view(&view, idx), 32U);
+        load_u256_be_to_le4(ws->phase.drbg.x_be, ws->d);
         g_secret_read_count += 1ULL;
         g_secret_in_flight  += 1U;
-        in_flight_pinned     = 1;
     }
     pthread_mutex_unlock(&g_secret_mu);
 
-    /* Validate 1 <= x < order in constant time. */
-    load_u256_be_to_le4(x, x_limbs);
-    if ((ct_u256_is_nonzero(x_limbs) & ct_sub_u256(diff, x_limbs, order)) != 1ULL) {
+    /* Validate 1 <= x < order in constant time inside mlocked workspace. */
+    if ((ct_u256_is_nonzero(ws->d) & ct_sub_u256(ws->tmp, ws->d, order)) != 1ULL) {
         ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
         goto cleanup;
     }
 
     /* RFC 6979 Sec 2.3.4: h1 = bits2octets(digest32) mod order */
-    ct_bits2octets_mod_order(h1, digest32, order);
+    ct_bits2octets_mod_order(ws->phase.drbg.h1, digest32, order);
 
-    /* RFC 6979 Sec 3.2 steps b..g */
-    memset(V, 0x01, 32U);
-    memset(K, 0x00, 32U);
+    /* RFC 6979 Sec 3.2 steps b..g strictly inside guarded mlocked workspace */
+    memset(ws->phase.drbg.V, 0x01, 32U);
+    memset(ws->phase.drbg.K, 0x00, 32U);
     {
         const uint8_t marker0 = 0x00U;
         const uint8_t marker1 = 0x01U;
 
         /* Step d & e */
-        mbcrypto_hmac_sha256_k32(K, V, 32U, &marker0, 1U, x, 32U, h1, 32U, K);
-        mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, &marker0, 1U,
+            ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
+            ws->phase.drbg.K);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+            ws->phase.drbg.V);
 
         /* Step f & g */
-        mbcrypto_hmac_sha256_k32(K, V, 32U, &marker1, 1U, x, 32U, h1, 32U, K);
-        mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, &marker1, 1U,
+            ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
+            ws->phase.drbg.K);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+            ws->phase.drbg.V);
 
-        /* Step h: pure public fixed-iteration constant-time DRBG schedule (SF-01).
-         * Always execute fixed_steps = retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS
-         * (retry_idx + 5U) public HMAC-DRBG rounds with strictly branchless candidate selection
-         * (mbcrypto_rfc6979_select_candidate_ct) and ZERO secret-dependent tail loop or early
-         * break. Exhaustion probability is <= 2^-160 at retry_idx=0 (<= 2^-145.6 at max
-         * retry_idx=16) on P-256 and <= 2^-638 on secp256k1; fail closed with
-         * MBCRYPTO_ERR_OUT_OF_BOUNDS / MBCRYPTO_DETAIL_RETRY_LIMIT if exhausted. */
-        uint32_t accepted = 0U;
-        uint64_t found_mask = 0ULL;
+        /* Step h: pure public fixed-iteration constant-time DRBG schedule (SF-01). */
+        ws->phase.drbg.accepted   = 0U;
+        ws->phase.drbg.found_mask = 0ULL;
         const uint32_t fixed_steps =
             retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
 
         for (uint32_t step = 0U; step < fixed_steps; ++step) {
-            mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.V);
             mbcrypto_rfc6979_select_candidate_ct(
-                k_out, V, order, retry_idx, &accepted, &found_mask);
+                ws->phase.drbg.k_be, ws->phase.drbg.V, order, retry_idx,
+                &ws->phase.drbg.accepted, &ws->phase.drbg.found_mask);
             /* Step h.3: K = HMAC(K, V || 0x00); V = HMAC(K, V) */
-            mbcrypto_hmac_sha256_k32(K, V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U, K);
-            mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.K);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.V);
         }
 
-        int found = (mbcrypto_ct_value_barrier_u64(found_mask) != 0ULL) ? 1 : 0;
-        mbcrypto_secure_zero(&accepted, sizeof(accepted));
-        mbcrypto_secure_zero(&found_mask, sizeof(found_mask));
-
+        int found = (mbcrypto_ct_value_barrier_u64(ws->phase.drbg.found_mask) != 0ULL) ? 1 : 0;
         if (!found) {
             ret = make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
             goto cleanup;
         }
     }
 
-    /* Allocate and populate winning k directly inside the domain's guarded mmap arena. */
+    /* Allocate and populate winning k directly from guarded workspace into domain arena. */
     pthread_mutex_lock(&g_secret_mu);
     if (g_secret_shutting_down != 0) {
         pthread_mutex_unlock(&g_secret_mu);
@@ -2955,35 +3089,21 @@ static mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain_impl(
         }
         uint8_t *k_mem = mbcrypto_secret_slot_ptr_from_view(&view, k_idx);
         mbcrypto_secure_zero(k_mem, MBCRYPTO_SECRET_ARENA_MAX_LEN);
-        memcpy(k_mem, k_out, 32U);
+        memcpy(k_mem, ws->phase.drbg.k_be, 32U);
         *out_k_handle = k_handle;
         ret = make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
     }
     pthread_mutex_unlock(&g_secret_mu);
 
 cleanup:
-    if (in_flight_pinned) {
-        pthread_mutex_lock(&g_secret_mu);
-        if (g_secret_in_flight > 0U) {
-            g_secret_in_flight -= 1U;
-        }
-        if (g_secret_in_flight == 0U && g_secret_shutting_down != 0) {
-            pthread_cond_broadcast(&g_secret_drain_cv);
-        }
-        pthread_mutex_unlock(&g_secret_mu);
-    }
-    mbcrypto_secure_zero(x, sizeof(x));
-    mbcrypto_secure_zero(h1, sizeof(h1));
-    mbcrypto_secure_zero(K, sizeof(K));
-    mbcrypto_secure_zero(V, sizeof(V));
-    mbcrypto_secure_zero(k_out, sizeof(k_out));
-    mbcrypto_wipe_u64_array(x_limbs, 4U);
-    mbcrypto_wipe_u64_array(diff, 4U);
     mbcrypto_wipe_u64_array(order, 4U);
-    (void)mbcrypto_volatile_is_all_zero(x, sizeof(x));
-    (void)mbcrypto_volatile_is_all_zero(K, sizeof(K));
-    (void)mbcrypto_volatile_is_all_zero(V, sizeof(V));
-    (void)mbcrypto_volatile_is_all_zero(k_out, sizeof(k_out));
+    if (!mbcrypto_vault_scratch_wipe_and_release(ws_idx, ws, 0)) {
+        if (*out_k_handle != 0ULL) {
+            (void)mbcrypto_secret_wipe_free_domain(domain, *out_k_handle);
+            *out_k_handle = 0ULL;
+        }
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
+    }
     return ret;
 }
 
@@ -3066,22 +3186,6 @@ static const mbcrypto_curve_order_t CURVE_ORDER_P256 = {
     }
 };
 
-/* Exactly 256 bytes (8 x 32-byte scalars), placed directly inside a dedicated
- * mlocked, guard-paged, MADV_DONTFORK|MADV_DONTDUMP slot in g_vault_region. */
-typedef struct {
-    uint64_t d[4];
-    uint64_t k[4];
-    uint64_t k_inv[4];
-    uint64_t r_m[4];
-    uint64_t z_m[4];
-    uint64_t acc[4];
-    uint64_t tmp[4];
-    uint64_t s_out[4];
-} sf_sign_workspace_t;
-
-_Static_assert(sizeof(sf_sign_workspace_t) == MBCRYPTO_SECRET_ARENA_MAX_LEN,
-               "sf_sign_workspace_t must fit exactly in one 256-byte mlocked vault scratch slot");
-
 static int mbcrypto_is_supported_curve_order_be32(const uint8_t order_be32[32]) {
     if (order_be32 == NULL) {
         return 0;
@@ -3151,13 +3255,35 @@ static void ct_mod_add_u256(
     mbcrypto_secure_zero(diff, sizeof(diff));
 }
 
-/* Constant-time CIOS Montgomery multiplication: out = a * b * R^(-1) mod n.
+/* Constant-time modular subtraction: out = (a - b) mod n, for 0 <= a, b < n < 2^256. */
+static void ct_mod_sub_u256(
+    uint64_t out[4], const uint64_t a[4], const uint64_t b[4], const uint64_t n[4])
+{
+    uint64_t diff[4];
+    uint64_t sum[4];
+    uint64_t borrow = ct_sub_u256(diff, a, b);
+    uint64_t carry = 0ULL;
+    carry = ct_adc_u64(diff[0], n[0], carry, &sum[0]);
+    carry = ct_adc_u64(diff[1], n[1], carry, &sum[1]);
+    carry = ct_adc_u64(diff[2], n[2], carry, &sum[2]);
+    (void)ct_adc_u64(diff[3], n[3], carry, &sum[3]);
+
+    uint64_t mask = 0ULL - borrow;
+    for (size_t i = 0U; i < 4U; ++i) {
+        out[i] = (diff[i] & ~mask) | (sum[i] & mask);
+    }
+    mbcrypto_secure_zero(diff, sizeof(diff));
+    mbcrypto_secure_zero(sum, sizeof(sum));
+}
+
+/* Constant-time CIOS Montgomery multiplication: out = a * b * R^(-1) mod mod.
  * Safe when out aliases a and/or b. Wipes all stack temporaries before return. */
-static void ct_mont_mul_u256(
+static void ct_mont_mul_mod_u256(
     uint64_t out[4],
     const uint64_t a[4],
     const uint64_t b[4],
-    const mbcrypto_curve_order_t *curve)
+    const uint64_t mod[4],
+    uint64_t n0_prime)
 {
     uint64_t t[5] = { 0ULL, 0ULL, 0ULL, 0ULL, 0ULL };
     uint64_t diff[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
@@ -3175,16 +3301,16 @@ static void ct_mont_mul_u256(
         }
         uint64_t extra = ct_adc_u64(t[4], carry, 0ULL, &t[4]);
 
-        uint64_t m = t[0] * curve->n0_prime;
+        uint64_t m = t[0] * n0_prime;
         uint64_t hi0 = 0ULL, lo0 = 0ULL;
-        ct_mul64_full(m, curve->n[0], &hi0, &lo0);
+        ct_mul64_full(m, mod[0], &hi0, &lo0);
         uint64_t dummy = 0ULL;
         uint64_t c0 = ct_adc_u64(t[0], lo0, 0ULL, &dummy);
         carry = hi0 + c0;
 
         for (size_t j = 1U; j < 4U; ++j) {
             uint64_t hi = 0ULL, lo = 0ULL;
-            ct_mul64_full(m, curve->n[j], &hi, &lo);
+            ct_mul64_full(m, mod[j], &hi, &lo);
             uint64_t s1 = 0ULL, s2 = 0ULL;
             uint64_t c1 = ct_adc_u64(t[j], lo, 0ULL, &s1);
             uint64_t c2 = ct_adc_u64(s1, carry, 0ULL, &s2);
@@ -3197,7 +3323,7 @@ static void ct_mont_mul_u256(
         t[4] = extra + c_top2;
     }
 
-    uint64_t borrow = ct_sub_u256(diff, t, curve->n);
+    uint64_t borrow = ct_sub_u256(diff, t, mod);
     uint64_t need_sub = t[4] | (1ULL - borrow);
     uint64_t mask = 0ULL - need_sub;
     for (size_t i = 0U; i < 4U; ++i) {
@@ -3206,6 +3332,15 @@ static void ct_mont_mul_u256(
 
     mbcrypto_secure_zero(t, sizeof(t));
     mbcrypto_secure_zero(diff, sizeof(diff));
+}
+
+static void ct_mont_mul_u256(
+    uint64_t out[4],
+    const uint64_t a[4],
+    const uint64_t b[4],
+    const mbcrypto_curve_order_t *curve)
+{
+    ct_mont_mul_mod_u256(out, a, b, curve->n, curve->n0_prime);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -3665,6 +3800,381 @@ MBCRYPTO_LINKAGE void mbcrypto_ct_modinv_u256(
     (void)e0; (void)e1; (void)e2; (void)e3; (void)e4;
 }
 
+#ifdef MBCRYPTO_ENABLE_SFJ_CT
+extern int32_t sfj_vault_ct_available(void);
+extern int32_t sfj_vault_sign_core_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4]);
+extern int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4]);
+#endif
+
+/* -------------------------------------------------------------------------- */
+/* Constant-Time C11 [k]G Fallback (Renes-Costello-Batina Complete Formulas)  */
+/* Used by mbcrypto_vault_handle_sign_scalar_ct to verify r == ([k]G).x mod n */
+/* even when the accelerated SFJ CT backend is unavailable (R1-H7a / F-03).   */
+/* -------------------------------------------------------------------------- */
+
+typedef struct {
+    uint64_t p[4];
+    uint64_t p_minus_2[4];
+    uint64_t r_mod_p[4];
+    uint64_t p0_prime;
+    uint64_t b_mont[4];
+    uint64_t b3_mont[4];
+    uint64_t gx_mont[4];
+    uint64_t gy_mont[4];
+    int      a_is_minus_3;
+} mbcrypto_curve_fp_t;
+
+static const mbcrypto_curve_fp_t CURVE_FP_SECP256K1 = {
+    { 0xFFFFFFFEFFFFFC2FULL, 0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL },
+    { 0xFFFFFFFEFFFFFC2DULL, 0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL },
+    { 0x00000001000003D1ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL },
+    0xD838091DD2253531ULL,
+    { 0x0000000700001AB7ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL },
+    { 0x0000001500005025ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL },
+    { 0xD7362E5A487E2097ULL, 0x231E295329BC66DBULL, 0x979F48C033FD129CULL, 0x9981E643E9089F48ULL },
+    { 0xB15EA6D2D3DBABE2ULL, 0x8DFC5D5D1F1DC64DULL, 0x70B6B59AAC19C136ULL, 0xCF3F851FD4A582D6ULL },
+    0
+};
+
+static const mbcrypto_curve_fp_t CURVE_FP_P256 = {
+    { 0xFFFFFFFFFFFFFFFFULL, 0x00000000FFFFFFFFULL, 0x0000000000000000ULL, 0xFFFFFFFF00000001ULL },
+    { 0xFFFFFFFFFFFFFFFDULL, 0x00000000FFFFFFFFULL, 0x0000000000000000ULL, 0xFFFFFFFF00000001ULL },
+    { 0x0000000000000001ULL, 0xFFFFFFFF00000000ULL, 0xFFFFFFFFFFFFFFFFULL, 0x00000000FFFFFFFEULL },
+    0x0000000000000001ULL,
+    { 0xD89CDF6229C4BDDFULL, 0xACF005CD78843090ULL, 0xE5A220ABF7212ED6ULL, 0xDC30061D04874834ULL },
+    { 0x89D69E267D4E399FULL, 0x06D01166698C91B2ULL, 0xB0E66203E5638C84ULL, 0x949012590D95D89CULL },
+    { 0x79E730D418A9143CULL, 0x75BA95FC5FEDB601ULL, 0x79FB732B77622510ULL, 0x18905F76A53755C6ULL },
+    { 0xDDF25357CE95560AULL, 0x8B4AB8E4BA19E45CULL, 0xD2E88688DD21F325ULL, 0x8571FF1825885D85ULL },
+    1
+};
+
+_Static_assert(
+    (0xFFFFFFFEFFFFFC2FULL * 0xD838091DD2253531ULL) == 0xFFFFFFFFFFFFFFFFULL,
+    "secp256k1 p * p0_prime must equal -1 mod 2^64");
+_Static_assert(
+    (0xFFFFFFFFFFFFFFFFULL * 0x0000000000000001ULL) == 0xFFFFFFFFFFFFFFFFULL,
+    "p256 p * p0_prime must equal -1 mod 2^64");
+
+typedef struct {
+    uint64_t x[4];
+    uint64_t y[4];
+    uint64_t z[4];
+} sf_proj_pt_t;
+
+static void sf_fp_inv_mont_ct(
+    uint64_t out[4], const uint64_t a_mont[4], const mbcrypto_curve_fp_t *fp)
+{
+    uint64_t acc[4];
+    uint64_t prod[4];
+    for (size_t i = 0U; i < 4U; ++i) {
+        acc[i] = fp->r_mod_p[i];
+    }
+    for (int bit = 255; bit >= 0; --bit) {
+        ct_mont_mul_mod_u256(acc, acc, acc, fp->p, fp->p0_prime);
+        ct_mont_mul_mod_u256(prod, acc, a_mont, fp->p, fp->p0_prime);
+        uint64_t eb = (fp->p_minus_2[(size_t)(bit >> 6)] >> (bit & 63)) & 1ULL;
+        uint64_t mask = 0ULL - eb;
+        for (size_t i = 0U; i < 4U; ++i) {
+            acc[i] = (acc[i] & ~mask) | (prod[i] & mask);
+        }
+    }
+    for (size_t i = 0U; i < 4U; ++i) {
+        out[i] = acc[i];
+    }
+    mbcrypto_secure_zero(acc, sizeof(acc));
+    mbcrypto_secure_zero(prod, sizeof(prod));
+}
+
+/* Complete projective addition (Renes-Costello-Batina 2015, Alg. 7 for a=0,
+ * Alg. 4 for a=-3). Alias-safe when out aliases p1 and/or p2. */
+static void sf_rcb_add_ct(
+    sf_proj_pt_t *out,
+    const sf_proj_pt_t *p1,
+    const sf_proj_pt_t *p2,
+    const mbcrypto_curve_fp_t *fp)
+{
+    uint64_t t0[4], t1[4], t2[4], t3[4], t4[4], x3[4], y3[4], z3[4];
+    const uint64_t *p = fp->p;
+    uint64_t p0 = fp->p0_prime;
+
+    ct_mont_mul_mod_u256(t0, p1->x, p2->x, p, p0);
+    ct_mont_mul_mod_u256(t1, p1->y, p2->y, p, p0);
+    ct_mont_mul_mod_u256(t2, p1->z, p2->z, p, p0);
+    ct_mod_add_u256(t3, p1->x, p1->y, p);
+    ct_mod_add_u256(t4, p2->x, p2->y, p);
+    ct_mont_mul_mod_u256(t3, t3, t4, p, p0);
+    ct_mod_add_u256(t4, t0, t1, p);
+    ct_mod_sub_u256(t3, t3, t4, p);
+    ct_mod_add_u256(t4, p1->y, p1->z, p);
+    ct_mod_add_u256(x3, p2->y, p2->z, p);
+    ct_mont_mul_mod_u256(t4, t4, x3, p, p0);
+    ct_mod_add_u256(x3, t1, t2, p);
+    ct_mod_sub_u256(t4, t4, x3, p);
+    ct_mod_add_u256(x3, p1->x, p1->z, p);
+    ct_mod_add_u256(y3, p2->x, p2->z, p);
+    ct_mont_mul_mod_u256(x3, x3, y3, p, p0);
+    ct_mod_add_u256(y3, t0, t2, p);
+    ct_mod_sub_u256(y3, x3, y3, p);
+
+    if (fp->a_is_minus_3 == 0) {
+        /* Algorithm 7 (a = 0, secp256k1) */
+        ct_mod_add_u256(x3, t0, t0, p);
+        ct_mod_add_u256(t0, x3, t0, p);
+        ct_mont_mul_mod_u256(t2, fp->b3_mont, t2, p, p0);
+        ct_mod_add_u256(z3, t1, t2, p);
+        ct_mod_sub_u256(t1, t1, t2, p);
+        ct_mont_mul_mod_u256(y3, fp->b3_mont, y3, p, p0);
+        ct_mont_mul_mod_u256(x3, t4, y3, p, p0);
+        ct_mont_mul_mod_u256(t2, t3, t1, p, p0);
+        ct_mod_sub_u256(x3, t2, x3, p);
+        ct_mont_mul_mod_u256(y3, y3, t0, p, p0);
+        ct_mont_mul_mod_u256(t1, t1, z3, p, p0);
+        ct_mod_add_u256(y3, t1, y3, p);
+        ct_mont_mul_mod_u256(t0, t0, t3, p, p0);
+        ct_mont_mul_mod_u256(z3, z3, t4, p, p0);
+        ct_mod_add_u256(z3, z3, t0, p);
+    } else {
+        /* Algorithm 4 (a = -3, NIST P-256) */
+        ct_mont_mul_mod_u256(z3, fp->b_mont, t2, p, p0);
+        ct_mod_sub_u256(x3, y3, z3, p);
+        ct_mod_add_u256(z3, x3, x3, p);
+        ct_mod_add_u256(x3, x3, z3, p);
+        ct_mod_sub_u256(z3, t1, x3, p);
+        ct_mod_add_u256(x3, t1, x3, p);
+        ct_mont_mul_mod_u256(y3, fp->b_mont, y3, p, p0);
+        ct_mod_add_u256(t1, t2, t2, p);
+        ct_mod_add_u256(t2, t1, t2, p);
+        ct_mod_sub_u256(y3, y3, t2, p);
+        ct_mod_sub_u256(y3, y3, t0, p);
+        ct_mod_add_u256(t1, y3, y3, p);
+        ct_mod_add_u256(y3, t1, y3, p);
+        ct_mod_add_u256(t1, t0, t0, p);
+        ct_mod_add_u256(t0, t1, t0, p);
+        ct_mod_sub_u256(t0, t0, t2, p);
+        ct_mont_mul_mod_u256(t1, t4, y3, p, p0);
+        ct_mont_mul_mod_u256(t2, t0, y3, p, p0);
+        ct_mont_mul_mod_u256(y3, x3, z3, p, p0);
+        ct_mod_add_u256(y3, y3, t2, p);
+        ct_mont_mul_mod_u256(x3, t3, x3, p, p0);
+        ct_mod_sub_u256(x3, x3, t1, p);
+        ct_mont_mul_mod_u256(z3, t4, z3, p, p0);
+        ct_mont_mul_mod_u256(t1, t3, t0, p, p0);
+        ct_mod_add_u256(z3, z3, t1, p);
+    }
+
+    for (size_t i = 0U; i < 4U; ++i) {
+        out->x[i] = x3[i];
+        out->y[i] = y3[i];
+        out->z[i] = z3[i];
+    }
+    mbcrypto_secure_zero(t0, sizeof(t0));
+    mbcrypto_secure_zero(t1, sizeof(t1));
+    mbcrypto_secure_zero(t2, sizeof(t2));
+    mbcrypto_secure_zero(t3, sizeof(t3));
+    mbcrypto_secure_zero(t4, sizeof(t4));
+    mbcrypto_secure_zero(x3, sizeof(x3));
+    mbcrypto_secure_zero(y3, sizeof(y3));
+    mbcrypto_secure_zero(z3, sizeof(z3));
+}
+
+static int32_t sf_vault_scalar_mul_base_ct_sw(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4])
+{
+    const mbcrypto_curve_fp_t *fp =
+        (curve_id == MBCRYPTO_CURVE_SECP256K1) ? &CURVE_FP_SECP256K1
+        : ((curve_id == MBCRYPTO_CURVE_P256) ? &CURVE_FP_P256 : NULL);
+    if (fp == NULL) {
+        return 3;
+    }
+
+    sf_proj_pt_t acc;
+    sf_proj_pt_t gen;
+    sf_proj_pt_t sum;
+    uint64_t z_inv[4];
+    uint64_t ax_m[4];
+    uint64_t ay_m[4];
+    const uint64_t one[4] = { 1ULL, 0ULL, 0ULL, 0ULL };
+
+    memset(&acc, 0, sizeof(acc));
+    memset(&gen, 0, sizeof(gen));
+    memset(&sum, 0, sizeof(sum));
+    for (size_t i = 0U; i < 4U; ++i) {
+        acc.y[i] = fp->r_mod_p[i];
+        gen.x[i] = fp->gx_mont[i];
+        gen.y[i] = fp->gy_mont[i];
+        gen.z[i] = fp->r_mod_p[i];
+    }
+
+    for (int bit = 255; bit >= 0; --bit) {
+        sf_rcb_add_ct(&acc, &acc, &acc, fp);
+        sf_rcb_add_ct(&sum, &acc, &gen, fp);
+        uint64_t kb = mbcrypto_ct_value_barrier_u64(
+            (k[(size_t)(bit >> 6)] >> (bit & 63)) & 1ULL);
+        uint64_t mask = mbcrypto_ct_value_barrier_u64(0ULL - kb);
+        for (size_t i = 0U; i < 4U; ++i) {
+            acc.x[i] = (acc.x[i] & ~mask) | (sum.x[i] & mask);
+            acc.y[i] = (acc.y[i] & ~mask) | (sum.y[i] & mask);
+            acc.z[i] = (acc.z[i] & ~mask) | (sum.z[i] & mask);
+        }
+    }
+
+    uint64_t finite = ct_u256_is_nonzero(acc.z);
+    sf_fp_inv_mont_ct(z_inv, acc.z, fp);
+    ct_mont_mul_mod_u256(ax_m, acc.x, z_inv, fp->p, fp->p0_prime);
+    ct_mont_mul_mod_u256(ay_m, acc.y, z_inv, fp->p, fp->p0_prime);
+    ct_mont_mul_mod_u256(out_x, ax_m, one, fp->p, fp->p0_prime);
+    ct_mont_mul_mod_u256(out_y, ay_m, one, fp->p, fp->p0_prime);
+
+    mbcrypto_secure_zero(&acc, sizeof(acc));
+    mbcrypto_secure_zero(&gen, sizeof(gen));
+    mbcrypto_secure_zero(&sum, sizeof(sum));
+    mbcrypto_secure_zero(z_inv, sizeof(z_inv));
+    mbcrypto_secure_zero(ax_m, sizeof(ax_m));
+    mbcrypto_secure_zero(ay_m, sizeof(ay_m));
+    return (finite == 1ULL) ? 0 : 1;
+}
+
+/* Compute r = ([k]G).x mod n into ws->phase.sign.r_calc_be in constant time,
+ * preferring the accelerated SFJ CT backend when available and falling back
+ * to the pure C11 CT RCB implementation otherwise. */
+static mbcrypto_status_t sf_vault_compute_r_be32_from_k_ct(
+    uint32_t curve_id,
+    const mbcrypto_curve_order_t *curve,
+    sf_sign_workspace_t *ws)
+{
+    int32_t mul_rc = -1;
+#ifdef MBCRYPTO_ENABLE_SFJ_CT
+    if (sfj_vault_ct_available()) {
+        mul_rc = sfj_vault_scalar_mul_base_ct(
+            curve_id, ws->phase.sign.r_m, ws->phase.sign.r_y, ws->k);
+    } else {
+        mul_rc = sf_vault_scalar_mul_base_ct_sw(
+            curve_id, ws->phase.sign.r_m, ws->phase.sign.r_y, ws->k);
+    }
+#else
+    mul_rc = sf_vault_scalar_mul_base_ct_sw(
+        curve_id, ws->phase.sign.r_m, ws->phase.sign.r_y, ws->k);
+#endif
+    if (mul_rc != 0) {
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
+    }
+
+    /* Reduce affine x in [0, p) modulo n (p < 2*n for both secp256k1 & P-256). */
+    uint64_t r_borrow = ct_sub_u256(ws->tmp, ws->phase.sign.r_m, curve->n);
+    uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - r_borrow));
+    uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
+    for (size_t i = 0U; i < 4U; ++i) {
+        ws->phase.sign.r_m[i] =
+            (ws->phase.sign.r_m[i] & keep_sub) | (ws->tmp[i] & use_sub);
+    }
+    if (ct_u256_is_nonzero(ws->phase.sign.r_m) == 0ULL) {
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
+    }
+    store_u256_le4_to_be(ws->phase.sign.r_m, ws->phase.sign.r_calc_be);
+    return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+}
+
+/* Shared CT scalar signing core strictly inside mlocked sf_sign_workspace_t.
+ * Caller has already populated ws->d and ws->k under g_secret_mu. */
+static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ws_compute_ct(
+    uint32_t curve_id,
+    const mbcrypto_curve_order_t *curve,
+    sf_sign_workspace_t *ws,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int verify_r_from_k,
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s)
+{
+    /* Validate 1 <= d < n, 1 <= k < n, 1 <= r < n strictly inside mlocked workspace. */
+    load_u256_be_to_le4(r_be32, ws->phase.sign.r_m);
+    uint64_t d_ok = ct_u256_is_nonzero(ws->d) & ct_sub_u256(ws->tmp, ws->d, curve->n);
+    uint64_t k_ok = ct_u256_is_nonzero(ws->k) & ct_sub_u256(ws->tmp, ws->k, curve->n);
+    uint64_t r_ok = ct_u256_is_nonzero(ws->phase.sign.r_m) &
+                    ct_sub_u256(ws->tmp, ws->phase.sign.r_m, curve->n);
+    if ((d_ok & k_ok & r_ok) != 1ULL) {
+        return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
+    }
+
+    if (verify_r_from_k != 0) {
+        /* R1-H7a / F-03: Recompute r = ([k]G).x mod n inside the vault and compare
+         * in constant time against caller-supplied r_be32 before computing s. */
+        mbcrypto_status_t rst = sf_vault_compute_r_be32_from_k_ct(curve_id, curve, ws);
+        if (rst.code != MBCRYPTO_OK) {
+            return rst;
+        }
+        if (mbcrypto_ct_equal32(ws->phase.sign.r_calc_be, r_be32) != 1) {
+            return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
+        }
+        load_u256_be_to_le4(r_be32, ws->phase.sign.r_m);
+    }
+
+    /* Reduce digest z = bits2int(digest32) mod n in constant time (n > 2^255). */
+    load_u256_be_to_le4(digest32, ws->phase.sign.z_m);
+    {
+        uint64_t z_borrow = ct_sub_u256(ws->tmp, ws->phase.sign.z_m, curve->n);
+        uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - z_borrow));
+        uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
+        for (size_t i = 0U; i < 4U; ++i) {
+            ws->phase.sign.z_m[i] =
+                (ws->phase.sign.z_m[i] & keep_sub) | (ws->tmp[i] & use_sub);
+        }
+    }
+
+    /* Enter Montgomery domain: x_m = x * R mod n (keep ws->k unscaled for SafeGCD). */
+    ct_mont_mul_u256(ws->d, ws->d, curve->r2_mod_n, curve);
+    ct_mont_mul_u256(ws->phase.sign.r_m, ws->phase.sign.r_m, curve->r2_mod_n, curve);
+    ct_mont_mul_u256(ws->phase.sign.z_m, ws->phase.sign.z_m, curve->r2_mod_n, curve);
+
+    /* acc = (z + r * d) * R mod n */
+    ct_mont_mul_u256(ws->phase.sign.acc, ws->phase.sign.r_m, ws->d, curve);
+    ct_mod_add_u256(ws->phase.sign.acc, ws->phase.sign.acc, ws->phase.sign.z_m, curve->n);
+
+    /* Constant-time 62-bit Bernstein-Yang SafeGCD inversion: k_inv = k^(-1) mod n
+     * (branchless, zero-division, compiler-barriered, scratch inside mlocked ws). */
+    mbcrypto_ct_modinv_u256(ws->phase.sign.k_inv, ws->k, curve_id);
+
+    /* s = MontMul((z + r * d) * R, k^(-1)) = k^(-1) * (z + r * d) mod n. */
+    ct_mont_mul_u256(ws->phase.sign.s_out, ws->phase.sign.acc, ws->phase.sign.k_inv, curve);
+
+    if (ct_u256_is_nonzero(ws->phase.sign.s_out) == 0ULL) {
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
+    }
+
+    /* Constant-time high-S detection (s > floor(n/2)) and optional low-S normalization. */
+    {
+        uint64_t is_high_s = ct_sub_u256(ws->tmp, curve->half_n, ws->phase.sign.s_out);
+        (void)ct_sub_u256(ws->tmp, curve->n, ws->phase.sign.s_out);
+        uint64_t do_neg = mbcrypto_ct_value_barrier_u64(
+            (normalize_low_s != 0 ? 1ULL : 0ULL) & is_high_s);
+        uint64_t neg_mask  = mbcrypto_ct_value_barrier_u64(0ULL - do_neg);
+        uint64_t keep_mask = mbcrypto_ct_value_barrier_u64(~neg_mask);
+        for (size_t i = 0U; i < 4U; ++i) {
+            ws->phase.sign.s_out[i] =
+                (ws->phase.sign.s_out[i] & keep_mask) | (ws->tmp[i] & neg_mask);
+        }
+        store_u256_le4_to_be(ws->phase.sign.s_out, out_s_be32);
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = (int)is_high_s;
+        }
+    }
+    return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+}
+
 static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
     uint32_t domain,
     uint32_t curve_id,
@@ -3700,7 +4210,6 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
 
     uint32_t ws_idx = MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS;
     sf_sign_workspace_t *ws = NULL;
-    mbcrypto_status_t ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
 
     pthread_mutex_lock(&g_secret_mu);
     if (g_secret_shutting_down != 0) {
@@ -3732,105 +4241,26 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct_impl(
         pthread_mutex_unlock(&g_secret_mu);
         return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH);
     }
-    for (uint32_t i = 0U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
-        if (g_vault_scratch_in_use[i] == 0U) {
-            g_vault_scratch_in_use[i] = 1U;
-            ws_idx = i;
-            break;
-        }
-    }
-    if (ws_idx >= MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS) {
+    if (!mbcrypto_vault_scratch_acquire_locked(&ws_idx, &ws)) {
         pthread_mutex_unlock(&g_secret_mu);
         return make_status(MBCRYPTO_ERR_CAPACITY, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
     }
 
-    ws = (sf_sign_workspace_t *)(void *)mbcrypto_vault_scratch_ptr_locked(ws_idx);
-    mbcrypto_secure_zero(ws, sizeof(*ws));
     load_u256_be_to_le4(mbcrypto_secret_slot_ptr_from_view(&view, d_idx), ws->d);
     load_u256_be_to_le4(mbcrypto_secret_slot_ptr_from_view(&view, k_idx), ws->k);
     g_secret_read_count += 2ULL;
     g_secret_in_flight  += 1U;
     pthread_mutex_unlock(&g_secret_mu);
 
-    /* Validate 1 <= d < n, 1 <= k < n, 1 <= r < n strictly inside mlocked workspace. */
-    load_u256_be_to_le4(r_be32, ws->r_m);
-    uint64_t d_ok = ct_u256_is_nonzero(ws->d) & ct_sub_u256(ws->tmp, ws->d, curve->n);
-    uint64_t k_ok = ct_u256_is_nonzero(ws->k) & ct_sub_u256(ws->tmp, ws->k, curve->n);
-    uint64_t r_ok = ct_u256_is_nonzero(ws->r_m) & ct_sub_u256(ws->tmp, ws->r_m, curve->n);
-    if ((d_ok & k_ok & r_ok) != 1ULL) {
-        ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
-        goto cleanup;
-    }
+    mbcrypto_status_t ret = sf_ecdsa_vault_sign_scalar_ws_compute_ct(
+        curve_id, curve, ws, r_be32, digest32, 0, normalize_low_s, out_s_be32, out_was_high_s);
 
-    /* Reduce digest z = bits2int(digest32) mod n in constant time (n > 2^255). */
-    load_u256_be_to_le4(digest32, ws->z_m);
-    {
-        uint64_t z_borrow = ct_sub_u256(ws->tmp, ws->z_m, curve->n);
-        uint64_t use_sub  = 0ULL - (1ULL - z_borrow);
-        for (size_t i = 0U; i < 4U; ++i) {
-            ws->z_m[i] = (ws->z_m[i] & ~use_sub) | (ws->tmp[i] & use_sub);
-        }
-    }
-
-    /* Enter Montgomery domain: x_m = x * R mod n (keep ws->k unscaled for SafeGCD). */
-    ct_mont_mul_u256(ws->d, ws->d, curve->r2_mod_n, curve);
-    ct_mont_mul_u256(ws->r_m, ws->r_m, curve->r2_mod_n, curve);
-    ct_mont_mul_u256(ws->z_m, ws->z_m, curve->r2_mod_n, curve);
-
-    /* acc = (z + r * d) * R mod n */
-    ct_mont_mul_u256(ws->acc, ws->r_m, ws->d, curve);
-    ct_mod_add_u256(ws->acc, ws->acc, ws->z_m, curve->n);
-
-    /* Constant-time 62-bit Bernstein-Yang SafeGCD inversion: k_inv = k^(-1) mod n
-     * (branchless, zero-division, compiler-barriered, scratch inside mlocked ws->k_inv). */
-    mbcrypto_ct_modinv_u256(ws->k_inv, ws->k, curve_id);
-
-    /* s = MontMul((z + r * d) * R, k^(-1)) = k^(-1) * (z + r * d) mod n (exits Montgomery directly). */
-    ct_mont_mul_u256(ws->s_out, ws->acc, ws->k_inv, curve);
-
-    if (ct_u256_is_nonzero(ws->s_out) == 0ULL) {
-        ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
-        goto cleanup;
-    }
-
-    /* Constant-time high-S detection (s > floor(n/2)) and optional low-S normalization. */
-    {
-        uint64_t is_high_s = ct_sub_u256(ws->tmp, curve->half_n, ws->s_out);
-        (void)ct_sub_u256(ws->tmp, curve->n, ws->s_out);
-        uint64_t do_neg = (normalize_low_s != 0 ? 1ULL : 0ULL) & is_high_s;
-        uint64_t neg_mask = 0ULL - do_neg;
-        for (size_t i = 0U; i < 4U; ++i) {
-            ws->s_out[i] = (ws->s_out[i] & ~neg_mask) | (ws->tmp[i] & neg_mask);
-        }
-        store_u256_le4_to_be(ws->s_out, out_s_be32);
+    if (!mbcrypto_vault_scratch_wipe_and_release(ws_idx, ws, 0)) {
+        memset(out_s_be32, 0, 32U);
         if (out_was_high_s != NULL) {
-            *out_was_high_s = (int)is_high_s;
+            *out_was_high_s = 0;
         }
-    }
-
-    ret = make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
-
-cleanup:
-    mbcrypto_secure_zero(ws, sizeof(*ws));
-    {
-        int wiped_ok = mbcrypto_volatile_is_all_zero(ws, sizeof(*ws));
-        pthread_mutex_lock(&g_secret_mu);
-        g_vault_scratch_in_use[ws_idx] = 0U;
-        if (g_secret_in_flight > 0U) {
-            g_secret_in_flight -= 1U;
-        }
-        if (g_secret_in_flight == 0U && g_secret_shutting_down != 0) {
-            pthread_cond_broadcast(&g_secret_drain_cv);
-        }
-        pthread_mutex_unlock(&g_secret_mu);
-
-        if (!wiped_ok) {
-            memset(out_s_be32, 0, 32U);
-            if (out_was_high_s != NULL) {
-                *out_was_high_s = 0;
-            }
-            return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
-        }
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
     }
     if (ret.code != MBCRYPTO_OK) {
         memset(out_s_be32, 0, 32U);
@@ -4085,6 +4515,7 @@ mbcrypto_status_t mbcrypto_secret_wipe_free_domain(uint32_t domain, mbcrypto_han
     slot->curve_id   = 0U;
     slot->mlocked    = 0;
     slot->len        = 0U;
+    mbcrypto_secret_slot_clear_rfc6979_binding(slot);
     mbcrypto_record_retired_token(
         view.retired_ring, MBCRYPTO_SECRET_RETIRED_RING_CAP, view.retired_head, h);
 
@@ -4149,6 +4580,7 @@ mbcrypto_status_t mbcrypto_secret_wipe_all_domain(uint32_t domain) {
             slot->curve_id = 0U;
             slot->mlocked  = 0;
             slot->len      = 0U;
+            mbcrypto_secret_slot_clear_rfc6979_binding(slot);
             if (slot->generation == UINT32_MAX) {
                 slot->state = SLOT_EXHAUSTED;
             } else {
@@ -4691,17 +5123,6 @@ mbcrypto_status_t mbcrypto_vault_handle_alloc_from_bytes(
     return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
 }
 
-#ifdef MBCRYPTO_ENABLE_SFJ_CT
-extern int32_t sfj_vault_ct_available(void);
-extern int32_t sfj_vault_sign_core_ct(
-    uint32_t curve_id,
-    uint64_t out_r[4],
-    uint64_t out_s[4],
-    const uint64_t d[4],
-    const uint64_t k[4],
-    const uint64_t z[4]);
-#endif
-
 static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
     uint32_t domain,
     uint32_t curve_id,
@@ -4730,7 +5151,9 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
     if (curve == NULL) {
         return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_CURVE);
     }
-    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRIES) {
+    /* F-13: Enforce pinned retry_idx upper bound strictly BEFORE locking g_secret_mu
+     * to prevent uint32_t wraparound or unbounded DRBG work holding scratch/in-flight. */
+    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) {
         return make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
     }
     secret_domain_view_t view;
@@ -4755,18 +5178,7 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
 
     uint32_t ws_idx = MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS;
     sf_sign_workspace_t *ws = NULL;
-    uint8_t x[32];
-    uint8_t h1[32];
-    uint8_t K[32];
-    uint8_t V[32];
-    uint8_t k_out[32];
     mbcrypto_status_t ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
-
-    memset(x, 0, sizeof(x));
-    memset(h1, 0, sizeof(h1));
-    memset(K, 0, sizeof(K));
-    memset(V, 0, sizeof(V));
-    memset(k_out, 0, sizeof(k_out));
 
     pthread_mutex_lock(&g_secret_mu);
     if (g_secret_shutting_down != 0) {
@@ -4798,22 +5210,14 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         pthread_mutex_unlock(&g_secret_mu);
         return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH);
     }
-    for (uint32_t i = 0U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
-        if (g_vault_scratch_in_use[i] == 0U) {
-            g_vault_scratch_in_use[i] = 1U;
-            ws_idx = i;
-            break;
-        }
-    }
-    if (ws_idx >= MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS) {
+    if (!mbcrypto_vault_scratch_acquire_locked(&ws_idx, &ws)) {
         pthread_mutex_unlock(&g_secret_mu);
         return make_status(MBCRYPTO_ERR_CAPACITY, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
     }
 
-    ws = (sf_sign_workspace_t *)(void *)mbcrypto_vault_scratch_ptr_locked(ws_idx);
-    mbcrypto_secure_zero(ws, sizeof(*ws));
-    memcpy(x, mbcrypto_secret_slot_ptr_from_view(&view, d_idx), 32U);
-    load_u256_be_to_le4(x, ws->d);
+    /* R1-H5 / F-05: Copy d directly into mlocked sf_sign_workspace_t (zero stack copy). */
+    memcpy(ws->phase.drbg.x_be, mbcrypto_secret_slot_ptr_from_view(&view, d_idx), 32U);
+    load_u256_be_to_le4(ws->phase.drbg.x_be, ws->d);
     g_secret_read_count += 1ULL;
     g_secret_in_flight  += 1U;
     pthread_mutex_unlock(&g_secret_mu);
@@ -4825,38 +5229,64 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         goto cleanup;
     }
 
-    /* SF-01 exact retry_idx + 5 fixed-window RFC 6979 HMAC-SHA-256 DRBG. */
-    ct_bits2octets_mod_order(h1, digest32, curve->n);
-    memset(V, 0x01, 32U);
-    memset(K, 0x00, 32U);
+    /* Phase 1: SF-01 exact retry_idx + 5 fixed-window RFC 6979 HMAC-SHA-256 DRBG
+     * strictly inside mlocked ws->phase.drbg (zero thread-stack secret arrays). */
+    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) {
+        ret = make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
+        goto cleanup;
+    }
+    ct_bits2octets_mod_order(ws->phase.drbg.h1, digest32, curve->n);
+    memset(ws->phase.drbg.V, 0x01, 32U);
+    memset(ws->phase.drbg.K, 0x00, 32U);
     {
         const uint8_t marker0 = 0x00U;
         const uint8_t marker1 = 0x01U;
-        mbcrypto_hmac_sha256_k32(K, V, 32U, &marker0, 1U, x, 32U, h1, 32U, K);
-        mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
-        mbcrypto_hmac_sha256_k32(K, V, 32U, &marker1, 1U, x, 32U, h1, 32U, K);
-        mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, &marker0, 1U,
+            ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
+            ws->phase.drbg.K);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+            ws->phase.drbg.V);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, &marker1, 1U,
+            ws->phase.drbg.x_be, 32U, ws->phase.drbg.h1, 32U,
+            ws->phase.drbg.K);
+        mbcrypto_hmac_sha256_k32_ws(
+            &ws->phase.drbg.hmac, ws->phase.drbg.K,
+            ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+            ws->phase.drbg.V);
 
-        uint32_t accepted = 0U;
-        uint64_t found_mask = 0ULL;
+        ws->phase.drbg.accepted   = 0U;
+        ws->phase.drbg.found_mask = 0ULL;
         const uint32_t fixed_steps =
             retry_idx + 1U + MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS;
 
         for (uint32_t step = 0U; step < fixed_steps; ++step) {
-            mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.V);
             mbcrypto_rfc6979_select_candidate_ct(
-                k_out, V, curve->n, retry_idx, &accepted, &found_mask);
-            mbcrypto_hmac_sha256_k32(K, V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U, K);
-            mbcrypto_hmac_sha256_k32(K, V, 32U, NULL, 0U, NULL, 0U, NULL, 0U, V);
+                ws->phase.drbg.k_be, ws->phase.drbg.V, curve->n, retry_idx,
+                &ws->phase.drbg.accepted, &ws->phase.drbg.found_mask);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, &marker0, 1U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.K);
+            mbcrypto_hmac_sha256_k32_ws(
+                &ws->phase.drbg.hmac, ws->phase.drbg.K,
+                ws->phase.drbg.V, 32U, NULL, 0U, NULL, 0U, NULL, 0U,
+                ws->phase.drbg.V);
         }
 
-        int found = (mbcrypto_ct_value_barrier_u64(found_mask) != 0ULL) ? 1 : 0;
-        mbcrypto_secure_zero(&accepted, sizeof(accepted));
-        mbcrypto_secure_zero(&found_mask, sizeof(found_mask));
-        mbcrypto_secure_zero(x, sizeof(x));
-        mbcrypto_secure_zero(h1, sizeof(h1));
-        mbcrypto_secure_zero(K, sizeof(K));
-        mbcrypto_secure_zero(V, sizeof(V));
+        int found = (mbcrypto_ct_value_barrier_u64(ws->phase.drbg.found_mask) != 0ULL) ? 1 : 0;
+        load_u256_be_to_le4(ws->phase.drbg.k_be, ws->k);
+        /* Wipe Phase-1 DRBG & HMAC state completely before entering Phase 2 SignCore. */
+        mbcrypto_secure_zero(&ws->phase.drbg, sizeof(ws->phase.drbg));
 
         if (!found) {
             ret = make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
@@ -4864,28 +5294,28 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         }
     }
 
-    load_u256_be_to_le4(k_out, ws->k);
-    mbcrypto_secure_zero(k_out, sizeof(k_out));
-
-    /* Validate 1 <= k < n and reduce z = bits2int(digest32) mod n in CT. */
+    /* Phase 2: Validate 1 <= k < n and reduce z = bits2int(digest32) mod n in CT. */
     uint64_t k_ok = ct_u256_is_nonzero(ws->k) & ct_sub_u256(ws->tmp, ws->k, curve->n);
     if (k_ok != 1ULL) {
         ret = make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
         goto cleanup;
     }
-    load_u256_be_to_le4(digest32, ws->z_m);
+    load_u256_be_to_le4(digest32, ws->phase.sign.z_m);
     {
-        uint64_t z_borrow = ct_sub_u256(ws->tmp, ws->z_m, curve->n);
-        uint64_t use_sub  = 0ULL - (1ULL - z_borrow);
+        uint64_t z_borrow = ct_sub_u256(ws->tmp, ws->phase.sign.z_m, curve->n);
+        uint64_t use_sub  = mbcrypto_ct_value_barrier_u64(0ULL - (1ULL - z_borrow));
+        uint64_t keep_sub = mbcrypto_ct_value_barrier_u64(~use_sub);
         for (size_t i = 0U; i < 4U; ++i) {
-            ws->z_m[i] = (ws->z_m[i] & ~use_sub) | (ws->tmp[i] & use_sub);
+            ws->phase.sign.z_m[i] =
+                (ws->phase.sign.z_m[i] & keep_sub) | (ws->tmp[i] & use_sub);
         }
     }
 
     /* Execute complete CT [k]G + r + s strictly inside guarded vault scratch. */
     {
         int32_t sfj_rc = sfj_vault_sign_core_ct(
-            curve_id, ws->r_m, ws->s_out, ws->d, ws->k, ws->z_m);
+            curve_id, ws->phase.sign.r_m, ws->phase.sign.s_out,
+            ws->d, ws->k, ws->phase.sign.z_m);
         if (sfj_rc == 2) { /* SFJ_RETRY: zero r or zero s */
             ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
             goto cleanup;
@@ -4896,22 +5326,26 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         }
     }
 
-    if ((ct_u256_is_nonzero(ws->r_m) & ct_u256_is_nonzero(ws->s_out)) == 0ULL) {
+    if ((ct_u256_is_nonzero(ws->phase.sign.r_m) &
+         ct_u256_is_nonzero(ws->phase.sign.s_out)) == 0ULL) {
         ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
         goto cleanup;
     }
 
     /* Constant-time high-S detection (s > floor(n/2)) and optional low-S normalization. */
     {
-        uint64_t is_high_s = ct_sub_u256(ws->tmp, curve->half_n, ws->s_out);
-        (void)ct_sub_u256(ws->tmp, curve->n, ws->s_out);
-        uint64_t do_neg = (normalize_low_s != 0 ? 1ULL : 0ULL) & is_high_s;
-        uint64_t neg_mask = 0ULL - do_neg;
+        uint64_t is_high_s = ct_sub_u256(ws->tmp, curve->half_n, ws->phase.sign.s_out);
+        (void)ct_sub_u256(ws->tmp, curve->n, ws->phase.sign.s_out);
+        uint64_t do_neg = mbcrypto_ct_value_barrier_u64(
+            (normalize_low_s != 0 ? 1ULL : 0ULL) & is_high_s);
+        uint64_t neg_mask  = mbcrypto_ct_value_barrier_u64(0ULL - do_neg);
+        uint64_t keep_mask = mbcrypto_ct_value_barrier_u64(~neg_mask);
         for (size_t i = 0U; i < 4U; ++i) {
-            ws->s_out[i] = (ws->s_out[i] & ~neg_mask) | (ws->tmp[i] & neg_mask);
+            ws->phase.sign.s_out[i] =
+                (ws->phase.sign.s_out[i] & keep_mask) | (ws->tmp[i] & neg_mask);
         }
-        store_u256_le4_to_be(ws->r_m, out_r_be32);
-        store_u256_le4_to_be(ws->s_out, out_s_be32);
+        store_u256_le4_to_be(ws->phase.sign.r_m, out_r_be32);
+        store_u256_le4_to_be(ws->phase.sign.s_out, out_s_be32);
         if (out_was_high_s != NULL) {
             *out_was_high_s = (int)is_high_s;
         }
@@ -4920,35 +5354,13 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
     ret = make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
 
 cleanup:
-    mbcrypto_secure_zero(x, sizeof(x));
-    mbcrypto_secure_zero(h1, sizeof(h1));
-    mbcrypto_secure_zero(K, sizeof(K));
-    mbcrypto_secure_zero(V, sizeof(V));
-    mbcrypto_secure_zero(k_out, sizeof(k_out));
-    mbcrypto_secure_zero(ws, sizeof(*ws));
-    {
-        int wiped_ok = mbcrypto_volatile_is_all_zero(ws, sizeof(*ws));
-        pthread_mutex_lock(&g_secret_mu);
-        if (wiped_ok) {
-            g_secret_wipe_count += 1ULL;
+    if (!mbcrypto_vault_scratch_wipe_and_release(ws_idx, ws, 1)) {
+        memset(out_r_be32, 0, 32U);
+        memset(out_s_be32, 0, 32U);
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
         }
-        g_vault_scratch_in_use[ws_idx] = 0U;
-        if (g_secret_in_flight > 0U) {
-            g_secret_in_flight -= 1U;
-        }
-        if (g_secret_in_flight == 0U && g_secret_shutting_down != 0) {
-            pthread_cond_broadcast(&g_secret_drain_cv);
-        }
-        pthread_mutex_unlock(&g_secret_mu);
-
-        if (!wiped_ok) {
-            memset(out_r_be32, 0, 32U);
-            memset(out_s_be32, 0, 32U);
-            if (out_was_high_s != NULL) {
-                *out_was_high_s = 0;
-            }
-            return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
-        }
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
     }
     if (ret.code != MBCRYPTO_OK) {
         memset(out_r_be32, 0, 32U);
@@ -5059,26 +5471,119 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
     if (r_be32 == NULL || digest32 == NULL) {
         return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_MSG);
     }
-    mbcrypto_status_t vst_d = mbcrypto_vault_handle_verify_live_pair(
-        curve_id, d_token, d_expected_generation);
-    if (vst_d.code != MBCRYPTO_OK) {
-        return vst_d;
+    const mbcrypto_curve_order_t *curve = mbcrypto_curve_order_for_id(curve_id);
+    if (curve == NULL) {
+        return make_status(MBCRYPTO_ERR_INVALID_HANDLE, MBCRYPTO_DETAIL_INVALID_CURVE);
     }
-    mbcrypto_status_t vst_k = mbcrypto_vault_handle_verify_live_pair(
-        curve_id, k_token, k_expected_generation);
-    if (vst_k.code != MBCRYPTO_OK) {
-        return vst_k;
+    secret_domain_view_t view;
+    if (!mbcrypto_secret_get_domain_view(MBCRYPTO_DOMAIN_ECDSA_VAULT, &view)) {
+        return make_status(MBCRYPTO_ERR_INVALID_HANDLE, MBCRYPTO_DETAIL_DOMAIN_MISMATCH);
     }
-    return sf_ecdsa_vault_sign_scalar_ct(
-        MBCRYPTO_DOMAIN_ECDSA_VAULT,
-        curve_id,
-        d_token,
-        k_token,
-        r_be32,
-        digest32,
-        normalize_low_s,
-        out_s_be32,
-        out_was_high_s);
+    if (mbcrypto_region_is_forked(view.region)) {
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_FORKED_CHILD);
+    }
+
+    uint32_t ws_idx = MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS;
+    sf_sign_workspace_t *ws = NULL;
+
+    int old_cancel = mbcrypto_cancel_disable();
+    pthread_mutex_lock(&g_secret_mu);
+    if (g_secret_shutting_down != 0) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_SHUTTING_DOWN);
+    }
+    if (!mbcrypto_secret_domain_ensure_init_locked(MBCRYPTO_DOMAIN_ECDSA_VAULT, &view)) {
+        int forked = mbcrypto_region_is_forked(view.region);
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(
+            MBCRYPTO_ERR_INTERNAL,
+            forked ? MBCRYPTO_DETAIL_FORKED_CHILD : MBCRYPTO_DETAIL_ARENA_INIT_FAILED);
+    }
+    uint32_t d_idx = 0U;
+    uint32_t k_idx = 0U;
+    mbcrypto_status_t st_d = mbcrypto_secret_resolve_typed_vault_locked(
+        &view, d_token, d_expected_generation, curve_id, &d_idx);
+    if (st_d.code != MBCRYPTO_OK) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return st_d;
+    }
+    mbcrypto_status_t st_k = mbcrypto_secret_resolve_typed_vault_locked(
+        &view, k_token, k_expected_generation, curve_id, &k_idx);
+    if (st_k.code != MBCRYPTO_OK) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return st_k;
+    }
+    if (view.slots[d_idx].len != 32U || view.slots[k_idx].len != 32U) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_SECRET_LEN_MISMATCH);
+    }
+
+    /* R1-H7a / F-03: Enforce strict RFC 6979 nonce-slot binding and single-use
+     * consumption BEFORE computing s. Reject unbound k, reused k, mismatched
+     * (d_token, d_gen, curve_id), or mismatched digest32. */
+    secret_arena_slot_t *k_slot = &view.slots[k_idx];
+    if (d_idx == k_idx || k_slot->rfc6979_bound != 1U) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INVALID_HANDLE, MBCRYPTO_DETAIL_INVALID_SECRET);
+    }
+    if (k_slot->rfc6979_consumed != 0U) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_STALE_HANDLE, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
+    }
+    if (k_slot->bound_d_token != d_token ||
+        k_slot->bound_d_gen != d_expected_generation ||
+        k_slot->bound_curve_id != curve_id) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INVALID_HANDLE, MBCRYPTO_DETAIL_INVALID_SECRET);
+    }
+    if (mbcrypto_ct_equal32(k_slot->bound_digest32, digest32) != 1) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_INVALID_SECRET);
+    }
+    if (!mbcrypto_vault_scratch_acquire_locked(&ws_idx, &ws)) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_CAPACITY, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
+    }
+
+    /* Consume k atomically under g_secret_mu so concurrent/second use always fails. */
+    k_slot->rfc6979_consumed = 1U;
+    load_u256_be_to_le4(mbcrypto_secret_slot_ptr_from_view(&view, d_idx), ws->d);
+    load_u256_be_to_le4(mbcrypto_secret_slot_ptr_from_view(&view, k_idx), ws->k);
+    g_secret_read_count += 2ULL;
+    g_secret_in_flight  += 1U;
+    pthread_mutex_unlock(&g_secret_mu);
+
+    /* Compute & verify r_be32 == ([k]G).x mod n in CT, then compute s inside ws. */
+    mbcrypto_status_t ret = sf_ecdsa_vault_sign_scalar_ws_compute_ct(
+        curve_id, curve, ws, r_be32, digest32, 1, normalize_low_s, out_s_be32, out_was_high_s);
+
+    int wiped_ok = mbcrypto_vault_scratch_wipe_and_release(ws_idx, ws, 0);
+    mbcrypto_cancel_restore(old_cancel);
+
+    if (!wiped_ok) {
+        memset(out_s_be32, 0, 32U);
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED);
+    }
+    if (ret.code != MBCRYPTO_OK) {
+        memset(out_s_be32, 0, 32U);
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+    }
+    return ret;
 }
 
 mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
@@ -5102,6 +5607,9 @@ mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
     const mbcrypto_curve_order_t *curve = mbcrypto_curve_order_for_id(curve_id);
     if (curve == NULL) {
         return make_status(MBCRYPTO_ERR_INVALID_HANDLE, MBCRYPTO_DETAIL_INVALID_CURVE);
+    }
+    if (retry_idx > MBCRYPTO_RFC6979_MAX_RETRY_IDX) {
+        return make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_RETRY_LIMIT);
     }
     mbcrypto_status_t vst = mbcrypto_vault_handle_verify_live_pair(
         curve_id, d_token, d_expected_generation);
@@ -5127,6 +5635,15 @@ mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
     }
     int old_cancel = mbcrypto_cancel_disable();
     pthread_mutex_lock(&g_secret_mu);
+    uint32_t d_idx = 0U;
+    mbcrypto_status_t dst_live = mbcrypto_secret_resolve_typed_vault_locked(
+        &view, d_token, d_expected_generation, curve_id, &d_idx);
+    if (dst_live.code != MBCRYPTO_OK) {
+        pthread_mutex_unlock(&g_secret_mu);
+        mbcrypto_cancel_restore(old_cancel);
+        (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, k_tok);
+        return dst_live;
+    }
     uint32_t k_idx = 0U;
     mbcrypto_status_t kst = mbcrypto_secret_resolve_live_locked(
         &view, MBCRYPTO_DOMAIN_ECDSA_VAULT, k_tok, &k_idx);
@@ -5135,9 +5652,17 @@ mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
         mbcrypto_cancel_restore(old_cancel);
         return kst;
     }
-    view.slots[k_idx].curve_id = curve_id;
+    secret_arena_slot_t *k_slot = &view.slots[k_idx];
+    k_slot->curve_id         = curve_id;
+    k_slot->rfc6979_bound    = 1U;
+    k_slot->rfc6979_consumed = 0U;
+    k_slot->bound_curve_id   = curve_id;
+    k_slot->bound_retry_idx  = retry_idx;
+    k_slot->bound_d_token    = d_token;
+    k_slot->bound_d_gen      = d_expected_generation;
+    memcpy(k_slot->bound_digest32, digest32, 32U);
     *out_k_token = k_tok;
-    *out_k_generation = view.slots[k_idx].gen_epoch;
+    *out_k_generation = k_slot->gen_epoch;
     pthread_mutex_unlock(&g_secret_mu);
     mbcrypto_cancel_restore(old_cancel);
     return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
@@ -5246,6 +5771,7 @@ mbcrypto_status_t mbcrypto_vault_handle_wipe_and_free(
     slot->curve_id   = 0U;
     slot->mlocked    = 0;
     slot->len        = 0U;
+    mbcrypto_secret_slot_clear_rfc6979_binding(slot);
     mbcrypto_record_retired_token(
         view.retired_ring, MBCRYPTO_SECRET_RETIRED_RING_CAP, view.retired_head, token);
 
@@ -5597,6 +6123,11 @@ void mbcrypto_test_set_force_entropy_fail(int force_fail) {
     atomic_store_explicit(&g_test_force_entropy_fail, force_fail ? 1 : 0, memory_order_release);
 }
 
+void mbcrypto_test_set_force_scratch_wipe_verify_fail(int force_fail) {
+    atomic_store_explicit(
+        &g_test_force_scratch_wipe_verify_fail, force_fail ? 1 : 0, memory_order_release);
+}
+
 void mbcrypto_test_run_atexit_cleanup(void) {
     mbcrypto_arenas_atexit_cleanup();
 }
@@ -5637,15 +6168,38 @@ int mbcrypto_test_vault_scratch_all_wiped(void) {
     }
     int all_zero = 1;
     for (uint32_t i = 0U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
-        if (g_vault_scratch_in_use[i] != 0U ||
+        if (g_vault_scratch_in_use[i] != MBCRYPTO_SCRATCH_FREE ||
             !mbcrypto_volatile_is_all_zero(
-                mbcrypto_vault_scratch_ptr_locked(i), MBCRYPTO_SECRET_ARENA_MAX_LEN)) {
+                mbcrypto_vault_scratch_ptr_locked(i),
+                MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES)) {
             all_zero = 0;
             break;
         }
     }
     pthread_mutex_unlock(&g_secret_mu);
     return all_zero;
+}
+
+uint32_t mbcrypto_test_vault_scratch_quarantined_count(void) {
+    pthread_mutex_lock(&g_secret_mu);
+    uint32_t n = 0U;
+    for (uint32_t i = 0U; i < MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS; ++i) {
+        if (g_vault_scratch_in_use[i] == MBCRYPTO_SCRATCH_QUARANTINED) {
+            n += 1U;
+        }
+    }
+    pthread_mutex_unlock(&g_secret_mu);
+    return n;
+}
+
+uint8_t mbcrypto_test_vault_scratch_state(uint32_t scratch_idx) {
+    if (scratch_idx >= MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS) {
+        return 0xFFU;
+    }
+    pthread_mutex_lock(&g_secret_mu);
+    uint8_t st = g_vault_scratch_in_use[scratch_idx];
+    pthread_mutex_unlock(&g_secret_mu);
+    return st;
 }
 
 int mbcrypto_secret_verify_wiped_for_test(mbcrypto_handle_t h) {

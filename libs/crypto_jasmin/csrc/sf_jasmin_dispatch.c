@@ -8,6 +8,12 @@
 
 #include "sf_jasmin_abi.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_DISPATCH_WEAK_HIDDEN __attribute__((visibility("hidden"), weak))
+#else
+#define SFJ_DISPATCH_WEAK_HIDDEN SFJ_HIDDEN
+#endif
+
 #if !defined(SFJ_PUB_ONLY) && defined(__linux__) && defined(__aarch64__)
 #include <sys/auxv.h>
 #ifndef HWCAP_DIT
@@ -76,6 +82,20 @@ SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
     (void)saved_dit;
 }
 
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void);
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void)
+{
+    return 0;
+}
+
+#ifdef SFJ_TEST_HOOKS
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
+{
+    (void)override_val;
+}
+#endif
+
 SFJ_HIDDEN int sfj_dit_posture(void)
 {
     /* Never claim "enforced" on x86-64 without platform DOITM attestation. */
@@ -92,9 +112,24 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 
 #ifndef SFJ_PUB_ONLY
 static int g_sfj_arm_dit_state = -1;
+#ifdef SFJ_TEST_HOOKS
+static int g_sfj_arm_dit_override = -1;
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
+{
+    __atomic_store_n(&g_sfj_arm_dit_override, override_val, __ATOMIC_RELEASE);
+}
+#endif
 
 SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
 {
+#ifdef SFJ_TEST_HOOKS
+    int ov = __atomic_load_n(&g_sfj_arm_dit_override, __ATOMIC_ACQUIRE);
+    if (ov >= 0) {
+        return ov ? 1 : 0;
+    }
+#endif
     int cached = __atomic_load_n(&g_sfj_arm_dit_state, __ATOMIC_ACQUIRE);
     if (cached >= 0) {
         return cached;
@@ -110,9 +145,25 @@ SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
 }
 
 /*
+ * Read back live PSTATE.DIT bit 24 from system register DIT (s3_3_c4_c2_5).
+ * Returns 1 iff HWCAP_DIT is enabled and bit 24 currently reads back as 1.
+ */
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void);
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void)
+{
+    if (!sfj_cpu_has_arm_dit()) {
+        return 0;
+    }
+    uint64_t val = 0ULL;
+    __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(val) :: "memory");
+    return ((val & (1ULL << 24)) != 0ULL) ? 1 : 0;
+}
+
+/*
  * Enable PSTATE.DIT (bit 24 of system register DIT = s3_3_c4_c2_5) when
- * HWCAP_DIT is supported. Returns previous DIT register value ORed with bit 0
- * so sfj_arm_dit_leave restores the exact prior state.
+ * HWCAP_DIT is supported, and verify bit-24 activation via MRS readback.
+ * Returns previous DIT register value ORed with bit 0 so sfj_arm_dit_leave
+ * restores the exact prior state, or 0 if unavailable / readback failed.
  */
 SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
 {
@@ -122,7 +173,12 @@ SFJ_HIDDEN uint64_t sfj_arm_dit_enter(void)
     uint64_t prev = 0ULL;
     const uint64_t enable_dit = (1ULL << 24);
     __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(prev) :: "memory");
-    __asm__ __volatile__("msr s3_3_c4_c2_5, %0" :: "r"(enable_dit) : "memory");
+    __asm__ __volatile__("msr s3_3_c4_c2_5, %0\n\tisb" :: "r"(enable_dit) : "memory");
+    if (!sfj_arm_dit_is_active()) {
+        uint64_t restore = prev & ~1ULL;
+        __asm__ __volatile__("msr s3_3_c4_c2_5, %0\n\tisb" :: "r"(restore) : "memory");
+        return 0ULL;
+    }
     return (prev & ~1ULL) | 1ULL;
 }
 
@@ -132,12 +188,16 @@ SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
         return;
     }
     uint64_t restore = saved_dit & ~1ULL;
-    __asm__ __volatile__("msr s3_3_c4_c2_5, %0" :: "r"(restore) : "memory");
+    __asm__ __volatile__("msr s3_3_c4_c2_5, %0\n\tisb" :: "r"(restore) : "memory");
 }
 
 SFJ_HIDDEN int sfj_dit_posture(void)
 {
-    return sfj_cpu_has_arm_dit() ? SFJ_DIT_ENFORCED : SFJ_DIT_UNAVAILABLE;
+    if (!sfj_cpu_has_arm_dit()) {
+        return SFJ_DIT_UNAVAILABLE;
+    }
+    /* Report SFJ_DIT_ENFORCED strictly from live MRS DIT bit-24 readback. */
+    return sfj_arm_dit_is_active() ? SFJ_DIT_ENFORCED : SFJ_DIT_UNAVAILABLE;
 }
 #endif /* !SFJ_PUB_ONLY */
 
@@ -163,6 +223,20 @@ SFJ_HIDDEN void sfj_arm_dit_leave(uint64_t saved_dit)
 {
     (void)saved_dit;
 }
+
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void);
+SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void)
+{
+    return 0;
+}
+
+#ifdef SFJ_TEST_HOOKS
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
+{
+    (void)override_val;
+}
+#endif
 
 SFJ_HIDDEN int sfj_dit_posture(void)
 {

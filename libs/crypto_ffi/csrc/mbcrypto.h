@@ -37,18 +37,20 @@ extern "C" {
 /* Packed within a 64 KiB RLIMIT_MEMLOCK budget across all three guarded regions:
  *   HMAC keys:   256 * 64B  = 16 KiB
  *   General sec:  64 * 256B = 16 KiB
- *   ECDSA vault:  64 * 256B + 16 * 256B signing scratch = 20 KiB
- *   Total mlocked = 52 KiB <= 64 KiB (order-independent under ulimit -l 64). */
-#define MBCRYPTO_MAX_SLOTS                  256U
-#define MBCRYPTO_MAX_SCOPES                 256U
-#define MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS    64U
-#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS  16U
-#define MBCRYPTO_SECRET_ARENA_MAX_SLOTS     128U
-#define MBCRYPTO_SECRET_ARENA_MIN_LEN       1U
-#define MBCRYPTO_SECRET_ARENA_MAX_LEN       256U
-#define MBCRYPTO_RFC6979_MAX_RETRIES        16U
-#define MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS 4U
-#define MBCRYPTO_RFC6979_MAX_DRBG_STEPS     128U
+ *   ECDSA vault:  64 * 256B + 16 * 512B signing scratch = 24 KiB
+ *   Total mlocked = 56 KiB <= 64 KiB (order-independent under ulimit -l 64). */
+#define MBCRYPTO_MAX_SLOTS                      256U
+#define MBCRYPTO_MAX_SCOPES                     256U
+#define MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS        64U
+#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS      16U
+#define MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES 512U
+#define MBCRYPTO_SECRET_ARENA_MAX_SLOTS         128U
+#define MBCRYPTO_SECRET_ARENA_MIN_LEN           1U
+#define MBCRYPTO_SECRET_ARENA_MAX_LEN           256U
+#define MBCRYPTO_RFC6979_MAX_RETRIES            16U
+#define MBCRYPTO_RFC6979_MAX_RETRY_IDX          MBCRYPTO_RFC6979_MAX_RETRIES
+#define MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS     4U
+#define MBCRYPTO_RFC6979_MAX_DRBG_STEPS         128U
 #define MBCRYPTO_MAX_KEY_LEN                (16U * 1024U * 1024U)   /* 16 MiB */
 #define MBCRYPTO_MAX_MSG_LEN                (256U * 1024U * 1024U)  /* 256 MiB */
 
@@ -652,11 +654,14 @@ const volatile uint8_t *mbcrypto_test_secret_guard_after_addr(void);
 void mbcrypto_test_secret_arena_teardown(void);
 void mbcrypto_test_set_force_mlock_fail(int force_fail);
 void mbcrypto_test_set_force_entropy_fail(int force_fail);
+void mbcrypto_test_set_force_scratch_wipe_verify_fail(int force_fail);
 void mbcrypto_test_run_atexit_cleanup(void);
 void mbcrypto_test_reset_shutdown_for_test(void);
 uint32_t mbcrypto_test_key_in_flight_count(void);
 uint32_t mbcrypto_test_secret_in_flight_count(void);
 int mbcrypto_test_vault_scratch_all_wiped(void);
+uint32_t mbcrypto_test_vault_scratch_quarantined_count(void);
+uint8_t mbcrypto_test_vault_scratch_state(uint32_t scratch_idx);
 const volatile uint8_t *mbcrypto_test_vault_slot_addr(mbcrypto_handle_t h);
 const volatile uint8_t *mbcrypto_test_vault_guard_before_addr(void);
 const volatile uint8_t *mbcrypto_test_vault_guard_after_addr(void);

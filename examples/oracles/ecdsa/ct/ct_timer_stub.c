@@ -9,6 +9,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <moonbit.h>
+#define MBCRYPTO_ENABLE_SFJ_CT 1
 #include "../../../../libs/crypto_ffi/csrc/mbcrypto.c"
 #include <errno.h>
 #include <fcntl.h>
@@ -944,6 +945,47 @@ uint64_t ct_stub_ecdsa_vault_sign_s_rfc6979_ct(
   uint64_t acc = (uint64_t)(was_high ? 1ULL : 2ULL);
   for (int i = 0; i < 8; i++) {
     acc ^= ((uint64_t)out_s[i] << (i * 8));
+    acc ^= ((uint64_t)out_s[24 + i] << (i * 8));
+  }
+  return acc | 1ULL;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t ct_stub_sfj_vault_ct_available(void) {
+  return sfj_vault_ct_available();
+}
+
+MOONBIT_FFI_EXPORT
+uint64_t ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct(
+  int32_t curve_id,
+  uint64_t d_handle,
+  const uint8_t *digest32,
+  int32_t normalize_low_s
+) {
+  if (d_handle == 0ULL || !digest32 || sfj_vault_ct_available() != 1) {
+    return 0ULL;
+  }
+  uint32_t cid = (curve_id == 1) ? MBCRYPTO_CURVE_SECP256K1 : MBCRYPTO_CURVE_P256;
+  uint8_t out_r[32];
+  uint8_t out_s[32];
+  int was_high = 0;
+  mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+    MBCRYPTO_DOMAIN_ECDSA_VAULT,
+    cid,
+    d_handle,
+    digest32,
+    0U,
+    normalize_low_s ? 1 : 0,
+    out_r,
+    out_s,
+    &was_high
+  );
+  if (st.code != MBCRYPTO_OK) {
+    return 0ULL;
+  }
+  uint64_t acc = (uint64_t)(was_high ? 1ULL : 2ULL);
+  for (int i = 0; i < 8; i++) {
+    acc ^= ((uint64_t)out_r[i] << (i * 8));
     acc ^= ((uint64_t)out_s[24 + i] << (i * 8));
   }
   return acc | 1ULL;

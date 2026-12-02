@@ -704,9 +704,108 @@ static void run_benchmarks(const EC_GROUP *grp, BN_CTX *ctx) {
     EC_KEY_free(eck);
 }
 
+extern SFJ_HIDDEN int sfj_arm_dit_is_active(void);
+extern SFJ_HIDDEN int32_t sfj_vault_ct_available(void);
+extern SFJ_HIDDEN int32_t sfj_vault_last_dit_posture(void);
+extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4]);
+extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4]);
+#ifdef SFJ_TEST_HOOKS
+extern SFJ_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+#endif
+
+static void test_vault_dit_and_fallback(void) {
+    const uint64_t d[4] = { 0x1122334455667788ULL, 0x99aabbccddeeff00ULL,
+                            0x0123456789abcdefULL, 0x1020304050607080ULL };
+    const uint64_t k[4] = { 0xfeedfacecafebeefULL, 0x0badc0de12345678ULL,
+                            0xabcdef0123456789ULL, 0x0f1e2d3c4b5a6978ULL };
+    const uint64_t z[4] = { 0xdeadbeef00112233ULL, 0x445566778899aabbULL,
+                            0xccddeeff11223344ULL, 0x5566778899aabbccULL };
+
+    uint64_t ref_x[4], ref_y[4], ref_r[4], ref_s[4];
+    kern_mul_base_ct(ref_x, ref_y, k);
+    check_cond(kern_sign_core_ct(ref_r, ref_s, k, d, z) == SFJ_OK,
+               "P-256 direct sign_core_ct baseline");
+    check_cond(sfj_vault_ct_available() == 1, "P-256 vault CT available on host");
+
+    uint64_t vx[4], vy[4], vr[4], vs[4];
+#if defined(__aarch64__)
+    /* Outside DIT scope: bit 24 == 0 and posture must NOT claim ENFORCED. */
+    check_cond(sfj_cpu_has_arm_dit() == 1, "P-256 HWCAP_DIT present on aarch64 host");
+    check_cond(sfj_arm_dit_is_active() == 0, "P-256 DIT inactive outside scope");
+    check_cond(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE, "P-256 posture unavailable outside scope");
+
+    /* Inside explicit DIT scope: bit 24 == 1 during kernel execution and restored afterward. */
+    uint64_t saved = sfj_arm_dit_enter();
+    check_cond((saved & 1ULL) == 1ULL, "P-256 DIT enter returned active token");
+    check_cond(sfj_arm_dit_is_active() == 1, "P-256 DIT bit 24 active before kernel");
+    check_cond(sfj_dit_posture() == SFJ_DIT_ENFORCED, "P-256 posture ENFORCED from MRS readback");
+    kern_mul_base_ct(vx, vy, k);
+    check_cond(sfj_arm_dit_is_active() == 1, "P-256 DIT bit 24 still active after kernel");
+    sfj_arm_dit_leave(saved);
+    check_cond(sfj_arm_dit_is_active() == 0, "P-256 DIT bit 24 restored after leave");
+    check_cond(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE, "P-256 posture restored after leave");
+#endif
+
+    /* Vault bridge calls: verify parity, DIT readback enforcement, and cleanup. */
+    check_cond(sfj_vault_scalar_mul_base_ct(SFJ_P256_ECDSA, vx, vy, k) == SFJ_OK,
+               "P-256 vault scalar_mul_base_ct");
+    check_cond(memcmp(vx, ref_x, 32U) == 0 && memcmp(vy, ref_y, 32U) == 0,
+               "P-256 vault scalar_mul_base_ct parity");
+#if defined(__aarch64__)
+    check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED,
+               "P-256 vault scalar_mul_base_ct DIT readback ENFORCED");
+    check_cond(sfj_arm_dit_is_active() == 0,
+               "P-256 vault scalar_mul_base_ct restored DIT");
+#endif
+
+    check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, k, z) == SFJ_OK,
+               "P-256 vault sign_core_ct");
+    check_cond(memcmp(vr, ref_r, 32U) == 0 && memcmp(vs, ref_s, 32U) == 0,
+               "P-256 vault sign_core_ct parity");
+#if defined(__aarch64__)
+    check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED,
+               "P-256 vault sign_core_ct DIT readback ENFORCED");
+    check_cond(sfj_arm_dit_is_active() == 0,
+               "P-256 vault sign_core_ct restored DIT");
+
+#ifdef SFJ_TEST_HOOKS
+    /* Simulated HWCAP_DIT == 0 must disable ARM64 CT accelerator (return -1 fallback). */
+    sfj_test_set_arm_dit_override(0);
+    check_cond(sfj_cpu_has_arm_dit() == 0, "P-256 HWCAP_DIT=0 override active");
+    check_cond(sfj_vault_ct_available() == 0, "P-256 vault CT disabled when HWCAP_DIT=0");
+    check_cond(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE, "P-256 posture unavailable when HWCAP_DIT=0");
+    check_cond(sfj_arm_dit_enter() == 0ULL, "P-256 DIT enter fails closed when HWCAP_DIT=0");
+    check_cond(sfj_vault_scalar_mul_base_ct(SFJ_P256_ECDSA, vx, vy, k) == -1,
+               "P-256 vault scalar_mul_base_ct falls back (-1) when HWCAP_DIT=0");
+    check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE,
+               "P-256 vault posture UNAVAILABLE when HWCAP_DIT=0");
+    check_cond(sfj_vault_sign_core_ct(SFJ_P256_ECDSA, vr, vs, d, k, z) == -1,
+               "P-256 vault sign_core_ct falls back (-1) when HWCAP_DIT=0");
+    check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE,
+               "P-256 vault sign posture UNAVAILABLE when HWCAP_DIT=0");
+    sfj_test_set_arm_dit_override(-1);
+    check_cond(sfj_cpu_has_arm_dit() == 1, "P-256 HWCAP_DIT override cleared");
+    check_cond(sfj_vault_ct_available() == 1, "P-256 vault CT re-enabled after override clear");
+#endif
+#endif
+
+    printf("PASS [p256 vault DIT guard & HWCAP_DIT=0 fallback]\n");
+}
+
 int main(void) {
     printf("=== Silverfire P-256 Coarse Point Verification & Signing Suite (%s) ===\n", ARCH_LABEL);
     test_precomp_sha256();
+    test_vault_dit_and_fallback();
 
     EC_GROUP *grp = EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1);
     BN_CTX *ctx = BN_CTX_new();

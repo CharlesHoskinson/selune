@@ -520,34 +520,59 @@ fn assert_chunk_matches_serial_itemwise(
 }
 
 ///|
-test "R9 wire tag 7U Bip340SchnorrVerify and default chunk sizes" {
+test "R9 wire tags 7U Bip340SchnorrVerify (exact) and 8U Bip340SchnorrBatchProbabilistic (opt-in) and default chunk sizes" {
   assert_eq(MtOpKind::Bip340SchnorrVerify.wire_tag(), 7U)
   assert_eq(MtOpKind::from_wire_tag(7U), Some(MtOpKind::Bip340SchnorrVerify))
-  assert_eq(MtOpKind::from_wire_tag(8U), None)
+  assert_eq(MtOpKind::Bip340SchnorrBatchProbabilistic.wire_tag(), 8U)
+  assert_eq(
+    MtOpKind::from_wire_tag(8U),
+    Some(MtOpKind::Bip340SchnorrBatchProbabilistic),
+  )
+  assert_eq(MtOpKind::from_wire_tag(9U), None)
+  assert_eq(SFJ_BATCH_FLAG_EXACT_ONLY, 1)
+  assert_eq(effective_bip340_flags(Bip340SchnorrVerify, 0), SFJ_BATCH_FLAG_EXACT_ONLY)
+  assert_eq(
+    effective_bip340_flags(Bip340SchnorrVerify, SFJ_BATCH_FLAG_EXACT_ONLY),
+    SFJ_BATCH_FLAG_EXACT_ONLY,
+  )
+  assert_eq(effective_bip340_flags(Bip340SchnorrBatchProbabilistic, 0), 0)
+  assert_eq(
+    effective_bip340_flags(
+      Bip340SchnorrBatchProbabilistic,
+      SFJ_BATCH_FLAG_EXACT_ONLY,
+    ),
+    SFJ_BATCH_FLAG_EXACT_ONLY,
+  )
   assert_eq(MtOpKind::EcdsaSecp256k1Cip49.default_chunk_size(), 64)
   assert_eq(MtOpKind::EcdsaSecp256k1Der.default_chunk_size(), 64)
   assert_eq(MtOpKind::EcdsaP256Der.default_chunk_size(), 64)
   assert_eq(MtOpKind::Bip340SchnorrVerify.default_chunk_size(), 128)
+  assert_eq(MtOpKind::Bip340SchnorrBatchProbabilistic.default_chunk_size(), 128)
   assert_eq(MtOpKind::Sha256.default_chunk_size(), 16)
   assert_eq(MtOpKind::ConwayUtxoPrecheck.default_chunk_size(), 16)
-  // Wire roundtrip of HostToWorker ChunkReq with Bip340SchnorrVerify.
+  // Wire roundtrip of HostToWorker ChunkReq for both exact 7U and probabilistic 8U BIP-340 ops.
   let v = wb_bip340_valid_items()
-  let enc = encode_host_to_worker_msg(
-    HostToWorkerMsg::ChunkReq(
-      epoch=99UL,
-      op=Bip340SchnorrVerify,
-      start_slot=12,
-      items=[v[0], v[1]],
-    ),
-  ).unwrap()
-  match decode_host_to_worker_frame(enc) {
-    Ok(HostToWorkerMsg::ChunkReq(epoch~, op~, start_slot~, items~)) => {
-      assert_eq(epoch, 99UL)
-      assert_eq(op, Bip340SchnorrVerify)
-      assert_eq(start_slot, 12)
-      assert_eq(items.length(), 2)
+  for op_kind in [
+    MtOpKind::Bip340SchnorrVerify,
+    MtOpKind::Bip340SchnorrBatchProbabilistic,
+  ] {
+    let enc = encode_host_to_worker_msg(
+      HostToWorkerMsg::ChunkReq(
+        epoch=99UL,
+        op=op_kind,
+        start_slot=12,
+        items=[v[0], v[1]],
+      ),
+    ).unwrap()
+    match decode_host_to_worker_frame(enc) {
+      Ok(HostToWorkerMsg::ChunkReq(epoch~, op~, start_slot~, items~)) => {
+        assert_eq(epoch, 99UL)
+        assert_eq(op, op_kind)
+        assert_eq(start_slot, 12)
+        assert_eq(items.length(), 2)
+      }
+      _ => fail("unexpected decode for BIP-340 frame")
     }
-    _ => fail("unexpected decode for Bip340SchnorrVerify frame")
   }
 }
 
@@ -642,26 +667,57 @@ test "R9 ECDSA chunked Montgomery batch verify: all-valid, s=0, r=0, high-S, mal
 }
 
 ///|
-test "R9 BIP-340 Schnorr batch MSM: all-valid, 1-bad localization, multi-bad, s=0/malformed, entropy-failure fallback" {
+test "R9 BIP-340 exact default vs opt-in probabilistic 128-bit batch MSM: all-valid, 1-bad localization, multi-bad, s=0/malformed, entropy-failure fallback" {
   let base = wb_bip340_valid_items()
 
-  // 1. Small chunk (< 4 -> direct serial)
+  // 1. Small chunk (< 4 -> direct serial on both exact and opt-in probabilistic ops)
   assert_chunk_matches_serial_itemwise(Bip340SchnorrVerify, [base[0], base[1], base[2]])
+  assert_chunk_matches_serial_itemwise(
+    Bip340SchnorrBatchProbabilistic,
+    [base[0], base[1], base[2]],
+  )
 
-  // 2. All-valid chunk of 32 items (exercises randomized 128-bit GLV Pippenger XYZZ MSM)
+  // 2. All-valid chunk of 32 items:
+  //    - Default Bip340SchnorrVerify runs 100% exact per-index (SFJ_BATCH_FLAG_EXACT_ONLY).
+  //    - Opt-in Bip340SchnorrBatchProbabilistic / eval_op_chunk_probabilistic_bip340 runs
+  //      randomized 128-bit GLV Pippenger XYZZ MSM.
   let valid32 : Array[Bytes] = []
   for i = 0; i < 32; i = i + 1 {
     valid32.push(base[i % base.length()])
   }
-  let res_valid = eval_op_chunk(Bip340SchnorrVerify, valid32)
-  assert_eq(res_valid.length(), 32)
+  let res_exact = eval_op_chunk(Bip340SchnorrVerify, valid32)
+  let res_prob = eval_op_chunk(Bip340SchnorrBatchProbabilistic, valid32)
+  let res_prob_helper = eval_op_chunk_probabilistic_bip340(valid32)
+  assert_eq(res_exact.length(), 32)
+  assert_eq(res_prob, res_exact)
+  assert_eq(res_prob_helper, res_exact)
   for i = 0; i < 32; i = i + 1 {
-    assert_eq(res_valid[i], (VERDICT_OK, b"valid"))
+    assert_eq(res_exact[i], (VERDICT_OK, b"valid"))
+    assert_eq(res_exact[i], eval_op_item(Bip340SchnorrVerify, valid32[i]))
   }
 
-  // 3. Entropy-failure fallback control (flags=1 forces unavailable-CSPRNG serial fallback)
-  let res_no_rng = eval_op_chunk_with_flags(Bip340SchnorrVerify, valid32, 1)
-  assert_eq(res_no_rng, res_valid)
+  // 3. Entropy-failure fallback control on opt-in probabilistic route (flags=SFJ_BATCH_FLAG_EXACT_ONLY)
+  let res_prob_no_rng = eval_op_chunk_with_flags(
+    Bip340SchnorrBatchProbabilistic,
+    valid32,
+    SFJ_BATCH_FLAG_EXACT_ONLY,
+  )
+  assert_eq(res_prob_no_rng, res_exact)
+  // Exact op is invariant to caller flags (always exact).
+  assert_eq(
+    eval_op_chunk_with_flags(Bip340SchnorrVerify, valid32, 0),
+    eval_op_chunk_with_flags(
+      Bip340SchnorrVerify,
+      valid32,
+      SFJ_BATCH_FLAG_EXACT_ONLY,
+    ),
+  )
+
+  // Canonical digest domain-separates exact (7U) from opt-in probabilistic (8U) receipts.
+  let ser_exact = run_batch_serial(Bip340SchnorrVerify, valid32).unwrap()
+  let ser_prob = run_batch_serial(Bip340SchnorrBatchProbabilistic, valid32).unwrap()
+  assert_eq(ser_exact.verdicts, ser_prob.verdicts)
+  assert_true(ser_exact.canonical_digest != ser_prob.canonical_digest)
 
   // 4. 1-bad-sig-in-chunk exact index localization (index 0, middle 13, last 31)
   let bad_tv0 = encode_verify_triple_item(
@@ -682,14 +738,20 @@ test "R9 BIP-340 Schnorr batch MSM: all-valid, 1-bad localization, multi-bad, s=
         one_bad.push(base[i % base.length()])
       }
     }
-    let got = eval_op_chunk(Bip340SchnorrVerify, one_bad)
-    let got_no_rng = eval_op_chunk_with_flags(Bip340SchnorrVerify, one_bad, 1)
-    assert_eq(got, got_no_rng)
+    let got_exact = eval_op_chunk(Bip340SchnorrVerify, one_bad)
+    let got_prob = eval_op_chunk_probabilistic_bip340(one_bad)
+    let got_prob_no_rng = eval_op_chunk_with_flags(
+      Bip340SchnorrBatchProbabilistic,
+      one_bad,
+      SFJ_BATCH_FLAG_EXACT_ONLY,
+    )
+    assert_eq(got_exact, got_prob)
+    assert_eq(got_prob, got_prob_no_rng)
     for i = 0; i < 32; i = i + 1 {
       if i == bad_pos {
-        assert_eq(got[i], (VERDICT_INVALID_SIG, b"bip340_invalid"))
+        assert_eq(got_exact[i], (VERDICT_INVALID_SIG, b"bip340_invalid"))
       } else {
-        assert_eq(got[i], (VERDICT_OK, b"valid"))
+        assert_eq(got_exact[i], (VERDICT_OK, b"valid"))
       }
     }
   }
@@ -758,8 +820,17 @@ test "R9 BIP-340 Schnorr batch MSM: all-valid, 1-bad localization, multi-bad, s=
     base[3],
   ]
   assert_chunk_matches_serial_itemwise(Bip340SchnorrVerify, mixed)
+  assert_chunk_matches_serial_itemwise(Bip340SchnorrBatchProbabilistic, mixed)
   assert_eq(
-    eval_op_chunk_with_flags(Bip340SchnorrVerify, mixed, 1),
+    eval_op_chunk_probabilistic_bip340(mixed),
     eval_op_chunk(Bip340SchnorrVerify, mixed),
+  )
+  assert_eq(
+    eval_op_chunk_with_flags(
+      Bip340SchnorrBatchProbabilistic,
+      mixed,
+      SFJ_BATCH_FLAG_EXACT_ONLY,
+    ),
+    eval_op_chunk(Bip340SchnorrBatchProbabilistic, mixed),
   )
 }

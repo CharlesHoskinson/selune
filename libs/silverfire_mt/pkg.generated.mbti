@@ -30,6 +30,8 @@ pub const MSG_READY : Int32 = 1
 
 pub const MSG_SHUTDOWN : Int32 = 4
 
+pub const SFJ_BATCH_FLAG_EXACT_ONLY : Int32 = 1
+
 pub const SFMT_HEADER_BYTES : Int32 = 32
 
 pub const SFMT_MAGIC : UInt32 = 0x53464D54
@@ -89,6 +91,8 @@ pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
 pub fn encode_worker_to_host_msg(WorkerToHostMsg) -> Result[Bytes, MtBatchError]
 
 pub fn eval_op_chunk(MtOpKind, Array[Bytes]) -> Array[(Int32, Bytes)]
+
+pub fn eval_op_chunk_probabilistic_bip340(Array[Bytes]) -> Array[(Int32, Bytes)]
 
 pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
 
@@ -166,6 +170,7 @@ pub(all) enum MtOpKind {
   EcdsaP256Der
   ConwayUtxoPrecheck
   Bip340SchnorrVerify
+  Bip340SchnorrBatchProbabilistic
 }
 pub fn MtOpKind::default_chunk_size(Self) -> Int32
 pub fn MtOpKind::from_wire_tag(UInt32) -> Self?

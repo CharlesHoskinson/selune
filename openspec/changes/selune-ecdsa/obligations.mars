@@ -927,7 +927,7 @@ requirement Ecdsa012ZeroComponentSeamReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "d3cab44cf38de5aef3ce7f70db0f4b59c509245a503a6d91428eb040fbc19abd" symbol "EcdsaCustodySigner::sign_transcript"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "725b8eb48cef7cc1996820232b10d02aa7f0e8b40ccb74f91b56d6c761390d94" symbol "EcdsaCustodySigner::sign_transcript"
   code_pin "../../../libs/protocol_vocab/ecdsa_pipeline.mbt" sha256 "ee5cc8a6ed7cdaafc262af8b19aa9d71b9ba1bd7e5bc718b651c204aa4fa3e98" symbol "ecdsa_signing_protocol_term"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-12"
@@ -980,8 +980,8 @@ requirement Ecdsa017FaultInjectionReplay:
   priority MUST
   owner "custody library"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "d3cab44cf38de5aef3ce7f70db0f4b59c509245a503a6d91428eb040fbc19abd" symbol "EcdsaCustodySigner::sign_prehashed"
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "d3cab44cf38de5aef3ce7f70db0f4b59c509245a503a6d91428eb040fbc19abd" symbol "stored_public_key"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "725b8eb48cef7cc1996820232b10d02aa7f0e8b40ccb74f91b56d6c761390d94" symbol "EcdsaCustodySigner::sign_prehashed"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "725b8eb48cef7cc1996820232b10d02aa7f0e8b40ccb74f91b56d6c761390d94" symbol "stored_public_key"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-14"
   x-evidence.control "Four CRYPTO-Q4 fault mutants: faulted [k]G withheld; faulted d vs stored Q withheld; buggy recomputed-Q control releases; constant-k control demonstrates A5 boundary"
@@ -1109,7 +1109,7 @@ requirement Ecdsa019NativeSigningCtPosture:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "d3cab44cf38de5aef3ce7f70db0f4b59c509245a503a6d91428eb040fbc19abd" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "725b8eb48cef7cc1996820232b10d02aa7f0e8b40ccb74f91b56d6c761390d94" symbol "target_ecdsa_capability"
   code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "8dd34666ae918c7519cf553d36caea1cf000a7d5ca3d7aa8a751485f77a43951" symbol "check_target_ct_supported"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-21"
@@ -1247,7 +1247,7 @@ requirement Cag16BiasedNonceAndMinervaImmunity:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "85e7a54ddf40a5f87d3624f5a46018aed938faea18d65e565392deee08732177" symbol "derive_k_secp256k1"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a3702c7df176c70ee28b7ac5cb54b19b491c74dd49386d3b2992c9a40f543ff1" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-16"
   x-release.requirement "CAG-16"
@@ -1301,7 +1301,7 @@ requirement Cag24CompilerSafeExplicitBzeroZeroization:
   owner "crypto_ffi maintainers"
   role gap
   code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "1d0eed94e1fdb79e8dac4b29f2fe77d52e9ed7d0fa3e243fb91e0964fd6806e8" symbol "secret_arena_wipe_count"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a3702c7df176c70ee28b7ac5cb54b19b491c74dd49386d3b2992c9a40f543ff1" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-24"
   x-release.requirement "CAG-24"
@@ -1513,9 +1513,9 @@ evidence EvMulticoreRuntimeAndScalingReceipts:
   kind conformance
   label derived
   tool silverfire-mt
-  file "receipts/silverfire-mt-muninn-scaling.json" sha256 "06975e934e7aaf25c49be4f2891fff368dd8721e5fbcb7cb737626a6d521f1ca"
+  file "receipts/silverfire-mt-muninn-scaling.json" sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
   x-receipt.huginn-scaling "receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-scaling-sha256 "f01c0a07767b63797262bae7559dc92224a4b69e3ab88b42dcbd00f500a903d3"
+  x-receipt.huginn-scaling-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
   x-receipt.web-scaling "receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   backs Cag26VerifyOnlyWorkerSymbolIsolation, Cag27ZeroRawForkAndZeroPthreadsOnRcHeap, Cag28ConfirmedWaitpidQuiescenceFailClosed, Cag29ScheduleInvariantWCanonicalMerge
@@ -1526,13 +1526,13 @@ evidence EvDualArchHardwareVerification:
   kind x-ecdsa.scaling
   label derived
   tool dual-arch-bench
-  file "receipts/ecdsa-benchmarks.json" sha256 "53e22c0b70050cab07ec3075b79e1eb55e163c8356a160b92d991bce47b72ea9"
+  file "receipts/ecdsa-benchmarks.json" sha256 "ccaffbe700f670b6237c661b56028153417ee0af3502c51f753de5831dc3ebdd"
   x-receipt.huginn-benchmarks "receipts/ecdsa-benchmarks-huginn.json"
-  x-receipt.huginn-benchmarks-sha256 "df8759baba283b507f510cd7ba04e6c4d90426b153f2f953da443160f2a38a7c"
+  x-receipt.huginn-benchmarks-sha256 "729a4c12ed5f038799c68f42e79ca3712435358900726a70a573626c39bfa751"
   x-receipt.muninn-mt "receipts/silverfire-mt-muninn-scaling.json"
-  x-receipt.muninn-mt-sha256 "06975e934e7aaf25c49be4f2891fff368dd8721e5fbcb7cb737626a6d521f1ca"
+  x-receipt.muninn-mt-sha256 "f506c9f005065432f163ed38a6a18f46acbf0707796bbca8b89cb2e641885d40"
   x-receipt.huginn-mt "receipts/silverfire-mt-huginn-scaling.json"
-  x-receipt.huginn-mt-sha256 "f01c0a07767b63797262bae7559dc92224a4b69e3ab88b42dcbd00f500a903d3"
+  x-receipt.huginn-mt-sha256 "20e2f35082b994d86de6421da67eff594ca6a71ed24c4978d80f43765806cb6b"
   backs Cag32DualArchitectureHardwareVerification
   note "Independent dual-architecture hardware verification receipts archived on both ARM64 (muninn) and Intel x86_64 (huginn) covering CAG-32."
 end
@@ -1541,11 +1541,11 @@ evidence EvNativeCtReceipt:
   kind x-ecdsa.ct-receipt
   label derived
   tool crypto-core-ct
-  file "receipts/ecdsa-native-ct-receipt.json" sha256 "b2c7e99b659df9b12841cc8993fd19250eb27baf92b598115a1dc12ac76696fd"
+  file "receipts/ecdsa-native-ct-receipt.json" sha256 "e5729e5bce1793bf0461a28a551451ce226ce7dc81217a5d092f8dab71b3109d"
   trace "receipts/ecdsa-native-ct-receipt.json"
-  x-receipt.sha256 "b2c7e99b659df9b12841cc8993fd19250eb27baf92b598115a1dc12ac76696fd"
+  x-receipt.sha256 "e5729e5bce1793bf0461a28a551451ce226ce7dc81217a5d092f8dab71b3109d"
   x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.saturated-sha256 "f57a4a6c3e87006a7753e6bae3a391ec91450b219363c5a85792f50f6bc669d1"
+  x-receipt.saturated-sha256 "7bb3f7e11c4b9523dafe17e73241c158af59243eb00fc0c42a0d86363d1112a8"
   x-receipt.verdict "Admitted"
   x-receipt.tier "TargetVerified"
   backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt, Cag16BiasedNonceAndMinervaImmunity, Cag18ZeroVarTimeDivModDisassembly, Cag19CompilerBarrierOptimizationResistance, Cag24CompilerSafeExplicitBzeroZeroization
@@ -1573,7 +1573,7 @@ requirement Ecdsa003SilverfireFieldBvProof:
   WHERE ha : `a < (1#64 <<< 29)`
   WHERE hb : `b < (1#64 <<< 29)`
   THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `(a * b).toNat = a.toNat * b.toNat ∧ (a * b) < (1#64 <<< 58) ∧ 9#66 * (0#2 ++ (a * b)) < (1#66 <<< 64)`
-  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "4f14caa22cceb68db7785c943a6a331707641ae96de5a3fa4591934c402e6a99"
+  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "9cca012d4aad5b8e2595f1e0451083060d48386a1a72852a05a1776282cdf242"
   witness `SF-BV-FE9-LIMB29-BOUND`
   drop ha `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
   drop hb `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
@@ -1594,7 +1594,7 @@ requirement Ecdsa007LlvmCtRelationalSmt:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_fe9_eq_mask` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "4f14caa22cceb68db7785c943a6a331707641ae96de5a3fa4591934c402e6a99"
+  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "9cca012d4aad5b8e2595f1e0451083060d48386a1a72852a05a1776282cdf242"
   witness `SF-CT-FE9-EQ-MASK-CVC5`
   drop no_secret_branch `SF-CT-NEG-LEAKY-Z3`
   covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
@@ -1624,7 +1624,7 @@ evidence EvFormalBridgeLlvmCtSmt:
   kind llvm_ct_smt
   label derived
   tool llvm_ct_smt
-  file "receipts/formal-bridge-impl-receipt.json" sha256 "4f14caa22cceb68db7785c943a6a331707641ae96de5a3fa4591934c402e6a99"
+  file "receipts/formal-bridge-impl-receipt.json" sha256 "9cca012d4aad5b8e2595f1e0451083060d48386a1a72852a05a1776282cdf242"
   backs Ecdsa007LlvmCtRelationalSmt
   note "Formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): 10/10 Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_adc_u64_val, sf_fe9_eq_mask, sf_fe9_limb29_mul_fold, sf_branch_on_flag) plus 6/6 refuted negative controls; does not prove compiled MoonBit native binaries or Fe9Table::ct_lookup_comb_pair."
 end

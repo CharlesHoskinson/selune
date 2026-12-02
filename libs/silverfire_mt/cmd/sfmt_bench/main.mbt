@@ -487,8 +487,13 @@ fn bench_crypto_workload(
     )
   }
 
+  let semantics = match op {
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic =>
+      "probabilistic_128bit_os_csprng_batch_with_exact_fallback"
+    _ => "exact_per_index"
+  }
   let joined = rows.join(",\n")
-  "  \"\{name}\": {\n    \"item_count\": \{items.length()},\n    \"chunk_size\": \{chunk_size},\n    \"runs_per_point\": \{runs},\n    \"first_error_slot\": -1,\n    \"canonical_digest\": \"\{ref_hex}\",\n    \"parity_all_w\": true,\n    \"measurements\": [\n\{joined}\n    ]\n  }"
+  "  \"\{name}\": {\n    \"op_wire_tag\": \{op.wire_tag()},\n    \"verification_semantics\": \"\{semantics}\",\n    \"item_count\": \{items.length()},\n    \"chunk_size\": \{chunk_size},\n    \"runs_per_point\": \{runs},\n    \"first_error_slot\": -1,\n    \"canonical_digest\": \"\{ref_hex}\",\n    \"parity_all_w\": true,\n    \"measurements\": [\n\{joined}\n    ]\n  }"
 }
 
 ///|
@@ -745,8 +750,8 @@ fn main {
     runs,
     ws,
   )
-  let s_bip340_8192 = bench_crypto_workload(
-    "bip340_schnorr_batch_8192",
+  let s_bip340_exact_8192 = bench_crypto_workload(
+    "bip340_schnorr_exact_grouped_8192",
     @mt.MtOpKind::Bip340SchnorrVerify,
     bip340_grouped_8192,
     @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
@@ -754,9 +759,27 @@ fn main {
     runs,
     ws,
   )
-  let s_bip340_distinct_4096 = bench_crypto_workload(
-    "bip340_schnorr_distinct_4096",
+  let s_bip340_exact_distinct_4096 = bench_crypto_workload(
+    "bip340_schnorr_exact_distinct_4096",
     @mt.MtOpKind::Bip340SchnorrVerify,
+    bip340_distinct_4096,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_prob_8192 = bench_crypto_workload(
+    "bip340_schnorr_probabilistic_128bit_batch_grouped_8192",
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic,
+    bip340_grouped_8192,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_prob_distinct_4096 = bench_crypto_workload(
+    "bip340_schnorr_probabilistic_128bit_batch_distinct_4096",
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic,
     bip340_distinct_4096,
     @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
     worker_bin,
@@ -769,8 +792,10 @@ fn main {
     s_p256_1000,
     s_k1_4096,
     s_p256_4096,
-    s_bip340_8192,
-    s_bip340_distinct_4096,
+    s_bip340_exact_8192,
+    s_bip340_exact_distinct_4096,
+    s_bip340_prob_8192,
+    s_bip340_prob_distinct_4096,
   ]
   if include_conway {
     sections.push(bench_conway_4000(worker_bin, runs, ws))

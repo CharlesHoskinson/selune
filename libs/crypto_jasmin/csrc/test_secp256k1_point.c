@@ -829,6 +829,233 @@ static void run_benchmarks(secp256k1_context *ctx)
            (uint64_t)sink);
 }
 
+extern SFJ_HIDDEN int sfj_arm_dit_is_active(void);
+extern SFJ_HIDDEN int32_t sfj_vault_ct_available(void);
+extern SFJ_HIDDEN int32_t sfj_vault_last_dit_posture(void);
+extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4]);
+extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4]);
+#ifdef SFJ_TEST_HOOKS
+extern SFJ_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+extern SFJ_HIDDEN int32_t sfj_test_sfb_xyzz_add_self(
+    const uint64_t px[4],
+    const uint64_t py[4],
+    const uint64_t exp_2px[4],
+    const uint64_t exp_2py[4]);
+#endif
+
+static void store_le32_buf(uint8_t *dst, uint32_t v)
+{
+    dst[0] = (uint8_t)(v & 0xffU);
+    dst[1] = (uint8_t)((v >> 8) & 0xffU);
+    dst[2] = (uint8_t)((v >> 16) & 0xffU);
+    dst[3] = (uint8_t)((v >> 24) & 0xffU);
+}
+
+static void u256_sub_mod_n(uint64_t out[4], const uint64_t n[4], const uint64_t s[4])
+{
+    unsigned __int128 borrow = 0;
+    for (int i = 0; i < 4; ++i) {
+        unsigned __int128 a = (unsigned __int128)n[i];
+        unsigned __int128 b = (unsigned __int128)s[i] + borrow;
+        if (a >= b) {
+            out[i] = (uint64_t)(a - b);
+            borrow = 0;
+        } else {
+            out[i] = (uint64_t)((((unsigned __int128)1 << 64) + a) - b);
+            borrow = 1;
+        }
+    }
+    assert(borrow == 0);
+}
+
+static size_t append_bip340_item(
+    uint8_t *buf, size_t off,
+    const uint8_t pk32[32], const uint8_t msg32[32], const uint8_t sig64[64])
+{
+    const uint32_t item_len = (4U + 32U) + (4U + 32U) + (4U + 64U);
+    store_le32_buf(buf + off, item_len); off += 4U;
+    store_le32_buf(buf + off, 32U); off += 4U;
+    memcpy(buf + off, pk32, 32U); off += 32U;
+    store_le32_buf(buf + off, 32U); off += 4U;
+    memcpy(buf + off, msg32, 32U); off += 32U;
+    store_le32_buf(buf + off, 64U); off += 4U;
+    memcpy(buf + off, sig64, 64U); off += 64U;
+    return off;
+}
+
+static void test_vault_dit_and_fallback(void)
+{
+    const uint64_t d[4] = { 0x1122334455667788ULL, 0x99aabbccddeeff00ULL,
+                            0x0123456789abcdefULL, 0x1020304050607080ULL };
+    const uint64_t k[4] = { 0xfeedfacecafebeefULL, 0x0badc0de12345678ULL,
+                            0xabcdef0123456789ULL, 0x0f1e2d3c4b5a6978ULL };
+    const uint64_t z[4] = { 0xdeadbeef00112233ULL, 0x445566778899aabbULL,
+                            0xccddeeff11223344ULL, 0x5566778899aabbccULL };
+
+    uint64_t ref_xy[8], ref_rs[8];
+    assert(SFJ_SCALAR_MUL_CT(ref_xy, k, sfj_k1_ct_comb_table) == 1ULL);
+    assert(SFJ_SIGN_CORE_CT(ref_rs, d, k, z, sfj_k1_ct_comb_table) == (uint64_t)SFJ_OK);
+
+    assert(sfj_vault_ct_available() == 1);
+
+    uint64_t vx[4], vy[4], vr[4], vs[4];
+#if defined(__aarch64__)
+    /* Before entering DIT scope: PSTATE.DIT bit 24 must be 0 and posture not ENFORCED. */
+    assert(sfj_cpu_has_arm_dit() == 1);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE);
+
+    /* Explicit DIT scope: bit 24 == 1 before & after direct kernel, restored afterward. */
+    uint64_t saved = sfj_arm_dit_enter();
+    assert((saved & 1ULL) == 1ULL);
+    assert(sfj_arm_dit_is_active() == 1);
+    assert(sfj_dit_posture() == SFJ_DIT_ENFORCED);
+    uint64_t tmp_xy[8];
+    assert(SFJ_SCALAR_MUL_CT(tmp_xy, k, sfj_k1_ct_comb_table) == 1ULL);
+    assert(sfj_arm_dit_is_active() == 1);
+    sfj_arm_dit_leave(saved);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE);
+#endif
+
+    /* Vault bridge calls: verify output parity, DIT readback enforcement, and restoration. */
+    assert(sfj_vault_scalar_mul_base_ct(SFJ_K1_ECDSA, vx, vy, k) == SFJ_OK);
+    assert(memcmp(vx, ref_xy, 32U) == 0 && memcmp(vy, ref_xy + 4U, 32U) == 0);
+#if defined(__aarch64__)
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED);
+    assert(sfj_arm_dit_is_active() == 0);
+#endif
+
+    assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, k, z) == SFJ_OK);
+    assert(memcmp(vr, ref_rs, 32U) == 0 && memcmp(vs, ref_rs + 4U, 32U) == 0);
+#if defined(__aarch64__)
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED);
+    assert(sfj_arm_dit_is_active() == 0);
+
+#ifdef SFJ_TEST_HOOKS
+    /* Simulated HWCAP_DIT == 0 must disable the ARM64 CT accelerator cleanly (fallback -1). */
+    sfj_test_set_arm_dit_override(0);
+    assert(sfj_cpu_has_arm_dit() == 0);
+    assert(sfj_vault_ct_available() == 0);
+    assert(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_arm_dit_enter() == 0ULL);
+    assert(sfj_vault_scalar_mul_base_ct(SFJ_K1_ECDSA, vx, vy, k) == -1);
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE);
+    assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, k, z) == -1);
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE);
+    sfj_test_set_arm_dit_override(-1);
+    assert(sfj_cpu_has_arm_dit() == 1);
+    assert(sfj_vault_ct_available() == 1);
+#endif
+#endif
+
+    printf("PASS [k1 vault DIT guard & HWCAP_DIT=0 fallback]\n");
+}
+
+static void test_schnorr_xyzz_and_negated_batch(secp256k1_context *ctx)
+{
+#ifdef SFJ_TEST_HOOKS
+    /* 1. Direct XYZZ self-addition test: sfb_xyzz_add(P, P) == 2P (G and 7*G). */
+    const uint64_t k1[4] = { 1ULL, 0ULL, 0ULL, 0ULL };
+    const uint64_t k2[4] = { 2ULL, 0ULL, 0ULL, 0ULL };
+    const uint64_t k7[4] = { 7ULL, 0ULL, 0ULL, 0ULL };
+    const uint64_t k14[4] = { 14ULL, 0ULL, 0ULL, 0ULL };
+    uint64_t p1[8], p2[8], p7[8], p14[8];
+    assert(SFJ_SCALAR_MUL_CT(p1, k1, sfj_k1_ct_comb_table) == 1ULL);
+    assert(SFJ_SCALAR_MUL_CT(p2, k2, sfj_k1_ct_comb_table) == 1ULL);
+    assert(SFJ_SCALAR_MUL_CT(p7, k7, sfj_k1_ct_comb_table) == 1ULL);
+    assert(SFJ_SCALAR_MUL_CT(p14, k14, sfj_k1_ct_comb_table) == 1ULL);
+    assert(sfj_test_sfb_xyzz_add_self(p1, p1 + 4U, p2, p2 + 4U) == 0);
+    assert(sfj_test_sfb_xyzz_add_self(p7, p7 + 4U, p14, p14 + 4U) == 0);
+#endif
+
+    /* 2. 6-item (>= 4) BIP-340 Schnorr batch tests:
+     *    a) 6 valid signatures -> all SFJ_BATCH_OK
+     *    b) 6 negated-relation signatures s_i*G == -(R_i + e_i*P_i) (hits P+P in batch add!)
+     *       -> all SFJ_BATCH_INVALID_SIG per index
+     *    c) Mixed 6-item batch (even indices valid, odd indices negated) -> exact per-index verdicts */
+    enum { N_BATCH = 6 };
+    uint8_t pks[N_BATCH][32];
+    uint8_t msgs[N_BATCH][32];
+    uint8_t sigs_valid[N_BATCH][64];
+    uint8_t sigs_neg[N_BATCH][64];
+
+    for (int i = 0; i < N_BATCH; ++i) {
+        uint8_t sk[32], aux[32];
+        rng_bytes(sk, 32U);
+        rng_bytes(aux, 32U);
+        rng_bytes(msgs[i], 32U);
+        sk[0] &= 0x7fU;
+        sk[31] |= 1U;
+
+        secp256k1_keypair kp;
+        assert(secp256k1_keypair_create(ctx, &kp, sk) == 1);
+        secp256k1_xonly_pubkey xpk;
+        assert(secp256k1_keypair_xonly_pub(ctx, &xpk, NULL, &kp) == 1);
+        assert(secp256k1_xonly_pubkey_serialize(ctx, pks[i], &xpk) == 1);
+        assert(secp256k1_schnorrsig_sign32(ctx, sigs_valid[i], msgs[i], &kp, aux) == 1);
+        assert(secp256k1_schnorrsig_verify(ctx, sigs_valid[i], msgs[i], 32U, &xpk) == 1);
+
+        /* Negate s -> s_neg = n - s mod n so s_neg*G == -(R + e*P). */
+        memcpy(sigs_neg[i], sigs_valid[i], 32U);
+        uint64_t s_le[4], s_neg_le[4];
+        be32_to_u64le(sigs_valid[i] + 32U, s_le);
+        u256_sub_mod_n(s_neg_le, TEST_K1_N, s_le);
+        u64le_to_be32(s_neg_le, sigs_neg[i] + 32U);
+        assert(secp256k1_schnorrsig_verify(ctx, sigs_neg[i], msgs[i], 32U, &xpk) == 0);
+    }
+
+    uint8_t chunk[N_BATCH * 256];
+    uint8_t status[N_BATCH];
+    size_t off = 0U;
+
+    /* 2a: All 6 valid -> SFJ_BATCH_OK */
+    for (int i = 0; i < N_BATCH; ++i) {
+        off = append_bip340_item(chunk, off, pks[i], msgs[i], sigs_valid[i]);
+    }
+    memset(status, 0xff, sizeof(status));
+    assert(sfj_pub_verify_bip340_chunk(chunk, (int32_t)off, N_BATCH, SFJ_BATCH_FLAG_NONE, status) == SFJ_OK);
+    for (int i = 0; i < N_BATCH; ++i) {
+        assert(status[i] == (uint8_t)SFJ_BATCH_OK);
+    }
+
+    /* 2b: All 6 negated-relation -> SFJ_BATCH_INVALID_SIG per index */
+    off = 0U;
+    for (int i = 0; i < N_BATCH; ++i) {
+        off = append_bip340_item(chunk, off, pks[i], msgs[i], sigs_neg[i]);
+    }
+    memset(status, 0xff, sizeof(status));
+    assert(sfj_pub_verify_bip340_chunk(chunk, (int32_t)off, N_BATCH, SFJ_BATCH_FLAG_NONE, status) == SFJ_OK);
+    for (int i = 0; i < N_BATCH; ++i) {
+        assert(status[i] == (uint8_t)SFJ_BATCH_INVALID_SIG);
+    }
+
+    /* 2c: Mixed batch (even valid, odd negated) -> exact per-index verdicts */
+    off = 0U;
+    for (int i = 0; i < N_BATCH; ++i) {
+        off = append_bip340_item(chunk, off, pks[i], msgs[i],
+                                 (i & 1) ? sigs_neg[i] : sigs_valid[i]);
+    }
+    memset(status, 0xff, sizeof(status));
+    assert(sfj_pub_verify_bip340_chunk(chunk, (int32_t)off, N_BATCH, SFJ_BATCH_FLAG_NONE, status) == SFJ_OK);
+    for (int i = 0; i < N_BATCH; ++i) {
+        assert(status[i] == (uint8_t)((i & 1) ? SFJ_BATCH_INVALID_SIG : SFJ_BATCH_OK));
+    }
+
+    printf("PASS [sfb_xyzz_add(P,P)==2P & 6-item negated-relation BIP-340 Schnorr batch]\n");
+}
+
 int main(void)
 {
     printf("Silverfire R5 secp256k1 Point Kernel Suite (%s)\n", SFJ_TARGET_NAME);
@@ -843,6 +1070,8 @@ int main(void)
     secp256k1_context *ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
     assert(ctx != NULL);
 
+    test_vault_dit_and_fallback();
+    test_schnorr_xyzz_and_negated_batch(ctx);
     test_edge_cases(ctx);
     test_10k_differential(ctx);
     run_benchmarks(ctx);

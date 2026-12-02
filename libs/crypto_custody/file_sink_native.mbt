@@ -1265,45 +1265,107 @@ pub fn FileJournalSink::fenced_reason(self : FileJournalSink) -> String? {
 }
 
 ///|
+fn external_anchor_matches_tip(st : VerifiedDiskState) -> Bool {
+  st.external_anchor.lineage_id == st.tip_anchor.lineage_id &&
+  st.external_anchor.seq_no == st.tip_anchor.high_water_seq &&
+  st.external_anchor.revocation_count == st.tip_revocation_count &&
+  ct_equal_bytes_internal(
+    st.external_anchor.chain_head_sha256.to_bytes(),
+    st.tip_anchor.last_snapshot_digest.to_bytes(),
+  )
+}
+
+///|
 pub fn FileJournalSink::close(self : FileJournalSink) -> Unit {
   if !self.closed && self.lock_fd >= 0 {
-    if self.wal_session_dirty &&
-      self.fenced_reason is None &&
-      self.cache.valid &&
-      ffi_custody_getpid() == self.owner_pid {
-      let stat_ok = ffi_custody_verify_cache_stat(
-        self.lock_fd,
-        self.lock_file_path_bytes,
-        self.lock_file_path_bytes.length(),
-        self.dir_path_bytes,
-        self.dir_path_bytes.length(),
-        self.journal_file_path_bytes,
-        self.journal_file_path_bytes.length(),
-        self.anchor_file_path_bytes,
-        self.anchor_file_path_bytes.length(),
-        self.wal_file_path_bytes,
-        self.wal_file_path_bytes.length(),
-        self.wal_fd,
-        self.cache.stats,
-      )
-      if stat_ok == 0 {
-        match self.cache.state {
-          Some(st) if st.tip_anchor.high_water_seq > st.external_anchor.seq_no => {
-            let new_ext : ExternalRollbackAnchor = {
-              lineage_id: st.tip_anchor.lineage_id,
-              seq_no: st.tip_anchor.high_water_seq,
-              chain_head_sha256: st.tip_anchor.last_snapshot_digest,
-              revocation_count: st.tip_revocation_count,
-            }
-            let anchor_bytes = format_external_anchor_v1(new_ext)
-            let _ : Result[Unit, CustodyError] = try {
-              native_atomic_write(self.anchor_file_path, anchor_bytes)
-              Ok(())
-            } catch {
-              err => Err(err)
+    if self.fenced_reason is None && ffi_custody_getpid() == self.owner_pid {
+      if self.wal_session_dirty {
+        let verified_state_opt : VerifiedDiskState? = if self.cache.valid {
+          let stat_ok = ffi_custody_verify_cache_stat(
+            self.lock_fd,
+            self.lock_file_path_bytes,
+            self.lock_file_path_bytes.length(),
+            self.dir_path_bytes,
+            self.dir_path_bytes.length(),
+            self.journal_file_path_bytes,
+            self.journal_file_path_bytes.length(),
+            self.anchor_file_path_bytes,
+            self.anchor_file_path_bytes.length(),
+            self.wal_file_path_bytes,
+            self.wal_file_path_bytes.length(),
+            self.wal_fd,
+            self.cache.stats,
+          )
+          if stat_ok == 0 {
+            self.cache.state
+          } else {
+            self.fenced_reason = Some("close_anchor_stat_mismatch")
+            None
+          }
+        } else {
+          let reload_res : Result[VerifiedDiskState?, CustodyError] = try {
+            Ok(
+              load_verified_disk_state(
+                self.journal_file_path,
+                self.anchor_file_path,
+                self.wal_file_path,
+                false,
+              ),
+            )
+          } catch {
+            err => Err(err)
+          }
+          match reload_res {
+            Ok(st_opt) => st_opt
+            Err(_) => {
+              self.fenced_reason = Some("close_anchor_verification_failed")
+              None
             }
           }
-          _ => ()
+        }
+        if self.fenced_reason is None {
+          match verified_state_opt {
+            Some(st) =>
+              if !external_anchor_matches_tip(st) {
+                if st.tip_anchor.lineage_id == st.external_anchor.lineage_id &&
+                  st.tip_anchor.high_water_seq > st.external_anchor.seq_no &&
+                  st.tip_revocation_count >= st.external_anchor.revocation_count {
+                  let new_ext : ExternalRollbackAnchor = {
+                    lineage_id: st.tip_anchor.lineage_id,
+                    seq_no: st.tip_anchor.high_water_seq,
+                    chain_head_sha256: st.tip_anchor.last_snapshot_digest,
+                    revocation_count: st.tip_revocation_count,
+                  }
+                  let anchor_bytes = format_external_anchor_v1(new_ext)
+                  let sync_res : Result[Unit, CustodyError] = try {
+                    native_atomic_write(self.anchor_file_path, anchor_bytes)
+                    Ok(())
+                  } catch {
+                    err => Err(err)
+                  }
+                  match sync_res {
+                    Ok(_) => ()
+                    Err(_) =>
+                      self.fenced_reason = Some("close_anchor_sync_failed")
+                  }
+                } else {
+                  self.fenced_reason = Some("close_anchor_mismatch")
+                }
+              }
+            None => self.fenced_reason = Some("close_anchor_state_missing")
+          }
+        }
+      } else if self.cache.valid {
+        match self.cache.state {
+          Some(st) =>
+            if st.tip_anchor.lineage_id != st.external_anchor.lineage_id ||
+              st.tip_anchor.high_water_seq < st.external_anchor.seq_no ||
+              st.tip_revocation_count < st.external_anchor.revocation_count ||
+              (st.tip_anchor.high_water_seq == st.external_anchor.seq_no &&
+                !external_anchor_matches_tip(st)) {
+              self.fenced_reason = Some("close_anchor_mismatch")
+            }
+          None => ()
         }
       }
     }
@@ -1476,7 +1538,8 @@ fn FileJournalSink::persist_wal_record(
     )
   }
   let cur_tip = state.tip_anchor
-  if rec.lineage_id != cur_tip.lineage_id {
+  if rec.lineage_id != cur_tip.lineage_id ||
+    rec.lineage_id != state.external_anchor.lineage_id {
     return Err(
       CustodyRejected(
         code=@crypto_types.ConflictDetected,
@@ -1486,19 +1549,22 @@ fn FileJournalSink::persist_wal_record(
       ),
     )
   }
-  if sequence < cur_tip.high_water_seq {
+  if sequence < cur_tip.high_water_seq ||
+    sequence < state.external_anchor.seq_no {
     return Err(
       CustodyError::rollback_rejected("file_sink_sequence_rollback_rejected"),
     )
   }
-  if sequence == cur_tip.high_water_seq {
+  if sequence == cur_tip.high_water_seq ||
+    sequence == state.external_anchor.seq_no {
     return Err(
       CustodyError::rollback_rejected(
         "file_sink_same_sequence_digest_divergence",
       ),
     )
   }
-  if rec.revocation_count < state.tip_revocation_count {
+  if rec.revocation_count < state.tip_revocation_count ||
+    rec.revocation_count < state.external_anchor.revocation_count {
     return Err(
       CustodyError::rollback_rejected(
         "file_sink_revocation_count_rollback_rejected",
@@ -1594,10 +1660,21 @@ fn FileJournalSink::persist_wal_record(
     if created_wal_now {
       let _ = ffi_custody_wal_close(self.wal_fd)
       self.wal_fd = -1
-      let _ = ffi_custody_wal_unlink(
+      let unlink_rc = ffi_custody_wal_unlink(
         self.wal_file_path_bytes,
         self.wal_file_path_bytes.length(),
       )
+      if unlink_rc != 0 {
+        self.fenced_reason = Some("wal_rollback_unlink_failed")
+        self.invalidate_cache_and_close_wal()
+        return Err(
+          CustodyError::sink_failure(
+            "ambiguous_wal_rollback_unlink_failed:" + self.wal_file_path,
+          ),
+        )
+      }
+      self.refresh_cache_stats(Some(state))
+    } else {
       self.refresh_cache_stats(Some(state))
     }
     return Err(
@@ -1616,27 +1693,50 @@ fn FileJournalSink::persist_wal_record(
     )
   }
 
-  state.tip_sha_state.update_bytes(wal_bytes)
-  let next_digest = state.tip_sha_state.finalize_digest()
+  let next_sha = state.tip_sha_state.clone()
+  next_sha.update_bytes(wal_bytes)
+  let next_digest = next_sha.finalize_digest()
   let next_tip : DurableAnchor = {
     lineage_id: cur_tip.lineage_id,
     high_water_seq: sequence,
     last_snapshot_digest: next_digest,
   }
+  let next_ext : ExternalRollbackAnchor = {
+    lineage_id: cur_tip.lineage_id,
+    seq_no: sequence,
+    chain_head_sha256: next_digest,
+    revocation_count: state.tip_revocation_count,
+  }
+  let anchor_bytes = format_external_anchor_v1(next_ext)
+  let awrite_res : Result[Unit, CustodyError] = try {
+    native_atomic_write(self.anchor_file_path, anchor_bytes)
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match awrite_res {
+    Err(_) => {
+      self.fenced_reason = Some("anchor_commit_failed_after_wal_append")
+      self.invalidate_cache_and_close_wal()
+      return Err(
+        CustodyError::sink_failure(
+          "ambiguous_anchor_commit_failed_after_wal_append:" +
+          self.anchor_file_path,
+        ),
+      )
+    }
+    Ok(_) => ()
+  }
   let next_state : VerifiedDiskState = {
-    external_anchor: state.external_anchor,
+    external_anchor: next_ext,
     effective_anchor: next_tip,
     tip_anchor: next_tip,
     tip_revocation_count: state.tip_revocation_count,
     base_snapshot_bytes: state.base_snapshot_bytes,
-    tip_sha_state: state.tip_sha_state,
+    tip_sha_state: next_sha,
     wal_record_count: state.wal_record_count + 1,
   }
-  for i = 0; i < 8; i = i + 1 {
-    self.cache.stats[16 + i] = wal_stat[i]
-  }
-  self.cache.state = Some(next_state)
-  self.cache.valid = true
+  self.refresh_cache_stats(Some(next_state))
   self.last_accepted_anchor = Some(next_tip)
   self.wal_session_dirty = true
   Ok(())

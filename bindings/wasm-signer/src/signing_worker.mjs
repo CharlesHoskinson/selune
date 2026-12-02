@@ -13,7 +13,7 @@ import {
   hexToBytes,
 } from "./types.mjs";
 import { executeSingleSigningAttempt } from "./signing_core.mjs";
-import { assertExactWasmSurface } from "./wasm_loader.mjs";
+import { compilePinnedWasmModule } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import {
   IndexedDbJournalKeyStore,
@@ -97,28 +97,37 @@ self.addEventListener("message", async (event) => {
         );
       }
       if (msg.compiledModule !== undefined && msg.compiledModule !== null) {
-        if (msg.compiledWasmSha256 !== WASM_SHA256) {
-          throw new SigningError(
-            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-            `Standby warmup Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`
-          );
-        }
-        if (!(msg.compiledModule instanceof WebAssembly.Module)) {
-          throw new SigningError(
-            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-            "Standby warmup expected a compiled WebAssembly.Module"
-          );
-        }
-        assertExactWasmSurface(msg.compiledModule);
-        preloadedWasmModule = msg.compiledModule;
-        preloadedWasmSha256 = WASM_SHA256;
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          "Standby warmup refuses caller-supplied compiledModule; worker must verify pinned bytes locally"
+        );
+      }
+      if (
+        msg.compiledWasmSha256 !== undefined &&
+        msg.compiledWasmSha256 !== null &&
+        msg.compiledWasmSha256 !== WASM_SHA256
+      ) {
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          `Standby warmup Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`
+        );
+      }
+      // Worker-owned byte-bound compilation: hash pinned bytes locally via WebCrypto
+      // inside this worker and compile our own WebAssembly.Module before sign_once.
+      const compiled = await compilePinnedWasmModule({
+        wasmBytes: msg.wasmBytes ?? null,
+        cryptoObj: self.crypto,
+      });
+      if (!attemptConsumed) {
+        preloadedWasmModule = compiled.module;
+        preloadedWasmSha256 = compiled.wasmSha256;
       }
       self.postMessage({
         ok: true,
         type: "warmup_result",
-        ready: true,
+        ready: !attemptConsumed,
         hasSecretState: false,
-        attemptConsumed: false,
+        attemptConsumed,
         hasCompiledModule: preloadedWasmModule instanceof WebAssembly.Module,
       });
       return;
@@ -143,12 +152,58 @@ self.addEventListener("message", async (event) => {
       attemptConsumed = true;
       if (msg.workerId) workerId = String(msg.workerId);
 
-      const compiledModule = msg.compiledModule ?? preloadedWasmModule;
-      const compiledWasmSha256 = msg.compiledModule
-        ? msg.compiledWasmSha256 ?? null
-        : preloadedWasmSha256;
+      // Strictly reject any caller-supplied compiledModule or raw wasmBytes on sign_once;
+      // only the worker's own locally SHA-256-verified preloaded module (or fresh local
+      // verification of embedded pinned bytes) is admitted.
+      if (msg.compiledModule !== undefined && msg.compiledModule !== null) {
+        preloadedWasmModule = null;
+        preloadedWasmSha256 = null;
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          "Worker sign_once refuses caller-supplied compiledModule without worker-local byte verification",
+          { requestId: msg.requestId ?? null }
+        );
+      }
+      if (
+        msg.compiledWasmSha256 !== undefined &&
+        msg.compiledWasmSha256 !== null &&
+        msg.compiledWasmSha256 !== WASM_SHA256
+      ) {
+        preloadedWasmModule = null;
+        preloadedWasmSha256 = null;
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          `Worker sign_once Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`,
+          { requestId: msg.requestId ?? null }
+        );
+      }
+      if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
+        preloadedWasmModule = null;
+        preloadedWasmSha256 = null;
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          "Worker sign_once refuses caller-supplied wasmBytes",
+          { requestId: msg.requestId ?? null }
+        );
+      }
+
+      const compiledModule = preloadedWasmModule;
+      const compiledWasmSha256 = preloadedWasmSha256;
       preloadedWasmModule = null;
       preloadedWasmSha256 = null;
+      if (compiledModule !== null) {
+        if (
+          !(compiledModule instanceof WebAssembly.Module) ||
+          typeof compiledWasmSha256 !== "string" ||
+          compiledWasmSha256 !== WASM_SHA256
+        ) {
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            "Worker preloaded Wasm module failed provenance verification",
+            { requestId: msg.requestId ?? null }
+          );
+        }
+      }
 
       const custodyMode = msg.custodyMode ?? CustodyMode.PersistentOpfs;
       const isPersistent = custodyMode === CustodyMode.PersistentOpfs;

@@ -978,7 +978,9 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
     }
   }
 
-  // Serial references computed via run_batch_serial AND verified item-by-item.
+  // Serial references computed via run_batch_serial AND verified item-by-item
+  // for BOTH default exact Bip340SchnorrVerify (7U) AND opt-in probabilistic
+  // Bip340SchnorrBatchProbabilistic (8U).
   let ref_valid = run_batch_serial(Bip340SchnorrVerify, bip_valid).unwrap()
   assert_eq(ref_valid.first_error_slot, -1)
   let ref_one_bad = run_batch_serial(Bip340SchnorrVerify, bip_one_bad).unwrap()
@@ -990,6 +992,23 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
     assert_eq(ref_mixed.verdicts[i].code, ec)
     assert_eq(ref_mixed.verdicts[i].payload, ep)
   }
+
+  let ref_prob_valid = run_batch_serial(Bip340SchnorrBatchProbabilistic, bip_valid).unwrap()
+  assert_eq(ref_prob_valid.first_error_slot, -1)
+  assert_eq(ref_prob_valid.verdicts, ref_valid.verdicts)
+  assert_true(ref_prob_valid.canonical_digest != ref_valid.canonical_digest)
+  let ref_prob_one_bad = run_batch_serial(
+    Bip340SchnorrBatchProbabilistic,
+    bip_one_bad,
+  ).unwrap()
+  assert_eq(ref_prob_one_bad.first_error_slot, 77)
+  assert_eq(ref_prob_one_bad.verdicts, ref_one_bad.verdicts)
+  let ref_prob_mixed = run_batch_serial(
+    Bip340SchnorrBatchProbabilistic,
+    bip_mixed,
+  ).unwrap()
+  assert_eq(ref_prob_mixed.first_error_slot, 5)
+  assert_eq(ref_prob_mixed.verdicts, ref_mixed.verdicts)
 
   // ECDSA mixed chunks (k1 CIP-49 + P-256 DER with s=0, bad sig, malformed).
   let k1_pub = hex_lit(
@@ -1050,13 +1069,37 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
     assert_eq(r4.canonical_digest, ref_k1.canonical_digest)
     assert_eq(r4.verdicts, ref_k1.verdicts)
 
-    // FullReverify policy on BIP-340 on same persistent pool (buffer reuse).
+    // FullReverify policy on exact BIP-340 on same persistent pool (buffer reuse).
     let r5 = pool.run_batch(
       Bip340SchnorrVerify,
       bip_one_bad,
       verify_ok_policy=FullReverify,
     ).unwrap()
     assert_eq(r5.canonical_digest, ref_one_bad.canonical_digest)
+
+    // Opt-in probabilistic 128-bit batch BIP-340 across W=1..16 (all-valid + fallback + W-invariance).
+    let rp1 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_valid).unwrap()
+    assert_eq(rp1.chunk_size, 128)
+    assert_eq(rp1.first_error_slot, -1)
+    assert_eq(rp1.canonical_digest, ref_prob_valid.canonical_digest)
+    assert_eq(rp1.verdicts, ref_valid.verdicts)
+
+    let rp2 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_one_bad).unwrap()
+    assert_eq(rp2.first_error_slot, 77)
+    assert_eq(rp2.canonical_digest, ref_prob_one_bad.canonical_digest)
+    assert_eq(rp2.verdicts, ref_one_bad.verdicts)
+
+    let rp3 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_mixed).unwrap()
+    assert_eq(rp3.first_error_slot, 5)
+    assert_eq(rp3.canonical_digest, ref_prob_mixed.canonical_digest)
+    assert_eq(rp3.verdicts, ref_mixed.verdicts)
+
+    let rp4 = pool.run_batch(
+      Bip340SchnorrBatchProbabilistic,
+      bip_one_bad,
+      verify_ok_policy=FullReverify,
+    ).unwrap()
+    assert_eq(rp4.canonical_digest, ref_prob_one_bad.canonical_digest)
 
     pool.close()
   }

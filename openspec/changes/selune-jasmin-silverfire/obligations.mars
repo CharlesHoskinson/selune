@@ -68,7 +68,7 @@ requirement JasminSf002:
   x-release.requirement "JASMIN-SF-002"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-002-deterministic-code-generation"
   intent "When both hosts build the same target from identical pinned inputs, the build SHALL produce byte-identical candidate assembly."
-  gap-waiver "Dual-host assembly SHA-256 parity recorded in JASMIN-MANIFEST.json for 9/9 targets (L2 cap); final R10 repro gate remains open."
+  gap-waiver "Dual-host assembly SHA-256 parity recorded in JASMIN-MANIFEST.json for 8/9 bit-identical targets + explicit host-pinned public p256_point_pub_x86_64 exception (356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908 x86_64 vs e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2 aarch64, L2 cap); remains open until 9/9 cross-host byte parity is achieved."
   note "Rebuild each target on ARM64 and x86-64 and compare full assembly digests."
   covers "820dacd7-5b36-446c-ba11-dc30a8328140" digest "sha256-ears-utf8-v1:395ddaa24b13a896f13588f9e62f8c63962922ccb0b46c67ceb840b23530d97f"
 end
@@ -123,7 +123,7 @@ requirement JasminSf005:
   x-release.requirement "JASMIN-SF-005"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-005-jasmin-source-checks"
   intent "Before enabling x86-64 kernels, the release SHALL pass the pinned Jasmin DOIT, speculative CT and safety checks for each exported slice."
-  gap-waiver "Jasmin DOIT, SCT, and checksafety verified across shipped x86-64 slices in JASMIN-MANIFEST.json (L2 cap); final R10 release gate remains open."
+  gap-waiver "Jasmin DOIT + SCT verified across all 30/30 shipped x86-64 slices; jasmin-checksafety verified across all 4 field files (26/26 R3+R4 slices) + P-256 RCB sub-slices in JASMIN-MANIFEST.json, while full point-loop exports remain verified by DOIT + SCT + CBMC/Bitwuzla (11,753/11,753) + differential parity (L2 cap); remains open."
   note "Run DOIT and speculative checks separately. Pin annotations, safety parameters and stdout/stderr."
   covers "5730450c-ad0d-48b9-8418-b58fff55a71c" digest "sha256-ears-utf8-v1:cf19d0d380f99db52b33edadf0d2b6ac3f4f415aa2480b056b5a68b01eacacfb"
 end
@@ -198,7 +198,7 @@ requirement JasminSf010:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a3702c7df176c70ee28b7ac5cb54b19b491c74dd49386d3b2992c9a40f543ff1" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
   code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "f72170604098979606662d0ea68217234528fae0e084279da6252c2a42d6680b" symbol "VaultHandleSecp256k1::wipe_and_free"
   x-evidence.lane "binsec"
   x-release.requirement "JASMIN-SF-010"
@@ -468,7 +468,7 @@ requirement JasminSf027:
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz" sha256 "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777" symbol "sfj_k1_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz" sha256 "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2" symbol "sfj_p256_fp_inv_ct"
   code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fn_mont.jazz" sha256 "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937" symbol "sfj_p256_fn_inv_ct"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "a3702c7df176c70ee28b7ac5cb54b19b491c74dd49386d3b2992c9a40f543ff1" symbol "mbcrypto_safegcd62_divsteps_ct"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "4ad6aa4fdcaf0f478bcb67bea670de25687681aaef0f6c8cf0de0755d9c49b89" symbol "mbcrypto_safegcd62_divsteps_ct"
   x-evidence.lane "cryptoline"
   x-release.requirement "JASMIN-SF-027"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-027-field-domain-correctness"
@@ -774,7 +774,7 @@ evidence EvJasminManifestAndAssembly:
   kind test
   label derived
   tool jasminc
-  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "79e199cc764f7385ffa76e7f36526f5ea029224ac85fc9037d7576b6836d1ce1"
+  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "94603f847ba26aecab6bc1248a2ba1fb14e4ed4c94b29b97606861bff4431276"
   x-receipt.k1-fp-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fp.s"
   x-receipt.k1-fp-asm-sha256 "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f"
   x-receipt.k1-fn-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fn.s"

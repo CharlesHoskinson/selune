@@ -137,6 +137,18 @@ extern "c" fn ffi_ecdsa_vault_sign_s_rfc6979_ct(
 ) -> UInt64 = "ct_stub_ecdsa_vault_sign_s_rfc6979_ct"
 
 ///|
+extern "c" fn ffi_sfj_vault_ct_available() -> Int = "ct_stub_sfj_vault_ct_available"
+
+///|
+#borrow(digest32)
+extern "c" fn ffi_ecdsa_vault_sign_attempt_rfc6979_ct(
+  curve_id : Int,
+  d_handle : UInt64,
+  digest32 : Bytes,
+  normalize_low_s : Int,
+) -> UInt64 = "ct_stub_ecdsa_vault_sign_attempt_rfc6979_ct"
+
+///|
 extern "c" fn ffi_ecdsa_vault_free_secret(secret_handle : UInt64) -> Int = "ct_stub_ecdsa_vault_free_secret"
 
 ///|
@@ -184,6 +196,26 @@ pub fn ecdsa_vault_sign_s_rfc6979_ct(
     curve_id,
     d_handle,
     r_be32,
+    digest32,
+    if normalize_low_s { 1 } else { 0 },
+  )
+}
+
+///|
+pub fn sfj_vault_ct_available() -> Bool {
+  ffi_sfj_vault_ct_available() == 1
+}
+
+///|
+pub fn ecdsa_vault_sign_attempt_rfc6979_ct(
+  curve_id : Int,
+  d_handle : UInt64,
+  digest32 : Bytes,
+  normalize_low_s : Bool,
+) -> UInt64 {
+  ffi_ecdsa_vault_sign_attempt_rfc6979_ct(
+    curve_id,
+    d_handle,
     digest32,
     if normalize_low_s { 1 } else { 0 },
   )
@@ -540,6 +572,18 @@ pub fn canonical_crypto_source_files() -> Array[String] {
     "libs/crypto_field/p256.mbt",
     "libs/crypto_field/params.mbt",
     "libs/crypto_field/secp256k1.mbt",
+    "libs/crypto_jasmin/csrc/aarch64/p256_field.h",
+    "libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c",
+    "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c",
+    "libs/crypto_jasmin/csrc/aarch64/secp256k1_field.h",
+    "libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c",
+    "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c",
+    "libs/crypto_jasmin/csrc/sf_jasmin_abi.h",
+    "libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c",
+    "libs/crypto_jasmin/csrc/sf_jasmin_dispatch.c",
+    "libs/crypto_jasmin/gen/JASMIN-MANIFEST.json",
+    "libs/crypto_jasmin/gen/x86_64/p256_point_ct.s",
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s",
     "libs/crypto_types/contracts.mbt",
   ]
 }

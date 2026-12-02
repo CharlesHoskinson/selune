@@ -9,10 +9,37 @@ fn vh_test_scalar(lsb : Byte) -> Bytes {
 }
 
 ///|
+fn vh_test_hex32(hex : String) -> Bytes {
+  let out = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    let hi = vh_hex_nibble(hex.code_unit_at(i * 2).to_int())
+    let lo = vh_hex_nibble(hex.code_unit_at(i * 2 + 1).to_int())
+    out[i] = ((hi << 4) | lo).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn vh_hex_nibble(cu : Int) -> Int {
+  if cu >= 0x30 && cu <= 0x39 {
+    cu - 0x30
+  } else if cu >= 0x61 && cu <= 0x66 {
+    cu - 0x61 + 10
+  } else {
+    cu - 0x41 + 10
+  }
+}
+
+///|
 test "a7_d6: VaultHandleSecp256k1 lifecycle, sign, derive_k, read, wipe, stale rejection" {
   let d = vh_test_scalar(b'\x07')
-  let r = vh_test_scalar(b'\x13')
+  // Exact ([k]G).x mod n for secp256k1 d=7, digest=0x5a*32 (RFC 6979 retry 0)
+  let r = vh_test_hex32(
+    "84225b41c3b82a775528ac7bea626cbe33e57eb4fe498a9b7400682757273450",
+  )
+  let bad_r = vh_test_scalar(b'\x13')
   let digest = Bytes::make(32, b'\x5a')
+  let bad_digest = Bytes::make(32, b'\x5b')
 
   let ep_before = @agentic_crypto_ffi.global_gen_epoch()
   let h1 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d)
@@ -23,17 +50,44 @@ test "a7_d6: VaultHandleSecp256k1 lifecycle, sign, derive_k, read, wipe, stale r
   assert_true(h2.is_live())
   assert_eq(@agentic_crypto_ffi.secret_arena_domain_active_count(@agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT), 2U)
 
-  // Constant-time RFC 6979 signing matches explicit derive_k + sign_scalar_ct
+  // Constant-time RFC 6979 signing matches explicit bound derive_k + sign_scalar_ct
   let res_oneshot = h1.sign_s_rfc6979_ct(r, digest)
   assert_eq(res_oneshot.s_bytes.length(), 32)
   let kh = h1.derive_rfc6979_k_strict(digest)
   assert_true(kh.is_live())
   assert_true(kh.generation() > h2.generation())
+  // R1-H7a / F-03: digest mismatch rejected before consuming k
+  let dig_mismatch_code = try {
+    let _ = h1.sign_scalar_ct(kh, r, bad_digest)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(dig_mismatch_code, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
   let res_split = h1.sign_scalar_ct(kh, r, digest)
   assert_eq(res_split.s_bytes, res_oneshot.s_bytes)
   assert_eq(res_split.was_high_s, res_oneshot.was_high_s)
+  // R1-H7a / F-03: second use of bound k rejected fail-closed
+  let second_use_code = try {
+    let _ = h1.sign_scalar_ct(kh, r, digest)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(second_use_code, @agentic_crypto_ffi.MBCRYPTO_ERR_STALE_HANDLE)
   kh.wipe_and_free()
   assert_eq(kh.is_live(), false)
+
+  // R1-H7a / F-03: mismatched caller-supplied r rejected by in-vault [k]G check
+  let kh_bad_r = h1.derive_rfc6979_k_strict(digest)
+  let bad_r_code = try {
+    let _ = h1.sign_scalar_ct(kh_bad_r, bad_r, digest)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, ..) => code
+  }
+  assert_eq(bad_r_code, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  kh_bad_r.wipe_and_free()
 
   // Wipe and free retires the handle; subsequent sign / double-free fail closed
   h1.wipe_and_free()
@@ -60,7 +114,10 @@ test "a7_d6: VaultHandleSecp256k1 lifecycle, sign, derive_k, read, wipe, stale r
 ///|
 test "a7_d6: VaultHandleP256 lifecycle and invalid scalar rejection" {
   let d = vh_test_scalar(b'\x11')
-  let r = vh_test_scalar(b'\x29')
+  // Exact ([k]G).x mod n for P-256 d=0x11, digest=0xa5*32 (RFC 6979 retry 0)
+  let r = vh_test_hex32(
+    "32b50c346ac0361b703fef24165155f133e73590eb8497b3dbc1cf107bae2a08",
+  )
   let digest = Bytes::make(32, b'\xa5')
 
   let hp = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(d)

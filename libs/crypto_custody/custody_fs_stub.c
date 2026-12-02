@@ -49,6 +49,10 @@ static int32_t g_custody_test_fail_pre_rename_write = 0;
 static int32_t g_custody_test_fail_mkdir_parent_fsync = 0;
 static int32_t g_custody_test_fail_file_fsync = 0;
 static int32_t g_custody_test_fail_anchor_write = 0;
+static int32_t g_custody_test_fail_wal_short_write = 0;
+static int32_t g_custody_test_fail_wal_rollback_ftruncate = 0;
+static int32_t g_custody_test_fail_wal_rollback_fdatasync = 0;
+static int32_t g_custody_test_fail_wal_rollback_verify = 0;
 
 static void locks_spin_lock(void) {
   while (atomic_flag_test_and_set_explicit(&g_custody_locks_spin, memory_order_acquire)) {
@@ -162,6 +166,26 @@ void custody_fs_test_set_fail_file_fsync(int32_t count) {
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_anchor_write(int32_t count) {
   g_custody_test_fail_anchor_write = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_wal_short_write(int32_t count) {
+  g_custody_test_fail_wal_short_write = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_wal_rollback_ftruncate(int32_t count) {
+  g_custody_test_fail_wal_rollback_ftruncate = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_wal_rollback_fdatasync(int32_t count) {
+  g_custody_test_fail_wal_rollback_fdatasync = count > 0 ? count : 0;
+}
+
+MOONBIT_FFI_EXPORT
+void custody_fs_test_set_fail_wal_rollback_verify(int32_t count) {
+  g_custody_test_fail_wal_rollback_verify = count > 0 ? count : 0;
 }
 
 static int has_anchor_suffix(const char *path) {
@@ -890,12 +914,70 @@ int32_t custody_fs_wal_open(
 }
 
 /*
+ * Safely rolls back a failed pre-commit WAL append back to `old_size`.
+ * Returns:
+ *  -1  definite pre-commit failure ONLY when either:
+ *        (a) `bytes_written == 0` AND `fstat(wal_fd)` verifies regular file with
+ *            `st_size == old_size`, OR
+ *        (b) `ftruncate(wal_fd, old_size) == 0`, THEN `fdatasync(wal_fd) == 0`,
+ *            THEN `fstat(wal_fd)` verifies `S_ISREG` and `st_after.st_size == old_size`.
+ *  -2  ambiguous failure (any rollback, sync, or size-verification step failed;
+ *      caller MUST fence the sink!).
+ */
+static int32_t wal_rollback_or_fence(
+    int32_t wal_fd,
+    const char *wal_path,
+    off_t old_size,
+    int32_t bytes_written) {
+  if (bytes_written == 0) {
+    struct stat st_zero;
+    if (fstat(wal_fd, &st_zero) == 0 &&
+        S_ISREG(st_zero.st_mode) &&
+        st_zero.st_size == old_size) {
+      return -1;
+    }
+  }
+  if (g_custody_test_fail_wal_rollback_ftruncate > 0 &&
+      is_scoped_test_path(wal_path)) {
+    g_custody_test_fail_wal_rollback_ftruncate--;
+    return -2;
+  }
+  while (ftruncate(wal_fd, old_size) != 0) {
+    if (errno == EINTR) {
+      continue;
+    }
+    return -2;
+  }
+  if (g_custody_test_fail_wal_rollback_fdatasync > 0 &&
+      is_scoped_test_path(wal_path)) {
+    g_custody_test_fail_wal_rollback_fdatasync--;
+    return -2;
+  }
+  if (fdatasync(wal_fd) != 0) {
+    return -2;
+  }
+  if (g_custody_test_fail_wal_rollback_verify > 0 &&
+      is_scoped_test_path(wal_path)) {
+    g_custody_test_fail_wal_rollback_verify--;
+    return -2;
+  }
+  struct stat st_after;
+  if (fstat(wal_fd, &st_after) != 0 ||
+      !S_ISREG(st_after.st_mode) ||
+      st_after.st_size != old_size) {
+    return -2;
+  }
+  return -1;
+}
+
+/*
  * Appends one self-framing WAL record to `wal_fd` using `pwrite` + single `fdatasync(wal_fd)`
  * and fills `out_wal_stat[0..7]` with the post-sync stat fingerprint.
  * Returns:
  *   0  durable append committed
- *  -1  definite pre-commit failure (WAL size unchanged / cleanly rolled back via ftruncate)
- *  -2  ambiguous sync failure (bytes may have reached media; caller MUST fence sink!)
+ *  -1  definite pre-commit failure (zero bytes written with verified unchanged size,
+ *      OR durably rolled back via `ftruncate` + `fdatasync` + `fstat` size verification)
+ *  -2  ambiguous sync or rollback failure (bytes may have reached media; caller MUST fence sink!)
  */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_wal_append(
@@ -919,37 +1001,46 @@ int32_t custody_fs_wal_append(
   }
   struct stat st;
   if (fstat(wal_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 ||
-      st.st_size + (off_t)data_len > (off_t)CUSTODY_FS_MAX_FILE) {
+      st.st_size > (off_t)CUSTODY_FS_MAX_FILE - (off_t)data_len) {
     return -1;
   }
   off_t old_size = st.st_size;
   int32_t off = 0;
+  int inject_short_write = (g_custody_test_fail_wal_short_write > 0 &&
+                            is_scoped_test_path(wal_path));
+  if (inject_short_write) {
+    g_custody_test_fail_wal_short_write--;
+  }
   while (off < data_len) {
+    size_t to_write = (size_t)(data_len - off);
+    if (inject_short_write && off == 0 && data_len > 1) {
+      to_write = (size_t)(data_len / 2);
+      if (to_write == 0) {
+        to_write = 1;
+      }
+    }
     ssize_t w = pwrite(
         wal_fd,
         data + off,
-        (size_t)(data_len - off),
+        to_write,
         old_size + (off_t)off);
     if (w < 0) {
       if (errno == EINTR) {
         continue;
       }
-      int _tr = ftruncate(wal_fd, old_size);
-      (void)_tr;
-      return -1;
+      return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
     }
     if (w == 0) {
-      int _tr = ftruncate(wal_fd, old_size);
-      (void)_tr;
-      return -1;
+      return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
     }
     off += (int32_t)w;
+    if (inject_short_write && off < data_len) {
+      return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
+    }
   }
   if (g_custody_test_fail_file_fsync > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_file_fsync--;
-    int _tr = ftruncate(wal_fd, old_size);
-    (void)_tr;
-    return -1;
+    return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
   }
   if (fdatasync(wal_fd) != 0) {
     return -2;

@@ -14,9 +14,21 @@ supported_targets = "native"
 
 options(
   "alert-list": "-vartime",
-  "native-stub": [ "ct_timer_stub.c" ],
+  "native-stub": [
+    "ct_timer_stub.c",
+    "ct_sfj_dispatch.c",
+    "ct_sfj_tables.c",
+    "ct_sfj_k1_asm.S",
+    "ct_sfj_p256_asm.S",
+    "ct_sfj_arm_k1.c",
+    "ct_sfj_arm_p256.c",
+    "ct_sfj_bridge.c",
+  ],
   "link": {
     "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
       "cc-link-flags": "-pthread",
     },
   },

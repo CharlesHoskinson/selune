@@ -33,6 +33,10 @@
 #define SFJ_P256_PUB_ONLY 1
 #endif
 
+#if !defined(_POSIX_C_SOURCE) && !defined(_GNU_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stddef.h>
@@ -50,7 +54,7 @@
 #define SFB_MAX_CHUNK 256U
 
 #if defined(__GNUC__) || defined(__clang__)
-#define SFB_INLINE static inline __attribute__((always_inline))
+#define SFB_INLINE static inline __attribute__((always_inline, unused))
 #define SFB_NOINLINE static __attribute__((noinline))
 #else
 #define SFB_INLINE static inline
@@ -3160,7 +3164,7 @@ static int sfb_k1_verify_bip340_single(const uint64_t e[4],
     sfb_xyzz_t p_term;
     sfb_k1_pippenger_xyzz_msm(&p_term, pts_x, pts_y, sc, npts);
     sfb_xyzz_add(&acc, &acc, &p_term);
-    return (acc.inf != 0 || sfb_k1_fp_is_zero(acc.zz)) ? 1 : 0;
+    return (acc.inf != 0) ? 1 : 0;
 }
 
 typedef struct {
@@ -3386,7 +3390,7 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
         sfb_k1_mul_g_xyzz(&sg_acc, sum_s);
         sfb_xyzz_add(&msm_acc, &msm_acc, &sg_acc);
 
-        if (msm_acc.inf != 0 || sfb_k1_fp_is_zero(msm_acc.zz)) {
+        if (msm_acc.inf != 0) {
             for (int j = 0; j < active_cnt; ++j) {
                 out_status[active[j].orig_idx] = (uint8_t)SFJ_BATCH_OK;
             }
@@ -3404,3 +3408,76 @@ SFJ_HIDDEN int32_t sfj_pub_verify_bip340_chunk(
     }
     return SFJ_OK;
 }
+
+#ifdef SFJ_TEST_HOOKS
+SFJ_HIDDEN int32_t sfj_test_sfb_xyzz_add_self(
+    const uint64_t px[4],
+    const uint64_t py[4],
+    const uint64_t exp_2px[4],
+    const uint64_t exp_2py[4]);
+
+SFJ_HIDDEN int32_t sfj_test_sfb_xyzz_add_self(
+    const uint64_t px[4],
+    const uint64_t py[4],
+    const uint64_t exp_2px[4],
+    const uint64_t exp_2py[4])
+{
+    sfb_xyzz_t a, out, out2, out3, out4, dbl_ref, scaled, neg_scaled;
+    sfb_u256_copy(a.x, px);
+    sfb_u256_copy(a.y, py);
+    a.zz[0] = 1ULL; a.zz[1] = 0ULL; a.zz[2] = 0ULL; a.zz[3] = 0ULL;
+    a.zzz[0] = 1ULL; a.zzz[1] = 0ULL; a.zzz[2] = 0ULL; a.zzz[3] = 0ULL;
+    a.inf = 0;
+    a.is_aff = 1;
+
+    /* 1. Affine P + Affine P == 2P */
+    sfb_xyzz_add(&out, &a, &a);
+    if (out.inf != 0 || sfb_k1_fp_is_zero(out.zz)) return -1;
+    uint64_t lhs[4], rhs[4];
+    sfb_k1_fp_mul(rhs, exp_2px, out.zz);
+    if (!sfb_k1_fp_eq(out.x, rhs)) return -2;
+    sfb_k1_fp_mul(rhs, exp_2py, out.zzz);
+    if (!sfb_k1_fp_eq(out.y, rhs)) return -3;
+
+    /* 2. Non-affine Q + Q (same Z) == 2Q == 4P */
+    dbl_ref = out;
+    sfb_xyzz_dbl(&dbl_ref);
+    if (dbl_ref.inf != 0 || sfb_k1_fp_is_zero(dbl_ref.zz)) return -4;
+
+    sfb_xyzz_add(&out2, &out, &out);
+    if (out2.inf != 0 || sfb_k1_fp_is_zero(out2.zz)) return -5;
+    sfb_k1_fp_mul(lhs, out2.x, dbl_ref.zz);
+    sfb_k1_fp_mul(rhs, dbl_ref.x, out2.zz);
+    if (!sfb_k1_fp_eq(lhs, rhs)) return -6;
+    sfb_k1_fp_mul(lhs, out2.y, dbl_ref.zzz);
+    sfb_k1_fp_mul(rhs, dbl_ref.y, out2.zzz);
+    if (!sfb_k1_fp_eq(lhs, rhs)) return -7;
+
+    /* 3. Non-affine Q + Q' (distinct projective Z = 7*Z_Q) == 2Q */
+    const uint64_t z2[4] = { 49ULL, 0ULL, 0ULL, 0ULL };
+    const uint64_t z3[4] = { 343ULL, 0ULL, 0ULL, 0ULL };
+    sfb_k1_fp_mul(scaled.x, out.x, z2);
+    sfb_k1_fp_mul(scaled.y, out.y, z3);
+    sfb_k1_fp_mul(scaled.zz, out.zz, z2);
+    sfb_k1_fp_mul(scaled.zzz, out.zzz, z3);
+    scaled.inf = 0;
+    scaled.is_aff = 0;
+
+    sfb_xyzz_add(&out3, &out, &scaled);
+    if (out3.inf != 0 || sfb_k1_fp_is_zero(out3.zz)) return -8;
+    sfb_k1_fp_mul(lhs, out3.x, dbl_ref.zz);
+    sfb_k1_fp_mul(rhs, dbl_ref.x, out3.zz);
+    if (!sfb_k1_fp_eq(lhs, rhs)) return -9;
+    sfb_k1_fp_mul(lhs, out3.y, dbl_ref.zzz);
+    sfb_k1_fp_mul(rhs, dbl_ref.y, out3.zzz);
+    if (!sfb_k1_fp_eq(lhs, rhs)) return -10;
+
+    /* 4. Non-affine Q + (-Q') (distinct Z) == O (inf == 1) */
+    neg_scaled = scaled;
+    sfb_k1_fp_neg_canon(neg_scaled.y, scaled.y);
+    sfb_xyzz_add(&out4, &out, &neg_scaled);
+    if (out4.inf == 0) return -11;
+
+    return 0;
+}
+#endif /* SFJ_TEST_HOOKS */

@@ -358,7 +358,7 @@ fn map_batch_status_to_verdict(op : MtOpKind, status : Int) -> (Int, Bytes) {
       } else {
         (VERDICT_INVALID_SIG, b"p256_der_invalid")
       }
-    Bip340SchnorrVerify =>
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
       if status == VERDICT_MALFORMED_CRYPTO {
         (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
       } else {
@@ -733,8 +733,10 @@ fn slice_raw_chunk_item_at(
 ///|
 /// Native verify-only zero-copy chunk evaluator operating directly on raw
 /// length-prefixed SFMT chunk request payload bytes (`u32_le(len) || item`).
-/// Uses Montgomery batch inversion for ECDSA chunks and 128-bit randomized GLV
-/// Pippenger MSM with automatic exact serial fallback for BIP-340 Schnorr chunks.
+/// Uses Montgomery batch inversion for ECDSA chunks, unconditionally exact
+/// per-index verification (`SFJ_BATCH_FLAG_EXACT_ONLY`) for `Bip340SchnorrVerify`,
+/// and opt-in 128-bit OS-CSPRNG randomized GLV Pippenger MSM with automatic exact
+/// serial fallback for `Bip340SchnorrBatchProbabilistic`.
 fn eval_chunk_crypto_raw(
   op : MtOpKind,
   raw_buf : FixedArray[Byte],
@@ -766,9 +768,13 @@ fn eval_chunk_crypto_raw(
       ffi_sfj_pub_verify_ecdsa_p256_chunk(
         raw_buf, payload_len, item_count, status_buf,
       )
-    Bip340SchnorrVerify =>
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
       ffi_sfj_pub_verify_bip340_chunk(
-        raw_buf, payload_len, item_count, flags, status_buf,
+        raw_buf,
+        payload_len,
+        item_count,
+        effective_bip340_flags(op, flags),
+        status_buf,
       )
     _ => return None
   }
@@ -939,14 +945,15 @@ pub fn WorkerIoSession::serve_once(
         EcdsaSecp256k1Cip49
         | EcdsaSecp256k1Der
         | EcdsaP256Der
-        | Bip340SchnorrVerify =>
+        | Bip340SchnorrVerify
+        | Bip340SchnorrBatchProbabilistic =>
           match
             eval_chunk_crypto_raw(
               op,
               self.rx_body,
               hdr.payload_len,
               hdr.item_count,
-              0,
+              effective_bip340_flags(op, 0),
               self.status_buf,
             ) {
             Some(res) => res

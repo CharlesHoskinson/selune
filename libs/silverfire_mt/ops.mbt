@@ -300,7 +300,7 @@ pub fn eval_op_item(op : MtOpKind, item : Bytes) -> (Int, Bytes) {
       }
       (code, frame)
     }
-    Bip340SchnorrVerify =>
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
       match decode_verify_triple_item(item) {
         Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
         Ok((pk, msg, sig)) =>
@@ -506,8 +506,26 @@ fn eval_chunk_crypto_portable(
 }
 
 ///|
+/// Resolve effective C ABI flags for BIP-340 chunk evaluation.
+/// - `Bip340SchnorrVerify` unconditionally ORs in `SFJ_BATCH_FLAG_EXACT_ONLY` (bit 0),
+///   guaranteeing exact per-index verification with zero probabilistic aggregate
+///   shortcut and zero OS CSPRNG dependency across all callers and worker paths.
+/// - `Bip340SchnorrBatchProbabilistic` passes caller `flags` through (`0` enables
+///   128-bit OS-CSPRNG randomized GLV Pippenger MSM with automatic exact serial
+///   fallback; `SFJ_BATCH_FLAG_EXACT_ONLY` forces exact serial fallback for testing).
+fn effective_bip340_flags(op : MtOpKind, flags : Int) -> Int {
+  match op {
+    Bip340SchnorrVerify => flags | SFJ_BATCH_FLAG_EXACT_ONLY
+    Bip340SchnorrBatchProbabilistic => flags
+    _ => flags
+  }
+}
+
+///|
 /// Package-internal chunk evaluator accepting optional BIP-340 control flags
-/// (`flags == 1` forces unavailable-CSPRNG exact serial fallback for testing).
+/// (`flags == SFJ_BATCH_FLAG_EXACT_ONLY` forces unavailable-CSPRNG exact serial
+/// fallback for testing `Bip340SchnorrBatchProbabilistic`; `Bip340SchnorrVerify`
+/// unconditionally forces `SFJ_BATCH_FLAG_EXACT_ONLY`).
 fn eval_op_chunk_with_flags(
   op : MtOpKind,
   items : Array[Bytes],
@@ -520,8 +538,9 @@ fn eval_op_chunk_with_flags(
   match op {
     EcdsaSecp256k1Cip49
     | EcdsaSecp256k1Der
-    | EcdsaP256Der
-    | Bip340SchnorrVerify => eval_chunk_crypto_accel(op, items, flags)
+    | EcdsaP256Der => eval_chunk_crypto_accel(op, items, flags)
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
+      eval_chunk_crypto_accel(op, items, effective_bip340_flags(op, flags))
     Sha256 | Ed25519Verify | ConwayUtxoPrecheck => {
       let out : Array[(Int, Bytes)] = Array(capacity=n)
       for i = 0; i < n; i = i + 1 {
@@ -533,16 +552,36 @@ fn eval_op_chunk_with_flags(
 }
 
 ///|
-/// Evaluate a bounded chunk of public verification items deterministically (`R9`).
-/// Uses Montgomery batch inversion (`s_i^-1 mod n`) for ECDSA chunks and
-/// 128-bit randomized GLV Pippenger MSM with automatic exact serial fallback
-/// for BIP-340 Schnorr chunks — returning 100% exact per-index canonical verdicts
-/// identical to serial `eval_op_item` evaluation across all `W`.
+/// Evaluate a bounded chunk of public verification items (`R9`).
+/// - ECDSA (`EcdsaSecp256k1Cip49`, `EcdsaSecp256k1Der`, `EcdsaP256Der`): exact
+///   per-index verification accelerated with Montgomery batch inversion (`s_i^-1 mod n`).
+/// - `Bip340SchnorrVerify` (default exact API): 100% unconditionally exact
+///   per-index BIP-340 verification (`SFJ_BATCH_FLAG_EXACT_ONLY`, zero probabilistic
+///   aggregate shortcut, zero OS CSPRNG dependency), identical to serial
+///   `eval_op_item` across all `W` and chunk partitions (`JASMIN-SF-032`).
+/// - `Bip340SchnorrBatchProbabilistic` (opt-in probabilistic API): 128-bit OS-CSPRNG
+///   randomized GLV Pippenger XYZZ MSM batch check (false-accept error bound
+///   `<= 2^-128` per chunk) with automatic exact per-index serial fallback on
+///   aggregate failure or unavailable OS entropy.
 pub fn eval_op_chunk(
   op : MtOpKind,
   items : Array[Bytes],
 ) -> Array[(Int, Bytes)] {
   eval_op_chunk_with_flags(op, items, 0)
+}
+
+///|
+/// Explicitly opt-in probabilistic BIP-340 Schnorr chunk verifier.
+/// Uses 128-bit non-zero OS CSPRNG weights drawn after fixing the chunk to verify
+/// the randomized GLV Pippenger XYZZ MSM batch equation (false-accept soundness
+/// error bound `<= 2^-128` under the OS CSPRNG assumption), with automatic exact
+/// per-index serial fallback whenever the aggregate equation fails or OS entropy
+/// is unavailable. For 100% unconditional exact per-index BIP-340 verification
+/// without any probabilistic assumption, use `eval_op_chunk(Bip340SchnorrVerify, items)`.
+pub fn eval_op_chunk_probabilistic_bip340(
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  eval_op_chunk(Bip340SchnorrBatchProbabilistic, items)
 }
 
 ///|
