@@ -530,6 +530,12 @@ async function main() {
         const staticAdmission = await staticPage.evaluate(() => window.__SELUNE_STATIC__.tryIsolatedSigningAdmission());
         assert.equal(staticAdmission.admitted, false);
         assert.equal(staticAdmission.code, ErrorCode.ERR_POSTURE_UNAVAILABLE);
+        const staticSecretRefusals = await staticPage.evaluate(() =>
+          window.__SELUNE_STATIC__.trySecretOperationsOnProbe()
+        );
+        assert.equal(staticSecretRefusals.executeSigningAttempt, ErrorCode.ERR_WASM_MANIFEST_MISMATCH);
+        assert.equal(staticSecretRefusals.enrollPersistentP256, ErrorCode.ERR_WASM_MANIFEST_MISMATCH);
+        assert.equal(staticSecretRefusals.revokePersistentP256, ErrorCode.ERR_WASM_MANIFEST_MISMATCH);
 
         return {
           topPosture: topPosture.isolation_posture,
@@ -1205,9 +1211,13 @@ async function main() {
               receiptsOk:
                 sP1363.cleanupReceipt.preFallbackSecretOr === 0 &&
                 sP1363.cleanupReceipt.fullMemoryOr === 0 &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode === "wasm_in_module_aes256_gcm_unwrap" &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.plaintextSecretHeldInJs === false &&
                 sDer.cleanupReceipt.fullMemoryOr === 0 &&
                 sCip49.cleanupReceipt.fullMemoryOr === 0 &&
-                sBip340.cleanupReceipt.fullMemoryOr === 0,
+                sBip340.cleanupReceipt.fullMemoryOr === 0 &&
+                sBip340.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode === "wasm_in_module_aes256_gcm_unwrap" &&
+                sBip340.cleanupReceipt.memoryBoundaryInventory.plaintextSecretHeldInJs === false,
             };
           },
           {

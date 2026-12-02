@@ -11,8 +11,12 @@
  *      + current-process SO_PEERCRED ownership enforcement (`V032-H-032`).
  *   5. sfmt_validate_reap_summary: strict confirmed child reap accounting; any
  *      unconfirmed exit, ECHILD, or negative errno fails closed (< 0).
- *   6. sfmt_validate_nb_span: signed off+len overflow & invalid FD/buffer rejection.
- *   7. sfmt_validate_ipc_header_bounds: SFMT-v1 magic/version/type/frame bounds.
+ *   6. sfmt_validate_nb_span: buffer capacity `off + len <= cap`, signed overflow,
+ *      and invalid FD/buffer rejection (`B-13`).
+ *   7. sfmt_validate_ipc_header_raw & sfmt_validate_ipc_header_bounds: live C11
+ *      32-byte SFMT-v1 wire-header validator invoked directly from MoonBit's
+ *      native frame decoder (`B-06`, `R1-28`; payload/epoch/slot body decoding
+ *      remains separately verified in MoonBit `wire.mbt` / `mt_native.mbt`).
  *
  * Compile with -DCBMC_NEGATIVE_CONTROL to confirm the harness refutes a seeded
  * validation defect.
@@ -24,6 +28,7 @@ extern uint16_t nondet_u16(void);
 extern uint32_t nondet_u32(void);
 extern int32_t nondet_i32(void);
 extern short nondet_short(void);
+extern uid_t nondet_uid(void);
 
 static void check_copy_abs_path(void) {
   char out[SFMT_MAX_PATH];
@@ -79,8 +84,8 @@ static void check_bootstrap_identity(void) {
   int32_t sock_type = nondet_i32();
   int32_t has_peercred = nondet_i32() & 1;
   int32_t peer_pid = nondet_i32();
-  int32_t peer_uid = nondet_i32();
-  int32_t self_uid = nondet_i32();
+  uid_t peer_uid = nondet_uid();
+  uid_t self_uid = nondet_uid();
 
   int32_t rc = sfmt_validate_bootstrap_identity(
       expected_ppid, actual_ppid, sock_domain, sock_type,
@@ -91,12 +96,16 @@ static void check_bootstrap_identity(void) {
       (actual_ppid == expected_ppid) &&
       (sock_domain == AF_UNIX) &&
       (sock_type == SOCK_STREAM) &&
-      (!has_peercred ||
-       (peer_pid == expected_ppid && peer_uid >= 0 && self_uid >= 0 && peer_uid == self_uid));
+      (has_peercred != 0) &&
+      (peer_pid == expected_ppid) &&
+      (peer_uid != (uid_t)-1) && (self_uid != (uid_t)-1) && (peer_uid == self_uid);
 
   __CPROVER_assert(
       (rc == 0) == expected_ok,
-      "sfmt_validate_bootstrap_identity accepts iff all identity & endpoint invariants hold");
+      "sfmt_validate_bootstrap_identity accepts iff all identity & mandatory SO_PEERCRED invariants hold");
+  if (!has_peercred) {
+    __CPROVER_assert(rc < 0, "missing SO_PEERCRED always fails closed with negative errno (B-08)");
+  }
   if (expected_ppid <= 0 || actual_ppid != expected_ppid) {
     __CPROVER_assert(rc < 0, "invalid or mismatched ppid always fails closed");
   }
@@ -113,8 +122,8 @@ static void check_owned_fd_state(void) {
   int32_t has_peercred = nondet_i32() & 1;
   int32_t peer_pid = nondet_i32();
   int32_t self_pid = nondet_i32();
-  int32_t peer_uid = nondet_i32();
-  int32_t self_uid = nondet_i32();
+  uid_t peer_uid = nondet_uid();
+  uid_t self_uid = nondet_uid();
 
   int32_t rc = sfmt_validate_owned_fd_state(
       fd, fd_flags, sock_domain, sock_type,
@@ -125,13 +134,16 @@ static void check_owned_fd_state(void) {
       (fd_flags >= 0) && ((fd_flags & FD_CLOEXEC) != 0) &&
       (sock_domain == AF_UNIX) &&
       (sock_type == SOCK_STREAM) &&
-      (!has_peercred ||
-       (self_pid > 0 && peer_pid == self_pid &&
-        peer_uid >= 0 && self_uid >= 0 && peer_uid == self_uid));
+      (has_peercred != 0) &&
+      (self_pid > 0 && peer_pid == self_pid) &&
+      (peer_uid != (uid_t)-1) && (self_uid != (uid_t)-1) && (peer_uid == self_uid);
 
   __CPROVER_assert(
       (rc == 0) == expected_ok,
-      "sfmt_validate_owned_fd_state enforces CLOEXEC + AF_UNIX/SOCK_STREAM + SO_PEERCRED");
+      "sfmt_validate_owned_fd_state enforces CLOEXEC + AF_UNIX/SOCK_STREAM + mandatory SO_PEERCRED");
+  if (!has_peercred) {
+    __CPROVER_assert(rc < 0, "missing SO_PEERCRED on liveness fd fails closed (B-08)");
+  }
   if (fd_flags >= 0 && (fd_flags & FD_CLOEXEC) == 0) {
     __CPROVER_assert(rc < 0, "non-CLOEXEC descriptor fails closed");
   }
@@ -155,42 +167,61 @@ static void check_nb_span(void) {
   static uint8_t dummy[1] = { 0 };
   int32_t fd = nondet_i32();
   const void *buf = (nondet_u32() & 1U) ? (const void *)dummy : NULL;
+  int32_t cap = nondet_i32();
   int32_t off = nondet_i32();
   int32_t len = nondet_i32();
 
-  int32_t rc = sfmt_validate_nb_span(fd, buf, off, len);
+  int32_t rc = sfmt_validate_nb_span(fd, buf, cap, off, len);
   if (rc == 0) {
     __CPROVER_assert(
-        fd >= 0 && buf != NULL && off >= 0 && len > 0 &&
+        fd >= 0 && buf != NULL && cap > 0 && off >= 0 && len > 0 &&
+        (int64_t)off + (int64_t)len <= (int64_t)cap &&
         (int64_t)off + (int64_t)len <= (int64_t)INT32_MAX,
-        "accepted nonblocking span never overflows signed 32-bit offset+length");
+        "accepted nonblocking span stays within caller buffer cap and never overflows (B-13)");
   } else {
     __CPROVER_assert(rc == -1, "rejected span returns -1");
   }
 }
 
 static void check_ipc_header_bounds(void) {
-  uint32_t magic = nondet_u32();
-  uint16_t version = nondet_u16();
-  uint16_t msg_type = nondet_u16();
-  uint32_t item_count = nondet_u32();
-  uint32_t payload_len = nondet_u32();
+  uint8_t raw[SFMT_WIRE_HEADER_BYTES];
+  for (int i = 0; i < SFMT_WIRE_HEADER_BYTES; i++) raw[i] = nondet_u8();
+  int32_t len = nondet_i32();
+  __CPROVER_assume(len >= -4 && len <= SFMT_WIRE_HEADER_BYTES);
   uint32_t max_frame = nondet_u32();
 
-  int32_t rc = sfmt_validate_ipc_header_bounds(
-      magic, version, msg_type, item_count, payload_len, max_frame);
+  __CPROVER_assert(
+      sfmt_validate_ipc_header_raw(NULL, SFMT_WIRE_HEADER_BYTES, max_frame) == -1,
+      "sfmt_validate_ipc_header_raw rejects NULL header buffer");
+
+  int32_t rc = sfmt_validate_ipc_header_raw(raw, len, max_frame);
+  if (len < SFMT_WIRE_HEADER_BYTES) {
+    __CPROVER_assert(rc == -1, "short header always rejected");
+    return;
+  }
+
+  uint32_t magic = sfmt_read_u32_le(raw + 0);
+  uint16_t version = sfmt_read_u16_le(raw + 4);
+  uint16_t msg_type = sfmt_read_u16_le(raw + 6);
+  uint32_t op_kind = sfmt_read_u32_le(raw + 16);
+  uint32_t start_slot = sfmt_read_u32_le(raw + 20);
+  uint32_t item_count = sfmt_read_u32_le(raw + 24);
+  uint32_t payload_len = sfmt_read_u32_le(raw + 28);
 
   int expected_ok =
       (magic == SFMT_WIRE_MAGIC) &&
       (version == SFMT_WIRE_VERSION) &&
       (msg_type >= 1U && msg_type <= 5U) &&
+      (start_slot <= 0x7FFFFFFFU && item_count <= 0x7FFFFFFFU) &&
       (payload_len <= max_frame && payload_len <= SFMT_WIRE_MAX_FRAME_BYTES) &&
       (msg_type != 1U || payload_len == SFMT_WIRE_READY_PAYLOAD_BYTES) &&
+      ((msg_type != 2U && msg_type != 3U) ||
+       (op_kind >= SFMT_WIRE_MIN_OP_KIND && op_kind <= SFMT_WIRE_MAX_OP_KIND)) &&
       (msg_type != 4U || (payload_len == 0U && item_count == 0U));
 
   __CPROVER_assert(
       (rc == 0) == expected_ok,
-      "sfmt_validate_ipc_header_bounds enforces exact SFMT-v1 header contract");
+      "live sfmt_validate_ipc_header_raw enforces exact 32-byte SFMT-v1 header framing contract");
 }
 
 #ifdef CBMC_NEGATIVE_CONTROL

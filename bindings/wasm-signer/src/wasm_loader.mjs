@@ -2,7 +2,7 @@
 // linear-memory Wasm bytes (zero network requests, connect-src 'none' compatible),
 // verifies exact SHA-256 manifest pin, enforces fixed 64-page unshared WebAssembly.Memory,
 // validates import closure == [("env", "memory")], and enforces EXACT export set equality
-// (memory + 13 ws_* functions) with ZERO extra/debug exports (WASM-SIGN-001, 011, 029, 034).
+// (memory + 14 ws_* functions) with ZERO extra/debug exports (WASM-SIGN-001, 011, 029, 034).
 
 import {
   ABI_CONSTANTS,
@@ -32,6 +32,7 @@ export const REQUIRED_ABI_EXPORTS = Object.freeze([
   "ws_verify_candidate",
   "ws_derive_pubkey",
   "ws_keygen_secp256k1",
+  "ws_unwrap_secp256k1_envelope",
   "ws_clear",
 ]);
 

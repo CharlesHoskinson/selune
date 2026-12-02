@@ -179,6 +179,38 @@ self.addEventListener("message", async (event) => {
             : new Uint8Array(msg.canonicalInputBytes ?? []);
 
       const useOmittedWipeMutant = msg.testFaultInjection === "omitted_wipe_mutant";
+      const simulateDeathBeforeCleanup = msg.testFaultInjection === "die_before_cleanup";
+      const baseCrypto = self.crypto;
+      const effectiveCrypto = msg.injectedEntropy256
+        ? {
+            subtle: baseCrypto.subtle,
+            getRandomValues(arr) {
+              if (arr.byteLength === 256) {
+                arr.set(new Uint8Array(msg.injectedEntropy256));
+                return arr;
+              }
+              return baseCrypto.getRandomValues(arr);
+            },
+          }
+        : baseCrypto;
+      const effectiveWasmLoader = async (opts) => {
+        const inst = await instantiateTestWasmSigner({ ...opts, useOmittedWipeMutant });
+        if (!simulateDeathBeforeCleanup) return inst;
+        return {
+          ...inst,
+          exports: {
+            ...inst.exports,
+            ws_clear() {
+              self.close();
+              throw new SigningError(
+                ErrorCode.ERR_WORKER_DIED,
+                "Simulated worker death before cleanup acknowledgment",
+                { requestId: msg.requestId ?? null }
+              );
+            },
+          },
+        };
+      };
       const res = await executeSingleSigningAttempt({
         workerId,
         requestId: msg.requestId,
@@ -196,13 +228,8 @@ self.addEventListener("message", async (event) => {
         secp256k1Envelope: msg.secp256k1Envelope ?? null,
         wrappingKey: msg.wrappingKey ?? null,
         wal,
-        wasmLoader: (opts) => instantiateTestWasmSigner({ ...opts, useOmittedWipeMutant }),
-        testFaultInjection: msg.testFaultInjection ?? null,
-        injectedEntropy256: msg.injectedEntropy256 ? new Uint8Array(msg.injectedEntropy256) : null,
-        onSimulateDeath: () => {
-          self.close();
-        },
-        cryptoObj: self.crypto,
+        wasmLoader: effectiveWasmLoader,
+        cryptoObj: effectiveCrypto,
       });
 
       self.postMessage({

@@ -14,8 +14,20 @@ import {
   WalRecordState,
 } from "./opfs_wal.mjs";
 import { ErrorCode, SigningError } from "./types.mjs";
+import {
+  ATTESTED_WASM_SHA256,
+  ATTESTED_WORKER_BUNDLE_SHA256,
+} from "../dist/worker_bundle_pin.mjs";
 
 let handledOnce = false;
+
+function buildEnrollWorkerAttestation() {
+  return Object.freeze({
+    workerBundleSha256: ATTESTED_WORKER_BUNDLE_SHA256,
+    wasmSha256: ATTESTED_WASM_SHA256,
+    workerScriptUrl: String(self.location?.href ?? ""),
+  });
+}
 
 self.addEventListener("message", async (event) => {
   const msg = event.data ?? {};
@@ -63,6 +75,7 @@ self.addEventListener("message", async (event) => {
         publicKeyHex: generated.publicKeyHex,
         publicKeyDigestHex: generated.publicKeyDigestHex,
         nonExtractableCheck,
+        workerAttestation: buildEnrollWorkerAttestation(),
       });
       return;
     }
@@ -91,6 +104,7 @@ self.addEventListener("message", async (event) => {
         ok: true,
         action: msg.action,
         reopenResult: result,
+        workerAttestation: buildEnrollWorkerAttestation(),
       });
       return;
     }
@@ -109,6 +123,7 @@ self.addEventListener("message", async (event) => {
         ok: true,
         action: msg.action,
         generation: activation.record.generation.toString(),
+        workerAttestation: buildEnrollWorkerAttestation(),
       });
       return;
     }
@@ -133,6 +148,7 @@ self.addEventListener("message", async (event) => {
         journalRevoked: true,
         idbDeleted: !simulateCrashAfterJournalFlush,
         walRevocationGeneration: revokedWal.record.generation.toString(),
+        workerAttestation: buildEnrollWorkerAttestation(),
       });
       return;
     }

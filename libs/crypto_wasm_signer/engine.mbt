@@ -496,3 +496,108 @@ pub fn WasmSignerEngine::keygen_secp256k1_with_mem(
     }
   }
 }
+
+///|
+/// Authenticate and decrypt a 32-byte secp256k1 secret scalar envelope strictly
+/// inside linear WASM memory (`ws_unwrap_secp256k1_envelope`, `R1-14`).
+///
+/// Reads `key[32]` (`WS_ENVELOPE_KEY_PTR`), `iv[12]` (`WS_ENVELOPE_IV_PTR`),
+/// `ct||tag[48]` (`WS_ENVELOPE_CT_PTR`), and `aad[aad_len]` (`WS_ENVELOPE_AAD_PTR`),
+/// wipes all envelope input slots immediately on read, verifies the 128-bit GCM tag
+/// in constant time, validates `1 <= d < secp256k1.n`, and writes plaintext `d`
+/// solely to `WS_SECRET_KEY_PTR[0..32)`. Fails closed to `WS_STATE_FAILED` and
+/// zeros `WS_SECRET_KEY_PTR` on any authentication or validation failure.
+pub fn WasmSignerEngine::unwrap_secp256k1_envelope_with_mem(
+  self : WasmSignerEngine,
+  aad_len : Int,
+  read_byte : (Int) -> Byte,
+  write_byte : (Int, Byte) -> Unit,
+) -> Int {
+  if self.was_cleared || self.state == WS_STATE_CLEARED {
+    return ERR_SINGLE_ATTEMPT_VIOLATION
+  }
+  if self.state != WS_STATE_IDLE {
+    return ERR_INVALID_STATE
+  }
+  if !@prove.abi_layout_disjoint_and_bounded() ||
+    !@prove.abi_region_slice_ok(
+      0,
+      WS_ENVELOPE_KEY_LEN,
+      WS_ENVELOPE_KEY_PTR,
+      WS_ENVELOPE_KEY_LEN,
+    ) ||
+    !@prove.abi_region_slice_ok(
+      0,
+      WS_ENVELOPE_IV_LEN,
+      WS_ENVELOPE_IV_PTR,
+      WS_ENVELOPE_IV_LEN,
+    ) ||
+    !@prove.abi_region_slice_ok(
+      0,
+      WS_ENVELOPE_CT_LEN,
+      WS_ENVELOPE_CT_PTR,
+      WS_ENVELOPE_CT_LEN,
+    ) ||
+    !@prove.abi_region_slice_ok(
+      0,
+      aad_len,
+      WS_ENVELOPE_AAD_PTR,
+      WS_ENVELOPE_AAD_MAX,
+    ) {
+    self.state = WS_STATE_FAILED
+    return ERR_INVALID_REQUEST
+  }
+
+  let key32 = FixedArray::make(WS_ENVELOPE_KEY_LEN, b'\x00')
+  let iv12 = FixedArray::make(WS_ENVELOPE_IV_LEN, b'\x00')
+  let ct48 = FixedArray::make(WS_ENVELOPE_CT_LEN, b'\x00')
+  let aad_buf = FixedArray::make(if aad_len > 0 { aad_len } else { 1 }, b'\x00')
+
+  for i = 0; i < WS_ENVELOPE_KEY_LEN; i = i + 1 {
+    key32[i] = read_byte(WS_ENVELOPE_KEY_PTR + i)
+    write_byte(WS_ENVELOPE_KEY_PTR + i, b'\x00')
+  }
+  for i = 0; i < WS_ENVELOPE_IV_LEN; i = i + 1 {
+    iv12[i] = read_byte(WS_ENVELOPE_IV_PTR + i)
+    write_byte(WS_ENVELOPE_IV_PTR + i, b'\x00')
+  }
+  for i = 0; i < WS_ENVELOPE_CT_LEN; i = i + 1 {
+    ct48[i] = read_byte(WS_ENVELOPE_CT_PTR + i)
+    write_byte(WS_ENVELOPE_CT_PTR + i, b'\x00')
+  }
+  for i = 0; i < aad_len; i = i + 1 {
+    aad_buf[i] = read_byte(WS_ENVELOPE_AAD_PTR + i)
+    write_byte(WS_ENVELOPE_AAD_PTR + i, b'\x00')
+  }
+
+  let res = aes256_gcm_open_32(
+    key32,
+    iv12,
+    ct48,
+    aad_buf,
+    aad_len,
+    self.secret_scratch,
+  )
+  wipe_bytes(key32)
+  wipe_bytes(iv12)
+  wipe_bytes(ct48)
+  wipe_bytes(aad_buf)
+
+  match res {
+    Ok(_) => {
+      for i = 0; i < WS_SECRET_KEY_LEN; i = i + 1 {
+        write_byte(WS_SECRET_KEY_PTR + i, self.secret_scratch[i])
+      }
+      wipe_bytes(self.secret_scratch)
+      WS_OK
+    }
+    Err(code) => {
+      wipe_bytes(self.secret_scratch)
+      for i = 0; i < WS_SECRET_KEY_LEN; i = i + 1 {
+        write_byte(WS_SECRET_KEY_PTR + i, b'\x00')
+      }
+      self.state = WS_STATE_FAILED
+      code
+    }
+  }
+}

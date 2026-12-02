@@ -46,32 +46,63 @@ self.onmessage = async (event) => {
     case HostToWorkerMsgType.INIT: {
       workerId = decoded.workerId;
       generation = decoded.generation;
-      kernel = await loadMoonBitKernel({
-        backend: decoded.backend,
-        wasmUrl: decoded.wasmUrl,
-        wasmBytes: decoded.wasmBytes,
-        jsModuleUrl: decoded.jsModuleUrl,
-        verifyModuleUrl: decoded.verifyModuleUrl,
-      });
-      if (decoded.verifyModuleUrl) {
-        const userMod = await import(decoded.verifyModuleUrl);
-        const fn = userMod[decoded.verifyExportName] ?? userMod.default;
-        if (typeof fn !== "function") {
-          throw new Error(
-            `verifyModuleUrl '${decoded.verifyModuleUrl}' missing export '${decoded.verifyExportName}'`,
-          );
+      try {
+        kernel = await loadMoonBitKernel({
+          backend: decoded.backend,
+          wasmUrl: decoded.wasmUrl,
+          wasmBytes: decoded.wasmBytes,
+          jsModuleUrl: decoded.jsModuleUrl,
+          verifyModuleUrl: decoded.verifyModuleUrl,
+        });
+        if (decoded.verifyModuleUrl) {
+          const userMod = await import(decoded.verifyModuleUrl);
+          const fn = userMod[decoded.verifyExportName] ?? userMod.default;
+          if (typeof fn !== "function") {
+            throw new Error(
+              `verifyModuleUrl '${decoded.verifyModuleUrl}' missing export '${decoded.verifyExportName}'`,
+            );
+          }
+          customVerifyFn = fn;
+          if (typeof userMod.warmup === "function") {
+            const warmupRes = await userMod.warmup();
+            if (
+              warmupRes === false ||
+              (warmupRes !== undefined &&
+                warmupRes !== null &&
+                typeof warmupRes === "object" &&
+                warmupRes.ok !== true)
+            ) {
+              throw new Error(
+                `verifyModuleUrl '${decoded.verifyModuleUrl}' warmup failed: ${String(warmupRes?.error ?? warmupRes?.status ?? "WarmupFailed")}`,
+              );
+            }
+            if (typeof userMod.getWarmupStatus === "function") {
+              const st = userMod.getWarmupStatus();
+              if (!st || st.ok !== true) {
+                throw new Error(
+                  `verifyModuleUrl '${decoded.verifyModuleUrl}' getWarmupStatus failed: ${String(st?.error ?? st?.status ?? "WarmupFailed")}`,
+                );
+              }
+            }
+          }
         }
-        customVerifyFn = fn;
-        if (typeof userMod.warmup === "function") {
-          await userMod.warmup();
-        }
+        const readyBytes = kernel.warmupReadyFrame(decoded.epoch, workerId, 0);
+        const readyBuf = toOwnedBuffer(readyBytes);
+        self.postMessage(
+          { type: WorkerToHostMsgType.READY, workerId, generation, frame: readyBuf },
+          [readyBuf],
+        );
+      } catch (err) {
+        kernel = null;
+        customVerifyFn = null;
+        self.postMessage({
+          type: WorkerToHostMsgType.ERROR,
+          workerId,
+          generation,
+          code: VERDICT_INVALID_ITEM,
+          message: String(err?.message ?? "browser worker INIT/warmup failed"),
+        });
       }
-      const readyBytes = kernel.warmupReadyFrame(decoded.epoch, workerId, 0);
-      const readyBuf = toOwnedBuffer(readyBytes);
-      self.postMessage(
-        { type: WorkerToHostMsgType.READY, workerId, generation, frame: readyBuf },
-        [readyBuf],
-      );
       return;
     }
 

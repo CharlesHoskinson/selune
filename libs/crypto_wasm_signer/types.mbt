@@ -37,6 +37,36 @@ pub const WS_SENTINEL_PTR : Int = @prove.ABI_SENTINEL_PTR
 pub const WS_SENTINEL_LEN : Int = @prove.ABI_SENTINEL_LEN
 
 ///|
+/// Disjoint in-module AES-256-GCM envelope unwrap arena strictly inside the
+/// `[WS_SECRET_BASE, WS_SECRET_BASE + WS_SECRET_LEN)` (`[4096..12288)`) secret arena
+/// so `ws_unwrap_secp256k1_envelope` and `ws_clear` wipe all envelope scratch (`R1-14`).
+pub const WS_ENVELOPE_KEY_PTR : Int = 4736
+
+///|
+pub const WS_ENVELOPE_KEY_LEN : Int = 32
+
+///|
+pub const WS_ENVELOPE_IV_PTR : Int = 4800
+
+///|
+pub const WS_ENVELOPE_IV_LEN : Int = 12
+
+///|
+pub const WS_ENVELOPE_CT_PTR : Int = 4864
+
+///|
+pub const WS_ENVELOPE_CT_LEN : Int = 48
+
+///|
+pub const WS_ENVELOPE_AAD_PTR : Int = 5120
+
+///|
+pub const WS_ENVELOPE_AAD_MAX : Int = 4096
+
+///|
+pub const WS_ENVELOPE_SCRATCH_END : Int = 9216
+
+///|
 pub const WS_PUBKEY_IN_PTR : Int = @prove.ABI_PUBKEY_IN_PTR
 
 ///|
@@ -125,6 +155,9 @@ pub const ERR_VERIFY_FAILED : Int = -18
 
 ///|
 pub const ERR_ENCODING_FAILED : Int = -19
+
+///|
+pub const ERR_ENVELOPE_AUTH_FAILED : Int = -20
 
 ///|
 /// Closed signing profiles binding curve, algorithm, input semantics, and output encoding.

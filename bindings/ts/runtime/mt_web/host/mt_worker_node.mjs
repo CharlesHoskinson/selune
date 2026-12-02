@@ -60,7 +60,26 @@ if (verifyModuleUrl) {
   }
   customVerifyFn = fn;
   if (typeof userMod.warmup === "function") {
-    await userMod.warmup();
+    const warmupRes = await userMod.warmup();
+    if (
+      warmupRes === false ||
+      (warmupRes !== undefined &&
+        warmupRes !== null &&
+        typeof warmupRes === "object" &&
+        warmupRes.ok !== true)
+    ) {
+      throw new Error(
+        `verifyModuleUrl '${verifyModuleUrl}' warmup failed: ${String(warmupRes?.error ?? warmupRes?.status ?? "WarmupFailed")}`,
+      );
+    }
+    if (typeof userMod.getWarmupStatus === "function") {
+      const st = userMod.getWarmupStatus();
+      if (!st || st.ok !== true) {
+        throw new Error(
+          `verifyModuleUrl '${verifyModuleUrl}' getWarmupStatus failed: ${String(st?.error ?? st?.status ?? "WarmupFailed")}`,
+        );
+      }
+    }
   }
 }
 

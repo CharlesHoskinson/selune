@@ -3,7 +3,7 @@
 /// `selune-wasm-signer-abi-v1` (`ABI-CONTRACT.md`).
 ///
 /// - Allowed imports: ONLY `("env", "memory")` (64 fixed unshared pages = 4 MiB).
-/// - Allowed exports: ONLY `memory` and the 13 `ws_*` i32 ABI functions below.
+/// - Allowed exports: ONLY `memory` and the 14 `ws_*` i32 ABI functions below.
 /// - ZERO debug, deterministic-fixture, raw-nonce, or secret-extraction exports.
 
 ///|
@@ -140,6 +140,25 @@ pub fn ws_keygen_secp256k1(profile_id : Int) -> Int {
     abi_write_byte,
   )
   wasm_mem_fill(@signer.WS_ENTROPY_PTR, 0, @signer.WS_ENTROPY_LEN)
+  rc
+}
+
+///|
+#export_name("ws_unwrap_secp256k1_envelope")
+pub fn ws_unwrap_secp256k1_envelope(aad_len : Int) -> Int {
+  let rc = g_engine.unwrap_secp256k1_envelope_with_mem(
+    aad_len,
+    abi_read_byte,
+    abi_write_byte,
+  )
+  wasm_mem_fill(
+    @signer.WS_ENVELOPE_KEY_PTR,
+    0,
+    @signer.WS_ENVELOPE_SCRATCH_END - @signer.WS_ENVELOPE_KEY_PTR,
+  )
+  if rc != @signer.WS_OK {
+    wasm_mem_fill(@signer.WS_SECRET_KEY_PTR, 0, @signer.WS_SECRET_KEY_LEN)
+  }
   rc
 }
 

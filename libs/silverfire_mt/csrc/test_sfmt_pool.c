@@ -29,7 +29,7 @@ static int write_all_nb(int fd, const uint8_t *buf, int len) {
   int off = 0;
   int32_t fds[1] = {fd}, want[1] = {2}, rev[1] = {0};
   while (off < len) {
-    int32_t n = sfmt_nb_write(fd, buf, off, len - off);
+    int32_t n = sfmt_nb_write(fd, buf, len, off, len - off);
     if (n > 0) {
       off += n;
     } else if (n == 0) {
@@ -47,7 +47,7 @@ static int read_all_nb(int fd, uint8_t *buf, int len, int64_t deadline_ms) {
   int off = 0;
   int32_t fds[1] = {fd}, want[1] = {1}, rev[1] = {0};
   while (off < len) {
-    int32_t n = sfmt_nb_read(fd, buf, off, len - off);
+    int32_t n = sfmt_nb_read(fd, buf, len, off, len - off);
     if (n > 0) {
       off += n;
     } else if (n == 0) {
@@ -153,7 +153,10 @@ int main(int argc, char **argv) {
     assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) == 0);
     close(sv[1]); /* Force EPIPE on send(MSG_NOSIGNAL). */
     uint8_t byte = 0x42;
-    assert(sfmt_nb_write(sv[0], &byte, 0, 1) == -1);
+    assert(sfmt_nb_write(sv[0], &byte, 1, 0, 1) == -1);
+    /* B-13: sfmt_nb_write / sfmt_nb_read MUST reject off + len > cap before syscall. */
+    assert(sfmt_nb_write(sv[0], &byte, 1, 0, 2) == -1);
+    assert(sfmt_nb_read(sv[0], &byte, 1, 1, 1) == -1);
     close(sv[0]);
     assert(sigaction(SIGPIPE, NULL, &sp_after) == 0);
     assert(sp_after.sa_handler == SIG_DFL);
@@ -516,14 +519,35 @@ int main(int argc, char **argv) {
     close(sv[0]);
     close(sv[1]);
 
-    /* Unconfirmed reap summary & IPC header bounds negative controls. */
+    /* Unconfirmed reap summary, mandatory peercred (B-08), uid_t >= 2^31 (B-14),
+     * capacity span (B-13), and live IPC raw header validator (B-06, R1-28). */
     assert(sfmt_validate_reap_summary(2, 1, 0, 0) == -ECHILD);
     assert(sfmt_validate_reap_summary(1, 1, 1, 0) == -ECHILD);
     assert(sfmt_validate_reap_summary(1, 1, 0, -EIO) == -EIO);
     assert(sfmt_validate_reap_summary(2, 2, 0, 0) == 2);
-    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 72U, SFMT_WIRE_MAX_FRAME_BYTES) == 0);
-    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 71U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
-    assert(sfmt_validate_ipc_header_bounds(0U, 1U, 2U, 1U, 64U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    assert(sfmt_validate_bootstrap_identity(100, 100, AF_UNIX, SOCK_STREAM, 0, 100, 1000U, 1000U) == -EPERM);
+    assert(sfmt_validate_owned_fd_state(3, FD_CLOEXEC, AF_UNIX, SOCK_STREAM, 0, 100, 100, 1000U, 1000U) == -EPERM);
+    /* B-14: high uid_t >= 2^31 MUST succeed when matching, never turn negative! */
+    uid_t high_uid = (uid_t)0x80000123U;
+    assert(sfmt_validate_bootstrap_identity(100, 100, AF_UNIX, SOCK_STREAM, 1, 100, high_uid, high_uid) == 0);
+    assert(sfmt_validate_owned_fd_state(3, FD_CLOEXEC, AF_UNIX, SOCK_STREAM, 1, 100, 100, high_uid, high_uid) == 0);
+    assert(sfmt_validate_bootstrap_identity(100, 100, AF_UNIX, SOCK_STREAM, 1, 100, high_uid, high_uid + 1U) == -EACCES);
+
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 0U, 0U, 72U, SFMT_WIRE_MAX_FRAME_BYTES) == 0);
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 1U, 0U, 0U, 0U, 71U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 2U, 0U, 0U, 1U, 64U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    assert(sfmt_validate_ipc_header_bounds(SFMT_WIRE_MAGIC, 1U, 2U, 1U, 0U, 1U, 64U, SFMT_WIRE_MAX_FRAME_BYTES) == 0);
+    assert(sfmt_validate_ipc_header_bounds(0U, 1U, 2U, 1U, 0U, 1U, 64U, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    uint8_t raw_hdr[32];
+    memset(raw_hdr, 0, sizeof(raw_hdr));
+    raw_hdr[0] = 0x54; raw_hdr[1] = 0x4D; raw_hdr[2] = 0x46; raw_hdr[3] = 0x53; /* SFMT LE */
+    raw_hdr[4] = 1; /* version = 1 */
+    raw_hdr[6] = 1; /* MSG_READY */
+    raw_hdr[28] = 72; /* payload_len = 72 */
+    assert(sfmt_validate_ipc_header_raw(raw_hdr, 32, SFMT_WIRE_MAX_FRAME_BYTES) == 0);
+    assert(sfmt_validate_ipc_header_raw(raw_hdr, 31, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
+    raw_hdr[28] = 71;
+    assert(sfmt_validate_ipc_header_raw(raw_hdr, 32, SFMT_WIRE_MAX_FRAME_BYTES) == -1);
 
     assert(sfmt_count_open_fds() == fd_base);
     printf("C_V032_H032_IDENTITY_AND_OWNED_FD_PASS (SO_PEERCRED, inherited FD, ppid<=0, reap summary verified)\n");

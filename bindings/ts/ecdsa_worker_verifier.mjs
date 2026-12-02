@@ -40,13 +40,31 @@ export function getWarmupStatus() {
 }
 
 export async function warmup() {
-  // Warm MoonBit ECDSA JS kernel tables once per worker, catching any kernel
-  // exception or malformed JSON fail-closed and keeping warmup status strictly
-  // separate from per-item signature verification verdicts (`V032-H-036`).
+  // Warm MoonBit ECDSA JS kernel tables once per worker, requiring the EXACT
+  // expected malformed-input self-test rejection (`MalformedInputError`, code 1001,
+  // reason `MalformedPubkey33`) and catching any kernel exception or malformed
+  // response fail-closed while keeping warmup status strictly separate from
+  // per-item signature verification verdicts (`V032-H-036`, `R1-25`, `B-04`).
   try {
     const rawText = ecdsa_verify_profile("Secp256k1Cip49", "", "", "");
+    if (typeof rawText !== "string") {
+      lastWarmupStatus = Object.freeze({
+        ok: false,
+        warmed: false,
+        status: "WarmupFailed",
+        error: "NonStringWarmupResponse",
+      });
+      return lastWarmupStatus;
+    }
     const parsed = JSON.parse(rawText);
-    if (!parsed || typeof parsed !== "object" || parsed.outcome === "Valid") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed.outcome !== "MalformedInputError" ||
+      parsed.code !== 1001 ||
+      parsed.reason !== "MalformedPubkey33"
+    ) {
       lastWarmupStatus = Object.freeze({
         ok: false,
         warmed: false,

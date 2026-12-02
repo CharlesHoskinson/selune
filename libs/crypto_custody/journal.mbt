@@ -394,6 +394,23 @@ priv struct ColdUndoBackup {
 }
 
 ///|
+priv struct UndoSavepointFrame {
+  epoch : UInt64
+  ops_start : Int32
+  mut has_cold_backup : Bool
+}
+
+///|
+let next_journal_id_counter : Ref[UInt64] = { val: 1UL }
+
+///|
+fn alloc_unique_journal_id() -> UInt64 {
+  let id = next_journal_id_counter.val
+  next_journal_id_counter.val = id + 1UL
+  id
+}
+
+///|
 priv enum JournalUndoOp {
   UndoTruncateEntries(Int32)
   UndoReplaceEntry(Int32, JournalRecord)
@@ -1976,29 +1993,31 @@ pub struct CustodyJournal {
   priv mut compaction_threshold_bytes : Int32
   priv mut holder_transfer_epoch : Int64
   priv mut wal_base_snapshot : Bytes?
-  priv wal_records : Array[Bytes]
+  priv mut wal_records : Array[Bytes]
   priv mut wal_sha_state : Sha256StreamState?
   priv mut wal_clean : Bool
   priv mut wal_force_checkpoint : Bool
   priv mut wal_estimated_bytes : Int32
   priv pending_wal_ops : Array[WalDeltaOp]
   priv mut pinned_checkpoint_anchor : ChainAnchorRecord?
+  priv mut has_superseded_wal_binding : Bool
   priv lineage_id_bytes : Bytes
   priv wal_hmac_inner_base : Sha256StreamState
   priv wal_hmac_outer_base : Sha256StreamState
+  priv journal_id : UInt64
   priv mut undo_epoch : UInt64
-  priv mut undo_active_epoch : UInt64?
-  priv mut undo_has_cold_backup : Bool
+  priv undo_frames : Array[UndoSavepointFrame]
   priv undo_ops : Array[JournalUndoOp]
   priv mut ambiguous_io_fenced : Bool
   priv mut ambiguous_io_reason : String?
   priv is_undo_token : Bool
   priv undo_token_epoch : UInt64
   priv undo_saved_wal_len : Int32
-  priv undo_owner : CustodyJournal?
+  priv undo_owner_id : UInt64
+  priv undo_wal_records_ref : Array[Bytes]
   priv mut stat_undo_snapshots : Int32
   priv mut stat_full_clones : Int32
-  priv stat_auth_key_copies : Int32
+  priv mut stat_auth_key_copies : Int32
 }
 
 ///|
@@ -2018,6 +2037,7 @@ fn CustodyJournal::new_authenticated(
     key_copy,
     @utf8.encode("selune:custody:wal-mac:v3:"),
   )
+  let jid = alloc_unique_journal_id()
   {
     lineage_id,
     auth_key: key_copy,
@@ -2047,19 +2067,21 @@ fn CustodyJournal::new_authenticated(
     wal_estimated_bytes: 0,
     pending_wal_ops: [],
     pinned_checkpoint_anchor: None,
+    has_superseded_wal_binding: false,
     lineage_id_bytes,
     wal_hmac_inner_base,
     wal_hmac_outer_base,
+    journal_id: jid,
     undo_epoch: 0UL,
-    undo_active_epoch: None,
-    undo_has_cold_backup: false,
+    undo_frames: [],
     undo_ops: [],
     ambiguous_io_fenced: false,
     ambiguous_io_reason: None,
     is_undo_token: false,
     undo_token_epoch: 0UL,
     undo_saved_wal_len: 0,
-    undo_owner: None,
+    undo_owner_id: 0UL,
+    undo_wal_records_ref: [],
     stat_undo_snapshots: 0,
     stat_full_clones: 0,
     stat_auth_key_copies: 0,
@@ -2147,10 +2169,28 @@ fn CustodyJournal::truncate_entries_to(
   target_len : Int32,
 ) -> Unit {
   while self.entries.length() > target_len {
+    let popped_idx = self.entries.length() - 1
     match self.entries.pop() {
       Some(removed) => {
         let rid = removed.identity.request_id
-        self.entry_index.remove(rid)
+        match self.entry_index.get(rid) {
+          Some(cur_idx) if cur_idx == popped_idx => {
+            // B-09: Restore earlier index entry for `rid` if one exists before removing key.
+            let mut prev_idx = -1
+            for i = self.entries.length() - 1; i >= 0; i = i - 1 {
+              if self.entries[i].identity.request_id == rid {
+                prev_idx = i
+                break
+              }
+            }
+            if prev_idx >= 0 {
+              self.entry_index.set(rid, prev_idx)
+            } else {
+              self.entry_index.remove(rid)
+            }
+          }
+          _ => ()
+        }
       }
       None => break
     }
@@ -2195,34 +2235,44 @@ fn CustodyJournal::truncate_nonces_to(
 }
 
 ///|
+fn CustodyJournal::should_record_hot_undo_op(self : CustodyJournal) -> Bool {
+  if self.undo_frames.is_empty() {
+    return false
+  }
+  !self.undo_frames[self.undo_frames.length() - 1].has_cold_backup
+}
+
+///|
 fn CustodyJournal::record_cold_undo_backup_if_active(
   self : CustodyJournal,
 ) -> Unit {
-  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
-    let sha_copy : Sha256StreamState? = match self.wal_sha_state {
-      Some(st) => Some(st.clone())
-      None => None
+  if !self.undo_frames.is_empty() {
+    let top_idx = self.undo_frames.length() - 1
+    if !self.undo_frames[top_idx].has_cold_backup {
+      let sha_copy : Sha256StreamState? = match self.wal_sha_state {
+        Some(st) => Some(st.clone())
+        None => None
+      }
+      self.undo_ops.push(
+        UndoColdBackup({
+          entries: self.entries.copy(),
+          reserved_nonces: self.reserved_nonces.copy(),
+          key_meta: self.key_meta.copy(),
+          revoked_physical_keys: self.revoked_physical_keys.copy(),
+          chain_history: self.chain_history.copy(),
+          wal_records: self.wal_records.copy(),
+          pending_wal_ops: self.pending_wal_ops.copy(),
+          wal_sha_state: sha_copy,
+        }),
+      )
+      self.undo_frames[top_idx].has_cold_backup = true
     }
-    self.undo_ops.push(
-      UndoColdBackup({
-        entries: self.entries.copy(),
-        reserved_nonces: self.reserved_nonces.copy(),
-        key_meta: self.key_meta.copy(),
-        revoked_physical_keys: self.revoked_physical_keys.copy(),
-        chain_history: self.chain_history.copy(),
-        wal_records: self.wal_records.copy(),
-        pending_wal_ops: self.pending_wal_ops.copy(),
-        wal_sha_state: sha_copy,
-      }),
-    )
-    self.undo_has_cold_backup = true
   }
 }
 
 ///|
 fn CustodyJournal::clear_undo_mark(self : CustodyJournal) -> Unit {
-  self.undo_active_epoch = None
-  self.undo_has_cold_backup = false
+  self.undo_frames.clear()
   self.undo_ops.clear()
 }
 
@@ -2266,7 +2316,7 @@ fn CustodyJournal::record_wal_delta(
   op : WalDeltaOp,
   est_bytes : Int32,
 ) -> Unit {
-  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+  if self.should_record_hot_undo_op() {
     self.undo_ops.push(UndoTruncatePendingWal(self.pending_wal_ops.length()))
   }
   self.last_persisted_snapshot = None
@@ -2296,7 +2346,9 @@ fn CustodyJournal::commit_checkpoint_snapshot(
   self.prev_snapshot_digest = digest
   self.last_persisted_snapshot = Some(bytes)
   self.wal_base_snapshot = Some(bytes)
-  self.wal_records.clear()
+  // R1-06: Assign a fresh array instead of mutating in place so any captured
+  // undo snapshot's `undo_wal_records_ref[0..<undo_saved_wal_len]` stays immutable.
+  self.wal_records = []
   self.wal_sha_state = Some(sha_state)
   self.wal_clean = true
   self.wal_force_checkpoint = false
@@ -2361,19 +2413,21 @@ fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
     wal_estimated_bytes: self.wal_estimated_bytes,
     pending_wal_ops: self.pending_wal_ops.copy(),
     pinned_checkpoint_anchor: self.pinned_checkpoint_anchor,
+    has_superseded_wal_binding: self.has_superseded_wal_binding,
     lineage_id_bytes: self.lineage_id_bytes,
     wal_hmac_inner_base: self.wal_hmac_inner_base,
     wal_hmac_outer_base: self.wal_hmac_outer_base,
+    journal_id: alloc_unique_journal_id(),
     undo_epoch: 0UL,
-    undo_active_epoch: None,
-    undo_has_cold_backup: false,
+    undo_frames: [],
     undo_ops: [],
     ambiguous_io_fenced: self.ambiguous_io_fenced,
     ambiguous_io_reason: self.ambiguous_io_reason,
     is_undo_token: false,
     undo_token_epoch: 0UL,
     undo_saved_wal_len: self.wal_records.length(),
-    undo_owner: None,
+    undo_owner_id: self.journal_id,
+    undo_wal_records_ref: [],
     stat_undo_snapshots: 0,
     stat_full_clones: 0,
     stat_auth_key_copies: 0,
@@ -2399,17 +2453,36 @@ fn CustodyJournal::hot_path_stats_for_test(
 }
 
 ///|
-/// Bounded O(1) rollback checkpoint token: captures scalar state and starts a per-attempt
-/// bounded undo log on `self` with zero O(N) array clones and zero `auth_key` copies (`V032-H-028`).
+/// Bounded O(1) rollback checkpoint token: captures scalar state and pushes a nested
+/// savepoint frame on `self` bound to `self.journal_id` with zero O(N) array clones and
+/// zero `auth_key` copies on the clean WAL hot path (`V032-H-028`, `R1-06`, `R1-07`).
 fn CustodyJournal::capture_bounded_undo_token(
   self : CustodyJournal,
+  count_in_stats~ : Bool = true,
 ) -> CustodyJournal {
-  self.stat_undo_snapshots = self.stat_undo_snapshots + 1
+  if count_in_stats {
+    self.stat_undo_snapshots = self.stat_undo_snapshots + 1
+  }
   self.undo_epoch = self.undo_epoch + 1UL
   let epoch = self.undo_epoch
-  self.undo_active_epoch = Some(epoch)
-  self.undo_has_cold_backup = false
-  self.undo_ops.clear()
+  self.undo_frames.push({
+    epoch,
+    ops_start: self.undo_ops.length(),
+    has_cold_backup: false,
+  })
+  // R1-06: On the clean hot path (`wal_clean == true`), capture an O(1) reference to the
+  // append-only `wal_records` prefix (copy-on-clear keeps indices `0..<saved_len` immutable
+  // forever across subsequent appends and compactions). On a dirty unpersisted journal,
+  // snapshot the immutable framed bytes eagerly so `export_framed_bytes()` is still exact.
+  let immutable_export_opt : Bytes? = match self.last_persisted_snapshot {
+    Some(b) => Some(b)
+    None =>
+      if self.wal_clean && self.wal_base_snapshot is Some(_) {
+        None
+      } else {
+        Some(@utf8.encode(self.build_next_snapshot_text()))
+      }
+  }
   {
     lineage_id: self.lineage_id,
     auth_key: self.auth_key,
@@ -2421,7 +2494,7 @@ fn CustodyJournal::capture_bounded_undo_token(
     entry_index: {},
     nonce_by_hex: {},
     prev_snapshot_digest: self.prev_snapshot_digest,
-    last_persisted_snapshot: self.last_persisted_snapshot,
+    last_persisted_snapshot: immutable_export_opt,
     journal_seq: self.journal_seq,
     compaction_count: self.compaction_count,
     checkpoint_seq: self.checkpoint_seq,
@@ -2439,19 +2512,21 @@ fn CustodyJournal::capture_bounded_undo_token(
     wal_estimated_bytes: self.wal_estimated_bytes,
     pending_wal_ops: [],
     pinned_checkpoint_anchor: self.pinned_checkpoint_anchor,
+    has_superseded_wal_binding: self.has_superseded_wal_binding,
     lineage_id_bytes: self.lineage_id_bytes,
     wal_hmac_inner_base: self.wal_hmac_inner_base,
     wal_hmac_outer_base: self.wal_hmac_outer_base,
+    journal_id: alloc_unique_journal_id(),
     undo_epoch: 0UL,
-    undo_active_epoch: None,
-    undo_has_cold_backup: false,
+    undo_frames: [],
     undo_ops: [],
     ambiguous_io_fenced: self.ambiguous_io_fenced,
     ambiguous_io_reason: self.ambiguous_io_reason,
     is_undo_token: true,
     undo_token_epoch: epoch,
     undo_saved_wal_len: self.wal_records.length(),
-    undo_owner: Some(self),
+    undo_owner_id: self.journal_id,
+    undo_wal_records_ref: self.wal_records,
     stat_undo_snapshots: 0,
     stat_full_clones: 0,
     stat_auth_key_copies: 0,
@@ -2467,19 +2542,31 @@ fn CustodyJournal::restore_state(
     // Fail-closed: never perform unauthenticated rollback after an ambiguous I/O fault.
     return
   }
+  // R1-06: Reject foreign snapshots/tokens (even at equal epoch!) BEFORE any mutation.
+  if saved.undo_owner_id != self.journal_id {
+    self.ambiguous_io_fenced = true
+    self.ambiguous_io_reason = Some("foreign_undo_token_rejected")
+    self.clear_undo_mark()
+    return
+  }
   if saved.is_undo_token {
-    match self.undo_active_epoch {
-      Some(active_ep) if active_ep == saved.undo_token_epoch => ()
-      _ => {
-        // Stale or mismatched undo token: fence route rather than performing unauthenticated rollback.
-        self.ambiguous_io_fenced = true
-        self.ambiguous_io_reason = Some("stale_or_unauthenticated_undo_token")
-        self.clear_undo_mark()
-        return
+    let mut found_frame = -1
+    for idx = self.undo_frames.length() - 1; idx >= 0; idx = idx - 1 {
+      if self.undo_frames[idx].epoch == saved.undo_token_epoch {
+        found_frame = idx
+        break
       }
     }
+    if found_frame < 0 {
+      // Stale or mismatched undo token: fence route rather than performing unauthenticated rollback.
+      self.ambiguous_io_fenced = true
+      self.ambiguous_io_reason = Some("stale_or_unauthenticated_undo_token")
+      self.clear_undo_mark()
+      return
+    }
+    let ops_start = self.undo_frames[found_frame].ops_start
     let mut i = self.undo_ops.length() - 1
-    while i >= 0 {
+    while i >= ops_start {
       match self.undo_ops[i] {
         UndoTruncateEntries(old_len) => self.truncate_entries_to(old_len)
         UndoReplaceEntry(idx, old_rec) =>
@@ -2513,10 +2600,8 @@ fn CustodyJournal::restore_state(
           for c in backup.chain_history {
             self.chain_history.push(c)
           }
-          self.wal_records.clear()
-          for w in backup.wal_records {
-            self.wal_records.push(w)
-          }
+          // R1-06: Copy-on-replace keeps earlier snapshot references immutable.
+          self.wal_records = backup.wal_records.copy()
           self.pending_wal_ops.clear()
           for op in backup.pending_wal_ops {
             self.pending_wal_ops.push(op)
@@ -2529,6 +2614,13 @@ fn CustodyJournal::restore_state(
         }
       }
       i = i - 1
+    }
+    // Pop replayed undo ops and inner savepoint frames while PRESERVING outer frames (`R1-07`).
+    while self.undo_ops.length() > ops_start {
+      let _ = self.undo_ops.pop()
+    }
+    while self.undo_frames.length() > found_frame {
+      let _ = self.undo_frames.pop()
     }
     self.prev_snapshot_digest = saved.prev_snapshot_digest
     self.last_persisted_snapshot = saved.last_persisted_snapshot
@@ -2546,7 +2638,7 @@ fn CustodyJournal::restore_state(
     self.wal_force_checkpoint = saved.wal_force_checkpoint
     self.wal_estimated_bytes = saved.wal_estimated_bytes
     self.pinned_checkpoint_anchor = saved.pinned_checkpoint_anchor
-    self.clear_undo_mark()
+    self.has_superseded_wal_binding = saved.has_superseded_wal_binding
     return
   }
   self.entries.clear()
@@ -2581,10 +2673,7 @@ fn CustodyJournal::restore_state(
   self.compaction_threshold_bytes = saved.compaction_threshold_bytes
   self.holder_transfer_epoch = saved.holder_transfer_epoch
   self.wal_base_snapshot = saved.wal_base_snapshot
-  self.wal_records.clear()
-  for w in saved.wal_records {
-    self.wal_records.push(w)
-  }
+  self.wal_records = saved.wal_records.copy()
   self.wal_sha_state = match saved.wal_sha_state {
     Some(st) => Some(st.clone())
     None => None
@@ -2597,6 +2686,7 @@ fn CustodyJournal::restore_state(
     self.pending_wal_ops.push(op)
   }
   self.pinned_checkpoint_anchor = saved.pinned_checkpoint_anchor
+  self.has_superseded_wal_binding = saved.has_superseded_wal_binding
   self.clear_undo_mark()
   self.rebuild_hot_indices()
 }
@@ -2831,6 +2921,7 @@ pub fn CustodyJournal::revoke_physical_key(
   self : CustodyJournal,
   physical_key_hex : String,
 ) -> Unit raise CustodyError {
+  self.ensure_not_ambiguous_fenced("", "")
   let canon = match canonicalize_physical_hex_opt(physical_key_hex) {
     Some(c) => c
     None =>
@@ -2899,6 +2990,7 @@ pub fn CustodyJournal::set_compaction_threshold(
   self : CustodyJournal,
   threshold_bytes : Int32,
 ) -> Unit raise CustodyError {
+  self.ensure_not_ambiguous_fenced("", "")
   if threshold_bytes < 512 || threshold_bytes > 12 * 1024 * 1024 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -3158,6 +3250,20 @@ pub fn CustodyJournal::compact(
   self : CustodyJournal,
   max_settled_nonces~ : Int32 = -1,
 ) -> CompactionSummary {
+  if self.ambiguous_io_fenced {
+    return {
+      compaction_count: self.compaction_count,
+      checkpoint_seq: self.checkpoint_seq,
+      pruned_entries: 0,
+      pruned_nonces: 0,
+      pruned_chain_records: 0,
+      retained_entries: self.entries.length(),
+      retained_nonces: self.reserved_nonces.length(),
+      retained_keys: self.key_meta.length(),
+      retained_revocations: self.revocation_count(),
+      checkpoint_digest: self.checkpoint_digest,
+    }
+  }
   self.compact_internal(true, max_settled_nonces)
 }
 
@@ -3271,9 +3377,11 @@ pub fn CustodyJournal::flush_to_sink(
   }
 
   let mut bytes = @utf8.encode(self.build_next_snapshot_text())
-  let mut pre_compact : CustodyJournal? = None
+  let mut pre_compact_sp : CustodyJournal? = None
   if bytes.length() >= self.compaction_threshold_bytes {
-    pre_compact = Some(self.clone_state())
+    // R1-07: Take a nested inner savepoint so definite persistence failure restores
+    // pre-compaction state WITHOUT clearing any outer caller's active undo frame!
+    pre_compact_sp = Some(self.capture_bounded_undo_token(count_in_stats=false))
     let _ = self.compact_internal(false, -1)
     bytes = @utf8.encode(self.build_next_snapshot_text())
     if bytes.length() >= self.compaction_threshold_bytes {
@@ -3299,8 +3407,8 @@ pub fn CustodyJournal::flush_to_sink(
         self.ambiguous_io_reason = Some(err.safe_summary())
         self.clear_undo_mark()
       } else {
-        match pre_compact {
-          Some(saved_state) => self.restore_state(saved_state)
+        match pre_compact_sp {
+          Some(saved_sp) => self.restore_state(saved_sp)
           None => ()
         }
       }
@@ -3391,7 +3499,8 @@ pub fn CustodyJournal::restore_from_sink(
     let need_anchor_sync = match anchor {
       Some(a) =>
         journal.sequence_u64() > a.high_water_seq ||
-        (sink.is_persistent_storage() && !journal.wal_records.is_empty())
+        (sink.is_persistent_storage() &&
+          (!journal.wal_records.is_empty() || journal.has_superseded_wal_binding))
       None => false
     }
     if need_anchor_sync {
@@ -3430,6 +3539,9 @@ pub fn CustodyJournal::upsert_key_meta(
   current_epoch : Int64,
   revoked : Bool,
 ) -> Unit {
+  if self.ambiguous_io_fenced {
+    return
+  }
   self.invalidate_cached_snapshot()
   let canon_phys = canonicalize_physical_hex_lossless(physical_key_hex)
   let phys_already_revoked = self.is_physical_key_revoked(canon_phys)
@@ -3498,6 +3610,7 @@ pub fn CustodyJournal::upsert_key_meta_with_binding(
   public_key_hex~ : String? = None,
   allow_prehashed~ : Bool? = None,
 ) -> Unit raise CustodyError {
+  self.ensure_not_ambiguous_fenced(key_id, "")
   if key_id.length() == 0 || contains_wire_delimiter(key_id) {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -3959,6 +4072,20 @@ fn contains_wire_delimiter(s : String) -> Bool {
 pub fn CustodyJournal::promote_pending_to_unresolved(
   self : CustodyJournal,
 ) -> Int32 {
+  if self.ambiguous_io_fenced {
+    return 0
+  }
+  let mut has_pending = false
+  for i = 0; i < self.entries.length(); i = i + 1 {
+    if self.entries[i].outcome is @crypto_types.Pending {
+      has_pending = true
+      break
+    }
+  }
+  if !has_pending {
+    return 0
+  }
+  self.record_cold_undo_backup_if_active()
   let mut promoted = 0
   for i = 0; i < self.entries.length(); i = i + 1 {
     match self.entries[i].outcome {
@@ -4000,7 +4127,7 @@ fn CustodyJournal::reserve_nonce(
       reason="nonce_already_reserved",
     )
   }
-  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+  if self.should_record_hot_undo_op() {
     self.undo_ops.push(UndoTruncateNonces(self.reserved_nonces.length()))
   }
   self.last_persisted_snapshot = None
@@ -4093,7 +4220,7 @@ pub fn CustodyJournal::record_pending(
     None => None
   }
 
-  if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+  if self.should_record_hot_undo_op() {
     self.undo_ops.push(UndoTruncateEntries(self.entries.length()))
   }
   let entry_idx = self.entries.length()
@@ -4150,7 +4277,7 @@ fn CustodyJournal::update_entry(
   }
   if found_idx >= 0 {
     let cur = self.entries[found_idx]
-    if self.undo_active_epoch is Some(_) && !self.undo_has_cold_backup {
+    if self.should_record_hot_undo_op() {
       self.undo_ops.push(UndoReplaceEntry(found_idx, cur))
     }
     let next_rec = match reconciliation {
@@ -4259,6 +4386,7 @@ pub fn CustodyJournal::record_holder_transfer(
   self : CustodyJournal,
   transfer_epoch : Int64,
 ) -> HolderTransferRecord raise CustodyError {
+  self.ensure_not_ambiguous_fenced("", "")
   if transfer_epoch <= 0L {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
@@ -4297,6 +4425,7 @@ pub fn CustodyJournal::reconcile_unresolved(
   decision : ReconciliationDecision,
   authority : ReconciliationAuthority,
 ) -> JournalRecord raise CustodyError {
+  self.ensure_not_ambiguous_fenced("", request_id)
   if !has_non_whitespace_text(authority.operator_id) {
     raise CustodyRejected(
       code=@crypto_types.ForbiddenCapability,
@@ -5013,6 +5142,7 @@ fn CustodyJournal::build_next_snapshot_text(self : CustodyJournal) -> String {
   }
 
   let body_str = body.to_string()
+  self.stat_auth_key_copies = self.stat_auth_key_copies + 1
   let hmac_hex = compute_journal_hmac(self.auth_key, body_str).to_hex()
   let framed = StringBuilder(capacity=body_str.length() + 128)
   framed.write_string(body_str)
@@ -5038,22 +5168,22 @@ pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
     None =>
       if self.is_undo_token {
         if self.wal_clean {
-          match (self.wal_base_snapshot, self.undo_owner) {
-            (Some(base), Some(owner)) if owner.wal_records.length() >=
+          match self.wal_base_snapshot {
+            Some(base) if self.undo_wal_records_ref.length() >=
               self.undo_saved_wal_len => {
               let chunks : Array[Bytes] = Array(
                 capacity=1 + self.undo_saved_wal_len,
               )
               chunks.push(base)
               for i = 0; i < self.undo_saved_wal_len; i = i + 1 {
-                chunks.push(owner.wal_records[i])
+                chunks.push(self.undo_wal_records_ref[i])
               }
               let combined = concat_chunks(chunks)
               self.last_persisted_snapshot = Some(combined)
               combined
             }
-            (Some(base), _) => base
-            _ => b""
+            Some(base) => base
+            None => b""
           }
         } else {
           b""
@@ -5082,6 +5212,26 @@ pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
 
 ///|
 pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
+  if self.is_undo_token {
+    let bytes = self.export_framed_bytes()
+    if self.undo_saved_wal_len > 0 {
+      let decoded = try {
+        let restored = CustodyJournal::import_framed_bytes_authenticated(
+          bytes,
+          self.auth_key,
+          expected_anchor=None,
+        )
+        Some(restored.build_next_snapshot_text())
+      } catch {
+        _ => None
+      }
+      match decoded {
+        Some(txt) => return txt
+        None => ()
+      }
+    }
+    return @utf8.decode(bytes) catch { _ => "" }
+  }
   if !self.wal_records.is_empty() {
     return self.build_next_snapshot_text()
   }
@@ -6295,5 +6445,6 @@ fn CustodyJournal::import_framed_bytes_authenticated(
     j.wal_estimated_bytes = raw.length()
     j.pending_wal_ops.clear()
   }
+  j.has_superseded_wal_binding = parsed_walsuper_binding is Some(_)
   j
 }

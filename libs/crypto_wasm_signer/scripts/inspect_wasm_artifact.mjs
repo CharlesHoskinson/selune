@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
+import { createCipheriv, createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -39,6 +39,7 @@ const EXPECTED_EXPORTS = [
   "ws_verify_candidate",
   "ws_derive_pubkey",
   "ws_keygen_secp256k1",
+  "ws_unwrap_secp256k1_envelope",
   "ws_clear",
 ].sort();
 
@@ -62,6 +63,11 @@ const ABI = {
   ENTROPY_LEN: 256,
   SENTINEL_PTR: 0x1200,
   SENTINEL_LEN: 64,
+  ENVELOPE_KEY_PTR: 4736,
+  ENVELOPE_IV_PTR: 4800,
+  ENVELOPE_CT_PTR: 4864,
+  ENVELOPE_AAD_PTR: 5120,
+  ENVELOPE_SCRATCH_END: 9216,
   PUBKEY_IN_PTR: 12288,
   DIGEST_IN_PTR: 12416,
   RAW_SIG_IN_PTR: 12544,
@@ -327,6 +333,55 @@ function runLiveWasmVerification(wasmMod) {
   assert(instNoRefill.exports.ws_sign_once() === -16, "ws_sign_once after keygen without entropy refill MUST fail with -16");
   assert(instNoRefill.exports.ws_clear() === 0, "no-refill ws_clear failed");
 
+  // 2c. Verify in-WASM authenticated AES-256-GCM envelope unwrap (`R1-14`) + scratch wipe + tamper rejection
+  const dek32 = randomBytes(32);
+  dek32[0] |= 1;
+  const envIv12 = randomBytes(12);
+  envIv12[0] |= 1;
+  const envAad = Buffer.from('{"domain":"SELUNE-ENVELOPE-AAD-V1","epoch":1,"keyId":"inspect"}', "utf8");
+  const cipher = createCipheriv("aes-256-gcm", dek32, envIv12);
+  cipher.setAAD(envAad);
+  const envCt48 = Buffer.concat([cipher.update(sk32), cipher.final(), cipher.getAuthTag()]);
+  assert(envCt48.length === 48, "AES-256-GCM envelope ciphertext+tag must be 48B");
+
+  const instUnwrap = makeFreshInstance(wasmMod);
+  const u8Unwrap = new Uint8Array(instUnwrap.memory.buffer);
+  u8Unwrap.set(dek32, ABI.ENVELOPE_KEY_PTR);
+  u8Unwrap.set(envIv12, ABI.ENVELOPE_IV_PTR);
+  u8Unwrap.set(envCt48, ABI.ENVELOPE_CT_PTR);
+  u8Unwrap.set(envAad, ABI.ENVELOPE_AAD_PTR);
+  assert(instUnwrap.exports.ws_unwrap_secp256k1_envelope(envAad.length) === 0, "ws_unwrap_secp256k1_envelope failed");
+  let envScratchOr = 0;
+  for (let i = ABI.ENVELOPE_KEY_PTR; i < ABI.ENVELOPE_SCRATCH_END; i += 1) {
+    envScratchOr |= u8Unwrap[i];
+  }
+  assert(envScratchOr === 0, "ws_unwrap_secp256k1_envelope failed to wipe envelope scratch arena");
+  assert(
+    Buffer.compare(Buffer.from(u8Unwrap.subarray(ABI.SECRET_KEY_PTR, ABI.SECRET_KEY_PTR + 32)), Buffer.from(sk32)) === 0,
+    "in-WASM unwrapped secp256k1 scalar mismatch",
+  );
+  assert(instUnwrap.exports.ws_clear() === 0, "unwrap instance ws_clear failed");
+
+  const badCt48 = Buffer.from(envCt48);
+  badCt48[47] ^= 0x01;
+  const instBadUnwrap = makeFreshInstance(wasmMod);
+  const u8BadUnwrap = new Uint8Array(instBadUnwrap.memory.buffer);
+  u8BadUnwrap.fill(0xaa, ABI.SECRET_KEY_PTR, ABI.SECRET_KEY_PTR + 32);
+  u8BadUnwrap.set(dek32, ABI.ENVELOPE_KEY_PTR);
+  u8BadUnwrap.set(envIv12, ABI.ENVELOPE_IV_PTR);
+  u8BadUnwrap.set(badCt48, ABI.ENVELOPE_CT_PTR);
+  u8BadUnwrap.set(envAad, ABI.ENVELOPE_AAD_PTR);
+  assert(
+    instBadUnwrap.exports.ws_unwrap_secp256k1_envelope(envAad.length) === -20,
+    "tampered envelope tag MUST fail closed with -20",
+  );
+  let badSecretOr = 0;
+  for (let i = ABI.SECRET_KEY_PTR; i < ABI.SECRET_KEY_PTR + 32; i += 1) {
+    badSecretOr |= u8BadUnwrap[i];
+  }
+  assert(badSecretOr === 0, "failed envelope unwrap MUST zero SECRET_KEY_PTR");
+  assert(instBadUnwrap.exports.ws_clear() === 0, "bad-unwrap instance ws_clear failed");
+
   // 3. Profiles 3, 4, 5, 6 live signing + self-verify + ws_verify_candidate + wipe
   const transcript = Buffer.from("selune-live-wasm-signing-test-v0.3.1");
   const digest32 = createHash("sha256").update(transcript).digest();
@@ -451,7 +506,7 @@ function runCompileFailFixtures() {
       expected_failure: true,
       exit_code: exitCode,
       unresolved_secret_symbol_confirmed: true,
-      diagnostic_excerpt: combined.slice(0, 1200),
+      diagnostic_excerpt: combined.replaceAll(pkgRoot, "libs/crypto_wasm_signer").slice(0, 1200),
     };
   }
   return results;

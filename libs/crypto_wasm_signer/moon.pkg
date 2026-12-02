@@ -27,6 +27,7 @@ options(
     "hedged_nonce.mbt": [ "wasm", "native" ],
     "blinding.mbt": [ "wasm", "native" ],
     "signing.mbt": [ "wasm", "native" ],
+    "envelope_aead.mbt": [ "wasm", "native" ],
     "engine.mbt": [ "wasm", "native" ],
     "crypto_wasm_signer_wbtest.mbt": [ "wasm", "native" ],
     "crypto_wasm_signer_test.mbt": [ "wasm", "native" ],

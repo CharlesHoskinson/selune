@@ -5,8 +5,8 @@
       "uid": "1f4a8c10-7b21-4d3e-9a11-000000000001",
       "id": "MT-001",
       "title": "posix_spawn + exec worker process isolation",
-      "statement": "THE multicore worker engine SHALL spawn persistent verification-only worker processes via posix_spawn and exec with O_CLOEXEC socketpairs and PR_SET_PDEATHSIG, and SHALL NOT use raw fork without exec or C pthreads calling MoonBit runtime code.",
-      "statement_digest": "sha256-ears-utf8-v1:0a3b32311e42390a533ee1c8dcdcb9e427d42130e1c6e4cb12522505212780aa"
+      "statement": "THE multicore worker engine SHALL spawn persistent verification-only worker processes via posix_spawn and exec with POSIX_SPAWN_SETPGROUP, O_CLOEXEC AF_UNIX socketpairs verified by bootstrap parent-identity and SO_PEERCRED checks, owned-endpoint EOF lifetime supervision, and confirmed waitpid worker exit on teardown, and SHALL NOT use raw fork without exec or C pthreads calling MoonBit runtime code.",
+      "statement_digest": "sha256-ears-utf8-v1:b15bb9d2f258d0ae221da862eee6d8ec50e0687bc2eb1339abf05bdd280eec4d"
     },
     {
       "uid": "1f4a8c10-7b21-4d3e-9a11-000000000002",

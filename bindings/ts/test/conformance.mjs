@@ -788,11 +788,16 @@ await check("ecdsa_worker_verifier guards warmup() fail-closed and separates war
   assert.equal(realStatus.error, null);
   assert.deepEqual(realVerifier.getWarmupStatus(), realStatus);
 
-  // 2. Fault-injected warmup (throw, bad JSON, or bogus Valid on empty input) fails closed without unhandled throw.
+  // 2. Fault-injected warmup (throw, bad JSON, bogus Valid, empty {}, array [], wrong outcome/code/reason) fails closed.
   const cases = [
     { name: "throw", body: `throw new Error("warmup boom");` },
     { name: "bad_json", body: `return "{broken";` },
     { name: "bogus_valid", body: `return JSON.stringify({ outcome: "Valid", reason: "Forged" });` },
+    { name: "empty_obj", body: `return JSON.stringify({});` },
+    { name: "array_resp", body: `return JSON.stringify([]);` },
+    { name: "wrong_outcome", body: `return JSON.stringify({ outcome: "InvalidSignature", code: 1001, reason: "MalformedPubkey33" });` },
+    { name: "wrong_code", body: `return JSON.stringify({ outcome: "MalformedInputError", code: 9999, reason: "MalformedPubkey33" });` },
+    { name: "wrong_reason", body: `return JSON.stringify({ outcome: "MalformedInputError", code: 1001, reason: "OtherReason" });` },
   ];
   for (const tc of cases) {
     const scratchDir = await mkdtemp(pathMod.join(tmpdir(), `sf-ts-warmup-${tc.name}-`));
@@ -809,9 +814,8 @@ await check("ecdsa_worker_verifier guards warmup() fail-closed and separates war
           `  return JSON.stringify({ outcome: "InvalidSignature", reason: "BadSig" });\n` +
           `}\n`,
       );
-      const mod = await import(
-        pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href
-      );
+      const verifierHref = pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href;
+      const mod = await import(verifierHref);
       const st = await mod.warmup();
       assert.equal(st.ok, false, `warmup(${tc.name}) must report ok=false`);
       assert.equal(st.warmed, false, `warmup(${tc.name}) must report warmed=false`);
@@ -828,9 +832,108 @@ await check("ecdsa_worker_verifier guards warmup() fail-closed and separates war
       );
       const vres = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, item);
       assert.equal(vres.code, 1);
+
+      // R1-25 & B-04: Both Node worker host AND serial/single-worker fallback MUST propagate warmup failure before READY!
+      if (tc.name === "empty_obj" || tc.name === "throw") {
+        const { MtWebPool, runBatchSerial } = await import("../runtime/mt_web/host/mt_pool.mjs");
+        const jsKernelHref = new URL("../runtime/mt_web/dist/sfmt_kernel.mjs", import.meta.url).href;
+        await assert.rejects(
+          () =>
+            MtWebPool.open({
+              workers: 2,
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Node worker host must reject startup before READY on warmup(${tc.name}) failure`,
+        );
+        await assert.rejects(
+          () =>
+            MtWebPool.open({
+              workers: 1,
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Single-worker pool must reject startup on warmup(${tc.name}) failure`,
+        );
+        await assert.rejects(
+          () =>
+            runBatchSerial(sf.MtOpKind.EcdsaSecp256k1Cip49, [item], {
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Serial fallback must reject batch on warmup(${tc.name}) failure`,
+        );
+      }
     } finally {
       await rm(scratchDir, { recursive: true, force: true });
     }
+  }
+
+  // 3. R1-25: Browser worker host (`mt_worker_browser.mjs`) MUST emit ERROR and NEVER publish READY when warmup fails or throws!
+  const browserScratch = await mkdtemp(pathMod.join(tmpdir(), "sf-ts-browser-warmup-"));
+  try {
+    await writeFile(
+      pathMod.join(browserScratch, "bad_verifier.mjs"),
+      `export async function warmup() { return { ok: false, warmed: false, status: "WarmupFailed", error: "InjectedFail" }; }\n` +
+        `export function getWarmupStatus() { return { ok: false, warmed: false, status: "WarmupFailed", error: "InjectedFail" }; }\n` +
+        `export function verifyItem() { return { code: 2, payload: new Uint8Array() }; }\n`,
+    );
+    await writeFile(
+      pathMod.join(browserScratch, "throw_verifier.mjs"),
+      `export async function warmup() { throw new Error("BrowserWarmupBoom"); }\n` +
+        `export function verifyItem() { return { code: 2, payload: new Uint8Array() }; }\n`,
+    );
+    const prevSelf = globalThis.self;
+    try {
+      const posted = [];
+      globalThis.self = {
+        postMessage(msg) {
+          posted.push(msg);
+        },
+        close() {},
+      };
+      await import("../runtime/mt_web/host/mt_worker_browser.mjs");
+      for (const file of ["bad_verifier.mjs", "throw_verifier.mjs"]) {
+        posted.length = 0;
+        const href = pathToFileURL(pathMod.join(browserScratch, file)).href;
+        await globalThis.self.onmessage({
+          data: {
+            type: "INIT",
+            workerId: 1,
+            generation: 1,
+            epoch: 1n,
+            backend: "js",
+            jsModuleUrl: new URL("../runtime/mt_web/dist/sfmt_kernel.mjs", import.meta.url).href,
+            verifyModuleUrl: href,
+            verifyExportName: "verifyItem",
+          },
+        });
+        assert.equal(
+          posted.some((m) => m.type === "READY"),
+          false,
+          `Browser worker must NEVER post READY for ${file}`,
+        );
+        assert.equal(
+          posted.some((m) => m.type === "ERROR"),
+          true,
+          `Browser worker must post ERROR for ${file}`,
+        );
+      }
+    } finally {
+      if (prevSelf === undefined) delete globalThis.self;
+      else globalThis.self = prevSelf;
+    }
+  } finally {
+    await rm(browserScratch, { recursive: true, force: true });
   }
 });
 

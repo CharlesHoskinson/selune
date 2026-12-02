@@ -31,24 +31,32 @@
 #define SFMT_EXEC_STAGE_FD 4
 #define SFMT_WIRE_MAGIC 0x53464D54U
 #define SFMT_WIRE_VERSION 1U
+#define SFMT_WIRE_HEADER_BYTES 32
 #define SFMT_WIRE_MAX_FRAME_BYTES 4194304U
 #define SFMT_WIRE_READY_PAYLOAD_BYTES 72U
+#define SFMT_WIRE_MIN_OP_KIND 1U
+#define SFMT_WIRE_MAX_OP_KIND 8U
 #if defined(__GNUC__) || defined(__clang__)
 #define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
 #else
 #define SFMT_PARENT_SEC
 #endif
 
+#if !defined(__linux__) || !defined(SO_DOMAIN) || !defined(SO_PEERCRED)
+#error "silverfire_mt requires Linux SO_DOMAIN and SO_PEERCRED for fail-closed AF_UNIX peer credential verification (B-08)"
+#endif
+
 static int32_t sfmt_validate_bootstrap_identity(
     int32_t expected_ppid, int32_t actual_ppid, int32_t sock_domain,
     int32_t sock_type, int32_t has_peercred, int32_t peer_pid,
-    int32_t peer_uid, int32_t self_uid) {
+    uid_t peer_uid, uid_t self_uid) {
   if (expected_ppid <= 0 || actual_ppid <= 0) return -EINVAL;
   if (actual_ppid != expected_ppid) return -EPERM;
   if (sock_domain != AF_UNIX || sock_type != SOCK_STREAM) return -ENOTSOCK;
-  if (has_peercred) {
-    if (peer_pid <= 0 || peer_pid != expected_ppid) return -EPERM;
-    if (peer_uid < 0 || self_uid < 0 || peer_uid != self_uid) return -EACCES;
+  if (!has_peercred) return -EPERM;
+  if (peer_pid <= 0 || peer_pid != expected_ppid) return -EPERM;
+  if (peer_uid == (uid_t)-1 || self_uid == (uid_t)-1 || peer_uid != self_uid) {
+    return -EACCES;
   }
   return 0;
 }
@@ -56,13 +64,14 @@ static int32_t sfmt_validate_bootstrap_identity(
 static int32_t sfmt_validate_owned_fd_state(
     int32_t fd, int32_t fd_flags, int32_t sock_domain, int32_t sock_type,
     int32_t has_peercred, int32_t peer_pid, int32_t self_pid,
-    int32_t peer_uid, int32_t self_uid) {
+    uid_t peer_uid, uid_t self_uid) {
   if (fd < 0) return -EBADF;
   if (fd_flags < 0 || (fd_flags & FD_CLOEXEC) == 0) return -EPERM;
   if (sock_domain != AF_UNIX || sock_type != SOCK_STREAM) return -ENOTSOCK;
-  if (has_peercred) {
-    if (self_pid <= 0 || peer_pid <= 0 || peer_pid != self_pid) return -EPERM;
-    if (peer_uid < 0 || self_uid < 0 || peer_uid != self_uid) return -EACCES;
+  if (!has_peercred) return -EPERM;
+  if (self_pid <= 0 || peer_pid <= 0 || peer_pid != self_pid) return -EPERM;
+  if (peer_uid == (uid_t)-1 || self_uid == (uid_t)-1 || peer_uid != self_uid) {
+    return -EACCES;
   }
   return 0;
 }
@@ -77,21 +86,60 @@ static int32_t sfmt_validate_reap_summary(
 }
 
 static int32_t sfmt_validate_nb_span(
-    int32_t fd, const void *buf, int32_t off, int32_t len) {
-  if (fd < 0 || !buf || off < 0 || len <= 0) return -1;
+    int32_t fd, const void *buf, int32_t cap, int32_t off, int32_t len) {
+  if (fd < 0 || !buf || cap <= 0 || off < 0 || len <= 0) return -1;
   if (off > INT32_MAX - len) return -1;
+  if (off + len > cap) return -1;
   return 0;
 }
 
-static inline int32_t sfmt_validate_ipc_header_bounds(
-    uint32_t magic, uint16_t version, uint16_t msg_type,
-    uint32_t item_count, uint32_t payload_len, uint32_t max_frame_bytes) {
+static inline uint16_t sfmt_read_u16_le(const uint8_t *p) {
+  return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static inline uint32_t sfmt_read_u32_le(const uint8_t *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int32_t sfmt_validate_ipc_header_bounds(
+    uint32_t magic, uint16_t version, uint16_t msg_type, uint32_t op_kind,
+    uint32_t start_slot, uint32_t item_count, uint32_t payload_len,
+    uint32_t max_frame_bytes) {
   if (magic != SFMT_WIRE_MAGIC || version != SFMT_WIRE_VERSION) return -1;
   if (msg_type < 1U || msg_type > 5U) return -1;
+  if (start_slot > 0x7FFFFFFFU || item_count > 0x7FFFFFFFU) return -1;
   if (payload_len > max_frame_bytes || payload_len > SFMT_WIRE_MAX_FRAME_BYTES) return -1;
   if (msg_type == 1U && payload_len != SFMT_WIRE_READY_PAYLOAD_BYTES) return -1;
+  if ((msg_type == 2U || msg_type == 3U) &&
+      (op_kind < SFMT_WIRE_MIN_OP_KIND || op_kind > SFMT_WIRE_MAX_OP_KIND)) {
+    return -1;
+  }
   if (msg_type == 4U && (payload_len != 0U || item_count != 0U)) return -1;
   return 0;
+}
+
+/*
+ * Live C11 IPC wire-header validator invoked directly from MoonBit's native frame
+ * decoder (`decode_header_from_fixed`) on every worker & coordinator read (`B-06`, `R1-28`).
+ * Validates the 32-byte little-endian SFMT-v1 framing header (`magic`, `version`,
+ * `msg_type`, `op_kind` for CHUNK_REQ/CHUNK_RESP, Int31 `start_slot`/`item_count`,
+ * and `payload_len <= max_frame_bytes <= 4 MiB`). Payload body decoding, epoch
+ * monotonicity, and per-slot binding remain enforced by MoonBit `wire.mbt`/`mt_native.mbt`.
+ */
+int32_t sfmt_validate_ipc_header_raw(
+    const uint8_t *hdr, int32_t len, uint32_t max_frame_bytes) {
+  if (!hdr || len < SFMT_WIRE_HEADER_BYTES) return -1;
+  uint32_t magic = sfmt_read_u32_le(hdr + 0);
+  uint16_t version = sfmt_read_u16_le(hdr + 4);
+  uint16_t msg_type = sfmt_read_u16_le(hdr + 6);
+  uint32_t op_kind = sfmt_read_u32_le(hdr + 16);
+  uint32_t start_slot = sfmt_read_u32_le(hdr + 20);
+  uint32_t item_count = sfmt_read_u32_le(hdr + 24);
+  uint32_t payload_len = sfmt_read_u32_le(hdr + 28);
+  return sfmt_validate_ipc_header_bounds(
+      magic, version, msg_type, op_kind, start_slot, item_count,
+      payload_len, max_frame_bytes);
 }
 
 static volatile sig_atomic_t g_sfmt_eintr_hits = 0;
@@ -151,29 +199,21 @@ int32_t sfmt_worker_bootstrap(int32_t expected_ppid) {
   if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_TYPE, &sock_type, &sock_type_len) != 0) {
     _exit(1);
   }
-  int sock_domain = AF_UNIX;
-#if defined(__linux__) && defined(SO_DOMAIN)
+  int sock_domain = -1;
   socklen_t sock_domain_len = sizeof(sock_domain);
   if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_DOMAIN, &sock_domain, &sock_domain_len) != 0) {
     _exit(1);
   }
-#endif
-  int32_t has_peercred = 0, peer_pid = -1, peer_uid = -1;
-#if defined(__linux__) && defined(SO_PEERCRED)
-  struct { pid_t pid; uid_t uid; gid_t gid; } cred;
+  struct ucred cred;
   socklen_t cred_len = sizeof(cred);
   if (getsockopt(SFMT_WORKER_FD, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
       cred_len != sizeof(cred)) {
     _exit(1);
   }
-  has_peercred = 1;
-  peer_pid = (int32_t)cred.pid;
-  peer_uid = (int32_t)cred.uid;
-#endif
   if (sfmt_validate_bootstrap_identity(
           expected_ppid, (int32_t)getppid(), (int32_t)sock_domain,
-          (int32_t)sock_type, has_peercred, peer_pid, peer_uid,
-          (int32_t)geteuid()) != 0) {
+          (int32_t)sock_type, 1, (int32_t)cred.pid, cred.uid,
+          geteuid()) != 0) {
     _exit(1);
   }
   return (int32_t)getpid();
@@ -188,28 +228,20 @@ SFMT_PARENT_SEC int32_t sfmt_validate_owned_liveness_fd(int32_t fd) {
   if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &sock_type, &sock_type_len) != 0) {
     return -(errno ? errno : ENOTSOCK);
   }
-  int sock_domain = AF_UNIX;
-#if defined(__linux__) && defined(SO_DOMAIN)
+  int sock_domain = -1;
   socklen_t sock_domain_len = sizeof(sock_domain);
   if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &sock_domain, &sock_domain_len) != 0) {
     return -(errno ? errno : ENOTSOCK);
   }
-#endif
-  int32_t has_peercred = 0, peer_pid = -1, peer_uid = -1;
-#if defined(__linux__) && defined(SO_PEERCRED)
-  struct { pid_t pid; uid_t uid; gid_t gid; } cred;
+  struct ucred cred;
   socklen_t cred_len = sizeof(cred);
   if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
       cred_len != sizeof(cred)) {
     return -(errno ? errno : EPERM);
   }
-  has_peercred = 1;
-  peer_pid = (int32_t)cred.pid;
-  peer_uid = (int32_t)cred.uid;
-#endif
   return sfmt_validate_owned_fd_state(
       fd, (int32_t)fd_flags, (int32_t)sock_domain, (int32_t)sock_type,
-      has_peercred, peer_pid, (int32_t)getpid(), peer_uid, (int32_t)geteuid());
+      1, (int32_t)cred.pid, (int32_t)getpid(), cred.uid, geteuid());
 }
 
 static int sfmt_copy_abs_path(const uint8_t *buf, int32_t len, char out[SFMT_MAX_PATH]) {
@@ -440,8 +472,8 @@ int32_t sfmt_worker_wait_fd(int32_t fd, int32_t want_mask) {
   }
 }
 
-int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t off, int32_t len) {
-  if (sfmt_validate_nb_span(fd, buf, off, len) != 0) return -1;
+int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t cap, int32_t off, int32_t len) {
+  if (sfmt_validate_nb_span(fd, buf, cap, off, len) != 0) return -1;
   for (;;) {
     ssize_t n = send(fd, buf + off, (size_t)len, MSG_NOSIGNAL);
     if (n > 0) return (int32_t)n;
@@ -451,8 +483,8 @@ int32_t sfmt_nb_write(int32_t fd, const uint8_t *buf, int32_t off, int32_t len) 
   }
 }
 
-int32_t sfmt_nb_read(int32_t fd, uint8_t *buf, int32_t off, int32_t len) {
-  if (sfmt_validate_nb_span(fd, buf, off, len) != 0) return -1;
+int32_t sfmt_nb_read(int32_t fd, uint8_t *buf, int32_t cap, int32_t off, int32_t len) {
+  if (sfmt_validate_nb_span(fd, buf, cap, off, len) != 0) return -1;
   for (;;) {
     ssize_t n = recv(fd, buf + off, (size_t)len, 0);
     if (n > 0) return (int32_t)n;
@@ -470,37 +502,49 @@ SFMT_PARENT_SEC static void sfmt_deliver_grp(
 }
 
 SFMT_PARENT_SEC static void sfmt_reap_nonblock_pass(
-    const int32_t *pids, int *done, int32_t count,
+    const int32_t *pids, int *done, int *confirmed, int32_t count,
     int32_t *remaining, int32_t *reaped, int *echild_seen, int *err_seen) {
   for (int32_t i = 0; i < count; i++) {
     if (done[i]) continue;
     int status = 0;
     pid_t w = waitpid((pid_t)pids[i], &status, WNOHANG);
-    if (w == (pid_t)pids[i]) { done[i] = 1; (*remaining)--; (*reaped)++; }
-    else if (w < 0) {
+    if (w == (pid_t)pids[i]) {
+      done[i] = 1;
+      if (confirmed) confirmed[i] = 1;
+      (*remaining)--;
+      (*reaped)++;
+    } else if (w < 0) {
       if (errno == ECHILD) { *echild_seen = 1; done[i] = 1; (*remaining)--; }
       else if (errno != EINTR) { *err_seen = -(errno ? errno : EIO); done[i] = 1; (*remaining)--; }
     }
   }
 }
 
-SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
-    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms) {
-  int done[SFMT_MAX_POLL_FDS], echild_seen = 0, err_seen = 0;
+SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group_tracked(
+    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms,
+    int32_t *out_confirmed) {
+  int done[SFMT_MAX_POLL_FDS], confirmed[SFMT_MAX_POLL_FDS];
+  int echild_seen = 0, err_seen = 0;
   int32_t remaining = 0, reaped = 0, expected_live = 0;
   if (!pids || count <= 0 || count > SFMT_MAX_POLL_FDS) return -EINVAL;
   for (int32_t i = 0; i < count; i++) {
     done[i] = (pids[i] <= 0);
+    confirmed[i] = (pids[i] <= 0) ? 1 : 0;
     if (!done[i]) remaining++;
   }
   expected_live = remaining;
-  if (remaining == 0) return 0;
-  sfmt_reap_nonblock_pass(pids, done, count, &remaining, &reaped, &echild_seen, &err_seen);
+  if (remaining == 0) {
+    if (out_confirmed) {
+      for (int32_t i = 0; i < count; i++) out_confirmed[i] = 1;
+    }
+    return 0;
+  }
+  sfmt_reap_nonblock_pass(pids, done, confirmed, count, &remaining, &reaped, &echild_seen, &err_seen);
   if (remaining > 0) {
     sfmt_deliver_grp(pids, done, count, pgid, SIGTERM);
     int64_t grace_end = sfmt_monotonic_ms() + (grace_ms > 0 ? grace_ms : 0);
     while (remaining > 0) {
-      sfmt_reap_nonblock_pass(pids, done, count, &remaining, &reaped, &echild_seen, &err_seen);
+      sfmt_reap_nonblock_pass(pids, done, confirmed, count, &remaining, &reaped, &echild_seen, &err_seen);
       if (remaining == 0 || sfmt_monotonic_ms() >= grace_end) break;
       struct timespec sl = {0, 1000000};
       (void)nanosleep(&sl, NULL);
@@ -513,14 +557,22 @@ SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
       for (;;) {
         int status = 0;
         pid_t w = waitpid((pid_t)pids[i], &status, 0);
-        if (w == (pid_t)pids[i]) { done[i] = 1; reaped++; break; }
+        if (w == (pid_t)pids[i]) { done[i] = 1; confirmed[i] = 1; reaped++; break; }
         if (w < 0 && errno == EINTR) continue;
         if (w < 0 && errno == ECHILD) { echild_seen = 1; done[i] = 1; break; }
         err_seen = -(errno ? errno : EIO); done[i] = 1; break;
       }
     }
   }
+  if (out_confirmed) {
+    for (int32_t i = 0; i < count; i++) out_confirmed[i] = confirmed[i];
+  }
   return sfmt_validate_reap_summary(expected_live, reaped, echild_seen, err_seen);
+}
+
+SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
+    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms) {
+  return sfmt_kill_and_reap_group_tracked(pids, count, pgid, grace_ms, NULL);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_count_open_fds(void) {

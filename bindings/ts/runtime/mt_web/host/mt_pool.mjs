@@ -341,7 +341,33 @@ export async function runBatchSerial(opKind, items, options = {}) {
       );
     }
     if (typeof userMod.warmup === "function") {
-      await awaitWithSerialControls(userMod.warmup(), signal, startTime, deadlineMs);
+      const warmupRes = await awaitWithSerialControls(
+        userMod.warmup(),
+        signal,
+        startTime,
+        deadlineMs,
+      );
+      if (
+        warmupRes === false ||
+        (warmupRes !== undefined &&
+          warmupRes !== null &&
+          typeof warmupRes === "object" &&
+          warmupRes.ok !== true)
+      ) {
+        throw new MtBatchError(
+          "WorkerFailed",
+          `verifyModuleUrl '${cfg.verifyModuleUrl}' warmup failed: ${String(warmupRes?.error ?? warmupRes?.status ?? "WarmupFailed")}`,
+        );
+      }
+      if (typeof userMod.getWarmupStatus === "function") {
+        const st = userMod.getWarmupStatus();
+        if (!st || st.ok !== true) {
+          throw new MtBatchError(
+            "WorkerFailed",
+            `verifyModuleUrl '${cfg.verifyModuleUrl}' getWarmupStatus failed: ${String(st?.error ?? st?.status ?? "WarmupFailed")}`,
+          );
+        }
+      }
     }
   }
   checkSerialControls(signal, startTime, deadlineMs);
@@ -456,7 +482,28 @@ export class MtWebPool {
         );
       }
       if (typeof userMod.warmup === "function") {
-        await userMod.warmup();
+        const warmupRes = await userMod.warmup();
+        if (
+          warmupRes === false ||
+          (warmupRes !== undefined &&
+            warmupRes !== null &&
+            typeof warmupRes === "object" &&
+            warmupRes.ok !== true)
+        ) {
+          throw new MtBatchError(
+            "WorkerFailed",
+            `verifyModuleUrl '${cfg.verifyModuleUrl}' warmup failed: ${String(warmupRes?.error ?? warmupRes?.status ?? "WarmupFailed")}`,
+          );
+        }
+        if (typeof userMod.getWarmupStatus === "function") {
+          const st = userMod.getWarmupStatus();
+          if (!st || st.ok !== true) {
+            throw new MtBatchError(
+              "WorkerFailed",
+              `verifyModuleUrl '${cfg.verifyModuleUrl}' getWarmupStatus failed: ${String(st?.error ?? st?.status ?? "WarmupFailed")}`,
+            );
+          }
+        }
       }
     }
     const pool = new MtWebPool(cfg, kernel, customSerialFn, expectedDigests);

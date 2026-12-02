@@ -1,14 +1,14 @@
-// Signer Window Worker Orchestrator:
-// - Optionally maintains 1 pre-spawned zero-secret standby Dedicated Worker loaded from the
-//   content-hashed same-origin worker URL (/v/<sha256_prefix>/src/signing_worker.mjs, zero Blob: URLs).
-//   During standby warmup, the worker independently SHA-256-verifies and compiles its own pinned
-//   production WebAssembly.Module locally inside the worker (zero externally transferred compiledModule).
-//   The standby worker holds strictly ZERO key material or secret state until an explicit sign command
-//   arrives, creates a fresh zero-state WebAssembly.Instance per attempt, is unconditionally
-//   terminated (`worker.terminate()`) BEFORE releasing any signature, and is replenished
-//   asynchronously by a fresh empty standby worker.
-// - If worker dies, aborts, or times out before cleanup acknowledgment: withholds signature & fences attempt!
-// - Orchestrates fresh-worker P-256 enrollment & revoke-before-delete.
+// Signer Window Worker Orchestrator (`R1-11`, `B-10`, `V032-H-035`):
+// - Enforces mandatory verified 256-bit content-addressed worker closure
+//   (`/v/<64-hex-sha256>/src/...`) for EVERY secret-capable operation
+//   (`executeSigningAttempt`, `enrollPersistentP256`, `revokePersistentP256`).
+// - Requires `https:` or loopback (`localhost`/`127.0.0.1`/`[::1]`) origins,
+//   refuses `null`/opaque base origins, and verifies worker-attested
+//   `workerBundleSha256` + `wasmSha256` + `workerScriptUrl` in every handshake.
+// - Splits non-hardened posture probing into a separate `BrowserStaticPostureProbe`
+//   capability that strictly refuses signing, enrollment, and revocation.
+// - Unconditionally terminates every one-shot signing worker BEFORE releasing any
+//   signature and fences any attempt whose worker dies, times out, or fails cleanup.
 
 import {
   CustodyMode,
@@ -23,6 +23,7 @@ import { probeIsolationPosture, assertIsolatedSigningAdmitted } from "./posture.
 import { generateRandomId128 } from "./framing.mjs";
 import { PRODUCTION_ARTIFACT_KIND } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
+import { ATTESTED_WORKER_BUNDLE_SHA256 } from "../dist/worker_bundle_pin.mjs";
 
 export const WORKER_CLOSURE_ASSETS = Object.freeze([
   "src/argon2id.mjs",
@@ -40,42 +41,63 @@ export const WORKER_CLOSURE_ASSETS = Object.freeze([
   "dist/crypto_wasm_signer.wasm",
 ]);
 
-export const WORKER_ASSET_BUNDLE_SHA256 =
-  "03c894e6b59aa493d81007976cebc8f3cc8b89c1ca251a694269f9b32342eba7";
-export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256.slice(0, 16);
+export const WORKER_ASSET_BUNDLE_SHA256 = ATTESTED_WORKER_BUNDLE_SHA256;
+// Full 256-bit (64-hex) content-addressed bundle pin (`B-10`).
+export const WORKER_ASSET_BUNDLE_TAG = WORKER_ASSET_BUNDLE_SHA256;
 
+const FULL_SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const PLAIN_SIGNING_WORKER_URL = new URL("./signing_worker.mjs", import.meta.url);
-const PLAIN_P256_ENROLL_WORKER_URL = new URL("./p256_enrollment_worker.mjs", import.meta.url);
 
-function resolveDefaultHashedWorkerUrl(relPath, fallbackUrl) {
-  try {
-    const base = new URL(import.meta.url);
-    if (base.protocol === "http:" || base.protocol === "https:") {
-      return new URL(`/v/${WORKER_ASSET_BUNDLE_TAG}/${relPath}`, base.origin);
-    }
-  } catch {
-    // Non-HTTP context (e.g. Node file:// import)
-  }
-  return fallbackUrl;
+function isLoopbackHostname(hostname) {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]" ||
+    hostname === "::1"
+  );
 }
 
-const DEFAULT_SIGNING_WORKER_URL = resolveDefaultHashedWorkerUrl(
-  "src/signing_worker.mjs",
-  PLAIN_SIGNING_WORKER_URL
-);
-const DEFAULT_P256_ENROLL_WORKER_URL = resolveDefaultHashedWorkerUrl(
-  "src/p256_enrollment_worker.mjs",
-  PLAIN_P256_ENROLL_WORKER_URL
-);
+function isAllowedTransportUrl(parsed) {
+  if (!parsed || !(parsed instanceof URL)) return false;
+  if (parsed.protocol === "https:") return true;
+  if (parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname)) return true;
+  return false;
+}
+
+function parseValidatedBaseOrigin(originCandidate) {
+  if (typeof originCandidate !== "string" || originCandidate.length === 0 || originCandidate === "null") {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = new URL(originCandidate);
+  } catch {
+    return null;
+  }
+  if (!isAllowedTransportUrl(parsed) || parsed.origin === "null") {
+    return null;
+  }
+  return parsed.origin;
+}
+
+function resolveImportMetaBaseOrigin() {
+  try {
+    const base = new URL(import.meta.url);
+    if (isAllowedTransportUrl(base) && base.origin !== "null") {
+      return base.origin;
+    }
+  } catch {
+    // Non-HTTP context
+  }
+  return null;
+}
 
 export function validatePinnedWorkerUrl(
   url,
   expectedRelPath,
   {
-    requirePinned = true,
     expectedBundleTag = WORKER_ASSET_BUNDLE_TAG,
     baseOrigin = null,
-    explicitCallerUrl = false,
   } = {}
 ) {
   if (!WORKER_CLOSURE_ASSETS.includes(expectedRelPath)) {
@@ -84,9 +106,23 @@ export function validatePinnedWorkerUrl(
       `Worker asset '${String(expectedRelPath)}' is outside declared WORKER_CLOSURE_ASSETS`
     );
   }
+  if (typeof expectedBundleTag !== "string" || !FULL_SHA256_HEX_RE.test(expectedBundleTag)) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Hardened worker pin requires a full 64-hex SHA-256 bundle digest"
+    );
+  }
+  const validatedBaseOrigin = parseValidatedBaseOrigin(baseOrigin);
+  if (!validatedBaseOrigin) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Hardened worker pin refuses null, opaque, or insecure baseOrigin: ${String(baseOrigin)}`
+    );
+  }
+
   let parsed;
   try {
-    parsed = url instanceof URL ? url : new URL(String(url), import.meta.url);
+    parsed = url instanceof URL ? url : new URL(String(url), validatedBaseOrigin);
   } catch {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
@@ -99,68 +135,279 @@ export function validatePinnedWorkerUrl(
       `Worker URL protocol '${parsed.protocol}' is forbidden for ${expectedRelPath}`
     );
   }
-  if (!requirePinned) {
-    return parsed;
-  }
-  const expectedPath = `/v/${expectedBundleTag}/${expectedRelPath}`;
-  if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-    if (baseOrigin && parsed.origin !== baseOrigin) {
-      throw new SigningError(
-        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-        `Cross-origin worker URL refused: expected ${baseOrigin}, got ${parsed.origin}`
-      );
-    }
-    if (parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
-      throw new SigningError(
-        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-        `Hardened profile refuses unpinned worker URL '${parsed.pathname}${parsed.search}': expected '${expectedPath}'`
-      );
-    }
-    return parsed;
-  }
-  if (explicitCallerUrl || typeof Worker === "function") {
+  if (!isAllowedTransportUrl(parsed)) {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-      `Hardened profile requires content-addressed HTTP(S) worker URL '${expectedPath}', got '${parsed.href}'`
+      `Hardened worker URL requires https: or loopback http:, got '${parsed.href}'`
+    );
+  }
+  if (parsed.origin !== validatedBaseOrigin) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Cross-origin worker URL refused: expected ${validatedBaseOrigin}, got ${parsed.origin}`
+    );
+  }
+  const expectedPath = `/v/${expectedBundleTag}/${expectedRelPath}`;
+  if (parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Hardened profile refuses unpinned worker URL '${parsed.pathname}${parsed.search}': expected '${expectedPath}'`
     );
   }
   return parsed;
 }
 
-export class BrowserHardenedWasmSignerController {
+function validateProbeOnlyWorkerUrl(url, baseOrigin) {
+  const validatedBaseOrigin = parseValidatedBaseOrigin(baseOrigin);
+  if (!validatedBaseOrigin) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Probe-only worker refuses null, opaque, or insecure baseOrigin: ${String(baseOrigin)}`
+    );
+  }
+  let parsed;
+  try {
+    parsed = url instanceof URL ? url : new URL(String(url), validatedBaseOrigin);
+  } catch {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Invalid probe worker URL: ${String(url)}`
+    );
+  }
+  if (parsed.protocol === "blob:" || parsed.protocol === "data:" || !isAllowedTransportUrl(parsed)) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Probe worker URL protocol '${parsed.protocol}' is forbidden`
+    );
+  }
+  if (parsed.origin !== validatedBaseOrigin) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Cross-origin probe worker URL refused: expected ${validatedBaseOrigin}, got ${parsed.origin}`
+    );
+  }
+  return parsed;
+}
+
+function verifyWorkerAttestationPayload(
+  res,
+  { expectedBundleSha256, expectedWasmSha256 = null, expectedScriptUrl = null, requestId = null }
+) {
+  const att = res?.workerAttestation;
+  if (!att || typeof att !== "object") {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Worker handshake missing mandatory workerAttestation payload",
+      { requestId }
+    );
+  }
+  if (
+    typeof att.workerBundleSha256 !== "string" ||
+    att.workerBundleSha256 !== expectedBundleSha256
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker attested bundle SHA-256 mismatch: expected ${expectedBundleSha256}, got ${String(att.workerBundleSha256)}`,
+      { requestId }
+    );
+  }
+  if (
+    expectedWasmSha256 !== null &&
+    (typeof att.wasmSha256 !== "string" || att.wasmSha256 !== expectedWasmSha256)
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker attested Wasm SHA-256 mismatch: expected ${expectedWasmSha256}, got ${String(att.wasmSha256)}`,
+      { requestId }
+    );
+  }
+  if (
+    expectedScriptUrl !== null &&
+    (typeof att.workerScriptUrl !== "string" || att.workerScriptUrl !== expectedScriptUrl)
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      `Worker attested script URL mismatch: expected ${expectedScriptUrl}, got ${String(att.workerScriptUrl)}`,
+      { requestId }
+    );
+  }
+  return att;
+}
+
+// Separate probe-only capability for headerless/non-hardened static clients (`R1-11`).
+// Strictly refuses every secret-capable operation (`sign`, `enroll`, `revoke`).
+export class BrowserStaticPostureProbe {
+  #baseOrigin;
+  #probeWorkerUrl;
+  #workerTimeoutMs;
+  #disposed = false;
+
   constructor(options = {}) {
-    this.requirePinnedWorkerUrls = options.requirePinnedWorkerUrls !== false;
-    this.useImmutableWorkerUrl = options.useImmutableWorkerUrl !== false;
-    if (this.requirePinnedWorkerUrls && !this.useImmutableWorkerUrl) {
+    const runtimeOrigin = resolveImportMetaBaseOrigin();
+    const explicitOrigin = options.expectedOrigin !== undefined ? parseValidatedBaseOrigin(options.expectedOrigin) : null;
+    if (runtimeOrigin) {
+      if (options.expectedOrigin !== undefined && explicitOrigin !== runtimeOrigin) {
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          `expectedOrigin '${String(options.expectedOrigin)}' does not match runtime origin '${runtimeOrigin}'`
+        );
+      }
+      this.#baseOrigin = runtimeOrigin;
+    } else if (typeof Worker !== "function" && explicitOrigin) {
+      this.#baseOrigin = explicitOrigin;
+    } else {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        "BrowserStaticPostureProbe requires a non-null https: or loopback http: origin"
+      );
+    }
+    const defaultProbeUrl = new URL("/src/signing_worker.mjs", this.#baseOrigin);
+    this.#probeWorkerUrl = validateProbeOnlyWorkerUrl(
+      options.probeWorkerUrl ?? defaultProbeUrl,
+      this.#baseOrigin
+    );
+    this.#workerTimeoutMs = options.workerTimeoutMs ?? 8000;
+    this.probeOnly = true;
+    this.probeWorkerUrl = this.#probeWorkerUrl;
+  }
+
+  dispose() {
+    this.#disposed = true;
+  }
+
+  async probePosture(options = {}) {
+    if (this.#disposed) {
+      throw new SigningError(ErrorCode.ERR_INVALID_STATE, "BrowserStaticPostureProbe is disposed");
+    }
+    const skipOpfsProbe = Boolean(
+      options.skipOpfsProbe || options.custodyMode === CustodyMode.EphemeralSessionMode
+    );
+    return probeIsolationPosture({
+      ...options,
+      runWorkerProbe: async () => {
+        const worker = new Worker(this.#probeWorkerUrl, { type: "module" });
+        return new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (err, probe) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try {
+              worker.terminate();
+            } catch {
+              // Ignore
+            }
+            if (err) reject(err);
+            else resolve(probe);
+          };
+          const timer = setTimeout(() => {
+            finish(new SigningError(ErrorCode.ERR_WORKER_TIMEOUT, "Probe worker timed out"));
+          }, this.#workerTimeoutMs);
+          worker.addEventListener("message", (ev) => {
+            const res = ev.data;
+            if (!res || res.ok !== true || !res.probe) {
+              finish(new SigningError(res?.code ?? ErrorCode.ERR_WORKER_DIED, res?.message ?? "Probe worker failed"));
+              return;
+            }
+            finish(null, res.probe);
+          });
+          worker.addEventListener("error", (ev) => {
+            finish(new SigningError(ErrorCode.ERR_WORKER_DIED, String(ev?.message ?? "Probe worker error")));
+          });
+          worker.postMessage({ type: "probe", skipOpfsProbe });
+        });
+      },
+    });
+  }
+
+  async enrollPersistentP256() {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Probe-only posture capability strictly refuses enrollPersistentP256; use pinned BrowserHardenedWasmSignerController"
+    );
+  }
+
+  async revokePersistentP256() {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Probe-only posture capability strictly refuses revokePersistentP256; use pinned BrowserHardenedWasmSignerController"
+    );
+  }
+
+  async executeSigningAttempt() {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Probe-only posture capability strictly refuses executeSigningAttempt; use pinned BrowserHardenedWasmSignerController"
+    );
+  }
+}
+
+export class BrowserHardenedWasmSignerController {
+  #baseOrigin;
+  #signingWorkerUrl;
+  #p256EnrollWorkerUrl;
+
+  constructor(options = {}) {
+    if (options.requirePinnedWorkerUrls === false) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        "BrowserHardenedWasmSignerController requires verified pinned worker closure; use BrowserStaticPostureProbe for non-hardened probing"
+      );
+    }
+    if (options.useImmutableWorkerUrl === false) {
       throw new SigningError(
         ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
         "Hardened signer profile refuses useImmutableWorkerUrl=false (unpinned worker fallback forbidden)"
       );
     }
-    const base = new URL(import.meta.url);
-    this._baseOrigin = base.protocol === "http:" || base.protocol === "https:" ? base.origin : null;
-    this._customWorkerUrl = options.signingWorkerUrl ?? null;
-    this._customP256EnrollWorkerUrl = options.p256EnrollWorkerUrl ?? null;
-    this.signingWorkerUrl = validatePinnedWorkerUrl(
-      this._customWorkerUrl ??
-        (this.useImmutableWorkerUrl ? DEFAULT_SIGNING_WORKER_URL : PLAIN_SIGNING_WORKER_URL),
+
+    const runtimeOrigin = resolveImportMetaBaseOrigin();
+    const explicitOrigin =
+      options.expectedOrigin !== undefined ? parseValidatedBaseOrigin(options.expectedOrigin) : null;
+    if (runtimeOrigin) {
+      if (options.expectedOrigin !== undefined && explicitOrigin !== runtimeOrigin) {
+        throw new SigningError(
+          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+          `expectedOrigin '${String(options.expectedOrigin)}' does not match runtime origin '${runtimeOrigin}'`
+        );
+      }
+      this.#baseOrigin = runtimeOrigin;
+    } else if (typeof Worker !== "function" && explicitOrigin) {
+      this.#baseOrigin = explicitOrigin;
+    } else {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        "BrowserHardenedWasmSignerController refuses null, opaque, or insecure base origin"
+      );
+    }
+
+    const defaultSignUrl = new URL(`/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`, this.#baseOrigin);
+    const defaultEnrollUrl = new URL(
+      `/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`,
+      this.#baseOrigin
+    );
+
+    this.#signingWorkerUrl = validatePinnedWorkerUrl(
+      options.signingWorkerUrl ?? defaultSignUrl,
       "src/signing_worker.mjs",
       {
-        requirePinned: this.requirePinnedWorkerUrls,
-        baseOrigin: this._baseOrigin,
-        explicitCallerUrl: this._customWorkerUrl !== null,
+        expectedBundleTag: WORKER_ASSET_BUNDLE_TAG,
+        baseOrigin: this.#baseOrigin,
       }
     );
-    this.p256EnrollWorkerUrl = validatePinnedWorkerUrl(
-      this._customP256EnrollWorkerUrl ??
-        (this.useImmutableWorkerUrl ? DEFAULT_P256_ENROLL_WORKER_URL : PLAIN_P256_ENROLL_WORKER_URL),
+    this.#p256EnrollWorkerUrl = validatePinnedWorkerUrl(
+      options.p256EnrollWorkerUrl ?? defaultEnrollUrl,
       "src/p256_enrollment_worker.mjs",
       {
-        requirePinned: this.requirePinnedWorkerUrls,
-        baseOrigin: this._baseOrigin,
-        explicitCallerUrl: this._customP256EnrollWorkerUrl !== null,
+        expectedBundleTag: WORKER_ASSET_BUNDLE_TAG,
+        baseOrigin: this.#baseOrigin,
       }
     );
+
+    this.requirePinnedWorkerUrls = true;
+    this.useImmutableWorkerUrl = true;
+    this.signingWorkerUrl = this.#signingWorkerUrl;
+    this.p256EnrollWorkerUrl = this.#p256EnrollWorkerUrl;
     this.workerTimeoutMs = options.workerTimeoutMs ?? 15000;
     this.enableStandbyWorker = options.enableStandbyWorker !== false;
     this.expectedWasmSha256 = WASM_SHA256;
@@ -170,34 +417,38 @@ export class BrowserHardenedWasmSignerController {
     this.terminatedWorkerIds = new Set();
     this._lastPosture = null;
     this._standby = null;
-    this._fallbackToPlainUrl = false;
     this._disposed = false;
   }
 
-  _activeSigningWorkerUrl() {
-    const candidate = this._customWorkerUrl
-      ? this._customWorkerUrl
-      : !this.requirePinnedWorkerUrls && (this._fallbackToPlainUrl || !this.useImmutableWorkerUrl)
-        ? PLAIN_SIGNING_WORKER_URL
-        : DEFAULT_SIGNING_WORKER_URL;
-    return validatePinnedWorkerUrl(candidate, "src/signing_worker.mjs", {
-      requirePinned: this.requirePinnedWorkerUrls,
-      baseOrigin: this._baseOrigin,
-      explicitCallerUrl: this._customWorkerUrl !== null,
+  #assertPinnedClosureVerified() {
+    if (
+      this.requirePinnedWorkerUrls !== true ||
+      this.useImmutableWorkerUrl !== true ||
+      this.expectedWorkerBundleSha256 !== WORKER_ASSET_BUNDLE_SHA256 ||
+      this.expectedWasmSha256 !== WASM_SHA256
+    ) {
+      throw new SigningError(
+        ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+        "Hardened controller pinned closure invariant violated"
+      );
+    }
+    const signUrl = validatePinnedWorkerUrl(this.#signingWorkerUrl, "src/signing_worker.mjs", {
+      expectedBundleTag: WORKER_ASSET_BUNDLE_TAG,
+      baseOrigin: this.#baseOrigin,
     });
+    const enrollUrl = validatePinnedWorkerUrl(this.#p256EnrollWorkerUrl, "src/p256_enrollment_worker.mjs", {
+      expectedBundleTag: WORKER_ASSET_BUNDLE_TAG,
+      baseOrigin: this.#baseOrigin,
+    });
+    return { signUrl, enrollUrl };
+  }
+
+  _activeSigningWorkerUrl() {
+    return this.#assertPinnedClosureVerified().signUrl;
   }
 
   _activeP256EnrollWorkerUrl() {
-    const candidate = this._customP256EnrollWorkerUrl
-      ? this._customP256EnrollWorkerUrl
-      : !this.requirePinnedWorkerUrls && !this.useImmutableWorkerUrl
-        ? PLAIN_P256_ENROLL_WORKER_URL
-        : DEFAULT_P256_ENROLL_WORKER_URL;
-    return validatePinnedWorkerUrl(candidate, "src/p256_enrollment_worker.mjs", {
-      requirePinned: this.requirePinnedWorkerUrls,
-      baseOrigin: this._baseOrigin,
-      explicitCallerUrl: this._customP256EnrollWorkerUrl !== null,
-    });
+    return this.#assertPinnedClosureVerified().enrollUrl;
   }
 
   getStandbyStatus() {
@@ -236,6 +487,7 @@ export class BrowserHardenedWasmSignerController {
     const worker = new Worker(url, { type: "module" });
     const entry = {
       worker,
+      url,
       ready: false,
       failed: false,
       hasSecretState: false,
@@ -269,8 +521,20 @@ export class BrowserHardenedWasmSignerController {
       const onMsg = (ev) => {
         const res = ev.data;
         if (res && res.type === "warmup_result") {
+          let attOk = false;
+          try {
+            verifyWorkerAttestationPayload(res, {
+              expectedBundleSha256: WORKER_ASSET_BUNDLE_SHA256,
+              expectedWasmSha256: WASM_SHA256,
+              expectedScriptUrl: url.href,
+            });
+            attOk = true;
+          } catch {
+            attOk = false;
+          }
           finish(
-            res.ok === true &&
+            attOk &&
+              res.ok === true &&
               res.hasSecretState === false &&
               res.attemptConsumed === false &&
               res.hasCompiledModule === true
@@ -278,10 +542,6 @@ export class BrowserHardenedWasmSignerController {
         }
       };
       const onErr = () => {
-        if (!this.requirePinnedWorkerUrls && !this._customWorkerUrl && !this._fallbackToPlainUrl) {
-          this._fallbackToPlainUrl = true;
-          this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
-        }
         finish(false);
       };
 
@@ -307,12 +567,7 @@ export class BrowserHardenedWasmSignerController {
     }
     const entry = this._spawnStandbyWorker();
     if (!entry) return false;
-    const ok = await entry.readyPromise;
-    if (!ok && this._fallbackToPlainUrl && !this._disposed && !this._standby) {
-      const retryEntry = this._spawnStandbyWorker();
-      if (retryEntry) return retryEntry.readyPromise;
-    }
-    return ok;
+    return entry.readyPromise;
   }
 
   _scheduleStandbyReplenish() {
@@ -330,19 +585,22 @@ export class BrowserHardenedWasmSignerController {
   }
 
   _takeStandbyOrFreshWorker() {
-    if (this._standby && !this._standby.failed) {
+    const expectedUrl = this._activeSigningWorkerUrl();
+    if (this._standby && !this._standby.failed && this._standby.url?.href === expectedUrl.href) {
       const entry = this._standby;
       this._standby = null;
       entry.cleanup?.();
       return {
         worker: entry.worker,
+        workerUrl: expectedUrl,
         fromStandby: true,
         standbyWasReady: entry.ready,
       };
     }
-    const worker = new Worker(this._activeSigningWorkerUrl(), { type: "module" });
+    const worker = new Worker(expectedUrl, { type: "module" });
     return {
       worker,
+      workerUrl: expectedUrl,
       fromStandby: false,
       standbyWasReady: false,
     };
@@ -351,7 +609,13 @@ export class BrowserHardenedWasmSignerController {
   _runOneShotWorker(
     workerUrl,
     payload,
-    { timeoutMs = this.workerTimeoutMs, existingWorker = null, expectedResultType = null, signal = null } = {}
+    {
+      timeoutMs = this.workerTimeoutMs,
+      existingWorker = null,
+      expectedResultType = null,
+      signal = null,
+      requireWasmSha = true,
+    } = {}
   ) {
     if (signal?.aborted) {
       if (existingWorker) {
@@ -420,9 +684,20 @@ export class BrowserHardenedWasmSignerController {
               { requestId: res?.requestId ?? payload?.requestId ?? null, details: res?.details ?? null }
             )
           );
-        } else {
-          finish(null, res);
+          return;
         }
+        try {
+          verifyWorkerAttestationPayload(res, {
+            expectedBundleSha256: WORKER_ASSET_BUNDLE_SHA256,
+            expectedWasmSha256: requireWasmSha ? WASM_SHA256 : null,
+            expectedScriptUrl: workerUrl.href,
+            requestId: res?.requestId ?? payload?.requestId ?? null,
+          });
+        } catch (attErr) {
+          finish(attErr);
+          return;
+        }
+        finish(null, res);
       });
 
       worker.addEventListener("error", (ev) => {
@@ -443,29 +718,16 @@ export class BrowserHardenedWasmSignerController {
     const skipOpfsProbe = Boolean(
       options.skipOpfsProbe || options.custodyMode === CustodyMode.EphemeralSessionMode
     );
+    const signUrl = this._activeSigningWorkerUrl();
     const posture = await probeIsolationPosture({
       ...options,
       runWorkerProbe: async () => {
-        try {
-          const { data } = await this._runOneShotWorker(
-            this._activeSigningWorkerUrl(),
-            { type: "probe", skipOpfsProbe },
-            { timeoutMs: 8000 }
-          );
-          return data.probe;
-        } catch (err) {
-          if (!this.requirePinnedWorkerUrls && !this._customWorkerUrl && !this._fallbackToPlainUrl) {
-            this._fallbackToPlainUrl = true;
-            this.signingWorkerUrl = PLAIN_SIGNING_WORKER_URL;
-            const { data } = await this._runOneShotWorker(
-              PLAIN_SIGNING_WORKER_URL,
-              { type: "probe", skipOpfsProbe },
-              { timeoutMs: 8000 }
-            );
-            return data.probe;
-          }
-          throw err;
-        }
+        const { data } = await this._runOneShotWorker(
+          signUrl,
+          { type: "probe", skipOpfsProbe },
+          { timeoutMs: 8000, requireWasmSha: true }
+        );
+        return data.probe;
       },
     });
     this._lastPosture = posture;
@@ -475,36 +737,48 @@ export class BrowserHardenedWasmSignerController {
     return posture;
   }
 
-  // Persistent P-256 enrollment using THREE separate fresh dedicated workers (WASM-SIGN-003, 004, V032-H-035)
+  // Persistent P-256 enrollment using THREE separate fresh dedicated workers (WASM-SIGN-003, 004, V032-H-035, R1-11)
   async enrollPersistentP256({ vaultId, keyId, epoch = 1 }) {
     const enrollUrl = this._activeP256EnrollWorkerUrl();
-    const { data: genRes } = await this._runOneShotWorker(enrollUrl, {
-      action: "generate_and_persist_inactive",
-      vaultId,
-      keyId,
-      epoch,
-    });
+    const { data: genRes } = await this._runOneShotWorker(
+      enrollUrl,
+      {
+        action: "generate_and_persist_inactive",
+        vaultId,
+        keyId,
+        epoch,
+      },
+      { requireWasmSha: true }
+    );
 
-    const { data: reopenRes } = await this._runOneShotWorker(enrollUrl, {
-      action: "reopen_and_verify_challenge",
-      vaultId,
-      keyId,
-      epoch,
-      expectedPublicKeyHex: genRes.publicKeyHex,
-      expectedPublicKeyDigestHex: genRes.publicKeyDigestHex,
-    });
+    const { data: reopenRes } = await this._runOneShotWorker(
+      enrollUrl,
+      {
+        action: "reopen_and_verify_challenge",
+        vaultId,
+        keyId,
+        epoch,
+        expectedPublicKeyHex: genRes.publicKeyHex,
+        expectedPublicKeyDigestHex: genRes.publicKeyDigestHex,
+      },
+      { requireWasmSha: true }
+    );
 
     if (!reopenRes.reopenResult?.verified) {
       throw new SigningError(ErrorCode.ERR_KEY_NOT_ACTIVE, "Fresh worker reopen challenge failed");
     }
 
-    const { data: actRes } = await this._runOneShotWorker(enrollUrl, {
-      action: "activate_enrollment",
-      vaultId,
-      keyId,
-      epoch,
-      keyBindingDigest: genRes.publicKeyDigestHex,
-    });
+    const { data: actRes } = await this._runOneShotWorker(
+      enrollUrl,
+      {
+        action: "activate_enrollment",
+        vaultId,
+        keyId,
+        epoch,
+        keyBindingDigest: genRes.publicKeyDigestHex,
+      },
+      { requireWasmSha: true }
+    );
 
     return {
       vaultId,
@@ -515,23 +789,28 @@ export class BrowserHardenedWasmSignerController {
       nonExtractableCheck: genRes.nonExtractableCheck,
       reopenResult: reopenRes.reopenResult,
       walActivationGeneration: actRes.generation,
+      workerAttestation: actRes.workerAttestation,
     };
   }
 
-  // Revoke persistent P-256 identity: flush journal revocation BEFORE deleting IDB handle (WASM-SIGN-046)
+  // Revoke persistent P-256 identity: flush journal revocation BEFORE deleting IDB handle (WASM-SIGN-046, R1-11)
   async revokePersistentP256({ vaultId, keyId, epoch = 1, simulateCrashAfterJournalFlush = false }) {
     const enrollUrl = this._activeP256EnrollWorkerUrl();
-    const { data } = await this._runOneShotWorker(enrollUrl, {
-      action: "revoke_before_delete",
-      vaultId,
-      keyId,
-      epoch,
-      simulateCrashAfterJournalFlush,
-    });
+    const { data } = await this._runOneShotWorker(
+      enrollUrl,
+      {
+        action: "revoke_before_delete",
+        vaultId,
+        keyId,
+        epoch,
+        simulateCrashAfterJournalFlush,
+      },
+      { requireWasmSha: true }
+    );
     return data;
   }
 
-  // Execute one-shot signing in a fresh dedicated worker; verify pinned receipt & terminate BEFORE releasing signature!
+  // Execute one-shot signing in a fresh dedicated worker; verify pinned closure + worker attestation + receipt & terminate BEFORE releasing signature!
   async executeSigningAttempt({
     posture = null,
     requireStrictTopLevel = true,
@@ -551,6 +830,9 @@ export class BrowserHardenedWasmSignerController {
     timeoutMs = this.workerTimeoutMs,
     signal = null,
   }) {
+    // Mandatory pinned closure precondition before ANY secret-capable signing attempt (`R1-11`).
+    const { signUrl } = this.#assertPinnedClosureVerified();
+
     if (this.fencedRequestIds.has(requestId)) {
       throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Attempt ${requestId} was previously fenced`, { requestId });
     }
@@ -596,11 +878,12 @@ export class BrowserHardenedWasmSignerController {
         wrappingKey,
       };
 
-      const outcome = await this._runOneShotWorker(this._activeSigningWorkerUrl(), payload, {
+      const outcome = await this._runOneShotWorker(signUrl, payload, {
         timeoutMs,
         existingWorker: assignedWorker,
         expectedResultType: "sign_once_result",
         signal,
+        requireWasmSha: true,
       });
       res = outcome.data;
       terminatedBeforeRelease = outcome.terminatedBeforeRelease === true;
@@ -659,6 +942,7 @@ export class BrowserHardenedWasmSignerController {
       signatureHex: res.signatureHex,
       publicKeyHex: res.publicKeyHex,
       cleanupReceipt: res.cleanupReceipt,
+      workerAttestation: res.workerAttestation,
       isolation_posture: activePosture.isolation_posture,
       posture: activePosture,
       artifactKind: res.artifactKind,
@@ -670,3 +954,5 @@ export class BrowserHardenedWasmSignerController {
     };
   }
 }
+
+export { PLAIN_SIGNING_WORKER_URL };
