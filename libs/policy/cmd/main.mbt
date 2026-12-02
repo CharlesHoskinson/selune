@@ -251,7 +251,8 @@ fn run_moon_in_bwrap(
   let argv : Array[String] = [
     "bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--new-session",
     "--hostname", "selune-sandbox", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin",
-    "/bin", "--symlink", "usr/bin", "/sbin", "--symlink", "usr/lib", "/lib", "--dir",
+    "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib",
+    "--ro-bind-try", "/lib64", "/lib64", "--dir",
     "/etc", "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind", passwd_p,
     "/etc/passwd", "--ro-bind", group_p, "/etc/group", "--proc", "/proc", "--dev",
     "/dev", "--size", "134217728", "--tmpfs", "/tmp", "--perms", "0555", "--tmpfs",
