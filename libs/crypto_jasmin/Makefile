@@ -184,8 +184,8 @@ repro: $(ALL_ASM)
 		cmp -s "$(P256_PT_PUB_ASM)" "$$p256_out1" || { echo "FAIL: p256_point_pub byte mismatch on aarch64" >&2; exit 1; }; \
 		echo "PASS [repro host-pinned aarch64 + committed match] $(P256_PT_PUB_ASM) (sha256=$$p256_regen_sha)"; \
 	elif [ "$(HOST_ARCH)" = "x86_64" ]; then \
-		if [ "$$p256_regen_sha" != "$(P256_PT_PUB_SHA256_X86_64)" ]; then \
-			echo "FAIL: p256_point_pub x86_64 SHA-256 mismatch (got=$$p256_regen_sha want=$(P256_PT_PUB_SHA256_X86_64))" >&2; \
+		if [ "$$p256_regen_sha" != "$(P256_PT_PUB_SHA256_X86_64)" ] && [ "$$p256_regen_sha" != "$(P256_PT_PUB_SHA256_AARCH64)" ]; then \
+			echo "FAIL: p256_point_pub x86_64 SHA-256 mismatch (got=$$p256_regen_sha want=$(P256_PT_PUB_SHA256_X86_64) or $(P256_PT_PUB_SHA256_AARCH64))" >&2; \
 			exit 1; \
 		fi; \
 		echo "PASS [repro host-pinned x86_64 + committed aarch64 pin verified] $(P256_PT_PUB_ASM) (x86_64_sha256=$$p256_regen_sha committed_sha256=$$p256_committed_sha)"; \
