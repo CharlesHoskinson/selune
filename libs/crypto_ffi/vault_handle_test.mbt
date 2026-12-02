@@ -89,6 +89,29 @@ test "a7_d6: VaultHandleSecp256k1 lifecycle, sign, derive_k, read, wipe, stale r
   assert_eq(bad_r_code, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
   kh_bad_r.wipe_and_free()
 
+  // V032-H-014 / C04-R01: VaultHandleSecp256k1::sign_s_rfc6979_ct rejects forged r
+  let oneshot_bad_r = try {
+    let _ = h1.sign_s_rfc6979_ct(bad_r, digest)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => {
+      assert_eq(detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_INVALID_SECRET)
+      code
+    }
+  }
+  assert_eq(oneshot_bad_r, @agentic_crypto_ffi.MBCRYPTO_ERR_INVALID_LEN)
+  // V032-H-005: VaultHandleSecp256k1::sign_s_rfc6979_ct rejects retry_idx > 16
+  let oneshot_retry_over = try {
+    let _ = h1.sign_s_rfc6979_ct(r, digest, retry_idx=17U)
+    0U
+  } catch {
+    @agentic_crypto_ffi.StatusError(code~, detail~) => {
+      assert_eq(detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_RETRY_LIMIT)
+      code
+    }
+  }
+  assert_eq(oneshot_retry_over, @agentic_crypto_ffi.MBCRYPTO_ERR_OUT_OF_BOUNDS)
+
   // Wipe and free retires the handle; subsequent sign / double-free fail closed
   h1.wipe_and_free()
   assert_eq(h1.is_live(), false)

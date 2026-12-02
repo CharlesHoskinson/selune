@@ -869,7 +869,10 @@ fn replay_quint_itf_trace(
         }
         pending_pipe = None
         prev_hw_seq = signer.file_sink.unwrap().high_water_sequence()
-        signer.close()
+        match signer.close() {
+          Ok(_) => ()
+          Err(e) => abort("signer.close failed: " + e.code().to_string())
+        }
         // Every native guarded vault slot must be wiped on crash/close!
         if ffi_ecdsa_vault_active_count() != base_active {
           abort("ITF crash close leaked native guarded vault slots")
@@ -960,7 +963,10 @@ fn replay_quint_itf_trace(
   }
 
   if !crashed {
-    signer.close()
+    match signer.close() {
+      Ok(_) => ()
+      Err(e) => abort("signer.close failed: " + e.code().to_string())
+    }
   }
   if ffi_ecdsa_vault_active_count() != base_active {
     abort("ITF trace end leaked native vault slots in " + trace_name)
@@ -1125,7 +1131,7 @@ test "B3 (native): live SignStep trace sink replays cleanly against ProtocolTerm
     is @vocab.TraceVerdict::Refuted(_, _, _),
   )
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(ffi_ecdsa_vault_active_count(), base_active)
   wb_cleanup_dir(dir)
 }

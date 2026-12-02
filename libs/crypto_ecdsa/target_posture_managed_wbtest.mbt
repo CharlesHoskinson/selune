@@ -128,7 +128,7 @@ test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject Memo
   // Zero journal reservations and zero RFC 6979 derivations occurred
   assert_eq(signer.journal_entry_count(), 0)
   assert_eq(mv.derive_k_count, 0)
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(mv.slots.length(), 0)
 
   // PR #8 8.2/8-2: managed targets MUST also refuse BIP-340 Schnorr raw-key signing & seckey derivation

@@ -2128,7 +2128,9 @@ static void test_guarded_c11_ecdsa_sign_scalar_ct(void) {
     uint8_t s_out[32];
     int was_high = -1;
 
-    /* 1. Explicit k_handle P-256 RFC 6979 A.2.5 "sample" (raw high-S AND normalized low-S) */
+    /* 1. Explicit k_handle P-256 RFC 6979 A.2.5 "sample" (raw high-S, single-use rejection, then fresh low-S) */
+    uint8_t zero32[32];
+    memset(zero32, 0, 32U);
     mbcrypto_handle_t hk_p2 = 0ULL;
     CHECK(mbcrypto_rfc6979_sha256_derive_k_domain(
               MBCRYPTO_DOMAIN_ECDSA_VAULT, hv_p2, dig_sample, p256_n, 0U,
@@ -2138,11 +2140,24 @@ static void test_guarded_c11_ecdsa_sign_scalar_ct(void) {
           "#7: sf_ecdsa_sign_s_ct_p256 matches RFC 6979 A.2.5 sample (raw high-S)");
     CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1, "#7: mlocked workspace 100% zeroed after P-256 raw sign");
 
-    CHECK(sf_ecdsa_sign_s_ct_p256(hv_p2, hk_p2, r_p2_sample, dig_sample, 1, s_out, &was_high).code == MBCRYPTO_OK &&
+    /* V032-H-014 / C04-R01: Reusing the same k_handle MUST be rejected fail-closed */
+    mbcrypto_status_t st_reuse_p2 = sf_ecdsa_sign_s_ct_p256(
+        hv_p2, hk_p2, r_p2_sample, dig_sample, 1, s_out, &was_high);
+    CHECK(st_reuse_p2.code == MBCRYPTO_ERR_STALE_HANDLE &&
+          st_reuse_p2.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED &&
+          memcmp(s_out, zero32, 32U) == 0 && was_high == 0,
+          "#7: V032-H-014 second use of hk_p2 rejected with zeroed output");
+    CHECK(mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, hk_p2).code == MBCRYPTO_OK, "#7: free hk_p2");
+
+    mbcrypto_handle_t hk_p2_low = 0ULL;
+    CHECK(mbcrypto_rfc6979_sha256_derive_k_domain(
+              MBCRYPTO_DOMAIN_ECDSA_VAULT, hv_p2, dig_sample, p256_n, 0U,
+              MBCRYPTO_ALLOC_STRICT_GUARDED, &hk_p2_low).code == MBCRYPTO_OK, "#7: derive fresh hk_p2_low");
+    CHECK(sf_ecdsa_sign_s_ct_p256(hv_p2, hk_p2_low, r_p2_sample, dig_sample, 1, s_out, &was_high).code == MBCRYPTO_OK &&
           was_high == 1 && memcmp(s_out, s_p2_sample_low, 32U) == 0,
           "#7: sf_ecdsa_sign_s_ct_p256 matches RFC 6979 A.2.5 sample (normalized low-S)");
     CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1, "#7: mlocked workspace 100% zeroed after P-256 low-S sign");
-    CHECK(mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, hk_p2).code == MBCRYPTO_OK, "#7: free hk_p2");
+    CHECK(mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, hk_p2_low).code == MBCRYPTO_OK, "#7: free hk_p2_low");
 
     /* 2. One-shot RFC 6979 + sign for P-256 "test" & "sample" and secp256k1 "sample" */
     CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
@@ -2160,44 +2175,77 @@ static void test_guarded_c11_ecdsa_sign_scalar_ct(void) {
           "#7: sf_ecdsa_sign_s_ct_secp256k1 matches exact d=1 sample KAT");
     CHECK(mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, hk_k1).code == MBCRYPTO_OK, "#7: free hk_k1");
 
-    /* 3. digest >= n reduction + high-S normalization on BOTH curves */
+    /* 3. V032-H-014: Forged r_be32 MUST be rejected on BOTH curves before computing s,
+     * while genuine r = ([k]G).x mod n for digest >= n produces identical raw/low-S output. */
+    (void)s_k1_ff_raw;
+    (void)s_k1_ff_low;
+    (void)s_p2_ff_raw;
+    (void)s_p2_ff_low;
     CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
               MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
-              r_one, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_OK &&
-          was_high == 1 && memcmp(s_out, s_k1_ff_raw, 32U) == 0,
-          "#7: secp256k1 digest>=n raw high-S matches exact KAT");
+              r_one, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_ERR_INVALID_LEN &&
+          memcmp(s_out, zero32, 32U) == 0,
+          "#7: V032-H-014 secp256k1 forged r_one rejected with zeroed output");
+    CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+              MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
+              r_two, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_ERR_INVALID_LEN &&
+          memcmp(s_out, zero32, 32U) == 0,
+          "#7: V032-H-014 P-256 forged r_two rejected with zeroed output");
     CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
               MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
-              r_one, dig_ff, 0U, 1, s_out, &was_high).code == MBCRYPTO_OK &&
-          was_high == 1 && memcmp(s_out, s_k1_ff_low, 32U) == 0,
-          "#7: secp256k1 digest>=n low-S normalized matches exact KAT");
-    CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
-              MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
-              r_two, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_OK &&
-          was_high == 1 && memcmp(s_out, s_p2_ff_raw, 32U) == 0,
-          "#7: P-256 digest>=n raw high-S matches exact KAT");
-    CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
-              MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
-              r_two, dig_ff, 0U, 1, s_out, &was_high).code == MBCRYPTO_OK &&
-          was_high == 1 && memcmp(s_out, s_p2_ff_low, 32U) == 0,
-          "#7: P-256 digest>=n low-S normalized matches exact KAT");
-
-    /* 4. Zero-s rejection on BOTH curves (z + r*d == 0 mod n -> ZERO_SCALAR, out zeroed) */
-    uint8_t zero32[32];
-    memset(zero32, 0, 32U);
-    mbcrypto_status_t st_z1 = sf_ecdsa_vault_sign_s_rfc6979_ct(
-        MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
-        r_zero_k1, z_zero_test, 0U, 1, s_out, &was_high);
-    CHECK(st_z1.code == MBCRYPTO_ERR_INTERNAL && st_z1.detail == MBCRYPTO_DETAIL_ZERO_SCALAR &&
+              r_zero_k1, z_zero_test, 0U, 1, s_out, &was_high).code == MBCRYPTO_ERR_INVALID_LEN &&
           memcmp(s_out, zero32, 32U) == 0 && mbcrypto_test_vault_scratch_all_wiped() == 1,
-          "#7: secp256k1 s==0 fails closed with ZERO_SCALAR and wipes workspace");
-
-    mbcrypto_status_t st_z2 = sf_ecdsa_vault_sign_s_rfc6979_ct(
-        MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_k1,
-        r_zero_p2, z_zero_test, 0U, 1, s_out, &was_high);
-    CHECK(st_z2.code == MBCRYPTO_ERR_INTERNAL && st_z2.detail == MBCRYPTO_DETAIL_ZERO_SCALAR &&
+          "#7: V032-H-014 secp256k1 forged r_zero_k1 rejected before computing s and wipes workspace");
+    CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+              MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_k1,
+              r_zero_p2, z_zero_test, 0U, 1, s_out, &was_high).code == MBCRYPTO_ERR_INVALID_LEN &&
           memcmp(s_out, zero32, 32U) == 0 && mbcrypto_test_vault_scratch_all_wiped() == 1,
-          "#7: P-256 s==0 fails closed with ZERO_SCALAR and wipes workspace");
+          "#7: V032-H-014 P-256 forged r_zero_p2 rejected before computing s and wipes workspace");
+
+    /* Genuine digest >= n reduction + raw/low-S consistency via real r = ([k]G).x mod n */
+    {
+        uint8_t r_real[32], s_att_raw[32], s_att_low[32];
+        int wh_raw = -1, wh_low = -1;
+        CHECK(sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
+                  dig_ff, 0U, 0, r_real, s_att_raw, &wh_raw).code == MBCRYPTO_OK,
+              "#7: secp256k1 digest>=n sign_attempt raw succeeds");
+        CHECK(sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
+                  dig_ff, 0U, 1, r_real, s_att_low, &wh_low).code == MBCRYPTO_OK &&
+              wh_raw == wh_low,
+              "#7: secp256k1 digest>=n sign_attempt low-S succeeds");
+        CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
+                  r_real, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_OK &&
+              was_high == wh_raw && memcmp(s_out, s_att_raw, 32U) == 0,
+              "#7: secp256k1 digest>=n sign_s_rfc6979 with real r matches raw s");
+        CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1, hv_k1,
+                  r_real, dig_ff, 0U, 1, s_out, &was_high).code == MBCRYPTO_OK &&
+              was_high == wh_low && memcmp(s_out, s_att_low, 32U) == 0,
+              "#7: secp256k1 digest>=n sign_s_rfc6979 with real r matches low-S");
+
+        CHECK(sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
+                  dig_ff, 0U, 0, r_real, s_att_raw, &wh_raw).code == MBCRYPTO_OK,
+              "#7: P-256 digest>=n sign_attempt raw succeeds");
+        CHECK(sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
+                  dig_ff, 0U, 1, r_real, s_att_low, &wh_low).code == MBCRYPTO_OK &&
+              wh_raw == wh_low,
+              "#7: P-256 digest>=n sign_attempt low-S succeeds");
+        CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
+                  r_real, dig_ff, 0U, 0, s_out, &was_high).code == MBCRYPTO_OK &&
+              was_high == wh_raw && memcmp(s_out, s_att_raw, 32U) == 0,
+              "#7: P-256 digest>=n sign_s_rfc6979 with real r matches raw s");
+        CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
+                  MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_P256, hv_p2,
+                  r_real, dig_ff, 0U, 1, s_out, &was_high).code == MBCRYPTO_OK &&
+              was_high == wh_low && memcmp(s_out, s_att_low, 32U) == 0,
+              "#7: P-256 digest>=n sign_s_rfc6979 with real r matches low-S");
+    }
 
     /* 5. Invalid inputs & cross-domain rejection */
     CHECK(sf_ecdsa_vault_sign_s_rfc6979_ct(
@@ -3072,14 +3120,17 @@ static void test_r1_hw_sha256_and_safegcd62(void) {
         }
         CHECK(rand_ok == 1, "R1 SafeGCD62: 512 pseudorandom scalars satisfy canonical range, k*k_inv==1, and involution");
 
-        /* End-to-end vault sign_scalar_ct cross-check with extreme nonces k = 1, 2, n-1, n-2 */
+        /* V032-H-014 / C04-R01: Unbound raw k handles MUST be rejected by sf_ecdsa_vault_sign_scalar_ct,
+         * and genuine RFC 6979 bound vault signing satisfies k*s == z + r*d (mod n). */
         uint64_t d_limbs[4] = { 0xCAFEBABE12345678ULL, 0x9988776655443322ULL, 0x1122334455667788ULL, 0x0F1E2D3C4B5A6978ULL };
-        uint64_t r_limbs[4] = { 0x0102030405060708ULL, 0x1112131415161718ULL, 0x2122232425262728ULL, 0x3132333435363738ULL };
+        uint64_t r_fake_limbs[4] = { 0x0102030405060708ULL, 0x1112131415161718ULL, 0x2122232425262728ULL, 0x3132333435363738ULL };
         uint64_t z_limbs[4] = { 0xA1A2A3A4A5A6A7A8ULL, 0xB1B2B3B4B5B6B7B8ULL, 0xC1C2C3C4C5C6C7C8ULL, 0x0102030405060708ULL };
-        uint8_t d_be[32], r_be[32], z_be[32], k_be[32], s_be[32];
+        uint8_t d_be[32], r_fake_be[32], z_be[32], k_be[32], r_real_be[32], s_be[32], mod_be[32], zero32_sg[32];
+        memset(zero32_sg, 0, sizeof(zero32_sg));
         test_u256_to_be(d_limbs, d_be);
-        test_u256_to_be(r_limbs, r_be);
+        test_u256_to_be(r_fake_limbs, r_fake_be);
         test_u256_to_be(z_limbs, z_be);
+        test_u256_to_be(mod, mod_be);
 
         mbcrypto_handle_t dh = 0ULL;
         int ml = 0;
@@ -3089,28 +3140,63 @@ static void test_r1_hw_sha256_and_safegcd62(void) {
         CHECK(mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, dh, d_be, 32U).code == MBCRYPTO_OK,
               "R1 SafeGCD62 vault: load d");
 
+        /* Negative control: unbound raw k handles MUST fail closed */
         const uint64_t *extreme_ks[4] = { ONE, two, n_minus_1, n_minus_2 };
-        int vault_ok = 1;
+        int unbound_rejected = 1;
         for (int ki = 0; ki < 4; ++ki) {
             test_u256_to_be(extreme_ks[ki], k_be);
             mbcrypto_handle_t kh = 0ULL;
             if (mbcrypto_secret_alloc_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &kh, &ml).code != MBCRYPTO_OK ||
                 mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh, k_be, 32U).code != MBCRYPTO_OK) {
-                vault_ok = 0;
+                unbound_rejected = 0;
                 break;
             }
             int was_high = 0;
             st = sf_ecdsa_vault_sign_scalar_ct(
-                MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, dh, kh, r_be, z_be, 0, s_be, &was_high);
+                MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, dh, kh, r_fake_be, z_be, 0, s_be, &was_high);
             (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh);
-            if (st.code != MBCRYPTO_OK) {
+            if (st.code != MBCRYPTO_ERR_INVALID_HANDLE || memcmp(s_be, zero32_sg, 32U) != 0) {
+                unbound_rejected = 0;
+                break;
+            }
+        }
+        CHECK(unbound_rejected == 1, "R1 SafeGCD62 vault: V032-H-014 unbound raw k rejected fail-closed");
+
+        /* Positive end-to-end check: genuine RFC 6979 bound k + real r satisfies k*s == z + r*d (mod n) */
+        int vault_ok = 1;
+        for (uint32_t ridx = 0U; ridx < 4U; ++ridx) {
+            int was_high = 0;
+            uint8_t s_att[32];
+            if (sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                    MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, dh, z_be, ridx, 0, r_real_be, s_att, &was_high).code != MBCRYPTO_OK) {
+                vault_ok = 0;
+                break;
+            }
+            mbcrypto_handle_t kh = 0ULL;
+            if (mbcrypto_rfc6979_sha256_derive_k_domain(
+                    MBCRYPTO_DOMAIN_ECDSA_VAULT, dh, z_be, mod_be, ridx,
+                    MBCRYPTO_ALLOC_STRICT_GUARDED, &kh).code != MBCRYPTO_OK) {
+                vault_ok = 0;
+                break;
+            }
+            uint64_t k_limbs[4];
+            if (mbcrypto_secret_read_u64_le4_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh, k_limbs).code != MBCRYPTO_OK) {
+                (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh);
+                vault_ok = 0;
+                break;
+            }
+            st = sf_ecdsa_vault_sign_scalar_ct(
+                MBCRYPTO_DOMAIN_ECDSA_VAULT, cid, dh, kh, r_real_be, z_be, 0, s_be, &was_high);
+            (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, kh);
+            if (st.code != MBCRYPTO_OK || memcmp(s_be, s_att, 32U) != 0) {
                 vault_ok = 0;
                 break;
             }
             /* Verify k * s == z + r * d (mod n) independently! */
-            uint64_t s_limbs[4], lhs[4], rd[4], rhs[4];
+            uint64_t r_limbs[4], s_limbs[4], lhs[4], rd[4], rhs[4];
+            test_u256_from_be(r_real_be, r_limbs);
             test_u256_from_be(s_be, s_limbs);
-            test_u256_mulmod(lhs, extreme_ks[ki], s_limbs, mod);
+            test_u256_mulmod(lhs, k_limbs, s_limbs, mod);
             test_u256_mulmod(rd, r_limbs, d_limbs, mod);
             uint64_t c = 0ULL;
             for (int j = 0; j < 4; ++j) {
@@ -3130,7 +3216,7 @@ static void test_r1_hw_sha256_and_safegcd62(void) {
             }
         }
         (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, dh);
-        CHECK(vault_ok == 1, "R1 SafeGCD62 vault: k*s == z + r*d (mod n) holds for extreme nonces k=1,2,n-1,n-2");
+        CHECK(vault_ok == 1, "R1 SafeGCD62 vault: k*s == z + r*d (mod n) holds for bound RFC 6979 attempts");
     }
 }
 
@@ -3470,10 +3556,743 @@ static void test_r1_audit_fixes_h5_f13_f14_h7a(void) {
     }
 }
 
+/* -------------------------------------------------------------------------- */
+/* v0.3.2 Hardening Suite: C04-R01, V032-H-005, V032-H-014..019               */
+/* -------------------------------------------------------------------------- */
+
+static void v032_panic_trap_hook(void *ctx) {
+    (void)ctx;
+    mbcrypto_test_fire_active_panic_trap();
+}
+
+static void test_v032_hardening_c04_r01_and_h014_h019(void) {
+    static const uint8_t p256_d[32] = {
+        0xC9U, 0xAFU, 0xA9U, 0xD8U, 0x45U, 0xBAU, 0x75U, 0x16U,
+        0x6BU, 0x5CU, 0x21U, 0x57U, 0x67U, 0xB1U, 0xD6U, 0x93U,
+        0x4EU, 0x50U, 0xC3U, 0xDBU, 0x36U, 0xE8U, 0x9BU, 0x12U,
+        0x7BU, 0x8AU, 0x62U, 0x2BU, 0x12U, 0x0FU, 0x67U, 0x21U
+    };
+    static const uint8_t p256_sample_r[32] = {
+        0xEFU, 0xD4U, 0x8BU, 0x2AU, 0xACU, 0xB6U, 0xA8U, 0xFDU,
+        0x11U, 0x40U, 0xDDU, 0x9CU, 0xD4U, 0x5EU, 0x81U, 0xD6U,
+        0x9DU, 0x2CU, 0x87U, 0x7BU, 0x56U, 0xAAU, 0xF9U, 0x91U,
+        0xC3U, 0x4DU, 0x0EU, 0xA8U, 0x4EU, 0xAFU, 0x37U, 0x16U
+    };
+    static const uint8_t p256_sample_s_raw[32] = {
+        0xF7U, 0xCBU, 0x1CU, 0x94U, 0x2DU, 0x65U, 0x7CU, 0x41U,
+        0xD4U, 0x36U, 0xC7U, 0xA1U, 0xB6U, 0xE2U, 0x9FU, 0x65U,
+        0xF3U, 0xE9U, 0x00U, 0xDBU, 0xB9U, 0xAFU, 0xF4U, 0x06U,
+        0x4DU, 0xC4U, 0xABU, 0x2FU, 0x84U, 0x3AU, 0xCDU, 0xA8U
+    };
+    static const uint8_t p256_test_r[32] = {
+        0xF1U, 0xABU, 0xB0U, 0x23U, 0x51U, 0x83U, 0x51U, 0xCDU,
+        0x71U, 0xD8U, 0x81U, 0x56U, 0x7BU, 0x1EU, 0xA6U, 0x63U,
+        0xEDU, 0x3EU, 0xFCU, 0xF6U, 0xC5U, 0x13U, 0x2BU, 0x35U,
+        0x4FU, 0x28U, 0xD3U, 0xB0U, 0xB7U, 0xD3U, 0x83U, 0x67U
+    };
+    static const uint8_t p256_test_s[32] = {
+        0x01U, 0x9FU, 0x41U, 0x13U, 0x74U, 0x2AU, 0x2BU, 0x14U,
+        0xBDU, 0x25U, 0x92U, 0x6BU, 0x49U, 0xC6U, 0x49U, 0x15U,
+        0x5FU, 0x26U, 0x7EU, 0x60U, 0xD3U, 0x81U, 0x4BU, 0x4CU,
+        0x0CU, 0xC8U, 0x42U, 0x50U, 0xE4U, 0x6FU, 0x00U, 0x83U
+    };
+    static const uint8_t k1_d1[32] = {
+        0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+        0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 1U
+    };
+    uint8_t k1_sample_r[32], k1_sample_s[32], p256_n[32], secp_n[32];
+    CHECK(hex_decode("58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501", k1_sample_r, 32U) == 32, "V032: dec k1_sample_r");
+    CHECK(hex_decode("3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57", k1_sample_s, 32U) == 32, "V032: dec k1_sample_s");
+    CHECK(hex_decode("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", p256_n, 32U) == 32, "V032: dec p256_n");
+    CHECK(hex_decode("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", secp_n, 32U) == 32, "V032: dec secp_n");
+
+    uint8_t zero32[32], dig_sample[32], dig_test[32];
+    memset(zero32, 0, sizeof(zero32));
+    mbcrypto_sha256_bytes((const uint8_t *)"sample", 6U, dig_sample);
+    mbcrypto_sha256_bytes((const uint8_t *)"test", 4U, dig_test);
+
+    /* ---------------------------------------------------------------------- */
+    /* 1. V032-H-014 (HIGH C04-R01): verify_r_from_k == 0 ALWAYS rejected     */
+    /*    + live-key & single-use binding across legacy + typed entry points  */
+    /* ---------------------------------------------------------------------- */
+    {
+        uint64_t p_tok = 0ULL, p_gen = 0ULL, k_tok = 0ULL, k_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_P256, p256_d, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &p_tok, &p_gen).code == MBCRYPTO_OK,
+              "V032-H-014: alloc P-256 vault handle");
+        CHECK(mbcrypto_vault_handle_derive_rfc6979_k(
+                  MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample, 0U,
+                  MBCRYPTO_ALLOC_STRICT_GUARDED, &k_tok, &k_gen).code == MBCRYPTO_OK,
+              "V032-H-014: derive bound P-256 k");
+
+        uint8_t s_out[32];
+        memset(s_out, 0xAA, 32U);
+        int was_high = 1;
+        mbcrypto_status_t st_skip = mbcrypto_test_sign_scalar_with_verify_r_flag(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, k_tok, k_gen,
+            p256_sample_r, dig_sample, 0, 0, s_out, &was_high);
+        CHECK(st_skip.code == MBCRYPTO_ERR_INTERNAL &&
+              st_skip.detail == MBCRYPTO_DETAIL_POLICY_REQUIRED &&
+              memcmp(s_out, zero32, 32U) == 0 && was_high == 0,
+              "V032-H-014 (C04-R01): verify_r_from_k == 0 unconditionally rejected with zeroed output");
+
+        /* Positive control with verify_r_from_k == 1 succeeds exact */
+        mbcrypto_status_t st_ok = mbcrypto_test_sign_scalar_with_verify_r_flag(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, k_tok, k_gen,
+            p256_sample_r, dig_sample, 1, 0, s_out, &was_high);
+        CHECK(st_ok.code == MBCRYPTO_OK &&
+              memcmp(s_out, p256_sample_s_raw, 32U) == 0 && was_high == 1,
+              "V032-H-014 (C04-R01): verify_r_from_k == 1 succeeds on valid r == ([k]G).x mod n");
+
+        /* Typed vault_handle_sign_s_rfc6979_ct rejects forged r and accepts real r */
+        uint8_t bad_r[32];
+        memcpy(bad_r, p256_test_r, 32U);
+        bad_r[0] ^= 0x01U;
+        memset(s_out, 0xBB, 32U);
+        mbcrypto_status_t st_vh_forged = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, bad_r, dig_test, 0U, 1, s_out, &was_high);
+        CHECK(st_vh_forged.code == MBCRYPTO_ERR_INVALID_LEN &&
+              st_vh_forged.detail == MBCRYPTO_DETAIL_INVALID_SECRET &&
+              memcmp(s_out, zero32, 32U) == 0 && was_high == 0,
+              "V032-H-014: mbcrypto_vault_handle_sign_s_rfc6979_ct rejects forged r");
+        mbcrypto_status_t st_vh_ok = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, p256_test_r, dig_test, 0U, 1, s_out, &was_high);
+        CHECK(st_vh_ok.code == MBCRYPTO_OK &&
+              memcmp(s_out, p256_test_s, 32U) == 0 && was_high == 0,
+              "V032-H-014: mbcrypto_vault_handle_sign_s_rfc6979_ct accepts genuine r");
+
+        /* General domain ScopedSecretBuffer signing also enforces single-use bound k + verify_r */
+        mbcrypto_handle_t gd = 0ULL, gk = 0ULL;
+        CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &gd, NULL).code == MBCRYPTO_OK,
+              "V032-H-014: alloc general d");
+        CHECK(mbcrypto_secret_load(gd, k1_d1, 32U).code == MBCRYPTO_OK, "V032-H-014: load general d");
+        CHECK(mbcrypto_rfc6979_sha256_derive_k(
+                  gd, dig_sample, secp_n, 0U, MBCRYPTO_ALLOC_STRICT_GUARDED, &gk).code == MBCRYPTO_OK,
+              "V032-H-014: derive general bound k");
+        uint8_t bad_k1_r[32];
+        memcpy(bad_k1_r, k1_sample_r, 32U);
+        bad_k1_r[31] ^= 0x01U;
+        CHECK(sf_ecdsa_vault_sign_scalar_ct(
+                  MBCRYPTO_DOMAIN_GENERAL, MBCRYPTO_CURVE_SECP256K1, gd, gk,
+                  bad_k1_r, dig_sample, 1, s_out, &was_high).code == MBCRYPTO_ERR_INVALID_LEN &&
+              memcmp(s_out, zero32, 32U) == 0,
+              "V032-H-014: GENERAL domain sign_scalar_ct rejects forged r");
+        CHECK(sf_ecdsa_vault_sign_scalar_ct(
+                  MBCRYPTO_DOMAIN_GENERAL, MBCRYPTO_CURVE_SECP256K1, gd, gk,
+                  k1_sample_r, dig_sample, 1, s_out, &was_high).code == MBCRYPTO_ERR_STALE_HANDLE,
+              "V032-H-014: GENERAL domain k burned on failed probe (single-use)");
+        CHECK(mbcrypto_secret_wipe_free(gk).code == MBCRYPTO_OK, "V032-H-014: free general k");
+
+        /* V032-H-005: retry_idx bounds enforced on all sign_s_rfc6979 / derive entry points */
+        mbcrypto_status_t st_r17_vh = mbcrypto_vault_handle_sign_s_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, p256_test_r, dig_test,
+            MBCRYPTO_RFC6979_MAX_RETRY_IDX + 1U, 1, s_out, &was_high);
+        CHECK(st_r17_vh.code == MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+              st_r17_vh.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "V032-H-005: vault_handle_sign_s_rfc6979_ct rejects retry_idx == 17");
+        mbcrypto_status_t st_r17_gen = sf_ecdsa_vault_sign_s_rfc6979_ct(
+            MBCRYPTO_DOMAIN_GENERAL, MBCRYPTO_CURVE_SECP256K1, gd,
+            k1_sample_r, dig_sample, MBCRYPTO_RFC6979_MAX_RETRY_IDX + 1U, 1, s_out, &was_high);
+        CHECK(st_r17_gen.code == MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+              st_r17_gen.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "V032-H-005: sf_ecdsa_vault_sign_s_rfc6979_ct rejects retry_idx == 17");
+        mbcrypto_status_t st_rumax = sf_ecdsa_vault_sign_s_rfc6979_ct(
+            MBCRYPTO_DOMAIN_GENERAL, MBCRYPTO_CURVE_SECP256K1, gd,
+            k1_sample_r, dig_sample, UINT32_MAX, 1, s_out, &was_high);
+        CHECK(st_rumax.code == MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+              st_rumax.detail == MBCRYPTO_DETAIL_RETRY_LIMIT,
+              "V032-H-005: sf_ecdsa_vault_sign_s_rfc6979_ct rejects retry_idx == UINT32_MAX");
+
+        CHECK(mbcrypto_secret_wipe_free(gd).code == MBCRYPTO_OK, "V032-H-014: free general d");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, k_tok, k_gen).code == MBCRYPTO_OK,
+              "V032-H-014: free k_tok");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, p_tok, p_gen).code == MBCRYPTO_OK,
+              "V032-H-014: free p_tok");
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 2. V032-H-017: Forced software-only CT RCB+SafeGCD fallback inside     */
+    /*    mlocked sf_sign_workspace_t + workspace vault key import validation */
+    /* ---------------------------------------------------------------------- */
+    {
+        uint64_t p_tok = 0ULL, p_gen = 0ULL, k1_tok = 0ULL, k1_gen = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_P256, p256_d, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &p_tok, &p_gen).code == MBCRYPTO_OK,
+              "V032-H-017: alloc P-256 handle");
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_SECP256K1, k1_d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &k1_tok, &k1_gen).code == MBCRYPTO_OK,
+              "V032-H-017: alloc secp256k1 handle");
+
+        mbcrypto_test_set_force_sfj_unavailable(1);
+        uint8_t out_r[32], out_s[32];
+        int was_high = -1;
+        mbcrypto_status_t st_p2_sw = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_sample, 0U, 0, out_r, out_s, &was_high);
+        CHECK(st_p2_sw.code == MBCRYPTO_OK &&
+              memcmp(out_r, p256_sample_r, 32U) == 0 &&
+              memcmp(out_s, p256_sample_s_raw, 32U) == 0 &&
+              was_high == 1 &&
+              mbcrypto_test_vault_scratch_all_wiped() == 1,
+              "V032-H-017: forced SW fallback P-256 sample matches exact RFC 6979 KAT & wipes scratch");
+
+        mbcrypto_status_t st_p2t_sw = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_P256, p_tok, p_gen, dig_test, 0U, 1, out_r, out_s, &was_high);
+        CHECK(st_p2t_sw.code == MBCRYPTO_OK &&
+              memcmp(out_r, p256_test_r, 32U) == 0 &&
+              memcmp(out_s, p256_test_s, 32U) == 0 &&
+              was_high == 0,
+              "V032-H-017: forced SW fallback P-256 test matches exact RFC 6979 KAT");
+
+        mbcrypto_status_t st_k1_sw = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen, dig_sample, 0U, 1, out_r, out_s, &was_high);
+        CHECK(st_k1_sw.code == MBCRYPTO_OK &&
+              memcmp(out_r, k1_sample_r, 32U) == 0 &&
+              memcmp(out_s, k1_sample_s, 32U) == 0 &&
+              was_high == 0 &&
+              mbcrypto_test_vault_scratch_all_wiped() == 1,
+              "V032-H-017: forced SW fallback secp256k1 d=1 sample matches exact KAT & wipes scratch");
+        mbcrypto_test_set_force_sfj_unavailable(0);
+
+        /* Vault key import validation uses mlocked scratch: wipe fault fails closed with zero leak */
+        uint32_t before_active = mbcrypto_secret_arena_domain_active_count(MBCRYPTO_DOMAIN_ECDSA_VAULT);
+        uint64_t bad_tok = 99ULL, bad_gen = 99ULL;
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_SCRATCH);
+        mbcrypto_status_t st_imp_wf = mbcrypto_vault_handle_alloc_from_bytes(
+            MBCRYPTO_CURVE_SECP256K1, k1_d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &bad_tok, &bad_gen);
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(st_imp_wf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_imp_wf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              bad_tok == 0ULL && bad_gen == 0ULL &&
+              mbcrypto_secret_arena_domain_active_count(MBCRYPTO_DOMAIN_ECDSA_VAULT) == before_active &&
+              mbcrypto_test_vault_scratch_quarantined_count() >= 1U,
+              "V032-H-017: vault key import scratch wipe fault fails closed without leaking key slot");
+
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, p_tok, p_gen).code == MBCRYPTO_OK,
+              "V032-H-017: free P-256 handle");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, k1_tok, k1_gen).code == MBCRYPTO_OK,
+              "V032-H-017: free secp256k1 handle");
+        mbcrypto_test_secret_arena_teardown();
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 3. V032-H-018: Mlocked Keyed HMAC Workspace on HW & SW SHA-256 + trap  */
+    /* ---------------------------------------------------------------------- */
+    {
+        /* RFC 4231 Test Case 6 (131-byte key exercises derive_k0_ws) & Test Case 2 */
+        uint8_t long_key[131];
+        memset(long_key, 0xAA, sizeof(long_key));
+        static const uint8_t tc6_msg[] = "Test Using Larger Than Block-Size Key - Hash Key First";
+        uint8_t tc6_want[32];
+        CHECK(hex_decode("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+                         tc6_want, 32U) == 32, "V032-H-018: dec RFC 4231 TC6");
+
+        for (int sw_mode = 0; sw_mode <= 1; ++sw_mode) {
+            mbcrypto_test_set_force_sha256_sw(sw_mode);
+            mbcrypto_handle_t kh = 0ULL;
+            CHECK(mbcrypto_hmac_sha256_key_new(long_key, sizeof(long_key), &kh).code == MBCRYPTO_OK,
+                  sw_mode ? "V032-H-018: SW key_new >64B" : "V032-H-018: HW/default key_new >64B");
+            CHECK(mbcrypto_test_hmac_ws_all_wiped() == 1,
+                  sw_mode ? "V032-H-018: SW HMAC workspace wiped after key_new"
+                          : "V032-H-018: HW/default HMAC workspace wiped after key_new");
+            uint8_t mac[32];
+            CHECK(mbcrypto_hmac_sha256(kh, tc6_msg, sizeof(tc6_msg) - 1U, mac).code == MBCRYPTO_OK &&
+                  memcmp(mac, tc6_want, 32U) == 0,
+                  sw_mode ? "V032-H-018: SW HMAC-SHA256 matches RFC 4231 TC6"
+                          : "V032-H-018: HW/default HMAC-SHA256 matches RFC 4231 TC6");
+            CHECK(mbcrypto_test_hmac_ws_all_wiped() == 1,
+                  sw_mode ? "V032-H-018: SW HMAC workspace wiped after hmac"
+                          : "V032-H-018: HW/default HMAC workspace wiped after hmac");
+
+            /* Panic trap unwind inside HMAC wipes mlocked workspace and zeroes out32 */
+            memset(mac, 0xCC, 32U);
+            mbcrypto_test_set_in_flight_hook(v032_panic_trap_hook, NULL);
+            mbcrypto_status_t st_trap = mbcrypto_hmac_sha256(kh, tc6_msg, sizeof(tc6_msg) - 1U, mac);
+            mbcrypto_test_set_in_flight_hook(NULL, NULL);
+            CHECK(st_trap.code == MBCRYPTO_ERR_PANIC_CONTAINED &&
+                  st_trap.detail == MBCRYPTO_DETAIL_TRAP_CAUGHT &&
+                  memcmp(mac, zero32, 32U) == 0 &&
+                  mbcrypto_test_hmac_ws_all_wiped() == 1,
+                  sw_mode ? "V032-H-018: SW panic trap wipes HMAC workspace & zeroes out"
+                          : "V032-H-018: HW/default panic trap wipes HMAC workspace & zeroes out");
+
+            CHECK(mbcrypto_key_free(kh).code == MBCRYPTO_OK, "V032-H-018: free HMAC key");
+        }
+        mbcrypto_test_set_force_sha256_sw(0);
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 4. V032-H-016: Unified Wipe-Verify & Quarantine Across ALL 5 Classes   */
+    /* ---------------------------------------------------------------------- */
+    {
+        /* Class A: HMAC key slot quarantine */
+        uint8_t kbytes[32];
+        memset(kbytes, 0x42, sizeof(kbytes));
+        mbcrypto_handle_t hkey = 0ULL;
+        CHECK(mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hkey).code == MBCRYPTO_OK,
+              "V032-H-016: alloc HMAC key");
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_HMAC_KEY);
+        mbcrypto_status_t st_kf = mbcrypto_key_free(hkey);
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(st_kf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_kf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              mbcrypto_test_key_quarantined_count() == 1U,
+              "V032-H-016: HMAC key wipe fault quarantines slot");
+        uint8_t mac[32];
+        mbcrypto_status_t st_use_q = mbcrypto_hmac_sha256(hkey, (const uint8_t *)"x", 1U, mac);
+        CHECK(st_use_q.code == MBCRYPTO_ERR_STALE_HANDLE &&
+              st_use_q.detail == MBCRYPTO_DETAIL_SLOT_QUARANTINED,
+              "V032-H-016: quarantined HMAC key handle invalidated with SLOT_QUARANTINED");
+
+        /* Class B: HMAC workspace quarantine (exhaust all 8 -> SLOT_EXHAUSTED) */
+        mbcrypto_handle_t hkey2 = 0ULL;
+        CHECK(mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hkey2).code == MBCRYPTO_OK,
+              "V032-H-016: alloc second HMAC key");
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_HMAC_WORKSPACE);
+        for (uint32_t i = 0U; i < MBCRYPTO_HMAC_WORKSPACE_SLOTS; ++i) {
+            memset(mac, 0xDD, 32U);
+            mbcrypto_status_t st_hw = mbcrypto_hmac_sha256(hkey2, (const uint8_t *)"m", 1U, mac);
+            CHECK(st_hw.code == MBCRYPTO_ERR_INTERNAL &&
+                  st_hw.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+                  memcmp(mac, zero32, 32U) == 0,
+                  "V032-H-016: HMAC workspace wipe fault zeroes output & quarantines slot");
+        }
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(mbcrypto_test_hmac_ws_quarantined_count() == MBCRYPTO_HMAC_WORKSPACE_SLOTS,
+              "V032-H-016: all 8 HMAC workspaces quarantined");
+        mbcrypto_status_t st_hw_exh = mbcrypto_hmac_sha256(hkey2, (const uint8_t *)"m", 1U, mac);
+        CHECK(st_hw_exh.code == MBCRYPTO_ERR_CAPACITY &&
+              st_hw_exh.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+              "V032-H-016: quarantined HMAC workspaces NEVER reissued");
+        CHECK(mbcrypto_key_free(hkey2).code == MBCRYPTO_OK, "V032-H-016: free second HMAC key");
+        mbcrypto_test_key_arena_teardown();
+
+        /* Class C: General secret slot quarantine */
+        /* First measure how many FREE general slots exist before quarantine */
+        mbcrypto_handle_t probe_hs[MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS];
+        uint32_t cap_before = 0U;
+        for (uint32_t i = 0U; i < MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS; ++i) {
+            if (mbcrypto_secret_alloc_with_flags(
+                    32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &probe_hs[cap_before], NULL).code == MBCRYPTO_OK) {
+                cap_before += 1U;
+            } else {
+                break;
+            }
+        }
+        for (uint32_t i = 0U; i < cap_before; ++i) {
+            CHECK(mbcrypto_secret_wipe_free(probe_hs[i]).code == MBCRYPTO_OK,
+                  "V032-H-016: release capacity probe general slot");
+        }
+        CHECK(cap_before >= 2U, "V032-H-016: at least 2 free general slots available");
+
+        mbcrypto_handle_t g_h = 0ULL;
+        CHECK(mbcrypto_secret_alloc_with_flags(32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &g_h, NULL).code == MBCRYPTO_OK,
+              "V032-H-016: alloc general secret");
+        CHECK(mbcrypto_secret_load(g_h, kbytes, 32U).code == MBCRYPTO_OK, "V032-H-016: load general secret");
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_GENERAL_SECRET);
+        mbcrypto_status_t st_gf = mbcrypto_secret_wipe_free(g_h);
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(st_gf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_gf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              mbcrypto_test_secret_domain_quarantined_count(MBCRYPTO_DOMAIN_GENERAL) == 1U &&
+              mbcrypto_secret_arena_slot_is_wiped(g_h) == 0,
+              "V032-H-016: general secret wipe fault quarantines slot and is_wiped == 0");
+        uint8_t rbuf[32];
+        mbcrypto_status_t st_gr = mbcrypto_secret_read(g_h, rbuf, 32U);
+        CHECK(st_gr.code == MBCRYPTO_ERR_STALE_HANDLE &&
+              st_gr.detail == MBCRYPTO_DETAIL_SLOT_QUARANTINED,
+              "V032-H-016: quarantined general secret handle rejected with SLOT_QUARANTINED");
+        /* Allocate all remaining free slots -> total MUST be cap_before - 1 (quarantined slot never reused) */
+        mbcrypto_handle_t fill_hs[MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS];
+        memset(fill_hs, 0, sizeof(fill_hs));
+        for (uint32_t i = 0U; i < cap_before - 1U; ++i) {
+            CHECK(mbcrypto_secret_alloc_with_flags(
+                      32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &fill_hs[i], NULL).code == MBCRYPTO_OK,
+                  "V032-H-016: fill remaining free general slots");
+        }
+        mbcrypto_handle_t over_h = 0ULL;
+        CHECK(mbcrypto_secret_alloc_with_flags(
+                  32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &over_h, NULL).code == MBCRYPTO_ERR_CAPACITY,
+              "V032-H-016: quarantined general slot NEVER reissued (cap reduced by 1)");
+        for (uint32_t i = 0U; i < cap_before - 1U; ++i) {
+            CHECK(mbcrypto_secret_wipe_free(fill_hs[i]).code == MBCRYPTO_OK,
+                  "V032-H-016: clean up filled general slot");
+        }
+
+        /* Class D: Vault secret / nonce slot quarantine */
+        uint64_t vt = 0ULL, vg = 0ULL;
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(
+                  MBCRYPTO_CURVE_SECP256K1, k1_d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &vt, &vg).code == MBCRYPTO_OK,
+              "V032-H-016: alloc vault handle");
+        mbcrypto_test_set_force_wipe_verify_fail_mask(MBCRYPTO_WIPE_FAULT_VAULT_SECRET);
+        mbcrypto_status_t st_vf = mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, vt, vg);
+        mbcrypto_test_set_force_wipe_verify_fail_mask(0U);
+        CHECK(st_vf.code == MBCRYPTO_ERR_INTERNAL &&
+              st_vf.detail == MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED &&
+              mbcrypto_test_secret_domain_quarantined_count(MBCRYPTO_DOMAIN_ECDSA_VAULT) == 1U &&
+              mbcrypto_vault_handle_is_live(MBCRYPTO_CURVE_SECP256K1, vt, vg) == 0,
+              "V032-H-016: vault secret wipe fault quarantines slot and invalidates handle");
+        uint8_t out_r[32], out_s[32];
+        int wh = 0;
+        mbcrypto_status_t st_vq = mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
+            MBCRYPTO_CURVE_SECP256K1, vt, vg, dig_sample, 0U, 1, out_r, out_s, &wh);
+        CHECK(st_vq.code == MBCRYPTO_ERR_STALE_HANDLE &&
+              st_vq.detail == MBCRYPTO_DETAIL_SLOT_QUARANTINED,
+              "V032-H-016: quarantined vault handle rejected with SLOT_QUARANTINED");
+        mbcrypto_test_secret_arena_teardown();
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 5. V032-H-019: Arena Lifecycle Hooks, Page-Size & RLIMIT_MEMLOCK Check */
+    /* ---------------------------------------------------------------------- */
+    {
+        size_t req = 0U;
+        /* Exact complete 3-arena budgets on 4K (64 KiB), 16K (80 KiB), 64K (192 KiB) */
+        CHECK(mbcrypto_validate_arena_geometry(4096U, 65536ULL, &req).code == MBCRYPTO_OK &&
+              req == 65536U, "V032-H-019: 4K geometry accepts exact 64 KiB budget");
+        CHECK(mbcrypto_validate_arena_geometry(4096U, 65535ULL, &req).detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              req == 65536U, "V032-H-019: 4K geometry rejects 64 KiB - 1");
+
+        CHECK(mbcrypto_validate_arena_geometry(16384U, 81920ULL, &req).code == MBCRYPTO_OK &&
+              req == 81920U, "V032-H-019: 16K geometry accepts exact 80 KiB budget");
+        CHECK(mbcrypto_validate_arena_geometry(16384U, 81919ULL, &req).detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              req == 81920U, "V032-H-019: 16K geometry rejects 80 KiB - 1");
+
+        CHECK(mbcrypto_validate_arena_geometry(65536U, 196608ULL, &req).code == MBCRYPTO_OK &&
+              req == 196608U, "V032-H-019: 64K geometry accepts exact 192 KiB budget");
+        CHECK(mbcrypto_validate_arena_geometry(65536U, 196607ULL, &req).detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED &&
+              req == 196608U, "V032-H-019: 64K geometry rejects 192 KiB - 1");
+
+        /* Unsupported page sizes fail closed without silent 4096 fallback */
+        static const size_t bad_pages[6] = { 0U, 1024U, 2048U, 8192U, 32768U, 131072U };
+        for (size_t i = 0U; i < 6U; ++i) {
+            mbcrypto_status_t st_bp = mbcrypto_validate_arena_geometry(
+                bad_pages[i], UINT64_MAX, &req);
+            CHECK(st_bp.code == MBCRYPTO_ERR_INTERNAL &&
+                  st_bp.detail == MBCRYPTO_DETAIL_ARENA_INIT_FAILED && req == 0U,
+                  "V032-H-019: unsupported host page size fails closed");
+        }
+
+        /* Hook registration failures (pthread_atfork & atexit) fail closed */
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_key_arena_teardown();
+        mbcrypto_test_reset_lifecycle_for_test();
+        mbcrypto_test_set_force_atfork_fail(1);
+        mbcrypto_handle_t h_af = 0ULL;
+        mbcrypto_status_t st_af = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_af, NULL);
+        mbcrypto_test_set_force_atfork_fail(0);
+        CHECK(st_af.code == MBCRYPTO_ERR_INTERNAL &&
+              st_af.detail == MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED && h_af == 0ULL,
+              "V032-H-019: pthread_atfork failure rejects arena init fail-closed");
+
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_reset_lifecycle_for_test();
+        mbcrypto_test_set_force_atexit_fail(1);
+        mbcrypto_handle_t h_ae = 0ULL;
+        mbcrypto_status_t st_ae = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_ae, NULL);
+        mbcrypto_test_set_force_atexit_fail(0);
+        CHECK(st_ae.code == MBCRYPTO_ERR_INTERNAL &&
+              st_ae.detail == MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED && h_ae == 0ULL,
+              "V032-H-019: atexit failure rejects arena init fail-closed");
+
+        /* Runtime page-size override (unsupported 8192) fails closed */
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_reset_lifecycle_for_test();
+        mbcrypto_test_set_override_page_size(8192U);
+        mbcrypto_handle_t h_pg = 0ULL;
+        mbcrypto_status_t st_pg = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_pg, NULL);
+        mbcrypto_test_set_override_page_size(0U);
+        CHECK(st_pg.code == MBCRYPTO_ERR_INTERNAL &&
+              st_pg.detail == MBCRYPTO_DETAIL_ARENA_INIT_FAILED && h_pg == 0ULL,
+              "V032-H-019: runtime unsupported page size (8192) fails closed without 4096 fallback");
+
+        /* Runtime RLIMIT_MEMLOCK override below budget fails closed with MLOCK_REQUIRED */
+        long host_pg = sysconf(_SC_PAGESIZE);
+        size_t host_req = 0U;
+        CHECK(host_pg > 0 &&
+              mbcrypto_validate_arena_geometry((size_t)host_pg, UINT64_MAX, &host_req).code == MBCRYPTO_OK,
+              "V032-H-019: host page size is supported");
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_set_override_rlim_memlock(1, (uint64_t)(host_req - 1U));
+        mbcrypto_handle_t h_rl_lo = 0ULL;
+        mbcrypto_status_t st_rl_lo = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_rl_lo, NULL);
+        mbcrypto_test_set_override_rlim_memlock(0, 0ULL);
+        CHECK(st_rl_lo.code == MBCRYPTO_ERR_INTERNAL &&
+              st_rl_lo.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED && h_rl_lo == 0ULL,
+              "V032-H-019: RLIMIT_MEMLOCK one byte below total locked geometry fails closed");
+
+        /* Exact budget succeeds */
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_set_override_rlim_memlock(1, (uint64_t)host_req);
+        mbcrypto_handle_t h_rl_ok = 0ULL;
+        mbcrypto_status_t st_rl_ok = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &h_rl_ok, NULL);
+        mbcrypto_test_set_override_rlim_memlock(0, 0ULL);
+        CHECK(st_rl_ok.code == MBCRYPTO_OK && h_rl_ok != 0ULL,
+              "V032-H-019: exact RLIMIT_MEMLOCK budget admits strict guarded allocation");
+        CHECK(mbcrypto_secret_wipe_free(h_rl_ok).code == MBCRYPTO_OK, "V032-H-019: wipe h_rl_ok");
+        mbcrypto_test_secret_arena_teardown();
+        mbcrypto_test_key_arena_teardown();
+    }
+}
+
+/* Pre-init real setrlimit(RLIMIT_MEMLOCK) negative control: MUST run before parent
+ * initializes any guarded arena (g_owner_pid == 0). */
+static void test_v032_h019_preinit_under_budget_fork(void) {
+    long host_pg = sysconf(_SC_PAGESIZE);
+    size_t host_req = 0U;
+    CHECK(host_pg > 0 &&
+          mbcrypto_validate_arena_geometry((size_t)host_pg, UINT64_MAX, &host_req).code == MBCRYPTO_OK,
+          "V032-H-019 preinit: host page size is supported");
+    pid_t pid = fork();
+    CHECK(pid >= 0, "V032-H-019 preinit: fork child for real RLIMIT_MEMLOCK under-budget check");
+    if (pid == 0) {
+        struct rlimit rl;
+        rl.rlim_cur = (rlim_t)(host_req - (size_t)host_pg);
+        rl.rlim_max = rl.rlim_cur;
+        if (setrlimit(RLIMIT_MEMLOCK, &rl) != 0) {
+            _exit(2);
+        }
+        mbcrypto_handle_t ch = 0ULL;
+        mbcrypto_status_t cst = mbcrypto_secret_alloc_with_flags(
+            32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &ch, NULL);
+        if (cst.code == MBCRYPTO_ERR_INTERNAL &&
+            cst.detail == MBCRYPTO_DETAIL_MLOCK_REQUIRED && ch == 0ULL) {
+            _exit(0);
+        }
+        _exit(3);
+    } else if (pid > 0) {
+        int wstatus = 0;
+        CHECK(waitpid(pid, &wstatus, 0) == pid &&
+              WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0,
+              "V032-H-019 preinit: real forked child with under-budget RLIMIT_MEMLOCK fails closed with MLOCK_REQUIRED");
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* V032-H-021: Evidence binding verification & stale-digest negative controls */
+/* -------------------------------------------------------------------------- */
+
+static int read_entire_text_file(const char *path, char **out_buf) {
+    *out_buf = NULL;
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL) {
+        return -1;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        (void)fclose(fp);
+        return -1;
+    }
+    long sz = ftell(fp);
+    if (sz <= 0 || sz > 1048576L) {
+        (void)fclose(fp);
+        return -1;
+    }
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        (void)fclose(fp);
+        return -1;
+    }
+    char *buf = (char *)malloc((size_t)sz + 1U);
+    if (buf == NULL) {
+        (void)fclose(fp);
+        return -1;
+    }
+    size_t n = fread(buf, 1U, (size_t)sz, fp);
+    (void)fclose(fp);
+    if (n != (size_t)sz) {
+        free(buf);
+        return -1;
+    }
+    buf[sz] = '\0';
+    *out_buf = buf;
+    return 0;
+}
+
+static int compute_file_sha256_hex(const char *path, char out_hex[65]) {
+    out_hex[0] = '\0';
+    (void)mbcrypto_verify_source_file_sha256(path, out_hex);
+    return (strlen(out_hex) == 64U) ? 0 : -1;
+}
+
+static int json_has_field_digest(const char *json, const char *field_name, const char *hex64) {
+    char needle[192];
+    int n = snprintf(needle, sizeof(needle), "\"%s\": \"sha256:%s\"", field_name, hex64);
+    if (n <= 0 || (size_t)n >= sizeof(needle)) {
+        return 0;
+    }
+    return strstr(json, needle) != NULL;
+}
+
+static int validate_evidence_binding_json(
+    const char *json,
+    const char *mbcrypto_c_sha,
+    const char *mbcrypto_h_sha,
+    const char *build_stamp_sha,
+    const char *makefile_sha,
+    const char *stub_sha,
+    const char *moon_pkg_sha,
+    const char *secret_arena_sha,
+    const char *vault_handle_sha,
+    const char *ct_asm_sha,
+    const char *test_c_sha
+) {
+    if (json == NULL) {
+        return -1;
+    }
+    if (strstr(json, "cc (GCC)") != NULL ||
+        strstr(json, "system cc") != NULL ||
+        strstr(json, "NOT_CLAIMED") != NULL) {
+        return -2;
+    }
+    if (strstr(json, "\"compiler\": \"clang version 23.1.3 (pinned via \\\"stub-cc\\\": \\\"clang\\\" in libs/crypto_ffi/moon.pkg)\"") == NULL) {
+        return -3;
+    }
+    if (!json_has_field_digest(json, "included_source_digest", mbcrypto_c_sha) ||
+        !json_has_field_digest(json, "source_digest", mbcrypto_c_sha) ||
+        !json_has_field_digest(json, "header_digest", mbcrypto_h_sha) ||
+        !json_has_field_digest(json, "build_stamp_digest", build_stamp_sha) ||
+        !json_has_field_digest(json, "makefile_digest", makefile_sha) ||
+        !json_has_field_digest(json, "stub_digest", stub_sha) ||
+        !json_has_field_digest(json, "manifest_digest", moon_pkg_sha) ||
+        !json_has_field_digest(json, "secret_arena_digest", secret_arena_sha) ||
+        !json_has_field_digest(json, "vault_handle_digest", vault_handle_sha) ||
+        !json_has_field_digest(json, "ct_asm_script_digest", ct_asm_sha) ||
+        !json_has_field_digest(json, "test_source_digest", test_c_sha)) {
+        return -4;
+    }
+    if (strstr(json, "\"verify_r_from_k_enforced\": true") == NULL ||
+        strstr(json, "\"wipe_readback_and_quarantine\": true") == NULL ||
+        strstr(json, "\"keyed_hmac_mlocked_workspace\": true") == NULL ||
+        strstr(json, "\"rlimit_memlock_and_page_geometry_enforced\": true") == NULL ||
+        strstr(json, "\"ct_asm_audit_verified\": true") == NULL) {
+        return -5;
+    }
+    return 0;
+}
+
+static void test_v032_h021_evidence_binding(void) {
+    char *ev_json = NULL;
+    char *moon_pkg = NULL;
+    CHECK(read_entire_text_file("../evidence-binding.json", &ev_json) == 0 && ev_json != NULL,
+          "V032-H-021: read libs/crypto_ffi/evidence-binding.json");
+    CHECK(read_entire_text_file("../moon.pkg", &moon_pkg) == 0 && moon_pkg != NULL,
+          "V032-H-021: read libs/crypto_ffi/moon.pkg");
+    if (ev_json == NULL || moon_pkg == NULL) {
+        free(ev_json);
+        free(moon_pkg);
+        return;
+    }
+    CHECK(strstr(moon_pkg, "\"stub-cc\": \"clang\"") != NULL,
+          "V032-H-021: libs/crypto_ffi/moon.pkg pins stub-cc to clang");
+
+    char sha_c[65], sha_h[65], sha_stamp[65], sha_mk[65], sha_stub[65];
+    char sha_pkg[65], sha_arena[65], sha_vh[65], sha_ct[65], sha_test[65];
+    CHECK(compute_file_sha256_hex("mbcrypto.c", sha_c) == 0, "V032-H-021: hash mbcrypto.c");
+    CHECK(strcmp(sha_c, mbcrypto_c_source_sha256()) == 0,
+          "V032-H-021: live mbcrypto.c hash matches compiled-in stamp");
+    CHECK(compute_file_sha256_hex("mbcrypto.h", sha_h) == 0, "V032-H-021: hash mbcrypto.h");
+    CHECK(compute_file_sha256_hex("mbcrypto_build_stamp.h", sha_stamp) == 0,
+          "V032-H-021: hash mbcrypto_build_stamp.h");
+    CHECK(compute_file_sha256_hex("Makefile", sha_mk) == 0, "V032-H-021: hash Makefile");
+    CHECK(compute_file_sha256_hex("../mbcrypto_stub.c", sha_stub) == 0,
+          "V032-H-021: hash mbcrypto_stub.c");
+    CHECK(compute_file_sha256_hex("../moon.pkg", sha_pkg) == 0, "V032-H-021: hash moon.pkg");
+    CHECK(compute_file_sha256_hex("../secret_arena.mbt", sha_arena) == 0,
+          "V032-H-021: hash secret_arena.mbt");
+    CHECK(compute_file_sha256_hex("../vault_handle.mbt", sha_vh) == 0,
+          "V032-H-021: hash vault_handle.mbt");
+    CHECK(compute_file_sha256_hex("check_ct_asm.sh", sha_ct) == 0,
+          "V032-H-021: hash check_ct_asm.sh");
+    CHECK(compute_file_sha256_hex("test_mbcrypto.c", sha_test) == 0,
+          "V032-H-021: hash test_mbcrypto.c");
+
+    CHECK(validate_evidence_binding_json(
+              ev_json, sha_c, sha_h, sha_stamp, sha_mk, sha_stub,
+              sha_pkg, sha_arena, sha_vh, sha_ct, sha_test) == 0,
+          "V032-H-021: evidence-binding.json matches live source digests, clang stub-cc, and guard scope");
+
+    /* Negative control 1: stale mbcrypto.c source digest MUST block publication */
+    char *mut_digest = (char *)malloc(strlen(ev_json) + 1U);
+    CHECK(mut_digest != NULL, "V032-H-021 neg: alloc digest copy");
+    if (mut_digest != NULL) {
+        strcpy(mut_digest, ev_json);
+        char *p = strstr(mut_digest, "\"included_source_digest\": \"sha256:");
+        CHECK(p != NULL, "V032-H-021 neg: locate included_source_digest");
+        if (p != NULL) {
+            char *hexp = p + strlen("\"included_source_digest\": \"sha256:");
+            *hexp = (*hexp == '0') ? '1' : '0';
+            CHECK(validate_evidence_binding_json(
+                      mut_digest, sha_c, sha_h, sha_stamp, sha_mk, sha_stub,
+                      sha_pkg, sha_arena, sha_vh, sha_ct, sha_test) != 0,
+                  "V032-H-021 neg: stale included_source_digest fails validation");
+        }
+        free(mut_digest);
+    }
+
+    /* Negative control 2: stale moon.pkg manifest digest MUST block publication */
+    char *mut_pkg = (char *)malloc(strlen(ev_json) + 1U);
+    CHECK(mut_pkg != NULL, "V032-H-021 neg: alloc pkg copy");
+    if (mut_pkg != NULL) {
+        strcpy(mut_pkg, ev_json);
+        char *p = strstr(mut_pkg, "\"manifest_digest\": \"sha256:");
+        CHECK(p != NULL, "V032-H-021 neg: locate manifest_digest");
+        if (p != NULL) {
+            char *hexp = p + strlen("\"manifest_digest\": \"sha256:");
+            *hexp = (*hexp == 'a') ? 'b' : 'a';
+            CHECK(validate_evidence_binding_json(
+                      mut_pkg, sha_c, sha_h, sha_stamp, sha_mk, sha_stub,
+                      sha_pkg, sha_arena, sha_vh, sha_ct, sha_test) != 0,
+                  "V032-H-021 neg: stale manifest_digest fails validation");
+        }
+        free(mut_pkg);
+    }
+
+    /* Negative control 3: stale compiler identity ("cc (GCC)") MUST block publication */
+    char *mut_cc = (char *)malloc(strlen(ev_json) + 32U);
+    CHECK(mut_cc != NULL, "V032-H-021 neg: alloc compiler copy");
+    if (mut_cc != NULL) {
+        strcpy(mut_cc, ev_json);
+        char *p = strstr(mut_cc, "clang version 23.1.3");
+        CHECK(p != NULL, "V032-H-021 neg: locate clang compiler string");
+        if (p != NULL) {
+            memcpy(p, "cc (GCC) 16.1.1 2026", 20U);
+            CHECK(validate_evidence_binding_json(
+                      mut_cc, sha_c, sha_h, sha_stamp, sha_mk, sha_stub,
+                      sha_pkg, sha_arena, sha_vh, sha_ct, sha_test) != 0,
+                  "V032-H-021 neg: stale cc (GCC) compiler identity fails validation");
+        }
+        free(mut_cc);
+    }
+
+    /* Negative control 4: stale guard scope claim MUST block publication */
+    char *mut_scope = (char *)malloc(strlen(ev_json) + 32U);
+    CHECK(mut_scope != NULL, "V032-H-021 neg: alloc scope copy");
+    if (mut_scope != NULL) {
+        strcpy(mut_scope, ev_json);
+        char *p = strstr(mut_scope, "\"verify_r_from_k_enforced\": true");
+        CHECK(p != NULL, "V032-H-021 neg: locate verify_r_from_k_enforced");
+        if (p != NULL) {
+            memcpy(p + strlen("\"verify_r_from_k_enforced\": "), "fals", 4U);
+            CHECK(validate_evidence_binding_json(
+                      mut_scope, sha_c, sha_h, sha_stamp, sha_mk, sha_stub,
+                      sha_pkg, sha_arena, sha_vh, sha_ct, sha_test) != 0,
+                  "V032-H-021 neg: stale guard scope fails validation");
+        }
+        free(mut_scope);
+    }
+
+    free(ev_json);
+    free(moon_pkg);
+}
+
 int main(void) {
-    /* Run #19 FIRST before parent initializes any guarded arena so forked children
-     * begin with clean VmLck == 0 under setrlimit(RLIMIT_MEMLOCK, 64 KiB). */
+    /* Run #19 and V032-H-019 under-budget fork FIRST before parent initializes any
+     * guarded arena so forked children begin with clean VmLck == 0 and g_owner_pid == 0. */
     test_mlock_64kib_order_independence();
+    test_v032_h019_preinit_under_budget_fork();
 
     test_rfc4231();
     test_wycheproof_edges();
@@ -3499,6 +4318,8 @@ int main(void) {
     test_a7_d6_typed_vault_handles_and_b66_build_stamp();
     test_r1_hw_sha256_and_safegcd62();
     test_r1_audit_fixes_h5_f13_f14_h7a();
+    test_v032_hardening_c04_r01_and_h014_h019();
+    test_v032_h021_evidence_binding();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

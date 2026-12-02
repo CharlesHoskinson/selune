@@ -1014,7 +1014,7 @@ test "native custody signer: curve isolation, guarded vault counters, PrehashAut
   assert_eq(mv.derive_k_count, 10)
   assert_eq(mv.free_count, 10)
   assert_eq(mv.slots.length(), 2)
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir_wb1)
   assert_eq(mv.slots.length(), 0)
 }
@@ -1328,7 +1328,7 @@ test "P0-3, R1 & R2 (SOL-02, SOL-03, D1-F7, D1-F11): pre-reservation validation,
     signer.reservation_state("fail-closed-rkey"),
     Some(Unresolved("journal-mark-resolved-failed")),
   )
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir_wb2)
 }
 
@@ -1405,7 +1405,7 @@ test "SOL-02 & SOL-03: durable FileJournalSink + GuardedSecretVault restart reco
   let pend_rkey_p2 = wb_simulate_crash_pending_on_disk(s1, h_p2, "P256FipsCustody", dig_pending_p2).unwrap()
 
   // Close Process 1 (frees live vault slots + releases flock)
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
   assert_eq(mv1.slots.length(), 0)
 
   // Weak vault rejected on recover_from_journal too
@@ -1531,7 +1531,7 @@ test "SOL-02 & SOL-03: durable FileJournalSink + GuardedSecretVault restart reco
   assert_eq(mv2.derive_k_count, 2)
   assert_eq(mv2.free_count, 3) // 1 rejected wrong-secret reload handle + 2 ephemeral k handles
 
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(mv2.slots.length(), 0)
 }
@@ -1564,7 +1564,7 @@ test "SOL-02 & D1-F2: real POSIX FileJournalSink failure injection fails closed 
   )
   assert_true(s1.aliases.get("k-fail") is None)
   assert_eq(mv1.slots.length(), 0)
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
   wb_cleanup_dir(dir1)
 
   // 2. Failing POSIX sink on Pending flush (BEFORE vault.derive_k_rfc6979!) fences reservation Unresolved & fails closed
@@ -1608,7 +1608,7 @@ test "SOL-02 & D1-F2: real POSIX FileJournalSink failure injection fails closed 
     s2.reservation_state(rkey_pend),
     Some(Unresolved("journal-pending-flush-failed")),
   )
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir2)
   assert_eq(mv2.slots.length(), 0)
 
@@ -1660,7 +1660,7 @@ test "SOL-02 & D1-F2: real POSIX FileJournalSink failure injection fails closed 
     )
       is Err(_),
   )
-  s3.close()
+  assert_eq(s3.close(), Ok(()))
   wb_cleanup_dir(dir3)
   assert_eq(mv3.slots.length(), 0)
 }
@@ -1780,7 +1780,7 @@ test "F-01 & F-02 native whitebox: real C11 mbcrypto open_native_strict end-to-e
   // Ephemeral k handles freed immediately after signing; only the 2 long-lived keys remain
   assert_eq(ffi_ecdsa_vault_active_count(), active_before + 2U)
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -1960,7 +1960,7 @@ test "bone4b_bone5b_vault_nonce_lease_alias_custody_and_high_s_policy_native" {
   )
   assert_eq(mv.derive_k_count, dk3 + 1)
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir_b5b)
 }
 
@@ -2014,7 +2014,8 @@ test "Finding #2 regression: key-material revocation blocks cross-label and cros
   let _h_live = s1.import_secp256k1_key("key-live", "phys-label-live", 1L, d3_k1).unwrap()
 
   // Active d3 CANNOT be simultaneously imported on the opposite curve or under a second label!
-  let allocs_before = mv1.alloc_count
+  // V032-H-017: Rejected imports allocate directly into guarded vault and immediately wipe/free on rejection (0 leaked slots).
+  let live_before = mv1.slots.length()
   assert_eq(
     s1.import_p256_key("key-live-p2", "phys-label-live-p2", 1L, d3_p2),
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
@@ -2023,7 +2024,8 @@ test "Finding #2 regression: key-material revocation blocks cross-label and cros
     s1.import_secp256k1_key("key-live-dup", "phys-label-live-2", 1L, d3_k1),
     Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
   )
-  assert_eq(mv1.alloc_count, allocs_before)
+  assert_eq(mv1.slots.length(), live_before)
+  assert_eq(mv1.alloc_count - mv1.free_count, live_before)
 
   // 2. Revoke d1 (secp256k1, label A) and d2 (P-256, label P)
   assert_eq(s1.revoke_key(h_a), Ok(()))
@@ -2073,7 +2075,7 @@ test "Finding #2 regression: key-material revocation blocks cross-label and cros
     s1.import_secp256k1_key("key-p2-as-k1", "phys-label-P2-k1", 1L, d2_k1),
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
   assert_eq(mv1.slots.length(), 0)
 
   // 7. After durable restart recovery: revoked d1 and d2 STILL fail closed across ALL labels & curves!
@@ -2101,7 +2103,7 @@ test "Finding #2 regression: key-material revocation blocks cross-label and cros
     Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
   )
   assert_eq(mv2.slots.length(), 0)
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir)
 }
 
@@ -2147,7 +2149,7 @@ test "Finding #5 regression: reload tampering (curve swap, secret substitution, 
   let h1_p2 = s1.import_p256_key("p2-std", "phys-f5-p2", 1L, d_p2_std).unwrap()
   let orig_q_k1 = s1.stored_public_key(h1_k1).unwrap()
   let orig_q_p2 = s1.stored_public_key(h1_p2).unwrap()
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
 
   // Restart and attempt every tampering vector
   let mv2 = MockGuardedVault::new()
@@ -2224,7 +2226,7 @@ test "Finding #5 regression: reload tampering (curve swap, secret substitution, 
       is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
 
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   assert_eq(mv2.slots.length(), 0)
   wb_cleanup_dir(dir)
 }
@@ -2357,7 +2359,7 @@ test "Finding #16 regression: profile-independent nonce reservation blocks cross
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
   )
   assert_eq(mv1.derive_k_count, 3)
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
 
   // 5. Across durable restart recovery: Secp256k1Cip49 on `dig_high` (signed under Der before restart)
   //    and Secp256k1Der on `dig_rev` (signed under Cip49 before restart) STILL fail closed!
@@ -2390,7 +2392,7 @@ test "Finding #16 regression: profile-independent nonce reservation blocks cross
     Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
   )
   assert_eq(mv2.derive_k_count, 0)
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir)
 }
 
@@ -2460,7 +2462,7 @@ test "07-05 native: ambiguous post-rename revocation sync error fences signer an
     signer.compact_journal(),
     Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
   )
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
 
   // Fresh recovery MUST see the disk revocation and permanently block `d1`!
   let s_rec = EcdsaCustodySigner::recover_from_journal(dir, seed, vault~).unwrap()
@@ -2479,7 +2481,7 @@ test "07-05 native: ambiguous post-rename revocation sync error fences signer an
     s_rec.import_secp256k1_key("k-0705-fresh-label", "phys-0705-fresh", 1L, d1),
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
-  s_rec.close()
+  assert_eq(s_rec.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -2594,7 +2596,7 @@ test "07-06 & 07-09 native: live reconciliation of failed pending and resolve co
     auth_b,
   ).unwrap()
   assert_eq(signer.reservation_state(rkey_res), Some(Resolved(dig_res)))
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
 
   // Restart recovery preserves BOTH reconciled records and their operator attribution (`07-09`)!
   let s2 = EcdsaCustodySigner::recover_from_journal(dir, seed, vault~).unwrap()
@@ -2616,7 +2618,7 @@ test "07-06 & 07-09 native: live reconciliation of failed pending and resolve co
       reason: "resolve-flush-recovered-after-io-error",
     }),
   )
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -2680,7 +2682,7 @@ test "07-07 native: EcdsaCustodySigner::compact_journal preserves revocations an
   assert_eq(summary.pruned_entries, 12)
   assert_eq(summary.retained_entries, 1) // Pending/Unresolved fence retained!
   assert_true(summary.retained_revocations >= 1)
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
 
   // Restart recovery after compaction: revocation, unresolved fence, key binding, and replay block all hold!
   let (s2, auth2) = EcdsaCustodySigner::recover_from_journal_with_prehash_authority(
@@ -2722,7 +2724,7 @@ test "07-07 native: EcdsaCustodySigner::compact_journal preserves revocations an
     auth_0707,
   ).unwrap()
   assert_true(s2.reservation_state(rkey_unres) is Some(Resolved(_)))
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -2860,7 +2862,7 @@ test "c11 guarded arena scalar signing (#7/#32): zero d exports during native se
   assert_eq(c_scalar_sign_calls, 3)
   assert_eq(d_read_during_sign, 0)
 
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -3126,7 +3128,7 @@ test "A4 + D9 native: detached reservation_state copy, single-use PrehashedSignC
     verifier.verify_cip49(pk_k1, dig1.to_bytes(), out1.p1363_bytes()).is_valid(),
   )
 
-  durable.close()
+  assert_eq(durable.close(), Ok(()))
   wb_cleanup_dir(dir)
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
@@ -3256,13 +3258,13 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
       Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
     )
 
-    signer.close()
+    assert_eq(signer.close(), Ok(()))
     wb_cleanup_dir(dir)
   }
 
-  // Positive control + R1-H7a bound fallback split path (sign_attempt_rfc6979_ct: None)
-  let mut split_calls = 0
-  let fallback_vault : GuardedSecretVault = {
+  // V032-H-017: Missing sign_attempt_rfc6979_ct (`None`) OR `VaultAttemptUnsupported` MUST
+  // fail closed with `Err(ForbiddenCapability)` instead of dropping to MoonBit-heap limbs!
+  let no_ws_vault : GuardedSecretVault = {
     policy_flags: raw_vault.policy_flags,
     alloc_secret: raw_vault.alloc_secret,
     free_secret: raw_vault.free_secret,
@@ -3270,22 +3272,15 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
     read_u64_le4: raw_vault.read_u64_le4,
     wipe_u64_array: raw_vault.wipe_u64_array,
     derive_k_rfc6979: raw_vault.derive_k_rfc6979,
-    sign_scalar_ct: match raw_vault.sign_scalar_ct {
-      Some(c_fn) =>
-        Some(fn(curve, d_h, k_h, r_be, dig, norm_low) {
-          split_calls = split_calls + 1
-          c_fn(curve, d_h, k_h, r_be, dig, norm_low)
-        })
-      None => None
-    },
+    sign_scalar_ct: raw_vault.sign_scalar_ct,
     sign_attempt_rfc6979_ct: None,
   }
-  let seed_fb = ascii_bytes("r1-h7a-bound-split-fallback-0001")
+  let seed_fb = ascii_bytes("v032-h017-no-heap-fallback-00001")
   let (dir_fb, signer_fb, auth_fb) = fresh_durable_signer_with_prehash(
-    "h7a-split-fallback",
+    "v032-h017-no-ws",
     seed_fb,
-    "ops-h7a-fb",
-    fallback_vault,
+    "ops-h017-no-ws",
+    no_ws_vault,
   )
   let h_fb_k1 = signer_fb.import_secp256k1_key_with_policy(
     "fb-k1",
@@ -3303,26 +3298,528 @@ test "R1-H7b (F-02) CRYPTO-Q4: accelerated sign_attempt_rfc6979_ct bit-flip in r
   ).unwrap()
   let cap_fb_k1 = signer_fb.authorize_prehashed_cap(auth_fb, h_fb_k1, "fb-k1").unwrap()
   let cap_fb_p2 = signer_fb.authorize_prehashed_cap(auth_fb, h_fb_p2, "fb-p2").unwrap()
-  let out_fb_k1 = signer_fb.sign_prehashed(h_fb_k1, "Secp256k1Cip49", dig_test, cap_fb_k1).unwrap()
-  let out_fb_p2 = signer_fb.sign_prehashed(h_fb_p2, "P256FipsCustody", dig_sample, cap_fb_p2).unwrap()
-  assert_eq(split_calls, 2)
-  assert_false(signer_fb.is_fenced())
   assert_eq(
-    @codec.bytes_to_hex(out_fb_p2.r_bytes),
+    signer_fb.sign_prehashed(h_fb_k1, "Secp256k1Cip49", dig_test, cap_fb_k1),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    signer_fb.sign_prehashed(h_fb_p2, "P256FipsCustody", dig_sample, cap_fb_p2),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(signer_fb.close(), Ok(()))
+  wb_cleanup_dir(dir_fb)
+
+  // V032-H-017: VaultAttemptUnsupported also fails closed on BOTH curves (zero heap fallback)
+  let unsup_vault : GuardedSecretVault = {
+    policy_flags: raw_vault.policy_flags,
+    alloc_secret: raw_vault.alloc_secret,
+    free_secret: raw_vault.free_secret,
+    is_live: raw_vault.is_live,
+    read_u64_le4: raw_vault.read_u64_le4,
+    wipe_u64_array: raw_vault.wipe_u64_array,
+    derive_k_rfc6979: raw_vault.derive_k_rfc6979,
+    sign_scalar_ct: raw_vault.sign_scalar_ct,
+    sign_attempt_rfc6979_ct: Some(fn(_curve, _dh, _dig, _ridx, _norm) {
+      Ok(VaultAttemptUnsupported)
+    }),
+  }
+  let seed_unsup = ascii_bytes("v032-h017-unsup-fail-closed-0002")
+  let (dir_un, signer_un, auth_un) = fresh_durable_signer_with_prehash(
+    "v032-h017-unsup",
+    seed_unsup,
+    "ops-h017-un",
+    unsup_vault,
+  )
+  let h_un_k1 = signer_un.import_secp256k1_key_with_policy(
+    "un-k1",
+    "phys-un-k1",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let h_un_p2 = signer_un.import_p256_key_with_policy(
+    "un-p2",
+    "phys-un-p2",
+    1L,
+    d_p2,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let cap_un_k1 = signer_un.authorize_prehashed_cap(auth_un, h_un_k1, "un-k1").unwrap()
+  let cap_un_p2 = signer_un.authorize_prehashed_cap(auth_un, h_un_p2, "un-p2").unwrap()
+  assert_eq(
+    signer_un.sign_prehashed(h_un_k1, "Secp256k1Cip49", dig_test, cap_un_k1),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    signer_un.sign_prehashed(h_un_p2, "P256FipsCustody", dig_sample, cap_un_p2),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(signer_un.close(), Ok(()))
+  wb_cleanup_dir(dir_un)
+
+  // Positive control: real native strict vault executes inside mlocked C workspace on both curves
+  let seed_ok = ascii_bytes("v032-h017-mlocked-workspace-0003")
+  let (dir_ok, signer_ok, auth_ok) = fresh_durable_signer_with_prehash(
+    "v032-h017-ok",
+    seed_ok,
+    "ops-h017-ok",
+    raw_vault,
+  )
+  let h_ok_k1 = signer_ok.import_secp256k1_key_with_policy(
+    "ok-k1",
+    "phys-ok-k1",
+    1L,
+    d_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let h_ok_p2 = signer_ok.import_p256_key_with_policy(
+    "ok-p2",
+    "phys-ok-p2",
+    1L,
+    d_p2,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let cap_ok_k1 = signer_ok.authorize_prehashed_cap(auth_ok, h_ok_k1, "ok-k1").unwrap()
+  let cap_ok_p2 = signer_ok.authorize_prehashed_cap(auth_ok, h_ok_p2, "ok-p2").unwrap()
+  let out_ok_k1 = signer_ok.sign_prehashed(h_ok_k1, "Secp256k1Cip49", dig_test, cap_ok_k1).unwrap()
+  let out_ok_p2 = signer_ok.sign_prehashed(h_ok_p2, "P256FipsCustody", dig_sample, cap_ok_p2).unwrap()
+  assert_false(signer_ok.is_fenced())
+  assert_eq(
+    @codec.bytes_to_hex(out_ok_p2.r_bytes),
     "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
   )
   assert_eq(
-    @codec.bytes_to_hex(out_fb_p2.s_bytes),
+    @codec.bytes_to_hex(out_ok_p2.s_bytes),
     "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
   )
-  let pk_fb_k1 = match signer_fb.stored_public_key(h_fb_k1).unwrap() {
+  let pk_ok_k1 = match signer_ok.stored_public_key(h_ok_k1).unwrap() {
     Secp256k1(pt) => pt.to_sec1_compressed()
     _ => abort("expected secp256k1 pubkey")
   }
   assert_true(
-    verify_secp256k1_cip49(pk_fb_k1, dig_test.to_bytes(), out_fb_k1.p1363_bytes) is Valid,
+    verify_secp256k1_cip49(pk_ok_k1, dig_test.to_bytes(), out_ok_k1.p1363_bytes) is Valid,
   )
-  signer_fb.close()
-  wb_cleanup_dir(dir_fb)
+  assert_eq(signer_ok.close(), Ok(()))
+  wb_cleanup_dir(dir_ok)
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before)
+}
+
+///|
+fn wb_fresh_dir(tag : String) -> String {
+  let dir = "/tmp/selune-v030-custody-v032-" + tag
+  wb_cleanup_dir(dir)
+  dir
+}
+
+///|
+/// V032-H-015: Guarded BIP-340 Schnorr custody signing positive vectors, stored-P mismatch,
+/// ambiguous commit fencing, nonce wipe fault propagation, aux-rand policy, and raw-route exclusion.
+test "V032-H-015: guarded BIP-340 Schnorr custody signing, stored-P mismatch, ambiguous commit, and raw-route exclusion" {
+  // 1. Raw-route exclusion & capability metadata check
+  let all_caps = schnorr_signing_capabilities()
+  assert_eq(all_caps.length(), 3)
+  let guarded_caps = guarded_schnorr_custody_capabilities()
+  assert_eq(guarded_caps.length(), 1)
+  assert_eq(guarded_caps[0].surface_id, SCHNORR_BIP340_CUSTODY_PROFILE_ID)
+  assert_eq(guarded_caps[0].surface_class, GuardedCustody)
+  assert_true(guarded_caps[0].guarded_vault_required)
+  assert_true(guarded_caps[0].durable_reservation_required)
+  assert_true(guarded_caps[0].stored_pubkey_self_verify_required)
+  assert_true(guarded_caps[0].production_custody_allowed)
+  assert_true(
+    validate_guarded_schnorr_surface(SCHNORR_BIP340_CUSTODY_PROFILE_ID) is Ok(_),
+  )
+  assert_eq(
+    validate_guarded_schnorr_surface("raw:sign_schnorr_secp256k1_typed"),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    validate_guarded_schnorr_surface("raw:sign_schnorr_secp256k1_bip340_with_aux"),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  // 2. Positive BIP-340 Vector 0 on real native GuardedSecretVault through DurableSigner
+  //    d = 3, aux = 0^32, msg = 0^32 -> exact BIP-340 vector 0!
+  let active_before = ffi_ecdsa_vault_active_count()
+  let vault = GuardedSecretVault::open_native_strict().unwrap()
+  let dir = wb_fresh_dir("v032-h015-schnorr-pos")
+  let seed = ascii_bytes("v032-h015-schnorr-custody-seed01")
+  let durable = DurableSigner::new_durable(dir, seed, vault~).unwrap()
+
+  let d_vec0 = must_hex(
+    "0000000000000000000000000000000000000000000000000000000000000003",
+  )
+  let msg_vec0 = Bytes::make(32, b'\x00')
+  let want_sig0 = "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+  let want_pk0 = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+
+  let h_k1 = durable.import_secp256k1_key("schnorr-k1", "phys-schnorr-k1", 1L, d_vec0).unwrap()
+  let d_p2 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let h_p2 = durable.import_p256_key("schnorr-p2", "phys-schnorr-p2", 1L, d_p2).unwrap()
+
+  // P-256 handle rejected fail-closed with BoundaryMismatch
+  assert_eq(
+    durable.sign_schnorr_bip340(h_p2, msg_vec0),
+    Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
+  )
+  // Invalid ExplicitAux32 length rejected BEFORE reserving any nonce
+  assert_eq(
+    durable.sign_schnorr_bip340(h_k1, msg_vec0, aux_policy=ExplicitAux32(Bytes::make(31, b'\x01'))),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    durable.sign_schnorr_bip340(h_k1, msg_vec0, aux_policy=ExplicitAux32(Bytes::make(33, b'\x01'))),
+    Err(@crypto_types.ProtocolErrorCode::InvalidEncoding),
+  )
+
+  // DeterministicZero matches exact BIP-340 vector 0!
+  let out0 = durable.sign_schnorr_bip340(h_k1, msg_vec0).unwrap()
+  assert_eq(out0.profile_id, SCHNORR_BIP340_CUSTODY_PROFILE_ID)
+  assert_eq(@codec.bytes_to_hex(out0.pubkey_xonly_32), want_pk0)
+  assert_eq(@codec.bytes_to_hex(out0.sig_64), want_sig0)
+  assert_eq(verify_schnorr_secp256k1(out0.pubkey_xonly_32, msg_vec0, out0.sig_64), Valid)
+  assert_true(durable.reservation_state(out0.reservation_key) is Some(Resolved(_)))
+  assert_false(durable.is_fenced())
+  // Nonce slot released cleanly: only the 2 long-term keys remain active in native vault
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before + 2U)
+
+  // Replaying same (key, msg, aux) MUST fail closed with NonceAlreadyReserved
+  assert_eq(
+    durable.sign_schnorr_bip340(h_k1, msg_vec0),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+
+  // ExplicitAux32 with valid 32-byte auxiliary randomness succeeds & verifies
+  let aux_32 = must_hex(
+    "0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  let out_aux = durable.sign_schnorr_bip340(
+    h_k1,
+    ascii_bytes("guarded-schnorr-explicit-aux-msg"),
+    aux_policy=ExplicitAux32(aux_32),
+  ).unwrap()
+  assert_eq(
+    verify_schnorr_secp256k1(
+      out_aux.pubkey_xonly_32,
+      ascii_bytes("guarded-schnorr-explicit-aux-msg"),
+      out_aux.sig_64,
+    ),
+    Valid,
+  )
+  assert_eq(durable.close(), Ok(()))
+  wb_cleanup_dir(dir)
+
+  // 3. Stored-P mismatch MUST withhold signature, fence signer, and record durable Unresolved
+  let dir_pm = wb_fresh_dir("v032-h015-schnorr-pmismatch")
+  let seed_pm = ascii_bytes("v032-h015-schnorr-pmismatch-0002")
+  let d_pm = DurableSigner::new_durable(dir_pm, seed_pm, vault~).unwrap()
+  let h_pm = d_pm.import_secp256k1_key("schnorr-pm", "phys-schnorr-pm", 1L, d_vec0).unwrap()
+  // Corrupt stored_public_key in internal map to simulate stored-P mismatch fault
+  let wrong_q = @curve.generator_secp256k1()
+  let inner_pm = d_pm.as_custody_signer()
+  match inner_pm.keys.get(h_pm.label_hex) {
+    Some(rec) => inner_pm.keys.set(h_pm.label_hex, { ..rec, stored_public_key: Secp256k1(wrong_q) })
+    None => abort("expected stored key record")
+  }
+  assert_eq(
+    d_pm.sign_schnorr_bip340(h_pm, ascii_bytes("stored-p-mismatch-msg")),
+    Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+  )
+  assert_true(d_pm.is_fenced())
+  assert_eq(d_pm.fenced_reason(), Some("self-verify-failed"))
+  assert_eq(
+    d_pm.sign_schnorr_bip340(h_pm, ascii_bytes("post-fence-msg")),
+    Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
+  )
+  assert_eq(d_pm.close(), Ok(()))
+  wb_cleanup_dir(dir_pm)
+
+  // 4. Ambiguous commit on Schnorr resolve flush MUST withhold signature & fence signer
+  let dir_amb = wb_fresh_dir("v032-h015-schnorr-ambig")
+  let seed_amb = ascii_bytes("v032-h015-schnorr-ambig-seed0003")
+  let d_amb = DurableSigner::new_durable(dir_amb, seed_amb, vault~).unwrap()
+  let h_amb = d_amb.import_secp256k1_key("schnorr-amb", "phys-schnorr-amb", 1L, d_vec0).unwrap()
+  // Trigger post-rename fsync failure on pending/resolve commit -> ambiguous commit fences!
+  wb_custody_fail_next_post_rename_fsync(1)
+  let amb_res = d_amb.sign_schnorr_bip340(h_amb, ascii_bytes("ambig-schnorr-msg"))
+  wb_custody_fail_next_post_rename_fsync(0)
+  assert_eq(amb_res, Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome))
+  assert_true(d_amb.is_fenced())
+  assert_eq(
+    d_amb.sign_schnorr_bip340(h_amb, ascii_bytes("after-ambig-msg")),
+    Err(@crypto_types.ProtocolErrorCode::UnresolvedProviderOutcome),
+  )
+  assert_eq(d_amb.close(), Ok(()))
+  wb_cleanup_dir(dir_amb)
+
+  // 5. Schnorr guarded nonce wipe failure MUST fail closed, withhold signature, and fence signer
+  let mv = MockGuardedVault::new()
+  let dir_wf = wb_fresh_dir("v032-h015-schnorr-wipefail")
+  let seed_wf = ascii_bytes("v032-h015-schnorr-wipefail-00004")
+  let d_wf = DurableSigner::new_durable(dir_wf, seed_wf, vault=mv.as_vault()).unwrap()
+  let h_wf = d_wf.import_secp256k1_key("schnorr-wf", "phys-schnorr-wf", 1L, d_vec0).unwrap()
+  mv.fail_next_free = true
+  let wf_res = d_wf.sign_schnorr_bip340(h_wf, ascii_bytes("wipe-fault-schnorr-msg"))
+  assert_eq(wf_res, Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+  assert_true(d_wf.is_fenced())
+  assert_eq(d_wf.fenced_reason(), Some("vault-wipe-schnorr-nonce-failed"))
+  assert_eq(d_wf.close(), Ok(()))
+  wb_cleanup_dir(dir_wf)
+
+  assert_eq(ffi_ecdsa_vault_active_count(), active_before)
+}
+
+///|
+/// V032-H-016: Close, rollback, key-rotation, and revoke wipe failures MUST propagate to the
+/// owning boundary and fence the signer instead of being swallowed.
+test "V032-H-016: EcdsaCustodySigner/DurableSigner close, rollback, rotation, and revoke propagate wipe failures" {
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_k1_b = must_hex(
+    "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  )
+  let d_p2 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+
+  // 1. DurableSigner::close() propagates vault wipe failure and fences signer
+  let mv1 = MockGuardedVault::new()
+  let dir1 = wb_fresh_dir("v032-h016-close-wipe")
+  let s1 = DurableSigner::new_durable(
+    dir1,
+    ascii_bytes("v032-h016-close-wipe-seed-000001"),
+    vault=mv1.as_vault(),
+  ).unwrap()
+  let _ = s1.import_secp256k1_key("k1", "phys-c1", 1L, d_k1).unwrap()
+  let _ = s1.import_p256_key("p2", "phys-c2", 1L, d_p2).unwrap()
+  mv1.fail_next_free = true
+  assert_eq(s1.close(), Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+  assert_true(s1.is_fenced())
+  assert_eq(s1.fenced_reason(), Some("vault-wipe-close-failed"))
+  // All remaining slots were still freed deterministically despite the first failure
+  assert_eq(mv1.slots.length(), 0)
+  wb_cleanup_dir(dir1)
+
+  // 2. Rollback wipe failure on rejected duplicate key material propagates and fences
+  let mv2 = MockGuardedVault::new()
+  let dir2 = wb_fresh_dir("v032-h016-rollback-wipe")
+  let s2 = DurableSigner::new_durable(
+    dir2,
+    ascii_bytes("v032-h016-rollback-wipe-seed-002"),
+    vault=mv2.as_vault(),
+  ).unwrap()
+  let _ = s2.import_secp256k1_key("k1", "phys-r1", 1L, d_k1).unwrap()
+  mv2.fail_next_free = true
+  // Duplicate d_k1 under a new physical_key_id fails import_secp256k1_vault_handle -> rollback free fails!
+  assert_eq(
+    s2.import_secp256k1_key("k1-dup", "phys-r2", 1L, d_k1),
+    Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
+  )
+  assert_true(s2.is_fenced())
+  assert_eq(s2.fenced_reason(), Some("vault-wipe-rollback-failed"))
+  assert_eq(s2.close(), Ok(()))
+  wb_cleanup_dir(dir2)
+
+  // 3. Key-rotation old-slot wipe failure propagates and fences
+  let mv3 = MockGuardedVault::new()
+  let dir3 = wb_fresh_dir("v032-h016-rotate-wipe")
+  let s3 = DurableSigner::new_durable(
+    dir3,
+    ascii_bytes("v032-h016-rotate-wipe-seed-00003"),
+    vault=mv3.as_vault(),
+  ).unwrap()
+  let _ = s3.import_secp256k1_key("k-rot", "phys-rot", 1L, d_k1).unwrap()
+  mv3.fail_next_free = true
+  assert_eq(
+    s3.import_secp256k1_key("k-rot", "phys-rot", 2L, d_k1_b),
+    Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch),
+  )
+  assert_true(s3.is_fenced())
+  assert_eq(s3.fenced_reason(), Some("vault-wipe-rotation-failed"))
+  assert_eq(s3.close(), Ok(()))
+  wb_cleanup_dir(dir3)
+
+  // 4. revoke_key wipe failure propagates and fences
+  let mv4 = MockGuardedVault::new()
+  let dir4 = wb_fresh_dir("v032-h016-revoke-wipe")
+  let s4 = DurableSigner::new_durable(
+    dir4,
+    ascii_bytes("v032-h016-revoke-wipe-seed-00004"),
+    vault=mv4.as_vault(),
+  ).unwrap()
+  let h4 = s4.import_p256_key("p-rev", "phys-rev", 1L, d_p2).unwrap()
+  mv4.fail_next_free = true
+  assert_eq(s4.revoke_key(h4), Err(@crypto_types.ProtocolErrorCode::BoundaryMismatch))
+  assert_true(s4.is_fenced())
+  assert_eq(s4.fenced_reason(), Some("vault-wipe-revoke-failed"))
+  assert_eq(s4.close(), Ok(()))
+  wb_cleanup_dir(dir4)
+}
+
+///|
+/// V032-H-020: Symmetric P-256 and secp256k1 custody facade parity on `DurableSigner` +
+/// stored-Q mismatch withholding, fencing, and durable `Unresolved` persistence on BOTH curves.
+test "V032-H-020: DurableSigner P-256 & secp256k1 facade parity and stored-Q mismatch fencing on both curves" {
+  let active_before = ffi_ecdsa_vault_active_count()
+  let vault = GuardedSecretVault::open_native_strict().unwrap()
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p2 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let dig_sample = @codec.sha256_digest(ascii_bytes("sample"))
+  let dig_test = @codec.sha256_digest(ascii_bytes("test"))
+
+  // 1. Symmetric P-256 & secp256k1 lifecycle strictly through DurableSigner API
+  let dir = wb_fresh_dir("v032-h020-parity")
+  let seed = ascii_bytes("v032-h020-durable-parity-seed001")
+  let (ds1, auth1) = DurableSigner::new_durable_with_prehash_authority(
+    dir,
+    seed,
+    "ops-h020-1",
+    vault~,
+  ).unwrap()
+
+  let h_p2 = ds1.import_p256_key_with_policy(
+    "h020-p2",
+    "phys-h020-p2",
+    1L,
+    d_p2,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let vh_k1 = vault.alloc_secp256k1(d_k1).unwrap()
+  let h_k1 = ds1.import_secp256k1_vault_handle(
+    "h020-k1",
+    "phys-h020-k1",
+    1L,
+    vh_k1,
+    EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+
+  assert_true(ds1.stored_public_key(h_p2) is Ok(P256(_)))
+  assert_true(ds1.stored_public_key(h_k1) is Ok(Secp256k1(_)))
+  assert_false(ds1.is_fenced())
+  assert_eq(ds1.fenced_reason(), None)
+  let h_p2_alias = ds1.register_alias("h020-p2-alias", h_p2).unwrap()
+  let cap_p2 = ds1.authorize_prehashed_cap(auth1, h_p2_alias, "h020-p2-sign").unwrap()
+  let cap_k1 = ds1.authorize_prehashed_cap(auth1, h_k1, "h020-k1-sign").unwrap()
+  let out_p2 = ds1.sign_prehashed(h_p2_alias, "P256FipsCustody", dig_sample, cap_p2).unwrap()
+  let out_k1 = ds1.sign_prehashed(h_k1, "Secp256k1Cip49", dig_test, cap_k1).unwrap()
+  assert_true(ds1.reservation_state(out_p2.reservation_key) is Some(Resolved(_)))
+  assert_true(ds1.reservation_state(out_k1.reservation_key) is Some(Resolved(_)))
+  assert_true(ds1.lookup_reservation_record(out_p2.reservation_key) is Some(_))
+  assert_true(ds1.journal_entry_count() >= 2)
+  assert_true(ds1.compact_journal() is Ok(_))
+  assert_eq(ds1.close(), Ok(()))
+
+  // Recover via DurableSigner::recover_from_journal_with_prehash_authority and reload BOTH curves!
+  let (ds2, auth2) = DurableSigner::recover_from_journal_with_prehash_authority(
+    dir,
+    seed,
+    "ops-h020-2",
+    vault~,
+  ).unwrap()
+  let h2_p2 = ds2.reload_recovered_p256_key(
+    "h020-p2",
+    "phys-h020-p2",
+    1L,
+    d_p2,
+    policy=EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let vh2_k1 = vault.alloc_secp256k1(d_k1).unwrap()
+  let h2_k1 = ds2.reload_recovered_secp256k1_vault_handle(
+    "h020-k1",
+    "phys-h020-k1",
+    1L,
+    vh2_k1,
+    policy=EcdsaKeyImportPolicy::with_prehashed(),
+  ).unwrap()
+  let tr_p2 = make_test_transcript("v032-h020-p2-post-recovery")
+  let tr_k1 = make_test_transcript("v032-h020-k1-post-recovery")
+  assert_true(ds2.sign_transcript(h2_p2, "P256FipsCustody", tr_p2) is Ok(_))
+  assert_true(ds2.sign_transcript(h2_k1, "Secp256k1Cip49", tr_k1) is Ok(_))
+  // Replay of pre-restart prehashed digest still blocked on both curves
+  let cap2_p2 = ds2.authorize_prehashed_cap(auth2, h2_p2, "h020-p2-replay").unwrap()
+  assert_eq(
+    ds2.sign_prehashed(h2_p2, "P256FipsCustody", dig_sample, cap2_p2),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  assert_eq(ds2.revoke_key(h2_p2), Ok(()))
+  assert_eq(ds2.revoke_key(h2_k1), Ok(()))
+  assert_eq(ds2.close(), Ok(()))
+  wb_cleanup_dir(dir)
+
+  // 2. Stored-Q mismatch on BOTH P-256 and secp256k1 through DurableSigner:
+  //    withholds signature, fences signer, and persists Unresolved across restart!
+  for is_p256 in [true, false] {
+    let tag = if is_p256 { "v032-h020-q-p256" } else { "v032-h020-q-k1" }
+    let q_dir = wb_fresh_dir(tag)
+    let q_seed = @codec.sha256_digest(ascii_bytes("h020-q-mismatch-" + tag)).to_bytes()
+    let (dq, q_auth) = DurableSigner::new_durable_with_prehash_authority(
+      q_dir,
+      q_seed,
+      "ops-h020-q",
+      vault~,
+    ).unwrap()
+    let (hq, prof, mat_fp) = if is_p256 {
+      let h = dq.import_p256_key_with_policy(
+        "q-p2",
+        "phys-q-p2",
+        1L,
+        d_p2,
+        EcdsaKeyImportPolicy::with_prehashed(),
+      ).unwrap()
+      let inner = dq.as_custody_signer()
+      match inner.keys.get(h.label_hex) {
+        Some(rec) =>
+          inner.keys.set(
+            h.label_hex,
+            { ..rec, stored_public_key: P256(@curve.generator_p256()) },
+          )
+        None => abort("expected p256 record")
+      }
+      (h, "P256FipsCustody", h.physical_key_hex)
+    } else {
+      let h = dq.import_secp256k1_key_with_policy(
+        "q-k1",
+        "phys-q-k1",
+        1L,
+        d_k1,
+        EcdsaKeyImportPolicy::with_prehashed(),
+      ).unwrap()
+      let inner = dq.as_custody_signer()
+      match inner.keys.get(h.label_hex) {
+        Some(rec) =>
+          inner.keys.set(
+            h.label_hex,
+            { ..rec, stored_public_key: Secp256k1(@curve.generator_secp256k1()) },
+          )
+        None => abort("expected secp256k1 record")
+      }
+      (h, "Secp256k1Cip49", h.physical_key_hex)
+    }
+    let cap_q = dq.authorize_prehashed_cap(q_auth, hq, "stored-q-mismatch").unwrap()
+    let curve = if is_p256 { @vocab.EcdsaCurve::P256 } else { @vocab.EcdsaCurve::Secp256k1 }
+    let rkey_q = build_reservation_key(curve, mat_fp, 1L, dig_sample, 0).canonical_string()
+    assert_eq(
+      dq.sign_prehashed(hq, prof, dig_sample, cap_q),
+      Err(@crypto_types.ProtocolErrorCode::InvalidProof),
+    )
+    assert_true(dq.is_fenced())
+    assert_eq(dq.fenced_reason(), Some("self-verify-failed"))
+    assert_eq(dq.reservation_state(rkey_q), Some(Unresolved("self-verify-failed")))
+    assert_eq(dq.close(), Ok(()))
+
+    // Restart recovery MUST still preserve durable Unresolved("self-verify-failed")!
+    let dq_rec = DurableSigner::recover_from_journal(q_dir, q_seed, vault~).unwrap()
+    assert_eq(dq_rec.reservation_state(rkey_q), Some(Unresolved("self-verify-failed")))
+    assert_eq(dq_rec.close(), Ok(()))
+    wb_cleanup_dir(q_dir)
+  }
+
   assert_eq(ffi_ecdsa_vault_active_count(), active_before)
 }
