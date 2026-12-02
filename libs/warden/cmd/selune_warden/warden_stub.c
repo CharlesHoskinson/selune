@@ -488,6 +488,65 @@ int32_t warden_git_structural_head(
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_git_changed_paths(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  char base_ref[128];
+  char *tag_argv[] = {
+    "git", "-C", root, "describe", "--tags", "--abbrev=0", "HEAD^", NULL
+  };
+  int tn = run_git_capture(root, tag_argv, base_ref, sizeof(base_ref));
+  while (tn > 0 && (base_ref[tn - 1] == '\n' || base_ref[tn - 1] == '\r' || base_ref[tn - 1] == ' ')) {
+    tn--;
+  }
+  if (tn <= 0) {
+    snprintf(base_ref, sizeof(base_ref), "%s", "HEAD~1");
+  } else {
+    base_ref[tn] = '\0';
+  }
+  char range_arg[160];
+  snprintf(range_arg, sizeof(range_arg), "%s..HEAD", base_ref);
+  char *diff1_argv[] = {
+    "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", range_arg, NULL
+  };
+  int n1 = run_git_capture(root, diff1_argv, (char *)out_buf, (size_t)out_cap);
+  if (n1 < 0) n1 = 0;
+  size_t pos = (size_t)n1;
+  if (pos > 0 && pos + 1 < (size_t)out_cap && out_buf[pos - 1] != '\n') {
+    out_buf[pos++] = '\n';
+  }
+  if (pos + 2 < (size_t)out_cap) {
+    char *diff2_argv[] = {
+      "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", "HEAD", NULL
+    };
+    int n2 = run_git_capture(root, diff2_argv, (char *)(out_buf + pos), (size_t)out_cap - pos);
+    if (n2 > 0) {
+      pos += (size_t)n2;
+    }
+  }
+  out_buf[pos] = '\0';
+  return (int32_t)pos;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_stop_flag_present(void) {
+  char path[PATH_MAX];
+  const char *xdg = getenv("XDG_RUNTIME_DIR");
+  int n = 0;
+  if (xdg && xdg[0] != '\0') {
+    n = snprintf(path, sizeof(path), "%s/disk-governor/STOP", xdg);
+  } else {
+    n = snprintf(path, sizeof(path), "/run/user/%u/disk-governor/STOP", (unsigned int)geteuid());
+  }
+  if (n <= 0 || (size_t)n >= sizeof(path)) return 0;
+  struct stat st;
+  return stat(path, &st) == 0 ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
 void warden_exit(int32_t code) {
   exit(code);
 }

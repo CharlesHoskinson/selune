@@ -3,8 +3,10 @@
 # Pure bash + quint + jq + sha256sum (zero Python).
 # Runs CustodyWalAnchor, VaultSplitFfiProtocol, and silverfire_multicore with
 # pinned seeds, 2,000 traces x <=20 steps on every safe model, explicit action
-# witness reachability checks, and deterministic defect negative controls
-# refuting their target invariant within <= 5 transitions.
+# witness reachability checks (including scaled ancestor-window + compaction
+# witness `WitWindowCrossedAndCompacted`), and ALL declared defect negative
+# controls (including MTM1..MTM8 with explicit multi-slot commit scope for
+# MTM5 & MTM7) verifying exact Quint invariant-violation output.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +14,8 @@ OUT_PATH="${ROOT_DIR}/receipts/quint-controls-v032.json"
 MAX_SAMPLES=2000
 MAX_STEPS=20
 CONTROL_MAX_STEPS=5
+MULTI_SLOT_CONTROL_MAX_STEPS=10
+BASE_REF=""
 CHECK_PATHS=()
 
 while [[ $# -gt 0 ]]; do
@@ -20,12 +24,16 @@ while [[ $# -gt 0 ]]; do
       OUT_PATH="$2"
       shift 2
       ;;
+    --base)
+      BASE_REF="$2"
+      shift 2
+      ;;
     --check-path)
       CHECK_PATHS+=("$2")
       shift 2
       ;;
     --help|-h)
-      echo "Usage: $0 [--out PATH] [--check-path REPO_REL_PATH]..."
+      echo "Usage: $0 [--out PATH] [--base GIT_REF] [--check-path REPO_REL_PATH]..."
       exit 0
       ;;
     *)
@@ -35,12 +43,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -e "/run/user/1000/disk-governor/STOP" ]]; then
-  echo "ERROR: /run/user/1000/disk-governor/STOP exists; aborting Quint run." >&2
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+STOP_FLAG="${RUNTIME_DIR}/disk-governor/STOP"
+if [[ -e "${STOP_FLAG}" ]]; then
+  echo "ERROR: ${STOP_FLAG} exists; aborting Quint run." >&2
   exit 1
 fi
 
-for req_bin in quint jq sha256sum; do
+for req_bin in quint jq sha256sum git; do
   if ! command -v "${req_bin}" >/dev/null 2>&1; then
     echo "ERROR: required tool '${req_bin}' not found on PATH." >&2
     exit 1
@@ -65,7 +75,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Validate any explicit --check-path arguments against the changed-path map
+# Protocol-governed path classification (stateful FFI, durable custody, worker ownership)
+is_protocol_governed_path() {
+  local p="$1"
+  case "${p}" in
+    libs/*custody*/*|libs/*ffi*/*|ffi/*|libs/*_mt/*|libs/*_mt_web/*|spec/CustodyWalAnchor.qnt|spec/VaultSplitFfiProtocol.qnt|models/quint/silverfire_multicore.qnt)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+# Validate affected paths against the changed-path map
 # (fail closed if a stateful FFI, durable custody, or worker-ownership path has no mapped model).
 resolve_model_for_path() {
   local p="$1"
@@ -73,7 +96,7 @@ resolve_model_for_path() {
     libs/crypto_custody/*|spec/CustodyWalAnchor.qnt)
       echo "CustodyWalAnchor"
       ;;
-    libs/crypto_ffi/csrc/*|libs/crypto_ffi/*|ffi/c/*|spec/VaultSplitFfiProtocol.qnt)
+    libs/crypto_ffi/*|ffi/c/*|spec/VaultSplitFfiProtocol.qnt)
       echo "VaultSplitFfiProtocol"
       ;;
     libs/silverfire_mt/*|libs/silverfire_mt_web/*|models/quint/silverfire_multicore.qnt)
@@ -85,19 +108,45 @@ resolve_model_for_path() {
   esac
 }
 
-if [[ ${#CHECK_PATHS[@]} -gt 0 ]]; then
-  for cp in "${CHECK_PATHS[@]}"; do
-    mapped="$(resolve_model_for_path "${cp}")"
-    if [[ -z "${mapped}" ]]; then
-      echo "ERROR: affected path '${cp}' lacks a mapped bounded protocol model!" >&2
-      exit 1
-    fi
-  done
+if [[ -z "${BASE_REF}" ]]; then
+  BASE_REF="$(git -C "${ROOT_DIR}" describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo HEAD~1)"
 fi
+
+# B-07: Default --check-path dynamically from git diff --name-only when omitted
+if [[ ${#CHECK_PATHS[@]} -eq 0 ]]; then
+  while IFS= read -r changed_p; do
+    [[ -n "${changed_p}" ]] || continue
+    if is_protocol_governed_path "${changed_p}"; then
+      CHECK_PATHS+=("${changed_p}")
+    fi
+  done < <(
+    {
+      git -C "${ROOT_DIR}" diff --diff-filter=ACMR --name-only "${BASE_REF}..HEAD" 2>/dev/null || true
+      git -C "${ROOT_DIR}" diff --diff-filter=ACMR --name-only HEAD 2>/dev/null || true
+    } | sort -u
+  )
+fi
+
+if [[ ${#CHECK_PATHS[@]} -eq 0 ]]; then
+  echo "ERROR: no protocol-governed paths resolved from --check-path or git diff (${BASE_REF}..HEAD); refusing vacuous check!" >&2
+  exit 1
+fi
+
+CHECKED_PATHS_JSONL="${TMP_DIR}/checked_paths.jsonl"
+: > "${CHECKED_PATHS_JSONL}"
+for cp in "${CHECK_PATHS[@]}"; do
+  mapped="$(resolve_model_for_path "${cp}")"
+  if [[ -z "${mapped}" ]]; then
+    echo "ERROR: affected path '${cp}' lacks a mapped bounded protocol model!" >&2
+    exit 1
+  fi
+  jq -cn --arg path "${cp}" --arg model_id "${mapped}" '{path: $path, model_id: $model_id}' >> "${CHECKED_PATHS_JSONL}"
+done
 
 QUINT_VERSION="$(quint --version 2>/dev/null | tr -d '\r\n')"
 GENERATED_AT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 GIT_HEAD="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
+GIT_TREE_SHA="$(git -C "${ROOT_DIR}" rev-parse 'HEAD^{tree}' 2>/dev/null || echo unknown)"
 
 # Helper: run one safe model (typecheck + quint test + quint run 2000x20 + witnesses)
 # Outputs JSON object for the model to "$out_json".
@@ -192,25 +241,35 @@ run_safe_model() {
     }' > "${out_json}"
 }
 
-# Helper: run one <=5-step defect negative control.
-# Verifies exit code 1 + [violation] (never a QNT syntax error) + steps <= CONTROL_MAX_STEPS.
+# Helper: run one defect negative control with strict Quint invariant-violation verification.
+# Verifies exit code 1 + [violation] Found an issue + target invariant name +
+# "error: Invariant violated" (never a QNT syntax/type/runtime error) + steps <= max_steps_allowed.
 run_defect_control() {
   local model_id="$1"
   local rel_file="$2"
   local ctrl_mod="$3"
   local invariant="$4"
   local seed="$5"
-  local has_det_test="$6"
-  local out_jsonl="$7"
+  local max_allowed="$6"
+  local scope_label="$7"
+  local scope_note="$8"
+  local det_rel_file="$9"
+  local det_mod="${10}"
+  local out_jsonl="${11}"
   local full_file="${ROOT_DIR}/${rel_file}"
 
   local det_passed=0
-  if [[ "${has_det_test}" == "yes" ]]; then
+  if [[ -n "${det_rel_file}" && -n "${det_mod}" ]]; then
+    local det_full="${ROOT_DIR}/${det_rel_file}"
+    if [[ ! -f "${det_full}" ]]; then
+      echo "ERROR: Deterministic control file missing: ${det_rel_file}" >&2
+      exit 1
+    fi
     local dt_log="${TMP_DIR}/${model_id}_${ctrl_mod}_dtest.log"
-    run_scoped quint test --main="${ctrl_mod}" --seed="${seed}" "${full_file}" >"${dt_log}" 2>&1
+    run_scoped quint test --main="${det_mod}" --seed="${seed}" "${det_full}" >"${dt_log}" 2>&1
     det_passed="$(grep -Eo '[0-9]+ passing' "${dt_log}" | awk '{print $1}' | tail -n 1 || echo 0)"
     if [[ -z "${det_passed}" || "${det_passed}" -lt 1 ]]; then
-      echo "ERROR: Deterministic negative-control test failed in ${ctrl_mod}!" >&2
+      echo "ERROR: Deterministic negative-control test failed in ${det_rel_file}::${det_mod}!" >&2
       cat "${dt_log}" >&2
       exit 1
     fi
@@ -222,7 +281,7 @@ run_defect_control() {
     --main="${ctrl_mod}" \
     --invariant="${invariant}" \
     --max-samples="${MAX_SAMPLES}" \
-    --max-steps="${CONTROL_MAX_STEPS}" \
+    --max-steps="${max_allowed}" \
     --seed="${seed}" >"${ctrl_log}" 2>&1 || rc=$?
 
   if grep -q "error: \[QNT" "${ctrl_log}"; then
@@ -230,39 +289,47 @@ run_defect_control() {
     cat "${ctrl_log}" >&2
     exit 1
   fi
-  if [[ "${rc}" -ne 1 ]] || ! grep -q "\[violation\] Found an issue" "${ctrl_log}"; then
-    echo "ERROR: Negative control ${ctrl_mod} FAILED to refute ${invariant} within <= ${CONTROL_MAX_STEPS} transitions (rc=${rc})!" >&2
-    tail -n 30 "${ctrl_log}" >&2
+  if [[ "${rc}" -ne 1 ]] ||
+     ! grep -q "\[violation\] Found an issue" "${ctrl_log}" ||
+     ! grep -q "error: Invariant violated" "${ctrl_log}" ||
+     ! grep -qF "${invariant}" "${ctrl_log}"; then
+    echo "ERROR: Negative control ${ctrl_mod} did NOT produce exact Quint invariant violation for ${invariant} within <= ${max_allowed} transitions (rc=${rc})!" >&2
+    tail -n 35 "${ctrl_log}" >&2
     exit 1
   fi
 
   local steps
   steps="$(grep -Eo '^\[State [0-9]+\]' "${ctrl_log}" | sed -E 's/\[State ([0-9]+)\]/\1/' | sort -n | tail -n 1 || echo 0)"
-  if [[ -z "${steps}" || "${steps}" -lt 1 || "${steps}" -gt "${CONTROL_MAX_STEPS}" ]]; then
-    echo "ERROR: Negative control ${ctrl_mod} counterexample steps=${steps} outside [1..${CONTROL_MAX_STEPS}]!" >&2
+  if [[ -z "${steps}" || "${steps}" -lt 1 || "${steps}" -gt "${max_allowed}" ]]; then
+    echo "ERROR: Negative control ${ctrl_mod} counterexample steps=${steps} outside [1..${max_allowed}]!" >&2
     exit 1
   fi
 
-  echo "  [ctrl] ${model_id} :: ${ctrl_mod} refuted ${invariant} in ${steps} transition(s) (<= ${CONTROL_MAX_STEPS}, seed=${seed})"
+  echo "  [ctrl] ${model_id} :: ${ctrl_mod} refuted ${invariant} in ${steps} transition(s) (<= ${max_allowed}, scope=${scope_label}, det_tests=${det_passed}, seed=${seed})"
   jq -cn \
     --arg module "${ctrl_mod}" \
     --arg invariant "${invariant}" \
     --arg seed "${seed}" \
+    --arg scope "${scope_label}" \
+    --arg scope_note "${scope_note}" \
     --argjson steps "${steps}" \
-    --argjson max_steps_allowed "${CONTROL_MAX_STEPS}" \
+    --argjson max_steps_allowed "${max_allowed}" \
     --argjson deterministic_tests_passed "${det_passed}" \
     '{
       module: $module,
       invariant: $invariant,
       seed: $seed,
+      scope: $scope,
+      scope_note: $scope_note,
       refuted: true,
+      violation_matched: true,
       steps: $steps,
       max_steps_allowed: $max_steps_allowed,
       deterministic_tests_passed: $deterministic_tests_passed
     }' >> "${out_jsonl}"
 }
 
-echo "==> Selune V032-H-041 Bounded Protocol Controls (quint ${QUINT_VERSION}, ${MAX_SAMPLES}x${MAX_STEPS}, controls <=${CONTROL_MAX_STEPS} steps)"
+echo "==> Selune V032-H-041 Bounded Protocol Controls (quint ${QUINT_VERSION}, ${MAX_SAMPLES}x${MAX_STEPS}, base=${BASE_REF}, checked_paths=${#CHECK_PATHS[@]})"
 
 # 1. CustodyWalAnchor (durable custody)
 run_safe_model \
@@ -271,11 +338,11 @@ run_safe_model \
   "CustodyWalAnchorSafe" \
   "SafetyInv" \
   "0x53454c01" \
-  "WitCommitPair,WitTruncateOk,WitTruncateFailFenced,WitAnchorWriteFailFenced,WitRollbackRejected,WitCleanReopenAfterCrash" \
+  "WitCommitPair,WitTruncateOk,WitTruncateFailFenced,WitAnchorWriteFailFenced,WitRollbackRejected,WitCleanReopenAfterCrash,WitWindowCrossedAndCompacted" \
   "${TMP_DIR}/m1_safe.json"
 : > "${TMP_DIR}/m1_ctrls.jsonl"
-run_defect_control "CustodyWalAnchor" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyLag" "SafetyInv" "0x53454c11" "yes" "${TMP_DIR}/m1_ctrls.jsonl"
-run_defect_control "CustodyWalAnchor" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyTruncate" "SafetyInv" "0x53454c12" "yes" "${TMP_DIR}/m1_ctrls.jsonl"
+run_defect_control "CustodyWalAnchor" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyLag" "SafetyInv" "0x53454c11" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Single-commit lagging anchor refutation within <=5 transitions" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyLag" "${TMP_DIR}/m1_ctrls.jsonl"
+run_defect_control "CustodyWalAnchor" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyTruncate" "SafetyInv" "0x53454c12" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Unverified short-write truncate refutation within <=5 transitions" "spec/CustodyWalAnchor.qnt" "CustodyWalAnchorBuggyTruncate" "${TMP_DIR}/m1_ctrls.jsonl"
 jq --slurpfile controls "${TMP_DIR}/m1_ctrls.jsonl" '. + {controls: $controls}' "${TMP_DIR}/m1_safe.json" > "${TMP_DIR}/m1.json"
 
 # 2. VaultSplitFfiProtocol (stateful FFI)
@@ -288,10 +355,10 @@ run_safe_model \
   "WitHonestRelease,WitBlockedForgeDigest,WitBlockedForgeR,WitBlockedReplayK,WitBlockedWrongD,WitAllFourAttacksBlocked" \
   "${TMP_DIR}/m2_safe.json"
 : > "${TMP_DIR}/m2_ctrls.jsonl"
-run_defect_control "VaultSplitFfiProtocol" "spec/VaultSplitFfiProtocol.qnt" "VaultSplitFfiBuggyUnbound" "NoLinearKeyExtraction" "0x53454c13" "yes" "${TMP_DIR}/m2_ctrls.jsonl"
+run_defect_control "VaultSplitFfiProtocol" "spec/VaultSplitFfiProtocol.qnt" "VaultSplitFfiBuggyUnbound" "NoLinearKeyExtraction" "0x53454c13" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Unbound split-FFI linear key extraction refutation within <=5 transitions" "spec/VaultSplitFfiProtocol.qnt" "VaultSplitFfiBuggyUnbound" "${TMP_DIR}/m2_ctrls.jsonl"
 jq --slurpfile controls "${TMP_DIR}/m2_ctrls.jsonl" '. + {controls: $controls}' "${TMP_DIR}/m2_safe.json" > "${TMP_DIR}/m2.json"
 
-# 3. silverfire_multicore (worker ownership)
+# 3. silverfire_multicore (worker ownership) — ALL 8 declared mutants MTM1..MTM8
 run_safe_model \
   "silverfire_multicore" \
   "models/quint/silverfire_multicore.qnt" \
@@ -301,12 +368,14 @@ run_safe_model \
   "witnessParallelCanonicalCommit,witnessTimeoutQuiescenceAndStaleDrop,witnessWorkerCrashFailClosed,witnessWarmPoolMultiBatch,witnessLyingWorkerCaught,witnessReapRetryRecovered" \
   "${TMP_DIR}/m3_safe.json"
 : > "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM1" "invAll" "0x53454c21" "no" "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM2" "invAll" "0x53454c22" "no" "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM3" "invAll" "0x53454c23" "no" "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM4" "invAll" "0x53454c24" "no" "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM6" "invAll" "0x53454c26" "no" "${TMP_DIR}/m3_ctrls.jsonl"
-run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM8" "invAll" "0x53454c28" "no" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM1" "invAll" "0x53454c21" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Duplicate/poison commit refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm1_dup_or_poison_commit.qnt" "silverfire_multicore_mtm1" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM2" "invAll" "0x53454c22" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Stale-epoch reply acceptance refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm2_accept_stale_epoch.qnt" "silverfire_multicore_mtm2" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM3" "invAll" "0x53454c23" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Pre-reap return refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm3_return_before_reap.qnt" "silverfire_multicore_mtm3" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM4" "invAll" "0x53454c24" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Dead-worker fake rejection refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm4_worker_dead_fake_reject.qnt" "silverfire_multicore_mtm4" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM5" "invAll" "0x53454c25" "${MULTI_SLOT_CONTROL_MAX_STEPS}" "multi_slot_commit_le_10_transitions" "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit); proved via both 8-step deterministic test and <=10-step randomized refutation" "models/quint/silverfire_multicore_mutants/mtm5_completion_order_merge.qnt" "silverfire_multicore_mtm5" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM6" "invAll" "0x53454c26" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Secret key dispatch isolation refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm6_dispatch_secret_to_worker.qnt" "silverfire_multicore_mtm6" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM7" "invAll" "0x53454c27" "${MULTI_SLOT_CONTROL_MAX_STEPS}" "multi_slot_commit_le_10_transitions" "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit) before InvCanonicalMergeMatchesSerial checks committed receipt; proved via both 8-step deterministic test and <=10-step randomized refutation" "models/quint/silverfire_multicore_mutants/mtm7_skip_parent_reverify.qnt" "silverfire_multicore_mtm7" "${TMP_DIR}/m3_ctrls.jsonl"
+run_defect_control "silverfire_multicore" "models/quint/silverfire_multicore.qnt" "MTM8" "invAll" "0x53454c28" "${CONTROL_MAX_STEPS}" "le_5_transitions" "Skipped waitpid reap retry refutation within <=5 transitions" "models/quint/silverfire_multicore_mutants/mtm8_skip_reap_retry.qnt" "silverfire_multicore_mtm8" "${TMP_DIR}/m3_ctrls.jsonl"
 jq --slurpfile controls "${TMP_DIR}/m3_ctrls.jsonl" '. + {controls: $controls}' "${TMP_DIR}/m3_safe.json" > "${TMP_DIR}/m3.json"
 
 mkdir -p "$(dirname "${OUT_PATH}")"
@@ -317,9 +386,13 @@ jq -n \
   --arg quint_version "${QUINT_VERSION}" \
   --arg generated_at_utc "${GENERATED_AT_UTC}" \
   --arg git_head "${GIT_HEAD}" \
+  --arg git_tree_sha "${GIT_TREE_SHA}" \
+  --arg base_ref "${BASE_REF}" \
   --argjson max_samples "${MAX_SAMPLES}" \
   --argjson max_steps "${MAX_STEPS}" \
   --argjson control_max_steps "${CONTROL_MAX_STEPS}" \
+  --argjson multi_slot_control_max_steps "${MULTI_SLOT_CONTROL_MAX_STEPS}" \
+  --slurpfile checked_affected_paths "${CHECKED_PATHS_JSONL}" \
   --slurpfile m1 "${TMP_DIR}/m1.json" \
   --slurpfile m2 "${TMP_DIR}/m2.json" \
   --slurpfile m3 "${TMP_DIR}/m3.json" \
@@ -330,11 +403,15 @@ jq -n \
     quint_version: $quint_version,
     generated_at_utc: $generated_at_utc,
     git_head: $git_head,
+    git_tree_sha: $git_tree_sha,
+    base_ref: $base_ref,
+    checked_affected_paths: $checked_affected_paths,
     sampling_policy: {
       max_samples: $max_samples,
       max_steps: $max_steps,
       control_max_steps: $control_max_steps,
-      sampling_limits_note: "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds) plus deterministic defect negative controls refuted within <=5 transitions; does not establish unbounded temporal proof or implementation equivalence."
+      multi_slot_control_max_steps: $multi_slot_control_max_steps,
+      sampling_limits_note: "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds; CustodyWalAnchor scales JOURNAL_MAX_CHAIN_HISTORY to ANCESTOR_WINDOW=3 so window+1 compaction is reached within 20 steps) plus all 11 deterministic and randomized defect negative controls (9 refuted within <=5 transitions; MTM5 & MTM7 explicitly scoped at <=10 transitions / 8-step minimum 3-slot commitBatch depth); does not establish unbounded temporal proof or implementation equivalence."
     },
     changed_path_map: [
       {
@@ -344,7 +421,7 @@ jq -n \
       },
       {
         scope: "stateful_ffi",
-        paths: ["libs/crypto_ffi/csrc/", "ffi/c/", "spec/VaultSplitFfiProtocol.qnt"],
+        paths: ["libs/crypto_ffi/", "libs/crypto_ffi/csrc/", "ffi/c/", "spec/VaultSplitFfiProtocol.qnt"],
         model_id: "VaultSplitFfiProtocol"
       },
       {
@@ -360,5 +437,5 @@ jq -n \
 TOTAL_WITNESSES="$(jq '[.models[].witnesses | length] | add' "${OUT_PATH}")"
 TOTAL_CONTROLS="$(jq '[.models[].controls | length] | add' "${OUT_PATH}")"
 OUT_SHA="$(sha256sum "${OUT_PATH}" | awk '{print $1}')"
-echo "==> PASS: 3/3 safe models (${MAX_SAMPLES}x${MAX_STEPS}), ${TOTAL_WITNESSES}/${TOTAL_WITNESSES} witnesses reached, ${TOTAL_CONTROLS}/${TOTAL_CONTROLS} controls refuted <=${CONTROL_MAX_STEPS} steps."
+echo "==> PASS: 3/3 safe models (${MAX_SAMPLES}x${MAX_STEPS}), ${TOTAL_WITNESSES}/${TOTAL_WITNESSES} witnesses reached, ${TOTAL_CONTROLS}/${TOTAL_CONTROLS} controls refuted (9 <=${CONTROL_MAX_STEPS} steps, 2 multi-slot commit <=${MULTI_SLOT_CONTROL_MAX_STEPS} steps)."
 echo "==> Receipt written to ${OUT_PATH} (sha256=${OUT_SHA})"

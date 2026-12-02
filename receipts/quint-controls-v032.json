@@ -3,13 +3,114 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-02T21:12:46Z",
-  "git_head": "b1f6e343a8cb82c872c0a9fd632b9666f24178ae",
+  "generated_at_utc": "2026-12-02T21:53:46Z",
+  "git_head": "38b5eb848c783b2320a1f3d9f74f9fc8674914ba",
+  "git_tree_sha": "8b1300cc25530babf2cc30afee13e64bfebc88cf",
+  "base_ref": "v0.3.1",
+  "checked_affected_paths": [
+    {
+      "path": "libs/crypto_custody/custody_fs_stub.c",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/file_sink_native.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/file_sink_native_wbtest.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/journal.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/provider.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/mbcrypto.h",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/csrc/test_mbcrypto.c",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/ecdsa_vault/ecdsa_vault_test.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/evidence-binding.json",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/secret_arena.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/secret_arena_test.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/vault_handle_test.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/cmd/sfmt_bench/main.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/csrc/cbmc_sfmt_pool.c",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/csrc/sfmt_pool.c",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/csrc/test_sfmt_pool.c",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/mt_native.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/mt_native_wbtest.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/ops.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/types.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "spec/CustodyWalAnchor.qnt",
+      "model_id": "CustodyWalAnchor"
+    }
+  ],
   "sampling_policy": {
     "max_samples": 2000,
     "max_steps": 20,
     "control_max_steps": 5,
-    "sampling_limits_note": "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds) plus deterministic defect negative controls refuted within <=5 transitions; does not establish unbounded temporal proof or implementation equivalence."
+    "multi_slot_control_max_steps": 10,
+    "sampling_limits_note": "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds; CustodyWalAnchor scales JOURNAL_MAX_CHAIN_HISTORY to ANCESTOR_WINDOW=3 so window+1 compaction is reached within 20 steps) plus all 11 deterministic and randomized defect negative controls (9 refuted within <=5 transitions; MTM5 & MTM7 explicitly scoped at <=10 transitions / 8-step minimum 3-slot commitBatch depth); does not establish unbounded temporal proof or implementation equivalence."
   },
   "changed_path_map": [
     {
@@ -23,6 +124,7 @@
     {
       "scope": "stateful_ffi",
       "paths": [
+        "libs/crypto_ffi/",
         "libs/crypto_ffi/csrc/",
         "ffi/c/",
         "spec/VaultSplitFfiProtocol.qnt"
@@ -43,38 +145,42 @@
     {
       "model_id": "CustodyWalAnchor",
       "file": "spec/CustodyWalAnchor.qnt",
-      "sha256": "e736ec4fb76bd6ac43ffd83578b72867ef77cc1f0ed30b4d2d06ef8c7cf89d8f",
+      "sha256": "6d834ae579b2251a60a2b9d4a5cfa87afc943e6f00ebc91f0af05560857db7f8",
       "safe_module": "CustodyWalAnchorSafe",
       "invariant": "SafetyInv",
       "seed": "0x53454c01",
       "max_samples": 2000,
       "max_steps": 20,
       "safe_status": "passed",
-      "unit_tests_passed": 3,
+      "unit_tests_passed": 4,
       "witnesses": [
         {
           "name": "WitCommitPair",
-          "observed_traces": 438
+          "observed_traces": 418
         },
         {
           "name": "WitTruncateOk",
-          "observed_traces": 949
+          "observed_traces": 914
         },
         {
           "name": "WitTruncateFailFenced",
-          "observed_traces": 1519
+          "observed_traces": 1488
         },
         {
           "name": "WitAnchorWriteFailFenced",
-          "observed_traces": 952
+          "observed_traces": 916
         },
         {
           "name": "WitRollbackRejected",
-          "observed_traces": 985
+          "observed_traces": 970
         },
         {
           "name": "WitCleanReopenAfterCrash",
-          "observed_traces": 713
+          "observed_traces": 667
+        },
+        {
+          "name": "WitWindowCrossedAndCompacted",
+          "observed_traces": 33
         }
       ],
       "controls": [
@@ -82,7 +188,10 @@
           "module": "CustodyWalAnchorBuggyLag",
           "invariant": "SafetyInv",
           "seed": "0x53454c11",
+          "scope": "le_5_transitions",
+          "scope_note": "Single-commit lagging anchor refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 1,
           "max_steps_allowed": 5,
           "deterministic_tests_passed": 1
@@ -91,8 +200,11 @@
           "module": "CustodyWalAnchorBuggyTruncate",
           "invariant": "SafetyInv",
           "seed": "0x53454c12",
+          "scope": "le_5_transitions",
+          "scope_note": "Unverified short-write truncate refutation within <=5 transitions",
           "refuted": true,
-          "steps": 1,
+          "violation_matched": true,
+          "steps": 3,
           "max_steps_allowed": 5,
           "deterministic_tests_passed": 1
         }
@@ -140,7 +252,10 @@
           "module": "VaultSplitFfiBuggyUnbound",
           "invariant": "NoLinearKeyExtraction",
           "seed": "0x53454c13",
+          "scope": "le_5_transitions",
+          "scope_note": "Unbound split-FFI linear key extraction refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 4,
           "max_steps_allowed": 5,
           "deterministic_tests_passed": 2
@@ -189,55 +304,97 @@
           "module": "MTM1",
           "invariant": "invAll",
           "seed": "0x53454c21",
+          "scope": "le_5_transitions",
+          "scope_note": "Duplicate/poison commit refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 2,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
         },
         {
           "module": "MTM2",
           "invariant": "invAll",
           "seed": "0x53454c22",
+          "scope": "le_5_transitions",
+          "scope_note": "Stale-epoch reply acceptance refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 3,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
         },
         {
           "module": "MTM3",
           "invariant": "invAll",
           "seed": "0x53454c23",
+          "scope": "le_5_transitions",
+          "scope_note": "Pre-reap return refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 5,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
         },
         {
           "module": "MTM4",
           "invariant": "invAll",
           "seed": "0x53454c24",
+          "scope": "le_5_transitions",
+          "scope_note": "Dead-worker fake rejection refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 4,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
+        },
+        {
+          "module": "MTM5",
+          "invariant": "invAll",
+          "seed": "0x53454c25",
+          "scope": "multi_slot_commit_le_10_transitions",
+          "scope_note": "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit); proved via both 8-step deterministic test and <=10-step randomized refutation",
+          "refuted": true,
+          "violation_matched": true,
+          "steps": 10,
+          "max_steps_allowed": 10,
+          "deterministic_tests_passed": 1
         },
         {
           "module": "MTM6",
           "invariant": "invAll",
           "seed": "0x53454c26",
+          "scope": "le_5_transitions",
+          "scope_note": "Secret key dispatch isolation refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 3,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
+        },
+        {
+          "module": "MTM7",
+          "invariant": "invAll",
+          "seed": "0x53454c27",
+          "scope": "multi_slot_commit_le_10_transitions",
+          "scope_note": "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit) before InvCanonicalMergeMatchesSerial checks committed receipt; proved via both 8-step deterministic test and <=10-step randomized refutation",
+          "refuted": true,
+          "violation_matched": true,
+          "steps": 8,
+          "max_steps_allowed": 10,
+          "deterministic_tests_passed": 1
         },
         {
           "module": "MTM8",
           "invariant": "invAll",
           "seed": "0x53454c28",
+          "scope": "le_5_transitions",
+          "scope_note": "Skipped waitpid reap retry refutation within <=5 transitions",
           "refuted": true,
+          "violation_matched": true,
           "steps": 5,
           "max_steps_allowed": 5,
-          "deterministic_tests_passed": 0
+          "deterministic_tests_passed": 1
         }
       ]
     }

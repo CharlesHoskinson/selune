@@ -667,11 +667,153 @@ pub fn normalize_mbt_fn_body_digest(
       param_map[params[idx]] = "$P" + idx.to_string()
     }
   }
+  let shadow_stack : Array[Map[String, Bool]] = [Map([])]
+  let is_shadowed = fn(name : String) -> Bool {
+    for f = 0; f < shadow_stack.length(); f = f + 1 {
+      match shadow_stack[f].get(name) {
+        Some(true) => return true
+        _ => ()
+      }
+    }
+    false
+  }
+  let binder_indices : Map[Int, Bool] = Map([])
+  // Pending `let` shadows activate after the initializer finishes (on `;` or new line at same delimiter depth)
+  let pending_let_names : Array[String] = []
+  let mut pending_let_active = false
+  let mut pending_let_depth = 0
+  let mut pending_let_saw_eq = false
+  let mut pending_let_eq_line = 0
+  // Pending `for` loop shadows activate inside the loop body and pop on matching `}`
+  let pending_for_names : Array[String] = []
+  let mut delim_depth = 0
+  let flush_pending_let = fn() {
+    if pending_let_active && pending_let_names.length() > 0 {
+      let top = shadow_stack[shadow_stack.length() - 1]
+      for nm in pending_let_names {
+        top[nm] = true
+      }
+      pending_let_names.clear()
+      pending_let_active = false
+      pending_let_saw_eq = false
+    }
+  }
+
   let sb = StringBuilder()
   let mut count = 0
   for idx = b_start; idx < b_end; idx = idx + 1 {
     let tok = tokens[idx]
-    let lex = if alpha_rename_params && tok.kind == "ID" {
+    if alpha_rename_params {
+      if pending_let_active &&
+        pending_let_saw_eq &&
+        delim_depth == pending_let_depth &&
+        tok.line > pending_let_eq_line &&
+        !(tok.kind == "OP" && (tok.lexeme == "." || tok.lexeme == "+" || tok.lexeme == "-" || tok.lexeme == "*" || tok.lexeme == "/" || tok.lexeme == "&&" || tok.lexeme == "||")) {
+        flush_pending_let()
+      }
+      if tok.kind == "OP" && tok.lexeme == ";" &&
+        pending_let_active &&
+        delim_depth == pending_let_depth {
+        flush_pending_let()
+      }
+      if tok.kind == "OP" && tok.lexeme == "{" {
+        let frame : Map[String, Bool] = Map([])
+        if pending_for_names.length() > 0 {
+          for nm in pending_for_names {
+            frame[nm] = true
+          }
+          pending_for_names.clear()
+        }
+        shadow_stack.push(frame)
+        delim_depth = delim_depth + 1
+      } else if tok.kind == "OP" && tok.lexeme == "}" {
+        if pending_let_active && delim_depth == pending_let_depth {
+          flush_pending_let()
+        }
+        if shadow_stack.length() > 1 {
+          let _ = shadow_stack.pop()
+        }
+        if delim_depth > 0 {
+          delim_depth = delim_depth - 1
+        }
+      } else if tok.kind == "OP" && (tok.lexeme == "(" || tok.lexeme == "[") {
+        delim_depth = delim_depth + 1
+      } else if tok.kind == "OP" && (tok.lexeme == ")" || tok.lexeme == "]") {
+        if delim_depth > 0 {
+          delim_depth = delim_depth - 1
+        }
+      } else if tok.kind == "OP" &&
+        tok.lexeme == "=" &&
+        pending_let_active &&
+        !pending_let_saw_eq &&
+        delim_depth == pending_let_depth {
+        pending_let_saw_eq = true
+        pending_let_eq_line = tok.line
+      } else if tok.kind == "ID" && tok.lexeme == "let" {
+        flush_pending_let()
+        let mut p = idx + 1
+        if p < b_end && tokens[p].kind == "ID" && tokens[p].lexeme == "mut" {
+          p = p + 1
+        }
+        if p < b_end && tokens[p].kind == "ID" {
+          binder_indices[p] = true
+          pending_let_names.push(tokens[p].lexeme)
+          pending_let_active = true
+          pending_let_depth = delim_depth
+          pending_let_saw_eq = false
+          pending_let_eq_line = tok.line
+        } else if p < b_end && tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
+          let mut td = 1
+          p = p + 1
+          while p < b_end && td > 0 {
+            if tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
+              td = td + 1
+            } else if tokens[p].kind == "OP" && tokens[p].lexeme == ")" {
+              td = td - 1
+            } else if td == 1 && tokens[p].kind == "ID" {
+              binder_indices[p] = true
+              pending_let_names.push(tokens[p].lexeme)
+            }
+            p = p + 1
+          }
+          if pending_let_names.length() > 0 {
+            pending_let_active = true
+            pending_let_depth = delim_depth
+            pending_let_saw_eq = false
+            pending_let_eq_line = tok.line
+          }
+        }
+      } else if tok.kind == "ID" && tok.lexeme == "for" {
+        let mut p = idx + 1
+        while p < b_end &&
+              !(tokens[p].kind == "OP" &&
+                (tokens[p].lexeme == "=" || tokens[p].lexeme == "{" || tokens[p].lexeme == ";")) &&
+              !(tokens[p].kind == "ID" && tokens[p].lexeme == "in") {
+          if tokens[p].kind == "ID" && tokens[p].lexeme != "mut" {
+            binder_indices[p] = true
+            pending_for_names.push(tokens[p].lexeme)
+          }
+          p = p + 1
+        }
+      }
+    }
+
+    let is_member_access = idx > b_start &&
+      tokens[idx - 1].kind == "OP" &&
+      (tokens[idx - 1].lexeme == "." || tokens[idx - 1].lexeme == "::")
+    let is_field_or_typed_label = idx + 1 < b_end &&
+      tokens[idx + 1].kind == "OP" &&
+      tokens[idx + 1].lexeme == ":"
+    let is_binder = match binder_indices.get(idx) {
+      Some(true) => true
+      _ => false
+    }
+    let lex = if alpha_rename_params &&
+      tok.kind == "ID" &&
+      !is_member_access &&
+      !is_field_or_typed_label &&
+      !is_binder &&
+      !is_shadowed(tok.lexeme) {
       match param_map.get(tok.lexeme) {
         Some(alias_name) => alias_name
         None => tok.lexeme
@@ -697,6 +839,15 @@ pub fn normalize_mbt_fn_body_digest(
     canonical_tokens: canonical,
     sha256: sha256_utf8_hex(canonical),
   }
+}
+
+///| Strict digest equality helper: two failed or non-64-hex digests NEVER compare equal (`R1-21`).
+fn body_digests_equal(a : BodyTokenDigest, b : BodyTokenDigest) -> Bool {
+  a.ok &&
+  b.ok &&
+  is_exact_sha256_lower_hex(a.sha256) &&
+  is_exact_sha256_lower_hex(b.sha256) &&
+  a.sha256 == b.sha256
 }
 
 ///| Strip leading comment slashes (`///|`, `///`, `//`) and whitespace from a line.
@@ -852,6 +1003,10 @@ pub fn discover_proof_scope(file : ProofScopeFile) -> DiscoveredProofScope {
           scope_kind = "mirror"
         }
         has_decl = true
+      } else {
+        decl_errors.push(
+          "malformed MIRROR_SOURCE_SHA256 directive (expected <prod_path> <64-hex-sha256>)",
+        )
       }
     }
     // 4. Existing shipped scope boundary declarations in standalone proof files
@@ -951,6 +1106,81 @@ pub fn check_proof_mirror_auto_registration(
       })
       continue
     }
+    // Validate EVERY discovered file-level `MIRROR_SOURCE_SHA256` pin (`R1-21`)
+    for fm in disc.file_mirrors {
+      let (prod_p, expected_sha) = fm
+      if prod_p == "" {
+        findings.push({
+          id: "WD-DRIFT-001",
+          category: "formal-mirror-drift",
+          severity: Severity::High,
+          title: "Empty production path in discovered MIRROR_SOURCE_SHA256 pin",
+          evidence: disc.path + ": empty MIRROR_SOURCE_SHA256 target path",
+          remediation: "Specify a valid repository-relative production path and 64-hex SHA-256 digest in " +
+          disc.path +
+          ".",
+        })
+      } else if !is_exact_sha256_lower_hex(expected_sha) {
+        findings.push({
+          id: "WD-DRIFT-001",
+          category: "formal-mirror-drift",
+          severity: Severity::High,
+          title: "Invalid 64-hex SHA-256 digest in discovered MIRROR_SOURCE_SHA256 pin",
+          evidence: disc.path +
+          " -> " +
+          prod_p +
+          ": invalid pinned digest '" +
+          expected_sha +
+          "'",
+          remediation: "Pin a full 64-character lowercase hex SHA-256 digest for " +
+          prod_p +
+          " in " +
+          disc.path +
+          ".",
+        })
+      } else {
+        match prod_sources.get(prod_p) {
+          None =>
+            findings.push({
+              id: "WD-DRIFT-001",
+              category: "formal-mirror-drift",
+              severity: Severity::High,
+              title: "Unresolved production file for discovered MIRROR_SOURCE_SHA256 pin",
+              evidence: prod_p +
+              " -> " +
+              disc.path +
+              " (production source missing or unreadable)",
+              remediation: "Restore the production source path or update the MIRROR_SOURCE_SHA256 pin in " +
+              disc.path +
+              ".",
+            })
+          Some(prod_src) => {
+            let live_sha = sha256_utf8_hex(prod_src)
+            if !is_exact_sha256_lower_hex(live_sha) || live_sha != expected_sha {
+              findings.push({
+                id: "WD-DRIFT-001",
+                category: "formal-mirror-drift",
+                severity: Severity::High,
+                title: "Discovered file-level MIRROR_SOURCE_SHA256 content-digest drift detected",
+                evidence: prod_p +
+                " actual=" +
+                slice_ascii(live_sha, 0, 12) +
+                " != pinned=" +
+                slice_ascii(expected_sha, 0, 12) +
+                " (mirror=" +
+                disc.path +
+                ")",
+                remediation: "Regenerate proof mirror " +
+                disc.path +
+                ", re-run formal verification, and update MIRROR_SOURCE_SHA256 for " +
+                prod_p +
+                ".",
+              })
+            }
+          }
+        }
+      }
+    }
     for bm in disc.fn_mirrors {
       match prod_sources.get(bm.prod_path) {
         None =>
@@ -1001,7 +1231,8 @@ pub fn check_proof_mirror_auto_registration(
               prod_dig.error_detail,
               remediation: "Resolve the missing, ambiguous, or unparseable production symbol and re-verify proof mirror parity.",
             })
-          } else if !proof_dig.ok {
+          }
+          if !proof_dig.ok {
             findings.push({
               id: "WD-DRIFT-001",
               category: "formal-mirror-drift",
@@ -1022,7 +1253,8 @@ pub fn check_proof_mirror_auto_registration(
               bm.proof_path +
               ".",
             })
-          } else if prod_dig.sha256 != proof_dig.sha256 {
+          }
+          if prod_dig.ok && proof_dig.ok && !body_digests_equal(prod_dig, proof_dig) {
             findings.push({
               id: "WD-DRIFT-001",
               category: "formal-mirror-drift",

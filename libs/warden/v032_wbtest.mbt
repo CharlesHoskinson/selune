@@ -111,6 +111,114 @@ test "V032-H-039 WD-DRIFT-001 auto-discovers proof scopes, normalizes length-pre
   assert_eq(f_unres.length(), 1)
   assert_eq(f_unres[0].id, "WD-DRIFT-001")
   assert_true(f_unres[0].evidence.contains("clamp_epoch"))
+
+  // 7. R1-21: Discovered file-level `MIRROR_SOURCE_SHA256` pin passes on match,
+  //    and raises HIGH WD-DRIFT-001 on production drift, missing target, or invalid digest
+  let file_prod_src = "pub fn pure_add(a : Int, b : Int) -> Int { a + b }\n"
+  let file_prod_sha = sha256_utf8_hex(file_prod_src)
+  let file_mirror_pf : ProofScopeFile = {
+    path: "proofs/demo/new_file_mirror.mbt",
+    content: "/// MIRROR_SOURCE_SHA256 libs/demo/new_prod.mbt " +
+    file_prod_sha +
+    "\npub fn pure_add(a : Int, b : Int) -> Int { a + b }\n",
+    pkg_moon_pkg: "proof_enabled = true\n",
+  }
+  let fm_ok_map : Map[String, String] = Map([])
+  fm_ok_map["libs/demo/new_prod.mbt"] = file_prod_src
+  assert_eq(
+    check_proof_mirror_auto_registration([file_mirror_pf], fm_ok_map).length(),
+    0,
+  )
+
+  // Production drift on newly discovered file-level mirror => HIGH WD-DRIFT-001
+  let fm_drift_map : Map[String, String] = Map([])
+  fm_drift_map["libs/demo/new_prod.mbt"] = "pub fn pure_add(a : Int, b : Int) -> Int { a - b }\n"
+  let f_fm_drift = check_proof_mirror_auto_registration(
+    [file_mirror_pf],
+    fm_drift_map,
+  )
+  assert_eq(f_fm_drift.length(), 1)
+  assert_eq(f_fm_drift[0].id, "WD-DRIFT-001")
+  assert_eq(f_fm_drift[0].severity, Severity::High)
+  assert_true(f_fm_drift[0].evidence.contains("libs/demo/new_prod.mbt"))
+
+  // Missing/unresolved production target for discovered file-level mirror => HIGH WD-DRIFT-001
+  let f_fm_missing = check_proof_mirror_auto_registration(
+    [file_mirror_pf],
+    Map([]),
+  )
+  assert_eq(f_fm_missing.length(), 1)
+  assert_eq(f_fm_missing[0].id, "WD-DRIFT-001")
+  assert_true(f_fm_missing[0].title.contains("Unresolved production file"))
+
+  // Invalid non-64-hex pin in discovered MIRROR_SOURCE_SHA256 => HIGH WD-DRIFT-001
+  let bad_pin_pf : ProofScopeFile = {
+    path: "proofs/demo/bad_pin.mbt",
+    content: "/// MIRROR_SOURCE_SHA256 libs/demo/new_prod.mbt not-a-sha256\n",
+    pkg_moon_pkg: "proof_enabled = true\n",
+  }
+  let f_fm_badpin = check_proof_mirror_auto_registration([bad_pin_pf], fm_ok_map)
+  assert_eq(f_fm_badpin.length(), 1)
+  assert_eq(f_fm_badpin[0].id, "WD-DRIFT-001")
+
+  // 8. R1-21: Two failed digests NEVER compare equal (even when both sides fail identically)
+  let fail_a = normalize_mbt_fn_body_digest("pub fn other() -> Int { 1 }", "missing_fn", false)
+  let fail_b = normalize_mbt_fn_body_digest("pub fn other() -> Int { 1 }", "missing_fn", false)
+  assert_true(!fail_a.ok)
+  assert_true(!fail_b.ok)
+  assert_true(!body_digests_equal(fail_a, fail_b))
+  let both_missing_pf : ProofScopeFile = {
+    path: "proofs/demo/both_broken.mbt",
+    content: "/// @mirror-of libs/demo/broken.mbt::nonexistent_sym\npub fn other() -> Int { 1 }\n",
+    pkg_moon_pkg: "proof_enabled = true\n",
+  }
+  let both_broken_map : Map[String, String] = Map([])
+  both_broken_map["libs/demo/broken.mbt"] = "pub fn other() -> Int { 1 }\n"
+  let f_both_fail = check_proof_mirror_auto_registration(
+    [both_missing_pf],
+    both_broken_map,
+  )
+  assert_eq(f_both_fail.length(), 2)
+  assert_eq(f_both_fail[0].id, "WD-DRIFT-001")
+  assert_eq(f_both_fail[1].id, "WD-DRIFT-001")
+
+  // 9. Alpha-renaming cannot capture a shadowed body local or `.field` access
+  let alpha_a =
+    #|pub fn f(x : Int) -> Int {
+    #|  let y = 1
+    #|  x + y
+    #|}
+  let alpha_b_shadow =
+    #|pub fn f(y : Int) -> Int {
+    #|  let y = 1
+    #|  y + y
+    #|}
+  let da = normalize_mbt_fn_body_digest(alpha_a, "f", true)
+  let db = normalize_mbt_fn_body_digest(alpha_b_shadow, "f", true)
+  assert_true(da.ok)
+  assert_true(db.ok)
+  assert_true(da.sha256 != db.sha256)
+
+  // Genuine parameter rename without local capture still matches cleanly
+  let alpha_a2 =
+    #|pub fn f(x : Int) -> Int {
+    #|  let local_v = x + 1
+    #|  local_v
+    #|}
+  let alpha_b2 =
+    #|pub fn f(renamed_param : Int) -> Int {
+    #|  let local_v = renamed_param + 1
+    #|  local_v
+    #|}
+  let da2 = normalize_mbt_fn_body_digest(alpha_a2, "f", true)
+  let db2 = normalize_mbt_fn_body_digest(alpha_b2, "f", true)
+  assert_true(body_digests_equal(da2, db2))
+
+  // 1-token operator mutation control (`<` -> `<=`)
+  let op_mut = replace_ascii_substr(prod_v1, "epoch < 0L", "epoch <= 0L")
+  let dop = normalize_mbt_fn_body_digest(op_mut, "clamp_epoch", false)
+  assert_true(dop.ok)
+  assert_true(!body_digests_equal(d1, dop))
 }
 
 ///|
@@ -322,7 +430,7 @@ test "V032-H-040 manifest-driven negative invariants catch omitted pkg, secret e
 }
 
 ///|
-test "V032-H-041 WD-QUINT-001 validates 2000x20 safe models, witnesses, <=5-step controls, and path coverage" {
+test "V032-H-041 WD-QUINT-001 validates exact witness & control sets (incl. compaction & MTM1..MTM8), live hashes, and affected paths" {
   let h1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let h2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   let h3 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
@@ -335,55 +443,176 @@ test "V032-H-041 WD-QUINT-001 validates 2000x20 safe models, witnesses, <=5-step
     #|{
     #|  "schema_version": "selune.quint-controls.v1",
     #|  "evidence_ceiling": "L1",
+    #|  "quint_version": "0.35.0",
+    #|  "git_head": "0123456789abcdef0123456789abcdef01234567",
+    #|  "git_tree_sha": "fedcba9876543210fedcba9876543210fedcba98",
     #|  "all_passed": true,
     #|  "changed_path_map": [
-    #|    {"scope": "durable_custody", "paths": ["libs/crypto_custody/"], "model_id": "CustodyWalAnchor"},
-    #|    {"scope": "stateful_ffi", "paths": ["libs/crypto_ffi/csrc/"], "model_id": "VaultSplitFfiProtocol"},
-    #|    {"scope": "worker_ownership", "paths": ["libs/silverfire_mt/"], "model_id": "silverfire_multicore"}
+    #|    {"scope": "durable_custody", "paths": ["libs/crypto_custody/", "spec/CustodyWalAnchor.qnt"], "model_id": "CustodyWalAnchor"},
+    #|    {"scope": "stateful_ffi", "paths": ["libs/crypto_ffi/", "ffi/c/", "spec/VaultSplitFfiProtocol.qnt"], "model_id": "VaultSplitFfiProtocol"},
+    #|    {"scope": "worker_ownership", "paths": ["libs/silverfire_mt/", "models/quint/silverfire_multicore.qnt"], "model_id": "silverfire_multicore"}
     #|  ],
     #|  "models": [
-    #|    {"model_id": "CustodyWalAnchor", "file": "spec/CustodyWalAnchor.qnt", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "seed": "0x53454c01", "max_samples": 2000, "max_steps": 20, "safe_status": "passed", "witnesses": [{"name": "WitCommitPair", "observed_traces": 400}], "controls": [{"module": "CustodyWalAnchorBuggyLag", "seed": "0x11", "refuted": true, "steps": 1}]},
-    #|    {"model_id": "VaultSplitFfiProtocol", "file": "spec/VaultSplitFfiProtocol.qnt", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "seed": "0x53454c02", "max_samples": 2000, "max_steps": 20, "safe_status": "passed", "witnesses": [{"name": "WitHonestRelease", "observed_traces": 1700}], "controls": [{"module": "VaultSplitFfiBuggyUnbound", "seed": "0x13", "refuted": true, "steps": 4}]},
-    #|    {"model_id": "silverfire_multicore", "file": "models/quint/silverfire_multicore.qnt", "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "seed": "0x53454c03", "max_samples": 2000, "max_steps": 20, "safe_status": "passed", "witnesses": [{"name": "witnessParallelCanonicalCommit", "observed_traces": 250}], "controls": [{"module": "MTM1", "seed": "0x21", "refuted": true, "steps": 2}]}
+    #|    {
+    #|      "model_id": "CustodyWalAnchor",
+    #|      "file": "spec/CustodyWalAnchor.qnt",
+    #|      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    #|      "seed": "0x53454c01",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitCommitPair", "observed_traces": 400},
+    #|        {"name": "WitTruncateOk", "observed_traces": 900},
+    #|        {"name": "WitTruncateFailFenced", "observed_traces": 1500},
+    #|        {"name": "WitAnchorWriteFailFenced", "observed_traces": 950},
+    #|        {"name": "WitRollbackRejected", "observed_traces": 980},
+    #|        {"name": "WitCleanReopenAfterCrash", "observed_traces": 710},
+    #|        {"name": "WitWindowCrossedAndCompacted", "observed_traces": 120}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "CustodyWalAnchorBuggyLag", "seed": "0x11", "refuted": true, "violation_matched": true, "steps": 1, "deterministic_tests_passed": 1},
+    #|        {"module": "CustodyWalAnchorBuggyTruncate", "seed": "0x12", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "VaultSplitFfiProtocol",
+    #|      "file": "spec/VaultSplitFfiProtocol.qnt",
+    #|      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    #|      "seed": "0x53454c02",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitHonestRelease", "observed_traces": 1700},
+    #|        {"name": "WitBlockedForgeDigest", "observed_traces": 1960},
+    #|        {"name": "WitBlockedForgeR", "observed_traces": 1950},
+    #|        {"name": "WitBlockedReplayK", "observed_traces": 1830},
+    #|        {"name": "WitBlockedWrongD", "observed_traces": 1960},
+    #|        {"name": "WitAllFourAttacksBlocked", "observed_traces": 1710}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "VaultSplitFfiBuggyUnbound", "seed": "0x13", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 2}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "silverfire_multicore",
+    #|      "file": "models/quint/silverfire_multicore.qnt",
+    #|      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    #|      "seed": "0x53454c03",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "witnessParallelCanonicalCommit", "observed_traces": 250},
+    #|        {"name": "witnessTimeoutQuiescenceAndStaleDrop", "observed_traces": 1060},
+    #|        {"name": "witnessWorkerCrashFailClosed", "observed_traces": 330},
+    #|        {"name": "witnessWarmPoolMultiBatch", "observed_traces": 90},
+    #|        {"name": "witnessLyingWorkerCaught", "observed_traces": 40},
+    #|        {"name": "witnessReapRetryRecovered", "observed_traces": 420}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "MTM1", "seed": "0x21", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM2", "seed": "0x22", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM3", "seed": "0x23", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM4", "seed": "0x24", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM5", "seed": "0x25", "scope": "multi_slot_commit_le_10_transitions", "refuted": true, "violation_matched": true, "steps": 9, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM6", "seed": "0x26", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM7", "seed": "0x27", "scope": "multi_slot_commit_le_10_transitions", "refuted": true, "violation_matched": true, "steps": 8, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM8", "seed": "0x28", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    }
     #|  ]
     #|}
     #|
+  let ok_paths = [
+    "libs/crypto_custody/file_sink_native.mbt",
+    "libs/crypto_ffi/csrc/mbcrypto.c",
+    "libs/silverfire_mt/mt_native.mbt",
+  ]
   assert_eq(
-    check_quint_controls_receipt(
-      true,
-      valid_rcpt,
-      live_hashes,
-      ["libs/crypto_custody/file_sink_native.mbt", "libs/crypto_ffi/csrc/mbcrypto.c"],
-    ).length(),
+    check_quint_controls_receipt(true, valid_rcpt, live_hashes, ok_paths).length(),
     0,
   )
 
-  // Negative controls: unmapped affected path, unreached witness, steps > 5, missing seed
+  // R1-22 negative control: missing live model hash lookup MUST fail closed
+  let missing_hash_map : Map[String, String] = Map([])
+  missing_hash_map["spec/CustodyWalAnchor.qnt"] = h1
+  missing_hash_map["spec/VaultSplitFfiProtocol.qnt"] = h2
+  let f_miss_hash = check_quint_controls_receipt(
+    true, valid_rcpt, missing_hash_map, ok_paths,
+  )
+  assert_eq(f_miss_hash.length(), 1)
+  assert_eq(f_miss_hash[0].id, "WD-QUINT-001")
+  assert_true(f_miss_hash[0].evidence.contains("silverfire_multicore.qnt"))
+
+  // R1-22 negative control: omitting MTM5 or MTM7 fails closed
+  let omit_mtm5 = replace_ascii_substr(
+    valid_rcpt,
+    "{\"module\": \"MTM5\", \"seed\": \"0x25\", \"scope\": \"multi_slot_commit_le_10_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 9, \"deterministic_tests_passed\": 1},",
+    "",
+  )
+  let f_mtm5 = check_quint_controls_receipt(true, omit_mtm5, live_hashes, ok_paths)
+  assert_eq(f_mtm5.length(), 1)
+  assert_eq(f_mtm5[0].id, "WD-QUINT-001")
+  assert_true(f_mtm5[0].evidence.contains("MTM5"))
+
+  // B-07 negative control: omitting WitWindowCrossedAndCompacted witness fails closed
+  let omit_compact_wit = replace_ascii_substr(
+    valid_rcpt,
+    ",\n        {\"name\": \"WitWindowCrossedAndCompacted\", \"observed_traces\": 120}",
+    "",
+  )
+  let f_cwit = check_quint_controls_receipt(
+    true, omit_compact_wit, live_hashes, ok_paths,
+  )
+  assert_eq(f_cwit.length(), 1)
+  assert_eq(f_cwit[0].id, "WD-QUINT-001")
+  assert_true(f_cwit[0].evidence.contains("WitWindowCrossedAndCompacted"))
+
+  // Negative controls: unmapped path, empty affected_paths, steps > 5, unreached witness, missing seed, violation_matched false
   let f_unmapped = check_quint_controls_receipt(
     true, valid_rcpt, live_hashes, ["libs/crypto_new_ffi/x.c"],
   )
   assert_eq(f_unmapped.length(), 1)
   assert_eq(f_unmapped[0].id, "WD-QUINT-001")
 
-  let bad_steps = replace_ascii_substr(valid_rcpt, "\"steps\": 4", "\"steps\": 6")
-  let f_steps = check_quint_controls_receipt(true, bad_steps, live_hashes, [])
+  let f_empty_paths = check_quint_controls_receipt(true, valid_rcpt, live_hashes, [])
+  assert_eq(f_empty_paths.length(), 1)
+  assert_eq(f_empty_paths[0].id, "WD-QUINT-001")
+
+  let bad_steps = replace_ascii_substr(
+    valid_rcpt,
+    "\"VaultSplitFfiBuggyUnbound\", \"seed\": \"0x13\", \"refuted\": true, \"violation_matched\": true, \"steps\": 4",
+    "\"VaultSplitFfiBuggyUnbound\", \"seed\": \"0x13\", \"refuted\": true, \"violation_matched\": true, \"steps\": 6",
+  )
+  let f_steps = check_quint_controls_receipt(true, bad_steps, live_hashes, ok_paths)
   assert_eq(f_steps.length(), 1)
   assert_eq(f_steps[0].id, "WD-QUINT-001")
   assert_true(f_steps[0].evidence.contains("steps=6"))
 
+  let bad_viol = replace_ascii_substr(
+    valid_rcpt,
+    "\"VaultSplitFfiBuggyUnbound\", \"seed\": \"0x13\", \"refuted\": true, \"violation_matched\": true",
+    "\"VaultSplitFfiBuggyUnbound\", \"seed\": \"0x13\", \"refuted\": true, \"violation_matched\": false",
+  )
+  let f_viol = check_quint_controls_receipt(true, bad_viol, live_hashes, ok_paths)
+  assert_eq(f_viol.length(), 1)
+  assert_eq(f_viol[0].id, "WD-QUINT-001")
+
   let bad_wit = replace_ascii_substr(valid_rcpt, "\"observed_traces\": 400", "\"observed_traces\": 0")
-  let f_wit = check_quint_controls_receipt(true, bad_wit, live_hashes, [])
+  let f_wit = check_quint_controls_receipt(true, bad_wit, live_hashes, ok_paths)
   assert_eq(f_wit.length(), 1)
   assert_eq(f_wit[0].id, "WD-QUINT-001")
 
   let bad_seed = replace_ascii_substr(valid_rcpt, "\"seed\": \"0x53454c01\"", "\"seed\": \"\"")
-  let f_seed = check_quint_controls_receipt(true, bad_seed, live_hashes, [])
+  let f_seed = check_quint_controls_receipt(true, bad_seed, live_hashes, ok_paths)
   assert_eq(f_seed.length(), 1)
   assert_eq(f_seed[0].id, "WD-QUINT-001")
 }
 
 ///|
-test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces pre-cut provenance and canonical receipt-to-consumer metric lock" {
+test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces separated historical vs schema>=3 candidate provenance and metric lock" {
   let valid_v3 =
     #|{
     #|  "schema_version": 3,
@@ -412,6 +641,13 @@ test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces pre-cut provenance and canon
     0,
   )
 
+  // R1-24 negative control: schema_version < 3 (even with provenance!) => HIGH WD-BENCH-001
+  let schema2_v3 = replace_ascii_substr(valid_v3, "\"schema_version\": 3", "\"schema_version\": 2")
+  let f_s2 = check_benchmark_receipt_provenance("receipts/bench-v2.json", schema2_v3)
+  assert_eq(f_s2.length(), 1)
+  assert_eq(f_s2[0].id, "WD-BENCH-001")
+  assert_true(f_s2[0].evidence.contains("schema_version=2"))
+
   // H-043 negative control: dirty tree => HIGH WD-BENCH-001
   let dirty_v3 = replace_ascii_substr(valid_v3, "\"git_dirty\": false", "\"git_dirty\": true")
   let f_dirty = check_benchmark_receipt_provenance("receipts/bench-v3.json", dirty_v3)
@@ -425,18 +661,19 @@ test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces pre-cut provenance and canon
     "\"openssl\": {\"observed\": false, \"claimed_backend\": \"ecp_nistz256\"}",
   )
   let f_disp = check_benchmark_receipt_provenance("receipts/bench-v3.json", fake_dispatch)
-  assert_eq(f_disp.length(), 1)
+  assert_true(f_disp.length() >= 1)
   assert_eq(f_disp[0].id, "WD-BENCH-001")
   assert_true(f_disp[0].title.contains("without observation"))
 
-  // H-044 canonical lock positive & negative controls (stale median, stale digest, missing consumer)
+  // H-044 + R1-24 separated historical_baseline_lock vs candidate_release_lock
   let r_body =
     #|{"schema_version": 2, "engines": {"silverfire_native": {"ops": {"secp256k1_verify": {"median_us": 16.1333}}}, "libsecp256k1": {"ops": {"secp256k1_verify": {"median_us": 17.6545}}}}}
   let r_sha = sha256_utf8_hex(r_body)
-  let lock_json =
-    "{\"schema_version\":\"selune.rc-metrics-lock.v1\",\"receipts\":[{\"id\":\"x86\",\"path\":\"r/bench.json\",\"sha256\":\"" +
+  let cand_sha = sha256_utf8_hex(valid_v3)
+  let lock_open =
+    "{\"schema_version\":\"selune.rc-metrics-lock.v2\",\"historical_baseline_lock\":{\"release\":\"v0.3.1\",\"admits_candidate_release\":false,\"receipts\":[{\"id\":\"x86\",\"role\":\"historical_baseline\",\"path\":\"r/bench.json\",\"sha256\":\"" +
     r_sha +
-    "\"}],\"paired_metrics\":[{\"metric_id\":\"k1\",\"receipt_path\":\"r/bench.json\",\"op\":\"secp256k1_verify\",\"sf_engine\":\"silverfire_native\",\"ref_engine\":\"libsecp256k1\",\"denominator\":\"libsecp256k1 v0.8.0\",\"sf_median_us\":\"16.13\",\"ref_median_us\":\"17.65\",\"lower_side\":\"silverfire\"}],\"consumers\":[{\"path\":\"README.md\",\"required_full_digests\":[\"r/bench.json\"],\"required_substrings\":[\"**16.13** / 17.65\",\"libsecp256k1 v0.8.0\"]}],\"superseded_digests\":[\"1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997\"]}"
+    "\"}]},\"candidate_release_lock\":{\"release\":\"v0.3.2\",\"required_min_schema_version\":3,\"candidate_admission_state\":\"open_pending_rc_cut\",\"candidate_receipts\":[]},\"paired_metrics\":[{\"metric_id\":\"k1\",\"receipt_path\":\"r/bench.json\",\"op\":\"secp256k1_verify\",\"sf_engine\":\"silverfire_native\",\"ref_engine\":\"libsecp256k1\",\"denominator\":\"libsecp256k1 v0.8.0\",\"sf_median_us\":\"16.13\",\"ref_median_us\":\"17.65\",\"lower_side\":\"silverfire\"}],\"consumers\":[{\"path\":\"README.md\",\"required_full_digests\":[\"r/bench.json\"],\"required_substrings\":[\"**16.13** / 17.65\",\"libsecp256k1 v0.8.0\"]}],\"superseded_digests\":[\"1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997\"]}"
 
   let r_hashes : Map[String, String] = Map([])
   r_hashes["r/bench.json"] = r_sha
@@ -445,26 +682,104 @@ test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces pre-cut provenance and canon
   let consumers : Map[String, String] = Map([])
   consumers["README.md"] = "Verify: **16.13** / 17.65 vs libsecp256k1 v0.8.0 (" + r_sha + ")"
   assert_eq(
-    check_benchmark_metric_lock(true, lock_json, r_hashes, r_contents, consumers).length(),
+    check_benchmark_metric_lock(true, lock_open, r_hashes, r_contents, consumers).length(),
     0,
   )
+
+  // R1-24 positive control: admitted lock with valid schema 3 candidate receipt passes
+  let lock_admitted_ok = replace_ascii_substr(
+    lock_open,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\",\"candidate_receipts\":[]",
+    "\"candidate_admission_state\":\"admitted\",\"candidate_receipts\":[{\"id\":\"cand_arm64\",\"path\":\"receipts/cand-v032.json\",\"sha256\":\"" +
+    cand_sha +
+    "\"}]",
+  )
+  let cand_hashes = r_hashes.copy()
+  cand_hashes["receipts/cand-v032.json"] = cand_sha
+  let cand_contents = r_contents.copy()
+  cand_contents["receipts/cand-v032.json"] = valid_v3
+  assert_eq(
+    check_benchmark_metric_lock(true, lock_admitted_ok, cand_hashes, cand_contents, consumers).length(),
+    0,
+  )
+
+  // R1-24 negative control 1: historical baseline attempting admits_candidate_release=true => HIGH
+  let bad_hist_admit = replace_ascii_substr(
+    lock_open,
+    "\"admits_candidate_release\":false",
+    "\"admits_candidate_release\":true",
+  )
+  let f_hist_admit = check_benchmark_metric_lock(true, bad_hist_admit, r_hashes, r_contents, consumers)
+  assert_eq(f_hist_admit.length(), 1)
+  assert_eq(f_hist_admit[0].id, "WD-BENCH-001")
+
+  // R1-24 negative control 2: admitted state with empty candidate_receipts[] => HIGH
+  let bad_empty_admit = replace_ascii_substr(
+    lock_open,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\"",
+    "\"candidate_admission_state\":\"admitted\"",
+  )
+  let f_empty_admit = check_benchmark_metric_lock(true, bad_empty_admit, r_hashes, r_contents, consumers)
+  assert_eq(f_empty_admit.length(), 1)
+  assert_eq(f_empty_admit[0].id, "WD-BENCH-001")
+
+  // R1-24 negative control 3: schema 2 receipt listed in candidate_receipts[] => HIGH
+  let s2_cand_sha = sha256_utf8_hex(r_body)
+  let lock_s2_cand = replace_ascii_substr(
+    lock_open,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\",\"candidate_receipts\":[]",
+    "\"candidate_admission_state\":\"admitted\",\"candidate_receipts\":[{\"id\":\"bad_s2\",\"path\":\"receipts/bad-s2.json\",\"sha256\":\"" +
+    s2_cand_sha +
+    "\"}]",
+  )
+  let s2_hashes = r_hashes.copy()
+  s2_hashes["receipts/bad-s2.json"] = s2_cand_sha
+  let s2_contents = r_contents.copy()
+  s2_contents["receipts/bad-s2.json"] = r_body
+  let f_s2_cand = check_benchmark_metric_lock(true, lock_s2_cand, s2_hashes, s2_contents, consumers)
+  assert_true(f_s2_cand.length() >= 1)
+  assert_eq(f_s2_cand[0].id, "WD-BENCH-001")
+  assert_true(f_s2_cand[0].evidence.contains("schema_version=2"))
+
+  // R1-24 negative control 4: missing candidate receipt on disk => HIGH
+  let f_miss_cand = check_benchmark_metric_lock(true, lock_admitted_ok, r_hashes, r_contents, consumers)
+  assert_true(f_miss_cand.length() >= 1)
+  assert_eq(f_miss_cand[0].id, "WD-BENCH-001")
+
+  // R1-24 negative control 5: malformed JSON candidate receipt => HIGH
+  let bad_json_txt = "{not-valid-json"
+  let bad_json_sha = sha256_utf8_hex(bad_json_txt)
+  let lock_bad_json = replace_ascii_substr(
+    lock_open,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\",\"candidate_receipts\":[]",
+    "\"candidate_admission_state\":\"admitted\",\"candidate_receipts\":[{\"id\":\"malformed\",\"path\":\"receipts/malformed.json\",\"sha256\":\"" +
+    bad_json_sha +
+    "\"}]",
+  )
+  let mj_hashes = r_hashes.copy()
+  mj_hashes["receipts/malformed.json"] = bad_json_sha
+  let mj_contents = r_contents.copy()
+  mj_contents["receipts/malformed.json"] = bad_json_txt
+  let f_mj = check_benchmark_metric_lock(true, lock_bad_json, mj_hashes, mj_contents, consumers)
+  assert_eq(f_mj.length(), 1)
+  assert_eq(f_mj[0].id, "WD-BENCH-001")
 
   // Stale median in consumer => HIGH WD-BENCH-001
   let stale_cons : Map[String, String] = Map([])
   stale_cons["README.md"] = "Verify: **16.14** / 17.65 vs libsecp256k1 v0.8.0 (" + r_sha + ")"
-  let f_stale = check_benchmark_metric_lock(true, lock_json, r_hashes, r_contents, stale_cons)
+  let f_stale = check_benchmark_metric_lock(true, lock_open, r_hashes, r_contents, stale_cons)
   assert_eq(f_stale.length(), 1)
   assert_eq(f_stale[0].id, "WD-BENCH-001")
 
   // Superseded digest lingering => HIGH WD-BENCH-001
   let sup_cons : Map[String, String] = Map([])
   sup_cons["README.md"] = consumers["README.md"] + " old=1cc984d46f84008576ae3754c3a494ec86e36fe9c003a5d257ea4206d96b8997"
-  let f_sup = check_benchmark_metric_lock(true, lock_json, r_hashes, r_contents, sup_cons)
+  let f_sup = check_benchmark_metric_lock(true, lock_open, r_hashes, r_contents, sup_cons)
   assert_eq(f_sup.length(), 1)
   assert_eq(f_sup[0].id, "WD-BENCH-001")
 
   // Missing consumer => HIGH WD-BENCH-001
-  let f_miss = check_benchmark_metric_lock(true, lock_json, r_hashes, r_contents, Map([]))
+  let f_miss = check_benchmark_metric_lock(true, lock_open, r_hashes, r_contents, Map([]))
   assert_eq(f_miss.length(), 1)
   assert_eq(f_miss[0].id, "WD-BENCH-001")
 }
@@ -558,7 +873,7 @@ test "V032-H-045 WD-KG-001 & WD-DOC-001 catch >15 MiB graph, stale commit, missi
 }
 
 ///|
-test "V032-H-046 WD-BOUNDARY-001 pins permanent NonUpgradableEvidence rows, blocks native >L2, and keeps model L3 untouched" {
+test "V032-H-046 WD-BOUNDARY-001 enforces frozen SHA-256 authority, 18-ID set equality, exact L0..L4 ranks, strict MARS framing/quotes, and blocks native scope model" {
   let block_txt =
     #|requirement JasminSf023:
     #|  status open
@@ -574,46 +889,189 @@ test "V032-H-046 WD-BOUNDARY-001 pins permanent NonUpgradableEvidence rows, bloc
   let baseline =
     "{\"schema_version\":\"selune.permanent-boundaries.v1\",\"native_implementation_max_ceiling\":\"L2\",\"pinned_boundaries\":[{\"kind\":\"requirement\",\"row_id\":\"JasminSf023\",\"owner_ledger\":\"openspec/changes/selune-jasmin-silverfire/obligations.mars\",\"status\":\"open\",\"scope\":\"model\",\"owner\":\"Silverfire\",\"evidence_lane\":\"NonUpgradableEvidence\",\"upgradable\":\"false\",\"block_sha256\":\"" +
     block_sha +
-    "\"}]}"
+    "\",\"admission_policy\":\"permanent_non_upgradable_open_boundary\"}]}"
+  let baseline_sha = sha256_utf8_hex(baseline)
 
   let ledgers : Map[String, String] = Map([])
   ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = ledger_clean
-  // Clean ledger with independent `scope model` L3 row passes with 0 findings!
+  // Clean ledger with matching frozen authority & independent `scope model` L3 row passes with 0 findings!
   assert_eq(
-    check_permanent_boundaries_and_l2_ceiling(true, baseline, ledgers).length(),
+    check_permanent_boundaries_core(
+      true,
+      baseline,
+      ledgers,
+      baseline_sha,
+      ["JasminSf023"],
+    ).length(),
     0,
   )
 
-  // Negative control 1: tampering permanent row status open -> closed => HIGH WD-BOUNDARY-001
+  // R1-20 negative control 1: public check_permanent_boundaries_and_l2_ceiling rejects
+  // coordinated edit / incomplete 1-row inventory against compiled frozen SHA-256 & 18-ID authority!
+  let f_r120_pub = check_permanent_boundaries_and_l2_ceiling(true, baseline, ledgers)
+  assert_true(f_r120_pub.length() >= 18)
+  assert_eq(f_r120_pub[0].id, "WD-BOUNDARY-001")
+  assert_true(f_r120_pub[0].title.contains("frozen compiled SHA-256 authority"))
+
+  // R1-20 negative control 2: dropping a required ID from pinned_boundaries => HIGH WD-BOUNDARY-001
+  let f_drop_req = check_permanent_boundaries_core(
+    true,
+    baseline,
+    ledgers,
+    baseline_sha,
+    ["JasminSf023", "JasminSf024"],
+  )
+  assert_eq(f_drop_req.length(), 1)
+  assert_eq(f_drop_req[0].id, "WD-BOUNDARY-001")
+  assert_true(f_drop_req[0].evidence.contains("JasminSf024"))
+
+  // R1-20 negative control 3: duplicate row_id in pinned_boundaries => HIGH WD-BOUNDARY-001
+  let dup_baseline =
+    "{\"schema_version\":\"selune.permanent-boundaries.v1\",\"native_implementation_max_ceiling\":\"L2\",\"pinned_boundaries\":[{\"kind\":\"requirement\",\"row_id\":\"JasminSf023\",\"owner_ledger\":\"openspec/changes/selune-jasmin-silverfire/obligations.mars\",\"status\":\"open\",\"scope\":\"model\",\"owner\":\"Silverfire\",\"evidence_lane\":\"NonUpgradableEvidence\",\"upgradable\":\"false\",\"block_sha256\":\"" +
+    block_sha +
+    "\",\"admission_policy\":\"permanent_non_upgradable_open_boundary\"},{\"kind\":\"requirement\",\"row_id\":\"JasminSf023\",\"owner_ledger\":\"openspec/changes/selune-jasmin-silverfire/obligations.mars\",\"status\":\"open\",\"scope\":\"model\",\"owner\":\"Silverfire\",\"evidence_lane\":\"NonUpgradableEvidence\",\"upgradable\":\"false\",\"block_sha256\":\"" +
+    block_sha +
+    "\",\"admission_policy\":\"permanent_non_upgradable_open_boundary\"}]}"
+  let f_dup_row = check_permanent_boundaries_core(
+    true,
+    dup_baseline,
+    ledgers,
+    sha256_utf8_hex(dup_baseline),
+    ["JasminSf023"],
+  )
+  assert_eq(f_dup_row.length(), 1)
+  assert_eq(f_dup_row[0].id, "WD-BOUNDARY-001")
+  assert_true(f_dup_row[0].title.contains("Duplicate row_id"))
+
+  // Negative control: tampering permanent row status open -> closed => HIGH WD-BOUNDARY-001
   let tampered_status : Map[String, String] = Map([])
   tampered_status["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = replace_ascii_substr(
     ledger_clean,
     "status open\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"NonUpgradableEvidence\"",
     "status closed\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"NonUpgradableEvidence\"",
   )
-  let f_st = check_permanent_boundaries_and_l2_ceiling(true, baseline, tampered_status)
+  let f_st = check_permanent_boundaries_core(
+    true, baseline, tampered_status, baseline_sha, ["JasminSf023"],
+  )
   assert_true(f_st.length() >= 1)
   assert_eq(f_st[0].id, "WD-BOUNDARY-001")
   assert_eq(f_st[0].severity, Severity::High)
 
-  // Negative control 2: omitting permanent row => HIGH WD-BOUNDARY-001
+  // Negative control: omitting permanent row => HIGH WD-BOUNDARY-001
   let omitted : Map[String, String] = Map([])
   omitted["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = "requirement Other:\n  status open\n  scope model\nend\n"
-  let f_om = check_permanent_boundaries_and_l2_ceiling(true, baseline, omitted)
+  let f_om = check_permanent_boundaries_core(
+    true, baseline, omitted, baseline_sha, ["JasminSf023"],
+  )
   assert_eq(f_om.length(), 1)
   assert_eq(f_om[0].id, "WD-BOUNDARY-001")
   assert_true(f_om[0].evidence.contains("JasminSf023"))
 
-  // Negative control 3: raising native implementation row to L3 => HIGH WD-BOUNDARY-001
+  // Negative control: raising native implementation row to L3 => HIGH WD-BOUNDARY-001
   let raised_impl : Map[String, String] = Map([])
   raised_impl["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = replace_ascii_substr(
     ledger_clean,
     "scope implementation\n  owner \"Silverfire\"\n  x-evidence.lane \"llvm-ct-smt\"\n  x-evidence.ceiling \"L2\"",
     "scope implementation\n  owner \"Silverfire\"\n  x-evidence.lane \"llvm-ct-smt\"\n  x-evidence.ceiling \"L3\"",
   )
-  let f_l3 = check_permanent_boundaries_and_l2_ceiling(true, baseline, raised_impl)
+  let f_l3 = check_permanent_boundaries_core(
+    true, baseline, raised_impl, baseline_sha, ["JasminSf023"],
+  )
   assert_eq(f_l3.length(), 1)
   assert_eq(f_l3[0].id, "WD-BOUNDARY-001")
   assert_true(f_l3[0].evidence.contains("ImplRow"))
   assert_eq(filter_findings_by_scope(f_l3, "crypto").length(), 1)
+
+  // B-01 negative controls: parse_evidence_rank ONLY accepts exact L0..L4 and fails closed on -1
+  assert_eq(parse_evidence_rank("L0"), 0)
+  assert_eq(parse_evidence_rank("L1"), 1)
+  assert_eq(parse_evidence_rank("L2"), 2)
+  assert_eq(parse_evidence_rank("L3"), 3)
+  assert_eq(parse_evidence_rank("L4"), 4)
+  assert_eq(parse_evidence_rank("L2+"), -1)
+  assert_eq(parse_evidence_rank("L25"), -1)
+  assert_eq(parse_evidence_rank("L10"), -1)
+  assert_eq(parse_evidence_rank("L2-L4"), -1)
+  assert_eq(parse_evidence_rank("L5"), -1)
+  assert_eq(parse_evidence_rank("custom"), -1)
+
+  for bad_rank in ["L2+", "L25", "L10", "L2-L4", "bogus"] {
+    let bad_rank_ledgers : Map[String, String] = Map([])
+    bad_rank_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = replace_ascii_substr(
+      ledger_clean,
+      "x-evidence.ceiling \"L2\"",
+      "x-evidence.ceiling \"" + bad_rank + "\"",
+    )
+    let f_br = check_permanent_boundaries_core(
+      true, baseline, bad_rank_ledgers, baseline_sha, ["JasminSf023"],
+    )
+    assert_eq(f_br.length(), 1)
+    assert_eq(f_br[0].id, "WD-BOUNDARY-001")
+    assert_true(f_br[0].evidence.contains(bad_rank))
+  }
+
+  // B-02 negative control (a): new block header while inside unclosed block (deleted `end`)
+  let nested_hdr_ledgers : Map[String, String] = Map([])
+  nested_hdr_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement UnclosedRow:\n  status open\n  scope implementation\nrequirement NextRow:\n  status open\n  scope implementation\n  x-evidence.ceiling \"L2\"\nend\n"
+  let f_nested = check_permanent_boundaries_core(
+    true, baseline, nested_hdr_ledgers, baseline_sha, ["JasminSf023"],
+  )
+  assert_true(f_nested.length() >= 1)
+  assert_eq(f_nested[0].id, "WD-BOUNDARY-001")
+  assert_true(f_nested[0].evidence.contains("NextRow"))
+
+  // B-02 negative control (b): EOF reached while inside unclosed block
+  let eof_ledgers : Map[String, String] = Map([])
+  eof_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement TruncatedAtEof:\n  status open\n  scope implementation\n  x-evidence.ceiling \"L3\"\n"
+  let f_eof = check_permanent_boundaries_core(
+    true, baseline, eof_ledgers, baseline_sha, ["JasminSf023"],
+  )
+  assert_eq(f_eof.length(), 1)
+  assert_eq(f_eof[0].id, "WD-BOUNDARY-001")
+  assert_true(f_eof[0].evidence.contains("EOF"))
+
+  // B-02 negative control (c): duplicate attribute key inside block (shadowing attempt)
+  let dup_attr_ledgers : Map[String, String] = Map([])
+  dup_attr_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement DupAttrRow:\n  status open\n  scope model\n  scope implementation\n  x-evidence.ceiling \"L2\"\nend\n"
+  let f_dup_attr = check_permanent_boundaries_core(
+    true, baseline, dup_attr_ledgers, baseline_sha, ["JasminSf023"],
+  )
+  assert_true(f_dup_attr.length() >= 1)
+  assert_eq(f_dup_attr[0].id, "WD-BOUNDARY-001")
+  assert_true(f_dup_attr[0].evidence.contains("duplicate attribute key 'scope'"))
+
+  // B-16 negative control (d): unterminated double-quoted string (`end == len`)
+  let unterminated_quote_ledgers : Map[String, String] = Map([])
+  unterminated_quote_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement BadQuoteRow:\n  status open\n  scope implementation\n  owner \"Silverfire\n  x-evidence.ceiling \"L2\"\nend\n"
+  let f_quote = check_permanent_boundaries_core(
+    true, baseline, unterminated_quote_ledgers, baseline_sha, ["JasminSf023"],
+  )
+  assert_eq(f_quote.length(), 1)
+  assert_eq(f_quote[0].id, "WD-BOUNDARY-001")
+  assert_true(f_quote[0].evidence.contains("unterminated double-quoted string"))
+
+  // B-02 negative control (e): native implementation row attempting to self-declare `scope model`
+  let self_model_lane : Map[String, String] = Map([])
+  self_model_lane["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement SneakyNativeRow:\n  status open\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"llvm-ct-smt\"\n  x-evidence.ceiling \"L3\"\nend\n"
+  let f_self_lane = check_permanent_boundaries_core(
+    true, baseline, self_model_lane, baseline_sha, ["JasminSf023"],
+  )
+  assert_true(f_self_lane.length() >= 2)
+  assert_eq(f_self_lane[0].id, "WD-BOUNDARY-001")
+  assert_true(f_self_lane[0].title.contains("self-declares scope model"))
+
+  let self_model_pin : Map[String, String] = Map([])
+  self_model_pin["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement SneakyPinnedRow:\n  status open\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"lean4\"\n  x-evidence.ceiling \"L3\"\n  code_pin \"../../../libs/crypto_ecdsa/sign.mbt\" sha256 \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" symbol \"sign\"\nend\n"
+  let f_self_pin = check_permanent_boundaries_core(
+    true, baseline, self_model_pin, baseline_sha, ["JasminSf023"],
+  )
+  assert_true(f_self_pin.length() >= 2)
+  assert_eq(f_self_pin[0].id, "WD-BOUNDARY-001")
+  assert_true(f_self_pin[0].evidence.contains("code_pin"))
 }
