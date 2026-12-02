@@ -63,6 +63,7 @@ fn verify_core_secp256k1_fast(
   let su = s_nz.to_u256()
   let qxu = q.x().to_u256()
   let qyu = q.y().to_u256()
+  ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val + 1
   let rc = ffi_ecdsa_sfj_k1_verify(
     zu.l0,
     zu.l1,
@@ -85,12 +86,7 @@ fn verify_core_secp256k1_fast(
     qyu.l2,
     qyu.l3,
   )
-  if rc == 0 {
-    Valid
-  } else {
-    // Preserves exact InfinityResult vs VerifyEquationFailed distinction and non-ADX fallback.
-    verify_core_secp256k1_portable(q, digest, r_nz, s_nz)
-  }
+  dispatch_native_ecdsa_status_secp256k1(rc, q, digest, r_nz, s_nz)
 }
 
 ///|
@@ -105,6 +101,7 @@ fn verify_core_p256_fast(
   let su = s_nz.to_u256()
   let qxu = q.x().to_u256()
   let qyu = q.y().to_u256()
+  ecdsa_stage_native_verify_calls.val = ecdsa_stage_native_verify_calls.val + 1
   let rc = ffi_ecdsa_sfj_p256_verify(
     zu.l0,
     zu.l1,
@@ -127,10 +124,5 @@ fn verify_core_p256_fast(
     qyu.l2,
     qyu.l3,
   )
-  if rc == 0 {
-    Valid
-  } else {
-    // Preserves exact InfinityResult vs VerifyEquationFailed distinction and non-ADX fallback.
-    verify_core_p256_portable(q, digest, r_nz, s_nz)
-  }
+  dispatch_native_ecdsa_status_p256(rc, q, digest, r_nz, s_nz)
 }

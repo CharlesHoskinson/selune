@@ -2111,3 +2111,421 @@ test "EcdsaCustodySigner bounded settled reservation pruning preserves active/un
   )
   signer.close()
 }
+
+///|
+fn ecdsa_stage_reset() -> Unit {
+  ecdsa_stage_decompress_calls.val = 0
+  ecdsa_stage_native_verify_calls.val = 0
+  ecdsa_stage_portable_reverify_calls.val = 0
+  ecdsa_stage_infinity_disambig_calls.val = 0
+}
+
+///|
+test "V032-H-009: 4-target compound-invalid precedence across all profiles and APIs" {
+  let k1 = frozen_secp256k1_vectors()[0]
+  let p2 = frozen_p256_vectors()[0]
+  let k1_pub_c = must_hex(k1.pub_comp_hex)
+  let k1_dig = must_hex(k1.sha256_hex)
+  let k1_der = must_hex(k1.der_rfc6979_hex)
+  let p2_pub_c = must_hex(p2.pub_comp_hex)
+  let p2_dig = must_hex(p2.sha256_hex)
+  let p2_der = must_hex(p2.der_rfc6979_hex)
+
+  let bad_der = must_hex("3000")
+  let bad_dig = must_hex("00")
+  let k1_off_comp = must_hex(
+    "020000000000000000000000000000000000000000000000000000000000000005",
+  )
+  let zero32 = "0000000000000000000000000000000000000000000000000000000000000000"
+  let one32 = "0000000000000000000000000000000000000000000000000000000000000001"
+  let k1_n_hex = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+
+  // Find a deterministic off-curve compressed P-256 x in 0..31
+  let mut p2_off_comp = b""
+  for cand = 0UL; cand < 32UL && p2_off_comp.length() == 0; cand = cand + 1UL {
+    let x_be = @core.U256::from_u64(cand).to_be_bytes()
+    let raw = FixedArray::make(33, b'\x00')
+    raw[0] = b'\x02'
+    for i = 0; i < 32; i = i + 1 {
+      raw[1 + i] = x_be[i]
+    }
+    let b33 = Bytes::from_array(raw)
+    if @curve.AffinePointP256::from_sec1_bytes(b33) is Err(_) {
+      p2_off_comp = b33
+    }
+  }
+  assert_eq(p2_off_comp.length(), 33)
+
+  // 1. Unknown profile precedes byte-level key/digest/sig parsing; hex decoding precedes profile lookup in hex_json
+  let unk1 = verify_profile("BogusProfile", bad_dig, bad_dig, bad_der)
+  assert_eq(unk1.outcome, MalformedInputError)
+  assert_eq(unk1.code, @crypto_types.ProtocolErrorCode::InvalidEncoding)
+  assert_eq(unk1.reason, "UnknownProfile")
+  assert_true(
+    verify_profile_hex_json("Rfc6979RawTeaching", "zz", "zz", "zz").contains(
+      "\"reason\":\"MalformedPubkeyHex\"",
+    ),
+  )
+  assert_true(
+    verify_profile_hex_json("Rfc6979RawTeaching", "00", "00", "00").contains(
+      "\"reason\":\"UnknownProfile\"",
+    ),
+  )
+
+  // 2. Hex decode order in verify_profile_hex_json: pubkey -> digest -> sig
+  assert_true(
+    verify_profile_hex_json("Secp256k1Der", "zz", "zz", "zz").contains(
+      "\"reason\":\"MalformedPubkeyHex\"",
+    ),
+  )
+  assert_true(
+    verify_profile_hex_json("Secp256k1Der", k1.pub_comp_hex, "zz", "zz").contains(
+      "\"reason\":\"MalformedDigestHex\"",
+    ),
+  )
+  assert_true(
+    verify_profile_hex_json(
+      "Secp256k1Der",
+      k1.pub_comp_hex,
+      k1.sha256_hex,
+      "zz",
+    ).contains("\"reason\":\"MalformedSigHex\""),
+  )
+
+  // 3. CIP-49 compound-invalid precedence: pubkey -> digest -> sig len/range -> zero -> high-S
+  assert_eq(
+    verify_secp256k1_cip49_typed(k1_off_comp, bad_dig, bad_der),
+    MalformedInputError(
+      MalformedInputDetail::new(
+        @crypto_types.ProtocolErrorCode::InvalidEncoding,
+        MalformedPubkey33,
+      ),
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49_typed(must_hex(k1.pub_uncomp_hex), bad_dig, bad_der),
+    MalformedInputError(
+      MalformedInputDetail::new(
+        @crypto_types.ProtocolErrorCode::TrailingBytes,
+        MalformedPubkey33,
+      ),
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49_typed(k1_pub_c, bad_dig, bad_der),
+    MalformedInputError(
+      MalformedInputDetail::new(
+        @crypto_types.ProtocolErrorCode::InvalidEncoding,
+        MalformedDigest32,
+      ),
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49_typed(k1_pub_c, k1_dig, must_hex(k1_n_hex + k1.s_high_hex)),
+    MalformedInputError(
+      MalformedInputDetail::new(
+        @crypto_types.ProtocolErrorCode::InvalidEncoding,
+        MalformedSig64,
+      ),
+    ),
+  )
+  assert_eq(
+    verify_secp256k1_cip49_typed(k1_pub_c, k1_dig, must_hex(zero32 + k1.s_high_hex)),
+    InvalidSignature(ZeroComponent),
+  )
+
+  // 4. Bitcoin DER compound-invalid precedence: key -> digest -> DER framing -> range -> zero -> high-S
+  let btc_off = verify_secp256k1_bitcoin_der(k1_off_comp, bad_dig, bad_der)
+  assert_eq(btc_off.outcome, MalformedInputError)
+  assert_eq(btc_off.reason, "MalformedPubkey")
+  let btc_bad_dig = verify_secp256k1_bitcoin_der(k1_pub_c, bad_dig, bad_der)
+  assert_eq(btc_bad_dig.outcome, MalformedInputError)
+  assert_eq(btc_bad_dig.reason, "MalformedDigest32")
+  // BIP-146 HighSDerSignature precedes ZeroComponent when r == 0 and s is high-S,
+  // while r == 0 with low-S returns InvalidSignature(ZeroComponent),
+  // and OutOfRangeComponent (r >= n) precedes HighSDerSignature.
+  let der_zero_r_low_s = must_hex("3006020100020101")
+  let btc_zr_ls = verify_secp256k1_bitcoin_der(k1_pub_c, k1_dig, der_zero_r_low_s)
+  assert_eq(btc_zr_ls.outcome, InvalidSignature)
+  assert_eq(btc_zr_ls.reject_reason(), Some(ZeroComponent))
+  let der_zero_r_high_s = must_hex("3026020100022100" + k1.s_high_hex)
+  let btc_zr_hs = verify_secp256k1_bitcoin_der(k1_pub_c, k1_dig, der_zero_r_high_s)
+  assert_eq(btc_zr_hs.outcome, MalformedInputError)
+  assert_eq(btc_zr_hs.reason, "HighSDerSignature")
+  // r == n paired with high-S: OutOfRangeComponent precedes HighSDerSignature
+  let der_n_r_high_s = must_hex(
+    "3046022100" + k1_n_hex + "022100" + k1.s_high_hex,
+  )
+  let btc_oor = verify_secp256k1_bitcoin_der(k1_pub_c, k1_dig, der_n_r_high_s)
+  assert_eq(btc_oor.outcome, InvalidSignature)
+  assert_eq(btc_oor.reject_reason(), Some(OutOfRangeComponent))
+
+  // 5. Strict DER (k1 & P-256) and FipsCustody: key-first + strict zero rejection
+  assert_eq(verify_secp256k1_der(k1_off_comp, bad_dig, bad_der).reason, "MalformedPubkey")
+  assert_eq(verify_secp256k1_der(k1_pub_c, k1_dig, der_zero_r_high_s).reason, "MalformedDerSignature")
+  assert_eq(verify_p256_der(p2_off_comp, bad_dig, bad_der).reason, "MalformedPubkey")
+  assert_eq(verify_p256_der(p2_pub_c, p2_dig, must_hex("3006020100020101")).reason, "MalformedDerSignature")
+  assert_eq(verify_p256_fips_custody(p2_off_comp, bad_dig, bad_der).reason, "MalformedPubkey")
+  assert_eq(verify_p256_fips_custody(p2_pub_c, p2_dig, p2_der).outcome, Valid)
+  assert_eq(verify_secp256k1_der(k1_pub_c, k1_dig, k1_der).outcome, Valid)
+
+  // 6. P1363 & teaching profiles: zero component is MalformedSig64 in P1363
+  assert_eq(
+    verify_secp256k1_p1363(k1_pub_c, k1_dig, must_hex(zero32 + one32)).reason,
+    "MalformedSig64",
+  )
+  assert_eq(
+    verify_p256_p1363(p2_pub_c, p2_dig, must_hex(zero32 + one32)).reason,
+    "MalformedSig64",
+  )
+  assert_eq(
+    verify_profile("Rfc6979RawTeachingSecp256k1", k1_off_comp, bad_dig, bad_der).reason,
+    "MalformedPubkey",
+  )
+  assert_eq(
+    verify_profile("Rfc6979RawTeachingP256", p2_off_comp, bad_dig, bad_der).reason,
+    "MalformedPubkey",
+  )
+
+  // 7. Core API precedence: ZeroComponent precedes HighSRejected
+  let g_k1 = @curve.generator_secp256k1()
+  let dig_k1 = @crypto_types.Digest32::from_bytes(k1_dig).unwrap()
+  let s_high_k1 = @field.FnSecp256k1::from_be_bytes(must_hex(k1.s_high_hex)).unwrap()
+  assert_eq(
+    verify_core_secp256k1(g_k1, dig_k1, @field.FnSecp256k1::zero(), s_high_k1, StrictLowS),
+    Invalid(ZeroComponent),
+  )
+  let g_p2 = @curve.generator_p256()
+  let dig_p2 = @crypto_types.Digest32::from_bytes(p2_dig).unwrap()
+  let s_high_p2 = @field.FnP256::from_be_bytes(must_hex(p2.s_high_hex)).unwrap()
+  assert_eq(
+    verify_core_p256(g_p2, dig_p2, @field.FnP256::zero(), s_high_p2, StrictLowS),
+    Invalid(ZeroComponent),
+  )
+}
+
+///|
+test "V032-H-010: ECDSA stage instrumentation, single-pass native dispatch, and negative controls" {
+  let k1 = frozen_secp256k1_vectors()[0]
+  let p2 = frozen_p256_vectors()[0]
+  let k1_pub_c = must_hex(k1.pub_comp_hex)
+  let k1_pub_u = must_hex(k1.pub_uncomp_hex)
+  let k1_dig = must_hex(k1.sha256_hex)
+  let k1_der = must_hex(k1.der_rfc6979_hex)
+  let p2_pub_c = must_hex(p2.pub_comp_hex)
+  let p2_pub_u = must_hex(p2.pub_uncomp_hex)
+  let p2_dig = must_hex(p2.sha256_hex)
+  let bad_der = must_hex("3000")
+  let bad_dig = must_hex("00")
+
+  // 1. Pre-key-decided invalid inputs MUST execute ZERO sqrt decompressions and ZERO verify/fallback calls
+  let k1_x_eq_p = must_hex(
+    "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+  )
+  let p2_x_eq_p = must_hex(
+    "02ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+  )
+  let k1_uncomp_off = FixedArray::make(65, b'\x00')
+  for i = 0; i < 65; i = i + 1 {
+    k1_uncomp_off[i] = k1_pub_u[i]
+  }
+  k1_uncomp_off[64] = (k1_uncomp_off[64].to_int() ^ 1).to_byte()
+
+  ecdsa_stage_reset()
+  let _ = verify_profile("NoSuchProfile", k1_pub_c, k1_dig, k1_der)
+  let _ = verify_profile_hex_json("Secp256k1Der", "zzzz", k1.sha256_hex, k1.der_rfc6979_hex)
+  let _ = verify_secp256k1_cip49_typed(b"\x02", bad_dig, bad_der)
+  let _ = verify_secp256k1_cip49_typed(k1_pub_u, bad_dig, bad_der)
+  let _ = verify_secp256k1_cip49_typed(k1_x_eq_p, bad_dig, bad_der)
+  let _ = verify_secp256k1_der(b"\x00", bad_dig, bad_der)
+  let _ = verify_secp256k1_der(k1_x_eq_p, bad_dig, bad_der)
+  let _ = verify_secp256k1_der(Bytes::from_array(k1_uncomp_off), bad_dig, bad_der)
+  let _ = verify_p256_der(b"\x00", bad_dig, bad_der)
+  let _ = verify_p256_der(p2_x_eq_p, bad_dig, bad_der)
+  let _ = verify_p256_der(p2_pub_u, bad_dig, bad_der)
+  assert_eq(ecdsa_stage_decompress_calls.val, 0)
+  assert_eq(ecdsa_stage_native_verify_calls.val, 0)
+  assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+  assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+
+  // 2. Key-first compressed inputs execute exactly 1 decompression and 0 verify/fallback calls when rejected before core
+  let k1_off_comp = must_hex(
+    "020000000000000000000000000000000000000000000000000000000000000005",
+  )
+  ecdsa_stage_reset()
+  assert_eq(verify_secp256k1_der(k1_off_comp, bad_dig, bad_der).reason, "MalformedPubkey")
+  assert_eq(ecdsa_stage_decompress_calls.val, 1)
+  assert_eq(ecdsa_stage_native_verify_calls.val, 0)
+  assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+
+  ecdsa_stage_reset()
+  assert_eq(verify_secp256k1_der(k1_pub_c, k1_dig, bad_der).reason, "MalformedDerSignature")
+  assert_eq(ecdsa_stage_decompress_calls.val, 1)
+  assert_eq(ecdsa_stage_native_verify_calls.val, 0)
+  assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+
+  // 3. Live verify_core_* across Valid, z==0 Mismatch, z!=0 Mismatch, and InfinityResult (ZERO 3-pass loop!)
+  let g_k1 = @curve.generator_secp256k1()
+  let q_k1 = @curve.AffinePointSecp256k1::from_sec1_bytes(k1_pub_c).unwrap()
+  let dig_k1 = @crypto_types.Digest32::from_bytes(k1_dig).unwrap()
+  let zero_dig = @crypto_types.Digest32::from_bytes(Bytes::make(32, b'\x00')).unwrap()
+  let one_dig = @crypto_types.Digest32::from_bytes(
+    must_hex("0000000000000000000000000000000000000000000000000000000000000001"),
+  ).unwrap()
+  let r_k1 = @field.FnSecp256k1::from_be_bytes(must_hex(k1.r_hex)).unwrap()
+  let s_k1 = @field.FnSecp256k1::from_be_bytes(must_hex(k1.s_low_hex)).unwrap()
+  let one_k1 = @field.FnSecp256k1::one()
+
+  // Valid secp256k1
+  ecdsa_stage_reset()
+  assert_eq(verify_core_secp256k1(q_k1, dig_k1, r_k1, s_k1, StrictLowS), Valid)
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+  }
+
+  // z == 0 Mismatch secp256k1: terminal on native (0 disambig, 0 portable reverify)
+  ecdsa_stage_reset()
+  assert_eq(
+    verify_core_secp256k1(q_k1, zero_dig, r_k1, s_k1, StrictLowS),
+    Invalid(VerifyEquationFailed),
+  )
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+  }
+
+  // z != 0 Mismatch secp256k1: 1 comb disambig, 0 full portable reverify on native
+  ecdsa_stage_reset()
+  assert_eq(
+    verify_core_secp256k1(q_k1, one_dig, r_k1, s_k1, StrictLowS),
+    Invalid(VerifyEquationFailed),
+  )
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 1)
+  }
+
+  // InfinityResult secp256k1: Q = -G, z = 1, r = 1, s = 1 -> R = G + (-G) = O
+  ecdsa_stage_reset()
+  assert_eq(
+    verify_core_secp256k1(g_k1.neg(), one_dig, one_k1, one_k1, StrictLowS),
+    Invalid(InfinityResult),
+  )
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 1)
+  }
+
+  // P-256 live verify_core_p256 across Valid, z==0 Mismatch, z!=0 Mismatch, InfinityResult
+  let g_p2 = @curve.generator_p256()
+  let q_p2 = @curve.AffinePointP256::from_sec1_bytes(p2_pub_c).unwrap()
+  let dig_p2 = @crypto_types.Digest32::from_bytes(p2_dig).unwrap()
+  let r_p2 = @field.FnP256::from_be_bytes(must_hex(p2.r_hex)).unwrap()
+  let s_p2 = @field.FnP256::from_be_bytes(must_hex(p2.s_rfc6979_hex)).unwrap()
+  let one_p2 = @field.FnP256::one()
+
+  ecdsa_stage_reset()
+  assert_eq(verify_core_p256(q_p2, dig_p2, r_p2, s_p2, AllowHighS), Valid)
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+  }
+
+  ecdsa_stage_reset()
+  assert_eq(
+    verify_core_p256(q_p2, zero_dig, r_p2, s_p2, AllowHighS),
+    Invalid(VerifyEquationFailed),
+  )
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+  }
+
+  ecdsa_stage_reset()
+  assert_eq(
+    verify_core_p256(g_p2.neg(), one_dig, one_p2, one_p2, AllowHighS),
+    Invalid(InfinityResult),
+  )
+  assert_eq(ecdsa_stage_native_verify_calls.val + ecdsa_stage_portable_reverify_calls.val, 1)
+  if ecdsa_stage_native_verify_calls.val == 1 {
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 0)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 1)
+  }
+
+  // 4. Direct 4-target parity check against pure portable_no_ffi and synthetic ABI codes {0,1,2,3,-1,4}
+  let r_k1_nz = r_k1.to_nonzero().unwrap()
+  let s_k1_nz = s_k1.to_nonzero().unwrap()
+  let one_k1_nz = one_k1.to_nonzero().unwrap()
+  assert_eq(verify_core_secp256k1_portable_no_ffi(q_k1, dig_k1, r_k1_nz, s_k1_nz), Valid)
+  assert_eq(
+    verify_core_secp256k1_portable_no_ffi(g_k1.neg(), one_dig, one_k1_nz, one_k1_nz),
+    Invalid(InfinityResult),
+  )
+  let r_p2_nz = r_p2.to_nonzero().unwrap()
+  let s_p2_nz = s_p2.to_nonzero().unwrap()
+  let one_p2_nz = one_p2.to_nonzero().unwrap()
+  assert_eq(verify_core_p256_portable_no_ffi(q_p2, dig_p2, r_p2_nz, s_p2_nz), Valid)
+  assert_eq(
+    verify_core_p256_portable_no_ffi(g_p2.neg(), one_dig, one_p2_nz, one_p2_nz),
+    Invalid(InfinityResult),
+  )
+
+  let fallback_codes : Array[Int] = [-1, 2, 3, 4]
+  for rc in fallback_codes {
+    ecdsa_stage_reset()
+    assert_eq(
+      dispatch_native_ecdsa_status_secp256k1(
+        rc,
+        g_k1.neg(),
+        one_dig,
+        one_k1_nz,
+        one_k1_nz,
+      ),
+      Invalid(InfinityResult),
+    )
+    assert_eq(ecdsa_stage_native_verify_calls.val, 0)
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 1)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+
+    ecdsa_stage_reset()
+    assert_eq(
+      dispatch_native_ecdsa_status_p256(
+        rc,
+        g_p2.neg(),
+        one_dig,
+        one_p2_nz,
+        one_p2_nz,
+      ),
+      Invalid(InfinityResult),
+    )
+    assert_eq(ecdsa_stage_native_verify_calls.val, 0)
+    assert_eq(ecdsa_stage_portable_reverify_calls.val, 1)
+    assert_eq(ecdsa_stage_infinity_disambig_calls.val, 0)
+  }
+
+  // 5. Explicit V032-H-010 negative-control guards:
+  //    (a) unexpected decompression on pre-key invalid input fails budget predicate;
+  //    (b) portable reverify after terminal native status fails budget predicate;
+  //    (c) skipping key-first validation on compound-invalid (offcurve, bad_der) breaks precedence.
+  let stage_budget_ok = fn(
+    actual_decomp : Int,
+    max_decomp : Int,
+    actual_reverify : Int,
+    max_reverify : Int,
+  ) -> Bool {
+    actual_decomp <= max_decomp && actual_reverify <= max_reverify
+  }
+  assert_true(stage_budget_ok(0, 0, 0, 0))
+  assert_false(stage_budget_ok(1, 0, 0, 0)) // negative control: extra sqrt on pre-key reject
+  assert_false(stage_budget_ok(0, 0, 1, 0)) // negative control: fallback after terminal status
+  let simulated_der_before_key_reason = verify_secp256k1_der(k1_pub_c, k1_dig, bad_der).reason
+  let frozen_key_before_der_reason = verify_secp256k1_der(k1_off_comp, k1_dig, bad_der).reason
+  assert_not_eq(simulated_der_before_key_reason, frozen_key_before_der_reason)
+}

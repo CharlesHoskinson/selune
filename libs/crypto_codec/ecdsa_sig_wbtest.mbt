@@ -453,3 +453,95 @@ test "ecdsa_der: exhaustive prefix truncation and bit-flip bijectivity property"
   assert_true(accepted > 0)
   assert_true(rejected > 0)
 }
+
+///|
+fn assert_strict_der_reject_code(
+  der : Bytes,
+  expected_code : @ct.ProtocolErrorCode,
+  label : String,
+) -> Unit raise {
+  try {
+    let _ = decode_ecdsa_der_strict(der)
+    abort("expected decode_ecdsa_der_strict rejection for " + label)
+  } catch {
+    e => assert_eq(e.code(), expected_code)
+  }
+}
+
+///|
+fn assert_bip66_reject(
+  der : Bytes,
+  expected_code : @ct.ProtocolErrorCode,
+  label : String,
+) -> Unit raise {
+  try {
+    let _ = decode_ecdsa_der_bip66(der)
+    abort("expected decode_ecdsa_der_bip66 rejection for " + label)
+  } catch {
+    e => assert_eq(e.code(), expected_code)
+  }
+}
+
+///|
+test "V032-H-011: shared proof-enabled DER framing kernel strict vs Bitcoin BIP-66 parity and profile boundary negative controls" {
+  // 1. Canonical non-zero DER signatures decode identically across both strict and BIP-66 routes
+  let valid_der = hex_to_bytes(
+    "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+  )
+  let strict_ok = decode_ecdsa_der_strict(valid_der)
+  let bip66_ok = decode_ecdsa_der_bip66(valid_der)
+  assert_eq(strict_ok, bip66_ok)
+  assert_eq(encode_ecdsa_der(bip66_ok), valid_der)
+
+  // 2. Canonical zero integer (`02 01 00`): admitted structurally by BIP-66, rejected by strict DER
+  let zero_r = hex_to_bytes("3006020100020101")
+  let zero_s = hex_to_bytes("3006020101020100")
+  let zero_both = hex_to_bytes("3006020100020100")
+  let z32 = Bytes::make(32, b'\x00')
+  let o32 = hex_to_bytes(
+    "0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  assert_eq(decode_ecdsa_der_bip66(zero_r), { r: z32, s: o32 })
+  assert_eq(decode_ecdsa_der_bip66(zero_s), { r: o32, s: z32 })
+  assert_eq(decode_ecdsa_der_bip66(zero_both), { r: z32, s: z32 })
+  assert_strict_der_reject_code(
+    zero_r,
+    @ct.ProtocolErrorCode::InvalidEncoding,
+    "strict zero r",
+  )
+  assert_strict_der_reject_code(
+    zero_s,
+    @ct.ProtocolErrorCode::InvalidEncoding,
+    "strict zero s",
+  )
+  assert_strict_der_reject_code(
+    zero_both,
+    @ct.ProtocolErrorCode::InvalidEncoding,
+    "strict zero both",
+  )
+
+  // 3. Negative controls: non-canonical zero (`02 02 00 00`), redundant `0x00`, negative MSB,
+  //    long-form length, zero-length integer, >32 unsigned bytes, truncation, and trailing bytes
+  //    MUST be rejected with identical ProtocolErrorCode on BOTH strict and BIP-66 routes.
+  let bad_cases : Array[(String, String, @ct.ProtocolErrorCode)] = [
+    ("non_canonical_zero_r", "300702020000020101", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("non_canonical_zero_s", "300702010102020000", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("redundant_pad_r", "300702020001020101", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("redundant_pad_s", "30070201010202007f", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("negative_msb_r", "3006020180020101", @ct.ProtocolErrorCode::InvalidEncoding),
+    ("negative_msb_s", "30060201010201ff", @ct.ProtocolErrorCode::InvalidEncoding),
+    ("zero_len_int_r", "30050200020101", @ct.ProtocolErrorCode::InvalidEncoding),
+    ("long_form_seq_len", "308106020101020101", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("long_form_int_len", "300702810101020101", @ct.ProtocolErrorCode::NonMinimalLength),
+    ("trailing_outer", "300602010102010100", @ct.ProtocolErrorCode::TrailingBytes),
+    ("trailing_inner", "300702010102010100", @ct.ProtocolErrorCode::TrailingBytes),
+    ("truncated_seq", "30060201010201", @ct.ProtocolErrorCode::InvalidEncoding),
+    ("over_32_bytes_r", "3026022101" + "0000000000000000000000000000000000000000000000000000000000000000" + "020101", @ct.ProtocolErrorCode::InvalidEncoding),
+  ]
+  for item in bad_cases {
+    let (label, hex_s, code) = item
+    let b = hex_to_bytes(hex_s)
+    assert_strict_der_reject_code(b, code, "strict:" + label)
+    assert_bip66_reject(b, code, "bip66:" + label)
+  }
+}

@@ -2,13 +2,28 @@
 /// High-speed zero-allocation flat `Fe9` (`9×29-bit` + zero-mul Solinas) elliptic curve
 /// engine for `P-256` (`secp256r1`, `a = -3`):
 /// - Public verification: Jacobian `dbl-2001-b` (`3M+5S`) + `madd-2004-hmv` (`8M+3S`),
-///   precomputed `w=11` affine table for `G`, online Co-Z effective-affine `w=5` table for `Q`
+///   precomputed `w=12` (`1,024` affine odd multiples) table for `G`, online Co-Z effective-affine `w=5` table for `Q`
 ///   with single SafeGCD30 inversion folded into the backward pass, 2-way Joint Straus wNAF
 ///   (`<= 256` doublings), and inversion-free `verify_x_matches_r_p256` (`X == r*Z^2` or `(r+n)*Z^2`).
-/// - Constant-time signing: L1-resident 16×16 affine Comb (`34.5 KiB`) with `12` complete
+/// - Constant-time signing: 16×15 affine Comb (`240` points, `33.75 KiB` / `34,560 B`) with `12` complete
 ///   flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6) doublings + `64` unconditional
 ///   CT linear scans + `64` complete flat-`Fe9` RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6)
 ///   mixed additions (zero secret branches, zero secret indexing, zero `/` or `%`).
+
+///|
+/// Package-private stage instrumentation counters for `V032-H-010` / `V032-H-013`.
+#warnings("-unused_value")
+let p256_stage_decompress_calls : Ref[Int] = { val: 0 }
+
+///|
+#warnings("-unused_value")
+let p256_stage_native_verify_calls : Ref[Int] = { val: 0 }
+
+///|
+let p256_stage_portable_reverify_calls : Ref[Int] = { val: 0 }
+
+///|
+let p256_stage_infinity_disambig_calls : Ref[Int] = { val: 0 }
 
 ///|
 priv struct P256Ws {
@@ -369,7 +384,7 @@ priv struct P256PrecompTables {
   /// w=12 odd multiples of G: [G, 3G, ..., 2047G] (1024 affine points, built lazily at init)
   g_x : @field.Fe9TableP256
   g_y : @field.Fe9TableP256
-  /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points = 34.5 KiB total)
+  /// CT 16×15 affine Comb: T[g][d-1] = d * 2^(16*g) * G (240 points = 33.75 KiB / 34,560 B)
   comb_x : @field.Fe9TableP256
   comb_y : @field.Fe9TableP256
 }
@@ -498,11 +513,8 @@ fn p256_build_odd_multiples_affine(
   if count < 2 || @field.fe9_p256_is_zero(q0y) {
     return false
   }
-  if !out_x.store_from(0, q0x) {
-    abort("fe9_table_index_out_of_bounds")
-  }
-  if !out_y.store_from(0, q0y) {
-    abort("fe9_table_index_out_of_bounds")
+  if !out_x.store_from(0, q0x) || !out_y.store_from(0, q0y) {
+    return false
   }
 
   let px = @field.fe9_p256_zero()
@@ -574,14 +586,10 @@ fn p256_build_odd_multiples_affine(
     @field.fe9_p256_sub(t6, u1, px)
     @field.fe9_p256_mul(t7, r, t6)
     @field.fe9_p256_sub(py, t7, s1)
-    if !out_x.store_from(i, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.store_from(i, py) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !rzr.store_from(i, h) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.store_from(i, px) ||
+      !out_y.store_from(i, py) ||
+      !rzr.store_from(i, h) {
+      return false
     }
     @field.fe9_p256_mul(z_prod, z_prod, h)
     if i + 1 < count {
@@ -599,23 +607,17 @@ fn p256_build_odd_multiples_affine(
   for k = count - 1; k >= 1; k = k - 1 {
     @field.fe9_p256_sqr(iz2, inv_z)
     @field.fe9_p256_mul(iz3, iz2, inv_z)
-    if !out_x.load_into(k, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.load_into(k, py) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.load_into(k, px) || !out_y.load_into(k, py) {
+      return false
     }
     @field.fe9_p256_mul(px, px, iz2)
     @field.fe9_p256_mul(py, py, iz3)
-    if !out_x.store_from(k, px) {
-      abort("fe9_table_index_out_of_bounds")
-    }
-    if !out_y.store_from(k, py) {
-      abort("fe9_table_index_out_of_bounds")
+    if !out_x.store_from(k, px) || !out_y.store_from(k, py) {
+      return false
     }
     if k > 1 {
       if !rzr.load_into(k, hk) {
-        abort("fe9_table_index_out_of_bounds")
+        return false
       }
       @field.fe9_p256_mul(inv_z, inv_z, hk)
     }
@@ -624,22 +626,43 @@ fn p256_build_odd_multiples_affine(
 }
 
 ///|
-fn build_p256_precomp_tables() -> P256PrecompTables {
+/// Checked `P-256` precomputation table builder (`V032-H-012`, `C02-F05`, `WD-ERR-001`).
+/// Fails closed with `Err(...)` and leaves tables unavailable on any rejected
+/// bounded table write (`g_cap < g_table_size`) or invalid generator fault.
+fn try_build_p256_precomp_tables(
+  gx : @field.Fe9P256,
+  gy : @field.Fe9P256,
+  g_table_size : Int,
+  g_cap : Int,
+) -> Result[P256PrecompTables, String] {
+  if g_table_size < 2 || g_cap < 0 {
+    return Err("p256_precomp_invalid_bounds")
+  }
   let ws = P256Ws::new()
-  let gx = @field.fe9_p256_zero()
-  let gy = @field.fe9_p256_zero()
-  @field.fe9_p256_from_fp(gx, k_p256_params.g.x)
-  @field.fe9_p256_from_fp(gy, k_p256_params.g.y)
-
-  // 1. Build 512 odd multiples of G: [G, 3G, ..., 1023G] (w=11) via Co-Z + 1 SafeGCD30 inv
-  let g_x = @field.Fe9TableP256::new(P256_G_TABLE_SIZE)
-  let g_y = @field.Fe9TableP256::new(P256_G_TABLE_SIZE)
-  let _ = p256_build_odd_multiples_affine(gx, gy, P256_G_TABLE_SIZE, g_x, g_y, ws)
+  // 1. Build 1,024 odd multiples of G: [G, 3G, ..., 2047G] (w=12) via Co-Z + 1 SafeGCD30 inv
+  let g_x = @field.Fe9TableP256::new(g_cap)
+  let g_y = @field.Fe9TableP256::new(g_cap)
+  if !p256_build_odd_multiples_affine(gx, gy, g_table_size, g_x, g_y, ws) {
+    return Err("p256_g_table_write_or_input_fault")
+  }
 
   // 2. Build 16×15 affine Comb table: T[g][d-1] = d * 2^(16*g) * G
   let (comb_x, comb_y) = build_p256_comb_table_for_gen(gx, gy, ws)
 
-  { g_x, g_y, comb_x, comb_y }
+  Ok({ g_x, g_y, comb_x, comb_y })
+}
+
+///|
+fn build_p256_precomp_tables() -> P256PrecompTables {
+  let gx = @field.fe9_p256_zero()
+  let gy = @field.fe9_p256_zero()
+  @field.fe9_p256_from_fp(gx, k_p256_params.g.x)
+  @field.fe9_p256_from_fp(gy, k_p256_params.g.y)
+  match
+    try_build_p256_precomp_tables(gx, gy, P256_G_TABLE_SIZE, P256_G_TABLE_SIZE) {
+    Ok(tbls) => tbls
+    Err(msg) => abort(msg)
+  }
 }
 
 ///|
@@ -650,7 +673,7 @@ let k_p256_tables : P256PrecompTables = build_p256_precomp_tables()
 // ============================================================================
 
 ///|
-/// Compute Jacobian `R = u1 * G + u2 * Q` using Joint Straus wNAF (`w=11` for G,
+/// Compute Jacobian `R = u1 * G + u2 * Q` using Joint Straus wNAF (`w=12` for G,
 /// Co-Z `w=5` for Q) in flat `Fe9` scratch (stores into `rx, ry, rz`).
 fn p256_verify_linear_comb_jac(
   u1 : @field.FnP256,
@@ -818,6 +841,8 @@ fn verify_x_matches_r_p256_portable(
   q : AffinePointP256,
   r : @field.NonZeroScalarP256,
 ) -> VerifyXOutcome {
+  p256_stage_portable_reverify_calls.val = p256_stage_portable_reverify_calls.val +
+    1
   let ws = P256Ws::new()
   let rx = @field.fe9_p256_zero()
   let ry = @field.fe9_p256_zero()
@@ -846,6 +871,40 @@ fn verify_x_matches_r_p256_portable(
     }
   }
   Mismatch
+}
+
+///|
+/// Dispatch a native 4-code P-256 ECDSA status (`0 = SFJ_OK`, `1 = SFJ_INVALID`,
+/// `2 = SFJ_RETRY`, `3 = SFJ_ERROR`, `-1 = backend unavailable`) per
+/// `receipts/verification-precedence-v032.json` (`V032-H-010`, `C02-F02`).
+/// Kept pure-MoonBit for 4-target whitebox verification.
+#warnings("-unused_value")
+fn dispatch_p256_verify_x_native_rc(
+  rc : Int,
+  u1 : @field.FnP256,
+  u2 : @field.FnP256,
+  u2_inv : @field.FnP256,
+  q : AffinePointP256,
+  r : @field.NonZeroScalarP256,
+) -> VerifyXOutcome {
+  if rc == 0 {
+    Matches
+  } else if rc == 1 {
+    if u1.to_nonzero() is None {
+      return Mismatch
+    }
+    p256_stage_infinity_disambig_calls.val = p256_stage_infinity_disambig_calls.val +
+      1
+    let k_inf = u1.mul(u2_inv).neg()
+    if p256_scalar_mul_base_public_fast(k_inf) ==
+      ProjectivePointP256::from_affine(q) {
+      InfinityResult
+    } else {
+      Mismatch
+    }
+  } else {
+    verify_x_matches_r_p256_portable(u1, u2, q, r)
+  }
 }
 
 ///|
@@ -1009,8 +1068,8 @@ fn p256_rcb_add_mixed_ct(
 }
 
 ///|
-/// Parameterized constant-time 16×16 L1-resident affine Comb base-point scalar multiplication
-/// for `y^2 = x^3 - 3x + b mod p_P256` (`a = -3`):
+/// Parameterized constant-time 16×15 L1-resident affine Comb base-point scalar multiplication
+/// (`240` points, `33.75 KiB` / `34,560 B`) for `y^2 = x^3 - 3x + b mod p_P256` (`a = -3`):
 /// Consumes `SecretScalarP256` directly via `ct_comb_lookup` (zero raw scalar escape).
 /// `12` complete RCB doublings + `64` unconditional 15-entry CT linear scans +
 /// `64` complete RCB mixed additions + branchless `fe9_p256_ct_select(nib != 0)`.
@@ -1069,7 +1128,7 @@ fn p256_scalar_mul_base_comb_ct_with(
 }
 
 ///|
-/// Constant-time 16×16 L1-resident affine Comb base-point scalar multiplication for `P-256`.
+/// Constant-time 16×15 L1-resident affine Comb base-point scalar multiplication for `P-256`.
 fn p256_scalar_mul_base_comb_ct(
   k : @field.SecretScalarP256,
 ) -> ProjectivePointP256 {

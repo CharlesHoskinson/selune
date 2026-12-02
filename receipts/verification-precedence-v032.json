@@ -1,0 +1,2410 @@
+{
+  "schema_version": "selune.verification-precedence.v1",
+  "requirement_id": "V032-H-009",
+  "companion_requirements": [
+    "V032-H-010",
+    "V032-H-011"
+  ],
+  "frozen_before_optimization": true,
+  "baseline_release": "v0.3.1",
+  "baseline_git_head": "b68491b799676dd2222e02fe2ded40cd0b3c9cb8",
+  "public_precedence_policy": "preserve_v031_typed_and_c_abi_unchanged",
+  "internal_native_abi_policy": {
+    "preserved_codes": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "backend_unavailable_code": -1,
+    "reserved_new_codes": [],
+    "sfj_infinity_allocated": false
+  },
+  "baseline_source_sha256": {
+    "libs/crypto_ecdsa/verify.mbt": "d50f38d511411e6ee7df30131c48a4974f00431b18aa28b83f7b0cf6f2ee790e",
+    "libs/crypto_ecdsa/verify_native.mbt": "403acf4c2ab41dc40d884d757516cfef36401a02381cc1bded4c9d0b44be2662",
+    "libs/crypto_codec/ecdsa_sig.mbt": "ab8ae58c682f10eb3cb497d6080822c2a8523226247e370062038fed84e45c51",
+    "libs/crypto_curve/fast_secp256k1_native.mbt": "04fda9ba0673ac95398a78425d6ac2f4f47a0eb5d6b2aa7239c2ca4c65f3e0d5",
+    "libs/crypto_curve/fast_p256_native.mbt": "e46875a170aa611b59ce9b9e0f811bb990617b2f7033e2b99394232ef39040d6",
+    "ffi/c/include/silverfire.h": "278dd37c1ea758929f1e74f2a5774e2659587b0b00a520d4dcfaa940884f59d7",
+    "ffi/c/src/silverfire_client.c": "f1efc55229d0cb5ba4ae98fd820795cd762a321ac312716614d42181c2308ec5",
+    "libs/silverfire_mt/ops.mbt": "242cc75c854a3e9c1f73f9a5c8d22971d9f29ac1307e96971203534ebe514e24"
+  },
+  "c_abi_outcome_table": {
+    "0": "SF_VERIFY_VALID",
+    "1": "SF_VERIFY_INVALID_SIGNATURE",
+    "2": "SF_VERIFY_MALFORMED_INPUT"
+  },
+  "native_abi_dispatch": [
+    {
+      "code": 0,
+      "name": "SFJ_OK",
+      "classification": "terminal",
+      "max_fallbacks": 0,
+      "action": "Return Valid / Matches immediately with zero fallback calls."
+    },
+    {
+      "code": 1,
+      "name": "SFJ_INVALID",
+      "classification": "ambiguous_infinity_or_mismatch",
+      "max_fallbacks": 1,
+      "action": "If z==0 (ECDSA) or u1==0 (verify_x) or e==0/s==0 (Schnorr), return terminal VerifyEquationFailed/Mismatch/InfinityResult with zero fallback calls; otherwise run at most ONE single-point base-mul infinity disambiguation check (ZERO second native FFI call, ZERO full portable re-verification)."
+    },
+    {
+      "code": 2,
+      "name": "SFJ_RETRY",
+      "classification": "ambiguous_unavailable_or_retry",
+      "max_fallbacks": 1,
+      "action": "Take at most ONE direct portable fallback without re-entering native FFI."
+    },
+    {
+      "code": 3,
+      "name": "SFJ_ERROR",
+      "classification": "ambiguous_error",
+      "max_fallbacks": 1,
+      "action": "Take at most ONE direct portable fallback without re-entering native FFI."
+    },
+    {
+      "code": -1,
+      "name": "SFJ_BACKEND_UNAVAILABLE",
+      "classification": "ambiguous_unavailable",
+      "max_fallbacks": 1,
+      "action": "Take at most ONE direct portable fallback without re-entering native FFI."
+    }
+  ],
+  "row_count": 65,
+  "canonical_pin_format": "NATIVE:code|name|classification|max_fallbacks\\n followed by id|api|curve|profile|stage|decided_before_key_use|requires_key_check_first|max_decompressions|max_native_verify_calls|max_portable_reverify_calls|pubkey_hex|digest_hex|sig_hex|outcome|protocol_code|reason_code|c_abi_outcome\\n",
+  "matrix_payload_sha256": "858f8440727806c8a552b146908114792ec32f4391613fe04c6c719b6eac64e4",
+  "rows": [
+    {
+      "id": "hex_bad_pk_beats_profile_dig_sig",
+      "api": "verify_profile_hex_json",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "none",
+      "profile": "Unknown",
+      "stage": "hex_decode_pubkey",
+      "violated_checks": [
+        "invalid_pubkey_hex",
+        "invalid_digest_hex",
+        "invalid_sig_hex",
+        "unknown_profile"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "NoSuchProfile",
+        "pubkey_hex": "zz",
+        "digest_hex": "zz",
+        "sig_hex": "zz"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkeyHex",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "hex_bad_dig_beats_profile_sig",
+      "api": "verify_profile_hex_json",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "none",
+      "profile": "Unknown",
+      "stage": "hex_decode_digest",
+      "violated_checks": [
+        "invalid_digest_hex",
+        "invalid_sig_hex",
+        "unknown_profile",
+        "offcurve_pubkey"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "NoSuchProfile",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "zz",
+        "sig_hex": "zz"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedDigestHex",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "hex_bad_sig_beats_profile",
+      "api": "verify_profile_hex_json",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "none",
+      "profile": "Unknown",
+      "stage": "hex_decode_sig",
+      "violated_checks": [
+        "invalid_sig_hex",
+        "unknown_profile",
+        "offcurve_pubkey"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "NoSuchProfile",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "zz"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSigHex",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "profile_unknown_beats_bad_inputs",
+      "api": "verify_profile",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "none",
+      "profile": "Unknown",
+      "stage": "profile_parse",
+      "violated_checks": [
+        "unknown_profile",
+        "short_pubkey",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Rfc6979RawTeaching",
+        "pubkey_hex": "00",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "UnknownProfile",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "cip49_short_pk_and_bad_dig_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_framing_len_short",
+      "violated_checks": [
+        "short_pubkey",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "00",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_overlong_pk_and_bad_dig_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_framing_len_trailing",
+      "violated_checks": [
+        "overlong_pubkey",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae64500",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1002,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_bad_prefix_and_bad_dig_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_framing_prefix",
+      "violated_checks": [
+        "non_compressed_prefix",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "04432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_x_ge_p_and_bad_dig_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_coord_range",
+      "violated_checks": [
+        "pubkey_x_ge_p",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_offcurve_pk_and_bad_dig_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_offcurve_pk_and_r_ge_n",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_valid_pk_overlong_dig_and_bad_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "digest_len_trailing",
+      "violated_checks": [
+        "overlong_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1002,
+        "reason_code": "MalformedDigest32",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_valid_pk_valid_dig_overlong_sig",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "sig_len_trailing",
+      "violated_checks": [
+        "overlong_sig"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1002,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_r_zero_and_s_ge_n",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "sig_scalar_range",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "cip49_r_zero_and_high_s",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "core_nonzero_check",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "ZeroComponent",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "cip49_r_valid_and_high_s",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "core_low_s_check",
+      "violated_checks": [
+        "sig_high_s"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "HighSRejected",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "cip49_valid_low_s",
+      "api": "verify_secp256k1_cip49_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "equation_valid",
+      "violated_checks": [],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "Valid",
+        "protocol_code": 0,
+        "reason_code": "Valid",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 0,
+        "c_abi_outcome_name": "SF_VERIFY_VALID"
+      }
+    },
+    {
+      "id": "btc_der_empty_pk_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_framing_empty",
+      "violated_checks": [
+        "empty_pubkey",
+        "short_digest",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "",
+        "digest_hex": "00",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_hybrid_pk_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_framing_prefix",
+      "violated_checks": [
+        "hybrid_pubkey",
+        "short_digest",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "0679be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+        "digest_hex": "00",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_x_ge_p_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_coord_range",
+      "violated_checks": [
+        "pubkey_x_ge_p",
+        "short_digest",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+        "digest_hex": "00",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_offcurve_uncomp_pk_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_uncomp_on_curve",
+      "violated_checks": [
+        "pubkey_uncomp_off_curve",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "0400000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_offcurve_pk_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_offcurve_pk_and_r_ge_n",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "sig_r_ge_n",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3046022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141022100acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_valid_pk_bad_dig_and_bad_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "digest_len_trailing",
+      "violated_checks": [
+        "overlong_digest",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf00",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1002,
+        "reason_code": "MalformedDigest32",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_valid_pk_valid_dig_trailing_der",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "der_bip66_parse",
+      "violated_checks": [
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1002,
+        "reason_code": "MalformedDerSignature",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_ber_long_len",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "der_bip66_parse",
+      "violated_checks": [
+        "der_long_form_length"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3081440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1003,
+        "reason_code": "MalformedDerSignature",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_redundant_zero",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "der_bip66_parse",
+      "violated_checks": [
+        "der_redundant_leading_zero"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "300702020001020101"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1003,
+        "reason_code": "MalformedDerSignature",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_r_ge_n_and_high_s",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "scalar_range_r",
+      "violated_checks": [
+        "sig_r_ge_n",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3046022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141022100acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_zero_r_and_s_ge_n",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "scalar_range_s",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3026020100022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_zero_r_and_high_s",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "bip146_low_s_check",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3026020100022100acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "HighSDerSignature",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "btc_der_zero_r_and_low_s",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "core_nonzero_check",
+      "violated_checks": [
+        "sig_r_zero"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3006020100020101"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "ZeroComponent",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_low_r_and_zero_s",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "core_nonzero_check",
+      "violated_checks": [
+        "sig_s_zero"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3006020101020100"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "ZeroComponent",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_infinity_result",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "equation_infinity",
+      "violated_checks": [
+        "ecdsa_point_at_infinity"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sig_hex": "3006020101020101"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "InfinityResult",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_equation_mismatch_z_zero",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "equation_mismatch_terminal_z0",
+      "violated_checks": [
+        "ecdsa_equation_mismatch"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "VerifyEquationFailed",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_equation_mismatch_z_nonzero",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "equation_mismatch",
+      "violated_checks": [
+        "ecdsa_equation_mismatch"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "VerifyEquationFailed",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "btc_der_valid",
+      "api": "verify_secp256k1_bitcoin_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1BitcoinDer",
+      "stage": "equation_valid",
+      "violated_checks": [],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1BitcoinDer",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "Valid",
+        "protocol_code": 0,
+        "reason_code": "Valid",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_BITCOIN_DER",
+        "c_abi_outcome": 0,
+        "c_abi_outcome_name": "SF_VERIFY_VALID"
+      }
+    },
+    {
+      "id": "k1_der_offcurve_pk_and_bad_der",
+      "api": "verify_secp256k1_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Der",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Der",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "30440220432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c80220530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab6900"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "k1_der_zero_r_and_s_ge_n",
+      "api": "verify_secp256k1_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Der",
+      "stage": "der_strict_parse",
+      "violated_checks": [
+        "der_zero_integer_strict",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Der",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3026020100022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedDerSignature",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "k1_der_r_ge_n_and_high_s",
+      "api": "verify_secp256k1_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Der",
+      "stage": "scalar_range_r",
+      "violated_checks": [
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Der",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "3046022100fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141022100acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "p256_der_x_ge_p_and_bad_der",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "pubkey_coord_range",
+      "violated_checks": [
+        "pubkey_x_ge_p",
+        "short_digest",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "02ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+        "digest_hex": "00",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f008300"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "p256_der_offcurve_uncomp_pk_and_bad_der",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "pubkey_uncomp_on_curve",
+      "violated_checks": [
+        "pubkey_uncomp_off_curve",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "0400000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f008300"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "p256_der_offcurve_pk_and_bad_der",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000001",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f008300"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "p256_der_offcurve_pk_and_r_ge_n",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000001",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3026022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551020101"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "p256_der_zero_r_low_s",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "der_strict_parse",
+      "violated_checks": [
+        "der_zero_integer_strict"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3006020100020101"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedDerSignature",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "p256_der_r_ge_n",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "scalar_range_r",
+      "violated_checks": [
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3026022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551020101"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "p256_der_infinity_result",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "equation_infinity",
+      "violated_checks": [
+        "ecdsa_point_at_infinity"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sig_hex": "3006020101020101"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "InfinityResult",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "p256_der_equation_mismatch_z_zero",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "equation_mismatch_terminal_z0",
+      "violated_checks": [
+        "ecdsa_equation_mismatch"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "VerifyEquationFailed",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 1,
+        "c_abi_outcome_name": "SF_VERIFY_INVALID_SIGNATURE"
+      }
+    },
+    {
+      "id": "p256_der_valid",
+      "api": "verify_p256_der",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256Der",
+      "stage": "equation_valid",
+      "violated_checks": [],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256Der",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083"
+      },
+      "expected": {
+        "outcome": "Valid",
+        "protocol_code": 0,
+        "reason_code": "Valid",
+        "c_abi_profile": "SF_PROFILE_P256_DER",
+        "c_abi_outcome": 0,
+        "c_abi_outcome_name": "SF_VERIFY_VALID"
+      }
+    },
+    {
+      "id": "p256_fips_offcurve_pk_and_bad_der",
+      "api": "verify_p256_fips_custody",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256FipsCustody",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "der_trailing_bytes"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256FipsCustody",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000001",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f008300"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "k1_p1363_zero_r_and_s_ge_n",
+      "api": "verify_secp256k1_p1363",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1P1363",
+      "stage": "p1363_exact_parse",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1P1363",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "k1_p1363_r_ge_n_and_valid_s",
+      "api": "verify_secp256k1_p1363",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1P1363",
+      "stage": "scalar_range_r",
+      "violated_checks": [
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1P1363",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "p256_p1363_zero_r_and_s_ge_n",
+      "api": "verify_p256_p1363",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256P1363",
+      "stage": "p1363_exact_parse",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256P1363",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "p256_p1363_r_ge_n",
+      "api": "verify_p256_p1363",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "P256P1363",
+      "stage": "scalar_range_r",
+      "violated_checks": [
+        "sig_r_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "P256P1363",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc6325510000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeComponent",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "schnorr_short_pk_and_short_sig",
+      "api": "verify_schnorr_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Bip340Schnorr",
+      "stage": "pubkey_len_short",
+      "violated_checks": [
+        "short_xonly_pubkey",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": true,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Bip340Schnorr",
+        "pubkey_hex": "00",
+        "digest_hex": "",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey32",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "schnorr_offcurve_pk_and_short_sig",
+      "api": "verify_schnorr_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Bip340Schnorr",
+      "stage": "sig_len_short_before_lift_x",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Bip340Schnorr",
+        "pubkey_hex": "0000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "schnorr_offcurve_pk_and_oor_r_s",
+      "api": "verify_schnorr_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Bip340Schnorr",
+      "stage": "pubkey_lift_x",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "sig_r_ge_p",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Bip340Schnorr",
+        "pubkey_hex": "0000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "",
+        "sig_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2ffffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey32",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "schnorr_valid_pk_oor_r_and_oor_s",
+      "api": "verify_schnorr_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Bip340Schnorr",
+      "stage": "sig_r_range",
+      "violated_checks": [
+        "sig_r_ge_p",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Bip340Schnorr",
+        "pubkey_hex": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "digest_hex": "",
+        "sig_hex": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2ffffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "OutOfRangeR",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "cip49_wire_offcurve_pk_and_bad_dig",
+      "api": "verify_secp256k1_cip49",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Secp256k1Cip49",
+      "stage": "pubkey_decompress_on_curve",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "short_digest",
+        "short_sig"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Secp256k1Cip49",
+        "pubkey_hex": "020000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "00",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedPubkey33",
+        "c_abi_profile": "SF_PROFILE_SECP256K1_CIP49",
+        "c_abi_outcome": 2,
+        "c_abi_outcome_name": "SF_VERIFY_MALFORMED_INPUT"
+      }
+    },
+    {
+      "id": "profile_typed_teaching_k1_zero_r_and_s_ge_n",
+      "api": "verify_profile_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Rfc6979RawTeachingSecp256k1",
+      "stage": "p1363_exact_parse",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Rfc6979RawTeachingSecp256k1",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "profile_typed_teaching_p256_zero_r_and_s_ge_n",
+      "api": "verify_profile_typed",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "Rfc6979RawTeachingP256",
+      "stage": "p1363_exact_parse",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_s_ge_n"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": true,
+      "max_decompressions": 1,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Rfc6979RawTeachingP256",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "core_k1_zero_r_and_high_s",
+      "api": "verify_core_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "CoreSecp256k1StrictLowS",
+      "stage": "core_nonzero_r",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "CoreSecp256k1StrictLowS",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "ZeroComponent",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "core_k1_high_s_strict",
+      "api": "verify_core_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "CoreSecp256k1StrictLowS",
+      "stage": "core_low_s",
+      "violated_checks": [
+        "sig_high_s"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "CoreSecp256k1StrictLowS",
+        "pubkey_hex": "032c8c31fc9f990c6b55e3865a184a4ce50e09481f2eaeb3e60ec1cea13a6ae645",
+        "digest_hex": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "sig_hex": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8acfed74947e3ab778b59cfa26c12f8e2140e8c71d6f03c67ba6575f1cd7696d8"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "HighSRejected",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "core_k1_infinity",
+      "api": "verify_core_secp256k1",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "CoreSecp256k1StrictLowS",
+      "stage": "equation_infinity",
+      "violated_checks": [
+        "ecdsa_point_at_infinity"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "CoreSecp256k1StrictLowS",
+        "pubkey_hex": "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sig_hex": "00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "InfinityResult",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "core_p256_zero_r_and_high_s",
+      "api": "verify_core_p256",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "CoreP256StrictLowS",
+      "stage": "core_nonzero_r",
+      "violated_checks": [
+        "sig_r_zero",
+        "sig_high_s"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "CoreP256StrictLowS",
+        "pubkey_hex": "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+        "digest_hex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sig_hex": "0000000000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "ZeroComponent",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "core_p256_infinity",
+      "api": "verify_core_p256",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "P-256",
+      "profile": "CoreP256AllowHighS",
+      "stage": "equation_infinity",
+      "violated_checks": [
+        "ecdsa_point_at_infinity"
+      ],
+      "decided_before_key_use": false,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 1,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "CoreP256AllowHighS",
+        "pubkey_hex": "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "digest_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sig_hex": "00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "expected": {
+        "outcome": "InvalidSignature",
+        "protocol_code": 4003,
+        "reason_code": "InfinityResult",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    },
+    {
+      "id": "schnorr_wire_offcurve_pk_and_short_sig",
+      "api": "verify_schnorr_secp256k1_bip340",
+      "targets": [
+        "native",
+        "wasm-gc",
+        "wasm",
+        "js"
+      ],
+      "curve": "secp256k1",
+      "profile": "Bip340Schnorr",
+      "stage": "sig_len_short_before_lift_x",
+      "violated_checks": [
+        "pubkey_non_residue",
+        "short_sig"
+      ],
+      "decided_before_key_use": true,
+      "requires_key_check_first": false,
+      "max_decompressions": 0,
+      "max_native_verify_calls": 0,
+      "max_portable_reverify_calls": 0,
+      "fixture": {
+        "profile_id": "Bip340Schnorr",
+        "pubkey_hex": "0000000000000000000000000000000000000000000000000000000000000005",
+        "digest_hex": "",
+        "sig_hex": "00"
+      },
+      "expected": {
+        "outcome": "MalformedInputError",
+        "protocol_code": 1001,
+        "reason_code": "MalformedSig64",
+        "c_abi_profile": "none",
+        "c_abi_outcome": -1,
+        "c_abi_outcome_name": "N/A"
+      }
+    }
+  ]
+}
