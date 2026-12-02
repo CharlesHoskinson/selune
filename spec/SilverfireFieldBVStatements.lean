@@ -1,12 +1,15 @@
 import ecdsa_algebra_proofs
+import wasm_signing_algebra_proofs
 import silverfire_field_bv_proofs
 
 /-!
-  Statement-Binding Regression Pins for Selûne Silverfire ECDSA & Field Proofs (`B7`).
+  Statement-Binding Regression Pins for Selûne Silverfire ECDSA, Wasm Signing Blinding
+  & Field Proofs (`B7`, `selune-wasm-signing`).
 
-  Imports ONLY `ecdsa_algebra_proofs` and `silverfire_field_bv_proofs` (ZERO `Quint`,
-  ZERO `Veil`). Every audited theorem across `EcdsaAlgebra` (73 theorems) and
-  `SilverfireFieldBV` (44 theorems) — 117 theorems in total — is pinned here via an
+  Imports ONLY `ecdsa_algebra_proofs`, `wasm_signing_algebra_proofs`, and
+  `silverfire_field_bv_proofs` (ZERO `Quint`, ZERO `Veil`). Every audited theorem across
+  `EcdsaAlgebra` (73 theorems), `SilverfireFieldBV` (44 theorems), and
+  `WasmSigningAlgebra` (28 theorems) — 145 theorems in total — is pinned here via an
   explicit `example : <exact_expected_type> := <theorem_name>` declaration.
 
   Purpose: `ProofAudit.lean` and `EcdsaProofAudit.lean` verify theorem existence and
@@ -1168,5 +1171,245 @@ example :
   fe9_p256_reduce_d17_mutate_add1_fails
 
 end SilverfireFieldBVPins
+
+/-! ==========================================================================
+    Part 3: `WasmSigningAlgebra` Statement Pins (28 Audited Theorems)
+    ========================================================================== -/
+
+section WasmSigningAlgebraPins
+
+open EcdsaAlgebra
+open WasmSigningAlgebra
+
+-- 1. secp256k1_n_prime
+example : IsPrime secp256k1_n :=
+  secp256k1_n_prime
+
+-- 2. widened_384_scalar_bounds_secp256k1
+example (k r1 : Nat)
+    (hk_lo : 1 ≤ k) (hk_hi : k < secp256k1_n)
+    (hr_lo : 1 ≤ r1) (hr_hi : r1 < 2 ^ 128) :
+    secp256k1_n + 1 ≤ k + r1 * secp256k1_n ∧
+    k + r1 * secp256k1_n ≤ 2 ^ 128 * secp256k1_n - 1 ∧
+    k + r1 * secp256k1_n < 2 ^ 384 ∧
+    (k + r1 * secp256k1_n) % secp256k1_n = k :=
+  widened_384_scalar_bounds_secp256k1 k r1 hk_lo hk_hi hr_lo hr_hi
+
+-- 3. natSmul_zero_pt
+example {G : Type u} [Lean.Grind.AddCommGroup G] (k : Nat) :
+    natSmul k (0 : G) = 0 :=
+  natSmul_zero_pt k
+
+-- 4. natSmul_add
+example {G : Type u} [Lean.Grind.AddCommGroup G] (a b : Nat) (P : G) :
+    natSmul (a + b) P = natSmul a P + natSmul b P :=
+  natSmul_add a b P
+
+-- 5. natSmul_mul
+example {G : Type u} [Lean.Grind.AddCommGroup G] (a b : Nat) (P : G) :
+    natSmul (a * b) P = natSmul a (natSmul b P) :=
+  natSmul_mul a b P
+
+-- 6. natSmul_neg_sub
+example {G : Type u} [Lean.Grind.AddCommGroup G]
+    (P : G) (n k : Nat) (hAnn : natSmul n P = 0) (hk : k ≤ n) :
+    natSmul (n - k) P = -(natSmul k P) :=
+  natSmul_neg_sub P n k hAnn hk
+
+-- 7. scalar_blind_equality (WASM-SIGN-031)
+example {G : Type u} [Lean.Grind.AddCommGroup G]
+    (P : G) (n k r : Nat) (hAnn : n • P = 0) :
+    (k + r * n) • P = k • P :=
+  scalar_blind_equality P n k r hAnn
+
+-- 8. scalar_blind_equality_witness_f79
+example :
+    G_curve_f79 ≠ (0 : CurvePtF79) ∧
+    (67 : Nat) • G_curve_f79 = 0 ∧
+    (10 + 42 * 67 : Nat) • G_curve_f79 = (10 : Nat) • G_curve_f79 :=
+  scalar_blind_equality_witness_f79
+
+-- 9. scalar_blind_equality_witness_secp256k1_n
+example :
+    let g : ZMod secp256k1_n := (1 : ZMod secp256k1_n)
+    let k : Nat := 0x123456789ABCDEF
+    let r : Nat := 2 ^ 127 + 12345
+    g ≠ 0 ∧
+    secp256k1_n • g = 0 ∧
+    (k + r * secp256k1_n) • g = k • g :=
+  scalar_blind_equality_witness_secp256k1_n
+
+-- 10. scalar_blind_equality_drop_annihilates
+example :
+    ∃ (P : CurvePtF79) (n k r : Nat),
+      n • P ≠ 0 ∧ (k + r * n) • P ≠ k • P :=
+  scalar_blind_equality_drop_annihilates
+
+-- 11. onCurveProj_implies_validProjective
+example {F : Type u} [Lean.Grind.Field F]
+    (a b : F) (P : HomogeneousPoint F) (hP : onCurveProj a b P) :
+    validProjective P :=
+  onCurveProj_implies_validProjective a b P hP
+
+-- 12. projective_scale_equality (WASM-SIGN-032)
+example {F : Type u} [Lean.Grind.Field F]
+    (P : HomogeneousPoint F) (lambda : F)
+    (hLam : lambda ≠ 0) (hValid : validProjective P) :
+    projectivize P ≠ none ∧ projectivize (scaleHomogeneous lambda P) = projectivize P :=
+  projective_scale_equality P lambda hLam hValid
+
+-- 13. projective_scale_equality_witness_secp256k1
+example :
+    let lam : ZMod secp256k1_p := (0x123456789ABCDEF : ZMod secp256k1_p)
+    let infP : HomogeneousPoint (ZMod secp256k1_p) := infPt
+    lam ≠ 0 ∧
+    validProjective G_secp256k1 ∧
+    projectivize G_secp256k1 ≠ none ∧
+    projectivize (scaleHomogeneous lam G_secp256k1) = projectivize G_secp256k1 ∧
+    validProjective infP ∧
+    projectivize infP = some .infinity ∧
+    projectivize (scaleHomogeneous lam infP) = projectivize infP :=
+  projective_scale_equality_witness_secp256k1
+
+-- 14. projective_scale_drop_lambda_ne_zero
+example :
+    validProjective G_secp256k1 ∧
+    projectivize G_secp256k1 ≠ none ∧
+    projectivize (scaleHomogeneous (0 : ZMod secp256k1_p) G_secp256k1) = none ∧
+    projectivize (scaleHomogeneous (0 : ZMod secp256k1_p) G_secp256k1) ≠ projectivize G_secp256k1 :=
+  projective_scale_drop_lambda_ne_zero
+
+-- 15. projective_scale_drop_valid_point
+example :
+    let P : HomogeneousPoint (ZMod secp256k1_p) := ⟨0, 0, 0⟩
+    let lam : ZMod secp256k1_p := (7 : ZMod secp256k1_p)
+    lam ≠ 0 ∧ ¬ validProjective P ∧ projectivize P = none :=
+  projective_scale_drop_valid_point
+
+-- 16. inverse_blind_equality (WASM-SIGN-033)
+example {n : Nat} [Lean.Grind.Field (ZMod n)]
+    (b k : ZMod n) (hb : b ≠ 0) (hk : k ≠ 0) :
+    b * k ≠ 0 ∧ b * (b * k)⁻¹ = k⁻¹ :=
+  inverse_blind_equality b k hb hk
+
+-- 17. inverse_blind_equality_witness_n67_and_secp256k1
+example :
+    (let b : ZMod 67 := 19
+     let k : ZMod 67 := 10
+     b ≠ 0 ∧ k ≠ 0 ∧ b * k ≠ 0 ∧ b * (b * k)⁻¹ = k⁻¹) ∧
+    (let b : ZMod secp256k1_n := (0x9876543210FEDCBA : ZMod secp256k1_n)
+     let k : ZMod secp256k1_n := (0x3C3CFEDCBA987654 : ZMod secp256k1_n)
+     b ≠ 0 ∧ k ≠ 0 ∧ b * k ≠ 0 ∧ b * (b * k)⁻¹ = k⁻¹) :=
+  inverse_blind_equality_witness_n67_and_secp256k1
+
+-- 18. inverse_blind_drop_b_ne_zero
+example :
+    ∃ (b k : ZMod 67),
+      b = 0 ∧ k ≠ 0 ∧ b * k = 0 ∧ b * (b * k)⁻¹ ≠ k⁻¹ :=
+  inverse_blind_drop_b_ne_zero
+
+-- 19. inverse_blind_drop_k_ne_zero
+example :
+    ∃ (b k : ZMod 67),
+      b ≠ 0 ∧ k = 0 ∧ b * k = 0 :=
+  inverse_blind_drop_k_ne_zero
+
+-- 20. masked_ecdsa_equation (WASM-SIGN-050)
+example {n : Nat} [Lean.Grind.Field (ZMod n)]
+    (b k z r d d0 d1 : ZMod n)
+    (hb : b ≠ 0) (hk : k ≠ 0) (hShare : d0 + d1 = d) :
+    b * k ≠ 0 ∧
+    b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) = k⁻¹ * (z + r * d) :=
+  masked_ecdsa_equation b k z r d d0 d1 hb hk hShare
+
+-- 21. masked_ecdsa_equation_witness_zero_share
+example :
+    (let b : ZMod 67 := 19
+     let k : ZMod 67 := 10
+     let z : ZMod 67 := 7
+     let r : ZMod 67 := 26
+     let d : ZMod 67 := 23
+     let d0 : ZMod 67 := 0
+     let d1 : ZMod 67 := 23
+     b ≠ 0 ∧ k ≠ 0 ∧ d0 = 0 ∧ d0 + d1 = d ∧
+     b * k ≠ 0 ∧
+     b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) = k⁻¹ * (z + r * d)) ∧
+    (let b : ZMod secp256k1_n := (0x9876543210FEDCBA : ZMod secp256k1_n)
+     let k : ZMod secp256k1_n := (0x3C3CFEDCBA987654 : ZMod secp256k1_n)
+     let z : ZMod secp256k1_n := (0x777788889999AAAA : ZMod secp256k1_n)
+     let r : ZMod secp256k1_n := (0x1111222233334444 : ZMod secp256k1_n)
+     let d : ZMod secp256k1_n := (0x5A5A123456789ABC : ZMod secp256k1_n)
+     let d0 : ZMod secp256k1_n := 0
+     let d1 : ZMod secp256k1_n := d
+     b ≠ 0 ∧ k ≠ 0 ∧ d0 = 0 ∧ d0 + d1 = d ∧
+     b * k ≠ 0 ∧
+     b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) = k⁻¹ * (z + r * d)) :=
+  masked_ecdsa_equation_witness_zero_share
+
+-- 22. masked_ecdsa_drop_share_sum
+example :
+    ∃ (b k z r d d0 d1 : ZMod 67),
+      b ≠ 0 ∧ k ≠ 0 ∧ d0 + d1 ≠ d ∧
+      b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) ≠ k⁻¹ * (z + r * d) :=
+  masked_ecdsa_drop_share_sum
+
+-- 23. masked_ecdsa_drop_b_ne_zero
+example :
+    ∃ (b k z r d d0 d1 : ZMod 67),
+      b = 0 ∧ k ≠ 0 ∧ d0 + d1 = d ∧
+      b * k = 0 ∧
+      b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) ≠ k⁻¹ * (z + r * d) :=
+  masked_ecdsa_drop_b_ne_zero
+
+-- 24. masked_ecdsa_drop_k_ne_zero
+example :
+    ∃ (b k z r d d0 d1 : ZMod 67),
+      b ≠ 0 ∧ k = 0 ∧ d0 + d1 = d ∧ b * k = 0 ∧
+      b * ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) = 0 :=
+  masked_ecdsa_drop_k_ne_zero
+
+-- 25. masked_ecdsa_drop_unblind_mutant
+example :
+    ∃ (b k z r d d0 d1 : ZMod 67),
+      b ≠ 0 ∧ k ≠ 0 ∧ d0 + d1 = d ∧
+      ((b * k)⁻¹ * (z + r * d0) + ((b * k)⁻¹ * r) * d1) ≠ k⁻¹ * (z + r * d) :=
+  masked_ecdsa_drop_unblind_mutant
+
+-- 26. zmod_neg_flips_parity_odd_prime
+example {p : Nat} (hp_ge : 3 ≤ p) (hp_odd : p % 2 = 1)
+    (y : ZMod p) (hy_nz : y.val ≠ 0) :
+    letI : Lean.Grind.CommRing (ZMod p) := ZMod.mkCommRing p (by omega)
+    (-y).val % 2 ≠ y.val % 2 :=
+  zmod_neg_flips_parity_odd_prime hp_ge hp_odd y hy_nz
+
+-- 27. bip340_reduced_nonce_parity_invariance
+example {G : Type u} [Lean.Grind.AddCommGroup G]
+    {p : Nat} (hp_ge : 3 ≤ p) (hp_odd : p % 2 = 1)
+    (xCoord yCoord : G → ZMod p)
+    (hx_neg : ∀ P : G, xCoord (-P) = xCoord P)
+    (hy_neg : ∀ P : G,
+      letI : Lean.Grind.CommRing (ZMod p) := ZMod.mkCommRing p (by omega)
+      yCoord (-P) = -(yCoord P))
+    (basePt : G) (n k r : Nat)
+    (hAnn : n • basePt = 0) (hk_le : k ≤ n)
+    (hy_nz : (yCoord (k • basePt)).val ≠ 0) :
+    (k + r * n) • basePt = k • basePt ∧
+    (yCoord ((k + r * n) • basePt)).val % 2 = (yCoord (k • basePt)).val % 2 ∧
+    (n - k) • basePt = -(k • basePt) ∧
+    xCoord ((n - k) • basePt) = xCoord (k • basePt) ∧
+    (yCoord ((n - k) • basePt)).val % 2 ≠ (yCoord (k • basePt)).val % 2 :=
+  bip340_reduced_nonce_parity_invariance hp_ge hp_odd xCoord yCoord hx_neg hy_neg
+    basePt n k r hAnn hk_le hy_nz
+
+-- 28. bip340_reduced_nonce_parity_witness_f79
+example :
+    let yCoord : CurvePtF79 → ZMod 79 := fun P => P.pt.Y
+    (10 + 42 * 67 : Nat) • G_curve_f79 = (10 : Nat) • G_curve_f79 ∧
+    (yCoord ((10 : Nat) • G_curve_f79)).val % 2 = 1 ∧
+    CurvePtF79.xCoord ((67 - 10 : Nat) • G_curve_f79) = CurvePtF79.xCoord ((10 : Nat) • G_curve_f79) ∧
+    (yCoord ((67 - 10 : Nat) • G_curve_f79)).val % 2 = 0 :=
+  bip340_reduced_nonce_parity_witness_f79
+
+end WasmSigningAlgebraPins
 
 end SilverfireFieldBVStatements

@@ -7,12 +7,13 @@ import selunecraft_survival_proofs
 import selunecraft_sanctuary_proofs
 import sqlite_graph_adapter_proofs
 import ecdsa_algebra_proofs
+import wasm_signing_algebra_proofs
 import silverfire_field_bv_proofs
 import SilverfireFieldBVStatements
 import cardano_conway_proofs
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 187 Selûne
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 215 Selûne
   formal safety, algebra, and bitvector-kernel theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
@@ -23,6 +24,8 @@ import cardano_conway_proofs
     - 8 SQLite primary storage + OGS/Graphify adapter theorems (`sqlite_graph_adapter_proofs`)
     - 73 ECDSA algebraic, curve-group, MoonBit RCB transcription, negative-control,
       premise-drop & constant-verification theorems (`ecdsa_algebra_proofs`)
+    - 28 Wasm signing blinding algebra, BIP-340 parity, witness & premise-drop
+      theorems (`wasm_signing_algebra_proofs`)
     - 44 Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
@@ -173,6 +176,35 @@ def auditedTheorems : List Name := [
   `EcdsaAlgebra.ecdsa_sign_then_verify_f79_curve_group,
   `EcdsaAlgebra.invFermat_two_real_primes,
   `EcdsaAlgebra.domain_constants_limbs_verified,
+  -- Wasm signing blinding algebra, BIP-340 parity & secp256k1_n primality (`spec/wasm_signing_algebra_proofs.lean`, 28 theorems)
+  `WasmSigningAlgebra.secp256k1_n_prime,
+  `WasmSigningAlgebra.widened_384_scalar_bounds_secp256k1,
+  `WasmSigningAlgebra.natSmul_zero_pt,
+  `WasmSigningAlgebra.natSmul_add,
+  `WasmSigningAlgebra.natSmul_mul,
+  `WasmSigningAlgebra.natSmul_neg_sub,
+  `WasmSigningAlgebra.scalar_blind_equality,
+  `WasmSigningAlgebra.scalar_blind_equality_witness_f79,
+  `WasmSigningAlgebra.scalar_blind_equality_witness_secp256k1_n,
+  `WasmSigningAlgebra.scalar_blind_equality_drop_annihilates,
+  `WasmSigningAlgebra.onCurveProj_implies_validProjective,
+  `WasmSigningAlgebra.projective_scale_equality,
+  `WasmSigningAlgebra.projective_scale_equality_witness_secp256k1,
+  `WasmSigningAlgebra.projective_scale_drop_lambda_ne_zero,
+  `WasmSigningAlgebra.projective_scale_drop_valid_point,
+  `WasmSigningAlgebra.inverse_blind_equality,
+  `WasmSigningAlgebra.inverse_blind_equality_witness_n67_and_secp256k1,
+  `WasmSigningAlgebra.inverse_blind_drop_b_ne_zero,
+  `WasmSigningAlgebra.inverse_blind_drop_k_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_equation,
+  `WasmSigningAlgebra.masked_ecdsa_equation_witness_zero_share,
+  `WasmSigningAlgebra.masked_ecdsa_drop_share_sum,
+  `WasmSigningAlgebra.masked_ecdsa_drop_b_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_drop_k_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_drop_unblind_mutant,
+  `WasmSigningAlgebra.zmod_neg_flips_parity_odd_prime,
+  `WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance,
+  `WasmSigningAlgebra.bip340_reduced_nonce_parity_witness_f79,
   -- Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT bitvector kernels (`spec/silverfire_field_bv_proofs.lean`, 44 theorems)
   `SilverfireFieldBV.pinned_primes_limb_representations_match,
   `SilverfireFieldBV.secp256k1_2_261_mod_p,
@@ -343,3 +375,10 @@ end SeluneProofAudit
 #print axioms CardanoConway.forest_prune_single_refund
 #print axioms CardanoConway.utxo_frame_preserves_pure_refs_valid
 #print axioms CardanoConway.utxo_frame_preserves_pure_refs_collateral
+#print axioms WasmSigningAlgebra.secp256k1_n_prime
+#print axioms WasmSigningAlgebra.widened_384_scalar_bounds_secp256k1
+#print axioms WasmSigningAlgebra.scalar_blind_equality
+#print axioms WasmSigningAlgebra.projective_scale_equality
+#print axioms WasmSigningAlgebra.inverse_blind_equality
+#print axioms WasmSigningAlgebra.masked_ecdsa_equation
+#print axioms WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance

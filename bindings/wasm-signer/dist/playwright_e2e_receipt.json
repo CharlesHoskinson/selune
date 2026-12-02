@@ -1,0 +1,162 @@
+{
+  "schema": "selune.wasm_signer.playwright_e2e_receipt.v1",
+  "evidenceLevel": "L1",
+  "generatedAt": "2026-12-02T00:13:11.662Z",
+  "toolchain": {
+    "node": "v26.13.1",
+    "chromium": "159.0.8154.6"
+  },
+  "artifact": {
+    "artifactKind": "moonbit_production_wasm",
+    "wasmSha256": "f86995b071bfb20a637160746007b56b388046ff6baec37521a7ffc9adb8866b",
+    "realMoonBitWasmTested": true
+  },
+  "origins": {
+    "signerOrigin": "http://localhost:33131",
+    "dappOrigin": "http://127.0.0.1:45337",
+    "unlistedOrigin": "http://127.0.0.1:46281",
+    "staticOrigin": "http://localhost:37975"
+  },
+  "summary": {
+    "totalChecks": 5,
+    "passedChecks": 5,
+    "failedChecks": 0,
+    "result": "PASS"
+  },
+  "checks": [
+    {
+      "id": "headers_isolation_and_policies",
+      "obligations": [
+        "WASM-SIGN-022",
+        "WASM-SIGN-023",
+        "WASM-SIGN-035",
+        "WASM-SIGN-039",
+        "WASM-SIGN-040",
+        "WASM-SIGN-047"
+      ],
+      "status": "PASS",
+      "elapsedMs": 5223,
+      "details": {
+        "topPosture": "StrictTopLevelSigner",
+        "framePosture": "CrossOriginIsolatedFrame",
+        "staticPosture": "StaticPublicClient",
+        "openerSevered": true,
+        "connectSrcNoneBlocked": true,
+        "frameAncestorsBlockedDirectAndNested": true,
+        "handoffRoundTripOk": true,
+        "unlistedChildLoaded": false
+      }
+    },
+    {
+      "id": "webcrypto_p256_worker_custody_and_revoke_ordering",
+      "obligations": [
+        "WASM-SIGN-003",
+        "WASM-SIGN-004",
+        "WASM-SIGN-005",
+        "WASM-SIGN-046"
+      ],
+      "status": "PASS",
+      "elapsedMs": 1513,
+      "details": {
+        "exportAndWrapRejected": true,
+        "freshWorkerReopenVerified": true,
+        "nodeOpenSslP1363Verified": true,
+        "nodeOpenSslStrictDerVerified": true,
+        "prehashRejected": "ERR_UNAUTHORIZED_PREHASH",
+        "revokeBeforeDeleteEnforced": true
+      }
+    },
+    {
+      "id": "opfs_ab_wal_locks_recovery_and_ephemeral",
+      "obligations": [
+        "WASM-SIGN-024",
+        "WASM-SIGN-025",
+        "WASM-SIGN-026",
+        "WASM-SIGN-027",
+        "WASM-SIGN-036",
+        "WASM-SIGN-045",
+        "WASM-SIGN-049"
+      ],
+      "status": "PASS",
+      "elapsedMs": 1535,
+      "details": {
+        "exclusiveWebLockSerialized": true,
+        "tornInactiveSlotRecovered": true,
+        "divergentEqualGenRefused": "ERR_WAL_DIVERGENT",
+        "corruptedMacRefused": "ERR_WAL_CORRUPT",
+        "ephemeralZeroOpfsConfirmed": true,
+        "wholeStoreRollbackBoundary": "NonUpgradableEvidence"
+      }
+    },
+    {
+      "id": "webauthn_prf_passphrase_and_secp256k1_bip340_live_wasm",
+      "obligations": [
+        "WASM-SIGN-006",
+        "WASM-SIGN-007",
+        "WASM-SIGN-008",
+        "WASM-SIGN-009",
+        "WASM-SIGN-013",
+        "WASM-SIGN-014",
+        "WASM-SIGN-018",
+        "WASM-SIGN-019",
+        "WASM-SIGN-041",
+        "WASM-SIGN-043"
+      ],
+      "status": "PASS",
+      "elapsedMs": 1660,
+      "details": {
+        "webAuthnBoundaryLabeledSimulated": true,
+        "webAuthnNegativeControlsRejected": {
+          "absentPrf": "ERR_WEBAUTHN_PRF_INVALID",
+          "wrongPrfLen": "ERR_WEBAUTHN_PRF_INVALID",
+          "missingUv": "ERR_WEBAUTHN_FAILED",
+          "wrongOrigin": "ERR_WEBAUTHN_FAILED"
+        },
+        "passphraseNegativeControlsRejected": {
+          "autoFallbackBlocked": "ERR_PASSPHRASE_NOT_OPTED_IN",
+          "wrongPassphrase": "ERR_ENVELOPE_AUTH_FAILED",
+          "tamperedAad": "ERR_ENVELOPE_AUTH_FAILED",
+          "excessiveKdfParams": "ERR_KDF_PARAMS_UNSUPPORTED"
+        },
+        "nodeIndependentCrossVerificationPassed": true,
+        "profilesCrossVerified": [
+          "Secp256k1TranscriptP1363",
+          "Secp256k1TranscriptStrictDer",
+          "Secp256k1Cip49Digest",
+          "Bip340Message32"
+        ]
+      }
+    },
+    {
+      "id": "live_chromium_mutants_omitted_wipe_worker_death_reuse",
+      "obligations": [
+        "WASM-SIGN-010",
+        "WASM-SIGN-011",
+        "WASM-SIGN-025",
+        "WASM-SIGN-028",
+        "WASM-SIGN-044"
+      ],
+      "status": "PASS",
+      "elapsedMs": 1199,
+      "details": {
+        "omittedWipeCaughtPreFallback": "ERR_OMITTED_WIPE_DETECTED",
+        "workerDeathWithheldAndFenced": {
+          "code": "ERR_WORKER_DIED",
+          "walState": "Reserved"
+        },
+        "secondRequestWorkerReuseRejected": "ERR_SINGLE_ATTEMPT_VIOLATION"
+      }
+    }
+  ],
+  "nonUpgradableBoundaries": {
+    "process_placement": "NonUpgradableEvidence",
+    "erasure_beyond_observed_memory": "NonUpgradableEvidence",
+    "whole_store_freshness": "NonUpgradableEvidence",
+    "browser_os_integrity": "NonUpgradableEvidence",
+    "signer_origin_assets": "NonUpgradableEvidence",
+    "webcrypto_handle_protection": "NonUpgradableEvidence",
+    "authenticator_semantics": "NonUpgradableEvidence",
+    "entropy_quality": "NonUpgradableEvidence",
+    "microarchitectural_leakage": "NonUpgradableEvidence"
+  }
+}

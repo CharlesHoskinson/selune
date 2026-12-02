@@ -116,13 +116,14 @@ jobs:
       - name: MARS self-test
         run: ./bin/selune mars self-test
 
-      - name: MARS fresh check and Quint mutant exercise (ECDSA & multicore)
+      - name: MARS fresh check and Quint mutant exercise (ECDSA, multicore & WASM signing)
         run: |
           set -euo pipefail
           ./bin/selune mars check openspec/changes/selune-v030/obligations.mars --fresh
           ./bin/selune mars check openspec/changes/selune-ecdsa/obligations.mars --fresh --exercise
           ./bin/selune mars check openspec/changes/selune-v030/verification/multicore/obligations.mars --fresh --exercise
           ./bin/selune mars check openspec/changes/selune-cardano-ledger/obligations.mars --fresh
+          ./bin/selune mars check openspec/changes/selune-wasm-signing/obligations.mars --fresh --exercise
 
       - name: Fail-closed MARS formal release audit
         run: |
@@ -130,9 +131,18 @@ jobs:
           ./bin/selune mars audit spec/SELUNE.mars
           ./bin/selune mars audit openspec/changes/selune-ecdsa/obligations.mars
           ./bin/selune mars audit openspec/changes/selune-v030/verification/multicore/obligations.mars
+          ./bin/selune mars audit openspec/changes/selune-wasm-signing/obligations.mars
           ./bin/selune mars audit games/selunecraft/obligations.mars
           ./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars
           ./bin/selune mars audit mars-next/examples/selune_commit_queue/obligations.mars
+
+      - name: Linear-memory WASM signer tests, artifact inspection & browser conformance
+        run: |
+          set -euo pipefail
+          (cd libs/crypto_wasm_signer && moon test --target native --deny-warn && moon test --target wasm --deny-warn)
+          node libs/crypto_wasm_signer/scripts/inspect_wasm_artifact.mjs
+          node bindings/wasm-signer/scripts/sync_wasm.mjs --check
+          node bindings/wasm-signer/test/conformance.mjs
 
       - name: Crypto mirror parity, CT source-digest & B8 control/citation lints
         run: |

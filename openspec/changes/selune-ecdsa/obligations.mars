@@ -2,9 +2,10 @@ mars 1.0
 module SeluneEcdsa version 0.3.0
 source drwatt "requirements.json"
 lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "466310566b1fd445fdcb1510f707a70fefdb79e713eac55c4fb8f0d5e1bad1a1"
-lean-import SilverfireFieldBVStatements from "../../../spec/SilverfireFieldBVStatements.lean" sha256 "9871a739a7b7f47e22a7a89703d6944b7ad5f8fe6babaeb70cb7c9af73e95179"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "2e0f96d44701955b58ec35f5ebe34ec7445a3f1401298e0b8382b06ea4d7a34e"
-lean-import EcdsaProofAudit from "../../../spec/EcdsaProofAudit.lean" sha256 "5001f14760f1e8fc712598f855193308ed8a32db0155b9803138a222b061bc63"
+lean-import WasmSigningAlgebraProofs from "../../../spec/wasm_signing_algebra_proofs.lean" sha256 "5fa6deef35047386b5fe678e592d6a833371caec22d10d6102d6b60881c12537"
+lean-import SilverfireFieldBVStatements from "../../../spec/SilverfireFieldBVStatements.lean" sha256 "1cf054bba2cbf4198943d9ff4259265a02250e16040f2c5631ba951d1c3a0c53"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "df13bbee2681d02233b6573cb86638aca5982f61c0067795bcabb321d584bc4c"
+lean-import EcdsaProofAudit from "../../../spec/EcdsaProofAudit.lean" sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
 
 constants EcdsaLeanNumerals:
   math 0, 1, 2, 3, 7, 67, 79
@@ -1603,11 +1604,11 @@ evidence EvEcdsaLeanBuildAudit:
   kind x-lean.audit
   label derived
   tool lean
-  file "../../../spec/receipts/lean-build-receipt.json" sha256 "c22a35bd8b2a8691066281a4bcf4804d6230a34856d2247e246897cdc4769a48"
+  file "../../../spec/receipts/lean-build-receipt.json" sha256 "96ef8592ce2f878bce6e46d00b46c6c7d67e1aad48b63732b1861b83fa436eb5"
   x-receipt.ecdsa-proof-audit "../../../spec/EcdsaProofAudit.lean"
-  x-receipt.ecdsa-proof-audit-sha256 "5001f14760f1e8fc712598f855193308ed8a32db0155b9803138a222b061bc63"
+  x-receipt.ecdsa-proof-audit-sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
   backs Ecdsa023Lean4AlgebraSoundness
-  note "Pinned Lean 4.35.0 spec/ build, standalone EcdsaProofAudit (117/117 ECDSA theorems), and ProofAudit (187/187 total) kernel axiom receipt (allowedAxioms = [propext, Classical.choice, Quot.sound], sorry_count = 0)."
+  note "Pinned Lean 4.35.0 spec/ build, standalone EcdsaProofAudit (145/145 ECDSA and WasmSigningAlgebra theorems), and ProofAudit (215/215 total) kernel axiom receipt (allowedAxioms = [propext, Classical.choice, Quot.sound], sorry_count = 0)."
 end
 
 evidence EvSilverfireFieldBvProofs:

@@ -1,0 +1,25 @@
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/agentic_crypto_wasm_signer" @signer,
+  "hoskinson/agentic_crypto_wasm_prove_kernels" @prove,
+}
+
+options(
+  link: {
+    "wasm": {
+      "export-memory-name": "memory",
+      "heap-start-address": 1310720,
+      "memory-limits": {
+        "min": 64,
+        "max": 64,
+      },
+      "import-memory": {
+        "module": "env",
+        "name": "memory",
+      },
+    },
+  },
+)

@@ -1,0 +1,111 @@
+/* Silverfire product page: Curve Explorer showcase band & hero anchor link.
+   Uses Selûne design tokens from ../../css/site.css (Astral Midnight / Celestial Vellum). */
+
+.sf-hero-jump {
+  margin: 0.85rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--selune-text-secondary);
+}
+
+.sf-curve-feature {
+  padding: 1.75rem;
+  border-radius: var(--selune-radius-lg);
+  background: var(--selune-surface-low);
+  border: 1px solid var(--selune-border-subtle);
+}
+
+.sf-curve-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: center;
+}
+
+.sf-curve-media {
+  display: block;
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--selune-radius-md);
+  overflow: hidden;
+  border: 1px solid var(--selune-border-subtle);
+  background: #070b16;
+  text-decoration: none;
+  transition: border-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.sf-curve-media:hover {
+  border-color: var(--selune-silverfire);
+}
+
+.sf-curve-media:focus-visible {
+  outline: 2px solid var(--selune-silverfire);
+  outline-offset: 2px;
+}
+
+.sf-curve-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sf-curve-copy {
+  min-width: 0;
+}
+
+.sf-curve-copy h2 {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  line-height: 1.2;
+  color: var(--selune-text-primary);
+}
+
+.sf-curve-copy p {
+  margin: 0 0 1.2rem;
+  font-size: 0.96rem;
+  line-height: 1.62;
+  color: var(--selune-text-secondary);
+  max-width: 58ch;
+}
+
+.sf-curve-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.sf-curve-more {
+  margin: 0.85rem 0 0 !important;
+  font-size: 0.9rem !important;
+  line-height: 1.5 !important;
+  color: var(--selune-text-secondary);
+}
+
+.sf-curve-quiet {
+  font-weight: 500;
+  color: var(--selune-silverfire);
+}
+
+.sf-curve-quiet:hover {
+  color: var(--selune-moonglow);
+}
+
+@media (max-width: 900px) {
+  .sf-curve-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .sf-curve-feature {
+    padding: 1.25rem;
+  }
+  .sf-curve-actions .btn {
+    width: 100%;
+  }
+}

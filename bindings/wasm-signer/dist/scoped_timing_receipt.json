@@ -1,0 +1,62 @@
+{
+  "schema": "selune.wasm_signer.scoped_timing_receipt.v1",
+  "obligation": "WASM-SIGN-051",
+  "evidenceLevel": "L1",
+  "promotesToConstantTimeProof": false,
+  "constantTimeClaimDisallowedReason": "Empirical browser/Wasm Welch t-test timing telemetry cannot establish constant-time execution or exclude microarchitectural/JIT leakage (WASM-SIGN-030, WASM-SIGN-051).",
+  "generatedAt": "2026-12-02T00:13:12.655Z",
+  "artifact": {
+    "artifactKind": "moonbit_production_wasm",
+    "wasmSha256": "f86995b071bfb20a637160746007b56b388046ff6baec37521a7ffc9adb8866b",
+    "abiContract": "selune-wasm-signer-abi-v1"
+  },
+  "runtime": {
+    "node": "v26.13.1",
+    "v8": "14.6.202.34-node.40",
+    "platform": "linux",
+    "arch": "arm64",
+    "cpuModel": "unknown"
+  },
+  "workload": {
+    "profile": "Secp256k1Cip49Digest",
+    "classA": "low_hamming_weight_scalar_0x01",
+    "classB": "high_hamming_weight_scalar_0x7fff...ffff",
+    "samplesPerClass": 80,
+    "welchTThreshold": 4.5
+  },
+  "leakyControl": {
+    "description": "Intentional Hamming-weight-branching variable-time control proving harness sensitivity",
+    "samplesPerClass": 400,
+    "detected": true,
+    "nA": 400,
+    "nB": 400,
+    "meanA_ns": 818,
+    "meanB_ns": 13093,
+    "stdA_ns": 5510,
+    "stdB_ns": 9316,
+    "welchT": -22.6831,
+    "absT": 22.6831
+  },
+  "targetObservation": {
+    "withinThresholdAtObservedSampleSize": true,
+    "nA": 80,
+    "nB": 80,
+    "meanA_ns": 1049626,
+    "meanB_ns": 1075745,
+    "stdA_ns": 59841,
+    "stdB_ns": 86529,
+    "welchT": -2.2205,
+    "absT": 2.2205
+  },
+  "nonUpgradableBoundaries": {
+    "process_placement": "NonUpgradableEvidence",
+    "erasure_beyond_observed_memory": "NonUpgradableEvidence",
+    "whole_store_freshness": "NonUpgradableEvidence",
+    "browser_os_integrity": "NonUpgradableEvidence",
+    "signer_origin_assets": "NonUpgradableEvidence",
+    "webcrypto_handle_protection": "NonUpgradableEvidence",
+    "authenticator_semantics": "NonUpgradableEvidence",
+    "entropy_quality": "NonUpgradableEvidence",
+    "microarchitectural_leakage": "NonUpgradableEvidence"
+  }
+}

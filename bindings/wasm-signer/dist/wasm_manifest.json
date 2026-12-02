@@ -1,0 +1,38 @@
+{
+  "schema": "selune.wasm_signer.wasm_manifest.v1",
+  "abiContract": "selune-wasm-signer-abi-v1",
+  "abiVersion": 1,
+  "artifactKind": "moonbit_production_wasm",
+  "sourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
+  "syncedAt": "2026-12-02T00:07:28.331Z",
+  "wasmFile": "dist/crypto_wasm_signer.wasm",
+  "wasmByteLength": 195828,
+  "wasmSha256": "f86995b071bfb20a637160746007b56b388046ff6baec37521a7ffc9adb8866b",
+  "memoryPages": 64,
+  "memoryBytes": 4194304,
+  "sharedMemory": false,
+  "imports": [
+    {
+      "module": "env",
+      "name": "memory",
+      "kind": "memory"
+    }
+  ],
+  "exports": [
+    "memory",
+    "ws_clear",
+    "ws_keygen_secp256k1",
+    "ws_derive_pubkey",
+    "ws_verify_candidate",
+    "ws_sign_once",
+    "ws_begin",
+    "ws_last_pubkey_len",
+    "ws_last_sig_len",
+    "ws_state",
+    "ws_secret_len",
+    "ws_secret_base",
+    "ws_expected_memory_bytes",
+    "ws_abi_version"
+  ],
+  "negativeControlMutantSha256": "2beb6b1dcf844353638f352f9f86878949783a0d172aa50e3283b33d608e0f9b"
+}

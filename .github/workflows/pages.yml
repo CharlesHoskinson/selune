@@ -50,7 +50,12 @@ jobs:
             site/play/selunecraft_mbt.mjs \
             site/play/selunecraft_wasm_gc.wasm \
             site/play/audio/manifest.json \
-            site/play/audio/ost/manifest.json; do
+            site/play/audio/ost/manifest.json \
+            site/silverfire/assets/silverfire-curve-poster.webp \
+            site/silverfire/curve/index.html \
+            site/silverfire/curve/film.html \
+            site/silverfire/curve/wonder.html \
+            site/silverfire/curve/css/feature.css; do
             test -s "${req}" || { echo "Missing required Pages artifact: ${req}" >&2; exit 1; }
           done
           for mod in \
@@ -60,7 +65,12 @@ jobs:
             site/play/audio.js \
             site/play/webgl.js \
             site/play/ui.js \
-            site/play/main.js; do
+            site/play/main.js \
+            site/silverfire/curve/film/boot-explore.js \
+            site/silverfire/curve/film/boot-film.js \
+            site/silverfire/curve/film/boot-wonder.js \
+            site/silverfire/curve/film/core/engine.js \
+            site/silverfire/curve/film/core/explore.js; do
             node --check "${mod}"
           done
 

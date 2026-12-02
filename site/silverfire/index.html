@@ -9,6 +9,7 @@
   <link rel="icon" type="image/png" href="assets/silverfire-icon.png">
   <link rel="stylesheet" href="../css/site.css">
   <link rel="stylesheet" href="silverfire.css">
+  <link rel="stylesheet" href="curve/css/feature.css">
   <script type="module" src="silverfire.js"></script>
 </head>
 <body data-page="silverfire">
@@ -23,6 +24,7 @@
       <nav class="site-nav" aria-label="Primary">
         <a href="../index.html">Overview</a>
         <a href="index.html" aria-current="page">Silverfire</a>
+        <a href="curve/index.html">Curve Explorer</a>
         <a href="../ecdsa-lab/index.html">ECDSA Lab</a>
         <a href="../silverfire-cat/index.html">Category Studio</a>
         <a href="../silverfire-cat/gallery.html">Diagram Gallery</a>
@@ -50,10 +52,11 @@
           </p>
           <div class="sf-cta">
             <a class="btn btn-primary" href="../ecdsa-lab/index.html">Launch the ECDSA Lab</a>
+            <a class="btn btn-secondary" href="curve/index.html">Explore the Curve (3D)</a>
             <a class="btn btn-secondary" href="../silverfire-cat/index.html">Explore the Category Studio</a>
             <a class="btn btn-secondary" href="../cardano-lab/index.html">Inspect the Cardano Conway consumer</a>
-            <a class="btn btn-secondary" href="#ffi-sdks">Five-language quickstart</a>
           </div>
+          <p class="sf-hero-jump">Or jump straight to the <a href="#ffi-sdks">five-language quickstart</a> (C11, C++20, Rust, TypeScript, Haskell).</p>
         </div>
         <figure class="sf-hero-media">
           <img src="assets/silverfire-logo-hero.png" alt="Silverfire emblem: a faceted platinum flame with a glowing blue core inside a calibrated astrolabe ring" width="1024" height="1024">
@@ -99,6 +102,24 @@
             <p class="sf-stat-value">dudect Admitted</p>
             <p class="sf-stat-label">19/19 signing, field &amp; RFC 6979 workloads</p>
             <p class="sf-stat-detail">Largest |t| is 2.599 idle and 3.785 while 16 workers verify 984,064 live signatures at 66,088 per second. The leaky control scores 2,062.13 and 1,947.15.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive 3D Curve Showcase -->
+      <section class="sf-curve-feature" id="curve-explorer" aria-labelledby="curve-feature-title">
+        <div class="sf-curve-grid">
+          <a class="sf-curve-media" href="curve/index.html">
+            <img src="assets/silverfire-curve-poster.webp" alt="Three-dimensional equalizer surfaces z = y² and z = x³ + 7 intersecting along the elliptic curve y² = x³ + 7 in Astral Midnight" width="1280" height="720">
+          </a>
+          <div class="sf-curve-copy">
+            <h2 id="curve-feature-title">See the elliptic curve in motion</h2>
+            <p>Watch how two prime fields, <var>y</var>² = <var>x</var>³ + 7, nine 29-bit limbs, Jacobian slices, GLV splitting, and a four-stream Straus ladder add up to 76.95 µs verification in pure MoonBit.</p>
+            <div class="sf-curve-actions">
+              <a class="btn btn-primary" href="curve/index.html">Explore the Curve (Interactive Essay)</a>
+              <a class="btn btn-secondary" href="curve/film.html">Watch the 2-Minute Film</a>
+            </div>
+            <p class="sf-curve-more"><a class="sf-curve-quiet" href="curve/wonder.html">Wonder Loop (Ambient)</a></p>
           </div>
         </div>
       </section>

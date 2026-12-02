@@ -1,0 +1,35 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_wasm_prove_kernels" @prove,
+}
+
+#cfg(any(target="wasm", target="native"))
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+}
+
+#cfg(any(target="wasm", target="native"))
+import {
+  "hoskinson/agentic_crypto_core" @core,
+} for "test"
+
+options(
+  "alert-list": "-vartime",
+  targets: {
+    "types.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "wipe.mbt": [ "wasm", "native" ],
+    "entropy.mbt": [ "wasm", "native" ],
+    "hedged_nonce.mbt": [ "wasm", "native" ],
+    "blinding.mbt": [ "wasm", "native" ],
+    "signing.mbt": [ "wasm", "native" ],
+    "engine.mbt": [ "wasm", "native" ],
+    "crypto_wasm_signer_wbtest.mbt": [ "wasm", "native" ],
+    "crypto_wasm_signer_test.mbt": [ "wasm", "native" ],
+  },
+)

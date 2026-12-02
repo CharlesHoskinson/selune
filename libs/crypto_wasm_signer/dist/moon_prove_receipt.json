@@ -1,0 +1,36 @@
+{
+  "schema": "selune-moon-prove-dual-prelude-receipt-v1",
+  "timestamp_utc": "2026-12-02T00:13:30.234Z",
+  "package": "hoskinson/agentic_crypto_wasm_prove_kernels",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26) ~/.moon/bin/moon\nmoonc v1.0.0-rc1+3c0520448 (2026-11-26) ~/.moon/bin/moonc\nmoonrun 0.1.20261126 (ccd306a 2026-11-26) ~/.moon/bin/moonrun",
+    "z3": "Z3 version 5.3.3 - 64 bit - build hashcode 430d19e697e2ec9bad79ff210d41b4a7a5fcfa3e",
+    "cvc5": "cvc5 1.4.2 [git 282d5e0 on branch HEAD]"
+  },
+  "source_sha256": {
+    "libs/crypto_wasm_signer/prove_kernels/moon.mod": "e6229fd7b63d749d9e37bd21e1596fe311254a3f733a19fba8274c6fa8668203",
+    "libs/crypto_wasm_signer/prove_kernels/moon.pkg": "d3d430dfd5a1b15f8c932c2405422998aa83889092b433ec5080992d664f539a",
+    "libs/crypto_wasm_signer/prove_kernels/kernels.mbt": "76a01e24b2cdb894378598cca7b3c7b3e2df0915cbb2a2e3d382825553c41981"
+  },
+  "proof_axiomatized_count": 0,
+  "doc_mentions_of_axiomatized": 1,
+  "preludes": {
+    "default": {
+      "command": "moon prove --deny-warn",
+      "prelude_dir": "~/.moon/lib/prelude_proof",
+      "result": "proved",
+      "goals_proved": 16,
+      "goals_failed": 0,
+      "summary_excerpt": "hoskinson/agentic_crypto_wasm_prove_kernels\n  Succeeded: 16 goals proved\n\nSummary:\n  1 of 1 packages proved\n  16 goals proved"
+    },
+    "machine_int": {
+      "command": "MOON_PROVE_PRELUDE_OVERRIDE=\"$HOME/.moon/lib/prelude_proof_machine_int\" moon prove --deny-warn",
+      "prelude_dir": "~/.moon/lib/prelude_proof_machine_int",
+      "result": "proved",
+      "goals_proved": 16,
+      "goals_failed": 0,
+      "summary_excerpt": "hoskinson/agentic_crypto_wasm_prove_kernels\n  Succeeded: 16 goals proved\n\nSummary:\n  1 of 1 packages proved\n  16 goals proved"
+    }
+  },
+  "status": "PASS"
+}

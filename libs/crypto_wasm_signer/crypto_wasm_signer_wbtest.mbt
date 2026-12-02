@@ -1,0 +1,934 @@
+///|
+/// Comprehensive whitebox tests & adversarial negative controls for
+/// `libs/crypto_wasm_signer/` (`WASM-SIGN-005`, `010`..`019`, `028`, `037`, `050`).
+
+///|
+fn must_hex_bytes(hex : String) -> Bytes {
+  @codec.hex_to_bytes(hex) catch {
+    _ => abort("invalid test hex: " + hex)
+  }
+}
+
+///|
+fn must_hex_fixed32(hex : String) -> FixedArray[Byte] {
+  let b = must_hex_bytes(hex)
+  if b.length() != 32 {
+    abort("expected 32 bytes")
+  }
+  let out = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    out[i] = b[i]
+  }
+  out
+}
+
+///|
+fn make_valid_test_entropy(seed : Int) -> FixedArray[Byte] {
+  let ent = FixedArray::make(WS_ENTROPY_LEN, b'\x00')
+  for i = 0; i < WS_ENTROPY_LEN; i = i + 1 {
+    // Non-zero bytes <= 0x7F so every 32-byte BE candidate is strictly < p and < n.
+    let v = ((i * 37 + seed * 53 + 17) % 120) + 1
+    ent[i] = v.to_byte()
+  }
+  ent
+}
+
+///|
+/// Helper linear-memory mock matching exact ABI offsets below HEAP_START.
+priv struct MockLinearMem {
+  buf : FixedArray[Byte]
+}
+
+///|
+fn MockLinearMem::new() -> MockLinearMem {
+  { buf: FixedArray::make(WS_TRANSCRIPT_PTR + 4096, b'\x00') }
+}
+
+///|
+fn MockLinearMem::write_bytes(self : MockLinearMem, addr : Int, src : Bytes) -> Unit {
+  for i = 0; i < src.length(); i = i + 1 {
+    self.buf[addr + i] = src[i]
+  }
+}
+
+///|
+fn MockLinearMem::write_fixed(
+  self : MockLinearMem,
+  addr : Int,
+  src : FixedArray[Byte],
+) -> Unit {
+  for i = 0; i < src.length(); i = i + 1 {
+    self.buf[addr + i] = src[i]
+  }
+}
+
+///|
+///|
+fn wb_bytes_from_fixed_slice(
+  src : FixedArray[Byte],
+  off : Int,
+  len : Int,
+) -> Bytes {
+  let out = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    out[i] = src[off + i]
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn HomogPointSecp256k1::is_valid_point(self : HomogPointSecp256k1) -> Bool {
+  let x_zero = @field.fe9_secp_is_zero(self.x)
+  let y_zero = @field.fe9_secp_is_zero(self.y)
+  let z_zero = @field.fe9_secp_is_zero(self.z)
+  if x_zero && y_zero && z_zero {
+    return false
+  }
+  let lhs = @field.fe9_secp_zero()
+  let rhs = @field.fe9_secp_zero()
+  let tmp = @field.fe9_secp_zero()
+  let z3 = @field.fe9_secp_zero()
+  @field.fe9_secp_sqr(lhs, self.y)
+  @field.fe9_secp_mul(lhs, lhs, self.z)
+  @field.fe9_secp_sqr(rhs, self.x)
+  @field.fe9_secp_mul(rhs, rhs, self.x)
+  @field.fe9_secp_sqr(z3, self.z)
+  @field.fe9_secp_mul(z3, z3, self.z)
+  @field.fe9_secp_mul_small(tmp, z3, 7UL)
+  @field.fe9_secp_add(rhs, rhs, tmp)
+  let eq = @field.fe9_secp_eq(lhs, rhs)
+  @field.fe9_secp_wipe(lhs)
+  @field.fe9_secp_wipe(rhs)
+  @field.fe9_secp_wipe(tmp)
+  @field.fe9_secp_wipe(z3)
+  eq
+}
+
+///|
+fn HomogPointSecp256k1::proj_equiv(
+  self : HomogPointSecp256k1,
+  other : HomogPointSecp256k1,
+) -> Bool {
+  if !self.is_valid_point() || !other.is_valid_point() {
+    return false
+  }
+  let z1_zero = @field.fe9_secp_is_zero(self.z)
+  let z2_zero = @field.fe9_secp_is_zero(other.z)
+  if z1_zero && z2_zero {
+    return @field.fe9_secp_is_zero(self.x) &&
+      @field.fe9_secp_is_zero(other.x) &&
+      !@field.fe9_secp_is_zero(self.y) &&
+      !@field.fe9_secp_is_zero(other.y)
+  }
+  if z1_zero || z2_zero {
+    return false
+  }
+  let a = @field.fe9_secp_zero()
+  let b = @field.fe9_secp_zero()
+  @field.fe9_secp_mul(a, self.x, other.z)
+  @field.fe9_secp_mul(b, other.x, self.z)
+  let x_eq = @field.fe9_secp_eq(a, b)
+  @field.fe9_secp_mul(a, self.y, other.z)
+  @field.fe9_secp_mul(b, other.y, self.z)
+  let y_eq = @field.fe9_secp_eq(a, b)
+  @field.fe9_secp_wipe(a)
+  @field.fe9_secp_wipe(b)
+  x_eq && y_eq
+}
+
+///|
+fn MockLinearMem::read_bytes(
+  self : MockLinearMem,
+  addr : Int,
+  len : Int,
+) -> Bytes {
+  wb_bytes_from_fixed_slice(self.buf, addr, len)
+}
+
+///|
+fn MockLinearMem::wipe_secret_arena(self : MockLinearMem) -> Unit {
+  wipe_bytes_range(self.buf, WS_SECRET_BASE, WS_SECRET_LEN)
+}
+
+///|
+test "RFC 6979 Appendix A.2.5 deterministic P-256 vector matches bit-for-bit (wbtest only)" {
+  // RFC 6979 Appendix A.2.5: ECDSA, 256 bits (NIST P-256), SHA-256, message = "sample"
+  let x_u = @core.U256::from_hex_be(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  ).unwrap()
+  let digest_b = @codec.sha256_bytes(b"sample")
+  let digest32 = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    digest32[i] = digest_b[i]
+  }
+  let k = rfc6979_sha256_core_internal(
+    x_u,
+    digest32,
+    @field.p256_n(),
+    None,
+    0,
+  ).unwrap()
+  assert_eq(
+    k.to_hex_be(),
+    "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60",
+  )
+}
+
+///|
+test "HedgedRfc6979Sha256V1 matches independent HMAC-SHA256 reference and distinguishes absent vs zero vs nonzero a" {
+  let d_u = @core.U256::from_hex_be(
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  ).unwrap()
+  let digest_b = @codec.sha256_bytes(b"selune-hedged-nonce-test-v1")
+  let digest32 = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    digest32[i] = digest_b[i]
+  }
+  let zero_a = FixedArray::make(32, b'\x00')
+  let a1 = FixedArray::make(32, b'\x11')
+  let a2 = FixedArray::make(32, b'\x22')
+
+  // Production entry point strictly rejects all-zero `a`.
+  assert_eq(
+    derive_hedged_rfc6979_sha256_v1(d_u, digest32, zero_a),
+    Err(ERR_ENTROPY_INVALID),
+  )
+
+  // Distinctness: absent `a` (97B) != zero `a` (129B) != `a1` (129B) != `a2` (129B).
+  let k_det = rfc6979_sha256_core_internal(
+    d_u,
+    digest32,
+    @field.secp256k1_n(),
+    None,
+    0,
+  ).unwrap()
+  let k_zero_a = rfc6979_sha256_core_internal(
+    d_u,
+    digest32,
+    @field.secp256k1_n(),
+    Some(zero_a),
+    0,
+  ).unwrap()
+  let k_a1 = derive_hedged_rfc6979_sha256_v1(d_u, digest32, a1).unwrap()
+  let k_a2 = derive_hedged_rfc6979_sha256_v1(d_u, digest32, a2).unwrap()
+
+  assert_true(k_det != k_zero_a)
+  assert_true(k_det != k_a1)
+  assert_true(k_zero_a != k_a1)
+  assert_true(k_a1 != k_a2)
+
+  // Cross-check `k_a1` against independent `@codec.HmacSha256` reference implementation.
+  let d_be = d_u.to_be_bytes()
+  let h1 = ct_sub_if_ge_u256(
+    @core.U256::from_be_bytes(digest_b).unwrap(),
+    @field.secp256k1_n(),
+  ).to_be_bytes()
+  let a1_bytes = Bytes::make(32, b'\x11')
+  let mut ref_v = Bytes::make(32, b'\x01')
+  let mut ref_k = Bytes::make(32, b'\x00')
+  let mac1 = @codec.HmacSha256::new(ref_k)
+  mac1.update(ref_v)
+  mac1.update_byte(b'\x00')
+  mac1.update(d_be)
+  mac1.update(h1)
+  mac1.update(a1_bytes)
+  ref_k = mac1.finalize_bytes()
+  ref_v = @codec.hmac_sha256_bytes(ref_k, ref_v)
+  let mac2 = @codec.HmacSha256::new(ref_k)
+  mac2.update(ref_v)
+  mac2.update_byte(b'\x01')
+  mac2.update(d_be)
+  mac2.update(h1)
+  mac2.update(a1_bytes)
+  ref_k = mac2.finalize_bytes()
+  ref_v = @codec.hmac_sha256_bytes(ref_k, ref_v)
+  ref_v = @codec.hmac_sha256_bytes(ref_k, ref_v)
+  assert_eq(k_a1.to_be_bytes(), ref_v)
+}
+
+///|
+test "BIP-340 official auxiliary-input test vectors 0..3 match bit-for-bit (and preserve high-S)" {
+  // Official BIP-340 test vectors (seckey, pubkey, aux_rand, message, expected_sig)
+  let vectors : Array[(String, String, String, String, String, Bool)] = [
+    (
+      "0000000000000000000000000000000000000000000000000000000000000003",
+      "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+      false, // zero aux_rand rejected by production entropy gate
+    ),
+    (
+      "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+      "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+      "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a",
+      true, // note: s starts with 0x89 > 0x7F -> high-S preserved (NO ECDSA low-S!)
+    ),
+    (
+      "c90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b14e5c9",
+      "dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8",
+      "c87aa53824b4d7ae2eb035a2b5bbbccc080e76cdc6d1692c4b0b62d798e6d906",
+      "7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c",
+      "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7",
+      true,
+    ),
+    (
+      "0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710",
+      "25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3",
+      true,
+    ),
+  ]
+
+  let r1 : FixedArray[UInt] = [0x12345678U, 0x9ABCDEF0U, 0x0F1E2D3CU, 0x77665544U]
+  let lam1 = @field.FpSecp256k1::from_u64(0x13579BDFUL)
+  let lam2 = @field.FpSecp256k1::from_u64(0x2468ACE1UL)
+  let d0_zero = ZeroShareScalar::from_one_based_u256(@core.U256::one()).unwrap()
+  assert_true(d0_zero.is_zero_choice().to_bool())
+
+  for vec in vectors {
+    let (sk_hex, pk_hex, aux_hex, msg_hex, sig_hex, prod_admits) = vec
+    let sk = must_hex_fixed32(sk_hex)
+    let pk = must_hex_bytes(pk_hex)
+    let aux = must_hex_fixed32(aux_hex)
+    let msg = must_hex_bytes(msg_hex)
+    let expected_sig = must_hex_bytes(sig_hex)
+
+    // Core blinded BIP-340 (with 384-bit K, RCB randomization, zero share d0 = 0) matches official vector bit-for-bit!
+    let sig_core = sign_bip340_with_draws_internal(
+      sk, pk, msg, aux, r1, lam1, lam2, d0_zero,
+    ).unwrap()
+    assert_eq(sig_core, expected_sig)
+
+    // Production entry point with 256B entropy buffer containing exact `aux` at [0..32)
+    let ent = make_valid_test_entropy(7)
+    copy_fixed_slice(ent, 0, aux, 0, 32)
+    if prod_admits {
+      let sig_prod = sign_bip340_blinded(sk, ent, pk, msg).unwrap()
+      assert_eq(sig_prod, expected_sig)
+    } else {
+      assert_eq(
+        sign_bip340_blinded(sk, ent, pk, msg),
+        Err(ERR_ENTROPY_INVALID),
+      )
+    }
+  }
+}
+
+///|
+test "384-bit scalar blinding K = k + r1*n matches [k]G and kills 256-bit truncation & zero-r1 mutants" {
+  let k = @core.U256::from_hex_be(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  ).unwrap()
+  let k_fn = @field.FnSecp256k1::from_u256_checked(k).unwrap()
+  let expected = @curve.scalar_mul_base_public_secp256k1(k_fn)
+    .to_affine()
+    .unwrap()
+
+  let r1_cases : Array[FixedArray[UInt]] = [
+    [1U, 0U, 0U, 0U],
+    [0xFFFF_FFFFU, 0xFFFF_FFFFU, 0xFFFF_FFFFU, 0xFFFF_FFFFU],
+    [0xCAFE_BABEU, 0xDEAD_BEEFU, 0x0123_4567U, 0x89AB_CDEFU],
+  ]
+  let lam1 = @field.FpSecp256k1::from_u64(999983UL)
+  let lam2 = @field.FpSecp256k1::from_u64(777767UL)
+
+  for r1 in r1_cases {
+    let widened = WidenedScalar384::from_k_and_r1(k, r1).unwrap()
+    // Prove high 128 bits are non-zero (genuinely unreduced > 256 bits).
+    let hi_or = widened.limbs[8] |
+      widened.limbs[9] |
+      widened.limbs[10] |
+      widened.limbs[11]
+    assert_true(hi_or != 0U)
+
+    // Full 384-bit fixed-width schedule matches [k]G.
+    let got = scalar_mul_base_widened_384_blinded(k, r1, lam1, lam2).unwrap()
+    assert_eq(got, expected)
+
+    // NEGATIVE CONTROL (256-bit truncation mutant): dropping limbs[8..11] changes the curve point!
+    let trunc_u = @core.U256::from_limbs(
+      widened.limbs[0].to_uint64() | (widened.limbs[1].to_uint64() << 32),
+      widened.limbs[2].to_uint64() | (widened.limbs[3].to_uint64() << 32),
+      widened.limbs[4].to_uint64() | (widened.limbs[5].to_uint64() << 32),
+      widened.limbs[6].to_uint64() | (widened.limbs[7].to_uint64() << 32),
+    )
+    let trunc_mod_n = ct_sub_if_ge_u256(trunc_u, @field.secp256k1_n())
+    let trunc_fn = @field.FnSecp256k1::from_u256_checked(trunc_mod_n).unwrap()
+    let mut_pt = @curve.scalar_mul_base_public_secp256k1(trunc_fn)
+      .to_affine()
+      .unwrap()
+    assert_true(mut_pt != expected)
+    widened.wipe()
+  }
+
+  // NEGATIVE CONTROL (zero r1 rejection): r1 == 0 fails closed!
+  assert_true(
+    match WidenedScalar384::from_k_and_r1(k, [0U, 0U, 0U, 0U]) {
+      Err(code) => code == ERR_ZERO_COMPONENT
+      Ok(_) => false
+    },
+  )
+}
+
+///|
+test "Homogeneous RCB projective randomization covers finite, infinity, doubling, inverse pairs, and zero-lambda rejection" {
+  let ws = RcbHomogWs::new()
+  let g_aff = @curve.generator_secp256k1()
+  let g_neg_aff = g_aff.neg()
+  let lam1 = @field.FpSecp256k1::from_u64(0x1122_3344_5566_7788UL)
+  let lam2 = @field.FpSecp256k1::from_u64(0x99AA_BBCC_DDEE_FF01UL)
+
+  let g1 = HomogPointSecp256k1::from_affine(g_aff)
+  let g2 = HomogPointSecp256k1::from_affine(g_aff)
+  assert_eq(g2.scale_homogeneous(lam1), Ok(()))
+  assert_true(g1.proj_equiv(g2))
+  assert_eq(g2.to_affine(), Ok(g_aff))
+
+  // Infinity (0 : 1 : 0) -> (0 : lam1 : 0) remains valid infinity and equivalent to O.
+  let inf1 = HomogPointSecp256k1::identity()
+  let inf2 = HomogPointSecp256k1::identity()
+  assert_eq(inf2.scale_homogeneous(lam1), Ok(()))
+  assert_true(inf2.is_valid_point())
+  assert_true(inf1.proj_equiv(inf2))
+  assert_eq(inf2.to_affine(), Err(ERR_ZERO_COMPONENT))
+
+  // Complete RCB Alg 7 & Alg 9 on scaled points: G + O ~ G, O + G ~ G, O + O ~ O, G + G ~ 2G, G + (-G) ~ O.
+  let out = HomogPointSecp256k1::zero_alloc()
+  rcb_alg7_add_homog(out, g2, inf2, ws)
+  assert_true(out.proj_equiv(g1))
+
+  rcb_alg7_add_homog(out, inf2, g2, ws)
+  assert_true(out.proj_equiv(g1))
+
+  rcb_alg7_add_homog(out, inf2, inf2, ws)
+  assert_true(out.proj_equiv(inf1))
+
+  let dbl_out = HomogPointSecp256k1::zero_alloc()
+  rcb_alg9_double_homog(dbl_out, g2, ws)
+  rcb_alg7_add_homog(out, g2, g2, ws)
+  assert_true(out.proj_equiv(dbl_out))
+  let expected_2g = @curve.ProjectivePointSecp256k1::generator()
+    .double()
+    .to_affine()
+    .unwrap()
+  assert_eq(dbl_out.to_affine(), Ok(expected_2g))
+
+  // Inverse pair: lam1*G + lam2*(-G) ~ O
+  let g_neg = HomogPointSecp256k1::from_affine(g_neg_aff)
+  assert_eq(g_neg.scale_homogeneous(lam2), Ok(()))
+  rcb_alg7_add_homog(out, g2, g_neg, ws)
+  assert_true(out.proj_equiv(inf1))
+
+  // NEGATIVE CONTROL: zero lambda strictly rejected!
+  assert_eq(
+    g1.scale_homogeneous(@field.FpSecp256k1::zero()),
+    Err(ERR_ZERO_COMPONENT),
+  )
+
+  // NEGATIVE CONTROL: degenerate origin (0, 0, 0) is NOT a valid projective point.
+  let origin = HomogPointSecp256k1::zero_alloc()
+  assert_false(origin.is_valid_point())
+
+  g1.wipe()
+  g2.wipe()
+  inf1.wipe()
+  inf2.wipe()
+  out.wipe()
+  dbl_out.wipe()
+  g_neg.wipe()
+  origin.wipe()
+  ws.wipe()
+}
+
+///|
+test "Masked ECDSA inversion + additive key sharing admits d0=0, d1=0, and kills missing-unblind mutant" {
+  let d = @field.NonZeroScalarSecp256k1::from_u256_checked(
+    @core.U256::from_u64(0x5A5A_1234_5678_9ABCUL),
+  ).unwrap()
+  let k = @field.NonZeroScalarSecp256k1::from_u256_checked(
+    @core.U256::from_u64(0x3C3C_FEDC_BA98_7654UL),
+  ).unwrap()
+  let z = @field.FnSecp256k1::from_u64(0x7777_8888_9999_AAAAUL)
+  let r = @field.NonZeroScalarSecp256k1::from_u256_checked(
+    @core.U256::from_u64(0x1111_2222_3333_4444UL),
+  ).unwrap()
+  let b = @field.NonZeroScalarSecp256k1::from_u256_checked(
+    @core.U256::from_u64(0x9876_5432_10FE_DCBAUL),
+  ).unwrap()
+
+  // Unmasked reference s_ref = k^(-1) * (z + r * d) mod n
+  let s_ref = k.inv().to_fn().mul(z.add(r.to_fn().mul(d.to_fn())))
+
+  // Case 1: d0 == 0 (accepted via 1-based candidate 1!)
+  let d0_zero = ZeroShareScalar::from_one_based_u256(@core.U256::one()).unwrap()
+  assert_true(d0_zero.is_zero_choice().to_bool())
+  let s_case1 = compute_masked_ecdsa_s(k, d, z, r, b, d0_zero).unwrap()
+  assert_eq(s_case1.to_fn(), s_ref)
+
+  // Case 2: d0 == d (so d1 == 0!)
+  let d_plus_1 = d.to_u256().adc(@core.U256::one(), 0UL).value
+  let d0_eq_d = ZeroShareScalar::from_one_based_u256(d_plus_1).unwrap()
+  let s_case2 = compute_masked_ecdsa_s(k, d, z, r, b, d0_eq_d).unwrap()
+  assert_eq(s_case2.to_fn(), s_ref)
+
+  // Case 3: d0 == n - 1 (candidate == n!)
+  let d0_max = ZeroShareScalar::from_one_based_u256(@field.secp256k1_n()).unwrap()
+  let s_case3 = compute_masked_ecdsa_s(k, d, z, r, b, d0_max).unwrap()
+  assert_eq(s_case3.to_fn(), s_ref)
+
+  // Reject cand == 0 and cand == n + 1
+  assert_true(
+    ZeroShareScalar::from_one_based_u256(@core.U256::zero()) is None,
+  )
+  let n_plus_1 = @field.secp256k1_n().adc(@core.U256::one(), 0UL).value
+  assert_true(ZeroShareScalar::from_one_based_u256(n_plus_1) is None)
+
+  // NEGATIVE CONTROL (missing inverse unblind mutant): dropping final `* b` yields wrong s!
+  let u = b.to_fn().mul(k.to_fn())
+  let v = u.inv_ct()
+  let d0_fn = d0_max.to_fn_internal()
+  let d1_fn = d.to_fn().sub(d0_fn)
+  let s_unblinded_mutant = v.mul(z.add(r.to_fn().mul(d0_fn))).add(
+    v.mul(r.to_fn()).mul(d1_fn),
+  )
+  assert_true(s_unblinded_mutant != s_ref)
+}
+
+///|
+test "P-256 postprocess normalizes high-S, emits P1363 & strict DER, and kills negative controls" {
+  // Construct a real valid P-256 signature using existing crypto_field/crypto_curve primitives
+  let d_p256 = @field.NonZeroScalarP256::from_u256_checked(
+    @core.U256::from_hex_be(
+      "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    ).unwrap(),
+  ).unwrap()
+  let pk_pt = @curve.scalar_mul_base_public_p256(d_p256.to_fn())
+    .to_affine()
+    .unwrap()
+  let pk_uncomp = pk_pt.to_sec1_uncompressed()
+  let pk_comp = pk_pt.to_sec1_compressed()
+  let transcript = b"selune-p256-webcrypto-transcript-v1"
+  let digest = @codec.sha256_digest(transcript)
+  let z = @field.bits2int_mod_n_p256(digest)
+
+  let k_p256 = @field.NonZeroScalarP256::from_u256_checked(
+    @core.U256::from_hex_be(
+      "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60",
+    ).unwrap(),
+  ).unwrap()
+  let r_pt = @curve.scalar_mul_base_public_p256(k_p256.to_fn())
+    .to_affine()
+    .unwrap()
+  let r_nz = @field.fp_to_fn_p256(r_pt.x()).to_nonzero().unwrap()
+  let s_raw = k_p256.inv().to_fn().mul(z.add(r_nz.to_fn().mul(d_p256.to_fn())))
+    .to_nonzero()
+    .unwrap()
+  let (s_low, _) = @field.normalize_low_s_p256(s_raw)
+  let s_high = s_low.neg()
+  assert_false(@field.is_low_s_p256(s_high))
+
+  // Feed HIGH-S 64B P1363 raw signature -> must normalize to low-S and verify cleanly!
+  let raw_high_sig = encode_p1363_64(r_nz.to_be_bytes(), s_high.to_be_bytes())
+  let p1363_out = postprocess_p256_signature(
+    P256TranscriptP1363,
+    pk_uncomp,
+    transcript,
+    raw_high_sig,
+  ).unwrap()
+  assert_eq(p1363_out, encode_p1363_64(r_nz.to_be_bytes(), s_low.to_be_bytes()))
+  assert_eq(
+    verify_candidate_bytes(P256TranscriptP1363, pk_uncomp, transcript, p1363_out),
+    WS_OK,
+  )
+
+  // Strict DER profile with compressed pubkey
+  let der_out = postprocess_p256_signature(
+    P256TranscriptStrictDer,
+    pk_comp,
+    transcript,
+    raw_high_sig,
+  ).unwrap()
+  assert_true(der_out.length() >= 68 && der_out.length() <= 72)
+  assert_eq(
+    verify_candidate_bytes(P256TranscriptStrictDer, pk_comp, transcript, der_out),
+    WS_OK,
+  )
+
+  // NEGATIVE CONTROL: corrupt signature byte rejected!
+  let corrupt = FixedArray::make(64, b'\x00')
+  for i = 0; i < 64; i = i + 1 {
+    corrupt[i] = p1363_out[i]
+  }
+  corrupt[63] = (corrupt[63].to_int() ^ 1).to_byte()
+  assert_eq(
+    postprocess_p256_signature(
+      P256TranscriptP1363,
+      pk_uncomp,
+      transcript,
+      Bytes::from_array(corrupt),
+    ),
+    Err(ERR_VERIFY_FAILED),
+  )
+
+  // NEGATIVE CONTROL: zero r / zero s rejected with ERR_ZERO_COMPONENT!
+  let zero_r = encode_p1363_64(Bytes::make(32, b'\x00'), s_low.to_be_bytes())
+  assert_eq(
+    postprocess_p256_signature(
+      P256TranscriptP1363,
+      pk_uncomp,
+      transcript,
+      zero_r,
+    ),
+    Err(ERR_ZERO_COMPONENT),
+  )
+
+  // NEGATIVE CONTROL: non-minimal DER padding rejected by strict DER verify!
+  let bad_der : Bytes = [
+    b'\x30', b'\x07', b'\x02', b'\x02', b'\x00', b'\x01', b'\x02', b'\x01', b'\x01',
+  ]
+  assert_eq(
+    verify_candidate_bytes(P256TranscriptStrictDer, pk_comp, transcript, bad_der),
+    ERR_ENCODING_FAILED,
+  )
+}
+
+///|
+test "WasmSignerEngine full end-to-end lifecycle across profiles 1..6, keygen, derive, fallback pool, and negative controls" {
+  // 1. Keygen secp256k1 (ECDSA 33B compressed pubkey)
+  let mem = MockLinearMem::new()
+  let eng_kg = WasmSignerEngine::new()
+  let ent_kg = make_valid_test_entropy(1)
+  mem.write_fixed(WS_ENTROPY_PTR, ent_kg)
+  let rc_kg = eng_kg.keygen_secp256k1_with_mem(
+    3,
+    fn(a) { mem.buf[a] },
+    fn(a, b) { mem.buf[a] = b },
+  )
+  assert_eq(rc_kg, WS_OK)
+  assert_eq(eng_kg.last_pubkey_len(), 33)
+  let sk32 = mem.read_bytes(WS_SECRET_KEY_PTR, 32)
+  let pk33 = mem.read_bytes(WS_PUBKEY_OUT_PTR, 33)
+
+  // Verify derive_pubkey reproduces identical 33B compressed pubkey and 32B x-only pubkey
+  let rc_dp3 = eng_kg.derive_pubkey_with_mem(
+    3,
+    fn(a) { mem.buf[a] },
+    fn(a, b) { mem.buf[a] = b },
+  )
+  assert_eq(rc_dp3, WS_OK)
+  assert_eq(mem.read_bytes(WS_PUBKEY_OUT_PTR, 33), pk33)
+
+  let rc_dp6 = eng_kg.derive_pubkey_with_mem(
+    6,
+    fn(a) { mem.buf[a] },
+    fn(a, b) { mem.buf[a] = b },
+  )
+  assert_eq(rc_dp6, WS_OK)
+  assert_eq(eng_kg.last_pubkey_len(), 32)
+  let pk32 = mem.read_bytes(WS_PUBKEY_OUT_PTR, 32)
+
+  // 2. Profile 3 (Secp256k1TranscriptP1363) + single-attempt enforcement + clear wipe
+  let eng3 = WasmSignerEngine::new()
+  let mem3 = MockLinearMem::new()
+  let msg = b"selune-linear-wasm-transcript-profile-3"
+  mem3.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem3.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(3))
+  mem3.write_bytes(WS_SENTINEL_PTR, Bytes::make(64, b'\xA5'))
+  mem3.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem3.write_bytes(WS_TRANSCRIPT_PTR, msg)
+
+  assert_eq(eng3.begin(3, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(eng3.state(), WS_STATE_BEGUN)
+  assert_eq(
+    eng3.sign_once_with_mem(fn(a) { mem3.buf[a] }, fn(a, b) { mem3.buf[a] = b }),
+    WS_OK,
+  )
+  assert_eq(eng3.state(), WS_STATE_SIGNED_VERIFIED)
+  assert_eq(eng3.last_sig_len(), 64)
+  assert_eq(
+    verify_candidate_with_mem(3, 33, msg.length(), 64, fn(a) { mem3.buf[a] }),
+    WS_OK,
+  )
+
+  // Second sign_once and second begin MUST fail with ERR_SINGLE_ATTEMPT_VIOLATION (-10)
+  assert_eq(
+    eng3.sign_once_with_mem(fn(a) { mem3.buf[a] }, fn(a, b) { mem3.buf[a] = b }),
+    ERR_SINGLE_ATTEMPT_VIOLATION,
+  )
+  assert_eq(eng3.begin(3, 33, msg.length(), 256, 0), ERR_SINGLE_ATTEMPT_VIOLATION)
+
+  // Clear wipes secret arena & locks out further calls
+  assert_eq(eng3.clear(), WS_OK)
+  mem3.wipe_secret_arena()
+  assert_eq(eng3.state(), WS_STATE_CLEARED)
+  assert_eq(eng3.last_sig_len(), 0)
+  assert_eq(ct_or_reduce_slice(mem3.buf, WS_SECRET_BASE, WS_SECRET_LEN), 0)
+  assert_eq(eng3.begin(3, 33, msg.length(), 256, 0), ERR_SINGLE_ATTEMPT_VIOLATION)
+  assert_eq(
+    eng3.sign_once_with_mem(fn(a) { mem3.buf[a] }, fn(a, b) { mem3.buf[a] = b }),
+    ERR_SINGLE_ATTEMPT_VIOLATION,
+  )
+
+  // 3. Profile 4 (Secp256k1TranscriptStrictDer) with fallback rejection pool exercised!
+  let eng4 = WasmSignerEngine::new()
+  let mem4 = MockLinearMem::new()
+  let ent4 = make_valid_test_entropy(4)
+  // Force primary lambda1 [48..80) to 0xFF..FF (>= p) so fallback [176..208) is used!
+  for i = 48; i < 80; i = i + 1 {
+    ent4[i] = b'\xFF'
+  }
+  mem4.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem4.write_fixed(WS_ENTROPY_PTR, ent4)
+  mem4.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem4.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng4.begin(4, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng4.sign_once_with_mem(fn(a) { mem4.buf[a] }, fn(a, b) { mem4.buf[a] = b }),
+    WS_OK,
+  )
+  let der_len = eng4.last_sig_len()
+  assert_true(der_len >= 68 && der_len <= 72)
+  assert_eq(
+    verify_candidate_with_mem(4, 33, msg.length(), der_len, fn(a) { mem4.buf[a] }),
+    WS_OK,
+  )
+
+  // 4. Profile 5 (Secp256k1Cip49Digest): requires prehash flag bit 0, does NOT re-hash 32B digest!
+  let digest32 = @codec.sha256_bytes(b"cip49-authorized-digest-input")
+  // Missing prehash flag rejected:
+  let eng5_noflag = WasmSignerEngine::new()
+  assert_eq(eng5_noflag.begin(5, 33, 32, 256, 0), ERR_UNAUTHORIZED_PREHASH)
+  // Prehash flag on P-256 rejected:
+  let eng1_badflag = WasmSignerEngine::new()
+  assert_eq(eng1_badflag.begin(1, 65, 10, 0, WS_FLAG_PREHASH_CAP), ERR_UNAUTHORIZED_PREHASH)
+  // Valid profile 5 with prehash flag bit 0:
+  let eng5 = WasmSignerEngine::new()
+  let mem5 = MockLinearMem::new()
+  mem5.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem5.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(5))
+  mem5.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem5.write_bytes(WS_DIGEST_IN_PTR, digest32)
+  assert_eq(eng5.begin(5, 33, 32, 256, WS_FLAG_PREHASH_CAP), WS_OK)
+  assert_eq(
+    eng5.sign_once_with_mem(fn(a) { mem5.buf[a] }, fn(a, b) { mem5.buf[a] = b }),
+    WS_OK,
+  )
+  let cip49_sig = mem5.read_bytes(WS_SIG_OUT_PTR, 64)
+  assert_true(@ecdsa.verify_secp256k1_cip49_typed(pk33, digest32, cip49_sig).is_valid())
+  // Prove digest was NOT re-hashed: verifying against SHA-256(digest32) MUST fail!
+  let double_hashed = @codec.sha256_bytes(digest32)
+  assert_false(
+    @ecdsa.verify_secp256k1_cip49_typed(pk33, double_hashed, cip49_sig).is_valid(),
+  )
+
+  // 5. Profile 6 (Bip340Message32)
+  let eng6 = WasmSignerEngine::new()
+  let mem6 = MockLinearMem::new()
+  let msg32 = @codec.sha256_bytes(b"bip340-32-byte-message")
+  mem6.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem6.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(6))
+  mem6.write_bytes(WS_PUBKEY_IN_PTR, pk32)
+  mem6.write_bytes(WS_DIGEST_IN_PTR, msg32)
+  assert_eq(eng6.begin(6, 32, 32, 256, 0), WS_OK)
+  assert_eq(
+    eng6.sign_once_with_mem(fn(a) { mem6.buf[a] }, fn(a, b) { mem6.buf[a] = b }),
+    WS_OK,
+  )
+  assert_eq(
+    verify_candidate_with_mem(6, 32, 32, 64, fn(a) { mem6.buf[a] }),
+    WS_OK,
+  )
+
+  // 6. NEGATIVE CONTROL: wrong pubkey mismatch rejected with ERR_KEY_MISMATCH
+  let eng_badpk = WasmSignerEngine::new()
+  let mem_badpk = MockLinearMem::new()
+  let wrong_pk33 = @curve.generator_secp256k1().to_sec1_compressed()
+  mem_badpk.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem_badpk.write_fixed(WS_ENTROPY_PTR, make_valid_test_entropy(9))
+  mem_badpk.write_bytes(WS_PUBKEY_IN_PTR, wrong_pk33)
+  mem_badpk.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng_badpk.begin(3, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng_badpk.sign_once_with_mem(
+      fn(a) { mem_badpk.buf[a] },
+      fn(a, b) { mem_badpk.buf[a] = b },
+    ),
+    ERR_KEY_MISMATCH,
+  )
+
+  // 7. NEGATIVE CONTROL: exhausted rejection-sampling pool -> ERR_ENTROPY_INVALID
+  let eng_exh = WasmSignerEngine::new()
+  let mem_exh = MockLinearMem::new()
+  let ent_exh = FixedArray::make(256, b'\xFF')
+  mem_exh.write_bytes(WS_SECRET_KEY_PTR, sk32)
+  mem_exh.write_fixed(WS_ENTROPY_PTR, ent_exh)
+  mem_exh.write_bytes(WS_PUBKEY_IN_PTR, pk33)
+  mem_exh.write_bytes(WS_TRANSCRIPT_PTR, msg)
+  assert_eq(eng_exh.begin(3, 33, msg.length(), 256, 0), WS_OK)
+  assert_eq(
+    eng_exh.sign_once_with_mem(
+      fn(a) { mem_exh.buf[a] },
+      fn(a, b) { mem_exh.buf[a] = b },
+    ),
+    ERR_ENTROPY_INVALID,
+  )
+
+  // 8. NEGATIVE CONTROL: short entropy & transcript > 1 MiB rejected in begin
+  assert_eq(WasmSignerEngine::new().begin(3, 33, 10, 255, 0), ERR_ENTROPY_INVALID)
+  assert_eq(
+    WasmSignerEngine::new().begin(3, 33, WS_TRANSCRIPT_MAX + 1, 256, 0),
+    ERR_INVALID_REQUEST,
+  )
+  assert_eq(WasmSignerEngine::new().begin(99, 33, 10, 256, 0), ERR_UNSUPPORTED_PROFILE)
+}
+
+///|
+test "BIP-340 wrong-parity mutant and entropy all-zero slice matrix fail closed" {
+  // BIP-340 vector 1 has odd R.y (or verify a nonce whose R.y is odd and confirm un-negated k' fails verify!)
+  let sk = must_hex_fixed32(
+    "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+  )
+  let pk = must_hex_bytes(
+    "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+  )
+  let msg = must_hex_bytes(
+    "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+  )
+
+  // Find an explicit reduced nonce k' where R = [k']G has ODD affine Y (k' = 1 => G.y ends in 0xB8 even; try small k')
+  let d_prime_u = u256_from_be_fixed(sk, 0)
+  let d_prime_nz = @field.NonZeroScalarSecp256k1::from_u256_checked(d_prime_u).unwrap()
+  let p_pt = @curve.scalar_mul_base_public_secp256k1(d_prime_nz.to_fn())
+    .to_affine()
+    .unwrap()
+  let d_eff = @field.NonZeroScalarSecp256k1::ct_select(
+    p_pt.y().is_odd_choice(),
+    d_prime_nz.neg(),
+    d_prime_nz,
+  )
+  let mut odd_k_u = @core.U256::from_u64(1UL)
+  let mut found_odd = false
+  for cand = 1UL; cand < 32UL; cand = cand + 1UL {
+    let cu = @core.U256::from_u64(cand)
+    let pt = @curve.scalar_mul_base_public_secp256k1(
+        @field.FnSecp256k1::from_u256_checked(cu).unwrap(),
+      )
+      .to_affine()
+      .unwrap()
+    if pt.y().is_odd_choice().to_bool() {
+      odd_k_u = cu
+      found_odd = true
+      break
+    }
+  }
+  assert_true(found_odd)
+  let k_nz = @field.NonZeroScalarSecp256k1::from_u256_checked(odd_k_u).unwrap()
+  let r_pt = @curve.scalar_mul_base_public_secp256k1(k_nz.to_fn())
+    .to_affine()
+    .unwrap()
+  assert_true(r_pt.y().is_odd_choice().to_bool())
+  let rx_bytes = r_pt.x().to_be_bytes()
+  let rx_fixed = FixedArray::make(32, b'\x00')
+  let pk_fixed = FixedArray::make(32, b'\x00')
+  let msg_fixed = FixedArray::make(32, b'\x00')
+  for i = 0; i < 32; i = i + 1 {
+    rx_fixed[i] = rx_bytes[i]
+    pk_fixed[i] = pk[i]
+    msg_fixed[i] = msg[i]
+  }
+  let e = bip340_derive_challenge_e(rx_fixed, pk_fixed, msg_fixed)
+  let d0 = ZeroShareScalar::from_one_based_u256(@core.U256::from_u64(42UL)).unwrap()
+
+  // Clean counterpart: negates k_nz when R.y is odd -> verifies!
+  let s_good = compute_shared_bip340_s(k_nz.neg(), d_eff, e, d0)
+  let sig_good = encode_p1363_64(rx_bytes, s_good.to_be_bytes())
+  assert_eq(verify_candidate_bytes(Bip340Message32, pk, msg, sig_good), WS_OK)
+
+  // NEGATIVE CONTROL (wrong BIP-340 parity mutant): fails to negate k_nz -> rejected!
+  let s_bad_parity = compute_shared_bip340_s(k_nz, d_eff, e, d0)
+  let sig_bad_parity = encode_p1363_64(rx_bytes, s_bad_parity.to_be_bytes())
+  assert_eq(
+    verify_candidate_bytes(Bip340Message32, pk, msg, sig_bad_parity),
+    ERR_VERIFY_FAILED,
+  )
+
+  // All-zero required entropy slice matrix: every required slice [0..32), [32..48),
+  // [48..80), [80..112), [112..144), [144..176) zeroed -> ERR_ENTROPY_INVALID!
+  let slices : Array[(Int, Int)] = [
+    (0, 32),
+    (32, 16),
+    (48, 32),
+    (80, 32),
+    (112, 32),
+    (144, 32),
+  ]
+  for pair in slices {
+    let (off, len) = pair
+    let ent = make_valid_test_entropy(12)
+    wipe_bytes_range(ent, off, len)
+    assert_eq(sign_bip340_blinded(sk, ent, pk, msg), Err(ERR_ENTROPY_INVALID))
+  }
+}
+
+///|
+test "WasmSignerEngine P-256 profiles 1 and 2 run end-to-end with entropy_len=0" {
+  let d_p256 = @field.NonZeroScalarP256::from_u256_checked(
+    @core.U256::from_hex_be(
+      "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    ).unwrap(),
+  ).unwrap()
+  let pk_uncomp = @curve.scalar_mul_base_public_p256(d_p256.to_fn())
+    .to_affine()
+    .unwrap()
+    .to_sec1_uncompressed()
+  let transcript = b"selune-engine-p256-e2e"
+  let digest = @codec.sha256_digest(transcript)
+  let z = @field.bits2int_mod_n_p256(digest)
+  let k_p256 = @field.NonZeroScalarP256::from_u256_checked(
+    @core.U256::from_u64(0x123456789ABCDEFUL),
+  ).unwrap()
+  let r_nz = @field.fp_to_fn_p256(
+      @curve.scalar_mul_base_public_p256(k_p256.to_fn()).to_affine().unwrap().x(),
+    )
+    .to_nonzero()
+    .unwrap()
+  let s_nz = k_p256.inv().to_fn().mul(z.add(r_nz.to_fn().mul(d_p256.to_fn())))
+    .to_nonzero()
+    .unwrap()
+  let raw_p1363 = encode_p1363_64(r_nz.to_be_bytes(), s_nz.to_be_bytes())
+
+  for prof_id in [1, 2] {
+    let eng = WasmSignerEngine::new()
+    let mem = MockLinearMem::new()
+    mem.write_bytes(WS_PUBKEY_IN_PTR, pk_uncomp)
+    mem.write_bytes(WS_TRANSCRIPT_PTR, transcript)
+    mem.write_bytes(WS_RAW_SIG_IN_PTR, raw_p1363)
+    assert_eq(eng.begin(prof_id, 65, transcript.length(), 0, 0), WS_OK)
+    assert_eq(
+      eng.sign_once_with_mem(fn(a) { mem.buf[a] }, fn(a, b) { mem.buf[a] = b }),
+      WS_OK,
+    )
+    let sig_len = eng.last_sig_len()
+    if prof_id == 1 {
+      assert_eq(sig_len, 64)
+    } else {
+      assert_true(sig_len >= 68 && sig_len <= 72)
+    }
+    assert_eq(
+      verify_candidate_with_mem(
+        prof_id,
+        65,
+        transcript.length(),
+        sig_len,
+        fn(a) { mem.buf[a] },
+      ),
+      WS_OK,
+    )
+    assert_eq(eng.clear(), WS_OK)
+  }
+}

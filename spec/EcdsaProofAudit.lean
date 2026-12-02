@@ -1,21 +1,25 @@
 import Lean
 import ecdsa_algebra_proofs
+import wasm_signing_algebra_proofs
 import silverfire_field_bv_proofs
 import SilverfireFieldBVStatements
 
 /-!
-  Standalone Lean 4.35.0 Kernel Axiom & Statement-Binding Audit for Silverfire ECDSA (`B7`).
+  Standalone Lean 4.35.0 Kernel Axiom & Statement-Binding Audit for Silverfire ECDSA
+  and Linear-Memory Wasm Signing Blinding (`B7`, `selune-wasm-signing`).
 
-  Imports ONLY `Lean`, `ecdsa_algebra_proofs`, `silverfire_field_bv_proofs`, and
-  `SilverfireFieldBVStatements` — ZERO `Quint` and ZERO `Veil` dependencies!
+  Imports ONLY `Lean`, `ecdsa_algebra_proofs`, `wasm_signing_algebra_proofs`,
+  `silverfire_field_bv_proofs`, and `SilverfireFieldBVStatements` — ZERO `Quint` and
+  ZERO `Veil` dependencies!
   Can therefore be built and audited completely independently via:
     `cd spec && lake build EcdsaProofAudit`
 
-  Audits all 117 Silverfire ECDSA algebraic, curve-group, MoonBit transcription,
-  constant-verification, CIOS Montgomery, Fe9 Solinas/secp256k1 reduction, low-S,
-  and 64-bit constant-time bitvector theorems:
+  Audits all 145 Silverfire ECDSA & Wasm-Signing algebraic, curve-group, blinding,
+  MoonBit transcription, constant-verification, CIOS Montgomery, Fe9 Solinas/secp256k1
+  reduction, low-S, and 64-bit constant-time bitvector theorems:
     - 73 ECDSA algebraic & curve-group theorems (`EcdsaAlgebra`)
     - 44 Silverfire field, CIOS, Solinas & CT bitvector theorems (`SilverfireFieldBV`)
+    - 28 Wasm signing blinding & BIP-340 parity theorems (`WasmSigningAlgebra`)
 
   Enforces at elaboration time during `lake build` that:
     1. Every audited theorem matches its exact expected statement (via `SilverfireFieldBVStatements`),
@@ -151,7 +155,36 @@ def ecdsaAuditedTheorems : List Name := [
   `SilverfireFieldBV.fe9_p256_repack_8x32_to_9x29_exact,
   `SilverfireFieldBV.fe9_p256_solinas_stages345_sound,
   `SilverfireFieldBV.fe9_p256_reduce_d17_sound,
-  `SilverfireFieldBV.fe9_p256_reduce_d17_mutate_add1_fails
+  `SilverfireFieldBV.fe9_p256_reduce_d17_mutate_add1_fails,
+  -- Wasm signing blinding algebra, BIP-340 parity & secp256k1_n primality (28 theorems)
+  `WasmSigningAlgebra.secp256k1_n_prime,
+  `WasmSigningAlgebra.widened_384_scalar_bounds_secp256k1,
+  `WasmSigningAlgebra.natSmul_zero_pt,
+  `WasmSigningAlgebra.natSmul_add,
+  `WasmSigningAlgebra.natSmul_mul,
+  `WasmSigningAlgebra.natSmul_neg_sub,
+  `WasmSigningAlgebra.scalar_blind_equality,
+  `WasmSigningAlgebra.scalar_blind_equality_witness_f79,
+  `WasmSigningAlgebra.scalar_blind_equality_witness_secp256k1_n,
+  `WasmSigningAlgebra.scalar_blind_equality_drop_annihilates,
+  `WasmSigningAlgebra.onCurveProj_implies_validProjective,
+  `WasmSigningAlgebra.projective_scale_equality,
+  `WasmSigningAlgebra.projective_scale_equality_witness_secp256k1,
+  `WasmSigningAlgebra.projective_scale_drop_lambda_ne_zero,
+  `WasmSigningAlgebra.projective_scale_drop_valid_point,
+  `WasmSigningAlgebra.inverse_blind_equality,
+  `WasmSigningAlgebra.inverse_blind_equality_witness_n67_and_secp256k1,
+  `WasmSigningAlgebra.inverse_blind_drop_b_ne_zero,
+  `WasmSigningAlgebra.inverse_blind_drop_k_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_equation,
+  `WasmSigningAlgebra.masked_ecdsa_equation_witness_zero_share,
+  `WasmSigningAlgebra.masked_ecdsa_drop_share_sum,
+  `WasmSigningAlgebra.masked_ecdsa_drop_b_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_drop_k_ne_zero,
+  `WasmSigningAlgebra.masked_ecdsa_drop_unblind_mutant,
+  `WasmSigningAlgebra.zmod_neg_flips_parity_odd_prime,
+  `WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance,
+  `WasmSigningAlgebra.bip340_reduced_nonce_parity_witness_f79
 ]
 
 #eval show MetaM Unit from do
@@ -198,3 +231,10 @@ end SeluneEcdsaProofAudit
 #print axioms SilverfireFieldBV.fe9_p256_solinas_stages345_sound
 #print axioms SilverfireFieldBV.fe9_p256_reduce_d17_sound
 #print axioms SilverfireFieldBV.fe9_p256_reduce_d17_mutate_add1_fails
+#print axioms WasmSigningAlgebra.secp256k1_n_prime
+#print axioms WasmSigningAlgebra.widened_384_scalar_bounds_secp256k1
+#print axioms WasmSigningAlgebra.scalar_blind_equality
+#print axioms WasmSigningAlgebra.projective_scale_equality
+#print axioms WasmSigningAlgebra.inverse_blind_equality
+#print axioms WasmSigningAlgebra.masked_ecdsa_equation
+#print axioms WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance

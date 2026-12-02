@@ -19,6 +19,8 @@ __pycache__/
 *.wasm
 !games/selunecraft/web/selunecraft_wasm_gc.wasm
 !site/play/selunecraft_wasm_gc.wasm
+!libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm
+!bindings/wasm-signer/dist/crypto_wasm_signer.wasm
 !plugins/**/wit/*.wit
 libs/syntax/bridge/mbt-ts-bridge
 libs/crypto_ffi/build/
