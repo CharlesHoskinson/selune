@@ -412,6 +412,13 @@ jobs:
           SELUNE_WIKI_REQUIRE_BASELINE: "1"
         run: ./bin/selune wiki lint && ./bin/selune wiki sim lint
 
+      - name: Install Playwright and Chromium for site verification
+        run: |
+          set -euo pipefail
+          npm install -g playwright
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE_PATH=$(npm root -g)/playwright" >> "${GITHUB_ENV}"
+
       - name: Site and SelûneCraft verification
         run: ./bin/selune verify-site
 

@@ -769,7 +769,7 @@ EOF
   local rc=0
   (
     cd "$REPO_ROOT/spec"
-    run_scoped lake build
+    run_scoped env -u GIT_NO_LAZY_FETCH lake build
   ) >"$log_file" 2>&1 || rc=$?
 
   cat "$log_file"
