@@ -141,6 +141,13 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
     }
     return SFJ_ERROR;
 #elif defined(__aarch64__)
+    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
+        return SFJ_ERROR;
+    }
+
+    /* Single outer PSTATE.DIT frame (V032-H-022): enter once, verify live bit-24
+     * readback before secret work, call no-nested-DIT *_in_dit leaf helper,
+     * re-verify bit 24 before exit, and restore caller's prior DIT state on every exit. */
     uint64_t saved_dit = sfj_arm_dit_enter();
     int dit_before = sfj_arm_dit_is_active();
     if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
@@ -153,15 +160,16 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
     int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_rs[8];
-        uint64_t rc = sfj_k1_sign_core_ct_arm(out_rs, d, k, z, sfj_k1_ct_comb_table);
+        uint64_t rc = sfj_k1_sign_core_ct_arm_in_dit(
+            out_rs, d, k, z, sfj_k1_ct_comb_table);
         for (size_t i = 0U; i < 4U; ++i) {
             out_r[i] = out_rs[i];
             out_s[i] = out_rs[4U + i];
         }
         sfj_ct_bridge_scrub_u64(out_rs, 8U);
         ret = (int32_t)rc;
-    } else if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
-        ret = sfj_p256_sign_core_ct_arm(out_r, out_s, k, d, z);
+    } else {
+        ret = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z);
     }
 
     int dit_after = sfj_arm_dit_is_active();
@@ -169,13 +177,12 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
                                                      : SFJ_DIT_UNAVAILABLE;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      verified_posture, __ATOMIC_RELEASE);
-    sfj_arm_dit_leave(saved_dit);
-
     if (!dit_after) {
         sfj_ct_bridge_scrub_u64(out_r, 4U);
         sfj_ct_bridge_scrub_u64(out_s, 4U);
-        return SFJ_ERROR;
+        ret = SFJ_ERROR;
     }
+    sfj_arm_dit_leave(saved_dit);
     return ret;
 #else
     (void)curve_id;
@@ -219,6 +226,10 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
     }
     return SFJ_ERROR;
 #elif defined(__aarch64__)
+    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
+        return SFJ_ERROR;
+    }
+
     uint64_t saved_dit = sfj_arm_dit_enter();
     int dit_before = sfj_arm_dit_is_active();
     if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
@@ -231,15 +242,16 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
     int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
         uint64_t out_xy[8];
-        uint64_t finite = sfj_k1_scalar_mul_base_ct_arm(out_xy, k, sfj_k1_ct_comb_table);
+        uint64_t finite = sfj_k1_scalar_mul_base_ct_arm_in_dit(
+            out_xy, k, sfj_k1_ct_comb_table);
         for (size_t i = 0U; i < 4U; ++i) {
             out_x[i] = out_xy[i];
             out_y[i] = out_xy[4U + i];
         }
         sfj_ct_bridge_scrub_u64(out_xy, 8U);
         ret = (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
-    } else if (curve_id == (uint32_t)SFJ_P256_ECDSA) {
-        sfj_p256_scalar_mul_base_ct_arm(out_x, out_y, k);
+    } else {
+        sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k);
         uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
                       out_y[0] | out_y[1] | out_y[2] | out_y[3];
         ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
@@ -250,13 +262,12 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
                                                      : SFJ_DIT_UNAVAILABLE;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      verified_posture, __ATOMIC_RELEASE);
-    sfj_arm_dit_leave(saved_dit);
-
     if (!dit_after) {
         sfj_ct_bridge_scrub_u64(out_x, 4U);
         sfj_ct_bridge_scrub_u64(out_y, 4U);
-        return SFJ_ERROR;
+        ret = SFJ_ERROR;
     }
+    sfj_arm_dit_leave(saved_dit);
     return ret;
 #else
     (void)curve_id;

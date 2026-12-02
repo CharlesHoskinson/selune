@@ -31,6 +31,12 @@ CFLAGS_ARM_CT := $(CFLAGS_COMMON) -mgeneral-regs-only
 CFLAGS_ARM_PUB := $(CFLAGS_COMMON)
 ASFLAGS_NOEXEC := -Wa,--noexecstack
 
+# Uniform complete CBMC + Bitwuzla safety flag set applied to ALL 5 harnesses (V032-H-023 / V032-H-033)
+CBMC_SAFETY_FLAGS := --c11 --drop-unused-functions --object-bits 12 \
+                     --bounds-check --pointer-check --pointer-overflow-check \
+                     --signed-overflow-check --div-by-zero-check \
+                     --undefined-shift-check --unwinding-assertions --bitwuzla
+
 # R3: secp256k1 field + ARMv8-A stock leaves
 K1_FP_JAZZ := jazz/x86_64/secp256k1_fp.jazz
 K1_FN_JAZZ := jazz/x86_64/secp256k1_fn.jazz
@@ -82,8 +88,8 @@ P256_PT_PUB_SHA256_AARCH64 := e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d3
 P256_PT_PUB_SHA256_X86_64 := 356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908
 
 .PHONY: all gen repro check-repro check-jasmin check-jasmin-x86 check-jasmin-arm \
-        check-ct-asm-arm64 check-cbmc field-check point-check test test-k1 test-p256 \
-        nm-check check-elf clean
+        check-ct-asm-arm64 check-cbmc check-manifest field-check point-check \
+        test test-k1 test-p256 nm-check check-elf clean
 
 all: gen field-check point-check nm-check
 
@@ -199,29 +205,38 @@ check-jasmin: check-jasmin-x86 check-jasmin-arm
 
 check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(K1_PT_CT_JAZZ) $(P256_PT_CT_JAZZ)
 	@set -euo pipefail; \
+	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/" || exit 1; \
 	for s in $(K1_FP_ALL_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_FP_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(K1_FP_JAZZ); \
-	done
-	$(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FP_SAFETY_PARAM)" $(K1_FP_JAZZ)
+	done; \
+	out="$$($(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FP_SAFETY_PARAM)" $(K1_FP_JAZZ) 2>&1)"; \
+	printf '%s\n' "$$out"; \
+	grep -Fq 'No Safety Violation' <<< "$$out" || { echo "FAIL: k1_fp safety missing No Safety Violation" >&2; exit 1; }
 	@set -euo pipefail; \
 	for s in $(K1_FN_CT_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_FN_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(K1_FN_JAZZ); \
-	done
-	$(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FN_SAFETY_PARAM)" $(K1_FN_JAZZ)
+	done; \
+	out="$$($(JASMIN_SAFETY) --arch=x86-64 --param="$(K1_FN_SAFETY_PARAM)" $(K1_FN_JAZZ) 2>&1)"; \
+	printf '%s\n' "$$out"; \
+	grep -Fq 'No Safety Violation' <<< "$$out" || { echo "FAIL: k1_fn safety missing No Safety Violation" >&2; exit 1; }
 	@set -euo pipefail; \
 	for s in $(P256_FP_ALL_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_FP_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_FP_JAZZ); \
-	done
-	$(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FP_SAFETY_PARAM)" $(P256_FP_JAZZ)
+	done; \
+	out="$$($(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FP_SAFETY_PARAM)" $(P256_FP_JAZZ) 2>&1)"; \
+	printf '%s\n' "$$out"; \
+	grep -Fq 'No Safety Violation' <<< "$$out" || { echo "FAIL: p256_fp safety missing No Safety Violation" >&2; exit 1; }
 	@set -euo pipefail; \
 	for s in $(P256_FN_CT_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_FN_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_FN_JAZZ); \
-	done
-	$(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FN_SAFETY_PARAM)" $(P256_FN_JAZZ)
+	done; \
+	out="$$($(JASMIN_SAFETY) --arch=x86-64 --param="$(P256_FN_SAFETY_PARAM)" $(P256_FN_JAZZ) 2>&1)"; \
+	printf '%s\n' "$$out"; \
+	grep -Fq 'No Safety Violation' <<< "$$out" || { echo "FAIL: p256_fn safety missing No Safety Violation" >&2; exit 1; }
 	@set -euo pipefail; \
 	for s in $(K1_PT_CT_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(K1_PT_CT_JAZZ); \
@@ -231,8 +246,37 @@ check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(
 	for s in $(P256_PT_CT_SLICES); do \
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_PT_CT_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_PT_CT_JAZZ); \
-	done
-	@echo "PASS: check-jasmin-x86 (R3+R4+R5+R6 CT/SCT + R3+R4 safety)"
+	done; \
+	rcb_dir="$(BUILD_DIR)/rcb-safety"; \
+	rm -rf "$${rcb_dir:?}"; \
+	mkdir -p "$$rcb_dir"; \
+	rcb_jazz="$${rcb_dir}/p256_rcb_safety_wrapper.jazz"; \
+	printf '%s\n' \
+		'from P256 require "p256_point_ct.jazz"' \
+		'export fn sfj_p256_rcb_dbl_ct_safety(reg u64 p_ptr) {' \
+		'  stack u64[12] p;' \
+		'  inline int i;' \
+		'  for i = 0 to 12 { p[i] = [p_ptr + 8 * i]; }' \
+		'  p = rcb_dbl_ct(p);' \
+		'  for i = 0 to 12 { [p_ptr + 8 * i] = p[i]; }' \
+		'}' \
+		'export fn sfj_p256_rcb_madd_ct_safety(reg u64 out_ptr in_ptr q_ptr) {' \
+		'  stack u64[12] out_p in_p;' \
+		'  stack u64[8] q_xy;' \
+		'  inline int i;' \
+		'  for i = 0 to 12 { in_p[i] = [in_ptr + 8 * i]; }' \
+		'  for i = 0 to 8 { q_xy[i] = [q_ptr + 8 * i]; }' \
+		'  out_p = rcb_madd_ct(out_p, in_p, q_xy);' \
+		'  for i = 0 to 12 { [out_ptr + 8 * i] = out_p[i]; }' \
+		'}' > "$$rcb_jazz"; \
+	out_dbl="$$($(JASMIN_SAFETY) -I P256=jazz/x86_64 --arch=x86-64 --slice=sfj_p256_rcb_dbl_ct_safety --param="sfj_p256_rcb_dbl_ct_safety>p_ptr;" "$$rcb_jazz" 2>&1)"; \
+	printf '%s\n' "$$out_dbl"; \
+	grep -Fq 'No Safety Violation' <<< "$$out_dbl" || { echo "FAIL: rcb_dbl_ct safety missing No Safety Violation" >&2; exit 1; }; \
+	out_madd="$$($(JASMIN_SAFETY) -I P256=jazz/x86_64 --arch=x86-64 --slice=sfj_p256_rcb_madd_ct_safety --param="sfj_p256_rcb_madd_ct_safety>out_ptr,in_ptr,q_ptr;" "$$rcb_jazz" 2>&1)"; \
+	printf '%s\n' "$$out_madd"; \
+	grep -Fq 'No Safety Violation' <<< "$$out_madd" || { echo "FAIL: rcb_madd_ct safety missing No Safety Violation" >&2; exit 1; }; \
+	rm -rf "$${rcb_dir:?}"
+	@echo "PASS: check-jasmin-x86 (R3+R4+R5+R6 CT/SCT + R3+R4 safety + P-256 RCB rcb_dbl_ct/rcb_madd_ct safety)"
 
 check-jasmin-arm: $(ARM_LEAVES_JAZZ)
 	@set -euo pipefail; \
@@ -241,7 +285,7 @@ check-jasmin-arm: $(ARM_LEAVES_JAZZ)
 	done
 	@echo "PASS: check-jasmin-arm (3/3 ARMv8-A stock leaves)"
 
-check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct.c csrc/aarch64/secp256k1_point_ct.c csrc/aarch64/p256_point_ct.c csrc/verify_arm64_ct_asm.sh
+check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct.c csrc/aarch64/secp256k1_point_ct.c csrc/aarch64/p256_point_ct.c csrc/sf_jasmin_ct_bridge.c csrc/sf_jasmin_dispatch.c csrc/verify_arm64_ct_asm.sh
 	@set -euo pipefail; \
 	test -n "$(BUILD_DIR)" || exit 1; \
 	test "$(BUILD_DIR)" != "/" || exit 1; \
@@ -272,28 +316,35 @@ check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct
 		test -s "$$gcc_s" && test -s "$$clang_s" && test -s "$$clang_ll" || { echo "FAIL: missing CT compiler output for $$tu" >&2; exit 1; }; \
 		bash csrc/verify_arm64_ct_asm.sh --point "$$c_src" "$$gcc_s" "$$clang_s" "$$clang_ll"; \
 	done; \
-	bash csrc/verify_arm64_ct_asm.sh --neg-control "$$ct_dir" "$(GCC)" "$(CLANG)" "$(CFLAGS_ARM_CT)"
+	$(GCC) $(CFLAGS_COMMON) -S csrc/sf_jasmin_ct_bridge.c -o "$${ct_dir}/sf_jasmin_ct_bridge_gcc.s"; \
+	$(CLANG) $(CFLAGS_COMMON) -S csrc/sf_jasmin_ct_bridge.c -o "$${ct_dir}/sf_jasmin_ct_bridge_clang.s"; \
+	$(GCC) $(CFLAGS_DISPATCH_ARM) -S csrc/sf_jasmin_dispatch.c -o "$${ct_dir}/sf_jasmin_dispatch_gcc.s"; \
+	$(CLANG) $(CFLAGS_DISPATCH_ARM) -S csrc/sf_jasmin_dispatch.c -o "$${ct_dir}/sf_jasmin_dispatch_clang.s"; \
+	bash csrc/verify_arm64_ct_asm.sh --dit-ownership \
+		"$${ct_dir}/sf_jasmin_ct_bridge_gcc.s" \
+		"$${ct_dir}/sf_jasmin_dispatch_gcc.s" \
+		"$${ct_dir}/secp256k1_point_ct_gcc.s" \
+		"$${ct_dir}/p256_point_ct_gcc.s"; \
+	bash csrc/verify_arm64_ct_asm.sh --dit-ownership \
+		"$${ct_dir}/sf_jasmin_ct_bridge_clang.s" \
+		"$${ct_dir}/sf_jasmin_dispatch_clang.s" \
+		"$${ct_dir}/secp256k1_point_ct_clang.s" \
+		"$${ct_dir}/p256_point_ct_clang.s"; \
+	bash csrc/verify_arm64_ct_asm.sh --neg-control "$$ct_dir" "$(GCC)" "$(CLANG)" "$(CFLAGS_ARM_CT)"; \
+	bash csrc/verify_arm64_ct_asm.sh --dit-neg-control "$$ct_dir" "$(GCC)" "$(CLANG)" "$(CFLAGS_COMMON)" "$(CFLAGS_ARM_CT)"
 
-check-cbmc: csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p256_field.c csrc/cbmc_harness_k1_point.c csrc/cbmc_harness_p256_point.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
-		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
-		--bounds-check --pointer-check --pointer-overflow-check \
-		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
-		--unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_field.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
-		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
-		--bounds-check --pointer-check --pointer-overflow-check \
-		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
-		--unwinding-assertions --bitwuzla csrc/cbmc_harness_p256_field.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
-		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions \
-		--bounds-check --pointer-check --pointer-overflow-check \
-		--signed-overflow-check --div-by-zero-check --undefined-shift-check \
-		--unwinding-assertions --bitwuzla csrc/cbmc_harness_k1_point.c
-	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) \
-		-Icsrc -Icsrc/aarch64 --c11 --drop-unused-functions --object-bits 12 \
-		--bounds-check --pointer-check --signed-overflow-check \
-		--div-by-zero-check --unwinding-assertions --bitwuzla csrc/cbmc_harness_p256_point.c
+check-cbmc: csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p256_field.c csrc/cbmc_harness_k1_point.c csrc/cbmc_harness_p256_point.c cbmc/cbmc_harness_schnorr_batch.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_field.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_field.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_k1_point.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_point.c
+	PATH="$(HOME)/.local/bin:$(PATH)" $(CBMC) -Icsrc -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 $(CBMC_SAFETY_FLAGS) cbmc/cbmc_harness_schnorr_batch.c
+
+check-manifest: gen/JASMIN-MANIFEST.json csrc/verify_manifest.sh Makefile
+	@set -euo pipefail; \
+	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/" || exit 1; \
+	bash csrc/verify_manifest.sh --verify .; \
+	bash csrc/verify_manifest.sh --neg-control "$(BUILD_DIR)" .
 
 field-check: test-k1 test-p256
 
@@ -475,6 +526,7 @@ ifeq ($(HOST_ARCH),x86_64)
 		objdump -drw "$(BUILD_DIR)/$$obj.o" | grep -cE '\badoxq?\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing adox in $$obj.o" >&2; exit 1; }; \
 	done
 	@echo "PASS: x86-64 ELF GNU-stack & MULX/ADCX/ADOX disassembly check (8/8 objects)"
+	@bash csrc/check_relational_elf.sh --neg-control "$(BUILD_DIR)/rel-neg" "$(BUILD_DIR)/test_secp256k1_point"
 else ifeq ($(HOST_ARCH),aarch64)
 	@set -euo pipefail; \
 	test -s "$(BUILD_DIR)/sfj_arm_leaves.o" || { echo "FAIL: missing $(BUILD_DIR)/sfj_arm_leaves.o" >&2; exit 1; }; \
@@ -485,7 +537,10 @@ else ifeq ($(HOST_ARCH),aarch64)
 		objdump -drw "$(BUILD_DIR)/$$obj.o" | grep -cE '\bmul\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing mul in $$obj.o" >&2; exit 1; }; \
 		objdump -drw "$(BUILD_DIR)/$$obj.o" | grep -cE '\bumulh\b' | grep -v '^0$$' >/dev/null || { echo "FAIL: missing umulh in $$obj.o" >&2; exit 1; }; \
 	done
-	@echo "PASS: aarch64 ELF GNU-stack & MUL/UMULH disassembly check (4/4 CT objects)"
+	@bash csrc/verify_arm64_ct_asm.sh --dit-linked "$(BUILD_DIR)/test_secp256k1_point"
+	@bash csrc/verify_arm64_ct_asm.sh --dit-linked "$(BUILD_DIR)/test_p256_point"
+	@bash csrc/check_relational_elf.sh --neg-control "$(BUILD_DIR)/rel-neg" "$(BUILD_DIR)/test_secp256k1_point"
+	@echo "PASS: aarch64 ELF GNU-stack, MUL/UMULH, linked single-outer DIT & relational fail-closed controls"
 endif
 
 clean:

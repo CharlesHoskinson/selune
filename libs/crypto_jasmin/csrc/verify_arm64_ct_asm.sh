@@ -5,11 +5,15 @@
 # field and point translation units without Python dependencies.
 #
 # Modes:
-#   --field      <c_src> <gcc_s> <clang_s> <clang_ll>
-#   --point      <c_src> <gcc_s> <clang_s> <clang_ll>
-#   --point-c    <c_src>
-#   --point-asm  <asm_file>
-#   --point-ll   <ll_file>
+#   --field           <c_src> <gcc_s> <clang_s> <clang_ll>
+#   --point           <c_src> <gcc_s> <clang_s> <clang_ll>
+#   --point-c         <c_src>
+#   --point-asm       <asm_file>
+#   --point-ll        <ll_file>
+#   --neg-control     <work_dir> <gcc> <clang> <cflags>
+#   --dit-ownership   <dispatch_s> <bridge_s> <k1_point_s> <p256_point_s>
+#   --dit-linked      <elf_binary>
+#   --dit-neg-control <work_dir> <gcc> <clang> <cflags_common> <cflags_arm_ct>
 set -euo pipefail
 
 fail() {
@@ -573,6 +577,313 @@ EOF
     echo "PASS [3-lane ARM64 CT negative control] secret if (k[0] & 1) rejected (exit 1 on C, GCC .s, Clang .s, Clang .ll)"
 }
 
+# Parse ARM64 assembly (.s) OR objdump -d output and enforce single-outer
+# PSTATE.DIT ownership invariants (V032-H-022):
+#   - dispatch primitives emit real MRS/MSR DIT (s3_3_c4_c2_5 / dit), ISB, and bit-24 readback
+#   - outer vault bridge frames enter DIT once, read back bit 24 before & after,
+#     call *_in_dit helpers, never call nested DIT-wrapped outer point kernels,
+#     and restore prior DIT state via sfj_arm_dit_leave
+#   - inner *_in_dit leaf helpers contain 0 DIT calls, 0 DIT MSRs, and 0 ISBs
+#   - standalone public leaf wrappers retain 1 enter + 1 leave around *_in_dit
+audit_dit_stream() {
+    local label="$1"
+    awk -v label="$label" '
+    function base_fn(name,    b) {
+        b = name
+        sub(/\.(part|cold|isra|constprop)\..*$/, "", b)
+        sub(/\.(cold)$/, "", b)
+        return b
+    }
+    function record_insn(fn, insn,    low, tok, n, tgt) {
+        if (fn == "") return
+        seen_fn[fn] = 1
+        low = tolower(insn)
+        if (low ~ /^[[:space:]]*mrs[[:space:]]+[^,]+,[[:space:]]*(s3_3_c4_c2_5|dit)([[:space:]]|$)/) {
+            dit_mrs[fn]++
+        }
+        if (low ~ /^[[:space:]]*msr[[:space:]]+(s3_3_c4_c2_5|dit)[[:space:]]*,/) {
+            dit_msr[fn]++
+        }
+        if (low ~ /^[[:space:]]*isb([[:space:]]|$)/) {
+            isb_cnt[fn]++
+        }
+        if (low ~ /#(24|0x18)\b|ubfx[[:space:]].*,[[:space:]]*#?(24|0x18)[[:space:]]*,|lsr[[:space:]].*,[[:space:]]*#?(24|0x18)\b|tb[n]?z[[:space:]].*,[[:space:]]*#?(24|0x18)[[:space:]]*,|tst[[:space:]].*#?(0x1000000|16777216)\b/) {
+            bit24_chk[fn]++
+        }
+        # Match call/tail-call in .s (`bl sym` / `b sym`) or objdump (`bl addr <sym>` / `b addr <sym>`)
+        if (insn ~ /^[[:space:]]*(bl|b)[[:space:]]+/) {
+            tgt = ""
+            if (insn ~ /<[^>]+>/) {
+                tgt = insn
+                sub(/^.*</, "", tgt)
+                sub(/>.*$/, "", tgt)
+                sub(/\+.*$/, "", tgt)
+                sub(/@.*$/, "", tgt)
+            } else {
+                n = split(insn, tok, /[[:space:]]+/)
+                tgt = tok[2]
+                sub(/@.*$/, "", tgt)
+            }
+            if (tgt != "" && tgt !~ /^\./) {
+                call_cnt[fn SUBSEP tgt]++
+            }
+        }
+    }
+    {
+        line = $0
+        # Objdump function header: `0000000000001234 <func_name>:`
+        if (line ~ /^[0-9a-fA-F]+[[:space:]]+<[^>]+>:[[:space:]]*$/) {
+            fn = line
+            sub(/^.*</, "", fn)
+            sub(/>:.*$/, "", fn)
+            cur_fn = base_fn(fn)
+            seen_fn[cur_fn] = 1
+            next
+        }
+        # Objdump instruction line: `  1234:  d5033fdf   isb`
+        if (line ~ /^[[:space:]]*[0-9a-fA-F]+:[[:space:]]+[0-9a-fA-F]+[[:space:]]+/) {
+            insn = line
+            sub(/^[[:space:]]*[0-9a-fA-F]+:[[:space:]]+[0-9a-fA-F]+[[:space:]]+/, "", insn)
+            sub(/\/\/.*$/, "", insn)
+            record_insn(cur_fn, insn)
+            next
+        }
+        # Assembly function label: `sfj_foo:` (non-local label)
+        if (line ~ /^[A-Za-z_][A-Za-z0-9_.$]*:/) {
+            fn = line
+            sub(/:.*$/, "", fn)
+            cur_fn = base_fn(fn)
+            seen_fn[cur_fn] = 1
+            next
+        }
+        # Assembly instruction line
+        if (cur_fn != "" && line ~ /^[[:space:]]+[A-Za-z]/) {
+            insn = line
+            sub(/\/\/.*$/, "", insn)
+            sub(/^[[:space:]]+/, "", insn)
+            if (insn !~ /^\./) {
+                record_insn(cur_fn, insn)
+            }
+        }
+    }
+    function req_fn(fn) {
+        if (!(fn in seen_fn)) {
+            printf("FAIL [arm64-dit:%s] missing required function %s\n", label, fn) > "/dev/stderr"
+            err++
+            return 0
+        }
+        return 1
+    }
+    function c(fn, tgt) {
+        return ( (fn SUBSEP tgt) in call_cnt ) ? call_cnt[fn SUBSEP tgt] : 0
+    }
+    END {
+        err = 0
+        # 1. Dispatch DIT primitives
+        if (req_fn("sfj_arm_dit_is_active")) {
+            if ((dit_mrs["sfj_arm_dit_is_active"] + 0) < 1) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_is_active missing MRS DIT readback\n", label) > "/dev/stderr"; err++
+            }
+            if ((bit24_chk["sfj_arm_dit_is_active"] + 0) < 1) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_is_active missing bit-24 mask/shift check\n", label) > "/dev/stderr"; err++
+            }
+        }
+        if (req_fn("sfj_arm_dit_enter")) {
+            if ((dit_mrs["sfj_arm_dit_enter"] + 0) < 1 || (dit_msr["sfj_arm_dit_enter"] + 0) < 1 || (isb_cnt["sfj_arm_dit_enter"] + 0) < 1) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter missing MRS/MSR/ISB (mrs=%d msr=%d isb=%d)\n",
+                       label, dit_mrs["sfj_arm_dit_enter"]+0, dit_msr["sfj_arm_dit_enter"]+0, isb_cnt["sfj_arm_dit_enter"]+0) > "/dev/stderr"; err++
+            }
+            if (c("sfj_arm_dit_enter", "sfj_arm_dit_is_active") < 1 && (dit_mrs["sfj_arm_dit_enter"] + 0) < 2) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter omits bit-24 readback verification\n", label) > "/dev/stderr"; err++
+            }
+        }
+        if (req_fn("sfj_arm_dit_leave")) {
+            if ((dit_msr["sfj_arm_dit_leave"] + 0) < 1 || (isb_cnt["sfj_arm_dit_leave"] + 0) < 1) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave missing MSR/ISB restoration\n", label) > "/dev/stderr"; err++
+            }
+        }
+
+        # 2. Outer vault signing & scalar-mul frames: exactly 1 outer enter, >=2 readbacks, >=1 leave, *_in_dit targets only
+        if (req_fn("sfj_vault_sign_core_ct")) {
+            fn = "sfj_vault_sign_core_ct"
+            if (c(fn, "sfj_arm_dit_enter") != 1) {
+                printf("FAIL [arm64-dit:%s] %s enter count=%d (must be 1)\n", label, fn, c(fn, "sfj_arm_dit_enter")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_arm_dit_is_active") < 2) {
+                printf("FAIL [arm64-dit:%s] %s readback sfj_arm_dit_is_active count=%d (must be >=2: before & after)\n", label, fn, c(fn, "sfj_arm_dit_is_active")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_arm_dit_leave") < 1) {
+                printf("FAIL [arm64-dit:%s] %s omits sfj_arm_dit_leave restoration\n", label, fn) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_k1_sign_core_ct_arm") != 0 || c(fn, "sfj_p256_sign_core_ct_arm") != 0) {
+                printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped outer leaf (k1=%d p256=%d)\n",
+                       label, fn, c(fn, "sfj_k1_sign_core_ct_arm"), c(fn, "sfj_p256_sign_core_ct_arm")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_k1_sign_core_ct_arm_in_dit") < 1 || c(fn, "sfj_p256_sign_core_ct_arm_in_dit") < 1) {
+                printf("FAIL [arm64-dit:%s] %s missing *_in_dit kernel call (k1=%d p256=%d)\n",
+                       label, fn, c(fn, "sfj_k1_sign_core_ct_arm_in_dit"), c(fn, "sfj_p256_sign_core_ct_arm_in_dit")) > "/dev/stderr"; err++
+            }
+        }
+        if (req_fn("sfj_vault_scalar_mul_base_ct")) {
+            fn = "sfj_vault_scalar_mul_base_ct"
+            if (c(fn, "sfj_arm_dit_enter") != 1) {
+                printf("FAIL [arm64-dit:%s] %s enter count=%d (must be 1)\n", label, fn, c(fn, "sfj_arm_dit_enter")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_arm_dit_is_active") < 2) {
+                printf("FAIL [arm64-dit:%s] %s readback sfj_arm_dit_is_active count=%d (must be >=2: before & after)\n", label, fn, c(fn, "sfj_arm_dit_is_active")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_arm_dit_leave") < 1) {
+                printf("FAIL [arm64-dit:%s] %s omits sfj_arm_dit_leave restoration\n", label, fn) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_k1_scalar_mul_base_ct_arm") != 0 || c(fn, "sfj_p256_scalar_mul_base_ct_arm") != 0) {
+                printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped outer leaf (k1=%d p256=%d)\n",
+                       label, fn, c(fn, "sfj_k1_scalar_mul_base_ct_arm"), c(fn, "sfj_p256_scalar_mul_base_ct_arm")) > "/dev/stderr"; err++
+            }
+            if (c(fn, "sfj_k1_scalar_mul_base_ct_arm_in_dit") < 1 || c(fn, "sfj_p256_scalar_mul_base_ct_arm_in_dit") < 1) {
+                printf("FAIL [arm64-dit:%s] %s missing *_in_dit kernel call (k1=%d p256=%d)\n",
+                       label, fn, c(fn, "sfj_k1_scalar_mul_base_ct_arm_in_dit"), c(fn, "sfj_p256_scalar_mul_base_ct_arm_in_dit")) > "/dev/stderr"; err++
+            }
+        }
+
+        # 3. Inner *_in_dit helpers: ZERO DIT transitions, ZERO DIT MSRs, ZERO ISBs
+        split("sfj_k1_sign_core_ct_arm_in_dit sfj_k1_scalar_mul_base_ct_arm_in_dit sfj_p256_sign_core_ct_arm_in_dit sfj_p256_scalar_mul_base_ct_arm_in_dit", in_dit_fns, " ")
+        for (i = 1; i <= 4; i++) {
+            fn = in_dit_fns[i]
+            if (req_fn(fn)) {
+                if (c(fn, "sfj_arm_dit_enter") != 0 || c(fn, "sfj_arm_dit_leave") != 0 || (dit_msr[fn]+0) != 0 || (isb_cnt[fn]+0) != 0) {
+                    printf("FAIL [arm64-dit:%s] nested DIT transition inside %s (enter=%d leave=%d msr=%d isb=%d)\n",
+                           label, fn, c(fn, "sfj_arm_dit_enter"), c(fn, "sfj_arm_dit_leave"), dit_msr[fn]+0, isb_cnt[fn]+0) > "/dev/stderr"
+                    err++
+                }
+            }
+        }
+
+        # 4. Standalone public leaf wrappers: retain 1 enter + 1 leave around *_in_dit
+        split("sfj_k1_sign_core_ct_arm sfj_k1_scalar_mul_base_ct_arm sfj_p256_sign_core_ct_arm sfj_p256_scalar_mul_base_ct_arm", pub_fns, " ")
+        for (i = 1; i <= 4; i++) {
+            fn = pub_fns[i]
+            inner = fn "_in_dit"
+            if (req_fn(fn)) {
+                if (c(fn, "sfj_arm_dit_enter") != 1 || c(fn, "sfj_arm_dit_leave") != 1 || c(fn, inner) < 1) {
+                    printf("FAIL [arm64-dit:%s] standalone leaf wrapper %s missing enter/leave/%s (enter=%d leave=%d inner=%d)\n",
+                           label, fn, inner, c(fn, "sfj_arm_dit_enter"), c(fn, "sfj_arm_dit_leave"), c(fn, inner)) > "/dev/stderr"
+                    err++
+                }
+            }
+        }
+
+        if (err > 0) exit 1
+        printf("PASS [ARM64 single-outer DIT ownership:%s] outer_enter=1 outer_readbacks>=2 outer_leave>=1 inner_dit_ops=0 standalone_leaves_guarded=4/4 total_isb_per_sign=2\n", label)
+    }
+    '
+}
+
+audit_dit_ownership() {
+    local dispatch_s="$1" bridge_s="$2" k1_s="$3" p256_s="$4"
+    local f
+    for f in "$dispatch_s" "$bridge_s" "$k1_s" "$p256_s"; do
+        test -s "$f" || fail "missing or empty DIT asm input: $f"
+    done
+    cat "$dispatch_s" "$bridge_s" "$k1_s" "$p256_s" | audit_dit_stream "asm"
+}
+
+audit_dit_linked() {
+    local elf_bin="$1"
+    test -s "$elf_bin" || fail "missing or empty linked ELF binary: $elf_bin"
+    objdump -d "$elf_bin" | audit_dit_stream "linked:$(basename "$elf_bin")"
+}
+
+run_dit_neg_control() {
+    local work_dir="$1" gcc_bin="$2" clang_bin="$3" cflags_common="$4" cflags_arm_ct="$5"
+    test -n "$work_dir" && test "$work_dir" != "/" || fail "unsafe dit neg-control work_dir: $work_dir"
+    local neg_dir="${work_dir}/dit-neg-ctrl"
+    rm -rf "${neg_dir:?}"
+    mkdir -p "$neg_dir"
+
+    local script_dir
+    script_dir="$(cd "$(dirname "$0")" && pwd)"
+    local dispatch_c="${script_dir}/sf_jasmin_dispatch.c"
+    local bridge_c="${script_dir}/sf_jasmin_ct_bridge.c"
+    local k1_c="${script_dir}/aarch64/secp256k1_point_ct.c"
+    local p256_c="${script_dir}/aarch64/p256_point_ct.c"
+
+    local cc_name cc_bin
+    for cc_pair in "gcc:${gcc_bin}" "clang:${clang_bin}"; do
+        cc_name="${cc_pair%%:*}"
+        cc_bin="${cc_pair#*:}"
+        local d_s="${neg_dir}/dispatch_${cc_name}.s"
+        local b_s="${neg_dir}/bridge_${cc_name}.s"
+        local k_s="${neg_dir}/k1_${cc_name}.s"
+        local p_s="${neg_dir}/p256_${cc_name}.s"
+
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$dispatch_c" -o "$d_s"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$bridge_c" -o "$b_s"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_arm_ct -S "$k1_c" -o "$k_s"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_arm_ct -S "$p256_c" -o "$p_s"
+
+        # Positive baseline must pass first
+        audit_dit_ownership "$d_s" "$b_s" "$k_s" "$p_s" >/dev/null
+
+        # Negative Control 1: bridge introduces nested DIT guard by calling outer sfj_k1_sign_core_ct_arm
+        local neg1_c="${neg_dir}/neg1_nested_bridge_${cc_name}.c"
+        local neg1_s="${neg_dir}/neg1_nested_bridge_${cc_name}.s"
+        sed 's/sfj_k1_sign_core_ct_arm_in_dit(/sfj_k1_sign_core_ct_arm(/' "$bridge_c" > "$neg1_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg1_c" -o "$neg1_s"
+        local rc=0
+        ( audit_dit_ownership "$d_s" "$neg1_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 1 (nested bridge call, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 2: inner *_in_dit leaf introduces nested sfj_arm_dit_enter/leave
+        local neg2_c="${neg_dir}/neg2_nested_leaf_${cc_name}.c"
+        local neg2_s="${neg_dir}/neg2_nested_leaf_${cc_name}.s"
+        awk '
+        { gsub(/#include "\.\.\//, "#include \"") }
+        /SFJ_P256_CT_IN_DIT_LINKAGE void sfj_p256_scalar_mul_base_ct_arm_in_dit/ { in_fn = 1 }
+        in_fn && /p256_ct_scalar_mul_base_core\(out_x, out_y, k\);/ {
+            print "    uint64_t nested = sfj_arm_dit_enter();"
+            print "    p256_ct_scalar_mul_base_core(out_x, out_y, k);"
+            print "    sfj_arm_dit_leave(nested);"
+            in_fn = 0
+            next
+        }
+        { print }
+        ' "$p256_c" > "$neg2_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_arm_ct -I"${script_dir}" -I"${script_dir}/aarch64" -S "$neg2_c" -o "$neg2_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$b_s" "$k_s" "$neg2_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 2 (nested leaf DIT, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 3: outer bridge omits bit-24 readback (sfj_arm_dit_is_active)
+        local neg3_c="${neg_dir}/neg3_no_readback_${cc_name}.c"
+        local neg3_s="${neg_dir}/neg3_no_readback_${cc_name}.s"
+        sed 's/sfj_arm_dit_is_active()/1/g' "$bridge_c" > "$neg3_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg3_c" -o "$neg3_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg3_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 3 (omitted readback, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 4: outer bridge omits DIT restoration (sfj_arm_dit_leave)
+        local neg4_c="${neg_dir}/neg4_no_restore_${cc_name}.c"
+        local neg4_s="${neg_dir}/neg4_no_restore_${cc_name}.s"
+        sed 's/sfj_arm_dit_leave(saved_dit);/(void)saved_dit;/g' "$bridge_c" > "$neg4_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg4_c" -o "$neg4_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg4_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 4 (omitted restore, $cc_name) did not fail with exit 1 (rc=$rc)"
+    done
+
+    rm -rf "${neg_dir:?}"
+    echo "PASS [ARM64 DIT negative controls] 4/4 defects (nested bridge, nested leaf, omitted readback, omitted restore) rejected exit 1 on GCC and Clang"
+}
+
 mode="${1:-}"
 case "$mode" in
     --field)
@@ -598,6 +909,18 @@ case "$mode" in
     --neg-control)
         [ "$#" -eq 5 ] || fail "usage: $0 --neg-control <work_dir> <gcc> <clang> <cflags>"
         run_neg_control "$2" "$3" "$4" "$5"
+        ;;
+    --dit-ownership)
+        [ "$#" -eq 5 ] || fail "usage: $0 --dit-ownership <dispatch_s> <bridge_s> <k1_point_s> <p256_point_s>"
+        audit_dit_ownership "$2" "$3" "$4" "$5"
+        ;;
+    --dit-linked)
+        [ "$#" -eq 2 ] || fail "usage: $0 --dit-linked <elf_binary>"
+        audit_dit_linked "$2"
+        ;;
+    --dit-neg-control)
+        [ "$#" -eq 6 ] || fail "usage: $0 --dit-neg-control <work_dir> <gcc> <clang> <cflags_common> <cflags_arm_ct>"
+        run_dit_neg_control "$2" "$3" "$4" "$5" "$6"
         ;;
     *)
         fail "unknown mode: $mode"

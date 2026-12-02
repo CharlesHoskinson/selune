@@ -846,11 +846,18 @@ extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
     const uint64_t k[4]);
 #ifdef SFJ_TEST_HOOKS
 extern SFJ_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
+extern SFJ_HIDDEN void sfj_test_reset_dit_counters(void);
+extern SFJ_HIDDEN uint64_t sfj_test_get_dit_enter_count(void);
+extern SFJ_HIDDEN uint64_t sfj_test_get_dit_leave_count(void);
 extern SFJ_HIDDEN int32_t sfj_test_sfb_xyzz_add_self(
     const uint64_t px[4],
     const uint64_t py[4],
     const uint64_t exp_2px[4],
     const uint64_t exp_2py[4]);
+extern SFJ_HIDDEN void sfj_test_sfb_set_qtable_write_fail_at(int countdown);
+extern SFJ_HIDDEN int32_t sfj_test_sfb_qtable_error_controls(
+    const uint64_t k1_qx[4],
+    const uint64_t k1_qy[4]);
 #endif
 
 static void store_le32_buf(uint8_t *dst, uint32_t v)
@@ -928,12 +935,21 @@ static void test_vault_dit_and_fallback(void)
     assert(sfj_dit_posture() == SFJ_DIT_UNAVAILABLE);
 #endif
 
-    /* Vault bridge calls: verify output parity, DIT readback enforcement, and restoration. */
+    /* Vault bridge calls: verify output parity, single-outer DIT transition count,
+     * readback enforcement, and caller prior-state restoration on OK/RETRY/ERROR exits. */
+#if defined(__aarch64__) && defined(SFJ_TEST_HOOKS)
+    sfj_test_reset_dit_counters();
+#endif
     assert(sfj_vault_scalar_mul_base_ct(SFJ_K1_ECDSA, vx, vy, k) == SFJ_OK);
     assert(memcmp(vx, ref_xy, 32U) == 0 && memcmp(vy, ref_xy + 4U, 32U) == 0);
 #if defined(__aarch64__)
     assert(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED);
     assert(sfj_arm_dit_is_active() == 0);
+#ifdef SFJ_TEST_HOOKS
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+    sfj_test_reset_dit_counters();
+#endif
 #endif
 
     assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, k, z) == SFJ_OK);
@@ -941,8 +957,50 @@ static void test_vault_dit_and_fallback(void)
 #if defined(__aarch64__)
     assert(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED);
     assert(sfj_arm_dit_is_active() == 0);
-
 #ifdef SFJ_TEST_HOOKS
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+
+    /* Unsuccessful signing exit (k == 0 -> SFJ_RETRY): single outer DIT, restored to 0. */
+    const uint64_t zero4[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+    sfj_test_reset_dit_counters();
+    assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, zero4, z) == SFJ_RETRY);
+    assert((vr[0] | vr[1] | vr[2] | vr[3] | vs[0] | vs[1] | vs[2] | vs[3]) == 0ULL);
+    assert(sfj_vault_last_dit_posture() == SFJ_DIT_ENFORCED);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+
+    /* Invalid curve_id error exit: rejected before entering DIT, prior state preserved. */
+    sfj_test_reset_dit_counters();
+    assert(sfj_vault_sign_core_ct(99U, vr, vs, d, k, z) == SFJ_ERROR);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_test_get_dit_enter_count() == 0ULL);
+    assert(sfj_test_get_dit_leave_count() == 0ULL);
+
+    /* Caller already had PSTATE.DIT == 1: outer vault preserves prior DIT == 1 on OK and RETRY. */
+    uint64_t caller_dit = sfj_arm_dit_enter();
+    assert((caller_dit & 1ULL) == 1ULL && sfj_arm_dit_is_active() == 1);
+    sfj_test_reset_dit_counters();
+    assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, k, z) == SFJ_OK);
+    assert(sfj_arm_dit_is_active() == 1);
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+    sfj_test_reset_dit_counters();
+    assert(sfj_vault_sign_core_ct(SFJ_K1_ECDSA, vr, vs, d, zero4, z) == SFJ_RETRY);
+    assert(sfj_arm_dit_is_active() == 1);
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+    sfj_arm_dit_leave(caller_dit);
+    assert(sfj_arm_dit_is_active() == 0);
+
+    /* Standalone direct leaf entrypoints remain individually DIT-guarded (1 enter, 1 leave). */
+    sfj_test_reset_dit_counters();
+    assert(SFJ_SIGN_CORE_CT(ref_rs, d, k, z, sfj_k1_ct_comb_table) == (uint64_t)SFJ_OK);
+    assert(sfj_arm_dit_is_active() == 0);
+    assert(sfj_test_get_dit_enter_count() == 1ULL);
+    assert(sfj_test_get_dit_leave_count() == 1ULL);
+
     /* Simulated HWCAP_DIT == 0 must disable the ARM64 CT accelerator cleanly (fallback -1). */
     sfj_test_set_arm_dit_override(0);
     assert(sfj_cpu_has_arm_dit() == 0);
@@ -978,6 +1036,50 @@ static void test_schnorr_xyzz_and_negated_batch(secp256k1_context *ctx)
     assert(SFJ_SCALAR_MUL_CT(p14, k14, sfj_k1_ct_comb_table) == 1ULL);
     assert(sfj_test_sfb_xyzz_add_self(p1, p1 + 4U, p2, p2 + 4U) == 0);
     assert(sfj_test_sfb_xyzz_add_self(p7, p7 + 4U, p14, p14 + 4U) == 0);
+
+    /* 1b. Precomputation table bounded-write & invalid-input negative controls (V032-H-012). */
+    assert(sfj_test_sfb_qtable_error_controls(p1, p1 + 4U) == 0);
+    assert(sfj_test_sfb_qtable_error_controls(p7, p7 + 4U) == 0);
+
+    /* 1c. Chunk-level negative control: injected Q-table write failure returns explicit SFJ_ERROR. */
+    {
+        uint8_t k1_sk[32], k1_msg[32], k1_pk33[33], k1_sig64[64];
+        rng_bytes(k1_sk, 32U);
+        rng_bytes(k1_msg, 32U);
+        k1_sk[0] &= 0x7fU;
+        k1_sk[31] |= 1U;
+        secp256k1_pubkey pk;
+        assert(secp256k1_ec_pubkey_create(ctx, &pk, k1_sk) == 1);
+        size_t pk_len = 33U;
+        assert(secp256k1_ec_pubkey_serialize(ctx, k1_pk33, &pk_len, &pk, SECP256K1_EC_COMPRESSED) == 1);
+        secp256k1_ecdsa_signature esig;
+        assert(secp256k1_ecdsa_sign(ctx, &esig, k1_msg, k1_sk, NULL, NULL) == 1);
+        assert(secp256k1_ecdsa_signature_serialize_compact(ctx, k1_sig64, &esig) == 1);
+
+        uint8_t echunk[256];
+        size_t eoff = 0U;
+        const uint32_t item_len = (4U + 33U) + (4U + 32U) + (4U + 64U);
+        store_le32_buf(echunk + eoff, item_len); eoff += 4U;
+        store_le32_buf(echunk + eoff, 33U); eoff += 4U;
+        memcpy(echunk + eoff, k1_pk33, 33U); eoff += 33U;
+        store_le32_buf(echunk + eoff, 32U); eoff += 4U;
+        memcpy(echunk + eoff, k1_msg, 32U); eoff += 32U;
+        store_le32_buf(echunk + eoff, 64U); eoff += 4U;
+        memcpy(echunk + eoff, k1_sig64, 64U); eoff += 64U;
+
+        uint8_t est[1] = { 0xffU };
+        sfj_test_sfb_set_qtable_write_fail_at(-1);
+        assert(sfj_pub_verify_ecdsa_k1_chunk(echunk, (int32_t)eoff, 1,
+                                             SFJ_BATCH_PROFILE_K1_CIP49, est) == SFJ_OK);
+        assert(est[0] == (uint8_t)SFJ_BATCH_OK);
+
+        est[0] = 0xffU;
+        sfj_test_sfb_set_qtable_write_fail_at(2);
+        assert(sfj_pub_verify_ecdsa_k1_chunk(echunk, (int32_t)eoff, 1,
+                                             SFJ_BATCH_PROFILE_K1_CIP49, est) == SFJ_ERROR);
+        sfj_test_sfb_set_qtable_write_fail_at(-1);
+    }
+    printf("PASS [sfb precomp Q-table bounded-write & invalid-input negative controls]\n");
 #endif
 
     /* 2. 6-item (>= 4) BIP-340 Schnorr batch tests:

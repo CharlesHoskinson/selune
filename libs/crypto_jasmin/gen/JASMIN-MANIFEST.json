@@ -1,8 +1,8 @@
 {
   "schema": "silverfire.jasmin.manifest.v1",
-  "round": "H3-Wire (R3 + R4 + R5 + R6 + Production MoonBit Native Integration)",
+  "round": "v0.3.2 Hardening (H3-Wire + Single-Outer ARM64 DIT + Transitive Manifest + Schnorr Batch CBMC)",
   "scope": "secp256k1 & NIST P-256 Fp/Fn/SafeGCD62 + Coarse Point Verification, Decompression, and Guarded Vault CT Signing (x86-64 ADX/BMI2 Jasmin + ARMv8-A Hybrid C11 + Stock ARMv8-A Jasmin Leaves)",
-  "generated_utc": "2026-12-02T12:15:00Z",
+  "generated_utc": "2026-12-02T20:52:00Z",
   "jasmin_version": "2026.09.0",
   "toolchain": {
     "muninn_aarch64": {
@@ -12,24 +12,24 @@
       "gcc": "gcc (GCC) 16.1.1 20260430",
       "binaries": {
         "jasminc": {
-          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
           "sha256": "b4ad46491ef006e5916fb2d40070f4c189fa38cc9fcc6e0ab8d41bc78a923b96"
         },
         "jasmin-ct": {
-          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
           "sha256": "19f0358db3a36437b3c6ad0e9b5d2e1b9165b0594b0f5aa115bfdf7641a5905d"
         },
         "jasmin-checksafety": {
-          "path": "/home/hoskinson/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
           "sha256": "626435f2ccc52f868d1271eb91b9fdcc33bd1968a2b6eadca7103cdadb3c737d"
         },
         "cbmc": {
           "version": "6.11.0",
-          "path": "/home/hoskinson/.local/bin/cbmc",
+          "path": "$HOME/.local/bin/cbmc",
           "sha256": "497c8a37237b90efd05f09f8729159de11280a28bba1c3486677fe875de7f00f"
         },
         "bitwuzla": {
-          "path": "/home/hoskinson/.local/bin/bitwuzla",
+          "path": "$HOME/.local/bin/bitwuzla",
           "sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef"
         }
       }
@@ -41,15 +41,15 @@
       "gcc": "gcc (GCC) 16.2.1 20260810",
       "binaries": {
         "jasminc": {
-          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
           "sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4"
         },
         "jasmin-ct": {
-          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
           "sha256": "46bfa92b185db53e4fa62dcc6bd42546b23e87c1c3daf61e6d4afd9455edec3d"
         },
         "jasmin-checksafety": {
-          "path": "/home/charles/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
           "sha256": "3db6c6edbc5191f3ef99802f53bff38d6fb1252dae9d72ce242c9c0e4eb09fe9"
         }
       }
@@ -320,7 +320,7 @@
       "checks": {
         "jasmin_ct_doit": "PASS (2/2 exports, muninn & huginn)",
         "jasmin_ct_sct": "PASS (2/2 exports, muninn & huginn)",
-        "jasmin_checksafety_rcb_slices": "PASS (rcb_dbl_ct & rcb_madd_ct, No Safety Violation)",
+        "jasmin_checksafety_rcb_slices": "PASS (automated in Makefile check-jasmin-x86: rcb_dbl_ct & rcb_madd_ct, *** No Safety Violation)",
         "elf_note_gnu_stack_noexec": true,
         "disassembly_counts": {
           "mulx": 718,
@@ -359,37 +359,40 @@
     }
   },
   "c11_sources": {
-    "Makefile": "5c558483c48dfad9b48d8d72773b84230305d95bc62afdbbc5d3c27eb60c665a",
-    "csrc/verify_arm64_ct_asm.sh": "f5023672c3d0e1ab40eaed86c38e8f2ab46f23f629773cc17e75889b2139d5fc",
+    "Makefile": "84c0aec5a4af7fb0e6e70641f293435840bf6b8e37b96bf2ee071225fdaf30a9",
+    "csrc/verify_arm64_ct_asm.sh": "cff37d3d9b20953d13bd6e1d263d91c324c17c1b04f0a84f689f44d4d8b88018",
+    "csrc/verify_manifest.sh": "461daaf3071a4e6d452ab1e672cf56a1d88d22ae27dd38f0df0908018442b1d5",
+    "csrc/check_relational_elf.sh": "5956dbb6089ccde3cf77e03e91103e8939694ed004973c60a876865744ddf2ac",
     "csrc/sf_jasmin_abi.h": "7501bb0d2a89efd25d8c07bcc5ebb7cb7df8ee87e7483eebba6479da5b21604b",
-    "csrc/sf_jasmin_dispatch.c": "52bf33d5889923d89395ebbf05a8ba349fbc1328e91dfaee0325b33e46109c1b",
+    "csrc/sf_jasmin_dispatch.c": "0b79f18a5cfd26de496bc765945926fbbbf01315017ae6b3a769159770e75a04",
     "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
-    "csrc/sf_schnorr_batch_pub.c": "acf980b39fc5ba3c8e916e24c3dce662025413cdca20298db4485bdc43add29d",
-    "csrc/sf_jasmin_ct_bridge.c": "667e122c60e8b15b74923749eee707dbc7d2a62b2eecec664c02d9bb57d5c246",
-    "csrc/sf_precomp_secp.h": "900cba9bed9c952679e8743c95d06256118257155f6ae9caf7ddfa8e2a372827",
+    "csrc/sf_schnorr_batch_pub.c": "401bf74f1ad5661b1af22a056bf11d5afc5588c5c90b4ea44ea6701d16466c79",
+    "csrc/sf_jasmin_ct_bridge.c": "75c77f48587f3bca24a4100d0094de8ed8c1d0399df4092901ad7503664e650b",
+    "csrc/sf_precomp_secp.h": "a8ad7dfba1df6b193a9ae12ed7570f58d3447ed01882709ddc56d1b676476df8",
     "csrc/sf_precomp_secp_pub.c": "965ea5bff741b954ddcf0f2b768385e9665f8b140819b88cf5e36ce519c0db7a",
     "csrc/sf_precomp_secp_ct.c": "dc7cd8129e7e27c8dc319a24da5d7156883c8647f4dacd3dd4fbf672a587cd1d",
-    "csrc/sf_precomp_p256.h": "4079ce57bbb0efea58486ee823af742512a84262f24c31b741b37b0a912e2c98",
+    "csrc/sf_precomp_p256.h": "8c208fff72d7012c2d7bfcf296691240fa7ab1ec6fb7357434f53df902694107",
     "csrc/sf_precomp_p256_pub.c": "0c4127d5194cf22c37ea35d9a55304e2232a9f598608cedfc3244daf1d58ad83",
     "csrc/sf_precomp_p256_ct.c": "e88e6cd07b06083da516254f24f5161b7e5fb0456fe153861b90ba2e908c3610",
     "csrc/aarch64/secp256k1_field.h": "9e8dd75b9894e13de9545bbb64fdbbbb6840d742ea5d8547928825b99b34d272",
     "csrc/aarch64/secp256k1_field_ct.c": "c80930f5ebd307d63cc5644fc8027de81d66e4dec3fb0501c775a115fa3f833d",
     "csrc/aarch64/secp256k1_field_pub.c": "9e19ae79dd494b381d60d97b18a6cd230e1304c622a009ad15b65789adb60940",
     "csrc/aarch64/p256_field.h": "1a07deb2a5b27455d4ddd9fc981294a0cbc44da898da9a0955b5a83ee8ed8bcd",
-    "csrc/aarch64/p256_field_ct.c": "bd7210032a605bd1b9225122ef90b1fa691f5798ca9c195dd4e1baeb391df1c9",
+    "csrc/aarch64/p256_field_ct.c": "a72c3a20084fad942078ebc11e7e11b135d31964ee4913aa20f337a50e260ee8",
     "csrc/aarch64/p256_field_pub.c": "0d3efc8545fa0f90997305641c643a97dfe3d48a2fe72e1c900f2907244c2892",
     "csrc/aarch64/secp256k1_point_pub.c": "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe",
-    "csrc/aarch64/secp256k1_point_ct.c": "fd98915fe03beb9532498317a778f35776bb2b5574d0643f2f96b3db08854484",
+    "csrc/aarch64/secp256k1_point_ct.c": "784ff489917ce5b57708141b713ea79db05fae510b1e2f7a5204c4a4a692ff1f",
     "csrc/aarch64/p256_point_pub.c": "88d0800a0e1b4ce3db3500731cba76a87cd89f2169f555bb349d7122dc1d73c5",
-    "csrc/aarch64/p256_point_ct.c": "21195601a198182c2a57310d86da303f08ba1a987c1fc8bc83fc08533674ef6e",
+    "csrc/aarch64/p256_point_ct.c": "7c0d7663b4f85fac34a8bbffd8f605e7e8255964c0bf35fc53d1fc23ecacd59d",
     "csrc/test_secp256k1_field.c": "55e0a3738a9b038d62b14e936a936a6545ead576226f53d3050bf30a4480b356",
     "csrc/test_p256_field.c": "21e684d813bbe85f942867581da346148e5f57d0fa8a4887d92589dcc91ee1cf",
-    "csrc/test_secp256k1_point.c": "11504c117d3c772404b37db422f6bd65eaf379d0e090c279ac1bb2859792ecb8",
-    "csrc/test_p256_point.c": "ee72eaa08d425167068dc891392fe1db58b7ace0967d18ac8b04c363174b4c37",
+    "csrc/test_secp256k1_point.c": "58876f89cbb77184f779054ccd2267b57a20654e50a37ca07202e453f93ec35c",
+    "csrc/test_p256_point.c": "b9e6a3b78acb80521966fbba7d536b684ee09ff548a17cd78ca9f3cf4dd9de34",
     "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4",
-    "csrc/cbmc_harness_p256_field.c": "23bdc7f6f293f18d7433c6440d22767e17a0cc0e439a241a56d30db63086affb",
+    "csrc/cbmc_harness_p256_field.c": "5dbad7fd85adbf2a2d4725f2be2762d058dd3932ffe6f8a4cc4314ad13d848fc",
     "csrc/cbmc_harness_k1_point.c": "831df13e834190e50864ee03f5f2d5e0ac5782e7ba3019b6df704ca906573268",
-    "csrc/cbmc_harness_p256_point.c": "3d5e3481ba18279443a474bf6e29ebadb0bd4f84b3dfb7573481034b7b53333d"
+    "csrc/cbmc_harness_p256_point.c": "3d5e3481ba18279443a474bf6e29ebadb0bd4f84b3dfb7573481034b7b53333d",
+    "cbmc/cbmc_harness_schnorr_batch.c": "0da83cb742f680868156e2c26633497b53c807c19236bad953013d2df6cdd1c6"
   },
   "assurance_gates": {
     "reproducibility": {
@@ -400,7 +403,10 @@
         "aarch64_committed_sha256": "e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2",
         "x86_64_regenerated_sha256": "356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908"
       },
-      "verdict": "PASS (8/9 dual-host bit-identical + 1/9 p256_point_pub_x86_64 host-pinned on muninn & huginn; committed file hash verified on every host)"
+      "verdict": "PASS (8/9 dual-host bit-identical + 1/9 p256_point_pub_x86_64 host-pinned on muninn & huginn; committed file hash verified on every host)",
+      "obligation": "JasminSf002",
+      "obligation_status": "open",
+      "receipt": "receipts/jasmin-sf002-repro-v032.json"
     },
     "arm64_c11_three_lane_ct_asm": {
       "verifier": "csrc/verify_arm64_ct_asm.sh",
@@ -443,7 +449,12 @@
           "clang_asm_loop_backedges": 4,
           "clang_asm_stack_chk_guards": 3,
           "clang_ll_verified_loop_br_i1": 4,
-          "clang_ll_loop_bounds": [21, 22, 9, 32],
+          "clang_ll_loop_bounds": [
+            21,
+            22,
+            9,
+            32
+          ],
           "secret_branches": 0,
           "div_ops": 0
         }
@@ -454,42 +465,59 @@
     "arm64_cbmc_bitwuzla": {
       "k1_field": {
         "harness": "csrc/cbmc_harness_k1_field.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
         "properties_passed": 2540,
         "properties_failed": 0,
         "verdict": "PASS"
       },
       "p256_field": {
         "harness": "csrc/cbmc_harness_p256_field.c",
-        "properties_passed": 2836,
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 2839,
         "properties_failed": 0,
         "verdict": "PASS"
       },
       "k1_point": {
         "harness": "csrc/cbmc_harness_k1_point.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
         "properties_passed": 5602,
         "properties_failed": 0,
         "verdict": "PASS"
       },
       "p256_point": {
         "harness": "csrc/cbmc_harness_p256_point.c",
-        "properties_passed": 775,
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 1377,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "schnorr_batch": {
+        "harness": "cbmc/cbmc_harness_schnorr_batch.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 7555,
         "properties_failed": 0,
         "verdict": "PASS"
       }
     },
     "arm64_dit_enforcement": {
+      "requirement": "V032-H-022 / V032-H-026 / F-J03",
       "vault_gate": "sfj_vault_ct_available() gated on sfj_cpu_has_arm_dit(); returns 0 (-1 baseline fallback) when HWCAP_DIT == 0",
-      "runtime_readback": "sfj_vault_sign_core_ct & sfj_vault_scalar_mul_base_ct bracketed by sfj_arm_dit_enter/leave with live MRS s3_3_c4_c2_5 bit-24 readback (sfj_arm_dit_is_active()); SFJ_DIT_ENFORCED reported strictly from readback",
-      "verdict": "PASS (verified in test_secp256k1_point & test_p256_point on muninn including HWCAP_DIT=0 fallback)"
+      "single_outer_ownership": "sfj_vault_sign_core_ct & sfj_vault_scalar_mul_base_ct own exactly one outer sfj_arm_dit_enter/leave frame (2 executed ISB/call vs 4 nested baseline), verify live MRS s3_3_c4_c2_5 bit-24 readback before and after *_in_dit leaf execution, scrub outputs on readback failure, and restore caller prior DIT state on every exit",
+      "standalone_leaf_guards": "All standalone ARM64 CT entrypoints (sfj_{k1,p256}_{scalar_mul_base,sign_core}_ct_arm and sfj_{k1,p256}_{fp,fn}_inv_ct) remain independently DIT-guarded for direct callers",
+      "compiled_and_linked_gates": "PASS (verify_arm64_ct_asm.sh --dit-ownership on GCC & Clang, --dit-linked on test_secp256k1_point & test_p256_point, --dit-neg-control 4/4 defects x 2 compilers = 8 rejections)",
+      "paired_latency_attribution_receipt": "receipts/arm64-dit-attribution-v032.json",
+      "permanent_hardware_caveat": "A4 (JasminSf023: silicon PSTATE.DIT microarchitectural compliance remains permanently open)",
+      "verdict": "PASS"
     },
     "schnorr_xyzz_batch_soundness": {
       "identity_check": "acc.inf != 0 only (zz == 0 shortcut removed in sfb_k1_verify_bip340_single & sfj_pub_verify_bip340_chunk)",
       "xyzz_self_add": "sfb_xyzz_add(P, P) == 2P verified for affine, same-Z, and distinct-Z projective inputs plus Q + (-Q') == O",
       "negated_relation_batch": "6-item (>= 4) negated-relation BIP-340 batch returns SFJ_BATCH_INVALID_SIG per index on muninn & huginn",
-      "verdict": "PASS"
+      "verdict": "PASS",
+      "bounded_precomp_table_error_handling": "PASS (V032-H-012: sfb_qtable_write_u256_checked rejects NULL/OOB/fault writes, invalidates partial tables leaving valid_tbl=0/tbl_ready=0, and returns explicit SFJ_ERROR; verified in C negative controls on muninn & huginn and CBMC+Bitwuzla 7,555/7,555)"
     },
     "public_secret_link_isolation": {
-      "requirement": "JASMIN-SF-020 / CAG-26",
+      "requirement": "JASMIN-SF-022 / CAG-26",
       "make_nm_check": "PASS (0 secret/CT/sign/comb/vault/DIT symbols in public verify objects incl. sf_schnorr_batch_pub.o on muninn & huginn)",
       "selune_mcw_nm_audit": "PASS (0 secret/CT/sign/comb/vault/DIT symbols in selune_mcw.exe on muninn & huginn)"
     },
@@ -506,6 +534,47 @@
       "field_suites": "PASS (50,000 random vectors/op vs OpenSSL BIGNUM on muninn & huginn)",
       "k1_point_suite": "PASS (50,000 random vectors vs Bitcoin Core libsecp256k1 v0.8.0 + edge cases + DIT & Schnorr XYZZ/batch tests on muninn & huginn)",
       "p256_point_suite": "PASS (10,000+ random vectors vs OpenSSL 3.6.5 + 531 [k]G edges + r+n<p delta=3 + DIT tests on muninn & huginn)"
+    },
+    "arm64_link_closure": {
+      "requirement": "V032-H-023 / F-J05",
+      "production_ct_kernels": [
+        "csrc/aarch64/secp256k1_field_ct.c",
+        "csrc/aarch64/p256_field_ct.c",
+        "csrc/aarch64/secp256k1_point_ct.c",
+        "csrc/aarch64/p256_point_ct.c"
+      ],
+      "production_pub_kernels": [
+        "csrc/aarch64/secp256k1_field_pub.c",
+        "csrc/aarch64/p256_field_pub.c",
+        "csrc/aarch64/secp256k1_point_pub.c",
+        "csrc/aarch64/p256_point_pub.c"
+      ],
+      "sfj_arm_leaves_production_linked": false,
+      "sfj_arm_leaves_role": "standalone_differential_test_only (linked only in test_secp256k1_field; zero production link-closure credit)",
+      "vault_in_dit_leaf_linkage": "hidden weak noinline (*_in_dit) symbols called exclusively from sf_jasmin_ct_bridge.c inside one outer PSTATE.DIT frame; standalone *_ct_arm entrypoints retain self-contained DIT guards"
+    },
+    "cbmc_population_separation": {
+      "requirement": "V032-H-023 / V032-H-033 / F-J02",
+      "crypto_jasmin_harness_count": 5,
+      "crypto_jasmin_total_properties": 19913,
+      "crypto_jasmin_failed_properties": 0,
+      "crypto_ffi_external_scope_separated": true,
+      "external_scope_note": "External tools/cbmc/ harnesses covering libs/crypto_ffi and libs/silverfire_mt are tracked in their own population and never merged into libs/crypto_jasmin/ CBMC counts."
+    },
+    "relational_elf_probe": {
+      "requirement": "V032-H-025",
+      "obligation": "JasminSf018",
+      "obligation_status": "open",
+      "evidence_ceiling": "L2",
+      "script": "csrc/check_relational_elf.sh",
+      "receipt": "receipts/jasmin-sf018-probe-v032.json",
+      "negative_controls": "PASS (6/6 fail-closed controls rejected on muninn aarch64 & huginn x86_64)"
+    },
+    "manifest_provenance_gate": {
+      "requirement": "V032-H-023",
+      "script": "csrc/verify_manifest.sh",
+      "transitive_files_pinned": 52,
+      "negative_controls": "PASS (6/6 drift, unpinned file, missing CBMC flag, missing RCB safety slice & missing link-closure metadata controls rejected)"
     }
   }
 }
