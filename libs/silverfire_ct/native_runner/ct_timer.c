@@ -2,8 +2,8 @@
  * Portable C11 high-resolution cycle timer, honest tick-step / frequency
  * calibration, hardware-feature (uname / aarch64 HWCAP_DIT / PSTATE.DIT /
  * x86_64 rdtsc / POSIX CLOCK_MONOTONIC_RAW) probe, CPU affinity pinning,
- * compiler black-box barrier, FIPS 180-4 file SHA-256, safe `objdump -d`
- * execution (fork+execvp, no shell), and atomic receipt writer for
+ * compiler black-box barrier, FIPS 180-4 file SHA-256, pinned-path `objdump -d --`
+ * execution (fork+execv, no PATH lookup, no shell), and atomic receipt writer for
  * hoskinson/silverfire_ct/native_runner (`native` target only).
  */
 #ifndef _GNU_SOURCE
@@ -16,6 +16,7 @@
 #include <moonbit.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,6 +28,10 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 #if defined(__linux__)
 #include <sched.h>
@@ -571,54 +576,189 @@ static int sf_pipe_cloexec(int pipefd[2]) {
 #endif
 }
 
+static int sf_dup2_clear_cloexec(int oldfd, int newfd) {
+  /* A2-15: `dup2(fd, fd)` is a POSIX no-op that preserves `FD_CLOEXEC`.
+   * Explicitly clear descriptor flags when oldfd == newfd so std streams
+   * survive `execv`. */
+  if (oldfd == newfd) {
+    return fcntl(newfd, F_SETFD, 0) == 0 ? newfd : -1;
+  }
+  return dup2(oldfd, newfd);
+}
+
+#if defined(__linux__) && defined(SYS_getdents64)
+static int sf_close_via_proc_self_fd(void) {
+  int dirfd = open("/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (dirfd < 0) {
+    return -1;
+  }
+  /* Async-signal-safe post-fork enumeration of `/proc/self/fd` (`A2-16`):
+   * collect open FDs >= 3 in a stack batch and close them across bounded passes
+   * so kernel directory reindexing cannot skip high FDs. */
+  char buf[4096];
+  int batch[256];
+  for (int pass = 0; pass < 32; pass++) {
+    if (pass > 0 && lseek(dirfd, 0, SEEK_SET) < 0) {
+      close(dirfd);
+      return -1;
+    }
+    int closed_in_pass = 0;
+    for (;;) {
+      long nread = syscall(SYS_getdents64, dirfd, buf, sizeof(buf));
+      if (nread < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        close(dirfd);
+        return -1;
+      }
+      if (nread == 0) {
+        break;
+      }
+      int bcount = 0;
+      long pos = 0;
+      while (pos + 19L <= nread) {
+        uint16_t reclen = 0U;
+        memcpy(&reclen, buf + pos + 16, sizeof(reclen));
+        if (reclen < 19U || pos + (long)reclen > nread) {
+          close(dirfd);
+          return -1;
+        }
+        const char *name = buf + pos + 19;
+        size_t max_name = (size_t)reclen - 19U;
+        long val = 0;
+        int valid = 0;
+        for (size_t k = 0U; k < max_name && name[k] != '\0'; k++) {
+          if (name[k] < '0' || name[k] > '9') {
+            valid = 0;
+            break;
+          }
+          if (val > 214748364L) {
+            valid = 0;
+            break;
+          }
+          val = val * 10L + (long)(name[k] - '0');
+          valid = 1;
+        }
+        if (valid && val >= 3L && (int)val != dirfd) {
+          if (bcount < 256) {
+            batch[bcount++] = (int)val;
+          } else {
+            (void)close((int)val);
+            closed_in_pass++;
+          }
+        }
+        pos += (long)reclen;
+      }
+      for (int i = 0; i < bcount; i++) {
+        (void)close(batch[i]);
+        closed_in_pass++;
+      }
+    }
+    if (closed_in_pass == 0) {
+      break;
+    }
+  }
+  close(dirfd);
+  return 0;
+}
+#endif
+
 static void sf_close_extra_fds(void) {
 #if defined(__linux__) && defined(SYS_close_range)
   if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0) {
     return;
   }
 #endif
+#if defined(__linux__) && defined(SYS_getdents64)
+  if (sf_close_via_proc_self_fd() == 0) {
+    return;
+  }
+#endif
+  /* A2-16: When neither `close_range` nor `/proc/self/fd` is available,
+   * clamp fallback scan to 65536 (never 4096) so high descriptors do not leak. */
   long max_fd = sysconf(_SC_OPEN_MAX);
-  if (max_fd < 3 || max_fd > 65536L) {
-    max_fd = 4096L;
+  if (max_fd < 3L || max_fd > 65536L) {
+    max_fd = 65536L;
   }
   for (int fd = 3; fd < (int)max_fd; fd++) {
     (void)close(fd);
   }
 }
 
-/*
- * Safely execute `objdump -d <binary_path>` via fork()+execvp() (no shell)
- * with strict O_CLOEXEC pipe creation and child FD hygiene (closing all
- * unintended descriptors >= 3 before execvp), returning the captured
- * disassembly bytes as an owned MoonBit `Bytes` (`V032-H-006`).
- * Returns empty `Bytes` if the target file is invalid or `objdump` fails.
- */
-MOONBIT_FFI_EXPORT
-moonbit_bytes_t sf_ct_run_objdump_disasm(
-  const uint8_t *path_buf,
-  int32_t path_len
-) {
-  char path[SF_CT_MAX_PATH];
-  if (sf_copy_cpath(path_buf, path_len, path) != 0) {
-    return moonbit_make_bytes(0, 0);
+static int sf_check_exec_regular(const char *candidate, char out[SF_CT_MAX_PATH]) {
+  if (!candidate || candidate[0] != '/') {
+    return -1;
+  }
+  char resolved[PATH_MAX];
+  if (realpath(candidate, resolved) == NULL) {
+    return -1;
+  }
+  size_t rlen = strlen(resolved);
+  if (rlen == 0U || rlen >= SF_CT_MAX_PATH) {
+    return -1;
   }
   struct stat st;
-  if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
-    return moonbit_make_bytes(0, 0);
+  if (stat(resolved, &st) != 0 || !S_ISREG(st.st_mode)) {
+    return -1;
   }
+  if (access(resolved, X_OK) != 0) {
+    return -1;
+  }
+  memcpy(out, resolved, rlen + 1U);
+  return 0;
+}
+
+/*
+ * Resolve `objdump` to a canonical absolute pinned path without consulting `PATH`
+ * (`A2-09`). If `SELUNE_CT_GATE_OBJDUMP` is set, it MUST itself be an absolute path
+ * to an executable regular file (otherwise fail closed without falling back).
+ */
+static int sf_resolve_pinned_objdump(char out[SF_CT_MAX_PATH]) {
+  const char *env_override = getenv("SELUNE_CT_GATE_OBJDUMP");
+  if (env_override != NULL && env_override[0] != '\0') {
+    return sf_check_exec_regular(env_override, out);
+  }
+  static const char *const k_trusted_objdump_paths[] = {
+    "/usr/bin/objdump",
+    "/bin/objdump",
+    "/usr/local/bin/objdump",
+  };
+  for (size_t i = 0U;
+       i < sizeof(k_trusted_objdump_paths) / sizeof(k_trusted_objdump_paths[0]);
+       i++) {
+    if (sf_check_exec_regular(k_trusted_objdump_paths[i], out) == 0) {
+      return 0;
+    }
+  }
+  return -1;
+}
+
+static int sf_execv_capture_stdout(
+  const char *abs_exe,
+  char *const argv[],
+  size_t max_bytes,
+  uint8_t **out_buf,
+  size_t *out_len
+) {
+  if (!abs_exe || abs_exe[0] != '/' || !argv || !out_buf || !out_len || max_bytes == 0U) {
+    return -1;
+  }
+  *out_buf = NULL;
+  *out_len = 0U;
   int pipefd[2];
   if (sf_pipe_cloexec(pipefd) != 0) {
-    return moonbit_make_bytes(0, 0);
+    return -1;
   }
   pid_t pid = fork();
   if (pid < 0) {
     close(pipefd[0]);
     close(pipefd[1]);
-    return moonbit_make_bytes(0, 0);
+    return -1;
   }
   if (pid == 0) {
     close(pipefd[0]);
-    if (dup2(pipefd[1], STDOUT_FILENO) < 0) {
+    if (sf_dup2_clear_cloexec(pipefd[1], STDOUT_FILENO) < 0) {
       _exit(126);
     }
     if (pipefd[1] != STDOUT_FILENO) {
@@ -628,31 +768,34 @@ moonbit_bytes_t sf_ct_run_objdump_disasm(
     if (devnull < 0) {
       _exit(126);
     }
-    if (dup2(devnull, STDIN_FILENO) < 0 || dup2(devnull, STDERR_FILENO) < 0) {
+    if (sf_dup2_clear_cloexec(devnull, STDIN_FILENO) < 0 ||
+        sf_dup2_clear_cloexec(devnull, STDERR_FILENO) < 0) {
       _exit(126);
     }
-    if (devnull > STDERR_FILENO) {
+    if (devnull != STDIN_FILENO && devnull != STDOUT_FILENO && devnull != STDERR_FILENO) {
       close(devnull);
     }
     sf_close_extra_fds();
-    char *const argv[] = { (char *)"objdump", (char *)"-d", path, NULL };
-    execvp("objdump", argv);
+    execv(abs_exe, argv);
     _exit(127);
   }
   close(pipefd[1]);
-  size_t cap = 262144U;
+  size_t cap = max_bytes < 262144U ? max_bytes : 262144U;
+  if (cap < 4096U) {
+    cap = 4096U;
+  }
   size_t total = 0U;
   uint8_t *buf = (uint8_t *)malloc(cap);
   int read_err = (buf == NULL);
   while (!read_err) {
     if (total == cap) {
-      if (cap >= SF_CT_MAX_OBJDUMP_BYTES) {
+      if (cap >= max_bytes) {
         read_err = 1;
         break;
       }
       size_t next_cap = cap * 2U;
-      if (next_cap > SF_CT_MAX_OBJDUMP_BYTES) {
-        next_cap = SF_CT_MAX_OBJDUMP_BYTES;
+      if (next_cap > max_bytes) {
+        next_cap = max_bytes;
       }
       uint8_t *grown = (uint8_t *)realloc(buf, next_cap);
       if (!grown) {
@@ -685,6 +828,87 @@ moonbit_bytes_t sf_ct_run_objdump_disasm(
   }
   if (read_err || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || total == 0U) {
     free(buf);
+    return -1;
+  }
+  *out_buf = buf;
+  *out_len = total;
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_resolve_objdump_path(uint8_t *out_buf, int32_t cap) {
+  if (!out_buf || cap <= 0) {
+    return -1;
+  }
+  char objdump_abs[SF_CT_MAX_PATH];
+  if (sf_resolve_pinned_objdump(objdump_abs) != 0) {
+    return -1;
+  }
+  return sf_copy_cstr(objdump_abs, out_buf, cap);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sf_ct_objdump_version(uint8_t *out_buf, int32_t cap) {
+  if (!out_buf || cap <= 0) {
+    return -1;
+  }
+  char objdump_abs[SF_CT_MAX_PATH];
+  if (sf_resolve_pinned_objdump(objdump_abs) != 0) {
+    return -1;
+  }
+  char *const argv[] = { objdump_abs, (char *)"--version", NULL };
+  uint8_t *buf = NULL;
+  size_t total = 0U;
+  if (sf_execv_capture_stdout(objdump_abs, argv, 65536U, &buf, &total) != 0) {
+    return -1;
+  }
+  size_t line_len = 0U;
+  while (line_len < total && buf[line_len] != '\n' && buf[line_len] != '\r') {
+    line_len++;
+  }
+  while (line_len > 0U && (buf[line_len - 1U] == ' ' || buf[line_len - 1U] == '\t')) {
+    line_len--;
+  }
+  if (line_len == 0U) {
+    free(buf);
+    return -1;
+  }
+  if (line_len > (size_t)cap) {
+    line_len = (size_t)cap;
+  }
+  memcpy(out_buf, buf, line_len);
+  free(buf);
+  return (int32_t)line_len;
+}
+
+/*
+ * Safely execute `<pinned_objdump> -d -- <binary_path>` via fork()+execv()
+ * (no PATH lookup, no shell) with strict O_CLOEXEC pipe creation, `dup2(fd, fd)`
+ * FD_CLOEXEC clearing (`A2-15`), and child FD hygiene (`A2-16`), returning the
+ * captured disassembly bytes as an owned MoonBit `Bytes` (`V032-H-006`, `A2-09`).
+ * Returns empty `Bytes` if the target file is invalid or pinned `objdump` fails.
+ */
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t sf_ct_run_objdump_disasm(
+  const uint8_t *path_buf,
+  int32_t path_len
+) {
+  char path[SF_CT_MAX_PATH];
+  if (sf_copy_cpath(path_buf, path_len, path) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  struct stat st;
+  if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+    return moonbit_make_bytes(0, 0);
+  }
+  char objdump_abs[SF_CT_MAX_PATH];
+  if (sf_resolve_pinned_objdump(objdump_abs) != 0) {
+    return moonbit_make_bytes(0, 0);
+  }
+  char *const argv[] = { objdump_abs, (char *)"-d", (char *)"--", path, NULL };
+  uint8_t *buf = NULL;
+  size_t total = 0U;
+  if (sf_execv_capture_stdout(objdump_abs, argv, SF_CT_MAX_OBJDUMP_BYTES, &buf, &total) != 0) {
     return moonbit_make_bytes(0, 0);
   }
   moonbit_bytes_t out = moonbit_make_bytes_raw((int32_t)total);

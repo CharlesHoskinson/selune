@@ -1,0 +1,26 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_curve" @curve,
+  "hoskinson/agentic_crypto_custody" @custody,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+  "moonbitlang/core/env",
+}
+
+options(
+  "alert-list": "-vartime",
+  "link": {
+    "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+      "cc-link-flags": "-pthread",
+    },
+  },
+)
