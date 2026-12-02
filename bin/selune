@@ -768,11 +768,26 @@ EOF
   info "Running (cd spec && lake build) inside memory cap (${SELUNE_MEMORY_MAX:-8G}) ..."
   local rc=0
   (
+    set -o pipefail
     cd "$REPO_ROOT/spec"
-    run_scoped env -u GIT_NO_LAZY_FETCH lake build
-  ) >"$log_file" 2>&1 || rc=$?
-
-  cat "$log_file"
+    if [ "${SELUNE_LAKE_SERIAL:-0}" = "1" ]; then
+      local cpu_prefix=()
+      if command -v taskset >/dev/null 2>&1; then
+        cpu_prefix=(taskset -c 0,1)
+      fi
+      for tgt in ecdsa_algebra_proofs silverfire_field_bv_proofs wasm_signing_algebra_proofs EcdsaProofAudit cardano_conway_proofs commit_queue_proofs ProofAudit ""; do
+        if [ -n "$tgt" ]; then
+          info "spec-build target: ${tgt}"
+          run_scoped env -u GIT_NO_LAZY_FETCH "${cpu_prefix[@]}" lake build --try-cache "$tgt"
+        else
+          info "spec-build target: all default targets"
+          run_scoped env -u GIT_NO_LAZY_FETCH "${cpu_prefix[@]}" lake build --try-cache
+        fi
+      done
+    else
+      run_scoped env -u GIT_NO_LAZY_FETCH lake build --try-cache
+    fi
+  ) 2>&1 | tee "$log_file" || rc=$?
 
   local sorry_warnings=0
   sorry_warnings="$(grep -c "declaration uses 'sorry'" "$log_file" || true)"

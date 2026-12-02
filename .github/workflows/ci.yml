@@ -23,7 +23,7 @@ jobs:
   core-tests-and-mars:
     name: Toolchain, Unit/Integration Tests, Warden & MARS Release Audit
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -125,9 +125,18 @@ jobs:
           ./bin/selune mars check openspec/changes/selune-cardano-ledger/obligations.mars --fresh
           ./bin/selune mars check openspec/changes/selune-wasm-signing/obligations.mars --fresh --exercise
 
+      - name: Cache Lean 4 spec/.lake build artifacts
+        uses: actions/cache@v4
+        with:
+          path: spec/.lake
+          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
+          restore-keys: |
+            spec-lake-${{ runner.os }}-
+
       - name: Lean 4 formal specification build (required before MARS audit)
         env:
           GIT_NO_LAZY_FETCH: "0"
+          SELUNE_LAKE_SERIAL: "1"
         run: ./bin/selune spec-build
 
       - name: Fail-closed MARS formal release audit
@@ -225,7 +234,7 @@ jobs:
   proofs-and-lean:
     name: MoonBit SMT Proofs, Formal Bridge Replay & Lean 4 Spec Build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -296,9 +305,18 @@ jobs:
           fi
           ./bin/selune prove --machine-int --jobs 2 --timeout 30 selunecraft
 
+      - name: Cache Lean 4 spec/.lake build artifacts
+        uses: actions/cache@v4
+        with:
+          path: spec/.lake
+          key: spec-lake-${{ runner.os }}-${{ hashFiles('spec/lean-toolchain', 'spec/lakefile.toml', 'spec/lake-manifest.json') }}
+          restore-keys: |
+            spec-lake-${{ runner.os }}-
+
       - name: Lean 4 formal specification build
         env:
           GIT_NO_LAZY_FETCH: "0"
+          SELUNE_LAKE_SERIAL: "1"
         run: ./bin/selune spec-build
 
       - name: Mandatory Lean 4 and LLVM-IR formal bridge tests
