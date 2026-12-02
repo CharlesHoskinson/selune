@@ -130,25 +130,25 @@ When committing a parallel result, the ledger shall reproduce the serial state a
 
 ### Requirement CL-REQ-037: Failed or stale worker verdicts
 
-If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and retain the uncommitted state.
+If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and leave the canonical pre-state unchanged.
 
 #### Scenario: Qualified case
 
 - **GIVEN** in-flight work and injected worker loss, duplicate results, cancellation or changed input identity
 - **WHEN** a reply is missing, duplicated or stale
-- **THEN** the coordinator discards unusable replies, preserves uncommitted state and confirms exit before reusing shared resources
+- **THEN** the coordinator discards unusable replies, leaves the canonical pre-state unchanged and confirms teardown via owned-endpoint EOF and parent-identity verification within the manifest deadline before reusing shared resources
 
 #### Scenario: Negative control
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
-- **WHEN** a result with a stale sequence, digest or budget is accepted
+- **WHEN** a result with a stale sequence, digest or budget is accepted or mutates canonical pre-state
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
 #### Scenario: Stale verdict and worker-fault controls
 
 - **GIVEN** a stale result fixture and a worker infrastructure failure before commit
 - **WHEN** the bounded model exercises the accept-stale-verdict mutant and the worker-fault-as-script-failure mutant
-- **THEN** each mutant produces a reachable counterexample. Runtime replay confirms the infrastructure failure is kept distinct from phase-2 settlement
+- **THEN** each mutant produces a reachable counterexample. Runtime replay confirms the infrastructure failure leaves canonical pre-state unchanged and stays distinct from phase-2 settlement
 
 ### Requirement CL-REQ-038: Plutus conformance matrix
 
@@ -164,4 +164,26 @@ The conformance runner shall compare serialized contexts, evaluator outcomes and
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
 - **WHEN** a cost-model or language cell is omitted
+- **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
+
+### Requirement CL-REQ-039: Serial recovery and cancellation
+
+If a worker verdict is discarded, then the ledger shall preserve the canonical pre-state, obtain that verdict by serial evaluation when the caller still authorizes the work, return a typed cancellation when the caller withdraws the work, and shall not treat a worker fault as a script failure.
+
+#### Scenario: Qualified case
+
+- **GIVEN** a discarded worker verdict caused by worker failure, timeout or stale input identity while the caller still authorizes the transaction
+- **WHEN** the serial coordinator recovers the verdict
+- **THEN** the canonical pre-state is preserved prior to serial evaluation, the verdict is obtained serially with identical state and receipt bytes, and no worker fault is converted into a phase-2 script failure
+
+#### Scenario: Withdrawn work cancellation
+
+- **GIVEN** a discarded worker verdict whose caller has withdrawn authorization before recovery completes
+- **WHEN** the coordinator processes the cancellation
+- **THEN** mandatory serial recovery does not execute, the coordinator returns a typed cancellation outcome, and the canonical pre-state remains unchanged
+
+#### Scenario: Negative control
+
+- **GIVEN** the same pinned acceptance case and a separately identified test control
+- **WHEN** a worker fault is settled as a phase-2 script failure, serial recovery runs after caller withdrawal, or canonical pre-state is mutated before commit
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit

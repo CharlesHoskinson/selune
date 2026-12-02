@@ -81,7 +81,7 @@ The formal verification gate shall require Lean 4 theorem checks, Quint invarian
 #### Scenario: Negative control
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
-- **WHEN** a theorem has an unapproved axiom, a mutant survives or a mirror replaces the required shipped contract
+- **WHEN** a theorem has an unapproved axiom, an unreviewed compiler-trust dependency is credited at kernel level, a mutant survives or a mirror replaces the required shipped contract
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
 ### Requirement CL-REQ-065: Live proof receipt admission

@@ -72,18 +72,18 @@ When hashing ledger data or evaluating hash builtins, Silverfire shall return th
 
 ### Requirement CL-REQ-044: Praos VRF profile
 
-When proving or verifying Praos VRF outputs, Silverfire shall implement the pinned Cardano `ECVRF-ED25519-SHA512-Elligator2` profile.
+When proving or verifying Praos VRF outputs, Silverfire shall implement the Cardano `ECVRF-ED25519-SHA512-Elligator2` construction version, proof encoding and exact proof length fixed at M1 from the pinned Cardano base implementation and vectors.
 
 #### Scenario: Qualified case
 
-- **GIVEN** pinned Cardano base profile vectors for keys, proofs, domain and output derivation
+- **GIVEN** the M1 profile record derived from the pinned Cardano base implementation and vectors naming the ECVRF construction version, standard or batch-compatible selection, proof encoding and exact byte length
 - **WHEN** the adapter verifies or generates under the declared test custody
-- **THEN** proof encoding, verification and derived output agree with the reference and the scoped implementation proof applies
+- **THEN** construction version, proof encoding, exact proof length, verification and derived output agree with the reference and the scoped implementation proof applies
 
 #### Scenario: Negative control
 
 - **GIVEN** the same pinned acceptance case and a separately identified test control
-- **WHEN** a mismatched domain, malformed proof or unsupported profile is accepted
+- **WHEN** an unpinned proof length, wrong construction version, mismatched domain, malformed proof or unsupported profile is accepted
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
 ### Requirement CL-REQ-045: Sum6 and Sum7 KES
@@ -126,19 +126,25 @@ The Silverfire release gate shall require evidence for all applicable gates `CAG
 
 ### Requirement CL-REQ-047: Guarded native custody
 
-Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena with `MADV_DONTFORK` and verified zeroization.
+Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena whose pages no child process inherits and verified zeroization, qualified per advertised target or returning a typed unsupported result.
 
 #### Scenario: Acceptance
 
-- **GIVEN** a native candidate, its guarded custody activation manifest and separate bounded safety and binary erasure receipts
-- **WHEN** Cardano checks the qualified target and exercises inheritance and wipe controls on the native runtime
-- **THEN** the supported target admits guarded custody and native-test observes the declared MADV_DONTFORK and wipe outcomes
+- **GIVEN** a Linux native candidate, its guarded custody activation manifest and separate bounded safety and binary erasure receipts
+- **WHEN** Cardano checks the Linux target and exercises inheritance and wipe controls on the actual execution path
+- **THEN** the Linux target admits guarded custody and native-test observes the declared `MADV_DONTFORK` non-inheritance and verified zeroization outcomes
+
+#### Scenario: Non-Linux target qualification or typed unsupported
+
+- **GIVEN** an advertised non-Linux native target and its actual custody execution path
+- **WHEN** Cardano evaluates custody eligibility for that target
+- **THEN** the target either supplies equivalent process-inheritance prevention and verified wipe evidence for its actual execution path or returns a typed unsupported result
 
 #### Scenario: Negative control
 
-- **GIVEN** a failed guard setup, omitted wipe control or mismatched binary-erasure receipt
+- **GIVEN** a failed guard setup, omitted wipe control, mismatched binary-erasure receipt or administrative backend substitution without actual-path evidence
 - **WHEN** the integration gate compares the observed result and handoff digests
-- **THEN** the unsupported or unsafe custody route is unavailable and the dependent claim is blocked
+- **THEN** no qualification credit is granted, the unsafe custody route is unavailable and the dependent claim is blocked
 
 ### Requirement CL-REQ-048: Shipped constant-time scope
 
