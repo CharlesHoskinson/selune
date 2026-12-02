@@ -4835,7 +4835,9 @@ pub fn check_coordinator_fence_mirror_parity(
     kernels_src,
   )
   let findings : Array[Finding] = []
-  if proof_sha == "" {
+  let proof_ok = is_exact_sha256_lower_hex(proof_sha)
+  let prod_ok = is_exact_sha256_lower_hex(prod_sha)
+  if !proof_ok {
     findings.push({
       id: "WD-DRIFT-001",
       category: "formal-mirror-drift",
@@ -4844,7 +4846,8 @@ pub fn check_coordinator_fence_mirror_parity(
       evidence: "proofs/crypto/crypto_kernels.mbt missing advance_ticket_fence definition",
       remediation: "Restore advance_ticket_fence in proofs/crypto/crypto_kernels.mbt and keep libs/crypto_execution/coordinator.mbt synchronized.",
     })
-  } else if prod_sha == "" {
+  }
+  if !prod_ok {
     findings.push({
       id: "WD-DRIFT-001",
       category: "formal-mirror-drift",
@@ -4853,7 +4856,8 @@ pub fn check_coordinator_fence_mirror_parity(
       evidence: "libs/crypto_execution/coordinator.mbt missing advance_monotonic_counter_checked matching proofs/crypto/crypto_kernels.mbt::advance_ticket_fence",
       remediation: "Implement advance_monotonic_counter_checked in libs/crypto_execution/coordinator.mbt matching advance_ticket_fence statement-for-statement.",
     })
-  } else if prod_sha != proof_sha {
+  }
+  if proof_ok && prod_ok && prod_sha != proof_sha {
     findings.push({
       id: "WD-DRIFT-001",
       category: "formal-mirror-drift",

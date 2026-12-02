@@ -16,11 +16,13 @@
 // Scope:
 //   - Covers: immediate vs lagging anchor persistence (`S:F-01`), partial-write
 //     truncate verification vs unverified truncate, post-WAL anchor write
-//     failure fencing, crash-recovery reopen validation, and negative controls.
+//     failure fencing, scaled ancestor-window crossing (`wal_tip > ANCESTOR_WINDOW`)
+//     and WAL checkpoint compaction with anchor continuity (`B-07`),
+//     crash-recovery reopen validation, and negative controls.
 //   - Does NOT cover: byte-level HMAC/SHA-256 framing (abstracted to monotonic
-//     sequence tips and `wal_torn`), `flock` PID inheritance, or compaction.
+//     sequence tips and `wal_torn`) or `flock` PID inheritance.
 //   - Update rule: update and re-verify this spec before altering WAL/anchor
-//     commit order or fencing rules in `libs/crypto_custody/`.
+//     commit order, compaction, or fencing rules in `libs/crypto_custody/`.
 
 module CustodyWalAnchorTypes {
   type WalMode =
@@ -37,6 +39,7 @@ module CustodyWalAnchorTypes {
     | ActInit
     | ActAppendWalReservation
     | ActAppendWalResolution
+    | ActCompactWalCheckpoint
     | ActPartialWriteTruncateOk
     | ActPartialWriteTruncateFail
     | ActAnchorWriteFail
@@ -51,7 +54,12 @@ module CustodyWalAnchorCore {
 
   const INIT_MODE: WalMode
 
-  pure val MAX_TIP: int = 6
+  // Scaled ancestor-window bound for 20-step bounded simulation: production
+  // `JOURNAL_MAX_CHAIN_HISTORY = 32` is scaled here to `ANCESTOR_WINDOW = 3`
+  // so crossing `ANCESTOR_WINDOW + 1 = 4` and executing durable compaction
+  // with anchor continuity are reachable well within `MAX_STEPS = 20`.
+  pure val ANCESTOR_WINDOW: int = 3
+  pure val MAX_TIP: int = 8
 
   // =========================================================================
   // State Variables
@@ -63,6 +71,12 @@ module CustodyWalAnchorCore {
   var disk_anchor: int
   // Highest sequence tip acknowledged `Ok(())` to the custody caller.
   var acknowledged_tip: int
+  // Highest sequence tip absorbed into a durable compacted checkpoint.
+  var compacted_tip: int
+  // Number of completed durable WAL compactions.
+  var compaction_count: int
+  // True once live WAL commits cross `ANCESTOR_WINDOW + 1`.
+  var ancestor_window_crossed: bool
   // True iff `wal.v3` currently holds an untruncated partial/torn tail.
   var wal_torn: bool
   // True iff the sink is fenced after an ambiguous write/sync/anchor fault.
@@ -103,6 +117,9 @@ module CustodyWalAnchorCore {
     wal_tip' = 0,
     disk_anchor' = 0,
     acknowledged_tip' = 0,
+    compacted_tip' = 0,
+    compaction_count' = 0,
+    ancestor_window_crossed' = false,
     wal_torn' = false,
     fenced' = false,
     mode' = INIT_MODE,
@@ -116,7 +133,7 @@ module CustodyWalAnchorCore {
   }
 
   // =========================================================================
-  // Transitions (Normal Custody Commits, Faults, Adversary Rollback, Reopen)
+  // Transitions (Normal Custody Commits, Compaction, Faults, Rollback, Reopen)
   // =========================================================================
 
   // Append a nonce-reservation WAL record and acknowledge it to the caller.
@@ -130,6 +147,9 @@ module CustodyWalAnchorCore {
       wal_tip' = nextTip,
       disk_anchor' = anchorAfterCommit(mode, disk_anchor, nextTip),
       acknowledged_tip' = nextTip,
+      compacted_tip' = compacted_tip,
+      compaction_count' = compaction_count,
+      ancestor_window_crossed' = (ancestor_window_crossed or nextTip > ANCESTOR_WINDOW),
       wal_torn' = wal_torn,
       fenced' = fenced,
       mode' = mode,
@@ -152,6 +172,9 @@ module CustodyWalAnchorCore {
       wal_tip' = nextTip,
       disk_anchor' = anchorAfterCommit(mode, disk_anchor, nextTip),
       acknowledged_tip' = nextTip,
+      compacted_tip' = compacted_tip,
+      compaction_count' = compaction_count,
+      ancestor_window_crossed' = (ancestor_window_crossed or nextTip > ANCESTOR_WINDOW),
       wal_torn' = wal_torn,
       fenced' = fenced,
       mode' = mode,
@@ -165,6 +188,32 @@ module CustodyWalAnchorCore {
     }
   }
 
+  // Durable WAL compaction at a clean resolution boundary: folds live WAL tip
+  // into a durable checkpoint while preserving external anchor dominance.
+  action CompactWalCheckpoint: bool = all {
+    not(crashed),
+    not(fenced),
+    not(wal_torn),
+    not(pending_reservation),
+    wal_tip > compacted_tip,
+    wal_tip' = wal_tip,
+    disk_anchor' = anchorAfterCommit(mode, disk_anchor, wal_tip),
+    acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = wal_tip,
+    compaction_count' = compaction_count + 1,
+    ancestor_window_crossed' = (ancestor_window_crossed or wal_tip > ANCESTOR_WINDOW),
+    wal_torn' = false,
+    fenced' = fenced,
+    mode' = mode,
+    crashed' = crashed,
+    pending_reservation' = false,
+    reopened_tip' = reopened_tip,
+    reopen_status' = reopen_status,
+    silent_rollback_observed' = silent_rollback_observed,
+    accepted_append_after_torn' = accepted_append_after_torn,
+    last_action' = ActCompactWalCheckpoint,
+  }
+
   // Short `pwrite` followed by verified `ftruncate + fdatasync + fstat == old_size`.
   // Returns definite pre-commit failure (`-1`): WAL stays intact, sink stays unfenced.
   action PartialWriteAndTruncateOk: bool = all {
@@ -173,6 +222,9 @@ module CustodyWalAnchorCore {
     wal_tip' = wal_tip,
     disk_anchor' = disk_anchor,
     acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = compacted_tip,
+    compaction_count' = compaction_count,
+    ancestor_window_crossed' = ancestor_window_crossed,
     wal_torn' = false,
     fenced' = fenced,
     mode' = mode,
@@ -195,6 +247,9 @@ module CustodyWalAnchorCore {
     wal_tip' = wal_tip,
     disk_anchor' = disk_anchor,
     acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = compacted_tip,
+    compaction_count' = compaction_count,
+    ancestor_window_crossed' = ancestor_window_crossed,
     wal_torn' = true,
     fenced' = fenceAfterTruncateFail(mode, fenced),
     mode' = mode,
@@ -216,6 +271,9 @@ module CustodyWalAnchorCore {
     wal_tip' = wal_tip + 1,
     disk_anchor' = disk_anchor,
     acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = compacted_tip,
+    compaction_count' = compaction_count,
+    ancestor_window_crossed' = (ancestor_window_crossed or (wal_tip + 1) > ANCESTOR_WINDOW),
     wal_torn' = false,
     fenced' = true,
     mode' = mode,
@@ -234,6 +292,9 @@ module CustodyWalAnchorCore {
     wal_tip' = wal_tip,
     disk_anchor' = disk_anchor,
     acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = compacted_tip,
+    compaction_count' = compaction_count,
+    ancestor_window_crossed' = ancestor_window_crossed,
     wal_torn' = wal_torn,
     fenced' = fenced,
     mode' = mode,
@@ -256,6 +317,9 @@ module CustodyWalAnchorCore {
     wal_tip' = target_tip,
     disk_anchor' = disk_anchor,
     acknowledged_tip' = acknowledged_tip,
+    compacted_tip' = compacted_tip,
+    compaction_count' = compaction_count,
+    ancestor_window_crossed' = ancestor_window_crossed,
     wal_torn' = false,
     fenced' = fenced,
     mode' = mode,
@@ -279,6 +343,9 @@ module CustodyWalAnchorCore {
       wal_tip' = wal_tip,
       disk_anchor' = disk_anchor,
       acknowledged_tip' = acknowledged_tip,
+      compacted_tip' = compacted_tip,
+      compaction_count' = compaction_count,
+      ancestor_window_crossed' = ancestor_window_crossed,
       wal_torn' = wal_torn,
       fenced' = if (ok) false else true,
       mode' = mode,
@@ -286,7 +353,7 @@ module CustodyWalAnchorCore {
       pending_reservation' = pending_reservation,
       reopened_tip' = if (ok) wal_tip else reopened_tip,
       reopen_status' = if (ok) ReopenAccepted else ReopenRejected,
-      silent_rollback_observed' = (silent_rollback_observed or (ok and wal_tip < acknowledged_tip)),
+      silent_rollback_observed' = (silent_rollback_observed or (ok and (wal_tip < acknowledged_tip or wal_tip < compacted_tip))),
       accepted_append_after_torn' = accepted_append_after_torn,
       last_action' = if (ok) ActReopenAccepted else ActReopenRejected,
     }
@@ -297,6 +364,7 @@ module CustodyWalAnchorCore {
     any {
       AppendWalReservation,
       AppendWalResolution,
+      CompactWalCheckpoint,
       PartialWriteAndTruncateOk,
       PartialWriteAndTruncateFail,
       AnchorWriteFail,
@@ -314,9 +382,9 @@ module CustodyWalAnchorCore {
   // =========================================================================
 
   // After `CrashSigkill` + `JournalOnlyRollback`, `ReopenStartup` MUST NEVER
-  // accept a WAL prefix older than `acknowledged_tip`.
+  // accept a WAL prefix older than `acknowledged_tip` or `compacted_tip`.
   val NoSilentRollback: bool = and {
-    not(crashed) implies wal_tip >= acknowledged_tip,
+    not(crashed) implies (wal_tip >= acknowledged_tip and wal_tip >= compacted_tip),
     not(silent_rollback_observed),
   }
 
@@ -327,8 +395,9 @@ module CustodyWalAnchorCore {
     not(accepted_append_after_torn),
   }
 
-  // Separate external anchor always dominates every acknowledged commit.
-  val AnchorDominatesAck: bool = disk_anchor >= acknowledged_tip
+  // Separate external anchor always dominates every acknowledged commit and compaction.
+  val AnchorDominatesAck: bool =
+    disk_anchor >= acknowledged_tip and disk_anchor >= compacted_tip
 
   val SafetyInv: bool = and {
     NoSilentRollback,
@@ -336,6 +405,9 @@ module CustodyWalAnchorCore {
     AnchorDominatesAck,
     wal_tip >= 0,
     wal_tip <= MAX_TIP,
+    compacted_tip >= 0,
+    compacted_tip <= MAX_TIP,
+    compaction_count >= 0,
     disk_anchor >= 0,
     acknowledged_tip >= 0,
   }
@@ -350,6 +422,11 @@ module CustodyWalAnchorCore {
   val WitAnchorWriteFailFenced: bool = last_action == ActAnchorWriteFail and fenced
   val WitRollbackRejected: bool = last_action == ActReopenRejected and wal_tip < acknowledged_tip
   val WitCleanReopenAfterCrash: bool = last_action == ActReopenAccepted and reopened_tip >= 1
+  val WitWindowCrossedAndCompacted: bool =
+    ancestor_window_crossed and
+    compaction_count >= 1 and
+    compacted_tip >= ANCESTOR_WINDOW + 1 and
+    disk_anchor >= compacted_tip
 }
 
 // ===========================================================================
@@ -399,6 +476,26 @@ module CustodyWalAnchorSafe {
       .then(CrashSigkill)
       .then(ReopenStartup)
       .expect(SafetyInv and reopen_status == ReopenAccepted and reopened_tip == 2)
+
+  // Deterministic scenario (B-07): cross scaled ancestor window (`ANCESTOR_WINDOW + 1 = 4`),
+  // compact durable checkpoint, then reject post-compaction rollback below compacted tip.
+  run compactionCrossesWindowTest =
+    init
+      .then(AppendWalReservation)
+      .then(AppendWalResolution)
+      .then(AppendWalReservation)
+      .then(AppendWalResolution)
+      .then(CompactWalCheckpoint)
+      .expect(
+        SafetyInv and
+        WitWindowCrossedAndCompacted and
+        compacted_tip == 4 and
+        disk_anchor == 4
+      )
+      .then(CrashSigkill)
+      .then(JournalOnlyRollback(1))
+      .then(ReopenStartup)
+      .expect(SafetyInv and reopen_status == ReopenRejected and crashed and fenced)
 }
 
 // ===========================================================================

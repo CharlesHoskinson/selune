@@ -1,66 +1,87 @@
 {
-  "schema_version": "selune.rc-metrics-lock.v1",
+  "schema_version": "selune.rc-metrics-lock.v2",
   "requirement_ids": ["V032-H-043", "V032-H-044"],
-  "baseline_release": "v0.3.1",
-  "receipts": [
-    {
-      "id": "ecdsa_benchmarks_arm64",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
-      "sha256": "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c",
-      "prefix8": "6d5dc6ce"
-    },
-    {
-      "id": "ecdsa_benchmarks_x86_64",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
-      "sha256": "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442",
-      "prefix8": "c1b61acf"
-    },
-    {
-      "id": "proofs_crypto_default",
-      "path": "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
-      "sha256": "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9",
-      "prefix8": "6f1c107a"
-    },
-    {
-      "id": "ecdsa_native_ct_arm64",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
-      "sha256": "0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e",
-      "prefix8": "0d6489dd"
-    },
-    {
-      "id": "ecdsa_native_ct_x86_64",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
-      "sha256": "0a2992560957dac747afc11ebd53eb6c77a7131eb5876ec74342739564f5dbfa",
-      "prefix8": "0a299256"
-    },
-    {
-      "id": "ecdsa_native_ct_arm64_saturated",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
-      "sha256": "06eaf8f6787d2ff17faf5c600c4019c74a273913dbd352e20da6c36961a199f8",
-      "prefix8": "06eaf8f6"
-    },
-    {
-      "id": "ecdsa_native_ct_x86_64_saturated",
-      "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
-      "sha256": "7b58805c4a81204cffc89f035e6962621f3076c811f65ac1bcd200f2494a9bf0",
-      "prefix8": "7b58805c"
-    },
-    {
-      "id": "browserstack_wasm_signing",
-      "path": "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
-      "sha256": "0070bc69d3ddbeffae9df8c505c17f9272ef69180112b2da035e22bac35b8b55",
-      "prefix8": "0070bc69"
-    },
-    {
-      "id": "quint_controls_v032",
-      "path": "receipts/quint-controls-v032.json",
-      "sha256": "8991c5ebc077b4e5d56140a372642dc70ac3aa5b09424b36f703a6a6ec10b5b9",
-      "prefix8": "8991c5eb"
-    }
-  ],
+  "historical_baseline_lock": {
+    "release": "v0.3.1",
+    "admits_candidate_release": false,
+    "scope_note": "Historical v0.3.1 published baseline receipts (schema 2) and non-benchmark protocol control receipts. Locked strictly for consumer digest and median parity; does NOT satisfy V032-H-043 v0.3.2 candidate benchmark provenance admission.",
+    "receipts": [
+      {
+        "id": "ecdsa_benchmarks_arm64",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+        "sha256": "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c",
+        "prefix8": "6d5dc6ce"
+      },
+      {
+        "id": "ecdsa_benchmarks_x86_64",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+        "sha256": "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442",
+        "prefix8": "c1b61acf"
+      },
+      {
+        "id": "proofs_crypto_default",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+        "sha256": "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9",
+        "prefix8": "6f1c107a"
+      },
+      {
+        "id": "ecdsa_native_ct_arm64",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+        "sha256": "0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e",
+        "prefix8": "0d6489dd"
+      },
+      {
+        "id": "ecdsa_native_ct_x86_64",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
+        "sha256": "0a2992560957dac747afc11ebd53eb6c77a7131eb5876ec74342739564f5dbfa",
+        "prefix8": "0a299256"
+      },
+      {
+        "id": "ecdsa_native_ct_arm64_saturated",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
+        "sha256": "06eaf8f6787d2ff17faf5c600c4019c74a273913dbd352e20da6c36961a199f8",
+        "prefix8": "06eaf8f6"
+      },
+      {
+        "id": "ecdsa_native_ct_x86_64_saturated",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
+        "sha256": "7b58805c4a81204cffc89f035e6962621f3076c811f65ac1bcd200f2494a9bf0",
+        "prefix8": "7b58805c"
+      },
+      {
+        "id": "browserstack_wasm_signing",
+        "role": "historical_baseline",
+        "path": "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
+        "sha256": "0070bc69d3ddbeffae9df8c505c17f9272ef69180112b2da035e22bac35b8b55",
+        "prefix8": "0070bc69"
+      },
+      {
+        "id": "quint_controls_v032",
+        "role": "protocol_control",
+        "path": "receipts/quint-controls-v032.json",
+        "sha256": "d25ed1a6a38e096d4f38e3b285be58949d141acee408d04e27eb3ef899b0adad",
+        "prefix8": "d25ed1a6"
+      }
+    ]
+  },
+  "candidate_release_lock": {
+    "release": "v0.3.2",
+    "required_min_schema_version": 3,
+    "candidate_admission_state": "open_pending_rc_cut",
+    "scope_note": "Candidate v0.3.2 benchmark evidence remains explicitly open until --rc-cut produces schema >= 3 receipts with full provenance (clean tree_sha, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture). Any candidate receipt below schema 3, missing provenance, or from a dirty tree fails WD-BENCH-001 closed.",
+    "candidate_receipts": []
+  },
   "paired_metrics": [
     {
       "metric_id": "k1_verify_x86_64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
       "op": "secp256k1_verify",
       "sf_engine": "silverfire_native",
@@ -72,6 +93,7 @@
     },
     {
       "metric_id": "k1_verify_arm64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
       "op": "secp256k1_verify",
       "sf_engine": "silverfire_native",
@@ -83,6 +105,7 @@
     },
     {
       "metric_id": "p256_verify_x86_64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
       "op": "p256_verify",
       "sf_engine": "silverfire_native",
@@ -94,6 +117,7 @@
     },
     {
       "metric_id": "p256_verify_arm64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
       "op": "p256_verify",
       "sf_engine": "silverfire_native",
@@ -105,6 +129,7 @@
     },
     {
       "metric_id": "k1_sign_x86_64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
       "op": "secp256k1_sign_ct",
       "sf_engine": "silverfire_native",
@@ -116,6 +141,7 @@
     },
     {
       "metric_id": "p256_sign_x86_64",
+      "release_scope": "historical_v031_baseline",
       "receipt_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
       "op": "p256_sign_ct",
       "sf_engine": "silverfire_native",

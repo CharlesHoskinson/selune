@@ -1,5 +1,8 @@
 ///| V032-H-043 & V032-H-044: Pre-cut benchmark provenance gate and canonical
 /// receipt-to-consumer metric & digest lock verifier (`WD-BENCH-001`, HIGH).
+/// Strictly separates historical `v0.3.1` baseline metric locks from `v0.3.2`
+/// candidate release evidence (`R1-24`), requiring `schema_version >= 3` and
+/// complete mandatory provenance on EVERY candidate benchmark receipt.
 
 ///| Format a JSON decimal number string rounded to 2 decimal places (`xx.yy`).
 fn format_json_decimal_2dp(num_str : String) -> String? {
@@ -53,7 +56,7 @@ fn format_json_decimal_2dp(num_str : String) -> String? {
   Some(sign + whole.to_string() + "." + d1.to_string() + d2.to_string())
 }
 
-///| Check whether a string is a valid 40-char lowercase git commit SHA-1 (or 64-char SHA-256).
+///| Check whether a string is a valid 40-char lowercase git commit/tree SHA-1 (or 64-char SHA-256).
 fn is_valid_git_tree_sha(s : String) -> Bool {
   let raw = to_fixed_bytes(s)
   let len = raw.length()
@@ -70,11 +73,12 @@ fn is_valid_git_tree_sha(s : String) -> Bool {
   true
 }
 
-///| V032-H-043: Validate mandatory provenance block on a candidate benchmark receipt
-/// (`schema_version >= 3`). Rejects dirty execution tree, missing/invalid tree SHA,
-/// missing executable input digests, missing loaded library SHA-256 digests,
-/// missing compiler/linker flags, missing hardware/toolchain identity, missing
-/// blinding posture, or claimed active backend dispatch without observation.
+///| V032-H-043 (`R1-24`): Validate mandatory `schema_version >= 3` and full
+/// provenance block on a candidate benchmark receipt. Rejects schema `< 3` or
+/// missing schema, dirty execution tree, missing/invalid tree SHA, missing
+/// executable input digests, missing loaded library SHA-256 digests, missing
+/// compiler/linker flags, missing hardware/toolchain identity, missing blinding
+/// posture, or claimed active backend dispatch without observation.
 pub fn check_benchmark_receipt_provenance(
   path : String,
   content : String,
@@ -88,8 +92,12 @@ pub fn check_benchmark_receipt_provenance(
       severity: Severity::High,
       title,
       evidence: norm + ": " + ev,
-      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean tree with full provenance probes enabled.",
+      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean tree with schema_version >= 3 and full provenance probes enabled.",
     })
+  }
+  if trim_ascii(content) == "" {
+    fail("Candidate benchmark receipt empty", "empty file content")
+    return findings
   }
   let root = match wjson_parse(content) {
     Ok(v) => v
@@ -97,6 +105,20 @@ pub fn check_benchmark_receipt_provenance(
       fail("Benchmark receipt invalid JSON", e)
       return findings
     }
+  }
+  // R1-24: Strictly require schema_version >= 3 on every candidate benchmark receipt
+  match wjson_get_int(root, "schema_version") {
+    Some(sv) if sv >= 3 => ()
+    Some(sv) =>
+      fail(
+        "Candidate benchmark receipt below mandatory schema_version >= 3 floor",
+        "schema_version=" + sv.to_string() + " (required >= 3)",
+      )
+    None =>
+      fail(
+        "Candidate benchmark receipt missing integer schema_version >= 3",
+        "missing or non-integer top-level schema_version",
+      )
   }
   let prov = match wjson_get(root, "provenance") {
     Some(p) => p
@@ -110,7 +132,11 @@ pub fn check_benchmark_receipt_provenance(
   }
   match wjson_get_str(prov, "tree_sha") {
     Some(sha) if is_valid_git_tree_sha(sha) => ()
-    _ => fail("Invalid or missing clean execution tree_sha", "provenance.tree_sha invalid")
+    _ =>
+      fail(
+        "Invalid or missing clean execution tree_sha",
+        "provenance.tree_sha invalid",
+      )
   }
   match wjson_get_bool(prov, "git_dirty") {
     Some(false) => ()
@@ -146,16 +172,22 @@ pub fn check_benchmark_receipt_provenance(
       )
   }
 
-  // Loaded libraries (must be non-empty array with path + 64-hex sha256)
+  // Loaded libraries (must be non-empty array with name, path, and 64-hex sha256)
   match wjson_get(prov, "loaded_libraries") {
     Some(JArr(libs)) if libs.length() > 0 =>
       for lib in libs {
         let lname = match wjson_get_str(lib, "name") {
-          Some(s) if s != "" => s
-          _ => "<unnamed>"
+          Some(s) if trim_ascii(s) != "" => s
+          _ => {
+            fail(
+              "Loaded library entry missing name",
+              "provenance.loaded_libraries[] entry missing name",
+            )
+            "<unnamed>"
+          }
         }
         match wjson_get_str(lib, "path") {
-          Some(p) if p != "" => ()
+          Some(p) if trim_ascii(p) != "" => ()
           _ =>
             fail(
               "Loaded library entry missing path",
@@ -183,15 +215,27 @@ pub fn check_benchmark_receipt_provenance(
     Some(cf) => {
       match wjson_get_str(cf, "cc") {
         Some(s) if trim_ascii(s) != "" => ()
-        _ => fail("Missing compiler identity", "provenance.compiler_flags.cc missing")
+        _ =>
+          fail(
+            "Missing compiler identity",
+            "provenance.compiler_flags.cc missing",
+          )
       }
       match wjson_get_str(cf, "cflags") {
         Some(s) if trim_ascii(s) != "" => ()
-        _ => fail("Missing compiler flags", "provenance.compiler_flags.cflags missing")
+        _ =>
+          fail(
+            "Missing compiler flags",
+            "provenance.compiler_flags.cflags missing",
+          )
       }
       match wjson_get_str(cf, "ldflags") {
         Some(s) if trim_ascii(s) != "" => ()
-        _ => fail("Missing linker flags", "provenance.compiler_flags.ldflags missing")
+        _ =>
+          fail(
+            "Missing linker flags",
+            "provenance.compiler_flags.ldflags missing",
+          )
       }
     }
     None =>
@@ -210,20 +254,39 @@ pub fn check_benchmark_receipt_provenance(
       }
       match wjson_get_str(hw, "cpu_model") {
         Some(s) if trim_ascii(s) != "" => ()
-        _ => fail("Missing hardware cpu_model", "provenance.hardware.cpu_model missing")
+        _ =>
+          fail(
+            "Missing hardware cpu_model",
+            "provenance.hardware.cpu_model missing",
+          )
       }
     }
     None => fail("Missing hardware provenance", "provenance.hardware missing")
   }
   match wjson_get(prov, "toolchain") {
-    Some(JObj(tcs)) if tcs.length() > 0 => ()
-    _ => fail("Missing toolchain provenance", "provenance.toolchain missing or empty")
+    Some(JObj(tcs)) if tcs.length() > 0 =>
+      for pair in tcs {
+        match pair.1 {
+          JStr(s) if trim_ascii(s) != "" => ()
+          _ =>
+            fail(
+              "Toolchain provenance field empty or non-string",
+              "provenance.toolchain." + pair.0 + " invalid",
+            )
+        }
+      }
+    _ =>
+      fail(
+        "Missing toolchain provenance",
+        "provenance.toolchain missing or empty",
+      )
   }
 
   // Dispatch posture: reject any claimed active backend with observed == false
   // (allow predeclared optional probes with status == unavailable_predeclared_probe + claim_excluded == true)
   match wjson_get(prov, "dispatch") {
-    Some(JObj(entries)) if entries.length() > 0 =>
+    Some(JObj(entries)) if entries.length() > 0 => {
+      let mut observed_backend_count = 0
       for pair in entries {
         let key = pair.0
         let val = pair.1
@@ -261,7 +324,9 @@ pub fn check_benchmark_receipt_provenance(
               Some(s) => s
               None => ""
             }
-            if obs is Some(false) {
+            if obs is Some(true) {
+              observed_backend_count = observed_backend_count + 1
+            } else if obs is Some(false) {
               if claimed_active {
                 fail(
                   "Benchmark falsely asserts active backend without observation",
@@ -288,7 +353,15 @@ pub fn check_benchmark_receipt_provenance(
           _ => ()
         }
       }
-    _ => fail("Missing dispatch provenance", "provenance.dispatch missing or empty")
+      if observed_backend_count == 0 {
+        fail(
+          "Dispatch provenance lacks any observed backend",
+          "provenance.dispatch must contain at least one observed=true backend entry",
+        )
+      }
+    }
+    _ =>
+      fail("Missing dispatch provenance", "provenance.dispatch missing or empty")
   }
 
   // Blinding posture
@@ -383,11 +456,12 @@ fn extract_receipt_op_median_2dp(
   }
 }
 
-///| V032-H-044 (`WD-BENCH-001`, HIGH): Compare canonical receipt lock against
-/// live receipt files on disk AND declared Markdown, site, and `silverfire_cat`
-/// consumers (`errors_evidence.mbt`, `presets.mbt`, `README.md`, `site/`, `docs/`).
-/// Fails closed on stale medians, stale digests, missing consumers, superseded
-/// digests, denominator mismatch, or missing lower-median visibility.
+///| V032-H-043 & V032-H-044 (`WD-BENCH-001`, HIGH, `R1-24`):
+/// Enforces separated `historical_baseline_lock` (v0.3.1 published baseline
+/// consumer parity ONLY, `admits_candidate_release == false`) and
+/// `candidate_release_lock` (v0.3.2 candidate release receipts requiring
+/// `schema_version >= 3` and full V032-H-043 provenance — failing closed on
+/// missing, malformed, or schema `< 3` candidate receipts).
 pub fn check_benchmark_metric_lock(
   lock_exists : Bool,
   lock_content : String,
@@ -403,7 +477,7 @@ pub fn check_benchmark_metric_lock(
       severity: Severity::High,
       title,
       evidence: ev,
-      remediation: "Synchronize canonical receipts, docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json, libs/silverfire_cat/{errors_evidence,presets}.mbt, README.md, site/, and docs/silverfire-manual/.",
+      remediation: "Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.",
     })
   }
   if !lock_exists || trim_ascii(lock_content) == "" {
@@ -421,77 +495,252 @@ pub fn check_benchmark_metric_lock(
     }
   }
   match wjson_get_str(root, "schema_version") {
-    Some("selune.rc-metrics-lock.v1") => ()
+    Some("selune.rc-metrics-lock.v2") => ()
     _ =>
       fail(
         "Canonical benchmark metric lock schema mismatch",
-        "expected schema_version=\"selune.rc-metrics-lock.v1\"",
+        "expected schema_version=\"selune.rc-metrics-lock.v2\" separating historical_baseline_lock from candidate_release_lock",
       )
   }
 
-  // 1. Verify every canonical receipt SHA-256 matches live disk
   let locked_sha_by_path : Map[String, String] = Map([])
-  match wjson_get(root, "receipts") {
-    Some(JArr(rcpts)) if rcpts.length() > 0 =>
-      for r in rcpts {
-        let rpath = match wjson_get_str(r, "path") {
-          Some(s) if s != "" => normalize_rel_path(s)
-          _ => {
-            fail("Metric lock receipt entry missing path", "receipts[] entry missing path")
-            continue
-          }
-        }
-        let expected = match wjson_get_str(r, "sha256") {
-          Some(h) => h
-          None => ""
-        }
-        if !is_exact_sha256_lower_hex(expected) {
+  let historical_paths : Map[String, Bool] = Map([])
+
+  // 1a. Verify separated `historical_baseline_lock` (v0.3.1 baseline parity ONLY)
+  match wjson_get(root, "historical_baseline_lock") {
+    Some(hbl) => {
+      match wjson_get_str(hbl, "release") {
+        Some(rel) if trim_ascii(rel) != "" => ()
+        _ =>
           fail(
-            "Metric lock receipt has invalid 64-hex SHA-256",
-            rpath + ": invalid sha256",
+            "Historical baseline lock missing release label",
+            "historical_baseline_lock.release missing or empty",
           )
-          continue
-        }
-        locked_sha_by_path[rpath] = expected
-        match live_receipt_hashes.get(rpath) {
-          None =>
-            fail(
-              "Canonical locked receipt missing on disk",
-              rpath + ": file not found",
-            )
-          Some(live) =>
-            if live != expected {
-              fail(
-                "Canonical receipt SHA-256 drifted from metric lock",
-                rpath +
-                ": live=" +
-                slice_ascii(live, 0, 12) +
-                " != locked=" +
-                slice_ascii(expected, 0, 12),
-              )
-            }
-        }
       }
-    _ => fail("Metric lock missing receipts array", "receipts[] missing or empty")
+      match wjson_get_bool(hbl, "admits_candidate_release") {
+        Some(false) => ()
+        _ =>
+          fail(
+            "Historical baseline lock must explicitly set admits_candidate_release=false",
+            "historical_baseline_lock.admits_candidate_release must be false so v0.3.1 schema-2 receipts never admit v0.3.2 candidates",
+          )
+      }
+      match wjson_get(hbl, "receipts") {
+        Some(JArr(rcpts)) if rcpts.length() > 0 =>
+          for r in rcpts {
+            let rpath = match wjson_get_str(r, "path") {
+              Some(s) if s != "" => normalize_rel_path(s)
+              _ => {
+                fail(
+                  "Historical lock receipt entry missing path",
+                  "historical_baseline_lock.receipts[] entry missing path",
+                )
+                continue
+              }
+            }
+            let expected = match wjson_get_str(r, "sha256") {
+              Some(h) => h
+              None => ""
+            }
+            if !is_exact_sha256_lower_hex(expected) {
+              fail(
+                "Historical lock receipt has invalid 64-hex SHA-256",
+                rpath + ": invalid sha256",
+              )
+              continue
+            }
+            locked_sha_by_path[rpath] = expected
+            historical_paths[rpath] = true
+            match live_receipt_hashes.get(rpath) {
+              None =>
+                fail(
+                  "Historical locked receipt missing on disk",
+                  rpath + ": file not found",
+                )
+              Some(live) =>
+                if live != expected {
+                  fail(
+                    "Historical locked receipt SHA-256 drifted from metric lock",
+                    rpath +
+                    ": live=" +
+                    slice_ascii(live, 0, 12) +
+                    " != locked=" +
+                    slice_ascii(expected, 0, 12),
+                  )
+                }
+            }
+          }
+        _ =>
+          fail(
+            "Historical baseline lock missing receipts array",
+            "historical_baseline_lock.receipts[] missing or empty",
+          )
+      }
+    }
+    None =>
+      fail(
+        "Metric lock missing separated historical_baseline_lock section",
+        "expected top-level historical_baseline_lock object",
+      )
   }
 
-  // 2. Verify paired medians in lock match live measured values inside receipts
+  // 1b. Verify separated `candidate_release_lock` (R1-24: strict schema >= 3 provenance)
+  let candidate_paths : Map[String, Bool] = Map([])
+  match wjson_get(root, "candidate_release_lock") {
+    Some(crl) => {
+      match wjson_get_str(crl, "release") {
+        Some(rel) if trim_ascii(rel) != "" => ()
+        _ =>
+          fail(
+            "Candidate release lock missing release label",
+            "candidate_release_lock.release missing or empty",
+          )
+      }
+      match wjson_get_int(crl, "required_min_schema_version") {
+        Some(msv) if msv >= 3 => ()
+        _ =>
+          fail(
+            "Candidate release lock relaxes required_min_schema_version below 3",
+            "candidate_release_lock.required_min_schema_version must be >= 3",
+          )
+      }
+      let adm_state = match wjson_get_str(crl, "candidate_admission_state") {
+        Some("admitted") => "admitted"
+        Some("open_pending_rc_cut") => "open_pending_rc_cut"
+        Some(other) => {
+          fail(
+            "Invalid candidate_admission_state in candidate_release_lock",
+            "candidate_admission_state=\"" +
+            other +
+            "\" (expected \"admitted\" or \"open_pending_rc_cut\")",
+          )
+          other
+        }
+        None => {
+          fail(
+            "Missing candidate_admission_state in candidate_release_lock",
+            "candidate_release_lock.candidate_admission_state missing",
+          )
+          ""
+        }
+      }
+      match wjson_get(crl, "candidate_receipts") {
+        Some(JArr(cand_rcpts)) => {
+          if adm_state == "admitted" && cand_rcpts.length() == 0 {
+            fail(
+              "Candidate benchmark lock claims admitted without schema >= 3 candidate receipts",
+              "candidate_release_lock.candidate_admission_state=\"admitted\" with empty candidate_receipts[]",
+            )
+          }
+          for cr in cand_rcpts {
+            let cpath = match wjson_get_str(cr, "path") {
+              Some(s) if s != "" => normalize_rel_path(s)
+              _ => {
+                fail(
+                  "Candidate receipt entry missing path",
+                  "candidate_release_lock.candidate_receipts[] entry missing path",
+                )
+                continue
+              }
+            }
+            match historical_paths.get(cpath) {
+              Some(true) =>
+                fail(
+                  "Historical baseline receipt illegally listed as candidate release evidence",
+                  cpath + " appears in both historical_baseline_lock and candidate_release_lock",
+                )
+              _ => ()
+            }
+            let csha = match wjson_get_str(cr, "sha256") {
+              Some(h) => h
+              None => ""
+            }
+            if !is_exact_sha256_lower_hex(csha) {
+              fail(
+                "Candidate receipt entry lacks valid 64-hex SHA-256",
+                cpath + ": invalid sha256",
+              )
+              continue
+            }
+            locked_sha_by_path[cpath] = csha
+            candidate_paths[cpath] = true
+            match live_receipt_hashes.get(cpath) {
+              None =>
+                fail(
+                  "Declared candidate benchmark receipt missing on disk",
+                  cpath + ": file not found",
+                )
+              Some(live) =>
+                if live != csha {
+                  fail(
+                    "Candidate benchmark receipt SHA-256 drifted from lock",
+                    cpath +
+                    ": live=" +
+                    slice_ascii(live, 0, 12) +
+                    " != locked=" +
+                    slice_ascii(csha, 0, 12),
+                  )
+                }
+            }
+            // R1-24: Unconditionally require present, well-formed, schema >= 3 provenance
+            match live_receipt_contents.get(cpath) {
+              None =>
+                fail(
+                  "Candidate benchmark receipt content unavailable for schema >= 3 provenance verification",
+                  cpath + ": missing live receipt content",
+                )
+              Some(ctxt) =>
+                for pf in check_benchmark_receipt_provenance(cpath, ctxt) {
+                  findings.push(pf)
+                }
+            }
+          }
+        }
+        _ =>
+          fail(
+            "Candidate release lock missing candidate_receipts array",
+            "candidate_release_lock.candidate_receipts must be an array",
+          )
+      }
+    }
+    None =>
+      fail(
+        "Metric lock missing separated candidate_release_lock section",
+        "expected top-level candidate_release_lock object",
+      )
+  }
+
+  // 2. Parse locked receipts for paired-metric parity checks (fail closed on malformed JSON!)
   let parsed_receipts : Map[String, WJson] = Map([])
   live_receipt_contents.each(fn(rp, txt) {
     let norm_rp = normalize_rel_path(rp)
     match wjson_parse(txt) {
       Ok(j) => {
         parsed_receipts[norm_rp] = j
-        // If this receipt is schema_version >= 3, enforce full V032-H-043 provenance!
-        match wjson_get_int(j, "schema_version") {
-          Some(sv) if sv >= 3 =>
-            for pf in check_benchmark_receipt_provenance(norm_rp, txt) {
-              findings.push(pf)
+        // If a benchmark receipt (containing `engines`) outside candidate_receipts
+        // declares schema_version >= 3, verify its full provenance too.
+        match candidate_paths.get(norm_rp) {
+          Some(true) => ()
+          _ =>
+            match (wjson_get_int(j, "schema_version"), wjson_get(j, "engines")) {
+              (Some(sv), Some(_)) if sv >= 3 =>
+                for pf in check_benchmark_receipt_provenance(norm_rp, txt) {
+                  findings.push(pf)
+                }
+              _ => ()
             }
-          _ => ()
         }
       }
-      Err(_) => ()
+      Err(e) =>
+        match candidate_paths.get(norm_rp) {
+          // Candidate invalid JSON was already reported by check_benchmark_receipt_provenance
+          Some(true) => ()
+          _ =>
+            fail(
+              "Locked benchmark receipt invalid JSON",
+              norm_rp + ": " + e,
+            )
+        }
     }
   })
 
@@ -612,7 +861,10 @@ pub fn check_benchmark_metric_lock(
         let cpath = match wjson_get_str(c, "path") {
           Some(s) if s != "" => normalize_rel_path(s)
           _ => {
-            fail("Metric lock consumer missing path", "consumers[] entry missing path")
+            fail(
+              "Metric lock consumer missing path",
+              "consumers[] entry missing path",
+            )
             continue
           }
         }
@@ -631,7 +883,9 @@ pub fn check_benchmark_metric_lock(
           if body.contains(bad_d) {
             fail(
               "Superseded stale receipt digest remains in consumer",
-              cpath + " contains superseded digest " + slice_ascii(bad_d, 0, 12),
+              cpath +
+              " contains superseded digest " +
+              slice_ascii(bad_d, 0, 12),
             )
           }
         }

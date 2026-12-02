@@ -125,6 +125,18 @@ extern "c" fn ffi_git_structural_head(
 ) -> Int = "warden_git_structural_head"
 
 ///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_changed_paths(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_changed_paths"
+
+///|
+extern "c" fn ffi_stop_flag_present() -> Int = "warden_stop_flag_present"
+
+///|
 extern "c" fn ffi_exit(code : Int) -> Unit = "warden_exit"
 
 ///|
@@ -304,7 +316,7 @@ fn walk_repo_files(root : String) -> (Array[String], Int) {
 ///|
 fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
   let probe_errors : Array[String] = []
-  let stop_flag = file_exists("/run/user/1000/disk-governor/STOP")
+  let stop_flag = ffi_stop_flag_present() == 1
   let scratch_exists = file_exists("/mnt/ai-scratch")
   let scratch_b = @utf8.encode("/mnt/ai-scratch")
   let scratch_pct = if scratch_exists {
@@ -1350,6 +1362,32 @@ fn run_live_tick(
               }
             }
           }
+          // R1-21: Also collect EVERY discovered file-level MIRROR_SOURCE_SHA256 target
+          for fm in disc.file_mirrors {
+            let prod_p = fm.0
+            if prod_p == "" {
+              continue
+            }
+            match prod_sources.get(prod_p) {
+              Some(_) => ()
+              None => {
+                let fp = join_path(root, prod_p)
+                if file_exists(fp) {
+                  match
+                    read_file_text_checked(
+                      fp,
+                      prod_p,
+                      max_read_bytes,
+                      truncated_reads,
+                      failed_reads,
+                    ) {
+                    Some(s) => prod_sources[prod_p] = s
+                    None => ()
+                  }
+                }
+              }
+            }
+          }
           proof_scope_files.push(pf)
         }
       }
@@ -1422,8 +1460,64 @@ fn run_live_tick(
     if file_exists(qfull) {
       match read_file_outcome(qfull, max_read_bytes) {
         ReadOk(b) => quint_model_hashes[qm] = @warden.sha256_hex(b)
-        ReadTruncated(b) => quint_model_hashes[qm] = @warden.sha256_hex(b)
+        ReadTruncated(b) => {
+          truncated_reads.push(qm)
+          quint_model_hashes[qm] = @warden.sha256_hex(b)
+        }
         ReadError => failed_reads.push(qm)
+      }
+    }
+  }
+  // R1-22: Derive Quint affected paths dynamically from git diff (never hardcoded placeholders!)
+  let quint_affected_paths : Array[String] = []
+  let seen_qap : Map[String, Bool] = Map([])
+  let is_protocol_governed_path = fn(p : String) -> Bool {
+    (
+      p.has_prefix("libs/") &&
+      (
+        p.contains("custody/") ||
+        p.contains("ffi/") ||
+        p.contains("_mt/") ||
+        p.contains("_mt_web/")
+      )
+    ) ||
+    p.has_prefix("ffi/c/") ||
+    p == "spec/CustodyWalAnchor.qnt" ||
+    p == "spec/VaultSplitFfiProtocol.qnt" ||
+    p == "models/quint/silverfire_multicore.qnt"
+  }
+  let diff_cap = 262144
+  let diff_buf = FixedArray::make(diff_cap, b'\x00')
+  let rb_q = @utf8.encode(root)
+  let diff_n = ffi_git_changed_paths(rb_q, rb_q.length(), diff_buf, diff_cap)
+  if diff_n > 0 {
+    let exact_d = FixedArray::make(diff_n, b'\x00')
+    for i = 0; i < diff_n; i = i + 1 {
+      exact_d[i] = diff_buf[i]
+    }
+    for dp in split_nl(@utf8.decode_lossy(Bytes::from_array(exact_d[:]))) {
+      if is_protocol_governed_path(dp) {
+        match seen_qap.get(dp) {
+          Some(true) => ()
+          _ => {
+            seen_qap[dp] = true
+            quint_affected_paths.push(dp)
+          }
+        }
+      }
+    }
+  }
+  if quint_affected_paths.length() == 0 {
+    // Fallback strictly to live repo paths discovered on disk (zero placeholder paths)
+    for rel in files {
+      if is_protocol_governed_path(rel) {
+        match seen_qap.get(rel) {
+          Some(true) => ()
+          _ => {
+            seen_qap[rel] = true
+            quint_affected_paths.push(rel)
+          }
+        }
       }
     }
   }
@@ -1431,11 +1525,7 @@ fn run_live_tick(
     quint_rcpt_exists,
     quint_rcpt_txt,
     quint_model_hashes,
-    [
-      "libs/crypto_custody/file_sink_native.mbt",
-      "libs/crypto_ffi/csrc/mbcrypto.c",
-      "libs/silverfire_mt/pool.mbt",
-    ],
+    quint_affected_paths,
   ) {
     findings.push(f)
   }
@@ -1503,15 +1593,62 @@ fn run_live_tick(
     "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
     "receipts/quint-controls-v032.json",
   ]
+  let seen_rcpt_path : Map[String, Bool] = Map([])
+  for rp in locked_rcpt_paths {
+    seen_rcpt_path[rp] = true
+  }
+  // R1-24: Dynamically discover ANY additional candidate or baseline receipt paths declared in rc-metrics-lock-v032.json
+  for line in split_nl(bench_lock_txt) {
+    if line.contains("\"path\"") && line.contains(".json\"") {
+      let raw_l = @utf8.encode(line)
+      let len_l = raw_l.length()
+      let mut colon = -1
+      for i = 0; i < len_l; i = i + 1 {
+        if raw_l[i] == b':' {
+          colon = i
+          break
+        }
+      }
+      if colon >= 0 {
+        let mut q1 = -1
+        for i = colon + 1; i < len_l; i = i + 1 {
+          if raw_l[i] == b'"' {
+            q1 = i + 1
+            break
+          }
+        }
+        if q1 >= 0 {
+          let mut q2 = q1
+          while q2 < len_l && raw_l[q2] != b'"' {
+            q2 = q2 + 1
+          }
+          if q2 > q1 && q2 < len_l {
+            let seg = FixedArray::make(q2 - q1, b'\x00')
+            for k = q1; k < q2; k = k + 1 {
+              seg[k - q1] = raw_l[k]
+            }
+            let cand_p = @utf8.decode_lossy(Bytes::from_array(seg[:]))
+            if cand_p.has_suffix(".json") {
+              match seen_rcpt_path.get(cand_p) {
+                Some(true) => ()
+                _ => {
+                  seen_rcpt_path[cand_p] = true
+                  locked_rcpt_paths.push(cand_p)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
   for rp in locked_rcpt_paths {
     let rfull = join_path(root, rp)
     if file_exists(rfull) {
       match read_file_outcome(rfull, max_read_bytes) {
         ReadOk(b) => {
           live_rcpt_hashes[rp] = @warden.sha256_hex(b)
-          if rp.contains("ecdsa-benchmarks") {
-            live_rcpt_contents[rp] = @utf8.decode_lossy(b)
-          }
+          live_rcpt_contents[rp] = @utf8.decode_lossy(b)
         }
         ReadTruncated(b) => {
           truncated_reads.push(rp)
