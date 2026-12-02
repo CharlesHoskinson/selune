@@ -1,7 +1,7 @@
 {
-  "ontology_version": 6,
+  "ontology_version": 7,
   "source_id": "selune://v0.3.1/platform-ontology",
-  "source_rev": "v031-unified-ontology-v6-4c109afdc103",
+  "source_rev": "v031-unified-ontology-v7-5b90d0172312",
   "classes": [
     {
       "class_id": "ReleaseProgram",
@@ -204,24 +204,28 @@
     {
       "id": "prog:selune-v031",
       "class_id": "ReleaseProgram",
-      "label": "Selune v0.3.1: Verified Cryptographic Platform, Jasmin & ARMv8-A Hybrid Kernels, Guarded Custody, Safe Multicore, Browser WASM Signer & Cardano Conway Ledger",
+      "label": "Selûne v0.3.1 (Silverfire Crucible): Verified Cryptographic Platform, Jasmin & ARMv8-A Hybrid Kernels, Guarded Custody, Safe Multicore, Browser WASM Signer & Cardano Conway Ledger",
       "props": {
         "version": "0.3.1",
+        "codename": "Silverfire Crucible",
         "supersedes": "selune://v0.3.0/unified-plan (ontology_version=5)",
-        "git_head": "4c109afdc103",
+        "git_head": "5b90d0172312",
         "file_path": "README.md",
         "libraries_count": 48,
+        "native_tests_verified": "1,174/1,174",
         "mars_ledgers_count": 7,
-        "mars_pins_verified": "606/606 (HEAD 4c109af; 604/604 R10 baseline)",
+        "mars_pins_verified": "606/606 (HEAD 5b90d0172312)",
+        "warden_mirrors_verified": "4/4",
         "cag_hard_gates": "36/36",
-        "dudect_ct_receipts": "4/4 dual-host Admitted (idle + 16-worker saturated on ARMv9 & x86-64)",
+        "dudect_ct_receipts": "4/4 dual-host Admitted (bf99c7a7, idle + 16-worker saturated on ARMv9 & x86-64)",
         "cbmc_properties_proved": 14289,
         "tribble_executions": 2797493,
         "lean_theorems_audited": "215+38",
         "moon_prove_crypto_goals": 48,
-        "graphify_nodes": 13957,
-        "graphify_edges": 21567,
-        "graphify_communities": 729
+        "diataxis_pages_indexed": 18,
+        "graphify_nodes": 14010,
+        "graphify_edges": 21738,
+        "graphify_communities": 679
       }
     },
     {
@@ -1247,7 +1251,7 @@
     {
       "id": "sub:crypto-execution-sessions",
       "class_id": "Subsystem",
-      "label": "Deterministic Crypto Execution, Threshold Sessions, SMT Store & Metered VM",
+      "label": "Deterministic Crypto Execution (advance_monotonic_counter_checked Saturation Guard), Threshold Sessions, SMT Store & Metered VM",
       "props": {
         "file_path": "libs/crypto_execution/moon.mod"
       }
@@ -1343,7 +1347,7 @@
     {
       "id": "sub:warden-bounded-audit",
       "class_id": "Subsystem",
-      "label": "Selune Warden Persistent Watcher (WD-PY-001, WD-ATTR-001/002, WD-CAG-001..006) & Lyapunov Bounded-Audit Policy",
+      "label": "Selune Warden Persistent Watcher (WD-PY-001, WD-ATTR-001/002, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors) & Lyapunov Bounded-Audit Policy",
       "props": {
         "file_path": "libs/warden/checks.mbt"
       }
@@ -1453,6 +1457,54 @@
       }
     },
     {
+      "id": "ctrl:wd-api-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-API-001: Negative Crypto API Surface Check (Blocks Secret-to-Bytes Escapes, Scalar Debug Derives & Mutable AdditionChain)",
+      "props": {
+        "file_path": "libs/warden/checks.mbt"
+      }
+    },
+    {
+      "id": "ctrl:wd-err-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-ERR-001: Error-Discard & Shell-Loop Check (Blocks Ignored ffi_secret_wipe, load_into, ftruncate & Unchecked Makefile Loops)",
+      "props": {
+        "file_path": "libs/warden/checks.mbt"
+      }
+    },
+    {
+      "id": "ctrl:wd-arena-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-ARENA-001: Guarded 768 B Secret-Workspace Check (Enforces >=768B Slot & Zero Thread-Stack Secret Arrays)",
+      "props": {
+        "file_path": "libs/warden/checks.mbt"
+      }
+    },
+    {
+      "id": "ctrl:wd-drift-001-4mirrors",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-DRIFT-001: 4/4 Formal Proof-Mirror Parity (mont.mbt, fe9.mbt, bbody_exec.mbt & coordinator.mbt <-> proofs/crypto/crypto_kernels.mbt)",
+      "props": {
+        "file_path": "libs/warden/checks.mbt"
+      }
+    },
+    {
+      "id": "ctrl:coordinator-saturation-guard",
+      "class_id": "SecurityControl",
+      "label": "Coordinator Monotonic Counter Saturation Guard (advance_monotonic_counter_checked Mirroring proofs/crypto/crypto_kernels.mbt::advance_ticket_fence)",
+      "props": {
+        "file_path": "libs/crypto_execution/coordinator.mbt"
+      }
+    },
+    {
+      "id": "ctrl:wipe-byte-array-ffi",
+      "class_id": "SecurityControl",
+      "label": "Guarded Secret-Buffer Escape Removal & C FFI wipe_byte_array (read_bytes Deleted, mbcrypto_mbt_wipe_byte_array, Fail-Closed live & WIPE_VERIFY_FAILED Propagation)",
+      "props": {
+        "file_path": "libs/crypto_ffi/secret_arena.mbt"
+      }
+    },
+    {
       "id": "proof:lean-main-audit",
       "class_id": "FormalProofSuite",
       "label": "Lean 4.35.0 Platform ProofAudit (215 Audited Theorems, 0 sorry, Standard Axioms Only)",
@@ -1503,7 +1555,7 @@
     {
       "id": "proof:moonprove-crypto",
       "class_id": "FormalProofSuite",
-      "label": "MoonBit moon prove proofs/crypto (48/48 Dual-Prelude Goals: mont_fe9, ecdsa, custody)",
+      "label": "MoonBit moon prove proofs/crypto (48/48 Dual-Prelude Goals: mont_fe9, ecdsa, custody & advance_ticket_fence)",
       "props": {
         "file_path": "proofs/crypto/moon.pkg"
       }
@@ -1538,6 +1590,22 @@
       "label": "Quint ecdsa_custody.qnt (16/16 Live Mutants Killed, Custody Fencing & Rollback)",
       "props": {
         "file_path": "models/quint/ecdsa_custody.qnt"
+      }
+    },
+    {
+      "id": "proof:quint-custody-wal-anchor",
+      "class_id": "FormalProofSuite",
+      "label": "Adversarial Quint CustodyWalAnchor.qnt (5/5 Tests, 2,000-Trace Safe Pass + Buggy Lagging-Anchor & Truncate Counterexample Witnesses)",
+      "props": {
+        "file_path": "spec/CustodyWalAnchor.qnt"
+      }
+    },
+    {
+      "id": "proof:quint-vault-split-ffi",
+      "class_id": "FormalProofSuite",
+      "label": "Adversarial Quint VaultSplitFfiProtocol.qnt (4/4 Tests, 2,000-Trace Bound Handle Safe Pass + 2-3 Step Unbound-Nonce Key-Extraction Refutation)",
+      "props": {
+        "file_path": "spec/VaultSplitFfiProtocol.qnt"
       }
     },
     {
@@ -1599,7 +1667,7 @@
     {
       "id": "tool:dudect-objdump-ct",
       "class_id": "VerificationTool",
-      "label": "Dual-Host dudect Welch-t Statistical Timing & Live objdump Disassembly Auditor (28 Primitives / 31 Workloads, 46 CT Sources, 0 Leaks)",
+      "label": "Dual-Host dudect Welch-t Statistical Timing & Live objdump Disassembly Auditor (bf99c7a7, 114 CT Symbols / 31 Zero-Branch Kernels, 0 Leaks)",
       "props": {
         "file_path": "examples/oracles/ecdsa/ct/workloads.mbt"
       }
@@ -1631,7 +1699,7 @@
     {
       "id": "tool:selune-warden",
       "class_id": "VerificationTool",
-      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate: 0 CRITICAL, 0 HIGH, 606/606 MARS Pins, 36/36 CAG)",
+      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate: 0C/0H, 606/606 MARS Pins, 36/36 CAG, 4/4 Mirrors, WD-API/ERR/ARENA-001)",
       "props": {
         "file_path": "libs/warden/moon.mod"
       }
@@ -1702,7 +1770,7 @@
     {
       "id": "rcpt:ct-arm64-idle",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 1/4: ARMv9 Idle (max |t|=2.374 < 4.5, 111 objdump CT syms, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 1/4: ARMv9 Idle (bf99c7a7, max |t|=3.194 < 4.5, 114 objdump CT syms / 31 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
       }
@@ -1710,7 +1778,7 @@
     {
       "id": "rcpt:ct-arm64-sat",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 2/4: ARMv9 16-Worker Saturated (max |t|=2.568 < 4.5, 25.88M sigs @ 256.3k/s, 0 orphans, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 2/4: ARMv9 16-Worker Saturated (bf99c7a7, max |t|=4.284 < 4.5, 114 objdump CT syms, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"
       }
@@ -1718,7 +1786,7 @@
     {
       "id": "rcpt:ct-x86-idle",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 3/4: x86-64 Idle (max |t|=4.255 < 4.5, 111 objdump CT syms incl. sfj_*_sign_core_ct_x86, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 3/4: x86-64 Idle (bf99c7a7, max |t|=3.607 < 4.5, 114 objdump CT syms / 31 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json"
       }
@@ -1726,7 +1794,7 @@
     {
       "id": "rcpt:ct-x86-sat",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 4/4: x86-64 16-Worker Saturated (max |t|=1.838 < 4.5, 11.50M sigs @ 243.7k/s, 0 orphans, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 4/4: x86-64 16-Worker Saturated (bf99c7a7, max |t|=3.430 < 4.5, 114 objdump CT syms, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
       }
@@ -1838,7 +1906,7 @@
     {
       "id": "gate:selune-warden",
       "class_id": "GovernanceGate",
-      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-CAG-001..006, WD-DRIFT-001, WD-MARS-003, 606/606 MARS Pins)",
+      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors, WD-MARS-003, 606/606 MARS Pins)",
       "props": {
         "file_path": "libs/warden/checks.mbt"
       }
@@ -1854,16 +1922,16 @@
     {
       "id": "kg:graphify-codebase",
       "class_id": "KnowledgeArtifact",
-      "label": "Selune v0.3.1 Full Codebase Knowledge Graph (graphify-out/graph.json: 13957 nodes, 21567 edges, 729 communities, 0 dangling)",
+      "label": "Selune v0.3.1 Full Codebase Knowledge Graph (graphify-out/graph.json: 14010 nodes, 21738 edges, 679 communities, 0 dangling)",
       "props": {
         "file_path": "graphify-out/graph.json",
         "report_path": "graphify-out/GRAPH_REPORT.md",
         "html_path": "graphify-out/graph.html",
-        "nodes_count": 13957,
-        "edges_count": 21567,
-        "communities_count": 729,
+        "nodes_count": 14010,
+        "edges_count": 21738,
+        "communities_count": 679,
         "dangling_edges": 0,
-        "git_head": "4c109afdc103"
+        "git_head": "5b90d0172312"
       }
     },
     {
@@ -1914,9 +1982,21 @@
       }
     },
     {
+      "id": "kg:diataxis-corpus",
+      "class_id": "KnowledgeArtifact",
+      "label": "Official Diataxis Documentation Corpus (18/18 Official English Pages, 18,086 Words, SHA-256 Pinned MANIFEST.sha256)",
+      "props": {
+        "file_path": "docs/diataxis-framework/README.md",
+        "manifest_path": "docs/diataxis-framework/sources/MANIFEST.sha256",
+        "rubric_path": "docs/diataxis-framework/DIATAXIS-RUBRIC.md",
+        "pages_count": 18,
+        "words_count": 18086
+      }
+    },
+    {
       "id": "doc:readme",
       "class_id": "ArchitectureDoc",
-      "label": "Selune Platform README (v0.3.1 Canonical Front Door)",
+      "label": "Selune Platform README (v0.3.1 Silverfire Crucible Canonical Front Door)",
       "props": {
         "file_path": "README.md"
       }
@@ -1999,6 +2079,14 @@
       "label": "Bounded-Audit Protocol Specification (T0-T3 Termination Governance)",
       "props": {
         "file_path": "docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md"
+      }
+    },
+    {
+      "id": "doc:diataxis-rubric",
+      "class_id": "ArchitectureDoc",
+      "label": "Diataxis Editorial Rubric (Compass Decision Matrix, Quadrant & Anti-Collapse Rules, Quality Gates)",
+      "props": {
+        "file_path": "docs/diataxis-framework/DIATAXIS-RUBRIC.md"
       }
     }
   ],
@@ -3729,6 +3817,66 @@
       "rel": "control_in_package"
     },
     {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-api-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-api-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-err-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-err-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-arena-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-arena-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-drift-001-4mirrors",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-drift-001-4mirrors",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:crypto-execution-sessions",
+      "dst": "ctrl:coordinator-saturation-guard",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:coordinator-saturation-guard",
+      "dst": "pkg:libs/crypto_execution",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "ctrl:wipe-byte-array-ffi",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wipe-byte-array-ffi",
+      "dst": "pkg:libs/crypto_ffi",
+      "rel": "control_in_package"
+    },
+    {
       "src": "proof:lean-main-audit",
       "dst": "rank:L3",
       "rel": "qualifies_rank"
@@ -3844,6 +3992,11 @@
       "rel": "verified_by_proof"
     },
     {
+      "src": "sub:crypto-execution-sessions",
+      "dst": "proof:moonprove-crypto",
+      "rel": "verified_by_proof"
+    },
+    {
       "src": "sub:formal-verification-bridge",
       "dst": "proof:moonprove-crypto",
       "rel": "verified_by_proof"
@@ -3886,6 +4039,26 @@
     {
       "src": "sub:durable-custody-engine",
       "dst": "proof:quint-ecdsa-custody",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "proof:quint-custody-wal-anchor",
+      "dst": "rank:L1",
+      "rel": "qualifies_rank"
+    },
+    {
+      "src": "sub:durable-custody-engine",
+      "dst": "proof:quint-custody-wal-anchor",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "proof:quint-vault-split-ffi",
+      "dst": "rank:L1",
+      "rel": "qualifies_rank"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "proof:quint-vault-split-ffi",
       "rel": "verified_by_proof"
     },
     {
@@ -4884,6 +5057,26 @@
       "rel": "cross_links_artifact"
     },
     {
+      "src": "plane:governance-showcases",
+      "dst": "kg:diataxis-corpus",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "plane:agentic-core",
+      "dst": "kg:diataxis-corpus",
+      "rel": "cross_links_artifact"
+    },
+    {
+      "src": "kg:diataxis-corpus",
+      "dst": "plane:governance-showcases",
+      "rel": "artifact_indexes_plane"
+    },
+    {
+      "src": "kg:diataxis-corpus",
+      "dst": "plane:silverfire-crypto",
+      "rel": "artifact_indexes_plane"
+    },
+    {
       "src": "plane:agentic-core",
       "dst": "doc:readme",
       "rel": "documented_in"
@@ -4981,6 +5174,21 @@
     {
       "src": "plane:governance-showcases",
       "dst": "doc:bounded-audit",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:governance-showcases",
+      "dst": "doc:diataxis-rubric",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:silverfire-crypto",
+      "dst": "doc:diataxis-rubric",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:agentic-core",
+      "dst": "doc:diataxis-rubric",
       "rel": "documented_in"
     }
   ]
