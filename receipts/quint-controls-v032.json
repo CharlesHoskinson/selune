@@ -3,16 +3,20 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-03T00:22:50Z",
+  "generated_at_utc": "2026-12-03T01:26:15Z",
   "base_ref": "v0.3.1",
   "base_sha": "14a79220d36aee0f6cde6942e8048d939806a0b5",
   "head_ref": "HEAD",
-  "git_head": "7c69f247375470a0a529d99f4ed1b2aebbbf1d4e",
-  "git_tree_sha": "c2f9712fb47a3596a80716d4fdd615c40a96596c",
+  "git_head": "32d231a2c1567e3f6ffcff83465dd89d6ba5fffe",
+  "git_tree_sha": "a431678304591c347bb472c9cadb3d4f11f017d7",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "bd11863d614cff365b9934b5d9df5e87860b2999d9800b4224856e82564dac75",
   "checked_affected_paths": [
+    {
+      "path": "libs/crypto_custody/csrc/test_custody_fs_stub.c",
+      "model_id": "CustodyWalAnchor"
+    },
     {
       "path": "libs/crypto_custody/custody_fs_stub.c",
       "model_id": "CustodyWalAnchor"
@@ -30,7 +34,15 @@
       "model_id": "CustodyWalAnchor"
     },
     {
+      "path": "libs/crypto_custody/pkg.generated.mbti",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
       "path": "libs/crypto_custody/provider.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/scripts/test_cc_wrapper.sh",
       "model_id": "CustodyWalAnchor"
     },
     {
@@ -70,6 +82,10 @@
       "model_id": "VaultSplitFfiProtocol"
     },
     {
+      "path": "libs/crypto_ffi/moon.pkg",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
       "path": "libs/crypto_ffi/pkg.generated.mbti",
       "model_id": "VaultSplitFfiProtocol"
     },
@@ -79,6 +95,10 @@
     },
     {
       "path": "libs/crypto_ffi/secret_arena_test.mbt",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/secret_arena_wbtest.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
@@ -123,6 +143,10 @@
     },
     {
       "path": "libs/silverfire_mt/types.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/wire.mbt",
       "model_id": "silverfire_multicore"
     },
     {

@@ -1,6 +1,9 @@
 {
   "schema_version": "selune.rc-metrics-lock.v2",
-  "requirement_ids": ["V032-H-043", "V032-H-044"],
+  "requirement_ids": [
+    "V032-H-043",
+    "V032-H-044"
+  ],
   "historical_baseline_lock": {
     "release": "v0.3.1",
     "admits_candidate_release": false,
@@ -66,8 +69,8 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "93895ebe2a7e16ab397065bfc29610d77383f34d1e94e8fa9258da416863d676",
-        "prefix8": "93895ebe"
+        "sha256": "e49ec83c7b83d623b9217c992517c2f391ee956cefe320a315e690235a83425b",
+        "prefix8": "e49ec83c"
       }
     ]
   },
