@@ -162,7 +162,7 @@
       "libs/silverfire_ct/ct_target"
     ],
     "provenance_mode": "fresh_build_from_source_closure",
-    "expected_source_closure_sha256": "sha256:5579618cb5dff0cd62925b040bb56d0d4775ce2fce2899132c65dace3860bc54",
+    "expected_source_closure_sha256": "sha256:05078e0830d8bc5070921f1cea679b16a4d7337239caad61eb58d7c30fede97e",
     "profile": "shipped-signer",
     "extra_required_families": [
       {

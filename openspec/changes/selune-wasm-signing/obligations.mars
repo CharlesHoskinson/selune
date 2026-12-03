@@ -132,7 +132,7 @@ requirement WasmSign002ExistingTargetBoundaries:
   priority MUST
   owner "target"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "42d058fbc00534cfefc6016144de73d4763a11a7392c7f0608cc2bcbb8986e5e" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "e3ca646ec76826adc26dd5a1435c055e1f82776b600d455e1e9e31e84da90058" symbol "target_ecdsa_capability"
   code_pin "../../../libs/crypto_ecdsa/vault_native.mbt" sha256 "3de97cd746f82313425b66508bdad1a762077a0642a0a9e13d2f668d556c61b3" symbol "GuardedSecretVault::open_native_strict"
   code_pin "../../../libs/crypto_ecdsa/vault_managed.mbt" sha256 "995d682044b839b58002a9274d3850f0d637bdfbbb40e2d8c5ed0308c9d8b964" symbol "GuardedSecretVault::open_native_strict"
   x-evidence.lane "adt-compile-fail"

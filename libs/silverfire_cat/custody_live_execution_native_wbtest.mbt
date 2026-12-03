@@ -257,6 +257,33 @@ fn lift_checked_custody_diagram(
 }
 
 ///|
+///|
+/// A1-02 public-key-only domain-separated fingerprint helper:
+/// `SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)`.
+fn live_pubkey_fingerprint_hex(
+  signer : @ecdsa.EcdsaCustodySigner,
+  handle : @ecdsa.EcdsaKeyHandle,
+) -> String {
+  let (curve_id, pub33) = match signer.stored_public_key(handle).unwrap() {
+    @ecdsa.EcdsaStoredPublicKey::Secp256k1(pt) => (1, pt.to_sec1_compressed())
+    @ecdsa.EcdsaStoredPublicKey::P256(pt) => (2, pt.to_sec1_compressed())
+  }
+  let preimage : Array[Byte] = []
+  let domain = b"selune:pubkey-fp:v1\x00"
+  for i = 0; i < domain.length(); i = i + 1 {
+    preimage.push(domain[i])
+  }
+  preimage.push(b'\x00')
+  preimage.push(b'\x00')
+  preimage.push(b'\x00')
+  preimage.push(curve_id.to_byte())
+  for i = 0; i < pub33.length(); i = i + 1 {
+    preimage.push(pub33[i])
+  }
+  @codec.bytes_to_hex(@codec.sha256_bytes(Bytes::from_array(preimage)))
+}
+
+///|
 test "Gate 5C live native happy-path: real EcdsaCustodySigner + FileJournalSink + GuardedSecretVault observations conform to ecdsa-smc-custody (secp256k1) and checked P-256 / prehashed diagrams" {
   let dir = "/tmp/selune-adt-cell03-live-happy"
   live_cleanup_journal_dir(dir)
@@ -279,10 +306,6 @@ test "Gate 5C live native happy-path: real EcdsaCustodySigner + FileJournalSink 
 
   let d_k1_bytes = @core.U256::from_u64(17UL).to_be_bytes()
   let d_p2_bytes = @core.U256::from_u64(23UL).to_be_bytes()
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(d_k1_bytes).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(d_p2_bytes).unwrap()
-  let fp_k1 = @codec.bytes_to_hex(d_k1.key_material_fingerprint())
-  let fp_p2 = @codec.bytes_to_hex(d_p2.key_material_fingerprint())
 
   let h_k1 = signer.import_secp256k1_key_with_policy(
     "live-k1",
@@ -298,6 +321,8 @@ test "Gate 5C live native happy-path: real EcdsaCustodySigner + FileJournalSink 
     d_p2_bytes,
     @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
+  let fp_k1 = live_pubkey_fingerprint_hex(signer, h_k1)
+  let fp_p2 = live_pubkey_fingerprint_hex(signer, h_p2)
 
   let seen_res : Map[String, Bool] = Map([])
 
@@ -558,11 +583,7 @@ test "Gate 5C live native negative & fail-closed controls: alias double-use, res
   let seq_first = fsink.high_water_sequence()
   let cnt_first = signer.journal_entry_count()
   let sig_first = signer.sign_transcript(h_k1, "Secp256k1Cip49", tr_dup).unwrap()
-  let fp_neg_k1 = @codec.bytes_to_hex(
-    @field.SecretScalarSecp256k1::from_be_bytes(d_k1)
-    .unwrap()
-    .key_material_fingerprint(),
-  )
+  let fp_neg_k1 = live_pubkey_fingerprint_hex(signer, h_k1)
   let obs_first = extract_live_released_observation(
     signer,
     fsink,

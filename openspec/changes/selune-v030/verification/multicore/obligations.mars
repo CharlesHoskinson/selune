@@ -208,7 +208,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "cfecd4d7dee85417cfdc96f6353c2145f70a9f6d00b87d97853414cf3ffb7c8c" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"
@@ -317,7 +317,7 @@ end
 -- ============================================================================
 
 quint SilverfireMulticore:
-  file "../../../../../models/quint/silverfire_multicore.qnt" sha256 "a292368924f8c34b2aea371a7f1dac7fcc031867632ae68f32e1881aae73447c"
+  file "../../../../../models/quint/silverfire_multicore.qnt" sha256 "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34"
   main silverfire_multicore
   version "0.35.0"
   checks InvNoSlotLostOrDuplicated, InvStaleEpochRejected, InvConfirmedQuiescenceOnExit, InvWorkerFaultFailClosed, InvCanonicalMergeMatchesSerial, InvSecretIsolation, InvNoOrphanWorkers, invAll
@@ -353,7 +353,7 @@ evidence EvQuintMulticoreSimulation:
   tool quint
   file "../../../selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json" sha256 "4542f7d462e8f497e40bb03ef5647119661649a618f5191765c212ce53f52803"
   trace "../../../../../models/quint/silverfire_multicore.qnt"
-  x-input.sha256 "a292368924f8c34b2aea371a7f1dac7fcc031867632ae68f32e1881aae73447c"
+  x-input.sha256 "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34"
   x-receipt.mutants-receipt "../../../selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
   x-receipt.mutants-sha256 "4542f7d462e8f497e40bb03ef5647119661649a618f5191765c212ce53f52803"
   checks InvNoSlotLostOrDuplicated, InvStaleEpochRejected, InvConfirmedQuiescenceOnExit, InvWorkerFaultFailClosed, InvCanonicalMergeMatchesSerial, InvSecretIsolation, InvNoOrphanWorkers, invAll

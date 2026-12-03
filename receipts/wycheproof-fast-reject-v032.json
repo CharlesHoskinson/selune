@@ -10,10 +10,10 @@
   "candidate_branch": "master",
   "candidate_provenance": {
     "candidate_branch": "master",
-    "candidate_base_commit": "38b5eb848c783b2320a1f3d9f74f9fc8674914ba",
+    "candidate_base_commit": "ded526772e9d42aede3b39a666b8b6f9e388a413",
     "candidate_source_sha256": {
       "examples/oracles/ecdsa/bench/mbt/bench_core.mbt": "f4e03e5d0d8ef8a29d380a61fe98fbf63789947399456d555b5409ac2fbee917",
-      "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "c8602c2a413a6f0b314a3323089b602a5d581fb0c1da6923fec1607aaad5e244",
+      "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "1e83d6fc82e6887ad3a260a215e4db9e10d5321ce327e58770a33b0ddcae306e",
       "ffi/c/include/silverfire.h": "278dd37c1ea758929f1e74f2a5774e2659587b0b00a520d4dcfaa940884f59d7",
       "ffi/c/src/silverfire_client.c": "f1efc55229d0cb5ba4ae98fd820795cd762a321ac312716614d42181c2308ec5",
       "libs/crypto_codec/ecdsa_sig.mbt": "05641b613e0cfb7cb829e6aad60c02c769d2293580c7a2a1fc57e4376b56037c",
@@ -26,7 +26,7 @@
       "libs/crypto_ecdsa/verify_native.mbt": "4340f339921e0c66b16a493a3f0f8965aac7f7bb0ea4e00187d0b52f0ae2ccdf",
       "libs/crypto_ecdsa/verify_portable.mbt": "7ff5276958088a0124661c26cd7bd41da10522deeaabbc5f289d5c12c9ba453e"
     },
-    "candidate_source_tree_sha256": "412b1712786233e782417b58930a8a82d7f1e5ebd5112f91cec3eaccbf51aa78",
+    "candidate_source_tree_sha256": "c6b063f2e29881fa9703245f5adb56015c762da67990edf8b9f0da921f5c3aa7",
     "compiler_identity": {
       "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
       "moonc_version": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
@@ -36,11 +36,11 @@
     },
     "candidate_binary_identity": {
       "native_runner_relpath": "examples/oracles/ecdsa/bench/mbt/_build/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe",
-      "native_runner_sha256": "ec1f32be81bfd21b0475d3f02a5d59e46059354dab49a8825d3e303eb2fbc221",
-      "native_runner_bytes": 2413456,
+      "native_runner_sha256": "44ce8725bc92c1bbe326da542ce2d4ca85fdd4e7c040a059bb64b48ec9a53eb3",
+      "native_runner_bytes": 2260560,
       "selune_mcw_relpath": "libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe",
-      "selune_mcw_sha256": "c57f6286bc944974b7170a35c215a340314343fe0cca6f6594b125f589e21fbe",
-      "selune_mcw_bytes": 1244736,
+      "selune_mcw_sha256": "2bd07c41b8e53c1f6bb6e1369ecde866da647426631c0f33f71155491e8c9007",
+      "selune_mcw_bytes": 1245032,
       "build_mode": "moon build --target native --release",
       "cc_flags": "-O2 -ffunction-sections -fdata-sections",
       "stub_cc_flags": "-O2 -fno-lto -ffunction-sections -fdata-sections"
@@ -114,9 +114,9 @@
         "batches": 25,
         "baseline_median_ms": 2.902703,
         "baseline_p95_ms": 2.941935,
-        "candidate_median_ms": 2.892917,
-        "candidate_p95_ms": 2.946661,
-        "speedup_ratio": 1.0034
+        "candidate_median_ms": 2.894958,
+        "candidate_p95_ms": 2.934815,
+        "speedup_ratio": 1.0027
       },
       "wycheproof_k1_all": {
         "vectors": 464,
@@ -125,9 +125,9 @@
         "batches": 25,
         "baseline_median_ms": 5.078974,
         "baseline_p95_ms": 5.095758,
-        "candidate_median_ms": 4.303159,
-        "candidate_p95_ms": 4.312246,
-        "speedup_ratio": 1.1803
+        "candidate_median_ms": 4.296053,
+        "candidate_p95_ms": 4.30591,
+        "speedup_ratio": 1.1822
       },
       "wycheproof_p256_valid": {
         "vectors": 174,
@@ -136,9 +136,9 @@
         "batches": 25,
         "baseline_median_ms": 5.829006,
         "baseline_p95_ms": 5.849598,
-        "candidate_median_ms": 5.836986,
-        "candidate_p95_ms": 5.860394,
-        "speedup_ratio": 0.9986
+        "candidate_median_ms": 5.829116,
+        "candidate_p95_ms": 5.842076,
+        "speedup_ratio": 1
       },
       "wycheproof_p256_all": {
         "vectors": 484,
@@ -147,9 +147,9 @@
         "batches": 25,
         "baseline_median_ms": 10.981724,
         "baseline_p95_ms": 10.992588,
-        "candidate_median_ms": 8.260221,
-        "candidate_p95_ms": 8.266381,
-        "speedup_ratio": 1.3295
+        "candidate_median_ms": 8.24883,
+        "candidate_p95_ms": 8.25507,
+        "speedup_ratio": 1.3313
       }
     }
   },
@@ -1094,5 +1094,5 @@
     ]
   },
   "canonical_payload_format": "v2 length-prefixed (<len>:<val>|) canonical SHA-256 over FR_HEADER, PROV(candidate_branch,candidate_base_commit,candidate_source_tree_sha256,all 13 sorted candidate_source_sha256 entries,compiler_identity,candidate_binary_identity), PREC(path,file_sha256,matrix_payload_sha256,executed_targets,c_abi_coverage,row_count,c_abi_rows_verified_live,all_precedence_probes_identical), all 5 sorted CORPUS pins, NR(self_check_checksums and 4 corpora timings), all 16 SLICE records (metadata,transcripts,baseline/candidate timings,all baseline+7 candidate stage counters,speedup_ratio), and GATE booleans",
-  "receipt_payload_sha256": "e34963a249c8d55b7b51a55a03dccb9aaf3e7a0ec4fb24f7150898576c396df2"
+  "receipt_payload_sha256": "238af4c49f2306054e97e6f1737589b15a5c73efba83503b1ec3f58c8fca93d2"
 }

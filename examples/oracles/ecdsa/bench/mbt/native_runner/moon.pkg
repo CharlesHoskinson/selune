@@ -8,11 +8,14 @@ import {
   "hoskinson/ecdsa_bench" @bench,
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_codec" @codec,
-  "hoskinson/agentic_crypto_custody" @custody,
   "hoskinson/agentic_protocol_vocab" @vocab,
   "hoskinson/agentic_crypto_ecdsa" @ecdsa,
   "hoskinson/agentic_crypto_ffi/ecdsa_vault" @ecdsa_vault,
 }
+
+import {
+  "hoskinson/agentic_crypto_custody" @custody,
+} for "wbtest"
 
 options(
   "native-stub": [ "bench_clock.c" ],

@@ -323,6 +323,7 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@cccc271b5a6fc0db13642c266398725ae2551797730e60f99bac610a88d6b4df
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@0493360010db8df6e5ca97927c3309416902891f1d1a698a39b46d757a66233b
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@25e12417aff5bd39ccd5675119a12f4a3496136958199d1a207123a3e7ff6a41
+- evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@26a53b3d5e52ccba5275b80fd585919756a170f91023e142dcae6195491fd537
 
 ### native-boxed-struct-alloc-storm (fixed)
 Root cause: Native MoonBit boxed-struct field limbs trigger ~1.36M mi_malloc allocations per ECDSA verify, throttling single-core throughput by 51x to 57x

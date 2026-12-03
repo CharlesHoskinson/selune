@@ -77,6 +77,7 @@ pub(all) enum CustodyCapability {
 pub struct CustodyJournal {
   // private fields
 }
+pub fn CustodyJournal::capture_rollback_token(Self) -> RollbackToken
 pub fn CustodyJournal::checkpoint_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CustodyJournal::clone_snapshot(Self) -> Self
 pub fn CustodyJournal::compact(Self, max_settled_nonces? : Int32) -> CompactionSummary
@@ -111,6 +112,7 @@ pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentit
 pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
 pub fn CustodyJournal::reserved_nonces(Self) -> Array[ReservedNonceRecord]
 pub fn CustodyJournal::restore_from_sink(&DurableJournalSink, Bytes) -> Self raise CustodyError
+pub fn CustodyJournal::restore_rollback_token(Self, RollbackToken) -> Unit
 pub fn CustodyJournal::restore_snapshot(Self, Self) -> Unit
 pub fn CustodyJournal::revocation_count(Self) -> Int32
 pub fn CustodyJournal::revoke_physical_key(Self, String) -> Unit raise CustodyError
@@ -435,6 +437,13 @@ pub(all) struct ReservedNonceRecord {
   nonce_hex : String
   request_id : String
 }
+
+pub struct RollbackToken {
+  // private fields
+}
+pub fn RollbackToken::export_framed_bytes(Self) -> Bytes
+pub fn RollbackToken::lineage_id(Self) -> String
+pub fn RollbackToken::sequence_u64(Self) -> UInt64
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SecretPoolMetrics {
