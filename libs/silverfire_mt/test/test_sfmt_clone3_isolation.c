@@ -11,11 +11,12 @@
  *   (b) Competing `waitpid(-1, ..., 0)` AND competing `waitpid(-1, ..., __WALL)`
  *       host reapers CANNOT steal the admitted worker (`ECHILD`), while negative
  *       controls prove LIVE that (i) plain `clone3(CLONE_PIDFD, exit_signal = 0)`
- *       WITHOUT `CLONE_AUTOREAP` loses clone-class ownership across `execveat`
- *       (Linux `kernel/exit.c:exit_notify()` resets `exit_signal = SIGCHLD`), and
- *       (ii) `SIGCHLD`-class launch (matching glibc 2.43 `pidfd_spawn`) is stolen
- *       by `waitpid(-1, 0)` and `CLONE_AUTOREAP` rejects `exit_signal = SIGCHLD`
- *       with `EINVAL`.
+ *       WITHOUT `CLONE_AUTOREAP` loses exclusive ownership across `execveat`
+ *       (whereas in mainline Linux `kernel/signal.c:do_notify_parent()` also
+ *       forces `exit_signal` to `SIGCHLD` when `tsk->parent_exec_id != parent->self_exec_id`),
+ *       and (ii) `SIGCHLD`-class launch (matching glibc 2.43 `pidfd_spawn`) is
+ *       stolen by `waitpid(-1, 0)` and `CLONE_AUTOREAP` (`(1ULL << 34)`) rejects
+ *       `exit_signal = SIGCHLD` with `EINVAL`.
  *   (c) `SIGCHLD = SIG_IGN` and `SA_NOCLDWAIT` do NOT defeat worker exit ownership:
  *       `PIDFD_GET_INFO(PIDFD_INFO_EXIT)` preserves exact exit status and
  *       `sfmt_kill_and_reap_pidfds_tracked` confirms exit cleanly.
@@ -328,6 +329,23 @@ static void run_procfs_fd_fallback_subtests(
   printf("FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)\n");
 }
 
+typedef struct {
+  int32_t grace_ms;
+  int32_t flags;
+  int32_t rc;
+  int32_t reaped;
+  int32_t still_running;
+  int32_t ownership_lost;
+} quarantine_drain_ctx_t;
+
+static void *quarantine_drain_thread(void *arg) {
+  quarantine_drain_ctx_t *ctx = (quarantine_drain_ctx_t *)arg;
+  ctx->rc = sfmt_reap_quarantined_spawn_pidfds_detailed(
+      ctx->grace_ms, ctx->flags,
+      &ctx->reaped, &ctx->still_running, &ctx->ownership_lost);
+  return NULL;
+}
+
 int main(int argc, char **argv) {
   if (argc >= 7 && strcmp(argv[1], "--sfmt-fd") == 0) {
     return run_mock_worker(atoi(argv[2]), atoi(argv[4]), atoi(argv[6]));
@@ -449,9 +467,11 @@ int main(int argc, char **argv) {
     assert(sfmt_pid_is_alive(wp) == 0);
 
     /* NEGATIVE CONTROL B-NEG1: Plain clone3(CLONE_PIDFD, exit_signal=0) WITHOUT
-     * CLONE_AUTOREAP loses clone-class ownership across execveat on Linux
-     * (kernel/exit.c:exit_notify resets exit_signal=SIGCHLD), so waitpid(-1, 0)
-     * STEALS it and waitid(P_PIDFD, ..., WEXITED|WNOHANG|__WALL) hits ECHILD! */
+     * CLONE_AUTOREAP loses exclusive parent exit ownership across execveat
+     * (empirically on Linux 7.2/7.3; mainline kernel/signal.c:do_notify_parent()
+     * also forces SIGCHLD when tsk->parent_exec_id != parent->self_exec_id), so
+     * waitpid(-1, 0) STEALS it and waitid(P_PIDFD, ..., WEXITED|WNOHANG|__WALL)
+     * hits ECHILD! */
     {
       int true_fd = open("/bin/true", O_RDONLY | O_CLOEXEC);
       assert(true_fd >= 0);
@@ -663,6 +683,16 @@ int main(int argc, char **argv) {
                5, -1, 0, ECHILD, 1, 0, 1, 0, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
     assert(sfmt_classify_pidfd_reap_disposition_v2(
                5, -1, 0, ECHILD, 1, 0, 1, my_pid, my_pid, 1) == SFMT_REAP_CONFIRMED_EXITED);
+    /* Verified CLONE_AUTOREAP child in EXIT_DEAD -> pidfs_exit() transition
+     * (waitid=ECHILD, live PIDFD_INFO_PID with ppid==self_pid, no EXIT yet)
+     * MUST remain RETRYABLE_STILL_RUNNING (never prematurely closed as LOST!),
+     * whereas unverified ino_match==0 or wrong ppid MUST fail closed! */
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 0, my_pid, my_pid, 1) == SFMT_REAP_RETRYABLE_STILL_RUNNING);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 0, my_pid, my_pid, 0) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 0, my_pid + 1, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
     /* wait_rc == 0 with ioctl failure MUST fail closed (never send blind SIGKILL!). */
     assert(sfmt_classify_pidfd_reap_disposition_v2(
                5, 0, 0, 0, 1, -1, 0, my_pid, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
@@ -746,18 +776,43 @@ int main(int argc, char **argv) {
     assert(rdisp == SFMT_REAP_OWNERSHIP_LOST && rw_pfd == SFMT_PIDFD_LOST);
     printf("FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)\n");
 
-    /* (f.4) SFC-015: Launch deadline validation & WorkerLost cleanup classifier. */
+    /* (f.4) SFC-015: Launch deadline enforcement, pre-reserved lossless
+     * quarantine retry/reap, queue-full fail-closed reservation, and concurrent
+     * drain preservation (zero dropped/closed unconfirmed live pidfds). */
     int32_t fcls = 0, mq = 0;
     assert(sfmt_classify_launch_cleanup(1, SFMT_REAP_CONFIRMED_EXITED, ENOEXEC, &fcls, &mq) == -ENOEXEC);
     assert(fcls == SFMT_SPAWN_FAIL_EXEC && mq == 0);
+    assert(sfmt_classify_launch_cleanup(1, SFMT_REAP_CONFIRMED_EXITED, ETIMEDOUT, &fcls, &mq) == -ETIMEDOUT);
+    assert(fcls == SFMT_SPAWN_FAIL_TIMEOUT && mq == 0);
     assert(sfmt_classify_launch_cleanup(-EAGAIN, SFMT_REAP_RETRYABLE_STILL_RUNNING, ETIMEDOUT, &fcls, &mq) == -EAGAIN);
     assert(fcls == SFMT_SPAWN_FAIL_WORKER_LOST && mq == 1);
     assert(sfmt_classify_launch_cleanup(-ECHILD, SFMT_REAP_OWNERSHIP_LOST, ENOEXEC, &fcls, &mq) == -ECHILD);
     assert(fcls == SFMT_SPAWN_FAIL_WORKER_LOST && mq == 0);
 
+    int32_t fd_f4_base = sfmt_count_open_fds();
     int32_t df = -1, dp = -1, dpfd = -1;
     assert(sfmt_spawn_worker_fd_with_deadline(exec_fd, bin_u8, bin_len, 10, 0, -1, &df, &dp, &dpfd) == -EINVAL);
     assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_ARG);
+    /* Zero remaining deadline fails closed BEFORE clone3 with -ETIMEDOUT. */
+    assert(sfmt_spawn_worker_fd_with_deadline(exec_fd, bin_u8, bin_len, 10, 0, 0, &df, &dp, &dpfd) == -ETIMEDOUT);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_TIMEOUT);
+    assert(sfmt_spawn_worker_timed(bin_u8, bin_len, 10, 0, 0, &df, &dp, &dpfd) == -ETIMEDOUT);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_TIMEOUT);
+    assert(sfmt_count_open_fds() == fd_f4_base);
+
+    /* Real pre-exec stall bounded by short configured deadline (NOT 5000ms). */
+    int64_t t_stall0 = sfmt_monotonic_ms();
+    assert(sfmt_spawn_worker_fd_test_launch_stall(
+               exec_fd, bin_u8, bin_len, 10, 0, 60, 800,
+               SFMT_REAP_FLAG_ALLOW_SIGKILL, &df, &dp, &dpfd) == -ETIMEDOUT);
+    int64_t t_stall1 = sfmt_monotonic_ms();
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_TIMEOUT);
+    assert(df == -1 && dp == -1 && dpfd == -1);
+    assert((t_stall1 - t_stall0) >= 45 && (t_stall1 - t_stall0) < 450);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+    assert(sfmt_count_open_fds() == fd_f4_base);
+
+    /* Successful timed launch confirms exit and leaves empty quarantine. */
     assert(sfmt_spawn_worker_fd_with_deadline(exec_fd, bin_u8, bin_len, 10, 0, 5000, &df, &dp, &dpfd) == 0);
     struct pollfd dpf = {.fd = dpfd, .events = POLLIN, .revents = 0};
     assert(poll(&dpf, 1, 5000) == 1);
@@ -766,7 +821,90 @@ int main(int argc, char **argv) {
     assert(sfmt_kill_and_reap_pidfds_tracked(&dpfd, 1, 50, SFMT_REAP_FLAG_ALLOW_SIGKILL, &ddisp) == 1);
     assert(ddisp == SFMT_REAP_CONFIRMED_EXITED && dpfd == -1);
     assert(sfmt_quarantined_spawn_pidfd_count() == 0);
-    printf("FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)\n");
+    assert(sfmt_count_open_fds() == fd_f4_base);
+
+    /* Real retained pidfd quarantine retry -> eventual confirmed reap. */
+    assert(sfmt_spawn_worker_fd_test_launch_stall(
+               exec_fd, bin_u8, bin_len, 10, 0, 15, 5000,
+               0 /* graceful-only -> RETRYABLE_STILL_RUNNING */,
+               &df, &dp, &dpfd) == -EAGAIN);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    assert(df == -1 && dp == -1 && dpfd == -1);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 1);
+    assert(sfmt_count_open_fds() == fd_f4_base + 1);
+
+    int32_t q_reaped = -1, q_still = -1, q_lost = -1;
+    assert(sfmt_reap_quarantined_spawn_pidfds_detailed(
+               5, 0, &q_reaped, &q_still, &q_lost) == -EAGAIN);
+    assert(q_reaped == 0 && q_still == 1 && q_lost == 0);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 1);
+    assert(sfmt_count_open_fds() == fd_f4_base + 1);
+
+    assert(sfmt_reap_quarantined_spawn_pidfds_detailed(
+               0, SFMT_REAP_FLAG_ALLOW_SIGKILL, &q_reaped, &q_still, &q_lost) == 1);
+    assert(q_reaped == 1 && q_still == 0 && q_lost == 0);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+    assert(sfmt_count_open_fds() == fd_f4_base);
+
+    /* Concurrent drain + full-queue (64/64) fail-closed pre-launch reservation:
+     * fill 32 slots, start a concurrent drain holding those 32 slots in DRAINING,
+     * concurrently fill the remaining 32 slots to 64/64, verify a 65th launch
+     * fails closed BEFORE clone3 with -ENOSPC, join drain, and confirm all 64
+     * pidfds remain intact and eventually reap 64/64 with zero FD leaks. */
+    const int32_t half_cap = SFMT_MAX_POLL_FDS / 2;
+    for (int32_t i = 0; i < half_cap; i++) {
+      assert(sfmt_spawn_worker_fd_test_launch_stall(
+                 exec_fd, bin_u8, bin_len, 10, 0, 2, 8000, 0,
+                 &df, &dp, &dpfd) == -EAGAIN);
+      assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    }
+    assert(sfmt_quarantined_spawn_pidfd_count() == half_cap);
+    assert(sfmt_count_open_fds() == fd_f4_base + half_cap);
+
+    quarantine_drain_ctx_t dctx;
+    memset(&dctx, 0, sizeof(dctx));
+    dctx.grace_ms = 250;
+    dctx.flags = 0;
+    pthread_t drain_th;
+    assert(pthread_create(&drain_th, NULL, quarantine_drain_thread, &dctx) == 0);
+    struct timespec brief = {0, 15000000}; /* 15 ms so drain marks slots DRAINING */
+    (void)nanosleep(&brief, NULL);
+
+    for (int32_t i = half_cap; i < SFMT_MAX_POLL_FDS; i++) {
+      assert(sfmt_spawn_worker_fd_test_launch_stall(
+                 exec_fd, bin_u8, bin_len, 10, 0, 2, 8000, 0,
+                 &df, &dp, &dpfd) == -EAGAIN);
+      assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    }
+    assert(sfmt_quarantined_spawn_pidfd_count() == SFMT_MAX_POLL_FDS);
+
+    /* 65th launch MUST refuse fail-closed BEFORE clone3 while queue is full! */
+    assert(sfmt_spawn_worker_fd_with_deadline(
+               exec_fd, bin_u8, bin_len, 10, 0, 5000, &df, &dp, &dpfd) == -ENOSPC);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    assert(df == -1 && dp == -1 && dpfd == -1);
+    assert(sfmt_quarantined_spawn_pidfd_count() == SFMT_MAX_POLL_FDS);
+
+    assert(pthread_join(drain_th, NULL) == 0);
+    assert(dctx.rc == -EAGAIN && dctx.reaped == 0 &&
+           dctx.still_running == half_cap && dctx.ownership_lost == 0);
+    assert(sfmt_quarantined_spawn_pidfd_count() == SFMT_MAX_POLL_FDS);
+    assert(sfmt_count_open_fds() == fd_f4_base + SFMT_MAX_POLL_FDS);
+
+    /* Steady-state 64/64 full refusal check: zero unconfirmed pidfd closes/drops. */
+    assert(sfmt_spawn_worker_fd_with_deadline(
+               exec_fd, bin_u8, bin_len, 10, 0, 5000, &df, &dp, &dpfd) == -ENOSPC);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    assert(sfmt_quarantined_spawn_pidfd_count() == SFMT_MAX_POLL_FDS);
+    assert(sfmt_count_open_fds() == fd_f4_base + SFMT_MAX_POLL_FDS);
+
+    /* Final SIGKILL drain reaps all 64/64 cleanly with zero leaked FDs! */
+    assert(sfmt_reap_quarantined_spawn_pidfds_detailed(
+               0, SFMT_REAP_FLAG_ALLOW_SIGKILL, &q_reaped, &q_still, &q_lost) == SFMT_MAX_POLL_FDS);
+    assert(q_reaped == SFMT_MAX_POLL_FDS && q_still == 0 && q_lost == 0);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+    assert(sfmt_count_open_fds() == fd_f4_base);
+    printf("FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)\n");
   }
 
   assert(sfmt_close_fd(exec_fd) == 0);

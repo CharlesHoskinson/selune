@@ -3,6 +3,8 @@
 #
 # Enforces OWNER-DECISIONS.md #10 & openspec/changes/selune-v040-silverfire-closure:
 #   - Unconditional execution on huginn (x86_64) even when p256_point_pub.s bytes match
+#   - True independent pinned baseline comparator (default frozen release tag v0.3.2;
+#     self-comparison where baseline_commit == candidate_commit fails closed)
 #   - Matched full-wire boundary (`full_wire_moonbit_ffi_verify`: SEC1 compressed key
 #     decompression + DER decode + MoonBit->C FFI dispatch -> x86-64 Jasmin verifier +
 #     pinned Wycheproof v1 484/484 differential corpus)
@@ -10,10 +12,13 @@
 #   - Owner-approved 2% one-sided paired non-inferiority margin (ratio <= 1.02) on BOTH
 #     median (historical baseline 29.0912 us) AND p95 (historical baseline 29.5201 us),
 #     evaluated with 10,000-resample BCa one-sided 95% upper confidence bounds over >= 100
-#     interleaved pairs (degenerate intervals fail closed as OWED)
-#   - Clean read-only SSH smoke mode leaving zero dirty state on huginn
+#     interleaved AB/BA pairs (degenerate intervals fail closed as OWED)
+#   - Full pair-side comparator_provenance + digest-pinned raw_pairs retained in receipt
+#     so --mode evaluate independently verifies provenance, digest, and BCa recomputation
+#   - Clean read-only SSH smoke mode and ephemeral git-bundle SSH execution leaving
+#     zero dirty state on huginn
 #
-# Zero Python: bash + node + jq + sha256sum + ssh.
+# Zero Python: bash + node + jq + sha256sum + ssh + git.
 set -euo pipefail
 
 usage() {
@@ -23,22 +28,29 @@ Usage:
 
 Modes:
   smoke        Read-only SSH check against huginn (x86_64) verifying toolchain, CPU flags,
-               jasminc 2026.09.0 (OCaml 5.3.0), and local baseline receipt pin (zero dirty state)
-  evaluate     Evaluate a candidate JSON result against SFC-013 full-wire + 2% BCa margin gate
-  neg-control  Run local positive + 9 fail-closed negative controls (preparsed 25.76 us, median/p95
-               > 2% regressions, BCa UCB > 1.02, <100 pairs, degenerate interval, wrong arch,
-               unchanged-asm skip, Wycheproof mismatch)
-  local        Run full-wire P-256 verification locally (requires x86_64 host)
-  ssh          Run full-wire P-256 verification remotely on huginn in an ephemeral temp dir
-               (cleaned up on EXIT; leaves zero dirty state on huginn)
+               jasminc 2026.09.0 (OCaml 5.3.0), local baseline receipt pin, and distinct
+               pinned baseline ref resolution (zero dirty state)
+  evaluate     Evaluate a candidate measurement or emitted receipt JSON against SFC-013
+               full-wire + comparator_provenance + raw_pairs digest + 2% BCa margin gate
+  neg-control  Run local positive controls (incl. receipt round-trip) + 18 fail-closed
+               negative controls (preparsed 25.76 us, median/p95 > 2% regressions,
+               BCa UCB > 1.02, <100 pairs, degenerate interval, wrong arch, unchanged-asm
+               skip, Wycheproof mismatch, self-comparison, missing/malformed provenance,
+               missing/tampered raw_pairs/digest, reported BCa UCB mismatch)
+  local        Build independent baseline (<frozen-ref>) and candidate (HEAD) binaries
+               from clean git archives and run paired full-wire verification locally (x86_64)
+  ssh          Transfer a git bundle containing BOTH <frozen-ref> and HEAD to huginn,
+               clone an ephemeral repo, build BOTH distinct commits independently, verify
+               the receipt locally, and clean up the remote temp dir on EXIT (dirty_state=false)
 
 Options:
   --host <ssh-host>            SSH target host (default: huginn)
   --baseline-json <file>       Baseline receipt JSON (default: openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json)
-  --candidate-json <file>      Candidate measurement JSON (required for --mode evaluate)
+  --candidate-json <file>      Candidate measurement or receipt JSON (required for --mode evaluate)
   --receipt-out <file>         Write structured SFC-013 JSON verdict/receipt to <file>
   --pairs <N>                  Interleaved pair count for local/ssh run (default: 100)
-  --frozen-ref <git-ref>       Optional git ref for frozen baseline binary in local/ssh paired run (default: HEAD)
+  --frozen-ref <git-ref>       Pinned independent baseline git ref (default: v0.3.2; must differ from HEAD)
+  --candidate-ref <git-ref>    Optional candidate ref label recorded in comparator_provenance
   --allow-unpaired-point-check Allow single-run point check in --mode evaluate (marks paired BCa as NOT admitted)
   --help                       Show this help
 EOF
@@ -69,17 +81,26 @@ BASELINE_JSON="${REPO_ROOT}/openspec/changes/selune-ecdsa/receipts/ecdsa-benchma
 CANDIDATE_JSON=""
 RECEIPT_OUT=""
 PAIRS=100
-FROZEN_REF="HEAD"
+FROZEN_REF="v0.3.2"
+CANDIDATE_REF=""
 ALLOW_UNPAIRED=0
 
 ACTIVE_STAGE_DIR=""
 ACTIVE_TEMP_FILE=""
+ACTIVE_BUNDLE_FILE=""
+ACTIVE_RECHECK_FILE=""
 cleanup_all() {
     if [ -n "$ACTIVE_STAGE_DIR" ]; then
         rm -rf "${ACTIVE_STAGE_DIR:?}"
     fi
     if [ -n "$ACTIVE_TEMP_FILE" ]; then
         rm -f "${ACTIVE_TEMP_FILE:?}"
+    fi
+    if [ -n "$ACTIVE_BUNDLE_FILE" ]; then
+        rm -f "${ACTIVE_BUNDLE_FILE:?}"
+    fi
+    if [ -n "$ACTIVE_RECHECK_FILE" ]; then
+        rm -f "${ACTIVE_RECHECK_FILE:?}"
     fi
 }
 trap cleanup_all EXIT
@@ -121,6 +142,11 @@ while [ $# -gt 0 ]; do
             FROZEN_REF="$2"
             shift 2
             ;;
+        --candidate-ref)
+            [ $# -ge 2 ] || usage
+            CANDIDATE_REF="$2"
+            shift 2
+            ;;
         --allow-unpaired-point-check)
             ALLOW_UNPAIRED=1
             shift
@@ -148,6 +174,71 @@ verify_baseline_pin() {
     fi
 }
 
+validate_ref_token() {
+    local label="$1"
+    local val="$2"
+    if [ -z "$val" ] || ! [[ "$val" =~ ^[A-Za-z0-9._/@~^+-]+$ ]]; then
+        echo "FAIL [INVALID_GIT_REF]: ${label} must match ^[A-Za-z0-9._/@~^+-]+$ (got '${val}')" >&2
+        exit 2
+    fi
+}
+
+CANDIDATE_REF_RESOLVED=""
+CANDIDATE_COMMIT=""
+CANDIDATE_TREE_SHA=""
+BASELINE_COMMIT=""
+BASELINE_TREE_SHA=""
+FROZEN_FULL_REF=""
+
+resolve_comparator_refs() {
+    require_cmd git
+    validate_ref_token "--frozen-ref" "$FROZEN_REF"
+
+    if [ -n "$CANDIDATE_REF" ]; then
+        validate_ref_token "--candidate-ref" "$CANDIDATE_REF"
+        CANDIDATE_REF_RESOLVED="$CANDIDATE_REF"
+    else
+        CANDIDATE_REF_RESOLVED="$(git -C "$REPO_ROOT" symbolic-ref -q --short HEAD 2>/dev/null || echo "HEAD")"
+        validate_ref_token "HEAD ref" "$CANDIDATE_REF_RESOLVED"
+    fi
+
+    if ! CANDIDATE_COMMIT="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "HEAD^{commit}")"; then
+        echo "FAIL [CANDIDATE_REF_UNRESOLVED]: cannot resolve HEAD^{commit} in ${REPO_ROOT}" >&2
+        exit 1
+    fi
+    if ! CANDIDATE_TREE_SHA="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "HEAD^{tree}")"; then
+        echo "FAIL [CANDIDATE_REF_UNRESOLVED]: cannot resolve HEAD^{tree} in ${REPO_ROOT}" >&2
+        exit 1
+    fi
+    if ! BASELINE_COMMIT="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "${FROZEN_REF}^{commit}")"; then
+        echo "FAIL [FROZEN_REF_UNRESOLVED]: cannot resolve baseline ref '${FROZEN_REF}^{commit}' in ${REPO_ROOT}" >&2
+        exit 1
+    fi
+    if ! BASELINE_TREE_SHA="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "${FROZEN_REF}^{tree}")"; then
+        echo "FAIL [FROZEN_REF_UNRESOLVED]: cannot resolve baseline ref '${FROZEN_REF}^{tree}' in ${REPO_ROOT}" >&2
+        exit 1
+    fi
+
+    if [ "$BASELINE_COMMIT" = "$CANDIDATE_COMMIT" ]; then
+        echo "FAIL [SELF_COMPARISON_FORBIDDEN]: --frozen-ref '${FROZEN_REF}' resolves to candidate HEAD commit ${CANDIDATE_COMMIT}; distinct independent pinned baseline commit required" >&2
+        exit 1
+    fi
+
+    if ! git -C "$REPO_ROOT" cat-file -e "${BASELINE_COMMIT}:examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" 2>/dev/null; then
+        echo "FAIL [BASELINE_RUNNER_MISSING]: baseline commit ${BASELINE_COMMIT} (${FROZEN_REF}) lacks examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" >&2
+        exit 1
+    fi
+    if ! git -C "$REPO_ROOT" cat-file -e "${CANDIDATE_COMMIT}:examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" 2>/dev/null; then
+        echo "FAIL [CANDIDATE_RUNNER_MISSING]: candidate commit ${CANDIDATE_COMMIT} (${CANDIDATE_REF_RESOLVED}) lacks examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" >&2
+        exit 1
+    fi
+
+    FROZEN_FULL_REF="$(git -C "$REPO_ROOT" rev-parse --symbolic-full-name "$FROZEN_REF" 2>/dev/null || true)"
+    if [ -n "$FROZEN_FULL_REF" ]; then
+        validate_ref_token "resolved full ref" "$FROZEN_FULL_REF"
+    fi
+}
+
 evaluate_sfc013() {
     local cand_file="$1"
     local base_file="$2"
@@ -159,6 +250,7 @@ evaluate_sfc013() {
     node - "$cand_file" "$base_file" "$out_file" "$allow_unpaired" "$EXPECTED_BASELINE_SHA256" <<'NODE_EOF'
 "use strict";
 const fs = require("fs");
+const crypto = require("crypto");
 
 const [candPath, basePath, outPath, allowUnpairedStr, baseSha] = process.argv.slice(2);
 const allowUnpaired = allowUnpairedStr === "1";
@@ -166,11 +258,18 @@ const allowUnpaired = allowUnpairedStr === "1";
 const MARGIN_RATIO = 1.02;
 const MIN_PAIRS = 100;
 const BOOTSTRAP_RESAMPLES = 10000;
+const MEDIAN_BCA_SEED = 0x5FC01301;
+const P95_BCA_SEED = 0x5FC01302;
 const EXPECTED_SELF_CHECK = 1305428567;
 const EXPECTED_P256_CHECKSUM = 60;
 const EXPECTED_WP_VALID = 174;
 const EXPECTED_WP_ALL = 484;
 const Z_95_ONE_SIDED = 1.6448536269514722;
+const STAT_TOL = 1e-9;
+const SUMMARY_TOL = 1e-6;
+
+const HEX40_RE = /^[0-9a-f]{40}$/;
+const HEX64_RE = /^[0-9a-f]{64}$/;
 
 function loadJson(p, label) {
   try {
@@ -179,6 +278,48 @@ function loadJson(p, label) {
     console.error(`FAIL [${label}_JSON_INVALID]: ${err.message}`);
     process.exit(1);
   }
+}
+
+function isNonEmptyStr(v) {
+  return typeof v === "string" && v.trim().length > 0;
+}
+
+function isHex40(v) {
+  return typeof v === "string" && HEX40_RE.test(v);
+}
+
+function isHex64(v) {
+  return typeof v === "string" && HEX64_RE.test(v);
+}
+
+function isPosInt(v) {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+}
+
+function approxEqual(a, b, tol) {
+  return (
+    typeof a === "number" &&
+    typeof b === "number" &&
+    Number.isFinite(a) &&
+    Number.isFinite(b) &&
+    Math.abs(a - b) <= tol
+  );
+}
+
+function canonicalizePair(p) {
+  return {
+    pair_index: p.pair_index,
+    order: p.order,
+    baseline_median_us: p.baseline_median_us,
+    candidate_median_us: p.candidate_median_us,
+    baseline_p95_us: p.baseline_p95_us,
+    candidate_p95_us: p.candidate_p95_us,
+  };
+}
+
+function computeRawPairsSha256(pairs) {
+  const canonical = JSON.stringify(pairs.map(canonicalizePair));
+  return crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
 }
 
 function median(arr) {
@@ -257,27 +398,27 @@ function makePrng(seed) {
   };
 }
 
-// Paired ratio statistic: median(candidate) / median(frozen)
-function pairedRatioStat(frozenVals, candVals) {
-  const mf = median(frozenVals);
+// Paired ratio statistic: median(candidate) / median(baseline)
+function pairedRatioStat(baseVals, candVals) {
+  const mb = median(baseVals);
   const mc = median(candVals);
-  if (!(mf > 0) || !(mc > 0)) return NaN;
-  return mc / mf;
+  if (!(mb > 0) || !(mc > 0)) return NaN;
+  return mc / mb;
 }
 
 // One-sided 95% BCa upper confidence bound for paired ratio statistic
-function pairedBcaUpper95(frozenVals, candVals, seed) {
-  const n = frozenVals.length;
-  const thetaHat = pairedRatioStat(frozenVals, candVals);
+function pairedBcaUpper95(baseVals, candVals, seed) {
+  const n = baseVals.length;
+  const thetaHat = pairedRatioStat(baseVals, candVals);
   if (!Number.isFinite(thetaHat)) {
-    return { degenerate: true, reason: "non_finite_point_estimate", theta_hat: null, bca_ucb95: null };
+    return { degenerate: true, reason: "non_finite_point_estimate", theta_hat: null, bca_ucb95: null, resamples: BOOTSTRAP_RESAMPLES };
   }
 
   // Check per-pair ratio variance for degeneracy
   const pairRatios = new Array(n);
   let minR = Infinity, maxR = -Infinity;
   for (let i = 0; i < n; i++) {
-    const r = candVals[i] / frozenVals[i];
+    const r = candVals[i] / baseVals[i];
     pairRatios[i] = r;
     if (r < minR) minR = r;
     if (r > maxR) maxR = r;
@@ -294,7 +435,7 @@ function pairedBcaUpper95(frozenVals, candVals, seed) {
 
   const rng = makePrng(seed);
   const boot = new Float64Array(BOOTSTRAP_RESAMPLES);
-  const sampleF = new Array(n);
+  const sampleB = new Array(n);
   const sampleC = new Array(n);
   let lessCount = 0;
   let equalCount = 0;
@@ -303,10 +444,10 @@ function pairedBcaUpper95(frozenVals, candVals, seed) {
   for (let b = 0; b < BOOTSTRAP_RESAMPLES; b++) {
     for (let i = 0; i < n; i++) {
       const idx = Math.floor(rng() * n);
-      sampleF[i] = frozenVals[idx];
+      sampleB[i] = baseVals[idx];
       sampleC[i] = candVals[idx];
     }
-    const stat = pairedRatioStat(sampleF, sampleC);
+    const stat = pairedRatioStat(sampleB, sampleC);
     boot[b] = stat;
     if (stat < thetaHat) lessCount++;
     else if (stat === thetaHat) equalCount++;
@@ -339,14 +480,14 @@ function pairedBcaUpper95(frozenVals, candVals, seed) {
   // Jackknife leave-one-out acceleration a_hat
   const jack = new Array(n);
   for (let i = 0; i < n; i++) {
-    const jf = [];
+    const jb = [];
     const jc = [];
     for (let j = 0; j < n; j++) {
       if (j === i) continue;
-      jf.push(frozenVals[j]);
+      jb.push(baseVals[j]);
       jc.push(candVals[j]);
     }
-    jack[i] = pairedRatioStat(jf, jc);
+    jack[i] = pairedRatioStat(jb, jc);
   }
   const jackMean = mean(jack);
   let num = 0;
@@ -439,6 +580,14 @@ function fail(code, msg) {
   console.error(`FAIL [${code}]: ${msg}`);
 }
 
+// Support both raw measurement payloads and emitted SFC-013 receipts for idempotent re-verification
+const p256 = (cand.p256_verify && typeof cand.p256_verify === "object")
+  ? cand.p256_verify
+  : ((cand.candidate && typeof cand.candidate === "object") ? cand.candidate : {});
+const selfCheck = cand.self_check_checksum ?? cand?.candidate?.self_check_checksum;
+const wpValid = cand?.corpora?.wycheproof_p256_valid || cand?.candidate?.wycheproof_p256_valid || {};
+const wpAll = cand?.corpora?.wycheproof_p256_all || cand?.candidate?.wycheproof_p256_all || {};
+
 // 1. Unconditional execution guard (never skipped when asm unchanged)
 if (cand.assembly_unchanged_skip === true || cand.unconditional_execution === false) {
   fail("UNCONDITIONAL_CHECK_SKIPPED", "SFC-013 must run unconditionally on huginn even when assembly bytes match");
@@ -453,7 +602,7 @@ if (cand.host_arch !== "x86_64") {
 if (cand.measurement_boundary === "c_preparsed_limbs_only") {
   fail(
     "BOUNDARY_MISMATCH_PREPARSED",
-    `preparsed C-limbs boundary ('c_preparsed_limbs_only', median=${cand?.p256_verify?.median_us} us) is forbidden for SFC-013; full_wire_moonbit_ffi_verify required even when assembly_bytes_match=${cand.assembly_bytes_match}`
+    `preparsed C-limbs boundary ('c_preparsed_limbs_only', median=${p256.median_us} us) is forbidden for SFC-013; full_wire_moonbit_ffi_verify required even when assembly_bytes_match=${cand.assembly_bytes_match}`
   );
 } else if (cand.measurement_boundary !== "full_wire_moonbit_ffi_verify") {
   fail(
@@ -463,15 +612,12 @@ if (cand.measurement_boundary === "c_preparsed_limbs_only") {
 }
 
 // 4. Differential & DCE checksum verification
-if (cand.self_check_checksum !== EXPECTED_SELF_CHECK) {
-  fail("DIFFERENTIAL_CORPUS_MISMATCH", `self_check_checksum=${cand.self_check_checksum}, expected ${EXPECTED_SELF_CHECK}`);
+if (selfCheck !== EXPECTED_SELF_CHECK) {
+  fail("DIFFERENTIAL_CORPUS_MISMATCH", `self_check_checksum=${selfCheck}, expected ${EXPECTED_SELF_CHECK}`);
 }
-const p256 = cand.p256_verify || {};
 if (p256.status !== "ok" || p256.checksum !== EXPECTED_P256_CHECKSUM) {
   fail("DIFFERENTIAL_CORPUS_MISMATCH", `p256_verify status=${p256.status}, checksum=${p256.checksum} (expected ok / ${EXPECTED_P256_CHECKSUM})`);
 }
-const wpValid = cand?.corpora?.wycheproof_p256_valid || {};
-const wpAll = cand?.corpora?.wycheproof_p256_all || {};
 if (wpValid.vectors !== EXPECTED_WP_VALID || wpValid.strict_matched !== EXPECTED_WP_VALID) {
   fail("DIFFERENTIAL_CORPUS_MISMATCH", `wycheproof_p256_valid strict_matched=${wpValid.strict_matched}/${wpValid.vectors} (expected ${EXPECTED_WP_VALID}/${EXPECTED_WP_VALID})`);
 }
@@ -479,7 +625,82 @@ if (wpAll.vectors !== EXPECTED_WP_ALL || wpAll.strict_matched !== EXPECTED_WP_AL
   fail("DIFFERENTIAL_CORPUS_MISMATCH", `wycheproof_p256_all strict_matched=${wpAll.strict_matched}/${wpAll.vectors} (expected ${EXPECTED_WP_ALL}/${EXPECTED_WP_ALL})`);
 }
 
-// 5. Point ratio check vs frozen historical full-wire baseline (29.0912 us median / 29.5201 us p95)
+// 5. Comparator provenance & independent baseline verification
+const rawProv = cand.comparator_provenance;
+let normalizedProv = null;
+if (!rawProv || typeof rawProv !== "object" || Array.isArray(rawProv)) {
+  if (!allowUnpaired) {
+    fail("COMPARATOR_PROVENANCE_INVALID", "comparator_provenance object is missing");
+  }
+} else {
+  const missingOrBad = [];
+  if (!isNonEmptyStr(rawProv.baseline_ref)) missingOrBad.push("baseline_ref");
+  if (!isHex40(rawProv.baseline_commit)) missingOrBad.push("baseline_commit");
+  if (!isHex40(rawProv.baseline_tree_sha)) missingOrBad.push("baseline_tree_sha");
+  if (!isHex64(rawProv.baseline_exe_sha256)) missingOrBad.push("baseline_exe_sha256");
+  if (!isPosInt(rawProv.baseline_exe_bytes)) missingOrBad.push("baseline_exe_bytes");
+  if (!isNonEmptyStr(rawProv.candidate_ref)) missingOrBad.push("candidate_ref");
+  if (!isHex40(rawProv.candidate_commit)) missingOrBad.push("candidate_commit");
+  if (!isHex40(rawProv.candidate_tree_sha)) missingOrBad.push("candidate_tree_sha");
+  if (!isHex64(rawProv.candidate_exe_sha256)) missingOrBad.push("candidate_exe_sha256");
+  if (!isPosInt(rawProv.candidate_exe_bytes)) missingOrBad.push("candidate_exe_bytes");
+  if (typeof rawProv.distinct_commits !== "boolean") missingOrBad.push("distinct_commits");
+  if (typeof rawProv.baseline_vs_candidate_asm_sha256_equal !== "boolean") {
+    missingOrBad.push("baseline_vs_candidate_asm_sha256_equal");
+  }
+
+  if (missingOrBad.length > 0) {
+    fail("COMPARATOR_PROVENANCE_INVALID", `missing or malformed comparator_provenance field(s): ${missingOrBad.join(", ")}`);
+  }
+
+  const commitsValid = isHex40(rawProv.baseline_commit) && isHex40(rawProv.candidate_commit);
+  const actualDistinct = commitsValid ? (rawProv.baseline_commit !== rawProv.candidate_commit) : false;
+  if (commitsValid && !actualDistinct) {
+    fail(
+      "SELF_COMPARISON_FORBIDDEN",
+      `baseline_commit (${rawProv.baseline_commit}) equals candidate_commit (${rawProv.candidate_commit}); independent pinned baseline commit required`
+    );
+  } else if (commitsValid && rawProv.distinct_commits === false) {
+    fail("SELF_COMPARISON_FORBIDDEN", "comparator_provenance.distinct_commits is false");
+  }
+
+  if (
+    cand.assembly_bytes_match !== undefined &&
+    typeof rawProv.baseline_vs_candidate_asm_sha256_equal === "boolean" &&
+    Boolean(cand.assembly_bytes_match) !== rawProv.baseline_vs_candidate_asm_sha256_equal
+  ) {
+    fail(
+      "COMPARATOR_PROVENANCE_INVALID",
+      `assembly_bytes_match (${Boolean(cand.assembly_bytes_match)}) disagrees with comparator_provenance.baseline_vs_candidate_asm_sha256_equal (${rawProv.baseline_vs_candidate_asm_sha256_equal})`
+    );
+  }
+
+  normalizedProv = {
+    baseline_ref: rawProv.baseline_ref ?? null,
+    baseline_commit: rawProv.baseline_commit ?? null,
+    baseline_tree_sha: rawProv.baseline_tree_sha ?? null,
+    baseline_exe_sha256: rawProv.baseline_exe_sha256 ?? null,
+    baseline_exe_bytes: rawProv.baseline_exe_bytes ?? null,
+    candidate_ref: rawProv.candidate_ref ?? null,
+    candidate_commit: rawProv.candidate_commit ?? null,
+    candidate_tree_sha: rawProv.candidate_tree_sha ?? null,
+    candidate_exe_sha256: rawProv.candidate_exe_sha256 ?? null,
+    candidate_exe_bytes: rawProv.candidate_exe_bytes ?? null,
+    distinct_commits: actualDistinct,
+    baseline_vs_candidate_asm_sha256_equal:
+      typeof rawProv.baseline_vs_candidate_asm_sha256_equal === "boolean"
+        ? rawProv.baseline_vs_candidate_asm_sha256_equal
+        : Boolean(cand.assembly_bytes_match),
+  };
+  if (isHex64(rawProv.baseline_asm_sha256)) {
+    normalizedProv.baseline_asm_sha256 = rawProv.baseline_asm_sha256;
+  }
+  if (isHex64(rawProv.candidate_asm_sha256)) {
+    normalizedProv.candidate_asm_sha256 = rawProv.candidate_asm_sha256;
+  }
+}
+
+// 6. Point ratio check vs frozen historical full-wire baseline (29.0912 us median / 29.5201 us p95)
 const candMedian = Number(p256.median_us);
 const candP95 = Number(p256.p95_us);
 let medianRatioRef = null;
@@ -509,76 +730,188 @@ if (!(candP95 > 0) || !Number.isFinite(candP95)) {
   }
 }
 
-// 6. Paired interleaved BCa 95% one-sided non-inferiority analysis (OWNER-DECISIONS.md #10)
-const pairs = Array.isArray(cand.paired_samples) ? cand.paired_samples : null;
+// 7. Digest-pinned raw paired samples + independent BCa 95% one-sided recomputation
+const rawPairs = Array.isArray(cand.raw_pairs) ? cand.raw_pairs : null;
+let canonicalPairs = null;
+let computedRawPairsSha256 = null;
+
 let pairedStats = {
   statistical_mode: "paired_bca_95_one_sided",
-  retained_pairs: pairs ? pairs.length : 0,
+  bca_method: "deterministic_paired_bca_95_one_sided_mulberry32_v1",
+  median_seed: MEDIAN_BCA_SEED,
+  p95_seed: P95_BCA_SEED,
+  retained_pairs: rawPairs ? rawPairs.length : 0,
   min_pairs_required: MIN_PAIRS,
   bootstrap_resamples: BOOTSTRAP_RESAMPLES,
   margin_ratio: MARGIN_RATIO,
+  raw_pairs_sha256: null,
   median: null,
   p95: null,
   sfc013_full_paired_admitted: false,
 };
 
-if (!pairs) {
+function verifyReportedMetric(label, rep, live) {
+  if (!rep || typeof rep !== "object") {
+    fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label} missing`);
+    return;
+  }
+  if (Boolean(rep.degenerate) !== Boolean(live.degenerate)) {
+    fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.degenerate=${rep.degenerate} disagrees with live recomputation (${live.degenerate})`);
+    return;
+  }
+  if (rep.resamples !== undefined && rep.resamples !== live.resamples) {
+    fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.resamples=${rep.resamples} != ${live.resamples}`);
+  }
+  if (!live.degenerate) {
+    if (!approxEqual(rep.theta_hat, live.theta_hat, STAT_TOL)) {
+      fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.theta_hat=${rep.theta_hat} disagrees with recomputed ${live.theta_hat}`);
+    }
+    if (!approxEqual(rep.bca_ucb95, live.bca_ucb95, STAT_TOL)) {
+      fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.bca_ucb95=${rep.bca_ucb95} disagrees with recomputed ${live.bca_ucb95}`);
+    }
+    if (rep.z0 !== undefined && !approxEqual(rep.z0, live.z0, STAT_TOL)) {
+      fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.z0=${rep.z0} disagrees with recomputed ${live.z0}`);
+    }
+    if (rep.a_hat !== undefined && !approxEqual(rep.a_hat, live.a_hat, STAT_TOL)) {
+      fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.a_hat=${rep.a_hat} disagrees with recomputed ${live.a_hat}`);
+    }
+    if (rep.adjusted_quantile !== undefined && !approxEqual(rep.adjusted_quantile, live.adjusted_quantile, STAT_TOL)) {
+      fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.${label}.adjusted_quantile=${rep.adjusted_quantile} disagrees with recomputed ${live.adjusted_quantile}`);
+    }
+  }
+}
+
+if (!rawPairs) {
   if (allowUnpaired) {
     pairedStats.statistical_mode = "point_check_only_not_paired_bca";
     pairedStats.sfc013_full_paired_admitted = false;
   } else {
-    fail("INSUFFICIENT_PAIRED_SAMPLES", `paired_samples array missing; >= ${MIN_PAIRS} interleaved pairs required for SFC-013 paired BCa admission`);
+    fail("RAW_PAIRS_MISSING", `raw_pairs array missing; >= ${MIN_PAIRS} digest-pinned interleaved AB/BA pairs required for SFC-013 admission`);
   }
-} else if (pairs.length < MIN_PAIRS) {
-  fail("INSUFFICIENT_PAIRED_SAMPLES", `retained_pairs=${pairs.length} < required floor ${MIN_PAIRS}`);
 } else {
-  const fMed = [];
+  const bMed = [];
   const cMed = [];
-  const fP95 = [];
+  const bP95 = [];
   const cP95 = [];
-  let badPair = false;
-  for (let i = 0; i < pairs.length; i++) {
-    const p = pairs[i] || {};
-    const fm = Number(p.frozen_median_us);
-    const cm = Number(p.candidate_median_us);
-    const fp = Number(p.frozen_p95_us);
-    const cp = Number(p.candidate_p95_us);
-    if (!(fm > 0 && cm > 0 && fp > 0 && cp > 0 && Number.isFinite(fm) && Number.isFinite(cm) && Number.isFinite(fp) && Number.isFinite(cp))) {
-      badPair = true;
+  let badPairMsg = null;
+
+  for (let i = 0; i < rawPairs.length; i++) {
+    const p = rawPairs[i];
+    if (!p || typeof p !== "object" || Array.isArray(p)) {
+      badPairMsg = `raw_pairs[${i}] is not an object`;
       break;
     }
-    fMed.push(fm);
+    if (!Number.isSafeInteger(p.pair_index) || p.pair_index !== i) {
+      badPairMsg = `raw_pairs[${i}].pair_index=${p.pair_index} (expected ${i})`;
+      break;
+    }
+    if (p.order !== "AB" && p.order !== "BA") {
+      badPairMsg = `raw_pairs[${i}].order='${p.order}' (expected 'AB' or 'BA')`;
+      break;
+    }
+    const bm = p.baseline_median_us;
+    const cm = p.candidate_median_us;
+    const bp = p.baseline_p95_us;
+    const cp = p.candidate_p95_us;
+    if (
+      typeof bm !== "number" || typeof cm !== "number" ||
+      typeof bp !== "number" || typeof cp !== "number" ||
+      !(bm > 0 && cm > 0 && bp > 0 && cp > 0 && Number.isFinite(bm) && Number.isFinite(cm) && Number.isFinite(bp) && Number.isFinite(cp))
+    ) {
+      badPairMsg = `raw_pairs[${i}] contains non-positive or non-finite timing values`;
+      break;
+    }
+    bMed.push(bm);
     cMed.push(cm);
-    fP95.push(fp);
+    bP95.push(bp);
     cP95.push(cp);
   }
-  if (badPair) {
-    fail("INVALID_PAIRED_SAMPLE", "paired_samples contains non-positive or non-finite timing values");
-  } else {
-    const medBca = pairedBcaUpper95(fMed, cMed, 0x5FC01301);
-    const p95Bca = pairedBcaUpper95(fP95, cP95, 0x5FC01302);
-    pairedStats.median = medBca;
-    pairedStats.p95 = p95Bca;
 
-    if (medBca.degenerate) {
-      fail("DEGENERATE_BOOTSTRAP_INTERVAL", `median BCa interval is degenerate (${medBca.reason}); handled as OWED`);
-    } else {
-      if (medBca.theta_hat > MARGIN_RATIO) {
-        fail("MEDIAN_REGRESSION_EXCEEDS_MARGIN", `paired median ratio=${medBca.theta_hat.toFixed(5)} > ${MARGIN_RATIO}`);
-      }
-      if (medBca.bca_ucb95 > MARGIN_RATIO) {
-        fail("BCA_MEDIAN_EXCEEDS_MARGIN", `paired median one-sided 95% BCa upper bound=${medBca.bca_ucb95.toFixed(5)} > ${MARGIN_RATIO}`);
-      }
+  if (badPairMsg) {
+    fail("INVALID_PAIRED_SAMPLE", badPairMsg);
+  } else {
+    canonicalPairs = rawPairs.map(canonicalizePair);
+    computedRawPairsSha256 = computeRawPairsSha256(canonicalPairs);
+    pairedStats.raw_pairs_sha256 = computedRawPairsSha256;
+
+    if (!isHex64(cand.raw_pairs_sha256)) {
+      fail("RAW_PAIRS_DIGEST_MISMATCH", `raw_pairs_sha256 missing or malformed (got '${cand.raw_pairs_sha256}')`);
+    } else if (cand.raw_pairs_sha256 !== computedRawPairsSha256) {
+      fail(
+        "RAW_PAIRS_DIGEST_MISMATCH",
+        `raw_pairs_sha256 mismatch: reported=${cand.raw_pairs_sha256} recomputed=${computedRawPairsSha256}`
+      );
     }
 
-    if (p95Bca.degenerate) {
-      fail("DEGENERATE_BOOTSTRAP_INTERVAL", `p95 BCa interval is degenerate (${p95Bca.reason}); handled as OWED`);
+    if (
+      cand.paired_analysis &&
+      typeof cand.paired_analysis === "object" &&
+      cand.paired_analysis.raw_pairs_sha256 !== undefined &&
+      cand.paired_analysis.raw_pairs_sha256 !== computedRawPairsSha256
+    ) {
+      fail(
+        "RAW_PAIRS_DIGEST_MISMATCH",
+        `paired_analysis.raw_pairs_sha256 mismatch: reported=${cand.paired_analysis.raw_pairs_sha256} recomputed=${computedRawPairsSha256}`
+      );
+    }
+
+    if (rawPairs.length < MIN_PAIRS) {
+      fail("INSUFFICIENT_PAIRED_SAMPLES", `retained_pairs=${rawPairs.length} < required floor ${MIN_PAIRS}`);
     } else {
-      if (p95Bca.theta_hat > MARGIN_RATIO) {
-        fail("P95_REGRESSION_EXCEEDS_MARGIN", `paired p95 ratio=${p95Bca.theta_hat.toFixed(5)} > ${MARGIN_RATIO}`);
+      const liveCandMed = median(cMed);
+      const liveCandP95 = median(cP95);
+      if (Number.isFinite(candMedian) && !approxEqual(candMedian, liveCandMed, SUMMARY_TOL)) {
+        fail(
+          "REPORTED_SUMMARY_MISMATCH",
+          `reported candidate median_us=${candMedian} disagrees with median(raw_pairs.candidate_median_us)=${liveCandMed}`
+        );
       }
-      if (p95Bca.bca_ucb95 > MARGIN_RATIO) {
-        fail("BCA_P95_EXCEEDS_MARGIN", `paired p95 one-sided 95% BCa upper bound=${p95Bca.bca_ucb95.toFixed(5)} > ${MARGIN_RATIO}`);
+      if (Number.isFinite(candP95) && !approxEqual(candP95, liveCandP95, SUMMARY_TOL)) {
+        fail(
+          "REPORTED_SUMMARY_MISMATCH",
+          `reported candidate p95_us=${candP95} disagrees with median(raw_pairs.candidate_p95_us)=${liveCandP95}`
+        );
+      }
+
+      const medBca = pairedBcaUpper95(bMed, cMed, MEDIAN_BCA_SEED);
+      const p95Bca = pairedBcaUpper95(bP95, cP95, P95_BCA_SEED);
+      pairedStats.median = medBca;
+      pairedStats.p95 = p95Bca;
+
+      if (medBca.degenerate) {
+        fail("DEGENERATE_BOOTSTRAP_INTERVAL", `median BCa interval is degenerate (${medBca.reason}); handled as OWED`);
+      } else {
+        if (medBca.theta_hat > MARGIN_RATIO) {
+          fail("MEDIAN_REGRESSION_EXCEEDS_MARGIN", `paired median ratio=${medBca.theta_hat.toFixed(5)} > ${MARGIN_RATIO}`);
+        }
+        if (medBca.bca_ucb95 > MARGIN_RATIO) {
+          fail("BCA_MEDIAN_EXCEEDS_MARGIN", `paired median one-sided 95% BCa upper bound=${medBca.bca_ucb95.toFixed(5)} > ${MARGIN_RATIO}`);
+        }
+      }
+
+      if (p95Bca.degenerate) {
+        fail("DEGENERATE_BOOTSTRAP_INTERVAL", `p95 BCa interval is degenerate (${p95Bca.reason}); handled as OWED`);
+      } else {
+        if (p95Bca.theta_hat > MARGIN_RATIO) {
+          fail("P95_REGRESSION_EXCEEDS_MARGIN", `paired p95 ratio=${p95Bca.theta_hat.toFixed(5)} > ${MARGIN_RATIO}`);
+        }
+        if (p95Bca.bca_ucb95 > MARGIN_RATIO) {
+          fail("BCA_P95_EXCEEDS_MARGIN", `paired p95 one-sided 95% BCa upper bound=${p95Bca.bca_ucb95.toFixed(5)} > ${MARGIN_RATIO}`);
+        }
+      }
+
+      const repPA = cand.paired_analysis;
+      if (repPA && typeof repPA === "object") {
+        if (repPA.retained_pairs !== undefined && repPA.retained_pairs !== rawPairs.length) {
+          fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.retained_pairs=${repPA.retained_pairs} != ${rawPairs.length}`);
+        }
+        if (repPA.bootstrap_resamples !== undefined && repPA.bootstrap_resamples !== BOOTSTRAP_RESAMPLES) {
+          fail("REPORTED_BCA_MISMATCH", `reported paired_analysis.bootstrap_resamples=${repPA.bootstrap_resamples} != ${BOOTSTRAP_RESAMPLES}`);
+        }
+        verifyReportedMetric("median", repPA.median, medBca);
+        verifyReportedMetric("p95", repPA.p95, p95Bca);
+      } else if (cand.schema === "silverfire.jasmin.sfc013.full_wire_p256.v040" || cand.admitted === true) {
+        fail("REPORTED_BCA_MISMATCH", "emitted SFC-013 receipt is missing paired_analysis statistics");
       }
     }
   }
@@ -588,11 +921,16 @@ const passed = failures.length === 0;
 const isDegenerateOnly =
   failures.length > 0 &&
   failures.every((f) => f.startsWith("DEGENERATE_BOOTSTRAP_INTERVAL:"));
+const admitted = passed && pairedStats.statistical_mode === "paired_bca_95_one_sided";
 const admissionStatus = passed
-  ? (pairedStats.statistical_mode === "paired_bca_95_one_sided" ? "admitted" : "point_check_pass_paired_owed")
+  ? (admitted ? "admitted" : "point_check_pass_paired_owed")
   : (isDegenerateOnly ? "owed" : "rejected");
 
-pairedStats.sfc013_full_paired_admitted = passed && pairedStats.statistical_mode === "paired_bca_95_one_sided";
+pairedStats.sfc013_full_paired_admitted = admitted;
+
+const asmMatchOut = normalizedProv
+  ? normalizedProv.baseline_vs_candidate_asm_sha256_equal
+  : Boolean(cand.assembly_bytes_match);
 
 const report = {
   schema: "silverfire.jasmin.sfc013.full_wire_p256.v040",
@@ -601,12 +939,14 @@ const report = {
   evidence_ceiling: "L0",
   promotes_to_ct: false,
   verdict: passed ? "PASS" : "FAIL",
+  admitted,
   admission_status: admissionStatus,
   measured_at_utc: new Date().toISOString(),
   host_arch: cand.host_arch || null,
   measurement_boundary: cand.measurement_boundary || null,
-  assembly_bytes_match: Boolean(cand.assembly_bytes_match),
+  assembly_bytes_match: asmMatchOut,
   unconditional_execution: cand.unconditional_execution !== false && cand.assembly_unchanged_skip !== true,
+  comparator_provenance: normalizedProv,
   baseline: {
     receipt: "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
     receipt_sha256: baseSha,
@@ -620,15 +960,19 @@ const report = {
     forbidden_preparsed_reference_us: 25.76,
   },
   candidate: {
+    status: p256.status ?? null,
+    checksum: p256.checksum ?? null,
     median_us: Number.isFinite(candMedian) ? candMedian : null,
     p95_us: Number.isFinite(candP95) ? candP95 : null,
     median_ratio_vs_baseline: medianRatioRef,
     p95_ratio_vs_baseline: p95RatioRef,
-    self_check_checksum: cand.self_check_checksum ?? null,
+    self_check_checksum: selfCheck ?? null,
     wycheproof_p256_valid: wpValid,
     wycheproof_p256_all: wpAll,
   },
   paired_analysis: pairedStats,
+  raw_pairs_sha256: computedRawPairsSha256,
+  raw_pairs: canonicalPairs,
   failures,
 };
 
@@ -645,7 +989,7 @@ if (passed) {
   );
   process.exit(0);
 } else {
-  console.error(`FAIL [SFC-013 full-wire P-256] status=${admissionStatus} failures=${failures.length}`);
+  console.error(`FAIL [SFC-013 full-wire P-256] admitted=${admitted} status=${admissionStatus} failures=${failures.length}`);
   process.exit(1);
 }
 NODE_EOF
@@ -654,6 +998,7 @@ NODE_EOF
 run_smoke_huginn() {
     require_cmd ssh
     verify_baseline_pin
+    resolve_comparator_refs
 
     local base_med base_p95
     base_med="$(jq -r '.engines.silverfire_native.ops.p256_verify.median_us' "$BASELINE_JSON")"
@@ -688,6 +1033,7 @@ run_smoke_huginn() {
         node_ver="$(node --version 2>&1 | head -n 1 || true)"
         clang_ver="$(clang --version 2>&1 | head -n 1 || true)"
         openssl_ver="$(openssl version 2>&1 | head -n 1 || true)"
+        git_ver="$(git --version 2>&1 | head -n 1 || true)"
         jq -n \
             --arg host "$(hostname)" \
             --arg arch "$arch" \
@@ -702,6 +1048,7 @@ run_smoke_huginn() {
             --arg node_version "$node_ver" \
             --arg clang_version "$clang_ver" \
             --arg openssl_version "$openssl_ver" \
+            --arg git_version "$git_ver" \
             "{
                 host: \$host,
                 arch: \$arch,
@@ -716,12 +1063,13 @@ run_smoke_huginn() {
                 node_version: \$node_version,
                 clang_version: \$clang_version,
                 openssl_version: \$openssl_version,
+                git_version: \$git_version,
                 read_only_smoke: true,
                 dirty_state_created: false
             }"
     ')"
 
-    local r_arch r_adx r_bmi2 r_jc_sha r_jc_ver r_jc_ocaml r_moon r_node r_clang
+    local r_arch r_adx r_bmi2 r_jc_sha r_jc_ver r_jc_ocaml r_moon r_node r_clang r_git
     r_arch="$(jq -r '.arch' <<< "$remote_json")"
     r_adx="$(jq -r '.cpu_adx' <<< "$remote_json")"
     r_bmi2="$(jq -r '.cpu_bmi2' <<< "$remote_json")"
@@ -731,6 +1079,7 @@ run_smoke_huginn() {
     r_moon="$(jq -r '.moon_version' <<< "$remote_json")"
     r_node="$(jq -r '.node_version' <<< "$remote_json")"
     r_clang="$(jq -r '.clang_version' <<< "$remote_json")"
+    r_git="$(jq -r '.git_version' <<< "$remote_json")"
 
     local ok=1
     [ "$r_arch" = "x86_64" ] || { echo "FAIL [HUGINN_SMOKE_ARCH]: got=${r_arch} want=x86_64" >&2; ok=0; }
@@ -738,7 +1087,7 @@ run_smoke_huginn() {
     [ "$r_jc_sha" = "$EXPECTED_HUGINN_JASMINC_SHA256" ] || { echo "FAIL [HUGINN_SMOKE_JASMINC_SHA]: got=${r_jc_sha} want=${EXPECTED_HUGINN_JASMINC_SHA256}" >&2; ok=0; }
     [[ "$r_jc_ver" == *"Jasmin Compiler 2026.09.0"* ]] || { echo "FAIL [HUGINN_SMOKE_JASMINC_VER]: got=${r_jc_ver}" >&2; ok=0; }
     [ "$r_jc_ocaml" = "5.3.0" ] || { echo "FAIL [HUGINN_SMOKE_OCAML_VER]: got=${r_jc_ocaml} want=5.3.0" >&2; ok=0; }
-    [ -n "$r_moon" ] && [ -n "$r_node" ] && [ -n "$r_clang" ] || { echo "FAIL [HUGINN_SMOKE_TOOLS]: missing moon/node/clang" >&2; ok=0; }
+    [ -n "$r_moon" ] && [ -n "$r_node" ] && [ -n "$r_clang" ] && [ -n "$r_git" ] || { echo "FAIL [HUGINN_SMOKE_TOOLS]: missing moon/node/clang/git" >&2; ok=0; }
 
     if [ -n "$RECEIPT_OUT" ]; then
         mkdir -p "$(dirname "$RECEIPT_OUT")"
@@ -750,12 +1099,27 @@ run_smoke_huginn() {
             --arg baseline_receipt_sha256 "$EXPECTED_BASELINE_SHA256" \
             --argjson baseline_median_us "$base_med" \
             --argjson baseline_p95_us "$base_p95" \
+            --arg baseline_ref "$FROZEN_REF" \
+            --arg baseline_commit "$BASELINE_COMMIT" \
+            --arg baseline_tree_sha "$BASELINE_TREE_SHA" \
+            --arg candidate_ref "$CANDIDATE_REF_RESOLVED" \
+            --arg candidate_commit "$CANDIDATE_COMMIT" \
+            --arg candidate_tree_sha "$CANDIDATE_TREE_SHA" \
             --argjson remote "$remote_json" \
             '{
                 schema: $schema,
                 requirement: $requirement,
                 verdict: $verdict,
                 measured_at_utc: $measured_at_utc,
+                comparator_refs: {
+                    baseline_ref: $baseline_ref,
+                    baseline_commit: $baseline_commit,
+                    baseline_tree_sha: $baseline_tree_sha,
+                    candidate_ref: $candidate_ref,
+                    candidate_commit: $candidate_commit,
+                    candidate_tree_sha: $candidate_tree_sha,
+                    distinct_commits: ($baseline_commit != $candidate_commit)
+                },
                 baseline_pin: {
                     receipt: "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
                     sha256: $baseline_receipt_sha256,
@@ -771,7 +1135,7 @@ run_smoke_huginn() {
     if [ "$ok" -ne 1 ]; then
         exit 1
     fi
-    echo "PASS [SFC-013 huginn read-only smoke] arch=${r_arch} adx/bmi2=true jasminc=2026.09.0 (OCaml ${r_jc_ocaml}, sha256=${r_jc_sha:0:12}...) baseline=${base_med}us/${base_p95}us dirty_state=false"
+    echo "PASS [SFC-013 huginn read-only smoke] arch=${r_arch} adx/bmi2=true jasminc=2026.09.0 (OCaml ${r_jc_ocaml}, sha256=${r_jc_sha:0:12}...) baseline=${base_med}us/${base_p95}us comparator=${FROZEN_REF}(${BASELINE_COMMIT:0:12})..${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
 }
 
 run_local_full_wire() {
@@ -783,7 +1147,7 @@ run_local_full_wire() {
     fi
     verify_baseline_pin
     require_cmd moon
-    require_cmd git
+    resolve_comparator_refs
 
     if ! [[ "$PAIRS" =~ ^[0-9]+$ ]] || [ "$PAIRS" -lt 1 ]; then
         echo "FAIL [INVALID_PAIRS]: --pairs must be a positive integer (got '${PAIRS}')" >&2
@@ -794,41 +1158,94 @@ run_local_full_wire() {
     stage="$(mktemp -d "${TMPDIR:-/tmp}/selune-sfc013-local.XXXXXX")"
     ACTIVE_STAGE_DIR="$stage"
 
-    local cand_dir="${stage}/cand_build"
-    local frozen_dir="${stage}/frozen_src"
+    local cand_src="${stage}/cand_src"
+    local cand_build="${stage}/cand_build"
+    local frozen_src="${stage}/frozen_src"
     local frozen_build="${stage}/frozen_build"
-    mkdir -p "$cand_dir" "$frozen_dir" "$frozen_build"
+    mkdir -p "$cand_src" "$cand_build" "$frozen_src" "$frozen_build"
 
-    echo "[SFC-013 1/3] Building candidate MoonBit native_runner (full_wire_moonbit_ffi_verify)..." >&2
+    echo "[SFC-013 1/3] Building candidate (${CANDIDATE_REF_RESOLVED} @ ${CANDIDATE_COMMIT:0:12}) native_runner (full_wire_moonbit_ffi_verify)..." >&2
+    git -C "$REPO_ROOT" archive "$CANDIDATE_COMMIT" | tar -x -C "$cand_src"
     (
-        cd "${REPO_ROOT}/examples/oracles/ecdsa/bench/mbt"
-        moon build --release --target native --deny-warn --target-dir "$cand_dir" native_runner >&2
+        cd "${cand_src}/examples/oracles/ecdsa/bench/mbt"
+        moon build --release --target native --deny-warn --target-dir "$cand_build" native_runner >&2
     )
-    local cand_exe="${cand_dir}/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe"
+    local cand_exe="${cand_build}/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe"
     test -x "$cand_exe" || { echo "FAIL: missing built candidate native_runner.exe" >&2; exit 1; }
+    local cand_exe_sha cand_exe_bytes
+    cand_exe_sha="$(sha256sum "$cand_exe" | awk '{print $1}')"
+    cand_exe_bytes="$(wc -c < "$cand_exe" | tr -d ' ')"
 
-    echo "[SFC-013 2/3] Building frozen baseline (${FROZEN_REF}) native_runner for interleaved pairing..." >&2
-    git -C "$REPO_ROOT" archive "$FROZEN_REF" | tar -x -C "$frozen_dir"
+    echo "[SFC-013 2/3] Building independent pinned baseline (${FROZEN_REF} @ ${BASELINE_COMMIT:0:12}) native_runner..." >&2
+    git -C "$REPO_ROOT" archive "$BASELINE_COMMIT" | tar -x -C "$frozen_src"
     (
-        cd "${frozen_dir}/examples/oracles/ecdsa/bench/mbt"
+        cd "${frozen_src}/examples/oracles/ecdsa/bench/mbt"
         moon build --release --target native --deny-warn --target-dir "$frozen_build" native_runner >&2
     )
     local frozen_exe="${frozen_build}/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe"
-    test -x "$frozen_exe" || { echo "FAIL: missing built frozen native_runner.exe" >&2; exit 1; }
+    test -x "$frozen_exe" || { echo "FAIL: missing built frozen baseline native_runner.exe" >&2; exit 1; }
+    local frozen_exe_sha frozen_exe_bytes
+    frozen_exe_sha="$(sha256sum "$frozen_exe" | awk '{print $1}')"
+    frozen_exe_bytes="$(wc -c < "$frozen_exe" | tr -d ' ')"
 
-    local asm_match="false"
-    if cmp -s "${REPO_ROOT}/libs/crypto_jasmin/gen/x86_64/p256_point_pub.s" "${frozen_dir}/libs/crypto_jasmin/gen/x86_64/p256_point_pub.s" 2>/dev/null; then
+    local base_asm_path="${frozen_src}/libs/crypto_jasmin/gen/x86_64/p256_point_pub.s"
+    local cand_asm_path="${cand_src}/libs/crypto_jasmin/gen/x86_64/p256_point_pub.s"
+    local base_asm_sha="" cand_asm_sha="" asm_match="false"
+    if [ -f "$base_asm_path" ]; then
+        base_asm_sha="$(sha256sum "$base_asm_path" | awk '{print $1}')"
+    fi
+    if [ -f "$cand_asm_path" ]; then
+        cand_asm_sha="$(sha256sum "$cand_asm_path" | awk '{print $1}')"
+    fi
+    if [ -n "$base_asm_sha" ] && [ "$base_asm_sha" = "$cand_asm_sha" ]; then
         asm_match="true"
     fi
 
     echo "[SFC-013 3/3] Running ${PAIRS} randomized interleaved AB/BA full-wire P-256 pairs (unconditional, asm_match=${asm_match})..." >&2
     local cand_json="${stage}/candidate_paired.json"
-    node - "$cand_exe" "$frozen_exe" "$PAIRS" "$asm_match" "$cand_json" <<'PAIR_EOF'
+    node - \
+        "$cand_exe" \
+        "$frozen_exe" \
+        "$PAIRS" \
+        "$asm_match" \
+        "$cand_json" \
+        "$FROZEN_REF" \
+        "$BASELINE_COMMIT" \
+        "$BASELINE_TREE_SHA" \
+        "$frozen_exe_sha" \
+        "$frozen_exe_bytes" \
+        "$CANDIDATE_REF_RESOLVED" \
+        "$CANDIDATE_COMMIT" \
+        "$CANDIDATE_TREE_SHA" \
+        "$cand_exe_sha" \
+        "$cand_exe_bytes" \
+        "$base_asm_sha" \
+        "$cand_asm_sha" <<'PAIR_EOF'
 "use strict";
 const fs = require("fs");
+const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 
-const [candExe, frozenExe, pairsStr, asmMatchStr, outJson] = process.argv.slice(2);
+const [
+  candExe,
+  frozenExe,
+  pairsStr,
+  asmMatchStr,
+  outJson,
+  baselineRef,
+  baselineCommit,
+  baselineTreeSha,
+  baselineExeSha,
+  baselineExeBytesStr,
+  candidateRef,
+  candidateCommit,
+  candidateTreeSha,
+  candidateExeSha,
+  candidateExeBytesStr,
+  baseAsmSha,
+  candAsmSha,
+] = process.argv.slice(2);
+
 const nPairs = Number(pairsStr);
 const asmMatch = asmMatchStr === "true";
 
@@ -844,7 +1261,7 @@ function nextBit() {
   return (seed >>> 31) & 1;
 }
 
-const pairedSamples = [];
+const rawPairs = [];
 let lastCand = null;
 const candMeds = [];
 const candP95s = [];
@@ -860,18 +1277,24 @@ for (let i = 0; i < nPairs; i++) {
     fOut = runOnce(frozenExe);
   }
   lastCand = cOut;
-  const fm = Number(fOut.ops.p256_verify.median_us);
-  const fp = Number(fOut.ops.p256_verify.p95_us);
+  if (fOut.self_check_checksum !== 1305428567 || fOut?.ops?.p256_verify?.status !== "ok" || fOut?.ops?.p256_verify?.checksum !== 60) {
+    throw new Error(`baseline pair ${i} failed self-check/differential validation`);
+  }
+  if (cOut.self_check_checksum !== 1305428567 || cOut?.ops?.p256_verify?.status !== "ok" || cOut?.ops?.p256_verify?.checksum !== 60) {
+    throw new Error(`candidate pair ${i} failed self-check/differential validation`);
+  }
+  const bm = Number(fOut.ops.p256_verify.median_us);
+  const bp = Number(fOut.ops.p256_verify.p95_us);
   const cm = Number(cOut.ops.p256_verify.median_us);
   const cp = Number(cOut.ops.p256_verify.p95_us);
   candMeds.push(cm);
   candP95s.push(cp);
-  pairedSamples.push({
+  rawPairs.push({
     pair_index: i,
     order,
-    frozen_median_us: fm,
+    baseline_median_us: bm,
     candidate_median_us: cm,
-    frozen_p95_us: fp,
+    baseline_p95_us: bp,
     candidate_p95_us: cp,
   });
 }
@@ -882,12 +1305,35 @@ function median(arr) {
   return s.length % 2 === 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
 }
 
+const rawPairsSha256 = crypto
+  .createHash("sha256")
+  .update(JSON.stringify(rawPairs), "utf8")
+  .digest("hex");
+
+const comparatorProvenance = {
+  baseline_ref: baselineRef,
+  baseline_commit: baselineCommit,
+  baseline_tree_sha: baselineTreeSha,
+  baseline_exe_sha256: baselineExeSha,
+  baseline_exe_bytes: Number(baselineExeBytesStr),
+  candidate_ref: candidateRef,
+  candidate_commit: candidateCommit,
+  candidate_tree_sha: candidateTreeSha,
+  candidate_exe_sha256: candidateExeSha,
+  candidate_exe_bytes: Number(candidateExeBytesStr),
+  distinct_commits: baselineCommit !== candidateCommit,
+  baseline_vs_candidate_asm_sha256_equal: asmMatch,
+};
+if (baseAsmSha) comparatorProvenance.baseline_asm_sha256 = baseAsmSha;
+if (candAsmSha) comparatorProvenance.candidate_asm_sha256 = candAsmSha;
+
 const payload = {
   host_arch: "x86_64",
   measurement_boundary: "full_wire_moonbit_ffi_verify",
   unconditional_execution: true,
   assembly_unchanged_skip: false,
   assembly_bytes_match: asmMatch,
+  comparator_provenance: comparatorProvenance,
   self_check_checksum: lastCand.self_check_checksum,
   p256_verify: {
     ...lastCand.ops.p256_verify,
@@ -895,7 +1341,8 @@ const payload = {
     p95_us: median(candP95s),
   },
   corpora: lastCand.corpora,
-  paired_samples: pairedSamples,
+  raw_pairs_sha256: rawPairsSha256,
+  raw_pairs: rawPairs,
 };
 
 fs.writeFileSync(outJson, JSON.stringify(payload, null, 2) + "\n");
@@ -906,45 +1353,98 @@ PAIR_EOF
 
 run_ssh_full_wire() {
     require_cmd ssh
-    require_cmd git
     verify_baseline_pin
+    resolve_comparator_refs
+
+    if ! [[ "$PAIRS" =~ ^[0-9]+$ ]] || [ "$PAIRS" -lt 1 ]; then
+        echo "FAIL [INVALID_PAIRS]: --pairs must be a positive integer (got '${PAIRS}')" >&2
+        exit 2
+    fi
+
+    local bundle_refs=("HEAD")
+    if [ -n "$FROZEN_FULL_REF" ] && [ "$FROZEN_FULL_REF" != "HEAD" ]; then
+        bundle_refs+=("$FROZEN_FULL_REF")
+    elif ! git -C "$REPO_ROOT" merge-base --is-ancestor "$BASELINE_COMMIT" HEAD 2>/dev/null; then
+        echo "FAIL [FROZEN_REF_UNBUNDLEABLE]: baseline ref '${FROZEN_REF}' (${BASELINE_COMMIT}) is neither a named ref nor an ancestor of HEAD; pass a tag or branch ref" >&2
+        exit 1
+    fi
 
     local run_id
     run_id="sfc013-$(date -u +%Y%m%dT%H%M%SZ)-$$"
     local remote_stage="/tmp/selune-${run_id}"
-    local remote_out
-    remote_out="$(mktemp)"
+    local remote_out bundle_file recheck_out
+    remote_out="$(mktemp "${TMPDIR:-/tmp}/selune-sfc013-remote.XXXXXX.json")"
+    bundle_file="$(mktemp "${TMPDIR:-/tmp}/selune-sfc013-bundle.XXXXXX.bundle")"
+    recheck_out="$(mktemp "${TMPDIR:-/tmp}/selune-sfc013-recheck.XXXXXX.json")"
     ACTIVE_TEMP_FILE="$remote_out"
+    ACTIVE_BUNDLE_FILE="$bundle_file"
+    ACTIVE_RECHECK_FILE="$recheck_out"
 
-    # Stream a clean git archive to an isolated ephemeral dir on huginn and clean up on EXIT
-    git -C "$REPO_ROOT" archive HEAD | ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" "
-        set -euo pipefail
-        stage='${remote_stage}'
-        cleanup_remote() { rm -rf \"\${stage:?}\"; }
-        trap cleanup_remote EXIT
-        mkdir -p \"\$stage\"
-        tar -x -C \"\$stage\"
-        export PATH=\"\$HOME/.local/bin:\$HOME/.local/opt/jasmin-2026.09.0/bin:\$HOME/.moon/bin:\$HOME/.local/share/mise/shims:\$PATH\"
-        git -C \"\$stage\" init -q
-        git -C \"\$stage\" config user.name 'SFC013 Ephemeral'
-        git -C \"\$stage\" config user.email 'ephemeral@local'
-        git -C \"\$stage\" add -A
-        git -C \"\$stage\" commit -q -m 'ephemeral stage'
-        bash \"\$stage/tools/jasmin/run_huginn_full_wire_p256.sh\" --mode local --pairs '${PAIRS}' --frozen-ref HEAD --receipt-out \"\$stage/sfc013-receipt.json\" >&2
-        cat \"\$stage/sfc013-receipt.json\"
-    " > "$remote_out"
+    echo "[SFC-013 ssh] Bundling distinct commits baseline=${FROZEN_REF}(${BASELINE_COMMIT:0:12}) + candidate=${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12})..." >&2
+    GIT_NO_LAZY_FETCH=1 git -C "$REPO_ROOT" bundle create -q "$bundle_file" "${bundle_refs[@]}"
+
+    # Stream real git bundle containing BOTH commits to an isolated ephemeral dir on huginn; clean up on EXIT
+    ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" \
+        "bash -c '
+            set -euo pipefail
+            stage=\"\$1\"
+            pairs=\"\$2\"
+            frozen_ref=\"\$3\"
+            cand_ref=\"\$4\"
+            want_base=\"\$5\"
+            want_cand=\"\$6\"
+            frozen_full_ref=\"\$7\"
+            cleanup_remote() { rm -rf \"\${stage:?}\"; }
+            trap cleanup_remote EXIT
+            mkdir -p \"\$stage\"
+            cat > \"\$stage/repo.bundle\"
+            export PATH=\"\$HOME/.local/bin:\$HOME/.local/opt/jasmin-2026.09.0/bin:\$HOME/.moon/bin:\$HOME/.local/share/mise/shims:\$PATH\"
+            export GIT_NO_LAZY_FETCH=1
+            git -c advice.detachedHead=false clone -q \"\$stage/repo.bundle\" \"\$stage/repo\"
+            if [ -n \"\$frozen_full_ref\" ] && [ \"\$frozen_full_ref\" != \"HEAD\" ]; then
+                git -C \"\$stage/repo\" fetch -q \"\$stage/repo.bundle\" \"+\${frozen_full_ref}:\${frozen_full_ref}\"
+            fi
+            rm -f \"\${stage:?}/repo.bundle\"
+            remote_cand=\"\$(git -C \"\$stage/repo\" rev-parse --verify \"HEAD^{commit}\")\"
+            remote_base=\"\$(git -C \"\$stage/repo\" rev-parse --verify \"\${frozen_ref}^{commit}\")\"
+            [ \"\$remote_cand\" = \"\$want_cand\" ] || { echo \"FAIL [REMOTE_CANDIDATE_COMMIT_MISMATCH]: got=\${remote_cand} want=\${want_cand}\" >&2; exit 1; }
+            [ \"\$remote_base\" = \"\$want_base\" ] || { echo \"FAIL [REMOTE_BASELINE_COMMIT_MISMATCH]: got=\${remote_base} want=\${want_base}\" >&2; exit 1; }
+            [ \"\$remote_base\" != \"\$remote_cand\" ] || { echo \"FAIL [SELF_COMPARISON_FORBIDDEN]: remote baseline equals candidate (\${remote_cand})\" >&2; exit 1; }
+            bash \"\$stage/repo/tools/jasmin/run_huginn_full_wire_p256.sh\" \
+                --mode local \
+                --pairs \"\$pairs\" \
+                --frozen-ref \"\$frozen_ref\" \
+                --candidate-ref \"\$cand_ref\" \
+                --receipt-out \"\$stage/sfc013-receipt.json\" >&2
+            cat \"\$stage/sfc013-receipt.json\"
+        ' _ '${remote_stage}' '${PAIRS}' '${FROZEN_REF}' '${CANDIDATE_REF_RESOLVED}' '${BASELINE_COMMIT}' '${CANDIDATE_COMMIT}' '${FROZEN_FULL_REF}'" \
+        < "$bundle_file" > "$remote_out"
+
+    rm -f "${bundle_file:?}"
+    ACTIVE_BUNDLE_FILE=""
+
+    # Independently re-verify the remote receipt locally (provenance, raw_pairs digest, BCa recomputation)
+    evaluate_sfc013 "$remote_out" "$BASELINE_JSON" "$recheck_out" "$ALLOW_UNPAIRED" >/dev/null
+
+    local got_base got_cand verdict admitted_flag
+    got_base="$(jq -r '.comparator_provenance.baseline_commit // ""' "$remote_out")"
+    got_cand="$(jq -r '.comparator_provenance.candidate_commit // ""' "$remote_out")"
+    verdict="$(jq -r '.verdict // "FAIL"' "$remote_out")"
+    admitted_flag="$(jq -r '.admitted // false' "$remote_out")"
+    if [ "$got_base" != "$BASELINE_COMMIT" ] || [ "$got_cand" != "$CANDIDATE_COMMIT" ]; then
+        echo "FAIL [REMOTE_RECEIPT_COMMIT_MISMATCH]: got=${got_base}..${got_cand} want=${BASELINE_COMMIT}..${CANDIDATE_COMMIT}" >&2
+        exit 1
+    fi
+    if [ "$verdict" != "PASS" ] || [ "$admitted_flag" != "true" ]; then
+        echo "FAIL [SFC-013 remote huginn run]: verdict=${verdict} admitted=${admitted_flag}" >&2
+        exit 1
+    fi
 
     if [ -n "$RECEIPT_OUT" ]; then
         mkdir -p "$(dirname "$RECEIPT_OUT")"
         cp "$remote_out" "$RECEIPT_OUT"
     fi
-    local verdict
-    verdict="$(jq -r '.verdict // "FAIL"' "$remote_out")"
-    if [ "$verdict" != "PASS" ]; then
-        echo "FAIL [SFC-013 remote huginn run]: verdict=${verdict}" >&2
-        exit 1
-    fi
-    echo "PASS [SFC-013 remote huginn full-wire run] pairs=${PAIRS} dirty_state=false"
+    echo "PASS [SFC-013 remote huginn full-wire run] pairs=${PAIRS} baseline=${FROZEN_REF}(${BASELINE_COMMIT:0:12}) candidate=${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
 }
 
 run_neg_controls() {
@@ -954,13 +1454,20 @@ run_neg_controls() {
     stage="$(mktemp -d "${TMPDIR:-/tmp}/selune-sfc013-neg.XXXXXX")"
     ACTIVE_STAGE_DIR="$stage"
 
-    # Generate 1 passing paired fixture + 9 distinct negative-control fixtures (zero Python)
+    # Generate 1 passing paired fixture + 16 distinct pre-receipt negative controls (zero Python)
     node - "$stage" <<'FIX_EOF'
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const dir = process.argv[2];
+
+function median(arr) {
+  const s = arr.slice().sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 === 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+}
 
 function makePairs(n, scaleMed, scaleP95, noiseAmp, degenerate = false) {
   const out = [];
@@ -976,83 +1483,110 @@ function makePairs(n, scaleMed, scaleP95, noiseAmp, degenerate = false) {
     out.push({
       pair_index: i,
       order: i % 2 === 0 ? "AB" : "BA",
-      frozen_median_us: baseM,
+      baseline_median_us: baseM,
       candidate_median_us: baseM * (scaleMed + jitter),
-      frozen_p95_us: baseP,
+      baseline_p95_us: baseP,
       candidate_p95_us: baseP * (scaleP95 + jitter),
     });
   }
   return out;
 }
 
-function baseGood(overrides = {}) {
+function sha256Pairs(pairs) {
+  return crypto.createHash("sha256").update(JSON.stringify(pairs), "utf8").digest("hex");
+}
+
+function goodProvenance(overrides = {}) {
   return {
+    baseline_ref: "v0.3.2",
+    baseline_commit: "63d723664c4a32f5f8cb33bbe24c701116adf796",
+    baseline_tree_sha: "b48c0aa067eeff99f502d4da52e5b9efd0afade7",
+    baseline_exe_sha256: "1111111111111111111111111111111111111111111111111111111111111111",
+    baseline_exe_bytes: 2260576,
+    candidate_ref: "v0.4.0-candidate",
+    candidate_commit: "e50f46804b75c1c771df4cdac26b517acd87081d",
+    candidate_tree_sha: "69773f5d84200416301347f98abddd8d7e796bdd",
+    candidate_exe_sha256: "2222222222222222222222222222222222222222222222222222222222222222",
+    candidate_exe_bytes: 2274112,
+    distinct_commits: true,
+    baseline_vs_candidate_asm_sha256_equal: true,
+    ...overrides,
+  };
+}
+
+function baseGood(overrides = {}) {
+  const pairs = Object.prototype.hasOwnProperty.call(overrides, "raw_pairs")
+    ? overrides.raw_pairs
+    : makePairs(100, 1.002, 1.003, 0.004, false);
+  const autoMed = Array.isArray(pairs) && pairs.length > 0 ? median(pairs.map((p) => p.candidate_median_us)) : 29.15;
+  const autoP95 = Array.isArray(pairs) && pairs.length > 0 ? median(pairs.map((p) => p.candidate_p95_us)) : 29.60;
+  const digest = Array.isArray(pairs) ? sha256Pairs(pairs) : null;
+  const obj = {
     host_arch: "x86_64",
     measurement_boundary: "full_wire_moonbit_ffi_verify",
     unconditional_execution: true,
     assembly_unchanged_skip: false,
     assembly_bytes_match: true,
+    comparator_provenance: goodProvenance(),
     self_check_checksum: 1305428567,
     p256_verify: {
       status: "ok",
       batches: 25,
       iters_per_batch: 240,
-      median_us: 29.15,
-      p95_us: 29.60,
+      median_us: autoMed,
+      p95_us: autoP95,
       checksum: 60,
     },
     corpora: {
       wycheproof_p256_valid: { status: "ok", vectors: 174, strict_matched: 174 },
       wycheproof_p256_all: { status: "ok", vectors: 484, strict_matched: 484 },
     },
-    paired_samples: makePairs(100, 1.002, 1.003, 0.004, false),
+    raw_pairs_sha256: digest,
+    raw_pairs: pairs,
     ...overrides,
   };
+  return obj;
 }
 
 function writeFix(name, obj) {
   fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(obj, null, 2) + "\n");
 }
 
-// Positive control: matched full-wire + 100 pairs well within 2% BCa margin
+// Positive control: matched full-wire + distinct v0.3.2 vs candidate provenance + 100 digest-pinned pairs
 writeFix("pc_passing_full_wire", baseGood());
 
 // NC-1: Preparsed C limbs (25.76 us) substituted even when assembly bytes match
 writeFix("nc1_preparsed_25_76", baseGood({
   measurement_boundary: "c_preparsed_limbs_only",
   assembly_bytes_match: true,
-  p256_verify: { status: "ok", batches: 25, iters_per_batch: 240, median_us: 25.76, p95_us: 25.92, checksum: 60 },
-  paired_samples: makePairs(100, 0.885, 0.878, 0.004, false),
+  raw_pairs: makePairs(100, 0.885, 0.878, 0.004, false),
 }));
 
-// NC-2: Full-wire median regression > 2% (29.85 us = +2.61%) with matching asm
+// NC-2: Full-wire median regression > 2% with matching asm
 writeFix("nc2_median_regression", baseGood({
   assembly_bytes_match: true,
-  p256_verify: { status: "ok", batches: 25, iters_per_batch: 240, median_us: 29.85, p95_us: 29.95, checksum: 60 },
-  paired_samples: makePairs(100, 1.026, 1.014, 0.004, false),
+  raw_pairs: makePairs(100, 1.026, 1.014, 0.004, false),
 }));
 
-// NC-3: Full-wire p95 regression > 2% (30.30 us = +2.64%) while median passes
+// NC-3: Full-wire p95 regression > 2% while median passes
 writeFix("nc3_p95_regression", baseGood({
   assembly_bytes_match: true,
-  p256_verify: { status: "ok", batches: 25, iters_per_batch: 240, median_us: 29.12, p95_us: 30.30, checksum: 60 },
-  paired_samples: makePairs(100, 1.001, 1.026, 0.004, false),
+  raw_pairs: makePairs(100, 1.001, 1.026, 0.004, false),
 }));
 
 // NC-4: Point ratio passes (<= 1.02) but high variance pushes 95% BCa UCB > 1.02
 writeFix("nc4_bca_ucb_exceeds_margin", baseGood({
-  p256_verify: { status: "ok", batches: 25, iters_per_batch: 240, median_us: 29.50, p95_us: 29.90, checksum: 60 },
-  paired_samples: makePairs(100, 1.018, 1.018, 0.30, false),
+  raw_pairs: makePairs(100, 1.018, 1.018, 0.30, false),
 }));
 
 // NC-5: Under-sampled pairs (< 100 floor)
 writeFix("nc5_undersampled_pairs", baseGood({
-  paired_samples: makePairs(50, 1.001, 1.001, 0.004, false),
+  raw_pairs: makePairs(50, 1.001, 1.001, 0.004, false),
 }));
 
 // NC-6: Degenerate zero-variance pairs -> handled as OWED (fail-closed)
 writeFix("nc6_degenerate_interval", baseGood({
-  paired_samples: makePairs(100, 1.000, 1.000, 0.0, true),
+  raw_pairs: makePairs(100, 1.000, 1.000, 0.0, true),
 }));
 
 // NC-7: Wrong host arch (aarch64 instead of x86_64 huginn)
@@ -1073,21 +1607,100 @@ writeFix("nc9_wycheproof_mismatch", baseGood({
     wycheproof_p256_all: { status: "ok", vectors: 484, strict_matched: 483 },
   },
 }));
+
+// NC-10: Self-comparison (baseline_commit == candidate_commit, even if distinct_commits is forged true)
+writeFix("nc10_self_comparison_same_commit", baseGood({
+  comparator_provenance: goodProvenance({
+    baseline_ref: "HEAD",
+    baseline_commit: "e50f46804b75c1c771df4cdac26b517acd87081d",
+    candidate_commit: "e50f46804b75c1c771df4cdac26b517acd87081d",
+    distinct_commits: true,
+  }),
+}));
+
+// NC-11: Missing comparator_provenance
+const nc11 = baseGood();
+delete nc11.comparator_provenance;
+writeFix("nc11_missing_comparator_provenance", nc11);
+
+// NC-12: Missing baseline_exe_sha256 in comparator_provenance
+const nc12Prov = goodProvenance();
+delete nc12Prov.baseline_exe_sha256;
+writeFix("nc12_missing_baseline_exe_sha256", baseGood({
+  comparator_provenance: nc12Prov,
+}));
+
+// NC-13: Missing candidate_exe_sha256 in comparator_provenance
+const nc13Prov = goodProvenance();
+delete nc13Prov.candidate_exe_sha256;
+writeFix("nc13_missing_candidate_exe_sha256", baseGood({
+  comparator_provenance: nc13Prov,
+}));
+
+// NC-14: Missing raw_pairs array
+const nc14 = baseGood();
+delete nc14.raw_pairs;
+writeFix("nc14_missing_raw_pairs", nc14);
+
+// NC-15: Tampered raw_pairs with stale raw_pairs_sha256 digest
+const nc15 = baseGood();
+nc15.raw_pairs[0].candidate_median_us += 0.001;
+writeFix("nc15_tampered_raw_pairs_digest", nc15);
+
+// NC-16: Missing raw_pairs_sha256 digest
+const nc16 = baseGood();
+delete nc16.raw_pairs_sha256;
+writeFix("nc16_missing_raw_pairs_sha256", nc16);
 FIX_EOF
 
-    # Verify positive control PASSES
+    # Verify positive control PC-1 PASSES and emits complete provenance + raw_pairs + digest
     local pc_out="${stage}/pc_verdict.json"
     if ! evaluate_sfc013 "${stage}/pc_passing_full_wire.json" "$BASELINE_JSON" "$pc_out" 0 >/dev/null 2>&1; then
         echo "FAIL [SFC-013 positive control]: expected passing full-wire paired fixture to PASS" >&2
+        cat "$pc_out" >&2 || true
         exit 1
     fi
-    jq -e '.verdict == "PASS" and .admission_status == "admitted" and .paired_analysis.sfc013_full_paired_admitted == true' "$pc_out" >/dev/null || {
+    jq -e '
+        .verdict == "PASS" and
+        .admitted == true and
+        .admission_status == "admitted" and
+        .paired_analysis.sfc013_full_paired_admitted == true and
+        .comparator_provenance.distinct_commits == true and
+        (.comparator_provenance.baseline_commit != .comparator_provenance.candidate_commit) and
+        (.raw_pairs | length == 100) and
+        (.raw_pairs_sha256 | test("^[0-9a-f]{64}$")) and
+        (.paired_analysis.raw_pairs_sha256 == .raw_pairs_sha256)
+    ' "$pc_out" >/dev/null || {
         echo "FAIL [SFC-013 positive control]: unexpected receipt fields in ${pc_out}" >&2
+        cat "$pc_out" >&2
         exit 1
     }
-    echo "PASS [SFC-013 positive control] matched full-wire 100-pair BCa 2% margin admitted"
+    echo "PASS [SFC-013 positive control 1/2] matched full-wire distinct-commit 100-pair BCa 2% margin admitted"
 
-    # Verify all 9 negative controls REJECT with the exact expected failure code
+    # Verify positive control PC-2: idempotent re-evaluation of the emitted receipt PASSES
+    local pc_recheck="${stage}/pc_recheck.json"
+    if ! evaluate_sfc013 "$pc_out" "$BASELINE_JSON" "$pc_recheck" 0 >/dev/null 2>&1; then
+        echo "FAIL [SFC-013 positive control round-trip]: re-evaluating emitted receipt failed!" >&2
+        cat "$pc_recheck" >&2 || true
+        exit 1
+    fi
+    jq -e '
+        .verdict == "PASS" and
+        .admitted == true and
+        .admission_status == "admitted" and
+        .paired_analysis.sfc013_full_paired_admitted == true
+    ' "$pc_recheck" >/dev/null || {
+        echo "FAIL [SFC-013 positive control round-trip]: unexpected re-evaluated receipt fields" >&2
+        cat "$pc_recheck" >&2
+        exit 1
+    }
+    echo "PASS [SFC-013 positive control 2/2] emitted receipt independently re-verified via --mode evaluate"
+
+    # Derive NC-17 and NC-18 from the valid emitted receipt: tamper reported median/p95 BCa UCB
+    jq '.paired_analysis.median.bca_ucb95 = (.paired_analysis.median.bca_ucb95 + 0.002)' "$pc_out" > "${stage}/nc17_reported_median_bca_mismatch.json"
+    jq '.paired_analysis.p95.bca_ucb95 = (.paired_analysis.p95.bca_ucb95 - 0.002)' "$pc_out" > "${stage}/nc18_reported_p95_bca_mismatch.json"
+
+    # Verify all 18 negative controls REJECT with the exact expected failure code and admitted == false
     local cases=(
         "nc1_preparsed_25_76:BOUNDARY_MISMATCH_PREPARSED:rejected"
         "nc2_median_regression:MEDIAN_REGRESSION_EXCEEDS_MARGIN:rejected"
@@ -1098,6 +1711,15 @@ FIX_EOF
         "nc7_wrong_host_arch:WRONG_HOST_ARCH:rejected"
         "nc8_skipped_unchanged_asm:UNCONDITIONAL_CHECK_SKIPPED:rejected"
         "nc9_wycheproof_mismatch:DIFFERENTIAL_CORPUS_MISMATCH:rejected"
+        "nc10_self_comparison_same_commit:SELF_COMPARISON_FORBIDDEN:rejected"
+        "nc11_missing_comparator_provenance:COMPARATOR_PROVENANCE_INVALID:rejected"
+        "nc12_missing_baseline_exe_sha256:COMPARATOR_PROVENANCE_INVALID:rejected"
+        "nc13_missing_candidate_exe_sha256:COMPARATOR_PROVENANCE_INVALID:rejected"
+        "nc14_missing_raw_pairs:RAW_PAIRS_MISSING:rejected"
+        "nc15_tampered_raw_pairs_digest:RAW_PAIRS_DIGEST_MISMATCH:rejected"
+        "nc16_missing_raw_pairs_sha256:RAW_PAIRS_DIGEST_MISMATCH:rejected"
+        "nc17_reported_median_bca_mismatch:REPORTED_BCA_MISMATCH:rejected"
+        "nc18_reported_p95_bca_mismatch:REPORTED_BCA_MISMATCH:rejected"
     )
 
     local entry name want_code want_status out_json
@@ -1113,17 +1735,19 @@ FIX_EOF
         fi
         if ! jq -e --arg c "$want_code" --arg st "$want_status" '
             .verdict == "FAIL" and
+            .admitted == false and
             .admission_status == $st and
+            .paired_analysis.sfc013_full_paired_admitted == false and
             (.failures | any(startswith($c + ":")))
         ' "$out_json" >/dev/null; then
-            echo "FAIL [SFC-013 neg-control ${name}]: expected code=${want_code} status=${want_status}, got:" >&2
-            cat "$out_json" >&2
+            echo "FAIL [SFC-013 neg-control ${name}]: expected code=${want_code} status=${want_status} admitted=false, got:" >&2
+            jq '{verdict, admitted, admission_status, failures}' "$out_json" >&2
             exit 1
         fi
-        echo "PASS [SFC-013 neg-control rejected] ${name} (${want_code}, status=${want_status})"
+        echo "PASS [SFC-013 neg-control rejected] ${name} (${want_code}, admitted=false, status=${want_status})"
     done
 
-    echo "PASS [SFC-013 controls summary] 1/1 positive control admitted + 9/9 negative controls rejected"
+    echo "PASS [SFC-013 controls summary] 2/2 positive controls admitted + 18/18 negative controls rejected"
 }
 
 case "$MODE" in

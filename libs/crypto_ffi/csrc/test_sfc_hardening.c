@@ -67,6 +67,9 @@ extern SFJ_HIDDEN void sfj_test_set_fail_sigmask_enter(int fail);
 typedef void (*sfj_test_midsign_hook_fn)(const sfj_arm64_sign_ws_t *ws, void *ctx);
 extern SFJ_HIDDEN void sfj_test_set_midsign_hook(sfj_test_midsign_hook_fn fn, void *ctx);
 #endif
+#ifdef MBCRYPTO_TEST_HOOKS
+extern void mbcrypto_test_set_midsign_hook(mbcrypto_hook_fn fn, void *ctx);
+#endif
 
 static int g_pass = 0;
 static int g_fail = 0;
@@ -989,6 +992,284 @@ static void test_host_fault_signal_posture(sfj_arm64_sign_ws_t *ws, void *prot_n
 }
 
 /* =========================================================================
+ * SFC-001 / SFC-026: Per-Slot Below-Workspace PROT_NONE Guard Pages &
+ * Post-Return Host Fault-Signal Posture Re-Verification
+ * ========================================================================= */
+
+static int child_probe_expect_sigsegv(volatile uint8_t *addr, int do_write)
+{
+    fflush(stdout);
+    fflush(stderr);
+    pid_t pid = fork();
+    if (pid < 0) {
+        return 0;
+    }
+    if (pid == 0) {
+        struct sigaction dfl;
+        memset(&dfl, 0, sizeof(dfl));
+        dfl.sa_handler = SIG_DFL;
+        sigemptyset(&dfl.sa_mask);
+        (void)sigaction(SIGSEGV, &dfl, NULL);
+        if (do_write) {
+            *addr = 0x5AU;
+        } else {
+            volatile uint8_t v = *addr;
+            (void)v;
+        }
+        _exit(0);
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) {
+        return 0;
+    }
+    return (WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV) ? 1 : 0;
+}
+
+typedef struct {
+    int signo;
+    struct sigaction old_sa;
+    int installed;
+    int fired;
+} midsign_posture_tamper_ctx_t;
+
+static void sfj_midsign_install_fault_handler(const sfj_arm64_sign_ws_t *ws, void *raw_ctx)
+{
+    (void)ws;
+    midsign_posture_tamper_ctx_t *ctx = (midsign_posture_tamper_ctx_t *)raw_ctx;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = synthetic_excluded_sig_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    ctx->fired++;
+    if (sigaction(ctx->signo, &sa, &ctx->old_sa) == 0) {
+        ctx->installed = 1;
+    }
+}
+
+#ifdef MBCRYPTO_TEST_HOOKS
+static void mbcrypto_midsign_install_fault_handler(void *raw_ctx)
+{
+    midsign_posture_tamper_ctx_t *ctx = (midsign_posture_tamper_ctx_t *)raw_ctx;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = synthetic_excluded_sig_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    ctx->fired++;
+    if (sigaction(ctx->signo, &sa, &ctx->old_sa) == 0) {
+        ctx->installed = 1;
+    }
+}
+#endif
+
+static int ws_bytes_all_zero(const sfj_arm64_sign_ws_t *ws)
+{
+    const volatile uint8_t *p = (const volatile uint8_t *)ws;
+    uint8_t acc = 0U;
+    for (size_t i = 0U; i < sizeof(*ws); ++i) {
+        acc |= p[i];
+    }
+    return acc == 0U;
+}
+
+static void test_arm64_ws_below_guard_and_post_return_posture(sfj_arm64_sign_ws_t *ws)
+{
+    long ps = sysconf(_SC_PAGESIZE);
+    size_t page_sz = (ps > 0L) ? (size_t)ps : 4096U;
+    size_t slot_data_bytes =
+        ((sizeof(sfj_arm64_sign_ws_t) + page_sz - 1U) / page_sz) * page_sz;
+    size_t min_stride = slot_data_bytes + page_sz;
+
+    /* (a) Acquire all 8 pool slots and verify every slot is page-aligned, mlocked,
+     * separated by at least one PROT_NONE guard page, and faults with SIGSEGV
+     * on read/write directly below and above the workspace mapping. */
+    sfj_arm64_sign_ws_t *pool_slots[8];
+    for (size_t i = 0U; i < 8U; ++i) {
+        pool_slots[i] = sfj_arm64_ws_acquire_standalone();
+        CHECK(pool_slots[i] != NULL, "SFC-001 guard: acquire fallback pool slot");
+        CHECK((((uintptr_t)pool_slots[i]) & (page_sz - 1U)) == 0U,
+              "SFC-001 guard: pool slot is page-aligned");
+    }
+    CHECK(sfj_arm64_ws_pool_is_mlocked() == 1,
+          "SFC-001 guard: fallback workspace pool is mlocked");
+    for (size_t i = 1U; i < 8U; ++i) {
+        uintptr_t prev = (uintptr_t)pool_slots[i - 1U];
+        uintptr_t cur = (uintptr_t)pool_slots[i];
+        uintptr_t gap = (cur > prev) ? (cur - prev) : (prev - cur);
+        CHECK(gap >= (uintptr_t)min_stride,
+              "SFC-001 guard: adjacent pool slots separated by PROT_NONE guard page");
+    }
+
+    static const size_t probe_idxs[3] = { 0U, 1U, 7U };
+    for (size_t k = 0U; k < 3U; ++k) {
+        uint8_t *base = (uint8_t *)pool_slots[probe_idxs[k]];
+        CHECK(child_probe_expect_sigsegv((volatile uint8_t *)(base - 1U), 0) == 1,
+              "SFC-001 guard: read at ws-1 hits below-workspace PROT_NONE guard page (SIGSEGV)");
+        CHECK(child_probe_expect_sigsegv((volatile uint8_t *)(base - 1U), 1) == 1,
+              "SFC-001 guard: write at ws-1 hits below-workspace PROT_NONE guard page (SIGSEGV)");
+        CHECK(child_probe_expect_sigsegv((volatile uint8_t *)(base - 1344U), 1) == 1,
+              "SFC-001 guard: write at ws-1344 (~4.7 KiB rt_sigframe reach) hits below PROT_NONE guard (SIGSEGV)");
+        CHECK(child_probe_expect_sigsegv((volatile uint8_t *)(base - page_sz), 0) == 1,
+              "SFC-001 guard: read at ws-page_sz hits below-workspace PROT_NONE guard page (SIGSEGV)");
+        CHECK(child_probe_expect_sigsegv((volatile uint8_t *)(base + slot_data_bytes), 1) == 1,
+              "SFC-001 guard: write at ws+slot_data_bytes hits above-workspace PROT_NONE guard page (SIGSEGV)");
+    }
+
+    for (size_t i = 0U; i < 8U; ++i) {
+        sfj_arm64_ws_release_fallback(pool_slots[i]);
+    }
+
+    /* (b) Post-return host fault-signal posture check in sf_jasmin_ct_bridge.c:
+     * mid-sign installation of a non-SIG_DFL handler on SIGABRT MUST fail closed
+     * with SFJ_ERROR AFTER wiping ws and restoring the caller's signal mask. */
+#ifdef SFJ_TEST_HOOKS
+    if (sfj_vault_ct_available()) {
+        uint64_t r[4], s[4];
+        sigset_t mask_before, mask_after;
+        CHECK(pthread_sigmask(SIG_SETMASK, NULL, &mask_before) == 0,
+              "SFC-026 post-return: snapshot caller sigmask before sfj sign");
+
+        midsign_posture_tamper_ctx_t tctx;
+        memset(&tctx, 0, sizeof(tctx));
+        tctx.signo = SIGABRT;
+
+        fill_canary_u64(r, 0x123456789abcdef0ULL);
+        fill_canary_u64(s, 0x0fedcba987654321ULL);
+        sfj_test_set_midsign_hook(sfj_midsign_install_fault_handler, &tctx);
+        int32_t rc = sfj_vault_sign_core_ct_ws(
+            SFJ_K1_ECDSA, r, s, KAT_D, KAT_K, KAT_Z, ws);
+        sfj_test_set_midsign_hook(NULL, NULL);
+
+        CHECK(tctx.fired == 1 && tctx.installed == 1,
+              "SFC-026 post-return: mid-sign hook installed SIGABRT handler during sfj K1 sign");
+        CHECK(rc == SFJ_ERROR,
+              "SFC-026 post-return: sfj K1 sign rejects mid-sign fault-handler change with SFJ_ERROR");
+        CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+              "SFC-026 post-return: sfj K1 sign scrubs r and s outputs on posture violation");
+        CHECK(ws_bytes_all_zero(ws),
+              "SFC-026 post-return: sfj K1 sign wipes workspace before failing closed");
+        CHECK(pthread_sigmask(SIG_SETMASK, NULL, &mask_after) == 0 &&
+              sigismember(&mask_after, SIGUSR1) == sigismember(&mask_before, SIGUSR1),
+              "SFC-026 post-return: sfj K1 sign restores caller sigmask before returning");
+        if (tctx.installed) {
+            CHECK(sigaction(SIGABRT, &tctx.old_sa, NULL) == 0,
+                  "SFC-026 post-return: restore SIGABRT SIG_DFL after sfj K1 test");
+        }
+
+        /* Repeat for sfj_vault_sign_core_ct_ws (P-256) and sfj_vault_scalar_mul_base_ct_ws (K1) */
+        memset(&tctx, 0, sizeof(tctx));
+        tctx.signo = SIGABRT;
+        fill_canary_u64(r, 0x5555aaaa5555aaaaULL);
+        fill_canary_u64(s, 0xaaaa5555aaaa5555ULL);
+        sfj_test_set_midsign_hook(sfj_midsign_install_fault_handler, &tctx);
+        rc = sfj_vault_sign_core_ct_ws(
+            SFJ_P256_ECDSA, r, s, KAT_D, KAT_K, KAT_Z, ws);
+        sfj_test_set_midsign_hook(NULL, NULL);
+        CHECK(tctx.fired == 1 && tctx.installed == 1 && rc == SFJ_ERROR &&
+              (r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL &&
+              ws_bytes_all_zero(ws),
+              "SFC-026 post-return: sfj P-256 sign rejects mid-sign SIGABRT change, scrubs outputs, wipes ws");
+        if (tctx.installed) {
+            (void)sigaction(SIGABRT, &tctx.old_sa, NULL);
+        }
+
+        memset(&tctx, 0, sizeof(tctx));
+        tctx.signo = SIGABRT;
+        fill_canary_u64(r, 0x1111222233334444ULL);
+        fill_canary_u64(s, 0x5555666677778888ULL);
+        sfj_test_set_midsign_hook(sfj_midsign_install_fault_handler, &tctx);
+        rc = sfj_vault_scalar_mul_base_ct_ws(SFJ_K1_ECDSA, r, s, KAT_K, ws);
+        sfj_test_set_midsign_hook(NULL, NULL);
+        CHECK(tctx.fired == 1 && tctx.installed == 1 && rc == SFJ_ERROR &&
+              (r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL &&
+              ws_bytes_all_zero(ws),
+              "SFC-026 post-return: sfj scalar_mul_base rejects mid-sign SIGABRT change, scrubs outputs, wipes ws");
+        if (tctx.installed) {
+            (void)sigaction(SIGABRT, &tctx.old_sa, NULL);
+        }
+
+        CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, KAT_D, KAT_K, KAT_Z, ws) == SFJ_OK &&
+              memcmp(r, KAT_K1_R, 32U) == 0 && memcmp(s, KAT_K1_S, 32U) == 0,
+              "SFC-026 post-return: sfj signing recovers once SIGABRT restored to SIG_DFL");
+    }
+#endif
+
+    /* (c) Post-return host fault-signal posture check in mbcrypto.c:
+     * verify BOTH accelerated and pure-C11 fallback vault signing reject mid-sign
+     * SIGABRT handler installation after wipe-verify and mask restore. */
+#ifdef MBCRYPTO_TEST_HOOKS
+    {
+        uint8_t d_be[32];
+        uint8_t digest32[32];
+        memset(d_be, 0, sizeof(d_be));
+        d_be[31] = 0x2AU;
+        memset(digest32, 0x3CU, sizeof(digest32));
+
+        mbcrypto_handle_t d_h = 0ULL;
+        int d_mlocked = 0;
+        mbcrypto_status_t st = mbcrypto_secret_alloc_domain(
+            MBCRYPTO_DOMAIN_ECDSA_VAULT, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED,
+            &d_h, &d_mlocked);
+        CHECK(st.code == MBCRYPTO_OK && d_h != 0ULL && d_mlocked == 1,
+              "SFC-026 mbcrypto post-return: allocate strict guarded vault key slot");
+        if (st.code == MBCRYPTO_OK && d_h != 0ULL) {
+            st = mbcrypto_secret_load_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, d_h, d_be, 32U);
+            CHECK(st.code == MBCRYPTO_OK,
+                  "SFC-026 mbcrypto post-return: load test scalar into vault slot");
+
+            for (int force_sw = 0; force_sw <= 1; ++force_sw) {
+                uint8_t out_r[32], out_s[32];
+                int was_high_s = 1;
+                memset(out_r, 0xAA, sizeof(out_r));
+                memset(out_s, 0xBB, sizeof(out_s));
+
+                midsign_posture_tamper_ctx_t mctx;
+                memset(&mctx, 0, sizeof(mctx));
+                mctx.signo = SIGABRT;
+
+                mbcrypto_test_set_force_sfj_unavailable(force_sw);
+                mbcrypto_test_set_midsign_hook(mbcrypto_midsign_install_fault_handler, &mctx);
+                st = sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                    MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1,
+                    d_h, digest32, 0U, 1, out_r, out_s, &was_high_s);
+                mbcrypto_test_set_midsign_hook(NULL, NULL);
+                mbcrypto_test_set_force_sfj_unavailable(0);
+
+                uint8_t zero_or = 0U;
+                for (size_t i = 0U; i < 32U; ++i) {
+                    zero_or |= out_r[i] | out_s[i];
+                }
+                CHECK(mctx.fired == 1 && mctx.installed == 1,
+                      "SFC-026 mbcrypto post-return: mid-sign hook installed SIGABRT handler");
+                CHECK(st.code == MBCRYPTO_ERR_INTERNAL && zero_or == 0U && was_high_s == 0,
+                      "SFC-026 mbcrypto post-return: vault sign fails closed and zeroes outputs on mid-sign handler change");
+                CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1,
+                      "SFC-026 mbcrypto post-return: vault scratch verified wiped on mid-sign handler change");
+                if (mctx.installed) {
+                    CHECK(sigaction(SIGABRT, &mctx.old_sa, NULL) == 0,
+                          "SFC-026 mbcrypto post-return: restore SIGABRT SIG_DFL");
+                }
+            }
+
+            uint8_t ok_r[32], ok_s[32];
+            int ok_high = 0;
+            st = sf_ecdsa_vault_sign_attempt_rfc6979_ct(
+                MBCRYPTO_DOMAIN_ECDSA_VAULT, MBCRYPTO_CURVE_SECP256K1,
+                d_h, digest32, 0U, 1, ok_r, ok_s, &ok_high);
+            uint8_t nz = 0U;
+            for (size_t i = 0U; i < 32U; ++i) {
+                nz |= ok_r[i] | ok_s[i];
+            }
+            CHECK(st.code == MBCRYPTO_OK && nz != 0U,
+                  "SFC-026 mbcrypto post-return: vault sign succeeds once SIGABRT restored to SIG_DFL");
+            (void)mbcrypto_secret_wipe_free_domain(MBCRYPTO_DOMAIN_ECDSA_VAULT, d_h);
+        }
+    }
+#endif
+}
+
+/* =========================================================================
  * B-20 / Release Isolation: Release-Safe test_cc_wrapper.sh Negative Controls
  * ========================================================================= */
 
@@ -1111,11 +1392,18 @@ int main(void)
     long ps = sysconf(_SC_PAGESIZE);
     size_t page_sz = (ps > 0L) ? (size_t)ps : 4096U;
     size_t ws_sz = ((sizeof(sfj_arm64_sign_ws_t) + page_sz - 1U) / page_sz) * page_sz;
+    size_t ws_map_sz = ws_sz + 2U * page_sz;
 
-    void *ws_mem = mmap(NULL, ws_sz, PROT_READ | PROT_WRITE,
+    void *ws_map = mmap(NULL, ws_map_sz, PROT_NONE,
                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (ws_mem == MAP_FAILED) {
+    if (ws_map == MAP_FAILED) {
         perror("mmap ws");
+        return 1;
+    }
+    void *ws_mem = (void *)((uint8_t *)ws_map + page_sz);
+    if (mprotect(ws_mem, ws_sz, PROT_READ | PROT_WRITE) != 0) {
+        perror("mprotect ws");
+        munmap(ws_map, ws_map_sz);
         return 1;
     }
     (void)mlock(ws_mem, ws_sz);
@@ -1126,7 +1414,8 @@ int main(void)
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (prot_none_page == MAP_FAILED) {
         perror("mmap prot_none");
-        munmap(ws_mem, ws_sz);
+        munlock(ws_mem, ws_sz);
+        munmap(ws_map, ws_map_sz);
         return 1;
     }
 
@@ -1137,10 +1426,11 @@ int main(void)
 #endif
     test_sfc026_signal_masking(ws, prot_none_page);
     test_host_fault_signal_posture(ws, prot_none_page);
+    test_arm64_ws_below_guard_and_post_return_posture(ws);
     test_release_cc_wrapper_negative_control();
 
     (void)munlock(ws_mem, ws_sz);
-    (void)munmap(ws_mem, ws_sz);
+    (void)munmap(ws_map, ws_map_sz);
     (void)munmap(prot_none_page, page_sz);
 
     printf("SFC_HARDENING_SUMMARY: passed=%d failed=%d total=%d\n",

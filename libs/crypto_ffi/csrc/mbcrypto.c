@@ -874,6 +874,8 @@ static mbcrypto_guarded_region_t g_vault_region          = { 0, 0, NULL, NULL, 0
 static pthread_mutex_t  g_hook_mu                            = PTHREAD_MUTEX_INITIALIZER;
 static mbcrypto_hook_fn g_hook_fn                            = NULL;
 static void            *g_hook_ctx                           = NULL;
+static mbcrypto_hook_fn g_test_midsign_hook_fn               = NULL;
+static void            *g_test_midsign_hook_ctx              = NULL;
 static _Atomic int      g_test_force_mlock_fail              = 0;
 static _Atomic int      g_test_force_entropy_fail            = 0;
 static _Atomic int      g_test_force_scratch_wipe_verify_fail = 0;
@@ -887,6 +889,18 @@ static _Atomic uint64_t g_test_override_rlim_memlock         = 0ULL;
 static _Atomic int      g_test_force_sfj_unavailable         = 0;
 static _Atomic uint64_t g_test_vault_scratch_acquire_count   = 0ULL;
 static _Atomic uint64_t g_test_hmac_ws_acquire_count         = 0ULL;
+
+static void mbcrypto_test_run_midsign_hook(void) {
+    mbcrypto_hook_fn fn = NULL;
+    void *ctx = NULL;
+    pthread_mutex_lock(&g_hook_mu);
+    fn  = g_test_midsign_hook_fn;
+    ctx = g_test_midsign_hook_ctx;
+    pthread_mutex_unlock(&g_hook_mu);
+    if (fn != NULL) {
+        fn(ctx);
+    }
+}
 #endif
 
 enum {
@@ -1400,6 +1414,17 @@ static void mbcrypto_sigmask_leave(mbcrypto_sigmask_state_t state) {
     (void)state;
 }
 #endif
+
+__attribute__((noinline)) MBCRYPTO_NO_SSP
+static int mbcrypto_sigmask_leave_checked(mbcrypto_sigmask_state_t state) {
+    mbcrypto_sigmask_leave(state);
+#if !defined(__CPROVER__) && !defined(CPROVER) && !defined(MBCRYPTO_ASAN_ACTIVE) && \
+    (defined(__linux__) || defined(__unix__) || defined(__APPLE__))
+    return mbcrypto_host_signal_posture_ok();
+#else
+    return 1;
+#endif
+}
 
 static void mbcrypto_arenas_atexit_cleanup(void) {
     /*
@@ -4259,7 +4284,16 @@ mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
     }
     mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k_domain_impl(
         domain, secret_handle, digest32, order_be32, retry_idx, alloc_flags, out_k_handle);
-    mbcrypto_sigmask_leave(saved_sigmask);
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (st.code == MBCRYPTO_OK && out_k_handle != NULL && *out_k_handle != 0ULL) {
+            (void)mbcrypto_secret_wipe_free_domain(domain, *out_k_handle);
+        }
+        if (out_k_handle != NULL) {
+            *out_k_handle = 0ULL;
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -5709,7 +5743,19 @@ mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_scalar_ct_impl(
         domain, curve_id, d_handle, k_handle, r_be32, digest32,
         normalize_low_s, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(saved_sigmask);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6955,7 +7001,22 @@ mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         domain, curve_id, d_handle, 0, 0ULL, digest32, retry_idx,
         normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(saved_sigmask);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_r_be32 != NULL) {
+            memset(out_r_be32, 0, 32U);
+        }
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6989,7 +7050,22 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, curve_id, token, 1, expected_generation,
         digest32, retry_idx, normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(saved_sigmask);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_r_be32 != NULL) {
+            memset(out_r_be32, 0, 32U);
+        }
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -7301,7 +7377,16 @@ mbcrypto_status_t sf_schnorr_vault_sign_bip340_ct(
     }
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         domain, d_handle, 0, 0ULL, msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
-    mbcrypto_sigmask_leave(saved_sigmask);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_sig64 != NULL) {
+            memset(out_sig64, 0, 64U);
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -7327,7 +7412,16 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, token, 1, expected_generation,
         msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
-    mbcrypto_sigmask_leave(saved_sigmask);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_sig64 != NULL) {
+            memset(out_sig64, 0, 64U);
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -7336,7 +7430,7 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
  * fingerprint SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)
  * strictly inside mlocked sf_sign_workspace_t with ZERO hash of private scalar d
  * and zero secret egress. */
-mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
+static mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct_impl(
     uint32_t curve_id,
     uint64_t token,
     uint64_t expected_generation,
@@ -7482,6 +7576,41 @@ cleanup:
     return ret;
 }
 
+mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
+    uint32_t curve_id,
+    uint64_t token,
+    uint64_t expected_generation,
+    uint8_t out_pub_sec1_33[33],
+    uint8_t out_fp32[32])
+{
+    int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
+        if (out_pub_sec1_33 != NULL) {
+            memset(out_pub_sec1_33, 0, 33U);
+        }
+        if (out_fp32 != NULL) {
+            memset(out_fp32, 0, 32U);
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
+    mbcrypto_status_t st = mbcrypto_vault_handle_derive_pub_and_fp_ct_impl(
+        curve_id, token, expected_generation, out_pub_sec1_33, out_fp32);
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_pub_sec1_33 != NULL) {
+            memset(out_pub_sec1_33, 0, 33U);
+        }
+        if (out_fp32 != NULL) {
+            memset(out_fp32, 0, 32U);
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
+    mbcrypto_cancel_restore(old_cancel);
+    return st;
+}
+
 mbcrypto_status_t mbcrypto_vault_handle_sign_s_rfc6979_ct(
     uint32_t curve_id,
     uint64_t token,
@@ -7552,7 +7681,7 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_s_rfc6979_ct(
     return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
 }
 
-mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
+static mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct_impl(
     uint32_t curve_id,
     uint64_t d_token,
     uint64_t d_expected_generation,
@@ -7685,6 +7814,50 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
         }
     }
     return ret;
+}
+
+mbcrypto_status_t mbcrypto_vault_handle_sign_scalar_ct(
+    uint32_t curve_id,
+    uint64_t d_token,
+    uint64_t d_expected_generation,
+    uint64_t k_token,
+    uint64_t k_expected_generation,
+    const uint8_t r_be32[32],
+    const uint8_t digest32[32],
+    int normalize_low_s,
+    uint8_t out_s_be32[32],
+    int *out_was_high_s)
+{
+    int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
+    mbcrypto_status_t st = mbcrypto_vault_handle_sign_scalar_ct_impl(
+        curve_id, d_token, d_expected_generation, k_token, k_expected_generation,
+        r_be32, digest32, normalize_low_s, out_s_be32, out_was_high_s);
+#if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
+    mbcrypto_test_run_midsign_hook();
+#endif
+    int posture_ok = mbcrypto_sigmask_leave_checked(saved_sigmask);
+    if (!posture_ok) {
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        st = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
+    mbcrypto_cancel_restore(old_cancel);
+    return st;
 }
 
 mbcrypto_status_t mbcrypto_vault_handle_derive_rfc6979_k(
@@ -8841,6 +9014,13 @@ void mbcrypto_test_set_in_flight_hook(mbcrypto_hook_fn fn, void *ctx) {
     pthread_mutex_lock(&g_hook_mu);
     g_hook_fn  = fn;
     g_hook_ctx = ctx;
+    pthread_mutex_unlock(&g_hook_mu);
+}
+
+void mbcrypto_test_set_midsign_hook(mbcrypto_hook_fn fn, void *ctx) {
+    pthread_mutex_lock(&g_hook_mu);
+    g_test_midsign_hook_fn  = fn;
+    g_test_midsign_hook_ctx = ctx;
     pthread_mutex_unlock(&g_hook_mu);
 }
 

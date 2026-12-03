@@ -11,7 +11,9 @@
 #     host-pinned exceptions, opam lock drift, jasminc SHA-256 drift, non-deterministic
 #     rebuilds, non-canonical build paths, non-ELF shims, and weakened manifest policy
 #   - Honest fail-closed rejection on the live repo while muninn remains on OCaml 5.2.1
-#   - Full SFC-013 positive + 9 negative controls via run_huginn_full_wire_p256.sh
+#   - Full SFC-013 positive (incl. receipt round-trip & v0.3.2 comparator pin) + 20 negative
+#     controls (boundary, regressions, BCa UCB, self-comparison, provenance, raw_pairs digest,
+#     reported BCa mismatch, and CLI --frozen-ref HEAD rejection) via run_huginn_full_wire_p256.sh
 #
 # Zero Python: bash + clang + jq + sha256sum + node (via run_huginn_full_wire_p256.sh).
 set -euo pipefail
@@ -583,4 +585,43 @@ fi
 # --- SFC-013 POSITIVE + NEGATIVE CONTROLS ---
 bash "$P256_SCRIPT" --mode neg-control
 
-echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 20/20 negative/live) + SFC-013 (1/1 positive + 9/9 negative) verified"
+# SFC-013 PC-3: Pinned independent baseline tag v0.3.2 differs from HEAD and contains native_runner
+SFC013_HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse --verify "HEAD^{commit}")"
+SFC013_BASE_COMMIT="$(git -C "$REPO_ROOT" rev-parse --verify "v0.3.2^{commit}")"
+if [ "$SFC013_BASE_COMMIT" = "$SFC013_HEAD_COMMIT" ]; then
+    echo "FAIL [SFC-013 pc3_pinned_v032]: v0.3.2 commit unexpectedly equals HEAD (${SFC013_HEAD_COMMIT})" >&2
+    exit 1
+fi
+git -C "$REPO_ROOT" cat-file -e "${SFC013_BASE_COMMIT}:examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" || {
+    echo "FAIL [SFC-013 pc3_pinned_v032]: v0.3.2 missing examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt" >&2
+    exit 1
+}
+echo "PASS [SFC-013 positive control 3/3] pinned v0.3.2 (${SFC013_BASE_COMMIT:0:12}) distinct from HEAD (${SFC013_HEAD_COMMIT:0:12}) with native_runner present"
+
+# SFC-013 NC-19: CLI --mode ssh --frozen-ref HEAD MUST fail closed locally before SSH
+NC19_ERR="${STAGE}/sfc013_nc19_ssh_head.err"
+if bash "$P256_SCRIPT" --mode ssh --host invalid-never-contacted --frozen-ref HEAD >/dev/null 2>"$NC19_ERR"; then
+    echo "FAIL [SFC-013 nc19_cli_ssh_self_head]: expected rejection for --frozen-ref HEAD" >&2
+    exit 1
+fi
+if ! grep -q "SELF_COMPARISON_FORBIDDEN" "$NC19_ERR"; then
+    echo "FAIL [SFC-013 nc19_cli_ssh_self_head]: expected SELF_COMPARISON_FORBIDDEN, got:" >&2
+    cat "$NC19_ERR" >&2
+    exit 1
+fi
+echo "PASS [SFC-013 neg-control rejected] nc19_cli_ssh_frozen_ref_head (SELF_COMPARISON_FORBIDDEN before SSH)"
+
+# SFC-013 NC-20: CLI --mode ssh --frozen-ref <HEAD_SHA> MUST fail closed locally before SSH
+NC20_ERR="${STAGE}/sfc013_nc20_ssh_head_sha.err"
+if bash "$P256_SCRIPT" --mode ssh --host invalid-never-contacted --frozen-ref "$SFC013_HEAD_COMMIT" >/dev/null 2>"$NC20_ERR"; then
+    echo "FAIL [SFC-013 nc20_cli_ssh_self_sha]: expected rejection for --frozen-ref <HEAD_SHA>" >&2
+    exit 1
+fi
+if ! grep -q "SELF_COMPARISON_FORBIDDEN" "$NC20_ERR"; then
+    echo "FAIL [SFC-013 nc20_cli_ssh_self_sha]: expected SELF_COMPARISON_FORBIDDEN, got:" >&2
+    cat "$NC20_ERR" >&2
+    exit 1
+fi
+echo "PASS [SFC-013 neg-control rejected] nc20_cli_ssh_frozen_ref_head_sha (SELF_COMPARISON_FORBIDDEN before SSH)"
+
+echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 20/20 negative/live) + SFC-013 (3/3 positive + 20/20 negative) verified"

@@ -1,10 +1,10 @@
 {
   "abi_version": 1,
   "moonbit_native_stub_build": {
-    "build_stamp_digest": "sha256:39ff12a0938665ffb520a24dc691e9344e9da212e40cac979d8a5b9bba1530f9",
+    "build_stamp_digest": "sha256:6501ab06814222f41b781a7597ac149a8797c07e3b73d4c85085add528984a6f",
     "build_stamp_path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
     "compiler": "clang version 23.1.3 (pinned via \"stub-cc\": \"clang\" in libs/crypto_ffi/moon.pkg)",
-    "included_source_digest": "sha256:91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9",
+    "included_source_digest": "sha256:c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac",
     "included_source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
     "link_flags": [
       "-pthread"
@@ -29,8 +29,8 @@
   },
   "standalone_c_harness_build": {
     "artifacts": {
-      "libmbcrypto.a": "sha256:727516d35361abdfbf04fbcdeb99f12374a72c04bff69627caf952a8a30f8133",
-      "libmbcrypto.so": "sha256:94e4669af102b68f7752f0b19d23aab3067f5ccecd91c981a2aa0b423ed63c98"
+      "libmbcrypto.a": "sha256:f8eeddf9dc0079cedca98762c5e955a4ff6c74eace6e6f425af1938d8e7721bf",
+      "libmbcrypto.so": "sha256:f673fb397c9e47573b52b042e09d9ea2fa01bf9fb8609962fb11484ee2db0a6a"
     },
     "compiler": "clang version 23.1.3 (pinned via CC := clang in csrc/Makefile)",
     "ct_asm_script_digest": "sha256:d235f3341a676e9c05bc2bc608210c1d9ab0647772820aaca3c40d7382587076",
@@ -52,7 +52,7 @@
     "makefile_digest": "sha256:42bbd3cbd23f2f37fee5f8f8bcf0e7c042cf28b377a0ce454534db80481a0475",
     "makefile_path": "libs/crypto_ffi/csrc/Makefile",
     "note": "Standalone C static/shared libraries (built with -DSELUNE_RELEASE_BUILD=1) and 2,252-assertion C test suite compiled with clang via CC := clang in csrc/Makefile, verified alongside the 3-lane CT assembly, stack-free, and release-hook-isolation audit (check_ct_asm.sh).",
-    "source_digest": "sha256:91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9",
+    "source_digest": "sha256:c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac",
     "source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
     "test_source_digest": "sha256:1afcb0b8881d2e4c8c70b639aaf661f1a58691ad3deb08b1c7ab5176b57c7632",
     "test_source_path": "libs/crypto_ffi/csrc/test_mbcrypto.c"

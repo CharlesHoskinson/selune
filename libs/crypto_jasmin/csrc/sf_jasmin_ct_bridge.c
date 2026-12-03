@@ -326,6 +326,19 @@ sfj_sigmask_leave(sfj_sigmask_state_t state)
 
 /* =========================================================================
  * Guarded, Mlocked, MADV_DONTFORK/MADV_DONTDUMP Fallback Workspace Arena
+ *
+ * Every slot occupies its own page-aligned, mlocked, MADV_DONTFORK,
+ * MADV_DONTDUMP range flanked directly BELOW and ABOVE by a PROT_NONE guard
+ * page:
+ *   [PROT_NONE][slot 0][PROT_NONE][slot 1]...[PROT_NONE][slot N-1][PROT_NONE]
+ *
+ * On AArch64 while SP points inside ws->jasmin_stack (ws+1408..3456), placing
+ * a PROT_NONE guard page directly below EVERY slot base guarantees that even
+ * if another thread installs a non-SA_ONSTACK handler for an unblocked fault
+ * signal mid-sign, pushing a ~4.7 KiB rt_sigframe overflows into PROT_NONE
+ * and fails closed with an immediate kernel SIGSEGV rather than clobbering an
+ * adjacent workspace. PROT_NONE guard pages are not mlocked and do not count
+ * toward RLIMIT_MEMLOCK (8 * 4 KiB = 32 KiB <= 64 KiB on 4 KiB-page hosts).
  * ========================================================================= */
 
 #define SFJ_ARM64_WS_POOL_SLOTS 8U
@@ -333,17 +346,19 @@ sfj_sigmask_leave(sfj_sigmask_state_t state)
 struct sfj_ws_pool_s {
     void *map_base;
     size_t map_bytes;
-    sfj_arm64_sign_ws_t *slots;
-    size_t data_bytes;
+    uint8_t *slots_base;
+    size_t slot_data_bytes;
+    size_t slot_stride;
+    size_t page_size;
     int64_t owner_pid;
     int state;   /* 0 = uninit, 2 = ready, 3 = failed */
-    int mlocked; /* 1 iff mlock() succeeded */
+    int mlocked; /* 1 iff mlock() succeeded for every slot */
     int init_lock;
     uint32_t busy_mask;
 };
 
 static struct sfj_ws_pool_s g_sfj_ws_pool = {
-    NULL, 0U, NULL, 0U, 0LL, 0, 0, 0, 0U
+    NULL, 0U, NULL, 0U, 0U, 0U, 0LL, 0, 0, 0, 0U
 };
 
 SFJ_CT_BRIDGE_LINKAGE SFJ_CT_BRIDGE_NOINLINE uint64_t
@@ -397,8 +412,10 @@ static SFJ_CT_BRIDGE_NOINLINE int sfj_arm64_ws_pool_ensure_init(void)
     if (st == 2 && prev_pid != cur_pid) {
         g_sfj_ws_pool.map_base = NULL;
         g_sfj_ws_pool.map_bytes = 0U;
-        g_sfj_ws_pool.slots = NULL;
-        g_sfj_ws_pool.data_bytes = 0U;
+        g_sfj_ws_pool.slots_base = NULL;
+        g_sfj_ws_pool.slot_data_bytes = 0U;
+        g_sfj_ws_pool.slot_stride = 0U;
+        g_sfj_ws_pool.page_size = 0U;
         g_sfj_ws_pool.mlocked = 0;
         __atomic_store_n(&g_sfj_ws_pool.busy_mask, 0U, __ATOMIC_RELAXED);
         __atomic_store_n(&g_sfj_ws_pool.state, 0, __ATOMIC_RELAXED);
@@ -407,9 +424,10 @@ static SFJ_CT_BRIDGE_NOINLINE int sfj_arm64_ws_pool_ensure_init(void)
 #if defined(__linux__) || defined(__unix__)
     long ps = sysconf(_SC_PAGESIZE);
     size_t page_sz = (ps > 0L) ? (size_t)ps : 4096U;
-    size_t raw_bytes = (size_t)SFJ_ARM64_WS_POOL_SLOTS * sizeof(sfj_arm64_sign_ws_t);
-    size_t data_bytes = ((raw_bytes + page_sz - 1U) / page_sz) * page_sz;
-    size_t total_bytes = data_bytes + 2U * page_sz;
+    size_t slot_data_bytes =
+        ((sizeof(sfj_arm64_sign_ws_t) + page_sz - 1U) / page_sz) * page_sz;
+    size_t slot_stride = slot_data_bytes + page_sz;
+    size_t total_bytes = page_sz + (size_t)SFJ_ARM64_WS_POOL_SLOTS * slot_stride;
 
     void *base = mmap(NULL, total_bytes, PROT_NONE,
                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -419,14 +437,13 @@ static SFJ_CT_BRIDGE_NOINLINE int sfj_arm64_ws_pool_ensure_init(void)
         return 0;
     }
 
-    void *data = (void *)((uint8_t *)base + page_sz);
-    if (mprotect(data, data_bytes, PROT_READ | PROT_WRITE) != 0) {
-        (void)munmap(base, total_bytes);
-        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
-        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
-        return 0;
-    }
-
+    uint8_t *slots_base = (uint8_t *)base + page_sz;
+    uint32_t locked_slots = 0U;
+    for (uint32_t i = 0U; i < SFJ_ARM64_WS_POOL_SLOTS; ++i) {
+        uint8_t *slot_mem = slots_base + (size_t)i * slot_stride;
+        if (mprotect(slot_mem, slot_data_bytes, PROT_READ | PROT_WRITE) != 0) {
+            goto init_fail;
+        }
 #if defined(__linux__)
 #ifndef MADV_DONTFORK
 #error "MADV_DONTFORK is required on Linux for guarded secret scratch arenas"
@@ -434,43 +451,42 @@ static SFJ_CT_BRIDGE_NOINLINE int sfj_arm64_ws_pool_ensure_init(void)
 #ifndef MADV_DONTDUMP
 #error "MADV_DONTDUMP is required on Linux for guarded secret scratch arenas"
 #endif
-    if (madvise(data, data_bytes, MADV_DONTFORK) != 0 ||
-        madvise(data, data_bytes, MADV_DONTDUMP) != 0) {
-        (void)munmap(base, total_bytes);
-        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
-        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
-        return 0;
-    }
+        if (madvise(slot_mem, slot_data_bytes, MADV_DONTFORK) != 0 ||
+            madvise(slot_mem, slot_data_bytes, MADV_DONTDUMP) != 0) {
+            goto init_fail;
+        }
 #endif
-
-    if (mlock(data, data_bytes) != 0) {
-        (void)munmap(base, total_bytes);
-        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
-        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
-        return 0;
-    }
-
-    sfj_arm64_sign_ws_t *slots = (sfj_arm64_sign_ws_t *)data;
-    for (uint32_t i = 0U; i < SFJ_ARM64_WS_POOL_SLOTS; ++i) {
-        if (sfj_arm64_ws_wipe_verify_all(&slots[i]) != 0ULL) {
-            (void)munlock(data, data_bytes);
-            (void)munmap(base, total_bytes);
-            __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
-            __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
-            return 0;
+        if (mlock(slot_mem, slot_data_bytes) != 0) {
+            goto init_fail;
+        }
+        locked_slots = i + 1U;
+        if (sfj_arm64_ws_wipe_verify_all((sfj_arm64_sign_ws_t *)(void *)slot_mem) != 0ULL) {
+            goto init_fail;
         }
     }
 
     g_sfj_ws_pool.map_base = base;
     g_sfj_ws_pool.map_bytes = total_bytes;
-    g_sfj_ws_pool.slots = slots;
-    g_sfj_ws_pool.data_bytes = data_bytes;
+    g_sfj_ws_pool.slots_base = slots_base;
+    g_sfj_ws_pool.slot_data_bytes = slot_data_bytes;
+    g_sfj_ws_pool.slot_stride = slot_stride;
+    g_sfj_ws_pool.page_size = page_sz;
     __atomic_store_n(&g_sfj_ws_pool.owner_pid, cur_pid, __ATOMIC_RELEASE);
     __atomic_store_n(&g_sfj_ws_pool.mlocked, 1, __ATOMIC_RELEASE);
     __atomic_store_n(&g_sfj_ws_pool.busy_mask, 0U, __ATOMIC_RELEASE);
     __atomic_store_n(&g_sfj_ws_pool.state, 2, __ATOMIC_RELEASE);
     __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
     return 1;
+
+init_fail:
+    for (uint32_t j = 0U; j < locked_slots; ++j) {
+        uint8_t *slot_mem = slots_base + (size_t)j * slot_stride;
+        (void)munlock(slot_mem, slot_data_bytes);
+    }
+    (void)munmap(base, total_bytes);
+    __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+    return 0;
 #else
     __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
     __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
@@ -493,7 +509,10 @@ sfj_arm64_ws_try_acquire(void)
                 if (__atomic_compare_exchange_n(
                         &g_sfj_ws_pool.busy_mask, &cur, next, 0,
                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-                    return &g_sfj_ws_pool.slots[idx];
+                    uint8_t *slot_mem =
+                        g_sfj_ws_pool.slots_base +
+                        (size_t)idx * g_sfj_ws_pool.slot_stride;
+                    return (sfj_arm64_sign_ws_t *)(void *)slot_mem;
                 }
                 break;
             }
@@ -521,21 +540,25 @@ sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws)
     if (__atomic_load_n(&g_sfj_ws_pool.state, __ATOMIC_ACQUIRE) != 2) {
         return;
     }
-    sfj_arm64_sign_ws_t *base = g_sfj_ws_pool.slots;
-    if (base == NULL) {
+    uint8_t *base = g_sfj_ws_pool.slots_base;
+    size_t stride = g_sfj_ws_pool.slot_stride;
+    if (base == NULL || stride == 0U) {
         return;
     }
     uintptr_t p = (uintptr_t)ws;
     uintptr_t lo = (uintptr_t)base;
-    uintptr_t hi = lo + (uintptr_t)SFJ_ARM64_WS_POOL_SLOTS * sizeof(sfj_arm64_sign_ws_t);
-    if (p < lo || p >= hi) {
+    uintptr_t span = (uintptr_t)SFJ_ARM64_WS_POOL_SLOTS * (uintptr_t)stride;
+    if (p < lo || (p - lo) >= span) {
         return;
     }
     uintptr_t diff = p - lo;
-    if ((diff % sizeof(sfj_arm64_sign_ws_t)) != 0U) {
+    if ((diff % (uintptr_t)stride) != 0U) {
         return;
     }
-    uint32_t slot = (uint32_t)(diff / sizeof(sfj_arm64_sign_ws_t));
+    uint32_t slot = (uint32_t)(diff / (uintptr_t)stride);
+    if (slot >= SFJ_ARM64_WS_POOL_SLOTS) {
+        return;
+    }
     uint32_t bit = (1U << slot);
     __atomic_fetch_and(&g_sfj_ws_pool.busy_mask, ~bit, __ATOMIC_RELEASE);
 }
@@ -722,6 +745,13 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         sfj_arm64_ws_release_fallback(ws);
     }
     sfj_sigmask_leave(saved_sigmask);
+#ifndef SFJ_ASAN_ACTIVE
+    if (sfj_host_signal_posture_check() != SFJ_OK) {
+        sfj_ct_bridge_scrub_u64(out_r, 4U);
+        sfj_ct_bridge_scrub_u64(out_s, 4U);
+        ret = SFJ_ERROR;
+    }
+#endif
     return ret;
 #elif defined(__aarch64__)
     /* Single outer PSTATE.DIT frame (V032-H-022 / R1-02 / R1-19):
@@ -795,6 +825,13 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         sfj_arm64_ws_release_fallback(ws);
     }
     sfj_sigmask_leave(saved_sigmask);
+#ifndef SFJ_ASAN_ACTIVE
+    if (sfj_host_signal_posture_check() != SFJ_OK) {
+        sfj_ct_bridge_scrub_u64(out_r, 4U);
+        sfj_ct_bridge_scrub_u64(out_s, 4U);
+        ret = SFJ_ERROR;
+    }
+#endif
     return ret;
 #else
     (void)keep_attempt_bufs;
@@ -996,6 +1033,13 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
         sfj_arm64_ws_release_fallback(ws);
     }
     sfj_sigmask_leave(saved_sigmask);
+#ifndef SFJ_ASAN_ACTIVE
+    if (sfj_host_signal_posture_check() != SFJ_OK) {
+        sfj_ct_bridge_scrub_u64(out_x, 4U);
+        sfj_ct_bridge_scrub_u64(out_y, 4U);
+        ret = SFJ_ERROR;
+    }
+#endif
     return ret;
 #elif defined(__aarch64__)
     uint64_t saved_dit = sfj_arm_dit_enter();
@@ -1057,6 +1101,13 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
         sfj_arm64_ws_release_fallback(ws);
     }
     sfj_sigmask_leave(saved_sigmask);
+#ifndef SFJ_ASAN_ACTIVE
+    if (sfj_host_signal_posture_check() != SFJ_OK) {
+        sfj_ct_bridge_scrub_u64(out_x, 4U);
+        sfj_ct_bridge_scrub_u64(out_y, 4U);
+        ret = SFJ_ERROR;
+    }
+#endif
     return ret;
 #else
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
@@ -1144,5 +1195,12 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
     }
     sfj_arm64_ws_release_fallback(ws);
     sfj_sigmask_leave(saved_sigmask);
+#ifndef SFJ_ASAN_ACTIVE
+    if (sfj_host_signal_posture_check() != SFJ_OK) {
+        memset(frame->out_r_be, 0, 32U);
+        memset(frame->out_s_be, 0, 32U);
+        rc = SFJ_ERROR;
+    }
+#endif
     return (rc < 0) ? SFJ_ERROR : rc;
 }

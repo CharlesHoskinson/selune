@@ -659,13 +659,13 @@ test "sfc022_checked_field_and_scalar_mask_propagation" {
     assert_false(sg30_valid_mask_to_choice(bad_masks[i]).to_bool())
   }
 
-  // 2. Legitimate zero convention yields (0, -1) (distinct from faulted valid_mask == 0!).
-  let (fp_k1_z, fp_k1_z_vm) = FpSecp256k1::zero().inv_ct_checked()
+  // 2. Legitimate zero convention yields (0, true) / (0, -1) (distinct from faulted false / 0!).
+  let (fp_k1_z, fp_k1_z_ok) = FpSecp256k1::zero().inv_ct_checked()
   assert_eq(fp_k1_z, FpSecp256k1::zero())
-  assert_eq(fp_k1_z_vm, -1)
-  let (fp_p2_z, fp_p2_z_vm) = FpP256::zero().inv_ct_checked()
+  assert_true(fp_k1_z_ok.to_bool())
+  let (fp_p2_z, fp_p2_z_ok) = FpP256::zero().inv_ct_checked()
   assert_eq(fp_p2_z, FpP256::zero())
-  assert_eq(fp_p2_z_vm, -1)
+  assert_true(fp_p2_z_ok.to_bool())
   let (fn_k1_z, fn_k1_z_vm) = FnSecp256k1::zero().inv_ct_checked()
   assert_eq(fn_k1_z, FnSecp256k1::zero())
   assert_eq(fn_k1_z_vm, -1)
@@ -673,15 +673,15 @@ test "sfc022_checked_field_and_scalar_mask_propagation" {
   assert_eq(fn_p2_z, FnP256::zero())
   assert_eq(fn_p2_z_vm, -1)
 
-  // 3. Valid nonzero inputs return (x^-1, -1) with x * x^-1 == 1 on all 4 field/scalar types.
+  // 3. Valid nonzero inputs return (x^-1, true/-1) with x * x^-1 == 1 on all 4 field/scalar types.
   let fp_k1 = FpSecp256k1::from_u64(23UL)
-  let (fp_k1_inv, fp_k1_vm) = fp_k1.inv_ct_checked()
-  assert_eq(fp_k1_vm, -1)
+  let (fp_k1_inv, fp_k1_ok) = fp_k1.inv_ct_checked()
+  assert_true(fp_k1_ok.to_bool())
   assert_eq(fp_k1.mul(fp_k1_inv), FpSecp256k1::one())
 
   let fp_p2 = FpP256::from_u64(29UL)
-  let (fp_p2_inv, fp_p2_vm) = fp_p2.inv_ct_checked()
-  assert_eq(fp_p2_vm, -1)
+  let (fp_p2_inv, fp_p2_ok) = fp_p2.inv_ct_checked()
+  assert_true(fp_p2_ok.to_bool())
   assert_eq(fp_p2.mul(fp_p2_inv), FpP256::one())
 
   let fn_k1 = FnSecp256k1::from_u64(31UL)

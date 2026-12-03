@@ -721,7 +721,7 @@
     "csrc/cbmc_harness_p256_point.c": "ccfb95b6d972b33a72c5f493acf1de8593d997f5679f0ac79bc6491025f509ef",
     "csrc/check_relational_elf.sh": "a902e38254301368488cbcc04f8760b4223d4d135ea00990b4c64347e582ea25",
     "csrc/sf_jasmin_abi.h": "7c08c2f01502e5d6b0d0f6af3aca9451725d51d1a1295d96aefb536b17ed9857",
-    "csrc/sf_jasmin_ct_bridge.c": "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050",
+    "csrc/sf_jasmin_ct_bridge.c": "2ce8148b3e0d88eeb6cfa5b6d2935af5f37ef79acd646081efc259c18e678743",
     "csrc/sf_jasmin_dispatch.c": "b27c5fee094517cab0cb2a1487a5869052e586b63c9463ea6e8003ab356e1fc7",
     "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
     "csrc/sf_precomp_p256.h": "26514512632e4edda42cb11523dcae0f6829e33ba1c4de9ab0db56c2b3d86a45",
