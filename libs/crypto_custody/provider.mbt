@@ -332,8 +332,8 @@ pub fn KeyProvider::import_journal_snapshot(
       reason="sink_anchor_missing_with_nonzero_high_water",
     )
   }
-  let journal_res : Result[CustodyJournal, CustodyError] = Ok(
-    CustodyJournal::import_framed_bytes_authenticated(
+  let journal_res : Result[(CustodyJournal, AuthenticatedCompactionProof), CustodyError] = Ok(
+    CustodyJournal::import_framed_bytes_authenticated_with_proof(
       snapshot_bytes,
       auth_key,
       expected_anchor=sink_anchor,
@@ -343,8 +343,8 @@ pub fn KeyProvider::import_journal_snapshot(
     err => Err(err)
   }
   zeroize_fixed(auth_key)
-  let journal = match journal_res {
-    Ok(j) => j
+  let (journal, compaction_proof) = match journal_res {
+    Ok(pair) => pair
     Err(err) => raise err
   }
   let prov : KeyProvider = {
@@ -367,12 +367,17 @@ pub fn KeyProvider::import_journal_snapshot(
       None => true
       Some(a) =>
         prov.journal.sequence_u64() > a.high_water_seq ||
-        (sink.is_persistent_storage() && !prov.journal.wal_records.is_empty())
+        (sink.is_persistent_storage() &&
+          (!prov.journal.wal_records.is_empty() ||
+            prov.journal.has_superseded_wal_binding))
     }
     if need_anchor_sync {
       let snap_digest = sha256_digest32(snapshot_bytes)
       let seq = prov.journal.sequence_u64()
-      match sink.persist_snapshot(snapshot_bytes, seq) {
+      match
+        with_authenticated_compaction_proof(compaction_proof, fn() {
+          sink.persist_snapshot(snapshot_bytes, seq)
+        }) {
         Ok(_) => ()
         Err(err) => raise err
       }
@@ -828,7 +833,7 @@ fn KeyProvider::install_slot(
       reason="key_material_revoked_in_durable_journal",
     )
   }
-  let saved_journal = self.journal.clone_snapshot()
+  let saved_journal = self.journal.capture_rollback_token()
   self.journal.upsert_key_meta(
     custody_policy.policy.key_id,
     physical_key_hex,
@@ -845,7 +850,7 @@ fn KeyProvider::install_slot(
     Err(err) => {
       if !is_ambiguous_journal_sink_error(err) &&
         !self.journal.is_ambiguous_io_fenced() {
-        self.journal.restore_snapshot(saved_journal)
+        self.journal.restore_rollback_token(saved_journal)
       }
       zeroize_fixed(secret)
       raise err
@@ -1159,7 +1164,7 @@ pub fn KeyProvider::revoke_key(
   let idx = self.resolve_slot_index(handle, "")
   let slot = self.slots[idx]
   let revoked_phys = slot.physical_key_hex
-  let saved_journal = self.journal.clone_snapshot()
+  let saved_journal = self.journal.capture_rollback_token()
   for prior in self.slots {
     if prior.custody_policy.policy.key_id == handle.key_id &&
       prior.physical_key_hex != revoked_phys {
@@ -1191,7 +1196,7 @@ pub fn KeyProvider::revoke_key(
     Err(err) => {
       if !is_ambiguous_journal_sink_error(err) &&
         !self.journal.is_ambiguous_io_fenced() {
-        self.journal.restore_snapshot(saved_journal)
+        self.journal.restore_rollback_token(saved_journal)
       }
       raise err
     }
@@ -1646,7 +1651,7 @@ pub fn KeyProvider::execute_operation(
 
   // 6. RB-17 FAIL-CLOSED pre-dispatch durable journal write + mandatory sink persist
   //    + read-back anchor check BEFORE executing any secret operation.
-  let saved_pre_pending = self.journal.clone_snapshot()
+  let saved_pre_pending = self.journal.capture_rollback_token()
   let pre_dispatch_res : Result[Unit, CustodyError] = try {
     self.journal.record_pending(
       request,
@@ -1672,7 +1677,7 @@ pub fn KeyProvider::execute_operation(
           None => ()
         }
       } else {
-        self.journal.restore_snapshot(saved_pre_pending)
+        self.journal.restore_rollback_token(saved_pre_pending)
         match scheduler {
           Some(sched) => sched.release_secret_slot()
           None => ()
@@ -1838,7 +1843,7 @@ pub fn KeyProvider::reconcile_unresolved(
   authority : ReconciliationAuthority,
   scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> JournalRecord raise CustodyError {
-  let saved = self.journal.clone_snapshot()
+  let saved = self.journal.capture_rollback_token()
   let updated = self.journal.reconcile_unresolved(
     request_id, decision, authority,
   )
@@ -1852,7 +1857,7 @@ pub fn KeyProvider::reconcile_unresolved(
     Err(err) => {
       if !is_ambiguous_journal_sink_error(err) &&
         !self.journal.is_ambiguous_io_fenced() {
-        self.journal.restore_snapshot(saved)
+        self.journal.restore_rollback_token(saved)
       }
       raise err
     }

@@ -1,7 +1,7 @@
 {
   "schema": "selune.wasm_signer.playwright_e2e_receipt.v1",
   "evidenceLevel": "L0",
-  "generatedAt": "2026-12-02T22:39:48.695Z",
+  "generatedAt": "2026-12-03T00:57:11.123Z",
   "toolchain": {
     "node": "v26.13.1",
     "chromium": "159.0.8154.6"
@@ -14,8 +14,8 @@
   },
   "workerClosure": {
     "assetCount": 13,
-    "bundleSha256": "e40727126ed294b2448ae289120461c60bd0b9215f2f734e8bba0770851ab1db",
-    "bundleTag": "e40727126ed294b2448ae289120461c60bd0b9215f2f734e8bba0770851ab1db",
+    "bundleSha256": "50f8d41d0282c81e286c2f76ad37683957df99350770eeb79b69ec7da3f58a64",
+    "bundleTag": "50f8d41d0282c81e286c2f76ad37683957df99350770eeb79b69ec7da3f58a64",
     "p256EnrollmentWorkerPinned": true,
     "closureComplete": true
   },
@@ -46,10 +46,10 @@
     }
   },
   "origins": {
-    "signerOrigin": "http://localhost:44859",
-    "dappOrigin": "http://127.0.0.1:44481",
-    "unlistedOrigin": "http://127.0.0.1:45085",
-    "staticOrigin": "http://localhost:33277"
+    "signerOrigin": "http://localhost:34661",
+    "dappOrigin": "http://127.0.0.1:42253",
+    "unlistedOrigin": "http://127.0.0.1:43231",
+    "staticOrigin": "http://localhost:41901"
   },
   "summary": {
     "totalChecks": 6,
@@ -69,7 +69,7 @@
         "WASM-SIGN-047"
       ],
       "status": "PASS",
-      "elapsedMs": 9228,
+      "elapsedMs": 9172,
       "details": {
         "topPosture": "StrictTopLevelSigner",
         "framePosture": "CrossOriginIsolatedFrame",
@@ -90,7 +90,7 @@
         "WASM-SIGN-046"
       ],
       "status": "PASS",
-      "elapsedMs": 1401,
+      "elapsedMs": 1264,
       "details": {
         "exportAndWrapRejected": true,
         "freshWorkerReopenVerified": true,
@@ -112,7 +112,7 @@
         "WASM-SIGN-049"
       ],
       "status": "PASS",
-      "elapsedMs": 2378,
+      "elapsedMs": 2262,
       "details": {
         "prodWorkerRejectedAllWalTamperOps": true,
         "exclusiveWebLockSerialized": true,
@@ -138,7 +138,7 @@
         "WASM-SIGN-043"
       ],
       "status": "PASS",
-      "elapsedMs": 1548,
+      "elapsedMs": 1451,
       "details": {
         "webAuthnBoundaryLabeledSimulated": true,
         "webAuthnNegativeControlsRejected": {
@@ -172,7 +172,7 @@
         "WASM-SIGN-044"
       ],
       "status": "PASS",
-      "elapsedMs": 1183,
+      "elapsedMs": 1105,
       "details": {
         "omittedWipeCaughtPreFallback": "ERR_OMITTED_WIPE_DETECTED",
         "workerDeathWithheldAndFenced": {
@@ -190,7 +190,7 @@
         "WASM-SIGN-044"
       ],
       "status": "PASS",
-      "elapsedMs": 867,
+      "elapsedMs": 879,
       "details": {
         "coldVerified": true,
         "warmStandbyZeroSecretVerified": true,

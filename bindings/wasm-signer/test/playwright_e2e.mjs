@@ -1212,12 +1212,17 @@ async function main() {
                 sP1363.cleanupReceipt.preFallbackSecretOr === 0 &&
                 sP1363.cleanupReceipt.fullMemoryOr === 0 &&
                 sP1363.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode === "wasm_in_module_aes256_gcm_unwrap" &&
-                sP1363.cleanupReceipt.memoryBoundaryInventory.plaintextSecretHeldInJs === false &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.scalarPlaintextHeldInJs === false &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.keyEquivalentDekTransitedJs === true &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.dekBridgeWipeVerifiedBeforeUnwrap === true &&
+                sP1363.cleanupReceipt.memoryBoundaryInventory.dekResidualBoundary === "WasmSign048ErasureBoundary" &&
                 sDer.cleanupReceipt.fullMemoryOr === 0 &&
                 sCip49.cleanupReceipt.fullMemoryOr === 0 &&
                 sBip340.cleanupReceipt.fullMemoryOr === 0 &&
                 sBip340.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode === "wasm_in_module_aes256_gcm_unwrap" &&
-                sBip340.cleanupReceipt.memoryBoundaryInventory.plaintextSecretHeldInJs === false,
+                sBip340.cleanupReceipt.memoryBoundaryInventory.scalarPlaintextHeldInJs === false &&
+                sBip340.cleanupReceipt.memoryBoundaryInventory.keyEquivalentDekTransitedJs === true &&
+                sBip340.cleanupReceipt.memoryBoundaryInventory.dekBridgeWipeVerifiedBeforeUnwrap === true,
             };
           },
           {

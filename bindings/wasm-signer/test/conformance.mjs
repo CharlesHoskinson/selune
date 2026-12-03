@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import nodeCrypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -17,6 +18,9 @@ import {
   BrowserHardenedWasmSignerController,
   BrowserStaticPostureProbe,
   CustodyMode,
+  ENVELOPE_SCHEMA_VERSION,
+  ENVELOPE_SCHEMA_VERSION_V1,
+  ENVELOPE_SCHEMA_VERSION_V2,
   EphemeralSessionCustody,
   ErrorCode,
   InMemoryExclusiveLockManager,
@@ -68,6 +72,7 @@ import {
   instantiateVerifiedWasmBytes,
   isAllZero,
   launchTopLevelSignerHandoff,
+  migrateSecp256k1EnvelopeV1ToV2,
   openSecp256k1Envelope,
   orReduceRange,
   probeIsolationPosture,
@@ -88,19 +93,25 @@ import {
   wasmCodeToSigningError,
 } from "../index.mjs";
 import {
+  WORKER_BUNDLE_PIN_ASSET,
   buildFrameSignerHeaders,
   buildTopLevelSignerHeaders,
   computeWorkerAssetBundleSha256,
+  formatCanonicalWorkerBundlePinModule,
   getStaticAssetSha256,
   isCanonicalUrlPath,
   parseEsModuleDependencies,
   startSignerTestCluster,
+  verifyCanonicalWorkerBundlePinBytes,
   verifyWorkerClosureCompleteness,
 } from "../server/signer_server.mjs";
 import {
+  PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS,
+  PINNED_TLSF_MEMORY_GROW_EXEMPTIONS,
   analyzeWasmBinaryReachability,
   analyzeWatCallGraphReachability,
   assembleUnknownEdgeControlWasm,
+  buildDeceptiveWatForFakeControl,
 } from "../scripts/sync_wasm.mjs";
 import {
   deriveBip340PubkeyXOnly,
@@ -2336,11 +2347,17 @@ await test("v032_h035_h036_h038: pinned 13-file worker closure, hardened URL gat
   assert.equal(signOk.ok, true);
   assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.outputGatePassed, true);
   assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.authenticatedUnwrapCompletedBeforeUse, true);
-  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.plaintextSecretHeldInJs, false);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.scalarPlaintextHeldInJs, false);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.keyEquivalentDekTransitedJs, true);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.dekBridgeWipeVerifiedBeforeUnwrap, true);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.dekResidualBoundary, "WasmSign048ErasureBoundary");
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.envelopeSchemaVersion, ENVELOPE_SCHEMA_VERSION_V2);
+  assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.migratedFromEnvelopeVersion, null);
+  assert.equal("plaintextSecretHeldInJs" in signOk.cleanupReceipt.memoryBoundaryInventory, false);
   assert.equal(signOk.cleanupReceipt.memoryBoundaryInventory.envelopeUnwrapMode, "wasm_in_module_aes256_gcm_unwrap");
   assert.equal(verifyCleanupReceipt(signOk.cleanupReceipt, { requestId: reqOk, wasmSha256: WASM_SHA256 }), true);
 
-  // Negative control: corrupted memoryBoundaryInventory / plaintextSecretHeldInJs fails verifyCleanupReceipt.
+  // Negative controls (`R1-14`): corrupted granular memoryBoundaryInventory OR legacy blanket field OR removed fault-injection keys fail loudly!
   await expectErrorCode(
     async () =>
       verifyCleanupReceipt({
@@ -2353,9 +2370,57 @@ await test("v032_h035_h036_h038: pinned 13-file worker closure, hardened URL gat
     async () =>
       verifyCleanupReceipt({
         ...signOk.cleanupReceipt,
-        memoryBoundaryInventory: { ...signOk.cleanupReceipt.memoryBoundaryInventory, plaintextSecretHeldInJs: true },
+        memoryBoundaryInventory: { ...signOk.cleanupReceipt.memoryBoundaryInventory, scalarPlaintextHeldInJs: true },
       }),
     ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED
+  );
+  await expectErrorCode(
+    async () =>
+      verifyCleanupReceipt({
+        ...signOk.cleanupReceipt,
+        memoryBoundaryInventory: { ...signOk.cleanupReceipt.memoryBoundaryInventory, keyEquivalentDekTransitedJs: false },
+      }),
+    ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED
+  );
+  await expectErrorCode(
+    async () =>
+      verifyCleanupReceipt({
+        ...signOk.cleanupReceipt,
+        memoryBoundaryInventory: { ...signOk.cleanupReceipt.memoryBoundaryInventory, plaintextSecretHeldInJs: false },
+      }),
+    ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED
+  );
+  await expectErrorCode(
+    () =>
+      executeSingleSigningAttempt({
+        workerId: "w-h036-bad-opt-1",
+        requestId: generateRandomId128(),
+        inputDigestHex,
+        custodyMode: CustodyMode.EphemeralSessionMode,
+        profile: SigningProfile.Secp256k1Cip49Digest,
+        canonicalInputBytes: input32,
+        prehashAuthorized: true,
+        keyId: "k-h036",
+        keyEpoch: 1,
+        testFaultInjection: "omitted_wipe_mutant",
+      }),
+    ErrorCode.ERR_INVALID_REQUEST
+  );
+  await expectErrorCode(
+    () =>
+      executeSingleSigningAttempt({
+        workerId: "w-h036-bad-opt-2",
+        requestId: generateRandomId128(),
+        inputDigestHex,
+        custodyMode: CustodyMode.EphemeralSessionMode,
+        profile: SigningProfile.Secp256k1Cip49Digest,
+        canonicalInputBytes: input32,
+        prehashAuthorized: true,
+        keyId: "k-h036",
+        keyEpoch: 1,
+        onSimulateDeath: () => {},
+      }),
+    ErrorCode.ERR_INVALID_REQUEST
   );
 
   // Negative control (`R1-14`): failed in-WASM envelope authentication / tampered ciphertext withholds output & leaves WAL Reserved/fenced!
@@ -2490,6 +2555,331 @@ await test("v032_h035_h036_h038: pinned 13-file worker closure, hardened URL gat
   assert.equal(prfUnsupBlocked.qualified, false);
   assert.equal(prfUnsupBlocked.unsupported, true);
   assert.ok(prfUnsupBlocked.reasons.includes("prf_route_unsupported"));
+});
+
+await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_binary_exemptions: unchanged v0.3.1 v1 persisted fixture recovery/migration/signing, 1-byte worker_bundle_pin mutation rejection in verifier+HTTP server, and binary-only Wasm exemption enforcement", async () => {
+  // === 1. R2-B01: Unchanged v0.3.1 schemaVersion=1 persisted fixture ===
+  assert.equal(ENVELOPE_SCHEMA_VERSION, 2);
+  assert.equal(ENVELOPE_SCHEMA_VERSION_V1, 1);
+  assert.equal(ENVELOPE_SCHEMA_VERSION_V2, 2);
+
+  // Exact persisted Selune v0.3.1 (schemaVersion=1) envelope JSON (NO wrapIvHex, NO wrappedKeyHex).
+  const v031PersistedFixture = Object.freeze({
+    schemaVersion: 1,
+    wrappingMethod: WrappingMethod.WebAuthnPrfV1,
+    vaultId: "vault-v031-legacy",
+    keyId: "key-v031-ecdsa-1",
+    epoch: 3,
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    kdfParams: null,
+    publicKeyHex: "0216345bf831164a03758eaea5e8b66fee2be7710b8f190ee880249032a29ed66e",
+    recoveryRoutes: [WrappingMethod.WebAuthnPrfV1],
+    saltHex: "41414141414141414141414141414141",
+    ivHex: "525252525252525252525252",
+    ciphertextHex: "6808d9018f33eff50421935bb267987680dfbb213c4b91d8c00dc48a6464d6fe9e69670f8a1eb93d2388d20ddcf0364d",
+  });
+  const expectedScalar = new Uint8Array(32).fill(0x27);
+  const { wrappingKey: v1WrapKey } = await deriveNonExtractableAesKeyFromPrf({
+    prfOutput: new Uint8Array(32).fill(0x63),
+    salt: hexToBytes(v031PersistedFixture.saltHex),
+    vaultId: v031PersistedFixture.vaultId,
+    keyId: v031PersistedFixture.keyId,
+    epoch: v031PersistedFixture.epoch,
+  });
+
+  // 1a. Offline recovery on unchanged v0.3.1 v1 fixture succeeds and matches exact scalar.
+  const recoveredV1 = await openSecp256k1Envelope({
+    envelope: v031PersistedFixture,
+    wrappingKey: v1WrapKey,
+    expected: {
+      vaultId: v031PersistedFixture.vaultId,
+      keyId: v031PersistedFixture.keyId,
+      epoch: v031PersistedFixture.epoch,
+      algorithm: v031PersistedFixture.algorithm,
+      publicKeyHex: v031PersistedFixture.publicKeyHex,
+    },
+  });
+  assert.equal(bytesToHex(recoveredV1), bytesToHex(expectedScalar));
+
+  // 1b. Tampered v1 fixture bindings or tag fail closed BEFORE migration!
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: v031PersistedFixture,
+        wrappingKey: v1WrapKey,
+        expected: { vaultId: "wrong-vault", keyId: v031PersistedFixture.keyId, epoch: v031PersistedFixture.epoch },
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: v031PersistedFixture,
+        wrappingKey: v1WrapKey,
+        expected: { vaultId: v031PersistedFixture.vaultId, keyId: "wrong-key", epoch: v031PersistedFixture.epoch },
+      }),
+    ErrorCode.ERR_KEY_MISMATCH
+  );
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: v031PersistedFixture,
+        wrappingKey: v1WrapKey,
+        expected: { vaultId: v031PersistedFixture.vaultId, keyId: v031PersistedFixture.keyId, epoch: 99 },
+      }),
+    ErrorCode.ERR_EPOCH_MISMATCH
+  );
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: { ...v031PersistedFixture, epoch: 4 },
+        wrappingKey: v1WrapKey,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: { ...v031PersistedFixture, wrapIvHex: "11".repeat(12) },
+        wrappingKey: v1WrapKey,
+      }),
+    ErrorCode.ERR_ENVELOPE_MALFORMED
+  );
+
+  // 1c. Authenticated v1 -> v2 migration preserves vault/key/epoch/algorithm/pubKey/salt with fresh IVs!
+  const migRes = await migrateSecp256k1EnvelopeV1ToV2({
+    envelope: v031PersistedFixture,
+    wrappingKey: v1WrapKey,
+    expected: {
+      vaultId: v031PersistedFixture.vaultId,
+      keyId: v031PersistedFixture.keyId,
+      epoch: v031PersistedFixture.epoch,
+      algorithm: v031PersistedFixture.algorithm,
+      publicKeyHex: v031PersistedFixture.publicKeyHex,
+    },
+    retainedIvs: new Set(),
+  });
+  assert.equal(migRes.migratedFromVersion, 1);
+  assert.equal(migRes.migratedToVersion, 2);
+  assert.equal(migRes.migrationWipeReceipt.orReduction, 0);
+  assert.equal(migRes.migrationWipeReceipt.cleared, true);
+  const v2Env = migRes.envelope;
+  assert.equal(v2Env.schemaVersion, 2);
+  assert.equal(v2Env.vaultId, v031PersistedFixture.vaultId);
+  assert.equal(v2Env.keyId, v031PersistedFixture.keyId);
+  assert.equal(v2Env.epoch, v031PersistedFixture.epoch);
+  assert.equal(v2Env.algorithm, v031PersistedFixture.algorithm);
+  assert.equal(v2Env.publicKeyHex, v031PersistedFixture.publicKeyHex);
+  assert.equal(v2Env.saltHex, v031PersistedFixture.saltHex);
+  assert.notEqual(v2Env.ivHex, v031PersistedFixture.ivHex);
+  assert.notEqual(v2Env.wrapIvHex, v031PersistedFixture.ivHex);
+  assert.notEqual(v2Env.wrapIvHex, v2Env.ivHex);
+  // Migrated v2 envelope recovers exact same scalar under same PRF wrappingKey!
+  const recoveredV2 = await openSecp256k1Envelope({ envelope: v2Env, wrappingKey: v1WrapKey });
+  assert.equal(bytesToHex(recoveredV2), bytesToHex(expectedScalar));
+
+  // 1d. Live signing with migrated v2 envelope AND direct auto-migration signing with unchanged v1 fixture!
+  const slots = new InMemorySlotBackend();
+  const ks = new InMemoryJournalKeyStore();
+  const locks = new InMemoryExclusiveLockManager();
+  const wal = new OpfsDualSlotWal({ vaultId: v031PersistedFixture.vaultId, slotBackend: slots, keyStore: ks, locksManager: locks });
+  const pubDigestHex = bytesToHex(await sha256(hexToBytes(v031PersistedFixture.publicKeyHex)));
+  await wal.initializeVault({
+    keyId: v031PersistedFixture.keyId,
+    epoch: v031PersistedFixture.epoch,
+    keyBindingDigest: pubDigestHex,
+    initialState: WalRecordState.Active,
+  });
+  const msgDigest = new Uint8Array(32).fill(0x39);
+  const msgDigestHex = bytesToHex(await sha256(msgDigest));
+
+  // Sign directly with unchanged v0.3.1 v1 fixture -> auto-migrates and verifies signature!
+  const directV1Sign = await executeSingleSigningAttempt({
+    workerId: "w-r2b01-v1",
+    requestId: generateRandomId128(),
+    inputDigestHex: msgDigestHex,
+    custodyMode: CustodyMode.PersistentOpfs,
+    profile: SigningProfile.Secp256k1Cip49Digest,
+    canonicalInputBytes: msgDigest,
+    prehashAuthorized: true,
+    keyId: v031PersistedFixture.keyId,
+    keyEpoch: v031PersistedFixture.epoch,
+    vaultId: v031PersistedFixture.vaultId,
+    publicKeyHex: v031PersistedFixture.publicKeyHex,
+    keyBindingDigest: pubDigestHex,
+    secp256k1Envelope: v031PersistedFixture,
+    wrappingKey: v1WrapKey,
+    wal,
+  });
+  assert.equal(directV1Sign.ok, true);
+  assert.equal(directV1Sign.migratedEnvelope.schemaVersion, 2);
+  assert.equal(directV1Sign.cleanupReceipt.memoryBoundaryInventory.migratedFromEnvelopeVersion, 1);
+  assert.equal(directV1Sign.cleanupReceipt.memoryBoundaryInventory.scalarPlaintextHeldInJs, true);
+  assert.equal(directV1Sign.cleanupReceipt.memoryBoundaryInventory.v1MigrationScalarWipedAndVerified, true);
+  assert.equal(directV1Sign.cleanupReceipt.memoryBoundaryInventory.keyEquivalentDekTransitedJs, true);
+  assert.equal(verifyCleanupReceipt(directV1Sign.cleanupReceipt, { wasmSha256: WASM_SHA256 }), true);
+
+  // Subsequent sign with persisted migrated v2 envelope has scalarPlaintextHeldInJs=false!
+  const v2Sign = await executeSingleSigningAttempt({
+    workerId: "w-r2b01-v2",
+    requestId: generateRandomId128(),
+    inputDigestHex: msgDigestHex,
+    custodyMode: CustodyMode.PersistentOpfs,
+    profile: SigningProfile.Secp256k1Cip49Digest,
+    canonicalInputBytes: msgDigest,
+    prehashAuthorized: true,
+    keyId: v031PersistedFixture.keyId,
+    keyEpoch: v031PersistedFixture.epoch,
+    vaultId: v031PersistedFixture.vaultId,
+    publicKeyHex: v031PersistedFixture.publicKeyHex,
+    keyBindingDigest: pubDigestHex,
+    secp256k1Envelope: directV1Sign.migratedEnvelope,
+    wrappingKey: v1WrapKey,
+    wal,
+  });
+  assert.equal(v2Sign.ok, true);
+  assert.equal(v2Sign.migratedEnvelope, null);
+  assert.equal(v2Sign.cleanupReceipt.memoryBoundaryInventory.envelopeSchemaVersion, 2);
+  assert.equal(v2Sign.cleanupReceipt.memoryBoundaryInventory.migratedFromEnvelopeVersion, null);
+  assert.equal(v2Sign.cleanupReceipt.memoryBoundaryInventory.scalarPlaintextHeldInJs, false);
+  assert.equal(v2Sign.cleanupReceipt.memoryBoundaryInventory.keyEquivalentDekTransitedJs, true);
+  assert.equal(verifyCleanupReceipt(v2Sign.cleanupReceipt, { wasmSha256: WASM_SHA256 }), true);
+
+  // === 2. R1-12: Exact canonical full-file bytes SHA-256 on dist/worker_bundle_pin.mjs ===
+  const liveBundleSha = computeWorkerAssetBundleSha256();
+  const livePinPath = path.join(PKG_ROOT, WORKER_BUNDLE_PIN_ASSET);
+  const livePinBuf = fs.readFileSync(livePinPath);
+  const livePinOk = verifyCanonicalWorkerBundlePinBytes(livePinBuf, liveBundleSha, WASM_SHA256);
+  assert.equal(livePinOk.ok, true);
+
+  // 1-byte mutation (even preserving both SHA-256 substrings!) MUST fail admission!
+  const mutatedPinInjected = Buffer.from(livePinBuf.toString("utf8") + " ", "utf8");
+  assert.equal(verifyCanonicalWorkerBundlePinBytes(mutatedPinInjected, liveBundleSha, WASM_SHA256).ok, false);
+  const mutatedPinCode = Buffer.from(livePinBuf.toString("utf8") + ";void 0;\n", "utf8");
+  assert.equal(verifyCanonicalWorkerBundlePinBytes(mutatedPinCode, liveBundleSha, WASM_SHA256).ok, false);
+
+  // Live HTTP server negative control: serve a temp pkg copy with a 1-byte mutated pin file -> HTTP 404!
+  const tmpPkgRoot = fs.mkdtempSync(path.join(os.tmpdir(), "selune-r1-12-pin-"));
+  try {
+    for (const rel of [...WORKER_CLOSURE_ASSETS, WORKER_BUNDLE_PIN_ASSET]) {
+      const dst = path.join(tmpPkgRoot, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(PKG_ROOT, rel), dst);
+    }
+    const tmpPinFile = path.join(tmpPkgRoot, WORKER_BUNDLE_PIN_ASSET);
+    const tmpClosureBefore = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, tmpPkgRoot, {
+      verifyCanonicalPin: true,
+    });
+    assert.equal(tmpClosureBefore.complete, true);
+
+    // Mutate 1 byte while keeping both SHA-256 substrings intact!
+    fs.writeFileSync(tmpPinFile, formatCanonicalWorkerBundlePinModule(liveBundleSha, WASM_SHA256) + " ", "utf8");
+    const tmpClosureAfter = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, tmpPkgRoot, {
+      verifyCanonicalPin: true,
+    });
+    assert.equal(tmpClosureAfter.complete, false);
+    assert.equal(tmpClosureAfter.bundlePinCanonicalOk, false);
+
+    const cluster = await startSignerTestCluster({ pkgRoot: tmpPkgRoot });
+    try {
+      const fetchStatus = (urlStr) =>
+        new Promise((resolve, reject) => {
+          http.get(urlStr, (res) => {
+            res.resume();
+            res.on("end", () => resolve(res.statusCode));
+          }).on("error", reject);
+        });
+      const hashedStatus = await fetchStatus(`${cluster.signerOrigin}/v/${liveBundleSha}/${WORKER_BUNDLE_PIN_ASSET}`);
+      const directStatus = await fetchStatus(`${cluster.signerOrigin}/${WORKER_BUNDLE_PIN_ASSET}`);
+      assert.equal(hashedStatus, 404, "1-byte mutated worker_bundle_pin.mjs must be rejected on /v/<hash>/ route");
+      assert.equal(directStatus, 404, "1-byte mutated worker_bundle_pin.mjs must be rejected on direct route");
+    } finally {
+      await cluster.close();
+    }
+  } finally {
+    fs.rmSync(tmpPkgRoot, { recursive: true, force: true });
+  }
+
+  // === 3. R1-13: Binary-only instruction exemption binding (ZERO WAT name reliance) ===
+  const wasmPath = path.resolve(PKG_ROOT, "../../libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm");
+  const watPath = path.resolve(PKG_ROOT, "../../libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat");
+  const wasmBytesBin = new Uint8Array(fs.readFileSync(wasmPath));
+  const watText = fs.readFileSync(watPath, "utf8");
+  const reachBinaryOnly = analyzeWasmBinaryReachability(wasmBytesBin, null);
+  assert.equal(reachBinaryOnly.verified, true, "Binary-only reachability must verify WITHOUT WAT text!");
+  assert.equal(reachBinaryOnly.binaryOnlyExemptions, true);
+  assert.equal(
+    reachBinaryOnly.binaryExemptionBindings.length,
+    PINNED_TLSF_MEMORY_GROW_EXEMPTIONS.size + PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS.size
+  );
+
+  // Deceptive WAT naming on unpinned binary functions MUST NOT grant exemptions!
+  const fakeDivRes = analyzeWasmBinaryReachability(
+    assembleUnknownEdgeControlWasm({ mode: "fake_wat_i32_div" }),
+    buildDeceptiveWatForFakeControl("fake_wat_i32_div"),
+    ["ws_clear"]
+  );
+  assert.equal(fakeDivRes.verified, false);
+  assert.equal(fakeDivRes.builtinFormattingDivRemSites.length, 0);
+  assert.ok(fakeDivRes.reasons.includes("reachable_crypto_i32_div_rem_forbidden"));
+
+  const fakeGrowRes = analyzeWasmBinaryReachability(
+    assembleUnknownEdgeControlWasm({ mode: "fake_wat_memory_grow" }),
+    buildDeceptiveWatForFakeControl("fake_wat_memory_grow"),
+    ["ws_clear"]
+  );
+  assert.equal(fakeGrowRes.verified, false);
+  assert.equal(fakeGrowRes.tlsfMemoryGrowSites.length, 0);
+  assert.ok(fakeGrowRes.reasons.includes("reachable_non_tlsf_memory_grow_forbidden"));
+
+  // Mismatched binary body at a pinned exempted index (485) with unchanged WAT MUST fail exemption check!
+  const mutatedWasm = new Uint8Array(wasmBytesBin);
+  // Locate code section (id=10) function body #485 and flip a harmless i32.const immediate inside it
+  let p = 8;
+  const readUlebAt = () => {
+    let r = 0;
+    let s = 0;
+    while (true) {
+      const b = mutatedWasm[p++];
+      r |= (b & 0x7f) << s;
+      if ((b & 0x80) === 0) return r >>> 0;
+      s += 7;
+    }
+  };
+  let mutatedFunc485 = false;
+  while (p < mutatedWasm.length) {
+    const secId = mutatedWasm[p++];
+    const secLen = readUlebAt();
+    const secEnd = p + secLen;
+    if (secId === 10) {
+      const cnt = readUlebAt();
+      for (let fi = 0; fi < cnt; fi += 1) {
+        const blen = readUlebAt();
+        const bStart = p;
+        if (fi === 485) {
+          // Find i32.const (0x41) opcode inside func 485 and perturb its immediate by 1
+          for (let k = bStart + 2; k < bStart + blen - 2; k += 1) {
+            if (mutatedWasm[k] === 0x41 && (mutatedWasm[k + 1] & 0x80) === 0) {
+              mutatedWasm[k + 1] ^= 0x01;
+              mutatedFunc485 = true;
+              break;
+            }
+          }
+          break;
+        }
+        p += blen;
+      }
+      break;
+    }
+    p = secEnd;
+  }
+  assert.equal(mutatedFunc485, true, "Expected to locate and perturb binary body of pinned func#485");
+  const reachMutatedPin = analyzeWasmBinaryReachability(mutatedWasm, watText);
+  assert.equal(reachMutatedPin.verified, false, "Perturbed binary body at pinned index 485 MUST fail exemption!");
+  assert.ok(
+    reachMutatedPin.reasons.includes("reachable_crypto_i32_div_rem_forbidden"),
+    `Expected reachable_crypto_i32_div_rem_forbidden, got ${JSON.stringify(reachMutatedPin.reasons)}`
+  );
 });
 
 console.log(`==> ALL ${passed} Node conformance checks PASSED (0 failures)!`);

@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 /*
  * CBMC Bounded Model Checking Proof Harness: SFMT Wire Framing, Handle Tokens & Pool Helpers
  *

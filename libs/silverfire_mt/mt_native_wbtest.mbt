@@ -26,7 +26,7 @@ extern "c" fn wb_sfmt_terminate_pid(pid : Int, sig : Int) -> Int = "sfmt_termina
 extern "c" fn wb_sfmt_getenv_worker_bin(out : FixedArray[Byte], cap : Int) -> Int = "sfmt_getenv_worker_bin"
 
 ///|
-#borrow(bin_path, out_fd, out_pid)
+#borrow(bin_path, out_fd, out_pid, out_pidfd)
 extern "c" fn wb_sfmt_spawn_worker(
   bin_path : Bytes,
   bin_len : Int,
@@ -34,6 +34,7 @@ extern "c" fn wb_sfmt_spawn_worker(
   pgid_hint : Int,
   out_fd : FixedArray[Int],
   out_pid : FixedArray[Int],
+  out_pidfd : FixedArray[Int],
 ) -> Int = "sfmt_spawn_worker"
 
 ///|
@@ -615,15 +616,19 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
 
   let fds : FixedArray[Int] = [-1, -1]
   let pids : FixedArray[Int] = [-1, -1]
+  let pidfds : FixedArray[Int] = [-1, -1]
   let out_fd : FixedArray[Int] = [0]
   let out_pid : FixedArray[Int] = [0]
-  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid), 0)
+  let out_pidfd : FixedArray[Int] = [-1]
+  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid, out_pidfd), 0)
   fds[0] = out_fd[0]
   pids[0] = out_pid[0]
+  pidfds[0] = out_pidfd[0]
   let pgid = pids[0]
-  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid), 0)
+  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid, out_pidfd), 0)
   fds[1] = out_fd[0]
   pids[1] = out_pid[0]
+  pidfds[1] = out_pidfd[0]
 
   // Wait for worker 0 to queue READY on fds[0], then kill worker 0 and wait
   // until POLLHUP is pending alongside the queued READY frame.
@@ -644,7 +649,7 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
   assert_true(saw_hup)
 
   // Handshake MUST detect dead worker 0 and return WorkerLost(0, 0, 0), never Ok.
-  match run_ready_handshake_on_fds(fds, pids, 2, pgid, 8, 5000, build_dig, table_dig) {
+  match run_ready_handshake_on_fds(fds, pids, pidfds, 2, pgid, 8, 5000, build_dig, table_dig) {
     Err(WorkerLost(0, 0, 0)) => ()
     Ok(p) => {
       p.close()
@@ -716,10 +721,29 @@ test "R1 (CR-08 + D2-08 + D2-13 + SOL-06): strict poll deadline, reap guards, KA
   assert_true(ffi_sfmt_poll_fds(fds, mask, rev, 1, 0L) < 0)
   assert_true(ffi_sfmt_poll_fds(fds, mask, rev, 1, -1L) < 0)
 
-  // D2-08: sfmt_kill_and_reap_group MUST reject count <= 0 or count > 64.
-  let bad_pids : FixedArray[Int] = FixedArray::make(65, 1)
-  assert_true(ffi_sfmt_kill_and_reap_group(bad_pids, 0, 0, 10) < 0)
-  assert_true(ffi_sfmt_kill_and_reap_group(bad_pids, 65, 0, 10) < 0)
+  // D2-08 & R1-09: sfmt_kill_and_reap_pidfds_tracked MUST reject count <= 0 or count > 64.
+  let bad_pidfds : FixedArray[Int] = FixedArray::make(65, -1)
+  let bad_disp : FixedArray[Int] = FixedArray::make(65, 0)
+  assert_true(
+    ffi_sfmt_kill_and_reap_pidfds_tracked(
+      bad_pidfds,
+      0,
+      10,
+      SFMT_REAP_FLAG_ALLOW_SIGKILL,
+      bad_disp,
+    ) <
+    0,
+  )
+  assert_true(
+    ffi_sfmt_kill_and_reap_pidfds_tracked(
+      bad_pidfds,
+      65,
+      10,
+      SFMT_REAP_FLAG_ALLOW_SIGKILL,
+      bad_disp,
+    ) <
+    0,
+  )
 
   // D2-13: positive + negative public-table KATs succeed deterministically.
   let tdig = verify_public_tables_and_digest().unwrap()
@@ -1166,11 +1190,13 @@ test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chu
   // V032-H-032 negative control: invalid / non-owned FD rejected fail-closed at startup.
   let bad_fds : FixedArray[Int] = [-1]
   let bad_pids : FixedArray[Int] = [-1]
+  let bad_pidfds : FixedArray[Int] = [-1]
   let build_dig = sfmt_file_sha256(bin).unwrap()
   match
     run_ready_handshake_on_fds(
       bad_fds,
       bad_pids,
+      bad_pidfds,
       1,
       0,
       16,
@@ -1236,20 +1262,48 @@ test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chu
 }
 
 ///|
-/// R1-09 & B-06 & R1-28: Unconfirmed teardown reap retains owned PIDs and quarantines
-/// the pool (refusing reuse) until retry confirms exit; startup reap failure propagates;
-/// live native frame decoder invokes CBMC-verified `sfmt_validate_ipc_header_raw`.
-test "R1-09 & B-06 & R1-28: unconfirmed reap quarantines pool with retained PIDs, retry confirms exit, and live C11 header check" {
+/// R1-09 & B-06 & R1-28: Linux `pidfd` stable process identity distinguishes
+/// `CONFIRMED_EXITED`, `RETRYABLE_STILL_RUNNING` (quarantines with retained `pidfd`,
+/// safe retry via `pidfd_send_signal`, refuses `run_batch` while quarantined), and
+/// `OWNERSHIP_LOST` (closes `pidfd`, never re-signals numeric PID, refuses pool reuse,
+/// and NEVER permanently blocks future `MtPool::open`); live native frame decoder
+/// enforces `start_slot + item_count <= INT32_MAX` and `op_kind == 0` on control frames.
+test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERSHIP_LOST), non-blocking startup, and C11 overflow/control-op header bounds" {
   let fd_before = wb_sfmt_count_open_fds()
   let bin = resolve_worker_bin()
 
-  // 1. Live C11 wire-header bounds check in `decode_header_from_fixed` (`B-06`, `R1-28`).
+  // 1. Live C11 wire-header bounds check in `decode_header_from_fixed` + `decode_header` (`B-06`, `R1-28`).
   let bad_ready = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
   write_header_into(bad_ready, MSG_READY, 0UL, 0U, 0, 0, 71) // READY payload_len must be 72!
   match decode_header_from_fixed(bad_ready, SFMT_HEADER_BYTES) {
     Err(ProtocolError(_)) => ()
     Ok(_) => fail("expected C11 header check to reject READY payload_len=71")
     Err(e) => fail("expected ProtocolError on READY payload_len=71, got \{e}")
+  }
+  // B-06: Nonzero op_kind on MSG_READY (1), MSG_SHUTDOWN (4), and MSG_ERROR (5) MUST fail closed!
+  for ctrl_mt in [MSG_READY, MSG_SHUTDOWN, MSG_ERROR] {
+    let ctrl_hdr = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+    let plen = if ctrl_mt == MSG_READY { SFMT_READY_PAYLOAD_BYTES } else { 0 }
+    write_header_into(ctrl_hdr, ctrl_mt, 0UL, 1U, 0, 0, plen)
+    match decode_header_from_fixed(ctrl_hdr, SFMT_HEADER_BYTES) {
+      Err(ProtocolError(_)) => ()
+      _ => fail("expected C11 header check to reject nonzero op_kind on msg_type=\{ctrl_mt}")
+    }
+    match decode_header(Bytes::from_array(ctrl_hdr)) {
+      Err(ProtocolError(_)) => ()
+      _ => fail("expected decode_header to reject nonzero op_kind on msg_type=\{ctrl_mt}")
+    }
+  }
+  // B-06: start_slot + item_count > INT32_MAX overflow MUST fail closed!
+  let ovf_hdr = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+  write_header_into(ovf_hdr, MSG_CHUNK_REQ, 1UL, 1U, 0x7FFF_FFF0, 0x10, 16)
+  match decode_header_from_fixed(ovf_hdr, SFMT_HEADER_BYTES) {
+    Err(ProtocolError(_)) => ()
+    _ => fail("expected C11 header check to reject start_slot + item_count > INT32_MAX")
+  }
+  match decode_header(Bytes::from_array(ovf_hdr)) {
+    Err(ProtocolError(_)) => ()
+    _ => fail("expected decode_header to reject start_slot + item_count > INT32_MAX")
   }
   let bad_op = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
   write_header_into(bad_op, MSG_CHUNK_REQ, 1UL, 99U, 0, 1, 16) // invalid op_kind=99
@@ -1259,7 +1313,7 @@ test "R1-09 & B-06 & R1-28: unconfirmed reap quarantines pool with retained PIDs
     Err(e) => fail("expected ProtocolError on invalid op_kind=99, got \{e}")
   }
   let good_req = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
-  write_header_into(good_req, MSG_CHUNK_REQ, 1UL, 1U, 0, 1, 16)
+  write_header_into(good_req, MSG_CHUNK_REQ, 1UL, 1U, 0x7FFF_FFF0, 0x0F, 16)
   match decode_header_from_fixed(good_req, SFMT_HEADER_BYTES) {
     Ok(h) => {
       assert_eq(h.msg_type, MSG_CHUNK_REQ)
@@ -1269,83 +1323,105 @@ test "R1-09 & B-06 & R1-28: unconfirmed reap quarantines pool with retained PIDs
     Err(e) => fail("expected valid CHUNK_REQ header to pass live C11 check, got \{e}")
   }
 
-  // 2. R1-09: Unconfirmed reap on teardown retains unconfirmed PIDs + quarantines pool!
+  // 2. R1-09: `RETRYABLE_STILL_RUNNING` -> pool quarantines with retained stable `pidfd`
+  //    (refusing `run_batch`), then safe `pidfd` retry with SIGKILL confirms `CONFIRMED_EXITED`!
   let pool = MtPool::open(
     MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
   ).unwrap()
   let real_pids = pool.worker_pids()
   assert_eq(real_pids.length(), 2)
-  // Inject a ghost unowned PID slot alongside a real live child so waitpid returns -ECHILD
-  // on slot 1 while confirming exit of real slot 0!
+  assert_true(pool.pidfds[0] >= 0 && pool.pidfds[1] >= 0)
   let real_pid0 = pool.pids[0]
   let real_pid1 = pool.pids[1]
-  // Swap slot 1 temporarily to an unowned PID (ghost), keeping real_pid1 so we reap it cleanly!
-  let ghost_pid = 2147483640
-  pool.pids[1] = ghost_pid
-  let reap_res1 = pool.retry_reap_and_retire(20)
-  match reap_res1 {
-    Err(ProtocolError(msg)) => assert_true(msg.contains("quarantined"))
-    Ok(_) => fail("expected quarantine error on unconfirmed ghost PID reap")
-    Err(e) => fail("expected ProtocolError on unconfirmed reap, got \{e}")
-  }
+  // Pause worker 1 with SIGSTOP (19) so a graceful-only teardown (`flags=0`) cleanly
+  // observes CONFIRMED_EXITED on worker 0 and RETRYABLE_STILL_RUNNING on worker 1!
+  assert_eq(wb_sfmt_terminate_pid(real_pid1, 19), 0)
+  teardown_and_reap_with_flags(pool, 5, 0)
   assert_true(pool.is_quarantined())
+  assert_false(pool.has_ownership_lost())
   assert_false(pool.is_open())
-  assert_true(pool.last_reap_rc() < 0)
-  // Real worker 0 was confirmed reaped (cleared to -1), while unconfirmed ghost_pid was RETAINED!
-  let retained = pool.worker_pids()
-  assert_eq(retained.length(), 1)
-  assert_eq(retained[0], ghost_pid)
+  assert_eq(pool.pidfds[0], -1) // worker 0 confirmed exited & pidfd closed
+  assert_true(pool.pidfds[1] >= 0) // worker 1 stable pidfd retained for safe retry
   assert_eq(wb_sfmt_pid_is_alive(real_pid0), 0)
+  assert_eq(pool.worker_pids().length(), 1)
+  assert_eq(pool.worker_pids()[0], real_pid1)
   // Quarantined pool MUST refuse any batch execution!
+  // Note: `run_batch` triggers `teardown_and_reap` before returning Err(ProtocolError("...quarantined...")),
+  // so verify refusal AND clean pidfd SIGKILL convergence right here!
   match pool.run_batch(Sha256, [b"quarantined"]) {
     Err(ProtocolError(msg)) => assert_true(msg.contains("quarantined"))
     Ok(_) => fail("expected quarantined pool to refuse run_batch")
     Err(e) => fail("expected ProtocolError from quarantined pool, got \{e}")
   }
-  // Now replace the synthetic ghost slot with the real remaining worker PID and RETRY reap:
-  // retry MUST confirm exit and cleanly retire the pool!
-  pool.pids[1] = real_pid1
-  let reap_res2 = pool.retry_reap_and_retire(50)
-  match reap_res2 {
-    Ok(reaped) => assert_eq(reaped, 1)
-    Err(e) => fail("expected retry reap of real worker to confirm exit and retire pool, got \{e}")
-  }
+  // Because `run_batch` ran `teardown_and_reap(self, 20)` with SIGKILL over the retained pidfd,
+  // worker 1 is now CONFIRMED_EXITED, pidfd is closed, and quarantine cleared cleanly!
   assert_false(pool.is_quarantined())
+  assert_false(pool.has_ownership_lost())
   assert_false(pool.is_open())
-  assert_eq(pool.worker_pids().length(), 0)
+  assert_eq(pool.pidfds[1], -1)
   assert_eq(wb_sfmt_pid_is_alive(real_pid1), 0)
 
-  // 3. R1-09: Startup failure path propagates unconfirmed reap error and quarantines PID!
+  // 3. R1-09: `OWNERSHIP_LOST` disposition on pool teardown closes invalid pidfd,
+  //    NEVER signals numeric PIDs, marks `ownership_lost`, and refuses `run_batch`!
+  let pool_lost = MtPool::open(
+    MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
+  ).unwrap()
+  let real_pfd1 = pool_lost.pidfds[1]
+  // Swap slot 1 to an unowned/invalid fd (`99999` -> `EBADF` -> `OWNERSHIP_LOST`),
+  // while keeping `real_pfd1` to reap cleanly right after.
+  pool_lost.pidfds[1] = 99999
+  match pool_lost.retry_reap_and_retire(20) {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("OWNERSHIP_LOST"))
+    Ok(_) => fail("expected OWNERSHIP_LOST error on invalid pidfd")
+    Err(e) => fail("expected ProtocolError(OWNERSHIP_LOST), got \{e}")
+  }
+  assert_true(pool_lost.has_ownership_lost())
+  assert_false(pool_lost.is_quarantined())
+  assert_false(pool_lost.is_open())
+  assert_eq(pool_lost.pidfds[0], -1)
+  assert_eq(pool_lost.pidfds[1], -1)
+  match pool_lost.run_batch(Sha256, [b"after-ownership-lost"]) {
+    Err(ProtocolError(msg)) => assert_true(msg.contains("OWNERSHIP_LOST"))
+    Ok(_) => fail("expected ownership-lost pool to refuse run_batch")
+    Err(e) => fail("expected ProtocolError(OWNERSHIP_LOST) from run_batch, got \{e}")
+  }
+  // Cleanly reap saved real_pfd1 via pidfd API so zero child or FD leaks!
+  let clean_arr : FixedArray[Int] = [real_pfd1]
+  let clean_disp : FixedArray[Int] = [0]
+  assert_eq(
+    ffi_sfmt_kill_and_reap_pidfds_tracked(
+      clean_arr,
+      1,
+      20,
+      SFMT_REAP_FLAG_ALLOW_SIGKILL,
+      clean_disp,
+    ),
+    1,
+  )
+  assert_eq(clean_disp[0], SFMT_REAP_CONFIRMED_EXITED)
+
+  // 4. R1-09: Startup failure hitting `OWNERSHIP_LOST` propagates explicit error for
+  //    THAT startup attempt, increments `startup_ownership_lost_count`, leaves
+  //    `startup_quarantined_pidfds` EMPTY, and NEVER permanently deadlocks `MtPool::open`!
+  let lost_before = startup_ownership_lost_count.val
   let s_fds : FixedArray[Int] = [-1]
-  let s_pids : FixedArray[Int] = [ghost_pid]
+  let s_pids : FixedArray[Int] = [2147483640]
+  let s_pidfds : FixedArray[Int] = [99999]
   let prop_err = reap_startup_or_propagate(
     s_fds,
     s_pids,
+    s_pidfds,
     1,
-    0,
     10,
     HandshakeMismatch("simulated_handshake_fail"),
   )
   match prop_err {
-    SpawnFailed(msg) => assert_true(msg.contains("unconfirmed reap"))
-    other => fail("expected SpawnFailed propagating unconfirmed startup reap, got \{other}")
+    SpawnFailed(msg) => assert_true(msg.contains("OWNERSHIP_LOST"))
+    other => fail("expected SpawnFailed propagating OWNERSHIP_LOST, got \{other}")
   }
-  assert_eq(startup_quarantined_pids.length(), 1)
-  assert_eq(startup_quarantined_pids[0], ghost_pid)
-  // While startup quarantine holds an unconfirmed PID, opening a new worker pool MUST fail closed!
-  match
-    MtPool::open(
-      MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=5000, worker_bin=bin),
-    ) {
-    Err(SpawnFailed(msg)) => assert_true(msg.contains("startup quarantine"))
-    Ok(p) => {
-      p.close()
-      fail("expected MtPool::open to fail while startup quarantine holds unconfirmed PID")
-    }
-    Err(e) => fail("expected SpawnFailed on active startup quarantine, got \{e}")
-  }
-  // Clear synthetic ghost PID from startup quarantine and confirm pool opens cleanly again.
-  startup_quarantined_pids.clear()
+  assert_eq(startup_ownership_lost_count.val, lost_before + 1)
+  assert_eq(startup_quarantined_pidfds.length(), 0)
+  // Opening a fresh pool MUST succeed immediately (no permanent startup wedge on OWNERSHIP_LOST)!
   let pool_after = MtPool::open(
     MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
   ).unwrap()

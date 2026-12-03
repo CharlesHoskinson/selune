@@ -93,6 +93,7 @@ self.addEventListener("message", async (ev) => {
     self.postMessage({
       ok: true,
       executionScope: "dedicated_worker",
+      measuredWorkerUrl: new URL(self.location.href).pathname,
       workerCrossOriginIsolated: Boolean(self.crossOriginIsolated),
       workerIsSecureContext: Boolean(self.isSecureContext),
       pinnedModuleUrl: modUrl,

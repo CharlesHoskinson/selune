@@ -277,15 +277,27 @@ pub fn decode_header(raw : Bytes) -> Result[SfmtHeader, MtBatchError] {
       None => return Err(ProtocolError("unknown SFMT op_kind"))
       Some(_) => ()
     }
+  } else if op_kind != 0U {
+    return Err(ProtocolError("nonzero op_kind on SFMT control frame"))
   }
   let start_u = read_u32_le(raw, 20)
   let count_u = read_u32_le(raw, 24)
   let plen_u = read_u32_le(raw, 28)
-  if start_u > 0x7FFF_FFFFU || count_u > 0x7FFF_FFFFU {
-    return Err(ProtocolError("start_slot or item_count exceeds Int31 bound"))
+  if start_u > 0x7FFF_FFFFU ||
+    count_u > 0x7FFF_FFFFU ||
+    start_u > 0x7FFF_FFFFU - count_u {
+    return Err(
+      ProtocolError("start_slot + item_count exceeds Int31 bound"),
+    )
   }
   if plen_u > MAX_FRAME_BYTES.reinterpret_as_uint() {
     return Err(ProtocolError("SFMT payload_len exceeds MAX_FRAME_BYTES"))
+  }
+  if msg_type == MSG_READY && plen_u != SFMT_READY_PAYLOAD_BYTES.reinterpret_as_uint() {
+    return Err(ProtocolError("invalid SFMT READY payload_len"))
+  }
+  if msg_type == MSG_SHUTDOWN && (plen_u != 0U || count_u != 0U) {
+    return Err(ProtocolError("invalid SFMT SHUTDOWN payload_len or item_count"))
   }
   Ok({
     version,
