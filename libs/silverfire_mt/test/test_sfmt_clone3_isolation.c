@@ -32,6 +32,7 @@
  *       zero unisolated fallback and zero leaked FDs.
  */
 #define _GNU_SOURCE
+#define SFMT_TEST_INJECT_UNIDENTIFIED_FSTAT 1
 
 #include "../csrc/sfmt_pool.c"
 
@@ -905,6 +906,99 @@ int main(int argc, char **argv) {
     assert(sfmt_quarantined_spawn_pidfd_count() == 0);
     assert(sfmt_count_open_fds() == fd_f4_base);
     printf("FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)\n");
+  }
+
+  /* =========================================================================
+   * FIXTURE F5 (R2-2 bounded fix): Unidentified startup quarantine retention
+   *
+   * When spawn-time fstat(pidfd) fails after clone3(), the pidfd MUST stay in
+   * a dedicated unidentified quarantine state (`identity_missing = 1`) and
+   * MUST NEVER be closed or dropped as OWNERSHIP_LOST while the child is still
+   * alive (both when retry fstat still fails and when retry fstat recovers).
+   * ========================================================================= */
+  {
+    int fd_f5_base = sfmt_count_open_fds();
+    int32_t self_pid = (int32_t)getpid();
+    int32_t q_reaped = -1, q_still = -1, q_lost = -1;
+
+    /* Helper: spawn a live CLONE_PIDFD|CLONE_AUTOREAP child ignoring SIGTERM,
+     * with NO identity record installed yet, simulating initial fstat failure. */
+    for (int mode = 0; mode < 2; mode++) {
+      int hold_pipe[2] = {-1, -1};
+      int ready_pipe[2] = {-1, -1};
+      assert(pipe2(hold_pipe, O_CLOEXEC) == 0);
+      assert(pipe2(ready_pipe, O_CLOEXEC) == 0);
+      int32_t q_slot = sfmt_quarantine_reserve_slot();
+      int32_t id_slot = sfmt_reserve_pidfd_identity_slot(self_pid);
+      assert(q_slot >= 0 && id_slot >= 0);
+
+      struct clone_args ca;
+      memset(&ca, 0, sizeof(ca));
+      int raw_pfd = -1;
+      ca.flags = CLONE_PIDFD | CLONE_AUTOREAP;
+      ca.pidfd = (uint64_t)(uintptr_t)&raw_pfd;
+      ca.exit_signal = 0ULL;
+      long ch = syscall(SYS_clone3, &ca, sizeof(ca));
+      if (ch == 0) {
+        signal(SIGTERM, SIG_IGN);
+        close(hold_pipe[1]);
+        close(ready_pipe[0]);
+        uint8_t b = 1;
+        (void)write(ready_pipe[1], &b, 1);
+        close(ready_pipe[1]);
+        uint8_t dummy = 0;
+        while (read(hold_pipe[0], &dummy, 1) < 0 && errno == EINTR) {}
+        _exit(0);
+      }
+      assert(ch > 0 && raw_pfd >= 0);
+      close(hold_pipe[0]);
+      close(ready_pipe[1]);
+      uint8_t rdy = 0;
+      assert(read(ready_pipe[0], &rdy, 1) == 1 && rdy == 1);
+      close(ready_pipe[0]);
+
+      /* Queue WITHOUT calling sfmt_commit_pidfd_identity_slot! */
+      sfmt_quarantine_commit_unidentified_slot(
+          q_slot, raw_pfd, self_pid, (int32_t)ch, id_slot);
+      assert(sfmt_quarantined_spawn_pidfd_count() == 1);
+
+      /* mode==0: retry fstat STILL fails; mode==1: retry fstat recovers identity. */
+      g_sfmt_test_fail_unidentified_fstat = (mode == 0) ? 1 : 0;
+
+      /* Drain without SIGKILL while child traps SIGTERM: MUST retain, NOT drop/close! */
+      int32_t rc1 = sfmt_reap_quarantined_spawn_pidfds_detailed(
+          10, 0, &q_reaped, &q_still, &q_lost);
+      assert(rc1 == -EAGAIN);
+      assert(q_reaped == 0 && q_still == 1 && q_lost == 0);
+      assert(sfmt_quarantined_spawn_pidfd_count() == 1);
+      assert(fcntl(raw_pfd, F_GETFD) != -1);
+
+      /* Now allow SIGKILL drain: MUST confirm exit cleanly with 0 ownership_lost! */
+      int32_t rc2 = sfmt_reap_quarantined_spawn_pidfds_detailed(
+          0, SFMT_REAP_FLAG_ALLOW_SIGKILL, &q_reaped, &q_still, &q_lost);
+      assert(rc2 == 1);
+      assert(q_reaped == 1 && q_still == 0 && q_lost == 0);
+      assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+      close(hold_pipe[1]);
+      assert(sfmt_count_open_fds() == fd_f5_base);
+    }
+
+    /* End-to-end startup branch: initial fstat failure inside sfmt_spawn_worker_fd_with_deadline */
+    g_sfmt_test_fail_unidentified_fstat = 1;
+    int32_t f5_fd = -1, f5_pid = -1, f5_pfd = -1;
+    int32_t spawn_rc = sfmt_spawn_worker_fd_with_deadline(
+        exec_fd, bin_u8, bin_len, 10, 0, 5000, &f5_fd, &f5_pid, &f5_pfd);
+    assert(spawn_rc == -EIO);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_WORKER_LOST);
+    assert(f5_fd == -1 && f5_pid == -1 && f5_pfd == -1);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 1);
+    int32_t rc3 = sfmt_reap_quarantined_spawn_pidfds_detailed(
+        20, SFMT_REAP_FLAG_ALLOW_SIGKILL, &q_reaped, &q_still, &q_lost);
+    assert(rc3 == 1 && q_reaped == 1 && q_still == 0 && q_lost == 0);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+    g_sfmt_test_fail_unidentified_fstat = 0;
+    assert(sfmt_count_open_fds() == fd_f5_base);
+    printf("FIXTURE_F5_UNIDENTIFIED_STARTUP_QUARANTINE_RETAIN_AND_REAP_PASS (missing-fstat retain + identity-recovery + end-to-end spawn failure verified)\n");
   }
 
   assert(sfmt_close_fd(exec_fd) == 0);

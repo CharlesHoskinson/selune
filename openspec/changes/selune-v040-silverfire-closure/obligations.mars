@@ -663,7 +663,7 @@ requirement AtomicWorkerCreation:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_spawn_worker_fd"
   covers "a7955dc3-e1e9-4ca5-a3b3-e6d652e39330" digest "sha256-ears-utf8-v1:6fd429d851f4fa1bf11472b7904f4c8e20c0528df07cac10313d7589c7fbd875"
 end
 
@@ -683,7 +683,7 @@ requirement UnavailableWorkerRoute:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_spawn_worker_fd"
   covers "147733f2-1568-4656-97a6-ebe7332b416b" digest "sha256-ears-utf8-v1:e29b9c9b1703d354a4d37c6256752a33937a59add6463312401f2b603392bee7"
 end
 
@@ -703,7 +703,7 @@ requirement WorkerSignalOwnership:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_spawn_worker_fd"
   covers "2651b8ae-3084-4117-8622-271fbd67a922" digest "sha256-ears-utf8-v1:31c6f98111ed05893f043fd381876701325f3b3afad7641c387fe8ca02f7e14f"
 end
 
@@ -723,8 +723,8 @@ requirement WorkerCloneWaitClass:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_spawn_worker_fd"
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_reap_pidfd_pass"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_reap_pidfd_pass"
   covers "d33a2381-5e42-4d57-a486-2bf7d2478265" digest "sha256-ears-utf8-v1:5be402b4e3b69980fa6c7af6394f88d222642d165c983ba2d320efe284857cd4"
 end
 

@@ -366,6 +366,10 @@ typedef struct {
 typedef struct {
   int32_t state;
   int32_t pidfd;
+  int32_t identity_missing;
+  int32_t owner_pid;
+  int32_t child_pid;
+  int32_t id_slot;
 } sfmt_quarantine_slot_t;
 
 static sfmt_pidfd_identity_t g_sfmt_pidfd_identities[SFMT_MAX_TRACKED_PIDFDS];
@@ -516,6 +520,10 @@ SFMT_PARENT_SEC static int32_t sfmt_quarantine_reserve_slot(void) {
     if (g_sfmt_quarantine_slots[i].state == SFMT_QSLOT_FREE) {
       g_sfmt_quarantine_slots[i].state = SFMT_QSLOT_RESERVED;
       g_sfmt_quarantine_slots[i].pidfd = -1;
+      g_sfmt_quarantine_slots[i].identity_missing = 0;
+      g_sfmt_quarantine_slots[i].owner_pid = 0;
+      g_sfmt_quarantine_slots[i].child_pid = 0;
+      g_sfmt_quarantine_slots[i].id_slot = -1;
       slot = i;
       break;
     }
@@ -529,6 +537,26 @@ SFMT_PARENT_SEC static void sfmt_quarantine_commit_slot(int32_t slot, int32_t pi
   sfmt_table_lock();
   if (g_sfmt_quarantine_slots[slot].state == SFMT_QSLOT_RESERVED) {
     g_sfmt_quarantine_slots[slot].pidfd = pidfd;
+    g_sfmt_quarantine_slots[slot].identity_missing = 0;
+    g_sfmt_quarantine_slots[slot].owner_pid = 0;
+    g_sfmt_quarantine_slots[slot].child_pid = 0;
+    g_sfmt_quarantine_slots[slot].id_slot = -1;
+    g_sfmt_quarantine_slots[slot].state = SFMT_QSLOT_OCCUPIED;
+  }
+  sfmt_table_unlock();
+}
+
+SFMT_PARENT_SEC static void sfmt_quarantine_commit_unidentified_slot(
+    int32_t slot, int32_t pidfd, int32_t owner_pid, int32_t child_pid,
+    int32_t id_slot) {
+  if (slot < 0 || slot >= SFMT_MAX_POLL_FDS || pidfd < 0) return;
+  sfmt_table_lock();
+  if (g_sfmt_quarantine_slots[slot].state == SFMT_QSLOT_RESERVED) {
+    g_sfmt_quarantine_slots[slot].pidfd = pidfd;
+    g_sfmt_quarantine_slots[slot].identity_missing = 1;
+    g_sfmt_quarantine_slots[slot].owner_pid = owner_pid;
+    g_sfmt_quarantine_slots[slot].child_pid = child_pid;
+    g_sfmt_quarantine_slots[slot].id_slot = id_slot;
     g_sfmt_quarantine_slots[slot].state = SFMT_QSLOT_OCCUPIED;
   }
   sfmt_table_unlock();
@@ -539,6 +567,10 @@ SFMT_PARENT_SEC static void sfmt_quarantine_release_slot(int32_t slot) {
   sfmt_table_lock();
   if (g_sfmt_quarantine_slots[slot].state == SFMT_QSLOT_RESERVED) {
     g_sfmt_quarantine_slots[slot].pidfd = -1;
+    g_sfmt_quarantine_slots[slot].identity_missing = 0;
+    g_sfmt_quarantine_slots[slot].owner_pid = 0;
+    g_sfmt_quarantine_slots[slot].child_pid = 0;
+    g_sfmt_quarantine_slots[slot].id_slot = -1;
     g_sfmt_quarantine_slots[slot].state = SFMT_QSLOT_FREE;
   }
   sfmt_table_unlock();
@@ -557,6 +589,93 @@ SFMT_PARENT_SEC int32_t sfmt_quarantined_spawn_pidfd_count(void) {
   return n;
 }
 
+#ifdef SFMT_TEST_INJECT_UNIDENTIFIED_FSTAT
+static volatile int g_sfmt_test_fail_unidentified_fstat = 0;
+#endif
+
+SFMT_PARENT_SEC static int32_t sfmt_probe_unidentified_fstat(
+    int32_t fd, struct stat *st) {
+#ifdef SFMT_TEST_INJECT_UNIDENTIFIED_FSTAT
+  if (g_sfmt_test_fail_unidentified_fstat != 0) {
+    errno = EIO;
+    return -1;
+  }
+#endif
+  return fstat(fd, st);
+}
+
+SFMT_PARENT_SEC static int32_t sfmt_drain_unidentified_pidfd(
+    int32_t pidfd, int32_t owner_pid, int32_t self_pid,
+    int32_t grace_ms, int32_t flags) {
+  /* Unidentified descriptors were returned directly by our own clone3() call
+   * and never escaped startup quarantine; if initial fstat() failed AND retry
+   * fstat() still cannot capture an identity record, NEVER drop/close the fd
+   * as OWNERSHIP_LOST while the child may still be running. Confirm exit via
+   * waitid(P_PIDFD, WEXITED|WNOHANG) or PIDFD_INFO_EXIT, or retain for retry. */
+  if (pidfd < 0 || self_pid <= 0 || owner_pid != self_pid) {
+    return SFMT_REAP_RETRYABLE_STILL_RUNNING;
+  }
+  siginfo_t si;
+  struct pidfd_info pinfo;
+  int wrc = -1;
+  int irc = -1;
+
+  do {
+    memset(&si, 0, sizeof(si));
+    wrc = waitid(P_PIDFD, (id_t)pidfd, &si, WEXITED | WNOHANG | __WALL);
+  } while (wrc < 0 && errno == EINTR);
+  do {
+    memset(&pinfo, 0, sizeof(pinfo));
+    pinfo.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
+    irc = ioctl(pidfd, PIDFD_GET_INFO, &pinfo);
+  } while (irc < 0 && errno == EINTR);
+  if ((wrc == 0 && si.si_pid > 0) ||
+      (irc == 0 && (pinfo.mask & PIDFD_INFO_EXIT) != 0)) {
+    return SFMT_REAP_CONFIRMED_EXITED;
+  }
+
+  /* Send SIGTERM (or SIGKILL if allowed and grace_ms == 0) directly via the
+   * clone3-owned pidfd and poll briefly for confirmed exit. */
+  int sig = ((flags & SFMT_REAP_FLAG_ALLOW_SIGKILL) && grace_ms <= 0)
+                ? SIGKILL
+                : SIGTERM;
+  (void)syscall(SYS_pidfd_send_signal, pidfd, sig, NULL, 0U);
+
+  int64_t deadline = sfmt_monotonic_ms();
+  int64_t wait_ms = grace_ms > 0 ? grace_ms : 25;
+  int64_t end_ms = (deadline >= 0) ? (deadline + wait_ms) : -1;
+  int sent_kill = (sig == SIGKILL) ? 1 : 0;
+
+  for (;;) {
+    do {
+      memset(&si, 0, sizeof(si));
+      wrc = waitid(P_PIDFD, (id_t)pidfd, &si, WEXITED | WNOHANG | __WALL);
+    } while (wrc < 0 && errno == EINTR);
+    do {
+      memset(&pinfo, 0, sizeof(pinfo));
+      pinfo.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
+      irc = ioctl(pidfd, PIDFD_GET_INFO, &pinfo);
+    } while (irc < 0 && errno == EINTR);
+    if ((wrc == 0 && si.si_pid > 0) ||
+        (irc == 0 && (pinfo.mask & PIDFD_INFO_EXIT) != 0)) {
+      return SFMT_REAP_CONFIRMED_EXITED;
+    }
+    int64_t now_ms = sfmt_monotonic_ms();
+    if (end_ms < 0 || now_ms < 0 || now_ms >= end_ms) {
+      if (!sent_kill && (flags & SFMT_REAP_FLAG_ALLOW_SIGKILL)) {
+        (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, NULL, 0U);
+        sent_kill = 1;
+        end_ms = (now_ms >= 0) ? (now_ms + 50) : -1;
+        continue;
+      }
+      break;
+    }
+    struct timespec sl = {0, 2000000}; /* 2 ms */
+    (void)nanosleep(&sl, NULL);
+  }
+  return SFMT_REAP_RETRYABLE_STILL_RUNNING;
+}
+
 SFMT_PARENT_SEC int32_t sfmt_reap_quarantined_spawn_pidfds_detailed(
     int32_t grace_ms, int32_t flags,
     int32_t *out_reaped, int32_t *out_still_running, int32_t *out_ownership_lost) {
@@ -564,7 +683,16 @@ SFMT_PARENT_SEC int32_t sfmt_reap_quarantined_spawn_pidfds_detailed(
   int32_t slot_indices[SFMT_MAX_POLL_FDS];
   int32_t disp[SFMT_MAX_POLL_FDS];
   int32_t count = 0;
+
+  int32_t unid_slots[SFMT_MAX_POLL_FDS];
+  int32_t unid_pfds[SFMT_MAX_POLL_FDS];
+  int32_t unid_owners[SFMT_MAX_POLL_FDS];
+  int32_t unid_children[SFMT_MAX_POLL_FDS];
+  int32_t unid_id_slots[SFMT_MAX_POLL_FDS];
+  int32_t unid_count = 0;
+
   int32_t draining_elsewhere = 0;
+  int32_t self_pid = (int32_t)getpid();
 
   /* Transition OCCUPIED -> DRAINING without releasing capacity so concurrent
    * spawns can never steal slots needed to re-insert still-running pidfds. */
@@ -573,56 +701,130 @@ SFMT_PARENT_SEC int32_t sfmt_reap_quarantined_spawn_pidfds_detailed(
     if (g_sfmt_quarantine_slots[i].state == SFMT_QSLOT_OCCUPIED &&
         g_sfmt_quarantine_slots[i].pidfd >= 0) {
       g_sfmt_quarantine_slots[i].state = SFMT_QSLOT_DRAINING;
-      slot_indices[count] = i;
-      local_pfds[count] = g_sfmt_quarantine_slots[i].pidfd;
-      count++;
+      if (g_sfmt_quarantine_slots[i].identity_missing != 0) {
+        unid_slots[unid_count] = i;
+        unid_pfds[unid_count] = g_sfmt_quarantine_slots[i].pidfd;
+        unid_owners[unid_count] = g_sfmt_quarantine_slots[i].owner_pid;
+        unid_children[unid_count] = g_sfmt_quarantine_slots[i].child_pid;
+        unid_id_slots[unid_count] = g_sfmt_quarantine_slots[i].id_slot;
+        unid_count++;
+      } else {
+        slot_indices[count] = i;
+        local_pfds[count] = g_sfmt_quarantine_slots[i].pidfd;
+        count++;
+      }
     } else if (g_sfmt_quarantine_slots[i].state == SFMT_QSLOT_DRAINING) {
       draining_elsewhere++;
     }
   }
   sfmt_table_unlock();
 
-  if (count == 0) {
+  if (count == 0 && unid_count == 0) {
     if (out_reaped) *out_reaped = 0;
     if (out_still_running) *out_still_running = draining_elsewhere;
     if (out_ownership_lost) *out_ownership_lost = 0;
     return draining_elsewhere > 0 ? -EAGAIN : 0;
   }
 
-  int32_t rc = sfmt_kill_and_reap_pidfds_tracked(
-      local_pfds, count, grace_ms, flags, disp);
-
-  /* Return any still-running pidfd into its own held DRAINING slot; release
-   * only slots whose exit or terminal ownership-loss was confirmed. */
-  int32_t reaped_n = 0;
-  int32_t still_n = 0;
-  int32_t lost_n = 0;
-  sfmt_table_lock();
-  for (int32_t k = 0; k < count; k++) {
-    int32_t idx = slot_indices[k];
-    if (disp[k] == SFMT_REAP_RETRYABLE_STILL_RUNNING && local_pfds[k] >= 0) {
-      g_sfmt_quarantine_slots[idx].pidfd = local_pfds[k];
-      g_sfmt_quarantine_slots[idx].state = SFMT_QSLOT_OCCUPIED;
-      still_n++;
-    } else {
-      if (disp[k] == SFMT_REAP_CONFIRMED_EXITED) {
-        reaped_n++;
-      } else {
-        lost_n++;
+  /* Attempt spawn-identity recovery for any unidentified quarantine entries.
+   * Recovered entries join the verified tracked reap pass; entries whose fstat
+   * still fails are drained via direct exit confirmation without ever closing
+   * an unconfirmed live descriptor as OWNERSHIP_LOST. */
+  int32_t unid_reaped = 0;
+  int32_t unid_still = 0;
+  for (int32_t u = 0; u < unid_count; u++) {
+    int32_t idx = unid_slots[u];
+    int32_t pfd = unid_pfds[u];
+    int32_t own = unid_owners[u];
+    int32_t ch = unid_children[u];
+    int32_t ids = unid_id_slots[u];
+    struct stat st;
+    if (own == self_pid && ch > 0 && ids >= 0 &&
+        sfmt_probe_unidentified_fstat(pfd, &st) == 0 && st.st_ino != 0) {
+      sfmt_commit_pidfd_identity_slot(
+          ids, pfd, ch, self_pid, (uint64_t)st.st_dev, (uint64_t)st.st_ino);
+      sfmt_table_lock();
+      g_sfmt_quarantine_slots[idx].identity_missing = 0;
+      g_sfmt_quarantine_slots[idx].id_slot = -1;
+      sfmt_table_unlock();
+      slot_indices[count] = idx;
+      local_pfds[count] = pfd;
+      count++;
+      continue;
+    }
+    int32_t ud = sfmt_drain_unidentified_pidfd(pfd, own, self_pid, grace_ms, flags);
+    if (ud == SFMT_REAP_CONFIRMED_EXITED) {
+      (void)close(pfd);
+      if (ids >= 0) {
+        sfmt_release_pidfd_identity_slot(ids);
       }
+      sfmt_table_lock();
       g_sfmt_quarantine_slots[idx].pidfd = -1;
+      g_sfmt_quarantine_slots[idx].identity_missing = 0;
+      g_sfmt_quarantine_slots[idx].owner_pid = 0;
+      g_sfmt_quarantine_slots[idx].child_pid = 0;
+      g_sfmt_quarantine_slots[idx].id_slot = -1;
       g_sfmt_quarantine_slots[idx].state = SFMT_QSLOT_FREE;
+      sfmt_table_unlock();
+      unid_reaped++;
+    } else {
+      sfmt_table_lock();
+      g_sfmt_quarantine_slots[idx].pidfd = pfd;
+      g_sfmt_quarantine_slots[idx].identity_missing = 1;
+      g_sfmt_quarantine_slots[idx].owner_pid = own;
+      g_sfmt_quarantine_slots[idx].child_pid = ch;
+      g_sfmt_quarantine_slots[idx].id_slot = ids;
+      g_sfmt_quarantine_slots[idx].state = SFMT_QSLOT_OCCUPIED;
+      sfmt_table_unlock();
+      unid_still++;
     }
   }
-  sfmt_table_unlock();
+
+  int32_t rc = 0;
+  int32_t reaped_n = unid_reaped;
+  int32_t still_n = unid_still;
+  int32_t lost_n = 0;
+  if (count > 0) {
+    rc = sfmt_kill_and_reap_pidfds_tracked(
+        local_pfds, count, grace_ms, flags, disp);
+    /* Return any still-running pidfd into its own held DRAINING slot; release
+     * only slots whose exit or terminal ownership-loss was confirmed. */
+    sfmt_table_lock();
+    for (int32_t k = 0; k < count; k++) {
+      int32_t idx = slot_indices[k];
+      if (disp[k] == SFMT_REAP_RETRYABLE_STILL_RUNNING && local_pfds[k] >= 0) {
+        g_sfmt_quarantine_slots[idx].pidfd = local_pfds[k];
+        g_sfmt_quarantine_slots[idx].identity_missing = 0;
+        g_sfmt_quarantine_slots[idx].id_slot = -1;
+        g_sfmt_quarantine_slots[idx].state = SFMT_QSLOT_OCCUPIED;
+        still_n++;
+      } else {
+        if (disp[k] == SFMT_REAP_CONFIRMED_EXITED) {
+          reaped_n++;
+        } else {
+          lost_n++;
+        }
+        g_sfmt_quarantine_slots[idx].pidfd = -1;
+        g_sfmt_quarantine_slots[idx].identity_missing = 0;
+        g_sfmt_quarantine_slots[idx].owner_pid = 0;
+        g_sfmt_quarantine_slots[idx].child_pid = 0;
+        g_sfmt_quarantine_slots[idx].id_slot = -1;
+        g_sfmt_quarantine_slots[idx].state = SFMT_QSLOT_FREE;
+      }
+    }
+    sfmt_table_unlock();
+  }
 
   if (out_reaped) *out_reaped = reaped_n;
   if (out_still_running) *out_still_running = still_n + draining_elsewhere;
   if (out_ownership_lost) *out_ownership_lost = lost_n;
-  if (rc >= 0 && draining_elsewhere > 0) {
+  if (lost_n > 0) {
+    return rc < 0 ? rc : -ECHILD;
+  }
+  if (still_n + draining_elsewhere > 0) {
     return -EAGAIN;
   }
-  return rc;
+  return reaped_n;
 }
 
 SFMT_PARENT_SEC int32_t sfmt_reap_quarantined_spawn_pidfds(
@@ -1196,12 +1398,14 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
    * into the pre-reserved identity slot immediately so every reap pass
    * (including quarantine retries) verifies both `st_ino` and `ppid` (`SFC-038`). */
   struct stat pfd_st;
-  if (fstat(pidfd, &pfd_st) != 0 || pfd_st.st_ino == 0) {
+  if (sfmt_probe_unidentified_fstat(pidfd, &pfd_st) != 0 || pfd_st.st_ino == 0) {
     int saved = errno ? errno : EIO;
     (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, NULL, 0U);
     g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_WORKER_LOST;
-    sfmt_quarantine_commit_slot(q_slot, pidfd);
+    sfmt_quarantine_commit_unidentified_slot(
+        q_slot, pidfd, self_pid, (int32_t)child, id_slot);
     q_slot = -1;
+    id_slot = -1;
     pidfd = -1;
     rc = -saved;
     goto fail;

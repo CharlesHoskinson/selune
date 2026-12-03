@@ -247,13 +247,37 @@ evaluate_sfc013() {
 
     verify_baseline_pin
 
-    node - "$cand_file" "$base_file" "$out_file" "$allow_unpaired" "$EXPECTED_BASELINE_SHA256" <<'NODE_EOF'
+    node - "$cand_file" "$base_file" "$out_file" "$allow_unpaired" "$EXPECTED_BASELINE_SHA256" "$REPO_ROOT" "$FROZEN_REF" <<'NODE_EOF'
 "use strict";
 const fs = require("fs");
 const crypto = require("crypto");
+const { execFileSync } = require("child_process");
 
-const [candPath, basePath, outPath, allowUnpairedStr, baseSha] = process.argv.slice(2);
+const [candPath, basePath, outPath, allowUnpairedStr, baseSha, repoRoot, frozenRef] = process.argv.slice(2);
 const allowUnpaired = allowUnpairedStr === "1";
+
+function gitRevParse(spec) {
+  try {
+    return execFileSync("git", ["-C", repoRoot, "rev-parse", "--verify", "--quiet", spec], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function gitBlobSha256(commit, relPath) {
+  try {
+    const buf = execFileSync("git", ["-C", repoRoot, "show", `${commit}:${relPath}`], {
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return crypto.createHash("sha256").update(buf).digest("hex");
+  } catch {
+    return null;
+  }
+}
 
 const MARGIN_RATIO = 1.02;
 const MIN_PAIRS = 100;
@@ -705,6 +729,74 @@ if (!rawProv || typeof rawProv !== "object" || Array.isArray(rawProv)) {
       "COMPARATOR_PROVENANCE_INVALID",
       `assembly_bytes_match (${Boolean(cand.assembly_bytes_match)}) disagrees with comparator_provenance.baseline_vs_candidate_asm_sha256_equal (${rawProv.baseline_vs_candidate_asm_sha256_equal})`
     );
+  }
+
+  // Bind provenance commits, trees, and assembly digests against trusted local Git history
+  // so standalone `--mode evaluate` replay cannot accept spoofed trees or unregistered baselines.
+  const registeredBaselineCommit = gitRevParse(`${frozenRef}^{commit}`);
+  if (!registeredBaselineCommit || !isHex40(registeredBaselineCommit)) {
+    fail(
+      "UNREGISTERED_BASELINE_COMMIT",
+      `cannot resolve registered baseline ref '${frozenRef}^{commit}' in repository '${repoRoot}'`
+    );
+  } else if (commitsValid && rawProv.baseline_commit !== registeredBaselineCommit) {
+    fail(
+      "UNREGISTERED_BASELINE_COMMIT",
+      `baseline_commit (${rawProv.baseline_commit}) does not match registered comparator '${frozenRef}' (${registeredBaselineCommit})`
+    );
+  }
+
+  if (commitsValid) {
+    const actualBaseTree = gitRevParse(`${rawProv.baseline_commit}^{tree}`);
+    if (!actualBaseTree || actualBaseTree !== rawProv.baseline_tree_sha) {
+      fail(
+        "COMPARATOR_TREE_MISMATCH",
+        `baseline_tree_sha (${rawProv.baseline_tree_sha}) does not match git ${rawProv.baseline_commit}^{tree} (${actualBaseTree ?? "unresolved"})`
+      );
+    }
+    const actualCandTree = gitRevParse(`${rawProv.candidate_commit}^{tree}`);
+    if (!actualCandTree || actualCandTree !== rawProv.candidate_tree_sha) {
+      fail(
+        "COMPARATOR_TREE_MISMATCH",
+        `candidate_tree_sha (${rawProv.candidate_tree_sha}) does not match git ${rawProv.candidate_commit}^{tree} (${actualCandTree ?? "unresolved"})`
+      );
+    }
+    if (
+      isHex64(rawProv.baseline_exe_sha256) &&
+      isHex64(rawProv.candidate_exe_sha256) &&
+      rawProv.baseline_exe_sha256 === rawProv.candidate_exe_sha256
+    ) {
+      fail(
+        "COMPARATOR_PROVENANCE_INVALID",
+        `baseline_exe_sha256 equals candidate_exe_sha256 (${rawProv.baseline_exe_sha256}) across distinct commits`
+      );
+    }
+    const asmRel = "libs/crypto_jasmin/gen/x86_64/p256_point_pub.s";
+    const actualBaseAsmSha = gitBlobSha256(rawProv.baseline_commit, asmRel);
+    const actualCandAsmSha = gitBlobSha256(rawProv.candidate_commit, asmRel);
+    if (isHex64(rawProv.baseline_asm_sha256) && actualBaseAsmSha && rawProv.baseline_asm_sha256 !== actualBaseAsmSha) {
+      fail(
+        "COMPARATOR_ASM_DIGEST_MISMATCH",
+        `baseline_asm_sha256 (${rawProv.baseline_asm_sha256}) does not match git ${rawProv.baseline_commit}:${asmRel} (${actualBaseAsmSha})`
+      );
+    }
+    if (isHex64(rawProv.candidate_asm_sha256) && actualCandAsmSha && rawProv.candidate_asm_sha256 !== actualCandAsmSha) {
+      fail(
+        "COMPARATOR_ASM_DIGEST_MISMATCH",
+        `candidate_asm_sha256 (${rawProv.candidate_asm_sha256}) does not match git ${rawProv.candidate_commit}:${asmRel} (${actualCandAsmSha})`
+      );
+    }
+    if (
+      actualBaseAsmSha &&
+      actualCandAsmSha &&
+      typeof rawProv.baseline_vs_candidate_asm_sha256_equal === "boolean" &&
+      (actualBaseAsmSha === actualCandAsmSha) !== rawProv.baseline_vs_candidate_asm_sha256_equal
+    ) {
+      fail(
+        "COMPARATOR_ASM_DIGEST_MISMATCH",
+        `baseline_vs_candidate_asm_sha256_equal (${rawProv.baseline_vs_candidate_asm_sha256_equal}) disagrees with git blob comparison (${actualBaseAsmSha === actualCandAsmSha})`
+      );
+    }
   }
 
   normalizedProv = {
@@ -1719,6 +1811,36 @@ writeFix("nc15_tampered_raw_pairs_digest", nc15);
 const nc16 = baseGood();
 delete nc16.raw_pairs_sha256;
 writeFix("nc16_missing_raw_pairs_sha256", nc16);
+
+// PC-3: Valid 3-step calibration XOR checksum (40 -> 200 -> 400 => 20 ^ 40 ^ 200 = 244)
+const pc3 = baseGood();
+pc3.p256_verify.iters_per_batch = 400;
+pc3.p256_verify.checksum = 244;
+writeFix("pc3_three_step_cal_xor", pc3);
+
+// NC-19 (R2-3): Mismatched candidate_tree_sha (set to baseline_tree_sha) MUST fail standalone --mode evaluate!
+writeFix("nc19_mismatched_candidate_tree", baseGood({
+  comparator_provenance: goodProvenance({
+    candidate_tree_sha: "b48c0aa067eeff99f502d4da52e5b9efd0afade7",
+  }),
+}));
+
+// NC-20 (R2-3): Unregistered baseline commit (valid git commit != v0.3.2) MUST fail standalone --mode evaluate!
+writeFix("nc20_unregistered_baseline_commit", baseGood({
+  comparator_provenance: goodProvenance({
+    baseline_ref: "e50f468",
+    baseline_commit: "e50f46804b75c1c771df4cdac26b517acd87081d",
+    baseline_tree_sha: "69773f5d84200416301347f98abddd8d7e796bdd",
+    candidate_commit: "097e17d08d6384f2210c8627cfa5e700134e1db4",
+    candidate_tree_sha: "6d1138c7d472dae5bb1c4c7440f06bfc8f073c4b",
+  }),
+}));
+
+// NC-21 (calibration negative control): unreachable failed verification checksum (59 for iters=240) MUST fail!
+const nc21 = baseGood();
+nc21.p256_verify.iters_per_batch = 240;
+nc21.p256_verify.checksum = 59;
+writeFix("nc21_failed_calibration_checksum", nc21);
 FIX_EOF
 
     # Verify positive control PC-1 PASSES and emits complete provenance + raw_pairs + digest
@@ -1743,7 +1865,7 @@ FIX_EOF
         cat "$pc_out" >&2
         exit 1
     }
-    echo "PASS [SFC-013 positive control 1/2] matched full-wire distinct-commit 100-pair BCa 2% margin admitted"
+    echo "PASS [SFC-013 positive control 1/3] matched full-wire distinct-commit 100-pair BCa 2% margin admitted"
 
     # Verify positive control PC-2: idempotent re-evaluation of the emitted receipt PASSES
     local pc_recheck="${stage}/pc_recheck.json"
@@ -1762,13 +1884,22 @@ FIX_EOF
         cat "$pc_recheck" >&2
         exit 1
     }
-    echo "PASS [SFC-013 positive control 2/2] emitted receipt independently re-verified via --mode evaluate"
+    echo "PASS [SFC-013 positive control 2/3] emitted receipt independently re-verified via --mode evaluate"
+
+    # Verify positive control PC-3: valid 3-step turbo calibration XOR checksum (iters=400, checksum=244) PASSES
+    local pc3_out="${stage}/pc3_verdict.json"
+    if ! evaluate_sfc013 "${stage}/pc3_three_step_cal_xor.json" "$BASELINE_JSON" "$pc3_out" 0 >/dev/null 2>&1; then
+        echo "FAIL [SFC-013 positive control 3/3]: expected valid 3-step calibration XOR fixture to PASS" >&2
+        cat "$pc3_out" >&2 || true
+        exit 1
+    fi
+    echo "PASS [SFC-013 positive control 3/3] valid 3-step turbo calibration XOR (iters=400, checksum=244) admitted"
 
     # Derive NC-17 and NC-18 from the valid emitted receipt: tamper reported median/p95 BCa UCB
     jq '.paired_analysis.median.bca_ucb95 = (.paired_analysis.median.bca_ucb95 + 0.002)' "$pc_out" > "${stage}/nc17_reported_median_bca_mismatch.json"
     jq '.paired_analysis.p95.bca_ucb95 = (.paired_analysis.p95.bca_ucb95 - 0.002)' "$pc_out" > "${stage}/nc18_reported_p95_bca_mismatch.json"
 
-    # Verify all 18 negative controls REJECT with the exact expected failure code and admitted == false
+    # Verify all 21 negative controls REJECT with the exact expected failure code and admitted == false
     local cases=(
         "nc1_preparsed_25_76:BOUNDARY_MISMATCH_PREPARSED:rejected"
         "nc2_median_regression:MEDIAN_REGRESSION_EXCEEDS_MARGIN:rejected"
@@ -1788,6 +1919,9 @@ FIX_EOF
         "nc16_missing_raw_pairs_sha256:RAW_PAIRS_DIGEST_MISMATCH:rejected"
         "nc17_reported_median_bca_mismatch:REPORTED_BCA_MISMATCH:rejected"
         "nc18_reported_p95_bca_mismatch:REPORTED_BCA_MISMATCH:rejected"
+        "nc19_mismatched_candidate_tree:COMPARATOR_TREE_MISMATCH:rejected"
+        "nc20_unregistered_baseline_commit:UNREGISTERED_BASELINE_COMMIT:rejected"
+        "nc21_failed_calibration_checksum:DIFFERENTIAL_CORPUS_MISMATCH:rejected"
     )
 
     local entry name want_code want_status out_json
@@ -1815,7 +1949,7 @@ FIX_EOF
         echo "PASS [SFC-013 neg-control rejected] ${name} (${want_code}, admitted=false, status=${want_status})"
     done
 
-    echo "PASS [SFC-013 controls summary] 2/2 positive controls admitted + 18/18 negative controls rejected"
+    echo "PASS [SFC-013 controls summary] 3/3 positive controls admitted + 21/21 negative controls rejected"
 }
 
 case "$MODE" in

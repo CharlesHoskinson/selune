@@ -193,8 +193,8 @@ requirement Mt001PosixSpawnProcessIsolationImpl:
   priority MUST
   owner "multicore engine"
   role gap
-  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_spawn_worker_fd"
-  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70" symbol "sfmt_reap_pidfd_pass"
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75" symbol "sfmt_reap_pidfd_pass"
   x-evidence.lane "runtime-gate"
   x-release.requirement "MT-001"
   trace "requirements.json#MT-001"

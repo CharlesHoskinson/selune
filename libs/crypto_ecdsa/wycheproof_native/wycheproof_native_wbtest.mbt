@@ -1950,7 +1950,7 @@ let k_fast_reject_required_matrix : Array[(String, String, String, String, Strin
 ///|
 /// Independent code-side pin of the canonical `receipt_payload_sha256` of
 /// `receipts/wycheproof-fast-reject-v032.json` (`R1-26`).
-let k_pinned_fast_reject_payload_sha256 : String = "167b8423a3c7dfae4ba3a3da1f463a1055c7c338f7b3bcd70f53d76b44da31fe"
+let k_pinned_fast_reject_payload_sha256 : String = "0dcca03566bf8542daeb5f3356539180cdd1a44c2a48f9b024640b1f549c2550"
 
 ///|
 fn wp_compute_fast_reject_payload_sha256(
@@ -3055,7 +3055,7 @@ test "V032-H-013a (R1-26): wycheproof-fast-reject-v032.json throughput receipt &
   }
   // Negative control 12 (R1-26): forged selune_mcw SHA-256 (valid 64-hex shape!) MUST fail on-disk binary hash check EVEN without payload pin check
   let bad_mcw_sha = raw.replace(
-    old="\"selune_mcw_sha256\": \"d80b9a43",
+    old="\"selune_mcw_sha256\": \"57c5646a",
     new="\"selune_mcw_sha256\": \"11111111",
   )
   assert_true(bad_mcw_sha != raw)
@@ -3065,7 +3065,7 @@ test "V032-H-013a (R1-26): wycheproof-fast-reject-v032.json throughput receipt &
   }
   // Negative control 13 (R1-26): forged selune_mcw byte size MUST fail on-disk binary size check EVEN without payload pin check
   let bad_mcw_bytes = raw.replace(
-    old="\"selune_mcw_bytes\": 1313728",
+    old="\"selune_mcw_bytes\": 1313840",
     new="\"selune_mcw_bytes\": 1313727",
   )
   assert_true(bad_mcw_bytes != raw)
