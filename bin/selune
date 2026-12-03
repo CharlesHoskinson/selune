@@ -465,11 +465,54 @@ test_single_lib() {
   done
 
   local has_target=0
+  local is_release=0
+  local has_pkg_or_path=0
+  local explicit_target="native"
+  local expect_opt_val=0
   for a in "${extra_args[@]}"; do
+    if [ "$expect_opt_val" -eq 1 ]; then
+      expect_opt_val=0
+      continue
+    fi
     case "$a" in
-      --target|--target=*) has_target=1 ;;
+      --target)
+        has_target=1
+        expect_opt_val=1
+        ;;
+      --target=*)
+        has_target=1
+        explicit_target="${a#--target=}"
+        ;;
+      --release)
+        is_release=1
+        ;;
+      -p|--package)
+        has_pkg_or_path=1
+        expect_opt_val=1
+        ;;
+      --package=*)
+        has_pkg_or_path=1
+        ;;
+      -f|--filter|-j|--jobs|-l|--limit|--target-dir|--patch-file)
+        expect_opt_val=1
+        ;;
+      -*)
+        ;;
+      *)
+        has_pkg_or_path=1
+        ;;
     esac
   done
+  if [ "$has_target" -eq 1 ]; then
+    local prev_a=""
+    for a in "${extra_args[@]}"; do
+      if [ "$prev_a" = "--target" ]; then
+        explicit_target="$a"
+        break
+      fi
+      prev_a="$a"
+    done
+  fi
 
   local target_args=()
   local primary_label="native"
@@ -484,6 +527,64 @@ test_single_lib() {
     frozen_flag=(--frozen)
   fi
 
+  # For non-release `moon test`, supply the test-only C compiler wrapper so
+  # `custody_fs_stub.c` enables `SELUNE_CUSTODY_TEST_HOOKS` strictly for
+  # `*/test/*` objects while keeping production `*/build/*` and `--release`
+  # builds 100% free of test symbols (B-20 / CI #3).
+  local test_cc_wrapper=""
+  if [ "$is_release" -eq 0 ] && [ -z "${SELUNE_RELEASE_BUILD:-}" ] && [ -z "${MOON_CC_WRAPPER:-}" ]; then
+    if [ -x "$REPO_ROOT/libs/crypto_custody/scripts/test_cc_wrapper.sh" ]; then
+      test_cc_wrapper="$REPO_ROOT/libs/crypto_custody/scripts/test_cc_wrapper.sh"
+    fi
+  fi
+
+  # Collect local module package paths when a workspace `moon.work` is present
+  # so testing a downstream library runs only its own packages rather than
+  # redundantly re-running sibling `../` workspace members.
+  _collect_local_work_pkgs() {
+    local dir="$1"
+    local tgt="$2"
+    local pkg_file pkg_dir rel cur skip nested_mod
+    while IFS= read -r pkg_file; do
+      [ -n "$pkg_file" ] || continue
+      pkg_dir="$(dirname "$pkg_file")"
+      if [ "$pkg_dir" = "$dir" ]; then
+        rel="."
+      else
+        rel="${pkg_dir#"$dir"/}"
+      fi
+      skip=0
+      cur="$pkg_dir"
+      while [ "$cur" != "$dir" ] && [ "$cur" != "/" ]; do
+        if [ -f "$cur/moon.mod" ]; then
+          nested_mod="${cur#"$dir"/}"
+          if ! grep -Fq "\"./${nested_mod}\"" "$dir/moon.work"; then
+            skip=1
+          fi
+          break
+        fi
+        cur="$(dirname "$cur")"
+      done
+      [ "$skip" -eq 0 ] || continue
+      if [ "$tgt" != "all" ] && grep -Eq '^[[:space:]]*supported_targets[[:space:]]*=' "$pkg_file"; then
+        if ! grep -Eq "^[[:space:]]*supported_targets[[:space:]]*=.*\"([^\"-]*[[:space:],+])?${tgt}([[:space:],+][^\"]*)?\"" "$pkg_file"; then
+          continue
+        fi
+      fi
+      printf '%s\n' "$rel"
+    done < <(find "$dir" -maxdepth 4 \
+      \( -name _build -o -name .mooncakes -o -name target -o -name .git \) -prune -o \
+      -name moon.pkg -print | LC_ALL=C sort)
+  }
+
+  local local_pkg_args=()
+  if [ -f "$lib_dir/moon.work" ] && [ "$has_pkg_or_path" -eq 0 ]; then
+    local lp
+    while IFS= read -r lp; do
+      [ -n "$lp" ] && local_pkg_args+=("$lp")
+    done < <(_collect_local_work_pkgs "$lib_dir" "$explicit_target")
+  fi
+
   local rc=0
   local target_rc=0
   local failed_targets=()
@@ -491,7 +592,10 @@ test_single_lib() {
   info "Testing ${lib_rel} (${primary_label}) ..."
   (
     cd "$lib_dir" || exit 1
-    run_scoped moon test "${frozen_flag[@]}" --deny-warn "${target_args[@]}" "${extra_args[@]}"
+    if [ -n "$test_cc_wrapper" ]; then
+      export MOON_CC_WRAPPER="$test_cc_wrapper"
+    fi
+    run_scoped moon test "${frozen_flag[@]}" --deny-warn "${target_args[@]}" "${extra_args[@]}" "${local_pkg_args[@]}"
   ) || target_rc=$?
   if [ "$target_rc" -ne 0 ]; then
     [ "$rc" -eq 0 ] && rc="$target_rc"
@@ -503,10 +607,20 @@ test_single_lib() {
       info "Testing portable packages in ${lib_rel} on wasm-gc and js ..."
       local pt
       for pt in wasm-gc js; do
+        local pt_pkg_args=()
+        if [ -f "$lib_dir/moon.work" ] && [ "$has_pkg_or_path" -eq 0 ]; then
+          local lp
+          while IFS= read -r lp; do
+            [ -n "$lp" ] && pt_pkg_args+=("$lp")
+          done < <(_collect_local_work_pkgs "$lib_dir" "$pt")
+        fi
         target_rc=0
         (
           cd "$lib_dir" || exit 1
-          run_scoped moon test "${frozen_flag[@]}" --deny-warn --target "$pt" "${extra_args[@]}"
+          if [ -n "$test_cc_wrapper" ]; then
+            export MOON_CC_WRAPPER="$test_cc_wrapper"
+          fi
+          run_scoped moon test "${frozen_flag[@]}" --deny-warn --target "$pt" "${extra_args[@]}" "${pt_pkg_args[@]}"
         ) || target_rc=$?
         if [ "$target_rc" -ne 0 ]; then
           [ "$rc" -eq 0 ] && rc="$target_rc"

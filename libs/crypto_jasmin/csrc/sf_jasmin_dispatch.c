@@ -8,6 +8,10 @@
 
 #include "sf_jasmin_abi.h"
 
+#if defined(SELUNE_RELEASE_BUILD) && defined(SFJ_TEST_HOOKS)
+#error "SFJ_TEST_HOOKS is forbidden in SELUNE_RELEASE_BUILD"
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define SFJ_DISPATCH_WEAK_HIDDEN __attribute__((visibility("hidden"), weak))
 #define SFJ_DISPATCH_NOINLINE __attribute__((noinline))
@@ -97,6 +101,18 @@ SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
     (void)override_val;
 }
 
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode)
+{
+    (void)mode;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void)
+{
+    return 0ULL;
+}
+
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void)
 {
@@ -133,6 +149,17 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 static int g_sfj_arm_dit_state = -1;
 #ifdef SFJ_TEST_HOOKS
 static int g_sfj_arm_dit_override = -1;
+/*
+ * Test-only MRS DIT readback override (SFC-025 negative control, strictly
+ * compiled out in release builds):
+ *   < 0 : disabled (use real hardware MRS DIT bit-24 readback)
+ *     0 : force sfj_arm_dit_is_active() to return 0 (fails post-set readback
+ *         inside sfj_arm_dit_enter before returning an acquired token)
+ *   > 0 : allow N genuine readbacks, then force subsequent readbacks to 0
+ *         (mode=1 fails bridge dit_before; mode=2 fails bridge dit_after)
+ */
+static int g_sfj_arm_dit_readback_override = -1;
+static uint64_t g_sfj_test_hwcap_query_count = 0ULL;
 static uint64_t g_sfj_test_dit_enter_count = 0ULL;
 static uint64_t g_sfj_test_dit_leave_count = 0ULL;
 
@@ -140,6 +167,18 @@ SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
 {
     __atomic_store_n(&g_sfj_arm_dit_override, override_val, __ATOMIC_RELEASE);
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode)
+{
+    __atomic_store_n(&g_sfj_arm_dit_readback_override, mode, __ATOMIC_RELEASE);
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void)
+{
+    return __atomic_load_n(&g_sfj_test_hwcap_query_count, __ATOMIC_ACQUIRE);
 }
 
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);
@@ -179,6 +218,9 @@ SFJ_HIDDEN SFJ_DISPATCH_NOINLINE int sfj_cpu_has_arm_dit(void)
 #if defined(__linux__)
     unsigned long hwcap = getauxval(AT_HWCAP);
     ok = ((hwcap & HWCAP_DIT) != 0UL) ? 1 : 0;
+#ifdef SFJ_TEST_HOOKS
+    __atomic_add_fetch(&g_sfj_test_hwcap_query_count, 1ULL, __ATOMIC_RELAXED);
+#endif
 #endif
     __atomic_store_n(&g_sfj_arm_dit_state, ok, __ATOMIC_RELEASE);
     return ok;
@@ -196,7 +238,21 @@ SFJ_DISPATCH_WEAK_HIDDEN int sfj_arm_dit_is_active(void)
     }
     uint64_t val = 0ULL;
     __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(val) :: "memory");
-    return ((val & (1ULL << 24)) != 0ULL) ? 1 : 0;
+    int active = ((val & (1ULL << 24)) != 0ULL) ? 1 : 0;
+#ifdef SFJ_TEST_HOOKS
+    int rb_ov = __atomic_load_n(&g_sfj_arm_dit_readback_override, __ATOMIC_ACQUIRE);
+    if (rb_ov == 0) {
+        return 0;
+    }
+    if (rb_ov > 0) {
+        int rem = __atomic_sub_fetch(&g_sfj_arm_dit_readback_override, 1, __ATOMIC_ACQ_REL);
+        if (rem < 0) {
+            __atomic_store_n(&g_sfj_arm_dit_readback_override, 0, __ATOMIC_RELEASE);
+            return 0;
+        }
+    }
+#endif
+    return active;
 }
 
 /*
@@ -281,6 +337,18 @@ SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_override(int override_val)
 {
     (void)override_val;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode);
+SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_set_arm_dit_readback_override(int mode)
+{
+    (void)mode;
+}
+
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void);
+SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_hwcap_query_count(void)
+{
+    return 0ULL;
 }
 
 SFJ_DISPATCH_WEAK_HIDDEN void sfj_test_reset_dit_counters(void);

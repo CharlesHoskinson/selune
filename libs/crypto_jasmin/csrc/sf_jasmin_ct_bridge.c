@@ -25,11 +25,17 @@
 #include <string.h>
 
 #if defined(__linux__) || defined(__unix__)
+#include <signal.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
 
 #include "sf_jasmin_abi.h"
+
+#if defined(SELUNE_RELEASE_BUILD) && defined(SFJ_TEST_HOOKS)
+#error "SFJ_TEST_HOOKS is forbidden in SELUNE_RELEASE_BUILD"
+#endif
+
 #include "sf_precomp_secp.h"
 #include "sf_precomp_p256.h"
 
@@ -70,6 +76,92 @@ static uint64_t sfj_ct_bridge_scrub_verify_u64(uint64_t *p, size_t n)
 {
     return sfj_ws_wipe_verify_u64((volatile uint64_t *)p, n);
 }
+
+/* =========================================================================
+ * Asynchronous Signal Masking Across Secret Ownership Regions (SFC-026)
+ *
+ * Blocks all maskable asynchronous signals via pthread_sigmask(SIG_BLOCK, ...)
+ * before any secret load or PSTATE.DIT entry, and restores the exact caller
+ * signal mask strictly AFTER all owned transient workspace state is wiped and
+ * readback-verified (including all error and retry exits).
+ *
+ * Fatal synchronous hardware fault signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL,
+ * SIGTRAP, SIGSYS, SIGABRT) remain explicitly unmasked per POSIX and Owner
+ * Decision #2.
+ * ========================================================================= */
+
+#ifdef SFJ_TEST_HOOKS
+typedef void (*sfj_test_midsign_hook_fn)(const sfj_arm64_sign_ws_t *ws, void *ctx);
+static int g_sfj_test_fail_sigmask_enter = 0;
+static sfj_test_midsign_hook_fn g_sfj_test_midsign_hook = NULL;
+static void *g_sfj_test_midsign_ctx = NULL;
+
+SFJ_CT_BRIDGE_LINKAGE void sfj_test_set_fail_sigmask_enter(int fail);
+SFJ_CT_BRIDGE_LINKAGE void sfj_test_set_fail_sigmask_enter(int fail)
+{
+    __atomic_store_n(&g_sfj_test_fail_sigmask_enter, fail ? 1 : 0, __ATOMIC_RELEASE);
+}
+
+SFJ_CT_BRIDGE_LINKAGE void sfj_test_set_midsign_hook(
+    sfj_test_midsign_hook_fn fn, void *ctx);
+SFJ_CT_BRIDGE_LINKAGE void sfj_test_set_midsign_hook(
+    sfj_test_midsign_hook_fn fn, void *ctx)
+{
+    __atomic_store_n(&g_sfj_test_midsign_ctx, ctx, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_test_midsign_hook, fn, __ATOMIC_RELEASE);
+}
+#endif
+
+#if defined(__linux__) || defined(__unix__)
+typedef sigset_t sfj_sigmask_saved_t;
+
+static SFJ_CT_BRIDGE_NOINLINE int sfj_sigmask_enter(sfj_sigmask_saved_t *saved_mask)
+{
+    sigset_t block_set;
+    if (sigfillset(&block_set) != 0) {
+        return 0;
+    }
+    /* Keep fatal synchronous fault signals unmasked (POSIX / Owner Decision #2). */
+    (void)sigdelset(&block_set, SIGSEGV);
+    (void)sigdelset(&block_set, SIGBUS);
+    (void)sigdelset(&block_set, SIGFPE);
+    (void)sigdelset(&block_set, SIGILL);
+    (void)sigdelset(&block_set, SIGTRAP);
+    (void)sigdelset(&block_set, SIGSYS);
+    (void)sigdelset(&block_set, SIGABRT);
+    (void)sigdelset(&block_set, SIGKILL);
+    (void)sigdelset(&block_set, SIGSTOP);
+#ifdef SFJ_TEST_HOOKS
+    if (__atomic_load_n(&g_sfj_test_fail_sigmask_enter, __ATOMIC_ACQUIRE) != 0) {
+        return 0;
+    }
+#endif
+    if (pthread_sigmask(SIG_BLOCK, &block_set, saved_mask) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+static SFJ_CT_BRIDGE_NOINLINE void sfj_sigmask_leave(const sfj_sigmask_saved_t *saved_mask)
+{
+    if (pthread_sigmask(SIG_SETMASK, saved_mask, NULL) != 0) {
+        abort();
+    }
+}
+#else
+typedef int sfj_sigmask_saved_t;
+
+static SFJ_CT_BRIDGE_NOINLINE int sfj_sigmask_enter(sfj_sigmask_saved_t *saved_mask)
+{
+    *saved_mask = 0;
+    return 1;
+}
+
+static SFJ_CT_BRIDGE_NOINLINE void sfj_sigmask_leave(const sfj_sigmask_saved_t *saved_mask)
+{
+    (void)saved_mask;
+}
+#endif
 
 /* =========================================================================
  * Guarded, Mlocked, MADV_DONTFORK/MADV_DONTDUMP Fallback Workspace Arena
@@ -423,6 +515,18 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         acquired_fb = 1;
     }
 
+    sfj_sigmask_saved_t saved_sigmask;
+    if (!sfj_sigmask_enter(&saved_sigmask)) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+        sfj_ct_bridge_scrub_u64(out_r, 4U);
+        sfj_ct_bridge_scrub_u64(out_s, 4U);
+        if (acquired_fb) {
+            sfj_arm64_ws_release_fallback(ws);
+        }
+        return SFJ_ERROR;
+    }
+
 #if defined(__x86_64__)
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      sfj_dit_posture(), __ATOMIC_RELEASE);
@@ -441,6 +545,15 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         ret = sfj_p256_sign_core_ct_x86(
             out_r, out_s, k, d, z, sfj_p256_precomp_ct_table);
     }
+#ifdef SFJ_TEST_HOOKS
+    {
+        sfj_test_midsign_hook_fn hook =
+            __atomic_load_n(&g_sfj_test_midsign_hook, __ATOMIC_ACQUIRE);
+        if (hook != NULL) {
+            hook(ws, __atomic_load_n(&g_sfj_test_midsign_ctx, __ATOMIC_ACQUIRE));
+        }
+    }
+#endif
     uint64_t wipe_or = keep_attempt_bufs
         ? (sfj_arm64_ws_wipe_verify_scratch(ws) |
            sfj_ct_bridge_scrub_verify_u64(ws->out_pair, 8U))
@@ -453,6 +566,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return ret;
 #elif defined(__aarch64__)
     /* Single outer PSTATE.DIT frame (V032-H-022 / R1-02 / R1-19):
@@ -477,6 +591,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         if (acquired_fb) {
             sfj_arm64_ws_release_fallback(ws);
         }
+        sfj_sigmask_leave(&saved_sigmask);
         return -1;
     }
 
@@ -494,6 +609,16 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
         /* Note P-256 kernel argument order: (out_r, out_s, k, d, z, ws). */
         ret = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z, ws);
     }
+
+#ifdef SFJ_TEST_HOOKS
+    {
+        sfj_test_midsign_hook_fn hook =
+            __atomic_load_n(&g_sfj_test_midsign_hook, __ATOMIC_ACQUIRE);
+        if (hook != NULL) {
+            hook(ws, __atomic_load_n(&g_sfj_test_midsign_ctx, __ATOMIC_ACQUIRE));
+        }
+    }
+#endif
 
     uint64_t wipe_or = keep_attempt_bufs
         ? (sfj_arm64_ws_wipe_verify_scratch(ws) |
@@ -514,6 +639,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return ret;
 #else
     (void)keep_attempt_bufs;
@@ -525,6 +651,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return -1;
 #endif
 }
@@ -668,6 +795,18 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
         acquired_fb = 1;
     }
 
+    sfj_sigmask_saved_t saved_sigmask;
+    if (!sfj_sigmask_enter(&saved_sigmask)) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+        sfj_ct_bridge_scrub_u64(out_x, 4U);
+        sfj_ct_bridge_scrub_u64(out_y, 4U);
+        if (acquired_fb) {
+            sfj_arm64_ws_release_fallback(ws);
+        }
+        return SFJ_ERROR;
+    }
+
 #if defined(__x86_64__)
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      sfj_dit_posture(), __ATOMIC_RELEASE);
@@ -686,6 +825,15 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
                       out_y[0] | out_y[1] | out_y[2] | out_y[3];
         ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
     }
+#ifdef SFJ_TEST_HOOKS
+    {
+        sfj_test_midsign_hook_fn hook =
+            __atomic_load_n(&g_sfj_test_midsign_hook, __ATOMIC_ACQUIRE);
+        if (hook != NULL) {
+            hook(ws, __atomic_load_n(&g_sfj_test_midsign_ctx, __ATOMIC_ACQUIRE));
+        }
+    }
+#endif
     if (sfj_arm64_ws_wipe_verify_all(ws) != 0ULL) {
         sfj_ct_bridge_scrub_u64(out_x, 4U);
         sfj_ct_bridge_scrub_u64(out_y, 4U);
@@ -694,6 +842,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return ret;
 #elif defined(__aarch64__)
     uint64_t saved_dit = sfj_arm_dit_enter();
@@ -708,6 +857,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
         if (acquired_fb) {
             sfj_arm64_ws_release_fallback(ws);
         }
+        sfj_sigmask_leave(&saved_sigmask);
         return -1;
     }
 
@@ -727,6 +877,16 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
         ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
     }
 
+#ifdef SFJ_TEST_HOOKS
+    {
+        sfj_test_midsign_hook_fn hook =
+            __atomic_load_n(&g_sfj_test_midsign_hook, __ATOMIC_ACQUIRE);
+        if (hook != NULL) {
+            hook(ws, __atomic_load_n(&g_sfj_test_midsign_ctx, __ATOMIC_ACQUIRE));
+        }
+    }
+#endif
+
     uint64_t wipe_or = sfj_arm64_ws_wipe_verify_all(ws);
 
     int dit_after = sfj_arm_dit_is_active();
@@ -743,6 +903,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return ret;
 #else
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
@@ -753,6 +914,7 @@ SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
     if (acquired_fb) {
         sfj_arm64_ws_release_fallback(ws);
     }
+    sfj_sigmask_leave(&saved_sigmask);
     return -1;
 #endif
 }
@@ -795,8 +957,22 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
     memset(frame->out_r_be, 0, 32U);
     memset(frame->out_s_be, 0, 32U);
 
+    if (!sfj_vault_ct_available()) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
+        return SFJ_ERROR;
+    }
+
     sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_try_acquire();
     if (ws == NULL) {
+        return SFJ_ERROR;
+    }
+
+    sfj_sigmask_saved_t saved_sigmask;
+    if (!sfj_sigmask_enter(&saved_sigmask)) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+        sfj_arm64_ws_release_fallback(ws);
         return SFJ_ERROR;
     }
 
@@ -814,5 +990,6 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
         rc = SFJ_ERROR;
     }
     sfj_arm64_ws_release_fallback(ws);
+    sfj_sigmask_leave(&saved_sigmask);
     return (rc < 0) ? SFJ_ERROR : rc;
 }
