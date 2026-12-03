@@ -79,7 +79,7 @@ Every gate traces to primary standards, peer-reviewed security advisories, and a
 | [`CAG-23`](#cag-23) | D5: Secret Custody & Memory Hygiene | Native ScopedSecretBuffer Guarded Arena (mmap + PROT_NONE + mlock + MADV_DONTFORK/DONTDUMP) | **HardBlock** | `test` | `inspection` |
 | [`CAG-24`](#cag-24) | D5: Secret Custody & Memory Hygiene | Compiler-Safe Zeroization (explicit_bzero + Volatile Readback Verification) | **HardBlock** | `disassembly` | `test`, `inspection` |
 | [`CAG-25`](#cag-25) | D5: Secret Custody & Memory Hygiene | Honest Managed-GC Heap & Non-Native Memory Hygiene Disclosure | **Required** | `inspection` | `test` |
-| [`CAG-26`](#cag-26) | D6: Safe Multicore & Isolation | Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit) | **HardBlock** | `disassembly` | `inspection`, `test` |
+| [`CAG-26`](#cag-26) | D6: Safe Multicore & Isolation | Verify-Only Worker Binary Free of Secret & Signing Symbols (`clone3` + `execveat` + `pidfd` + `nm` Audit) | **HardBlock** | `disassembly` | `inspection`, `test` |
 | [`CAG-27`](#cag-27) | D6: Safe Multicore & Isolation | Zero Raw fork() Without exec & Zero C Pthreads on Non-Atomic RC Heap | **HardBlock** | `inspection` | `disassembly` |
 | [`CAG-28`](#cag-28) | D6: Safe Multicore & Isolation | Confirmed waitpid Quiescence & Fail-Closed WorkerLost Handling | **HardBlock** | `model_check` | `test`, `inspection` |
 | [`CAG-29`](#cag-29) | D6: Safe Multicore & Isolation | Schedule-Invariant W-Invariant Canonical Slot-Order Merge (W=1..16 & Multi-Runtime) | **HardBlock** | `test` | `model_check` |
@@ -664,27 +664,33 @@ Opaque secret types preventing accidental leakage, native `ScopedSecretBuffer` g
 
 ### Domain 6: Safe Multicore & Isolation (`CAG-26`..`CAG-29`)
 
-Process-level isolation for multicore batch verification via `posix_spawn` + `exec` of a verify-only `selune_mcw` binary (`nm`-verified free of signing/secret symbols), zero raw `fork` without `exec`, zero C pthreads on MoonBit's non-atomic RC heap, confirmed `waitpid` quiescence, fail-closed `WorkerLost` handling, and `W`-invariant canonical slot-order merge across `W=1..16` and Web/Wasm runtimes.
+Process-level isolation for multicore batch verification via atomic Linux `clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)` + immediate `execveat` of a verify-only `selune_mcw` binary (`nm`-verified free of signing/secret symbols; `sfmt_pool.o` verified free of `kill`/`killpg`/`waitpid`/`posix_spawn`/`pidfd_spawn`), zero raw `fork` without `exec`, zero C pthreads on MoonBit's non-atomic RC heap, exclusive `pidfd_send_signal` + confirmed `waitid(P_PIDFD, ..., WEXITED | WNOHANG | __WALL)` / `PIDFD_GET_INFO` exit ownership, typed `ENOSYS`/`EPERM`/`EINVAL` unavailability reporting with explicit `route=serial` opt-in, fail-closed `WorkerLost` handling, and `W`-invariant canonical slot-order merge across `W=1..16` and Web/Wasm runtimes.
 
 <a id="cag-26"></a>
-#### `CAG-26` — Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit)
+#### `CAG-26` — Verify-Only Worker Binary Free of Secret & Signing Symbols (`clone3` + `execveat` + `pidfd` + `nm` Audit)
 
 - **Severity:** `HardBlock`
 - **Lattice Floor:** `L2`
 - **Verification Method:** `disassembly` (secondary: `inspection`, `test`)
-- **Requirement:** Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`. The audit receipt MUST record the explicit inspected symbol list (not merely a zero hit count) AND the exact SHA-256 digest of the audited shipped `selune_mcw` worker binary.
+- **Requirement:** Native Linux multicore batch verification workers MUST be launched strictly via atomic raw `syscall(SYS_clone3, ...)` with `flags = CLONE_PIDFD | CLONE_AUTOREAP` and `exit_signal = 0` in a separate address space (honoring `MADV_DONTFORK`) followed immediately by `execveat(exec_fd, "", argv, envp, AT_EMPTY_PATH)` on the parent-hashed dedicated verify-only binary (`selune_mcw`) with an empty child signal mask, default child signal dispositions, sanitized stdio (`/dev/null`), `O_CLOEXEC` / `close_range(CLOSE_RANGE_CLOEXEC)` fd closure above FD 3, and no `PR_SET_PDEATHSIG`. Two-step `posix_spawn` + `pidfd_open`, glibc 2.43 `pidfd_spawn` (`exit_signal = SIGCHLD`), and non-autoreap `clone3(CLONE_PIDFD, exit_signal = 0)` (whose `exit_signal` is reset to `SIGCHLD` by Linux `fs/exec.c:begin_new_exec()` on `execve`/`execveat`) are prohibited on this route. Worker signaling MUST use `pidfd_send_signal` exclusively; `nm -u` and `objdump -dr` on compiled `sfmt_pool.o` MUST show ZERO references to `kill`, `killpg`, `waitpid`, `posix_spawn`, `pidfd_spawn`, `fork`, `vfork`, or `pthread_create`. If `clone3` returns `ENOSYS`, `EPERM`, or `EINVAL`, the pool MUST fail closed with a distinct typed route-unavailability error and MUST NOT silently downgrade to unisolated spawn or automatic serial execution (serial execution requires explicit caller configuration and emits `route=serial`). Furthermore, `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`. The audit receipt MUST record the explicit inspected symbol list (not merely a zero hit count) AND the exact SHA-256 digest of the audited shipped `selune_mcw` worker binary.
 - **Primary Sources:**
+  - `https://man7.org/linux/man-pages/man2/clone.2.html`
+  - `https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html`
   - `https://man7.org/linux/man-pages/man2/madvise.2.html`
   - `https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md`
 - **Local Provenance Excerpts:** `docs/crypto-assurance/sources/11-hacl-fiat-libsecp256k1-invariants.md`, `docs/crypto-assurance/sources/12-hardware-ct-and-os-memory-isolation.md`
 - **Silverfire Evidence Paths:**
   - `libs/silverfire_mt/cmd/selune_mcw/main.mbt`
   - `libs/silverfire_mt/cmd/selune_mcw/moon.pkg`
+  - `libs/silverfire_mt/csrc/sfmt_pool.h`
   - `libs/silverfire_mt/csrc/sfmt_pool.c`
+  - `libs/silverfire_mt/test/test_sfmt_clone3_isolation.c`
+  - `libs/silverfire_mt/test/check_sfmt_symbols.sh`
   - `libs/silverfire_mt/mt_native.mbt`
 - **Adversarial Audit Attack Prompts:**
   1. Run `nm` and `strings` against the compiled `selune_mcw` binary and grep for `sign`, `rfc6979`, `custody`, `secret_arena`, `mbcrypto_mbt_secret`, `derive_k`, and `EcdsaCustodySigner`; assert ZERO matches.
-  2. Inspect `libs/silverfire_mt/csrc/sfmt_pool.c` `posix_spawn_file_actions` and `envp`: verify parent environment variables (secrets/tokens) are stripped or sanitized and open custody journal fds cannot leak across `SFMT_WORKER_FD`.
+  2. Run `libs/silverfire_mt/test/check_sfmt_symbols.sh --neg-control` against compiled `sfmt_pool.o` (both GCC and Clang) and confirm ZERO `kill`, `killpg`, `waitpid`, `posix_spawn`, `pidfd_spawn`, `fork`, `vfork`, or `pthread_create` references while confirming positive detection of `syscall`, `waitid`, and `ioctl` and rejection of the seeded negative control.
+  3. Run `libs/silverfire_mt/test/test_sfmt_clone3_isolation.c` live on the pinned kernel to verify: `execveat` preserves exclusive non-SIGCHLD exit ownership, competing `waitpid(-1, 0)` and `waitpid(-1, __WALL)` return `ECHILD`, `SIGCHLD = SIG_IGN` and `SA_NOCLDWAIT` do not defeat `PIDFD_INFO_EXIT` ownership, `pidfd_send_signal` terminates hung workers cleanly, and live `seccomp` `ENOSYS`/`EPERM`/`EINVAL` filters yield distinct typed refusals with zero fallback.
 
 <a id="cag-27"></a>
 #### `CAG-27` — Zero Raw fork() Without exec & Zero C Pthreads on Non-Atomic RC Heap

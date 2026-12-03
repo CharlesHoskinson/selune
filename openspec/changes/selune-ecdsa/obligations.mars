@@ -1247,7 +1247,7 @@ requirement Cag16BiasedNonceAndMinervaImmunity:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "85e7a54ddf40a5f87d3624f5a46018aed938faea18d65e565392deee08732177" symbol "derive_k_secp256k1"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-16"
   x-release.requirement "CAG-16"
@@ -1301,7 +1301,7 @@ requirement Cag24CompilerSafeExplicitBzeroZeroization:
   owner "crypto_ffi maintainers"
   role gap
   code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "secret_arena_wipe_count"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-24"
   x-release.requirement "CAG-24"

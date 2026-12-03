@@ -2693,7 +2693,7 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
   const msgDigest = new Uint8Array(32).fill(0x39);
   const msgDigestHex = bytesToHex(await sha256(msgDigest));
 
-  // Sign directly with unchanged v0.3.1 v1 fixture -> auto-migrates and verifies signature!
+  // Sign directly with unchanged v0.3.1 v1 fixture -> explicit SFC-027 migration consent migrates and verifies signature!
   const directV1Sign = await executeSingleSigningAttempt({
     workerId: "w-r2b01-v1",
     requestId: generateRandomId128(),
@@ -2709,6 +2709,13 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     keyBindingDigest: pubDigestHex,
     secp256k1Envelope: v031PersistedFixture,
     wrappingKey: v1WrapKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: {
+      explicitMigration: true,
+      vaultId: v031PersistedFixture.vaultId,
+      keyId: v031PersistedFixture.keyId,
+      epoch: v031PersistedFixture.epoch,
+    },
     wal,
   });
   assert.equal(directV1Sign.ok, true);

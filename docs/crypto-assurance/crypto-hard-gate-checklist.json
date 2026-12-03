@@ -1028,7 +1028,7 @@
       "domain_number": 4,
       "domain": "Constant-Time & Microarchitectural Side Channels",
       "severity": "HardBlock",
-      "requirement": "Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`tbz`/`tbnz`/`b.eq`/`beq`/`je`/`jne`) on secret masks. Non-inlined `*_ct` C helpers — specifically `mbcrypto_rfc6979_select_candidate_ct` — MUST pass automated multi-compiler `-O2 -S` assembly checks under BOTH `gcc -std=c11 -O2 -S` AND `clang -std=c11 -O2 -S` plus optimized LLVM IR inspection (`clang -std=c11 -O2 -S -emit-llvm`) via `libs/crypto_ffi/csrc/check_ct_asm.sh`, failing closed if the symbol is absent or emits ANY conditional branch, variable-time division opcode, or LLVM IR `br i1`/`switch`/`udiv`/`sdiv`/`urem`/`srem`.",
+      "requirement": "Constant-time masks, zero-checks, and selections MUST resist compiler branch-reintroduction under release optimization (`-O2`/`-O3`) via explicit optimization barriers, verified by inspecting generated C and native assembly for compiler-synthesized conditional branches (`cbz`/`cbnz`/`tbz`/`tbnz`/`b.eq`/`beq`/`je`/`jne`) on secret masks. Non-inlined `*_ct` C helpers \u2014 specifically `mbcrypto_rfc6979_select_candidate_ct` \u2014 MUST pass automated multi-compiler `-O2 -S` assembly checks under BOTH `gcc -std=c11 -O2 -S` AND `clang -std=c11 -O2 -S` plus optimized LLVM IR inspection (`clang -std=c11 -O2 -S -emit-llvm`) via `libs/crypto_ffi/csrc/check_ct_asm.sh`, failing closed if the symbol is absent or emits ANY conditional branch, variable-time division opcode, or LLVM IR `br i1`/`switch`/`udiv`/`sdiv`/`urem`/`srem`.",
       "primary_sources": [
         "https://www.bearssl.org/constanttime.html",
         "https://appsec.guide/docs/crypto/constant_time_tool/",
@@ -1336,11 +1336,11 @@
     },
     {
       "id": "CAG-26",
-      "title": "Verify-Only Worker Binary Free of Secret & Signing Symbols (posix_spawn + exec + nm Audit)",
+      "title": "Verify-Only Worker Binary Free of Secret & Signing Symbols (clone3 + execveat + pidfd + nm Audit)",
       "domain_number": 6,
       "domain": "Safe Multicore & Isolation",
       "severity": "HardBlock",
-      "requirement": "Native multicore batch verification workers MUST be launched strictly via `posix_spawn` + `exec` of a dedicated verify-only binary (`selune_mcw`) with sanitized stdio (`/dev/null`) and `closefrom` fd closure, and `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`. The audit receipt MUST record the explicit inspected symbol list (not merely a zero hit count) AND the exact SHA-256 digest of the audited shipped `selune_mcw` worker binary.",
+      "requirement": "Native Linux multicore batch verification workers MUST be launched strictly via atomic raw `syscall(SYS_clone3, ...)` with `flags = CLONE_PIDFD | CLONE_AUTOREAP` and `exit_signal = 0` in a separate address space (honoring `MADV_DONTFORK`) followed immediately by `execveat(exec_fd, \"\", argv, envp, AT_EMPTY_PATH)` on the parent-hashed dedicated verify-only binary (`selune_mcw`) with an empty child signal mask, default child signal dispositions, sanitized stdio (`/dev/null`), `O_CLOEXEC` / `close_range(CLOSE_RANGE_CLOEXEC)` fd closure above FD 3, and no `PR_SET_PDEATHSIG`. Two-step `posix_spawn` + `pidfd_open`, glibc 2.43 `pidfd_spawn` (`exit_signal = SIGCHLD`), and non-autoreap `clone3(CLONE_PIDFD, exit_signal = 0)` are prohibited on this route. Worker signaling MUST use `pidfd_send_signal` exclusively (`nm -u` / `objdump -dr` on `sfmt_pool.o` MUST show ZERO `kill`, `killpg`, `waitpid`, `posix_spawn`, `pidfd_spawn`, `fork`, `vfork`, or `pthread_create`). `clone3` `ENOSYS`/`EPERM`/`EINVAL` MUST fail closed with distinct typed errors and never silently downgrade to unisolated spawn or automatic serial mode (`route=serial` requires explicit caller opt-in). `nm` / ELF symbol-table inspection MUST prove ZERO signing, key-custody, RFC 6979, or secret-arena symbols are linked into `selune_mcw`, recording both the explicit inspected symbol list and exact SHA-256 digest of the audited shipped `selune_mcw` binary.",
       "primary_sources": [
         "https://man7.org/linux/man-pages/man2/madvise.2.html",
         "https://github.com/bitcoin-core/secp256k1/blob/master/SECURITY.md"
@@ -1357,7 +1357,10 @@
       "silverfire_evidence_paths": [
         "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
         "libs/silverfire_mt/cmd/selune_mcw/moon.pkg",
+        "libs/silverfire_mt/csrc/sfmt_pool.h",
         "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c",
+        "libs/silverfire_mt/test/check_sfmt_symbols.sh",
         "libs/silverfire_mt/mt_native.mbt"
       ],
       "audit_attack_prompts": [
@@ -1368,6 +1371,7 @@
       "implementation_paths": [
         "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
         "libs/silverfire_mt/cmd/selune_mcw/moon.pkg",
+        "libs/silverfire_mt/csrc/sfmt_pool.h",
         "libs/silverfire_mt/csrc/sfmt_pool.c",
         "libs/silverfire_mt/mt_native.mbt"
       ],
@@ -1424,7 +1428,7 @@
       "domain_number": 6,
       "domain": "Safe Multicore & Isolation",
       "severity": "HardBlock",
-      "requirement": "On normal shutdown, cancellation, timeout, worker crash (SIGKILL/SIGSEGV), unexpected EOF, or malformed wire frame, the multicore coordinator MUST terminate all workers, reap every PID via confirmed `waitpid` (zero zombies/orphans), and fail closed with typed `WorkerLost`/`Timeout`/`Cancelled` errors — never returning partial unverified pass verdicts.",
+      "requirement": "On normal shutdown, cancellation, timeout, worker crash (SIGKILL/SIGSEGV), unexpected EOF, or malformed wire frame, the multicore coordinator MUST terminate all workers, reap every PID via confirmed `waitpid` (zero zombies/orphans), and fail closed with typed `WorkerLost`/`Timeout`/`Cancelled` errors \u2014 never returning partial unverified pass verdicts.",
       "primary_sources": [
         "https://github.com/C2SP/wycheproof/blob/main/doc/bugs.md"
       ],
@@ -1638,7 +1642,7 @@
       ],
       "audit_attack_prompts": [
         "Compare `objdump -d` of the native CT/signing binaries and `ecdsa-native-ct-receipt.json` across ARM64 (`cntvct_el0`, `HWCAP_DIT`) and x86_64 (`lfence; rdtsc; lfence`, `DOITM` disclosure); confirm neither backend emits `udiv`/`sdiv`/`div`/`idiv` or secret branches and both pass `|t| < 4.5` with positive control `|t| > 10`.",
-        "Check `mbcrypto.c` and `sfmt_pool.c` for page-size assumptions (e.g., 4 KiB on x86_64 vs 4 KiB/16 KiB/64 KiB on ARM64 — must query `sysconf(_SC_PAGESIZE)` dynamically, never hardcode 4096)."
+        "Check `mbcrypto.c` and `sfmt_pool.c` for page-size assumptions (e.g., 4 KiB on x86_64 vs 4 KiB/16 KiB/64 KiB on ARM64 \u2014 must query `sysconf(_SC_PAGESIZE)` dynamically, never hardcode 4096)."
       ],
       "lattice_floor": "L2",
       "implementation_paths": [
@@ -1816,7 +1820,7 @@
       ],
       "audit_attack_prompts": [
         "Run `mars1` on `openspec/changes/selune-ecdsa/obligations.mars` and verify 0 `MARS-E0xx` errors and 0 `MARS-W0xx` warnings; modify 1 byte of a pinned crypto file temporarily (or verify SHA-256 independently) to prove `code_pin` catches stale bindings.",
-        "Audit every row in `obligations.mars` and `qa-3roles.md` for evidence-lattice inflation: reject any claim that upgrades `test` -> `proof`, `measurement` -> `proof`, or hides `A1`–`A5` trust boundaries (especially `A4` hardware DIT/DOITM and `A5` constant-k self-verify limit)."
+        "Audit every row in `obligations.mars` and `qa-3roles.md` for evidence-lattice inflation: reject any claim that upgrades `test` -> `proof`, `measurement` -> `proof`, or hides `A1`\u2013`A5` trust boundaries (especially `A4` hardware DIT/DOITM and `A5` constant-k self-verify limit)."
       ],
       "lattice_floor": "L3",
       "implementation_paths": [

@@ -25,6 +25,7 @@ defaultTargets = [
   "V032HardeningProofs",
   "V040CryptoFactoryProofs",
   "SilverfireClosureV040Proofs",
+  "SafeGcd30Proofs",
   "CardanoLedgerV040Proofs",
   "cardano_conway_proofs",
   "ProofAudit"
@@ -83,6 +84,9 @@ name = "V040CryptoFactoryProofs"
 
 [[lean_lib]]
 name = "SilverfireClosureV040Proofs"
+
+[[lean_lib]]
+name = "SafeGcd30Proofs"
 
 [[lean_lib]]
 name = "CardanoLedgerV040Proofs"

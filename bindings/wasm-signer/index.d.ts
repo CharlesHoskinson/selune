@@ -365,11 +365,29 @@ export function migrateSecp256k1EnvelopeV1ToV2(args: Record<string, unknown>): P
   };
 }>;
 export function unwrapEnvelopeForWasm(args: Record<string, unknown>): Promise<{
-  dek: Uint8Array;
-  iv: Uint8Array;
-  ciphertext: Uint8Array;
-  aad: Uint8Array;
+  readonly dekLength: number;
+  readonly wasmMemoryOffset: number;
+  readonly dekWipedAndVerified: boolean;
+  readonly dekWipeOrReduction: number;
+  readonly iv: Uint8Array;
+  readonly ciphertext: Uint8Array;
+  readonly aad: Uint8Array;
 }>;
+export function sealSecp256k1DirectPrfEnvelope(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+export function unwrapDirectPrfEnvelopeForWasm(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+export function auditSynchronousDekBridgeGate(args?: Record<string, unknown>): Record<string, unknown>;
+export function assertExplicitLegacyV1MigrationConsent(args: Record<string, unknown>): void;
+export function computeEnvelopeDigest(envelope: Record<string, unknown>): Promise<string>;
+export function executeExplicitV1ToV2Migration(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+export class InMemoryEnvelopeStore {
+  constructor(initial?: Record<string, unknown>);
+  [key: string]: unknown;
+}
+export class OpfsEnvelopeStore {
+  constructor(dirHandle: unknown, opts?: Record<string, unknown>);
+  [key: string]: unknown;
+}
+export const WalMigrationPhase: Readonly<Record<string, string>>;
 export function openSecp256k1Envelope(args: Record<string, unknown>): Promise<Uint8Array>;
 
 export function evaluateWebAuthnPolicy(args: {

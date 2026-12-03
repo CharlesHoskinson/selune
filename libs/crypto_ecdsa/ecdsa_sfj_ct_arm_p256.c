@@ -1,5 +1,6 @@
-/* Weak secret CT AArch64 P-256 kernel for standalone crypto_ecdsa builds. */
+/* Weak secret CT AArch64 P-256 kernel thin wrapper over ARMv8-A Jasmin for standalone crypto_ecdsa builds. */
 #if defined(__aarch64__)
+#define SFJ_ARM64_JASMIN_KERNELS 1
 #if defined(__GNUC__) || defined(__clang__)
 #pragma weak sfj_p256_scalar_mul_base_ct_arm
 #pragma weak sfj_p256_sign_core_ct_arm

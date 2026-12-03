@@ -210,7 +210,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"

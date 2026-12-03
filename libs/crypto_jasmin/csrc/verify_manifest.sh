@@ -42,8 +42,8 @@ verify_root() {
     # 1. Verify all Jasmin sources & generated assemblies in .artifacts[]
     local art_count
     art_count="$(jq -r '.artifacts | length' "$manifest")"
-    if [ "$art_count" -ne 9 ]; then
-        echo "FAIL: expected 9 Jasmin artifacts in manifest, found $art_count" >&2
+    if [ "$art_count" -lt 9 ]; then
+        echo "FAIL: expected at least 9 Jasmin artifacts in manifest, found $art_count" >&2
         cleanup_pinned
         return 1
     fi

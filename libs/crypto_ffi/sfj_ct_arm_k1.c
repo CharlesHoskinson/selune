@@ -1,5 +1,6 @@
-/* Secret CT AArch64 secp256k1 signing kernel (general-purpose regs only, DIT guarded). */
+/* Secret CT AArch64 secp256k1 signing kernel thin wrapper over ARMv8-A Jasmin (DIT guarded). */
 #if defined(__aarch64__)
+#define SFJ_ARM64_JASMIN_KERNELS 1
 #if defined(__clang__)
 #pragma clang attribute push (__attribute__((target("+nofp,+nosimd"))), apply_to = function)
 #endif

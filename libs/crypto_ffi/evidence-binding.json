@@ -52,7 +52,7 @@
     "makefile_digest": "sha256:42bbd3cbd23f2f37fee5f8f8bcf0e7c042cf28b377a0ce454534db80481a0475",
     "makefile_path": "libs/crypto_ffi/csrc/Makefile",
     "note": "Standalone C static/shared libraries (built with -DSELUNE_RELEASE_BUILD=1) and 2,252-assertion C test suite compiled with clang via CC := clang in csrc/Makefile, verified alongside the 3-lane CT assembly, stack-free, and release-hook-isolation audit (check_ct_asm.sh).",
-    "source_digest": "sha256:8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8",
+    "source_digest": "sha256:f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e",
     "source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
     "test_source_digest": "sha256:7f583e5606c892cd436583c2f0b75952d7255f993a9f902670384ef3450c4535",
     "test_source_path": "libs/crypto_ffi/csrc/test_mbcrypto.c"
