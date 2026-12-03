@@ -125,13 +125,64 @@ extern "c" fn ffi_git_structural_head(
 ) -> Int = "warden_git_structural_head"
 
 ///|
-#borrow(root_buf, out_buf)
-extern "c" fn ffi_git_changed_paths(
+#borrow(root_buf, rev_buf, out_buf)
+extern "c" fn ffi_git_rev_parse(
   root_buf : Bytes,
   root_len : Int,
+  rev_buf : Bytes,
+  rev_len : Int,
   out_buf : FixedArray[Byte],
   out_cap : Int,
-) -> Int = "warden_git_changed_paths"
+) -> Int = "warden_git_rev_parse"
+
+///|
+#borrow(root_buf, head_buf, out_buf)
+extern "c" fn ffi_git_default_base_ref(
+  root_buf : Bytes,
+  root_len : Int,
+  head_buf : Bytes,
+  head_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_default_base_ref"
+
+///|
+#borrow(root_buf, anc_buf, desc_buf)
+extern "c" fn ffi_git_is_ancestor(
+  root_buf : Bytes,
+  root_len : Int,
+  anc_buf : Bytes,
+  anc_len : Int,
+  desc_buf : Bytes,
+  desc_len : Int,
+) -> Int = "warden_git_is_ancestor"
+
+///|
+#borrow(root_buf, rev_a_buf, rev_b_buf, out_buf)
+extern "c" fn ffi_git_diff_names_between(
+  root_buf : Bytes,
+  root_len : Int,
+  rev_a_buf : Bytes,
+  rev_a_len : Int,
+  rev_b_buf : Bytes,
+  rev_b_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_diff_names_between"
+
+///|
+#borrow(root_buf, base_buf, head_buf, out_buf)
+extern "c" fn ffi_git_changed_paths_range(
+  root_buf : Bytes,
+  root_len : Int,
+  base_buf : Bytes,
+  base_len : Int,
+  head_buf : Bytes,
+  head_len : Int,
+  include_dirty : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_changed_paths_range"
 
 ///|
 extern "c" fn ffi_stop_flag_present() -> Int = "warden_stop_flag_present"
@@ -519,6 +570,120 @@ fn probe_git_structural_head(root : String) -> String {
 }
 
 ///|
+fn probe_git_rev_parse(root : String, rev : String) -> String {
+  if rev == "" {
+    return ""
+  }
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let rv = @utf8.encode(rev)
+  let n = ffi_git_rev_parse(rb, rb.length(), rv, rv.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn probe_git_default_base_ref(root : String, head_ref : String) -> String {
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let hb = @utf8.encode(head_ref)
+  let n = ffi_git_default_base_ref(rb, rb.length(), hb, hb.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn probe_git_is_ancestor(root : String, anc : String, desc : String) -> Bool {
+  if anc == "" || desc == "" {
+    return false
+  }
+  let rb = @utf8.encode(root)
+  let ab = @utf8.encode(anc)
+  let db = @utf8.encode(desc)
+  ffi_git_is_ancestor(rb, rb.length(), ab, ab.length(), db, db.length()) == 1
+}
+
+///|
+fn probe_git_diff_names_between(
+  root : String,
+  rev_a : String,
+  rev_b : String,
+) -> Array[String] {
+  if rev_a == "" || rev_b == "" {
+    return []
+  }
+  let cap = 262144
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let ra = @utf8.encode(rev_a)
+  let rbb = @utf8.encode(rev_b)
+  let n = ffi_git_diff_names_between(
+    rb,
+    rb.length(),
+    ra,
+    ra.length(),
+    rbb,
+    rbb.length(),
+    buf,
+    cap,
+  )
+  if n <= 0 {
+    return []
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+}
+
+///|
+fn probe_git_changed_paths_range(
+  root : String,
+  base_ref : String,
+  head_ref : String,
+  include_dirty : Bool,
+) -> Array[String] {
+  let cap = 262144
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let bb = @utf8.encode(base_ref)
+  let hb = @utf8.encode(head_ref)
+  let dirty_flag = if include_dirty { 1 } else { 0 }
+  let n = ffi_git_changed_paths_range(
+    rb,
+    rb.length(),
+    bb,
+    bb.length(),
+    hb,
+    hb.length(),
+    dirty_flag,
+    buf,
+    cap,
+  )
+  if n <= 0 {
+    return []
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+}
+
+///|
 fn second_segment_dir(rel : String) -> String {
   let raw = @utf8.encode(rel)
   let mut slashes = 0
@@ -543,6 +708,11 @@ fn run_live_tick(
   log_path : String,
   scope : String,
   strict : Bool,
+  release_cut : Bool,
+  diff_base : String,
+  diff_head : String,
+  include_dirty : Bool,
+  verify_quint_head : Bool,
 ) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
   let crypto_only = scope == "crypto"
@@ -1431,7 +1601,17 @@ fn run_live_tick(
     findings.push(f)
   }
 
-  // 8c. V032-H-041: Bounded protocol controls Quint receipt (WD-QUINT-001)
+  // 8c. V032-H-041: Bounded protocol controls Quint receipt (WD-QUINT-001, R1-22)
+  let effective_head_ref = if diff_head == "" { "HEAD" } else { diff_head }
+  let live_head_sha = probe_git_rev_parse(root, effective_head_ref + "^{commit}")
+  let live_tree_sha = probe_git_rev_parse(root, effective_head_ref + "^{tree}")
+  let effective_base_ref = if diff_base == "" {
+    probe_git_default_base_ref(root, effective_head_ref)
+  } else {
+    diff_base
+  }
+  let live_base_sha = probe_git_rev_parse(root, effective_base_ref + "^{commit}")
+
   let quint_rcpt_rel = "receipts/quint-controls-v032.json"
   let quint_rcpt_full = join_path(root, quint_rcpt_rel)
   let quint_rcpt_exists = file_exists(quint_rcpt_full)
@@ -1455,6 +1635,14 @@ fn run_live_tick(
     "spec/CustodyWalAnchor.qnt",
     "spec/VaultSplitFfiProtocol.qnt",
     "models/quint/silverfire_multicore.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm1_dup_or_poison_commit.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm2_accept_stale_epoch.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm3_return_before_reap.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm4_worker_dead_fake_reject.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm5_completion_order_merge.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm6_dispatch_secret_to_worker.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm7_skip_parent_reverify.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm8_skip_reap_retry.qnt",
   ] {
     let qfull = join_path(root, qm)
     if file_exists(qfull) {
@@ -1468,7 +1656,25 @@ fn run_live_tick(
       }
     }
   }
-  // R1-22: Derive Quint affected paths dynamically from git diff (never hardcoded placeholders!)
+  let runner_rel = "spec/run_quint_controls.sh"
+  let runner_full = join_path(root, runner_rel)
+  let live_runner_sha256 = if file_exists(runner_full) {
+    match read_file_outcome(runner_full, max_read_bytes) {
+      ReadOk(b) => @warden.sha256_hex(b)
+      ReadTruncated(b) => {
+        truncated_reads.push(runner_rel)
+        @warden.sha256_hex(b)
+      }
+      ReadError => {
+        failed_reads.push(runner_rel)
+        ""
+      }
+    }
+  } else {
+    ""
+  }
+  // R1-22: Derive Quint affected paths strictly from frozen base..head git diff
+  // (never mixing uncommitted worktree noise unless --include-dirty is passed).
   let quint_affected_paths : Array[String] = []
   let seen_qap : Map[String, Bool] = Map([])
   let is_protocol_governed_path = fn(p : String) -> Bool {
@@ -1486,23 +1692,18 @@ fn run_live_tick(
     p == "spec/VaultSplitFfiProtocol.qnt" ||
     p == "models/quint/silverfire_multicore.qnt"
   }
-  let diff_cap = 262144
-  let diff_buf = FixedArray::make(diff_cap, b'\x00')
-  let rb_q = @utf8.encode(root)
-  let diff_n = ffi_git_changed_paths(rb_q, rb_q.length(), diff_buf, diff_cap)
-  if diff_n > 0 {
-    let exact_d = FixedArray::make(diff_n, b'\x00')
-    for i = 0; i < diff_n; i = i + 1 {
-      exact_d[i] = diff_buf[i]
-    }
-    for dp in split_nl(@utf8.decode_lossy(Bytes::from_array(exact_d[:]))) {
-      if is_protocol_governed_path(dp) {
-        match seen_qap.get(dp) {
-          Some(true) => ()
-          _ => {
-            seen_qap[dp] = true
-            quint_affected_paths.push(dp)
-          }
+  for dp in probe_git_changed_paths_range(
+    root,
+    effective_base_ref,
+    effective_head_ref,
+    include_dirty,
+  ) {
+    if is_protocol_governed_path(dp) {
+      match seen_qap.get(dp) {
+        Some(true) => ()
+        _ => {
+          seen_qap[dp] = true
+          quint_affected_paths.push(dp)
         }
       }
     }
@@ -1521,11 +1722,51 @@ fn run_live_tick(
       }
     }
   }
-  for f in @warden.check_quint_controls_receipt(
+  let rec_git_head = @warden.extract_quint_receipt_git_head(quint_rcpt_txt)
+  let rec_head_tree_sha = if rec_git_head != "" {
+    probe_git_rev_parse(root, rec_git_head + "^{tree}")
+  } else {
+    ""
+  }
+  let rec_head_is_ancestor = if rec_git_head != "" && live_head_sha != "" {
+    probe_git_is_ancestor(root, rec_git_head, live_head_sha)
+  } else {
+    false
+  }
+  let governed_changed_since_rec : Array[String] = []
+  if rec_git_head != "" &&
+    live_head_sha != "" &&
+    rec_git_head != live_head_sha &&
+    rec_head_is_ancestor {
+    for changed in probe_git_diff_names_between(
+      root,
+      rec_git_head,
+      live_head_sha,
+    ) {
+      if is_protocol_governed_path(changed) ||
+        changed == runner_rel ||
+        changed.has_prefix("models/quint/silverfire_multicore_mutants/") {
+        governed_changed_since_rec.push(changed)
+      }
+    }
+  }
+  let require_exact_quint_head = verify_quint_head ||
+    diff_head != "" ||
+    release_cut
+  for f in @warden.check_quint_controls_receipt_bound(
     quint_rcpt_exists,
     quint_rcpt_txt,
     quint_model_hashes,
     quint_affected_paths,
+    live_base_sha,
+    live_head_sha,
+    live_tree_sha,
+    live_runner_sha256,
+    rec_head_tree_sha,
+    rec_head_is_ancestor,
+    governed_changed_since_rec,
+    require_exact_quint_head,
+    include_dirty,
   ) {
     findings.push(f)
   }
@@ -1682,12 +1923,14 @@ fn run_live_tick(
       }
     }
   }
-  for f in @warden.check_benchmark_metric_lock(
+  for f in @warden.check_benchmark_metric_lock_bound(
     bench_lock_exists,
     bench_lock_txt,
     live_rcpt_hashes,
     live_rcpt_contents,
     bench_consumers,
+    strict || release_cut,
+    live_tree_sha,
   ) {
     findings.push(f)
   }
@@ -1913,9 +2156,11 @@ fn print_help() -> Unit {
     "  selune warden init   [--root DIR] [--log PATH] [--session NAME]",
   )
   println(
-    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--json] [--append]",
+    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
   )
-  println("  selune warden gate   [--root DIR] [--scope all|crypto] [--strict]")
+  println(
+    "  selune warden gate   [--root DIR] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
+  )
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
   println("")
@@ -1941,6 +2186,11 @@ fn main {
   let mut as_json = false
   let mut do_append = false
   let mut strict = false
+  let mut release_cut = false
+  let mut diff_base = ""
+  let mut diff_head = ""
+  let mut include_dirty = false
+  let mut verify_quint_head = false
   let mut interval_min = 5
 
   let mut i = 2
@@ -1963,6 +2213,21 @@ fn main {
       i = i + 1
     } else if a == "--scope=crypto" {
       scope = "crypto"
+      i = i + 1
+    } else if a == "--base" && i + 1 < args.length() {
+      diff_base = args[i + 1]
+      i = i + 2
+    } else if a == "--head" && i + 1 < args.length() {
+      diff_head = args[i + 1]
+      i = i + 2
+    } else if a == "--include-dirty" {
+      include_dirty = true
+      i = i + 1
+    } else if a == "--verify-quint-head" {
+      verify_quint_head = true
+      i = i + 1
+    } else if a == "--release-cut" {
+      release_cut = true
       i = i + 1
     } else if a == "--interval" && i + 1 < args.length() {
       interval_min = parse_int_or(args[i + 1], 5)
@@ -2016,7 +2281,17 @@ fn main {
       println(@warden.render_log_status(log_path, st))
     }
     "tick" => {
-      let rep = run_live_tick(root, log_path, scope, strict)
+      let rep = run_live_tick(
+        root,
+        log_path,
+        scope,
+        strict,
+        release_cut,
+        diff_base,
+        diff_head,
+        include_dirty,
+        verify_quint_head,
+      )
       if do_append {
         if !file_exists(full_log) {
           if !append_file_text(
@@ -2039,7 +2314,17 @@ fn main {
       }
     }
     "gate" => {
-      let rep = run_live_tick(root, log_path, scope, strict)
+      let rep = run_live_tick(
+        root,
+        log_path,
+        scope,
+        strict,
+        release_cut,
+        diff_base,
+        diff_head,
+        include_dirty,
+        verify_quint_head,
+      )
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)
       if code != 0 {

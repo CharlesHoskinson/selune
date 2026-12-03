@@ -125,49 +125,160 @@ fn is_other_mars_block_header(t : String) -> Bool {
   t.has_suffix(":")
 }
 
-///| Strip leading `../` / `./` segments from a MARS `code_pin` target path.
-fn strip_rel_parent_prefixes(p : String) -> String {
-  let mut s = normalize_rel_path(p)
-  while s.has_prefix("../") {
-    s = slice_bytes_from(s, 3)
+///| Strictly canonicalize a relative `code_pin` path (`R2B-N1`):
+/// collapses `.` and interior `..` segments, rejects empty paths, backslashes,
+/// NUL bytes, leading `/` (absolute paths), and ANY `..` that escapes above root.
+fn canonicalize_code_pin_path(raw_path : String) -> Result[String, String] {
+  let s = trim_ascii(raw_path)
+  if s == "" {
+    return Err("empty code_pin path")
   }
-  while s.has_prefix("./") {
-    s = slice_bytes_from(s, 2)
+  let raw = to_fixed_bytes(s)
+  let len = raw.length()
+  if raw[0] == b'/' {
+    return Err("absolute code_pin path is forbidden")
   }
-  s
+  for i = 0; i < len; i = i + 1 {
+    if raw[i] == b'\\' || raw[i] == b'\x00' {
+      return Err("disallowed path character in code_pin")
+    }
+  }
+  let parts : Array[String] = []
+  let mut seg_start = 0
+  for i = 0; i <= len; i = i + 1 {
+    if i == len || raw[i] == b'/' {
+      let seg = slice_ascii(s, seg_start, i)
+      if seg == ".." {
+        if parts.length() == 0 {
+          return Err("parent traversal '..' escapes repository root")
+        }
+        let _ = parts.pop()
+      } else if seg != "" && seg != "." {
+        parts.push(seg)
+      }
+      seg_start = i + 1
+    }
+  }
+  if parts.length() == 0 {
+    return Err("code_pin resolves to empty path")
+  }
+  let sb = StringBuilder()
+  for i = 0; i < parts.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char('/')
+    }
+    sb.write_string(parts[i])
+  }
+  Ok(sb.to_string())
 }
 
-///| Return true when a MARS `code_pin` target references native implementation code
-/// (as opposed to pure model specs under `spec/` or `models/`).
+///| Resolve a `code_pin` path relative to its owning ledger path, rejecting
+/// absolute paths, backslashes, NUL bytes, or `..` escapes above repo root.
+fn resolve_code_pin_against_ledger_strict(
+  ledger_path : String,
+  raw_path : String,
+) -> Result[String, String] {
+  let s = trim_ascii(raw_path)
+  if s == "" {
+    return Err("empty code_pin path")
+  }
+  let raw = to_fixed_bytes(s)
+  let len = raw.length()
+  if raw[0] == b'/' {
+    return Err("absolute code_pin path is forbidden")
+  }
+  for i = 0; i < len; i = i + 1 {
+    if raw[i] == b'\\' || raw[i] == b'\x00' {
+      return Err("disallowed path character in code_pin")
+    }
+  }
+  let parts : Array[String] = []
+  let b_raw = to_fixed_bytes(normalize_rel_path(ledger_path))
+  let mut last_slash = -1
+  for i = 0; i < b_raw.length(); i = i + 1 {
+    if b_raw[i] == b'/' {
+      last_slash = i
+    }
+  }
+  if last_slash > 0 {
+    let norm_l = normalize_rel_path(ledger_path)
+    let mut b_start = 0
+    for i = 0; i <= last_slash; i = i + 1 {
+      if b_raw[i] == b'/' {
+        let seg = slice_ascii(norm_l, b_start, i)
+        if seg != "" && seg != "." {
+          parts.push(seg)
+        }
+        b_start = i + 1
+      }
+    }
+  }
+  let mut seg_start = 0
+  for i = 0; i <= len; i = i + 1 {
+    if i == len || raw[i] == b'/' {
+      let seg = slice_ascii(s, seg_start, i)
+      if seg == ".." {
+        if parts.length() == 0 {
+          return Err("parent traversal '..' escapes repository root")
+        }
+        let _ = parts.pop()
+      } else if seg != "" && seg != "." {
+        parts.push(seg)
+      }
+      seg_start = i + 1
+    }
+  }
+  if parts.length() == 0 {
+    return Err("code_pin resolves to empty path")
+  }
+  let sb = StringBuilder()
+  for i = 0; i < parts.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char('/')
+    }
+    sb.write_string(parts[i])
+  }
+  Ok(sb.to_string())
+}
+
+///| Return true ONLY when a canonicalized path has a non-empty basename with an
+/// explicit formal proof/model suffix (`.lean`, `.qnt`, `.v`, `.tla`).
+fn has_allowed_model_suffix(canon : String) -> Bool {
+  let raw = to_fixed_bytes(canon)
+  let mut last_slash = -1
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b'/' {
+      last_slash = i
+    }
+  }
+  let base_len = raw.length() - (last_slash + 1)
+  (canon.has_suffix(".lean") && base_len > 5) ||
+  (canon.has_suffix(".qnt") && base_len > 4) ||
+  (canon.has_suffix(".v") && base_len > 2) ||
+  (canon.has_suffix(".tla") && base_len > 4)
+}
+
+///| Allowlist-inverted native `code_pin` classifier (`R2B-N1`).
+/// Canonicalizes the relative path first, collapses interior `..`, and rejects
+/// any remaining `..` traversal or leading `/` as unsafe native. A path is
+/// classified as non-native (model-only) ONLY when its canonical path is
+/// strictly under `spec/` or `models/` with an explicit proof/model suffix
+/// (`.lean`, `.qnt`, `.v`, `.tla`). EVERY other path (`.jazz`, `.jinc`, `.s`,
+/// `.ts`, `.rs`, `.c`, `.mbt`, `spec/../libs/x.mbt`, `./../x`, etc.) is NATIVE.
 fn is_native_code_pin_path(raw_path : String) -> Bool {
-  let stripped = strip_rel_parent_prefixes(raw_path)
-  if stripped == "" {
-    return false
+  match canonicalize_code_pin_path(raw_path) {
+    Err(_) => true
+    Ok(canon) =>
+      !(
+        (canon.has_prefix("spec/") || canon.has_prefix("models/")) &&
+        has_allowed_model_suffix(canon)
+      )
   }
-  if stripped.has_prefix("spec/") || stripped.has_prefix("models/") {
-    return false
-  }
-  stripped.has_prefix("libs/") ||
-  stripped.has_prefix("ffi/") ||
-  stripped.has_prefix("bindings/") ||
-  stripped.has_prefix("bin/") ||
-  stripped.has_prefix("examples/") ||
-  stripped.has_prefix("scripts/") ||
-  stripped.has_prefix("tools/") ||
-  stripped.has_prefix("site/") ||
-  stripped.has_prefix("proofs/") ||
-  stripped.has_suffix(".mbt") ||
-  stripped.has_suffix(".c") ||
-  stripped.has_suffix(".h") ||
-  stripped.has_suffix(".mjs") ||
-  stripped.has_suffix(".js") ||
-  stripped.has_suffix(".wasm") ||
-  stripped.has_suffix(".sh")
 }
 
 ///| Check whether a row claiming `scope model` carries native implementation
-/// indicators (`code_pin` to native code, native/empirical `x-evidence.lane`,
-/// or `x-evidence.impl-lane`/`x-evidence.impl-ceiling`).
+/// indicators (`code_pin` to native or unsafe/traversal code, native/empirical
+/// `x-evidence.lane`, or `x-evidence.impl-lane`/`x-evidence.impl-ceiling`).
 fn native_impl_self_declaring_model_reason(blk : MarsParsedBlock) -> String? {
   if blk.scope != "model" {
     return None
@@ -188,10 +299,25 @@ fn native_impl_self_declaring_model_reason(blk : MarsParsedBlock) -> String? {
     )
   }
   for cp in blk.code_pins {
-    if is_native_code_pin_path(cp) {
-      return Some(
-        "native code_pin \"" + cp + "\" cannot self-declare scope model",
-      )
+    match canonicalize_code_pin_path(cp) {
+      Err(err_reason) =>
+        return Some(
+          "unsafe/traversal code_pin \"" +
+          cp +
+          "\" (" +
+          err_reason +
+          ") classified as native; cannot self-declare scope model",
+        )
+      Ok(canon) =>
+        if is_native_code_pin_path(cp) {
+          return Some(
+            "native code_pin \"" +
+            cp +
+            "\" (canonical=\"" +
+            canon +
+            "\") cannot self-declare scope model",
+          )
+        }
     }
   }
   None
@@ -811,7 +937,28 @@ fn check_permanent_boundaries_core(
         None => bmap[blk.row_id] = blk
       }
 
-      // Reject native implementation rows attempting to self-declare `scope model` (B-02)
+      // Reject unsafe/absolute/root-escaping code_pins on non-model rows (R2B-N1)
+      if blk.scope != "model" {
+        for cp in blk.code_pins {
+          match resolve_code_pin_against_ledger_strict(norm_l, cp) {
+            Err(err_reason) =>
+              fail(
+                "Unsafe traversal or absolute code_pin path rejected",
+                norm_l +
+                "::" +
+                blk.row_id +
+                ": code_pin \"" +
+                cp +
+                "\" (" +
+                err_reason +
+                ")",
+              )
+            Ok(_) => ()
+          }
+        }
+      }
+
+      // Reject native implementation rows attempting to self-declare `scope model` (B-02, R2B-N1)
       let mut effective_native_impl = blk.scope == "implementation" ||
         (blk.kind == "requirement" && blk.scope != "model")
       match native_impl_self_declaring_model_reason(blk) {

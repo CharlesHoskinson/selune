@@ -2,10 +2,11 @@
 /// (`WD-QUINT-001`, HIGH). Validates `receipts/quint-controls-v032.json` against
 /// pinned seeds, 2,000-trace x 20-step safe budgets, exact declared action
 /// witness sets (including scaled ancestor-window + compaction witness), exact
-/// declared defect-control sets (including all 8 multicore mutants `MTM1..MTM8`
-/// with exact Quint invariant-violation matching and explicit per-control step
-/// bounds), live git-diff-derived affected-path coverage, and fail-closed live
-/// model SHA-256 parity (`R1-22`, `B-07`).
+/// declared defect-control sets (ALL 11 controls including `MTM1..MTM8` strictly
+/// within `<= 5` transitions with exact Quint invariant-violation matching and
+/// deterministic test witnesses), frozen `base..head` diff coverage, exact
+/// `git_head`/`git_tree_sha` repo verification, and fail-closed live runner &
+/// model/mutant SHA-256 parity (`R1-22`, `B-07`).
 
 ///| Exact required action witness set per bounded protocol model (`R1-22`, `B-07`).
 fn required_quint_witnesses_for(model_id : String) -> Array[String] {
@@ -32,8 +33,7 @@ fn required_quint_witnesses_for(model_id : String) -> Array[String] {
 }
 
 ///| Exact required defect negative control set per model with `(module, max_steps_allowed, require_det_test)`.
-/// Short controls enforce `<= 5` transitions; 3-slot `commitBatch` mutants `MTM5` and `MTM7`
-/// enforce `<= 10` transitions (mathematical minimum depth = 8) plus deterministic `quint test`.
+/// V032-H-041 (`R1-22`): ALL 11 defect controls enforce `<= 5` transitions plus deterministic `quint test`.
 fn required_quint_controls_for(
   model_id : String,
 ) -> Array[(String, Int, Bool)] {
@@ -46,26 +46,51 @@ fn required_quint_controls_for(
     [("VaultSplitFfiBuggyUnbound", 5, true)]
   } else if model_id == "silverfire_multicore" {
     [
-      ("MTM1", 5, false),
-      ("MTM2", 5, false),
-      ("MTM3", 5, false),
-      ("MTM4", 5, false),
-      ("MTM5", 10, true),
-      ("MTM6", 5, false),
-      ("MTM7", 10, true),
-      ("MTM8", 5, false),
+      ("MTM1", 5, true),
+      ("MTM2", 5, true),
+      ("MTM3", 5, true),
+      ("MTM4", 5, true),
+      ("MTM5", 5, true),
+      ("MTM6", 5, true),
+      ("MTM7", 5, true),
+      ("MTM8", 5, true),
     ]
   } else {
     []
   }
 }
 
-///|
-pub fn check_quint_controls_receipt(
+///| Extract `git_head` from a raw Quint controls receipt JSON string (empty on error).
+pub fn extract_quint_receipt_git_head(receipt_content : String) -> String {
+  match wjson_parse(receipt_content) {
+    Ok(root) =>
+      match wjson_get_str(root, "git_head") {
+        Some(h) if is_valid_git_tree_sha(h) => h
+        _ => ""
+      }
+    Err(_) => ""
+  }
+}
+
+///| Bound V032-H-041 Quint controls receipt verifier (`R1-22`).
+/// Verifies frozen `base_sha`, live `git_head`/`git_tree_sha` commit/tree binding,
+/// exact runner SHA-256, clean-range (`include_dirty=false`) enforcement, live
+/// model + deterministic mutant file SHA-256s, exact 11/11 `<= 5`-transition
+/// controls, and frozen affected-path coverage.
+pub fn check_quint_controls_receipt_bound(
   receipt_exists : Bool,
   receipt_content : String,
   live_model_hashes : Map[String, String],
   affected_paths : Array[String],
+  expected_base_sha : String,
+  expected_head_sha : String,
+  expected_tree_sha : String,
+  live_runner_sha256 : String,
+  receipt_head_tree_sha : String,
+  receipt_head_is_ancestor : Bool,
+  governed_paths_changed_since_receipt : Array[String],
+  require_exact_head : Bool,
+  allow_dirty : Bool,
 ) -> Array[Finding] {
   let findings : Array[Finding] = []
   let fail = fn(title : String, ev : String) {
@@ -75,7 +100,7 @@ pub fn check_quint_controls_receipt(
       severity: Severity::High,
       title,
       evidence: ev,
-      remediation: "Run ./spec/run_quint_controls.sh to regenerate receipts/quint-controls-v032.json with pinned seeds, 2000x20 safe runs, exact declared witnesses (including compaction), all declared defect controls (MTM1..MTM8), and live affected-path coverage.",
+      remediation: "Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.",
     })
   }
 
@@ -121,22 +146,175 @@ pub fn check_quint_controls_receipt(
         "receipts/quint-controls-v032.json: missing non-empty quint_version",
       )
   }
-  match wjson_get_str(root, "git_head") {
-    Some(h) if is_valid_git_tree_sha(h) => ()
-    _ =>
+
+  let rec_head = match wjson_get_str(root, "git_head") {
+    Some(h) if is_valid_git_tree_sha(h) => h
+    _ => {
       fail(
         "Bounded protocol controls receipt missing valid git_head",
         "receipts/quint-controls-v032.json: invalid or missing git_head",
       )
+      ""
+    }
   }
-  match wjson_get_str(root, "git_tree_sha") {
-    Some(h) if is_valid_git_tree_sha(h) => ()
-    _ =>
+  let rec_tree = match wjson_get_str(root, "git_tree_sha") {
+    Some(h) if is_valid_git_tree_sha(h) => h
+    _ => {
       fail(
         "Bounded protocol controls receipt missing valid git_tree_sha",
         "receipts/quint-controls-v032.json: invalid or missing git_tree_sha",
       )
+      ""
+    }
   }
+
+  // R1-22: Frozen base_sha binding when live base SHA is supplied
+  if expected_base_sha != "" {
+    if !is_valid_git_tree_sha(expected_base_sha) {
+      fail(
+        "Frozen Quint base commit SHA invalid",
+        "expected_base_sha=\"" + expected_base_sha + "\" is not a valid git SHA",
+      )
+    } else {
+      match wjson_get_str(root, "base_sha") {
+        Some(bs) if is_valid_git_tree_sha(bs) && bs == expected_base_sha => ()
+        Some(bs) =>
+          fail(
+            "Quint controls receipt base_sha does not match frozen audited base",
+            "receipt base_sha=" +
+            slice_ascii(bs, 0, 12) +
+            " != expected=" +
+            slice_ascii(expected_base_sha, 0, 12),
+          )
+        None =>
+          fail(
+            "Quint controls receipt missing pinned base_sha",
+            "receipts/quint-controls-v032.json: missing base_sha for frozen base=" +
+            slice_ascii(expected_base_sha, 0, 12),
+          )
+      }
+    }
+  }
+
+  // R1-22: Clean frozen range enforcement (reject dirty worktree mixing unless opted in)
+  match wjson_get_bool(root, "include_dirty") {
+    Some(true) =>
+      if !allow_dirty {
+        fail(
+          "Quint controls receipt mixed uncommitted worktree noise",
+          "receipts/quint-controls-v032.json: include_dirty=true rejected without --include-dirty",
+        )
+      }
+    Some(false) => ()
+    None =>
+      if live_runner_sha256 != "" {
+        fail(
+          "Quint controls receipt missing include_dirty flag",
+          "receipts/quint-controls-v032.json: missing explicit boolean include_dirty",
+        )
+      }
+  }
+
+  // R1-22: Exact runner script SHA-256 binding
+  if live_runner_sha256 != "" {
+    match wjson_get_str(root, "runner_path") {
+      Some("spec/run_quint_controls.sh") => ()
+      _ =>
+        fail(
+          "Quint controls receipt missing canonical runner_path",
+          "expected runner_path=\"spec/run_quint_controls.sh\"",
+        )
+    }
+    match wjson_get_str(root, "runner_sha256") {
+      Some(rsha) if is_exact_sha256_lower_hex(rsha) =>
+        if !is_exact_sha256_lower_hex(live_runner_sha256) ||
+          rsha != live_runner_sha256 {
+          fail(
+            "Quint controls receipt runner_sha256 drifted from spec/run_quint_controls.sh",
+            "receipt=" +
+            slice_ascii(rsha, 0, 12) +
+            " != live=" +
+            slice_ascii(live_runner_sha256, 0, 12),
+          )
+        }
+      _ =>
+        fail(
+          "Quint controls receipt missing valid 64-hex runner_sha256",
+          "receipts/quint-controls-v032.json: missing or malformed runner_sha256",
+        )
+    }
+  }
+
+  // R1-22: Verify receipt.git_head & receipt.git_tree_sha against the actual repo commit/tree
+  if expected_head_sha != "" || expected_tree_sha != "" || require_exact_head {
+    if !is_valid_git_tree_sha(expected_head_sha) ||
+      !is_valid_git_tree_sha(expected_tree_sha) {
+      fail(
+        "Unable to resolve live repo HEAD commit/tree for Quint receipt verification",
+        "expected_head_sha=\"" +
+        expected_head_sha +
+        "\", expected_tree_sha=\"" +
+        expected_tree_sha +
+        "\"",
+      )
+    } else if rec_head != "" && rec_tree != "" {
+      let exact_match = rec_head == expected_head_sha &&
+        rec_tree == expected_tree_sha
+      if !exact_match {
+        if require_exact_head {
+          fail(
+            "Quint controls receipt git_head/git_tree_sha does not match audited HEAD/tree",
+            "receipt head=" +
+            slice_ascii(rec_head, 0, 12) +
+            " tree=" +
+            slice_ascii(rec_tree, 0, 12) +
+            " != expected head=" +
+            slice_ascii(expected_head_sha, 0, 12) +
+            " tree=" +
+            slice_ascii(expected_tree_sha, 0, 12),
+          )
+        } else {
+          // Allow only a verified ancestor commit whose exact git tree matches
+          // receipt.git_tree_sha AND where ZERO governed protocol/model/runner
+          // paths changed between receipt.git_head and expected_head_sha.
+          if !is_valid_git_tree_sha(receipt_head_tree_sha) ||
+            receipt_head_tree_sha != rec_tree {
+            fail(
+              "Quint controls receipt git_head/git_tree_sha pair does not match repo git object",
+              "receipt head=" +
+              slice_ascii(rec_head, 0, 12) +
+              " declared tree=" +
+              slice_ascii(rec_tree, 0, 12) +
+              " != repo tree=" +
+              receipt_head_tree_sha,
+            )
+          } else if !receipt_head_is_ancestor {
+            fail(
+              "Quint controls receipt git_head is not an ancestor of audited HEAD",
+              "receipt head=" +
+              slice_ascii(rec_head, 0, 12) +
+              " is not an ancestor of " +
+              slice_ascii(expected_head_sha, 0, 12),
+            )
+          } else if governed_paths_changed_since_receipt.length() > 0 {
+            fail(
+              "Quint controls receipt stale: governed protocol/model/runner paths changed since receipt.git_head",
+              "receipt head=" +
+              slice_ascii(rec_head, 0, 12) +
+              " -> HEAD=" +
+              slice_ascii(expected_head_sha, 0, 12) +
+              " changed " +
+              governed_paths_changed_since_receipt.length().to_string() +
+              " governed path(s) (first: " +
+              governed_paths_changed_since_receipt[0] +
+              ")",
+            )
+          }
+        }
+      }
+    }
+  }
+
   match wjson_get_bool(root, "all_passed") {
     Some(true) => ()
     _ =>
@@ -352,17 +530,7 @@ pub fn check_quint_controls_receipt(
               }
               let (max_allowed, req_det) = match ctrl_limit_map.get(cmod) {
                 Some(lim) => lim
-                None => (5, false)
-              }
-              if max_allowed > 5 {
-                match wjson_get_str(c, "scope") {
-                  Some(sc) if trim_ascii(sc) != "" => ()
-                  _ =>
-                    fail(
-                      "Extended-depth Quint defect control lacks explicit proved scope label",
-                      mid + "::" + cmod + ": missing non-empty scope",
-                    )
-                }
+                None => (5, true)
               }
               if req_det {
                 match wjson_get_int(c, "deterministic_tests_passed") {
@@ -375,6 +543,57 @@ pub fn check_quint_controls_receipt(
                       cmod +
                       ": deterministic_tests_passed must be >= 1",
                     )
+                }
+              }
+              if live_runner_sha256 != "" {
+                let dfile = match wjson_get_str(c, "deterministic_file") {
+                  Some(s) if trim_ascii(s) != "" => normalize_rel_path(s)
+                  _ => {
+                    fail(
+                      "Quint defect control missing deterministic_file path",
+                      mid + "::" + cmod + ": missing deterministic_file",
+                    )
+                    ""
+                  }
+                }
+                let dsha = match wjson_get_str(c, "deterministic_file_sha256") {
+                  Some(s) => s
+                  None => ""
+                }
+                if !is_exact_sha256_lower_hex(dsha) {
+                  fail(
+                    "Quint defect control lacks 64-hex deterministic_file_sha256 pin",
+                    mid + "::" + cmod + " (" + dfile + "): invalid deterministic_file_sha256",
+                  )
+                } else if dfile != "" {
+                  match live_model_hashes.get(dfile) {
+                    Some(live_dsha) =>
+                      if !is_exact_sha256_lower_hex(live_dsha) ||
+                        live_dsha != dsha {
+                        fail(
+                          "Quint defect control deterministic_file_sha256 drifted from disk",
+                          mid +
+                          "::" +
+                          cmod +
+                          " (" +
+                          dfile +
+                          "): receipt=" +
+                          slice_ascii(dsha, 0, 12) +
+                          " != live=" +
+                          slice_ascii(live_dsha, 0, 12),
+                        )
+                      }
+                    None =>
+                      fail(
+                        "Live hash missing for Quint defect control deterministic_file",
+                        mid +
+                        "::" +
+                        cmod +
+                        " (" +
+                        dfile +
+                        "): missing live hash entry",
+                      )
+                  }
                 }
               }
               match wjson_get_int(c, "steps") {
@@ -437,7 +656,7 @@ pub fn check_quint_controls_receipt(
   if affected_paths.length() == 0 {
     fail(
       "Quint changed-path coverage check received empty affected_paths",
-      "affected_paths[] must be non-empty (derived from git diff or live governed sources)",
+      "affected_paths[] must be non-empty (derived from frozen base..head git diff or live governed sources)",
     )
   }
   let path_rules : Array[(String, String)] = []
@@ -463,6 +682,32 @@ pub fn check_quint_controls_receipt(
       )
   }
 
+  let checked_paths_map : Map[String, String] = Map([])
+  let enforce_checked_paths = expected_base_sha != "" || live_runner_sha256 != ""
+  if enforce_checked_paths {
+    match wjson_get(root, "checked_affected_paths") {
+      Some(JArr(entries)) if entries.length() > 0 =>
+        for ent in entries {
+          let cp = match wjson_get_str(ent, "path") {
+            Some(s) if trim_ascii(s) != "" => normalize_rel_path(s)
+            _ => ""
+          }
+          let cm = match wjson_get_str(ent, "model_id") {
+            Some(s) if trim_ascii(s) != "" => s
+            _ => ""
+          }
+          if cp != "" && cm != "" {
+            checked_paths_map[cp] = cm
+          }
+        }
+      _ =>
+        fail(
+          "Bounded protocol controls receipt missing checked_affected_paths",
+          "receipts/quint-controls-v032.json: missing or empty checked_affected_paths[]",
+        )
+    }
+  }
+
   for ap in affected_paths {
     let norm_ap = normalize_rel_path(ap)
     let mut matched_model = ""
@@ -486,8 +731,49 @@ pub fn check_quint_controls_receipt(
             norm_ap + " -> " + matched_model + " (not present in models[])",
           )
       }
+      if enforce_checked_paths {
+        match checked_paths_map.get(norm_ap) {
+          Some(recorded_mid) if recorded_mid == matched_model => ()
+          Some(recorded_mid) =>
+            fail(
+              "Quint receipt checked_affected_paths mapped path to wrong model",
+              norm_ap + ": recorded=" + recorded_mid + " != expected=" + matched_model,
+            )
+          None =>
+            fail(
+              "Frozen range affected path omitted from Quint receipt checked_affected_paths",
+              norm_ap + ": missing from receipts/quint-controls-v032.json checked_affected_paths[]",
+            )
+        }
+      }
     }
   }
 
   findings
+}
+
+///| Backwards-compatible V032-H-041 Quint controls receipt verifier.
+/// Enforces all 11/11 `<= 5`-transition defect controls, witness sets, live
+/// model hashes, and affected-path mapping.
+pub fn check_quint_controls_receipt(
+  receipt_exists : Bool,
+  receipt_content : String,
+  live_model_hashes : Map[String, String],
+  affected_paths : Array[String],
+) -> Array[Finding] {
+  check_quint_controls_receipt_bound(
+    receipt_exists,
+    receipt_content,
+    live_model_hashes,
+    affected_paths,
+    "",
+    "",
+    "",
+    "",
+    "",
+    false,
+    [],
+    false,
+    false,
+  )
 }

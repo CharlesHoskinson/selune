@@ -455,6 +455,361 @@ fn extract_param_binders(
   params
 }
 
+///|
+priv struct PendingLetFrame {
+  names : Array[String]
+  mut active : Bool
+  mut depth : Int
+  mut saw_eq : Bool
+}
+
+///| Return true when `tok` is a MoonBit binary operator token (`R2B-N2`).
+fn is_mbt_binary_op_token(tok : MbtToken) -> Bool {
+  tok.kind == "OP" &&
+  (
+    tok.lexeme == "+" ||
+    tok.lexeme == "-" ||
+    tok.lexeme == "*" ||
+    tok.lexeme == "/" ||
+    tok.lexeme == "%" ||
+    tok.lexeme == "==" ||
+    tok.lexeme == "!=" ||
+    tok.lexeme == "<" ||
+    tok.lexeme == ">" ||
+    tok.lexeme == "<=" ||
+    tok.lexeme == ">=" ||
+    tok.lexeme == "&&" ||
+    tok.lexeme == "||" ||
+    tok.lexeme == "&" ||
+    tok.lexeme == "|" ||
+    tok.lexeme == "^" ||
+    tok.lexeme == "<<" ||
+    tok.lexeme == ">>" ||
+    tok.lexeme == "|>" ||
+    tok.lexeme == ".."
+  )
+}
+
+///| Return true when `prev_tok` at the end of a line forces expression
+/// continuation onto the next line (so a newline after `prev_tok` is NOT
+/// a statement end) (`R2B-N2`).
+fn mbt_prev_token_continues_expr(tok : MbtToken) -> Bool {
+  if is_mbt_binary_op_token(tok) {
+    return true
+  }
+  if tok.kind == "OP" {
+    return tok.lexeme == "=" ||
+      tok.lexeme == "," ||
+      tok.lexeme == "." ||
+      tok.lexeme == "::" ||
+      tok.lexeme == ":" ||
+      tok.lexeme == "->" ||
+      tok.lexeme == "=>" ||
+      tok.lexeme == "+=" ||
+      tok.lexeme == "-=" ||
+      tok.lexeme == "*=" ||
+      tok.lexeme == "/=" ||
+      tok.lexeme == "%=" ||
+      tok.lexeme == "!" ||
+      tok.lexeme == "~"
+  }
+  if tok.kind == "ID" {
+    return tok.lexeme == "if" ||
+      tok.lexeme == "else" ||
+      tok.lexeme == "match" ||
+      tok.lexeme == "while" ||
+      tok.lexeme == "for" ||
+      tok.lexeme == "in" ||
+      tok.lexeme == "as" ||
+      tok.lexeme == "is" ||
+      tok.lexeme == "return" ||
+      tok.lexeme == "raise"
+  }
+  false
+}
+
+///| Return true when `next_tok` at the start of a new line continues the
+/// previous expression rather than beginning a new statement (`R2B-N2`).
+fn mbt_next_token_continues_expr(tok : MbtToken) -> Bool {
+  if is_mbt_binary_op_token(tok) {
+    return true
+  }
+  if tok.kind == "OP" {
+    return tok.lexeme == "." || tok.lexeme == "::" || tok.lexeme == "?"
+  }
+  if tok.kind == "ID" {
+    return tok.lexeme == "else" ||
+      tok.lexeme == "as" ||
+      tok.lexeme == "is" ||
+      tok.lexeme == "catch"
+  }
+  false
+}
+
+///| Find matching `}` index for `{` at `open_idx`, or `-1` if unbalanced.
+fn find_matching_brace(
+  tokens : Array[MbtToken],
+  open_idx : Int,
+  limit : Int,
+) -> Int {
+  let mut depth = 1
+  let mut p = open_idx + 1
+  while p < limit && depth > 0 {
+    if tokens[p].kind == "OP" && tokens[p].lexeme == "{" {
+      depth = depth + 1
+    } else if tokens[p].kind == "OP" && tokens[p].lexeme == "}" {
+      depth = depth - 1
+      if depth == 0 {
+        return p
+      }
+    }
+    p = p + 1
+  }
+  -1
+}
+
+///| Return true when the `{` at `brace_idx` belongs to a `fn(...) [-> T] { ... }`
+/// closure expression inside a `for` header rather than the `for` loop body (`R2B-N2`).
+fn is_fn_closure_brace(
+  tokens : Array[MbtToken],
+  brace_idx : Int,
+  min_idx : Int,
+) -> Bool {
+  let mut p = brace_idx - 1
+  if p <= min_idx {
+    return false
+  }
+  // If there is a return-type annotation `-> Type` before `{`, walk back to `->`
+  if !(tokens[p].kind == "OP" && tokens[p].lexeme == ")") {
+    let mut bd = 0
+    let mut pd = 0
+    let mut found_arrow = false
+    while p > min_idx {
+      if tokens[p].kind == "OP" && tokens[p].lexeme == "]" {
+        bd = bd + 1
+      } else if tokens[p].kind == "OP" && tokens[p].lexeme == "[" {
+        if bd > 0 {
+          bd = bd - 1
+        }
+      } else if tokens[p].kind == "OP" && tokens[p].lexeme == ")" {
+        pd = pd + 1
+      } else if tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
+        if pd > 0 {
+          pd = pd - 1
+        }
+      } else if bd == 0 && pd == 0 {
+        if tokens[p].kind == "OP" && tokens[p].lexeme == "->" {
+          found_arrow = true
+          p = p - 1
+          break
+        }
+        if tokens[p].kind == "OP" &&
+          (
+            tokens[p].lexeme == ";" ||
+            tokens[p].lexeme == "=" ||
+            tokens[p].lexeme == "{" ||
+            tokens[p].lexeme == "}"
+          ) {
+          return false
+        }
+      }
+      p = p - 1
+    }
+    if !found_arrow || p <= min_idx {
+      return false
+    }
+  }
+  if !(tokens[p].kind == "OP" && tokens[p].lexeme == ")") {
+    return false
+  }
+  // Match backwards to opening `(`
+  let mut pd = 1
+  p = p - 1
+  while p > min_idx && pd > 0 {
+    if tokens[p].kind == "OP" && tokens[p].lexeme == ")" {
+      pd = pd + 1
+    } else if tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
+      pd = pd - 1
+      if pd == 0 {
+        break
+      }
+    }
+    p = p - 1
+  }
+  pd == 0 &&
+  p - 1 > min_idx &&
+  tokens[p - 1].kind == "ID" &&
+  tokens[p - 1].lexeme == "fn"
+}
+
+///| Locate the exact token index of the loop-body `{` for a `for` keyword at
+/// `for_idx`, skipping closures, struct literals, and block expressions inside
+/// the `for` header (`R2B-N2`). Returns `-1` if no loop body brace is found.
+fn find_for_loop_body_brace(
+  tokens : Array[MbtToken],
+  for_idx : Int,
+  b_end : Int,
+) -> Int {
+  let mut paren_d = 0
+  let mut brack_d = 0
+  let mut p = for_idx + 1
+  while p < b_end {
+    let t = tokens[p]
+    if t.kind == "OP" && t.lexeme == "(" {
+      paren_d = paren_d + 1
+      p = p + 1
+    } else if t.kind == "OP" && t.lexeme == ")" {
+      if paren_d > 0 {
+        paren_d = paren_d - 1
+      }
+      p = p + 1
+    } else if t.kind == "OP" && t.lexeme == "[" {
+      brack_d = brack_d + 1
+      p = p + 1
+    } else if t.kind == "OP" && t.lexeme == "]" {
+      if brack_d > 0 {
+        brack_d = brack_d - 1
+      }
+      p = p + 1
+    } else if t.kind == "OP" && t.lexeme == "{" {
+      let close_idx = find_matching_brace(tokens, p, b_end)
+      if close_idx < 0 {
+        return -1
+      }
+      if paren_d > 0 || brack_d > 0 {
+        // Brace inside `(...)` or `[...]` in the header (e.g. `xs.map(fn(k) { ... })`)
+        p = close_idx + 1
+        continue
+      }
+      if is_fn_closure_brace(tokens, p, for_idx) {
+        // Bare `fn(...) { ... }` closure in header
+        p = close_idx + 1
+        continue
+      }
+      if close_idx + 1 < b_end {
+        let nt = tokens[close_idx + 1]
+        if (
+            nt.kind == "OP" &&
+            (
+              nt.lexeme == ";" ||
+              nt.lexeme == "," ||
+              nt.lexeme == "." ||
+              nt.lexeme == "(" ||
+              nt.lexeme == "[" ||
+              nt.lexeme == "{" ||
+              nt.lexeme == "|>"
+            )
+          ) ||
+          is_mbt_binary_op_token(nt) {
+          // Block or struct literal expression inside header, followed by more header or loop body
+          p = close_idx + 1
+          continue
+        }
+      }
+      return p
+    } else {
+      p = p + 1
+    }
+  }
+  -1
+}
+
+///| Collect `for`-loop binder names and mark their token indices in
+/// `binder_indices` for both `for x, y in expr` and C-style
+/// `for i = init, j = init; cond; step` headers (`R2B-N2`).
+/// Returns `(names, cstyle_first_semi_idx)` where `cstyle_first_semi_idx > 0`
+/// only for C-style `for` headers that have a `;` separating init from cond/step.
+fn collect_for_binders(
+  tokens : Array[MbtToken],
+  for_idx : Int,
+  body_brace_idx : Int,
+  binder_indices : Map[Int, Bool],
+) -> (Array[String], Int) {
+  let names : Array[String] = []
+  let limit = if body_brace_idx > for_idx { body_brace_idx } else { for_idx }
+  // First check whether this is a `for ... in ...` header at depth 0
+  let mut in_idx = -1
+  let mut pd = 0
+  let mut bd = 0
+  let mut cd = 0
+  let mut p = for_idx + 1
+  while p < limit {
+    let t = tokens[p]
+    if t.kind == "OP" && t.lexeme == "(" {
+      pd = pd + 1
+    } else if t.kind == "OP" && t.lexeme == ")" && pd > 0 {
+      pd = pd - 1
+    } else if t.kind == "OP" && t.lexeme == "[" {
+      bd = bd + 1
+    } else if t.kind == "OP" && t.lexeme == "]" && bd > 0 {
+      bd = bd - 1
+    } else if t.kind == "OP" && t.lexeme == "{" {
+      cd = cd + 1
+    } else if t.kind == "OP" && t.lexeme == "}" && cd > 0 {
+      cd = cd - 1
+    } else if pd == 0 && bd == 0 && cd == 0 {
+      if t.kind == "ID" && t.lexeme == "in" {
+        in_idx = p
+        break
+      }
+      if t.kind == "OP" && (t.lexeme == "=" || t.lexeme == ";") {
+        break
+      }
+    }
+    p = p + 1
+  }
+  if in_idx > for_idx {
+    let mut k = for_idx + 1
+    while k < in_idx {
+      if tokens[k].kind == "ID" && tokens[k].lexeme != "mut" {
+        binder_indices[k] = true
+        names.push(tokens[k].lexeme)
+      }
+      k = k + 1
+    }
+    return (names, -1)
+  }
+  // C-style `for i = e1, j = e2; ...`: collect identifier(s) at depth 0 before `=` in clause 1
+  let mut k = for_idx + 1
+  let mut expect_binder = true
+  let mut first_semi = -1
+  pd = 0
+  bd = 0
+  cd = 0
+  while k < limit {
+    let t = tokens[k]
+    if t.kind == "OP" && t.lexeme == "(" {
+      pd = pd + 1
+    } else if t.kind == "OP" && t.lexeme == ")" && pd > 0 {
+      pd = pd - 1
+    } else if t.kind == "OP" && t.lexeme == "[" {
+      bd = bd + 1
+    } else if t.kind == "OP" && t.lexeme == "]" && bd > 0 {
+      bd = bd - 1
+    } else if t.kind == "OP" && t.lexeme == "{" {
+      cd = cd + 1
+    } else if t.kind == "OP" && t.lexeme == "}" && cd > 0 {
+      cd = cd - 1
+    } else if pd == 0 && bd == 0 && cd == 0 {
+      if t.kind == "OP" && t.lexeme == ";" {
+        first_semi = k
+        break
+      }
+      if t.kind == "OP" && t.lexeme == "," {
+        expect_binder = true
+      } else if t.kind == "OP" && t.lexeme == "=" {
+        expect_binder = false
+      } else if expect_binder && t.kind == "ID" && t.lexeme != "mut" {
+        binder_indices[k] = true
+        names.push(tokens[k].lexeme)
+        expect_binder = false
+      }
+    }
+    k = k + 1
+  }
+  (names, first_semi)
+}
+
 ///| Canonicalize a parsed function body into a length-prefixed ordered token stream
 /// and compute its SHA-256 digest.
 /// - Strips all comments and source positions.
@@ -678,24 +1033,29 @@ pub fn normalize_mbt_fn_body_digest(
     false
   }
   let binder_indices : Map[Int, Bool] = Map([])
-  // Pending `let` shadows activate after the initializer finishes (on `;` or new line at same delimiter depth)
-  let pending_let_names : Array[String] = []
-  let mut pending_let_active = false
-  let mut pending_let_depth = 0
-  let mut pending_let_saw_eq = false
-  let mut pending_let_eq_line = 0
-  // Pending `for` loop shadows activate inside the loop body and pop on matching `}`
-  let pending_for_names : Array[String] = []
+  // Per-block pending `let` shadow frames activate ONLY at statement end (`;`,
+  // or a newline where prev token cannot continue an expression and next token
+  // is not `else`, `.`, `|>`, or a binary op) (`R2B-N2`).
+  let pending_let_stack : Array[PendingLetFrame] = [
+    { names: [], active: false, depth: 0, saw_eq: false },
+  ]
+  // Pending `for` loop shadows keyed strictly to the exact loop-body `{` token index (`R2B-N2`)
+  let pending_for_by_brace : Map[Int, Array[String]] = Map([])
+  // C-style `for init; cond; step { body }`: activate binder shadow after clause-1 `;`
+  // and pop it when the loop-body `}` closes (`R2B-N2`).
+  let pending_for_after_semi : Map[Int, Array[String]] = Map([])
+  let extra_shadow_pop_at_close : Map[Int, Int] = Map([])
   let mut delim_depth = 0
   let flush_pending_let = fn() {
-    if pending_let_active && pending_let_names.length() > 0 {
+    let cur_pl = pending_let_stack[pending_let_stack.length() - 1]
+    if cur_pl.active && cur_pl.names.length() > 0 {
       let top = shadow_stack[shadow_stack.length() - 1]
-      for nm in pending_let_names {
+      for nm in cur_pl.names {
         top[nm] = true
       }
-      pending_let_names.clear()
-      pending_let_active = false
-      pending_let_saw_eq = false
+      cur_pl.names.clear()
+      cur_pl.active = false
+      cur_pl.saw_eq = false
     }
   }
 
@@ -704,34 +1064,71 @@ pub fn normalize_mbt_fn_body_digest(
   for idx = b_start; idx < b_end; idx = idx + 1 {
     let tok = tokens[idx]
     if alpha_rename_params {
-      if pending_let_active &&
-        pending_let_saw_eq &&
-        delim_depth == pending_let_depth &&
-        tok.line > pending_let_eq_line &&
-        !(tok.kind == "OP" && (tok.lexeme == "." || tok.lexeme == "+" || tok.lexeme == "-" || tok.lexeme == "*" || tok.lexeme == "/" || tok.lexeme == "&&" || tok.lexeme == "||")) {
+      let cur_pl = pending_let_stack[pending_let_stack.length() - 1]
+      if cur_pl.active &&
+        cur_pl.saw_eq &&
+        delim_depth == cur_pl.depth &&
+        idx > b_start {
+        let prev_tok = tokens[idx - 1]
+        if tok.line > prev_tok.line &&
+          !mbt_prev_token_continues_expr(prev_tok) &&
+          !mbt_next_token_continues_expr(tok) {
+          flush_pending_let()
+        }
+      }
+      if tok.kind == "OP" &&
+        tok.lexeme == ";" &&
+        cur_pl.active &&
+        delim_depth == cur_pl.depth {
         flush_pending_let()
       }
-      if tok.kind == "OP" && tok.lexeme == ";" &&
-        pending_let_active &&
-        delim_depth == pending_let_depth {
-        flush_pending_let()
+      if tok.kind == "OP" && tok.lexeme == ";" {
+        match pending_for_after_semi.get(idx) {
+          Some(cfor_names) => {
+            let cf : Map[String, Bool] = Map([])
+            for nm in cfor_names {
+              cf[nm] = true
+            }
+            shadow_stack.push(cf)
+          }
+          None => ()
+        }
       }
       if tok.kind == "OP" && tok.lexeme == "{" {
         let frame : Map[String, Bool] = Map([])
-        if pending_for_names.length() > 0 {
-          for nm in pending_for_names {
-            frame[nm] = true
-          }
-          pending_for_names.clear()
+        match pending_for_by_brace.get(idx) {
+          Some(for_names) =>
+            for nm in for_names {
+              frame[nm] = true
+            }
+          None => ()
         }
         shadow_stack.push(frame)
+        pending_let_stack.push({
+          names: [],
+          active: false,
+          depth: delim_depth + 1,
+          saw_eq: false,
+        })
         delim_depth = delim_depth + 1
       } else if tok.kind == "OP" && tok.lexeme == "}" {
-        if pending_let_active && delim_depth == pending_let_depth {
+        if cur_pl.active && delim_depth == cur_pl.depth {
           flush_pending_let()
         }
         if shadow_stack.length() > 1 {
           let _ = shadow_stack.pop()
+        }
+        match extra_shadow_pop_at_close.get(idx) {
+          Some(pops) =>
+            for _k = 0; _k < pops; _k = _k + 1 {
+              if shadow_stack.length() > 1 {
+                let _ = shadow_stack.pop()
+              }
+            }
+          None => ()
+        }
+        if pending_let_stack.length() > 1 {
+          let _ = pending_let_stack.pop()
         }
         if delim_depth > 0 {
           delim_depth = delim_depth - 1
@@ -744,24 +1141,23 @@ pub fn normalize_mbt_fn_body_digest(
         }
       } else if tok.kind == "OP" &&
         tok.lexeme == "=" &&
-        pending_let_active &&
-        !pending_let_saw_eq &&
-        delim_depth == pending_let_depth {
-        pending_let_saw_eq = true
-        pending_let_eq_line = tok.line
+        cur_pl.active &&
+        !cur_pl.saw_eq &&
+        delim_depth == cur_pl.depth {
+        cur_pl.saw_eq = true
       } else if tok.kind == "ID" && tok.lexeme == "let" {
         flush_pending_let()
+        let pl = pending_let_stack[pending_let_stack.length() - 1]
         let mut p = idx + 1
         if p < b_end && tokens[p].kind == "ID" && tokens[p].lexeme == "mut" {
           p = p + 1
         }
         if p < b_end && tokens[p].kind == "ID" {
           binder_indices[p] = true
-          pending_let_names.push(tokens[p].lexeme)
-          pending_let_active = true
-          pending_let_depth = delim_depth
-          pending_let_saw_eq = false
-          pending_let_eq_line = tok.line
+          pl.names.push(tokens[p].lexeme)
+          pl.active = true
+          pl.depth = delim_depth
+          pl.saw_eq = false
         } else if p < b_end && tokens[p].kind == "OP" && tokens[p].lexeme == "(" {
           let mut td = 1
           p = p + 1
@@ -772,28 +1168,42 @@ pub fn normalize_mbt_fn_body_digest(
               td = td - 1
             } else if td == 1 && tokens[p].kind == "ID" {
               binder_indices[p] = true
-              pending_let_names.push(tokens[p].lexeme)
+              pl.names.push(tokens[p].lexeme)
             }
             p = p + 1
           }
-          if pending_let_names.length() > 0 {
-            pending_let_active = true
-            pending_let_depth = delim_depth
-            pending_let_saw_eq = false
-            pending_let_eq_line = tok.line
+          if pl.names.length() > 0 {
+            pl.active = true
+            pl.depth = delim_depth
+            pl.saw_eq = false
           }
         }
       } else if tok.kind == "ID" && tok.lexeme == "for" {
-        let mut p = idx + 1
-        while p < b_end &&
-              !(tokens[p].kind == "OP" &&
-                (tokens[p].lexeme == "=" || tokens[p].lexeme == "{" || tokens[p].lexeme == ";")) &&
-              !(tokens[p].kind == "ID" && tokens[p].lexeme == "in") {
-          if tokens[p].kind == "ID" && tokens[p].lexeme != "mut" {
-            binder_indices[p] = true
-            pending_for_names.push(tokens[p].lexeme)
+        let body_brace = find_for_loop_body_brace(tokens, idx, b_end)
+        if body_brace > idx {
+          let (for_names, first_semi) = collect_for_binders(
+            tokens,
+            idx,
+            body_brace,
+            binder_indices,
+          )
+          if for_names.length() > 0 {
+            if first_semi > idx && first_semi < body_brace {
+              let body_close = find_matching_brace(tokens, body_brace, b_end)
+              if body_close > body_brace {
+                pending_for_after_semi[first_semi] = for_names
+                let prev_pops = match extra_shadow_pop_at_close.get(body_close) {
+                  Some(v) => v
+                  None => 0
+                }
+                extra_shadow_pop_at_close[body_close] = prev_pops + 1
+              } else {
+                pending_for_by_brace[body_brace] = for_names
+              }
+            } else {
+              pending_for_by_brace[body_brace] = for_names
+            }
           }
-          p = p + 1
         }
       }
     }

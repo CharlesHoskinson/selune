@@ -66,8 +66,8 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "63e62960cab671cee45ab36caa0a393e1d18b8d20d7d47b8646602d2534e51ef",
-        "prefix8": "63e62960"
+        "sha256": "93895ebe2a7e16ab397065bfc29610d77383f34d1e94e8fa9258da416863d676",
+        "prefix8": "93895ebe"
       }
     ]
   },
@@ -75,7 +75,12 @@
     "release": "v0.3.2",
     "required_min_schema_version": 3,
     "candidate_admission_state": "open_pending_rc_cut",
-    "scope_note": "Candidate v0.3.2 benchmark evidence remains explicitly open until --rc-cut produces schema >= 3 receipts with full provenance (clean tree_sha, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture). Any candidate receipt below schema 3, missing provenance, or from a dirty tree fails WD-BENCH-001 closed.",
+    "required_candidate_ids": [
+      "ecdsa_benchmarks_arm64_v032",
+      "ecdsa_benchmarks_x86_64_v032"
+    ],
+    "strict_release_cut_requires_admitted": true,
+    "scope_note": "Candidate v0.3.2 benchmark evidence remains explicitly open until --rc-cut produces schema >= 3 receipts bound to the candidate HEAD^{tree} with full provenance (exact live tree_sha, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture). Under --strict or --release-cut, empty or pending candidate_receipts or any tree_sha mismatch FAILS WD-BENCH-001 HIGH.",
     "candidate_receipts": []
   },
   "paired_metrics": [
