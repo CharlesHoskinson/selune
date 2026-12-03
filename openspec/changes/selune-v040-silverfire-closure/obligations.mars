@@ -170,7 +170,7 @@ requirement LinkedTraceEquivalence:
   note "A planted branch, indexed load or secret divide operand violates the relation. A path outside the recorded bound prevents admission."
   x-closure.target "JasminSf018 / R1-23"
   trust BinsecSemantics, NativeCompiler, NativeSignalFrames
-  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d" symbol "sfj_sign_attempt_v1"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050" symbol "sfj_sign_attempt_v1"
   covers "037bb95b-c6fc-4d97-abaf-33751879906a" digest "sha256-ears-utf8-v1:dcd6f0c5f327bed647251dff472e7221df3fbe53c8345b17ee7b5bc1b3fa45b5"
 end
 
@@ -189,7 +189,7 @@ requirement LinkedStackErasure:
   note "A missed spill slot or a premature frame release is rejected."
   x-closure.target "JasminSf018 / R1-23"
   trust BinsecSemantics, NativeCompiler, NativeSignalFrames
-  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d" symbol "sfj_sign_attempt_v1"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050" symbol "sfj_sign_attempt_v1"
   covers "601042d8-5844-4803-bd30-2a3d895fe965" digest "sha256-ears-utf8-v1:4d7ce57e7e10890ea4397b1dab4ce90f9681e7850b357ae1956fa0417432bb19"
 end
 
@@ -337,7 +337,7 @@ requirement LinkedRegisterErasure:
   note "A secret survives in a claimed cleared register. The linked analyzer rejects the path."
   x-closure.target "JasminSf018 / R1-23"
   trust BinsecSemantics, NativeCompiler, NativeSignalFrames
-  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d" symbol "sfj_sign_attempt_v1"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050" symbol "sfj_sign_attempt_v1"
   covers "c765f796-d731-459b-869b-410db2467dd8" digest "sha256-ears-utf8-v1:57923fc829e77f2151211044851b2180a6db9dd5ede26c5becb92628d0c4f3d9"
 end
 
@@ -356,7 +356,7 @@ requirement LinkedWorkspaceErasure:
   note "A linked mutant skips a workspace wipe or lets a failed wipe release output. The analyzer rejects the path."
   x-closure.target "JasminSf018 / R1-23"
   trust BinsecSemantics, NativeCompiler, NativeSignalFrames
-  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d" symbol "sfj_sign_attempt_v1"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050" symbol "sfj_sign_attempt_v1"
   covers "bbd5e44b-3ce5-41aa-bc50-1cf77a30118d" digest "sha256-ears-utf8-v1:9fdac70f0a5c0b0fdc8b380c6892a05aa52999a3184bdb86cf6115bed1f6cd23"
 end
 
@@ -410,7 +410,7 @@ requirement GuardedLatencyInvariants:
   intent "When qualifying guarded signing latency, the release gate SHALL require the unchanged production protection suite on the measured artifact."
   note "A faster test artifact bypasses any guard or omits one timing cell. Latency closure is refused."
   x-evidence.promotes_to_ct "false"
-  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d" symbol "sfj_sign_attempt_v1"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050" symbol "sfj_sign_attempt_v1"
   covers "fe5d117d-c53c-4070-ad99-7c4ecb7fdb63" digest "sha256-ears-utf8-v1:811ca8cd25fb18789d49eecc975cb63951d2fe759d15d91479bcbc7c91f38275"
 end
 
@@ -430,7 +430,7 @@ requirement PrfDekDerivation:
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
   note "Raw PRF transits JavaScript. This row neither closes nor narrows WasmSign048."
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "2f51f6f77f59f4e047c4e48d3745c8834f18090266d26b01a4469650f4d9499a" symbol "executeSingleSigningAttempt"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "7cda23d8127611f62a4aeb1dd2a0656f75532db8396efe4f4e52fb30c7f7d2f4" symbol "executeSingleSigningAttempt"
   covers "0e1f5d76-980b-4dd5-b296-ea24a34de23c" digest "sha256-ears-utf8-v1:d5894d39512eefff7d2991abfb1dac05bb0d6ac4a1f7c093639ef3c952c9e494"
 end
 
@@ -450,7 +450,7 @@ requirement EnvelopeRouteReceipt:
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
   note "Raw PRF transits JavaScript. This row neither closes nor narrows WasmSign048."
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "2f51f6f77f59f4e047c4e48d3745c8834f18090266d26b01a4469650f4d9499a" symbol "verifyCleanupReceipt"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "7cda23d8127611f62a4aeb1dd2a0656f75532db8396efe4f4e52fb30c7f7d2f4" symbol "verifyCleanupReceipt"
   covers "b13a87d9-81a0-4f1c-88ef-fe90e3f10c2f" digest "sha256-ears-utf8-v1:4a8ae452563cbfd401732e8960a2bb4709fcd041f88989cf385dcfe8c6154456"
 end
 
@@ -469,7 +469,7 @@ requirement EnvelopeVersionFloor:
   note "A v1 replay after a committed upgrade produces zero decrypt calls."
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
-  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "093ec8b649e82857aaa2f73fe3adee2a0c6e9a3a40af1a2ca30aeff87009434a" symbol "canonicalRecordPayload"
+  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "766b52e2cd6c9176f7e033d9423d147826e2c14b33c4e0cb47315ca72f3be57f" symbol "canonicalRecordPayload"
   covers "520b0711-cb33-4452-8331-a3985f8d22d5" digest "sha256-ears-utf8-v1:d7d50646da94ddadd78da840f39140ba1f06c29c6877fa923db498b75e792d53"
 end
 
@@ -490,7 +490,7 @@ requirement ChromiumBuildAdmission:
   x-closure.target "WasmSign051ScopedBrowserTiming"
   x-candidate.pin_owed "Candidate Chromium runtime manifest and actual image identity."
   trust ChromiumRuntime, ReleaseLogSigner
-  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "1bbe90e3ce97d1ed65d56f21c3bd11964e5f5b70cc51ca0e4f47da799aaaa590" symbol "validateScopedTimingReceipt"
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d" symbol "validateScopedTimingReceipt"
   covers "a958bcd6-57d8-4c9c-9550-e0b7d34b79ef" digest "sha256-ears-utf8-v1:70a924d8518addf6503475f01f436eccce005848517049415f084e346300fd50"
 end
 
@@ -509,7 +509,7 @@ requirement LegacyMigrationConsent:
   note "Missing consent, an old epoch or use of the default route produces zero legacy decrypt calls."
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "2f51f6f77f59f4e047c4e48d3745c8834f18090266d26b01a4469650f4d9499a" symbol "executeSingleSigningAttempt"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "7cda23d8127611f62a4aeb1dd2a0656f75532db8396efe4f4e52fb30c7f7d2f4" symbol "executeSingleSigningAttempt"
   covers "893a3817-b727-4835-97b5-f757d50f27e1" digest "sha256-ears-utf8-v1:d7be433caaccf2f0356b24ad5db5e5e791f3f1c780a554952ed0e8b0a528ad13"
 end
 
@@ -546,7 +546,7 @@ requirement EnvelopeBridgeWipe:
   note "An inserted await, a returned DEK buffer or an injected copy failure exercises the wipe-before-return gate."
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "87ff94439c9d20ed0f5e2026f84d75fc82abeb6c377e845142f81a40b6a56b18" symbol "unwrapEnvelopeForWasm"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "17dc78a3b0fe93242ba48c58ba7286f35aa5a64a0d389539d6c512136b5fa820" symbol "unwrapEnvelopeForWasm"
   covers "fb5586b3-418f-4282-aa60-109fea0c1b26" digest "sha256-ears-utf8-v1:048c177f1bb781cad58391c400fc7cfc582e70d2348cfb962a3001510add9461"
 end
 
@@ -566,7 +566,7 @@ requirement BrowserLeakCalibration:
   x-evidence.promotes_to_ct "false"
   x-closure.target "WasmSign051ScopedBrowserTiming"
   trust ChromiumRuntime, ReleaseLogSigner
-  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "1bbe90e3ce97d1ed65d56f21c3bd11964e5f5b70cc51ca0e4f47da799aaaa590" symbol "validateScopedTimingReceipt"
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d" symbol "validateScopedTimingReceipt"
   covers "876e7b34-a5a0-4f3e-a1fd-590a1c9909b6" digest "sha256-ears-utf8-v1:fd70d069d18ba4692cc031ed8f992b7cb3db82c7e5ef5e2ce6a2aab7d2c5095d"
 end
 
@@ -585,7 +585,7 @@ requirement WalEraseReplay:
   note "Crash after publish and before deletion, then replay the old envelope. The v1 opener remains unreachable."
   x-evidence.method "browser-test"
   x-evidence.promotes_to_ct "false"
-  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "093ec8b649e82857aaa2f73fe3adee2a0c6e9a3a40af1a2ca30aeff87009434a" symbol "canonicalRecordPayload"
+  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "766b52e2cd6c9176f7e033d9423d147826e2c14b33c4e0cb47315ca72f3be57f" symbol "canonicalRecordPayload"
   covers "2fe66611-f50f-4c8d-bb42-09d10932220e" digest "sha256-ears-utf8-v1:eca816ce945469ce19b3442282662d5c393645a56bd07464799141d62000302a"
 end
 

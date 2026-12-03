@@ -66,7 +66,11 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0, 1, 2],
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -80,7 +84,11 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0, 1, 2],
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -94,7 +102,11 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0, 1, 2],
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -108,7 +120,11 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0, 1, 2],
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -122,7 +138,10 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0, 1],
+      "secret_param_indices": [
+        0,
+        1
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -136,7 +155,10 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0, 1],
+      "secret_param_indices": [
+        0,
+        1
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -150,7 +172,12 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0, 1, 2, 3],
+      "secret_param_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -164,7 +191,12 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0, 1, 2, 3],
+      "secret_param_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -178,7 +210,9 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0],
+      "secret_param_indices": [
+        0
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -192,7 +226,9 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0],
+      "secret_param_indices": [
+        0
+      ],
       "required_property": "llvm_ir_relational_ct_kernel_model",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -229,7 +265,9 @@
       "target_symbol": "sf_leaky_kernel",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0],
+      "secret_param_indices": [
+        0
+      ],
       "required_property": "llvm_ir_relational_ct_negative_control",
       "expected_status": "refuted"
     },
@@ -240,7 +278,9 @@
       "target_symbol": "sf_leaky_kernel",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0],
+      "secret_param_indices": [
+        0
+      ],
       "required_property": "llvm_ir_relational_ct_negative_control",
       "expected_status": "refuted"
     },
@@ -251,7 +291,10 @@
       "target_symbol": "sf_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [0, 1],
+      "secret_param_indices": [
+        0,
+        1
+      ],
       "required_property": "llvm_ir_relational_ct_negative_control",
       "expected_status": "refuted"
     },
@@ -262,7 +305,10 @@
       "target_symbol": "sf_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [0, 1],
+      "secret_param_indices": [
+        0,
+        1
+      ],
       "required_property": "llvm_ir_relational_ct_negative_control",
       "expected_status": "refuted"
     }
@@ -309,35 +355,53 @@
       "source_id": "PROD-CRYPTO-FE9",
       "target_path": "libs/crypto_field/fe9.mbt",
       "expected_sha256": "a33d7ea859a0028680a230ac966db993da85c54c82cbce43e1c953ab979bec80",
-      "covered_by_obligations": ["SF-BV-FE9-LIMB29-BOUND", "SF-CT-FE9-EQ-MASK-Z3", "SF-CT-FE9-EQ-MASK-CVC5"],
+      "covered_by_obligations": [
+        "SF-BV-FE9-LIMB29-BOUND",
+        "SF-CT-FE9-EQ-MASK-Z3",
+        "SF-CT-FE9-EQ-MASK-CVC5"
+      ],
       "description": "Production Silverfire 9x29-bit nominal Fe9Secp256k1/Fe9P256 field arithmetic and CT lookup/mask primitives"
     },
     {
       "source_id": "PROD-CRYPTO-MONT",
       "target_path": "libs/crypto_field/mont.mbt",
       "expected_sha256": "c44b0353c14ed8884a171d87872be66b3b66a50f7e4d4a377ac3fbc33e3da89a",
-      "covered_by_obligations": ["SF-BV-ADC-U64", "SF-CT-ADC-U64-Z3", "SF-CT-ADC-U64-CVC5"],
+      "covered_by_obligations": [
+        "SF-BV-ADC-U64",
+        "SF-CT-ADC-U64-Z3",
+        "SF-CT-ADC-U64-CVC5"
+      ],
       "description": "Production 8x32-bit CIOS Montgomery multiplication and branchless borrow/reduction primitives"
     },
     {
       "source_id": "PROD-CRYPTO-VERIFY",
       "target_path": "libs/crypto_ecdsa/verify.mbt",
       "expected_sha256": "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca",
-      "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "GEN-BV-CT-SELECT-U256"],
+      "covered_by_obligations": [
+        "SF-BV-CT-SELECT-U64",
+        "GEN-BV-CT-SELECT-U256"
+      ],
       "description": "Production ECDSA verification pipeline (secp256k1 & P-256)"
     },
     {
       "source_id": "PROD-CRYPTO-SIGN",
       "target_path": "libs/crypto_ecdsa/sign.mbt",
       "expected_sha256": "e3ca646ec76826adc26dd5a1435c055e1f82776b600d455e1e9e31e84da90058",
-      "covered_by_obligations": ["SF-BV-CT-SELECT-U64", "SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
+      "covered_by_obligations": [
+        "SF-BV-CT-SELECT-U64",
+        "SF-CT-SELECT-U64-Z3",
+        "SF-CT-SELECT-U64-CVC5"
+      ],
       "description": "Production ECDSA signing pipeline with custody journal and RFC 6979 retry loop"
     },
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e",
-      "covered_by_obligations": ["SF-CT-SELECT-U64-Z3", "SF-CT-SELECT-U64-CVC5"],
+      "expected_sha256": "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9",
+      "covered_by_obligations": [
+        "SF-CT-SELECT-U64-Z3",
+        "SF-CT-SELECT-U64-CVC5"
+      ],
       "description": "Production C crypto FFI bridge (RFC 6979 HMAC-DRBG, explicit zeroization, constant-time C helpers)"
     }
   ]

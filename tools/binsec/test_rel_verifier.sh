@@ -244,7 +244,7 @@ sfj_arm_dit_leave:
 .globl sfj_arm64_ws_wipe_verify_all
 sfj_arm64_ws_wipe_verify_all:
     mov x9, x0
-    mov x10, #176
+    mov x10, #432
 .Lws_wipe_loop:
     str xzr, [x9], #8
     subs x10, x10, #1
@@ -501,7 +501,7 @@ sfj_vault_sign_core_ct_ws:
 
 .Lx86_wipe:
     movq %r12, %r10
-    movq $176, %r11
+    movq $432, %r11
 .Lx86_wipe_loop:
     movq $0, (%r10)
     addq $8, %r10
@@ -512,7 +512,7 @@ sfj_vault_sign_core_ct_ws:
 
 .Lx86_unavail:
     movq %r12, %r10
-    movq $176, %r11
+    movq $432, %r11
 .Lx86_wipe_u:
     movq $0, (%r10)
     addq $8, %r10

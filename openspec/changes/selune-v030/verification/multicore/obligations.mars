@@ -193,8 +193,8 @@ requirement Mt001PosixSpawnProcessIsolationImpl:
   priority MUST
   owner "multicore engine"
   role gap
-  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
-  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_reap_pidfd_pass"
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_reap_pidfd_pass"
   x-evidence.lane "runtime-gate"
   x-release.requirement "MT-001"
   trace "requirements.json#MT-001"
@@ -210,7 +210,7 @@ requirement Mt002GuardedMmapSecretArenaCImpl:
   priority MUST
   owner "multicore assurance"
   role gap
-  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "MT-002"
   trace "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_secret_arena_ensure_init_locked"

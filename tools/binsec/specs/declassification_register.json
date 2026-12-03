@@ -182,9 +182,9 @@
       "completeness_argument": "FIPS 180-4 SHA-256 message schedule expansion and compression execute fixed 64 rounds with zero secret-dependent indexing."
     },
     "workspace_wipe_verify": {
-      "workspace_bytes": 1408,
-      "u64_words": 176,
-      "completeness_argument": "sfj_arm64_sign_ws_t has compile-time _Static_assert size 1408 bytes; volatile store pass plus volatile OR readback traverse all 176 words unconditionally."
+      "workspace_bytes": 3456,
+      "u64_words": 432,
+      "completeness_argument": "sfj_arm64_sign_ws_t has compile-time _Static_assert size 3456 bytes (1408B scratch/attempt fields + 2048B jasmin_stack[256]); volatile store pass plus volatile OR readback traverse all 432 words unconditionally."
     }
   },
   "variable_latency_instruction_ban": {
