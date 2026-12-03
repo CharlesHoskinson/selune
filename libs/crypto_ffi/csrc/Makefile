@@ -2,6 +2,7 @@ CC := clang
 MBCRYPTO_C_SHA256 := $(shell sha256sum mbcrypto.c | awk '{print $$1}')
 STAMP_FLAGS = -DMBCRYPTO_SOURCE_SHA256=\"$(MBCRYPTO_C_SHA256)\" -DMBCRYPTO_STAMP_MODE=\"makefile\"
 CFLAGS_COMMON = -std=c11 -O2 -fPIC -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread $(STAMP_FLAGS)
+CFLAGS_RELEASE = $(CFLAGS_COMMON) -DSELUNE_RELEASE_BUILD=1
 CFLAGS_ASAN = -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fno-exceptions -pthread -fsanitize=address,undefined $(STAMP_FLAGS)
 LDFLAGS = -pthread
 MOON_TARGET_DIR ?= _build
@@ -20,7 +21,7 @@ stamp:
 all: libmbcrypto.a libmbcrypto.so
 
 mbcrypto.o: mbcrypto.c mbcrypto.h
-	$(CC) $(CFLAGS_COMMON) -DSELUNE_RELEASE_BUILD -c mbcrypto.c -o mbcrypto.o
+	$(CC) $(CFLAGS_RELEASE) -c mbcrypto.c -o mbcrypto.o
 
 libmbcrypto.a: mbcrypto.o
 	ar rcs libmbcrypto.a mbcrypto.o

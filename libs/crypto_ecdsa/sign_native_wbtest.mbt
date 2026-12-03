@@ -2701,11 +2701,7 @@ test "07-06 & 07-09 native: live reconciliation of failed pending and resolve co
     EcdsaKeyImportPolicy::with_prehashed(),
   ).unwrap()
   let cap = signer.authorize_prehashed_cap(auth, h, "live-reconcile-test").unwrap()
-  let mat_fp = @codec.bytes_to_hex(
-    @field.SecretScalarSecp256k1::from_be_bytes(d_k1)
-    .unwrap()
-    .key_material_fingerprint(),
-  )
+  let mat_fp = h.physical_key_hex
 
   // Scenario A: Pre-rename flush failure on initial `record_pending` commit -> live reconciliation succeeds!
   let dig_pend = @codec.sha256_digest(ascii_bytes("0706-failed-pending-commit"))

@@ -120,7 +120,22 @@ fn VaultSlotHandle::same_slot(
 }
 
 ///|
-/// Package-private outcome of handle-only guarded vault CT BIP-340 Schnorr signing (`R1-01`).
+/// Package-private outcome of handle-only guarded vault CT BIP-340 Schnorr signing (`R1-01`, `R1-01-E`).
+/// On `native`, ZERO `#warnings("-unused_constructor")` suppression is applied so the MoonBit compiler
+/// mechanically proves every variant is constructed (in `vault_native.mbt`) and matched (in `sign.mbt`).
+#cfg(target="native")
+priv enum VaultSchnorrOutcome {
+  VaultSchnorrSigned(Bytes, Bytes, Bytes)
+  VaultSchnorrPubkeyMismatch
+  VaultSchnorrZeroNonce
+  VaultSchnorrWipeFailed
+}
+
+///|
+/// Managed-target (`wasm`, `wasm-gc`, `js`) fail-closed counterpart of `VaultSchnorrOutcome`:
+/// `vault_native.mbt` is excluded on managed targets (where `open_native_strict()` unconditionally
+/// returns `Err(ForbiddenCapability)`), so managed library builds have no native producer.
+#cfg(not(target="native"))
 #warnings("-unused_constructor")
 priv enum VaultSchnorrOutcome {
   VaultSchnorrSigned(Bytes, Bytes, Bytes)
@@ -2277,10 +2292,10 @@ pub fn EcdsaCustodySigner::close(
 }
 
 ///|
-/// Compute authenticated `Q = [d]G` and cryptographic key-material fingerprint
-/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `secp256k1` strictly inside
-/// the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`) — ZERO
-/// `read_u64_le4` secret limb egress onto the MoonBit heap.
+/// Compute authenticated `Q = [d]G` and public-key-only domain-separated fingerprint
+/// `SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)` for `secp256k1`
+/// strictly inside the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`) —
+/// ZERO hash of private scalar `d` and ZERO `read_u64_le4` secret limb egress onto the MoonBit heap.
 fn derive_pub_and_material_fp_secp256k1_from_vault(
   vault : GuardedSecretVault,
   vault_handle : VaultSlotHandle,
@@ -2300,10 +2315,10 @@ fn derive_pub_and_material_fp_secp256k1_from_vault(
 }
 
 ///|
-/// Compute authenticated `Q = [d]G` and cryptographic key-material fingerprint
-/// `SHA-256("silverfire.key_material_fp.v1" || d_be32)` for `P-256` strictly inside
-/// the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`, `D6`, `D11`) —
-/// ZERO `read_u64_le4` secret limb egress onto the MoonBit heap.
+/// Compute authenticated `Q = [d]G` and public-key-only domain-separated fingerprint
+/// `SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)` for `P-256`
+/// strictly inside the mlocked C11 guarded vault workspace (`A1-02`, `SOL-03`, `Finding #2`, `D6`, `D11`) —
+/// ZERO hash of private scalar `d` and ZERO `read_u64_le4` secret limb egress onto the MoonBit heap.
 fn derive_pub_and_material_fp_p256_from_vault(
   vault : GuardedSecretVault,
   vault_handle : VaultSlotHandle,
