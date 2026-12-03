@@ -4212,12 +4212,14 @@ static void test_r1_and_a1_remediation_suite(void) {
         uint8_t d0[32], msg0[32], aux0[32], pk0[32], want_sig0[64], want_fp0[32];
         uint8_t d1[32], msg1[32], aux1[32], pk1[32], want_sig1[64];
         uint8_t d2[32], msg2[32], aux2[32], pk2[32], want_sig2[64];
+        uint8_t d3[32], msg3[32], aux3[32], pk3[32], want_sig3[64];
         CHECK(hex_decode("0000000000000000000000000000000000000000000000000000000000000003", d0, 32U) == 32, "R1-01: decode d0");
         memset(msg0, 0, 32U);
         memset(aux0, 0, 32U);
         CHECK(hex_decode("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", pk0, 32U) == 32, "R1-01: decode pk0");
         CHECK(hex_decode("e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0", want_sig0, 64U) == 64, "R1-01: decode sig0");
-        CHECK(hex_decode("5902e8474b4e46ee6d31dfd2063c8bfa51204c258eee86a30a2828f0c067d5aa", want_fp0, 32U) == 32, "A1-02: decode want_fp0");
+        /* A1-02: SHA-256("selune:pubkey-fp:v1\0" || be32(1) || 0x02 || pk0) — strictly public-key derived */
+        CHECK(hex_decode("5d5b871e603ef2a0ba1db0d1a09133b4e28d9afeee0ee76878d864be549f5673", want_fp0, 32U) == 32, "A1-02: decode want_fp0");
 
         CHECK(hex_decode("b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef", d1, 32U) == 32, "R1-01: decode d1");
         CHECK(hex_decode("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89", msg1, 32U) == 32, "R1-01: decode msg1");
@@ -4231,10 +4233,17 @@ static void test_r1_and_a1_remediation_suite(void) {
         CHECK(hex_decode("dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8", pk2, 32U) == 32, "R1-01: decode pk2");
         CHECK(hex_decode("5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7", want_sig2, 64U) == 64, "R1-01: decode sig2");
 
-        uint64_t t0 = 0ULL, g0 = 0ULL, t1 = 0ULL, g1 = 0ULL, t2 = 0ULL, g2 = 0ULL;
+        CHECK(hex_decode("0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710", d3, 32U) == 32, "R1-01: decode d3");
+        memset(msg3, 0xFF, 32U);
+        memset(aux3, 0xFF, 32U);
+        CHECK(hex_decode("25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517", pk3, 32U) == 32, "R1-01: decode pk3");
+        CHECK(hex_decode("7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3", want_sig3, 64U) == 64, "R1-01: decode sig3");
+
+        uint64_t t0 = 0ULL, g0 = 0ULL, t1 = 0ULL, g1 = 0ULL, t2 = 0ULL, g2 = 0ULL, t3 = 0ULL, g3 = 0ULL;
         CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t0, &g0).code == MBCRYPTO_OK, "R1-01: alloc d0");
         CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d1, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t1, &g1).code == MBCRYPTO_OK, "R1-01: alloc d1");
         CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d2, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t2, &g2).code == MBCRYPTO_OK, "R1-01: alloc d2");
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_SECP256K1, d3, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &t3, &g3).code == MBCRYPTO_OK, "R1-01: alloc d3");
 
         /* Test BOTH normal path (SFJ/HW SHA256) and forced pure-C software fallback (sw SHA256 + RCB) */
         for (int sw_mode = 0; sw_mode < 2; ++sw_mode) {
@@ -4251,6 +4260,9 @@ static void test_r1_and_a1_remediation_suite(void) {
             CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t2, g2, msg2, 32U, aux2, pk2, sig).code == MBCRYPTO_OK &&
                   memcmp(sig, want_sig2, 64U) == 0,
                   "R1-01: BIP-340 Vector 2 (odd R.y, explicit aux) exact match inside mlocked C vault");
+            CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t3, g3, msg3, 32U, aux3, pk3, sig).code == MBCRYPTO_OK &&
+                  memcmp(sig, want_sig3, 64U) == 0,
+                  "R1-01: BIP-340 Vector 3 (all-0xFF aux & msg) exact match inside mlocked C vault");
 
             /* Empty and multi-block 200-byte message */
             uint8_t sig_empty[64], sig_long[64], long_msg[200];
@@ -4262,14 +4274,14 @@ static void test_r1_and_a1_remediation_suite(void) {
                   memcmp(sig_long, zero64, 64U) != 0,
                   "R1-01: BIP-340 200-byte multi-block message succeeds");
 
-            /* A1-02: In-vault pubkey + fingerprint derivation (secp256k1) */
+            /* A1-02: In-vault pubkey + public-key-only fingerprint derivation (secp256k1) */
             uint8_t pub33[33], fp32[32];
             CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(
                       MBCRYPTO_CURVE_SECP256K1, t0, g0, pub33, fp32).code == MBCRYPTO_OK &&
                   pub33[0] == 0x02U &&
                   memcmp(pub33 + 1U, pk0, 32U) == 0 &&
                   memcmp(fp32, want_fp0, 32U) == 0,
-                  "A1-02: secp256k1 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact SHA-256 fp");
+                  "A1-02: secp256k1 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact public-key SHA-256 fp");
         }
         mbcrypto_test_set_force_sfj_unavailable(0);
         mbcrypto_test_set_force_sha256_sw(0);
@@ -4284,22 +4296,33 @@ static void test_r1_and_a1_remediation_suite(void) {
               memcmp(bad_sig, zero64, 64U) == 0,
               "R1-01: mismatched expected_pub_xonly32 fails closed with PUBKEY_MISMATCH & zeroes output");
 
-        /* A1-02: P-256 in-vault pubkey + fingerprint derivation */
+        /* A1-02: P-256 in-vault pubkey + public-key-only fingerprint derivation */
         uint8_t d_p2[32], want_p2_pub[33], want_p2_fp[32], got_p2_pub[33], got_p2_fp[32];
         CHECK(hex_decode("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721", d_p2, 32U) == 32, "A1-02: decode d_p2");
         CHECK(hex_decode("0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6", want_p2_pub, 33U) == 33, "A1-02: decode want_p2_pub");
-        CHECK(hex_decode("cb17f84fc6e347458bb5ea1801f8d6f3d09e3b0abde6567d0890593132d00238", want_p2_fp, 32U) == 32, "A1-02: decode want_p2_fp");
+        /* A1-02: SHA-256("selune:pubkey-fp:v1\0" || be32(2) || want_p2_pub) — strictly public-key derived */
+        CHECK(hex_decode("e1b8b99f529e0f1ab327580e18a2640f5e816dec76d5d91c3d32875a71340f77", want_p2_fp, 32U) == 32, "A1-02: decode want_p2_fp");
         uint64_t tp2 = 0ULL, gp2 = 0ULL;
         CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_P256, d_p2, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tp2, &gp2).code == MBCRYPTO_OK, "A1-02: alloc d_p2");
         CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(MBCRYPTO_CURVE_P256, tp2, gp2, got_p2_pub, got_p2_fp).code == MBCRYPTO_OK &&
               memcmp(got_p2_pub, want_p2_pub, 33U) == 0 &&
               memcmp(got_p2_fp, want_p2_fp, 32U) == 0,
-              "A1-02: P-256 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact SHA-256 fp");
+              "A1-02: P-256 in-vault derive_pub_and_fp_ct matches compressed pubkey and exact public-key SHA-256 fp");
+
+        /* A1-02: Same scalar d0 on P-256 produces a distinct public-key fingerprint vs secp256k1 */
+        uint64_t tp2_d0 = 0ULL, gp2_d0 = 0ULL;
+        uint8_t p2_d0_pub[33], p2_d0_fp[32];
+        CHECK(mbcrypto_vault_handle_alloc_from_bytes(MBCRYPTO_CURVE_P256, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tp2_d0, &gp2_d0).code == MBCRYPTO_OK, "A1-02: alloc d0 on P-256");
+        CHECK(mbcrypto_vault_handle_derive_pub_and_fp_ct(MBCRYPTO_CURVE_P256, tp2_d0, gp2_d0, p2_d0_pub, p2_d0_fp).code == MBCRYPTO_OK &&
+              memcmp(p2_d0_fp, want_fp0, 32U) != 0,
+              "A1-02: same scalar across secp256k1 and P-256 produces distinct curve-separated public-key fingerprints");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, tp2_d0, gp2_d0).code == MBCRYPTO_OK, "A1-02: free tp2_d0");
 
         CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_P256, tp2, gp2).code == MBCRYPTO_OK, "A1-02: free tp2");
         CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t0, g0).code == MBCRYPTO_OK, "R1-01: free t0");
         CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t1, g1).code == MBCRYPTO_OK, "R1-01: free t1");
         CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t2, g2).code == MBCRYPTO_OK, "R1-01: free t2");
+        CHECK(mbcrypto_vault_handle_wipe_and_free(MBCRYPTO_CURVE_SECP256K1, t3, g3).code == MBCRYPTO_OK, "R1-01: free t3");
         CHECK(mbcrypto_test_vault_scratch_all_wiped() == 1, "R1-01: all vault scratch slots verified wiped");
     }
 
@@ -4346,14 +4369,23 @@ static void test_r1_and_a1_remediation_suite(void) {
               mbcrypto_test_hmac_ws_acquire_count() == hm_before,
               "R1-03: ZERO scratch or HMAC workspace acquisitions occurred when mlock denied");
 
-        /* A1-10: Per-region last_detail isolation (key region success does not get clobbered by vault fail) */
+        /* A1-10: Per-region atomic last_detail defaults to ARENA_INIT_FAILED when uninitialized
+         * (state == 0), transitions to NONE only at state == 1, and isolates failures per region. */
         mbcrypto_test_set_force_mlock_fail(0);
         mbcrypto_test_key_arena_teardown();
         mbcrypto_test_secret_arena_teardown();
+        CHECK(mbcrypto_test_region_state(0U) == 0 &&
+              mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_ARENA_INIT_FAILED &&
+              mbcrypto_test_region_state(1U) == 0 &&
+              mbcrypto_test_region_last_detail(1U) == MBCRYPTO_DETAIL_ARENA_INIT_FAILED &&
+              mbcrypto_test_region_state(2U) == 0 &&
+              mbcrypto_test_region_last_detail(2U) == MBCRYPTO_DETAIL_ARENA_INIT_FAILED,
+              "A1-10: uninitialized regions default atomic last_detail to ARENA_INIT_FAILED (never NONE)");
         CHECK(mbcrypto_hmac_sha256_key_new(kbytes, sizeof(kbytes), &hk).code == MBCRYPTO_OK,
               "A1-10: initialize key region with mlock enabled");
-        CHECK(mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_NONE,
-              "A1-10: key region last_detail is NONE after successful init");
+        CHECK(mbcrypto_test_region_state(0U) == 1 &&
+              mbcrypto_test_region_last_detail(0U) == MBCRYPTO_DETAIL_NONE,
+              "A1-10: key region last_detail transitions to NONE only after state == 1");
         mbcrypto_test_set_force_mlock_fail(1);
         st_v = mbcrypto_vault_handle_alloc_from_bytes(
             MBCRYPTO_CURVE_SECP256K1, d0, 32U, MBCRYPTO_ALLOC_STRICT_GUARDED, &tok, &gen);

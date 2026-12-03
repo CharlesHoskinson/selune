@@ -445,6 +445,9 @@ pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
     ),
   )
   if st.code != MBCRYPTO_OK {
+    for i = 0; i < out_sig.length(); i = i + 1 {
+      out_sig[i] = b'\x00'
+    }
     raise StatusError(code=st.code, detail=st.detail)
   }
   { sig64: Bytes::from_array(out_sig) }
@@ -452,7 +455,9 @@ pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(
 
 ///|
 /// Derive compressed 33-byte SEC1 public key `Q = [d]G` and 32-byte
-/// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
+/// public-key-only domain-separated fingerprint
+/// `SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)`
+/// strictly inside the mlocked C vault (`A1-02`: ZERO hash of private scalar `d`).
 pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(
   self : VaultHandleSecp256k1,
 ) -> GuardedPubkeyFingerprintResult raise CryptoError {
@@ -588,7 +593,9 @@ pub fn VaultHandleP256::is_live(self : VaultHandleP256) -> Bool {
 
 ///|
 /// Derive compressed 33-byte SEC1 public key `Q = [d]G` and 32-byte
-/// key-material fingerprint strictly inside the mlocked C vault (`A1-02`).
+/// public-key-only domain-separated fingerprint
+/// `SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)`
+/// strictly inside the mlocked C vault (`A1-02`: ZERO hash of private scalar `d`).
 pub fn VaultHandleP256::derive_pub_and_fp_ct(
   self : VaultHandleP256,
 ) -> GuardedPubkeyFingerprintResult raise CryptoError {

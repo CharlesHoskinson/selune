@@ -20,6 +20,37 @@ fn vh_test_hex32(hex : String) -> Bytes {
 }
 
 ///|
+fn vh_test_hex_bytes(hex : String) -> Bytes {
+  let n = hex.length() / 2
+  let out = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    let hi = vh_hex_nibble(hex.code_unit_at(i * 2).to_int())
+    let lo = vh_hex_nibble(hex.code_unit_at(i * 2 + 1).to_int())
+    out[i] = ((hi << 4) | lo).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+/// Independent reference computation of the public-key-only fingerprint (`A1-02`):
+/// `SHA-256("selune:pubkey-fp:v1\0" (20B) || be32(curve_id) (4B) || pub_compressed33 (33B))`.
+fn vh_expected_pubkey_fp(curve_id : UInt, pub_comp33 : Bytes) -> Bytes {
+  let domain = b"selune:pubkey-fp:v1\x00"
+  let buf = FixedArray::make(20 + 4 + 33, b'\x00')
+  for i = 0; i < 20; i = i + 1 {
+    buf[i] = domain[i]
+  }
+  buf[20] = ((curve_id >> 24) & 0xFFU).to_byte()
+  buf[21] = ((curve_id >> 16) & 0xFFU).to_byte()
+  buf[22] = ((curve_id >> 8) & 0xFFU).to_byte()
+  buf[23] = (curve_id & 0xFFU).to_byte()
+  for i = 0; i < 33; i = i + 1 {
+    buf[24 + i] = pub_comp33[i]
+  }
+  Bytes::from_array(@crypto.sha256(buf))
+}
+
+///|
 fn vh_hex_nibble(cu : Int) -> Int {
   if cu >= 0x30 && cu <= 0x39 {
     cu - 0x30
@@ -208,44 +239,171 @@ test "b6_6: mbcrypto_c_source_sha256 and sf_mbcrypto_build_fingerprint verify li
 }
 
 ///|
-test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault pubkey+fp derivation" {
-  // BIP-340 Vector 0: d = 3, aux = 0^32, msg = 0^32
+test "r1_01_a1_02: VaultHandleSecp256k1 official BIP-340 vectors 0-3, variable-length msgs, and public-key-only pubkey+fp derivation" {
+  // Official BIP-340 Vector 0: d = 3 (even P.y), aux = 0^32, msg = 0^32
   let d0 = vh_test_scalar(b'\x03')
   let msg0 = Bytes::make(32, b'\x00')
   let aux0 = Bytes::make(32, b'\x00')
   let want_pk0 = vh_test_hex32(
     "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
   )
-  let want_r0 = vh_test_hex32(
-    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca8215",
-  )
-  let want_s0 = vh_test_hex32(
-    "25f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+  let want_sig0 = vh_test_hex_bytes(
+    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
   )
 
-  let h = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d0)
-  let pub_fp = h.derive_pub_and_fp_ct()
-  let pub_comp = pub_fp.pubkey
-  let fp = pub_fp.fingerprint
-  assert_eq(pub_comp.length(), 33)
-  assert_eq(fp.length(), 32)
-  // x-coordinate of compressed SEC1 pubkey matches BIP-340 Vector 0 x-only pk
-  for i = 0; i < 32; i = i + 1 {
-    assert_eq(pub_comp[1 + i], want_pk0[i])
-  }
+  // Official BIP-340 Vector 1: odd P.y (exercises branchless d negation) + nonzero aux = 1
+  let d1 = vh_test_hex32(
+    "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+  )
+  let msg1 = vh_test_hex32(
+    "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+  )
+  let aux1 = vh_test_scalar(b'\x01')
+  let want_pk1 = vh_test_hex32(
+    "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+  )
+  let want_sig1 = vh_test_hex_bytes(
+    "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a",
+  )
 
-  let sig0_res = h.sign_schnorr_bip340_ct(msg0, aux0, want_pk0)
-  let sig0 = sig0_res.sig64
-  assert_eq(sig0.length(), 64)
+  // Official BIP-340 Vector 2: odd R.y (exercises branchless k negation) + explicit nonzero aux
+  let d2 = vh_test_hex32(
+    "c90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b14e5c9",
+  )
+  let msg2 = vh_test_hex32(
+    "7e2d58d8b3bcdf1abadec7829054f90dda9805aab56c77333024b9d0a508b75c",
+  )
+  let aux2 = vh_test_hex32(
+    "c87aa53824b4d7ae2eb035a2b5bbbccc080e76cdc6d1692c4b0b62d798e6d906",
+  )
+  let want_pk2 = vh_test_hex32(
+    "dd308afec5777e13121fa72b9cc1b7cc0139715309b086c960e18fd969774eb8",
+  )
+  let want_sig2 = vh_test_hex_bytes(
+    "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7",
+  )
+
+  // Official BIP-340 Vector 3: all-0xFF aux_rand & all-0xFF message
+  let d3 = vh_test_hex32(
+    "0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710",
+  )
+  let msg3 = Bytes::make(32, b'\xff')
+  let aux3 = Bytes::make(32, b'\xff')
+  let want_pk3 = vh_test_hex32(
+    "25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517",
+  )
+  let want_sig3 = vh_test_hex_bytes(
+    "7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3",
+  )
+
+  let h0 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d0)
+  let h1 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d1)
+  let h2 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d2)
+  let h3 = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d3)
+
+  // A1-02 / A1-02-T: verify exact secp256k1 compressed pubkey bytes (including pub_comp[0]),
+  // deterministic public-key-only SHA-256 fingerprint, and distinctness across keys.
+  let pub_fp0 = h0.derive_pub_and_fp_ct()
+  let pub_fp0_repeat = h0.derive_pub_and_fp_ct()
+  let pub_comp0 = pub_fp0.pubkey
+  let fp0 = pub_fp0.fingerprint
+  assert_eq(pub_comp0.length(), 33)
+  assert_eq(pub_comp0[0], b'\x02')
+  assert_eq(fp0.length(), 32)
+  assert_eq(fp0, pub_fp0_repeat.fingerprint)
+  assert_eq(pub_comp0, pub_fp0_repeat.pubkey)
   for i = 0; i < 32; i = i + 1 {
-    assert_eq(sig0[i], want_r0[i])
-    assert_eq(sig0[32 + i], want_s0[i])
+    assert_eq(pub_comp0[1 + i], want_pk0[i])
   }
+  assert_eq(
+    fp0,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_SECP256K1, pub_comp0),
+  )
+
+  let pub_fp1 = h1.derive_pub_and_fp_ct()
+  let pub_comp1 = pub_fp1.pubkey
+  let fp1 = pub_fp1.fingerprint
+  assert_eq(pub_comp1.length(), 33)
+  assert_eq(pub_comp1[0], b'\x02') // Vector 1 has even P.y -> 0x02 compressed SEC1 prefix
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(pub_comp1[1 + i], want_pk1[i])
+  }
+  assert_eq(
+    fp1,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_SECP256K1, pub_comp1),
+  )
+  assert_true(fp0 != fp1)
+
+  let pub_fp2 = h2.derive_pub_and_fp_ct()
+  let pub_comp2 = pub_fp2.pubkey
+  let fp2 = pub_fp2.fingerprint
+  assert_eq(pub_comp2.length(), 33)
+  assert_eq(pub_comp2[0], b'\x02') // Vector 2 has even P.y -> 0x02 compressed SEC1 prefix
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(pub_comp2[1 + i], want_pk2[i])
+  }
+  assert_eq(
+    fp2,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_SECP256K1, pub_comp2),
+  )
+  assert_true(fp2 != fp0 && fp2 != fp1)
+
+  let pub_fp3 = h3.derive_pub_and_fp_ct()
+  let pub_comp3 = pub_fp3.pubkey
+  let fp3 = pub_fp3.fingerprint
+  assert_eq(pub_comp3.length(), 33)
+  assert_eq(pub_comp3[0], b'\x03') // Vector 3 has odd P.y -> 0x03 compressed SEC1 prefix (exercises d negation)
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(pub_comp3[1 + i], want_pk3[i])
+  }
+  assert_eq(
+    fp3,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_SECP256K1, pub_comp3),
+  )
+  assert_true(fp3 != fp0 && fp3 != fp1 && fp3 != fp2)
+
+  // R1-01-T: exact official BIP-340 vectors 0, 1, 2, 3
+  assert_eq(h0.sign_schnorr_bip340_ct(msg0, aux0, want_pk0).sig64, want_sig0)
+  assert_eq(h1.sign_schnorr_bip340_ct(msg1, aux1, want_pk1).sig64, want_sig1)
+  assert_eq(h2.sign_schnorr_bip340_ct(msg2, aux2, want_pk2).sig64, want_sig2)
+  assert_eq(h3.sign_schnorr_bip340_ct(msg3, aux3, want_pk3).sig64, want_sig3)
+
+  // R1-01-T: variable-length messages (0B empty, 12B short, 17B, 200B multi-block)
+  // including odd-Y key negation (d = n - 1 -> P = -G has odd y, x-only pk = G.x)
+  let d_odd_neg_g = vh_test_hex32(
+    "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+  )
+  let pk_g_xonly = vh_test_hex32(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  )
+  let h_odd = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d_odd_neg_g)
+  let odd_pub_fp = h_odd.derive_pub_and_fp_ct()
+  assert_eq(odd_pub_fp.pubkey[0], b'\x03')
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(odd_pub_fp.pubkey[1 + i], pk_g_xonly[i])
+  }
+  let zero64 = Bytes::make(64, b'\x00')
+  let msg_empty = b""
+  let msg_short = b"hello bip340"
+  let msg_17 = vh_test_hex_bytes("0102030405060708090a0b0c0d0e0f1011")
+  let msg_200 = Bytes::make(200, b'\x5a')
+  let sig_empty = h_odd.sign_schnorr_bip340_ct(msg_empty, aux1, pk_g_xonly).sig64
+  let sig_empty_rep = h_odd.sign_schnorr_bip340_ct(msg_empty, aux1, pk_g_xonly).sig64
+  let sig_short = h_odd.sign_schnorr_bip340_ct(msg_short, aux1, pk_g_xonly).sig64
+  let sig_17 = h_odd.sign_schnorr_bip340_ct(msg_17, aux2, pk_g_xonly).sig64
+  let sig_200 = h_odd.sign_schnorr_bip340_ct(msg_200, aux2, pk_g_xonly).sig64
+  assert_eq(sig_empty.length(), 64)
+  assert_true(sig_empty != zero64)
+  assert_eq(sig_empty, sig_empty_rep)
+  assert_true(sig_short != zero64 && sig_short != sig_empty)
+  assert_true(sig_17 != zero64 && sig_17 != sig_short)
+  assert_true(sig_200 != zero64 && sig_200 != sig_17)
 
   // Mismatched expected_pub_xonly32 fails closed with MBCRYPTO_DETAIL_PUBKEY_MISMATCH
+  // (exact 64-byte all-zero output buffer verification also asserted in whitebox FFI test)
   let bad_pk = Bytes::make(32, b'\x11')
   let bad_detail = try {
-    let _ = h.sign_schnorr_bip340_ct(msg0, aux0, bad_pk)
+    let _ = h0.sign_schnorr_bip340_ct(msg0, aux0, bad_pk)
     0U
   } catch {
     @agentic_crypto_ffi.StatusError(code~, detail~) => {
@@ -254,17 +412,64 @@ test "r1_01_a1_02: VaultHandleSecp256k1 handle-only BIP-340 Schnorr and in-vault
     }
   }
   assert_eq(bad_detail, @agentic_crypto_ffi.MBCRYPTO_DETAIL_PUBKEY_MISMATCH)
-  h.wipe_and_free()
+  h_odd.wipe_and_free()
+  h0.wipe_and_free()
+  h1.wipe_and_free()
+  h2.wipe_and_free()
+  h3.wipe_and_free()
 
-  // P-256 in-vault derive_pub_and_fp_ct
-  let hp = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(vh_test_scalar(b'\x11'))
-  let p2_pub_fp = hp.derive_pub_and_fp_ct()
-  let p2_pub = p2_pub_fp.pubkey
-  let p2_fp = p2_pub_fp.fingerprint
-  assert_eq(p2_pub.length(), 33)
-  assert_true(p2_pub[0] == b'\x02' || p2_pub[0] == b'\x03')
-  assert_eq(p2_fp.length(), 32)
-  hp.wipe_and_free()
+  // A1-02 / A1-02-T: P-256 in-vault derive_pub_and_fp_ct against known RFC 6979 A.2.5
+  // compressed SEC1 key AND NIST P-256 generator G (d = 1), plus cross-curve distinctness
+  // for the identical scalar d = 3 across secp256k1 vs P-256.
+  let d_p2_rfc = vh_test_hex32(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let want_p2_rfc_pub = vh_test_hex_bytes(
+    "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+  )
+  let d_p2_one = vh_test_scalar(b'\x01')
+  let want_p2_one_pub = vh_test_hex_bytes(
+    "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+  )
+  let hp_rfc = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(d_p2_rfc)
+  let hp_one = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(d_p2_one)
+  let hp_d0 = @agentic_crypto_ffi.VaultHandleP256::alloc_from_bytes(d0)
+
+  let p2_rfc_res = hp_rfc.derive_pub_and_fp_ct()
+  let p2_rfc_rep = hp_rfc.derive_pub_and_fp_ct()
+  assert_eq(p2_rfc_res.pubkey.length(), 33)
+  assert_eq(p2_rfc_res.pubkey[0], b'\x03')
+  assert_eq(p2_rfc_res.pubkey, want_p2_rfc_pub)
+  assert_eq(p2_rfc_res.fingerprint.length(), 32)
+  assert_eq(p2_rfc_res.fingerprint, p2_rfc_rep.fingerprint)
+  assert_eq(
+    p2_rfc_res.fingerprint,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_P256, want_p2_rfc_pub),
+  )
+
+  let p2_one_res = hp_one.derive_pub_and_fp_ct()
+  assert_eq(p2_one_res.pubkey.length(), 33)
+  assert_eq(p2_one_res.pubkey[0], b'\x03')
+  assert_eq(p2_one_res.pubkey, want_p2_one_pub)
+  assert_eq(
+    p2_one_res.fingerprint,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_P256, want_p2_one_pub),
+  )
+  // Distinct fingerprints across different P-256 keys
+  assert_true(p2_rfc_res.fingerprint != p2_one_res.fingerprint)
+
+  // Distinct fingerprints across curves for the SAME scalar d0 = 3 (secp256k1 vs P-256)
+  let p2_d0_res = hp_d0.derive_pub_and_fp_ct()
+  assert_eq(
+    p2_d0_res.fingerprint,
+    vh_expected_pubkey_fp(@agentic_crypto_ffi.MBCRYPTO_CURVE_P256, p2_d0_res.pubkey),
+  )
+  assert_true(p2_d0_res.fingerprint != fp0)
+  assert_true(p2_d0_res.fingerprint != p2_rfc_res.fingerprint)
+
+  hp_rfc.wipe_and_free()
+  hp_one.wipe_and_free()
+  hp_d0.wipe_and_free()
   assert_eq(
     @agentic_crypto_ffi.secret_arena_domain_active_count(
       @agentic_crypto_ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT,

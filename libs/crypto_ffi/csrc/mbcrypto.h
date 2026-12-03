@@ -416,8 +416,10 @@ MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     uint8_t out_sig64[64]);
 
 /* In-vault CT derivation of compressed SEC1 public key Q = [d]G (33 bytes) and
- * domain-separated key-material fingerprint SHA-256("silverfire.key_material_fp.v1" || d)
- * strictly inside the mlocked sf_sign_workspace_t (A1-02: zero secret egress). */
+ * public-key-only domain-separated fingerprint
+ * SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)
+ * strictly inside the mlocked sf_sign_workspace_t (A1-02: zero hash of private
+ * scalar d, zero secret egress). */
 MBCRYPTO_LINKAGE mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
     uint32_t curve_id,
     uint64_t token,

@@ -730,24 +730,19 @@ typedef struct {
     uint8_t       *data_base;    /* start of page-aligned RW data region */
     size_t         data_bytes;   /* page-aligned RW data byte length */
     size_t         total_bytes;  /* data_bytes + 2 * page_size */
-    uint32_t       policy_flags; /* MBCRYPTO_ARENA_FLAG_* */
-    int            mlocked;      /* 1 if mlock() succeeded on data_base */
-    uint32_t       last_detail;  /* A1-10: per-region init failure detail */
+    uint32_t         policy_flags; /* MBCRYPTO_ARENA_FLAG_* */
+    int              mlocked;      /* 1 if mlock() succeeded on data_base */
+    _Atomic uint32_t last_detail;  /* A1-10: per-region init failure detail (ARENA_INIT_FAILED until state == 1) */
 } mbcrypto_guarded_region_t;
 
-#ifdef __linux__
+/* R1-03: Unconditionally enforce full PAGE_ALIGNED | GUARD_PAGES | DONTFORK |
+ * DONTDUMP | MLOCK_ACTIVE admission across ALL platforms (never weaken off Linux). */
 #define MBCRYPTO_REQUIRED_GUARDED_FLAGS \
     (MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED | \
      MBCRYPTO_ARENA_FLAG_GUARD_PAGES  | \
      MBCRYPTO_ARENA_FLAG_DONTFORK     | \
      MBCRYPTO_ARENA_FLAG_DONTDUMP     | \
      MBCRYPTO_ARENA_FLAG_MLOCK_ACTIVE)
-#else
-#define MBCRYPTO_REQUIRED_GUARDED_FLAGS \
-    (MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED | \
-     MBCRYPTO_ARENA_FLAG_GUARD_PAGES  | \
-     MBCRYPTO_ARENA_FLAG_MLOCK_ACTIVE)
-#endif
 
 static inline int mbcrypto_region_is_admitted_locked(const mbcrypto_guarded_region_t *reg) {
     if (reg == NULL) {
@@ -800,18 +795,21 @@ enum {
     MBCRYPTO_SCRATCH_QUARANTINED = 2U
 };
 
-/* A1-14: Static bit-width & ordering proofs for SLOT_QUARANTINED and scratch states. */
-_Static_assert((uint32_t)SLOT_QUARANTINED == 4U &&
-               sizeof(((key_slot_t *)0)->state) >= 1U &&
-               sizeof(((secret_arena_slot_t *)0)->state) >= 1U,
-               "slot state fields must hold SLOT_QUARANTINED without truncation");
+/* A1-14: Non-vacuous uncast static range & ordering proofs for SLOT_QUARANTINED and scratch states. */
+_Static_assert(SLOT_QUARANTINED == 4U &&
+               SLOT_QUARANTINED <= UINT8_MAX &&
+               SLOT_QUARANTINED <= UINT32_MAX &&
+               sizeof(((key_slot_t *)0)->state) == sizeof(uint32_t) &&
+               sizeof(((secret_arena_slot_t *)0)->state) == sizeof(uint32_t),
+               "slot state fields must hold uncast SLOT_QUARANTINED without truncation");
 _Static_assert(SLOT_FREE == 0U && SLOT_LIVE == 1U && SLOT_RETIRING == 2U &&
                SLOT_EXHAUSTED == 3U && SLOT_QUARANTINED == 4U,
                "slot state enum values must remain distinct and ordered");
-_Static_assert((uint8_t)MBCRYPTO_SCRATCH_QUARANTINED == 2U &&
+_Static_assert(MBCRYPTO_SCRATCH_QUARANTINED == 2U &&
+               MBCRYPTO_SCRATCH_QUARANTINED <= UINT8_MAX &&
                MBCRYPTO_SCRATCH_FREE < MBCRYPTO_SCRATCH_IN_USE &&
                MBCRYPTO_SCRATCH_IN_USE < MBCRYPTO_SCRATCH_QUARANTINED,
-               "scratch state enum values must fit in uint8_t without truncation");
+               "uncast scratch state enum values must fit in uint8_t without truncation");
 
 static pthread_mutex_t           g_lifecycle_mu         = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int               g_lifecycle_registered = 0; /* 0=uninit, 1=ok, -1=failed (sticky in production; A1-19) */
@@ -831,7 +829,7 @@ static key_slot_t                g_slots[MBCRYPTO_MAX_SLOTS];
 static uint8_t                   g_hmac_ws_state[MBCRYPTO_HMAC_WORKSPACE_SLOTS];
 static uint64_t                  g_key_retired_tokens[MBCRYPTO_KEY_RETIRED_RING_CAP];
 static uint32_t                  g_key_retired_head = 0U;
-static mbcrypto_guarded_region_t g_key_region       = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_NONE };
+static mbcrypto_guarded_region_t g_key_region       = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_ARENA_INIT_FAILED };
 
 static pthread_mutex_t           g_secret_mu             = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t            g_secret_drain_cv       = PTHREAD_COND_INITIALIZER;
@@ -849,8 +847,8 @@ static uint32_t                  g_secret_retired_head   = 0U;
 static uint64_t                  g_vault_retired_tokens[MBCRYPTO_SECRET_RETIRED_RING_CAP];
 static uint32_t                  g_vault_retired_head    = 0U;
 static uint8_t                   g_vault_scratch_in_use[MBCRYPTO_SECRET_SIGN_SCRATCH_SLOTS];
-static mbcrypto_guarded_region_t g_secret_region         = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_NONE };
-static mbcrypto_guarded_region_t g_vault_region          = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_NONE };
+static mbcrypto_guarded_region_t g_secret_region         = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_ARENA_INIT_FAILED };
+static mbcrypto_guarded_region_t g_vault_region          = { 0, 0, NULL, NULL, 0U, 0U, 0U, 0, MBCRYPTO_DETAIL_ARENA_INIT_FAILED };
 
 #if defined(MBCRYPTO_TEST_HOOKS) || defined(SELUNE_VAULT_TEST_HOOKS)
 static pthread_mutex_t  g_hook_mu                            = PTHREAD_MUTEX_INITIALIZER;
@@ -1092,7 +1090,7 @@ static void mbcrypto_region_drop_in_child(mbcrypto_guarded_region_t *reg) {
         reg->total_bytes  = 0U;
         reg->policy_flags = 0U;
         reg->mlocked      = 0;
-        reg->last_detail  = MBCRYPTO_DETAIL_FORKED_CHILD;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_FORKED_CHILD, memory_order_release);
     }
 }
 
@@ -1119,7 +1117,7 @@ static void mbcrypto_region_teardown_locked(mbcrypto_guarded_region_t *reg) {
     reg->total_bytes  = 0U;
     reg->policy_flags = 0U;
     reg->mlocked      = 0;
-    reg->last_detail  = MBCRYPTO_DETAIL_NONE;
+    atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
     atomic_store_explicit(&reg->owner_pid, (pid_t)0, memory_order_release);
     reg->state        = 0;
 }
@@ -1497,7 +1495,8 @@ static int mbcrypto_ensure_lifecycle_registered(void) {
     return 1;
 }
 
-/* A1-10: Per-region init failure detail (no cross-region global clobbering). */
+/* A1-10: Per-region atomic init failure detail (no cross-region global clobbering,
+ * defaults to MBCRYPTO_DETAIL_ARENA_INIT_FAILED until state == 1). */
 static uint32_t mbcrypto_arena_init_failure_detail(const mbcrypto_guarded_region_t *reg) {
     if (reg == NULL) {
         return MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
@@ -1505,8 +1504,9 @@ static uint32_t mbcrypto_arena_init_failure_detail(const mbcrypto_guarded_region
     if (mbcrypto_region_is_forked(reg)) {
         return MBCRYPTO_DETAIL_FORKED_CHILD;
     }
-    return (reg->last_detail != MBCRYPTO_DETAIL_NONE)
-        ? reg->last_detail
+    uint32_t detail = atomic_load_explicit(&reg->last_detail, memory_order_acquire);
+    return (detail != MBCRYPTO_DETAIL_NONE)
+        ? detail
         : MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
 }
 
@@ -1646,14 +1646,14 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
     }
     /* A1-16: Reject raw_bytes == 0 or undeclared region sizes fail-closed. */
     if (raw_bytes == 0U || !mbcrypto_is_declared_region_raw_bytes(raw_bytes)) {
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
 #if defined(__unix__) || defined(__APPLE__)
     /* V032-H-019: Require verified pthread_atfork + atexit registration before opening arenas. */
     if (!mbcrypto_ensure_lifecycle_registered()) {
-        reg->last_detail = MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_LIFECYCLE_HOOK_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
@@ -1669,7 +1669,7 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
     {
         long ps = sysconf(_SC_PAGESIZE);
         if (ps <= 0) {
-            reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+            atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
             reg->state = -1;
             return 0;
         }
@@ -1677,14 +1677,14 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
     }
     mbcrypto_arena_geometry_t geom;
     if (!mbcrypto_compute_arena_geometry(page_size, raw_bytes, &geom)) {
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
 
     /* V032-H-019 / A1-17 / A1-18: Validate host RLIMIT_MEMLOCK against complete locked geometry. */
     if (!mbcrypto_check_rlimit_memlock_budget(geom.total_lock_bytes)) {
-        reg->last_detail = MBCRYPTO_DETAIL_MLOCK_REQUIRED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_MLOCK_REQUIRED, memory_order_release);
         reg->state = -1;
         return 0;
     }
@@ -1694,7 +1694,7 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
 
     void *mapped = mmap(NULL, total_bytes, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mapped == MAP_FAILED) {
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
@@ -1704,41 +1704,92 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
     if ((((uintptr_t)data & (page_size - 1U)) != 0U) ||
         mprotect(data, data_bytes, PROT_READ | PROT_WRITE) != 0) {
         (void)munmap(base, total_bytes);
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
     uint32_t flags = MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED | MBCRYPTO_ARENA_FLAG_GUARD_PAGES;
 
 #ifdef __linux__
-    /* SOL-03: fail closed on Linux if MADV_DONTFORK or MADV_DONTDUMP cannot be applied. */
+    /* SOL-03 / R1-03: fail closed on Linux if MADV_DONTFORK or MADV_DONTDUMP cannot be applied. */
     if (madvise(data, data_bytes, MADV_DONTFORK) != 0 ||
         madvise(data, data_bytes, MADV_DONTDUMP) != 0) {
         (void)munmap(base, total_bytes);
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_ARENA_INIT_FAILED, memory_order_release);
         reg->state = -1;
         return 0;
     }
     flags |= MBCRYPTO_ARENA_FLAG_DONTFORK | MBCRYPTO_ARENA_FLAG_DONTDUMP;
 #else
-#ifdef MADV_DONTFORK
+    /* R1-03: Non-Linux builds MUST apply BOTH an equivalent no-inherit flag
+     * (MADV_DONTFORK or minherit(INHERIT_ZERO/INHERIT_NONE)) AND an equivalent
+     * no-dump flag (MADV_DONTDUMP or MADV_NOCORE); otherwise fail closed with
+     * MBCRYPTO_DETAIL_POLICY_REQUIRED (never weaken guarded admission off Linux). */
+#if defined(MADV_DONTFORK)
     if (madvise(data, data_bytes, MADV_DONTFORK) != 0) {
         (void)munmap(base, total_bytes);
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
+    flags |= MBCRYPTO_ARENA_FLAG_DONTFORK;
+#elif defined(INHERIT_ZERO)
+    if (minherit(data, data_bytes, INHERIT_ZERO) != 0) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
+    flags |= MBCRYPTO_ARENA_FLAG_DONTFORK;
+#elif defined(MAP_INHERIT_ZERO)
+    if (minherit(data, data_bytes, MAP_INHERIT_ZERO) != 0) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
+    flags |= MBCRYPTO_ARENA_FLAG_DONTFORK;
+#elif defined(INHERIT_NONE)
+    if (minherit(data, data_bytes, INHERIT_NONE) != 0) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
+    flags |= MBCRYPTO_ARENA_FLAG_DONTFORK;
+#elif defined(MAP_INHERIT_NONE)
+    if (minherit(data, data_bytes, MAP_INHERIT_NONE) != 0) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
         reg->state = -1;
         return 0;
     }
     flags |= MBCRYPTO_ARENA_FLAG_DONTFORK;
 #endif
-#ifdef MADV_DONTDUMP
+#if defined(MADV_DONTDUMP)
     if (madvise(data, data_bytes, MADV_DONTDUMP) != 0) {
         (void)munmap(base, total_bytes);
-        reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
+    flags |= MBCRYPTO_ARENA_FLAG_DONTDUMP;
+#elif defined(MADV_NOCORE)
+    if (madvise(data, data_bytes, MADV_NOCORE) != 0) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
         reg->state = -1;
         return 0;
     }
     flags |= MBCRYPTO_ARENA_FLAG_DONTDUMP;
 #endif
+    if ((flags & (MBCRYPTO_ARENA_FLAG_DONTFORK | MBCRYPTO_ARENA_FLAG_DONTDUMP)) !=
+        (MBCRYPTO_ARENA_FLAG_DONTFORK | MBCRYPTO_ARENA_FLAG_DONTDUMP)) {
+        (void)munmap(base, total_bytes);
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
+        reg->state = -1;
+        return 0;
+    }
 #endif
 
     /* R1-03 / A1-18: mlock() is the binding admission authority. On ANY mlock
@@ -1768,7 +1819,10 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
         reg->total_bytes  = 0U;
         reg->policy_flags = 0U;
         reg->mlocked      = 0;
-        reg->last_detail  = locked ? MBCRYPTO_DETAIL_POLICY_REQUIRED : MBCRYPTO_DETAIL_MLOCK_REQUIRED;
+        atomic_store_explicit(
+            &reg->last_detail,
+            locked ? MBCRYPTO_DETAIL_POLICY_REQUIRED : MBCRYPTO_DETAIL_MLOCK_REQUIRED,
+            memory_order_release);
         reg->state        = -1;
         return 0;
     }
@@ -1781,7 +1835,7 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
         expected_zero != self_pid) {
         (void)munlock(data, data_bytes);
         (void)munmap(base, total_bytes);
-        reg->last_detail = MBCRYPTO_DETAIL_FORKED_CHILD;
+        atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_FORKED_CHILD, memory_order_release);
         reg->state = -1;
         return 0;
     }
@@ -1793,14 +1847,14 @@ static int mbcrypto_region_init_locked(mbcrypto_guarded_region_t *reg, size_t ra
     reg->total_bytes  = total_bytes;
     reg->policy_flags = flags;
     reg->mlocked      = 1;
-    reg->last_detail  = MBCRYPTO_DETAIL_NONE;
     atomic_store_explicit(&reg->owner_pid, self_pid, memory_order_release);
     reg->state        = 1;
+    atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_NONE, memory_order_release);
     (void)mbcrypto_advance_global_epoch();
     return 1;
 #else
     (void)raw_bytes;
-    reg->last_detail = MBCRYPTO_DETAIL_ARENA_INIT_FAILED;
+    atomic_store_explicit(&reg->last_detail, MBCRYPTO_DETAIL_POLICY_REQUIRED, memory_order_release);
     reg->state = -1;
     return 0;
 #endif
@@ -6606,9 +6660,12 @@ static const uint8_t SF_BIP340_TAG_CHALLENGE[32] = {
     0x49U, 0xfeU, 0x51U, 0x8fU, 0x6dU, 0x48U, 0xd3U, 0x7cU
 };
 
-static const uint8_t SF_KEY_MATERIAL_FP_DOMAIN[29] = {
-    's','i','l','v','e','r','f','i','r','e','.',
-    'k','e','y','_','m','a','t','e','r','i','a','l','_','f','p','.','v','1'
+/* A1-02: Public-key-only domain separator ("selune:pubkey-fp:v1\0", 20 bytes).
+ * Fingerprint is strictly SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)
+ * with ZERO hash of private scalar d. */
+static const uint8_t SF_PUBKEY_FP_DOMAIN[20] = {
+    's','e','l','u','n','e',':',
+    'p','u','b','k','e','y','-','f','p',':','v','1','\0'
 };
 
 static int32_t sf_vault_point_mul_base_ct(
@@ -6898,9 +6955,10 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     return st;
 }
 
-/* A1-02: Derive compressed SEC1 pubkey Q = [d]G (33 bytes) AND key-material
- * fingerprint SHA-256("silverfire.key_material_fp.v1" || d_be32) strictly
- * inside mlocked sf_sign_workspace_t with zero secret egress. */
+/* A1-02: Derive compressed SEC1 pubkey Q = [d]G (33 bytes) AND public-key-only
+ * fingerprint SHA-256("selune:pubkey-fp:v1\0" || be32(curve_id) || pub_compressed33)
+ * strictly inside mlocked sf_sign_workspace_t with ZERO hash of private scalar d
+ * and zero secret egress. */
 mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
     uint32_t curve_id,
     uint64_t token,
@@ -6995,22 +7053,37 @@ mbcrypto_status_t mbcrypto_vault_handle_derive_pub_and_fp_ct(
 
     uint8_t prefix = (uint8_t)(0x02U | (uint8_t)(ws->phase.rcb.r_y[0] & 1ULL));
     store_u256_le4_to_be(ws->phase.rcb.r_x, ws->phase.schnorr.p_x_be);
+    /* A1-02: Zero private scalar d and point coordinates BEFORE hashing the public key. */
+    mbcrypto_secure_zero(ws->d, sizeof(ws->d));
     mbcrypto_secure_zero(ws->k, sizeof(ws->k));
     mbcrypto_secure_zero(ws->phase.rcb.r_x, sizeof(ws->phase.rcb.r_x));
     mbcrypto_secure_zero(ws->phase.rcb.r_y, sizeof(ws->phase.rcb.r_y));
 
-    store_u256_le4_to_be(ws->d, ws->phase.schnorr.t_be);
+    /* A1-02: Public-key-only fingerprint:
+     * SHA-256("selune:pubkey-fp:v1\0" (20B) || be32(curve_id) (4B) || pub_compressed33 (33B)). */
+    uint8_t cid_be[4];
+    cid_be[0] = (uint8_t)((curve_id >> 24) & 0xFFU);
+    cid_be[1] = (uint8_t)((curve_id >> 16) & 0xFFU);
+    cid_be[2] = (uint8_t)((curve_id >> 8)  & 0xFFU);
+    cid_be[3] = (uint8_t)(curve_id & 0xFFU);
     sha256_init(&ws->phase.schnorr.sha_ctx);
     sha256_update_ws(
         &ws->phase.schnorr.sha_ctx,
-        SF_KEY_MATERIAL_FP_DOMAIN, sizeof(SF_KEY_MATERIAL_FP_DOMAIN),
+        SF_PUBKEY_FP_DOMAIN, sizeof(SF_PUBKEY_FP_DOMAIN),
         ws->phase.schnorr.sha_w);
     sha256_update_ws(
         &ws->phase.schnorr.sha_ctx,
-        ws->phase.schnorr.t_be, 32U,
+        cid_be, sizeof(cid_be),
+        ws->phase.schnorr.sha_w);
+    sha256_update_ws(
+        &ws->phase.schnorr.sha_ctx,
+        &prefix, 1U,
+        ws->phase.schnorr.sha_w);
+    sha256_update_ws(
+        &ws->phase.schnorr.sha_ctx,
+        ws->phase.schnorr.p_x_be, 32U,
         ws->phase.schnorr.sha_w);
     sha256_final_ws(&ws->phase.schnorr.sha_ctx, ws->phase.schnorr.aux_h, ws->phase.schnorr.sha_w);
-    mbcrypto_secure_zero(ws->phase.schnorr.t_be, sizeof(ws->phase.schnorr.t_be));
 
     out_pub_sec1_33[0] = prefix;
     memcpy(out_pub_sec1_33 + 1U, ws->phase.schnorr.p_x_be, 32U);
@@ -7885,15 +7958,11 @@ int mbcrypto_test_region_mlocked(uint32_t region_kind) {
 
 uint32_t mbcrypto_test_region_last_detail(uint32_t region_kind) {
     if (region_kind == 0U) {
-        pthread_mutex_lock(&g_table_mu);
-        uint32_t d = g_key_region.last_detail;
-        pthread_mutex_unlock(&g_table_mu);
-        return d;
+        return atomic_load_explicit(&g_key_region.last_detail, memory_order_acquire);
     }
-    pthread_mutex_lock(&g_secret_mu);
-    uint32_t d = (region_kind == 1U) ? g_secret_region.last_detail : g_vault_region.last_detail;
-    pthread_mutex_unlock(&g_secret_mu);
-    return d;
+    const mbcrypto_guarded_region_t *reg =
+        (region_kind == 1U) ? &g_secret_region : &g_vault_region;
+    return atomic_load_explicit(&reg->last_detail, memory_order_acquire);
 }
 
 uint64_t mbcrypto_test_vault_scratch_acquire_count(void) {

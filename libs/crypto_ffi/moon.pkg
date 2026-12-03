@@ -21,7 +21,7 @@ options(
   "link": {
     "native": {
       "stub-cc": "clang",
-      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections -DSELUNE_RELEASE_BUILD=1",
       "cc-flags": "-O2 -ffunction-sections -fdata-sections",
       "cc-link-flags": "-pthread",
     },

@@ -348,3 +348,61 @@ test "wb: WIPE_VERIFY_FAILED is never silently swallowed on Ok or Err paths" {
   assert_eq(resolve_load_and_wipe_error(load_err, Some(other_wipe)), load_err)
   assert_eq(resolve_load_and_wipe_error(load_err, None), load_err)
 }
+
+///|
+test "wb: R1-01-T BIP-340 PUBKEY_MISMATCH unconditionally zeroes pre-poisoned 64-byte output buffer" {
+  let d_arr = FixedArray::make(32, b'\x00')
+  d_arr[31] = b'\x03'
+  let d = Bytes::from_array(d_arr)
+  let msg = Bytes::make(32, b'\x00')
+  let aux = Bytes::make(32, b'\x00')
+  let wrong_pk = Bytes::make(32, b'\x11')
+
+  // 1. VaultHandleSecp256k1 raw FFI entry point zeroes pre-poisoned 0xEE output buffer on PUBKEY_MISMATCH
+  let h = VaultHandleSecp256k1::alloc_from_bytes(d)
+  let out_sig : FixedArray[Byte] = FixedArray::make(64, b'\xee')
+  let st = unpack_status(
+    ffi_vault_handle_sign_schnorr_bip340_ct(
+      h.raw_token,
+      h.generation,
+      msg,
+      msg.length(),
+      aux,
+      aux.length(),
+      wrong_pk,
+      wrong_pk.length(),
+      out_sig,
+      out_sig.length(),
+    ),
+  )
+  assert_eq(st.code, MBCRYPTO_ERR_INTERNAL)
+  assert_eq(st.detail, MBCRYPTO_DETAIL_PUBKEY_MISMATCH)
+  for i = 0; i < 64; i = i + 1 {
+    assert_eq(out_sig[i], b'\x00')
+  }
+  h.wipe_and_free()
+
+  // 2. General-domain ScopedSecretBuffer raw FFI entry point also zeroes pre-poisoned output on PUBKEY_MISMATCH
+  let sb = ScopedSecretBuffer::from_bytes_strict(d)
+  let out_sig2 : FixedArray[Byte] = FixedArray::make(64, b'\xdd')
+  let st2 = unpack_status(
+    ffi_schnorr_sign_bip340_ct(
+      sb.raw,
+      msg,
+      msg.length(),
+      aux,
+      aux.length(),
+      wrong_pk,
+      wrong_pk.length(),
+      out_sig2,
+      out_sig2.length(),
+    ),
+  )
+  assert_eq(st2.code, MBCRYPTO_ERR_INTERNAL)
+  assert_eq(st2.detail, MBCRYPTO_DETAIL_PUBKEY_MISMATCH)
+  for i = 0; i < 64; i = i + 1 {
+    assert_eq(out_sig2[i], b'\x00')
+  }
+  sb.wipe_free()
+  assert_eq(secret_arena_active_count(), 0U)
+}
