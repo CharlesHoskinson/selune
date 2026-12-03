@@ -21,6 +21,73 @@
 #include "sf_precomp_secp.h"
 #include "secp256k1_field.h"
 
+#if defined(SFJ_ARM64_JASMIN_KERNELS) && !defined(__CPROVER__) && !defined(__CPROVER)
+
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#else
+#define SFJ_K1_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
+
+SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(
+    uint64_t out_xy[8],
+    const uint64_t k_in[4],
+    const uint64_t *comb_tbl,
+    sfj_arm64_sign_ws_t *ws)
+{
+    uint64_t is_finite = sfj_arm_k1_scalar_mul_base_ct(out_xy, k_in, comb_tbl, ws);
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t keep = ~sfj_ct_nonzero_mask(wipe_or);
+    out_xy[0] &= keep; out_xy[1] &= keep; out_xy[2] &= keep; out_xy[3] &= keep;
+    out_xy[4] &= keep; out_xy[5] &= keep; out_xy[6] &= keep; out_xy[7] &= keep;
+    return is_finite & keep;
+}
+
+SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(uint64_t out_xy[8],
+                                                  const uint64_t k_in[4],
+                                                  const uint64_t *comb_tbl)
+{
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
+    uint64_t dit = sfj_arm_dit_enter();
+    uint64_t is_finite = sfj_k1_scalar_mul_base_ct_arm_in_dit(out_xy, k_in, comb_tbl, ws);
+    sfj_arm_dit_leave(dit);
+    sfj_arm64_ws_release_fallback(ws);
+    return is_finite;
+}
+
+SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
+    uint64_t out_rs[8],
+    const uint64_t d_in[4],
+    const uint64_t k_in[4],
+    const uint64_t z_in[4],
+    const uint64_t *comb_tbl,
+    sfj_arm64_sign_ws_t *ws)
+{
+    uint64_t status = sfj_arm_k1_sign_core_ct(out_rs, d_in, k_in, z_in, comb_tbl, ws);
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t wipe_bad = sfj_ct_nonzero_mask(wipe_or);
+    uint64_t keep = ~wipe_bad;
+    out_rs[0] &= keep; out_rs[1] &= keep; out_rs[2] &= keep; out_rs[3] &= keep;
+    out_rs[4] &= keep; out_rs[5] &= keep; out_rs[6] &= keep; out_rs[7] &= keep;
+    return sfj_ct_select_u64(status, (uint64_t)SFJ_ERROR, wipe_bad);
+}
+
+SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
+                                            const uint64_t d_in[4],
+                                            const uint64_t k_in[4],
+                                            const uint64_t z_in[4],
+                                            const uint64_t *comb_tbl)
+{
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
+    uint64_t dit = sfj_arm_dit_enter();
+    uint64_t status = sfj_k1_sign_core_ct_arm_in_dit(out_rs, d_in, k_in, z_in, comb_tbl, ws);
+    sfj_arm_dit_leave(dit);
+    sfj_arm64_ws_release_fallback(ws);
+    return status;
+}
+
+#else /* C11 reference / CBMC verification path */
+
 #define CT_K1_N0 0xbfd25e8cd0364141ULL
 #define CT_K1_N1 0xbaaedce6af48a03bULL
 #define CT_K1_N2 0xfffffffffffffffeULL
@@ -1193,3 +1260,4 @@ SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
     sfj_arm64_ws_release_fallback(ws);
     return status;
 }
+#endif /* SFJ_ARM64_JASMIN_KERNELS */

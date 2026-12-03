@@ -14,6 +14,69 @@
 #include "sf_jasmin_abi.h"
 #include "secp256k1_field.h"
 
+#if defined(SFJ_ARM64_JASMIN_KERNELS) && !defined(__CPROVER__) && !defined(__CPROVER)
+
+SFJ_HIDDEN void sfj_k1_fp_mul(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fp_mul(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_sqr(uint64_t out[4], const uint64_t a[4])
+{
+    sfj_arm_k1_fp_sqr(out, a);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_add(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fp_add(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_sub(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fp_sub(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_neg(uint64_t out[4], const uint64_t a[4])
+{
+    sfj_arm_k1_fp_neg(out, a);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_cselect(uint64_t out[4], const uint64_t a[4], const uint64_t b[4], uint64_t cond)
+{
+    sfj_arm_k1_fp_cselect(out, a, b, cond);
+}
+
+SFJ_HIDDEN void sfj_k1_fp_inv_ct(uint64_t out[4], const uint64_t a[4])
+{
+    uint64_t dit = sfj_arm_dit_enter();
+    sfj_arm_k1_fp_inv_ct(out, a);
+    sfj_arm_dit_leave(dit);
+}
+
+SFJ_HIDDEN void sfj_k1_fn_mul(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fn_mul(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fn_add(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fn_add(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fn_sub(uint64_t out[4], const uint64_t a[4], const uint64_t b[4])
+{
+    sfj_arm_k1_fn_sub(out, a, b);
+}
+
+SFJ_HIDDEN void sfj_k1_fn_inv_ct(uint64_t out[4], const uint64_t a[4])
+{
+    uint64_t dit = sfj_arm_dit_enter();
+    sfj_arm_k1_fn_inv_ct(out, a);
+    sfj_arm_dit_leave(dit);
+}
+
+#else /* C11 reference / CBMC verification path */
+
 /* Straight-line 59 constant-time Bernstein-Yang divsteps (delta = 1/2 via zeta = -(delta + 1/2)),
  * scaled by 8 (u_init = r_init = 8) so matrix division shifts by 62 bits.
  * Zero loops, zero branches, zero signed UB. */
@@ -374,3 +437,4 @@ SFJ_HIDDEN void sfj_k1_fn_inv_ct(uint64_t out[4], const uint64_t a[4])
                          SFJ_K1_NM3, SFJ_K1_NM4, SFJ_K1_NINV62);
     sfj_arm_dit_leave(dit);
 }
+#endif /* SFJ_ARM64_JASMIN_KERNELS */

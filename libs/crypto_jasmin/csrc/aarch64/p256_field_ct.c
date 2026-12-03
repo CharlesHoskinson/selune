@@ -10,6 +10,66 @@
 #include "p256_field.h"
 #include "sf_jasmin_abi.h"
 
+#if defined(SFJ_ARM64_JASMIN_KERNELS) && !defined(__CPROVER__) && !defined(__CPROVER)
+
+void sfj_p256_fp_to_mont(uint64_t out[4], const uint64_t a[4]) {
+    sfj_arm_p256_fp_to_mont(out, a);
+}
+
+void sfj_p256_fp_from_mont(uint64_t out[4], const uint64_t a[4]) {
+    sfj_arm_p256_fp_from_mont(out, a);
+}
+
+void sfj_p256_fp_mul_mont(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fp_mul_mont(out, a, b);
+}
+
+void sfj_p256_fp_sqr_mont(uint64_t out[4], const uint64_t a[4]) {
+    sfj_arm_p256_fp_sqr_mont(out, a);
+}
+
+void sfj_p256_fp_add(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fp_add(out, a, b);
+}
+
+void sfj_p256_fp_sub(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fp_sub(out, a, b);
+}
+
+void sfj_p256_fp_neg(uint64_t out[4], const uint64_t a[4]) {
+    sfj_arm_p256_fp_neg(out, a);
+}
+
+void sfj_p256_fp_cselect(uint64_t out[4], const uint64_t a[4], const uint64_t b[4], uint64_t cond) {
+    sfj_arm_p256_fp_cselect(out, a, b, cond);
+}
+
+void sfj_p256_fp_inv_ct(uint64_t out[4], const uint64_t a[4]) {
+    uint64_t dit = sfj_arm_dit_enter();
+    sfj_arm_p256_fp_inv_ct(out, a);
+    sfj_arm_dit_leave(dit);
+}
+
+void sfj_p256_fn_mul(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fn_mul(out, a, b);
+}
+
+void sfj_p256_fn_add(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fn_add(out, a, b);
+}
+
+void sfj_p256_fn_sub(uint64_t out[4], const uint64_t a[4], const uint64_t b[4]) {
+    sfj_arm_p256_fn_sub(out, a, b);
+}
+
+void sfj_p256_fn_inv_ct(uint64_t out[4], const uint64_t a[4]) {
+    uint64_t dit = sfj_arm_dit_enter();
+    sfj_arm_p256_fn_inv_ct(out, a);
+    sfj_arm_dit_leave(dit);
+}
+
+#else /* C11 reference / CBMC verification path */
+
 typedef __int128 sfj_i128_t;
 
 /* Explicit 2's-complement signed arithmetic shift right by 62 bits via unsigned bit ops
@@ -422,3 +482,4 @@ void sfj_p256_fn_inv_ct(uint64_t out[4], const uint64_t a[4]) {
         SFJ_P256_N_INV62);
     sfj_arm_dit_leave(dit);
 }
+#endif /* SFJ_ARM64_JASMIN_KERNELS */
