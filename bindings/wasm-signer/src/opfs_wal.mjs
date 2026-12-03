@@ -15,6 +15,8 @@
 
 import {
   CustodyMode,
+  ENVELOPE_SCHEMA_VERSION_V1,
+  ENVELOPE_SCHEMA_VERSION_V2,
   ErrorCode,
   NON_UPGRADABLE_BOUNDARIES,
   SigningError,
@@ -24,6 +26,7 @@ import {
   hexToBytes,
 } from "./types.mjs";
 import { sha256 } from "./framing.mjs";
+import { computeEnvelopeDigest } from "./envelope.mjs";
 
 const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder();
@@ -44,6 +47,15 @@ export const WalRecordState = Object.freeze({
   Completed: "Completed",
   Revoked: "Revoked",
 });
+
+export const WalMigrationPhase = Object.freeze({
+  None: "None",
+  CommittedPendingRetirement: "CommittedPendingRetirement",
+  Retired: "Retired",
+});
+
+export const WAL_FRESHNESS_BOUNDARY_NOTE =
+  "OPFS slot overwrite and legacy envelope removal are logical only with zero physical erasure credit under WasmSign048; a deleted WAL, wholesale A/B snapshot rollback, or missing independent external freshness authority remains permanently unupgradable under WasmSign049WholeStoreFreshnessBoundary.";
 
 const JOURNAL_KEY_DB_NAME = "selune-wasm-signer-journal-keys-v1";
 const JOURNAL_KEY_STORE = "hmac_keys";
@@ -194,7 +206,50 @@ function nextU64(current, label) {
   return current + 1n;
 }
 
+function parseMinEnvelopeVersion(value) {
+  const v = value === undefined || value === null ? ENVELOPE_SCHEMA_VERSION_V1 : value;
+  if (!Number.isSafeInteger(v) || v < ENVELOPE_SCHEMA_VERSION_V1 || v > 3) {
+    throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, `Invalid WAL minEnvelopeVersion: ${String(value)}`);
+  }
+  return v;
+}
+
+function normalizeOptionalSha256Hex(value, label) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+    throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, `Invalid 64-hex SHA-256 for WAL ${label}`);
+  }
+  return value;
+}
+
+function normalizeOptionalRef(value, label) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/^[A-Za-z0-9._-]{1,128}$/.test(value)) {
+    throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, `Invalid WAL reference name for ${label}`);
+  }
+  return value;
+}
+
+function normalizeMigrationPhase(value) {
+  const v = value === undefined || value === null ? WalMigrationPhase.None : value;
+  if (!Object.values(WalMigrationPhase).includes(v)) {
+    throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, `Invalid WAL migrationPhase: ${String(value)}`);
+  }
+  return v;
+}
+
 function canonicalRecordPayload(rec) {
+  const minEnvelopeVersion = parseMinEnvelopeVersion(rec.minEnvelopeVersion);
+  const committedEnvelopeDigest = normalizeOptionalSha256Hex(rec.committedEnvelopeDigest, "committedEnvelopeDigest");
+  const legacyEnvelopeRef = normalizeOptionalRef(rec.legacyEnvelopeRef, "legacyEnvelopeRef");
+  const migrationPhase = normalizeMigrationPhase(rec.migrationPhase);
+  const legacyRetired = Boolean(rec.legacyRetired ?? false);
+  if (minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && legacyEnvelopeRef !== null) {
+    throw new SigningError(
+      ErrorCode.ERR_WAL_CORRUPT,
+      "Committed v2+ WAL record cannot retain a non-null legacyEnvelopeRef"
+    );
+  }
   return {
     formatVersion: WAL_FORMAT_VERSION,
     vaultId: String(rec.vaultId),
@@ -212,6 +267,11 @@ function canonicalRecordPayload(rec) {
     state: String(rec.state),
     keyBindingDigest: String(rec.keyBindingDigest ?? "0".repeat(64)),
     replayFenceIds: Array.isArray(rec.replayFenceIds) ? [...rec.replayFenceIds] : [],
+    minEnvelopeVersion,
+    committedEnvelopeDigest,
+    legacyEnvelopeRef,
+    legacyRetired,
+    migrationPhase,
   };
 }
 
@@ -315,6 +375,11 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
   let generation;
   let attemptCounter;
   let completedAttemptCounter;
+  let minEnvelopeVersion;
+  let committedEnvelopeDigest;
+  let legacyEnvelopeRef;
+  let migrationPhase;
+  let legacyRetired;
   try {
     generation = parseU64(parsed.generation, "generation");
     attemptCounter = parseU64(parsed.attemptCounter, "attemptCounter");
@@ -322,6 +387,14 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
       parsed.completedAttemptCounter === null || parsed.completedAttemptCounter === undefined
         ? null
         : parseU64(parsed.completedAttemptCounter, "completedAttemptCounter");
+    minEnvelopeVersion = parseMinEnvelopeVersion(parsed.minEnvelopeVersion);
+    committedEnvelopeDigest = normalizeOptionalSha256Hex(parsed.committedEnvelopeDigest, "committedEnvelopeDigest");
+    legacyEnvelopeRef = normalizeOptionalRef(parsed.legacyEnvelopeRef, "legacyEnvelopeRef");
+    migrationPhase = normalizeMigrationPhase(parsed.migrationPhase);
+    legacyRetired = Boolean(parsed.legacyRetired ?? false);
+    if (minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && legacyEnvelopeRef !== null) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Committed v2+ WAL record retains legacyEnvelopeRef");
+    }
   } catch (err) {
     return { status: "invalid", record: null, reason: err.code };
   }
@@ -335,10 +408,232 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
       generation,
       attemptCounter,
       completedAttemptCounter,
+      minEnvelopeVersion,
+      committedEnvelopeDigest,
+      legacyEnvelopeRef,
+      legacyRetired,
+      migrationPhase,
       macTag: bytesToHex(storedMac),
       recordDigest,
     },
   };
+}
+
+// Enforce authenticated WAL envelope version floor & exact committed digest BEFORE
+// any WebCrypto `subtle.decrypt` or in-Wasm unwrap executes (SFC-010, SFC-037).
+export async function assertEnvelopeAdmittedByWal(walRecord, envelope, cryptoObj = globalThis.crypto) {
+  if (!walRecord || typeof walRecord !== "object") {
+    throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Missing authenticated WAL record for envelope admission check");
+  }
+  if (!envelope || typeof envelope !== "object") {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Missing envelope for WAL admission check");
+  }
+  const minVer = parseMinEnvelopeVersion(walRecord.minEnvelopeVersion);
+  const envVer = envelope.schemaVersion;
+  if (!Number.isSafeInteger(envVer) || envVer < minVer) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+      `Envelope schemaVersion=${String(envVer)} rejected below authenticated WAL floor minEnvelopeVersion=${minVer}`
+    );
+  }
+  if (walRecord.committedEnvelopeDigest !== null && walRecord.committedEnvelopeDigest !== undefined) {
+    const actualDigest = await computeEnvelopeDigest(envelope, cryptoObj);
+    if (actualDigest !== walRecord.committedEnvelopeDigest) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+        `Envelope digest mismatch against authenticated WAL committedEnvelopeDigest (expected=${walRecord.committedEnvelopeDigest}, actual=${actualDigest})`
+      );
+    }
+  }
+  return true;
+}
+
+// Deterministic in-memory OPFS-style envelope store for staging v2 before WAL publish,
+// verifying committed v2 integrity on recovery, and logically retiring legacy v1 files (SFC-028, 037).
+export class InMemoryEnvelopeStore {
+  constructor() {
+    this._files = new Map();
+    this.failNextStageFlush = false;
+    this.stageFlushCount = 0;
+    this.logicalDeletionLog = [];
+  }
+
+  async stageAndSyncEnvelope(refName, envelope, expectedDigest, cryptoObj = globalThis.crypto) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const actualDigest = await computeEnvelopeDigest(envelope, cryptoObj);
+    if (expectedDigest && actualDigest !== expectedDigest) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Staged envelope digest does not match expectedDigest");
+    }
+    if (this.failNextStageFlush) {
+      this.failNextStageFlush = false;
+      throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, `Injected envelope stage flush failure for ${ref}`);
+    }
+    this._files.set(ref, TEXT_ENCODER.encode(JSON.stringify(envelope)));
+    this.stageFlushCount += 1;
+    return Object.freeze({
+      refName: ref,
+      digest: actualDigest,
+      synced: true,
+    });
+  }
+
+  async readAndVerifyEnvelope(refName, expectedDigest = null, cryptoObj = globalThis.crypto) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const raw = this._files.get(ref);
+    if (!raw || raw.byteLength === 0) {
+      return { present: false, intact: false, envelope: null, actualDigest: null, reason: "missing_envelope" };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(TEXT_DECODER.decode(raw));
+    } catch {
+      return { present: true, intact: false, envelope: null, actualDigest: null, reason: "corrupt_json" };
+    }
+    const actualDigest = await computeEnvelopeDigest(parsed, cryptoObj);
+    if (expectedDigest !== null && actualDigest !== expectedDigest) {
+      return { present: true, intact: false, envelope: parsed, actualDigest, reason: "digest_mismatch" };
+    }
+    return { present: true, intact: true, envelope: parsed, actualDigest, reason: null };
+  }
+
+  async hasEnvelope(refName) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    return this._files.has(ref);
+  }
+
+  async deleteEnvelopeLogical(refName) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const existed = this._files.delete(ref);
+    const rec = Object.freeze({
+      refName: ref,
+      existed,
+      logicalRemovalOnly: true,
+      physicalErasureCredit: false,
+      erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+    });
+    this.logicalDeletionLog.push(rec);
+    return rec;
+  }
+
+  corruptRawEnvelope(refName, rawBytes) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    this._files.set(ref, new Uint8Array(rawBytes));
+  }
+
+  listRefs() {
+    return [...this._files.keys()].sort();
+  }
+}
+
+// Browser Dedicated Worker OPFS envelope store using FileSystemSyncAccessHandle (logical removal only).
+export class OpfsEnvelopeStore {
+  constructor(vaultId, storageManager = globalThis.navigator?.storage) {
+    this.vaultId = vaultId;
+    this._storage = storageManager;
+  }
+
+  async _openDir() {
+    if (!this._storage || typeof this._storage.getDirectory !== "function") {
+      throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, "OPFS navigator.storage.getDirectory() unavailable");
+    }
+    const root = await this._storage.getDirectory();
+    const base = await root.getDirectoryHandle("selune-wasm-signer-wal", { create: true });
+    return base.getDirectoryHandle(`vault-${this.vaultId}`, { create: true });
+  }
+
+  async stageAndSyncEnvelope(refName, envelope, expectedDigest, cryptoObj = globalThis.crypto) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const actualDigest = await computeEnvelopeDigest(envelope, cryptoObj);
+    if (expectedDigest && actualDigest !== expectedDigest) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Staged envelope digest does not match expectedDigest");
+    }
+    const bytes = TEXT_ENCODER.encode(JSON.stringify(envelope));
+    const dir = await this._openDir();
+    const fh = await dir.getFileHandle(ref, { create: true });
+    const handle = await fh.createSyncAccessHandle();
+    try {
+      await handle.truncate(0);
+      const written = Number(await handle.write(bytes, { at: 0 }));
+      if (written !== bytes.byteLength) {
+        throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, `Short OPFS envelope write on ${ref}`);
+      }
+      await handle.truncate(bytes.byteLength);
+      const flushRes = handle.flush();
+      if (flushRes && typeof flushRes.then === "function") {
+        await flushRes;
+      }
+    } finally {
+      await handle.close();
+    }
+    return Object.freeze({ refName: ref, digest: actualDigest, synced: true });
+  }
+
+  async readAndVerifyEnvelope(refName, expectedDigest = null, cryptoObj = globalThis.crypto) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const dir = await this._openDir();
+    let fh;
+    try {
+      fh = await dir.getFileHandle(ref, { create: false });
+    } catch {
+      return { present: false, intact: false, envelope: null, actualDigest: null, reason: "missing_envelope" };
+    }
+    const handle = await fh.createSyncAccessHandle();
+    let raw;
+    try {
+      const size = Number(await handle.getSize());
+      if (size === 0) {
+        return { present: false, intact: false, envelope: null, actualDigest: null, reason: "empty_envelope" };
+      }
+      raw = new Uint8Array(size);
+      const n = Number(await handle.read(raw, { at: 0 }));
+      if (n !== size) {
+        return { present: true, intact: false, envelope: null, actualDigest: null, reason: "short_read" };
+      }
+    } finally {
+      await handle.close();
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(TEXT_DECODER.decode(raw));
+    } catch {
+      return { present: true, intact: false, envelope: null, actualDigest: null, reason: "corrupt_json" };
+    }
+    const actualDigest = await computeEnvelopeDigest(parsed, cryptoObj);
+    if (expectedDigest !== null && actualDigest !== expectedDigest) {
+      return { present: true, intact: false, envelope: parsed, actualDigest, reason: "digest_mismatch" };
+    }
+    return { present: true, intact: true, envelope: parsed, actualDigest, reason: null };
+  }
+
+  async hasEnvelope(refName) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const dir = await this._openDir();
+    try {
+      await dir.getFileHandle(ref, { create: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async deleteEnvelopeLogical(refName) {
+    const ref = normalizeOptionalRef(refName, "envelopeRef");
+    const dir = await this._openDir();
+    let existed = false;
+    try {
+      await dir.removeEntry(ref);
+      existed = true;
+    } catch {
+      existed = false;
+    }
+    return Object.freeze({
+      refName: ref,
+      existed,
+      logicalRemovalOnly: true,
+      physicalErasureCredit: false,
+      erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+    });
+  }
 }
 
 // Browser OPFS SyncAccessHandle backend (Dedicated Worker)
@@ -515,6 +810,7 @@ export class OpfsDualSlotWal {
     this._maxReplayFenceIds = maxReplayFenceIds;
     this._trustedMinGeneration = 0n;
     this._trustedMinCounter = 0n;
+    this._trustedMinEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1;
     this._fenced = false;
   }
 
@@ -560,9 +856,29 @@ export class OpfsDualSlotWal {
     return key;
   }
 
-  async initializeVault({ keyId, epoch = 1, keyBindingDigest, initialState = WalRecordState.Active }) {
+  async initializeVault({
+    keyId,
+    epoch = 1,
+    keyBindingDigest,
+    initialState = WalRecordState.Active,
+    minEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1,
+    committedEnvelopeDigest = null,
+    legacyEnvelopeRef = null,
+  }) {
     if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
       throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "initializeVault requires a valid 64-hex SHA-256 keyBindingDigest");
+    }
+    const parsedMinVer = parseMinEnvelopeVersion(minEnvelopeVersion);
+    const parsedDigest = normalizeOptionalSha256Hex(committedEnvelopeDigest, "committedEnvelopeDigest");
+    const parsedLegacyRef =
+      parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2
+        ? null
+        : normalizeOptionalRef(legacyEnvelopeRef, "legacyEnvelopeRef");
+    if (parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2 && legacyEnvelopeRef !== null && legacyEnvelopeRef !== undefined) {
+      throw new SigningError(
+        ErrorCode.ERR_WAL_CORRUPT,
+        "Cannot initialize v2+ WAL floor with a non-null legacyEnvelopeRef"
+      );
     }
     return this.withExclusiveVaultLock(async () => {
       // Fail closed if either slot already contains data (refuse silent vault re-initialization).
@@ -589,6 +905,12 @@ export class OpfsDualSlotWal {
           state: initialState,
           keyBindingDigest,
           replayFenceIds: [],
+          minEnvelopeVersion: parsedMinVer,
+          committedEnvelopeDigest: parsedDigest,
+          legacyEnvelopeRef: parsedLegacyRef,
+          legacyRetired: parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2,
+          migrationPhase:
+            parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2 ? WalMigrationPhase.Retired : WalMigrationPhase.None,
         },
         macKey,
         this._crypto
@@ -596,6 +918,7 @@ export class OpfsDualSlotWal {
       await this._slots.writeSlotAtomicFlush("A", encoded.frame);
       this._trustedMinGeneration = 1n;
       this._trustedMinCounter = 0n;
+      this._trustedMinEnvelopeVersion = parsedMinVer;
       this._fenced = false;
       return { activeSlot: "A", record: encoded.record };
     });
@@ -636,6 +959,7 @@ export class OpfsDualSlotWal {
     let activeSlot;
     let inactiveSlot;
     let latest;
+    let olderRecord = null;
     let recoveredFromTornInactiveSlot = false;
 
     if (validA && validB) {
@@ -650,6 +974,7 @@ export class OpfsDualSlotWal {
         activeSlot = "A";
         inactiveSlot = "B";
         latest = validA;
+        olderRecord = validB;
       } else {
         const newerIsA = validA.generation > validB.generation;
         const newer = newerIsA ? validA : validB;
@@ -669,9 +994,17 @@ export class OpfsDualSlotWal {
           this._fenced = true;
           throw new SigningError(ErrorCode.ERR_WAL_REGRESSION, "WAL attemptCounter regressed across slots");
         }
+        if (newer.minEnvelopeVersion < older.minEnvelopeVersion) {
+          this._fenced = true;
+          throw new SigningError(
+            ErrorCode.ERR_WAL_REGRESSION,
+            `WAL minEnvelopeVersion regressed across slots: older=${older.minEnvelopeVersion}, newer=${newer.minEnvelopeVersion}`
+          );
+        }
         activeSlot = newerIsA ? "A" : "B";
         inactiveSlot = newerIsA ? "B" : "A";
         latest = newer;
+        olderRecord = older;
       }
     } else {
       const onlyA = Boolean(validA);
@@ -696,16 +1029,133 @@ export class OpfsDualSlotWal {
 
     const trustedMinGen = options.trustedMinGeneration ?? this._trustedMinGeneration;
     const trustedMinCtr = options.trustedMinCounter ?? this._trustedMinCounter;
-    if (latest.generation < trustedMinGen || latest.attemptCounter < trustedMinCtr) {
+    const trustedMinEnvVer = options.trustedMinEnvelopeVersion ?? this._trustedMinEnvelopeVersion;
+    if (
+      latest.generation < trustedMinGen ||
+      latest.attemptCounter < trustedMinCtr ||
+      latest.minEnvelopeVersion < trustedMinEnvVer
+    ) {
       this._fenced = true;
       throw new SigningError(
         ErrorCode.ERR_WAL_REGRESSION,
-        `WAL regression detected: gen=${latest.generation} (< ${trustedMinGen}) or counter=${latest.attemptCounter} (< ${trustedMinCtr})`
+        `WAL regression detected: gen=${latest.generation} (< ${trustedMinGen}), counter=${latest.attemptCounter} (< ${trustedMinCtr}), or minEnvelopeVersion=${latest.minEnvelopeVersion} (< ${trustedMinEnvVer})`
       );
     }
 
     this._trustedMinGeneration = latest.generation;
     this._trustedMinCounter = latest.attemptCounter;
+    this._trustedMinEnvelopeVersion = latest.minEnvelopeVersion;
+
+    // SFC-037: Verify committed envelope pair when envelopeStore is supplied.
+    // A corrupt or missing authenticated committed pair fences the vault immediately!
+    const envelopeStore = options.envelopeStore ?? null;
+    const committedEnvelopeRef =
+      options.committedEnvelopeRef ??
+      (latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2
+        ? "envelope-v2.json"
+        : latest.legacyEnvelopeRef ?? "envelope-v1.json");
+    if (envelopeStore && latest.committedEnvelopeDigest !== null) {
+      const check = await envelopeStore.readAndVerifyEnvelope(
+        committedEnvelopeRef,
+        latest.committedEnvelopeDigest,
+        this._crypto
+      );
+      if (!check.present || !check.intact) {
+        this._fenced = true;
+        throw new SigningError(
+          ErrorCode.ERR_VAULT_FENCED,
+          `Committed authenticated envelope '${committedEnvelopeRef}' is missing or corrupt (${String(check.reason)}); vault fenced`
+        );
+      }
+    }
+
+    // SFC-028 / SFC-037: Idempotent crash recovery logical retirement of legacy v1
+    // references across BOTH WAL A/B slots and OPFS envelope store once v2+ commits.
+    let retirementPerformed = false;
+    let logicalDeletions = [];
+    const olderSlotHasLegacy = Boolean(
+      olderRecord &&
+        (olderRecord.minEnvelopeVersion < latest.minEnvelopeVersion || olderRecord.legacyEnvelopeRef !== null)
+    );
+    const legacyRefsToCheck = new Set();
+    if (olderRecord?.legacyEnvelopeRef) legacyRefsToCheck.add(olderRecord.legacyEnvelopeRef);
+    if (options.legacyEnvelopeRefToRetire) legacyRefsToCheck.add(options.legacyEnvelopeRefToRetire);
+    if (latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && committedEnvelopeRef !== "envelope-v1.json") {
+      legacyRefsToCheck.add("envelope-v1.json");
+    }
+
+    let storeStillHasLegacy = false;
+    if (envelopeStore && latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2) {
+      for (const ref of legacyRefsToCheck) {
+        if (ref !== committedEnvelopeRef && (await envelopeStore.hasEnvelope(ref))) {
+          storeStillHasLegacy = true;
+        }
+      }
+    }
+
+    const needsLogicalRetirement =
+      latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 &&
+      (latest.migrationPhase === WalMigrationPhase.CommittedPendingRetirement ||
+        latest.legacyRetired !== true ||
+        olderSlotHasLegacy ||
+        storeStillHasLegacy);
+
+    if (needsLogicalRetirement && options.autoRetireLegacy !== false) {
+      if (envelopeStore) {
+        for (const ref of legacyRefsToCheck) {
+          if (ref !== committedEnvelopeRef && (await envelopeStore.hasEnvelope(ref))) {
+            logicalDeletions.push(await envelopeStore.deleteEnvelopeLogical(ref));
+          }
+        }
+      }
+      if (
+        latest.migrationPhase === WalMigrationPhase.CommittedPendingRetirement ||
+        latest.legacyRetired !== true ||
+        olderSlotHasLegacy
+      ) {
+        const nextGen = nextU64(latest.generation, "generation");
+        const retiredEncoded = await encodeAuthenticatedWalRecord(
+          {
+            vaultId: this.vaultId,
+            keyId: latest.keyId,
+            epoch: latest.epoch,
+            generation: nextGen,
+            attemptCounter: latest.attemptCounter,
+            completedAttemptCounter: latest.completedAttemptCounter,
+            prevRecordDigest: latest.recordDigest,
+            requestId: latest.requestId,
+            inputDigest: latest.inputDigest,
+            state: latest.state,
+            keyBindingDigest: latest.keyBindingDigest,
+            replayFenceIds: latest.replayFenceIds,
+            minEnvelopeVersion: latest.minEnvelopeVersion,
+            committedEnvelopeDigest: latest.committedEnvelopeDigest,
+            legacyEnvelopeRef: null,
+            legacyRetired: true,
+            migrationPhase: WalMigrationPhase.Retired,
+          },
+          macKey,
+          this._crypto
+        );
+        // Overwrite the inactive (previously older/legacy or torn) slot atomically!
+        await this._slots.writeSlotAtomicFlush(inactiveSlot, retiredEncoded.frame);
+        const prevActive = activeSlot;
+        activeSlot = inactiveSlot;
+        inactiveSlot = prevActive;
+        olderRecord = latest;
+        latest = retiredEncoded.record;
+        this._trustedMinGeneration = latest.generation;
+        retirementPerformed = true;
+      } else if (logicalDeletions.length > 0) {
+        retirementPerformed = true;
+      }
+    }
+
+    const bothSlotsLegacyFree =
+      latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 &&
+      latest.legacyEnvelopeRef === null &&
+      latest.legacyRetired === true &&
+      (!olderRecord || (olderRecord.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && olderRecord.legacyEnvelopeRef === null));
 
     // Unresolved Reserved attempt stays permanently consumed & fenced
     const unresolvedReserved = latest.state === WalRecordState.Reserved;
@@ -722,7 +1172,19 @@ export class OpfsDualSlotWal {
       unresolvedReserved,
       unresolvedRequestId: unresolvedReserved ? latest.requestId : null,
       replayFenceIds: [...replayFenceSet],
+      minEnvelopeVersion: latest.minEnvelopeVersion,
+      committedEnvelopeDigest: latest.committedEnvelopeDigest,
+      legacyRetired: latest.legacyRetired,
+      migrationPhase: latest.migrationPhase,
+      retirementPerformed,
+      bothSlotsLegacyFree,
+      logicalDeletions: Object.freeze(logicalDeletions),
+      logicalRetirementOnly: true,
+      opfsRemovalPhysicalErasureCredit: false,
       wholeStoreFreshness: NON_UPGRADABLE_BOUNDARIES.whole_store_freshness,
+      wholeStoreFreshnessBoundary: "WasmSign049WholeStoreFreshnessBoundary",
+      closesWasmSign049: false,
+      freshnessBoundaryNote: WAL_FRESHNESS_BOUNDARY_NOTE,
     };
   }
 
@@ -730,11 +1192,21 @@ export class OpfsDualSlotWal {
     return this.withExclusiveVaultLock(() => this._recoverLocked(options));
   }
 
-  async _appendTransitionLocked(transformFn) {
-    const state = await this._recoverLocked();
+  async _appendTransitionLocked(transformFn, recoverOptions = {}) {
+    const state = await this._recoverLocked(recoverOptions);
     const macKey = await this._requireMacKey();
     const nextGen = nextU64(state.latest.generation, "generation");
     const nextFields = await transformFn(state, nextGen);
+
+    const nextMinEnvVer = parseMinEnvelopeVersion(
+      nextFields.minEnvelopeVersion ?? state.latest.minEnvelopeVersion
+    );
+    if (nextMinEnvVer < state.latest.minEnvelopeVersion) {
+      throw new SigningError(
+        ErrorCode.ERR_WAL_REGRESSION,
+        `Refusing WAL minEnvelopeVersion downgrade from ${state.latest.minEnvelopeVersion} to ${nextMinEnvVer}`
+      );
+    }
 
     const encoded = await encodeAuthenticatedWalRecord(
       {
@@ -750,6 +1222,23 @@ export class OpfsDualSlotWal {
         state: nextFields.state,
         keyBindingDigest: nextFields.keyBindingDigest ?? state.latest.keyBindingDigest,
         replayFenceIds: nextFields.replayFenceIds ?? state.replayFenceIds,
+        minEnvelopeVersion: nextMinEnvVer,
+        committedEnvelopeDigest:
+          nextFields.committedEnvelopeDigest !== undefined
+            ? nextFields.committedEnvelopeDigest
+            : state.latest.committedEnvelopeDigest,
+        legacyEnvelopeRef:
+          nextFields.legacyEnvelopeRef !== undefined
+            ? nextFields.legacyEnvelopeRef
+            : state.latest.legacyEnvelopeRef,
+        legacyRetired:
+          nextFields.legacyRetired !== undefined
+            ? nextFields.legacyRetired
+            : state.latest.legacyRetired,
+        migrationPhase:
+          nextFields.migrationPhase !== undefined
+            ? nextFields.migrationPhase
+            : state.latest.migrationPhase,
       },
       macKey,
       this._crypto
@@ -759,11 +1248,134 @@ export class OpfsDualSlotWal {
     await this._slots.writeSlotAtomicFlush(state.inactiveSlot, encoded.frame);
     this._trustedMinGeneration = encoded.record.generation;
     this._trustedMinCounter = encoded.record.attemptCounter;
+    this._trustedMinEnvelopeVersion = encoded.record.minEnvelopeVersion;
     return {
       writtenSlot: state.inactiveSlot,
       previousSlot: state.activeSlot,
       record: encoded.record,
     };
+  }
+
+  // Phase 2 of crash-atomic v1->v2+ upgrade (SFC-010, SFC-028, SFC-037):
+  // Publishes the new minimum envelope version floor and exact committed envelope digest
+  // to the inactive WAL slot ONLY AFTER verifying the target envelope is staged & synced.
+  // Callers MUST hold `withExclusiveVaultLock`.
+  async publishEnvelopeUpgradeLocked({
+    targetEnvelope,
+    targetEnvelopeDigest = null,
+    targetEnvelopeRef = "envelope-v2.json",
+    envelopeStore = null,
+  }) {
+    if (!targetEnvelope || typeof targetEnvelope !== "object") {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "publishEnvelopeUpgradeLocked requires targetEnvelope");
+    }
+    const targetVer = parseMinEnvelopeVersion(targetEnvelope.schemaVersion);
+    if (targetVer < ENVELOPE_SCHEMA_VERSION_V2) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        `Upgrade target envelope must have schemaVersion >= 2, got ${targetVer}`
+      );
+    }
+    const computedDigest = await computeEnvelopeDigest(targetEnvelope, this._crypto);
+    if (targetEnvelopeDigest !== null && targetEnvelopeDigest !== computedDigest) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Target envelope digest mismatch before WAL publish");
+    }
+    // Enforce stage-and-sync BEFORE publish!
+    if (envelopeStore) {
+      const staged = await envelopeStore.readAndVerifyEnvelope(targetEnvelopeRef, computedDigest, this._crypto);
+      if (!staged.present || !staged.intact) {
+        throw new SigningError(
+          ErrorCode.ERR_STORAGE_FAILURE,
+          `Refusing WAL upgrade publish before staged envelope '${targetEnvelopeRef}' is flushed and verified (${String(staged.reason)})`
+        );
+      }
+    }
+    return this._appendTransitionLocked(
+      (state) => {
+        if (state.latest.state === WalRecordState.Revoked) {
+          throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot upgrade envelope on revoked key");
+        }
+        if (state.latest.keyId !== targetEnvelope.keyId || state.latest.epoch !== targetEnvelope.epoch) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Target envelope keyId/epoch does not match WAL");
+        }
+        if (targetVer < state.latest.minEnvelopeVersion) {
+          throw new SigningError(
+            ErrorCode.ERR_WAL_REGRESSION,
+            `Refusing envelope version downgrade from ${state.latest.minEnvelopeVersion} to ${targetVer}`
+          );
+        }
+        return {
+          state: state.latest.state,
+          attemptCounter: state.latest.attemptCounter,
+          completedAttemptCounter: state.latest.completedAttemptCounter,
+          requestId: state.latest.requestId,
+          inputDigest: state.latest.inputDigest,
+          replayFenceIds: state.replayFenceIds,
+          minEnvelopeVersion: targetVer,
+          committedEnvelopeDigest: computedDigest,
+          legacyEnvelopeRef: null,
+          legacyRetired: false,
+          migrationPhase: WalMigrationPhase.CommittedPendingRetirement,
+        };
+      },
+      { autoRetireLegacy: false }
+    );
+  }
+
+  // Phase 3 of crash-atomic upgrade: idempotent logical retirement across BOTH WAL A/B slots
+  // and OPFS envelope store. Callers MUST hold `withExclusiveVaultLock`.
+  async retireLegacyAcrossBothSlotsLocked({
+    envelopeStore = null,
+    committedEnvelopeRef = "envelope-v2.json",
+    legacyEnvelopeRef = "envelope-v1.json",
+  } = {}) {
+    return this._recoverLocked({
+      envelopeStore,
+      committedEnvelopeRef,
+      legacyEnvelopeRefToRetire: legacyEnvelopeRef,
+      autoRetireLegacy: true,
+    });
+  }
+
+  // Full crash-atomic v1->v2+ upgrade under exclusive lock:
+  // (1) stage & sync v2 -> (2) publish new A/B commitment -> (3) logically retire v1 across both slots.
+  async commitEnvelopeUpgrade({
+    targetEnvelope,
+    targetEnvelopeDigest = null,
+    targetEnvelopeRef = "envelope-v2.json",
+    legacyEnvelopeRef = "envelope-v1.json",
+    envelopeStore = null,
+  }) {
+    return this.withExclusiveVaultLock(async () => {
+      const digest = targetEnvelopeDigest ?? (await computeEnvelopeDigest(targetEnvelope, this._crypto));
+      if (envelopeStore) {
+        await envelopeStore.stageAndSyncEnvelope(targetEnvelopeRef, targetEnvelope, digest, this._crypto);
+      }
+      const published = await this.publishEnvelopeUpgradeLocked({
+        targetEnvelope,
+        targetEnvelopeDigest: digest,
+        targetEnvelopeRef,
+        envelopeStore,
+      });
+      const retired = await this.retireLegacyAcrossBothSlotsLocked({
+        envelopeStore,
+        committedEnvelopeRef: targetEnvelopeRef,
+        legacyEnvelopeRef,
+      });
+      return Object.freeze({
+        published,
+        retired,
+        committedEnvelopeDigest: digest,
+        minEnvelopeVersion: retired.minEnvelopeVersion,
+        bothSlotsLegacyFree: retired.bothSlotsLegacyFree,
+        logicalRetirementOnly: true,
+        opfsRemovalPhysicalErasureCredit: false,
+        wholeStoreFreshness: NON_UPGRADABLE_BOUNDARIES.whole_store_freshness,
+        wholeStoreFreshnessBoundary: "WasmSign049WholeStoreFreshnessBoundary",
+        closesWasmSign049: false,
+        freshnessBoundaryNote: WAL_FRESHNESS_BOUNDARY_NOTE,
+      });
+    });
   }
 
   async reserveAttemptLocked({ requestId, inputDigest, keyId, epoch, keyBindingDigest }) {

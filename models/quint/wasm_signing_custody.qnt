@@ -1408,3 +1408,628 @@ module wasm_signing_custody {
       .expect(invAll and witnessP256EnrollAndRevoke)
   }
 }
+
+// ============================================================================
+// SFC-028 / SFC-010 / SFC-027 / SFC-037:
+// Finite-state L2 crash-atomic OPFS WAL A/B v1->v2 migration & retirement model.
+//
+// Models explicit scoped consent, stage-and-sync v2 before WAL publish,
+// precommit crash recovery, postcommit crash recovery before logical retirement,
+// mid-retirement torn inactive-slot crash recovery, idempotent repeated recovery,
+// corrupt/missing committed pair fencing, and postcommit v1 floor enforcement.
+//
+// Permanent non-upgradable boundaries intentionally outside local store freshness:
+//   WASM-SIGN-048 (OPFS removal is logical only; zero physical erasure credit)
+//   WASM-SIGN-049 (deleted WAL or wholesale A/B snapshot rollback without external authority)
+// ============================================================================
+module wasm_wal_migration_core {
+  const MUT_REVIVE_V1_AFTER_FLOOR: bool
+  const MUT_PUBLISH_BEFORE_STAGE: bool
+  const MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED: bool
+  const MUT_CRASH_LEAVES_NEITHER_SLOT: bool
+
+  type WalSlotState =
+    | WSEmpty
+    | WSValid
+    | WSTorn
+    | WSCorruptMac
+
+  type WalMigSlot = {
+    state: WalSlotState,
+    gen: int,
+    prevGen: int,
+    minEnvVer: int,
+    committedDigest: int,
+    legacyRefPresent: bool,
+    retiredFlag: bool,
+  }
+
+  type MigState = {
+    slotA: WalMigSlot,
+    slotB: WalMigSlot,
+    v1FilePresent: bool,
+    v2FileStaged: bool,
+    v2FileIntact: bool,
+    v2FileDigest: int,
+    consentGranted: bool,
+    vaultFenced: bool,
+    crashed: bool,
+    highWaterFloor: int,
+    highWaterGen: int,
+    admittedEnvVer: int,
+    v1AdmittedPostCommit: bool,
+    publishedWithoutStage: bool,
+    recoveredNeitherSlotUnfenced: bool,
+    recoveredDivergentOrUnretired: bool,
+    repeatedRecoveries: int,
+    preCommitRecoveries: int,
+    postCommitRecoveries: int,
+    tornRetirementRecoveries: int,
+    corruptPairFences: int,
+  }
+
+  var mig: MigState
+
+  pure val emptyMigSlot: WalMigSlot = {
+    state: WSEmpty,
+    gen: 0,
+    prevGen: 0,
+    minEnvVer: 0,
+    committedDigest: 0,
+    legacyRefPresent: false,
+    retiredFlag: false,
+  }
+
+  pure val initialV1Slot: WalMigSlot = {
+    state: WSValid,
+    gen: 1,
+    prevGen: 0,
+    minEnvVer: 1,
+    committedDigest: 1,
+    legacyRefPresent: true,
+    retiredFlag: false,
+  }
+
+  pure def slotValid(s: WalMigSlot): bool =
+    s.state == WSValid and s.gen > 0
+
+  pure def slotsEqual(a: WalMigSlot, b: WalMigSlot): bool =
+    a.state == b.state and a.gen == b.gen and a.prevGen == b.prevGen and
+    a.minEnvVer == b.minEnvVer and a.committedDigest == b.committedDigest and
+    a.legacyRefPresent == b.legacyRefPresent and a.retiredFlag == b.retiredFlag
+
+  pure def hasDivergent(a: WalMigSlot, b: WalMigSlot): bool =
+    slotValid(a) and slotValid(b) and a.gen == b.gen and not(slotsEqual(a, b))
+
+  pure def chainOk(a: WalMigSlot, b: WalMigSlot): bool =
+    if (slotValid(a) and slotValid(b))
+      if (a.gen == b.gen) slotsEqual(a, b)
+      else if (a.gen > b.gen) (a.gen == b.gen + 1 and a.prevGen == b.gen and a.minEnvVer >= b.minEnvVer)
+      else (b.gen == a.gen + 1 and b.prevGen == a.gen and b.minEnvVer >= a.minEnvVer)
+    else
+      slotValid(a) or slotValid(b)
+
+  pure def activeIsA(st: MigState): bool =
+    slotValid(st.slotA) and (not(slotValid(st.slotB)) or st.slotA.gen >= st.slotB.gen)
+
+  pure def activeSlot(st: MigState): WalMigSlot =
+    if (activeIsA(st)) st.slotA
+    else if (slotValid(st.slotB)) st.slotB
+    else emptyMigSlot
+
+  pure def inactiveSlot(st: MigState): WalMigSlot =
+    if (activeIsA(st)) st.slotB else st.slotA
+
+  pure def bothSlotsRetiredClean(st: MigState): bool =
+    slotValid(st.slotA) and slotValid(st.slotB) and
+    not(hasDivergent(st.slotA, st.slotB)) and
+    st.slotA.minEnvVer >= 2 and st.slotB.minEnvVer >= 2 and
+    not(st.slotA.legacyRefPresent) and not(st.slotB.legacyRefPresent) and
+    (st.slotA.retiredFlag or st.slotB.retiredFlag)
+
+  action init: bool = all {
+    mig' = {
+      slotA: initialV1Slot,
+      slotB: emptyMigSlot,
+      v1FilePresent: true,
+      v2FileStaged: false,
+      v2FileIntact: false,
+      v2FileDigest: 0,
+      consentGranted: false,
+      vaultFenced: false,
+      crashed: false,
+      highWaterFloor: 1,
+      highWaterGen: 1,
+      admittedEnvVer: 0,
+      v1AdmittedPostCommit: false,
+      publishedWithoutStage: false,
+      recoveredNeitherSlotUnfenced: false,
+      recoveredDivergentOrUnretired: false,
+      repeatedRecoveries: 0,
+      preCommitRecoveries: 0,
+      postCommitRecoveries: 0,
+      tornRetirementRecoveries: 0,
+      corruptPairFences: 0,
+    },
+  }
+
+  // 1. Grant explicit scoped (vault, key, epoch) legacy v1->v2 migration consent (SFC-027)
+  action grantExplicitConsent: bool = all {
+    not(mig.vaultFenced),
+    not(mig.crashed),
+    not(mig.consentGranted),
+    activeSlot(mig).minEnvVer == 1,
+    mig' = { ...mig, consentGranted: true },
+  }
+
+  // 2. Stage and sync authenticated v2 envelope BEFORE publishing WAL commitment (SFC-028)
+  action stageV2Envelope: bool = all {
+    not(mig.vaultFenced),
+    not(mig.crashed),
+    mig.consentGranted,
+    activeSlot(mig).minEnvVer == 1,
+    not(mig.v2FileStaged),
+    mig' = {
+      ...mig,
+      v2FileStaged: true,
+      v2FileIntact: true,
+      v2FileDigest: 2,
+    },
+  }
+
+  // 3. Crash BEFORE WAL publish (must recover precommit v1 state)
+  action crashBeforePublish: bool = all {
+    not(mig.vaultFenced),
+    not(mig.crashed),
+    activeSlot(mig).minEnvVer == 1,
+    mig.v2FileStaged,
+    mig' = { ...mig, crashed: true, admittedEnvVer: 0 },
+  }
+
+  // 4. Publish new committed v2 generation to inactive WAL slot (SFC-010, SFC-028)
+  action publishV2Commit: bool = {
+    val act = activeSlot(mig)
+    val nextGen = act.gen + 1
+    val stagedOk = mig.v2FileStaged and mig.v2FileIntact and mig.v2FileDigest == 2
+    val allowed = if (MUT_PUBLISH_BEFORE_STAGE) true else stagedOk
+    val publishedSlot: WalMigSlot = {
+      state: WSValid,
+      gen: nextGen,
+      prevGen: act.gen,
+      minEnvVer: 2,
+      committedDigest: 2,
+      legacyRefPresent: false,
+      retiredFlag: false,
+    }
+    val tornActive: WalMigSlot = { ...act, state: WSTorn }
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      mig.consentGranted,
+      act.minEnvVer == 1,
+      act.gen < 4,
+      allowed,
+      if (MUT_CRASH_LEAVES_NEITHER_SLOT) {
+        // Mutant: overwrites active slot in place and crashes, leaving neither slot valid
+        mig' = {
+          ...mig,
+          slotA: if (activeIsA(mig)) tornActive else emptyMigSlot,
+          slotB: if (activeIsA(mig)) emptyMigSlot else tornActive,
+          crashed: true,
+          admittedEnvVer: 0,
+        }
+      } else {
+        mig' = {
+          ...mig,
+          slotA: if (activeIsA(mig)) mig.slotA else publishedSlot,
+          slotB: if (activeIsA(mig)) publishedSlot else mig.slotB,
+          highWaterFloor: 2,
+          highWaterGen: nextGen,
+          admittedEnvVer: 0,
+          publishedWithoutStage: mig.publishedWithoutStage or not(stagedOk),
+        }
+      },
+    }
+  }
+
+  // 5. Crash AFTER publish and BEFORE logical retirement of v1 (SFC-028, SFC-037)
+  action crashAfterPublishBeforeRetire: bool = {
+    val act = activeSlot(mig)
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      act.minEnvVer == 2,
+      not(act.retiredFlag),
+      mig' = { ...mig, crashed: true, admittedEnvVer: 0 },
+    }
+  }
+
+  // 6. Crash DURING retirement write -> tears inactive slot while keeping published v2 slot intact
+  action crashMidRetirementTornInactive: bool = {
+    val act = activeSlot(mig)
+    val tornSlot: WalMigSlot = { ...inactiveSlot(mig), state: WSTorn }
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      act.minEnvVer == 2,
+      not(act.retiredFlag),
+      mig' = {
+        ...mig,
+        slotA: if (activeIsA(mig)) mig.slotA else tornSlot,
+        slotB: if (activeIsA(mig)) tornSlot else mig.slotB,
+        crashed: true,
+        admittedEnvVer: 0,
+      },
+    }
+  }
+
+  // 7. Logical retirement across BOTH WAL A/B slots + logical OPFS v1 removal (SFC-037)
+  action retireLegacyLogicalAndOverwriteOlderSlot: bool = {
+    val act = activeSlot(mig)
+    val nextGen = act.gen + 1
+    val v2Intact = mig.v2FileStaged and mig.v2FileIntact and mig.v2FileDigest == 2
+    val retiredSlot: WalMigSlot = {
+      state: WSValid,
+      gen: nextGen,
+      prevGen: act.gen,
+      minEnvVer: 2,
+      committedDigest: 2,
+      legacyRefPresent: false,
+      retiredFlag: true,
+    }
+    val badUnretiredActive: WalMigSlot = { ...act, retiredFlag: true }
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      act.minEnvVer == 2,
+      not(bothSlotsRetiredClean(mig)),
+      act.gen < 6,
+      if (not(v2Intact)) {
+        mig' = {
+          ...mig,
+          vaultFenced: true,
+          corruptPairFences: if (mig.corruptPairFences < 2) mig.corruptPairFences + 1 else 2,
+        }
+      } else if (MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED) {
+        // Mutant: marks active slot retired WITHOUT overwriting the older v1 slot!
+        mig' = {
+          ...mig,
+          slotA: if (activeIsA(mig)) badUnretiredActive else mig.slotA,
+          slotB: if (activeIsA(mig)) mig.slotB else badUnretiredActive,
+          v1FilePresent: false,
+          recoveredDivergentOrUnretired: true,
+        }
+      } else {
+        mig' = {
+          ...mig,
+          slotA: if (activeIsA(mig)) mig.slotA else retiredSlot,
+          slotB: if (activeIsA(mig)) retiredSlot else mig.slotB,
+          v1FilePresent: false,
+          highWaterGen: nextGen,
+        }
+      },
+    }
+  }
+
+  // 8. Inject corrupt/missing committed v2 pair -> recovery MUST fence the vault (SFC-037)
+  action corruptCommittedV2Pair: bool = {
+    val act = activeSlot(mig)
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      act.minEnvVer == 2,
+      mig.v2FileIntact,
+      mig' = { ...mig, v2FileIntact: false, crashed: true, admittedEnvVer: 0 },
+    }
+  }
+
+  // 9. Crash recovery + idempotent repeated recovery (SFC-028, SFC-037)
+  action recoverFromCrash: bool = {
+    val act = activeSlot(mig)
+    val inact = inactiveSlot(mig)
+    val hasAnyValid = slotValid(mig.slotA) or slotValid(mig.slotB)
+    val div = hasDivergent(mig.slotA, mig.slotB)
+    val chain = chainOk(mig.slotA, mig.slotB)
+    val noRegress = act.gen >= mig.highWaterGen and act.minEnvVer >= mig.highWaterFloor
+    val v2PairOk = act.minEnvVer != 2 or (mig.v2FileStaged and mig.v2FileIntact and mig.v2FileDigest == 2)
+    val validRecovery = hasAnyValid and not(div) and chain and noRegress and v2PairOk
+    val wasTorn = inact.state == WSTorn
+    val needsRetire = act.minEnvVer == 2 and (not(bothSlotsRetiredClean(mig)) or mig.v1FilePresent)
+    val nextGen = act.gen + 1
+    val nextRep = if (mig.repeatedRecoveries < 2) mig.repeatedRecoveries + 1 else 2
+    val retiredSlot: WalMigSlot = {
+      state: WSValid,
+      gen: nextGen,
+      prevGen: act.gen,
+      minEnvVer: 2,
+      committedDigest: 2,
+      legacyRefPresent: false,
+      retiredFlag: true,
+    }
+    all {
+      not(mig.vaultFenced),
+      mig.crashed or mig.repeatedRecoveries < 2,
+      if (not(validRecovery)) {
+        if (MUT_CRASH_LEAVES_NEITHER_SLOT and not(hasAnyValid)) {
+          // Mutant: fails to fence when neither slot is intact
+          mig' = {
+            ...mig,
+            crashed: false,
+            vaultFenced: false,
+            recoveredNeitherSlotUnfenced: true,
+          }
+        } else if (MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED and div) {
+          mig' = {
+            ...mig,
+            crashed: false,
+            vaultFenced: false,
+            recoveredDivergentOrUnretired: true,
+          }
+        } else {
+          mig' = {
+            ...mig,
+            crashed: false,
+            vaultFenced: true,
+            corruptPairFences: if (mig.corruptPairFences < 2) mig.corruptPairFences + 1 else 2,
+          }
+        }
+      } else if (act.minEnvVer == 1) {
+        // Precommit recovery: drop uncommitted staged v2, preserve v1
+        mig' = {
+          ...mig,
+          crashed: false,
+          v2FileStaged: false,
+          v2FileIntact: false,
+          v2FileDigest: 0,
+          preCommitRecoveries: if (mig.preCommitRecoveries < 2) mig.preCommitRecoveries + 1 else 2,
+          repeatedRecoveries: nextRep,
+        }
+      } else if (needsRetire and act.gen < 6) {
+        // Postcommit crash recovery: idempotently finish logical retirement across both slots
+        mig' = {
+          ...mig,
+          slotA: if (activeIsA(mig)) mig.slotA else retiredSlot,
+          slotB: if (activeIsA(mig)) retiredSlot else mig.slotB,
+          v1FilePresent: false,
+          crashed: false,
+          highWaterGen: nextGen,
+          postCommitRecoveries: if (mig.postCommitRecoveries < 2) mig.postCommitRecoveries + 1 else 2,
+          tornRetirementRecoveries:
+            if (wasTorn)
+              (if (mig.tornRetirementRecoveries < 2) mig.tornRetirementRecoveries + 1 else 2)
+            else mig.tornRetirementRecoveries,
+          repeatedRecoveries: nextRep,
+        }
+      } else {
+        // Already retired across both slots: idempotent no-op (no generation burn!)
+        mig' = {
+          ...mig,
+          crashed: false,
+          repeatedRecoveries: nextRep,
+        }
+      },
+    }
+  }
+
+  // 10. Envelope admission gate (SFC-010, SFC-027, SFC-028):
+  // Admits ONLY the envelope version authorized by the committed WAL generation.
+  action attemptAdmitEnvelope(envVer: int): bool = {
+    val act = activeSlot(mig)
+    val postCommit = act.minEnvVer >= 2 or mig.highWaterFloor >= 2
+    val v1AllowedClean = envVer == 1 and not(postCommit) and mig.v1FilePresent
+    val v2AllowedClean = envVer == 2 and act.minEnvVer == 2 and mig.v2FileStaged and mig.v2FileIntact and mig.v2FileDigest == 2
+    val v1MutantRevive = MUT_REVIVE_V1_AFTER_FLOOR and envVer == 1 and postCommit
+    all {
+      not(mig.vaultFenced),
+      not(mig.crashed),
+      v1AllowedClean or v2AllowedClean or v1MutantRevive,
+      mig' = {
+        ...mig,
+        admittedEnvVer: envVer,
+        v1AdmittedPostCommit: mig.v1AdmittedPostCommit or (envVer == 1 and postCommit),
+      },
+    }
+  }
+
+  action step: bool = any {
+    grantExplicitConsent,
+    stageV2Envelope,
+    crashBeforePublish,
+    publishV2Commit,
+    crashAfterPublishBeforeRetire,
+    crashMidRetirementTornInactive,
+    retireLegacyLogicalAndOverwriteOlderSlot,
+    corruptCommittedV2Pair,
+    recoverFromCrash,
+    attemptAdmitEnvelope(1),
+    attemptAdmitEnvelope(2),
+  }
+
+  // ==================== SFC-028 SAFETY INVARIANTS ====================
+
+  // Postcommit states can NEVER admit v1 (even with consent or after crash before deletion)
+  val invNoV1AfterCommit: bool =
+    not(mig.v1AdmittedPostCommit) and
+    ((mig.highWaterFloor >= 2 and not(mig.vaultFenced)) implies (
+      activeSlot(mig).minEnvVer >= 2 and mig.admittedEnvVer != 1
+    ))
+
+  // WAL publish NEVER precedes staged & synced v2 envelope
+  val invStageBeforePublish: bool =
+    not(mig.publishedWithoutStage) and
+    ((mig.highWaterFloor >= 2 and not(mig.vaultFenced) and not(mig.crashed)) implies mig.v2FileStaged)
+
+  // Once retired, NEITHER WAL A/B slot retains legacy v1 metadata/reference and v1 file is logically removed
+  val invRetiredSlotsNoLegacy: bool =
+    not(mig.recoveredDivergentOrUnretired) and
+    ((not(mig.vaultFenced) and not(mig.crashed) and activeSlot(mig).retiredFlag) implies (
+      not(mig.v1FilePresent) and
+      bothSlotsRetiredClean(mig)
+    ))
+
+  // Atomic inactive-slot write discipline: unfenced recovered states ALWAYS have >= 1 valid chained slot
+  val invAtomicSlotPreservation: bool =
+    not(mig.recoveredNeitherSlotUnfenced) and
+    ((not(mig.vaultFenced) and not(mig.crashed)) implies (
+      (slotValid(mig.slotA) or slotValid(mig.slotB)) and
+      chainOk(mig.slotA, mig.slotB) and
+      not(hasDivergent(mig.slotA, mig.slotB))
+    ))
+
+  // Unfenced postcommit state MUST have an intact authenticated v2 envelope pair
+  val invCommittedPairOrFenced: bool =
+    ((not(mig.vaultFenced) and not(mig.crashed) and activeSlot(mig).minEnvVer == 2) implies (
+      mig.v2FileStaged and mig.v2FileIntact and mig.v2FileDigest == 2
+    ))
+
+  val invWalMigration: bool = and {
+    invNoV1AfterCommit,
+    invStageBeforePublish,
+    invRetiredSlotsNoLegacy,
+    invAtomicSlotPreservation,
+    invCommittedPairOrFenced,
+  }
+
+  // ==================== REACHABILITY WITNESSES ====================
+  val witnessMigrationRetiredAndV2Admitted: bool =
+    not(mig.vaultFenced) and bothSlotsRetiredClean(mig) and not(mig.v1FilePresent) and mig.admittedEnvVer == 2
+  val witnessPreCommitCrashRecovered: bool =
+    not(mig.vaultFenced) and mig.preCommitRecoveries >= 1 and activeSlot(mig).minEnvVer == 1
+  val witnessPostCommitCrashRecovered: bool =
+    not(mig.vaultFenced) and mig.postCommitRecoveries >= 1 and bothSlotsRetiredClean(mig)
+  val witnessTornRetirementRecovered: bool =
+    not(mig.vaultFenced) and mig.tornRetirementRecoveries >= 1 and bothSlotsRetiredClean(mig)
+  val witnessCorruptPairFenced: bool =
+    mig.vaultFenced and mig.corruptPairFences >= 1
+}
+
+// Clean instantiated L2 WAL migration model (all mutant switches false)
+module wasm_wal_migration {
+  import wasm_wal_migration_core(
+    MUT_REVIVE_V1_AFTER_FLOOR = false,
+    MUT_PUBLISH_BEFORE_STAGE = false,
+    MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED = false,
+    MUT_CRASH_LEAVES_NEITHER_SLOT = false,
+  ).*
+
+  // Test 1: Precommit crash after staging recovers clean v1 precommit state
+  run preCommitCrashRecoveryTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(crashBeforePublish)
+      .then(recoverFromCrash)
+      .then(attemptAdmitEnvelope(1))
+      .expect(invWalMigration and witnessPreCommitCrashRecovered and mig.admittedEnvVer == 1)
+  }
+
+  // Test 2: Crash AFTER publish and BEFORE deletion -> recovery retires both slots idempotently & admits v2
+  run postCommitCrashIdempotentRetirementTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(crashAfterPublishBeforeRetire)
+      .then(recoverFromCrash)
+      .then(recoverFromCrash)
+      .then(attemptAdmitEnvelope(2))
+      .expect(invWalMigration and witnessPostCommitCrashRecovered and witnessMigrationRetiredAndV2Admitted and mig.highWaterGen == 3)
+  }
+
+  // Test 3: Crash mid-retirement tearing inactive slot -> recovery ignores torn slot and completes retirement
+  run tornMidRetirementRecoveryTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(crashMidRetirementTornInactive)
+      .then(recoverFromCrash)
+      .then(attemptAdmitEnvelope(2))
+      .expect(invWalMigration and witnessTornRetirementRecovered and witnessMigrationRetiredAndV2Admitted)
+  }
+
+  // Test 4: Corrupt committed v2 pair fences vault on recovery
+  run corruptCommittedPairFencesTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(corruptCommittedV2Pair)
+      .then(recoverFromCrash)
+      .expect(invWalMigration and witnessCorruptPairFenced)
+  }
+}
+
+// Negative-Control Mutant M1 (<= 5 steps): revives/admits v1 after WAL floor raise (violates invNoV1AfterCommit)
+module mut_revive_v1_after_floor {
+  import wasm_wal_migration_core(
+    MUT_REVIVE_V1_AFTER_FLOOR = true,
+    MUT_PUBLISH_BEFORE_STAGE = false,
+    MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED = false,
+    MUT_CRASH_LEAVES_NEITHER_SLOT = false,
+  ).*
+
+  run reviveV1AfterFloorBreaksInvTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(attemptAdmitEnvelope(1))
+      .expect(not(invNoV1AfterCommit))
+  }
+}
+
+// Negative-Control Mutant M2 (<= 5 steps): publishes WAL v2 commit before staging v2 (violates invStageBeforePublish)
+module mut_publish_before_stage {
+  import wasm_wal_migration_core(
+    MUT_REVIVE_V1_AFTER_FLOOR = false,
+    MUT_PUBLISH_BEFORE_STAGE = true,
+    MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED = false,
+    MUT_CRASH_LEAVES_NEITHER_SLOT = false,
+  ).*
+
+  run publishBeforeStageBreaksInvTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(publishV2Commit)
+      .expect(not(invStageBeforePublish))
+  }
+}
+
+// Negative-Control Mutant M3 (<= 5 steps): claims retirement while leaving older v1 slot unretired (violates invRetiredSlotsNoLegacy)
+module mut_crash_leaves_both_slots_unretired {
+  import wasm_wal_migration_core(
+    MUT_REVIVE_V1_AFTER_FLOOR = false,
+    MUT_PUBLISH_BEFORE_STAGE = false,
+    MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED = true,
+    MUT_CRASH_LEAVES_NEITHER_SLOT = false,
+  ).*
+
+  run bothSlotsUnretiredBreaksInvTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(retireLegacyLogicalAndOverwriteOlderSlot)
+      .expect(not(invRetiredSlotsNoLegacy))
+  }
+}
+
+// Negative-Control Mutant M4 (<= 5 steps): crash overwrites active slot in-place leaving neither slot valid without fencing (violates invAtomicSlotPreservation)
+module mut_crash_leaves_neither_slot {
+  import wasm_wal_migration_core(
+    MUT_REVIVE_V1_AFTER_FLOOR = false,
+    MUT_PUBLISH_BEFORE_STAGE = false,
+    MUT_CRASH_LEAVES_BOTH_SLOTS_UNRETIRED = false,
+    MUT_CRASH_LEAVES_NEITHER_SLOT = true,
+  ).*
+
+  run neitherSlotUnfencedBreaksInvTest = {
+    init
+      .then(grantExplicitConsent)
+      .then(stageV2Envelope)
+      .then(publishV2Commit)
+      .then(recoverFromCrash)
+      .expect(not(invAtomicSlotPreservation))
+  }
+}
