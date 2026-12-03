@@ -397,8 +397,8 @@ requirement Ecdsa002TypeSeparation:
   priority MUST
   owner "arithmetic library"
   role gap
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "NonZeroScalarSecp256k1"
-  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "668d0c049b23194f9191aba55cfec5542d180d250d572b0e9de6bd6725830af9" symbol "NonZeroScalarP256"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "NonZeroScalarSecp256k1"
+  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "fda576d3c2004eaba956484a97acac284c35e701f97f8b7ea5af88c51ab1d42a" symbol "NonZeroScalarP256"
   x-evidence.lane "moon-prove"
   x-cag.gate "CAG-22"
   x-evidence.control "ecdsa_low_s_select_bound and low_s_is_canonical enforce nonzero scalar bounds under both default and --machine-int preludes"
@@ -415,7 +415,7 @@ requirement Ecdsa003LimbCarryContracts:
   owner "arithmetic library"
   role gap
   code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "ffa72810d2730a8cdaa154fcbd6f50f58883973f7c48e1daf8dea1673ed33421" symbol "ecdsa_shift_adc_u32_in_u64"
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "reduce_u512_mod_p_secp256k1"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "reduce_u512_mod_p_secp256k1"
   x-evidence.lane "moon-prove"
   x-cag.gate "CAG-02"
   x-evidence.control "FM-Q1 dual-prelude ProofGatePolicy rejects cross-prelude swap, dropped split-leaf goals, and machine-int wraparound on ecdsa_shift_adc_u32_in_u64/sbb/mac and 33-bit fold carry mirror kernels"
@@ -433,7 +433,7 @@ requirement Ecdsa007CtLookupBounds:
   role gap
   code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "ffa72810d2730a8cdaa154fcbd6f50f58883973f7c48e1daf8dea1673ed33421" symbol "ecdsa_ct_lookup_window_bound"
   code_pin "../../../libs/crypto_proof_kernels/kernels.mbt" sha256 "550689460626b7f777ce1143d5c1398335dfd22e30275f97599db97ba89ab2cc" symbol "comb_15_entry_index_ok"
-  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "b693b9e528be1eb9c61946f9ebc47b2038156fb0bec04accb0dd2ce64f2b5aca" symbol "scalar_mul_base_ct_secp256k1"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "dfae35937456c66f2599f55682409ce0a3557f1275ca46c717f2d45e8ee889dd" symbol "scalar_mul_base_ct_secp256k1"
   x-evidence.lane "moon-prove"
   x-cag.gate "CAG-17"
   x-evidence.control "Out-of-range fixed-window index violates ecdsa_ct_lookup_window_bound and comb_15_entry_index_ok under --machine-int"
@@ -469,7 +469,7 @@ requirement Ecdsa010LowSBoundContract:
   role gap
   code_pin "../../../proofs/crypto/ecdsa_kernels.mbt" sha256 "ffa72810d2730a8cdaa154fcbd6f50f58883973f7c48e1daf8dea1673ed33421" symbol "ecdsa_low_s_select_bound"
   code_pin "../../../libs/crypto_proof_kernels/kernels.mbt" sha256 "550689460626b7f777ce1143d5c1398335dfd22e30275f97599db97ba89ab2cc" symbol "low_s_select_u64_limb"
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "normalize_low_s_secp256k1"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "normalize_low_s_secp256k1"
   x-evidence.lane "moon-prove"
   x-cag.gate "CAG-08"
   x-evidence.control "Unnormalized high-S output fails ecdsa_low_s_select_bound and low_s_select_u64_limb contract under --machine-int"
@@ -789,8 +789,8 @@ requirement Ecdsa003UnboundedReferenceReplay:
   priority MUST
   owner "arithmetic library"
   role gap
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "reduce_u512_mod_n_secp256k1"
-  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "668d0c049b23194f9191aba55cfec5542d180d250d572b0e9de6bd6725830af9" symbol "reduce_u512_mod_p_p256"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "reduce_u512_mod_n_secp256k1"
+  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "fda576d3c2004eaba956484a97acac284c35e701f97f8b7ea5af88c51ab1d42a" symbol "reduce_u512_mod_p_p256"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-03"
   x-evidence.control "Fold-drop negative control fails U512 boundary stress inputs (0, m-1, m, m+1, (m-1)^2, m^2-1, 2^512-1)"
@@ -823,8 +823,8 @@ requirement Ecdsa005ProjectiveExhaustiveReplay:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "b693b9e528be1eb9c61946f9ebc47b2038156fb0bec04accb0dd2ce64f2b5aca" symbol "add_mixed"
-  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "f0c98c3f5a23c115ab12e4ddc4cb804ef085d42c3a158fbb3b495407e5fc99a6" symbol "add_mixed"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "dfae35937456c66f2599f55682409ce0a3557f1275ca46c717f2d45e8ee889dd" symbol "add_mixed"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "b7ec5c99a42cdbeeb076088c6108066d3042ec626027764524eb718b7eae9ea2" symbol "add_mixed"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-04"
   x-evidence.control "Exhaustive 4,489 ordered pairs on E(F_79) (incl. P=Q, P=-Q, inf) and 4,422 finite-Q mixed pairs match exact affine arithmetic; Z=0 gated before to_affine"
@@ -840,8 +840,8 @@ requirement Ecdsa006Sec1PubkeyValidation:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "b693b9e528be1eb9c61946f9ebc47b2038156fb0bec04accb0dd2ce64f2b5aca" symbol "from_sec1_bytes"
-  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "f0c98c3f5a23c115ab12e4ddc4cb804ef085d42c3a158fbb3b495407e5fc99a6" symbol "from_sec1_bytes"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "dfae35937456c66f2599f55682409ce0a3557f1275ca46c717f2d45e8ee889dd" symbol "from_sec1_bytes"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "b7ec5c99a42cdbeeb076088c6108066d3042ec626027764524eb718b7eae9ea2" symbol "from_sec1_bytes"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-05"
   x-evidence.control "Exhaustive toy decompression (33 valid x / 46 rejected incl. non-residues) plus Wycheproof invalid/twist/hybrid-prefix (0x06/0x07) rejection vectors"
@@ -891,7 +891,7 @@ requirement Ecdsa010ProfileLowSAdjudication:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "is_low_s_secp256k1"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "is_low_s_secp256k1"
   code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-08"
@@ -1035,7 +1035,7 @@ requirement Ecdsa004FermatInversionCt:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "FpSecp256k1::inv_ct"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "FpSecp256k1::inv_ct"
   code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "80a51b86da58e624f9f7bccde5a72ce00b4a1847523630f297ab58fb2b4b4353" symbol "build_ct_receipt"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-18"
@@ -1054,8 +1054,8 @@ requirement Ecdsa007FixedWindowScalarMulCt:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "b693b9e528be1eb9c61946f9ebc47b2038156fb0bec04accb0dd2ce64f2b5aca" symbol "scalar_mul_base_ct_secp256k1"
-  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "f0c98c3f5a23c115ab12e4ddc4cb804ef085d42c3a158fbb3b495407e5fc99a6" symbol "scalar_mul_base_ct_p256"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "dfae35937456c66f2599f55682409ce0a3557f1275ca46c717f2d45e8ee889dd" symbol "scalar_mul_base_ct_secp256k1"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "b7ec5c99a42cdbeeb076088c6108066d3042ec626027764524eb718b7eae9ea2" symbol "scalar_mul_base_ct_p256"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-17"
   x-evidence.control "Native ConstantTimeEvidenceReceipt covering ct_lookup_u256 and fixed-window [k]G table scan paired with leaky index-branch control triggering |t| > 4.5"
@@ -1228,8 +1228,8 @@ requirement Cag09Sec1PointEncodingStrictness:
   priority MUST
   owner "ecdsa library"
   role gap
-  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "b693b9e528be1eb9c61946f9ebc47b2038156fb0bec04accb0dd2ce64f2b5aca" symbol "from_sec1_bytes"
-  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "f0c98c3f5a23c115ab12e4ddc4cb804ef085d42c3a158fbb3b495407e5fc99a6" symbol "from_sec1_bytes"
+  code_pin "../../../libs/crypto_curve/secp256k1.mbt" sha256 "dfae35937456c66f2599f55682409ce0a3557f1275ca46c717f2d45e8ee889dd" symbol "from_sec1_bytes"
+  code_pin "../../../libs/crypto_curve/p256.mbt" sha256 "b7ec5c99a42cdbeeb076088c6108066d3042ec626027764524eb718b7eae9ea2" symbol "from_sec1_bytes"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-09"
   x-release.requirement "CAG-09"
@@ -1247,7 +1247,7 @@ requirement Cag16BiasedNonceAndMinervaImmunity:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/rfc6979.mbt" sha256 "85e7a54ddf40a5f87d3624f5a46018aed938faea18d65e565392deee08732177" symbol "derive_k_secp256k1"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-16"
   x-release.requirement "CAG-16"
@@ -1264,8 +1264,8 @@ requirement Cag18ZeroVarTimeDivModDisassembly:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "940d0ba60ed6feb40ab62c5a1cae398c3e1ee3308e3d5669fd260281a7e770a8" symbol "FpSecp256k1::inv_ct"
-  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "668d0c049b23194f9191aba55cfec5542d180d250d572b0e9de6bd6725830af9" symbol "FpP256::inv_ct"
+  code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "FpSecp256k1::inv_ct"
+  code_pin "../../../libs/crypto_field/p256.mbt" sha256 "fda576d3c2004eaba956484a97acac284c35e701f97f8b7ea5af88c51ab1d42a" symbol "FpP256::inv_ct"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-18"
   x-release.requirement "CAG-18"
@@ -1301,7 +1301,7 @@ requirement Cag24CompilerSafeExplicitBzeroZeroization:
   owner "crypto_ffi maintainers"
   role gap
   code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "secret_arena_wipe_count"
-  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9" symbol "mbcrypto_secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac" symbol "mbcrypto_secret_arena_policy_flags"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-24"
   x-release.requirement "CAG-24"
@@ -1541,15 +1541,15 @@ evidence EvNativeCtReceipt:
   kind x-ecdsa.ct-receipt
   label derived
   tool crypto-core-ct
-  file "receipts/ecdsa-native-ct-receipt.json" sha256 "88f323007df5bac789969b75f693919a29ddd9b0abb9d2cb0d9fe02331770c21"
+  file "receipts/ecdsa-native-ct-receipt.json" sha256 "8c469f0960637a831e8547e332f247e6250870df712833661ba6a2b138326126"
   trace "receipts/ecdsa-native-ct-receipt.json"
-  x-receipt.sha256 "88f323007df5bac789969b75f693919a29ddd9b0abb9d2cb0d9fe02331770c21"
+  x-receipt.sha256 "8c469f0960637a831e8547e332f247e6250870df712833661ba6a2b138326126"
   x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.saturated-sha256 "53cee5440d2e009b1aac9652fa8d314068e7133795b6f7ca0d4a4e0075d8fbc1"
+  x-receipt.saturated-sha256 "c280f4640d02b296d7ed640da930ab128c21874e01ac3de2e8dedf2cce128c9d"
   x-receipt.huginn-receipt "receipts/ecdsa-native-ct-huginn-receipt.json"
-  x-receipt.huginn-sha256 "e4b840bb737ea71a4f4eb94ee4700911b62767dd77e28322c575e095e3d352dc"
+  x-receipt.huginn-sha256 "1afbb597635e27d99c1818e2ec8c9f87a976c51263939155bbcb27ddf80863cc"
   x-receipt.huginn-saturated-receipt "receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
-  x-receipt.huginn-saturated-sha256 "d385e66876837b2fc64028b02b5619a0f289f50a541bd545daa3efe2bb2c250a"
+  x-receipt.huginn-saturated-sha256 "130f14f5ca867d35a410ab454b4503e47f6297fbb62369c1eb1f341596b504e3"
   x-receipt.verdict "Admitted"
   x-receipt.tier "TargetVerified"
   backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt, Cag16BiasedNonceAndMinervaImmunity, Cag18ZeroVarTimeDivModDisassembly, Cag19CompilerBarrierOptimizationResistance, Cag24CompilerSafeExplicitBzeroZeroization
@@ -1577,7 +1577,7 @@ requirement Ecdsa003SilverfireFieldBvProof:
   WHERE ha : `a < (1#64 <<< 29)`
   WHERE hb : `b < (1#64 <<< 29)`
   THE `silverfire_fe9_limb29_no_overflow` SHALL PROVE `(a * b).toNat = a.toNat * b.toNat ∧ (a * b) < (1#64 <<< 58) ∧ 9#66 * (0#2 ++ (a * b)) < (1#66 <<< 64)`
-  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "d1df7c59a76d978935dc4212188b564537dc068761a3b59212025f35408baaf0"
+  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f"
   witness `SF-BV-FE9-LIMB29-BOUND`
   drop ha `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
   drop hb `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
@@ -1598,7 +1598,7 @@ requirement Ecdsa007LlvmCtRelationalSmt:
   subject s2 : `BitVec 64`
   WHERE no_secret_branch : `secret_branch_absent s1 s2 = true`
   THE `sf_fe9_eq_mask` SHALL PROVE `obs_trace s1 = obs_trace s2`
-  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "d1df7c59a76d978935dc4212188b564537dc068761a3b59212025f35408baaf0"
+  proof llvm_ct_smt `SF-CT-FE9-EQ-MASK-Z3` receipt "receipts/formal-bridge-impl-receipt.json" sha256 "7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f"
   witness `SF-CT-FE9-EQ-MASK-CVC5`
   drop no_secret_branch `SF-CT-NEG-LEAKY-Z3`
   covers "6155fb27-9fde-4c39-98bb-e96b3c4e3c55" digest "sha256-ears-utf8-v1:af0ffe96c5ec7049683c8cffb6ce5dee22b20a028c514c965fc8cd0cf861276b"
@@ -1628,7 +1628,7 @@ evidence EvFormalBridgeLlvmCtSmt:
   kind llvm_ct_smt
   label derived
   tool llvm_ct_smt
-  file "receipts/formal-bridge-impl-receipt.json" sha256 "d1df7c59a76d978935dc4212188b564537dc068761a3b59212025f35408baaf0"
+  file "receipts/formal-bridge-impl-receipt.json" sha256 "7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f"
   backs Ecdsa007LlvmCtRelationalSmt
   note "Formal-bridge implementation receipt bundle (v2, L2 SMT / ir_only evidence, non-upgradable to L3): 10/10 Z3 and cvc5 LLVM-IR relational QF_BV checks over C reference kernels (libs/formal_bridge/fixtures/silverfire_ct_kernels.c: sf_ct_select_u64, sf_adc_u64_val, sf_fe9_eq_mask, sf_fe9_limb29_mul_fold, sf_branch_on_flag) plus 6/6 refuted negative controls; does not prove compiled MoonBit native binaries or Fe9Table::ct_lookup_comb_pair."
 end

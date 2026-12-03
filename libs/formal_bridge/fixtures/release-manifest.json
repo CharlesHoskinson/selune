@@ -397,7 +397,7 @@
     {
       "source_id": "PROD-CRYPTO-FFI-C",
       "target_path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "expected_sha256": "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9",
+      "expected_sha256": "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac",
       "covered_by_obligations": [
         "SF-CT-SELECT-U64-Z3",
         "SF-CT-SELECT-U64-CVC5"

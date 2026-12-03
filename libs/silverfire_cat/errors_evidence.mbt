@@ -974,7 +974,7 @@ pub fn repo_manifest_sha256_hex(source_path : String) -> String {
     "examples/oracles/ecdsa/frozen-corpus.json" =>
       "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json" =>
-      "88f323007df5bac789969b75f693919a29ddd9b0abb9d2cb0d9fe02331770c21"
+      "8c469f0960637a831e8547e332f247e6250870df712833661ba6a2b138326126"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json" =>
       "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json" =>
