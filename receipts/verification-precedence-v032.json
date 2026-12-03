@@ -9,6 +9,13 @@
   "baseline_release": "v0.3.1",
   "baseline_git_head": "b68491b799676dd2222e02fe2ded40cd0b3c9cb8",
   "public_precedence_policy": "preserve_v031_typed_and_c_abi_unchanged",
+  "executed_targets": [
+    "native",
+    "wasm-gc",
+    "wasm",
+    "js"
+  ],
+  "c_abi_coverage": "native_only",
   "internal_native_abi_policy": {
     "preserved_codes": [
       0,
@@ -73,8 +80,8 @@
     }
   ],
   "row_count": 65,
-  "canonical_pin_format": "v2 length-prefixed (<len>:<val>|) canonical digest covering HEADER(schema_version,requirement_id,baseline_git_head,public_precedence_policy,row_count), POLICY(preserved_codes,backend_unavailable_code,sfj_infinity_allocated), C_ABI_TABLE(0,1,2), NATIVE(code,name,classification,max_fallbacks,action), and every ROW(id,api,targets,curve,profile,stage,violated_checks,decided_before_key_use,requires_key_check_first,max_decompressions,max_native_verify_calls,max_portable_reverify_calls,expected_stages.{decompress_calls,native_verify_calls,native_valid_calls,native_reject_calls,portable_fallback_calls,portable_reverify_calls,infinity_disambig_calls},fixture.{profile_id,pubkey_hex,digest_hex,sig_hex},expected.{outcome,protocol_code,reason_code,c_abi_profile,c_abi_outcome,c_abi_outcome_name})",
-  "matrix_payload_sha256": "564cc743fc9148bdf0a28201513f09496b877c11c342cef3757bcb4ad57b9b30",
+  "canonical_pin_format": "v2 length-prefixed (<len>:<val>|) canonical digest covering HEADER(schema_version,requirement_id,baseline_git_head,public_precedence_policy,executed_targets,c_abi_coverage,row_count), POLICY(preserved_codes,backend_unavailable_code,sfj_infinity_allocated), C_ABI_TABLE(0,1,2), NATIVE(code,name,classification,max_fallbacks,action), and every ROW(id,api,targets,curve,profile,stage,violated_checks,decided_before_key_use,requires_key_check_first,max_decompressions,max_native_verify_calls,max_portable_reverify_calls,expected_stages.{decompress_calls,native_verify_calls,native_valid_calls,native_reject_calls,portable_fallback_calls,portable_reverify_calls,infinity_disambig_calls},fixture.{profile_id,pubkey_hex,digest_hex,sig_hex},expected.{outcome,protocol_code,reason_code,c_abi_profile,c_abi_outcome,c_abi_outcome_name})",
+  "matrix_payload_sha256": "256143745abf6575ed85fa1136e0af01132fbcba86ecd6c8e977c9ce2dc7d97f",
   "rows": [
     {
       "id": "hex_bad_pk_beats_profile_dig_sig",

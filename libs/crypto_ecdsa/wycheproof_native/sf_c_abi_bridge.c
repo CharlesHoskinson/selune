@@ -200,6 +200,19 @@ int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
 }
 
 MOONBIT_FFI_EXPORT
+int32_t wp_sf_get_artifact_store_dir(uint8_t *out_buf, int32_t out_cap) {
+  const char *store = getenv("SELUNE_ARTIFACT_STORE");
+  if (!store || store[0] == '\0') {
+    return 0;
+  }
+  struct stat st;
+  if (stat(store, &st) != 0 || !S_ISDIR(st.st_mode)) {
+    return -1;
+  }
+  return wp_copy_str_to_out(store, out_buf, out_cap);
+}
+
+MOONBIT_FFI_EXPORT
 int32_t wp_sf_c_abi_open(const uint8_t *worker_path, int32_t worker_path_len) {
   if (g_wp_c_abi_ctx != NULL) {
     (void)sf_context_close(g_wp_c_abi_ctx);
