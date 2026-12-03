@@ -153,7 +153,7 @@ fn ranges_to_json(ranges : Array[@sfct.AuditedSymbolRange]) -> String {
 ///|
 fn usage_cli() -> Unit {
   println(
-    "Usage: sf_ct_audit --binary <PATH> [--expected-sha256 sha256:<HEX>] [--profile generic|ecdsa|shipped-signer|safegcd30] [--require-family NAME=p1,p2] [--require-safegcd30] [--inlined-binding ROUTINE=HOST] [--require-fe9-small] [--symbol-substr PAT] [--strict-branchless PAT] [--no-zero-bit PAT]",
+    "Usage: sf_ct_audit --binary <PATH> --expected-sha256 sha256:<HEX> [--profile generic|ecdsa|shipped-signer|safegcd30] [--require-family NAME=p1,p2] [--require-safegcd30] [--inlined-binding ROUTINE=HOST] [--require-fe9-small] [--symbol-substr PAT] [--strict-branchless PAT] [--no-zero-bit PAT]",
   )
 }
 
@@ -235,7 +235,31 @@ fn main {
   }
 
   if binary_path.length() == 0 {
-    println("{\"passed\":false,\"gate_error\":\"--binary <PATH> is required\"}")
+    println(
+      "{\"passed\":false,\"scan_executed\":false,\"gate_errors\":[\"--binary <PATH> is required\"]}",
+    )
+    ffi_exit(2)
+  }
+  if expected_sha256_arg.length() == 0 {
+    println(
+      "{\"passed\":false,\"scan_executed\":false,\"gate_errors\":[\"--expected-sha256 sha256:<64-hex> is required (refusing to substitute observed binary digest as expected)\"]}",
+    )
+    ffi_exit(2)
+  }
+  let expected_digest = if expected_sha256_arg.has_prefix("sha256:") {
+    expected_sha256_arg
+  } else {
+    "sha256:" + expected_sha256_arg
+  }
+  if expected_digest.length() != 71 {
+    println(
+      "{\"passed\":false,\"scan_executed\":false,\"gate_errors\":[" +
+      json_q(
+        "malformed --expected-sha256 pin (expected sha256:<64-hex>): " +
+        expected_digest,
+      ) +
+      "]}",
+    )
     ffi_exit(2)
   }
 
@@ -265,18 +289,6 @@ fn main {
     strict_branchless_substrings=strict_substrings,
     no_zero_bit_branch_substrings=no_zb_substrings,
   )
-  let expected_digest = if expected_sha256_arg.length() > 0 {
-    if expected_sha256_arg.has_prefix("sha256:") {
-      expected_sha256_arg
-    } else {
-      "sha256:" + expected_sha256_arg
-    }
-  } else {
-    match @native_runner.sha256_file_hex(binary_path) {
-      Some(h) => "sha256:" + h
-      None => ""
-    }
-  }
 
   let required_families : Array[(String, Array[String])] = if profile == "ecdsa" {
     @sfct.default_required_ecdsa_symbol_families()

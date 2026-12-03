@@ -2062,6 +2062,8 @@ int main(void) {
 EOF
   local leaky_bin="${neg_work}/leaky_branch.exe"
   gcc -std=c11 -O2 "$leaky_c" "$leaky_sink_c" -o "$leaky_bin"
+  local leaky_bin_sha=""
+  leaky_bin_sha="sha256:$(sha256sum "$leaky_bin" | awk '{print $1}')"
   local leaky_manifest="${neg_work}/leaky_manifest.json"
   cat >"$leaky_manifest" <<EOF
 {
@@ -2086,6 +2088,7 @@ EOF
   ],
   "linked_objdump": {
     "binary_abs_path": "${leaky_bin}",
+    "expected_binary_sha256": "${leaky_bin_sha}",
     "profile": "generic",
     "extra_symbol_substrings": ["ct_neg_leaky_branch_ct"],
     "extra_strict_branchless": ["ct_neg_leaky_branch_ct"],
@@ -2131,6 +2134,8 @@ int main(void) { return (int)(ct_neg_secret_alloca_ct(7U) & 1U); }
 EOF
   local alloca_bin="${neg_work}/secret_alloca.exe"
   gcc -std=c11 -O2 "$alloca_c" "$alloca_sink_c" -o "$alloca_bin"
+  local alloca_bin_sha=""
+  alloca_bin_sha="sha256:$(sha256sum "$alloca_bin" | awk '{print $1}')"
   local alloca_manifest="${neg_work}/alloca_manifest.json"
   cat >"$alloca_manifest" <<EOF
 {
@@ -2155,6 +2160,7 @@ EOF
   ],
   "linked_objdump": {
     "binary_abs_path": "${alloca_bin}",
+    "expected_binary_sha256": "${alloca_bin_sha}",
     "profile": "generic",
     "extra_symbol_substrings": ["ct_neg_secret_alloca_ct"],
     "extra_strict_branchless": ["ct_neg_secret_alloca_ct"],
@@ -2189,6 +2195,8 @@ int main(void) { return (int)(ct_neg_clean_ct(1ULL, 2ULL) & 1ULL); }
 EOF
   local clean_bin="${neg_work}/clean_missing_sym.exe"
   gcc -std=c11 -O2 "$clean_c" -o "$clean_bin"
+  local clean_bin_sha=""
+  clean_bin_sha="sha256:$(sha256sum "$clean_bin" | awk '{print $1}')"
   local missing_sym_manifest="${neg_work}/missing_sym_manifest.json"
   cat >"$missing_sym_manifest" <<EOF
 {
@@ -2213,6 +2221,7 @@ EOF
   ],
   "linked_objdump": {
     "binary_abs_path": "${clean_bin}",
+    "expected_binary_sha256": "${clean_bin_sha}",
     "profile": "generic",
     "extra_symbol_substrings": ["ct_neg_clean_ct"],
     "extra_strict_branchless": ["ct_neg_clean_ct"],
@@ -2335,6 +2344,82 @@ EOF
     return 1
   fi
   info "CT_GATE NEG-CONTROL 11 PASS: disallowed host architecture pin rejected fail-closed"
+
+  # Control 12 (R1-17): Empty expected_binary_sha256 pin MUST fail closed (never substitute observed as expected)
+  local empty_sha_manifest="${neg_work}/empty_sha_manifest.json"
+  jq '.linked_objdump.expected_binary_sha256 = "" | del(.linked_objdump.expected_source_closure_sha256)' "$clean_pass_manifest" >"$empty_sha_manifest"
+  local c12_out="" c12_rc=0 c12_rcpt="${neg_work}/c12-receipt.json"
+  c12_out="$(cmd_ct_gate --manifest "$empty_sha_manifest" --receipt "$c12_rcpt" --json 2>&1)" || c12_rc=$?
+  if [ "$c12_rc" -eq 0 ] || [ -f "$c12_rcpt" ] || ! printf '%s' "$c12_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("empty")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 12 FAILED: empty expected_binary_sha256 did not fail closed with empty-pin error" >&2
+    printf '%s\n' "$c12_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 12 PASS: empty expected_binary_sha256 pin rejected fail-closed (no observed-as-expected substitution)"
+
+  # Control 13 (R1-17): Omitted expected digest pins (no expected_binary_sha256 and no expected_source_closure_sha256) MUST fail closed
+  local omitted_sha_manifest="${neg_work}/omitted_sha_manifest.json"
+  jq 'del(.linked_objdump.expected_binary_sha256, .linked_objdump.expected_binary_sha256_by_arch, .linked_objdump.expected_source_closure_sha256)' "$clean_pass_manifest" >"$omitted_sha_manifest"
+  local c13_out="" c13_rc=0 c13_rcpt="${neg_work}/c13-receipt.json"
+  c13_out="$(cmd_ct_gate --manifest "$omitted_sha_manifest" --receipt "$c13_rcpt" --json 2>&1)" || c13_rc=$?
+  if [ "$c13_rc" -eq 0 ] || [ -f "$c13_rcpt" ] || ! printf '%s' "$c13_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("provenance-bound")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 13 FAILED: omitted expected digest pins did not fail closed" >&2
+    printf '%s\n' "$c13_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 13 PASS: omitted expected digest pins rejected fail-closed"
+
+  # Control 14 (R1-17): Mismatched expected_source_closure_sha256 pin MUST fail closed
+  local bad_closure_manifest="${neg_work}/bad_closure_manifest.json"
+  jq '.linked_objdump.expected_source_closure_sha256 = "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' "$clean_pass_manifest" >"$bad_closure_manifest"
+  local c14_out="" c14_rc=0 c14_rcpt="${neg_work}/c14-receipt.json"
+  c14_out="$(cmd_ct_gate --manifest "$bad_closure_manifest" --receipt "$c14_rcpt" --json 2>&1)" || c14_rc=$?
+  if [ "$c14_rc" -eq 0 ] || [ -f "$c14_rcpt" ] || ! printf '%s' "$c14_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("source closure SHA-256 mismatch")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 14 FAILED: mismatched expected_source_closure_sha256 did not fail closed" >&2
+    printf '%s\n' "$c14_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 14 PASS: mismatched expected_source_closure_sha256 rejected fail-closed"
+
+  # Control 15 (R1-17): Canonical-path `--binary <canonical_path>` override on an always_rebuild manifest
+  # without a matching provenance-bound `--verify-built-digest` pin MUST fail closed!
+  local canon_override_manifest="${neg_work}/canon_override_manifest.json"
+  jq '.linked_objdump.always_rebuild = true | .linked_objdump.reject_alternate_binary = true | del(.linked_objdump.expected_binary_sha256)' "$clean_pass_manifest" >"$canon_override_manifest"
+  local canon_closure=""
+  canon_closure="$(cmd_ct_gate --manifest "$canon_override_manifest" --print-source-closure-sha256)"
+  local canon_pinned_manifest="${neg_work}/canon_pinned_manifest.json"
+  jq --arg c "$canon_closure" '.linked_objdump.expected_source_closure_sha256 = $c' "$canon_override_manifest" >"$canon_pinned_manifest"
+  local c15_out="" c15_rc=0 c15_rcpt="${neg_work}/c15-receipt.json"
+  c15_out="$(cmd_ct_gate --manifest "$canon_pinned_manifest" --binary "$clean_bin" --receipt "$c15_rcpt" --json 2>&1)" || c15_rc=$?
+  if [ "$c15_rc" -eq 0 ] || [ -f "$c15_rcpt" ] || ! printf '%s' "$c15_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("canonical-path --binary override rejected")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 15 FAILED: canonical-path --binary override without --verify-built-digest did not fail closed" >&2
+    printf '%s\n' "$c15_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 15 PASS: canonical-path --binary override without provenance-bound --verify-built-digest rejected fail-closed"
+
+  # Control 16 (R1-17): Canonical-path override WITH --verify-built-digest but missing/stale build-manifest provenance MUST fail closed!
+  local c16_out="" c16_rc=0 c16_rcpt="${neg_work}/c16-receipt.json"
+  c16_out="$(cmd_ct_gate --manifest "$canon_pinned_manifest" --binary "$clean_bin" --verify-built-digest "$clean_bin_sha" --receipt "$c16_rcpt" --json 2>&1)" || c16_rc=$?
+  if [ "$c16_rc" -eq 0 ] || [ -f "$c16_rcpt" ] || ! printf '%s' "$c16_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("build-manifest provenance")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 16 FAILED: --verify-built-digest without build-manifest provenance did not fail closed" >&2
+    printf '%s\n' "$c16_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 16 PASS: stale/unprovenanced canonical override with --verify-built-digest rejected fail-closed"
+
+  # Control 17 (R1-17): Direct sf_ct_audit (libs/silverfire_ct/cmd) invocation without --expected-sha256 MUST fail closed
+  local sfct_mod_dir="$REPO_ROOT/libs/silverfire_ct"
+  local sfct_bin="$sfct_mod_dir/_build/native/release/build/hoskinson/silverfire_ct/cmd/cmd.exe"
+  ensure_mbt_native_bin "$sfct_mod_dir" "$sfct_bin" "cmd" "${SELUNE_REBUILD_SILVERFIRE_CT:-0}"
+  sfct_bin="$RESOLVED_MBT_BIN"
+  local c17_rc=0
+  "$sfct_bin" --binary "$clean_bin" --profile generic >/dev/null 2>&1 || c17_rc=$?
+  if [ "$c17_rc" -eq 0 ]; then
+    echo "[selune] CT_GATE NEG-CONTROL 17 FAILED: sf_ct_audit without --expected-sha256 did not fail closed" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 17 PASS: direct sf_ct_audit invocation without --expected-sha256 rejected fail-closed"
   return 0
 }
 
@@ -2342,15 +2427,17 @@ cmd_ct_gate() {
   local manifest_path="$REPO_ROOT/docs/crypto-assurance/ct-gate-manifest.json"
   local binary_override=""
   local expected_sha_cli=""
+  local verify_built_sha_cli=""
   local receipt_path=""
   local json_out=0
   local run_neg=0
+  local print_closure=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune ct-gate [--manifest FILE] [--binary PATH] [--expected-binary-sha256 SHA256] [--receipt FILE] [--json] [--neg-control]
+Usage: selune ct-gate [--manifest FILE] [--binary PATH] [--expected-binary-sha256 SHA256] [--verify-built-digest SHA256] [--print-source-closure-sha256] [--receipt FILE] [--json] [--neg-control]
 
 Runs the unified 4-stage compiled constant-time gate (`V032-H-042`, `R1-17`, `R1-18`):
   1. gcc_asm        — GCC -O2 -S assembly policy verification
@@ -2359,7 +2446,10 @@ Runs the unified 4-stage compiled constant-time gate (`V032-H-042`, `R1-17`, `R1
   4. linked_objdump — Exact linked-binary `objdump -d --` verification (`libs/silverfire_ct`)
 
 Pins candidate target, host/ELF architecture, compiler & objdump paths/versions/SHA-256,
-and expected linked binary SHA-256 identity. Fails closed (exit 1, zero passing receipt)
+source-closure provenance (`expected_source_closure_sha256`), and freshly built or
+provenance-verified binary SHA-256 identity. NEVER substitutes observed binary digest as
+expected; rejects empty/omitted pins and canonical-path overrides without a matching
+provenance-bound `--verify-built-digest` pin. Fails closed (exit 1, zero passing receipt)
 on any missing tool, skipped stage, stale or alternate linked artifact, forbidden
 instruction, secret stack alloca, symbol resolution error, or missing required symbol.
 Pass `--neg-control` to run all built-in negative controls.
@@ -2380,6 +2470,15 @@ EOF
         [ $# -ge 2 ] || die "--expected-binary-sha256 requires a SHA-256 digest"
         expected_sha_cli="$2"
         shift 2
+        ;;
+      --verify-built-digest)
+        [ $# -ge 2 ] || die "--verify-built-digest requires a SHA-256 digest"
+        verify_built_sha_cli="$2"
+        shift 2
+        ;;
+      --print-source-closure-sha256)
+        print_closure=1
+        shift
         ;;
       --receipt)
         [ $# -ge 2 ] || die "--receipt requires an output file path"
@@ -2410,6 +2509,74 @@ EOF
   local objdump_bin="${SELUNE_CT_GATE_OBJDUMP:-objdump}"
   local jq_bin="${SELUNE_CT_GATE_JQ:-jq}"
   local sha256_bin="${SELUNE_CT_GATE_SHA256:-sha256sum}"
+
+  if [ "$print_closure" -eq 1 ]; then
+    command -v "$jq_bin" >/dev/null 2>&1 || die "missing jq for --print-source-closure-sha256"
+    command -v "$sha256_bin" >/dev/null 2>&1 || die "missing sha256sum for --print-source-closure-sha256"
+    [ -f "$manifest_path" ] || die "manifest not found: ${manifest_path}"
+    "$jq_bin" empty "$manifest_path" >/dev/null 2>&1 || die "invalid JSON manifest: ${manifest_path}"
+    (
+      printf 'selune.ct-gate.source-closure.v1\n'
+      "$jq_bin" -cS '{
+        schema: (.schema // null),
+        schema_version: (.schema_version // null),
+        primitive_family: (.primitive_family // null),
+        evidence_ceiling: (.evidence_ceiling // null),
+        target_pin: (.target_pin // null),
+        required_tools: (.required_tools // []),
+        required_stages: (.required_stages // []),
+        c_units: (.c_units // []),
+        linked_objdump: ((.linked_objdump // {}) | del(.expected_source_closure_sha256, .expected_binary_sha256, .expected_binary_sha256_by_arch))
+      }' "$manifest_path"
+      local cu_src=""
+      while IFS= read -r cu_src; do
+        [ -n "$cu_src" ] || continue
+        local cu_abs="$cu_src"
+        if [[ "$cu_abs" != /* ]]; then
+          cu_abs="$REPO_ROOT/$cu_src"
+        fi
+        local cu_key="$cu_src"
+        if [[ "$cu_abs" == "$REPO_ROOT/"* ]]; then
+          cu_key="${cu_abs#"$REPO_ROOT/"}"
+        fi
+        if [ -f "$cu_abs" ]; then
+          printf 'c_unit_file\t%s\t%s\n' "$cu_key" "$("$sha256_bin" "$cu_abs" | awk '{print $1}')"
+        else
+          printf 'c_unit_file\t%s\tMISSING\n' "$cu_key"
+        fi
+      done < <("$jq_bin" -r '(.c_units // [])[].source // empty' "$manifest_path" | LC_ALL=C sort -u)
+      local w_files=()
+      local wdir=""
+      while IFS= read -r wdir; do
+        [ -n "$wdir" ] || continue
+        local wdir_abs="$wdir"
+        if [[ "$wdir_abs" != /* ]]; then
+          wdir_abs="$REPO_ROOT/$wdir"
+        fi
+        if [ -d "$wdir_abs" ]; then
+          local wf=""
+          while IFS= read -r wf; do
+            [ -n "$wf" ] && w_files+=("$wf")
+          done < <(find "$wdir_abs" -maxdepth 4 -type f \
+            \( -name '*.mbt' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.s' -o -name 'moon.pkg' -o -name 'moon.mod' \) \
+            -not -name '*_test.mbt' -not -name '*_wbtest.mbt' -not -name 'test_*.c' \
+            -not -path '*/_build/*' -not -path '*/.mooncakes/*' 2>/dev/null || true)
+        fi
+      done < <("$jq_bin" -r '(.linked_objdump.watched_source_dirs // [])[]' "$manifest_path")
+      if [ "${#w_files[@]}" -gt 0 ]; then
+        local wf_sorted=""
+        while IFS= read -r wf_sorted; do
+          [ -n "$wf_sorted" ] || continue
+          local wf_key="$wf_sorted"
+          if [[ "$wf_sorted" == "$REPO_ROOT/"* ]]; then
+            wf_key="${wf_sorted#"$REPO_ROOT/"}"
+          fi
+          printf 'watched_file\t%s\t%s\n' "$wf_key" "$("$sha256_bin" "$wf_sorted" | awk '{print $1}')"
+        done < <(printf '%s\n' "${w_files[@]}" | LC_ALL=C sort -u)
+      fi
+    ) | "$sha256_bin" | awk '{print "sha256:" $1}'
+    return 0
+  fi
 
   local missing_tools=()
   local t_var
@@ -2782,36 +2949,34 @@ EOF
   fi
 
   local obj_pre_errs=()
-  local target_bin="$binary_override"
+  local target_bin="$canonical_bin"
   if [ -n "$binary_override" ]; then
-    if [ "$reject_alt" = "true" ] && [ -n "$canonical_bin" ]; then
-      local real_ov="" real_can=""
-      real_ov="$(realpath -m "$binary_override")"
-      real_can="$(realpath -m "$canonical_bin")"
-      if [ "$real_ov" != "$real_can" ]; then
-        obj_pre_errs+=("alternate linked binary rejected: --binary '${binary_override}' does not match pinned canonical target '${canonical_bin}'")
-      fi
-    fi
-  else
-    target_bin="$canonical_bin"
-    if [ -n "$rel_cfg" ] && [ -n "$bmod" ] && [ -d "$REPO_ROOT/$bmod" ]; then
-      if [ "$always_rebuild" = "true" ] || [ ! -x "$target_bin" ]; then
-        info "Building linked CT target binary (${bmod}) ..." >&2
-        if ! (
-          cd "$REPO_ROOT/$bmod" || exit 1
-          run_scoped moon build --target native --release "$bpkg"
-        ) >&2; then
-          obj_pre_errs+=("failed to build canonical linked CT target binary (${bmod})")
-        fi
-      fi
-    fi
+    target_bin="$binary_override"
   fi
 
-  # Expected linked binary SHA-256 identity pin (`R1-17`):
-  # reconcile manifest expected_binary_sha256, expected_binary_sha256_by_arch[host_arch], and CLI --expected-binary-sha256
-  local man_sha="" man_arch_sha="" expected_bin_sha=""
+  # Provenance-bound expected digest enforcement (`R1-17`):
+  # NEVER allow empty expected digest pins or substitute observed as expected!
+  local has_empty_bin_sha="" has_empty_arch_sha="" has_empty_closure_sha=""
+  has_empty_bin_sha="$("$jq_bin" -r 'if (.linked_objdump | has("expected_binary_sha256")) and (.linked_objdump.expected_binary_sha256 == "") then "true" else "false" end' "$manifest_path")"
+  has_empty_arch_sha="$("$jq_bin" -r --arg a "$host_arch" 'if (.linked_objdump.expected_binary_sha256_by_arch? | type == "object") and (.linked_objdump.expected_binary_sha256_by_arch | has($a)) and (.linked_objdump.expected_binary_sha256_by_arch[$a] == "") then "true" else "false" end' "$manifest_path")"
+  has_empty_closure_sha="$("$jq_bin" -r 'if (.linked_objdump | has("expected_source_closure_sha256")) and (.linked_objdump.expected_source_closure_sha256 == "") then "true" else "false" end' "$manifest_path")"
+  if [ "$has_empty_bin_sha" = "true" ]; then
+    obj_pre_errs+=("empty linked_objdump.expected_binary_sha256 pin is forbidden (refusing to substitute observed digest as expected)")
+  fi
+  if [ "$has_empty_arch_sha" = "true" ]; then
+    obj_pre_errs+=("empty linked_objdump.expected_binary_sha256_by_arch[${host_arch}] pin is forbidden")
+  fi
+  if [ "$has_empty_closure_sha" = "true" ]; then
+    obj_pre_errs+=("empty linked_objdump.expected_source_closure_sha256 pin is forbidden")
+  fi
+
+  local man_closure_sha="" man_sha="" man_arch_sha="" manifest_bin_pin="" explicit_bin_pin=""
+  man_closure_sha="$("$jq_bin" -r '.linked_objdump.expected_source_closure_sha256 // empty' "$manifest_path")"
   man_sha="$("$jq_bin" -r '.linked_objdump.expected_binary_sha256 // empty' "$manifest_path")"
   man_arch_sha="$("$jq_bin" -r --arg a "$host_arch" '.linked_objdump.expected_binary_sha256_by_arch[$a] // empty' "$manifest_path")"
+  if [ -n "$man_closure_sha" ] && [[ "$man_closure_sha" != sha256:* ]]; then
+    man_closure_sha="sha256:${man_closure_sha}"
+  fi
   if [ -n "$man_sha" ] && [[ "$man_sha" != sha256:* ]]; then
     man_sha="sha256:${man_sha}"
   fi
@@ -2821,18 +2986,178 @@ EOF
   if [ -n "$expected_sha_cli" ] && [[ "$expected_sha_cli" != sha256:* ]]; then
     expected_sha_cli="sha256:${expected_sha_cli}"
   fi
-  if [ -n "$man_sha" ] && [ -n "$man_arch_sha" ] && [ "$man_sha" != "$man_arch_sha" ]; then
+  if [ -n "$verify_built_sha_cli" ] && [[ "$verify_built_sha_cli" != sha256:* ]]; then
+    verify_built_sha_cli="sha256:${verify_built_sha_cli}"
+  fi
+
+  if [ -n "$man_closure_sha" ] && ! [[ "$man_closure_sha" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+    obj_pre_errs+=("malformed expected_source_closure_sha256 pin: ${man_closure_sha}")
+  fi
+  if [ -n "$man_sha" ] && [ -n "$man_arch_sha" ] && [ "${man_sha,,}" != "${man_arch_sha,,}" ]; then
     obj_pre_errs+=("conflicting manifest expected_binary_sha256 vs expected_binary_sha256_by_arch[${host_arch}]")
   fi
-  expected_bin_sha="${man_arch_sha:-$man_sha}"
+  manifest_bin_pin="${man_arch_sha:-$man_sha}"
+  explicit_bin_pin="$manifest_bin_pin"
   if [ -n "$expected_sha_cli" ]; then
-    if [ -n "$expected_bin_sha" ] && [ "$expected_bin_sha" != "$expected_sha_cli" ]; then
+    if [ -n "$explicit_bin_pin" ] && [ "${explicit_bin_pin,,}" != "${expected_sha_cli,,}" ]; then
       obj_pre_errs+=("CLI --expected-binary-sha256 conflicts with manifest expected_binary_sha256 pin")
     fi
-    expected_bin_sha="$expected_sha_cli"
+    explicit_bin_pin="$expected_sha_cli"
   fi
-  if [ -n "$expected_bin_sha" ] && ! [[ "$expected_bin_sha" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
-    obj_pre_errs+=("malformed expected_binary_sha256 pin: ${expected_bin_sha}")
+  if [ -n "$verify_built_sha_cli" ]; then
+    if ! [[ "$verify_built_sha_cli" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+      obj_pre_errs+=("malformed --verify-built-digest pin: ${verify_built_sha_cli}")
+    elif [ -n "$explicit_bin_pin" ] && [ "${explicit_bin_pin,,}" != "${verify_built_sha_cli,,}" ]; then
+      obj_pre_errs+=("CLI --verify-built-digest conflicts with declared expected binary digest pin")
+    fi
+    explicit_bin_pin="$verify_built_sha_cli"
+  fi
+  if [ -n "$explicit_bin_pin" ] && ! [[ "$explicit_bin_pin" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+    obj_pre_errs+=("malformed expected_binary_sha256 pin: ${explicit_bin_pin}")
+  fi
+  if [ -z "$man_closure_sha" ] && [ -z "$manifest_bin_pin" ]; then
+    obj_pre_errs+=("missing provenance-bound expected digest pin: declare linked_objdump.expected_source_closure_sha256 or non-empty expected_binary_sha256")
+  fi
+
+  local observed_closure_sha=""
+  observed_closure_sha="$(cmd_ct_gate --manifest "$manifest_path" --print-source-closure-sha256 2>/dev/null || true)"
+  if [ -n "$man_closure_sha" ]; then
+    if [ -z "$observed_closure_sha" ] || [ "${observed_closure_sha,,}" != "${man_closure_sha,,}" ]; then
+      obj_pre_errs+=("source closure SHA-256 mismatch: expected=${man_closure_sha} observed=${observed_closure_sha}")
+    fi
+  fi
+
+  # Reject alternate binaries AND canonical-path overrides that bypass fresh rebuild without
+  # a matching provenance-bound `--verify-built-digest` pin (`R1-17`).
+  if [ -n "$binary_override" ]; then
+    if [ "$reject_alt" = "true" ] && [ -n "$canonical_bin" ]; then
+      local real_ov="" real_can=""
+      real_ov="$(realpath -m "$binary_override")"
+      real_can="$(realpath -m "$canonical_bin")"
+      if [ "$real_ov" != "$real_can" ]; then
+        obj_pre_errs+=("alternate linked binary rejected: --binary '${binary_override}' does not match pinned canonical target '${canonical_bin}'")
+      fi
+    fi
+    if [ "$always_rebuild" = "true" ] || [ -n "$bmod" ]; then
+      if [ -z "$verify_built_sha_cli" ]; then
+        obj_pre_errs+=("canonical-path --binary override rejected without provenance-bound --verify-built-digest pin; omit --binary to execute fresh canonical build")
+      fi
+    fi
+  fi
+
+  local fresh_build_executed=false
+  local provenance_mode="explicit_binary_pin"
+  local expected_bin_pin_source=""
+  local audit_expected_sha=""
+  local build_manifest_file=""
+  local build_manifest_sha=""
+  if [ -n "$canonical_bin" ]; then
+    build_manifest_file="${canonical_bin}.build-manifest.json"
+  fi
+
+  if [ "${#obj_pre_errs[@]}" -eq 0 ]; then
+    if [ -n "$verify_built_sha_cli" ]; then
+      provenance_mode="verified_built_digest"
+      if [ -n "$manifest_bin_pin" ]; then
+        audit_expected_sha="$verify_built_sha_cli"
+        expected_bin_pin_source="manifest_and_cli_verify_built_digest"
+      elif [ -n "$build_manifest_file" ] && [ -f "$build_manifest_file" ] && "$jq_bin" -e \
+        --arg arch "$host_arch" \
+        --arg man_cl "$man_closure_sha" \
+        --arg obs_cl "$observed_closure_sha" \
+        --arg v_sha "$verify_built_sha_cli" \
+        --arg moon_s "$moon_sha" \
+        --arg gcc_s "$gcc_sha" \
+        --arg clang_s "$clang_sha" \
+        '.schema == "selune.ct-target.build-manifest.v1" and .host_arch == $arch and ((.source_closure_sha256 // "") | ascii_downcase) == ($man_cl | ascii_downcase) and ((.source_closure_sha256 // "") | ascii_downcase) == ($obs_cl | ascii_downcase) and ((.binary_sha256 // "") | ascii_downcase) == ($v_sha | ascii_downcase) and .tool_digests.moon_sha256 == $moon_s and .tool_digests.gcc_sha256 == $gcc_s and .tool_digests.clang_sha256 == $clang_s' \
+        "$build_manifest_file" >/dev/null 2>&1; then
+        build_manifest_sha="sha256:$("$sha256_bin" "$build_manifest_file" | awk '{print $1}')"
+        audit_expected_sha="$verify_built_sha_cli"
+        expected_bin_pin_source="candidate_build_manifest_and_cli_verify_built_digest"
+      else
+        obj_pre_errs+=("--verify-built-digest rejected: missing or stale candidate build-manifest provenance (${build_manifest_file})")
+      fi
+    elif [ -n "$rel_cfg" ] && [ -n "$bmod" ] && [ -d "$REPO_ROOT/$bmod" ]; then
+      if [ "$always_rebuild" = "true" ] || [ ! -x "$target_bin" ]; then
+        info "Building linked CT target binary freshly (${bmod}) ..." >&2
+        if [ -n "$target_bin" ]; then
+          rm -f "${target_bin:?}"
+        fi
+        if [ -n "$build_manifest_file" ]; then
+          rm -f "${build_manifest_file:?}"
+        fi
+        if ! (
+          cd "$REPO_ROOT/$bmod" || exit 1
+          run_scoped moon build --target native --release "$bpkg"
+        ) >&2; then
+          obj_pre_errs+=("failed to build canonical linked CT target binary (${bmod})")
+        elif [ ! -x "$target_bin" ]; then
+          obj_pre_errs+=("fresh build did not produce executable canonical linked binary (${target_bin})")
+        else
+          local built_bin_sha=""
+          built_bin_sha="sha256:$("$sha256_bin" "$target_bin" | awk '{print $1}')"
+          local bm_tmp=""
+          bm_tmp="$(mktemp "${build_manifest_file}.tmp.XXXXXX")"
+          "$jq_bin" -n \
+            --arg schema "selune.ct-target.build-manifest.v1" \
+            --arg target_id "$target_pin_id" \
+            --arg git_head "$git_head" \
+            --arg host_arch "$host_arch" \
+            --arg src_cl "$observed_closure_sha" \
+            --arg bin_rel "$rel_cfg" \
+            --arg bin_sha "$built_bin_sha" \
+            --arg moon_s "$moon_sha" \
+            --arg gcc_s "$gcc_sha" \
+            --arg clang_s "$clang_sha" \
+            '{
+              schema: $schema,
+              target_id: $target_id,
+              git_head: $git_head,
+              host_arch: $host_arch,
+              source_closure_sha256: $src_cl,
+              binary_rel_path: $bin_rel,
+              binary_sha256: $bin_sha,
+              tool_digests: {
+                moon_sha256: $moon_s,
+                gcc_sha256: $gcc_s,
+                clang_sha256: $clang_s
+              }
+            }' >"$bm_tmp"
+          mv -f "$bm_tmp" "$build_manifest_file"
+          build_manifest_sha="sha256:$("$sha256_bin" "$build_manifest_file" | awk '{print $1}')"
+          fresh_build_executed=true
+          provenance_mode="fresh_build_from_source_closure"
+          if [ -n "$explicit_bin_pin" ]; then
+            if [ "${built_bin_sha,,}" != "${explicit_bin_pin,,}" ]; then
+              obj_pre_errs+=("freshly built canonical binary SHA-256 mismatch: expected=${explicit_bin_pin} built=${built_bin_sha}")
+            fi
+            audit_expected_sha="$explicit_bin_pin"
+            expected_bin_pin_source="fresh_canonical_build_and_explicit_pin"
+          else
+            audit_expected_sha="$built_bin_sha"
+            expected_bin_pin_source="fresh_canonical_build_from_pinned_source_closure"
+          fi
+        fi
+      else
+        if [ -z "$manifest_bin_pin" ]; then
+          obj_pre_errs+=("pre-existing canonical binary rejected without explicit manifest expected_binary_sha256 pin or always_rebuild=true")
+        else
+          audit_expected_sha="$explicit_bin_pin"
+          expected_bin_pin_source="manifest_expected_binary_sha256"
+        fi
+      fi
+    else
+      if [ -z "$manifest_bin_pin" ]; then
+        obj_pre_errs+=("static linked binary requires non-empty manifest expected_binary_sha256 pin")
+      else
+        audit_expected_sha="$explicit_bin_pin"
+        expected_bin_pin_source="manifest_expected_binary_sha256"
+      fi
+    fi
+  fi
+
+  if [ "${#obj_pre_errs[@]}" -eq 0 ] && [ -z "$audit_expected_sha" ]; then
+    obj_pre_errs+=("refusing to execute linked_objdump without provenance-bound expected binary digest")
   fi
 
   local observed_bin_sha=""
@@ -2879,13 +3204,11 @@ EOF
       esac
 
       observed_bin_sha="sha256:$("$sha256_bin" "$target_bin" | awk '{print $1}')"
-      if [ -n "$expected_bin_sha" ] && [ "${observed_bin_sha,,}" != "${expected_bin_sha,,}" ]; then
-        obj_pre_errs+=("linked binary SHA-256 mismatch: expected=${expected_bin_sha} observed=${observed_bin_sha}")
+      if [ "${observed_bin_sha,,}" != "${audit_expected_sha,,}" ]; then
+        obj_pre_errs+=("linked binary SHA-256 mismatch: expected=${audit_expected_sha} observed=${observed_bin_sha}")
       fi
     fi
   fi
-
-  local audit_expected_sha="${expected_bin_sha:-$observed_bin_sha}"
 
   local obj_profile=""
   obj_profile="$("$jq_bin" -r '.linked_objdump.profile // "generic"' "$manifest_path")"
@@ -2977,6 +3300,12 @@ EOF
     --arg host_arch "$host_arch" \
     --arg target_id "$target_pin_id" \
     --arg canonical_bin "$canonical_bin" \
+    --arg prov_mode "$provenance_mode" \
+    --arg pin_src "$expected_bin_pin_source" \
+    --arg exp_closure "$man_closure_sha" \
+    --arg obs_closure "$observed_closure_sha" \
+    --argjson fresh_built "$fresh_build_executed" \
+    --arg bm_sha "$build_manifest_sha" \
     --arg expected_bin_sha "$audit_expected_sha" \
     --arg observed_bin_sha "$observed_bin_sha" \
     --arg tc_lock "$(toolchain_lock_digest)" \
@@ -3022,6 +3351,12 @@ EOF
         target_id: $target_id,
         host_arch: $host_arch,
         canonical_target_path: $canonical_bin,
+        provenance_mode: $prov_mode,
+        expected_binary_pin_source: $pin_src,
+        expected_source_closure_sha256: $exp_closure,
+        observed_source_closure_sha256: $obs_closure,
+        fresh_build_executed: $fresh_built,
+        candidate_build_manifest_sha256: $bm_sha,
         expected_binary_sha256: $expected_bin_sha,
         observed_binary_sha256: $observed_bin_sha
       },

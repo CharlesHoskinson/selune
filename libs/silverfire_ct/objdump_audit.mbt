@@ -391,15 +391,351 @@ fn is_loop_opcode(op : String) -> Bool {
 }
 
 ///|
+fn is_x86_prefix_token(tok : String) -> Bool {
+  tok == "notrack" ||
+  tok == "bnd" ||
+  tok == "lock" ||
+  tok == "rep" ||
+  tok == "repe" ||
+  tok == "repz" ||
+  tok == "repne" ||
+  tok == "repnz" ||
+  tok == "data16" ||
+  tok == "addr32" ||
+  tok == "cs" ||
+  tok == "ds" ||
+  tok == "es" ||
+  tok == "fs" ||
+  tok == "gs" ||
+  tok == "ss" ||
+  tok == "xacquire" ||
+  tok == "xrelease" ||
+  tok == "rex" ||
+  tok.has_prefix("rex.")
+}
+
+///|
 fn is_indirect_branch_opcode(op : String, operands : String) -> Bool {
   if op == "br" ||
     op == "braa" ||
     op == "brab" ||
     op == "braaz" ||
-    op == "brabz" {
+    op == "brabz" ||
+    op == "blr" ||
+    op == "blraa" ||
+    op == "blrab" ||
+    op == "blraaz" ||
+    op == "blrabz" {
     return true
   }
-  (op == "jmp" || op == "jmpq") && operands.contains("*")
+  (
+    op == "jmp" ||
+    op == "jmpq" ||
+    op == "jmpl" ||
+    op == "ljmp" ||
+    op == "ljmpq" ||
+    op == "call" ||
+    op == "callq" ||
+    op == "calll" ||
+    op == "lcall" ||
+    op == "lcallq"
+  ) &&
+  operands.contains("*")
+}
+
+///|
+fn strip_disasm_annotations(operands : String) -> String {
+  let chars = string_chars(operands)
+  let n = chars.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  let mut in_angle = false
+  while i < n {
+    let c = chars[i]
+    if in_angle {
+      if c == '>' {
+        in_angle = false
+      }
+      i = i + 1
+      continue
+    }
+    if c == '<' {
+      in_angle = true
+      i = i + 1
+      continue
+    }
+    if c == '/' && i + 1 < n && chars[i + 1] == '/' {
+      break
+    }
+    // x86 AT&T objdump comments start with `# ` (whitespace after `#`),
+    // whereas ARM64 immediates have `#0x...` / `#-...` / `#1` with no space.
+    if c == '#' &&
+      (i == 0 || chars[i - 1] == ' ' || chars[i - 1] == '\t') &&
+      (i + 1 >= n || chars[i + 1] == ' ' || chars[i + 1] == '\t') {
+      break
+    }
+    sb.write_char(c)
+    i = i + 1
+  }
+  trim_ascii_ws(sb.to_string())
+}
+
+///|
+fn trim_ascii_ws(s : String) -> String {
+  let chars = string_chars(s)
+  let n = chars.length()
+  let mut start = 0
+  while start < n && (chars[start] == ' ' || chars[start] == '\t') {
+    start = start + 1
+  }
+  let mut end = n
+  while end > start &&
+    (chars[end - 1] == ' ' || chars[end - 1] == '\t' || chars[end - 1] == '\r') {
+    end = end - 1
+  }
+  slice_chars_to_string(chars, start, end)
+}
+
+///|
+fn is_ident_char(c : Char) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
+}
+
+///|
+fn is_bare_x86_register_name(tok : String) -> Bool {
+  if tok == "rax" ||
+    tok == "rbx" ||
+    tok == "rcx" ||
+    tok == "rdx" ||
+    tok == "rsi" ||
+    tok == "rdi" ||
+    tok == "rbp" ||
+    tok == "rsp" ||
+    tok == "rip" ||
+    tok == "eax" ||
+    tok == "ebx" ||
+    tok == "ecx" ||
+    tok == "edx" ||
+    tok == "esi" ||
+    tok == "edi" ||
+    tok == "ebp" ||
+    tok == "esp" ||
+    tok == "eip" ||
+    tok == "ax" ||
+    tok == "bx" ||
+    tok == "cx" ||
+    tok == "dx" ||
+    tok == "si" ||
+    tok == "di" ||
+    tok == "bp" ||
+    tok == "ah" ||
+    tok == "bh" ||
+    tok == "ch" ||
+    tok == "dh" ||
+    tok == "bl" ||
+    tok == "cl" ||
+    tok == "dl" ||
+    tok == "sil" ||
+    tok == "dil" ||
+    tok == "bpl" ||
+    tok == "spl" ||
+    tok == "r8" ||
+    tok == "r9" ||
+    tok == "r10" ||
+    tok == "r11" ||
+    tok == "r12" ||
+    tok == "r13" ||
+    tok == "r14" ||
+    tok == "r15" ||
+    tok == "r8d" ||
+    tok == "r9d" ||
+    tok == "r10d" ||
+    tok == "r11d" ||
+    tok == "r12d" ||
+    tok == "r13d" ||
+    tok == "r14d" ||
+    tok == "r15d" ||
+    tok == "r8w" ||
+    tok == "r9w" ||
+    tok == "r10w" ||
+    tok == "r11w" ||
+    tok == "r12w" ||
+    tok == "r13w" ||
+    tok == "r14w" ||
+    tok == "r15w" ||
+    tok == "r8b" ||
+    tok == "r9b" ||
+    tok == "r10b" ||
+    tok == "r11b" ||
+    tok == "r12b" ||
+    tok == "r13b" ||
+    tok == "r14b" ||
+    tok == "r15b" ||
+    tok == "r8l" ||
+    tok == "r9l" ||
+    tok == "r10l" ||
+    tok == "r11l" ||
+    tok == "r12l" ||
+    tok == "r13l" ||
+    tok == "r14l" ||
+    tok == "r15l" {
+    return true
+  }
+  if tok.has_prefix("xmm") || tok.has_prefix("ymm") || tok.has_prefix("zmm") {
+    let chars = string_chars(tok)
+    if chars.length() >= 4 {
+      let mut all_d = true
+      for i = 3; i < chars.length(); i = i + 1 {
+        if chars[i] < '0' || chars[i] > '9' {
+          all_d = false
+          break
+        }
+      }
+      if all_d {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn is_x86_only_opcode(op : String) -> Bool {
+  op == "jmp" ||
+  op == "jmpq" ||
+  op == "jmpl" ||
+  op == "ljmp" ||
+  op == "ljmpq" ||
+  op == "call" ||
+  op == "callq" ||
+  op == "calll" ||
+  op == "lcall" ||
+  op == "lcallq" ||
+  op == "je" ||
+  op == "jne" ||
+  op == "jz" ||
+  op == "jnz" ||
+  op == "jg" ||
+  op == "jge" ||
+  op == "jl" ||
+  op == "jle" ||
+  op == "ja" ||
+  op == "jae" ||
+  op == "jb" ||
+  op == "jbe" ||
+  op == "lea" ||
+  op == "leaq" ||
+  op == "leal" ||
+  op == "push" ||
+  op == "pushq" ||
+  op == "pop" ||
+  op == "popq" ||
+  op == "xor" ||
+  op == "xorl" ||
+  op == "xorq" ||
+  op == "test" ||
+  op == "testl" ||
+  op == "testq" ||
+  op == "imul" ||
+  op == "imulq" ||
+  op == "imull" ||
+  op == "idiv" ||
+  op == "idivq" ||
+  op == "idivl" ||
+  op == "div" ||
+  op == "divq" ||
+  op == "divl" ||
+  op == "shl" ||
+  op == "shr" ||
+  op == "sar" ||
+  op == "sal" ||
+  op == "movzx" ||
+  op == "movsx" ||
+  op == "movsxd" ||
+  op == "inc" ||
+  op == "incl" ||
+  op == "incq" ||
+  op == "dec" ||
+  op == "decl" ||
+  op == "decq" ||
+  op.has_prefix("cmov") ||
+  op.has_prefix("set")
+}
+
+///|
+/// Reject non-AT&T x86 disassembly syntax (e.g., Intel-syntax `jmp rax`,
+/// `call QWORD PTR [rax]`, bare x86 registers without `%` prefix, or Intel
+/// `[...]` memory syntax on x86 opcodes) (`A2-08`).
+fn detect_non_att_x86_syntax(op : String, operands : String) -> String? {
+  let clean = ascii_lower(strip_disasm_annotations(operands))
+  if clean.length() == 0 {
+    return None
+  }
+  if clean.contains("byte ptr") ||
+    clean.contains("word ptr") ||
+    clean.contains("dword ptr") ||
+    clean.contains("qword ptr") ||
+    clean.contains("xmmword ptr") ||
+    clean.contains("ymmword ptr") ||
+    clean.contains("zmmword ptr") ||
+    clean.contains("tbyte ptr") ||
+    clean.contains("fword ptr") ||
+    clean.contains("oword ptr") ||
+    clean.contains("ptr [") {
+    return Some("non-AT&T Intel memory size specifier in `" + op + " " + clean + "`")
+  }
+  if (
+      op == "jmp" ||
+      op == "jmpq" ||
+      op == "jmpl" ||
+      op == "call" ||
+      op == "callq" ||
+      op == "calll"
+    ) &&
+    !clean.contains("*") {
+    match parse_branch_target_addr(clean) {
+      Some(_) => ()
+      None =>
+        return Some(
+          "non-AT&T x86 indirect transfer syntax `" + op + " " + clean + "`",
+        )
+    }
+  }
+  if is_x86_only_opcode(op) && (clean.contains("[") || clean.contains("]")) {
+    return Some("non-AT&T Intel bracket memory operand in `" + op + " " + clean + "`")
+  }
+  let chars = string_chars(clean)
+  let n = chars.length()
+  let mut i = 0
+  while i < n {
+    if is_ident_char(chars[i]) {
+      let start = i
+      while i < n && is_ident_char(chars[i]) {
+        i = i + 1
+      }
+      let prev_pct = start > 0 && chars[start - 1] == '%'
+      let prev_dot = start > 0 && chars[start - 1] == '.'
+      if !prev_pct && !prev_dot {
+        let tok = slice_chars_to_string(chars, start, i)
+        if is_bare_x86_register_name(tok) {
+          return Some(
+            "non-AT&T bare x86 register `" + tok + "` (missing `%`) in `" + op + " " + clean + "`",
+          )
+        }
+        if is_x86_only_opcode(op) && (tok == "al" || tok == "sp") {
+          return Some(
+            "non-AT&T bare x86 register `" + tok + "` (missing `%`) in `" + op + " " + clean + "`",
+          )
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  None
 }
 
 ///|
@@ -477,72 +813,1155 @@ fn is_sg30_counted_loop_branch_opcode(op : String) -> Bool {
 }
 
 ///|
-/// Return `Some(true)` if `(op, operands)` sets architectural flags from a public
-/// immediate induction-counter step or bound comparison (`subs/adds/cmp/cmn ... #imm`
-/// on ARM64; `sub/add/cmp ... $imm` or `dec/inc` on x86_64), `Some(false)` if it
-/// clobbers or sets flags from non-immediate/register operands or calls, and `None`
-/// if it does not modify flags (so previous flag provenance persists).
-fn classify_flag_setter_for_public_loop(
-  op : String,
-  operands : String,
-) -> Bool? {
-  // ARM64 immediate counter decrement/increment/compare
-  if op == "subs" || op == "adds" || op == "cmp" || op == "cmn" {
-    if operands.contains("#") || operands.contains("$") {
-      return Some(true)
-    }
-    return Some(false)
+/// Exact allowed public counted-loop back-edge count per canonical symbol (`R1-18`, `A2-04`).
+fn expected_public_counted_loop_count(canonical : String) -> Int? {
+  if canonical == "sg30__invert__ct__core" || canonical == "sg30_invert_ct_core" {
+    Some(2)
+  } else {
+    None
   }
-  // x86_64 immediate counter step/compare or unary inc/dec
-  if op == "sub" ||
-    op == "subl" ||
-    op == "subq" ||
-    op == "add" ||
-    op == "addl" ||
-    op == "addq" ||
-    op == "cmpl" ||
-    op == "cmpq" {
-    if operands.contains("$") {
-      return Some(true)
+}
+
+///|
+fn split_operands_top_level(clean_ops : String) -> Array[String] {
+  let out : Array[String] = []
+  let chars = string_chars(clean_ops)
+  let n = chars.length()
+  let mut start = 0
+  let mut paren = 0
+  let mut bracket = 0
+  for i = 0; i < n; i = i + 1 {
+    let c = chars[i]
+    if c == '(' {
+      paren = paren + 1
+    } else if c == ')' && paren > 0 {
+      paren = paren - 1
+    } else if c == '[' {
+      bracket = bracket + 1
+    } else if c == ']' && bracket > 0 {
+      bracket = bracket - 1
+    } else if c == ',' && paren == 0 && bracket == 0 {
+      let piece = trim_ascii_ws(slice_chars_to_string(chars, start, i))
+      if piece.length() > 0 {
+        out.push(piece)
+      }
+      start = i + 1
     }
-    // Note: ARM64 `sub`/`add` (without `s`) do NOT modify NZCV flags!
-    // Distinguish ARM64 `sub w18, w18, #0x1` (`#` or ARM registers) from x86 `sub %reg,%reg` (`%`).
-    if operands.contains("%") {
-      return Some(false)
+  }
+  let tail = trim_ascii_ws(slice_chars_to_string(chars, start, n))
+  if tail.length() > 0 {
+    out.push(tail)
+  }
+  out
+}
+
+///|
+fn parse_decimal_int(s : String) -> Int? {
+  let chars = string_chars(s)
+  if chars.length() == 0 {
+    return None
+  }
+  let mut acc = 0
+  for c in chars {
+    if c < '0' || c > '9' {
+      return None
+    }
+    acc = acc * 10 + (c.to_int() - '0'.to_int())
+    if acc > 1000 {
+      return None
+    }
+  }
+  Some(acc)
+}
+
+///|
+/// Canonicalize an ARM64 (`wN`/`xN`) or x86_64 AT&T (`%reg`) GP register name
+/// so sub-register widths alias to the same architectural register (`R1-18`, `A2-04`).
+fn canonical_reg_name(raw_tok : String) -> String? {
+  let tok = ascii_lower(trim_ascii_ws(raw_tok))
+  if tok.length() == 0 {
+    return None
+  }
+  if tok.has_prefix("%") {
+    let r = slice_chars_to_string(string_chars(tok), 1, tok.length())
+    if r == "rax" || r == "eax" || r == "ax" || r == "al" || r == "ah" {
+      return Some("x86:ax")
+    }
+    if r == "rbx" || r == "ebx" || r == "bx" || r == "bl" || r == "bh" {
+      return Some("x86:bx")
+    }
+    if r == "rcx" || r == "ecx" || r == "cx" || r == "cl" || r == "ch" {
+      return Some("x86:cx")
+    }
+    if r == "rdx" || r == "edx" || r == "dx" || r == "dl" || r == "dh" {
+      return Some("x86:dx")
+    }
+    if r == "rsi" || r == "esi" || r == "si" || r == "sil" {
+      return Some("x86:si")
+    }
+    if r == "rdi" || r == "edi" || r == "di" || r == "dil" {
+      return Some("x86:di")
+    }
+    if r == "rbp" || r == "ebp" || r == "bp" || r == "bpl" {
+      return Some("x86:bp")
+    }
+    if r == "rsp" || r == "esp" || r == "sp" || r == "spl" {
+      return Some("x86:sp")
+    }
+    if r.has_prefix("r") {
+      let chars = string_chars(r)
+      let mut end = chars.length()
+      if end >= 2 {
+        let last = chars[end - 1]
+        if last == 'd' || last == 'w' || last == 'b' || last == 'l' {
+          end = end - 1
+        }
+      }
+      match parse_decimal_int(slice_chars_to_string(chars, 1, end)) {
+        Some(num) if num >= 8 && num <= 15 =>
+          return Some("x86:r" + num.to_string())
+        _ => ()
+      }
     }
     return None
   }
-  if op == "dec" ||
-    op == "decl" ||
-    op == "decq" ||
-    op == "inc" ||
-    op == "incl" ||
-    op == "incq" {
-    return Some(true)
+  if tok == "sp" || tok == "wsp" {
+    return Some("arm:sp")
   }
-  // Non-public flag-setting / flag-clobbering instructions
-  if op == "ands" ||
-    op == "bics" ||
-    op == "adcs" ||
-    op == "sbcs" ||
-    op == "ngcs" ||
+  if tok == "xzr" || tok == "wzr" {
+    return Some("arm:zr")
+  }
+  if tok == "fp" {
+    return Some("arm:r29")
+  }
+  if tok == "lr" {
+    return Some("arm:r30")
+  }
+  let chars = string_chars(tok)
+  if chars.length() >= 2 && (chars[0] == 'x' || chars[0] == 'w') {
+    match parse_decimal_int(slice_chars_to_string(chars, 1, chars.length())) {
+      Some(num) if num >= 0 && num <= 30 =>
+        return Some("arm:r" + num.to_string())
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+fn is_writable_counter_reg(reg : String) -> Bool {
+  reg != "arm:sp" &&
+  reg != "arm:zr" &&
+  reg != "arm:r29" &&
+  reg != "arm:r30" &&
+  reg != "x86:sp"
+}
+
+///|
+fn is_callee_saved_reg(reg : String) -> Bool {
+  if reg == "x86:bx" ||
+    reg == "x86:bp" ||
+    reg == "x86:r12" ||
+    reg == "x86:r13" ||
+    reg == "x86:r14" ||
+    reg == "x86:r15" {
+    return true
+  }
+  if reg.has_prefix("arm:r") {
+    let chars = string_chars(reg)
+    match parse_decimal_int(slice_chars_to_string(chars, 5, chars.length())) {
+      Some(num) => num >= 19 && num <= 28
+      None => false
+    }
+  } else {
+    false
+  }
+}
+
+///|
+/// Parse an ARM64 (`#imm`) or x86_64 AT&T (`$imm`) immediate constant.
+/// Returns `Some(is_nonzero)` when `tok` is strictly a pure numeric immediate.
+fn parse_immediate_nonzero(raw_tok : String, prefix : Char) -> Bool? {
+  let tok = trim_ascii_ws(raw_tok)
+  let chars = string_chars(tok)
+  let n = chars.length()
+  if n < 2 || chars[0] != prefix {
+    return None
+  }
+  let mut i = 1
+  if i < n && (chars[i] == '-' || chars[i] == '+') {
+    i = i + 1
+  }
+  if i >= n {
+    return None
+  }
+  if i + 2 <= n && chars[i] == '0' && (chars[i + 1] == 'x' || chars[i + 1] == 'X') {
+    i = i + 2
+    if i >= n {
+      return None
+    }
+    let mut nonzero = false
+    while i < n {
+      let c = chars[i]
+      if !is_ascii_hex_char(c) {
+        return None
+      }
+      if c != '0' {
+        nonzero = true
+      }
+      i = i + 1
+    }
+    return Some(nonzero)
+  }
+  let mut nonzero = false
+  while i < n {
+    let c = chars[i]
+    if c < '0' || c > '9' {
+      return None
+    }
+    if c != '0' {
+      nonzero = true
+    }
+    i = i + 1
+  }
+  Some(nonzero)
+}
+
+///|
+fn is_arm_immediate(tok : String) -> Bool {
+  parse_immediate_nonzero(tok, '#') is Some(_)
+}
+
+///|
+fn is_arm_nonzero_immediate(tok : String) -> Bool {
+  match parse_immediate_nonzero(tok, '#') {
+    Some(nz) => nz
+    None => false
+  }
+}
+
+///|
+fn is_x86_immediate(tok : String) -> Bool {
+  parse_immediate_nonzero(tok, '$') is Some(_)
+}
+
+///|
+fn is_x86_nonzero_immediate(tok : String) -> Bool {
+  match parse_immediate_nonzero(tok, '$') {
+    Some(nz) => nz
+    None => false
+  }
+}
+
+///|
+fn extract_bracket_base_reg(opnd : String) -> String? {
+  let chars = string_chars(opnd)
+  let n = chars.length()
+  let mut start = -1
+  for i = 0; i < n; i = i + 1 {
+    if chars[i] == '[' {
+      start = i + 1
+      break
+    }
+  }
+  if start < 0 || start >= n {
+    return None
+  }
+  let mut end = start
+  while end < n && chars[end] != ',' && chars[end] != ']' {
+    end = end + 1
+  }
+  canonical_reg_name(slice_chars_to_string(chars, start, end))
+}
+
+///|
+fn pub_regs_add(regs : Array[String], reg : String) -> Array[String] {
+  if array_contains_str(regs, reg) {
+    regs.copy()
+  } else {
+    let out = regs.copy()
+    out.push(reg)
+    out
+  }
+}
+
+///|
+fn pub_regs_remove(regs : Array[String], reg : String) -> Array[String] {
+  let out : Array[String] = []
+  for r in regs {
+    if r != reg {
+      out.push(r)
+    }
+  }
+  out
+}
+
+///|
+fn pub_regs_intersect(a : Array[String], b : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for r in a {
+    if array_contains_str(b, r) {
+      out.push(r)
+    }
+  }
+  out
+}
+
+///|
+fn pub_regs_eq(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for r in a {
+    if !array_contains_str(b, r) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn is_arm_non_flag_modifying_op(op : String) -> Bool {
+  op == "mov" ||
+  op == "movz" ||
+  op == "movk" ||
+  op == "movn" ||
+  op == "mvn" ||
+  op == "add" ||
+  op == "sub" ||
+  op == "and" ||
+  op == "orr" ||
+  op == "orn" ||
+  op == "eor" ||
+  op == "eon" ||
+  op == "bic" ||
+  op == "mul" ||
+  op == "madd" ||
+  op == "msub" ||
+  op == "umulh" ||
+  op == "smulh" ||
+  op == "umaddl" ||
+  op == "smaddl" ||
+  op == "umull" ||
+  op == "smull" ||
+  op == "lsr" ||
+  op == "lsl" ||
+  op == "asr" ||
+  op == "ror" ||
+  op == "ubfm" ||
+  op == "sbfm" ||
+  op == "bfm" ||
+  op == "extr" ||
+  op == "neg" ||
+  op == "csel" ||
+  op == "csinc" ||
+  op == "csinv" ||
+  op == "csneg" ||
+  op == "cset" ||
+  op == "csetm" ||
+  op == "ldr" ||
+  op == "ldrb" ||
+  op == "ldrh" ||
+  op == "ldrsb" ||
+  op == "ldrsh" ||
+  op == "ldrsw" ||
+  op == "ldur" ||
+  op == "ldp" ||
+  op == "ldnp" ||
+  op == "str" ||
+  op == "strb" ||
+  op == "strh" ||
+  op == "stur" ||
+  op == "stp" ||
+  op == "stnp" ||
+  op == "adr" ||
+  op == "adrp" ||
+  op == "sxtw" ||
+  op == "sxth" ||
+  op == "sxtb" ||
+  op == "uxtw" ||
+  op == "uxth" ||
+  op == "uxtb" ||
+  op == "rbit" ||
+  op == "rev" ||
+  op == "rev16" ||
+  op == "rev32" ||
+  op == "clz" ||
+  op == "movi" ||
+  op == "fmov" ||
+  op == "nop" ||
+  op == "hint" ||
+  op == "dmb" ||
+  op == "dsb" ||
+  op == "isb" ||
+  op == "yield"
+}
+
+///|
+fn is_x86_non_flag_modifying_op(op : String) -> Bool {
+  op == "mov" ||
+  op == "movb" ||
+  op == "movw" ||
+  op == "movl" ||
+  op == "movq" ||
+  op == "movzbl" ||
+  op == "movzwl" ||
+  op == "movzbq" ||
+  op == "movzwq" ||
+  op == "movsbl" ||
+  op == "movswl" ||
+  op == "movslq" ||
+  op == "lea" ||
+  op == "leal" ||
+  op == "leaq" ||
+  op == "push" ||
+  op == "pushq" ||
+  op == "pop" ||
+  op == "popq" ||
+  op == "xchg" ||
+  op == "xchgl" ||
+  op == "xchgq" ||
+  op == "bswap" ||
+  op == "bswapl" ||
+  op == "bswapq" ||
+  op == "cdqe" ||
+  op == "cqo" ||
+  op == "nop" ||
+  op == "nopl" ||
+  op == "nopw" ||
+  op == "endbr64" ||
+  op == "endbr32" ||
+  op.has_prefix("cmov") ||
+  op.has_prefix("set")
+}
+
+///|
+/// Return `Some(reg)` when `(op, operands)` is a constant-step immediate induction
+/// update on `reg` (`subs/adds/sub/add reg, reg, #nonzero_imm` on ARM64;
+/// `sub/add $nonzero_imm, %reg` or `dec/inc %reg` on x86_64 AT&T).
+fn match_constant_step_update_reg(op : String, operands : String) -> String? {
+  let clean = strip_disasm_annotations(operands)
+  let ops = split_operands_top_level(clean)
+  if (op == "subs" || op == "adds" || op == "sub" || op == "add") &&
+    ops.length() == 3 {
+    match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
+      (Some(d), Some(s)) if d == s &&
+        is_writable_counter_reg(d) &&
+        is_arm_nonzero_immediate(ops[2]) => return Some(d)
+      _ => return None
+    }
+  }
+  if (
+      op == "sub" ||
+      op == "subl" ||
+      op == "subq" ||
+      op == "add" ||
+      op == "addl" ||
+      op == "addq"
+    ) &&
+    ops.length() == 2 &&
+    is_x86_nonzero_immediate(ops[0]) {
+    match canonical_reg_name(ops[1]) {
+      Some(d) if is_writable_counter_reg(d) => return Some(d)
+      _ => return None
+    }
+  }
+  if (
+      op == "dec" ||
+      op == "decl" ||
+      op == "decq" ||
+      op == "inc" ||
+      op == "incl" ||
+      op == "incq"
+    ) &&
+    ops.length() == 1 {
+    match canonical_reg_name(ops[0]) {
+      Some(d) if is_writable_counter_reg(d) => return Some(d)
+      _ => return None
+    }
+  }
+  None
+}
+
+///|
+/// Return all canonical GP registers conservatively written by `(op, operands)`,
+/// or `None` if the instruction may clobber arbitrary registers (fail closed).
+fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
+  if op == "nop" ||
+    op == "nopl" ||
+    op == "nopw" ||
+    op == "hint" ||
+    op == "dmb" ||
+    op == "dsb" ||
+    op == "isb" ||
+    op == "yield" ||
+    op == "ret" ||
+    op == "retq" ||
+    op == "endbr64" ||
+    op == "endbr32" ||
+    op == "b" ||
+    op == "jmp" ||
+    op == "jmpq" ||
+    op == "jmpl" ||
+    is_conditional_branch_opcode(op) ||
+    op == "cmp" ||
+    op == "cmn" ||
+    op == "cmpl" ||
+    op == "cmpq" ||
     op == "tst" ||
-    op == "ccmp" ||
-    op == "ccmn" ||
-    op == "fcmp" ||
-    op == "fcmpe" ||
-    op == "bl" ||
-    op == "blr" ||
-    op == "call" ||
-    op == "callq" ||
     op == "test" ||
     op == "testl" ||
     op == "testq" ||
     op == "testb" ||
-    op == "msr" {
-    return Some(false)
+    op == "ccmp" ||
+    op == "ccmn" ||
+    op == "fcmp" ||
+    op == "fcmpe" ||
+    op == "push" ||
+    op == "pushq" {
+    return Some([])
+  }
+  let clean = strip_disasm_annotations(operands)
+  let ops = split_operands_top_level(clean)
+  if op == "str" ||
+    op == "strb" ||
+    op == "strh" ||
+    op == "stur" ||
+    op == "stp" ||
+    op == "stnp" ||
+    op == "stlr" {
+    let written : Array[String] = []
+    if clean.contains("]!") || clean.contains("],") {
+      match extract_bracket_base_reg(clean) {
+        Some(b) => push_unique_str(written, b)
+        None => return None
+      }
+    }
+    return Some(written)
+  }
+  if op == "ldp" || op == "ldnp" || op == "ldxp" || op == "ldaxp" {
+    if ops.length() < 2 {
+      return None
+    }
+    let written : Array[String] = []
+    match canonical_reg_name(ops[0]) {
+      Some(r) => push_unique_str(written, r)
+      None => ()
+    }
+    match canonical_reg_name(ops[1]) {
+      Some(r) => push_unique_str(written, r)
+      None => ()
+    }
+    if clean.contains("]!") || clean.contains("],") {
+      match extract_bracket_base_reg(clean) {
+        Some(b) => push_unique_str(written, b)
+        None => return None
+      }
+    }
+    return Some(written)
+  }
+  let is_x86 = clean.contains("%") ||
+    clean.contains("$") ||
+    is_x86_only_opcode(op) ||
+    op == "movl" ||
+    op == "movq" ||
+    op == "movb" ||
+    op == "movw" ||
+    op == "addl" ||
+    op == "addq" ||
+    op == "subl" ||
+    op == "subq" ||
+    op == "andl" ||
+    op == "andq" ||
+    op == "orl" ||
+    op == "orq"
+  if is_x86 {
+    if op == "xchg" || op == "xchgl" || op == "xchgq" {
+      let written : Array[String] = []
+      for o in ops {
+        match canonical_reg_name(o) {
+          Some(r) => push_unique_str(written, r)
+          None => ()
+        }
+      }
+      return Some(written)
+    }
+    if op == "cdq" || op == "cqo" || op == "cbw" || op == "cwde" || op == "cdqe" {
+      return Some(["x86:ax", "x86:dx"])
+    }
+    if op == "cpuid" || op == "rdtsc" {
+      return Some(["x86:ax", "x86:bx", "x86:cx", "x86:dx"])
+    }
+    if ops.length() == 1 {
+      let written : Array[String] = []
+      match canonical_reg_name(ops[0]) {
+        Some(r) => push_unique_str(written, r)
+        None => ()
+      }
+      if op == "mul" ||
+        op == "mull" ||
+        op == "mulq" ||
+        op == "imul" ||
+        op == "imull" ||
+        op == "imulq" {
+        push_unique_str(written, "x86:ax")
+        push_unique_str(written, "x86:dx")
+      }
+      return Some(written)
+    }
+    if ops.length() >= 2 {
+      let written : Array[String] = []
+      let dst = ops[ops.length() - 1]
+      if !dst.contains("(") {
+        match canonical_reg_name(dst) {
+          Some(r) => push_unique_str(written, r)
+          None => ()
+        }
+      }
+      return Some(written)
+    }
+    return None
+  }
+  // ARM64 general instruction: destination is ops[0] (+ base reg if writeback)
+  if ops.length() >= 1 {
+    let written : Array[String] = []
+    match canonical_reg_name(ops[0]) {
+      Some(r) => push_unique_str(written, r)
+      None => ()
+    }
+    if clean.contains("]!") || clean.contains("],") {
+      match extract_bracket_base_reg(clean) {
+        Some(b) => push_unique_str(written, b)
+        None => return None
+      }
+    }
+    return Some(written)
   }
   None
+}
+
+///|
+/// Execute one abstract-interpretation transfer step over `(pub_regs, flags_reg)`
+/// for public counted-loop induction register def-use provenance (`R1-18`, `A2-04`).
+/// A register enters `pub_regs` ONLY via immediate constant initialization (`mov r, #imm`,
+/// `movz r, #imm`, `mov r, wzr|xzr`, x86 `mov $imm, %r`, or `xor %r,%r`), stays in
+/// `pub_regs` across constant-step immediate arithmetic (`subs/adds/sub/add r, r, #imm`
+/// or x86 `sub/add $imm, %r` / `dec/inc %r`), and is IMMEDIATELY tainted on any memory
+/// load, secret/non-immediate register write, or caller-saved call clobber.
+fn step_sg30_defuse_state(
+  op : String,
+  operands : String,
+  pub_regs : Array[String],
+  flags_reg : String?,
+) -> (Array[String], String?) {
+  let clean = strip_disasm_annotations(operands)
+  let ops = split_operands_top_level(clean)
+
+  // 1. Direct calls clobber all caller-saved registers and flags; callee-saved survive ABI.
+  if op == "bl" || op == "call" || op == "callq" || op == "calll" {
+    let kept : Array[String] = []
+    for r in pub_regs {
+      if is_callee_saved_reg(r) {
+        kept.push(r)
+      }
+    }
+    return (kept, None)
+  }
+
+  // 2. Immediate constant initialization (`mov reg, #imm` / `movz reg, #imm` / `mov $imm, %reg` / `xor %r,%r`)
+  if (op == "mov" || op == "movz") && ops.length() == 2 {
+    let op1_low = ascii_lower(ops[1])
+    if is_arm_immediate(ops[1]) || op1_low == "wzr" || op1_low == "xzr" {
+      match canonical_reg_name(ops[0]) {
+        Some(dst) if is_writable_counter_reg(dst) =>
+          return (pub_regs_add(pub_regs, dst), flags_reg)
+        _ => ()
+      }
+    }
+  }
+  if (op == "mov" || op == "movl" || op == "movq") &&
+    ops.length() == 2 &&
+    is_x86_immediate(ops[0]) {
+    match canonical_reg_name(ops[1]) {
+      Some(dst) if is_writable_counter_reg(dst) =>
+        return (pub_regs_add(pub_regs, dst), flags_reg)
+      _ => ()
+    }
+  }
+  if (op == "xor" || op == "xorl" || op == "xorq") && ops.length() == 2 {
+    match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
+      (Some(s), Some(d)) if s == d && is_writable_counter_reg(d) =>
+        return (pub_regs_add(pub_regs, d), None)
+      _ => ()
+    }
+  }
+
+  // 3. Constant-step immediate arithmetic on an ALREADY-public induction register
+  //    ARM64 flag-setting `subs`/`adds`
+  if (op == "subs" || op == "adds") && ops.length() == 3 {
+    match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
+      // ARM64 `subs wzr, reg, #imm` is equivalent to `cmp reg, #imm`
+      (Some(d), Some(s)) if d == "arm:zr" && is_arm_immediate(ops[2]) =>
+        if array_contains_str(pub_regs, s) {
+          return (pub_regs.copy(), Some(s))
+        } else {
+          return (pub_regs.copy(), None)
+        }
+      (Some(d), Some(s)) if d == s &&
+        is_writable_counter_reg(d) &&
+        is_arm_nonzero_immediate(ops[2]) &&
+        array_contains_str(pub_regs, s) =>
+        return (pub_regs.copy(), Some(d))
+      (Some(d), _) => return (pub_regs_remove(pub_regs, d), None)
+      _ => return ([], None)
+    }
+  }
+  //    ARM64 non-flag-setting `sub`/`add reg, reg, #nonzero_imm`
+  if (op == "sub" || op == "add") && ops.length() == 3 {
+    match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
+      (Some(d), Some(s)) if d == s &&
+        is_writable_counter_reg(d) &&
+        is_arm_nonzero_immediate(ops[2]) &&
+        array_contains_str(pub_regs, s) =>
+        return (pub_regs.copy(), flags_reg)
+      (Some(d), _) => return (pub_regs_remove(pub_regs, d), flags_reg)
+      _ => return ([], None)
+    }
+  }
+  //    x86_64 AT&T flag-setting `sub`/`add $nonzero_imm, %reg`
+  if (
+      op == "sub" ||
+      op == "subl" ||
+      op == "subq" ||
+      op == "add" ||
+      op == "addl" ||
+      op == "addq"
+    ) &&
+    ops.length() == 2 {
+    if is_x86_nonzero_immediate(ops[0]) {
+      match canonical_reg_name(ops[1]) {
+        Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
+          return (pub_regs.copy(), Some(d))
+        Some(d) => return (pub_regs_remove(pub_regs, d), None)
+        None => return (pub_regs.copy(), None)
+      }
+    } else {
+      match canonical_reg_name(ops[1]) {
+        Some(d) => return (pub_regs_remove(pub_regs, d), None)
+        None => return (pub_regs.copy(), None)
+      }
+    }
+  }
+  //    x86_64 AT&T unary `dec`/`inc %reg`
+  if (
+      op == "dec" ||
+      op == "decl" ||
+      op == "decq" ||
+      op == "inc" ||
+      op == "incl" ||
+      op == "incq"
+    ) &&
+    ops.length() == 1 {
+    match canonical_reg_name(ops[0]) {
+      Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
+        return (pub_regs.copy(), Some(d))
+      Some(d) => return (pub_regs_remove(pub_regs, d), None)
+      None => return (pub_regs.copy(), None)
+    }
+  }
+
+  // 4. Immediate bound comparisons (`cmp/cmn reg, #imm` on ARM64; `cmp $imm, %reg` on x86_64)
+  if (op == "cmp" || op == "cmn" || op == "cmpl" || op == "cmpq") &&
+    ops.length() == 2 {
+    if is_arm_immediate(ops[1]) {
+      match canonical_reg_name(ops[0]) {
+        Some(r) if array_contains_str(pub_regs, r) =>
+          return (pub_regs.copy(), Some(r))
+        _ => return (pub_regs.copy(), None)
+      }
+    }
+    if is_x86_immediate(ops[0]) {
+      match canonical_reg_name(ops[1]) {
+        Some(r) if array_contains_str(pub_regs, r) =>
+          return (pub_regs.copy(), Some(r))
+        _ => return (pub_regs.copy(), None)
+      }
+    }
+    return (pub_regs.copy(), None)
+  }
+
+  // 5. All other instructions: conservatively taint every written register and
+  //    clear flags unless the opcode is explicitly non-flag-modifying.
+  let next_regs = match instruction_written_regs(op, operands) {
+    Some(written) => {
+      let mut cur = pub_regs.copy()
+      for r in written {
+        cur = pub_regs_remove(cur, r)
+      }
+      cur
+    }
+    None => []
+  }
+  let is_x86_insn = clean.contains("%") ||
+    clean.contains("$") ||
+    is_x86_only_opcode(op)
+  let preserves_flags = if is_conditional_branch_opcode(op) ||
+    op == "b" ||
+    op == "jmp" ||
+    op == "jmpq" ||
+    op == "jmpl" ||
+    op == "ret" ||
+    op == "retq" {
+    true
+  } else if is_x86_insn {
+    is_x86_non_flag_modifying_op(op)
+  } else {
+    is_arm_non_flag_modifying_op(op)
+  }
+  let next_flags = if preserves_flags { flags_reg } else { None }
+  (next_regs, next_flags)
+}
+
+///|
+/// CFG-aware def-use provenance verifier for `PublicCountedLoop` symbols such as
+/// `sg30_invert_ct_core` (`R1-18`, `A2-04`).
+/// Enforces:
+/// 1. Every conditional branch is a backward counted-loop edge whose target resolves
+///    strictly inside `[start_addr, insn_addr)` to a valid instruction in the symbol.
+/// 2. Flag provenance is reset on EVERY CFG join (every branch target address), and
+///    register provenance is joined (set-intersected) across ALL predecessor paths and
+///    reset on any non-backedge CFG join.
+/// 3. The controlling induction counter register MUST be initialized ONLY by an
+///    immediate constant (`mov reg, #imm`) and updated ONLY by constant-step immediate
+///    arithmetic (`subs/adds reg, reg, #imm` or x86 `sub/add $imm, %reg` / `inc/dec %reg`)
+///    with ZERO writes from memory loads, secret registers, caller-saved call clobbers,
+///    or non-immediate sources along every predecessor path and within the loop body.
+/// 4. Exact expected backward-branch count per symbol (e.g., `== 2` for `sg30_invert_ct_core`).
+fn verify_sg30_public_counted_loops(
+  sym : String,
+  canonical : String,
+  start_addr : UInt64,
+  insns : Array[(UInt64, String, String)],
+) -> Array[(String, String)] {
+  let findings : Array[(String, String)] = []
+  let m = insns.length()
+  if m == 0 {
+    return findings
+  }
+
+  let find_idx_by_addr = fn(target : UInt64) -> Int? {
+    for k = 0; k < m; k = k + 1 {
+      let (a, _, _) = insns[k]
+      if a == target {
+        return Some(k)
+      }
+    }
+    None
+  }
+
+  // Build intra-procedural CFG predecessor lists and CFG join markers.
+  let preds : Array[Array[Int]] = Array::makei(m, fn(_) { [] })
+  let is_branch_target = FixedArray::make(m, false)
+  let non_backedge_join = FixedArray::make(m, false)
+  let backedge_target_hits = FixedArray::make(m, 0)
+
+  for i = 0; i < m; i = i + 1 {
+    let (addr, op, operands) = insns[i]
+    let is_ret = op == "ret" || op == "retq"
+    let is_uncond = op == "b" || op == "jmp" || op == "jmpq" || op == "jmpl"
+    let is_cond = is_conditional_branch_opcode(op)
+    if is_cond {
+      match parse_branch_target_addr(operands) {
+        Some(t_addr) =>
+          match find_idx_by_addr(t_addr) {
+            Some(t_idx) => {
+              preds[t_idx].push(i)
+              is_branch_target[t_idx] = true
+              if t_addr < addr && is_sg30_counted_loop_branch_opcode(op) {
+                backedge_target_hits[t_idx] = backedge_target_hits[t_idx] + 1
+                if backedge_target_hits[t_idx] > 1 {
+                  non_backedge_join[t_idx] = true
+                }
+              } else {
+                non_backedge_join[t_idx] = true
+              }
+            }
+            None => ()
+          }
+        None => ()
+      }
+      if i + 1 < m {
+        preds[i + 1].push(i)
+      }
+    } else if is_uncond {
+      match parse_branch_target_addr(operands) {
+        Some(t_addr) =>
+          match find_idx_by_addr(t_addr) {
+            Some(t_idx) => {
+              preds[t_idx].push(i)
+              is_branch_target[t_idx] = true
+              non_backedge_join[t_idx] = true
+            }
+            None => ()
+          }
+        None => ()
+      }
+    } else if !is_ret {
+      if i + 1 < m {
+        preds[i + 1].push(i)
+      }
+    }
+  }
+
+  // Forward monotone Kleene dataflow fixed-point over (pub_regs, flags_reg).
+  let in_reached = FixedArray::make(m, false)
+  let in_regs : Array[Array[String]] = Array::makei(m, fn(_) { [] })
+  let in_flags : Array[String?] = Array::makei(m, fn(_) { None })
+  let out_reached = FixedArray::make(m, false)
+  let out_regs : Array[Array[String]] = Array::makei(m, fn(_) { [] })
+  let out_flags : Array[String?] = Array::makei(m, fn(_) { None })
+
+  let max_iters = m * 8 + 32
+  let mut iter = 0
+  let mut changed = true
+  while changed && iter < max_iters {
+    changed = false
+    iter = iter + 1
+    for i = 0; i < m; i = i + 1 {
+      let mut next_in_reached = false
+      let mut next_in_regs : Array[String] = []
+      let mut next_in_flags : String? = None
+
+      if i == 0 {
+        next_in_reached = true
+        // Function entry: ALL registers start Tainted ([]), flags start Tainted (None).
+        next_in_regs = []
+        next_in_flags = None
+      } else {
+        let mut first = true
+        for p in preds[i] {
+          if !out_reached[p] {
+            continue
+          }
+          next_in_reached = true
+          if first {
+            next_in_regs = out_regs[p].copy()
+            next_in_flags = out_flags[p]
+            first = false
+          } else {
+            next_in_regs = pub_regs_intersect(next_in_regs, out_regs[p])
+            if next_in_flags != out_flags[p] {
+              next_in_flags = None
+            }
+          }
+        }
+      }
+
+      if !next_in_reached {
+        continue
+      }
+      // Reset flag provenance on EVERY CFG join (branch target address), and reset
+      // ALL register provenance on any non-backedge CFG join (`R1-18`, `A2-04`).
+      if is_branch_target[i] {
+        next_in_flags = None
+      }
+      if non_backedge_join[i] {
+        next_in_regs = []
+        next_in_flags = None
+      }
+
+      let (_, op, operands) = insns[i]
+      let (next_out_regs, next_out_flags) = step_sg30_defuse_state(
+        op, operands, next_in_regs, next_in_flags,
+      )
+
+      if !in_reached[i] ||
+        !pub_regs_eq(in_regs[i], next_in_regs) ||
+        in_flags[i] != next_in_flags ||
+        !out_reached[i] ||
+        !pub_regs_eq(out_regs[i], next_out_regs) ||
+        out_flags[i] != next_out_flags {
+        in_reached[i] = true
+        in_regs[i] = next_in_regs
+        in_flags[i] = next_in_flags
+        out_reached[i] = true
+        out_regs[i] = next_out_regs
+        out_flags[i] = next_out_flags
+        changed = true
+      }
+    }
+  }
+
+  if changed {
+    findings.push(
+      (
+        "b.cond",
+        sym + ": CFG def-use dataflow did not converge for PublicCountedLoop audit",
+      ),
+    )
+    return findings
+  }
+
+  let mut cond_count = 0
+  let mut verified_backedges = 0
+  for i = 0; i < m; i = i + 1 {
+    let (addr, op, operands) = insns[i]
+    if !is_conditional_branch_opcode(op) {
+      continue
+    }
+    cond_count = cond_count + 1
+    // Zero/bit/hinted/loop branches are already flagged in the main loop; still
+    // treat any non-counted-loop conditional branch as unverified here.
+    if !is_sg30_counted_loop_branch_opcode(op) {
+      findings.push(
+        (
+          op,
+          sym +
+          ": forbidden non-counted-loop conditional branch `" +
+          op +
+          "` at 0x" +
+          format_hex_u64(addr) +
+          " in " +
+          canonical,
+        ),
+      )
+      continue
+    }
+    let target_idx = match parse_branch_target_addr(operands) {
+      Some(t_addr) =>
+        if t_addr >= start_addr && t_addr < addr {
+          find_idx_by_addr(t_addr)
+        } else {
+          None
+        }
+      None => None
+    }
+    let t_idx = match target_idx {
+      Some(idx) => idx
+      None => {
+        findings.push(
+          (
+            op,
+            sym +
+            ": conditional branch `" +
+            op +
+            "` at 0x" +
+            format_hex_u64(addr) +
+            " does not target a strictly backward instruction inside " +
+            canonical,
+          ),
+        )
+        continue
+      }
+    }
+    if !in_reached[i] {
+      findings.push(
+        (
+          op,
+          sym +
+          ": unreachable conditional branch `" +
+          op +
+          "` at 0x" +
+          format_hex_u64(addr) +
+          " in " +
+          canonical,
+        ),
+      )
+      continue
+    }
+    let counter_reg = match in_flags[i] {
+      Some(r) if array_contains_str(in_regs[i], r) => r
+      _ => {
+        findings.push(
+          (
+            op,
+            sym +
+            ": unverified induction counter provenance for `" +
+            op +
+            "` at 0x" +
+            format_hex_u64(addr) +
+            " in " +
+            canonical +
+            " (controlling register/flags tainted or reset across CFG join)",
+          ),
+        )
+        continue
+      }
+    }
+    // Verify the induction counter has >= 1 constant-step immediate update inside
+    // `[t_idx .. i]` and ZERO non-step writes or caller-saved call clobbers inside `[t_idx .. i]`.
+    let mut step_count = 0
+    let mut impure_write = false
+    for k = t_idx; k <= i; k = k + 1 {
+      let (_, kop, kops) = insns[k]
+      if kop == "bl" || kop == "call" || kop == "callq" || kop == "calll" {
+        if !is_callee_saved_reg(counter_reg) {
+          impure_write = true
+          break
+        }
+        continue
+      }
+      match match_constant_step_update_reg(kop, kops) {
+        Some(step_reg) if step_reg == counter_reg => {
+          step_count = step_count + 1
+          continue
+        }
+        _ => ()
+      }
+      match instruction_written_regs(kop, kops) {
+        Some(wregs) =>
+          if array_contains_str(wregs, counter_reg) {
+            impure_write = true
+            break
+          }
+        None => {
+          impure_write = true
+          break
+        }
+      }
+    }
+    if step_count <= 0 || impure_write {
+      findings.push(
+        (
+          op,
+          sym +
+          ": induction counter `" +
+          counter_reg +
+          "` for `" +
+          op +
+          "` at 0x" +
+          format_hex_u64(addr) +
+          " lacks pure constant-step immediate update inside loop body of " +
+          canonical,
+        ),
+      )
+      continue
+    }
+    verified_backedges = verified_backedges + 1
+  }
+
+  match expected_public_counted_loop_count(canonical) {
+    Some(expected_cnt) =>
+      if cond_count != expected_cnt || verified_backedges != expected_cnt {
+        findings.push(
+          (
+            "b.cond",
+            sym +
+            ": " +
+            canonical +
+            " expected exactly " +
+            expected_cnt.to_string() +
+            " verified public counted-loop back-edges, found " +
+            verified_backedges.to_string() +
+            " verified (" +
+            cond_count.to_string() +
+            " total conditional branches)",
+          ),
+        )
+      }
+    None => ()
+  }
+  findings
 }
 
 ///|
@@ -919,23 +2338,36 @@ fn parse_objdump_instruction_detail(line : String) -> (UInt64, String, String)? 
       }
     }
   }
-  let op_start = i
-  while i < n && is_mnemonic_char(chars[i]) {
-    i = i + 1
+  let mut op = ""
+  while true {
+    let op_start = i
+    while i < n && is_mnemonic_char(chars[i]) {
+      i = i + 1
+    }
+    if i <= op_start {
+      if op.length() == 0 {
+        return None
+      }
+      break
+    }
+    let tok = ascii_lower(slice_chars_to_string(chars, op_start, i))
+    while i < n && (chars[i] == ' ' || chars[i] == '\t') {
+      i = i + 1
+    }
+    if is_x86_prefix_token(tok) && i < n && is_mnemonic_char(chars[i]) {
+      // Strip leading x86 prefixes (`notrack`, `bnd`, `rep*`, `lock`, etc.)
+      // before classifying the underlying opcode (`A2-08`).
+      continue
+    }
+    op = tok
+    break
   }
-  if i <= op_start {
-    return None
-  }
-  let op = ascii_lower(slice_chars_to_string(chars, op_start, i))
   if op.length() == 0 ||
     op == ".word" ||
     op == ".inst" ||
     op == ".short" ||
     op == ".byte" {
     return None
-  }
-  while i < n && (chars[i] == ' ' || chars[i] == '\t') {
-    i = i + 1
   }
   let operands = slice_chars_to_string(chars, i, n)
   Some((addr, op, operands))
@@ -1028,8 +2460,8 @@ pub fn parse_objdump_disassembly(
   let resolution_errors : Array[String] = []
   let checked_instructions : Array[String] = [
     "udiv", "sdiv", "div", "idiv", "b.cond", "bc.cond", "cbz", "cbnz", "tbz",
-    "tbnz", "jcc", "loop", "br", "jmp*", "mul", "umulh", "smulh", "madd",
-    "msub", "csel",
+    "tbnz", "jcc", "loop", "br", "blr", "jmp*", "call*", "mul", "umulh",
+    "smulh", "madd", "msub", "csel",
   ]
 
   let mut has_active_sym = false
@@ -1045,8 +2477,7 @@ pub fn parse_objdump_disassembly(
   let mut in_strict_branchless = false
   let mut in_no_zero_bit = false
   let mut in_sg30_invert_core = false
-  let mut sg30_core_cond_branches = 0
-  let mut sg30_core_last_flag_is_public_counter = false
+  let mut sg30_core_insns : Array[(UInt64, String, String)] = []
   let mut scanned_symbol_count = 0
   let mut scanned_instruction_count = 0
   let mut branchless_kernel_count = 0
@@ -1055,19 +2486,19 @@ pub fn parse_objdump_disassembly(
 
   let flush_active = fn() {
     if has_active_sym && active_track_range {
-      // Exact public counted-loop back-edge count verification for `sg30_invert_ct_core`
-      // (`R1-18`, `A2-04`): must match the exact 2 public counted loops (20 outer batches
-      // x 30 inner divsteps), rejecting any extra secret branch or missing loop structure.
-      if in_sg30_invert_core && active_insn_count > 0 &&
-        sg30_core_cond_branches != 2 {
-        branch_leak_count = branch_leak_count + 1
-        active_sym_violations = active_sym_violations + 1
-        push_unique_str(flagged_instructions, "b.cond")
-        flagged_findings.push(
-          active_sym +
-          ": sg30_invert_ct_core expected exactly 2 public counted-loop back-edges, found " +
-          sg30_core_cond_branches.to_string(),
+      // CFG-aware public induction register def-use provenance and exact allowed
+      // backward-branch count verification for `sg30_invert_ct_core` (`R1-18`, `A2-04`).
+      if in_sg30_invert_core && active_insn_count > 0 {
+        let sg30_findings = verify_sg30_public_counted_loops(
+          active_sym, active_canonical, active_start_addr, sg30_core_insns,
         )
+        for item in sg30_findings {
+          let (f_op, f_msg) = item
+          branch_leak_count = branch_leak_count + 1
+          active_sym_violations = active_sym_violations + 1
+          push_unique_str(flagged_instructions, f_op)
+          flagged_findings.push(f_msg)
+        }
       }
       let end_addr = if active_insn_count > 0 {
         active_max_addr + 1UL
@@ -1107,8 +2538,7 @@ pub fn parse_objdump_disassembly(
         active_max_addr = start_addr
         active_insn_count = 0
         active_sym_violations = 0
-        sg30_core_cond_branches = 0
-        sg30_core_last_flag_is_public_counter = false
+        sg30_core_insns = []
 
         let in_ct_scope = matches_any_substring(sym, symbol_substrings)
         let exact_excluded = matches_exact_symbol_name(
@@ -1261,8 +2691,22 @@ pub fn parse_objdump_disassembly(
 
               if in_scanned_sym {
                 scanned_instruction_count = scanned_instruction_count + 1
+                if in_sg30_invert_core {
+                  sg30_core_insns.push((insn_addr, op, operands))
+                }
                 if is_mul_opcode(op) {
                   mul_instruction_count = mul_instruction_count + 1
+                }
+                match detect_non_att_x86_syntax(op, operands) {
+                  Some(syntax_err) => {
+                    let err_msg = active_sym + ": " + syntax_err
+                    resolution_errors.push(err_msg)
+                    branch_leak_count = branch_leak_count + 1
+                    active_sym_violations = active_sym_violations + 1
+                    push_unique_str(flagged_instructions, op)
+                    flagged_findings.push(err_msg)
+                  }
+                  None => ()
                 }
                 if is_div_opcode(op) {
                   branch_leak_count = branch_leak_count + 1
@@ -1278,7 +2722,7 @@ pub fn parse_objdump_disassembly(
                   push_unique_str(flagged_instructions, op)
                   flagged_findings.push(
                     active_sym +
-                    ": forbidden indirect branch `" +
+                    ": forbidden indirect branch/call `" +
                     op +
                     "` in CT kernel",
                   )
@@ -1308,36 +2752,6 @@ pub fn parse_objdump_disassembly(
                     op +
                     "` in CT arithmetic loop",
                   )
-                } else if in_sg30_invert_core &&
-                  is_conditional_branch_opcode(op) {
-                  sg30_core_cond_branches = sg30_core_cond_branches + 1
-                  let backward_intra = match parse_branch_target_addr(operands) {
-                    Some(target) =>
-                      target >= active_start_addr && target < insn_addr
-                    None => false
-                  }
-                  if !is_sg30_counted_loop_branch_opcode(op) ||
-                    !backward_intra ||
-                    !sg30_core_last_flag_is_public_counter {
-                    branch_leak_count = branch_leak_count + 1
-                    active_sym_violations = active_sym_violations + 1
-                    push_unique_str(flagged_instructions, op)
-                    flagged_findings.push(
-                      active_sym +
-                      ": forbidden non-counted-loop or unverified conditional branch `" +
-                      op +
-                      "` at 0x" +
-                      format_hex_u64(insn_addr) +
-                      " in sg30_invert_ct_core",
-                    )
-                  }
-                }
-                if in_sg30_invert_core {
-                  match classify_flag_setter_for_public_loop(op, operands) {
-                    Some(is_pub) =>
-                      sg30_core_last_flag_is_public_counter = is_pub
-                    None => ()
-                  }
                 }
               }
             }
