@@ -38,6 +38,20 @@ pub const SFMT_MAGIC : UInt32 = 0x53464D54
 
 pub const SFMT_READY_PAYLOAD_BYTES : Int32 = 72
 
+pub const SFMT_SPAWN_FAIL_ARG : Int32 = 6
+
+pub const SFMT_SPAWN_FAIL_CLONE3_EINVAL : Int32 = 3
+
+pub const SFMT_SPAWN_FAIL_CLONE3_ENOSYS : Int32 = 1
+
+pub const SFMT_SPAWN_FAIL_CLONE3_EPERM : Int32 = 2
+
+pub const SFMT_SPAWN_FAIL_CLONE3_OTHER : Int32 = 4
+
+pub const SFMT_SPAWN_FAIL_EXEC : Int32 = 5
+
+pub const SFMT_SPAWN_FAIL_NONE : Int32 = 0
+
 pub const SFMT_VERSION : Int32 = 1
 
 pub const VERDICT_INVALID_ITEM : Int32 = 251
@@ -49,6 +63,8 @@ pub const VERDICT_MALFORMED_CRYPTO : Int32 = 2
 pub const VERDICT_NOT_LINKED_YET : Int32 = 250
 
 pub const VERDICT_OK : Int32 = 0
+
+pub fn classify_clone3_spawn_error(Int32, Int32, String) -> MtBatchError
 
 pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
 
@@ -96,7 +112,7 @@ pub fn eval_op_chunk_probabilistic_bip340(Array[Bytes]) -> Array[(Int32, Bytes)]
 
 pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
 
-pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict]) -> MtBatchReceipt
+pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict], route? : MtExecutionRoute) -> MtBatchReceipt
 
 pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
 
@@ -142,6 +158,7 @@ pub fn MtBatchConfig::default(workers? : Int32, chunk_size? : Int32, deadline_ms
 pub(all) enum MtBatchError {
   InvalidConfig(String)
   SpawnFailed(String)
+  WorkerRouteUnavailable(WorkerRouteUnavailableReason, Int32, String)
   HandshakeMismatch(String)
   WorkerLost(Int32, Int32, Int32)
   DeadlineExceeded(Int32)
@@ -159,7 +176,17 @@ pub(all) struct MtBatchReceipt {
   first_error_slot : Int32
   canonical_digest : Bytes
   verdicts : Array[MtSlotVerdict]
+  route : MtExecutionRoute
 }
+pub fn MtBatchReceipt::route_marker(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtExecutionRoute {
+  Serial
+  IsolatedClone3
+}
+pub fn MtExecutionRoute::marker(Self) -> String
+pub impl Show for MtExecutionRoute
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MtOpKind {
@@ -184,6 +211,8 @@ pub fn MtPool::close(Self) -> Unit
 pub fn MtPool::is_open(Self) -> Bool
 pub fn MtPool::open(MtBatchConfig) -> Result[Self, MtBatchError]
 pub fn MtPool::open_pinned(MtBatchConfig, Bytes) -> Result[Self, MtBatchError]
+pub fn MtPool::open_serial(chunk_size? : Int32, deadline_ms? : Int32) -> Result[Self, MtBatchError]
+pub fn MtPool::route(Self) -> MtExecutionRoute
 pub fn MtPool::run_batch(Self, MtOpKind, Array[Bytes], deadline_ms? : Int32, verify_ok_policy? : WorkerOkVerifyPolicy) -> Result[MtBatchReceipt, MtBatchError]
 pub fn MtPool::set_verify_ok_policy(Self, WorkerOkVerifyPolicy) -> Unit
 pub fn MtPool::verify_ok_policy(Self) -> WorkerOkVerifyPolicy
@@ -227,6 +256,14 @@ pub(all) enum WorkerOkVerifyPolicy {
   SpotCheckEvery(Int32)
   FullReverify
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerRouteUnavailableReason {
+  SyscallUnavailable
+  PolicyDenied
+  UnsupportedAbi
+}
+pub impl Show for WorkerRouteUnavailableReason
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkerToHostMsg {

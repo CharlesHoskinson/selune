@@ -19,7 +19,24 @@ extern "c" fn wb_sfmt_count_open_fds() -> Int = "sfmt_count_open_fds"
 extern "c" fn wb_sfmt_pid_is_alive(pid : Int) -> Int = "sfmt_pid_is_alive"
 
 ///|
-extern "c" fn wb_sfmt_terminate_pid(pid : Int, sig : Int) -> Int = "sfmt_terminate_pid"
+extern "c" fn wb_sfmt_signal_pidfd(pidfd : Int, sig : Int) -> Int = "sfmt_signal_pidfd"
+
+///|
+extern "c" fn wb_sfmt_raise_self_signal(sig : Int) -> Int = "sfmt_raise_self_signal"
+
+///|
+#borrow(bin_path, out_fd, out_pid, out_pidfd)
+extern "c" fn wb_sfmt_spawn_worker_fd_test_inject_errno(
+  exec_fd : Int,
+  bin_path : Bytes,
+  bin_len : Int,
+  worker_id : Int,
+  pgid_hint : Int,
+  sim_clone3_errno : Int,
+  out_fd : FixedArray[Int],
+  out_pid : FixedArray[Int],
+  out_pidfd : FixedArray[Int],
+) -> Int = "sfmt_spawn_worker_fd_test_inject_errno"
 
 ///|
 #borrow(out)
@@ -330,7 +347,7 @@ test "Trap 4 (native): SIGUSR1 EINTR delivery during active pool operations comp
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
   assert_eq(wb_sfmt_install_eintr_trap(), 0)
-  let self_pid = wb_sfmt_getpid()
+  let _ = wb_sfmt_getpid()
 
   let pool = match
     MtPool::open({
@@ -348,7 +365,7 @@ test "Trap 4 (native): SIGUSR1 EINTR delivery during active pool operations comp
     Err(_) => fail("serial failed")
   }
   for k = 0; k < 5; k = k + 1 {
-    let _ = wb_sfmt_terminate_pid(self_pid, 10) // SIGUSR1
+    let _ = wb_sfmt_raise_self_signal(10) // SIGUSR1 via tgkill (zero numeric-PID kill)
     let r = match pool.run_batch(Sha256, items) {
       Ok(rec) => rec
       Err(e) => fail("batch \{k} failed under SIGUSR1: \{e}")
@@ -382,8 +399,8 @@ test "Trap 5: SIGKILL live worker yields deterministic WorkerLost and clean pool
   }
   let pids = pool.worker_pids()
   assert_eq(pids.length(), 4)
-  // Kill worker 1 with SIGKILL (9).
-  assert_eq(wb_sfmt_terminate_pid(pids[1], 9), 0)
+  // Kill worker 1 strictly via its owned pidfd with SIGKILL (9) (SFC-031).
+  assert_eq(wb_sfmt_signal_pidfd(pool.pidfds[1], 9), 0)
   // Next batch MUST fail with typed WorkerLost (never fake crypto rejection, never hang).
   match pool.run_batch(Sha256, items) {
     Err(WorkerLost(_, _, _)) => ()
@@ -637,7 +654,7 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
   let r0 : FixedArray[Int] = [0]
   let dl1 = ffi_sfmt_monotonic_ms() + 5000L
   assert_true(ffi_sfmt_poll_fds(f0, w0, r0, 1, dl1) > 0)
-  assert_eq(wb_sfmt_terminate_pid(pids[0], 9), 0) // SIGKILL worker 0 after READY
+  assert_eq(wb_sfmt_signal_pidfd(pidfds[0], 9), 0) // SIGKILL worker 0 via pidfd after READY
   let dl2 = ffi_sfmt_monotonic_ms() + 5000L
   let mut saw_hup = false
   while !saw_hup && ffi_sfmt_monotonic_ms() < dl2 {
@@ -1156,7 +1173,7 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
   }).unwrap()
   let pids = pool_kill.worker_pids()
   assert_eq(pids.length(), 4)
-  let _ = wb_sfmt_terminate_pid(pids[0], 9)
+  let _ = wb_sfmt_signal_pidfd(pool_kill.pidfds[0], 9)
   let kill_res = pool_kill.run_batch(Bip340SchnorrVerify, bip_valid)
   match kill_res {
     Err(WorkerLost(_, _, _)) => ()
@@ -1333,9 +1350,9 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
   assert_true(pool.pidfds[0] >= 0 && pool.pidfds[1] >= 0)
   let real_pid0 = pool.pids[0]
   let real_pid1 = pool.pids[1]
-  // Pause worker 1 with SIGSTOP (19) so a graceful-only teardown (`flags=0`) cleanly
-  // observes CONFIRMED_EXITED on worker 0 and RETRYABLE_STILL_RUNNING on worker 1!
-  assert_eq(wb_sfmt_terminate_pid(real_pid1, 19), 0)
+  // Pause worker 1 via pidfd_send_signal SIGSTOP (19) so a graceful-only teardown (`flags=0`)
+  // cleanly observes CONFIRMED_EXITED on worker 0 and RETRYABLE_STILL_RUNNING on worker 1!
+  assert_eq(wb_sfmt_signal_pidfd(pool.pidfds[1], 19), 0)
   teardown_and_reap_with_flags(pool, 5, 0)
   assert_true(pool.is_quarantined())
   assert_false(pool.has_ownership_lost())
@@ -1427,6 +1444,89 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
   ).unwrap()
   let ok_res = pool_after.run_batch(Sha256, [b"hello", b"world"]).unwrap()
   assert_eq(ok_res.item_count, 2)
+  assert_eq(ok_res.route, IsolatedClone3)
+  assert_eq(ok_res.route_marker(), "route=isolated_clone3")
   pool_after.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "SFC-016/SFC-031/SFC-038: typed clone3 ENOSYS/EPERM/EINVAL refusals and explicit route=serial marker" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
+    _ => fail("worker_bin UTF-8 failed")
+  }
+  let exec_fd = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
+  assert_true(exec_fd >= 0)
+
+  let out_fd : FixedArray[Int] = [-1]
+  let out_pid : FixedArray[Int] = [-1]
+  let out_pidfd : FixedArray[Int] = [-1]
+
+  // 1. Simulated clone3 ENOSYS (38) -> distinct SyscallUnavailable typed error, zero leaked FDs.
+  let rc_enosys = wb_sfmt_spawn_worker_fd_test_inject_errno(
+    exec_fd, bin_bytes, bin_bytes.length(), 0, 0, 38, out_fd, out_pid, out_pidfd,
+  )
+  assert_eq(rc_enosys, -38)
+  let cls_enosys = ffi_sfmt_last_spawn_failure_class()
+  assert_eq(cls_enosys, SFMT_SPAWN_FAIL_CLONE3_ENOSYS)
+  match classify_clone3_spawn_error(rc_enosys, cls_enosys, "sim_enosys") {
+    WorkerRouteUnavailable(SyscallUnavailable, -38, _) => ()
+    other => fail("expected WorkerRouteUnavailable(SyscallUnavailable), got \{other}")
+  }
+
+  // 2. Simulated clone3 EPERM (1) -> distinct PolicyDenied typed error.
+  let rc_eperm = wb_sfmt_spawn_worker_fd_test_inject_errno(
+    exec_fd, bin_bytes, bin_bytes.length(), 0, 0, 1, out_fd, out_pid, out_pidfd,
+  )
+  assert_eq(rc_eperm, -1)
+  let cls_eperm = ffi_sfmt_last_spawn_failure_class()
+  assert_eq(cls_eperm, SFMT_SPAWN_FAIL_CLONE3_EPERM)
+  match classify_clone3_spawn_error(rc_eperm, cls_eperm, "sim_eperm") {
+    WorkerRouteUnavailable(PolicyDenied, -1, _) => ()
+    other => fail("expected WorkerRouteUnavailable(PolicyDenied), got \{other}")
+  }
+
+  // 3. Simulated clone3 EINVAL (22) -> distinct UnsupportedAbi typed error.
+  let rc_einval = wb_sfmt_spawn_worker_fd_test_inject_errno(
+    exec_fd, bin_bytes, bin_bytes.length(), 0, 0, 22, out_fd, out_pid, out_pidfd,
+  )
+  assert_eq(rc_einval, -22)
+  let cls_einval = ffi_sfmt_last_spawn_failure_class()
+  assert_eq(cls_einval, SFMT_SPAWN_FAIL_CLONE3_EINVAL)
+  match classify_clone3_spawn_error(rc_einval, cls_einval, "sim_einval") {
+    WorkerRouteUnavailable(UnsupportedAbi, -22, _) => ()
+    other => fail("expected WorkerRouteUnavailable(UnsupportedAbi), got \{other}")
+  }
+
+  assert_eq(ffi_sfmt_close_fd(exec_fd), 0)
+
+  // 4. Explicit serial configuration via MtPool::open_serial emits route=serial.
+  let serial_pool = MtPool::open_serial(chunk_size=8, deadline_ms=5000).unwrap()
+  assert_eq(serial_pool.route(), Serial)
+  let s_rec = serial_pool.run_batch(Sha256, [b"alpha", b"beta"]).unwrap()
+  assert_eq(s_rec.route, Serial)
+  assert_eq(s_rec.route_marker(), "route=serial")
+  assert_eq(s_rec.workers_used, 1)
+  serial_pool.close()
+
+  // 5. Direct run_batch_serial also emits route=serial.
+  let ref_rec = run_batch_serial(Sha256, [b"alpha", b"beta"]).unwrap()
+  assert_eq(ref_rec.route, Serial)
+  assert_eq(ref_rec.route_marker(), "route=serial")
+  assert_eq(ref_rec.canonical_digest, s_rec.canonical_digest)
+
+  // 6. Isolated clone3 pool emits route=isolated_clone3 and matches serial digest byte-for-byte.
+  let iso_pool = MtPool::open(
+    MtBatchConfig::default(workers=2, chunk_size=8, deadline_ms=10000, worker_bin=worker_bin),
+  ).unwrap()
+  assert_eq(iso_pool.route(), IsolatedClone3)
+  let i_rec = iso_pool.run_batch(Sha256, [b"alpha", b"beta"]).unwrap()
+  assert_eq(i_rec.route, IsolatedClone3)
+  assert_eq(i_rec.route_marker(), "route=isolated_clone3")
+  assert_eq(i_rec.canonical_digest, ref_rec.canonical_digest)
+  iso_pool.close()
+
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
