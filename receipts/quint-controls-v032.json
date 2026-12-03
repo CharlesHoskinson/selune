@@ -3,10 +3,15 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-02T23:36:25Z",
-  "git_head": "110a039b03766b23ba1b85368fa19d1733f593f5",
-  "git_tree_sha": "cc49a3f662b04c126d7ae73b3925a03fd6c9a5a3",
+  "generated_at_utc": "2026-12-03T00:22:50Z",
   "base_ref": "v0.3.1",
+  "base_sha": "14a79220d36aee0f6cde6942e8048d939806a0b5",
+  "head_ref": "HEAD",
+  "git_head": "7c69f247375470a0a529d99f4ed1b2aebbbf1d4e",
+  "git_tree_sha": "c2f9712fb47a3596a80716d4fdd615c40a96596c",
+  "include_dirty": false,
+  "runner_path": "spec/run_quint_controls.sh",
+  "runner_sha256": "bd11863d614cff365b9934b5d9df5e87860b2999d9800b4224856e82564dac75",
   "checked_affected_paths": [
     {
       "path": "libs/crypto_custody/custody_fs_stub.c",
@@ -121,6 +126,10 @@
       "model_id": "silverfire_multicore"
     },
     {
+      "path": "models/quint/silverfire_multicore.qnt",
+      "model_id": "silverfire_multicore"
+    },
+    {
       "path": "spec/CustodyWalAnchor.qnt",
       "model_id": "CustodyWalAnchor"
     }
@@ -129,8 +138,7 @@
     "max_samples": 2000,
     "max_steps": 20,
     "control_max_steps": 5,
-    "multi_slot_control_max_steps": 10,
-    "sampling_limits_note": "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds; CustodyWalAnchor scales JOURNAL_MAX_CHAIN_HISTORY to ANCESTOR_WINDOW=3 so window+1 compaction is reached within 20 steps) plus all 11 deterministic and randomized defect negative controls (9 refuted within <=5 transitions; MTM5 & MTM7 explicitly scoped at <=10 transitions / 8-step minimum 3-slot commitBatch depth); does not establish unbounded temporal proof or implementation equivalence."
+    "sampling_limits_note": "L1 bounded randomized simulation (2,000 traces x <=20 transitions per safe model with pinned seeds; CustodyWalAnchor scales JOURNAL_MAX_CHAIN_HISTORY to ANCESTOR_WINDOW=3 so window+1 compaction is reached within 20 steps) plus all 11/11 deterministic and randomized defect negative controls refuted within <=5 transitions (MTM5 & MTM7 use pre-seeded reachable compact initial states proved valid under invAll); does not establish unbounded temporal proof or implementation equivalence."
   },
   "changed_path_map": [
     {
@@ -210,6 +218,8 @@
           "seed": "0x53454c11",
           "scope": "le_5_transitions",
           "scope_note": "Single-commit lagging anchor refutation within <=5 transitions",
+          "deterministic_file": "spec/CustodyWalAnchor.qnt",
+          "deterministic_file_sha256": "6d834ae579b2251a60a2b9d4a5cfa87afc943e6f00ebc91f0af05560857db7f8",
           "refuted": true,
           "violation_matched": true,
           "steps": 1,
@@ -222,6 +232,8 @@
           "seed": "0x53454c12",
           "scope": "le_5_transitions",
           "scope_note": "Unverified short-write truncate refutation within <=5 transitions",
+          "deterministic_file": "spec/CustodyWalAnchor.qnt",
+          "deterministic_file_sha256": "6d834ae579b2251a60a2b9d4a5cfa87afc943e6f00ebc91f0af05560857db7f8",
           "refuted": true,
           "violation_matched": true,
           "steps": 3,
@@ -274,6 +286,8 @@
           "seed": "0x53454c13",
           "scope": "le_5_transitions",
           "scope_note": "Unbound split-FFI linear key extraction refutation within <=5 transitions",
+          "deterministic_file": "spec/VaultSplitFfiProtocol.qnt",
+          "deterministic_file_sha256": "0a359f14cb73793b30ff4a8133239ceb3dda847581d31d90077bcdfd6d14f922",
           "refuted": true,
           "violation_matched": true,
           "steps": 4,
@@ -285,7 +299,7 @@
     {
       "model_id": "silverfire_multicore",
       "file": "models/quint/silverfire_multicore.qnt",
-      "sha256": "a292368924f8c34b2aea371a7f1dac7fcc031867632ae68f32e1881aae73447c",
+      "sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
       "safe_module": "silverfire_multicore",
       "invariant": "invAll",
       "seed": "0x53454c03",
@@ -326,6 +340,8 @@
           "seed": "0x53454c21",
           "scope": "le_5_transitions",
           "scope_note": "Duplicate/poison commit refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm1_dup_or_poison_commit.qnt",
+          "deterministic_file_sha256": "27bd08e191d8062d65a198f6106fb00f47c90b60cdcef9543c0097e8062c7059",
           "refuted": true,
           "violation_matched": true,
           "steps": 2,
@@ -338,6 +354,8 @@
           "seed": "0x53454c22",
           "scope": "le_5_transitions",
           "scope_note": "Stale-epoch reply acceptance refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm2_accept_stale_epoch.qnt",
+          "deterministic_file_sha256": "29930f5ccd378147def129fc1b8b5899bcfb6701d7d6c212347e91fa5ed2b814",
           "refuted": true,
           "violation_matched": true,
           "steps": 3,
@@ -350,6 +368,8 @@
           "seed": "0x53454c23",
           "scope": "le_5_transitions",
           "scope_note": "Pre-reap return refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm3_return_before_reap.qnt",
+          "deterministic_file_sha256": "2033aa8df9b19ad571d946f7c5e9b4bc0d61b105354d932f6fc9356da1d0a145",
           "refuted": true,
           "violation_matched": true,
           "steps": 5,
@@ -362,6 +382,8 @@
           "seed": "0x53454c24",
           "scope": "le_5_transitions",
           "scope_note": "Dead-worker fake rejection refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm4_worker_dead_fake_reject.qnt",
+          "deterministic_file_sha256": "c18b35c7ddce7b46aa5f9a2dda94d2debbd12ab241eac6b2736d0ea8a8469f80",
           "refuted": true,
           "violation_matched": true,
           "steps": 4,
@@ -372,13 +394,15 @@
           "module": "MTM5",
           "invariant": "invAll",
           "seed": "0x53454c25",
-          "scope": "multi_slot_commit_le_10_transitions",
-          "scope_note": "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit); proved via both 8-step deterministic test and <=10-step randomized refutation",
+          "scope": "le_5_transitions",
+          "scope_note": "Completion-order merge refutation within <=5 transitions from pre-seeded reachable 3-slot Assigned state (4 transitions)",
+          "deterministic_file": "models/quint/silverfire_multicore.qnt",
+          "deterministic_file_sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
           "refuted": true,
           "violation_matched": true,
-          "steps": 10,
-          "max_steps_allowed": 10,
-          "deterministic_tests_passed": 1
+          "steps": 4,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 2
         },
         {
           "module": "MTM6",
@@ -386,6 +410,8 @@
           "seed": "0x53454c26",
           "scope": "le_5_transitions",
           "scope_note": "Secret key dispatch isolation refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm6_dispatch_secret_to_worker.qnt",
+          "deterministic_file_sha256": "a7e9987e82e1fc404eb4964360c281d1e36e2bc09b6328c883327865306147da",
           "refuted": true,
           "violation_matched": true,
           "steps": 3,
@@ -396,13 +422,15 @@
           "module": "MTM7",
           "invariant": "invAll",
           "seed": "0x53454c27",
-          "scope": "multi_slot_commit_le_10_transitions",
-          "scope_note": "3-slot commitBatch mathematical minimum depth is 8 transitions (1 spawn + 3 dispatch + 3 reply + 1 commit) before InvCanonicalMergeMatchesSerial checks committed receipt; proved via both 8-step deterministic test and <=10-step randomized refutation",
+          "scope": "le_5_transitions",
+          "scope_note": "Skipped parent re-verification refutation within <=5 transitions from pre-seeded reachable slot-2 Assigned state (2 transitions)",
+          "deterministic_file": "models/quint/silverfire_multicore.qnt",
+          "deterministic_file_sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
           "refuted": true,
           "violation_matched": true,
-          "steps": 8,
-          "max_steps_allowed": 10,
-          "deterministic_tests_passed": 1
+          "steps": 2,
+          "max_steps_allowed": 5,
+          "deterministic_tests_passed": 2
         },
         {
           "module": "MTM8",
@@ -410,6 +438,8 @@
           "seed": "0x53454c28",
           "scope": "le_5_transitions",
           "scope_note": "Skipped waitpid reap retry refutation within <=5 transitions",
+          "deterministic_file": "models/quint/silverfire_multicore_mutants/mtm8_skip_reap_retry.qnt",
+          "deterministic_file_sha256": "5df110dfbeb4c12e0c401bed250f4bbad6dc6ad22d98cb8cf99e887f7d33a92d",
           "refuted": true,
           "violation_matched": true,
           "steps": 5,
