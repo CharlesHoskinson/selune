@@ -967,9 +967,62 @@ static void test_vault_dit_and_fallback(void) {
                    "A2-14 invalid curve_id scalar_mul zeroes outputs");
         check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN,
                    "A2-14 invalid curve_id scalar_mul sets not_run posture");
+
+        /* R1-02: Explicit 64-byte aligned workspace API parity, full in-DIT wipe verification
+         * on OK/RETRY/ERROR exits, misaligned-ws rejection, and mlocked fallback pool check. */
+        {
+            sfj_arm64_sign_ws_t ws;
+            uint64_t wx[4], wy[4], wr[4], ws_s[4];
+            const uint64_t zero4_ws[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
+            const uint8_t *ws_bytes = (const uint8_t *)&ws;
+            uint8_t or_all;
+
+#if defined(__linux__)
+            check_cond(sfj_arm64_ws_pool_is_mlocked() == 1,
+                       "R1-02 fallback workspace pool is mlocked");
+#endif
+            memset(&ws, 0xA5, sizeof(ws));
+            check_cond(sfj_vault_scalar_mul_base_ct_ws(SFJ_P256_ECDSA, wx, wy, k, &ws) == SFJ_OK,
+                       "R1-02 P-256 vault scalar_mul_base_ct_ws");
+            check_cond(memcmp(wx, ref_x, 32U) == 0 && memcmp(wy, ref_y, 32U) == 0,
+                       "R1-02 P-256 vault scalar_mul_base_ct_ws parity");
+            or_all = 0U;
+            for (size_t i = 0U; i < sizeof(ws); ++i) { or_all |= ws_bytes[i]; }
+            check_cond(or_all == 0U, "R1-02 scalar_mul_base_ct_ws wipes every byte of ws");
+
+            memset(&ws, 0x5A, sizeof(ws));
+            check_cond(sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, wr, ws_s, kat_d, kat_k, kat_z, &ws) == SFJ_OK,
+                       "R1-02 P-256 vault sign_core_ct_ws");
+            check_cond(memcmp(wr, kat_p256_r, 32U) == 0 && memcmp(ws_s, kat_p256_s, 32U) == 0,
+                       "R1-02 P-256 vault sign_core_ct_ws KAT match");
+            or_all = 0U;
+            for (size_t i = 0U; i < sizeof(ws); ++i) { or_all |= ws_bytes[i]; }
+            check_cond(or_all == 0U, "R1-02 sign_core_ct_ws wipes every byte of ws");
+
+            memset(&ws, 0x3C, sizeof(ws));
+            check_cond(sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, wr, ws_s, kat_d, zero4_ws, kat_z, &ws) == SFJ_RETRY,
+                       "R1-02 P-256 vault sign_core_ct_ws k==0 SFJ_RETRY");
+            check_cond((wr[0] | wr[1] | wr[2] | wr[3] | ws_s[0] | ws_s[1] | ws_s[2] | ws_s[3]) == 0ULL,
+                       "R1-02 sign_core_ct_ws SFJ_RETRY zeroes outputs");
+            or_all = 0U;
+            for (size_t i = 0U; i < sizeof(ws); ++i) { or_all |= ws_bytes[i]; }
+            check_cond(or_all == 0U, "R1-02 sign_core_ct_ws SFJ_RETRY wipes every byte of ws");
+
+            uint8_t raw_ws[sizeof(sfj_arm64_sign_ws_t) + 64U];
+            memset(raw_ws, 0x77, sizeof(raw_ws));
+            uintptr_t mis_addr = (((uintptr_t)raw_ws + 63U) & ~(uintptr_t)63U) + 8U;
+            for (int i = 0; i < 4; ++i) { wr[i] = 0x1111ULL; ws_s[i] = 0x2222ULL; }
+            check_cond(sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, wr, ws_s, kat_d, kat_k, kat_z,
+                                                 (sfj_arm64_sign_ws_t *)mis_addr) == SFJ_ERROR,
+                       "R1-02 misaligned ws sign_core_ct_ws returns SFJ_ERROR");
+            check_cond((wr[0] | wr[1] | wr[2] | wr[3] | ws_s[0] | ws_s[1] | ws_s[2] | ws_s[3]) == 0ULL,
+                       "R1-02 misaligned ws zeroes outputs");
+            check_cond(sfj_vault_last_dit_posture() == SFJ_DIT_NOT_RUN,
+                       "R1-02 misaligned ws stores SFJ_DIT_NOT_RUN");
+        }
     }
 
-    printf("PASS [p256 vault DIT guard, RFC 6979 KATs (p256+k1), A2-02/A2-14 & HWCAP_DIT=0 fallback]\n");
+    printf("PASS [p256 vault DIT guard, R1-02 locked workspace wipe/align, RFC 6979 KATs (p256+k1), A2-02/A2-14 & HWCAP_DIT=0 fallback]\n");
 }
 
 int main(void) {

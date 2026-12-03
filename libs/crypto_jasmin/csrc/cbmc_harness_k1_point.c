@@ -31,6 +31,8 @@
 #include "aarch64/secp256k1_point_ct.c"
 
 static int dit_depth = 0;
+static sfj_arm64_sign_ws_t g_cbmc_ws;
+static int g_cbmc_ws_in_use = 0;
 
 uint64_t sfj_arm_dit_enter(void)
 {
@@ -44,6 +46,26 @@ void sfj_arm_dit_leave(uint64_t saved_dit)
     assert(saved_dit == 1ULL);
     assert(dit_depth == 1);
     dit_depth = 0;
+}
+
+uint64_t sfj_arm64_ws_wipe_verify_scratch(sfj_arm64_sign_ws_t *ws)
+{
+    assert(ws != (sfj_arm64_sign_ws_t *)0);
+    return sfj_arm64_ws_wipe_verify_scratch_inline(ws);
+}
+
+sfj_arm64_sign_ws_t *sfj_arm64_ws_acquire_standalone(void)
+{
+    assert(g_cbmc_ws_in_use == 0);
+    g_cbmc_ws_in_use = 1;
+    return &g_cbmc_ws;
+}
+
+void sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws)
+{
+    assert(ws == &g_cbmc_ws);
+    assert(g_cbmc_ws_in_use == 1);
+    g_cbmc_ws_in_use = 0;
 }
 
 extern uint64_t nondet_u64(void);
@@ -158,18 +180,19 @@ int main(void)
     }
 
     /* 4. Symbolic safety of complete RCB Alg 8 & Alg 9 + exact complete identities */
+    sfj_arm64_sign_ws_t ws;
     ct_hom_t h_sym1, h_sym2;
     fill_nondet4(h_sym1.x);
     fill_nondet4(h_sym1.y);
     fill_nondet4(h_sym1.z);
-    ct_rcb_dbl(&h_sym1);
+    ct_rcb_dbl(&h_sym1, ws.scratch.rcb_t);
 
     fill_nondet4(h_sym2.x);
     fill_nondet4(h_sym2.y);
     fill_nondet4(h_sym2.z);
     fill_nondet4(px);
     fill_nondet4(py);
-    ct_rcb_add_mixed(&h_sym2, px, py);
+    ct_rcb_add_mixed(&h_sym2, px, py, ws.scratch.rcb_t);
 
     /* Complete identity: O + G == G (homogeneous) */
     ct_hom_t h_id = {
@@ -177,7 +200,7 @@ int main(void)
         { 1ULL, 0ULL, 0ULL, 0ULL },
         { 0ULL, 0ULL, 0ULL, 0ULL }
     };
-    ct_rcb_add_mixed(&h_id, H_K1_GX, H_K1_GY);
+    ct_rcb_add_mixed(&h_id, H_K1_GX, H_K1_GY, ws.scratch.rcb_t);
 
     /* Complete inverse: G + (-G) => Z == 0 (mod p) */
     ct_hom_t h_inv_pt = {
@@ -185,7 +208,7 @@ int main(void)
         { H_K1_GY[0], H_K1_GY[1], H_K1_GY[2], H_K1_GY[3] },
         { 1ULL, 0ULL, 0ULL, 0ULL }
     };
-    ct_rcb_add_mixed(&h_inv_pt, H_K1_GX, H_K1_NEG_GY);
+    ct_rcb_add_mixed(&h_inv_pt, H_K1_GX, H_K1_NEG_GY, ws.scratch.rcb_t);
     sfj_k1_fp_canon_limbs(h_inv_pt.z);
     assert((h_inv_pt.z[0] | h_inv_pt.z[1] | h_inv_pt.z[2] | h_inv_pt.z[3]) == 0ULL);
 
@@ -196,13 +219,20 @@ int main(void)
                                      uvqr);
     (void)zout;
     uint64_t zero[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
-    ct_fp_inv(out, zero);
+    ct_fp_inv(out, zero, ws.scratch.sg_uvqr_u64);
     assert((out[0] | out[1] | out[2] | out[3]) == 0ULL);
-    ct_fn_inv(out, zero);
+    ct_fn_inv(out, zero, ws.scratch.sg_uvqr_u64);
     assert((out[0] | out[1] | out[2] | out[3]) == 0ULL);
 
-    /* 6. Symbolic DIT enter/leave balance, ct_wipe4, & fail-closed epilogue masking */
+    /* 6. Symbolic DIT enter/leave balance, workspace wipe verification, ct_wipe4, & fail-closed epilogue masking */
     uint64_t dit = sfj_arm_dit_enter();
+    ws.scratch.k_inv[0] = nondet_u64();
+    ws.scratch.k1_comb_w[0] = (uint32_t)nondet_u64();
+    ws.scratch.rcb_t[59] = nondet_u64();
+    assert(sfj_arm64_ws_wipe_verify_scratch(&ws) == 0ULL);
+    assert(ws.scratch.k_inv[0] == 0ULL);
+    assert(ws.scratch.k1_comb_w[0] == 0U);
+    assert(ws.scratch.rcb_t[59] == 0ULL);
     uint64_t z_sym[4], k_sym[4], r_sym[4], s_sym[4], out_rs[8];
     fill_nondet4(z_sym);
     fill_nondet4(k_sym);

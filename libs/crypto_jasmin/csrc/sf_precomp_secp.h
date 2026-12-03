@@ -118,17 +118,19 @@ SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
                                             const uint64_t *comb_tbl);
 
 /* Internal no-nested-DIT leaf helpers invoked strictly inside the outer
- * verified PSTATE.DIT frame in sf_jasmin_ct_bridge.c (V032-H-022).
+ * verified PSTATE.DIT frame in sf_jasmin_ct_bridge.c (V032-H-022 / R1-02).
  * Direct callers outside the vault frame MUST call the wrappers above. */
 SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(uint64_t out_xy[8],
                                                          const uint64_t k_in[4],
-                                                         const uint64_t *comb_tbl);
+                                                         const uint64_t *comb_tbl,
+                                                         sfj_arm64_sign_ws_t *ws);
 
 SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm_in_dit(uint64_t out_rs[8],
                                                    const uint64_t d_in[4],
                                                    const uint64_t k_in[4],
                                                    const uint64_t z_in[4],
-                                                   const uint64_t *comb_tbl);
+                                                   const uint64_t *comb_tbl,
+                                                   sfj_arm64_sign_ws_t *ws);
 #endif
 
 #endif /* !SFJ_SECP_PUB_ONLY */

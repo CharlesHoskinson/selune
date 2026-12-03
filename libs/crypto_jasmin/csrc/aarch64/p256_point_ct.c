@@ -31,11 +31,7 @@ typedef uint64_t p256_ct_carry_t;
 #define P256_CT_SUBB64(a, b, bin, bout) sfj_subb64((a), (b), (bin), (bout))
 #endif
 
-typedef struct {
-    uint64_t x[4];
-    uint64_t y[4];
-    uint64_t z[4];
-} p256_proj_t;
+typedef sfj_arm64_proj_t p256_proj_t;
 
 typedef struct {
     int64_t zeta;
@@ -48,12 +44,6 @@ typedef struct {
 /* ============================================================================
  * Constant-Time Compact CIOS Fp Montgomery Helpers & Masked Selection
  * ============================================================================ */
-
-SFJ_ALWAYS_INLINE void p256_ct_scrub_mem(uint64_t *buf, size_t n) {
-    for (size_t i = 0U; i < n; i++) {
-        sfj_p256_scrub_u64(&buf[i]);
-    }
-}
 
 SFJ_ALWAYS_INLINE void p256_ct_fp_sub_p_if_ge(
     uint64_t out[4], uint64_t u0, uint64_t u1, uint64_t u2, uint64_t u3, uint64_t c4)
@@ -257,6 +247,9 @@ SFJ_ALWAYS_INLINE void p256_ct_fp_sub(uint64_t out[4], const uint64_t a[4], cons
     out[3] = P256_CT_ADDC64(u3, SFJ_P256_P3 & mask, c, &c);
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 SFJ_ALWAYS_INLINE void p256_ct_fp_neg(uint64_t out[4], const uint64_t a[4]) {
     uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
     uint64_t nz_mask = sfj_p256_ct_nonzero_mask(a0 | a1 | a2 | a3);
@@ -358,7 +351,8 @@ static void p256_ct_safegcd62_modinv_limbs(
     uint64_t out[4],
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     int64_t mod0, int64_t mod1, int64_t mod2, int64_t mod3, int64_t mod4,
-    uint64_t m_inv62)
+    uint64_t m_inv62,
+    int64_t uvqr[4])
 {
     int64_t g0 = (int64_t)(x0 & SFJ_SG62_M62);
     int64_t g1 = (int64_t)(((x0 >> 62) | (x1 << 2)) & SFJ_SG62_M62);
@@ -370,7 +364,6 @@ static void p256_ct_safegcd62_modinv_limbs(
     int64_t d0 = 0LL,  d1 = 0LL,  d2 = 0LL,  d3 = 0LL,  d4 = 0LL;
     int64_t e0 = 1LL,  e1 = 0LL,  e2 = 0LL,  e3 = 0LL,  e4 = 0LL;
     int64_t zeta = -1LL;
-    int64_t uvqr[4];
 
     for (uint64_t batch = 0ULL; batch < 9ULL; batch++) {
         zeta = p256_ct_divsteps62_half(zeta, (uint64_t)f0, (uint64_t)g0, uvqr);
@@ -537,18 +530,25 @@ static void p256_ct_safegcd62_modinv_limbs(
     out[2] = (l2 >> 4) | (l3 << 58);
     out[3] = (l3 >> 6) | (l4 << 56);
 
-    p256_ct_scrub_mem((uint64_t *)uvqr, 4U);
+    {
+        volatile int64_t *vuv = (volatile int64_t *)uvqr;
+        vuv[0] = 0LL; vuv[1] = 0LL; vuv[2] = 0LL; vuv[3] = 0LL;
+#if !defined(__CPROVER__) && (defined(__GNUC__) || defined(__clang__))
+        __asm__ __volatile__("" :: "r"(vuv) : "memory");
+#endif
+    }
 }
 
 static inline void p256_ct_safegcd62_modinv(
     uint64_t out[4],
     const uint64_t x[4],
     int64_t mod0, int64_t mod1, int64_t mod2, int64_t mod3, int64_t mod4,
-    uint64_t m_inv62)
+    uint64_t m_inv62,
+    int64_t uvqr[4])
 {
     p256_ct_safegcd62_modinv_limbs(
         out, x[0], x[1], x[2], x[3],
-        mod0, mod1, mod2, mod3, mod4, m_inv62);
+        mod0, mod1, mod2, mod3, mod4, m_inv62, uvqr);
 }
 
 #undef P256_CT_LIN2
@@ -557,19 +557,37 @@ static inline void p256_ct_safegcd62_modinv(
 
 /* ============================================================================
  * Renes-Costello-Batina Complete Projective Addition (Alg. 5) & Doubling (Alg. 6)
- * for a = -3 (P-256) in Montgomery Fp: zero exceptional cases, zero branches.
+ * for a = -3 (P-256) in Montgomery Fp: zero exceptional cases, zero branches,
+ * zero automatic stack arrays (all temporaries live in locked workspace rcb_t).
  * ============================================================================ */
 
 #if !defined(__CPROVER__)
 __attribute__((noinline))
 #endif
 static void p256_rcb_madd_ct(
-    p256_proj_t *out, const p256_proj_t *p, const uint64_t x2[4], const uint64_t y2[4])
+    p256_proj_t *out,
+    const p256_proj_t *p,
+    const uint64_t x2[4],
+    const uint64_t y2[4],
+    uint64_t rcb_t[60])
 {
     static const uint64_t bm[4] = {
         SFJ_P256_B_MONT_0, SFJ_P256_B_MONT_1, SFJ_P256_B_MONT_2, SFJ_P256_B_MONT_3
     };
-    uint64_t t0[4], t1[4], t3[4], t4[4], u[4], bz[4], xt[4], ap[4], am[4], bu[4], z3[4], bb[4], cc[4], tmp[4];
+    uint64_t *t0  = rcb_t + 0U;
+    uint64_t *t1  = rcb_t + 4U;
+    uint64_t *t3  = rcb_t + 8U;
+    uint64_t *t4  = rcb_t + 12U;
+    uint64_t *u   = rcb_t + 16U;
+    uint64_t *bz  = rcb_t + 20U;
+    uint64_t *xt  = rcb_t + 24U;
+    uint64_t *ap  = rcb_t + 28U;
+    uint64_t *am  = rcb_t + 32U;
+    uint64_t *bu  = rcb_t + 36U;
+    uint64_t *z3  = rcb_t + 40U;
+    uint64_t *bb  = rcb_t + 44U;
+    uint64_t *cc  = rcb_t + 48U;
+    uint64_t *tmp = rcb_t + 52U;
 
     p256_ct_fp_mul_in(t0, p->x, x2);
     p256_ct_fp_mul_in(t1, p->y, y2);
@@ -620,11 +638,25 @@ static void p256_rcb_madd_ct(
 #if !defined(__CPROVER__)
 __attribute__((noinline))
 #endif
-static void p256_rcb_dbl_ct(p256_proj_t *p) {
+static void p256_rcb_dbl_ct(p256_proj_t *p, uint64_t rcb_t[60]) {
     static const uint64_t bm[4] = {
         SFJ_P256_B_MONT_0, SFJ_P256_B_MONT_1, SFJ_P256_B_MONT_2, SFJ_P256_B_MONT_3
     };
-    uint64_t t0[4], t1[4], t2[4], t3[4], u[4], bt[4], xt[4], ap[4], am[4], bu[4], z3[4], bb[4], cc[4], yz[4], tmp[4];
+    uint64_t *t0  = rcb_t + 0U;
+    uint64_t *t1  = rcb_t + 4U;
+    uint64_t *t2  = rcb_t + 8U;
+    uint64_t *t3  = rcb_t + 12U;
+    uint64_t *u   = rcb_t + 16U;
+    uint64_t *bt  = rcb_t + 20U;
+    uint64_t *xt  = rcb_t + 24U;
+    uint64_t *ap  = rcb_t + 28U;
+    uint64_t *am  = rcb_t + 32U;
+    uint64_t *bu  = rcb_t + 36U;
+    uint64_t *z3  = rcb_t + 40U;
+    uint64_t *bb  = rcb_t + 44U;
+    uint64_t *cc  = rcb_t + 48U;
+    uint64_t *yz  = rcb_t + 52U;
+    uint64_t *tmp = rcb_t + 56U;
 
     p256_ct_fp_sqr_in(t0, p->x);
     p256_ct_fp_sqr_in(t1, p->y);
@@ -699,26 +731,37 @@ static void p256_ct_booth_scan_row(
     }
 
     out_x[0] = rx0; out_x[1] = rx1; out_x[2] = rx2; out_x[3] = rx3;
-    uint64_t py[4] = { ry0, ry1, ry2, ry3 };
-    uint64_t py_neg[4];
-    p256_ct_fp_neg(py_neg, py);
+
+    /* Pure-register conditional negation of y mod p_256 (zero local stack arrays). */
+    uint64_t nz_mask = sfj_p256_ct_nonzero_mask(ry0 | ry1 | ry2 | ry3);
+    p256_ct_carry_t bor = 0;
+    uint64_t ny0 = P256_CT_SUBB64(SFJ_P256_P0, ry0, 0, &bor) & nz_mask;
+    uint64_t ny1 = P256_CT_SUBB64(SFJ_P256_P1, ry1, bor, &bor) & nz_mask;
+    uint64_t ny2 = P256_CT_SUBB64(SFJ_P256_P2, ry2, bor, &bor) & nz_mask;
+    uint64_t ny3 = P256_CT_SUBB64(SFJ_P256_P3, ry3, bor, &bor) & nz_mask;
     uint64_t smask = sfj_p256_ct_bit_mask(sign);
-    p256_ct_cselect_mask(out_y, py, py_neg, smask);
+    uint64_t nsmask = ~smask;
+    out_y[0] = (ry0 & nsmask) | (ny0 & smask);
+    out_y[1] = (ry1 & nsmask) | (ny1 & smask);
+    out_y[2] = (ry2 & nsmask) | (ny2 & smask);
+    out_y[3] = (ry3 & nsmask) | (ny3 & smask);
 }
 
 static void p256_ct_scalar_mul_base_core(
     uint64_t out_x[4],
     uint64_t out_y[4],
-    const uint64_t k[4])
+    const uint64_t k[4],
+    sfj_arm64_sign_ws_t *ws)
 {
     static const uint64_t zero[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
     static const uint64_t r_mont[4] = {
         SFJ_P256_R_MONT_0, SFJ_P256_R_MONT_1, SFJ_P256_R_MONT_2, SFJ_P256_R_MONT_3
     };
     uint64_t k0 = k[0], k1 = k[1], k2 = k[2], k3 = k[3];
-    p256_proj_t acc;
-    p256_proj_t nxt;
-    uint64_t px[4], py[4];
+    p256_proj_t *acc = &ws->scratch.acc;
+    p256_proj_t *nxt = &ws->scratch.nxt;
+    uint64_t *px = ws->scratch.px;
+    uint64_t *py = ws->scratch.py;
 
     /* Phase 1: Odd 6-bit Booth digits d_{2i+1} for i = 0..20 */
     uint64_t s0 = (k0 >> 5) | (k1 << 59);
@@ -733,9 +776,9 @@ static void p256_ct_scalar_mul_base_core(
         uint64_t mag = (((v ^ smask) & 0x7FULL) + 1ULL) >> 1;
         p256_ct_booth_scan_row(px, py, sfj_p256_precomp_ct_table, mag, sign);
         uint64_t nz = sfj_p256_ct_nonzero_mask(mag);
-        p256_ct_cselect_mask(acc.x, zero, px, nz);
-        p256_ct_cselect_mask(acc.y, r_mont, py, nz);
-        p256_ct_cselect_mask(acc.z, zero, r_mont, nz);
+        p256_ct_cselect_mask(acc->x, zero, px, nz);
+        p256_ct_cselect_mask(acc->y, r_mont, py, nz);
+        p256_ct_cselect_mask(acc->z, zero, r_mont, nz);
         s0 = (s0 >> 12) | (s1 << 52);
         s1 = (s1 >> 12) | (s2 << 52);
         s2 = (s2 >> 12) | (s3 << 52);
@@ -748,11 +791,11 @@ static void p256_ct_scalar_mul_base_core(
         uint64_t smask = sfj_p256_ct_bit_mask(sign);
         uint64_t mag = (((v ^ smask) & 0x7FULL) + 1ULL) >> 1;
         p256_ct_booth_scan_row(px, py, sfj_p256_precomp_ct_table + (row << 8), mag, sign);
-        p256_rcb_madd_ct(&nxt, &acc, px, py);
+        p256_rcb_madd_ct(nxt, acc, px, py, ws->scratch.rcb_t);
         uint64_t nz = sfj_p256_ct_nonzero_mask(mag);
-        p256_ct_cselect_mask(acc.x, acc.x, nxt.x, nz);
-        p256_ct_cselect_mask(acc.y, acc.y, nxt.y, nz);
-        p256_ct_cselect_mask(acc.z, acc.z, nxt.z, nz);
+        p256_ct_cselect_mask(acc->x, acc->x, nxt->x, nz);
+        p256_ct_cselect_mask(acc->y, acc->y, nxt->y, nz);
+        p256_ct_cselect_mask(acc->z, acc->z, nxt->z, nz);
         s0 = (s0 >> 12) | (s1 << 52);
         s1 = (s1 >> 12) | (s2 << 52);
         s2 = (s2 >> 12) | (s3 << 52);
@@ -760,7 +803,7 @@ static void p256_ct_scalar_mul_base_core(
     }
 
     for (uint64_t d = 0ULL; d < 6ULL; d++) {
-        p256_rcb_dbl_ct(&acc);
+        p256_rcb_dbl_ct(acc, ws->scratch.rcb_t);
     }
 
     /* Phase 2: Even 6-bit Booth digits d_{2i} for i = 0..21 */
@@ -776,11 +819,11 @@ static void p256_ct_scalar_mul_base_core(
         uint64_t smask = sfj_p256_ct_bit_mask(sign);
         uint64_t mag = (((v ^ smask) & 0x7FULL) + 1ULL) >> 1;
         p256_ct_booth_scan_row(px, py, sfj_p256_precomp_ct_table + (row << 8), mag, sign);
-        p256_rcb_madd_ct(&nxt, &acc, px, py);
+        p256_rcb_madd_ct(nxt, acc, px, py, ws->scratch.rcb_t);
         uint64_t nz = sfj_p256_ct_nonzero_mask(mag);
-        p256_ct_cselect_mask(acc.x, acc.x, nxt.x, nz);
-        p256_ct_cselect_mask(acc.y, acc.y, nxt.y, nz);
-        p256_ct_cselect_mask(acc.z, acc.z, nxt.z, nz);
+        p256_ct_cselect_mask(acc->x, acc->x, nxt->x, nz);
+        p256_ct_cselect_mask(acc->y, acc->y, nxt->y, nz);
+        p256_ct_cselect_mask(acc->z, acc->z, nxt->z, nz);
         s0 = (s0 >> 12) | (s1 << 52);
         s1 = (s1 >> 12) | (s2 << 52);
         s2 = (s2 >> 12) | (s3 << 52);
@@ -789,38 +832,35 @@ static void p256_ct_scalar_mul_base_core(
     }
 
     /* Normalize (X_m : Y_m : Z_m) -> canonical affine (x, y) via fixed-step SafeGCD62 */
-    uint64_t z_std[4], z_inv[4];
-    p256_ct_fp_from_mont(z_std, acc.z);
+    p256_ct_fp_from_mont(ws->scratch.z_std, acc->z);
     p256_ct_safegcd62_modinv(
-        z_inv, z_std,
+        ws->scratch.z_inv, ws->scratch.z_std,
         (int64_t)SFJ_P256_PM62_0, (int64_t)SFJ_P256_PM62_1,
         (int64_t)SFJ_P256_PM62_2, (int64_t)SFJ_P256_PM62_3,
-        (int64_t)SFJ_P256_PM62_4, SFJ_P256_P_INV62);
+        (int64_t)SFJ_P256_PM62_4, SFJ_P256_P_INV62,
+        ws->scratch.sg_uvqr_i64);
 
-    p256_ct_fp_mul(out_x, acc.x, z_inv);
-    p256_ct_fp_mul(out_y, acc.y, z_inv);
+    p256_ct_fp_mul(out_x, acc->x, ws->scratch.z_inv);
+    p256_ct_fp_mul(out_y, acc->y, ws->scratch.z_inv);
 
-    /* Explicit stack scratch wipe before exit */
-    p256_ct_scrub_mem(acc.x, 4U);
-    p256_ct_scrub_mem(acc.y, 4U);
-    p256_ct_scrub_mem(acc.z, 4U);
-    p256_ct_scrub_mem(nxt.x, 4U);
-    p256_ct_scrub_mem(nxt.y, 4U);
-    p256_ct_scrub_mem(nxt.z, 4U);
-    p256_ct_scrub_mem(px, 4U);
-    p256_ct_scrub_mem(py, 4U);
-    p256_ct_scrub_mem(z_std, 4U);
-    p256_ct_scrub_mem(z_inv, 4U);
+    k0 = sfj_p256_ct_barrier_u64(0ULL); k1 = sfj_p256_ct_barrier_u64(0ULL);
+    k2 = sfj_p256_ct_barrier_u64(0ULL); k3 = sfj_p256_ct_barrier_u64(0ULL);
+    s0 = sfj_p256_ct_barrier_u64(0ULL); s1 = sfj_p256_ct_barrier_u64(0ULL);
+    s2 = sfj_p256_ct_barrier_u64(0ULL); s3 = sfj_p256_ct_barrier_u64(0ULL);
+    s4 = sfj_p256_ct_barrier_u64(0ULL);
+    (void)k0; (void)k1; (void)k2; (void)k3;
+    (void)s0; (void)s1; (void)s2; (void)s3; (void)s4;
 }
 
 /* ============================================================================
  * Exported CT Entrypoints
  *
- * Single-outer PSTATE.DIT ownership (V032-H-022):
- * - *_in_dit helpers execute ZERO DIT enter/leave transitions and are called
- *   strictly from the verified single outer DIT scope in sf_jasmin_ct_bridge.c.
- * - Direct standalone entrypoints retain their own sfj_arm_dit_enter/leave
- *   bracket so callers outside the vault bridge remain protected.
+ * Single-outer PSTATE.DIT ownership (V032-H-022) & Locked Workspace Scratch (R1-02):
+ * - *_in_dit helpers execute ZERO DIT enter/leave transitions and store ALL
+ *   transitive secret intermediates in caller/locked sfj_arm64_sign_ws_t *ws,
+ *   explicitly wiping + readback-verifying ws->scratch inside DIT before exit.
+ * - Direct standalone entrypoints acquire a guarded mlocked fallback slot and
+ *   retain their own sfj_arm_dit_enter/leave bracket.
  * ============================================================================ */
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -830,17 +870,24 @@ static void p256_ct_scalar_mul_base_core(
 #endif
 
 SFJ_P256_CT_IN_DIT_LINKAGE void sfj_p256_scalar_mul_base_ct_arm_in_dit(
-    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4])
+    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4],
+    sfj_arm64_sign_ws_t *ws)
 {
-    p256_ct_scalar_mul_base_core(out_x, out_y, k);
+    p256_ct_scalar_mul_base_core(out_x, out_y, k, ws);
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t keep = ~sfj_p256_ct_nonzero_mask(wipe_or);
+    out_x[0] &= keep; out_x[1] &= keep; out_x[2] &= keep; out_x[3] &= keep;
+    out_y[0] &= keep; out_y[1] &= keep; out_y[2] &= keep; out_y[3] &= keep;
 }
 
 SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
     uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4])
 {
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
     uint64_t saved_dit = sfj_arm_dit_enter();
-    sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k);
+    sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k, ws);
     sfj_arm_dit_leave(saved_dit);
+    sfj_arm64_ws_release_fallback(ws);
 }
 
 SFJ_ALWAYS_INLINE sfj_u256_t p256_ct_fn_mul_val(sfj_u256_t a, sfj_u256_t b)
@@ -868,24 +915,25 @@ SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     uint64_t out_s[4],
     const uint64_t k[4],
     const uint64_t d[4],
-    const uint64_t z[4])
+    const uint64_t z[4],
+    sfj_arm64_sign_ws_t *ws)
 {
-    /* Read secret k and d directly from caller-provided mlocked buffers into
-     * registers on demand (zero local kv[]/dv[]/k_red[]/d_red[] stack copies; R1-02). */
+    /* All transitive secret intermediates (rx, ry, k_inv, projective acc/nxt,
+     * RCB temporaries, SafeGCD divsteps) reside strictly in locked ws->scratch
+     * with zero automatic thread-stack arrays (R1-02). */
 
     /* [k]G via L1-resident w=6 Booth comb + RCB complete addition + SafeGCD62 Z^-1 */
-    uint64_t rx[4], ry[4];
-    p256_ct_scalar_mul_base_core(rx, ry, k);
+    p256_ct_scalar_mul_base_core(ws->scratch.rx, ws->scratch.ry, k, ws);
 
-    /* k_inv = (k mod n_256)^-1 mod n_256 directly from register-reduced k */
-    uint64_t k_inv[4];
+    /* k_inv = (k mod n_256)^-1 mod n_256 directly into ws->scratch.k_inv */
     {
         sfj_u256_t kr = sfj_p256_fn_sub_n_if_ge_val(k[0], k[1], k[2], k[3], 0ULL);
         p256_ct_safegcd62_modinv_limbs(
-            k_inv, kr.v0, kr.v1, kr.v2, kr.v3,
+            ws->scratch.k_inv, kr.v0, kr.v1, kr.v2, kr.v3,
             (int64_t)SFJ_P256_NM62_0, (int64_t)SFJ_P256_NM62_1,
             (int64_t)SFJ_P256_NM62_2, (int64_t)SFJ_P256_NM62_3,
-            (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62);
+            (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62,
+            ws->scratch.sg_uvqr_i64);
         kr.v0 = sfj_p256_ct_barrier_u64(0ULL);
         kr.v1 = sfj_p256_ct_barrier_u64(0ULL);
         kr.v2 = sfj_p256_ct_barrier_u64(0ULL);
@@ -911,8 +959,9 @@ SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     }
 
     /* r = rx mod n_256, and s = k^-1 * (z + r * d) mod n_256 strictly in registers
-     * AFTER all subcalls complete so neither d nor k spills onto the thread stack. */
-    sfj_u256_t rr = sfj_p256_fn_sub_n_if_ge_val(rx[0], rx[1], rx[2], rx[3], 0ULL);
+     * AFTER all arithmetic subcalls complete, writing outputs BEFORE workspace wipe. */
+    sfj_u256_t rr = sfj_p256_fn_sub_n_if_ge_val(
+        ws->scratch.rx[0], ws->scratch.rx[1], ws->scratch.rx[2], ws->scratch.rx[3], 0ULL);
     sfj_u256_t dr = sfj_p256_fn_sub_n_if_ge_val(d[0], d[1], d[2], d[3], 0ULL);
     sfj_u256_t rd = p256_ct_fn_mul_val(rr, dr);
     dr.v0 = sfj_p256_ct_barrier_u64(0ULL);
@@ -923,7 +972,10 @@ SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
 
     sfj_u256_t zr = sfj_p256_fn_sub_n_if_ge_val(z[0], z[1], z[2], z[3], 0ULL);
     sfj_u256_t z_rd = p256_ct_fn_add_val(zr, rd);
-    sfj_u256_t kinv_v = { k_inv[0], k_inv[1], k_inv[2], k_inv[3] };
+    sfj_u256_t kinv_v = {
+        ws->scratch.k_inv[0], ws->scratch.k_inv[1],
+        ws->scratch.k_inv[2], ws->scratch.k_inv[3]
+    };
     sfj_u256_t sv = p256_ct_fn_mul_val(kinv_v, z_rd);
 
     uint64_t r_nz = sfj_p256_ct_nonzero_mask(rr.v0 | rr.v1 | rr.v2 | rr.v3);
@@ -940,20 +992,28 @@ SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
     out_s[2] = sv.v2 & ok_mask;
     out_s[3] = sv.v3 & ok_mask;
 
-    int32_t status = (int32_t)((1ULL - (ok_mask & 1ULL)) << 1);
-
-    p256_ct_scrub_mem(rx, 4U);
-    p256_ct_scrub_mem(ry, 4U);
-    p256_ct_scrub_mem(k_inv, 4U);
+    rr.v0 = sfj_p256_ct_barrier_u64(0ULL); rr.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    rr.v2 = sfj_p256_ct_barrier_u64(0ULL); rr.v3 = sfj_p256_ct_barrier_u64(0ULL);
+    sv.v0 = sfj_p256_ct_barrier_u64(0ULL); sv.v1 = sfj_p256_ct_barrier_u64(0ULL);
+    sv.v2 = sfj_p256_ct_barrier_u64(0ULL); sv.v3 = sfj_p256_ct_barrier_u64(0ULL);
     rd.v0 = sfj_p256_ct_barrier_u64(0ULL); rd.v1 = sfj_p256_ct_barrier_u64(0ULL);
     rd.v2 = sfj_p256_ct_barrier_u64(0ULL); rd.v3 = sfj_p256_ct_barrier_u64(0ULL);
     z_rd.v0 = sfj_p256_ct_barrier_u64(0ULL); z_rd.v1 = sfj_p256_ct_barrier_u64(0ULL);
     z_rd.v2 = sfj_p256_ct_barrier_u64(0ULL); z_rd.v3 = sfj_p256_ct_barrier_u64(0ULL);
     kinv_v.v0 = sfj_p256_ct_barrier_u64(0ULL); kinv_v.v1 = sfj_p256_ct_barrier_u64(0ULL);
     kinv_v.v2 = sfj_p256_ct_barrier_u64(0ULL); kinv_v.v3 = sfj_p256_ct_barrier_u64(0ULL);
-    (void)rd; (void)z_rd; (void)kinv_v;
+    (void)rr; (void)sv; (void)rd; (void)z_rd; (void)kinv_v;
 
-    return status;
+    /* Explicit workspace wipe + readback verification inside active DIT scope */
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t wipe_bad = sfj_p256_ct_nonzero_mask(wipe_or);
+    uint64_t keep = ~wipe_bad;
+    out_r[0] &= keep; out_r[1] &= keep; out_r[2] &= keep; out_r[3] &= keep;
+    out_s[0] &= keep; out_s[1] &= keep; out_s[2] &= keep; out_s[3] &= keep;
+
+    uint64_t st_base = (1ULL - (ok_mask & 1ULL)) << 1;
+    uint64_t st_final = (st_base & keep) | ((uint64_t)SFJ_ERROR & wipe_bad);
+    return (int32_t)st_final;
 }
 
 SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
@@ -963,8 +1023,10 @@ SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
     const uint64_t d[4],
     const uint64_t z[4])
 {
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
     uint64_t saved_dit = sfj_arm_dit_enter();
-    int32_t status = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z);
+    int32_t status = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z, ws);
     sfj_arm_dit_leave(saved_dit);
+    sfj_arm64_ws_release_fallback(ws);
     return status;
 }

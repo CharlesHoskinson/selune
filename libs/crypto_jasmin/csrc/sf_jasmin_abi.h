@@ -87,6 +87,184 @@ SFJ_HIDDEN int32_t sfj_decompress_v1(uint32_t suite,
 SFJ_HIDDEN int32_t sfj_sign_attempt_v1(struct sfj_vault_frame *frame,
                                        const struct sfj_attempt_v1 *in);
 
+#ifndef SFJ_PUB_ONLY
+/*
+ * Explicit 64-byte aligned workspace for ARM64 constant-time signing &
+ * fixed-base scalar multiplication (R1-02).
+ *
+ * Keeps ALL transitive secret-derived intermediates (projective/homogeneous
+ * point accumulators, recoded Booth comb digits, SafeGCD divsteps matrices,
+ * nonce inverses, RCB temporaries, wide scalar products, and bridge staging)
+ * inside a caller-provided mlocked vault workspace or the guarded mlocked
+ * internal fallback arena rather than automatic thread-stack arrays.
+ */
+typedef struct sfj_arm64_proj {
+    uint64_t x[4];
+    uint64_t y[4];
+    uint64_t z[4];
+} sfj_arm64_proj_t;
+
+typedef struct sfj_arm64_kernel_scratch {
+    sfj_arm64_proj_t acc;
+    sfj_arm64_proj_t nxt;
+    uint64_t px[4];
+    uint64_t py[4];
+    uint64_t z_std[4];
+    uint64_t z_inv[4];
+    uint64_t rx[4];
+    uint64_t ry[4];
+    uint64_t r_sc[4];
+    uint64_t k_inv[4];
+    uint64_t rd[4];
+    uint64_t zrd[4];
+    uint64_t s_sc[4];
+    uint64_t wide_prod[8];
+    uint64_t rcb_t[60];
+    uint64_t sg_uvqr_u64[4];
+    int64_t  sg_uvqr_i64[4];
+    uint32_t k1_comb_w[12];
+    uint32_t _pad[4];
+} sfj_arm64_kernel_scratch_t;
+
+typedef struct sfj_arm64_sign_ws {
+    _Alignas(64) sfj_arm64_kernel_scratch_t scratch;
+    uint64_t out_pair[8];
+    uint64_t attempt_z[4];
+    uint64_t attempt_r[4];
+    uint64_t attempt_s[4];
+    uint64_t _ws_pad[4];
+} sfj_arm64_sign_ws_t;
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(sfj_arm64_proj_t) == 96U,
+               "sfj_arm64_proj_t must be 96 bytes");
+_Static_assert(sizeof(sfj_arm64_kernel_scratch_t) == 1216U,
+               "sfj_arm64_kernel_scratch_t must be 1216 bytes");
+_Static_assert(sizeof(sfj_arm64_sign_ws_t) == 1408U,
+               "sfj_arm64_sign_ws_t must be 1408 bytes");
+_Static_assert(_Alignof(sfj_arm64_sign_ws_t) == 64U,
+               "sfj_arm64_sign_ws_t must be 64-byte aligned");
+_Static_assert(offsetof(sfj_arm64_sign_ws_t, scratch) == 0U,
+               "sfj_arm64_sign_ws_t.scratch must start at offset 0");
+#endif
+
+static inline uint64_t sfj_ws_wipe_verify_u64(volatile uint64_t *p, size_t n)
+{
+    for (size_t i = 0U; i < n; ++i) {
+        p[i] = 0ULL;
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" :: "r"(p) : "memory");
+#endif
+    uint64_t acc = 0ULL;
+    for (size_t i = 0U; i < n; ++i) {
+        acc |= p[i];
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" : "+r"(acc) :: "memory");
+#endif
+    return acc;
+}
+
+static inline uint64_t sfj_ws_wipe_verify_i64(volatile int64_t *p, size_t n)
+{
+    for (size_t i = 0U; i < n; ++i) {
+        p[i] = 0LL;
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" :: "r"(p) : "memory");
+#endif
+    uint64_t acc = 0ULL;
+    for (size_t i = 0U; i < n; ++i) {
+        acc |= (uint64_t)p[i];
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" : "+r"(acc) :: "memory");
+#endif
+    return acc;
+}
+
+static inline uint64_t sfj_ws_wipe_verify_u32(volatile uint32_t *p, size_t n)
+{
+    for (size_t i = 0U; i < n; ++i) {
+        p[i] = 0U;
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" :: "r"(p) : "memory");
+#endif
+    uint64_t acc = 0ULL;
+    for (size_t i = 0U; i < n; ++i) {
+        acc |= (uint64_t)p[i];
+    }
+#if !defined(__CPROVER__) && !defined(__CPROVER) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("" : "+r"(acc) :: "memory");
+#endif
+    return acc;
+}
+
+static inline uint64_t sfj_arm64_ws_wipe_verify_scratch_inline(sfj_arm64_sign_ws_t *ws)
+{
+    uint64_t acc = 0ULL;
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.acc.x, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.acc.y, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.acc.z, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.nxt.x, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.nxt.y, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.nxt.z, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.px, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.py, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.z_std, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.z_inv, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.rx, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.ry, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.r_sc, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.k_inv, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.rd, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.zrd, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.s_sc, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.wide_prod, 8U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.rcb_t, 60U);
+    acc |= sfj_ws_wipe_verify_u64(ws->scratch.sg_uvqr_u64, 4U);
+    acc |= sfj_ws_wipe_verify_i64(ws->scratch.sg_uvqr_i64, 4U);
+    acc |= sfj_ws_wipe_verify_u32(ws->scratch.k1_comb_w, 12U);
+    acc |= sfj_ws_wipe_verify_u32(ws->scratch._pad, 4U);
+    return acc;
+}
+
+static inline uint64_t sfj_arm64_ws_wipe_verify_all_inline(sfj_arm64_sign_ws_t *ws)
+{
+    uint64_t acc = sfj_arm64_ws_wipe_verify_scratch_inline(ws);
+    acc |= sfj_ws_wipe_verify_u64(ws->out_pair, 8U);
+    acc |= sfj_ws_wipe_verify_u64(ws->attempt_z, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->attempt_r, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->attempt_s, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->_ws_pad, 4U);
+    return acc;
+}
+
+SFJ_HIDDEN int32_t sfj_vault_sign_core_ct_ws(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4],
+    sfj_arm64_sign_ws_t *ws);
+
+SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct_ws(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4],
+    sfj_arm64_sign_ws_t *ws);
+
+SFJ_HIDDEN uint64_t sfj_arm64_ws_wipe_verify_scratch(sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN uint64_t sfj_arm64_ws_wipe_verify_all(sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN sfj_arm64_sign_ws_t *sfj_arm64_ws_acquire_standalone(void);
+SFJ_HIDDEN void sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN int32_t sfj_arm64_ws_pool_is_mlocked(void);
+#endif /* !SFJ_PUB_ONLY */
+
 /* Public verify-only chunked batch status codes, profiles & flags (R9). */
 enum {
     SFJ_BATCH_OK = 0,
