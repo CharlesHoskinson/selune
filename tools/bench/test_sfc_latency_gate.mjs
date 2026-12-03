@@ -3,8 +3,8 @@
  * Silverfire v0.4.0 — Unit & Live Negative-Control Test Suite for SFC-006, 007, 036 & CFP-020
  *
  * Uses Node's built-in `node:test` and `node:assert/strict` (zero Python, zero external deps).
- * Compiles live scratch ELFs under `/mnt/ai-scratch/selune-v040-c05/test-elfs` and removes
- * scratch files in teardown.
+ * Compiles live scratch ELFs (both aarch64 and x86_64) and independent invariant/timing
+ * receipts under `/mnt/ai-scratch/selune-v040-c05/test-elfs` and removes scratch files in teardown.
  */
 
 import assert from "node:assert/strict";
@@ -26,7 +26,9 @@ import {
   normInv,
 } from "../../examples/oracles/ecdsa/bench/bootstrap_bca.mjs";
 import {
+  computeSampleArraySha256,
   verifyAttributionReceipt,
+  verifyAuthoritativeHostPins,
   verifyCfp020Isolation,
   verifyLatencyAdmission,
   verifyProductionInvariants,
@@ -42,7 +44,9 @@ const BASELINE_RECEIPT_PATH = path.join(
   REPO_ROOT,
   "receipts/sfc-latency-attribution-baseline-v040.json"
 );
-const TEST_ELF_DIR = "/mnt/ai-scratch/selune-v040-c05/test-elfs";
+const TEST_ELF_DIR = `/mnt/ai-scratch/selune-v040-c05/test-elfs-${process.pid}`;
+
+const AUTHORITATIVE_MBCRYPTO_SHA = "c".repeat(64);
 
 function sha256File(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
@@ -54,6 +58,12 @@ function readBuildId(elfPath) {
   return m ? m[1].toLowerCase() : "";
 }
 
+function writeJsonAndDigest(filePath, obj) {
+  const raw = JSON.stringify(obj, null, 2);
+  fs.writeFileSync(filePath, raw);
+  return sha256File(filePath);
+}
+
 /**
  * Deterministic paired latency generator with realistic micro-jitter.
  */
@@ -62,12 +72,11 @@ function makePairedSamples(n, baseMean, ratio, jitter = 0.015, seed = 0x13572468
   const baseline = [];
   const candidate = [];
   for (let i = 0; i < n; i += 1) {
-    // Box-Muller-like bounded noise using deterministic uint32 draws.
-    const u1 = (rng.nextUint32() / 0xffffffff) - 0.5;
-    const u2 = (rng.nextUint32() / 0xffffffff) - 0.5;
-    const common = u1 * 0.04; // shared thermal/batch factor (paired!)
+    const u1 = rng.nextUint32() / 0xffffffff - 0.5;
+    const u2 = rng.nextUint32() / 0xffffffff - 0.5;
+    const common = u1 * 0.04;
     const b = baseMean * (1 + common + u2 * jitter);
-    const cNoise = ((rng.nextUint32() / 0xffffffff) - 0.5) * jitter;
+    const cNoise = (rng.nextUint32() / 0xffffffff - 0.5) * jitter;
     const c = baseMean * ratio * (1 + common + cNoise);
     baseline.push(Number(b.toFixed(6)));
     candidate.push(Number(c.toFixed(6)));
@@ -172,7 +181,121 @@ function makeValidAttributionCell(cellId, arch, curve, totalUs = 18.0) {
   };
 }
 
-function makeCompleteValidBundle(prodSha, prodBuildId, ablSha, ablBuildId, ratio = 0.99) {
+function makeConcreteInvariants(arch) {
+  return {
+    vault: {
+      pass: true,
+      ws_pool_mlocked: true,
+      cross_curve_rejected: true,
+    },
+    sf02: {
+      pass: true,
+      positive_split_match: true,
+      tampered_r_rejected: true,
+      replay_k_rejected: true,
+    },
+    dit:
+      arch === "arm64"
+        ? {
+            pass: true,
+            arm_dit_cap: 1,
+            caller_dit0_preserved: true,
+            caller_dit1_preserved: true,
+          }
+        : {
+            pass: true,
+            applicable: false,
+            doitm_posture_recorded: true,
+          },
+    wipe_readback: {
+      pass: true,
+      wipes_before: 0,
+      wipes_after: 5,
+      slots_verified_wiped: true,
+    },
+    stored_key_verify: {
+      pass: true,
+      pubkeys_match: true,
+      k1_kat_match: true,
+      p256_kat_match: true,
+    },
+    cfp003_withhold: {
+      pass: true,
+      blinded_profile_active: false,
+      error_withhold_verified: true,
+    },
+  };
+}
+
+let prodElfPath = "";
+let ablElfPath = "";
+let ablStrippedElfPath = "";
+let switchElfPath = "";
+let prodElfSha = "";
+let prodElfBuildId = "";
+let ablElfSha = "";
+let ablElfBuildId = "";
+
+let x86ProdElfPath = "";
+let x86AblElfPath = "";
+let x86ProdElfSha = "";
+let x86ProdElfBuildId = "";
+let x86AblElfSha = "";
+let x86AblElfBuildId = "";
+
+let arm64InvReceiptPath = "";
+let arm64InvReceiptSha = "";
+let x86InvReceiptPath = "";
+let x86InvReceiptSha = "";
+
+const timingReceipts = {};
+
+function makeAuthoritativeOptions(overrides = {}) {
+  const hostPins = {
+    arm64: {
+      host: "muninn",
+      production_elf_sha256: prodElfSha,
+      production_gnu_build_id: prodElfBuildId,
+      ablation_elf_sha256: ablElfSha,
+      ablation_gnu_build_id: ablElfBuildId,
+      mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+      prod_elf_path: prodElfPath,
+      abl_elf_path: ablElfPath,
+      invariant_receipt_path: arm64InvReceiptPath,
+      timing_receipt_paths: {
+        arm64_idle: timingReceipts.arm64_idle.path,
+        arm64_saturated_16w: timingReceipts.arm64_saturated_16w.path,
+      },
+    },
+    x86_64: {
+      host: "huginn",
+      production_elf_sha256: x86ProdElfSha,
+      production_gnu_build_id: x86ProdElfBuildId,
+      ablation_elf_sha256: x86AblElfSha,
+      ablation_gnu_build_id: x86AblElfBuildId,
+      mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+      prod_elf_path: x86ProdElfPath,
+      abl_elf_path: x86AblElfPath,
+      invariant_receipt_path: x86InvReceiptPath,
+      timing_receipt_paths: {
+        x86_64_idle: timingReceipts.x86_64_idle.path,
+        x86_64_saturated_16w: timingReceipts.x86_64_saturated_16w.path,
+      },
+    },
+  };
+  return {
+    hostPins,
+    ...overrides,
+  };
+}
+
+function makeCompleteValidBundle(
+  pSha = prodElfSha,
+  pBuildId = prodElfBuildId,
+  aSha = ablElfSha,
+  aBuildId = ablElfBuildId,
+  ratio = 0.99
+) {
   const attrId = "sfc-attr-independent-v040-001";
   const attrSha = "a".repeat(64);
   const latId = "sfc-lat-confirmatory-v040-001";
@@ -203,8 +326,11 @@ function makeCompleteValidBundle(prodSha, prodBuildId, ablSha, ablBuildId, ratio
       seed,
       bootstrap_resamples: 10000,
       baseline_samples: baseline,
+      baseline_samples_sha256: computeSampleArraySha256(baseline),
       candidate_samples: candidate,
+      candidate_samples_sha256: computeSampleArraySha256(candidate),
       c_reference_samples: cRefSamples,
+      c_reference_samples_sha256: computeSampleArraySha256(cRefSamples),
       guarded_vs_baseline: evaluated,
       vs_c_reference: {
         status: "pass",
@@ -217,23 +343,53 @@ function makeCompleteValidBundle(prodSha, prodBuildId, ablSha, ablBuildId, ratio
     schema: "silverfire.sfc.latency-admission-bundle.v1",
     evidence_ceiling: "L0",
     promotes_to_ct: false,
+    host: { hostname: "muninn", arch: "arm64" },
     attribution_receipt_id: attrId,
     attribution_receipt_sha256: attrSha,
     provenance: {
       clock_calibration_ns: 24.5,
       frozen_code_baseline: PREREGISTERED_SFC007_POLICY.frozen_code_baseline,
+      mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
     },
     production_artifact: {
-      elf_sha256: prodSha,
-      gnu_build_id: prodBuildId,
+      elf_sha256: pSha,
+      gnu_build_id: pBuildId,
       ablation_marker_guard_release_passed: true,
     },
     ablation_artifact: {
-      elf_sha256: ablSha,
-      gnu_build_id: ablBuildId,
+      elf_sha256: aSha,
+      gnu_build_id: aBuildId,
       cfp020_marker: "SELUNE_NONPROD_ABLATION_ARTIFACT",
       synthetic_inputs_only: true,
       loader_release_rejection_verified: true,
+    },
+    production_artifacts_by_arch: {
+      arm64: {
+        elf_sha256: pSha,
+        gnu_build_id: pBuildId,
+        ablation_marker_guard_release_passed: true,
+      },
+      x86_64: {
+        elf_sha256: x86ProdElfSha,
+        gnu_build_id: x86ProdElfBuildId,
+        ablation_marker_guard_release_passed: true,
+      },
+    },
+    ablation_artifacts_by_arch: {
+      arm64: {
+        elf_sha256: aSha,
+        gnu_build_id: aBuildId,
+        cfp020_marker: "SELUNE_NONPROD_ABLATION_ARTIFACT",
+        synthetic_inputs_only: true,
+        loader_release_rejection_verified: true,
+      },
+      x86_64: {
+        elf_sha256: x86AblElfSha,
+        gnu_build_id: x86AblElfBuildId,
+        cfp020_marker: "SELUNE_NONPROD_ABLATION_ARTIFACT",
+        synthetic_inputs_only: true,
+        loader_release_rejection_verified: true,
+      },
     },
     cold_mlock_vault_admission: {
       separated_from_hot_stages: true,
@@ -245,55 +401,68 @@ function makeCompleteValidBundle(prodSha, prodBuildId, ablSha, ablBuildId, ratio
       "x86_64/secp256k1": makeValidAttributionCell("x86_64/secp256k1", "x86_64", "secp256k1", 13.0),
       "x86_64/p256": makeValidAttributionCell("x86_64/p256", "x86_64", "p256", 15.0),
     },
-    production_invariants: {
-      measured_elf_sha256: prodSha,
-      vault: { pass: true },
-      sf02: { pass: true, tampered_r_rejected: true },
-      dit: { pass: true },
-      wipe_readback: { pass: true },
-      stored_key_verify: { pass: true },
-      cfp003_withhold: {
-        pass: true,
-        blinded_profile_active: false,
-        error_withhold_verified: true,
+    production_invariants_by_arch: {
+      arm64: {
+        receipt_id: "sfc036-inv-arm64-independent-001",
+        receipt_sha256: arm64InvReceiptSha,
+        measured_elf_sha256: pSha,
+        ...makeConcreteInvariants("arm64"),
+      },
+      x86_64: {
+        receipt_id: "sfc036-inv-x86_64-independent-001",
+        receipt_sha256: x86InvReceiptSha,
+        measured_elf_sha256: x86ProdElfSha,
+        ...makeConcreteInvariants("x86_64"),
       },
     },
     timing_cells: {
       arm64_idle: {
         evidence_ceiling: "L0",
         promotes_to_ct: false,
+        receipt_id: timingReceipts.arm64_idle.id,
+        receipt_sha256: timingReceipts.arm64_idle.sha256,
         verdict: "Admitted",
         max_abs_t: 1.82,
         retained_samples: 10000,
         positive_control_detected: true,
-        binary_sha256: prodSha,
+        binary_sha256: pSha,
+        mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
       },
       arm64_saturated_16w: {
         evidence_ceiling: "L0",
         promotes_to_ct: false,
+        receipt_id: timingReceipts.arm64_saturated_16w.id,
+        receipt_sha256: timingReceipts.arm64_saturated_16w.sha256,
         verdict: "Admitted",
         max_abs_t: 2.14,
         retained_samples: 10000,
         positive_control_detected: true,
-        binary_sha256: prodSha,
+        binary_sha256: pSha,
+        mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
       },
       x86_64_idle: {
         evidence_ceiling: "L0",
         promotes_to_ct: false,
+        receipt_id: timingReceipts.x86_64_idle.id,
+        receipt_sha256: timingReceipts.x86_64_idle.sha256,
         verdict: "Admitted",
         max_abs_t: 1.55,
         retained_samples: 10000,
         positive_control_detected: true,
-        binary_sha256: "b".repeat(64),
+        binary_sha256: x86ProdElfSha,
+        mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
       },
       x86_64_saturated_16w: {
         evidence_ceiling: "L0",
         promotes_to_ct: false,
+        receipt_id: timingReceipts.x86_64_saturated_16w.id,
+        receipt_sha256: timingReceipts.x86_64_saturated_16w.sha256,
         verdict: "Admitted",
         max_abs_t: 2.41,
         retained_samples: 10000,
         positive_control_detected: true,
-        binary_sha256: "b".repeat(64),
+        binary_sha256: x86ProdElfSha,
+        mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
       },
     },
     latency: {
@@ -313,18 +482,10 @@ function makeCompleteValidBundle(prodSha, prodBuildId, ablSha, ablBuildId, ratio
   };
 }
 
-let prodElfPath = "";
-let ablElfPath = "";
-let ablStrippedElfPath = "";
-let switchElfPath = "";
-let prodElfSha = "";
-let prodElfBuildId = "";
-let ablElfSha = "";
-let ablElfBuildId = "";
-
 before(() => {
   fs.mkdirSync(TEST_ELF_DIR, { recursive: true });
 
+  // 1. Native host (arm64) clean prod + marked ablation + stripped ablation + forbidden switch ELFs
   const prodSrc = path.join(TEST_ELF_DIR, "clean_prod.c");
   prodElfPath = path.join(TEST_ELF_DIR, "clean_prod");
   fs.writeFileSync(
@@ -360,10 +521,105 @@ int main(void) { printf("%d\\n", mbcrypto_test_sign_scalar_with_verify_r_flag(0)
   );
   execFileSync("clang", ["-O2", "-Wl,--build-id=sha1", switchSrc, "-o", switchElfPath]);
 
+  // 2. Cross-compiled x86_64 clean prod + marked ablation ELFs with real GNU Build-IDs
+  const x86ProdSrc = path.join(TEST_ELF_DIR, "clean_prod_x86.c");
+  x86ProdElfPath = path.join(TEST_ELF_DIR, "clean_prod_x86");
+  fs.writeFileSync(x86ProdSrc, `void _start(void) { __asm__ volatile ("nop"); }\n`);
+  execFileSync("clang", [
+    "--target=x86_64-linux-gnu",
+    "-O2",
+    "-nostdlib",
+    "-fuse-ld=lld",
+    "-Wl,--build-id=sha1",
+    "-Wl,-e,_start",
+    x86ProdSrc,
+    "-o",
+    x86ProdElfPath,
+  ]);
+
+  const x86AblSrc = path.join(TEST_ELF_DIR, "marked_ablation_x86.c");
+  x86AblElfPath = path.join(TEST_ELF_DIR, "marked_ablation_x86");
+  fs.writeFileSync(
+    x86AblSrc,
+    `__attribute__((used, visibility("default"), section(".selune_nonprod_ablation")))
+const char SELUNE_NONPROD_ABLATION_ARTIFACT[] = "SELUNE_NONPROD_ABLATION_ARTIFACT:x86_test";
+void _start(void) { volatile char c = SELUNE_NONPROD_ABLATION_ARTIFACT[0]; (void)c; }
+`
+  );
+  execFileSync("clang", [
+    "--target=x86_64-linux-gnu",
+    "-O2",
+    "-nostdlib",
+    "-fuse-ld=lld",
+    "-Wl,--build-id=sha1",
+    "-Wl,-e,_start",
+    x86AblSrc,
+    "-o",
+    x86AblElfPath,
+  ]);
+
   prodElfSha = sha256File(prodElfPath);
   prodElfBuildId = readBuildId(prodElfPath);
   ablElfSha = sha256File(ablElfPath);
   ablElfBuildId = readBuildId(ablElfPath);
+
+  x86ProdElfSha = sha256File(x86ProdElfPath);
+  x86ProdElfBuildId = readBuildId(x86ProdElfPath);
+  x86AblElfSha = sha256File(x86AblElfPath);
+  x86AblElfBuildId = readBuildId(x86AblElfPath);
+
+  // 3. Independent on-disk invariant receipts (arm64 + x86_64)
+  arm64InvReceiptPath = path.join(TEST_ELF_DIR, "inv-receipt-arm64.json");
+  arm64InvReceiptSha = writeJsonAndDigest(arm64InvReceiptPath, {
+    schema: "silverfire.sfc036.invariant-receipt.v1",
+    evidence_ceiling: "L0",
+    promotes_to_ct: false,
+    receipt_id: "sfc036-inv-arm64-independent-001",
+    arch: "arm64",
+    measured_elf_sha256: prodElfSha,
+    measured_gnu_build_id: prodElfBuildId,
+    mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+    invariants: makeConcreteInvariants("arm64"),
+  });
+
+  x86InvReceiptPath = path.join(TEST_ELF_DIR, "inv-receipt-x86_64.json");
+  x86InvReceiptSha = writeJsonAndDigest(x86InvReceiptPath, {
+    schema: "silverfire.sfc036.invariant-receipt.v1",
+    evidence_ceiling: "L0",
+    promotes_to_ct: false,
+    receipt_id: "sfc036-inv-x86_64-independent-001",
+    arch: "x86_64",
+    measured_elf_sha256: x86ProdElfSha,
+    measured_gnu_build_id: x86ProdElfBuildId,
+    mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+    invariants: makeConcreteInvariants("x86_64"),
+  });
+
+  // 4. Independent distinct on-disk timing cell receipts (all 4 native timing cells)
+  const timingSpecs = [
+    { cell: "arm64_idle", t: 1.82, bin: prodElfSha },
+    { cell: "arm64_saturated_16w", t: 2.14, bin: prodElfSha },
+    { cell: "x86_64_idle", t: 1.55, bin: x86ProdElfSha },
+    { cell: "x86_64_saturated_16w", t: 2.41, bin: x86ProdElfSha },
+  ];
+  for (const spec of timingSpecs) {
+    const id = `sfc036-timing-${spec.cell}-independent-001`;
+    const rPath = path.join(TEST_ELF_DIR, `timing-receipt-${spec.cell}.json`);
+    const digest = writeJsonAndDigest(rPath, {
+      schema: "silverfire.sfc036.timing-cell-receipt.v1",
+      evidence_ceiling: "L0",
+      promotes_to_ct: false,
+      receipt_id: id,
+      cell_id: spec.cell,
+      verdict: "Admitted",
+      max_abs_t: spec.t,
+      retained_samples: 10000,
+      positive_control_detected: true,
+      binary_sha256: spec.bin,
+      mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+    });
+    timingReceipts[spec.cell] = { id, path: rPath, sha256: digest };
+  }
 });
 
 after(() => {
@@ -418,7 +674,6 @@ describe("1. Deterministic BCa Paired Bootstrap Engine (SFC-007)", () => {
     assert.equal(rLowB.status, "owed");
     assert.equal(rLowB.reason, "insufficient_bootstrap_resamples");
 
-    // Frozen exclusion rule dropping 1 invalid pair out of 100 drops below floor -> owed!
     const withNaN = [...ok100.candidate];
     withNaN[17] = Number.NaN;
     const rExcl = computeBcaRatioUcb(ok100.baseline, withNaN, { quantile: 0.5 });
@@ -466,7 +721,6 @@ describe("1. Deterministic BCa Paired Bootstrap Engine (SFC-007)", () => {
     assert.equal(valid.valid, true);
     assert.ok(Math.abs(valid.derived_budget_median_us - (14.18 + 1.03) * 1.02) < 1e-9);
 
-    // Matrix with slow candidate vs C-reference must record owed (never fabricate pass).
     const slowPair = makePairedSamples(100, 19.0, 0.99, 0.01, 0x9999);
     const fastRef = makePairedSamples(100, 14.18, 1.0, 0.01, 0x8888).baseline;
     const mat = evaluateSfc007Matrix({
@@ -496,13 +750,15 @@ describe("1. Deterministic BCa Paired Bootstrap Engine (SFC-007)", () => {
 });
 
 describe("2. Live CFP-020 ELF Guard Negative Controls (ablation_marker_guard.sh)", () => {
-  test("admits clean production ELF in release mode", () => {
-    const res = spawnSync(GUARD_SCRIPT, ["--mode", "release", "--json", prodElfPath], {
-      encoding: "utf8",
-    });
-    assert.equal(res.status, 0);
-    const json = JSON.parse(res.stdout);
-    assert.equal(json.status, "pass");
+  test("admits clean production ELF in release mode (both arm64 and x86_64)", () => {
+    for (const p of [prodElfPath, x86ProdElfPath]) {
+      const res = spawnSync(GUARD_SCRIPT, ["--mode", "release", "--json", p], {
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 0);
+      const json = JSON.parse(res.stdout);
+      assert.equal(json.status, "pass");
+    }
   });
 
   test("NEGATIVE CONTROL: rejects ablation ELF containing SELUNE_NONPROD_ABLATION_ARTIFACT from release", () => {
@@ -557,7 +813,6 @@ describe("2. Live CFP-020 ELF Guard Negative Controls (ablation_marker_guard.sh)
     );
     assert.equal(okRes.status, 0);
 
-    // Negative control: ablation reusing production Build-ID MUST fail!
     const dupRes = spawnSync(
       GUARD_SCRIPT,
       [
@@ -577,7 +832,7 @@ describe("2. Live CFP-020 ELF Guard Negative Controls (ablation_marker_guard.sh)
 });
 
 describe("3. SFC-006 / SFC-007 / SFC-036 Release Gate Positive & Negative Controls", () => {
-  test("admits complete 4-cell bundle with live clean production & ablation ELFs", () => {
+  test("admits complete 4-cell bundle ONLY with authoritative per-host pins, live dual-arch CFP-020 ELFs, independent invariant/timing receipts, and digest-pinned paired arrays", () => {
     const bundle = makeCompleteValidBundle(
       prodElfSha,
       prodElfBuildId,
@@ -585,10 +840,206 @@ describe("3. SFC-006 / SFC-007 / SFC-036 Release Gate Positive & Negative Contro
       ablElfBuildId,
       0.99
     );
-    const res = verifySfcLatencyGate(bundle, { prodElfPath, ablElfPath });
-    assert.equal(res.verdict, "admitted", `Unexpected rejections: ${JSON.stringify(res.rejections)} owed: ${JSON.stringify(res.owed_cells)}`);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
+    assert.equal(
+      res.verdict,
+      "admitted",
+      `Unexpected rejections: ${JSON.stringify(res.rejections)} owed_cells: ${JSON.stringify(res.owed_cells)} owed_evidence: ${JSON.stringify(res.owed_evidence)}`
+    );
     assert.equal(res.rejections.length, 0);
     assert.equal(res.owed_cells.length, 0);
+    assert.equal(res.owed_evidence.length, 0);
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): omitting live CFP-020 release ELF path MUST NOT admit (classified strictly as owed)", () => {
+    const bundle = makeCompleteValidBundle();
+    const opts = makeAuthoritativeOptions();
+    opts.hostPins.arm64.prod_elf_path = null;
+    const res = verifySfcLatencyGate(bundle, opts);
+    assert.equal(res.verdict, "owed");
+    assert.equal(res.rejections.length, 0);
+    assert.ok(
+      res.owed_evidence.some((e) => e.includes("live_cfp020_release_elf_verification_owed"))
+    );
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): omitting live CFP-020 ablation ELF path MUST NOT admit (classified strictly as owed)", () => {
+    const bundle = makeCompleteValidBundle();
+    const opts = makeAuthoritativeOptions();
+    opts.hostPins.x86_64.abl_elf_path = null;
+    const res = verifySfcLatencyGate(bundle, opts);
+    assert.equal(res.verdict, "owed");
+    assert.equal(res.rejections.length, 0);
+    assert.ok(
+      res.owed_evidence.some((e) => e.includes("live_cfp020_ablation_elf_verification_owed"))
+    );
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): omitting authoritative hostPins (even with self-asserted bundle.timing_expected_bindings) MUST NOT admit", () => {
+    const bundle = makeCompleteValidBundle();
+    bundle.timing_expected_bindings = {
+      arm64: { binary_sha256: prodElfSha, mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA },
+      x86_64: { binary_sha256: x86ProdElfSha, mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA },
+    };
+    const res = verifySfcLatencyGate(bundle, {});
+    assert.equal(res.verdict, "owed");
+    assert.ok(res.owed_evidence.some((e) => e.includes("missing_authoritative_host_pins")));
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): timing cell binary/source mismatch vs authoritative hostPins REJECTED even if bundle.timing_expected_bindings agrees", () => {
+    const bundle = makeCompleteValidBundle();
+    const fakeSha = "d".repeat(64);
+    bundle.timing_expected_bindings = {
+      x86_64: { binary_sha256: fakeSha, mbcrypto_c_sha256: fakeSha },
+    };
+    bundle.timing_cells.x86_64_idle.binary_sha256 = fakeSha;
+    bundle.timing_cells.x86_64_idle.mbcrypto_c_sha256 = fakeSha;
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
+    assert.equal(res.verdict, "rejected");
+    assert.ok(res.rejections.some((r) => r.includes("timing_cell_binary_sha256_mismatch:x86_64_idle")));
+    assert.ok(res.rejections.some((r) => r.includes("timing_cell_mbcrypto_sha256_mismatch:x86_64_idle")));
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): self-asserted invariant booleans without independent on-disk receipt MUST NOT admit (owed)", () => {
+    const bundle = makeCompleteValidBundle();
+    delete bundle.production_invariants_by_arch.arm64.receipt_id;
+    delete bundle.production_invariants_by_arch.arm64.receipt_sha256;
+    const opts = makeAuthoritativeOptions();
+    opts.hostPins.arm64.invariant_receipt_path = null;
+    const res = verifySfcLatencyGate(bundle, opts);
+    assert.equal(res.verdict, "owed");
+    assert.ok(
+      res.owed_evidence.some((e) => e.includes("independent_invariant_receipt_owed"))
+    );
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): independent invariant receipt containing bare {pass:true} without concrete probes or wrong digest MUST be rejected", () => {
+    const bareInvPath = path.join(TEST_ELF_DIR, "bare-inv-arm64.json");
+    const bareInvSha = writeJsonAndDigest(bareInvPath, {
+      schema: "silverfire.sfc036.invariant-receipt.v1",
+      evidence_ceiling: "L0",
+      promotes_to_ct: false,
+      receipt_id: "sfc036-inv-arm64-bare-001",
+      arch: "arm64",
+      measured_elf_sha256: prodElfSha,
+      measured_gnu_build_id: prodElfBuildId,
+      mbcrypto_c_sha256: AUTHORITATIVE_MBCRYPTO_SHA,
+      invariants: {
+        vault: { pass: true },
+        sf02: { pass: true },
+        dit: { pass: true },
+        wipe_readback: { pass: true },
+        stored_key_verify: { pass: true },
+        cfp003_withhold: { pass: true },
+      },
+    });
+    const bundle = makeCompleteValidBundle();
+    bundle.production_invariants_by_arch.arm64.receipt_id = "sfc036-inv-arm64-bare-001";
+    bundle.production_invariants_by_arch.arm64.receipt_sha256 = bareInvSha;
+    const opts = makeAuthoritativeOptions();
+    opts.hostPins.arm64.invariant_receipt_path = bareInvPath;
+    const res = verifySfcLatencyGate(bundle, opts);
+    assert.equal(res.verdict, "rejected");
+    assert.ok(res.rejections.some((r) => r.includes("missing_concrete_probe_evidence")));
+
+    // Digest tamper check
+    const b2 = makeCompleteValidBundle();
+    b2.production_invariants_by_arch.arm64.receipt_sha256 = "e".repeat(64);
+    const res2 = verifySfcLatencyGate(b2, makeAuthoritativeOptions());
+    assert.equal(res2.verdict, "rejected");
+    assert.ok(res2.rejections.some((r) => r.includes("invariant_receipt_sha256_mismatch")));
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): missing independent timing receipt MUST NOT admit (owed), and aliased timing receipt MUST be rejected", () => {
+    const bMissing = makeCompleteValidBundle();
+    delete bMissing.timing_cells.arm64_idle.receipt_id;
+    delete bMissing.timing_cells.arm64_idle.receipt_sha256;
+    const optsMissing = makeAuthoritativeOptions();
+    optsMissing.hostPins.arm64.timing_receipt_paths.arm64_idle = null;
+    const rMissing = verifySfcLatencyGate(bMissing, optsMissing);
+    assert.equal(rMissing.verdict, "owed");
+    assert.ok(
+      rMissing.owed_evidence.some((e) => e.includes("independent_timing_receipt_owed:arm64_idle"))
+    );
+
+    const bAlias = makeCompleteValidBundle();
+    bAlias.timing_cells.arm64_saturated_16w.receipt_id = bAlias.timing_cells.arm64_idle.receipt_id;
+    bAlias.timing_cells.arm64_saturated_16w.receipt_sha256 =
+      bAlias.timing_cells.arm64_idle.receipt_sha256;
+    const optsAlias = makeAuthoritativeOptions();
+    optsAlias.hostPins.arm64.timing_receipt_paths.arm64_saturated_16w =
+      timingReceipts.arm64_idle.path;
+    const rAlias = verifySfcLatencyGate(bAlias, optsAlias);
+    assert.equal(rAlias.verdict, "rejected");
+    assert.ok(rAlias.rejections.some((r) => r.includes("timing_receipt_aliased:arm64_saturated_16w")));
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): summary-only latency cell (omitting raw paired sample arrays) MUST NOT admit (strictly owed)", () => {
+    const bundle = makeCompleteValidBundle();
+    delete bundle.latency.cells["arm64/secp256k1"].baseline_samples;
+    delete bundle.latency.cells["arm64/secp256k1"].candidate_samples;
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
+    assert.equal(res.verdict, "owed");
+    assert.equal(res.rejections.length, 0);
+    assert.ok(res.owed_cells.includes("arm64/secp256k1"));
+    assert.ok(
+      res.checks.sfc007_latency.owed_reasons["arm64/secp256k1"].includes(
+        "summary_only_raw_paired_samples_owed"
+      )
+    );
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): unpinned raw sample arrays classified strictly as owed; tampered sample digest REJECTED", () => {
+    const bUnpinned = makeCompleteValidBundle();
+    delete bUnpinned.latency.cells["arm64/p256"].baseline_samples_sha256;
+    const rUnpinned = verifySfcLatencyGate(bUnpinned, makeAuthoritativeOptions());
+    assert.equal(rUnpinned.verdict, "owed");
+    assert.ok(rUnpinned.owed_cells.includes("arm64/p256"));
+    assert.ok(
+      rUnpinned.checks.sfc007_latency.owed_reasons["arm64/p256"].includes(
+        "missing_baseline_samples_sha256_pin"
+      )
+    );
+
+    const bTampered = makeCompleteValidBundle();
+    bTampered.latency.cells["arm64/p256"].candidate_samples[0] += 0.001;
+    const rTampered = verifySfcLatencyGate(bTampered, makeAuthoritativeOptions());
+    assert.equal(rTampered.verdict, "rejected");
+    assert.ok(
+      rTampered.rejections.some((r) => r.includes("candidate_samples_sha256_mismatch"))
+    );
+  });
+
+  test("NEGATIVE CONTROL (R1-#5): omitted C-reference block or summary-only C-reference MUST NOT admit (owed); tampered C-ref digest REJECTED", () => {
+    const bNoCRef = makeCompleteValidBundle();
+    delete bNoCRef.latency.cells["x86_64/p256"].vs_c_reference;
+    const rNoCRef = verifySfcLatencyGate(bNoCRef, makeAuthoritativeOptions());
+    assert.equal(rNoCRef.verdict, "owed");
+    assert.ok(rNoCRef.owed_cells.includes("x86_64/p256"));
+    assert.ok(
+      rNoCRef.checks.sfc007_latency.owed_reasons["x86_64/p256"].includes(
+        "missing_c_reference_evaluation"
+      )
+    );
+
+    const bSummaryCRef = makeCompleteValidBundle();
+    delete bSummaryCRef.latency.cells["x86_64/secp256k1"].c_reference_samples;
+    const rSummaryCRef = verifySfcLatencyGate(bSummaryCRef, makeAuthoritativeOptions());
+    assert.equal(rSummaryCRef.verdict, "owed");
+    assert.ok(rSummaryCRef.owed_cells.includes("x86_64/secp256k1"));
+    assert.ok(
+      rSummaryCRef.checks.sfc007_latency.owed_reasons["x86_64/secp256k1"].includes(
+        "c_ref:summary_only_raw_c_reference_samples_owed"
+      )
+    );
+
+    const bBadCRefSha = makeCompleteValidBundle();
+    bBadCRefSha.latency.cells["x86_64/secp256k1"].c_reference_samples_sha256 = "f".repeat(64);
+    const rBadCRefSha = verifySfcLatencyGate(bBadCRefSha, makeAuthoritativeOptions());
+    assert.equal(rBadCRefSha.verdict, "rejected");
+    assert.ok(
+      rBadCRefSha.rejections.some((r) => r.includes("c_reference_samples_sha256_mismatch"))
+    );
   });
 
   test("NEGATIVE CONTROL: rejects ablation marker present in live production ELF", () => {
@@ -599,111 +1050,79 @@ describe("3. SFC-006 / SFC-007 / SFC-036 Release Gate Positive & Negative Contro
       "deadbeef",
       0.95
     );
-    const res = verifySfcLatencyGate(bundle, { prodElfPath: ablElfPath });
+    const opts = makeAuthoritativeOptions();
+    opts.hostPins.arm64.production_elf_sha256 = ablElfSha;
+    opts.hostPins.arm64.production_gnu_build_id = ablElfBuildId;
+    opts.hostPins.arm64.ablation_elf_sha256 = "f".repeat(64);
+    opts.hostPins.arm64.ablation_gnu_build_id = "deadbeef";
+    opts.hostPins.arm64.prod_elf_path = ablElfPath;
+    const res = verifySfcLatencyGate(bundle, opts);
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("cfp020_release_elf_rejected")));
   });
 
   test("NEGATIVE CONTROL: rejects missing attribution receipt ID", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const bundle = makeCompleteValidBundle();
     bundle.attribution_receipt_id = "";
     bundle.latency.attribution_receipt_id = "";
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("missing_attribution_receipt_id")));
   });
 
   test("NEGATIVE CONTROL: rejects non-independent attribution receipt ID (same as latency run ID)", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const bundle = makeCompleteValidBundle();
     bundle.latency.attribution_receipt_id = bundle.latency.latency_receipt_id;
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("non_independent_attribution_receipt")));
   });
 
   test("NEGATIVE CONTROL: rejects invariant failure on a 15% FASTER build (SFC-036)", () => {
-    const faster = makeCompleteValidBundle(
-      prodElfSha,
-      prodElfBuildId,
-      ablElfSha,
-      ablElfBuildId,
-      0.85
-    );
-    faster.production_invariants.sf02.pass = false;
-    const res1 = verifySfcLatencyGate(faster);
-    assert.equal(res1.verdict, "rejected");
-    assert.ok(res1.rejections.some((r) => r.includes("invariant_failed:sf02")));
-
-    const fasterNoDit = makeCompleteValidBundle(
-      prodElfSha,
-      prodElfBuildId,
-      ablElfSha,
-      ablElfBuildId,
-      0.85
-    );
-    fasterNoDit.production_invariants.dit.pass = false;
-    const res2 = verifySfcLatencyGate(fasterNoDit);
-    assert.equal(res2.verdict, "rejected");
-    assert.ok(res2.rejections.some((r) => r.includes("invariant_failed:dit")));
-
-    const fasterNoWipe = makeCompleteValidBundle(
-      prodElfSha,
-      prodElfBuildId,
-      ablElfSha,
-      ablElfBuildId,
-      0.85
-    );
-    fasterNoWipe.production_invariants.wipe_readback.pass = false;
-    const res3 = verifySfcLatencyGate(fasterNoWipe);
-    assert.equal(res3.verdict, "rejected");
-    assert.ok(res3.rejections.some((r) => r.includes("invariant_failed:wipe_readback")));
-
-    const fasterNoCfp003 = makeCompleteValidBundle(
-      prodElfSha,
-      prodElfBuildId,
-      ablElfSha,
-      ablElfBuildId,
-      0.85
-    );
-    fasterNoCfp003.production_invariants.cfp003_withhold.pass = false;
-    const res4 = verifySfcLatencyGate(fasterNoCfp003);
-    assert.equal(res4.verdict, "rejected");
-    assert.ok(res4.rejections.some((r) => r.includes("invariant_failed:cfp003_withhold")));
+    for (const invName of ["sf02", "dit", "wipe_readback", "cfp003_withhold"]) {
+      const faster = makeCompleteValidBundle(
+        prodElfSha,
+        prodElfBuildId,
+        ablElfSha,
+        ablElfBuildId,
+        0.85
+      );
+      faster.production_invariants_by_arch.arm64[invName].pass = false;
+      const res = verifySfcLatencyGate(faster, makeAuthoritativeOptions());
+      assert.equal(res.verdict, "rejected");
+      assert.ok(res.rejections.some((r) => r.includes(`invariant_failed:${invName}`)));
+    }
   });
 
   test("NEGATIVE CONTROL: rejects invariant report measured on a different binary SHA-256", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
-    bundle.production_invariants.measured_elf_sha256 = "9".repeat(64);
-    const res = verifySfcLatencyGate(bundle);
+    const bundle = makeCompleteValidBundle();
+    bundle.production_invariants_by_arch.arm64.measured_elf_sha256 = "9".repeat(64);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("invariant_elf_sha256_mismatch")));
   });
 
   test("NEGATIVE CONTROL: UCB > 1.02 regression withholds closure as owed (and rejects forged pass)", () => {
-    // Honest owed report on 4% regression:
-    const regBundle = makeCompleteValidBundle(
-      prodElfSha,
-      prodElfBuildId,
-      ablElfSha,
-      ablElfBuildId,
-      0.99
-    );
+    const regBundle = makeCompleteValidBundle();
     const regPairs = makePairedSamples(100, 14.5, 1.04, 0.01, 0x7777);
     regBundle.latency.cells["arm64/secp256k1"].baseline_samples = regPairs.baseline;
+    regBundle.latency.cells["arm64/secp256k1"].baseline_samples_sha256 =
+      computeSampleArraySha256(regPairs.baseline);
     regBundle.latency.cells["arm64/secp256k1"].candidate_samples = regPairs.candidate;
+    regBundle.latency.cells["arm64/secp256k1"].candidate_samples_sha256 =
+      computeSampleArraySha256(regPairs.candidate);
     regBundle.latency.cells["arm64/secp256k1"].guarded_vs_baseline = evaluatePairedCell({
       cell_id: "arm64/secp256k1",
       baseline_samples: regPairs.baseline,
       candidate_samples: regPairs.candidate,
       seed: regBundle.latency.cells["arm64/secp256k1"].seed,
     });
-    const resOwed = verifySfcLatencyGate(regBundle);
+    const resOwed = verifySfcLatencyGate(regBundle, makeAuthoritativeOptions());
     assert.equal(resOwed.verdict, "owed");
     assert.ok(resOwed.owed_cells.includes("arm64/secp256k1"));
 
-    // Forged pass claiming "pass" on raw regressing data MUST be rejected!
     regBundle.latency.cells["arm64/secp256k1"].guarded_vs_baseline.status = "pass";
-    const resForged = verifySfcLatencyGate(regBundle);
+    const resForged = verifySfcLatencyGate(regBundle, makeAuthoritativeOptions());
     assert.equal(resForged.verdict, "rejected");
     assert.ok(
       resForged.rejections.some((r) =>
@@ -713,41 +1132,40 @@ describe("3. SFC-006 / SFC-007 / SFC-036 Release Gate Positive & Negative Contro
   });
 
   test("NEGATIVE CONTROL: rejects missing unexplained_residual_us field", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const bundle = makeCompleteValidBundle();
     delete bundle.cells["arm64/secp256k1"].unexplained_residual_us;
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("missing_unexplained_residual")));
   });
 
   test("NEGATIVE CONTROL: rejects double-counted stages (sum + residual != total)", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
-    // Double-count point_mul into exclusive_stages without updating residual.
+    const bundle = makeCompleteValidBundle();
     bundle.cells["arm64/p256"].exclusive_stages.point_mul_base_ct.median_us += 5.0;
     bundle.cells["arm64/p256"].sum_exclusive_stages_us += 5.0;
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("stage_accounting_mismatch")));
   });
 
   test("NEGATIVE CONTROL: rejects omitted timing cell and L0 promotes_to_ct=true", () => {
-    const b1 = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const b1 = makeCompleteValidBundle();
     delete b1.timing_cells.x86_64_saturated_16w;
-    const r1 = verifySfcLatencyGate(b1);
+    const r1 = verifySfcLatencyGate(b1, makeAuthoritativeOptions());
     assert.equal(r1.verdict, "rejected");
     assert.ok(r1.rejections.some((r) => r.includes("missing_timing_cell:x86_64_saturated_16w")));
 
-    const b2 = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const b2 = makeCompleteValidBundle();
     b2.timing_cells.arm64_idle.promotes_to_ct = true;
-    const r2 = verifySfcLatencyGate(b2);
+    const r2 = verifySfcLatencyGate(b2, makeAuthoritativeOptions());
     assert.equal(r2.verdict, "rejected");
     assert.ok(r2.rejections.some((r) => r.includes("l0_promotes_to_ct_forbidden")));
   });
 
   test("NEGATIVE CONTROL: rejects targeting permanent NonUpgradableEvidence row", () => {
-    const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const bundle = makeCompleteValidBundle();
     bundle.closes = ["WasmSign048ErasureBoundary"];
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(
       res.rejections.some((r) =>
@@ -758,29 +1176,42 @@ describe("3. SFC-006 / SFC-007 / SFC-036 Release Gate Positive & Negative Contro
 
   test("NEGATIVE CONTROL: rejects ablation artifact reusing production Build-ID", () => {
     const bundle = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, prodElfBuildId);
-    const res = verifySfcLatencyGate(bundle);
+    const res = verifySfcLatencyGate(bundle, makeAuthoritativeOptions());
     assert.equal(res.verdict, "rejected");
     assert.ok(res.rejections.some((r) => r.includes("ablation_reuses_production_identity")));
   });
 
-  test("CLI exit codes: 0 on admitted, 2 on owed, 1 on rejected", () => {
+  test("CLI exit codes: 0 on admitted (with authoritative --host-pins), 2 on owed (without --host-pins), 1 on rejected", () => {
     const tmpAdmitted = path.join(TEST_ELF_DIR, "bundle-admitted.json");
     const tmpRejected = path.join(TEST_ELF_DIR, "bundle-rejected.json");
-    const valid = makeCompleteValidBundle(prodElfSha, prodElfBuildId, ablElfSha, ablElfBuildId);
+    const tmpPins = path.join(TEST_ELF_DIR, "host-pins.json");
+    const valid = makeCompleteValidBundle();
     fs.writeFileSync(tmpAdmitted, JSON.stringify(valid));
-    const okRun = spawnSync("node", [VERIFY_SCRIPT, "--receipt", tmpAdmitted], { encoding: "utf8" });
-    assert.equal(okRun.status, 0);
+    fs.writeFileSync(tmpPins, JSON.stringify(makeAuthoritativeOptions().hostPins));
+
+    const okRun = spawnSync("node", [VERIFY_SCRIPT, "--receipt", tmpAdmitted, "--host-pins", tmpPins], {
+      encoding: "utf8",
+    });
+    assert.equal(okRun.status, 0, `Expected exit 0, got ${okRun.status}: ${okRun.stdout} ${okRun.stderr}`);
+
+    // Without --host-pins (and without live ELFs), MUST exit 2 (owed), NEVER 0!
+    const owedRun = spawnSync("node", [VERIFY_SCRIPT, "--receipt", tmpAdmitted], {
+      encoding: "utf8",
+    });
+    assert.equal(owedRun.status, 2);
 
     const bad = structuredClone(valid);
     delete bad.cells["arm64/secp256k1"].unexplained_residual_us;
     fs.writeFileSync(tmpRejected, JSON.stringify(bad));
-    const badRun = spawnSync("node", [VERIFY_SCRIPT, "--receipt", tmpRejected], { encoding: "utf8" });
+    const badRun = spawnSync("node", [VERIFY_SCRIPT, "--receipt", tmpRejected, "--host-pins", tmpPins], {
+      encoding: "utf8",
+    });
     assert.equal(badRun.status, 1);
   });
 });
 
 describe("4. Live Baseline Attribution Receipt Verification (muninn v0.4.0)", () => {
-  test("baseline receipt passes CFP-020, SFC-006, and muninn SFC-036 invariants while honestly marking Wave 2 x86_64 owed", () => {
+  test("baseline receipt passes CFP-020, SFC-006, and muninn SFC-036 invariants while honestly marking Wave 2 x86_64 & live closure evidence owed", () => {
     if (!fs.existsSync(BASELINE_RECEIPT_PATH)) {
       assert.fail(`Expected baseline receipt missing: ${BASELINE_RECEIPT_PATH}`);
     }

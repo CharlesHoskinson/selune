@@ -35,6 +35,7 @@ import {
   PREREGISTERED_CALIBRATION_LADDER,
   REQUIRED_PERMANENT_OPEN_BOUNDARIES_PRESERVED,
   computeImageManifestDigest,
+  computeRawAndCroppedStats,
   evaluateCalibrationLadder,
   loadChromiumRuntimeLock,
   sha256File,
@@ -100,27 +101,22 @@ function makeFixtureBundle() {
     measuredWorkerSha256: measuredWorkerDigest.sha256,
     measuredWorkerByteLength: measuredWorkerDigest.byteLength,
     chromiumRuntimeLock: lock,
+    chromiumRuntimeLockSha256: lockDigest.sha256,
   };
 
   const makeTargetAndLadder = (n, timerSource, minTickNs) => {
     const tPair = makeSyntheticSamples(n, 290000, 100);
-    const rawT = welchTTest(tPair.a, tPair.b);
-    const cropA = tPair.a.slice(Math.floor(n * 0.05), Math.ceil(n * 0.95));
-    const cropB = tPair.b.slice(Math.floor(n * 0.05), Math.ceil(n * 0.95));
-    const croppedT = welchTTest(cropA, cropB);
+    const tStats = computeRawAndCroppedStats(tPair.a, tPair.b);
     const targetObservation = {
-      withinThresholdRaw: rawT.absT < 4.5,
-      withinThresholdCropped: croppedT.absT < 4.5,
-      withinThreshold: croppedT.absT < 4.5,
-      withinThresholdAtObservedSampleSize: croppedT.absT < 4.5,
-      rawCountPerClass: n,
-      croppedCountPerClass: Math.min(cropA.length, cropB.length),
-      raw: rawT,
-      cropped: croppedT,
-      nA: rawT.nA,
-      nB: rawT.nB,
-      welchT: rawT.welchT,
-      absT: rawT.absT,
+      withinThresholdRaw: tStats.raw.absT < 4.5,
+      withinThresholdCropped: tStats.cropped.absT < 4.5,
+      withinThreshold: tStats.cropped.absT < 4.5,
+      withinThresholdAtObservedSampleSize: tStats.cropped.absT < 4.5,
+      ...tStats,
+      nA: tStats.raw.nA,
+      nB: tStats.raw.nB,
+      welchT: tStats.raw.welchT,
+      absT: tStats.raw.absT,
     };
 
     const deltasByUnits = {
@@ -151,21 +147,15 @@ function makeFixtureBundle() {
 
   const makeGrossControl = (n) => {
     const pair = makeSyntheticSamples(n, 800, 65000);
-    const raw = welchTTest(pair.a, pair.b);
-    const cropA = pair.a.slice(Math.floor(n * 0.05), Math.ceil(n * 0.95));
-    const cropB = pair.b.slice(Math.floor(n * 0.05), Math.ceil(n * 0.95));
-    const cropped = welchTTest(cropA, cropB);
+    const stats = computeRawAndCroppedStats(pair.a, pair.b);
     return {
       description: "Synthetic gross positive control",
       detected: true,
-      rawCountPerClass: n,
-      croppedCountPerClass: Math.min(cropA.length, cropB.length),
-      raw,
-      cropped,
-      nA: raw.nA,
-      nB: raw.nB,
-      welchT: raw.welchT,
-      absT: raw.absT,
+      ...stats,
+      nA: stats.raw.nA,
+      nB: stats.raw.nB,
+      welchT: stats.raw.welchT,
+      absT: stats.raw.absT,
     };
   };
 
@@ -802,6 +792,151 @@ test("32. welchTTest computes exact meanDiff_ns, uncertainty se_ns, 95% CI, and 
   assert.equal(res.theoreticalMdeAtThreshold_ns, Math.round(4.5 * Math.sqrt((6250 / 5) * 2)));
   assert.ok(res.welchT < -4.5);
   assert.ok(res.absT > 4.5);
+});
+
+// ============================================================================
+// SECTION 6: SFC-011 & SFC-030 Negative Controls (Independent Disk Lock & Raw-Sample Recomputation)
+// ============================================================================
+test("33. [SFC-030] NaN, Infinity, -Infinity, negative, and fractional counts/stats are rejected as unmeasured", () => {
+  for (const badStat of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1]) {
+    const { receipt, expected } = makeFixtureBundle();
+    receipt.browserProfile.targetObservation.cropped.absT = badStat;
+    const res = validateScopedTimingReceipt(receipt, expected);
+    assert.equal(res.admitted, false, `Expected rejection for browser target absT=${String(badStat)}`);
+    assert.equal(res.classification, "unmeasured");
+    assert.ok(
+      res.reasons.includes("browser_target_exceeds_threshold") ||
+        res.reasons.includes("browser_target_observation_nonfinite_or_invalid_stats"),
+      JSON.stringify(res.reasons)
+    );
+  }
+
+  for (const badCount of [Number.NaN, Number.POSITIVE_INFINITY, -100, 100.5, 0]) {
+    const { receipt, expected } = makeFixtureBundle();
+    receipt.samplingPolicy.browserRawTargetSamplesPerClass = badCount;
+    const res = validateScopedTimingReceipt(receipt, expected);
+    assert.equal(res.admitted, false, `Expected rejection for samplingPolicy count=${String(badCount)}`);
+    assert.equal(res.classification, "unmeasured");
+    assert.ok(res.reasons.includes("insufficient_browser_samples"), JSON.stringify(res.reasons));
+  }
+
+  const { receipt: negCountReceipt, expected } = makeFixtureBundle();
+  negCountReceipt.browserProfile.targetObservation.rawCountPerClass = -50;
+  const negRes = validateScopedTimingReceipt(negCountReceipt, expected);
+  assert.equal(negRes.admitted, false);
+  assert.ok(negRes.reasons.includes("browser_target_observation_invalid_sample_counts"));
+
+  const { receipt: nanNodeReceipt } = makeFixtureBundle();
+  nanNodeReceipt.targetObservation.cropped.absT = Number.NaN;
+  const nanNodeRes = validateScopedTimingReceipt(nanNodeReceipt, expected);
+  assert.equal(nanNodeRes.admitted, false);
+  assert.ok(nanNodeRes.reasons.includes("target_exceeds_threshold"));
+  assert.ok(nanNodeRes.reasons.includes("node_target_observation_nonfinite_or_invalid_stats"));
+});
+
+test("34. [SFC-030] Tampered browser or node targetObservation summary contradicting rawSamplesNs -> rejected", () => {
+  // Target summary lies (claims absT=0.1) while rawSamplesNs actually have a large leak (absT >> 4.5)!
+  const { receipt, expected } = makeFixtureBundle();
+  const leakyPair = makeSyntheticSamples(100, 290000, 45000);
+  const leakyStats = computeRawAndCroppedStats(leakyPair.a, leakyPair.b);
+  receipt.browserProfile.targetObservation.rawSamplesNs = leakyStats.rawSamplesNs;
+  receipt.browserProfile.targetObservation.rawSamplesSha256 = leakyStats.rawSamplesSha256;
+  // Summary fields left claiming withinThresholdCropped=true & small absT!
+  const res = validateScopedTimingReceipt(receipt, expected);
+  assert.equal(res.admitted, false);
+  assert.equal(res.classification, "unmeasured");
+  assert.ok(res.reasons.includes("browser_target_observation_summary_sample_mismatch"), JSON.stringify(res.reasons));
+  assert.ok(res.reasons.includes("browser_target_exceeds_threshold"), JSON.stringify(res.reasons));
+
+  // Subtle summary tweak (changing only absT by 0.01 without changing samples) -> rejected!
+  const { receipt: r2 } = makeFixtureBundle();
+  r2.targetObservation.cropped.absT = Number((r2.targetObservation.cropped.absT + 0.01).toFixed(4));
+  const res2 = validateScopedTimingReceipt(r2, expected);
+  assert.equal(res2.admitted, false);
+  assert.ok(res2.reasons.includes("node_target_observation_summary_sample_mismatch"), JSON.stringify(res2.reasons));
+});
+
+test("35. [SFC-030] Tampered calibrationLadder rung summary contradicting rawSamplesNs -> rejected", () => {
+  // Rung step_64 summary claims detected=true (absT=50) while its rawSamplesNs have zero leak!
+  const { receipt, expected } = makeFixtureBundle();
+  const flatPair = makeSyntheticSamples(100, 290000, 0);
+  const flatStats = computeRawAndCroppedStats(flatPair.a, flatPair.b);
+  receipt.browserProfile.calibrationLadder.rungs = receipt.browserProfile.calibrationLadder.rungs.map((r) =>
+    r.id === "step_64"
+      ? {
+          ...r,
+          rawSamplesNs: flatStats.rawSamplesNs,
+          rawSamplesSha256: flatStats.rawSamplesSha256,
+        }
+      : r
+  );
+  const res = validateScopedTimingReceipt(receipt, expected);
+  assert.equal(res.admitted, false);
+  assert.equal(res.classification, "unmeasured");
+  assert.ok(res.reasons.includes("browser_calibration_rung_step_64_summary_sample_mismatch"), JSON.stringify(res.reasons));
+  assert.ok(res.reasons.includes("browser_calibration_rung_detection_tamper:step_64"), JSON.stringify(res.reasons));
+  assert.ok(res.reasons.includes("browser_minimal_leak_control_not_detected"), JSON.stringify(res.reasons));
+});
+
+test("36. [SFC-030] Missing rawSamplesNs, invalid raw sample values (NaN/-1/Infinity), or tampered rawSamplesSha256 -> rejected", () => {
+  const { receipt: rMissing, expected } = makeFixtureBundle();
+  delete rMissing.browserProfile.targetObservation.rawSamplesNs;
+  const resMissing = validateScopedTimingReceipt(rMissing, expected);
+  assert.equal(resMissing.admitted, false);
+  assert.ok(resMissing.reasons.includes("browser_target_observation_raw_samples_missing"));
+
+  const { receipt: rNegSample } = makeFixtureBundle();
+  rNegSample.browserProfile.targetObservation.rawSamplesNs.a[0] = -1;
+  const resNeg = validateScopedTimingReceipt(rNegSample, expected);
+  assert.equal(resNeg.admitted, false);
+  assert.ok(resNeg.reasons.includes("browser_target_observation_raw_samples_invalid"));
+
+  const { receipt: rNanSample } = makeFixtureBundle();
+  rNanSample.browserProfile.targetObservation.rawSamplesNs.b[3] = Number.NaN;
+  const resNan = validateScopedTimingReceipt(rNanSample, expected);
+  assert.equal(resNan.admitted, false);
+  assert.ok(resNan.reasons.includes("browser_target_observation_raw_samples_invalid"));
+
+  const { receipt: rBadDigest } = makeFixtureBundle();
+  rBadDigest.browserProfile.targetObservation.rawSamplesSha256 = "f".repeat(64);
+  const resDig = validateScopedTimingReceipt(rBadDigest, expected);
+  assert.equal(resDig.admitted, false);
+  assert.ok(resDig.reasons.includes("browser_target_observation_raw_samples_digest_mismatch"));
+});
+
+test("37. [SFC-011] Forged self-consistent expected.chromiumRuntimeLock + receipt diverging from on-disk chromium-runtime-lock.json -> rejected", () => {
+  const { receipt, expected } = makeFixtureBundle();
+  const forgedLock = cloneJson(expected.chromiumRuntimeLock);
+  forgedLock.chromium.chromiumVersion = "161.0.9999.0";
+  forgedLock.chromium.chromiumProduct = "HeadlessChrome/161.0.9999.0";
+  forgedLock.chromium.executableSha256 = "e".repeat(64);
+  const forgedReceipt = cloneJson(receipt);
+  forgedReceipt.browserProfile.chromiumVersion = forgedLock.chromium.chromiumVersion;
+  forgedReceipt.browserProfile.chromiumProduct = forgedLock.chromium.chromiumProduct;
+  forgedReceipt.browserProfile.executableSha256 = forgedLock.chromium.executableSha256;
+  forgedReceipt.browserProfile.liveProcessExeSha256 = forgedLock.chromium.executableSha256;
+  forgedReceipt.chromiumRuntimeLockRef.pinnedChromiumVersion = forgedLock.chromium.chromiumVersion;
+  forgedReceipt.chromiumRuntimeLockRef.pinnedExecutableSha256 = forgedLock.chromium.executableSha256;
+  forgedReceipt.chromiumRuntimeLockRef.sha256 = "1".repeat(64);
+
+  const res = validateScopedTimingReceipt(forgedReceipt, {
+    ...expected,
+    chromiumRuntimeLock: forgedLock,
+    chromiumRuntimeLockSha256: "1".repeat(64),
+  });
+  assert.equal(res.admitted, false);
+  assert.equal(res.classification, "unmeasured");
+  assert.ok(res.reasons.includes("chromium_lock_file_digest_mismatch"), JSON.stringify(res.reasons));
+  assert.ok(res.reasons.includes("chromium_lock_binding_differs_from_disk"), JSON.stringify(res.reasons));
+});
+
+test("38. [SFC-011] Tampered receipt.chromiumRuntimeLockRef.sha256 against on-disk lock -> rejected", () => {
+  const { receipt, expected } = makeFixtureBundle();
+  receipt.chromiumRuntimeLockRef.sha256 = "0".repeat(64);
+  const res = validateScopedTimingReceipt(receipt, expected);
+  assert.equal(res.admitted, false);
+  assert.equal(res.classification, "unmeasured");
+  assert.ok(res.reasons.includes("chromium_lock_file_digest_mismatch"), JSON.stringify(res.reasons));
 });
 
 console.log(`==> SFC Calibrated Timing Test Summary: ${passed}/${passed + failed} PASS (${failed} failed)`);

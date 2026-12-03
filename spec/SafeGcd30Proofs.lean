@@ -2281,6 +2281,1048 @@ theorem normalizeValue_range_and_mod (d fSign m : Int)
   · simp only [hd0, hf0, ↓reduceIte]
     exact ⟨by omega, by omega, trivial⟩
 
+/-! ==========================================================================
+    Section 4b: `SFC-019` (`SafeGcdLimbBounds`) Full 9-Limb Reachable-Block
+    Operational Trace Composition (`SFC-019`)
+    ========================================================================== -/
+
+private theorem emod_add_mul_B30 (v q : Int) (hv : lowerLimbInRange v) :
+    (v + B30 * q) % B30 = v := by
+  rw [Int.add_mul_emod_self_left]
+  exact Int.emod_eq_of_lt hv.1 hv.2
+
+private theorem ediv_add_mul_B30 (v q : Int) (hv : lowerLimbInRange v) :
+    (v + B30 * q) / B30 = q := by
+  have hB : (0 : Int) < B30 := by decide
+  rw [Int.add_mul_ediv_left v q (by omega)]
+  have h0 : v / B30 = 0 := Int.ediv_eq_zero_of_lt hv.1 hv.2
+  omega
+
+/-- Round-trip inverse: any `Signed30` with canonical lower limbs `[0, 2^30)` satisfies
+    `encode9 (decode9 x) = x`. -/
+theorem encode9_decode9_of_lower (x : Signed30)
+    (h0 : lowerLimbInRange x.v0) (h1 : lowerLimbInRange x.v1)
+    (h2 : lowerLimbInRange x.v2) (h3 : lowerLimbInRange x.v3)
+    (h4 : lowerLimbInRange x.v4) (h5 : lowerLimbInRange x.v5)
+    (h6 : lowerLimbInRange x.v6) (h7 : lowerLimbInRange x.v7) :
+    encode9 (decode9 x) = x := by
+  cases x with
+  | mk v0 v1 v2 v3 v4 v5 v6 v7 v8 =>
+    unfold encode9 decode9
+    dsimp only
+    simp only [emod_add_mul_B30 _ _ h0, ediv_add_mul_B30 _ _ h0,
+               emod_add_mul_B30 _ _ h1, ediv_add_mul_B30 _ _ h1,
+               emod_add_mul_B30 _ _ h2, ediv_add_mul_B30 _ _ h2,
+               emod_add_mul_B30 _ _ h3, ediv_add_mul_B30 _ _ h3,
+               emod_add_mul_B30 _ _ h4, ediv_add_mul_B30 _ _ h4,
+               emod_add_mul_B30 _ _ h5, ediv_add_mul_B30 _ _ h5,
+               emod_add_mul_B30 _ _ h6, ediv_add_mul_B30 _ _ h6,
+               emod_add_mul_B30 _ _ h7, ediv_add_mul_B30 _ _ h7]
+
+private theorem telescope9_shift_exact
+    (s0 s1 s2 s3 s4 s5 s6 s7 s8 a0 a1 a2 a3 a4 a5 a6 a7 a8 : Int)
+    (hs0 : s0 = a0) (hs0m : s0 % B30 = 0)
+    (hs1 : s1 = s0 / B30 + a1)
+    (hs2 : s2 = s1 / B30 + a2)
+    (hs3 : s3 = s2 / B30 + a3)
+    (hs4 : s4 = s3 / B30 + a4)
+    (hs5 : s5 = s4 / B30 + a5)
+    (hs6 : s6 = s5 / B30 + a6)
+    (hs7 : s7 = s6 / B30 + a7)
+    (hs8 : s8 = s7 / B30 + a8) :
+    B30 * decode9 {
+      v0 := s1 % B30, v1 := s2 % B30, v2 := s3 % B30, v3 := s4 % B30,
+      v4 := s5 % B30, v5 := s6 % B30, v6 := s7 % B30, v7 := s8 % B30,
+      v8 := s8 / B30 } =
+    a0 + B30 * (a1 + B30 * (a2 + B30 * (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))))))) := by
+  have hstep : ∀ (x r : Int), x % B30 + B30 * (x / B30 + r) = x + B30 * r := by
+    intro x r
+    have he := Int.emod_add_mul_ediv x B30
+    rw [Int.mul_add, ← Int.add_assoc, he]
+  have h0 : B30 * (s0 / B30) = a0 := by
+    have he := Int.emod_add_mul_ediv s0 B30
+    omega
+  unfold decode9
+  dsimp only
+  rw [Int.emod_add_mul_ediv s8 B30, hs8]
+  rw [hstep s7 a8, hs7, Int.add_assoc]
+  rw [hstep s6 (a7 + B30 * a8), hs6, Int.add_assoc]
+  rw [hstep s5 (a6 + B30 * (a7 + B30 * a8)), hs5, Int.add_assoc]
+  rw [hstep s4 (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))), hs4, Int.add_assoc]
+  rw [hstep s3 (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8)))), hs3, Int.add_assoc]
+  rw [hstep s2 (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))))), hs2, Int.add_assoc]
+  rw [hstep s1 (a2 + B30 * (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8)))))), hs1, Int.add_assoc]
+  rw [Int.mul_add, h0]
+
+private theorem telescope9_pass_exact
+    (p0 p1 p2 p3 p4 p5 p6 p7 a0 a1 a2 a3 a4 a5 a6 a7 a8 : Int)
+    (hp0 : p0 = a0)
+    (hp1 : p1 = a1 + p0 / B30)
+    (hp2 : p2 = a2 + p1 / B30)
+    (hp3 : p3 = a3 + p2 / B30)
+    (hp4 : p4 = a4 + p3 / B30)
+    (hp5 : p5 = a5 + p4 / B30)
+    (hp6 : p6 = a6 + p5 / B30)
+    (hp7 : p7 = a7 + p6 / B30) :
+    decode9 {
+      v0 := p0 % B30, v1 := p1 % B30, v2 := p2 % B30, v3 := p3 % B30,
+      v4 := p4 % B30, v5 := p5 % B30, v6 := p6 % B30, v7 := p7 % B30,
+      v8 := a8 + p7 / B30 } =
+    a0 + B30 * (a1 + B30 * (a2 + B30 * (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))))))) := by
+  have hstep : ∀ (x r : Int), x % B30 + B30 * (r + x / B30) = x + B30 * r := by
+    intro x r
+    have he := Int.emod_add_mul_ediv x B30
+    rw [Int.mul_add, Int.add_comm (B30 * r), ← Int.add_assoc, he]
+  unfold decode9
+  dsimp only
+  rw [hstep p7 a8, hp7, Int.add_right_comm]
+  rw [hstep p6 (a7 + B30 * a8), hp6, Int.add_right_comm]
+  rw [hstep p5 (a6 + B30 * (a7 + B30 * a8)), hp5, Int.add_right_comm]
+  rw [hstep p4 (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))), hp4, Int.add_right_comm]
+  rw [hstep p3 (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8)))), hp3, Int.add_right_comm]
+  rw [hstep p2 (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))))), hp2, Int.add_right_comm]
+  rw [hstep p1 (a2 + B30 * (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8)))))), hp1, Int.add_right_comm]
+  rw [hstep p0 (a1 + B30 * (a2 + B30 * (a3 + B30 * (a4 + B30 * (a5 + B30 * (a6 + B30 * (a7 + B30 * a8))))))), hp0]
+
+private theorem decode9_lincomb3 (u v md : Int) (d e m : Signed30) :
+    u * decode9 d + v * decode9 e + md * decode9 m =
+      (u * d.v0 + v * e.v0 + m.v0 * md) +
+      B30 * ((u * d.v1 + v * e.v1 + m.v1 * md) +
+      B30 * ((u * d.v2 + v * e.v2 + m.v2 * md) +
+      B30 * ((u * d.v3 + v * e.v3 + m.v3 * md) +
+      B30 * ((u * d.v4 + v * e.v4 + m.v4 * md) +
+      B30 * ((u * d.v5 + v * e.v5 + m.v5 * md) +
+      B30 * ((u * d.v6 + v * e.v6 + m.v6 * md) +
+      B30 * ((u * d.v7 + v * e.v7 + m.v7 * md) +
+      B30 * (u * d.v8 + v * e.v8 + m.v8 * md)))))))) := by
+  unfold decode9
+  grind
+
+private theorem decode9_lincomb2 (u v : Int) (f g : Signed30) :
+    u * decode9 f + v * decode9 g =
+      (u * f.v0 + v * g.v0) +
+      B30 * ((u * f.v1 + v * g.v1) +
+      B30 * ((u * f.v2 + v * g.v2) +
+      B30 * ((u * f.v3 + v * g.v3) +
+      B30 * ((u * f.v4 + v * g.v4) +
+      B30 * ((u * f.v5 + v * g.v5) +
+      B30 * ((u * f.v6 + v * g.v6) +
+      B30 * ((u * f.v7 + v * g.v7) +
+      B30 * (u * f.v8 + v * g.v8)))))))) := by
+  unfold decode9
+  grind
+
+private theorem decode9_add_signed (r m : Signed30) (add : Bool) (neg : Bool) :
+    (if neg then -(decode9 r + (if add then decode9 m else 0))
+            else (decode9 r + (if add then decode9 m else 0))) =
+      (let f := fun a b => if neg then -(a + (if add then b else 0)) else (a + (if add then b else 0))
+       f r.v0 m.v0 +
+       B30 * (f r.v1 m.v1 +
+       B30 * (f r.v2 m.v2 +
+       B30 * (f r.v3 m.v3 +
+       B30 * (f r.v4 m.v4 +
+       B30 * (f r.v5 m.v5 +
+       B30 * (f r.v6 m.v6 +
+       B30 * (f r.v7 m.v7 +
+       B30 * f r.v8 m.v8)))))))) := by
+  cases add <;> cases neg <;> unfold decode9 <;> dsimp only <;> grind
+
+/-- Top-limb (`i = 8`) exact `Int64`/`Int32` non-overflow check for `sg30_update_de_30`
+    (`safegcd30.mbt:405-412`). -/
+def updateDeTopLimbStepSafe (carry u v d8 e8 m8 md : Int) : Prop :=
+  let p1 := u * d8
+  let p2 := v * e8
+  let p3 := m8 * md
+  let s1 := carry + p1
+  let s2 := s1 + p2
+  let s3 := s2 + p3
+  let out7 := s3 % B30
+  let out8 := s3 / B30
+  int64InRange p1 ∧ int64InRange p2 ∧ int64InRange p3 ∧
+  int64InRange s1 ∧ int64InRange s2 ∧ int64InRange s3 ∧
+  lowerLimbInRange out7 ∧ int32InRange out8
+
+theorem update_de_top_limb_step_safe (carry u v d8 e8 m8 md : Int)
+    (hCarry : (carry.natAbs : Int) ≤ 4 * B30)
+    (hMat : (u.natAbs : Int) + (v.natAbs : Int) ≤ B30)
+    (hd8 : topLimbInRange d8)
+    (he8 : topLimbInRange e8)
+    (hm8 : 0 ≤ m8 ∧ m8 < 65536)
+    (hmd : (md.natAbs : Int) < 2 * B30) :
+    updateDeTopLimbStepSafe carry u v d8 e8 m8 md := by
+  unfold updateDeTopLimbStepSafe int64InRange int32InRange lowerLimbInRange topLimbInRange at *
+  dsimp only
+  have hu : (u.natAbs : Int) ≤ B30 := by omega
+  have hv : (v.natAbs : Int) ≤ B30 := by omega
+  have hp1 : ((u * d8).natAbs : Int) ≤ B30 * 131072 := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hu (by omega) (Int.natCast_nonneg _) (by omega)
+  have hp2 : ((v * e8).natAbs : Int) ≤ B30 * 131072 := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hv (by omega) (Int.natCast_nonneg _) (by omega)
+  have hp3 : ((m8 * md).natAbs : Int) ≤ 65535 * (2 * B30 - 1) := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul (by omega) (by omega) (Int.natCast_nonneg _) (by omega)
+  have hout8 : -(2147483648 : Int) ≤ (carry + u * d8 + v * e8 + m8 * md) / B30 ∧
+      (carry + u * d8 + v * e8 + m8 * md) / B30 < 2147483648 :=
+    ediv_B30_range (carry + u * d8 + v * e8 + m8 * md) (-2147483648) 2147483648
+      (by unfold B30 at *; omega) (by unfold B30 at *; omega)
+  unfold B30 at *
+  refine ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, hout8⟩
+
+/-- Full 9-limb operational trace safety for one row (`d` or `e`) of `sg30_update_de_30`
+    (`safegcd30.mbt:318-413`), chaining DERIVED carries from limb `0` through top limb `8`
+    and proving exact equality with `outExpected`. -/
+def updateDeRow9Safe (d e : Signed30) (u v : Int) (m : ModInfo30) (outExpected : Signed30) : Prop :=
+  ∃ (mdInit mdAdj md c1 c2 c3 c4 c5 c6 c7 c8 : Int),
+    let cd0Raw := u * d.v0 + v * e.v0
+    let s0 := 0 + u * d.v0 + v * e.v0 + m.m0 * md
+    let s1 := c1 + u * d.v1 + v * e.v1 + m.m1 * md
+    let s2 := c2 + u * d.v2 + v * e.v2 + m.m2 * md
+    let s3 := c3 + u * d.v3 + v * e.v3 + m.m3 * md
+    let s4 := c4 + u * d.v4 + v * e.v4 + m.m4 * md
+    let s5 := c5 + u * d.v5 + v * e.v5 + m.m5 * md
+    let s6 := c6 + u * d.v6 + v * e.v6 + m.m6 * md
+    let s7 := c7 + u * d.v7 + v * e.v7 + m.m7 * md
+    let s8 := c8 + u * d.v8 + v * e.v8 + m.m8 * md
+    mdInit = (if d.v8 < 0 then u else 0) + (if e.v8 < 0 then v else 0) ∧
+    mdAdj = (((m.inv30 : Int) * (cd0Raw % (2 ^ 32)) + mdInit) % (2 ^ 32)) % B30 ∧
+    md = mdInit - mdAdj ∧
+    c1 = s0 / B30 ∧ c2 = s1 / B30 ∧ c3 = s2 / B30 ∧ c4 = s3 / B30 ∧
+    c5 = s4 / B30 ∧ c6 = s5 / B30 ∧ c7 = s6 / B30 ∧ c8 = s7 / B30 ∧
+    int32InRange u ∧ int32InRange v ∧
+    int32InRange mdInit ∧ int32InRange mdAdj ∧ int32InRange md ∧
+    (md.natAbs : Int) ≤ 2 * B30 - 1 ∧
+    mdAdj = ((m.inv30 : Int) * cd0Raw + mdInit) % B30 ∧
+    s0 % B30 = 0 ∧
+    updateDeLimbStepSafe 0 u v d.v0 e.v0 m.m0 md ∧
+    updateDeLimbStepSafe c1 u v d.v1 e.v1 m.m1 md ∧
+    updateDeLimbStepSafe c2 u v d.v2 e.v2 m.m2 md ∧
+    updateDeLimbStepSafe c3 u v d.v3 e.v3 m.m3 md ∧
+    updateDeLimbStepSafe c4 u v d.v4 e.v4 m.m4 md ∧
+    updateDeLimbStepSafe c5 u v d.v5 e.v5 m.m5 md ∧
+    updateDeLimbStepSafe c6 u v d.v6 e.v6 m.m6 md ∧
+    updateDeLimbStepSafe c7 u v d.v7 e.v7 m.m7 md ∧
+    updateDeTopLimbStepSafe c8 u v d.v8 e.v8 m.m8 md ∧
+    ({ v0 := s1 % B30, v1 := s2 % B30, v2 := s3 % B30, v3 := s4 % B30
+       v4 := s5 % B30, v5 := s6 % B30, v6 := s7 % B30, v7 := s8 % B30, v8 := s8 / B30 } : Signed30)
+      = outExpected ∧
+    signed30Valid outExpected
+
+/-- Full 9-limb operational trace safety for both rows (`d`, `e`) of `sg30_update_de_30`. -/
+def updateDe9Safe (d e : Signed30) (T : Mat2) (m : ModInfo30)
+    (dOutExpected eOutExpected : Signed30) : Prop :=
+  updateDeRow9Safe d e T.u T.v m dOutExpected ∧
+  updateDeRow9Safe d e T.q T.r m eOutExpected
+
+private theorem update_de_row9_safe (c : SafeGcdModulus) (dVal eVal u v : Int)
+    (hMat : (u.natAbs : Int) + (v.natAbs : Int) ≤ B30)
+    (hdLo : -(2 * modVal c) < dVal) (hdHi : dVal < modVal c)
+    (heLo : -(2 * modVal c) < eVal) (heHi : eVal < modVal c) :
+    let m := modInfo c
+    let mInit := (if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)
+    let c0 := u * dVal + v * eVal
+    let mAdj := ((m.inv30 : Int) * c0 + mInit) % B30
+    let mf := mInit - mAdj
+    let v' := (c0 + modVal c * mf) / B30
+    updateDeRow9Safe (encode9 dVal) (encode9 eVal) u v m (encode9 v') := by
+  have hmPos : 0 < modVal c := modVal_pos c
+  have hmLt : modVal c < 2 ^ 256 := modVal_lt_pow256 c
+  have hInv30 : (modVal c * ((modInfo c).inv30 : Int)) % B30 = 1 := modInfo_inv30_int_correct c
+  have hmDec : decode9 (modInfo c).toSigned30 = modVal c := modInfo_decode_eq_standard c
+  have hmLimbs := modInfo_limbs_in_range c
+  have hdValid : signed30Valid (encode9 dVal) :=
+    encode9_valid_of_bounds dVal (by omega) (by omega)
+  have heValid : signed30Valid (encode9 eVal) :=
+    encode9_valid_of_bounds eVal (by omega) (by omega)
+  have hdDec : decode9 (encode9 dVal) = dVal := decode9_encode9 dVal
+  have heDec : decode9 (encode9 eVal) = eVal := decode9_encode9 eVal
+  have hdSign : (encode9 dVal).v8 < 0 ↔ dVal < 0 := by
+    simpa [hdDec] using signed30_sign_bit_exact (encode9 dVal)
+      hdValid.1 hdValid.2.1 hdValid.2.2.1 hdValid.2.2.2.1
+      hdValid.2.2.2.2.1 hdValid.2.2.2.2.2.1 hdValid.2.2.2.2.2.2.1 hdValid.2.2.2.2.2.2.2.1
+  have heSign : (encode9 eVal).v8 < 0 ↔ eVal < 0 := by
+    simpa [heDec] using signed30_sign_bit_exact (encode9 eVal)
+      heValid.1 heValid.2.1 heValid.2.2.1 heValid.2.2.2.1
+      heValid.2.2.2.2.1 heValid.2.2.2.2.2.1 heValid.2.2.2.2.2.2.1 heValid.2.2.2.2.2.2.2.1
+  have hOneRow := updateDE_one_row dVal eVal (modVal c) ((modInfo c).inv30 : Int) u v
+    hmPos hInv30 hMat hdLo hdHi heLo heHi
+  rcases hOneRow with ⟨hExactV, hMfBound, hvLo, hvHi⟩
+  have hWrap := unsigned32_wrap_and_mask_exact u ((modInfo c).inv30 : Int)
+    (u * (encode9 dVal).v0 + v * (encode9 eVal).v0)
+    ((if (encode9 dVal).v8 < 0 then u else 0) + (if (encode9 eVal).v8 < 0 then v else 0))
+    (by omega)
+  have hVRange := unsigned32_wrap_and_mask_exact v ((modInfo c).inv30 : Int) 0 0 (by omega)
+  have hd0Eq : (encode9 dVal).v0 = dVal % B30 := rfl
+  have he0Eq : (encode9 eVal).v0 = eVal % B30 := rfl
+  have hModInitEq :
+      (if (encode9 dVal).v8 < 0 then u else 0) + (if (encode9 eVal).v8 < 0 then v else 0) =
+      (if dVal < 0 then u else 0) + (if eVal < 0 then v else 0) := by
+    simp only [hdSign, heSign]
+  have hCd0Mod : (u * (encode9 dVal).v0 + v * (encode9 eVal).v0) % B30 =
+      (u * dVal + v * eVal) % B30 := by
+    rw [hd0Eq, he0Eq, Int.add_emod, Int.mul_emod u (dVal % B30), Int.emod_emod, ← Int.mul_emod,
+        Int.mul_emod v (eVal % B30), Int.emod_emod, ← Int.mul_emod, ← Int.add_emod]
+  have hMdAdjEq :
+      (((modInfo c).inv30 : Int) * (u * (encode9 dVal).v0 + v * (encode9 eVal).v0) +
+       ((if (encode9 dVal).v8 < 0 then u else 0) + (if (encode9 eVal).v8 < 0 then v else 0))) % B30 =
+      (((modInfo c).inv30 : Int) * (u * dVal + v * eVal) +
+       ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30 := by
+    rw [hModInitEq, Int.add_emod, Int.mul_emod ((modInfo c).inv30 : Int), hCd0Mod,
+        ← Int.mul_emod, ← Int.add_emod]
+  unfold updateDeRow9Safe
+  dsimp only
+  let m := modInfo c
+  let d := encode9 dVal
+  let e := encode9 eVal
+  let mdInit := (if d.v8 < 0 then u else 0) + (if e.v8 < 0 then v else 0)
+  let cd0Raw := u * d.v0 + v * e.v0
+  let mdAdj := (((m.inv30 : Int) * (cd0Raw % (2 ^ 32)) + mdInit) % (2 ^ 32)) % B30
+  let md := mdInit - mdAdj
+  have hWrapEq : mdAdj = ((m.inv30 : Int) * cd0Raw + mdInit) % B30 := hWrap.2
+  have hMdEqMf : md =
+      ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)) -
+      (((m.inv30 : Int) * (u * dVal + v * eVal) +
+        ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30) := by
+    show mdInit - mdAdj = _
+    rw [hWrapEq, hMdAdjEq]
+    dsimp only [mdInit, d, e]
+    rw [hModInitEq]
+  have hMdBound : (md.natAbs : Int) < 2 * B30 := by rw [hMdEqMf]; exact hMfBound
+  have hMdInitRange : int32InRange mdInit := by
+    unfold int32InRange B30 at *
+    show -(2147483648 : Int) ≤ (if d.v8 < 0 then u else 0) + (if e.v8 < 0 then v else 0) ∧
+         (if d.v8 < 0 then u else 0) + (if e.v8 < 0 then v else 0) < 2147483648
+    by_cases h1 : d.v8 < 0 <;> by_cases h2 : e.v8 < 0 <;> simp only [h1, h2, ↓reduceIte] <;> omega
+  have hMdAdjRange : int32InRange mdAdj := by
+    have hB_pos : (0 : Int) < B30 := by decide
+    have hlo : 0 ≤ mdAdj := Int.emod_nonneg _ (by omega)
+    have hhi : mdAdj < B30 := Int.emod_lt_of_pos _ hB_pos
+    unfold int32InRange B30 at *; omega
+  have hMdRange : int32InRange md := by
+    unfold int32InRange B30 at *; omega
+  -- Limb 0 divisibility by B30: s0 ≡ u*dVal + v*eVal + modVal c * md = B30 * v' ≡ 0 (mod B30).
+  let s0 := 0 + u * d.v0 + v * e.v0 + m.m0 * md
+  have hs0Div : s0 % B30 = 0 := by
+    have hm0Mod : m.m0 % B30 = (modVal c) % B30 := by
+      rw [← hmDec]
+      unfold ModInfo30.toSigned30 decode9
+      dsimp only
+      rw [Int.add_mul_emod_self_left]
+    have hEqMod : s0 % B30 = (u * dVal + v * eVal + modVal c * md) % B30 := by
+      have h1 : s0 = (u * d.v0 + v * e.v0) + md * m.m0 := by
+        show 0 + u * d.v0 + v * e.v0 + m.m0 * md = (u * d.v0 + v * e.v0) + md * m.m0
+        rw [Int.zero_add, Int.mul_comm m.m0 md]
+      have h2 : u * dVal + v * eVal + modVal c * md = (u * dVal + v * eVal) + md * modVal c := by
+        rw [Int.mul_comm (modVal c) md]
+      rw [h1, h2, Int.add_emod, hCd0Mod, Int.mul_emod md m.m0, hm0Mod, ← Int.mul_emod, ← Int.add_emod]
+    rw [hEqMod, hMdEqMf, ← hExactV, Int.mul_emod_right]
+  -- Chain derived carries from limb 0 through limb 8!
+  have hStep0 := update_de_limb_step_safe 0 u v d.v0 e.v0 m.m0 md
+    (by decide) hMat hdValid.1 heValid.1 hmLimbs.1 hMdBound
+  let c1 := s0 / B30
+  have hStep1 := update_de_limb_step_safe c1 u v d.v1 e.v1 m.m1 md
+    hStep0.2.2.2.2.2.2.1 hMat hdValid.2.1 heValid.2.1 hmLimbs.2.1 hMdBound
+  let s1 := c1 + u * d.v1 + v * e.v1 + m.m1 * md; let c2 := s1 / B30
+  have hStep2 := update_de_limb_step_safe c2 u v d.v2 e.v2 m.m2 md
+    hStep1.2.2.2.2.2.2.1 hMat hdValid.2.2.1 heValid.2.2.1 hmLimbs.2.2.1 hMdBound
+  let s2 := c2 + u * d.v2 + v * e.v2 + m.m2 * md; let c3 := s2 / B30
+  have hStep3 := update_de_limb_step_safe c3 u v d.v3 e.v3 m.m3 md
+    hStep2.2.2.2.2.2.2.1 hMat hdValid.2.2.2.1 heValid.2.2.2.1 hmLimbs.2.2.2.1 hMdBound
+  let s3 := c3 + u * d.v3 + v * e.v3 + m.m3 * md; let c4 := s3 / B30
+  have hStep4 := update_de_limb_step_safe c4 u v d.v4 e.v4 m.m4 md
+    hStep3.2.2.2.2.2.2.1 hMat hdValid.2.2.2.2.1 heValid.2.2.2.2.1 hmLimbs.2.2.2.2.1 hMdBound
+  let s4 := c4 + u * d.v4 + v * e.v4 + m.m4 * md; let c5 := s4 / B30
+  have hStep5 := update_de_limb_step_safe c5 u v d.v5 e.v5 m.m5 md
+    hStep4.2.2.2.2.2.2.1 hMat hdValid.2.2.2.2.2.1 heValid.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.1 hMdBound
+  let s5 := c5 + u * d.v5 + v * e.v5 + m.m5 * md; let c6 := s5 / B30
+  have hStep6 := update_de_limb_step_safe c6 u v d.v6 e.v6 m.m6 md
+    hStep5.2.2.2.2.2.2.1 hMat hdValid.2.2.2.2.2.2.1 heValid.2.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.2.1 hMdBound
+  let s6 := c6 + u * d.v6 + v * e.v6 + m.m6 * md; let c7 := s6 / B30
+  have hStep7 := update_de_limb_step_safe c7 u v d.v7 e.v7 m.m7 md
+    hStep6.2.2.2.2.2.2.1 hMat hdValid.2.2.2.2.2.2.2.1 heValid.2.2.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.2.2.1 hMdBound
+  let s7 := c7 + u * d.v7 + v * e.v7 + m.m7 * md; let c8 := s7 / B30
+  have hStep8 := update_de_top_limb_step_safe c8 u v d.v8 e.v8 m.m8 md
+    hStep7.2.2.2.2.2.2.1 hMat hdValid.2.2.2.2.2.2.2.2 heValid.2.2.2.2.2.2.2.2 hmLimbs.2.2.2.2.2.2.2.2 hMdBound
+  let s8 := c8 + u * d.v8 + v * e.v8 + m.m8 * md
+  let out : Signed30 :=
+    { v0 := s1 % B30, v1 := s2 % B30, v2 := s3 % B30, v3 := s4 % B30
+      v4 := s5 % B30, v5 := s6 % B30, v6 := s7 % B30, v7 := s8 % B30, v8 := s8 / B30 }
+  -- Telescope 9 limbs back to exact integer value v'.
+  have hTele : B30 * decode9 out = u * dVal + v * eVal + modVal c * md := by
+    have ht := telescope9_shift_exact s0 s1 s2 s3 s4 s5 s6 s7 s8
+      (u * d.v0 + v * e.v0 + m.m0 * md) (u * d.v1 + v * e.v1 + m.m1 * md)
+      (u * d.v2 + v * e.v2 + m.m2 * md) (u * d.v3 + v * e.v3 + m.m3 * md)
+      (u * d.v4 + v * e.v4 + m.m4 * md) (u * d.v5 + v * e.v5 + m.m5 * md)
+      (u * d.v6 + v * e.v6 + m.m6 * md) (u * d.v7 + v * e.v7 + m.m7 * md)
+      (u * d.v8 + v * e.v8 + m.m8 * md)
+      (by omega) hs0Div (by omega) (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega) (by omega)
+    have hlc : u * decode9 d + v * decode9 e + md * decode9 m.toSigned30 =
+        (u * d.v0 + v * e.v0 + m.m0 * md) +
+        B30 * ((u * d.v1 + v * e.v1 + m.m1 * md) +
+        B30 * ((u * d.v2 + v * e.v2 + m.m2 * md) +
+        B30 * ((u * d.v3 + v * e.v3 + m.m3 * md) +
+        B30 * ((u * d.v4 + v * e.v4 + m.m4 * md) +
+        B30 * ((u * d.v5 + v * e.v5 + m.m5 * md) +
+        B30 * ((u * d.v6 + v * e.v6 + m.m6 * md) +
+        B30 * ((u * d.v7 + v * e.v7 + m.m7 * md) +
+        B30 * (u * d.v8 + v * e.v8 + m.m8 * md)))))))) :=
+      decode9_lincomb3 u v md d e m.toSigned30
+    rw [ht, ← hlc, hdDec, heDec, hmDec, Int.mul_comm md (modVal c)]
+  have hDecOut : decode9 out =
+      (u * dVal + v * eVal + modVal c *
+        (((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)) -
+         (((m.inv30 : Int) * (u * dVal + v * eVal) +
+           ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30))) / B30 := by
+    have hB_ne : B30 ≠ 0 := by decide
+    have hEqMul : B30 * decode9 out = B30 *
+        ((u * dVal + v * eVal + modVal c *
+          (((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)) -
+           (((m.inv30 : Int) * (u * dVal + v * eVal) +
+             ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30))) / B30) := by
+      rw [hTele, hMdEqMf, hExactV]
+    exact Int.eq_of_mul_eq_mul_left hB_ne hEqMul
+  have hOutEq : out = encode9 ((u * dVal + v * eVal + modVal c *
+      (((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)) -
+       (((m.inv30 : Int) * (u * dVal + v * eVal) +
+         ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30))) / B30) := by
+    rw [← hDecOut]
+    exact (encode9_decode9_of_lower out
+      hStep1.2.2.2.2.2.2.2 hStep2.2.2.2.2.2.2.2 hStep3.2.2.2.2.2.2.2 hStep4.2.2.2.2.2.2.2
+      hStep5.2.2.2.2.2.2.2 hStep6.2.2.2.2.2.2.2 hStep7.2.2.2.2.2.2.2 hStep8.2.2.2.2.2.2.1).symm
+  have hOutValid : signed30Valid (encode9 (((u * dVal + v * eVal) + modVal c *
+      (((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0)) -
+       (((m.inv30 : Int) * (u * dVal + v * eVal) +
+         ((if dVal < 0 then u else 0) + (if eVal < 0 then v else 0))) % B30))) / B30)) :=
+    encode9_valid_of_bounds _ (Int.lt_trans (by omega) hvLo) (Int.lt_trans hvHi hmLt)
+  exact ⟨mdInit, mdAdj, md, c1, c2, c3, c4, c5, c6, c7, c8,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hWrap.1, hVRange.1, hMdInitRange, hMdAdjRange, hMdRange, by omega,
+    hWrapEq, hs0Div, hStep0, hStep1, hStep2, hStep3, hStep4, hStep5, hStep6, hStep7, hStep8,
+    hOutEq, hOutValid⟩
+
+/-- Exact site-by-site `Int64` non-overflow check for lower limbs `0..7` of
+    `sg30_update_fg_30_ct` (`safegcd30.mbt:433-499`). -/
+def updateFgLimbStepSafe (carry u v fi gi : Int) : Prop :=
+  let p1 := u * fi
+  let p2 := v * gi
+  let s1 := carry + p1
+  let s2 := s1 + p2
+  let nextCarry := s2 / B30
+  int64InRange p1 ∧ int64InRange p2 ∧
+  int64InRange s1 ∧ int64InRange s2 ∧
+  (nextCarry.natAbs : Int) ≤ 2 * B30 ∧
+  lowerLimbInRange (s2 % B30)
+
+/-- Top-limb (`i = 8`) exact `Int64`/`Int32` non-overflow check for `sg30_update_fg_30_ct`
+    (`safegcd30.mbt:501-508`). -/
+def updateFgTopLimbStepSafe (carry u v f8 g8 : Int) : Prop :=
+  let p1 := u * f8
+  let p2 := v * g8
+  let s1 := carry + p1
+  let s2 := s1 + p2
+  int64InRange p1 ∧ int64InRange p2 ∧
+  int64InRange s1 ∧ int64InRange s2 ∧
+  lowerLimbInRange (s2 % B30) ∧ int32InRange (s2 / B30)
+
+theorem update_fg_limb_step_safe (carry u v fi gi : Int)
+    (hCarry : (carry.natAbs : Int) ≤ 2 * B30)
+    (hMat : (u.natAbs : Int) + (v.natAbs : Int) ≤ B30)
+    (hfi : lowerLimbInRange fi)
+    (hgi : lowerLimbInRange gi) :
+    updateFgLimbStepSafe carry u v fi gi := by
+  unfold updateFgLimbStepSafe int64InRange lowerLimbInRange at *
+  have hB : B30 = 1073741824 := rfl
+  have hu : (u.natAbs : Int) ≤ B30 := by omega
+  have hv : (v.natAbs : Int) ≤ B30 := by omega
+  have hp1 : ((u * fi).natAbs : Int) ≤ B30 * (B30 - 1) := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hu (by omega) (Int.natCast_nonneg _) (by omega)
+  have hp2 : ((v * gi).natAbs : Int) ≤ B30 * (B30 - 1) := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hv (by omega) (Int.natCast_nonneg _) (by omega)
+  have hp12 : ((u * fi + v * gi).natAbs : Int) ≤ B30 * (B30 - 1) := by
+    have ha : ((u * fi).natAbs : Int) ≤ (u.natAbs : Int) * (B30 - 1) := by
+      rw [Int.natAbs_mul, Int.natCast_mul]
+      exact Int.mul_le_mul_of_nonneg_left (by omega) (Int.natCast_nonneg _)
+    have hb : ((v * gi).natAbs : Int) ≤ (v.natAbs : Int) * (B30 - 1) := by
+      rw [Int.natAbs_mul, Int.natCast_mul]
+      exact Int.mul_le_mul_of_nonneg_left (by omega) (Int.natCast_nonneg _)
+    have htri : ((u * fi + v * gi).natAbs : Int) ≤
+        ((u * fi).natAbs : Int) + ((v * gi).natAbs : Int) := by omega
+    have hsum : ((u.natAbs : Int) + (v.natAbs : Int)) * (B30 - 1) ≤ B30 * (B30 - 1) :=
+      Int.mul_le_mul_of_nonneg_right hMat (by omega)
+    calc ((u * fi + v * gi).natAbs : Int)
+        ≤ ((u * fi).natAbs : Int) + ((v * gi).natAbs : Int) := htri
+      _ ≤ (u.natAbs : Int) * (B30 - 1) + (v.natAbs : Int) * (B30 - 1) := Int.add_le_add ha hb
+      _ = ((u.natAbs : Int) + (v.natAbs : Int)) * (B30 - 1) := by rw [Int.add_mul]
+      _ ≤ B30 * (B30 - 1) := hsum
+  have hs2_abs : ((carry + u * fi + v * gi).natAbs : Int) ≤ 2 * B30 + B30 * (B30 - 1) := by
+    have hrearr : carry + u * fi + v * gi = carry + (u * fi + v * gi) := by omega
+    rw [hrearr]; omega
+  rw [hB] at *
+  refine ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+
+theorem update_fg_top_limb_step_safe (carry u v f8 g8 : Int)
+    (hCarry : (carry.natAbs : Int) ≤ 2 * B30)
+    (hMat : (u.natAbs : Int) + (v.natAbs : Int) ≤ B30)
+    (hf8 : topLimbInRange f8)
+    (hg8 : topLimbInRange g8) :
+    updateFgTopLimbStepSafe carry u v f8 g8 := by
+  unfold updateFgTopLimbStepSafe int64InRange int32InRange lowerLimbInRange topLimbInRange at *
+  dsimp only
+  have hu : (u.natAbs : Int) ≤ B30 := by omega
+  have hv : (v.natAbs : Int) ≤ B30 := by omega
+  have hp1 : ((u * f8).natAbs : Int) ≤ B30 * 131072 := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hu (by omega) (Int.natCast_nonneg _) (by omega)
+  have hp2 : ((v * g8).natAbs : Int) ≤ B30 * 131072 := by
+    rw [Int.natAbs_mul, Int.natCast_mul]
+    exact Int.mul_le_mul hv (by omega) (Int.natCast_nonneg _) (by omega)
+  have hout8 : -(2147483648 : Int) ≤ (carry + u * f8 + v * g8) / B30 ∧
+      (carry + u * f8 + v * g8) / B30 < 2147483648 :=
+    ediv_B30_range (carry + u * f8 + v * g8) (-2147483648) 2147483648
+      (by unfold B30 at *; omega) (by unfold B30 at *; omega)
+  unfold B30 at *
+  refine ⟨by omega, by omega, by omega, by omega, by omega, hout8⟩
+
+/-- Full 9-limb operational trace safety for one row (`f` or `g`) of `sg30_update_fg_30_ct`
+    (`safegcd30.mbt:420-509`), chaining DERIVED carries from limb `0` through top limb `8`. -/
+def updateFgRow9Safe (f g : Signed30) (u v : Int) (outExpected : Signed30) : Prop :=
+  ∃ (c1 c2 c3 c4 c5 c6 c7 c8 : Int),
+    let s0 := 0 + u * f.v0 + v * g.v0
+    let s1 := c1 + u * f.v1 + v * g.v1
+    let s2 := c2 + u * f.v2 + v * g.v2
+    let s3 := c3 + u * f.v3 + v * g.v3
+    let s4 := c4 + u * f.v4 + v * g.v4
+    let s5 := c5 + u * f.v5 + v * g.v5
+    let s6 := c6 + u * f.v6 + v * g.v6
+    let s7 := c7 + u * f.v7 + v * g.v7
+    let s8 := c8 + u * f.v8 + v * g.v8
+    c1 = s0 / B30 ∧ c2 = s1 / B30 ∧ c3 = s2 / B30 ∧ c4 = s3 / B30 ∧
+    c5 = s4 / B30 ∧ c6 = s5 / B30 ∧ c7 = s6 / B30 ∧ c8 = s7 / B30 ∧
+    s0 % B30 = 0 ∧
+    updateFgLimbStepSafe 0 u v f.v0 g.v0 ∧
+    updateFgLimbStepSafe c1 u v f.v1 g.v1 ∧
+    updateFgLimbStepSafe c2 u v f.v2 g.v2 ∧
+    updateFgLimbStepSafe c3 u v f.v3 g.v3 ∧
+    updateFgLimbStepSafe c4 u v f.v4 g.v4 ∧
+    updateFgLimbStepSafe c5 u v f.v5 g.v5 ∧
+    updateFgLimbStepSafe c6 u v f.v6 g.v6 ∧
+    updateFgLimbStepSafe c7 u v f.v7 g.v7 ∧
+    updateFgTopLimbStepSafe c8 u v f.v8 g.v8 ∧
+    ({ v0 := s1 % B30, v1 := s2 % B30, v2 := s3 % B30, v3 := s4 % B30
+       v4 := s5 % B30, v5 := s6 % B30, v6 := s7 % B30, v7 := s8 % B30, v8 := s8 / B30 } : Signed30)
+      = outExpected ∧
+    signed30Valid outExpected
+
+/-- Full 9-limb operational trace safety for both rows (`f`, `g`) of `sg30_update_fg_30_ct`. -/
+def updateFg9Safe (f g : Signed30) (T : Mat2) (fOutExpected gOutExpected : Signed30) : Prop :=
+  updateFgRow9Safe f g T.u T.v fOutExpected ∧
+  updateFgRow9Safe f g T.q T.r gOutExpected
+
+private theorem update_fg_row9_safe (fVal gVal u v outVal : Int)
+    (hMat : (u.natAbs : Int) + (v.natAbs : Int) ≤ B30)
+    (hfLo : -(2 * (2 ^ 256 : Int)) < fVal) (hfHi : fVal < (2 ^ 256 : Int))
+    (hgLo : -(2 * (2 ^ 256 : Int)) < gVal) (hgHi : gVal < (2 ^ 256 : Int))
+    (hoLo : -(2 * (2 ^ 256 : Int)) < outVal) (hoHi : outVal < (2 ^ 256 : Int))
+    (hExact : u * fVal + v * gVal = B30 * outVal) :
+    updateFgRow9Safe (encode9 fVal) (encode9 gVal) u v (encode9 outVal) := by
+  have hfValid : signed30Valid (encode9 fVal) := encode9_valid_of_bounds fVal hfLo hfHi
+  have hgValid : signed30Valid (encode9 gVal) := encode9_valid_of_bounds gVal hgLo hgHi
+  have hfDec : decode9 (encode9 fVal) = fVal := decode9_encode9 fVal
+  have hgDec : decode9 (encode9 gVal) = gVal := decode9_encode9 gVal
+  unfold updateFgRow9Safe
+  dsimp only
+  let f := encode9 fVal
+  let g := encode9 gVal
+  let s0 := 0 + u * f.v0 + v * g.v0
+  have hs0Div : s0 % B30 = 0 := by
+    have hf0 : f.v0 = fVal % B30 := rfl
+    have hg0 : g.v0 = gVal % B30 := rfl
+    have h1 : s0 = u * f.v0 + v * g.v0 := by omega
+    rw [h1, hf0, hg0, Int.add_emod, Int.mul_emod u (fVal % B30), Int.emod_emod, ← Int.mul_emod,
+        Int.mul_emod v (gVal % B30), Int.emod_emod, ← Int.mul_emod, ← Int.add_emod,
+        hExact, Int.mul_emod_right]
+  have hStep0 := update_fg_limb_step_safe 0 u v f.v0 g.v0 (by decide) hMat hfValid.1 hgValid.1
+  let c1 := s0 / B30
+  have hStep1 := update_fg_limb_step_safe c1 u v f.v1 g.v1 hStep0.2.2.2.2.1 hMat hfValid.2.1 hgValid.2.1
+  let s1 := c1 + u * f.v1 + v * g.v1; let c2 := s1 / B30
+  have hStep2 := update_fg_limb_step_safe c2 u v f.v2 g.v2 hStep1.2.2.2.2.1 hMat hfValid.2.2.1 hgValid.2.2.1
+  let s2 := c2 + u * f.v2 + v * g.v2; let c3 := s2 / B30
+  have hStep3 := update_fg_limb_step_safe c3 u v f.v3 g.v3 hStep2.2.2.2.2.1 hMat hfValid.2.2.2.1 hgValid.2.2.2.1
+  let s3 := c3 + u * f.v3 + v * g.v3; let c4 := s3 / B30
+  have hStep4 := update_fg_limb_step_safe c4 u v f.v4 g.v4 hStep3.2.2.2.2.1 hMat hfValid.2.2.2.2.1 hgValid.2.2.2.2.1
+  let s4 := c4 + u * f.v4 + v * g.v4; let c5 := s4 / B30
+  have hStep5 := update_fg_limb_step_safe c5 u v f.v5 g.v5 hStep4.2.2.2.2.1 hMat hfValid.2.2.2.2.2.1 hgValid.2.2.2.2.2.1
+  let s5 := c5 + u * f.v5 + v * g.v5; let c6 := s5 / B30
+  have hStep6 := update_fg_limb_step_safe c6 u v f.v6 g.v6 hStep5.2.2.2.2.1 hMat hfValid.2.2.2.2.2.2.1 hgValid.2.2.2.2.2.2.1
+  let s6 := c6 + u * f.v6 + v * g.v6; let c7 := s6 / B30
+  have hStep7 := update_fg_limb_step_safe c7 u v f.v7 g.v7 hStep6.2.2.2.2.1 hMat hfValid.2.2.2.2.2.2.2.1 hgValid.2.2.2.2.2.2.2.1
+  let s7 := c7 + u * f.v7 + v * g.v7; let c8 := s7 / B30
+  have hStep8 := update_fg_top_limb_step_safe c8 u v f.v8 g.v8 hStep7.2.2.2.2.1 hMat hfValid.2.2.2.2.2.2.2.2 hgValid.2.2.2.2.2.2.2.2
+  let s8 := c8 + u * f.v8 + v * g.v8
+  let out : Signed30 :=
+    { v0 := s1 % B30, v1 := s2 % B30, v2 := s3 % B30, v3 := s4 % B30
+      v4 := s5 % B30, v5 := s6 % B30, v6 := s7 % B30, v7 := s8 % B30, v8 := s8 / B30 }
+  have hTele : B30 * decode9 out = B30 * outVal := by
+    have ht := telescope9_shift_exact s0 s1 s2 s3 s4 s5 s6 s7 s8
+      (u * f.v0 + v * g.v0) (u * f.v1 + v * g.v1) (u * f.v2 + v * g.v2)
+      (u * f.v3 + v * g.v3) (u * f.v4 + v * g.v4) (u * f.v5 + v * g.v5)
+      (u * f.v6 + v * g.v6) (u * f.v7 + v * g.v7) (u * f.v8 + v * g.v8)
+      (by omega) hs0Div (by omega) (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega) (by omega)
+    have hlc := decode9_lincomb2 u v f g
+    rw [ht, ← hlc, hfDec, hgDec, hExact]
+  have hDecOut : decode9 out = outVal := Int.eq_of_mul_eq_mul_left (by decide : B30 ≠ 0) hTele
+  have hOutEq : out = encode9 outVal := by
+    rw [← hDecOut]
+    exact (encode9_decode9_of_lower out
+      hStep1.2.2.2.2.2 hStep2.2.2.2.2.2 hStep3.2.2.2.2.2 hStep4.2.2.2.2.2
+      hStep5.2.2.2.2.2 hStep6.2.2.2.2.2 hStep7.2.2.2.2.2 hStep8.2.2.2.2.1).symm
+  have hOutValid : signed30Valid (encode9 outVal) := encode9_valid_of_bounds outVal hoLo hoHi
+  exact ⟨c1, c2, c3, c4, c5, c6, c7, c8,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hs0Div, hStep0, hStep1, hStep2, hStep3, hStep4, hStep5, hStep6, hStep7, hStep8,
+    hOutEq, hOutValid⟩
+
+/-- Exact site-by-site `Int32` non-overflow check for Pass-2 carry propagation of
+    `sg30_normalize_30` (`safegcd30.mbt:601-627`). -/
+def normalizePass2StepSafe (ri mi carryIn : Int) (add2 : Bool) : Prop :=
+  let r1 := ri + (if add2 then mi else 0)
+  let r2 := r1 + carryIn
+  let carryOut := r2 / B30
+  int32InRange r1 ∧ int32InRange r2 ∧
+  (0 ≤ carryOut ∧ carryOut ≤ 1) ∧
+  lowerLimbInRange (r2 % B30)
+
+/-- Full 9-limb Pass-1 + Pass-2 operational trace safety for `sg30_normalize_30`
+    (`safegcd30.mbt:551-638`), chaining DERIVED carries from limb `0` through top limb `8`
+    on BOTH passes and proving exact equality with `outExpected`. -/
+def normalize30NineLimbSafe (r : Signed30) (fSign : Int) (m : ModInfo30)
+    (outExpected : Signed30) : Prop :=
+  ∃ (add1 neg add2 : Bool)
+    (c1 c2 c3 c4 c5 c6 c7 c8 : Int)
+    (q0 q1 q2 q3 q4 q5 q6 q7 q8 : Int)
+    (k1 k2 k3 k4 k5 k6 k7 k8 : Int),
+    let a0 := r.v0 + (if add1 then m.m0 else 0); let b0 := if neg then -a0 else a0
+    let a1 := r.v1 + (if add1 then m.m1 else 0); let b1 := if neg then -a1 else a1
+    let a2 := r.v2 + (if add1 then m.m2 else 0); let b2 := if neg then -a2 else a2
+    let a3 := r.v3 + (if add1 then m.m3 else 0); let b3 := if neg then -a3 else a3
+    let a4 := r.v4 + (if add1 then m.m4 else 0); let b4 := if neg then -a4 else a4
+    let a5 := r.v5 + (if add1 then m.m5 else 0); let b5 := if neg then -a5 else a5
+    let a6 := r.v6 + (if add1 then m.m6 else 0); let b6 := if neg then -a6 else a6
+    let a7 := r.v7 + (if add1 then m.m7 else 0); let b7 := if neg then -a7 else a7
+    let a8 := r.v8 + (if add1 then m.m8 else 0); let b8 := if neg then -a8 else a8
+    let p0 := b0 + 0;  let p1 := b1 + c1; let p2 := b2 + c2; let p3 := b3 + c3
+    let p4 := b4 + c4; let p5 := b5 + c5; let p6 := b6 + c6; let p7 := b7 + c7
+    let u0 := q0 + (if add2 then m.m0 else 0)
+    let u1 := q1 + (if add2 then m.m1 else 0)
+    let u2 := q2 + (if add2 then m.m2 else 0)
+    let u3 := q3 + (if add2 then m.m3 else 0)
+    let u4 := q4 + (if add2 then m.m4 else 0)
+    let u5 := q5 + (if add2 then m.m5 else 0)
+    let u6 := q6 + (if add2 then m.m6 else 0)
+    let u7 := q7 + (if add2 then m.m7 else 0)
+    let u8 := q8 + (if add2 then m.m8 else 0)
+    let w0 := u0 + 0;  let w1 := u1 + k1; let w2 := u2 + k2; let w3 := u3 + k3
+    let w4 := u4 + k4; let w5 := u5 + k5; let w6 := u6 + k6; let w7 := u7 + k7
+    add1 = decide (r.v8 < 0) ∧
+    neg = decide (fSign < 0) ∧
+    q0 = p0 % B30 ∧ c1 = p0 / B30 ∧
+    q1 = p1 % B30 ∧ c2 = p1 / B30 ∧
+    q2 = p2 % B30 ∧ c3 = p2 / B30 ∧
+    q3 = p3 % B30 ∧ c4 = p3 / B30 ∧
+    q4 = p4 % B30 ∧ c5 = p4 / B30 ∧
+    q5 = p5 % B30 ∧ c6 = p5 / B30 ∧
+    q6 = p6 % B30 ∧ c7 = p6 / B30 ∧
+    q7 = p7 % B30 ∧ c8 = p7 / B30 ∧
+    q8 = b8 + c8 ∧
+    add2 = decide (q8 < 0) ∧
+    k1 = w0 / B30 ∧ k2 = w1 / B30 ∧ k3 = w2 / B30 ∧ k4 = w3 / B30 ∧
+    k5 = w4 / B30 ∧ k6 = w5 / B30 ∧ k7 = w6 / B30 ∧ k8 = w7 / B30 ∧
+    normalizePass1StepSafe r.v0 m.m0 0  add1 neg ∧
+    normalizePass1StepSafe r.v1 m.m1 c1 add1 neg ∧
+    normalizePass1StepSafe r.v2 m.m2 c2 add1 neg ∧
+    normalizePass1StepSafe r.v3 m.m3 c3 add1 neg ∧
+    normalizePass1StepSafe r.v4 m.m4 c4 add1 neg ∧
+    normalizePass1StepSafe r.v5 m.m5 c5 add1 neg ∧
+    normalizePass1StepSafe r.v6 m.m6 c6 add1 neg ∧
+    normalizePass1StepSafe r.v7 m.m7 c7 add1 neg ∧
+    int32InRange a8 ∧ int32InRange b8 ∧ int32InRange q8 ∧
+    normalizePass2StepSafe q0 m.m0 0  add2 ∧
+    normalizePass2StepSafe q1 m.m1 k1 add2 ∧
+    normalizePass2StepSafe q2 m.m2 k2 add2 ∧
+    normalizePass2StepSafe q3 m.m3 k3 add2 ∧
+    normalizePass2StepSafe q4 m.m4 k4 add2 ∧
+    normalizePass2StepSafe q5 m.m5 k5 add2 ∧
+    normalizePass2StepSafe q6 m.m6 k6 add2 ∧
+    normalizePass2StepSafe q7 m.m7 k7 add2 ∧
+    int32InRange u8 ∧ int32InRange (u8 + k8) ∧
+    ({ v0 := w0 % B30, v1 := w1 % B30, v2 := w2 % B30, v3 := w3 % B30
+       v4 := w4 % B30, v5 := w5 % B30, v6 := w6 % B30, v7 := w7 % B30, v8 := u8 + k8 } : Signed30)
+      = outExpected ∧
+    signed30Valid outExpected
+
+private theorem norm_pass1_top_bounds (r8 m8 c8 : Int) (add1 neg : Bool)
+    (hr8 : topLimbInRange r8) (hm8 : 0 ≤ m8 ∧ m8 < 65536) (hc8 : -2 ≤ c8 ∧ c8 ≤ 1) :
+    let a8 := r8 + (if add1 then m8 else 0)
+    let b8 := if neg then -a8 else a8
+    let q8 := b8 + c8
+    int32InRange a8 ∧ int32InRange b8 ∧ int32InRange q8 ∧
+    (-(262144 : Int) ≤ q8 ∧ q8 < 262144) := by
+  unfold topLimbInRange int32InRange at *
+  dsimp only
+  cases add1 <;> cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+
+private theorem norm_pass2_top_bounds (q8 m8 k8 : Int) (add2 : Bool)
+    (hq8 : -(262144 : Int) ≤ q8 ∧ q8 < 262144) (hm8 : 0 ≤ m8 ∧ m8 < 65536)
+    (hk8 : 0 ≤ k8 ∧ k8 ≤ 1) :
+    let u8 := q8 + (if add2 then m8 else 0)
+    let z8 := u8 + k8
+    int32InRange u8 ∧ int32InRange z8 := by
+  unfold int32InRange at *
+  dsimp only
+  cases add2 <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+
+private theorem normalize30_nine_limb_safe (c : SafeGcdModulus) (dVal fVal : Int)
+    (hdLo : -(2 * modVal c) < dVal) (hdHi : dVal < modVal c)
+    (hfLo : -(2 * (2 ^ 256 : Int)) < fVal) (hfHi : fVal < (2 ^ 256 : Int)) :
+    normalize30NineLimbSafe (encode9 dVal) (encode9 fVal).v8 (modInfo c)
+      (encode9 (normalizeValue dVal fVal (modVal c))) := by
+  have hmPos : 0 < modVal c := modVal_pos c
+  have hmLt : modVal c < 2 ^ 256 := modVal_lt_pow256 c
+  have hmDec : decode9 (modInfo c).toSigned30 = modVal c := modInfo_decode_eq_standard c
+  have hmLimbs := modInfo_limbs_in_range c
+  have hdValid : signed30Valid (encode9 dVal) := encode9_valid_of_bounds dVal (by omega) (by omega)
+  have hfValid : signed30Valid (encode9 fVal) := encode9_valid_of_bounds fVal hfLo hfHi
+  have hdDec : decode9 (encode9 dVal) = dVal := decode9_encode9 dVal
+  have hfDec : decode9 (encode9 fVal) = fVal := decode9_encode9 fVal
+  have hdSign : (encode9 dVal).v8 < 0 ↔ dVal < 0 := by
+    simpa [hdDec] using signed30_sign_bit_exact (encode9 dVal)
+      hdValid.1 hdValid.2.1 hdValid.2.2.1 hdValid.2.2.2.1
+      hdValid.2.2.2.2.1 hdValid.2.2.2.2.2.1 hdValid.2.2.2.2.2.2.1 hdValid.2.2.2.2.2.2.2.1
+  have hfSign : (encode9 fVal).v8 < 0 ↔ fVal < 0 := by
+    simpa [hfDec] using signed30_sign_bit_exact (encode9 fVal)
+      hfValid.1 hfValid.2.1 hfValid.2.2.1 hfValid.2.2.2.1
+      hfValid.2.2.2.2.1 hfValid.2.2.2.2.2.1 hfValid.2.2.2.2.2.2.1 hfValid.2.2.2.2.2.2.2.1
+  unfold normalize30NineLimbSafe
+  dsimp only
+  let r := encode9 dVal
+  let m := modInfo c
+  let add1 := decide (r.v8 < 0)
+  let neg := decide ((encode9 fVal).v8 < 0)
+  have hP0 := normalize_pass1_step_safe r.v0 m.m0 0 add1 neg hdValid.1 hmLimbs.1 (by omega)
+  let b0 := if neg then -(r.v0 + if add1 then m.m0 else 0) else (r.v0 + if add1 then m.m0 else 0)
+  let p0 := b0 + 0; let q0 := p0 % B30; let c1 := p0 / B30
+  have hP1 := normalize_pass1_step_safe r.v1 m.m1 c1 add1 neg hdValid.2.1 hmLimbs.2.1 hP0.2.2.2.1
+  let b1 := if neg then -(r.v1 + if add1 then m.m1 else 0) else (r.v1 + if add1 then m.m1 else 0)
+  let p1 := b1 + c1; let q1 := p1 % B30; let c2 := p1 / B30
+  have hP2 := normalize_pass1_step_safe r.v2 m.m2 c2 add1 neg hdValid.2.2.1 hmLimbs.2.2.1 hP1.2.2.2.1
+  let b2 := if neg then -(r.v2 + if add1 then m.m2 else 0) else (r.v2 + if add1 then m.m2 else 0)
+  let p2 := b2 + c2; let q2 := p2 % B30; let c3 := p2 / B30
+  have hP3 := normalize_pass1_step_safe r.v3 m.m3 c3 add1 neg hdValid.2.2.2.1 hmLimbs.2.2.2.1 hP2.2.2.2.1
+  let b3 := if neg then -(r.v3 + if add1 then m.m3 else 0) else (r.v3 + if add1 then m.m3 else 0)
+  let p3 := b3 + c3; let q3 := p3 % B30; let c4 := p3 / B30
+  have hP4 := normalize_pass1_step_safe r.v4 m.m4 c4 add1 neg hdValid.2.2.2.2.1 hmLimbs.2.2.2.2.1 hP3.2.2.2.1
+  let b4 := if neg then -(r.v4 + if add1 then m.m4 else 0) else (r.v4 + if add1 then m.m4 else 0)
+  let p4 := b4 + c4; let q4 := p4 % B30; let c5 := p4 / B30
+  have hP5 := normalize_pass1_step_safe r.v5 m.m5 c5 add1 neg hdValid.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.1 hP4.2.2.2.1
+  let b5 := if neg then -(r.v5 + if add1 then m.m5 else 0) else (r.v5 + if add1 then m.m5 else 0)
+  let p5 := b5 + c5; let q5 := p5 % B30; let c6 := p5 / B30
+  have hP6 := normalize_pass1_step_safe r.v6 m.m6 c6 add1 neg hdValid.2.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.2.1 hP5.2.2.2.1
+  let b6 := if neg then -(r.v6 + if add1 then m.m6 else 0) else (r.v6 + if add1 then m.m6 else 0)
+  let p6 := b6 + c6; let q6 := p6 % B30; let c7 := p6 / B30
+  have hP7 := normalize_pass1_step_safe r.v7 m.m7 c7 add1 neg hdValid.2.2.2.2.2.2.2.1 hmLimbs.2.2.2.2.2.2.2.1 hP6.2.2.2.1
+  let b7 := if neg then -(r.v7 + if add1 then m.m7 else 0) else (r.v7 + if add1 then m.m7 else 0)
+  let p7 := b7 + c7; let q7 := p7 % B30; let c8 := p7 / B30
+  let a8 := r.v8 + (if add1 then m.m8 else 0)
+  let b8 := if neg then -a8 else a8
+  let q8 := b8 + c8
+  have hTop1 := norm_pass1_top_bounds r.v8 m.m8 c8 add1 neg
+    hdValid.2.2.2.2.2.2.2.2 hmLimbs.2.2.2.2.2.2.2.2 hP7.2.2.2.1
+  -- Telescope Pass 1:
+  let mid : Signed30 :=
+    { v0 := q0, v1 := q1, v2 := q2, v3 := q3, v4 := q4, v5 := q5, v6 := q6, v7 := q7, v8 := q8 }
+  have hMidDec : decode9 mid =
+      (if fVal < 0 then -(if dVal < 0 then dVal + modVal c else dVal)
+                   else (if dVal < 0 then dVal + modVal c else dVal)) := by
+    have ht1 := telescope9_pass_exact p0 p1 p2 p3 p4 p5 p6 p7 b0 b1 b2 b3 b4 b5 b6 b7 b8
+      (by omega) rfl rfl rfl rfl rfl rfl rfl
+    have hadd : (if neg then -(decode9 r + (if add1 then decode9 m.toSigned30 else 0))
+                        else (decode9 r + (if add1 then decode9 m.toSigned30 else 0))) =
+        b0 + B30 * (b1 + B30 * (b2 + B30 * (b3 + B30 * (b4 + B30 * (b5 + B30 * (b6 + B30 * (b7 + B30 * b8))))))) :=
+      decode9_add_signed r m.toSigned30 add1 neg
+    have hmidEq : decode9 mid =
+        (if neg then -(decode9 r + (if add1 then decode9 m.toSigned30 else 0))
+                else (decode9 r + (if add1 then decode9 m.toSigned30 else 0))) := by
+      rw [hadd]
+      exact ht1
+    rw [hmidEq, hdDec, hmDec]
+    have hadd1_eq : (add1 = true) ↔ dVal < 0 := by
+      show decide (r.v8 < 0) = true ↔ dVal < 0
+      rw [decide_eq_true_eq, hdSign]
+    have hneg_eq : (neg = true) ↔ fVal < 0 := by
+      show decide ((encode9 fVal).v8 < 0) = true ↔ fVal < 0
+      rw [decide_eq_true_eq, hfSign]
+    by_cases hd0 : dVal < 0 <;> by_cases hf0 : fVal < 0
+    · have ha : add1 = true := hadd1_eq.mpr hd0
+      have hn : neg = true := hneg_eq.mpr hf0
+      simp [ha, hn, hd0, hf0]
+    · have ha : add1 = true := hadd1_eq.mpr hd0
+      have hn : neg = false := Bool.eq_false_iff.mpr (fun h => hf0 (hneg_eq.mp h))
+      simp [ha, hn, hd0, hf0]
+    · have ha : add1 = false := Bool.eq_false_iff.mpr (fun h => hd0 (hadd1_eq.mp h))
+      have hn : neg = true := hneg_eq.mpr hf0
+      simp [ha, hn, hd0, hf0]
+    · have ha : add1 = false := Bool.eq_false_iff.mpr (fun h => hd0 (hadd1_eq.mp h))
+      have hn : neg = false := Bool.eq_false_iff.mpr (fun h => hf0 (hneg_eq.mp h))
+      simp [ha, hn, hd0, hf0]
+  -- Pass 2:
+  let add2 := decide (q8 < 0)
+  have hQ0 := normalize_pass2_step_safe q0 m.m0 0 add2 hP0.2.2.2.2 hmLimbs.1 (by omega)
+  let u0 := q0 + (if add2 then m.m0 else 0); let w0 := u0 + 0; let k1 := w0 / B30
+  have hQ1 := normalize_pass2_step_safe q1 m.m1 k1 add2 hP1.2.2.2.2 hmLimbs.2.1 hQ0.2.2.1
+  let u1 := q1 + (if add2 then m.m1 else 0); let w1 := u1 + k1; let k2 := w1 / B30
+  have hQ2 := normalize_pass2_step_safe q2 m.m2 k2 add2 hP2.2.2.2.2 hmLimbs.2.2.1 hQ1.2.2.1
+  let u2 := q2 + (if add2 then m.m2 else 0); let w2 := u2 + k2; let k3 := w2 / B30
+  have hQ3 := normalize_pass2_step_safe q3 m.m3 k3 add2 hP3.2.2.2.2 hmLimbs.2.2.2.1 hQ2.2.2.1
+  let u3 := q3 + (if add2 then m.m3 else 0); let w3 := u3 + k3; let k4 := w3 / B30
+  have hQ4 := normalize_pass2_step_safe q4 m.m4 k4 add2 hP4.2.2.2.2 hmLimbs.2.2.2.2.1 hQ3.2.2.1
+  let u4 := q4 + (if add2 then m.m4 else 0); let w4 := u4 + k4; let k5 := w4 / B30
+  have hQ5 := normalize_pass2_step_safe q5 m.m5 k5 add2 hP5.2.2.2.2 hmLimbs.2.2.2.2.2.1 hQ4.2.2.1
+  let u5 := q5 + (if add2 then m.m5 else 0); let w5 := u5 + k5; let k6 := w5 / B30
+  have hQ6 := normalize_pass2_step_safe q6 m.m6 k6 add2 hP6.2.2.2.2 hmLimbs.2.2.2.2.2.2.1 hQ5.2.2.1
+  let u6 := q6 + (if add2 then m.m6 else 0); let w6 := u6 + k6; let k7 := w6 / B30
+  have hQ7 := normalize_pass2_step_safe q7 m.m7 k7 add2 hP7.2.2.2.2 hmLimbs.2.2.2.2.2.2.2.1 hQ6.2.2.1
+  let u7 := q7 + (if add2 then m.m7 else 0); let w7 := u7 + k7; let k8 := w7 / B30
+  let u8 := q8 + (if add2 then m.m8 else 0)
+  let z8 := u8 + k8
+  have hTop2 := norm_pass2_top_bounds q8 m.m8 k8 add2
+    hTop1.2.2.2 hmLimbs.2.2.2.2.2.2.2.2 hQ7.2.2.1
+  let out : Signed30 :=
+    { v0 := w0 % B30, v1 := w1 % B30, v2 := w2 % B30, v3 := w3 % B30
+      v4 := w4 % B30, v5 := w5 % B30, v6 := w6 % B30, v7 := w7 % B30, v8 := z8 }
+  have hMidSign : q8 < 0 ↔ decode9 mid < 0 :=
+    signed30_sign_bit_exact mid
+      hP0.2.2.2.2 hP1.2.2.2.2 hP2.2.2.2.2 hP3.2.2.2.2
+      hP4.2.2.2.2 hP5.2.2.2.2 hP6.2.2.2.2 hP7.2.2.2.2
+  have hOutDec : decode9 out = normalizeValue dVal fVal (modVal c) := by
+    have ht2 := telescope9_pass_exact w0 w1 w2 w3 w4 w5 w6 w7 u0 u1 u2 u3 u4 u5 u6 u7 u8
+      (by omega) rfl rfl rfl rfl rfl rfl rfl
+    have hadd2 : decode9 mid + (if add2 then decode9 m.toSigned30 else 0) =
+        u0 + B30 * (u1 + B30 * (u2 + B30 * (u3 + B30 * (u4 + B30 * (u5 + B30 * (u6 + B30 * (u7 + B30 * u8))))))) := by
+      have hsub := decode9_add_signed mid m.toSigned30 add2 false
+      simp only [Bool.false_eq_true, ↓reduceIte] at hsub
+      exact hsub
+    have houtEq : decode9 out = decode9 mid + (if add2 then decode9 m.toSigned30 else 0) := by
+      rw [hadd2]
+      exact ht2
+    rw [houtEq, hmDec]
+    unfold normalizeValue
+    dsimp only
+    have hadd2_eq : (add2 = true) ↔ decode9 mid < 0 := by
+      show decide (q8 < 0) = true ↔ decode9 mid < 0
+      rw [decide_eq_true_eq, hMidSign]
+    by_cases hm0 : decode9 mid < 0
+    · have h2t : add2 = true := hadd2_eq.mpr hm0
+      rw [h2t]
+      simp only [↓reduceIte]
+      rw [hMidDec] at hm0 ⊢
+      simp [hm0]
+    · have h2f : add2 = false := Bool.eq_false_iff.mpr (fun h => hm0 (hadd2_eq.mp h))
+      rw [h2f]
+      simp only [Bool.false_eq_true, ↓reduceIte, Int.add_zero]
+      rw [hMidDec] at hm0 ⊢
+      simp [hm0]
+  have hOutEq : out = encode9 (normalizeValue dVal fVal (modVal c)) := by
+    rw [← hOutDec]
+    exact (encode9_decode9_of_lower out
+      hQ0.2.2.2 hQ1.2.2.2 hQ2.2.2.2 hQ3.2.2.2 hQ4.2.2.2 hQ5.2.2.2 hQ6.2.2.2 hQ7.2.2.2).symm
+  have hNormRange := normalizeValue_range_and_mod dVal fVal (modVal c) hmPos hdLo hdHi
+  have hOutValid : signed30Valid (encode9 (normalizeValue dVal fVal (modVal c))) :=
+    encode9_valid_of_bounds _ (by omega) (by omega)
+  exact ⟨add1, neg, add2,
+    c1, c2, c3, c4, c5, c6, c7, c8,
+    q0, q1, q2, q3, q4, q5, q6, q7, q8,
+    k1, k2, k3, k4, k5, k6, k7, k8,
+    rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hP0, hP1, hP2, hP3, hP4, hP5, hP6, hP7, hTop1.1, hTop1.2.1, hTop1.2.2.1,
+    hQ0, hQ1, hQ2, hQ3, hQ4, hQ5, hQ6, hQ7, hTop2.1, hTop2.2, hOutEq, hOutValid⟩
+
+/-- Parameterized `n`-divstep block transition matching `blockStep30` at `n = 30`. -/
+def blockStepN (n : Nat) (s : SafeGcdState) (m inv30 : Int) : SafeGcdState :=
+  match s with
+  | { zeta, f, g, d, e } =>
+    match divstepIter n zeta f g with
+    | ((zeta', f', g'), T) =>
+      match updateDEFull d e T m inv30 with
+      | (d', e', _, _) => { zeta := zeta', f := f', g := g', d := d', e := e' }
+
+theorem blockStepN_30_eq_blockStep30 (s : SafeGcdState) (m inv30 : Int) :
+    blockStepN 30 s m inv30 = blockStep30 s m inv30 := by
+  cases s with
+  | mk zeta f g d e =>
+    unfold blockStepN blockStep30
+    cases divstepIter 30 zeta f g with
+    | mk sfg T =>
+      rcases sfg with ⟨zeta', f', g'⟩
+      cases updateDEFull d e T m inv30 with
+      | mk d' rest =>
+        rcases rest with ⟨e', _, _⟩
+        rfl
+
+theorem blockStepN_30_eq_runBlocks_succ (k : Nat) (c : SafeGcdModulus) (a : Int) :
+    blockStepN 30 (runBlocks k c a) (modVal c) ((modInfo c).inv30 : Int) =
+      runBlocks (k + 1) c a :=
+  blockStepN_30_eq_blockStep30 (runBlocks k c a) (modVal c) ((modInfo c).inv30 : Int)
+
+/-- **MARS `SFC-019` (`SafeGcdLimbBounds`) Full Reachable-Block Operational Conclusion:**
+    For EVERY reachable block `k : Nat`, modulus `c`, and canonical input `0 ≤ a ≤ modVal c`,
+    DERIVES (with zero assumed carries, matrix norms, or `md` bounds):
+    1. Valid 9x30-bit `Signed30` storage (`v0..v7 ∈ [0, 2^30)`, `v8 ∈ [-2^17, 2^16)`) for
+       `f, g, d, e` at BOTH block `k` and the next 30-step block `blockStepN 30 = runBlocks (k + 1)`.
+    2. Full 9-limb operational `sg30_normalize_30` Pass-1 + Pass-2 trace safety (`limb 0..8`,
+       all `Int32` bounds, derived carry chains, exact output equality with `encode9 (normalizeValue ...)`).
+    3. Derived transition matrix row norms `≤ 2^30` and signed `Int32` bounds on `(u, v, q, r)`.
+    4. Full 9-limb operational `sg30_update_de_30` trace safety (`limb 0..8`, 32-bit wrap exactness,
+       derived carry chain, exact output equality with `encode9 sNext.d / sNext.e`).
+    5. Full 9-limb operational `sg30_update_fg_30_ct` trace safety (`limb 0..8`, derived carry
+       chain, exact output equality with `encode9 sNext.f / sNext.g`). -/
+def sfc019ReachableBlockBounds (k : Nat) (c : SafeGcdModulus) (a : Int) : Prop :=
+  let s := runBlocks k c a
+  let m := modInfo c
+  signed30Valid (encode9 s.f) ∧ signed30Valid (encode9 s.g) ∧
+  signed30Valid (encode9 s.d) ∧ signed30Valid (encode9 s.e) ∧
+  normalize30NineLimbSafe (encode9 s.d) (encode9 s.f).v8 m
+    (encode9 (normalizeValue s.d s.f (modVal c))) ∧
+  ∀ (n : Nat), n = 30 →
+    let sNext := blockStepN n s (modVal c) (m.inv30 : Int)
+    let T := (divstepIter n s.zeta s.f s.g).2
+    signed30Valid (encode9 sNext.f) ∧ signed30Valid (encode9 sNext.g) ∧
+    signed30Valid (encode9 sNext.d) ∧ signed30Valid (encode9 sNext.e) ∧
+    T.row1Norm ≤ B30 ∧ T.row2Norm ≤ B30 ∧
+    int32InRange T.u ∧ int32InRange T.v ∧ int32InRange T.q ∧ int32InRange T.r ∧
+    updateDe9Safe (encode9 s.d) (encode9 s.e) T m (encode9 sNext.d) (encode9 sNext.e) ∧
+    updateFg9Safe (encode9 s.f) (encode9 s.g) T (encode9 sNext.f) (encode9 sNext.g)
+
+/-- **MARS `SFC-019` (`SafeGcdLimbBounds`) Main Inductive Theorem:**
+    Composes `runBlocks_invariants`, `divstepIter_invariants`, `reachable_block_limb_bounds`,
+    `update_de_limb_step_safe`, `unsigned32_wrap_and_mask_exact`, `normalize_pass1_step_safe`,
+    and `normalize_pass2_step_safe` across EVERY reachable block `k : Nat`. -/
+theorem mars_sfc019_reachable_block_bounds (k : Nat) (c : SafeGcdModulus) (a : Int)
+    (haLo : 0 ≤ a) (haHi : a ≤ modVal c) :
+    sfc019ReachableBlockBounds k c a := by
+  have hCurValid := reachable_block_limb_bounds k c a haLo haHi
+  have hNextValid := reachable_block_limb_bounds (k + 1) c a haLo haHi
+  have hInv := runBlocks_invariants k c a haLo haHi
+  have hmLt : modVal c < 2 ^ 256 := modVal_lt_pow256 c
+  rcases hInv with ⟨hfOdd, _, _, _, hBF, hBG, hdLo, hdHi, heLo, heHi, _⟩
+  have hNorm := normalize30_nine_limb_safe c (runBlocks k c a).d (runBlocks k c a).f
+    hdLo hdHi (by omega) (by omega)
+  unfold sfc019ReachableBlockBounds
+  dsimp only
+  refine ⟨hCurValid.1, hCurValid.2.1, hCurValid.2.2.1, hCurValid.2.2.2, hNorm, ?_⟩
+  intro n hn
+  subst hn
+  have h30 := divstepIter_invariants 30
+    (runBlocks k c a).zeta (runBlocks k c a).f (runBlocks k c a).g (modVal c) hfOdd hBF hBG
+  rw [blockStepN_30_eq_runBlocks_succ k c a]
+  cases hres : divstepIter 30 (runBlocks k c a).zeta (runBlocks k c a).f (runBlocks k c a).g with
+  | mk sfg T =>
+    rcases sfg with ⟨zeta', f', g'⟩
+    simp only [hres] at h30 ⊢
+    rcases h30 with ⟨_, _, hEqF, hEqG, _, hRow1, hRow2, _, hBF', hBG'⟩
+    have hB_pow : (2 : Int) ^ 30 = B30 := by decide
+    rw [hB_pow] at hEqF hEqG hRow1 hRow2
+    have hStepEq :
+        runBlocks (k + 1) c a =
+          match updateDEFull (runBlocks k c a).d (runBlocks k c a).e T
+              (modVal c) ((modInfo c).inv30 : Int) with
+          | (d', e', _, _) => { zeta := zeta', f := f', g := g', d := d', e := e' } := by
+      have hblk : runBlocks (k + 1) c a =
+          blockStep30 (runBlocks k c a) (modVal c) ((modInfo c).inv30 : Int) := rfl
+      rw [hblk]
+      unfold blockStep30
+      cases hs : runBlocks k c a with
+      | mk zeta f g d e =>
+        have hres' : divstepIter 30 zeta f g = ((zeta', f', g'), T) := by
+          simpa [hs] using hres
+        dsimp only
+        rw [hres']
+    have hInt32U : int32InRange T.u := by unfold Mat2.row1Norm int32InRange B30 at *; omega
+    have hInt32V : int32InRange T.v := by unfold Mat2.row1Norm int32InRange B30 at *; omega
+    have hInt32Q : int32InRange T.q := by unfold Mat2.row2Norm int32InRange B30 at *; omega
+    have hInt32R : int32InRange T.r := by unfold Mat2.row2Norm int32InRange B30 at *; omega
+    have hDeD := update_de_row9_safe c (runBlocks k c a).d (runBlocks k c a).e T.u T.v
+      hRow1 hdLo hdHi heLo heHi
+    have hDeE := update_de_row9_safe c (runBlocks k c a).d (runBlocks k c a).e T.q T.r
+      hRow2 hdLo hdHi heLo heHi
+    have hFgF := update_fg_row9_safe (runBlocks k c a).f (runBlocks k c a).g T.u T.v f'
+      hRow1 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hEqF
+    have hFgG := update_fg_row9_safe (runBlocks k c a).f (runBlocks k c a).g T.q T.r g'
+      hRow2 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hEqG
+    have hNextF : (runBlocks (k + 1) c a).f = f' := by rw [hStepEq]
+    have hNextG : (runBlocks (k + 1) c a).g = g' := by rw [hStepEq]
+    have hNextD : (runBlocks (k + 1) c a).d =
+        (let mInit := (if (runBlocks k c a).d < 0 then T.u else 0) +
+                      (if (runBlocks k c a).e < 0 then T.v else 0)
+         let c0 := T.u * (runBlocks k c a).d + T.v * (runBlocks k c a).e
+         let mAdj := (((modInfo c).inv30 : Int) * c0 + mInit) % B30
+         (c0 + modVal c * (mInit - mAdj)) / B30) := by
+      rw [hStepEq]; rfl
+    have hNextE : (runBlocks (k + 1) c a).e =
+        (let mInit := (if (runBlocks k c a).d < 0 then T.q else 0) +
+                      (if (runBlocks k c a).e < 0 then T.r else 0)
+         let c0 := T.q * (runBlocks k c a).d + T.r * (runBlocks k c a).e
+         let mAdj := (((modInfo c).inv30 : Int) * c0 + mInit) % B30
+         (c0 + modVal c * (mInit - mAdj)) / B30) := by
+      rw [hStepEq]; rfl
+    refine ⟨hNextValid.1, hNextValid.2.1, hNextValid.2.2.1, hNextValid.2.2.2,
+      hRow1, hRow2, hInt32U, hInt32V, hInt32Q, hInt32R,
+      ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+    · rw [hNextD]; exact hDeD
+    · rw [hNextE]; exact hDeE
+    · rw [hNextF]; exact hFgF
+    · rw [hNextG]; exact hFgG
+
+/-- Positive non-vacuity witness for `mars_sfc019_reachable_block_bounds` (full 20-block
+    600-step schedule on `secp256k1` prime modulus). -/
+theorem mars_sfc019_reachable_block_bounds_witness :
+    ∃ (_k : Nat) (c : SafeGcdModulus) (a : Int), 0 ≤ a ∧ a ≤ modVal c :=
+  ⟨20, .secp256k1P, 1, by decide, by decide⟩
+
+/-- Premise-drop negative control (`a_nonneg`): dropping `0 ≤ a` (`a = -3·2^256`) causes
+    the initial 9-limb `Signed30` top limb `v8 = -196608 < -131072` to overflow `topLimbInRange`. -/
+theorem mars_sfc019_reachable_block_bounds_drop_a_nonneg :
+    ∃ (k : Nat) (c : SafeGcdModulus) (a : Int),
+      a ≤ modVal c ∧ ¬ (0 ≤ a) ∧ ¬ sfc019ReachableBlockBounds k c a := by
+  refine ⟨0, .secp256k1P, -(3 * (2 ^ 256 : Int)), by decide, by decide, ?_⟩
+  intro h
+  have hgTop := h.2.1.2.2.2.2.2.2.2.2
+  have hFalse : ¬ topLimbInRange (encode9 (runBlocks 0 .secp256k1P (-(3 * (2 ^ 256 : Int)))).g).v8 := by
+    unfold topLimbInRange
+    decide
+  exact hFalse hgTop
+
+/-- Premise-drop negative control (`a_le_mod`): dropping `a ≤ modVal c` (`a = 2^256`) causes
+    the initial 9-limb `Signed30` top limb `v8 = 65536` to overflow `topLimbInRange`. -/
+theorem mars_sfc019_reachable_block_bounds_drop_a_le_mod :
+    ∃ (k : Nat) (c : SafeGcdModulus) (a : Int),
+      0 ≤ a ∧ ¬ (a ≤ modVal c) ∧ ¬ sfc019ReachableBlockBounds k c a := by
+  refine ⟨0, .secp256k1P, (2 ^ 256 : Int), by decide, by decide, ?_⟩
+  intro h
+  have hgTop := h.2.1.2.2.2.2.2.2.2.2
+  have hFalse : ¬ topLimbInRange (encode9 (runBlocks 0 .secp256k1P (2 ^ 256 : Int)).g).v8 := by
+    unfold topLimbInRange
+    decide
+  exact hFalse hgTop
+
 /-- Canonical uniqueness of modular inverse in `[0, m)` for any `m > 1`. -/
 theorem mod_inverse_unique (a x y m : Int)
     (hxLo : 0 ≤ x) (hxHi : x < m)
@@ -3153,6 +4195,14 @@ theorem sfc018_shorter_schedule_19blocks_fails :
 #print axioms mars_sfc019_limb_bounds_drop_limb_norm
 #print axioms mars_sfc019_limb_bounds_drop_carry
 #print axioms mars_sfc019_limb_bounds_drop_md
+#print axioms encode9_decode9_of_lower
+#print axioms update_de_top_limb_step_safe
+#print axioms update_fg_limb_step_safe
+#print axioms update_fg_top_limb_step_safe
+#print axioms mars_sfc019_reachable_block_bounds
+#print axioms mars_sfc019_reachable_block_bounds_witness
+#print axioms mars_sfc019_reachable_block_bounds_drop_a_nonneg
+#print axioms mars_sfc019_reachable_block_bounds_drop_a_le_mod
 #print axioms normalizeValue_range_and_mod
 #print axioms mod_inverse_unique
 #print axioms mars_sfc020_generic_inverse

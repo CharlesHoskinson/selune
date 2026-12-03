@@ -13,7 +13,8 @@
  *     reapers and `SIGCHLD = SIG_IGN` / `SA_NOCLDWAIT` autoreaping.
  *   - Plain `clone3(CLONE_PIDFD, exit_signal = 0)` without `CLONE_AUTOREAP` is
  *     likewise insufficient after `execve`/`execveat` because Linux
- *     `fs/exec.c:begin_new_exec()` resets `current->exit_signal = SIGCHLD`.
+ *     `kernel/exit.c:exit_notify()` (via the `self_exec_id != parent->self_exec_id`
+ *     check) resets a non-autoreap child's exit signal to `SIGCHLD`.
  *     `CLONE_AUTOREAP` (requiring `exit_signal = 0` in the kernel ABI) survives
  *     `execveat` and preserves exclusive pidfd exit ownership (`PIDFD_INFO_EXIT`)
  *     against `waitpid(-1, 0)`, `waitpid(-1, __WALL)`, `SIG_IGN`, and
@@ -31,6 +32,12 @@
 #endif
 #ifndef SFMT_MAX_POLL_FDS
 #define SFMT_MAX_POLL_FDS 64
+#endif
+#ifndef SFMT_MAX_TRACKED_PIDFDS
+#define SFMT_MAX_TRACKED_PIDFDS 256
+#endif
+#ifndef SFMT_SPAWN_EXEC_TIMEOUT_MS
+#define SFMT_SPAWN_EXEC_TIMEOUT_MS 5000
 #endif
 #ifndef SFMT_WORKER_FD
 #define SFMT_WORKER_FD 3
@@ -102,6 +109,9 @@
 #ifndef SFMT_SPAWN_FAIL_ARG
 #define SFMT_SPAWN_FAIL_ARG               6
 #endif
+#ifndef SFMT_SPAWN_FAIL_WORKER_LOST
+#define SFMT_SPAWN_FAIL_WORKER_LOST       7
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -135,6 +145,10 @@ int32_t sfmt_read_file_chunk(
 int32_t sfmt_spawn_worker_fd(
     int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
+int32_t sfmt_spawn_worker_fd_with_deadline(
+    int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t exec_timeout_ms,
+    int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
 int32_t sfmt_spawn_worker_fd_test_inject_errno(
     int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t sim_clone3_errno,
@@ -142,6 +156,8 @@ int32_t sfmt_spawn_worker_fd_test_inject_errno(
 int32_t sfmt_spawn_worker(
     const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
+int32_t sfmt_reap_quarantined_spawn_pidfds(int32_t grace_ms, int32_t flags);
+int32_t sfmt_quarantined_spawn_pidfd_count(void);
 
 int32_t sfmt_poll_fds(
     const int32_t *fds, const int32_t *want_mask, int32_t *revents_out,

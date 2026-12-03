@@ -238,12 +238,46 @@ function normalizeMigrationPhase(value) {
   return v;
 }
 
+function isDurableEnvelopeStore(store) {
+  return Boolean(
+    store &&
+      typeof store === "object" &&
+      typeof store.stageAndSyncEnvelope === "function" &&
+      typeof store.readAndVerifyEnvelope === "function" &&
+      typeof store.hasEnvelope === "function" &&
+      typeof store.deleteEnvelopeLogical === "function"
+  );
+}
+
+function assertDurableEnvelopeStore(store, contextLabel) {
+  if (!isDurableEnvelopeStore(store)) {
+    throw new SigningError(
+      ErrorCode.ERR_STORAGE_FAILURE,
+      `${contextLabel} requires a durable envelopeStore`
+    );
+  }
+  return store;
+}
+
 function canonicalRecordPayload(rec) {
   const minEnvelopeVersion = parseMinEnvelopeVersion(rec.minEnvelopeVersion);
   const committedEnvelopeDigest = normalizeOptionalSha256Hex(rec.committedEnvelopeDigest, "committedEnvelopeDigest");
+  const committedEnvelopeRef = normalizeOptionalRef(rec.committedEnvelopeRef, "committedEnvelopeRef");
   const legacyEnvelopeRef = normalizeOptionalRef(rec.legacyEnvelopeRef, "legacyEnvelopeRef");
   const migrationPhase = normalizeMigrationPhase(rec.migrationPhase);
   const legacyRetired = Boolean(rec.legacyRetired ?? false);
+  if (committedEnvelopeRef !== null && committedEnvelopeDigest === null) {
+    throw new SigningError(
+      ErrorCode.ERR_WAL_CORRUPT,
+      "WAL record with committedEnvelopeRef must also authenticate committedEnvelopeDigest"
+    );
+  }
+  if (committedEnvelopeDigest !== null && committedEnvelopeRef === null) {
+    throw new SigningError(
+      ErrorCode.ERR_WAL_CORRUPT,
+      "WAL record with committedEnvelopeDigest must also authenticate committedEnvelopeRef"
+    );
+  }
   if (minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && legacyEnvelopeRef !== null) {
     throw new SigningError(
       ErrorCode.ERR_WAL_CORRUPT,
@@ -269,6 +303,7 @@ function canonicalRecordPayload(rec) {
     replayFenceIds: Array.isArray(rec.replayFenceIds) ? [...rec.replayFenceIds] : [],
     minEnvelopeVersion,
     committedEnvelopeDigest,
+    committedEnvelopeRef,
     legacyEnvelopeRef,
     legacyRetired,
     migrationPhase,
@@ -377,6 +412,7 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
   let completedAttemptCounter;
   let minEnvelopeVersion;
   let committedEnvelopeDigest;
+  let committedEnvelopeRef;
   let legacyEnvelopeRef;
   let migrationPhase;
   let legacyRetired;
@@ -389,9 +425,16 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
         : parseU64(parsed.completedAttemptCounter, "completedAttemptCounter");
     minEnvelopeVersion = parseMinEnvelopeVersion(parsed.minEnvelopeVersion);
     committedEnvelopeDigest = normalizeOptionalSha256Hex(parsed.committedEnvelopeDigest, "committedEnvelopeDigest");
+    committedEnvelopeRef = normalizeOptionalRef(parsed.committedEnvelopeRef, "committedEnvelopeRef");
     legacyEnvelopeRef = normalizeOptionalRef(parsed.legacyEnvelopeRef, "legacyEnvelopeRef");
     migrationPhase = normalizeMigrationPhase(parsed.migrationPhase);
     legacyRetired = Boolean(parsed.legacyRetired ?? false);
+    if (committedEnvelopeRef !== null && committedEnvelopeDigest === null) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "WAL record with committedEnvelopeRef missing committedEnvelopeDigest");
+    }
+    if (committedEnvelopeDigest !== null && committedEnvelopeRef === null) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "WAL record with committedEnvelopeDigest missing committedEnvelopeRef");
+    }
     if (minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && legacyEnvelopeRef !== null) {
       throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Committed v2+ WAL record retains legacyEnvelopeRef");
     }
@@ -410,6 +453,7 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
       completedAttemptCounter,
       minEnvelopeVersion,
       committedEnvelopeDigest,
+      committedEnvelopeRef,
       legacyEnvelopeRef,
       legacyRetired,
       migrationPhase,
@@ -419,9 +463,14 @@ export async function decodeAndVerifyWalRecord(rawBytes, macKey, cryptoObj = glo
   };
 }
 
-// Enforce authenticated WAL envelope version floor & exact committed digest BEFORE
+// Enforce authenticated WAL envelope version floor, exact committed ref & committed digest BEFORE
 // any WebCrypto `subtle.decrypt` or in-Wasm unwrap executes (SFC-010, SFC-037).
-export async function assertEnvelopeAdmittedByWal(walRecord, envelope, cryptoObj = globalThis.crypto) {
+export async function assertEnvelopeAdmittedByWal(
+  walRecord,
+  envelope,
+  cryptoObj = globalThis.crypto,
+  options = {}
+) {
   if (!walRecord || typeof walRecord !== "object") {
     throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Missing authenticated WAL record for envelope admission check");
   }
@@ -434,6 +483,18 @@ export async function assertEnvelopeAdmittedByWal(walRecord, envelope, cryptoObj
     throw new SigningError(
       ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
       `Envelope schemaVersion=${String(envVer)} rejected below authenticated WAL floor minEnvelopeVersion=${minVer}`
+    );
+  }
+  if (
+    options?.envelopeRef !== undefined &&
+    options?.envelopeRef !== null &&
+    walRecord.committedEnvelopeRef !== null &&
+    walRecord.committedEnvelopeRef !== undefined &&
+    options.envelopeRef !== walRecord.committedEnvelopeRef
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+      `Envelope ref '${String(options.envelopeRef)}' mismatches authenticated WAL committedEnvelopeRef '${walRecord.committedEnvelopeRef}'`
     );
   }
   if (walRecord.committedEnvelopeDigest !== null && walRecord.committedEnvelopeDigest !== undefined) {
@@ -790,6 +851,7 @@ export class OpfsDualSlotWal {
     slotBackend,
     keyStore,
     locksManager = globalThis.navigator?.locks,
+    envelopeStore = null,
     cryptoObj = globalThis.crypto,
     lockTimeoutMs = 5000,
     maxReplayFenceIds = DEFAULT_MAX_REPLAY_FENCE_IDS,
@@ -805,6 +867,7 @@ export class OpfsDualSlotWal {
     this._slots = slotBackend;
     this._keyStore = keyStore;
     this._locks = locksManager;
+    this._envelopeStore = envelopeStore;
     this._crypto = cryptoObj;
     this._lockTimeoutMs = lockTimeoutMs;
     this._maxReplayFenceIds = maxReplayFenceIds;
@@ -863,7 +926,9 @@ export class OpfsDualSlotWal {
     initialState = WalRecordState.Active,
     minEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1,
     committedEnvelopeDigest = null,
+    committedEnvelopeRef = null,
     legacyEnvelopeRef = null,
+    envelopeStore = null,
   }) {
     if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
       throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "initializeVault requires a valid 64-hex SHA-256 keyBindingDigest");
@@ -879,6 +944,34 @@ export class OpfsDualSlotWal {
         ErrorCode.ERR_WAL_CORRUPT,
         "Cannot initialize v2+ WAL floor with a non-null legacyEnvelopeRef"
       );
+    }
+    const parsedCommittedRef = normalizeOptionalRef(
+      committedEnvelopeRef ?? (parsedMinVer === ENVELOPE_SCHEMA_VERSION_V1 && parsedDigest !== null ? parsedLegacyRef : null),
+      "committedEnvelopeRef"
+    );
+    if (parsedDigest !== null && parsedCommittedRef === null) {
+      throw new SigningError(
+        ErrorCode.ERR_WAL_CORRUPT,
+        "initializeVault with committedEnvelopeDigest requires an authenticated committedEnvelopeRef"
+      );
+    }
+    if (parsedCommittedRef !== null && parsedDigest === null) {
+      throw new SigningError(
+        ErrorCode.ERR_WAL_CORRUPT,
+        "initializeVault with committedEnvelopeRef requires committedEnvelopeDigest"
+      );
+    }
+    const store = envelopeStore ?? this._envelopeStore ?? null;
+    if (parsedCommittedRef !== null && store !== null) {
+      assertDurableEnvelopeStore(store, "initializeVault");
+      const staged = await store.readAndVerifyEnvelope(parsedCommittedRef, parsedDigest, this._crypto);
+      const envVer = staged.envelope?.schemaVersion;
+      if (!staged.present || !staged.intact || !Number.isSafeInteger(envVer) || envVer < parsedMinVer) {
+        throw new SigningError(
+          ErrorCode.ERR_STORAGE_FAILURE,
+          `initializeVault staged envelope '${parsedCommittedRef}' failed verification (${String(staged.reason ?? "version_below_floor")})`
+        );
+      }
     }
     return this.withExclusiveVaultLock(async () => {
       // Fail closed if either slot already contains data (refuse silent vault re-initialization).
@@ -907,6 +1000,7 @@ export class OpfsDualSlotWal {
           replayFenceIds: [],
           minEnvelopeVersion: parsedMinVer,
           committedEnvelopeDigest: parsedDigest,
+          committedEnvelopeRef: parsedCommittedRef,
           legacyEnvelopeRef: parsedLegacyRef,
           legacyRetired: parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2,
           migrationPhase:
@@ -1046,25 +1140,49 @@ export class OpfsDualSlotWal {
     this._trustedMinCounter = latest.attemptCounter;
     this._trustedMinEnvelopeVersion = latest.minEnvelopeVersion;
 
-    // SFC-037: Verify committed envelope pair when envelopeStore is supplied.
-    // A corrupt or missing authenticated committed pair fences the vault immediately!
-    const envelopeStore = options.envelopeStore ?? null;
-    const committedEnvelopeRef =
-      options.committedEnvelopeRef ??
-      (latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2
-        ? "envelope-v2.json"
-        : latest.legacyEnvelopeRef ?? "envelope-v1.json");
-    if (envelopeStore && latest.committedEnvelopeDigest !== null) {
-      const check = await envelopeStore.readAndVerifyEnvelope(
-        committedEnvelopeRef,
-        latest.committedEnvelopeDigest,
+    // SFC-037: Verify exact HMAC-authenticated committed (ref, digest, version) pair against
+    // durable storage BEFORE any retirement or admission! Never trust unauthenticated option refs.
+    const envelopeStore = options.envelopeStore ?? this._envelopeStore ?? null;
+    const authCommittedRef = latest.committedEnvelopeRef ?? null;
+    const authCommittedDigest = latest.committedEnvelopeDigest ?? null;
+    const authMinVersion = latest.minEnvelopeVersion;
+    if (options.committedEnvelopeRef !== undefined && options.committedEnvelopeRef !== null) {
+      const requestedRef = normalizeOptionalRef(options.committedEnvelopeRef, "committedEnvelopeRef");
+      if (authCommittedRef !== null && requestedRef !== authCommittedRef) {
+        throw new SigningError(
+          ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+          `Requested committedEnvelopeRef '${requestedRef}' mismatches authenticated WAL committedEnvelopeRef '${authCommittedRef}'`
+        );
+      }
+    }
+    if (authCommittedDigest !== null || authCommittedRef !== null) {
+      if (authCommittedRef === null || authCommittedDigest === null) {
+        this._fenced = true;
+        throw new SigningError(
+          ErrorCode.ERR_WAL_CORRUPT,
+          "Authenticated WAL committed envelope metadata is incomplete (missing ref or digest); vault fenced"
+        );
+      }
+      const verifiedStore = assertDurableEnvelopeStore(
+        envelopeStore,
+        "OpfsDualSlotWal.recover (authenticated committed envelope verification)"
+      );
+      const check = await verifiedStore.readAndVerifyEnvelope(
+        authCommittedRef,
+        authCommittedDigest,
         this._crypto
       );
-      if (!check.present || !check.intact) {
+      const envVer = check.envelope?.schemaVersion;
+      const versionOk = Number.isSafeInteger(envVer) && envVer >= authMinVersion;
+      const identityOk =
+        check.envelope?.vaultId === this.vaultId &&
+        check.envelope?.keyId === latest.keyId &&
+        check.envelope?.epoch === latest.epoch;
+      if (!check.present || !check.intact || !versionOk || !identityOk) {
         this._fenced = true;
         throw new SigningError(
           ErrorCode.ERR_VAULT_FENCED,
-          `Committed authenticated envelope '${committedEnvelopeRef}' is missing or corrupt (${String(check.reason)}); vault fenced`
+          `Committed authenticated envelope '${authCommittedRef}' failed storage verification (${String(check.reason ?? (!versionOk ? "version_below_floor" : "identity_mismatch"))}); vault fenced`
         );
       }
     }
@@ -1078,16 +1196,27 @@ export class OpfsDualSlotWal {
         (olderRecord.minEnvelopeVersion < latest.minEnvelopeVersion || olderRecord.legacyEnvelopeRef !== null)
     );
     const legacyRefsToCheck = new Set();
-    if (olderRecord?.legacyEnvelopeRef) legacyRefsToCheck.add(olderRecord.legacyEnvelopeRef);
-    if (options.legacyEnvelopeRefToRetire) legacyRefsToCheck.add(options.legacyEnvelopeRefToRetire);
-    if (latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && committedEnvelopeRef !== "envelope-v1.json") {
+    if (olderRecord?.legacyEnvelopeRef && olderRecord.legacyEnvelopeRef !== authCommittedRef) {
+      legacyRefsToCheck.add(olderRecord.legacyEnvelopeRef);
+    }
+    if (
+      olderRecord?.committedEnvelopeRef &&
+      olderRecord.minEnvelopeVersion < latest.minEnvelopeVersion &&
+      olderRecord.committedEnvelopeRef !== authCommittedRef
+    ) {
+      legacyRefsToCheck.add(olderRecord.committedEnvelopeRef);
+    }
+    if (options.legacyEnvelopeRefToRetire && options.legacyEnvelopeRefToRetire !== authCommittedRef) {
+      legacyRefsToCheck.add(options.legacyEnvelopeRefToRetire);
+    }
+    if (latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2 && authCommittedRef !== "envelope-v1.json") {
       legacyRefsToCheck.add("envelope-v1.json");
     }
 
     let storeStillHasLegacy = false;
-    if (envelopeStore && latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2) {
+    if (envelopeStore && isDurableEnvelopeStore(envelopeStore) && latest.minEnvelopeVersion >= ENVELOPE_SCHEMA_VERSION_V2) {
       for (const ref of legacyRefsToCheck) {
-        if (ref !== committedEnvelopeRef && (await envelopeStore.hasEnvelope(ref))) {
+        if (ref !== authCommittedRef && (await envelopeStore.hasEnvelope(ref))) {
           storeStillHasLegacy = true;
         }
       }
@@ -1101,11 +1230,13 @@ export class OpfsDualSlotWal {
         storeStillHasLegacy);
 
     if (needsLogicalRetirement && options.autoRetireLegacy !== false) {
-      if (envelopeStore) {
-        for (const ref of legacyRefsToCheck) {
-          if (ref !== committedEnvelopeRef && (await envelopeStore.hasEnvelope(ref))) {
-            logicalDeletions.push(await envelopeStore.deleteEnvelopeLogical(ref));
-          }
+      const retireStore = assertDurableEnvelopeStore(
+        envelopeStore,
+        "OpfsDualSlotWal.recover (legacy retirement)"
+      );
+      for (const ref of legacyRefsToCheck) {
+        if (ref !== authCommittedRef && (await retireStore.hasEnvelope(ref))) {
+          logicalDeletions.push(await retireStore.deleteEnvelopeLogical(ref));
         }
       }
       if (
@@ -1130,6 +1261,7 @@ export class OpfsDualSlotWal {
             replayFenceIds: latest.replayFenceIds,
             minEnvelopeVersion: latest.minEnvelopeVersion,
             committedEnvelopeDigest: latest.committedEnvelopeDigest,
+            committedEnvelopeRef: latest.committedEnvelopeRef,
             legacyEnvelopeRef: null,
             legacyRetired: true,
             migrationPhase: WalMigrationPhase.Retired,
@@ -1174,6 +1306,7 @@ export class OpfsDualSlotWal {
       replayFenceIds: [...replayFenceSet],
       minEnvelopeVersion: latest.minEnvelopeVersion,
       committedEnvelopeDigest: latest.committedEnvelopeDigest,
+      committedEnvelopeRef: latest.committedEnvelopeRef,
       legacyRetired: latest.legacyRetired,
       migrationPhase: latest.migrationPhase,
       retirementPerformed,
@@ -1227,6 +1360,10 @@ export class OpfsDualSlotWal {
           nextFields.committedEnvelopeDigest !== undefined
             ? nextFields.committedEnvelopeDigest
             : state.latest.committedEnvelopeDigest,
+        committedEnvelopeRef:
+          nextFields.committedEnvelopeRef !== undefined
+            ? nextFields.committedEnvelopeRef
+            : state.latest.committedEnvelopeRef,
         legacyEnvelopeRef:
           nextFields.legacyEnvelopeRef !== undefined
             ? nextFields.legacyEnvelopeRef
@@ -1257,9 +1394,9 @@ export class OpfsDualSlotWal {
   }
 
   // Phase 2 of crash-atomic v1->v2+ upgrade (SFC-010, SFC-028, SFC-037):
-  // Publishes the new minimum envelope version floor and exact committed envelope digest
-  // to the inactive WAL slot ONLY AFTER verifying the target envelope is staged & synced.
-  // Callers MUST hold `withExclusiveVaultLock`.
+  // Publishes the new minimum envelope version floor, exact committed envelope ref, and digest
+  // to the inactive WAL slot ONLY AFTER verifying the target envelope is durably staged & synced.
+  // Callers MUST hold `withExclusiveVaultLock` and supply a durable `envelopeStore`.
   async publishEnvelopeUpgradeLocked({
     targetEnvelope,
     targetEnvelopeDigest = null,
@@ -1268,6 +1405,17 @@ export class OpfsDualSlotWal {
   }) {
     if (!targetEnvelope || typeof targetEnvelope !== "object") {
       throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "publishEnvelopeUpgradeLocked requires targetEnvelope");
+    }
+    const store = assertDurableEnvelopeStore(
+      envelopeStore ?? this._envelopeStore,
+      "publishEnvelopeUpgradeLocked"
+    );
+    const committedRef = normalizeOptionalRef(targetEnvelopeRef, "targetEnvelopeRef");
+    if (!committedRef) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        "publishEnvelopeUpgradeLocked requires non-empty targetEnvelopeRef"
+      );
     }
     const targetVer = parseMinEnvelopeVersion(targetEnvelope.schemaVersion);
     if (targetVer < ENVELOPE_SCHEMA_VERSION_V2) {
@@ -1280,15 +1428,13 @@ export class OpfsDualSlotWal {
     if (targetEnvelopeDigest !== null && targetEnvelopeDigest !== computedDigest) {
       throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Target envelope digest mismatch before WAL publish");
     }
-    // Enforce stage-and-sync BEFORE publish!
-    if (envelopeStore) {
-      const staged = await envelopeStore.readAndVerifyEnvelope(targetEnvelopeRef, computedDigest, this._crypto);
-      if (!staged.present || !staged.intact) {
-        throw new SigningError(
-          ErrorCode.ERR_STORAGE_FAILURE,
-          `Refusing WAL upgrade publish before staged envelope '${targetEnvelopeRef}' is flushed and verified (${String(staged.reason)})`
-        );
-      }
+    // Enforce mandatory durable stage-and-sync BEFORE publish!
+    const staged = await store.readAndVerifyEnvelope(committedRef, computedDigest, this._crypto);
+    if (!staged.present || !staged.intact || staged.envelope?.schemaVersion !== targetVer) {
+      throw new SigningError(
+        ErrorCode.ERR_STORAGE_FAILURE,
+        `Refusing WAL upgrade publish before staged envelope '${committedRef}' (v${targetVer}) is flushed and verified (${String(staged.reason ?? "version_mismatch")})`
+      );
     }
     return this._appendTransitionLocked(
       (state) => {
@@ -1313,12 +1459,13 @@ export class OpfsDualSlotWal {
           replayFenceIds: state.replayFenceIds,
           minEnvelopeVersion: targetVer,
           committedEnvelopeDigest: computedDigest,
+          committedEnvelopeRef: committedRef,
           legacyEnvelopeRef: null,
           legacyRetired: false,
           migrationPhase: WalMigrationPhase.CommittedPendingRetirement,
         };
       },
-      { autoRetireLegacy: false }
+      { autoRetireLegacy: false, envelopeStore: store }
     );
   }
 
@@ -1326,11 +1473,15 @@ export class OpfsDualSlotWal {
   // and OPFS envelope store. Callers MUST hold `withExclusiveVaultLock`.
   async retireLegacyAcrossBothSlotsLocked({
     envelopeStore = null,
-    committedEnvelopeRef = "envelope-v2.json",
+    committedEnvelopeRef = undefined,
     legacyEnvelopeRef = "envelope-v1.json",
   } = {}) {
+    const store = assertDurableEnvelopeStore(
+      envelopeStore ?? this._envelopeStore,
+      "retireLegacyAcrossBothSlotsLocked"
+    );
     return this._recoverLocked({
-      envelopeStore,
+      envelopeStore: store,
       committedEnvelopeRef,
       legacyEnvelopeRefToRetire: legacyEnvelopeRef,
       autoRetireLegacy: true,
@@ -1338,7 +1489,7 @@ export class OpfsDualSlotWal {
   }
 
   // Full crash-atomic v1->v2+ upgrade under exclusive lock:
-  // (1) stage & sync v2 -> (2) publish new A/B commitment -> (3) logically retire v1 across both slots.
+  // (1) stage & sync v2+ durably -> (2) publish new A/B commitment -> (3) logically retire v1 across both slots.
   async commitEnvelopeUpgrade({
     targetEnvelope,
     targetEnvelopeDigest = null,
@@ -1346,26 +1497,36 @@ export class OpfsDualSlotWal {
     legacyEnvelopeRef = "envelope-v1.json",
     envelopeStore = null,
   }) {
+    const store = assertDurableEnvelopeStore(
+      envelopeStore ?? this._envelopeStore,
+      "commitEnvelopeUpgrade"
+    );
+    const committedRef = normalizeOptionalRef(targetEnvelopeRef, "targetEnvelopeRef");
+    if (!committedRef) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        "commitEnvelopeUpgrade requires non-empty targetEnvelopeRef"
+      );
+    }
     return this.withExclusiveVaultLock(async () => {
       const digest = targetEnvelopeDigest ?? (await computeEnvelopeDigest(targetEnvelope, this._crypto));
-      if (envelopeStore) {
-        await envelopeStore.stageAndSyncEnvelope(targetEnvelopeRef, targetEnvelope, digest, this._crypto);
-      }
+      await store.stageAndSyncEnvelope(committedRef, targetEnvelope, digest, this._crypto);
       const published = await this.publishEnvelopeUpgradeLocked({
         targetEnvelope,
         targetEnvelopeDigest: digest,
-        targetEnvelopeRef,
-        envelopeStore,
+        targetEnvelopeRef: committedRef,
+        envelopeStore: store,
       });
       const retired = await this.retireLegacyAcrossBothSlotsLocked({
-        envelopeStore,
-        committedEnvelopeRef: targetEnvelopeRef,
+        envelopeStore: store,
+        committedEnvelopeRef: committedRef,
         legacyEnvelopeRef,
       });
       return Object.freeze({
         published,
         retired,
         committedEnvelopeDigest: digest,
+        committedEnvelopeRef: committedRef,
         minEnvelopeVersion: retired.minEnvelopeVersion,
         bothSlotsLegacyFree: retired.bothSlotsLegacyFree,
         logicalRetirementOnly: true,
@@ -1378,112 +1539,130 @@ export class OpfsDualSlotWal {
     });
   }
 
-  async reserveAttemptLocked({ requestId, inputDigest, keyId, epoch, keyBindingDigest }) {
-    return this._appendTransitionLocked((state) => {
-      if (state.latest.state === WalRecordState.Revoked) {
-        throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot reserve signing attempt on revoked key");
-      }
-      if (state.latest.state === WalRecordState.InactiveEnrollment) {
-        throw new SigningError(ErrorCode.ERR_KEY_NOT_ACTIVE, "Cannot sign with inactive enrollment");
-      }
-      if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
-        throw new SigningError(ErrorCode.ERR_EPOCH_MISMATCH, "Vault keyId or epoch mismatch during reservation");
-      }
-      if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
-        throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Mandatory 64-hex keyBindingDigest missing during reservation");
-      }
-      if (state.latest.keyBindingDigest !== keyBindingDigest) {
-        throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Vault keyBindingDigest mismatch during reservation");
-      }
-      if (state.replayFenceIds.includes(requestId)) {
-        throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Request ${requestId} is fenced/already consumed in WAL`);
-      }
-      if (state.replayFenceIds.length >= this._maxReplayFenceIds) {
-        throw new SigningError(
-          ErrorCode.ERR_REPLAY_FENCE_FULL,
-          `WAL replay fence reached strict capacity (${this._maxReplayFenceIds}); refusing silent eviction`,
-          { requestId }
-        );
-      }
+  async reserveAttemptLocked({ requestId, inputDigest, keyId, epoch, keyBindingDigest, envelopeStore = null }) {
+    return this._appendTransitionLocked(
+      (state) => {
+        if (state.latest.state === WalRecordState.Revoked) {
+          throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot reserve signing attempt on revoked key");
+        }
+        if (state.latest.state === WalRecordState.InactiveEnrollment) {
+          throw new SigningError(ErrorCode.ERR_KEY_NOT_ACTIVE, "Cannot sign with inactive enrollment");
+        }
+        if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
+          throw new SigningError(ErrorCode.ERR_EPOCH_MISMATCH, "Vault keyId or epoch mismatch during reservation");
+        }
+        if (typeof keyBindingDigest !== "string" || !/^[0-9a-f]{64}$/.test(keyBindingDigest)) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Mandatory 64-hex keyBindingDigest missing during reservation");
+        }
+        if (state.latest.keyBindingDigest !== keyBindingDigest) {
+          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Vault keyBindingDigest mismatch during reservation");
+        }
+        if (state.replayFenceIds.includes(requestId)) {
+          throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Request ${requestId} is fenced/already consumed in WAL`);
+        }
+        if (state.replayFenceIds.length >= this._maxReplayFenceIds) {
+          throw new SigningError(
+            ErrorCode.ERR_REPLAY_FENCE_FULL,
+            `WAL replay fence reached strict capacity (${this._maxReplayFenceIds}); refusing silent eviction`,
+            { requestId }
+          );
+        }
 
-      const nextCounter = nextU64(state.latest.attemptCounter, "attemptCounter");
-      const nextFences = [...state.replayFenceIds, requestId];
-      return {
-        state: WalRecordState.Reserved,
-        attemptCounter: nextCounter,
-        completedAttemptCounter: null,
-        requestId,
-        inputDigest,
-        replayFenceIds: nextFences,
-      };
-    });
+        const nextCounter = nextU64(state.latest.attemptCounter, "attemptCounter");
+        const nextFences = [...state.replayFenceIds, requestId];
+        return {
+          state: WalRecordState.Reserved,
+          attemptCounter: nextCounter,
+          completedAttemptCounter: null,
+          requestId,
+          inputDigest,
+          replayFenceIds: nextFences,
+        };
+      },
+      { envelopeStore: envelopeStore ?? this._envelopeStore }
+    );
   }
 
-  async commitCompletedLocked({ requestId, inputDigest, reservedAttemptCounter, cleanupReceipt }) {
+  async commitCompletedLocked({
+    requestId,
+    inputDigest,
+    reservedAttemptCounter,
+    cleanupReceipt,
+    envelopeStore = null,
+  }) {
     if (!cleanupReceipt || cleanupReceipt.preFallbackSecretOr !== 0 || cleanupReceipt.fullMemoryOr !== 0) {
       throw new SigningError(
         ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
         "Refusing to commit Completed WAL record without verified zero-readback CleanupReceipt"
       );
     }
-    return this._appendTransitionLocked((state) => {
-      if (state.latest.state !== WalRecordState.Reserved || state.latest.requestId !== requestId) {
-        throw new SigningError(
-          ErrorCode.ERR_WAL_CORRUPT,
-          `Cannot commit Completed record: latest WAL state is ${state.latest.state} for ${String(state.latest.requestId)}`
-        );
-      }
-      if (state.latest.inputDigest !== inputDigest) {
-        throw new SigningError(
-          ErrorCode.ERR_WAL_CORRUPT,
-          `Completed WAL inputDigest mismatch: reserved=${String(state.latest.inputDigest)}, commit=${String(inputDigest)}`
-        );
-      }
-      const parsedCompletedCtr = parseU64(reservedAttemptCounter, "reservedAttemptCounter");
-      if (parsedCompletedCtr !== state.latest.attemptCounter) {
-        throw new SigningError(
-          ErrorCode.ERR_WAL_CORRUPT,
-          `Completed WAL attemptCounter mismatch: reserved=${state.latest.attemptCounter}, commit=${parsedCompletedCtr}`
-        );
-      }
-      return {
-        state: WalRecordState.Completed,
-        attemptCounter: state.latest.attemptCounter,
-        completedAttemptCounter: parsedCompletedCtr,
-        requestId,
-        inputDigest,
-        replayFenceIds: state.replayFenceIds,
-      };
-    });
-  }
-
-  async activateEnrollment({ keyId, epoch, keyBindingDigest }) {
-    return this.withExclusiveVaultLock(() =>
-      this._appendTransitionLocked((state) => {
-        if (state.latest.state !== WalRecordState.InactiveEnrollment) {
-          throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, `Expected InactiveEnrollment, got ${state.latest.state}`);
+    return this._appendTransitionLocked(
+      (state) => {
+        if (state.latest.state !== WalRecordState.Reserved || state.latest.requestId !== requestId) {
+          throw new SigningError(
+            ErrorCode.ERR_WAL_CORRUPT,
+            `Cannot commit Completed record: latest WAL state is ${state.latest.state} for ${String(state.latest.requestId)}`
+          );
         }
-        if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
-          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Enrollment activation keyId/epoch mismatch");
+        if (state.latest.inputDigest !== inputDigest) {
+          throw new SigningError(
+            ErrorCode.ERR_WAL_CORRUPT,
+            `Completed WAL inputDigest mismatch: reserved=${String(state.latest.inputDigest)}, commit=${String(inputDigest)}`
+          );
+        }
+        const parsedCompletedCtr = parseU64(reservedAttemptCounter, "reservedAttemptCounter");
+        if (parsedCompletedCtr !== state.latest.attemptCounter) {
+          throw new SigningError(
+            ErrorCode.ERR_WAL_CORRUPT,
+            `Completed WAL attemptCounter mismatch: reserved=${state.latest.attemptCounter}, commit=${parsedCompletedCtr}`
+          );
         }
         return {
-          state: WalRecordState.Active,
-          keyBindingDigest: keyBindingDigest ?? state.latest.keyBindingDigest,
+          state: WalRecordState.Completed,
+          attemptCounter: state.latest.attemptCounter,
+          completedAttemptCounter: parsedCompletedCtr,
+          requestId,
+          inputDigest,
+          replayFenceIds: state.replayFenceIds,
         };
-      })
+      },
+      { envelopeStore: envelopeStore ?? this._envelopeStore }
     );
   }
 
-  async flushRevocation({ keyId, epoch }) {
+  async activateEnrollment({ keyId, epoch, keyBindingDigest, envelopeStore = null }) {
     return this.withExclusiveVaultLock(() =>
-      this._appendTransitionLocked((state) => {
-        if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
-          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Revocation keyId/epoch mismatch");
-        }
-        return {
-          state: WalRecordState.Revoked,
-        };
-      })
+      this._appendTransitionLocked(
+        (state) => {
+          if (state.latest.state !== WalRecordState.InactiveEnrollment) {
+            throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, `Expected InactiveEnrollment, got ${state.latest.state}`);
+          }
+          if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
+            throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Enrollment activation keyId/epoch mismatch");
+          }
+          return {
+            state: WalRecordState.Active,
+            keyBindingDigest: keyBindingDigest ?? state.latest.keyBindingDigest,
+          };
+        },
+        { envelopeStore: envelopeStore ?? this._envelopeStore }
+      )
+    );
+  }
+
+  async flushRevocation({ keyId, epoch, envelopeStore = null }) {
+    return this.withExclusiveVaultLock(() =>
+      this._appendTransitionLocked(
+        (state) => {
+          if (state.latest.keyId !== keyId || state.latest.epoch !== epoch) {
+            throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Revocation keyId/epoch mismatch");
+          }
+          return {
+            state: WalRecordState.Revoked,
+          };
+        },
+        { envelopeStore: envelopeStore ?? this._envelopeStore }
+      )
     );
   }
 }

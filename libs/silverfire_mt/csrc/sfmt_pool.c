@@ -11,8 +11,9 @@
  *     host `waitpid(-1, 0)` reapers and `SIGCHLD = SIG_IGN` / `SA_NOCLDWAIT`
  *     autoreaping.
  *   - Why `CLONE_AUTOREAP` is required alongside `CLONE_PIDFD` and `exit_signal = 0`:
- *     On Linux (`fs/exec.c:begin_new_exec()`), `execve`/`execveat` unconditionally
- *     resets a non-autoreap child's `exit_signal` from `0` back to `SIGCHLD`.
+ *     On Linux (`kernel/exit.c:exit_notify()`, via the `self_exec_id != parent->self_exec_id`
+ *     check), `execve`/`execveat` causes a non-autoreap child's exit signal to reset
+ *     from `0` back to `SIGCHLD`.
  *     `CLONE_AUTOREAP` (which enforces `exit_signal = 0` in the kernel ABI —
  *     passing `SIGCHLD` returns `EINVAL`) survives `execveat`, keeping exit
  *     status exclusively bound to the owned `pidfd` (`PIDFD_GET_INFO` with
@@ -40,6 +41,7 @@
 #include <limits.h>
 #include <poll.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,7 +63,9 @@
 #endif
 
 #ifndef CLONE_AUTOREAP
-#define CLONE_AUTOREAP (1ULL << 34)
+#error "linux/sched.h lacks CLONE_AUTOREAP; refusing unverified fallback bit definition (SFC-015, M5)"
+#elif (CLONE_AUTOREAP) != (1ULL << 34)
+#error "linux/sched.h defines CLONE_AUTOREAP with a conflicting bit value (expected 1ULL << 34)"
 #endif
 #ifndef CLOSE_RANGE_CLOEXEC
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
@@ -78,9 +82,29 @@
 
 #if !defined(__linux__) || !defined(SO_DOMAIN) || !defined(SO_PEERCRED) || \
     !defined(SYS_clone3) || !defined(SYS_pidfd_send_signal) || \
-    !defined(SYS_execveat) || !defined(CLONE_PIDFD)
-#error "silverfire_mt requires Linux SO_DOMAIN, SO_PEERCRED, clone3(CLONE_PIDFD), execveat, and pidfd_send_signal (SFC-015, SFC-031, SFC-038)"
+    !defined(SYS_execveat) || !defined(CLONE_PIDFD) || \
+    !defined(SYS_rt_sigaction) || !defined(SYS_rt_sigprocmask) || \
+    !defined(SYS_openat) || !defined(SYS_getdents64) || \
+    !defined(SYS_fcntl) || !defined(SYS_close)
+#error "silverfire_mt requires Linux SO_DOMAIN, SO_PEERCRED, clone3(CLONE_PIDFD|CLONE_AUTOREAP), execveat, pidfd_send_signal, rt_sigaction, rt_sigprocmask, openat, getdents64 (SFC-015, SFC-031, SFC-038)"
 #endif
+
+/* Raw Linux kernel ABI layout for SYS_rt_sigaction on 64-bit Linux (aarch64/x86_64). */
+typedef struct {
+  void (*k_sa_handler)(int);
+  unsigned long k_sa_flags;
+  void (*k_sa_restorer)(void);
+  uint64_t k_sa_mask;
+} sfmt_kernel_sigaction_t;
+
+/* Raw Linux kernel ABI layout for SYS_getdents64. */
+struct sfmt_linux_dirent64 {
+  uint64_t d_ino;
+  int64_t d_off;
+  uint16_t d_reclen;
+  uint8_t d_type;
+  char d_name[];
+};
 
 static int32_t sfmt_validate_bootstrap_identity(
     int32_t expected_ppid, int32_t actual_ppid, int32_t sock_domain,
@@ -135,52 +159,81 @@ static int32_t sfmt_classify_pidfd_reap_disposition(
 
 /*
  * Extended pure pidfd reap disposition classifier (`SFC-038`):
- *   - Combines `waitid(P_PIDFD, ..., WEXITED | WNOHANG | __WALL)` with
- *     `ioctl(pidfd, PIDFD_GET_INFO, ...)` (`PIDFD_INFO_EXIT`, `PIDFD_INFO_PID`).
- *   - For `CLONE_PIDFD | CLONE_AUTOREAP` children:
- *       * While alive: `waitid` returns `0, exited_pid == 0` and `info.ppid == self_pid`
- *         with `has_exit_info == 0` -> `SFMT_REAP_RETRYABLE_STILL_RUNNING`.
- *       * Once exited: kernel autoreaps into `pidfs` (zero zombie, unstolen by
- *         any competing `waitpid(-1)`), so `waitid` returns `-1/ECHILD` while
- *         `PIDFD_GET_INFO` reports `has_exit_info == 1` -> `SFMT_REAP_CONFIRMED_EXITED`.
- *   - For foreign live pidfds (e.g. `self_pidfd`) or invalid fds:
- *       * `waitid` returns `-1/ECHILD|EBADF|EINVAL` and `has_exit_info == 0`
- *         -> `SFMT_REAP_OWNERSHIP_LOST` BEFORE any signal is sent!
+ *   - Combines `waitid(P_PIDFD, ..., WEXITED | WNOHANG | __WALL)`,
+ *     `ioctl(pidfd, PIDFD_GET_INFO, ...)` (`PIDFD_INFO_EXIT`, `PIDFD_INFO_PID`),
+ *     AND spawn-recorded `pidfs` identity verification (`ino_match`: `fstat(pidfd)`
+ *     `(st_dev, st_ino)` + `owner_pid == self_pid`).
+ *   - Production spawns exclusively use `CLONE_PIDFD | CLONE_AUTOREAP` (`autoreap_mode = 1`,
+ *     zero non-autoreap fallback).
+ *   - EVERY `CONFIRMED_EXITED` and `RETRYABLE_STILL_RUNNING` path (including
+ *     `ECHILD && has_exit_info` and `wait_rc == 0`) requires BOTH `ino_match != 0`
+ *     AND `info_ppid == self_pid` (`info_ppid > 0 && self_pid > 0`), and any
+ *     `wait_rc == 0` with `info_rc != 0` fails closed with `OWNERSHIP_LOST`
+ *     BEFORE any signal is sent!
  */
 static int32_t sfmt_classify_pidfd_reap_disposition_v2(
     int32_t pidfd, int32_t wait_rc, int32_t exited_pid, int32_t wait_errno,
     int32_t autoreap_mode, int32_t info_rc, int32_t has_exit_info,
-    int32_t info_ppid, int32_t self_pid) {
+    int32_t info_ppid, int32_t self_pid, int32_t ino_match) {
+  if (pidfd < 0 || self_pid <= 0 || ino_match == 0 ||
+      info_ppid <= 0 || info_ppid != self_pid) {
+    return SFMT_REAP_OWNERSHIP_LOST;
+  }
   int32_t base = sfmt_classify_pidfd_reap_disposition(
       pidfd, wait_rc, exited_pid, wait_errno);
-  if (pidfd < 0) return SFMT_REAP_OWNERSHIP_LOST;
-  if (base == SFMT_REAP_CONFIRMED_EXITED) return SFMT_REAP_CONFIRMED_EXITED;
+  if (base == SFMT_REAP_CONFIRMED_EXITED) {
+    return SFMT_REAP_CONFIRMED_EXITED;
+  }
   if (wait_rc == 0) {
-    if (autoreap_mode != 0 && info_rc == 0 && has_exit_info != 0) {
-      return SFMT_REAP_CONFIRMED_EXITED;
-    }
-    if (info_rc == 0 && info_ppid > 0 && self_pid > 0 && info_ppid != self_pid) {
+    if (info_rc != 0) {
       return SFMT_REAP_OWNERSHIP_LOST;
+    }
+    if (autoreap_mode != 0 && has_exit_info != 0) {
+      return SFMT_REAP_CONFIRMED_EXITED;
     }
     return SFMT_REAP_RETRYABLE_STILL_RUNNING;
   }
-  if (wait_errno == ECHILD && autoreap_mode != 0 && info_rc == 0 && has_exit_info != 0) {
+  if (wait_errno == ECHILD && autoreap_mode != 0 && info_rc == 0 &&
+      has_exit_info != 0) {
     return SFMT_REAP_CONFIRMED_EXITED;
   }
   return base;
 }
 
 /*
- * Typed `clone3` errno classifier (`SFC-016`): distinguishes kernel absence /
- * seccomp `ENOSYS`, policy denial `EPERM`, and unsupported arguments / ABI
- * `EINVAL` (including kernels lacking `CLONE_AUTOREAP`).
+ * Pure launch-failure teardown classifier (`SFC-015`/`SFC-038`):
+ * Preserves ownership and surfaces `SFMT_SPAWN_FAIL_WORKER_LOST` whenever early
+ * launch teardown fails to confirm child quiescence (`RETRYABLE_STILL_RUNNING`
+ * or `OWNERSHIP_LOST`), instead of silently discarding the tracked cleanup result.
+ */
+static int32_t sfmt_classify_launch_cleanup(
+    int32_t reap_rc, int32_t fail_disp, int32_t primary_err,
+    int32_t *out_fail_class, int32_t *out_must_quarantine) {
+  if (reap_rc == 1 && fail_disp == SFMT_REAP_CONFIRMED_EXITED) {
+    if (out_fail_class) *out_fail_class = SFMT_SPAWN_FAIL_EXEC;
+    if (out_must_quarantine) *out_must_quarantine = 0;
+    return -(primary_err > 0 ? primary_err : ENOEXEC);
+  }
+  if (out_fail_class) *out_fail_class = SFMT_SPAWN_FAIL_WORKER_LOST;
+  if (fail_disp == SFMT_REAP_RETRYABLE_STILL_RUNNING) {
+    if (out_must_quarantine) *out_must_quarantine = 1;
+    return -EAGAIN;
+  }
+  if (out_must_quarantine) *out_must_quarantine = 0;
+  return -ECHILD;
+}
+
+/*
+ * Typed `clone3` errno classifier (`SFC-016`): casts to `int64_t` before
+ * negation so `INT32_MIN` never triggers signed overflow UB.
  */
 int32_t sfmt_classify_clone3_errno(int32_t err) {
-  int32_t e = err < 0 ? -err : err;
-  if (e == 0) return SFMT_SPAWN_FAIL_NONE;
-  if (e == ENOSYS) return SFMT_SPAWN_FAIL_CLONE3_ENOSYS;
-  if (e == EPERM) return SFMT_SPAWN_FAIL_CLONE3_EPERM;
-  if (e == EINVAL) return SFMT_SPAWN_FAIL_CLONE3_EINVAL;
+  int64_t e64 = (int64_t)err;
+  if (e64 < 0) e64 = -e64;
+  if (e64 == 0) return SFMT_SPAWN_FAIL_NONE;
+  if (e64 == (int64_t)ENOSYS) return SFMT_SPAWN_FAIL_CLONE3_ENOSYS;
+  if (e64 == (int64_t)EPERM) return SFMT_SPAWN_FAIL_CLONE3_EPERM;
+  if (e64 == (int64_t)EINVAL) return SFMT_SPAWN_FAIL_CLONE3_EINVAL;
   return SFMT_SPAWN_FAIL_CLONE3_OTHER;
 }
 
@@ -260,6 +313,176 @@ int32_t sfmt_validate_ipc_header_raw(
 static volatile sig_atomic_t g_sfmt_eintr_hits = 0;
 static int32_t g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_NONE;
 
+/*
+ * Spawn-time `pidfd` identity table (`SFC-038`) and tracked launch-teardown
+ * quarantine (`SFC-015`). Protected by an atomic spinlock so multithreaded
+ * hosts can spawn/reap workers concurrently without libc pthread mutex deps.
+ */
+typedef struct {
+  int32_t active;
+  int32_t fd;
+  int32_t owner_pid;
+  int32_t child_pid;
+  uint64_t st_dev;
+  uint64_t st_ino;
+} sfmt_pidfd_identity_t;
+
+static sfmt_pidfd_identity_t g_sfmt_pidfd_identities[SFMT_MAX_TRACKED_PIDFDS];
+static int32_t g_sfmt_quarantined_spawn_pidfds[SFMT_MAX_POLL_FDS];
+static int32_t g_sfmt_quarantined_spawn_count = 0;
+static volatile int g_sfmt_table_lock = 0;
+
+SFMT_PARENT_SEC static void sfmt_table_lock(void) {
+  while (__atomic_test_and_set(&g_sfmt_table_lock, __ATOMIC_ACQUIRE)) {
+  }
+}
+
+SFMT_PARENT_SEC static void sfmt_table_unlock(void) {
+  __atomic_clear(&g_sfmt_table_lock, __ATOMIC_RELEASE);
+}
+
+SFMT_PARENT_SEC static int32_t sfmt_register_pidfd_identity(
+    int32_t fd, int32_t child_pid, int32_t owner_pid,
+    uint64_t st_dev, uint64_t st_ino) {
+  if (fd < 0 || child_pid <= 0 || owner_pid <= 0 || st_ino == 0ULL) {
+    return -EINVAL;
+  }
+  sfmt_table_lock();
+  int32_t slot = -1;
+  for (int32_t i = 0; i < SFMT_MAX_TRACKED_PIDFDS; i++) {
+    if (g_sfmt_pidfd_identities[i].active &&
+        g_sfmt_pidfd_identities[i].fd == fd) {
+      slot = i;
+      break;
+    }
+    if (!g_sfmt_pidfd_identities[i].active && slot < 0) {
+      slot = i;
+    }
+  }
+  if (slot < 0) {
+    /* Reclaim any slot from a prior process or closed/reused FD. */
+    for (int32_t i = 0; i < SFMT_MAX_TRACKED_PIDFDS; i++) {
+      if (g_sfmt_pidfd_identities[i].owner_pid != owner_pid) {
+        slot = i;
+        break;
+      }
+      struct stat cur_st;
+      if (fstat(g_sfmt_pidfd_identities[i].fd, &cur_st) != 0 ||
+          (uint64_t)cur_st.st_dev != g_sfmt_pidfd_identities[i].st_dev ||
+          (uint64_t)cur_st.st_ino != g_sfmt_pidfd_identities[i].st_ino) {
+        slot = i;
+        break;
+      }
+    }
+  }
+  if (slot < 0) {
+    sfmt_table_unlock();
+    return -ENOSPC;
+  }
+  g_sfmt_pidfd_identities[slot].active = 1;
+  g_sfmt_pidfd_identities[slot].fd = fd;
+  g_sfmt_pidfd_identities[slot].owner_pid = owner_pid;
+  g_sfmt_pidfd_identities[slot].child_pid = child_pid;
+  g_sfmt_pidfd_identities[slot].st_dev = st_dev;
+  g_sfmt_pidfd_identities[slot].st_ino = st_ino;
+  sfmt_table_unlock();
+  return 0;
+}
+
+SFMT_PARENT_SEC static int32_t sfmt_verify_pidfd_identity(
+    int32_t fd, int32_t self_pid, int32_t *out_recorded_ppid) {
+  if (out_recorded_ppid) *out_recorded_ppid = 0;
+  if (fd < 0 || self_pid <= 0) return 0;
+  struct stat st;
+  if (fstat(fd, &st) != 0 || st.st_ino == 0) return 0;
+  int32_t matched = 0;
+  sfmt_table_lock();
+  for (int32_t i = 0; i < SFMT_MAX_TRACKED_PIDFDS; i++) {
+    if (g_sfmt_pidfd_identities[i].active &&
+        g_sfmt_pidfd_identities[i].fd == fd &&
+        g_sfmt_pidfd_identities[i].owner_pid == self_pid &&
+        g_sfmt_pidfd_identities[i].st_dev == (uint64_t)st.st_dev &&
+        g_sfmt_pidfd_identities[i].st_ino == (uint64_t)st.st_ino) {
+      matched = 1;
+      if (out_recorded_ppid) {
+        *out_recorded_ppid = g_sfmt_pidfd_identities[i].owner_pid;
+      }
+      break;
+    }
+  }
+  sfmt_table_unlock();
+  return matched;
+}
+
+SFMT_PARENT_SEC static void sfmt_unregister_pidfd_identity(int32_t fd) {
+  if (fd < 0) return;
+  sfmt_table_lock();
+  for (int32_t i = 0; i < SFMT_MAX_TRACKED_PIDFDS; i++) {
+    if (g_sfmt_pidfd_identities[i].active &&
+        g_sfmt_pidfd_identities[i].fd == fd) {
+      g_sfmt_pidfd_identities[i].active = 0;
+      g_sfmt_pidfd_identities[i].fd = -1;
+      g_sfmt_pidfd_identities[i].owner_pid = 0;
+      g_sfmt_pidfd_identities[i].child_pid = 0;
+      g_sfmt_pidfd_identities[i].st_dev = 0ULL;
+      g_sfmt_pidfd_identities[i].st_ino = 0ULL;
+    }
+  }
+  sfmt_table_unlock();
+}
+
+SFMT_PARENT_SEC static int32_t sfmt_quarantine_spawn_pidfd(int32_t pidfd) {
+  if (pidfd < 0) return -EINVAL;
+  sfmt_table_lock();
+  if (g_sfmt_quarantined_spawn_count >= SFMT_MAX_POLL_FDS) {
+    sfmt_table_unlock();
+    return -ENOSPC;
+  }
+  g_sfmt_quarantined_spawn_pidfds[g_sfmt_quarantined_spawn_count++] = pidfd;
+  sfmt_table_unlock();
+  return 0;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_quarantined_spawn_pidfd_count(void) {
+  sfmt_table_lock();
+  int32_t n = g_sfmt_quarantined_spawn_count;
+  sfmt_table_unlock();
+  return n;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_reap_quarantined_spawn_pidfds(
+    int32_t grace_ms, int32_t flags) {
+  int32_t local_pfds[SFMT_MAX_POLL_FDS];
+  int32_t disp[SFMT_MAX_POLL_FDS];
+  int32_t count = 0;
+
+  sfmt_table_lock();
+  count = g_sfmt_quarantined_spawn_count;
+  for (int32_t i = 0; i < count; i++) {
+    local_pfds[i] = g_sfmt_quarantined_spawn_pidfds[i];
+  }
+  g_sfmt_quarantined_spawn_count = 0;
+  sfmt_table_unlock();
+
+  if (count == 0) return 0;
+
+  int32_t rc = sfmt_kill_and_reap_pidfds_tracked(
+      local_pfds, count, grace_ms, flags, disp);
+
+  /* Re-enqueue any still-running pidfds so ownership is NEVER lost. */
+  sfmt_table_lock();
+  for (int32_t i = 0; i < count; i++) {
+    if (disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && local_pfds[i] >= 0) {
+      if (g_sfmt_quarantined_spawn_count < SFMT_MAX_POLL_FDS) {
+        g_sfmt_quarantined_spawn_pidfds[g_sfmt_quarantined_spawn_count++] =
+            local_pfds[i];
+      }
+    }
+  }
+  sfmt_table_unlock();
+  return rc;
+}
+
 SFMT_PARENT_SEC static void sfmt_eintr_handler(int sig) {
   (void)sig;
   g_sfmt_eintr_hits++;
@@ -295,7 +518,13 @@ SFMT_PARENT_SEC int32_t sfmt_install_eintr_trap(void) {
 
 SFMT_PARENT_SEC int32_t sfmt_eintr_trap_hits(void) { return (int32_t)g_sfmt_eintr_hits; }
 SFMT_PARENT_SEC int32_t sfmt_getpid(void) { return (int32_t)getpid(); }
-int32_t sfmt_close_fd(int32_t fd) { return (fd >= 0 && close(fd) != 0) ? -1 : 0; }
+int32_t sfmt_close_fd(int32_t fd) {
+  if (fd >= 0) {
+    sfmt_unregister_pidfd_identity(fd);
+    return close(fd) != 0 ? -1 : 0;
+  }
+  return 0;
+}
 
 /*
  * Check whether `/proc/<pid>` still exists without calling numeric-PID `kill(pid, 0)`
@@ -341,10 +570,30 @@ SFMT_PARENT_SEC int32_t sfmt_raise_self_signal(int32_t sig) {
 SFMT_PARENT_SEC int32_t sfmt_pidfd_exit_status(int32_t pidfd, int32_t *out_exit_code) {
   if (pidfd < 0 || !out_exit_code) return -EINVAL;
   struct pidfd_info info;
-  memset(&info, 0, sizeof(info));
-  info.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
-  if (ioctl(pidfd, PIDFD_GET_INFO, &info) != 0) {
-    return -(errno ? errno : EIO);
+  int irc = -1;
+  int ierr = 0;
+  for (int attempt = 0; attempt < 50; attempt++) {
+    memset(&info, 0, sizeof(info));
+    info.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
+    irc = ioctl(pidfd, PIDFD_GET_INFO, &info);
+    if (irc == 0) break;
+    ierr = errno ? errno : EIO;
+    if (ierr == EINTR) continue;
+    if (ierr == ESRCH) {
+      /* On Linux CLONE_AUTOREAP, a few-microsecond window exists between
+       * exit_notify() (POLLIN wakeup) and release_task()->pidfs_exit()
+       * populating PIDFD_INFO_EXIT, during which PIDFD_GET_INFO returns ESRCH. */
+      struct pollfd pf = {.fd = pidfd, .events = POLLIN, .revents = 0};
+      if (poll(&pf, 1, 0) > 0 && (pf.revents & (POLLIN | POLLHUP)) != 0) {
+        struct timespec sl = {0, 100000}; /* 100 us */
+        (void)nanosleep(&sl, NULL);
+        continue;
+      }
+    }
+    return -ierr;
+  }
+  if (irc != 0) {
+    return -(ierr ? ierr : EIO);
   }
   if ((info.mask & PIDFD_INFO_EXIT) != 0) {
     *out_exit_code = info.exit_code;
@@ -487,9 +736,88 @@ SFMT_PARENT_SEC static void sfmt_child_report_and_exit(int err_pipe_wr, int32_t 
   }
 }
 
+/*
+ * Pure decimal FD parser for the raw-syscall child pre-exec `/proc/self/fd`
+ * walker (zero libc calls, zero malloc, zero locks).
+ */
+SFMT_PARENT_SEC static int sfmt_parse_nonneg_fd_raw(const char *s, int *out_fd) {
+  if (!s || s[0] == '\0' || !out_fd) return -1;
+  int val = 0;
+  for (size_t i = 0; s[i] != '\0'; i++) {
+    char c = s[i];
+    if (c < '0' || c > '9') return -1;
+    int d = (int)(c - '0');
+    if (val > (INT_MAX - d) / 10) return -1;
+    val = val * 10 + d;
+  }
+  *out_fd = val;
+  return 0;
+}
+
+/*
+ * Raw-syscall fallback when `close_range(CLOSE_RANGE_CLOEXEC)` fails (`SFC-014`):
+ * Walks `/proc/self/fd` via `SYS_openat` + `SYS_getdents64` (NO hardcoded
+ * 65,536 FD cap!) and sets `FD_CLOEXEC` via `SYS_fcntl` on EVERY non-IPC
+ * descriptor > 2 (`fd != SFMT_WORKER_FD`). Fails closed via
+ * `sfmt_child_report_and_exit` if `/proc/self/fd` cannot be walked or any
+ * descriptor cannot be verified CLOEXEC.
+ */
+SFMT_PARENT_SEC static void sfmt_child_cloexec_via_procfs(int err_pipe_wr) {
+  _Static_assert(offsetof(struct sfmt_linux_dirent64, d_reclen) == 16 &&
+                     offsetof(struct sfmt_linux_dirent64, d_name) == 19,
+                 "linux_dirent64 ABI offsets");
+  long dir_fd = syscall(SYS_openat, AT_FDCWD, "/proc/self/fd",
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
+  if (dir_fd < 0) {
+    sfmt_child_report_and_exit(err_pipe_wr, errno ? errno : ENOENT);
+  }
+  uint8_t dents_buf[4096];
+  for (;;) {
+    long nread = syscall(SYS_getdents64, (int)dir_fd, dents_buf, sizeof(dents_buf));
+    if (nread < 0) {
+      if (errno == EINTR) continue;
+      int saved = errno ? errno : EIO;
+      (void)syscall(SYS_close, (int)dir_fd);
+      sfmt_child_report_and_exit(err_pipe_wr, saved);
+    }
+    if (nread == 0) break;
+    long pos = 0;
+    while (pos < nread) {
+      if (nread - pos < 20) {
+        (void)syscall(SYS_close, (int)dir_fd);
+        sfmt_child_report_and_exit(err_pipe_wr, EIO);
+      }
+      uint16_t reclen = sfmt_read_u16_le(dents_buf + pos + 16);
+      if (reclen < 20 || pos + (long)reclen > nread) {
+        (void)syscall(SYS_close, (int)dir_fd);
+        sfmt_child_report_and_exit(err_pipe_wr, EIO);
+      }
+      const char *name = (const char *)(dents_buf + pos + 19);
+      /* Skip "." and ".."; every other entry in /proc/self/fd MUST be a decimal FD. */
+      if (!(name[0] == '.' &&
+            (name[1] == '\0' || (name[1] == '.' && name[2] == '\0')))) {
+        int fd = -1;
+        if (sfmt_parse_nonneg_fd_raw(name, &fd) != 0) {
+          (void)syscall(SYS_close, (int)dir_fd);
+          sfmt_child_report_and_exit(err_pipe_wr, EIO);
+        }
+        if (fd > 2 && fd != SFMT_WORKER_FD && fd != (int)dir_fd) {
+          if (syscall(SYS_fcntl, fd, F_SETFD, FD_CLOEXEC) != 0) {
+            int saved = errno ? errno : EBADF;
+            (void)syscall(SYS_close, (int)dir_fd);
+            sfmt_child_report_and_exit(err_pipe_wr, saved);
+          }
+        }
+      }
+      pos += (long)reclen;
+    }
+  }
+  (void)syscall(SYS_close, (int)dir_fd);
+}
+
 SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
     int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
-    int32_t pgid_hint, int32_t injected_clone3_errno,
+    int32_t pgid_hint, int32_t injected_clone3_errno, int32_t exec_timeout_ms,
     int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd) {
   char path[SFMT_MAX_PATH], wid_buf[32], ppid_buf[32], fd_buf[16];
   char *envp[2], *argv[8];
@@ -501,7 +829,8 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
 
   g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_NONE;
 
-  if (exec_fd < 0 || !out_fd || !out_pid || !out_pidfd || worker_id < 0) {
+  if (exec_fd < 0 || !out_fd || !out_pid || !out_pidfd || worker_id < 0 ||
+      exec_timeout_ms < 0) {
     g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_ARG;
     return -EINVAL;
   }
@@ -535,6 +864,10 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
     rc = -(errno ? errno : EMFILE);
     goto fail;
   }
+  if (fcntl(err_pipe[0], F_SETFL, O_NONBLOCK) != 0) {
+    rc = -(errno ? errno : EIO);
+    goto fail;
+  }
   do { devnull_in = open("/dev/null", O_RDONLY | O_CLOEXEC); } while (devnull_in < 0 && errno == EINTR);
   if (devnull_in < 0) { rc = -(errno ? errno : ENOENT); goto fail; }
   do { devnull_out = open("/dev/null", O_WRONLY | O_CLOEXEC); } while (devnull_out < 0 && errno == EINTR);
@@ -542,7 +875,7 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
 
   /* Stage every child-needed FD at >= SFMT_MIN_STAGE_FD (5) with FD_CLOEXEC
    * so child dup3(src, 0..3, 0) never collides and close_range(4, ~0U, CLOEXEC)
-   * atomically closes all staged + leaked parent FDs at execveat. */
+   * (or the `/proc/self/fd` fallback) closes all staged + leaked parent FDs at execveat. */
   if (sv[1] < SFMT_MIN_STAGE_FD) {
     int moved = sfmt_stage_fd_above_min(sv[1], SFMT_MIN_STAGE_FD);
     if (moved < 0) { rc = -(errno ? errno : EMFILE); goto fail; }
@@ -570,58 +903,66 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
     use_exec_fd = dup_exec;
   }
 
-  /* Prepare all child arguments, signal structures, and fallback FD limit
-   * completely in the parent BEFORE clone3 (zero malloc/stdio in child). */
+  /* Prepare all child arguments and raw kernel signal structures completely
+   * in the parent BEFORE clone3 (zero malloc/stdio/libc in pre-exec child). */
+  int32_t self_pid = (int32_t)getpid();
   snprintf(fd_buf, sizeof(fd_buf), "%d", SFMT_WORKER_FD);
   snprintf(wid_buf, sizeof(wid_buf), "%d", worker_id);
-  snprintf(ppid_buf, sizeof(ppid_buf), "%d", (int)getpid());
+  snprintf(ppid_buf, sizeof(ppid_buf), "%d", (int)self_pid);
   argv[0] = path; argv[1] = "--sfmt-fd"; argv[2] = fd_buf;
   argv[3] = "--worker-id"; argv[4] = wid_buf;
   argv[5] = "--ppid"; argv[6] = ppid_buf; argv[7] = NULL;
   envp[0] = "LC_ALL=C"; envp[1] = NULL;
 
   pid_t pgid_target = pgid_hint > 0 ? (pid_t)pgid_hint : (pid_t)0;
-  sigset_t all_sigs, saved_mask, empty_mask;
+  sigset_t all_sigs, saved_mask;
   sigfillset(&all_sigs);
-  sigemptyset(&empty_mask);
-  struct sigaction def_sa;
-  memset(&def_sa, 0, sizeof(def_sa));
-  def_sa.sa_handler = SIG_DFL;
-  sigemptyset(&def_sa.sa_mask);
-  def_sa.sa_flags = 0;
+  sigemptyset(&saved_mask);
 
-  int max_fd_fallback = 1024;
-  struct rlimit nofile_rl;
-  if (getrlimit(RLIMIT_NOFILE, &nofile_rl) == 0 && nofile_rl.rlim_cur > 0) {
-    if (nofile_rl.rlim_cur > 65536) max_fd_fallback = 65536;
-    else if (nofile_rl.rlim_cur > 64) max_fd_fallback = (int)nofile_rl.rlim_cur;
-  }
+  sfmt_kernel_sigaction_t def_ksa;
+  memset(&def_ksa, 0, sizeof(def_ksa));
+  def_ksa.k_sa_handler = SIG_DFL;
+  const uint64_t empty_kset = 0ULL;
+  const int max_catchable_sig = (NSIG > 65) ? 64 : (NSIG - 1);
 
   /* Atomic Linux clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal = 0).
    * Separate address space (no CLONE_VM / CLONE_FILES / CLONE_SIGHAND).
-   * Block maskable signals in calling thread across clone3 so no host handler
-   * runs in the child pre-exec window; restore immediately in parent. */
+   * Parent signal mask acquisition via pthread_sigmask is MANDATORY (`SFC-015`):
+   * fail launch closed if masking fails so no host handler can run in the
+   * child pre-exec window. */
   struct clone_args cl_args;
   memset(&cl_args, 0, sizeof(cl_args));
   cl_args.flags = CLONE_PIDFD | CLONE_AUTOREAP;
   cl_args.pidfd = (uint64_t)(uintptr_t)&pidfd;
   cl_args.exit_signal = 0ULL;
 
-  int masked = (sigprocmask(SIG_SETMASK, &all_sigs, &saved_mask) == 0);
+  int mask_err = pthread_sigmask(SIG_SETMASK, &all_sigs, &saved_mask);
+  if (mask_err != 0) {
+    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_CLONE3_OTHER;
+    rc = -(mask_err > 0 ? mask_err : EIO);
+    goto fail;
+  }
+
   long child = syscall(SYS_clone3, &cl_args, sizeof(cl_args));
   int clone_errno = (child < 0) ? errno : 0;
 
   if (child == 0) {
-    /* Minimal syscall-safe child pre-exec window (NO malloc, NO stdio, NO locks,
-     * NO PR_SET_PDEATHSIG, NO MoonBit runtime). */
+    /* Minimal raw-syscall-ONLY child pre-exec window (`SFC-014`/`SFC-015`):
+     * ZERO libc locks, ZERO malloc, ZERO stdio, ZERO libc sigaction/sigprocmask,
+     * ZERO exit() (all errors report via SYS_write + SYS_exit_group). */
     if (syscall(SYS_setpgid, 0, pgid_target) != 0) {
       sfmt_child_report_and_exit(err_pipe[1], errno ? errno : EPERM);
     }
-    (void)sigaction(SIGTERM, &def_sa, NULL);
-    (void)sigaction(SIGINT, &def_sa, NULL);
-    (void)sigaction(SIGPIPE, &def_sa, NULL);
-    (void)sigaction(SIGCHLD, &def_sa, NULL);
-    if (sigprocmask(SIG_SETMASK, &empty_mask, NULL) != 0) {
+    /* Reset ALL catchable signal dispositions (1..NSIG-1, skipping SIGKILL/SIGSTOP)
+     * to SIG_DFL via raw SYS_rt_sigaction BEFORE unmasking, checking every status. */
+    for (int sig = 1; sig <= max_catchable_sig; sig++) {
+      if (sig == SIGKILL || sig == SIGSTOP) continue;
+      if (syscall(SYS_rt_sigaction, sig, &def_ksa, NULL, sizeof(def_ksa.k_sa_mask)) != 0) {
+        sfmt_child_report_and_exit(err_pipe[1], errno ? errno : EINVAL);
+      }
+    }
+    if (syscall(SYS_rt_sigprocmask, SIG_SETMASK, &empty_kset, NULL,
+                sizeof(empty_kset)) != 0) {
       sfmt_child_report_and_exit(err_pipe[1], errno ? errno : EINVAL);
     }
     if (syscall(SYS_dup3, devnull_in, 0, 0) != 0 ||
@@ -632,20 +973,16 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
     }
     if (syscall(SYS_close_range, (unsigned int)(SFMT_WORKER_FD + 1), ~0U,
                 CLOSE_RANGE_CLOEXEC) != 0) {
-      for (int fd = SFMT_WORKER_FD + 1; fd < max_fd_fallback; fd++) {
-        if (fd != use_exec_fd && fd != err_pipe[1]) {
-          (void)syscall(SYS_close, fd);
-        }
-      }
+      /* Fallback: walk /proc/self/fd via SYS_openat/SYS_getdents64 with NO 65536 cap;
+       * fails launch closed if complete descriptor closure cannot be guaranteed. */
+      sfmt_child_cloexec_via_procfs(err_pipe[1]);
     }
     (void)syscall(SYS_execveat, use_exec_fd, "", argv, envp, AT_EMPTY_PATH);
     sfmt_child_report_and_exit(err_pipe[1], errno ? errno : ENOEXEC);
   }
 
   /* Parent path: immediately restore host signal mask and drop child-only FDs. */
-  if (masked) {
-    (void)sigprocmask(SIG_SETMASK, &saved_mask, NULL);
-  }
+  int unmask_err = pthread_sigmask(SIG_SETMASK, &saved_mask, NULL);
   close(devnull_in); devnull_in = -1;
   close(devnull_out); devnull_out = -1;
   close(err_pipe[1]); err_pipe[1] = -1;
@@ -660,47 +997,154 @@ SFMT_PARENT_SEC static int32_t sfmt_spawn_worker_fd_core(
   }
 
   if (pidfd < 0) {
-    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_CLONE3_OTHER;
+    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_WORKER_LOST;
     rc = -EIO;
     goto fail;
   }
-  (void)fcntl(pidfd, F_SETFD, FD_CLOEXEC);
+  if (fcntl(pidfd, F_SETFD, FD_CLOEXEC) != 0) {
+    int saved = errno ? errno : EIO;
+    (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, NULL, 0U);
+    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_WORKER_LOST;
+    if (sfmt_quarantine_spawn_pidfd(pidfd) == 0) {
+      pidfd = -1;
+    }
+    rc = -saved;
+    goto fail;
+  }
 
-  /* Wait on the O_CLOEXEC error pipe: EOF (0 bytes) confirms execveat succeeded;
-   * 4 bytes reports the exact child pre-exec / execveat errno cleanly. */
+  /* Record spawn-time pidfs identity (`st_dev`, `st_ino`, `self_pid`, `child`)
+   * immediately so every reap pass verifies both `st_ino` and `ppid` (`SFC-038`). */
+  struct stat pfd_st;
+  if (fstat(pidfd, &pfd_st) != 0 || pfd_st.st_ino == 0 ||
+      sfmt_register_pidfd_identity(
+          pidfd, (int32_t)child, self_pid,
+          (uint64_t)pfd_st.st_dev, (uint64_t)pfd_st.st_ino) != 0) {
+    (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, NULL, 0U);
+    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_WORKER_LOST;
+    if (sfmt_quarantine_spawn_pidfd(pidfd) == 0) {
+      pidfd = -1;
+    }
+    rc = -ENOSPC;
+    goto fail;
+  }
+
+  /* Observe BOTH the non-blocking O_CLOEXEC error pipe AND `pidfd` under a
+   * strict `CLOCK_MONOTONIC` deadline (`SFC-015`): EOF with 0 bytes confirms
+   * `execveat` succeeded; any error bytes, timeout, pipe error, or parent
+   * signal-mask restoration failure runs tracked teardown preserving ownership. */
   int32_t child_err = 0;
   size_t got = 0;
   uint8_t *ebuf = (uint8_t *)&child_err;
-  while (got < sizeof(child_err)) {
-    ssize_t n = read(err_pipe[0], ebuf + got, sizeof(child_err) - got);
-    if (n > 0) {
-      got += (size_t)n;
-    } else if (n == 0) {
-      break;
-    } else if (errno == EINTR) {
-      continue;
+  int pipe_eof = 0;
+  int timed_out = 0;
+  int pipe_io_err = 0;
+  int child_exited_no_eof = 0;
+
+  if (unmask_err != 0) {
+    pipe_io_err = unmask_err > 0 ? unmask_err : EIO;
+  } else {
+    int64_t start_ms = sfmt_monotonic_ms();
+    if (start_ms <= 0) {
+      pipe_io_err = EIO;
     } else {
-      close(err_pipe[0]); err_pipe[0] = -1;
-      int32_t fail_disp = 0;
-      (void)sfmt_kill_and_reap_pidfds_tracked(
-          &pidfd, 1, 20, SFMT_REAP_FLAG_ALLOW_SIGKILL, &fail_disp);
-      pidfd = -1;
-      g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_EXEC;
-      rc = -EIO;
-      goto fail;
+      int64_t deadline_ms = start_ms + (int64_t)exec_timeout_ms;
+      while (got < sizeof(child_err) && !pipe_eof && !timed_out &&
+             pipe_io_err == 0 && !child_exited_no_eof) {
+        while (got < sizeof(child_err)) {
+          ssize_t n = read(err_pipe[0], ebuf + got, sizeof(child_err) - got);
+          if (n > 0) {
+            got += (size_t)n;
+          } else if (n == 0) {
+            pipe_eof = 1;
+            break;
+          } else if (errno == EINTR) {
+            continue;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            break;
+          } else {
+            pipe_io_err = errno ? errno : EIO;
+            break;
+          }
+        }
+        if (got >= sizeof(child_err) || pipe_eof || pipe_io_err != 0) break;
+
+        int64_t now_ms = sfmt_monotonic_ms();
+        if (now_ms <= 0) {
+          pipe_io_err = EIO;
+          break;
+        }
+        int64_t rem_ms = deadline_ms - now_ms;
+        if (rem_ms <= 0) {
+          timed_out = 1;
+          break;
+        }
+
+        struct pollfd pfds[2];
+        pfds[0].fd = err_pipe[0];
+        pfds[0].events = POLLIN;
+        pfds[0].revents = 0;
+        pfds[1].fd = pidfd;
+        pfds[1].events = POLLIN;
+        pfds[1].revents = 0;
+
+        int prc = poll(pfds, 2, rem_ms > INT_MAX ? INT_MAX : (int)rem_ms);
+        if (prc < 0) {
+          if (errno == EINTR) continue;
+          pipe_io_err = errno ? errno : EIO;
+          break;
+        }
+        if (prc == 0) {
+          timed_out = 1;
+          break;
+        }
+
+        while (got < sizeof(child_err)) {
+          ssize_t n = read(err_pipe[0], ebuf + got, sizeof(child_err) - got);
+          if (n > 0) {
+            got += (size_t)n;
+          } else if (n == 0) {
+            pipe_eof = 1;
+            break;
+          } else if (errno == EINTR) {
+            continue;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            break;
+          } else {
+            pipe_io_err = errno ? errno : EIO;
+            break;
+          }
+        }
+        if (got >= sizeof(child_err) || pipe_eof || pipe_io_err != 0) break;
+
+        if ((pfds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) != 0) {
+          child_exited_no_eof = 1;
+          break;
+        }
+      }
     }
   }
   close(err_pipe[0]); err_pipe[0] = -1;
 
-  if (got > 0) {
-    /* Child failed before/at execveat and called exit_group(127). Confirm exit
-     * strictly through owned pidfd (zero numeric kill / zero waitpid). */
+  if (got > 0 || timed_out || pipe_io_err != 0 || child_exited_no_eof) {
+    /* Child failed or stalled before/at execveat. Confirm exit strictly through
+     * owned pidfd; NEVER discard reap status or close an unconfirmed live pidfd! */
+    int32_t primary_err = (got > 0 && child_err > 0)
+                              ? child_err
+                              : (timed_out ? ETIMEDOUT
+                                           : (pipe_io_err ? pipe_io_err : ENOEXEC));
     int32_t fail_disp = 0;
-    (void)sfmt_kill_and_reap_pidfds_tracked(
+    int32_t reap_rc = sfmt_kill_and_reap_pidfds_tracked(
         &pidfd, 1, 50, SFMT_REAP_FLAG_ALLOW_SIGKILL, &fail_disp);
-    pidfd = -1;
-    g_sfmt_last_spawn_fail_class = SFMT_SPAWN_FAIL_EXEC;
-    rc = -(child_err > 0 ? child_err : ENOEXEC);
+    int32_t fail_class = SFMT_SPAWN_FAIL_EXEC;
+    int32_t must_quarantine = 0;
+    rc = sfmt_classify_launch_cleanup(
+        reap_rc, fail_disp, primary_err, &fail_class, &must_quarantine);
+    g_sfmt_last_spawn_fail_class = fail_class;
+    if (must_quarantine && pidfd >= 0) {
+      if (sfmt_quarantine_spawn_pidfd(pidfd) == 0) {
+        pidfd = -1; /* Ownership transferred to tracked teardown quarantine. */
+      }
+    }
     goto fail;
   }
 
@@ -718,8 +1162,20 @@ fail:
   if (err_pipe[1] >= 0) close(err_pipe[1]);
   if (sv[0] >= 0) close(sv[0]);
   if (sv[1] >= 0) close(sv[1]);
-  if (pidfd >= 0) close(pidfd);
+  if (pidfd >= 0) {
+    sfmt_unregister_pidfd_identity(pidfd);
+    close(pidfd);
+  }
   return rc;
+}
+
+SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd_with_deadline(
+    int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t exec_timeout_ms,
+    int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd) {
+  return sfmt_spawn_worker_fd_core(
+      exec_fd, bin_path, bin_len, worker_id, pgid_hint, 0, exec_timeout_ms,
+      out_fd, out_pid, out_pidfd);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
@@ -727,7 +1183,7 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
     int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd) {
   return sfmt_spawn_worker_fd_core(
       exec_fd, bin_path, bin_len, worker_id, pgid_hint, 0,
-      out_fd, out_pid, out_pidfd);
+      SFMT_SPAWN_EXEC_TIMEOUT_MS, out_fd, out_pid, out_pidfd);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd_test_inject_errno(
@@ -737,7 +1193,7 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd_test_inject_errno(
   int32_t eff = sim_clone3_errno > 0 ? sim_clone3_errno : EINVAL;
   return sfmt_spawn_worker_fd_core(
       exec_fd, bin_path, bin_len, worker_id, pgid_hint, eff,
-      out_fd, out_pid, out_pidfd);
+      SFMT_SPAWN_EXEC_TIMEOUT_MS, out_fd, out_pid, out_pidfd);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
@@ -843,7 +1299,8 @@ SFMT_PARENT_SEC static void sfmt_signal_pidfds(
 
 /*
  * `SFC-038`: Confirm worker exit or live ownership strictly via
- * `waitid(P_PIDFD, pidfd, &si, WEXITED | WNOHANG | __WALL)` paired with
+ * spawn-recorded `fstat(pidfd)` (`st_dev`/`st_ino`) identity verification,
+ * `waitid(P_PIDFD, pidfd, &si, WEXITED | WNOHANG | __WALL)`, and
  * `ioctl(pidfd, PIDFD_GET_INFO, ...)` (`PIDFD_INFO_EXIT`, `PIDFD_INFO_PID`).
  */
 SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
@@ -859,30 +1316,61 @@ SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
       (*remaining)--;
       continue;
     }
-    siginfo_t si;
-    memset(&si, 0, sizeof(si));
-    int wrc = waitid(P_PIDFD, (id_t)pidfds[i], &si, WEXITED | WNOHANG | __WALL);
-    int werr = (wrc < 0) ? errno : 0;
+    int32_t recorded_ppid = 0;
+    int32_t ino_match =
+        sfmt_verify_pidfd_identity(pidfds[i], self_pid, &recorded_ppid);
 
+    siginfo_t si;
+    int wrc = -1;
+    int werr = 0;
     struct pidfd_info pinfo;
-    memset(&pinfo, 0, sizeof(pinfo));
-    pinfo.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
-    int irc = ioctl(pidfds[i], PIDFD_GET_INFO, &pinfo);
+    int irc = -1;
+    for (int probe = 0; probe < 50; probe++) {
+      do {
+        memset(&si, 0, sizeof(si));
+        wrc = waitid(P_PIDFD, (id_t)pidfds[i], &si, WEXITED | WNOHANG | __WALL);
+      } while (wrc < 0 && errno == EINTR);
+      werr = (wrc < 0) ? errno : 0;
+
+      do {
+        memset(&pinfo, 0, sizeof(pinfo));
+        pinfo.mask = PIDFD_INFO_EXIT | PIDFD_INFO_PID;
+        irc = ioctl(pidfds[i], PIDFD_GET_INFO, &pinfo);
+      } while (irc < 0 && errno == EINTR);
+
+      if (irc == 0) break;
+      /* Transient Linux CLONE_AUTOREAP exit_notify()->pidfs_exit() ESRCH window
+       * ONLY for an already-verified spawn-owned pidfs inode (`ino_match != 0`). */
+      if (ino_match != 0 && errno == ESRCH) {
+        struct timespec sl = {0, 100000}; /* 100 us */
+        (void)nanosleep(&sl, NULL);
+        continue;
+      }
+      break;
+    }
     int32_t has_exit = (irc == 0 && (pinfo.mask & PIDFD_INFO_EXIT) != 0) ? 1 : 0;
-    int32_t info_ppid = (irc == 0 && (pinfo.mask & PIDFD_INFO_PID) != 0)
-                            ? (int32_t)pinfo.ppid
-                            : 0;
+    int32_t info_ppid = 0;
+    if (irc == 0 && (pinfo.mask & PIDFD_INFO_PID) != 0) {
+      info_ppid = (int32_t)pinfo.ppid;
+    } else if (irc == 0 && has_exit != 0 && ino_match != 0) {
+      /* On Linux CLONE_AUTOREAP, once the task exits its task_struct is reaped
+       * and PIDFD_INFO_PID is cleared while PIDFD_INFO_EXIT persists on the
+       * immutable pidfs inode verified by ino_match == 1 above. */
+      info_ppid = recorded_ppid;
+    }
 
     int32_t next_d = sfmt_classify_pidfd_reap_disposition_v2(
         pidfds[i], wrc, (int32_t)si.si_pid, werr,
-        1 /* autoreap_mode */, irc, has_exit, info_ppid, self_pid);
+        1 /* autoreap_mode */, irc, has_exit, info_ppid, self_pid, ino_match);
     if (next_d == SFMT_REAP_CONFIRMED_EXITED) {
+      sfmt_unregister_pidfd_identity(pidfds[i]);
       (void)close(pidfds[i]);
       pidfds[i] = -1;
       disp[i] = SFMT_REAP_CONFIRMED_EXITED;
       (*reaped)++;
       (*remaining)--;
     } else if (next_d == SFMT_REAP_OWNERSHIP_LOST) {
+      sfmt_unregister_pidfd_identity(pidfds[i]);
       (void)close(pidfds[i]);
       pidfds[i] = SFMT_PIDFD_LOST;
       disp[i] = SFMT_REAP_OWNERSHIP_LOST;

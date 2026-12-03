@@ -9,11 +9,15 @@
 import {
   CustodyMode,
   ErrorCode,
+  NON_UPGRADABLE_BOUNDARIES,
   SigningError,
+  bytesToHex,
   hexToBytes,
+  isAllZero,
+  zeroAndVerifyBuffer,
 } from "./types.mjs";
 import { executeSingleSigningAttempt } from "./signing_core.mjs";
-import { generateRandomId128 } from "./framing.mjs";
+import { generateRandomId128, sha256 } from "./framing.mjs";
 import { compilePinnedWasmModule } from "./wasm_loader.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import {
@@ -21,8 +25,13 @@ import {
   ATTESTED_WORKER_BUNDLE_SHA256,
 } from "../dist/worker_bundle_pin.mjs";
 import {
+  ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
+  sealSecp256k1DirectPrfEnvelope,
+} from "./envelope.mjs";
+import {
   IndexedDbJournalKeyStore,
   OpfsDualSlotWal,
+  OpfsEnvelopeStore,
   OpfsSyncSlotBackend,
 } from "./opfs_wal.mjs";
 import { IndexedDbP256HandleStore } from "./p256_custody.mjs";
@@ -44,10 +53,142 @@ const ALLOWED_SIGN_ONCE_MSG_KEYS = new Set([
   "keyBindingDigest",
   "secp256k1Envelope",
   "wrappingKey",
+  "rawPrfOutput",
+  "verifiedPrfAssertion",
+  "prfEvalInput",
+  "prfEvalInputHex",
+  "keySlot",
+  "allowLegacyV1Migration",
+  "legacyMigrationConsent",
+  "v1OpenerCutoffEnforced",
+  "committedEnvelopeRef",
+  "legacyEnvelopeRef",
   "compiledModule",
   "compiledWasmSha256",
   "wasmBytes",
 ]);
+
+const ALLOWED_ENROLL_DIRECT_PRF_MSG_KEYS = new Set([
+  "type",
+  "workerId",
+  "requestId",
+  "vaultId",
+  "keyId",
+  "epoch",
+  "keySlot",
+  "signingProfile",
+  "curve",
+  "algorithm",
+  "publicKeyHex",
+  "secretScalar32",
+  "rawPrfOutput",
+  "verifiedPrfAssertion",
+  "prfEvalInput",
+  "prfEvalInputHex",
+  "committedEnvelopeRef",
+  "recoveryRoutes",
+]);
+
+function extractRawSecretViewForCleanup(value) {
+  if (value instanceof ArrayBuffer) {
+    return value.byteLength > 0 ? new Uint8Array(value) : null;
+  }
+  if (value instanceof Uint8Array) {
+    return value.buffer.byteLength > 0 ? value : null;
+  }
+  return null;
+}
+
+function adoptSingleOwnedSecret32(value, label, requestId = null) {
+  if (typeof SharedArrayBuffer !== "undefined") {
+    if (value instanceof SharedArrayBuffer || (ArrayBuffer.isView(value) && value.buffer instanceof SharedArrayBuffer)) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+        `${label} refuses SharedArrayBuffer; requires a single owned 32-byte ArrayBuffer transfer`,
+        { requestId }
+      );
+    }
+  }
+  let view = null;
+  if (value instanceof ArrayBuffer) {
+    if (value.byteLength !== 32) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+        `${label} ArrayBuffer must be exactly 32 bytes, got ${value.byteLength}`,
+        { requestId }
+      );
+    }
+    view = new Uint8Array(value);
+  } else if (value instanceof Uint8Array) {
+    if (value.buffer.byteLength !== 32 || value.byteOffset !== 0 || value.byteLength !== 32) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+        `${label} Uint8Array must exclusively own a 32-byte ArrayBuffer (zero-slice, zero-clone transfer)`,
+        { requestId }
+      );
+    }
+    view = value;
+  } else {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} requires a single owned 32-byte ArrayBuffer or Uint8Array`,
+      { requestId }
+    );
+  }
+  if (isAllZero(view)) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} must be 32 non-zero bytes`,
+      { requestId }
+    );
+  }
+  return view;
+}
+
+function assertWorkerVerifiedPrfAssertion(assertion, requestId = null) {
+  if (!assertion || typeof assertion !== "object" || Array.isArray(assertion)) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_FAILED,
+      "Worker Direct-PRF delegation requires a verified WebAuthn assertion metadata object",
+      { requestId }
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(assertion, "prfOutput") && assertion.prfOutput !== undefined) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      "Worker Direct-PRF verifiedPrfAssertion must not embed raw prfOutput; use single owned rawPrfOutput transfer",
+      { requestId }
+    );
+  }
+  if (assertion.verified !== true || assertion.userPresent !== true || assertion.userVerified !== true) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_FAILED,
+      "Worker Direct-PRF delegation requires verified UP+UV WebAuthn assertion",
+      { requestId }
+    );
+  }
+  if (assertion.authenticatorKind === "physical" && assertion.signatureVerified !== true) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_FAILED,
+      "Worker physical Direct-PRF delegation requires signatureVerified=true",
+      { requestId }
+    );
+  }
+  return assertion;
+}
+
+function decodeOptionalPrfEvalInput(msg) {
+  if (msg.prfEvalInput instanceof Uint8Array) {
+    return msg.prfEvalInput;
+  }
+  if (msg.prfEvalInput instanceof ArrayBuffer) {
+    return new Uint8Array(msg.prfEvalInput);
+  }
+  if (typeof msg.prfEvalInputHex === "string" && msg.prfEvalInputHex.length > 0) {
+    return hexToBytes(msg.prfEvalInputHex, "prfEvalInputHex");
+  }
+  return null;
+}
 
 let attemptConsumed = false;
 // Worker identifier uses CSPRNG (`self.crypto.getRandomValues` via generateRandomId128,
@@ -117,12 +258,14 @@ async function runWorkerCapabilityProbe({ skipOpfsProbe = false } = {}) {
   };
 }
 
-function makeBrowserWal(vaultId, lockTimeoutMs = 5000) {
+function makeBrowserWal(vaultId, lockTimeoutMs = 5000, envelopeStore = null) {
+  const effectiveStore = envelopeStore ?? new OpfsEnvelopeStore(vaultId, self.navigator.storage);
   return new OpfsDualSlotWal({
     vaultId,
     slotBackend: new OpfsSyncSlotBackend(vaultId, self.navigator.storage),
     keyStore: new IndexedDbJournalKeyStore(self.indexedDB, self.crypto),
     locksManager: self.navigator.locks,
+    envelopeStore: effectiveStore,
     cryptoObj: self.crypto,
     lockTimeoutMs,
   });
@@ -190,129 +333,295 @@ self.addEventListener("message", async (event) => {
       return;
     }
 
-    if (msg.type === "sign_once") {
-      for (const key of Object.keys(msg)) {
-        if (!ALLOWED_SIGN_ONCE_MSG_KEYS.has(key)) {
-          throw new SigningError(
-            ErrorCode.ERR_INVALID_REQUEST,
-            `Unsupported or removed sign_once worker field: ${key}`,
-            { requestId: msg.requestId ?? null, details: { unknownKey: key } }
-          );
+    if (msg.type === "enroll_direct_prf_once") {
+      const prfCleanupView = extractRawSecretViewForCleanup(msg.rawPrfOutput);
+      const scalarCleanupView = extractRawSecretViewForCleanup(msg.secretScalar32);
+      try {
+        for (const key of Object.keys(msg)) {
+          if (!ALLOWED_ENROLL_DIRECT_PRF_MSG_KEYS.has(key)) {
+            throw new SigningError(
+              ErrorCode.ERR_INVALID_REQUEST,
+              `Unsupported enroll_direct_prf_once worker field: ${key}`,
+              { requestId: msg.requestId ?? null, details: { unknownKey: key } }
+            );
+          }
         }
-      }
-      if (attemptConsumed) {
-        throw new SigningError(
-          ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION,
-          "Dedicated signing worker refuses second signing request (single-attempt lifetime enforced)",
-          { requestId: msg.requestId ?? null }
-        );
-      }
-      attemptConsumed = true;
-      if (msg.workerId) workerId = String(msg.workerId);
-
-      // Strictly reject any caller-supplied compiledModule or raw wasmBytes on sign_once;
-      // only the worker's own locally SHA-256-verified preloaded module (or fresh local
-      // verification of embedded pinned bytes) is admitted.
-      if (msg.compiledModule !== undefined && msg.compiledModule !== null) {
-        preloadedWasmModule = null;
-        preloadedWasmSha256 = null;
-        throw new SigningError(
-          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-          "Worker sign_once refuses caller-supplied compiledModule without worker-local byte verification",
-          { requestId: msg.requestId ?? null }
-        );
-      }
-      if (
-        msg.compiledWasmSha256 !== undefined &&
-        msg.compiledWasmSha256 !== null &&
-        msg.compiledWasmSha256 !== WASM_SHA256
-      ) {
-        preloadedWasmModule = null;
-        preloadedWasmSha256 = null;
-        throw new SigningError(
-          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-          `Worker sign_once Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`,
-          { requestId: msg.requestId ?? null }
-        );
-      }
-      if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
-        preloadedWasmModule = null;
-        preloadedWasmSha256 = null;
-        throw new SigningError(
-          ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-          "Worker sign_once refuses caller-supplied wasmBytes",
-          { requestId: msg.requestId ?? null }
-        );
-      }
-
-      const compiledModule = preloadedWasmModule;
-      const compiledWasmSha256 = preloadedWasmSha256;
-      preloadedWasmModule = null;
-      preloadedWasmSha256 = null;
-      if (compiledModule !== null) {
-        if (
-          !(compiledModule instanceof WebAssembly.Module) ||
-          typeof compiledWasmSha256 !== "string" ||
-          compiledWasmSha256 !== WASM_SHA256
-        ) {
+        if (attemptConsumed) {
           throw new SigningError(
-            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
-            "Worker preloaded Wasm module failed provenance verification",
+            ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION,
+            "Dedicated signing worker refuses second operation (single-attempt lifetime enforced)",
             { requestId: msg.requestId ?? null }
           );
         }
+        attemptConsumed = true;
+        if (msg.workerId) workerId = String(msg.workerId);
+        preloadedWasmModule = null;
+        preloadedWasmSha256 = null;
+
+        const rawPrfBytes = adoptSingleOwnedSecret32(msg.rawPrfOutput, "rawPrfOutput", msg.requestId ?? null);
+        const secretScalarBytes = adoptSingleOwnedSecret32(
+          msg.secretScalar32,
+          "secretScalar32",
+          msg.requestId ?? null
+        );
+        const verifiedAssertion = assertWorkerVerifiedPrfAssertion(
+          msg.verifiedPrfAssertion,
+          msg.requestId ?? null
+        );
+        const prfEvalInput = decodeOptionalPrfEvalInput(msg);
+        const targetRef =
+          typeof msg.committedEnvelopeRef === "string" && msg.committedEnvelopeRef.length > 0
+            ? msg.committedEnvelopeRef
+            : "envelope-v3.json";
+
+        let sealed;
+        let secretScalarWipeReceipt;
+        try {
+          sealed = await sealSecp256k1DirectPrfEnvelope({
+            secretScalar32: secretScalarBytes,
+            verifiedAssertion,
+            prfOutput: rawPrfBytes,
+            prfEvalInput,
+            vaultId: msg.vaultId,
+            keyId: msg.keyId,
+            epoch: msg.epoch ?? 1,
+            keySlot: msg.keySlot,
+            signingProfile: msg.signingProfile,
+            curve: msg.curve ?? "secp256k1",
+            algorithm: msg.algorithm,
+            publicKeyHex: msg.publicKeyHex,
+            retainedSalts: new Set(),
+            retainedIvs: new Set(),
+            recoveryRoutes: msg.recoveryRoutes ?? null,
+            cryptoObj: self.crypto,
+          });
+        } finally {
+          secretScalarWipeReceipt = zeroAndVerifyBuffer(secretScalarBytes, "worker_enroll_direct_prf_scalar");
+          if (rawPrfBytes.buffer.byteLength > 0) {
+            zeroAndVerifyBuffer(rawPrfBytes, "worker_enroll_direct_prf_raw");
+          }
+        }
+
+        const envelopeStore = new OpfsEnvelopeStore(sealed.envelope.vaultId, self.navigator.storage);
+        await envelopeStore.stageAndSyncEnvelope(targetRef, sealed.envelope, sealed.envelopeDigest, self.crypto);
+        const pubBytes = hexToBytes(sealed.envelope.publicKeyHex, "sealed.envelope.publicKeyHex");
+        const keyBindingDigest = bytesToHex(await sha256(pubBytes, self.crypto));
+        const wal = makeBrowserWal(sealed.envelope.vaultId, 5000, envelopeStore);
+        const walInit = await wal.initializeVault({
+          keyId: sealed.envelope.keyId,
+          epoch: sealed.envelope.epoch,
+          keyBindingDigest,
+          minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
+          committedEnvelopeDigest: sealed.envelopeDigest,
+          committedEnvelopeRef: targetRef,
+          envelopeStore,
+        });
+
+        self.postMessage({
+          ok: true,
+          type: "enroll_direct_prf_result",
+          requestId: msg.requestId ?? null,
+          vaultId: sealed.envelope.vaultId,
+          keyId: sealed.envelope.keyId,
+          epoch: sealed.envelope.epoch,
+          keySlot: sealed.envelope.keySlot,
+          committedEnvelopeRef: targetRef,
+          envelope: sealed.envelope,
+          envelopeDigest: sealed.envelopeDigest,
+          keyBindingDigest,
+          prfDerivationReceipt: sealed.prfDerivationReceipt,
+          secretScalarWipeReceipt,
+          walGeneration: walInit.record.generation.toString(),
+          rawPrfTransitedJs: true,
+          keyEquivalentDekTransitedJs: true,
+          closesWasmSign048: false,
+          erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+          workerAttestation: buildWorkerAttestation(),
+        });
+        return;
+      } finally {
+        if (prfCleanupView && prfCleanupView.buffer.byteLength > 0) {
+          prfCleanupView.fill(0);
+        }
+        if (scalarCleanupView && scalarCleanupView.buffer.byteLength > 0) {
+          scalarCleanupView.fill(0);
+        }
       }
+    }
 
-      const custodyMode = msg.custodyMode ?? CustodyMode.PersistentOpfs;
-      const isPersistent = custodyMode === CustodyMode.PersistentOpfs;
+    if (msg.type === "sign_once") {
+      const prfCleanupView = extractRawSecretViewForCleanup(msg.rawPrfOutput);
+      try {
+        for (const key of Object.keys(msg)) {
+          if (!ALLOWED_SIGN_ONCE_MSG_KEYS.has(key)) {
+            throw new SigningError(
+              ErrorCode.ERR_INVALID_REQUEST,
+              `Unsupported or removed sign_once worker field: ${key}`,
+              { requestId: msg.requestId ?? null, details: { unknownKey: key } }
+            );
+          }
+        }
+        if (attemptConsumed) {
+          throw new SigningError(
+            ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION,
+            "Dedicated signing worker refuses second signing request (single-attempt lifetime enforced)",
+            { requestId: msg.requestId ?? null }
+          );
+        }
+        attemptConsumed = true;
+        if (msg.workerId) workerId = String(msg.workerId);
 
-      const wal = isPersistent ? makeBrowserWal(msg.vaultId) : null;
-      const p256HandleStore = isPersistent ? new IndexedDbP256HandleStore(self.indexedDB) : null;
-      const canonicalInputBytes =
-        msg.canonicalInputBytes instanceof Uint8Array
-          ? msg.canonicalInputBytes
-          : msg.canonicalInputHex
-            ? hexToBytes(msg.canonicalInputHex, "canonicalInputHex")
-            : new Uint8Array(msg.canonicalInputBytes ?? []);
+        // Strictly reject any caller-supplied compiledModule or raw wasmBytes on sign_once;
+        // only the worker's own locally SHA-256-verified preloaded module (or fresh local
+        // verification of embedded pinned bytes) is admitted.
+        if (msg.compiledModule !== undefined && msg.compiledModule !== null) {
+          preloadedWasmModule = null;
+          preloadedWasmSha256 = null;
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            "Worker sign_once refuses caller-supplied compiledModule without worker-local byte verification",
+            { requestId: msg.requestId ?? null }
+          );
+        }
+        if (
+          msg.compiledWasmSha256 !== undefined &&
+          msg.compiledWasmSha256 !== null &&
+          msg.compiledWasmSha256 !== WASM_SHA256
+        ) {
+          preloadedWasmModule = null;
+          preloadedWasmSha256 = null;
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            `Worker sign_once Wasm SHA-256 mismatch: expected ${WASM_SHA256}, got ${String(msg.compiledWasmSha256)}`,
+            { requestId: msg.requestId ?? null }
+          );
+        }
+        if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
+          preloadedWasmModule = null;
+          preloadedWasmSha256 = null;
+          throw new SigningError(
+            ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+            "Worker sign_once refuses caller-supplied wasmBytes",
+            { requestId: msg.requestId ?? null }
+          );
+        }
 
-      const res = await executeSingleSigningAttempt({
-        workerId,
-        requestId: msg.requestId,
-        inputDigestHex: msg.inputDigestHex,
-        custodyMode,
-        profile: msg.profile,
-        canonicalInputBytes,
-        prehashAuthorized: Boolean(msg.prehashAuthorized),
-        keyId: msg.keyId,
-        keyEpoch: msg.keyEpoch,
-        vaultId: msg.vaultId ?? null,
-        publicKeyHex: msg.publicKeyHex ?? null,
-        keyBindingDigest: msg.keyBindingDigest ?? null,
-        p256HandleStore,
-        secp256k1Envelope: msg.secp256k1Envelope ?? null,
-        wrappingKey: msg.wrappingKey ?? null,
-        wal,
-        compiledModule,
-        compiledWasmSha256,
-        cryptoObj: self.crypto,
-      });
+        const compiledModule = preloadedWasmModule;
+        const compiledWasmSha256 = preloadedWasmSha256;
+        preloadedWasmModule = null;
+        preloadedWasmSha256 = null;
+        if (compiledModule !== null) {
+          if (
+            !(compiledModule instanceof WebAssembly.Module) ||
+            typeof compiledWasmSha256 !== "string" ||
+            compiledWasmSha256 !== WASM_SHA256
+          ) {
+            throw new SigningError(
+              ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+              "Worker preloaded Wasm module failed provenance verification",
+              { requestId: msg.requestId ?? null }
+            );
+          }
+        }
 
-      self.postMessage({
-        ok: true,
-        type: "sign_once_result",
-        requestId: res.requestId,
-        signatureHex: res.signatureHex,
-        signature: Array.from(res.signature),
-        publicKeyHex: res.publicKeyHex,
-        cleanupReceipt: res.cleanupReceipt,
-        migratedEnvelope: res.migratedEnvelope ?? null,
-        artifactKind: res.artifactKind,
-        custodyMode: res.custodyMode,
-        ephemeralReport: res.ephemeralReport,
-        walCommit: res.walCommit,
-        workerAttestation: buildWorkerAttestation(),
-      });
-      return;
+        const custodyMode = msg.custodyMode ?? CustodyMode.PersistentOpfs;
+        const isPersistent = custodyMode === CustodyMode.PersistentOpfs;
+
+        const isDirectPrf =
+          msg.secp256k1Envelope?.schemaVersion === ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF;
+        let rawPrfBytes = null;
+        let verifiedPrfAssertion = null;
+        let prfEvalInput = null;
+        if (isDirectPrf) {
+          if (msg.wrappingKey !== undefined && msg.wrappingKey !== null) {
+            throw new SigningError(
+              ErrorCode.ERR_INVALID_REQUEST,
+              "Direct-PRF v3 worker sign_once refuses v2 wrappingKey",
+              { requestId: msg.requestId ?? null }
+            );
+          }
+          rawPrfBytes = adoptSingleOwnedSecret32(msg.rawPrfOutput, "rawPrfOutput", msg.requestId ?? null);
+          verifiedPrfAssertion = assertWorkerVerifiedPrfAssertion(
+            msg.verifiedPrfAssertion,
+            msg.requestId ?? null
+          );
+          prfEvalInput = decodeOptionalPrfEvalInput(msg);
+        } else if (
+          (msg.rawPrfOutput !== undefined && msg.rawPrfOutput !== null) ||
+          (msg.verifiedPrfAssertion !== undefined && msg.verifiedPrfAssertion !== null)
+        ) {
+          throw new SigningError(
+            ErrorCode.ERR_INVALID_REQUEST,
+            "Direct-PRF delegation fields are permitted only for schemaVersion=3 envelopes",
+            { requestId: msg.requestId ?? null }
+          );
+        }
+
+        const envelopeStore = isPersistent ? new OpfsEnvelopeStore(msg.vaultId, self.navigator.storage) : null;
+        const wal = isPersistent ? makeBrowserWal(msg.vaultId, 5000, envelopeStore) : null;
+        const p256HandleStore = isPersistent ? new IndexedDbP256HandleStore(self.indexedDB) : null;
+        const canonicalInputBytes =
+          msg.canonicalInputBytes instanceof Uint8Array
+            ? msg.canonicalInputBytes
+            : msg.canonicalInputHex
+              ? hexToBytes(msg.canonicalInputHex, "canonicalInputHex")
+              : new Uint8Array(msg.canonicalInputBytes ?? []);
+
+        const res = await executeSingleSigningAttempt({
+          workerId,
+          requestId: msg.requestId,
+          inputDigestHex: msg.inputDigestHex,
+          custodyMode,
+          profile: msg.profile,
+          canonicalInputBytes,
+          prehashAuthorized: Boolean(msg.prehashAuthorized),
+          keyId: msg.keyId,
+          keyEpoch: msg.keyEpoch,
+          vaultId: msg.vaultId ?? null,
+          publicKeyHex: msg.publicKeyHex ?? null,
+          keyBindingDigest: msg.keyBindingDigest ?? null,
+          p256HandleStore,
+          secp256k1Envelope: msg.secp256k1Envelope ?? null,
+          wrappingKey: msg.wrappingKey ?? null,
+          rawPrfOutput: rawPrfBytes,
+          verifiedPrfAssertion,
+          prfEvalInput,
+          keySlot: msg.keySlot ?? null,
+          allowLegacyV1Migration: Boolean(msg.allowLegacyV1Migration),
+          legacyMigrationConsent: msg.legacyMigrationConsent ?? null,
+          v1OpenerCutoffEnforced: Boolean(msg.v1OpenerCutoffEnforced),
+          envelopeStore,
+          committedEnvelopeRef: msg.committedEnvelopeRef ?? null,
+          legacyEnvelopeRef: msg.legacyEnvelopeRef ?? null,
+          wal,
+          compiledModule,
+          compiledWasmSha256,
+          cryptoObj: self.crypto,
+        });
+
+        self.postMessage({
+          ok: true,
+          type: "sign_once_result",
+          requestId: res.requestId,
+          signatureHex: res.signatureHex,
+          signature: Array.from(res.signature),
+          publicKeyHex: res.publicKeyHex,
+          cleanupReceipt: res.cleanupReceipt,
+          migratedEnvelope: res.migratedEnvelope ?? null,
+          walMigrationRetirement: res.walMigrationRetirement ?? null,
+          artifactKind: res.artifactKind,
+          custodyMode: res.custodyMode,
+          ephemeralReport: res.ephemeralReport,
+          walCommit: res.walCommit,
+          nonUpgradableBoundaries: res.nonUpgradableBoundaries,
+          workerAttestation: buildWorkerAttestation(),
+        });
+        return;
+      } finally {
+        if (prfCleanupView && prfCleanupView.buffer.byteLength > 0) {
+          prfCleanupView.fill(0);
+        }
+      }
     }
 
     throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, `Unknown worker message type: ${String(msg.type)}`);

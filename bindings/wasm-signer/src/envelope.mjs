@@ -105,16 +105,75 @@ const ALLOWED_ENVELOPE_V3_DIRECT_PRF_KEYS = new Set([
   "recoveryRoutes",
 ]);
 
-function canonicalizeJsonValue(val) {
-  if (val === null || typeof val !== "object") {
+function canonicalizeJsonValue(val, pathLabel = "envelope") {
+  if (val === undefined) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `Envelope canonicalization rejects undefined value at ${pathLabel}`
+    );
+  }
+  if (val === null) {
+    return null;
+  }
+  const valueType = typeof val;
+  if (valueType === "number") {
+    if (!Number.isFinite(val)) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        `Envelope canonicalization rejects non-finite number (${String(val)}) at ${pathLabel}`
+      );
+    }
+    if (Object.is(val, -0)) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        `Envelope canonicalization rejects negative zero at ${pathLabel}`
+      );
+    }
     return val;
   }
-  if (Array.isArray(val)) {
-    return val.map(canonicalizeJsonValue);
+  if (valueType === "string" || valueType === "boolean") {
+    return val;
   }
-  const out = {};
+  if (valueType !== "object") {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `Envelope canonicalization rejects non-JSON type '${valueType}' at ${pathLabel}`
+    );
+  }
+  if (Array.isArray(val)) {
+    const outArr = new Array(val.length);
+    for (let i = 0; i < val.length; i += 1) {
+      if (!Object.prototype.hasOwnProperty.call(val, i)) {
+        throw new SigningError(
+          ErrorCode.ERR_ENVELOPE_MALFORMED,
+          `Envelope canonicalization rejects sparse array hole at ${pathLabel}[${i}]`
+        );
+      }
+      outArr[i] = canonicalizeJsonValue(val[i], `${pathLabel}[${i}]`);
+    }
+    return outArr;
+  }
+  const proto = Object.getPrototypeOf(val);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `Envelope canonicalization requires plain JSON objects at ${pathLabel}`
+    );
+  }
+  if (typeof val.toJSON === "function") {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `Envelope canonicalization rejects custom toJSON property at ${pathLabel}`
+    );
+  }
+  const out = Object.create(null);
   for (const key of Object.keys(val).sort()) {
-    out[key] = canonicalizeJsonValue(val[key]);
+    Object.defineProperty(out, key, {
+      value: canonicalizeJsonValue(val[key], `${pathLabel}.${key}`),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }
@@ -149,13 +208,28 @@ function validateDirectPrfKdfParams(params) {
 }
 
 function normalizeDirectPrfSlot(keySlot) {
-  if (typeof keySlot === "number" && Number.isSafeInteger(keySlot) && keySlot >= 0) {
-    return String(keySlot);
-  }
   if (typeof keySlot === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(keySlot)) {
     return keySlot;
   }
-  throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Invalid Direct-PRF keySlot: ${String(keySlot)}`);
+  throw new SigningError(
+    ErrorCode.ERR_ENVELOPE_MALFORMED,
+    `Invalid Direct-PRF keySlot (canonical string required): ${typeof keySlot === "string" ? keySlot : typeof keySlot}`
+  );
+}
+
+function validateEnvelopeIdentityFields(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope identity header must be a plain object");
+  }
+  if (typeof obj.vaultId !== "string" || obj.vaultId.length === 0 || obj.vaultId.length > 128) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid vaultId");
+  }
+  if (typeof obj.keyId !== "string" || obj.keyId.length === 0 || obj.keyId.length > 128) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid keyId");
+  }
+  if (typeof obj.epoch !== "number" || !Number.isSafeInteger(obj.epoch) || obj.epoch < 1) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope epoch");
+  }
 }
 
 function buildEnvelopeDekWrapAad(canonicalAad, ivBytes, ciphertextBytes) {
@@ -203,6 +277,7 @@ function validatePublicKeyForAlgorithm(algorithm, publicKeyHex) {
 }
 
 export function buildEnvelopeCanonicalAad(header) {
+  validateEnvelopeIdentityFields(header);
   const alg = assertSecp256k1Algorithm(header.algorithm);
   const method = assertEnumValue(WrappingMethod, header.wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
   const pubHex = validatePublicKeyForAlgorithm(alg, header.publicKeyHex);
@@ -212,15 +287,6 @@ export function buildEnvelopeCanonicalAad(header) {
     header.schemaVersion !== ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF
   ) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unsupported envelope schemaVersion: ${String(header.schemaVersion)}`);
-  }
-  if (typeof header.vaultId !== "string" || header.vaultId.length === 0 || header.vaultId.length > 128) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid vaultId");
-  }
-  if (typeof header.keyId !== "string" || header.keyId.length === 0 || header.keyId.length > 128) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid keyId");
-  }
-  if (!Number.isSafeInteger(header.epoch) || header.epoch < 1) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope epoch");
   }
   const rawRoutes = Array.isArray(header.recoveryRoutes) ? header.recoveryRoutes : [method];
   if (rawRoutes.length === 0 || rawRoutes.length > 8) {
@@ -573,6 +639,7 @@ export async function sealSecp256k1Envelope({
   recoveryRoutes = null,
   cryptoObj = globalThis.crypto,
 }) {
+  validateEnvelopeIdentityFields({ vaultId, keyId, epoch });
   assertSecp256k1Algorithm(algorithm);
   assertEnumValue(WrappingMethod, wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
   if (!(retainedSalts instanceof Set) || !(retainedIvs instanceof Set)) {
@@ -651,6 +718,7 @@ export async function sealSecp256k1DirectPrfEnvelope({
   recoveryRoutes = null,
   cryptoObj = globalThis.crypto,
 }) {
+  validateEnvelopeIdentityFields({ vaultId, keyId, epoch });
   assertSecp256k1Algorithm(algorithm);
   if (curve !== "secp256k1") {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Direct-PRF secp256k1 profile requires curve='secp256k1', got ${String(curve)}`);
@@ -852,7 +920,14 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope must be a plain object");
   }
-  const encodedSize = TEXT_ENCODER.encode(JSON.stringify(envelope)).byteLength;
+  const envProto = Object.getPrototypeOf(envelope);
+  if (envProto !== Object.prototype && envProto !== null) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope must be a plain object");
+  }
+  if (typeof envelope.toJSON === "function") {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Envelope rejects custom toJSON property");
+  }
+  const encodedSize = TEXT_ENCODER.encode(JSON.stringify(canonicalizeJsonValue(envelope))).byteLength;
   if (encodedSize > ABI_CONSTANTS.MAX_ENVELOPE_BYTES) {
     throw new SigningError(
       ErrorCode.ERR_PAYLOAD_TOO_LARGE,
@@ -878,6 +953,7 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
       throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unknown envelope field for v${version}: ${key}`);
     }
   }
+  validateEnvelopeIdentityFields(envelope);
   assertSecp256k1Algorithm(envelope.algorithm);
   assertEnumValue(WrappingMethod, envelope.wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
   validatePublicKeyForAlgorithm(envelope.algorithm, envelope.publicKeyHex);
@@ -984,8 +1060,11 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
     );
   }
   if (version === ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF) {
-    if (expected.keySlot !== undefined && String(envelope.keySlot) !== String(expected.keySlot)) {
-      throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Direct-PRF envelope keySlot mismatch");
+    if (expected.keySlot !== undefined) {
+      const expectedSlot = normalizeDirectPrfSlot(expected.keySlot);
+      if (envelope.keySlot !== expectedSlot) {
+        throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Direct-PRF envelope keySlot mismatch");
+      }
     }
     if (expected.signingProfile !== undefined && envelope.signingProfile !== expected.signingProfile) {
       throw new SigningError(ErrorCode.ERR_UNSUPPORTED_PROFILE, "Direct-PRF envelope signingProfile mismatch");
@@ -1115,7 +1194,7 @@ export async function migrateSecp256k1EnvelopeV1ToV2({
   newSalt = null,
   minEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1,
   v1OpenerCutoffEnforced = false,
-  requireExplicitConsent = false,
+  requireExplicitConsent = true,
   allowLegacyV1Migration = false,
   legacyMigrationConsent = null,
   cryptoObj = globalThis.crypto,
@@ -1127,27 +1206,22 @@ export async function migrateSecp256k1EnvelopeV1ToV2({
       `migrateSecp256k1EnvelopeV1ToV2 requires schemaVersion=1, got ${parsed.schemaVersion}`
     );
   }
-  // SFC-010 / SFC-027: Check cutoff, authenticated floor, and explicit consent BEFORE subtle.decrypt!
-  if (v1OpenerCutoffEnforced === true || minEnvelopeVersion > ENVELOPE_SCHEMA_VERSION_V1 || requireExplicitConsent || legacyMigrationConsent !== null) {
-    assertExplicitLegacyV1MigrationConsent({
-      allowLegacyV1Migration: requireExplicitConsent ? allowLegacyV1Migration : true,
-      consent:
-        legacyMigrationConsent ??
-        (requireExplicitConsent
-          ? null
-          : {
-              explicitMigration: true,
-              vaultId: expected.vaultId ?? envelope.vaultId,
-              keyId: expected.keyId ?? envelope.keyId,
-              epoch: expected.epoch ?? envelope.epoch,
-            }),
-      vaultId: expected.vaultId ?? envelope.vaultId,
-      keyId: expected.keyId ?? envelope.keyId,
-      epoch: expected.epoch ?? envelope.epoch,
-      minEnvelopeVersion,
-      v1OpenerCutoffEnforced,
-    });
+  if (requireExplicitConsent !== true) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+      "Legacy v1 migration forbids disabling requireExplicitConsent"
+    );
   }
+  // SFC-010 / SFC-027: Unconditionally check cutoff, authenticated floor, and explicit scoped consent BEFORE subtle.decrypt!
+  assertExplicitLegacyV1MigrationConsent({
+    allowLegacyV1Migration,
+    consent: legacyMigrationConsent,
+    vaultId: expected.vaultId ?? envelope.vaultId,
+    keyId: expected.keyId ?? envelope.keyId,
+    epoch: expected.epoch ?? envelope.epoch,
+    minEnvelopeVersion,
+    v1OpenerCutoffEnforced,
+  });
   if (!wrappingKey || wrappingKey.extractable !== false) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Migration requires a non-extractable AES-GCM CryptoKey");
   }
@@ -1680,9 +1754,17 @@ export async function openSecp256k1Envelope({
   expected = {},
   minEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1,
   v1OpenerCutoffEnforced = false,
+  allowLegacyV1Migration = false,
+  legacyMigrationConsent = null,
   cryptoObj = globalThis.crypto,
 }) {
   const parsed = validateEnvelopeStructure(envelope, expected);
+  if (!Number.isSafeInteger(minEnvelopeVersion) || minEnvelopeVersion < ENVELOPE_SCHEMA_VERSION_V1) {
+    throw new SigningError(
+      ErrorCode.ERR_WAL_CORRUPT,
+      `Invalid minEnvelopeVersion: ${String(minEnvelopeVersion)}`
+    );
+  }
   if (parsed.schemaVersion < minEnvelopeVersion) {
     throw new SigningError(
       ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
@@ -1690,12 +1772,15 @@ export async function openSecp256k1Envelope({
     );
   }
   if (parsed.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1) {
-    if (v1OpenerCutoffEnforced === true) {
-      throw new SigningError(
-        ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
-        "Legacy v1 envelope opener retired by cutoff policy"
-      );
-    }
+    assertExplicitLegacyV1MigrationConsent({
+      allowLegacyV1Migration,
+      consent: legacyMigrationConsent,
+      vaultId: expected.vaultId ?? envelope.vaultId,
+      keyId: expected.keyId ?? envelope.keyId,
+      epoch: expected.epoch ?? envelope.epoch,
+      minEnvelopeVersion,
+      v1OpenerCutoffEnforced,
+    });
     if (!wrappingKey || wrappingKey.extractable !== false) {
       throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Unwrap requires a non-extractable AES-GCM CryptoKey");
     }
